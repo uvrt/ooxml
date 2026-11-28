@@ -6,9 +6,9 @@
 //!
 //! Must not: decide which body elements are reused (`crate::document`).
 
-use super::fields::Fields;
 use super::join::{following_properties, join};
 use super::{At, Reader, Steps};
+use crate::docx::fields::layout::Fields;
 use crate::docx::tables::{table_blocks, CellReader};
 use crate::model::Block;
 use crate::theme::ThemeColours;

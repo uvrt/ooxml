@@ -8,8 +8,8 @@
 //! Must not: read how a shape is painted -- geometry, fill, outline, effects, a picture's
 //! crop -- which its painter reads from the element kept as the graphic's `source`.
 
-use super::fields::Fields;
 use super::Reader;
+use crate::docx::fields::layout::Fields;
 use crate::model::{Anchor, AnchorPosition, BodyValue, Graphic, InlineObject};
 use crate::value::{text, Text};
 use crate::w;

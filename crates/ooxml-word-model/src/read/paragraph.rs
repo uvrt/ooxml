@@ -3,8 +3,8 @@
 //!
 //! Must not: join paragraphs (`join`), or read runs (`runs`).
 
-use super::fields::Fields;
 use super::{At, KeyOf, Reader, Steps};
+use crate::docx::fields::layout::Fields;
 use crate::model::{Block, Graphic, InlineObject, Paragraph, Run, Table};
 use crate::value::{text, Text};
 use crate::w;

@@ -1,7 +1,7 @@
 //! Owns: reading a part's stories into the source model ([`Reader`]) as docx2svg's parser
 //! (`docx2svg.parse.document`) reads them -- runs and their marks, fields threaded through
-//! the part, bookmarks, tables (their structure in the view is `crate::docx::tables`'s),
-//! drawings' anchors, the section a paragraph ends (its
+//! the part (`crate::docx::fields`), bookmarks, tables (their structure in the view is
+//! `crate::docx::tables`'s), drawings' anchors, the section a paragraph ends (its
 //! `w:sectPr` read by `crate::docx::sections`) -- in a view of tracked changes ([`View`];
 //! the layout reads the final view: what Accept All leaves, the repository's rule for the
 //! render).
@@ -10,7 +10,6 @@
 
 mod blocks;
 mod drawing;
-pub(crate) mod fields;
 mod join;
 mod paragraph;
 pub mod paths;
@@ -18,7 +17,6 @@ mod runs;
 pub mod vml;
 
 pub use blocks::{body_story, BodyElement};
-pub use fields::Fields;
 pub(crate) use join::joined;
 
 use crate::ids::BlockKey;
