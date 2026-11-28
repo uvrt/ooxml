@@ -17,9 +17,9 @@
 //! past a sweep, or read a part (the projection does).
 
 use crate::document::{Context, Notes};
+use crate::docx::fields::layout::OpenState;
 use crate::ids::{StoryIx, VersionRef};
 use crate::model::{Block, Section, Story};
-use crate::read::fields::OpenState;
 use crate::read::BodyElement;
 use crate::theme::ThemeColours;
 use crate::value::Text;

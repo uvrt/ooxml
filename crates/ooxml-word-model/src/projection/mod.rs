@@ -23,6 +23,7 @@ pub use block::{block_place, Assumed, BlockAlone, TableAlone};
 pub(crate) use memo::Projections;
 
 use crate::document::{Context, Notes, WordDocument};
+use crate::docx::fields::layout::Fields;
 use crate::docx::numbering::ListMembers;
 use crate::docx::{Docx, StoryPart, VersionNames};
 use crate::error::WordError;
@@ -30,7 +31,7 @@ use crate::ids::{BlockKey, StoryIx, VersionDelta};
 use crate::model::{Block, Section, Story};
 use crate::numbering::{Numbering, PictureBullet};
 use crate::parts::PartRelationships;
-use crate::read::{At, BodyElement, Fields, KeyOf, Reader, Steps};
+use crate::read::{At, BodyElement, KeyOf, Reader, Steps};
 use crate::settings::Settings;
 use crate::styles::StyleSheet;
 use crate::theme::{colour_mapping, colour_scheme, font_scheme, ThemeColours};
