@@ -340,19 +340,28 @@ fn opened(doc: &Doc) -> (Session, DocId, Arc<EnginePages>) {
     (s, d, layout())
 }
 
-fn replay(seed: u64, steps: usize) {
+/// How a replay's steps go: each a forward edit, or every `n`th back to the version before
+/// (an undo's content, as another editor's version).
+#[derive(Clone, Copy, Debug)]
+enum Steps {
+    Forward,
+    UndoEvery(usize),
+}
+
+fn replay(seed: u64, steps: usize, how: Steps) {
     let mut rng = Rng(seed.wrapping_mul(0x9e37_79b9_7f4a_7c15) | 1);
     let mut doc = Doc::new(&mut rng);
     let (s, d, layout) = opened(&doc);
     let mut client = Client::default();
     let first = caught_up(&s, &d, &mut client, &layout, &format!("seed {seed}, first"));
     assert!(first.full);
-    // each version comes in as another editor's (no undo takes one back): every fifth goes
-    // back to the version before, as an undo's content would
+    // each version comes in as another editor's (no undo takes one back): with
+    // `UndoEvery(n)`, every nth goes back to the version before, as an undo's content would
     let mut before: Vec<Doc> = Vec::new();
     for step in 0..steps {
-        let at = format!("seed {seed} step {step}");
-        match (step % 5 == 4).then(|| before.pop()).flatten() {
+        let at = format!("seed {seed} step {step} ({how:?})");
+        let back = matches!(how, Steps::UndoEvery(n) if step % n == n - 1);
+        match back.then(|| before.pop()).flatten() {
             Some(earlier) => doc = earlier,
             None => {
                 before.push(doc.clone());
@@ -368,7 +377,19 @@ fn replay(seed: u64, steps: usize) {
 #[test]
 fn a_client_that_applies_the_feed_rebuilds_every_page() {
     for seed in 1..=3 {
-        replay(seed, 10);
+        replay(seed, 10, Steps::UndoEvery(5));
+    }
+}
+
+/// Every step a forward edit. Seed 5's step 8 lengthens a paragraph before a text box's
+/// anchor that runs on to the next page: the anchor then breaks fewer lines beside the
+/// box, and the next page draws the same text in the same places as its lines 3 to 7
+/// (they were 6 to 10). The comparison's digest left out a line's number in its paragraph
+/// (`data-docx-line`), so the feed did not send that page (lane fix-feed-compare).
+#[test]
+fn a_client_that_applies_the_feed_rebuilds_every_page_forward_only() {
+    for seed in 4..=6 {
+        replay(seed, 10, Steps::Forward);
     }
 }
 
@@ -376,7 +397,8 @@ fn a_client_that_applies_the_feed_rebuilds_every_page() {
 #[ignore = "many seeds: run by hand (cargo test -- --ignored)"]
 fn a_client_that_applies_the_feed_rebuilds_every_page_many_seeds() {
     for seed in 1..=30 {
-        replay(seed, 16);
+        replay(seed, 16, Steps::Forward);
+        replay(seed, 16, Steps::UndoEvery(5));
     }
 }
 
