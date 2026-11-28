@@ -11,12 +11,13 @@
 //! Must not: give a paragraph's runs or properties, or be taken for a story's reading.
 
 use super::{memo, Keyer, Parts, Projection};
+use crate::docx::fields::layout::Fields;
 use crate::docx::formatting::Cell;
 use crate::docx::{at_path, Docx};
 use crate::error::WordError;
 use crate::ids::BlockKey;
 use crate::model::{Block, Graphic, InlineObject, Look, Paragraph, Table};
-use crate::read::{At, Fields, Reader};
+use crate::read::{At, Reader};
 use crate::resolve::{resolve_table, ResolvedTable, Sources};
 use crate::value::{Props, Text};
 use crate::view::View;
