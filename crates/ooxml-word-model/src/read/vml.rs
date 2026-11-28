@@ -11,9 +11,9 @@
 //! Must not: read how a shape is painted (fill, stroke, a text path's font and colour: its
 //! painter's).
 
-use super::Reader;
 use crate::docx::fields::layout::Fields;
 use crate::model::{Anchor, AnchorPosition, BodyValue, Graphic, InlineObject};
+use crate::projection::reader::Reader;
 use crate::value::{text, Text};
 use crate::xmlread::{attr, child, elements, local, py_int};
 use ooxml_xml::Element;

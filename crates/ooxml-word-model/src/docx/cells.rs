@@ -78,7 +78,7 @@ impl TableFacts {
 /// corpus, `tests/integration/block_alone.rs`).
 #[must_use]
 pub fn resolved_shape(formatting: &Formatting, element: &Element) -> Option<ResolvedTable> {
-    let shape = super::tables::table_shape(View::Final, &formatting.context().colours, element)?;
+    let shape = crate::projection::reader::table_shape(View::Final, &formatting.context().colours, element)?;
     Some(resolve_table(&formatting.sources(), &shape))
 }
 
