@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "pptx-agent"
-version = "0.1.26"
+version = "0.1.27"
 description = "An AI-editable PowerPoint layer: inspect, mutate and re-render .pptx decks losslessly"
 readme = "README.md"
 license = { file = "LICENSE" }
@@ -26,7 +26,7 @@ classifiers = [
     "Topic :: Text Processing :: Markup :: XML",
 ]
 # Why each dependency, and why at its version: CONTRIBUTING.md, "Dependencies".
-dependencies = ["lxml>=4.9", "ooxml-common>=0.45.2", "ooxml-edit>=0.129.1", "markdown-it-py>=3.0",
+dependencies = ["lxml>=4.9", "ooxml-common>=0.45.2", "ooxml-edit>=0.130.0", "markdown-it-py>=3.0",
                 "mdit-py-plugins>=0.4"]
 
 [project.optional-dependencies]

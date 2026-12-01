@@ -5,6 +5,14 @@ reaches `main` is tagged `v<version>`, from 0.1.1, the first tagged. [`ROADMAP.m
 has the detail of every milestone. Why each dependency is needed at its version:
 [Dependencies](#dependencies), at the end.
 
+## 0.1.43 -- v2026.12.01
+
+### Changed
+
+- Each tool in `TOOLS` names its library (`Tool.library`, ooxml-edit's `offered_by`), so a toolbox with
+  docx-agent's format refuses this format's tool inside a Word batch in its own words; needs ooxml-edit
+  0.130.0.
+
 ## 0.1.42 -- v2026.11.25
 
 ### Changed

@@ -5,6 +5,13 @@ docx2svg has not been released to PyPI. Each version that reaches `main` is tagg
 snapshot commit; the development history before it is summarised here.
 [`ROADMAP.md`](ROADMAP.md) records every measurement in detail.
 
+## 0.15.1 -- v2026.12.01
+
+### Changed
+
+- `page_setup(options, raster=...)` hands the Rust host the faces its `render` draws pages with (a
+  `page_raster`); it needs ooxml-core 0.13.0.
+
 ## 0.15.0 -- v2026.11.25
 
 ### Changed
