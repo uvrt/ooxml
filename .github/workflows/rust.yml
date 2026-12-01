@@ -2,7 +2,7 @@ name: Rust
 
 # The Rust workspace (crates/) and its Python module ooxml-core (python/ooxml-core):
 # - `lint`: cargo fmt --check, cargo clippy -D warnings; `test`: cargo test --workspace in
-#   four shards by package, running beside each other; each with a build cache; `replay`:
+#   four shards, running beside each other; each with a build cache; `replay`:
 #   the host replay of every case (release);
 # - `differential`: python/ooxml-core/tests -- the module's session API (open, calls,
 #   refusals, limits, threads);
@@ -93,12 +93,16 @@ jobs:
         working-directory: fuzz
         run: cargo check --locked
 
-  # `cargo test --workspace` in shards by package, sized from the single job's log (main,
-  # 2026-12-01: 13 min, of which 2 min the build): ooxml-word-model 263 s; ooxml-oracle 94 s
-  # and ooxml-word-layout 81 s; ooxml-word-edit 90 s and ooxml-word-pages 79 s; every other
-  # package about 50 s.  The last shard is the workspace without the others' packages, so a
-  # new crate is tested there; a shard's packages and that exclude list name the same crates.
-  # Each shard keeps its own build cache (its packages' dependencies).
+  # `cargo test --workspace` in four shards, sized from the single job's log (main,
+  # 2026-12-01: 13 min, of which 2 min the build) and the shards' first runs:
+  # ooxml-word-model's integration program 127-251 s (one test, block_keys' corpus round
+  # trip, is most of it), its unit tests 70-157 s; ooxml-oracle 94 s and ooxml-word-layout
+  # 81 s; ooxml-word-edit 90 s and ooxml-word-pages 79 s; every other package about 50 s.
+  # The last shard is the workspace without the others' packages, so a new crate is tested
+  # there; the shards' packages and that exclude list name the same crates.  ooxml-word-model
+  # is split by target (its integration program; its unit and doc tests): its last shard
+  # checks that it has no other test target, which the split would leave out.  Each shard
+  # keeps its own build cache (its packages' dependencies).
   test:
     name: rust (test, ${{ matrix.name }})
     needs: plan
@@ -108,20 +112,31 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: word-model
+          - name: word-model integration
             key: word-model
-            packages: -p ooxml-word-model
+            run: cargo test -p ooxml-word-model --test integration
           - name: oracle, word-layout
             key: oracle
-            packages: -p ooxml-oracle -p ooxml-word-layout
+            run: cargo test -p ooxml-oracle -p ooxml-word-layout
           - name: word-edit, word-pages
             key: word-edit
-            packages: -p ooxml-word-edit -p ooxml-word-pages
-          - name: the other packages
+            run: cargo test -p ooxml-word-edit -p ooxml-word-pages
+          - name: word-model unit, the other packages
             key: rest
-            packages: >-
-              --workspace --exclude ooxml-word-model --exclude ooxml-oracle --exclude ooxml-word-layout
-              --exclude ooxml-word-edit --exclude ooxml-word-pages
+            run: |
+              python3 - <<'PY'
+              import json, subprocess
+              meta = json.loads(subprocess.check_output(["cargo", "metadata", "--no-deps", "--format-version", "1"]))
+              package = next(p for p in meta["packages"] if p["name"] == "ooxml-word-model")
+              targets = sorted((t["kind"][0], t["name"]) for t in package["targets"])
+              want = [("lib", "ooxml_word_model"), ("test", "integration")]
+              if targets != want:
+                  raise SystemExit(f"ooxml-word-model's targets {targets}: the test shards run {want} only (rust.yml)")
+              PY
+              cargo test -p ooxml-word-model --lib
+              cargo test -p ooxml-word-model --doc
+              cargo test --workspace --exclude ooxml-word-model --exclude ooxml-oracle --exclude ooxml-word-layout \
+                --exclude ooxml-word-edit --exclude ooxml-word-pages
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -129,7 +144,7 @@ jobs:
         with:
           key: test-${{ matrix.key }}
       - name: cargo test
-        run: cargo test ${{ matrix.packages }}
+        run: ${{ matrix.run }}
 
   # The host replay of every case (release, HOST_REPLAY_EVERY=1; lanes ran it locally before
   # 2026-12-01): crates/ooxml-oracle's tests/integration/host_goldens.rs against

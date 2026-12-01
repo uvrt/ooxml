@@ -100,7 +100,7 @@ example `pip install ./python/ooxml-common ./python/ooxml-edit ./python/docx2svg
   (windows)`, which pass when every leg they cover passed or was left out; the macOS and
   free-threaded legs are not required.
 - Rust (`.github/workflows/rust.yml`): fmt and clippy (`rust (fmt, clippy)`), the tests in
-  four shards by package running beside each other (`rust (test, ...)`), the host replay of
+  four shards running beside each other (`rust (test, ...)`), the host replay of
   every case in release (`host replay (every case)`), the differential
   tests and the wheels, when a change touches the workspace, ooxml-core or the packages it is compared
   with; gate job `required (rust)`. The architecture's crates add jobs that run on a pull
