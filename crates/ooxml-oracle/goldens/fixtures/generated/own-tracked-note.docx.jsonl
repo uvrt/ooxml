@@ -76,7 +76,7 @@
 {"digest":"sha256:f652959a1ca2fce1069578e9a6b800de","id":"objects:27ef41a88fa10600","source":"frozen Python a512c901, unmeasured"}
 {"digest":"sha256:cd61b6aa6e1dadc68db066cc39898a3c","id":"objects:8f1414c17ced000a","source":"frozen Python a512c901, unmeasured"}
 {"digest":"sha256:f8a58ad5ecf0ce08d64e48bf25221497","id":"objects:8199d4e8c7f77302","source":"frozen Python a512c901, unmeasured"}
-{"id":"objects:4fbd56c63359468e","not_supported":"word_drawings ref","source":"frozen Python a512c901, unmeasured"}
+{"digest":"sha256:c9646cdd566695e4a6132247bd15e97c","id":"objects:4fbd56c63359468e","source":"R136: assets and pictures in Word, ported from docx-agent 0.1"}
 {"digest":"sha256:bd950fe9f598c9d17d75347d42fc35a1","id":"objects:0a746e91599fa08e","source":"frozen Python a512c901, unmeasured"}
 {"digest":"sha256:4436a573a2301b16e6195dc233f62644","id":"objects:fdecee052f8bc218","source":"frozen Python a512c901, unmeasured"}
 {"digest":"sha256:3e847a0acca8376400813c411955e3c7","id":"objects:77217d852ede97e1","source":"frozen Python a512c901, unmeasured"}
@@ -93,7 +93,7 @@
 {"digest":"sha256:e916d3dc464e16a5ce30750ee21080d8","id":"objects:564e0cb1086cc7e7","source":"frozen Python a512c901, unmeasured"}
 {"digest":"sha256:86376393e4f04569aa30b5f644337756","id":"objects:612589d25fd72f0e","source":"frozen Python a512c901, unmeasured"}
 {"digest":"sha256:14ba40c2e8650dff3c855e1df6727d1a","id":"objects:4542eadd9d077799","source":"frozen Python a512c901, unmeasured"}
-{"id":"objects:624defb13648b35e","not_supported":"word_drawings ref","source":"frozen Python a512c901, unmeasured"}
+{"digest":"sha256:6b627b114924946a296f2498fdb326ae","id":"objects:624defb13648b35e","source":"R136: assets and pictures in Word, ported from docx-agent 0.1"}
 {"digest":"sha256:bd950fe9f598c9d17d75347d42fc35a1","id":"objects:fd2626af904a730d","source":"frozen Python a512c901, unmeasured"}
 {"digest":"sha256:4436a573a2301b16e6195dc233f62644","id":"objects:d288daef85e51c6f","source":"frozen Python a512c901, unmeasured"}
 {"digest":"sha256:3e847a0acca8376400813c411955e3c7","id":"objects:d9e00262c01f16ca","source":"frozen Python a512c901, unmeasured"}
@@ -169,13 +169,13 @@
 {"digest":"sha256:8cb361cc1ad6d83f1a90bf781cc97a72","id":"objects:94b99f01ab182566","source":"frozen Python a512c901, unmeasured"}
 {"digest":"sha256:4e14b74cdd845c80f2e380fe75cc2b2a","id":"objects:a82d7c1d528ae99a","source":"frozen Python a512c901, unmeasured"}
 {"digest":"sha256:0142b5a3749685ca09bfa2f1915ec194","id":"objects:386dcadc62629193","source":"frozen Python a512c901, unmeasured"}
-{"id":"objects:924b59d284a66cb6","not_supported":"word_drawings insert_picture of an SVG","source":"frozen Python a512c901, unmeasured"}
+{"digest":"sha256:eb012dea3687bef4a28ec419c0ace97f","id":"objects:924b59d284a66cb6","source":"R136: assets and pictures in Word, ported from docx-agent 0.1; R136: SVG fallback PNG encoded by tiny-skia (pixels equal to 0.1's resvg-py 0.5.0; deflate stream differs)"}
 {"digest":"sha256:e34a5d34a976e0eef6fa746b49396734","id":"objects:4ca0874449c2c45b","source":"frozen Python a512c901, unmeasured"}
 {"digest":"sha256:b8ddc20414a96af67ae23e633bd33313","id":"objects:1033bb1cd96c8453","source":"frozen Python a512c901, unmeasured"}
 {"digest":"sha256:3e847a0acca8376400813c411955e3c7","id":"objects:56bae452dadb433f","source":"frozen Python a512c901, unmeasured"}
 {"digest":"sha256:4436a573a2301b16e6195dc233f62644","id":"objects:e74260bfc76dc34d","source":"frozen Python a512c901, unmeasured"}
 {"digest":"sha256:20edd9f965af3c6fb3c3b6eb1e98d725","id":"objects:6dc919b88ea865f4","source":"frozen Python a512c901, unmeasured"}
-{"id":"objects:e863b3aeec5c365c","not_supported":"word_drawings ref","source":"frozen Python a512c901, unmeasured"}
+{"digest":"sha256:1fe00e43d4331279696427ee44b8a45f","id":"objects:e863b3aeec5c365c","source":"R136: assets and pictures in Word, ported from docx-agent 0.1"}
 {"digest":"sha256:2ba606cf60efaa8edf228c89a2cd76ff","id":"objects:1b03340ccec23e53","source":"frozen Python a512c901, unmeasured"}
 {"digest":"sha256:a9405787aa6f497548bfb97449613815","id":"objects:29bd7f77953b9380","source":"frozen Python a512c901, unmeasured"}
 {"digest":"sha256:2a8b99c9931d5668a1113ca11c4669b7","id":"objects:1c919338a83fe63b","source":"frozen Python a512c901, unmeasured"}
@@ -199,13 +199,13 @@
 {"digest":"sha256:8cb361cc1ad6d83f1a90bf781cc97a72","id":"objects:6d89875cf1a251a9","source":"frozen Python a512c901, unmeasured"}
 {"digest":"sha256:4e14b74cdd845c80f2e380fe75cc2b2a","id":"objects:d124a3de6a19376e","source":"frozen Python a512c901, unmeasured"}
 {"digest":"sha256:0142b5a3749685ca09bfa2f1915ec194","id":"objects:770e04ad1fe5eac7","source":"frozen Python a512c901, unmeasured"}
-{"id":"objects:257b2ed7d5ac486d","not_supported":"word_drawings insert_picture of an SVG","source":"frozen Python a512c901, unmeasured"}
+{"digest":"sha256:ec6b399742f080b76ee07634a66ba137","id":"objects:257b2ed7d5ac486d","source":"R136: assets and pictures in Word, ported from docx-agent 0.1; R136: SVG fallback PNG encoded by tiny-skia (pixels equal to 0.1's resvg-py 0.5.0; deflate stream differs)"}
 {"digest":"sha256:e34a5d34a976e0eef6fa746b49396734","id":"objects:f254035245001032","source":"frozen Python a512c901, unmeasured"}
 {"digest":"sha256:b8ddc20414a96af67ae23e633bd33313","id":"objects:03043c6752fe822a","source":"frozen Python a512c901, unmeasured"}
 {"digest":"sha256:3e847a0acca8376400813c411955e3c7","id":"objects:d8ec9b61d00cd5f0","source":"frozen Python a512c901, unmeasured"}
 {"digest":"sha256:4436a573a2301b16e6195dc233f62644","id":"objects:167fc5094dd41bbb","source":"frozen Python a512c901, unmeasured"}
 {"digest":"sha256:20edd9f965af3c6fb3c3b6eb1e98d725","id":"objects:97e1df3d61538212","source":"frozen Python a512c901, unmeasured"}
-{"id":"objects:ccdc619a3e2914f6","not_supported":"word_drawings ref","source":"frozen Python a512c901, unmeasured"}
+{"digest":"sha256:afae2d144f5b04812cabc8389251dccd","id":"objects:ccdc619a3e2914f6","source":"R136: assets and pictures in Word, ported from docx-agent 0.1"}
 {"digest":"sha256:2ba606cf60efaa8edf228c89a2cd76ff","id":"objects:873bf16c4130c3f9","source":"frozen Python a512c901, unmeasured"}
 {"digest":"sha256:b9077d14ead9dbfb68f4f131f8c6e420","id":"ops:feba6a81ced9280d","source":"frozen Python a512c901, unmeasured"}
 {"digest":"sha256:01ef8720d5cb091f41cbd8a2cfbd2c58","id":"ops:f0cecde139b07177","source":"frozen Python a512c901, unmeasured"}
