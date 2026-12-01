@@ -433,9 +433,11 @@ dependencies = [
 name = "ooxml-drawingml"
 version = "0.1.0"
 dependencies = [
+ "ooxml-base",
  "ooxml-colour",
  "ooxml-schema",
  "ooxml-xml",
+ "thiserror",
 ]
 
 [[package]]
