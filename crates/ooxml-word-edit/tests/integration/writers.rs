@@ -436,6 +436,20 @@ fn replay_serially(bytes: &Arc<[u8]>, records: &[(Seq, Made, Snapshot<WordDoc>)]
             "seed {seed}: commit order, the run's commits {}",
             listed(records)
         );
+        // the ledger a version gives (the values taken and each sequence's cursor) is a
+        // function of the committed history, another editor's versions and the steps they hand
+        // back included: the serial replay's (as #457 checks it for writers and undos)
+        let (mine, theirs) = (made_here.doc().ids(), version.doc().ids());
+        assert_eq!(
+            mine.cursors(),
+            theirs.cursors(),
+            "seed {seed}: version {at}: cursors, serial (left) and concurrent (right)"
+        );
+        assert_eq!(
+            mine.values().collect::<std::collections::BTreeSet<u32>>(),
+            theirs.values().collect::<std::collections::BTreeSet<u32>>(),
+            "seed {seed}: version {at}: the ledger's values, serial (left) and concurrent (right)"
+        );
         assert_eq!(
             written(made_here.doc()),
             written(version.doc()),
