@@ -413,12 +413,12 @@ jobs:
         with:
           key: gates-seeds
       # The multi-writer runs each lane gates on (ooxml-word-edit's *_writers.rs and the
-      # undo history's), the relayout's sixty seeds, and ooxml-store's and the session's
+      # undo history's, ooxml-session-slides' decks), the relayout's sixty seeds, and ooxml-store's and the session's
       # tests ignored ones included.
       - name: Seeds
         run: |
           start=$(date +%s)
-          cargo test --locked --release -p ooxml-word-edit -p ooxml-word-layout -p ooxml-store -p ooxml-session -p ooxml-session-word -p ooxml-tools-word --no-run
+          cargo test --locked --release -p ooxml-word-edit -p ooxml-word-layout -p ooxml-store -p ooxml-session -p ooxml-session-word -p ooxml-tools-word -p ooxml-session-slides --no-run
           status=0
           echo "| run | result | wall (s) |" > "$RUNNER_TEMP/seeds.md"
           echo "|---|---|---:|" >> "$RUNNER_TEMP/seeds.md"
@@ -439,6 +439,8 @@ jobs:
           run "ooxml-word-layout relayout sixty_seeds" cargo test --locked --release -p ooxml-word-layout --test integration -- --ignored --nocapture --exact relayout::sixty_seeds
           # A warm check equals a cold one after random edits (61 seeds x 10 versions; found #329).
           run "ooxml-tools-word check_warm many_seeds" cargo test --locked --release -p ooxml-tools-word --test integration -- --ignored --nocapture --exact check_warm::many_seeds
+          # Many writers on one deck equal their serial order, the id ledger at every version (phase 4 S2).
+          run "ooxml-session-slides writers sixty_seeds" cargo test --locked --release -p ooxml-session-slides --test integration -- --ignored --nocapture --exact writers::sixty_seeds_of_eight_writers
           run "ooxml-store, ooxml-session" cargo test --locked --release -p ooxml-store -p ooxml-session -p ooxml-session-word -- --include-ignored --nocapture
           {
             echo "### seeds ($(( $(date +%s) - start )) s with the build)"

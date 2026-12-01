@@ -700,6 +700,7 @@ dependencies = [
  "ooxml-store",
  "ooxml-tools",
  "ooxml-tools-slides",
+ "ooxml-xml",
  "serde_json",
 ]
 
