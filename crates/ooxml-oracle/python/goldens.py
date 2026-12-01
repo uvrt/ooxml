@@ -213,6 +213,29 @@ def goldens_of(tree: str, document: str) -> dict[str, dict]:
     return {line["id"]: line for line in read_lines(document_file(GOLDENS, tree, document))}
 
 
+def tool_of(line: dict) -> str | None:
+    """The tool a frozen case calls (None: an edit-core case, which names an ``op`` or none)."""
+    case = line.get("case")
+    return case.get("tool") if isinstance(case, dict) else None
+
+
+def of_tools(cases: list[dict], tools: set[str] | None) -> list[dict]:
+    """The cases that call one of ``tools`` (None: every case), in their order."""
+    return cases if tools is None else [line for line in cases if tool_of(line) in tools]
+
+
+def modes_of_tools(tools: set[str], base: Path = CASES) -> dict[str, set[str]]:
+    """Each tool of ``tools`` the frozen cases call, with the modes whose cases call it (a tool
+    no case calls is left out)."""
+    found: dict[str, set[str]] = {}
+    for path in sorted(base.rglob("*.jsonl")):
+        for line in read_lines(path):
+            tool = tool_of(line)
+            if tool in tools and "mode" in line:
+                found.setdefault(tool, set()).add(line["mode"])
+    return found
+
+
 def sample(cases: list[dict], per_tool: int, by_tool: bool) -> list[dict]:
     """The first ``per_tool`` cases of each tool (``by_tool``: a tool mode's cases) or of the
     document (0: all), in their order."""

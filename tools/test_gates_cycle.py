@@ -1,0 +1,180 @@
+"""Tests of tools/gates_cycle.py (``tools/gates.py cycle``) with git and gh played by a fake.
+Standard library only; ci.yml's plan job runs them (`python3 -m unittest discover -s tools -p
+'test_*.py'`)."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import subprocess
+import sys
+import unittest
+from pathlib import Path
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import gates_cycle  # noqa: E402
+
+SHA = "a" * 40
+NEW = "b" * 40
+NOW = "2026-12-01T10:00:00Z"
+
+
+class Fake:
+    """git and gh: a clean branch level with its remote, runs that show once dispatched."""
+
+    def __init__(self, *, status: str = "", behind: int = 0, ahead: int = 0, upstream: bool = True,
+                 conclusion: str = "failure", records: bool = True, staged: str = "crates/ooxml-oracle/goldens/x") -> None:
+        self.calls: list[list[str]] = []
+        self.status, self.behind, self.ahead, self.upstream = status, behind, ahead, upstream
+        self.conclusion, self.records, self.staged = conclusion, records, staged
+        self.runs: list[dict] = []
+        self.head = SHA
+
+    def __call__(self, command: list[str]) -> str:
+        self.calls.append(command)
+        line = " ".join(command)
+        if line == "git status --porcelain":
+            return self.status
+        if line == "git rev-parse --abbrev-ref HEAD":
+            return "lane-x\n"
+        if "@{u}" in line and "rev-parse" in line:
+            if not self.upstream:
+                raise subprocess.CalledProcessError(128, command)
+            return "origin/lane-x\n"
+        if line.startswith("git fetch"):
+            return ""
+        if line == "git rev-list --count HEAD..@{u}":
+            return f"{self.behind}\n"
+        if line == "git rev-list --count @{u}..HEAD":
+            return f"{self.ahead}\n"
+        if line == "git rev-parse HEAD":
+            return self.head + "\n"
+        if line.startswith("gh workflow run"):
+            fields = dict(command[i + 1].split("=", 1) for i, arg in enumerate(command) if arg == "-f")
+            title = f"Gates {fields['ref']} [{fields['gates']} / {fields['modes']} / fixtures {fields['fixtures']}]"
+            title += " record" if fields.get("record") == "true" else ""
+            self.runs.append({"databaseId": 100 + len(self.runs), "displayTitle": title, "createdAt": NOW,
+                              "fields": fields})
+            return ""
+        if line.startswith("gh run list"):
+            older = {"databaseId": 7, "displayTitle": f"Gates {SHA} [x / all / fixtures all] record",
+                     "createdAt": "2026-11-30T10:00:00Z"}
+            return json.dumps([older, *({k: r[k] for k in ("databaseId", "displayTitle", "createdAt")}
+                                        for r in reversed(self.runs))])
+        if line.startswith("gh run view"):
+            return json.dumps({"status": "completed", "conclusion": self.conclusion})
+        if line.startswith("gh run download"):
+            if not self.records:
+                raise subprocess.CalledProcessError(1, command, stderr="no valid artifacts found to download")
+            folder = Path(command[command.index("--dir") + 1]) / "record-x"
+            folder.mkdir(parents=True)
+            (folder / gates_cycle.gates_goldens.RECORD).write_bytes(b"")
+            return ""
+        if line.startswith("git add"):
+            return ""
+        if line == "git diff --cached --name-only":
+            return self.staged
+        if line.startswith("git commit"):
+            self.head = NEW
+            return ""
+        if line.startswith("git push"):
+            return ""
+        raise AssertionError(f"unexpected command: {line}")
+
+
+def args(**more) -> argparse.Namespace:
+    return argparse.Namespace(**{"source": "rule 1: the new answer", "gates": "fixtures,corpus,reads,seeds",
+                                 "modes": "all", "fixtures": "all", "tools": "", "timeout": 60,
+                                 "trailer": ["Co-Authored-By: X <x@y>"], **more})
+
+
+def at(fake: Fake) -> object:
+    return mock.patch.object(gates_cycle.dt, "datetime", wraps=gates_cycle.dt.datetime,
+                             **{"now.return_value": gates_cycle.dt.datetime(2026, 12, 1, 10, 0, 5,
+                                                                             tzinfo=gates_cycle.dt.timezone.utc)})
+
+
+class CycleTest(unittest.TestCase):
+    def cycle(self, fake: Fake, bless=(0, ["| all | | 3 |"]), **more) -> tuple[int, list[str]]:
+        out: list[str] = []
+        with at(fake), mock.patch.object(gates_cycle.gates_goldens, "bless", return_value=bless) as blessed:
+            code = gates_cycle.cycle(args(**more), run=fake, print_=out.append, sleep=lambda s: None)
+        self.blessed = blessed
+        return code, out
+
+    def test_records_blesses_commits_and_confirms(self) -> None:
+        fake = Fake()
+        code, out = self.cycle(fake)
+        self.assertEqual(code, 0, out)
+        self.assertEqual([r["fields"] for r in fake.runs], [
+            {"ref": SHA, "gates": "fixtures,corpus,reads", "record": "true", "modes": "all", "fixtures": "all"},
+            {"ref": NEW, "gates": "fixtures,corpus,reads,seeds", "record": "false", "modes": "all",
+             "fixtures": "all"}])
+        self.assertEqual(out[-2:], [f"recording run: 100 ({SHA})", f"confirming run: 101 ({NEW})"])
+        self.assertEqual(self.blessed.call_args.args[1], "rule 1: the new answer")
+        commit = next(c for c in fake.calls if c[:2] == ["git", "commit"])
+        self.assertIn("--trailer", commit)
+        self.assertIn("Goldens blessed from gates run 100", commit[commit.index("-m") + 1])
+        self.assertIn(["git", "add", "--", *gates_cycle.BLESSED], fake.calls)
+        self.assertFalse([c for c in fake.calls if "--force" in c or "-f" in c and c[:2] == ["git", "push"]])
+
+    def test_a_scoped_cycle_passes_its_tools(self) -> None:
+        fake = Fake()
+        self.cycle(fake, tools="word_lists")
+        self.assertEqual({r["fields"]["tools"] for r in fake.runs}, {"word_lists"})
+
+    def test_refusals(self) -> None:
+        for fake, why in ((Fake(status=" M tools/x.py\n"), "uncommitted"), (Fake(behind=2), "2 commit(s) behind"),
+                          (Fake(ahead=1), "push first"), (Fake(upstream=False), "no remote branch")):
+            code, out = self.cycle(fake)
+            self.assertEqual(code, 1)
+            self.assertIn(why, out[0])
+            self.assertEqual(fake.runs, [])     # nothing dispatched
+        fake = Fake()
+        code, out = self.cycle(fake, gates="seeds,bench")
+        self.assertEqual((code, fake.runs), (1, []))
+        self.assertIn("no gate that records", out[0])
+
+    def test_a_recording_with_nothing_changed_is_the_gate(self) -> None:
+        fake = Fake(conclusion="success", records=False)
+        code, out = self.cycle(fake)
+        self.assertEqual(code, 0)
+        self.assertEqual(len(fake.runs), 1)
+        self.assertIn("nothing to bless", out[-1])
+        # a failed recording without records is a failure, not a bless
+        code, _ = self.cycle(Fake(conclusion="failure", records=False))
+        self.assertEqual(code, 1)
+
+    def test_a_refused_bless_commits_nothing(self) -> None:
+        fake = Fake()
+        code, out = self.cycle(fake, bless=(1, ["Refused: 2 answers without a source"]))
+        self.assertEqual(code, 1)
+        self.assertEqual(out[-2:], ["Refused: 2 answers without a source", "refused: the bless wrote nothing"])
+        self.assertFalse([c for c in fake.calls if c[:2] in (["git", "commit"], ["git", "push"])])
+        self.assertEqual(len(fake.runs), 1)
+
+    def test_a_cancelled_recording_is_not_blessed(self) -> None:
+        fake = Fake(conclusion="cancelled")
+        code, out = self.cycle(fake)
+        self.assertEqual(code, 1)
+        self.assertIn("ended cancelled", out[-1])
+        self.assertFalse([c for c in fake.calls if c[:3] == ["gh", "run", "download"]])
+
+    def test_the_run_is_found_by_its_sha_and_kind(self) -> None:
+        self.assertTrue(gates_cycle.title_matches(f"Gates {SHA} [a / all / fixtures all] record", SHA, True))
+        self.assertFalse(gates_cycle.title_matches(f"Gates {SHA} [a / all / fixtures all]", SHA, True))
+        self.assertFalse(gates_cycle.title_matches(f"Gates {SHA} [a / all / fixtures all] record", SHA, False))
+        self.assertFalse(gates_cycle.title_matches(f"Gates {NEW} [a / all / fixtures all]", SHA, False))
+
+    def test_waits_have_a_timeout(self) -> None:
+        running = lambda command: json.dumps({"status": "in_progress", "conclusion": None})  # noqa: E731
+        with self.assertRaisesRegex(TimeoutError, "still in_progress after 60 s"):
+            gates_cycle.wait(running, 5, 60, sleep=lambda s: None)
+        with at(Fake()), self.assertRaisesRegex(TimeoutError, "no gates run"):
+            gates_cycle.dispatch(lambda command: "[]", SHA, {"gates": "fixtures"}, sleep=lambda s: None, find_for=20)
+
+
+if __name__ == "__main__":
+    unittest.main()
