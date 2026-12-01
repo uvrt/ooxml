@@ -99,29 +99,28 @@ pub(crate) fn rows_named<'e>(
     let Some(given) = given.filter(|f| !f.is_empty()) else {
         return Ok(None);
     };
-    if let Some(refused) = editing.others.refused_source(given) {
-        let head = editing.editor.current();
-        let docx = head.doc().docx().ok();
+    let refused = editing.others.refused_source(given);
+    let rows = editing.others.source(given);
+    if refused.is_none() && (rows.is_some() || names_one_value(given)) {
+        return Ok(rows);
+    }
+    // a refusal's words only: whether a drawing's id given names a drawing here (the
+    // docx format's `source_hint`, read on the head as the dispatcher read it)
+    let head = editing.editor.current();
+    let docx = head.doc().docx().ok();
+    if let Some(refused) = refused {
         return Err(refused_source(refused, docx.as_deref(), retry));
     }
-    match editing.others.source(given) {
-        Some(rows) => Ok(Some(rows)),
-        None if names_one_value(given) => Ok(None),
-        None => {
-            let head = editing.editor.current();
-            let docx = head.doc().docx().ok();
-            let mut error = no_rows(given, "from", retry);
-            if let Some(hint) = drawing_hint(given, docx.as_deref()) {
-                error = ToolError::refusal(
-                    Refusal::NotFound,
-                    format!("{}; {hint}", error.message()),
-                    WayOut::call(retry.clone()),
-                )
-                .at("from");
-            }
-            Err(error)
-        }
-    }
+    let error = no_rows(given, "from", retry);
+    Err(match drawing_hint(given, docx.as_deref()) {
+        Some(hint) => ToolError::refusal(
+            Refusal::NotFound,
+            format!("{}; {hint}", error.message()),
+            WayOut::call(retry.clone()),
+        )
+        .at("from"),
+        None => error,
+    })
 }
 
 /// Whether a `from` names one value of one row rather than rows (docx-agent's
