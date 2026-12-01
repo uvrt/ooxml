@@ -589,7 +589,7 @@ jobs:
           out="$RUNNER_TEMP/frozen"; mkdir -p "$out"
           status=0
           if [ "$PACKAGE" = pptx2svg ]; then
-            python "$oracle/frozen_renders.py" check > "$out/report.txt" 2>&1 || status=1
+            python "$oracle/frozen_renders.py" check --out "$out/renders" > "$out/report.txt" 2>&1 || status=1
           else
             python "$oracle/frozen_streams.py" definitions "$PACKAGE" --check > "$out/report.txt" 2>&1 || status=1
             python "$oracle/frozen_streams.py" replay "$PACKAGE" --json "$out/report.json" >> "$out/report.txt" 2>&1 || status=1

@@ -107,8 +107,24 @@ def write() -> int:
     return 0
 
 
-def check() -> int:
-    """Every frozen deck rendered again and compared, byte for byte; the slides that differ."""
+def pixel_difference(frozen: bytes, made: bytes) -> dict:
+    """How two PNGs of a slide differ, pixel by pixel (Pillow): the size of each, the pixels
+    that differ, and the largest difference of one channel."""
+    import io
+
+    from PIL import Image, ImageChops
+
+    a, b = (Image.open(io.BytesIO(data)).convert("RGBA") for data in (frozen, made))
+    if a.size != b.size:
+        return {"sizes": [list(a.size), list(b.size)]}
+    delta = ImageChops.difference(a, b)
+    pixels = sum(1 for value in delta.getdata() if any(value))
+    return {"pixels": pixels, "of": a.size[0] * a.size[1], "largest": max(band[1] for band in delta.getextrema())}
+
+
+def check(out: Path | None = None) -> int:
+    """Every frozen deck rendered again and compared, byte for byte; the slides that differ (a
+    PNG's pixel difference with it, and with ``out`` its render written there)."""
     frozen_reference.check()
     frozen_streams.pin_slide_faces()
     listing = json.loads((FROZEN / "renders.json").read_text(encoding="utf-8"))
@@ -134,9 +150,15 @@ def check() -> int:
             stem = Path(name) / Path(file).stem / f"slide-{number:02d}"
             kinds = [("svg", svg.encode("utf-8"))] + ([("png", png)] if compare_png else [])
             for kind, data in kinds:
-                if (FROZEN / kind / stem).with_suffix(f".{kind}").read_bytes() != data:
-                    print(f"{key} slide {number}: the {kind} differs")
+                frozen = (FROZEN / kind / stem).with_suffix(f".{kind}").read_bytes()
+                if frozen != data:
+                    found = f": {pixel_difference(frozen, data)}" if kind == "png" else ""
+                    print(f"{key} slide {number}: the {kind} differs{found}")
                     differ += 1
+                    if out is not None:
+                        made = (out / kind / stem).with_suffix(f".{kind}")
+                        made.parent.mkdir(parents=True, exist_ok=True)
+                        made.write_bytes(data)
     print(f"pptx2svg renders: {slides} slide(s) of {len(listing['decks'])} deck(s); {differ} difference(s)")
     return 1 if differ else 0
 
@@ -144,8 +166,9 @@ def check() -> int:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("command", choices=("write", "check"))
+    parser.add_argument("--out", type=Path, help="check: write each render that differs here")
     args = parser.parse_args(argv)
-    return write() if args.command == "write" else check()
+    return write() if args.command == "write" else check(args.out)
 
 
 if __name__ == "__main__":
