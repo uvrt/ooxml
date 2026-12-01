@@ -449,12 +449,17 @@ impl<'m> Writer<'m> {
             alt: Some(alt).filter(|a| !a.is_empty()),
         };
         let part = self.part.clone();
-        let root = sink.doc().tree(&part)?.ok_or_else(|| EditError::no_part(part.clone()))?;
+        let root = sink
+            .doc()
+            .tree(&part)?
+            .ok_or_else(|| EditError::no_part(part.clone()))?;
         let mut scope = root.root().namespaces().to_vec();
         let title = title.filter(|t| !t.is_empty());
         let named = |n: u64| title.map_or_else(|| format!("Picture {n}"), str::to_owned);
         let (_, element) = picture.drawing(sink, &part, named, &mut scope)?;
-        let drawing = work.adopt(&element).ok_or_else(|| EditError::no_element(part.clone()))?;
+        let drawing = work
+            .adopt(&element)
+            .ok_or_else(|| EditError::no_element(part.clone()))?;
         let run = make(work, "r", &[]);
         work.append(run, drawing);
         self.drew = true;

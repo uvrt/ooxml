@@ -207,9 +207,12 @@ impl Picture<'_> {
             anchor_id: ids.first().map_or("", String::as_str),
             edit_id: ids.get(1).map_or("", String::as_str),
         };
-        let parsed =
-            ooxml_xml::parse(xml(&frame).as_bytes(), &Limits::default().xml).map_err(|e| EditError::Refused(e.to_string()))?;
-        Ok((number, ooxml_word_model::stamp::namespaces::strip_redundant(parsed.root(), scope)))
+        let parsed = ooxml_xml::parse(xml(&frame).as_bytes(), &Limits::default().xml)
+            .map_err(|e| EditError::Refused(e.to_string()))?;
+        Ok((
+            number,
+            ooxml_word_model::stamp::namespaces::strip_redundant(parsed.root(), scope),
+        ))
     }
 }
 
@@ -292,7 +295,6 @@ fn xml(frame: &Frame<'_>) -> String {
          </a:graphicData></a:graphic></wp:inline></w:drawing>"
     )
 }
-
 
 impl InsertPicture {
     /// Its size in points: the SVG's own or the picture's natural one, or `width` keeping

@@ -24,7 +24,9 @@ fn scheme(src: &str) -> String {
         return String::new();
     };
     let valid = head.chars().next().is_some_and(|c| c.is_ascii_alphabetic())
-        && head.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.'));
+        && head
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.'));
     if valid {
         head.to_ascii_lowercase()
     } else {
@@ -83,7 +85,7 @@ fn base64(data: &[u8]) -> Option<Vec<u8>> {
     for chunk in digits.chunks(4) {
         let n = chunk.iter().fold(0u32, |n, d| (n << 6) | d) << (6 * (4 - chunk.len()));
         let [_, a, b, c] = n.to_be_bytes();
-        out.extend_from_slice(&[a, b, c][..chunk.len() - 1]);
+        out.extend([a, b, c].into_iter().take(chunk.len() - 1));
     }
     Some(out)
 }
@@ -98,7 +100,10 @@ fn refused(message: String, call: &TryCall) -> ToolError {
 fn read(src: &str, editing: &Editing<'_>, call: &TryCall) -> Result<Option<Arc<[u8]>>, ToolError> {
     match scheme(src).as_str() {
         "http" | "https" | "ftp" => {
-            let message = format!("{} is remote: pass fetch= to read it (nothing is fetched otherwise)", repr_str(src));
+            let message = format!(
+                "{} is remote: pass fetch= to read it (nothing is fetched otherwise)",
+                repr_str(src)
+            );
             Err(refused(message, call))
         }
         "data" => {
@@ -109,7 +114,8 @@ fn read(src: &str, editing: &Editing<'_>, call: &TryCall) -> Result<Option<Arc<[
                 Some(unquote(payload))
             };
             let shown: String = src.chars().take(40).collect();
-            let decoded = decoded.ok_or_else(|| refused(format!("{}... is not a readable data URI", repr_str(&shown)), call))?;
+            let decoded =
+                decoded.ok_or_else(|| refused(format!("{}... is not a readable data URI", repr_str(&shown)), call))?;
             Ok(Some(Arc::from(decoded)))
         }
         "asset" => {
@@ -120,7 +126,9 @@ fn read(src: &str, editing: &Editing<'_>, call: &TryCall) -> Result<Option<Arc<[
                      blob handle as the picture's source",
                     repr_str(src)
                 );
-                return Err(ToolError::refusal(Refusal::InvalidArguments, message, WayOut::call(call.clone())).at("markdown"));
+                return Err(
+                    ToolError::refusal(Refusal::InvalidArguments, message, WayOut::call(call.clone())).at("markdown"),
+                );
             };
             Ok(Some(assets.fetch(id, "markdown", FIND_ASSET)?.data))
         }
@@ -141,7 +149,11 @@ fn blob(src: &str, editing: &Editing<'_>, call: &TryCall) -> Result<Option<Arc<[
         Some(found) if found.mime.starts_with("image/") => Ok(Some(found.data)),
         Some(found) => {
             let message = format!("{src} is a {} blob, not an image", found.mime);
-            Err(ToolError::refusal(Refusal::InvalidArguments, message, WayOut::call(call.clone())))
+            Err(ToolError::refusal(
+                Refusal::InvalidArguments,
+                message,
+                WayOut::call(call.clone()),
+            ))
         }
         None => {
             let images = listed.iter().filter_map(|(handle, name)| {
@@ -149,7 +161,8 @@ fn blob(src: &str, editing: &Editing<'_>, call: &TryCall) -> Result<Option<Arc<[
                 blob.mime.starts_with("image/").then(|| format!("{handle} ({name})"))
             });
             let message = format!("no image blob {}: use a blob handle as the image source", repr_str(src));
-            let way_out = WayOut::names(images).map_or_else(|| WayOut::call(call.clone()), |n| n.and_call(call.clone()));
+            let way_out =
+                WayOut::names(images).map_or_else(|| WayOut::call(call.clone()), |n| n.and_call(call.clone()));
             Err(ToolError::refusal(Refusal::NotFound, message, way_out))
         }
     }
@@ -167,7 +180,9 @@ pub(super) fn pictures(markdown: &str, editing: &Editing<'_>, call: &TryCall) ->
         if out.contains_key(&src) {
             continue;
         }
-        let Some(data) = read(&src, editing, call)? else { continue };
+        let Some(data) = read(&src, editing, call)? else {
+            continue;
+        };
         let picture = if looks_like_svg(&data) {
             let (svg, png) = drawn(&data, editing, call)?;
             MarkdownPicture {

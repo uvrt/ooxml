@@ -169,8 +169,7 @@ pub use lists::{
 };
 pub use markdown::{
     markdown_pictures, markdown_shape, InsertMarkdown, InsertTable, KeptSettings, LevelLook, ListKind, Made,
-    MarkdownInserted, MarkdownPicture, Pictures,
-    Options as MarkdownOptions, WriteMap,
+    MarkdownInserted, MarkdownPicture, Options as MarkdownOptions, Pictures, WriteMap,
 };
 pub use moving::{section_blocks, section_blocks_in, BlocksMoved, MoveBlocks, Moving};
 pub use notes::{DeleteNote, EditNote, InsertNote, MoveNote, NoteEdited, NoteKind};

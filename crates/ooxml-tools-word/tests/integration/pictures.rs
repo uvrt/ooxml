@@ -14,7 +14,8 @@ use ooxml_tools::assets::{Asset, Assets, Fetched};
 use ooxml_tools::blobs::Kept;
 use ooxml_tools::{Refusal, ToolArgs, ToolError, ToolResult, TryCall, WayOut};
 use ooxml_tools_word::{
-    word_drawings, word_insert_markdown, Blob, BlobList, CallEditor, Editing, PictureInputs, WordDrawings, WordInsertMarkdown,
+    word_drawings, word_insert_markdown, Blob, BlobList, CallEditor, Editing, PictureInputs, WordDrawings,
+    WordInsertMarkdown,
 };
 use ooxml_word_edit::Editor;
 use ooxml_word_model::WordPackage;
@@ -202,7 +203,13 @@ fn a_catalogue_asset_by_its_id() {
 /// catalogue: the results and the main part as left.
 fn markdown(texts: &[&str]) -> (Vec<ToolResult<Value>>, String) {
     let package = Package::open(Arc::from(FIXTURE), &Limits::default()).unwrap();
-    let editor = Editor::open(package.clone(), StoreConfig::default(), Arc::new(Still), Arc::new(Unlimited)).unwrap();
+    let editor = Editor::open(
+        package.clone(),
+        StoreConfig::default(),
+        Arc::new(Still),
+        Arc::new(Unlimited),
+    )
+    .unwrap();
     let opened = editor.store().snapshot().doc().clone();
     let caller = Caller::anonymous();
     let mut wide = b"\x89PNG\r\n\x1a\n".to_vec();
@@ -253,11 +260,20 @@ fn pictures_in_markdown_from_blobs_assets_and_data() {
     for result in &results {
         assert!(!result.is_error(), "{}", reply(result));
     }
-    assert!(xml.contains("name=\"Brand icon\" descr=\"Alert\""), "the title names it: {xml}");
-    let named: Vec<&str> = xml.match_indices("<wp:docPr ").map(|(at, _)| &xml[at..at + 90]).collect();
+    assert!(
+        xml.contains("name=\"Brand icon\" descr=\"Alert\""),
+        "the title names it: {xml}"
+    );
+    let named: Vec<&str> = xml
+        .match_indices("<wp:docPr ")
+        .map(|(at, _)| &xml[at..at + 90])
+        .collect();
     assert_eq!(xml.matches("<asvg:svgBlip").count(), 2, "two SVGs: {named:?}");
     assert!(xml.contains("descr=\"Dot\""), "a data URI's picture: {named:?}");
-    assert!(xml.contains("<wp:extent cx=\"228600\" cy=\"228600\"/>"), "the icon at its own size");
+    assert!(
+        xml.contains("<wp:extent cx=\"228600\" cy=\"228600\"/>"),
+        "the icon at its own size"
+    );
     // 3000 px at 96 dpi is 2250 pt: capped to the text width, the height in proportion
     let cx: Vec<i64> = xml
         .match_indices("<wp:extent cx=\"")
@@ -278,7 +294,10 @@ fn a_picture_source_that_cannot_be_read_is_refused_with_the_way_out() {
     ]);
     let error = |k: usize| reply(&results[k])["error"].clone();
     assert_eq!(error(0)["code"], "not_found");
-    assert_eq!(error(0)["message"], "no image blob 'b9': use a blob handle as the image source");
+    assert_eq!(
+        error(0)["message"],
+        "no image blob 'b9': use a blob handle as the image source"
+    );
     assert_eq!(error(0)["valid_options"], json!(["b1 (icon.svg)", "b2 (wide.png)"]));
     assert_eq!(error(1)["message"], "b3 is a text/plain blob, not an image");
     assert_eq!(
@@ -286,6 +305,9 @@ fn a_picture_source_that_cannot_be_read_is_refused_with_the_way_out() {
         "'http://example.com/a.png' is remote: pass fetch= to read it (nothing is fetched otherwise)"
     );
     assert_eq!(error(3)["try_call"]["tool"], "word_find_asset");
-    assert_eq!(error(4)["message"], "'data:image/png;base64,abc'... is not a readable data URI");
+    assert_eq!(
+        error(4)["message"],
+        "'data:image/png;base64,abc'... is not a readable data URI"
+    );
     assert!(!xml.contains("<pic:pic"), "nothing written");
 }

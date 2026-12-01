@@ -57,7 +57,11 @@ pub struct MarkdownPicture {
 
 impl PartialEq for MarkdownPicture {
     fn eq(&self, other: &MarkdownPicture) -> bool {
-        let svg = |p: &MarkdownPicture| p.svg.as_ref().map(|s| (s.data.clone(), s.size.0.to_bits(), s.size.1.to_bits()));
+        let svg = |p: &MarkdownPicture| {
+            p.svg
+                .as_ref()
+                .map(|s| (s.data.clone(), s.size.0.to_bits(), s.size.1.to_bits()))
+        };
         self.image == other.image && svg(self) == svg(other)
     }
 }
