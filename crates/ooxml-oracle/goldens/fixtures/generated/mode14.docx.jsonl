@@ -1316,7 +1316,7 @@
 {"digest":"sha256:46d71a47fb269270dbb239eed8d5fad7","id":"text:9fcf11b47ab6b57c","source":"frozen Python a512c901, unmeasured"}
 {"digest":"sha256:1c8cfb7685e448ba49543969173d5faa","id":"text:fd921d2b39403f18","source":"frozen Python a512c901, unmeasured"}
 {"digest":"sha256:d88d557537932205796c349fc9e39ad8","id":"text:db3cbbb5b3090492","source":"frozen Python a512c901, unmeasured"}
-{"id":"text:1f7b7e3ea27d4fe0","not_supported":"word_insert_markdown from data (from, blob)","source":"frozen Python a512c901, unmeasured"}
+{"digest":"sha256:c50f5640ce8e90abc300e5d9f803b5d6","id":"text:1f7b7e3ea27d4fe0","source":"R138: word_insert_markdown from tables and datasets, ported from docx-agent 0.1"}
 {"id":"text:69b9f53edb3af329","not_supported":"word_insert_markdown from data (from, blob)","source":"frozen Python a512c901, unmeasured"}
 {"id":"text:6cb79fff85aebd7e","not_supported":"a picture in Markdown","source":"frozen Python a512c901, unmeasured"}
 {"id":"text:b7d8bed30699ff87","not_supported":"a footnote in Markdown","source":"frozen Python a512c901, unmeasured"}
