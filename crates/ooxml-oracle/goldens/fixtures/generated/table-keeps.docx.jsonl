@@ -1336,7 +1336,7 @@
 {"digest":"sha256:6193355ad4f7bb102cf0b77df18b962e","id":"objects:d24e0547d8e4f8f9","source":"stamp-on-open-2026-11-26 (user decision 2026-11-26; lane ph3-st1): every block has a durable id from the first read; Word keeps every id written (crates/ooxml-oracle/word/observations/paraid-durability.json#decided)"}
 {"digest":"sha256:e57f79d2260963c79e8b56cbc4439c22","id":"objects:e4367ef90c86279a","source":"stamp-on-open-2026-11-26 (user decision 2026-11-26; lane ph3-st1): every block has a durable id from the first read; Word keeps every id written (crates/ooxml-oracle/word/observations/paraid-durability.json#decided)"}
 {"digest":"sha256:2482640fd940766a45312347a3534851","id":"objects:5d0c3eb070dfd32e","source":"stamp-on-open-2026-11-26 (user decision 2026-11-26; lane ph3-st1): every block has a durable id from the first read; Word keeps every id written (crates/ooxml-oracle/word/observations/paraid-durability.json#decided)"}
-{"id":"objects:a750fad2f4101a14","not_supported":"word_drawings ref","source":"frozen Python a512c901, unmeasured"}
+{"digest":"sha256:4a217e858df24f239a4875eb386c2b30","id":"objects:a750fad2f4101a14","source":"R136: assets and pictures in Word, ported from docx-agent 0.1"}
 {"digest":"sha256:480b648137881be41f378e7ce1e61c0d","id":"objects:2ffa3d73d6760c9b","source":"frozen Python a512c901, unmeasured"}
 {"digest":"sha256:5d4608c1401c8167c3dae580d655e5ee","id":"objects:e0d5c543f9509731","source":"frozen Python a512c901, unmeasured"}
 {"digest":"sha256:a1e11df7a861110975f40befa2d566d8","id":"objects:77217d852ede97e1","source":"frozen Python a512c901, unmeasured"}
@@ -1353,7 +1353,7 @@
 {"digest":"sha256:9814c2655631945ad0bf090ec5a3933a","id":"objects:9a3255a246c35c2a","source":"stamp-on-open-2026-11-26 (user decision 2026-11-26; lane ph3-st1): every block has a durable id from the first read; Word keeps every id written (crates/ooxml-oracle/word/observations/paraid-durability.json#decided)"}
 {"digest":"sha256:4e749da75caa109676bd72aac181e5f3","id":"objects:c38ca839ed7ef906","source":"stamp-on-open-2026-11-26 (user decision 2026-11-26; lane ph3-st1): every block has a durable id from the first read; Word keeps every id written (crates/ooxml-oracle/word/observations/paraid-durability.json#decided)"}
 {"digest":"sha256:6e7ee90a2ee9d9f4e024689cabd1a4c8","id":"objects:6163c8230085c827","source":"stamp-on-open-2026-11-26 (user decision 2026-11-26; lane ph3-st1): every block has a durable id from the first read; Word keeps every id written (crates/ooxml-oracle/word/observations/paraid-durability.json#decided)"}
-{"id":"objects:ffc6a3a9debddc98","not_supported":"word_drawings ref","source":"frozen Python a512c901, unmeasured"}
+{"digest":"sha256:53b26b365568ab4f4d183ed593f3f60a","id":"objects:ffc6a3a9debddc98","source":"R136: assets and pictures in Word, ported from docx-agent 0.1"}
 {"digest":"sha256:480b648137881be41f378e7ce1e61c0d","id":"objects:d85eab370516eb44","source":"frozen Python a512c901, unmeasured"}
 {"digest":"sha256:5d4608c1401c8167c3dae580d655e5ee","id":"objects:aa674961c8d5b9c9","source":"frozen Python a512c901, unmeasured"}
 {"digest":"sha256:a1e11df7a861110975f40befa2d566d8","id":"objects:d9e00262c01f16ca","source":"frozen Python a512c901, unmeasured"}
@@ -1431,13 +1431,13 @@
 {"digest":"sha256:e114b5ab497547d1653d2d85a0b90701","id":"objects:ebe409e47a78cfab","source":"frozen Python a512c901, unmeasured"}
 {"digest":"sha256:ef103cf1da08001b143560b21fd03877","id":"objects:7ab9ed48d1a44c1d","source":"frozen Python a512c901, unmeasured"}
 {"digest":"sha256:0c14ba3a007bf6396b1ace5da196323d","id":"objects:9c60632100a1c17b","source":"frozen Python a512c901, unmeasured"}
-{"id":"objects:ebe324a88d2a0e34","not_supported":"word_drawings insert_picture of an SVG","source":"frozen Python a512c901, unmeasured"}
+{"digest":"sha256:31be7dd53476f3585aff7feb5ce35fbf","id":"objects:ebe324a88d2a0e34","source":"R136: assets and pictures in Word, ported from docx-agent 0.1; R136: SVG fallback PNG encoded by tiny-skia (pixels equal to 0.1's resvg-py 0.5.0; deflate stream differs)"}
 {"digest":"sha256:348758ea96162a927e3cd322e13eeec6","id":"objects:6770bb005e86602b","source":"frozen Python a512c901, unmeasured"}
 {"digest":"sha256:0204d81a556a3d8327dbcceca017a6c5","id":"objects:82d659c3c7ade0a1","source":"frozen Python a512c901, unmeasured"}
 {"digest":"sha256:a1e11df7a861110975f40befa2d566d8","id":"objects:56bae452dadb433f","source":"frozen Python a512c901, unmeasured"}
 {"digest":"sha256:5d4608c1401c8167c3dae580d655e5ee","id":"objects:4d9a429543d2abf6","source":"frozen Python a512c901, unmeasured"}
 {"digest":"sha256:6b378242d95d79286ca794935dcd3f94","id":"objects:6dc919b88ea865f4","source":"frozen Python a512c901, unmeasured"}
-{"id":"objects:73f0c69f5b665594","not_supported":"word_drawings ref","source":"frozen Python a512c901, unmeasured"}
+{"digest":"sha256:7b6906b92e6ac156d22790011f37695f","id":"objects:73f0c69f5b665594","source":"R136: assets and pictures in Word, ported from docx-agent 0.1"}
 {"digest":"sha256:2ac5a517ee6c59916bc42f67390a9d8a","id":"objects:8a18c445feb4794e","source":"frozen Python a512c901, unmeasured"}
 {"digest":"sha256:4ad999509fd19b30ff9776be29c13fa6","id":"objects:c083aefbc9ef43a3","source":"stamp-on-open-2026-11-26 (user decision 2026-11-26; lane ph3-st1): every block has a durable id from the first read; Word keeps every id written (crates/ooxml-oracle/word/observations/paraid-durability.json#decided)"}
 {"digest":"sha256:06630feb35b3244fe491fe2b5633c269","id":"objects:2a33adf31adf3e34","source":"stamp-on-open-2026-11-26 (user decision 2026-11-26; lane ph3-st1): every block has a durable id from the first read; Word keeps every id written (crates/ooxml-oracle/word/observations/paraid-durability.json#decided)"}
@@ -1464,13 +1464,13 @@
 {"digest":"sha256:e114b5ab497547d1653d2d85a0b90701","id":"objects:f6253ec8b386dcb8","source":"frozen Python a512c901, unmeasured"}
 {"digest":"sha256:ef103cf1da08001b143560b21fd03877","id":"objects:9d68472d762751ed","source":"frozen Python a512c901, unmeasured"}
 {"digest":"sha256:0c14ba3a007bf6396b1ace5da196323d","id":"objects:04e83f3e4eb45c81","source":"frozen Python a512c901, unmeasured"}
-{"id":"objects:f7071e480bbd0183","not_supported":"word_drawings insert_picture of an SVG","source":"frozen Python a512c901, unmeasured"}
+{"digest":"sha256:d3e72987c33d67d6e70487d916aa7caf","id":"objects:f7071e480bbd0183","source":"R136: assets and pictures in Word, ported from docx-agent 0.1; R136: SVG fallback PNG encoded by tiny-skia (pixels equal to 0.1's resvg-py 0.5.0; deflate stream differs)"}
 {"digest":"sha256:348758ea96162a927e3cd322e13eeec6","id":"objects:df4e550f615d117c","source":"frozen Python a512c901, unmeasured"}
 {"digest":"sha256:0204d81a556a3d8327dbcceca017a6c5","id":"objects:8f0a4ef0bc43aa82","source":"frozen Python a512c901, unmeasured"}
 {"digest":"sha256:a1e11df7a861110975f40befa2d566d8","id":"objects:d8ec9b61d00cd5f0","source":"frozen Python a512c901, unmeasured"}
 {"digest":"sha256:5d4608c1401c8167c3dae580d655e5ee","id":"objects:e2da8cf43f77aaeb","source":"frozen Python a512c901, unmeasured"}
 {"digest":"sha256:6b378242d95d79286ca794935dcd3f94","id":"objects:97e1df3d61538212","source":"frozen Python a512c901, unmeasured"}
-{"id":"objects:509c3669dfc3ae67","not_supported":"word_drawings ref","source":"frozen Python a512c901, unmeasured"}
+{"digest":"sha256:301e9bc6ee219b4bc7834ae0f6120c73","id":"objects:509c3669dfc3ae67","source":"R136: assets and pictures in Word, ported from docx-agent 0.1"}
 {"digest":"sha256:2ac5a517ee6c59916bc42f67390a9d8a","id":"objects:1d2a88bd66c76f30","source":"frozen Python a512c901, unmeasured"}
 {"digest":"sha256:03c1c99edb94145de8339d1fbd0d1545","id":"objects:c96a466a924b649f","source":"stamp-on-open-2026-11-26 (user decision 2026-11-26; lane ph3-st1): every block has a durable id from the first read; Word keeps every id written (crates/ooxml-oracle/word/observations/paraid-durability.json#decided)"}
 {"digest":"sha256:1be50a59e3eba2958d0ad1a2afae256d","id":"objects:bc1bc7d56f25da13","source":"stamp-on-open-2026-11-26 (user decision 2026-11-26; lane ph3-st1): every block has a durable id from the first read; Word keeps every id written (crates/ooxml-oracle/word/observations/paraid-durability.json#decided)"}
