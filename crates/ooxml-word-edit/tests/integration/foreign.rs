@@ -693,7 +693,8 @@ fn a_replace_of_every_match_is_handed_back_only_where_their_change_meets_its_fin
     assert_eq!(back, vec![replaced.version.seq()], "a match it did not see came");
 }
 
-/// An SVG picture is stored as Word stores one it inserts (docx-agent's M1): the blip its PNG
+/// An SVG picture is stored as Word stores one it inserts (docx-agent's M1, measured again in
+/// crates/ooxml-oracle/word/observations/svg-pictures-word.json): the blip its PNG
 /// fallback, the SVG a part of its own behind the blip's extension and an image relationship,
 /// the picture at the SVG's own size and named "Graphic N"; the same SVG again reuses the part.
 #[test]

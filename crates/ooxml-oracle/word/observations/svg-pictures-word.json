@@ -1,17 +1,17 @@
 {
  "word": "16.106",
- "measured": "2026-12-01, lane ph3-r136 (R136a), through crates/ooxml-oracle/word/oracle.py under its lock; made-up documents",
+ "_about": "R136a (lane ph3-r136): an SVG picture, as Word writes one and as Word takes ours",
  "inserted_by_word": {
-  "how": "AppleScript `make new inline picture` of a 24x24 px SVG (width, height, viewBox in px) at the end of a blank document, saved as .docx (the scripted path; Insert > Pictures was not driven)",
-  "parts": {
-   "word/media/image1.png": "48x48 px PNG: the fallback, twice the SVG's own size",
-   "word/media/image2.svg": "the SVG, its bytes as given"
+  "outcome": "done",
+  "media": {
+   "word/media/image1.png": [
+    48,
+    48
+   ],
+   "word/media/image2.svg": 197
   },
-  "content_types": "<Default Extension=\"svg\" ContentType=\"image/svg+xml\"/>",
-  "relationships": "both ordinary .../relationships/image relationships (the PNG's and the SVG's)",
-  "blip": "a:blip r:embed=<png> with a:extLst/a:ext uri=\"{96DAC541-7B7A-43D3-8B79-37D633B846F1}\"/asvg:svgBlip r:embed=<svg>, xmlns:asvg declared on the svgBlip",
-  "extent": "228600 x 228600 EMU (18 pt: the SVG's own size at 96 dpi)",
-  "docPr_name": "Graphic 1"
+  "svg_content_type": true,
+  "drawing": "<w:drawing><wp:inline distT=\"0\" distB=\"0\" distL=\"0\" distR=\"0\" wp14:anchorId=\"3ADE069B\" wp14:editId=\"6FAFBFE3\"><wp:extent cx=\"228600\" cy=\"228600\"/><wp:effectExtent l=\"0\" t=\"0\" r=\"0\" b=\"0\"/><wp:docPr id=\"1509198046\" name=\"Graphic 1\"/><wp:cNvGraphicFramePr/><a:graphic xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\"><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/picture\"><pic:pic xmlns:pic=\"http://schemas.openxmlformats.org/drawingml/2006/picture\"><pic:nvPicPr><pic:cNvPr id=\"1509198046\" name=\"\"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed=\"rId4\"><a:extLst><a:ext uri=\"{96DAC541-7B7A-43D3-8B79-37D633B846F1}\"><asvg:svgBlip xmlns:asvg=\"http://schemas.microsoft.com/office/drawing/2016/SVG/main\" r:embed=\"rId5\"/></a:ext></a:extLst></a:blip><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"228600\" cy=\"228600\"/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing>"
  },
  "differences_from_docx_agent_0_1": {
   "pic:cNvPr@name": {
@@ -20,23 +20,137 @@
   },
   "wp:cNvGraphicFramePr": {
    "word": "empty",
-   "0.1 and R136a": "a:graphicFrameLocks noChangeAspect=\"1\""
+   "0.1 and R136a": "a:graphicFrameLocks noChangeAspect"
   },
   "pic:cNvPicPr": {
    "word": "empty",
-   "0.1 and R136a": "a:picLocks noChangeAspect=\"1\" noChangeArrowheads=\"1\""
+   "0.1 and R136a": "a:picLocks noChangeAspect noChangeArrowheads"
   },
   "pic:spPr@bwMode": {
    "word": "absent",
    "0.1 and R136a": "auto"
   },
-  "decided": "main's ruling 2026-12-01 (R136a Q5): keep 0.1's form, SVG and bitmap pictures written alike; Word opens it with no prompt (below)"
+  "decided": "main's ruling 2026-12-01 (R136a Q5): keep 0.1's form, SVG and bitmap pictures alike"
  },
  "ours_in_word": {
-  "document": "made through docx-agent's Toolbox on the Rust host: an asset PNG (width 60), an asset SVG icon (own size), a held-blob PNG, an SVG blob (width 36); tracked: an asset SVG (width 24) and a held-blob PNG",
-  "resave": "Word opened and saved it with no prompt (oracle outcome done)",
-  "extents_kept": "every picture's extent as the tool said: 60x30, 18x18, 30x15, 36x36, 24x24, 30x15 pt",
-  "svg_kept": "3 svgBlip extensions kept, one SVG part shared by them",
-  "drawn": "Word's PDF of a copy whose PNG fallback was replaced by solid red draws the icon in the SVG's blue (#0000FF) and no red: Word draws the SVG, the fallback is there for other readers"
+  "said": {
+   "asset png": {
+    "id": "d:1",
+    "size": [
+     60.0,
+     30.0
+    ]
+   },
+   "asset svg": {
+    "id": "d:2",
+    "size": [
+     18.0,
+     18.0
+    ]
+   },
+   "held blob": {
+    "id": "d:3",
+    "size": [
+     30.0,
+     15.0
+    ]
+   },
+   "svg blob": {
+    "id": "d:4",
+    "size": [
+     36.0,
+     36.0
+    ]
+   },
+   "tracking": true,
+   "tracked asset svg": {
+    "id": "d:5",
+    "size": [
+     24.0,
+     24.0
+    ]
+   },
+   "tracked held blob": {
+    "id": "d:6",
+    "size": [
+     30.0,
+     15.0
+    ]
+   }
+  },
+  "resave": "done",
+  "extents": {
+   "d:6": [
+    30.0,
+    15.0,
+    "Picture 6"
+   ],
+   "d:5": [
+    24.0,
+    24.0,
+    "Graphic 5"
+   ],
+   "d:4": [
+    36.0,
+    36.0,
+    "Graphic 4"
+   ],
+   "d:3": [
+    30.0,
+    15.0,
+    "Picture 3"
+   ],
+   "d:2": [
+    18.0,
+    18.0,
+    "Graphic 2"
+   ],
+   "d:1": [
+    60.0,
+    30.0,
+    "Picture 1"
+   ]
+  },
+  "extents_after_word": {
+   "d:6": [
+    30.0,
+    15.0,
+    "Picture 6"
+   ],
+   "d:5": [
+    24.0,
+    24.0,
+    "Graphic 5"
+   ],
+   "d:4": [
+    36.0,
+    36.0,
+    "Graphic 4"
+   ],
+   "d:3": [
+    30.0,
+    15.0,
+    "Picture 3"
+   ],
+   "d:2": [
+    18.0,
+    18.0,
+    "Graphic 2"
+   ],
+   "d:1": [
+    60.0,
+    30.0,
+    "Picture 1"
+   ]
+  },
+  "svg_blips_after_word": 3,
+  "pdf_colours": {
+   "blue": 1301,
+   "red": 0
+  },
+  "red_fallback_pdf_colours": {
+   "blue": 1301,
+   "red": 0
+  }
  }
 }
