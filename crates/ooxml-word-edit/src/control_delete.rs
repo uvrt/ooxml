@@ -44,8 +44,6 @@ struct Planned {
     part: String,
     path: Vec<u32>,
     nested: Vec<String>,
-    /// The place of the block its container then ends on.
-    ends_on: Vec<u32>,
 }
 
 /// The first reference element at or below `element`, by its local name.
@@ -69,7 +67,7 @@ fn plan(doc: &WordDoc, docx: &Docx, target: &str) -> Result<Planned> {
             "{target} holds a {local}; deleting it would orphan the note or comment"
         )));
     }
-    let ends_on = crate::block_checks::check_container_survives(tree.root(), &block.path)?;
+    crate::block_checks::check_container_survives(tree.root(), &block.path)?;
     let story = docx.part(&part).ok_or_else(|| EditError::no_part(&part))?;
     let inside = |p: &[u32]| p.len() > block.path.len() && p.starts_with(&block.path);
     let mut nested: Vec<String> = story
@@ -91,7 +89,6 @@ fn plan(doc: &WordDoc, docx: &Docx, target: &str) -> Result<Planned> {
         part,
         path: block.path,
         nested,
-        ends_on,
     })
 }
 
@@ -104,7 +101,8 @@ pub(crate) fn check(doc: &WordDoc, target: &str) -> Result<()> {
 }
 
 /// The paths the stretch around the control at `path` must hold: the control, its
-/// neighbours (a mark displaced beside it, the paragraph a lonely marker moves to).
+/// neighbours and the ones beyond them ([`crate::controls::places_around`]), the paragraph
+/// a lonely marker moves to.
 fn paths_around(root: &Arc<Element>, sdt: &Element, path: &[u32]) -> Vec<Vec<u32>> {
     let mut paths = stretch_paths(root, sdt, path, false);
     if let Some((&k, above)) = path.split_last() {
@@ -113,12 +111,8 @@ fn paths_around(root: &Arc<Element>, sdt: &Element, path: &[u32]) -> Vec<Vec<u32
         } else {
             at_path(root, above).map(|p| p.children().len())
         };
-        for side in [k.checked_sub(1), k.checked_add(1)].into_iter().flatten() {
-            if count.is_some_and(|n| (side as usize) < n) {
-                let mut at = above.to_vec();
-                at.push(side);
-                paths.push(at);
-            }
+        if let Some(count) = count {
+            paths.extend(crate::controls::places_around(above, k, count));
         }
     }
     paths
@@ -129,10 +123,13 @@ fn paths_around(root: &Arc<Element>, sdt: &Element, path: &[u32]) -> Vec<Vec<u32
 /// # Errors
 /// The refusals of [`plan`]; when the stretch is not where the plan found it.
 pub(crate) fn delete(sink: &mut EditSink<'_, '_>, target: &str) -> Result<BlockDeleted> {
+    // a control is named by condition (`cc:`, `cc@`), not by a durable block id
+    // ([`crate::address_keys::names_by_id`]): which control it is, and what is around it,
+    // rest on the whole document
+    sink.read_everything();
     let docx = sink.docx()?;
     let planned = plan(sink.doc(), &docx, target)?;
     let part = planned.part.clone();
-    crate::delete::read_block_at(sink, &docx, &part, &planned.ends_on);
     let path_error = || EditError::no_element(&part);
     let tree = sink.doc().tree(&part)?.ok_or_else(|| EditError::no_part(&part))?;
     let element = at_path(tree.root(), &planned.path).ok_or_else(path_error)?;

@@ -59,6 +59,10 @@ impl Command<WordDoc> for RemoveControl {
 
 impl RemoveControl {
     fn edit(&self, sink: &mut EditSink<'_, '_>) -> Result<ControlEdited> {
+        // a control is named by condition (`cc:`, `cc@`), not by a durable block id
+        // ([`crate::address_keys::names_by_id`]): which control it is, and what is around it,
+        // rest on the whole document
+        sink.read_everything();
         let docx = sink.docx()?;
         self.check(&docx)?;
         let found = located(&docx, &self.control)?;
@@ -104,13 +108,7 @@ impl RemoveControl {
             at_path(tree.root(), above).ok_or_else(path_error)?.children().len()
         };
         let mut paths = vec![path.to_vec()];
-        for side in [k.checked_sub(1), k.checked_add(1)].into_iter().flatten() {
-            if (side as usize) < count {
-                let mut at = above.to_vec();
-                at.push(side);
-                paths.push(at);
-            }
-        }
+        paths.extend(super::places_around(above, k, count));
         paths.sort();
         let (mut work, parent, range, found) = editable(tree.root(), &paths, &[path]).ok_or_else(path_error)?;
         let &sdt = found.first().ok_or_else(path_error)?;

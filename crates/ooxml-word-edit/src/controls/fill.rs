@@ -243,6 +243,10 @@ impl Command<WordDoc> for FillControl {
 
 impl FillControl {
     fn edit(&self, sink: &mut EditSink<'_, '_>) -> Result<ControlEdited> {
+        // a control is named by condition (`cc:`, `cc@`), not by a durable block id
+        // ([`crate::address_keys::names_by_id`]): which control it is, and what is around it,
+        // rest on the whole document
+        sink.read_everything();
         let docx = sink.docx()?;
         let planned = self.plan(sink.doc(), &docx)?;
         let found = located(&docx, &self.control)?;
