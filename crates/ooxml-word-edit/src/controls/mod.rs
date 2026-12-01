@@ -172,6 +172,24 @@ pub(crate) fn property_in(work: &Work, sdt: Id, namespace: &str, local: &str) ->
     work.find(properties, namespace, local)
 }
 
+/// The places beside the control at child `k` of the container at `above` (of `count`
+/// children) that a stretch rewriting it holds: one on each side (a mark there may say it
+/// is displaced by the control) and one beyond each (what a mark displaced by another
+/// control is beside, which [`undisplace`] reads: outside the work, it would read nothing
+/// there and drop the mark's word for a control that stays; lane fix-move-read-2).
+pub(crate) fn places_around(above: &[u32], k: u32, count: usize) -> Vec<Vec<u32>> {
+    [k.checked_sub(2), k.checked_sub(1), k.checked_add(1), k.checked_add(2)]
+        .into_iter()
+        .flatten()
+        .filter(|side| (*side as usize) < count)
+        .map(|side| {
+            let mut at = above.to_vec();
+            at.push(side);
+            at
+        })
+        .collect()
+}
+
 /// A comment or bookmark mark Word wrote beside a control says so
 /// (`w:displacedByCustomXml`, `next`/`prev`); with the control gone, a mark among `nodes`
 /// no longer beside one says nothing (docx-agent's `_undisplace`).
