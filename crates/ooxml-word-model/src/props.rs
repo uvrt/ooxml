@@ -30,9 +30,12 @@ pub const TOGGLES: &[&str] = &[
     "vanish",
 ];
 const RUN_BOOLS: &[&str] = &["webHidden", "specVanish", "noProof", "snapToGrid", "rtl", "cs", "oMath"];
+/// How Word reads an integer property's value.
+type ReadInt = fn(&str) -> Option<i64>;
+
 /// A run's integer properties, each with how Word reads its value: half-points
 /// ([`half_points`]), twips ([`twips`]) or a plain integer ([`py_int`]).
-const RUN_INTS: &[(&str, fn(&str) -> Option<i64>)] = &[
+const RUN_INTS: &[(&str, ReadInt)] = &[
     ("sz", half_points),
     ("szCs", half_points),
     ("kern", half_points),
