@@ -1,0 +1,308 @@
+[
+ {
+  "stream": "tests/test_datasets",
+  "case": "test_datasets::test_a_change_to_another_workbook_leaves_it_current#1",
+  "why": "the application's own tools (xlsx_touch)",
+  "calls": 5
+ },
+ {
+  "stream": "tests/test_datasets",
+  "case": "test_datasets::test_a_dataset_is_stale_once_its_workbook_changes_and_never_refreshed#1",
+  "why": "the application's own tools (xlsx_touch)",
+  "calls": 11
+ },
+ {
+  "stream": "tests/test_datasets",
+  "case": "test_datasets::test_a_dataset_is_stale_once_its_workbook_changes_and_never_refreshed#2",
+  "why": "the application's own tools (xlsx_touch)",
+  "calls": 2
+ },
+ {
+  "stream": "tests/test_datasets",
+  "case": "test_datasets::test_a_dataset_survives_closing_its_workbook_and_is_read_back_by_address#1",
+  "why": "the application's own tools (xlsx_touch)",
+  "calls": 6
+ },
+ {
+  "stream": "tests/test_datasets",
+  "case": "test_datasets::test_a_large_derive_is_bounded_and_continued_by_xlsx_read#1",
+  "why": "the application's own tools (xlsx_touch)",
+  "calls": 3
+ },
+ {
+  "stream": "tests/test_datasets",
+  "case": "test_datasets::test_a_refused_column_of_dates_stored_as_text_names_the_issue_and_a_cell#1",
+  "why": "the application's own tools (xlsx_touch)",
+  "calls": 3
+ },
+ {
+  "stream": "tests/test_datasets",
+  "case": "test_datasets::test_a_value_shows_eight_ranges_and_pages_through_all_of_them#1",
+  "why": "the application's own tools (xlsx_touch)",
+  "calls": 11
+ },
+ {
+  "stream": "tests/test_datasets",
+  "case": "test_datasets::test_describe_of_any_workbook_lists_the_datasets_and_where_they_came_from#1",
+  "why": "the application's own tools (xlsx_touch)",
+  "calls": 6
+ },
+ {
+  "stream": "tests/test_datasets",
+  "case": "test_datasets::test_no_cell_content_in_summaries_warnings_or_errors#1",
+  "why": "the application's own tools (xlsx_touch)",
+  "calls": 6
+ },
+ {
+  "stream": "tests/test_datasets",
+  "case": "test_datasets::test_sources_by_key_show_eight_keys_and_page_through_all_of_them#1",
+  "why": "the application's own tools (xlsx_touch)",
+  "calls": 6
+ },
+ {
+  "stream": "tests/test_datasets",
+  "case": "test_datasets::test_the_limits_of_a_derive_are_limit_errors#1",
+  "why": "the application's own tools (xlsx_touch)",
+  "calls": 2
+ },
+ {
+  "stream": "tests/test_datasets",
+  "case": "test_datasets::test_xlsx_derive_from_a_derived_dataset_takes_date_as_text#1",
+  "why": "the application's own tools (xlsx_touch)",
+  "calls": 4
+ },
+ {
+  "stream": "tests/test_datasets",
+  "case": "test_datasets::test_xlsx_derive_keeps_a_dataset_and_shows_its_rows_with_their_sources#1",
+  "why": "the application's own tools (xlsx_touch)",
+  "calls": 2
+ },
+ {
+  "stream": "tests/test_datasets",
+  "case": "test_datasets::test_xlsx_derive_lists_pivot_values_and_names_the_others#1",
+  "why": "the application's own tools (xlsx_touch)",
+  "calls": 4
+ },
+ {
+  "stream": "tests/test_datasets",
+  "case": "test_datasets::test_xlsx_derive_refusals#1",
+  "why": "the application's own tools (xlsx_touch)",
+  "calls": 12
+ },
+ {
+  "stream": "tests/test_datasets",
+  "case": "test_datasets::test_xlsx_derive_takes_a_python_dataset_of_dates#1",
+  "why": "datasets kept by the application",
+  "calls": 2
+ },
+ {
+  "stream": "tests/test_datasets",
+  "case": "test_datasets::test_xlsx_query_takes_a_dataset_as_it_takes_a_table#1",
+  "why": "the application's own tools (xlsx_touch)",
+  "calls": 11
+ },
+ {
+  "stream": "tests/test_datasets",
+  "case": "test_datasets::test_xlsx_read_picks_a_datasets_columns_as_a_tables#1",
+  "why": "the application's own tools (xlsx_touch)",
+  "calls": 12
+ },
+ {
+  "stream": "tests/test_declare",
+  "case": "test_declare::test_a_session_declares_its_own_tables_in_place_of_the_formats#1",
+  "why": "replays differently: result.changed, result.checks, result.created",
+  "calls": null
+ },
+ {
+  "stream": "tests/test_dotted_keys",
+  "case": "test_dotted_keys::test_every_tool_taking_a_row_by_key_takes_a_dotted_key#1",
+  "why": "replays differently: result.app, result.app.changed_parts[0].doc, result.app.changed_parts[0].part",
+  "calls": null
+ },
+ {
+  "stream": "tests/test_edit",
+  "case": "test_edit::test_a_callers_own_undo_leaves_another_callers_later_change#1",
+  "why": "the application's own tools (test_write)",
+  "calls": 8
+ },
+ {
+  "stream": "tests/test_edit",
+  "case": "test_edit::test_a_failed_batch_leaves_the_datasets_and_version_alone#1",
+  "why": "the application's own tools (test_write)",
+  "calls": 10
+ },
+ {
+  "stream": "tests/test_edit",
+  "case": "test_edit::test_save_document_hands_over_a_checked_file#1",
+  "why": "the application's own tools (test_write)",
+  "calls": 3
+ },
+ {
+  "stream": "tests/test_edit",
+  "case": "test_edit::test_save_document_refuses_a_new_structure_issue_only#1",
+  "why": "the application's own tools (test_write)",
+  "calls": 6
+ },
+ {
+  "stream": "tests/test_edit",
+  "case": "test_edit::test_save_document_refuses_a_vba_project_as_xlsx#1",
+  "why": "the application's own tools (test_write)",
+  "calls": 3
+ },
+ {
+  "stream": "tests/test_edit",
+  "case": "test_edit::test_save_document_refuses_a_wrong_format[arguments0-format]#1",
+  "why": "the application's own tools (test_write)",
+  "calls": 2
+ },
+ {
+  "stream": "tests/test_edit",
+  "case": "test_edit::test_save_document_refuses_a_wrong_format[arguments1-name]#1",
+  "why": "the application's own tools (test_write)",
+  "calls": 2
+ },
+ {
+  "stream": "tests/test_edit",
+  "case": "test_edit::test_undo_by_sheet_leaves_later_changes_on_other_sheets#1",
+  "why": "the application's own tools (test_write)",
+  "calls": 8
+ },
+ {
+  "stream": "tests/test_guards",
+  "case": "test_guards::test_a_batch_op_gets_no_further_than_a_call#1",
+  "why": "replays differently: result.data.summary.tables",
+  "calls": null
+ },
+ {
+  "stream": "tests/test_guards",
+  "case": "test_guards::test_a_read_only_session_policy_and_narrowing_an_open_session#1",
+  "why": "replays differently: result.data.summary.tables",
+  "calls": null
+ },
+ {
+  "stream": "tests/test_guards",
+  "case": "test_guards::test_a_read_only_session_policy_and_narrowing_an_open_session#2",
+  "why": "replays differently: result.data.summary.tables",
+  "calls": null
+ },
+ {
+  "stream": "tests/test_guards",
+  "case": "test_guards::test_a_session_policy_the_workbook_cannot_meet_refuses_the_open#1",
+  "why": "replays differently: result.changed, result.checks, result.created[0]",
+  "calls": null
+ },
+ {
+  "stream": "tests/test_guards",
+  "case": "test_guards::test_expectations_and_the_revision_through_the_tool#1",
+  "why": "replays differently: result.data.summary.tables",
+  "calls": null
+ },
+ {
+  "stream": "tests/test_guards",
+  "case": "test_guards::test_the_session_s_policy_is_shown_by_describe_and_refuses_outside_it#1",
+  "why": "replays differently: result.data.summary.tables",
+  "calls": null
+ },
+ {
+  "stream": "tests/test_guards",
+  "case": "test_guards::test_the_tool_allocates_a_new_key_s_row_on_its_cells#1",
+  "why": "replays differently: result.data.summary.tables",
+  "calls": null
+ },
+ {
+  "stream": "tests/test_integrity",
+  "case": "test_integrity::test_xlsx_compare_cells_gives_counts_ranges_and_what_the_session_policy_refuses#1",
+  "why": "replays differently: result.data.cells.outside.cells.Stock[0], result.data.cells.outside.cells.Stock[1], result.data.cells.outside.count",
+  "calls": null
+ },
+ {
+  "stream": "tests/test_integrity",
+  "case": "test_integrity::test_xlsx_compare_cells_lists_the_structure_apart_and_pages_its_formulas#1",
+  "why": "replays differently: result.data.cells.outside.count, result.data.cells.outside.structure, result.summary",
+  "calls": null
+ },
+ {
+  "stream": "tests/test_perf",
+  "case": "test_perf::test_every_tool_gives_what_it_gave_the_long_way_round[True]#1",
+  "why": "replays differently: result.data.cut.cells, result.data.cut.chars, result.data.cut.rows",
+  "calls": null
+ },
+ {
+  "stream": "tests/test_perf",
+  "case": "test_perf::test_every_tool_gives_what_it_gave_the_long_way_round[True]#2",
+  "why": "replays differently: result.data.cut.cells, result.data.cut.chars, result.data.cut.rows",
+  "calls": null
+ },
+ {
+  "stream": "tests/test_set_cells",
+  "case": "test_set_cells::test_xlsx_set_cells_refuses_a_column_withheld_from_the_model#1",
+  "why": "replays differently: result.data.summary.tables",
+  "calls": null
+ },
+ {
+  "stream": "tests/test_sheets",
+  "case": "test_sheets::test_the_tool_never_reaches_or_names_a_withheld_sheet#1",
+  "why": "replays differently: result.app, result.app.changed_parts[0].doc, result.app.changed_parts[0].part",
+  "calls": null
+ },
+ {
+  "stream": "tests/test_sources_deck",
+  "case": "test_sources_deck::test_a_derive_of_python_dates_places_its_dates_in_the_locale[None-cells0]#1",
+  "why": "datasets kept by the application",
+  "calls": 2
+ },
+ {
+  "stream": "tests/test_sources_deck",
+  "case": "test_sources_deck::test_a_derive_of_python_dates_places_its_dates_in_the_locale[locale1-cells1]#1",
+  "why": "datasets kept by the application",
+  "calls": 2
+ },
+ {
+  "stream": "tests/test_sources_deck",
+  "case": "test_sources_deck::test_python_dates_are_placed_in_the_sessions_locale[None-cells0]#1",
+  "why": "datasets kept by the application",
+  "calls": 2
+ },
+ {
+  "stream": "tests/test_sources_deck",
+  "case": "test_sources_deck::test_python_dates_are_placed_in_the_sessions_locale[locale1-cells1]#1",
+  "why": "datasets kept by the application",
+  "calls": 2
+ },
+ {
+  "stream": "tests/test_tools",
+  "case": "test_tools::test_the_application_sets_the_locale_never_the_model#2",
+  "why": "replays differently: result.data.regions[0].columns[0].flags.number_as_text",
+  "calls": null
+ },
+ {
+  "stream": "tests/test_trace",
+  "case": "test_trace::test_find_text_on_a_workbook_ignores_a_documents_stories_at_its_default#1",
+  "why": "the application's own tools",
+  "calls": 2
+ },
+ {
+  "stream": "tests/test_write_table",
+  "case": "test_write_table::test_new_document_refuses_a_size_and_takes_a_template#1",
+  "why": "the application's own tools (new_document)",
+  "calls": 3
+ },
+ {
+  "stream": "tests/test_write_table",
+  "case": "test_write_table::test_the_tool_caps_cells#1",
+  "why": "the application's own tools (new_document)",
+  "calls": 2
+ },
+ {
+  "stream": "tests/test_write_table",
+  "case": "test_write_table::test_the_tool_writes_a_dataset#1",
+  "why": "the application's own tools (new_document)",
+  "calls": 3
+ },
+ {
+  "stream": "tests/test_write_table",
+  "case": "test_write_table::test_the_tool_writes_a_table_and_appends_to_it#1",
+  "why": "the application's own tools (new_document)",
+  "calls": 4
+ }
+]

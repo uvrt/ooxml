@@ -1,0 +1,70 @@
+{
+ "clock": "2026-01-31T09:00:00",
+ "decks": {
+  "corpus/business-review-2026.pptx": {
+   "sha256": "a7718991dbfe36bbcaac5a41dac40dda58d15e5e7d94af1c43d0375607c52952",
+   "slides": 4
+  },
+  "corpus/customer-review.pptx": {
+   "sha256": "697f2724d7aa28ed6f745072a7f7559577d71f856fb259e4f6119b939019ca81",
+   "slides": 4
+  },
+  "corpus/halden-proposal-draft.pptx": {
+   "sha256": "9b2639c49317af6b6820c2bfd2dfaeb41c37772a116bda318b9a33be116446fe",
+   "slides": 3
+  },
+  "corpus/pilot-retrospective.pptx": {
+   "sha256": "ea2c5453e264914b79f4286ed5bd13b1e8426687424b16ff42f75b438b19b03f",
+   "slides": 4
+  },
+  "corpus/powerpoint-smartart.pptx": {
+   "sha256": "e1258408478858ac17395b476a206a3b81bc83a2f77531076c4e5cd3a9009fe5",
+   "slides": 2
+  },
+  "corpus/wms-vendor-selection.pptx": {
+   "sha256": "7e8d7582c1922d5baba257d9265bb66503fe5fb9c5c1a82b4773ff29d979d8ac",
+   "slides": 4
+  },
+  "vrt/authoring-integration.pptx": {
+   "sha256": "a246408b231b66897145b898cc8de0f614ad5a8aa541961840baafb010bc4f4b",
+   "slides": 1
+  },
+  "vrt/chart-gallery.pptx": {
+   "sha256": "4c63bdfc4d66d8d7a7792f98c3d209a1cf243a7bbf34e4950406503897f6f6d5",
+   "slides": 17
+  },
+  "vrt/feature-sweep.pptx": {
+   "sha256": "378b1695767b916c6a9f6389fbc445ebe939793d5d8a9ac70b4b751b4d102d82",
+   "slides": 13
+  },
+  "vrt/real-basic-theme.pptx": {
+   "sha256": "ce894bc9a8cf021d4a6ab01717e005617dce01056ecd839a60a9f56551d8ad27",
+   "slides": 2
+  },
+  "vrt/real-financial-report.pptx": {
+   "sha256": "0e06d2b33bbd48d512300f12327e97821949edd8b7109ad47bc682a18aac181f",
+   "slides": 4
+  },
+  "vrt/real-product-page.pptx": {
+   "sha256": "694134ba611d3ee3e7895926d5dfa800d9aeac67253609aa1dbc171c1d9dca97",
+   "slides": 1
+  },
+  "vrt/sample-cjk.pptx": {
+   "sha256": "7e2aaccda3168e252bac17c415951813f9420b4beb2f1a8a5620356db437755a",
+   "slides": 6
+  },
+  "vrt/sample-issue-387.pptx": {
+   "sha256": "bf40a70d9876ed29a0d34c0550b1821b23c76ac04b2c269ad1638ba66341b066",
+   "slides": 1
+  },
+  "vrt/sample.pptx": {
+   "sha256": "44957b1e1cfec8637b10dcf0837050e97afb2d22065bfb676335e1806189f142",
+   "slides": 6
+  },
+  "vrt/table test.pptx": {
+   "sha256": "09d21dafc93175b1383ee5a252fd465a32bbebe09490a9e5c30623e6f73b7e17",
+   "slides": 1
+  }
+ },
+ "rasteriser": "resvg-py 0.5.0"
+}
