@@ -164,7 +164,7 @@ fn check_place(names: &VersionNames, root: &Arc<Element>, anchor: Anchor, place:
     let path = layout_path(root, place);
     if path.as_deref().is_some_and(in_paragraph) {
         let named = names.path(anchor).expect("a text box's block is named");
-        let found = ooxml_word_model::read::paths::resolve_path(root, &named).map(|(_, at)| at);
+        let found = ooxml_word_model::docx::names::paths::resolve_path(root, &named).map(|(_, at)| at);
         assert_eq!(found.as_deref(), Some(place), "{named}");
     } else {
         assert_eq!(names.path(anchor), path);
@@ -208,7 +208,7 @@ fn check_paragraphs(story: &Story<'_>, keys: &mut HashSet<BlockKey>, tally: &mut
                 // a text box's paragraph: named as the drawing readers name it, below its
                 // paragraph's path, and found again at its place by that name
                 let named = names.path(Anchor::whole(key)).expect("a text box's paragraph is named");
-                let found = ooxml_word_model::read::paths::resolve_path(root, &named).map(|(_, at)| at);
+                let found = ooxml_word_model::docx::names::paths::resolve_path(root, &named).map(|(_, at)| at);
                 assert_eq!(found.as_deref(), Some(&*p.path), "{named}");
                 tally.text_boxes += 1;
             } else {

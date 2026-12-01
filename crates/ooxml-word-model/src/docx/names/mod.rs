@@ -13,6 +13,8 @@
 //!
 //! Must not: key a memo, or keep a name past its version (a version's names are its own).
 
+pub mod paths;
+
 use super::cells::{level_places, path_below, story_model_path};
 use super::{Docx, StoryPart};
 use crate::ids::{Anchor, BlockId, BlockKey, BlockKind, StoryIx, StoryTable, Sub};
@@ -237,7 +239,7 @@ pub(crate) fn block_path(part: &StoryPart, place: &[u32]) -> Option<String> {
         // a text box's block: below its paragraph's path, as the drawing readers name it
         let host_path = block_path(part, place.get(..=host)?)?;
         let paragraph = element_at(root, place.get(..=host)?)?;
-        let steps = crate::read::paths::text_box_path(paragraph, place.get(host + 1..=content)?)?;
+        let steps = paths::text_box_path(paragraph, place.get(host + 1..=content)?)?;
         let content_element = element_at(root, place.get(..=content)?)?;
         return path_below(
             content_element,
