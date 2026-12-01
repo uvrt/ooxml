@@ -19,7 +19,11 @@ def test_tool_specs_are_the_exports():
     names = [s["name"] for s in specs]
     assert names[0] == "describe" and names[-1] == "read_batch" and len(set(names)) == len(names)
     assert {"word_read", "word_set_text"} <= set(names)
-    assert json.loads(ooxml_core.tool_specs("pptx")) == []
+    # decks: every deck tool defined in Rust (each refused as not supported until its port)
+    decks = [s["name"] for s in json.loads(ooxml_core.tool_specs("pptx"))]
+    assert {"ppt_read_slides", "ppt_set_text", "describe", "edit_chart"} <= set(decks)
+    assert decks[-1] == "read_batch" and len(set(decks)) == len(decks)
+    assert json.loads(ooxml_core.tool_specs("xlsx")) == []
     with pytest.raises(ValueError):
         ooxml_core.tool_specs("doc")
 
