@@ -4,6 +4,103 @@ Versions are those in `pyproject.toml`; none is published to PyPI yet. Each vers
 reaches `main` is tagged `v<version>` on the commit that brought it, from 0.62.0; the
 earlier ones were never tagged.
 
+## 0.130.0 -- v2026.12.01
+
+### Added
+
+- **The changes feed** (Phase 3 step CF):
+  - `HostedSession.changes(doc, since=None, *, pages=True)` gives what changed in a document
+    after `since`:
+    - the version (the store's seq), its token and state;
+    - the parts, and the blocks changed, come and gone;
+    - with pages, each changed page's groups, offsets, removals and order;
+    - the bytes of the pictures new since `since`, once each.
+  - `pages=False` never lays out. It can be called from another thread while agents edit. A
+    deck or workbook is refused with `not_supported`, until Phase 4.
+- `ooxml_edit.chunks.file_changes(session, doc, since)` gives a co-authoring host the version
+  and the parts changed since it last sent the file (a `FileChanges`), from the feed and without
+  laying out. The host then saves and chunks only when something changed.
+
+- **Another editor's version comes in** (co-authoring refresh, Phase 3 step CF2):
+  `HostedSession.refresh(doc, data, *, base, editor)` takes in another editor's file, made from
+  the version `base` names (a `token` the changes feed gave). It is committed as one step by
+  `editor`, so the changes feed shows it as an ordinary version:
+  - the blocks it changed keep the paraIds and textIds that editor wrote; the blocks it did not
+    touch keep theirs;
+  - with nothing changed here since `base`, the document saves as their file byte for byte, so
+    the chunk delta sends nothing back;
+  - this session's steps since `base` that touched what it changed are taken back first (each
+    an undo of its own, which can be redone by hand) and named in `handed_back`, with the tool,
+    caller and blocks of each, so the host tells those callers; the call is kept in the log;
+  - a `base` this session never gave is refused with `not_found` and the way out (reopen from
+    the server's file). A deck or workbook is refused with `not_supported`, until Phase 4.
+- An edit or batch prepared before another editor's version came in that changed what it read
+  is refused (`refused`, `details.changed_by` and `details.changed`), not run again over their
+  edit: read those blocks again, then send it again. Undo never takes back another editor's
+  change: an undo or redo entangled with one is refused the same way; one apart from it is taken.
+
+- **The facade over the Rust core** (Phase 3 E2: `ooxml_core` is internal and reached only here):
+  - `ooxml_edit.chunks`: `chunk_file`, `FileChunks`, `FileChunk` and `ChunkDelta`, a saved file's
+    MS-FSSHTTPD chunks for a co-authoring host (what `ooxml_core.chunk_file` was).
+  - `ooxml_edit.tools.hosted`: `rust_host`, `tool_specs`, `host_tools`, `host_held_kinds` and
+    `open_refusal`, what a format library's `DocumentFormat.host` makes its host and definitions
+    with.
+  - `HostedSession.live_view(doc, since=None)` and `page_svg(doc, page, token, text="text")`: the
+    live view of a Word document on the Rust host, laid out by its own engine within the session's
+    limits; `hosted.UnknownToken` for a token no view gave or kept.
+
+### Changed
+
+- `FolderCatalogue.index`: the index file it read, so docx-agent's Rust host reads the same folder
+  and index (`docx_format(assets=FolderCatalogue(...))`). `hosted.tool_specs(kind, assets=True)`
+  gives the definitions with an asset catalogue (the placing tool's `asset`, and the search tool).
+
+- **ooxml-core is a dependency** (Phase 3 E2): the Rust host behind the `Toolbox`. Linux installs
+  its wheel; macOS (and any platform without a wheel) builds it from its sdist, which needs a Rust
+  toolchain.
+
+- **A toolbox with tools of the application's own runs its Word documents on the Rust host too**
+  (Phase 3, decision D1). Before, such a toolbox kept docx-agent's tools on the Python host.
+  - The application's own tools run beside the host, as before.
+    - Inside a `batch` or `read_batch` they are refused with "call it alone".
+    - One that names a Word document (in an argument its `documents` declare) is refused. The host
+      keeps no Python document of it. A tool that needs a document's bytes declares `documents=()` and
+      reads them with `session.save(doc)`.
+  - What those tools keep is the Rust session's: datasets (`call.define_dataset`,
+    `Session.keep_datasets`), outputs (`Session.add_output`) and images counted against the budgets
+    (`Session.reserve_images`). `Session.dataset(...)` reads a dataset back exactly as it was kept.
+  - A dataset's `detail` (what its producer keeps for itself) stays with the producer's own object.
+    A Word call reads only the dataset's values.
+  - A toolbox that also holds a format of its own in Python keeps every format on the Python host
+    for now.
+
+- **A toolbox whose formats include one the Rust host holds runs on it, beside formats the Python host
+  holds**, provided each of those is of a kind the Rust session names (`pptx`, `xlsx`). Python-held
+  documents have these rules (Phase 3, decision D3):
+  - Their ids come from the Rust session's one counter, and its room counts them.
+  - Datasets derived from them go stale as they change.
+  - A call is routed by the documents it names.
+  - A Rust-hosted call reads such a document's rows as resolved in Python first (the values
+    channel).
+  - `Session.documents` maps each id to the entry of a document the Python host holds, or to a
+    `HostDocument` (id, kind, name) of one the Rust host holds.
+- **`Tool.library` names the format library that offers a tool** (`None` for an application's
+  own tool). `offered_by(kind, tools)` returns copies of `tools` with it set. xlsx-agent's and
+  pptx-agent's `TOOLS` are wrapped in it, so a hosted toolbox can tell a format's tool from the
+  application's and refuse each in a Rust batch in its own words.
+
+### Removed
+
+- **The tool layer's owned documents are gone** (Phase 3 E2): `DocumentFormat.owner` and
+  `DocumentFormat.serve`, `ooxml_edit.tools.OwnedDocument`, and the modules `ooxml_edit.tools.owned`,
+  `served` and `gate`. They held docx-agent's Word documents on the Python host, which is gone.
+  The Python host keeps the pptx and xlsx documents until Phase 4.
+  Instead: `DocumentFormat.host`, a format whose documents the Rust host holds and whose tools it
+  runs (`ooxml_edit.tools.hosted`).
+- **A toolbox holding a format the Rust host holds beside a Python-held format of a kind the Rust
+  session cannot name is refused when it is made** (`ArgumentError`, a `ValueError`), naming the
+  kinds it can name. Before, such a toolbox ran on the Python host alone.
+
 ## 0.129.1 -- v2026.11.26
 
 ### Fixed

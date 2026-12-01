@@ -5,6 +5,14 @@ pptx-agent has not been released to PyPI. Each version that reaches `main` is ta
 snapshot commit; the development history before it is summarised here.
 [`ROADMAP.md`](ROADMAP.md) has the detail.
 
+## 0.1.27 -- v2026.12.01
+
+### Changed
+
+- Each tool in `TOOLS` names its library (`Tool.library`, ooxml-edit's `offered_by`), so a toolbox with
+  docx-agent's format refuses this format's tool inside a Word batch in its own words; needs ooxml-edit
+  0.130.0.
+
 ## 0.1.26 -- v2026.11.27
 
 ### Fixed

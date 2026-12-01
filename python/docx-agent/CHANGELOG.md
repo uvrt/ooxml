@@ -5,6 +5,283 @@ docx-agent has not been released to PyPI. Each version that reaches `main` is ta
 snapshot commit; the development history before it is summarised here.
 [`ROADMAP.md`](ROADMAP.md) has the detail of every phase.
 
+## 0.3.0 -- v2026.12.01
+
+### Added
+
+- **The changes feed for the live view** (`docx_agent.liveview.changes`, `FeedClient`,
+  `embed_pictures`; the protocol is in docs/liveview.md):
+  - Only what changed is sent: on each changed page, the groups whose content changed, and an
+    offset alone for a group that only moved.
+    - A group is a paragraph, a table row's rules, or a drawing, named by its block's durable id
+      and drawn in its own coordinates.
+  - Removed groups are sent by id, and the page list only when it changed.
+  - Pictures go by content address, their bytes sent once per session.
+  - A `FeedClient` applies each answer and writes every page byte for byte as the session does.
+  - An undo sends only the pages it changed.
+  - A stale `since` gets a full answer.
+  - `view` and `page_svg` stay as they were.
+  - Measured through the Python facade (machine fonts, load about 13–15), feed against today's view plus
+    `page_svg`:
+    - **One letter:** 1.1 KB against 76 KB (report-fields), and 4.5 KB against 33 KB (long-61, 2,880 pages).
+    - **A paragraph inserted near the start:** 251 KB against 530 KB, and 48 KB against 661 KB, at
+      0.65–0.76 s against 2.2–2.6 s on report-fields.
+    - **The undo of that insert:** 0.6–1.6 s against 2.9 s (report-fields), and 7.3–8.3 s against 10.7–25 s
+      (long-61).
+
+- A Word document open in a hosted session takes in another editor's version
+  (`HostedSession.refresh`, co-authoring): their blocks with their ids, the steps here that
+  touched them handed back and named, the rest kept; unchanged here, it saves as their file.
+
+- **Icons and pictures from the application's asset catalogue** (round 60, R136):
+  `docx_format(assets=...)` takes the catalogue's folder (its `index.json` or `index.csv`) or an
+  ooxml-edit `FolderCatalogue`; the toolbox then offers `word_find_asset` (ids, names and keywords
+  by words, as pptx-agent's `ppt_find_asset`) and `word_drawings` `insert_picture` takes `asset`, an
+  id, in place of `image` (its text for screen readers its id's last part in words, unless given).
+  An asset's bytes are kept once per content in the session.
+- `word_drawings` `insert_picture` of an SVG (from a blob or the catalogue): stored as Word stores
+  one it inserts -- the SVG behind the picture's `asvg:svgBlip` extension, the picture a PNG
+  fallback drawn at twice the SVG's own size, placed at its own size and named "Graphic N" -- the
+  fallback drawn once per SVG in a session.
+- `word_drawings` `ref` names the picture, text box or shape an insert made, for `$name` later.
+
+- **Pictures in `word_insert_markdown`** (round 60, R136): `![alt](src "title")` places a picture
+  with its text in one call, as docx-agent 0.1 did -- `src` an image blob's handle or name (or a
+  `data:` URI) -- at its natural size capped to the text width, named by its title or "Picture N".
+  New beyond 0.1: `![alt](asset:<id>)` places an asset of the application's catalogue, and an SVG
+  (from a blob or the catalogue) is stored with its PNG fallback as `word_drawings` stores one.
+
+- `word_insert_markdown` writes a table from data again, as 0.1 did (R138): `from` names a
+  dataset (`d:<id>`, or a run of its rows `d:<id>/#2:#9`) or another open document's table
+  (`t:<name>`, `d2/t:<name>`), `from_columns` picks and orders the columns (`columns` read as
+  it), `header` gives the header row's texts (`[]`: none) and `date_format` writes the dates
+  in an Excel date pattern. The values are written exactly as the source holds them, in the
+  document's table styles, tracked when tracking is on, with the table's record of where
+  they came from kept in the file; a block bigger than a table takes is refused, never cut.
+
+### Changed
+
+- The live view after an insert near a document's start redraws only the pages it changed: 49.6 s to
+  4.25 s on a 2,880-page document, and 6.85 s to 0.95 s on report-fields.
+
+- **`docx_format(assets=...)` takes a folder or a `FolderCatalogue`, nothing else** (R136): the Rust
+  host reads the catalogue's folder and index itself and calls no application object, so an
+  application's own catalogue class (any object with `search` and `get`, which docx-agent 0.1 took)
+  is refused with a `ValueError` naming what is taken. Instead: write the catalogue as a folder with
+  an `index.json` or `index.csv` (`ooxml_edit.tools.assets`' format) and pass its path.
+- An SVG picture's PNG fallback is drawn with the faces the session's pages are drawn with; it no
+  longer reads the system's fonts (an icon with no text is drawn the same).
+  - Still refused as not supported: `word_drawings` `insert_picture` of an SVG with `color` (a
+    tinted icon); the refusal's `try_call` is the same call without `color`, which inserts the icon
+    untinted.
+
+- A `limit` refusal says its numbers in `details` as well as in its message (user decision 2026-11-25,
+  limits in details; round 60, R142): `{"limit": the most the call may hold, "given": what it held}`, a
+  fact count its `limit` alone. This covers check's and render's ranges, check's copies, render's pages
+  and images per call, a sheet's tiles, `word_set_cells`' cells, a chart's values, a table placed from a
+  source (rows, columns, cells), `batch` and `read_batch` ops, the datasets a session keeps, and a
+  dataset's or a source's values.
+
+- A `batch` on one document runs optimistically (user decision 2026-11-25, optimistic batches): it holds
+  the document for no other call, and where another call's change conflicts with it, it runs again. A
+  `check` that lays the document out between the batch's changes now says "check laid the document out
+  between the batch's changes, and lays it out again each time the batch runs again. Put check after the
+  batch's last change (or call it alone)". A batch over several documents, or one run behind the gate,
+  still says it held the document and other calls waited.
+
+- **A tool the application registered itself is refused inside a `batch` or `read_batch`**, with the way
+  out: "<tool> is the application's own tool, which cannot run inside a batch: call it alone" (user decision
+  2026-11-25, D1). The batch's other ops run as before. Call the tool on its own, before or after the batch.
+  Before, a toolbox with such a tool ran its batches on the Python host, and the tool ran as one of their ops.
+
+- Every reply says a validation problem in one shape, `{code, part, element, message, severity}` (user
+  decision 2026-11-25, structured problems). `element` is the problem's detail, `message` the text replies
+  gave before, and `severity` is `warning` for what Word repairs the same way each time, else `problem`:
+  - an edit's `checks.validate` (`new`, `fixed`): the problems it added and fixed;
+  - `check`'s `validate` (`new`, `fixed`, `problems`, `warnings`) and `validation` (`new`, `fixed`);
+  - a save the gate refuses, in `details.validate` (its `valid_options` still list each new problem by
+    its words), and a save's `validate`, in its reply and in its output (`Output.validate`);
+  - `describe`'s `problems`, those the document opened with.
+
+- **Where a call's time went is said in the Rust host's keys.**
+  - `word_edit_table`'s `data.timing` (`resolve`, `check`, `rows`, `cells`, `record`, `result`) has no
+    `validate`. The checks after the edit, validation among them, are in the result's own `Result.timing`.
+  - A `word_fields` update gives no `data.timing`. Its time is in `Result.timing` (`total`, `lock_wait`,
+    `work`, `cpu`, `held`).
+
+- **A batch that changes a Word document and a workbook or deck at once is refused** (user decision
+  2026-11-25, D2).
+  - The way out is "send them as two batches": `details.batches` lists each batch's op numbers, in
+    the order the ops came, and `try_call` is the first batch.
+  - A `read_batch` reading both still runs, each op where its document is held.
+  - Before, such a batch ran on the Python host.
+- **In a toolbox with xlsx-agent's or pptx-agent's format beside docx-agent's, Word documents are
+  the Rust host's too.** Their calls read a workbook's `t:` rows and `{{t:...}}` references as
+  before, and their replies are the Rust host's. Three answers differ from the Python host's:
+  - a `word_insert_markdown` `from` that names rows is read as a source first. An unknown one is
+    `not_found`, naming the sources there are, where before it was refused as not supported yet
+    (until R138).
+  - a workbook's refusal of the one value a `from` names is said at its argument (`field: "from"`).
+- **A workbook's or deck's own tool inside a Word batch is refused, naming its format**: "`xlsx_query`
+  is a tool of xlsx documents, which another host runs, so it cannot run inside this batch: send it
+  as its own call or in its own batch". An application's own tool there is still refused with "call
+  it alone". A batch of only a workbook's or deck's tools runs on the Python host, as before.
+
+- Every paragraph, table and row of a Word document has a durable id from the first read (user decision
+  2026-11-26, stamp on open): one without a valid, unique id is given one when the document is opened,
+  and the file gets it with the first edit. Names by place (`p@body/3`, `t@body/0`) are no longer handed
+  out, and a reply's `renamed` lists only a command's own renames. A call that changes nothing writes
+  nothing.
+- Repeated or invalid paragraph ids are no longer reported as problems: the library repairs them, and the
+  file gets the repaired ids at the first edit.
+- `word_format` on a paragraph's range or span now formats only that range in documents that had no
+  paragraph ids; before, the first edit's renaming could make it format the whole paragraph.
+- `word_fields` inserting a field `before` a paragraph puts it at the paragraph's start in documents that
+  had no paragraph ids; before, a paragraph named by place put it at the paragraph's end.
+
+- A name by place -- `p@body/3`, `t@body/0` for a table with rows, a row's `t:<id>/r1`, a repeated
+  paraId's `p:<paraId>#1`, a section's `s@body/3` -- is refused (`invalid_arguments`) with the way on:
+  every paragraph, table and row has a durable id (`p:`, `t:`, `tr:`); read the ids first (`word_inspect`
+  or `word_read`) and pass one of those. Before, such a name held from before stamp on open was not
+  found. (stamp-on-open-2026-11-26, decision 4)
+- `word_inspect`'s `volatile` field and `word_read`'s ` volatile` mark are gone: since stamp on open they
+  could only mark a table without rows, whose `t@` name still names it.
+- One paraId written two ways (`1A`, `0000001A`) is a repeat: the first keeps it and the second gets
+  an id of its own when the document is opened, as Word keeps only the first.
+- `touched` of a document's first edit names only the blocks the edit changed, and lists plain each part the edit
+  wrote ids into: for example `set_properties` on a file without paragraph ids now gives `{"part":
+  "word/document.xml"}` where it gave a section of body blocks whose content did not change.
+- word_follow_sample: a copy named by a row's tr: id now follows its table, as a cell does; it was refused before.
+
+- A scoped undo no longer takes back or refuses over an earlier tracked edit just because that edit
+  declared the root's namespaces or listed its author, and a `replace_text` of every match is tied only
+  to blocks where its find is met.
+
+### Fixed
+
+- **`checks.reflow.changed` lists every page whose drawing changed.** That now includes a page
+  whose chart, picture or other drawn part changed, not only one whose text changed.
+
+- **A table's grid in the final view is the one Word writes.**
+  - Grid columns that no cell edge divides, once the pending changes are accepted, are one
+    column. `word_read`'s Markdown counts spans in those columns, render draws them as one,
+    and `word_inspect` and `edit_table` count positions over them. A note says so: "grid
+    columns 0 and 1 are one column in this view (no cell divides them)".
+  - The grid spans to the widest row. A table written with rows past its `w:tblGrid` counts
+    their columns (the outline's table `columns`), and a grid column past every row goes.
+  - A vertical merge that only the recorded side of a pending cell properties change has
+    stays merged in the final view, as it does in Word.
+  - The original view (`view: original`) gives a cell with a pending properties change its old
+    properties (span, width and vertical merge) and rebuilds the grid from them. Where Word's
+    Review > Original shows the row's unchanged cells as slivers, this view does not follow it.
+
+- **A table's grid as accepted follows Word where pending cell deletions do not line up across rows.**
+  - Word's Accept All merges a deleted cell that keeps something (text, or its paragraph mark)
+    into the cell before it in its row, or the cell after it when it is the first; a deleted
+    cell that keeps nothing goes, and the cells after it move left. Only then is the grid
+    rebuilt. `word_read`'s Markdown, `word_inspect` and `word_edit_table`'s `columns` follow.
+  - A cell named by row and column is that row's own cell there (a note says which grid
+    column, where it moved). A whole column that is no one grid column in every row --
+    `delete_column`, `insert_column`, a merge's rectangle, a column's format or fill, `sync`,
+    `set_from` -- is refused as not supported, naming the rows that differ.
+  - Reject All likewise removes a row whose cells are all pending insertions.
+
+- `render` of a Strict Open XML document draws its inline pictures (their relationship is named in
+  strict's relationships namespace, which was not read, so they were left out), and reads a run's text
+  scale written as a percentage (`150%`, which Word writes in a strict document) and DrawingML
+  coordinates written as universal measures (`1in`, `-2.3pt`) as Word 16.106 reads them.
+
+- `render` of a Strict Open XML document draws its picture bullets: Word writes a bullet's picture in
+  strict's relationships namespace (its VML in a Choice requiring `v:`, its DrawingML picture in the
+  Fallback), which was not read, so the labels showed no picture.
+
+- Where values came from is said as the source's format writes a run of its addresses again, as
+  0.1 did: a table from data (`word_insert_markdown` `from`, `word_edit_table` `set_cells` `from`
+  and `sync`) and a value by reference say a workbook's cells `G!A2`, `G!A3`, `G!A4` as
+  `G!A2:A4`, for workbooks the application's own host holds too (R138).
+
+- A Strict Open XML document (Word's Save As "Strict Open XML Document") is refused by every tool but
+  `render` (`not_supported`; the way on: save it as a Word Document (.docx) in Word first). Before, the
+  reading tools answered as if the document were empty, and an edit wrote into it what Word refuses to
+  open (the insert went after the body and added a second styles part; Word 16.106 asks to repair the
+  file). `render` draws it as it draws the same document saved as a Word Document, strict's measures
+  (`35.40pt`) read as Word reads them; before, its headers, footers and notes were left out and its
+  page size, margins, indents and spacing were read as absent.
+
+- `word_read` and `word_inspect` in the final view no longer refuse tables whose deleted cells
+  aren't real cell ends. A deleted cell (`w:cellDel`) is removed when the changes are accepted, or
+  widens the cell before it, so it is no longer counted as a cell end that Accept All takes away.
+  A cell whose last block is a content control holding a paragraph whose mark is deleted now counts
+  as one: Word joins it with the next cell. A row with no cell left after Accept All (every cell
+  deleted, or the cells left gone with their ends) is no longer counted in a table's rows as
+  accepted, because Word removes it (Word 16.106, `crates/ooxml-oracle/word/observations/view-word.json`).
+
+- **References on the Rust host work as they did on the Python host.**
+  - A reference standing alone as a paragraph (`{{d:notes/Roof/body}}`, or a workbook cell's
+    `{{t:...}}`) writes the value's own Markdown (its list items, its emphasis) as blocks.
+  - A call that wrote values by reference lists them in `data.facts` where its tool says none
+    itself, `replace_text` among them.
+  - A source's refusal of the one value a `from` names keeps its `details`
+    (`{"code": "no_key_column"}`).
+
+- A tracked deletion of a table keeps the paragraph between it and a table after it (without it Word
+  joins the two tables) and a paragraph that holds text; taking out a content control keeps a bookmark's
+  `displacedByCustomXml` where the control before it stays.
+
+- An edit sent beside other callers on one document no longer acts on a neighbouring block, a control
+  named by place, or a relationship that another caller changed meanwhile: it is prepared again on their
+  version. A paragraph's textId is kept or renewed as the same edits made one after another would.
+
+### Removed
+
+- **`ooxml_core` is internal** (decision D6, Phase 3 E2). docx-agent, xlsx-agent and pptx-agent import
+  nothing from it; applications use ooxml-edit's facade and the libraries' own APIs. The module keeps
+  its name, as the engine ooxml-edit and docx2svg are built on; nothing outside them may rely on it.
+  Instead: check's `problems` and each edit's `checks.validate` (in place of `ooxml_core` problems and
+  `baseline_problems`); `chunk_file` through `ooxml_edit.chunks`. Every public name, with its
+  replacement:
+  - `Session` (`open`, `open_state`, `call`, `edit`, `save`, `close`, `undo`, `redo`, `validation`,
+    `numbers`, `retired`, `documents`, `version`, `head`, `store_stats`, ...): gone. Instead:
+    `Toolbox(TOOLS, formats=[FORMAT]).session()` and its `open`, `save`, `close`, `undo`, `redo`,
+    with `toolbox.dispatch(session, tool, arguments)` for every tool; a document's problems are
+    `check`'s `problems` (include `validate`) and each edit's `checks.validate`.
+  - `Session.open_group`, `StepGroup`, `GroupMark`: gone. Instead: the `batch` tool.
+  - `Session.view`, `Session.page_svg`, `CallLayout`: gone. Instead: `docx_agent.liveview.view`
+    and `page_svg` (`HostedSession.live_view` and `page_svg` underneath); `UnknownToken` is
+    `docx_agent.liveview.UnknownToken`, and `ViewRefused` is raised as the tool layer's `ToolError`.
+  - `CallOptions`, `CallDocuments`, `CallWriting`, `CallContext`, `CancelToken`, `Limits`: gone.
+    Instead: `Toolbox(limits=ooxml_edit.tools.Limits(...))` and a session view's `context`.
+  - `Host`, `HostSession`, `OpenRefused`, `Version`: internal. Instead: the `Toolbox` and its
+    sessions; a refused open raises the tool layer's `StateRefused` or `ArgumentError`;
+    `docx_agent.tools.block_of` and `blocks_between` read a document's blocks.
+  - `tool_specs`: internal. Instead: `toolbox.definitions(provider)`, or for a format library
+    `ooxml_edit.tools.hosted.tool_specs(kind)`.
+  - `new_document`: internal. Instead: the `new_document` tool.
+  - `chunk_file`, `FileChunks`, `FileChunk`, `ChunkDelta`: internal. Instead: `ooxml_edit.chunks`.
+  - `WordFonts`, `WordPages`, `LaidPages`, `LayoutSummary`, `PageSetup`, `PageRaster`,
+    `MemoryBudget`, `BudgetAccount`, `drawing_plan`, `element_path`: internal (docx2svg's engine).
+    Instead: docx2svg's own API, and `render` and `check` for a session's document.
+  - `StateRefused`, `NotWordPackage`: internal. Instead: `ooxml_edit.tools.StateRefused` and the
+    open's `ArgumentError`, which the Toolbox raises.
+
+- **The Python host of Word documents is gone** (Phase 3 E2). Every call of a Word tool runs on
+  the Rust host through ooxml-edit's `Toolbox`, as it has by default since the Rust host's switch;
+  nothing could route one elsewhere but a test seam.
+  - `docx_agent.rust` is removed: the owner and its process-wide session (`RustOwner`, `OWNER`),
+    the document's mirror, the served adapters, `RustTools` and `RustResult`. Instead: the
+    `Toolbox`, `Session` and `Result` of `ooxml_edit.tools` with docx-agent's `TOOLS` and `FORMAT`.
+  - `TemplateOpened` is `docx_agent.tools.TemplateOpened` (it was `docx_agent.rust.owner`'s).
+  - docx-agent's `FORMAT` keeps its definitions, prompt, strict set, tool hints, withdrawn tools
+    and its host. Its Python hooks (`summary`, `problems`, `validation`, `checks`, `state`,
+    `own_source`, `source_hint`, `own_facts`, `number_texts`, `scale_values`, `read_provenance`,
+    `owner`, `serve`) are gone: the Rust host answers each.
+  - `block_of` and `blocks_between` take `(session, doc, ...)` only. Their in-handler form
+    `(call, ...)` served docx-agent's own Python handlers, which are gone.
+- **A toolbox holding docx-agent's format beside a Python-held format of a kind the Rust session
+  cannot name is refused when it is made** (`ValueError`). The message names the kinds the Rust
+  session can name (`xlsx`, `pptx`) and the way out: give that format a toolbox of its own. Before,
+  such a toolbox kept its Word documents on the Python host.
+
 ## 0.2.4 -- v2026.11.27
 
 ### Added
