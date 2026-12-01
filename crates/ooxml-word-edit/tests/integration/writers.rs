@@ -262,7 +262,16 @@ fn their_file(base: &Snapshot<WordDoc>, rng: &mut Rng, targets: &[String]) -> Ar
     let bytes: Arc<[u8]> = base.doc().package().save().unwrap().into();
     let other = editor(&bytes);
     let mut set = command(rng, targets, 99);
-    set.policy = RevisionPolicy::Untracked;
+    // tracked one time in three: both editors then list people since the base, a part each
+    // made where the fixture had none, which the arrival folds into theirs
+    set.policy = if rng.below(3) == 0 {
+        RevisionPolicy::Tracked(Tracking {
+            author: "Ada".to_owned(),
+            date: "2026-11-17T10:00:00Z".to_owned(),
+        })
+    } else {
+        RevisionPolicy::Untracked
+    };
     // a refusal (the target gone here) leaves their file as ours was
     let _ = other.run(&Caller::anonymous(), &set);
     other.store().snapshot().doc().package().save().unwrap().into()
