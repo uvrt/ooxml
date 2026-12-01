@@ -712,17 +712,27 @@ fn an_svg_picture_keeps_its_original_behind_the_fallback() {
     ours.run(&Caller::anonymous(), &insert(&targets[2])).unwrap();
     let head = ours.store().snapshot();
     let package = head.doc().package();
-    let svgs: Vec<String> = package.part_names().into_iter().filter(|n| n.ends_with(".svg")).collect();
+    let svgs: Vec<String> = package
+        .part_names()
+        .into_iter()
+        .filter(|n| n.ends_with(".svg"))
+        .collect();
     assert_eq!(svgs.len(), 1, "one SVG part for both: {svgs:?}");
     assert_eq!(*package.read(&svgs[0]).unwrap().unwrap(), *svg);
     let main = String::from_utf8(package.read(MAIN).unwrap().unwrap().to_vec()).unwrap();
     let id = done.out.id.trim_start_matches("d:");
-    assert!(main.contains(&format!("<wp:docPr id=\"{id}\" name=\"Graphic {id}\"")), "{main}");
+    assert!(
+        main.contains(&format!("<wp:docPr id=\"{id}\" name=\"Graphic {id}\"")),
+        "{main}"
+    );
     assert!(main.contains("<wp:extent cx=\"228600\" cy=\"228600\"/>"));
     assert!(main.contains(
         "<a:extLst><a:ext uri=\"{96DAC541-7B7A-43D3-8B79-37D633B846F1}\"><asvg:svgBlip \
          xmlns:asvg=\"http://schemas.microsoft.com/office/drawing/2016/SVG/main\" r:embed=\""
     ));
     let types = String::from_utf8(package.read("[Content_Types].xml").unwrap().unwrap().to_vec()).unwrap();
-    assert!(types.contains("<Default Extension=\"svg\" ContentType=\"image/svg+xml\"/>"), "{types}");
+    assert!(
+        types.contains("<Default Extension=\"svg\" ContentType=\"image/svg+xml\"/>"),
+        "{types}"
+    );
 }

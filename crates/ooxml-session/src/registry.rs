@@ -78,7 +78,11 @@ impl Registry {
     /// settings: `word_drawings`' `asset` only where the application has a catalogue); its
     /// handler is the same. Nothing where no such tool is registered.
     pub fn respecify(&mut self, kind: DocKind, name: &str, change: impl FnOnce(&mut ToolSpec)) {
-        let Some(entry) = self.tools.iter_mut().find(|e| e.kind == kind && e.tool.spec().name == name) else {
+        let Some(entry) = self
+            .tools
+            .iter_mut()
+            .find(|e| e.kind == kind && e.tool.spec().name == name)
+        else {
             return;
         };
         let mut spec = entry.tool.spec().clone();
@@ -168,7 +172,11 @@ impl Tool for Respecified {
         &self.spec
     }
 
-    fn run(&self, arguments: &serde_json::Map<String, Value>, env: &mut ooxml_tools::CallEnv<'_>) -> ooxml_tools::ToolResult<Value> {
+    fn run(
+        &self,
+        arguments: &serde_json::Map<String, Value>,
+        env: &mut ooxml_tools::CallEnv<'_>,
+    ) -> ooxml_tools::ToolResult<Value> {
         self.tool.run(arguments, env)
     }
 }

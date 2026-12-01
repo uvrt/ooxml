@@ -85,7 +85,12 @@ fn view_box(value: Option<&str>) -> Result<Option<[f64; 4]>, ()> {
     let parts: Vec<f64> = value
         .split(|c: char| c.is_whitespace() || c == ',')
         .filter(|p| !p.is_empty())
-        .map(|p| number(p, true).filter(|(_, rest)| rest.is_empty()).map(|(n, _)| n).ok_or(()))
+        .map(|p| {
+            number(p, true)
+                .filter(|(_, rest)| rest.is_empty())
+                .map(|(n, _)| n)
+                .ok_or(())
+        })
         .collect::<Result<_, _>>()?;
     let box_: [f64; 4] = parts.try_into().map_err(|_| ())?;
     if box_[2] <= 0.0 || box_[3] <= 0.0 {
@@ -101,7 +106,10 @@ fn pixel_size(attribute: &dyn Fn(&str) -> Option<String>) -> Option<(f64, f64)> 
     let size = font_size(attribute);
     let width = length(attribute("width").as_deref(), size);
     let height = length(attribute("height").as_deref(), size);
-    if [width, height].iter().any(|s| matches!(s, Some(Length::Px(n)) if *n <= 0.0)) {
+    if [width, height]
+        .iter()
+        .any(|s| matches!(s, Some(Length::Px(n)) if *n <= 0.0))
+    {
         return None;
     }
     let px = |s: Option<Length>| match s {
@@ -211,7 +219,13 @@ pub fn with_pixel_size(data: &[u8]) -> Option<Vec<u8>> {
     let stated_box = view_box(attribute("viewBox").as_deref()).ok()?;
     let mut stated: Vec<(&str, String)> = vec![("width", written(width)), ("height", written(height))];
     if stated_box.is_none() {
-        let side = |n: &str| stated.iter().find(|(k, _)| *k == n).map(|(_, v)| v.clone()).unwrap_or_default();
+        let side = |n: &str| {
+            stated
+                .iter()
+                .find(|(k, _)| *k == n)
+                .map(|(_, v)| v.clone())
+                .unwrap_or_default()
+        };
         let box_ = format!("0 0 {} {}", side("width"), side("height"));
         stated.push(("viewBox", box_));
     }
@@ -267,7 +281,9 @@ fn utf8_text(data: &[u8]) -> Option<(&str, bool, Option<usize>)> {
 fn restated(tag: &str, mut stated: Vec<(&str, String)>) -> Option<String> {
     let closing = if tag.ends_with("/>") { "/>" } else { ">" };
     let body = tag.get(1..tag.len() - closing.len())?;
-    let name_end = body.find(|c: char| c.is_whitespace() || c == '/' || c == '>').unwrap_or(body.len());
+    let name_end = body
+        .find(|c: char| c.is_whitespace() || c == '/' || c == '>')
+        .unwrap_or(body.len());
     let mut rebuilt = format!("<{}", body.get(..name_end)?);
     let mut at = name_end;
     while at < body.len() {

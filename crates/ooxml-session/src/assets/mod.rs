@@ -228,7 +228,10 @@ mod tests {
             ..BlobLimits::default()
         });
         let over = small.fetch("logo", "asset", "word_find_asset").unwrap_err();
-        assert_eq!(over.message(), format!("asset 'logo' is {} bytes; at most 4", PNG.len()));
+        assert_eq!(
+            over.message(),
+            format!("asset 'logo' is {} bytes; at most 4", PNG.len())
+        );
         assert_eq!(over.code().as_str(), "limit");
     }
 }

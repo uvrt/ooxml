@@ -142,8 +142,9 @@ pub use delete::{BlockDeleted, DeleteBlock};
 pub use delete_blocks::{blocks_named, BlocksDeleted, DeleteBlocks};
 pub use doc::{Change, Draw, DrawFrom, Key, ModelError, Setup, Shared, WordDoc};
 pub use drawings::{
-    fitted, image_format, picture_size, written_size, ChartInserted, ChartParts, DrawingEdited, DrawingValues, EditGraphic,
-    FloatDrawing, GraphicEdited, InlineDrawing, InsertChart, InsertPicture, InsertShape, SetDrawing, SvgOriginal, ZOrder,
+    fitted, image_format, picture_size, written_size, ChartInserted, ChartParts, DrawingEdited, DrawingValues,
+    EditGraphic, FloatDrawing, GraphicEdited, InlineDrawing, InsertChart, InsertPicture, InsertShape, SetDrawing,
+    SvgOriginal, ZOrder,
 };
 pub use drawn::Drawn;
 pub use editor::{EditTiming, Edited, Editor};

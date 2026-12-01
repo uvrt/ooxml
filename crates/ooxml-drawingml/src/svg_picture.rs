@@ -41,9 +41,9 @@ pub fn looks_like_svg(data: &[u8]) -> bool {
         .unwrap_or(head.len());
     let head = head.get(start..).unwrap_or_default();
     head.starts_with(b"<")
-        && head
-            .windows(5)
-            .any(|w| w.starts_with(b"<svg") && matches!(w.get(4), Some(b' ' | b'\t' | b'\n' | b'\r' | b'\x0c' | b'>' | b'/')))
+        && head.windows(5).any(|w| {
+            w.starts_with(b"<svg") && matches!(w.get(4), Some(b' ' | b'\t' | b'\n' | b'\r' | b'\x0c' | b'>' | b'/'))
+        })
 }
 
 /// Whether `data` declares a document type or an entity (`<!DOCTYPE`, `<! ENTITY`, any case).
@@ -51,7 +51,9 @@ fn declares(data: &[u8]) -> bool {
     data.windows(2).enumerate().any(|(at, w)| {
         w == b"<!"
             && data.get(at + 2..).is_some_and(|rest| {
-                let rest = rest.get(rest.iter().take_while(|b| b.is_ascii_whitespace()).count()..).unwrap_or_default();
+                let rest = rest
+                    .get(rest.iter().take_while(|b| b.is_ascii_whitespace()).count()..)
+                    .unwrap_or_default();
                 let word = |w: &[u8]| rest.get(..w.len()).is_some_and(|r| r.eq_ignore_ascii_case(w));
                 word(b"DOCTYPE") || word(b"ENTITY")
             })
@@ -109,7 +111,11 @@ pub fn check(data: &[u8]) -> Result<(f64, f64), SvgError> {
 fn number(text: &str, signed: bool) -> Option<(f64, &str)> {
     let bytes = text.as_bytes();
     let mut at = usize::from(matches!(bytes.first(), Some(b'+')) || (signed && bytes.first() == Some(&b'-')));
-    let digits = |from: usize| bytes.get(from..).map_or(0, |r| r.iter().take_while(|b| b.is_ascii_digit()).count());
+    let digits = |from: usize| {
+        bytes
+            .get(from..)
+            .map_or(0, |r| r.iter().take_while(|b| b.is_ascii_digit()).count())
+    };
     let whole = digits(at);
     at += whole;
     if bytes.get(at) == Some(&b'.') {
@@ -173,7 +179,11 @@ fn separated(text: &str) -> Vec<&str> {
             in_run = false;
         }
     }
-    out.push(if in_run { "" } else { text.get(start..).unwrap_or_default() });
+    out.push(if in_run {
+        ""
+    } else {
+        text.get(start..).unwrap_or_default()
+    });
     out
 }
 

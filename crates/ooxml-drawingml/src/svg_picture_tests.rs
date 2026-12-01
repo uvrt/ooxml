@@ -32,7 +32,8 @@ fn what_is_unsafe_or_unsized_is_refused() {
         message(b"<svg width=\"2\" height=\"2\"/>"),
         "not an SVG document: the root is 'svg', not svg in the namespace http://www.w3.org/2000/svg"
     );
-    assert!(message(b"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"2\"").starts_with("the SVG is not well-formed XML: "));
+    assert!(message(b"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"2\"")
+        .starts_with("the SVG is not well-formed XML: "));
     assert_eq!(
         message(b"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"5%\" viewBox=\",0 0 1 1\"/>"),
         "the SVG states no size (width, height or viewBox)",
@@ -43,7 +44,8 @@ fn what_is_unsafe_or_unsized_is_refused() {
 #[test]
 fn the_size_is_restated_in_pixels() {
     assert_eq!(with_pixel_size(ICON), None, "already in pixels");
-    let points = b"<?xml version=\"1.0\"?>\n<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"18pt\" height='1in'><g/></svg>";
+    let points =
+        b"<?xml version=\"1.0\"?>\n<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"18pt\" height='1in'><g/></svg>";
     let out = String::from_utf8(with_pixel_size(points).unwrap()).unwrap();
     assert_eq!(
         out,
@@ -51,7 +53,10 @@ fn the_size_is_restated_in_pixels() {
     );
     let em = b"<svg xmlns=\"http://www.w3.org/2000/svg\" style=\"fill:red; font-size: 10px !important\" width=\"2em\" viewBox=\"0 0 4 1\"/>";
     let out = String::from_utf8(with_pixel_size(em).unwrap()).unwrap();
-    assert!(out.contains("width=\"20\"") && out.ends_with(" height=\"5\"/>"), "{out}");
+    assert!(
+        out.contains("width=\"20\"") && out.ends_with(" height=\"5\"/>"),
+        "{out}"
+    );
     let bare = b"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"50%\"/>";
     let out = String::from_utf8(with_pixel_size(bare).unwrap()).unwrap();
     assert_eq!(
@@ -60,5 +65,8 @@ fn the_size_is_restated_in_pixels() {
     );
     let bom = b"\xEF\xBB\xBF<?xml version='1.0' encoding='utf-8'?><svg xmlns=\"http://www.w3.org/2000/svg\" width=\"2\" height=\"2\" viewBox=\"0 0 1 1\"/>";
     let out = String::from_utf8(with_pixel_size(bom).unwrap()).unwrap();
-    assert!(out.starts_with("<?xml version=\"1.0\" encoding=\"UTF-8\"?><svg"), "{out}");
+    assert!(
+        out.starts_with("<?xml version=\"1.0\" encoding=\"UTF-8\"?><svg"),
+        "{out}"
+    );
 }

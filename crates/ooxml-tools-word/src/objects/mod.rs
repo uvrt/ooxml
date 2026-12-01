@@ -15,7 +15,6 @@ mod controls;
 mod drawings;
 mod drawings_args;
 mod drawings_picture;
-mod picture_source;
 mod edit_chart;
 mod edit_table;
 mod edit_table_args;
@@ -25,6 +24,7 @@ mod format_table;
 mod format_table_args;
 mod graphics;
 mod made_by;
+mod picture_source;
 #[cfg(test)]
 mod planned_tests;
 mod rows_written;

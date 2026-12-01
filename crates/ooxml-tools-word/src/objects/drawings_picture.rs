@@ -21,8 +21,8 @@ use ooxml_store::{Command, Txn};
 use ooxml_tools::{ArgEnum, Refusal, ToolError, ToolResult, TryCall, WayOut};
 use ooxml_word_edit::units::emu;
 use ooxml_word_edit::{
-    fitted, picture_size, written_size, DrawingValues, EditError, FloatDrawing, FormatEdit, FormatPlan, InsertParagraph,
-    InsertPicture, Property, RevisionPolicy, Setting, SvgOriginal, Value as SettingValue, WordDoc,
+    fitted, picture_size, written_size, DrawingValues, EditError, FloatDrawing, FormatEdit, FormatPlan,
+    InsertParagraph, InsertPicture, Property, RevisionPolicy, Setting, SvgOriginal, Value as SettingValue, WordDoc,
 };
 use serde_json::{json, Value};
 
@@ -172,16 +172,18 @@ pub(super) fn insert_picture(
     list: &TryCall,
 ) -> Result<ToolResult<Value>, ToolError> {
     let source = source(args, editing, list);
-    Ok(match run_planned(editing, picture_plan(args, editing, list, &source))? {
-        Ok(done) => {
-            let ((edits, data), ()) = done.out;
-            let id = data.get("id").and_then(Value::as_str).unwrap_or("").to_owned();
-            let mut result = outcome(&edits, format!("Inserted picture {id}"), Some(data));
-            super::drawings::name_drawing(&mut result, args, &id);
-            result
-        }
-        Err(error) => refused(error, list.clone()),
-    })
+    Ok(
+        match run_planned(editing, picture_plan(args, editing, list, &source))? {
+            Ok(done) => {
+                let ((edits, data), ()) = done.out;
+                let id = data.get("id").and_then(Value::as_str).unwrap_or("").to_owned();
+                let mut result = outcome(&edits, format!("Inserted picture {id}"), Some(data));
+                super::drawings::name_drawing(&mut result, args, &id);
+                result
+            }
+            Err(error) => refused(error, list.clone()),
+        },
+    )
 }
 
 /// `insert_picture`'s plan, made in the edit's transaction ([`crate::planned`]): the call

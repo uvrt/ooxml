@@ -91,7 +91,11 @@ impl FolderCatalogue {
         let json = path
             .extension()
             .is_some_and(|e| e.to_string_lossy().eq_ignore_ascii_case("json"));
-        let rows = if json { json_rows(text, &name)? } else { csv_rows(text, &name)? };
+        let rows = if json {
+            json_rows(text, &name)?
+        } else {
+            csv_rows(text, &name)?
+        };
         let mut catalogue = FolderCatalogue {
             folder: resolved,
             assets: Vec::new(),
@@ -157,7 +161,11 @@ impl AssetCatalogue for FolderCatalogue {
                 scored.push((total, casefold(&asset.name), asset));
             }
         }
-        scored.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(&b.1)).then_with(|| a.2.id.cmp(&b.2.id)));
+        scored.sort_by(|a, b| {
+            b.0.cmp(&a.0)
+                .then_with(|| a.1.cmp(&b.1))
+                .then_with(|| a.2.id.cmp(&b.2.id))
+        });
         scored.into_iter().take(limit).map(|(_, _, a)| a.clone()).collect()
     }
 
@@ -182,7 +190,10 @@ impl AssetCatalogue for FolderCatalogue {
             )));
         }
         let data = std::fs::read(&path).map_err(|e| CatalogueError::Failed(e.to_string()))?;
-        let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        let name = path
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
         let mime = sniff(&data, &name).to_owned();
         Ok((data, mime))
     }
@@ -227,7 +238,9 @@ fn given(value: Option<&Value>) -> Option<&Value> {
 
 /// One entry: its asset and its file (relative to the folder, with `/`).
 fn entry(row: &Value, where_: &str) -> Result<(Asset, String), String> {
-    let row = row.as_object().ok_or_else(|| format!("{where_}: an object with 'file' expected"))?;
+    let row = row
+        .as_object()
+        .ok_or_else(|| format!("{where_}: an object with 'file' expected"))?;
     let file = row
         .get("file")
         .and_then(Value::as_str)
@@ -236,7 +249,10 @@ fn entry(row: &Value, where_: &str) -> Result<(Asset, String), String> {
     let file = file.trim().replace('\\', "/");
     let drive = matches!(file.as_bytes(), [letter, b':', ..] if letter.is_ascii_alphabetic());
     if file.starts_with('/') || drive || file.split('/').any(|part| part == "..") {
-        return Err(format!("{where_}: {} must be a path inside the folder", repr_str(&file)));
+        return Err(format!(
+            "{where_}: {} must be a path inside the folder",
+            repr_str(&file)
+        ));
     }
     let text = || format!("{where_}: id, name and keywords are text");
     let stem = Path::new(&file)
@@ -283,9 +299,17 @@ mod tests {
     use super::*;
 
     fn folder(index: &str, body: &str) -> (PathBuf, FolderCatalogue) {
-        let dir = std::env::temp_dir().join(format!("ooxml-assets-{}-{}", std::process::id(), index.len() + body.len()));
+        let dir = std::env::temp_dir().join(format!(
+            "ooxml-assets-{}-{}",
+            std::process::id(),
+            index.len() + body.len()
+        ));
         std::fs::create_dir_all(dir.join("icons")).unwrap();
-        std::fs::write(dir.join("icons/arrow-up.svg"), b"<svg xmlns=\"http://www.w3.org/2000/svg\"/>").unwrap();
+        std::fs::write(
+            dir.join("icons/arrow-up.svg"),
+            b"<svg xmlns=\"http://www.w3.org/2000/svg\"/>",
+        )
+        .unwrap();
         std::fs::write(dir.join(index), body).unwrap();
         let catalogue = FolderCatalogue::open(&dir, None).unwrap();
         (dir, catalogue)
@@ -313,20 +337,34 @@ mod tests {
         assert_eq!(mime, "image/svg+xml");
         assert_eq!(catalogue.get("nope"), Err(CatalogueError::Missing));
         let missing = catalogue.get("arrows").unwrap_err();
-        assert!(matches!(missing, CatalogueError::Failed(m) if m.starts_with("[Errno 2] No such file or directory: '")));
+        assert!(
+            matches!(missing, CatalogueError::Failed(m) if m.starts_with("[Errno 2] No such file or directory: '"))
+        );
         std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
     fn a_csv_index_and_what_an_index_may_not_say() {
-        let (dir, catalogue) = folder("index.csv", "id,file,name,keywords\narrow-up,icons/arrow-up.svg,Arrow up,arrow;up\n");
+        let (dir, catalogue) = folder(
+            "index.csv",
+            "id,file,name,keywords\narrow-up,icons/arrow-up.svg,Arrow up,arrow;up\n",
+        );
         assert_eq!(catalogue.search("up", 5)[0].keywords, ["arrow", "up"]);
         std::fs::remove_dir_all(dir).unwrap();
         let wrong = |row: Value| entry(&row, "e").unwrap_err();
         assert_eq!(wrong(serde_json::json!({"id": "x"})), "e: no 'file'");
-        assert_eq!(wrong(serde_json::json!({"file": "../x.svg"})), "e: '../x.svg' must be a path inside the folder");
-        assert_eq!(wrong(serde_json::json!({"file": "C:/x.svg"})), "e: 'C:/x.svg' must be a path inside the folder");
-        assert_eq!(wrong(serde_json::json!({"file": "x.svg", "id": 5})), "e: id, name and keywords are text");
+        assert_eq!(
+            wrong(serde_json::json!({"file": "../x.svg"})),
+            "e: '../x.svg' must be a path inside the folder"
+        );
+        assert_eq!(
+            wrong(serde_json::json!({"file": "C:/x.svg"})),
+            "e: 'C:/x.svg' must be a path inside the folder"
+        );
+        assert_eq!(
+            wrong(serde_json::json!({"file": "x.svg", "id": 5})),
+            "e: id, name and keywords are text"
+        );
         assert_eq!(casefold("Straße"), "strasse");
         assert_eq!(words("icon_alert-Circle2"), ["icon", "alert", "circle2"]);
     }

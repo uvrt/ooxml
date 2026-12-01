@@ -67,7 +67,13 @@ impl Kept for Counted {
 /// catalogue where `catalogue`: the results, the package as left, and the bytes kept.
 fn calls(calls: &[Value], catalogue: bool) -> (Vec<ToolResult<Value>>, WordPackage, usize) {
     let package = Package::open(Arc::from(FIXTURE), &Limits::default()).unwrap();
-    let editor = Editor::open(package.clone(), StoreConfig::default(), Arc::new(Still), Arc::new(Unlimited)).unwrap();
+    let editor = Editor::open(
+        package.clone(),
+        StoreConfig::default(),
+        Arc::new(Still),
+        Arc::new(Unlimited),
+    )
+    .unwrap();
     let opened = editor.store().snapshot().doc().clone();
     let caller = Caller::anonymous();
     let blobs = BlobList(vec![Blob {
@@ -132,7 +138,11 @@ fn an_svg_is_stored_with_its_fallback_drawn_once() {
         let png = package.read(n).unwrap().unwrap();
         png.starts_with(b"\x89PNG") && png[16..24] == [0, 0, 0, 48, 0, 0, 0, 48]
     });
-    assert_eq!(fallbacks.count(), 1, "one fallback, twice the SVG's own size: {media:?}");
+    assert_eq!(
+        fallbacks.count(),
+        1,
+        "one fallback, twice the SVG's own size: {media:?}"
+    );
     let main = text(&package, "word/document.xml");
     assert!(main.contains("name=\"Graphic "), "{main}");
     assert!(main.contains("<asvg:svgBlip"));
@@ -144,7 +154,10 @@ fn a_tinted_svg_is_refused_with_the_call_without_its_tint() {
                         "color": "accent2"});
     let (results, _, _) = calls(&[tinted], false);
     let error = &reply(&results[0])["error"];
-    assert_eq!(error["details"]["not_supported"], "word_drawings insert_picture color (a tinted SVG)");
+    assert_eq!(
+        error["details"]["not_supported"],
+        "word_drawings insert_picture color (a tinted SVG)"
+    );
     assert_eq!(error["field"], "color");
     assert!(error["try_call"]["arguments"].get("color").is_none(), "{error}");
     assert_eq!(error["try_call"]["arguments"]["image"], "b1");
@@ -163,7 +176,9 @@ fn a_catalogue_asset_by_its_id() {
     );
     let made = reply(&results[0]);
     assert_eq!(made["data"]["size"], json!([12.0, 12.0]), "{made}");
-    let ooxml_tools::Outcome::Done(done) = &results[0].outcome else { panic!() };
+    let ooxml_tools::Outcome::Done(done) = &results[0].outcome else {
+        panic!()
+    };
     let id = made["data"]["id"].as_str().unwrap();
     assert_eq!(done.refs, [("icon".to_owned(), id.to_owned())], "ref names the picture");
     assert!(text(&package, "word/document.xml").contains("descr=\"alert circle\""));
