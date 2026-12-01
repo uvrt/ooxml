@@ -368,6 +368,17 @@ impl Work {
         self.declared(id, namespace, false).flatten().is_some()
     }
 
+    /// The namespace the element `id` itself declares for `prefix`.
+    pub(crate) fn declaration(&self, id: Id, prefix: &str) -> Option<&str> {
+        match self.slot(id).map(|s| &s.kind) {
+            Some(Kind::Element { namespaces, .. }) => namespaces
+                .iter()
+                .find(|d| d.prefix.as_deref() == Some(prefix))
+                .map(|d| &*d.uri),
+            _ => None,
+        }
+    }
+
     /// The namespace declarations the element `id` itself makes.
     pub(crate) fn declarations(&self, id: Id) -> Vec<NamespaceDecl> {
         match self.slot(id).map(|s| &s.kind) {
@@ -757,4 +768,39 @@ pub(crate) fn scope_above(root: &Element, path: &[u32]) -> Vec<NamespaceDecl> {
 /// Two attribute names for the same attribute: the same namespace and local name.
 fn same_attr(a: &QName, b: &QName) -> bool {
     a.namespace() == b.namespace() && a.local() == b.local()
+}
+
+/// A node of a [`Work`], read as the tree `ooxml_word_model::mc`'s one rule reads markup
+/// compatibility in.
+#[derive(Clone, Copy)]
+pub(crate) struct At<'w> {
+    pub(crate) work: &'w Work,
+    pub(crate) id: Id,
+}
+
+impl<'w> ooxml_word_model::mc::Markup<'w> for At<'w> {
+    fn name(self) -> Option<&'w QName> {
+        self.work.name(self.id).map(|n| &**n)
+    }
+
+    fn child_nodes(self) -> impl Iterator<Item = Self> + 'w {
+        let work = self.work;
+        work.children(self.id).iter().map(move |&id| At { work, id })
+    }
+
+    fn attribute(self, local: &str) -> Option<&'w str> {
+        self.work.get(self.id, None, local)
+    }
+
+    fn declared(self, prefix: &str) -> Option<&'w str> {
+        self.work.declaration(self.id, prefix)
+    }
+
+    fn attribute_names(self) -> impl Iterator<Item = &'w QName> + 'w {
+        self.work.attributes(self.id).iter().map(|a| &*a.name)
+    }
+
+    fn same(self, other: Self) -> bool {
+        std::ptr::eq(self.work, other.work) && self.id == other.id
+    }
 }

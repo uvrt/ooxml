@@ -11,6 +11,10 @@
 use ooxml_xml::{Element, Node};
 use std::sync::Arc;
 
+/// Strict's DrawingML placing of a drawing in a document, which holds Word 2010's shapes
+/// and groups too in a strict document Word writes.
+const STRICT_WP: &str = "http://purl.oclc.org/ooxml/drawingml/wordprocessingDrawing";
+
 /// A vocabulary's namespace as the Word readers match names in it: its transitional URI,
 /// and the URI ISO/IEC 29500 Strict gives it where that differs (a strict document's parts
 /// are written in those). A name in either is in the vocabulary.
@@ -29,10 +33,7 @@ impl Ns {
         "http://purl.oclc.org/ooxml/officeDocument/relationships",
     );
     /// DrawingML's placing of a drawing in a document (`wp:`).
-    pub const WP: Ns = Ns::strict_too(
-        crate::ids::WP,
-        "http://purl.oclc.org/ooxml/drawingml/wordprocessingDrawing",
-    );
+    pub const WP: Ns = Ns::strict_too(crate::ids::WP, STRICT_WP);
     /// DrawingML (`a:`).
     pub const A: Ns = Ns::strict_too(
         "http://schemas.openxmlformats.org/drawingml/2006/main",
@@ -40,10 +41,33 @@ impl Ns {
     );
     /// Word 2010's (`w14:`): the same in a strict document.
     pub const W14: Ns = Ns::only(crate::parts::W14);
-    /// Word 2010's shapes (`wps:`): the same in a strict document.
-    pub const WPS: Ns = Ns::only("http://schemas.microsoft.com/office/word/2010/wordprocessingShape");
-    /// Word 2010's groups (`wpg:`): the same in a strict document.
-    pub const WPG: Ns = Ns::only("http://schemas.microsoft.com/office/word/2010/wordprocessingGroup");
+    /// Word 2010's shapes (`wps:`); a strict document Word writes holds them in strict's
+    /// `wp:` (`wp:wsp`, `wp:txbx`: measured, `strict-drawings-word.json`).
+    pub const WPS: Ns = Ns::strict_too(
+        "http://schemas.microsoft.com/office/word/2010/wordprocessingShape",
+        STRICT_WP,
+    );
+    /// Word 2010's groups (`wpg:`); a strict document Word writes holds them in strict's `wp:`
+    /// (`wp:wgp`: measured, `strict-drawings-word.json`).
+    pub const WPG: Ns = Ns::strict_too(
+        "http://schemas.microsoft.com/office/word/2010/wordprocessingGroup",
+        STRICT_WP,
+    );
+    /// DrawingML's pictures (`pic:`).
+    pub const PIC: Ns = Ns::strict_too(
+        "http://schemas.openxmlformats.org/drawingml/2006/picture",
+        "http://purl.oclc.org/ooxml/drawingml/picture",
+    );
+    /// DrawingML's charts (`c:`).
+    pub const C: Ns = Ns::strict_too(
+        "http://schemas.openxmlformats.org/drawingml/2006/chart",
+        "http://purl.oclc.org/ooxml/drawingml/chart",
+    );
+    /// DrawingML's diagrams (`dgm:`, SmartArt).
+    pub const DGM: Ns = Ns::strict_too(
+        "http://schemas.openxmlformats.org/drawingml/2006/diagram",
+        "http://purl.oclc.org/ooxml/drawingml/diagram",
+    );
 
     /// A namespace one URI names, in transitional and strict documents alike.
     #[must_use]
@@ -138,22 +162,125 @@ pub fn half_points(text: &str) -> Option<i64> {
     py_int(text).or_else(|| universal(text, 2.0))
 }
 
-/// A universal measure, which ISO/IEC 29500 Strict writes (`35.40pt`) -- a decimal number
-/// and a unit, `pt`, `pc` or `pi` (a pica, 12 points), `in`, `mm` or `cm` -- in units of
-/// which a point holds `per_point`, cut to a whole unit toward zero, as Word 16.106 reads one.
-/// Word reads a negative number's fraction as positive: `-2.3pt` is -2 + 0.3 points, and
-/// `-0.7pt` is 0.7 points (measured, `strict-sizes-word.json`). `None` for anything else.
+/// A measure in EMU as Word reads a DrawingML coordinate (`ST_Coordinate`,
+/// `ST_Coordinate32`, and as Word reads them `ST_PositiveCoordinate` too: `a:off`, `a:ext`,
+/// `wp:extent`, `wp:effectExtent`, `wp:simplePos`, a text box's insets): an integer
+/// ([`py_int`]), or a universal measure ([`Universal`]) in EMU -- the number times the unit's
+/// EMU (12,700 a point), as a double, cut toward zero -- as Word 16.106 reads one (measured:
+/// `-2.3pt` is -29,209, `1.001in` 915,314, `0.00001in` 9;
+/// `crates/ooxml-oracle/word/observations/strict-drawings-word.json`). Unlike
+/// WordprocessingML's measures ([`twips`]), a negative number is read as written. Not
+/// `wp:posOffset`, an integer: Word refuses a document with a measure there (a repair
+/// prompt, measured alike). `None` for anything else.
+#[must_use]
+pub fn emu(text: &str) -> Option<i64> {
+    py_int(text).or_else(|| Universal::of(text)?.emu())
+}
+
+/// [`attr_in`] read as a measure in EMU ([`emu`]).
+pub fn attr_emu_in(element: &Element, ns: Option<Ns>, name: &str) -> Option<i64> {
+    attr_in(element, ns, name).and_then(emu)
+}
+
+/// A universal measure, which ISO/IEC 29500 Strict writes (`35.40pt`): a decimal number --
+/// an optional `-`, digits, and digits after a point -- and a unit: `pt`, `pc` or `pi` (a
+/// pica, 12 points), `in`, `mm` or `cm`. The one rule both readings of one parse it by:
+/// WordprocessingML's ([`universal`]) and DrawingML's ([`Universal::emu`]).
+struct Universal<'t> {
+    negative: bool,
+    whole: &'t str,
+    fraction: &'t str,
+    unit: &'t str,
+}
+
+impl<'t> Universal<'t> {
+    fn of(text: &'t str) -> Option<Universal<'t>> {
+        let unit_at = text.len().checked_sub(2)?;
+        let (number, unit) = (text.get(..unit_at)?, text.get(unit_at..)?);
+        if !matches!(unit, "pt" | "pc" | "pi" | "in" | "mm" | "cm") {
+            return None;
+        }
+        let (negative, digits) = match number.strip_prefix('-') {
+            Some(digits) => (true, digits),
+            None => (false, number),
+        };
+        let (whole, fraction) = digits.split_once('.').unwrap_or((digits, "0"));
+        let decimal = |part: &str| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit());
+        (decimal(whole) && decimal(fraction)).then_some(Universal {
+            negative,
+            whole,
+            fraction,
+            unit,
+        })
+    }
+
+    /// Points in one of its unit.
+    fn points_per_unit(&self) -> f64 {
+        match self.unit {
+            "pt" => 1.0,
+            "pc" | "pi" => 12.0,
+            "in" => 72.0,
+            "mm" => 72.0 / 25.4,
+            _ => 72.0 / 2.54,
+        }
+    }
+
+    /// EMU in one of its unit (whole numbers: 12,700 a point).
+    fn emu_per_unit(&self) -> f64 {
+        match self.unit {
+            "pt" => 12_700.0,
+            "pc" | "pi" => 152_400.0,
+            "in" => 914_400.0,
+            "mm" => 36_000.0,
+            _ => 360_000.0,
+        }
+    }
+
+    /// Its number as written, signed.
+    fn number(&self) -> Option<f64> {
+        let magnitude: f64 = format!("{}.{}", self.whole, self.fraction).parse().ok()?;
+        Some(if self.negative { -magnitude } else { magnitude })
+    }
+
+    /// In EMU as Word reads a DrawingML coordinate ([`emu`]).
+    fn emu(&self) -> Option<i64> {
+        whole_units(self.number()? * self.emu_per_unit())
+    }
+}
+
+/// `units` cut toward zero, where it fits.
+fn whole_units(units: f64) -> Option<i64> {
+    let units = units.trunc();
+    #[allow(clippy::cast_possible_truncation)]
+    (units.is_finite() && units.abs() < 9.0e15).then_some(units as i64)
+}
+
+/// A universal measure ([`Universal`]) in units of which a point holds `per_point`, cut to a
+/// whole unit toward zero, as Word 16.106 reads a WordprocessingML measure. Word reads a
+/// negative number's fraction as positive: `-2.3pt` is -2 + 0.3 points, and `-0.7pt` is 0.7
+/// points (measured, `strict-sizes-word.json`). `None` for anything else.
 fn universal(text: &str, per_point: f64) -> Option<i64> {
-    let unit_at = text.len().checked_sub(2)?;
-    let (number, unit) = (text.get(..unit_at)?, text.get(unit_at..)?);
-    let points_per_unit = match unit {
-        "pt" => 1.0,
-        "pc" | "pi" => 12.0,
-        "in" => 72.0,
-        "mm" => 72.0 / 25.4,
-        "cm" => 72.0 / 2.54,
-        _ => return None,
+    let measure = Universal::of(text)?;
+    let whole: f64 = measure.whole.parse().ok()?;
+    let fraction: f64 = format!("0.{}", measure.fraction).parse().ok()?;
+    let value = if measure.negative {
+        fraction - whole
+    } else {
+        whole + fraction
     };
+    whole_units(value * measure.points_per_unit() * per_point)
+}
+
+/// A run's text scale (`w:w`, `ST_TextScale`) as Word reads one: an integer ([`py_int`]), or
+/// a percentage as Word writes it in a strict document (`150%`), its number cut toward zero
+/// (`33.5%` is 33) and a negative one read as a 16-bit unsigned number (`-50%` is 65,486), as
+/// Word 16.106 reads it (measured: `strict-drawings-word.json`). `None` for anything else.
+#[must_use]
+pub fn text_scale(text: &str) -> Option<i64> {
+    if let Some(n) = py_int(text) {
+        return Some(n);
+    }
+    let number = text.strip_suffix('%')?;
     let (negative, digits) = match number.strip_prefix('-') {
         Some(digits) => (true, digits),
         None => (false, number),
@@ -163,12 +290,8 @@ fn universal(text: &str, per_point: f64) -> Option<i64> {
     if !decimal(whole) || !decimal(fraction) {
         return None;
     }
-    let whole: f64 = whole.parse().ok()?;
-    let fraction: f64 = format!("0.{fraction}").parse().ok()?;
-    let value = if negative { fraction - whole } else { whole + fraction };
-    let units = (value * points_per_unit * per_point).trunc();
-    #[allow(clippy::cast_possible_truncation)]
-    (units.is_finite() && units.abs() < 9.0e15).then_some(units as i64)
+    let whole: i64 = whole.parse().ok()?;
+    Some(if negative { (-whole).rem_euclid(1 << 16) } else { whole })
 }
 
 /// [`attr_in`] read as an `ST_OnOff` value: absent is on ([`attr_on`]).
@@ -285,7 +408,7 @@ pub fn text_opt(element: &Element) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{half_points, twips, Ns};
+    use super::{emu, half_points, text_scale, twips, Ns};
 
     #[test]
     fn a_universal_measure_is_read_in_twips_as_word_reads_it() {
@@ -367,6 +490,72 @@ mod tests {
         assert_eq!(half_points("22"), Some(22));
         assert_eq!(half_points("11 pt"), None);
         assert_eq!(half_points("pt"), None);
+    }
+
+    #[test]
+    fn a_drawingml_coordinate_written_as_a_universal_measure_is_read_as_word_reads_it() {
+        // Word 16.106 read each coordinate written so, in either strict-probe twin, and saved
+        // it in EMU (crates/ooxml-oracle/word/observations/strict-drawings-word.json):
+        // a:off, a:ext, wp:extent, wp:effectExtent, wp:simplePos and wp:posOffset alike
+        let measured = [
+            ("1in", 914_400),
+            ("-2.3pt", -29_209),
+            ("10.05mm", 361_800),
+            ("3.333cm", 1_199_880),
+            ("0.5mm", 18_000),
+            ("1.001in", 915_314),
+            ("12.33pt", 156_591),
+            ("-0.1cm", -36_000),
+            ("0.00001in", 9),
+            ("2.54cm", 914_400),
+            ("-1.5pt", -19_050),
+            ("0.03in", 27_432),
+            ("25.4mm", 914_400),
+            ("6pc", 914_400),
+            ("1.5pi", 228_600),
+            ("-0.75pc", -114_300),
+            ("1mm", 36_000),
+            ("-1in", -914_400),
+            ("0.1in", 91_440),
+            ("1.27cm", 457_200),
+            ("7.2mm", 259_200),
+            ("-3.25mm", -117_000),
+            ("8.99pt", 114_173),
+            ("0.15in", 137_160),
+            ("144.33pt", 1_832_991),
+            ("12pc", 1_828_800),
+        ];
+        for (written, word) in measured {
+            assert_eq!(emu(written), Some(word), "{written}");
+        }
+        assert_eq!(emu("457200"), Some(457_200));
+        assert_eq!(emu("-12"), Some(-12));
+        for not in ["", "pt", "1.pt", ".5pt", "1px", "1 pt", "1e2pt", "12%"] {
+            assert_eq!(emu(not), None, "{not:?}");
+        }
+    }
+
+    #[test]
+    fn a_text_scale_written_as_a_percentage_is_read_as_word_reads_it() {
+        // Word 16.106 read each w:w written so, in either strict-probe twin, and saved it as
+        // a number (strict-drawings-word.json, "scales"); Word's own strict writes `150%`
+        let measured = [
+            ("150%", 150),
+            ("66%", 66),
+            ("600%", 600),
+            ("0%", 0),
+            ("33.5%", 33),
+            ("1.5%", 1),
+            ("-50%", 65_486),
+            ("700%", 700),
+        ];
+        for (written, word) in measured {
+            assert_eq!(text_scale(written), Some(word), "{written}");
+        }
+        assert_eq!(text_scale("90"), Some(90));
+        for not in ["", "%", "1.%", ".5%", "50 %", "50pt", "1e2%"] {
+            assert_eq!(text_scale(not), None, "{not:?}");
+        }
     }
 
     #[test]

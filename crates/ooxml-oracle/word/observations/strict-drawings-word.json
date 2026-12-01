@@ -1,0 +1,425 @@
+{
+ "_about": "DrawingML coordinates (a:off, a:ext, wp:extent, wp:effectExtent, wp:simplePos, wp:posOffset) and a run's w:w written as universal measures and percentages in each strict-probe twin, and what Word saved for each (EMU; a scale as a number; null where dropped); and what Word writes for a shading, a scale and a group of shapes in a Strict document. Regenerate with crates/ooxml-oracle/word/probes/strict_drawings_probe.py.",
+ "word": "Word 16.106",
+ "measures": [
+  {
+   "written": {
+    "off": {
+     "x": "1in",
+     "y": "-2.3pt"
+    },
+    "simplePos": {
+     "x": "10.05mm",
+     "y": "3.333cm"
+    },
+    "effectExtent": {
+     "l": "0.5mm",
+     "t": "1.001in",
+     "r": "12.33pt",
+     "b": "-0.1cm"
+    }
+   },
+   "transitional.docx": {
+    "off": {
+     "x": "914400",
+     "y": "-29209"
+    },
+    "simplePos": {
+     "x": "361800",
+     "y": "1199880"
+    },
+    "effectExtent": {
+     "l": "18000",
+     "t": "915314",
+     "r": "156591",
+     "b": "-36000"
+    }
+   },
+   "strict.docx": {
+    "off": {
+     "x": "914400",
+     "y": "-29209"
+    },
+    "simplePos": {
+     "x": "361800",
+     "y": "1199880"
+    },
+    "effectExtent": {
+     "l": "18000",
+     "t": "915314",
+     "r": "156591",
+     "b": "-36000"
+    }
+   }
+  },
+  {
+   "written": {
+    "off": {
+     "x": "0.00001in",
+     "y": "2.54cm"
+    },
+    "simplePos": {
+     "x": "-1.5pt",
+     "y": "0.03in"
+    },
+    "effectExtent": {
+     "l": "25.4mm",
+     "t": "6pc",
+     "r": "1.5pi",
+     "b": "-0.75pc"
+    }
+   },
+   "transitional.docx": {
+    "off": {
+     "x": "9",
+     "y": "914400"
+    },
+    "simplePos": {
+     "x": "-19050",
+     "y": "27432"
+    },
+    "effectExtent": {
+     "l": "914400",
+     "t": "914400",
+     "r": "228600",
+     "b": "-114300"
+    }
+   },
+   "strict.docx": {
+    "off": {
+     "x": "9",
+     "y": "914400"
+    },
+    "simplePos": {
+     "x": "-19050",
+     "y": "27432"
+    },
+    "effectExtent": {
+     "l": "914400",
+     "t": "914400",
+     "r": "228600",
+     "b": "-114300"
+    }
+   }
+  },
+  {
+   "written": {
+    "off": {
+     "x": "1mm",
+     "y": "-1in"
+    },
+    "simplePos": {
+     "x": "0.1in",
+     "y": "1.27cm"
+    },
+    "effectExtent": {
+     "l": "7.2mm",
+     "t": "-3.25mm",
+     "r": "8.99pt",
+     "b": "0.15in"
+    }
+   },
+   "transitional.docx": {
+    "off": {
+     "x": "36000",
+     "y": "-914400"
+    },
+    "simplePos": {
+     "x": "91440",
+     "y": "457200"
+    },
+    "effectExtent": {
+     "l": "259200",
+     "t": "-117000",
+     "r": "114173",
+     "b": "137160"
+    }
+   },
+   "strict.docx": {
+    "off": {
+     "x": "36000",
+     "y": "-914400"
+    },
+    "simplePos": {
+     "x": "91440",
+     "y": "457200"
+    },
+    "effectExtent": {
+     "l": "259200",
+     "t": "-117000",
+     "r": "114173",
+     "b": "137160"
+    }
+   }
+  },
+  {
+   "written": {
+    "extent": {
+     "cx": "2in",
+     "cy": "0.5in"
+    },
+    "ext": {
+     "cx": "50.8mm",
+     "cy": "12.7mm"
+    }
+   },
+   "transitional.docx": {
+    "extent": {
+     "cx": "1828800",
+     "cy": "457200"
+    },
+    "ext": {
+     "cx": "1828800",
+     "cy": "457200"
+    }
+   },
+   "strict.docx": {
+    "extent": {
+     "cx": "1828800",
+     "cy": "457200"
+    },
+    "ext": {
+     "cx": "1828800",
+     "cy": "457200"
+    }
+   }
+  },
+  {
+   "written": {
+    "extent": {
+     "cx": "144.33pt",
+     "cy": "1.27cm"
+    },
+    "ext": {
+     "cx": "12pc",
+     "cy": "3.333cm"
+    }
+   },
+   "transitional.docx": {
+    "extent": {
+     "cx": "1832991",
+     "cy": "457200"
+    },
+    "ext": {
+     "cx": "1828800",
+     "cy": "1199880"
+    }
+   },
+   "strict.docx": {
+    "extent": {
+     "cx": "1832991",
+     "cy": "457200"
+    },
+    "ext": {
+     "cx": "1828800",
+     "cy": "1199880"
+    }
+   }
+  },
+  {
+   "written": {
+    "posOffsetH": {
+     "": "3.5in"
+    },
+    "posOffsetV": {
+     "": "-0.5in"
+    }
+   },
+   "transitional.docx": {
+    "outcome": "rejected"
+   },
+   "strict.docx": {
+    "outcome": "rejected"
+   }
+  },
+  {
+   "written": {
+    "posOffsetH": {
+     "": "10.05mm"
+    },
+    "posOffsetV": {
+     "": "-2.3pt"
+    }
+   },
+   "transitional.docx": {
+    "outcome": "rejected"
+   },
+   "strict.docx": {
+    "outcome": "rejected"
+   }
+  },
+  {
+   "written": {
+    "posOffsetH": {
+     "": "1.001in"
+    },
+    "posOffsetV": {
+     "": "-0.1cm"
+    }
+   },
+   "transitional.docx": {
+    "outcome": "rejected"
+   },
+   "strict.docx": {
+    "outcome": "rejected"
+   }
+  }
+ ],
+ "scales": [
+  {
+   "written": [
+    "150%",
+    "66%",
+    "600%",
+    "0%",
+    "100%"
+   ],
+   "transitional.docx": [
+    "150",
+    "66",
+    "600",
+    "0",
+    null
+   ],
+   "strict.docx": [
+    "150",
+    "66",
+    "600",
+    "0",
+    null
+   ]
+  },
+  {
+   "written": [
+    "33.5%",
+    "1.5%"
+   ],
+   "transitional.docx": [
+    "33",
+    "1"
+   ],
+   "strict.docx": [
+    "33",
+    "1"
+   ]
+  },
+  {
+   "written": [
+    "-50%",
+    "700%"
+   ],
+   "transitional.docx": [
+    "65486",
+    "700"
+   ],
+   "strict.docx": [
+    "65486",
+    "700"
+   ]
+  }
+ ],
+ "strict": {
+  "resaved": "done",
+  "names": {
+   "shd": [
+    "{http://purl.oclc.org/ooxml/wordprocessingml/main}shd"
+   ],
+   "w": [
+    "{http://purl.oclc.org/ooxml/wordprocessingml/main}w"
+   ],
+   "anchor": [
+    "{http://purl.oclc.org/ooxml/drawingml/wordprocessingDrawing}anchor"
+   ],
+   "posOffset": [
+    "{http://purl.oclc.org/ooxml/drawingml/wordprocessingDrawing}posOffset"
+   ],
+   "wgp": [
+    "{http://purl.oclc.org/ooxml/drawingml/wordprocessingDrawing}wgp"
+   ],
+   "grpSpPr": [
+    "{http://purl.oclc.org/ooxml/drawingml/wordprocessingDrawing}grpSpPr"
+   ],
+   "off": [
+    "{http://purl.oclc.org/ooxml/drawingml/main}off"
+   ],
+   "ext": [
+    "{http://purl.oclc.org/ooxml/drawingml/main}ext"
+   ],
+   "chOff": [
+    "{http://purl.oclc.org/ooxml/drawingml/main}chOff"
+   ],
+   "chExt": [
+    "{http://purl.oclc.org/ooxml/drawingml/main}chExt"
+   ],
+   "wsp": [
+    "{http://purl.oclc.org/ooxml/drawingml/wordprocessingDrawing}wsp"
+   ],
+   "spPr": [
+    "{http://purl.oclc.org/ooxml/drawingml/wordprocessingDrawing}spPr"
+   ],
+   "txbx": [
+    "{http://purl.oclc.org/ooxml/drawingml/wordprocessingDrawing}txbx"
+   ],
+   "txbxContent": [
+    "{http://schemas.microsoft.com/office/word/2006/wordml}txbxContent"
+   ],
+   "bodyPr": [
+    "{http://purl.oclc.org/ooxml/drawingml/wordprocessingDrawing}bodyPr"
+   ]
+  },
+  "values": {
+   "shd": {
+    "val": "pct15",
+    "color": "auto",
+    "fill": "FFFFFF"
+   },
+   "w": {
+    "val": "150%"
+   },
+   "posOffset": [
+    "0",
+    "228600"
+   ],
+   "off": [
+    {
+     "x": "0",
+     "y": "0"
+    },
+    {
+     "x": "0",
+     "y": "0"
+    },
+    {
+     "x": "914400",
+     "y": "457200"
+    }
+   ],
+   "ext": [
+    {
+     "cx": "1828800",
+     "cy": "914400"
+    },
+    {
+     "cx": "914400",
+     "cy": "457200"
+    },
+    {
+     "cx": "914400",
+     "cy": "457200"
+    }
+   ],
+   "chOff": [
+    {
+     "x": "0",
+     "y": "0"
+    }
+   ],
+   "chExt": [
+    {
+     "cx": "1828800",
+     "cy": "914400"
+    }
+   ]
+  }
+ }
+}
