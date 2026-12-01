@@ -6,7 +6,9 @@
 //! every node counted), which a part's ids are looked up by.
 //!
 //! The rules are docx2svg's: `name[k]` is the k-th child with that local name, whatever its
-//! namespace; `w:tr[k]`/`w:tc[k]` count through row- and cell-level containers (`w:sdt`'s
+//! namespace, and a step's prefix is not its namespace (a public output format: the readers'
+//! `Steps` count so and write `w:` for any element they count, `mc:AlternateContent`
+//! included); `w:tr[k]`/`w:tc[k]` count through row- and cell-level containers (`w:sdt`'s
 //! `w:sdtContent`, `w:customXml`); `wp:anchor[k]`/`wp:inline[k]` after a run are its k-th
 //! floating and inline DrawingML object; a group's members count among the group's own
 //! children; a step without an index is the first element of that name below (the root
@@ -18,12 +20,17 @@
 //! counting each one's siblings again would make reading every paragraph of a long body
 //! quadratic.
 //!
+//! Names other than a step's own are matched in exactly their namespaces: the containers a
+//! row or cell counts through, a section's `w:sectPr`, a note's `w:id`, a run's objects, a
+//! drawing's frame and group.
+//!
 //! Must not: change the tree, or name what a path is drawn for (the part's ids do).
 
 use crate::ids::PartIds;
-use crate::projection::reader::drawing::{drawing_element, object_mark};
+use crate::projection::reader::drawing::{drawing_element, is_text_box_content, object_mark};
+use crate::projection::reader::name_of;
 use crate::projection::reader::runs::RUN_OBJECTS;
-use crate::xmlread::{attr, child, local};
+use crate::xmlread::{attr_in, child_in, local, Ns};
 use ooxml_xml::{Element, Node};
 use std::sync::Arc;
 
@@ -122,10 +129,13 @@ fn row_level<'a>(parent: &'a Element, name: &str, at: &[u32], out: &mut Vec<(&'a
     for (k, node) in indexed(parent) {
         let mut here = at.to_vec();
         here.push(k);
+        if !Ns::W.holds(node.name().namespace()) {
+            continue;
+        }
         match local(node) {
             n if n == name => out.push((node, here)),
             "sdt" => {
-                if let Some((j, content)) = indexed(node).find(|(_, c)| local(c) == "sdtContent") {
+                if let Some((j, content)) = indexed(node).find(|(_, c)| Ns::W.named(c, "sdtContent")) {
                     here.push(j);
                     row_level(content, name, &here, out);
                 }
@@ -140,12 +150,12 @@ fn row_level<'a>(parent: &'a Element, name: &str, at: &[u32], out: &mut Vec<(&'a
 /// `wp:anchor` or `wp:inline` element (`_anchors`, `_inlines`).
 fn run_drawings<'a>(run: &'a Element, name: &str) -> Vec<&'a Element> {
     indexed(run)
-        .filter(|(_, node)| RUN_OBJECTS.contains(&local(node)))
+        .filter(|(_, node)| RUN_OBJECTS.contains(&name_of(node)))
         .filter_map(|(_, node)| {
             let drawing = drawing_element(node)?;
             match name {
-                "anchor" => child(drawing, "anchor"),
-                _ if object_mark(node).starts_with("drawing:") => child(drawing, "inline"),
+                "anchor" => child_in(drawing, Ns::WP, "anchor"),
+                _ if object_mark(node).starts_with("drawing:") => child_in(drawing, Ns::WP, "inline"),
                 _ => None,
             }
         })
@@ -155,13 +165,13 @@ fn run_drawings<'a>(run: &'a Element, name: &str) -> Vec<&'a Element> {
 /// Where a drawing's group members are counted: the group an anchor or inline drawing
 /// shows, else the node itself (`_members`).
 fn members(node: &Element) -> Option<(&Arc<Element>, Vec<u32>)> {
-    if !matches!(local(node), "anchor" | "inline") {
+    if !(Ns::WP.named(node, "anchor") || Ns::WP.named(node, "inline")) {
         return None;
     }
-    let (g, graphic) = indexed(node).find(|(_, c)| local(c) == "graphic")?;
-    let (d, data) = indexed(graphic).find(|(_, c)| local(c) == "graphicData")?;
+    let (g, graphic) = indexed(node).find(|(_, c)| Ns::A.named(c, "graphic"))?;
+    let (d, data) = indexed(graphic).find(|(_, c)| Ns::A.named(c, "graphicData"))?;
     let (c, content) = indexed(data).next()?;
-    matches!(local(content), "wgp" | "grpSp").then(|| (content, vec![g, d, c]))
+    (Ns::WPG.named(content, "wgp") || Ns::WPG.named(content, "grpSp")).then(|| (content, vec![g, d, c]))
 }
 
 /// Every section's `w:sectPr` of a main part's `root`, in document order: each
@@ -170,7 +180,7 @@ fn sections(root: &Element) -> Vec<(&Arc<Element>, Vec<u32>)> {
     fn walk<'a>(node: &'a Element, at: &mut Vec<u32>, out: &mut Vec<(&'a Arc<Element>, Vec<u32>)>) {
         for (k, child) in indexed(node) {
             at.push(k);
-            if local(node) == "pPr" && local(child) == "sectPr" {
+            if Ns::W.named(node, "pPr") && Ns::W.named(child, "sectPr") {
                 out.push((child, at.clone()));
             }
             walk(child, at, out);
@@ -179,8 +189,8 @@ fn sections(root: &Element) -> Vec<(&Arc<Element>, Vec<u32>)> {
     }
     let mut out = Vec::new();
     walk(root, &mut Vec::new(), &mut out);
-    if let Some((b, body)) = indexed(root).find(|(_, c)| local(c) == "body") {
-        if let Some((s, last)) = indexed(body).find(|(_, c)| local(c) == "sectPr") {
+    if let Some((b, body)) = indexed(root).find(|(_, c)| Ns::W.named(c, "body")) {
+        if let Some((s, last)) = indexed(body).find(|(_, c)| Ns::W.named(c, "sectPr")) {
             out.push((last, vec![b, s]));
         }
     }
@@ -220,53 +230,58 @@ fn resolve_within(root: &Element, path: &str, ids: Option<&PartIds>) -> Option<V
     let mut place: Vec<u32> = Vec::new();
     for (number, step) in steps.iter().enumerate() {
         if !step.prefixed {
-            if step.name == "label" && local(node) == "p" {
+            if step.name == "label" && Ns::W.named(node, "p") {
                 continue;
             }
             return None;
         }
-        let (next, below): (&Element, Vec<u32>) = if number == 0 && step.name == "sectPr" && local(root) == "document" {
-            let k = step.index?;
-            let (found, at) = sections(root).into_iter().nth(k.checked_sub(1)?)?;
-            (found, at)
-        } else if let Some(id) = step.note {
-            indexed(node)
-                .find(|(_, c)| local(c) == step.name && attr(c, "id") == Some(id))
-                .map(|(k, c)| (&**c, vec![k]))?
-        } else if let Some(k) = step.index {
-            let k = k.checked_sub(1)?;
-            match step.name {
-                "tr" | "tc" => {
-                    let mut found = Vec::new();
-                    row_level(node, step.name, &[], &mut found);
-                    let (found, at) = found.into_iter().nth(k)?;
-                    (found, at)
+        let (next, below): (&Element, Vec<u32>) =
+            if number == 0 && step.name == "sectPr" && Ns::W.named(root, "document") {
+                let k = step.index?;
+                let (found, at) = sections(root).into_iter().nth(k.checked_sub(1)?)?;
+                (found, at)
+            } else if let Some(id) = step.note {
+                indexed(node)
+                    .find(|(_, c)| local(c) == step.name && attr_in(c, Some(Ns::W), "id") == Some(id))
+                    .map(|(k, c)| (&**c, vec![k]))?
+            } else if let Some(k) = step.index {
+                let k = k.checked_sub(1)?;
+                match step.name {
+                    "tr" | "tc" => {
+                        let mut found = Vec::new();
+                        row_level(node, step.name, &[], &mut found);
+                        let (found, at) = found.into_iter().nth(k)?;
+                        (found, at)
+                    }
+                    "anchor" | "inline" if Ns::W.named(node, "r") => {
+                        let wanted = *run_drawings(node, step.name).get(k)?;
+                        let at = place_below(node, wanted)?;
+                        (wanted, at)
+                    }
+                    _ => {
+                        let (base, mut at): (&Element, Vec<u32>) =
+                            members(node).map_or((node, Vec::new()), |(g, at)| (&**g, at));
+                        let container = ids.filter(|ids| at.is_empty() && place == ids.container());
+                        // By local name, whatever the namespace, and not by the step's prefix: the
+                        // readers' `Steps` write `w:` for every element they count,
+                        // `mc:AlternateContent` included, and the path format is public (main's
+                        // ruling, PJ3: no format change).
+                        let j = match container {
+                            Some(ids) => u32::try_from(ids.container_child(step.name, k + 1)?).ok()?,
+                            None => named(base, step.name).nth(k)?,
+                        };
+                        let found = base.children().get(j as usize)?.as_element()?;
+                        at.push(j);
+                        (found, at)
+                    }
                 }
-                "anchor" | "inline" if local(node) == "r" => {
-                    let wanted = *run_drawings(node, step.name).get(k)?;
-                    let at = place_below(node, wanted)?;
-                    (wanted, at)
+            } else {
+                if number == 0 && local(node) == step.name {
+                    continue;
                 }
-                _ => {
-                    let (base, mut at): (&Element, Vec<u32>) =
-                        members(node).map_or((node, Vec::new()), |(g, at)| (&**g, at));
-                    let container = ids.filter(|ids| at.is_empty() && place == ids.container());
-                    let j = match container {
-                        Some(ids) => u32::try_from(ids.container_child(step.name, k + 1)?).ok()?,
-                        None => named(base, step.name).nth(k)?,
-                    };
-                    let found = base.children().get(j as usize)?.as_element()?;
-                    at.push(j);
-                    (found, at)
-                }
-            }
-        } else {
-            if number == 0 && local(node) == step.name {
-                continue;
-            }
-            let (found, at) = first_below(node, step.name)?;
-            (found, at)
-        };
+                let (found, at) = first_below(node, step.name)?;
+                (found, at)
+            };
         node = next;
         place.extend(below);
     }
@@ -294,47 +309,49 @@ pub fn text_box_path(paragraph: &Element, below: &[u32]) -> Option<String> {
             break child;
         }
         if name == "sdt" {
-            let (content, _, rest) = next(node, at).filter(|(c, ..)| local(c) == "sdtContent")?;
+            let (content, _, rest) = next(node, at).filter(|(c, ..)| Ns::W.named(c, "sdtContent"))?;
             steps.push("w:sdtContent[1]".to_owned());
             (node, at) = (content, rest);
         }
     };
     let (object, k, mut at) = next(run, at)?;
-    if !RUN_OBJECTS.contains(&local(object)) {
+    if !RUN_OBJECTS.contains(&name_of(object)) {
         return None;
     }
     if drawing_element(object).is_some() {
         // down to the drawing's wp:anchor or wp:inline
         let mut frame = object;
-        while !matches!(local(frame), "anchor" | "inline") {
+        while !(Ns::WP.named(frame, "anchor") || Ns::WP.named(frame, "inline")) {
             (frame, _, at) = next(frame, at)?;
         }
         let kind = local(frame);
         let n = run_drawings(run, kind).iter().position(|d| std::ptr::eq(*d, frame))? + 1;
         steps.push(format!("wp:{kind}[{n}]"));
-        let (graphic, _, rest) = next(frame, at).filter(|(c, ..)| local(c) == "graphic")?;
-        let (data, _, rest) = next(graphic, rest).filter(|(c, ..)| local(c) == "graphicData")?;
+        let (graphic, _, rest) = next(frame, at).filter(|(c, ..)| Ns::A.named(c, "graphic"))?;
+        let (data, _, rest) = next(graphic, rest).filter(|(c, ..)| Ns::A.named(c, "graphicData"))?;
         let (mut content, _, mut rest) = next(data, rest)?;
         loop {
+            let ns = content.name().namespace();
             match local(content) {
-                "wsp" => {
-                    let (txbx, _, rest) = next(content, rest).filter(|(c, ..)| local(c) == "txbx")?;
-                    next(txbx, rest).filter(|(c, _, rest)| local(c) == "txbxContent" && rest.is_empty())?;
+                "wsp" if Ns::WPS.holds(ns) => {
+                    let (txbx, _, rest) = next(content, rest).filter(|(c, ..)| Ns::WPS.named(c, "txbx"))?;
+                    next(txbx, rest).filter(|(c, _, rest)| is_text_box_content(c) && rest.is_empty())?;
                     steps.push("wps:txbx/w:txbxContent".to_owned());
                     return Some(steps.join("/"));
                 }
-                "graphicFrame" => {
-                    let (graphic, _, inner) = next(content, rest).filter(|(c, ..)| local(c) == "graphic")?;
-                    let (data, _, inner) = next(graphic, inner).filter(|(c, ..)| local(c) == "graphicData")?;
+                "graphicFrame" if Ns::WPG.holds(ns) => {
+                    let (graphic, _, inner) = next(content, rest).filter(|(c, ..)| Ns::A.named(c, "graphic"))?;
+                    let (data, _, inner) = next(graphic, inner).filter(|(c, ..)| Ns::A.named(c, "graphicData"))?;
                     (content, _, rest) = next(data, inner)?;
                 }
-                "wgp" | "grpSp" => {
+                "wgp" | "grpSp" if Ns::WPG.holds(ns) => {
                     let (member, j, inner) = next(content, rest)?;
                     let name = local(member);
+                    let member_ns = member.name().namespace();
                     let prefix = match name {
-                        "wsp" => "wps",
-                        "pic" => "pic",
-                        "grpSp" | "graphicFrame" => "wpg",
+                        "wsp" if Ns::WPS.holds(member_ns) => "wps",
+                        "pic" if Ns::PIC.holds(member_ns) => "pic",
+                        "grpSp" | "graphicFrame" if Ns::WPG.holds(member_ns) => "wpg",
                         _ => return None,
                     };
                     steps.push(format!("{prefix}:{name}[{}]", same_before(content, j, name)));
@@ -345,7 +362,7 @@ pub fn text_box_path(paragraph: &Element, below: &[u32]) -> Option<String> {
         }
     }
     // a VML object: its own steps, its shape's, then the text box's
-    let name = local(object);
+    let name = name_of(object);
     let prefix = if name == "AlternateContent" { "mc" } else { "w" };
     let (shape, inner) = crate::projection::reader::vml::vml_shape(object)?;
     let mut below_shape = at;
@@ -353,8 +370,8 @@ pub fn text_box_path(paragraph: &Element, below: &[u32]) -> Option<String> {
     while !std::ptr::eq(walked, shape) {
         (walked, _, below_shape) = next(walked, below_shape)?;
     }
-    let (textbox, _, rest) = next(shape, below_shape).filter(|(c, ..)| local(c) == "textbox")?;
-    next(textbox, rest).filter(|(c, _, rest)| local(c) == "txbxContent" && rest.is_empty())?;
+    let (textbox, _, rest) = next(shape, below_shape).filter(|(c, ..)| Ns::VML.named(c, "textbox"))?;
+    next(textbox, rest).filter(|(c, _, rest)| is_text_box_content(c) && rest.is_empty())?;
     steps.push(format!(
         "{prefix}:{name}[{}]/{inner}/v:textbox/w:txbxContent",
         same_before(run, k, name)
@@ -442,6 +459,32 @@ mod tests {
         assert!(resolve_path(&doc, &format!("{cell}/wp:inline[2]/wps:txbx/w:txbxContent/w:p[1]")).is_none());
         let (found, place) = resolve_path(&doc, "w:body/w:p[1]/label").expect("found");
         assert_eq!((found.name().local(), place), ("p", vec![0, 0]));
+    }
+
+    #[test]
+    fn a_step_counts_by_local_name_whatever_its_namespace() {
+        // the readers' Steps count so, and write `w:` for any element they count
+        let doc = root(r#"<x:p xmlns:x="urn:other"/><w:p><w:r><w:t>two</w:t></w:r></w:p>"#);
+        assert_eq!(resolve_path(&doc, "w:body/w:p[1]").map(|(_, at)| at), Some(vec![0, 0]));
+        let (found, place) = resolve_path(&doc, "w:body/w:p[2]").expect("found");
+        assert_eq!((text_of(found).as_str(), place), ("two", vec![0, 1]));
+    }
+
+    #[test]
+    fn a_strict_text_box_as_word_writes_it() {
+        // Word's strict: the shape in strict's `wp:`, its content `wne:txbxContent`
+        // (strict-drawings-word.json)
+        let xml = r#"<w:document xmlns:w="http://purl.oclc.org/ooxml/wordprocessingml/main" xmlns:wp="http://purl.oclc.org/ooxml/drawingml/wordprocessingDrawing" xmlns:a="http://purl.oclc.org/ooxml/drawingml/main" xmlns:wne="http://schemas.microsoft.com/office/word/2006/wordml"><w:body><w:p><w:r><w:drawing><wp:anchor><a:graphic><a:graphicData><wp:wsp><wp:txbx><wne:txbxContent><w:p><w:r><w:t>boxed</w:t></w:r></w:p></wne:txbxContent></wp:txbx></wp:wsp></a:graphicData></a:graphic></wp:anchor></w:drawing></w:r></w:p></w:body></w:document>"#;
+        let doc = parse(xml);
+        let path = "w:body/w:p[1]/w:r[1]/wp:anchor[1]/wps:txbx/w:txbxContent/w:p[1]";
+        let (found, place) = resolve_path(&doc, path).expect("found");
+        assert_eq!(text_of(found), "boxed");
+        let paragraph = doc.child_elements().next().unwrap().child_elements().next().unwrap();
+        let content = &place[2..place.len() - 1];
+        assert_eq!(
+            super::text_box_path(paragraph, content).as_deref(),
+            Some("w:r[1]/wp:anchor[1]/wps:txbx/w:txbxContent")
+        );
     }
 
     #[test]

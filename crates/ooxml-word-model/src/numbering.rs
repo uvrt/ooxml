@@ -8,6 +8,9 @@
 //! - `w:lvlOverride/w:lvl` replaces the level; `w:startOverride` is the level's start in
 //!   the instance and restarts the list's count at its first item there.
 //!
+//! Names are matched in exactly their namespaces, a strict document's too (`crate::w`'s
+//! views, [`Ns`]).
+//!
 //! Must not: count items (`crate::labels` does).
 
 use crate::props::{paragraph_properties, run_properties};
@@ -15,7 +18,7 @@ use crate::styles::StyleSheet;
 use crate::theme::ThemeColours;
 use crate::value::{text, Props, Text};
 use crate::w;
-use crate::xmlread::{attr_on, local};
+use crate::xmlread::{attr_in, Ns};
 use ooxml_xml::Element;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
@@ -105,7 +108,7 @@ fn level(element: w::Lvl<'_>, colours: &ThemeColours) -> Level {
         picture_bullet: int(element.picture_bullet()),
         alignment: val(element.alignment()),
         restart: int(element.restart()),
-        legal: element.legal().is_some_and(|l| attr_on(l.element(), "val")),
+        legal: element.legal().is_some_and(w::Val::on),
         style: val(element.style()),
         single: false,
     }
@@ -260,20 +263,29 @@ impl Numbering {
     }
 }
 
-const R: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
-
+/// The relationship id of the picture a `w:numPicBullet` shows: the first VML
+/// `v:imagedata`'s `r:id` or DrawingML `a:blip`'s `r:embed` in it, in document order, in
+/// the branches of an `mc:AlternateContent` the readers read ([`crate::mc::chosen`]). Word's
+/// strict writes a bullet's VML in a Choice requiring `v:` and its DrawingML picture in the
+/// Fallback (measured: `strict-numbering-word.json`), so the Fallback's picture is read there.
 fn picture_of(bullet: &Element) -> Option<Text> {
     let mut stack: Vec<&Element> = vec![bullet];
     while let Some(node) = stack.pop() {
-        let found = match local(node) {
-            "imagedata" => node.attribute(Some(R), "id"),
-            "blip" => node.attribute(Some(R), "embed"),
-            _ => None,
+        let found = if Ns::VML.named(node, "imagedata") {
+            attr_in(node, Some(Ns::R), "id")
+        } else if Ns::A.named(node, "blip") {
+            attr_in(node, Some(Ns::R), "embed")
+        } else {
+            None
         };
         if let Some(f) = found.filter(|f| !f.is_empty()) {
             return Some(text(f));
         }
-        let mut kids: Vec<&Element> = node.child_elements().map(|e| &**e).collect();
+        let mut kids: Vec<&Element> = node
+            .child_elements()
+            .filter(|c| !crate::mc::unchosen(node, c))
+            .map(|e| &**e)
+            .collect();
         kids.reverse();
         stack.extend(kids);
     }

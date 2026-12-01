@@ -406,16 +406,16 @@ impl Reader<'_> {
 /// holds a text box's content (`wne:txbxContent`, measured: `strict-drawings-word.json`).
 const WNE: &str = "http://schemas.microsoft.com/office/word/2006/wordml";
 
-/// A text box's content below its `wps:txbx` (`v:textbox`): `w:txbxContent`, or in a
-/// strict document Word writes `wne:txbxContent`.
+/// Whether `element` is a text box's content: `w:txbxContent`, or in a strict document
+/// Word writes `wne:txbxContent`.
+pub(crate) fn is_text_box_content(element: &Element) -> bool {
+    let name = element.name();
+    name.local() == "txbxContent" && (Ns::W.holds(name.namespace()) || name.namespace() == Some(WNE))
+}
+
+/// A text box's content below its `wps:txbx` (`v:textbox`) ([`is_text_box_content`]).
 pub(crate) fn text_box_content(holder: &Element) -> Option<&Element> {
-    holder
-        .child_elements()
-        .find(|c| {
-            let name = c.name();
-            name.local() == "txbxContent" && (Ns::W.holds(name.namespace()) || name.namespace() == Some(WNE))
-        })
-        .map(|c| &**c)
+    holder.child_elements().find(|c| is_text_box_content(c)).map(|c| &**c)
 }
 
 /// The relationship id a `pic:pic` shows: its `pic:blipFill`'s `a:blip`'s `r:embed`; `None`

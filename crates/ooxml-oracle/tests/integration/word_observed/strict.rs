@@ -10,6 +10,9 @@
 //!   text scales -- are held to Word by `strict-sizes-word.json` and
 //!   `strict-drawings-word.json` in the readers' own tests);
 //! - `a_strict_document_places_the_pictures_and_drawings_its_transitional_twin_does`;
+//! - `a_strict_document_draws_the_picture_bullets_its_transitional_twin_does` (Word's Save As
+//!   Strict of a document with picture bullets, `make_strict_numbering_probe`,
+//!   `strict-numbering-word.json`);
 //! - `the_strict_twin_agrees_with_word_as_the_transitional_one_does` (end gate): the
 //!   layout's lines held to Word's of each twin (as `baselines` holds them), the strict one
 //!   agreeing as far as the transitional one does.
@@ -23,9 +26,12 @@ fn glyphs(name: &str) -> Vec<Glyph> {
     laid_glyphs(&lay_out(name, probe("make_strict_probe", name.trim_end_matches(".docx"))).pages)
 }
 
+/// A glyph drawn: page, character, pen, baseline, face, size.
+type Drawn = (usize, char, i64, i64, String, i64);
+
 /// A glyph as the two layouts are held to each other: its page, character, pen and
 /// baseline to 1/100 px, face and size.
-fn drawn(glyph: &Glyph) -> (usize, char, i64, i64, String, i64) {
+fn drawn(glyph: &Glyph) -> Drawn {
     let hundredths = |v: f64| (v * 100.0).round() as i64;
     (
         glyph.page,
@@ -83,6 +89,36 @@ fn a_strict_document_places_the_pictures_and_drawings_its_transitional_twin_does
     let transitional = placed("transitional.docx");
     assert!(transitional.iter().any(|p| p.contains(" picture Some(")));
     assert_eq!(placed("strict.docx"), transitional);
+}
+
+/// Each picture the layout draws of the strict numbering probe's twin `name` (its picture
+/// bullets): page, place and size, and whether it names its picture; and its glyphs.
+fn bullets(name: &str) -> (Vec<String>, Vec<Drawn>) {
+    let laid = lay_out(
+        name,
+        probe("make_strict_numbering_probe", name.trim_end_matches(".docx")),
+    );
+    let mut pictures = Vec::new();
+    for (page, paint) in laid.pages.iter().enumerate() {
+        for p in &paint.pictures {
+            let named = p.relationship.is_some();
+            pictures.push(format!(
+                "{page} {:?} {:?} {:?} {:?} {named}",
+                p.x, p.y, p.width, p.height
+            ));
+        }
+    }
+    (pictures, laid_glyphs(&laid.pages).iter().map(drawn).collect())
+}
+
+#[test]
+fn a_strict_document_draws_the_picture_bullets_its_transitional_twin_does() {
+    // Word's strict writes a picture bullet's VML in a Choice requiring `v:`, its DrawingML
+    // picture in the Fallback, in strict's relationships namespace (strict-numbering-word.json);
+    // before PJ3 the strict twin's bullets named no picture
+    let (transitional, glyphs) = bullets("transitional.docx");
+    assert!(transitional.iter().filter(|p| p.ends_with(" true")).count() >= 10);
+    assert_eq!(bullets("strict.docx"), (transitional, glyphs));
 }
 
 #[test]
