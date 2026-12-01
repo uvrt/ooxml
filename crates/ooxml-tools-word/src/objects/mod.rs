@@ -24,7 +24,7 @@ mod format_table;
 mod format_table_args;
 mod graphics;
 mod made_by;
-mod picture_source;
+pub(crate) mod picture_source;
 #[cfg(test)]
 mod planned_tests;
 mod rows_written;

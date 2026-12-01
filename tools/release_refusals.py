@@ -46,8 +46,7 @@ READER: dict[str, str | None] = {
         "`word_insert_markdown` with `like` naming a table (its frame for new tables), or a table from a "
         "dataset's or another document's rows "
         "(`from`; one field of one row is served)",
-    "a picture in Markdown":
-        "A picture in Markdown given to `word_insert_markdown`",
+    "a picture in Markdown": None,  # served (R136b): a blob, a data URI, a catalogue asset, an SVG
     "a footnote in Markdown":
         "A footnote in Markdown given to `word_insert_markdown`",
     "* into an empty container": None,

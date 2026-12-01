@@ -460,7 +460,7 @@ cause = "insert_markdown like naming a table (frames), from, blob (user 2026-11-
 
 [[not_supported]]
 form = "a picture in Markdown"
-cause = "insert_markdown pictures (user 2026-11-22: refused at release, added after)"
+cause = "insert_markdown pictures where the host hands over no blobs (R136b serves them from the session's blobs, data URIs and the catalogue)"
 
 [[not_supported]]
 form = "a footnote in Markdown"

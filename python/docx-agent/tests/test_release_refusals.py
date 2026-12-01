@@ -158,7 +158,6 @@ CASES = {
         (None, "word_insert_markdown", {"at": "end", "markdown": "x", "like": ["{t}"]}),
         (None, "word_insert_markdown", {"at": "end", "from": "d:scores"}),
     ],
-    "a picture in Markdown": [(None, "word_insert_markdown", {"at": "end", "markdown": "![a](b.png)"})],
     "a footnote in Markdown": [(None, "word_insert_markdown", {"at": "end", "markdown": "a[^1]\n\n[^1]: n\n"})],
     "word_drawings *": [
         ("svg", "word_drawings", {"action": "insert_picture", "at": "{p}@0", "image": "{blob}",

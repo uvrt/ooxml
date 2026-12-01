@@ -23,7 +23,8 @@ mod shape;
 pub use chart::{ChartInserted, ChartParts, InsertChart};
 pub use frame::{FloatDrawing, InlineDrawing, SetDrawing};
 pub use graphic::{EditGraphic, GraphicEdited};
-pub use picture::{fitted, image_format, picture_size, written_size, InsertPicture, SvgOriginal};
+pub use picture::{fitted, image_format, natural_size, picture_size, written_size, InsertPicture, SvgOriginal};
+pub(crate) use picture::Picture;
 pub use settings::{DrawingValues, ZOrder};
 pub use shape::InsertShape;
 

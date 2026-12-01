@@ -14,6 +14,7 @@ mod delete;
 mod field_from;
 mod fields;
 mod insert_markdown;
+mod markdown_pictures;
 mod insert_text;
 mod replace_text;
 mod set_text;

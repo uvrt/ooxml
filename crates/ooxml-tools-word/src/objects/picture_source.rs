@@ -103,7 +103,11 @@ pub(super) fn source(args: &WordDrawings, editing: &Editing<'_>, list: &TryCall)
 
 /// An SVG read as untrusted data -- its bytes and its own size in points -- and its PNG
 /// fallback.
-fn drawn(data: &Arc<[u8]>, editing: &Editing<'_>, list: &TryCall) -> Result<(SvgOriginal, Arc<[u8]>), ToolError> {
+pub(crate) fn drawn(
+    data: &Arc<[u8]>,
+    editing: &Editing<'_>,
+    list: &TryCall,
+) -> Result<(SvgOriginal, Arc<[u8]>), ToolError> {
     let refused = |message: String| edit_refusal(EditError::Refused(message), "", list.clone());
     let (width, height) = svg_picture::check(data).map_err(|e| refused(e.0))?;
     let png = fallback(data, (width, height), editing).map_err(refused)?;

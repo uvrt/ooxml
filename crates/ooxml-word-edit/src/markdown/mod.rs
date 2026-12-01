@@ -10,8 +10,13 @@
 //! ([`cell_indents`]); list items like given paragraphs by level ([`like`]: the sample's
 //! style, list at its level, indents and page settings).
 //!
+//! A picture (`![alt](src "title")`, docx-agent's `_pictures` and `Writer.picture`) is
+//! written from the bytes its caller read for its source before the edit ([`Pictures`]): an
+//! inline picture in a run of its own, its natural size (an SVG's own) capped to the body
+//! section's text width, named by its title or "Picture N".
+//!
 //! Not ported yet ([`EditError::Unsupported`]: the host writes them its own way):
-//! pictures, footnotes, and tables in a given table's frame (`table_like`).
+//! footnotes, and tables in a given table's frame (`table_like`).
 //!
 //! Must not: write but through the sink, or know a tool's JSON.
 
@@ -36,6 +41,29 @@ use ooxml_store::{Command, Txn};
 use ooxml_word_model::markdown::model::{Block, Inline};
 pub use ooxml_word_model::markdown::stylemap::WriteMap;
 
+/// A Markdown picture's bytes as its caller read them for its source: a bitmap, or an SVG's
+/// PNG fallback with the SVG.
+#[derive(Debug, Clone)]
+pub struct MarkdownPicture {
+    /// The bytes drawn.
+    pub image: std::sync::Arc<[u8]>,
+    /// The SVG it is, where it is one.
+    pub svg: Option<crate::SvgOriginal>,
+}
+
+impl PartialEq for MarkdownPicture {
+    fn eq(&self, other: &MarkdownPicture) -> bool {
+        let svg = |p: &MarkdownPicture| p.svg.as_ref().map(|s| (s.data.clone(), s.size.0.to_bits(), s.size.1.to_bits()));
+        self.image == other.image && svg(self) == svg(other)
+    }
+}
+
+impl Eq for MarkdownPicture {}
+
+/// The pictures a Markdown text names, by their source as written.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Pictures(pub std::sync::Arc<std::collections::BTreeMap<String, MarkdownPicture>>);
+
 /// How a Markdown text is written.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Options {
@@ -45,6 +73,8 @@ pub struct Options {
     pub emphasis_direct: bool,
     /// The looks list items take, by level (`like`); none: each list's own.
     pub like: Vec<LevelLook>,
+    /// The pictures' bytes, by source; a picture whose source has none is not supported.
+    pub pictures: Pictures,
 }
 
 /// Write Markdown as blocks.
@@ -145,11 +175,54 @@ impl InsertMarkdown {
         if inline.iter().any(|i| matches!(i, Inline::NoteRef(_))) {
             return Err(EditError::Unsupported("a footnote in Markdown".to_owned()));
         }
-        if inline.iter().any(|i| matches!(i, Inline::Image { .. })) {
-            return Err(EditError::Unsupported("a picture in Markdown".to_owned()));
+        for item in &inline {
+            if let Inline::Image { alt, src, .. } = item {
+                self.picture_size(alt, src)?;
+            }
         }
         Ok(blocks)
     }
+}
+
+impl InsertMarkdown {
+    /// The natural size in points of the picture `src` names (an SVG's own), checked as
+    /// docx-agent's `_pictures` checks it: a refusal naming the picture.
+    pub(crate) fn picture_size(&self, alt: &str, src: &str) -> Result<(f64, f64)> {
+        let Some(found) = self.options.pictures.0.get(src) else {
+            return Err(EditError::Unsupported("a picture in Markdown".to_owned()));
+        };
+        let checked = crate::drawings::image_format(&found.image).and_then(|_| match &found.svg {
+            Some(svg) => Ok(svg.size),
+            None => crate::drawings::natural_size(&found.image),
+        });
+        checked.map_err(|error| EditError::Refused(format!("![{alt}]({src}): {}", refusal_text(&error))))
+    }
+}
+
+/// A refusal's text without its kind.
+fn refusal_text(error: &EditError) -> String {
+    match error {
+        EditError::Refused(message) => message.clone(),
+        other => other.to_string(),
+    }
+}
+
+/// The pictures a Markdown text names, in order: each one's alternative text and source
+/// (`![alt](src)`), footnotes' included, for a caller to read their bytes before the edit.
+///
+/// # Errors
+/// The text cannot be read as Markdown.
+pub fn markdown_pictures(markdown: &str) -> Result<Vec<(String, String)>> {
+    let blocks = parse::parse_model(markdown)?;
+    let mut inline = Vec::new();
+    writer::walk_inline(&blocks, &mut inline);
+    Ok(inline
+        .into_iter()
+        .filter_map(|item| match item {
+            Inline::Image { alt, src, .. } => Some((alt.clone(), src.clone())),
+            _ => None,
+        })
+        .collect())
 }
 
 fn html_refused(text: &str) -> EditError {
