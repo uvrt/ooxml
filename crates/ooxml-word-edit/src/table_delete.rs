@@ -16,7 +16,9 @@ use crate::names::W;
 use crate::policy::Stamp;
 use crate::validate::Orders;
 use crate::work::{Id, Work};
+use ooxml_word_model::docx::at_path;
 use ooxml_xml::{Element, Node};
+use std::sync::Arc;
 
 /// How a tracked deletion treats a row (docx-agent's `_row_fate`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -360,10 +362,40 @@ fn work_sibling(work: &Work, node: Id, forward: bool) -> Option<Id> {
     None
 }
 
+/// The blocks just before and after a table and its separator paragraph (siblings at
+/// `table` and `separator`): whether the separator still keeps two tables apart, or is its
+/// container's last block, is read from them once the table goes.
+pub(crate) fn beside_pair(root: &Arc<Element>, table: &[u32], separator: &[u32]) -> Vec<Vec<u32>> {
+    let (Some((&a, above)), Some((&b, _))) = (table.split_last(), separator.split_last()) else {
+        return Vec::new();
+    };
+    let Some(parent) = (if above.is_empty() {
+        Some(root)
+    } else {
+        at_path(root, above)
+    }) else {
+        return Vec::new();
+    };
+    let (first, last) = (a.min(b) as usize, a.max(b) as usize);
+    [block_sibling(parent, first, -1), block_sibling(parent, last, 1)]
+        .into_iter()
+        .flatten()
+        .filter_map(|k| u32::try_from(k).ok())
+        .map(|k| {
+            let mut out = above.to_vec();
+            out.push(k);
+            out
+        })
+        .collect()
+}
+
 /// Drop the separator paragraph once nothing needs it (docx-agent's `_drop_separator`):
-/// not between two tables, not its container's last block. Whether it went.
+/// not between two tables, not its container's last block, and still empty. Whether it
+/// went. A tracked deletion moves another author's text out of the table's rows into the
+/// paragraph after the table, which can be the separator: it then holds that text, and
+/// stays (dropping it would lose the text; lane fix-move-read-2).
 pub(crate) fn drop_separator(work: &mut Work, paragraph: Id) -> bool {
-    if work.parent(paragraph).is_none() {
+    if work.parent(paragraph).is_none() || !work.iter(paragraph, W, &["r", "fldSimple"]).is_empty() {
         return false;
     }
     let before = work_sibling(work, paragraph, false);

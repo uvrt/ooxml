@@ -5,10 +5,13 @@
 // Tests may unwrap, panic and index (docs/architecture/README.md, section 2.5).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
 
-use crate::common::{editor, fixture, written};
+use crate::common::{editor, editor_with_body, fixture, written};
 use crate::interleave::Paused;
-use ooxml_store::{Caller, Command};
-use ooxml_word_edit::{DeleteBlock, EditError, Editor, InsertParagraph, RevisionPolicy, Tracking, WordDoc};
+use ooxml_store::{Caller, Command, Txn};
+use ooxml_word_edit::{
+    last_block_in, ControlKind, DeleteBlock, EditError, Editor, FillControl, Filling, InsertControl, InsertParagraph,
+    RemoveControl, RevisionPolicy, SetText, Tracking, WordDoc,
+};
 use std::sync::atomic::AtomicBool;
 use std::sync::mpsc::channel;
 use std::sync::Mutex;
@@ -151,4 +154,111 @@ fn a_deletion_reads_the_paragraph_its_container_then_ends_on() {
         &delete(&added, RevisionPolicy::Untracked),
         last
     ));
+}
+
+fn paragraph(id: &str, text: &str) -> String {
+    format!(r#"<w:p w14:paraId="{id}" w14:textId="77777777"><w:r><w:t>{text}</w:t></w:r></w:p>"#)
+}
+
+/// Three paragraphs, then two block controls without ids (`cc@body/0`, `cc@body/1`, named
+/// by their place among the part's controls), then a paragraph: on two editors.
+fn two_unnamed_controls() -> (Editor, Editor) {
+    let body = format!(
+        "{}{}{}<w:sdt><w:sdtPr/><w:sdtContent>{}</w:sdtContent></w:sdt><w:sdt><w:sdtPr/><w:sdtContent>{}</w:sdtContent></w:sdt>{}",
+        paragraph("1A2B5001", "First"),
+        paragraph("1A2B5002", "Second"),
+        paragraph("1A2B5003", "Third"),
+        paragraph("1A2B5004", "In the first control"),
+        paragraph("1A2B5005", "In the second control"),
+        paragraph("1A2B5006", "After"),
+    );
+    (editor_with_body(&body), editor_with_body(&body))
+}
+
+/// A control put in the first paragraph meanwhile: `cc@body/1` then names the first block
+/// control, which the serial order deletes.
+fn a_control_put_first() -> InsertControl {
+    InsertControl {
+        at: ooxml_word_model::address::Address::from("p:1A2B5001@0".to_owned()),
+        kind: ControlKind::Text,
+        items: Vec::new(),
+        tag: None,
+        alias: None,
+        policy: RevisionPolicy::Untracked,
+    }
+}
+
+/// A control named by condition reads everything ((`names_by_id`)): which control
+/// `cc@body/1` is rests on every control before it.
+#[test]
+fn a_control_deleted_by_its_place_reads_everything() {
+    let (shared, serial) = two_unnamed_controls();
+    let last = delete("cc@body/1", RevisionPolicy::Untracked);
+    assert!(held_beside(&shared, &serial, &a_control_put_first(), last));
+}
+
+#[test]
+fn a_control_taken_out_by_its_place_reads_everything() {
+    let (shared, serial) = two_unnamed_controls();
+    let last = RemoveControl {
+        control: "cc@body/1".to_owned(),
+        policy: RevisionPolicy::Untracked,
+    };
+    assert!(held_beside(&shared, &serial, &a_control_put_first(), last));
+}
+
+#[test]
+fn a_control_filled_by_its_place_reads_everything() {
+    let (shared, serial) = two_unnamed_controls();
+    let last = FillControl {
+        control: "cc@body/1".to_owned(),
+        value: Filling::Text("Filled".to_owned()),
+        policy: RevisionPolicy::Untracked,
+    };
+    assert!(held_beside(&shared, &serial, &a_control_put_first(), last));
+}
+
+/// What a tool's `end` is after, written into the first paragraph: the body's last block
+/// as the edit's transaction finds it.
+struct AtTheEnd;
+
+impl Command<WordDoc> for AtTheEnd {
+    type Out = Option<String>;
+    type Error = EditError;
+
+    fn validate(&self, _: &WordDoc) -> Result<(), EditError> {
+        Ok(())
+    }
+
+    fn prepare(&self, tx: &mut Txn<'_, WordDoc>) -> Result<Option<String>, EditError> {
+        let last = last_block_in(tx)?;
+        SetText {
+            target: ooxml_word_model::address::Address::from("p:1A2B5101".to_owned()),
+            text: format!("The end is after {last:?}"),
+            policy: RevisionPolicy::Untracked,
+        }
+        .prepare(tx)?;
+        Ok(last)
+    }
+}
+
+/// The body ending in a block control (`cc:9`, named by condition, no block key of its
+/// own): what `end` is after reads everything, so the control taken out meanwhile (its
+/// paragraph then the last block) is a conflict.
+#[test]
+fn the_end_after_a_control_reads_everything() {
+    let body = format!(
+        r#"{}{}{}{}<w:sdt><w:sdtPr><w:id w:val="9"/></w:sdtPr><w:sdtContent>{}</w:sdtContent></w:sdt>"#,
+        paragraph("1A2B5101", "First"),
+        paragraph("1A2B5102", "Second"),
+        paragraph("1A2B5104", "Third"),
+        paragraph("1A2B5105", "Fourth"),
+        paragraph("1A2B5103", "In the control"),
+    );
+    let (shared, serial) = (editor_with_body(&body), editor_with_body(&body));
+    let between = RemoveControl {
+        control: "cc:9".to_owned(),
+        policy: RevisionPolicy::Untracked,
+    };
+    assert!(held_beside(&shared, &serial, &between, AtTheEnd));
 }
