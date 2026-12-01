@@ -6,9 +6,9 @@
 //! every node counted), which a part's ids are looked up by.
 //!
 //! The rules are docx2svg's: `name[k]` is the k-th child with that local name, whatever its
-//! namespace (a public output format: the readers' `Steps` count so), and a `w:` step finds
-//! only a WordprocessingML element (`Ns::W`, transitional or strict; a text box's content
-//! also as a strict document Word writes it, `wne:txbxContent`); `w:tr[k]`/`w:tc[k]` count through row- and cell-level containers (`w:sdt`'s
+//! namespace, and a step's prefix is not its namespace (a public output format: the readers'
+//! `Steps` count so and write `w:` for any element they count, `mc:AlternateContent`
+//! included); `w:tr[k]`/`w:tc[k]` count through row- and cell-level containers (`w:sdt`'s
 //! `w:sdtContent`, `w:customXml`); `wp:anchor[k]`/`wp:inline[k]` after a run are its k-th
 //! floating and inline DrawingML object; a group's members count among the group's own
 //! children; a step without an index is the first element of that name below (the root
@@ -39,20 +39,20 @@ fn named<'a>(parent: &'a Element, name: &'a str) -> impl Iterator<Item = u32> + 
     indexed(parent).filter(move |(_, c)| local(c) == name).map(|(j, _)| j)
 }
 
-/// One step of a path: its prefix (`None` for a pseudo-step, `label`), its name (local),
-/// its 1-based index, a note's id.
+/// One step of a path: its name (local), its 1-based index, a note's id; `prefixed` false
+/// for a pseudo-step (`label`).
 struct Step<'a> {
-    prefix: Option<&'a str>,
+    prefixed: bool,
     name: &'a str,
     index: Option<usize>,
     note: Option<&'a str>,
 }
 
 fn step(text: &str) -> Option<Step<'_>> {
-    let (prefix, rest) = match text.split_once(':') {
-        Some((prefix, rest)) if word(prefix) => (Some(prefix), rest),
+    let (prefixed, rest) = match text.split_once(':') {
+        Some((prefix, rest)) if word(prefix) => (true, rest),
         Some(_) => return None,
-        None => (None, text),
+        None => (false, text),
     };
     let (name, tail) = rest.split_once('[').map_or((rest, None), |(n, t)| (n, Some(t)));
     if !word(name) {
@@ -71,20 +71,11 @@ fn step(text: &str) -> Option<Step<'_>> {
         }
     }
     Some(Step {
-        prefix,
+        prefixed,
         name,
         index,
         note,
     })
-}
-
-impl Step<'_> {
-    /// Whether `found`, the element the step counted to, is one the step names: for a `w:`
-    /// step, a WordprocessingML element (a text box's content as Word writes it in a strict
-    /// document too); any other step's whatever its namespace.
-    fn holds(&self, found: &Element) -> bool {
-        self.prefix != Some("w") || Ns::W.holds(found.name().namespace()) || is_text_box_content(found)
-    }
 }
 
 fn word(text: &str) -> bool {
@@ -238,7 +229,7 @@ fn resolve_within(root: &Element, path: &str, ids: Option<&PartIds>) -> Option<V
     let mut node = root;
     let mut place: Vec<u32> = Vec::new();
     for (number, step) in steps.iter().enumerate() {
-        if step.prefix.is_none() {
+        if !step.prefixed {
             if step.name == "label" && Ns::W.named(node, "p") {
                 continue;
             }
@@ -281,15 +272,12 @@ fn resolve_within(root: &Element, path: &str, ids: Option<&PartIds>) -> Option<V
                     }
                 }
             } else {
-                if number == 0 && local(node) == step.name && step.holds(node) {
+                if number == 0 && local(node) == step.name {
                     continue;
                 }
                 let (found, at) = first_below(node, step.name)?;
                 (found, at)
             };
-        if !step.holds(next) {
-            return None;
-        }
         node = next;
         place.extend(below);
     }
@@ -309,7 +297,7 @@ pub fn text_box_path(paragraph: &Element, below: &[u32]) -> Option<String> {
     let (mut node, mut at) = (paragraph, below);
     // the paragraph-level containers, down to the run
     let run = loop {
-        let (child, k, rest) = next(node, at).filter(|(c, ..)| Ns::W.holds(c.name().namespace()))?;
+        let (child, k, rest) = next(node, at)?;
         let name = local(child);
         steps.push(format!("w:{name}[{}]", same_before(node, k, name)));
         (node, at) = (child, rest);
@@ -470,11 +458,10 @@ mod tests {
     }
 
     #[test]
-    fn a_w_step_counts_by_local_name_and_finds_only_wordprocessingml() {
-        // the k-th `p` whatever its namespace is counted (the readers' Steps count so), and a
-        // `w:` step names it only where it is WordprocessingML
+    fn a_step_counts_by_local_name_whatever_its_namespace() {
+        // the readers' Steps count so, and write `w:` for any element they count
         let doc = root(r#"<x:p xmlns:x="urn:other"/><w:p><w:r><w:t>two</w:t></w:r></w:p>"#);
-        assert!(resolve_path(&doc, "w:body/w:p[1]").is_none());
+        assert_eq!(resolve_path(&doc, "w:body/w:p[1]").map(|(_, at)| at), Some(vec![0, 0]));
         let (found, place) = resolve_path(&doc, "w:body/w:p[2]").expect("found");
         assert_eq!((text_of(found).as_str(), place), ("two", vec![0, 1]));
     }
