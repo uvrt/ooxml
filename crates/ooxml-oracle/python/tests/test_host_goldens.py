@@ -92,6 +92,36 @@ def test_blessing_a_case_not_recorded_is_refused(tmp_path, capsys) -> None:
     assert not (tmp_path / "host").exists()
 
 
+def test_blessing_keeps_the_inputs_any_referrer_names(tmp_path) -> None:
+    """A bless prunes host/inputs to what is named: by a stream's line (at any depth: a
+    ``calls`` event too) and by the frozen answers beside the host folder; nothing else."""
+    host = tmp_path / "host"
+    (host / "inputs").mkdir(parents=True)
+    for name in ("streamed.docx", "nested.docx", "frozen.docx", "numbers.docx", "unused.docx"):
+        (host / "inputs" / name).write_bytes(b"x")
+    (host / "docx" / "tests").mkdir(parents=True)
+    (host / "docx" / "tests" / "test_x.jsonl").write_text(
+        '{"case": "a", "event": "open", "input": {"path": "$HOST/inputs/streamed.docx", "sha256": "s"}}\n'
+        '{"case": "a", "event": "calls", "calls": [["t", {"input": {"path": "$HOST/inputs/nested.docx"}}]]}\n',
+        encoding="utf-8")
+    (tmp_path / "frozen" / "pptx").mkdir(parents=True)
+    (tmp_path / "frozen" / "values.jsonl").write_text(
+        '{"document": {"input": {"path": "$HOST/inputs/frozen.docx", "sha256": "f"}}}\n', encoding="utf-8")
+    (tmp_path / "frozen" / "pptx" / "numbers.jsonl").write_text(
+        '{"documents": [{"input": {"path": "$HOST/inputs/numbers.docx"}}]}\n', encoding="utf-8")
+    host_goldens._drop_unused_inputs(host)
+    assert sorted(p.name for p in (host / "inputs").iterdir()) == [
+        "frozen.docx", "nested.docx", "numbers.docx", "streamed.docx"]
+
+
+def test_the_repository_s_inputs_are_all_named() -> None:
+    """Every input the frozen answers name is there (a bless pruned none of them away)."""
+    used = host_goldens.used_inputs(host_goldens.HOST)
+    assert used
+    for name in used:
+        assert (host_goldens.INPUTS / name).is_file(), name
+
+
 def test_a_known_difference_needs_rule_1_a_cause_and_fields(tmp_path) -> None:
     path = tmp_path / "known.toml"
     path.write_text('[[difference]]\nstream = "*"\nrule = 4\ncause = "x"\nfields = ["result"]\n')
