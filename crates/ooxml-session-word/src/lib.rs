@@ -68,8 +68,8 @@ pub mod prelude {
     };
 }
 
-/// The formats a session holds today: Word's (laid out with `pages` where given), and the
-/// kinds Rust does not own yet as packages (`pptx`, `xlsx`).
+/// The formats of a Word session: Word's (laid out with `pages` where given), and the kind
+/// Rust does not own yet as packages (`xlsx`). Decks are `ooxml-session-slides`' format.
 #[must_use]
 pub fn formats(pages: Option<SessionPages>) -> Vec<Arc<dyn Format>> {
     vec![
@@ -77,7 +77,6 @@ pub fn formats(pages: Option<SessionPages>) -> Vec<Arc<dyn Format>> {
             pages,
             ..WordFormat::default()
         }),
-        Arc::new(PackageFormat(ooxml_session::DocKind::Pptx)),
         Arc::new(PackageFormat(ooxml_session::DocKind::Xlsx)),
     ]
 }

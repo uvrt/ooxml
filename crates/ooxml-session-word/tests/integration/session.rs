@@ -166,7 +166,7 @@ fn refusals_carry_their_way_out() {
     let not_json = call(&s, "describe", Value::String("{doc".into()));
     assert_eq!(not_json["error"]["code"], json!("invalid_arguments"));
     // a kind no tool of that name serves: refused, naming the documents it serves
-    s.open(Arc::from(docx()), DocKind::Pptx, "deck.pptx").unwrap();
+    s.open(Arc::from(docx()), DocKind::Xlsx, "book.xlsx").unwrap();
     let deck = call(&s, "describe", json!({"doc": "d2"}));
     assert_eq!(deck["error"]["code"], json!("refused"));
     assert_eq!(deck["error"]["valid_options"], json!(["d1"]));

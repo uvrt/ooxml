@@ -1,0 +1,71 @@
+//! Owns: `ppt_set_shape`'s definition (pptx-agent 0.1.27's, byte-equal).
+//!
+//! Must not: hold a handler.
+
+use super::common::{Adjustment, Line};
+use ooxml_tools::ToolArgs;
+
+/// Part of `ppt_set_shape`'s arguments.
+#[allow(missing_docs)]
+#[derive(ToolArgs, Debug, Clone, PartialEq)]
+pub struct SetShapeStops {
+    /// 0-100 %.
+    #[arg(minimum = 0, maximum = 100)]
+    pub position: f64,
+    pub color: String,
+}
+
+/// Part of `ppt_set_shape`'s arguments.
+#[allow(missing_docs)]
+#[derive(ToolArgs, Debug, Clone, PartialEq)]
+pub struct SetShapeGradient {
+    pub stops: Vec<SetShapeStops>,
+    /// Degrees. Default 90.
+    #[arg(minimum = 0, maximum = 360)]
+    pub angle: Option<f64>,
+}
+
+/// Part of `ppt_set_shape`'s arguments.
+#[allow(missing_docs)]
+#[derive(ToolArgs, Debug, Clone, PartialEq)]
+pub struct SetShapeItem {
+    /// Shape, e.g. 256.5 or $ref.
+    #[arg(refs)]
+    pub target: String,
+    #[arg(minimum = -10000, maximum = 10000)]
+    pub x: Option<f64>,
+    #[arg(minimum = -10000, maximum = 10000)]
+    pub y: Option<f64>,
+    #[arg(minimum = 0, maximum = 10000)]
+    pub w: Option<f64>,
+    #[arg(minimum = 0, maximum = 10000)]
+    pub h: Option<f64>,
+    /// Degrees clockwise.
+    #[arg(minimum = -360, maximum = 360)]
+    pub rotation: Option<f64>,
+    pub flip_h: Option<bool>,
+    pub flip_v: Option<bool>,
+    /// Colour, none or inherit.
+    pub fill: Option<String>,
+    pub gradient: Option<SetShapeGradient>,
+    pub line: Option<Line>,
+    /// New geometry, e.g. roundRect.
+    pub preset: Option<String>,
+    /// Preset adjustments.
+    pub adjustments: Option<Vec<Adjustment>>,
+    pub name: Option<String>,
+}
+
+/// `ppt_set_shape`'s arguments.
+#[derive(ToolArgs, Debug, Clone, PartialEq)]
+#[tool(
+    name = "ppt_set_shape",
+    description = include_str!("set_shape.md"),
+    mutates
+)]
+pub struct SetShape {
+    /// Document id.
+    pub doc: String,
+    /// Shapes and their changes.
+    pub items: Vec<SetShapeItem>,
+}

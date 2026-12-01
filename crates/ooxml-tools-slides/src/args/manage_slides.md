@@ -1,0 +1,1 @@
+Duplicate, move or delete a slide, import one from another deck, find one by its title, delete its empty placeholders (not a title or one with a fill), or set_layout as PowerPoint's Layout menu. Returns the slide order.

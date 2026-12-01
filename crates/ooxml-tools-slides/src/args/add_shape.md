@@ -1,0 +1,1 @@
+Add autoshapes or text boxes, each with text: plain text, or paragraphs of formatted runs (the text spec) and a frame; give text or paragraphs, not both. Position by box, in points. measure: true measures text before building and adds nothing: lines, text height and the box_height to use, insets included.

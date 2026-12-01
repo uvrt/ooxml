@@ -49,6 +49,7 @@ fn the_names_are_the_exports_sorted_each_once() {
         assert!(spec.problems().is_empty(), "{name}: {:?}", spec.problems());
     }
     assert!(registry.export(DocKind::Pptx).is_empty());
+    assert!(registry.export(DocKind::Xlsx).is_empty());
 }
 
 /// The definitions an asset catalogue adds or changes (`docx_format(assets=...)`), each its

@@ -1,0 +1,1 @@
+Measured design facts of a slide, no verdicts: palette and theme roles, sets of like shapes with their colours and legend, empty regions, alignment near-misses, shape vocabulary, text sizes, lines over text.

@@ -1,0 +1,46 @@
+//! Owns: one tool call on a deck as its handler runs it ([`SlidesCall`]: the deck read at the
+//! version the call reads, the name the call gives it).
+//!
+//! Must not: change the deck but through the session's store.
+
+use ooxml_base::Cancel;
+use ooxml_slides::Deck;
+use ooxml_tools::{FormatCall, Run, ToolError, ToolResult};
+use ooxml_tools_slides::{DeckCall, Slides};
+use serde_json::{Map, Value};
+use std::any::Any;
+
+/// One call on a deck.
+pub struct SlidesCall<'a> {
+    /// The deck at the version the call reads.
+    pub deck: &'a Deck,
+    /// The name the call gives it.
+    pub name: &'a str,
+    /// The call's cancellation.
+    pub cancel: &'a dyn Cancel,
+}
+
+impl FormatCall for SlidesCall<'_> {
+    fn run(&self, tool: &str, arguments: &Map<String, Value>, run: &dyn Any) -> ToolResult<Value> {
+        let Some(run) = run.downcast_ref::<Run<Slides>>() else {
+            return ToolResult::failed(ToolError::internal(
+                format!("{tool} is not a deck tool"),
+                "session-slides:call",
+            ));
+        };
+        let call = DeckCall {
+            deck: self.deck,
+            doc: self.name,
+            tool,
+            arguments,
+        };
+        match run {
+            Run::Read(read) => match read(&call, self.cancel) {
+                Ok(done) => ToolResult::done(done),
+                Err(error) => ToolResult::failed(error),
+            },
+            Run::Edit(edit) => edit(&call),
+            Run::Tracking(edit) => edit(&call).0,
+        }
+    }
+}

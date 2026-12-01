@@ -1,0 +1,42 @@
+use super::*;
+use crate::args::AddPicture;
+use ooxml_tools::ToolArgs;
+use serde_json::json;
+
+fn export(assets: bool) -> Value {
+    let mut spec = AddPicture::spec();
+    picture_with_assets(&mut spec, assets);
+    spec.export(Some(&["pptx"]))
+}
+
+fn golden(name: &str) -> Value {
+    let path = format!("{}/tests/golden/{name}.json", env!("CARGO_MANIFEST_DIR"));
+    serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
+}
+
+#[test]
+fn the_picture_tool_is_pptx_agents_with_and_without_a_catalogue() {
+    assert_eq!(export(false), golden("ppt_add_picture"));
+    assert_eq!(export(true), golden("ppt_add_picture.assets"));
+}
+
+#[test]
+fn a_reply_that_resolves_needs_resolve() {
+    let mut arguments = Map::new();
+    arguments.insert("action".into(), json!("reply"));
+    arguments.insert("items".into(), json!([{"resolve": true}]));
+    assert_eq!(comment_role(&arguments), Some(RESOLVE));
+    arguments.insert("items".into(), json!([{"resolve": false}]));
+    assert_eq!(comment_role(&arguments), None);
+}
+
+#[test]
+fn measuring_and_listing_only_read() {
+    let mut arguments = Map::new();
+    assert!(!measuring(&arguments));
+    arguments.insert("measure".into(), json!(true));
+    assert!(measuring(&arguments));
+    arguments.insert("action".into(), json!("list"));
+    assert!(listing_comments(&arguments));
+    assert!(!reading_chart(&arguments));
+}

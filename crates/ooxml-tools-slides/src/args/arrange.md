@@ -1,0 +1,1 @@
+Change shapes' z-order; group, ungroup, duplicate, delete, align or distribute them (equal gaps); grid them in order, row by row, sized to equal cells (pictures keep aspect), or flow them at their size. Returns new addresses and moved boxes.

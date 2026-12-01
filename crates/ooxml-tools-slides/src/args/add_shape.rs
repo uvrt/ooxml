@@ -1,0 +1,113 @@
+//! Owns: `ppt_add_shape`'s definition (pptx-agent 0.1.27's, byte-equal).
+//!
+//! Must not: hold a handler.
+
+use super::common::{Adjustment, Bounds, Line, Paragraph, TextFrame};
+use ooxml_tools::{ArgEnum, ReadsWhen, ToolArgs};
+
+#[allow(missing_docs)]
+#[derive(ArgEnum, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AddShapePreset {
+    Textbox,
+    Rect,
+    #[arg(rename = "roundRect")]
+    RoundRect,
+    Ellipse,
+    Triangle,
+    Diamond,
+    Parallelogram,
+    Pentagon,
+    Hexagon,
+    Chevron,
+    #[arg(rename = "homePlate")]
+    HomePlate,
+    #[arg(rename = "rightArrow")]
+    RightArrow,
+    #[arg(rename = "leftArrow")]
+    LeftArrow,
+    #[arg(rename = "upArrow")]
+    UpArrow,
+    #[arg(rename = "downArrow")]
+    DownArrow,
+    #[arg(rename = "flowChartProcess")]
+    FlowChartProcess,
+    #[arg(rename = "flowChartDecision")]
+    FlowChartDecision,
+    #[arg(rename = "flowChartTerminator")]
+    FlowChartTerminator,
+    #[arg(rename = "flowChartAlternateProcess")]
+    FlowChartAlternateProcess,
+    #[arg(rename = "wedgeRoundRectCallout")]
+    WedgeRoundRectCallout,
+    #[arg(rename = "snip1Rect")]
+    Snip1Rect,
+    #[arg(rename = "round2SameRect")]
+    Round2SameRect,
+    Can,
+    Star5,
+    Line,
+    Other,
+}
+
+/// Part of `ppt_add_shape`'s arguments.
+#[allow(missing_docs)]
+#[derive(ToolArgs, Debug, Clone, PartialEq)]
+pub struct AddShapeItem {
+    /// textbox: a plain text box; other: see preset_name.
+    pub preset: AddShapePreset,
+    /// Points. Measuring: w is the width; h, if over 0, is checked.
+    #[arg(rename = "box")]
+    pub box_: Bounds,
+    /// Any preset, when preset is other.
+    pub preset_name: Option<String>,
+    /// Plain text; \n paragraphs, \v line breaks.
+    #[arg(facts)]
+    pub text: Option<String>,
+    /// Text spec, instead of text.
+    pub paragraphs: Option<Vec<Paragraph>>,
+    /// Text frame.
+    pub frame: Option<TextFrame>,
+    /// Set h to what the text needs. Default false.
+    pub fit_height: Option<bool>,
+    /// Colour or none. Default the theme's.
+    pub fill: Option<String>,
+    pub line: Option<Line>,
+    /// Preset adjustments.
+    pub adjustments: Option<Vec<Adjustment>>,
+    /// Measuring: measure as this shape (font, insets, placeholder) instead of preset.
+    #[arg(refs)]
+    pub like: Option<String>,
+    pub name: Option<String>,
+    /// Ref name (a-z, 0-9, _): later arguments write $name.
+    #[arg(rename = "ref")]
+    pub ref_: Option<String>,
+}
+
+/// `ppt_add_shape`'s arguments.
+#[derive(ToolArgs, Debug, Clone, PartialEq)]
+#[tool(
+    name = "ppt_add_shape",
+    description = include_str!("add_shape.md"),
+    group = "ppt_graphics",
+    mutates
+)]
+pub struct AddShape {
+    /// Document id.
+    pub doc: String,
+    /// Slide, s:256 or $ref.
+    #[arg(refs)]
+    pub slide: String,
+    /// The shapes, back to front.
+    pub items: Vec<AddShapeItem>,
+    /// Measure the items' text only; add nothing. Default false.
+    pub measure: Option<bool>,
+    /// Retry key: a repeat with the same key makes nothing new.
+    pub key: Option<String>,
+}
+
+/// Its calls that measure (`measure: true`) add nothing.
+impl ReadsWhen for AddShape {
+    fn reads(&self) -> bool {
+        self.measure == Some(true)
+    }
+}

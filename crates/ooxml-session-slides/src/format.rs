@@ -1,0 +1,167 @@
+//! Owns: [`SlidesFormat`] (the deck kind: its tools, hints and host facts; detection, opening
+//! and the refusal of a new deck until its port) and [`SlidesDoc`] (one open deck: its
+//! versions as packages in the shared store, its lossless save, `open_document`'s summary,
+//! and its tool calls run on the deck at the version each reads).
+//!
+//! Must not: change a deck but through the store, or keep state a refused call left: a
+//! refused call changes nothing.
+
+use crate::call::SlidesCall;
+use ooxml_base::pyfmt::round2;
+use ooxml_opc::Package;
+use ooxml_session::assets::AssetSearch;
+use ooxml_session::problems::Problem;
+use ooxml_session::{
+    AnyVersion, DocKind, Finished, Format, FormatDoc, FormatRun, NewDocument, OpenEnv, PackageDoc, Registry,
+    SessionError, StoreClock, Stored, StoredDoc,
+};
+use ooxml_slides::{is_deck, Deck, EMU_PER_POINT};
+use ooxml_store::Store;
+use ooxml_tools::roles::HostFacts;
+use ooxml_tools::{CallEnv, OpEffects, Tool, ToolError, ToolResult, WayOut};
+use ooxml_tools_slides::{FIND_ASSET, SERVED};
+use serde_json::{Map, Value};
+use std::any::Any;
+use std::sync::Arc;
+
+/// Where a deck's internal errors say they came from.
+const WHERE: &str = "session-slides";
+
+/// PowerPoint decks, as a session holds them.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct SlidesFormat {
+    /// The application configured an asset catalogue (`deck_format(assets=...)`):
+    /// `ppt_find_asset` is offered and `ppt_add_picture` takes `asset`.
+    pub assets: bool,
+}
+
+impl Format for SlidesFormat {
+    fn kind(&self) -> DocKind {
+        DocKind::Pptx
+    }
+
+    fn register(&self, tools: &mut Registry) {
+        ooxml_tools_slides::register(&mut tools.registrar(self.kind()));
+        let assets = self.assets;
+        tools.respecify(self.kind(), "ppt_add_picture", |spec| {
+            ooxml_tools_slides::picture_with_assets(spec, assets);
+        });
+    }
+
+    fn asset_search(&self) -> Option<AssetSearch> {
+        self.assets.then_some(AssetSearch {
+            name: FIND_ASSET,
+            group: "ppt_objects",
+            places_with: "ppt_add_picture asset",
+        })
+    }
+
+    fn host_facts(&self) -> Vec<(String, HostFacts)> {
+        ooxml_tools_slides::host_facts()
+    }
+
+    fn tool_hints(&self) -> Vec<(String, String)> {
+        ooxml_tools_slides::TOOL_HINTS
+            .iter()
+            .map(|(a, b)| ((*a).to_owned(), (*b).to_owned()))
+            .collect()
+    }
+
+    fn open(&self, package: Package, env: &OpenEnv<'_>) -> Result<Arc<dyn FormatDoc>, SessionError> {
+        Deck::read(package.clone()).map_err(SessionError::format)?;
+        let clock = Arc::new(StoreClock(Arc::clone(&env.context.clock)));
+        Ok(Arc::new(SlidesDoc {
+            stored: Stored::new(Store::new(PackageDoc::new(package), env.store, clock)),
+        }))
+    }
+
+    fn detect(&self, bytes: &[u8], name: &str) -> bool {
+        is_deck(bytes, name)
+    }
+
+    fn new_document(&self, made: &NewDocument<'_>, _env: &OpenEnv<'_>) -> Result<Vec<u8>, ToolError> {
+        let way_out = WayOut::names(SERVED).unwrap_or_else(|| WayOut::call(made.retry.clone()));
+        Err(ToolError::not_supported("new_document of a deck", way_out))
+    }
+
+    fn as_any(&self) -> &dyn Any {
+        self
+    }
+}
+
+/// One open deck.
+pub struct SlidesDoc {
+    /// Its versions and history, as packages.
+    stored: Stored<PackageDoc>,
+}
+
+impl SlidesDoc {
+    /// `at` read as a deck.
+    fn deck(at: &AnyVersion) -> Result<Deck, SessionError> {
+        Deck::read(at.package().clone()).map_err(SessionError::format)
+    }
+}
+
+impl FormatDoc for SlidesDoc {
+    fn stored(&self) -> &dyn StoredDoc {
+        &self.stored
+    }
+
+    fn save(&self, at: &AnyVersion, _checked: bool) -> Result<Vec<u8>, SessionError> {
+        Ok(at.package().save()?)
+    }
+
+    fn run(&self, tool: &dyn Tool, run: &FormatRun<'_>) -> ToolResult<Value> {
+        let deck = match Self::deck(run.doc.any()) {
+            Ok(deck) => deck,
+            Err(error) => return ToolResult::failed(ToolError::internal(error.to_string(), WHERE)),
+        };
+        let call = SlidesCall {
+            deck: &deck,
+            name: run.named,
+            cancel: run.cancel,
+        };
+        let mut effects = OpEffects::default();
+        let mut env = CallEnv {
+            cancel: run.cancel,
+            format: &call,
+            effects: &mut effects,
+        };
+        let mut result = tool.run(run.arguments, &mut env);
+        effects.give_to(&mut result);
+        result
+    }
+
+    fn finish(&self, _made: Box<dyn Any + Send>, _run: &FormatRun<'_>) -> Option<Finished> {
+        None
+    }
+
+    fn baseline(&self) -> Vec<Problem> {
+        Vec::new()
+    }
+
+    /// pptx-agent's summary of an opened deck: its slides, title, size in points, and what
+    /// to call next.
+    fn summary(&self, at: &AnyVersion) -> Option<Map<String, Value>> {
+        let deck = Self::deck(at).ok()?;
+        let (width, height) = deck.size();
+        let points = |emu: i64| Value::from(round2(emu as f64 / EMU_PER_POINT));
+        let mut size = Map::new();
+        size.insert("w".into(), points(width));
+        size.insert("h".into(), points(height));
+        let mut out = Map::new();
+        out.insert("slides".into(), Value::from(deck.slides().len()));
+        out.insert("title".into(), deck.title().map_or(Value::Null, Value::from));
+        out.insert("size".into(), Value::Object(size));
+        out.insert("next".into(), Value::from("call describe"));
+        Some(out)
+    }
+
+    fn state(&self, _at: &AnyVersion) -> Option<String> {
+        None
+    }
+
+    fn as_any(&self) -> &dyn Any {
+        self
+    }
+}

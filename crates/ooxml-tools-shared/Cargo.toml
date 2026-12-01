@@ -1,0 +1,14 @@
+[package]
+name = "ooxml-tools-shared"
+version = "0.1.0"
+description = "The shared tools' definitions (describe, find_text, replace_text, render, check, save_document, set_properties, edit_smartart, style_by_value): one schema for every format, no handlers"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+ooxml-tools.workspace = true
+
+[lints]
+workspace = true

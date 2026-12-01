@@ -1,0 +1,196 @@
+//! Owns: the argument types several deck tools share (a text run, a paragraph, a frame, a
+//! line, a box...), each as pptx-agent 0.1.27 defines it for every tool that takes it.
+//!
+//! Must not: hold a handler.
+
+use ooxml_tools::{ArgEnum, ToolArgs};
+
+#[allow(missing_docs)]
+#[derive(ArgEnum, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Side {
+    Auto,
+    Top,
+    Right,
+    Bottom,
+    Left,
+}
+
+/// A connector's end: a shape (and side) or a point.
+#[allow(missing_docs)]
+#[derive(ToolArgs, Debug, Clone, PartialEq)]
+pub struct End {
+    /// Shape to attach to, or $ref.
+    #[arg(refs)]
+    pub shape: Option<String>,
+    /// Default auto: facing the other end.
+    pub side: Option<Side>,
+    /// Or a point: x, y.
+    #[arg(minimum = -10000, maximum = 10000)]
+    pub x: Option<f64>,
+    #[arg(minimum = -10000, maximum = 10000)]
+    pub y: Option<f64>,
+}
+
+#[allow(missing_docs)]
+#[derive(ArgEnum, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Dash {
+    Solid,
+    Dash,
+    Dot,
+    #[arg(rename = "dashDot")]
+    DashDot,
+    #[arg(rename = "lgDash")]
+    LgDash,
+    #[arg(rename = "sysDash")]
+    SysDash,
+    #[arg(rename = "sysDot")]
+    SysDot,
+}
+
+#[allow(missing_docs)]
+#[derive(ArgEnum, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Arrowhead {
+    Arrow,
+    Diamond,
+    None,
+    Oval,
+    Stealth,
+    Triangle,
+}
+
+/// A shape's or connector's line.
+#[allow(missing_docs)]
+#[derive(ToolArgs, Debug, Clone, PartialEq)]
+pub struct Line {
+    /// none hides it.
+    pub color: Option<String>,
+    #[arg(minimum = 0, maximum = 1000)]
+    pub width: Option<f64>,
+    pub dash: Option<Dash>,
+    /// Arrowhead.
+    pub start: Option<Arrowhead>,
+    /// Arrowhead.
+    pub end: Option<Arrowhead>,
+}
+
+/// A box on the slide, in points.
+#[allow(missing_docs)]
+#[derive(ToolArgs, Debug, Clone, PartialEq)]
+pub struct Bounds {
+    #[arg(minimum = -10000, maximum = 10000)]
+    pub x: f64,
+    #[arg(minimum = -10000, maximum = 10000)]
+    pub y: f64,
+    #[arg(minimum = 0, maximum = 10000)]
+    pub w: f64,
+    #[arg(minimum = 0, maximum = 10000)]
+    pub h: f64,
+}
+
+/// A run of text and its formatting.
+#[allow(missing_docs)]
+#[derive(ToolArgs, Debug, Clone, PartialEq)]
+pub struct Run {
+    /// \v breaks the line.
+    #[arg(facts)]
+    pub text: String,
+    pub bold: Option<bool>,
+    pub italic: Option<bool>,
+    pub underline: Option<bool>,
+    #[arg(minimum = 1, maximum = 400)]
+    pub size: Option<f64>,
+    pub font: Option<String>,
+    pub color: Option<String>,
+    /// URL.
+    pub hyperlink: Option<String>,
+}
+
+#[allow(missing_docs)]
+#[derive(ArgEnum, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Align {
+    Left,
+    Center,
+    Right,
+    Justify,
+}
+
+#[allow(missing_docs)]
+#[derive(ArgEnum, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Bullet {
+    None,
+    Bullet,
+    Number,
+}
+
+/// A paragraph: its runs and formatting (the text spec).
+#[allow(missing_docs)]
+#[derive(ToolArgs, Debug, Clone, PartialEq)]
+pub struct Paragraph {
+    pub runs: Vec<Run>,
+    pub align: Option<Align>,
+    pub bullet: Option<Bullet>,
+    /// 0-8.
+    #[arg(minimum = 0, maximum = 8)]
+    pub level: Option<i64>,
+    #[arg(minimum = 0, maximum = 1000)]
+    pub space_before: Option<f64>,
+    #[arg(minimum = 0, maximum = 1000)]
+    pub space_after: Option<f64>,
+    /// Times single.
+    #[arg(minimum = 0.1, maximum = 10)]
+    pub line_spacing: Option<f64>,
+}
+
+/// A text frame's insets, in points.
+#[allow(missing_docs)]
+#[derive(ToolArgs, Debug, Clone, PartialEq)]
+pub struct Insets {
+    #[arg(minimum = 0, maximum = 1000)]
+    pub left: f64,
+    #[arg(minimum = 0, maximum = 1000)]
+    pub top: f64,
+    #[arg(minimum = 0, maximum = 1000)]
+    pub right: f64,
+    #[arg(minimum = 0, maximum = 1000)]
+    pub bottom: f64,
+}
+
+#[allow(missing_docs)]
+#[derive(ArgEnum, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Anchor {
+    Top,
+    Middle,
+    Bottom,
+}
+
+#[allow(missing_docs)]
+#[derive(ArgEnum, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Autofit {
+    None,
+    Normal,
+    Shape,
+}
+
+/// A shape's text frame.
+#[allow(missing_docs)]
+#[derive(ToolArgs, Debug, Clone, PartialEq)]
+pub struct TextFrame {
+    /// Default 7.2, 3.6, 7.2, 3.6.
+    pub insets: Option<Insets>,
+    pub anchor: Option<Anchor>,
+    /// Default true.
+    pub wrap: Option<bool>,
+    /// Default none.
+    #[arg(value_alias("shrink", "normal"), value_alias("resize", "shape"))]
+    pub autofit: Option<Autofit>,
+}
+
+/// One adjustment of a shape's preset geometry.
+#[derive(ToolArgs, Debug, Clone, PartialEq)]
+pub struct Adjustment {
+    /// adj, adj1...
+    pub name: String,
+    /// 1/100000 of the shorter side.
+    #[arg(minimum = -1000000, maximum = 1000000)]
+    pub value: f64,
+}

@@ -17,7 +17,8 @@
 
 use crate::Version;
 use ooxml_base::{Cancel, Limits};
-use ooxml_tools::{ArgEnum, Done, File, Refusal, ToolArgs, ToolError, TryCall, WayOut};
+use ooxml_tools::{Done, File, Refusal, ToolError, TryCall, WayOut};
+pub use ooxml_tools_shared::{SaveDocument, SaveFormat};
 use ooxml_word_edit::{clean, serialise, AppStatistics, FileKind, WordDoc};
 use ooxml_word_model::docx::statistics::text_counts;
 use ooxml_word_model::markdown::read::project;
@@ -27,87 +28,26 @@ use ooxml_word_model::parts::main_part;
 use ooxml_word_model::view::View;
 use serde_json::{Map, Value};
 
-/// The formats `save_document` names (every kind's).
-#[derive(ArgEnum, Debug, Clone, Copy, PartialEq, Eq)]
-pub enum SaveFormat {
-    /// A deck.
-    Pptx,
-    /// A deck's template.
-    Potx,
-    /// A document.
-    Docx,
-    /// A document's template.
-    Dotx,
-    /// A workbook.
-    Xlsx,
-    /// A workbook with macros.
-    Xlsm,
-    /// A workbook's template.
-    Xltx,
-    /// A document's text copy.
-    Markdown,
-    /// A deck's text copy.
-    Outline,
-}
-
-impl SaveFormat {
-    fn name(self) -> &'static str {
-        match self {
-            Self::Pptx => "pptx",
-            Self::Potx => "potx",
-            Self::Docx => "docx",
-            Self::Dotx => "dotx",
-            Self::Xlsx => "xlsx",
-            Self::Xlsm => "xlsm",
-            Self::Xltx => "xltx",
-            Self::Markdown => "markdown",
-            Self::Outline => "outline",
-        }
-    }
-}
-
-/// `save_document`'s arguments, shared by every format.
-#[derive(ToolArgs, Debug, Clone, PartialEq, Eq)]
-#[tool(
-    name = "save_document",
-    description = include_str!("save_document.md"),
-    group = "core",
-    role = "any",
-    batchable = false
-)]
-pub struct SaveDocument {
-    /// Document id.
-    pub doc: String,
-    /// File name, e.g. q3-review.pptx.
-    pub name: String,
-    /// potx/dotx/xltx: a template; outline (decks) or markdown (documents): a text copy.
-    pub format: SaveFormat,
-    /// Documents: strip what Word never draws (orphaned parts, rsids, web divs, template link). Default false.
-    #[arg(kinds("docx"))]
-    pub clean: Option<bool>,
-}
-
 /// The formats a document saves as.
 const DOCUMENT_FORMATS: [&str; 3] = ["docx", "dotx", "markdown"];
 
-impl SaveDocument {
-    fn try_call(&self, format: &str, name: &str) -> TryCall {
-        let mut arguments = Map::new();
-        arguments.insert("doc".into(), Value::from(self.doc.as_str()));
-        arguments.insert("name".into(), Value::from(name));
-        arguments.insert("format".into(), Value::from(format));
-        TryCall {
-            tool: "save_document".to_owned(),
-            arguments,
-            fill: Vec::new(),
-        }
+/// The call saving `args`' document as `name` in `format`.
+fn try_call(args: &SaveDocument, format: &str, name: &str) -> TryCall {
+    let mut arguments = Map::new();
+    arguments.insert("doc".into(), Value::from(args.doc.as_str()));
+    arguments.insert("name".into(), Value::from(name));
+    arguments.insert("format".into(), Value::from(format));
+    TryCall {
+        tool: "save_document".to_owned(),
+        arguments,
+        fill: Vec::new(),
     }
+}
 
-    /// The name with its extension `extension` in place of the one it has.
-    fn renamed(&self, extension: &str) -> String {
-        let stem = self.name.rsplit_once('.').map_or(self.name.as_str(), |(stem, _)| stem);
-        format!("{stem}.{extension}")
-    }
+/// `args`' name with its extension `extension` in place of the one it has.
+fn renamed(args: &SaveDocument, extension: &str) -> String {
+    let stem = args.name.rsplit_once('.').map_or(args.name.as_str(), |(stem, _)| stem);
+    format!("{stem}.{extension}")
 }
 
 /// `save_document`: the file, its name and format, given to the application.
@@ -138,7 +78,7 @@ pub fn save_document(
                 "{} names a .{extension} but format is {format}: Word refuses a file whose kind and extension disagree",
                 args.name
             ),
-            WayOut::call(args.try_call(format, &args.renamed(format))),
+            WayOut::call(try_call(args, format, &renamed(args, format))),
         )
         .at("name"));
     }
@@ -177,7 +117,7 @@ pub fn save_document(
             return Err(ToolError::refusal(
                 Refusal::Refused,
                 message,
-                WayOut::call(args.try_call("markdown", &args.renamed("md"))),
+                WayOut::call(try_call(args, "markdown", &renamed(args, "md"))),
             ))
         }
         Err(e) => return Err(internal(e)),
@@ -195,7 +135,8 @@ fn internal(e: ooxml_word_edit::EditError) -> ToolError {
 /// docx-agent's refusals of the format: a deck's, a workbook's, and `clean` for Markdown.
 fn refuse_format(args: &SaveDocument) -> Result<(), ToolError> {
     let format = args.format.name();
-    let formats = || WayOut::names(DOCUMENT_FORMATS).unwrap_or_else(|| WayOut::call(args.try_call("docx", &args.name)));
+    let formats =
+        || WayOut::names(DOCUMENT_FORMATS).unwrap_or_else(|| WayOut::call(try_call(args, "docx", &args.name)));
     if matches!(args.format, SaveFormat::Pptx | SaveFormat::Potx | SaveFormat::Outline) {
         return Err(ToolError::refusal(
             Refusal::InvalidArguments,
@@ -216,7 +157,7 @@ fn refuse_format(args: &SaveDocument) -> Result<(), ToolError> {
         return Err(ToolError::refusal(
             Refusal::InvalidArguments,
             "clean is for a docx or dotx; a Markdown copy carries none of it: leave clean out",
-            WayOut::call(args.try_call("markdown", &args.name)),
+            WayOut::call(try_call(args, "markdown", &args.name)),
         )
         .at("clean"));
     }

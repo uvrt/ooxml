@@ -1,0 +1,62 @@
+//! Owns: the deck tools' registration ([`register`]), in the order pptx-agent offers them,
+//! each with the handler it has today: the refusal of a tool not ported yet
+//! ([`crate::not_supported`]). A port replaces a tool's handler here.
+//!
+//! Must not: hold a tool's logic.
+
+use crate::args::{
+    AddConnector, AddPicture, AddShape, AddSlide, AddTable, Arrange, Comments, CompareSlides, DesignFacts, DraftSlides,
+    EditMaster, EditTable, FollowSample, FormatText, ManageSlides, ReadSlides, SetShape, SetText, SetTheme,
+};
+use crate::call::{not_supported, DeckCall, Slides};
+use ooxml_base::Cancel;
+use ooxml_tools::{Done, Registrar, ToolError, ToolResult};
+use ooxml_tools_chart::EditChart;
+use ooxml_tools_shared::{
+    Check, Describe, EditSmartArt, FindText, Render, ReplaceText, SaveDocument, SetProperties, StyleByValue,
+};
+use serde_json::Value;
+
+/// A reading tool not ported yet: refused, nothing read.
+fn waiting_read<T>(_: &T, call: &DeckCall<'_>, _: &dyn Cancel) -> Result<Done<Value>, ToolError> {
+    Err(not_supported(call))
+}
+
+/// An editing tool (or call) not ported yet: refused, nothing changed.
+fn waiting_edit<T>(_: &T, call: &DeckCall<'_>) -> ToolResult<Value> {
+    ToolResult::failed(not_supported(call))
+}
+
+/// Every deck tool, in the order pptx-agent offers them (the session's own -- `open_document`,
+/// `undo`, `batch`, `read_batch`... -- are the host's).
+pub fn register(r: &mut impl Registrar<Slides>) {
+    r.read::<SaveDocument>(waiting_read);
+    r.read::<FindText>(waiting_read);
+    r.edit::<ReplaceText>(waiting_edit);
+    r.read::<Render>(waiting_read);
+    r.read::<Check>(waiting_read);
+    r.edit::<SetProperties>(waiting_edit);
+    r.read::<Describe>(waiting_read);
+    r.read::<ReadSlides>(waiting_read);
+    r.edit::<SetText>(waiting_edit);
+    r.edit::<SetShape>(waiting_edit);
+    r.edit::<FormatText>(waiting_edit);
+    r.reading_edit::<AddShape>(waiting_read, waiting_edit);
+    r.edit::<AddConnector>(waiting_edit);
+    r.edit::<Arrange>(waiting_edit);
+    r.edit::<AddPicture>(waiting_edit);
+    r.reading_edit::<AddTable>(waiting_read, waiting_edit);
+    r.edit::<EditTable>(waiting_edit);
+    r.edit::<AddSlide>(waiting_edit);
+    r.edit::<DraftSlides>(waiting_edit);
+    r.edit::<ManageSlides>(waiting_edit);
+    r.edit::<SetTheme>(waiting_edit);
+    r.edit::<EditMaster>(waiting_edit);
+    r.edit::<FollowSample>(waiting_edit);
+    r.reading_edit::<EditChart>(waiting_read, waiting_edit);
+    r.edit::<EditSmartArt>(waiting_edit);
+    r.read::<DesignFacts>(waiting_read);
+    r.read::<CompareSlides>(waiting_read);
+    r.reading_edit::<Comments>(waiting_read, waiting_edit);
+    r.reading_edit::<StyleByValue>(waiting_read, waiting_edit);
+}

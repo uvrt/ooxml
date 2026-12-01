@@ -5,6 +5,7 @@
 //! Must not: dispatch a call.
 
 use crate::errors::kind_of;
+use ooxml_session::DocKind;
 use ooxml_tools::compact;
 use ooxml_tools_word::new_document::Blank;
 use pyo3::exceptions::PyValueError;
@@ -19,7 +20,13 @@ use serde_json::Value;
 #[pyo3(signature = (kind, *, assets = false))]
 pub fn tool_specs(py: Python<'_>, kind: &str, assets: bool) -> PyResult<String> {
     let kind = kind_of(kind)?;
-    Ok(py.detach(|| compact(&Value::Array(ooxml_session_word::exports(kind, assets)))))
+    Ok(py.detach(|| {
+        let exports = match kind {
+            DocKind::Pptx => ooxml_session_slides::exports(assets),
+            _ => ooxml_session_word::exports(kind, assets),
+        };
+        compact(&Value::Array(exports))
+    }))
 }
 
 /// A new blank document's package (`ooxml_tools_word::new_document::Blank`), as bytes:

@@ -1,0 +1,1 @@
+Slide masters and layouts: a layout placeholder's prompt text, Insert > Header & Footer, adding, duplicating, renaming or deleting layouts and adding their placeholders. Their shapes' text, fill and box: ppt_set_text, ppt_set_shape (L2.5, M0.7); new shapes: the add tools with slide L2 or M0. Returns the slides affected.

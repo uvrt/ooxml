@@ -666,11 +666,11 @@ fn the_host_feed_answers_in_the_wire_shape_and_a_deck_has_none() {
     let parts = s.feed(&d, Some(&token), false, &ctx).unwrap().changes;
     assert!(parts.get("pages").is_none());
     assert_eq!(parts["parts"], json!(["word/document.xml"]));
-    // a deck's format keeps no feed
-    let deck = s.open(doc.package(), DocKind::Pptx, "deck.pptx").unwrap();
+    // a workbook's format keeps no feed
+    let book = s.open(doc.package(), DocKind::Xlsx, "book.xlsx").unwrap();
     assert!(matches!(
-        s.feed(&deck, None, true, &ctx),
-        Err(FeedError::NoFeed(DocKind::Pptx))
+        s.feed(&book, None, true, &ctx),
+        Err(FeedError::NoFeed(DocKind::Xlsx))
     ));
     // a session laying out no pages of its own answers without pages, refuses with them
     let bare = Session::new(SessionConfig::default(), context(), ooxml_session_word::formats(None));

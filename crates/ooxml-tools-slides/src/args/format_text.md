@@ -1,0 +1,1 @@
+Format existing text: runs (bold, size, colour...), paragraphs (alignment, bullets, spacing) and the frame (insets, anchor, autofit). A shape formats all its text; 256.5/p1 one paragraph, 256.5/p1/r0 one run.

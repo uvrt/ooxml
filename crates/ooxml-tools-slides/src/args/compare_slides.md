@@ -1,0 +1,1 @@
+Compare a run of like slides shape by shape: where name, box, text size, colour, font, text layout (alignment, spacing, bullets, anchor, insets, autofit), fill, outline, table rows, widths or borders differ from the majority or a reference; near-misses, layout and tables with a fix. Measures only.

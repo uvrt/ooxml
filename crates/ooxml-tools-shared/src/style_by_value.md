@@ -1,0 +1,1 @@
+Style values by a scale given once: each target's value picks its step, whose fill and text colour it gets (documents: a character style per step, cell shading; decks: direct). check with scale finds values styled wrong.

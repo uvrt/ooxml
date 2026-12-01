@@ -1,0 +1,1 @@
+Make copies of a sample slide follow its revised design: box, shapes added or removed, fill, outline, tables, text formatting; each copy keeps its text, values and pictures. Per copy: what changed, what could not follow and why, new overflows. One undo step.
