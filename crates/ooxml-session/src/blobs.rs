@@ -10,6 +10,7 @@
 //!
 //! Must not: open a blob as a document, or decode it.
 
+use crate::assets::KeptStore;
 use ooxml_base::pyfmt::repr_str;
 use ooxml_base::ZipLimits;
 pub use ooxml_tools::blobs::Blob;
@@ -306,11 +307,13 @@ pub fn check_package(data: &Arc<[u8]>, limits: &BlobLimits, name: &str) -> Resul
     Ok(())
 }
 
-/// The session's blobs, in the order registered.
+/// The session's blobs, in the order registered, and the bytes it keeps once per content
+/// beside them ([`KeptStore`]), counted against the same total.
 #[derive(Debug, Clone, Default)]
 pub struct BlobStore {
     blobs: Vec<Blob>,
     given: u64,
+    kept: KeptStore,
     /// Its limits.
     pub limits: BlobLimits,
 }
@@ -322,6 +325,7 @@ impl BlobStore {
         BlobStore {
             blobs: Vec::new(),
             given: 0,
+            kept: KeptStore::new(limits.max_total_blob_bytes),
             limits,
         }
     }
@@ -361,6 +365,7 @@ impl BlobStore {
                 limits.max_total_blob_bytes
             ));
         }
+        self.kept.blobs_hold(after);
         self.given += 1;
         let handle = format!("b{}", self.given);
         self.blobs.push(Blob {
@@ -385,6 +390,12 @@ impl BlobStore {
                 WayOut::names(listed).unwrap_or_else(|| WayOut::call(retry.clone())),
             )
         })
+    }
+
+    /// What the session keeps once per content beside its blobs (a clone shares it).
+    #[must_use]
+    pub fn kept(&self) -> &KeptStore {
+        &self.kept
     }
 
     /// Every blob, in the order registered.

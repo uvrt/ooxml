@@ -24,6 +24,7 @@ mod format_table;
 mod format_table_args;
 mod graphics;
 mod made_by;
+mod picture_source;
 #[cfg(test)]
 mod planned_tests;
 mod rows_written;
@@ -38,7 +39,10 @@ mod table_view;
 
 pub use controls::word_controls;
 pub use drawings::word_drawings;
-pub use drawings_args::{Against, ControlAction, ControlType, DrawingAction, WordControls, WordDrawings, Wrap, ZOrder};
+pub use drawings_args::{
+    drawings_with_assets, Against, ControlAction, ControlType, DrawingAction, WordControls, WordDrawings, Wrap, ZOrder,
+    FIND_ASSET,
+};
 pub(crate) use edit_table::table_json;
 pub use edit_table::word_edit_table;
 pub use edit_table_args::{CellArg, KeyPair, Loose, Position, Side, TableAction, WordEditTable};

@@ -160,9 +160,8 @@ CASES = {
     "a picture in Markdown": [(None, "word_insert_markdown", {"at": "end", "markdown": "![a](b.png)"})],
     "a footnote in Markdown": [(None, "word_insert_markdown", {"at": "end", "markdown": "a[^1]\n\n[^1]: n\n"})],
     "word_drawings *": [
-        (None, "word_drawings", {"action": "insert_text_box", "at": "{p}@0", "text": "t", "ref": "box"}),
         ("svg", "word_drawings", {"action": "insert_picture", "at": "{p}@0", "image": "{blob}",
-                                  "alt_text": "a square"}),
+                                  "alt_text": "a square", "color": "accent2"}),
     ],
     # (refused before the target is looked for: the document needs no chart)
     "edit_chart*": [(None, "edit_chart", {"target": "d:1", "action": "set_values", "from": "d:scores"})],

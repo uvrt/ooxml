@@ -100,6 +100,9 @@ pub struct Call<'a> {
     pub(crate) image_budgets: &'a [ooxml_tools::ImageBudget],
     /// The session's blobs, where the host hands them over.
     pub(crate) blobs: Option<&'a dyn ooxml_tools_word::Blobs>,
+    /// What a call placing a picture reads beside the blobs: the application's asset
+    /// catalogue, the bytes the session keeps once per content, the raster's faces.
+    pub(crate) pictures: ooxml_tools_word::PictureInputs<'a>,
     /// The values the host wrote into the call's arguments for references.
     pub(crate) written: &'a [ooxml_tools_word::Written],
     /// The other documents the call names (`ooxml_tools::documents`), by id, each at the
@@ -338,6 +341,7 @@ impl Call<'_> {
                 .with_held_tables(self.held_tables),
         )
         .with_blobs(self.blobs)
+        .with_pictures(self.pictures)
         .with_written(self.written)
         .with_rows_written(Some(rows_written))
         .with_made_by(Some(made_by))
@@ -425,4 +429,17 @@ impl FormatCall for Call<'_> {
 /// A call no Word tool can answer here: a fault in the wiring, never the caller's.
 fn internal(message: String) -> ToolResult<Value> {
     ToolResult::failed(ToolError::failure(Failure::Internal, message))
+}
+
+/// What a call placing a picture reads beside the blobs: the session's catalogue and kept
+/// bytes, and the faces of the raster the call draws with.
+pub(crate) fn pictures<'a>(
+    run: &'a ooxml_session::FormatRun<'_>,
+    raster: Option<&'a ooxml_tools_word::PageRaster>,
+) -> ooxml_tools_word::PictureInputs<'a> {
+    ooxml_tools_word::PictureInputs {
+        assets: run.context.assets.as_deref(),
+        kept: run.context.kept.as_deref(),
+        fonts: raster.map(ooxml_tools_word::PageRaster::fonts),
+    }
 }

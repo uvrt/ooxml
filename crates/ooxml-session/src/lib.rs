@@ -24,6 +24,7 @@
 //! only its table of documents, held for a lookup.
 #![forbid(unsafe_code)]
 
+pub mod assets;
 pub mod batch;
 mod batch_run;
 pub mod blobs;

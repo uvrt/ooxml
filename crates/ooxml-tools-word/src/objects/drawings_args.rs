@@ -1,11 +1,28 @@
 //! Owns: the definitions of `word_drawings` and `word_controls` (docx-agent's
-//! `tools/objects.py`): their arguments, byte-equal to today's (`word_drawings` as the
-//! toolbox without an asset catalogue defines it).
+//! `tools/objects.py`): their arguments, byte-equal to today's; `word_drawings` as a toolbox
+//! with the application's asset catalogue defines it (`asset`, last), and without one
+//! ([`drawings_with_assets`]: no `asset`), and the catalogue's search tool's name
+//! ([`FIND_ASSET`]).
 //!
 //! Must not: change the document.
 
 use super::format_table_args::Across;
-use ooxml_tools::{ArgEnum, ToolArgs};
+use ooxml_tools::{ArgEnum, ToolArgs, ToolSpec};
+
+/// The tool that searches the application's asset catalogue, where it configured one.
+pub const FIND_ASSET: &str = "word_find_asset";
+
+/// `word_drawings`' definition as the toolbox defines it with the application's catalogue
+/// (`assets`: its description names the catalogue's assets) or without one (no `asset`).
+pub fn drawings_with_assets(spec: &mut ToolSpec, assets: bool) {
+    if assets {
+        spec.description = spec
+            .description
+            .replacen("from an image blob", "from an image blob or catalogue asset", 1);
+    } else {
+        spec.arguments.remove("asset");
+    }
+}
 
 /// What `word_drawings` does.
 #[derive(ArgEnum, Debug, Clone, Copy, PartialEq, Eq)]
@@ -128,6 +145,8 @@ pub struct WordDrawings {
     pub reference: Option<String>,
     /// Retry key: a repeat with the same key makes nothing new.
     pub key: Option<String>,
+    /// insert_picture: or an asset id from word_find_asset.
+    pub asset: Option<String>,
 }
 
 /// What `word_controls` does.

@@ -114,17 +114,21 @@ impl PyHost {
     /// address prefixes its documents resolve to rows: `[{"kind": "xlsx", "prefixes": ["t:"]}]`),
     /// `format_tools` (the tools of those kinds' formats, `{tool: kind}`: refused inside a
     /// batch with the way out "its own call or its own batch") -- laying its Word documents out with `pages` (a `PageSetup`), docx-agent's
-    /// `min_text_size` (JSON text: points, or points by kind) and `typography`.
+    /// `min_text_size` (JSON text: points, or points by kind) and `typography`, and the
+    /// application's asset catalogue `assets` (`(folder, index)`: a folder and its index
+    /// file, `None` for `index.json` or `index.csv` in it), read once here.
     ///
     /// # Errors
     /// `ValueError` for a setting the host cannot take.
     #[new]
-    #[pyo3(signature = (settings = None, *, pages = None, min_text_size = None, typography = true))]
+    #[pyo3(signature = (settings = None, *, pages = None, min_text_size = None, typography = true, assets = None))]
     fn new(
+        py: Python<'_>,
         settings: Option<&str>,
         pages: Option<PyRef<'_, PyPageSetup>>,
         min_text_size: Option<&str>,
         typography: bool,
+        assets: Option<(String, Option<String>)>,
     ) -> PyResult<Self> {
         let given = object_of(settings, "settings")?;
         let mut host = HostSettings::default();
@@ -168,10 +172,21 @@ impl PyHost {
             }
             None => None,
         };
+        if let Some((folder, index)) = assets {
+            let read = py.detach(|| {
+                ooxml_session::assets::FolderCatalogue::open(
+                    std::path::Path::new(&folder),
+                    index.as_deref().map(std::path::Path::new),
+                )
+            });
+            let catalogue = read.map_err(PyValueError::new_err)?;
+            host.assets = Some(Arc::new(catalogue));
+        }
         let word = WordFormat {
             pages: pages.map(|p| p.inner.clone()),
             min_text_size: minimum,
             as_given: !typography,
+            assets: host.assets.is_some(),
         };
         let mut formats: Vec<Arc<dyn Format>> = vec![Arc::new(word)];
         for kind in HELD_KINDS {

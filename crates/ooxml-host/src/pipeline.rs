@@ -535,6 +535,7 @@ impl HostSession {
     /// session's blobs and image budgets as they stand, and the moment its writes are dated
     /// by (`date`, the application's; `None`: the session's clock).
     pub(crate) fn context(&self, caller: Option<&Map<String, Value>>, date: Option<&str>) -> CallContext {
+        let assets = self.assets();
         let stores = self.stores();
         CallContext {
             caller: caller.map_or_else(Caller::anonymous, |c| Caller::named(&caller_key(c))),
@@ -543,6 +544,8 @@ impl HostSession {
             layout_timeout: self.host.settings.layout_timeout,
             image_budgets: stores.images.budgets(),
             blobs: Some(Arc::new(BlobList(stores.blobs.blobs().to_vec()))),
+            assets,
+            kept: Some(Arc::new(stores.blobs.kept().clone())),
             date: date.map(str::to_owned),
             ..CallContext::default()
         }

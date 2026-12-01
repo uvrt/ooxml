@@ -120,6 +120,9 @@ class FolderCatalogue:
         else:
             path = Path(index)
             path = path if path.is_absolute() else self.folder / path
+        #: The index file read (a Rust host reads the same folder and index again: a format
+        #: library hands both to it).
+        self.index = path
         text = path.read_text(encoding="utf-8-sig")
         rows = _json_rows(text, path) if path.suffix.lower() == ".json" else _csv_rows(text, path)
         self._assets: dict[str, tuple[Asset, str]] = {}

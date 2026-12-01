@@ -87,21 +87,32 @@ fn reply(
     }
 }
 
+/// `ref` (when given) naming the drawing an insert made (docx-agent's `remember`).
+pub(super) fn name_drawing(result: &mut ToolResult<Value>, args: &WordDrawings, id: &str) {
+    if let (Some(name), ooxml_tools::Outcome::Done(done)) =
+        (args.reference.as_ref().filter(|n| !n.is_empty()), &mut result.outcome)
+    {
+        if !id.is_empty() {
+            done.refs.push((name.clone(), id.to_owned()));
+        }
+    }
+}
+
 fn run(args: &WordDrawings, editing: &Editing<'_>, list: &TryCall) -> Result<ToolResult<Value>, ToolError> {
     match args.action {
         DrawingAction::List => listed(editing, list),
         DrawingAction::InsertPicture => super::drawings_picture::insert_picture(args, editing, list),
         DrawingAction::InsertTextBox | DrawingAction::InsertShape => {
-            if args.reference.is_some() {
-                return Ok(not_supported("word_drawings ref", list));
-            }
             let said = |out: &DrawingEdited| Said {
                 summary: format!("Inserted {}", out.id),
                 data: Some(json!({"id": out.id})),
                 renames: true,
             };
             let done = run_planned(editing, shape_plan(args, editing, list))?;
-            Ok(reply(done.map(|d| d.map(|(out, ())| out)), &said, list))
+            let id = done.as_ref().map(|d| d.out.0.id.clone()).unwrap_or_default();
+            let mut result = reply(done.map(|d| d.map(|(out, ())| out)), &said, list);
+            name_drawing(&mut result, args, &id);
+            Ok(result)
         }
         DrawingAction::Set => set_action(args, editing, list),
         DrawingAction::Move | DrawingAction::Resize | DrawingAction::Float | DrawingAction::Inline => {

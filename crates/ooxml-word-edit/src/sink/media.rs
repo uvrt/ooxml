@@ -2,7 +2,9 @@
 //! ([`EditSink::media`]): a part under `word/media` that holds the same bytes already
 //! reused (ooxml-edit's `find_part_with_bytes`, shared with the copy's parts), else a new `imageN.<ext>` (the lowest number free) with its content type
 //! declared; a relationship to it from the story part (an existing one of the image type
-//! reused).
+//! reused). An SVG picture's original ([`EditSink::svg_media`], docx-agent's `_svg_media`):
+//! the same, reusing only a `.svg` part, behind an ordinary image relationship as Word writes
+//! it.
 //!
 //! Must not: decide a picture's format (the caller names its extension and type), or touch
 //! a story part.
@@ -29,8 +31,29 @@ impl EditSink<'_, '_> {
         bytes: &Arc<[u8]>,
         (extension, content_type): (&str, &str),
     ) -> Result<String> {
+        self.media_part(part, bytes, (extension, content_type), false)
+    }
+
+    /// A relationship from `part` to a media part holding the SVG `bytes` (an existing
+    /// `.svg` part with the same bytes, or a new `imageN.svg`): its id.
+    ///
+    /// # Errors
+    /// When the content types or relationships are not XML.
+    pub(crate) fn svg_media(&mut self, part: &str, bytes: &Arc<[u8]>) -> Result<String> {
+        let kind = ("svg", ooxml_drawingml::svg_picture::SVG_CONTENT_TYPE);
+        self.media_part(part, bytes, kind, true)
+    }
+
+    fn media_part(
+        &mut self,
+        part: &str,
+        bytes: &Arc<[u8]>,
+        (extension, content_type): (&str, &str),
+        svg_only: bool,
+    ) -> Result<String> {
         let package = self.doc().package().clone();
-        let same = crate::new_part::part_with_bytes(&package, bytes, "word/media")?;
+        let same = crate::new_part::part_with_bytes(&package, bytes, "word/media")?
+            .filter(|name| !svg_only || name.ends_with(".svg"));
         let target = match same {
             Some(name) => {
                 // the part reused must still hold those bytes where the edit commits

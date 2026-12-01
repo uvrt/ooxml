@@ -3,7 +3,8 @@
 //! a comment reply that resolves its thread needs, the calls of a changing tool that only
 //! read, a reviewer's main tools ([`host_facts`]); the names a model writes that the host's
 //! reading of names does not settle ([`TOOL_HINTS`]); and the tools withdrawn until the
-//! session has them again ([`WITHDRAWN`]).
+//! session has them again ([`WITHDRAWN`]; `word_find_asset` only where the application
+//! configured no asset catalogue).
 //!
 //! Must not: change a spec or its export (these are the host's facts, not the definitions
 //! the model is sent), or run a tool.

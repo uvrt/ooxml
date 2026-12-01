@@ -4,8 +4,8 @@ format, which :mod:`ooxml_edit.tools.hosted` makes a toolbox's Rust host with
 
 The host lays Word documents out with the font folders and locale of the toolbox (or a
 session's own), its pages drawn by ``render`` with the same folders and the system's fonts;
-the application's settings of the format (``docx_format``: ``min_text_size``, ``typography``)
-are the host's Word format's, which every call reads.
+the application's settings of the format (``docx_format``: ``min_text_size``, ``typography``,
+the asset catalogue's folder and index) are the host's Word format's, which every call reads.
 """
 
 from __future__ import annotations
@@ -33,14 +33,17 @@ def layout_memory() -> int:
 
 class WordHosting:
     """How a toolbox's Rust host holds Word documents, with the application's settings of
-    the format (``min_text_size``: points, or points by kind; ``typography``)."""
+    the format (``min_text_size``: points, or points by kind; ``typography``; ``assets``: the
+    asset catalogue's ``(folder, index)``, which the host reads itself)."""
 
     _catalogue: "tuple[str, ...] | None" = None
     _catalogue_lock = threading.Lock()
 
-    def __init__(self, *, min_text_size: Any = None, typography: bool = True) -> None:
+    def __init__(self, *, min_text_size: Any = None, typography: bool = True,
+                 assets: "tuple[str, str | None] | None" = None) -> None:
         self.min_text_size = min_text_size
         self.typography = bool(typography)
+        self.assets = assets
 
     def make(self, settings: str, pages: Any) -> Any:
         """The Rust host of a toolbox: ``settings`` (JSON text) as :mod:`ooxml_edit.tools.hosted`
@@ -48,7 +51,8 @@ class WordHosting:
         from ooxml_edit.tools.hosted import rust_host
 
         minimum = None if self.min_text_size is None else json.dumps(self.min_text_size)
-        return rust_host(settings, pages=pages, min_text_size=minimum, typography=self.typography)
+        return rust_host(settings, pages=pages, min_text_size=minimum, typography=self.typography,
+                         assets=self.assets)
 
     def pages(self, font_dirs: Any, locale: Any) -> Any:
         """What documents are laid out and drawn with for ``font_dirs`` (``None``:
@@ -94,13 +98,19 @@ class WordHosting:
         return host_held_kinds()
 
     def catalogue(self) -> tuple[str, ...]:
-        """The names of the host's tools (Word's and the session's own)."""
+        """The names of the host's tools (Word's and the session's own; with an asset
+        catalogue, its search tool too)."""
         with WordHosting._catalogue_lock:
             if WordHosting._catalogue is None:
                 from ooxml_edit.tools.hosted import host_tools
 
                 WordHosting._catalogue = host_tools()
-            return WordHosting._catalogue
+            names = WordHosting._catalogue
+        if self.assets is not None:
+            from .objects import FIND_ASSET
+
+            names = (*names, FIND_ASSET)
+        return names
 
 
 #: The format's host with the default settings.

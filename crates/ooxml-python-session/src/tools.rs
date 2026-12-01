@@ -13,11 +13,13 @@ use pyo3::types::PyBytes;
 use serde_json::Value;
 
 /// The tools' definitions for `kind` as JSON text (a list of `ToolSpec` exports): what a
-/// session made now would serve.
+/// session made now would serve; with the application's asset catalogue where `assets`
+/// (`word_drawings`' `asset`, and `word_find_asset` last).
 #[pyfunction]
-pub fn tool_specs(py: Python<'_>, kind: &str) -> PyResult<String> {
+#[pyo3(signature = (kind, *, assets = false))]
+pub fn tool_specs(py: Python<'_>, kind: &str, assets: bool) -> PyResult<String> {
     let kind = kind_of(kind)?;
-    Ok(py.detach(|| compact(&Value::Array(ooxml_session_word::registry().export(kind)))))
+    Ok(py.detach(|| compact(&Value::Array(ooxml_session_word::exports(kind, assets)))))
 }
 
 /// A new blank document's package (`ooxml_tools_word::new_document::Blank`), as bytes:

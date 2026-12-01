@@ -23,6 +23,7 @@ mod markdown_like;
 mod moved_cells;
 mod no_head;
 mod objects;
+mod pictures;
 mod reads;
 mod relayout_report;
 mod replace_keeps;

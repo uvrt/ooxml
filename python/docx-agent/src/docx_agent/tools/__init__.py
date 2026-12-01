@@ -139,8 +139,15 @@ def docx_format(*, min_text_size: "float | dict[str, float] | None" = None, asse
         toolbox = Toolbox(TOOLS, formats=[docx_format(min_text_size=10)], groups=GROUPS)
         docx_format(min_text_size={"body": 10, "table": 9, "footnote": 8, "caption": 9})
 
-    ``assets``: an asset catalogue is not supported yet (refused, ``ValueError``): give a
-    picture to ``word_drawings`` as an image blob.
+    ``assets``: the application's asset catalogue -- brand icons, logos -- as a folder and its
+    index (``index.json`` or ``index.csv`` in it; :class:`ooxml_edit.tools.FolderCatalogue`'s
+    format), given as the folder's path or as a ``FolderCatalogue`` (its folder and index are
+    read again by the Rust host, which reads the catalogue itself; any other object is refused,
+    ``ValueError``).  With one the toolbox offers ``word_find_asset`` (deferred, in
+    ``word_objects``: ids, names and keywords by words) and ``word_drawings`` ``insert_picture``
+    takes ``asset``, an id, in place of ``image``; without one neither is sent::
+
+        toolbox = Toolbox(TOOLS, formats=[docx_format(assets="brand-icons")], groups=GROUPS)
 
     ``typography`` (round 35, R21; default on): the text a call writes gets the spacing
     Word's proofing of its language expects around ``: ; ! ?`` and guillemets -- in French,
@@ -150,13 +157,41 @@ def docx_format(*, min_text_size: "float | dict[str, float] | None" = None, asse
 
         toolbox = Toolbox(TOOLS, formats=[docx_format(typography=False)], groups=GROUPS)
     """
-    if assets is not None:
-        raise ValueError("an asset catalogue is not supported yet: give word_drawings a picture as an image blob")
     from .hosting import WordHosting
 
     minimums = _minimums(min_text_size)
-    host = WordHosting(min_text_size=minimums, typography=bool(typography))
-    return dataclasses.replace(FORMAT, host=host)
+    catalogue = None if assets is None else _catalogue_of(assets)
+    host = WordHosting(min_text_size=minimums, typography=bool(typography), assets=catalogue)
+    tools = () if catalogue is None else _asset_tools()
+    return dataclasses.replace(FORMAT, host=host, tools=tools)
+
+
+def _catalogue_of(assets: Any) -> "tuple[str, str | None]":
+    """``(folder, index)`` of the catalogue ``assets`` names: a folder's path, or an
+    ``ooxml_edit`` ``FolderCatalogue``'s folder and index; a ``ValueError`` for anything else."""
+    import os
+
+    from ooxml_edit.tools.assets import FolderCatalogue
+
+    if isinstance(assets, FolderCatalogue):
+        return str(assets.folder), str(assets.index)
+    if isinstance(assets, (str, os.PathLike)):
+        return os.fspath(assets), None
+    raise ValueError(f"assets is a folder with its index (index.json or index.csv), as a path or an "
+                     f"ooxml_edit FolderCatalogue; not {type(assets).__name__}: the Rust host reads the "
+                     "catalogue itself and calls no application object")
+
+
+def _asset_tools() -> tuple[Any, ...]:
+    """``word_drawings`` taking ``asset``, and ``word_find_asset``: the tools an asset catalogue
+    adds or changes (:attr:`~ooxml_edit.tools.DocumentFormat.tools`)."""
+    from ooxml_edit.tools.hosted import tool_specs
+
+    from .objects import FIND_ASSET
+
+    specs = {spec["name"]: spec for spec in tool_specs(KIND, assets=True)}
+    return (dataclasses.replace(tool_of(specs["word_drawings"], KIND), **HOST.get("word_drawings", {})),
+            tool_of(specs[FIND_ASSET], KIND))
 
 
 __all__ = ["CORE_TOOLS", "FORMAT", "GROUPS", "PROMPT", "TOOLS", "TemplateOpened", "WORD_TOOLS", "block_of",

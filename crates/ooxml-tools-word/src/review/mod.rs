@@ -60,6 +60,9 @@ pub struct Editing<'a> {
     /// The session's blobs, where the host hands them over (`word_drawings`' pictures);
     /// `None`: a call that reads one is refused as not supported, with the way out.
     pub blobs: Option<&'a dyn crate::Blobs>,
+    /// What a call placing a picture reads beside the blobs (`word_drawings`' assets and
+    /// SVG fallbacks); empty: none.
+    pub pictures: crate::PictureInputs<'a>,
     /// The values the host wrote into the call's arguments for references (`{{d:...}}`),
     /// which the call keeps on the paragraphs they went into; empty: none.
     pub written: &'a [crate::Written],
@@ -111,6 +114,7 @@ impl<'a> Editing<'a> {
             layout_limit: None,
             others: crate::Others::default(),
             blobs: None,
+            pictures: crate::PictureInputs::default(),
             written: &[],
             rows_written: None,
             made_by: None,
@@ -179,6 +183,13 @@ impl<'a> Editing<'a> {
     #[must_use]
     pub fn with_blobs(mut self, blobs: Option<&'a dyn crate::Blobs>) -> Self {
         self.blobs = blobs;
+        self
+    }
+
+    /// What a call placing a picture reads beside the blobs, where the host hands it.
+    #[must_use]
+    pub fn with_pictures(mut self, pictures: crate::PictureInputs<'a>) -> Self {
+        self.pictures = pictures;
         self
     }
 

@@ -88,3 +88,22 @@ pub fn formats(pages: Option<SessionPages>) -> Vec<Arc<dyn Format>> {
 pub fn registry() -> Registry {
     Registry::of(&formats(None))
 }
+
+/// The definitions a session of [`formats`] serves for `kind` (as [`Registry::export`]),
+/// with the application's asset catalogue where `assets` (`word_drawings` taking `asset`,
+/// and the catalogue's search tool, `word_find_asset`, after the others).
+#[must_use]
+pub fn exports(kind: ooxml_session::DocKind, assets: bool) -> Vec<serde_json::Value> {
+    let word = WordFormat {
+        assets,
+        ..WordFormat::default()
+    };
+    let formats: Vec<Arc<dyn Format>> = vec![Arc::new(word.clone())];
+    let mut out = Registry::of(&formats).export(kind);
+    if kind == ooxml_session::DocKind::Docx {
+        if let Some(search) = word.asset_search() {
+            out.push(search.spec().export(Some(&[kind.as_str()])));
+        }
+    }
+    out
+}
