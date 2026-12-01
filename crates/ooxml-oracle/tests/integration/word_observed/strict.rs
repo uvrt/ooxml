@@ -5,9 +5,11 @@
 //! universal measures strict writes (`35.40pt`) as Word reads them:
 //!
 //! - `a_strict_document_lays_out_as_its_transitional_twin`: every glyph the layout draws of
-//!   the strict twin, where it draws it on the transitional one, as far as the views carry
-//!   the reading ([`READ_GAPS`]: strict forms the readers not yet ported onto the views
-//!   would read otherwise, which this document does not hold);
+//!   the strict twin, where it draws it on the transitional one (the strict forms this
+//!   document does not hold -- measures in run sizes, DrawingML coordinates, percentages in
+//!   text scales -- are held to Word by `strict-sizes-word.json` and
+//!   `strict-drawings-word.json` in the readers' own tests);
+//! - `a_strict_document_places_the_pictures_and_drawings_its_transitional_twin_does`;
 //! - `the_strict_twin_agrees_with_word_as_the_transitional_one_does` (end gate): the
 //!   layout's lines held to Word's of each twin (as `baselines` holds them), the strict one
 //!   agreeing as far as the transitional one does.
@@ -16,25 +18,6 @@ use super::glyphs::{laid_glyphs, Glyph};
 use super::lines::text_lines;
 use super::{lay_out, probe, Scored};
 use serde_json::Value;
-
-/// What the readers not ported onto the views yet (`read/`, the props reader: RD2 and PJ)
-/// may read of a strict document otherwise than of its transitional twin -- strict forms
-/// this probe's document does not hold, so this test cannot see them: each the values and
-/// why.
-pub const READ_GAPS: &[(&str, &str)] = &[
-    (
-        "half-point sizes (`w:sz`, `w:kern`, `w:position`)",
-        "strict allows a universal measure (`11pt`); the run reader reads an integer (Word writes integers)",
-    ),
-    (
-        "DrawingML coordinates (`a:off`, `a:ext`, `wp:posOffset`)",
-        "strict allows a universal measure for an EMU coordinate; the drawing readers read integers",
-    ),
-    (
-        "percentages other than widths (`w:shd` patterns, `w:w` text scale)",
-        "strict writes `50%` where transitional writes fiftieths or a number",
-    ),
-];
 
 fn glyphs(name: &str) -> Vec<Glyph> {
     laid_glyphs(&lay_out(name, probe("make_strict_probe", name.trim_end_matches(".docx"))).pages)
@@ -62,12 +45,44 @@ fn a_strict_document_lays_out_as_its_transitional_twin() {
     let first = strict.iter().zip(&transitional).position(|(a, b)| a != b);
     assert!(
         first.is_none() && strict.len() == transitional.len(),
-        "{} glyphs against {}; first apart at {first:?}: {:?} against {:?} (a strict form read otherwise? {READ_GAPS:?})",
+        "{} glyphs against {}; first apart at {first:?}: {:?} against {:?}",
         strict.len(),
         transitional.len(),
         first.and_then(|k| strict.get(k)),
         first.and_then(|k| transitional.get(k)),
     );
+}
+
+/// Every picture and drawing the layout places on each page, where and how large: a picture
+/// by its relationship.
+fn placed(name: &str) -> Vec<String> {
+    let laid = lay_out(name, probe("make_strict_probe", name.trim_end_matches(".docx")));
+    let mut out = Vec::new();
+    for (page, paint) in laid.pages.iter().enumerate() {
+        for p in &paint.pictures {
+            out.push(format!(
+                "{page} picture {:?} {:?} {:?} {:?} {:?}",
+                p.relationship, p.x, p.y, p.width, p.height
+            ));
+        }
+        for d in &paint.drawings {
+            out.push(format!(
+                "{page} drawing {} {:?} {:?} {:?} {:?}",
+                d.inline, d.x, d.y, d.width, d.height
+            ));
+        }
+    }
+    out
+}
+
+#[test]
+fn a_strict_document_places_the_pictures_and_drawings_its_transitional_twin_does() {
+    // a strict picture names its part in strict's relationships namespace, and a strict text
+    // box is `wp:wsp` holding `wne:txbxContent` (strict-drawings-word.json); before PJ2c the
+    // strict twin's inline picture was read without its relationship and not placed
+    let transitional = placed("transitional.docx");
+    assert!(transitional.iter().any(|p| p.contains(" picture Some(")));
+    assert_eq!(placed("strict.docx"), transitional);
 }
 
 #[test]

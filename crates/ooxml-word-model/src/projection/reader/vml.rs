@@ -8,20 +8,26 @@
 //! read from (`Graphic.source`) for its painter, which reads its paint ([`vml_shape`],
 //! [`style_of`], [`length_emu`], [`preset_of`]).
 //!
+//! Names are matched in exactly their namespaces: VML's (`v:`), Word's VML wrapping
+//! (`w10:wrap`), the run's object in WordprocessingML ([`Ns::W`]) and relationships ([`Ns::R`]).
+//!
 //! Must not: read how a shape is painted (fill, stroke, a text path's font and colour: its
 //! painter's).
 
-use super::Reader;
+use super::drawing::text_box_content;
 use crate::docx::fields::layout::Fields;
 use crate::model::{Anchor, AnchorPosition, BodyValue, Graphic, InlineObject};
+use crate::projection::reader::Reader;
 use crate::value::{text, Text};
-use crate::xmlread::{attr, child, elements, local, py_int};
+use crate::xmlread::{attr_in, child_in, py_int, Ns};
 use ooxml_xml::Element;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-const VML: &str = "urn:schemas-microsoft-com:vml";
-const R: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+/// VML (`v:`).
+const VML: Ns = Ns::only("urn:schemas-microsoft-com:vml");
+/// Word's VML additions (`w10:`): a shape's wrapping.
+const W10: Ns = Ns::only("urn:schemas-microsoft-com:office:word");
 const SHAPES: &[&str] = &[
     "shape",
     "rect",
@@ -47,7 +53,7 @@ pub(crate) enum Vml {
 /// A VML `style`'s declarations by lower-cased property.
 pub fn style_of(element: &Element) -> BTreeMap<String, String> {
     let mut out = BTreeMap::new();
-    for declaration in attr(element, "style").unwrap_or("").split(';') {
+    for declaration in attr_in(element, None, "style").unwrap_or("").split(';') {
         let (name, value) = declaration.split_once(':').unwrap_or((declaration, ""));
         let (name, value) = (name.trim(), value.trim());
         if !name.is_empty() && !value.is_empty() {
@@ -109,39 +115,44 @@ fn rotation(style: &BTreeMap<String, String>) -> i64 {
 /// its Fallback where they do not understand its Choice) draws -- `v:shape`, `v:rect`, ...;
 /// a `v:shapetype` only defines one -- and its path from the object (`v:shape[1]`).
 pub fn vml_shape(node: &Element) -> Option<(&Element, String)> {
-    match local(node) {
-        "AlternateContent" => {
-            let branch = crate::mc::chosen(node)?;
-            let inner = elements(branch).find(|c| matches!(local(c), "pict" | "object"))?;
-            let (shape, path) = vml_shape(inner)?;
-            Some((shape, format!("mc:{}/w:{}[1]/{path}", local(branch), local(inner))))
-        }
-        "pict" | "object" => {
-            let mut counts: BTreeMap<&str, usize> = BTreeMap::new();
-            for element in elements(node) {
-                let l = local(element);
-                let count = counts.entry(l).or_insert(0);
-                *count += 1;
-                if element.name().namespace() == Some(VML) && SHAPES.contains(&l) {
-                    return Some((element, format!("v:{l}[{count}]")));
-                }
-            }
-            None
-        }
-        _ => None,
+    if crate::mc::is_alternate(node) {
+        let branch = crate::mc::chosen(node)?;
+        let inner = branch
+            .child_elements()
+            .find(|c| Ns::W.named(c, "pict") || Ns::W.named(c, "object"))?;
+        let (shape, path) = vml_shape(inner)?;
+        return Some((
+            shape,
+            format!("mc:{}/w:{}[1]/{path}", branch.name().local(), inner.name().local()),
+        ));
     }
+    if !(Ns::W.named(node, "pict") || Ns::W.named(node, "object")) {
+        return None;
+    }
+    let mut counts: BTreeMap<&str, usize> = BTreeMap::new();
+    for element in node.child_elements() {
+        let l = element.name().local();
+        let count = counts.entry(l).or_insert(0);
+        *count += 1;
+        if VML.holds(element.name().namespace()) && SHAPES.contains(&l) {
+            return Some((element, format!("v:{l}[{count}]")));
+        }
+    }
+    None
 }
 
 /// The DrawingML preset a VML shape draws as (`v:rect`, `v:roundrect`, `v:oval`, or the
 /// shape type Word writes for one), `None` for another.
 pub fn preset_of(shape: &Element) -> Option<&'static str> {
-    match local(shape) {
-        "rect" => return Some("rect"),
-        "roundrect" => return Some("roundRect"),
-        "oval" => return Some("ellipse"),
-        _ => {}
+    if VML.holds(shape.name().namespace()) {
+        match shape.name().local() {
+            "rect" => return Some("rect"),
+            "roundrect" => return Some("roundRect"),
+            "oval" => return Some("ellipse"),
+            _ => {}
+        }
     }
-    match attr(shape, "type").unwrap_or("").trim_start_matches('#') {
+    match attr_in(shape, None, "type").unwrap_or("").trim_start_matches('#') {
         "_x0000_t1" | "_x0000_t202" => Some("rect"),
         "_x0000_t2" => Some("roundRect"),
         "_x0000_t3" => Some("ellipse"),
@@ -151,8 +162,8 @@ pub fn preset_of(shape: &Element) -> Option<&'static str> {
 
 impl Reader<'_> {
     fn vml_shape_graphic(&self, shape: &Element, path: &str, base: Graphic, fields: &mut Fields) -> Graphic {
-        let boxed = child(shape, "textbox");
-        let Some(content) = boxed.and_then(|b| child(b, "txbxContent")) else {
+        let boxed = child_in(shape, VML, "textbox");
+        let Some(content) = boxed.and_then(text_box_content) else {
             return Graphic {
                 kind: text("shape"),
                 ..base
@@ -160,7 +171,7 @@ impl Reader<'_> {
         };
         let blocks = self.text_box_story(content, &format!("{path}/v:textbox/w:txbxContent"), fields);
         let stated: Vec<Option<i64>> = boxed
-            .and_then(|b| attr(b, "inset"))
+            .and_then(|b| attr_in(b, None, "inset"))
             .unwrap_or("")
             .split(',')
             .map(|p| length_emu(Some(p)))
@@ -193,11 +204,10 @@ impl Reader<'_> {
             source: Some(holder.clone()),
             ..Graphic::default()
         };
-        if let Some(image) = child(shape, "imagedata") {
-            let id = image
-                .attribute(Some(R), "id")
+        if let Some(image) = child_in(shape, VML, "imagedata") {
+            let id = attr_in(image, Some(Ns::R), "id")
                 .filter(|i| !i.is_empty())
-                .or_else(|| attr(image, "id"));
+                .or_else(|| attr_in(image, None, "id"));
             if let Some(id) = id.filter(|i| !i.is_empty()) {
                 return Graphic {
                     kind: text("picture"),
@@ -207,7 +217,8 @@ impl Reader<'_> {
                 };
             }
         }
-        let textpath = child(shape, "textpath").filter(|t| attr(t, "string").is_some_and(|s| !s.is_empty()));
+        let textpath =
+            child_in(shape, VML, "textpath").filter(|t| attr_in(t, None, "string").is_some_and(|s| !s.is_empty()));
         if preset_of(shape).is_some() && textpath.is_none() {
             return self.vml_shape_graphic(shape, path, base, fields);
         }
@@ -219,7 +230,7 @@ impl Reader<'_> {
         }
         Graphic {
             kind: text("other"),
-            uri: Some(text(&format!("vml:{}", local(shape)))),
+            uri: Some(text(&format!("vml:{}", shape.name().local()))),
             path: text(path),
             ..Graphic::default()
         }
@@ -301,9 +312,8 @@ fn position(style: &BTreeMap<String, String>, horizontal: bool) -> AnchorPositio
 }
 
 fn anchor(shape: &Element, style: &BTreeMap<String, String>, extent: (i64, i64), graphic: Graphic) -> Anchor {
-    let wrap_type = elements(shape)
-        .find(|c| local(c) == "wrap")
-        .and_then(|w| attr(w, "type"))
+    let wrap_type = child_in(shape, W10, "wrap")
+        .and_then(|w| attr_in(w, None, "type"))
         .filter(|t| !t.is_empty());
     let wrap = match wrap_type.unwrap_or("none") {
         "square" => "wrapSquare",
@@ -323,7 +333,7 @@ fn anchor(shape: &Element, style: &BTreeMap<String, String>, extent: (i64, i64),
         allow_overlap: true,
         layout_in_cell: true,
         graphic: Some(Arc::new(graphic)),
-        identifier: attr(shape, "id").map(text),
+        identifier: attr_in(shape, None, "id").map(text),
         vml: true,
         ..Anchor::default()
     }

@@ -1,5 +1,5 @@
 //! Owns: finding again the element a layout path names (docx2svg's `paths.resolve_path`):
-//! the paths [`super::Steps`] and the run, drawing and text-box readers write for what the
+//! the paths `crate::projection::reader::Steps` and the run, drawing and text-box readers write for what the
 //! layout draws -- a paragraph's `w:body/w:tbl[1]/w:tr[2]/w:tc[1]/w:p[1]`, a text box's
 //! `.../w:r[1]/wp:inline[1]/wps:txbx/w:txbxContent/w:p[1]`, a note's
 //! `w:footnote[@w:id=2]/w:p[1]` -- with the element's place (child indexes from the root,
@@ -20,9 +20,9 @@
 //!
 //! Must not: change the tree, or name what a path is drawn for (the part's ids do).
 
-use super::drawing::{drawing_element, object_mark};
-use super::runs::RUN_OBJECTS;
 use crate::ids::PartIds;
+use crate::projection::reader::drawing::{drawing_element, object_mark};
+use crate::projection::reader::runs::RUN_OBJECTS;
 use crate::xmlread::{attr, child, local};
 use ooxml_xml::{Element, Node};
 use std::sync::Arc;
@@ -347,7 +347,7 @@ pub fn text_box_path(paragraph: &Element, below: &[u32]) -> Option<String> {
     // a VML object: its own steps, its shape's, then the text box's
     let name = local(object);
     let prefix = if name == "AlternateContent" { "mc" } else { "w" };
-    let (shape, inner) = super::vml::vml_shape(object)?;
+    let (shape, inner) = crate::projection::reader::vml::vml_shape(object)?;
     let mut below_shape = at;
     let mut walked = object;
     while !std::ptr::eq(walked, shape) {

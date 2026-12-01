@@ -263,10 +263,26 @@ pub(crate) fn survives(work: &Work, element: Id, outside: &Outside) -> Result<()
 }
 
 /// The blocks of a stretch's parent outside the stretch: whether the last after it is a
-/// table (`None`: none after it), and whether any stands before it.
+/// table (`None`: none after it), and whether any stands before it. `seen` holds the
+/// parent's children these answers rest on (the nearest holding a block before the
+/// stretch, the nearest and the last after it), which [`Outside::read`] reads.
 pub(crate) struct Outside {
     pub(crate) after: Option<bool>,
     pub(crate) before: bool,
+    seen: Vec<usize>,
+}
+
+impl Outside {
+    /// Record that the edit depends on the blocks outside the stretch its decisions looked
+    /// at: whether a block stands after it (Word's move form, a container keeping a final
+    /// paragraph), the last one after it a table, one before it. Another edit removing,
+    /// moving or replacing one of them is then a conflict, never a decision kept from an
+    /// older version (lane fix-move-read).
+    pub(crate) fn read(&self, sink: &mut EditSink<'_, '_>, docx: &Docx, part: &str, parent: &[u32]) {
+        for &k in &self.seen {
+            crate::delete::read_child(sink, docx, part, parent, k);
+        }
+    }
 }
 
 pub(crate) fn outside_blocks(root: &Arc<Element>, parent: &[u32], (from, to): (u32, u32)) -> Outside {
@@ -279,6 +295,7 @@ pub(crate) fn outside_blocks(root: &Arc<Element>, parent: &[u32], (from, to): (u
         return Outside {
             after: None,
             before: false,
+            seen: Vec::new(),
         };
     };
     // the children up to the first block before the stretch, and back from the end to the
@@ -293,9 +310,20 @@ pub(crate) fn outside_blocks(root: &Arc<Element>, parent: &[u32], (from, to): (u
     let count = children.len();
     let (from, to) = ((from as usize).min(count), (to as usize).saturating_add(1).min(count));
     let block_at = |k: usize| children.get(k).and_then(last_block);
-    let before = (0..from).any(|k| block_at(k).is_some());
-    let after = (to..count).rev().find_map(block_at);
-    Outside { after, before }
+    let nearest_before = (0..from).rev().find(|&k| block_at(k).is_some());
+    let nearest_after = (to..count).find(|&k| block_at(k).is_some());
+    let last_after = (to..count).rev().find(|&k| block_at(k).is_some());
+    let seen = [nearest_before, nearest_after, last_after]
+        .into_iter()
+        .flatten()
+        .collect::<std::collections::BTreeSet<usize>>()
+        .into_iter()
+        .collect();
+    Outside {
+        after: last_after.and_then(block_at),
+        before: nearest_before.is_some(),
+        seen,
+    }
 }
 
 /// Whether each direct block of `element` (itself, or what a control or custom XML
@@ -441,6 +469,7 @@ impl MoveBlocks {
     /// `move_block` puts each; `None` when every block is where it would go already.
     fn arrange(
         &self,
+        (sink, docx): (&mut EditSink<'_, '_>, &Docx),
         root: &Arc<Element>,
         part: &str,
         (blocks, ids, anchor): (&[BlockAt], &[String], &BlockAt),
@@ -453,6 +482,7 @@ impl MoveBlocks {
         let (mut work, parent, stretch, nodes) =
             editable_opening(root, &paths, &wanted, Opening::Ends).ok_or_else(path_error)?;
         let outside = outside_blocks(root, &parent, stretch);
+        outside.read(sink, docx, part, &parent);
         let (&target, moving) = nodes.split_last().ok_or_else(path_error)?;
         let after = self.after.is_some();
         let mut changed = false;
@@ -548,7 +578,7 @@ impl MoveBlocks {
             .doc()
             .tree(&part)?
             .ok_or_else(|| EditError::no_part(part.clone()))?;
-        let Some(arranged) = self.arrange(before.root(), &part, (&blocks, &ids, &anchor))? else {
+        let Some(arranged) = self.arrange((sink, &docx), before.root(), &part, (&blocks, &ids, &anchor))? else {
             return Ok(BlocksMoved {
                 id: ids.first().cloned(),
                 changed: false,
