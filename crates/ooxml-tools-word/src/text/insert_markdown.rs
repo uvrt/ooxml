@@ -36,7 +36,8 @@ use crate::written::{self, Written};
 use ooxml_store::Txn;
 use ooxml_tools::{ArgEnum, Outcome as Replied, Refusal, ToolArgs, ToolError, ToolResult, TryCall, WayOut};
 use ooxml_word_edit::{
-    EditError, InsertMarkdown, LevelLook, ListKind, MarkdownInserted, MarkdownOptions, TextKeep, WordDoc, WriteMap,
+    EditError, InsertMarkdown, LevelLook, ListKind, MarkdownInserted, MarkdownOptions, Pictures, TextKeep, WordDoc,
+    WriteMap,
 };
 use ooxml_word_model::address::Place;
 use serde_json::{json, Map, Value};
@@ -267,9 +268,11 @@ fn run(
         result.warnings.splice(0..0, notes.iter().cloned());
         (result, keeps)
     };
+    // the pictures' bytes, read once before the transaction (they do not depend on it)
+    let pictures = super::markdown_pictures::pictures(&markdown, editing, &call)?;
     let done = written::run_keeping(
         editing,
-        &Planned(markdown_plan(args, &markdown, editing, &call)),
+        &Planned(markdown_plan(args, &markdown, &pictures, editing, &call)),
         finish,
     );
     match done {
@@ -285,6 +288,7 @@ fn run(
 fn markdown_plan<'a, 'e: 'a>(
     args: &'a WordInsertMarkdown,
     markdown: &'a str,
+    pictures: &'a Pictures,
     editing: &'a Editing<'e>,
     call: &'a TryCall,
 ) -> impl Fn(&mut Txn<'_, WordDoc>) -> Result<(InsertMarkdown, Vec<String>), ToolError> + 'a {
@@ -337,6 +341,7 @@ fn markdown_plan<'a, 'e: 'a>(
             // docx-agent's tool refuses raw HTML and writes emphasis in its styles
             options: MarkdownOptions {
                 like,
+                pictures: pictures.clone(),
                 ..MarkdownOptions::default()
             },
             policy: editing.policy(),
@@ -433,7 +438,7 @@ fn keep_facts(
 fn unported(args: &WordInsertMarkdown) -> Option<Unported> {
     // (rows a source gives are a table: `super::table_from`)
     if args.source.is_some() || args.blob.is_some() {
-        return Some(Unported::HostData);
+        return Some(Unported::NotHandedOver);
     }
     let samples = || args.like.iter().flatten().filter(|s| !s.is_empty());
     if args.at.contains('$') || samples().any(|s| s.starts_with('$')) {

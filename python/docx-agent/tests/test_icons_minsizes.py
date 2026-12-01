@@ -346,3 +346,28 @@ def test_without_the_setting_nothing_changes():
         # check's own min_size is one number for every kind, as before: no "min" per entry.
         numbered = box.dispatch(session, "check", {"doc": d, "min_size": 30}).data["layout"]["small_text"]
         assert numbered and all("min" not in e for e in numbered)
+
+
+def test_pictures_in_markdown_by_blob_asset_and_as_svg(icons):
+    """R136b: word_insert_markdown places a picture with its text in one call -- an image blob by
+    handle or name (docx-agent 0.1), a catalogue asset (``asset:<id>``) and an SVG (new beyond
+    0.1) -- at its natural size capped to the text width, named by its title or Picture N."""
+    from test_tools_word import png as make_png
+
+    with Toolbox(TOOLS, formats=[docx_format(assets=icons)], groups=GROUPS) as box:
+        session = box.session()
+        d = session.open(word_docs.blank(), "md.docx")
+        logo = session.add_blob(make_png(), "logo.png")
+        session.add_blob(ICON, "icon.svg")
+        made = box.dispatch(session, "word_insert_markdown", {
+            "doc": d, "at": "end",
+            "markdown": f'![Logo]({logo}) and ![Warning](asset:icon/alert-circle "Brand icon") and ![Icon](icon.svg)'})
+        assert made.ok, made.to_json()
+        xml = _parts(session, d)["word/document.xml"].decode()
+        assert xml.count("<asvg:svgBlip") == 2 and 'name="Brand icon" descr="Warning"' in xml
+        assert re.search(r'name="Picture \d+" descr="Logo"', xml)
+        for markdown, said in (("![x](b99)", "no image blob 'b99'"), ("![x](asset:icon/none)", "no asset"),
+                               ("![x](https://example.com/a.png)", "is remote")):
+            refused = box.dispatch(session, "word_insert_markdown", {"doc": d, "at": "end", "markdown": markdown})
+            assert not refused.ok and said in refused.error.message, refused.to_json()
+        assert word_docs.validation(box, session, d)["new"] == []

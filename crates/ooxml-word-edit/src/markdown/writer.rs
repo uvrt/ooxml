@@ -51,6 +51,8 @@ pub(crate) struct Writer<'m> {
     pub(crate) tagged: Vec<super::keep::Tagged>,
     /// The looks list items take, by level ([`super::like`]).
     pub(crate) like: super::like::Levels,
+    /// Whether it wrote a picture (the part then gets the drawings' wp14 namespaces).
+    pub(crate) drew: bool,
 }
 
 impl<'m> Writer<'m> {
@@ -71,6 +73,7 @@ impl<'m> Writer<'m> {
             verbatim: false,
             tagged: Vec::new(),
             like: super::like::Levels::new(&options.like),
+            drew: false,
             options,
         }
     }
@@ -408,10 +411,59 @@ impl<'m> Writer<'m> {
                 work.append(run, br);
                 vec![run]
             }
-            Inline::Image { .. } => return Err(EditError::Unsupported("a picture in Markdown".to_owned())),
+            Inline::Image { alt, src, title, .. } => vec![self.picture(sink, work, alt, src, title.as_deref())?],
             Inline::NoteRef(_) => return Err(EditError::Unsupported("a footnote in Markdown".to_owned())),
             Inline::Critic(_) => Vec::new(),
         })
+    }
+
+    /// A picture in a run of its own (docx-agent's `Writer.picture`): its natural size (an
+    /// SVG's own) capped to the text width, named by its title or "Picture N".
+    fn picture(
+        &mut self,
+        sink: &mut EditSink<'_, '_>,
+        work: &mut Work,
+        alt: &str,
+        src: &str,
+        title: Option<&str>,
+    ) -> Result<Id> {
+        let found = self.options.pictures.0.get(src).cloned();
+        let Some(found) = found else {
+            return Err(EditError::Unsupported("a picture in Markdown".to_owned()));
+        };
+        let natural = match &found.svg {
+            Some(svg) => svg.size,
+            None => crate::drawings::natural_size(&found.image)?,
+        };
+        #[allow(clippy::cast_precision_loss)]
+        let limit = self.text_width(sink)? as f64 / 20.0;
+        let size = if natural.0 > limit {
+            (limit, natural.1 * limit / natural.0)
+        } else {
+            natural
+        };
+        let picture = crate::drawings::Picture {
+            image: &found.image,
+            svg: found.svg.as_ref(),
+            size,
+            alt: Some(alt).filter(|a| !a.is_empty()),
+        };
+        let part = self.part.clone();
+        let root = sink
+            .doc()
+            .tree(&part)?
+            .ok_or_else(|| EditError::no_part(part.clone()))?;
+        let mut scope = root.root().namespaces().to_vec();
+        let title = title.filter(|t| !t.is_empty());
+        let named = |n: u64| title.map_or_else(|| format!("Picture {n}"), str::to_owned);
+        let (_, element) = picture.drawing(sink, &part, named, &mut scope)?;
+        let drawing = work
+            .adopt(&element)
+            .ok_or_else(|| EditError::no_element(part.clone()))?;
+        let run = make(work, "r", &[]);
+        work.append(run, drawing);
+        self.drew = true;
+        Ok(run)
     }
 
     fn run_properties(

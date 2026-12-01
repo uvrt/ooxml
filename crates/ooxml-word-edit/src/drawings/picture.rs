@@ -151,14 +151,69 @@ fn quoted(text: &str) -> String {
 }
 
 /// What the drawing's XML takes.
-struct Frame<'a> {
+pub(crate) struct Frame<'a> {
     rid: &'a str,
     /// The SVG's relationship, for an SVG picture.
     svg_rid: Option<&'a str>,
+    /// Its name (`wp:docPr@name`, `pic:cNvPr@name`).
+    name: String,
+    /// Its text for screen readers (`descr`), where it has some.
+    alt: Option<&'a str>,
     number: u64,
     size: (f64, f64),
     anchor_id: &'a str,
     edit_id: &'a str,
+}
+
+/// A picture's `w:drawing` made in a story part: its bytes a media part, an SVG's original
+/// another, a new drawing number and wp14 ids drawn (docx-agent's `_drawing` with its media),
+/// as `insert_picture` and a Markdown picture write it.
+pub(crate) struct Picture<'a> {
+    /// The bytes drawn: a bitmap, or an SVG's PNG fallback.
+    pub(crate) image: &'a Arc<[u8]>,
+    /// The SVG it is, where it is one.
+    pub(crate) svg: Option<&'a SvgOriginal>,
+    /// Its size in points.
+    pub(crate) size: (f64, f64),
+    /// Its text for screen readers.
+    pub(crate) alt: Option<&'a str>,
+}
+
+impl Picture<'_> {
+    /// The drawing in `part`, named by `name` of its number, its namespaces those `scope`
+    /// does not declare: its number and its element.
+    pub(crate) fn drawing(
+        &self,
+        sink: &mut EditSink<'_, '_>,
+        part: &str,
+        name: impl Fn(u64) -> String,
+        scope: &mut Vec<ooxml_xml::NamespaceDecl>,
+    ) -> Result<(u64, Arc<ooxml_xml::Element>)> {
+        let format = image_format(self.image)?;
+        let rid = sink.media(part, self.image, format)?;
+        let number = sink.draw_drawings(1)?.first().copied().unwrap_or(1);
+        let ids = sink.draw(&format!("{part}\0picture"), 2)?;
+        let svg_rid = match self.svg {
+            Some(svg) => Some(sink.svg_media(part, &svg.data)?),
+            None => None,
+        };
+        let frame = Frame {
+            rid: &rid,
+            svg_rid: svg_rid.as_deref(),
+            name: name(number),
+            alt: self.alt,
+            number,
+            size: self.size,
+            anchor_id: ids.first().map_or("", String::as_str),
+            edit_id: ids.get(1).map_or("", String::as_str),
+        };
+        let parsed = ooxml_xml::parse(xml(&frame).as_bytes(), &Limits::default().xml)
+            .map_err(|e| EditError::Refused(e.to_string()))?;
+        Ok((
+            number,
+            ooxml_word_model::stamp::namespaces::strip_redundant(parsed.root(), scope),
+        ))
+    }
 }
 
 /// Whether `at` names a table cell (docx-agent's `_CELL`: `t:X/c<row>,<column>`).
@@ -205,44 +260,43 @@ fn no_cell(doc: &WordDoc, docx: &ooxml_word_model::docx::Docx, at: &str) -> Opti
     Some(EditError::Address(grid.no_cell(&found.id, row, column)))
 }
 
-impl InsertPicture {
-    /// The `w:drawing` Word writes for an inline picture (docx-agent's `_drawing`).
-    fn xml(&self, frame: &Frame<'_>) -> String {
-        let (cx, cy) = (emu(frame.size.0), emu(frame.size.1));
-        let label = if frame.svg_rid.is_some() { "Graphic" } else { "Picture" };
-        let name = quoted(&format!("{label} {}", frame.number));
-        let blip = match frame.svg_rid {
-            Some(svg) => {
-                let (uri, asvg) = (SVG_BLIP_EXT_URI, ASVG_NS);
-                format!(
-                    "<a:blip xmlns:r=\"{R}\" r:embed=\"{}\"><a:extLst><a:ext uri=\"{uri}\">\
-                     <asvg:svgBlip xmlns:asvg=\"{asvg}\" r:embed=\"{svg}\"/></a:ext></a:extLst></a:blip>",
-                    frame.rid
-                )
-            }
-            None => format!("<a:blip xmlns:r=\"{R}\" r:embed=\"{}\"/>", frame.rid),
-        };
-        let descr = match self.alt_text.as_deref() {
-            Some(alt) if !alt.is_empty() => format!(" descr={}", quoted(alt)),
-            _ => String::new(),
-        };
-        let (number, a, e) = (frame.number, frame.anchor_id, frame.edit_id);
-        format!(
-            "<w:drawing xmlns:w=\"{W}\"><wp:inline xmlns:wp=\"{WP}\" xmlns:wp14=\"{WP14}\" distT=\"0\" distB=\"0\" \
-             distL=\"0\" distR=\"0\" wp14:anchorId=\"{a}\" wp14:editId=\"{e}\">\
-             <wp:extent cx=\"{cx}\" cy=\"{cy}\"/><wp:effectExtent l=\"0\" t=\"0\" r=\"0\" b=\"0\"/>\
-             <wp:docPr id=\"{number}\" name={name}{descr}/>\
-             <wp:cNvGraphicFramePr><a:graphicFrameLocks xmlns:a=\"{A}\" noChangeAspect=\"1\"/></wp:cNvGraphicFramePr>\
-             <a:graphic xmlns:a=\"{A}\"><a:graphicData uri=\"{PIC}\">\
-             <pic:pic xmlns:pic=\"{PIC}\"><pic:nvPicPr><pic:cNvPr id=\"{number}\" name={name}{descr}/>\
-             <pic:cNvPicPr><a:picLocks noChangeAspect=\"1\" noChangeArrowheads=\"1\"/></pic:cNvPicPr></pic:nvPicPr>\
-             <pic:blipFill>{blip}<a:stretch><a:fillRect/></a:stretch></pic:blipFill>\
-             <pic:spPr bwMode=\"auto\"><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"{cx}\" cy=\"{cy}\"/></a:xfrm>\
-             <a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></pic:spPr></pic:pic>\
-             </a:graphicData></a:graphic></wp:inline></w:drawing>"
-        )
-    }
+/// The `w:drawing` Word writes for an inline picture (docx-agent's `_drawing`).
+fn xml(frame: &Frame<'_>) -> String {
+    let (cx, cy) = (emu(frame.size.0), emu(frame.size.1));
+    let name = quoted(&frame.name);
+    let blip = match frame.svg_rid {
+        Some(svg) => {
+            let (uri, asvg) = (SVG_BLIP_EXT_URI, ASVG_NS);
+            format!(
+                "<a:blip xmlns:r=\"{R}\" r:embed=\"{}\"><a:extLst><a:ext uri=\"{uri}\">\
+                 <asvg:svgBlip xmlns:asvg=\"{asvg}\" r:embed=\"{svg}\"/></a:ext></a:extLst></a:blip>",
+                frame.rid
+            )
+        }
+        None => format!("<a:blip xmlns:r=\"{R}\" r:embed=\"{}\"/>", frame.rid),
+    };
+    let descr = match frame.alt {
+        Some(alt) if !alt.is_empty() => format!(" descr={}", quoted(alt)),
+        _ => String::new(),
+    };
+    let (number, a, e) = (frame.number, frame.anchor_id, frame.edit_id);
+    format!(
+        "<w:drawing xmlns:w=\"{W}\"><wp:inline xmlns:wp=\"{WP}\" xmlns:wp14=\"{WP14}\" distT=\"0\" distB=\"0\" \
+         distL=\"0\" distR=\"0\" wp14:anchorId=\"{a}\" wp14:editId=\"{e}\">\
+         <wp:extent cx=\"{cx}\" cy=\"{cy}\"/><wp:effectExtent l=\"0\" t=\"0\" r=\"0\" b=\"0\"/>\
+         <wp:docPr id=\"{number}\" name={name}{descr}/>\
+         <wp:cNvGraphicFramePr><a:graphicFrameLocks xmlns:a=\"{A}\" noChangeAspect=\"1\"/></wp:cNvGraphicFramePr>\
+         <a:graphic xmlns:a=\"{A}\"><a:graphicData uri=\"{PIC}\">\
+         <pic:pic xmlns:pic=\"{PIC}\"><pic:nvPicPr><pic:cNvPr id=\"{number}\" name={name}{descr}/>\
+         <pic:cNvPicPr><a:picLocks noChangeAspect=\"1\" noChangeArrowheads=\"1\"/></pic:cNvPicPr></pic:nvPicPr>\
+         <pic:blipFill>{blip}<a:stretch><a:fillRect/></a:stretch></pic:blipFill>\
+         <pic:spPr bwMode=\"auto\"><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"{cx}\" cy=\"{cy}\"/></a:xfrm>\
+         <a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></pic:spPr></pic:pic>\
+         </a:graphicData></a:graphic></wp:inline></w:drawing>"
+    )
+}
 
+impl InsertPicture {
     /// Its size in points: the SVG's own or the picture's natural one, or `width` keeping
     /// the aspect ratio.
     fn size(&self) -> Result<(f64, f64)> {
@@ -257,35 +311,24 @@ impl InsertPicture {
 
     fn edit(&self, sink: &mut EditSink<'_, '_>) -> Result<DrawingEdited> {
         let size = self.size()?;
-        let format = image_format(&self.image)?;
         let docx = sink.docx()?;
         let place = place(sink.doc(), &docx, &self.at)?;
         let found = crate::set_text::find(sink.doc(), &docx, &place.id)?;
         let part = found.part.clone();
-        let rid = sink.media(&part, &self.image, format)?;
-        let number = sink.draw_drawings(1)?.first().copied().unwrap_or(1);
-        let ids = sink.draw(&format!("{part}\0picture"), 2)?;
-        let svg_rid = match &self.svg {
-            Some(svg) => Some(sink.svg_media(&part, &svg.data)?),
-            None => None,
-        };
-        let frame = Frame {
-            rid: &rid,
-            svg_rid: svg_rid.as_deref(),
-            number,
+        let label = if self.svg.is_some() { "Graphic" } else { "Picture" };
+        let picture = Picture {
+            image: &self.image,
+            svg: self.svg.as_ref(),
             size,
-            anchor_id: ids.first().map_or("", String::as_str),
-            edit_id: ids.get(1).map_or("", String::as_str),
+            alt: self.alt_text.as_deref(),
         };
-        let parsed = ooxml_xml::parse(self.xml(&frame).as_bytes(), &Limits::default().xml)
-            .map_err(|e| EditError::Refused(e.to_string()))?;
         let tree = sink
             .doc()
             .tree(&part)?
             .ok_or_else(|| EditError::no_part(part.clone()))?;
         let mut scope = scope_above(tree.root(), &found.path);
         scope.extend_from_slice(found.element.namespaces());
-        let drawing = ooxml_word_model::stamp::namespaces::strip_redundant(parsed.root(), &mut scope);
+        let (number, drawing) = picture.drawing(sink, &part, |n| format!("{label} {n}"), &mut scope)?;
         let at = InParagraph {
             part: part.clone(),
             path: found.path.clone(),

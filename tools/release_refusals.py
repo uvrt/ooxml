@@ -44,8 +44,7 @@ READER: dict[str, str | None] = {
         "`word_delete` of a picture (a `d:` target) or of a heading alone (an `h:` target without a range)",
     "word_insert_markdown *":
         "`word_insert_markdown` with `like` naming a table (its frame for new tables)",
-    "a picture in Markdown":
-        "A picture in Markdown given to `word_insert_markdown`",
+    "a picture in Markdown": None,  # served (R136b): a blob, a data URI, a catalogue asset, an SVG
     "a footnote in Markdown":
         "A footnote in Markdown given to `word_insert_markdown`",
     "* into an empty container": None,

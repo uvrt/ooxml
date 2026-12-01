@@ -63,8 +63,6 @@ DEFERRED: dict[str, str] = {
         "a footnote in Markdown",
     "test_typography.py::test_every_writing_tool_spaces_what_it_writes":
         "a footnote in Markdown",
-    "test_tools_word.py::test_insert_markdown_from_a_blob_with_an_image_blob":
-        "a picture in Markdown",
     "test_provenance.py::test_a_chart_from_a_source_is_keyed_by_its_drawing_id":
         "edit_chart add from",
     "test_tables_from_data.py::test_a_chart_from_a_date_column_and_set_values_matched_either_way[None-en-US]":

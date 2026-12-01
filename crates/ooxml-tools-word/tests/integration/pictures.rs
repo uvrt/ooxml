@@ -13,7 +13,10 @@ use ooxml_store::{Caller, StoreConfig};
 use ooxml_tools::assets::{Asset, Assets, Fetched};
 use ooxml_tools::blobs::Kept;
 use ooxml_tools::{Refusal, ToolArgs, ToolError, ToolResult, TryCall, WayOut};
-use ooxml_tools_word::{word_drawings, Blob, BlobList, CallEditor, Editing, PictureInputs, WordDrawings};
+use ooxml_tools_word::{
+    word_drawings, word_insert_markdown, Blob, BlobList, CallEditor, Editing, PictureInputs, WordDrawings,
+    WordInsertMarkdown,
+};
 use ooxml_word_edit::Editor;
 use ooxml_word_model::WordPackage;
 use serde_json::{json, Value};
@@ -193,4 +196,118 @@ fn a_catalogue_asset_by_its_id() {
         reply(&without[0])["error"]["details"]["not_supported"],
         "word_drawings insert_picture asset without the application's catalogue"
     );
+}
+
+/// Each Markdown text in turn through `word_insert_markdown` at the fixture's end, with the
+/// session's blobs (`b1` the SVG icon, `b2` a 3000 px wide PNG, `b3` text) and the icon
+/// catalogue: the results and the main part as left.
+fn markdown(texts: &[&str]) -> (Vec<ToolResult<Value>>, String) {
+    let package = Package::open(Arc::from(FIXTURE), &Limits::default()).unwrap();
+    let editor = Editor::open(
+        package.clone(),
+        StoreConfig::default(),
+        Arc::new(Still),
+        Arc::new(Unlimited),
+    )
+    .unwrap();
+    let opened = editor.store().snapshot().doc().clone();
+    let caller = Caller::anonymous();
+    let mut wide = b"\x89PNG\r\n\x1a\n".to_vec();
+    wide.extend_from_slice(&13u32.to_be_bytes());
+    wide.extend_from_slice(b"IHDR");
+    wide.extend_from_slice(&3000u32.to_be_bytes());
+    wide.extend_from_slice(&1000u32.to_be_bytes());
+    wide.extend_from_slice(&[8, 2, 0, 0, 0, 0, 0, 0, 0]);
+    let blob = |handle: &str, name: &str, mime: &str, data: &[u8]| Blob {
+        handle: handle.to_owned(),
+        name: name.to_owned(),
+        mime: mime.to_owned(),
+        data: Arc::from(data),
+    };
+    let blobs = BlobList(vec![
+        blob("b1", "icon.svg", "image/svg+xml", ICON),
+        blob("b2", "wide.png", "image/png", &wide),
+        blob("b3", "notes.txt", "text/plain", b"words"),
+    ]);
+    let kept = Counted::default();
+    let call_editor = CallEditor::new(&editor);
+    let pictures = PictureInputs {
+        assets: Some(&Icons as &dyn Assets),
+        kept: Some(&kept),
+        fonts: None,
+    };
+    let mut results = Vec::new();
+    for text in texts {
+        let editing = Editing::new(&call_editor, &caller, &opened, "d1", &Never, "2026-11-17T10:00:00Z")
+            .with_blobs(Some(&blobs))
+            .with_pictures(pictures);
+        let (args, _) =
+            WordInsertMarkdown::accept(json!({"doc": "d1", "at": "end", "markdown": text}), Some("docx")).unwrap();
+        results.push(word_insert_markdown(&args, &editing));
+    }
+    let head = editor.store().snapshot().doc().package().clone();
+    (results, text(&head, "word/document.xml"))
+}
+
+#[test]
+fn pictures_in_markdown_from_blobs_assets_and_data() {
+    let (results, xml) = markdown(&[
+        "An icon ![Alert](b1 \"Brand icon\") here.",
+        "![Wide](wide.png)",
+        "![](asset:icon/alert-circle)",
+        "![Dot](data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7)",
+    ]);
+    for result in &results {
+        assert!(!result.is_error(), "{}", reply(result));
+    }
+    assert!(
+        xml.contains("name=\"Brand icon\" descr=\"Alert\""),
+        "the title names it: {xml}"
+    );
+    let named: Vec<&str> = xml
+        .match_indices("<wp:docPr ")
+        .map(|(at, _)| &xml[at..at + 90])
+        .collect();
+    assert_eq!(xml.matches("<asvg:svgBlip").count(), 2, "two SVGs: {named:?}");
+    assert!(xml.contains("descr=\"Dot\""), "a data URI's picture: {named:?}");
+    assert!(
+        xml.contains("<wp:extent cx=\"228600\" cy=\"228600\"/>"),
+        "the icon at its own size"
+    );
+    // 3000 px at 96 dpi is 2250 pt: capped to the text width, the height in proportion
+    let cx: Vec<i64> = xml
+        .match_indices("<wp:extent cx=\"")
+        .filter_map(|(at, m)| xml[at + m.len()..].split('"').next()?.parse().ok())
+        .collect();
+    assert!(cx.iter().any(|w| *w < 2250 * 12700 && *w > 3_000_000), "{cx:?}");
+    assert!(xml.contains("name=\"Picture "), "no title: Picture N");
+}
+
+#[test]
+fn a_picture_source_that_cannot_be_read_is_refused_with_the_way_out() {
+    let (results, xml) = markdown(&[
+        "![x](b9)",
+        "![x](b3)",
+        "![x](http://example.com/a.png)",
+        "![x](asset:icon/none)",
+        "![x](data:image/png;base64,abc)",
+    ]);
+    let error = |k: usize| reply(&results[k])["error"].clone();
+    assert_eq!(error(0)["code"], "not_found");
+    assert_eq!(
+        error(0)["message"],
+        "no image blob 'b9': use a blob handle as the image source"
+    );
+    assert_eq!(error(0)["valid_options"], json!(["b1 (icon.svg)", "b2 (wide.png)"]));
+    assert_eq!(error(1)["message"], "b3 is a text/plain blob, not an image");
+    assert_eq!(
+        error(2)["message"],
+        "'http://example.com/a.png' is remote: pass fetch= to read it (nothing is fetched otherwise)"
+    );
+    assert_eq!(error(3)["try_call"]["tool"], "word_find_asset");
+    assert_eq!(
+        error(4)["message"],
+        "'data:image/png;base64,abc'... is not a readable data URI"
+    );
+    assert!(!xml.contains("<pic:pic"), "nothing written");
 }

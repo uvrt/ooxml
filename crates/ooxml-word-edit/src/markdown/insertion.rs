@@ -173,6 +173,9 @@ pub(crate) fn insert(
     let written_tables = table_ids(work, &writer);
     crate::placing::commit(sink, &stretch, &place, &stamped.0, &wrote, false)?;
     let cell_warnings = cell_indents(sink, &part, &written_tables)?;
+    if writer.drew {
+        sink.ensure_w14(&part, true, &[])?;
+    }
     let (created, top) = stamped;
     let kept = said(&stretch.work, kept);
     let per_block: Vec<Vec<String>> = top.iter().map(|id| vec![id.clone()]).collect();
