@@ -3,7 +3,7 @@
 
 use super::memo::{ElementOf, Projections};
 use crate::ids::StoryIx;
-use crate::read::BodyElement;
+use crate::projection::reader::BodyElement;
 use crate::theme::ThemeColours;
 use crate::view::View;
 use ooxml_base::XmlLimits;

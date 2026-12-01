@@ -1,0 +1,134 @@
+{
+ "_about": "A run's w:spacing, w:kern, w:position, w:sz and w:szCs written as universal measures, and what Word saved for each (half-points; twips for w:spacing; null where dropped). Regenerate with crates/ooxml-oracle/word/probes/strict_sizes_probe.py.",
+ "word": "Word 16.106",
+ "cases": [
+  {
+   "written": {
+    "spacing": "1.33pt",
+    "kern": "10.75pt",
+    "position": "-2.3pt",
+    "sz": "10.3pt",
+    "szCs": "9.9pt"
+   },
+   "word": {
+    "spacing": "26",
+    "kern": "21",
+    "position": "-3",
+    "sz": "20",
+    "szCs": "19"
+   }
+  },
+  {
+   "written": {
+    "spacing": "-0.7pt",
+    "kern": "1pc",
+    "position": "2.3pt",
+    "sz": "11pt",
+    "szCs": "0.5cm"
+   },
+   "word": {
+    "spacing": "14",
+    "kern": "24",
+    "position": "4",
+    "sz": null,
+    "szCs": "28"
+   }
+  },
+  {
+   "written": {
+    "spacing": "0.1in",
+    "kern": "3mm",
+    "position": "-0.1cm",
+    "sz": "0.15in",
+    "szCs": "1.5pi"
+   },
+   "word": {
+    "spacing": "144",
+    "kern": "17",
+    "position": "5",
+    "sz": "21",
+    "szCs": "36"
+   }
+  },
+  {
+   "written": {
+    "spacing": "2.5mm",
+    "kern": "8.99pt",
+    "position": "1.74pt",
+    "sz": "12.74pt",
+    "szCs": "7.2mm"
+   },
+   "word": {
+    "spacing": "141",
+    "kern": "17",
+    "position": "3",
+    "sz": "25",
+    "szCs": "40"
+   }
+  },
+  {
+   "written": {
+    "spacing": "-1.5pt",
+    "kern": "2pt",
+    "position": "-3.25mm",
+    "sz": "9pt",
+    "szCs": "9.25pt"
+   },
+   "word": {
+    "spacing": "-10",
+    "kern": "4",
+    "position": "-15",
+    "sz": "18",
+    "szCs": "18"
+   }
+  },
+  {
+   "written": {
+    "spacing": "-1in",
+    "kern": "4pt",
+    "position": "-1.5pt",
+    "sz": "13pt",
+    "szCs": "13pt"
+   },
+   "word": {
+    "spacing": "-1440",
+    "kern": "8",
+    "position": "-1",
+    "sz": "26",
+    "szCs": "26"
+   }
+  },
+  {
+   "written": {
+    "spacing": "-0.5in",
+    "kern": "6pt",
+    "position": "-2pt",
+    "sz": "14.5pt",
+    "szCs": "0.2in"
+   },
+   "word": {
+    "spacing": "720",
+    "kern": "12",
+    "position": "-4",
+    "sz": "29",
+    "szCs": "28"
+   }
+  },
+  {
+   "written": {
+    "spacing": "-2.75cm",
+    "kern": "0.5pc",
+    "position": "-0.75pc",
+    "sz": "1pc",
+    "szCs": "1.01pc"
+   },
+   "word": {
+    "spacing": "-708",
+    "kern": "12",
+    "position": "18",
+    "sz": "24",
+    "szCs": "24"
+   }
+  }
+ ]
+}

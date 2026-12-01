@@ -11,10 +11,13 @@
 //! style's regions ([`cell_conditions`], measured round 58). Names in exactly their
 //! namespace (`Ns::W`), transitional or strict.
 //!
-//! Must not: read a cell's blocks (its [`CellReader`] does), or resolve a table's
+//! Must not: read a cell's blocks but through the reader ([`Cells`]), or resolve a table's
 //! properties (`crate::resolve::table`).
 
-use super::{merge_heads, own_rows, row_cells, VMerge};
+use super::join::{join, joined};
+use super::{At, Reader};
+use crate::docx::fields::layout::Fields;
+use crate::docx::tables::{merge_heads, own_rows, row_cells, VMerge};
 use crate::ids::BlockKey;
 use crate::model::{Block, Look, Paragraph, Table};
 use crate::props::table_properties;
@@ -27,24 +30,37 @@ use ooxml_xml::Element;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-/// What reads a table's cells' blocks for [`table_blocks`].
-pub(crate) trait CellReader {
-    /// The view the table is read in.
-    fn view(&self) -> View;
-    /// The theme's colours its properties are read with.
-    fn colours(&self) -> &ThemeColours;
-    /// The blocks of `cell`, its place as written `place` (its row among the table's rows,
-    /// its own among the row's cells) and `rel` below the table (child indexes, wrappers
-    /// passed through), its paragraphs in the table style `style`'s regions `conditions`,
-    /// joined as the view joins a container's blocks.
-    fn cell_blocks(
-        &mut self,
-        cell: &Element,
-        place: (u32, u32),
-        rel: &[usize],
-        style: &Text,
-        conditions: &Arc<[Text]>,
-    ) -> Vec<Block>;
+/// How a table's cells are read by [`table_blocks`].
+pub(crate) enum Cells<'r, 'k, 'f> {
+    /// Each cell's blocks read at its place below the table read at `at`, with the fields
+    /// open there, joined as the view joins a container's blocks.
+    Read {
+        /// Where the table is read.
+        at: &'r At<'k>,
+        /// The fields open there.
+        fields: &'f mut Fields,
+    },
+    /// None: the table's structure alone ([`table_shape`]).
+    Structure,
+}
+
+/// The blocks of `cell` (its place as written `place`, `rel` below the table), its
+/// paragraphs in the table style `style`'s regions `conditions`, as `cells` reads them.
+fn cell_blocks(
+    reader: &Reader<'_>,
+    cells: &mut Cells<'_, '_, '_>,
+    cell: &Element,
+    (place, rel): ((u32, u32), &[usize]),
+    style: &Text,
+    conditions: &Arc<[Text]>,
+) -> Vec<Block> {
+    match cells {
+        Cells::Read { at, fields } => {
+            let blocks = reader.block_list(cell, Some((style, conditions)), &at.cell(place, rel), fields);
+            join(reader.view(), blocks)
+        }
+        Cells::Structure => Vec::new(),
+    }
 }
 
 fn absorb(previous: &mut Props, deleted: &Props) {
@@ -116,7 +132,7 @@ fn headed(props: &mut Props, head: Option<&VMerge>) {
 
 fn cell_taken(mut blocks: Vec<Block>, taken: Vec<Block>) -> Vec<Block> {
     if let (Some(Block::Paragraph(last)), Some(Block::Paragraph(first))) = (blocks.last(), taken.first()) {
-        let made = Block::Paragraph(Arc::new(crate::read::joined(last, first)));
+        let made = Block::Paragraph(Arc::new(joined(last, first)));
         blocks.pop();
         blocks.push(made);
         blocks.extend(taken.into_iter().skip(1));
@@ -285,7 +301,7 @@ fn indexes(place: &[u32]) -> impl Iterator<Item = usize> + '_ {
 /// A row's cells kept, by their place among its cells, with their properties (a removed
 /// cell merged into one beside it absorbed by that cell: [`ViewGrid`]).
 fn cells_kept<'a>(
-    reader: &dyn CellReader,
+    reader: &Reader<'_>,
     k: usize,
     plan: &Plan<'a>,
     shape: &Shape<'_>,
@@ -317,7 +333,13 @@ fn cells_kept<'a>(
     (cells, props_of)
 }
 
-fn row(reader: &mut dyn CellReader, k: usize, plan: &Plan<'_>, shape: &Shape<'_>, built: &mut Built) {
+fn row(
+    (reader, reading): (&Reader<'_>, &mut Cells<'_, '_, '_>),
+    k: usize,
+    plan: &Plan<'_>,
+    shape: &Shape<'_>,
+    built: &mut Built,
+) {
     let style = shape.style;
     let kept: HashSet<*const Element> = plan
         .groups
@@ -358,7 +380,7 @@ fn row(reader: &mut dyn CellReader, k: usize, plan: &Plan<'_>, shape: &Shape<'_>
             continue;
         };
         let (place, rel) = at(*j);
-        let mut blocks = reader.cell_blocks(cell, place, &rel, style, conds);
+        let mut blocks = cell_blocks(reader, reading, cell, (place, &rel), style, conds);
         let group = plan.groups.iter().find(|g| {
             g.first()
                 .and_then(|&f| plan.shown.get(f))
@@ -376,7 +398,7 @@ fn row(reader: &mut dyn CellReader, k: usize, plan: &Plan<'_>, shape: &Shape<'_>
             for other in others {
                 let j = all.iter().position(|(c, _)| std::ptr::eq(&**c, other)).unwrap_or(0);
                 let (place, rel) = at(j);
-                let taken = reader.cell_blocks(other, place, &rel, style, conds);
+                let taken = cell_blocks(reader, reading, other, (place, &rel), style, conds);
                 blocks = cell_taken(blocks, taken);
             }
         }
@@ -395,7 +417,8 @@ fn row(reader: &mut dyn CellReader, k: usize, plan: &Plan<'_>, shape: &Shape<'_>
 pub(crate) fn table_blocks(
     element: &Element,
     name: (Option<BlockKey>, Option<Text>),
-    reader: &mut dyn CellReader,
+    reader: &Reader<'_>,
+    cells: &mut Cells<'_, '_, '_>,
 ) -> Vec<Block> {
     let view = reader.view();
     let table = w::Tbl::new(element);
@@ -450,7 +473,7 @@ pub(crate) fn table_blocks(
         grid: &whole,
     };
     for (k, plan) in plans.iter().enumerate() {
-        row(reader, k, plan, &shape, &mut built);
+        row((reader, &mut *cells), k, plan, &shape, &mut built);
     }
     let (key, unkeyed) = name;
     let table = Table {
@@ -583,35 +606,15 @@ fn split(table: Table, moved: Vec<(usize, Vec<Block>)>, grid_of: PartGrid<'_>) -
     out
 }
 
-/// A [`CellReader`] that reads no cell: the table's structure alone ([`table_shape`]).
-struct NoCells<'c> {
-    view: View,
-    colours: &'c ThemeColours,
-}
-
-impl CellReader for NoCells<'_> {
-    fn view(&self) -> View {
-        self.view
-    }
-
-    fn colours(&self) -> &ThemeColours {
-        self.colours
-    }
-
-    fn cell_blocks(&mut self, _: &Element, _: (u32, u32), _: &[usize], _: &Text, _: &Arc<[Text]>) -> Vec<Block> {
-        Vec::new()
-    }
-}
-
 /// The `w:tbl` `element`'s structure in `view` -- its rows and cells kept, their
 /// properties, the view's grid, the style's regions -- read by [`table_blocks`] with no cell
-/// read: for a table in no reading (one an edit is writing), whose cells' resolved
+/// read ([`Cells::Structure`]): for a table in no reading (one an edit is writing), whose cells' resolved
 /// properties are asked. Its cells hold no blocks, so content moved out of it parts nothing
 /// (the first part, where the view parts it, is all of it). Crate-private: it is no model
 /// of the table's content.
 pub(crate) fn table_shape(view: View, colours: &ThemeColours, element: &Element) -> Option<Table> {
-    let mut cells = NoCells { view, colours };
-    table_blocks(element, (None, None), &mut cells)
+    let reader = Reader::new(colours, view);
+    table_blocks(element, (None, None), &reader, &mut Cells::Structure)
         .into_iter()
         .find_map(|b| match b {
             Block::Table(t) => Some(Arc::unwrap_or_clone(t)),

@@ -17,6 +17,7 @@
 
 mod block;
 pub(crate) mod memo;
+pub(crate) mod reader;
 
 pub use block::{block_place, Assumed, BlockAlone, TableAlone};
 
@@ -31,7 +32,6 @@ use crate::ids::{BlockKey, StoryIx, VersionDelta};
 use crate::model::{Block, Section, Story};
 use crate::numbering::{Numbering, PictureBullet};
 use crate::parts::PartRelationships;
-use crate::read::{At, BodyElement, KeyOf, Reader, Steps};
 use crate::settings::Settings;
 use crate::styles::StyleSheet;
 use crate::theme::{colour_mapping, colour_scheme, font_scheme, ThemeColours};
@@ -41,6 +41,7 @@ use crate::xmlread::local;
 use memo::{BodyRead, ChildReadings, ElementOf, KeptPart, Latest, PartRead};
 use ooxml_opc::Package;
 use ooxml_xml::{Element, Tree};
+use reader::{At, BodyElement, KeyOf, Reader, Steps};
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
@@ -344,7 +345,7 @@ impl<'v> Projecting<'v> {
         }
         self.stats.elements += walk.stats.elements;
         self.stats.elements_read += walk.stats.elements_read;
-        let blocks: Story = Arc::from(crate::read::body_story(self.view, walk.out));
+        let blocks: Story = Arc::from(reader::body_story(self.view, walk.out));
         let sections: Arc<[Section]> = Arc::from(crate::docx::sections::story_sections(
             &blocks,
             crate::w::Body::new(&body).section().map(crate::w::SectPr::element),

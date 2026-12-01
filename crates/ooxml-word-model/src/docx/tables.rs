@@ -5,8 +5,9 @@
 //! tracked changes keeps, and the columns (`accepted_columns`, the grid Word's Accept All
 //! rebuilds, [`crate::view::ViewGrid`]: a deleted cell merged into the cell beside it or gone
 //! with the cells after it moved left, columns between the cells' edges, the grid spanning
-//! to the widest row); a cell's text; a cell found by labels (`labels`); and a table as the
-//! layout's model holds it in a view (`view_table`).
+//! to the widest row); a cell's text; a cell found by labels (`labels`). A table as the
+//! layout's model holds it in a view is the projection's reader's
+//! (`crate::projection::reader`).
 //!
 //! Must not: change a table or resolve its formatting.
 
@@ -27,7 +28,7 @@ mod grid_reference_tests;
 mod labels;
 mod merge_heads;
 mod places;
-mod view_table;
+pub use crate::projection::reader::{cell_conditions, leading_header_rows};
 pub use accepted::{Accepted, Axis, ColumnRuns, Misplaced, MOVED_COLUMN};
 pub use grid::{
     grid_columns, grid_count, grid_span, grid_value, grid_widths, past_widest, placed_row_cells, row_cells,
@@ -37,8 +38,6 @@ pub use grid::{
 pub use labels::{collapse_space, no_cell_text};
 pub use merge_heads::{merge_heads, VMerge};
 pub use places::{GridPlaces, PlaceRun, Spot};
-pub use view_table::{cell_conditions, leading_header_rows};
-pub(crate) use view_table::{table_blocks, table_shape, CellReader};
 
 /// A cell element with its place in its part.
 type Placed = (Arc<Element>, Box<[u32]>);
