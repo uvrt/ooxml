@@ -1,0 +1,42 @@
+{
+ "word": "16.106",
+ "measured": "2026-12-01, lane ph3-r136 (R136a), through crates/ooxml-oracle/word/oracle.py under its lock; made-up documents",
+ "inserted_by_word": {
+  "how": "AppleScript `make new inline picture` of a 24x24 px SVG (width, height, viewBox in px) at the end of a blank document, saved as .docx (the scripted path; Insert > Pictures was not driven)",
+  "parts": {
+   "word/media/image1.png": "48x48 px PNG: the fallback, twice the SVG's own size",
+   "word/media/image2.svg": "the SVG, its bytes as given"
+  },
+  "content_types": "<Default Extension=\"svg\" ContentType=\"image/svg+xml\"/>",
+  "relationships": "both ordinary .../relationships/image relationships (the PNG's and the SVG's)",
+  "blip": "a:blip r:embed=<png> with a:extLst/a:ext uri=\"{96DAC541-7B7A-43D3-8B79-37D633B846F1}\"/asvg:svgBlip r:embed=<svg>, xmlns:asvg declared on the svgBlip",
+  "extent": "228600 x 228600 EMU (18 pt: the SVG's own size at 96 dpi)",
+  "docPr_name": "Graphic 1"
+ },
+ "differences_from_docx_agent_0_1": {
+  "pic:cNvPr@name": {
+   "word": "",
+   "0.1 and R136a": "Graphic N"
+  },
+  "wp:cNvGraphicFramePr": {
+   "word": "empty",
+   "0.1 and R136a": "a:graphicFrameLocks noChangeAspect=\"1\""
+  },
+  "pic:cNvPicPr": {
+   "word": "empty",
+   "0.1 and R136a": "a:picLocks noChangeAspect=\"1\" noChangeArrowheads=\"1\""
+  },
+  "pic:spPr@bwMode": {
+   "word": "absent",
+   "0.1 and R136a": "auto"
+  },
+  "decided": "main's ruling 2026-12-01 (R136a Q5): keep 0.1's form, SVG and bitmap pictures written alike; Word opens it with no prompt (below)"
+ },
+ "ours_in_word": {
+  "document": "made through docx-agent's Toolbox on the Rust host: an asset PNG (width 60), an asset SVG icon (own size), a held-blob PNG, an SVG blob (width 36); tracked: an asset SVG (width 24) and a held-blob PNG",
+  "resave": "Word opened and saved it with no prompt (oracle outcome done)",
+  "extents_kept": "every picture's extent as the tool said: 60x30, 18x18, 30x15, 36x36, 24x24, 30x15 pt",
+  "svg_kept": "3 svgBlip extensions kept, one SVG part shared by them",
+  "drawn": "Word's PDF of a copy whose PNG fallback was replaced by solid red draws the icon in the SVG's blue (#0000FF) and no red: Word draws the SVG, the fallback is there for other readers"
+ }
+}
