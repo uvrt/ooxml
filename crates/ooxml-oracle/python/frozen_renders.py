@@ -40,6 +40,9 @@ ROOT = frozen_reference.ROOT
 FROZEN = frozen_streams.FROZEN / "pptx2svg"
 #: The deck sets: their folder at the frozen commit.
 SETS = {"vrt": "python/pptx2svg/tests/fixtures", "corpus": "python/pptx-agent/tests/fixtures"}
+#: The renders a platform draws otherwise, admitted by the check: each ``{"deck", "slide", "kind",
+#: "pixels_at_most", "cause"}`` (a PNG differing in at most that many pixels).
+KNOWN = FROZEN / "known-differences.json"
 #: The VRT's clock (pptx2svg tests/test_vrt.py, SNAPSHOT_CLOCK).
 CLOCK = datetime(2026, 1, 31, 9, 0)
 
@@ -78,9 +81,7 @@ def render(deck: Path) -> tuple[list[str], list[bytes]]:
     from pptx2svg import ConvertOptions, convert_pptx_to_png, convert_pptx_to_svg
 
     options = ConvertOptions(now=CLOCK, host_fonts=False)
-    # the bundle's faces alone: a character no bundled face has is drawn from the system's
-    # faces otherwise, which differ between this Mac and a Linux runner (59 pixels of
-    # real-basic-theme's slide 2, 2026-12-01)
+    # the bundle's faces alone: no system face is handed to the rasteriser
     return convert_pptx_to_svg(deck, options), convert_pptx_to_png(deck, options, skip_system_fonts=True)
 
 
@@ -122,7 +123,8 @@ def pixel_difference(frozen: bytes, made: bytes) -> dict:
     if a.size != b.size:
         return {"sizes": [list(a.size), list(b.size)]}
     delta = ImageChops.difference(a, b)
-    pixels = sum(1 for value in delta.getdata() if any(value))
+    pixels = sum(1 for value in delta.get_flattened_data() if any(value)) if hasattr(delta, "get_flattened_data") \
+        else sum(1 for value in delta.getdata() if any(value))
     return {"pixels": pixels, "of": a.size[0] * a.size[1], "largest": max(band[1] for band in delta.getextrema())}
 
 
@@ -136,7 +138,9 @@ def check(out: Path | None = None) -> int:
     compare_png = rasteriser == listing["rasteriser"]
     if not compare_png:
         print(f"PNGs not compared: frozen with {listing['rasteriser']}, this run has {rasteriser}")
-    differ = slides = 0
+    known = {(k["deck"], k["slide"], k["kind"]): k for k in json.loads(KNOWN.read_text(encoding="utf-8"))} \
+        if KNOWN.exists() else {}
+    differ = slides = admitted = 0
     for key, entry in sorted(listing["decks"].items()):
         name, file = key.split("/", 1)
         deck = FROZEN / "decks" / name / file
@@ -156,14 +160,20 @@ def check(out: Path | None = None) -> int:
             for kind, data in kinds:
                 frozen = (FROZEN / kind / stem).with_suffix(f".{kind}").read_bytes()
                 if frozen != data:
-                    found = f": {pixel_difference(frozen, data)}" if kind == "png" else ""
-                    print(f"{key} slide {number}: the {kind} differs{found}")
+                    pixels = pixel_difference(frozen, data) if kind == "png" else None
+                    entry_known = known.get((key, number, kind))
+                    if entry_known and pixels and pixels.get("pixels", 10 ** 9) <= entry_known["pixels_at_most"]:
+                        print(f"{key} slide {number}: the {kind} differs as known ({pixels}): {entry_known['cause']}")
+                        admitted += 1
+                        continue
+                    print(f"{key} slide {number}: the {kind} differs" + (f": {pixels}" if pixels else ""))
                     differ += 1
                     if out is not None:
                         made = (out / kind / stem).with_suffix(f".{kind}")
                         made.parent.mkdir(parents=True, exist_ok=True)
                         made.write_bytes(data)
-    print(f"pptx2svg renders: {slides} slide(s) of {len(listing['decks'])} deck(s); {differ} difference(s)")
+    print(f"pptx2svg renders: {slides} slide(s) of {len(listing['decks'])} deck(s); {differ} difference(s), "
+          f"{admitted} known")
     return 1 if differ else 0
 
 
