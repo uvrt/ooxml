@@ -7,7 +7,8 @@
 //! override with it). Theirs wins wherever both name the same entry.
 //!
 //! Must not: decide what arrives (`crate::arrival` does), or drop an entry of ours added
-//! since the base: what cannot be kept under its own id is renamed.
+//! since the base: what cannot be kept under its own id is renamed, and one naming the link
+//! an entry of theirs names becomes that entry.
 
 use ooxml_opc::name::{directory, resolve_target};
 use ooxml_opc::{Package, CONTENT_TYPES_PART};
@@ -63,7 +64,9 @@ fn ids(tree: Option<&Tree>) -> BTreeSet<String> {
 /// The package with the relationships part `rels` the union of `theirs` and the entries the
 /// part here added since `base` (by id); an id of ours theirs holds for another entry
 /// renamed to the next free `rIdN`, and the references to it in our blocks of the source
-/// part (those `from`, their version, does not hold) with it.
+/// part (those `from`, their version, does not hold) with it. An entry of ours naming the
+/// link one of theirs names (type, target and mode) is that entry: our references take its
+/// id.
 ///
 /// # Errors
 /// When a part is not XML.
@@ -82,9 +85,23 @@ pub(crate) fn relinked(
     if let Some(ours) = &ours {
         taken.extend(ids(Some(ours)));
         let theirs_entries: Vec<&Arc<Element>> = theirs.root().child_elements().collect();
+        // one link: the same type to the same target (and mode)
+        let same_link = |a: &Element, b: &Element| {
+            ["Type", "Target", "TargetMode"]
+                .iter()
+                .all(|k| attribute(a, k) == attribute(b, k))
+        };
         for e in ours.root().child_elements() {
             let Some(id) = attribute(e, "Id") else { continue };
             if base_ids.contains(id) {
+                continue;
+            }
+            // a link theirs has too (a part both now share, as a people part folded into
+            // theirs): one entry, theirs, our references renamed to its id
+            if let Some(t) = theirs_entries.iter().find(|t| same_link(t, e)) {
+                if let Some(theirs_id) = attribute(t, "Id").filter(|t| *t != id) {
+                    renamed.insert(id.to_owned(), theirs_id.to_owned());
+                }
                 continue;
             }
             match theirs_entries.iter().find(|t| attribute(t, "Id") == Some(id)) {

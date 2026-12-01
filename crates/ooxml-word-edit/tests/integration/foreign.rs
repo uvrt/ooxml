@@ -398,6 +398,104 @@ fn people_both_sides_list_come_together_by_author() {
     assert_eq!(people(ours.store().snapshot().doc()), ["Ada", "Ann", "Bo"]);
 }
 
+/// The people parts, the main part's people relationships and the people overrides.
+fn people_bookkeeping(doc: &WordDoc) -> (Vec<String>, Vec<String>, Vec<String>) {
+    let package = doc.package();
+    let parts: Vec<String> = package
+        .part_names()
+        .into_iter()
+        .filter(|n| n.contains("people"))
+        .collect();
+    let text = |name: &str| String::from_utf8(package.read(name).unwrap().unwrap().to_vec()).unwrap();
+    let rels = text("word/_rels/document.xml.rels");
+    let targets: Vec<String> = rels
+        .split("<Relationship ")
+        .filter(|e| e.contains("relationships/people"))
+        .filter_map(|e| {
+            e.split("Target=\"")
+                .nth(1)
+                .and_then(|t| t.split('"').next())
+                .map(str::to_owned)
+        })
+        .collect();
+    let overrides: Vec<String> = text("[Content_Types].xml")
+        .split("<Override ")
+        .filter(|e| e.contains("people+xml"))
+        .filter_map(|e| {
+            e.split("PartName=\"")
+                .nth(1)
+                .and_then(|t| t.split('"').next())
+                .map(str::to_owned)
+        })
+        .collect();
+    (parts, targets, overrides)
+}
+
+/// Both editors began tracking after a base with no people part, so each made one: the
+/// document keeps one, theirs, listing both authors; one relationship names it and one
+/// override types it.
+#[test]
+fn people_parts_both_sides_made_since_the_base_become_one() {
+    let (ours, targets) = opened();
+    let base = ours.store().snapshot();
+    assert!(people(base.doc()).is_empty(), "the base lists nobody");
+    ours.run(&Caller::named("b"), &tracked(&targets[1], "Bo's.", "Bo"))
+        .unwrap();
+    let bytes = theirs(&base, |other| {
+        other
+            .run(&Caller::anonymous(), &tracked(&targets[0], "Ada's.", "Ada"))
+            .unwrap();
+    });
+    let arrived = ours.receive("Ada", base.seq(), open(&bytes)).unwrap();
+    assert!(arrived.handed_back.is_empty(), "Bo's edit only listed a person");
+    let head = ours.store().snapshot();
+    assert_eq!(people(head.doc()), ["Ada", "Bo"]);
+    let (parts, rels, overrides) = people_bookkeeping(head.doc());
+    assert_eq!(parts, ["word/people.xml"], "one people part");
+    assert_eq!(rels, ["people.xml"], "one relationship names it");
+    assert_eq!(overrides, ["/word/people.xml"], "one override types it");
+    assert!(text_of(&paragraph(head.doc(), &targets[1])).contains("Bo's."));
+    // saved and opened again, it reads the same
+    let saved: Arc<[u8]> = head.doc().package().save().unwrap().into();
+    assert_eq!(people(editor(&saved).store().snapshot().doc()), ["Ada", "Bo"]);
+}
+
+/// The same with their people part under another name: ours moves onto it (its
+/// relationship and override with it) and goes.
+#[test]
+fn a_people_part_of_ours_folds_into_theirs_under_their_name() {
+    let (ours, targets) = opened();
+    let base = ours.store().snapshot();
+    ours.run(&Caller::named("b"), &tracked(&targets[1], "Bo's.", "Bo"))
+        .unwrap();
+    let bytes = theirs(&base, |other| {
+        other
+            .run(&Caller::anonymous(), &tracked(&targets[0], "Ada's.", "Ada"))
+            .unwrap();
+    });
+    // their people part named otherwise, as another writer may name it
+    let package = open(&bytes);
+    let text = |name: &str| String::from_utf8(package.read(name).unwrap().unwrap().to_vec()).unwrap();
+    let rels = text("word/_rels/document.xml.rels").replace("Target=\"people.xml\"", "Target=\"people2.xml\"");
+    let types = text("[Content_Types].xml").replace("/word/people.xml", "/word/people2.xml");
+    let renamed: Arc<[u8]> = package
+        .without("word/people.xml")
+        .unwrap()
+        .with_bytes("word/people2.xml", package.read("word/people.xml").unwrap().unwrap())
+        .with_bytes("word/_rels/document.xml.rels", rels.into_bytes().into())
+        .with_bytes("[Content_Types].xml", types.into_bytes().into())
+        .save()
+        .unwrap()
+        .into();
+    ours.receive("Ada", base.seq(), open(&renamed)).unwrap();
+    let head = ours.store().snapshot();
+    assert_eq!(people(head.doc()), ["Ada", "Bo"]);
+    let (parts, rels, overrides) = people_bookkeeping(head.doc());
+    assert_eq!(parts, ["word/people2.xml"], "theirs, ours gone");
+    assert_eq!(rels, ["people2.xml"]);
+    assert_eq!(overrides, ["/word/people2.xml"]);
+}
+
 /// A one-pixel PNG of the colour `rgb`.
 fn png(rgb: [u8; 3]) -> Arc<[u8]> {
     fn chunk(out: &mut Vec<u8>, kind: &[u8], data: &[u8]) {
