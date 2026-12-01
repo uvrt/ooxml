@@ -2,14 +2,15 @@ name: Rust
 
 # The Rust workspace (crates/) and its Python module ooxml-core (python/ooxml-core):
 # - `lint`: cargo fmt --check, cargo clippy -D warnings; `test`: cargo test --workspace in
-#   four shards by package, running beside each other; each with a build cache;
+#   four shards by package, running beside each other; each with a build cache; `replay`:
+#   the host replay of every case (release);
 # - `differential`: python/ooxml-core/tests -- the module's session API (open, calls,
 #   refusals, limits, threads);
 # - `rust-check`: docx-agent's check-related tests, served by the Rust session;
 # - `wheels` (rust-wheels.yml): on a pull request Linux x86_64, on main, nightly and manual
 #   runs Linux x86_64 and aarch64 (production is Linux only); a push to main builds them only
 #   when its changes would on a pull request (rust_wheels below; release.yml always does).
-# On a pull request `lint` and `test` run when the change touches the workspace, ooxml-core, the
+# On a pull request `lint`, `test` and `replay` run when the change touches the workspace, ooxml-core, the
 # packages the differential tests compare with (tools/ci.py, RUST_PREFIXES and
 # RUST_REFERENCE) or the test workflows and tools/ci.py (RUN_ALL_PREFIXES); `differential`
 # and `rust-check` when it touches what the Python module is built from (module_input), those
@@ -129,6 +130,53 @@ jobs:
           key: test-${{ matrix.key }}
       - name: cargo test
         run: cargo test ${{ matrix.packages }}
+
+  # The host replay of every case (release, HOST_REPLAY_EVERY=1; lanes ran it locally before
+  # 2026-12-01): crates/ooxml-oracle's tests/integration/host_goldens.rs against
+  # crates/ooxml-oracle/host/known-differences.toml.  `test` replays a tenth of the cases.  It
+  # fails on any unlisted difference (the test) and on any call still waiting for a later PR
+  # (the counts step), and prints the counts: equal, known, different, waiting.
+  replay:
+    name: host replay (every case)
+    needs: plan
+    if: needs.plan.outputs.rust == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Build
+        run: cargo test --locked --release -p ooxml-oracle --test integration --no-run
+      # The test writes its counts to host-replay.json whether it passes or not.
+      - name: Host replay
+        env:
+          HOST_REPLAY_EVERY: "1"
+        run: >-
+          cargo test --locked --release -p ooxml-oracle --test integration --
+          --exact --nocapture host_goldens::every_call_the_rust_host_serves_answers_as_recorded
+      - name: Counts (equal, known, different, waiting)
+        if: always()
+        run: |
+          python3 - target/tmp/host-replay.json <<'PY' | tee -a "$GITHUB_STEP_SUMMARY"
+          import json, sys
+          report = json.load(open(sys.argv[1]))
+          s = report["summary"]
+          waiting = sum(s["waiting"].values())
+          print("### host replay (every case)\n")
+          print("| equal | known | different | waiting |\n|---:|---:|---:|---:|")
+          print(f"| {s['equal']} | {s['known']} | {s['different']} | {waiting} |\n")
+          for name, n in sorted(s["waiting"].items()):
+              print(f"- waiting {name}: {n}")
+          for d in report["differences"][:20]:
+              print(f"- different: {d['stream']} {d['case']} at {d['at']} {d['tool']}: {d['paths']}")
+          sys.exit(1 if s["different"] or waiting else 0)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: host-replay
+          path: target/tmp/host-replay.json
+          retention-days: 14
 
   differential:
     name: ooxml-core (differential)
@@ -387,21 +435,21 @@ jobs:
 
   required-rust:
     name: required (rust)
-    needs: [plan, lint, test, differential, rust-check, wheels, loom, oracles, models, cargo-deny]
+    needs: [plan, lint, test, replay, differential, rust-check, wheels, loom, oracles, models, cargo-deny]
     if: always()
     runs-on: ubuntu-latest
     steps:
       - name: Every Rust job passed or was left out
         env:
-          RESULTS: ${{ needs.plan.result }} ${{ needs.lint.result }} ${{ needs.test.result }} ${{ needs.differential.result }} ${{ needs.rust-check.result }} ${{ needs.wheels.result }} ${{ needs.loom.result }} ${{ needs.oracles.result }} ${{ needs.models.result }} ${{ needs.cargo-deny.result }}
+          RESULTS: ${{ needs.plan.result }} ${{ needs.lint.result }} ${{ needs.test.result }} ${{ needs.replay.result }} ${{ needs.differential.result }} ${{ needs.rust-check.result }} ${{ needs.wheels.result }} ${{ needs.loom.result }} ${{ needs.oracles.result }} ${{ needs.models.result }} ${{ needs.cargo-deny.result }}
         run: |
-          echo "plan, lint, test, differential, rust-check, wheels, loom, oracles, models, cargo-deny: $RESULTS"
+          echo "plan, lint, test, replay, differential, rust-check, wheels, loom, oracles, models, cargo-deny: $RESULTS"
           for r in $RESULTS; do case "$r" in success|skipped) ;; *) exit 1 ;; esac; done
 
   # A failed nightly run opens an issue, or comments on the one still open (nightly-issue.yml).
   nightly-issue:
     name: nightly failure issue
-    needs: [plan, lint, test, differential, rust-check, wheels, loom, oracles, models, cargo-deny, fuzz, required-rust]
+    needs: [plan, lint, test, replay, differential, rust-check, wheels, loom, oracles, models, cargo-deny, fuzz, required-rust]
     if: always() && github.event_name == 'schedule' && contains(needs.*.result, 'failure')
     permissions:
       issues: write
