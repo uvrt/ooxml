@@ -1,6 +1,6 @@
 """The Excel oracle on sheets, merged cells and escaped text (round 44, lane S: R52, R56, R63b).
 
-Opt in with ``pytest -m oracle`` (tests/oracle.py says how Excel is driven; a held lock or
+Opt in with ``pytest -m oracle`` (crates/ooxml-oracle/excel/oracle.py says how Excel is driven; a held lock or
 an Excel in use skips).  Each made-up workbook (``tests/referents.py``: the corner shop with
 every kind of referent naming ``Lists``, a chart and a pivot table) is changed as a program
 would -- a sheet added, renamed, hidden, cleared, deleted (forced), cells merged and

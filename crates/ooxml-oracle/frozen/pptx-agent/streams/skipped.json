@@ -12,30 +12,6 @@
   "calls": 6
  },
  {
-  "stream": "tests/test_check_snapshot",
-  "case": "test_check_snapshot::test_an_edit_after_a_check_in_one_turn_leaves_the_check_of_the_deck_before[in-process]#1",
-  "why": "datasets kept by the application",
-  "calls": 2
- },
- {
-  "stream": "tests/test_check_snapshot",
-  "case": "test_check_snapshot::test_an_edit_after_a_check_in_one_turn_leaves_the_check_of_the_deck_before[workers]#1",
-  "why": "datasets kept by the application",
-  "calls": 2
- },
- {
-  "stream": "tests/test_check_snapshot",
-  "case": "test_check_snapshot::test_checks_of_one_deck_in_one_turn_all_come_back_of_one_version[in-process]#1",
-  "why": "datasets kept by the application",
-  "calls": 4
- },
- {
-  "stream": "tests/test_check_snapshot",
-  "case": "test_check_snapshot::test_checks_of_one_deck_in_one_turn_all_come_back_of_one_version[workers]#1",
-  "why": "datasets kept by the application",
-  "calls": 4
- },
- {
   "stream": "tests/test_continue_table",
   "case": "test_continue_table::test_a_long_table_goes_on_over_new_slides_after_the_target#1",
   "why": "a document adopted from Python objects",
@@ -103,39 +79,15 @@
  },
  {
   "stream": "tests/test_font_dirs",
-  "case": "test_font_dirs::test_in_process_rendering_sees_the_folder#1",
-  "why": "the application's font folders (the faces are pinned)",
-  "calls": 2
- },
- {
-  "stream": "tests/test_font_dirs",
-  "case": "test_font_dirs::test_the_toolbox_reaches_the_checks_and_the_worker#2",
-  "why": "the application's font folders (the faces are pinned)",
-  "calls": 2
- },
- {
-  "stream": "tests/test_font_dirs",
   "case": "test_font_dirs::test_the_toolbox_reaches_the_checks_and_the_worker#3",
-  "why": "the application's font folders (the faces are pinned)",
-  "calls": 2
+  "why": "replays differently: result.data.near_wrap[0].margin, result.data.near_wrap[0].shape, result.data.near_wrap_note",
+  "calls": null
  },
  {
   "stream": "tests/test_font_dirs",
   "case": "test_font_dirs::test_the_toolbox_reaches_the_checks_and_the_worker#4",
   "why": "replays differently: result.data.near_wrap[0].margin, result.data.near_wrap[0].shape, result.data.near_wrap_note",
   "calls": null
- },
- {
-  "stream": "tests/test_font_dirs",
-  "case": "test_font_dirs::test_the_worker_sees_the_folder_under[forkserver]#1",
-  "why": "the application's font folders (the faces are pinned)",
-  "calls": 2
- },
- {
-  "stream": "tests/test_font_dirs",
-  "case": "test_font_dirs::test_the_worker_sees_the_folder_under[spawn]#1",
-  "why": "the application's font folders (the faces are pinned)",
-  "calls": 2
  },
  {
   "stream": "tests/test_golden",
@@ -382,12 +334,6 @@
   "case": "test_provenance::test_undo_takes_the_record_with_the_table#1",
   "why": "a document adopted from Python objects",
   "calls": 5
- },
- {
-  "stream": "tests/test_recolor_and_assets",
-  "case": "test_recolor_and_assets::test_a_catalogue_is_searched_and_its_assets_placed_by_id#1",
-  "why": "the application's own formats",
-  "calls": 9
  },
  {
   "stream": "tests/test_save_gate_check",
@@ -784,12 +730,6 @@
   "case": "test_tools::test_a_batch_runs_a_tool_the_application_registered#2",
   "why": "the application's own tools (app_keep)",
   "calls": 1
- },
- {
-  "stream": "tests/test_tools",
-  "case": "test_tools::test_describe_lists_the_sessions_datasets_without_their_values#1",
-  "why": "datasets kept by the application",
-  "calls": 2
  },
  {
   "stream": "tests/test_tools",

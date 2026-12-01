@@ -1,6 +1,6 @@
 """The Excel oracle for formatting and layout (E7, production round 44, R53).
 
-Opt in with ``pytest -m oracle`` (tests/oracle.py says how Excel is driven; without Excel,
+Opt in with ``pytest -m oracle`` (crates/ooxml-oracle/excel/oracle.py says how Excel is driven; without Excel,
 or with it in use, every test here skips).  The corner shop's stock list in each variant,
 and the stock list of :mod:`test_format` with its named cell styles, formatted with every
 option -- fonts, fills, borders, number formats, alignment, protection, a named style,

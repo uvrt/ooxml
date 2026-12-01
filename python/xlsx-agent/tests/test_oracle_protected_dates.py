@@ -1,6 +1,6 @@
 """The Excel oracle on round 46's writes (R71 protected sheets, R72 dates and times).
 
-Opt in with ``pytest -m oracle`` (tests/oracle.py says how Excel is driven; a held lock or
+Opt in with ``pytest -m oracle`` (crates/ooxml-oracle/excel/oracle.py says how Excel is driven; a held lock or
 an Excel in use skips).  Made-up workbooks only: the staff rota of ``test_protected`` and the
 log sheet of ``test_date_times``.  Excel for Mac must open each without asking to repair
 it, and its own re-save must keep what was written: the values and serials of dates, dates

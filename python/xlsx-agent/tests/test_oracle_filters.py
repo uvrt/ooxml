@@ -1,9 +1,9 @@
 """The Excel oracle on AutoFilters, hidden rows and columns, and pivot refresh (round 44,
 R55, R61).
 
-Opt in with ``pytest -m oracle`` (tests/oracle.py says how Excel is driven; a held lock or an
+Opt in with ``pytest -m oracle`` (crates/ooxml-oracle/excel/oracle.py says how Excel is driven; a held lock or an
 Excel in use skips).  For each filter, Excel's own (its object model's ``autofilter range``,
-``autofilter mode`` false, ``show all data``: ``tools/excel_filter.applescript``) on the
+``autofilter mode`` false, ``show all data``: ``crates/ooxml-oracle/excel/scripts/excel_filter.applescript``) on the
 made-up stock workbook (``tests/filter_book.py``) is set beside the same filter set here and
 re-saved by Excel: the two files must say the same -- the ``autoFilter`` and its criteria,
 the hidden rows, ``filterMode`` and the ``_FilterDatabase`` name -- and Excel must open ours
@@ -74,7 +74,7 @@ def _facts(data: bytes) -> dict:
     return out
 
 
-#: Excel's steps (tools/excel_filter.applescript), and the same done here.
+#: Excel's steps (crates/ooxml-oracle/excel/scripts/excel_filter.applescript), and the same done here.
 CASES = {
     "values": (["filter|Stock|A1:F8|1|Lamp~Desk"],
                lambda wb: wb.set_autofilter("Stock", "A1:F8", {"Item": ["Lamp", "Desk"]})),

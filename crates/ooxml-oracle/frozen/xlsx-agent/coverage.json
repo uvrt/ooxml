@@ -1,0 +1,1627 @@
+{
+ "package": "xlsx-agent",
+ "method": "Read from the code, not run: the library's public functions and methods the test file calls (its *API*), and for each tool the names its handler's module calls; a tool exposes a test file's behaviour when its module calls some of that API, weighed by how few tool modules call each name (a name every tool calls says little); a tool's names are those its handler calls and, through the functions of its own module it calls, those they call.  Names any Python value answers (``replace``, ``index``) and builtins are left out.  The tools within half the best weight are listed (six at most), each with the names that tie it to the file. A guide for the lane that records a file's streams, not a proof.",
+ "counts": {
+  "test_files": 78,
+  "tests_without_tool_calls": 3989,
+  "files_with_tools": 68,
+  "tests_with_tools": 3838,
+  "files_api_only": 10,
+  "tests_api_only": 151
+ },
+ "files": {
+  "test_address": {
+   "tests_without_tool_calls": 253,
+   "tests_with_tool_calls": 0,
+   "tools": [
+    {
+     "tool": "xlsx_read",
+     "through": [
+      "resolve",
+      "sheet_refs",
+      "clipped",
+      "sheet_of",
+      "parse_address"
+     ]
+    }
+   ]
+  },
+  "test_build": {
+   "tests_without_tool_calls": 45,
+   "tests_with_tool_calls": 0,
+   "tools": "API only, goes with the Python API"
+  },
+  "test_canonical_address": {
+   "tests_without_tool_calls": 139,
+   "tests_with_tool_calls": 1,
+   "tools": [
+    {
+     "tool": "xlsx_set_cells",
+     "through": [
+      "parse",
+      "set_cells",
+      "parse_address"
+     ]
+    },
+    {
+     "tool": "xlsx_compare",
+     "through": [
+      "compare",
+      "parse_address"
+     ]
+    }
+   ]
+  },
+  "test_catalogue": {
+   "tests_without_tool_calls": 26,
+   "tests_with_tool_calls": 0,
+   "tools": [
+    {
+     "tool": "xlsx_profile",
+     "through": [
+      "profile",
+      "as_dict"
+     ]
+    },
+    {
+     "tool": "open_document",
+     "through": [
+      "describe"
+     ]
+    },
+    {
+     "tool": "describe",
+     "through": [
+      "catalogue"
+     ]
+    }
+   ]
+  },
+  "test_cells": {
+   "tests_without_tool_calls": 57,
+   "tests_with_tool_calls": 0,
+   "tools": [
+    {
+     "tool": "xlsx_read",
+     "through": [
+      "merges",
+      "used_range",
+      "as_dict"
+     ]
+    }
+   ]
+  },
+  "test_clean": {
+   "tests_without_tool_calls": 54,
+   "tests_with_tool_calls": 2,
+   "tools": [
+    {
+     "tool": "xlsx_profile",
+     "through": [
+      "profile",
+      "region",
+      "as_dict"
+     ]
+    },
+    {
+     "tool": "xlsx_derive",
+     "through": [
+      "derive",
+      "as_dict"
+     ]
+    },
+    {
+     "tool": "xlsx_compare",
+     "through": [
+      "compare",
+      "as_dict"
+     ]
+    },
+    {
+     "tool": "describe",
+     "through": [
+      "catalogue"
+     ]
+    }
+   ]
+  },
+  "test_column_widths": {
+   "tests_without_tool_calls": 36,
+   "tests_with_tool_calls": 0,
+   "tools": [
+    {
+     "tool": "xlsx_set_cells",
+     "through": [
+      "set_cells",
+      "as_dict"
+     ]
+    },
+    {
+     "tool": "xlsx_format",
+     "through": [
+      "set_column_widths",
+      "as_dict"
+     ]
+    }
+   ]
+  },
+  "test_compare": {
+   "tests_without_tool_calls": 22,
+   "tests_with_tool_calls": 19,
+   "tools": [
+    {
+     "tool": "xlsx_compare",
+     "through": [
+      "by_column",
+      "compare",
+      "totals",
+      "as_dict"
+     ]
+    }
+   ]
+  },
+  "test_dataset_key_sets": {
+   "tests_without_tool_calls": 3,
+   "tests_with_tool_calls": 3,
+   "tools": [
+    {
+     "tool": "xlsx_read",
+     "through": [
+      "key_columns"
+     ]
+    },
+    {
+     "tool": "xlsx_derive",
+     "through": [
+      "derive"
+     ]
+    },
+    {
+     "tool": "xlsx_query",
+     "through": [
+      "select"
+     ]
+    },
+    {
+     "tool": "xlsx_trace",
+     "through": [
+      "select"
+     ]
+    }
+   ]
+  },
+  "test_datasets": {
+   "tests_without_tool_calls": 31,
+   "tests_with_tool_calls": 17,
+   "tools": [
+    {
+     "tool": "xlsx_derive",
+     "through": [
+      "derive",
+      "value",
+      "dataset",
+      "parse_address",
+      "as_dict"
+     ]
+    },
+    {
+     "tool": "xlsx_set_cells",
+     "through": [
+      "set_cells",
+      "parse_address",
+      "as_dict"
+     ]
+    }
+   ]
+  },
+  "test_date_times": {
+   "tests_without_tool_calls": 11,
+   "tests_with_tool_calls": 1,
+   "tools": [
+    {
+     "tool": "xlsx_write_table",
+     "through": [
+      "append_rows",
+      "write_table",
+      "as_dict"
+     ]
+    },
+    {
+     "tool": "xlsx_set_cells",
+     "through": [
+      "set_cells",
+      "as_dict"
+     ]
+    }
+   ]
+  },
+  "test_declare": {
+   "tests_without_tool_calls": 35,
+   "tests_with_tool_calls": 4,
+   "tools": [
+    {
+     "tool": "xlsx_read",
+     "through": [
+      "resolve",
+      "region",
+      "as_dict"
+     ]
+    },
+    {
+     "tool": "xlsx_profile",
+     "through": [
+      "profile",
+      "region",
+      "as_dict"
+     ]
+    },
+    {
+     "tool": "find_text",
+     "through": [
+      "find_text",
+      "as_dict"
+     ]
+    },
+    {
+     "tool": "xlsx_derive",
+     "through": [
+      "derive",
+      "as_dict"
+     ]
+    },
+    {
+     "tool": "xlsx_compare",
+     "through": [
+      "compare",
+      "as_dict"
+     ]
+    },
+    {
+     "tool": "open_document",
+     "through": [
+      "describe"
+     ]
+    }
+   ]
+  },
+  "test_derive": {
+   "tests_without_tool_calls": 124,
+   "tests_with_tool_calls": 0,
+   "tools": [
+    {
+     "tool": "xlsx_read",
+     "through": [
+      "resolve",
+      "column_index",
+      "region",
+      "as_dict"
+     ]
+    },
+    {
+     "tool": "xlsx_profile",
+     "through": [
+      "profile",
+      "column_index",
+      "region",
+      "as_dict"
+     ]
+    },
+    {
+     "tool": "xlsx_derive",
+     "through": [
+      "derive",
+      "as_dict"
+     ]
+    }
+   ]
+  },
+  "test_dotted_keys": {
+   "tests_without_tool_calls": 50,
+   "tests_with_tool_calls": 3,
+   "tools": [
+    {
+     "tool": "xlsx_read",
+     "through": [
+      "resolve",
+      "key_columns",
+      "parse_address"
+     ]
+    }
+   ]
+  },
+  "test_edit": {
+   "tests_without_tool_calls": 50,
+   "tests_with_tool_calls": 8,
+   "tools": [
+    {
+     "tool": "xlsx_set_cells",
+     "through": [
+      "set_cells",
+      "sheet_of",
+      "parse_address",
+      "as_dict"
+     ]
+    },
+    {
+     "tool": "xlsx_format",
+     "through": [
+      "batch",
+      "sheet_of",
+      "parse_address",
+      "as_dict"
+     ]
+    },
+    {
+     "tool": "xlsx_validate_data",
+     "through": [
+      "validate",
+      "as_dict"
+     ]
+    },
+    {
+     "tool": "save_document",
+     "through": [
+      "verify"
+     ]
+    }
+   ]
+  },
+  "test_extract_after": {
+   "tests_without_tool_calls": 36,
+   "tests_with_tool_calls": 1,
+   "tools": [
+    {
+     "tool": "xlsx_profile",
+     "through": [
+      "profile",
+      "as_dict"
+     ]
+    },
+    {
+     "tool": "xlsx_derive",
+     "through": [
+      "derive",
+      "as_dict"
+     ]
+    },
+    {
+     "tool": "describe",
+     "through": [
+      "catalogue"
+     ]
+    }
+   ]
+  },
+  "test_field_markdown": {
+   "tests_without_tool_calls": 324,
+   "tests_with_tool_calls": 0,
+   "tools": [
+    {
+     "tool": "xlsx_derive",
+     "through": [
+      "derive",
+      "dataset"
+     ]
+    },
+    {
+     "tool": "xlsx_set_cells",
+     "through": [
+      "set_cells"
+     ]
+    }
+   ]
+  },
+  "test_fields": {
+   "tests_without_tool_calls": 95,
+   "tests_with_tool_calls": 1,
+   "tools": [
+    {
+     "tool": "xlsx_read",
+     "through": [
+      "resolve",
+      "located",
+      "as_dict"
+     ]
+    },
+    {
+     "tool": "xlsx_derive",
+     "through": [
+      "derive",
+      "dataset",
+      "as_dict"
+     ]
+    },
+    {
+     "tool": "xlsx_profile",
+     "through": [
+      "profile",
+      "as_dict"
+     ]
+    },
+    {
+     "tool": "xlsx_set_cells",
+     "through": [
+      "set_cells",
+      "as_dict"
+     ]
+    }
+   ]
+  },
+  "test_fill": {
+   "tests_without_tool_calls": 23,
+   "tests_with_tool_calls": 3,
+   "tools": [
+    {
+     "tool": "xlsx_derive",
+     "through": [
+      "derive",
+      "value",
+      "as_dict"
+     ]
+    },
+    {
+     "tool": "xlsx_query",
+     "through": [
+      "value",
+      "region",
+      "as_dict"
+     ]
+    }
+   ]
+  },
+  "test_filters": {
+   "tests_without_tool_calls": 29,
+   "tests_with_tool_calls": 0,
+   "tools": [
+    {
+     "tool": "xlsx_validate_data",
+     "through": [
+      "validate",
+      "as_dict"
+     ]
+    },
+    {
+     "tool": "xlsx_set_cells",
+     "through": [
+      "set_cells",
+      "as_dict"
+     ]
+    },
+    {
+     "tool": "xlsx_format",
+     "through": [
+      "batch",
+      "as_dict"
+     ]
+    }
+   ]
+  },
+  "test_find": {
+   "tests_without_tool_calls": 21,
+   "tests_with_tool_calls": 16,
+   "tools": [
+    {
+     "tool": "find_text",
+     "through": [
+      "find_text"
+     ]
+    }
+   ]
+  },
+  "test_format": {
+   "tests_without_tool_calls": 30,
+   "tests_with_tool_calls": 2,
+   "tools": [
+    {
+     "tool": "xlsx_format",
+     "through": [
+      "set_gridlines",
+      "set_row_heights",
+      "set_column_widths",
+      "freeze_panes",
+      "batch"
+     ]
+    }
+   ]
+  },
+  "test_formats": {
+   "tests_without_tool_calls": 64,
+   "tests_with_tool_calls": 0,
+   "tools": [
+    {
+     "tool": "find_text",
+     "through": [
+      "as_dict"
+     ]
+    },
+    {
+     "tool": "xlsx_read",
+     "through": [
+      "as_dict"
+     ]
+    },
+    {
+     "tool": "xlsx_profile",
+     "through": [
+      "as_dict"
+     ]
+    },
+    {
+     "tool": "xlsx_query",
+     "through": [
+      "as_dict"
+     ]
+    },
+    {
+     "tool": "xlsx_derive",
+     "through": [
+      "as_dict"
+     ]
+    },
+    {
+     "tool": "xlsx_compare",
+     "through": [
+      "as_dict"
+     ]
+    }
+   ]
+  },
+  "test_golden": {
+   "tests_without_tool_calls": 4,
+   "tests_with_tool_calls": 4,
+   "tools": [
+    {
+     "tool": "xlsx_read",
+     "through": [
+      "resolve"
+     ]
+    }
+   ]
+  },
+  "test_guards": {
+   "tests_without_tool_calls": 33,
+   "tests_with_tool_calls": 6,
+   "tools": [
+    {
+     "tool": "xlsx_set_cells",
+     "through": [
+      "set_cells",
+      "as_dict"
+     ]
+    },
+    {
+     "tool": "xlsx_format",
+     "through": [
+      "batch",
+      "as_dict"
+     ]
+    },
+    {
+     "tool": "describe",
+     "through": [
+      "catalogue"
+     ]
+    }
+   ]
+  },
+  "test_header_match": {
+   "tests_without_tool_calls": 19,
+   "tests_with_tool_calls": 0,
+   "tools": "API only, goes with the Python API"
+  },
+  "test_integrity": {
+   "tests_without_tool_calls": 37,
+   "tests_with_tool_calls": 3,
+   "tools": [
+    {
+     "tool": "xlsx_compare",
+     "through": [
+      "totals",
+      "compare",
+      "as_dict"
+     ]
+    },
+    {
+     "tool": "xlsx_set_cells",
+     "through": [
+      "set_cells",
+      "as_dict"
+     ]
+    }
+   ]
+  },
+  "test_join": {
+   "tests_without_tool_calls": 20,
+   "tests_with_tool_calls": 4,
+   "tools": [
+    {
+     "tool": "xlsx_derive",
+     "through": [
+      "derive",
+      "dataset",
+      "as_dict"
+     ]
+    }
+   ]
+  },
+  "test_keys": {
+   "tests_without_tool_calls": 49,
+   "tests_with_tool_calls": 2,
+   "tools": [
+    {
+     "tool": "xlsx_read",
+     "through": [
+      "resolve",
+      "key_columns",
+      "parse_address",
+      "as_dict"
+     ]
+    },
+    {
+     "tool": "xlsx_derive",
+     "through": [
+      "derive",
+      "dataset",
+      "parse_address",
+      "as_dict"
+     ]
+    }
+   ]
+  },
+  "test_merged_regions": {
+   "tests_without_tool_calls": 14,
+   "tests_with_tool_calls": 0,
+   "tools": [
+    {
+     "tool": "xlsx_profile",
+     "through": [
+      "profile"
+     ]
+    }
+   ]
+  },
+  "test_merges": {
+   "tests_without_tool_calls": 8,
+   "tests_with_tool_calls": 0,
+   "tools": [
+    {
+     "tool": "xlsx_validate_data",
+     "through": [
+      "validate"
+     ]
+    },
+    {
+     "tool": "xlsx_set_cells",
+     "through": [
+      "set_cells"
+     ]
+    }
+   ]
+  },
+  "test_notes": {
+   "tests_without_tool_calls": 15,
+   "tests_with_tool_calls": 0,
+   "tools": [
+    {
+     "tool": "xlsx_set_cells",
+     "through": [
+      "parse",
+      "set_cells"
+     ]
+    },
+    {
+     "tool": "xlsx_validate_data",
+     "through": [
+      "validate"
+     ]
+    },
+    {
+     "tool": "xlsx_format",
+     "through": [
+      "batch"
+     ]
+    }
+   ]
+  },
+  "test_numbers_deck": {
+   "tests_without_tool_calls": 3,
+   "tests_with_tool_calls": 2,
+   "tools": [
+    {
+     "tool": "xlsx_derive",
+     "through": [
+      "derive",
+      "dataset"
+     ]
+    }
+   ]
+  },
+  "test_open": {
+   "tests_without_tool_calls": 34,
+   "tests_with_tool_calls": 0,
+   "tools": "API only, goes with the Python API"
+  },
+  "test_oracle": {
+   "tests_without_tool_calls": 63,
+   "tests_with_tool_calls": 0,
+   "tools": [
+    {
+     "tool": "xlsx_set_cells",
+     "through": [
+      "parse",
+      "set_cells"
+     ]
+    },
+    {
+     "tool": "xlsx_validate_data",
+     "through": [
+      "validate"
+     ]
+    },
+    {
+     "tool": "xlsx_format",
+     "through": [
+      "batch"
+     ]
+    }
+   ]
+  },
+  "test_perf": {
+   "tests_without_tool_calls": 12,
+   "tests_with_tool_calls": 2,
+   "tools": "API only, goes with the Python API"
+  },
+  "test_profile": {
+   "tests_without_tool_calls": 19,
+   "tests_with_tool_calls": 0,
+   "tools": [
+    {
+     "tool": "xlsx_profile",
+     "through": [
+      "profile",
+      "as_dict"
+     ]
+    }
+   ]
+  },
+  "test_properties": {
+   "tests_without_tool_calls": 8,
+   "tests_with_tool_calls": 0,
+   "tools": [
+    {
+     "tool": "xlsx_set_cells",
+     "through": [
+      "set_cells",
+      "as_dict"
+     ]
+    },
+    {
+     "tool": "xlsx_format",
+     "through": [
+      "batch",
+      "as_dict"
+     ]
+    }
+   ]
+  },
+  "test_protected": {
+   "tests_without_tool_calls": 11,
+   "tests_with_tool_calls": 0,
+   "tools": [
+    {
+     "tool": "xlsx_write_table",
+     "through": [
+      "append_rows",
+      "write_table"
+     ]
+    },
+    {
+     "tool": "xlsx_set_cells",
+     "through": [
+      "set_cells"
+     ]
+    }
+   ]
+  },
+  "test_query": {
+   "tests_without_tool_calls": 80,
+   "tests_with_tool_calls": 28,
+   "tools": [
+    {
+     "tool": "xlsx_query",
+     "through": [
+      "matches",
+      "as_dict"
+     ]
+    }
+   ]
+  },
+  "test_query_any_loose": {
+   "tests_without_tool_calls": 9,
+   "tests_with_tool_calls": 5,
+   "tools": [
+    {
+     "tool": "xlsx_query",
+     "through": [
+      "matches"
+     ]
+    }
+   ]
+  },
+  "test_read_tools": {
+   "tests_without_tool_calls": 2,
+   "tests_with_tool_calls": 57,
+   "tools": [
+    {
+     "tool": "xlsx_read",
+     "through": [
+      "arrays",
+      "rows_holding",
+      "as_dict"
+     ]
+    },
+    {
+     "tool": "xlsx_profile",
+     "through": [
+      "profile",
+      "as_dict"
+     ]
+    }
+   ]
+  },
+  "test_rearrange": {
+   "tests_without_tool_calls": 173,
+   "tests_with_tool_calls": 0,
+   "tools": [
+    {
+     "tool": "xlsx_set_cells",
+     "through": [
+      "set_cells",
+      "as_dict"
+     ]
+    }
+   ]
+  },
+  "test_record_values": {
+   "tests_without_tool_calls": 9,
+   "tests_with_tool_calls": 15,
+   "tools": [
+    {
+     "tool": "xlsx_record_values",
+     "through": [
+      "record_values"
+     ]
+    }
+   ]
+  },
+  "test_redact": {
+   "tests_without_tool_calls": 46,
+   "tests_with_tool_calls": 3,
+   "tools": [
+    {
+     "tool": "xlsx_profile",
+     "through": [
+      "shown",
+      "profile",
+      "region",
+      "as_dict"
+     ]
+    },
+    {
+     "tool": "xlsx_derive",
+     "through": [
+      "derive",
+      "dataset",
+      "as_dict"
+     ]
+    }
+   ]
+  },
+  "test_regions": {
+   "tests_without_tool_calls": 94,
+   "tests_with_tool_calls": 0,
+   "tools": [
+    {
+     "tool": "xlsx_read",
+     "through": [
+      "key_column",
+      "resolve",
+      "key_columns",
+      "region",
+      "parse_address"
+     ]
+    }
+   ]
+  },
+  "test_rich_text": {
+   "tests_without_tool_calls": 17,
+   "tests_with_tool_calls": 1,
+   "tools": [
+    {
+     "tool": "xlsx_set_cells",
+     "through": [
+      "parse",
+      "set_cells",
+      "as_dict"
+     ]
+    },
+    {
+     "tool": "xlsx_format",
+     "through": [
+      "batch",
+      "as_dict"
+     ]
+    }
+   ]
+  },
+  "test_set_cells": {
+   "tests_without_tool_calls": 53,
+   "tests_with_tool_calls": 6,
+   "tools": [
+    {
+     "tool": "xlsx_derive",
+     "through": [
+      "derive",
+      "dataset",
+      "as_dict"
+     ]
+    },
+    {
+     "tool": "xlsx_profile",
+     "through": [
+      "profile",
+      "as_dict"
+     ]
+    },
+    {
+     "tool": "xlsx_compare",
+     "through": [
+      "compare",
+      "as_dict"
+     ]
+    },
+    {
+     "tool": "xlsx_validate_data",
+     "through": [
+      "validate",
+      "as_dict"
+     ]
+    },
+    {
+     "tool": "xlsx_set_cells",
+     "through": [
+      "set_cells",
+      "as_dict"
+     ]
+    },
+    {
+     "tool": "xlsx_format",
+     "through": [
+      "batch",
+      "as_dict"
+     ]
+    }
+   ]
+  },
+  "test_sheet_quoting": {
+   "tests_without_tool_calls": 636,
+   "tests_with_tool_calls": 0,
+   "tools": [
+    {
+     "tool": "xlsx_set_cells",
+     "through": [
+      "parse",
+      "parse_address"
+     ]
+    }
+   ]
+  },
+  "test_sheet_spaces": {
+   "tests_without_tool_calls": 112,
+   "tests_with_tool_calls": 0,
+   "tools": [
+    {
+     "tool": "xlsx_format",
+     "through": [
+      "set_gridlines",
+      "set_row_heights",
+      "set_column_widths",
+      "freeze_panes",
+      "sheet_of"
+     ]
+    },
+    {
+     "tool": "xlsx_manage_sheets",
+     "through": [
+      "rename_sheet",
+      "set_sheet_state",
+      "clear_sheet",
+      "delete_sheet"
+     ]
+    },
+    {
+     "tool": "xlsx_read",
+     "through": [
+      "validations",
+      "merges",
+      "used_range",
+      "sheet_of"
+     ]
+    },
+    {
+     "tool": "xlsx_write_table",
+     "through": [
+      "append_rows",
+      "write_table",
+      "sheet_of"
+     ]
+    }
+   ]
+  },
+  "test_sheets": {
+   "tests_without_tool_calls": 69,
+   "tests_with_tool_calls": 4,
+   "tools": [
+    {
+     "tool": "xlsx_manage_sheets",
+     "through": [
+      "set_sheet_state",
+      "delete_sheet",
+      "rename_sheet",
+      "clear_sheet",
+      "add_sheet",
+      "as_dict"
+     ]
+    }
+   ]
+  },
+  "test_skim": {
+   "tests_without_tool_calls": 60,
+   "tests_with_tool_calls": 0,
+   "tools": [
+    {
+     "tool": "xlsx_read",
+     "through": [
+      "merges",
+      "used_range"
+     ]
+    },
+    {
+     "tool": "find_text",
+     "through": [
+      "find_text"
+     ]
+    },
+    {
+     "tool": "xlsx_set_cells",
+     "through": [
+      "set_cells"
+     ]
+    }
+   ]
+  },
+  "test_sources": {
+   "tests_without_tool_calls": 26,
+   "tests_with_tool_calls": 0,
+   "tools": [
+    {
+     "tool": "xlsx_derive",
+     "through": [
+      "dataset"
+     ]
+    },
+    {
+     "tool": "xlsx_write_table",
+     "through": [
+      "dataset"
+     ]
+    },
+    {
+     "tool": "xlsx_trace",
+     "through": [
+      "dataset"
+     ]
+    },
+    {
+     "tool": "xlsx_record_values",
+     "through": [
+      "dataset"
+     ]
+    }
+   ]
+  },
+  "test_sources_deck": {
+   "tests_without_tool_calls": 1,
+   "tests_with_tool_calls": 14,
+   "tools": [
+    {
+     "tool": "xlsx_derive",
+     "through": [
+      "dataset"
+     ]
+    },
+    {
+     "tool": "xlsx_write_table",
+     "through": [
+      "dataset"
+     ]
+    },
+    {
+     "tool": "xlsx_trace",
+     "through": [
+      "dataset"
+     ]
+    },
+    {
+     "tool": "xlsx_record_values",
+     "through": [
+      "dataset"
+     ]
+    }
+   ]
+  },
+  "test_split": {
+   "tests_without_tool_calls": 7,
+   "tests_with_tool_calls": 1,
+   "tools": [
+    {
+     "tool": "xlsx_derive",
+     "through": [
+      "derive",
+      "as_dict"
+     ]
+    }
+   ]
+  },
+  "test_streamed_parts": {
+   "tests_without_tool_calls": 118,
+   "tests_with_tool_calls": 0,
+   "tools": [
+    {
+     "tool": "xlsx_read",
+     "through": [
+      "merges",
+      "used_range"
+     ]
+    },
+    {
+     "tool": "find_text",
+     "through": [
+      "find_text"
+     ]
+    }
+   ]
+  },
+  "test_structure": {
+   "tests_without_tool_calls": 132,
+   "tests_with_tool_calls": 0,
+   "tools": [
+    {
+     "tool": "xlsx_validate_data",
+     "through": [
+      "validate"
+     ]
+    },
+    {
+     "tool": "xlsx_set_cells",
+     "through": [
+      "set_cells"
+     ]
+    },
+    {
+     "tool": "xlsx_format",
+     "through": [
+      "batch"
+     ]
+    }
+   ]
+  },
+  "test_structure_steps": {
+   "tests_without_tool_calls": 58,
+   "tests_with_tool_calls": 0,
+   "tools": [
+    {
+     "tool": "xlsx_read",
+     "through": [
+      "arrays",
+      "merges"
+     ]
+    },
+    {
+     "tool": "xlsx_set_cells",
+     "through": [
+      "parse",
+      "set_cells"
+     ]
+    },
+    {
+     "tool": "xlsx_write_table",
+     "through": [
+      "append_rows",
+      "write_table"
+     ]
+    },
+    {
+     "tool": "xlsx_validate_data",
+     "through": [
+      "validate"
+     ]
+    },
+    {
+     "tool": "xlsx_format",
+     "through": [
+      "batch"
+     ]
+    }
+   ]
+  },
+  "test_table_columns": {
+   "tests_without_tool_calls": 28,
+   "tests_with_tool_calls": 0,
+   "tools": [
+    {
+     "tool": "xlsx_read",
+     "through": [
+      "resolve",
+      "column_index"
+     ]
+    },
+    {
+     "tool": "xlsx_validate_data",
+     "through": [
+      "validate"
+     ]
+    }
+   ]
+  },
+  "test_text_chars": {
+   "tests_without_tool_calls": 1,
+   "tests_with_tool_calls": 11,
+   "tools": "API only, goes with the Python API"
+  },
+  "test_tool_errors": {
+   "tests_without_tool_calls": 12,
+   "tests_with_tool_calls": 0,
+   "tools": "API only, goes with the Python API"
+  },
+  "test_tool_hints": {
+   "tests_without_tool_calls": 12,
+   "tests_with_tool_calls": 1,
+   "tools": "API only, goes with the Python API"
+  },
+  "test_tool_specs": {
+   "tests_without_tool_calls": 1,
+   "tests_with_tool_calls": 0,
+   "tools": [
+    {
+     "tool": "xlsx_read",
+     "through": [
+      "resolve"
+     ]
+    }
+   ]
+  },
+  "test_tools": {
+   "tests_without_tool_calls": 8,
+   "tests_with_tool_calls": 9,
+   "tools": [
+    {
+     "tool": "xlsx_read",
+     "through": [
+      "resolve",
+      "parse_address"
+     ]
+    },
+    {
+     "tool": "describe",
+     "through": [
+      "catalogue"
+     ]
+    }
+   ]
+  },
+  "test_tools_online": {
+   "tests_without_tool_calls": 3,
+   "tests_with_tool_calls": 0,
+   "tools": "API only, goes with the Python API"
+  },
+  "test_tools_roles": {
+   "tests_without_tool_calls": 15,
+   "tests_with_tool_calls": 7,
+   "tools": [
+    {
+     "tool": "xlsx_derive",
+     "through": [
+      "dataset"
+     ]
+    },
+    {
+     "tool": "xlsx_write_table",
+     "through": [
+      "dataset"
+     ]
+    },
+    {
+     "tool": "xlsx_trace",
+     "through": [
+      "dataset"
+     ]
+    },
+    {
+     "tool": "xlsx_record_values",
+     "through": [
+      "dataset"
+     ]
+    }
+   ]
+  },
+  "test_tools_schema": {
+   "tests_without_tool_calls": 9,
+   "tests_with_tool_calls": 0,
+   "tools": "API only, goes with the Python API"
+  },
+  "test_trace": {
+   "tests_without_tool_calls": 7,
+   "tests_with_tool_calls": 5,
+   "tools": [
+    {
+     "tool": "find_text",
+     "through": [
+      "as_dict"
+     ]
+    },
+    {
+     "tool": "xlsx_read",
+     "through": [
+      "as_dict"
+     ]
+    },
+    {
+     "tool": "xlsx_profile",
+     "through": [
+      "as_dict"
+     ]
+    },
+    {
+     "tool": "xlsx_query",
+     "through": [
+      "as_dict"
+     ]
+    },
+    {
+     "tool": "xlsx_derive",
+     "through": [
+      "as_dict"
+     ]
+    },
+    {
+     "tool": "xlsx_compare",
+     "through": [
+      "as_dict"
+     ]
+    }
+   ]
+  },
+  "test_truth_filters": {
+   "tests_without_tool_calls": 10,
+   "tests_with_tool_calls": 7,
+   "tools": [
+    {
+     "tool": "xlsx_derive",
+     "through": [
+      "derive"
+     ]
+    }
+   ]
+  },
+  "test_validate": {
+   "tests_without_tool_calls": 59,
+   "tests_with_tool_calls": 9,
+   "tools": [
+    {
+     "tool": "find_text",
+     "through": [
+      "as_dict"
+     ]
+    },
+    {
+     "tool": "xlsx_read",
+     "through": [
+      "as_dict"
+     ]
+    },
+    {
+     "tool": "xlsx_profile",
+     "through": [
+      "as_dict"
+     ]
+    },
+    {
+     "tool": "xlsx_query",
+     "through": [
+      "as_dict"
+     ]
+    },
+    {
+     "tool": "xlsx_derive",
+     "through": [
+      "as_dict"
+     ]
+    },
+    {
+     "tool": "xlsx_compare",
+     "through": [
+      "as_dict"
+     ]
+    }
+   ]
+  },
+  "test_validations": {
+   "tests_without_tool_calls": 10,
+   "tests_with_tool_calls": 2,
+   "tools": [
+    {
+     "tool": "xlsx_read",
+     "through": [
+      "validations",
+      "as_dict"
+     ]
+    },
+    {
+     "tool": "xlsx_set_cells",
+     "through": [
+      "set_cells",
+      "as_dict"
+     ]
+    }
+   ]
+  },
+  "test_where_rows": {
+   "tests_without_tool_calls": 12,
+   "tests_with_tool_calls": 2,
+   "tools": [
+    {
+     "tool": "xlsx_derive",
+     "through": [
+      "derive"
+     ]
+    }
+   ]
+  },
+  "test_withheld": {
+   "tests_without_tool_calls": 21,
+   "tests_with_tool_calls": 3,
+   "tools": [
+    {
+     "tool": "xlsx_profile",
+     "through": [
+      "shown",
+      "profile",
+      "region"
+     ]
+    }
+   ]
+  },
+  "test_withheld_formulas": {
+   "tests_without_tool_calls": 36,
+   "tests_with_tool_calls": 2,
+   "tools": [
+    {
+     "tool": "find_text",
+     "through": [
+      "find_text"
+     ]
+    },
+    {
+     "tool": "xlsx_set_cells",
+     "through": [
+      "withheld"
+     ]
+    },
+    {
+     "tool": "xlsx_write_table",
+     "through": [
+      "withheld"
+     ]
+    }
+   ]
+  },
+  "test_withheld_sheets": {
+   "tests_without_tool_calls": 38,
+   "tests_with_tool_calls": 3,
+   "tools": [
+    {
+     "tool": "xlsx_profile",
+     "through": [
+      "shown",
+      "profile",
+      "region"
+     ]
+    },
+    {
+     "tool": "xlsx_read",
+     "through": [
+      "used_range",
+      "region"
+     ]
+    },
+    {
+     "tool": "xlsx_derive",
+     "through": [
+      "derive",
+      "dataset"
+     ]
+    }
+   ]
+  },
+  "test_write_table": {
+   "tests_without_tool_calls": 75,
+   "tests_with_tool_calls": 4,
+   "tools": [
+    {
+     "tool": "xlsx_write_table",
+     "through": [
+      "append_rows",
+      "write_table"
+     ]
+    },
+    {
+     "tool": "xlsx_validate_data",
+     "through": [
+      "validate"
+     ]
+    },
+    {
+     "tool": "xlsx_set_cells",
+     "through": [
+      "set_cells"
+     ]
+    },
+    {
+     "tool": "xlsx_manage_sheets",
+     "through": [
+      "add_sheet"
+     ]
+    },
+    {
+     "tool": "xlsx_format",
+     "through": [
+      "set_column_widths"
+     ]
+    }
+   ]
+  },
+  "test_xml": {
+   "tests_without_tool_calls": 4,
+   "tests_with_tool_calls": 0,
+   "tools": "API only, goes with the Python API"
+  },
+  "test_xstring": {
+   "tests_without_tool_calls": 19,
+   "tests_with_tool_calls": 1,
+   "tools": [
+    {
+     "tool": "xlsx_validate_data",
+     "through": [
+      "validate",
+      "as_dict"
+     ]
+    },
+    {
+     "tool": "xlsx_set_cells",
+     "through": [
+      "set_cells",
+      "as_dict"
+     ]
+    },
+    {
+     "tool": "xlsx_write_table",
+     "through": [
+      "write_table",
+      "as_dict"
+     ]
+    }
+   ]
+  }
+ }
+}
