@@ -8,7 +8,6 @@
 
 use crate::toy_session::{grid_sources, sales, Ctx, DeckHooks, Sess, Tool, NOW};
 use ooxml_session::datasets::{DatasetLimits, Of};
-use ooxml_session::facts::FactSources;
 use ooxml_session::sources::{refusal, Refusing};
 use ooxml_tools::datasets::Dataset;
 use ooxml_tools::sources::Cell;
@@ -34,14 +33,7 @@ fn place(ctx: &mut Ctx<'_>) -> Result<Value, ToolError> {
             .map(|c| rows.column(c, "columns", &retry))
             .collect::<Result<_, _>>()?;
         let all: Vec<usize> = (0..rows.rows.len()).collect();
-        let provenance = |k: usize| {
-            let mut found = rows.provenance(k, &all);
-            if let Some(Value::Array(given)) = found.get("sources") {
-                let given = given.iter().map(|s| s.as_str().unwrap().to_owned()).collect();
-                found.insert("sources".into(), Value::from(sources.merge(&rows, given)));
-            }
-            Value::Object(found)
-        };
+        let provenance = |k: usize| Value::Object(rows.provenance(k, &all, sources));
         let categories: Vec<Value> = rows.rows.iter().map(|row| row[at[0]].to_json()).collect();
         Ok(
             json!({"from": rows.describe(), "categories": provenance(at[0]), "series": [provenance(at[1])],

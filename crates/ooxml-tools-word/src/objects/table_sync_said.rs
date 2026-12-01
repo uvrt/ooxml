@@ -442,7 +442,7 @@ fn whole(
         .map(|(col, pick)| {
             let mut entry = Map::new();
             entry.insert("col".into(), json!(col));
-            entry.extend(rows.provenance(taken.fields.get(*pick).copied().unwrap_or(0), &order));
+            entry.extend(rows.provenance(taken.fields.get(*pick).copied().unwrap_or(0), &order, taken.merge));
             Value::Object(entry)
         })
         .collect();

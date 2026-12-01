@@ -240,7 +240,7 @@ impl HostSession {
         going.notes.append(&mut notes);
         // 6.-8. its sources, the datasets it names, its references
         let mut datasets = CallDatasets::new();
-        let (WithValues { arguments, values, .. }, served) =
+        let (WithValues { arguments, values, merge, .. }, served) =
             match self.values_of(entry, &doc, arguments, (retry, &going.values), &mut datasets, served) {
                 Ok(found) => found,
                 Err(refused) => return *refused,
@@ -257,6 +257,7 @@ impl HostSession {
         self.pin(going, &mut context);
         context.values = values;
         context.values.merge(going.values.clone());
+        context.sources_merge = merge.map(|m| m as Arc<dyn ooxml_tools::sources::SourceMerge + Send + Sync>);
         let (mut result, made) = self.handler(entry, &doc, arguments, &context, retry);
         crate::values::report_facts(&mut result, &context.values.written);
         if let Some(made) = &made {

@@ -32,7 +32,7 @@ pub use value::{date_of, is_number, number_text, value_text};
 use address::unqualified;
 use ooxml_base::pyfmt::repr_str;
 use ooxml_numfmt::Locale;
-use ooxml_tools::sources::{label, SourceRows};
+use ooxml_tools::sources::{label, SourceMerge, SourceRows};
 use ooxml_tools::{ErrorCode, Refusal, ToolError, TryCall, WayOut};
 use serde_json::{Map, Value};
 
@@ -86,8 +86,9 @@ fn truthy(value: &Value) -> bool {
     }
 }
 
-/// What a reference reads: given by the host.
-pub trait FactSources {
+/// What a reference reads: given by the host, which writes a run of a source's addresses as
+/// its format does ([`SourceMerge`]).
+pub trait FactSources: SourceMerge {
     /// The rows `source` names (`d:by_item`, `d2/t:checks/N-1`, `t:checks`): a dataset, or
     /// rows of a document the call holds, refused as the host refuses a source.
     ///
@@ -103,12 +104,6 @@ pub trait FactSources {
     /// The format's refusal, or [`not_own`].
     fn own(&self, prefix: &str, name: &str, field: &str) -> Result<(String, Map<String, Value>), ToolError>;
 
-    /// A run of a source's own addresses written compactly by its format (`merge_sources`);
-    /// as they are by default.
-    fn merge(&self, rows: &SourceRows, sources: Vec<String>) -> Vec<String> {
-        let _ = rows;
-        sources
-    }
 }
 
 /// What a reference is read with: the prefixes the formats loaded resolve, the session's

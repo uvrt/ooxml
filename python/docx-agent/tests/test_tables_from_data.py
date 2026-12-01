@@ -353,13 +353,13 @@ def test_too_many_rows_from_a_source_without_a_row_range_is_refused_not_internal
     # A source a row range cannot follow (a toy's selection, q:rows[all]) offers no smaller
     # one: the refusal keeps its advice and has no options, never an internal error.
     many = Dataset(("n",), [(i,) for i in range(4100)])
-    pile = DocumentFormat(kind="pile", open=lambda data: Grid({}),
+    pile = DocumentFormat(kind="xlsx", open=lambda data: Grid({}),
                           detect=lambda data, name: False,
                           datasets={"q:": lambda document, address: many})
     with Toolbox(TOOLS, formats=[FORMAT, pile], groups=GROUPS, workers=0) as box:
         session = box.session(clock=CLOCK)
         session.open(_new_document(), "report.docx")
-        session.adopt(Grid({}), "pile", "rows.pile")
+        session.adopt(Grid({}), "xlsx", "rows.xlsx")
         error = failed(box.dispatch(session, "word_insert_markdown",
                                     {"doc": "d1", "at": "end", "from": "q:rows[all]"}), "limit")
         assert "4,101 rows with the header" in error.message

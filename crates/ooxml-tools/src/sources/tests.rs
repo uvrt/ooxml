@@ -92,7 +92,7 @@ fn rows_are_read_from_the_hosts_json() {
     };
     assert_eq!(rows.column("REGION", "from_columns[0]", &retry).unwrap(), 0);
     assert!(rows.column("nothing", "from_columns[0]", &retry).is_err());
-    let record = rows.provenance(2, &[0, 1]);
+    let record = rows.provenance(2, &[0, 1], &Unmerged);
     assert_eq!(
         Value::Object(record),
         json!({"column": "n", "rows": "1-2", "sources": ["C2", "C3"]})
@@ -103,4 +103,43 @@ fn rows_are_read_from_the_hosts_json() {
 fn rows_are_written_as_runs() {
     assert_eq!(runs(&[0, 1, 2, 3, 6]), "1-4,7");
     assert_eq!(runs(&[]), "");
+}
+
+/// A format that writes a run of addresses as one range (`first:last`).
+struct Joined;
+
+impl SourceMerge for Joined {
+    fn merge(&self, _rows: &SourceRows, sources: Vec<String>) -> Vec<String> {
+        match (sources.first(), sources.last()) {
+            (Some(first), Some(last)) if sources.len() > 1 => vec![format!("{first}:{last}")],
+            _ => sources,
+        }
+    }
+}
+
+#[test]
+fn provenance_writes_a_run_of_sources_as_the_merge_does_each_once_first() {
+    let mut rows = SourceRows {
+        given: "t:x".into(),
+        address: "d2/t:x".into(),
+        columns: vec!["a".into()],
+        types: None,
+        rows: vec![vec![Cell::Int("1".into())]; 3],
+        sources: Some(vec![
+            vec![vec!["G!A2".into()]],
+            vec![vec!["G!A3".into()]],
+            vec![vec!["G!A3".into()]],
+        ]),
+        doc: Some("d2".into()),
+        name: None,
+        version: None,
+        stale: false,
+        cache: None,
+    };
+    let merged = rows.provenance(0, &[0, 1, 2], &Joined);
+    assert_eq!(merged["sources"], json!(["G!A2:G!A3"]));
+    assert_eq!(rows.provenance(0, &[0, 1, 2], &Unmerged)["sources"], json!(["G!A2", "G!A3"]));
+    // no sources: nothing merged, nothing said
+    rows.sources = Some(vec![vec![Vec::new()]; 3]);
+    assert_eq!(rows.provenance(0, &[0, 1, 2], &Joined)["sources"], json!([]));
 }

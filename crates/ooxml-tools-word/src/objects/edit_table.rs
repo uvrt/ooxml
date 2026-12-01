@@ -220,49 +220,6 @@ fn check_sync_fields(args: &WordEditTable, retry: &TryCall) -> Result<(), ToolEr
     Ok(())
 }
 
-/// The rows a `from` names, as the host resolved them before the call (its dispatcher
-/// refuses an unknown dataset, whatever the action); `None` without a `from`, or for one
-/// naming one value (a cell's, by reference: the host's). A `from` the host gave no rows for
-/// is refused as one naming nothing.
-fn from_rows<'e>(
-    args: &WordEditTable,
-    editing: &Editing<'e>,
-    retry: &TryCall,
-) -> Result<Option<&'e crate::SourceRows>, ToolError> {
-    let Some(given) = args.from.as_deref().filter(|f| !f.is_empty()) else {
-        return Ok(None);
-    };
-    if let Some(refused) = editing.others.refused_source(given) {
-        let head = editing.editor.current();
-        let docx = head.doc().docx().ok();
-        return Err(crate::sources::refused_source(refused, docx.as_deref(), retry));
-    }
-    match editing.others.source(given) {
-        Some(rows) => Ok(Some(rows)),
-        None if names_one_value(given) => Ok(None),
-        None => Err(crate::sources::no_rows(given, "from", retry)),
-    }
-}
-
-/// Whether a `from` names one value of one row rather than rows (docx-agent's
-/// `field_text.names_one_value`): a dataset address past its id that is no run of rows
-/// (`d:notes/#12/body`, `d:notes/Doors/body`).
-fn names_one_value(given: &str) -> bool {
-    let Some(rest) = given.strip_prefix("d:") else {
-        return false;
-    };
-    let Some((_, after)) = rest.split_once('/') else {
-        return false;
-    };
-    // a run of rows: `#9`, `#9:`, `#9:#16`, `#9:16`
-    let digits = |t: &str| t.starts_with(|c: char| ('1'..='9').contains(&c)) && t.bytes().all(|c| c.is_ascii_digit());
-    let rows = after.strip_prefix('#').is_some_and(|run| match run.split_once(':') {
-        Some((first, last)) => digits(first) && (last.is_empty() || digits(last.strip_prefix('#').unwrap_or(last))),
-        None => digits(run),
-    });
-    !rows
-}
-
 /// Refuse what belongs to `from` given without it, and `grow` without a source.
 fn check_arguments(args: &WordEditTable, retry: &TryCall) -> Result<(), ToolError> {
     for (name, given) in [
@@ -288,7 +245,7 @@ fn check_arguments(args: &WordEditTable, retry: &TryCall) -> Result<(), ToolErro
 }
 
 fn run(args: &WordEditTable, editing: &Editing<'_>, retry: &TryCall) -> Result<ToolResult<Value>, ToolError> {
-    let source = from_rows(args, editing, retry)?;
+    let source = crate::sources::rows_named(args.from.as_deref(), editing, retry)?;
     // a table that is not there refused before the arguments are read, as docx-agent finds
     // it first: on the head, a refusal said on one version; each action's plan finds the
     // table again where its edit is applied, in its transaction
@@ -705,7 +662,7 @@ fn uncopied(args: &WordEditTable, view: &TableView, message: String, change: Tab
 
 /// The table's id, size as accepted and (`markdown`) text as plain Markdown (docx-agent's
 /// `table_json`).
-pub(super) fn table_json(
+pub(crate) fn table_json(
     docx: &Docx,
     id: &str,
     doc: &ooxml_word_edit::WordDoc,

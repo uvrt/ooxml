@@ -894,6 +894,9 @@ impl Run<'_> {
         let mut context = host.context(self.caller, self.date.as_deref());
         context.values = valued.values;
         context.values.merge(self.values.clone());
+        context.sources_merge = valued
+            .merge
+            .map(|m| m as Arc<dyn ooxml_tools::sources::SourceMerge + Send + Sync>);
         let txn = txn.filter(|_| self.batched.iter().any(|d| d == doc));
         let id = DocId::parse(doc);
         if let (Some(txn), Some(id)) = (txn, &id) {

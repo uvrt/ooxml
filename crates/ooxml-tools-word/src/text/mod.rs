@@ -17,6 +17,9 @@ mod insert_markdown;
 mod insert_text;
 mod replace_text;
 mod set_text;
+mod table_from;
+#[cfg(test)]
+mod table_from_tests;
 
 pub use delete::{word_delete, WordDelete};
 pub use insert_markdown::{word_insert_markdown, StyleElement, StyleMapEntry, WordInsertMarkdown};
