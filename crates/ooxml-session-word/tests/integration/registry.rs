@@ -50,3 +50,34 @@ fn the_names_are_the_exports_sorted_each_once() {
     }
     assert!(registry.export(DocKind::Pptx).is_empty());
 }
+
+/// The definitions an asset catalogue adds or changes (`docx_format(assets=...)`), each its
+/// golden export in `ooxml-tools-word/tests/golden/assets/`: the release notes list them as
+/// offered only with a catalogue, and compare them between releases.
+#[test]
+fn the_asset_catalogue_s_definitions_are_their_golden_exports() {
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../ooxml-tools-word/tests/golden/assets");
+    let plain = ooxml_session_word::exports(DocKind::Docx, false);
+    let with = ooxml_session_word::exports(DocKind::Docx, true);
+    let mut names: Vec<String> = Vec::new();
+    for export in with.iter().filter(|e| !plain.contains(e)) {
+        let name = export["name"].as_str().unwrap().to_owned();
+        let path = folder.join(format!("{name}.json"));
+        let golden = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+        assert_eq!(format!("{export}\n"), golden, "{name}");
+        names.push(format!("{name}.json"));
+    }
+    let mut listed: Vec<String> = std::fs::read_dir(&folder)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    listed.sort();
+    names.sort();
+    assert_eq!(
+        listed,
+        names,
+        "a golden in {} that no asset definition is",
+        folder.display()
+    );
+    assert!(names.contains(&"word_find_asset.json".to_owned()));
+}
