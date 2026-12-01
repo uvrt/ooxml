@@ -193,39 +193,36 @@ PACKAGES: dict[str, dict] = {
         "gil_imports": ["lxml.etree", "lxml.html", "ooxml_core"],
     },
     "pptx-agent": {
-        # ooxml-core: ooxml-edit's dependency (Phase 3 E2), built here by maturin.
-        "uses": ["ooxml-common", "ooxml-core", "ooxml-edit", "pptx2svg", "pptx-agent"],
+        # ooxml-core (the Rust core, built here by maturin) holds every deck; docx-agent (and
+        # docx2svg) for tests/test_mixed.py, a toolbox of decks and Word documents.
+        "uses": ["ooxml-common", "ooxml-core", "ooxml-edit", "docx2svg", "docx-agent", "pptx-agent"],
         # On a pull request: the bindings, not the Rust core's other crates (main runs those).
-        "pr_uses": ["ooxml-common", BINDINGS, "ooxml-edit", "pptx2svg", "pptx-agent"],
-        "siblings": ["ooxml-common", "ooxml-core", "ooxml-edit", "pptx2svg[png]", "pptx2svg/packages/pptx2svg-fonts"],
-        "extras": "dev,png",
-        # pytest-xdist is installed for CI only, not in the dev extra, so a bare local
-        # `pytest` stays serial.
-        "pip_extra": ["pytest-xdist>=3"],
+        "pr_uses": ["ooxml-common", BINDINGS, "ooxml-edit", "pptx-agent"],
+        "siblings": ["ooxml-common", "ooxml-core", "ooxml-edit", "docx2svg", "docx-agent"],
+        "extras": "dev",
         "min_python": "3.10",
-        "pytest": ["-n", "auto", "--durations=30"],
+        "pytest": [],
         "ft_pytest": [],
         "mypy": False,
         "lxml7": True,
-        "gil_imports": ["lxml.etree", "lxml.html", "ooxml_core", "resvg_py", "PIL.Image"],
+        # No Windows leg: ooxml-core's wheels are Linux only, and production runs Linux.
+        "windows": False,
+        "gil_imports": ["lxml.etree", "lxml.html", "ooxml_core"],
     },
     "xlsx-agent": {
         # HOST_GOLDENS: its suite replays the host goldens' mixed streams (a workbook beside a
         # Word document, tests/test_host_goldens_mixed.py).
-        "uses": ["ooxml-common", "ooxml-edit", "pptx2svg", "pptx-agent", "docx2svg", "ooxml-core", "docx-agent",
-                 "xlsx-agent", HOST_GOLDENS],
+        "uses": ["ooxml-common", "ooxml-edit", "docx2svg", "ooxml-core", "docx-agent", "xlsx-agent", HOST_GOLDENS],
         # On a pull request: its dependencies and the Python bindings of ooxml-core, not the
         # Rust core's other crates nor the test-only siblings (main runs those).
         "pr_uses": ["ooxml-common", "ooxml-edit", BINDINGS, "xlsx-agent", HOST_GOLDENS],
-        # Test only: pptx2svg and pptx-agent (a deck filled from a workbook's table),
-        # docx2svg and docx-agent (a workbook's rich-text cell in a Word document), and
-        # docx-agent's ooxml-core.
-        "siblings": ["ooxml-common", "ooxml-edit", "pptx2svg", "pptx-agent", "docx2svg", "ooxml-core",
-                     "docx-agent"],
+        # Test only: docx2svg and docx-agent (a workbook's rich-text cell in a Word document),
+        # and docx-agent's ooxml-core.
+        "siblings": ["ooxml-common", "ooxml-edit", "docx2svg", "ooxml-core", "docx-agent"],
         "extras": "test",
         "min_python": "3.11",
-        # pytest-xdist for CI only, as pptx-agent: the suite builds ooxml-core and runs
-        # serially otherwise, the slowest leg after docx-agent was split.
+        # pytest-xdist for CI only: the suite builds ooxml-core and runs serially otherwise,
+        # the slowest leg after docx-agent was split.
         "pip_extra": ["pytest-xdist>=3"],
         "pytest": ["-n", "auto"],
         "ft_pytest": ["-n", "auto"],

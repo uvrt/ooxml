@@ -25,8 +25,11 @@ use std::sync::Arc;
 /// catalogue's search tool, `ppt_find_asset`, after the others).
 #[must_use]
 pub fn exports(assets: bool) -> Vec<serde_json::Value> {
-    let format = SlidesFormat { assets };
-    let formats: Vec<Arc<dyn Format>> = vec![Arc::new(format)];
+    let format = SlidesFormat {
+        assets,
+        ..SlidesFormat::default()
+    };
+    let formats: Vec<Arc<dyn Format>> = vec![Arc::new(format.clone())];
     let mut out = Registry::of(&formats).export(DocKind::Pptx);
     if let Some(search) = format.asset_search() {
         out.push(search.spec().export(Some(&[DocKind::Pptx.as_str()])));

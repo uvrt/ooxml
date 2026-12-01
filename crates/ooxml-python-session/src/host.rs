@@ -18,6 +18,7 @@ use ooxml_host::{CallAs, Host, HostSession, HostSettings, HostTools, Opening};
 use ooxml_session::elsewhere::ElsewhereFormat;
 use ooxml_session::numbers::NumberRules;
 use ooxml_session::{DocId, DocKind, Format, PackageFormat, SessionConfig};
+use ooxml_session_slides::SlidesFormat;
 use ooxml_session_word::prelude::*;
 use ooxml_session_word::WordFormat;
 use ooxml_store::StoreConfig;
@@ -64,13 +65,12 @@ fn object_of(text: Option<&str>, what: &str) -> PyResult<Map<String, Value>> {
 
 /// The kinds a host holds as packages, or names while the application's own host holds their
 /// documents (until Phase 4 gives each its Rust format).
-const HELD_KINDS: [DocKind; 2] = [DocKind::Pptx, DocKind::Xlsx];
+const HELD_KINDS: [DocKind; 1] = [DocKind::Xlsx];
 
 /// The formats whose documents the application's own host holds (`settings.held`: a list
 /// of `{"kind", "prefixes"}`).
 fn held_formats(value: &Value) -> PyResult<Vec<ElsewhereFormat>> {
-    let wrong =
-        || PyValueError::new_err("settings.held: a list of {\"kind\": \"pptx\" | \"xlsx\", \"prefixes\": [...]}");
+    let wrong = || PyValueError::new_err("settings.held: a list of {\"kind\": \"xlsx\", \"prefixes\": [...]}");
     value
         .as_array()
         .ok_or_else(wrong)?
@@ -80,7 +80,7 @@ fn held_formats(value: &Value) -> PyResult<Vec<ElsewhereFormat>> {
                 .get("kind")
                 .and_then(Value::as_str)
                 .and_then(DocKind::parse)
-                .filter(|k| *k != DocKind::Docx)
+                .filter(|k| HELD_KINDS.contains(k))
                 .ok_or_else(wrong)?;
             let prefixes = given
                 .get("prefixes")
@@ -92,13 +92,25 @@ fn held_formats(value: &Value) -> PyResult<Vec<ElsewhereFormat>> {
         .collect()
 }
 
+/// The deck format with the application's settings of it: whether it offers the asset
+/// catalogue, and its minimum text size (`deck_min_text_size`, JSON text).
+fn deck_format(assets: bool, min_text_size: Option<&str>) -> PyResult<SlidesFormat> {
+    let min_text_size = match min_text_size {
+        Some(text) => {
+            ooxml_tools_slides::text_minimums(&json_of(text, "deck_min_text_size")?).map_err(PyValueError::new_err)?
+        }
+        None => ooxml_tools_slides::TextMinimums::new(),
+    };
+    Ok(SlidesFormat { assets, min_text_size })
+}
+
 fn roles_of(names: Vec<String>) -> PyResult<RoleSet> {
     RoleSet::parse(names.iter().map(String::as_str)).map_err(PyValueError::new_err)
 }
 
-/// One host: Word's format (with the application's settings of it) and the kinds Rust holds
-/// only as packages, the host's tools, and the application's settings, which every session
-/// it makes runs with.
+/// One host: Word's and the deck format (with the application's settings of each) and the
+/// kinds Rust holds only as packages, the host's tools, and the application's settings, which
+/// every session it makes runs with.
 #[pyclass(frozen, name = "Host", module = "ooxml_core")]
 pub struct PyHost {
     inner: Arc<Host>,
@@ -116,12 +128,28 @@ impl PyHost {
     /// batch with the way out "its own call or its own batch") -- laying its Word documents out with `pages` (a `PageSetup`), docx-agent's
     /// `min_text_size` (JSON text: points, or points by kind) and `typography`, and the
     /// application's asset catalogue `assets` (`(folder, index)`: a folder and its index
-    /// file, `None` for `index.json` or `index.csv` in it), read once here.
+    /// file, `None` for `index.json` or `index.csv` in it), read once here, offered by the
+    /// formats of `asset_kinds` (`None`: every format); pptx-agent's `min_text_size` for decks
+    /// (`deck_min_text_size`, JSON text: points, or points by kind of deck text). `kinds`: the
+    /// kinds whose tools the application's toolbox offers (`None`: every kind); a format of
+    /// another kind holds its documents as packages, with no tools, so neither its tools nor
+    /// their names are the toolbox's.
     ///
     /// # Errors
     /// `ValueError` for a setting the host cannot take.
     #[new]
-    #[pyo3(signature = (settings = None, *, pages = None, min_text_size = None, typography = true, assets = None))]
+    #[pyo3(signature = (
+        settings = None,
+        *,
+        pages = None,
+        min_text_size = None,
+        typography = true,
+        assets = None,
+        asset_kinds = None,
+        deck_min_text_size = None,
+        kinds = None
+    ))]
+    #[allow(clippy::too_many_arguments)] // (Python's keywords, one per setting)
     fn new(
         py: Python<'_>,
         settings: Option<&str>,
@@ -129,6 +157,9 @@ impl PyHost {
         min_text_size: Option<&str>,
         typography: bool,
         assets: Option<(String, Option<String>)>,
+        asset_kinds: Option<Vec<String>>,
+        deck_min_text_size: Option<&str>,
+        kinds: Option<Vec<String>>,
     ) -> PyResult<Self> {
         let given = object_of(settings, "settings")?;
         let mut host = HostSettings::default();
@@ -182,13 +213,32 @@ impl PyHost {
             let catalogue = read.map_err(PyValueError::new_err)?;
             host.assets = Some(Arc::new(catalogue));
         }
+        let offers = |kind: DocKind| {
+            host.assets.is_some()
+                && asset_kinds
+                    .as_ref()
+                    .is_none_or(|kinds| kinds.iter().any(|k| k == kind.as_str()))
+        };
         let word = WordFormat {
             pages: pages.map(|p| p.inner.clone()),
             min_text_size: minimum,
             as_given: !typography,
-            assets: host.assets.is_some(),
+            assets: offers(DocKind::Docx),
         };
-        let mut formats: Vec<Arc<dyn Format>> = vec![Arc::new(word)];
+        let deck = deck_format(offers(DocKind::Pptx), deck_min_text_size)?;
+        let offered = |kind: DocKind| kinds.as_ref().is_none_or(|k| k.iter().any(|k| k == kind.as_str()));
+        let mut formats: Vec<Arc<dyn Format>> = vec![
+            if offered(DocKind::Docx) {
+                Arc::new(word)
+            } else {
+                Arc::new(PackageFormat(DocKind::Docx))
+            },
+            if offered(DocKind::Pptx) {
+                Arc::new(deck)
+            } else {
+                Arc::new(PackageFormat(DocKind::Pptx))
+            },
+        ];
         for kind in HELD_KINDS {
             formats.push(match held.iter().find(|f| f.kind == kind) {
                 Some(found) => Arc::new(found.clone()),

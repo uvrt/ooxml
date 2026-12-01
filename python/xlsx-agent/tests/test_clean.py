@@ -386,25 +386,6 @@ def test_cleaning_changes_no_tool_definition():
 XLSX_CHARS = 13_324
 
 
-def test_a_deck_table_from_a_cleaned_table_warns_in_the_tools_result():
-    pptx_agent = pytest.importorskip("pptx_agent")
-    pptx_tools = pytest.importorskip("pptx_agent.tools")
-    with Toolbox([*pptx_tools.TOOLS, *TOOLS],
-                 formats=[pptx_tools.FORMAT, xlsx_format(tables=[TASKS])],
-                 groups=[*pptx_tools.GROUPS, *GROUPS], workers=0) as toolbox:
-        session = toolbox.session()
-        deck = pptx_agent.Document.new()
-        deck.add_slide("Blank")
-        session.open(deck.to_bytes(), "deck.pptx")                       # d1
-        session.open(teams().to_bytes(), "tasks.xlsx")                    # d2
-        result = toolbox.dispatch(session, "ppt_add_table", {
-            "doc": "d1", "slide": "s:256", "box": {"x": 40, "y": 60, "w": 600, "h": 300},
-            "from": "t:tasks", "from_columns": ["Ref", "owners"]})
-        assert result.ok, result.error
-        assert result.data["cells"][1] == ["E-1", "Kim\nAsh"]
-        assert any("t:tasks: 6 values were cleaned" in w for w in result.warnings), result.warnings
-
-
 # -- round 25, X2: extract, a value captured from a text cell ---------------------------------
 
 STATUS = r"Status:\s*(\S.*)$"

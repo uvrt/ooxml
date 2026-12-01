@@ -2,7 +2,8 @@
 
 The Rust core's Python module (``ooxml_core``) is internal (decision D6): the facade reaches it
 here, and a format library through this module's :func:`rust_host`, :func:`tool_specs`,
-:func:`host_tools`, :func:`host_held_kinds` and :func:`open_refusal`; an application through the
+:func:`host_tools`, :func:`host_held_kinds` and :func:`open_refusal` (a format's tool
+definitions from the host's specs: :func:`tool_of`); an application through the
 :class:`~.dispatch.Toolbox`, its sessions (the live view: :meth:`HostedSession.live_view` and
 :meth:`HostedSession.page_svg`; the changes feed: :meth:`HostedSession.changes`) and
 :mod:`ooxml_edit.chunks`.
@@ -10,23 +11,21 @@ here, and a format library through this module's :func:`rust_host`, :func:`tool_
 A format whose documents the Rust host holds says so with :attr:`~.session.DocumentFormat.host`
 (a format library's): an object with
 
-- ``make(settings, pages) -> Host``: the host (the core's), made with the toolbox's settings
-  (JSON text: ``limits`` by :class:`~.limits.Limits`' field names, ``roles``, ``log_arguments``,
-  ``allow_new_problems``, ``numbers``, ``own_tools``), laying its documents out with ``pages``;
-- ``pages(font_dirs, locale) -> PageSetup``: what documents are laid out with for
-  font folders and a locale (the toolbox's, or a session's own);
-- ``catalogue() -> Sequence[str]``: the names of the host's tools;
-- ``held_kinds() -> Sequence[str]``: the kinds whose documents the host's sessions name while
-  the Python host holds them (until Phase 4);
+- ``kind``: the kind of its documents;
+- ``settings() -> dict``: the application's settings of its format, as the core's ``Host``
+  takes them by keyword (each format's own names; ``assets``, the application's asset
+  catalogue, which one host holds for every format that offers it);
+- ``pages(font_dirs, locale) -> PageSetup | None``: what documents are laid out with for
+  font folders and a locale (the toolbox's, or a session's own); ``None`` for a format that
+  lays out nothing yet;
+- ``catalogue() -> Sequence[str]``: the names of the host's tools that format offers;
 - ``opened(session, doc)``: what the format says of a document the application opened (a
-  warning), given the host's session and its id;
-- ``refused(exc) -> (why, message) | None``: an exception the host's session raised opening a
-  document, read: ``why`` one of ``argument``, ``limit``, ``unreadable``, ``state``; ``None``
-  for any other.
+  warning), given the host's session and its id.
 
 A toolbox that :func:`runs_on_host` makes one :class:`Hosting`: one host per
 toolbox (decision D7; one per other set of limits, font folders or locale a session is given),
-and a
+made with every hosted format's settings (:class:`HostMakers`: every Rust host holds every
+format, and each format's object gives only its own settings and its pages), and a
 :class:`HostedSession` -- today's :class:`~.session.Session`, its documents, blobs, outputs,
 image budgets, datasets (:mod:`.hosted_data`) and log the Rust ``HostSession``'s -- per
 :meth:`~.dispatch.Toolbox.session`.  A document of a format the Python host holds (until Phase
@@ -107,6 +106,78 @@ def tool_specs(kind: str, *, assets: bool = False) -> list[dict[str, Any]]:
     import ooxml_core
 
     return json.loads(ooxml_core.tool_specs(kind, assets=assets))
+
+
+def on_host(call: Any, **arguments: Any) -> Result:
+    """The handler of every tool of a format the Rust host holds: never reached -- its calls
+    run on the Rust host."""
+    raise ToolError("internal", f"{call.tool.name} runs on the Rust host, never in the tool layer")
+
+
+def tool_of(export: Mapping[str, Any], kind: str, *, place: Any = None) -> Any:
+    """A :class:`~.registry.Tool` from one of the host's tool specs (:func:`tool_specs`'
+    exports), serving documents of ``kind``: its definition only (its calls run on the Rust
+    host).  ``place(tool, kind, alias, where)`` makes a format's alias of a place said in
+    another placing tool's words (an export's ``place:<kind>``)."""
+    from .registry import Tool
+
+    return Tool(name=export["name"], description=export["description"], schema=export["schema"],
+                handlers={kind: on_host}, group=export["group"], mutates=export["mutates"],
+                strict=export["strict"], batchable=export["batchable"],
+                read_batchable=export["read_batchable"], retry_key=export["retry_key"],
+                role=export["role"], priority=export["priority"], route=export["route"],
+                documents=tuple(export["documents"]),
+                exactly_one=tuple(tuple(group) for group in export["exactly_one"]),
+                refs=tuple(export["refs"]), datasets=tuple(export["datasets"]),
+                sources=tuple(export["sources"]), facts=tuple(export["facts"]),
+                aliases=aliases_of(export["name"], export["aliases"],
+                                   list(export["schema"].get("properties", {})), place=place),
+                defaults=export["defaults"],
+                kind_fields={k: tuple(v) for k, v in export["kind_fields"].items()},
+                kind_neutral={k: tuple(v) for k, v in export["kind_neutral"].items()},
+                kind_values={k: {v: tuple(kinds) for v, kinds in values.items()}
+                             for k, values in export["kind_values"].items()},
+                kind_descriptions=export["kind_descriptions"])
+
+
+def aliases_of(tool: str, exported: Mapping[str, Any], parameters: Sequence[str] = (), *,
+               place: Any = None) -> dict[str, Any]:
+    """A Rust tool's exported ``aliases`` as :attr:`~.registry.Tool.aliases` takes them: a name
+    stays a name; ``{"name", "when": {argument: value}}`` -- read only while an argument has a
+    value -- is an :class:`~.registry.AliasWhen`; ``names:<param>`` (a list of names given for a
+    parameter that takes none can only mean ``param``) is :func:`~.registry.names_as`;
+    ``place:<kind>`` (a place said in another placing tool's words) is ``place``'s; and
+    ``refused:<param>`` a name refused as unknown, naming ``param`` (:func:`refused_as`; the
+    options are the tool's ``parameters``)."""
+    from .registry import AliasWhen, names_as
+
+    out: dict[str, Any] = {}
+    for key, target in exported.items():
+        where, _, name = key.rpartition(".")
+        if isinstance(target, Mapping):
+            out[key] = AliasWhen.of_export(target)
+        elif target.startswith("names:"):
+            out[key] = names_as(name, target.removeprefix("names:"))
+        elif target.startswith("place:"):
+            if place is None:
+                raise ValueError(f"{tool}: the alias {key!r} is a place, and its format gave no place reader")
+            out[key] = place(tool, target.removeprefix("place:"), name, f"{where}." if where else "")
+        elif target.startswith("refused:"):
+            out[key] = refused_as(key, target.removeprefix("refused:"), parameters)
+        else:
+            out[key] = target
+    return out
+
+
+def refused_as(key: str, meant: str, parameters: Sequence[str]) -> Any:
+    """The alias of a name that is not read as ``meant`` (Rust's ``refused_alias``): refused as
+    an unknown argument, the refusal naming ``meant``."""
+
+    def refuse(node: Mapping[str, Any]) -> None:
+        raise ToolError("invalid_arguments", f"unknown argument {key!r}; did you mean {meant!r}?", field=key,
+                        valid_options=sorted(parameters))
+
+    return refuse
 
 
 def host_tools() -> tuple[str, ...]:
@@ -214,13 +285,77 @@ def format_tools(toolbox: "Toolbox") -> dict[str, str]:
     return out
 
 
-def _hosting(toolbox: "Toolbox") -> Any:
-    """The formats' one host maker."""
-    makers = {id(fmt.host): fmt.host for fmt in toolbox.formats.values() if fmt.host is not None}
-    if len(makers) != 1:
-        raise ArgumentError("the formats' documents are held by more than one Rust host; one toolbox "
-                            "has one host")
-    return next(iter(makers.values()))
+def _hosting(toolbox: "Toolbox") -> "HostMakers":
+    """The one host maker of the formats the Rust host holds."""
+    return HostMakers([fmt.host for fmt in toolbox.formats.values() if fmt.host is not None])
+
+
+class HostMakers:
+    """The formats' hosts as one: every Rust host holds every format, so a toolbox's host is
+    made once with each hosted format's own settings (:attr:`~.session.DocumentFormat.host`'s
+    ``settings``), its documents laid out with the pages of the format that lays out."""
+
+    def __init__(self, makers: Sequence[Any]) -> None:
+        if not makers:
+            raise ArgumentError("no format of the toolbox is held by the Rust host")
+        kinds = [maker.kind for maker in makers]
+        if len(set(kinds)) != len(kinds):
+            raise ArgumentError(f"two formats of the toolbox hold {sorted(k for k in kinds if kinds.count(k) > 1)[0]!r} "
+                                "documents; one format per kind")
+        self.makers = list(makers)
+
+    def settings(self) -> dict[str, Any]:
+        """Every format's settings, by keyword; one asset catalogue for the formats that offer
+        it (``asset_kinds``)."""
+        merged: dict[str, Any] = {}
+        offered: list[str] = []
+        for maker in self.makers:
+            for key, value in maker.settings().items():
+                if key == "assets":
+                    if value is None:
+                        continue
+                    if merged.get("assets") not in (None, value):
+                        raise ArgumentError("the formats name two asset catalogues; one host reads one "
+                                            "catalogue for every format: give each format the same one")
+                    offered.append(maker.kind)
+                merged[key] = value
+        if offered:
+            merged["asset_kinds"] = offered
+        # (the host's formats of other kinds hold their documents with no tools: neither their
+        # tools nor their names are this toolbox's)
+        merged["kinds"] = [maker.kind for maker in self.makers]
+        return merged
+
+    def make(self, settings: str, pages: Any) -> Any:
+        """The Rust host of a toolbox: ``settings`` (JSON text) as :func:`_settings` writes them,
+        its documents laid out with ``pages``, each format's own settings with it."""
+        return rust_host(settings, pages=pages, **self.settings())
+
+    def pages(self, font_dirs: Any, locale: Any) -> Any:
+        """What the documents of the format that lays out are laid out with (``None``: no
+        format lays out)."""
+        for maker in self.makers:
+            found = maker.pages(font_dirs, locale)
+            if found is not None:
+                return found
+        return None
+
+    def catalogue(self) -> tuple[str, ...]:
+        """The names of the host's tools: each format's, once, in their order."""
+        return tuple(dict.fromkeys(name for maker in self.makers for name in maker.catalogue()))
+
+    def held_kinds(self) -> tuple[str, ...]:
+        """The kinds the host's sessions name while the Python host holds them."""
+        return host_held_kinds()
+
+    def opened(self, session: Any, doc: str) -> None:
+        """What the format of the document the application opened says of it."""
+        for maker in self.makers:
+            maker.opened(session, doc)
+
+    def refused(self, exc: BaseException) -> "tuple[str, str] | None":
+        """An open the host refused, read: ``(why, message)``; ``None`` for anything else."""
+        return open_refusal(exc)
 
 
 def _settings(toolbox: "Toolbox", limits: Limits, own: Sequence[str]) -> str:

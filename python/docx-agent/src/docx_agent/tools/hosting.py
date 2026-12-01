@@ -1,6 +1,6 @@
 """Word's Rust host (Phase 3, E1): the :attr:`~ooxml_edit.tools.DocumentFormat.host` of the docx
-format, which :mod:`ooxml_edit.tools.hosted` makes a toolbox's Rust host with
-(:func:`ooxml_edit.tools.hosted.rust_host`).
+format, whose settings and pages :mod:`ooxml_edit.tools.hosted` makes a toolbox's one Rust host
+with, beside the other hosted formats' (:class:`ooxml_edit.tools.hosted.HostMakers`).
 
 The host lays Word documents out with the font folders and locale of the toolbox (or a
 session's own), its pages drawn by ``render`` with the same folders and the system's fonts;
@@ -39,20 +39,21 @@ class WordHosting:
     _catalogue: "tuple[str, ...] | None" = None
     _catalogue_lock = threading.Lock()
 
+    #: The kind of the documents it holds.
+    kind = "docx"
+
     def __init__(self, *, min_text_size: Any = None, typography: bool = True,
                  assets: "tuple[str, str | None] | None" = None) -> None:
         self.min_text_size = min_text_size
         self.typography = bool(typography)
         self.assets = assets
 
-    def make(self, settings: str, pages: Any) -> Any:
-        """The Rust host of a toolbox: ``settings`` (JSON text) as :mod:`ooxml_edit.tools.hosted`
-        writes them, its documents laid out with ``pages``."""
-        from ooxml_edit.tools.hosted import rust_host
-
+    def settings(self) -> dict[str, Any]:
+        """The application's settings of the Word format, as the Rust host takes them by keyword
+        (:class:`ooxml_edit.tools.hosted.HostMakers` makes the toolbox's one host with every
+        hosted format's)."""
         minimum = None if self.min_text_size is None else json.dumps(self.min_text_size)
-        return rust_host(settings, pages=pages, min_text_size=minimum, typography=self.typography,
-                         assets=self.assets)
+        return {"min_text_size": minimum, "typography": self.typography, "assets": self.assets}
 
     def pages(self, font_dirs: Any, locale: Any) -> Any:
         """What documents are laid out and drawn with for ``font_dirs`` (``None``:
@@ -80,22 +81,7 @@ class WordHosting:
             warnings.warn(TemplateOpened(
                 f"this file is a template (.{kind}): editing it edits the template. To make a document "
                 "from it use new_document with its blob; saving as docx writes a document either way"),
-                stacklevel=4)
-
-    @staticmethod
-    def refused(exc: BaseException) -> "tuple[str, str] | None":
-        """An open the host refused, read: ``(why, message)``; ``None`` for anything else."""
-        from ooxml_edit.tools.hosted import open_refusal
-
-        return open_refusal(exc)
-
-    @staticmethod
-    def held_kinds() -> tuple[str, ...]:
-        """The kinds whose documents the host's sessions name while the Python host holds them
-        (until Phase 4 moves each to Rust)."""
-        from ooxml_edit.tools.hosted import host_held_kinds
-
-        return host_held_kinds()
+                stacklevel=5)
 
     def catalogue(self) -> tuple[str, ...]:
         """The names of the host's tools (Word's and the session's own; with an asset

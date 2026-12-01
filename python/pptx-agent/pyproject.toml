@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "pptx-agent"
 version = "0.1.27"
-description = "An AI-editable PowerPoint layer: inspect, mutate and re-render .pptx decks losslessly"
+description = "PowerPoint decks for a model, as tool calls on the Rust core: the deck tools' definitions and format"
 readme = "README.md"
 license = { file = "LICENSE" }
 requires-python = ">=3.10"
@@ -26,16 +26,12 @@ classifiers = [
     "Topic :: Text Processing :: Markup :: XML",
 ]
 # Why each dependency, and why at its version: CONTRIBUTING.md, "Dependencies".
-dependencies = ["lxml>=4.9", "ooxml-common>=0.45.2", "ooxml-edit>=0.130.0", "markdown-it-py>=3.0",
-                "mdit-py-plugins>=0.4"]
+dependencies = ["ooxml-edit>=0.130.0", "ooxml-core>=0.13.0"]
 
 [project.optional-dependencies]
-# Rendering is delegated to pptx2svg; it is optional so the edit layer can be used headless.
-render = ["pptx2svg>=0.3.10"]
-png = ["pptx2svg[png]>=0.3.10"]
-# Pillow: golden p5's grader compares the logos (tests/golden/grading/check_p5.py).  ruff:
-# the linter, which CI's build job runs at the same pin ([tool.ruff] below).
-dev = ["pytest>=7", "lxml>=4.9", "pptx2svg>=0.3.10", "pillow>=10", "ruff==0.17.2"]
+# docx-agent: tests/test_mixed.py holds a toolbox of decks and Word documents.  ruff: the
+# linter, which CI's build job runs at the same pin ([tool.ruff] below).
+dev = ["pytest>=7", "docx-agent", "ruff==0.17.2"]
 
 [project.urls]
 Homepage = "https://github.com/uvrt/pptx-agent"
@@ -58,7 +54,3 @@ select = ["F", "E9", "B006", "B008", "B012", "B015", "PLE"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-# The oracle drives the real PowerPoint application; opt in with `pytest -m oracle`.
-addopts = "-m 'not oracle'"
-markers = ["oracle: needs macOS with Microsoft PowerPoint installed and automation granted",
-           "provider: calls a model provider's API online; skipped without its API key"]

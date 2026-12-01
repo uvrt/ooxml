@@ -628,6 +628,7 @@ dependencies = [
  "ooxml-session-word",
  "ooxml-store",
  "ooxml-tools",
+ "ooxml-tools-slides",
  "ooxml-tools-word",
  "ooxml-word-edit",
  "ooxml-word-layout",
