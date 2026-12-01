@@ -16,11 +16,11 @@ use std::path::Path;
 const HEAD: [&str; 3] = [".current()", ".store()", ".snapshot()"];
 
 /// The known sites, by file under `src`: the most each may hold.
-const KNOWN: [(&str, usize); 21] = [
+const KNOWN: [(&str, usize); 23] = [
     ("objects/controls.rs", 1),
     ("objects/drawings.rs", 1),
     ("objects/drawings_picture.rs", 9),
-    ("objects/edit_table.rs", 3),
+    ("objects/edit_table.rs", 2),
     // edit_chart's add: the language new chart text is written in (Word's GraphicWriter)
     ("objects/graphics.rs", 1),
     ("objects/planned_tests.rs", 22),
@@ -29,6 +29,9 @@ const KNOWN: [(&str, usize); 21] = [
     ("review/changes.rs", 1),
     ("review/comments.rs", 1),
     ("review/tracking.rs", 1),
+    // a `from`'s refusal: whether the drawing's id given names a drawing (moved here from
+    // objects/edit_table.rs with the rows a `from` names, R138)
+    ("sources/mod.rs", 1),
     ("structure/fields.rs", 1),
     ("structure/links.rs", 1),
     ("structure/notes.rs", 1),
@@ -39,6 +42,8 @@ const KNOWN: [(&str, usize); 21] = [
     ("style/template.rs", 1),
     ("text/delete.rs", 2),
     ("text/set_text.rs", 2),
+    // test code: the document a call made, read back
+    ("text/table_from_tests.rs", 8),
 ];
 
 fn walk(dir: &Path, root: &Path, found: &mut BTreeMap<String, usize>) {
