@@ -1,6 +1,6 @@
 //! Owns: the fonts a document is laid out and drawn with -- the machine's folders scanned
-//! once ([`FontSetup`]: Word's catalogue for measuring, the drawing index for naming faces
-//! in SVG), and per document its font table's classes and its embedded faces read from
+//! once ([`FontSetup`]: one scan, indexed as Word's catalogue for measuring and as the
+//! drawing index for naming faces in SVG, sharing the faces read), and per document its font table's classes and its embedded faces read from
 //! its package ([`DocumentFonts`]), as docx2svg's `InstalledFonts` and `drawing_name` find
 //! them.
 //!
@@ -11,8 +11,8 @@ use crate::drawings::vml::Inks;
 use ooxml_base::Digest;
 use ooxml_fonts::ink::TextInk;
 use ooxml_fonts::{
-    Catalogue, DrawingFonts, DrawingIndex, DrawingName, EmbeddedPart, Folder, FontStore, FontTable, FontTableEntry,
-    WordFontOptions, WordFonts,
+    Catalogue, DrawingFonts, DrawingIndex, DrawingName, EmbeddedPart, Folder, FontScan, FontStore, FontTable,
+    FontTableEntry, WordFontOptions, WordFonts,
 };
 use ooxml_opc::Package;
 use ooxml_word_layout::paint::FaceNames;
@@ -40,8 +40,9 @@ impl std::fmt::Debug for FontSetup {
 impl FontSetup {
     /// The faces of `folders` (Word's order) read through `store`, laid out with `options`.
     pub fn new(store: Arc<dyn FontStore>, folders: &[Folder], options: WordFontOptions) -> FontSetup {
-        let catalogue = Catalogue::scan(store.as_ref(), folders);
-        let index = Arc::new(DrawingIndex::new(Arc::clone(&store), folders));
+        let scan = Arc::new(FontScan::read(store.as_ref(), folders));
+        let catalogue = Catalogue::of(&scan, folders);
+        let index = Arc::new(DrawingIndex::with_scan(Arc::clone(&store), &scan, folders));
         FontSetup {
             store,
             catalogue,
