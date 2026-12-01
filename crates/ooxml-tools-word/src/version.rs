@@ -233,6 +233,7 @@ pub struct Others<'a> {
     sources: Option<&'a crate::Sources>,
     one_values: &'a [ooxml_tools::written::OneValue],
     held_tables: &'a [ooxml_tools::written::HeldTable],
+    merge: Option<&'a dyn ooxml_tools::sources::SourceMerge>,
 }
 
 impl<'a> Others<'a> {
@@ -245,7 +246,22 @@ impl<'a> Others<'a> {
             sources: None,
             one_values: &[],
             held_tables: &[],
+            merge: None,
         }
+    }
+
+    /// How the sources' addresses are written where a run of them is said (the host's: each
+    /// by its document's format, `merge_sources`); none unless given: as they are.
+    #[must_use]
+    pub fn with_merge(mut self, merge: Option<&'a dyn ooxml_tools::sources::SourceMerge>) -> Self {
+        self.merge = merge;
+        self
+    }
+
+    /// How a run of the sources' addresses is written ([`Others::with_merge`]).
+    #[must_use]
+    pub fn merge(&self) -> &'a dyn ooxml_tools::sources::SourceMerge {
+        self.merge.unwrap_or(&ooxml_tools::sources::Unmerged)
     }
 
     /// The tables of the other open documents the host read for the call (none unless

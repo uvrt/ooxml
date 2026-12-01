@@ -248,7 +248,9 @@ type Reply = (String, Vec<(String, String, Py<PyBytes>)>, AppPart);
 /// changed_parts, timing, memory, budget, record, missed)` -- the lists as JSON text, `None`
 /// where empty; `timing` `(total, lock_wait, work, held, cpu)` in seconds; the record
 /// ([`RecordRow`]); `missed`, what the call asked of the documents the application's own host
-/// holds that it did not resolve (`[{"doc", "address"}]`), for it to resolve and call again.
+/// holds that it did not resolve (`[{"doc", "address"}]`) and the runs of addresses their
+/// formats write it did not answer (`[{"kind", "merge": [...]}]`), for it to resolve and call
+/// again.
 type AppPart = (
     Option<String>,
     Option<String>,
@@ -661,11 +663,13 @@ impl PyHostSession {
     /// (`2026-11-20T09:30:15Z`, the application's clock; `None`: the system's), with what the
     /// application resolved of the documents its own host holds (`held`: JSON text, as
     /// `HeldValues::list_from_json` reads it; the values channel; `holding`: the session holds
-    /// such documents, and what the call asks of them that was not resolved is noted).
+    /// such documents, and what the call asks of them that was not resolved is noted), and the
+    /// runs of addresses its formats write as it answered them (`merges`: JSON text, as
+    /// `HeldMerge::list_from_json` reads it).
     ///
     /// # Errors
     /// `ValueError` for roles the session does not hold (the application's mistake).
-    #[pyo3(signature = (name, arguments, *, roles = None, context = None, date = None, held = None, holding = false))]
+    #[pyo3(signature = (name, arguments, *, roles = None, context = None, date = None, held = None, holding = false, merges = None))]
     #[allow(clippy::too_many_arguments)] // (a call's keywords, as Python passes them)
     fn call(
         &self,
@@ -677,9 +681,15 @@ impl PyHostSession {
         date: Option<String>,
         held: Option<&str>,
         holding: bool,
+        merges: Option<&str>,
     ) -> PyResult<Reply> {
         let held = match held {
             Some(text) => HeldValues::list_from_json(&json_of(text, "held")?).map_err(PyValueError::new_err)?,
+            None => Vec::new(),
+        };
+        let merges = match merges {
+            Some(text) => ooxml_tools::written::HeldMerge::list_from_json(&json_of(text, "merges")?)
+                .map_err(PyValueError::new_err)?,
             None => Vec::new(),
         };
         // (what the call misses of them noted where the session holds documents the
@@ -694,6 +704,7 @@ impl PyHostSession {
             context: Some(object_of(context, "context")?).filter(|c| !c.is_empty()),
             values: ooxml_tools::written::CallValues {
                 held,
+                merges,
                 missed: missed.clone(),
                 ..ooxml_tools::written::CallValues::default()
             },
@@ -888,6 +899,12 @@ fn app_part(
         .noted()
         .into_iter()
         .map(|(doc, address)| serde_json::json!({"doc": doc, "address": address}))
+        .chain(
+            missed
+                .merges_noted()
+                .into_iter()
+                .map(|(kind, sources)| serde_json::json!({"kind": kind, "merge": sources})),
+        )
         .collect();
     let app = &result.app;
     let listed = |items: &[Value]| (!items.is_empty()).then(|| compact(&Value::from(items.to_vec())));

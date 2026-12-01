@@ -8,7 +8,9 @@
 //! after a table that ends its container, stamped, and tracked as one revision group
 //! ([`insertion`]); a table cell style whose indents do not fit its cells said in a warning
 //! ([`cell_indents`]); list items like given paragraphs by level ([`like`]: the sample's
-//! style, list at its level, indents and page settings).
+//! style, list at its level, indents and page settings). A table of given cells (a source's
+//! rows) written as a Markdown table is, with its record of where they came from:
+//! [`InsertTable`] ([`table_from`]).
 //!
 //! Not ported yet ([`EditError::Unsupported`]: the host writes them its own way):
 //! pictures, footnotes, and tables in a given table's frame (`table_like`).
@@ -27,6 +29,8 @@ pub(crate) use parse::py_space;
 mod shape;
 pub use shape::{markdown_shape, Made};
 mod table;
+mod table_from;
+pub use table_from::InsertTable;
 mod writer;
 
 use crate::policy::RevisionPolicy;
@@ -112,7 +116,7 @@ impl Command<WordDoc> for InsertMarkdown {
         if !replaces && !blocks.iter().any(produces) {
             return Ok(MarkdownInserted::default());
         }
-        let out = insertion::insert(&mut sink, self, &blocks)?;
+        let out = insertion::insert(&mut sink, (&self.at, &self.style_map, &self.options), &blocks)?;
         crate::after::after_edit(&mut sink)?;
         Ok(out)
     }

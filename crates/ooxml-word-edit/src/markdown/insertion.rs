@@ -9,7 +9,7 @@
 //! Must not: write but through the sink.
 
 use super::writer::Writer;
-use super::{InsertMarkdown, KeptSettings, MarkdownInserted};
+use super::{KeptSettings, MarkdownInserted, Options, WriteMap};
 use crate::format::list_indent::ListIndent;
 use crate::marks::{clean_properties, insert_in_order, mark, mark_record, pass_mark};
 use crate::names::{W, W14};
@@ -108,7 +108,7 @@ pub(crate) fn locate(doc: &WordDoc, docx: &Docx, at: &Where, blocks: &[Block]) -
 /// Write the blocks at their place (`_insert`).
 pub(crate) fn insert(
     sink: &mut EditSink<'_, '_>,
-    command: &InsertMarkdown,
+    (at, style_map, options): (&Where, &WriteMap, &Options),
     blocks: &[Block],
 ) -> Result<MarkdownInserted> {
     let docx = sink.docx()?;
@@ -116,7 +116,7 @@ pub(crate) fn insert(
         mut place,
         lone,
         replaced,
-    } = locate(sink.doc(), &docx, &command.at, blocks)?;
+    } = locate(sink.doc(), &docx, at, blocks)?;
     // the replaced paragraphs read before anything changes
     let donors = super::keep::donors(&docx, &place.part, &replaced);
     let part = place.part.clone();
@@ -144,7 +144,7 @@ pub(crate) fn insert(
         work.remove(*node);
         removed.push(id.clone());
     }
-    let mut writer = Writer::new(&part, &command.style_map, command.options.clone());
+    let mut writer = Writer::new(&part, style_map, options.clone());
     if writer.like.any() {
         writer.like.followed_at(position_of(work, insert_before, &docx));
     }

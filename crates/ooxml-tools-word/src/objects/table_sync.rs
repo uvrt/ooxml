@@ -85,6 +85,8 @@ pub(super) struct Plan {
 /// order) and each row's texts per pick.
 pub(super) struct Taken<'r> {
     pub(super) rows: &'r SourceRows,
+    /// How a run of the rows' sources is written (the host's: by their document's format).
+    pub(super) merge: &'r dyn ooxml_tools::sources::SourceMerge,
     pub(super) fields: Vec<usize>,
     pub(super) texts: Vec<Vec<String>>,
 }
@@ -262,6 +264,11 @@ pub(super) fn syncing<'a, 'r>(
         return Ok((Syncs(None), Said::Unchanged(Box::new(reply))));
     }
     let (command, kept, removed) = changes(args, editing, doc, &view, &accepted, &weighed);
+    // a run of sources the application's own host's format writes, not answered yet: it
+    // answers them all and makes the call again
+    if editing.others.merge().unanswered() {
+        return Err(ooxml_tools::sources::merges_not_handed());
+    }
     let done = Done {
         said: summary_of,
         notes: notes.clone(),
@@ -355,7 +362,7 @@ fn changes(
 /// rows and the table's keys; the source's values as cell text.
 fn read<'r>(
     args: &WordEditTable,
-    editing: &Editing<'_>,
+    editing: &Editing<'r>,
     docx: &Docx,
     view: &TableView,
     accepted: &AcceptedView,
@@ -385,7 +392,12 @@ fn read<'r>(
         .into_iter()
         .map(|line| line.into_iter().map(|lines| lines.join("\u{b}")).collect())
         .collect();
-    let taken = Taken { rows, fields, texts };
+    let taken = Taken {
+        rows,
+        merge: editing.others.merge(),
+        fields,
+        texts,
+    };
     key_column(&mut plan, args.key.as_deref(), &grid, header, &taken, retry)?;
     body(view, &mut plan, &grid, (header, height), &taken);
     let deleted = super::edit_table::deleted_rows(&view.table);

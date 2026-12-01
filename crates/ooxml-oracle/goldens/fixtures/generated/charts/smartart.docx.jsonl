@@ -1397,7 +1397,7 @@
 {"digest":"sha256:83cd323ba2a6a16b9df30f3ce726a1c7","id":"text:9fcf11b47ab6b57c","source":"stamp-on-open-2026-11-26 (user decision 2026-11-26; lane ph3-st1): every block has a durable id from the first read; Word keeps every id written (crates/ooxml-oracle/word/observations/paraid-durability.json#decided)"}
 {"digest":"sha256:71ad927dffd929694a726eaa2c10d373","id":"text:fd921d2b39403f18","source":"stamp-on-open-2026-11-26 (user decision 2026-11-26; lane ph3-st1): every block has a durable id from the first read; Word keeps every id written (crates/ooxml-oracle/word/observations/paraid-durability.json#decided)"}
 {"digest":"sha256:69b93162a41f627c8dea1e2035ca95e8","id":"text:db3cbbb5b3090492","source":"stamp-on-open-2026-11-26 (user decision 2026-11-26; lane ph3-st1): every block has a durable id from the first read; Word keeps every id written (crates/ooxml-oracle/word/observations/paraid-durability.json#decided)"}
-{"id":"text:1f7b7e3ea27d4fe0","not_supported":"word_insert_markdown from data (from, blob)","source":"frozen Python a512c901, unmeasured"}
+{"digest":"sha256:cacfeab9b16d5d1f51413bf46f8b0164","id":"text:1f7b7e3ea27d4fe0","source":"R138: word_insert_markdown from tables and datasets, ported from docx-agent 0.1"}
 {"id":"text:69b9f53edb3af329","not_supported":"word_insert_markdown from data (from, blob)","source":"frozen Python a512c901, unmeasured"}
 {"id":"text:6cb79fff85aebd7e","not_supported":"a picture in Markdown","source":"frozen Python a512c901, unmeasured"}
 {"id":"text:b7d8bed30699ff87","not_supported":"a footnote in Markdown","source":"frozen Python a512c901, unmeasured"}

@@ -15,7 +15,8 @@
 //!   [`DeleteBlocks`] (`word_delete`'s blocks, the outline checked first);
 //!   [`SetCells`]; [`StyleSpans`] (character styles and emphasis over a paragraph's text);
 //!   [`SetStyledText`] (`word_set_text`'s item: text with inline emphasis);
-//!   [`InsertMarkdown`] (Markdown written as the document's own blocks); [`CopyBlocks`]
+//!   [`InsertMarkdown`] (Markdown written as the document's own blocks); [`InsertTable`] (a
+//!   source's rows as a new table, its record kept); [`CopyBlocks`]
 //!   (blocks copied from another open document, or from this one);
 //!   [`InsertText`], [`DeleteText`] and [`ReplaceText`] (text within a
 //!   paragraph, docx-agent's `_replace_ranges`); [`InsertBeside`] and [`DeletePlaced`] (text
@@ -167,7 +168,7 @@ pub use lists::{
     numbered_by_style, paragraphs_of, unnumbered_styles_like, LevelFormat, ListAction, ListEdit, ListStep, ListsEdited,
 };
 pub use markdown::{
-    markdown_shape, InsertMarkdown, KeptSettings, LevelLook, ListKind, Made, MarkdownInserted,
+    markdown_shape, InsertMarkdown, InsertTable, KeptSettings, LevelLook, ListKind, Made, MarkdownInserted,
     Options as MarkdownOptions, WriteMap,
 };
 pub use moving::{section_blocks, section_blocks_in, BlocksMoved, MoveBlocks, Moving};

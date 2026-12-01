@@ -371,10 +371,10 @@ impl SourceRows {
     }
 
     /// Where a column's values at `rows` (from 0, in the order placed) came from: the
-    /// column, the rows (from 1, runs as `1-4`) and their sources, each once
-    /// (`Rows.provenance`).
+    /// column, the rows (from 1, runs as `1-4`) and their sources, each once, written as
+    /// `merge` writes a run of them (`Rows.provenance`, `merged`).
     #[must_use]
-    pub fn provenance(&self, column: usize, rows: &[usize]) -> Map<String, Value> {
+    pub fn provenance(&self, column: usize, rows: &[usize], merge: &dyn SourceMerge) -> Map<String, Value> {
         let mut out = Map::new();
         out.insert(
             "column".into(),
@@ -390,7 +390,8 @@ impl SourceRows {
                     }
                 }
             }
-            out.insert("sources".into(), Value::from(seen));
+            let merged = if seen.is_empty() { seen } else { merge.merge(self, seen) };
+            out.insert("sources".into(), Value::from(merged));
         }
         out
     }
@@ -399,6 +400,43 @@ impl SourceRows {
     #[must_use]
     pub fn value(&self, row: usize, column: usize) -> &Cell {
         self.rows.get(row).and_then(|r| r.get(column)).unwrap_or(&Cell::Blank)
+    }
+}
+
+/// A run of a source's own addresses written compactly by the format of the document they
+/// are in (ooxml-edit's `DocumentFormat.merge_sources`: a workbook writes `G!A2`, `G!A3`,
+/// `G!A4` as `G!A2:A4`): the one way a reply, a record or a fact says where values came
+/// from. The host gives it; [`Unmerged`] writes them as they are.
+pub trait SourceMerge {
+    /// `sources` (each once, in order, at least one) of `rows`, as their format writes them.
+    fn merge(&self, rows: &SourceRows, sources: Vec<String>) -> Vec<String>;
+
+    /// Whether a run asked was not answered and was written as it is: the format is the
+    /// application's own host's, which answers it before the call is made again (a call that
+    /// says where values came from refuses, [`merges_not_handed`], and changes nothing).
+    fn unanswered(&self) -> bool {
+        false
+    }
+}
+
+/// The refusal of a call that asked a format the application's own host holds to write a run
+/// of its addresses and was not handed the answer: the application answers it and makes the
+/// call again (the values channel), so no caller sees it but a host that does not.
+#[must_use]
+pub fn merges_not_handed() -> ToolError {
+    ToolError::internal(
+        "a run of source addresses a format the application's own host holds writes was not handed over",
+        "session:held-elsewhere",
+    )
+}
+
+/// Sources written as they are: no format merges them.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Unmerged;
+
+impl SourceMerge for Unmerged {
+    fn merge(&self, _rows: &SourceRows, sources: Vec<String>) -> Vec<String> {
+        sources
     }
 }
 

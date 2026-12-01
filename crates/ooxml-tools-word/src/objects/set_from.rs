@@ -15,20 +15,15 @@ use super::edit_table::table_json;
 use super::table_view::TableView;
 use crate::planned::Planned;
 use crate::review::Editing;
-use crate::sources::{first_rows, fits, placed, thousands, Placed, SourceRows};
+use crate::sources::{first_rows, fits, placed, thousands, Placed, SourceRows, MAX_COLUMNS, MAX_ROWS};
 use crate::structure::common::{outcome, policy, refused, Outcome};
 use ooxml_store::{Snapshot, Txn};
 use ooxml_tools::{ArgEnum, Refusal, ToolError, ToolResult, TryCall, WayOut};
 use ooxml_word_edit::{CellAxis, CellWrite, EditError, PlaceRows, PlacedRecord, RowsBeside, RowsPlaced, WordDoc};
-use ooxml_word_model::docx::tables::{Accepted, TABLE_COLUMNS_MAX};
+use ooxml_word_model::docx::tables::Accepted;
 use serde_json::{json, Map, Value};
 use std::collections::HashMap;
 use std::time::Instant;
-
-/// Rows a table from data takes at most, the header included (Word's).
-const MAX_ROWS: usize = 4096;
-/// Columns a table takes at most (Word's).
-const MAX_COLUMNS: usize = TABLE_COLUMNS_MAX;
 
 /// A grid as accepted: per row, per column, the origin of the cell there (row, column, both
 /// as accepted).
@@ -171,7 +166,10 @@ pub(super) fn placing<'e>(
     let plan = plan(args, &view, &accepted.table, &block, retry)?;
     let lines = block.lines(retry)?;
     timing.add("check", started);
-    let placed_from = block.provenance(plan.top);
+    let placed_from = block.provenance(plan.top, editing.others.merge());
+    if editing.others.merge().unanswered() {
+        return Err(ooxml_tools::sources::merges_not_handed());
+    }
     let command = PlaceRows {
         table: ooxml_word_model::address::Address::parse(&args.table),
         beside: (plan.short_by > 0)
@@ -401,7 +399,7 @@ fn notes(result: &mut ToolResult<Value>, shape: &Accepted, plan: &Plan) {
 /// The record a document keeps of a placement (ooxml-edit's `provenance.record`): `data.from`
 /// without the session's document handle, its source without one, and the name of the
 /// document the values came from where there is one; keys whose value is `null` left out.
-pub(super) fn record(placed: &Map<String, Value>, document: Option<&str>) -> Map<String, Value> {
+pub(crate) fn record(placed: &Map<String, Value>, document: Option<&str>) -> Map<String, Value> {
     let mut out = Map::new();
     out.insert("v".into(), json!(1));
     let source = placed.get("source").and_then(Value::as_str).unwrap_or_default();
