@@ -719,7 +719,9 @@ dependencies = [
  "ooxml-opc",
  "ooxml-xml",
  "ooxml-zip",
+ "serde_json",
  "thiserror",
+ "unicode-normalization",
 ]
 
 [[package]]

@@ -5,7 +5,9 @@
 //! `str.isnumeric` (Numeric_Type Decimal; or Digit; or Numeric -- Rust's `char::is_numeric`
 //! is the general categories Nd, Nl and No, which differ from all three: it takes vulgar
 //! fractions and Roman numerals but not the CJK number ideographs), `str.isalnum`, and the
-//! word character of `re`'s `\w` in a `str` pattern (`isalnum` or `_`).
+//! word character of `re`'s `\w` in a `str` pattern (`isalnum` or `_`), and whether
+//! `unicodedata.category` names a combining mark (Mn, Mc or Me); and `str.casefold`
+//! ([`casefold`]: Rust's lower case, which folds neither `ß` nor a final sigma).
 //!
 //! The tables ([`tables`]) are generated from CPython 3.12 (Unicode 15.0.0, the version the
 //! gates run) by tools/pystr_tables.py.
@@ -14,7 +16,7 @@
 
 mod tables;
 
-use tables::{ALPHA, DECIMAL, DIGITS, NUMERIC};
+use tables::{ALPHA, DECIMAL, DIGITS, FOLDS, MARKS, NUMERIC};
 
 /// Whether `c` is in `table` (sorted inclusive ranges).
 fn within(table: &[(char, char)], c: char) -> bool {
@@ -92,6 +94,26 @@ pub fn is_word(c: char) -> bool {
     c == '_' || is_alnum(c)
 }
 
+/// Whether `unicodedata.category(c)` is a combining mark: Mn, Mc or Me.
+#[must_use]
+pub fn is_mark(c: char) -> bool {
+    !c.is_ascii() && within(MARKS, c)
+}
+
+/// Python's `str.casefold`: each character's full case folding (`ß` and `ẞ` to `ss`, `ς`
+/// to `σ`), else its lower case, a character at a time (no final-sigma rule).
+#[must_use]
+pub fn casefold(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        match FOLDS.binary_search_by_key(&c, |&(from, _)| from) {
+            Ok(at) => out.push_str(FOLDS.get(at).map_or("", |&(_, to)| to)),
+            Err(_) => out.extend(c.to_lowercase()),
+        }
+    }
+    out
+}
+
 /// Python's `str.isdigit` for a string: not empty, and every character a digit.
 #[must_use]
 pub fn str_is_digit(text: &str) -> bool {
@@ -101,6 +123,24 @@ pub fn str_is_digit(text: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn casefold_is_python_s() {
+        assert_eq!(casefold("Straße ΣΑΣ"), "strasse σασ");
+        assert_eq!(casefold("ẞ"), "ss");
+        assert_eq!(casefold("ÜBERBLICK"), "überblick");
+        assert_eq!(casefold("ﬁ"), "fi");
+    }
+
+    #[test]
+    fn combining_marks_are_marks() {
+        for c in ['\u{301}', '\u{94d}', '\u{947}', '\u{e31}', '\u{20dd}'] {
+            assert!(is_mark(c), "{c:?}");
+        }
+        for c in ['a', '٣', '²', '·'] {
+            assert!(!is_mark(c), "{c:?}");
+        }
+    }
 
     #[test]
     fn digits_python_reads_as_digits() {

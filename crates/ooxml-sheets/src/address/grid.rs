@@ -1,9 +1,11 @@
-//! Owns: cell positions and their A1 spelling -- a column's letters and number, a cell
-//! ([`Cell`]), a rectangle of cells ([`Area`]), and a chart formula's one range on one sheet
-//! ([`SheetRange`], [`parse_formula`]) -- read as ooxml-edit's `sheets/workbook.py` reads
-//! them, so a reference it accepts is accepted here and one it refuses is refused.
+//! Owns: cell positions on Excel's grid and their A1 spelling -- a column's letters and
+//! number, a cell ([`Cell`]), a rectangle of cells ([`Area`]), and a chart formula's one range
+//! on one sheet ([`SheetRange`], [`parse_formula`]) -- read as ooxml-edit's
+//! `sheets/workbook.py` reads them, so a reference it accepts is accepted here and one it
+//! refuses is refused.
 //!
-//! Must not: look into a workbook; a reference names cells, it never reads them.
+//! Must not: look into a workbook (a reference names cells, it never reads them), or write
+//! an agent's address (that is `format`'s).
 //!
 //! Digits are ASCII digits: Python's `\d` also takes other scripts' decimal digits, which no
 //! application writes in a reference.
