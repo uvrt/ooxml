@@ -146,6 +146,11 @@ OBSERVATIONS: dict[str, dict] = {
                     "crates/ooxml-word-model/src/projection/reader/drawing.rs",
                     "crates/ooxml-oracle/tests/integration/word_observed/strict.rs"],
     },
+    "svg-pictures-word.json": {
+        "probe": "crates/ooxml-oracle/word/probes/svg_pictures_probe.py",
+        "readers": ["crates/ooxml-word-edit/tests/integration/foreign.rs",
+                    "python/docx-agent/tests/test_icons_minsizes.py"],
+    },
     "strict-numbering-word.json": {
         "probe": "crates/ooxml-oracle/word/probes/strict_numbering_probe.py",
         "readers": ["crates/ooxml-word-model/src/numbering.rs",

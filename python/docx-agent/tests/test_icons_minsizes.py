@@ -1,7 +1,8 @@
 """Round 17, P6: an icon from the application's asset catalogue, inline or floating, tinted
 as Word draws a recoloured SVG (measured: agent-work feedback-round17/measurements-B.md), and
 the application's minimum text sizes by kind, which check and the writers both read.
-Made-up icons and documents."""
+Made-up icons and documents.  Word's own SVG picture, measured again for R136a, and Word's reading of
+ours: crates/ooxml-oracle/word/observations/svg-pictures-word.json."""
 
 from __future__ import annotations
 
