@@ -560,6 +560,33 @@ fn a_paragraph_moved_while_tracking_takes_words_move_form() {
     assert!(body.contains(&paragraph), "the copy holds its id");
 }
 
+/// Seed 307: a tracked move takes Word's move form only where a block follows its copy. The
+/// block after the stretch (an earlier tracked move's copy) was moved away by a commit made
+/// between its prepare and its commit, and the move form decided on the older version was
+/// kept, where the serial order deletes and inserts. The move reads the blocks outside its
+/// stretch that it looked at, so it is prepared again.
+#[test]
+fn a_tracked_move_reads_the_block_after_its_stretch() {
+    let moved = |block: &str, after: &str, policy: RevisionPolicy| {
+        Edit::Move(MoveBlocks {
+            blocks: Moving::Blocks(ooxml_word_model::address::Address::from(block.to_owned())),
+            after: Some(ooxml_word_model::address::Address::from(after.to_owned())),
+            before: None,
+            policy,
+        })
+    };
+    // the first paragraph's copy goes after the last; its id is the copy's from then on
+    let first = moved("p:1A2B3C01", "p:1A2B3C17", tracked("Writer 3"));
+    let away = moved("p:1A2B3C01", "p:16425160", RevisionPolicy::Untracked);
+    let last = moved("p:1A2B3C16", "p:1A2B3C17", tracked("Writer 0"));
+    interleaved(
+        "generated/ids-and-markup.docx",
+        &[Step::Edit(&first)],
+        &Step::Edit(&away),
+        &last,
+    );
+}
+
 /// docx-agent's `copy_blocks(lists=...)`: a copied list item goes into a new list of its own
 /// (`separate`), or into the list before the place when its first level counts as the
 /// copied one's (`continue`, `_continued`).

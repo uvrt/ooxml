@@ -309,12 +309,15 @@ pub(crate) fn block_sibling(parent: &Element, index: usize, step: isize) -> Opti
 
 /// The empty paragraph, `author`'s own pending insertion, between the table at child
 /// `index` of `parent` and a table beside it (docx-agent's `_separator_of`): its index.
-pub(crate) fn separator_of(parent: &Element, index: usize, author: &str) -> Option<usize> {
+/// `seen` takes the children the answer rests on (the blocks beside the table, and the
+/// block beyond each), for the deletion to read.
+pub(crate) fn separator_of(parent: &Element, index: usize, author: &str, seen: &mut Vec<usize>) -> Option<usize> {
     let children = parent.children().to_vec();
     for step in [-1isize, 1] {
         let Some(k) = block_sibling(parent, index, step) else {
             continue;
         };
+        seen.push(k);
         let Some(Node::Element(paragraph)) = children.get(k) else {
             continue;
         };
@@ -332,7 +335,9 @@ pub(crate) fn separator_of(parent: &Element, index: usize, author: &str) -> Opti
         {
             continue;
         }
-        let beyond = block_sibling(parent, k, step).and_then(|b| children.get(b));
+        let beyond_at = block_sibling(parent, k, step);
+        seen.extend(beyond_at);
+        let beyond = beyond_at.and_then(|b| children.get(b));
         if matches!(beyond, Some(Node::Element(e)) if e.name().is(Some(W), "tbl")) {
             return Some(k);
         }
