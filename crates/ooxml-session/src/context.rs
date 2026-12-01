@@ -88,6 +88,10 @@ pub struct CallContext {
     /// call's layout: `ooxml-session-word`'s `WordHost`), read by that format alone;
     /// `None`: nothing.
     pub host: Option<Arc<dyn FormatHost>>,
+    /// How the sources the host resolved for the call write a run of their addresses: each by
+    /// the format of the document it is in (`merge_sources`), for a reply or a record saying
+    /// where values came from; `None`: as they are.
+    pub sources_merge: Option<Arc<dyn ooxml_tools::sources::SourceMerge + Send + Sync>>,
 }
 
 /// What a host hands a call for its document's format beside the rest of its context

@@ -18,10 +18,11 @@ use crate::datasets::{CallDatasets, DatasetStore, Heads};
 use crate::facts::FactSources;
 use crate::{no_source, AnyVersion, DocKind, Format, FormatDoc};
 use ooxml_tools::datasets::{dataset_id, Dataset, DATASET_PREFIX};
-use ooxml_tools::sources::{doc_order, qualified, qualify, Prefixes, SourceRows};
+use ooxml_tools::sources::{doc_order, qualified, qualify, Prefixes, SourceMerge, SourceRows};
 use ooxml_tools::{ErrorCode, Failure, Refusal, ToolError, TryCall, WayOut};
 use serde_json::{Map, Value};
 use std::cell::RefCell;
+use std::sync::Arc;
 
 /// The most sources a refusal offers (its options and its words); the rest are counted.
 pub const MAX_OFFERED: usize = 12;
@@ -173,8 +174,38 @@ impl SourceHost for FormatSources<'_> {
     }
 
     fn merge_sources(&self, kind: DocKind, sources: Vec<String>) -> Vec<String> {
-        match self.formats.iter().find(|f| f.kind() == kind) {
-            Some(format) => format.merge_sources(sources),
+        merged_by(self.formats.iter().copied(), kind, sources)
+    }
+}
+
+/// `sources` of a `kind` document written as its format (among `formats`) writes a run of
+/// them (`merge_sources`); as they are where no format is that kind.
+fn merged_by<'f>(
+    formats: impl IntoIterator<Item = &'f dyn Format>,
+    kind: DocKind,
+    sources: Vec<String>,
+) -> Vec<String> {
+    match formats.into_iter().find(|f| f.kind() == kind) {
+        Some(format) => format.merge_sources(sources),
+        None => sources,
+    }
+}
+
+/// How a call's tools write a run of the addresses of the sources the host resolved for it
+/// ([`CallSources::merge_of`]): each source by the kind of document its values are in, as
+/// that kind's format writes them -- what [`CallSources`] does for the call's references,
+/// kept for the handler, which runs after the call's sources are read.
+pub struct FormatMerge {
+    /// Each source's address and the kind of document it is in.
+    kinds: Vec<(String, DocKind)>,
+    /// The session's formats.
+    formats: Vec<Arc<dyn Format>>,
+}
+
+impl SourceMerge for FormatMerge {
+    fn merge(&self, rows: &SourceRows, sources: Vec<String>) -> Vec<String> {
+        match self.kinds.iter().find(|(address, _)| *address == rows.address) {
+            Some((_, kind)) => merged_by(self.formats.iter().map(|f| &**f), *kind, sources),
             None => sources,
         }
     }
@@ -820,9 +851,22 @@ impl FactSources for CallSources<'_> {
             )),
         }
     }
+}
 
+impl SourceMerge for CallSources<'_> {
     fn merge(&self, rows: &SourceRows, sources: Vec<String>) -> Vec<String> {
-        let kind = if rows.address.starts_with(DATASET_PREFIX) {
+        match self.kind_of(rows) {
+            Some(kind) => self.host.merge_sources(kind, sources),
+            None => sources,
+        }
+    }
+}
+
+impl CallSources<'_> {
+    /// The kind of document `rows`' values are in: a dataset's source's, else the document
+    /// the rows were read from.
+    fn kind_of(&self, rows: &SourceRows) -> Option<DocKind> {
+        if rows.address.starts_with(DATASET_PREFIX) {
             self.datasets.borrow().kind_of(&rows.address, self.store)
         } else {
             let doc = rows.doc.as_deref();
@@ -831,11 +875,18 @@ impl FactSources for CallSources<'_> {
                 .into_iter()
                 .find(|d| Some(d.handle.as_str()) == doc)
                 .map(|d| d.kind)
-        };
-        match kind {
-            Some(kind) => self.host.merge_sources(kind, sources),
-            None => sources,
         }
+    }
+
+    /// How the call's tools write a run of `rows`' addresses (the sources resolved for it),
+    /// by `formats` (the session's): each as [`SourceMerge::merge`] here writes it.
+    #[must_use]
+    pub fn merge_of(&self, rows: &[SourceRows], formats: Vec<Arc<dyn Format>>) -> FormatMerge {
+        let kinds = rows
+            .iter()
+            .filter_map(|r| Some((r.address.clone(), self.kind_of(r)?)))
+            .collect();
+        FormatMerge { kinds, formats }
     }
 }
 

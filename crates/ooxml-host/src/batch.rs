@@ -892,8 +892,7 @@ impl Run<'_> {
                 own: false,
             })?;
         let mut context = host.context(self.caller, self.date.as_deref());
-        context.values = valued.values;
-        context.values.merge(self.values.clone());
+        let arguments = valued.hand(&mut context, &self.values);
         let txn = txn.filter(|_| self.batched.iter().any(|d| d == doc));
         let id = DocId::parse(doc);
         if let (Some(txn), Some(id)) = (txn, &id) {
@@ -923,7 +922,7 @@ impl Run<'_> {
         };
         let mut run = host.check_values(
             (entry.name(), doc),
-            valued.arguments,
+            arguments,
             &context,
             retry,
             (edit, alone, |ran: &mut InBatch| &mut ran.result),

@@ -240,14 +240,14 @@ impl HostSession {
         going.notes.append(&mut notes);
         // 6.-8. its sources, the datasets it names, its references
         let mut datasets = CallDatasets::new();
-        let (WithValues { arguments, values, .. }, served) =
-            match self.values_of(entry, &doc, arguments, (retry, &going.values), &mut datasets, served) {
-                Ok(found) => found,
-                Err(refused) => return *refused,
-            };
+        let (with, served) = match self.values_of(entry, &doc, arguments, (retry, &going.values), &mut datasets, served)
+        {
+            Ok(found) => found,
+            Err(refused) => return *refused,
+        };
         // a retry key's repeat
         let key = (changing && entry.spec.flags.retry_key)
-            .then(|| arguments.get("key").and_then(Value::as_str).map(str::to_owned))
+            .then(|| with.arguments.get("key").and_then(Value::as_str).map(str::to_owned))
             .flatten();
         if let Some(repeat) = key.as_deref().and_then(|key| self.repeated(&doc, entry.name(), key)) {
             return repeat;
@@ -255,8 +255,7 @@ impl HostSession {
         // 9. the handler, by the document's format, on the version the call reads
         let mut context = self.context(caller, going.date.as_deref());
         self.pin(going, &mut context);
-        context.values = values;
-        context.values.merge(going.values.clone());
+        let arguments = with.hand(&mut context, &going.values);
         let (mut result, made) = self.handler(entry, &doc, arguments, &context, retry);
         crate::values::report_facts(&mut result, &context.values.written);
         if let Some(made) = &made {

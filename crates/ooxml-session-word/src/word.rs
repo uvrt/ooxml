@@ -484,6 +484,7 @@ impl FormatDoc for Word {
             others: run.others,
             tables: host.tables.as_deref(),
             sources: &run.context.values.sources,
+            sources_merge: run.context.sources_merge.as_deref().map(|m| m as _),
             one_values: &run.context.values.one_values,
             held_tables: &run.context.values.tables,
             counts: host.counts,

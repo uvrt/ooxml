@@ -12,11 +12,16 @@
 use super::{date_pattern, label, what, DatePattern, SourceRows};
 use ooxml_base::pyfmt::repr_str;
 use ooxml_numfmt::Locale;
+use ooxml_tools::sources::SourceMerge;
 use ooxml_tools::{Failure, Refusal, ToolError, TryCall, WayOut};
 use serde_json::{json, Map, Value};
 
 /// The most cells one call places.
 pub(crate) const MAX_CELLS: usize = 5000;
+/// Rows a table from data takes at most, the header included (Word's).
+pub(crate) const MAX_ROWS: usize = 4096;
+/// Columns a table takes at most (Word's).
+pub(crate) const MAX_COLUMNS: usize = ooxml_word_model::docx::tables::TABLE_COLUMNS_MAX;
 
 /// A source's rows as table text: the header (if any), then a row per source row.
 pub(crate) struct Placed<'r> {
@@ -77,8 +82,9 @@ impl Placed<'_> {
         })
     }
 
-    /// `data.from` for the block written with its first row at table row `top`.
-    pub(crate) fn provenance(&self, top: usize) -> Map<String, Value> {
+    /// `data.from` for the block written with its first row at table row `top`, each
+    /// column's sources written as `merge` writes a run of them.
+    pub(crate) fn provenance(&self, top: usize, merge: &dyn SourceMerge) -> Map<String, Value> {
         let order: Vec<usize> = (0..self.rows.rows.len()).collect();
         let mut out = self.rows.describe();
         out.insert(
@@ -97,7 +103,7 @@ impl Placed<'_> {
             .map(|(col, column)| {
                 let mut entry = Map::new();
                 entry.insert("col".into(), json!(col));
-                entry.extend(self.rows.provenance(*column, &order));
+                entry.extend(self.rows.provenance(*column, &order, merge));
                 Value::Object(entry)
             })
             .collect();

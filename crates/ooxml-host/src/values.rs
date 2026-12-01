@@ -20,8 +20,8 @@ use crate::session::HostSession;
 use ooxml_session::datasets::{CallDatasets, DatasetStore};
 use ooxml_session::elsewhere::answering;
 use ooxml_session::facts::{expand_arguments, known_prefixes, one_value, qualify_text, walk_texts, FactEnv};
-use ooxml_session::sources::{offered, CallSources, FormatOpen, FormatSources, SourceHost};
-use ooxml_session::{AnyVersion, DocId, Format, FormatDoc};
+use ooxml_session::sources::{offered, CallSources, FormatMerge, FormatOpen, FormatSources, SourceHost};
+use ooxml_session::{AnyVersion, CallContext, DocId, Format, FormatDoc};
 use ooxml_tools::datasets::{dataset_id, row_range, DATASET_PREFIX};
 use ooxml_tools::sources::qualify;
 use ooxml_tools::sources::{SourceRefused, SourceRows};
@@ -49,6 +49,22 @@ pub(crate) struct WithValues {
     pub(crate) values: CallValues,
     /// The other documents it holds for reading (those its sources name).
     pub(crate) held: Vec<String>,
+    /// How its tool writes a run of the addresses of the sources resolved here (each by its
+    /// document's format); `None`: none resolved.
+    pub(crate) merge: Option<Arc<FormatMerge>>,
+}
+
+impl WithValues {
+    /// The values handed to the call's `context`, with what the application handed it
+    /// (`given`), and how its sources' addresses are written; its arguments.
+    pub(crate) fn hand(self, context: &mut CallContext, given: &CallValues) -> Map<String, Value> {
+        context.values = self.values;
+        context.values.merge(given.clone());
+        context.sources_merge = self
+            .merge
+            .map(|m| m as Arc<dyn ooxml_tools::sources::SourceMerge + Send + Sync>);
+        self.arguments
+    }
 }
 
 /// A refusal at steps 6 to 8: where it came (`before`: a source qualified or a dataset
@@ -96,6 +112,7 @@ impl HostSession {
                 arguments,
                 values: CallValues::default(),
                 held: Vec::new(),
+                merge: None,
             });
         }
         let opens = self.opens(given);
@@ -161,10 +178,12 @@ impl HostSession {
         if opens.len() > 1 {
             values.tables = held_tables(&host, &store, retry);
         }
+        let merge = Some(Arc::new(call.merge_of(&values.sources.rows, self.host.formats.clone())));
         Ok(WithValues {
             arguments,
             values,
             held,
+            merge,
         })
     }
 
