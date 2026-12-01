@@ -21,7 +21,7 @@ use ooxml_fonts::outlines::InkBox;
 use ooxml_scene::drawing_num as num;
 use ooxml_scene::exact::{escape, quote};
 use ooxml_scene::python_g;
-use ooxml_word_model::read::vml::{length_emu, preset_of, style_of, vml_shape};
+use ooxml_word_model::projection::vml::{length_emu, preset_of, style_of, vml_shape};
 use ooxml_xml::view::{attr, child, elements, local};
 use ooxml_xml::Element;
 use std::collections::BTreeMap;

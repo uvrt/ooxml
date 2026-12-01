@@ -20,6 +20,8 @@ pub(crate) mod memo;
 pub(crate) mod reader;
 
 pub use block::{block_place, Assumed, BlockAlone, TableAlone};
+/// A run's VML object as the reader reads it, which the VML painter reads its paint by.
+pub use reader::vml;
 
 pub(crate) use memo::Projections;
 
