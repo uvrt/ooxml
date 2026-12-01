@@ -215,6 +215,25 @@ class ReleasesTest(Folder):
         files, _ = self.build(local=self.local)
         self.assertEqual({f.filename: f.requires_python for f in files}["c-0.1-py3-none-any.whl"], ">=3.10")
 
+    def test_an_unraised_version_keeps_its_first_files(self) -> None:
+        """A release carries only the versions it raises (tools/release_notes.py --assets): the
+        index keeps an unchanged version's file from the release that published it, its URL and
+        hash, even when this release's build made the same name again with other bytes."""
+        r4 = self.sub("r4")
+        raised = [make_wheel(r4, "a", "1.2"), make_sdist(r4, "a", "1.2")]
+        rebuilt = make_wheel(r4, "c", "0.1", requires=">=3.12")  # built, not attached
+        self.assertNotEqual(sha(rebuilt), sha(self.r3[1]))
+        before, _ = self.build()
+        self.api.insert(0, self._release("v4", "2026-05-01T00:00:00Z", raised))
+        files, urls = self.build(local=r4)
+        by = {f.filename: f for f in files}
+        self.assertEqual(urls["c-0.1-py3-none-any.whl"], f"{BASE}/v3/c-0.1-py3-none-any.whl")
+        self.assertEqual(by["c-0.1-py3-none-any.whl"].sha256, sha(self.r3[1]))
+        self.assertEqual(by["c-0.1-py3-none-any.whl"].requires_python, ">=3.10")
+        self.assertEqual(urls["a-1.2.tar.gz"], f"{BASE}/v4/a-1.2.tar.gz")
+        # every name listed before points at the same bytes
+        self.assertEqual({f for f in files if not f.filename.startswith("a-1.2")}, set(before))
+
     def test_digest_mismatch_fails(self) -> None:
         self.api[0]["assets"][1]["digest"] = "sha256:" + "0" * 64
         with self.assertRaises(ValueError):

@@ -66,7 +66,7 @@ table = subprocess.run([sys.executable, f"{root}/tools/release_notes.py", "check
 ours = {}
 for line in table.splitlines():
     cells = [c.strip() for c in line.strip("|").split("|")]
-    if len(cells) == 2 and cells[1][:1].isdigit():
+    if len(cells) == 3 and cells[1][:1].isdigit():
         ours[cells[0]] = cells[1]
 found = {d.metadata["Name"]: d.version for d in md.distributions() if d.metadata["Name"] in ours}
 print("  from the page:", ", ".join(f"{k} {v}" for k, v in sorted(found.items())))

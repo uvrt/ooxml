@@ -4,10 +4,12 @@ name: Release
 # `.<N>` for a second release the same day -- builds the sdists and wheels of every
 # distribution in this repository (the seven packages and pptx2svg's font bundle, each at
 # the version its pyproject.toml names), checks that they install from one page as the
-# README says, and attaches them to the GitHub Release of that tag, with notes
+# README says, and attaches to the GitHub Release of that tag the files of the
+# distributions whose version it raises (tools/release_notes.py --assets: the others keep
+# the files, and hashes, of the release that first published their version), with notes
 # (tools/release_notes.py): what was removed and what to use instead, the tools'
 # definitions that changed since the release before, the forms refused until a later
-# release, and each distribution and its version.
+# release, and each distribution, its version and which release has its files.
 #
 # A manual run (workflow_dispatch, on any branch: `gh workflow run release.yml --ref
 # <branch>`) and a pull request that changes this file or the scripts it runs do everything
@@ -106,15 +108,18 @@ jobs:
         run: python tools/release_notes.py check-only dist > /dev/null
       - name: pip install --find-links <page> resolves the packages from it
         run: bash tools/check_release_install.sh dist
-      - name: Release notes
+      # assets/: the files of the distributions this release raises, the ones it attaches.
+      - name: Release notes, and the release's files
         run: |
-          python tools/release_notes.py "${GITHUB_REF_NAME}" dist | tee notes.md
+          python tools/release_notes.py "${GITHUB_REF_NAME}" dist --assets assets | tee notes.md
           cat notes.md >> "$GITHUB_STEP_SUMMARY"
+          ls -l assets
       - uses: actions/upload-artifact@v4
         with:
           name: release
           path: |
             dist/
+            assets/
             notes.md
 
   release:
@@ -132,7 +137,7 @@ jobs:
       - name: Create the release with its files
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --notes-file notes.md --verify-tag dist/*
+        run: gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --notes-file notes.md --verify-tag assets/*
 
   # The install the README gives from the package index, on the Python production runs:
   # the index of this run's files (tools/simple_index.py dist), served locally as Pages
@@ -185,14 +190,14 @@ jobs:
           name: release
           path: .
       # Requires-Python of the files the last deploy listed comes from its files.json, of
-      # this release's files from dist/; anything else is read from the file itself.
+      # this release's files from assets/; anything else is read from the file itself.
       - name: Build the index of every release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           owner=${GITHUB_REPOSITORY_OWNER,,}
-          python tools/simple_index.py releases site --repo "$GITHUB_REPOSITORY" --local dist \
-            --previous "https://$owner.github.io/${GITHUB_REPOSITORY#*/}/files.json"
+          python tools/simple_index.py releases site --repo "$GITHUB_REPOSITORY" \
+            --previous "https://$owner.github.io/${GITHUB_REPOSITORY#*/}/files.json" --local assets
       - id: name
         name: Name the site artifact after this attempt
         run: echo "artifact=github-pages-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
