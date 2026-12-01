@@ -10,11 +10,18 @@ its top section always conflict).  It adds a fragment instead:
 pick the same one), ``kind`` one of KINDS.  The file holds the entry as CHANGELOG.md would,
 Markdown paragraphs or a list.  A pull request may hold several fragments (``<topic>-2...``).
 
+A pull request that changes what a package ships (shipped_by: its ``src/``; for ooxml-core,
+module_input, what the module is built from) adds a fragment for that package, or, when the
+change needs no release (a refactor that changes nothing the package does), a marker
+``<topic>.none.md`` (NONE) saying why.  tools/ci.py plan refuses a pull request with
+neither (missing_fragments); ``release`` refuses a package whose shipped files changed since
+the last release with neither, and drops the markers without writing them anywhere.
+
     python tools/changelog.py check [PACKAGE]...
         The build job's version check (tools/ci.py build-check), every package by default:
         pyproject.toml's version (ooxml-core: its crate's) is not older than CHANGELOG.md's
         top version section, and newer only with fragments waiting; ``__version__`` agrees;
-        every fragment's name is ``<topic>.<kind>.md`` and it is not empty; a ``removed``
+        every fragment's name is ``<topic>.<kind>.md`` (or ``<topic>.none.md``) and it is not empty; a ``removed``
         one says what to use instead (an ``Instead:`` line, for the release notes).  A pull request
         does not raise a version: the release sets it (below).
     python tools/changelog.py pending
@@ -25,8 +32,10 @@ Markdown paragraphs or a list.  A pull request may hold several fragments (``<to
     python tools/changelog.py release TAG [--since REF]
         Cutting a release (README.md, Development): on a branch ``release/<TAG>``, sets the
         version of each package with fragments waiting and writes the fragments into its
-        CHANGELOG.md under that version, then deletes them; then the release pull request,
-        its merge and the tag ``TAG`` on the merge.
+        CHANGELOG.md under that version, then deletes them and the NONE markers; then the
+        release pull request, its merge and the tag ``TAG`` on the merge.  It refuses, writing
+        nothing, when a package's shipped files changed since REF and it has neither a fragment
+        nor a NONE marker (unreleased).
 
         The version (next_version): from the package's version at REF (default: the newest
         release tag, ``v*``, reachable from HEAD), a ``removed`` fragment raises the minor
@@ -62,6 +71,9 @@ PY = ROOT / "python"
 
 #: A fragment's kinds, in the order a release section lists them.
 KINDS = ("added", "changed", "fixed", "removed")
+#: The marker kind: a change to what the package ships that needs no release.  Its text says
+#: why; ``release`` deletes it and writes nothing, and it raises no version.
+NONE = "none"
 FRAGMENT = re.compile(r"^[a-z0-9][a-z0-9-]*\.(?P<kind>[a-z]+)\.md$")
 #: The folder of a package's fragments.
 CHANGES = "changes"
@@ -74,10 +86,80 @@ VERSION = re.compile(r"\d+(?:\.\d+)+")
 INSTEAD = "Instead:"
 
 
+#: A package's notes, which no test reads and no package ships.
+NOTES = ("CHANGELOG.md", "ROADMAP.md", "CONTRIBUTING.md")
+
+#: The workspace's own files: a change to one rebuilds every crate (and fuzz/, whose crates
+#: inherit the workspace's dependencies).
+RUST_WORKSPACE = ("Cargo.toml", "Cargo.lock", ".cargo/")
+
+#: What the Python module ooxml-core (the package MODULE) is built from: the workspace's files,
+#: python/ooxml-core (its tests aside) and the source of crates/python and every crate it depends
+#: on, which is every crate but NOT_MODULE_CRATES (tools/test_ci.py checks those against
+#: Cargo.toml).  A new crate counts as part of the module until it is listed here.  A crate's
+#: tests, benches and examples are not built into it.
+NOT_MODULE_CRATES = ("ooxml-oracle",)
+CRATE_TEST_FOLDERS = ("tests", "benches", "examples")
+MODULE = "ooxml-core"
+
+
 @dataclass(frozen=True)
 class Fragment:
     path: Path
     kind: str
+
+
+def is_notes(path: str) -> bool:
+    """Whether ``path`` (from the root) is a package's notes or one of its fragments."""
+    parts = path.split("/")
+    return parts[0] == "python" and (len(parts) == 3 and parts[2] in NOTES
+                                     or len(parts) == 4 and parts[2] == CHANGES)
+
+
+def module_input(path: str) -> bool:
+    """Whether ``path`` is something the Python module ooxml-core is built from."""
+    if path.startswith(RUST_WORKSPACE):
+        return True
+    parts = path.split("/")
+    if path.startswith(f"python/{MODULE}/"):
+        return parts[2] != "tests" and not is_notes(path)
+    return (len(parts) > 2 and parts[0] == "crates" and parts[1] not in NOT_MODULE_CRATES
+            and parts[2] not in CRATE_TEST_FOLDERS and not path.endswith(".md"))
+
+
+def shipped_by(path: str) -> str | None:
+    """The package whose shipped files ``path`` (from the root) is one of: a package's ``src/``,
+    or what ooxml-core is built from (module_input); else None."""
+    if module_input(path):
+        return MODULE
+    parts = path.split("/")
+    return parts[1] if len(parts) > 3 and parts[0] == "python" and parts[2] == "src" else None
+
+
+def missing_fragments(changed: list[str], root: Path = ROOT) -> list[str]:
+    """The packages whose shipped files ``changed`` (paths from the root, a pull request's)
+    changes without also adding a fragment or a NONE marker for them that is in the tree."""
+    shipped = {name for name in map(shipped_by, changed) if name is not None}
+    noted = set()
+    for path in changed:
+        parts = path.split("/")
+        found = FRAGMENT.match(parts[-1])
+        if (is_notes(path) and len(parts) == 4 and found and found["kind"] in (*KINDS, NONE)
+                and (root / path).is_file()):
+            noted.add(parts[1])
+    return sorted(shipped - noted)
+
+
+def unreleased(changed: list[str], folders: list[Path]) -> list[str]:
+    """The packages among ``folders`` whose shipped files ``changed`` (paths from the root, since
+    the last release) changes while they have neither a fragment nor a NONE marker waiting."""
+    shipped = {name for name in map(shipped_by, changed) if name is not None}
+    return [folder.name for folder in folders if folder.name in shipped and not fragments(folder)[0]]
+
+
+def releasing(found: list[Fragment]) -> list[Fragment]:
+    """The fragments that go into CHANGELOG.md and raise the version: all but the NONE markers."""
+    return [f for f in found if f.kind != NONE]
 
 
 def packages(py: Path = PY) -> list[Path]:
@@ -150,12 +232,14 @@ def package_versions(folder: Path) -> dict[str, str]:
 
 
 def fragments(folder: Path) -> tuple[list[Fragment], list[str]]:
-    """The package's fragments, sorted by kind (KINDS) and name, and what is wrong with any."""
+    """The package's fragments and NONE markers, sorted by kind (KINDS, then NONE) and name, and
+    what is wrong with any."""
     found, wrong = [], []
+    order = (*KINDS, NONE)
     for path in sorted((folder / CHANGES).glob("*")):
         match = FRAGMENT.match(path.name)
-        if not path.is_file() or match is None or match["kind"] not in KINDS:
-            wrong.append(f"{CHANGES}/{path.name}: name it <topic>.<kind>.md, kind one of {', '.join(KINDS)}")
+        if not path.is_file() or match is None or match["kind"] not in order:
+            wrong.append(f"{CHANGES}/{path.name}: name it <topic>.<kind>.md, kind one of {', '.join(order)}")
         elif not path.read_text(encoding="utf-8").strip():
             wrong.append(f"{CHANGES}/{path.name} is empty")
         elif match["kind"] == "removed" and INSTEAD not in path.read_text(encoding="utf-8"):
@@ -163,7 +247,7 @@ def fragments(folder: Path) -> tuple[list[Fragment], list[str]]:
                          f"'{INSTEAD} <the tool, argument or call that does it now>' (the release notes quote it)")
         else:
             found.append(Fragment(path, match["kind"]))
-    found.sort(key=lambda f: (KINDS.index(f.kind), f.path.name))
+    found.sort(key=lambda f: (order.index(f.kind), f.path.name))
     return found, wrong
 
 
@@ -172,7 +256,8 @@ def problems(folder: Path) -> list[str]:
     version = project_version(folder)
     if version is None:
         return ["pyproject.toml has no [project] version (nor a maturin manifest-path)"]
-    pending, wrong = fragments(folder)
+    found, wrong = fragments(folder)
+    pending = releasing(found)
     top = top_section((folder / "CHANGELOG.md").read_text(encoding="utf-8"))
     if top is None:
         if not pending:
@@ -209,7 +294,7 @@ def release_versions(folders: list[Path], bases: dict[str, str] | None = None) -
     version now); a version raised by hand past next_version is kept."""
     out = {}
     for folder in folders:
-        found, _ = fragments(folder)
+        found = releasing(fragments(folder)[0])
         now = project_version(folder)
         if not found or now is None:
             continue
@@ -286,13 +371,14 @@ def section(found: list[Fragment]) -> list[str]:
 
 
 def assemble(folder: Path, tag: str) -> list[Path]:
-    """Writes the package's fragments into its CHANGELOG.md for release ``tag``; returns them
-    (the caller deletes them once every package is written)."""
-    found, wrong = fragments(folder)
+    """Writes the package's fragments into its CHANGELOG.md for release ``tag``; returns them and
+    its NONE markers (the caller deletes them once every package is written)."""
+    every, wrong = fragments(folder)
     if wrong:
         raise ValueError(f"{folder.name}: " + "; ".join(wrong))
+    found = releasing(every)
     if not found:
-        return []
+        return [f.path for f in every]
     version = project_version(folder)
     if version is None:
         raise ValueError(f"{folder.name}: pyproject.toml has no version")
@@ -317,20 +403,27 @@ def assemble(folder: Path, tag: str) -> list[Path]:
         new.append("")
     lines[at:at] = new
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
-    return [f.path for f in found]
+    return [f.path for f in every]
 
 
 def release(tag: str, folders: list[Path], bases: dict[str, str] | None = None,
-            locks: list[Path] | None = None) -> list[Path]:
+            locks: list[Path] | None = None, changed: list[str] | None = None) -> list[Path]:
     """Sets the version of every package with fragments (release_versions, from ``bases``)
     and its floors on the others (set_floors), writes its fragments into its CHANGELOG.md
-    and deletes them; returns the fragments so written.  Nothing is written when any
-    package's fragments are wrong.  ``locks``: the Cargo.lock files a crate's version is
-    in (default: the repository's)."""
+    and deletes them and the NONE markers; returns the files so deleted.  Nothing is written
+    when any package's fragments are wrong, or when ``changed`` (the paths changed since the
+    last release) changes a package's shipped files and it has neither a fragment nor a
+    marker (unreleased).  ``locks``: the Cargo.lock files a crate's version is in (default:
+    the repository's)."""
     for folder in folders:
         _, wrong = fragments(folder)
         if wrong:
             raise ValueError(f"{folder.name}: " + "; ".join(wrong))
+    silent = unreleased(changed or [], folders)
+    if silent:
+        raise ValueError(f"{', '.join(silent)}: shipped files changed since the last release with no fragment "
+                         f"in {CHANGES}/: add <topic>.<kind>.md saying what changed, or <topic>.{NONE}.md "
+                         f"saying why no release is needed")
     raised = release_versions(folders, bases)
     for folder, (now, new) in raised.items():
         if new != now:
@@ -427,12 +520,16 @@ def main(argv: list[str] | None = None) -> int:
                                                      if folder.name in bases and bases[folder.name] != now else ""))
         if args.command == "versions":
             return 0
+        changed = _git("diff", "--name-only", since) if since else None
+        if since and changed is None:
+            print(f"changelog: git diff {since} failed", file=sys.stderr)
+            return 1
         try:
-            done = release(args.tag, folders, bases)
+            done = release(args.tag, folders, bases, changed=(changed or "").splitlines())
         except ValueError as error:
             print(f"changelog: {error}", file=sys.stderr)
             return 1
-        print(f"changelog: {len(done)} fragments written for {args.tag}")
+        print(f"changelog: {len(done)} fragments written or dropped for {args.tag}")
         return 0
     if args.command == "direct-edits":
         print("\n".join(direct_edits(args.files)))

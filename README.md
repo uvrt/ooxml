@@ -28,9 +28,9 @@ Rust. Each package's `CHANGELOG.md` records when a change shipped.
 Prebuilt packages are on this repository's
 [GitHub Releases](https://github.com/uvrt/ooxml/releases), not on PyPI. Each release is
 tagged with its date, `v<YYYY>.<MM>.<DD>` (`.<N>` for a second one that day). It carries a
-wheel and an sdist of every package, at the versions its notes list. ooxml-core has
-prebuilt wheels for Linux only. Elsewhere pip builds it from its sdist, which needs a Rust
-toolchain.
+wheel and an sdist of each package whose version it raises, and its notes list every
+package's version. ooxml-core has prebuilt wheels for Linux only. Elsewhere pip builds it
+from its sdist, which needs a Rust toolchain.
 
 The newest release comes from the package index, one fixed address that lists every
 release's files. Prefer uv: it takes a package from the first index that has it, so these
