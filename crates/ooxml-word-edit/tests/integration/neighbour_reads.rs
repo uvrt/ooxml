@@ -9,8 +9,8 @@ use crate::common::{editor, editor_with_body, fixture, written};
 use crate::interleave::Paused;
 use ooxml_store::{Caller, Command, Txn};
 use ooxml_word_edit::{
-    last_block_in, ControlKind, DeleteBlock, EditError, Editor, FillControl, Filling, InsertControl, InsertParagraph,
-    RemoveControl, RevisionPolicy, SetText, Tracking, WordDoc,
+    last_block_in, AddHyperlink, ControlKind, DeleteBlock, DeleteText, EditError, Editor, FillControl, Filling,
+    InsertControl, InsertParagraph, InsertText, RemoveControl, RevisionPolicy, SetText, Tracking, WordDoc,
 };
 use std::sync::atomic::AtomicBool;
 use std::sync::mpsc::channel;
@@ -261,4 +261,88 @@ fn the_end_after_a_control_reads_everything() {
         policy: RevisionPolicy::Untracked,
     };
     assert!(held_beside(&shared, &serial, &between, AtTheEnd));
+}
+
+/// A batch's untracked deletion of a hyperlink's text, which lets its relationship go (the
+/// main part's relationships put whole), then a tracked insertion (its author listed in the
+/// people part, a merge where it lands).
+struct LinkGoneThenTracked;
+
+impl Command<WordDoc> for LinkGoneThenTracked {
+    type Out = ();
+    type Error = EditError;
+
+    fn validate(&self, _: &WordDoc) -> Result<(), EditError> {
+        Ok(())
+    }
+
+    fn prepare(&self, tx: &mut Txn<'_, WordDoc>) -> Result<(), EditError> {
+        DeleteText {
+            range: ooxml_word_model::address::Address::from("p:1A2B3C12@0:1".to_owned()),
+            policy: RevisionPolicy::Untracked,
+        }
+        .prepare(tx)?;
+        InsertText {
+            at: ooxml_word_model::address::Address::from("p:1A2B3C09@1".to_owned()),
+            text: "beta ".to_owned(),
+            policy: tracked(),
+        }
+        .prepare(tx)?;
+        Ok(())
+    }
+}
+
+/// Seed 209 of the batch oracle (lane fix-merge-only): the relationships put whole beside
+/// the people merge were no merge-only write. Another writer's tracked edit meanwhile makes
+/// the people part and its relationship; the batch is prepared again, so that relationship
+/// stays and both authors are listed in the one part.
+#[test]
+fn a_whole_relationships_part_beside_a_people_merge_reads_as_a_write() {
+    // a root declaring what a dated tracked edit uses, as after a first tracked edit: no
+    // tracked edit then writes the root's head, which would make the two a conflict anyway
+    let (shared, serial) = (declared(), declared());
+    let link = AddHyperlink {
+        range: ooxml_word_model::address::Address::from("p:1A2B3C12@0:1".to_owned()),
+        url: Some("https://example.com/link".to_owned()),
+        anchor: None,
+        policy: RevisionPolicy::Untracked,
+    };
+    for editor in [&shared, &serial] {
+        editor.store().run(&Caller::anonymous(), &link).unwrap();
+    }
+    let between = SetText {
+        target: ooxml_word_model::address::Address::from("p:1A2B3C0D".to_owned()),
+        text: "Theirs".to_owned(),
+        policy: RevisionPolicy::Tracked(Tracking {
+            author: "Writer 7".to_owned(),
+            date: "2026-11-17T10:00:00Z".to_owned(),
+        }),
+    };
+    assert!(held_beside(&shared, &serial, &between, LinkGoneThenTracked));
+    let parts: Vec<String> = written(shared.store().snapshot().doc())
+        .into_iter()
+        .map(|(n, _)| n)
+        .collect();
+    assert!(!parts.iter().any(|n| n == "word/people1.xml"), "{parts:?}");
+}
+
+/// The fixture with its root declaring `w16du` (listed as ignorable) beside `w14`.
+fn declared() -> Editor {
+    use ooxml_base::Limits;
+    use ooxml_opc::Package;
+    let package = Package::open(fixture(FIXTURE), &Limits::default()).unwrap();
+    let document = String::from_utf8(package.read("word/document.xml").unwrap().unwrap().to_vec()).unwrap();
+    let document = document.replacen(
+        r#"mc:Ignorable="w14""#,
+        r#"xmlns:w16du="http://schemas.microsoft.com/office/word/2023/wordml/word16du" mc:Ignorable="w14 w16du""#,
+        1,
+    );
+    let package = package.with_bytes("word/document.xml", std::sync::Arc::from(document.into_bytes()));
+    ooxml_word_edit::Editor::open(
+        package,
+        ooxml_store::StoreConfig::default(),
+        std::sync::Arc::new(crate::common::Monotonic(std::time::Instant::now())),
+        std::sync::Arc::new(crate::common::Unlimited),
+    )
+    .unwrap()
 }

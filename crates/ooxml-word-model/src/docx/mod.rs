@@ -105,11 +105,11 @@ impl StoryPart {
     }
 
     /// The element a layout path names in the part, and its place (child indexes from the
-    /// root): [`crate::read::paths::resolve_path`], a step among the block container's
+    /// root): [`names::paths::resolve_path`], a step among the block container's
     /// children found from the part's ids in O(log n).
     #[must_use]
     pub fn resolve_path(&self, path: &str) -> Option<(&Arc<Element>, Vec<u32>)> {
-        crate::read::paths::resolve_in(self.root(), path, &self.ids)
+        names::paths::resolve_in(self.root(), path, &self.ids)
     }
 
     /// The part's root element.

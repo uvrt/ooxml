@@ -268,7 +268,7 @@ pub(crate) fn is_top(names: &VersionNames, anchor: Anchor) -> bool {
 }
 
 /// The element a layout path names in `story` and its place (child indexes from the
-/// root), by docx2svg's path rules (`ooxml_word_model::read::paths`): a text box's
+/// root), by docx2svg's path rules (`ooxml_word_model::docx::names::paths`): a text box's
 /// paragraphs, rows in content controls and notes by id too.
 pub(crate) fn resolve<'a>(story: &'a StoryPart, path: &str) -> Option<(&'a Arc<Element>, Vec<u32>)> {
     story.resolve_path(path)

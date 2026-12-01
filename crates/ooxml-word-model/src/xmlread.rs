@@ -53,6 +53,8 @@ impl Ns {
         "http://schemas.microsoft.com/office/word/2010/wordprocessingGroup",
         STRICT_WP,
     );
+    /// VML (`v:`): the same in a strict document.
+    pub const VML: Ns = Ns::only("urn:schemas-microsoft-com:vml");
     /// DrawingML's pictures (`pic:`).
     pub const PIC: Ns = Ns::strict_too(
         "http://schemas.openxmlformats.org/drawingml/2006/picture",

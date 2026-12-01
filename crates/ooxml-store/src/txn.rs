@@ -19,8 +19,11 @@ pub struct Txn<'s, D: DocModel> {
     /// What it read by condition ([`Txn::read_where`]).
     predicates: Vec<Arc<dyn ReadPredicate<D>>>,
     writes: KeySet<D::Key>,
-    /// The written keys that are merges ([`DocModel::merged`]).
+    /// The keys a change wrote as a merge ([`DocModel::merged`]).
     merges: KeySet<D::Key>,
+    /// The keys a change wrote not as a merge: a key written both ways is no merge-only key
+    /// ([`TxnParts::merges`]; lane fix-merge-only).
+    unmerged: KeySet<D::Key>,
     /// The keys its changes create under stand-ins ([`DocModel::created`]).
     created: KeySet<D::Key>,
     changes: Vec<D::Change>,
@@ -59,6 +62,7 @@ pub struct Savepoint<D: DocModel> {
     work: D,
     writes: KeySet<D::Key>,
     merges: KeySet<D::Key>,
+    unmerged: KeySet<D::Key>,
     created: KeySet<D::Key>,
     changes: usize,
     /// How many ops the transaction had run at this point.
@@ -71,6 +75,7 @@ impl<D: DocModel> Clone for Savepoint<D> {
             work: self.work.clone(),
             writes: self.writes.clone(),
             merges: self.merges.clone(),
+            unmerged: self.unmerged.clone(),
             created: self.created.clone(),
             changes: self.changes,
             ops: self.ops,
@@ -97,6 +102,7 @@ impl<'s, D: DocModel> Txn<'s, D> {
             predicates: Vec::new(),
             writes: KeySet::new(),
             merges: KeySet::new(),
+            unmerged: KeySet::new(),
             created: KeySet::new(),
             changes: Vec::new(),
             ids,
@@ -162,8 +168,13 @@ impl<'s, D: DocModel> Txn<'s, D> {
         let mut next = self.work.clone();
         next.apply(&change).map_err(StoreError::Model)?;
         self.work = next;
-        D::written(&change, &mut self.writes);
-        D::merged(&change, &mut self.merges);
+        let mut written = KeySet::new();
+        D::written(&change, &mut written);
+        let mut merged = KeySet::new();
+        D::merged(&change, &mut merged);
+        self.unmerged.extend(&written.without(&merged));
+        self.writes.extend(&written);
+        self.merges.extend(&merged);
         D::created(&change, &mut self.created);
         self.changes.push(change);
         Ok(())
@@ -226,6 +237,7 @@ impl<'s, D: DocModel> Txn<'s, D> {
             work: self.work.clone(),
             writes: self.writes.clone(),
             merges: self.merges.clone(),
+            unmerged: self.unmerged.clone(),
             created: self.created.clone(),
             changes: self.changes.len(),
             ops: self.ops,
@@ -237,6 +249,7 @@ impl<'s, D: DocModel> Txn<'s, D> {
         self.work = point.work;
         self.writes = point.writes;
         self.merges = point.merges;
+        self.unmerged = point.unmerged;
         self.created = point.created;
         self.changes.truncate(point.changes);
     }
@@ -283,7 +296,7 @@ impl<'s, D: DocModel> Txn<'s, D> {
             reads: self.reads,
             predicates: self.predicates,
             writes: self.writes,
-            merges: self.merges,
+            merges: self.merges.without(&self.unmerged),
             created: self.created,
             changes: self.changes,
         }
@@ -297,6 +310,8 @@ pub(crate) struct TxnParts<D: DocModel> {
     pub(crate) reads: KeySet<D::Key>,
     pub(crate) predicates: Vec<Arc<dyn ReadPredicate<D>>>,
     pub(crate) writes: KeySet<D::Key>,
+    /// The keys it wrote only as merges: none of its changes wrote them otherwise (a whole
+    /// part put beside a merge into it conflicts as a whole write).
     pub(crate) merges: KeySet<D::Key>,
     pub(crate) created: KeySet<D::Key>,
     pub(crate) changes: Vec<D::Change>,

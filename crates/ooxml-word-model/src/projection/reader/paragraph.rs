@@ -105,7 +105,7 @@ impl Host<'_> {
 
     /// The place in the part of a block read at `path` below the paragraph, and its element.
     fn found(&self, path: Option<&crate::value::Text>) -> Option<(Vec<u32>, &Element)> {
-        let below = crate::read::paths::place_below_path(self.paragraph, path?)?;
+        let below = crate::docx::names::paths::place_below_path(self.paragraph, path?)?;
         let element = element_at(self.paragraph, &below)?;
         let mut place = self.place.to_vec();
         place.extend(below);
