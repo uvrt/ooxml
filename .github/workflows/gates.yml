@@ -17,6 +17,11 @@ run-name: Gates ${{ inputs.ref || 'main' }} [${{ inputs.gates || 'fixtures,corpu
 #   modes of a gate sharing one; a mode it does not cover (cold) in three;
 # - reads: word_reads_diff.py's checks on the fixtures (`word-ids`, `word-reads`);
 # - seeds: the multi-writer seed runs (`--ignored`) in release;
+# - replay: the host replay of every case (release, HOST_REPLAY_EVERY=1: crates/ooxml-oracle's
+#   tests/integration/host_goldens.rs, known differences in crates/ooxml-oracle/host/
+#   known-differences.toml); fails on any unlisted difference and on any waiting call, and
+#   prints the counts (equal, known, different, waiting).  Too long for every pull request
+#   (rust.yml replays a tenth of the cases in `cargo test`), so a gate, in the default set;
 # - bench: the 3k-page benches on a made-up report generated here (tools/gates.py report).
 # A case with differences fails its job unless crates/ooxml-oracle/known-differences.toml
 # covers it (with its cause).  The job summary has a table per gate; each job's logs are
@@ -39,8 +44,8 @@ on:
         description: The branch (or commit) to run the gates on
         default: main
       gates:
-        description: "Comma list of: fixtures, corpus, reads, seeds, bench"
-        default: fixtures,corpus,reads,seeds,bench
+        description: "Comma list of: fixtures, corpus, reads, seeds, replay, bench"
+        default: fixtures,corpus,reads,seeds,replay,bench
       modes:
         description: "word_edits_diff.py modes for fixtures and corpus (auto: those the branch's changes can affect, and the reads only if they can; all; or a comma list: set_text, ops, paragraphs, delete, cells, styled, markdown, spacing, text, tools, review, structure, objects, style)"
         default: auto
@@ -84,6 +89,7 @@ jobs:
       # the run queues cannot pair one commit's oracles with another's cases.
       sha: ${{ steps.plan.outputs.sha }}
       seeds: ${{ contains(inputs.gates || 'fixtures,corpus', 'seeds') }}
+      replay: ${{ contains(inputs.gates || 'fixtures,corpus', 'replay') }}
       bench: ${{ contains(inputs.gates || 'fixtures,corpus', 'bench') }}
       fixtures: ${{ steps.plan.outputs.fixtures }}
       # true where the checkout has the goldens (crates/ooxml-oracle/goldens/fixtures and corpus):
@@ -439,6 +445,55 @@ jobs:
           path: ${{ runner.temp }}/seeds.log
           retention-days: 14
 
+  # The host replay, every case (as lanes ran it locally before 2026-12-01).
+  replay:
+    needs: plan
+    if: needs.plan.outputs.replay == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: gates-replay
+      - name: Build
+        run: cargo test --locked --release -p ooxml-oracle --test integration --no-run
+      # The test fails on a difference no known-differences.toml entry admits; it writes its
+      # counts to host-replay.json whether it passes or not.
+      - name: Host replay (every case)
+        env:
+          HOST_REPLAY_EVERY: "1"
+        run: >-
+          cargo test --locked --release -p ooxml-oracle --test integration --
+          --exact --nocapture host_goldens::every_call_the_rust_host_serves_answers_as_recorded
+      # The counts, in the log and the summary; a call still waiting for a later PR fails the gate.
+      - name: Counts (equal, known, different, waiting)
+        if: always()
+        run: |
+          python3 - target/tmp/host-replay.json <<'PY' | tee -a "$GITHUB_STEP_SUMMARY"
+          import json, sys
+          report = json.load(open(sys.argv[1]))
+          s = report["summary"]
+          waiting = sum(s["waiting"].values())
+          print("### replay (every case)\n")
+          print("| equal | known | different | waiting |\n|---:|---:|---:|---:|")
+          print(f"| {s['equal']} | {s['known']} | {s['different']} | {waiting} |\n")
+          for name, n in sorted(s["waiting"].items()):
+              print(f"- waiting {name}: {n}")
+          for d in report["differences"][:20]:
+              print(f"- different: {d['stream']} {d['case']} at {d['at']} {d['tool']}: {d['paths']}")
+          sys.exit(1 if s["different"] or waiting else 0)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: host-replay
+          path: target/tmp/host-replay.json
+          retention-days: 14
+
   bench:
     needs: plan
     if: needs.plan.outputs.bench == 'true'
@@ -539,7 +594,7 @@ jobs:
   # A failed nightly run opens an issue, or comments on the one still open (nightly-issue.yml).
   nightly-issue:
     name: nightly failure issue
-    needs: [plan, oracles, differential, summary, reference-cache, seeds, bench]
+    needs: [plan, oracles, differential, summary, reference-cache, seeds, replay, bench]
     if: always() && github.event_name == 'schedule' && contains(needs.*.result, 'failure')
     permissions:
       issues: write
