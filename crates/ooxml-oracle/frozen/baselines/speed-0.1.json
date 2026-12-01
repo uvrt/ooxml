@@ -1,0 +1,411 @@
+{
+ "reference": "2441c66ddc2aa4f2cf80c8901842dc6284f37b44",
+ "versions": {
+  "pptx-agent": "0.1.27",
+  "pptx2svg": "0.3.10",
+  "xlsx-agent": "0.1.43",
+  "ooxml-edit": "0.130.0"
+ },
+ "machine": {
+  "platform": "macOS-15.6-x86_64-i386-64bit",
+  "machine": "x86_64",
+  "cpu": "Intel(R) Core(TM) i7-6567U CPU @ 3.30GHz",
+  "cores": 4,
+  "memory_bytes": 17179869184,
+  "python": "3.12.5"
+ },
+ "repeat": 5,
+ "load_1min_before": 3.7,
+ "pptx-agent": {
+  "decks": [
+   {
+    "file": "real-basic-theme.pptx",
+    "sha256": "ce894bc9a8cf021d4a6ab01717e005617dce01056ecd839a60a9f56551d8ad27",
+    "bytes": 448109,
+    "open": {
+     "median_ms": 23.51,
+     "ms": [
+      23.51,
+      25.11,
+      20.77,
+      26.35,
+      20.67
+     ]
+    },
+    "slides": 2,
+    "ppt_read_slides": {
+     "median_ms": 3.56,
+     "ms": [
+      4.37,
+      4.32,
+      3.56,
+      3.14,
+      2.51
+     ]
+    },
+    "ppt_set_text": {
+     "median_ms": 57.18,
+     "ms": [
+      55.32,
+      54.04,
+      57.18,
+      60.99,
+      62.66
+     ]
+    },
+    "ppt_edit_table": {
+     "median_ms": 57.7,
+     "ms": [
+      45.51,
+      67.64,
+      57.7,
+      54.03,
+      69.28
+     ]
+    },
+    "svg_one_slide": {
+     "median_ms": 47.74,
+     "ms": [
+      48.45,
+      49.28,
+      47.69,
+      47.74,
+      47.23
+     ]
+    },
+    "render_png_one_slide": {
+     "median_ms": 234.2,
+     "ms": [
+      225.47,
+      234.2,
+      232.87,
+      255.17,
+      243.1
+     ]
+    }
+   },
+   {
+    "file": "bo-pptarena-060-original.pptx",
+    "sha256": "31013e63d3de8cdf5f7a078355ce96b7730d8538a5474cf7b8b01e5f3c27e206",
+    "bytes": 739545,
+    "open": {
+     "median_ms": 25.59,
+     "ms": [
+      29.42,
+      26.52,
+      25.59,
+      21.29,
+      23.14
+     ]
+    },
+    "slides": 1,
+    "ppt_read_slides": {
+     "median_ms": 4.32,
+     "ms": [
+      4.43,
+      4.46,
+      4.32,
+      3.72,
+      3.69
+     ]
+    },
+    "ppt_set_text": {
+     "median_ms": 63.58,
+     "ms": [
+      65.31,
+      66.35,
+      63.58,
+      59.43,
+      58.69
+     ]
+    },
+    "ppt_edit_table": {
+     "median_ms": 66.48,
+     "ms": [
+      66.48,
+      66.04,
+      67.92,
+      65.54,
+      80.01
+     ]
+    },
+    "svg_one_slide": {
+     "median_ms": 39.88,
+     "ms": [
+      39.48,
+      39.22,
+      43.36,
+      43.61,
+      39.88
+     ]
+    },
+    "render_png_one_slide": {
+     "median_ms": 894.14,
+     "ms": [
+      996.01,
+      892.4,
+      882.0,
+      894.14,
+      941.5
+     ]
+    }
+   },
+   {
+    "file": "bo-diagnosing-problems.pptx",
+    "sha256": "43fe12bea143ce72874ee5a0f31176493ef1e91b3dd2dcce864641be21cccaa8",
+    "bytes": 26306172,
+    "open": {
+     "median_ms": 68.87,
+     "ms": [
+      70.23,
+      67.97,
+      68.87,
+      73.41,
+      66.78
+     ]
+    },
+    "slides": 26,
+    "ppt_read_slides": {
+     "median_ms": 74.15,
+     "ms": [
+      74.15,
+      74.08,
+      75.15,
+      69.31,
+      92.0
+     ]
+    },
+    "ppt_set_text": {
+     "median_ms": 183.28,
+     "ms": [
+      183.28,
+      190.82,
+      191.21,
+      174.33,
+      175.58
+     ]
+    },
+    "ppt_edit_table": {
+     "median_ms": 127.54,
+     "ms": [
+      127.54,
+      118.1,
+      128.63,
+      117.76,
+      134.91
+     ]
+    },
+    "svg_one_slide": {
+     "median_ms": 60.81,
+     "ms": [
+      79.93,
+      63.39,
+      57.75,
+      58.0,
+      60.81
+     ]
+    },
+    "render_png_one_slide": {
+     "median_ms": 1715.25,
+     "ms": [
+      2061.4,
+      1793.74,
+      1715.25,
+      1675.1,
+      1649.51
+     ]
+    }
+   },
+   {
+    "file": "bo-smart-mailbox-final-presentation.pptx",
+    "error": "LimitError: bo-smart-mailbox-final-presentation.pptx is 78847254 bytes; at most 52428800"
+   }
+  ],
+  "writers": {
+   "file": "real-basic-theme.pptx",
+   "writers": 12,
+   "edits_each": 10,
+   "p50_ms": 916.02,
+   "p99_ms": 1018.14,
+   "max_ms": 1025.9,
+   "wall_ms": 9273.72,
+   "failed": 0,
+   "failures": []
+  }
+ },
+ "xlsx-agent": {
+  "workbooks": [
+   {
+    "file": "bo-neural-network-excel.xlsx",
+    "sha256": "228d1859ea3697194fa4be272284e39401df2bd721f574914a3fe92946c84c37",
+    "bytes": 795259,
+    "open": {
+     "median_ms": 220.26,
+     "ms": [
+      215.83,
+      222.78,
+      220.26,
+      239.99,
+      207.04
+     ]
+    },
+    "table": {
+     "address": "t:Playground!B20",
+     "range": "Playground!B20:J25",
+     "rows": 5
+    },
+    "xlsx_read": {
+     "median_ms": 2.42,
+     "ms": [
+      2.32,
+      2.33,
+      2.42,
+      4.98,
+      2.77
+     ]
+    },
+    "used_range": {
+     "target": "'XOR_Training'!A1:AP1013",
+     "cells": 42546,
+     "next_cursor": false
+    },
+    "xlsx_read_used_range": {
+     "median_ms": 8.44,
+     "ms": [
+      7.06,
+      7.07,
+      10.9,
+      9.59,
+      8.44
+     ]
+    },
+    "xlsx_query": {
+     "median_ms": 2.1,
+     "ms": [
+      2.1,
+      2.22,
+      2.11,
+      2.04,
+      2.03
+     ]
+    },
+    "xlsx_derive": {
+     "median_ms": 5.39,
+     "ms": [
+      3.63,
+      5.74,
+      4.41,
+      5.39,
+      5.74
+     ]
+    },
+    "xlsx_set_cells": {
+     "median_ms": 2.9,
+     "ms": [
+      3.22,
+      2.9,
+      2.45,
+      2.52,
+      3.38
+     ]
+    },
+    "save_document": {
+     "median_ms": 494.62,
+     "ms": [
+      503.56,
+      498.55,
+      492.87,
+      483.29,
+      494.62
+     ]
+    }
+   },
+   {
+    "file": "bo-nanogpt-excel.xlsx",
+    "sha256": "9ddb1ef936b625a44d61496f7445a0527de3c3d9daa092e5d53f1b19b261c509",
+    "bytes": 1891584,
+    "open": {
+     "median_ms": 588.53,
+     "ms": [
+      551.5,
+      581.62,
+      588.53,
+      618.23,
+      598.04
+     ]
+    },
+    "table": {
+     "address": "t:'Random Weights - Layer Norm-0'!B9",
+     "range": "'Random Weights - Layer Norm-0'!B9:D57",
+     "rows": 48
+    },
+    "xlsx_read": {
+     "median_ms": 13.54,
+     "ms": [
+      12.8,
+      13.54,
+      15.35,
+      14.04,
+      11.35
+     ]
+    },
+    "used_range": {
+     "target": "'Random Weights - MLP  (multi-la'!A1:HR137",
+     "cells": 30962,
+     "next_cursor": false
+    },
+    "xlsx_read_used_range": {
+     "median_ms": 8.74,
+     "ms": [
+      9.61,
+      8.74,
+      10.59,
+      6.87,
+      6.53
+     ]
+    },
+    "xlsx_query": {
+     "median_ms": 15.37,
+     "ms": [
+      15.37,
+      13.59,
+      11.46,
+      18.03,
+      17.65
+     ]
+    },
+    "xlsx_derive": {
+     "median_ms": 12.59,
+     "ms": [
+      12.59,
+      13.71,
+      13.65,
+      10.36,
+      12.21
+     ]
+    },
+    "xlsx_set_cells": {
+     "median_ms": 3.41,
+     "ms": [
+      3.71,
+      2.97,
+      2.98,
+      3.41,
+      3.65
+     ]
+    },
+    "save_document": {
+     "median_ms": 1977.82,
+     "ms": [
+      1866.45,
+      1840.02,
+      1977.82,
+      2267.05,
+      2138.77
+     ]
+    }
+   }
+  ]
+ },
+ "load_1min_after": 4.13
+}

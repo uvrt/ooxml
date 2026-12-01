@@ -1,10 +1,10 @@
 """Inserting, deleting and moving rows and columns against Excel itself (round 44).
 
-Opt in with ``pytest -m oracle`` (tests/oracle.py says how Excel is driven).  For every
+Opt in with ``pytest -m oracle`` (crates/ooxml-oracle/excel/oracle.py says how Excel is driven).  For every
 case in ``golden/structure`` (see ``test_structure.py``):
 
 * Excel is asked again to do the operation itself (``Session.operate``: its own insert,
-  delete, or Cut and "Insert Cut Cells", through ``tools/excel_structure.applescript``), and
+  delete, or Cut and "Insert Cut Cells", through ``crates/ooxml-oracle/excel/scripts/excel_structure.applescript``), and
   what it saves must still be the recorded facts -- or it must still refuse;
 * xlsx-agent's result of the same operation must open in Excel without a repair prompt, and
   Excel's re-save of it must hold the same facts as Excel's own operation did.
