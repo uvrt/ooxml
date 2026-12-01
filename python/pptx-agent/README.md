@@ -1,8 +1,5 @@
 # pptx-agent
 
-[![CI](https://github.com/uvrt/pptx-agent/actions/workflows/ci.yml/badge.svg)](https://github.com/uvrt/pptx-agent/actions/workflows/ci.yml)
-[![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
-
 An AI-editable PowerPoint layer for Python: inspect a deck, change it through a semantic API,
 render it back to an image, repeat.
 
@@ -14,18 +11,10 @@ APIs): [using the tools with a model provider](src/pptx_agent/tools/README.md).
 
 ## Install
 
-Not on PyPI yet. Python 3.10+. The siblings install from git:
-
-```bash
-pip install "ooxml-common @ git+https://github.com/uvrt/ooxml-common@main" \
-            "ooxml-edit @ git+https://github.com/uvrt/ooxml-edit@main" \
-            "pptx2svg[png] @ git+https://github.com/uvrt/pptx2svg@main" \
-            "pptx2svg-fonts @ git+https://github.com/uvrt/pptx2svg@main#subdirectory=packages/pptx2svg-fonts"
-pip install "pptx-agent @ git+https://github.com/uvrt/pptx-agent@main"
-```
+See [Installing](../../README.md#installing) in the repository README.
 
 Editing needs only lxml, `ooxml-common` and `ooxml-edit`; rendering is delegated to
-[`pptx2svg`](https://github.com/uvrt/pptx2svg) (the `render` and `png` extras).
+[`pptx2svg`](../pptx2svg) (the `render` and `png` extras).
 **`pptx2svg-fonts` is the fonts the PNGs are drawn with** (about 11 MB): Carlito, Arimo,
 Tinos and Cousine, stand-ins with the advance widths of Calibri, Arial, Times New Roman and
 Courier New; Caladea for Cambria; Noto Sans JP for Japanese and Chinese text; Lato and
@@ -85,30 +74,21 @@ table's or chart's frame that PowerPoint keeps through a save, and read back wit
 - Lengths are EMU everywhere (914,400 per inch), font sizes points. What is measured,
   approximated or still to come is in [ROADMAP.md](ROADMAP.md).
 
-## Status
+## Testing against PowerPoint
 
-Pre-release (0.1.0). The API is exercised end to end by golden transcripts of trial
-tasks; it may still change. PowerPoint oracle tests are local-only (macOS with
-PowerPoint) and skip elsewhere, including CI.
+The API is exercised end to end by golden transcripts of trial tasks. The PowerPoint
+oracle tests run locally only (macOS with PowerPoint) and skip elsewhere, CI included.
 
 ## Documentation
 
 - [docs/USAGE.md](docs/USAGE.md) -- how to do each thing, with examples the tests run
-- [docs/FEATURES.md](docs/FEATURES.md) -- what works today
+- [docs/FEATURES.md](docs/FEATURES.md) -- what works
 - [docs/DESIGN.md](docs/DESIGN.md) -- the three layers, live XML views, stable ids, prior art
 - [docs/PROFILE.md](docs/PROFILE.md) -- the SVG profile
 - [tools/README.md](src/pptx_agent/tools/README.md), [SUPPORTED.md](src/pptx_agent/tools/SUPPORTED.md), [GUIDANCE.md](src/pptx_agent/tools/GUIDANCE.md) -- the agent tools
 - [ROADMAP.md](ROADMAP.md) -- the working plan and what has been measured
-- [CHANGELOG.md](CHANGELOG.md), [CONTRIBUTING.md](CONTRIBUTING.md) (running the tests)
-
-## Family
-
-- [pptx2svg](https://github.com/uvrt/pptx2svg) -- renders PowerPoint (`.pptx`) slides to SVG and PNG.
-- [docx2svg](https://github.com/uvrt/docx2svg) -- renders Word (`.docx`) documents to SVG, page by page.
-- [ooxml-common](https://github.com/uvrt/ooxml-common) -- the format-neutral reading, DrawingML, fonts and text metrics both renderers share.
-- [ooxml-edit](https://github.com/uvrt/ooxml-edit) -- lossless, undoable editing of OOXML packages, shared by both agent layers.
-- [pptx-agent](https://github.com/uvrt/pptx-agent) (this repo) -- an AI-editable PowerPoint layer: inspect, edit, re-render.
-- [docx-agent](https://github.com/uvrt/docx-agent) -- an AI-editable Word layer: inspect, edit (optionally as tracked changes), re-render.
+- [CHANGELOG.md](CHANGELOG.md) -- what changed in each version
+- [CONTRIBUTING.md](CONTRIBUTING.md) -- running the tests
 
 ## License
 

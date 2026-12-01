@@ -1,29 +1,20 @@
 # pptx2svg
 
-[![CI](https://github.com/uvrt/pptx2svg/actions/workflows/ci.yml/badge.svg)](https://github.com/uvrt/pptx2svg/actions/workflows/ci.yml)
-![Python](https://img.shields.io/badge/python-3.10%20%7C%203.11%20%7C%203.12%20%7C%203.13%20%7C%203.14%20%7C%203.15-blue)
-[![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
-
 Render PowerPoint (`.pptx`) slides to **SVG**, and SVG to **PNG**, in pure Python.
 
-Parsing, layout and SVG generation need nothing beyond the standard library (and the
-sibling [ooxml-common](https://github.com/uvrt/ooxml-common)); PNG output delegates to
+Parsing, layout and SVG generation need nothing beyond the standard library (and
+[ooxml-common](../ooxml-common)); PNG output delegates to
 [resvg](https://github.com/linebender/resvg) via `resvg-py`. Shape geometry, chart layout,
 table styles and font metrics are **checked against PowerPoint's own output** rather than
 guessed, and the constants carry the measurement that produced them.
 
 ## Install
 
-Neither pptx2svg nor ooxml-common is on PyPI yet; install from GitHub:
-
-```bash
-pip install "ooxml-common @ git+https://github.com/uvrt/ooxml-common@main"
-pip install "pptx2svg[png] @ git+https://github.com/uvrt/pptx2svg@main"
-pip install "pptx2svg-fonts @ git+https://github.com/uvrt/pptx2svg@main#subdirectory=packages/pptx2svg-fonts"
-```
+See [Installing](../../README.md#installing) in the repository README, for example
+`pptx2svg[png,fonts]`.
 
 SVG output needs no extra. `png` adds the rasteriser. **Install `pptx2svg-fonts` for PNG
-output** (the third line; about 11 MB): it is the fonts the PNG is drawn with --
+output** (the `fonts` extra; about 11 MB): it is the fonts the PNG is drawn with --
 
 - Carlito, Arimo, Tinos and Cousine, stand-ins with the advance widths of Calibri, Arial, Times
   New Roman and Courier New, so text is drawn at the widths it was laid out at; Caladea
@@ -86,12 +77,11 @@ cached drawing; vector EMF/WMF records; the ChartEx family (treemap, sunburst, w
 ...). Each but the first warns. Details: [docs/rendering.md](docs/rendering.md); what
 closing each gap involves: [ROADMAP.md](ROADMAP.md).
 
-## Status
+## Fidelity
 
-Version 0.2.0, in active development, not yet released to PyPI. CI runs the suite on
-Linux, macOS and Windows for Python 3.10 to 3.15. Fidelity against PowerPoint is measured
-locally on a Mac with Office ([docs/fidelity.md](docs/fidelity.md)); CI checks regressions
-only. Changes: [CHANGELOG.md](CHANGELOG.md).
+Fidelity against PowerPoint is measured locally on a Mac with Office
+([docs/fidelity.md](docs/fidelity.md)). CI checks for regressions only. What changed in
+each version: [CHANGELOG.md](CHANGELOG.md).
 
 ## Documentation
 
@@ -104,22 +94,13 @@ only. Changes: [CHANGELOG.md](CHANGELOG.md).
 - [ROADMAP.md](ROADMAP.md) -- what is next and the measurements behind it
 - [CONTRIBUTING.md](CONTRIBUTING.md), [CHANGELOG.md](CHANGELOG.md), [docs/licensing.md](docs/licensing.md)
 
-## Family
-
-- [pptx2svg](https://github.com/uvrt/pptx2svg) (this repo) -- renders PowerPoint (`.pptx`) slides to SVG and PNG.
-- [docx2svg](https://github.com/uvrt/docx2svg) -- renders Word (`.docx`) documents to SVG, page by page.
-- [ooxml-common](https://github.com/uvrt/ooxml-common) -- the format-neutral reading, DrawingML, fonts and text metrics both renderers share.
-- [ooxml-edit](https://github.com/uvrt/ooxml-edit) -- lossless, undoable editing of OOXML packages, shared by both agent layers.
-- [pptx-agent](https://github.com/uvrt/pptx-agent) -- an AI-editable PowerPoint layer: inspect, edit, re-render.
-- [docx-agent](https://github.com/uvrt/docx-agent) -- an AI-editable Word layer: inspect, edit (optionally as tracked changes), re-render.
-
 ## Licence
 
 MIT ([LICENSE](LICENSE)). Originally ported from
 [pptx-glimpse](https://github.com/hirokisakabe/pptx-glimpse) (MIT, © Hiroki Sakabe); since
 extended with geometry, charts, tables and text layout checked against PowerPoint's own PDF
 export, PowerPoint's font-resolution and kerning rules, the shared
-[ooxml-common](https://github.com/uvrt/ooxml-common) core, and an agent SVG view. The fonts
+[ooxml-common](../ooxml-common) core, and an agent SVG view. The fonts
 in `pptx2svg-fonts` are SIL OFL 1.1; the `.pptx` files in `tests/fixtures/` are third-party
 documents not covered by the MIT grant; no Microsoft
 font is committed anywhere. Details: [docs/licensing.md](docs/licensing.md).
