@@ -23,7 +23,13 @@ impl Cancel for Never {
 
 /// Rows `d:scores`: a check's name, its rating and its due date.
 fn scores() -> SourceRows {
-    let day = |d: u32| Cell::Date(Day { year: 2026, month: 3, day: d });
+    let day = |d: u32| {
+        Cell::Date(Day {
+            year: 2026,
+            month: 3,
+            day: d,
+        })
+    };
     SourceRows {
         given: "d:scores".to_owned(),
         address: "d:scores".to_owned(),
@@ -85,14 +91,29 @@ fn rows_are_a_new_table_with_a_header_row_and_where_each_column_came_from() {
     assert_eq!((data["rows"].clone(), data["columns"].clone()), (json!(3), json!(3)));
     assert_eq!(reply["summary"], format!("Inserted a 3x3 table {table} from d:scores"));
     assert_eq!(data["from"]["source"], "d:scores");
-    assert_eq!((data["from"]["header_row"].clone(), data["from"]["first_row"].clone()), (json!(0), json!(1)));
+    assert_eq!(
+        (data["from"]["header_row"].clone(), data["from"]["first_row"].clone()),
+        (json!(0), json!(1))
+    );
     assert_eq!(data["from"]["columns"].as_array().unwrap().len(), 3);
     let xml = body_xml(&editor);
-    for text in ["check", "rating", "due", "Doors", "Roof", "and gutters", "3/2/2026", "2.5"] {
+    for text in [
+        "check",
+        "rating",
+        "due",
+        "Doors",
+        "Roof",
+        "and gutters",
+        "3/2/2026",
+        "2.5",
+    ] {
         assert!(xml.contains(&format!(">{text}<")), "{text} written");
     }
     // a value's line break is a break in the cell's one paragraph
-    assert!(xml.contains("<w:t>Roof</w:t><w:br/>") || xml.contains("Roof</w:t></w:r><w:r><w:br/>"), "{xml}");
+    assert!(
+        xml.contains("<w:t>Roof</w:t><w:br/>") || xml.contains("Roof</w:t></w:r><w:r><w:br/>"),
+        "{xml}"
+    );
     // the record kept with the table, in the same step
     let head = editor.store().snapshot();
     let parts = head.doc().package().package().part_names();
@@ -114,7 +135,11 @@ fn from_columns_pick_and_order_the_columns_and_header_names_them_or_leaves_it_ou
     assert_eq!(none["data"]["from"]["header_row"], Value::Null);
     assert!(!body_xml(&editor).contains(">rating<"));
     // `columns` read as from_columns
-    let (read, _) = call(json!({"at": "end", "from": "d:scores", "columns": ["check"]}), &sources, None);
+    let (read, _) = call(
+        json!({"at": "end", "from": "d:scores", "columns": ["check"]}),
+        &sources,
+        None,
+    );
     assert_eq!(read["data"]["columns"], 1, "{read}");
 }
 
@@ -147,12 +172,24 @@ fn refused(arguments: Value, sources: &Sources) -> Value {
 #[test]
 fn each_refusal_names_its_argument_and_offers_the_call() {
     let sources = with_scores();
-    let error = refused(json!({"at": "end", "from": "d:scores", "from_columns": ["nope"]}), &sources);
-    assert_eq!((error["code"].clone(), error["field"].clone()), (json!("not_found"), json!("from_columns[0]")));
-    let error = refused(json!({"at": "end", "from": "d:scores", "from_columns": ["due", "due"]}), &sources);
+    let error = refused(
+        json!({"at": "end", "from": "d:scores", "from_columns": ["nope"]}),
+        &sources,
+    );
+    assert_eq!(
+        (error["code"].clone(), error["field"].clone()),
+        (json!("not_found"), json!("from_columns[0]"))
+    );
+    let error = refused(
+        json!({"at": "end", "from": "d:scores", "from_columns": ["due", "due"]}),
+        &sources,
+    );
     assert_eq!(error["message"], "a column is named twice");
     let error = refused(json!({"at": "end", "from": "d:scores", "from_columns": []}), &sources);
-    assert_eq!(error["message"], "from_columns names no column; leave it out for every column");
+    assert_eq!(
+        error["message"],
+        "from_columns names no column; leave it out for every column"
+    );
     let error = refused(json!({"at": "end", "from": "d:scores", "header": ["one"]}), &sources);
     assert_eq!(error["message"], "1 header texts for 3 columns; [] for no header row");
     assert_eq!(error["field"], "header");
@@ -161,14 +198,21 @@ fn each_refusal_names_its_argument_and_offers_the_call() {
         &sources,
     );
     assert_eq!(error["field"], "date_format");
-    assert!(error["message"].as_str().unwrap().starts_with("date_format is for dates"));
+    assert!(error["message"]
+        .as_str()
+        .unwrap()
+        .starts_with("date_format is for dates"));
     // the call as given is the way out where 0.1 offered none
     assert_eq!(error["try_call"]["arguments"]["from"], "d:scores");
 }
 
 #[test]
 fn what_belongs_to_from_without_it_is_refused() {
-    for (name, value) in [("from_columns", json!(["a"])), ("header", json!(["a"])), ("date_format", json!("d mmmm"))] {
+    for (name, value) in [
+        ("from_columns", json!(["a"])),
+        ("header", json!(["a"])),
+        ("date_format", json!("d mmmm")),
+    ] {
         let mut arguments = json!({"at": "end", "markdown": "x"});
         arguments[name] = value;
         let error = refused(arguments, &with_scores());
@@ -192,7 +236,10 @@ fn a_source_the_host_refused_or_gave_no_rows_for_is_refused() {
     };
     let error = refused(json!({"at": "end", "from": "d:1"}), &sources);
     assert_eq!(error["code"], "not_found");
-    assert!(error["message"].as_str().unwrap().contains("is a drawing's id (none here), not a dataset"));
+    assert!(error["message"]
+        .as_str()
+        .unwrap()
+        .contains("is a drawing's id (none here), not a dataset"));
     let error = refused(json!({"at": "end", "from": "d:other"}), &with_scores());
     assert_eq!(error["message"], "no dataset d:other");
 }
@@ -207,7 +254,10 @@ fn too_many_columns_or_cells_is_a_limit_never_cut() {
         refused: Vec::new(),
     };
     let error = refused(json!({"at": "end", "from": "d:scores"}), &sources);
-    assert_eq!((error["code"].clone(), error["field"].clone()), (json!("limit"), json!("from_columns")));
+    assert_eq!(
+        (error["code"].clone(), error["field"].clone()),
+        (json!("limit"), json!("from_columns"))
+    );
 }
 
 /// A format that writes a run of addresses as one range.
@@ -223,8 +273,16 @@ impl ooxml_tools::sources::SourceMerge for Joined {
 fn each_columns_sources_are_written_as_their_format_merges_them() {
     let mut rows = scores();
     rows.sources = Some(vec![
-        vec![vec!["G!A2".to_owned()], vec!["G!B2".to_owned()], vec!["G!C2".to_owned()]],
-        vec![vec!["G!A3".to_owned()], vec!["G!B3".to_owned()], vec!["G!C3".to_owned()]],
+        vec![
+            vec!["G!A2".to_owned()],
+            vec!["G!B2".to_owned()],
+            vec!["G!C2".to_owned()],
+        ],
+        vec![
+            vec!["G!A3".to_owned()],
+            vec!["G!B3".to_owned()],
+            vec!["G!C3".to_owned()],
+        ],
     ]);
     let sources = Sources {
         rows: vec![rows],
@@ -235,10 +293,16 @@ fn each_columns_sources_are_written_as_their_format_merges_them() {
     let caller = Caller::named("last");
     let first = editor.store().snapshot().doc().clone();
     let mut editing = Editing::new(&call_editor, &caller, &first, "d1", &Never, "2026-12-01T10:00:00Z");
-    editing.others = crate::Others::default().with_sources(&sources).with_merge(Some(&Joined));
+    editing.others = crate::Others::default()
+        .with_sources(&sources)
+        .with_merge(Some(&Joined));
     let given: WordInsertMarkdown = args(json!({"at": "end", "from": "d:scores"}));
     let reply = Value::Object(word_insert_markdown(&given, &editing).to_json());
-    assert_eq!(reply["data"]["from"]["columns"][0]["sources"], json!(["G!A2:G!A3"]), "{reply}");
+    assert_eq!(
+        reply["data"]["from"]["columns"][0]["sources"],
+        json!(["G!A2:G!A3"]),
+        "{reply}"
+    );
 }
 
 #[test]

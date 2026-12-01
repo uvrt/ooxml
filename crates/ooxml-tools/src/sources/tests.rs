@@ -138,7 +138,10 @@ fn provenance_writes_a_run_of_sources_as_the_merge_does_each_once_first() {
     };
     let merged = rows.provenance(0, &[0, 1, 2], &Joined);
     assert_eq!(merged["sources"], json!(["G!A2:G!A3"]));
-    assert_eq!(rows.provenance(0, &[0, 1, 2], &Unmerged)["sources"], json!(["G!A2", "G!A3"]));
+    assert_eq!(
+        rows.provenance(0, &[0, 1, 2], &Unmerged)["sources"],
+        json!(["G!A2", "G!A3"])
+    );
     // no sources: nothing merged, nothing said
     rows.sources = Some(vec![vec![Vec::new()]; 3]);
     assert_eq!(rows.provenance(0, &[0, 1, 2], &Joined)["sources"], json!([]));

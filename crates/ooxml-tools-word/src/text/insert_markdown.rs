@@ -513,7 +513,8 @@ fn rows_call(args: &WordInsertMarkdown) -> TryCall {
         }
     }
     if let Some(format) = &args.date_format {
-        call.arguments.insert("date_format".into(), Value::from(format.as_str()));
+        call.arguments
+            .insert("date_format".into(), Value::from(format.as_str()));
     }
     call
 }

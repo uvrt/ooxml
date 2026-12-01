@@ -25,7 +25,6 @@ use serde_json::{json, Map, Value};
 use std::collections::HashMap;
 use std::time::Instant;
 
-
 /// A grid as accepted: per row, per column, the origin of the cell there (row, column, both
 /// as accepted).
 type Grid = Vec<Vec<Option<(usize, usize)>>>;

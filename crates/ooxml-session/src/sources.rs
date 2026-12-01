@@ -19,10 +19,10 @@ use crate::facts::FactSources;
 use crate::{no_source, AnyVersion, DocKind, Format, FormatDoc};
 use ooxml_tools::datasets::{dataset_id, Dataset, DATASET_PREFIX};
 use ooxml_tools::sources::{doc_order, qualified, qualify, Prefixes, SourceMerge, SourceRows};
-use std::sync::Arc;
 use ooxml_tools::{ErrorCode, Failure, Refusal, ToolError, TryCall, WayOut};
 use serde_json::{Map, Value};
 use std::cell::RefCell;
+use std::sync::Arc;
 
 /// The most sources a refusal offers (its options and its words); the rest are counted.
 pub const MAX_OFFERED: usize = 12;
@@ -180,7 +180,11 @@ impl SourceHost for FormatSources<'_> {
 
 /// `sources` of a `kind` document written as its format (among `formats`) writes a run of
 /// them (`merge_sources`); as they are where no format is that kind.
-fn merged_by<'f>(formats: impl IntoIterator<Item = &'f dyn Format>, kind: DocKind, sources: Vec<String>) -> Vec<String> {
+fn merged_by<'f>(
+    formats: impl IntoIterator<Item = &'f dyn Format>,
+    kind: DocKind,
+    sources: Vec<String>,
+) -> Vec<String> {
     match formats.into_iter().find(|f| f.kind() == kind) {
         Some(format) => format.merge_sources(sources),
         None => sources,
@@ -847,7 +851,6 @@ impl FactSources for CallSources<'_> {
             )),
         }
     }
-
 }
 
 impl SourceMerge for CallSources<'_> {

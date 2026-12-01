@@ -103,7 +103,6 @@ pub trait FactSources: SourceMerge {
     /// # Errors
     /// The format's refusal, or [`not_own`].
     fn own(&self, prefix: &str, name: &str, field: &str) -> Result<(String, Map<String, Value>), ToolError>;
-
 }
 
 /// What a reference is read with: the prefixes the formats loaded resolve, the session's

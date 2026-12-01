@@ -10,9 +10,9 @@
 //! Must not: write into the document.
 
 use super::{date_pattern, label, what, DatePattern, SourceRows};
-use ooxml_tools::sources::SourceMerge;
 use ooxml_base::pyfmt::repr_str;
 use ooxml_numfmt::Locale;
+use ooxml_tools::sources::SourceMerge;
 use ooxml_tools::{Failure, Refusal, ToolError, TryCall, WayOut};
 use serde_json::{json, Map, Value};
 

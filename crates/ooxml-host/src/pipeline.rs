@@ -240,11 +240,18 @@ impl HostSession {
         going.notes.append(&mut notes);
         // 6.-8. its sources, the datasets it names, its references
         let mut datasets = CallDatasets::new();
-        let (WithValues { arguments, values, merge, .. }, served) =
-            match self.values_of(entry, &doc, arguments, (retry, &going.values), &mut datasets, served) {
-                Ok(found) => found,
-                Err(refused) => return *refused,
-            };
+        let (
+            WithValues {
+                arguments,
+                values,
+                merge,
+                ..
+            },
+            served,
+        ) = match self.values_of(entry, &doc, arguments, (retry, &going.values), &mut datasets, served) {
+            Ok(found) => found,
+            Err(refused) => return *refused,
+        };
         // a retry key's repeat
         let key = (changing && entry.spec.flags.retry_key)
             .then(|| arguments.get("key").and_then(Value::as_str).map(str::to_owned))
