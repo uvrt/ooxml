@@ -1,11 +1,20 @@
 # One shared Rust core for Word, PowerPoint and Excel, with Python as a thin shim: architecture
 
-Status: **approved 2026-11-16**; the decisions on its open questions are in [Decisions](#decisions) at the end. Phase 0
-(§15) is under way. Written at main e39128d9 (lanes J and K were open then and are merged since). The design spikes
-were throwaway code kept outside this repository; their figures are quoted below. Spike 1's byte equality against the
-Python edit path was run at 295 pages only.
+Approved 2026-11-16. The decisions on its open questions are in [Decisions](#decisions) at the end.
 
-Every later lane is held to this document. Where it and the code differ, fix one of them in the same PR.
+**What this document is.** The design and the reasons for it: crates, contracts, principles and the migration's
+order. It is not a progress report and is not updated as phases finish. Each package's `CHANGELOG.md` records what
+has shipped, and the crates themselves show what exists.
+
+**How to read it.** It was written at main e39128d9, against docx-agent 0.1.123. "Today", "the current" and the
+measurements marked as today's describe the code at that point, which is the baseline the design was measured
+against. The design spikes were throwaway code kept outside this repository; their figures are quoted below. Spike
+1's byte equality against the Python edit path was run at 295 pages only. §9 also holds notes added while
+implementing. Each one records the state when it was written, so where one says that something is "unported",
+"for now" or "until P3", the code and the changelogs decide whether that still holds.
+
+**Keeping it true.** Every lane is held to this document. Where it and the code disagree on a rule, fix one of them
+in the same PR. Don't add status lines: say what shipped in a changelog fragment.
 
 ---
 
@@ -19,7 +28,7 @@ Every later lane is held to this document. Where it and the code differ, fix one
 - **Python boundary:** one PyO3 module, JSON tool calls in and out, with the interpreter lock released. A call costs 4 µs (12 µs counting Python's `json`). Four threads used 3.9 of 4 logical CPUs; with the lock held they used 1.23.
 - **Migration:** a strangler, Word first. From phase 2 Rust owns the document; Python tools not yet ported run through an explicit, metered bridge.
 
-**Effort:** about 88 agent lanes in 9 phases, which is about 38 waves with at most 3 agents at once. Phase 0 (the foundation) is ready to brief (§15). **Priority (2026-11-16):** the Word layout moves to Rust right after the foundation (phase PL, §13), before the edit phases.
+**Effort, as estimated at approval:** about 88 agent lanes in 9 phases, which is about 38 waves with at most 3 agents at once. **Order (decided 2026-11-16):** the foundation (phase 0, §15) first, then the Word layout (phase PL, §13), before the edit phases.
 
 **The user's decisions** on §14's questions are in [Decisions](#decisions).
 

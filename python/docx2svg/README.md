@@ -1,20 +1,13 @@
 # docx2svg
 
-[![CI](https://github.com/uvrt/docx2svg/actions/workflows/ci.yml/badge.svg)](https://github.com/uvrt/docx2svg/actions/workflows/ci.yml)
-[![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
-
 Render Word (`.docx`) documents to **SVG** and **PNG**, page by page. A thin Python layer
 over the Rust core ([`ooxml-core`](../ooxml-core)): the document is laid out and drawn by
 the same engine docx-agent's `render` tool draws with, laid out as Word lays it out.
 
 ## Install
 
-Python 3.10+, with [`ooxml-common`](../ooxml-common) and `ooxml-core` (the Rust core: Linux
-wheels from the release; elsewhere built from source with a Rust toolchain).
-
-```bash
-pip install ooxml-common ooxml-core docx2svg      # from the release's files
-```
+See [Installing](../../README.md#installing) in the repository README. docx2svg needs
+[`ooxml-common`](../ooxml-common) and `ooxml-core`, and pip installs both with it.
 
 ## Example
 
@@ -35,7 +28,7 @@ docx2svg report.docx -o out/ -f both --strict
 Every drawn element carries `data-docx-path` back to the XML it came from
 (`docx2svg.resolve_path` finds it), and `convert_docx(...).layout` is the laid-out
 document itself (`ooxml_core.LaidPages`): [docs/api.md](docs/api.md). A document the
-layout does not lay out yet raises `LayoutError` (a `NotImplementedError`), saying what
+layout cannot lay out raises `LayoutError` (a `NotImplementedError`), saying what
 and what to do instead.
 
 What Word takes from its machine rather than the file -- the character a decimal tab stop
@@ -114,32 +107,23 @@ too.
 **Coverage.** Every conversion sets `ConvertOptions.coverage`, a summary of how much was
 laid out: the pages and blocks laid out, any placeholders (what was drawn as a marked box
 of its height instead of laid out, with the reason, page and element path), the faces
-substituted or missing, and any approximations (places laid out by a rule not yet measured
+substituted or missing, and any approximations (places laid out by a rule not measured
 against Word). `coverage.complete` is true only when nothing was drawn as a placeholder and
 no face was missing; `coverage.status` is `complete`, `approximate` or `partial`. The CLI
 prints `coverage.summary()` with the warnings.
 
-## Status
+## Measurements
 
-Pre-alpha. The layout and drawing are the Rust core's (docx2svg's own Python layout was
-withdrawn in lane svg-thin; its measurements against Word are kept under
-`crates/ooxml-oracle/word/observations`).
+The layout and drawing are the Rust core's. The measurements they follow, taken in Word,
+are kept under `crates/ooxml-oracle/word/observations`.
 
 ## Documentation
 
 - [docs/api.md](docs/api.md) -- the functions, options, element paths and the layout handle
 - [docs/supported.md](docs/supported.md) -- what is drawn
 - [docs/development.md](docs/development.md) -- running the tests
-- [CHANGELOG.md](CHANGELOG.md), [CONTRIBUTING.md](CONTRIBUTING.md)
-
-## Family
-
-- [pptx2svg](https://github.com/uvrt/pptx2svg) -- renders PowerPoint (`.pptx`) slides to SVG and PNG.
-- [docx2svg](https://github.com/uvrt/docx2svg) (this repo) -- renders Word (`.docx`) documents to SVG, page by page.
-- [ooxml-common](https://github.com/uvrt/ooxml-common) -- the format-neutral reading, DrawingML, fonts and text metrics both renderers share.
-- [ooxml-edit](https://github.com/uvrt/ooxml-edit) -- lossless, undoable editing of OOXML packages, shared by both agent layers.
-- [pptx-agent](https://github.com/uvrt/pptx-agent) -- an AI-editable PowerPoint layer: inspect, edit, re-render.
-- [docx-agent](https://github.com/uvrt/docx-agent) -- an AI-editable Word layer: inspect, edit (optionally as tracked changes), re-render.
+- [CHANGELOG.md](CHANGELOG.md) -- what changed in each version
+- [CONTRIBUTING.md](CONTRIBUTING.md)
 
 ## License
 

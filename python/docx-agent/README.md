@@ -1,62 +1,33 @@
 # docx-agent
 
-[![CI](https://github.com/uvrt/docx-agent/actions/workflows/ci.yml/badge.svg)](https://github.com/uvrt/docx-agent/actions/workflows/ci.yml)
-[![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
-
 An AI-editable Word (`.docx`) layer: a model reads a document, changes it (optionally as
 tracked changes), checks the pages and saves it, through tool calls. The counterpart of
-[`pptx-agent`](https://github.com/uvrt/pptx-agent) for Word.
+[pptx-agent](../pptx-agent) for Word.
 
-Since 0.2.0 every Word document is held by the Rust host (built from this monorepo's crates,
-reached through ooxml-edit's `Toolbox`): it opens, edits, lays out, checks, renders and saves the
-document. docx-agent is the tool layer on it (`docx_agent.tools`, on
-[`ooxml-edit`](https://github.com/uvrt/ooxml-edit)'s `ooxml_edit.tools`) and the live view
-(`docx_agent.liveview`). The Python `Document` API of 0.1 is gone (CHANGELOG.md, 0.2.0).
+The document is held by the Rust core, reached through [ooxml-edit](../ooxml-edit)'s
+`Toolbox`: it opens, edits, lays out, checks, renders and saves the document. docx-agent is
+the Word tool layer on it (`docx_agent.tools`) and the live view (`docx_agent.liveview`).
+There is no Python document API; everything goes through the tools.
 
 To give a model the document as tool calls (Claude, or OpenAI's Responses and Chat
 Completions APIs): [using the tools with a model provider](src/docx_agent/tools/README.md).
 
 ## Install
 
-Not on PyPI yet. Python 3.10+. The siblings install from git:
-
-```bash
-pip install "ooxml-common @ git+https://github.com/uvrt/ooxml-common@main" \
-            "ooxml-edit @ git+https://github.com/uvrt/ooxml-edit@main" \
-            "docx2svg[png] @ git+https://github.com/uvrt/docx2svg@main"
-pip install "docx-agent @ git+https://github.com/uvrt/docx-agent@main"
-```
+See [Installing](../../README.md#installing) in the repository README.
 
 ## Fonts
 
-Rendering and reflow feedback lay the document out with the Rust session's page engine,
-which measures every glyph with the face Word uses. Install the document's faces where the layout runs:
-
-- **Office installed:** nothing to do.
-- **No Office:** install the open metric compatible substitutes (Debian/Ubuntu: `sudo
-  apt-get install fonts-crosextra-carlito fonts-crosextra-caladea fonts-liberation`;
-  macOS: `brew install --cask font-carlito font-caladea font-liberation`). With Carlito in place
-  of Calibri, and Liberation Sans, Serif and Mono in place of Arial, Times New Roman and
-  Courier New, lines and pages break where they do in Word. Symbol and Wingdings bullets are laid out from
-  metrics recorded from Word's copies.
-- **Without a face and its substitute** (Aptos, Cambria, Calibri Light...), the layout
-  stops at the first paragraph in that face, and everything after it is unknown, never
-  guessed.
-
-The layout reports every substitution, and never uses a substitute when the real face is
-installed.
+`check`, `render` and the live view lay the document out with the same engine as docx2svg,
+measuring every glyph with the face Word uses. Which faces to install, the measured
+substitutes and `OOXML_FONT_DIRS` are described once, in
+[docx2svg's README](../docx2svg/README.md#fonts).
 
 `check` (with `reflow`), `render` and `save_document` return the layout's **coverage**,
-so a check that passed is told apart from one that could not see everything. It holds:
-
-- `complete`
-- the pages laid out, with Word's saved page count when the layout stopped
-- the blocks laid out, out of the total
-- where the layout stopped, by block id, and header and footer stops
-- the placeholders: what was drawn as a marked box of its height instead of laid out, by
-  page, reason and block id (any makes `complete` false)
-- the approximations: what was laid out by a rule not measured against Word
-- the faces substituted or missing
+so a check that passed can be told apart from one that could not see everything: whether
+the layout is complete, the blocks laid out, the faces substituted or missing, and what
+was drawn as a placeholder or laid out by an approximate rule. docx2svg's README describes
+the coverage once ([Coverage](../docx2svg/README.md#fonts)).
 
 `check` with `layout` (or `min_size`, `styles`) measures the pages from that same layout --
 text below a size by kind, direct formatting over the style with the call that clears it,
@@ -130,27 +101,18 @@ an application that keeps running:
   any object in it lives, so the process does not shrink back to where it started; it
   reuses that space for the next document.
 
-## Status
+## Testing against Word
 
-Pre-release (0.2.0); the tools may still change. Golden transcripts replay the end-to-end
-trial's Word tasks with the tools alone to byte-identical outputs. The Microsoft Word
-oracle tests are local-only (macOS with Word) and skip elsewhere, including CI.
+The Microsoft Word oracle tests run locally only (macOS with Word) and skip elsewhere,
+CI included.
 
 ## Documentation
 
 - [docs/tools.md](docs/tools.md) -- the tool layer for a model
 - [tools/README.md](src/docx_agent/tools/README.md), [SUPPORTED.md](src/docx_agent/tools/SUPPORTED.md), [GUIDANCE.md](src/docx_agent/tools/GUIDANCE.md) -- the agent tools
-- [ROADMAP.md](ROADMAP.md) -- phases, decisions and what Word was measured to write
-- [CHANGELOG.md](CHANGELOG.md), [CONTRIBUTING.md](CONTRIBUTING.md) (running the tests)
-
-## Family
-
-- [pptx2svg](https://github.com/uvrt/pptx2svg) -- renders PowerPoint (`.pptx`) slides to SVG and PNG.
-- [docx2svg](https://github.com/uvrt/docx2svg) -- renders Word (`.docx`) documents to SVG, page by page.
-- [ooxml-common](https://github.com/uvrt/ooxml-common) -- the format-neutral reading, DrawingML, fonts and text metrics both renderers share.
-- [ooxml-edit](https://github.com/uvrt/ooxml-edit) -- lossless, undoable editing of OOXML packages, shared by both agent layers.
-- [pptx-agent](https://github.com/uvrt/pptx-agent) -- an AI-editable PowerPoint layer: inspect, edit, re-render.
-- [docx-agent](https://github.com/uvrt/docx-agent) (this repo) -- an AI-editable Word layer: tool calls on the Rust session, edits optionally as tracked changes.
+- [ROADMAP.md](ROADMAP.md) -- decisions and what Word was measured to write
+- [CHANGELOG.md](CHANGELOG.md) -- what changed in each version
+- [CONTRIBUTING.md](CONTRIBUTING.md) -- running the tests
 
 ## License
 

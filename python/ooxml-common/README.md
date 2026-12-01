@@ -1,28 +1,18 @@
 # ooxml-common
 
-[![CI](https://github.com/uvrt/ooxml-common/actions/workflows/ci.yml/badge.svg)](https://github.com/uvrt/ooxml-common/actions/workflows/ci.yml)
-
 The format-neutral half of an Office Open XML renderer, shared by
-[pptx2svg](https://github.com/uvrt/pptx2svg) and
-[docx2svg](https://github.com/uvrt/docx2svg): the OPC container, units, embedded-font
+[pptx2svg](../pptx2svg) and the other packages here: the OPC container, units, embedded-font
 decoding, the measured text metrics, and DrawingML -- its value types, colour resolution,
 the complete preset geometry table, and fills, outlines, markers and effects drawn as SVG
 -- and what is drawn with them: shapes, text bodies and groups, SmartArt's cached drawing,
 and charts, read, laid out and drawn.
 
-Standard library only at runtime. Python 3.10+.
+Standard library only at runtime.
 
 ## Install
 
-Not on PyPI yet. From a checkout:
-
-```sh
-pip install -e .                  # stdlib only
-pip install -e '.[measure]'       # + fontTools, to measure real font files
-pip install -e '.[dev]'           # + pytest
-```
-
-Or straight from GitHub: `pip install "ooxml-common @ git+https://github.com/uvrt/ooxml-common@main"`.
+See [Installing](../../README.md#installing) in the repository README. Extras:
+`[measure]` adds fontTools, to measure real font files, and `[dev]` adds pytest.
 
 ## Example
 
@@ -107,20 +97,10 @@ at runtime. `tests/test_public_api.py` holds the names the siblings import from 
 ([docs/used-by.md](docs/used-by.md)), so a rename fails here first. See
 [CONTRIBUTING.md](CONTRIBUTING.md).
 
-## Status
+## Changes and history
 
-Version 0.7.0, used by pptx2svg and docx2svg from `main`. Changes per version:
-[CHANGELOG.md](CHANGELOG.md). Why the package exists and how it was extracted from
-pptx2svg with its history: [docs/history.md](docs/history.md).
-
-## Family
-
-- [pptx2svg](https://github.com/uvrt/pptx2svg) -- renders PowerPoint (`.pptx`) slides to SVG and PNG.
-- [docx2svg](https://github.com/uvrt/docx2svg) -- renders Word (`.docx`) documents to SVG, page by page.
-- [ooxml-common](https://github.com/uvrt/ooxml-common) (this repo) -- the format-neutral reading, DrawingML, fonts and text metrics both renderers share.
-- [ooxml-edit](https://github.com/uvrt/ooxml-edit) -- lossless, undoable editing of OOXML packages, shared by both agent layers.
-- [pptx-agent](https://github.com/uvrt/pptx-agent) -- an AI-editable PowerPoint layer: inspect, edit, re-render.
-- [docx-agent](https://github.com/uvrt/docx-agent) -- an AI-editable Word layer: inspect, edit (optionally as tracked changes), re-render.
+What changed in each version: [CHANGELOG.md](CHANGELOG.md). Why the package exists and how
+it was extracted from pptx2svg with its history: [docs/history.md](docs/history.md).
 
 ## Licence
 
