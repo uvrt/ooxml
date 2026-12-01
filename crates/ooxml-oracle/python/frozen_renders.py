@@ -5,7 +5,8 @@ with it.  Before that, every deck of its VRT (``python/pptx2svg/tests/fixtures``
 corpus the tool suites use (``python/pptx-agent/tests/fixtures``, its generated trial decks too)
 is copied to ``frozen/pptx2svg/decks/<set>/`` and rendered by the frozen reference
 (frozen_reference.py) into ``frozen/pptx2svg/svg/<set>/<deck>/slide-NN.svg`` and, rasterised as
-pptx2svg rasterises (resvg, the pptx2svg-fonts bundle), ``.../png/<set>/<deck>/slide-NN.png``.  A
+pptx2svg rasterises (resvg, the pptx2svg-fonts bundle and no system face),
+``.../png/<set>/<deck>/slide-NN.png``.  A
 deck in both sets is kept once, in the first (``vrt``).  ``frozen/pptx2svg/renders.json`` lists
 each deck's digest and slide count and the rasteriser's version.
 
@@ -77,7 +78,10 @@ def render(deck: Path) -> tuple[list[str], list[bytes]]:
     from pptx2svg import ConvertOptions, convert_pptx_to_png, convert_pptx_to_svg
 
     options = ConvertOptions(now=CLOCK, host_fonts=False)
-    return convert_pptx_to_svg(deck, options), convert_pptx_to_png(deck, options)
+    # the bundle's faces alone: a character no bundled face has is drawn from the system's
+    # faces otherwise, which differ between this Mac and a Linux runner (59 pixels of
+    # real-basic-theme's slide 2, 2026-12-01)
+    return convert_pptx_to_svg(deck, options), convert_pptx_to_png(deck, options, skip_system_fonts=True)
 
 
 def _rasteriser() -> str:
