@@ -8,7 +8,7 @@
 
 use crate::theme::ThemeColours;
 use crate::value::{joined, known, text, Border, FontRef, Key, Props, Shading, TabStop, Text, TextEffect, Value};
-use crate::xmlread::{attr, attr_int, attr_on, child, elements, is_on, local, twips};
+use crate::xmlread::{attr, attr_int, attr_on, child, elements, half_points, is_on, local, py_int, twips};
 use ooxml_xml::Element;
 use std::sync::Arc;
 
@@ -30,7 +30,16 @@ pub const TOGGLES: &[&str] = &[
     "vanish",
 ];
 const RUN_BOOLS: &[&str] = &["webHidden", "specVanish", "noProof", "snapToGrid", "rtl", "cs", "oMath"];
-const RUN_INTS: &[&str] = &["sz", "szCs", "kern", "spacing", "w", "position"];
+/// A run's integer properties, each with how Word reads its value: half-points
+/// ([`half_points`]), twips ([`twips`]) or a plain integer ([`py_int`]).
+const RUN_INTS: &[(&str, fn(&str) -> Option<i64>)] = &[
+    ("sz", half_points),
+    ("szCs", half_points),
+    ("kern", half_points),
+    ("spacing", twips),
+    ("w", py_int),
+    ("position", half_points),
+];
 const RUN_STRINGS: &[&str] = &["color", "u", "vertAlign", "highlight", "effect", "em"];
 const PARA_BOOLS: &[&str] = &[
     "keepNext",
@@ -151,11 +160,6 @@ fn read_run_child(node: &Element, colours: &ThemeColours, out: &mut Props) {
         _ if is_toggle(name) || RUN_BOOLS.contains(&name) => {
             out.insert(known(name), Value::Bool(attr_on(node, "val")));
         }
-        _ if RUN_INTS.contains(&name) => {
-            if let Some(n) = attr_int(node, "val") {
-                out.insert(known(name), Value::Int(n));
-            }
-        }
         _ if RUN_STRINGS.contains(&name) => {
             let value = if name == "color" {
                 text_colour(node, colours)
@@ -169,7 +173,12 @@ fn read_run_child(node: &Element, colours: &ThemeColours, out: &mut Props) {
         "textFill" | "textOutline" => {
             out.insert(known(name), Value::TextEffect(TextEffect::new(node.clone())));
         }
-        _ => {}
+        _ => {
+            let read = RUN_INTS.iter().find(|(n, _)| *n == name).map(|(_, read)| read);
+            if let Some(n) = read.and_then(|read| attr(node, "val").and_then(read)) {
+                out.insert(known(name), Value::Int(n));
+            }
+        }
     }
 }
 

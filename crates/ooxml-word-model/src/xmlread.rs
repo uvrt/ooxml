@@ -119,36 +119,56 @@ pub fn attr_twips_in(element: &Element, ns: Option<Ns>, name: &str) -> Option<i6
 }
 
 /// A measure in twips as Word reads one (`ST_TwipsMeasure`, `ST_SignedTwipsMeasure`): an
-/// integer ([`py_int`]), or a universal measure -- a decimal number and a unit, `pt`, `pc`
-/// or `pi` (a pica, 12 points), `in`, `mm` or `cm` -- which ISO/IEC 29500 Strict writes
-/// (`35.40pt`), in twips (a twentieth of a point) cut to a whole twip toward zero, as Word
-/// 16.106 reads one (measured: `10.05mm` is 569 twips, `12.33pt` 246;
-/// `crates/ooxml-oracle/word/observations/strict-word.json`). `None` for anything else.
+/// integer ([`py_int`]), or a universal measure ([`universal`]) in twips (a twentieth of a
+/// point), as Word 16.106 reads one (measured: `10.05mm` is 569 twips, `12.33pt` 246,
+/// `crates/ooxml-oracle/word/observations/strict-word.json`; `-1.5pt` is -10,
+/// `strict-sizes-word.json`). `None` for anything else.
 #[must_use]
 pub fn twips(text: &str) -> Option<i64> {
-    if let Some(value) = py_int(text) {
-        return Some(value);
-    }
+    py_int(text).or_else(|| universal(text, 20.0))
+}
+
+/// A measure in half-points as Word reads one (`ST_HpsMeasure`, `ST_SignedHpsMeasure`: a
+/// run's `w:sz`, `w:szCs`, `w:kern`, `w:position`): an integer ([`py_int`]), or a universal
+/// measure ([`universal`]) in half-points, as Word 16.106 reads one (measured: `10.3pt` is
+/// 20, `7.2mm` 40, `-3.25mm` -15;
+/// `crates/ooxml-oracle/word/observations/strict-sizes-word.json`). `None` for anything else.
+#[must_use]
+pub fn half_points(text: &str) -> Option<i64> {
+    py_int(text).or_else(|| universal(text, 2.0))
+}
+
+/// A universal measure, which ISO/IEC 29500 Strict writes (`35.40pt`) -- a decimal number
+/// and a unit, `pt`, `pc` or `pi` (a pica, 12 points), `in`, `mm` or `cm` -- in units of
+/// which a point holds `per_point`, cut to a whole unit toward zero, as Word 16.106 reads one.
+/// Word reads a negative number's fraction as positive: `-2.3pt` is -2 + 0.3 points, and
+/// `-0.7pt` is 0.7 points (measured, `strict-sizes-word.json`). `None` for anything else.
+fn universal(text: &str, per_point: f64) -> Option<i64> {
     let unit_at = text.len().checked_sub(2)?;
     let (number, unit) = (text.get(..unit_at)?, text.get(unit_at..)?);
-    let per_unit = match unit {
-        "pt" => 20.0,
-        "pc" | "pi" => 240.0,
-        "in" => 1440.0,
-        "mm" => 1440.0 / 25.4,
-        "cm" => 1440.0 / 2.54,
+    let points_per_unit = match unit {
+        "pt" => 1.0,
+        "pc" | "pi" => 12.0,
+        "in" => 72.0,
+        "mm" => 72.0 / 25.4,
+        "cm" => 72.0 / 2.54,
         _ => return None,
     };
-    let digits = number.strip_prefix('-').unwrap_or(number);
+    let (negative, digits) = match number.strip_prefix('-') {
+        Some(digits) => (true, digits),
+        None => (false, number),
+    };
     let (whole, fraction) = digits.split_once('.').unwrap_or((digits, "0"));
     let decimal = |part: &str| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit());
     if !decimal(whole) || !decimal(fraction) {
         return None;
     }
-    let value: f64 = number.parse().ok()?;
-    let twips = (value * per_unit).trunc();
+    let whole: f64 = whole.parse().ok()?;
+    let fraction: f64 = format!("0.{fraction}").parse().ok()?;
+    let value = if negative { fraction - whole } else { whole + fraction };
+    let units = (value * points_per_unit * per_point).trunc();
     #[allow(clippy::cast_possible_truncation)]
-    (twips.is_finite() && twips.abs() < 9.0e15).then_some(twips as i64)
+    (units.is_finite() && units.abs() < 9.0e15).then_some(units as i64)
 }
 
 /// [`attr_in`] read as an `ST_OnOff` value: absent is on ([`attr_on`]).
@@ -265,7 +285,7 @@ pub fn text_opt(element: &Element) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{twips, Ns};
+    use super::{half_points, twips, Ns};
 
     #[test]
     fn a_universal_measure_is_read_in_twips_as_word_reads_it() {
@@ -300,10 +320,61 @@ mod tests {
     }
 
     #[test]
+    fn a_run_size_written_as_a_universal_measure_is_read_as_word_reads_it() {
+        // Word 16.106 read each run property written so and saved it as an integer
+        // (crates/ooxml-oracle/word/observations/strict-sizes-word.json): half-points for
+        // w:sz, w:szCs, w:kern and w:position, twips for w:spacing
+        let half = [
+            ("10.3pt", 20),
+            ("9.9pt", 19),
+            ("10.75pt", 21),
+            ("1pc", 24),
+            ("0.5cm", 28),
+            ("3mm", 17),
+            ("0.15in", 21),
+            ("1.5pi", 36),
+            ("12.74pt", 25),
+            ("7.2mm", 40),
+            ("8.99pt", 17),
+            ("14.5pt", 29),
+            ("0.2in", 28),
+            ("1.01pc", 24),
+            ("2.3pt", 4),
+            ("1.74pt", 3),
+            ("-2.3pt", -3),
+            ("-0.1cm", 5),
+            ("-3.25mm", -15),
+            ("-1.5pt", -1),
+            ("-2pt", -4),
+            ("-0.75pc", 18),
+        ];
+        for (written, word) in half {
+            assert_eq!(half_points(written), Some(word), "{written}");
+        }
+        let spacing = [
+            ("1.33pt", 26),
+            ("-0.7pt", 14),
+            ("0.1in", 144),
+            ("2.5mm", 141),
+            ("-1.5pt", -10),
+            ("-1in", -1440),
+            ("-0.5in", 720),
+            ("-2.75cm", -708),
+        ];
+        for (written, word) in spacing {
+            assert_eq!(twips(written), Some(word), "{written}");
+        }
+        assert_eq!(half_points("22"), Some(22));
+        assert_eq!(half_points("11 pt"), None);
+        assert_eq!(half_points("pt"), None);
+    }
+
+    #[test]
     fn an_integer_is_read_as_before_and_anything_else_is_not_a_measure() {
         assert_eq!(twips("708"), Some(708));
         assert_eq!(twips(" -12 "), Some(-12));
-        assert_eq!(twips("-12.5pt"), Some(-250));
+        // Word reads the fraction as positive: -12 + 0.5 points (strict-sizes-word.json)
+        assert_eq!(twips("-12.5pt"), Some(-230));
         for not in ["", "pt", "1.pt", ".5pt", "1px", "1 pt", "1e2pt", "1,5pt", "12%"] {
             assert_eq!(twips(not), None, "{not:?}");
         }
