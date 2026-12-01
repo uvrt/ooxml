@@ -432,7 +432,8 @@ class Hosting:
         for _round in range(MISSED_ROUNDS + 1):
             result = HostResult.of(*base.rust.call(
                 given_name, text, roles=narrowed, context=context, date=_call_date(base.clock),
-                held=held.json() if held is not None else None, holding=True))
+                held=held.json() if held is not None else None, holding=True,
+                merges=held.merges_json() if held is not None else None))
             if not result.missed or held is None or result.changed_parts or not held.add(result.missed):
                 break
         return result

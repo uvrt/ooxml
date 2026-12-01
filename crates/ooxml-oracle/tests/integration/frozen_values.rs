@@ -57,38 +57,3 @@ fn every_frozen_answer_of_a_value_from_a_source_is_the_rust_hosts() {
         "answers that differ from the Python host's: {shown:#?}"
     );
 }
-
-/// The known differences marked "until R138" (`host/known-differences.toml`): the Rust host
-/// checks a `from` naming rows before `word_insert_markdown` refuses it as not supported yet,
-/// where today's adapter never resolved them. They hold only while the tool refuses rows:
-/// when R138 writes them as a table, this test fails -- remove those entries with it.
-#[test]
-fn insert_markdown_from_rows_is_not_supported_until_r138() {
-    let replayer = Replayer::new(root()).unwrap();
-    let path = root().join("crates/ooxml-oracle/frozen/values.jsonl");
-    let text = std::fs::read_to_string(&path).unwrap();
-    let case: Value = text
-        .lines()
-        .map(|l| serde_json::from_str::<Value>(l).unwrap())
-        .find(|c| {
-            c["test"]
-                .as_str()
-                .unwrap_or_default()
-                .contains("test_a_drawings_id_as_from_is_named_a_drawing")
-        })
-        .unwrap();
-    // the same call with a dataset that is there: rows, still refused as not supported
-    let mut rows = case.clone();
-    rows["arguments"]["from"] = Value::from("d:stock");
-    rows["datasets"] = serde_json::json!([{"id": "stock", "columns": ["item", "count"],
-        "rows": [["Bolts", 3]], "sources": null, "keys": 1, "types": null, "markdown": [], "cache": null}]);
-    rows["result"] = case["result"].clone();
-    let outcome = replayer.frozen(&rows);
-    assert!(
-        matches!(outcome, Outcome::Equal | Outcome::Known(_)),
-        "word_insert_markdown writes a from naming rows now (R138): remove the known differences marked \
-         'until R138' in host/known-differences.toml, and this test ({outcome:?})"
-    );
-    let known = std::fs::read_to_string(root().join("crates/ooxml-oracle/host/known-differences.toml")).unwrap();
-    assert!(known.contains("until R138"), "the entries this test guards are there");
-}

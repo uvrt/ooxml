@@ -18,6 +18,9 @@ mod markdown_pictures;
 mod insert_text;
 mod replace_text;
 mod set_text;
+mod table_from;
+#[cfg(test)]
+mod table_from_tests;
 
 pub use delete::{word_delete, WordDelete};
 pub use insert_markdown::{word_insert_markdown, StyleElement, StyleMapEntry, WordInsertMarkdown};
@@ -37,8 +40,9 @@ pub enum Unported {
     Styled,
     /// A `$ref` address (a value by reference reaches the tool written as its value).
     Reference,
-    /// Content from data the host holds: rows or a field (`from`), a blob.
-    HostData,
+    /// Content from data the host does not hand over: a `from` whose rows it did not resolve,
+    /// a blob where it hands over no blobs (rows, fields and blobs it hands over are served).
+    NotHandedOver,
     /// A table whose frame new tables take (`like` naming a table).
     Like,
 }
@@ -50,7 +54,7 @@ impl Unported {
         match self {
             Unported::Styled => "styled text",
             Unported::Reference => "by reference",
-            Unported::HostData => "from data (from, blob)",
+            Unported::NotHandedOver => "from data the host does not hand over (from, blob)",
             Unported::Like => "like",
         }
     }

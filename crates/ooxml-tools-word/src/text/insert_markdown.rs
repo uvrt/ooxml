@@ -13,8 +13,12 @@
 //! names for a list role (docx-agent's `_levels_like`: each sample one paragraph, read on the
 //! version the edit is applied to; a style map's paragraph read as like, with a note).
 //!
-//! Refused as not supported yet (nothing changed): rows or a field as the content (`from`),
-//! a blob (`blob`), a place or sample given by reference (`$name`; braces reaching the tool
+//! Rows a source gives (`from` naming a dataset, a run of its rows or another document's
+//! table) are written as a new table ([`super::table_from`]); `from_columns`, `header` and
+//! `date_format` without a `from` are refused.
+//!
+//! Refused as not supported yet (nothing changed): a field the host did not hand over as the
+//! content (`from`), a blob (`blob`), a place or sample given by reference (`$name`; braces reaching the tool
 //! are literal text, the host having written its references as their values), tables in a
 //! given table's frame (`like` naming a table), and what the command does not write yet
 //! (pictures, footnotes).
@@ -216,6 +220,15 @@ fn run(
     crate::review::stopped(editing.cancel)?;
     if let Some(name) = args.ref_name.as_deref().filter(|r| is_place(r)) {
         return Err(blocks_ref_as_place(name, &args.at));
+    }
+    if args.source.is_none() {
+        super::table_from::no_source(args, &try_call(args))?;
+    } else if !args.at.contains('$') {
+        // rows a source gives, as a new table (docx-agent's `_table_from`)
+        let call = rows_call(args);
+        if let Some(rows) = crate::sources::rows_named(args.source.as_deref(), editing, &call)? {
+            return super::table_from::table_from(args, editing, rows, &call);
+        }
     }
     if let Some(unported) = unported(args) {
         let mut call = try_call(args);
@@ -423,13 +436,9 @@ fn keep_facts(
 /// What of the call is the host's: data it holds, values, places or samples by reference,
 /// a table whose frame new tables take.
 fn unported(args: &WordInsertMarkdown) -> Option<Unported> {
-    let from_data = args.source.is_some()
-        || args.blob.is_some()
-        || args.from_columns.is_some()
-        || args.header.is_some()
-        || args.date_format.is_some();
-    if from_data {
-        return Some(Unported::HostData);
+    // (rows a source gives are a table: `super::table_from`)
+    if args.source.is_some() || args.blob.is_some() {
+        return Some(Unported::NotHandedOver);
     }
     let samples = || args.like.iter().flatten().filter(|s| !s.is_empty());
     if args.at.contains('$') || samples().any(|s| s.starts_with('$')) {
@@ -494,6 +503,25 @@ fn try_call(args: &WordInsertMarkdown) -> TryCall {
         arguments,
         fill: Vec::new(),
     }
+}
+
+/// `word_insert_markdown` called with `args` as given for rows from a source: its text
+/// arguments, `from` and what picks and writes the rows.
+fn rows_call(args: &WordInsertMarkdown) -> TryCall {
+    let mut call = try_call(args);
+    if let Some(source) = &args.source {
+        call.arguments.insert("from".into(), Value::from(source.as_str()));
+    }
+    for (key, value) in [("from_columns", &args.from_columns), ("header", &args.header)] {
+        if let Some(v) = value {
+            call.arguments.insert(key.into(), json!(v));
+        }
+    }
+    if let Some(format) = &args.date_format {
+        call.arguments
+            .insert("date_format".into(), Value::from(format.as_str()));
+    }
+    call
 }
 
 /// Registers `word_insert_markdown` (the crate's [`crate::register`]).

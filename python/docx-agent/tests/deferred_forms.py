@@ -9,6 +9,8 @@ Must not: import pytest (a plain table).
 #: The deferred form each test meets first, by ``file::name[params]`` (or ``file::name``: each
 #: of its parameters).
 DEFERRED: dict[str, str] = {
+    "test_provenance.py::test_the_document_validates_renders_and_the_definitions_are_unchanged":
+        "edit_chart add from",
     "test_dataset_text.py::test_deleting_around_a_commented_table_keeps_the_document_whole[row after the row]":
         "word_edit_table delete_row of a row holding a note or comment reference",
     "test_merged_rows_r59.py::test_a_frame_copy_merges_its_body_down_as_the_text_says":
@@ -55,8 +57,6 @@ DEFERRED: dict[str, str] = {
         "word_read final view of Accept All's cell ends",
     "test_rows_joins_r54r.py::test_the_joins_read_as_accept_all_leaves_them":
         "word_read final view of Accept All's cell ends",
-    "test_side_by_side_edits.py::test_a_dataset_table_put_alone_after_edits_side_by_side":
-        "word_insert_markdown from data (from, blob)",
     "test_tools_word.py::test_insert_markdown_with_every_style_role_writes_no_direct_formatting[normal0]":
         "a footnote in Markdown",
     "test_tools_word.py::test_insert_markdown_with_every_style_role_writes_no_direct_formatting[normal1]":
@@ -93,88 +93,6 @@ DEFERRED: dict[str, str] = {
         "word_edit_table on a table with Accept All's cell ends",
     "test_table_fill_speed.py::test_cells_by_position_write_what_they_wrote_one_by_one[True]":
         "word_edit_table on a table with Accept All's cell ends",
-    "test_dataset_markdown.py::test_a_table_cell_takes_the_value_itself":
-        "word_insert_markdown from data (from, blob)",
-    "test_dataset_text.py::test_rows_are_still_a_table":
-        "word_insert_markdown from data (from, blob)",
-    "test_numbers.py::test_a_table_placed_from_a_source_and_a_range_narrow_what_is_read":
-        "word_insert_markdown from data (from, blob)",
-    "test_provenance.py::test_a_copied_table_gets_no_record":
-        "word_insert_markdown from data (from, blob)",
-    "test_provenance.py::test_a_deleted_table_drops_its_entry_in_the_same_undo_step":
-        "word_insert_markdown from data (from, blob)",
-    "test_provenance.py::test_a_table_from_a_source_is_kept_in_one_custom_xml_item":
-        "word_insert_markdown from data (from, blob)",
-    "test_provenance.py::test_a_tracked_table_from_a_source_is_kept_and_rejecting_it_drops_it":
-        "word_insert_markdown from data (from, blob)",
-    "test_provenance.py::test_another_custom_xml_item_is_left_as_it_is":
-        "word_insert_markdown from data (from, blob)",
-    "test_provenance.py::test_columns_shift_and_a_deleted_one_drops_its_entry":
-        "word_insert_markdown from data (from, blob)",
-    "test_provenance.py::test_deleting_a_row_inside_the_block_drops_the_record":
-        "word_insert_markdown from data (from, blob)",
-    "test_provenance.py::test_merge_and_split_drop_the_record":
-        "word_insert_markdown from data (from, blob)",
-    "test_provenance.py::test_rejecting_a_change_in_a_recorded_table_drops_its_record":
-        "word_insert_markdown from data (from, blob)",
-    "test_provenance.py::test_rows_above_shift_the_block_below_keep_it_inside_drop_it":
-        "word_insert_markdown from data (from, blob)",
-    "test_provenance.py::test_set_cells_without_from_drops_only_the_columns_it_overwrites":
-        "word_insert_markdown from data (from, blob)",
-    "test_provenance.py::test_the_document_validates_renders_and_the_definitions_are_unchanged":
-        "word_insert_markdown from data (from, blob)",
-    "test_provenance.py::test_the_table_key_is_its_first_rows_para_id_and_every_paragraph_is_stamped":
-        "word_insert_markdown from data (from, blob)",
-    "test_provenance.py::test_tracked_the_record_describes_the_document_with_changes_accepted":
-        "word_insert_markdown from data (from, blob)",
-    "test_provenance.py::test_undo_takes_the_item_away_with_the_table":
-        "word_insert_markdown from data (from, blob)",
-    "test_served_fields.py::test_rows_from_a_dataset_stay_the_hosts":
-        "word_insert_markdown from data (from, blob)",
-    "test_tables_from_data.py::test_a_date_columns_iso_text_is_written_in_the_sessions_locale[None-due0]":
-        "word_insert_markdown from data (from, blob)",
-    "test_tables_from_data.py::test_a_date_columns_iso_text_is_written_in_the_sessions_locale[locale1-due1]":
-        "word_insert_markdown from data (from, blob)",
-    "test_tables_from_data.py::test_a_date_format_is_checked_for_a_table":
-        "word_insert_markdown from data (from, blob)",
-    "test_tables_from_data.py::test_a_header_given_or_none":
-        "word_insert_markdown from data (from, blob)",
-    "test_tables_from_data.py::test_a_new_table_from_a_source_is_one_undo_step_and_tracks":
-        "word_insert_markdown from data (from, blob)",
-    "test_tables_from_data.py::test_a_row_range_of_a_source_is_a_table_whose_header_repeats":
-        "word_insert_markdown from data (from, blob)",
-    "test_tables_from_data.py::test_a_source_too_big_is_refused_never_cut":
-        "word_insert_markdown from data (from, blob)",
-    "test_tables_from_data.py::test_a_table_from_a_dataset_header_rows_and_provenance":
-        "word_insert_markdown from data (from, blob)",
-    "test_tables_from_data.py::test_a_table_from_another_documents_table_merges_its_sources":
-        "word_insert_markdown from data (from, blob)",
-    "test_tables_from_data.py::test_a_tables_dates_in_a_date_format[en-GB-due0]":
-        "word_insert_markdown from data (from, blob)",
-    "test_tables_from_data.py::test_a_tables_dates_in_a_date_format[es-ES-due2]":
-        "word_insert_markdown from data (from, blob)",
-    "test_tables_from_data.py::test_a_tables_dates_in_a_date_format[it-IT-due3]":
-        "word_insert_markdown from data (from, blob)",
-    "test_tables_from_data.py::test_a_tables_dates_in_a_date_format[nl-NL-due1]":
-        "word_insert_markdown from data (from, blob)",
-    "test_tables_from_data.py::test_a_value_a_cell_cannot_take_is_refused_naming_it":
-        "word_insert_markdown from data (from, blob)",
-    "test_tables_from_data.py::test_a_values_lines_are_line_breaks_in_one_paragraph":
-        "word_insert_markdown from data (from, blob)",
-    "test_tables_from_data.py::test_an_unlabelled_iso_column_is_written_as_it_is":
-        "word_insert_markdown from data (from, blob)",
-    "test_tables_from_data.py::test_column_names_given_as_columns_are_read_as_from_columns":
-        "word_insert_markdown from data (from, blob)",
-    "test_tables_from_data.py::test_columns_are_picked_and_ordered_by_name_and_default_to_all":
-        "word_insert_markdown from data (from, blob)",
-    "test_tables_from_data.py::test_from_with_markdown_or_without_a_source_is_refused":
-        "word_insert_markdown from data (from, blob)",
-    "test_tables_from_data.py::test_numbers_are_written_in_the_sessions_locale":
-        "word_insert_markdown from data (from, blob)",
-    "test_tables_from_data.py::test_text_goes_in_literally_not_as_markdown":
-        "word_insert_markdown from data (from, blob)",
-    "test_tables_from_data.py::test_too_many_rows_from_a_source_without_a_row_range_is_refused_not_internal":
-        "word_insert_markdown from data (from, blob)",
     "test_table_regions_r58.py::test_a_frame_copy_is_tracked_as_an_insertion_and_undone_in_one_step":
         "word_insert_markdown like",
     "test_table_regions_r58.py::test_frames_refuse_what_they_cannot_copy_with_the_way_out":
@@ -191,10 +109,4 @@ DEFERRED: dict[str, str] = {
         "word_set_text by reference",
     "test_text_facts.py::test_an_escape_writes_the_reference_and_a_bad_one_changes_nothing":
         "word_set_text by reference",
-    "test_owned_sources.py::test_the_records_of_an_owned_document_are_the_session_s":
-        "word_insert_markdown from data (from, blob)",
-    "test_owned_sources.py::test_store_provenance_on_an_owned_document_is_an_internal_refusal":
-        "word_insert_markdown from data (from, blob)",
-    "test_owned_sources.py::test_store_provenance_is_never_handed_the_owner_s_document":
-        "word_insert_markdown from data (from, blob)",
 }

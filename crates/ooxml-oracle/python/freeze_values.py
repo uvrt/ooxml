@@ -42,6 +42,13 @@ _OPENED: dict[int, dict] = {}
 _TRACKING: dict[int, dict] = {}
 
 
+def _table_of(session: Any) -> int:
+    """The session's table of documents, shared by its views: the Rust host's session where it
+    has one (a hosted session's ``documents`` is a new mapping each time it is read), else its
+    ``documents``."""
+    return id(getattr(session, "rust", None) or session.documents)
+
+
 def _reads_values(name: str, arguments: Any) -> bool:
     tool = name.rsplit(".", 1)[-1]
     if tool not in _TOOLS or not isinstance(arguments, dict):
@@ -165,11 +172,11 @@ def _case(session: Any, box: Any, name: str, arguments: dict, test: str) -> dict
                         "input": goldens.keep_input(saved.data, saved.name, goldens.HOST / "inputs"),
                         "state": goldens.plain(saved.state), "version": saved.version}
     case["datasets"] = [_dataset(e) for e in session.dataset_entries()]
-    opened = _OPENED.get(id(session.documents), {}).get(doc)
+    opened = _OPENED.get(_table_of(session), {}).get(doc)
     if opened is not None:
         case["opened"] = {"name": opened["name"], "state": opened["state"],
                           "input": goldens.keep_input(opened["data"], opened["name"], goldens.HOST / "inputs")}
-    tracking = _TRACKING.get(id(session.documents), {}).get(doc)
+    tracking = _TRACKING.get(_table_of(session), {}).get(doc)
     if tracking is not None:
         case["tracking"] = tracking
     case["formats"] = sorted(({"kind": f.kind, "prefixes": sorted(f.datasets or {})}
@@ -199,7 +206,7 @@ def pytest_configure(config: Any) -> None:
         # what each document was opened as: the session's first version of it (what a
         # call compares with "the original")
         doc = opening(session, data, name, *args, **kwargs)
-        _OPENED.setdefault(id(session.documents), {})[doc] = {
+        _OPENED.setdefault(_table_of(session), {})[doc] = {
             "data": bytes(data), "name": name, "state": goldens.plain(kwargs.get("state"))}
         return doc
 
@@ -210,7 +217,7 @@ def pytest_configure(config: Any) -> None:
         if str(name).rsplit(".", 1)[-1] == "word_set_tracking" and isinstance(parsed, dict):
             result = original(box, session, name, arguments, *args, **kwargs)
             if result.ok and getattr(session, "documents", None) is not None:
-                _TRACKING.setdefault(id(session.documents), {})[parsed.get("doc")] = goldens.plain(parsed)
+                _TRACKING.setdefault(_table_of(session), {})[parsed.get("doc")] = goldens.plain(parsed)
             return result
         if not _reads_values(str(name), parsed) or getattr(session, "documents", None) is None:
             return original(box, session, name, arguments, *args, **kwargs)
