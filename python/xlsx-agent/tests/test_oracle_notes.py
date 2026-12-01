@@ -1,6 +1,6 @@
 """The Excel oracle on notes and document properties (round 44, lane C: R57, R62).
 
-Opt in with ``pytest -m oracle`` (tests/oracle.py says how Excel is driven; a held lock or
+Opt in with ``pytest -m oracle`` (crates/ooxml-oracle/excel/oracle.py says how Excel is driven; a held lock or
 an Excel in use skips).  Each made-up workbook (tests/notes_book.py) is given notes and
 properties as a program would, and Excel for Mac must open it without asking to repair
 it, and its own re-save must keep what was written: every note's cell, text and author,

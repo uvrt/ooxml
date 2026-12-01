@@ -1,5 +1,9 @@
 """Driving Microsoft Excel for Mac -- one instance per machine -- as the oracle.
 
+(xlsx-agent's ``tests/oracle.py`` until Phase 4 F0, which moved it here beside the Word and
+PowerPoint drivers, with its AppleScripts in ``scripts/``, before xlsx-agent's Python goes;
+xlsx-agent's tests import it from here, their conftest putting this folder on the path.)
+
 Excel is the only authoritative answer to "will this workbook open without a repair?"
 (ROADMAP.md, E1; the second production team's contract, P0-1: Excel for Mac decides), and
 there is one of it.  Modelled on docx-agent's Word oracle (its ``tests/oracle.py``):
@@ -24,7 +28,7 @@ there is one of it.  Modelled on docx-agent's Word oracle (its ``tests/oracle.py
   held until it is; at exit, a session that was never closed is recovered.
 * **The repair prompt** is found by polling System Events for a dialog with a Yes/No pair
   (Ja/Nee in a Dutch Excel), which is clicked No: the outcome is ``repair``, and the open
-  fails on its own (``tools/excel_resave.applescript``).  Alerts stay on for that.  With
+  fails on its own (``scripts/excel_resave.applescript``).  Alerts stay on for that.  With
   the screen locked System Events sees no window of Excel's (measured, 2026-10-28), so the
   prompt is found through the window server instead (:func:`_alert_shown`: an untitled
   window of a dialog's size; ScreenCaptureKit images of it, taken while locked, showed the
@@ -78,7 +82,7 @@ except ImportError:  # Windows: there is no Excel oracle there (it drives Excel 
 
 EXCEL_APP = Path("/Applications/Microsoft Excel.app")
 PROCESS = "Microsoft Excel"
-SCRIPT = Path(__file__).resolve().parents[1] / "tools" / "excel_resave.applescript"
+SCRIPT = Path(__file__).resolve().parent / "scripts" / "excel_resave.applescript"
 #: The script that inserts, deletes and moves rows and columns before saving (round 44).
 STRUCTURE_SCRIPT = SCRIPT.with_name("excel_structure.applescript")
 #: The script that sets and clears AutoFilters before saving (round 44, R55).
@@ -473,7 +477,7 @@ def session() -> Iterator["Session"]:
     the lock is taken.  Excel is left not running on exit, an interrupted one too (only an
     Excel this session, or a killed run of the oracle, started is ever quit)."""
     if not available():
-        raise ExcelBusy("Microsoft Excel or tools/excel_resave.applescript is not available")
+        raise ExcelBusy("Microsoft Excel or scripts/excel_resave.applescript is not available")
     GROUP_CONTAINER.mkdir(parents=True, exist_ok=True)
     handle = open(LOCK, "a+")
     try:
@@ -550,7 +554,7 @@ class Session:
     def operate(self, data: bytes, steps: Sequence[str], *, name: str = "book",
                 script: Path | None = None) -> Outcome:
         """``data`` opened by Excel, ``steps`` done to it (each ``kind|sheet|range|
-        destination``, as ``tools/excel_structure.applescript`` takes them: Excel's own
+        destination``, as ``scripts/excel_structure.applescript`` takes them: Excel's own
         insert, delete and cut + insert-cut-cells of rows and columns) and saved as a
         .xlsx; cached by content and steps.  An alert Excel refuses a step with is
         answered with its only button: the outcome is ``refused``, its text the detail.
@@ -832,7 +836,7 @@ __all__ = ["ExcelBusy", "LOCK", "ORACLE_DIR", "OUTCOMES", "Outcome", "STARTED", 
            "available", "excel_pids", "judge", "repair_causes", "same_name",
            "screen_locked", "session", "sheet_names"]
 
-if __name__ == "__main__":      # pragma: no cover -- a manual check: python tests/oracle.py f
+if __name__ == "__main__":      # pragma: no cover -- a manual check: python crates/ooxml-oracle/excel/oracle.py f
     import sys
 
     with session() as excel:

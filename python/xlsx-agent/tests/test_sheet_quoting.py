@@ -1,6 +1,6 @@
 """Follow-up C of round 18: sheet-name quoting, measured in Excel.
 
-Excel for Mac 16.106 on macOS, 2026-10-27, through tests/oracle.py: 253 made-up sheet names,
+Excel for Mac 16.106 on macOS, 2026-10-27, through crates/ooxml-oracle/excel/oracle.py: 253 made-up sheet names,
 each the target of a formula ``='Name'!A1`` written into a workbook Excel opened and saved,
 and also set through Excel's object model and read back.  These lists are what Excel's
 saved ``<f>`` text wrote.  Excel read the quoted form of every one of them, giving the

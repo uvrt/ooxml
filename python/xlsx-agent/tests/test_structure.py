@@ -2,7 +2,7 @@
 
 Every case in ``golden/structure`` is one operation on a made-up workbook
 (``structure_book.py``: ``StructureBook``, ``GridBook``, ``FormatBook``) as Excel for Mac
-16.106 did it (2026-11-08, ``tools/excel_structure.applescript`` through ``oracle.py``'s
+16.106 did it (2026-11-08, ``crates/ooxml-oracle/excel/scripts/excel_structure.applescript`` through ``oracle.py``'s
 ``Session.operate``): the facts of the file Excel saved (``structure_facts.measured``: every
 formula as text, defined names, chart series, pivot sources, rows, columns, merges, rules
 per cell, hyperlinks, comments, filters, panes, tables; no cached value), or that Excel
