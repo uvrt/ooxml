@@ -104,6 +104,35 @@ fn deck_format(assets: bool, min_text_size: Option<&str>) -> PyResult<SlidesForm
     Ok(SlidesFormat { assets, min_text_size })
 }
 
+/// The host's formats: each of `owned` (the formats Rust holds) where the toolbox offers its
+/// kind (`kinds`; `None`: every kind), else its kind's documents as packages with no tools; then
+/// the kinds the application's own host holds (`held`), or packages.
+fn host_formats(
+    owned: Vec<Arc<dyn Format>>,
+    kinds: Option<&[String]>,
+    held: &[ElsewhereFormat],
+) -> Vec<Arc<dyn Format>> {
+    let offered = |kind: DocKind| kinds.is_none_or(|k| k.iter().any(|k| k == kind.as_str()));
+    let mut formats: Vec<Arc<dyn Format>> = owned
+        .into_iter()
+        .map(|format| {
+            let kind = format.kind();
+            if offered(kind) {
+                format
+            } else {
+                Arc::new(PackageFormat(kind))
+            }
+        })
+        .collect();
+    for kind in HELD_KINDS {
+        formats.push(match held.iter().find(|f| f.kind == kind) {
+            Some(found) => Arc::new(found.clone()),
+            None => Arc::new(PackageFormat(kind)),
+        });
+    }
+    formats
+}
+
 fn roles_of(names: Vec<String>) -> PyResult<RoleSet> {
     RoleSet::parse(names.iter().map(String::as_str)).map_err(PyValueError::new_err)
 }
@@ -226,25 +255,7 @@ impl PyHost {
             assets: offers(DocKind::Docx),
         };
         let deck = deck_format(offers(DocKind::Pptx), deck_min_text_size)?;
-        let offered = |kind: DocKind| kinds.as_ref().is_none_or(|k| k.iter().any(|k| k == kind.as_str()));
-        let mut formats: Vec<Arc<dyn Format>> = vec![
-            if offered(DocKind::Docx) {
-                Arc::new(word)
-            } else {
-                Arc::new(PackageFormat(DocKind::Docx))
-            },
-            if offered(DocKind::Pptx) {
-                Arc::new(deck)
-            } else {
-                Arc::new(PackageFormat(DocKind::Pptx))
-            },
-        ];
-        for kind in HELD_KINDS {
-            formats.push(match held.iter().find(|f| f.kind == kind) {
-                Some(found) => Arc::new(found.clone()),
-                None => Arc::new(PackageFormat(kind)),
-            });
-        }
+        let formats = host_formats(vec![Arc::new(word), Arc::new(deck)], kinds.as_deref(), &held);
         Ok(Self {
             inner: Arc::new(Host::new(formats, host, Arc::new(HostTools))),
         })
