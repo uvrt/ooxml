@@ -1,0 +1,1415 @@
+[
+ {
+  "name": "open_document",
+  "description": "Open an input blob as a deck or document. Returns its doc id and a summary; describe it next.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "blob": {
+     "type": "string",
+     "description": "Blob handle, e.g. b1."
+    }
+   },
+   "required": [
+    "blob"
+   ],
+   "additionalProperties": false
+  },
+  "strict": false
+ },
+ {
+  "name": "undo",
+  "description": "Undo the last changing calls, one call per step; redo=true steps forward again. Returns the version.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "doc": {
+     "type": "string",
+     "description": "Document id."
+    },
+    "steps": {
+     "type": "integer",
+     "description": "Steps, 1-50. Default 1."
+    },
+    "redo": {
+     "type": "boolean",
+     "description": "Redo instead. Default false."
+    },
+    "scope": {
+     "type": "string",
+     "description": "A sheet's (Sales) changes only. Default: the latest, anywhere."
+    }
+   },
+   "required": [
+    "doc"
+   ],
+   "additionalProperties": false
+  },
+  "strict": false
+ },
+ {
+  "name": "batch",
+  "description": "Run calls to several tools in order as one undo step, checks once at the end; a failing op is skipped with its error. Not for render, save_document or session tools.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "ops": {
+     "type": "array",
+     "description": "The calls in order, at most 200; later ops may use earlier refs.",
+     "items": {
+      "type": "object",
+      "properties": {
+       "tool": {
+        "type": "string"
+       },
+       "arguments": {
+        "type": "object",
+        "description": "That tool's arguments.",
+        "additionalProperties": true
+       }
+      },
+      "required": [
+       "tool",
+       "arguments"
+      ],
+      "additionalProperties": false
+     },
+     "minItems": 1
+    },
+    "atomic": {
+     "type": "boolean",
+     "description": "All or none."
+    }
+   },
+   "required": [
+    "ops"
+   ],
+   "additionalProperties": false
+  },
+  "strict": false
+ },
+ {
+  "name": "read_batch",
+  "description": "Read many things in one call: reading calls (describe, find, check, query, render...), each answered as alone, in its own size budget. Use it for any two or more reads. Changes nothing.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "ops": {
+     "type": "array",
+     "description": "The reading calls, at most 200.",
+     "items": {
+      "type": "object",
+      "properties": {
+       "tool": {
+        "type": "string"
+       },
+       "arguments": {
+        "type": "object",
+        "description": "That tool's arguments.",
+        "additionalProperties": true
+       }
+      },
+      "required": [
+       "tool",
+       "arguments"
+      ],
+      "additionalProperties": false
+     },
+     "minItems": 1
+    }
+   },
+   "required": [
+    "ops"
+   ],
+   "additionalProperties": false
+  },
+  "strict": false
+ },
+ {
+  "name": "describe",
+  "description": "The document at a glance; call once, first. Decks: slides (id, title, layout, content area), size, theme colours, fonts, roles and tints, layouts and their placeholders. Documents: headings with ids, sections, styles in use, comments, revisions, fields, tables, drawings, pages. Workbooks: sheets, tables and regions with key columns, column types and fill, sample rows, flags. All: the problems it opened with.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "doc": {
+     "type": "string",
+     "description": "Document id."
+    }
+   },
+   "required": [
+    "doc"
+   ],
+   "additionalProperties": false
+  },
+  "strict": false
+ },
+ {
+  "name": "find_text",
+  "description": "Find text: each match's address, kind and context, in order, across slides, notes, tables, SmartArt, a document's stories and a workbook's cells, names and comments.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "doc": {
+     "type": "string",
+     "description": "Document id."
+    },
+    "text": {
+     "type": "string",
+     "description": "Text to find."
+    },
+    "regex": {
+     "type": "boolean",
+     "description": "text is a Python regex. Default false."
+    },
+    "range": {
+     "type": "string",
+     "description": "Only within this sheet, range or table."
+    },
+    "cursor": {
+     "type": "string",
+     "description": "next_cursor of the previous page."
+    }
+   },
+   "required": [
+    "doc",
+    "text"
+   ],
+   "additionalProperties": false
+  },
+  "strict": false
+ },
+ {
+  "name": "save_document",
+  "description": "Give the document to the application as a file. Refuses new validation problems. Returns the name, format, size and validation report, never the content.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "doc": {
+     "type": "string",
+     "description": "Document id."
+    },
+    "name": {
+     "type": "string",
+     "description": "File name, e.g. q3-review.pptx."
+    },
+    "format": {
+     "type": "string",
+     "description": "potx/dotx/xltx: a template; outline (decks) or markdown (documents): a text copy.",
+     "enum": [
+      "pptx",
+      "potx",
+      "docx",
+      "dotx",
+      "xlsx",
+      "xlsm",
+      "xltx",
+      "markdown",
+      "outline"
+     ]
+    }
+   },
+   "required": [
+    "doc",
+    "name",
+    "format"
+   ],
+   "additionalProperties": false
+  },
+  "strict": false
+ },
+ {
+  "name": "xlsx_read",
+  "description": "Cells by address, typed, row by row, each with its address; paged. Options add number formats, formula text (f), comments, hyperlinks, merged areas. cut says what a page left out; pass next_cursor back for more.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "target": {
+     "type": "string",
+     "description": "A cell or range (Stock!A1:H40, Stock!A:C, 'Q3 sales'!$K$83), table or region (t:Products: its data rows), column (t:Products[Price]), row (t:Products/#5, t:Products/SKU-0042) or value; * is every row (t:Products/*/Price); or a dataset (d:by_region), as tables. A cell or range inside one table's data rows reads those whole table rows."
+    },
+    "doc": {
+     "type": "string",
+     "description": "Document id; not needed for a dataset (d:)."
+    },
+    "formats": {
+     "type": "boolean",
+     "description": "Add format, the number format code."
+    },
+    "formulas": {
+     "type": "boolean",
+     "description": "Add f, the formula text."
+    },
+    "comments": {
+     "type": "boolean",
+     "description": "Add comment (author, text)."
+    },
+    "hyperlinks": {
+     "type": "boolean",
+     "description": "Add link (url or location)."
+    },
+    "merges": {
+     "type": "boolean",
+     "description": "List the merged areas over the rows."
+    },
+    "validations": {
+     "type": "boolean",
+     "description": "List data validations over the target (type, cells, list source)."
+    },
+    "markdown": {
+     "type": "boolean",
+     "description": "Text as Markdown (**bold**, lists). Default false."
+    },
+    "sources": {
+     "type": "boolean",
+     "description": "d: only: add each value's source cells (8, more counted); for one value, all, paged."
+    },
+    "key": {
+     "type": "string",
+     "description": "Column holding target's key (Code for t:Parts/BX-17) if several key_candidates; not one to read."
+    },
+    "columns": {
+     "type": "array",
+     "description": "Only these columns of a t: or d: target (or of the table rows a cell is in), in order.",
+     "items": {
+      "type": "string"
+     }
+    },
+    "cells_only": {
+     "type": "boolean",
+     "description": "A cell or range inside a table: read just those cells, as stored, not its table rows. Default false."
+    },
+    "limit": {
+     "type": "integer",
+     "description": "Rows per page. Default 50, at most 500."
+    },
+    "max_chars": {
+     "type": "integer",
+     "description": "Characters per page. Default and at most 24000."
+    },
+    "text_chars": {
+     "type": "integer",
+     "description": "Characters per text. Default 2000."
+    },
+    "cursor": {
+     "type": "string",
+     "description": "next_cursor of the previous page, with the same target."
+    }
+   },
+   "required": [
+    "target"
+   ],
+   "additionalProperties": false
+  },
+  "strict": false
+ },
+ {
+  "name": "xlsx_profile",
+  "description": "Full profile of a table's or region's columns, describe's drill-down: types and mix, fill, min/max/mean, distinct values, text lengths (chars, words, longest cell), formula share, allowed values, flags with first addresses. Paged by column.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "doc": {
+     "type": "string",
+     "description": "Document id."
+    },
+    "target": {
+     "type": "string",
+     "description": "A table or region (t:Products), or one column (t:Products[Price])."
+    },
+    "columns": {
+     "type": "array",
+     "description": "Only these columns, by name. Default all.",
+     "items": {
+      "type": "string"
+     }
+    },
+    "cursor": {
+     "type": "string",
+     "description": "next_cursor of the previous page, with the same target."
+    }
+   },
+   "required": [
+    "doc",
+    "target"
+   ],
+   "additionalProperties": false
+  },
+  "strict": false
+ },
+ {
+  "name": "xlsx_query",
+  "description": "Rows of a table, region or dataset that meet every filter, sorted, each cell typed with its address; total is the count of all matches. Paged as xlsx_read.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "table": {
+     "type": "string",
+     "description": "A table or region (t:Products, t:Stock!A1) or dataset (d:by_region)."
+    },
+    "doc": {
+     "type": "string",
+     "description": "Document id; not needed for a dataset (d:)."
+    },
+    "columns": {
+     "type": "array",
+     "description": "Columns to give, by name. Default all.",
+     "items": {
+      "type": "string"
+     }
+    },
+    "where": {
+     "type": "array",
+     "description": "Filters, all met. value as JSON writes it: 12.5, true, dates ISO (2026-01-05), percent as the fraction. gte/lte: numbers, dates, times. contains: text, case ignored; eq/in match exactly; contains_any: any of values.",
+     "items": {
+      "type": "object",
+      "properties": {
+       "column": {
+        "type": "string"
+       },
+       "op": {
+        "type": "string",
+        "enum": [
+         "eq",
+         "in",
+         "gte",
+         "lte",
+         "contains",
+         "contains_any",
+         "words_gt",
+         "blank",
+         "not_blank",
+         "is_true",
+         "is_false"
+        ]
+       },
+       "value": {
+        "type": "string"
+       },
+       "values": {
+        "type": "array",
+        "description": "For in, contains_any.",
+        "items": {
+         "type": "string"
+        }
+       },
+       "loose": {
+        "type": "boolean",
+        "description": "Text ignoring case and all white space."
+       }
+      },
+      "required": [
+       "column",
+       "op"
+      ],
+      "additionalProperties": false
+     }
+    },
+    "sort": {
+     "type": "array",
+     "description": "Sort keys, first decides first. Other types, then blanks, last.",
+     "items": {
+      "type": "object",
+      "properties": {
+       "column": {
+        "type": "string"
+       },
+       "desc": {
+        "type": "boolean"
+       }
+      },
+      "required": [
+       "column"
+      ],
+      "additionalProperties": false
+     }
+    },
+    "limit": {
+     "type": "integer",
+     "description": "Rows per page. Default 50, at most 500."
+    },
+    "text_chars": {
+     "type": "integer",
+     "description": "Characters per text. Default 2000."
+    },
+    "cursor": {
+     "type": "string",
+     "description": "next_cursor of the previous page, with the same call."
+    }
+   },
+   "required": [
+    "table"
+   ],
+   "additionalProperties": false
+  },
+  "strict": false
+ },
+ {
+  "name": "xlsx_derive",
+  "description": "Figures computed here, never by you, from a table's or dataset's rows. min/max of dates are dates; first/last by row order. Kept as dataset d:<id> (xlsx_read reads it; derive from it again); every value lists its source cells; cells left out are counted by reason. where/join/fill without group_by, measures, bins, pivot: the rows (sort, top apply; a count: measures [{fn: count}]).",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "from": {
+     "type": "string",
+     "description": "Table or region (t:Products), or dataset (d:by_region)."
+    },
+    "id": {
+     "type": "string",
+     "description": "Dataset id: by_region (letters, digits, _ . -)."
+    },
+    "doc": {
+     "type": "string",
+     "description": "Document id; not needed for a dataset (d:)."
+    },
+    "where": {
+     "type": "array",
+     "description": "Filters, all met. value as JSON writes it: 12.5, true, dates ISO (2026-01-05), percent as the fraction. gte/lte: numbers, dates, times. contains: text, case ignored; eq/in match exactly; contains_any: any of values.",
+     "items": {
+      "type": "object",
+      "properties": {
+       "column": {
+        "type": "string"
+       },
+       "op": {
+        "type": "string",
+        "enum": [
+         "eq",
+         "in",
+         "gte",
+         "lte",
+         "contains",
+         "contains_any",
+         "words_gt",
+         "blank",
+         "not_blank",
+         "is_true",
+         "is_false"
+        ]
+       },
+       "value": {
+        "type": "string"
+       },
+       "values": {
+        "type": "array",
+        "description": "For in, contains_any.",
+        "items": {
+         "type": "string"
+        }
+       },
+       "loose": {
+        "type": "boolean",
+        "description": "Text ignoring case and all white space."
+       }
+      },
+      "required": [
+       "column",
+       "op"
+      ],
+      "additionalProperties": false
+     }
+    },
+    "group_by": {
+     "type": "array",
+     "description": "Columns to group by.",
+     "items": {
+      "type": "string"
+     }
+    },
+    "measures": {
+     "type": "array",
+     "description": "Default: count of rows.",
+     "items": {
+      "type": "object",
+      "properties": {
+       "fn": {
+        "type": "string",
+        "enum": [
+         "count",
+         "sum",
+         "mean",
+         "median",
+         "min",
+         "max",
+         "first",
+         "last",
+         "share",
+         "distinct"
+        ]
+       },
+       "column": {
+        "type": "string",
+        "description": "None: count or share of rows."
+       },
+       "as": {
+        "type": "string",
+        "description": "Its column's name."
+       }
+      },
+      "required": [
+       "fn"
+      ],
+      "additionalProperties": false
+     }
+    },
+    "bins": {
+     "type": "object",
+     "description": "Group by ranges of a number or date column: [a, b), the last [a, b].",
+     "properties": {
+      "column": {
+       "type": "string"
+      },
+      "edges": {
+       "type": "array",
+       "description": "Increasing, written as filter values.",
+       "items": {
+        "type": "string"
+       }
+      },
+      "as": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "column",
+      "edges"
+     ],
+     "additionalProperties": false
+    },
+    "pivot": {
+     "type": "string",
+     "description": "A column whose values become columns."
+    },
+    "pivot_values": {
+     "type": "array",
+     "description": "The pivot's columns, in this order, written as filter values (\"\" for the blank cells); a value without rows still gets its column (count 0, other measures blank). Rows of a value not listed are left out and named in pivot_unlisted.",
+     "items": {
+      "type": "string"
+     }
+    },
+    "sort": {
+     "type": "array",
+     "description": "By output column (group_by, a measure's as), not input; first decides first. Blanks last.",
+     "items": {
+      "type": "object",
+      "properties": {
+       "column": {
+        "type": "string"
+       },
+       "desc": {
+        "type": "boolean"
+       }
+      },
+      "required": [
+       "column"
+      ],
+      "additionalProperties": false
+     }
+    },
+    "top": {
+     "type": "integer",
+     "description": "Keep the first rows after sorting."
+    },
+    "round": {
+     "type": "integer",
+     "description": "Decimals, half away from zero; reported values only."
+    },
+    "coerce": {
+     "type": "array",
+     "description": "Opt in: read numbers or dates stored as text.",
+     "items": {
+      "type": "string",
+      "enum": [
+       "number_as_text",
+       "date_as_text"
+      ]
+     }
+    },
+    "join": {
+     "type": "object",
+     "description": "First, add another table's columns to each row of the outer from, by key, e.g. {from: \"t:Issues\", on: [\"Ref\", \"Items\"], columns: [\"Issue\"]}. Every row kept (blank if unmatched); several matches: each added cell a list.",
+     "properties": {
+      "from": {
+       "type": "string",
+       "description": "The table (t:) or dataset (d:) to join."
+      },
+      "on": {
+       "type": "array",
+       "description": "Two names: [key column of the outer from (the rows joined to), key column of this join's table]. A list cell (a split column) matches by any of its items.",
+       "items": {
+        "type": "string"
+       }
+      },
+      "columns": {
+       "type": "array",
+       "description": "This join's table's columns to add. Default: all but its key.",
+       "items": {
+        "type": "string"
+       }
+      }
+     },
+     "required": [
+      "from",
+      "on"
+     ],
+     "additionalProperties": false
+    },
+    "fill": {
+     "type": "array",
+     "description": "After join: each blank of column takes the same row's value of the fill's from column, e.g. {column: \"Limit\", from: \"Default\"}. Sources kept, marked filled.",
+     "items": {
+      "type": "object",
+      "properties": {
+       "column": {
+        "type": "string"
+       },
+       "from": {
+        "type": "string"
+       },
+       "coerce": {
+        "type": "string",
+        "enum": [
+         "number",
+         "date"
+        ]
+       }
+      },
+      "required": [
+       "column",
+       "from"
+      ],
+      "additionalProperties": false
+     }
+    },
+    "split": {
+     "type": "object",
+     "description": "After fill: a row per part of column's text, other cells repeated.",
+     "properties": {
+      "column": {
+       "type": "string"
+      },
+      "by": {
+       "type": "string",
+       "description": "Default: line breaks."
+      }
+     },
+     "required": [
+      "column"
+     ],
+     "additionalProperties": false
+    }
+   },
+   "required": [
+    "from",
+    "id"
+   ],
+   "additionalProperties": false
+  },
+  "strict": false
+ },
+ {
+  "name": "xlsx_compare",
+  "description": "Compare two open workbooks, a (older) and b (newer): sheets by id, tables by name, rows by key (added, removed), cells by type and value (old and new, by key; number vs text is a type change), columns added, removed, renamed. A key two rows share is reported, never paired. First: changes per column (numbers, dates: up, down, largest); totals; paged.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "a": {
+     "type": "string",
+     "description": "Older document id."
+    },
+    "b": {
+     "type": "string",
+     "description": "Newer document id."
+    },
+    "tables": {
+     "type": "array",
+     "description": "Tables or regions, same name in both (t:Products). Default every table.",
+     "items": {
+      "type": "string"
+     }
+    },
+    "table_b": {
+     "type": "string",
+     "description": "b's name for the one table given, if it differs."
+    },
+    "key": {
+     "type": "string",
+     "description": "Key column. Default the declared or only key column in both."
+    },
+    "columns": {
+     "type": "array",
+     "description": "Compare only these columns' cells.",
+     "items": {
+      "type": "string"
+     }
+    },
+    "cells": {
+     "type": "boolean",
+     "description": "Every cell by address instead: formulas by text, even if values match; names, validations, merges, conditional formats; changes outside the write policy."
+    },
+    "formula_text": {
+     "type": "boolean",
+     "description": "With cells: formulas' text."
+    },
+    "cursor": {
+     "type": "string",
+     "description": "next_cursor of the previous page, with the same call."
+    }
+   },
+   "required": [
+    "a",
+    "b"
+   ],
+   "additionalProperties": false
+  },
+  "strict": false
+ },
+ {
+  "name": "xlsx_validate_data",
+  "description": "Check a workbook against a schema: required sheets and tables, key, and per column type, required, unique, min/max, step, enum, the column's drop-down list, pattern. Problems by code and address, never cell text; counts always; paged.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "doc": {
+     "type": "string",
+     "description": "Document id."
+    },
+    "schema": {
+     "type": "object",
+     "description": "What the workbook must hold.",
+     "properties": {
+      "sheets": {
+       "type": "array",
+       "description": "Required sheets.",
+       "items": {
+        "type": "string"
+       }
+      },
+      "tables": {
+       "type": "array",
+       "items": {
+        "type": "object",
+        "description": "A table or region to check.",
+        "properties": {
+         "table": {
+          "type": "string",
+          "description": "t:Products; or declare one: range, name, header_rows, headers."
+         },
+         "range": {
+          "type": "string"
+         },
+         "name": {
+          "type": "string"
+         },
+         "header_rows": {
+          "type": "integer"
+         },
+         "headers": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          }
+         },
+         "key": {
+          "type": "array",
+          "description": "Key columns: unique together, never blank.",
+          "items": {
+           "type": "string"
+          }
+         },
+         "columns": {
+          "type": "array",
+          "items": {
+           "type": "object",
+           "description": "A column to check, by its header.",
+           "properties": {
+            "name": {
+             "type": "string"
+            },
+            "type": {
+             "type": "string",
+             "enum": [
+              "number",
+              "percent",
+              "date",
+              "time",
+              "datetime",
+              "text",
+              "bool",
+              "error"
+             ]
+            },
+            "required": {
+             "type": "boolean",
+             "description": "No blanks."
+            },
+            "unique": {
+             "type": "boolean"
+            },
+            "min": {
+             "type": "string",
+             "description": "As filter values; needs type."
+            },
+            "max": {
+             "type": "string"
+            },
+            "step": {
+             "type": "number",
+             "description": "Values are min (or 0) plus whole steps: 0.5 for halves."
+            },
+            "enum": {
+             "type": "array",
+             "description": "Allowed values.",
+             "items": {
+              "type": "string"
+             }
+            },
+            "case": {
+             "type": "string",
+             "description": "Text in enum or list. Default exact.",
+             "enum": [
+              "exact",
+              "ignore"
+             ]
+            },
+            "validation_list": {
+             "type": "boolean",
+             "description": "Allowed: the column's own drop-down list."
+            },
+            "pattern": {
+             "type": "string",
+             "description": "Regex text must fully match."
+            }
+           },
+           "required": [
+            "name"
+           ],
+           "additionalProperties": false
+          }
+         }
+        },
+        "additionalProperties": false
+       }
+      }
+     },
+     "additionalProperties": false
+    },
+    "cursor": {
+     "type": "string",
+     "description": "next_cursor of the previous page, with the same call."
+    }
+   },
+   "required": [
+    "doc",
+    "schema"
+   ],
+   "additionalProperties": false
+  },
+  "strict": false
+ },
+ {
+  "name": "close_document",
+  "description": "Close a document, discarding unsaved changes. The session holds a few documents at a time: close a source once you have taken what you need.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "doc": {
+     "type": "string",
+     "description": "Document id."
+    }
+   },
+   "required": [
+    "doc"
+   ],
+   "additionalProperties": false
+  },
+  "strict": false
+ },
+ {
+  "name": "read_blob",
+  "description": "Read a text input blob (CSV, Markdown, plain text, JSON) a page at a time. Open documents with open_document; place images with a picture tool.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "blob": {
+     "type": "string",
+     "description": "Blob handle, e.g. b2."
+    },
+    "cursor": {
+     "type": "string",
+     "description": "next_cursor of the previous page."
+    }
+   },
+   "required": [
+    "blob"
+   ],
+   "additionalProperties": false
+  },
+  "strict": false
+ },
+ {
+  "name": "xlsx_set_cells",
+  "description": "Write cells, typed: each item an address and exactly one of text (always literal, =x too), number, bool, date (YYYY-MM-DD, YYYY-MM-DD hh:mm[:ss] or hh:mm; a General cell gets Excel's format, a number format needs format), formula (=D10*2), blank or markdown. One step; any refusal changes nothing. Afterwards every formula value reads cache invalidated: Excel recalculates on open. describe's writable is all you may write.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "doc": {
+     "type": "string",
+     "description": "Document id."
+    },
+    "cells": {
+     "type": "array",
+     "description": "At most 5,000.",
+     "items": {
+      "type": "object",
+      "properties": {
+       "address": {
+        "type": "string",
+        "description": "A cell with its sheet (Stock!D10), or a value by row key (t:stock/P-7/Quantity)."
+       },
+       "text": {
+        "type": "string"
+       },
+       "number": {
+        "type": "number"
+       },
+       "bool": {
+        "type": "boolean"
+       },
+       "date": {
+        "type": "string"
+       },
+       "format": {
+        "type": "string",
+        "description": "A date format to give the cell: yyyy-mm-dd."
+       },
+       "formula": {
+        "type": "string"
+       },
+       "blank": {
+        "type": "boolean",
+        "description": "true: remove the value, keep the format."
+       },
+       "markdown": {
+        "type": "string",
+        "description": "**bold**, *italic*, ~~strike~~, lines, - and 1. lists."
+       },
+       "expect": {
+        "type": "string",
+        "description": "The cell's type now, else refused.",
+        "enum": [
+         "empty",
+         "blank",
+         "text",
+         "number",
+         "bool",
+         "error",
+         "formula"
+        ]
+       },
+       "expect_value": {
+        "type": "string",
+        "description": "Its value now as read (dates YYYY-MM-DD), else refused."
+       },
+       "row": {
+        "type": "integer",
+        "description": "New key (t:...): the free capacity row it starts in."
+       }
+      },
+      "required": [
+       "address"
+      ],
+      "additionalProperties": false
+     },
+     "minItems": 1
+    },
+    "replace_formulas": {
+     "type": "boolean",
+     "description": "Write over cells holding a formula. Default false."
+    },
+    "revision": {
+     "type": "integer",
+     "description": "The doc's version you read; refused if it changed."
+    }
+   },
+   "required": [
+    "doc",
+    "cells"
+   ],
+   "additionalProperties": false
+  },
+  "strict": true
+ },
+ {
+  "name": "xlsx_write_table",
+  "description": "Write headers and rows from a first cell (Stock!B2), or append rows to a table (t:Orders: it grows, calculated columns and totals follow). One step; refused over non-empty cells (unless overwrite), merges or tables. Returns the range written.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "doc": {
+     "type": "string",
+     "description": "Document id."
+    },
+    "at": {
+     "type": "string",
+     "description": "Stock!B2, or t:<table> to append."
+    },
+    "headers": {
+     "type": "array",
+     "description": "Column names: the first row.",
+     "items": {
+      "type": "string"
+     }
+    },
+    "rows": {
+     "type": "array",
+     "description": "Cells as in xlsx_set_cells; {} blank.",
+     "items": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "text": {
+         "type": "string"
+        },
+        "number": {
+         "type": "number"
+        },
+        "bool": {
+         "type": "boolean"
+        },
+        "date": {
+         "type": "string"
+        },
+        "formula": {
+         "type": "string"
+        },
+        "markdown": {
+         "type": "string"
+        },
+        "blank": {
+         "type": "boolean"
+        }
+       },
+       "additionalProperties": false
+      }
+     }
+    },
+    "from": {
+     "type": "string",
+     "description": "d:<id>: a dataset's columns and rows instead."
+    },
+    "table": {
+     "type": "boolean",
+     "description": "Make an Excel table: filters, banding."
+    },
+    "name": {
+     "type": "string",
+     "description": "Table name."
+    },
+    "style": {
+     "type": "string",
+     "description": "Table style; default the workbook's."
+    },
+    "overwrite": {
+     "type": "boolean",
+     "description": "Write over non-empty cells."
+    }
+   },
+   "required": [
+    "doc",
+    "at"
+   ],
+   "additionalProperties": false
+  },
+  "strict": false
+ },
+ {
+  "name": "xlsx_manage_sheets",
+  "description": "A workbook's sheets, one action a call: add (name, position), rename (sheet, name: every reference rewritten), clear (Clear All: references to it stay; regenerate a sheet this way), delete (refused while anything refers to it, listing what; force: #REF!), hide, unhide.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "doc": {
+     "type": "string",
+     "description": "Document id."
+    },
+    "action": {
+     "type": "string",
+     "description": "What to do.",
+     "enum": [
+      "add",
+      "rename",
+      "clear",
+      "delete",
+      "hide",
+      "unhide"
+     ]
+    },
+    "sheet": {
+     "type": "string",
+     "description": "The sheet: its name or #id."
+    },
+    "name": {
+     "type": "string",
+     "description": "add, rename: the new name (31 characters at most)."
+    },
+    "position": {
+     "type": "integer",
+     "description": "add: 1 is the first tab; default the end."
+    },
+    "force": {
+     "type": "boolean",
+     "description": "delete: write #REF! into what refers to it. clear: into formulas naming its tables."
+    }
+   },
+   "required": [
+    "doc",
+    "action"
+   ],
+   "additionalProperties": false
+  },
+  "strict": false
+ },
+ {
+  "name": "xlsx_format",
+  "description": "Format cells, their columns, rows and sheet in one step. Only what you give changes.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "doc": {
+     "type": "string",
+     "description": "Document id."
+    },
+    "target": {
+     "type": "array",
+     "description": "Stock!A1:H1, Stock!D:D or Stock!1:1.",
+     "items": {
+      "type": "string"
+     },
+     "minItems": 1
+    },
+    "bold": {
+     "type": "boolean",
+     "description": "Bold."
+    },
+    "italic": {
+     "type": "boolean",
+     "description": "Italic."
+    },
+    "color": {
+     "type": "string",
+     "description": "Font #RRGGBB."
+    },
+    "size": {
+     "type": "number",
+     "description": "Font points."
+    },
+    "font": {
+     "type": "string",
+     "description": "Font name."
+    },
+    "fill": {
+     "type": "string",
+     "description": "#RRGGBB or none."
+    },
+    "border": {
+     "type": "string",
+     "description": "Thin border; none removes.",
+     "enum": [
+      "all",
+      "outline",
+      "top",
+      "bottom",
+      "left",
+      "right",
+      "none"
+     ]
+    },
+    "horizontal": {
+     "type": "string",
+     "description": "Alignment.",
+     "enum": [
+      "general",
+      "left",
+      "center",
+      "right"
+     ]
+    },
+    "vertical": {
+     "type": "string",
+     "description": "Alignment.",
+     "enum": [
+      "top",
+      "center",
+      "bottom"
+     ]
+    },
+    "wrap": {
+     "type": "boolean",
+     "description": "Wrap text."
+    },
+    "number_format": {
+     "type": "string",
+     "description": "Code: 0.0, #,##0.00, 0%, yyyy-mm-dd."
+    },
+    "locked": {
+     "type": "boolean",
+     "description": "false: editable when protected."
+    },
+    "like": {
+     "type": "string",
+     "description": "Copy this cell's format (Stock!D2)."
+    },
+    "style": {
+     "type": "string",
+     "description": "A named cell style."
+    },
+    "width": {
+     "type": "number",
+     "description": "Column width, characters."
+    },
+    "fit": {
+     "type": "boolean",
+     "description": "AutoFit the columns."
+    },
+    "height": {
+     "type": "number",
+     "description": "Row height, points."
+    },
+    "freeze": {
+     "type": "string",
+     "description": "First unfrozen cell (B2), or none."
+    },
+    "gridlines": {
+     "type": "boolean",
+     "description": "Show gridlines."
+    }
+   },
+   "required": [
+    "doc",
+    "target"
+   ],
+   "additionalProperties": false
+  },
+  "strict": false
+ },
+ {
+  "name": "xlsx_trace",
+  "description": "Rows of a table or dataset, each with the rows it rests on and why: source (its values' rows), names (rows its text names by key, and those they name), lists (rows whose text names its key). Every value in full, each row once; what did not fit is listed.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "doc": {
+     "type": "string",
+     "description": "Document id."
+    },
+    "rows": {
+     "type": "array",
+     "description": "t:Items/I-4, t:Items/{I-4,I-7}, t:Items/#3:#9, d:by_owner/#2, a whole table or dataset.",
+     "items": {
+      "type": "string"
+     },
+     "minItems": 1
+    },
+    "depth": {
+     "type": "integer",
+     "description": "How far names are followed. Default 2."
+    },
+    "max_chars": {
+     "type": "integer",
+     "description": "Characters per reply. Default and at most 24000."
+    }
+   },
+   "required": [
+    "doc",
+    "rows"
+   ],
+   "additionalProperties": false
+  },
+  "strict": false
+ },
+ {
+  "name": "xlsx_record_values",
+  "description": "Keep values you judged from a column's text, one per row by key, as dataset d:<id> {key, column, note}; each value's source is the cell judged. Lists rows with text but no value (not_recorded). Same id replaces it unless add.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "doc": {
+     "type": "string",
+     "description": "Document id."
+    },
+    "table": {
+     "type": "string",
+     "description": "Table (t:Products)."
+    },
+    "key": {
+     "type": "string",
+     "description": "Key column; matched exactly."
+    },
+    "source": {
+     "type": "string",
+     "description": "Column judged."
+    },
+    "column": {
+     "type": "string",
+     "description": "Values' column name."
+    },
+    "id": {
+     "type": "string",
+     "description": "Dataset id."
+    },
+    "values": {
+     "type": "array",
+     "description": "One per key.",
+     "items": {
+      "type": "object",
+      "properties": {
+       "key": {
+        "type": "string"
+       },
+       "value": {
+        "type": "string"
+       },
+       "note": {
+        "type": "string",
+        "description": "Short reason."
+       }
+      },
+      "required": [
+       "key",
+       "value"
+      ],
+      "additionalProperties": false
+     },
+     "minItems": 1
+    },
+    "type": {
+     "type": "string",
+     "description": "number: values must be numbers.",
+     "enum": [
+      "text",
+      "number"
+     ]
+    },
+    "add": {
+     "type": "boolean",
+     "description": "Add to d:<id> instead of replacing it."
+    }
+   },
+   "required": [
+    "doc",
+    "table",
+    "key",
+    "source",
+    "column",
+    "id",
+    "values"
+   ],
+   "additionalProperties": false
+  },
+  "strict": false,
+  "cache_control": {
+   "type": "ephemeral"
+  }
+ }
+]

@@ -331,8 +331,13 @@ def input_bytes(spec: dict, host: Path = HOST) -> bytes:
 
 def pin_faces() -> None:
     """Every Word layout of this process finds faces in :data:`FACES` alone (the module's
-    notes, *Faces*): docx2svg's folders, read by the session's page engines."""
-    from docx2svg import rust
+    notes, *Faces*): docx2svg's folders, read by the session's page engines.  Nothing to pin
+    where docx2svg is not installed (the Phase 4 reference: no Word layout runs there; its slides
+    are pinned by frozen_streams.pin_slide_faces)."""
+    try:
+        from docx2svg import rust
+    except ImportError:
+        return
 
     if getattr(rust.font_dirs, "_host_goldens", False):
         return
@@ -363,21 +368,74 @@ def _setting(value: Any, default: Any) -> Any:
 
 #: The kits a recorded toolbox may be: the libraries' tools, formats and groups, by name.
 #: ``docx``: docx-agent's; ``docx+xlsx``: docx-agent's and xlsx-agent's (a workbook held by the
-#: Python host beside a Word document: datasets, sources and facts across them).
-KITS = ("docx", "docx+xlsx")
+#: Python host beside a Word document: datasets, sources and facts across them).  ``pptx``,
+#: ``xlsx`` and ``pptx+xlsx`` (either order): the Phase 4 frozen reference's (frozen_streams.py),
+#: recorded where docx-agent is not installed.  A kit is its libraries in the order named.
+KITS = ("docx", "docx+xlsx", "pptx", "xlsx", "pptx+xlsx", "xlsx+pptx")
+#: Each kind's library: the module holding its ``TOOLS``, ``FORMAT`` and ``GROUPS``.
+LIBRARIES = {"docx": "docx_agent.tools", "xlsx": "xlsx_agent.tools", "pptx": "pptx_agent.tools"}
 
 
 def kit_parts(kit: str) -> tuple[list, list, list]:
-    """``(tools, formats, groups)`` of ``kit``."""
-    from docx_agent import tools as docx
+    """``(tools, formats, groups)`` of ``kit``: its libraries', in the order it names them."""
+    import importlib
 
-    if kit == "docx":
-        return list(docx.TOOLS), [docx.FORMAT], list(docx.GROUPS)
-    if kit == "docx+xlsx":
-        from xlsx_agent import tools as xlsx
+    if kit not in KITS:
+        raise ValueError(f"no kit {kit!r}")
+    tools: list = []
+    formats: list = []
+    groups: list = []
+    for kind in kit.split("+"):
+        library = importlib.import_module(LIBRARIES[kind])
+        tools.extend(library.TOOLS)
+        formats.append(library.FORMAT)
+        groups.extend(library.GROUPS)
+    return tools, formats, groups
 
-        return [*docx.TOOLS, *xlsx.TOOLS], [docx.FORMAT, xlsx.FORMAT], [*docx.GROUPS, *xlsx.GROUPS]
-    raise ValueError(f"no kit {kit!r}")
+
+#: The libraries' functions that make their format with the application's settings, by kind:
+#: pptx-agent's ``deck_format(min_text_size=...)``, xlsx-agent's ``format(grouping=...,
+#: local_dates=..., tables=...)``.  A toolbox holding a format one of them made
+#: is still its kit, with the settings in its config (``formats``), once the format is known
+#: (:func:`remember_format`: frozen_streams.py's recorder registers each one made); a replay
+#: makes it again (:func:`make_toolbox`).
+FORMAT_MAKERS = {"pptx": ("pptx_agent.tools", "deck_format"), "xlsx": ("xlsx_agent.tools", "format")}
+#: Each format made by a maker while recording: ``id(format) -> (a weak reference, its settings)``
+#: (a format is a frozen dataclass of mappings: not hashable, so not a weak key).
+_MADE: dict[int, tuple[Any, dict]] = {}
+_MADE_LOCK = threading.RLock()   # re-entrant: a collection may drop an entry while it is held
+
+
+def remember_format(fmt: Any, settings: dict) -> None:
+    """``fmt`` was made by its kind's maker (:data:`FORMAT_MAKERS`) with ``settings``."""
+    key, kept = id(fmt), plain(settings)
+
+    def forget(_ref: Any) -> None:
+        with _MADE_LOCK:
+            _MADE.pop(key, None)
+
+    with _MADE_LOCK:
+        _MADE[key] = (weakref.ref(fmt, forget), kept)
+
+
+def format_settings(fmt: Any) -> dict | None:
+    """The settings ``fmt`` was made with by its kind's maker, or None (not made by one)."""
+    with _MADE_LOCK:
+        found = _MADE.get(id(fmt))
+    return found[1] if found is not None and found[0]() is fmt else None
+
+
+def made_format(kind: str, settings: dict) -> Any:
+    """``kind``'s format made again with ``settings`` by its maker."""
+    import importlib
+
+    module, name = FORMAT_MAKERS[kind]
+    return getattr(importlib.import_module(module), name)(**settings)
+
+
+def _same_format(fmt: Any, reference: Any) -> bool:
+    """``fmt`` is ``reference``, or its kind's maker made it (with settings the config holds)."""
+    return fmt is reference or (fmt.kind == reference.kind and format_settings(fmt) is not None)
 
 
 _REFERENCE: dict[str, Any] = {}
@@ -403,7 +461,7 @@ def kit_of(box: Any) -> str:
             continue
         if list(box.formats) != list(ref.formats):
             continue
-        if any(box.formats[k] is not ref.formats[k] for k in box.formats):
+        if any(not _same_format(box.formats[k], ref.formats[k]) for k in box.formats):
             why = "the application's own formats"
             continue
         if [_tool_key(t) for t in box.tools.values()] != [_tool_key(t) for t in ref.tools.values()]:
@@ -441,6 +499,9 @@ def toolbox_config(box: Any) -> dict:
     if box.font_dirs:
         raise NotJson("the application's font folders (the faces are pinned)")
     out: dict = {} if kit == "docx" else {"kit": kit}
+    made = {kind: format_settings(fmt) for kind, fmt in box.formats.items() if format_settings(fmt) is not None}
+    if made:
+        out["formats"] = made
     for name in TOOLBOX_SETTINGS:
         value, default = getattr(box, name), getattr(ref, name)
         if value != default:
@@ -466,10 +527,10 @@ _REF_SESSION: Any = None
 def reference_session() -> Any:
     global _REF_SESSION
     if _REF_SESSION is None:
-        from docx_agent.tools import FORMAT
         from ooxml_edit.tools.session import Session
 
-        _REF_SESSION = Session([FORMAT], clock=lambda: FIXED_CLOCK)
+        # the settings' defaults, which no format changes (every kit's sessions compared with it)
+        _REF_SESSION = Session([], clock=lambda: FIXED_CLOCK)
     return _REF_SESSION
 
 
@@ -512,7 +573,10 @@ def make_toolbox(config: dict) -> Any:
     from ooxml_edit.tools import Toolbox
 
     tools, formats, groups = kit_parts(config.get("kit", "docx"))
-    settings = {name: _built(name, value) for name, value in config.items() if name not in ("batch_defers", "kit")}
+    made = config.get("formats") or {}
+    formats = [made_format(fmt.kind, made[fmt.kind]) if fmt.kind in made else fmt for fmt in formats]
+    settings = {name: _built(name, value) for name, value in config.items()
+                if name not in ("batch_defers", "kit", "formats")}
     box = Toolbox(tools, formats=formats, groups=groups, workers=0, **settings)
     if "batch_defers" in config:
         box.batch_defers = config["batch_defers"]
@@ -862,8 +926,10 @@ class Recorder:
             self._add(case, {"event": "settings", **settings})
         if base.clock is not case.recorded_clock:
             case.taint("the session's clock replaced")
-        if case.toolbox is not None and case.formats != list(
-                reference_toolbox(case.toolbox.get("kit", "docx")).formats.values()):
+        reference = list(reference_toolbox(case.toolbox.get("kit", "docx")).formats.values()) \
+            if case.tainted is None and case.toolbox is not None else None
+        if reference is not None and (len(case.formats) != len(reference) or not all(
+                _same_format(fmt, ref) for fmt, ref in zip(case.formats, reference))):
             case.taint("a session of other formats")
         if type(session).__name__ == "SessionView":
             event["view"] = self._view(session, case)
@@ -1549,16 +1615,30 @@ REFERRERS = (".", "../frozen")
 _INPUT_REFERENCE = re.compile(r"\$HOST/inputs/([^\"\\/\s]+)")
 
 
+def _other_host(path: Path, folder: Path, host: Path) -> bool:
+    """Whether ``path`` (below ``folder``) lies in another host's folder: one between them with
+    ``inputs`` of its own (the Phase 4 frozen streams' and values' roots, frozen/<package>/...),
+    whose ``$HOST/inputs`` are its own, not ``host``'s."""
+    for parent in path.parents:
+        if parent == folder or not parent.is_relative_to(folder):
+            return False
+        if parent != host and (parent / "inputs").is_dir():
+            return True
+    return False
+
+
 def used_inputs(host: Path) -> set[str]:
     """The names of the inputs of ``host/inputs`` that any referrer (REFERRERS) names."""
-    inputs = (host / "inputs").resolve()
+    host = host.resolve()
+    inputs = host / "inputs"
     used: set[str] = set()
     for rel in REFERRERS:
         folder = (host / rel).resolve()
         if not folder.is_dir():
             continue
         for path in folder.rglob("*.json*"):
-            if path.is_file() and inputs not in path.resolve().parents:
+            path = path.resolve()
+            if path.is_file() and inputs not in path.parents and not _other_host(path, folder, host):
                 used.update(_INPUT_REFERENCE.findall(path.read_text(encoding="utf-8")))
     return used
 

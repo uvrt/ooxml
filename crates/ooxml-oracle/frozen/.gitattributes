@@ -1,0 +1,8 @@
+# The frozen references' answers are compared byte for byte (frozen_streams.py, frozen_renders.py):
+# no checkout may rewrite them, line endings included.  The renders and the kept states are no
+# text to diff by line.
+pptx-agent/** -text
+xlsx-agent/** -text
+pptx2svg/** -text
+pptx2svg/svg/** -diff
+*/states/** -diff

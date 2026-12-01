@@ -1,0 +1,4 @@
+[
+ {"deck": "vrt/real-basic-theme.pptx", "slide": 2, "kind": "png", "pixels_at_most": 80,
+  "cause": "the three bullets (U+25CF) are drawn from another face by resvg on Linux than on macOS, though the bundle alone is given (59 pixels; the SVG is equal)"}
+]

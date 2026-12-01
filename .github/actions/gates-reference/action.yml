@@ -9,6 +9,14 @@ description: >-
   before the freeze) installs its own packages, as before.  The reference cache's key
   (tools/gates.py cache-key) covers the commit and the installed distributions, so gates.yml's
   plan job, which looks the key up, and its differential jobs install through this one action.
+  With `reference: phase4` it installs the Phase 4 frozen reference instead -- pptx-agent,
+  pptx2svg and xlsx-agent as released at v2026.12.01, with what they run, from `git archive` of
+  the commit reference.toml's [phase4.*] entries name (crates/ooxml-oracle/python/frozen_reference.py)
+  -- and sets PHASE4_REFERENCE_SHA; the frozen job replays the frozen streams in it.
+inputs:
+  reference:
+    description: "docx (docx-agent's, the default) or phase4 (pptx-agent's, pptx2svg's and xlsx-agent's)"
+    default: docx
 runs:
   using: composite
   steps:
@@ -16,6 +24,7 @@ runs:
       with:
         python-version: "3.12"
     - name: Install
+      if: inputs.reference != 'phase4'
       shell: bash
       run: |
         python -m pip install --upgrade pip
@@ -32,3 +41,10 @@ runs:
         python -m pip install "$source/python/ooxml-common" "$source/python/ooxml-edit" \
           "$source/python/docx2svg[measure]" markdown-it-py mdit-py-plugins
         python -m pip install --no-deps "$source/python/docx-agent"
+    - name: Install the Phase 4 frozen reference
+      if: inputs.reference == 'phase4'
+      shell: bash
+      run: |
+        python -m pip install --upgrade pip
+        python crates/ooxml-oracle/python/frozen_reference.py install phase4
+        echo "PHASE4_REFERENCE_SHA=$(python crates/ooxml-oracle/python/frozen_reference.py commit phase4)" >> "$GITHUB_ENV"

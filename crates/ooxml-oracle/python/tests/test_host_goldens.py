@@ -164,3 +164,17 @@ def test_a_recorded_case_replays_with_no_unlisted_difference(stream: str, case: 
     found = host_goldens.differences(host_goldens.expected_of(events), host_goldens.replay_case(events))
     left, _used = host_goldens.unlisted(stream, case, found, host_goldens.known_entries())
     assert left == [], left[:3]
+
+
+def test_a_frozen_folder_with_inputs_of_its_own_names_none_of_the_hosts(tmp_path) -> None:
+    """The Phase 4 frozen streams (frozen/<package>/streams, with inputs of their own) name their
+    own ``$HOST/inputs``: the host keeps no input for them."""
+    host = tmp_path / "host"
+    (host / "inputs").mkdir(parents=True)
+    other = tmp_path / "frozen" / "pptx-agent" / "streams"
+    (other / "inputs").mkdir(parents=True)
+    (other / "tests").mkdir()
+    (other / "tests" / "test_x.jsonl").write_text('{"input": {"path": "$HOST/inputs/deck.pptx"}}\n', encoding="utf-8")
+    (tmp_path / "frozen" / "values.jsonl").write_text('{"input": {"path": "$HOST/inputs/word.docx"}}\n',
+                                                      encoding="utf-8")
+    assert host_goldens.used_inputs(host) == {"word.docx"}
