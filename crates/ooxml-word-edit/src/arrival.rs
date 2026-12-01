@@ -259,7 +259,9 @@ impl Arrival {
                 },
                 How::Whole | How::Added => self.whole(name, Arc::from([])),
                 How::Removed if base.package().has_part(&name) => Change::Remove { part: name },
-                How::Removed | How::People(_) | How::Rels(..) | How::Types(..) => continue,
+                // people (listed by author where they land) are bookkeeping too: no
+                // condition reads them
+                How::Removed | How::People(_) | How::AddedPeople | How::Rels(..) | How::Types(..) => continue,
             };
             doc.apply(&change)?;
         }
