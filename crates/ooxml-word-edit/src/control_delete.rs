@@ -44,6 +44,8 @@ struct Planned {
     part: String,
     path: Vec<u32>,
     nested: Vec<String>,
+    /// The place of the block its container then ends on.
+    ends_on: Vec<u32>,
 }
 
 /// The first reference element at or below `element`, by its local name.
@@ -67,7 +69,7 @@ fn plan(doc: &WordDoc, docx: &Docx, target: &str) -> Result<Planned> {
             "{target} holds a {local}; deleting it would orphan the note or comment"
         )));
     }
-    crate::block_checks::check_container_survives(tree.root(), &block.path)?;
+    let ends_on = crate::block_checks::check_container_survives(tree.root(), &block.path)?;
     let story = docx.part(&part).ok_or_else(|| EditError::no_part(&part))?;
     let inside = |p: &[u32]| p.len() > block.path.len() && p.starts_with(&block.path);
     let mut nested: Vec<String> = story
@@ -89,6 +91,7 @@ fn plan(doc: &WordDoc, docx: &Docx, target: &str) -> Result<Planned> {
         part,
         path: block.path,
         nested,
+        ends_on,
     })
 }
 
@@ -129,6 +132,7 @@ pub(crate) fn delete(sink: &mut EditSink<'_, '_>, target: &str) -> Result<BlockD
     let docx = sink.docx()?;
     let planned = plan(sink.doc(), &docx, target)?;
     let part = planned.part.clone();
+    crate::delete::read_block_at(sink, &docx, &part, &planned.ends_on);
     let path_error = || EditError::no_element(&part);
     let tree = sink.doc().tree(&part)?.ok_or_else(|| EditError::no_part(&part))?;
     let element = at_path(tree.root(), &planned.path).ok_or_else(path_error)?;

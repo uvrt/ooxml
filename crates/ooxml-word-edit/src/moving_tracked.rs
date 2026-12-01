@@ -101,6 +101,8 @@ impl MoveBlocks {
         let root = tree.root();
         let (mut work, parent, stretch, nodes) = stretch_of(root, plan).ok_or_else(path_error)?;
         let outside = outside_blocks(root, &parent, stretch);
+        let docx = sink.docx()?;
+        outside.read(sink, &docx, part, &parent);
         let (&target, moving) = nodes.split_last().ok_or_else(path_error)?;
         let mut done = Done::default();
         let mut records = Records::default();

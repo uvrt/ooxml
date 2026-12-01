@@ -19,6 +19,7 @@ mod kept_numbering;
 mod kept_reads;
 mod large_spans;
 mod list_levels;
+mod neighbour_reads;
 mod notes_copied;
 mod notes_placed;
 mod object_bench;
