@@ -16,7 +16,9 @@ use crate::names::W;
 use crate::policy::Stamp;
 use crate::validate::Orders;
 use crate::work::{Id, Work};
+use ooxml_word_model::docx::at_path;
 use ooxml_xml::{Element, Node};
+use std::sync::Arc;
 
 /// How a tracked deletion treats a row (docx-agent's `_row_fate`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -309,12 +311,15 @@ pub(crate) fn block_sibling(parent: &Element, index: usize, step: isize) -> Opti
 
 /// The empty paragraph, `author`'s own pending insertion, between the table at child
 /// `index` of `parent` and a table beside it (docx-agent's `_separator_of`): its index.
-pub(crate) fn separator_of(parent: &Element, index: usize, author: &str) -> Option<usize> {
+/// `seen` takes the children the answer rests on (the blocks beside the table, and the
+/// block beyond each), for the deletion to read.
+pub(crate) fn separator_of(parent: &Element, index: usize, author: &str, seen: &mut Vec<usize>) -> Option<usize> {
     let children = parent.children().to_vec();
     for step in [-1isize, 1] {
         let Some(k) = block_sibling(parent, index, step) else {
             continue;
         };
+        seen.push(k);
         let Some(Node::Element(paragraph)) = children.get(k) else {
             continue;
         };
@@ -332,7 +337,9 @@ pub(crate) fn separator_of(parent: &Element, index: usize, author: &str) -> Opti
         {
             continue;
         }
-        let beyond = block_sibling(parent, k, step).and_then(|b| children.get(b));
+        let beyond_at = block_sibling(parent, k, step);
+        seen.extend(beyond_at);
+        let beyond = beyond_at.and_then(|b| children.get(b));
         if matches!(beyond, Some(Node::Element(e)) if e.name().is(Some(W), "tbl")) {
             return Some(k);
         }
@@ -355,10 +362,40 @@ fn work_sibling(work: &Work, node: Id, forward: bool) -> Option<Id> {
     None
 }
 
+/// The blocks just before and after a table and its separator paragraph (siblings at
+/// `table` and `separator`): whether the separator still keeps two tables apart, or is its
+/// container's last block, is read from them once the table goes.
+pub(crate) fn beside_pair(root: &Arc<Element>, table: &[u32], separator: &[u32]) -> Vec<Vec<u32>> {
+    let (Some((&a, above)), Some((&b, _))) = (table.split_last(), separator.split_last()) else {
+        return Vec::new();
+    };
+    let Some(parent) = (if above.is_empty() {
+        Some(root)
+    } else {
+        at_path(root, above)
+    }) else {
+        return Vec::new();
+    };
+    let (first, last) = (a.min(b) as usize, a.max(b) as usize);
+    [block_sibling(parent, first, -1), block_sibling(parent, last, 1)]
+        .into_iter()
+        .flatten()
+        .filter_map(|k| u32::try_from(k).ok())
+        .map(|k| {
+            let mut out = above.to_vec();
+            out.push(k);
+            out
+        })
+        .collect()
+}
+
 /// Drop the separator paragraph once nothing needs it (docx-agent's `_drop_separator`):
-/// not between two tables, not its container's last block. Whether it went.
+/// not between two tables, not its container's last block, and still empty. Whether it
+/// went. A tracked deletion moves another author's text out of the table's rows into the
+/// paragraph after the table, which can be the separator: it then holds that text, and
+/// stays (dropping it would lose the text; lane fix-move-read-2).
 pub(crate) fn drop_separator(work: &mut Work, paragraph: Id) -> bool {
-    if work.parent(paragraph).is_none() {
+    if work.parent(paragraph).is_none() || !work.iter(paragraph, W, &["r", "fldSimple"]).is_empty() {
         return false;
     }
     let before = work_sibling(work, paragraph, false);

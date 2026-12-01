@@ -106,10 +106,22 @@ pub(crate) fn anchor(doc: &WordDoc, docx: &Docx, target: &str) -> Result<Anchor>
 /// Whether a block (a paragraph, a table, a content control, custom XML) follows the
 /// child `index` of `parent`: docx-agent's `is_last_in_container`, negated.
 pub(crate) fn followed(parent: &Element, index: usize) -> bool {
-    parent.children().iter().skip(index + 1).any(|node| {
-        matches!(node, Node::Element(e) if e.name().namespace() == Some(W)
-            && matches!(e.name().local(), "p" | "tbl" | "sdt" | "customXml"))
-    })
+    next_block(parent, index).is_some()
+}
+
+/// The first child after the child `index` of `parent` that is a block (a paragraph, a
+/// table, a content control, custom XML): the one [`followed`] finds.
+pub(crate) fn next_block(parent: &Element, index: usize) -> Option<usize> {
+    parent
+        .children()
+        .iter()
+        .enumerate()
+        .skip(index + 1)
+        .find(|(_, node)| {
+            matches!(node, Node::Element(e) if e.name().namespace() == Some(W)
+                && matches!(e.name().local(), "p" | "tbl" | "sdt" | "customXml"))
+        })
+        .map(|(k, _)| k)
 }
 
 /// The new paragraph, detached: the anchor paragraph's properties (no section break,
@@ -200,7 +212,12 @@ pub(crate) fn insert_paragraph(
     } else {
         at_path(tree.root(), above).ok_or_else(path_error)?
     };
-    let last = after && !followed(parent, index as usize);
+    // inserted after the last block, the anchor passes its mark: what follows is read
+    let following = next_block(parent, index as usize);
+    let last = after && following.is_none();
+    if let (true, Some(k)) = (after, following) {
+        crate::delete::read_child(sink, &docx, &part, above, k);
+    }
     let (mut work, placed) = stretch(tree.root(), std::slice::from_ref(&anchor.path)).ok_or_else(path_error)?;
     let &anchor_node = placed.first().ok_or_else(path_error)?;
     let paragraph = made(&mut work, anchor_node, anchor.paragraph, after, text, style.as_deref());
@@ -342,7 +359,6 @@ fn already_lines(sink: &mut EditSink<'_, '_>, docx: &Docx, part: &str, path: &[u
             }
             _ => None,
         });
-    let story = docx.part(part);
     for (k, line) in lines.iter().enumerate() {
         let (place, element) = if k == 0 {
             (index as usize, Arc::clone(first))
@@ -352,11 +368,8 @@ fn already_lines(sink: &mut EditSink<'_, '_>, docx: &Docx, part: &str, path: &[u
                 None => return Ok(false),
             }
         };
-        let mut at = above.to_vec();
-        at.push(u32::try_from(place).map_err(|_| path_error())?);
-        if let Some(found) = story.and_then(|s| s.ids.paragraph_at(&at)) {
-            sink.read(block_key(part, &found.id));
-        }
+        // a table at the place is read too: replaced by a paragraph, the answer changes
+        crate::delete::read_child(sink, docx, part, above, place);
         if !element.name().is(Some(W), "p") {
             return Ok(false);
         }

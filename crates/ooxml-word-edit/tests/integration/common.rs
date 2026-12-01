@@ -71,6 +71,23 @@ pub fn editor(bytes: &Arc<[u8]>) -> Editor {
     .unwrap()
 }
 
+/// An editor of `generated/ids-and-markup.docx` with a body of `blocks` (its section kept).
+pub fn editor_with_body(blocks: &str) -> Editor {
+    let package = Package::open(fixture("generated/ids-and-markup.docx"), &Limits::default()).unwrap();
+    let document = String::from_utf8(package.read("word/document.xml").unwrap().unwrap().to_vec()).unwrap();
+    let start = document.find("<w:body>").unwrap() + "<w:body>".len();
+    let end = document.find("<w:sectPr>").unwrap();
+    let body = format!("{}{blocks}{}", &document[..start], &document[end..]);
+    let package = package.with_bytes("word/document.xml", Arc::from(body.into_bytes()));
+    Editor::open(
+        package,
+        StoreConfig::default(),
+        Arc::new(Monotonic(Instant::now())),
+        Arc::new(Unlimited),
+    )
+    .unwrap()
+}
+
 /// The best of three runs of `command`, each on a fresh editor (opening not counted).
 pub fn best<C: Command<WordDoc, Error = EditError>>(bytes: &Arc<[u8]>, command: &C) -> Duration {
     (0..3)

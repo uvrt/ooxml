@@ -1,7 +1,7 @@
 //! Owns: reading a part's stories into the source model ([`Reader`]) as docx2svg's parser
 //! (`docx2svg.parse.document`) reads them -- runs and their marks, fields threaded through
-//! the part, bookmarks, tables (their structure in the view is `crate::docx::tables`'s),
-//! drawings' anchors, the section a paragraph ends (its
+//! the part (`crate::docx::fields`), bookmarks, tables (their structure in the view is
+//! `crate::docx::tables`'s), drawings' anchors, the section a paragraph ends (its
 //! `w:sectPr` read by `crate::docx::sections`) -- in a view of tracked changes ([`View`];
 //! the layout reads the final view: what Accept All leaves, the repository's rule for the
 //! render).
@@ -9,17 +9,16 @@
 //! Must not: resolve properties, or read a part's bytes (the document does, `crate::document`).
 
 mod blocks;
-mod drawing;
-pub(crate) mod fields;
+pub(crate) mod drawing;
 mod join;
 mod paragraph;
-pub mod paths;
-mod runs;
+pub(crate) mod runs;
+mod tables;
 pub mod vml;
 
 pub use blocks::{body_story, BodyElement};
-pub use fields::Fields;
-pub(crate) use join::joined;
+pub(crate) use tables::table_shape;
+pub use tables::{cell_conditions, leading_header_rows};
 
 use crate::ids::BlockKey;
 use crate::model::{ParaProps, RunProps};
@@ -32,6 +31,20 @@ use crate::xmlread::local;
 use ooxml_xml::Element;
 use std::collections::HashMap;
 use std::sync::Arc;
+
+/// The name the reader dispatches an element on: its local name where it is in
+/// WordprocessingML (`Ns::W`, transitional or strict), and `AlternateContent` for an
+/// `mc:AlternateContent`; `""` for an element of any other namespace, which the reader
+/// reads nothing of (its path still counts it: [`Steps`]).
+pub(crate) fn name_of(node: &Element) -> &str {
+    let name = node.name();
+    let markup = name.local() == "AlternateContent" && name.namespace() == Some(crate::ids::MC);
+    if crate::xmlread::Ns::W.holds(name.namespace()) || markup {
+        name.local()
+    } else {
+        ""
+    }
+}
 
 /// The structural path counter: 1-based indexes among same-named siblings (by local
 /// name), each step written `w:<name>[k]` after a prefix.

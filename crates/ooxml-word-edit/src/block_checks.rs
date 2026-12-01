@@ -121,7 +121,7 @@ pub(crate) fn block_references(root: &Element, element: &Element) -> Option<bool
 /// as docx-agent's `_direct_blocks` lists them) that is not the one at `skip`, read from
 /// the end. Places, not addresses, tell blocks apart: equal elements may share one
 /// allocation.
-fn last_block_but<'e>(container: &'e Element, at: &mut Vec<u32>, skip: &[u32]) -> Option<&'e Element> {
+fn last_block_but<'e>(container: &'e Element, at: &mut Vec<u32>, skip: &[u32]) -> Option<(Vec<u32>, &'e Element)> {
     let children = container.children();
     for k in (0..children.len()).rev() {
         let (Some(Node::Element(child)), Ok(place)) = (children.get(k), u32::try_from(k)) else {
@@ -129,7 +129,7 @@ fn last_block_but<'e>(container: &'e Element, at: &mut Vec<u32>, skip: &[u32]) -
         };
         at.push(place);
         let found = if is(child, "p") || is(child, "tbl") {
-            (at.as_slice() != skip).then_some(&**child)
+            (at.as_slice() != skip).then(|| (at.clone(), &**child))
         } else if is(child, "sdt") {
             child
                 .children()
@@ -156,11 +156,12 @@ fn last_block_but<'e>(container: &'e Element, at: &mut Vec<u32>, skip: &[u32]) -
 }
 
 /// Refuse a deletion that would leave a cell, the body or a story without a paragraph to
-/// end on (docx-agent's `_check_container_survives`).
+/// end on (docx-agent's `_check_container_survives`); the place of the paragraph it then
+/// ends on, which the deletion reads (another edit removing it is a conflict).
 ///
 /// # Errors
 /// [`EditError::Refused`] when the container would be left empty or ending on a table.
-pub(crate) fn check_container_survives(root: &Arc<Element>, path: &[u32]) -> Result<()> {
+pub(crate) fn check_container_survives(root: &Arc<Element>, path: &[u32]) -> Result<Vec<u32>> {
     let mut at = path.split_last().map(|(_, above)| above.to_vec()).unwrap_or_default();
     let container = loop {
         let node = if at.is_empty() { Some(root) } else { at_path(root, &at) };
@@ -176,10 +177,10 @@ pub(crate) fn check_container_survives(root: &Arc<Element>, path: &[u32]) -> Res
         None => Err(EditError::Refused(
             "deleting it would leave its story or cell with no paragraph".to_owned(),
         )),
-        Some(last) if is(last, "tbl") => Err(EditError::Refused(
+        Some((_, last)) if is(last, "tbl") => Err(EditError::Refused(
             "deleting it would leave a table last in its story or cell; Word needs a paragraph after it".to_owned(),
         )),
-        Some(_) => Ok(()),
+        Some((place, _)) => Ok(place),
     }
 }
 

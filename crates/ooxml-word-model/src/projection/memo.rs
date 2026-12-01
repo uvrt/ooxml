@@ -16,11 +16,11 @@
 //! Must not: key by a path, an id or a digest, keep an entry whose element no version holds
 //! past a sweep, or read a part (the projection does).
 
+use super::reader::BodyElement;
 use crate::document::{Context, Notes};
+use crate::docx::fields::layout::OpenState;
 use crate::ids::{StoryIx, VersionRef};
 use crate::model::{Block, Section, Story};
-use crate::read::fields::OpenState;
-use crate::read::BodyElement;
 use crate::theme::ThemeColours;
 use crate::value::Text;
 use crate::view::View;

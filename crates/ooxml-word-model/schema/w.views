@@ -361,16 +361,16 @@ view Anchor anchor wp | `wp:anchor`: a floating drawing.
   child properties DocPr docPr
   child graphic Graphic graphic
 view Extent * | An extent (`wp:extent`, `a:ext`), EMU.
-  attr cx int cx
-  attr cy int cy
+  attr cx emu cx
+  attr cy emu cy
 view EffectExtent effectExtent wp | `wp:effectExtent`, EMU.
-  attr l int l
-  attr t int t
-  attr r int r
-  attr b int b
+  attr l emu l
+  attr t emu t
+  attr r emu r
+  attr b emu b
 view Point * | A point (`wp:simplePos`, `a:off`, `wp:start`), EMU.
-  attr x int x
-  attr y int y
+  attr x emu x
+  attr y emu y
 view Position * wp | `wp:positionH`, `wp:positionV`.
   attr relative_from str relativeFrom
   child offset Any posOffset
