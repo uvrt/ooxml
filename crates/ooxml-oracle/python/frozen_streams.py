@@ -161,8 +161,12 @@ class StateStore:
         return buffer.getvalue()
 
     def copy_into(self, other: "StateStore", idents: set[str]) -> None:
-        """The packages ``idents`` and their parts, copied into ``other``."""
+        """The packages ``idents`` this store holds and ``other`` does not, with their parts,
+        copied into ``other`` (a recording of some streams holds only theirs)."""
         for ident in sorted(idents):
+            if (other.root / "packages" / f"{ident}.json").exists() or \
+                    not (self.root / "packages" / f"{ident}.json").exists():
+                continue
             listing = self.listing(ident)
             other._write(other.root / "packages" / f"{ident}.json",
                          (self.root / "packages" / f"{ident}.json").read_bytes())
@@ -204,6 +208,9 @@ class FreezingRecorder(host_goldens.Recorder):
         import importlib
 
         super().install()
+        host_goldens.FOLDERS["keep"] = lambda data, name: host_goldens.keep_input(data, name, self.inputs)
+        self._undo.append(lambda: host_goldens.FOLDERS.__setitem__("keep", None))
+        self._keep_datasets_hook()
         for module_name, name in host_goldens.FORMAT_MAKERS.values():
             try:
                 module = importlib.import_module(module_name)
@@ -215,7 +222,10 @@ class FreezingRecorder(host_goldens.Recorder):
                 fmt = maker(*args, **settings)
                 if not args:
                     try:
-                        host_goldens.remember_format(fmt, settings)
+                        held = dict(settings)
+                        if held.get("assets") is not None:
+                            held["assets"] = host_goldens.held_catalogue(held["assets"])
+                        host_goldens.remember_format(fmt, held)
                     except host_goldens.NotJson:
                         pass                    # settings a stream cannot hold: the format stays unknown
                 return fmt
@@ -223,6 +233,32 @@ class FreezingRecorder(host_goldens.Recorder):
             setattr(module, name, remembering)
             self._undo.append(lambda module=module, name=name, maker=maker: setattr(module, name, maker))
         return self
+
+    def _keep_datasets_hook(self) -> None:
+        """``Session.keep_datasets`` recorded as an event (``keep_datasets``: the datasets as
+        host_goldens.held_dataset holds them), not a reason to leave the case out."""
+        from ooxml_edit.tools import session as session_module
+
+        recorder = self
+        tainting = session_module.Session.keep_datasets      # the recorder's own wrapper
+
+        def keep_datasets(session, entries):
+            entries = list(entries)
+            case = recorder._case_of(session)
+            if case is None or recorder._is_inside():
+                return tainting(session, entries)
+            event: dict = {"event": "keep_datasets"}
+            try:
+                event["datasets"] = [host_goldens.held_dataset(entry) for entry in entries]
+            except host_goldens.NotJson as why:
+                case.taint(f"datasets kept by the application: {why}")
+            with recorder._active(case):
+                out = tainting(session, entries)
+            recorder._add(case, event)
+            return out
+
+        session_module.Session.keep_datasets = keep_datasets
+        self._undo.append(lambda: setattr(session_module.Session, "keep_datasets", tainting))
 
     def _call_event(self, case: Any, box: Any, session: Any, roles: Any, context: Any) -> dict:
         event = super()._call_event(case, box, session, roles, context)
@@ -310,6 +346,12 @@ def bless(package: str, staged: Path, *, jobs: int = 1) -> int:
     status = host_goldens.bless(here, target, jobs=jobs)
     if status:
         return status
+    # the inputs a stream names below its lines' top level (an application's font folder in
+    # its toolbox's settings, an asset catalogue's files): host_goldens.bless copies the top's
+    for name in sorted(host_goldens.used_inputs(target)):
+        source, kept_input = here / "inputs" / name, target / "inputs" / name
+        if source.exists() and not kept_input.exists():
+            shutil.copyfile(source, kept_input)
     kept = set()
     for path in host_goldens.streams(target).values():
         kept |= packages_of(host_goldens.read_stream(path))
