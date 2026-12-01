@@ -99,8 +99,57 @@ pub struct CallValues {
     /// What the application resolved for the call of each document its own host holds
     /// (design phase 3, the values channel; Phase 4 deletes it).
     pub held: Vec<HeldValues>,
-    /// What the call asked of those documents that was not in [`Self::held`].
+    /// How the formats of those documents write a run of their addresses, each run the call
+    /// asked them to write, as the application answered it (`merge_sources`).
+    pub merges: Vec<HeldMerge>,
+    /// What the call asked of those documents that was not in [`Self::held`] or
+    /// [`Self::merges`].
     pub missed: Missed,
+}
+
+/// A run of addresses (`G!A2`, `G!A3`) as the format of a `kind` document the application's
+/// own host holds writes it (`G!A2:A3`: its `merge_sources`), as the application answered.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HeldMerge {
+    /// The documents' kind (`xlsx`).
+    pub kind: String,
+    /// The addresses asked, in order, each once.
+    pub sources: Vec<String>,
+    /// As the format writes them.
+    pub merged: Vec<String>,
+}
+
+impl HeldMerge {
+    /// The answers read from JSON: a list of `{"kind", "sources": [...], "merged": [...]}`.
+    ///
+    /// # Errors
+    /// A field of the wrong shape, with why.
+    pub fn list_from_json(value: &Value) -> Result<Vec<HeldMerge>, String> {
+        let texts = |item: &Value, key: &str| -> Result<Vec<String>, String> {
+            item.get(key)
+                .and_then(Value::as_array)
+                .ok_or_else(|| format!("a merge has its {key} as a list"))?
+                .iter()
+                .map(|v| v.as_str().map(str::to_owned).ok_or_else(|| format!("{key} are text")))
+                .collect()
+        };
+        value
+            .as_array()
+            .ok_or("merges are a JSON list")?
+            .iter()
+            .map(|item| {
+                Ok(HeldMerge {
+                    kind: item
+                        .get("kind")
+                        .and_then(Value::as_str)
+                        .ok_or("a merge names its kind")?
+                        .to_owned(),
+                    sources: texts(item, "sources")?,
+                    merged: texts(item, "merged")?,
+                })
+            })
+            .collect()
+    }
 }
 
 /// What the application resolved for one call of a document its own host holds: the rows
@@ -117,14 +166,22 @@ pub struct HeldValues {
 }
 
 /// What a call asked of the documents the application's own host holds that was not
-/// resolved for it: `(doc, address)`, in the order asked, each once; every copy shares them
-/// (the application resolves them and makes the call again). The default notes nothing: a
-/// call of a session holding no such document ([`Missed::noting`] notes).
+/// resolved for it: `(doc, address)`, and runs of addresses a format of theirs writes
+/// (`merge_sources`: `(kind, addresses)`), in the order asked, each once; every copy shares
+/// them (the application resolves them and makes the call again). The default notes nothing:
+/// a call of a session holding no such document ([`Missed::noting`] notes).
 #[derive(Debug, Clone, Default)]
 pub struct Missed(Option<Noted>);
 
 /// What a [`Missed`] noted, shared by its copies.
-type Noted = std::sync::Arc<std::sync::Mutex<Vec<(String, String)>>>;
+type Noted = std::sync::Arc<std::sync::Mutex<Asked>>;
+
+/// What a call asked and was not handed.
+#[derive(Debug, Default)]
+struct Asked {
+    addresses: Vec<(String, String)>,
+    merges: Vec<(String, Vec<String>)>,
+}
 
 impl Missed {
     /// One that notes what the call misses.
@@ -137,17 +194,48 @@ impl Missed {
     pub fn note(&self, doc: &str, address: &str) {
         let Some(found) = &self.0 else { return };
         let mut found = found.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-        if !found.iter().any(|(d, a)| d == doc && a == address) {
-            found.push((doc.to_owned(), address.to_owned()));
+        if !found.addresses.iter().any(|(d, a)| d == doc && a == address) {
+            found.addresses.push((doc.to_owned(), address.to_owned()));
         }
     }
 
-    /// What was noted so far.
+    /// The call asked the format of `kind` documents to write `sources` (`merge_sources`),
+    /// not answered.
+    pub fn note_merge(&self, kind: &str, sources: &[String]) {
+        let Some(found) = &self.0 else { return };
+        let mut found = found.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        if !found.merges.iter().any(|(k, s)| k == kind && s == sources) {
+            found.merges.push((kind.to_owned(), sources.to_vec()));
+        }
+    }
+
+    /// The addresses noted so far.
     #[must_use]
     pub fn noted(&self) -> Vec<(String, String)> {
         self.0
             .as_ref()
-            .map(|found| found.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone())
+            .map(|found| {
+                found
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+                    .addresses
+                    .clone()
+            })
+            .unwrap_or_default()
+    }
+
+    /// The runs of addresses noted so far, by kind.
+    #[must_use]
+    pub fn merges_noted(&self) -> Vec<(String, Vec<String>)> {
+        self.0
+            .as_ref()
+            .map(|found| {
+                found
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+                    .merges
+                    .clone()
+            })
             .unwrap_or_default()
     }
 }
@@ -277,6 +365,7 @@ impl CallValues {
         self.one_values.extend(other.one_values);
         self.tables.extend(other.tables);
         self.held.extend(other.held);
+        self.merges.extend(other.merges);
         // (the application's notes what the call missed: what it hands, the call's)
         self.missed = other.missed;
     }

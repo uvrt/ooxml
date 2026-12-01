@@ -39,9 +39,10 @@ if TYPE_CHECKING:
 
 class HeldValues:
     """What one call reads of the documents the Python host holds: each document's addresses
-    resolved, and whether its every listed table is (:func:`held_values`).  :meth:`add` takes
-    what the call asked that was not resolved (the host notes it: ``missed``), for the call
-    to be made again with it."""
+    resolved, and whether its every listed table is (:func:`held_values`); and each run of
+    addresses the call asked such a format to write, as it writes it (its ``merge_sources``:
+    :meth:`merges_json`).  :meth:`add` takes what the call asked that was not resolved (the
+    host notes it: ``missed``), for the call to be made again with it."""
 
     def __init__(self, toolbox: "Toolbox", session: "HostedSession", wanted: dict[str, list[str]],
                  every: set[str], listing: bool) -> None:
@@ -51,6 +52,8 @@ class HeldValues:
         self.every = every
         self.listing = listing
         self._made: dict[str, dict[str, Any]] = {}
+        #: Each run of addresses answered: ``{"kind", "sources", "merged"}``.
+        self.merges: list[dict[str, Any]] = []
 
     def json(self) -> str | None:
         """What ``HostSession.call(held=...)`` takes (JSON text); ``None`` for nothing."""
@@ -65,11 +68,19 @@ class HeldValues:
             out.append({key: value for key, value in made.items() if key != "_asked"})
         return json.dumps(out) if out else None
 
-    def add(self, missed: Iterable[Mapping[str, str]]) -> bool:
+    def merges_json(self) -> str | None:
+        """What ``HostSession.call(merges=...)`` takes (JSON text); ``None`` for nothing."""
+        return json.dumps(self.merges) if self.merges else None
+
+    def add(self, missed: Iterable[Mapping[str, Any]]) -> bool:
         """The addresses a call asked that were not resolved (``[{"doc", "address"}]``)
-        resolved too: whether any was new."""
+        resolved too, and the runs of addresses it asked a format to write (``[{"kind",
+        "merge"}]``) answered, every one at once: whether any was new."""
         added = False
         for item in missed:
+            if "merge" in item:
+                added = self._merged(item.get("kind"), item.get("merge")) or added
+                continue
             doc, address = item.get("doc"), item.get("address")
             if doc in self.session._held and isinstance(address, str):
                 listed = self.wanted.setdefault(doc, [])
@@ -77,6 +88,20 @@ class HeldValues:
                     listed.append(address)
                     added = True
         return added
+
+
+    def _merged(self, kind: Any, sources: Any) -> bool:
+        """The run ``sources`` as the ``kind`` format writes it (its ``merge_sources``, or as it
+        is), answered once: whether it was new."""
+        if not isinstance(kind, str) or not isinstance(sources, list):
+            return False
+        if any(m["kind"] == kind and m["sources"] == sources for m in self.merges):
+            return False
+        fmt = self.session.formats.get(kind)
+        merge = getattr(fmt, "merge_sources", None)
+        merged = [str(s) for s in merge(list(sources))] if merge is not None else list(sources)
+        self.merges.append({"kind": kind, "sources": list(sources), "merged": merged})
+        return True
 
 
 def held_values(toolbox: "Toolbox", session: "HostedSession", name: Any, arguments: Any) -> HeldValues | None:

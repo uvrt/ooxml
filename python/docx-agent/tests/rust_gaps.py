@@ -8,8 +8,4 @@ Must not: import pytest (a plain table).
 """
 
 #: The reason each test fails yet, by ``file::name[params]``.
-GAPS: dict[str, str] = {
-    "test_tables_from_data.py::test_a_table_from_another_documents_table_merges_its_sources":
-        "a format the Python host holds writes no merged sources yet (merge_sources through the values "
-        "channel: lane ph3-r138, R138b)",
-}
+GAPS: dict[str, str] = {}
