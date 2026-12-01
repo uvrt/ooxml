@@ -72,6 +72,9 @@ pub struct HostSettings {
     /// with its format's kind: inside a `batch` or `read_batch` an op naming one is refused
     /// with the way out "send it as its own call or in its own batch".
     pub format_tools: Vec<(String, String)>,
+    /// The application's asset catalogue (`docx_format(assets=...)`): the formats' search
+    /// tools are served, and their placing tools take an asset, only with one.
+    pub assets: Option<Arc<dyn ooxml_session::assets::AssetCatalogue>>,
 }
 
 impl Default for HostSettings {
@@ -93,6 +96,7 @@ impl Default for HostSettings {
             numbers: NumberRules::default(),
             own_tools: Vec::new(),
             format_tools: Vec::new(),
+            assets: None,
         }
     }
 }
@@ -117,7 +121,7 @@ impl Host {
     /// `own`.
     #[must_use]
     pub fn new(formats: Vec<Arc<dyn Format>>, settings: HostSettings, own: Arc<dyn SessionTools>) -> Host {
-        let catalogue = catalogue_of(&formats);
+        let catalogue = catalogue_of(&formats, settings.assets.is_some());
         Host {
             formats,
             catalogue,
@@ -172,8 +176,9 @@ impl Host {
 
 /// The catalogue of `formats`: the formats' tools in their order, with their host facts,
 /// and the host's own around them in today's order (`new_document` first; the session
-/// tools, `undo` and `read_batch` after).
-fn catalogue_of(formats: &[Arc<dyn Format>]) -> Catalogue {
+/// tools, `undo` and `read_batch` after); with the application's asset catalogue
+/// (`assets`), each format's search of it after the formats' tools.
+fn catalogue_of(formats: &[Arc<dyn Format>], assets: bool) -> Catalogue {
     let registry = Registry::of(formats);
     let facts: BTreeMap<String, HostFacts> = formats.iter().flat_map(|f| f.host_facts()).collect();
     let fact = |name: &str| facts.get(name).cloned().unwrap_or_default();
@@ -199,6 +204,9 @@ fn catalogue_of(formats: &[Arc<dyn Format>]) -> Catalogue {
             .filter(|kind| registry.get(&name, *kind).is_some())
             .collect();
         entries.push(entry);
+    }
+    for search in formats.iter().filter(|_| assets).filter_map(|f| f.asset_search()) {
+        entries.push(Entry::new(search.spec(), fact(search.name), Some(Own::FindAsset)));
     }
     for which in [Own::OpenDocument, Own::CloseDocument] {
         push_own(which, &mut entries);
@@ -266,6 +274,20 @@ pub struct HostSession {
 }
 
 impl HostSession {
+    /// The application's asset catalogue as the session's tools read it: its assets checked
+    /// against the session's limits and kept once per content beside its blobs; `None`:
+    /// the application configured none.
+    #[must_use]
+    pub fn assets(&self) -> Option<Arc<dyn ooxml_tools::assets::Assets>> {
+        let catalogue = Arc::clone(self.host.settings.assets.as_ref()?);
+        let assets = ooxml_session::assets::SessionAssets {
+            catalogue,
+            limits: self.host.settings.blobs,
+            kept: self.stores().blobs.kept().clone(),
+        };
+        Some(Arc::new(assets))
+    }
+
     /// The host.
     #[must_use]
     pub fn host(&self) -> &Host {

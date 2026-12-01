@@ -15,6 +15,7 @@ mod controls;
 mod drawings;
 mod drawings_args;
 mod drawings_picture;
+mod picture_source;
 mod edit_chart;
 mod edit_table;
 mod edit_table_args;
@@ -38,7 +39,10 @@ mod table_view;
 
 pub use controls::word_controls;
 pub use drawings::word_drawings;
-pub use drawings_args::{Against, ControlAction, ControlType, DrawingAction, WordControls, WordDrawings, Wrap, ZOrder};
+pub use drawings_args::{
+    drawings_with_assets, Against, ControlAction, ControlType, DrawingAction, WordControls, WordDrawings, Wrap, ZOrder,
+    FIND_ASSET,
+};
 pub use edit_table::word_edit_table;
 pub use edit_table_args::{CellArg, KeyPair, Loose, Position, Side, TableAction, WordEditTable};
 pub use format_table::{kept_together_said, word_format_table};

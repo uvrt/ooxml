@@ -38,6 +38,8 @@ pub enum Own {
     Batch,
     /// Reading calls, each answered as alone.
     ReadBatch,
+    /// Search the application's asset catalogue (a format's: `word_find_asset`).
+    FindAsset,
 }
 
 /// One tool of the catalogue.

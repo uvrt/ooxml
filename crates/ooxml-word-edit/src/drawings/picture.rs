@@ -8,8 +8,12 @@
 //! Tracked, the run is an insertion. And what a caller checks before: the picture's format
 //! and size ([`picture_size`]).
 //!
-//! Must not: write but through the sink; draw an SVG (its PNG fallback is a later step:
-//! the caller leaves an SVG to the host).
+//! An SVG picture ([`SvgOriginal`]) is stored as Word stores one it inserts (measured, Word
+//! for Mac; docx-agent's round 17 P6, M1): the blip is its PNG fallback, the SVG a part of its
+//! own (`word/media/imageN.svg`) behind an ordinary image relationship and the blip's SVG
+//! extension (`asvg:svgBlip`), the picture at the SVG's own size and named "Graphic N".
+//!
+//! Must not: write but through the sink; draw an SVG's fallback (the caller hands it in).
 
 use super::{emu, DrawingEdited, A, EMU};
 use crate::controls::{rewrite, InParagraph, Rewrite};
@@ -19,6 +23,7 @@ use crate::sink::{EditSink, TextWrite};
 use crate::work::scope_above;
 use crate::{EditError, Result, WordDoc};
 use ooxml_base::Limits;
+use ooxml_drawingml::svg_picture::{ASVG_NS, SVG_BLIP_EXT_URI};
 use ooxml_store::{Command, Txn};
 use ooxml_word_model::imagemeta::{pixels_and_density, states_density};
 use std::sync::Arc;
@@ -43,6 +48,17 @@ pub struct InsertPicture {
     pub alt_text: Option<String>,
     /// Untracked or tracked.
     pub policy: RevisionPolicy,
+    /// The SVG the picture is, where it is one: `image` is then its PNG fallback.
+    pub svg: Option<SvgOriginal>,
+}
+
+/// An SVG picture's original, beside its PNG fallback.
+#[derive(Debug, Clone)]
+pub struct SvgOriginal {
+    /// The SVG's bytes, stored as they are.
+    pub data: Arc<[u8]>,
+    /// Its own size in points (its pixels at 96 dpi).
+    pub size: (f64, f64),
 }
 
 /// A picture's extension and content type by its signature (docx-agent's `image_format`).
@@ -101,11 +117,16 @@ pub fn natural_size(data: &[u8]) -> Result<(f64, f64)> {
 /// As [`image_format`] and [`natural_size`].
 pub fn picture_size(data: &[u8], width: Option<f64>) -> Result<(f64, f64)> {
     image_format(data)?;
-    let natural = natural_size(data)?;
-    Ok(match width {
+    Ok(fitted(natural_size(data)?, width))
+}
+
+/// `natural` with `width`, the height keeping the aspect ratio (docx-agent's `_fit`).
+#[must_use]
+pub fn fitted(natural: (f64, f64), width: Option<f64>) -> (f64, f64) {
+    match width {
         Some(w) => (w, natural.1 * w / natural.0),
         None => natural,
-    })
+    }
 }
 
 /// `text` as an XML attribute's value, double-quoted (`xml.sax.saxutils.quoteattr`'s
@@ -132,6 +153,8 @@ fn quoted(text: &str) -> String {
 /// What the drawing's XML takes.
 struct Frame<'a> {
     rid: &'a str,
+    /// The SVG's relationship, for an SVG picture.
+    svg_rid: Option<&'a str>,
     number: u64,
     size: (f64, f64),
     anchor_id: &'a str,
@@ -186,12 +209,24 @@ impl InsertPicture {
     /// The `w:drawing` Word writes for an inline picture (docx-agent's `_drawing`).
     fn xml(&self, frame: &Frame<'_>) -> String {
         let (cx, cy) = (emu(frame.size.0), emu(frame.size.1));
-        let name = quoted(&format!("Picture {}", frame.number));
+        let label = if frame.svg_rid.is_some() { "Graphic" } else { "Picture" };
+        let name = quoted(&format!("{label} {}", frame.number));
+        let blip = match frame.svg_rid {
+            Some(svg) => {
+                let (uri, asvg) = (SVG_BLIP_EXT_URI, ASVG_NS);
+                format!(
+                    "<a:blip xmlns:r=\"{R}\" r:embed=\"{}\"><a:extLst><a:ext uri=\"{uri}\">\
+                     <asvg:svgBlip xmlns:asvg=\"{asvg}\" r:embed=\"{svg}\"/></a:ext></a:extLst></a:blip>",
+                    frame.rid
+                )
+            }
+            None => format!("<a:blip xmlns:r=\"{R}\" r:embed=\"{}\"/>", frame.rid),
+        };
         let descr = match self.alt_text.as_deref() {
             Some(alt) if !alt.is_empty() => format!(" descr={}", quoted(alt)),
             _ => String::new(),
         };
-        let (number, rid, a, e) = (frame.number, frame.rid, frame.anchor_id, frame.edit_id);
+        let (number, a, e) = (frame.number, frame.anchor_id, frame.edit_id);
         format!(
             "<w:drawing xmlns:w=\"{W}\"><wp:inline xmlns:wp=\"{WP}\" xmlns:wp14=\"{WP14}\" distT=\"0\" distB=\"0\" \
              distL=\"0\" distR=\"0\" wp14:anchorId=\"{a}\" wp14:editId=\"{e}\">\
@@ -201,15 +236,27 @@ impl InsertPicture {
              <a:graphic xmlns:a=\"{A}\"><a:graphicData uri=\"{PIC}\">\
              <pic:pic xmlns:pic=\"{PIC}\"><pic:nvPicPr><pic:cNvPr id=\"{number}\" name={name}{descr}/>\
              <pic:cNvPicPr><a:picLocks noChangeAspect=\"1\" noChangeArrowheads=\"1\"/></pic:cNvPicPr></pic:nvPicPr>\
-             <pic:blipFill><a:blip xmlns:r=\"{R}\" r:embed=\"{rid}\"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>\
+             <pic:blipFill>{blip}<a:stretch><a:fillRect/></a:stretch></pic:blipFill>\
              <pic:spPr bwMode=\"auto\"><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"{cx}\" cy=\"{cy}\"/></a:xfrm>\
              <a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></pic:spPr></pic:pic>\
              </a:graphicData></a:graphic></wp:inline></w:drawing>"
         )
     }
 
+    /// Its size in points: the SVG's own or the picture's natural one, or `width` keeping
+    /// the aspect ratio.
+    fn size(&self) -> Result<(f64, f64)> {
+        match &self.svg {
+            Some(svg) => {
+                image_format(&self.image)?;
+                Ok(fitted(svg.size, self.width))
+            }
+            None => picture_size(&self.image, self.width),
+        }
+    }
+
     fn edit(&self, sink: &mut EditSink<'_, '_>) -> Result<DrawingEdited> {
-        let size = picture_size(&self.image, self.width)?;
+        let size = self.size()?;
         let format = image_format(&self.image)?;
         let docx = sink.docx()?;
         let place = place(sink.doc(), &docx, &self.at)?;
@@ -218,8 +265,13 @@ impl InsertPicture {
         let rid = sink.media(&part, &self.image, format)?;
         let number = sink.draw_drawings(1)?.first().copied().unwrap_or(1);
         let ids = sink.draw(&format!("{part}\0picture"), 2)?;
+        let svg_rid = match &self.svg {
+            Some(svg) => Some(sink.svg_media(&part, &svg.data)?),
+            None => None,
+        };
         let frame = Frame {
             rid: &rid,
+            svg_rid: svg_rid.as_deref(),
             number,
             size,
             anchor_id: ids.first().map_or("", String::as_str),
@@ -272,7 +324,7 @@ impl Command<WordDoc> for InsertPicture {
     type Error = EditError;
 
     fn validate(&self, doc: &WordDoc) -> Result<()> {
-        picture_size(&self.image, self.width)?;
+        self.size()?;
         let docx = doc.docx()?;
         place(doc, &docx, &self.at).map(|_| ())
     }

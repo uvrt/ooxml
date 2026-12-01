@@ -67,6 +67,12 @@ pub trait Format: Send + Sync + 'static {
         Vec::new()
     }
 
+    /// Its tool that searches the application's asset catalogue, served where the host has
+    /// one (`word_find_asset`); none by default.
+    fn asset_search(&self) -> Option<crate::assets::AssetSearch> {
+        None
+    }
+
     /// `package` opened as a document of this kind.
     ///
     /// # Errors

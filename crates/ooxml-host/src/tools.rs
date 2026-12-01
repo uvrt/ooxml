@@ -4,7 +4,8 @@
 //! and the problems it opened with counted; a blob that is text, an image or no document
 //! refused with where it belongs), `new_document` (the kind's format makes the bytes, the
 //! session opens them), `close_document` (the datasets derived from it said) and `read_blob`
-//! (a text blob a page at a time, its lines and characters counted). `batch` waits for its
+//! (a text blob a page at a time, its lines and characters counted) and a format's search of
+//! the application's asset catalogue (`word_find_asset`). `batch` waits for its
 //! port (lane D2): refused as [`NotYet`] refuses it.
 //!
 //! Must not: know a format (each answers through [`ooxml_session::Format`] and
@@ -34,10 +35,22 @@ impl SessionTools for HostTools {
             Own::NewDocument => new_document(call),
             Own::CloseDocument => close_document(call),
             Own::ReadBlob => read_blob(call),
+            Own::FindAsset => find_asset(call),
             _ => return NotYet.run(call),
         };
         answered.unwrap_or_else(ToolResult::failed)
     }
+}
+
+/// A format's search of the application's asset catalogue (`word_find_asset`): its
+/// matches, best first.
+fn find_asset(call: &OwnCall<'_>) -> Result<ToolResult<Value>, ToolError> {
+    let Some(assets) = call.session.assets() else {
+        return Ok(NotYet.run(call));
+    };
+    let query = text(call, "query").unwrap_or_default();
+    let limit = call.arguments.get("limit").and_then(Value::as_i64);
+    ooxml_tools::assets::found(assets.as_ref(), query, limit).map(ToolResult::done)
 }
 
 /// The text argument `name` of the call, where it gives one.

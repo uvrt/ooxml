@@ -80,6 +80,12 @@ pub struct CallContext {
     /// The session's blobs as the host keeps them (an inserted picture's bytes), for a tool
     /// that reads one; `None`: such a call is refused as not supported, with the way out.
     pub blobs: Option<Arc<dyn ooxml_tools::blobs::Blobs>>,
+    /// The application's asset catalogue as the session's tools read it (`word_drawings`'
+    /// `asset`); `None`: none configured.
+    pub assets: Option<Arc<dyn ooxml_tools::assets::Assets>>,
+    /// The bytes the session keeps once per content beside its blobs (an SVG's drawn
+    /// fallback); `None`: none kept.
+    pub kept: Option<Arc<dyn ooxml_tools::blobs::Kept>>,
     /// The values the host resolved for the call before it ran: those it wrote into the
     /// call's arguments for references (`{{d:...}}`), and the rows of the sources the call
     /// names (or its refusals of them); empty: none.

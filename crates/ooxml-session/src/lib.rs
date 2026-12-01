@@ -26,6 +26,7 @@
 
 pub mod batch;
 mod batch_run;
+pub mod assets;
 pub mod blobs;
 mod changes;
 pub use changes::changed as changed_parts;

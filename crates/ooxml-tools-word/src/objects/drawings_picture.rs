@@ -1,17 +1,18 @@
 //! Owns: `word_drawings insert_picture` (docx-agent's `word_drawings` and `_insert_picture`):
-//! the picture's bytes from the session's blob, checked as docx-agent checks the call
-//! (an image blob, alt text, a float only with wrap, a width alone), a paragraph of its own
-//! for `after:`/`before:` a block (aligned when the picture stays in the line), the picture
-//! inserted in the line and floated when `wrap` is given, and the reply (its id and size,
-//! the paragraph made). An SVG (its PNG fallback is drawn by a later step), a tint and a
-//! name given with `ref` are left to the host, as is a call when the host hands over no
-//! blobs.
+//! the picture's bytes from the session's blob or the application's catalogue
+//! ([`super::picture_source`]), checked as docx-agent checks the call (an image blob or an
+//! asset, alt text, a float only with wrap, a width alone, an SVG read safely), a paragraph
+//! of its own for `after:`/`before:` a block (aligned when the picture stays in the line),
+//! the picture inserted in the line -- an SVG with its PNG fallback -- and floated when
+//! `wrap` is given, `ref` naming it, and the reply (its id and size, the paragraph made). A
+//! tint (`color` on an SVG) is not supported yet; a call when the host hands over no blobs
+//! is left to the host.
 //!
 //! Must not: change the document but through one transaction of its commands, or change it
 //! at all before every check the call can fail on has passed.
 
 use super::drawings_args::{WordDrawings, Wrap};
-use crate::blobs::blob;
+use super::picture_source::{source, Source};
 use crate::planned::run_planned;
 use crate::review::{edit_refusal, needed, Editing};
 use crate::structure::common::{outcome, policy, refused, Outcome};
@@ -20,8 +21,8 @@ use ooxml_store::{Command, Txn};
 use ooxml_tools::{ArgEnum, Refusal, ToolError, ToolResult, TryCall, WayOut};
 use ooxml_word_edit::units::emu;
 use ooxml_word_edit::{
-    picture_size, written_size, DrawingValues, EditError, FloatDrawing, FormatEdit, FormatPlan, InsertParagraph,
-    InsertPicture, Property, RevisionPolicy, Setting, Value as SettingValue, WordDoc,
+    fitted, picture_size, written_size, DrawingValues, EditError, FloatDrawing, FormatEdit, FormatPlan, InsertParagraph,
+    InsertPicture, Property, RevisionPolicy, Setting, SvgOriginal, Value as SettingValue, WordDoc,
 };
 use serde_json::{json, Value};
 
@@ -31,21 +32,6 @@ fn not_supported(what: &str, retry: &TryCall) -> ToolError {
 
 fn invalid(message: &str, field: &str, way_out: WayOut) -> ToolError {
     ToolError::refusal(Refusal::InvalidArguments, message.to_owned(), way_out).at(field)
-}
-
-/// Whether `data` is meant as an SVG (ooxml-edit's `looks_like_svg`): markup with an
-/// `<svg` tag in its first 4 KiB.
-fn looks_like_svg(data: &[u8]) -> bool {
-    let head = data.get(..4096).unwrap_or(data);
-    let start = head
-        .iter()
-        .position(|b| !matches!(b, 0xEF | 0xBB | 0xBF | b' ' | b'\t' | b'\r' | b'\n'))
-        .unwrap_or(head.len());
-    let head = head.get(start..).unwrap_or_default();
-    head.starts_with(b"<")
-        && head.windows(5).any(|w| {
-            w.starts_with(b"<svg") && matches!(w.get(4), Some(b' ' | b'\t' | b'\n' | b'\r' | b'\x0c' | b'>' | b'/'))
-        })
 }
 
 /// A paragraph of the picture's own beside a block (`after:`/`before:` with no `find`).
@@ -81,24 +67,6 @@ fn floating(args: &WordDrawings, align_taken: bool, list: &TryCall) -> Result<Op
     }))
 }
 
-/// The bytes of the image blob `image` names, refused when it is not an image.
-fn image_bytes(
-    args: &WordDrawings,
-    editing: &Editing<'_>,
-    list: &TryCall,
-) -> Result<Option<std::sync::Arc<[u8]>>, ToolError> {
-    let Some(blobs) = editing.blobs else { return Ok(None) };
-    let Some(handle) = args.image.as_deref() else {
-        return Err(needed("image", "", list.clone()));
-    };
-    let found = blob(blobs, handle, list)?;
-    if !found.mime.starts_with("image/") {
-        let message = format!("{handle} is {}, not an image", found.mime);
-        return Err(invalid(&message, "image", WayOut::call(list.clone())));
-    }
-    Ok(Some(found.data))
-}
-
 /// A call checked as docx-agent checks it: what it makes.
 struct Plan {
     /// The paragraph of the picture's own.
@@ -108,6 +76,8 @@ struct Plan {
     /// The position, without a paragraph of its own.
     at: Option<String>,
     data: std::sync::Arc<[u8]>,
+    /// The SVG the picture is, where it is one (`data` its fallback).
+    svg: Option<SvgOriginal>,
     alt_text: String,
     float: Option<DrawingValues>,
     size: (f64, f64),
@@ -120,12 +90,10 @@ fn checked(
     args: &WordDrawings,
     editing: &Editing<'_>,
     list: &TryCall,
+    source: &Result<Option<Source>, ToolError>,
     tx: &mut Txn<'_, WordDoc>,
 ) -> Result<Plan, ToolError> {
     let not_supported_blobs = || not_supported("word_drawings insert_picture without the session's blobs", list);
-    if args.reference.is_some() {
-        return Err(not_supported("word_drawings ref", list));
-    }
     let own = own_paragraph(args);
     let paragraph = own.as_ref().map(|(after, block)| InsertParagraph {
         anchor: block.clone(),
@@ -141,12 +109,14 @@ fn checked(
         }
     }
     let align_taken = own.is_some() && args.wrap.is_none() && args.align.is_some();
-    let Some(data) = image_bytes(args, editing, list)? else {
+    let Some(source) = source.clone()? else {
         return Err(not_supported_blobs());
     };
     let alt_text = args
         .alt_text
         .clone()
+        .filter(|a| !a.is_empty() || source.alt_text.is_none())
+        .or(source.alt_text)
         .ok_or_else(|| needed("alt_text", " for a picture", list.clone()))?;
     let float = floating(args, align_taken, list)?;
     if args.height.is_some() {
@@ -157,42 +127,58 @@ fn checked(
         Some(_) => None,
         None => Some(super::drawings::position(args, tx, list)?),
     };
-    let svg = looks_like_svg(&data);
-    if args.color.is_some() && !svg {
+    if args.color.is_some() && !source.is_svg {
         let message = "only an SVG picture can be tinted: this one is a bitmap; leave color out, or give an SVG";
         return Err(invalid(message, "color", WayOut::call(list.clone())));
     }
-    if svg {
-        return Err(not_supported("word_drawings insert_picture of an SVG", list));
+    if args.color.is_some() {
+        return Err(untinted(editing, list));
     }
-    let size = picture_size(&data, args.width).map_err(|error| edit_refusal(error, "", list.clone()))?;
+    let svg = source.svg.transpose()?;
+    let data = source.data;
+    let size = match &svg {
+        Some(svg) => fitted(svg.size, args.width),
+        None => picture_size(&data, args.width).map_err(|error| edit_refusal(error, "", list.clone()))?,
+    };
     Ok(Plan {
         paragraph,
         align_taken,
         at,
         data,
+        svg,
         alt_text,
         float,
         size,
     })
 }
 
-/// `insert_picture`: every check first, then the paragraph of its own (aligned), the
-/// picture, its float -- one transaction, so one step, and nothing changed where a later
-/// part refuses.
+/// A tinted SVG, not supported yet: the same call without `color` is the way out (the call
+/// as the host took it; listing the drawings where the host hands over no arguments).
+fn untinted(editing: &Editing<'_>, list: &TryCall) -> ToolError {
+    let mut call = list.clone();
+    if let Some(arguments) = editing.arguments {
+        call.arguments = arguments.clone();
+        call.arguments.remove("color");
+    }
+    ToolError::not_supported("word_drawings insert_picture color (a tinted SVG)", WayOut::call(call)).at("color")
+}
+
+/// `insert_picture`: the picture's bytes read first, then every check, then the paragraph
+/// of its own (aligned), the picture, its float -- one transaction, so one step, and
+/// nothing changed where a later part refuses.
 pub(super) fn insert_picture(
     args: &WordDrawings,
     editing: &Editing<'_>,
     list: &TryCall,
 ) -> Result<ToolResult<Value>, ToolError> {
-    Ok(match run_planned(editing, picture_plan(args, editing, list))? {
+    let source = source(args, editing, list);
+    Ok(match run_planned(editing, picture_plan(args, editing, list, &source))? {
         Ok(done) => {
             let ((edits, data), ()) = done.out;
-            let summary = format!(
-                "Inserted picture {}",
-                data.get("id").and_then(Value::as_str).unwrap_or("")
-            );
-            outcome(&edits, summary, Some(data))
+            let id = data.get("id").and_then(Value::as_str).unwrap_or("").to_owned();
+            let mut result = outcome(&edits, format!("Inserted picture {id}"), Some(data));
+            super::drawings::name_drawing(&mut result, args, &id);
+            result
         }
         Err(error) => refused(error, list.clone()),
     })
@@ -200,13 +186,14 @@ pub(super) fn insert_picture(
 
 /// `insert_picture`'s plan, made in the edit's transaction ([`crate::planned`]): the call
 /// checked there, and its commands.
-pub(crate) fn picture_plan<'a>(
+fn picture_plan<'a>(
     args: &'a WordDrawings,
     editing: &'a Editing<'a>,
     list: &'a TryCall,
+    source: &'a Result<Option<Source>, ToolError>,
 ) -> impl Fn(&mut Txn<'_, WordDoc>) -> Result<(Picture<'a>, ()), ToolError> + 'a {
     move |tx| {
-        let plan = checked(args, editing, list, tx)?;
+        let plan = checked(args, editing, list, source, tx)?;
         let command = Picture {
             args,
             plan,
@@ -261,6 +248,7 @@ impl Command<WordDoc> for Picture<'_> {
             width: self.args.width,
             alt_text: Some(plan.alt_text.clone()),
             policy: self.policy.clone(),
+            svg: plan.svg.clone(),
         };
         let inserted = step(tx, &command)?;
         let id = inserted.id.clone();
@@ -395,6 +383,7 @@ mod tests {
             align_taken: false,
             at: None,
             data: Arc::from(data),
+            svg: None,
             alt_text: "x".to_owned(),
             float: Some(DrawingValues {
                 wrap: Some("square".to_owned()),

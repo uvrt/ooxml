@@ -44,7 +44,7 @@ mod word_inspect;
 mod word_read;
 mod written;
 
-pub use blobs::{Blob, BlobList, Blobs};
+pub use blobs::{Blob, BlobList, Blobs, PictureInputs};
 pub use check::*;
 pub use describe::{describe, summary, Describe, DESCRIBED, NOT_DESCRIBED};
 pub use document::*;

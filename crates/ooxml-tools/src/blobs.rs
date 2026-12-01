@@ -1,7 +1,9 @@
 //! Owns: the inputs a host registered for its session as a tool reads them ([`Blob`]: its
 //! handle, name, media type and bytes; [`Blobs`]: a blob by its handle and the handles there
 //! are), format-neutral: the session's store stands behind [`Blobs`], and a tool of any
-//! format reads it.
+//! format reads it; and what the session keeps once per content beside them ([`Kept`]: a
+//! fetched asset's bytes, an SVG's drawn fallback), which a tool asks for by a digest of what
+//! the bytes were made from.
 //!
 //! Must not: keep or check blobs (the session's store does, when they are registered), or
 //! decode them.
@@ -42,6 +44,17 @@ pub trait Blobs: Send + Sync {
 
     /// Every blob's handle and name, in the order they were registered.
     fn listed(&self) -> Vec<(String, String)>;
+}
+
+/// Bytes the session keeps once per content: never a handle a tool lists, counted against
+/// the session's total of blobs and let go first when room is needed.
+pub trait Kept: Send + Sync {
+    /// The bytes kept under `key` (a SHA-256 of what they were made from), if they are.
+    fn get(&self, key: &[u8; 32]) -> Option<Arc<[u8]>>;
+
+    /// Keep `data` under `key` where there is room: the bytes kept under it (`data`, or the
+    /// equal bytes kept before).
+    fn keep(&self, key: [u8; 32], data: Arc<[u8]>) -> Arc<[u8]>;
 }
 
 /// Blobs held in a list (a host's or a test's).

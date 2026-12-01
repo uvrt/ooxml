@@ -13,8 +13,12 @@ use serde_json::json;
 fn the_unregistered_definitions_are_the_golden_exports() {
     // a tool the session registers is held to its golden export there (ooxml-session's
     // tests/integration/registry.rs)
+    // word_drawings as a toolbox without an asset catalogue defines it (the session's
+    // registry gives it so)
+    let mut drawings = WordDrawings::spec();
+    ooxml_tools_word::drawings_with_assets(&mut drawings, false);
     for (spec, golden) in [
-        (WordDrawings::spec(), include_str!("../golden/word_drawings.json")),
+        (drawings, include_str!("../golden/word_drawings.json")),
         (WordControls::spec(), include_str!("../golden/word_controls.json")),
     ] {
         assert!(spec.problems().is_empty(), "{}: {:?}", spec.name, spec.problems());

@@ -91,7 +91,7 @@ def rust_host(settings: str | None = None, *, pages: Any = None, **format_settin
     """A Rust host (the core's ``Host``) for a format's :attr:`~.session.DocumentFormat.host`
     ``make``: ``settings`` as JSON text (:func:`_settings`' form; ``None``: the defaults),
     its documents laid out with ``pages`` (a ``PageSetup`` the format's renderer made), and the
-    format's own settings by name (Word's ``min_text_size``, ``typography``)."""
+    format's own settings by name (Word's ``min_text_size``, ``typography``, ``assets``)."""
     import ooxml_core
 
     if settings is None:
@@ -99,12 +99,14 @@ def rust_host(settings: str | None = None, *, pages: Any = None, **format_settin
     return ooxml_core.Host(settings, pages=pages, **format_settings)
 
 
-def tool_specs(kind: str) -> list[dict[str, Any]]:
+def tool_specs(kind: str, *, assets: bool = False) -> list[dict[str, Any]]:
     """The Rust host's tool definitions for documents of ``kind`` (each a tool's exported spec,
-    which a format library makes its :class:`~.registry.Tool` definitions from)."""
+    which a format library makes its :class:`~.registry.Tool` definitions from); with an
+    application's asset catalogue where ``assets`` (the placing tool's ``asset``, and the
+    catalogue's search tool last)."""
     import ooxml_core
 
-    return json.loads(ooxml_core.tool_specs(kind))
+    return json.loads(ooxml_core.tool_specs(kind, assets=assets))
 
 
 def host_tools() -> tuple[str, ...]:

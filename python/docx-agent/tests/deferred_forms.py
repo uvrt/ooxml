@@ -23,14 +23,12 @@ DEFERRED: dict[str, str] = {
         "word_insert_markdown like",
     "test_table_regions_r58.py::test_like_takes_a_table_and_paragraphs_together":
         "word_insert_markdown like",
-    "test_icons_minsizes.py::test_an_svg_picture_is_stored_as_word_stores_one":
-        "word_drawings insert_picture of an SVG",
     "test_icons_minsizes.py::test_a_tint_is_a_theme_colour_with_its_class_or_a_hex_colour":
-        "word_drawings insert_picture of an SVG",
+        "word_drawings insert_picture color (a tinted SVG)",
     "test_icons_minsizes.py::test_what_cannot_be_tinted_or_read_is_refused":
-        "word_drawings insert_picture of an SVG",
+        "word_drawings insert_picture color (a tinted SVG)",
     "test_icons_minsizes.py::test_an_icon_in_a_cell_tinted_and_floating":
-        "word_drawings insert_picture of an SVG",
+        "word_drawings insert_picture color (a tinted SVG)",
     "test_icons_minsizes.py::test_writers_and_check_report_text_below_its_kinds_minimum":
         "check: min_text_size by kind",
     "test_retired_ids.py::test_a_deleted_drawing_s_number_is_not_given_to_the_next":
@@ -83,8 +81,6 @@ DEFERRED: dict[str, str] = {
         "word_changes accept moving the document's only table record (its item is made again)",
     "test_outline.py::test_the_tools_take_a_heading_range":
         "word_delete a heading without its end",
-    "test_tools_word.py::test_picture_from_a_blob_floating_and_drawings":
-        "word_drawings ref",
     "test_original_loss_r57.py::test_an_old_describing_comment_is_kept_and_its_refusal_names_the_way_out[delete_column-2]":
         "word_edit_table delete_column of a column holding a note or comment reference",
     "test_original_loss_r57.py::test_an_old_describing_comment_is_kept_and_its_refusal_names_the_way_out[delete_row-0]":

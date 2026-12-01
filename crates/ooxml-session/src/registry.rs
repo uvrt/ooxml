@@ -74,6 +74,21 @@ impl Registry {
         self.tools.push(Entry { tool, kind });
     }
 
+    /// The tool `name` serving `kind` with its definition changed by `change` (a format's
+    /// settings: `word_drawings`' `asset` only where the application has a catalogue); its
+    /// handler is the same. Nothing where no such tool is registered.
+    pub fn respecify(&mut self, kind: DocKind, name: &str, change: impl FnOnce(&mut ToolSpec)) {
+        let Some(entry) = self.tools.iter_mut().find(|e| e.kind == kind && e.tool.spec().name == name) else {
+            return;
+        };
+        let mut spec = entry.tool.spec().clone();
+        change(&mut spec);
+        entry.tool = Arc::new(Respecified {
+            tool: Arc::clone(&entry.tool),
+            spec,
+        });
+    }
+
     /// Where a format's tools register, each serving `kind`.
     pub fn registrar(&mut self, kind: DocKind) -> KindRegistrar<'_> {
         KindRegistrar { registry: self, kind }
@@ -139,6 +154,22 @@ impl Registry {
             out.extend(self.own().map(|spec| spec.export(Some(&served))));
         }
         out
+    }
+}
+
+/// A tool with its definition changed ([`Registry::respecify`]).
+struct Respecified {
+    tool: Arc<dyn Tool>,
+    spec: ToolSpec,
+}
+
+impl Tool for Respecified {
+    fn spec(&self) -> &ToolSpec {
+        &self.spec
+    }
+
+    fn run(&self, arguments: &serde_json::Map<String, Value>, env: &mut ooxml_tools::CallEnv<'_>) -> ooxml_tools::ToolResult<Value> {
+        self.tool.run(arguments, env)
     }
 }
 

@@ -68,6 +68,10 @@ pub struct WordFormat {
     /// The text calls write is written as given, none of the spacing its language wants
     /// (docx-agent's `docx_format(typography=False)`); `false`: spaced by its language.
     pub as_given: bool,
+    /// The application configured an asset catalogue (`docx_format(assets=...)`, the host's
+    /// [`ooxml_session::assets::AssetCatalogue`]): `word_find_asset` is served and
+    /// `word_drawings` takes `asset`; `false`: neither.
+    pub assets: bool,
 }
 
 impl Format for WordFormat {
@@ -77,6 +81,18 @@ impl Format for WordFormat {
 
     fn register(&self, tools: &mut Registry) {
         ooxml_tools_word::register(&mut tools.registrar(self.kind()));
+        let assets = self.assets;
+        tools.respecify(self.kind(), "word_drawings", |spec| {
+            ooxml_tools_word::drawings_with_assets(spec, assets);
+        });
+    }
+
+    fn asset_search(&self) -> Option<ooxml_session::assets::AssetSearch> {
+        self.assets.then_some(ooxml_session::assets::AssetSearch {
+            name: ooxml_tools_word::FIND_ASSET,
+            group: "word_objects",
+            places_with: "word_drawings insert_picture asset",
+        })
     }
 
     fn host_facts(&self) -> Vec<(String, ooxml_tools::roles::HostFacts)> {
@@ -88,7 +104,10 @@ impl Format for WordFormat {
     }
 
     fn withdrawn(&self) -> Vec<(String, String)> {
-        pairs(&ooxml_tools_word::WITHDRAWN)
+        // the catalogue's search is served where the application configured one
+        let mut out = pairs(&ooxml_tools_word::WITHDRAWN);
+        out.retain(|(name, _)| !self.assets || name != ooxml_tools_word::FIND_ASSET);
+        out
     }
 
     fn open(&self, package: Package, env: &OpenEnv<'_>) -> Result<Arc<dyn FormatDoc>, SessionError> {
@@ -231,6 +250,13 @@ pub struct Word {
 }
 
 impl Word {
+    /// The raster a call draws with: the host's, else the session's pages'.
+    fn raster<'a>(&'a self, host: &'a WordHost) -> Option<&'a ooxml_tools_word::PageRaster> {
+        host.raster
+            .as_deref()
+            .or_else(|| self.default_pages.as_ref().and_then(|p| p.raster.as_deref()))
+    }
+
     /// `package` opened as a Word document: read, its ids (with those it had before it was
     /// saved, `earlier`) and the problems it opened with found, its caches within the
     /// context's budget.
@@ -460,6 +486,7 @@ impl FormatDoc for Word {
             rows_written: self.rows_written.attempt(),
             made_by: self.made_by.attempt(),
         });
+        let raster = self.raster(host);
         let call = Call {
             doc: run.doc,
             name: run.named,
@@ -474,12 +501,10 @@ impl FormatDoc for Word {
             made: &made,
             layout: layout.as_deref(),
             layout_limit: layout_cancel.as_ref().map(limit),
-            raster: host
-                .raster
-                .as_deref()
-                .or_else(|| self.default_pages.as_ref().and_then(|p| p.raster.as_deref())),
+            raster,
             image_budgets: &run.context.image_budgets,
             blobs: run.context.blobs.as_deref(),
+            pictures: crate::call::pictures(run, raster),
             written: &run.context.values.written,
             others: run.others,
             tables: host.tables.as_deref(),

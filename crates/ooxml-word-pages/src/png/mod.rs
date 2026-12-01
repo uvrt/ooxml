@@ -61,6 +61,12 @@ impl std::fmt::Debug for PageRaster {
 }
 
 impl PageRaster {
+    /// The faces it draws with (an SVG picture's fallback is drawn with them too).
+    #[must_use]
+    pub fn fonts(&self) -> &FontSet {
+        &self.fonts
+    }
+
     /// The faces resvg-py is handed: `system` (the system's fonts, read once by the caller,
     /// or none), then `files`, then `folders`; `sans_serif` the face the generic family
     /// names (the platform's default where `None`). `store` reads the handed files for the

@@ -43,6 +43,7 @@
 //! ```
 #![forbid(unsafe_code)]
 
+pub mod assets;
 pub mod blobs;
 mod changed_meanwhile;
 mod check;
