@@ -262,6 +262,10 @@ fn resolve_within(root: &Element, path: &str, ids: Option<&PartIds>) -> Option<V
                         let (base, mut at): (&Element, Vec<u32>) =
                             members(node).map_or((node, Vec::new()), |(g, at)| (&**g, at));
                         let container = ids.filter(|ids| at.is_empty() && place == ids.container());
+                        // By local name, whatever the namespace, and not by the step's prefix: the
+                        // readers' `Steps` write `w:` for every element they count,
+                        // `mc:AlternateContent` included, and the path format is public (main's
+                        // ruling, PJ3: no format change).
                         let j = match container {
                             Some(ids) => u32::try_from(ids.container_child(step.name, k + 1)?).ok()?,
                             None => named(base, step.name).nth(k)?,
