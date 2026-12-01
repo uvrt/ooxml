@@ -24,8 +24,6 @@ use ooxml_xml::Element;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-/// VML (`v:`).
-const VML: Ns = Ns::only("urn:schemas-microsoft-com:vml");
 /// Word's VML additions (`w10:`): a shape's wrapping.
 const W10: Ns = Ns::only("urn:schemas-microsoft-com:office:word");
 const SHAPES: &[&str] = &[
@@ -134,7 +132,7 @@ pub fn vml_shape(node: &Element) -> Option<(&Element, String)> {
         let l = element.name().local();
         let count = counts.entry(l).or_insert(0);
         *count += 1;
-        if VML.holds(element.name().namespace()) && SHAPES.contains(&l) {
+        if Ns::VML.holds(element.name().namespace()) && SHAPES.contains(&l) {
             return Some((element, format!("v:{l}[{count}]")));
         }
     }
@@ -144,7 +142,7 @@ pub fn vml_shape(node: &Element) -> Option<(&Element, String)> {
 /// The DrawingML preset a VML shape draws as (`v:rect`, `v:roundrect`, `v:oval`, or the
 /// shape type Word writes for one), `None` for another.
 pub fn preset_of(shape: &Element) -> Option<&'static str> {
-    if VML.holds(shape.name().namespace()) {
+    if Ns::VML.holds(shape.name().namespace()) {
         match shape.name().local() {
             "rect" => return Some("rect"),
             "roundrect" => return Some("roundRect"),
@@ -162,7 +160,7 @@ pub fn preset_of(shape: &Element) -> Option<&'static str> {
 
 impl Reader<'_> {
     fn vml_shape_graphic(&self, shape: &Element, path: &str, base: Graphic, fields: &mut Fields) -> Graphic {
-        let boxed = child_in(shape, VML, "textbox");
+        let boxed = child_in(shape, Ns::VML, "textbox");
         let Some(content) = boxed.and_then(text_box_content) else {
             return Graphic {
                 kind: text("shape"),
@@ -204,7 +202,7 @@ impl Reader<'_> {
             source: Some(holder.clone()),
             ..Graphic::default()
         };
-        if let Some(image) = child_in(shape, VML, "imagedata") {
+        if let Some(image) = child_in(shape, Ns::VML, "imagedata") {
             let id = attr_in(image, Some(Ns::R), "id")
                 .filter(|i| !i.is_empty())
                 .or_else(|| attr_in(image, None, "id"));
@@ -218,7 +216,7 @@ impl Reader<'_> {
             }
         }
         let textpath =
-            child_in(shape, VML, "textpath").filter(|t| attr_in(t, None, "string").is_some_and(|s| !s.is_empty()));
+            child_in(shape, Ns::VML, "textpath").filter(|t| attr_in(t, None, "string").is_some_and(|s| !s.is_empty()));
         if preset_of(shape).is_some() && textpath.is_none() {
             return self.vml_shape_graphic(shape, path, base, fields);
         }

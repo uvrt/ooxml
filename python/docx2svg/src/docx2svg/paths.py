@@ -3,7 +3,7 @@
 Every element the SVG draws from the document carries ``data-docx-path``, and the layout's
 lines, spans, rules and drawings (``ooxml_core.LaidPages.page``) carry the same string.  A
 path is a chain of steps from its part's root, counted as the Word model counts them when it
-reads the part (``ooxml_word_model::read::paths``), so that :func:`resolve_path` finds the
+reads the part (``ooxml_word_model::docx::names::paths``), so that :func:`resolve_path` finds the
 element again in any ElementTree-compatible tree of the same part -- the standard
 library's, or lxml's -- and a caller that edits the document can find what was drawn:
 
