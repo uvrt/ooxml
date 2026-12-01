@@ -305,6 +305,59 @@ def test_a_table_from_another_documents_table_merges_its_sources(toolbox, sessio
                                     "sources": ["G!E2:E4"]}
 
 
+class _Counting:
+    """The Rust host's session with its calls counted (what the facade makes of one call)."""
+
+    def __init__(self, inner) -> None:
+        self.inner, self.calls = inner, 0
+
+    def call(self, *args, **kwargs):
+        self.calls += 1
+        return self.inner.call(*args, **kwargs)
+
+    def __getattr__(self, name):
+        return getattr(self.inner, name)
+
+
+def test_the_merges_are_answered_at_once_the_call_made_again_once(toolbox, session):
+    # R138b: every column's run asked in one call, answered together, the call made once more
+    counting = session.rust = _Counting(session.rust)
+    data = ok(insert(toolbox, session, **{"from": "t:checks",
+                                          "from_columns": ["check", "rating", "note"]})).data
+    assert [c["sources"] for c in data["from"]["columns"]] == [["G!A2:A4"], ["G!B2:B4"], ["G!E2:E4"]]
+    assert counting.calls == 2
+    # answered for the call alone: the next call asks again
+    ok(insert(toolbox, session, **{"from": "t:checks", "from_columns": ["check"]}))
+    assert counting.calls == 4
+
+
+def test_a_sync_keeps_its_rows_sources_merged_in_the_tables_order(toolbox, session):
+    # the table's rows in another order than the source's: the record says each run as the
+    # format merges it, in the table's order
+    made = ok(insert(toolbox, session, markdown="| check | rating |\n|---|---|\n| Gamma | 0 |\n"
+                                                "| Alpha | 0 |\n| Beta | 0 |\n")).data["blocks"][0]
+    ok(call(toolbox, session, "word_edit_table", doc="d1", table=made, action="sync", **{"from": "t:checks"},
+            key="check", from_columns=["check", "rating"]))
+    table = next(iter(session.provenance("d1")))
+    record = session.provenance("d1")[table]
+    assert [c["sources"] for c in record["columns"]] == [["G!A4", "G!A2:A3"], ["G!B4", "G!B2:B3"]]
+
+
+@tool("ds_sum", "Keep a made-up total of the grid's ratings.", {}, documents=())
+def ds_sum(call):
+    call.define_dataset("sum", Dataset(("total",), [(8.75,)], sources=[[("G!B2", "G!B3", "G!B4")]]),
+                        source="d2")
+    return Result(summary="Kept d:sum")
+
+
+def test_a_reference_to_a_value_from_a_workbook_says_its_sources_merged():
+    with Toolbox([*TOOLS, ds_put, ds_sum], formats=[FORMAT, GRID], groups=GROUPS, workers=0) as box:
+        session = _session(box)
+        ok(call(box, session, "ds_sum"))
+        data = ok(insert(box, session, markdown="The total is {{d:sum/#1/total}}.")).data
+        assert data["facts"][0]["sources"] == ["G!B2:B4"]
+
+
 def test_a_row_range_of_a_source_is_a_table_whose_header_repeats(toolbox, session):
     data = ok(insert(toolbox, session, **{"from": "d:scores/#2:",
                                           "from_columns": ["check", "rating"]})).data

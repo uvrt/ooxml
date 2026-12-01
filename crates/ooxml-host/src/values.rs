@@ -20,10 +20,10 @@ use crate::session::HostSession;
 use ooxml_session::datasets::{CallDatasets, DatasetStore};
 use ooxml_session::elsewhere::answering;
 use ooxml_session::facts::{expand_arguments, known_prefixes, one_value, qualify_text, walk_texts, FactEnv};
-use ooxml_session::sources::{offered, CallSources, FormatMerge, FormatOpen, FormatSources, SourceHost};
+use ooxml_session::sources::{offered, CallSources, FormatMerge, FormatOpen, FormatSources, MergesHeld, SourceHost};
 use ooxml_session::{AnyVersion, CallContext, DocId, Format, FormatDoc};
 use ooxml_tools::datasets::{dataset_id, row_range, DATASET_PREFIX};
-use ooxml_tools::sources::qualify;
+use ooxml_tools::sources::{merges_not_handed, qualify};
 use ooxml_tools::sources::{SourceRefused, SourceRows};
 use ooxml_tools::written::{CallValues, HeldTable, OneValue, Written};
 use ooxml_tools::{ErrorCode, Holding, Refusal, ToolError, TryCall, WayOut};
@@ -116,7 +116,8 @@ impl HostSession {
             });
         }
         let opens = self.opens(given);
-        let host = sources_of(&self.host.formats, &opens, retry);
+        let merges = MergesHeld::of(given);
+        let host = sources_of(&self.host.formats, &opens, retry).with_merges(merges.clone());
         // (the session's datasets as they stand: read without the stores' lock held)
         let store: DatasetStore = self.stores().datasets.clone();
         let heads = |d: &str| opens.iter().find(|o| o.handle == d).map(|o| o.at.number());
@@ -175,10 +176,10 @@ impl HostSession {
         };
         let (arguments, mut values) =
             read_values(&call, &env, &store, qualified, &paths).map_err(|e| Refused::after(e, &held))?;
+        let merge = Some(merge_for(&call, &values, &self.host.formats, merges, &held)?);
         if opens.len() > 1 {
             values.tables = held_tables(&host, &store, retry);
         }
-        let merge = Some(Arc::new(call.merge_of(&values.sources.rows, self.host.formats.clone())));
         Ok(WithValues {
             arguments,
             values,
@@ -197,7 +198,7 @@ impl HostSession {
         read: impl FnOnce(&dyn Fn(&str) -> Result<String, String>) -> R,
     ) -> R {
         let opens = self.opens(given);
-        let host = sources_of(&self.host.formats, &opens, retry);
+        let host = sources_of(&self.host.formats, &opens, retry).with_merges(MergesHeld::of(given));
         let store: DatasetStore = self.stores().datasets.clone();
         let heads = |d: &str| opens.iter().find(|o| o.handle == d).map(|o| o.at.number());
         let held: Vec<String> = opens.iter().map(|o| o.handle.clone()).collect();
@@ -428,6 +429,22 @@ fn sources_of<'a>(formats: &'a [Arc<dyn Format>], opens: &'a [Open], retry: &Try
         })
         .collect();
     FormatSources::new(formats, docs, retry)
+}
+
+/// How the call's tools write a run of its sources' addresses ([`CallSources::merge_of`]);
+/// refused where a reference asked a run of the application's own host's format that it did
+/// not answer (it answers it and makes the call again: nothing changed).
+fn merge_for(
+    call: &CallSources<'_>,
+    values: &CallValues,
+    formats: &[Arc<dyn Format>],
+    merges: MergesHeld,
+    held: &[String],
+) -> Result<Arc<FormatMerge>, Refused> {
+    if !merges.missed.merges_noted().is_empty() {
+        return Err(Refused::after(merges_not_handed(), held));
+    }
+    Ok(Arc::new(call.merge_of(&values.sources.rows, formats.to_vec(), merges)))
 }
 
 /// The address prefixes the formats resolve to rows.

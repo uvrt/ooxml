@@ -46,6 +46,11 @@ pub(super) fn table_from(
     let cells = block.lines(retry)?;
     let (height, width) = block.size();
     let provenance = block.provenance(0, editing.others.merge());
+    // a run of sources the application's own host's format writes, not answered yet: it
+    // answers them all (every column's at once) and makes the call again
+    if editing.others.merge().unanswered() {
+        return Err(ooxml_tools::sources::merges_not_handed());
+    }
     let pairs: Vec<(String, Option<String>)> = args
         .style_map
         .iter()

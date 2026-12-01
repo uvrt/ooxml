@@ -167,6 +167,9 @@ pub(super) fn placing<'e>(
     let lines = block.lines(retry)?;
     timing.add("check", started);
     let placed_from = block.provenance(plan.top, editing.others.merge());
+    if editing.others.merge().unanswered() {
+        return Err(ooxml_tools::sources::merges_not_handed());
+    }
     let command = PlaceRows {
         table: ooxml_word_model::address::Address::parse(&args.table),
         beside: (plan.short_by > 0)
