@@ -11,6 +11,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import changelog  # noqa: E402
 import ci  # noqa: E402
 
 
@@ -378,7 +379,7 @@ class RustPlanTest(unittest.TestCase):
             manifest = tomllib.loads((ci.ROOT / "crates" / folder / "Cargo.toml").read_text())
             for table in ("dependencies", "build-dependencies"):
                 todo += [folders[dep] for dep in manifest.get(table, {}) if dep in folders]
-        for folder in ci.NOT_MODULE_CRATES:
+        for folder in changelog.NOT_MODULE_CRATES:
             self.assertTrue((ci.ROOT / "crates" / folder).is_dir(), folder)
             self.assertNotIn(folder, found)
         for prefix in ci.BINDING_PREFIXES:

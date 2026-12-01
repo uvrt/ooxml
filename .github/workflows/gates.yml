@@ -1,7 +1,8 @@
 name: Gates
-# Each run's title names its ref, gates and modes (`gh run list --workflow gates.yml --json
-# displayTitle`), so a lane finds its own run among several queued at once.
-run-name: Gates ${{ inputs.ref || 'main' }} [${{ inputs.gates || 'fixtures,corpus' }} / ${{ inputs.modes || 'all' }} / fixtures ${{ inputs.fixtures || 'all' }}]
+# Each run's title names its ref, gates and modes, a scoped gate's tools, and ends " record" on a
+# recording run (`gh run list --workflow gates.yml --json displayTitle`), so a lane -- and
+# tools/gates.py cycle -- finds its own run among several queued at once.
+run-name: Gates ${{ inputs.ref || 'main' }} [${{ inputs.gates || 'fixtures,corpus' }} / ${{ inputs.modes || 'all' }} / fixtures ${{ inputs.fixtures || 'all' }}${{ inputs.tools && format(' / tools {0}', inputs.tools) || '' }}]${{ inputs.record == 'true' && ' record' || '' }}
 
 # The heavy gates a lane runs before its pull request is done, on GitHub's Linux runners, on
 # demand and nightly on main (never on push, not a required check):
@@ -34,6 +35,10 @@ run-name: Gates ${{ inputs.ref || 'main' }} [${{ inputs.gates || 'fixtures,corpu
 # fixtures `auto` (the default) runs, on the fixtures and reads gates, the fixtures holding the
 # Word features the branch's changes touch and a few canaries (tools/gates_fixtures.py);
 # `all` every fixture.  Nightly (schedule) on main: fixtures all and the corpus, every mode.
+# tools (a comma list of tool names) makes it a scoped gate: on goldens, only the cases that call
+# those tools, in the modes whose cases call them (tools/gates.py); seeds and bench run as asked.
+# The full gate (no tools) stays the record at the end of a lane.
+# Record, bless and confirm in one command: `python tools/gates.py cycle --source "<reason>"`.
 
 on:
   workflow_dispatch:
@@ -61,6 +66,9 @@ on:
         # (tools/gates_goldens.py), uploaded as record-* artifacts for `tools/gates.py bless`.
         description: "Record the cases and answers for goldens (true or false)"
         default: "false"
+      tools:
+        description: "A scoped gate: only the cases that call these tools (a comma list; empty: the full gate)"
+        default: ""
       shards:
         # auto: the plan job looks the reference cache's store up (warm: one shard a mode, the
         # gate's small modes in one job; cold: 3) -- tools/gates_jobs.py; a number wins.
@@ -72,7 +80,7 @@ on:
     - cron: "0 2 * * *"
 
 concurrency:
-  group: gates-${{ inputs.ref || 'main' }}-${{ inputs.gates || 'fixtures,corpus' }}-${{ inputs.modes || 'all' }}-${{ inputs.per_tool }}-${{ inputs.every || '1' }}-${{ inputs.shards || 'auto' }}-${{ inputs.fixtures || 'all' }}-${{ inputs.record || 'false' }}
+  group: gates-${{ inputs.ref || 'main' }}-${{ inputs.gates || 'fixtures,corpus' }}-${{ inputs.modes || 'all' }}-${{ inputs.per_tool }}-${{ inputs.every || '1' }}-${{ inputs.shards || 'auto' }}-${{ inputs.fixtures || 'all' }}-${{ inputs.record || 'false' }}-${{ inputs.tools }}
   cancel-in-progress: true
 
 env:
@@ -153,6 +161,7 @@ jobs:
           REF: ${{ inputs.ref || 'main' }}
           EVERY: ${{ inputs.every || '1' }}
           FIXTURES: ${{ inputs.fixtures || 'all' }}
+          TOOLS: ${{ inputs.tools }}
         # The checked-out ref's tools/gates.py may predate an option this workflow passes (a branch that
         # has not merged main since): each one is used only where its --help lists it, else the older call
         # (fixtures all, modes all, 3 shards a mode). Remove a fallback once no such branch is dispatched.
@@ -181,12 +190,13 @@ jobs:
             # its own jobs, 3 shards a mode (the differential job reads their `mode` as a one-mode list)
             args=(--shards "${SHARDS/auto/3}")
           fi
+          if [ -n "$TOOLS" ]; then args+=(--tools "$TOOLS"); fi
           matrix=$(python3 tools/gates.py matrix --gates "$GATES" --modes "$MODES" --per-tool "$PER_TOOL" "${args[@]}" 2> plan.txt)
           cat plan.txt
           echo "matrix: $matrix"
           echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
           echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-          echo "ref $REF at $(git rev-parse HEAD); gates $GATES; modes $MODES $(cat plan.txt); per_tool '${PER_TOOL}'; every $EVERY; shards $SHARDS; reference store ${STORE:-none}; fixtures $FIXTURES: $fixtures" >> "$GITHUB_STEP_SUMMARY"
+          echo "ref $REF at $(git rev-parse HEAD); gates $GATES; modes $MODES $(cat plan.txt); per_tool '${PER_TOOL}'; every $EVERY; shards $SHARDS; reference store ${STORE:-none}; fixtures $FIXTURES: $fixtures; tools ${TOOLS:-all (the full gate)}" >> "$GITHUB_STEP_SUMMARY"
 
   # The release oracle binaries, once per run.
   oracles:
@@ -269,8 +279,11 @@ jobs:
           FIXTURES: ${{ needs.plan.outputs.fixtures }}
           RECORD: ${{ inputs.record || 'false' }}
           GOLDENS: ${{ needs.plan.outputs.goldens }}
+          TOOLS: ${{ inputs.tools }}
         run: |
           chmod +x "$RUNNER_TEMP"/oracles/*
+          tools=()
+          if [ -n "$TOOLS" ]; then tools=(--tools "$TOOLS"); fi
           record=()
           if [ "$RECORD" = true ]; then record=(--record); fi
           cache=()
@@ -283,7 +296,7 @@ jobs:
             echo "::group::$GATE $mode $SHARD"
             python tools/gates.py diff --gate "$GATE" --mode "$mode" --shard "$SHARD" --per-tool "$PER_TOOL" \
               --every "$EVERY" --bin "$RUNNER_TEMP/oracles" --out "$RUNNER_TEMP/out/$GATE-$mode-${SHARD%/*}" \
-              "${fixtures[@]}" "${cache[@]}" "${record[@]}" || status=1
+              "${fixtures[@]}" "${cache[@]}" "${record[@]}" "${tools[@]}" || status=1
             echo "::endgroup::"
           done
           exit $status

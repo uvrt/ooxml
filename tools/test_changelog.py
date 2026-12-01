@@ -181,6 +181,54 @@ class ChangelogTest(unittest.TestCase):
         self.assertEqual(lock.read_text(encoding="utf-8"), '[[package]]\nname = "core"\nversion = "0.10.0"\n\n'
                          '[[package]]\nname = "core-py"\nversion = "0.10.1"\n')
 
+    def test_a_none_marker_raises_no_version_and_is_dropped(self) -> None:
+        pkg = make_package(self.py, "pkg", "1.0.0", HEAD + "## 1.0.0 -- v1\n")
+        marker = add(pkg, "refactor.none.md", "A refactor: nothing the package does changes.\n")
+        self.assertEqual(changelog.problems(pkg), [])
+        self.assertEqual(changelog.release_versions([pkg]), {})
+        both = make_package(self.py, "both", "1.0.0", HEAD + "## 1.0.0 -- v1\n")
+        add(both, "a.none.md", "Tests only.\n")
+        add(both, "b.fixed.md", "Fixed.\n")
+        done = changelog.release("v2", [pkg, both], locks=[])
+        self.assertEqual(len(done), 3)
+        self.assertFalse(marker.exists())
+        self.assertEqual((pkg / "CHANGELOG.md").read_text(encoding="utf-8"), HEAD + "## 1.0.0 -- v1\n")
+        self.assertEqual(changelog.project_version(pkg), "1.0.0")
+        self.assertEqual((both / "CHANGELOG.md").read_text(encoding="utf-8"),
+                         HEAD + "## 1.0.1 -- v2\n\n### Fixed\n\nFixed.\n\n## 1.0.0 -- v1\n")
+        add(pkg, "empty.none.md", "\n")
+        self.assertEqual(changelog.problems(pkg), ["changes/empty.none.md is empty"])
+
+    def test_release_refuses_shipped_changes_without_a_fragment(self) -> None:
+        make_package(self.py, "quiet", "1.0.0", HEAD + "## 1.0.0 -- v1\n")
+        noted = make_package(self.py, "noted", "1.0.0", HEAD + "## 1.0.0 -- v1\n")
+        add(noted, "a.fixed.md", "Fixed.\n")
+        marked = make_package(self.py, "marked", "1.0.0", HEAD + "## 1.0.0 -- v1\n")
+        add(marked, "a.none.md", "Refactor.\n")
+        changed = ["python/quiet/src/quiet/x.py", "python/noted/src/noted/x.py", "python/marked/src/marked/x.py"]
+        folders = changelog.packages(self.py)
+        with self.assertRaisesRegex(ValueError, r"^quiet: shipped files changed"):
+            changelog.release("v2", folders, locks=[], changed=changed)
+        self.assertTrue((noted / changelog.CHANGES / "a.fixed.md").exists())  # nothing written
+        self.assertEqual(changelog.project_version(noted), "1.0.0")
+        # Its tests, notes and tools are not shipped.
+        changed[0] = "python/quiet/tests/test_x.py"
+        self.assertEqual(changelog.unreleased(changed + ["python/quiet/ROADMAP.md", "python/quiet/tools/a.py"],
+                                              folders), [])
+        changelog.release("v2", folders, locks=[], changed=changed)
+        self.assertEqual(changelog.project_version(noted), "1.0.1")
+
+    def test_shipped_files(self) -> None:
+        self.assertEqual(changelog.shipped_by("python/docx2svg/src/docx2svg/layout.py"), "docx2svg")
+        self.assertEqual(changelog.shipped_by("python/docx-agent/src/docx_agent/tools/SUPPORTED.md"), "docx-agent")
+        for path in ("crates/ooxml-store/src/lib.rs", "Cargo.lock", "crates/ooxml-text/data/x.bin",
+                     "python/ooxml-core/pyproject.toml"):
+            self.assertEqual(changelog.shipped_by(path), "ooxml-core", path)
+        for path in ("python/docx2svg/tests/test_x.py", "python/docx2svg/pyproject.toml",
+                     "crates/ooxml-oracle/src/a.rs", "crates/ooxml-store/tests/loom.rs", "crates/ooxml-text/README.md", "tools/gates.py",
+                     "python/ooxml-core/changes/a.fixed.md", "python/pptx2svg/packages/pptx2svg-fonts/x.py"):
+            self.assertIsNone(changelog.shipped_by(path), path)
+
     def test_the_repository_agrees(self) -> None:
         for folder in changelog.packages():
             self.assertEqual(changelog.problems(folder), [], folder.name)
@@ -198,6 +246,27 @@ class RefusalTest(unittest.TestCase):
         self.assertIsNone(ci.changelog_refusal("push", ["python/docx-agent/CHANGELOG.md"], None))
         # Another file of that name is not a package's changelog.
         self.assertIsNone(ci.changelog_refusal("pull_request", ["crates/x/CHANGELOG.md"], None))
+
+    def test_shipped_code_needs_a_fragment(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for path in ("python/docx2svg/changes/lane.fixed.md", "python/ooxml-core/changes/lane.none.md"):
+                (root / path).parent.mkdir(parents=True, exist_ok=True)
+                (root / path).write_text("x\n", encoding="utf-8")
+            code = ["python/docx2svg/src/docx2svg/a.py", "crates/ooxml-word-layout/src/b.rs",
+                    "python/pptx-agent/src/pptx_agent/c.py", "python/xlsx-agent/tests/test_d.py"]
+            self.assertEqual(changelog.missing_fragments(code, root), ["docx2svg", "ooxml-core", "pptx-agent"])
+            noted = code + ["python/docx2svg/changes/lane.fixed.md", "python/ooxml-core/changes/lane.none.md",
+                            # deleted (not in the tree), and misnamed: neither counts
+                            "python/pptx-agent/changes/gone.fixed.md", "python/pptx-agent/changes/x.misc.md"]
+            self.assertEqual(changelog.missing_fragments(noted, root), ["pptx-agent"])
+        refused = ci.changelog_refusal("pull_request", ["python/xlsx-agent/src/xlsx_agent/x.py"], "lane-x")
+        self.assertIn("xlsx-agent: this pull request changes what the package ships", refused or "")
+        self.assertIsNone(ci.changelog_refusal("pull_request", ["python/xlsx-agent/src/xlsx_agent/x.py"],
+                                               "release/v2026.12.02"))
+        self.assertIsNone(ci.changelog_refusal("push", ["python/xlsx-agent/src/xlsx_agent/x.py"], None))
+        self.assertIsNone(ci.changelog_refusal("pull_request", ["python/xlsx-agent/tests/test_x.py",
+                                                                "crates/ooxml-oracle/src/lib.rs"], "lane-x"))
 
     def test_main_fails_the_plan(self) -> None:
         self.assertEqual(ci.main(["plan", "--event", "pull_request", "--changed", "python/pptx-agent/CHANGELOG.md",
@@ -235,14 +304,64 @@ class ReleaseNotesTest(unittest.TestCase):
         self.assertEqual(release_notes.removed_entries("v2026.11.25", [pkg]), [("pkg", "Waiting z. Instead: q.")])
 
     def test_spec_changes(self) -> None:
-        before = {"a": {"x", "y"}, "b": {"x"}, "gone": set()}
-        after = {"a": {"x", "z"}, "b": {"x"}, "new": {"p"}}
+        def tree(*names: str) -> dict:
+            return {n: ("string", False, ()) for n in names}
+
+        before = {"a": tree("x", "y"), "b": tree("x"), "gone": {}}
+        after = {"a": tree("x", "z"), "b": tree("x"), "new": tree("p")}
         self.assertEqual(release_notes.spec_changes(before, after), [
             "- `gone`: withdrawn", "- `a`: argument `y` removed", "- `a`: argument `z` added", "- `new`: new tool"])
         self.assertEqual(release_notes.spec_changes(after, after), [])
         # a package the base release had no definitions for: a count, not every tool as new
         self.assertEqual(release_notes.spec_changes({}, after), ["- first snapshot of 3 tools; no comparison"])
         self.assertEqual(release_notes.spec_changes({}, {}), [])
+
+    def test_argument_trees(self) -> None:
+        old = {"type": "object", "required": ["doc"], "properties": {
+            "doc": {"type": "string"},
+            "action": {"type": "string", "enum": ["add", "remove", "level"]},
+            "style": {"type": "object", "properties": {"font": {"type": "string"}, "size": {"type": "number"}}},
+            "rows": {"type": "array", "items": {"type": "object", "properties": {"cells": {"type": "array"}}}},
+            "gone": {"type": "object", "properties": {"inner": {"type": "string"}}}}}
+        new = {"type": "object", "required": ["doc", "action"], "properties": {
+            "doc": {"type": "string"},
+            "action": {"type": "string", "enum": ["add", "level", "format"]},
+            "style": {"type": "object", "properties": {"font": {"type": "string"}, "size": {"type": "integer"},
+                                                       "colour": {"type": "string"}}},
+            "rows": {"type": "array", "items": {"type": "object", "properties": {"cells": {"type": "array"},
+                                                                                 "height": {"type": "number"}}}},
+            "kinds": {"type": "array", "items": {"type": "string", "enum": ["a", "b"]}}}}
+        flat = release_notes.arguments(old)
+        self.assertEqual(sorted(flat), ["action", "doc", "gone", "gone.inner", "rows", "rows[].cells", "style",
+                                        "style.font", "style.size"])
+        self.assertEqual(flat["doc"], ("string", True, ()))
+        self.assertEqual(release_notes.argument_changes(flat, release_notes.arguments(new)), [
+            "argument `gone` removed",  # its inner argument is not listed again
+            "argument `kinds` added", "argument `rows[].height` added", "argument `style.colour` added",
+            "argument `action` is now required", "argument `action` no longer takes `remove`",
+            "argument `action` now takes `format`", "argument `style.size` is now integer (was number)"])
+
+    def test_conditional_tools(self) -> None:
+        plain = {"word_drawings": {"image": ("string", False, ())}}
+        option = "with an asset catalogue"
+        with_after = {"word_drawings": {"image": ("string", False, ()), "asset": ("string", False, ())},
+                      "word_find_asset": {"words": ("string", True, ())}}
+        lines = release_notes.conditional_lines(plain, option, {}, with_after)
+        self.assertEqual(lines, ["- with an asset catalogue:", "  - `word_drawings`: argument `asset` added",
+                                 "  - `word_find_asset`: offered only then"])
+        self.assertEqual(release_notes.conditional_lines(plain, option, with_after, with_after), [])
+        later = {**with_after, "word_find_asset": {"words": ("string", True, ()), "limit": ("integer", False, ())}}
+        self.assertEqual(release_notes.conditional_lines(plain, option, with_after, later)[-1],
+                         "  - `word_find_asset`: argument `limit` added")
+        self.assertEqual(release_notes.conditional_lines(plain, option, {}, {}), [])
+
+    def test_removed_entries_stand_under_their_package(self) -> None:
+        pkg = make_package(self.py, "docx-agent", "0.3.0", HEAD)
+        add(pkg, "w.removed.md", "- **`x` is internal** (D6). Gone.\n  Instead: `y`.\n")
+        with mock.patch.object(changelog, "packages", return_value=[pkg]):
+            text = release_notes.changes("v9999.01.01", "HEAD")
+        self.assertIn("## Removed, and what to call instead\n\n**docx-agent**\n\n- **`x` is internal** (D6). Gone.\n"
+                      "  Instead: `y`.\n\n## Changed and fixed", text)
 
     def test_refused_forms(self) -> None:
         path = self.py / "known.toml"
@@ -321,11 +440,35 @@ class ReleaseNotesTest(unittest.TestCase):
         self.assertEqual(dict(items)["docx-agent"], "9.9.9")
         self.assertEqual({name for name, _ in items}, {name for name, _ in release_notes.versions()})
 
+    def test_a_release_carries_only_the_raised_distributions(self) -> None:
+        dist, out = self.py / "dist", self.py / "assets"
+        dist.mkdir()
+        for name in ("ooxml_common-1.0.0-py3-none-any.whl", "ooxml_common-1.0.0.tar.gz",
+                     "ooxml_core-0.2.0-cp310-abi3-manylinux2014_x86_64.whl", "ooxml_core-0.2.0.tar.gz",
+                     "docx_agent-0.3.0-py3-none-any.whl", "docx_agent-0.3.0.tar.gz", "docx_agent_x-0.3.0.tar.gz"):
+            (dist / name).write_text(name, encoding="utf-8")
+        items = [("ooxml-common", "1.0.0"), ("ooxml-core", "0.2.0"), ("docx-agent", "0.3.0")]
+        linked = release_notes.link_assets(dist, items, {"ooxml-core", "docx-agent"}, out)
+        self.assertEqual(sorted(p.name for p in out.iterdir()), sorted(p.name for p in linked))
+        self.assertEqual(sorted(p.name for p in linked), [
+            "docx_agent-0.3.0-py3-none-any.whl", "docx_agent-0.3.0.tar.gz",
+            "ooxml_core-0.2.0-cp310-abi3-manylinux2014_x86_64.whl", "ooxml_core-0.2.0.tar.gz"])
+        if release_notes._git("rev-parse", "--verify", "--quiet", "refs/tags/v2026.11.27") is not None:
+            # (CI's plan job fetches no tags.)  v2026.12.01 raised all but ooxml-common, pptx2svg
+            # and the font bundle, which it rebuilt and published again under their old versions.
+            self.assertEqual(release_notes.raised("v2026.11.27", "v2026.12.01"), {
+                "ooxml-edit", "docx2svg", "docx-agent", "pptx-agent", "xlsx-agent", "ooxml-core"})
+        table = release_notes.notes([("ooxml-common", "1.0.0"), ("docx-agent", "0.3.0")], {"docx-agent"})
+        self.assertIn("| ooxml-common | 1.0.0 | an earlier release |\n| docx-agent | 0.3.0 | this release |", table)
+        self.assertIn("uv pip install --index https://uvrt.github.io/ooxml/simple/ docx-agent==0.3.0", table)
+        self.assertNotIn("--find-links", table)
+
     def test_the_specs_are_read_at_a_commit(self) -> None:
         specs = release_notes.specs_at("HEAD", release_notes.SPECS["docx-agent"])
         self.assertIn("describe", specs)
         self.assertIn("word_read", specs)
         self.assertIn("doc", specs["word_read"])
+        self.assertTrue(any("." in path or "[]" in path for tree in specs.values() for path in tree))
         # a Claude definition's input_schema too
         self.assertIn("doc", release_notes.specs_at("HEAD", release_notes.SPECS["pptx-agent"])["check"])
 

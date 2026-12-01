@@ -1608,9 +1608,31 @@ def _inputs_of(line: dict) -> list[dict]:
     return [line["input"]] if isinstance(line.get("input"), dict) else []
 
 
+#: The folders, from the host folder, whose JSON files name inputs of ``host/inputs``
+#: (``$HOST/inputs/<name>``, at any depth of a line): the host streams, and the frozen answers
+#: beside them (freeze_values.py's and freeze_numbers.py's ``frozen/``, and any other file there).
+REFERRERS = (".", "../frozen")
+_INPUT_REFERENCE = re.compile(r"\$HOST/inputs/([^\"\\/\s]+)")
+
+
+def used_inputs(host: Path) -> set[str]:
+    """The names of the inputs of ``host/inputs`` that any referrer (REFERRERS) names."""
+    inputs = (host / "inputs").resolve()
+    used: set[str] = set()
+    for rel in REFERRERS:
+        folder = (host / rel).resolve()
+        if not folder.is_dir():
+            continue
+        for path in folder.rglob("*.json*"):
+            if path.is_file() and inputs not in path.resolve().parents:
+                used.update(_INPUT_REFERENCE.findall(path.read_text(encoding="utf-8")))
+    return used
+
+
 def _drop_unused_inputs(host: Path) -> None:
-    used = {Path(spec["path"]).name for path in streams(host).values() for line in read_stream(path)
-            for spec in _inputs_of(line)}
+    """Deletes the inputs no referrer names (used_inputs): a bless that drops a case keeps an
+    input the frozen values still read."""
+    used = used_inputs(host)
     folder = host / "inputs"
     if folder.is_dir():
         for path in folder.iterdir():

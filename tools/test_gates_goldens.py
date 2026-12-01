@@ -154,7 +154,7 @@ class DiffOnGoldens(unittest.TestCase):
             return subprocess.CompletedProcess(command, 1)
 
         with tempfile.TemporaryDirectory() as tmp:
-            options = {"gate": "fixtures", "per_tool": 0, **more}
+            options = {"gate": "fixtures", "per_tool": 0, "tools": None, **more}
             args = argparse.Namespace(record=True, reference=False, out=tmp, tree=None, mode="objects", shard="1/1",
                                       every=1, fixtures="generated/controls.docx", base=None, cache=None, bin="/bin",
                                       **options)
@@ -180,6 +180,31 @@ class DiffOnGoldens(unittest.TestCase):
         self.assertEqual(command[command.index("--per-tool") + 1], "0")
         command, _ = self.run_diff(True, gate="corpus", per_tool=3)
         self.assertEqual(command[command.index("--per-tool") + 1], "3")
+
+    def test_a_scoped_gate_runs_the_named_tools_cases(self) -> None:
+        command, summary = self.run_diff(True, tools="word_lists,word_format")
+        self.assertEqual(command[command.index("--tools") + 1], "word_lists,word_format")
+        command, _ = self.run_diff(True)
+        self.assertNotIn("--tools", command)
+        with self.assertRaisesRegex(SystemExit, "goldens only"):
+            self.run_diff(False, tools="word_lists")
+
+    def test_a_scoped_matrix_runs_the_modes_that_call_the_tools(self) -> None:
+        def jobs(*more: str) -> list[dict]:
+            printed = io.StringIO()
+            with mock.patch.object(gates_goldens, "on_goldens", lambda gate: True), \
+                    contextlib.redirect_stdout(printed), contextlib.redirect_stderr(io.StringIO()):
+                gates.main(["matrix", "--gates", "fixtures,corpus,reads", "--modes", "all", "--fixtures", "all",
+                            *more])
+            return json.loads(printed.getvalue())["include"]
+
+        modes = {m for job in jobs("--tools", "word_lists") for m in job["modes"].split(",")}
+        self.assertEqual(modes, {"style"})
+        found = {(job["gate"], m) for job in jobs("--tools", "word_inspect,word_set_text")
+                 for m in job["modes"].split(",")}
+        self.assertEqual(found, {("fixtures", "text"), ("corpus", "text"), ("reads", "inspect")})
+        with self.assertRaisesRegex(SystemExit, "no frozen case calls word_nothing"):
+            jobs("--tools", "word_lists,word_nothing")
 
     def test_without_goldens_the_reference_records(self) -> None:
         command, summary = self.run_diff(False)
