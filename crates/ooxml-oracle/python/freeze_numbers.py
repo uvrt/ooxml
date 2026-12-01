@@ -196,8 +196,8 @@ def pytest_configure(config: Any) -> None:
         kept = getattr(session, "session", session)
         if hasattr(kept, "_number_index"):
             kept._number_index = None
-        hooks = values._Hooks(session)
-        others = values._others(session, doc, None)
+        hooks = values._Hooks(session, "docx")
+        others = values._others(session, doc, "docx")
         try:
             result = original(box, session, name, arguments, *args, **kwargs)
         finally:

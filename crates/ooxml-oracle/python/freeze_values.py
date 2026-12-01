@@ -20,6 +20,14 @@ format's answers.
 
 A call this cannot freeze is written as ``{"skipped": why}``: a dataset tied to a document.
 
+Generalised in Phase 4 F0 to the libraries' other formats: a call of any tool that declares
+source fields (``Tool.sources``: pptx-agent's ``ppt_add_table`` and ``ppt_edit_table``'s
+``from``, a cell's ``from``) is frozen the same way, a document of the called document's own
+format (a deck beside a deck) kept as its bytes and every other format (a made-up grid, a
+workbook) as what the call asked of it, and the inputs kept where ``FROZEN_INPUTS`` names
+(the host goldens' ``host/inputs`` by default; ``frozen/<package>/inputs`` for the Phase 4
+frozen reference, frozen_streams.py's ``values``).
+
     FROZEN_OUT=<file> python -m pytest -p freeze_values python/docx-agent/tests/test_x.py
 """
 
@@ -28,36 +36,67 @@ from __future__ import annotations
 import json
 import os
 import threading
+import weakref
 from pathlib import Path
 from typing import Any
 
 import host_goldens as goldens
 
-#: The tools and arguments frozen.
+#: The Word tools frozen (before their sources were declared); any tool declaring sources too.
 _TOOLS = ("word_insert_markdown", "word_edit_table")
+
+
+def _inputs() -> Path:
+    """Where the documents' bytes are kept (``FROZEN_INPUTS``, else the host goldens' inputs)."""
+    found = os.environ.get("FROZEN_INPUTS")
+    return Path(found) if found else goldens.HOST / "inputs"
 _LOCK = threading.Lock()
-#: Each session's documents as first opened, and the latest tracking call on each, by the
-#: session's table of documents (shared by its views).
-_OPENED: dict[int, dict] = {}
-_TRACKING: dict[int, dict] = {}
 
 
-def _table_of(session: Any) -> int:
-    """The session's table of documents, shared by its views: the Rust host's session where it
-    has one (a hosted session's ``documents`` is a new mapping each time it is read), else its
-    ``documents``."""
-    return id(getattr(session, "rust", None) or session.documents)
+class SessionTable:
+    """Values kept per session, shared by its views (:meth:`Session.view`): keyed by the session
+    itself, weakly, so an entry goes with its session.  (Keyed by ``id(session.documents)``
+    before Phase 4 F0, an id Python hands out again once the dict is collected: a later
+    session's documents could be taken for an earlier one's, and a hosted session's
+    ``documents`` is a new mapping each time it is read.)"""
+
+    def __init__(self) -> None:
+        self._items: "weakref.WeakKeyDictionary[Any, dict]" = weakref.WeakKeyDictionary()
+        self._lock = threading.Lock()
+
+    @staticmethod
+    def base(session: Any) -> Any:
+        """The session a view (of a view...) is of; a session itself."""
+        while type(session).__name__ == "SessionView":
+            session = session.session
+        return session
+
+    def of(self, session: Any) -> dict:
+        """The values kept for ``session``'s session (a new empty mapping the first time)."""
+        base = self.base(session)
+        with self._lock:
+            found = self._items.get(base)
+            if found is None:
+                found = self._items[base] = {}
+            return found
 
 
-def _reads_values(name: str, arguments: Any) -> bool:
+#: Each session's documents as first opened, and the latest tracking call on each.
+_OPENED = SessionTable()
+_TRACKING = SessionTable()
+
+
+def _reads_values(box: Any, name: str, arguments: Any) -> bool:
+    """Whether the call reads values from a source: a ``from`` of one of :data:`_TOOLS` or of a
+    tool declaring source fields (or a cell's ``from`` in its ``cells``)."""
     tool = name.rsplit(".", 1)[-1]
-    if tool not in _TOOLS or not isinstance(arguments, dict):
+    declared = tuple(getattr(box.tools.get(tool), "sources", None) or ())
+    if (tool not in _TOOLS and not declared) or not isinstance(arguments, dict):
         return False
-    if arguments.get("from"):
+    if any(arguments.get(field) for field in ("from", *declared)):
         return True
     cells = arguments.get("cells")
-    return tool == "word_edit_table" and isinstance(cells, list) and any(
-        isinstance(c, dict) and c.get("from") for c in cells)
+    return isinstance(cells, list) and any(isinstance(c, dict) and c.get("from") for c in cells)
 
 
 def _dataset(entry: Any) -> dict:
@@ -99,14 +138,15 @@ def _rows(found: Any) -> dict:
 
 
 class _Hooks:
-    """The test's own formats' hooks a call uses, wrapped to freeze what they answer."""
+    """The hooks a call uses of the formats other than the called document's (``kind``),
+    wrapped to freeze what they answer."""
 
-    def __init__(self, session: Any) -> None:
+    def __init__(self, session: Any, kind: str) -> None:
         self.answers: dict[str, list] = {}
         self.merges: list = []
         self.undo: list = []
         for fmt in {id(f): f for f in session.formats.values()}.values():
-            if fmt.kind != "docx":
+            if fmt.kind != kind:
                 self._wrap(fmt)
 
     def _wrap(self, fmt: Any) -> None:
@@ -138,17 +178,17 @@ class _Hooks:
             undo()
 
 
-def _others(session: Any, main: Any, out: Path) -> list:
-    """The other open documents: a Word document's bytes and state; another format's
-    handle, name and kind, and its ``value_sources``."""
+def _others(session: Any, main: Any, kind: str) -> list:
+    """The other open documents: one of the called document's format (``kind``) as its bytes
+    and state; one of another format as its handle, name and kind, and its ``value_sources``."""
     found = []
     for handle, entry in session.documents.items():
         if handle == main:
             continue
-        if entry.kind == "docx":
+        if entry.kind == kind:
             saved = session.save(handle)
-            found.append({"doc": handle, "kind": "docx", "name": saved.name,
-                          "input": goldens.keep_input(saved.data, saved.name, goldens.HOST / "inputs"),
+            found.append({"doc": handle, "kind": entry.kind, "name": saved.name,
+                          "input": goldens.keep_input(saved.data, saved.name, _inputs()),
                           "state": goldens.plain(saved.state)})
             continue
         fmt = session.formats[entry.kind]
@@ -159,6 +199,12 @@ def _others(session: Any, main: Any, out: Path) -> list:
     return found
 
 
+def _kind_of(session: Any, doc: Any) -> str:
+    """The called document's format (Word's where the call names none open)."""
+    entry = session.documents.get(doc) if isinstance(doc, str) else None
+    return entry.kind if entry is not None else "docx"
+
+
 def _case(session: Any, box: Any, name: str, arguments: dict, test: str) -> dict:
     case: dict = {"test": test, "tool": name.rsplit(".", 1)[-1], "arguments": goldens.plain(arguments)}
     why = _skip(session)
@@ -167,21 +213,20 @@ def _case(session: Any, box: Any, name: str, arguments: dict, test: str) -> dict
         return case
     doc = arguments.get("doc")
     saved = session.save(doc)
-    out = Path(os.environ["FROZEN_OUT"])
     case["document"] = {"name": saved.name,
-                        "input": goldens.keep_input(saved.data, saved.name, goldens.HOST / "inputs"),
+                        "input": goldens.keep_input(saved.data, saved.name, _inputs()),
                         "state": goldens.plain(saved.state), "version": saved.version}
     case["datasets"] = [_dataset(e) for e in session.dataset_entries()]
-    opened = _OPENED.get(_table_of(session), {}).get(doc)
+    opened = _OPENED.of(session).get(doc)
     if opened is not None:
         case["opened"] = {"name": opened["name"], "state": opened["state"],
-                          "input": goldens.keep_input(opened["data"], opened["name"], goldens.HOST / "inputs")}
-    tracking = _TRACKING.get(_table_of(session), {}).get(doc)
+                          "input": goldens.keep_input(opened["data"], opened["name"], _inputs())}
+    tracking = _TRACKING.of(session).get(doc)
     if tracking is not None:
         case["tracking"] = tracking
     case["formats"] = sorted(({"kind": f.kind, "prefixes": sorted(f.datasets or {})}
                               for f in {id(f): f for f in session.formats.values()}.values()
-                              if f.kind != "docx"), key=lambda f: f["kind"])
+                              if f.kind != _kind_of(session, doc)), key=lambda f: f["kind"])
     now = session.now()
     case["clock"] = now.isoformat() if hasattr(now, "isoformat") else None
     locale = getattr(session, "locale", None)
@@ -206,7 +251,7 @@ def pytest_configure(config: Any) -> None:
         # what each document was opened as: the session's first version of it (what a
         # call compares with "the original")
         doc = opening(session, data, name, *args, **kwargs)
-        _OPENED.setdefault(_table_of(session), {})[doc] = {
+        _OPENED.of(session)[doc] = {
             "data": bytes(data), "name": name, "state": goldens.plain(kwargs.get("state"))}
         return doc
 
@@ -217,9 +262,9 @@ def pytest_configure(config: Any) -> None:
         if str(name).rsplit(".", 1)[-1] == "word_set_tracking" and isinstance(parsed, dict):
             result = original(box, session, name, arguments, *args, **kwargs)
             if result.ok and getattr(session, "documents", None) is not None:
-                _TRACKING.setdefault(_table_of(session), {})[parsed.get("doc")] = goldens.plain(parsed)
+                _TRACKING.of(session)[parsed.get("doc")] = goldens.plain(parsed)
             return result
-        if not _reads_values(str(name), parsed) or getattr(session, "documents", None) is None:
+        if not _reads_values(box, str(name), parsed) or getattr(session, "documents", None) is None:
             return original(box, session, name, arguments, *args, **kwargs)
         test = os.environ.get("PYTEST_CURRENT_TEST", "").split(" ")[0]
         try:
@@ -227,8 +272,9 @@ def pytest_configure(config: Any) -> None:
         except Exception as exc:  # noqa: BLE001 -- a call that cannot be frozen is said so
             case = {"test": test, "tool": str(name), "arguments": goldens.plain(parsed),
                     "skipped": f"not frozen: {type(exc).__name__}: {exc}"}
-        hooks = _Hooks(session)
-        others = _others(session, parsed.get("doc"), Path(os.environ["FROZEN_OUT"]))
+        kind = _kind_of(session, parsed.get("doc"))
+        hooks = _Hooks(session, kind)
+        others = _others(session, parsed.get("doc"), kind)
         try:
             result = original(box, session, name, arguments, *args, **kwargs)
         finally:

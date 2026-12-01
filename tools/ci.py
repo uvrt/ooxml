@@ -72,7 +72,8 @@ BINDINGS = "ooxml-core bindings"
 #: change to them or to what they read (ORACLE_TEST_PREFIXES) selects docx-agent's legs.
 ORACLE_TESTS = "ooxml-oracle tests"
 ORACLE_TEST_PREFIXES = ("crates/ooxml-oracle/python/", "crates/ooxml-oracle/word/", "crates/ooxml-oracle/pytest.ini",
-                        "crates/ooxml-oracle/reference.toml", "crates/ooxml-oracle/host/")
+                        "crates/ooxml-oracle/reference.toml", "crates/ooxml-oracle/host/",
+                        "crates/ooxml-oracle/powerpoint/", "crates/ooxml-oracle/frozen/")
 #: The host goldens (crates/ooxml-oracle/python/host_goldens.py): the oracle's tests replay their
 #: docx streams, xlsx-agent's suite their mixed ones (a workbook xlsx-agent holds), so a change to
 #: them or to what records and replays them selects xlsx-agent's legs too.

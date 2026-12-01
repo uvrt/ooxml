@@ -1,0 +1,597 @@
+"""Frozen streams (Phase 4 F0): every tool call pptx-agent's and xlsx-agent's own tests make,
+recorded from the frozen reference (frozen_reference.py) as the Rust ports' oracle.
+
+**What is recorded.**  The host goldens' recorder (host_goldens.Recorder) watches the reference's
+Toolbox while a package's suite runs (``record``; the pytest plugin is frozen_recorder.py): each
+session a test makes is a *case* of open, blob, call, undo, save... events with every answer
+normalised as the host goldens normalise one (host_goldens.py's notes), a session whose calls
+overlapped a concurrent case (a multi-writer seed: a serial replay in commit order must give its
+changes and final state).  On top of that, each call carries ``before``: every document the
+session held when it began, as the package it was then (``{doc: {"package", "version", "kind",
+"name", "state"}}``), so a replay can take up a case at any call -- after a call its side refused
+(*waiting*), say -- from the state the reference started that call from.  A package is kept by
+its parts (``states/``: ``parts/<sha256>.gz``, each part's bytes once, and ``packages/<id>.json``,
+a package's ``[[part, sha256], ...]`` in its zip order, ``id`` the sha256 of that list), so the
+thousands of states of a suite cost about the parts they change.
+
+The streams are ``frozen/<package>/streams/tests/<test file>.jsonl``, the inputs the tests gave
+``.../streams/inputs/`` (or the repository file with those bytes), the cases not recorded
+``.../streams/skipped.json`` (with why: a toolbox of the test's own tools, say).  The calls that
+read values from a source (a made-up grid's ``t:``, a dataset) are frozen by the R138 freezer too
+(freeze_values.py; ``record --values``): ``frozen/<package>/values/values.jsonl``.
+
+**Pinned.**  Everything a run would otherwise take from the machine: the faces (Office's and the
+system's off, ``PPTX2SVG_OFFICE_FONTS=0``; the pptx2svg-fonts bundle and the metric tables
+only), the time zone (UTC), the clock of a session made without one (host_goldens.FIXED_CLOCK).
+A recording on this Mac replays the same on a Linux runner.
+
+**The replay report** (``replay``): each case replayed, today through the reference itself (the
+Python packages: every call *equal*); Phase 4 S2 switches the actual side to the Rust host.  Each
+event is *equal*, *known* (its differences all admitted by the package's ``known-differences.toml``,
+the host goldens' format), *waiting* (the actual side refused it as not
+supported: a ``not_supported`` detail in its error) or *different*; the report counts them per
+stream and per tool, and fails on a difference.  (``known-differences.toml`` lives beside the
+streams: ``frozen/<package>/streams/``.)
+
+    python frozen_streams.py record pptx-agent <staging>     # in the reference's environment
+    python frozen_streams.py bless pptx-agent <staging>
+    python frozen_streams.py replay pptx-agent [--streams 'tests/test_x*'] [--json report.json]
+    python frozen_streams.py definitions pptx-agent          # the tool definitions, per provider
+"""
+
+from __future__ import annotations
+
+import argparse
+import fnmatch
+import gzip
+import hashlib
+import io
+import json
+import os
+import shutil
+import subprocess
+import sys
+import threading
+import time
+import zipfile
+from collections import Counter
+from pathlib import Path
+from typing import Any, Callable
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import host_goldens  # noqa: E402
+
+ORACLE = host_goldens.ORACLE
+FROZEN = ORACLE / "frozen"
+#: The packages whose suites are recorded: their folder below ``python/`` and module.
+PACKAGES = {"pptx-agent": "pptx_agent", "xlsx-agent": "xlsx_agent"}
+#: The providers whose tool definitions are frozen (ooxml_edit.tools.adapters.PROVIDERS).
+PROVIDERS = ("anthropic", "openai-responses", "openai-chat")
+#: How a stream's answer is classed by the report.
+CLASSES = ("equal", "known", "waiting", "different")
+SOURCE = "{package} {version} (frozen reference at {sha})"
+
+
+def root_of(package: str) -> Path:
+    """``frozen/<package>``: ``streams/`` (the streams' root: ``tests/``, ``inputs/``,
+    ``states/``, ``skipped.json``, ``known-differences.toml``), ``values/`` (the R138 freezer's
+    ``values.jsonl`` and its ``inputs/``) and ``definitions/``."""
+    if package not in PACKAGES:
+        raise SystemExit(f"no frozen package {package!r}; one of {sorted(PACKAGES)}")
+    return FROZEN / package
+
+
+def streams_of(package: str) -> Path:
+    """The root of ``package``'s frozen streams (host_goldens' ``host`` for them)."""
+    return root_of(package) / "streams"
+
+
+def values_root(package: str) -> Path:
+    """The folder of ``package``'s frozen values: ``values.jsonl`` and the ``inputs/`` it names."""
+    return root_of(package) / "values"
+
+
+# -- pinned ------------------------------------------------------------------------------------
+
+
+def pin_slide_faces() -> None:
+    """The run's faces and time zone, whatever the machine (the module's notes, *Pinned*)."""
+    os.environ["PPTX2SVG_OFFICE_FONTS"] = "0"
+    os.environ.pop("OOXML_FONT_DIRS", None)
+    os.environ["TZ"] = "UTC"
+    if hasattr(time, "tzset"):
+        time.tzset()
+
+
+# -- the states --------------------------------------------------------------------------------
+
+
+def _sha(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+class StateStore:
+    """Packages kept by their parts (the module's notes): ``parts/<sha256>.gz`` and
+    ``packages/<id>.json`` below ``root``."""
+
+    def __init__(self, root: Path) -> None:
+        self.root = root
+        self._known: set[str] = set()
+        self._lock = threading.Lock()
+
+    def _write(self, path: Path, data: bytes) -> None:
+        if path.exists():
+            return
+        path.parent.mkdir(parents=True, exist_ok=True)
+        partial = path.with_name(f".{path.name}.{os.getpid()}.{threading.get_ident()}")
+        partial.write_bytes(data)
+        os.replace(partial, path)
+
+    def keep(self, data: bytes) -> str:
+        """``data`` (a package) kept; its id."""
+        with zipfile.ZipFile(io.BytesIO(data)) as package:
+            listing = []
+            for info in package.infolist():
+                body = package.read(info)
+                digest = _sha(body)
+                listing.append([info.filename, digest])
+                with self._lock:
+                    fresh = digest not in self._known
+                    self._known.add(digest)
+                if fresh:
+                    self._write(self.root / "parts" / f"{digest}.gz", gzip.compress(body, mtime=0))
+        text = json.dumps(listing, separators=(",", ":")).encode()
+        ident = _sha(text)
+        self._write(self.root / "packages" / f"{ident}.json", text)
+        return ident
+
+    def listing(self, ident: str) -> list[list[str]]:
+        return json.loads((self.root / "packages" / f"{ident}.json").read_bytes())
+
+    def package(self, ident: str) -> bytes:
+        """The package ``ident`` as a zip of its parts in their order (deflated)."""
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as out:
+            for name, digest in self.listing(ident):
+                body = gzip.decompress((self.root / "parts" / f"{digest}.gz").read_bytes())
+                if _sha(body) != digest:
+                    raise ValueError(f"part {digest[:12]} of package {ident[:12]} is not the part kept")
+                out.writestr(name, body)
+        return buffer.getvalue()
+
+    def copy_into(self, other: "StateStore", idents: set[str]) -> None:
+        """The packages ``idents`` and their parts, copied into ``other``."""
+        for ident in sorted(idents):
+            listing = self.listing(ident)
+            other._write(other.root / "packages" / f"{ident}.json",
+                         (self.root / "packages" / f"{ident}.json").read_bytes())
+            for _name, digest in listing:
+                other._write(other.root / "parts" / f"{digest}.gz",
+                             (self.root / "parts" / f"{digest}.gz").read_bytes())
+
+    def prune(self, idents: set[str]) -> int:
+        """Every package but ``idents``, and every part none of them holds, removed; how many files."""
+        parts = {digest for ident in idents for _name, digest in self.listing(ident)}
+        gone = 0
+        for folder, keep in (("packages", {f"{i}.json" for i in idents}), ("parts", {f"{d}.gz" for d in parts})):
+            for path in sorted((self.root / folder).glob("*")) if (self.root / folder).is_dir() else ():
+                if path.name not in keep:
+                    path.unlink()
+                    gone += 1
+        return gone
+
+
+def packages_of(lines: list[dict]) -> set[str]:
+    """The packages a stream's ``before`` states name."""
+    return {state["package"] for line in lines for state in (line.get("before") or {}).values()}
+
+
+# -- the recorder ------------------------------------------------------------------------------
+
+
+class FreezingRecorder(host_goldens.Recorder):
+    """The host goldens' recorder, each call's event with the states it began from (``before``)."""
+
+    def __init__(self, inputs: Path, test: Callable[[], str], store: StateStore) -> None:
+        super().__init__(inputs, test)
+        self.store = store
+
+    def install(self) -> "FreezingRecorder":
+        """The recorder's hooks, and each library's format maker (host_goldens.FORMAT_MAKERS)
+        watched: a format it makes is remembered with its settings (a toolbox holding one is
+        then its kit with those settings, not the application's own format)."""
+        import importlib
+
+        super().install()
+        for module_name, name in host_goldens.FORMAT_MAKERS.values():
+            try:
+                module = importlib.import_module(module_name)
+            except ImportError:
+                continue
+            maker = getattr(module, name)
+
+            def remembering(*args, maker=maker, **settings):
+                fmt = maker(*args, **settings)
+                if not args:
+                    try:
+                        host_goldens.remember_format(fmt, settings)
+                    except host_goldens.NotJson:
+                        pass                    # settings a stream cannot hold: the format stays unknown
+                return fmt
+
+            setattr(module, name, remembering)
+            self._undo.append(lambda module=module, name=name, maker=maker: setattr(module, name, maker))
+        return self
+
+    def _call_event(self, case: Any, box: Any, session: Any, roles: Any, context: Any) -> dict:
+        event = super()._call_event(case, box, session, roles, context)
+        base = session.session if type(session).__name__ == "SessionView" else session
+        # the saves are the recorder's own, not the application's (no save event)
+        self._inside.depth = getattr(self._inside, "depth", 0) + 1
+        try:
+            before = {}
+            for doc in sorted(base.documents):
+                saved = base.save(doc)
+                before[doc] = {"package": self.store.keep(saved.data), "version": saved.version,
+                               "kind": saved.kind, "name": saved.name, "state": host_goldens.plain(saved.state)}
+            event["before"] = before
+        except host_goldens.NotJson as why:
+            case.taint(f"a document's state: {why}")
+        except Exception as exc:  # noqa: BLE001 -- a case whose states cannot be read is not kept
+            case.taint(f"a document's state: {type(exc).__name__}: {exc}")
+        finally:
+            self._inside.depth -= 1
+        return event
+
+
+def install(out: Path, test: Callable[[], str]) -> FreezingRecorder:
+    """The recorder installed, writing inputs and states below ``out`` (a package's staging folder)."""
+    pin_slide_faces()
+    return FreezingRecorder(out / "inputs", test, StateStore(out / "states")).install()
+
+
+def source(package: str) -> str:
+    import importlib.metadata
+
+    import frozen_reference
+
+    sha = frozen_reference.check()
+    return SOURCE.format(package=package, version=importlib.metadata.version(package), sha=sha)
+
+
+# -- record and bless --------------------------------------------------------------------------
+
+
+def record(package: str, out: Path, tests: list[str], workers: str, *, values: bool = False) -> int:
+    """``package``'s suite at the frozen commit, run in this environment (the installed reference)
+    with frozen_recorder.py: its streams, inputs and states into ``out/<package>``.  With
+    ``values``, with the R138 freezer instead (freeze_values.py, one process: its lines go to one
+    file): each call reading values from a source into ``out/<package>.values.jsonl`` (beside the
+    streams' folder, whose ``.jsonl`` files are all streams), the documents it names into
+    ``out/<package>/inputs``."""
+    import frozen_reference
+
+    sha = frozen_reference.check()
+    source_tree = out / "source"
+    if not (source_tree / "python" / package / "tests").is_dir():
+        # the frozen packages' folders whole (a suite reads its siblings' test support, its own
+        # docs and examples), less their sources: the suite imports the installed reference
+        source_tree.mkdir(parents=True, exist_ok=True)
+        archive = subprocess.run(["git", "archive", sha, *[f"python/{name}" for name in frozen_reference.folders()]],
+                                 cwd=host_goldens.ROOT, capture_output=True, check=True).stdout
+        subprocess.run(["tar", "-x", "-C", str(source_tree)], input=archive, check=True)
+        for name in frozen_reference.folders():
+            shutil.rmtree(source_tree / "python" / name / "src", ignore_errors=True)
+    suite = source_tree / "python" / package
+    here = Path(__file__).resolve().parent
+    staged = (out / package).resolve()
+    staged.mkdir(parents=True, exist_ok=True)
+    env = {**os.environ, "FROZEN_STREAMS_OUT": str(staged), "FROZEN_PACKAGE": package,
+           "FROZEN_OUT": str(values_of(staged)), "FROZEN_INPUTS": str(staged / "inputs"),
+           "PPTX2SVG_OFFICE_FONTS": "0", "TZ": "UTC",
+           "PYTHONPATH": os.pathsep.join(filter(None, [str(here), os.environ.get("PYTHONPATH")]))}
+    env.pop("OOXML_FONT_DIRS", None)
+    plugin = ["-p", "freeze_values", "-n", "0"] if values else \
+        ["-p", "frozen_recorder", "-n", workers, "--dist", "loadfile"]
+    if values:
+        values_of(staged).unlink(missing_ok=True)
+    command = [sys.executable, "-m", "pytest", "-q", *plugin, "-p", "no:cacheprovider",
+               "--continue-on-collection-errors", *(tests or ["tests"])]
+    print("+", " ".join(command), flush=True)
+    return subprocess.run(command, cwd=suite, env=env, check=False).returncode
+
+
+def bless(package: str, staged: Path, *, jobs: int = 1) -> int:
+    """The recording ``staged/<package>`` made the frozen streams: each case kept where it replays
+    to its recording twice (host_goldens.bless), and the states the kept cases name copied in."""
+    target = streams_of(package)
+    here = staged / package
+    status = host_goldens.bless(here, target, jobs=jobs)
+    if status:
+        return status
+    kept = set()
+    for path in host_goldens.streams(target).values():
+        kept |= packages_of(host_goldens.read_stream(path))
+    StateStore(here / "states").copy_into(StateStore(target / "states"), kept)
+    gone = StateStore(target / "states").prune(kept)
+    print(f"states: {len(kept)} package(s) kept" + (f", {gone} file(s) no stream names removed" if gone else ""))
+    if values_of(here).is_file():
+        bless_values(here, values_root(package))
+    untooled(here)
+    return 0
+
+
+def untooled(staged: Path) -> dict[str, int]:
+    """The recording's tests that made no tool call (the Python API's alone: nothing for the
+    recorder), by test file; printed with the totals."""
+    tests: dict[str, int] = {}
+    for path in sorted((staged / "calls").glob("*.json")) if (staged / "calls").is_dir() else ():
+        tests.update(json.loads(path.read_text(encoding="utf-8")))
+    by_file = Counter(test.split("::")[0] for test, calls in tests.items() if calls <= 0)
+    print(f"tests: {len(tests)} run, {len(tests) - sum(by_file.values())} with tool calls, "
+          f"{sum(by_file.values())} without (the Python API alone)")
+    for name, count in sorted(by_file.items(), key=lambda item: (-item[1], item[0])):
+        print(f"  {count:4d}  {name}")
+    return dict(by_file)
+
+
+def values_of(staged: Path) -> Path:
+    """Where a package's recording (``staged``, its streams' folder) keeps its frozen values."""
+    return staged.with_name(f"{staged.name}.values.jsonl")
+
+
+def _value_inputs(line: dict) -> list[dict]:
+    """The inputs a frozen-values line names (its document, as opened, and the other documents)."""
+    found = [line.get("document", {}).get("input"), (line.get("opened") or {}).get("input")]
+    found += [other.get("input") for other in line.get("others") or ()]
+    return [spec for spec in found if isinstance(spec, dict)]
+
+
+def bless_values(staged: Path, target: Path) -> None:
+    """The R138 freezer's lines (:func:`values_of` ``staged``, in test order) made
+    ``target/values.jsonl``, with the inputs they name (``target/inputs``: what is there is
+    replaced)."""
+    lines = [json.loads(line) for line in values_of(staged).read_text(encoding="utf-8").splitlines()
+             if line.strip()]
+    shutil.rmtree(target / "inputs", ignore_errors=True)
+    for line in lines:
+        for spec in _value_inputs(line):
+            if spec["path"].startswith("$HOST/"):
+                name = Path(spec["path"]).name
+                spec["path"] = f"$HOST/inputs/{name}"
+                source, kept = staged / "inputs" / name, target / "inputs" / name
+                if not kept.exists():
+                    kept.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copyfile(source, kept)
+    (target / "values.jsonl").write_text("".join(json.dumps(line, sort_keys=True, ensure_ascii=False) + "\n"
+                                                 for line in lines), encoding="utf-8")
+    skipped = sum(1 for line in lines if "skipped" in line)
+    print(f"values: {len(lines)} call(s) frozen" + (f", {skipped} skipped (why in the line)" if skipped else ""))
+
+
+# -- the replay report -------------------------------------------------------------------------
+
+
+def waiting(result: Any) -> bool:
+    """Whether ``result`` (a normalised answer) is the not-supported refusal: a failure whose
+    error names ``not_supported`` (the Rust host's refusal detail, D1's shape)."""
+    if not isinstance(result, dict) or result.get("ok") is not False:
+        return False
+
+    def names(value: Any) -> bool:
+        if isinstance(value, dict):
+            return "not_supported" in value or any(names(v) for v in value.values())
+        if isinstance(value, list):
+            return any(names(v) for v in value)
+        return False
+
+    return names(result.get("error"))
+
+
+def _answers(event: dict) -> list[tuple[str, Any, str]]:
+    """``(tool, answer, path prefix)`` of each answer an event holds: one per call of a ``calls``
+    event, the call's for a ``call`` or ``change``, the event's own for the application's events
+    (``(open)``, ``(save)``...)."""
+    kind = event.get("event")
+    if kind in ("call", "change"):
+        return [(event.get("tool") or "?", event.get("result"), "result")]
+    if kind == "calls":
+        tools = [call[0] for call in event.get("calls") or []]
+        results = event.get("results") or []
+        return [(tool, results[i] if i < len(results) else None, f"results[{i}]") for i, tool in enumerate(tools)]
+    return [(f"({kind})", None, "")]
+
+
+def _touches(difference: dict | None, kind: Any, prefix: str) -> bool:
+    """Whether ``difference`` (one event's) is about the answer at ``prefix``: any of its paths for
+    an event of one answer; for a ``calls`` event the paths below that call's result
+    (``results[2]...``) and those of the event as a whole (its outputs, what it raised)."""
+    if difference is None:
+        return False
+    if kind != "calls":
+        return True
+    return any(not path.startswith("results[") or path == prefix or path.startswith((prefix + ".", prefix + "["))
+               for path in difference["paths"])
+
+
+def classify(expected: list[dict], replayed: list[dict], left: list[dict], found: list[dict]) -> list[dict]:
+    """Each answer of a case's expected events classed (:data:`CLASSES`): ``{"at", "tool",
+    "class"}``.  ``found`` are the differences (host_goldens.differences), ``left`` those no
+    known difference admits (host_goldens.unlisted)."""
+    by_at = {d["at"]: d for d in found}
+    left_at = {d["at"]: d for d in left}
+    have_at = {e.get("at"): e for e in replayed}
+    out = []
+    for event in expected[1:]:
+        at = event.get("at")
+        have = have_at.get(at, {})
+        mine = _answers(have) if have else []
+        for index, (tool, _answer, prefix) in enumerate(_answers(event)):
+            answer = mine[index][1] if index < len(mine) else None
+            if waiting(answer):
+                kind = "waiting"
+            elif _touches(left_at.get(at), event.get("event"), prefix):
+                kind = "different"
+            elif _touches(by_at.get(at), event.get("event"), prefix):
+                kind = "known"
+            else:
+                kind = "equal"
+            out.append({"at": at, "tool": tool, "class": kind})
+    return out
+
+
+def report(rows: dict[str, list[dict]]) -> dict:
+    """The counts of classed answers (``{stream: [classify's rows]}``): per stream, per tool, all."""
+    streams = {name: dict(Counter(row["class"] for row in found)) for name, found in sorted(rows.items())}
+    tools: dict[str, Counter] = {}
+    for found in rows.values():
+        for row in found:
+            tools.setdefault(row["tool"], Counter())[row["class"]] += 1
+    total = Counter(row["class"] for found in rows.values() for row in found)
+    return {"streams": streams, "tools": {tool: dict(tools[tool]) for tool in sorted(tools)},
+            "total": {name: total.get(name, 0) for name in CLASSES}}
+
+
+def table(found: dict, key: str) -> str:
+    """``found[key]`` (report's ``streams`` or ``tools``) as a Markdown table."""
+    lines = [f"| {key[:-1]} | " + " | ".join(CLASSES) + " |", "|---|" + "---:|" * len(CLASSES)]
+    for name, counts in found[key].items():
+        lines.append(f"| {name} | " + " | ".join(str(counts.get(c, 0)) for c in CLASSES) + " |")
+    return "\n".join(lines)
+
+
+ReplayCase = Callable[[list[dict], Path], list[dict]]
+
+
+def replay(package: str, patterns: list[str], actual: ReplayCase | None = None) -> tuple[dict, list[dict]]:
+    """Every frozen case of ``package`` (the streams ``patterns`` names, or all) replayed by
+    ``actual`` (default: the reference itself, host_goldens.replay_case); the report and the
+    differences no known difference admits."""
+    target = streams_of(package)
+    pin_slide_faces()
+    actual = actual or host_goldens.replay_case
+    entries = host_goldens.known_entries(target / "known-differences.toml")
+    rows: dict[str, list[dict]] = {}
+    unexplained: list[dict] = []
+    for name, path in host_goldens.streams(target).items():
+        if patterns and not any(fnmatch.fnmatchcase(name, p) for p in patterns):
+            continue
+        for case, events in host_goldens.cases_of(host_goldens.read_stream(path)).items():
+            expected = host_goldens.expected_of(events)
+            try:
+                replayed = actual(events, target)
+            except Exception as exc:  # noqa: BLE001 -- a case the actual side cannot run differs throughout
+                replayed = [expected[0]]
+                unexplained.append({"stream": name, "case": case, "raised": f"{type(exc).__name__}: {exc}"})
+            found = host_goldens.differences(expected, replayed)
+            left, _used = host_goldens.unlisted(name, case, found, entries)
+            rows.setdefault(name, []).extend(classify(expected, replayed, left, found))
+            unexplained.extend({"stream": name, "case": case, **d} for d in left
+                               if not waiting(_answer_at(replayed, d["at"])))
+    return report(rows), unexplained
+
+
+def _answer_at(events: list[dict], at: Any) -> Any:
+    for event in events:
+        if event.get("at") == at and event.get("event") in ("call", "change"):
+            return event.get("result")
+    return None
+
+
+# -- the tool definitions ----------------------------------------------------------------------
+
+
+def definitions(package: str) -> dict[str, list]:
+    """``package``'s tool definitions, by provider: each provider's default (every tool, deferred
+    where the provider has tool search) and, where that defers, every tool undeferred."""
+    import importlib
+
+    from ooxml_edit.tools import Toolbox
+
+    library = importlib.import_module(f"{PACKAGES[package]}.tools")
+    box = Toolbox(library.TOOLS, formats=[library.FORMAT], groups=library.GROUPS, workers=0)
+    out: dict[str, list] = {}
+    for provider in PROVIDERS:
+        out[provider] = box.definitions(provider)
+        if provider in ("anthropic", "openai-responses"):
+            out[f"{provider}.undeferred"] = box.definitions(provider, defer=False)
+    return out
+
+
+def write_definitions(package: str) -> None:
+    """``frozen/<package>/definitions/<provider>.json``: each byte for byte as the reference gives
+    it (``json.dumps`` with ``indent=1``, keys in the reference's order, UTF-8)."""
+    folder = root_of(package) / "definitions"
+    folder.mkdir(parents=True, exist_ok=True)
+    for name, found in definitions(package).items():
+        (folder / f"{name}.json").write_text(json.dumps(found, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+
+
+def definitions_differ(package: str) -> list[str]:
+    """The providers whose definitions the reference gives otherwise than frozen."""
+    folder = root_of(package) / "definitions"
+    out = []
+    for name, found in definitions(package).items():
+        path = folder / f"{name}.json"
+        text = json.dumps(found, indent=1, ensure_ascii=False) + "\n"
+        if not path.exists() or path.read_text(encoding="utf-8") != text:
+            out.append(name)
+    return out
+
+
+# -- the command -------------------------------------------------------------------------------
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    sub = parser.add_subparsers(dest="command", required=True)
+    rec = sub.add_parser("record", help="run a package's suite with the recorder (in the reference's environment)")
+    rec.add_argument("package")
+    rec.add_argument("out", type=Path)
+    rec.add_argument("tests", nargs="*", help="test files (default: the suite)")
+    rec.add_argument("-n", "--workers", default="3")
+    rec.add_argument("--values", action="store_true", help="the R138 freezer's calls reading sources instead")
+    bl = sub.add_parser("bless", help="keep a recording's cases that replay to it twice")
+    bl.add_argument("package")
+    bl.add_argument("staged", type=Path)
+    bl.add_argument("--jobs", type=int, default=1)
+    rp = sub.add_parser("replay", help="replay the frozen streams; report equal, known, waiting, different")
+    rp.add_argument("package")
+    rp.add_argument("--streams", action="append", default=[])
+    rp.add_argument("--json", type=Path)
+    df = sub.add_parser("definitions", help="write (or --check) the frozen tool definitions")
+    df.add_argument("package")
+    df.add_argument("--check", action="store_true")
+    args = parser.parse_args(argv)
+    if args.command == "record":
+        return record(args.package, args.out, args.tests, args.workers, values=args.values)
+    if args.command == "bless":
+        return bless(args.package, args.staged, jobs=args.jobs)
+    if args.command == "definitions":
+        if args.check:
+            differ = definitions_differ(args.package)
+            print(f"{args.package} definitions: " + ("equal" if not differ else f"differ for {', '.join(differ)}"))
+            return 1 if differ else 0
+        write_definitions(args.package)
+        return 0
+    found, unexplained = replay(args.package, args.streams)
+    if args.json:
+        args.json.write_text(json.dumps({**found, "unexplained": unexplained}, indent=1) + "\n", encoding="utf-8")
+    print(table(found, "tools"))
+    total = found["total"]
+    print(f"{args.package}: " + ", ".join(f"{total[c]} {c}" for c in CLASSES) +
+          f" over {len(found['streams'])} stream(s)")
+    values = values_root(args.package) / "values.jsonl"
+    if values.exists():
+        tools = Counter(json.loads(line)["tool"] for line in values.read_text(encoding="utf-8").splitlines() if line)
+        print(f"frozen values (freeze_values.py; the Rust host's replay of them comes with S2): {sum(tools.values())} "
+              "call(s): " + ", ".join(f"{tool} {count}" for tool, count in sorted(tools.items())))
+    for item in unexplained[:20]:
+        print(f"  differs: {item['stream']} {item['case']} at {item.get('at')}: "
+              f"{item.get('raised') or ', '.join(item.get('paths', [])[:3])}")
+    return 1 if unexplained else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

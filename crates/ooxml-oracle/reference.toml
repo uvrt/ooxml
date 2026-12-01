@@ -5,3 +5,28 @@
 # reference cache keys its results with it; tools/gates.py frozen-api checks that the harness
 # names only what it has.
 sha = "a512c9019eef9497ecbc85fc624730d10b561a85"
+
+# Phase 4 (F0): PowerPoint's and Excel's Python, frozen at the commit of release v2026.12.01 --
+# the oracle the Rust ports are proved against, field by field, once Phase 4 has deleted them
+# from main.  One entry per frozen package: the commit, the version it was released as there
+# (the install checks it), and the packages it runs, from the same commit.  They install from
+# `git archive` of that commit into an environment of their own (`reference_packages.py install
+# phase4`): the docx reference above runs older ooxml-common and ooxml-edit, and the two cannot
+# share one.  Neither ooxml-core nor docx-agent is installed: a toolbox of decks and workbooks
+# alone runs in Python.  Their frozen streams are frozen/<package>/ (frozen_streams.py), their
+# renders frozen/pptx2svg/ (frozen_renders.py).
+[phase4.pptx-agent]
+sha = "2441c66ddc2aa4f2cf80c8901842dc6284f37b44"
+version = "0.1.27"
+needs = ["ooxml-common", "ooxml-edit", "pptx2svg", "pptx2svg/packages/pptx2svg-fonts"]
+
+[phase4.pptx2svg]
+sha = "2441c66ddc2aa4f2cf80c8901842dc6284f37b44"
+version = "0.3.10"
+needs = ["ooxml-common", "pptx2svg/packages/pptx2svg-fonts"]
+
+[phase4.xlsx-agent]
+sha = "2441c66ddc2aa4f2cf80c8901842dc6284f37b44"
+version = "0.1.43"
+# pptx-agent and pptx2svg: its tests fill a deck from a workbook's table in one session
+needs = ["ooxml-common", "ooxml-edit", "pptx2svg", "pptx2svg/packages/pptx2svg-fonts", "pptx-agent"]

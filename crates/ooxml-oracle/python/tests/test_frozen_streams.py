@@ -1,0 +1,188 @@
+"""The Phase 4 frozen reference's pieces (frozen_reference.py, frozen_streams.py, the freezers'
+session table): the entries reference.toml names, the state store, the replay report's classes,
+and the frozen streams on disk whole.  None of it needs the frozen reference installed; the
+replay itself runs in its own environment (the gates' frozen job)."""
+
+from __future__ import annotations
+
+import gc
+import io
+import json
+import sys
+import zipfile
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+import freeze_values  # noqa: E402
+import frozen_reference  # noqa: E402
+import frozen_streams  # noqa: E402
+import host_goldens  # noqa: E402
+
+
+def _package(parts: dict[str, bytes]) -> bytes:
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as out:
+        for name, body in parts.items():
+            out.writestr(name, body)
+    return buffer.getvalue()
+
+
+# -- reference.toml ----------------------------------------------------------------------------
+
+
+def test_each_frozen_package_has_its_entry_at_the_release_commit() -> None:
+    found = {entry.package: entry for entry in frozen_reference.entries()}
+    assert {name: entry.version for name, entry in found.items()} == {
+        "pptx-agent": "0.1.27", "pptx2svg": "0.3.10", "xlsx-agent": "0.1.43"}
+    assert frozen_reference.commit() == "2441c66ddc2aa4f2cf80c8901842dc6284f37b44"
+    folders = frozen_reference.folders()
+    assert folders.index("ooxml-common") < folders.index("ooxml-edit") < folders.index("pptx-agent")
+    assert "ooxml-core" not in folders and "docx-agent" not in folders
+
+
+def test_entries_at_two_commits_are_refused(tmp_path: Path) -> None:
+    toml = tmp_path / "reference.toml"
+    toml.write_text('[phase4.pptx-agent]\nsha = "' + "a" * 40 + '"\nversion = "1"\n'
+                    '[phase4.xlsx-agent]\nsha = "' + "b" * 40 + '"\nversion = "1"\n')
+    with pytest.raises(SystemExit, match="2 commits"):
+        frozen_reference.commit(path=toml)
+    toml.write_text('[phase4.pptx-agent]\nsha = "abc"\nversion = "1"\n')
+    with pytest.raises(SystemExit, match="full commit id"):
+        frozen_reference.entries(path=toml)
+
+
+# -- the freezers' session table ---------------------------------------------------------------
+
+
+class Session:
+    pass
+
+
+class SessionView:
+    def __init__(self, session: object) -> None:
+        self.session = session
+
+
+def test_a_session_and_its_views_share_one_entry_and_it_goes_with_the_session() -> None:
+    table = freeze_values.SessionTable()
+    session = Session()
+    table.of(session)["d1"] = "opened"
+    assert table.of(SessionView(SessionView(session)))["d1"] == "opened"
+    other = Session()
+    assert table.of(other) == {}
+    del session
+    gc.collect()
+    assert len(table._items) == 1           # only ``other``'s: no later session can take it over
+
+
+# -- a library's configured format -------------------------------------------------------------
+
+
+class Format:
+    def __init__(self, kind: str) -> None:
+        self.kind = kind
+
+
+def test_a_format_a_library_made_with_settings_is_its_kind_with_those_settings() -> None:
+    reference, made, own = Format("pptx"), Format("pptx"), Format("pptx")
+    host_goldens.remember_format(made, {"min_text_size": 12})
+    assert host_goldens.format_settings(made) == {"min_text_size": 12}
+    assert host_goldens._same_format(reference, reference) and host_goldens._same_format(made, reference)
+    assert not host_goldens._same_format(own, reference)          # the application's own format
+    with pytest.raises(host_goldens.NotJson):
+        host_goldens.remember_format(Format("pptx"), {"assets": object()})
+    del made
+    gc.collect()
+    assert all(ref() is not None for ref, _settings in host_goldens._MADE.values())
+
+
+# -- the state store ---------------------------------------------------------------------------
+
+
+def test_a_state_is_kept_by_its_parts_once_and_comes_back_in_its_order(tmp_path: Path) -> None:
+    store = frozen_streams.StateStore(tmp_path / "states")
+    first = _package({"[Content_Types].xml": b"<Types/>", "ppt/slides/slide1.xml": b"<p:sld>one</p:sld>"})
+    second = _package({"[Content_Types].xml": b"<Types/>", "ppt/slides/slide1.xml": b"<p:sld>two</p:sld>"})
+    a, b = store.keep(first), store.keep(second)
+    assert a != b and store.keep(first) == a
+    assert len(list((tmp_path / "states" / "parts").iterdir())) == 3          # the content types once
+    rebuilt = store.package(a)
+    assert host_goldens.part_digests(rebuilt) == host_goldens.part_digests(first)
+    assert zipfile.ZipFile(io.BytesIO(rebuilt)).namelist() == ["[Content_Types].xml", "ppt/slides/slide1.xml"]
+    assert store.prune({b}) == 2                                              # a's listing and its slide
+    assert host_goldens.part_digests(store.package(b)) == host_goldens.part_digests(second)
+
+
+# -- the replay report -------------------------------------------------------------------------
+
+
+def _case(*events: dict) -> list[dict]:
+    return [{"case": "c#1", "at": 0, "event": "case"},
+            *({"case": "c#1", "at": at, **event} for at, event in enumerate(events, 1))]
+
+
+def test_each_answer_is_equal_known_waiting_or_different() -> None:
+    ok = {"ok": True, "data": {"n": 1}}
+    expected = _case({"event": "open", "returned": "d1"},
+                     {"event": "call", "tool": "ppt_read_slides", "arguments": {"doc": "d1"}, "result": ok},
+                     {"event": "call", "tool": "ppt_set_text", "arguments": {"doc": "d1"}, "result": ok},
+                     {"event": "call", "tool": "ppt_add_table", "arguments": {"doc": "d1"}, "result": ok},
+                     {"event": "calls", "calls": [["describe", {}], ["ppt_slides", {}]], "results": [ok, ok]})
+    refused = {"ok": False, "error": {"code": "refused", "details": {"not_supported": "ppt_set_text (Rust host)"}}}
+    replayed = [dict(e) for e in expected]
+    replayed[2] = {**replayed[2], "result": {"ok": True, "data": {"n": 1}, "warnings": ["new"]}}
+    replayed[3] = {**replayed[3], "result": refused}
+    replayed[4] = {**replayed[4], "result": {"ok": True, "data": {"n": 2}}}
+    replayed[5] = {**replayed[5], "results": [ok, {"ok": True, "data": {"n": 2}}]}
+    found = host_goldens.differences(expected, replayed)
+    known = [{"stream": "tests/*", "tool": "ppt_read_slides", "fields": ["result.warnings"], "rule": 1, "cause": "x"}]
+    left, used = host_goldens.unlisted("tests/test_x", "c#1", found, known)
+    assert used == {0}
+    rows = frozen_streams.classify(expected, replayed, left, found)
+    assert [(row["tool"], row["class"]) for row in rows] == [
+        ("(open)", "equal"), ("ppt_read_slides", "known"), ("ppt_set_text", "waiting"),
+        ("ppt_add_table", "different"), ("describe", "equal"), ("ppt_slides", "different")]
+    found_report = frozen_streams.report({"tests/test_x": rows})
+    assert found_report["total"] == {"equal": 2, "known": 1, "waiting": 1, "different": 2}
+    assert found_report["tools"]["ppt_set_text"] == {"waiting": 1}
+    assert "| ppt_add_table | 0 | 0 | 0 | 1 |" in frozen_streams.table(found_report, "tools")
+
+
+def test_only_a_refusal_naming_not_supported_is_waiting() -> None:
+    assert frozen_streams.waiting({"ok": False, "error": {"details": {"not_supported": "x"}}})
+    assert not frozen_streams.waiting({"ok": False, "error": {"code": "invalid_arguments"}})
+    assert not frozen_streams.waiting({"ok": True, "data": {"not_supported": 1}})
+
+
+# -- the frozen streams on disk ----------------------------------------------------------------
+
+STREAMS = [(package, name, path) for package in frozen_streams.PACKAGES
+           for name, path in host_goldens.streams(frozen_streams.streams_of(package)).items()]
+
+
+@pytest.mark.parametrize(("package", "name", "path"), STREAMS, ids=[f"{p}/{n}" for p, n, _ in STREAMS])
+def test_every_state_and_input_a_frozen_stream_names_is_there(package: str, name: str, path: Path) -> None:
+    root = frozen_streams.streams_of(package)
+    lines = host_goldens.read_stream(path)
+    assert lines and lines[0]["event"] == "case"
+    for ident in frozen_streams.packages_of(lines):
+        for _part, digest in frozen_streams.StateStore(root / "states").listing(ident):
+            assert (root / "states" / "parts" / f"{digest}.gz").is_file(), (name, ident, digest)
+    for line in lines:
+        if isinstance(line.get("input"), dict):
+            assert host_goldens.input_bytes(line["input"], root), (name, line["at"])
+
+
+@pytest.mark.parametrize("package", sorted(frozen_streams.PACKAGES))
+def test_every_input_a_frozen_value_names_is_there(package: str) -> None:
+    root = frozen_streams.values_root(package)
+    path = root / "values.jsonl"
+    if not path.exists():
+        pytest.skip(f"{package} has no frozen values")
+    for number, text in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+        line = json.loads(text)
+        for spec in frozen_streams._value_inputs(line):
+            assert host_goldens.input_bytes(spec, root), (package, number)
