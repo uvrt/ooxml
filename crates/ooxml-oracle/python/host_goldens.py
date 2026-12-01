@@ -1122,63 +1122,78 @@ def replay_case(lines: list[dict], host: Path = HOST) -> list[dict]:
     head, events = lines[0], lines[1:]
     replayed = [head]
     with make_toolbox(head["toolbox"]) as box:
-        session = make_session(box, {k: v for k, v in head["session"].items() if k != "clock"},
-                               head["session"]["clock"])
-        outputs_now: list = []
-        session.on_output = outputs_now.append
+        session = case_session(box, head)
         for event in events:
-            out = {key: value for key, value in event.items()
-                   if key not in ("returned", "saved", "result", "results", "outputs", "raised", "documents")}
-            target = _session_or_view(session, event.get("view"))
-            outputs_now.clear()
-            try:
-                kind = event["event"]
-                if kind == "open":
-                    value = session.open(input_bytes(event["input"], host), event["name"], kind=event["kind"],
-                                         source=event["source"], doc_id=event["doc_id"], state=event["state"])
-                    out["returned"] = plain(value)
-                elif kind == "blob":
-                    out["returned"] = session.add_blob(input_bytes(event["input"], host), event["name"],
-                                                       event["mime"])
-                elif kind == "close":
-                    out["returned"] = plain(session.close(event["doc"]))
-                elif kind == "save":
-                    saved = session.save(event["doc"])
-                    out["saved"] = {"doc": saved.doc, "name": saved.name, "kind": saved.kind,
-                                    "version": saved.version, "parts": part_digests(saved.data),
-                                    "state": plain(saved.state)}
-                elif kind in ("undo", "redo"):
-                    out["returned"] = plain(getattr(target, kind)(event["doc"], event["steps"], scope=event["scope"]))
-                elif kind == "new_round":
-                    session.new_round()
-                elif kind == "settings":
-                    apply_settings(box, event.get("toolbox"), reference_toolbox(head["toolbox"].get("kit", "docx")),
-                                   TOOLBOX_SETTINGS)
-                    apply_settings(session, event.get("session"), reference_session(), SESSION_SETTINGS)
-                elif kind == "call":
-                    result = box.dispatch(target, goldens.local(event["tool"]), goldens.local(event["arguments"]),
-                                          roles=event.get("roles"), context=event.get("context"))
-                    out["outputs"] = [described_output(o) for o in outputs_now]
-                    out["result"] = normalised_result(result)
-                elif kind == "change":
-                    result = box.dispatch(target, goldens.local(event["tool"]), goldens.local(event["arguments"]),
-                                          roles=event.get("roles"), context=event.get("context"))
-                    out["result"] = {"ok": result.ok, "changed_parts": plain(result.changed_parts)}
-                elif kind == "final":
-                    out["documents"] = {doc: part_digests(session.save(doc).data) for doc in sorted(session.documents)}
-                elif kind == "calls":
-                    results = box.dispatch_many(target, [tuple(call) for call in goldens.local(event["calls"])],
-                                                roles=event.get("roles"), context=event.get("context"))
-                    out["outputs"] = [described_output(o) for o in outputs_now]
-                    out["results"] = [normalised_result(result) for result in results]
-                else:
-                    raise ValueError(f"an event the replay does not know: {kind}")
-            except Exception as exc:  # noqa: BLE001 -- compared with what the recording raised
-                if event["event"] in ("call", "calls"):
-                    out["outputs"] = [described_output(o) for o in outputs_now]
-                out["raised"] = f"{type(exc).__name__}: {exc}"
-            replayed.append(out)
+            replayed.append(replay_event(box, session, event, head, host))
     return replayed
+
+
+def case_session(box: Any, head: dict) -> Any:
+    """A new session of ``box`` as the case's head made it, its outputs kept for the replay."""
+    session = make_session(box, {k: v for k, v in head["session"].items() if k != "clock"},
+                           head["session"]["clock"])
+    session.replayed_outputs = []
+    session.on_output = session.replayed_outputs.append
+    return session
+
+
+def replay_event(box: Any, session: Any, event: dict, head: dict, host: Path = HOST) -> dict:
+    """One event of a case made again in ``session`` (:func:`case_session`'s): the event with
+    its answer replayed."""
+    out = {key: value for key, value in event.items()
+           if key not in ("returned", "saved", "result", "results", "outputs", "raised", "documents")}
+    target = _session_or_view(session, event.get("view"))
+    outputs_now = session.replayed_outputs
+    outputs_now.clear()
+    try:
+        kind = event["event"]
+        if kind == "open":
+            value = session.open(input_bytes(event["input"], host), event["name"], kind=event["kind"],
+                                 source=event["source"], doc_id=event["doc_id"], state=event["state"])
+            out["returned"] = plain(value)
+        elif kind == "blob":
+            out["returned"] = session.add_blob(input_bytes(event["input"], host), event["name"],
+                                               event["mime"])
+        elif kind == "close":
+            out["returned"] = plain(session.close(event["doc"]))
+        elif kind == "save":
+            saved = session.save(event["doc"])
+            out["saved"] = {"doc": saved.doc, "name": saved.name, "kind": saved.kind,
+                            "version": saved.version, "parts": part_digests(saved.data),
+                            "state": plain(saved.state)}
+        elif kind in ("undo", "redo"):
+            out["returned"] = plain(getattr(target, kind)(event["doc"], event["steps"], scope=event["scope"]))
+        elif kind == "new_round":
+            session.new_round()
+        elif kind == "settings":
+            apply_settings(box, event.get("toolbox"), reference_toolbox(head["toolbox"].get("kit", "docx")),
+                           TOOLBOX_SETTINGS)
+            apply_settings(session, event.get("session"), reference_session(), SESSION_SETTINGS)
+        elif kind == "call":
+            result = box.dispatch(target, goldens.local(event["tool"]), goldens.local(event["arguments"]),
+                                  roles=event.get("roles"), context=event.get("context"))
+            out["outputs"] = [described_output(o) for o in outputs_now]
+            out["result"] = normalised_result(result)
+        elif kind == "change":
+            result = box.dispatch(target, goldens.local(event["tool"]), goldens.local(event["arguments"]),
+                                  roles=event.get("roles"), context=event.get("context"))
+            out["result"] = {"ok": result.ok, "changed_parts": plain(result.changed_parts)}
+            if not result.ok:   # (a refused change says why: a not-supported one is waiting)
+                out["result"]["error"] = normalised_result(result).get("error")
+        elif kind == "final":
+            out["documents"] = {doc: part_digests(session.save(doc).data) for doc in sorted(session.documents)}
+        elif kind == "calls":
+            results = box.dispatch_many(target, [tuple(call) for call in goldens.local(event["calls"])],
+                                        roles=event.get("roles"), context=event.get("context"))
+            out["outputs"] = [described_output(o) for o in outputs_now]
+            out["results"] = [normalised_result(result) for result in results]
+        else:
+            raise ValueError(f"an event the replay does not know: {kind}")
+    except Exception as exc:  # noqa: BLE001 -- compared with what the recording raised
+        if event["event"] in ("call", "calls"):
+            out["outputs"] = [described_output(o) for o in outputs_now]
+        out["raised"] = f"{type(exc).__name__}: {exc}"
+    return out
 
 
 def _paths(value: Any, prefix: str = "") -> dict[str, Any]:
