@@ -18,7 +18,8 @@
 //!   `children <fn> <View> <local>` (all of them, in order), `all <fn> <View>` (every child
 //!   element, in order), `attr <fn> <kind> <local>` with kind `str`, `num` (a finite number,
 //!   as Python's `float()` reads it), `int`, `twips` (an exact target's: an integer or a
-//!   universal measure such as strict's `35.40pt`, in twips), `onoff` (absent is on) or
+//!   universal measure such as strict's `35.40pt`, in twips), `emu` (an exact target's: a
+//!   DrawingML coordinate, an integer or a universal measure, in EMU), `onoff` (absent is on) or
 //!   `flag` (`Some(value is not 0, false, off)`), `nsattr <fn> <prefix> <local>`, `text <fn>` (the element's text
 //!   before its first child) and `alltext <fn>` (every text node below it);
 //! - a view may name its namespace, `view <Type> <local> <prefix> | <doc>`, which gives it a
@@ -216,7 +217,7 @@ fn parse_item(fields: &[&str], line_no: usize) -> Result<Item, String> {
         }),
         Some("attr") => {
             let kind = s(2)?;
-            if !["str", "num", "int", "twips", "onoff", "flag"].contains(&kind.as_str()) {
+            if !["str", "num", "int", "twips", "emu", "onoff", "flag"].contains(&kind.as_str()) {
                 return Err(format!("line {line_no}: unknown attribute kind {kind}"));
             }
             Ok(Item::Attr {
@@ -312,8 +313,8 @@ fn check(description: &Description, exact: bool) -> Result<(), String> {
                 }
             }
             if let (false, Item::Attr { kind, .. }) = (exact, item) {
-                if kind == "twips" {
-                    return Err(format!("{}: twips needs a namespace-exact target", view.name));
+                if kind == "twips" || kind == "emu" {
+                    return Err(format!("{}: {kind} needs a namespace-exact target", view.name));
                 }
             }
             if let Item::NsAttr { prefix, .. } = item {
@@ -407,6 +408,7 @@ fn emit_exact_item(out: &mut String, item: &Item, view: &View, description: &Des
                 "str" => ("Option<&'a str>", "xmlread::attr_in"),
                 "int" => ("Option<i64>", "xmlread::attr_int_in"),
                 "twips" => ("Option<i64>", "xmlread::attr_twips_in"),
+                "emu" => ("Option<i64>", "xmlread::attr_emu_in"),
                 "onoff" => ("bool", "xmlread::attr_on_in"),
                 _ => ("Option<bool>", "xmlread::attr_flag_in"),
             };

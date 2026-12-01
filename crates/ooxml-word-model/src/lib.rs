@@ -7,7 +7,7 @@
 //! - declared properties per level ([`props`], [`value`]), the styles part ([`styles`]),
 //!   numbering ([`numbering`]), settings ([`settings`]) and the theme ([`theme`]);
 //! - the source model ([`model`]) read in a view of tracked changes, with fields
-//!   threaded through each part ([`read`]);
+//!   threaded through each part (the projection's reader);
 //! - the styles cascade, tables' resolved formats and faces per character slot
 //!   ([`resolve`]);
 //! - list labels counted as Word counts them, kept incrementally ([`labels`]);
@@ -43,7 +43,6 @@ pub mod numbering;
 pub mod parts;
 pub mod projection;
 pub mod props;
-pub mod read;
 mod resolutions;
 pub mod resolve;
 pub mod settings;

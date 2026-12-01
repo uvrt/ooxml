@@ -3,7 +3,7 @@
 
 use super::memo::{ElementOf, Projections};
 use crate::ids::StoryIx;
-use crate::read::BodyElement;
+use crate::projection::reader::BodyElement;
 use crate::theme::ThemeColours;
 use crate::view::View;
 use ooxml_base::XmlLimits;
@@ -44,8 +44,8 @@ fn an_element_kept_is_taken_for_itself_and_not_for_an_equal_one() {
         ..of
     };
     assert!(projections.element(&kept, &other_view).is_none(), "kept per view");
-    let open = [crate::read::fields::OpenState {
-        part: crate::read::fields::Part::Result,
+    let open = [crate::docx::fields::layout::OpenState {
+        part: crate::docx::fields::layout::Part::Result,
         computed: false,
         keyword: "TOC".to_owned(),
     }];

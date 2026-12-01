@@ -2,7 +2,9 @@
 //! and `end` may lie in different runs and paragraphs, and its result (a table of contents)
 //! may span paragraphs. Which fields layout computes (`PAGE`, `NUMPAGES`, `SECTIONPAGES`;
 //! `PAGEREF`, `REF`, `SEQ` in the body's own text; `STYLEREF` in the body, headers and
-//! footers) and which are drawn as Word cached them -- docx2svg's `_Fields`.
+//! footers) and which are drawn as Word cached them -- docx2svg's `_Fields`; and what a
+//! block's reading reads of the fields open at it ([`OpenState`], what the block tier keys
+//! on). Its marks are read by the one field grammar ([`super::field_mark`]).
 //!
 //! Must not: compute a field's value (layout settles them: L3).
 
@@ -15,14 +17,7 @@ pub const COMPUTED: &[&str] = &["PAGE", "NUMPAGES", "SECTIONPAGES", "PAGEREF", "
 /// Computed in the body's own text only.
 pub const CROSS_REFERENCES: &[&str] = &["PAGEREF", "REF", "SEQ"];
 
-/// A field instruction's keyword, upper-cased (`PAGE` of ` page \* roman`).
-pub fn keyword(instruction: &str) -> String {
-    instruction
-        .split_whitespace()
-        .next()
-        .map(str::to_uppercase)
-        .unwrap_or_default()
-}
+pub use super::keyword;
 
 /// Whether the instruction carries `\* MERGEFORMAT`.
 pub fn merge_format(instruction: &str) -> bool {

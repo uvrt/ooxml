@@ -17,7 +17,7 @@ use crate::names::{W, W14};
 use crate::policy::{RevisionPolicy, Stamp, Tracking};
 use crate::set_text::block_key;
 use crate::sink::EditSink;
-use crate::table_delete::{block_sibling, drop_separator, own_table, separator_of};
+use crate::table_delete::{beside_pair, drop_separator, own_table, separator_of};
 use crate::validate::Orders;
 use crate::work::{Id, Work};
 use crate::{EditError, Result};
@@ -52,49 +52,34 @@ pub(crate) fn delete(sink: &mut EditSink<'_, '_>, target: &str) -> Result<BlockD
         }
         return tracked(sink, &planned, &tracking);
     }
-    let separator = separator(tree.root(), &docx, &planned, &tracking.author);
+    let separator = separator(sink, tree.root(), &docx, &planned, &tracking.author);
     if own_table(&work, work.root(), &tracking.author) {
         return outright(sink, &docx, planned, separator);
     }
     crate::table_delete_write::tracked_table(sink, &docx, planned, separator, &tracking)
 }
 
-/// The separator paragraph a table docx-agent inserted came with: its place and id.
-fn separator(root: &Arc<Element>, docx: &Docx, planned: &Planned, author: &str) -> Option<(Vec<u32>, String)> {
+/// The separator paragraph a table docx-agent inserted came with: its place and id. The
+/// blocks beside the table that the answer rests on are read.
+fn separator(
+    sink: &mut EditSink<'_, '_>,
+    root: &Arc<Element>,
+    docx: &Docx,
+    planned: &Planned,
+    author: &str,
+) -> Option<(Vec<u32>, String)> {
     let (&index, above) = planned.block.path.split_last()?;
     let parent = if above.is_empty() { root } else { at_path(root, above)? };
-    let k = separator_of(parent, index as usize, author)?;
+    let mut seen = Vec::new();
+    let found = separator_of(parent, index as usize, author, &mut seen);
+    for k in seen {
+        crate::delete::read_child(sink, docx, &planned.block.part, above, k);
+    }
+    let k = found?;
     let mut path = above.to_vec();
     path.push(u32::try_from(k).ok()?);
     let id = docx.part(&planned.block.part)?.ids.paragraph_at(&path)?.id;
     Some((path, id))
-}
-
-/// The blocks just before and after a table and its separator paragraph (siblings at
-/// `table` and `separator`): whether the separator still keeps two tables apart, or is its
-/// container's last block, is read from them once the table goes.
-fn beside_pair(root: &Arc<Element>, table: &[u32], separator: &[u32]) -> Vec<Vec<u32>> {
-    let (Some((&a, above)), Some((&b, _))) = (table.split_last(), separator.split_last()) else {
-        return Vec::new();
-    };
-    let Some(parent) = (if above.is_empty() {
-        Some(root)
-    } else {
-        at_path(root, above)
-    }) else {
-        return Vec::new();
-    };
-    let (first, last) = (a.min(b) as usize, a.max(b) as usize);
-    [block_sibling(parent, first, -1), block_sibling(parent, last, 1)]
-        .into_iter()
-        .flatten()
-        .filter_map(|k| u32::try_from(k).ok())
-        .map(|k| {
-            let mut out = above.to_vec();
-            out.push(k);
-            out
-        })
-        .collect()
 }
 
 /// The block removed outright.
@@ -205,6 +190,32 @@ fn below(work: &Work, node: Id, ancestor: Id) -> bool {
     false
 }
 
+/// Record what a tracked deletion's form rests on outside the stretch it writes: the block
+/// after the paragraph (followed, its own mark is deleted; last, it joins into the one
+/// before), and, last in its container, the blocks before it that the join passed over.
+fn read_join(sink: &mut EditSink<'_, '_>, tree: &ooxml_xml::Tree, part: &str, path: &[u32]) -> Result<()> {
+    let path_error = || EditError::no_element(part.to_owned());
+    let (&index, above) = path.split_last().ok_or_else(path_error)?;
+    let parent = if above.is_empty() {
+        tree.root()
+    } else {
+        at_path(tree.root(), above).ok_or_else(path_error)?
+    };
+    let docx = sink.docx()?;
+    match crate::paragraphs::next_block(parent, index as usize) {
+        Some(k) => crate::delete::read_child(sink, &docx, part, above, k),
+        // the paragraph it joins into is in the stretch; with none, every block before it
+        // was passed over
+        None if join_path(tree.root(), path).is_none() => {
+            for k in 0..index as usize {
+                crate::delete::read_child(sink, &docx, part, above, k);
+            }
+        }
+        None => {}
+    }
+    Ok(())
+}
+
 /// The tracked deletion of a paragraph that is not wholly one's own insertion.
 fn tracked(sink: &mut EditSink<'_, '_>, planned: &Planned, tracking: &Tracking) -> Result<BlockDeleted> {
     let block = &planned.block;
@@ -215,6 +226,7 @@ fn tracked(sink: &mut EditSink<'_, '_>, planned: &Planned, tracking: &Tracking) 
         .tree(&part)?
         .ok_or_else(|| EditError::no_part(part.clone()))?;
     let path = block.path.to_vec();
+    read_join(sink, &tree, &part, &path)?;
     let join = join_path(tree.root(), &path).filter(|p| {
         at_path(tree.root(), p).is_some_and(|e| e.name().is(Some(W), "p") && !crate::block_checks::ends_section(e))
     });

@@ -117,17 +117,19 @@ pub fn section_in(tx: &mut Txn<'_, WordDoc>, heading: &str) -> Result<Vec<String
 /// The id of the body's last block on the transaction's version (what `end` is after; none
 /// in an empty body), recorded in `tx` as read: a block put after it writes its key, so an
 /// append meanwhile is a conflict and the edit lands after it, in the order of the commits.
-/// An empty body, or a last block without an id, reads the whole part.
+/// An empty body, or a last block not named by a durable id (custom XML, a control named
+/// by condition), has no block key a splice there writes -- nor does a splice write the
+/// part's or the root's key -- so it reads everything (lane fix-move-read-2).
 ///
 /// # Errors
 /// When the body is not XML.
 pub fn last_block_in(tx: &mut Txn<'_, WordDoc>) -> Result<Option<String>> {
     let docx = tx.doc().docx()?;
     let blocks = body_blocks(&docx, &controls(&docx));
-    tx.read(match blocks.last().and_then(|b| b.id.as_deref()) {
-        Some(id) => Key::block(docx.main.as_str(), id),
-        None => Key::part(docx.main.as_str()),
-    });
+    match blocks.last().and_then(|b| b.id.as_deref()) {
+        Some(id) if crate::address_keys::names_by_id(id) => tx.read(Key::block(docx.main.as_str(), id)),
+        _ => tx.read_everything(),
+    }
     Ok(blocks.into_iter().filter_map(|b| b.id).next_back())
 }
 

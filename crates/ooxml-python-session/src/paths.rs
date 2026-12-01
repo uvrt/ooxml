@@ -1,11 +1,11 @@
 //! Owns: `ooxml_core.element_path` -- where the element a layout path names (an SVG
 //! element's `data-docx-path`) is in a part's XML, as the Word model resolves it
-//! (`ooxml_word_model::read::paths`): docx2svg's `resolve_path`, which walks a Python tree by
+//! (`ooxml_word_model::docx::names::paths`): docx2svg's `resolve_path`, which walks a Python tree by
 //! the indexes it returns.
 //!
 //! Must not: hold the part, or answer for a path the part does not hold.
 
-use ooxml_word_model::read::paths::resolve_path;
+use ooxml_word_model::docx::names::paths::resolve_path;
 use ooxml_xml::{Element, Limits, Node};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;

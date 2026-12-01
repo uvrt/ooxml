@@ -262,7 +262,16 @@ fn their_file(base: &Snapshot<WordDoc>, rng: &mut Rng, targets: &[String]) -> Ar
     let bytes: Arc<[u8]> = base.doc().package().save().unwrap().into();
     let other = editor(&bytes);
     let mut set = command(rng, targets, 99);
-    set.policy = RevisionPolicy::Untracked;
+    // tracked one time in three: both editors then list people since the base, a part each
+    // made where the fixture had none, which the arrival folds into theirs
+    set.policy = if rng.below(3) == 0 {
+        RevisionPolicy::Tracked(Tracking {
+            author: "Ada".to_owned(),
+            date: "2026-11-17T10:00:00Z".to_owned(),
+        })
+    } else {
+        RevisionPolicy::Untracked
+    };
     // a refusal (the target gone here) leaves their file as ours was
     let _ = other.run(&Caller::anonymous(), &set);
     other.store().snapshot().doc().package().save().unwrap().into()
@@ -435,6 +444,20 @@ fn replay_serially(bytes: &Arc<[u8]>, records: &[(Seq, Made, Snapshot<WordDoc>)]
             *at,
             "seed {seed}: commit order, the run's commits {}",
             listed(records)
+        );
+        // the ledger a version gives (the values taken and each sequence's cursor) is a
+        // function of the committed history, another editor's versions and the steps they hand
+        // back included: the serial replay's (as #457 checks it for writers and undos)
+        let (mine, theirs) = (made_here.doc().ids(), version.doc().ids());
+        assert_eq!(
+            mine.cursors(),
+            theirs.cursors(),
+            "seed {seed}: version {at}: cursors, serial (left) and concurrent (right)"
+        );
+        assert_eq!(
+            mine.values().collect::<std::collections::BTreeSet<u32>>(),
+            theirs.values().collect::<std::collections::BTreeSet<u32>>(),
+            "seed {seed}: version {at}: the ledger's values, serial (left) and concurrent (right)"
         );
         assert_eq!(
             written(made_here.doc()),

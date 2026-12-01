@@ -12,7 +12,7 @@ use crate::doc::Key;
 use crate::names::W;
 use crate::policy::Tracking;
 use crate::sink::EditSink;
-use crate::table_delete::{drop_separator, own_rows, track_delete_rows, track_delete_table};
+use crate::table_delete::{beside_pair, drop_separator, own_rows, track_delete_rows, track_delete_table};
 use crate::work::Id;
 use crate::{EditError, Result};
 use ooxml_word_model::docx::Docx;
@@ -193,6 +193,9 @@ fn stretch_of(
     let mut wanted: Vec<&[u32]> = vec![path];
     if let Some(at) = separator {
         paths.push(at.to_vec());
+        // whether the separator still keeps two tables apart once the table goes is read
+        // from the blocks beside the pair, as on the outright path
+        paths.extend(beside_pair(root, path, at));
         wanted.push(at);
     }
     let first_named = wanted.len();

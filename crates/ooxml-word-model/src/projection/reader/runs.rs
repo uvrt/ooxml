@@ -7,18 +7,20 @@
 //! Must not: read a paragraph's own properties (`paragraph`), or a drawing's content
 //! (`drawing`).
 
-use super::fields::{keyword, merge_format, Fields, Open, Part};
+use super::name_of;
 use super::{Reader, Steps};
+use crate::docx::fields::layout::{keyword, merge_format, Fields, Open, Part};
+use crate::docx::fields::{field_mark, instruction_text, FieldMark};
 use crate::model::{Anchor, Bookmark, Field, InlineObject, Run, RunProps};
 use crate::value::{text, Text};
 use crate::w;
-use crate::xmlread::{attr, child, children, elements, local, text as element_text};
+use crate::xmlread::{attr_in, children_in, elements, text as element_text, Ns};
 use ooxml_xml::Element;
 use std::collections::HashMap;
 use std::sync::Arc;
 
 const RUN_MARKS: &[&str] = &["tab", "br", "cr", "noBreakHyphen", "softHyphen"];
-pub(super) const RUN_OBJECTS: &[&str] = &["drawing", "pict", "object", "AlternateContent"];
+pub(crate) const RUN_OBJECTS: &[&str] = &["drawing", "pict", "object", "AlternateContent"];
 /// The run-level containers a paragraph's runs are read through, besides the revisions whose
 /// content the final view shows ([`crate::view::View::shows`]).
 const RUN_CONTAINERS: &[&str] = &["hyperlink", "smartTag", "customXml", "sdt", "dir", "bdo"];
@@ -66,7 +68,10 @@ impl RunContext<'_> {
 }
 
 fn custom(node: &Element) -> &'static str {
-    if matches!(attr(node, "customMarkFollows"), Some("1" | "true" | "on")) {
+    if matches!(
+        attr_in(node, Some(Ns::W), "customMarkFollows"),
+        Some("1" | "true" | "on")
+    ) {
         ":custom"
     } else {
         ""
@@ -88,9 +93,9 @@ impl Reader<'_> {
         }
     }
 
-    fn field_char(&self, node: &Element, fields: &mut Fields, cx: &mut RunContext<'_>) {
-        match w::FldChar::new(node).kind() {
-            Some("begin") => {
+    fn field_char(&self, mark: FieldMark<'_>, fields: &mut Fields, cx: &mut RunContext<'_>) {
+        match mark {
+            FieldMark::Begin => {
                 let visible = fields.visible();
                 fields.stack.push(Open {
                     visible,
@@ -104,14 +109,14 @@ impl Reader<'_> {
                     cached: Vec::new(),
                 });
             }
-            Some("separate") => {
+            FieldMark::Separate => {
                 let computed = fields.stack.last().is_some_and(|top| fields.computes(&top.instruction));
                 if let Some(top) = fields.stack.last_mut() {
                     top.part = Part::Result;
                     top.computed = computed;
                 }
             }
-            Some("end") => {
+            FieldMark::End => {
                 let Some(top) = fields.stack.pop() else { return };
                 let instruction = top.instruction.clone();
                 let computed = if top.part == Part::Result {
@@ -173,11 +178,14 @@ impl Reader<'_> {
                 cx.pending.started = true;
             }
             _ if RUN_MARKS.contains(&name) => {
-                let mark = attr(node, "type").filter(|t| !t.is_empty()).unwrap_or(name).to_owned();
+                let mark = attr_in(node, Some(Ns::W), "type")
+                    .filter(|t| !t.is_empty())
+                    .unwrap_or(name)
+                    .to_owned();
                 cx.mark(mark);
             }
             "footnoteReference" | "endnoteReference" => {
-                let id = attr(node, "id").map_or_else(|| "None".to_owned(), str::to_owned);
+                let id = attr_in(node, Some(Ns::W), "id").map_or_else(|| "None".to_owned(), str::to_owned);
                 cx.mark(format!("{name}:{id}{}", custom(node)));
             }
             "endnoteRef" | "footnoteRef" | "separator" | "continuationSeparator" => cx.mark(name.to_owned()),
@@ -232,7 +240,7 @@ impl Reader<'_> {
 
     /// The runs a `w:r` contributes.
     pub(crate) fn runs(&self, element: &Element, path: Text, fields: &mut Fields) -> Vec<Run> {
-        let rpr = child(element, "rPr");
+        let rpr = w::R::new(element).properties().map(w::RPr::element);
         let mut cx = RunContext {
             properties: self.run_props(rpr),
             path,
@@ -243,20 +251,23 @@ impl Reader<'_> {
         let plain = fields.visible();
         let mut seen = HashMap::new();
         for node in elements(element) {
-            let name = local(node);
-            if name == "fldChar" {
-                self.field_char(node, fields, &mut cx);
-                continue;
-            }
-            if name == "instrText" {
-                let props = self.run_props(cx.rpr);
-                if let Some(top) = fields.stack.last_mut().filter(|t| t.part == Part::Instruction) {
-                    top.instruction.push_str(&element_text(node));
-                    if top.instr.is_none() {
-                        top.instr = Some((props, cx.path.clone()));
+            let name = name_of(node);
+            match field_mark(node) {
+                Some(FieldMark::Instruction(piece)) => {
+                    let props = self.run_props(cx.rpr);
+                    if let Some(top) = fields.stack.last_mut().filter(|t| t.part == Part::Instruction) {
+                        top.instruction.push_str(&instruction_text(piece));
+                        if top.instr.is_none() {
+                            top.instr = Some((props, cx.path.clone()));
+                        }
                     }
+                    continue;
                 }
-                continue;
+                Some(FieldMark::Simple(_)) | None => {}
+                Some(mark) => {
+                    self.field_char(mark, fields, &mut cx);
+                    continue;
+                }
             }
             if !fields.visible() {
                 self.hidden(node, name, fields, &cx);
@@ -265,7 +276,7 @@ impl Reader<'_> {
             self.content(node, name, fields, &mut cx, &mut seen);
         }
         cx.flush();
-        let fielded = elements(element).any(|n| matches!(local(n), "fldChar" | "instrText"));
+        let fielded = elements(element).any(|n| !matches!(field_mark(n), Some(FieldMark::Simple(_)) | None));
         if cx.out.is_empty() && plain && fields.visible() && !fielded {
             cx.out.push(Run {
                 properties: cx.properties.clone(),
@@ -276,11 +287,10 @@ impl Reader<'_> {
         cx.out
     }
 
-    fn simple_field(&self, node: &Element, steps: &mut Steps, fields: &mut Fields) -> Vec<Run> {
+    fn simple_field(&self, node: &Element, instruction: &str, steps: &mut Steps, fields: &mut Fields) -> Vec<Run> {
         let here = steps.step(node);
         let mut inner_steps = Steps::new(&here);
-        let instruction = w::FldSimple::new(node).instruction().unwrap_or("");
-        let inner: Vec<&Element> = children(node, "r").collect();
+        let inner: Vec<&Element> = children_in(node, Ns::W, "r").collect();
         if fields.computes(instruction) {
             if !fields.visible() {
                 return Vec::new();
@@ -297,15 +307,17 @@ impl Reader<'_> {
                 cached: Vec::new(),
             };
             for run in &inner {
-                let props = self.run_props(child(run, "rPr"));
-                for t in children(run, "t") {
+                let props = self.run_props(w::R::new(run).properties().map(w::RPr::element));
+                for t in children_in(run, Ns::W, "t") {
                     let piece = element_text(t);
                     open.result.push_str(&piece);
                     open.cached.push((text(&piece), props.clone()));
                 }
             }
             let chosen = match inner.first() {
-                Some(first) if merge_format(instruction) => self.run_props(child(first, "rPr")),
+                Some(first) if merge_format(instruction) => {
+                    self.run_props(w::R::new(first).properties().map(w::RPr::element))
+                }
                 _ => None,
             };
             return vec![self.computed_run(&open, chosen, here, instruction)];
@@ -326,7 +338,7 @@ impl Reader<'_> {
         if let Some(marks) = fields.bookmarks.as_mut().filter(|_| visible) {
             let view = w::Bookmark::new(node);
             marks.push(Bookmark {
-                start: local(node) == "bookmarkStart",
+                start: name_of(node) == "bookmarkStart",
                 id: view.id().map(text),
                 name: view.name().map(text),
                 run: runs,
@@ -337,13 +349,16 @@ impl Reader<'_> {
     /// `element`'s runs into `runs`, through the run-level containers.
     pub(crate) fn inline(&self, element: &Element, steps: &mut Steps, fields: &mut Fields, runs: &mut Vec<Run>) {
         for node in elements(element) {
-            let name = local(node);
+            if let Some(FieldMark::Simple(instruction)) = field_mark(node) {
+                runs.extend(self.simple_field(node, instruction, steps, fields));
+                continue;
+            }
+            let name = name_of(node);
             match name {
                 "r" => {
                     let path = steps.step(node);
                     runs.extend(self.runs(node, path, fields));
                 }
-                "fldSimple" => runs.extend(self.simple_field(node, steps, fields)),
                 "bookmarkStart" | "bookmarkEnd" => {
                     steps.step(node);
                     Self::bookmark(node, fields, runs.len());
@@ -351,7 +366,7 @@ impl Reader<'_> {
                 _ if RUN_CONTAINERS.contains(&name) || self.view().shows(node) == Some(true) => {
                     let here = steps.step(node);
                     if name == "sdt" {
-                        if let Some(content) = child(node, "sdtContent") {
+                        if let Some(content) = crate::xmlread::child_in(node, Ns::W, "sdtContent") {
                             self.inline(
                                 content,
                                 &mut Steps::new(&format!("{here}/w:sdtContent[1]")),

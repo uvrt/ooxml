@@ -78,7 +78,7 @@ fn nested(docx: &Docx, block: &Anchor) -> Vec<String> {
 
 /// Refuse what docx-agent refuses before anything changes; for a paragraph deleted
 /// untracked, whether block comment references move on.
-fn check(root: &Arc<Element>, block: &Anchor, element: &Element, tracked: bool) -> Result<bool> {
+fn check(root: &Arc<Element>, block: &Anchor, element: &Element, tracked: bool) -> Result<(bool, Vec<u32>)> {
     let mut moving = false;
     if block.paragraph {
         if ends_section(element) {
@@ -103,8 +103,8 @@ fn check(root: &Arc<Element>, block: &Anchor, element: &Element, tracked: bool) 
             )));
         }
     }
-    check_container_survives(root, &block.path)?;
-    Ok(moving)
+    let ends_on = check_container_survives(root, &block.path)?;
+    Ok((moving, ends_on))
 }
 
 /// Whether a paragraph is wholly the author's own insertion: its mark and every run
@@ -234,7 +234,8 @@ pub(crate) fn plan(sink: &mut EditSink<'_, '_>, docx: &Docx, target: &str) -> Re
         .ok_or_else(|| EditError::no_part(block.part.clone()))?;
     let element = at_path(tree.root(), &block.path).ok_or_else(|| EditError::no_element(block.part.clone()))?;
     let tracked = matches!(sink.policy(), RevisionPolicy::Tracked(_));
-    let moving = check(tree.root(), &block, element, tracked)?;
+    let (moving, ends_on) = check(tree.root(), &block, element, tracked)?;
+    read_block_at(sink, docx, &block.part, &ends_on);
     let mut removed = vec![block.id.clone()];
     removed.extend(nested(docx, &block));
     Ok(Planned { block, moving, removed })
@@ -363,6 +364,34 @@ pub(crate) fn stretch_keys(docx: &Docx, part: &str, parent: &[u32], stretch: (u3
     paragraphs
         .chain(tables.iter().map(|t| block_key(part, &t.id)))
         .collect()
+}
+
+/// Record that the edit depends on the blocks at child `k` of the container at `parent` in
+/// `part`: the child's own blocks (a control's or custom XML's too), not those nested in a
+/// table's cells. A decision that looked at a block outside the stretch it writes (whether
+/// one follows, which one a container ends on) reads it so, and another edit removing,
+/// moving or replacing that block is then a conflict, never a decision kept from an older
+/// version (lane fix-move-read).
+pub(crate) fn read_child(sink: &mut EditSink<'_, '_>, docx: &Docx, part: &str, parent: &[u32], k: usize) {
+    let (Some(story), Ok(k)) = (docx.part(part), u32::try_from(k)) else {
+        return;
+    };
+    let (paragraphs, tables) = story.ids.within_stretch(parent, (k, k));
+    let blocks = paragraphs
+        .iter()
+        .map(|p| (p.path.len(), &p.id))
+        .chain(tables.iter().map(|t| (t.path.len(), &t.id)));
+    let depth = blocks.clone().map(|(d, _)| d).min();
+    for (_, id) in blocks.filter(|(d, _)| Some(*d) == depth) {
+        sink.read(block_key(part, id));
+    }
+}
+
+/// [`read_child`] for the block at `path`.
+pub(crate) fn read_block_at(sink: &mut EditSink<'_, '_>, docx: &Docx, part: &str, path: &[u32]) {
+    if let Some((&k, parent)) = path.split_last() {
+        read_child(sink, docx, part, parent, k as usize);
+    }
 }
 
 /// The aliases of the blocks that go, gone with them (docx-agent's).

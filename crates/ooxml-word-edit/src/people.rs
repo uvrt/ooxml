@@ -52,6 +52,22 @@ pub(crate) fn parts_written(package: &Package, main: &str) -> Result<Vec<Arc<str
     ])
 }
 
+/// The authors the people part `part` of `package` lists, in order.
+///
+/// # Errors
+/// When the part is not XML.
+pub(crate) fn listed(package: &Package, part: &str) -> Result<Vec<Arc<str>>, ModelError> {
+    let Some(tree) = package.tree(part)? else {
+        return Ok(Vec::new());
+    };
+    Ok(tree
+        .root()
+        .child_elements()
+        .filter(|p| p.name().is(Some(W15), "person"))
+        .filter_map(|p| p.attribute(Some(W15), "author").map(Arc::from))
+        .collect())
+}
+
 fn is_person(e: &Element, author: &str) -> bool {
     e.name().is(Some(W15), "person") && e.attribute(Some(W15), "author") == Some(author)
 }

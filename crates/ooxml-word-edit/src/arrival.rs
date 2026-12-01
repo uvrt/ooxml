@@ -66,6 +66,9 @@ enum How {
     /// A part the base did not have: theirs, and one of ours added since under the same
     /// name moved to a name of its own ([`Change::Moved`]).
     Added,
+    /// Their people part, where the base had none: theirs, and one of ours made since (both
+    /// editors began tracking) folded into it by author, so the document keeps one.
+    AddedPeople,
     /// A relationships part: the union by id of theirs and what was added here since the
     /// base, an id of ours theirs gives another entry renamed ([`Change::Relinked`]).
     Rels(Option<Tree>, Tree),
@@ -112,6 +115,10 @@ impl Arrival {
                 continue;
             }
             if let Some(merged) = bookkeeping(base, &from, &name)? {
+                let merged = match merged {
+                    How::Added if theirs_new_people(base, &docx.main, &from, &name)? => How::AddedPeople,
+                    other => other,
+                };
                 parts.push(ArrivedPart {
                     keys: BTreeSet::from([Key::Part(name.clone())]),
                     touched: BTreeSet::new(),
@@ -196,7 +203,7 @@ impl Arrival {
             match part.how {
                 How::Whole | How::Removed => reads.iter().chain(all).any(mine),
                 // merged by id and name, ours renamed or moved where both name one
-                How::Added | How::Rels(..) | How::Types(..) => false,
+                How::Added | How::AddedPeople | How::Rels(..) | How::Types(..) => false,
                 How::People(_) => writes.iter().any(mine),
                 How::Patched(_) => {
                     // one of its blocks read or written, the part (or its root) written whole,
@@ -298,6 +305,35 @@ impl Arrival {
         Ok(self.whole(name, Arc::from([])))
     }
 
+    /// Their people part, the base having none: theirs whole. One of ours made since (both
+    /// editors began tracking after the base) is folded into it: ours moved onto their name
+    /// first (what targets it with it, [`Change::Moved`]), so our relationship names theirs,
+    /// then each author ours listed listed in theirs ([`Change::People`], a merge by author
+    /// whose inverse is a tidy). The document keeps one people part, as Word reads one.
+    fn added_people(&self, tx: &mut Txn<'_, WordDoc>, name: Arc<str>) -> Result<(), ArrivalError> {
+        let main = tx.doc().docx()?.main.clone();
+        let ours = crate::people::people_part(tx.doc().package(), &main).map_err(EditError::from)?;
+        let Some(ours) = ours else {
+            tx.write(self.whole(name, Arc::from([])))?;
+            return Ok(());
+        };
+        let authors = crate::people::listed(tx.doc().package(), &ours).map_err(EditError::from)?;
+        if *ours != *name {
+            let rels = crate::merging::targeting(tx.doc().package(), &ours).map_err(EditError::from)?;
+            tx.write(Change::Moved {
+                from: Arc::from(ours.as_str()),
+                to: Arc::clone(&name),
+                rels: rels.iter().map(|r| Arc::from(r.as_str())).collect(),
+            })?;
+        }
+        tx.write(self.whole(name, Arc::from([])))?;
+        let mut sink = crate::sink::EditSink::new(tx, crate::policy::RevisionPolicy::Untracked);
+        for author in &authors {
+            sink.people(Some(author), None)?;
+        }
+        Ok(())
+    }
+
     /// A story part's patches as they land on `tx`'s head (as they are where the part there
     /// is still `on`, the base's: `same`), their root's head merged after them.
     fn patched_on(
@@ -384,6 +420,13 @@ impl Arrival {
                     theirs: theirs.clone(),
                 },
                 How::Added => self.added(tx, name)?,
+                How::AddedPeople => {
+                    self.added_people(tx, name)?;
+                    if let Ok(Some(tree)) = self.from.tree(&part.name) {
+                        trees.push(tree);
+                    }
+                    continue;
+                }
                 How::Patched(patches) => self.patched_on(tx, base, part, (name, keys), (patches, on, same))?,
                 // the part whole as theirs (people with the part here as at the base)
                 How::Whole | How::People(_) => self.whole(name, keys),
@@ -568,6 +611,15 @@ fn bookkeeping(base: &WordDoc, from: &Package, name: &PartName) -> Result<Option
         return Ok(theirs()?.map(|t| How::Types(base.package().tree(name).ok().flatten(), t)));
     }
     Ok((!base.package().has_part(name)).then_some(How::Added))
+}
+
+/// Whether `name`, a part `from` added that `base` lacks, is `from`'s people part where
+/// `base` has none.
+fn theirs_new_people(base: &WordDoc, main: &str, from: &Package, name: &PartName) -> Result<bool, EditError> {
+    if crate::people::people_part(base.package(), main)?.is_some() {
+        return Ok(false);
+    }
+    Ok(crate::people::people_part(from, main)?.as_deref() == Some(name.as_str()))
 }
 
 /// Whether `ours` and `theirs` hold the part `name` with the same bytes.

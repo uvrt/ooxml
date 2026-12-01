@@ -3,12 +3,11 @@
 //!
 //! Must not: join paragraphs (`join`), or read runs (`runs`).
 
-use super::fields::Fields;
 use super::{At, KeyOf, Reader, Steps};
+use crate::docx::fields::layout::Fields;
 use crate::model::{Block, Graphic, InlineObject, Paragraph, Run, Table};
 use crate::value::{text, Text};
 use crate::w;
-use crate::xmlread::child;
 use ooxml_xml::Element;
 use std::sync::Arc;
 
@@ -30,7 +29,7 @@ impl Reader<'_> {
             key_text_boxes(&mut runs, element, place, *keys);
         }
         let bookmarks = std::mem::replace(&mut fields.bookmarks, outer).unwrap_or_default();
-        let ppr = child(element, "pPr");
+        let ppr = w::P::new(element).properties().map(w::PPr::element);
         let section = w::P::new(element)
             .properties()
             .and_then(w::PPr::section)
@@ -106,7 +105,7 @@ impl Host<'_> {
 
     /// The place in the part of a block read at `path` below the paragraph, and its element.
     fn found(&self, path: Option<&crate::value::Text>) -> Option<(Vec<u32>, &Element)> {
-        let below = super::paths::place_below_path(self.paragraph, path?)?;
+        let below = crate::docx::names::paths::place_below_path(self.paragraph, path?)?;
         let element = element_at(self.paragraph, &below)?;
         let mut place = self.place.to_vec();
         place.extend(below);
