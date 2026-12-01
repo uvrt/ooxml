@@ -18,7 +18,10 @@ run-name: Gates ${{ inputs.ref || 'main' }} [${{ inputs.gates || 'fixtures,corpu
 #   modes of a gate sharing one; a mode it does not cover (cold) in three;
 # - reads: word_reads_diff.py's checks on the fixtures (`word-ids`, `word-reads`);
 # - seeds: the multi-writer seed runs (`--ignored`) in release;
-# - bench: the 3k-page benches on a made-up report generated here (tools/gates.py report).
+# - bench: the 3k-page benches on a made-up report generated here (tools/gates.py report);
+# - frozen: the Phase 4 frozen streams and renders (crates/ooxml-oracle/frozen/: pptx-agent's,
+#   xlsx-agent's and pptx2svg's, frozen at v2026.12.01) replayed in that frozen reference, each
+#   answer equal, known, waiting or different (frozen_streams.py, frozen_renders.py).
 # A case with differences fails its job unless crates/ooxml-oracle/known-differences.toml
 # covers it (with its cause).  The job summary has a table per gate; each job's logs are
 # uploaded.  Bench timings are a shared runner's: reported, never failed on.
@@ -44,7 +47,7 @@ on:
         description: The branch (or commit) to run the gates on
         default: main
       gates:
-        description: "Comma list of: fixtures, corpus, reads, seeds, bench"
+        description: "Comma list of: fixtures, corpus, reads, seeds, bench, frozen"
         default: fixtures,corpus,reads,seeds,bench
       modes:
         description: "word_edits_diff.py modes for fixtures and corpus (auto: those the branch's changes can affect, and the reads only if they can; all; or a comma list: set_text, ops, paragraphs, delete, cells, styled, markdown, spacing, text, tools, review, structure, objects, style)"
@@ -93,6 +96,7 @@ jobs:
       sha: ${{ steps.plan.outputs.sha }}
       seeds: ${{ contains(inputs.gates || 'fixtures,corpus', 'seeds') }}
       bench: ${{ contains(inputs.gates || 'fixtures,corpus', 'bench') }}
+      frozen: ${{ contains(inputs.gates || 'fixtures,corpus', 'frozen') }}
       fixtures: ${{ steps.plan.outputs.fixtures }}
       # true where the checkout has the goldens (crates/ooxml-oracle/goldens/fixtures and corpus):
       # the edit and read gates run the Rust oracles on the frozen cases alone -- no docx-agent,
@@ -547,6 +551,56 @@ jobs:
         with:
           name: bench
           path: ${{ runner.temp }}/bench/
+          retention-days: 14
+
+  # The Phase 4 frozen streams and renders replayed in the Phase 4 frozen reference (the
+  # gates-reference action's `phase4`): the tool definitions byte for byte, every case's answers
+  # counted per tool and stream as equal, known, waiting or different (frozen_streams.py), and
+  # pptx2svg's renders (frozen_renders.py).  Until Phase 4 S2 the actual side is the reference
+  # itself; a difference fails the job.
+  frozen:
+    name: frozen ${{ matrix.package }}
+    needs: plan
+    if: needs.plan.outputs.frozen == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        package: [pptx-agent, xlsx-agent, pptx2svg]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+          fetch-depth: 0
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          path: .gates-ci
+          sparse-checkout: .github/actions
+      - uses: ./.gates-ci/.github/actions/gates-reference
+        with:
+          reference: phase4
+      - name: Replay
+        env:
+          PACKAGE: ${{ matrix.package }}
+        run: |
+          oracle=crates/ooxml-oracle/python
+          out="$RUNNER_TEMP/frozen"; mkdir -p "$out"
+          status=0
+          if [ "$PACKAGE" = pptx2svg ]; then
+            python "$oracle/frozen_renders.py" check --out "$out/renders" > "$out/report.txt" 2>&1 || status=1
+          else
+            python "$oracle/frozen_streams.py" definitions "$PACKAGE" --check > "$out/report.txt" 2>&1 || status=1
+            python "$oracle/frozen_streams.py" replay "$PACKAGE" --json "$out/report.json" >> "$out/report.txt" 2>&1 || status=1
+          fi
+          { echo "### frozen $PACKAGE"; echo; cat "$out/report.txt" | head -200; } >> "$GITHUB_STEP_SUMMARY"
+          exit $status
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: frozen-${{ matrix.package }}
+          path: ${{ runner.temp }}/frozen/
           retention-days: 14
 
   # A failed nightly run opens an issue, or comments on the one still open (nightly-issue.yml).

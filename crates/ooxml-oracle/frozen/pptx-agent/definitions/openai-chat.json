@@ -1,0 +1,4694 @@
+[
+ {
+  "type": "function",
+  "function": {
+   "name": "open_document",
+   "description": "Open an input blob as a deck or document. Returns its doc id and a summary; describe it next.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "blob": {
+      "type": "string",
+      "description": "Blob handle, e.g. b1."
+     }
+    },
+    "required": [
+     "blob"
+    ],
+    "additionalProperties": false
+   },
+   "strict": true
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "undo",
+   "description": "Undo the last changing calls, one call per step; redo=true steps forward again. Returns the version.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "doc": {
+      "type": "string",
+      "description": "Document id."
+     },
+     "steps": {
+      "type": [
+       "integer",
+       "null"
+      ],
+      "description": "Steps, 1-50. Default 1. Null when not used."
+     },
+     "redo": {
+      "type": [
+       "boolean",
+       "null"
+      ],
+      "description": "Redo instead. Default false. Null when not used."
+     },
+     "scope": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "A slide's (256) changes only. Default: the latest, anywhere. Null when not used."
+     }
+    },
+    "required": [
+     "doc",
+     "steps",
+     "redo",
+     "scope"
+    ],
+    "additionalProperties": false
+   },
+   "strict": true
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "new_document",
+   "description": "Make a new deck or document, optionally from a template blob (its layouts, styles and theme, not its content). Returns its doc id.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "kind": {
+      "type": "string",
+      "description": "pptx: a deck; docx: a document; xlsx: a workbook.",
+      "enum": [
+       "pptx",
+       "docx",
+       "xlsx"
+      ]
+     },
+     "template_blob": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "Template blob handle (.potx, .dotx...). Null when not used."
+     },
+     "size": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "Decks 16:9 (default) or 4:3; documents A4, Letter... Null when not used."
+     },
+     "title": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "Title property. Null when not used."
+     },
+     "author": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "Author property. Null when not used."
+     },
+     "name": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "Name, e.g. plan.pptx. Default new.<kind>. Null when not used."
+     }
+    },
+    "required": [
+     "kind",
+     "template_blob",
+     "size",
+     "title",
+     "author",
+     "name"
+    ],
+    "additionalProperties": false
+   },
+   "strict": true
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "save_document",
+   "description": "Give the document to the application as a file. Refuses new validation problems. Returns the name, format, size and validation report, never the content.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "doc": {
+      "type": "string",
+      "description": "Document id."
+     },
+     "name": {
+      "type": "string",
+      "description": "File name, e.g. q3-review.pptx."
+     },
+     "format": {
+      "type": "string",
+      "description": "potx/dotx/xltx: a template; outline (decks) or markdown (documents): a text copy.",
+      "enum": [
+       "pptx",
+       "potx",
+       "docx",
+       "dotx",
+       "xlsx",
+       "xlsm",
+       "xltx",
+       "markdown",
+       "outline"
+      ]
+     }
+    },
+    "required": [
+     "doc",
+     "name",
+     "format"
+    ],
+    "additionalProperties": false
+   },
+   "strict": true
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "find_text",
+   "description": "Find text: each match's address, kind and context, in order, across slides, notes, tables, SmartArt, a document's stories and a workbook's cells, names and comments.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "doc": {
+      "type": "string",
+      "description": "Document id."
+     },
+     "text": {
+      "type": "string",
+      "description": "Text to find."
+     },
+     "regex": {
+      "type": [
+       "boolean",
+       "null"
+      ],
+      "description": "text is a Python regex. Default false. Null when not used."
+     },
+     "slides": {
+      "type": [
+       "array",
+       "null"
+      ],
+      "description": "Decks: slide numbers from 1, or ids (s:256, $ref). Default all. Null when not used.",
+      "items": {
+       "type": "string"
+      }
+     },
+     "stories": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "Body (default): the slides; layouts, masters, or all. Null when not used.",
+      "enum": [
+       "body",
+       "all",
+       "layouts",
+       "masters",
+       null
+      ]
+     },
+     "cursor": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "next_cursor of the previous page. Null when not used."
+     }
+    },
+    "required": [
+     "doc",
+     "text",
+     "regex",
+     "slides",
+     "stories",
+     "cursor"
+    ],
+    "additionalProperties": false
+   },
+   "strict": true
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "replace_text",
+   "description": "Replace text, keeping its formatting. expect=one needs exactly one match (else the error lists them); all replaces every match. Returns the count and addresses.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "doc": {
+      "type": "string",
+      "description": "Document id."
+     },
+     "find": {
+      "type": "string",
+      "description": "Text to replace."
+     },
+     "replace": {
+      "type": "string",
+      "description": "Replacement; with regex, \\1 is a group."
+     },
+     "expect": {
+      "type": "string",
+      "description": "Matches expected.",
+      "enum": [
+       "one",
+       "all"
+      ]
+     },
+     "slides": {
+      "type": [
+       "array",
+       "null"
+      ],
+      "description": "Decks: slide numbers from 1, or ids (s:256, $ref). Default all. Null when not used.",
+      "items": {
+       "type": "string"
+      }
+     },
+     "stories": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "Body (default): the slides; layouts, masters, or all. Null when not used.",
+      "enum": [
+       "body",
+       "all",
+       "layouts",
+       "masters",
+       null
+      ]
+     },
+     "regex": {
+      "type": [
+       "boolean",
+       "null"
+      ],
+      "description": "find is a Python regex. Default false. Null when not used."
+     }
+    },
+    "required": [
+     "doc",
+     "find",
+     "replace",
+     "expect",
+     "slides",
+     "stories",
+     "regex"
+    ],
+    "additionalProperties": false
+   },
+   "strict": true
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "render",
+   "description": "Render slides or pages to PNG to look at them, at most 4 per call. Images cost tokens; the result states how many.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "doc": {
+      "type": "string",
+      "description": "Document id."
+     },
+     "slides": {
+      "type": [
+       "array",
+       "null"
+      ],
+      "description": "Decks: slide numbers from 1, or ids (s:256, $ref); layouts L2, masters M0. Null when not used.",
+      "items": {
+       "type": "string"
+      }
+     },
+     "width": {
+      "type": [
+       "integer",
+       "null"
+      ],
+      "description": "Pixels, 200-2576. Default 1280 (slides), 1000 (pages). Null when not used."
+     },
+     "sheet": {
+      "type": [
+       "object",
+       "null"
+      ],
+      "description": "Up to 30 in one labelled image; {} for defaults. Null when not used.",
+      "properties": {
+       "columns": {
+        "type": [
+         "integer",
+         "null"
+        ]
+       },
+       "width": {
+        "type": [
+         "integer",
+         "null"
+        ],
+        "description": "Each tile's px. Null when not used."
+       }
+      },
+      "additionalProperties": false,
+      "required": [
+       "columns",
+       "width"
+      ]
+     }
+    },
+    "required": [
+     "doc",
+     "slides",
+     "width",
+     "sheet"
+    ],
+    "additionalProperties": false
+   },
+   "strict": true
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "check",
+   "description": "Facts as the document will show: text that does not fit, collisions, validation problems, and on request design or layout facts. Facts, not verdicts.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "doc": {
+      "type": "string",
+      "description": "Document id."
+     },
+     "slides": {
+      "type": [
+       "array",
+       "null"
+      ],
+      "description": "Decks: slide numbers from 1, or ids (s:256, $ref). Default all. Null when not used.",
+      "items": {
+       "type": "string"
+      }
+     },
+     "include": {
+      "type": [
+       "array",
+       "null"
+      ],
+      "description": "Default: fit, collisions, validate. Null when not used.",
+      "items": {
+       "type": "string",
+       "enum": [
+        "fit",
+        "collisions",
+        "facts",
+        "design",
+        "validate",
+        "layout",
+        "app",
+        "numbers"
+       ]
+      }
+     },
+     "boxes": {
+      "type": [
+       "boolean",
+       "null"
+      ],
+      "description": "Decks: also text boxes that overlap where their text does not. Default false. Null when not used."
+     },
+     "spacing": {
+      "type": [
+       "number",
+       "null"
+      ],
+      "description": "Decks: also the gaps, padding and frame clearances below this, pt; 8 is usual. Null when not used."
+     },
+     "contrast": {
+      "type": [
+       "number",
+       "null"
+      ],
+      "description": "Decks: also text below this contrast ratio with what is behind it; 4.5 is WCAG's. Null when not used."
+     },
+     "scale": {
+      "type": [
+       "object",
+       "null"
+      ],
+      "description": "As style_by_value's: its values with the wrong step or none. Null when not used.",
+      "properties": {
+       "steps": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "properties": {
+          "fill": {
+           "type": "string"
+          },
+          "min": {
+           "type": [
+            "number",
+            "null"
+           ]
+          },
+          "max": {
+           "type": [
+            "number",
+            "null"
+           ]
+          },
+          "value": {
+           "type": [
+            "string",
+            "null"
+           ]
+          },
+          "text": {
+           "type": [
+            "string",
+            "null"
+           ],
+           "enum": [
+            "auto",
+            "white",
+            "black",
+            null
+           ]
+          },
+          "label": {
+           "type": [
+            "string",
+            "null"
+           ]
+          }
+         },
+         "required": [
+          "fill",
+          "min",
+          "max",
+          "value",
+          "text",
+          "label"
+         ],
+         "additionalProperties": false
+        }
+       },
+       "targets": {
+        "type": "array",
+        "items": {
+         "type": "string"
+        }
+       },
+       "name": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "show": {
+        "type": [
+         "string",
+         "null"
+        ],
+        "enum": [
+         "value",
+         "label",
+         null
+        ]
+       }
+      },
+      "required": [
+       "steps",
+       "targets",
+       "name",
+       "show"
+      ],
+      "additionalProperties": false
+     }
+    },
+    "required": [
+     "doc",
+     "slides",
+     "include",
+     "boxes",
+     "spacing",
+     "contrast",
+     "scale"
+    ],
+    "additionalProperties": false
+   },
+   "strict": true
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "describe",
+   "description": "The document at a glance; call once, first. Decks: slides (id, title, layout, content area), size, theme colours, fonts, roles and tints, layouts and their placeholders. Documents: headings with ids, sections, styles in use, comments, revisions, fields, tables, drawings, pages. Workbooks: sheets, tables and regions with key columns, column types and fill, sample rows, flags. All: the problems it opened with.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "doc": {
+      "type": "string",
+      "description": "Document id."
+     }
+    },
+    "required": [
+     "doc"
+    ],
+    "additionalProperties": false
+   },
+   "strict": true
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "ppt_read_slides",
+   "description": "Read slides with shape ids. outline: Markdown, each block under its shape id (escaped; never paste it back as text). geometry: each shape's kind, box, z-order, fill, line, text, font sizes and drawn text colour with its source. compact: id, kind, box, fill, text size and colour, first words per shape. svg: an SVG per slide, data-id per shape.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "doc": {
+      "type": "string",
+      "description": "Document id."
+     },
+     "detail": {
+      "type": "string",
+      "description": "What to show.",
+      "enum": [
+       "outline",
+       "geometry",
+       "compact",
+       "svg"
+      ]
+     },
+     "slides": {
+      "type": [
+       "array",
+       "null"
+      ],
+      "description": "Slide numbers from 1, or ids (s:256, $ref); layouts L2, masters M0. Default all. Null when not used.",
+      "items": {
+       "type": "string"
+      }
+     },
+     "cursor": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "next_cursor of the previous page. Null when not used."
+     }
+    },
+    "required": [
+     "doc",
+     "detail",
+     "slides",
+     "cursor"
+    ],
+    "additionalProperties": false
+   },
+   "strict": true
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "ppt_set_text",
+   "description": "Replace the text of shapes, table cells or speaker notes (256/notes): text keeps the formatting, paragraphs (the text spec) states it. Returns each target's fit.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "doc": {
+      "type": "string",
+      "description": "Document id."
+     },
+     "items": {
+      "type": "array",
+      "description": "Targets and their text.",
+      "items": {
+       "type": "object",
+       "properties": {
+        "target": {
+         "type": "string",
+         "description": "Shape 256.5, cell 256.7/cell1,2, notes 256/notes, or $ref."
+        },
+        "text": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "Plain text; \\n paragraphs, \\v line breaks. Null when not used."
+        },
+        "paragraphs": {
+         "type": [
+          "array",
+          "null"
+         ],
+         "description": "Text spec, instead of text. Null when not used.",
+         "items": {
+          "type": "object",
+          "properties": {
+           "runs": {
+            "type": "array",
+            "items": {
+             "type": "object",
+             "properties": {
+              "text": {
+               "type": "string",
+               "description": "\\v breaks the line."
+              },
+              "bold": {
+               "type": [
+                "boolean",
+                "null"
+               ]
+              },
+              "italic": {
+               "type": [
+                "boolean",
+                "null"
+               ]
+              },
+              "underline": {
+               "type": [
+                "boolean",
+                "null"
+               ]
+              },
+              "size": {
+               "type": [
+                "number",
+                "null"
+               ]
+              },
+              "font": {
+               "type": [
+                "string",
+                "null"
+               ]
+              },
+              "color": {
+               "type": [
+                "string",
+                "null"
+               ]
+              },
+              "hyperlink": {
+               "type": [
+                "string",
+                "null"
+               ],
+               "description": "URL. Null when not used."
+              }
+             },
+             "required": [
+              "text",
+              "bold",
+              "italic",
+              "underline",
+              "size",
+              "font",
+              "color",
+              "hyperlink"
+             ],
+             "additionalProperties": false
+            }
+           },
+           "align": {
+            "type": [
+             "string",
+             "null"
+            ],
+            "enum": [
+             "left",
+             "center",
+             "right",
+             "justify",
+             null
+            ]
+           },
+           "bullet": {
+            "type": [
+             "string",
+             "null"
+            ],
+            "enum": [
+             "none",
+             "bullet",
+             "number",
+             null
+            ]
+           },
+           "level": {
+            "type": [
+             "integer",
+             "null"
+            ],
+            "description": "0-8. Null when not used."
+           },
+           "space_before": {
+            "type": [
+             "number",
+             "null"
+            ]
+           },
+           "space_after": {
+            "type": [
+             "number",
+             "null"
+            ]
+           },
+           "line_spacing": {
+            "type": [
+             "number",
+             "null"
+            ],
+            "description": "Times single. Null when not used."
+           }
+          },
+          "required": [
+           "runs",
+           "align",
+           "bullet",
+           "level",
+           "space_before",
+           "space_after",
+           "line_spacing"
+          ],
+          "additionalProperties": false
+         }
+        },
+        "frame": {
+         "type": [
+          "object",
+          "null"
+         ],
+         "description": "Text frame. Null when not used.",
+         "properties": {
+          "insets": {
+           "type": [
+            "object",
+            "null"
+           ],
+           "description": "Default 7.2, 3.6, 7.2, 3.6. Null when not used.",
+           "properties": {
+            "left": {
+             "type": "number"
+            },
+            "top": {
+             "type": "number"
+            },
+            "right": {
+             "type": "number"
+            },
+            "bottom": {
+             "type": "number"
+            }
+           },
+           "required": [
+            "left",
+            "top",
+            "right",
+            "bottom"
+           ],
+           "additionalProperties": false
+          },
+          "anchor": {
+           "type": [
+            "string",
+            "null"
+           ],
+           "enum": [
+            "top",
+            "middle",
+            "bottom",
+            null
+           ]
+          },
+          "wrap": {
+           "type": [
+            "boolean",
+            "null"
+           ],
+           "description": "Default true. Null when not used."
+          },
+          "autofit": {
+           "type": [
+            "string",
+            "null"
+           ],
+           "description": "Default none. Null when not used.",
+           "enum": [
+            "none",
+            "normal",
+            "shape",
+            null
+           ]
+          }
+         },
+         "additionalProperties": false,
+         "required": [
+          "insets",
+          "anchor",
+          "wrap",
+          "autofit"
+         ]
+        }
+       },
+       "required": [
+        "target",
+        "text",
+        "paragraphs",
+        "frame"
+       ],
+       "additionalProperties": false
+      }
+     }
+    },
+    "required": [
+     "doc",
+     "items"
+    ],
+    "additionalProperties": false
+   },
+   "strict": true
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "ppt_set_shape",
+   "description": "Change shapes' position, size, rotation, flips, fill, gradient, outline, geometry or name; only the fields given change. Text and frames: ppt_set_text, ppt_format_text.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "doc": {
+      "type": "string",
+      "description": "Document id."
+     },
+     "items": {
+      "type": "array",
+      "description": "Shapes and their changes.",
+      "items": {
+       "type": "object",
+       "properties": {
+        "target": {
+         "type": "string",
+         "description": "Shape, e.g. 256.5 or $ref."
+        },
+        "x": {
+         "type": [
+          "number",
+          "null"
+         ]
+        },
+        "y": {
+         "type": [
+          "number",
+          "null"
+         ]
+        },
+        "w": {
+         "type": [
+          "number",
+          "null"
+         ]
+        },
+        "h": {
+         "type": [
+          "number",
+          "null"
+         ]
+        },
+        "rotation": {
+         "type": [
+          "number",
+          "null"
+         ],
+         "description": "Degrees clockwise. Null when not used."
+        },
+        "flip_h": {
+         "type": [
+          "boolean",
+          "null"
+         ]
+        },
+        "flip_v": {
+         "type": [
+          "boolean",
+          "null"
+         ]
+        },
+        "fill": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "Colour, none or inherit. Null when not used."
+        },
+        "gradient": {
+         "type": [
+          "object",
+          "null"
+         ],
+         "properties": {
+          "stops": {
+           "type": "array",
+           "items": {
+            "type": "object",
+            "properties": {
+             "position": {
+              "type": "number",
+              "description": "0-100 %."
+             },
+             "color": {
+              "type": "string"
+             }
+            },
+            "required": [
+             "position",
+             "color"
+            ],
+            "additionalProperties": false
+           }
+          },
+          "angle": {
+           "type": [
+            "number",
+            "null"
+           ],
+           "description": "Degrees. Default 90. Null when not used."
+          }
+         },
+         "required": [
+          "stops",
+          "angle"
+         ],
+         "additionalProperties": false
+        },
+        "line": {
+         "type": [
+          "object",
+          "null"
+         ],
+         "properties": {
+          "color": {
+           "type": [
+            "string",
+            "null"
+           ],
+           "description": "none hides it. Null when not used."
+          },
+          "width": {
+           "type": [
+            "number",
+            "null"
+           ]
+          },
+          "dash": {
+           "type": [
+            "string",
+            "null"
+           ],
+           "enum": [
+            "solid",
+            "dash",
+            "dot",
+            "dashDot",
+            "lgDash",
+            "sysDash",
+            "sysDot",
+            null
+           ]
+          },
+          "start": {
+           "type": [
+            "string",
+            "null"
+           ],
+           "description": "Arrowhead. Null when not used.",
+           "enum": [
+            "arrow",
+            "diamond",
+            "none",
+            "oval",
+            "stealth",
+            "triangle",
+            null
+           ]
+          },
+          "end": {
+           "type": [
+            "string",
+            "null"
+           ],
+           "description": "Arrowhead. Null when not used.",
+           "enum": [
+            "arrow",
+            "diamond",
+            "none",
+            "oval",
+            "stealth",
+            "triangle",
+            null
+           ]
+          }
+         },
+         "additionalProperties": false,
+         "required": [
+          "color",
+          "width",
+          "dash",
+          "start",
+          "end"
+         ]
+        },
+        "preset": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "New geometry, e.g. roundRect. Null when not used."
+        },
+        "adjustments": {
+         "type": [
+          "array",
+          "null"
+         ],
+         "description": "Preset adjustments. Null when not used.",
+         "items": {
+          "type": "object",
+          "properties": {
+           "name": {
+            "type": "string",
+            "description": "adj, adj1..."
+           },
+           "value": {
+            "type": "number",
+            "description": "1/100000 of the shorter side."
+           }
+          },
+          "required": [
+           "name",
+           "value"
+          ],
+          "additionalProperties": false
+         }
+        },
+        "name": {
+         "type": [
+          "string",
+          "null"
+         ]
+        }
+       },
+       "required": [
+        "target",
+        "x",
+        "y",
+        "w",
+        "h",
+        "rotation",
+        "flip_h",
+        "flip_v",
+        "fill",
+        "gradient",
+        "line",
+        "preset",
+        "adjustments",
+        "name"
+       ],
+       "additionalProperties": false
+      }
+     }
+    },
+    "required": [
+     "doc",
+     "items"
+    ],
+    "additionalProperties": false
+   },
+   "strict": true
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "batch",
+   "description": "Run calls to several tools in order as one undo step, checks once at the end; a failing op is skipped with its error. Not for render, save_document or session tools.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "ops": {
+      "type": "array",
+      "description": "The calls in order, at most 200; later ops may use earlier refs.",
+      "items": {
+       "type": "object",
+       "properties": {
+        "tool": {
+         "type": "string"
+        },
+        "arguments": {
+         "type": "object",
+         "description": "That tool's arguments.",
+         "additionalProperties": true
+        }
+       },
+       "required": [
+        "tool",
+        "arguments"
+       ],
+       "additionalProperties": false
+      },
+      "minItems": 1
+     },
+     "atomic": {
+      "type": "boolean",
+      "description": "All or none."
+     }
+    },
+    "required": [
+     "ops"
+    ],
+    "additionalProperties": false
+   },
+   "strict": false
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "read_batch",
+   "description": "Read many things in one call: reading calls (describe, find, check, query, render...), each answered as alone, in its own size budget. Use it for any two or more reads. Changes nothing.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "ops": {
+      "type": "array",
+      "description": "The reading calls, at most 200.",
+      "items": {
+       "type": "object",
+       "properties": {
+        "tool": {
+         "type": "string"
+        },
+        "arguments": {
+         "type": "object",
+         "description": "That tool's arguments.",
+         "additionalProperties": true
+        }
+       },
+       "required": [
+        "tool",
+        "arguments"
+       ],
+       "additionalProperties": false
+      },
+      "minItems": 1
+     }
+    },
+    "required": [
+     "ops"
+    ],
+    "additionalProperties": false
+   },
+   "strict": false
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "close_document",
+   "description": "Close a document, discarding unsaved changes. The session holds a few documents at a time: close a source once you have taken what you need.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "doc": {
+      "type": "string",
+      "description": "Document id."
+     }
+    },
+    "required": [
+     "doc"
+    ],
+    "additionalProperties": false
+   },
+   "strict": true
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "read_blob",
+   "description": "Read a text input blob (CSV, Markdown, plain text, JSON) a page at a time. Open documents with open_document; place images with a picture tool.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "blob": {
+      "type": "string",
+      "description": "Blob handle, e.g. b2."
+     },
+     "cursor": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "next_cursor of the previous page. Null when not used."
+     }
+    },
+    "required": [
+     "blob",
+     "cursor"
+    ],
+    "additionalProperties": false
+   },
+   "strict": true
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "set_properties",
+   "description": "Set the title, author, language or subject property. Returns them all.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "doc": {
+      "type": "string",
+      "description": "Document id."
+     },
+     "title": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "Title. Null when not used."
+     },
+     "author": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "Author. Null when not used."
+     },
+     "language": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "Editing language, e.g. en-US. Null when not used."
+     },
+     "subject": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "Subject. Null when not used."
+     }
+    },
+    "required": [
+     "doc",
+     "title",
+     "author",
+     "language",
+     "subject"
+    ],
+    "additionalProperties": false
+   },
+   "strict": true
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "ppt_format_text",
+   "description": "Format existing text: runs (bold, size, colour...), paragraphs (alignment, bullets, spacing) and the frame (insets, anchor, autofit). A shape formats all its text; 256.5/p1 one paragraph, 256.5/p1/r0 one run.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "doc": {
+      "type": "string",
+      "description": "Document id."
+     },
+     "items": {
+      "type": "array",
+      "description": "Targets and their formatting.",
+      "items": {
+       "type": "object",
+       "properties": {
+        "target": {
+         "type": "string",
+         "description": "Shape, table (all cells; /row0, /col1), cell, notes, paragraph (/p1), run (/p1/r0) or $ref."
+        },
+        "bold": {
+         "type": [
+          "boolean",
+          "null"
+         ]
+        },
+        "italic": {
+         "type": [
+          "boolean",
+          "null"
+         ]
+        },
+        "underline": {
+         "type": [
+          "boolean",
+          "null"
+         ]
+        },
+        "strike": {
+         "type": [
+          "boolean",
+          "null"
+         ]
+        },
+        "size": {
+         "type": [
+          "number",
+          "null"
+         ],
+         "description": "0 removes it: the layout's applies. Null when not used."
+        },
+        "font": {
+         "type": [
+          "string",
+          "null"
+         ]
+        },
+        "color": {
+         "type": [
+          "string",
+          "null"
+         ]
+        },
+        "hyperlink": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "URL; empty removes it. Null when not used."
+        },
+        "align": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "enum": [
+          "left",
+          "center",
+          "right",
+          "justify",
+          null
+         ]
+        },
+        "level": {
+         "type": [
+          "integer",
+          "null"
+         ],
+         "description": "0-8. Null when not used."
+        },
+        "bullet": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "enum": [
+          "none",
+          "bullet",
+          "number",
+          null
+         ]
+        },
+        "space_before": {
+         "type": [
+          "number",
+          "null"
+         ]
+        },
+        "space_after": {
+         "type": [
+          "number",
+          "null"
+         ]
+        },
+        "line_spacing": {
+         "type": [
+          "number",
+          "null"
+         ],
+         "description": "Times single. Null when not used."
+        },
+        "autofit": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "enum": [
+          "none",
+          "normal",
+          "shape",
+          null
+         ]
+        },
+        "font_scale": {
+         "type": [
+          "number",
+          "null"
+         ],
+         "description": "Stored shrink, 0.25-1, as PowerPoint draws it. Null when not used."
+        },
+        "insets": {
+         "type": [
+          "object",
+          "null"
+         ],
+         "properties": {
+          "left": {
+           "type": "number"
+          },
+          "top": {
+           "type": "number"
+          },
+          "right": {
+           "type": "number"
+          },
+          "bottom": {
+           "type": "number"
+          }
+         },
+         "required": [
+          "left",
+          "top",
+          "right",
+          "bottom"
+         ],
+         "additionalProperties": false
+        },
+        "anchor": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "enum": [
+          "top",
+          "middle",
+          "bottom",
+          null
+         ]
+        },
+        "wrap": {
+         "type": [
+          "boolean",
+          "null"
+         ]
+        }
+       },
+       "required": [
+        "target",
+        "bold",
+        "italic",
+        "underline",
+        "strike",
+        "size",
+        "font",
+        "color",
+        "hyperlink",
+        "align",
+        "level",
+        "bullet",
+        "space_before",
+        "space_after",
+        "line_spacing",
+        "autofit",
+        "font_scale",
+        "insets",
+        "anchor",
+        "wrap"
+       ],
+       "additionalProperties": false
+      }
+     }
+    },
+    "required": [
+     "doc",
+     "items"
+    ],
+    "additionalProperties": false
+   },
+   "strict": true
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "ppt_add_shape",
+   "description": "Add autoshapes or text boxes, each with text: plain text, or paragraphs of formatted runs (the text spec) and a frame; give text or paragraphs, not both. Position by box, in points. measure: true measures text before building and adds nothing: lines, text height and the box_height to use, insets included.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "doc": {
+      "type": "string",
+      "description": "Document id."
+     },
+     "slide": {
+      "type": "string",
+      "description": "Slide, s:256 or $ref."
+     },
+     "items": {
+      "type": "array",
+      "description": "The shapes, back to front.",
+      "items": {
+       "type": "object",
+       "properties": {
+        "preset": {
+         "type": "string",
+         "description": "textbox: a plain text box; other: see preset_name.",
+         "enum": [
+          "textbox",
+          "rect",
+          "roundRect",
+          "ellipse",
+          "triangle",
+          "diamond",
+          "parallelogram",
+          "pentagon",
+          "hexagon",
+          "chevron",
+          "homePlate",
+          "rightArrow",
+          "leftArrow",
+          "upArrow",
+          "downArrow",
+          "flowChartProcess",
+          "flowChartDecision",
+          "flowChartTerminator",
+          "flowChartAlternateProcess",
+          "wedgeRoundRectCallout",
+          "snip1Rect",
+          "round2SameRect",
+          "can",
+          "star5",
+          "line",
+          "other"
+         ]
+        },
+        "box": {
+         "type": "object",
+         "description": "Points. Measuring: w is the width; h, if over 0, is checked.",
+         "properties": {
+          "x": {
+           "type": "number"
+          },
+          "y": {
+           "type": "number"
+          },
+          "w": {
+           "type": "number"
+          },
+          "h": {
+           "type": "number"
+          }
+         },
+         "required": [
+          "x",
+          "y",
+          "w",
+          "h"
+         ],
+         "additionalProperties": false
+        },
+        "preset_name": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "Any preset, when preset is other. Null when not used."
+        },
+        "text": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "Plain text; \\n paragraphs, \\v line breaks. Null when not used."
+        },
+        "paragraphs": {
+         "type": [
+          "array",
+          "null"
+         ],
+         "description": "Text spec, instead of text. Null when not used.",
+         "items": {
+          "type": "object",
+          "properties": {
+           "runs": {
+            "type": "array",
+            "items": {
+             "type": "object",
+             "properties": {
+              "text": {
+               "type": "string",
+               "description": "\\v breaks the line."
+              },
+              "bold": {
+               "type": [
+                "boolean",
+                "null"
+               ]
+              },
+              "italic": {
+               "type": [
+                "boolean",
+                "null"
+               ]
+              },
+              "underline": {
+               "type": [
+                "boolean",
+                "null"
+               ]
+              },
+              "size": {
+               "type": [
+                "number",
+                "null"
+               ]
+              },
+              "font": {
+               "type": [
+                "string",
+                "null"
+               ]
+              },
+              "color": {
+               "type": [
+                "string",
+                "null"
+               ]
+              },
+              "hyperlink": {
+               "type": [
+                "string",
+                "null"
+               ],
+               "description": "URL. Null when not used."
+              }
+             },
+             "required": [
+              "text",
+              "bold",
+              "italic",
+              "underline",
+              "size",
+              "font",
+              "color",
+              "hyperlink"
+             ],
+             "additionalProperties": false
+            }
+           },
+           "align": {
+            "type": [
+             "string",
+             "null"
+            ],
+            "enum": [
+             "left",
+             "center",
+             "right",
+             "justify",
+             null
+            ]
+           },
+           "bullet": {
+            "type": [
+             "string",
+             "null"
+            ],
+            "enum": [
+             "none",
+             "bullet",
+             "number",
+             null
+            ]
+           },
+           "level": {
+            "type": [
+             "integer",
+             "null"
+            ],
+            "description": "0-8. Null when not used."
+           },
+           "space_before": {
+            "type": [
+             "number",
+             "null"
+            ]
+           },
+           "space_after": {
+            "type": [
+             "number",
+             "null"
+            ]
+           },
+           "line_spacing": {
+            "type": [
+             "number",
+             "null"
+            ],
+            "description": "Times single. Null when not used."
+           }
+          },
+          "required": [
+           "runs",
+           "align",
+           "bullet",
+           "level",
+           "space_before",
+           "space_after",
+           "line_spacing"
+          ],
+          "additionalProperties": false
+         }
+        },
+        "frame": {
+         "type": [
+          "object",
+          "null"
+         ],
+         "description": "Text frame. Null when not used.",
+         "properties": {
+          "insets": {
+           "type": [
+            "object",
+            "null"
+           ],
+           "description": "Default 7.2, 3.6, 7.2, 3.6. Null when not used.",
+           "properties": {
+            "left": {
+             "type": "number"
+            },
+            "top": {
+             "type": "number"
+            },
+            "right": {
+             "type": "number"
+            },
+            "bottom": {
+             "type": "number"
+            }
+           },
+           "required": [
+            "left",
+            "top",
+            "right",
+            "bottom"
+           ],
+           "additionalProperties": false
+          },
+          "anchor": {
+           "type": [
+            "string",
+            "null"
+           ],
+           "enum": [
+            "top",
+            "middle",
+            "bottom",
+            null
+           ]
+          },
+          "wrap": {
+           "type": [
+            "boolean",
+            "null"
+           ],
+           "description": "Default true. Null when not used."
+          },
+          "autofit": {
+           "type": [
+            "string",
+            "null"
+           ],
+           "description": "Default none. Null when not used.",
+           "enum": [
+            "none",
+            "normal",
+            "shape",
+            null
+           ]
+          }
+         },
+         "additionalProperties": false,
+         "required": [
+          "insets",
+          "anchor",
+          "wrap",
+          "autofit"
+         ]
+        },
+        "fit_height": {
+         "type": [
+          "boolean",
+          "null"
+         ],
+         "description": "Set h to what the text needs. Default false. Null when not used."
+        },
+        "fill": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "Colour or none. Default the theme's. Null when not used."
+        },
+        "line": {
+         "type": [
+          "object",
+          "null"
+         ],
+         "properties": {
+          "color": {
+           "type": [
+            "string",
+            "null"
+           ],
+           "description": "none hides it. Null when not used."
+          },
+          "width": {
+           "type": [
+            "number",
+            "null"
+           ]
+          },
+          "dash": {
+           "type": [
+            "string",
+            "null"
+           ],
+           "enum": [
+            "solid",
+            "dash",
+            "dot",
+            "dashDot",
+            "lgDash",
+            "sysDash",
+            "sysDot",
+            null
+           ]
+          },
+          "start": {
+           "type": [
+            "string",
+            "null"
+           ],
+           "description": "Arrowhead. Null when not used.",
+           "enum": [
+            "arrow",
+            "diamond",
+            "none",
+            "oval",
+            "stealth",
+            "triangle",
+            null
+           ]
+          },
+          "end": {
+           "type": [
+            "string",
+            "null"
+           ],
+           "description": "Arrowhead. Null when not used.",
+           "enum": [
+            "arrow",
+            "diamond",
+            "none",
+            "oval",
+            "stealth",
+            "triangle",
+            null
+           ]
+          }
+         },
+         "additionalProperties": false,
+         "required": [
+          "color",
+          "width",
+          "dash",
+          "start",
+          "end"
+         ]
+        },
+        "adjustments": {
+         "type": [
+          "array",
+          "null"
+         ],
+         "description": "Preset adjustments. Null when not used.",
+         "items": {
+          "type": "object",
+          "properties": {
+           "name": {
+            "type": "string",
+            "description": "adj, adj1..."
+           },
+           "value": {
+            "type": "number",
+            "description": "1/100000 of the shorter side."
+           }
+          },
+          "required": [
+           "name",
+           "value"
+          ],
+          "additionalProperties": false
+         }
+        },
+        "like": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "Measuring: measure as this shape (font, insets, placeholder) instead of preset. Null when not used."
+        },
+        "name": {
+         "type": [
+          "string",
+          "null"
+         ]
+        },
+        "ref": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "Ref name (a-z, 0-9, _): later arguments write $name. Null when not used."
+        }
+       },
+       "required": [
+        "preset",
+        "box",
+        "preset_name",
+        "text",
+        "paragraphs",
+        "frame",
+        "fit_height",
+        "fill",
+        "line",
+        "adjustments",
+        "like",
+        "name",
+        "ref"
+       ],
+       "additionalProperties": false
+      }
+     },
+     "measure": {
+      "type": [
+       "boolean",
+       "null"
+      ],
+      "description": "Measure the items' text only; add nothing. Default false. Null when not used."
+     },
+     "key": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "Retry key: a repeat with the same key makes nothing new. Null when not used."
+     }
+    },
+    "required": [
+     "doc",
+     "slide",
+     "items",
+     "measure",
+     "key"
+    ],
+    "additionalProperties": false
+   },
+   "strict": true
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "ppt_add_connector",
+   "description": "Add connectors: straight, elbow or curved lines that stay attached to shapes, or run between points.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "doc": {
+      "type": "string",
+      "description": "Document id."
+     },
+     "items": {
+      "type": "array",
+      "description": "The connectors.",
+      "items": {
+       "type": "object",
+       "properties": {
+        "kind": {
+         "type": "string",
+         "enum": [
+          "straight",
+          "elbow",
+          "curved"
+         ]
+        },
+        "from": {
+         "type": "object",
+         "description": "A shape (and side) or a point.",
+         "properties": {
+          "shape": {
+           "type": [
+            "string",
+            "null"
+           ],
+           "description": "Shape to attach to, or $ref. Null when not used."
+          },
+          "side": {
+           "type": [
+            "string",
+            "null"
+           ],
+           "description": "Default auto: facing the other end. Null when not used.",
+           "enum": [
+            "auto",
+            "top",
+            "right",
+            "bottom",
+            "left",
+            null
+           ]
+          },
+          "x": {
+           "type": [
+            "number",
+            "null"
+           ],
+           "description": "Or a point: x, y. Null when not used."
+          },
+          "y": {
+           "type": [
+            "number",
+            "null"
+           ]
+          }
+         },
+         "additionalProperties": false,
+         "required": [
+          "shape",
+          "side",
+          "x",
+          "y"
+         ]
+        },
+        "to": {
+         "type": "object",
+         "description": "A shape (and side) or a point.",
+         "properties": {
+          "shape": {
+           "type": [
+            "string",
+            "null"
+           ],
+           "description": "Shape to attach to, or $ref. Null when not used."
+          },
+          "side": {
+           "type": [
+            "string",
+            "null"
+           ],
+           "description": "Default auto: facing the other end. Null when not used.",
+           "enum": [
+            "auto",
+            "top",
+            "right",
+            "bottom",
+            "left",
+            null
+           ]
+          },
+          "x": {
+           "type": [
+            "number",
+            "null"
+           ],
+           "description": "Or a point: x, y. Null when not used."
+          },
+          "y": {
+           "type": [
+            "number",
+            "null"
+           ]
+          }
+         },
+         "additionalProperties": false,
+         "required": [
+          "shape",
+          "side",
+          "x",
+          "y"
+         ]
+        },
+        "line": {
+         "type": [
+          "object",
+          "null"
+         ],
+         "description": "end=triangle draws an arrow. Null when not used.",
+         "properties": {
+          "color": {
+           "type": [
+            "string",
+            "null"
+           ],
+           "description": "none hides it. Null when not used."
+          },
+          "width": {
+           "type": [
+            "number",
+            "null"
+           ]
+          },
+          "dash": {
+           "type": [
+            "string",
+            "null"
+           ],
+           "enum": [
+            "solid",
+            "dash",
+            "dot",
+            "dashDot",
+            "lgDash",
+            "sysDash",
+            "sysDot",
+            null
+           ]
+          },
+          "start": {
+           "type": [
+            "string",
+            "null"
+           ],
+           "description": "Arrowhead. Null when not used.",
+           "enum": [
+            "arrow",
+            "diamond",
+            "none",
+            "oval",
+            "stealth",
+            "triangle",
+            null
+           ]
+          },
+          "end": {
+           "type": [
+            "string",
+            "null"
+           ],
+           "description": "Arrowhead. Null when not used.",
+           "enum": [
+            "arrow",
+            "diamond",
+            "none",
+            "oval",
+            "stealth",
+            "triangle",
+            null
+           ]
+          }
+         },
+         "additionalProperties": false,
+         "required": [
+          "color",
+          "width",
+          "dash",
+          "start",
+          "end"
+         ]
+        },
+        "name": {
+         "type": [
+          "string",
+          "null"
+         ]
+        },
+        "ref": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "Ref name (a-z, 0-9, _): later arguments write $name. Null when not used."
+        }
+       },
+       "required": [
+        "kind",
+        "from",
+        "to",
+        "line",
+        "name",
+        "ref"
+       ],
+       "additionalProperties": false
+      }
+     },
+     "slide": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "Slide, s:256 or $ref; needed when an end is a point. Null when not used."
+     },
+     "key": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "Retry key: a repeat with the same key makes nothing new. Null when not used."
+     }
+    },
+    "required": [
+     "doc",
+     "items",
+     "slide",
+     "key"
+    ],
+    "additionalProperties": false
+   },
+   "strict": true
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "ppt_arrange",
+   "description": "Change shapes' z-order; group, ungroup, duplicate, delete, align or distribute them (equal gaps); grid them in order, row by row, sized to equal cells (pictures keep aspect), or flow them at their size. Returns new addresses and moved boxes.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "doc": {
+      "type": "string",
+      "description": "Document id."
+     },
+     "targets": {
+      "type": "array",
+      "description": "Shapes, or $refs.",
+      "items": {
+       "type": "string"
+      },
+      "minItems": 1
+     },
+     "action": {
+      "type": "string",
+      "description": "What to do.",
+      "enum": [
+       "front",
+       "back",
+       "forward",
+       "backward",
+       "group",
+       "ungroup",
+       "duplicate",
+       "delete",
+       "align",
+       "distribute",
+       "grid",
+       "flow"
+      ]
+     },
+     "dx": {
+      "type": [
+       "number",
+       "null"
+      ],
+      "description": "duplicate: offset. Default 0. Null when not used."
+     },
+     "dy": {
+      "type": [
+       "number",
+       "null"
+      ],
+      "description": "duplicate: offset. Default 0. Null when not used."
+     },
+     "ref": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "group, or duplicate of one shape: ref name for the new shape. Null when not used."
+     },
+     "edge": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "align. Null when not used.",
+      "enum": [
+       "left",
+       "center",
+       "right",
+       "top",
+       "middle",
+       "bottom",
+       null
+      ]
+     },
+     "to": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "align: to the targets' bounds (default), slide or content area. Null when not used.",
+      "enum": [
+       "shapes",
+       "slide",
+       "content_area",
+       null
+      ]
+     },
+     "axis": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "distribute. Null when not used.",
+      "enum": [
+       "horizontal",
+       "vertical",
+       null
+      ]
+     },
+     "within": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "distribute: between the outermost targets (default) or across the content area. Null when not used.",
+      "enum": [
+       "shapes",
+       "content_area",
+       null
+      ]
+     },
+     "gap": {
+      "type": [
+       "number",
+       "null"
+      ],
+      "description": "distribute: a fixed gap instead; grid, flow: between cells. Null when not used."
+     },
+     "gap_y": {
+      "type": [
+       "number",
+       "null"
+      ],
+      "description": "Between rows, if not gap. Null when not used."
+     },
+     "columns": {
+      "type": [
+       "integer",
+       "null"
+      ],
+      "description": "grid; flow: at most. Null when not used."
+     },
+     "rows": {
+      "type": [
+       "integer",
+       "null"
+      ],
+      "description": "grid. Null when not used."
+     },
+     "box": {
+      "type": [
+       "object",
+       "null"
+      ],
+      "description": "grid, flow. Default the content area. Null when not used.",
+      "properties": {
+       "x": {
+        "type": "number"
+       },
+       "y": {
+        "type": "number"
+       },
+       "w": {
+        "type": "number"
+       },
+       "h": {
+        "type": "number"
+       }
+      },
+      "required": [
+       "x",
+       "y",
+       "w",
+       "h"
+      ],
+      "additionalProperties": false
+     }
+    },
+    "required": [
+     "doc",
+     "targets",
+     "action",
+     "dx",
+     "dy",
+     "ref",
+     "edge",
+     "to",
+     "axis",
+     "within",
+     "gap",
+     "gap_y",
+     "columns",
+     "rows",
+     "box"
+    ],
+    "additionalProperties": false
+   },
+   "strict": true
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "ppt_add_picture",
+   "description": "Insert a picture from an image blob on a slide, or replace a picture's image (target), keeping its frame, height or width. An SVG stays vector, with a PNG fallback made for it; ppt_set_shape fill and line recolour it. Returns its address and native size.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "doc": {
+      "type": "string",
+      "description": "Document id."
+     },
+     "image": {
+      "type": "string",
+      "description": "Image blob handle, e.g. b2."
+     },
+     "slide": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "Slide to insert on, s:256 or $ref. Null when not used."
+     },
+     "target": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "Or the picture to replace or placeholder to fill. Null when not used."
+     },
+     "box": {
+      "type": [
+       "object",
+       "null"
+      ],
+      "description": "Default: native size at the content area's top left. Null when not used.",
+      "properties": {
+       "x": {
+        "type": "number"
+       },
+       "y": {
+        "type": "number"
+       },
+       "w": {
+        "type": "number"
+       },
+       "h": {
+        "type": "number"
+       }
+      },
+      "required": [
+       "x",
+       "y",
+       "w",
+       "h"
+      ],
+      "additionalProperties": false
+     },
+     "keep": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "Replacing: what of the frame stays. Default frame. Null when not used.",
+      "enum": [
+       "frame",
+       "height",
+       "width",
+       "none",
+       null
+      ]
+     },
+     "anchor": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "Replacing: the point that stays put. Default top_left. Null when not used.",
+      "enum": [
+       "top_left",
+       "top",
+       "top_right",
+       "left",
+       "center",
+       "right",
+       "bottom_left",
+       "bottom",
+       "bottom_right",
+       null
+      ]
+     },
+     "ref": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "Ref name (a-z, 0-9, _): later arguments write $name. Null when not used."
+     },
+     "key": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "Retry key: a repeat with the same key makes nothing new. Null when not used."
+     }
+    },
+    "required": [
+     "doc",
+     "image",
+     "slide",
+     "target",
+     "box",
+     "keep",
+     "anchor",
+     "ref",
+     "key"
+    ],
+    "additionalProperties": false
+   },
+   "strict": true
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "ppt_add_table",
+   "description": "Add a table with its data, styled as PowerPoint inserts one: a header row, banded rows, the default style or one named.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "doc": {
+      "type": "string",
+      "description": "Document id."
+     },
+     "slide": {
+      "type": "string",
+      "description": "Slide, s:256 or $ref."
+     },
+     "box": {
+      "type": "object",
+      "description": "Position and size.",
+      "properties": {
+       "x": {
+        "type": "number"
+       },
+       "y": {
+        "type": "number"
+       },
+       "w": {
+        "type": "number"
+       },
+       "h": {
+        "type": "number"
+       }
+      },
+      "required": [
+       "x",
+       "y",
+       "w",
+       "h"
+      ],
+      "additionalProperties": false
+     },
+     "rows": {
+      "type": [
+       "integer",
+       "null"
+      ],
+      "description": "1-200. Default fits from. Null when not used."
+     },
+     "columns": {
+      "type": [
+       "integer",
+       "null"
+      ],
+      "description": "1-50. Default fits from. Null when not used."
+     },
+     "data": {
+      "type": [
+       "array",
+       "null"
+      ],
+      "description": "Cell texts, row by row; may be shorter than the table. Null when not used.",
+      "items": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      }
+     },
+     "from": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "Or rows of d:<id> or t:<table>. Null when not used."
+     },
+     "from_columns": {
+      "type": [
+       "array",
+       "null"
+      ],
+      "description": "from's columns, in order. Default all. Null when not used.",
+      "items": {
+       "type": "string"
+      }
+     },
+     "header": {
+      "type": [
+       "array",
+       "null"
+      ],
+      "description": "from's header texts; [] none. Default column names. Null when not used.",
+      "items": {
+       "type": "string"
+      }
+     },
+     "date_format": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "Dates of from as e.g. d mmmm yyyy or dd/mm/yyyy. Null when not used."
+     },
+     "style": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "Table style name or id; describe lists the deck's own. Null when not used."
+     },
+     "size": {
+      "type": [
+       "number",
+       "null"
+      ],
+      "description": "Text size, points. Null when not used."
+     },
+     "widths": {
+      "type": [
+       "array",
+       "null"
+      ],
+      "description": "Column widths, points. Null when not used.",
+      "items": {
+       "type": "number"
+      }
+     },
+     "ref": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "Ref name for the table. Null when not used."
+     },
+     "name": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "Shape name. Null when not used."
+     },
+     "measure": {
+      "type": [
+       "boolean",
+       "null"
+      ],
+      "description": "Add nothing: row heights, pages of h (0: content area), header repeated. Null when not used."
+     },
+     "continue": {
+      "type": [
+       "boolean",
+       "null"
+      ],
+      "description": "Rows past the page go on new slides after it, same box. Null when not used."
+     },
+     "fill_box": {
+      "type": [
+       "boolean",
+       "null"
+      ],
+      "description": "Body rows share box h; else rows hug their text. Null when not used."
+     },
+     "key": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "Retry key: a repeat with the same key makes nothing new. Null when not used."
+     }
+    },
+    "required": [
+     "doc",
+     "slide",
+     "box",
+     "rows",
+     "columns",
+     "data",
+     "from",
+     "from_columns",
+     "header",
+     "date_format",
+     "style",
+     "size",
+     "widths",
+     "ref",
+     "name",
+     "measure",
+     "continue",
+     "fill_box",
+     "key"
+    ],
+    "additionalProperties": false
+   },
+   "strict": true
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "ppt_edit_table",
+   "description": "Change a table: cell text by position or label, insert or delete rows and columns, merge or split cells, column widths, row heights, cell fill and borders, its style and Table Design flags. Cell text formatting: ppt_format_text on cells. Returns the table after.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "doc": {
+      "type": "string",
+      "description": "Document id."
+     },
+     "target": {
+      "type": "string",
+      "description": "The table, e.g. 256.7 or $ref."
+     },
+     "action": {
+      "type": "string",
+      "description": "What to do.",
+      "enum": [
+       "set_cells",
+       "insert_row",
+       "delete_row",
+       "insert_column",
+       "delete_column",
+       "merge",
+       "split",
+       "set_widths",
+       "set_heights",
+       "fit_rows",
+       "format_cells",
+       "set_style",
+       "set_flags"
+      ]
+     },
+     "cells": {
+      "type": [
+       "array",
+       "null"
+      ],
+      "description": "set_cells: the cells. Null when not used.",
+      "items": {
+       "type": "object",
+       "properties": {
+        "text": {
+         "type": "string",
+         "description": "Keeps the cell's formatting."
+        },
+        "row": {
+         "type": [
+          "integer",
+          "null"
+         ],
+         "description": "From 0. Null when not used."
+        },
+        "col": {
+         "type": [
+          "integer",
+          "null"
+         ],
+         "description": "From 0. Null when not used."
+        },
+        "row_label": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "Or the row's label (first column). Null when not used."
+        },
+        "col_label": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "Or the column's label (header row). Null when not used."
+        }
+       },
+       "required": [
+        "text",
+        "row",
+        "col",
+        "row_label",
+        "col_label"
+       ],
+       "additionalProperties": false
+      }
+     },
+     "from": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "set_cells: rows of d:<id> or t:<table>, from row index. Null when not used."
+     },
+     "from_columns": {
+      "type": [
+       "array",
+       "null"
+      ],
+      "description": "from's columns, in order. Default all. Null when not used.",
+      "items": {
+       "type": "string"
+      }
+     },
+     "header": {
+      "type": [
+       "array",
+       "null"
+      ],
+      "description": "from's header texts; [] none. Default column names. Null when not used.",
+      "items": {
+       "type": "string"
+      }
+     },
+     "date_format": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "Dates of from as e.g. d mmmm yyyy or dd/mm/yyyy. Null when not used."
+     },
+     "index": {
+      "type": [
+       "integer",
+       "null"
+      ],
+      "description": "insert_*: new row/column's position, default last; delete_*: which; set_cells from: first row. Null when not used."
+     },
+     "like": {
+      "type": [
+       "integer",
+       "null"
+      ],
+      "description": "insert_*: copy this row/column's formatting. Null when not used."
+     },
+     "span": {
+      "type": [
+       "object",
+       "null"
+      ],
+      "description": "merge: the cells to join; split: a merged cell. Null when not used.",
+      "properties": {
+       "row": {
+        "type": "integer"
+       },
+       "col": {
+        "type": "integer"
+       },
+       "to_row": {
+        "type": [
+         "integer",
+         "null"
+        ],
+        "description": "merge. Default row. Null when not used."
+       },
+       "to_col": {
+        "type": [
+         "integer",
+         "null"
+        ],
+        "description": "merge. Default col. Null when not used."
+       }
+      },
+      "required": [
+       "row",
+       "col",
+       "to_row",
+       "to_col"
+      ],
+      "additionalProperties": false
+     },
+     "sizes": {
+      "type": [
+       "array",
+       "null"
+      ],
+      "description": "set_widths/set_heights: one per column/row (or per columns/rows). Null when not used.",
+      "items": {
+       "type": "number"
+      }
+     },
+     "rows": {
+      "type": [
+       "array",
+       "null"
+      ],
+      "description": "format_cells, set_heights, fit_rows: rows from 0. Default all. Null when not used.",
+      "items": {
+       "type": "integer"
+      }
+     },
+     "columns": {
+      "type": [
+       "array",
+       "null"
+      ],
+      "description": "format_cells, set_widths: columns from 0. Default all. Null when not used.",
+      "items": {
+       "type": "integer"
+      }
+     },
+     "fill": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "format_cells: colour or none. Null when not used."
+     },
+     "borders": {
+      "type": [
+       "array",
+       "null"
+      ],
+      "description": "format_cells: borders. Null when not used.",
+      "items": {
+       "type": "object",
+       "properties": {
+        "side": {
+         "type": "string",
+         "enum": [
+          "top",
+          "bottom",
+          "left",
+          "right",
+          "all"
+         ]
+        },
+        "width": {
+         "type": "number",
+         "description": "0 removes."
+        },
+        "color": {
+         "type": [
+          "string",
+          "null"
+         ]
+        }
+       },
+       "required": [
+        "side",
+        "width",
+        "color"
+       ],
+       "additionalProperties": false
+      }
+     },
+     "style": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "Table style name or id; describe lists the deck's own. Null when not used."
+     },
+     "flags": {
+      "type": [
+       "object",
+       "null"
+      ],
+      "description": "set_flags: on or off; others stay. Null when not used.",
+      "properties": {
+       "first_row": {
+        "type": [
+         "boolean",
+         "null"
+        ]
+       },
+       "last_row": {
+        "type": [
+         "boolean",
+         "null"
+        ]
+       },
+       "first_column": {
+        "type": [
+         "boolean",
+         "null"
+        ]
+       },
+       "last_column": {
+        "type": [
+         "boolean",
+         "null"
+        ]
+       },
+       "banded_rows": {
+        "type": [
+         "boolean",
+         "null"
+        ]
+       },
+       "banded_columns": {
+        "type": [
+         "boolean",
+         "null"
+        ]
+       }
+      },
+      "additionalProperties": false,
+      "required": [
+       "first_row",
+       "last_row",
+       "first_column",
+       "last_column",
+       "banded_rows",
+       "banded_columns"
+      ]
+     }
+    },
+    "required": [
+     "doc",
+     "target",
+     "action",
+     "cells",
+     "from",
+     "from_columns",
+     "header",
+     "date_format",
+     "index",
+     "like",
+     "span",
+     "sizes",
+     "rows",
+     "columns",
+     "fill",
+     "borders",
+     "style",
+     "flags"
+    ],
+    "additionalProperties": false
+   },
+   "strict": true
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "ppt_add_slide",
+   "description": "Add a slide from a layout, optionally with title, body text and notes. Returns its id and placeholders.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "doc": {
+      "type": "string",
+      "description": "Document id."
+     },
+     "layout": {
+      "type": "string",
+      "description": "Layout name, from describe, e.g. Title and Content."
+     },
+     "at": {
+      "type": [
+       "integer",
+       "null"
+      ],
+      "description": "Position from 1. Default last. Null when not used."
+     },
+     "title": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "Title text. Null when not used."
+     },
+     "body": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "Body text: a paragraph per line, two spaces of indent per level. Null when not used."
+     },
+     "notes": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "Speaker notes. Null when not used."
+     },
+     "ref": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "Ref name for the slide. Null when not used."
+     },
+     "key": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "Retry key: a repeat with the same key makes nothing new. Null when not used."
+     }
+    },
+    "required": [
+     "doc",
+     "layout",
+     "at",
+     "title",
+     "body",
+     "notes",
+     "ref",
+     "key"
+    ],
+    "additionalProperties": false
+   },
+   "strict": true
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "ppt_draft_slides",
+   "description": "Draft whole slides from Markdown in the deck's layouts: # starts a slide (its title), lists fill the body, tables become tables, ![alt](b2) a picture blob, Notes: speaker notes.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "doc": {
+      "type": "string",
+      "description": "Document id."
+     },
+     "markdown": {
+      "type": "string",
+      "description": "The outline."
+     },
+     "at": {
+      "type": [
+       "integer",
+       "null"
+      ],
+      "description": "First new slide's position from 1. Default last. Null when not used."
+     }
+    },
+    "required": [
+     "doc",
+     "markdown",
+     "at"
+    ],
+    "additionalProperties": false
+   },
+   "strict": true
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "ppt_manage_slides",
+   "description": "Duplicate, move or delete a slide, import one from another deck, find one by its title, delete its empty placeholders (not a title or one with a fill), or set_layout as PowerPoint's Layout menu. Returns the slide order.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "doc": {
+      "type": "string",
+      "description": "Document id."
+     },
+     "action": {
+      "type": "string",
+      "description": "What to do.",
+      "enum": [
+       "duplicate",
+       "move",
+       "delete",
+       "find_by_title",
+       "delete_empty_placeholders",
+       "set_layout",
+       "import"
+      ]
+     },
+     "slide": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "The slide, s:256 or $ref (import: in source_doc). Null when not used."
+     },
+     "to": {
+      "type": [
+       "integer",
+       "null"
+      ],
+      "description": "move, duplicate, import: new position from 1. Default after it; import: last. Null when not used."
+     },
+     "notes": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "duplicate, import: the copy's notes. Null when not used."
+     },
+     "title": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "find_by_title: the title. Null when not used."
+     },
+     "ref": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "duplicate, import: ref name for the copy. Null when not used."
+     },
+     "layout": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "set_layout: L2 or its name. import: source copies the source's layout in if missing. Null when not used."
+     },
+     "source_doc": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "import: the deck to copy from, d2. Null when not used."
+     }
+    },
+    "required": [
+     "doc",
+     "action",
+     "slide",
+     "to",
+     "notes",
+     "title",
+     "ref",
+     "layout",
+     "source_doc"
+    ],
+    "additionalProperties": false
+   },
+   "strict": true
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "ppt_set_theme",
+   "description": "Set the theme's colours and fonts; every theme reference in the deck follows. Returns the theme and its colour roles.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "doc": {
+      "type": "string",
+      "description": "Document id."
+     },
+     "colors": {
+      "type": [
+       "array",
+       "null"
+      ],
+      "description": "Theme colour slots to set. Null when not used.",
+      "items": {
+       "type": "object",
+       "properties": {
+        "slot": {
+         "type": "string",
+         "enum": [
+          "dk1",
+          "lt1",
+          "dk2",
+          "lt2",
+          "accent1",
+          "accent2",
+          "accent3",
+          "accent4",
+          "accent5",
+          "accent6",
+          "hlink",
+          "folHlink",
+          "bg1",
+          "tx1",
+          "bg2",
+          "tx2"
+         ]
+        },
+        "hex": {
+         "type": "string",
+         "description": "#RRGGBB."
+        }
+       },
+       "required": [
+        "slot",
+        "hex"
+       ],
+       "additionalProperties": false
+      }
+     },
+     "fonts": {
+      "type": [
+       "object",
+       "null"
+      ],
+      "description": "Theme fonts. Null when not used.",
+      "properties": {
+       "major": {
+        "type": [
+         "string",
+         "null"
+        ],
+        "description": "Headings. Null when not used."
+       },
+       "minor": {
+        "type": [
+         "string",
+         "null"
+        ],
+        "description": "Body. Null when not used."
+       }
+      },
+      "additionalProperties": false,
+      "required": [
+       "major",
+       "minor"
+      ]
+     }
+    },
+    "required": [
+     "doc",
+     "colors",
+     "fonts"
+    ],
+    "additionalProperties": false
+   },
+   "strict": true
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "ppt_edit_master",
+   "description": "Slide masters and layouts: a layout placeholder's prompt text, Insert > Header & Footer, adding, duplicating, renaming or deleting layouts and adding their placeholders. Their shapes' text, fill and box: ppt_set_text, ppt_set_shape (L2.5, M0.7); new shapes: the add tools with slide L2 or M0. Returns the slides affected.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "doc": {
+      "type": "string",
+      "description": "Document id."
+     },
+     "action": {
+      "type": "string",
+      "description": "What to do.",
+      "enum": [
+       "set_prompt",
+       "set_footer",
+       "add_layout",
+       "duplicate_layout",
+       "rename_layout",
+       "delete_layout",
+       "add_placeholder"
+      ]
+     },
+     "target": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "set_prompt: the layout placeholder, L2.3. Layout actions: the layout, L2 or its name (add_layout: the one to follow; add_placeholder: or L2.7 to add to slides). Null when not used."
+     },
+     "text": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "set_prompt: the prompt, \\n for the next level. set_footer: the footer; empty: none. Other actions: the name. Null when not used."
+     },
+     "type": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "add_placeholder. Null when not used.",
+      "enum": [
+       "body",
+       "content",
+       "pic",
+       "title",
+       null
+      ]
+     },
+     "box": {
+      "type": [
+       "object",
+       "null"
+      ],
+      "description": "add_placeholder: points. Null when not used.",
+      "properties": {
+       "x": {
+        "type": "number"
+       },
+       "y": {
+        "type": "number"
+       },
+       "w": {
+        "type": "number"
+       },
+       "h": {
+        "type": "number"
+       }
+      },
+      "required": [
+       "x",
+       "y",
+       "w",
+       "h"
+      ],
+      "additionalProperties": false
+     },
+     "reassign_to": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "delete_layout: the layout its slides move to. Null when not used."
+     },
+     "slide_number": {
+      "type": [
+       "boolean",
+       "null"
+      ],
+      "description": "set_footer. Default true. Null when not used."
+     },
+     "date": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "set_footer: auto (updates), fixed text, or leave out for none. Null when not used."
+     },
+     "slides": {
+      "type": [
+       "array",
+       "null"
+      ],
+      "description": "set_footer: only these slides (Apply), numbers or ids (s:256). Default all (Apply to All: masters and layouts too). add_placeholder: also add it to these. Null when not used.",
+      "items": {
+       "type": "string"
+      }
+     },
+     "on_title_slide": {
+      "type": [
+       "boolean",
+       "null"
+      ],
+      "description": "set_footer. Default false. Null when not used."
+     }
+    },
+    "required": [
+     "doc",
+     "action",
+     "target",
+     "text",
+     "type",
+     "box",
+     "reassign_to",
+     "slide_number",
+     "date",
+     "slides",
+     "on_title_slide"
+    ],
+    "additionalProperties": false
+   },
+   "strict": true
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "ppt_follow_sample",
+   "description": "Make copies of a sample slide follow its revised design: box, shapes added or removed, fill, outline, tables, text formatting; each copy keeps its text, values and pictures. Per copy: what changed, what could not follow and why, new overflows. One undo step.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "doc": {
+      "type": "string",
+      "description": "Document id: the copies' deck."
+     },
+     "sample": {
+      "type": "string",
+      "description": "The sample slide, s:300 or $ref."
+     },
+     "copies": {
+      "type": [
+       "array",
+       "null"
+      ],
+      "description": "Default every slide made from it (its layout, its shapes' ids and names). Null when not used.",
+      "items": {
+       "type": "string"
+      }
+     },
+     "sample_doc": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "The sample's deck when another, d2. Null when not used."
+     },
+     "preview": {
+      "type": [
+       "boolean",
+       "null"
+      ],
+      "description": "Report only, change nothing. Null when not used."
+     },
+     "remove": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "Copy shapes the sample lacks: auto (those most copies have) deleted, all, or none. Null when not used.",
+      "enum": [
+       "auto",
+       "all",
+       "none",
+       null
+      ]
+     },
+     "report": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "actionable: not_followed without kind own. Null when not used.",
+      "enum": [
+       "all",
+       "actionable",
+       null
+      ]
+     }
+    },
+    "required": [
+     "doc",
+     "sample",
+     "copies",
+     "sample_doc",
+     "preview",
+     "remove",
+     "report"
+    ],
+    "additionalProperties": false
+   },
+   "strict": true
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "edit_chart",
+   "description": "Add, read or change a chart. add: a new chart, styled as Office inserts one. read: type, data, formats, scales, and what Edit Data holds. Others change data, titles, legend, labels, axes, colours, series type, text or gridlines; values and workbook change together. Batch several changes.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "doc": {
+      "type": "string",
+      "description": "Document id."
+     },
+     "target": {
+      "type": "string",
+      "description": "The chart; add: decks the slide, documents the paragraph to follow. Or $ref."
+     },
+     "action": {
+      "type": "string",
+      "description": "What to do; read changes nothing.",
+      "enum": [
+       "read",
+       "add",
+       "set_values",
+       "set_value",
+       "add_category",
+       "remove_category",
+       "rename_category",
+       "add_series",
+       "remove_series",
+       "rename_series",
+       "set_title",
+       "set_axis_title",
+       "set_legend",
+       "show_data_labels",
+       "hide_data_labels",
+       "set_gap_width",
+       "set_axis_scale",
+       "set_gridlines",
+       "format_series",
+       "format_point",
+       "set_series_type",
+       "set_text_style",
+       "set_point_labels"
+      ]
+     },
+     "chart_type": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "add: the kind of chart; set_series_type: line or column. Null when not used.",
+      "enum": [
+       "column",
+       "stacked_column",
+       "bar",
+       "stacked_bar",
+       "line",
+       "pie",
+       "scatter",
+       "radar",
+       "radar_filled",
+       "bubble",
+       "dot",
+       null
+      ]
+     },
+     "categories": {
+      "type": [
+       "array",
+       "null"
+      ],
+      "description": "add: category labels, in order. Null when not used.",
+      "items": {
+       "type": "string"
+      }
+     },
+     "data": {
+      "type": [
+       "array",
+       "null"
+      ],
+      "description": "add: each series' name and one value per category, null for a blank. Null when not used.",
+      "items": {
+       "type": "object",
+       "properties": {
+        "name": {
+         "type": "string"
+        },
+        "values": {
+         "type": "array",
+         "items": {
+          "type": [
+           "number",
+           "null"
+          ]
+         }
+        },
+        "type": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "line: drawn as a line (column charts). Null when not used.",
+         "enum": [
+          "column",
+          "line",
+          null
+         ]
+        },
+        "size": {
+         "type": [
+          "array",
+          "null"
+         ],
+         "description": "Bubble sizes. Null when not used.",
+         "items": {
+          "type": "number"
+         }
+        }
+       },
+       "required": [
+        "name",
+        "values",
+        "type",
+        "size"
+       ],
+       "additionalProperties": false
+      }
+     },
+     "box": {
+      "type": [
+       "object",
+       "null"
+      ],
+      "description": "add, decks: the frame, pt. Null when not used.",
+      "properties": {
+       "x": {
+        "type": "number"
+       },
+       "y": {
+        "type": "number"
+       },
+       "w": {
+        "type": "number"
+       },
+       "h": {
+        "type": "number"
+       }
+      },
+      "required": [
+       "x",
+       "y",
+       "w",
+       "h"
+      ],
+      "additionalProperties": false
+     },
+     "width": {
+      "type": [
+       "number",
+       "null"
+      ],
+      "description": "add, documents: width in pt. Default 432. Null when not used."
+     },
+     "number_format": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "add: the values'; show_data_labels: the labels'. Excel code, e.g. #,##0.0. Null when not used."
+     },
+     "series": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "Series name, or number from 0. Null when not used."
+     },
+     "category": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "Category label, or number from 0. Null when not used."
+     },
+     "values": {
+      "type": [
+       "array",
+       "null"
+      ],
+      "description": "One per category (set_values, add_series) or series (add_category), null for a blank; add: scatter, bubble x values. Null when not used.",
+      "items": {
+       "type": [
+        "number",
+        "null"
+       ]
+      }
+     },
+     "value": {
+      "type": [
+       "number",
+       "null"
+      ],
+      "description": "set_value: the value; set_gap_width: % of a bar's width. Null when not used."
+     },
+     "text": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "New name, label or title; add: the chart title. Null when not used."
+     },
+     "axis": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "set_axis_title, set_axis_scale, set_gridlines; add with scale. Null when not used.",
+      "enum": [
+       "category",
+       "value",
+       "x",
+       "y",
+       null
+      ]
+     },
+     "scale": {
+      "type": [
+       "object",
+       "null"
+      ],
+      "description": "set_axis_scale, add: the axis' scale; keys left out stay. Null when not used.",
+      "properties": {
+       "min": {
+        "type": [
+         "number",
+         "null"
+        ]
+       },
+       "max": {
+        "type": [
+         "number",
+         "null"
+        ]
+       },
+       "major_unit": {
+        "type": [
+         "number",
+         "null"
+        ]
+       },
+       "minor_unit": {
+        "type": [
+         "number",
+         "null"
+        ]
+       },
+       "number_format": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "reverse": {
+        "type": [
+         "boolean",
+         "null"
+        ],
+        "description": "Categories top-down. Null when not used."
+       },
+       "auto": {
+        "type": [
+         "array",
+         "null"
+        ],
+        "description": "Back to automatic. Null when not used.",
+        "items": {
+         "type": "string",
+         "enum": [
+          "min",
+          "max",
+          "major_unit",
+          "minor_unit",
+          "number_format"
+         ]
+        }
+       }
+      },
+      "additionalProperties": false,
+      "required": [
+       "min",
+       "max",
+       "major_unit",
+       "minor_unit",
+       "number_format",
+       "reverse",
+       "auto"
+      ]
+     },
+     "gridlines": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "set_gridlines, add: which gridlines. Null when not used.",
+      "enum": [
+       "none",
+       "major",
+       "minor",
+       "both",
+       null
+      ]
+     },
+     "data_labels": {
+      "type": [
+       "boolean",
+       "null"
+      ],
+      "description": "add: values as labels. Null when not used."
+     },
+     "colors": {
+      "type": [
+       "array",
+       "null"
+      ],
+      "description": "add: series colours in order (pie: slices'). Null when not used.",
+      "items": {
+       "type": "string"
+      }
+     },
+     "style": {
+      "type": [
+       "object",
+       "null"
+      ],
+      "description": "format_series, format_point: fill to marker_fill; set_text_style, add: font to color. Colours as shapes take them, or none. Null when not used.",
+      "properties": {
+       "fill": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "line": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "line_width": {
+        "type": [
+         "number",
+         "null"
+        ]
+       },
+       "dash": {
+        "type": [
+         "string",
+         "null"
+        ],
+        "enum": [
+         "solid",
+         "dash",
+         "dot",
+         "dash_dot",
+         "long_dash",
+         null
+        ]
+       },
+       "marker": {
+        "type": [
+         "string",
+         "null"
+        ],
+        "enum": [
+         "none",
+         "circle",
+         "diamond",
+         "square",
+         "triangle",
+         "dash",
+         "dot",
+         "x",
+         "plus",
+         "star",
+         null
+        ]
+       },
+       "marker_size": {
+        "type": [
+         "integer",
+         "null"
+        ]
+       },
+       "marker_fill": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "font": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "size": {
+        "type": [
+         "number",
+         "null"
+        ]
+       },
+       "bold": {
+        "type": [
+         "boolean",
+         "null"
+        ]
+       },
+       "color": {
+        "type": [
+         "string",
+         "null"
+        ]
+       }
+      },
+      "additionalProperties": false,
+      "required": [
+       "fill",
+       "line",
+       "line_width",
+       "dash",
+       "marker",
+       "marker_size",
+       "marker_fill",
+       "font",
+       "size",
+       "bold",
+       "color"
+      ]
+     },
+     "part": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "set_text_style, add: only this text. Default all. Null when not used.",
+      "enum": [
+       "title",
+       "axis_titles",
+       "axis_labels",
+       "data_labels",
+       "legend",
+       null
+      ]
+     },
+     "labels": {
+      "type": [
+       "array",
+       "null"
+      ],
+      "description": "set_point_labels: one per point. Null when not used.",
+      "items": {
+       "type": "string"
+      }
+     },
+     "cells": {
+      "type": [
+       "boolean",
+       "null"
+      ],
+      "description": "set_point_labels: also in the workbook (Value From Cells). Null when not used."
+     },
+     "secondary": {
+      "type": [
+       "boolean",
+       "null"
+      ],
+      "description": "set_series_type: on a second value axis. Null when not used."
+     },
+     "position": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "set_legend, add: legend position, none hides it; set_point_labels: label position. Null when not used.",
+      "enum": [
+       "right",
+       "left",
+       "top",
+       "bottom",
+       "none",
+       "center",
+       "inside_end",
+       "inside_base",
+       "outside_end",
+       "best_fit",
+       null
+      ]
+     },
+     "ref": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "add: ref name for the new chart. Null when not used."
+     },
+     "from": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "add, set_values, add_series: rows of d:<id> or table t:<name>. Null when not used."
+     },
+     "columns": {
+      "type": [
+       "array",
+       "null"
+      ],
+      "description": "from's category column, then series columns; default all. Null when not used.",
+      "items": {
+       "type": "string"
+      }
+     },
+     "date_format": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "add from: category dates' pattern, e.g. d mmmm yyyy. Null when not used."
+     },
+     "blanks": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "How null values draw; span joins lines across. New charts: gap. Null when not used.",
+      "enum": [
+       "gap",
+       "zero",
+       "span",
+       null
+      ]
+     }
+    },
+    "required": [
+     "doc",
+     "target",
+     "action",
+     "chart_type",
+     "categories",
+     "data",
+     "box",
+     "width",
+     "number_format",
+     "series",
+     "category",
+     "values",
+     "value",
+     "text",
+     "axis",
+     "scale",
+     "gridlines",
+     "data_labels",
+     "colors",
+     "style",
+     "part",
+     "labels",
+     "cells",
+     "secondary",
+     "position",
+     "ref",
+     "from",
+     "columns",
+     "date_format",
+     "blanks"
+    ],
+    "additionalProperties": false
+   },
+   "strict": true
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "edit_smartart",
+   "description": "Change a SmartArt diagram's node text, or add and remove nodes. Returns the nodes.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "doc": {
+      "type": "string",
+      "description": "Document id."
+     },
+     "target": {
+      "type": "string",
+      "description": "Address as a read tool printed it, or $ref."
+     },
+     "action": {
+      "type": "string",
+      "description": "What to do.",
+      "enum": [
+       "set_text",
+       "add_node",
+       "remove_node",
+       "add_child"
+      ]
+     },
+     "node": {
+      "type": [
+       "integer",
+       "null"
+      ],
+      "description": "Node number from 0 (add_child: the parent). Null when not used."
+     },
+     "text": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "The node's text. Null when not used."
+     }
+    },
+    "required": [
+     "doc",
+     "target",
+     "action",
+     "node",
+     "text"
+    ],
+    "additionalProperties": false
+   },
+   "strict": true
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "ppt_design_facts",
+   "description": "Measured design facts of a slide, no verdicts: palette and theme roles, sets of like shapes with their colours and legend, empty regions, alignment near-misses, shape vocabulary, text sizes, lines over text.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "doc": {
+      "type": "string",
+      "description": "Document id."
+     },
+     "slide": {
+      "type": "string",
+      "description": "Slide, s:256 or $ref."
+     },
+     "region": {
+      "type": [
+       "object",
+       "null"
+      ],
+      "description": "Only shapes centred here. Default the slide (content area for empty regions). Null when not used.",
+      "properties": {
+       "x": {
+        "type": "number"
+       },
+       "y": {
+        "type": "number"
+       },
+       "w": {
+        "type": "number"
+       },
+       "h": {
+        "type": "number"
+       }
+      },
+      "required": [
+       "x",
+       "y",
+       "w",
+       "h"
+      ],
+      "additionalProperties": false
+     },
+     "within": {
+      "type": [
+       "number",
+       "null"
+      ],
+      "description": "Near-miss tolerance. Default 2. Null when not used."
+     },
+     "include": {
+      "type": [
+       "array",
+       "null"
+      ],
+      "description": "Facts to report. Default all. Null when not used.",
+      "items": {
+       "type": "string",
+       "enum": [
+        "palette",
+        "groups",
+        "empty",
+        "alignment",
+        "vocabulary",
+        "text_sizes",
+        "z_order"
+       ]
+      }
+     }
+    },
+    "required": [
+     "doc",
+     "slide",
+     "region",
+     "within",
+     "include"
+    ],
+    "additionalProperties": false
+   },
+   "strict": true
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "ppt_compare_slides",
+   "description": "Compare a run of like slides shape by shape: where name, box, text size, colour, font, text layout (alignment, spacing, bullets, anchor, insets, autofit), fill, outline, table rows, widths or borders differ from the majority or a reference; near-misses, layout and tables with a fix. Measures only.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "doc": {
+      "type": "string",
+      "description": "Document id."
+     },
+     "slides": {
+      "type": "array",
+      "description": "Slide numbers from 1, or ids (s:256, $ref); at least two (one with reference).",
+      "items": {
+       "type": "string"
+      }
+     },
+     "reference": {
+      "type": [
+       "object",
+       "null"
+      ],
+      "description": "Expected values: fixes go toward it. Null when not used.",
+      "properties": {
+       "slide": {
+        "type": "string",
+        "description": "s:300."
+       },
+       "doc": {
+        "type": [
+         "string",
+         "null"
+        ],
+        "description": "Default doc. Null when not used."
+       }
+      },
+      "required": [
+       "slide",
+       "doc"
+      ],
+      "additionalProperties": false
+     },
+     "cursor": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "next_cursor of the previous page. Null when not used."
+     }
+    },
+    "required": [
+     "doc",
+     "slides",
+     "reference",
+     "cursor"
+    ],
+    "additionalProperties": false
+   },
+   "strict": true
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "ppt_comments",
+   "description": "Review comment threads on slides and shapes: list, add, reply, resolve, reopen, edit, delete, many at once. Comments do not change the slides.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "doc": {
+      "type": "string",
+      "description": "Document id."
+     },
+     "action": {
+      "type": "string",
+      "description": "What to do.",
+      "enum": [
+       "list",
+       "add",
+       "reply",
+       "resolve",
+       "reopen",
+       "edit",
+       "delete"
+      ]
+     },
+     "items": {
+      "type": [
+       "array",
+       "null"
+      ],
+      "description": "The comments to act on (not list). Null when not used.",
+      "items": {
+       "type": "object",
+       "properties": {
+        "target": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "add: the slide (s:256) or shape (256.5) it is on. Null when not used."
+        },
+        "comment": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "The comment (c:...), except for add. Null when not used."
+        },
+        "text": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "add, reply, edit: the text; \\n between paragraphs. Null when not used."
+        },
+        "resolve": {
+         "type": [
+          "boolean",
+          "null"
+         ],
+         "description": "reply: also resolve the thread. Null when not used."
+        },
+        "ref": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "add, reply: ref name for the new comment. Null when not used."
+        }
+       },
+       "additionalProperties": false,
+       "required": [
+        "target",
+        "comment",
+        "text",
+        "resolve",
+        "ref"
+       ]
+      }
+     },
+     "author": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "add, reply: the author's name. Null when not used."
+     },
+     "slides": {
+      "type": [
+       "array",
+       "null"
+      ],
+      "description": "list: only these slides, numbers or ids (s:256). Default all. Null when not used.",
+      "items": {
+       "type": "string"
+      }
+     },
+     "open_only": {
+      "type": [
+       "boolean",
+       "null"
+      ],
+      "description": "list: only unresolved threads. Null when not used."
+     },
+     "cursor": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "next_cursor of the previous page. Null when not used."
+     }
+    },
+    "required": [
+     "doc",
+     "action",
+     "items",
+     "author",
+     "slides",
+     "open_only",
+     "cursor"
+    ],
+    "additionalProperties": false
+   },
+   "strict": true
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "style_by_value",
+   "description": "Style values by a scale given once: each target's value picks its step, whose fill and text colour it gets (documents: a character style per step, cell shading; decks: direct). check with scale finds values styled wrong.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "doc": {
+      "type": "string",
+      "description": "Document id."
+     },
+     "scale": {
+      "type": "object",
+      "description": "Steps given once, and the values they style.",
+      "properties": {
+       "steps": {
+        "type": "array",
+        "description": "Lowest first: each a min, or each a value.",
+        "items": {
+         "type": "object",
+         "properties": {
+          "fill": {
+           "type": "string",
+           "description": "RRGGBB."
+          },
+          "min": {
+           "type": [
+            "number",
+            "null"
+           ],
+           "description": "Lowest value; the step runs to the next min. Null when not used."
+          },
+          "max": {
+           "type": [
+            "number",
+            "null"
+           ],
+           "description": "Highest value; above it, to the next min, no step. Null when not used."
+          },
+          "value": {
+           "type": [
+            "string",
+            "null"
+           ],
+           "description": "Or the one value or text it takes. Null when not used."
+          },
+          "text": {
+           "type": [
+            "string",
+            "null"
+           ],
+           "description": "Text colour; auto: white or black, more contrast. Null when not used.",
+           "enum": [
+            "auto",
+            "white",
+            "black",
+            null
+           ]
+          },
+          "label": {
+           "type": [
+            "string",
+            "null"
+           ],
+           "description": "Named in its style. Null when not used."
+          }
+         },
+         "required": [
+          "fill",
+          "min",
+          "max",
+          "value",
+          "text",
+          "label"
+         ],
+         "additionalProperties": false
+        },
+        "minItems": 1
+       },
+       "targets": {
+        "type": "array",
+        "description": "Paragraphs, ranges, shapes, cells; a table's column (/col1); {{d:x/*/y}} written values.",
+        "items": {
+         "type": "string"
+        },
+        "minItems": 1
+       },
+       "name": {
+        "type": [
+         "string",
+         "null"
+        ],
+        "description": "Names the styles: Score -> Score 1 Low. Default Step. Null when not used."
+       },
+       "show": {
+        "type": [
+         "string",
+         "null"
+        ],
+        "description": "label: the text becomes its step's label, the value kept; check flags labels not their value's. Null when not used.",
+        "enum": [
+         "value",
+         "label",
+         null
+        ]
+       }
+      },
+      "required": [
+       "steps",
+       "targets",
+       "name",
+       "show"
+      ],
+      "additionalProperties": false
+     },
+     "preview": {
+      "type": [
+       "boolean",
+       "null"
+      ],
+      "description": "Report each value's step, change nothing. Null when not used."
+     }
+    },
+    "required": [
+     "doc",
+     "scale",
+     "preview"
+    ],
+    "additionalProperties": false
+   },
+   "strict": true
+  }
+ }
+]

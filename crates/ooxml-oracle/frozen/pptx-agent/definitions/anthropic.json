@@ -1,0 +1,3260 @@
+[
+ {
+  "type": "tool_search_tool_bm25_20251119",
+  "name": "tool_search_tool_bm25"
+ },
+ {
+  "name": "open_document",
+  "description": "Open an input blob as a deck or document. Returns its doc id and a summary; describe it next.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "blob": {
+     "type": "string",
+     "description": "Blob handle, e.g. b1."
+    }
+   },
+   "required": [
+    "blob"
+   ],
+   "additionalProperties": false
+  },
+  "strict": false
+ },
+ {
+  "name": "undo",
+  "description": "Undo the last changing calls, one call per step; redo=true steps forward again. Returns the version.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "doc": {
+     "type": "string",
+     "description": "Document id."
+    },
+    "steps": {
+     "type": "integer",
+     "description": "Steps, 1-50. Default 1."
+    },
+    "redo": {
+     "type": "boolean",
+     "description": "Redo instead. Default false."
+    },
+    "scope": {
+     "type": "string",
+     "description": "A slide's (256) changes only. Default: the latest, anywhere."
+    }
+   },
+   "required": [
+    "doc"
+   ],
+   "additionalProperties": false
+  },
+  "strict": false
+ },
+ {
+  "name": "new_document",
+  "description": "Make a new deck or document, optionally from a template blob (its layouts, styles and theme, not its content). Returns its doc id.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "kind": {
+     "type": "string",
+     "description": "pptx: a deck; docx: a document; xlsx: a workbook.",
+     "enum": [
+      "pptx",
+      "docx",
+      "xlsx"
+     ]
+    },
+    "template_blob": {
+     "type": "string",
+     "description": "Template blob handle (.potx, .dotx...)."
+    },
+    "size": {
+     "type": "string",
+     "description": "Decks 16:9 (default) or 4:3; documents A4, Letter..."
+    },
+    "title": {
+     "type": "string",
+     "description": "Title property."
+    },
+    "author": {
+     "type": "string",
+     "description": "Author property."
+    },
+    "name": {
+     "type": "string",
+     "description": "Name, e.g. plan.pptx. Default new.<kind>."
+    }
+   },
+   "required": [
+    "kind"
+   ],
+   "additionalProperties": false
+  },
+  "strict": false
+ },
+ {
+  "name": "save_document",
+  "description": "Give the document to the application as a file. Refuses new validation problems. Returns the name, format, size and validation report, never the content.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "doc": {
+     "type": "string",
+     "description": "Document id."
+    },
+    "name": {
+     "type": "string",
+     "description": "File name, e.g. q3-review.pptx."
+    },
+    "format": {
+     "type": "string",
+     "description": "potx/dotx/xltx: a template; outline (decks) or markdown (documents): a text copy.",
+     "enum": [
+      "pptx",
+      "potx",
+      "docx",
+      "dotx",
+      "xlsx",
+      "xlsm",
+      "xltx",
+      "markdown",
+      "outline"
+     ]
+    }
+   },
+   "required": [
+    "doc",
+    "name",
+    "format"
+   ],
+   "additionalProperties": false
+  },
+  "strict": false
+ },
+ {
+  "name": "find_text",
+  "description": "Find text: each match's address, kind and context, in order, across slides, notes, tables, SmartArt, a document's stories and a workbook's cells, names and comments.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "doc": {
+     "type": "string",
+     "description": "Document id."
+    },
+    "text": {
+     "type": "string",
+     "description": "Text to find."
+    },
+    "regex": {
+     "type": "boolean",
+     "description": "text is a Python regex. Default false."
+    },
+    "slides": {
+     "type": "array",
+     "description": "Decks: slide numbers from 1, or ids (s:256, $ref). Default all.",
+     "items": {
+      "type": "string"
+     }
+    },
+    "stories": {
+     "type": "string",
+     "description": "Body (default): the slides; layouts, masters, or all.",
+     "enum": [
+      "body",
+      "all",
+      "layouts",
+      "masters"
+     ]
+    },
+    "cursor": {
+     "type": "string",
+     "description": "next_cursor of the previous page."
+    }
+   },
+   "required": [
+    "doc",
+    "text"
+   ],
+   "additionalProperties": false
+  },
+  "strict": false
+ },
+ {
+  "name": "replace_text",
+  "description": "Replace text, keeping its formatting. expect=one needs exactly one match (else the error lists them); all replaces every match. Returns the count and addresses.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "doc": {
+     "type": "string",
+     "description": "Document id."
+    },
+    "find": {
+     "type": "string",
+     "description": "Text to replace."
+    },
+    "replace": {
+     "type": "string",
+     "description": "Replacement; with regex, \\1 is a group."
+    },
+    "expect": {
+     "type": "string",
+     "description": "Matches expected.",
+     "enum": [
+      "one",
+      "all"
+     ]
+    },
+    "slides": {
+     "type": "array",
+     "description": "Decks: slide numbers from 1, or ids (s:256, $ref). Default all.",
+     "items": {
+      "type": "string"
+     }
+    },
+    "stories": {
+     "type": "string",
+     "description": "Body (default): the slides; layouts, masters, or all.",
+     "enum": [
+      "body",
+      "all",
+      "layouts",
+      "masters"
+     ]
+    },
+    "regex": {
+     "type": "boolean",
+     "description": "find is a Python regex. Default false."
+    }
+   },
+   "required": [
+    "doc",
+    "find",
+    "replace",
+    "expect"
+   ],
+   "additionalProperties": false
+  },
+  "strict": true
+ },
+ {
+  "name": "render",
+  "description": "Render slides or pages to PNG to look at them, at most 4 per call. Images cost tokens; the result states how many.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "doc": {
+     "type": "string",
+     "description": "Document id."
+    },
+    "slides": {
+     "type": "array",
+     "description": "Decks: slide numbers from 1, or ids (s:256, $ref); layouts L2, masters M0.",
+     "items": {
+      "type": "string"
+     }
+    },
+    "width": {
+     "type": "integer",
+     "description": "Pixels, 200-2576. Default 1280 (slides), 1000 (pages)."
+    },
+    "sheet": {
+     "type": "object",
+     "description": "Up to 30 in one labelled image; {} for defaults.",
+     "properties": {
+      "columns": {
+       "type": "integer"
+      },
+      "width": {
+       "type": "integer",
+       "description": "Each tile's px."
+      }
+     },
+     "additionalProperties": false
+    }
+   },
+   "required": [
+    "doc"
+   ],
+   "additionalProperties": false
+  },
+  "strict": false
+ },
+ {
+  "name": "check",
+  "description": "Facts as the document will show: text that does not fit, collisions, validation problems, and on request design or layout facts. Facts, not verdicts.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "doc": {
+     "type": "string",
+     "description": "Document id."
+    },
+    "slides": {
+     "type": "array",
+     "description": "Decks: slide numbers from 1, or ids (s:256, $ref). Default all.",
+     "items": {
+      "type": "string"
+     }
+    },
+    "include": {
+     "type": "array",
+     "description": "Default: fit, collisions, validate.",
+     "items": {
+      "type": "string",
+      "enum": [
+       "fit",
+       "collisions",
+       "facts",
+       "design",
+       "validate",
+       "layout",
+       "app",
+       "numbers"
+      ]
+     }
+    },
+    "boxes": {
+     "type": "boolean",
+     "description": "Decks: also text boxes that overlap where their text does not. Default false."
+    },
+    "spacing": {
+     "type": "number",
+     "description": "Decks: also the gaps, padding and frame clearances below this, pt; 8 is usual."
+    },
+    "contrast": {
+     "type": "number",
+     "description": "Decks: also text below this contrast ratio with what is behind it; 4.5 is WCAG's."
+    },
+    "scale": {
+     "type": "object",
+     "description": "As style_by_value's: its values with the wrong step or none.",
+     "properties": {
+      "steps": {
+       "type": "array",
+       "items": {
+        "type": "object",
+        "properties": {
+         "fill": {
+          "type": "string"
+         },
+         "min": {
+          "type": "number"
+         },
+         "max": {
+          "type": "number"
+         },
+         "value": {
+          "type": "string"
+         },
+         "text": {
+          "type": "string",
+          "enum": [
+           "auto",
+           "white",
+           "black"
+          ]
+         },
+         "label": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "fill"
+        ],
+        "additionalProperties": false
+       }
+      },
+      "targets": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      },
+      "name": {
+       "type": "string"
+      },
+      "show": {
+       "type": "string",
+       "enum": [
+        "value",
+        "label"
+       ]
+      }
+     },
+     "required": [
+      "steps",
+      "targets"
+     ],
+     "additionalProperties": false
+    }
+   },
+   "required": [
+    "doc"
+   ],
+   "additionalProperties": false
+  },
+  "strict": false
+ },
+ {
+  "name": "describe",
+  "description": "The document at a glance; call once, first. Decks: slides (id, title, layout, content area), size, theme colours, fonts, roles and tints, layouts and their placeholders. Documents: headings with ids, sections, styles in use, comments, revisions, fields, tables, drawings, pages. Workbooks: sheets, tables and regions with key columns, column types and fill, sample rows, flags. All: the problems it opened with.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "doc": {
+     "type": "string",
+     "description": "Document id."
+    }
+   },
+   "required": [
+    "doc"
+   ],
+   "additionalProperties": false
+  },
+  "strict": false
+ },
+ {
+  "name": "ppt_read_slides",
+  "description": "Read slides with shape ids. outline: Markdown, each block under its shape id (escaped; never paste it back as text). geometry: each shape's kind, box, z-order, fill, line, text, font sizes and drawn text colour with its source. compact: id, kind, box, fill, text size and colour, first words per shape. svg: an SVG per slide, data-id per shape.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "doc": {
+     "type": "string",
+     "description": "Document id."
+    },
+    "detail": {
+     "type": "string",
+     "description": "What to show.",
+     "enum": [
+      "outline",
+      "geometry",
+      "compact",
+      "svg"
+     ]
+    },
+    "slides": {
+     "type": "array",
+     "description": "Slide numbers from 1, or ids (s:256, $ref); layouts L2, masters M0. Default all.",
+     "items": {
+      "type": "string"
+     }
+    },
+    "cursor": {
+     "type": "string",
+     "description": "next_cursor of the previous page."
+    }
+   },
+   "required": [
+    "doc",
+    "detail"
+   ],
+   "additionalProperties": false
+  },
+  "strict": false
+ },
+ {
+  "name": "ppt_set_text",
+  "description": "Replace the text of shapes, table cells or speaker notes (256/notes): text keeps the formatting, paragraphs (the text spec) states it. Returns each target's fit.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "doc": {
+     "type": "string",
+     "description": "Document id."
+    },
+    "items": {
+     "type": "array",
+     "description": "Targets and their text.",
+     "items": {
+      "type": "object",
+      "properties": {
+       "target": {
+        "type": "string",
+        "description": "Shape 256.5, cell 256.7/cell1,2, notes 256/notes, or $ref."
+       },
+       "text": {
+        "type": "string",
+        "description": "Plain text; \\n paragraphs, \\v line breaks."
+       },
+       "paragraphs": {
+        "type": "array",
+        "description": "Text spec, instead of text.",
+        "items": {
+         "type": "object",
+         "properties": {
+          "runs": {
+           "type": "array",
+           "items": {
+            "type": "object",
+            "properties": {
+             "text": {
+              "type": "string",
+              "description": "\\v breaks the line."
+             },
+             "bold": {
+              "type": "boolean"
+             },
+             "italic": {
+              "type": "boolean"
+             },
+             "underline": {
+              "type": "boolean"
+             },
+             "size": {
+              "type": "number"
+             },
+             "font": {
+              "type": "string"
+             },
+             "color": {
+              "type": "string"
+             },
+             "hyperlink": {
+              "type": "string",
+              "description": "URL."
+             }
+            },
+            "required": [
+             "text"
+            ],
+            "additionalProperties": false
+           }
+          },
+          "align": {
+           "type": "string",
+           "enum": [
+            "left",
+            "center",
+            "right",
+            "justify"
+           ]
+          },
+          "bullet": {
+           "type": "string",
+           "enum": [
+            "none",
+            "bullet",
+            "number"
+           ]
+          },
+          "level": {
+           "type": "integer",
+           "description": "0-8."
+          },
+          "space_before": {
+           "type": "number"
+          },
+          "space_after": {
+           "type": "number"
+          },
+          "line_spacing": {
+           "type": "number",
+           "description": "Times single."
+          }
+         },
+         "required": [
+          "runs"
+         ],
+         "additionalProperties": false
+        }
+       },
+       "frame": {
+        "type": "object",
+        "description": "Text frame.",
+        "properties": {
+         "insets": {
+          "type": "object",
+          "description": "Default 7.2, 3.6, 7.2, 3.6.",
+          "properties": {
+           "left": {
+            "type": "number"
+           },
+           "top": {
+            "type": "number"
+           },
+           "right": {
+            "type": "number"
+           },
+           "bottom": {
+            "type": "number"
+           }
+          },
+          "required": [
+           "left",
+           "top",
+           "right",
+           "bottom"
+          ],
+          "additionalProperties": false
+         },
+         "anchor": {
+          "type": "string",
+          "enum": [
+           "top",
+           "middle",
+           "bottom"
+          ]
+         },
+         "wrap": {
+          "type": "boolean",
+          "description": "Default true."
+         },
+         "autofit": {
+          "type": "string",
+          "description": "Default none.",
+          "enum": [
+           "none",
+           "normal",
+           "shape"
+          ]
+         }
+        },
+        "additionalProperties": false
+       }
+      },
+      "required": [
+       "target"
+      ],
+      "additionalProperties": false
+     }
+    }
+   },
+   "required": [
+    "doc",
+    "items"
+   ],
+   "additionalProperties": false
+  },
+  "strict": false
+ },
+ {
+  "name": "ppt_set_shape",
+  "description": "Change shapes' position, size, rotation, flips, fill, gradient, outline, geometry or name; only the fields given change. Text and frames: ppt_set_text, ppt_format_text.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "doc": {
+     "type": "string",
+     "description": "Document id."
+    },
+    "items": {
+     "type": "array",
+     "description": "Shapes and their changes.",
+     "items": {
+      "type": "object",
+      "properties": {
+       "target": {
+        "type": "string",
+        "description": "Shape, e.g. 256.5 or $ref."
+       },
+       "x": {
+        "type": "number"
+       },
+       "y": {
+        "type": "number"
+       },
+       "w": {
+        "type": "number"
+       },
+       "h": {
+        "type": "number"
+       },
+       "rotation": {
+        "type": "number",
+        "description": "Degrees clockwise."
+       },
+       "flip_h": {
+        "type": "boolean"
+       },
+       "flip_v": {
+        "type": "boolean"
+       },
+       "fill": {
+        "type": "string",
+        "description": "Colour, none or inherit."
+       },
+       "gradient": {
+        "type": "object",
+        "properties": {
+         "stops": {
+          "type": "array",
+          "items": {
+           "type": "object",
+           "properties": {
+            "position": {
+             "type": "number",
+             "description": "0-100 %."
+            },
+            "color": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "position",
+            "color"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "angle": {
+          "type": "number",
+          "description": "Degrees. Default 90."
+         }
+        },
+        "required": [
+         "stops"
+        ],
+        "additionalProperties": false
+       },
+       "line": {
+        "type": "object",
+        "properties": {
+         "color": {
+          "type": "string",
+          "description": "none hides it."
+         },
+         "width": {
+          "type": "number"
+         },
+         "dash": {
+          "type": "string",
+          "enum": [
+           "solid",
+           "dash",
+           "dot",
+           "dashDot",
+           "lgDash",
+           "sysDash",
+           "sysDot"
+          ]
+         },
+         "start": {
+          "type": "string",
+          "description": "Arrowhead.",
+          "enum": [
+           "arrow",
+           "diamond",
+           "none",
+           "oval",
+           "stealth",
+           "triangle"
+          ]
+         },
+         "end": {
+          "type": "string",
+          "description": "Arrowhead.",
+          "enum": [
+           "arrow",
+           "diamond",
+           "none",
+           "oval",
+           "stealth",
+           "triangle"
+          ]
+         }
+        },
+        "additionalProperties": false
+       },
+       "preset": {
+        "type": "string",
+        "description": "New geometry, e.g. roundRect."
+       },
+       "adjustments": {
+        "type": "array",
+        "description": "Preset adjustments.",
+        "items": {
+         "type": "object",
+         "properties": {
+          "name": {
+           "type": "string",
+           "description": "adj, adj1..."
+          },
+          "value": {
+           "type": "number",
+           "description": "1/100000 of the shorter side."
+          }
+         },
+         "required": [
+          "name",
+          "value"
+         ],
+         "additionalProperties": false
+        }
+       },
+       "name": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "target"
+      ],
+      "additionalProperties": false
+     }
+    }
+   },
+   "required": [
+    "doc",
+    "items"
+   ],
+   "additionalProperties": false
+  },
+  "strict": false
+ },
+ {
+  "name": "batch",
+  "description": "Run calls to several tools in order as one undo step, checks once at the end; a failing op is skipped with its error. Not for render, save_document or session tools.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "ops": {
+     "type": "array",
+     "description": "The calls in order, at most 200; later ops may use earlier refs.",
+     "items": {
+      "type": "object",
+      "properties": {
+       "tool": {
+        "type": "string"
+       },
+       "arguments": {
+        "type": "object",
+        "description": "That tool's arguments.",
+        "additionalProperties": true
+       }
+      },
+      "required": [
+       "tool",
+       "arguments"
+      ],
+      "additionalProperties": false
+     },
+     "minItems": 1
+    },
+    "atomic": {
+     "type": "boolean",
+     "description": "All or none."
+    }
+   },
+   "required": [
+    "ops"
+   ],
+   "additionalProperties": false
+  },
+  "strict": false
+ },
+ {
+  "name": "read_batch",
+  "description": "Read many things in one call: reading calls (describe, find, check, query, render...), each answered as alone, in its own size budget. Use it for any two or more reads. Changes nothing.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "ops": {
+     "type": "array",
+     "description": "The reading calls, at most 200.",
+     "items": {
+      "type": "object",
+      "properties": {
+       "tool": {
+        "type": "string"
+       },
+       "arguments": {
+        "type": "object",
+        "description": "That tool's arguments.",
+        "additionalProperties": true
+       }
+      },
+      "required": [
+       "tool",
+       "arguments"
+      ],
+      "additionalProperties": false
+     },
+     "minItems": 1
+    }
+   },
+   "required": [
+    "ops"
+   ],
+   "additionalProperties": false
+  },
+  "strict": false,
+  "cache_control": {
+   "type": "ephemeral"
+  }
+ },
+ {
+  "name": "close_document",
+  "description": "Close a document, discarding unsaved changes. The session holds a few documents at a time: close a source once you have taken what you need.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "doc": {
+     "type": "string",
+     "description": "Document id."
+    }
+   },
+   "required": [
+    "doc"
+   ],
+   "additionalProperties": false
+  },
+  "strict": false,
+  "defer_loading": true
+ },
+ {
+  "name": "read_blob",
+  "description": "Read a text input blob (CSV, Markdown, plain text, JSON) a page at a time. Open documents with open_document; place images with a picture tool.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "blob": {
+     "type": "string",
+     "description": "Blob handle, e.g. b2."
+    },
+    "cursor": {
+     "type": "string",
+     "description": "next_cursor of the previous page."
+    }
+   },
+   "required": [
+    "blob"
+   ],
+   "additionalProperties": false
+  },
+  "strict": false,
+  "defer_loading": true
+ },
+ {
+  "name": "set_properties",
+  "description": "Set the title, author, language or subject property. Returns them all.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "doc": {
+     "type": "string",
+     "description": "Document id."
+    },
+    "title": {
+     "type": "string",
+     "description": "Title."
+    },
+    "author": {
+     "type": "string",
+     "description": "Author."
+    },
+    "language": {
+     "type": "string",
+     "description": "Editing language, e.g. en-US."
+    },
+    "subject": {
+     "type": "string",
+     "description": "Subject."
+    }
+   },
+   "required": [
+    "doc"
+   ],
+   "additionalProperties": false
+  },
+  "strict": true,
+  "defer_loading": true
+ },
+ {
+  "name": "ppt_format_text",
+  "description": "Format existing text: runs (bold, size, colour...), paragraphs (alignment, bullets, spacing) and the frame (insets, anchor, autofit). A shape formats all its text; 256.5/p1 one paragraph, 256.5/p1/r0 one run.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "doc": {
+     "type": "string",
+     "description": "Document id."
+    },
+    "items": {
+     "type": "array",
+     "description": "Targets and their formatting.",
+     "items": {
+      "type": "object",
+      "properties": {
+       "target": {
+        "type": "string",
+        "description": "Shape, table (all cells; /row0, /col1), cell, notes, paragraph (/p1), run (/p1/r0) or $ref."
+       },
+       "bold": {
+        "type": "boolean"
+       },
+       "italic": {
+        "type": "boolean"
+       },
+       "underline": {
+        "type": "boolean"
+       },
+       "strike": {
+        "type": "boolean"
+       },
+       "size": {
+        "type": "number",
+        "description": "0 removes it: the layout's applies."
+       },
+       "font": {
+        "type": "string"
+       },
+       "color": {
+        "type": "string"
+       },
+       "hyperlink": {
+        "type": "string",
+        "description": "URL; empty removes it."
+       },
+       "align": {
+        "type": "string",
+        "enum": [
+         "left",
+         "center",
+         "right",
+         "justify"
+        ]
+       },
+       "level": {
+        "type": "integer",
+        "description": "0-8."
+       },
+       "bullet": {
+        "type": "string",
+        "enum": [
+         "none",
+         "bullet",
+         "number"
+        ]
+       },
+       "space_before": {
+        "type": "number"
+       },
+       "space_after": {
+        "type": "number"
+       },
+       "line_spacing": {
+        "type": "number",
+        "description": "Times single."
+       },
+       "autofit": {
+        "type": "string",
+        "enum": [
+         "none",
+         "normal",
+         "shape"
+        ]
+       },
+       "font_scale": {
+        "type": "number",
+        "description": "Stored shrink, 0.25-1, as PowerPoint draws it."
+       },
+       "insets": {
+        "type": "object",
+        "properties": {
+         "left": {
+          "type": "number"
+         },
+         "top": {
+          "type": "number"
+         },
+         "right": {
+          "type": "number"
+         },
+         "bottom": {
+          "type": "number"
+         }
+        },
+        "required": [
+         "left",
+         "top",
+         "right",
+         "bottom"
+        ],
+        "additionalProperties": false
+       },
+       "anchor": {
+        "type": "string",
+        "enum": [
+         "top",
+         "middle",
+         "bottom"
+        ]
+       },
+       "wrap": {
+        "type": "boolean"
+       }
+      },
+      "required": [
+       "target"
+      ],
+      "additionalProperties": false
+     }
+    }
+   },
+   "required": [
+    "doc",
+    "items"
+   ],
+   "additionalProperties": false
+  },
+  "strict": false,
+  "defer_loading": true
+ },
+ {
+  "name": "ppt_add_shape",
+  "description": "Add autoshapes or text boxes, each with text: plain text, or paragraphs of formatted runs (the text spec) and a frame; give text or paragraphs, not both. Position by box, in points. measure: true measures text before building and adds nothing: lines, text height and the box_height to use, insets included.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "doc": {
+     "type": "string",
+     "description": "Document id."
+    },
+    "slide": {
+     "type": "string",
+     "description": "Slide, s:256 or $ref."
+    },
+    "items": {
+     "type": "array",
+     "description": "The shapes, back to front.",
+     "items": {
+      "type": "object",
+      "properties": {
+       "preset": {
+        "type": "string",
+        "description": "textbox: a plain text box; other: see preset_name.",
+        "enum": [
+         "textbox",
+         "rect",
+         "roundRect",
+         "ellipse",
+         "triangle",
+         "diamond",
+         "parallelogram",
+         "pentagon",
+         "hexagon",
+         "chevron",
+         "homePlate",
+         "rightArrow",
+         "leftArrow",
+         "upArrow",
+         "downArrow",
+         "flowChartProcess",
+         "flowChartDecision",
+         "flowChartTerminator",
+         "flowChartAlternateProcess",
+         "wedgeRoundRectCallout",
+         "snip1Rect",
+         "round2SameRect",
+         "can",
+         "star5",
+         "line",
+         "other"
+        ]
+       },
+       "box": {
+        "type": "object",
+        "description": "Points. Measuring: w is the width; h, if over 0, is checked.",
+        "properties": {
+         "x": {
+          "type": "number"
+         },
+         "y": {
+          "type": "number"
+         },
+         "w": {
+          "type": "number"
+         },
+         "h": {
+          "type": "number"
+         }
+        },
+        "required": [
+         "x",
+         "y",
+         "w",
+         "h"
+        ],
+        "additionalProperties": false
+       },
+       "preset_name": {
+        "type": "string",
+        "description": "Any preset, when preset is other."
+       },
+       "text": {
+        "type": "string",
+        "description": "Plain text; \\n paragraphs, \\v line breaks."
+       },
+       "paragraphs": {
+        "type": "array",
+        "description": "Text spec, instead of text.",
+        "items": {
+         "type": "object",
+         "properties": {
+          "runs": {
+           "type": "array",
+           "items": {
+            "type": "object",
+            "properties": {
+             "text": {
+              "type": "string",
+              "description": "\\v breaks the line."
+             },
+             "bold": {
+              "type": "boolean"
+             },
+             "italic": {
+              "type": "boolean"
+             },
+             "underline": {
+              "type": "boolean"
+             },
+             "size": {
+              "type": "number"
+             },
+             "font": {
+              "type": "string"
+             },
+             "color": {
+              "type": "string"
+             },
+             "hyperlink": {
+              "type": "string",
+              "description": "URL."
+             }
+            },
+            "required": [
+             "text"
+            ],
+            "additionalProperties": false
+           }
+          },
+          "align": {
+           "type": "string",
+           "enum": [
+            "left",
+            "center",
+            "right",
+            "justify"
+           ]
+          },
+          "bullet": {
+           "type": "string",
+           "enum": [
+            "none",
+            "bullet",
+            "number"
+           ]
+          },
+          "level": {
+           "type": "integer",
+           "description": "0-8."
+          },
+          "space_before": {
+           "type": "number"
+          },
+          "space_after": {
+           "type": "number"
+          },
+          "line_spacing": {
+           "type": "number",
+           "description": "Times single."
+          }
+         },
+         "required": [
+          "runs"
+         ],
+         "additionalProperties": false
+        }
+       },
+       "frame": {
+        "type": "object",
+        "description": "Text frame.",
+        "properties": {
+         "insets": {
+          "type": "object",
+          "description": "Default 7.2, 3.6, 7.2, 3.6.",
+          "properties": {
+           "left": {
+            "type": "number"
+           },
+           "top": {
+            "type": "number"
+           },
+           "right": {
+            "type": "number"
+           },
+           "bottom": {
+            "type": "number"
+           }
+          },
+          "required": [
+           "left",
+           "top",
+           "right",
+           "bottom"
+          ],
+          "additionalProperties": false
+         },
+         "anchor": {
+          "type": "string",
+          "enum": [
+           "top",
+           "middle",
+           "bottom"
+          ]
+         },
+         "wrap": {
+          "type": "boolean",
+          "description": "Default true."
+         },
+         "autofit": {
+          "type": "string",
+          "description": "Default none.",
+          "enum": [
+           "none",
+           "normal",
+           "shape"
+          ]
+         }
+        },
+        "additionalProperties": false
+       },
+       "fit_height": {
+        "type": "boolean",
+        "description": "Set h to what the text needs. Default false."
+       },
+       "fill": {
+        "type": "string",
+        "description": "Colour or none. Default the theme's."
+       },
+       "line": {
+        "type": "object",
+        "properties": {
+         "color": {
+          "type": "string",
+          "description": "none hides it."
+         },
+         "width": {
+          "type": "number"
+         },
+         "dash": {
+          "type": "string",
+          "enum": [
+           "solid",
+           "dash",
+           "dot",
+           "dashDot",
+           "lgDash",
+           "sysDash",
+           "sysDot"
+          ]
+         },
+         "start": {
+          "type": "string",
+          "description": "Arrowhead.",
+          "enum": [
+           "arrow",
+           "diamond",
+           "none",
+           "oval",
+           "stealth",
+           "triangle"
+          ]
+         },
+         "end": {
+          "type": "string",
+          "description": "Arrowhead.",
+          "enum": [
+           "arrow",
+           "diamond",
+           "none",
+           "oval",
+           "stealth",
+           "triangle"
+          ]
+         }
+        },
+        "additionalProperties": false
+       },
+       "adjustments": {
+        "type": "array",
+        "description": "Preset adjustments.",
+        "items": {
+         "type": "object",
+         "properties": {
+          "name": {
+           "type": "string",
+           "description": "adj, adj1..."
+          },
+          "value": {
+           "type": "number",
+           "description": "1/100000 of the shorter side."
+          }
+         },
+         "required": [
+          "name",
+          "value"
+         ],
+         "additionalProperties": false
+        }
+       },
+       "like": {
+        "type": "string",
+        "description": "Measuring: measure as this shape (font, insets, placeholder) instead of preset."
+       },
+       "name": {
+        "type": "string"
+       },
+       "ref": {
+        "type": "string",
+        "description": "Ref name (a-z, 0-9, _): later arguments write $name."
+       }
+      },
+      "required": [
+       "preset",
+       "box"
+      ],
+      "additionalProperties": false
+     }
+    },
+    "measure": {
+     "type": "boolean",
+     "description": "Measure the items' text only; add nothing. Default false."
+    },
+    "key": {
+     "type": "string",
+     "description": "Retry key: a repeat with the same key makes nothing new."
+    }
+   },
+   "required": [
+    "doc",
+    "slide",
+    "items"
+   ],
+   "additionalProperties": false
+  },
+  "strict": false,
+  "defer_loading": true
+ },
+ {
+  "name": "ppt_add_connector",
+  "description": "Add connectors: straight, elbow or curved lines that stay attached to shapes, or run between points.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "doc": {
+     "type": "string",
+     "description": "Document id."
+    },
+    "items": {
+     "type": "array",
+     "description": "The connectors.",
+     "items": {
+      "type": "object",
+      "properties": {
+       "kind": {
+        "type": "string",
+        "enum": [
+         "straight",
+         "elbow",
+         "curved"
+        ]
+       },
+       "from": {
+        "type": "object",
+        "description": "A shape (and side) or a point.",
+        "properties": {
+         "shape": {
+          "type": "string",
+          "description": "Shape to attach to, or $ref."
+         },
+         "side": {
+          "type": "string",
+          "description": "Default auto: facing the other end.",
+          "enum": [
+           "auto",
+           "top",
+           "right",
+           "bottom",
+           "left"
+          ]
+         },
+         "x": {
+          "type": "number",
+          "description": "Or a point: x, y."
+         },
+         "y": {
+          "type": "number"
+         }
+        },
+        "additionalProperties": false
+       },
+       "to": {
+        "type": "object",
+        "description": "A shape (and side) or a point.",
+        "properties": {
+         "shape": {
+          "type": "string",
+          "description": "Shape to attach to, or $ref."
+         },
+         "side": {
+          "type": "string",
+          "description": "Default auto: facing the other end.",
+          "enum": [
+           "auto",
+           "top",
+           "right",
+           "bottom",
+           "left"
+          ]
+         },
+         "x": {
+          "type": "number",
+          "description": "Or a point: x, y."
+         },
+         "y": {
+          "type": "number"
+         }
+        },
+        "additionalProperties": false
+       },
+       "line": {
+        "type": "object",
+        "description": "end=triangle draws an arrow.",
+        "properties": {
+         "color": {
+          "type": "string",
+          "description": "none hides it."
+         },
+         "width": {
+          "type": "number"
+         },
+         "dash": {
+          "type": "string",
+          "enum": [
+           "solid",
+           "dash",
+           "dot",
+           "dashDot",
+           "lgDash",
+           "sysDash",
+           "sysDot"
+          ]
+         },
+         "start": {
+          "type": "string",
+          "description": "Arrowhead.",
+          "enum": [
+           "arrow",
+           "diamond",
+           "none",
+           "oval",
+           "stealth",
+           "triangle"
+          ]
+         },
+         "end": {
+          "type": "string",
+          "description": "Arrowhead.",
+          "enum": [
+           "arrow",
+           "diamond",
+           "none",
+           "oval",
+           "stealth",
+           "triangle"
+          ]
+         }
+        },
+        "additionalProperties": false
+       },
+       "name": {
+        "type": "string"
+       },
+       "ref": {
+        "type": "string",
+        "description": "Ref name (a-z, 0-9, _): later arguments write $name."
+       }
+      },
+      "required": [
+       "kind",
+       "from",
+       "to"
+      ],
+      "additionalProperties": false
+     }
+    },
+    "slide": {
+     "type": "string",
+     "description": "Slide, s:256 or $ref; needed when an end is a point."
+    },
+    "key": {
+     "type": "string",
+     "description": "Retry key: a repeat with the same key makes nothing new."
+    }
+   },
+   "required": [
+    "doc",
+    "items"
+   ],
+   "additionalProperties": false
+  },
+  "strict": false,
+  "defer_loading": true
+ },
+ {
+  "name": "ppt_arrange",
+  "description": "Change shapes' z-order; group, ungroup, duplicate, delete, align or distribute them (equal gaps); grid them in order, row by row, sized to equal cells (pictures keep aspect), or flow them at their size. Returns new addresses and moved boxes.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "doc": {
+     "type": "string",
+     "description": "Document id."
+    },
+    "targets": {
+     "type": "array",
+     "description": "Shapes, or $refs.",
+     "items": {
+      "type": "string"
+     },
+     "minItems": 1
+    },
+    "action": {
+     "type": "string",
+     "description": "What to do.",
+     "enum": [
+      "front",
+      "back",
+      "forward",
+      "backward",
+      "group",
+      "ungroup",
+      "duplicate",
+      "delete",
+      "align",
+      "distribute",
+      "grid",
+      "flow"
+     ]
+    },
+    "dx": {
+     "type": "number",
+     "description": "duplicate: offset. Default 0."
+    },
+    "dy": {
+     "type": "number",
+     "description": "duplicate: offset. Default 0."
+    },
+    "ref": {
+     "type": "string",
+     "description": "group, or duplicate of one shape: ref name for the new shape."
+    },
+    "edge": {
+     "type": "string",
+     "description": "align.",
+     "enum": [
+      "left",
+      "center",
+      "right",
+      "top",
+      "middle",
+      "bottom"
+     ]
+    },
+    "to": {
+     "type": "string",
+     "description": "align: to the targets' bounds (default), slide or content area.",
+     "enum": [
+      "shapes",
+      "slide",
+      "content_area"
+     ]
+    },
+    "axis": {
+     "type": "string",
+     "description": "distribute.",
+     "enum": [
+      "horizontal",
+      "vertical"
+     ]
+    },
+    "within": {
+     "type": "string",
+     "description": "distribute: between the outermost targets (default) or across the content area.",
+     "enum": [
+      "shapes",
+      "content_area"
+     ]
+    },
+    "gap": {
+     "type": "number",
+     "description": "distribute: a fixed gap instead; grid, flow: between cells."
+    },
+    "gap_y": {
+     "type": "number",
+     "description": "Between rows, if not gap."
+    },
+    "columns": {
+     "type": "integer",
+     "description": "grid; flow: at most."
+    },
+    "rows": {
+     "type": "integer",
+     "description": "grid."
+    },
+    "box": {
+     "type": "object",
+     "description": "grid, flow. Default the content area.",
+     "properties": {
+      "x": {
+       "type": "number"
+      },
+      "y": {
+       "type": "number"
+      },
+      "w": {
+       "type": "number"
+      },
+      "h": {
+       "type": "number"
+      }
+     },
+     "required": [
+      "x",
+      "y",
+      "w",
+      "h"
+     ],
+     "additionalProperties": false
+    }
+   },
+   "required": [
+    "doc",
+    "targets",
+    "action"
+   ],
+   "additionalProperties": false
+  },
+  "strict": false,
+  "defer_loading": true
+ },
+ {
+  "name": "ppt_add_picture",
+  "description": "Insert a picture from an image blob on a slide, or replace a picture's image (target), keeping its frame, height or width. An SVG stays vector, with a PNG fallback made for it; ppt_set_shape fill and line recolour it. Returns its address and native size.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "doc": {
+     "type": "string",
+     "description": "Document id."
+    },
+    "image": {
+     "type": "string",
+     "description": "Image blob handle, e.g. b2."
+    },
+    "slide": {
+     "type": "string",
+     "description": "Slide to insert on, s:256 or $ref."
+    },
+    "target": {
+     "type": "string",
+     "description": "Or the picture to replace or placeholder to fill."
+    },
+    "box": {
+     "type": "object",
+     "description": "Default: native size at the content area's top left.",
+     "properties": {
+      "x": {
+       "type": "number"
+      },
+      "y": {
+       "type": "number"
+      },
+      "w": {
+       "type": "number"
+      },
+      "h": {
+       "type": "number"
+      }
+     },
+     "required": [
+      "x",
+      "y",
+      "w",
+      "h"
+     ],
+     "additionalProperties": false
+    },
+    "keep": {
+     "type": "string",
+     "description": "Replacing: what of the frame stays. Default frame.",
+     "enum": [
+      "frame",
+      "height",
+      "width",
+      "none"
+     ]
+    },
+    "anchor": {
+     "type": "string",
+     "description": "Replacing: the point that stays put. Default top_left.",
+     "enum": [
+      "top_left",
+      "top",
+      "top_right",
+      "left",
+      "center",
+      "right",
+      "bottom_left",
+      "bottom",
+      "bottom_right"
+     ]
+    },
+    "ref": {
+     "type": "string",
+     "description": "Ref name (a-z, 0-9, _): later arguments write $name."
+    },
+    "key": {
+     "type": "string",
+     "description": "Retry key: a repeat with the same key makes nothing new."
+    }
+   },
+   "required": [
+    "doc",
+    "image"
+   ],
+   "additionalProperties": false
+  },
+  "strict": false,
+  "defer_loading": true
+ },
+ {
+  "name": "ppt_add_table",
+  "description": "Add a table with its data, styled as PowerPoint inserts one: a header row, banded rows, the default style or one named.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "doc": {
+     "type": "string",
+     "description": "Document id."
+    },
+    "slide": {
+     "type": "string",
+     "description": "Slide, s:256 or $ref."
+    },
+    "box": {
+     "type": "object",
+     "description": "Position and size.",
+     "properties": {
+      "x": {
+       "type": "number"
+      },
+      "y": {
+       "type": "number"
+      },
+      "w": {
+       "type": "number"
+      },
+      "h": {
+       "type": "number"
+      }
+     },
+     "required": [
+      "x",
+      "y",
+      "w",
+      "h"
+     ],
+     "additionalProperties": false
+    },
+    "rows": {
+     "type": "integer",
+     "description": "1-200. Default fits from."
+    },
+    "columns": {
+     "type": "integer",
+     "description": "1-50. Default fits from."
+    },
+    "data": {
+     "type": "array",
+     "description": "Cell texts, row by row; may be shorter than the table.",
+     "items": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     }
+    },
+    "from": {
+     "type": "string",
+     "description": "Or rows of d:<id> or t:<table>."
+    },
+    "from_columns": {
+     "type": "array",
+     "description": "from's columns, in order. Default all.",
+     "items": {
+      "type": "string"
+     }
+    },
+    "header": {
+     "type": "array",
+     "description": "from's header texts; [] none. Default column names.",
+     "items": {
+      "type": "string"
+     }
+    },
+    "date_format": {
+     "type": "string",
+     "description": "Dates of from as e.g. d mmmm yyyy or dd/mm/yyyy."
+    },
+    "style": {
+     "type": "string",
+     "description": "Table style name or id; describe lists the deck's own."
+    },
+    "size": {
+     "type": "number",
+     "description": "Text size, points."
+    },
+    "widths": {
+     "type": "array",
+     "description": "Column widths, points.",
+     "items": {
+      "type": "number"
+     }
+    },
+    "ref": {
+     "type": "string",
+     "description": "Ref name for the table."
+    },
+    "name": {
+     "type": "string",
+     "description": "Shape name."
+    },
+    "measure": {
+     "type": "boolean",
+     "description": "Add nothing: row heights, pages of h (0: content area), header repeated."
+    },
+    "continue": {
+     "type": "boolean",
+     "description": "Rows past the page go on new slides after it, same box."
+    },
+    "fill_box": {
+     "type": "boolean",
+     "description": "Body rows share box h; else rows hug their text."
+    },
+    "key": {
+     "type": "string",
+     "description": "Retry key: a repeat with the same key makes nothing new."
+    }
+   },
+   "required": [
+    "doc",
+    "slide",
+    "box"
+   ],
+   "additionalProperties": false
+  },
+  "strict": false,
+  "defer_loading": true
+ },
+ {
+  "name": "ppt_edit_table",
+  "description": "Change a table: cell text by position or label, insert or delete rows and columns, merge or split cells, column widths, row heights, cell fill and borders, its style and Table Design flags. Cell text formatting: ppt_format_text on cells. Returns the table after.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "doc": {
+     "type": "string",
+     "description": "Document id."
+    },
+    "target": {
+     "type": "string",
+     "description": "The table, e.g. 256.7 or $ref."
+    },
+    "action": {
+     "type": "string",
+     "description": "What to do.",
+     "enum": [
+      "set_cells",
+      "insert_row",
+      "delete_row",
+      "insert_column",
+      "delete_column",
+      "merge",
+      "split",
+      "set_widths",
+      "set_heights",
+      "fit_rows",
+      "format_cells",
+      "set_style",
+      "set_flags"
+     ]
+    },
+    "cells": {
+     "type": "array",
+     "description": "set_cells: the cells.",
+     "items": {
+      "type": "object",
+      "properties": {
+       "text": {
+        "type": "string",
+        "description": "Keeps the cell's formatting."
+       },
+       "row": {
+        "type": "integer",
+        "description": "From 0."
+       },
+       "col": {
+        "type": "integer",
+        "description": "From 0."
+       },
+       "row_label": {
+        "type": "string",
+        "description": "Or the row's label (first column)."
+       },
+       "col_label": {
+        "type": "string",
+        "description": "Or the column's label (header row)."
+       }
+      },
+      "required": [
+       "text"
+      ],
+      "additionalProperties": false
+     }
+    },
+    "from": {
+     "type": "string",
+     "description": "set_cells: rows of d:<id> or t:<table>, from row index."
+    },
+    "from_columns": {
+     "type": "array",
+     "description": "from's columns, in order. Default all.",
+     "items": {
+      "type": "string"
+     }
+    },
+    "header": {
+     "type": "array",
+     "description": "from's header texts; [] none. Default column names.",
+     "items": {
+      "type": "string"
+     }
+    },
+    "date_format": {
+     "type": "string",
+     "description": "Dates of from as e.g. d mmmm yyyy or dd/mm/yyyy."
+    },
+    "index": {
+     "type": "integer",
+     "description": "insert_*: new row/column's position, default last; delete_*: which; set_cells from: first row."
+    },
+    "like": {
+     "type": "integer",
+     "description": "insert_*: copy this row/column's formatting."
+    },
+    "span": {
+     "type": "object",
+     "description": "merge: the cells to join; split: a merged cell.",
+     "properties": {
+      "row": {
+       "type": "integer"
+      },
+      "col": {
+       "type": "integer"
+      },
+      "to_row": {
+       "type": "integer",
+       "description": "merge. Default row."
+      },
+      "to_col": {
+       "type": "integer",
+       "description": "merge. Default col."
+      }
+     },
+     "required": [
+      "row",
+      "col"
+     ],
+     "additionalProperties": false
+    },
+    "sizes": {
+     "type": "array",
+     "description": "set_widths/set_heights: one per column/row (or per columns/rows).",
+     "items": {
+      "type": "number"
+     }
+    },
+    "rows": {
+     "type": "array",
+     "description": "format_cells, set_heights, fit_rows: rows from 0. Default all.",
+     "items": {
+      "type": "integer"
+     }
+    },
+    "columns": {
+     "type": "array",
+     "description": "format_cells, set_widths: columns from 0. Default all.",
+     "items": {
+      "type": "integer"
+     }
+    },
+    "fill": {
+     "type": "string",
+     "description": "format_cells: colour or none."
+    },
+    "borders": {
+     "type": "array",
+     "description": "format_cells: borders.",
+     "items": {
+      "type": "object",
+      "properties": {
+       "side": {
+        "type": "string",
+        "enum": [
+         "top",
+         "bottom",
+         "left",
+         "right",
+         "all"
+        ]
+       },
+       "width": {
+        "type": "number",
+        "description": "0 removes."
+       },
+       "color": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "side",
+       "width"
+      ],
+      "additionalProperties": false
+     }
+    },
+    "style": {
+     "type": "string",
+     "description": "Table style name or id; describe lists the deck's own."
+    },
+    "flags": {
+     "type": "object",
+     "description": "set_flags: on or off; others stay.",
+     "properties": {
+      "first_row": {
+       "type": "boolean"
+      },
+      "last_row": {
+       "type": "boolean"
+      },
+      "first_column": {
+       "type": "boolean"
+      },
+      "last_column": {
+       "type": "boolean"
+      },
+      "banded_rows": {
+       "type": "boolean"
+      },
+      "banded_columns": {
+       "type": "boolean"
+      }
+     },
+     "additionalProperties": false
+    }
+   },
+   "required": [
+    "doc",
+    "target",
+    "action"
+   ],
+   "additionalProperties": false
+  },
+  "strict": false,
+  "defer_loading": true
+ },
+ {
+  "name": "ppt_add_slide",
+  "description": "Add a slide from a layout, optionally with title, body text and notes. Returns its id and placeholders.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "doc": {
+     "type": "string",
+     "description": "Document id."
+    },
+    "layout": {
+     "type": "string",
+     "description": "Layout name, from describe, e.g. Title and Content."
+    },
+    "at": {
+     "type": "integer",
+     "description": "Position from 1. Default last."
+    },
+    "title": {
+     "type": "string",
+     "description": "Title text."
+    },
+    "body": {
+     "type": "string",
+     "description": "Body text: a paragraph per line, two spaces of indent per level."
+    },
+    "notes": {
+     "type": "string",
+     "description": "Speaker notes."
+    },
+    "ref": {
+     "type": "string",
+     "description": "Ref name for the slide."
+    },
+    "key": {
+     "type": "string",
+     "description": "Retry key: a repeat with the same key makes nothing new."
+    }
+   },
+   "required": [
+    "doc",
+    "layout"
+   ],
+   "additionalProperties": false
+  },
+  "strict": true,
+  "defer_loading": true
+ },
+ {
+  "name": "ppt_draft_slides",
+  "description": "Draft whole slides from Markdown in the deck's layouts: # starts a slide (its title), lists fill the body, tables become tables, ![alt](b2) a picture blob, Notes: speaker notes.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "doc": {
+     "type": "string",
+     "description": "Document id."
+    },
+    "markdown": {
+     "type": "string",
+     "description": "The outline."
+    },
+    "at": {
+     "type": "integer",
+     "description": "First new slide's position from 1. Default last."
+    }
+   },
+   "required": [
+    "doc",
+    "markdown"
+   ],
+   "additionalProperties": false
+  },
+  "strict": true,
+  "defer_loading": true
+ },
+ {
+  "name": "ppt_manage_slides",
+  "description": "Duplicate, move or delete a slide, import one from another deck, find one by its title, delete its empty placeholders (not a title or one with a fill), or set_layout as PowerPoint's Layout menu. Returns the slide order.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "doc": {
+     "type": "string",
+     "description": "Document id."
+    },
+    "action": {
+     "type": "string",
+     "description": "What to do.",
+     "enum": [
+      "duplicate",
+      "move",
+      "delete",
+      "find_by_title",
+      "delete_empty_placeholders",
+      "set_layout",
+      "import"
+     ]
+    },
+    "slide": {
+     "type": "string",
+     "description": "The slide, s:256 or $ref (import: in source_doc)."
+    },
+    "to": {
+     "type": "integer",
+     "description": "move, duplicate, import: new position from 1. Default after it; import: last."
+    },
+    "notes": {
+     "type": "string",
+     "description": "duplicate, import: the copy's notes."
+    },
+    "title": {
+     "type": "string",
+     "description": "find_by_title: the title."
+    },
+    "ref": {
+     "type": "string",
+     "description": "duplicate, import: ref name for the copy."
+    },
+    "layout": {
+     "type": "string",
+     "description": "set_layout: L2 or its name. import: source copies the source's layout in if missing."
+    },
+    "source_doc": {
+     "type": "string",
+     "description": "import: the deck to copy from, d2."
+    }
+   },
+   "required": [
+    "doc",
+    "action"
+   ],
+   "additionalProperties": false
+  },
+  "strict": true,
+  "defer_loading": true
+ },
+ {
+  "name": "ppt_set_theme",
+  "description": "Set the theme's colours and fonts; every theme reference in the deck follows. Returns the theme and its colour roles.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "doc": {
+     "type": "string",
+     "description": "Document id."
+    },
+    "colors": {
+     "type": "array",
+     "description": "Theme colour slots to set.",
+     "items": {
+      "type": "object",
+      "properties": {
+       "slot": {
+        "type": "string",
+        "enum": [
+         "dk1",
+         "lt1",
+         "dk2",
+         "lt2",
+         "accent1",
+         "accent2",
+         "accent3",
+         "accent4",
+         "accent5",
+         "accent6",
+         "hlink",
+         "folHlink",
+         "bg1",
+         "tx1",
+         "bg2",
+         "tx2"
+        ]
+       },
+       "hex": {
+        "type": "string",
+        "description": "#RRGGBB."
+       }
+      },
+      "required": [
+       "slot",
+       "hex"
+      ],
+      "additionalProperties": false
+     }
+    },
+    "fonts": {
+     "type": "object",
+     "description": "Theme fonts.",
+     "properties": {
+      "major": {
+       "type": "string",
+       "description": "Headings."
+      },
+      "minor": {
+       "type": "string",
+       "description": "Body."
+      }
+     },
+     "additionalProperties": false
+    }
+   },
+   "required": [
+    "doc"
+   ],
+   "additionalProperties": false
+  },
+  "strict": false,
+  "defer_loading": true
+ },
+ {
+  "name": "ppt_edit_master",
+  "description": "Slide masters and layouts: a layout placeholder's prompt text, Insert > Header & Footer, adding, duplicating, renaming or deleting layouts and adding their placeholders. Their shapes' text, fill and box: ppt_set_text, ppt_set_shape (L2.5, M0.7); new shapes: the add tools with slide L2 or M0. Returns the slides affected.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "doc": {
+     "type": "string",
+     "description": "Document id."
+    },
+    "action": {
+     "type": "string",
+     "description": "What to do.",
+     "enum": [
+      "set_prompt",
+      "set_footer",
+      "add_layout",
+      "duplicate_layout",
+      "rename_layout",
+      "delete_layout",
+      "add_placeholder"
+     ]
+    },
+    "target": {
+     "type": "string",
+     "description": "set_prompt: the layout placeholder, L2.3. Layout actions: the layout, L2 or its name (add_layout: the one to follow; add_placeholder: or L2.7 to add to slides)."
+    },
+    "text": {
+     "type": "string",
+     "description": "set_prompt: the prompt, \\n for the next level. set_footer: the footer; empty: none. Other actions: the name."
+    },
+    "type": {
+     "type": "string",
+     "description": "add_placeholder.",
+     "enum": [
+      "body",
+      "content",
+      "pic",
+      "title"
+     ]
+    },
+    "box": {
+     "type": "object",
+     "description": "add_placeholder: points.",
+     "properties": {
+      "x": {
+       "type": "number"
+      },
+      "y": {
+       "type": "number"
+      },
+      "w": {
+       "type": "number"
+      },
+      "h": {
+       "type": "number"
+      }
+     },
+     "required": [
+      "x",
+      "y",
+      "w",
+      "h"
+     ],
+     "additionalProperties": false
+    },
+    "reassign_to": {
+     "type": "string",
+     "description": "delete_layout: the layout its slides move to."
+    },
+    "slide_number": {
+     "type": "boolean",
+     "description": "set_footer. Default true."
+    },
+    "date": {
+     "type": "string",
+     "description": "set_footer: auto (updates), fixed text, or leave out for none."
+    },
+    "slides": {
+     "type": "array",
+     "description": "set_footer: only these slides (Apply), numbers or ids (s:256). Default all (Apply to All: masters and layouts too). add_placeholder: also add it to these.",
+     "items": {
+      "type": "string"
+     }
+    },
+    "on_title_slide": {
+     "type": "boolean",
+     "description": "set_footer. Default false."
+    }
+   },
+   "required": [
+    "doc",
+    "action"
+   ],
+   "additionalProperties": false
+  },
+  "strict": false,
+  "defer_loading": true
+ },
+ {
+  "name": "ppt_follow_sample",
+  "description": "Make copies of a sample slide follow its revised design: box, shapes added or removed, fill, outline, tables, text formatting; each copy keeps its text, values and pictures. Per copy: what changed, what could not follow and why, new overflows. One undo step.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "doc": {
+     "type": "string",
+     "description": "Document id: the copies' deck."
+    },
+    "sample": {
+     "type": "string",
+     "description": "The sample slide, s:300 or $ref."
+    },
+    "copies": {
+     "type": "array",
+     "description": "Default every slide made from it (its layout, its shapes' ids and names).",
+     "items": {
+      "type": "string"
+     }
+    },
+    "sample_doc": {
+     "type": "string",
+     "description": "The sample's deck when another, d2."
+    },
+    "preview": {
+     "type": "boolean",
+     "description": "Report only, change nothing."
+    },
+    "remove": {
+     "type": "string",
+     "description": "Copy shapes the sample lacks: auto (those most copies have) deleted, all, or none.",
+     "enum": [
+      "auto",
+      "all",
+      "none"
+     ]
+    },
+    "report": {
+     "type": "string",
+     "description": "actionable: not_followed without kind own.",
+     "enum": [
+      "all",
+      "actionable"
+     ]
+    }
+   },
+   "required": [
+    "doc",
+    "sample"
+   ],
+   "additionalProperties": false
+  },
+  "strict": false,
+  "defer_loading": true
+ },
+ {
+  "name": "edit_chart",
+  "description": "Add, read or change a chart. add: a new chart, styled as Office inserts one. read: type, data, formats, scales, and what Edit Data holds. Others change data, titles, legend, labels, axes, colours, series type, text or gridlines; values and workbook change together. Batch several changes.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "doc": {
+     "type": "string",
+     "description": "Document id."
+    },
+    "target": {
+     "type": "string",
+     "description": "The chart; add: decks the slide, documents the paragraph to follow. Or $ref."
+    },
+    "action": {
+     "type": "string",
+     "description": "What to do; read changes nothing.",
+     "enum": [
+      "read",
+      "add",
+      "set_values",
+      "set_value",
+      "add_category",
+      "remove_category",
+      "rename_category",
+      "add_series",
+      "remove_series",
+      "rename_series",
+      "set_title",
+      "set_axis_title",
+      "set_legend",
+      "show_data_labels",
+      "hide_data_labels",
+      "set_gap_width",
+      "set_axis_scale",
+      "set_gridlines",
+      "format_series",
+      "format_point",
+      "set_series_type",
+      "set_text_style",
+      "set_point_labels"
+     ]
+    },
+    "chart_type": {
+     "type": "string",
+     "description": "add: the kind of chart; set_series_type: line or column.",
+     "enum": [
+      "column",
+      "stacked_column",
+      "bar",
+      "stacked_bar",
+      "line",
+      "pie",
+      "scatter",
+      "radar",
+      "radar_filled",
+      "bubble",
+      "dot"
+     ]
+    },
+    "categories": {
+     "type": "array",
+     "description": "add: category labels, in order.",
+     "items": {
+      "type": "string"
+     }
+    },
+    "data": {
+     "type": "array",
+     "description": "add: each series' name and one value per category, null for a blank.",
+     "items": {
+      "type": "object",
+      "properties": {
+       "name": {
+        "type": "string"
+       },
+       "values": {
+        "type": "array",
+        "items": {
+         "type": "number"
+        }
+       },
+       "type": {
+        "type": "string",
+        "description": "line: drawn as a line (column charts).",
+        "enum": [
+         "column",
+         "line"
+        ]
+       },
+       "size": {
+        "type": "array",
+        "description": "Bubble sizes.",
+        "items": {
+         "type": "number"
+        }
+       }
+      },
+      "required": [
+       "name",
+       "values"
+      ],
+      "additionalProperties": false
+     }
+    },
+    "box": {
+     "type": "object",
+     "description": "add, decks: the frame, pt.",
+     "properties": {
+      "x": {
+       "type": "number"
+      },
+      "y": {
+       "type": "number"
+      },
+      "w": {
+       "type": "number"
+      },
+      "h": {
+       "type": "number"
+      }
+     },
+     "required": [
+      "x",
+      "y",
+      "w",
+      "h"
+     ],
+     "additionalProperties": false
+    },
+    "width": {
+     "type": "number",
+     "description": "add, documents: width in pt. Default 432."
+    },
+    "number_format": {
+     "type": "string",
+     "description": "add: the values'; show_data_labels: the labels'. Excel code, e.g. #,##0.0."
+    },
+    "series": {
+     "type": "string",
+     "description": "Series name, or number from 0."
+    },
+    "category": {
+     "type": "string",
+     "description": "Category label, or number from 0."
+    },
+    "values": {
+     "type": "array",
+     "description": "One per category (set_values, add_series) or series (add_category), null for a blank; add: scatter, bubble x values.",
+     "items": {
+      "type": "number"
+     }
+    },
+    "value": {
+     "type": "number",
+     "description": "set_value: the value; set_gap_width: % of a bar's width."
+    },
+    "text": {
+     "type": "string",
+     "description": "New name, label or title; add: the chart title."
+    },
+    "axis": {
+     "type": "string",
+     "description": "set_axis_title, set_axis_scale, set_gridlines; add with scale.",
+     "enum": [
+      "category",
+      "value",
+      "x",
+      "y"
+     ]
+    },
+    "scale": {
+     "type": "object",
+     "description": "set_axis_scale, add: the axis' scale; keys left out stay.",
+     "properties": {
+      "min": {
+       "type": "number"
+      },
+      "max": {
+       "type": "number"
+      },
+      "major_unit": {
+       "type": "number"
+      },
+      "minor_unit": {
+       "type": "number"
+      },
+      "number_format": {
+       "type": "string"
+      },
+      "reverse": {
+       "type": "boolean",
+       "description": "Categories top-down."
+      },
+      "auto": {
+       "type": "array",
+       "description": "Back to automatic.",
+       "items": {
+        "type": "string",
+        "enum": [
+         "min",
+         "max",
+         "major_unit",
+         "minor_unit",
+         "number_format"
+        ]
+       }
+      }
+     },
+     "additionalProperties": false
+    },
+    "gridlines": {
+     "type": "string",
+     "description": "set_gridlines, add: which gridlines.",
+     "enum": [
+      "none",
+      "major",
+      "minor",
+      "both"
+     ]
+    },
+    "data_labels": {
+     "type": "boolean",
+     "description": "add: values as labels."
+    },
+    "colors": {
+     "type": "array",
+     "description": "add: series colours in order (pie: slices').",
+     "items": {
+      "type": "string"
+     }
+    },
+    "style": {
+     "type": "object",
+     "description": "format_series, format_point: fill to marker_fill; set_text_style, add: font to color. Colours as shapes take them, or none.",
+     "properties": {
+      "fill": {
+       "type": "string"
+      },
+      "line": {
+       "type": "string"
+      },
+      "line_width": {
+       "type": "number"
+      },
+      "dash": {
+       "type": "string",
+       "enum": [
+        "solid",
+        "dash",
+        "dot",
+        "dash_dot",
+        "long_dash"
+       ]
+      },
+      "marker": {
+       "type": "string",
+       "enum": [
+        "none",
+        "circle",
+        "diamond",
+        "square",
+        "triangle",
+        "dash",
+        "dot",
+        "x",
+        "plus",
+        "star"
+       ]
+      },
+      "marker_size": {
+       "type": "integer"
+      },
+      "marker_fill": {
+       "type": "string"
+      },
+      "font": {
+       "type": "string"
+      },
+      "size": {
+       "type": "number"
+      },
+      "bold": {
+       "type": "boolean"
+      },
+      "color": {
+       "type": "string"
+      }
+     },
+     "additionalProperties": false
+    },
+    "part": {
+     "type": "string",
+     "description": "set_text_style, add: only this text. Default all.",
+     "enum": [
+      "title",
+      "axis_titles",
+      "axis_labels",
+      "data_labels",
+      "legend"
+     ]
+    },
+    "labels": {
+     "type": "array",
+     "description": "set_point_labels: one per point.",
+     "items": {
+      "type": "string"
+     }
+    },
+    "cells": {
+     "type": "boolean",
+     "description": "set_point_labels: also in the workbook (Value From Cells)."
+    },
+    "secondary": {
+     "type": "boolean",
+     "description": "set_series_type: on a second value axis."
+    },
+    "position": {
+     "type": "string",
+     "description": "set_legend, add: legend position, none hides it; set_point_labels: label position.",
+     "enum": [
+      "right",
+      "left",
+      "top",
+      "bottom",
+      "none",
+      "center",
+      "inside_end",
+      "inside_base",
+      "outside_end",
+      "best_fit"
+     ]
+    },
+    "ref": {
+     "type": "string",
+     "description": "add: ref name for the new chart."
+    },
+    "from": {
+     "type": "string",
+     "description": "add, set_values, add_series: rows of d:<id> or table t:<name>."
+    },
+    "columns": {
+     "type": "array",
+     "description": "from's category column, then series columns; default all.",
+     "items": {
+      "type": "string"
+     }
+    },
+    "date_format": {
+     "type": "string",
+     "description": "add from: category dates' pattern, e.g. d mmmm yyyy."
+    },
+    "blanks": {
+     "type": "string",
+     "description": "How null values draw; span joins lines across. New charts: gap.",
+     "enum": [
+      "gap",
+      "zero",
+      "span"
+     ]
+    }
+   },
+   "required": [
+    "doc",
+    "target",
+    "action"
+   ],
+   "additionalProperties": false
+  },
+  "strict": false,
+  "defer_loading": true
+ },
+ {
+  "name": "edit_smartart",
+  "description": "Change a SmartArt diagram's node text, or add and remove nodes. Returns the nodes.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "doc": {
+     "type": "string",
+     "description": "Document id."
+    },
+    "target": {
+     "type": "string",
+     "description": "Address as a read tool printed it, or $ref."
+    },
+    "action": {
+     "type": "string",
+     "description": "What to do.",
+     "enum": [
+      "set_text",
+      "add_node",
+      "remove_node",
+      "add_child"
+     ]
+    },
+    "node": {
+     "type": "integer",
+     "description": "Node number from 0 (add_child: the parent)."
+    },
+    "text": {
+     "type": "string",
+     "description": "The node's text."
+    }
+   },
+   "required": [
+    "doc",
+    "target",
+    "action"
+   ],
+   "additionalProperties": false
+  },
+  "strict": true,
+  "defer_loading": true
+ },
+ {
+  "name": "ppt_design_facts",
+  "description": "Measured design facts of a slide, no verdicts: palette and theme roles, sets of like shapes with their colours and legend, empty regions, alignment near-misses, shape vocabulary, text sizes, lines over text.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "doc": {
+     "type": "string",
+     "description": "Document id."
+    },
+    "slide": {
+     "type": "string",
+     "description": "Slide, s:256 or $ref."
+    },
+    "region": {
+     "type": "object",
+     "description": "Only shapes centred here. Default the slide (content area for empty regions).",
+     "properties": {
+      "x": {
+       "type": "number"
+      },
+      "y": {
+       "type": "number"
+      },
+      "w": {
+       "type": "number"
+      },
+      "h": {
+       "type": "number"
+      }
+     },
+     "required": [
+      "x",
+      "y",
+      "w",
+      "h"
+     ],
+     "additionalProperties": false
+    },
+    "within": {
+     "type": "number",
+     "description": "Near-miss tolerance. Default 2."
+    },
+    "include": {
+     "type": "array",
+     "description": "Facts to report. Default all.",
+     "items": {
+      "type": "string",
+      "enum": [
+       "palette",
+       "groups",
+       "empty",
+       "alignment",
+       "vocabulary",
+       "text_sizes",
+       "z_order"
+      ]
+     }
+    }
+   },
+   "required": [
+    "doc",
+    "slide"
+   ],
+   "additionalProperties": false
+  },
+  "strict": false,
+  "defer_loading": true
+ },
+ {
+  "name": "ppt_compare_slides",
+  "description": "Compare a run of like slides shape by shape: where name, box, text size, colour, font, text layout (alignment, spacing, bullets, anchor, insets, autofit), fill, outline, table rows, widths or borders differ from the majority or a reference; near-misses, layout and tables with a fix. Measures only.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "doc": {
+     "type": "string",
+     "description": "Document id."
+    },
+    "slides": {
+     "type": "array",
+     "description": "Slide numbers from 1, or ids (s:256, $ref); at least two (one with reference).",
+     "items": {
+      "type": "string"
+     }
+    },
+    "reference": {
+     "type": "object",
+     "description": "Expected values: fixes go toward it.",
+     "properties": {
+      "slide": {
+       "type": "string",
+       "description": "s:300."
+      },
+      "doc": {
+       "type": "string",
+       "description": "Default doc."
+      }
+     },
+     "required": [
+      "slide"
+     ],
+     "additionalProperties": false
+    },
+    "cursor": {
+     "type": "string",
+     "description": "next_cursor of the previous page."
+    }
+   },
+   "required": [
+    "doc",
+    "slides"
+   ],
+   "additionalProperties": false
+  },
+  "strict": false,
+  "defer_loading": true
+ },
+ {
+  "name": "ppt_comments",
+  "description": "Review comment threads on slides and shapes: list, add, reply, resolve, reopen, edit, delete, many at once. Comments do not change the slides.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "doc": {
+     "type": "string",
+     "description": "Document id."
+    },
+    "action": {
+     "type": "string",
+     "description": "What to do.",
+     "enum": [
+      "list",
+      "add",
+      "reply",
+      "resolve",
+      "reopen",
+      "edit",
+      "delete"
+     ]
+    },
+    "items": {
+     "type": "array",
+     "description": "The comments to act on (not list).",
+     "items": {
+      "type": "object",
+      "properties": {
+       "target": {
+        "type": "string",
+        "description": "add: the slide (s:256) or shape (256.5) it is on."
+       },
+       "comment": {
+        "type": "string",
+        "description": "The comment (c:...), except for add."
+       },
+       "text": {
+        "type": "string",
+        "description": "add, reply, edit: the text; \\n between paragraphs."
+       },
+       "resolve": {
+        "type": "boolean",
+        "description": "reply: also resolve the thread."
+       },
+       "ref": {
+        "type": "string",
+        "description": "add, reply: ref name for the new comment."
+       }
+      },
+      "additionalProperties": false
+     }
+    },
+    "author": {
+     "type": "string",
+     "description": "add, reply: the author's name."
+    },
+    "slides": {
+     "type": "array",
+     "description": "list: only these slides, numbers or ids (s:256). Default all.",
+     "items": {
+      "type": "string"
+     }
+    },
+    "open_only": {
+     "type": "boolean",
+     "description": "list: only unresolved threads."
+    },
+    "cursor": {
+     "type": "string",
+     "description": "next_cursor of the previous page."
+    }
+   },
+   "required": [
+    "doc",
+    "action"
+   ],
+   "additionalProperties": false
+  },
+  "strict": false,
+  "defer_loading": true
+ },
+ {
+  "name": "style_by_value",
+  "description": "Style values by a scale given once: each target's value picks its step, whose fill and text colour it gets (documents: a character style per step, cell shading; decks: direct). check with scale finds values styled wrong.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "doc": {
+     "type": "string",
+     "description": "Document id."
+    },
+    "scale": {
+     "type": "object",
+     "description": "Steps given once, and the values they style.",
+     "properties": {
+      "steps": {
+       "type": "array",
+       "description": "Lowest first: each a min, or each a value.",
+       "items": {
+        "type": "object",
+        "properties": {
+         "fill": {
+          "type": "string",
+          "description": "RRGGBB."
+         },
+         "min": {
+          "type": "number",
+          "description": "Lowest value; the step runs to the next min."
+         },
+         "max": {
+          "type": "number",
+          "description": "Highest value; above it, to the next min, no step."
+         },
+         "value": {
+          "type": "string",
+          "description": "Or the one value or text it takes."
+         },
+         "text": {
+          "type": "string",
+          "description": "Text colour; auto: white or black, more contrast.",
+          "enum": [
+           "auto",
+           "white",
+           "black"
+          ]
+         },
+         "label": {
+          "type": "string",
+          "description": "Named in its style."
+         }
+        },
+        "required": [
+         "fill"
+        ],
+        "additionalProperties": false
+       },
+       "minItems": 1
+      },
+      "targets": {
+       "type": "array",
+       "description": "Paragraphs, ranges, shapes, cells; a table's column (/col1); {{d:x/*/y}} written values.",
+       "items": {
+        "type": "string"
+       },
+       "minItems": 1
+      },
+      "name": {
+       "type": "string",
+       "description": "Names the styles: Score -> Score 1 Low. Default Step."
+      },
+      "show": {
+       "type": "string",
+       "description": "label: the text becomes its step's label, the value kept; check flags labels not their value's.",
+       "enum": [
+        "value",
+        "label"
+       ]
+      }
+     },
+     "required": [
+      "steps",
+      "targets"
+     ],
+     "additionalProperties": false
+    },
+    "preview": {
+     "type": "boolean",
+     "description": "Report each value's step, change nothing."
+    }
+   },
+   "required": [
+    "doc",
+    "scale"
+   ],
+   "additionalProperties": false
+  },
+  "strict": false,
+  "defer_loading": true
+ }
+]

@@ -1,0 +1,812 @@
+[
+ {
+  "stream": "tests/test_chart_create",
+  "case": "test_chart_create::test_add_colours_each_kind_as_its_separate_calls_do[pie-data2-extra2]#2",
+  "why": "a result: a key 0",
+  "calls": 5
+ },
+ {
+  "stream": "tests/test_chart_style",
+  "case": "test_chart_style::test_edit_chart_builds_the_maturity_gap_chart#1",
+  "why": "a result: a key 4",
+  "calls": 6
+ },
+ {
+  "stream": "tests/test_check_snapshot",
+  "case": "test_check_snapshot::test_an_edit_after_a_check_in_one_turn_leaves_the_check_of_the_deck_before[in-process]#1",
+  "why": "datasets kept by the application",
+  "calls": 2
+ },
+ {
+  "stream": "tests/test_check_snapshot",
+  "case": "test_check_snapshot::test_an_edit_after_a_check_in_one_turn_leaves_the_check_of_the_deck_before[workers]#1",
+  "why": "datasets kept by the application",
+  "calls": 2
+ },
+ {
+  "stream": "tests/test_check_snapshot",
+  "case": "test_check_snapshot::test_checks_of_one_deck_in_one_turn_all_come_back_of_one_version[in-process]#1",
+  "why": "datasets kept by the application",
+  "calls": 4
+ },
+ {
+  "stream": "tests/test_check_snapshot",
+  "case": "test_check_snapshot::test_checks_of_one_deck_in_one_turn_all_come_back_of_one_version[workers]#1",
+  "why": "datasets kept by the application",
+  "calls": 4
+ },
+ {
+  "stream": "tests/test_continue_table",
+  "case": "test_continue_table::test_a_long_table_goes_on_over_new_slides_after_the_target#1",
+  "why": "a document adopted from Python objects",
+  "calls": 2
+ },
+ {
+  "stream": "tests/test_continue_table",
+  "case": "test_continue_table::test_a_row_range_continues_from_its_own_rows#1",
+  "why": "a document adopted from Python objects",
+  "calls": 1
+ },
+ {
+  "stream": "tests/test_continue_table",
+  "case": "test_continue_table::test_a_table_that_fits_stays_on_its_slide#1",
+  "why": "a document adopted from Python objects",
+  "calls": 1
+ },
+ {
+  "stream": "tests/test_continue_table",
+  "case": "test_continue_table::test_continuing_refusals#1",
+  "why": "a document adopted from Python objects",
+  "calls": 3
+ },
+ {
+  "stream": "tests/test_continue_table",
+  "case": "test_continue_table::test_each_page_keeps_the_record_of_its_own_rows#1",
+  "why": "a document adopted from Python objects",
+  "calls": 1
+ },
+ {
+  "stream": "tests/test_continue_table",
+  "case": "test_continue_table::test_fewer_rows_than_the_source_say_how_to_slice#1",
+  "why": "a document adopted from Python objects",
+  "calls": 3
+ },
+ {
+  "stream": "tests/test_continue_table",
+  "case": "test_continue_table::test_literal_cells_continue_under_their_first_row#1",
+  "why": "a document adopted from Python objects",
+  "calls": 1
+ },
+ {
+  "stream": "tests/test_continue_table",
+  "case": "test_continue_table::test_one_undo_takes_back_every_page_and_slide#1",
+  "why": "a document adopted from Python objects",
+  "calls": 2
+ },
+ {
+  "stream": "tests/test_follow_sample",
+  "case": "test_follow_sample::test_past_the_budget_own_entries_are_counted_before_copies_are_left_out#1",
+  "why": "replays differently: result.data.copies[0].added, result.data.copies[0].added[0].from, result.data.copies[0].added[0].name",
+  "calls": null
+ },
+ {
+  "stream": "tests/test_follow_sample",
+  "case": "test_follow_sample::test_the_tool_keeps_to_its_budget_and_lists_what_it_left_out#1",
+  "why": "replays differently: result.data.copies[0].added, result.data.copies[0].added[0].from, result.data.copies[0].added[0].name",
+  "calls": null
+ },
+ {
+  "stream": "tests/test_font_dirs",
+  "case": "test_font_dirs::test_a_subprocess_worker_gets_the_folder_from_its_arguments#2",
+  "why": "replays differently: result.data.near_wrap[0].margin, result.data.near_wrap[0].shape, result.data.near_wrap_note",
+  "calls": null
+ },
+ {
+  "stream": "tests/test_font_dirs",
+  "case": "test_font_dirs::test_in_process_rendering_sees_the_folder#1",
+  "why": "the application's font folders (the faces are pinned)",
+  "calls": 2
+ },
+ {
+  "stream": "tests/test_font_dirs",
+  "case": "test_font_dirs::test_the_toolbox_reaches_the_checks_and_the_worker#2",
+  "why": "the application's font folders (the faces are pinned)",
+  "calls": 2
+ },
+ {
+  "stream": "tests/test_font_dirs",
+  "case": "test_font_dirs::test_the_toolbox_reaches_the_checks_and_the_worker#3",
+  "why": "the application's font folders (the faces are pinned)",
+  "calls": 2
+ },
+ {
+  "stream": "tests/test_font_dirs",
+  "case": "test_font_dirs::test_the_toolbox_reaches_the_checks_and_the_worker#4",
+  "why": "replays differently: result.data.near_wrap[0].margin, result.data.near_wrap[0].shape, result.data.near_wrap_note",
+  "calls": null
+ },
+ {
+  "stream": "tests/test_font_dirs",
+  "case": "test_font_dirs::test_the_worker_sees_the_folder_under[forkserver]#1",
+  "why": "the application's font folders (the faces are pinned)",
+  "calls": 2
+ },
+ {
+  "stream": "tests/test_font_dirs",
+  "case": "test_font_dirs::test_the_worker_sees_the_folder_under[spawn]#1",
+  "why": "the application's font folders (the faces are pinned)",
+  "calls": 2
+ },
+ {
+  "stream": "tests/test_golden",
+  "case": "test_golden::test_a_golden_transcript_replays_to_a_passing_check[p15]#1",
+  "why": "a result: a key 5",
+  "calls": 9
+ },
+ {
+  "stream": "tests/test_golden",
+  "case": "test_golden::test_a_golden_transcript_replays_to_a_passing_check[p2]#1",
+  "why": "a result: a key 0",
+  "calls": 9
+ },
+ {
+  "stream": "tests/test_measure_table",
+  "case": "test_measure_table::test_a_layout_is_measured_on_a_slide_built_on_it#1",
+  "why": "a document adopted from Python objects",
+  "calls": 1
+ },
+ {
+  "stream": "tests/test_measure_table",
+  "case": "test_measure_table::test_a_long_table_from_a_source_is_measured_into_pages#1",
+  "why": "a document adopted from Python objects",
+  "calls": 2
+ },
+ {
+  "stream": "tests/test_measure_table",
+  "case": "test_measure_table::test_literal_cells_and_a_box_height#1",
+  "why": "a document adopted from Python objects",
+  "calls": 1
+ },
+ {
+  "stream": "tests/test_measure_table",
+  "case": "test_measure_table::test_measured_heights_are_the_placed_tables_drawn_heights#1",
+  "why": "a document adopted from Python objects",
+  "calls": 3
+ },
+ {
+  "stream": "tests/test_measure_table",
+  "case": "test_measure_table::test_measuring_refusals#1",
+  "why": "a document adopted from Python objects",
+  "calls": 3
+ },
+ {
+  "stream": "tests/test_measure_table",
+  "case": "test_measure_table::test_size_and_widths_are_measured_as_they_are_placed#1",
+  "why": "a document adopted from Python objects",
+  "calls": 3
+ },
+ {
+  "stream": "tests/test_measure_table",
+  "case": "test_measure_table::test_the_header_repeats_and_header_none_repeats_nothing#1",
+  "why": "a document adopted from Python objects",
+  "calls": 2
+ },
+ {
+  "stream": "tests/test_numbers",
+  "case": "test_numbers::test_a_dataset_is_compared_too_and_the_value_its_table_holds_counts_once#1",
+  "why": "a document adopted from Python objects",
+  "calls": 3
+ },
+ {
+  "stream": "tests/test_numbers",
+  "case": "test_numbers::test_other_facts_come_with_numbers_and_numbers_never_come_by_default#1",
+  "why": "a document adopted from Python objects",
+  "calls": 3
+ },
+ {
+  "stream": "tests/test_numbers",
+  "case": "test_numbers::test_several_fixes_go_in_one_batch#1",
+  "why": "a document adopted from Python objects",
+  "calls": 4
+ },
+ {
+  "stream": "tests/test_numbers",
+  "case": "test_numbers::test_slides_scope_the_check_and_pages_or_range_are_refused#1",
+  "why": "a document adopted from Python objects",
+  "calls": 5
+ },
+ {
+  "stream": "tests/test_numbers",
+  "case": "test_numbers::test_text_by_reference_and_a_table_placed_from_data_are_left_out#1",
+  "why": "a document adopted from Python objects",
+  "calls": 6
+ },
+ {
+  "stream": "tests/test_numbers",
+  "case": "test_numbers::test_the_applications_ignore_list#1",
+  "why": "a document adopted from Python objects",
+  "calls": 2
+ },
+ {
+  "stream": "tests/test_numbers",
+  "case": "test_numbers::test_the_fix_writes_the_value_by_reference_and_it_is_then_left_out#1",
+  "why": "a document adopted from Python objects",
+  "calls": 4
+ },
+ {
+  "stream": "tests/test_numbers",
+  "case": "test_numbers::test_typed_and_unverified_numbers_are_listed_per_shape#1",
+  "why": "a document adopted from Python objects",
+  "calls": 2
+ },
+ {
+  "stream": "tests/test_parallel_render",
+  "case": "test_parallel_render::test_the_store_is_the_toolboxs_and_bounded_in_bytes#3",
+  "why": "replays differently: result.data.cached, result.data.cached[0], result.data.cached[1]",
+  "calls": null
+ },
+ {
+  "stream": "tests/test_provenance",
+  "case": "test_provenance::test_a_cell_outside_the_block_keeps_the_record#1",
+  "why": "a document adopted from Python objects",
+  "calls": 3
+ },
+ {
+  "stream": "tests/test_provenance",
+  "case": "test_provenance::test_a_cell_written_without_a_source_drops_its_column#1",
+  "why": "a document adopted from Python objects",
+  "calls": 5
+ },
+ {
+  "stream": "tests/test_provenance",
+  "case": "test_provenance::test_a_chart_edit_that_drops_the_record_drops_the_tag#1",
+  "why": "a document adopted from Python objects",
+  "calls": 3
+ },
+ {
+  "stream": "tests/test_provenance",
+  "case": "test_provenance::test_a_chart_from_a_source_keeps_the_same_record_on_its_frame#1",
+  "why": "a document adopted from Python objects",
+  "calls": 2
+ },
+ {
+  "stream": "tests/test_provenance",
+  "case": "test_provenance::test_a_duplicated_shape_gets_its_own_tags_part#1",
+  "why": "a document adopted from Python objects",
+  "calls": 5
+ },
+ {
+  "stream": "tests/test_provenance",
+  "case": "test_provenance::test_a_duplicated_slide_gets_its_own_tags_parts#1",
+  "why": "a document adopted from Python objects",
+  "calls": 4
+ },
+ {
+  "stream": "tests/test_provenance",
+  "case": "test_provenance::test_a_merge_over_the_block_drops_its_columns#1",
+  "why": "a document adopted from Python objects",
+  "calls": 3
+ },
+ {
+  "stream": "tests/test_provenance",
+  "case": "test_provenance::test_a_record_reads_back_through_a_new_session#1",
+  "why": "a document adopted from Python objects",
+  "calls": 2
+ },
+ {
+  "stream": "tests/test_provenance",
+  "case": "test_provenance::test_a_refused_edit_leaves_the_record#1",
+  "why": "a document adopted from Python objects",
+  "calls": 3
+ },
+ {
+  "stream": "tests/test_provenance",
+  "case": "test_provenance::test_a_row_deleted_above_the_block_moves_it_up#1",
+  "why": "a document adopted from Python objects",
+  "calls": 6
+ },
+ {
+  "stream": "tests/test_provenance",
+  "case": "test_provenance::test_a_table_from_a_source_keeps_its_record_in_a_tags_part#1",
+  "why": "a document adopted from Python objects",
+  "calls": 2
+ },
+ {
+  "stream": "tests/test_provenance",
+  "case": "test_provenance::test_column_inserts_and_deletes_move_the_entries#1",
+  "why": "a document adopted from Python objects",
+  "calls": 8
+ },
+ {
+  "stream": "tests/test_provenance",
+  "case": "test_provenance::test_deleting_the_shape_or_the_slide_leaves_no_tags_part#1",
+  "why": "a document adopted from Python objects",
+  "calls": 6
+ },
+ {
+  "stream": "tests/test_provenance",
+  "case": "test_provenance::test_formatting_keeps_the_record#1",
+  "why": "a document adopted from Python objects",
+  "calls": 4
+ },
+ {
+  "stream": "tests/test_provenance",
+  "case": "test_provenance::test_row_inserts_and_deletes_move_or_drop_the_record[delete_row-0-None]#1",
+  "why": "a document adopted from Python objects",
+  "calls": 3
+ },
+ {
+  "stream": "tests/test_provenance",
+  "case": "test_provenance::test_row_inserts_and_deletes_move_or_drop_the_record[delete_row-3-None]#1",
+  "why": "a document adopted from Python objects",
+  "calls": 3
+ },
+ {
+  "stream": "tests/test_provenance",
+  "case": "test_provenance::test_row_inserts_and_deletes_move_or_drop_the_record[insert_row-0-expected0]#1",
+  "why": "a document adopted from Python objects",
+  "calls": 3
+ },
+ {
+  "stream": "tests/test_provenance",
+  "case": "test_provenance::test_row_inserts_and_deletes_move_or_drop_the_record[insert_row-2-None]#1",
+  "why": "a document adopted from Python objects",
+  "calls": 3
+ },
+ {
+  "stream": "tests/test_provenance",
+  "case": "test_provenance::test_row_inserts_and_deletes_move_or_drop_the_record[insert_row-None-expected1]#1",
+  "why": "a document adopted from Python objects",
+  "calls": 3
+ },
+ {
+  "stream": "tests/test_provenance",
+  "case": "test_provenance::test_set_cells_from_a_source_replaces_the_record#1",
+  "why": "a document adopted from Python objects",
+  "calls": 3
+ },
+ {
+  "stream": "tests/test_provenance",
+  "case": "test_provenance::test_set_text_and_replace_text_on_a_cell_drop_its_column#1",
+  "why": "a document adopted from Python objects",
+  "calls": 4
+ },
+ {
+  "stream": "tests/test_provenance",
+  "case": "test_provenance::test_the_deck_still_renders#1",
+  "why": "a document adopted from Python objects",
+  "calls": 3
+ },
+ {
+  "stream": "tests/test_provenance",
+  "case": "test_provenance::test_undo_takes_the_record_with_the_table#1",
+  "why": "a document adopted from Python objects",
+  "calls": 5
+ },
+ {
+  "stream": "tests/test_recolor_and_assets",
+  "case": "test_recolor_and_assets::test_a_catalogue_is_searched_and_its_assets_placed_by_id#1",
+  "why": "the application's own formats",
+  "calls": 9
+ },
+ {
+  "stream": "tests/test_save_gate_check",
+  "case": "test_save_gate_check::test_check_lists_what_the_save_refuses_and_agrees_with_validate#1",
+  "why": "the application's own tools (dangle)",
+  "calls": 7
+ },
+ {
+  "stream": "tests/test_scale_labels",
+  "case": "test_scale_labels::test_a_cell_rewritten_from_its_source_or_merged_has_no_record_and_check_says_so#1",
+  "why": "a document adopted from Python objects",
+  "calls": 6
+ },
+ {
+  "stream": "tests/test_scale_labels",
+  "case": "test_scale_labels::test_a_merged_cell_has_no_record_and_check_lists_it_as_unrecorded#1",
+  "why": "a document adopted from Python objects",
+  "calls": 6
+ },
+ {
+  "stream": "tests/test_scale_labels",
+  "case": "test_scale_labels::test_a_row_inserted_moves_the_labels_with_their_cells#1",
+  "why": "a document adopted from Python objects",
+  "calls": 6
+ },
+ {
+  "stream": "tests/test_scale_labels",
+  "case": "test_scale_labels::test_check_flags_a_changed_value_an_edited_label_and_one_with_no_value#1",
+  "why": "a document adopted from Python objects",
+  "calls": 8
+ },
+ {
+  "stream": "tests/test_scale_labels",
+  "case": "test_scale_labels::test_labels_and_their_values_survive_save_and_reopen#1",
+  "why": "a document adopted from Python objects",
+  "calls": 4
+ },
+ {
+  "stream": "tests/test_scale_labels",
+  "case": "test_scale_labels::test_labels_and_their_values_survive_save_and_reopen#2",
+  "why": "a document adopted from Python objects",
+  "calls": 1
+ },
+ {
+  "stream": "tests/test_scale_labels",
+  "case": "test_scale_labels::test_labels_are_the_texts_filled_as_their_steps_in_one_undo_step#1",
+  "why": "a document adopted from Python objects",
+  "calls": 7
+ },
+ {
+  "stream": "tests/test_scale_styles",
+  "case": "test_scale_styles::test_check_reports_a_value_changed_after_it_was_styled_and_slides_scope_it#1",
+  "why": "a document adopted from Python objects",
+  "calls": 9
+ },
+ {
+  "stream": "tests/test_scale_styles",
+  "case": "test_scale_styles::test_each_value_is_filled_with_its_step_and_its_text_coloured#1",
+  "why": "a document adopted from Python objects",
+  "calls": 4
+ },
+ {
+  "stream": "tests/test_scale_styles",
+  "case": "test_scale_styles::test_preview_and_a_value_already_in_its_step#1",
+  "why": "a document adopted from Python objects",
+  "calls": 5
+ },
+ {
+  "stream": "tests/test_scale_styles",
+  "case": "test_scale_styles::test_targets_that_name_nothing_are_skipped_with_the_way_out#1",
+  "why": "a document adopted from Python objects",
+  "calls": 3
+ },
+ {
+  "stream": "tests/test_scale_styles",
+  "case": "test_scale_styles::test_text_coloured_otherwise_is_not_exactly_its_step#1",
+  "why": "a document adopted from Python objects",
+  "calls": 5
+ },
+ {
+  "stream": "tests/test_tables_from_data",
+  "case": "test_tables_from_data::test_a_bigger_table_than_the_source_keeps_blank_cells#1",
+  "why": "a document adopted from Python objects",
+  "calls": 5
+ },
+ {
+  "stream": "tests/test_tables_from_data",
+  "case": "test_tables_from_data::test_a_chart_from_a_date_column_and_set_values_matched_either_way[None-en-US]#1",
+  "why": "a document adopted from Python objects",
+  "calls": 8
+ },
+ {
+  "stream": "tests/test_tables_from_data",
+  "case": "test_tables_from_data::test_a_chart_from_a_date_column_and_set_values_matched_either_way[locale1-nl-BE]#1",
+  "why": "a document adopted from Python objects",
+  "calls": 8
+ },
+ {
+  "stream": "tests/test_tables_from_data",
+  "case": "test_tables_from_data::test_a_charts_dates_are_kept_in_the_locales_code[en-BE-[$-409]d\\\\ mmm\\\\ yyyy-46027]#1",
+  "why": "a document adopted from Python objects",
+  "calls": 8
+ },
+ {
+  "stream": "tests/test_tables_from_data",
+  "case": "test_tables_from_data::test_a_charts_dates_are_kept_in_the_locales_code[en-US-[$-409]d\\\\ mmm\\\\ yyyy-46027]#1",
+  "why": "a document adopted from Python objects",
+  "calls": 8
+ },
+ {
+  "stream": "tests/test_tables_from_data",
+  "case": "test_tables_from_data::test_a_charts_dates_are_kept_in_the_locales_code[fr-BE-[$-80C]d\\\\ mmm\\\\ yyyy-46027]#1",
+  "why": "a document adopted from Python objects",
+  "calls": 8
+ },
+ {
+  "stream": "tests/test_tables_from_data",
+  "case": "test_tables_from_data::test_a_charts_dates_are_kept_in_the_locales_code[it-IT-[$-410]d\\\\ mmm\\\\ yyyy-46027]#1",
+  "why": "a document adopted from Python objects",
+  "calls": 8
+ },
+ {
+  "stream": "tests/test_tables_from_data",
+  "case": "test_tables_from_data::test_a_charts_dates_are_kept_in_the_locales_code[nl-BE-[$-813]d\\\\ mmm\\\\ yyyy-46027]#1",
+  "why": "a document adopted from Python objects",
+  "calls": 8
+ },
+ {
+  "stream": "tests/test_tables_from_data",
+  "case": "test_tables_from_data::test_a_date_columns_iso_text_is_written_in_the_sessions_locale[None-due0]#1",
+  "why": "a document adopted from Python objects",
+  "calls": 4
+ },
+ {
+  "stream": "tests/test_tables_from_data",
+  "case": "test_tables_from_data::test_a_date_columns_iso_text_is_written_in_the_sessions_locale[locale1-due1]#1",
+  "why": "a document adopted from Python objects",
+  "calls": 4
+ },
+ {
+  "stream": "tests/test_tables_from_data",
+  "case": "test_tables_from_data::test_a_date_format_is_checked_for_a_table#1",
+  "why": "a document adopted from Python objects",
+  "calls": 6
+ },
+ {
+  "stream": "tests/test_tables_from_data",
+  "case": "test_tables_from_data::test_a_header_given_or_none#1",
+  "why": "a document adopted from Python objects",
+  "calls": 4
+ },
+ {
+  "stream": "tests/test_tables_from_data",
+  "case": "test_tables_from_data::test_a_regions_chart_dates_are_drawn_in_its_languages_names[de-CH-drawn2]#1",
+  "why": "a document adopted from Python objects",
+  "calls": 2
+ },
+ {
+  "stream": "tests/test_tables_from_data",
+  "case": "test_tables_from_data::test_a_regions_chart_dates_are_drawn_in_its_languages_names[en-BE-drawn1]#1",
+  "why": "a document adopted from Python objects",
+  "calls": 2
+ },
+ {
+  "stream": "tests/test_tables_from_data",
+  "case": "test_tables_from_data::test_a_regions_chart_dates_are_drawn_in_its_languages_names[es-MX-drawn3]#1",
+  "why": "a document adopted from Python objects",
+  "calls": 2
+ },
+ {
+  "stream": "tests/test_tables_from_data",
+  "case": "test_tables_from_data::test_a_regions_chart_dates_are_drawn_in_its_languages_names[fr-BE-drawn0]#1",
+  "why": "a document adopted from Python objects",
+  "calls": 2
+ },
+ {
+  "stream": "tests/test_tables_from_data",
+  "case": "test_tables_from_data::test_a_source_too_big_is_refused_never_cut#1",
+  "why": "a document adopted from Python objects",
+  "calls": 8
+ },
+ {
+  "stream": "tests/test_tables_from_data",
+  "case": "test_tables_from_data::test_a_table_from_a_dataset_header_rows_and_provenance#1",
+  "why": "a document adopted from Python objects",
+  "calls": 2
+ },
+ {
+  "stream": "tests/test_tables_from_data",
+  "case": "test_tables_from_data::test_a_table_from_another_documents_table_merges_its_sources#1",
+  "why": "a document adopted from Python objects",
+  "calls": 2
+ },
+ {
+  "stream": "tests/test_tables_from_data",
+  "case": "test_tables_from_data::test_a_tables_dates_in_a_date_format[de-DE-due2]#1",
+  "why": "a document adopted from Python objects",
+  "calls": 4
+ },
+ {
+  "stream": "tests/test_tables_from_data",
+  "case": "test_tables_from_data::test_a_tables_dates_in_a_date_format[en-BE-due5]#1",
+  "why": "a document adopted from Python objects",
+  "calls": 4
+ },
+ {
+  "stream": "tests/test_tables_from_data",
+  "case": "test_tables_from_data::test_a_tables_dates_in_a_date_format[en-US-due0]#1",
+  "why": "a document adopted from Python objects",
+  "calls": 4
+ },
+ {
+  "stream": "tests/test_tables_from_data",
+  "case": "test_tables_from_data::test_a_tables_dates_in_a_date_format[fr-BE-due4]#1",
+  "why": "a document adopted from Python objects",
+  "calls": 4
+ },
+ {
+  "stream": "tests/test_tables_from_data",
+  "case": "test_tables_from_data::test_a_tables_dates_in_a_date_format[fr-FR-due3]#1",
+  "why": "a document adopted from Python objects",
+  "calls": 4
+ },
+ {
+  "stream": "tests/test_tables_from_data",
+  "case": "test_tables_from_data::test_a_tables_dates_in_a_date_format[nl-BE-due1]#1",
+  "why": "a document adopted from Python objects",
+  "calls": 4
+ },
+ {
+  "stream": "tests/test_tables_from_data",
+  "case": "test_tables_from_data::test_a_value_a_cell_cannot_take_is_refused_naming_it#1",
+  "why": "a document adopted from Python objects",
+  "calls": 1
+ },
+ {
+  "stream": "tests/test_tables_from_data",
+  "case": "test_tables_from_data::test_a_value_a_cell_cannot_take_is_refused_naming_it#2",
+  "why": "the application's own tools (ds_odd)",
+  "calls": 2
+ },
+ {
+  "stream": "tests/test_tables_from_data",
+  "case": "test_tables_from_data::test_an_unlabelled_iso_column_is_written_as_it_is#1",
+  "why": "a document adopted from Python objects",
+  "calls": 2
+ },
+ {
+  "stream": "tests/test_tables_from_data",
+  "case": "test_tables_from_data::test_column_names_given_as_columns_are_read_as_from_columns#1",
+  "why": "a document adopted from Python objects",
+  "calls": 3
+ },
+ {
+  "stream": "tests/test_tables_from_data",
+  "case": "test_tables_from_data::test_columns_are_picked_and_ordered_by_name_and_default_to_all#1",
+  "why": "a document adopted from Python objects",
+  "calls": 3
+ },
+ {
+  "stream": "tests/test_tables_from_data",
+  "case": "test_tables_from_data::test_from_with_data_or_without_a_source_is_refused#1",
+  "why": "a document adopted from Python objects",
+  "calls": 7
+ },
+ {
+  "stream": "tests/test_tables_from_data",
+  "case": "test_tables_from_data::test_numbers_are_written_in_the_sessions_locale#1",
+  "why": "a document adopted from Python objects",
+  "calls": 1
+ },
+ {
+  "stream": "tests/test_tables_from_data",
+  "case": "test_tables_from_data::test_set_cells_from_a_source_is_one_undo_step#1",
+  "why": "a document adopted from Python objects",
+  "calls": 4
+ },
+ {
+  "stream": "tests/test_tables_from_data",
+  "case": "test_tables_from_data::test_set_cells_from_a_source_rewrites_the_block#1",
+  "why": "a document adopted from Python objects",
+  "calls": 3
+ },
+ {
+  "stream": "tests/test_tables_from_data",
+  "case": "test_tables_from_data::test_set_cells_from_a_source_too_big_for_the_table_is_refused#1",
+  "why": "a document adopted from Python objects",
+  "calls": 7
+ },
+ {
+  "stream": "tests/test_tables_from_data",
+  "case": "test_tables_from_data::test_set_cells_from_row_index_under_a_kept_header#1",
+  "why": "a document adopted from Python objects",
+  "calls": 3
+ },
+ {
+  "stream": "tests/test_text_facts",
+  "case": "test_text_facts::test_a_reference_to_many_values_changes_nothing#1",
+  "why": "a document adopted from Python objects",
+  "calls": 3
+ },
+ {
+  "stream": "tests/test_text_facts",
+  "case": "test_text_facts::test_a_table_from_a_source_keeps_its_record_beside_cell_facts#1",
+  "why": "a document adopted from Python objects",
+  "calls": 4
+ },
+ {
+  "stream": "tests/test_text_facts",
+  "case": "test_text_facts::test_a_table_of_another_document_gives_one_value#1",
+  "why": "a document adopted from Python objects",
+  "calls": 2
+ },
+ {
+  "stream": "tests/test_text_facts",
+  "case": "test_text_facts::test_a_text_edited_elsewhere_is_checked_on_reading#1",
+  "why": "a document adopted from Python objects",
+  "calls": 2
+ },
+ {
+  "stream": "tests/test_text_facts",
+  "case": "test_text_facts::test_an_edit_of_the_value_drops_it_and_an_edit_elsewhere_moves_it#1",
+  "why": "a document adopted from Python objects",
+  "calls": 5
+ },
+ {
+  "stream": "tests/test_text_facts",
+  "case": "test_text_facts::test_an_escaped_reference_and_other_braces_are_written_as_they_are#1",
+  "why": "a document adopted from Python objects",
+  "calls": 2
+ },
+ {
+  "stream": "tests/test_text_facts",
+  "case": "test_text_facts::test_nl_be_writes_decimal_commas_and_its_day_order#1",
+  "why": "a document adopted from Python objects",
+  "calls": 2
+ },
+ {
+  "stream": "tests/test_text_facts",
+  "case": "test_text_facts::test_replace_text_writes_values_and_drops_what_it_replaces#1",
+  "why": "a document adopted from Python objects",
+  "calls": 4
+ },
+ {
+  "stream": "tests/test_text_facts",
+  "case": "test_text_facts::test_runs_of_paragraphs_place_each_value#1",
+  "why": "a document adopted from Python objects",
+  "calls": 2
+ },
+ {
+  "stream": "tests/test_text_facts",
+  "case": "test_text_facts::test_set_text_writes_the_value_and_the_deck_keeps_where_it_came_from#1",
+  "why": "a document adopted from Python objects",
+  "calls": 3
+ },
+ {
+  "stream": "tests/test_text_facts",
+  "case": "test_text_facts::test_speaker_notes_take_the_value_without_keeping_it#1",
+  "why": "a document adopted from Python objects",
+  "calls": 2
+ },
+ {
+  "stream": "tests/test_text_facts",
+  "case": "test_text_facts::test_table_cells_keep_their_facts_through_row_edits#1",
+  "why": "a document adopted from Python objects",
+  "calls": 6
+ },
+ {
+  "stream": "tests/test_text_facts",
+  "case": "test_text_facts::test_undo_takes_the_facts_with_the_text#1",
+  "why": "a document adopted from Python objects",
+  "calls": 4
+ },
+ {
+  "stream": "tests/test_tool_errors",
+  "case": "test_tool_errors::test_a_shared_librarys_unit_error_is_unit#1",
+  "why": "replays differently: result.app, result.app.changed_parts[0].doc, result.app.changed_parts[0].part",
+  "calls": null
+ },
+ {
+  "stream": "tests/test_tool_errors",
+  "case": "test_tool_errors::test_a_typeerror_in_a_handler_is_internal_and_logged#1",
+  "why": "replays differently: result.app, result.app.changed_parts[0].doc, result.app.changed_parts[0].part",
+  "calls": null
+ },
+ {
+  "stream": "tests/test_tool_errors",
+  "case": "test_tool_errors::test_pythons_own_valueerror_in_a_handler_is_unit_as_in_every_format#1",
+  "why": "replays differently: result.app, result.app.changed_parts[0].doc, result.app.changed_parts[0].part",
+  "calls": null
+ },
+ {
+  "stream": "tests/test_tools",
+  "case": "test_tools::test_a_batch_runs_a_tool_the_application_registered#2",
+  "why": "the application's own tools (app_keep)",
+  "calls": 1
+ },
+ {
+  "stream": "tests/test_tools",
+  "case": "test_tools::test_describe_lists_the_sessions_datasets_without_their_values#1",
+  "why": "datasets kept by the application",
+  "calls": 2
+ },
+ {
+  "stream": "tests/test_tools",
+  "case": "test_tools::test_read_slides_compact_is_a_row_per_shape#1",
+  "why": "replays differently: result.data.shapes[1][0], result.data.shapes[1][1], result.data.shapes[1][2][0]",
+  "calls": null
+ },
+ {
+  "stream": "tests/test_tools",
+  "case": "test_tools::test_render_says_which_layout_text_its_image_leaves_out#1",
+  "why": "replays differently: result.data.missing_glyphs[0].face, result.data.missing_glyphs[0].sample, result.data.missing_glyphs[0].script",
+  "calls": null
+ },
+ {
+  "stream": "tests/test_tools",
+  "case": "test_tools::test_render_says_which_text_its_image_leaves_out#1",
+  "why": "replays differently: result.data.missing_glyphs[0].face, result.data.missing_glyphs[0].sample, result.data.missing_glyphs[0].script",
+  "calls": null
+ }
+]
