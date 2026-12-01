@@ -17,6 +17,7 @@ shard of the documents at a time:
     python tools/gates.py frozen-api                      # the harness uses only the frozen reference's names
     python tools/gates.py durations DIR [--write]         # a run's warm times per mode (tools/gates_durations.json)
     python tools/gates.py bless DIR [--source S] [--run URL]  # goldens from a run's records (tools/gates_goldens.py)
+    python tools/gates.py cycle --source S                # record, bless, commit, confirm (tools/gates_cycle.py)
 
 Goldens (crates/ooxml-oracle/python/goldens.py, cases/README.md): where the checkout has a
 tree's goldens, ``diff`` runs that gate on them -- the frozen cases through the Rust oracle
@@ -60,6 +61,12 @@ touch, plus a fixed set of canaries (tools/gates_fixtures.py); a change to a fou
 XML writer, the package, the store, the session, the layout, the harness) or to a path naming
 no feature runs them all.  ``all`` runs every fixture (the nightly run on main).
 
+A scoped gate (``--tools a,b``, for ``matrix`` and ``diff``; gates.yml's ``tools``): on goldens,
+only the cases that call those tools, in the modes whose cases call them (goldens.py
+``modes_of_tools``); the edit core's modes, whose cases call no tool, do not run.  A lane runs it
+on a change to some tools; the full gate stays the record at the end of a lane, which its last
+pull request must pass.
+
 Sampling: ``--every N`` takes every N-th document; ``--per-tool N`` the first N cases of each
 tool for the tool modes (structure, objects, style: the harnesses' *_PER_TOOL) and the first N
 cases per document for the others (the harness's ``--limit``).  0 is all.
@@ -80,6 +87,7 @@ from functools import lru_cache
 from pathlib import Path
 from xml.etree import ElementTree
 
+import gates_cycle
 import gates_fixtures
 import gates_goldens
 import gates_hunks
@@ -368,14 +376,20 @@ def run_diff(args) -> int:
     results = out / "results.jsonl"
     # goldens hold the frozen trees' cases: a tree named by --tree runs against docx-agent
     golden = gates_goldens.on_goldens(args.gate) and not args.reference and not args.tree
+    tools = tool_list(args.tools)
+    if tools and not golden:
+        raise SystemExit("a scoped gate (--tools) runs on goldens only")
     meta = {"gate": args.gate, "mode": args.mode, "per_tool": args.per_tool, "every": args.every}
+    if args.tools:
+        meta["tools"] = args.tools
     if golden:      # the Rust oracle alone, on the frozen cases (golden_gate.py)
         binary = Path(args.bin) / READ_MODES.get(args.mode, "word-edits")
         # the frozen cases are the freeze's sampling already (the corpus's 10 per case maker):
         # only a smaller sample samples them again
         sampled = {**meta, "per_tool": 0 if args.per_tool == default_per_tool(args.gate) else args.per_tool}
         command, extra = gates_goldens.golden_command(sampled, binary, tree, results, out if args.record else None,
-                                                      [str(f.relative_to(tree)) for f in files], made=k == 1), {}
+                                                      [str(f.relative_to(tree)) for f in files], made=k == 1,
+                                                      tools=tools), {}
     else:
         command, extra = harness_command(args, out, results, files)
         if args.record:
@@ -649,6 +663,15 @@ def run_matrix(args) -> int:
     unknown = [m for m in modes if m not in EDIT_MODES]
     if unknown:
         raise SystemExit(f"unknown modes {unknown}; the modes: {', '.join(EDIT_MODES)}")
+    read_modes = list(READ_MODES)
+    tools = tool_list(args.tools)
+    if tools:
+        scoped = scoped_modes(tools)
+        modes = [m for m in modes if m in scoped]
+        read_modes = [m for m in read_modes if m in scoped]
+        reads = reads and bool(read_modes)
+        print(f"tools {','.join(tools)}: modes {','.join(modes) or '(none)'}; reads "
+              f"{','.join(read_modes) or '(none)'}", file=sys.stderr)
     shards = int(args.shards) if args.shards not in ("", "auto") else None
     durations = gates_jobs.load_durations()
     fixtures = planned_documents(args) if shards is None and any(g in TREES for g in gates) else None
@@ -658,7 +681,9 @@ def run_matrix(args) -> int:
         if gate not in ("fixtures", "corpus", "reads") or gate == "reads" and not reads:
             continue
         per_tool = args.per_tool if args.per_tool != "" else str(default_per_tool(gate))
-        gate_modes = list(READ_MODES if gate == "reads" else modes)
+        gate_modes = read_modes if gate == "reads" else modes
+        if not gate_modes:
+            continue
         count = len(fixtures) if gate in TREES and fixtures is not None else None     # the corpus: as recorded
         estimates = {mode: gates_jobs.estimate(durations, gate, mode, count) for mode in gate_modes}
         # on goldens every mode is quick (no docx-agent): planned as warm modes are
@@ -674,6 +699,25 @@ def run_matrix(args) -> int:
     print(f"{len(include)} differential jobs ({shape})", file=sys.stderr)
     print(json.dumps({"include": include}) if include else "")
     return 0
+
+
+def tool_list(value: str | None) -> list[str]:
+    """``--tools``'s names (a comma list; none: the full gate)."""
+    return [name.strip() for name in (value or "").split(",") if name.strip()]
+
+
+def scoped_modes(tools: list[str]) -> set[str]:
+    """The modes whose frozen cases call one of ``tools``; refuses a tool no case calls."""
+    found = gates_goldens.goldens.modes_of_tools(set(tools))
+    missing = [name for name in tools if name not in found]
+    if missing:
+        raise SystemExit(f"no frozen case calls {', '.join(missing)}: a scoped gate names the tools its cases call")
+    return set().union(*found.values())
+
+
+def run_cycle(args) -> int:
+    """Record, bless, commit and confirm (tools/gates_cycle.py)."""
+    return gates_cycle.cycle(args, default_per_tool=default_per_tool)
 
 
 def run_durations(args) -> int:
@@ -755,6 +799,7 @@ def main(argv: list[str] | None = None) -> int:
     d.add_argument("--base", default="origin/main", help="--fixtures auto: the changes since this one's merge base")
     d.add_argument("--reference", action="store_true", help="against docx-agent (the frozen reference), not goldens")
     d.add_argument("--record", action="store_true", help="record the cases and answers for goldens (bless)")
+    d.add_argument("--tools", help="a scoped gate: only the cases that call these tools (a comma list; goldens)")
     c = sub.add_parser("corpus")
     c.add_argument("out")
     r = sub.add_parser("report")
@@ -772,6 +817,7 @@ def main(argv: list[str] | None = None) -> int:
     m.add_argument("--per-tool", default="")
     m.add_argument("--every", type=int, default=1)
     m.add_argument("--fixtures", default="all", help="fixtures and reads: all, auto or a comma list (job sizes)")
+    m.add_argument("--tools", help="a scoped gate: only the modes whose cases call these tools (a comma list)")
     pl = sub.add_parser("plan", help="the modes a branch can affect (modes auto)")
     pl.add_argument("--changed", action="append", help="a changed path (repeat); default: git diff BASE...HEAD")
     pl.add_argument("--base", default="origin/main")
@@ -791,13 +837,23 @@ def main(argv: list[str] | None = None) -> int:
                    "(Word 16.106: <file>#<case>) or the tool rule behind the change")
     b.add_argument("--run", help="the run whose record artifacts hold the full outputs (its URL)")
     b.add_argument("--check", action="store_true", help="print the changes, write nothing")
+    cy = sub.add_parser("cycle", help="record, bless, commit and confirm on HEAD's full sha (tools/gates_cycle.py)")
+    cy.add_argument("--source", required=True, help="the source of the changed answers (as bless --source)")
+    cy.add_argument("--gates", default="fixtures,corpus,reads,seeds",
+                    help="the confirming gate's gates; the recording runs those of them that record")
+    cy.add_argument("--modes", default="all")
+    cy.add_argument("--fixtures", default="all")
+    cy.add_argument("--tools", default="", help="a scoped gate's tools (gates.yml's tools)")
+    cy.add_argument("--timeout", type=float, default=3600, help="seconds to wait for the recording run")
+    cy.add_argument("--trailer", action="append", default=[], help="a trailer line for the bless's commit (repeat)")
     k = sub.add_parser("cache-merge")
     k.add_argument("store")
     k.add_argument("files", nargs="*")
     args = parser.parse_args(argv)
     return {"diff": run_diff, "corpus": run_corpus, "report": run_report, "matrix": run_matrix,
             "summary": run_summary, "plan": run_plan, "fixtures": run_fixtures, "cache-key": run_cache_key, "cache-merge": run_cache_merge,
-            "durations": run_durations, "frozen-api": run_frozen_api, "bless": run_bless}[args.command](args)
+            "durations": run_durations, "frozen-api": run_frozen_api, "bless": run_bless,
+            "cycle": run_cycle}[args.command](args)
 
 
 if __name__ == "__main__":

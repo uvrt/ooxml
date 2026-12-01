@@ -15,6 +15,9 @@ Each case is one of:
   now: bless it, docx-agent's answer is in goldens/pending), a refusal where the golden had an
   answer, no answer, or no golden at all (a case not blessed yet).
 
+``--tools`` (a scoped gate, tools/gates.py): only the cases that call those tools; the
+edit core's cases, which call no tool, are left out.
+
 The results file is the harnesses' (word_reads_diff.py's ``report``): a line per case with a
 difference, then the totals; ``--record`` writes each such case's answer as goldens.py's
 record, for ``tools/gates.py bless``.
@@ -89,14 +92,17 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--record", help="the differing cases' answers, as goldens.py's record (for bless)")
     parser.add_argument("--per-tool", type=int, default=0)
     parser.add_argument("--made", action="store_true", help="also the cases on made-up documents (_made)")
+    parser.add_argument("--tools", help="a comma list: only the cases that call these tools (a scoped gate)")
     parser.add_argument("documents", nargs="*", help="names below the tree")
     args = parser.parse_args(argv)
+    tools = {name.strip() for name in args.tools.split(",") if name.strip()} if args.tools else None
     tree_name = goldens.TREE_OF_GATE[args.gate]
     names = [*args.documents, *([goldens.MADE] if args.made else [])]
     frozen: list[tuple[str, dict]] = []
     golden: dict[tuple[str, str], dict] = {}     # by document and case id
     for name in names:
-        cases = goldens.sample(goldens.cases_of(tree_name, name, args.mode), args.per_tool, args.mode in TOOL_MODES)
+        cases = goldens.sample(goldens.of_tools(goldens.cases_of(tree_name, name, args.mode), tools), args.per_tool,
+                               args.mode in TOOL_MODES)
         frozen += [(name, line) for line in cases]
         golden.update(((name, i), line) for i, line in goldens.goldens_of(tree_name, name).items())
     tree = Path(args.tree)

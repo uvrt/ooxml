@@ -1,0 +1,181 @@
+"""``tools/gates.py cycle``: record, bless and confirm the goldens in one command.
+
+Without it a change that moves some answers takes three steps: dispatch a recording gate
+(``record=true``) on the branch's full sha, bless its records (``tools/gates.py bless``), and
+dispatch a confirming gate on the commit of the bless.  ``cycle --source "<reason>"``:
+
+1. refuses a checkout with uncommitted changes, or a branch that is not exactly its remote
+   branch (behind it: merge first; ahead of it: push first -- the gate runs a pushed sha);
+2. dispatches the recording gate on HEAD's full sha and waits for it (``--timeout``);
+3. blesses the cases whose answers changed (a gate on goldens records only those), with
+   ``--source`` as the source of every answer whose record has none;
+4. commits the bless (the goldens and the case lists, with ``--trailer`` lines) and pushes it;
+5. dispatches the confirming gate on the new full sha and prints both run ids.
+
+A recording that changed nothing stops after step 2: that run is the passing gate.  The
+gates, modes, fixtures and tools are the dispatch's (gates.yml); the recording runs the gates
+that record (RECORDING), the confirming gate all of ``--gates``.
+
+Standard library only; ``gh`` and ``git`` do the work.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import json
+import subprocess
+import tempfile
+import time
+from collections.abc import Callable
+from pathlib import Path
+
+import gates_goldens
+
+ROOT = Path(__file__).resolve().parents[1]
+REPO = "uvrt/ooxml"
+WORKFLOW = "gates.yml"
+#: The gates whose differential jobs record answers for goldens.
+RECORDING = ("fixtures", "corpus", "reads")
+#: What a bless writes: the goldens, their pending answers, and the case lists and inputs.
+BLESSED = ("crates/ooxml-oracle/goldens", "crates/ooxml-oracle/cases")
+#: A recording run that ended so has no records to trust.
+UNFINISHED = ("cancelled", "timed_out", "startup_failure", "stale")
+
+Run = Callable[[list[str]], str]
+
+
+def shell(command: list[str]) -> str:
+    """Runs ``command`` in the repository; its output, or CalledProcessError."""
+    return subprocess.run(command, cwd=ROOT, check=True, capture_output=True, text=True).stdout
+
+
+def refusal(run: Run) -> str | None:
+    """Why the checkout cannot be cycled, or None: uncommitted changes, no remote branch, or a
+    branch behind or ahead of it (after fetching it)."""
+    if run(["git", "status", "--porcelain"]).strip():
+        return "the checkout has uncommitted changes: commit them (the gate runs a pushed commit)"
+    branch = run(["git", "rev-parse", "--abbrev-ref", "HEAD"]).strip()
+    if branch == "HEAD":
+        return "HEAD is detached: check out the branch to cycle"
+    try:
+        upstream = run(["git", "rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"]).strip()
+    except subprocess.CalledProcessError:
+        return f"{branch} has no remote branch: push it first"
+    remote, _, name = upstream.partition("/")
+    run(["git", "fetch", "--quiet", remote, name])
+    behind = int(run(["git", "rev-list", "--count", "HEAD..@{u}"]).strip())
+    ahead = int(run(["git", "rev-list", "--count", "@{u}..HEAD"]).strip())
+    if behind:
+        return f"{branch} is {behind} commit(s) behind {upstream}: merge it first"
+    if ahead:
+        return f"{branch} is {ahead} commit(s) ahead of {upstream}: push first (the gate runs a pushed commit)"
+    return None
+
+
+def title_matches(title: str, sha: str, record: bool) -> bool:
+    """Whether a gates run's title (gates.yml's run-name) is of a dispatch on ``sha``, a
+    recording one where ``record``."""
+    return title.startswith(f"Gates {sha} ") and title.endswith(" record") == record
+
+
+def dispatch(run: Run, sha: str, inputs: dict[str, str], *, sleep: Callable[[float], None] = time.sleep,
+             now: Callable[[], dt.datetime] = lambda: dt.datetime.now(dt.timezone.utc), find_for: float = 180) -> int:
+    """Dispatches gates.yml on ``sha`` with ``inputs`` and returns the run's id, found by its
+    title among the runs created since (waiting up to ``find_for`` seconds for it to show)."""
+    started = now() - dt.timedelta(seconds=30)  # the runner's clock and GitHub's differ a little
+    fields = [arg for key, value in {"ref": sha, **inputs}.items() for arg in ("-f", f"{key}={value}")]
+    run(["gh", "workflow", "run", WORKFLOW, "--repo", REPO, *fields])
+    record = inputs.get("record") == "true"
+    waited = 0.0
+    while True:
+        listed = json.loads(run(["gh", "run", "list", "--repo", REPO, "--workflow", WORKFLOW, "--event",
+                                 "workflow_dispatch", "--limit", "30", "--json", "databaseId,displayTitle,createdAt"]))
+        for item in listed:
+            created = dt.datetime.fromisoformat(item["createdAt"].replace("Z", "+00:00"))
+            if created >= started and title_matches(item["displayTitle"], sha, record):
+                return int(item["databaseId"])
+        if waited >= find_for:
+            raise TimeoutError(f"no gates run on {sha} showed within {find_for:.0f} s of the dispatch")
+        sleep(10)
+        waited += 10
+
+
+def wait(run: Run, run_id: int, timeout: float, *, sleep: Callable[[float], None] = time.sleep,
+         every: float = 30) -> str:
+    """The run's conclusion once it completes; TimeoutError after ``timeout`` seconds."""
+    waited = 0.0
+    while True:
+        state = json.loads(run(["gh", "run", "view", str(run_id), "--repo", REPO, "--json", "status,conclusion"]))
+        if state["status"] == "completed":
+            return state["conclusion"] or ""
+        if waited >= timeout:
+            raise TimeoutError(f"run {run_id} still {state['status']} after {timeout:.0f} s (it keeps running)")
+        sleep(every)
+        waited += every
+
+
+def download_records(run: Run, run_id: int, folder: Path) -> bool:
+    """Downloads the run's record artifacts into ``folder``; whether it had any."""
+    try:
+        run(["gh", "run", "download", str(run_id), "--repo", REPO, "--pattern", "record-*", "--dir", str(folder)])
+    except subprocess.CalledProcessError as error:
+        if "no valid artifacts" in (error.stderr or "") or "no artifact" in (error.stderr or "").lower():
+            return False
+        raise
+    return any(folder.rglob(gates_goldens.RECORD))
+
+
+def commit_bless(run: Run, run_id: int, source: str, trailers: list[str]) -> str | None:
+    """Commits what the bless wrote (BLESSED) and pushes it; the new full sha, or None when
+    the bless changed no file."""
+    run(["git", "add", "--", *BLESSED])
+    if not run(["git", "diff", "--cached", "--name-only"]).strip():
+        return None
+    message = [f"Goldens blessed from gates run {run_id}", "",
+               f"Source of the changed answers: {source}",
+               f"Recorded by https://github.com/{REPO}/actions/runs/{run_id}"]
+    run(["git", "commit", "--quiet", "-m", "\n".join(message), *(arg for t in trailers for arg in ("--trailer", t))])
+    run(["git", "push", "--quiet"])
+    return run(["git", "rev-parse", "HEAD"]).strip()
+
+
+def cycle(args, run: Run = shell, print_=print, sleep: Callable[[float], None] = time.sleep,
+          default_per_tool: Callable[[str], int] = lambda gate: 0) -> int:
+    """The command (module docstring); 0 once the confirming gate is dispatched, or the
+    recording run changed nothing."""
+    refused = refusal(run)
+    if refused:
+        print_(f"refused: {refused}")
+        return 1
+    sha = run(["git", "rev-parse", "HEAD"]).strip()
+    gates = [g.strip() for g in args.gates.split(",") if g.strip()]
+    recording = [g for g in gates if g in RECORDING]
+    if not recording:
+        print_(f"refused: --gates {args.gates} has no gate that records ({', '.join(RECORDING)})")
+        return 1
+    common = {"modes": args.modes, "fixtures": args.fixtures, **({"tools": args.tools} if args.tools else {})}
+    first = dispatch(run, sha, {"gates": ",".join(recording), "record": "true", **common}, sleep=sleep)
+    print_(f"recording: run {first} on {sha}")
+    conclusion = wait(run, first, args.timeout, sleep=sleep)
+    if conclusion in UNFINISHED:
+        print_(f"refused: the recording run {first} ended {conclusion}")
+        return 1
+    with tempfile.TemporaryDirectory() as tmp:
+        if not download_records(run, first, Path(tmp)):
+            print_(f"the recording run {first} ({conclusion}) recorded no changed answer: nothing to bless")
+            return 0 if conclusion == "success" else 1
+        code, lines = gates_goldens.bless(Path(tmp), args.source, f"https://github.com/{REPO}/actions/runs/{first}",
+                                          default_per_tool=default_per_tool)
+    for line in lines:
+        print_(line)
+    if code:
+        print_("refused: the bless wrote nothing")
+        return code
+    new = commit_bless(run, first, args.source, args.trailer)
+    if new is None:
+        print_(f"the bless of run {first} changed no file: nothing to confirm")
+        return 0
+    second = dispatch(run, new, {"gates": ",".join(gates), "record": "false", **common}, sleep=sleep)
+    print_(f"recording run: {first} ({sha})")
+    print_(f"confirming run: {second} ({new})")
+    return 0

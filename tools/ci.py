@@ -15,6 +15,8 @@ differences live here and nowhere else:
         them only when its changes (the merge's, against main before it) would on a pull
         request (``wheels_affected``); the nightly run, a manual run and release.yml build them
         every time.
+        It refuses (exit 1) a pull request that edits a CHANGELOG.md, or changes what a
+        package ships with no fragment for it (changelog_refusal, tools/changelog.py).
         Which Pythons each OS runs depends on the event (LEGS below): production runs
         CPython 3.15 (moving to 3.15t), development runs on macOS and macOS runners are
         scarce, so a pull request and a push to main run Linux and Windows on the newest
@@ -56,6 +58,7 @@ import sys
 from pathlib import Path
 
 import changelog
+from changelog import RUST_WORKSPACE, is_notes, module_input
 
 ROOT = Path(__file__).resolve().parent.parent
 PY = ROOT / "python"
@@ -254,23 +257,13 @@ RUN_ALL_PREFIXES = tuple(f".github/workflows/{name}.yml" for name in
                          ("ci", "python-tests", "freethreading", "rust", "rust-wheels")) + (
                      ".github/actions/", "tools/ci.py", "tools/ci_durations.json")
 
-#: A package's notes, which no test reads: a change to them, or to its changelog fragments
-#: (python/<package>/changes/, tools/changelog.py), selects the package's build job
-#: (build-check compares CHANGELOG.md and the fragments with the version), not its suite nor
-#: rust.yml's jobs.
-NOTES = ("CHANGELOG.md", "ROADMAP.md", "CONTRIBUTING.md")
-
-#: The workspace's own files: a change to one rebuilds every crate (and fuzz/, whose crates
-#: inherit the workspace's dependencies).
-RUST_WORKSPACE = ("Cargo.toml", "Cargo.lock", ".cargo/")
-
-#: What the Python module ooxml-core is built from: the workspace's files, python/ooxml-core
-#: (its tests aside) and the source of crates/python and every crate it depends on, which is
-#: every crate but NOT_MODULE_CRATES (tools/test_ci.py checks those against Cargo.toml).  A new
-#: crate counts as part of the module until it is listed here.  A crate's tests, benches and
-#: examples are not built into it.  BINDING_PREFIXES: the module's Python bindings.
-NOT_MODULE_CRATES = ("ooxml-oracle",)
-CRATE_TEST_FOLDERS = ("tests", "benches", "examples")
+#: A package's notes (changelog.NOTES), which no test reads: a change to them, or to its
+#: changelog fragments (python/<package>/changes/, tools/changelog.py), selects the package's
+#: build job (build-check compares CHANGELOG.md and the fragments with the version), not its
+#: suite nor rust.yml's jobs.  What the Python module ooxml-core is built from
+#: (changelog.module_input: the workspace's files, RUST_WORKSPACE, and every crate but
+#: NOT_MODULE_CRATES, which tools/test_ci.py checks against Cargo.toml) is tools/changelog.py's,
+#: which holds a change to it to a fragment.  BINDING_PREFIXES: the module's Python bindings.
 BINDING_PREFIXES = ("python/ooxml-core/", "crates/python/", "crates/ooxml-python-session/")
 
 #: rust.yml's `rust` job (fmt, clippy, cargo test) runs on a change to the workspace or to the
@@ -280,23 +273,6 @@ BINDING_PREFIXES = ("python/ooxml-core/", "crates/python/", "crates/ooxml-python
 RUST_PREFIXES = RUST_WORKSPACE + ("crates/", "python/ooxml-core/", "rustfmt.toml", "clippy.toml", "deny.toml",
                                   "DEPENDENCIES.md", "fuzz/", "xtask/")
 RUST_REFERENCE = ("ooxml-common", "ooxml-edit", "docx2svg", "docx-agent")
-
-
-def _is_notes(path: str) -> bool:
-    parts = path.split("/")
-    return parts[0] == "python" and (len(parts) == 3 and parts[2] in NOTES
-                                     or len(parts) == 4 and parts[2] == changelog.CHANGES)
-
-
-def module_input(path: str) -> bool:
-    """Whether ``path`` is something the Python module ooxml-core is built from."""
-    if path.startswith(RUST_WORKSPACE):
-        return True
-    parts = path.split("/")
-    if path.startswith("python/ooxml-core/"):
-        return parts[2] != "tests" and not _is_notes(path)
-    return (len(parts) > 2 and parts[0] == "crates" and parts[1] not in NOT_MODULE_CRATES
-            and parts[2] not in CRATE_TEST_FOLDERS and not path.endswith(".md"))
 
 
 def _units(path: str) -> set[str]:
@@ -311,7 +287,7 @@ def _units(path: str) -> set[str]:
     if path.startswith(HOST_GOLDENS_PREFIXES):
         units.add(HOST_GOLDENS)
     parts = path.split("/")
-    if len(parts) > 2 and parts[0] == "python" and parts[1] in PACKAGES and not _is_notes(path):
+    if len(parts) > 2 and parts[0] == "python" and parts[1] in PACKAGES and not is_notes(path):
         units.add(parts[1])
     return units
 
@@ -385,7 +361,7 @@ def _job_paths_changed(job: str, changed: list[str] | None) -> bool:
     if changed is None:
         return True
     for path in changed:
-        if _is_notes(path):
+        if is_notes(path):
             continue
         if path.startswith(RUN_ALL_PREFIXES + RUST_WORKSPACE + spec["paths"]):
             return True
@@ -417,7 +393,7 @@ def built(changed: list[str]) -> list[str]:
     if "tools/changelog.py" in changed:
         return list(PACKAGES)
     names = set(affected(changed))
-    names |= {path.split("/")[1] for path in changed if _is_notes(path) and path.split("/")[1] in PACKAGES}
+    names |= {path.split("/")[1] for path in changed if is_notes(path) and path.split("/")[1] in PACKAGES}
     return [name for name in PACKAGES if name in names]
 
 
@@ -520,17 +496,26 @@ def plan(event: str, changed: list[str] | None) -> dict[str, str]:
 
 
 def changelog_refusal(event: str, changed: list[str] | None, head_ref: str | None) -> str | None:
-    """Why a pull request may not change ``changed``, or None: only a release branch
-    (tools/changelog.py, RELEASE_BRANCH) writes a package's CHANGELOG.md; any other pull
-    request adds a fragment, python/<package>/changes/<topic>.<kind>.md."""
+    """Why a pull request may not change ``changed``, or None (tools/changelog.py): only a
+    release branch (RELEASE_BRANCH) writes a package's CHANGELOG.md, and any other pull
+    request that changes what a package ships adds a fragment for it,
+    python/<package>/changes/<topic>.<kind>.md, or a marker <topic>.none.md saying why no
+    release is needed (missing_fragments)."""
     if event != "pull_request" or changed is None or changelog.is_release_branch(head_ref):
         return None
+    reasons = []
     edited = changelog.direct_edits(changed)
-    if not edited:
-        return None
-    return (f"{', '.join(edited)}: CHANGELOG.md is written at release time only (tools/changelog.py). "
-            f"Put the entry in python/<package>/{changelog.CHANGES}/<topic>.<kind>.md instead, "
-            f"kind one of {', '.join(changelog.KINDS)}.")
+    if edited:
+        reasons.append(f"{', '.join(edited)}: CHANGELOG.md is written at release time only (tools/changelog.py). "
+                       f"Put the entry in python/<package>/{changelog.CHANGES}/<topic>.<kind>.md instead, "
+                       f"kind one of {', '.join(changelog.KINDS)}.")
+    missing = changelog.missing_fragments(changed)
+    if missing:
+        reasons.append(f"{', '.join(missing)}: this pull request changes what the package ships but adds no "
+                       f"fragment. Add python/<package>/{changelog.CHANGES}/<topic>.<kind>.md saying what changed "
+                       f"(kind one of {', '.join(changelog.KINDS)}), or <topic>.{changelog.NONE}.md saying why no "
+                       f"release is needed (tools/changelog.py).")
+    return "\n".join(reasons) or None
 
 
 def _pip(*args: str) -> None:

@@ -50,14 +50,17 @@ def on_goldens(gate: str) -> bool:
 
 
 def golden_command(meta: dict, binary: Path, tree: Path, results: Path, record: Path | None,
-                   documents: list[str], made: bool) -> list[str]:
+                   documents: list[str], made: bool, tools: list[str] | None = None) -> list[str]:
     """golden_gate.py's run of a shard: ``documents`` (names below ``tree``), and the cases on
     made-up documents where ``made`` (the first shard); ``record``: the out folder that gets
-    the differing cases' answers (and the metadata bless reads)."""
+    the differing cases' answers (and the metadata bless reads); ``tools``: only the cases
+    that call these (a scoped gate)."""
     command = [sys.executable, str(GATE), "--gate", meta["gate"], "--mode", meta["mode"], "--rust", str(binary),
                "--tree", str(tree), "--results", str(results), "--per-tool", str(meta["per_tool"] or 0)]
     if made:
         command.append("--made")
+    if tools:
+        command += ["--tools", ",".join(tools)]
     if record is not None:
         record.mkdir(parents=True, exist_ok=True)
         (record / META).write_text(json.dumps({**meta, "reference": False}))

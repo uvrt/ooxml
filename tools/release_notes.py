@@ -1,6 +1,6 @@
 """Release notes for a GitHub Release of this repository.
 
-    python tools/release_notes.py TAG [DIST_DIR] [--since REF] [--preview]
+    python tools/release_notes.py TAG [DIST_DIR] [--since REF] [--preview] [--assets OUT_DIR]
 
 Prints Markdown, for the team that calls the tools:
 
@@ -12,19 +12,31 @@ Prints Markdown, for the team that calls the tools:
   its ``### Fixed``, ``### Added`` and ``### Changed`` sections for TAG and of its fragments
   still waiting (a preview), in that order, an entry that says "Nothing the package does
   changes" last: its bold lead, else its first sentence, without parentheses (headline).
-- **Tool definitions that changed**: per package, the tools and top-level arguments its
-  committed definitions (SPECS, one JSON per tool, each folder held to what the package
-  sends by a test) lost or gained since REF (default: the release tag before TAG, or before
-  HEAD when TAG is not tagged yet); a package with no definitions at REF gets its count.
+- **Tool definitions that changed**: per package, what its committed definitions (SPECS,
+  one JSON per tool, each folder held to what the package sends by a test) changed since REF
+  (default: the release tag before TAG, or before HEAD when TAG is not tagged yet): tools
+  withdrawn or new, and in each tool's argument tree (arguments), arguments at any depth
+  removed or added, a type changed, a required argument, an enum's values; a package with
+  no definitions at REF gets its count.  Then the tools a package offers only with an
+  option (CONDITIONAL, a folder of the definitions the option adds or changes), when those
+  changed since REF: each with what it adds over the plain definitions, and how it changed.
 - **Refused at this release, returning later**: the forms ``[[not_supported]]`` in KNOWN
   names that a call through docx-agent's Toolbox is refused in, each said for the team
   (release_refusals.READER, not the cause written for whoever ports it); the refusal itself
   names the call that works.
 - links to the support matrices (SUPPORTED);
-- a table of the distributions the release carries (the seven packages, the font bundle,
-  and ooxml-core once it is built), each with the version its pyproject.toml names, then how
-  to install from the release.  A preview shows the versions ``tools/changelog.py release``
-  will set (from the newest release tag, or ``--since``), not today's.
+- a table of the distributions (the seven packages, the font bundle and ooxml-core), each
+  with the version its pyproject.toml names, those the release does not raise marked as
+  from an earlier release, then how to install.  A preview shows the versions
+  ``tools/changelog.py release`` will set (from the newest release tag, or ``--since``), not
+  today's.
+
+A release carries only the distributions whose version it raises (raised: the version
+differs from the one at the release before, or the distribution is new).  Every release's
+files stay on the package index (tools/simple_index.py), so an unchanged version keeps the
+file, and the hash, it was first published with: a rebuild of the same version never has the
+same bytes.  ``--assets OUT_DIR`` links the raised distributions' files from DIST_DIR into
+OUT_DIR, the files release.yml attaches to the release.
 
 With DIST_DIR, every distribution named must have a wheel and an sdist there, so the notes
 never list a file the release lacks.  For a release tag (TAG_PATTERN, as release.yml's
@@ -60,6 +72,11 @@ TAG_PATTERN = re.compile(r"v\d{4}\.\d\d\.\d\d(\.\d+)?")
 SPECS = {"docx-agent": "crates/ooxml-tools-word/tests/golden",
          "pptx-agent": "python/pptx-agent/tests/specs",
          "xlsx-agent": "python/xlsx-agent/tests/specs"}
+#: The definitions a package's tools take only with an option, by the option, said for the
+#: team: the definitions it adds or changes, each folder held to the package by a test
+#: (ooxml-session-word's tests/integration/registry.rs for docx-agent's catalogue).
+CONDITIONAL = {"docx-agent": {"with an asset catalogue (`docx_format(assets=...)`)":
+                              "crates/ooxml-tools-word/tests/golden/assets"}}
 #: The forms the tools refuse as not supported yet (``[[not_supported]]``).
 KNOWN = "crates/ooxml-oracle/known-differences.toml"
 #: The support matrices the notes link to.
@@ -115,6 +132,42 @@ def release_versions(since: str | None, folders: list[Path] | None = None) -> di
     bases = changelog.bases_at(since, folders) if since else {}
     return {changelog.project_name(folder): new
             for folder, (_, new) in changelog.release_versions(folders, bases).items()}
+
+
+def raised(since: str | None, at: str | None = None) -> set[str]:
+    """The distributions (by name) whose version at ``at`` (default: the tree's) differs from
+    the one at ``since`` (the release before), or that ``since`` did not have; every one
+    without ``since``."""
+    folders = [ROOT / rel for rel in DISTRIBUTIONS if (ROOT / rel / "pyproject.toml").exists()]
+    before = changelog.bases_at(since, folders) if since else {}
+    now = changelog.bases_at(at, folders) if at else {f.name: changelog.project_version(f) for f in folders}
+    names = dict(zip((folder.name for folder in folders), (name for name, _ in versions())))
+    return {names[folder.name] for folder in folders
+            if folder.name in now and before.get(folder.name) != now[folder.name]}
+
+
+def link_assets(dist_dir: Path, items: list[tuple[str, str]], names: set[str], out: Path) -> list[Path]:
+    """Links the wheels and sdist of each of ``items`` named in ``names`` from ``dist_dir``
+    into ``out``; returns the links."""
+    out.mkdir(parents=True, exist_ok=True)
+    done = []
+    for name, version in items:
+        if name not in names:
+            continue
+        stem = f"{_norm(name)}-{version}"
+        for path in sorted(dist_dir.iterdir()):
+            if path.name == f"{stem}.tar.gz" or path.name.startswith(f"{stem}-") and path.name.endswith(".whl"):
+                target = out / path.name
+                target.hardlink_to(path)
+                done.append(target)
+    return done
+
+
+def previous_tag(tag: str) -> str | None:
+    """The release tag before ``tag`` (before HEAD when ``tag`` is not tagged yet), or None."""
+    tagged = _git("rev-parse", "--verify", "--quiet", f"refs/tags/{tag}") is not None
+    found = _git("describe", "--tags", "--abbrev=0", "--match", "v[0-9]*", f"{tag if tagged else 'HEAD'}^")
+    return found.strip() if found else None
 
 
 def _norm(name: str) -> str:
@@ -256,9 +309,36 @@ def changed_entries(tag: str, folders: list[Path]) -> list[tuple[str, str]]:
     return out
 
 
-def specs_at(ref: str, folder: str) -> dict[str, set[str]]:
-    """Each tool's top-level arguments in its definition in ``folder`` at ``ref`` (read with
-    one ``git cat-file --batch``): its ``schema`` (a Rust export) or ``input_schema`` (a
+#: One argument of a tool's argument tree: its JSON type, whether it is required, its enum's
+#: values (empty without one).
+Argument = tuple[str, bool, tuple[str, ...]]
+
+
+def arguments(schema: dict, prefix: str = "") -> dict[str, Argument]:
+    """The argument tree of a JSON schema, flat: each property at any depth by its path
+    (``a.b``; ``a[]`` for an array's items, ``a[].b`` for their properties)."""
+    out: dict[str, Argument] = {}
+    required = set(schema.get("required", []))
+    for name, sub in (schema.get("properties") or {}).items():
+        if not isinstance(sub, dict):
+            continue
+        path = f"{prefix}{name}"
+        kind = sub.get("type", "")
+        out[path] = (" | ".join(kind) if isinstance(kind, list) else str(kind), name in required,
+                     tuple(map(str, sub.get("enum", []))))
+        out.update(arguments(sub, f"{path}."))
+        items = sub.get("items")
+        if isinstance(items, dict):
+            if "properties" in items:
+                out.update(arguments(items, f"{path}[]."))
+            elif "enum" in items:
+                out[f"{path}[]"] = (str(items.get("type", "")), False, tuple(map(str, items["enum"])))
+    return out
+
+
+def specs_at(ref: str, folder: str) -> dict[str, dict[str, Argument]]:
+    """Each tool's argument tree (arguments) in its definition in ``folder`` at ``ref`` (read
+    with one ``git cat-file --batch``): its ``schema`` (a Rust export) or ``input_schema`` (a
     Claude definition)."""
     listing = _git("ls-tree", "--name-only", f"{ref}:{folder}")
     names = [name for name in (listing or "").split() if name.endswith(".json")]
@@ -281,20 +361,67 @@ def specs_at(ref: str, folder: str) -> dict[str, set[str]]:
             continue
         schema = spec.get("schema", spec.get("input_schema")) if isinstance(spec, dict) else None
         if spec.get("name") == name[:-5] and isinstance(schema, dict):
-            out[name[:-5]] = set(schema.get("properties", {}))
+            out[name[:-5]] = arguments(schema)
     return out
 
 
-def spec_changes(before: dict[str, set[str]], after: dict[str, set[str]]) -> list[str]:
-    """The tools and arguments gone or new between two definitions' sets, as list lines; a
-    count where there were no definitions before (nothing to compare with)."""
+def _values(values: tuple[str, ...]) -> str:
+    return ", ".join(f"`{v}`" for v in values)
+
+
+def argument_changes(before: dict[str, Argument], after: dict[str, Argument]) -> list[str]:
+    """What changed in one tool's argument tree, each a phrase: arguments removed and added
+    (an argument under one removed or added is not listed again), a type changed, required
+    or no longer, an enum's values removed and added."""
+    def top(paths: set[str]) -> list[str]:
+        return sorted(p for p in paths if not any(p.startswith((q + ".", q + "[]")) for q in paths if q != p))
+
+    out = [f"argument `{p}` removed" for p in top(set(before) - set(after))]
+    out += [f"argument `{p}` added" + (" (required)" if after[p][1] else "") for p in top(set(after) - set(before))]
+    for path in sorted(set(before) & set(after)):
+        (kind0, req0, enum0), (kind1, req1, enum1) = before[path], after[path]
+        if kind0 != kind1:
+            out.append(f"argument `{path}` is now {kind1 or 'untyped'} (was {kind0 or 'untyped'})")
+        if req0 != req1:
+            out.append(f"argument `{path}` is {'now required' if req1 else 'no longer required'}")
+        gone, new = [v for v in enum0 if v not in enum1], [v for v in enum1 if v not in enum0]
+        if gone:
+            out.append(f"argument `{path}` no longer takes {_values(tuple(gone))}")
+        if new:
+            out.append(f"argument `{path}` now takes {_values(tuple(new))}")
+    return out
+
+
+def spec_changes(before: dict[str, dict[str, Argument]], after: dict[str, dict[str, Argument]]) -> list[str]:
+    """The tools gone or new between two sets of definitions, and what changed in the argument
+    trees of the others, as list lines; a count where there were no definitions before
+    (nothing to compare with)."""
     if not before and after:
         return [f"- first snapshot of {len(after)} tools; no comparison"]
     lines = [f"- `{name}`: withdrawn" for name in sorted(set(before) - set(after))]
     for name in sorted(set(before) & set(after)):
-        lines += [f"- `{name}`: argument `{arg}` removed" for arg in sorted(before[name] - after[name])]
-        lines += [f"- `{name}`: argument `{arg}` added" for arg in sorted(after[name] - before[name])]
+        lines += [f"- `{name}`: {change}" for change in argument_changes(before[name], after[name])]
     lines += [f"- `{name}`: new tool" for name in sorted(set(after) - set(before))]
+    return lines
+
+
+def conditional_lines(plain: dict[str, dict[str, Argument]], option: str,
+                      with_before: dict[str, dict[str, Argument]],
+                      with_after: dict[str, dict[str, Argument]]) -> list[str]:
+    """The tools offered or changed only ``option`` (with_after, the definitions it adds or
+    changes) as list lines, when they changed since the release before (with_before; or that
+    release had none): each with what it adds over the plain definitions (``plain``, the same
+    release's), then how they changed since that release (when it had them)."""
+    if not with_after or with_before == with_after:
+        return []
+    lines = [f"- {option}:"]
+    for name in sorted(with_after):
+        if name not in plain:
+            lines.append(f"  - `{name}`: offered only then")
+        else:
+            lines += [f"  - `{name}`: {change}" for change in argument_changes(plain[name], with_after[name])]
+    if with_before:
+        lines += [f"  {line}" for line in spec_changes(with_before, with_after)]
     return lines
 
 
@@ -314,12 +441,12 @@ def changes(tag: str, since: str | None) -> str:
     """The notes' sections above the versions table."""
     tagged = _git("rev-parse", "--verify", "--quiet", f"refs/tags/{tag}") is not None
     head = tag if tagged else "HEAD"
-    if since is None:
-        found = _git("describe", "--tags", "--abbrev=0", "--match", "v[0-9]*", f"{head}^")
-        since = found.strip() if found else None
+    since = since or previous_tag(tag)
     parts = ["## Removed, and what to call instead", ""]
     removed = removed_entries(tag, changelog.packages())
-    parts += [f"**{package}**: {text}\n" for package, text in removed] or ["Nothing removed.", ""]
+    # The package on a line of its own: an entry may start with a list or a heading-like lead.
+    parts += [line for package, text in removed for line in (f"**{package}**", "", text, "")] or [
+        "Nothing removed.", ""]
     parts += ["## Changed and fixed", ""]
     changed = changed_entries(tag, changelog.packages())
     for package in dict.fromkeys(package for package, _ in changed):
@@ -332,7 +459,10 @@ def changes(tag: str, since: str | None) -> str:
     else:
         parts += [f"Against {since}:", ""]
         for package, folder in SPECS.items():
-            diff = spec_changes(specs_at(since, folder), specs_at(head, folder))
+            plain = specs_at(head, folder)
+            diff = spec_changes(specs_at(since, folder), plain)
+            for option, extra in CONDITIONAL.get(package, {}).items():
+                diff += conditional_lines(plain, option, specs_at(since, extra), specs_at(head, extra))
             parts += [f"**{package}**", "", *(diff or ["- none"]), ""]
     parts += ["## Refused at this release, returning later", "",
               ("docx-agent's Word tools refuse these calls as not supported yet (code `refused`, the form in "
@@ -347,32 +477,30 @@ def changes(tag: str, since: str | None) -> str:
     return "\n".join(parts) + "\n"
 
 
-def notes(tag: str, items: list[tuple[str, str]]) -> str:
-    rows = "\n".join(f"| {name} | {version} |" for name, version in items)
+def notes(items: list[tuple[str, str]], new: set[str]) -> str:
+    """The versions table, with where each distribution's files are (this release for those in
+    ``new``, else an earlier one), then how to install."""
+    rows = "\n".join(f"| {name} | {version} | {'this release' if name in new else 'an earlier release'} |"
+                     for name, version in items)
     example = dict(items).get("docx-agent", "<version>")
     return f"""\
-| Distribution | Version |
-|---|---|
+| Distribution | Version | Files from |
+|---|---|---|
 {rows}
 
-Install from this release (third-party dependencies come from PyPI; the packages above
-come from this page, and the ones they need from each other resolve from it too):
+This release carries the distributions whose version it raises; the others keep the files
+of the release that first published their version. Install from the package index, which
+lists every release's files. uv takes these packages only from the index (they are not on
+PyPI), so their names can never be taken from PyPI instead:
 
 ```
-pip install --find-links https://github.com/{REPO}/releases/expanded_assets/{tag} docx-agent=={example}
+uv pip install --index {INDEX} docx-agent=={example}
 ```
 
-The newest release, whichever it is, from the package index that lists every release:
+With pip, `--extra-index-url` works too, but pip takes the highest version it finds on either index:
 
 ```
-pip install --extra-index-url {INDEX} docx-agent
-```
-
-With uv, which takes these packages only from the index (they are not on PyPI, and uv
-does not let PyPI override an index given with `--index`):
-
-```
-uv pip install --index {INDEX} docx-agent
+pip install --extra-index-url {INDEX} docx-agent=={example}
 ```
 """
 
@@ -384,6 +512,8 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--since", help="the release to compare the tools' definitions with")
     parser.add_argument("--preview", action="store_true",
                         help="changelog fragments may still wait; the versions are those the release will set")
+    parser.add_argument("--assets", type=Path,
+                        help="link the raised distributions' files from DIST_DIR here (the release's files)")
     args = parser.parse_args(argv)
     if TAG_PATTERN.fullmatch(args.tag) and not args.preview:
         waiting = changelog.pending(changelog.packages())
@@ -392,13 +522,22 @@ def main(argv: list[str]) -> int:
                   "on a release branch first):\n  " + "\n  ".join(str(p.relative_to(ROOT)) for p in waiting),
                   file=sys.stderr)
             return 1
-    items = versions(release_versions(args.since) if args.preview else None)
+    preview = release_versions(args.since) if args.preview else None
+    items = versions(preview)
+    since = args.since or previous_tag(args.tag)
+    new = raised(since) | set(preview or {})
     if args.dist is not None:
         missing = check(args.dist, items)
         if missing:
             print("missing from the release:\n  " + "\n  ".join(missing), file=sys.stderr)
             return 1
-    print(changes(args.tag, args.since) + notes(args.tag, items), end="")
+    if args.assets is not None:
+        if args.dist is None:
+            parser.error("--assets needs DIST_DIR")
+        linked = link_assets(args.dist, items, new, args.assets)
+        print(f"{len(linked)} files of {', '.join(sorted(new)) or 'no distribution'} in {args.assets}",
+              file=sys.stderr)
+    print(changes(args.tag, args.since) + notes(items, new), end="")
     return 0
 
 
