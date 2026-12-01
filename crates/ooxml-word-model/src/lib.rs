@@ -7,7 +7,8 @@
 //! - declared properties per level ([`props`], [`value`]), the styles part ([`styles`]),
 //!   numbering ([`numbering`]), settings ([`settings`]) and the theme ([`theme`]);
 //! - the source model ([`model`]) read in a view of tracked changes, with fields
-//!   threaded through each part ([`read`]);
+//!   threaded through each part (the projection's reader), and the layout's path grammar
+//!   ([`read`]);
 //! - the styles cascade, tables' resolved formats and faces per character slot
 //!   ([`resolve`]);
 //! - list labels counted as Word counts them, kept incrementally ([`labels`]);

@@ -211,16 +211,16 @@ impl Reader<'_> {
         }
         let count = seen.entry(name.to_owned()).or_insert(0);
         *count += 1;
-        if crate::read::drawing::drawing_element(node).is_none() {
+        if super::drawing::drawing_element(node).is_none() {
             let prefix = if name == "AlternateContent" { "mc" } else { "w" };
             let vml_path = format!("{}/{prefix}:{name}[{count}]", cx.path);
             if let Some(found) = self.vml(node, &vml_path, fields) {
                 match found {
-                    crate::read::vml::Vml::Anchor(anchor) => {
+                    super::vml::Vml::Anchor(anchor) => {
                         cx.mark(format!("anchor:{}", cx.pending.anchors.len()));
                         cx.pending.anchors.push(*anchor);
                     }
-                    crate::read::vml::Vml::Inline(mark, object) => {
+                    super::vml::Vml::Inline(mark, object) => {
                         cx.mark(mark);
                         cx.pending.drawings.push(object);
                     }
@@ -228,7 +228,7 @@ impl Reader<'_> {
                 return;
             }
         }
-        let mark = crate::read::drawing::object_mark(node);
+        let mark = super::drawing::object_mark(node);
         let inline = mark.starts_with("drawing:");
         cx.mark(mark);
         if inline {

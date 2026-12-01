@@ -9,10 +9,12 @@
 //! Must not: resolve properties, or read a part's bytes (the document does, `crate::document`).
 
 mod blocks;
+pub(crate) mod drawing;
 mod join;
 mod paragraph;
 pub(crate) mod runs;
 mod tables;
+pub mod vml;
 
 pub use blocks::{body_story, BodyElement};
 pub(crate) use tables::table_shape;

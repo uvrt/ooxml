@@ -20,8 +20,8 @@
 //!
 //! Must not: change the tree, or name what a path is drawn for (the part's ids do).
 
-use super::drawing::{drawing_element, object_mark};
 use crate::ids::PartIds;
+use crate::projection::reader::drawing::{drawing_element, object_mark};
 use crate::projection::reader::runs::RUN_OBJECTS;
 use crate::xmlread::{attr, child, local};
 use ooxml_xml::{Element, Node};
@@ -347,7 +347,7 @@ pub fn text_box_path(paragraph: &Element, below: &[u32]) -> Option<String> {
     // a VML object: its own steps, its shape's, then the text box's
     let name = local(object);
     let prefix = if name == "AlternateContent" { "mc" } else { "w" };
-    let (shape, inner) = super::vml::vml_shape(object)?;
+    let (shape, inner) = crate::projection::reader::vml::vml_shape(object)?;
     let mut below_shape = at;
     let mut walked = object;
     while !std::ptr::eq(walked, shape) {

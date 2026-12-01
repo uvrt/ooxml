@@ -4,12 +4,14 @@
 //! ([`UNDERSTOOD`]) -- else its `mc:Fallback` ([`chosen`]). The block index keys blocks
 //! from the branch the layout draws and from no other ([`unchosen`]), so a text box's
 //! paragraphs, which Word writes in the Choice and again in a VML Fallback (often with the
-//! same paraIds), are keyed once.
+//! same paraIds), are keyed once. The rule reads any tree ([`Markup`]): the readers'
+//! elements, and the editor's working tree (`ooxml-word-edit`'s sink), by one implementation
+//! ([`chosen_in`], [`unchosen_in`]).
 //!
 //! Must not: read a branch's content, or decide what a reader draws of it.
 
 use crate::xmlread::Ns;
-use ooxml_xml::{Element, Node};
+use ooxml_xml::{Element, QName};
 use std::sync::Arc;
 
 /// Markup compatibility.
@@ -32,26 +34,82 @@ pub const UNDERSTOOD: &[Ns] = &[
     Ns::WPG,
 ];
 
+/// A tree the rule reads `mc:` markup in, one node at a time: the readers' elements
+/// (`&Element`), or another tree (the editor's working tree, `ooxml-word-edit`'s `Work`).
+/// Every reader of either reads a branch by [`chosen_in`].
+pub trait Markup<'t>: Copy {
+    /// The node's name; `None` for a node that is not an element.
+    fn name(self) -> Option<&'t QName>;
+    /// Its child nodes, in order.
+    fn child_nodes(self) -> impl Iterator<Item = Self> + 't;
+    /// Its attribute named `local` in no namespace.
+    fn attribute(self, local: &str) -> Option<&'t str>;
+    /// The namespace it declares for `prefix`.
+    fn declared(self, prefix: &str) -> Option<&'t str>;
+    /// Its attributes' names.
+    fn attribute_names(self) -> impl Iterator<Item = &'t QName> + 't;
+    /// Whether it is the node `other`.
+    fn same(self, other: Self) -> bool;
+}
+
+impl<'t> Markup<'t> for &'t Element {
+    fn name(self) -> Option<&'t QName> {
+        Some(Element::name(self))
+    }
+
+    fn child_nodes(self) -> impl Iterator<Item = Self> + 't {
+        self.child_elements().map(|e| &**e)
+    }
+
+    fn attribute(self, local: &str) -> Option<&'t str> {
+        Element::attribute(self, None, local)
+    }
+
+    fn declared(self, prefix: &str) -> Option<&'t str> {
+        self.namespaces()
+            .iter()
+            .find(|d| d.prefix.as_deref() == Some(prefix))
+            .map(|d| &*d.uri)
+    }
+
+    fn attribute_names(self) -> impl Iterator<Item = &'t QName> + 't {
+        self.attributes().iter().map(|a| &*a.name)
+    }
+
+    fn same(self, other: Self) -> bool {
+        std::ptr::eq(self, other)
+    }
+}
+
+/// Whether `node` is the element `mc:{local}`.
+fn is_mc<'t, N: Markup<'t>>(node: N, local: &str) -> bool {
+    node.name().is_some_and(|n| n.is(Some(MC), local))
+}
+
 /// Whether `element` is an `mc:AlternateContent`.
 #[must_use]
 pub fn is_alternate(element: &Element) -> bool {
-    element.name().is(Some(MC), "AlternateContent")
+    is_mc(element, "AlternateContent")
 }
 
 /// The branch of the `mc:AlternateContent` `alternate` the Word readers read: its first
 /// Choice they understand, else its Fallback; `None` where it has neither.
 #[must_use]
 pub fn chosen(alternate: &Element) -> Option<&Arc<Element>> {
+    let branch = chosen_in(alternate)?;
+    alternate.child_elements().find(|c| std::ptr::eq(&***c, branch))
+}
+
+/// [`chosen`] in any tree: of the `mc:AlternateContent` `alternate`, its first Choice the
+/// readers understand ([`UNDERSTOOD`]), else its first Fallback.
+pub fn chosen_in<'t, N: Markup<'t>>(alternate: N) -> Option<N> {
     let mut fallback = None;
-    for branch in alternate.child_elements() {
-        let name = branch.name();
-        if name.namespace() != Some(MC) {
-            continue;
+    for branch in alternate.child_nodes() {
+        if is_mc(branch, "Choice") && understood_here(alternate, branch) {
+            return Some(branch);
         }
-        match name.local() {
-            "Choice" if understood_here(alternate, branch) => return Some(branch),
-            "Fallback" if fallback.is_none() => fallback = Some(branch),
-            _ => {}
+        if fallback.is_none() && is_mc(branch, "Fallback") {
+            fallback = Some(branch);
         }
     }
     fallback
@@ -73,30 +131,33 @@ pub fn not_understood(alternate: &Element) -> Option<&str> {
 /// readers do not read (what a walk over a story's elements leaves out).
 #[must_use]
 pub fn unchosen(parent: &Element, child: &Arc<Element>) -> bool {
-    is_alternate(parent)
-        && child.name().namespace() == Some(MC)
-        && !chosen(parent).is_some_and(|branch| Arc::ptr_eq(branch, child))
+    unchosen_in(parent, &**child)
+}
+
+/// [`unchosen`] in any tree.
+pub fn unchosen_in<'t, N: Markup<'t>>(parent: N, child: N) -> bool {
+    is_mc(parent, "AlternateContent")
+        && child.name().is_some_and(|n| n.namespace() == Some(MC))
+        && !chosen_in(parent).is_some_and(|branch| branch.same(child))
 }
 
 /// Whether a Choice whose `Requires` is `requires` is one the readers understand: it names
 /// at least one prefix, and each names (through `namespace_of`, the namespace a prefix has
-/// in the Choice) one of [`UNDERSTOOD`]. The rule a reader of another tree (the editor's
-/// working tree) reads a Choice by too.
-pub fn understood<S: AsRef<str>>(requires: Option<&str>, namespace_of: impl Fn(&str) -> Option<S>) -> bool {
+/// in the Choice) one of [`UNDERSTOOD`].
+fn understood<'t>(requires: Option<&str>, namespace_of: impl Fn(&str) -> Option<&'t str>) -> bool {
     let Some(requires) = requires else {
         return false;
     };
     let mut prefixes = requires.split_whitespace().peekable();
     prefixes.peek().is_some()
-        && prefixes.all(|prefix| {
-            namespace_of(prefix).is_some_and(|uri| UNDERSTOOD.iter().any(|ns| ns.holds(Some(uri.as_ref()))))
-        })
+        && prefixes
+            .all(|prefix| namespace_of(prefix).is_some_and(|uri| UNDERSTOOD.iter().any(|ns| ns.holds(Some(uri)))))
 }
 
 /// Whether every namespace the Choice `choice` of `alternate` requires is one the readers
 /// read ([`understood`]).
-fn understood_here(alternate: &Element, choice: &Element) -> bool {
-    understood(choice.attribute(None, "Requires"), |prefix| {
+fn understood_here<'t, N: Markup<'t>>(alternate: N, choice: N) -> bool {
+    understood(choice.attribute("Requires"), |prefix| {
         namespace_of(prefix, alternate, choice)
     })
 }
@@ -104,32 +165,24 @@ fn understood_here(alternate: &Element, choice: &Element) -> bool {
 /// The namespace `prefix` names in `choice`: as the Choice or its AlternateContent declares
 /// it, else as the Choice's content uses it (Word declares every prefix once, on the part's
 /// root, and a Choice uses the prefixes it requires). `None`: not found, so not understood.
-fn namespace_of<'a>(prefix: &str, alternate: &'a Element, choice: &'a Element) -> Option<&'a str> {
-    let declared = |element: &'a Element| {
-        element
-            .namespaces()
-            .iter()
-            .find(|d| d.prefix.as_deref() == Some(prefix))
-            .map(|d| &*d.uri)
-    };
-    declared(choice)
-        .or_else(|| declared(alternate))
+fn namespace_of<'t, N: Markup<'t>>(prefix: &str, alternate: N, choice: N) -> Option<&'t str> {
+    choice
+        .declared(prefix)
+        .or_else(|| alternate.declared(prefix))
         .or_else(|| used(prefix, choice))
 }
 
-/// The namespace an element or attribute below `element` names with `prefix`.
-fn used<'a>(prefix: &str, element: &'a Element) -> Option<&'a str> {
-    for node in element.children() {
-        let Node::Element(child) = node else { continue };
-        let name = child.name();
+/// The namespace an element or attribute below `node` names with `prefix`.
+fn used<'t, N: Markup<'t>>(prefix: &str, node: N) -> Option<&'t str> {
+    for child in node.child_nodes() {
+        let Some(name) = child.name() else { continue };
         if name.prefix() == Some(prefix) {
             return name.namespace();
         }
         if let Some(found) = child
-            .attributes()
-            .iter()
-            .find(|a| a.name.prefix() == Some(prefix))
-            .and_then(|a| a.name.namespace())
+            .attribute_names()
+            .find(|a| a.prefix() == Some(prefix))
+            .and_then(QName::namespace)
         {
             return Some(found);
         }

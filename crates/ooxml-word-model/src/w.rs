@@ -2782,14 +2782,14 @@ impl<'a> Extent<'a> {
         self.0
     }
 
-    /// `@cx` (int).
+    /// `@cx` (emu).
     pub fn cx(self) -> Option<i64> {
-        xmlread::attr_int_in(self.0, None, "cx")
+        xmlread::attr_emu_in(self.0, None, "cx")
     }
 
-    /// `@cy` (int).
+    /// `@cy` (emu).
     pub fn cy(self) -> Option<i64> {
-        xmlread::attr_int_in(self.0, None, "cy")
+        xmlread::attr_emu_in(self.0, None, "cy")
     }
 }
 
@@ -2816,24 +2816,24 @@ impl<'a> EffectExtent<'a> {
         self.0
     }
 
-    /// `@l` (int).
+    /// `@l` (emu).
     pub fn l(self) -> Option<i64> {
-        xmlread::attr_int_in(self.0, None, "l")
+        xmlread::attr_emu_in(self.0, None, "l")
     }
 
-    /// `@t` (int).
+    /// `@t` (emu).
     pub fn t(self) -> Option<i64> {
-        xmlread::attr_int_in(self.0, None, "t")
+        xmlread::attr_emu_in(self.0, None, "t")
     }
 
-    /// `@r` (int).
+    /// `@r` (emu).
     pub fn r(self) -> Option<i64> {
-        xmlread::attr_int_in(self.0, None, "r")
+        xmlread::attr_emu_in(self.0, None, "r")
     }
 
-    /// `@b` (int).
+    /// `@b` (emu).
     pub fn b(self) -> Option<i64> {
-        xmlread::attr_int_in(self.0, None, "b")
+        xmlread::attr_emu_in(self.0, None, "b")
     }
 }
 
@@ -2852,14 +2852,14 @@ impl<'a> Point<'a> {
         self.0
     }
 
-    /// `@x` (int).
+    /// `@x` (emu).
     pub fn x(self) -> Option<i64> {
-        xmlread::attr_int_in(self.0, None, "x")
+        xmlread::attr_emu_in(self.0, None, "x")
     }
 
-    /// `@y` (int).
+    /// `@y` (emu).
     pub fn y(self) -> Option<i64> {
-        xmlread::attr_int_in(self.0, None, "y")
+        xmlread::attr_emu_in(self.0, None, "y")
     }
 }
 

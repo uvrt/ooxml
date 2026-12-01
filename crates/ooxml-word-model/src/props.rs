@@ -8,7 +8,7 @@
 
 use crate::theme::ThemeColours;
 use crate::value::{joined, known, text, Border, FontRef, Key, Props, Shading, TabStop, Text, TextEffect, Value};
-use crate::xmlread::{attr, attr_int, attr_on, child, elements, half_points, is_on, local, py_int, twips};
+use crate::xmlread::{attr, attr_int, attr_on, child, elements, half_points, is_on, local, text_scale, twips};
 use ooxml_xml::Element;
 use std::sync::Arc;
 
@@ -34,13 +34,13 @@ const RUN_BOOLS: &[&str] = &["webHidden", "specVanish", "noProof", "snapToGrid",
 type ReadInt = fn(&str) -> Option<i64>;
 
 /// A run's integer properties, each with how Word reads its value: half-points
-/// ([`half_points`]), twips ([`twips`]) or a plain integer ([`py_int`]).
+/// ([`half_points`]), twips ([`twips`]) or a text scale ([`text_scale`]).
 const RUN_INTS: &[(&str, ReadInt)] = &[
     ("sz", half_points),
     ("szCs", half_points),
     ("kern", half_points),
     ("spacing", twips),
-    ("w", py_int),
+    ("w", text_scale),
     ("position", half_points),
 ];
 const RUN_STRINGS: &[&str] = &["color", "u", "vertAlign", "highlight", "effect", "em"];

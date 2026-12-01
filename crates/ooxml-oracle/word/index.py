@@ -140,6 +140,12 @@ OBSERVATIONS: dict[str, dict] = {
                     "crates/ooxml-session-word/tests/integration/strict.rs",
                     "crates/ooxml-word-model/src/xmlread.rs"],
     },
+    "strict-drawings-word.json": {
+        "probe": "crates/ooxml-oracle/word/probes/strict_drawings_probe.py",
+        "readers": ["crates/ooxml-word-model/src/xmlread.rs",
+                    "crates/ooxml-word-model/src/projection/reader/drawing.rs",
+                    "crates/ooxml-oracle/tests/integration/word_observed/strict.rs"],
+    },
     "strict-sizes-word.json": {
         "probe": "crates/ooxml-oracle/word/probes/strict_sizes_probe.py",
         "readers": ["crates/ooxml-word-model/src/xmlread.rs"],
