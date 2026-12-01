@@ -2,7 +2,7 @@
 recorded from the frozen reference (frozen_reference.py) as the Rust ports' oracle.
 
 **What is recorded.**  The host goldens' recorder (host_goldens.Recorder) watches the reference's
-Toolbox while a package's suite runs (``record``; the pytest plugin is frozen_recorder.py): each
+Toolbox while a package's suite runs (``record``; the pytest plugin is tests/frozen_recorder.py): each
 session a test makes is a *case* of open, blob, call, undo, save... events with every answer
 normalised as the host goldens normalise one (host_goldens.py's notes), a session whose calls
 overlapped a concurrent case (a multi-writer seed: a serial replay in commit order must give its
@@ -265,7 +265,7 @@ def source(package: str) -> str:
 
 def record(package: str, out: Path, tests: list[str], workers: str, *, values: bool = False) -> int:
     """``package``'s suite at the frozen commit, run in this environment (the installed reference)
-    with frozen_recorder.py: its streams, inputs and states into ``out/<package>``.  With
+    with tests/frozen_recorder.py: its streams, inputs and states into ``out/<package>``.  With
     ``values``, with the R138 freezer instead (freeze_values.py, one process: its lines go to one
     file): each call reading values from a source into ``out/<package>.values.jsonl`` (beside the
     streams' folder, whose ``.jsonl`` files are all streams), the documents it names into
@@ -290,7 +290,7 @@ def record(package: str, out: Path, tests: list[str], workers: str, *, values: b
     env = {**os.environ, "FROZEN_STREAMS_OUT": str(staged), "FROZEN_PACKAGE": package,
            "FROZEN_OUT": str(values_of(staged)), "FROZEN_INPUTS": str(staged / "inputs"),
            "PPTX2SVG_OFFICE_FONTS": "0", "TZ": "UTC",
-           "PYTHONPATH": os.pathsep.join(filter(None, [str(here), os.environ.get("PYTHONPATH")]))}
+           "PYTHONPATH": os.pathsep.join(filter(None, [str(here), str(here / "tests"), os.environ.get("PYTHONPATH")]))}
     env.pop("OOXML_FONT_DIRS", None)
     plugin = ["-p", "freeze_values", "-n", "0"] if values else \
         ["-p", "frozen_recorder", "-n", workers, "--dist", "loadfile"]

@@ -23,7 +23,7 @@ force-quits PowerPoint.  This is the one driver, with Word's discipline (``word/
 
 The export script is ``scripts/powerpoint_export_pdf.applescript`` (pptx2svg's, as of
 v2026.12.01).  Opt-in tests drive it; the tests of the lock run anywhere on macOS, PowerPoint or
-not (``tests/test_oracle_lock.py``).
+not (``tests/test_powerpoint_oracle_lock.py``).
 """
 
 from __future__ import annotations

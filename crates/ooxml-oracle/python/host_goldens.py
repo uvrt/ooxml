@@ -1615,16 +1615,30 @@ REFERRERS = (".", "../frozen")
 _INPUT_REFERENCE = re.compile(r"\$HOST/inputs/([^\"\\/\s]+)")
 
 
+def _other_host(path: Path, folder: Path, host: Path) -> bool:
+    """Whether ``path`` (below ``folder``) lies in another host's folder: one between them with
+    ``inputs`` of its own (the Phase 4 frozen streams' and values' roots, frozen/<package>/...),
+    whose ``$HOST/inputs`` are its own, not ``host``'s."""
+    for parent in path.parents:
+        if parent == folder or not parent.is_relative_to(folder):
+            return False
+        if parent != host and (parent / "inputs").is_dir():
+            return True
+    return False
+
+
 def used_inputs(host: Path) -> set[str]:
     """The names of the inputs of ``host/inputs`` that any referrer (REFERRERS) names."""
-    inputs = (host / "inputs").resolve()
+    host = host.resolve()
+    inputs = host / "inputs"
     used: set[str] = set()
     for rel in REFERRERS:
         folder = (host / rel).resolve()
         if not folder.is_dir():
             continue
         for path in folder.rglob("*.json*"):
-            if path.is_file() and inputs not in path.resolve().parents:
+            path = path.resolve()
+            if path.is_file() and inputs not in path.parents and not _other_host(path, folder, host):
                 used.update(_INPUT_REFERENCE.findall(path.read_text(encoding="utf-8")))
     return used
 
