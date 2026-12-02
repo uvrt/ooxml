@@ -31,13 +31,13 @@ fn waiting_edit<T>(_: &T, call: &DeckCall<'_>) -> ToolResult<Value> {
 /// `undo`, `batch`, `read_batch`... -- are the host's).
 pub fn register(r: &mut impl Registrar<Slides>) {
     r.read::<SaveDocument>(waiting_read);
-    r.read::<FindText>(waiting_read);
+    r.read::<FindText>(crate::read::find_text::find_text);
     r.edit::<ReplaceText>(waiting_edit);
     r.read::<Render>(waiting_read);
     r.read::<Check>(waiting_read);
     r.edit::<SetProperties>(waiting_edit);
     r.read::<Describe>(crate::read::describe::describe);
-    r.read::<ReadSlides>(waiting_read);
+    r.read::<ReadSlides>(crate::read::read_slides::read_slides);
     r.edit::<SetText>(waiting_edit);
     r.edit::<SetShape>(waiting_edit);
     r.edit::<FormatText>(waiting_edit);
