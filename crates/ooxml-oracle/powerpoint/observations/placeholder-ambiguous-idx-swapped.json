@@ -1,0 +1,21 @@
+{
+ "_about": "ambiguous-idx-swapped: as ambiguous-idx with the two idx-1 layout placeholders the other way round: <p:ph type=\"body\" idx=\"1\"/> at (360,144) first, <p:ph idx=\"1\"/> at (72,144) second. 'answered': each slide placeholder's frame in points as PowerPoint's object model gives it (its decimal comma kept), or why PowerPoint gave none. Regenerate with crates/ooxml-oracle/powerpoint/probes/placeholder_probe.py.",
+ "powerpoint": "16.106",
+ "date": "2026-12-02",
+ "answered": [
+  {
+   "name": "S1 body idx1",
+   "left": "360,0",
+   "top": "144,0",
+   "width": "216,0",
+   "height": "216,0"
+  },
+  {
+   "name": "S2 obj idx1",
+   "left": "360,0",
+   "top": "144,0",
+   "width": "216,0",
+   "height": "216,0"
+  }
+ ]
+}

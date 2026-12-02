@@ -1,0 +1,28 @@
+{
+ "_about": "ambiguous-idx: layout: title at (72,36); <p:ph idx=\"1\"/> at (72,144); <p:ph type=\"body\" idx=\"1\"/> at (360,144). slide: S1 <p:ph type=\"body\" idx=\"1\"/>, S2 <p:ph idx=\"1\"/>, S3 <p:ph type=\"title\"/>, none with a frame. 'answered': each slide placeholder's frame in points as PowerPoint's object model gives it (its decimal comma kept), or why PowerPoint gave none. Regenerate with crates/ooxml-oracle/powerpoint/probes/placeholder_probe.py.",
+ "powerpoint": "16.106",
+ "date": "2026-12-02",
+ "answered": [
+  {
+   "name": "S1 body idx1",
+   "left": "72,0",
+   "top": "144,0",
+   "width": "216,0",
+   "height": "216,0"
+  },
+  {
+   "name": "S2 obj idx1",
+   "left": "72,0",
+   "top": "144,0",
+   "width": "216,0",
+   "height": "216,0"
+  },
+  {
+   "name": "S3 title",
+   "left": "72,0",
+   "top": "36,0",
+   "width": "576,0",
+   "height": "72,0"
+  }
+ ]
+}

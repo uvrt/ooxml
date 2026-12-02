@@ -1,0 +1,35 @@
+{
+ "_about": "master-kind-content: layout: frameless pic 16, clipArt 17, chart 18, dt 19; the slide's placeholders of each, frameless. The master: body at (36,126,648,356.4), dt at (36,500.5,168,28.75). 'answered': each slide placeholder's frame in points as PowerPoint's object model gives it (its decimal comma kept), or why PowerPoint gave none. Regenerate with crates/ooxml-oracle/powerpoint/probes/placeholder_probe.py.",
+ "powerpoint": "16.106",
+ "date": "2026-12-02",
+ "answered": [
+  {
+   "name": "S3 pic",
+   "left": "36,0",
+   "top": "126,0",
+   "width": "648,0",
+   "height": "356,375030517578"
+  },
+  {
+   "name": "S4 clipArt",
+   "left": "36,0",
+   "top": "126,0",
+   "width": "648,0",
+   "height": "356,375030517578"
+  },
+  {
+   "name": "S5 chart",
+   "left": "36,0",
+   "top": "126,0",
+   "width": "648,0",
+   "height": "356,375030517578"
+  },
+  {
+   "name": "S6 dt",
+   "left": "36,0",
+   "top": "500,5",
+   "width": "168,0",
+   "height": "28,75"
+  }
+ ]
+}

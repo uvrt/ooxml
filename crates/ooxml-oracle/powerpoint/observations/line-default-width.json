@@ -1,0 +1,19 @@
+{
+ "_about": "line-default-width: three horizontal black lines 400 pt long, at y 262 (no w), 270 (w=9525) and 278 (w=12700) points from the top; 'answered': PowerPoint's PDF export's stroke width of each (EMU: the page's cm scales by 1/12700) by its y. The object model agrees (line weight 0.75 for no w, 1.0 for w=12700). An on-screen capture was not taken: ScreenCaptureKit's window capture did not return (screen locked, no display shared). Regenerate with crates/ooxml-oracle/powerpoint/probes/placeholder_probe.py.",
+ "powerpoint": "16.106",
+ "date": "2026-12-02",
+ "answered": [
+  {
+   "width": 9525.0,
+   "y_from_top": 262.0
+  },
+  {
+   "width": 9525.0,
+   "y_from_top": 270.0
+  },
+  {
+   "width": 12700.0,
+   "y_from_top": 278.0
+  }
+ ]
+}

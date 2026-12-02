@@ -68,6 +68,9 @@ pub const MAP: &[(&str, Place)] = &[
     ("ooxml-sheets", Place::Layer(3, 0)),
     // The deck model (phase 4, S1): a package read as a deck; no layout, no drawing
     ("ooxml-slides", Place::Layer(3, 0)),
+    // One master/layout/slide inheritance resolver over the deck model, used by render and
+    // edit alike (phase 4, R1)
+    ("ooxml-slides-layout", Place::Layer(3, 1)),
     ("ooxml-tools-derive", Place::Layer(4, 0)),
     ("ooxml-tools", Place::Layer(4, 1)),
     // The chart tools over a format's graphics (GraphicHost, GraphicWriter), no format's

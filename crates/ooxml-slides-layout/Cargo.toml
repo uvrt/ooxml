@@ -1,0 +1,17 @@
+[package]
+name = "ooxml-slides-layout"
+version = "0.1.0"
+description = "One master/layout/slide inheritance resolver over the deck model, for render and edit alike"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+ooxml-colour.workspace = true
+ooxml-drawingml.workspace = true
+ooxml-opc.workspace = true
+ooxml-slides.workspace = true
+
+[lints]
+workspace = true

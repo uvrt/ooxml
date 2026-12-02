@@ -1,0 +1,10 @@
+[
+ {"decision": "line-default-width-2026-12-02",
+  "observation": "crates/ooxml-oracle/powerpoint/observations/line-default-width.json",
+  "field": "outline.width", "python": 12700, "rust": 9525,
+  "cause": "a line that states no width: PowerPoint draws 0.75 pt (its PDF's stroke, its object model's line weight), 0.3.10 drew 1 pt"},
+ {"decision": "placeholder-first-idx-2026-12-02",
+  "observation": "crates/ooxml-oracle/powerpoint/observations/placeholder-ambiguous-idx.json",
+  "chain": "layout matched where 0.3.10 matched none",
+  "cause": "two layout placeholders share the slide placeholder's idx: PowerPoint inherits from the first in tree order, 0.3.10 from neither; every field the inheritance reaches differs"}
+]

@@ -1,0 +1,28 @@
+{
+ "_about": "missing-idx: layout: title (no idx) at (72,36); <p:ph idx=\"1\"/> at (72,144). slide: S1 <p:ph type=\"title\" idx=\"7\"/>, S2 <p:ph type=\"body\" idx=\"9\"/>, S3 <p:ph idx=\"1\"/>, none with a frame. 'answered': each slide placeholder's frame in points as PowerPoint's object model gives it (its decimal comma kept), or why PowerPoint gave none. Regenerate with crates/ooxml-oracle/powerpoint/probes/placeholder_probe.py.",
+ "powerpoint": "16.106",
+ "date": "2026-12-02",
+ "answered": [
+  {
+   "name": "S1 title idx7",
+   "left": "0,0",
+   "top": "0,0",
+   "width": "0,0",
+   "height": "0,0"
+  },
+  {
+   "name": "S2 body idx9",
+   "left": "0,0",
+   "top": "0,0",
+   "width": "0,0",
+   "height": "0,0"
+  },
+  {
+   "name": "S3 obj idx1",
+   "left": "72,0",
+   "top": "144,0",
+   "width": "216,0",
+   "height": "216,0"
+  }
+ ]
+}

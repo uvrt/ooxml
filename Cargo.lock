@@ -584,6 +584,8 @@ dependencies = [
  "ooxml-session",
  "ooxml-session-word",
  "ooxml-sheets",
+ "ooxml-slides",
+ "ooxml-slides-layout",
  "ooxml-store",
  "ooxml-text",
  "ooxml-tools",
@@ -757,6 +759,16 @@ dependencies = [
  "ooxml-xml",
  "ooxml-zip",
  "thiserror",
+]
+
+[[package]]
+name = "ooxml-slides-layout"
+version = "0.1.0"
+dependencies = [
+ "ooxml-colour",
+ "ooxml-drawingml",
+ "ooxml-opc",
+ "ooxml-slides",
 ]
 
 [[package]]
