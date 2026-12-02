@@ -40,7 +40,8 @@ pub(crate) fn alignment(value: Option<&str>, fallback: &str) -> String {
 
 /// The fill `parent` holds (`a:spPr`, `a:ln`, `p:bgPr`, `a:tcPr`...), in ooxml-common's order
 /// of preference: solid, none, gradient, picture, pattern, group. A solid fill without a
-/// colour is no fill; an unreadable gradient, picture or pattern falls through.
+/// colour is no fill; an unreadable gradient or picture falls through. A pattern is read as
+/// stated, its missing colours left to the application ([`crate::source::Fill::as_stated`]).
 pub fn fill(parent: Option<&Element>) -> Option<Fill> {
     let fills = a::Fills::new(parent?);
     if let Some(solid) = fills.solid() {
@@ -55,7 +56,7 @@ pub fn fill(parent: Option<&Element>) -> Option<Fill> {
     if let Some(found) = fills.blip().and_then(image_fill) {
         return Some(Fill::Image(found));
     }
-    if let Some(found) = fills.pattern().and_then(pattern) {
+    if let Some(found) = fills.pattern().map(pattern) {
         return Some(Fill::Pattern(found));
     }
     fills.group().map(|_| Fill::Group)
@@ -72,7 +73,7 @@ pub fn fill_element(node: &Element) -> Option<Fill> {
         "noFill" => Some(Fill::None),
         "gradFill" => gradient(a::GradFill::new(node)).map(Fill::Gradient),
         "blipFill" => image_fill(a::BlipFill::new(node)).map(Fill::Image),
-        "pattFill" => pattern(a::PattFill::new(node)).map(Fill::Pattern),
+        "pattFill" => Some(Fill::Pattern(pattern(a::PattFill::new(node)))),
         "grpFill" => Some(Fill::Group),
         _ => None,
     }
@@ -169,12 +170,14 @@ pub fn relative_rect(rect: Option<a::RelativeRect<'_>>) -> Option<[f64; 4]> {
     Some([rect.l(), rect.t(), rect.r(), rect.b()].map(|v| or(v, 0.0) / 100_000.0))
 }
 
-fn pattern(patt: a::PattFill<'_>) -> Option<PatternFill> {
-    Some(PatternFill {
-        foreground: colour(patt.foreground().map(a::Any::element))?,
-        background: colour(patt.background().map(a::Any::element))?,
+/// `a:pattFill` as stated: a colour it does not state is `None`, for the application to
+/// decide ([`crate::source::Fill::as_stated`]).
+fn pattern(patt: a::PattFill<'_>) -> PatternFill {
+    PatternFill {
+        foreground: colour(patt.foreground().map(a::Any::element)),
+        background: colour(patt.background().map(a::Any::element)),
         preset: or_str(patt.preset(), "ltDnDiag"),
-    })
+    }
 }
 
 /// `a:ln`, `a:lnL`, `a:lnR`, `a:lnT`, `a:lnB` as stated.

@@ -742,7 +742,8 @@ impl<'d> SheetContext<'d> {
             .flatten()
     }
 
-    /// A stated fill, `phClr` as `reference`, read in `part`.
+    /// A stated fill, `phClr` as `reference`, read in `part`: as PowerPoint takes it (a
+    /// pattern missing a colour black on white, [`ooxml_render::POWERPOINT`]).
     fn fill(
         &self,
         fill: &Fill,
@@ -750,7 +751,8 @@ impl<'d> SheetContext<'d> {
         group: Option<&Resolved>,
         part: &str,
     ) -> Option<Paint> {
-        resolve::fill(&self.colours, fill, reference, group)
+        let fill = fill.as_stated(ooxml_render::POWERPOINT.unstated_pattern_colours)?;
+        resolve::fill(&self.colours, &fill, reference, group)
             .ok()
             .flatten()
             .map(|fill| Paint {

@@ -8,6 +8,7 @@
 use ooxml_drawingml::layout::{
     AutoNumbers, Autofit, BlankParagraphs, ColumnFlow, FirstBaseline, LayoutRules, WordArtVert,
 };
+use ooxml_drawingml::source::UnstatedPatternColours;
 use ooxml_fonts::KerningSource;
 
 /// How a gradient is laid over its shape.
@@ -70,6 +71,8 @@ pub struct DrawingRules {
     pub default_join: Option<&'static str>,
     /// A pattern's cell registration.
     pub pattern_phase: PatternPhase,
+    /// What a pattern fill that states no foreground or background colour is.
+    pub unstated_pattern_colours: UnstatedPatternColours,
     /// How far inside its text rectangle a shape lays its text, as a fraction of its
     /// outline's width.
     pub text_outline_inset: f64,
@@ -117,6 +120,7 @@ pub const POWERPOINT: DrawingRules = DrawingRules {
     arrowhead_markers: true,
     default_join: None,
     pattern_phase: PatternPhase::Shape,
+    unstated_pattern_colours: UnstatedPatternColours::BlackOnWhite,
     text_outline_inset: 0.0,
     custom_path_strokes: CustomPathStrokes::Scaled,
     text_size_grid: None,
@@ -138,6 +142,7 @@ pub const WORD: DrawingRules = DrawingRules {
     arrowhead_markers: false,
     default_join: Some("round"),
     pattern_phase: PatternPhase::Page,
+    unstated_pattern_colours: UnstatedPatternColours::NotStated,
     text_outline_inset: 0.5,
     custom_path_strokes: CustomPathStrokes::Stated,
     text_size_grid: Some(300),
