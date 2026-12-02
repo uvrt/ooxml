@@ -839,12 +839,13 @@ def main(argv: list[str] | None = None) -> int:
     b.add_argument("--check", action="store_true", help="print the changes, write nothing")
     cy = sub.add_parser("cycle", help="record, bless, commit and confirm on HEAD's full sha (tools/gates_cycle.py)")
     cy.add_argument("--source", required=True, help="the source of the changed answers (as bless --source)")
-    cy.add_argument("--gates", default="fixtures,corpus,reads,seeds",
-                    help="the confirming gate's gates; the recording runs those of them that record")
+    cy.add_argument("--gates", default="fixtures,corpus,reads,seeds,bench",
+                    help="the confirming gate's gates (default: gates.yml's, seeds and bench included); "
+                    "the recording runs those of them that record")
     cy.add_argument("--modes", default="all")
     cy.add_argument("--fixtures", default="all")
     cy.add_argument("--tools", default="", help="a scoped gate's tools (gates.yml's tools)")
-    cy.add_argument("--timeout", type=float, default=3600, help="seconds to wait for the recording run")
+    cy.add_argument("--timeout", type=float, default=3600, help="seconds to wait for each run the cycle waits on")
     cy.add_argument("--trailer", action="append", default=[], help="a trailer line for the bless's commit (repeat)")
     k = sub.add_parser("cache-merge")
     k.add_argument("store")
