@@ -1,0 +1,59 @@
+//! Owns: what a workbook's tool is handed ([`BookCall`]: the workbook at the version the call
+//! reads, the name the call gives it, the tool and its arguments as the host took them), the
+//! format's types ([`Sheets`]), and the refusal of a tool or form not ported yet
+//! ([`not_supported`], decision D1's shape).
+//!
+//! Must not: change the workbook.
+
+use ooxml_sheets::Workbook;
+use ooxml_tools::{FormatTypes, ToolError, WayOut};
+use serde_json::{Map, Value};
+
+/// The tools a workbook is served by today, besides the session's history (`undo`): what a
+/// not-supported refusal names as the way out.
+pub const SERVED: [&str; 4] = ["open_document", "close_document", "read_blob", "undo"];
+
+/// The workbook format's types: a tool reads, and edits through, one [`BookCall`].
+#[derive(Debug, Clone, Copy)]
+pub struct Sheets;
+
+impl FormatTypes for Sheets {
+    type Version<'a> = BookCall<'a>;
+    type Editing<'a> = BookCall<'a>;
+    type Tracked = ();
+}
+
+/// One call on a workbook, as its handler is handed it.
+#[derive(Debug, Clone, Copy)]
+pub struct BookCall<'a> {
+    /// The workbook at the version the call reads.
+    pub book: &'a Workbook,
+    /// The name the call gives the workbook (its reply names it so).
+    pub doc: &'a str,
+    /// The tool called.
+    pub tool: &'a str,
+    /// Its arguments, as the host took them.
+    pub arguments: &'a Map<String, Value>,
+}
+
+/// The refusal of `call` as not supported yet: the tool, with its action where it has one
+/// (`xlsx_manage_sheets rename`), as the form; the tools a workbook is served by as the way
+/// out. Nothing was changed.
+#[must_use]
+pub fn not_supported(call: &BookCall<'_>) -> ToolError {
+    let form = match call.arguments.get("action").and_then(Value::as_str) {
+        Some(action) => format!("{} {action}", call.tool),
+        None => call.tool.to_owned(),
+    };
+    refusal(&format!("{form} on a workbook"))
+}
+
+/// The not-supported refusal of `form`, with the tools a workbook is served by as the way out.
+#[must_use]
+pub fn refusal(form: &str) -> ToolError {
+    let way_out = WayOut::names(SERVED).unwrap_or_else(|| WayOut::one(Value::from(SERVED[0])));
+    ToolError::not_supported(form, way_out)
+}
+
+#[cfg(test)]
+mod tests;

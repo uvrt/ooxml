@@ -1,0 +1,103 @@
+//! Owns: [`Book`], a workbook as the shared store keeps it: one version's package and the
+//! workbook read from it (E1's [`Workbook`]), changed part by part as a package is
+//! ([`PartChange`]), keyed by part name.
+//!
+//! Must not: write a cell (the ports' changes are parts until E5).
+
+use ooxml_opc::{OpcError, Package};
+use ooxml_session::{PackageDoc, PartChange};
+use ooxml_sheets::{SheetsError, Workbook};
+use ooxml_store::{DocModel, KeySet, Store};
+use std::sync::Arc;
+
+/// A workbook at one version.
+#[derive(Debug, Clone)]
+pub struct Book {
+    /// Its package, which the changes apply to.
+    doc: PackageDoc,
+    /// The workbook read from it.
+    book: Arc<Workbook>,
+}
+
+/// Why a change could not be applied to a workbook.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum BookError {
+    /// The package refused it.
+    #[error(transparent)]
+    Package(#[from] OpcError),
+    /// The package it made is not a workbook.
+    #[error(transparent)]
+    Workbook(#[from] SheetsError),
+}
+
+impl Book {
+    /// The workbook `package` holds, as its first version, checked as xlsx-agent 0.1 checks
+    /// one ([`Workbook::from_package_checked`]).
+    ///
+    /// # Errors
+    /// [`SheetsError::Refused`] for a package that is not an Excel workbook (a `.xlsb`'s, say),
+    /// or a part's error.
+    pub fn new(package: Package) -> Result<Book, SheetsError> {
+        let book = Arc::new(Workbook::from_package_checked(package.clone())?);
+        Ok(Book {
+            doc: PackageDoc::new(package),
+            book,
+        })
+    }
+
+    /// The package at this version.
+    #[must_use]
+    pub fn package(&self) -> &Package {
+        self.doc.package()
+    }
+
+    /// The workbook at this version.
+    #[must_use]
+    pub fn workbook(&self) -> &Workbook {
+        &self.book
+    }
+}
+
+impl DocModel for Book {
+    type Key = String;
+    type Change = PartChange;
+    type Error = BookError;
+    type Setup = ();
+    type Delta = ();
+
+    fn delta(_: &Self, _: &Self) {}
+
+    fn apply(&mut self, change: &PartChange) -> Result<(), BookError> {
+        self.doc
+            .apply(change)
+            .map_err(|ooxml_session::ModelError::Package(e)| e)?;
+        // E5 replaces this with change-level updates: the workbook is read again from the
+        // changed package (about 1.3 ms on the largest measured workbook), its memos lost.
+        self.book = Arc::new(Workbook::from_package(self.doc.package().clone())?);
+        Ok(())
+    }
+
+    fn inverse(&self, change: &PartChange) -> Result<PartChange, BookError> {
+        self.doc
+            .inverse(change)
+            .map_err(|ooxml_session::ModelError::Package(e)| BookError::Package(e))
+    }
+
+    fn agrees(&self, other: &Self, keys: &KeySet<String>) -> bool {
+        self.doc.agrees(&other.doc, keys)
+    }
+
+    fn written(change: &PartChange, into: &mut KeySet<String>) {
+        PackageDoc::written(change, into);
+    }
+}
+
+impl ooxml_session::Holds<Book> for Store<Book> {
+    fn store(&self) -> &Store<Book> {
+        self
+    }
+
+    fn package(doc: &Book) -> &Package {
+        doc.package()
+    }
+}

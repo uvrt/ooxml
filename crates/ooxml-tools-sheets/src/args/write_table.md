@@ -1,0 +1,1 @@
+Write headers and rows from a first cell (Stock!B2), or append rows to a table (t:Orders: it grows, calculated columns and totals follow). One step; refused over non-empty cells (unless overwrite), merges or tables. Returns the range written.
