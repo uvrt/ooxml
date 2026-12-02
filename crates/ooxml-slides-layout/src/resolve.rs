@@ -347,6 +347,11 @@ impl<'d> SheetContext<'d> {
         &self.colours
     }
 
+    /// The sheet's own shape tree.
+    pub(crate) fn own_shapes(&self) -> &[Node] {
+        self.own.shapes()
+    }
+
     /// The member at index `path` of the sheet's shape tree resolved, hidden or not, as it
     /// is resolved where it shows; `None` where the path leads to nothing.
     #[must_use]
