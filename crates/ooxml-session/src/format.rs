@@ -99,6 +99,14 @@ pub trait Format: Send + Sync + 'static {
     /// blob finds its format so).
     fn detect(&self, bytes: &[u8], name: &str) -> bool;
 
+    /// What this format says of `bytes` named `name` that are of its kind but that it will
+    /// not open, before they are unpacked (an `.xls` workbook): the refusal's words, which
+    /// `open_document` gives; `None` (the default) for anything else.
+    fn refused(&self, bytes: &[u8], name: &str) -> Option<String> {
+        let _ = (bytes, name);
+        None
+    }
+
     /// Whether its documents give a check of numbers their texts
     /// ([`FormatDoc::number_texts`]); a refusal of one that gives none names those that do.
     fn gives_number_texts(&self) -> bool {

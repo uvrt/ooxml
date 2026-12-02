@@ -174,6 +174,16 @@ impl Field {
         self
     }
 
+    /// The description of an array's items (an item object that says what it is).
+    #[must_use]
+    pub fn items_describe(mut self, text: &str) -> Self {
+        match &mut self.property.schema.kind {
+            Kind::Array(node) => node.items.description = Some(text.to_owned()),
+            _ => self.misfit("items_describe"),
+        }
+        self
+    }
+
     /// An argument name read as this one.
     #[must_use]
     pub fn alias(mut self, alias: &str) -> Self {

@@ -1,0 +1,11 @@
+//! A workbook through a session end to end: every workbook xlsx-agent 0.1.43's frozen streams
+//! opened, opened again here, summarised as 0.1 summarised it, saved byte for byte and closed;
+//! the files 0.1 refused, refused in its words; every tool refused not supported with nothing
+//! changed, undo of nothing; a workbook with declared tables, and a workbook's source, refused
+//! not supported.
+// Tests may unwrap, panic and index (docs/architecture/README.md, section 2.5).
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
+
+mod book;
+mod common;
+mod frozen;

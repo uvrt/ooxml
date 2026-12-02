@@ -1,0 +1,1 @@
+Figures computed here, never by you, from a table's or dataset's rows. min/max of dates are dates; first/last by row order. Kept as dataset d:<id> (xlsx_read reads it; derive from it again); every value lists its source cells; cells left out are counted by reason. where/join/fill without group_by, measures, bins, pivot: the rows (sort, top apply; a count: measures [{fn: count}]).

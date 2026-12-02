@@ -1,0 +1,1 @@
+Check a workbook against a schema: required sheets and tables, key, and per column type, required, unique, min/max, step, enum, the column's drop-down list, pattern. Problems by code and address, never cell text; counts always; paged.

@@ -23,7 +23,8 @@ pub fn tool_specs(py: Python<'_>, kind: &str, assets: bool) -> PyResult<String> 
     Ok(py.detach(|| {
         let exports = match kind {
             DocKind::Pptx => ooxml_session_slides::exports(assets),
-            _ => ooxml_session_word::exports(kind, assets),
+            DocKind::Xlsx => ooxml_session_sheets::exports(),
+            DocKind::Docx => ooxml_session_word::exports(kind, assets),
         };
         compact(&Value::Array(exports))
     }))

@@ -47,6 +47,7 @@ fn refused(error: &ooxml_host::OpenRefused) -> PyErr {
         ooxml_host::OpenRefused::Limit(_) => "limit",
         ooxml_host::OpenRefused::Unreadable(_) => "unreadable",
         ooxml_host::OpenRefused::State(_) => "state",
+        ooxml_host::OpenRefused::Tool(_) => "refused",
     };
     OpenRefused::new_err((error.to_string(), why))
 }

@@ -21,7 +21,7 @@ mod tables;
 
 pub use calc::{Cache, Calculation, StaleReason};
 pub use names::{DefinedName, NotARange};
-pub use package::{refusal, Refusal};
+pub use package::{refusal, refused_words, Refusal};
 pub use sheets::SheetEntry;
 pub use strings::{decode_xstring, item_text, SharedStrings};
 pub use styles::{builtin_format, classify_format, format_language, FormatKind, NumberFormat, Styles};
@@ -42,6 +42,17 @@ const REL_OFFICE_DOCUMENT_STRICT: &str = "http://purl.oclc.org/ooxml/officeDocum
 const REL_SHARED_STRINGS: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/sharedStrings";
 
 type Once<T> = OnceLock<Result<T, SheetsError>>;
+
+/// The package's main part: the target of its `officeDocument` relationship.
+fn main_part(package: &Package) -> Result<Option<String>, SheetsError> {
+    let rels = package.relationships("")?;
+    let part = rels
+        .targets_of_type(REL_OFFICE_DOCUMENT)
+        .chain(rels.targets_of_type(REL_OFFICE_DOCUMENT_STRICT))
+        .next()
+        .map(str::to_owned);
+    Ok(part)
+}
 
 /// A workbook, opened for reading. Cheap to share: one package version, its main part's
 /// tree, and what was read of it once.
@@ -90,14 +101,27 @@ impl Workbook {
             ooxml_opc::OpcError::Zip(ooxml_zip::ZipError::Limit { .. }) => SheetsError::Refused(Refusal::Limit),
             _ => SheetsError::Refused(Refusal::Damaged),
         })?;
-        let workbook = Workbook::from_package(package).map_err(|error| match error {
-            SheetsError::NotAWorkbook => SheetsError::Refused(Refusal::NotAWorkbook),
-            other => other,
-        })?;
-        if let Some(refused) = package::kind_refusal(&workbook.package, &workbook.part) {
+        Workbook::from_package_checked(package)
+    }
+
+    /// The workbook a package holds, checked as xlsx-agent 0.1 checks an unpacked file
+    /// before reading it: a main part, declaring an Excel kind ([`SheetsError::Refused`],
+    /// with 0.1's code: `not_a_workbook`, `xlsb`), then read as [`Workbook::from_package`]
+    /// reads it.
+    ///
+    /// # Errors
+    /// [`SheetsError::Refused`], or the package's or a part's XML error.
+    pub fn from_package_checked(package: Package) -> Result<Workbook, SheetsError> {
+        let part = main_part(&package)?
+            .filter(|part| package.has_part(part))
+            .ok_or(SheetsError::Refused(Refusal::NotAWorkbook))?;
+        if let Some(refused) = package::kind_refusal(&package, &part) {
             return Err(SheetsError::Refused(refused));
         }
-        Ok(workbook)
+        Workbook::from_package(package).map_err(|error| match error {
+            SheetsError::NotAWorkbook => SheetsError::Refused(Refusal::NotAWorkbook),
+            other => other,
+        })
     }
 
     /// The workbook a package holds: its main part (the package's `officeDocument`
@@ -106,13 +130,7 @@ impl Workbook {
     /// # Errors
     /// [`SheetsError::NotAWorkbook`] without a main part, or its XML's error.
     pub fn from_package(package: Package) -> Result<Workbook, SheetsError> {
-        let rels = package.relationships("")?;
-        let part = rels
-            .targets_of_type(REL_OFFICE_DOCUMENT)
-            .chain(rels.targets_of_type(REL_OFFICE_DOCUMENT_STRICT))
-            .next()
-            .map(str::to_owned)
-            .ok_or(SheetsError::NotAWorkbook)?;
+        let part = main_part(&package)?.ok_or(SheetsError::NotAWorkbook)?;
         let tree = package.tree(&part)?.ok_or(SheetsError::NotAWorkbook)?;
         let sheets = sheets::read_sheets(&package, &part, tree.root())?;
         let calculation = Calculation::read(tree.root());
@@ -129,6 +147,13 @@ impl Workbook {
             names: OnceLock::new(),
             tables: OnceLock::new(),
         })
+    }
+
+    /// The Excel kind its main part declares (`xlsx`, `xlsm`, `xltx`, `xltm`); `None` for a
+    /// package of no Excel kind (one [`Workbook::open_checked`] refuses).
+    #[must_use]
+    pub fn kind(&self) -> Option<&'static str> {
+        package::kind_of(&self.package, &self.part)
     }
 
     /// The package.
