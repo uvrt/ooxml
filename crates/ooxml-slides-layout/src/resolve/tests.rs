@@ -52,11 +52,18 @@ fn a_slide_member_by_address_is_the_member_the_slide_shows() {
 fn a_hidden_member_resolves_by_address_only() {
     let deck = deck(
         FIXTURE,
-        Some(("ppt/slides/slide1.xml", r#"name="Contract shape""#, r#"name="Contract shape" hidden="1""#)),
+        Some((
+            "ppt/slides/slide1.xml",
+            r#"name="Contract shape""#,
+            r#"name="Contract shape" hidden="1""#,
+        )),
     );
     let entry = &deck.slides()[0];
     let slide = resolve_slide(&deck, entry).unwrap().unwrap();
-    assert!(slide.elements.iter().all(|e| e.info.name.as_deref() != Some("Contract shape")));
+    assert!(slide
+        .elements
+        .iter()
+        .all(|e| e.info.name.as_deref() != Some("Contract shape")));
     let hidden = resolve_shape(&deck, &entry.part, &[1]).unwrap().unwrap();
     assert_eq!(hidden.info.name.as_deref(), Some("Contract shape"));
     assert!(hidden.info.hidden);
@@ -108,7 +115,11 @@ fn an_unmatched_placeholder_takes_its_text_from_the_master_placeholder_of_its_ty
     let deck = edited(
         SAMPLE,
         &[
-            ("ppt/slides/slide1.xml", r#"<p:ph type="subTitle" idx="1"/>"#, r#"<p:ph type="subTitle" idx="4294967295"/>"#),
+            (
+                "ppt/slides/slide1.xml",
+                r#"<p:ph type="subTitle" idx="1"/>"#,
+                r#"<p:ph type="subTitle" idx="4294967295"/>"#,
+            ),
             (
                 "ppt/slideMasters/slideMaster1.xml",
                 r#"<a:lstStyle/><a:p><a:pPr lvl="0"/>"#,
