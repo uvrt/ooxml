@@ -1,0 +1,113 @@
+{
+ "_about": "Excel for Mac opening workbooks the Rust writer (ooxml-sheets' WorkbookWriter) edited with xlsx_edits_diff.py's edits, and saving them again (Session.resave): 'ok' is no repair prompt. Regenerate with python crates/ooxml-oracle/excel/probes/written_workbooks_probe.py.",
+ "case 1": {
+  "edits": [
+   "full_calc",
+   "release",
+   "set_style",
+   "write"
+  ],
+  "outcome": "ok"
+ },
+ "case 205": {
+  "edits": [
+   "full_calc",
+   "release",
+   "set_style",
+   "write"
+  ],
+  "outcome": "ok"
+ },
+ "case 2": {
+  "edits": [
+   "full_calc",
+   "set_style",
+   "write"
+  ],
+  "outcome": "ok"
+ },
+ "case 0": {
+  "edits": [
+   "full_calc",
+   "set_style",
+   "write"
+  ],
+  "outcome": "ok"
+ },
+ "case 10": {
+  "edits": [
+   "full_calc",
+   "set_style",
+   "write"
+  ],
+  "outcome": "ok"
+ },
+ "case 20": {
+  "edits": [
+   "full_calc",
+   "set_style",
+   "write"
+  ],
+  "outcome": "repair",
+  "detail": "Excel showed its repair prompt (an untitled window of a dialog's size, seen through the window server): the screen is locked, so it could not be read or answered, and Excel was quit",
+  "note": "the formulas written into D4 and E5 land inside an array formula's block (D2:E5): writing one cell of a block is a repair; ooxml-edit writes it the same, byte for byte, and xlsx-agent 0.1's set_cells refuses it (array_formula), the guard E5 ports"
+ },
+ "case 30": {
+  "edits": [
+   "full_calc",
+   "set_style",
+   "write"
+  ],
+  "outcome": "ok"
+ },
+ "case 40": {
+  "edits": [
+   "full_calc",
+   "set_style",
+   "write"
+  ],
+  "outcome": "ok"
+ },
+ "case 60": {
+  "edits": [
+   "full_calc",
+   "set_style",
+   "write"
+  ],
+  "outcome": "ok"
+ },
+ "case 80": {
+  "edits": [
+   "full_calc",
+   "set_style",
+   "write"
+  ],
+  "outcome": "repair",
+  "detail": "Excel showed its repair prompt (an untitled window of a dialog's size, seen through the window server): the screen is locked, so it could not be read or answered, and Excel was quit",
+  "note": "the workbook as given is already a repair in Excel (resaved unedited: repair)"
+ },
+ "case 100": {
+  "edits": [
+   "full_calc",
+   "set_style",
+   "write"
+  ],
+  "outcome": "ok"
+ },
+ "case 150": {
+  "edits": [
+   "full_calc",
+   "set_style",
+   "write"
+  ],
+  "outcome": "ok"
+ },
+ "case 200": {
+  "edits": [
+   "full_calc",
+   "set_style",
+   "write"
+  ],
+  "outcome": "ok"
+ }
+}
