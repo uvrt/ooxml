@@ -11,7 +11,6 @@ use crate::layout::consts::{
     RADAR_LABEL_RESERVE_LINES, RADAR_LABEL_RESERVE_PT, RADAR_VALUE_LABEL_DIGITS, TICK_MAJOR_ASCENT, TICK_MINOR_ASCENT,
 };
 use crate::layout::data::ChartData;
-use crate::layout::numbers::format_number;
 use crate::layout::paths::{rotate_past_blank, split_runs, Point};
 use crate::layout::scale::{py_max, py_min, Scale};
 use crate::layout::sources::{labels_shown, tick_marks, tick_span};
@@ -19,6 +18,7 @@ use crate::layout::text::{wrap_to_width, ChartFont};
 use crate::layout::three_d::Rect;
 use crate::model::Axis;
 use ooxml_drawingml::drawable::Fill;
+use ooxml_numfmt::format_number;
 
 impl<'a> Builder<'a> {
     /// A radar chart.

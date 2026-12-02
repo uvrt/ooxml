@@ -58,3 +58,4 @@ pub mod slides_text;
 pub mod structure_tools;
 pub mod xlsx_edits;
 pub mod xlsx_reads;
+pub mod xlsx_sources;

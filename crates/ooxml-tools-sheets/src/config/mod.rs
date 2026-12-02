@@ -18,8 +18,6 @@ pub use declare::{declarations, Declared, FieldSpec, HiddenSheets, TableSpec, Ta
 pub use policy::{policy, TableEntry, WritePolicy};
 pub use rules::{Clean, CleanOn, RedactTerms};
 
-use ooxml_base::pystr::casefold;
-use ooxml_tools::close_matches;
 use serde_json::{Map, Value};
 
 /// A configuration refused: `code` says why (`bad_declaration`, `bad_rows`, `bad_policy`...),
@@ -160,27 +158,7 @@ pub fn session_config(value: &Value) -> Result<SessionConfig, ConfigError> {
     Ok(out)
 }
 
-/// The candidates nearest `name`, matched case aside (at most five); every candidate (up to
-/// 50) when none is near (0.1's `address.nearest`).
-#[must_use]
-pub fn nearest(name: &str, candidates: &[&str]) -> Vec<String> {
-    let mut folded: Vec<(String, &str)> = Vec::new();
-    for candidate in candidates {
-        let key = casefold(candidate);
-        if !folded.iter().any(|(k, _)| *k == key) {
-            folded.push((key, candidate));
-        }
-    }
-    let keys: Vec<&str> = folded.iter().map(|(k, _)| k.as_str()).collect();
-    let close = close_matches(&casefold(name), &keys, 5, 0.5);
-    if close.is_empty() {
-        return candidates.iter().take(50).map(|c| (*c).to_owned()).collect();
-    }
-    close
-        .iter()
-        .filter_map(|m| folded.iter().find(|(k, _)| k == m).map(|(_, c)| (*c).to_owned()))
-        .collect()
-}
+pub use ooxml_sheets::address::nearest;
 
 /// Python's `str.isspace` for one character.
 pub(crate) fn is_space(c: char) -> bool {

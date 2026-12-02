@@ -335,5 +335,46 @@
   "changed": [
    "xl/worksheets/sheet1.xml: <v>999</v>|<v>777</v> -> "
   ]
+ },
+ "excel_manual_older_engine": {
+  "calcPr": "as Excel saved it",
+  "values written": true,
+  "outcome": "ok",
+  "shown": {
+   "B1": "999,0",
+   "B2": "777,0",
+   "calculation": "calculation manual"
+  },
+  "saved": {
+   "values": {
+    "B1": "20",
+    "B2": "3"
+   },
+   "calcPr": "<calcPr calcId=\"191029\" calcMode=\"manual\"/>"
+  },
+  "changed": [
+   "xl/workbook.xml: <calcPr  -> <calcPr calcMode=\"manual\" ",
+   "xl/workbook.xml: calcId=\"\\d+\" -> calcId=\"124519\""
+  ]
+ },
+ "excel_newer_engine": {
+  "calcPr": "as Excel saved it",
+  "values written": true,
+  "outcome": "ok",
+  "shown": {
+   "B1": "999,0",
+   "B2": "777,0",
+   "calculation": "calculation automatic"
+  },
+  "saved": {
+   "values": {
+    "B1": "999",
+    "B2": "777"
+   },
+   "calcPr": "<calcPr calcId=\"999999\"/>"
+  },
+  "changed": [
+   "xl/workbook.xml: calcId=\"\\d+\" -> calcId=\"999999\""
+  ]
  }
 }

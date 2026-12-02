@@ -56,6 +56,16 @@ pub trait SourceHost {
     /// takes no such address.
     fn resolve(&self, doc: &str, address: &str) -> Result<Dataset, ToolError>;
 
+    /// [`SourceHost::resolve`] with at most `max_cells` values, refused in the format's own
+    /// words where it has them (`FormatDoc::source_within`); by default `resolve`.
+    ///
+    /// # Errors
+    /// As [`SourceHost::resolve`], and the format's refusal of more than `max_cells` values.
+    fn resolve_within(&self, doc: &str, address: &str, max_cells: usize) -> Result<Dataset, ToolError> {
+        let _ = max_cells;
+        self.resolve(doc, address)
+    }
+
     /// The addresses of the rows `doc` holds (its format's `value_sources`); `None` when its
     /// format says none, or the document cannot be read now.
     fn value_sources(&self, doc: &str) -> Option<Vec<String>> {
@@ -155,6 +165,18 @@ impl SourceHost for FormatSources<'_> {
         };
         let kind = open.format.kind();
         let found = open.at.as_ref().and_then(|at| open.doc.source(at, address));
+        found.unwrap_or_else(|| Err(no_source(kind, address, &self.retry)))
+    }
+
+    fn resolve_within(&self, doc: &str, address: &str, max_cells: usize) -> Result<Dataset, ToolError> {
+        let Some(open) = self.open(doc) else {
+            return self.resolve(doc, address);
+        };
+        let kind = open.format.kind();
+        let found = open
+            .at
+            .as_ref()
+            .and_then(|at| open.doc.source_within(at, address, max_cells));
         found.unwrap_or_else(|| Err(no_source(kind, address, &self.retry)))
     }
 
@@ -301,7 +323,8 @@ pub fn resolving(
     let (handle, address) = qualify(&named, &documents, taken, None, retry).ok()?;
     if let Err(error) = host.resolve(&handle, &address) {
         // (too many values: there, but too big; not supported yet: there, its rows served once
-        // ported -- a workbook's table until X1, workbook-sources-wait-for-x1-2026-12-02)
+        // ported -- a workbook's defined name or region until E2,
+        // workbook-regions-wait-for-e2-2026-12-02)
         if error.code() != ErrorCode::Failure(Failure::Limit) && error.not_supported_form().is_none() {
             return None;
         }
@@ -809,11 +832,11 @@ impl CallSources<'_> {
             )
             .at(place));
         };
+        let max = self.store.limits.max_cells;
         let dataset = self
             .host
-            .resolve(&doc, &address)
+            .resolve_within(&doc, &address, max)
             .map_err(|error| self.refine(error, value, Some(place), Some(&doc), fact))?;
-        let max = self.store.limits.max_cells;
         if dataset.cells() > max {
             return Err(ToolError::failure(
                 Failure::Limit,

@@ -21,8 +21,8 @@ Runs docx-agent and the Rust core on the same documents and compares, field by f
 
 Every difference is printed with its JSON path; the exit status is 1 when there is any.
 
-    python crates/ooxml-oracle/python/word_reads_diff.py ids --rust target/release/word-ids a.docx --tree DIR
-    python crates/ooxml-oracle/python/word_reads_diff.py read --rust target/release/word-reads --tree DIR
+    python crates/ooxml-oracle/python/word_reads_diff.py ids --rust "target/release/ooxml-oracle word-ids" a.docx --tree DIR
+    python crates/ooxml-oracle/python/word_reads_diff.py read --rust "target/release/ooxml-oracle word-reads" --tree DIR
 
 Python's behaviour is not changed: this only calls docx-agent's public and documented
 internal reading functions.
@@ -228,7 +228,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("what", choices=["ids", "describe", "read", "ranges", "inspect", "find", "batch", "check",
                                            "facts", "laid"])
-    parser.add_argument("--rust", required=True, help="the word-ids or word-reads binary")
+    parser.add_argument("--rust", required=True, help="the oracle command: the ooxml-oracle binary and word-ids or word-reads, in one argument")
     parser.add_argument("--tree", action="append", help="every .docx below this folder")
     parser.add_argument("--results", help="also write the cases with differences here (JSON lines)")
     parser.add_argument("--record", help="record the cases and the Rust answers for goldens here (goldens.py)")

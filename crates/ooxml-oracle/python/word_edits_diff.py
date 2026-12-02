@@ -18,7 +18,7 @@ untracked and tracked, each case on the document as opened, and compares:
 
 Every difference is printed with its JSON path; the exit status is 1 when there is any.
 
-    python crates/ooxml-oracle/python/word_edits_diff.py --rust target/release/word-edits --tree DIR
+    python crates/ooxml-oracle/python/word_edits_diff.py --rust "target/release/ooxml-oracle word-edits" --tree DIR
 
 Python's behaviour is not changed: this calls docx-agent's public and documented internal
 functions only.
@@ -404,7 +404,7 @@ def _cells_cases(document) -> list[dict]:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("--rust", required=True, help="the word-edits binary")
+    parser.add_argument("--rust", required=True, help="the oracle command: the ooxml-oracle binary and word-edits, in one argument")
     parser.add_argument("--tree", action="append", help="every .docx below this folder")
     parser.add_argument("--limit", type=int, default=0, help="at most this many cases per document")
     parser.add_argument("--ops", action="store_true", help="insert_text, delete_text and replace too")

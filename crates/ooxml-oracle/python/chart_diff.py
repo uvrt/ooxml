@@ -8,7 +8,7 @@ binary writes (``crates/ooxml-oracle/src/chart/``), runs the binary on the same 
 compares the two field by field. Every difference is printed with its JSON path; the exit
 status is 1 when there is any.
 
-    python crates/ooxml-oracle/python/chart_diff.py --rust target/release/chart-model a.pptx b.xml
+    python crates/ooxml-oracle/python/chart_diff.py --rust "target/release/ooxml-oracle chart-model" a.pptx b.xml
     python crates/ooxml-oracle/python/chart_diff.py --rust ... --tree DIR   # every package and chart XML below DIR
     python crates/ooxml-oracle/python/chart_diff.py --rust ... --layout --tree DIR   # each chart laid out
     python crates/ooxml-oracle/python/chart_diff.py --freeze crates/ooxml-oracle/tests/data/chart-layout.json.gz
@@ -248,7 +248,7 @@ def freeze(out: Path) -> int:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("--rust", help="the chart-model binary")
+    parser.add_argument("--rust", help="the oracle command: the ooxml-oracle binary and chart-model, in one argument")
     parser.add_argument("--freeze", help="write the repository's layout cases and Python's answers here")
     parser.add_argument("--tree", action="append", default=[], help="every package and chart XML below this folder")
     parser.add_argument("--json", help="write the per-file counts here")

@@ -22,7 +22,7 @@ use ooxml_drawingml::layout::{lay_out, LineContent, TextLayout};
 use ooxml_drawingml::source::{Geometry, GeometrySpec};
 use ooxml_render::element::{folded, group_scale, is_uniform};
 use ooxml_render::geometry::TextGeometry;
-use ooxml_render::text::text_frame;
+use ooxml_render::text::text_frame_at;
 use ooxml_render::{DrawingRules, POWERPOINT};
 use ooxml_slides::{Deck, SlideEntry};
 use ooxml_text::DrawingMeasure;
@@ -98,8 +98,13 @@ pub struct TextFit {
     pub layer: Layer,
     /// Its shape's index path in its part's tree.
     pub path: Vec<usize>,
-    /// The frame it is laid out in, EMU.
+    /// The frame it is laid out in, EMU: its geometry's text rectangle in the shape's frame
+    /// at its groups' scale.
     pub frame: Transform,
+    /// The shape's frame at its groups' scale, EMU (width, height): what `frame` is cut from.
+    pub outer: (f64, f64),
+    /// Where `frame`'s top-left corner sits in the shape's frame at its groups' scale, EMU.
+    pub area_offset: (f64, f64),
     /// The layout.
     pub layout: TextLayout<'static>,
 }
@@ -293,7 +298,7 @@ impl Walk<'_, '_> {
             (Geometry::Custom(_), None) => None,
         };
         let outline = look.outline.as_ref().map_or(0.0, |o| o.width);
-        let frame = text_frame(transform, scale, geometry, outline, &self.rules);
+        let (frame, area_offset) = text_frame_at(transform, scale, geometry, outline, &self.rules);
         let text = self.fitting.drawable(body, element.layer);
         let laid = lay_out(&text, &frame, self.rules.layout(), self.fitting.measure);
         if laid.columns.is_empty() {
@@ -309,6 +314,12 @@ impl Walk<'_, '_> {
             layer: element.layer,
             path: element.path.clone(),
             frame,
+            outer: if scale.0 == 0.0 || scale.1 == 0.0 {
+                (transform.extent_width, transform.extent_height)
+            } else {
+                (transform.extent_width * scale.0, transform.extent_height * scale.1)
+            },
+            area_offset,
             layout,
         });
     }

@@ -5,7 +5,8 @@
 //! ([`Book`]: ids, versions, undo and redo), saved losslessly, summarised as xlsx-agent's
 //! `open_document` summarised them, with the application's configuration -- and one open
 //! workbook as the session holds it ([`SheetsDoc`]), whose tool calls run their handlers on
-//! the workbook at the version the call reads ([`SheetsCall`]); and the definitions a session
+//! the workbook at the version the call reads ([`SheetsCall`]), and the rows its `t:`
+//! addresses name for another document's call (saved values only where Excel keeps them); and the definitions a session
 //! of workbooks serves ([`exports`]).
 //!
 //! Must not: hold a session's table of documents or dispatch a call (`ooxml-session` does),
@@ -15,10 +16,12 @@
 mod book;
 mod call;
 mod format;
+mod source;
 
 pub use book::{Book, BookError};
 pub use call::SheetsCall;
 pub use format::{SheetsDoc, SheetsFormat, TABLE_PREFIX};
+pub use source::RESAVE;
 
 use ooxml_session::{DocKind, Format, Registry};
 use std::sync::Arc;

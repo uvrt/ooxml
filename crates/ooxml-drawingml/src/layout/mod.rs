@@ -19,9 +19,9 @@ use crate::units::{emu_to_px, px_to_emu, PX_PER_PT};
 pub use bullet::AutoNumbers;
 use bullet::{bullet_size_pt, bullet_text, is_picture, Counters};
 use metrics::{
-    default_ascender_ratio, default_font_size, default_line_ratio, estimate_height, first_baseline_px, line_descent,
-    line_font_size, line_height_px, line_natural_height, paragraph_descent, paragraph_font_size,
-    paragraph_natural_height, run_properties, shrink_to_fit, spacing_px, stored_autofit, wrap_paragraph,
+    default_ascender_ratio, default_font_size, default_line_ratio, estimate_height, faces, first_baseline_px,
+    line_descent, line_font_size, line_height_px, line_natural_height, paragraph_descent, paragraph_font_size,
+    paragraph_natural_height, run_properties, shrink_to_fit, size_or, spacing_px, stored_autofit, wrap_paragraph,
 };
 use ooxml_text::{DrawSegment, DrawingMeasure};
 use std::borrow::Cow;
@@ -246,6 +246,11 @@ pub struct LaidLine {
     pub dy: Dy,
     /// Its baseline below the column's first, px.
     pub baseline: f64,
+    /// Its advance, px, without a bullet or indent: each segment's text measured whole at
+    /// its run's size (the scale applied), boldness and faces, as ooxml-common's
+    /// `MeasuredLine.width` (kerning within a segment included; the white space wrapping
+    /// trims from a line's end left out). 0 for a blank line.
+    pub width: f64,
     /// What it holds.
     pub content: LineContent,
 }
@@ -698,6 +703,16 @@ fn first_line_whitespace(paragraph: &Paragraph) -> Vec<Segment> {
     out
 }
 
+/// A line's advance, px: each segment's text measured whole at its run's size (`size *
+/// scale`, the default where it states none), as ooxml-common's `_segment_width`.
+fn line_width(paragraph: &Paragraph, segments: &[Segment], sizes: Sizes, m: &dyn DrawingMeasure) -> f64 {
+    segments
+        .iter()
+        .filter_map(|s| Some((s, &paragraph.runs.get(s.run)?.properties)))
+        .map(|(s, p)| m.width(&s.text, size_or(p, sizes.default) * sizes.scale, p.bold, faces(p)))
+        .sum()
+}
+
 fn segment_properties<'p>(
     paragraph: &'p Paragraph,
     segments: &'p [Segment],
@@ -721,14 +736,19 @@ impl Flow<'_> {
         }
     }
 
-    fn push(&mut self, paragraph: usize, place: &Place, dy: Dy, content: LineContent) {
+    fn push(&mut self, (index, paragraph): (usize, &Paragraph), place: &Place, dy: Dy, content: LineContent) {
         self.baseline += dy.value();
+        let width = match &content {
+            LineContent::Blank => 0.0,
+            LineContent::Text { segments, .. } => line_width(paragraph, segments, self.sizes, self.m),
+        };
         self.lines.push(LaidLine {
-            paragraph,
+            paragraph: index,
             x: place.x,
             anchor: place.anchor,
             dy,
             baseline: self.baseline,
+            width,
             content,
         });
         self.first_line = false;
@@ -770,7 +790,7 @@ impl Flow<'_> {
             let height = line_height_px(paragraph, natural, self.sizes.reduction);
             let descent = paragraph_descent(paragraph, self.sizes.default, self.sizes.scale, m);
             let dy = self.dy(height, descent, gap);
-            self.push(index, &place, dy, LineContent::Blank);
+            self.push((index, paragraph), &place, dy, LineContent::Blank);
         } else if self.wraps {
             self.wrapped(index, paragraph, &place, gap);
         } else {
@@ -799,7 +819,7 @@ impl Flow<'_> {
                 );
                 let descent = paragraph_descent(paragraph, sizes.default, sizes.scale, m);
                 let dy = self.dy(height, descent, line_gap);
-                self.push(index, place, dy, LineContent::Blank);
+                self.push((index, paragraph), place, dy, LineContent::Blank);
                 continue;
             }
             let natural = line_natural_height(segment_properties(paragraph, &segments), sizes.default, sizes.scale, m);
@@ -821,7 +841,7 @@ impl Flow<'_> {
                     None
                 }
             };
-            self.push(index, place, dy, LineContent::Text { segments, bullet });
+            self.push((index, paragraph), place, dy, LineContent::Text { segments, bullet });
         }
     }
 
@@ -868,7 +888,7 @@ impl Flow<'_> {
                 text: r.text.clone(),
             })
             .collect();
-        self.push(index, place, dy, LineContent::Text { segments, bullet });
+        self.push((index, paragraph), place, dy, LineContent::Text { segments, bullet });
     }
 }
 

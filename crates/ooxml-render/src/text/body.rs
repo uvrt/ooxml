@@ -72,8 +72,22 @@ pub fn text_frame(
     outline_width: f64,
     rules: &DrawingRules,
 ) -> Transform {
+    text_frame_at(transform, group_scale, geometry, outline_width, rules).0
+}
+
+/// [`text_frame`], and where its text area's top-left corner sits in the unscaled frame,
+/// EMU: the geometry's text rectangle's offset (the outline's share included), as the
+/// painter translates the text by it.
+pub fn text_frame_at(
+    transform: &Transform,
+    group_scale: (f64, f64),
+    geometry: Option<TextGeometry<'_>>,
+    outline_width: f64,
+    rules: &DrawingRules,
+) -> (Transform, (f64, f64)) {
     let (frame, _) = unscaled(transform, group_scale);
-    area(frame, geometry, outline_width, rules).0
+    let (frame, left, top) = area(frame, geometry, outline_width, rules);
+    (frame, (left, top))
 }
 
 /// A text body drawn in `transform`'s box, in `geometry`'s text rectangle where given.

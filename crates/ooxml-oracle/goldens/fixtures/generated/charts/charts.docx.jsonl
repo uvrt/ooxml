@@ -1906,27 +1906,27 @@
 {"digest":"sha256:c23a28c9fce7136adee575650f3827a0","id":"tools:d30f45064171cfcf","source":"frozen Python a512c901, unmeasured"}
 {"digest":"sha256:681249a1b8ca3ac4f789755f4637350f","id":"tools:9ea1ccd21be03a0b","source":"frozen Python a512c901, unmeasured"}
 {"digest":"sha256:fe12d8aee77577eb58c3e4ec7cdd8bb1","id":"tools:47ca2fb246677139","source":"frozen Python a512c901, unmeasured"}
-{"digest":"sha256:c099b9c18ceec365cebd29391e462a97","id":"check:3224e54d4c1c04fe","source":"frozen Python a512c901, unmeasured"}
+{"digest":"sha256:3eb033575f7dc8c5683c95ccc786ab15","id":"check:3224e54d4c1c04fe","source":"fix-team-r1: check validate always says warnings; session fixed time"}
 {"digest":"sha256:81f90e7571e323e04ec538d2b7e846fd","id":"check:b5774400ff67b03e","source":"frozen Python a512c901, unmeasured"}
-{"digest":"sha256:b8e786e5bd42c37b4abcd15d2d7143de","id":"check:688ba5a48331bdac","source":"frozen Python a512c901, unmeasured"}
+{"digest":"sha256:96dbf4069abc2adf5c5886b79d79293c","id":"check:688ba5a48331bdac","source":"fix-team-r1: check validate always says warnings; session fixed time"}
 {"digest":"sha256:1082fcf54f9965c43bca9e94042a7810","id":"check:eb41c5ec52be273f","source":"frozen Python a512c901, unmeasured"}
-{"digest":"sha256:1787a0a0e07ecd5976c7c9e6dc7e0eef","id":"check:1c4b9008881f3572","source":"frozen Python a512c901, unmeasured"}
+{"digest":"sha256:877dafee5de57e1bc38ead7d7700bd7d","id":"check:1c4b9008881f3572","source":"fix-team-r1: check validate always says warnings; session fixed time"}
 {"digest":"sha256:969a6f8f81c55bbfafcf889fe93ebe0d","id":"check:d5fac73bb2df989d","source":"frozen Python a512c901, unmeasured"}
-{"digest":"sha256:e638788fd5f160bfd524378cf6e141d0","id":"check:87c98bf5fec99f5a","source":"frozen Python a512c901, unmeasured"}
-{"digest":"sha256:defb44c9b3b82f133349e0237965f718","id":"check:abf1e924473b5e03","source":"frozen Python a512c901, unmeasured"}
+{"digest":"sha256:32233f4a34221e353073150441ad9795","id":"check:87c98bf5fec99f5a","source":"fix-team-r1: check validate always says warnings; session fixed time"}
+{"digest":"sha256:01e3d52b30fde1521293b2d48a40d5ff","id":"check:abf1e924473b5e03","source":"fix-team-r1: check validate always says warnings; session fixed time"}
 {"digest":"sha256:9fc99fdf2148981561f168ceaa4bccf9","id":"check:e675f5705917d84b","source":"frozen Python a512c901, unmeasured"}
 {"digest":"sha256:c6679ac96d7ff6c19945cc282de6be47","id":"check:bfe99cc124fc08c8","source":"frozen Python a512c901, unmeasured"}
 {"digest":"sha256:29e414e1ddecf0957b162dde17898397","id":"check:3f649dd37edf9874","source":"frozen Python a512c901, unmeasured"}
-{"digest":"sha256:d0737f2e95db4bff1bfef5eb723e9a0a","id":"check:b52b31412d9d6e54","source":"stamp-on-open-2026-11-26 (user decision 2026-11-26; lane ph3-st1): every block has a durable id from the first read; Word keeps every id written (crates/ooxml-oracle/word/observations/paraid-durability.json#decided)"}
-{"digest":"sha256:befc220ff5dad524472491b1d59a9e95","id":"check:8129469d87a5c92a","source":"stamp-on-open-2026-11-26 (user decision 2026-11-26; lane ph3-st1): every block has a durable id from the first read; Word keeps every id written (crates/ooxml-oracle/word/observations/paraid-durability.json#decided)"}
-{"digest":"sha256:db9b6b585239d5af934555294e9960fc","id":"check:535aa9cfd2ff89f8","source":"stamp-on-open-2026-11-26 (user decision 2026-11-26; lane ph3-st1): every block has a durable id from the first read; Word keeps every id written (crates/ooxml-oracle/word/observations/paraid-durability.json#decided)"}
-{"digest":"sha256:e86e255a61e2dfaea256698809be5157","id":"check:cab8061e3144dd5a","source":"stamp-on-open-2026-11-26 (user decision 2026-11-26; lane ph3-st1): every block has a durable id from the first read; Word keeps every id written (crates/ooxml-oracle/word/observations/paraid-durability.json#decided)"}
-{"digest":"sha256:fff461e7f4dc739a4f5f9a301c37ebfb","id":"check:d12049f5ba50d2f3","source":"stamp-on-open-2026-11-26 (user decision 2026-11-26; lane ph3-st1): every block has a durable id from the first read; Word keeps every id written (crates/ooxml-oracle/word/observations/paraid-durability.json#decided)"}
-{"digest":"sha256:21a40376f8615fb2a3300d389f7e2a92","id":"check:31c84e555acddc35","source":"stamp-on-open-2026-11-26 (user decision 2026-11-26; lane ph3-st1): every block has a durable id from the first read; Word keeps every id written (crates/ooxml-oracle/word/observations/paraid-durability.json#decided)"}
-{"digest":"sha256:993ae9c793d838eb178b385293ff7069","id":"check:936f22e6d6196fea","source":"stamp-on-open-2026-11-26 (user decision 2026-11-26; lane ph3-st1): every block has a durable id from the first read; Word keeps every id written (crates/ooxml-oracle/word/observations/paraid-durability.json#decided)"}
+{"digest":"sha256:d3e52da3c578c03c738ec730d53f9e48","id":"check:b52b31412d9d6e54","source":"fix-team-r1: check validate always says warnings; session fixed time"}
+{"digest":"sha256:2e7d23e6fbc0031f256bfe91c13e92c3","id":"check:8129469d87a5c92a","source":"fix-team-r1: check validate always says warnings; session fixed time"}
+{"digest":"sha256:45dee8e87d0efd697b77dd241296c9e4","id":"check:535aa9cfd2ff89f8","source":"fix-team-r1: check validate always says warnings; session fixed time"}
+{"digest":"sha256:7a6c3d00fefac10979bfc75ae18db9d0","id":"check:cab8061e3144dd5a","source":"fix-team-r1: check validate always says warnings; session fixed time"}
+{"digest":"sha256:15354fc507f075edec6c710d84c4c21d","id":"check:d12049f5ba50d2f3","source":"fix-team-r1: check validate always says warnings; session fixed time"}
+{"digest":"sha256:b902ee5d2e55415cc138fb0422635051","id":"check:31c84e555acddc35","source":"fix-team-r1: check validate always says warnings; session fixed time"}
+{"digest":"sha256:5869786151ec0db6e1f55174a3bda5f8","id":"check:936f22e6d6196fea","source":"fix-team-r1: check validate always says warnings; session fixed time"}
 {"digest":"sha256:287671bceb80dac472813259cc764338","id":"check:40303c75deabb04c","source":"stamp-on-open-2026-11-26 (user decision 2026-11-26; lane ph3-st1): every block has a durable id from the first read; Word keeps every id written (crates/ooxml-oracle/word/observations/paraid-durability.json#decided)"}
 {"digest":"sha256:388ec46617f217904d676395a90b481a","id":"check:33f7c0ab8e1a979e","source":"stamp-on-open-2026-11-26 (user decision 2026-11-26; lane ph3-st1): every block has a durable id from the first read; Word keeps every id written (crates/ooxml-oracle/word/observations/paraid-durability.json#decided)"}
-{"digest":"sha256:2dabf8b64f064aeb545fac384e822a2a","id":"check:5445a270b2f926bb","source":"stamp-on-open-2026-11-26 (user decision 2026-11-26; lane ph3-st1): every block has a durable id from the first read; Word keeps every id written (crates/ooxml-oracle/word/observations/paraid-durability.json#decided)"}
+{"digest":"sha256:d5123f8123bf877aae324a3ae773bdfb","id":"check:5445a270b2f926bb","source":"fix-team-r1: check validate always says warnings; session fixed time"}
 {"digest":"sha256:c69e897e324f6c54827cb4a814f9c1bd","id":"facts:ac4a32bce1f4c209","source":"frozen Python a512c901, unmeasured"}
 {"digest":"sha256:c69e897e324f6c54827cb4a814f9c1bd","id":"facts:f8d4bdcd8b803c75","source":"frozen Python a512c901, unmeasured"}
 {"digest":"sha256:c69e897e324f6c54827cb4a814f9c1bd","id":"facts:2cda3d3a313f1b5c","source":"frozen Python a512c901, unmeasured"}

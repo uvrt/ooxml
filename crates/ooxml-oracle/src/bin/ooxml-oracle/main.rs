@@ -1,0 +1,89 @@
+//! `ooxml-oracle <command> [args...]`: the oracle's programs as one binary. Each command keeps
+//! the flags and output it had as its own binary (`word-edits`, `xlsx-reads`, ...); its module
+//! names what it does. `ooxml-oracle` alone lists the commands.
+
+use std::process::ExitCode;
+
+mod chart_model;
+mod drawing_svg;
+mod drawingml_model;
+mod faces_diff;
+mod layout_bench;
+mod markdown_tokens;
+mod metafile_bench;
+mod metafile_diff;
+mod paint_bench;
+mod raster_diff;
+mod slides_model_diff;
+mod slides_resolve_bench;
+mod slides_text_diff;
+mod word_bench;
+mod word_edits;
+mod word_edits_bench;
+mod word_ids;
+mod word_objects_bench;
+mod word_reads;
+mod word_reads_bench;
+mod word_review_bench;
+mod xlsx_edits;
+mod xlsx_reads;
+mod xlsx_sources;
+
+/// A command's entry: its arguments after the command's name, and its exit code.
+enum Entry {
+    Coded(fn(Vec<String>) -> ExitCode),
+    /// A command that exits by itself on failure.
+    Plain(fn(Vec<String>)),
+}
+
+/// Every command, by the name it is called by.
+const COMMANDS: &[(&str, Entry)] = &[
+    ("chart-model", Entry::Coded(chart_model::main)),
+    ("drawing-svg", Entry::Coded(drawing_svg::main)),
+    ("drawingml-model", Entry::Coded(drawingml_model::main)),
+    ("faces-diff", Entry::Plain(faces_diff::main)),
+    ("layout-bench", Entry::Plain(layout_bench::main)),
+    ("markdown-tokens", Entry::Coded(markdown_tokens::main)),
+    ("metafile-bench", Entry::Plain(metafile_bench::main)),
+    ("metafile-diff", Entry::Plain(metafile_diff::main)),
+    ("paint-bench", Entry::Plain(paint_bench::main)),
+    ("raster-diff", Entry::Plain(raster_diff::main)),
+    ("slides-model-diff", Entry::Plain(slides_model_diff::main)),
+    ("slides-resolve-bench", Entry::Plain(slides_resolve_bench::main)),
+    ("slides-text-diff", Entry::Plain(slides_text_diff::main)),
+    ("word-bench", Entry::Coded(word_bench::main)),
+    ("word-edits", Entry::Coded(word_edits::main)),
+    ("word-edits-bench", Entry::Coded(word_edits_bench::main)),
+    ("word-ids", Entry::Coded(word_ids::main)),
+    ("word-objects-bench", Entry::Coded(word_objects_bench::main)),
+    ("word-reads", Entry::Coded(word_reads::main)),
+    ("word-reads-bench", Entry::Coded(word_reads_bench::main)),
+    ("word-review-bench", Entry::Coded(word_review_bench::main)),
+    ("xlsx-edits", Entry::Coded(xlsx_edits::main)),
+    ("xlsx-reads", Entry::Coded(xlsx_reads::main)),
+    ("xlsx-sources", Entry::Coded(xlsx_sources::main)),
+];
+
+fn main() -> ExitCode {
+    let mut args = std::env::args().skip(1);
+    let name = args.next();
+    let Some((_, entry)) = COMMANDS.iter().find(|(command, _)| Some(*command) == name.as_deref()) else {
+        let names: Vec<&str> = COMMANDS.iter().map(|(command, _)| *command).collect();
+        match name {
+            Some(name) => eprintln!("ooxml-oracle: no command {name}; the commands: {}", names.join(", ")),
+            None => eprintln!(
+                "usage: ooxml-oracle <command> [args...]; the commands: {}",
+                names.join(", ")
+            ),
+        }
+        return ExitCode::from(2);
+    };
+    let args: Vec<String> = args.collect();
+    match entry {
+        Entry::Coded(run) => run(args),
+        Entry::Plain(run) => {
+            run(args);
+            ExitCode::SUCCESS
+        }
+    }
+}
