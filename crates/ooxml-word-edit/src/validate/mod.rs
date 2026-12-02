@@ -168,7 +168,7 @@ impl Facts {
     #[must_use]
     pub fn new(budget: Arc<dyn CacheBudget>) -> Facts {
         Facts {
-            orders: Orders::load(),
+            orders: order::word_orders(),
             empty: Arc::new(ElementFacts::default()),
             blocks: Mutex::new(Memo::new(budget)),
         }

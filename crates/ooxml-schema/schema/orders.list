@@ -10,6 +10,8 @@
 # - `ns <prefix> <uri>`: the prefix a namespace's names are written with (the first listed);
 # - `parent <name>`: a parent whose order is generated (widening this list changes where
 #   edits put children and what validation checks: Phase 5, not now);
+# - `deck <name>`: a parent a deck's validation checks (pptx-agent 0.1's registry), generated
+#   the same way; one listed by `parent` too has the one order (`orders::checked`);
 # - `local <NAME> = <parent>...`: an order by local name for the readers that find children so
 #   (charts, DrawingML), its parents' orders joined (`orders::local::NAME`; the views' `order =
 #   NAME`); a parent here need not be a `parent` above, so Word's edits and validation do not
@@ -48,6 +50,14 @@ ns dgm http://schemas.openxmlformats.org/drawingml/2006/diagram
 ns dsp http://schemas.microsoft.com/office/drawing/2008/diagram
 ns x http://schemas.openxmlformats.org/spreadsheetml/2006/main
 ns p http://schemas.openxmlformats.org/presentationml/2006/main
+ns a14 http://schemas.microsoft.com/office/drawing/2010/main
+ns a16 http://schemas.microsoft.com/office/drawing/2014/main
+ns p14 http://schemas.microsoft.com/office/powerpoint/2010/main
+ns p15 http://schemas.microsoft.com/office/powerpoint/2012/main
+ns pa https://github.com/uvrt/pptx-agent/2026/ids
+ns p188 http://schemas.microsoft.com/office/powerpoint/2018/8/main
+ns pc http://schemas.microsoft.com/office/powerpoint/2013/main/command
+ns ac http://schemas.microsoft.com/office/drawing/2013/main/command
 
 parent w:body
 parent w:p
@@ -204,3 +214,99 @@ cause frozen Python, unmeasured: dsp: is Microsoft's diagram drawing ([MS-ODRAWX
 overlay dsp:txBody = a:bodyPr | a:lstStyle | a:p
 cause frozen Python, unmeasured: Office's mc:AlternateContent (holding c14:style) goes after c:roundedCorners, as ooxml-edit's charts/create.py writes it; markup compatibility (ECMA-376 Part 3) is not in CT_ChartSpace
 overlay c:chartSpace = c:date1904 | c:lang | c:roundedCorners | mc:AlternateContent | c:style | c:clrMapOvr | c:pivotSource | c:protection | c:chart | c:spPr | c:txPr | c:externalData | c:printSettings | c:userShapes | c:extLst
+
+# A deck's validation (pptx-agent 0.1's registry: ooxml-slides' validate): the parents it checks.
+deck a:r
+deck a:fld
+deck a:br
+deck a:p
+deck c:chart
+deck c:title
+deck c:legend
+deck c:catAx
+deck c:valAx
+deck c:dateAx
+deck c:serAx
+deck c:ser
+deck c:barChart
+deck c:dLbls
+deck c:strRef
+deck c:numRef
+deck c:multiLvlStrRef
+deck c:strCache
+deck c:strLit
+deck c:numCache
+deck c:numLit
+deck c:multiLvlStrCache
+deck c:lvl
+deck c:rich
+deck c:tx
+deck c:scaling
+deck c:dPt
+deck c:dLbl
+deck c:marker
+deck c:lineChart
+deck c:radarChart
+deck c:scatterChart
+deck c:bubbleChart
+deck c:plotArea
+deck c:spPr
+deck dgm:pt
+deck dgm:t
+deck dsp:txBody
+deck dgm:dataModel
+deck a:xfrm
+deck p:spPr
+deck a:spPr
+deck p:nvSpPr
+deck p:nvPicPr
+deck p:nvCxnSpPr
+deck p:nvGrpSpPr
+deck p:nvGraphicFramePr
+deck p:nvPr
+deck p:custDataLst
+deck p:cNvCxnSpPr
+deck p:sp
+deck p:pic
+deck p:cxnSp
+deck p:grpSp
+cause frozen Python, unmeasured: mc:AlternateContent (markup compatibility, ECMA-376 Part 3) among a group's shapes is not in pml.xsd
+overlay p:grpSp = p:nvGrpSpPr | p:grpSpPr | p:sp p:grpSp p:graphicFrame p:cxnSp p:pic p:contentPart mc:AlternateContent | p:extLst
+deck p:spTree
+cause frozen Python, unmeasured: mc:AlternateContent (markup compatibility, ECMA-376 Part 3) among a shape tree's shapes is not in pml.xsd
+overlay p:spTree = p:nvGrpSpPr | p:grpSpPr | p:sp p:grpSp p:graphicFrame p:cxnSp p:pic p:contentPart mc:AlternateContent | p:extLst
+deck p:graphicFrame
+deck p:grpSpPr
+deck a:cNvPr
+deck p:cNvPr
+deck a:bodyPr
+deck a:rPr
+deck a:defRPr
+deck a:endParaRPr
+deck a:pPr
+deck p:txBody
+deck a:txBody
+deck a:ln
+deck a:lnL
+deck a:lnR
+deck a:lnT
+deck a:lnB
+deck a:lnTlToBr
+deck a:lnBlToTr
+deck a:gradFill
+deck a:blipFill
+deck p:blipFill
+deck a:tbl
+deck a:tblPr
+deck a:tr
+deck a:tc
+deck p:presentation
+deck p:sldIdLst
+cause frozen Python, unmeasured: 0.1 ranks a p:extLst after the slide ids; pml.xsd's CT_SlideIdList has none
+overlay p:sldIdLst = p:sldId | p:extLst
+deck p14:section
+cause frozen Python, unmeasured: p14:section is a Microsoft extension ([MS-PPTX] sections), not in ECMA-376
+overlay p14:section = p14:sldIdLst | p14:extLst
+deck p:sld
+deck p:cSld
+deck a:tcPr

@@ -27,6 +27,7 @@ mod ledger;
 pub mod model;
 mod models;
 mod templates;
+pub mod validate;
 
 pub use deck::{is_deck, Deck, PartKind, SlideEntry, SlidesError, EMU_PER_POINT};
 pub use ids::{ShapeId, ShapeIndex, Sheet};

@@ -38,9 +38,18 @@ pub const NAMESPACES: &[(&str, &str)] = &[
     ("dsp", "http://schemas.microsoft.com/office/drawing/2008/diagram"),
     ("x", "http://schemas.openxmlformats.org/spreadsheetml/2006/main"),
     ("p", "http://schemas.openxmlformats.org/presentationml/2006/main"),
+    ("a14", "http://schemas.microsoft.com/office/drawing/2010/main"),
+    ("a16", "http://schemas.microsoft.com/office/drawing/2014/main"),
+    ("p14", "http://schemas.microsoft.com/office/powerpoint/2010/main"),
+    ("p15", "http://schemas.microsoft.com/office/powerpoint/2012/main"),
+    ("pa", "https://github.com/uvrt/pptx-agent/2026/ids"),
+    ("p188", "http://schemas.microsoft.com/office/powerpoint/2018/8/main"),
+    ("pc", "http://schemas.microsoft.com/office/powerpoint/2013/main/command"),
+    ("ac", "http://schemas.microsoft.com/office/drawing/2013/main/command"),
 ];
 
-/// Each parent and its steps, in the description's order (an overlay's cause noted).
+/// Each parent and its steps, in the description's order (an overlay's cause noted): every
+/// parent a format checks, once ([`checked`] names each format's).
 pub const ORDERS: &[(&str, Steps)] = &[
     ("w:body", &[&["w:customXml", "w:sdt", "w:p", "w:tbl", "w:proofErr", "w:permStart", "w:permEnd", "w:bookmarkStart", "w:bookmarkEnd", "w:moveFromRangeStart", "w:moveFromRangeEnd", "w:moveToRangeStart", "w:moveToRangeEnd", "w:commentRangeStart", "w:commentRangeEnd", "w:customXmlInsRangeStart", "w:customXmlInsRangeEnd", "w:customXmlDelRangeStart", "w:customXmlDelRangeEnd", "w:customXmlMoveFromRangeStart", "w:customXmlMoveFromRangeEnd", "w:customXmlMoveToRangeStart", "w:customXmlMoveToRangeEnd", "w:ins", "w:del", "w:moveFrom", "w:moveTo", "m:oMathPara", "m:oMath", "w:altChunk"], &["w:sectPr"]]),
     ("w:p", &[&["w:pPr"], &["w:customXml", "w:smartTag", "w:sdt", "w:r", "w:proofErr", "w:permStart", "w:permEnd", "w:bookmarkStart", "w:bookmarkEnd", "w:moveFromRangeStart", "w:moveFromRangeEnd", "w:moveToRangeStart", "w:moveToRangeEnd", "w:commentRangeStart", "w:commentRangeEnd", "w:customXmlInsRangeStart", "w:customXmlInsRangeEnd", "w:customXmlDelRangeStart", "w:customXmlDelRangeEnd", "w:customXmlMoveFromRangeStart", "w:customXmlMoveFromRangeEnd", "w:customXmlMoveToRangeStart", "w:customXmlMoveToRangeEnd", "w:ins", "w:del", "w:moveFrom", "w:moveTo", "m:oMathPara", "m:oMath", "w:fldSimple", "w:hyperlink", "w:subDoc", "w:dir", "w:bdo"]]),
@@ -136,7 +145,66 @@ pub const ORDERS: &[(&str, Steps)] = &[
     // overlay: frozen Python, unmeasured: dsp: is Microsoft's diagram drawing ([MS-ODRAWXML]), not in ECMA-376
     ("dsp:txBody", &[&["a:bodyPr"], &["a:lstStyle"], &["a:p"]]),
     ("dgm:dataModel", &[&["dgm:ptLst"], &["dgm:cxnLst"], &["dgm:bg"], &["dgm:whole"], &["dgm:extLst"]]),
+    ("a:xfrm", &[&["a:off"], &["a:ext"], &["a:chOff"], &["a:chExt"]]),
+    ("p:spPr", &[&["a:xfrm"], &["a:custGeom", "a:prstGeom"], &["a:noFill", "a:solidFill", "a:gradFill", "a:blipFill", "a:pattFill", "a:grpFill"], &["a:ln"], &["a:effectLst", "a:effectDag"], &["a:scene3d"], &["a:sp3d"], &["a:extLst"]]),
+    ("a:spPr", &[&["a:xfrm"], &["a:custGeom", "a:prstGeom"], &["a:noFill", "a:solidFill", "a:gradFill", "a:blipFill", "a:pattFill", "a:grpFill"], &["a:ln"], &["a:effectLst", "a:effectDag"], &["a:scene3d"], &["a:sp3d"], &["a:extLst"]]),
+    ("p:nvSpPr", &[&["p:cNvPr"], &["p:cNvSpPr"], &["p:nvPr"]]),
+    ("p:nvPicPr", &[&["p:cNvPr"], &["p:cNvPicPr"], &["p:nvPr"]]),
+    ("p:nvCxnSpPr", &[&["p:cNvPr"], &["p:cNvCxnSpPr"], &["p:nvPr"]]),
+    ("p:nvGrpSpPr", &[&["p:cNvPr"], &["p:cNvGrpSpPr"], &["p:nvPr"]]),
+    ("p:nvGraphicFramePr", &[&["p:cNvPr"], &["p:cNvGraphicFramePr"], &["p:nvPr"]]),
+    ("p:nvPr", &[&["p:ph"], &["a:audioCd", "a:wavAudioFile", "a:audioFile", "a:videoFile", "a:quickTimeFile"], &["p:custDataLst"], &["p:extLst"]]),
+    ("p:custDataLst", &[&["p:custData"], &["p:tags"]]),
+    ("p:cNvCxnSpPr", &[&["a:cxnSpLocks"], &["a:stCxn"], &["a:endCxn"], &["a:extLst"]]),
+    ("p:sp", &[&["p:nvSpPr"], &["p:spPr"], &["p:style"], &["p:txBody"], &["p:extLst"]]),
+    ("p:pic", &[&["p:nvPicPr"], &["p:blipFill"], &["p:spPr"], &["p:style"], &["p:extLst"]]),
+    ("p:cxnSp", &[&["p:nvCxnSpPr"], &["p:spPr"], &["p:style"], &["p:extLst"]]),
+    // overlay: frozen Python, unmeasured: mc:AlternateContent (markup compatibility, ECMA-376 Part 3) among a group's shapes is not in pml.xsd
+    ("p:grpSp", &[&["p:nvGrpSpPr"], &["p:grpSpPr"], &["p:sp", "p:grpSp", "p:graphicFrame", "p:cxnSp", "p:pic", "p:contentPart", "mc:AlternateContent"], &["p:extLst"]]),
+    // overlay: frozen Python, unmeasured: mc:AlternateContent (markup compatibility, ECMA-376 Part 3) among a shape tree's shapes is not in pml.xsd
+    ("p:spTree", &[&["p:nvGrpSpPr"], &["p:grpSpPr"], &["p:sp", "p:grpSp", "p:graphicFrame", "p:cxnSp", "p:pic", "p:contentPart", "mc:AlternateContent"], &["p:extLst"]]),
+    ("p:graphicFrame", &[&["p:nvGraphicFramePr"], &["p:xfrm"], &["a:graphic"], &["p:extLst"]]),
+    ("p:grpSpPr", &[&["a:xfrm"], &["a:noFill", "a:solidFill", "a:gradFill", "a:blipFill", "a:pattFill", "a:grpFill"], &["a:effectLst", "a:effectDag"], &["a:scene3d"], &["a:extLst"]]),
+    ("a:cNvPr", &[&["a:hlinkClick"], &["a:hlinkHover"], &["a:extLst"]]),
+    ("p:cNvPr", &[&["a:hlinkClick"], &["a:hlinkHover"], &["a:extLst"]]),
+    ("a:bodyPr", &[&["a:prstTxWarp"], &["a:noAutofit", "a:normAutofit", "a:spAutoFit"], &["a:scene3d"], &["a:sp3d", "a:flatTx"], &["a:extLst"]]),
+    ("a:rPr", &[&["a:ln"], &["a:noFill", "a:solidFill", "a:gradFill", "a:blipFill", "a:pattFill", "a:grpFill"], &["a:effectLst", "a:effectDag"], &["a:highlight"], &["a:uLnTx", "a:uLn"], &["a:uFillTx", "a:uFill"], &["a:latin"], &["a:ea"], &["a:cs"], &["a:sym"], &["a:hlinkClick"], &["a:hlinkMouseOver"], &["a:rtl"], &["a:extLst"]]),
+    ("a:defRPr", &[&["a:ln"], &["a:noFill", "a:solidFill", "a:gradFill", "a:blipFill", "a:pattFill", "a:grpFill"], &["a:effectLst", "a:effectDag"], &["a:highlight"], &["a:uLnTx", "a:uLn"], &["a:uFillTx", "a:uFill"], &["a:latin"], &["a:ea"], &["a:cs"], &["a:sym"], &["a:hlinkClick"], &["a:hlinkMouseOver"], &["a:rtl"], &["a:extLst"]]),
+    ("a:endParaRPr", &[&["a:ln"], &["a:noFill", "a:solidFill", "a:gradFill", "a:blipFill", "a:pattFill", "a:grpFill"], &["a:effectLst", "a:effectDag"], &["a:highlight"], &["a:uLnTx", "a:uLn"], &["a:uFillTx", "a:uFill"], &["a:latin"], &["a:ea"], &["a:cs"], &["a:sym"], &["a:hlinkClick"], &["a:hlinkMouseOver"], &["a:rtl"], &["a:extLst"]]),
+    ("a:pPr", &[&["a:lnSpc"], &["a:spcBef"], &["a:spcAft"], &["a:buClrTx", "a:buClr"], &["a:buSzTx", "a:buSzPct", "a:buSzPts"], &["a:buFontTx", "a:buFont"], &["a:buNone", "a:buAutoNum", "a:buChar", "a:buBlip"], &["a:tabLst"], &["a:defRPr"], &["a:extLst"]]),
+    ("p:txBody", &[&["a:bodyPr"], &["a:lstStyle"], &["a:p"]]),
+    ("a:txBody", &[&["a:bodyPr"], &["a:lstStyle"], &["a:p"]]),
+    ("a:ln", &[&["a:noFill", "a:solidFill", "a:gradFill", "a:pattFill"], &["a:prstDash", "a:custDash"], &["a:round", "a:bevel", "a:miter"], &["a:headEnd"], &["a:tailEnd"], &["a:extLst"]]),
+    ("a:lnL", &[&["a:noFill", "a:solidFill", "a:gradFill", "a:pattFill"], &["a:prstDash", "a:custDash"], &["a:round", "a:bevel", "a:miter"], &["a:headEnd"], &["a:tailEnd"], &["a:extLst"]]),
+    ("a:lnR", &[&["a:noFill", "a:solidFill", "a:gradFill", "a:pattFill"], &["a:prstDash", "a:custDash"], &["a:round", "a:bevel", "a:miter"], &["a:headEnd"], &["a:tailEnd"], &["a:extLst"]]),
+    ("a:lnT", &[&["a:noFill", "a:solidFill", "a:gradFill", "a:pattFill"], &["a:prstDash", "a:custDash"], &["a:round", "a:bevel", "a:miter"], &["a:headEnd"], &["a:tailEnd"], &["a:extLst"]]),
+    ("a:lnB", &[&["a:noFill", "a:solidFill", "a:gradFill", "a:pattFill"], &["a:prstDash", "a:custDash"], &["a:round", "a:bevel", "a:miter"], &["a:headEnd"], &["a:tailEnd"], &["a:extLst"]]),
+    ("a:lnTlToBr", &[&["a:noFill", "a:solidFill", "a:gradFill", "a:pattFill"], &["a:prstDash", "a:custDash"], &["a:round", "a:bevel", "a:miter"], &["a:headEnd"], &["a:tailEnd"], &["a:extLst"]]),
+    ("a:lnBlToTr", &[&["a:noFill", "a:solidFill", "a:gradFill", "a:pattFill"], &["a:prstDash", "a:custDash"], &["a:round", "a:bevel", "a:miter"], &["a:headEnd"], &["a:tailEnd"], &["a:extLst"]]),
+    ("a:gradFill", &[&["a:gsLst"], &["a:lin", "a:path"], &["a:tileRect"]]),
+    ("a:blipFill", &[&["a:blip"], &["a:srcRect"], &["a:tile", "a:stretch"]]),
+    ("p:blipFill", &[&["a:blip"], &["a:srcRect"], &["a:tile", "a:stretch"]]),
+    ("a:tbl", &[&["a:tblPr"], &["a:tblGrid"], &["a:tr"]]),
+    ("a:tblPr", &[&["a:noFill", "a:solidFill", "a:gradFill", "a:blipFill", "a:pattFill", "a:grpFill"], &["a:effectLst", "a:effectDag"], &["a:tableStyle", "a:tableStyleId"], &["a:extLst"]]),
+    ("a:tr", &[&["a:tc"], &["a:extLst"]]),
+    ("a:tc", &[&["a:txBody"], &["a:tcPr"], &["a:extLst"]]),
+    ("p:presentation", &[&["p:sldMasterIdLst"], &["p:notesMasterIdLst"], &["p:handoutMasterIdLst"], &["p:sldIdLst"], &["p:sldSz"], &["p:notesSz"], &["p:smartTags"], &["p:embeddedFontLst"], &["p:custShowLst"], &["p:photoAlbum"], &["p:custDataLst"], &["p:kinsoku"], &["p:defaultTextStyle"], &["p:modifyVerifier"], &["p:extLst"]]),
+    // overlay: frozen Python, unmeasured: 0.1 ranks a p:extLst after the slide ids; pml.xsd's CT_SlideIdList has none
+    ("p:sldIdLst", &[&["p:sldId"], &["p:extLst"]]),
+    // overlay: frozen Python, unmeasured: p14:section is a Microsoft extension ([MS-PPTX] sections), not in ECMA-376
+    ("p14:section", &[&["p14:sldIdLst"], &["p14:extLst"]]),
+    ("p:sld", &[&["p:cSld"], &["p:clrMapOvr"], &["p:transition"], &["p:timing"], &["p:extLst"]]),
+    ("p:cSld", &[&["p:bg"], &["p:spTree"], &["p:custDataLst"], &["p:controls"], &["p:extLst"]]),
+    ("a:tcPr", &[&["a:lnL"], &["a:lnR"], &["a:lnT"], &["a:lnB"], &["a:lnTlToBr"], &["a:lnBlToTr"], &["a:cell3D"], &["a:noFill", "a:solidFill", "a:gradFill", "a:blipFill", "a:pattFill", "a:grpFill"], &["a:headers"], &["a:extLst"]]),
 ];
+
+/// The parents of [`ORDERS`] each format's edits and validation read.
+pub mod checked {
+    /// Word's (`parent`).
+    pub const WORD: &[&str] = &["w:body", "w:p", "w:r", "w:pPr", "w:rPr", "w:sectPr", "w:tbl", "w:tblPr", "w:tblGrid", "w:tblStylePr", "w:tr", "w:trPr", "w:tc", "w:tcPr", "w:tblPrEx", "w:tblBorders", "w:tcBorders", "w:tcMar", "w:tblCellMar", "w:sdt", "w:sdtPr", "wp:anchor", "wp:inline", "w:hdr", "w:ftr", "w:footnote", "w:endnote", "w:comment", "w:txbxContent", "w:settings", "w:numPr", "w:footnotePr", "w:endnotePr", "w:numbering", "w:abstractNum", "w:num", "w:lvlOverride", "w:lvl", "w:hyperlink", "w:style", "a:r", "a:fld", "a:br", "a:p", "c:chart", "c:title", "c:legend", "c:catAx", "c:valAx", "c:dateAx", "c:serAx", "c:ser", "c:barChart", "c:dLbls", "c:strRef", "c:numRef", "c:multiLvlStrRef", "c:strCache", "c:strLit", "c:numCache", "c:numLit", "c:multiLvlStrCache", "c:lvl", "c:rich", "c:tx", "c:scaling", "c:dPt", "c:dLbl", "c:marker", "c:lineChart", "c:radarChart", "c:scatterChart", "c:bubbleChart", "c:plotArea", "c:spPr", "dgm:pt", "dgm:t", "dsp:txBody", "dgm:dataModel"];
+    /// A deck's (`deck`: pptx-agent 0.1's registry).
+    pub const DECK: &[&str] = &["a:r", "a:fld", "a:br", "a:p", "c:chart", "c:title", "c:legend", "c:catAx", "c:valAx", "c:dateAx", "c:serAx", "c:ser", "c:barChart", "c:dLbls", "c:strRef", "c:numRef", "c:multiLvlStrRef", "c:strCache", "c:strLit", "c:numCache", "c:numLit", "c:multiLvlStrCache", "c:lvl", "c:rich", "c:tx", "c:scaling", "c:dPt", "c:dLbl", "c:marker", "c:lineChart", "c:radarChart", "c:scatterChart", "c:bubbleChart", "c:plotArea", "c:spPr", "dgm:pt", "dgm:t", "dsp:txBody", "dgm:dataModel", "a:xfrm", "p:spPr", "a:spPr", "p:nvSpPr", "p:nvPicPr", "p:nvCxnSpPr", "p:nvGrpSpPr", "p:nvGraphicFramePr", "p:nvPr", "p:custDataLst", "p:cNvCxnSpPr", "p:sp", "p:pic", "p:cxnSp", "p:grpSp", "p:spTree", "p:graphicFrame", "p:grpSpPr", "a:cNvPr", "p:cNvPr", "a:bodyPr", "a:rPr", "a:defRPr", "a:endParaRPr", "a:pPr", "p:txBody", "a:txBody", "a:ln", "a:lnL", "a:lnR", "a:lnT", "a:lnB", "a:lnTlToBr", "a:lnBlToTr", "a:gradFill", "a:blipFill", "p:blipFill", "a:tbl", "a:tblPr", "a:tr", "a:tc", "p:presentation", "p:sldIdLst", "p14:section", "p:sld", "p:cSld", "a:tcPr"];
+}
 
 /// The orders a reader that finds children by local name inserts with (charts, DrawingML):
 /// each its parents' orders joined, by local name. Apart from [`ORDERS`], so Word's edits

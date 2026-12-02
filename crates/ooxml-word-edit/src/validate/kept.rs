@@ -8,8 +8,8 @@
 
 use super::counts::Notes;
 use super::rules::{
-    bookmark_name_ok as name_ok, comment_parts_with, move_problems, num_ids, num_ref_problems, numbering_tables,
-    package_problems, problem, py_str, style_part_problems, style_table,
+    bookmark_name_ok as name_ok, comment_parts_with, ignorable_problems, move_problems, num_ids, num_ref_problems,
+    numbering_tables, package_problems, problem, py_str, style_part_problems, style_table,
 };
 use super::tally::{Holder, Tally};
 use super::Problem;
@@ -91,15 +91,7 @@ fn word_parts(out: &mut Vec<Problem>, tally: &Tally) {
         } else if sum.field_net != 0 {
             out.push(problem("field-unbalanced", name, "begin without end"));
         }
-        let root = &part.root;
-        for prefix in root
-            .attribute(Some(crate::names::MC), "Ignorable")
-            .unwrap_or("")
-            .split_whitespace()
-            .filter(|p| !root.namespaces().iter().any(|d| d.prefix.as_deref() == Some(*p)))
-        {
-            out.push(problem("ignorable-prefix-undeclared", name, prefix));
-        }
+        out.extend(ignorable_problems(name, &part.root));
     }
 }
 
