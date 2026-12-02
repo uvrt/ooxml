@@ -16,6 +16,7 @@
 //! Must not: measure text (a table's drawn rows are the caller's, from `fit_tables`).
 
 use super::{xfrm_of, SheetContext};
+use crate::placeholder;
 use ooxml_drawingml::source::{Geometry, Xfrm};
 use ooxml_drawingml::tree::Node;
 
@@ -61,17 +62,16 @@ impl SheetContext<'_> {
             node = group.children.get(index)?;
         }
         let own = xfrm_of(node).cloned();
-        let (frame, line, connector) = match node {
-            Node::Shape(shape) => {
-                let (_, layout, master) = self.chain(shape.placeholder.as_ref());
-                let frame = own
-                    .clone()
-                    .or_else(|| layout.and_then(xfrm_of).cloned())
-                    .or_else(|| master.and_then(xfrm_of).cloned());
-                (frame, line_preset(shape.geometry.as_ref()), false)
-            }
-            Node::Connector(c) => (own.clone(), line_preset(c.geometry.as_ref()), true),
-            _ => (own.clone(), None, false),
+        // a placeholder that states no frame takes its chain's
+        let (_, layout, master) = self.chain(placeholder::of(node));
+        let frame = own
+            .clone()
+            .or_else(|| layout.and_then(xfrm_of).cloned())
+            .or_else(|| master.and_then(xfrm_of).cloned());
+        let (line, connector) = match node {
+            Node::Shape(shape) => (line_preset(shape.geometry.as_ref()), false),
+            Node::Connector(c) => (line_preset(c.geometry.as_ref()), true),
+            _ => (None, false),
         };
         Some(Placement {
             frame,
@@ -215,7 +215,8 @@ impl Placement {
         Some(self.to_slide(turn(&points, f, self.own.as_ref())))
     }
 
-    /// What it draws on the slide: the box around its route or its turned frame, unrounded;
+    /// What it draws on the slide: the box around its route or its turned frame, unrounded
+    /// (0.1 rounds each to EMU, ties to even);
     /// a table's width and height its `grid`'s (its columns' widths and its rows' drawn
     /// heights, summed), each where not 0.
     #[must_use]
