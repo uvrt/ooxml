@@ -66,6 +66,14 @@ pub fn chain(placeholder: &Placeholder, layout: &[Node], master: &[Node]) -> Cha
 }
 
 /// The index of the one member of `tree` whose placeholder satisfies `test`.
+/// The master placeholder a placeholder on a sheet right below the master inherits from (a
+/// layout's, a notes page's): the master's one placeholder of the type it maps to, as
+/// [`chain`] matches a layout's.
+#[must_use]
+pub fn master_of(placeholder: &Placeholder, master: &[Node]) -> Option<usize> {
+    unique(master, |ph| master_type_matches(kind(ph), kind(placeholder)))
+}
+
 fn unique(tree: &[Node], test: impl Fn(&Placeholder) -> bool) -> Option<usize> {
     let mut found = tree
         .iter()

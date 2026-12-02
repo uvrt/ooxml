@@ -9,7 +9,9 @@
 //!   the master's `titleStyle`, `bodyStyle` or `otherStyle` (by its type) and
 //!   `defaultTextStyle`;
 //! - a table cell walks its own list style, its table style's `a:tcTxStyle`, the master's
-//!   `otherStyle` and `defaultTextStyle`.
+//!   `otherStyle` and `defaultTextStyle`;
+//! - a notes page's placeholder walks its own list style, the notes master's placeholder's
+//!   and the notes master's `notesStyle` (pptx-agent 0.1's `notes_chain`; unmeasured).
 //!
 //! Every layer has a short source name a tool reports ("defaultTextStyle lvl1", "style
 //! fontRef", "master bodyStyle lvl2"): [`Layer::source_name`].
@@ -25,6 +27,8 @@ pub enum Holder {
     Placeholder,
     /// A table cell.
     TableCell,
+    /// A placeholder on a notes page.
+    Notes,
 }
 
 /// The master's text style a placeholder takes its levels from.
@@ -36,6 +40,8 @@ pub enum MasterStyle {
     Body,
     /// `p:otherStyle`.
     Other,
+    /// A notes master's `p:notesStyle`.
+    Notes,
 }
 
 impl MasterStyle {
@@ -56,6 +62,7 @@ impl MasterStyle {
             MasterStyle::Title => "titleStyle",
             MasterStyle::Body => "bodyStyle",
             MasterStyle::Other => "otherStyle",
+            MasterStyle::Notes => "notesStyle",
         }
     }
 }
@@ -132,6 +139,32 @@ pub fn layers(holder: Holder, kind: Option<&str>) -> Vec<Layer> {
             Layer::MasterText(MasterStyle::for_placeholder(kind)),
             Layer::DefaultTextStyle,
         ],
+        Holder::Notes => vec![Layer::ListStyle, Layer::Master, Layer::MasterText(MasterStyle::Notes)],
+    }
+}
+
+/// Where a resolved run property comes from: the run itself, its paragraph's `a:defRPr`, or
+/// a layer at a 0-based level.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Source {
+    /// The run's own `a:rPr`.
+    Run,
+    /// The paragraph's `a:pPr/a:defRPr`.
+    Paragraph,
+    /// A layer, at the paragraph's 0-based level.
+    Layer(Layer, usize),
+}
+
+impl Source {
+    /// Its short name, as pptx-agent 0.1 reports it: `run`, `paragraph`, `master bodyStyle
+    /// lvl2`, `style fontRef`.
+    #[must_use]
+    pub fn source_name(self) -> String {
+        match self {
+            Source::Run => "run".into(),
+            Source::Paragraph => "paragraph".into(),
+            Source::Layer(layer, level) => layer.source_name(level),
+        }
     }
 }
 
@@ -180,5 +213,11 @@ mod tests {
             Layer::MasterText(MasterStyle::Body).source_name(1),
             "master bodyStyle lvl2"
         );
+        assert_eq!(
+            layers(Holder::Notes, Some("body")),
+            [Layer::ListStyle, Layer::Master, Layer::MasterText(MasterStyle::Notes)]
+        );
+        assert_eq!(Source::Run.source_name(), "run");
+        assert_eq!(Source::Layer(Layer::Layout, 0).source_name(), "layout lvl1");
     }
 }

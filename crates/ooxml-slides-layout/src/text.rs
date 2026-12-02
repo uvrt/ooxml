@@ -16,7 +16,7 @@
 //! (the face a run names is resolved; which installed face draws it is the layout's), or
 //! evaluate a field (a run keeps its field type and cached text: the text layout's).
 
-use crate::text_chain::{default_paragraph_fallback, layers, Holder, Layer, MasterStyle};
+use crate::text_chain::{default_paragraph_fallback, layers, Holder, Layer, MasterStyle, Source};
 use ooxml_colour::{ColourContext, SourceColour};
 use ooxml_drawingml::drawable::{self, Colour, Hyperlink};
 use ooxml_drawingml::read::theme::FontScheme;
@@ -111,7 +111,7 @@ impl<'a> StyleChain<'a> {
                     let (styles, part) = inherited.master_styles.unzip();
                     // the shared text_chain names the style by placeholder type; pptx2svg asks
                     // the master for it with the shape's type only when it is a placeholder
-                    let which = if holder == Holder::Placeholder {
+                    let which = if matches!(holder, Holder::Placeholder | Holder::Notes) {
                         which
                     } else {
                         MasterStyle::Other
@@ -120,6 +120,7 @@ impl<'a> StyleChain<'a> {
                         MasterStyle::Title => s.title.as_ref(),
                         MasterStyle::Body => s.body.as_ref(),
                         MasterStyle::Other => s.other.as_ref(),
+                        MasterStyle::Notes => s.notes.as_ref(),
                     });
                     push(layer, style, false, part, fallback);
                 }
@@ -179,6 +180,44 @@ pub struct ResolvedRun {
     pub lang: Option<String>,
     /// Its properties.
     pub properties: drawable::RunProperties,
+    /// Where each of its stated properties comes from.
+    pub sources: RunSources,
+}
+
+/// Where a run's properties come from, each tied to the value it gave; `None` where nothing
+/// on the way states it (the value is then the default).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct RunSources {
+    /// The size.
+    pub size: Option<Source>,
+    /// The Latin face.
+    pub latin: Option<Source>,
+    /// The East Asian face.
+    pub east_asian: Option<Source>,
+    /// The complex-script face.
+    pub complex_script: Option<Source>,
+    /// The colour.
+    pub colour: Option<Source>,
+    /// Bold.
+    pub bold: Option<Source>,
+    /// Italic.
+    pub italic: Option<Source>,
+    /// The language.
+    pub lang: Option<Source>,
+    /// The alternative language.
+    pub alt_lang: Option<Source>,
+    /// The underline.
+    pub underline: Option<Source>,
+    /// The underline's style.
+    pub underline_style: Option<Source>,
+    /// The strikethrough.
+    pub strike: Option<Source>,
+    /// The baseline shift.
+    pub baseline: Option<Source>,
+    /// The highlight.
+    pub highlight: Option<Source>,
+    /// The text outline.
+    pub outline: Option<Source>,
 }
 
 /// A text body resolved.
@@ -289,30 +328,36 @@ fn paragraph(p: &ooxml_drawingml::text::Paragraph, chain: &StyleChain<'_>, at: &
     let level = style_level(own);
     let levels: Vec<(&StyleEntry<'_>, Option<&ParagraphProperties>)> = chain.level(level).collect();
     let (properties, picture_bullet) = paragraph_properties(own, &levels, at);
-    let mut defaults: Vec<(Option<&RunProperties>, bool)> = vec![(own.and_then(|p| p.default_run.as_ref()), true)];
-    defaults.extend(
-        levels
-            .iter()
-            .map(|(e, props)| (props.and_then(|p| p.default_run.as_ref()), e.decorations)),
-    );
+    let mut defaults: Vec<Default<'_>> = vec![(own.and_then(|p| p.default_run.as_ref()), true, Source::Paragraph)];
+    defaults.extend(levels.iter().map(|(e, props)| {
+        (
+            props.and_then(|p| p.default_run.as_ref()),
+            e.decorations,
+            Source::Layer(e.layer, level),
+        )
+    }));
     ResolvedParagraph {
         properties,
         picture_bullet,
         runs: p
             .runs
             .iter()
-            .map(|r| ResolvedRun {
-                text: r.text.clone(),
-                field_type: r.field_type.clone(),
-                lang: r
-                    .properties
-                    .as_ref()
-                    .and_then(|p| p.lang.clone())
-                    .or_else(|| defaults.iter().find_map(|(p, _)| p.and_then(|p| p.lang.clone()))),
-                properties: run(r.properties.as_ref(), &defaults, at),
+            .map(|r| {
+                let (properties, sources) = run(r.properties.as_ref(), &defaults, at);
+                ResolvedRun {
+                    text: r.text.clone(),
+                    field_type: r.field_type.clone(),
+                    lang: r
+                        .properties
+                        .as_ref()
+                        .and_then(|p| p.lang.clone())
+                        .or_else(|| defaults.iter().find_map(|(p, ..)| p.and_then(|p| p.lang.clone()))),
+                    properties,
+                    sources,
+                }
             })
             .collect(),
-        end: p.end.as_ref().map(|e| run(Some(e), &defaults, at)),
+        end: p.end.as_ref().map(|e| run(Some(e), &defaults, at).0),
     }
 }
 
@@ -372,20 +417,29 @@ fn paragraph_properties(
     )
 }
 
+/// A level's run defaults: its `defRPr`, whether its decorations reach a run, and its source.
+type Default<'a> = (Option<&'a RunProperties>, bool, Source);
+
 /// A run's properties over `defaults` (its paragraph's `defRPr` first, then each level
-/// style's, each with whether its decorations reach the run).
+/// style's, each with whether its decorations reach the run), with where each comes from.
 fn run(
     local: Option<&RunProperties>,
-    defaults: &[(Option<&RunProperties>, bool)],
+    defaults: &[Default<'_>],
     at: &Resolving<'_>,
-) -> drawable::RunProperties {
+) -> (drawable::RunProperties, RunSources) {
     let mut m = local.cloned().unwrap_or_default();
-    for (props, decorations) in defaults {
+    let mut from = RunSources::default();
+    // the run's own properties first: a property is the first stated along the way
+    let own: Default<'_> = (local, true, Source::Run);
+    for &(props, decorations, source) in std::iter::once(&own).chain(defaults) {
         let Some(p) = props else {
             continue;
         };
         macro_rules! under {
-            ($($f:ident),*) => {$(if m.$f.is_none() { m.$f = p.$f.clone(); })*};
+            ($($f:ident),*) => {$(if from.$f.is_none() && p.$f.is_some() {
+                m.$f = p.$f.clone();
+                from.$f = Some(source);
+            })*};
         }
         under!(
             size,
@@ -398,12 +452,13 @@ fn run(
             lang,
             alt_lang
         );
-        if *decorations {
+        if decorations {
             under!(underline, underline_style, strike, baseline, highlight);
         }
-        if m.outline_width.is_none() && p.outline_width.is_some() {
+        if from.outline.is_none() && p.outline_width.is_some() {
             m.outline_width = p.outline_width;
             m.outline_colour = p.outline_colour.clone();
+            from.outline = Some(source);
         }
     }
     let outline = m.outline_width.filter(|w| *w != 0.0).and_then(|width| {
@@ -413,7 +468,7 @@ fn run(
         })
     });
     let underline = m.underline.unwrap_or(false);
-    drawable::RunProperties {
+    let properties = drawable::RunProperties {
         font_size: m.size,
         font_family: typeface(at.fonts, m.latin.as_deref()).or_else(|| body_latin(at)),
         font_family_ea: east_asian_name(
@@ -438,7 +493,8 @@ fn run(
         }),
         outline,
         highlight: colour(at, m.highlight.as_ref()),
-    }
+    };
+    (properties, from)
 }
 
 /// A colour made concrete (`None`: it names nothing, or names an unreadable value).

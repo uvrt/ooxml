@@ -30,8 +30,8 @@ use ooxml_drawingml::resolve::{self, Resolved, ResolvedEffects, ResolvedOutline}
 use ooxml_drawingml::source::{EffectList, Fill, Geometry, Outline, ShapeStyle, StyleRef, Xfrm};
 use ooxml_drawingml::text::{ListStyle, TextBody};
 use ooxml_drawingml::tree::{self, Node, NodeInfo, Shape, TextRect};
-use ooxml_slides::model::{Background, LayoutPart, MasterPart, SlidePart};
-use ooxml_slides::{Deck, SlideEntry, SlidesError};
+use ooxml_slides::model::{Background, LayoutPart, MasterPart, NotesPart, SlidePart};
+use ooxml_slides::{Deck, PartKind, SlideEntry, SlidesError};
 use std::sync::Arc;
 
 /// Where a shown shape comes from.
@@ -43,6 +43,8 @@ pub enum Layer {
     Layout,
     /// The slide's.
     Slide,
+    /// A notes page's (resolved by address only).
+    Notes,
 }
 
 /// A fill made concrete, with the part a picture fill's relationship is read in.
@@ -172,95 +174,174 @@ pub struct TableCellLook {
     pub v_merge: bool,
 }
 
-/// A slide's parts and colours, for resolving its members and theirs.
-pub struct SlideContext<'d> {
+/// The sheet a [`SheetContext`] resolves the shapes of.
+enum Own {
+    Slide(Arc<SlidePart>),
+    Layout(Arc<LayoutPart>),
+    Master(Arc<MasterPart>),
+    Notes(Arc<NotesPart>),
+}
+
+impl Own {
+    fn shapes(&self) -> &[Node] {
+        match self {
+            Own::Slide(s) => &s.sheet.shapes,
+            Own::Layout(l) => &l.sheet.shapes,
+            Own::Master(m) => &m.sheet.shapes,
+            Own::Notes(n) => &n.sheet.shapes,
+        }
+    }
+}
+
+/// A sheet (slide, layout, master or notes page) with the parts above it and its colours,
+/// for resolving its members: [`SheetContext::shape`] resolves any one by its address.
+pub struct SheetContext<'d> {
     deck: &'d Deck,
-    entry: &'d SlideEntry,
-    slide: Arc<SlidePart>,
+    own: Own,
+    /// The sheet's part.
+    part: String,
+    /// What its members are resolved as.
+    layer: Layer,
+    /// The layout above the sheet.
     layout: Option<(Arc<LayoutPart>, String)>,
+    /// The master above the sheet (a notes page's notes master), or the master that is the
+    /// sheet: its text styles and colour map; its placeholders are inherited from only where
+    /// it is above.
     master: Option<(Arc<MasterPart>, String)>,
     theme: Option<(Arc<Theme>, String)>,
     colours: ColourContext,
+    /// Whether a hidden member resolves too (by address) or shows as nothing (on a slide).
+    hidden_too: bool,
 }
 
-impl<'d> SlideContext<'d> {
-    /// The context of slide `entry` of `deck`; `None` where its part reads as nothing.
+impl<'d> SheetContext<'d> {
+    /// The context of `part` of `deck`, a slide, layout, master or notes page; `None` where
+    /// it is none of those or reads as nothing.
     ///
     /// # Errors
     /// The package's error for a part it cannot read.
-    pub fn new(deck: &'d Deck, entry: &'d SlideEntry) -> Result<Option<SlideContext<'d>>, SlidesError> {
-        let Some(slide) = deck.slide_part(&entry.part)? else {
-            return Ok(None);
+    pub fn new(deck: &'d Deck, part: &str) -> Result<Option<SheetContext<'d>>, SlidesError> {
+        let model = |found: Option<Arc<MasterPart>>, part: &str| found.map(|m| (m, part.to_owned()));
+        let (own, layer, layout, master) = match deck.kind_of(part) {
+            Some(PartKind::Slide) => {
+                let Some(slide) = deck.slide_part(part)? else {
+                    return Ok(None);
+                };
+                let layout = match deck
+                    .slides()
+                    .iter()
+                    .find(|e| e.part == part)
+                    .and_then(|e| e.layout.as_deref())
+                {
+                    Some(layout) => deck.layout(layout)?.map(|l| (l, layout.to_owned())),
+                    None => None,
+                };
+                let master = match layout.as_ref().and_then(|(_, p)| deck.master_of(p)) {
+                    Some(master) => model(deck.master(master)?, master),
+                    None => None,
+                };
+                (Own::Slide(slide), Layer::Slide, layout, master)
+            }
+            Some(PartKind::Layout) => {
+                let Some(layout) = deck.layout(part)? else {
+                    return Ok(None);
+                };
+                let master = match deck.master_of(part) {
+                    Some(master) => model(deck.master(master)?, master),
+                    None => None,
+                };
+                (Own::Layout(layout), Layer::Layout, None, master)
+            }
+            Some(PartKind::Master) => {
+                let Some(master) = deck.master(part)? else {
+                    return Ok(None);
+                };
+                let styles = model(Some(Arc::clone(&master)), part);
+                (Own::Master(master), Layer::Master, None, styles)
+            }
+            Some(PartKind::Notes) => {
+                let Some(notes) = deck.notes(part)? else {
+                    return Ok(None);
+                };
+                let master = match deck.notes_master_of(part) {
+                    Some(master) => model(deck.notes_master(master)?, master),
+                    None => None,
+                };
+                (Own::Notes(notes), Layer::Notes, None, master)
+            }
+            _ => return Ok(None),
         };
-        let layout = match &entry.layout {
-            Some(part) => deck.layout(part)?.map(|l| (l, part.clone())),
-            None => None,
-        };
-        let master_part = layout.as_ref().and_then(|(_, part)| deck.master_of(part));
-        let master = match master_part {
-            Some(part) => deck.master(part)?.map(|m| (m, part.to_owned())),
-            None => None,
-        };
+        let mut context = SheetContext::build(deck, own, part, layer, layout, master)?;
+        context.hidden_too = true;
+        Ok(Some(context))
+    }
+
+    /// `own` under `layout` and `master`, coloured by the master's theme under the master's
+    /// colour map and the overrides of the layout and the sheet.
+    fn build(
+        deck: &'d Deck,
+        own: Own,
+        part: &str,
+        layer: Layer,
+        layout: Option<(Arc<LayoutPart>, String)>,
+        master: Option<(Arc<MasterPart>, String)>,
+    ) -> Result<SheetContext<'d>, SlidesError> {
         let theme_part = master.as_ref().and_then(|(_, part)| deck.theme_of(part));
         let theme = match theme_part {
             Some(part) => deck.theme(part)?.map(|t| (t, part.to_owned())),
             None => None,
         };
+        let own_override = match &own {
+            Own::Slide(s) => s.colour_override.as_ref(),
+            Own::Layout(l) => l.colour_override.as_ref(),
+            Own::Master(_) | Own::Notes(_) => None,
+        };
         let map = effective_colour_map(&[
             master.as_ref().and_then(|(m, _)| m.colour_map.as_ref()),
             layout.as_ref().and_then(|(l, _)| l.colour_override.as_ref()),
-            slide.colour_override.as_ref(),
+            own_override,
         ]);
         let colours = resolve::colour_context(theme.as_ref().map(|(t, _)| t.as_ref()), map, POWERPOINT);
-        Ok(Some(SlideContext {
+        Ok(SheetContext {
             deck,
-            entry,
-            slide,
+            own,
+            part: part.to_owned(),
+            layer,
             layout,
             master,
             theme,
             colours,
-        }))
+            hidden_too: false,
+        })
     }
 
-    /// The slide's colours.
+    /// The sheet's colours.
     #[must_use]
     pub fn colours(&self) -> &ColourContext {
         &self.colours
     }
 
-    /// The slide resolved.
+    /// The member at index `path` of the sheet's shape tree resolved, hidden or not, as it
+    /// is resolved where it shows; `None` where the path leads to nothing.
     #[must_use]
-    pub fn resolve(&self) -> ResolvedSlide {
-        let layout = self.layout.as_ref();
-        let show_master = self.slide.show_master_shapes && layout.is_none_or(|(l, _)| l.show_master_shapes);
-        let mut elements = Vec::new();
-        if show_master {
-            if let Some((master, part)) = &self.master {
-                self.template(&master.sheet.shapes, part, Layer::Master, &mut elements);
-            }
-        }
-        if self.slide.show_master_shapes {
-            if let Some((layout, part)) = layout {
-                self.template(&layout.sheet.shapes, part, Layer::Layout, &mut elements);
-            }
-        }
-        let part = &self.entry.part;
-        for (index, node) in self.slide.sheet.shapes.iter().enumerate() {
-            let found = match node {
-                Node::Shape(shape) if !shape.info.hidden && shape.placeholder.is_some() && is_empty(shape) => {
-                    self.empty_placeholder(shape, &[index], part)
-                }
-                _ => self.element(node, &[index], part, Layer::Slide, &mut Vec::new()),
+    pub fn shape(&self, path: &[usize]) -> Option<Element> {
+        let (&first, rest) = path.split_first()?;
+        let mut node = self.own.shapes().get(first)?;
+        let mut groups = Vec::new();
+        for &index in rest {
+            let Node::Group(group) = node else {
+                return None;
             };
-            elements.extend(found);
+            groups.extend(
+                group
+                    .fill
+                    .as_ref()
+                    .and_then(|f| self.fill(f, None, groups.last(), &self.part))
+                    .map(|p| p.fill),
+            );
+            node = group.children.get(index)?;
         }
-        ResolvedSlide {
-            id: self.entry.id,
-            background: self.background(),
-            show_master_shapes: show_master,
-            elements,
-        }
+        self.element(node, path, &self.part, self.layer, &mut groups)
     }
 
     /// A layout's or master's own shapes: its placeholders left out.
@@ -272,37 +353,7 @@ impl<'d> SlideContext<'d> {
         }
     }
 
-    /// An empty slide placeholder as PowerPoint shows it outside editing: its fill and
-    /// outline (its own or inherited), no prompt text; nothing where it has neither.
-    fn empty_placeholder(&self, shape: &Shape, path: &[usize], part: &str) -> Option<Element> {
-        let mut element = self.element_of_shape(shape, path, part, Layer::Slide, &[]);
-        let Kind::Shape(look) = &mut element.kind else {
-            return None;
-        };
-        let filled = look.fill.as_ref().is_some_and(|p| p.fill != Resolved::None);
-        let outlined = look.outline.as_ref().is_some_and(|o| o.fill.is_some() && o.width > 0.0);
-        look.text = None;
-        (filled || outlined).then_some(element)
-    }
-
-    /// The background: the slide's, the layout's, the master's.
-    fn background(&self) -> Option<Paint> {
-        let owners = [
-            Some((&self.slide.sheet, self.entry.part.as_str())),
-            self.layout.as_ref().map(|(l, p)| (&l.sheet, p.as_str())),
-            self.master.as_ref().map(|(m, p)| (&m.sheet, p.as_str())),
-        ];
-        for (sheet, part) in owners.into_iter().flatten() {
-            match &sheet.background {
-                Some(Background::Fill(fill)) => return self.fill(fill, None, None, part),
-                Some(Background::Reference(reference)) => return self.fill_reference(reference),
-                None => {}
-            }
-        }
-        None
-    }
-
-    /// One member resolved, `None` where it does not show (hidden).
+    /// One member resolved, `None` where it does not show (hidden on a slide).
     fn element(
         &self,
         node: &Node,
@@ -312,7 +363,7 @@ impl<'d> SlideContext<'d> {
         groups: &mut Vec<Resolved>,
     ) -> Option<Element> {
         let info = info_of(node);
-        if info.is_some_and(|i| i.hidden) {
+        if !self.hidden_too && info.is_some_and(|i| i.hidden) {
             return None;
         }
         let plain = |transform: Option<&Xfrm>, kind: Kind| Element {
@@ -397,8 +448,18 @@ impl<'d> SlideContext<'d> {
             return (Chain::default(), None, None);
         };
         let layout = self.layout.as_ref().map_or(&[][..], |(l, _)| &l.sheet.shapes[..]);
-        let master = self.master.as_ref().map_or(&[][..], |(m, _)| &m.sheet.shapes[..]);
-        let chain = placeholder::chain(ph, layout, master);
+        let master = match (&self.own, &self.master) {
+            (Own::Master(_), _) | (_, None) => &[][..],
+            (_, Some((m, _))) => &m.sheet.shapes[..],
+        };
+        let chain = match self.own {
+            // right below the master: the sheet's placeholder is the chain's layout member
+            Own::Layout(_) | Own::Notes(_) => Chain {
+                layout: None,
+                master: placeholder::master_of(ph, master),
+            },
+            Own::Slide(_) | Own::Master(_) => placeholder::chain(ph, layout, master),
+        };
         (
             chain,
             chain.layout.and_then(|i| layout.get(i)),
@@ -416,6 +477,12 @@ impl<'d> SlideContext<'d> {
     ) -> Element {
         let (chain, layout_node, master_node) = self.chain(shape.placeholder.as_ref());
         let (layout_shape, master_shape) = (as_shape(layout_node), as_shape(master_node));
+        // a placeholder takes its p:style from along its chain where it states none
+        // (measured: `placeholder-style-inherited-2026-12-02`)
+        let style = [Some(shape), layout_shape, master_shape]
+            .into_iter()
+            .flatten()
+            .find_map(|s| s.style.as_ref());
         let transform = shape
             .xfrm
             .as_ref()
@@ -442,24 +509,22 @@ impl<'d> SlideContext<'d> {
             .find_map(|(s, p)| s.and_then(|s| s.fill.as_ref()).map(|f| (f, *p)));
         let fill = match fill {
             Some((f, p)) => self.fill(f, None, groups.last(), p),
-            None => shape
-                .style
-                .as_ref()
-                .and_then(|s| s.fill.as_ref())
-                .and_then(|r| self.fill_reference(r)),
+            None => style.and_then(|s| s.fill.as_ref()).and_then(|r| self.fill_reference(r)),
         };
         let outline = along
             .iter()
             .find_map(|(s, p)| s.and_then(|s| s.outline.as_ref()).map(|o| (o, *p)));
-        let outline = self.shape_outline(outline.map(|(o, _)| o), shape.style.as_ref());
+        let outline = self.shape_outline(outline.map(|(o, _)| o), style);
         let kind = shape.placeholder.as_ref().map(|ph| placeholder::kind(ph).to_owned());
         let text = shape.text.as_ref().map(|body| {
             self.text(
                 body,
                 kind.as_deref(),
                 layout_shape.and_then(|s| s.text.as_ref()).zip(layout_part),
-                master_shape.and_then(|s| s.text.as_ref()).zip(master_part),
-                shape.style.as_ref(),
+                self.text_master(shape, &chain, master_shape)
+                    .and_then(|s| s.text.as_ref())
+                    .zip(master_part),
+                style,
                 part,
             )
         });
@@ -468,7 +533,7 @@ impl<'d> SlideContext<'d> {
             path: path.to_vec(),
             info: shape.info.clone(),
             transform: transform_of(transform),
-            effects: self.shape_effects(shape.effects.as_ref(), shape.style.as_ref()),
+            effects: self.shape_effects(shape.effects.as_ref(), style),
             placeholder: shape
                 .placeholder
                 .as_ref()
@@ -482,6 +547,18 @@ impl<'d> SlideContext<'d> {
                 text,
             })),
         }
+    }
+
+    /// The master placeholder whose text a slide placeholder inherits: its chain's, else --
+    /// where it matches no layout placeholder -- the master's of its type, whose frame it does
+    /// not take (measured: `orphan-placeholder-text-2026-12-02`; `placeholder-missing-idx`).
+    fn text_master<'a>(&'a self, shape: &Shape, chain: &Chain, master_shape: Option<&'a Shape>) -> Option<&'a Shape> {
+        if master_shape.is_some() || chain.layout.is_some() || !matches!(self.own, Own::Slide(_)) {
+            return master_shape;
+        }
+        let master = self.master.as_ref().map(|(m, _)| &m.sheet.shapes[..])?;
+        let ph = shape.placeholder.as_ref()?;
+        as_shape(placeholder::master_of(ph, master).and_then(|i| master.get(i)))
     }
 
     /// A table's grid and its cells' text (pptx2svg's `_resolve_table_cell`). The table
@@ -537,7 +614,11 @@ impl<'d> SlideContext<'d> {
         part: &str,
     ) -> ResolvedBody {
         let holder = if kind.is_some() {
-            Holder::Placeholder
+            if matches!(self.own, Own::Notes(_)) {
+                Holder::Notes
+            } else {
+                Holder::Placeholder
+            }
         } else {
             Holder::Shape
         };
@@ -704,12 +785,124 @@ impl<'d> SlideContext<'d> {
     }
 }
 
+/// A slide's parts and colours, for resolving the slide as it shows.
+pub struct SlideContext<'d> {
+    sheet: SheetContext<'d>,
+    entry: &'d SlideEntry,
+    slide: Arc<SlidePart>,
+}
+
+impl<'d> SlideContext<'d> {
+    /// The context of slide `entry` of `deck`; `None` where its part reads as nothing.
+    ///
+    /// # Errors
+    /// The package's error for a part it cannot read.
+    pub fn new(deck: &'d Deck, entry: &'d SlideEntry) -> Result<Option<SlideContext<'d>>, SlidesError> {
+        let Some(slide) = deck.slide_part(&entry.part)? else {
+            return Ok(None);
+        };
+        let layout = match &entry.layout {
+            Some(part) => deck.layout(part)?.map(|l| (l, part.clone())),
+            None => None,
+        };
+        let master_part = layout.as_ref().and_then(|(_, part)| deck.master_of(part));
+        let master = match master_part {
+            Some(part) => deck.master(part)?.map(|m| (m, part.to_owned())),
+            None => None,
+        };
+        let own = Own::Slide(Arc::clone(&slide));
+        let sheet = SheetContext::build(deck, own, &entry.part, Layer::Slide, layout, master)?;
+        Ok(Some(SlideContext { sheet, entry, slide }))
+    }
+
+    /// The slide's colours.
+    #[must_use]
+    pub fn colours(&self) -> &ColourContext {
+        &self.sheet.colours
+    }
+
+    /// The slide resolved.
+    #[must_use]
+    pub fn resolve(&self) -> ResolvedSlide {
+        let sheet = &self.sheet;
+        let layout = sheet.layout.as_ref();
+        let show_master = self.slide.show_master_shapes && layout.is_none_or(|(l, _)| l.show_master_shapes);
+        let mut elements = Vec::new();
+        if show_master {
+            if let Some((master, part)) = &sheet.master {
+                sheet.template(&master.sheet.shapes, part, Layer::Master, &mut elements);
+            }
+        }
+        if self.slide.show_master_shapes {
+            if let Some((layout, part)) = layout {
+                sheet.template(&layout.sheet.shapes, part, Layer::Layout, &mut elements);
+            }
+        }
+        let part = &self.entry.part;
+        for (index, node) in self.slide.sheet.shapes.iter().enumerate() {
+            let found = match node {
+                Node::Shape(shape) if !shape.info.hidden && shape.placeholder.is_some() && is_empty(shape) => {
+                    self.empty_placeholder(shape, &[index], part)
+                }
+                _ => sheet.element(node, &[index], part, Layer::Slide, &mut Vec::new()),
+            };
+            elements.extend(found);
+        }
+        ResolvedSlide {
+            id: self.entry.id,
+            background: self.background(),
+            show_master_shapes: show_master,
+            elements,
+        }
+    }
+
+    /// An empty slide placeholder as PowerPoint shows it outside editing: its fill and
+    /// outline (its own or inherited), no prompt text; nothing where it has neither.
+    fn empty_placeholder(&self, shape: &Shape, path: &[usize], part: &str) -> Option<Element> {
+        let mut element = self.sheet.element_of_shape(shape, path, part, Layer::Slide, &[]);
+        let Kind::Shape(look) = &mut element.kind else {
+            return None;
+        };
+        let filled = look.fill.as_ref().is_some_and(|p| p.fill != Resolved::None);
+        let outlined = look.outline.as_ref().is_some_and(|o| o.fill.is_some() && o.width > 0.0);
+        look.text = None;
+        (filled || outlined).then_some(element)
+    }
+
+    /// The background: the slide's, the layout's, the master's.
+    fn background(&self) -> Option<Paint> {
+        let sheet = &self.sheet;
+        let owners = [
+            Some((&self.slide.sheet, self.entry.part.as_str())),
+            sheet.layout.as_ref().map(|(l, p)| (&l.sheet, p.as_str())),
+            sheet.master.as_ref().map(|(m, p)| (&m.sheet, p.as_str())),
+        ];
+        for (owner, part) in owners.into_iter().flatten() {
+            match &owner.background {
+                Some(Background::Fill(fill)) => return sheet.fill(fill, None, None, part),
+                Some(Background::Reference(reference)) => return sheet.fill_reference(reference),
+                None => {}
+            }
+        }
+        None
+    }
+}
+
 /// Slide `entry` of `deck` resolved; `None` where its part reads as nothing.
 ///
 /// # Errors
 /// The package's error for a part it cannot read.
 pub fn resolve_slide(deck: &Deck, entry: &SlideEntry) -> Result<Option<ResolvedSlide>, SlidesError> {
     Ok(SlideContext::new(deck, entry)?.map(|c| c.resolve()))
+}
+
+/// The member at index `path` of `part`'s shape tree (a slide, layout, master or notes
+/// page of `deck`) resolved, hidden or not; `None` where there is no such member.
+///
+/// # Errors
+/// The package's error for a part it cannot read.
+pub fn resolve_shape(deck: &Deck, part: &str, path: &[usize]) -> Result<Option<Element>, SlidesError> {
+    Ok(SheetContext::new(deck, part)?.and_then(|c| c.shape(path)))
 }
 
 /// A placeholder's body with no run of text ("Click to add title").
@@ -769,3 +962,6 @@ fn transform_of(xfrm: Option<&Xfrm>) -> Transform {
         flip_v: x.flip_v,
     })
 }
+
+#[cfg(test)]
+mod tests;

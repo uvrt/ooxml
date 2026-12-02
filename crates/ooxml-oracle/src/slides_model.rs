@@ -329,6 +329,7 @@ fn layer_name(layer: Layer) -> &'static str {
         Layer::Master => "master",
         Layer::Layout => "layout",
         Layer::Slide => "slide",
+        Layer::Notes => "notes",
     }
 }
 

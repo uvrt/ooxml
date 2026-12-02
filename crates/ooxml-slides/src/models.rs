@@ -114,6 +114,19 @@ impl PartModels {
         )
     }
 
+    /// Notes master `name`, read as a master.
+    pub(crate) fn notes_master(&self, package: &Package, name: &str) -> Result<Option<Arc<MasterPart>>, OpcError> {
+        self.get(
+            package,
+            name,
+            |root| Read::Master(Arc::new(model::notes_master(root))),
+            |r| match r {
+                Read::Master(m) => Some(Arc::clone(m)),
+                _ => None,
+            },
+        )
+    }
+
     /// Layout `name`.
     pub(crate) fn layout(&self, package: &Package, name: &str) -> Result<Option<Arc<LayoutPart>>, OpcError> {
         self.get(
