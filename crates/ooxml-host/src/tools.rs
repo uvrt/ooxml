@@ -15,7 +15,7 @@ use crate::catalogue::Own;
 use crate::documents::{OpenRefused, Opening};
 use crate::own::{NotYet, OwnCall, SessionTools};
 use ooxml_session::blobs::Blob;
-use ooxml_session::{revision_date, DocId, DocKind, NewDocument};
+use ooxml_session::{revision_date, DocId, DocKind, NewDocument, PackageFormat};
 use ooxml_tools::paging::page_text;
 use ooxml_tools::{Done, Failure, Refusal, ToolError, ToolResult, WayOut};
 use serde_json::{Map, Value};
@@ -129,11 +129,13 @@ fn not_opened(blob: &Blob, refused: OpenRefused, call: &OwnCall<'_>) -> ToolErro
                 )
                 .at("blob");
             }
+            // (the kinds the toolbox offers: a kind held as packages, with no tools, is none)
             let mut kinds: Vec<&str> = call
                 .session
                 .session()
                 .formats()
                 .iter()
+                .filter(|f| !f.as_any().is::<PackageFormat>())
                 .map(|f| f.kind().as_str())
                 .collect();
             kinds.sort_unstable();

@@ -171,10 +171,15 @@ def host_tools() -> tuple[str, ...]:
 
 def open_refusal(exc: BaseException) -> "tuple[str, str] | None":
     """An open the Rust host refused, read: ``(why, message)``, ``why`` one of
-    ``argument``, ``limit``, ``unreadable``, ``state``; ``None`` for any other exception."""
+    ``argument``, ``limit``, ``unreadable``, ``state``, ``refused`` (the format refused it as
+    a tool's error, its JSON the message: an open not supported yet); ``None`` for any other
+    exception."""
     import ooxml_core
 
     if isinstance(exc, ooxml_core.OpenRefused):
+        if len(exc.args) == 3:
+            _message, why, error = exc.args
+            return why, error
         message, why = exc.args
         return why, message
     if isinstance(exc, ooxml_core.StateRefused):
@@ -652,6 +657,8 @@ class HostedSession(Session):
         if refused is None:
             return exc
         why, message = refused
+        if why == "refused":                # (the format's refusal, a tool's error)
+            return tool_error(message)
         return _REFUSALS.get(why, ArgumentError)(message)
 
     def _free_id(self, doc_id: str) -> None:

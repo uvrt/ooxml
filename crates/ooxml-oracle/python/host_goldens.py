@@ -1321,6 +1321,10 @@ def replay_event(box: Any, session: Any, event: dict, head: dict, host: Path = H
         if event["event"] in ("call", "calls"):
             out["outputs"] = [described_output(o) for o in outputs_now]
         out["raised"] = f"{type(exc).__name__}: {exc}"
+        if event["event"] not in ("call", "calls", "change") and hasattr(exc, "to_json") and hasattr(exc, "code"):
+            # (an application's event the host refused as a tool refuses: an open not
+            # supported yet says so, as frozen_streams.py's classes read it)
+            out["refused"] = plain(exc.to_json())
     return out
 
 

@@ -575,8 +575,15 @@ def _taken_up(box: Any, head: dict, before: dict, blobs: list[dict], store: Stat
     for blob in blobs:
         session.add_blob(host_goldens.input_bytes(blob["input"], root), blob["name"], blob["mime"])
     for doc, state in sorted(before.items(), key=lambda item: (len(item[0]), item[0])):
-        session.open(store.package(state["package"]), state["name"], kind=state["kind"], doc_id=doc,
-                     state=state["state"])
+        try:
+            session.open(store.package(state["package"]), state["name"], kind=state["kind"], doc_id=doc,
+                         state=state["state"])
+        except Exception as exc:  # noqa: BLE001 -- a document whose open waits is left out
+            # (an open refused as not supported -- a workbook while declared tables apply, until
+            # E2 -- leaves the document out: the calls naming it are refused after a waiting
+            # answer, waiting too)
+            if not waiting({"ok": False, "error": exc.to_json() if hasattr(exc, "to_json") else None}):
+                raise
     return session
 
 
@@ -614,7 +621,8 @@ def _answers(event: dict) -> list[tuple[str, Any, str]]:
         tools = [call[0] for call in event.get("calls") or []]
         results = event.get("results") or []
         return [(tool, results[i] if i < len(results) else None, f"results[{i}]") for i, tool in enumerate(tools)]
-    return [(f"({kind})", None, "")]
+    refused = event.get("refused")
+    return [(f"({kind})", {"ok": False, "error": refused} if refused is not None else None, "")]
 
 
 def _touches(difference: dict | None, kind: Any, prefix: str) -> bool:
