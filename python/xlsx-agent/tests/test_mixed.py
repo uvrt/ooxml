@@ -21,13 +21,14 @@ INPUTS = Path(__file__).resolve().parents[3] / "crates" / "ooxml-oracle" / "froz
 
 
 def _with_a_table() -> Path:
-    """A frozen workbook holding an Excel table."""
+    """A frozen workbook holding the Excel table ``Products``."""
     for path in sorted(INPUTS.iterdir()):
-        if path.suffix == ".xlsx":
+        if path.suffix == ".xlsx" and zipfile.is_zipfile(path):
             with zipfile.ZipFile(path) as archive:
-                if any(name.startswith("xl/tables/") for name in archive.namelist()):
+                tables = [archive.read(n) for n in archive.namelist() if n.startswith("xl/tables/")]
+                if any(b'displayName="Products"' in table for table in tables):
                     return path
-    raise AssertionError("no frozen workbook holds a table")
+    raise AssertionError("no frozen workbook holds the table Products")
 
 
 @pytest.fixture(scope="module")
@@ -63,15 +64,23 @@ def test_a_workbook_and_a_document_share_one_host(toolbox):
 
 def test_a_words_rows_from_a_workbooks_table_wait_for_x1(toolbox):
     session, doc, _ = _both(toolbox)
-    _waits(toolbox.dispatch(session, "word_insert_markdown", {"doc": doc, "at": "end", "from": "t:Table1"}))
+    _waits(toolbox.dispatch(session, "word_insert_markdown", {"doc": doc, "at": "end", "from": "t:Products"}))
 
 
 def test_a_reference_to_a_workbooks_value_waits_for_x1(toolbox):
     session, doc, _ = _both(toolbox)
     _waits(toolbox.dispatch(session, "word_insert_markdown",
-                            {"doc": doc, "at": "end", "markdown": "Total {{t:Table1/#1/Total}}"}))
+                            {"doc": doc, "at": "end", "markdown": "Price {{t:Products/#1/Price}}"}))
 
 
 def test_a_check_of_numbers_waits_for_the_workbooks_tables(toolbox):
     session, doc, _ = _both(toolbox)
     _waits(toolbox.dispatch(session, "check", {"doc": doc, "include": ["numbers"]}))
+
+
+def test_a_table_the_workbook_does_not_have_is_not_found_naming_its_tables(toolbox):
+    # (as 0.1 said it: only a table the workbook has waits for X1)
+    session, doc, _ = _both(toolbox)
+    result = toolbox.dispatch(session, "word_insert_markdown", {"doc": doc, "at": "end", "from": "t:Nope"})
+    assert result.error.code == "not_found", result.error
+    assert result.error.message.startswith("no table, name or region t:Nope; there are ['t:Products']")

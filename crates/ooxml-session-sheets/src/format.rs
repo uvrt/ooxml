@@ -10,16 +10,20 @@
 
 use crate::book::Book;
 use crate::call::SheetsCall;
+use ooxml_base::pyfmt::repr_str;
+use ooxml_base::pystr::casefold;
 use ooxml_opc::Package;
 use ooxml_session::problems::Problem;
 use ooxml_session::{
     AnyVersion, DocKind, Finished, Format, FormatDoc, FormatRun, NewDocument, OpenEnv, Registry, SessionError,
     StoreClock, Stored, StoredDoc,
 };
-use ooxml_sheets::book::{refused_words, Refusal};
+use ooxml_sheets::address::{TableAddress, TableBase};
+use ooxml_sheets::book::{refused_words, Refusal as FileRefusal};
+use ooxml_sheets::Workbook;
 use ooxml_store::Store;
 use ooxml_tools::datasets::Dataset;
-use ooxml_tools::{CallEnv, OpEffects, Tool, ToolError, ToolResult, WayOut};
+use ooxml_tools::{CallEnv, OpEffects, Refusal, Tool, ToolError, ToolResult, WayOut};
 use ooxml_tools_sheets::config::{FormatConfig, SessionConfig};
 use ooxml_tools_sheets::{refusal, SERVED};
 use serde_json::{Map, Value};
@@ -88,8 +92,8 @@ impl Format for SheetsFormat {
         let excel = Self::excel_name(name);
         let compound = bytes.starts_with(b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1");
         let claimed = match refused {
-            Refusal::Xls => compound || excel,
-            Refusal::Encrypted => excel,
+            FileRefusal::Xls => compound || excel,
+            FileRefusal::Encrypted => excel,
             _ => false,
         };
         claimed.then_some(words)
@@ -151,6 +155,46 @@ impl Format for SheetsFormat {
     }
 }
 
+/// The `t:` names of `book` -- its Excel tables and workbook-wide defined names over a range,
+/// in its order -- when `address` names a table or name it does not have; `None` when it has
+/// it, or the address is a region by its cell (`t:Stock!A1`) or no table address at all.
+fn unknown_name(book: &Workbook, address: &str) -> Option<Vec<String>> {
+    let Ok(parsed) = TableAddress::parse(address) else {
+        return None;
+    };
+    let TableBase::Named { name, scope: None } = parsed.base() else {
+        return None;
+    };
+    let tables = book.tables().ok()?;
+    let names = book.defined_names().ok()?;
+    let known: Vec<String> = tables
+        .iter()
+        .filter(|t| t.area.is_some())
+        .map(|t| t.name.clone())
+        .chain(
+            names
+                .iter()
+                .filter(|n| n.scope.is_none() && !n.builtin && n.range.is_ok())
+                .map(|n| n.name.clone()),
+        )
+        .collect();
+    let wanted = casefold(name);
+    if known.iter().any(|k| casefold(k) == wanted) {
+        return None;
+    }
+    Some(known.iter().map(|k| format!("{TABLE_PREFIX}{k}")).collect())
+}
+
+/// 0.1's refusal of a table or name the workbook does not have (`NameNotFound`): the names
+/// there are, as Python's `repr` of their list writes them.
+fn no_such_table(address: &str, names: &[String]) -> ToolError {
+    let listed: Vec<String> = names.iter().map(|n| repr_str(n)).collect();
+    let base = address.split('/').next().unwrap_or(address);
+    let message = format!("no table, name or region {base}; there are [{}]", listed.join(", "));
+    let way_out = WayOut::names(names.iter().take(50).cloned()).unwrap_or_else(|| WayOut::one(Value::from("describe")));
+    ToolError::refusal(Refusal::NotFound, message, way_out).with_detail("what", Value::from("table"))
+}
+
 /// One open workbook.
 pub struct SheetsDoc {
     /// Its versions and history.
@@ -173,10 +217,19 @@ impl FormatDoc for SheetsDoc {
 
     /// The rows a source names in the workbook: not served until X1, which reads them with
     /// each formula's saved value trusted only where Excel would keep it
-    /// (`ooxml_sheets::book::Cache`). The host refuses the call that names one
-    /// (`workbook-sources-wait-for-x1-2026-12-02`).
-    fn source(&self, _at: &AnyVersion, address: &str) -> Option<Result<Dataset, ToolError>> {
-        Some(Err(refusal(&format!("{address} from a workbook"))))
+    /// (`ooxml_sheets::book::Cache`); the host refuses the call that names one
+    /// (`workbook-sources-wait-for-x1-2026-12-02`). A name the workbook does not have is
+    /// `not_found`, as 0.1 said it, so a call naming another document's table by mistake is
+    /// refined as before (its own table, the tables there are).
+    fn source(&self, at: &AnyVersion, address: &str) -> Option<Result<Dataset, ToolError>> {
+        let book = match Self::book(at) {
+            Ok(book) => book.workbook(),
+            Err(error) => return Some(Err(ToolError::internal(error.to_string(), WHERE))),
+        };
+        Some(Err(match unknown_name(book, address) {
+            Some(names) => no_such_table(address, &names),
+            None => refusal(&format!("{address} from a workbook")),
+        }))
     }
 
     /// The tables a deck's or document's text may quote, as `t:` addresses: every Excel

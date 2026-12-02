@@ -95,8 +95,7 @@ def _fresh(toolbox, workbooks, datasets):
 # -- the report's own table as from (the reported refusals) --------------------------------------
 
 
-# (the bare own table beside one workbook is read as the workbook's, refused until X1)
-@pytest.mark.parametrize("prefix", [pytest.param("", marks=WAITS_FOR_X1), "d1/"])
+@pytest.mark.parametrize("prefix", ["", "d1/"])
 def test_the_own_table_is_named_as_the_documents_and_the_rows_are_listed(toolbox, prefix):
     session, table = _report(toolbox, datasets=("counts",))
     result = _sync(toolbox, session, table, **{"from": prefix + table})
@@ -140,7 +139,6 @@ def test_nothing_to_take_rows_from_says_how_to_get_some(toolbox):
     assert error.message.endswith("there is none: define a dataset or open a document with tables first")
 
 
-@WAITS_FOR_X1
 @pytest.mark.parametrize("tool, arguments", [
     ("word_insert_markdown", {"at": "end"}),
     ("word_edit_table", {"action": "set_cells"}),
@@ -163,7 +161,6 @@ def test_a_paragraph_is_named_as_one(toolbox):
     assert error.message.startswith(f"{paragraph} is a paragraph of d1, the document this call edits")
 
 
-@WAITS_FOR_X1
 def test_a_reference_to_the_own_table_is_told_what_a_reference_names(toolbox):
     session, table = _report(toolbox)
     error = toolbox.dispatch(session, "word_edit_table", {
@@ -183,8 +180,9 @@ def _source_refusal(result, field="from"):
         "not_found", "invalid_arguments", "ambiguous")
 
 
-@WAITS_FOR_X1
-@pytest.mark.parametrize("workbooks", [1, 2])
+# (with a workbook open, a suggestion of its table is tried as from: served once X1 serves
+# workbook sources)
+@pytest.mark.parametrize("workbooks", [0, pytest.param(1, marks=WAITS_FOR_X1), pytest.param(2, marks=WAITS_FOR_X1)])
 @pytest.mark.parametrize("value", ["OWN", "d1/OWN", "d2/OWN", "t:nope", "d1/t:Stock", "d1/t:nope",
                                    "d9/t:Stock", "x:1", "PARAGRAPH"])
 def test_every_from_suggestion_resolves(toolbox, workbooks, value):

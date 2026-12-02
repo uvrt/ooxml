@@ -598,6 +598,9 @@ pub fn refusal(
         return own_refusal(found, host, at, place, (&names, &tables), retry);
     }
     let given = error.way_out().map(|w| w.valid_options().to_vec()).unwrap_or_default();
+    // (an address its document takes no such source of -- `d1/t:Stock` of a Word document --
+    // offers nothing of its own: the sources there are are its way out, rule 2)
+    let offers_none = code == Refusal::InvalidArguments && given.is_empty();
     let mut options: Vec<Value> = Vec::new();
     let mut dropped = false;
     for option in given {
@@ -623,7 +626,7 @@ pub fn refusal(
     }
     let sourced =
         |options: &[Value]| -> Vec<Value> { options.iter().filter(|o| source_like(o, taken)).cloned().collect() };
-    if dropped && sourced(&options).is_empty() && !every.is_empty() {
+    if (dropped || offers_none) && sourced(&options).is_empty() && !every.is_empty() {
         message.push_str(&format!("; the sources there are: {}", listing(&names, &tables)));
         options.extend(shown.iter().map(|s| Value::from(s.as_str())));
     } else if code == Refusal::NotFound
