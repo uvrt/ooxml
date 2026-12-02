@@ -16,6 +16,7 @@ use super::{Conflict, Store};
 use crate::history::met;
 use crate::txn::Ids;
 use crate::{Caller, Committed, DocModel, Error, KeySet, ReadPredicate, Seq, Snapshot, StepInfo, StoreError, Txn};
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 /// A step of this store's taken back because another editor's commit changed what it
@@ -85,13 +86,14 @@ impl<D: DocModel> Store<D> {
         let start = self.clock.monotonic();
         let _gate = self.enter_gate();
         let on = self.kept(base).ok_or(StoreError::NotKept { seq: base })?;
-        let mut handed_back = self.take_back_since(base, &on, &touches)?;
+        let mut handed_back = Vec::new();
+        self.take_back_since(base, &on, &touches, &mut handed_back)?;
         let mut attempts = 0;
         loop {
             attempts += 1;
             let mut tx = Txn::new(self.snapshot(), Ids::Borrowed(&self.ids), setup).behind_gate();
             if prepare(&mut tx, &on)? == Prepared::Widened {
-                handed_back.extend(self.take_back_since(base, &on, &touches)?);
+                self.take_back_since(base, &on, &touches, &mut handed_back)?;
                 continue;
             }
             match self.try_commit(editor, tx.into_parts(), true, None) {
@@ -106,13 +108,16 @@ impl<D: DocModel> Store<D> {
     }
 
     /// Take back, newest first, the steps since `base` that `touches`, with every later
-    /// step entangled with one of them.
+    /// step entangled with one of them, onto `handed_back`: what this receive took back
+    /// before (a round before what the change touches grew), which a step's exact take-back
+    /// counts as its own.
     fn take_back_since(
         &self,
         base: Seq,
         on: &Snapshot<D>,
         touches: &impl Fn(&StepInfo<D::Key>, &[Arc<dyn ReadPredicate<D>>]) -> bool,
-    ) -> Result<Vec<HandedBack<D>>, Error<D>> {
+        handed_back: &mut Vec<HandedBack<D>>,
+    ) -> Result<(), Error<D>> {
         let listed = self.lock_state().history.steps_with_conditions();
         let steps: Vec<_> = listed.into_iter().filter(|(s, _)| s.step > base).collect();
         let head = self.snapshot();
@@ -136,13 +141,9 @@ impl<D: DocModel> Store<D> {
                 taken.push(step);
             }
         }
-        let mut handed_back = Vec::with_capacity(taken.len());
         // newest first; a step whose undo cannot be moved past a later one (keys apart, places
         // not) takes back every later step of this store's first, then is taken back again
         let mut pending: Vec<StepInfo<D::Key>> = taken.into_iter().cloned().collect();
-        // the versions this take-back made or took out: once only those follow a step, the
-        // head holds its "after"'s content and the step is taken back exactly
-        let mut ours = std::collections::BTreeSet::new();
         while let Some(step) = pending.pop() {
             let undone = match self.undo_step(step.step, &KeySet::new()) {
                 Err(StoreError::Entangled { .. }) => {
@@ -156,17 +157,28 @@ impl<D: DocModel> Store<D> {
                         pending.extend(later);
                         continue;
                     }
+                    let ours = taken_out(handed_back);
                     self.history_op(|history, _, journal| history.plan_undo_exact(step.step, &ours, journal))
                 }
                 other => other,
             }?;
-            ours.extend([step.step, undone.version.seq()]);
             handed_back.push(HandedBack {
                 step,
                 previous: undone.previous,
                 version: undone.version,
             });
         }
-        Ok(handed_back)
+        Ok(())
     }
+}
+
+/// The versions this receive took out or made: each step it took back and its undo's
+/// version, from every round of it (a round before what the change touches grew included,
+/// [`Prepared::Widened`]). Once only those follow a step, the head holds its "after"'s
+/// content and the step is taken back exactly.
+fn taken_out<D: DocModel>(handed_back: &[HandedBack<D>]) -> BTreeSet<Seq> {
+    handed_back
+        .iter()
+        .flat_map(|h| [h.step.step, h.version.seq()])
+        .collect()
 }

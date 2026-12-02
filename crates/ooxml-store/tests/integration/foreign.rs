@@ -8,7 +8,7 @@
 
 use crate::common;
 
-use common::{still, Cells, Change, Fail, Mix, Put};
+use common::{receive_widened, still, Adding, Cells, Change, Fail, Mix, Put, PLACED};
 use ooxml_store::{Caller, KeySet, Prepared, Received, Seq, StepInfo, Store, StoreConfig, StoreError, Txn};
 use std::cell::Cell;
 
@@ -190,23 +190,6 @@ fn another_editors_commit_keeps_plain_redo() {
     assert!(matches!(store.redo(), Err(StoreError::NothingToRedo)));
 }
 
-/// Add `value` to `cell` as one step by `who`: a merge where it lands.
-struct Adding(u32, i64);
-
-impl ooxml_store::Command<Cells> for Adding {
-    type Out = ();
-    type Error = Fail;
-
-    fn validate(&self, _doc: &Cells) -> Result<(), Fail> {
-        Ok(())
-    }
-
-    fn prepare(&self, tx: &mut Txn<'_, Cells>) -> Result<(), Fail> {
-        tx.write(Change::Add(self.0, self.1))?;
-        Ok(())
-    }
-}
-
 #[test]
 fn steps_writing_a_key_only_as_merges_are_not_entangled_by_it() {
     let store = fresh();
@@ -286,4 +269,25 @@ fn a_step_that_read_by_condition_is_tied_only_to_keys_that_meet_it() {
         store.undo_step(matching, &KeySet::new()),
         Err(StoreError::Entangled { .. })
     ));
+}
+
+#[test]
+fn a_step_taken_back_once_what_another_editors_commit_touches_grew_is_taken_back_exactly() {
+    // the first round takes back `two`; the second, `one`, whose undo cannot be moved past
+    // what followed it: past `three`, taken back for it, and past `two` and its undo, taken
+    // back in the first round. Only this receive's take-backs follow it then.
+    let store = fresh();
+    let base = store.snapshot().seq();
+    let one = put(&store, "a", &[(PLACED, 1)]);
+    let two = put(&store, "b", &[(2, 2)]);
+    // an add, whose undo leaves the cell, at 0: the head never holds `one`'s "after" again
+    let three = store.run(&Caller::named("c"), &Adding(3, 1)).unwrap().version.seq();
+    let received = receive_widened(&store, base, &[(2, 20)], PLACED).unwrap();
+    let back: Vec<Seq> = received.handed_back.iter().map(|h| h.step.step).collect();
+    assert_eq!(back, vec![two, three, one]);
+    let head = store.snapshot();
+    assert_eq!(
+        (head.doc().get(PLACED), head.doc().get(2), head.doc().get(3)),
+        (0, 20, 0)
+    );
 }
