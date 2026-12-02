@@ -1,0 +1,21 @@
+[package]
+name = "ooxml-session-slides"
+version = "0.1.0"
+description = "PowerPoint's format of the session: decks opened, saved and run through their tools"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+ooxml-base.workspace = true
+ooxml-opc.workspace = true
+ooxml-store.workspace = true
+ooxml-tools.workspace = true
+ooxml-tools-slides.workspace = true
+ooxml-slides.workspace = true
+ooxml-session.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

@@ -66,18 +66,25 @@ pub const MAP: &[(&str, Place)] = &[
     ("ooxml-word-edit", Place::Layer(3, 1)),
     // Workbooks read (a chart's embedded workbook first; the sheets phase builds on it)
     ("ooxml-sheets", Place::Layer(3, 0)),
+    // The deck model (phase 4, S1): a package read as a deck; no layout, no drawing
+    ("ooxml-slides", Place::Layer(3, 0)),
     ("ooxml-tools-derive", Place::Layer(4, 0)),
     ("ooxml-tools", Place::Layer(4, 1)),
     // The chart tools over a format's graphics (GraphicHost, GraphicWriter), no format's
     // model (design phase 3, section 3, lane ph3-chart).
     ("ooxml-tools-chart", Place::Layer(4, 2)),
+    // The shared tools' definitions (describe, find_text, check...), one schema for every
+    // format, no handlers (phase 4, S1): each format's tools register over them.
+    ("ooxml-tools-shared", Place::Layer(4, 2)),
     // Each format's tools above the tools the formats share; each implements the chart
     // tools' hosts.
     ("ooxml-tools-word", Place::Layer(4, 3)),
+    ("ooxml-tools-slides", Place::Layer(4, 3)),
     ("ooxml-session", Place::Layer(5, 0)),
     // Over the format-generic session, side by side: each format's session part and the
     // Rust host, neither depending on the other (phase 3, lanes ph3-format A2 and ph3-host).
     ("ooxml-session-word", Place::Layer(5, 1)),
+    ("ooxml-session-slides", Place::Layer(5, 1)),
     ("ooxml-host", Place::Layer(5, 1)),
     // ooxml-python in the design; the prototype holds that package name (lane P0d)
     ("ooxml-python-session", Place::Layer(6, 0)),

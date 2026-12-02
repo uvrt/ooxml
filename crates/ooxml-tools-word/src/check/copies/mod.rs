@@ -19,7 +19,6 @@ mod settings;
 
 pub use cache::CopyCache;
 
-use super::args::{Check, CheckCopy, CopyLists};
 use crate::describe::cancelled;
 use crate::style::compare::Side;
 use crate::version::{Owned, Version};
@@ -28,6 +27,7 @@ use compare::{compare_copy, CopyBlock, Document, RunsOn};
 use fixes::Fixing;
 use ooxml_base::Cancel;
 use ooxml_tools::{Failure, Refusal, ToolError, WayOut};
+use ooxml_tools_shared::{Check, CheckCopy, CopyLists};
 use ooxml_word_edit::WordDoc;
 use ooxml_word_model::docx::numbering::Lists;
 use ooxml_word_model::docx::Docx;

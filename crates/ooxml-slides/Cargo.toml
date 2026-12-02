@@ -1,0 +1,18 @@
+[package]
+name = "ooxml-slides"
+version = "0.1.0"
+description = "The deck model: a PowerPoint package's parts by kind and its slides in order, read losslessly"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+ooxml-base.workspace = true
+ooxml-xml.workspace = true
+ooxml-opc.workspace = true
+ooxml-zip.workspace = true
+thiserror.workspace = true
+
+[lints]
+workspace = true

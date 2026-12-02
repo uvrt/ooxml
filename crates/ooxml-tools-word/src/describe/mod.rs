@@ -22,18 +22,11 @@ pub(crate) use document::{py_space, short};
 use crate::version::Version;
 use ooxml_base::{BaseError, Cancel};
 use ooxml_opc::OpcError;
-use ooxml_tools::{Done, Failure, ToolArgs, ToolError};
+use ooxml_tools::{Done, Failure, ToolError};
+pub use ooxml_tools_shared::Describe;
 use ooxml_word_model::parts::{main_part, story_parts};
 use package::Reader;
 use serde_json::{Map, Value};
-
-/// `describe`'s arguments.
-#[derive(ToolArgs, Debug, Clone, PartialEq, Eq)]
-#[tool(name = "describe", description = include_str!("../describe.md"))]
-pub struct Describe {
-    /// Document id.
-    pub doc: String,
-}
 
 /// The keys of today's data that this handler gives, in their order there (`tagged` and
 /// `headings_note` only where today's has them).

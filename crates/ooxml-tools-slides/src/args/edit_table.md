@@ -1,0 +1,1 @@
+Change a table: cell text by position or label, insert or delete rows and columns, merge or split cells, column widths, row heights, cell fill and borders, its style and Table Design flags. Cell text formatting: ppt_format_text on cells. Returns the table after.

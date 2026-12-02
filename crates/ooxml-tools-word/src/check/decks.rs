@@ -5,9 +5,9 @@
 //!
 //! Must not: check anything; the call's other arguments are [`super::check`]'s.
 
-use super::args::{Check, CheckInclude};
 use ooxml_base::pyfmt::repr_str;
 use ooxml_tools::{ArgEnum, IntOrStr, Refusal, ToolError, TryCall, WayOut};
+use ooxml_tools_shared::{Check, CheckInclude};
 use serde_json::{json, Map, Value};
 use std::borrow::Cow;
 

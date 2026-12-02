@@ -20,7 +20,8 @@ pub use store::{page_key, sheet_key, ImageKey, PageImages, MAX_IMAGES};
 use crate::check::MAX_RANGES;
 use crate::version::Version;
 use ooxml_base::Cancel;
-use ooxml_tools::{Done, Failure, File, IntOrStr, Refusal, ToolArgs, ToolError, WayOut};
+use ooxml_tools::{Done, Failure, File, IntOrStr, Refusal, ToolError, WayOut};
+pub use ooxml_tools_shared::{Render, RenderSheet};
 use ooxml_word_pages::layout_facts::{Scope, ScopeError};
 use ooxml_word_pages::LaidVersion;
 use serde_json::{json, Map, Value};
@@ -34,43 +35,6 @@ const FINAL_VIEW: &str = "(final view: changes accepted, comments hidden)";
 pub const RENDER_NOT_OWNED: &str = "render: not owned";
 /// The form refused of a call the host handed no page engine or raster.
 pub const RENDER_NO_LAYOUT: &str = "render: no layout";
-
-/// `render`'s sheet: the pages tiled into one labelled image.
-#[allow(missing_docs)]
-#[derive(ToolArgs, Debug, Clone, Copy, PartialEq, Eq)]
-pub struct RenderSheet {
-    #[arg(minimum = 1, maximum = 8)]
-    pub columns: Option<i64>,
-    /// Each tile's px.
-    #[arg(minimum = 160, maximum = 1280)]
-    pub width: Option<i64>,
-}
-
-/// `render`'s arguments, shared by every format.
-#[derive(ToolArgs, Debug, Clone, PartialEq)]
-#[tool(name = "render", description = include_str!("render.md"), batchable = false, read_batchable)]
-pub struct Render {
-    /// Document id.
-    pub doc: String,
-    /// Decks: slide numbers from 1, or ids (s:256, $ref); layouts L2, masters M0.
-    #[arg(kinds("pptx"), refs)]
-    pub slides: Option<Vec<IntOrStr<1>>>,
-    /// Documents: page numbers from 1.
-    #[arg(kinds("docx"), minimum = 1)]
-    pub pages: Option<Vec<i64>>,
-    /// Pixels, 200-2576. Default 1280 (slides), 1000 (pages).
-    #[arg(minimum = 200, maximum = 2576)]
-    pub width: Option<i64>,
-    /// Up to 30 in one labelled image; {} for defaults.
-    pub sheet: Option<RenderSheet>,
-    /// Documents: blocks, spans p:A..t:B or sections s:2; their facts, pages.
-    #[arg(kinds("docx"), single_as_list)]
-    pub range: Option<Vec<String>>,
-    /// Quicker image while building: same layout, approximate pixels; the result says so.
-    /// Default false.
-    #[arg(kinds("docx"))]
-    pub fast: Option<bool>,
-}
 
 /// `why` refused as not supported yet, reading the document's text as the way out.
 fn not_supported(why: &str, doc: &str) -> ToolError {

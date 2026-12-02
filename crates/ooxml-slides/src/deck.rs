@@ -1,0 +1,297 @@
+//! Owns: [`Deck`], a package read as a deck: its parts found by following the relationships
+//! from the package's main part (pptx-agent 0.1's `PresentationPackage`: the main part, else
+//! `ppt/presentation.xml`; the slides of `p:sldIdLst` in order, a `p:sldId` without an id
+//! that is a whole number or without a part skipped).
+//!
+//! Must not: change the package.
+
+use ooxml_opc::{OpcError, Package};
+use ooxml_xml::view::{attr, attr_ns, child, children, local, text};
+use ooxml_xml::Element;
+use std::sync::Arc;
+
+/// EMU in one point.
+pub const EMU_PER_POINT: f64 = 12_700.0;
+
+/// The relationships namespace of transitional Open XML (`r:id`).
+const RELATIONSHIPS: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+/// The relationships namespace of strict Open XML.
+const STRICT_RELATIONSHIPS: &str = "http://purl.oclc.org/ooxml/officeDocument/relationships";
+
+/// The slide size when the presentation gives none (the schema's default, 4:3).
+const DEFAULT_SIZE: (i64, i64) = (9_144_000, 6_858_000);
+
+/// The main part's name when the package's relationships name none.
+const PRESENTATION: &str = "ppt/presentation.xml";
+
+/// Why a package is not read as a deck.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum SlidesError {
+    /// The package has no presentation part.
+    #[error("not a PowerPoint package: no presentation part")]
+    NoPresentation,
+    /// A part could not be read.
+    #[error(transparent)]
+    Package(#[from] OpcError),
+}
+
+/// What a part of a deck is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum PartKind {
+    /// The presentation part.
+    Presentation,
+    /// A slide.
+    Slide,
+    /// A slide layout.
+    Layout,
+    /// A slide master.
+    Master,
+    /// A slide's speaker notes.
+    Notes,
+    /// The notes master.
+    NotesMaster,
+    /// A theme.
+    Theme,
+}
+
+impl PartKind {
+    /// The relationship type's last segment that leads to a part of this kind.
+    fn relationship(self) -> &'static str {
+        match self {
+            PartKind::Presentation => "/officeDocument",
+            PartKind::Slide => "/slide",
+            PartKind::Layout => "/slideLayout",
+            PartKind::Master => "/slideMaster",
+            PartKind::Notes => "/notesSlide",
+            PartKind::NotesMaster => "/notesMaster",
+            PartKind::Theme => "/theme",
+        }
+    }
+}
+
+/// One slide, in presentation order.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SlideEntry {
+    /// Its durable id (`p:sldId/@id`): it never changes while the slide exists.
+    pub id: u32,
+    /// Its part.
+    pub part: String,
+    /// Its layout's part, where its relationships name one.
+    pub layout: Option<String>,
+    /// Its layout's master's part, where the layout's relationships name one.
+    pub master: Option<String>,
+    /// Its speaker notes' part, where it has notes.
+    pub notes: Option<String>,
+}
+
+/// One version of a package, read as a deck.
+#[derive(Debug, Clone)]
+pub struct Deck {
+    package: Package,
+    presentation: String,
+    slides: Arc<[SlideEntry]>,
+    parts: Arc<[(String, PartKind)]>,
+    size: (i64, i64),
+    title: Option<String>,
+}
+
+/// Whether `bytes` named `name` are a deck: a ZIP package with a PowerPoint extension, or
+/// holding `ppt/presentation.xml` (pptx-agent 0.1's `detect`).
+#[must_use]
+pub fn is_deck(bytes: &[u8], name: &str) -> bool {
+    if !bytes.starts_with(b"PK") {
+        return false;
+    }
+    let lower = name.to_lowercase();
+    if [".pptx", ".potx", ".pptm", ".potm"].iter().any(|e| lower.ends_with(e)) {
+        return true;
+    }
+    ooxml_zip::Archive::read(Arc::from(bytes), &ooxml_base::ZipLimits::default())
+        .is_ok_and(|archive| archive.entries().iter().any(|e| e.meta().name == PRESENTATION))
+}
+
+impl Deck {
+    /// `package` read as a deck.
+    ///
+    /// # Errors
+    /// [`SlidesError::NoPresentation`] for a package with no presentation part; the
+    /// package's error for a part it cannot read.
+    pub fn read(package: Package) -> Result<Deck, SlidesError> {
+        let presentation = presentation_part(&package)?;
+        let root = package.tree(&presentation)?.ok_or(SlidesError::NoPresentation)?;
+        let root = root.root();
+        let rels = package.relationships(&presentation)?;
+        let mut parts: Vec<(String, PartKind)> = vec![(presentation.clone(), PartKind::Presentation)];
+        for kind in [PartKind::Master, PartKind::NotesMaster, PartKind::Theme] {
+            for target in related(&rels, kind) {
+                note(&mut parts, &target, kind);
+            }
+        }
+        let mut slides = Vec::new();
+        for entry in child(root, "sldIdLst").into_iter().flat_map(|l| children(l, "sldId")) {
+            let rid = attr_ns(entry, RELATIONSHIPS, "id").or_else(|| attr_ns(entry, STRICT_RELATIONSHIPS, "id"));
+            let part = rid.and_then(|rid| rels.get(rid)).and_then(|r| r.target_part.clone());
+            let (Some(id), Some(part)) = (attr(entry, "id").and_then(py_int), part) else {
+                continue;
+            };
+            let own = package.relationships(&part)?;
+            let layout = related(&own, PartKind::Layout).into_iter().next();
+            let notes = related(&own, PartKind::Notes).into_iter().next();
+            let master = match &layout {
+                Some(layout) => related(&package.relationships(layout)?, PartKind::Master)
+                    .into_iter()
+                    .next(),
+                None => None,
+            };
+            note(&mut parts, &part, PartKind::Slide);
+            if let Some(notes) = &notes {
+                note(&mut parts, notes, PartKind::Notes);
+            }
+            slides.push(SlideEntry {
+                id,
+                part,
+                layout,
+                master,
+                notes,
+            });
+        }
+        let masters: Vec<String> = parts
+            .iter()
+            .filter(|(_, k)| *k == PartKind::Master)
+            .map(|(p, _)| p.clone())
+            .collect();
+        for master in masters {
+            let own = package.relationships(&master)?;
+            for kind in [PartKind::Layout, PartKind::Theme] {
+                for target in related(&own, kind) {
+                    note(&mut parts, &target, kind);
+                }
+            }
+        }
+        let size = child(root, "sldSz").map_or(DEFAULT_SIZE, |node| {
+            let read = |name: &str, default: i64| attr(node, name).and_then(py_int).map_or(default, i64::from);
+            (read("cx", DEFAULT_SIZE.0), read("cy", DEFAULT_SIZE.1))
+        });
+        let title = core_title(&package)?;
+        Ok(Deck {
+            package,
+            presentation,
+            slides: slides.into(),
+            parts: parts.into(),
+            size,
+            title,
+        })
+    }
+
+    /// The package at this version.
+    #[must_use]
+    pub fn package(&self) -> &Package {
+        &self.package
+    }
+
+    /// The presentation part's name.
+    #[must_use]
+    pub fn presentation(&self) -> &str {
+        &self.presentation
+    }
+
+    /// The slides in presentation order.
+    #[must_use]
+    pub fn slides(&self) -> &[SlideEntry] {
+        &self.slides
+    }
+
+    /// The slide whose durable id is `id`.
+    #[must_use]
+    pub fn slide(&self, id: u32) -> Option<&SlideEntry> {
+        self.slides.iter().find(|s| s.id == id)
+    }
+
+    /// The parts of kind `kind`, in the order they were found (masters before the layouts
+    /// they hold, slides in presentation order).
+    pub fn parts(&self, kind: PartKind) -> impl Iterator<Item = &str> {
+        self.parts
+            .iter()
+            .filter(move |(_, k)| *k == kind)
+            .map(|(p, _)| p.as_str())
+    }
+
+    /// The kind of the part `part`, where it is one of the deck's.
+    #[must_use]
+    pub fn kind_of(&self, part: &str) -> Option<PartKind> {
+        self.parts.iter().find(|(p, _)| p == part).map(|(_, k)| *k)
+    }
+
+    /// The slide size, EMU: `(width, height)`.
+    #[must_use]
+    pub fn size(&self) -> (i64, i64) {
+        self.size
+    }
+
+    /// The title property (`dc:title` in `docProps/core.xml`): its text (empty where the
+    /// element is), `None` where there is none.
+    #[must_use]
+    pub fn title(&self) -> Option<&str> {
+        self.title.as_deref()
+    }
+}
+
+/// `part` noted as of `kind`, unless it is already.
+fn note(parts: &mut Vec<(String, PartKind)>, part: &str, kind: PartKind) {
+    if !parts.iter().any(|(p, _)| p == part) {
+        parts.push((part.to_owned(), kind));
+    }
+}
+
+/// The internal targets of `rels`' relationships to parts of `kind`, in document order.
+fn related(rels: &ooxml_opc::Relationships, kind: PartKind) -> Vec<String> {
+    let suffix = kind.relationship();
+    rels.iter()
+        .filter(|r| !r.external && r.rel_type.ends_with(suffix))
+        .filter_map(|r| r.target_part.clone())
+        .collect()
+}
+
+/// The package's main part: the package relationships' `officeDocument`, else
+/// `ppt/presentation.xml`.
+fn presentation_part(package: &Package) -> Result<String, SlidesError> {
+    let rels = package.relationships("")?;
+    if let Some(main) = related(&rels, PartKind::Presentation).into_iter().next() {
+        if package.has_part(&main) {
+            return Ok(main);
+        }
+    }
+    if package.has_part(PRESENTATION) {
+        return Ok(PRESENTATION.to_owned());
+    }
+    Err(SlidesError::NoPresentation)
+}
+
+/// `dc:title` in the core properties part the package relationships name.
+fn core_title(package: &Package) -> Result<Option<String>, SlidesError> {
+    let rels = package.relationships("")?;
+    let core = rels
+        .iter()
+        .filter(|r| !r.external && r.rel_type.ends_with("/core-properties"))
+        .find_map(|r| r.target_part.clone())
+        .unwrap_or_else(|| "docProps/core.xml".to_owned());
+    let Some(tree) = package.tree(&core)? else {
+        return Ok(None);
+    };
+    let found = ooxml_xml::view::elements(tree.root()).find(|e: &&Element| local(e) == "title");
+    Ok(found.map(text))
+}
+
+/// A whole number as Python's `int()` reads an attribute (surrounding space allowed), within
+/// a slide id's range.
+fn py_int(text: &str) -> Option<u32> {
+    let t = text.trim();
+    let t = t.strip_prefix('+').unwrap_or(t);
+    if t.is_empty() || !t.bytes().all(|b| b.is_ascii_digit() || b == b'_') {
+        return None;
+    }
+    t.replace('_', "").parse().ok()
+}
+
+#[cfg(test)]
+mod tests;

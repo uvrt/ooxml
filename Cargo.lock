@@ -625,6 +625,7 @@ dependencies = [
  "ooxml-numfmt",
  "ooxml-raster",
  "ooxml-session",
+ "ooxml-session-slides",
  "ooxml-session-word",
  "ooxml-store",
  "ooxml-tools",
@@ -689,6 +690,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "ooxml-session-slides"
+version = "0.1.0"
+dependencies = [
+ "ooxml-base",
+ "ooxml-opc",
+ "ooxml-session",
+ "ooxml-slides",
+ "ooxml-store",
+ "ooxml-tools",
+ "ooxml-tools-slides",
+ "serde_json",
+]
+
+[[package]]
 name = "ooxml-session-word"
 version = "0.1.0"
 dependencies = [
@@ -724,6 +739,17 @@ dependencies = [
  "serde_json",
  "thiserror",
  "unicode-normalization",
+]
+
+[[package]]
+name = "ooxml-slides"
+version = "0.1.0"
+dependencies = [
+ "ooxml-base",
+ "ooxml-opc",
+ "ooxml-xml",
+ "ooxml-zip",
+ "thiserror",
 ]
 
 [[package]]
@@ -792,6 +818,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "ooxml-tools-shared"
+version = "0.1.0"
+dependencies = [
+ "ooxml-tools",
+]
+
+[[package]]
+name = "ooxml-tools-slides"
+version = "0.1.0"
+dependencies = [
+ "ooxml-base",
+ "ooxml-opc",
+ "ooxml-slides",
+ "ooxml-tools",
+ "ooxml-tools-chart",
+ "ooxml-tools-shared",
+ "serde_json",
+]
+
+[[package]]
 name = "ooxml-tools-word"
 version = "0.1.0"
 dependencies = [
@@ -807,6 +853,7 @@ dependencies = [
  "ooxml-store",
  "ooxml-tools",
  "ooxml-tools-chart",
+ "ooxml-tools-shared",
  "ooxml-word-edit",
  "ooxml-word-layout",
  "ooxml-word-model",
