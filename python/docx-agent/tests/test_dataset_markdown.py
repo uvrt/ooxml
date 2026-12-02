@@ -26,7 +26,7 @@ from ooxml_edit.tools import Dataset, Toolbox, tool
 from docx_agent.tools import FORMAT, GROUPS, TOOLS
 
 import word_docs
-from test_tables_from_data import GRID, _session, call, ok
+from test_tables_from_data import _session, call, ok
 
 if not hasattr(Dataset, "markdown_at"):
     pytest.skip("needs ooxml-edit 0.105 (Dataset.markdown)", allow_module_level=True)
@@ -48,7 +48,7 @@ def ds_rich(call):
 
 @pytest.fixture(scope="module")
 def toolbox():
-    with Toolbox([*TOOLS, ds_rich], formats=[FORMAT, GRID], groups=GROUPS, workers=0) as box:
+    with Toolbox([*TOOLS, ds_rich], formats=[FORMAT], groups=GROUPS, workers=0) as box:
         yield box
 
 

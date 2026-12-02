@@ -1,107 +1,50 @@
-"""Excel tools for an agent tool layer (``ooxml_edit.tools``): definitions and handlers.
+"""Excel tools for an agent tool layer (``ooxml_edit.tools``): definitions.
 
-An application puts these in a :class:`ooxml_edit.tools.Toolbox` with the xlsx
-:data:`FORMAT` (and, beside them, another library's tools for its documents)::
+An application puts these in a :class:`ooxml_edit.tools.Toolbox` with the xlsx :data:`FORMAT`
+(and, beside them, another library's tools for its documents)::
 
     from ooxml_edit.tools import Toolbox
     from xlsx_agent.tools import FORMAT, GROUPS, TOOLS
 
     toolbox = Toolbox(TOOLS, formats=[FORMAT], groups=GROUPS)
-    session = toolbox.session(clock=my_clock)
-    b1 = session.add_blob(xlsx_bytes, name="inventory.xlsx")
+    session = toolbox.session(clock=fixed_clock)
+    d1 = session.open(workbook_bytes, name="inventory.xlsx")
     tools = toolbox.definitions("anthropic", groups="core")
-    openai_tools = toolbox.definitions("openai-responses")   # or "openai-chat"
-    result = toolbox.dispatch(session, "open_document", {"blob": b1})      # d1
     result = toolbox.dispatch(session, "describe", {"doc": "d1"})
-    result = toolbox.dispatch(session, "xlsx_read", {"doc": "d1", "target": "t:Products"})
-    result = toolbox.dispatch(session, "xlsx_query", {
-        "doc": "d1", "table": "t:Products", "columns": ["SKU", "Price"],
-        "where": [{"column": "Category", "op": "eq", "value": "Hardware"}],
-        "sort": [{"column": "Price", "desc": True}]})
-    result = toolbox.dispatch(session, "find_text", {"doc": "d1", "text": "Hardware",
-                                                     "range": "Stock!"})
-    result = toolbox.dispatch(session, "xlsx_derive", {
-        "doc": "d1", "from": "t:Products", "id": "by_category", "group_by": ["Category"],
-        "measures": [{"fn": "mean", "column": "Price", "as": "average"}], "round": 2})
-    result = toolbox.dispatch(session, "xlsx_read", {"target": "d:by_category[average]",
-                                                     "sources": True})
-    result = toolbox.dispatch(session, "xlsx_compare", {"a": "d1", "b": "d2",
-                                                        "tables": ["t:Products"], "key": "SKU"})
-    result = toolbox.dispatch(session, "xlsx_validate_data", {"doc": "d1", "schema": {
-        "tables": [{"table": "t:Products", "key": ["SKU"], "columns": [
-            {"name": "Price", "type": "number", "min": "0"}]}]}})
 
-The locale (how text that looks like a number or a date is read, and the language of the
-language-dependent built-in number formats) is the application's setting, never the
-model's: the toolbox's or the session's, as for every format --
-``Toolbox(..., locale=Locale(decimal_separator=",", thousands_separator=".",
-date_order="dmy", language="nl-BE", list_separator=";"))`` with
-:class:`ooxml_common.locales.Locale`, or ``toolbox.session(locale=...)`` per user; en-US
-unless given.  The reader's own settings go on the format:
-``format(local_dates=True)`` in place of :data:`FORMAT` reads text dates in the locale's
-date order, as Excel does (:mod:`xlsx_agent.read.types`).
+Every workbook is held by the Rust host (:mod:`ooxml_edit.tools.hosted`, the format's
+:attr:`~ooxml_edit.tools.DocumentFormat.host`): it opens, holds, undoes and saves it, and runs
+every call of a workbook tool.  A workbook tool's definition is the host's spec
+(``tool_specs("xlsx")``).  The shared tools (``open_document``, ``describe``, ``find_text``,
+``save_document``...) are one definition for every format (``ooxml_edit.tools.shared``, the
+host's specs byte for byte); this package offers them for workbooks.
 
-Tables the application knows from its own configuration -- sheets by name or glob, a
-table over several sheets, the header row, the key, column ids and descriptions, columns
-hidden from the model, key-value tables, whole sheets hidden and terms redacted
-(:mod:`xlsx_agent.redact`) -- are declared as plain data, never by the model,
-so they cost no definition tokens: ``format(tables=[...])`` for every workbook, or
-``declare(session, [...])`` for one session's (:mod:`xlsx_agent.declare`)::
+A tool the host has not been given yet for workbooks is refused as not supported: the error's
+``details.not_supported`` names the tool and action, ``valid_options`` the tools a workbook is
+served by, and nothing changes.  ``SUPPORTED.md`` beside this module lists what is served.
 
-    toolbox = Toolbox(TOOLS, formats=[format(tables={"tables": [
-        {"name": "checks", "sheets": "Area *", "header_row": 3, "key": "Ref",
-         "fields": [{"header": "Reviewer notes", "hidden": True}]}]})], groups=GROUPS)
-
-Everything is in memory: workbooks and inputs are bytes under handles.  In 0.1.0 the
-tools are the shared ``open_document``, ``close_document`` and ``read_blob``, the
-workbook's ``describe`` and ``find_text`` (:mod:`.shared`), ``xlsx_read`` and ``xlsx_profile``
-(:mod:`.read`), ``xlsx_query`` (:mod:`.query`), and ``xlsx_derive`` (:mod:`.derive`), which
-keeps its figures in the session as a dataset, ``d:<id>``: ``xlsx_read`` reads it and
-``xlsx_derive`` derives from it, after its workbook is closed too, and a dataset whose
-workbook has changed since is marked stale, never refreshed (ooxml-edit's datasets, O2);
-``xlsx_compare`` (:mod:`.compare`), two open workbooks compared by key; and
-``xlsx_validate_data`` (:mod:`.validate`), a workbook checked against a declared schema.
-From 0.2 (E1, E3) the shared ``save_document``, ``undo`` and ``batch`` are in the core, and
-the deferred ``xlsx_edit`` group holds ``xlsx_set_cells`` (:mod:`.edit`): cells written
-typed and guarded, in one step (the ``edit`` role's), and from 0.1.21 ``xlsx_manage_sheets``
-(:mod:`.sheets`): sheets added, renamed (references rewritten), cleared, deleted (refused
-while anything refers to them) and hidden.  Where the model may write is the
-application's (X4): ``policy(session, {"cells": [...], "tables": [...]})`` before the
-session opens a workbook (:mod:`xlsx_agent.edit.policy`; ``{"cells": []}`` lets nothing be
-written), ``narrow(session, ...)`` to narrow it later; ``describe`` shows it
-(``writable``).  From 0.1.12 the deferred ``xlsx_trace`` group holds ``xlsx_trace``
-(:mod:`.trace`): rows of a table or dataset, each with the rows it rests on and why.  From
-0.1.38 the deferred ``xlsx_record`` group holds ``xlsx_record_values`` (:mod:`.record`):
-values the model judged from a column's text, one per row by key, kept as ``d:<id>``, each
-value's source the cell judged.
-Without a policy, the session writes as its ``edit`` role allows; a protected
-sheet is never written.  Every formula value read carries
-its cache status (``cache``: ``cached_unverified``, ``invalidated`` once the workbook was
-written, ``absent``).  The library's address and query errors become tool errors with
-their valid options (:mod:`.docformat`).
+The application's configuration -- never a model's, so it costs no definition tokens -- goes
+to the host, which checks its form as 0.1 did: the reader's settings and the tables declared on
+every workbook (:func:`format`), a session's own declared tables (:func:`declare`) and its
+write policy (:func:`policy`, :func:`narrow`).  A refusal is a :class:`ConfigurationError`
+naming its ``code`` and ``path``.  Until their ports a workbook is not opened while declared
+tables or a write policy apply to it (refused as not supported).
 """
 
 from __future__ import annotations
 
+import dataclasses
+import json
+import weakref
+from collections.abc import Mapping
 from typing import Any
 
-from ooxml_edit.tools import CORE, DocumentFormat, ToolGroup, offered_by, shared as _shared
+from ooxml_edit.tools import CORE, ToolGroup, offered_by, shared
 
-from .docformat import (ERRORS, KIND, PROMPT, QUERY_CODES, REGION_CODES, STRICT_FIRST, FORMAT,
-                        declare, detect, narrow, policy, tool_error, workbook_format)
-from .compare import TOOLS as COMPARE_TOOLS
-from .derive import TOOLS as DERIVE_TOOLS
-from .edit import TOOLS as EDIT_TOOLS
-from .formatting import TOOLS as FORMATTING_TOOLS
-from .query import TOOLS as QUERY_TOOLS
-from .read import TOOLS as READ_TOOLS
-from .record import TOOLS as RECORD_TOOLS
-from .shared import TOOLS as SHARED_TOOLS
-from .sheets import TOOLS as SHEET_TOOLS
-from .trace import TOOLS as TRACE_TOOLS
-from .validate import TOOLS as VALIDATE_TOOLS
+from .format import FORMAT, KIND, PROMPT, STRICT_FIRST, TOOL_HINTS, detect
+from .hosting import WorkbookHosting
 
-GROUPS = [*_shared.GROUPS,
+GROUPS = [*shared.GROUPS,
           ToolGroup("xlsx_edit", "Excel: write cells (text, numbers, dates, formulas, blanks); "
                     "add, rename, clear, delete, hide sheets."),
           ToolGroup("xlsx_format", "Excel: format cells (font, fill, border, alignment, number "
@@ -111,24 +54,154 @@ GROUPS = [*_shared.GROUPS,
           ToolGroup("xlsx_record", "Excel: keep values you judged from a column's text, one "
                     "per row by key, as a dataset traced to the cells judged.")]
 
-#: Every tool a workbook has, the shared ones included, in the order they are offered.
-TOOLS = offered_by(KIND, [*SHARED_TOOLS, *READ_TOOLS, *QUERY_TOOLS, *DERIVE_TOOLS, *COMPARE_TOOLS,
-                         *VALIDATE_TOOLS, *EDIT_TOOLS, *SHEET_TOOLS, *FORMATTING_TOOLS, *TRACE_TOOLS,
-                         *RECORD_TOOLS])
+#: The workbook tools and the shared tools offered for workbooks, in the order they are
+#: offered (xlsx-agent 0.1's).
+ORDER = (
+    "open_document", "close_document", "undo", "batch", "read_blob", "read_batch", "describe",
+    "find_text", "save_document", "xlsx_read", "xlsx_profile", "xlsx_query", "xlsx_derive",
+    "xlsx_compare", "xlsx_validate_data", "xlsx_set_cells", "xlsx_write_table", "xlsx_manage_sheets",
+    "xlsx_format", "xlsx_trace", "xlsx_record_values",
+)
 
+#: The shared tools a workbook's calls of run on the host (``open_document``,
+#: ``close_document``, ``undo``, ``batch``, ``read_blob`` and ``read_batch`` are the session's
+#: own).
+SHARED = ("describe", "find_text", "save_document")
+
+
+def _tools() -> list[Any]:
+    """Every tool offered for workbooks, in :data:`ORDER`."""
+    from ooxml_edit.tools.hosted import on_host, tool_of, tool_specs
+
+    specs = {spec["name"]: spec for spec in tool_specs(KIND)}
+    session = {tool.name: tool for tool in [*shared.SESSION_TOOLS, shared.READ_BATCH]}
+    own = [name for name in ORDER if name.startswith("xlsx_")]
+    missing = [name for name in own if name not in specs]
+    if missing:
+        raise RuntimeError(f"the Rust host has no spec of {', '.join(missing)}: install the ooxml-core this "
+                           "xlsx-agent was built with")
+    out = []
+    for name in ORDER:
+        if name in session:
+            out.append(session[name])
+        elif name in SHARED:
+            out.append(shared.handler(name, kind=KIND)(on_host))
+        else:
+            out.append(tool_of(specs[name], KIND))
+    return offered_by(KIND, out)
+
+
+#: Every tool offered for workbooks, the shared ones included, in the order they are offered.
+TOOLS = _tools()
+
+#: The core tools: those sent whatever groups are asked for.
 CORE_TOOLS = [t.name for t in TOOLS if t.group == CORE]
 
 
+class ConfigurationError(ValueError):
+    """The application's configuration of workbooks refused by the host: ``code``
+    (``bad_declaration``, ``bad_rows``, ``bad_policy``...), ``path`` where in it
+    (``tables[0].fields[2].header``, ``cells[2]``), ``valid_options`` what would do instead.
+    The message names paths and what the configuration gave, never a cell's content."""
+
+    def __init__(self, message: str, code: str, path: str, valid_options: "list[str]") -> None:
+        super().__init__(message)
+        self.message = message
+        self.code = code
+        self.path = path
+        self.valid_options = list(valid_options)
+
+
+def _checked(settings: Mapping[str, Any], *, session: bool = False) -> None:
+    """``settings`` checked for their form by the host; :class:`ConfigurationError` otherwise."""
+    import ooxml_core
+
+    try:
+        ooxml_core.check_workbook_settings(json.dumps(settings), session=session)
+    except ValueError as error:
+        if len(error.args) == 4:
+            raise ConfigurationError(*error.args) from None
+        raise
+
+
 def format(*, grouping: bool = True, local_dates: bool = False,  # noqa: A001
-           tables: Any = None) -> DocumentFormat:
-    """The xlsx format with the application's reader settings (ROADMAP.md, "Values and
-    types"; :meth:`Workbook.open <xlsx_agent.Workbook.open>`) and its declared ``tables``
-    (:mod:`xlsx_agent.declare`), declared on every workbook it opens; its workbooks are
-    read in the session's locale.  :data:`FORMAT` is ``format()``."""
-    return workbook_format(grouping=grouping, local_dates=local_dates, tables=tables)
+           tables: Any = None) -> Any:
+    """:data:`FORMAT` with the application's settings: the reader's (``grouping``: text with the
+    locale's grouping read as a number, on; ``local_dates``: text dates in the locale's date
+    order read as dates, off) and the ``tables`` declared on every workbook it opens (a
+    declaration, a list of them, or ``{"tables": [...]}``), checked for their form now
+    (:class:`ConfigurationError`).  :data:`FORMAT` is ``format()``."""
+    settings: dict[str, Any] = {"grouping": grouping, "local_dates": local_dates}
+    if tables:
+        settings["tables"] = tables
+    _checked(settings)
+    return dataclasses.replace(FORMAT, host=WorkbookHosting(settings))
 
 
-__all__ = ["CORE_TOOLS", "ERRORS", "FORMAT", "GROUPS", "KIND", "PROMPT", "QUERY_CODES",
-           "REGION_CODES",
-           "STRICT_FIRST", "TOOLS", "declare", "detect", "format", "narrow", "policy",
-           "tool_error"]
+#: Each session's own configuration of workbooks: its declared tables (``None``: the format's)
+#: and its write policies, in the order given.
+_SESSIONS: "weakref.WeakKeyDictionary[Any, dict[str, Any]]" = weakref.WeakKeyDictionary()
+
+
+def _own(session: Any) -> Any:
+    """The session itself, for a view of it (:class:`ooxml_edit.tools.SessionView`)."""
+    return getattr(session, "session", session)
+
+
+def _configure(session: Any, settings: dict[str, Any]) -> None:
+    """``session``'s configuration of workbooks is ``settings`` from now on, on its host."""
+    own = _own(session)
+    try:
+        own.rust.set_workbook_settings(json.dumps(settings))
+    except ValueError as error:
+        if len(error.args) == 4:
+            raise ConfigurationError(*error.args) from None
+        raise
+    _SESSIONS[own] = settings
+
+
+def _settings(session: Any) -> dict[str, Any]:
+    return dict(_SESSIONS.get(_own(session), {"tables": None, "policies": []}))
+
+
+def _workbooks_open(session: Any) -> bool:
+    return any(getattr(entry, "kind", None) == KIND for entry in _own(session).documents.values())
+
+
+def declare(session: Any, tables: Any) -> None:
+    """Declare ``tables`` (a declaration, a list of them, or ``{"tables": [...]}``) on every
+    workbook ``session`` opens from then on, in place of the format's; ``None`` or ``[]``
+    declares none.  Checked for their form now (:class:`ConfigurationError`).  The
+    application's configuration, never a model's."""
+    settings = _settings(session)
+    settings["tables"] = tables if tables else []
+    _configure(session, settings)
+
+
+def policy(session: Any, config: Any) -> None:
+    """Give every workbook ``session`` opens from then on the write policy ``config`` (a
+    mapping of ``cells``, ``tables``, ``formulas`` and ``replace_formulas``, or a list of cell
+    addresses; ``{"cells": []}`` lets nothing be written), fixed for the session: set once,
+    before a workbook is opened (a second call, or one after a workbook joined, is a
+    ``ValueError``: :func:`narrow` narrows).  Checked for its form now
+    (:class:`ConfigurationError`)."""
+    settings = _settings(session)
+    if settings["policies"]:
+        raise ValueError("the session has its write policy; narrow it with narrow()")
+    if _workbooks_open(session):
+        raise ValueError("a workbook is open in the session already: give the policy first")
+    settings["policies"] = [config]
+    _configure(session, settings)
+
+
+def narrow(session: Any, config: Any) -> None:
+    """Narrow what ``session`` writes: the policy ``config`` is added to the session's, so a
+    write must pass it too -- never widening.  Checked for its form now
+    (:class:`ConfigurationError`)."""
+    settings = _settings(session)
+    settings["policies"] = [*settings["policies"], config]
+    _configure(session, settings)
+
+
+__all__ = ["CORE_TOOLS", "FORMAT", "GROUPS", "KIND", "PROMPT", "STRICT_FIRST", "TOOLS", "TOOL_HINTS",
+           "ConfigurationError", "declare", "detect", "format", "narrow", "policy"]

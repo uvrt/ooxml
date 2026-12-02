@@ -4,7 +4,7 @@ sources -- as in pptx-agent.  From round 36 the document keeps it on its paragra
 (:mod:`test_numbers`).  A deck's slide-number reference (``{{slide:s:262}}``) is refused
 (round 6, R8).
 
-The data is made up: the toy dataset and grid of :mod:`test_tables_from_data`.
+The data is made up: the toy datasets of :mod:`test_tables_from_data`.
 """
 
 from __future__ import annotations
@@ -19,7 +19,7 @@ from ooxml_edit.tools import Toolbox  # noqa: E402
 from docx_agent.tools import FORMAT, GROUPS, TOOLS  # noqa: E402
 
 import word_docs  # noqa: E402
-from test_tables_from_data import GRID, _session, call, ds_put, failed, ok  # noqa: E402
+from test_tables_from_data import _session, call, ds_put, failed, ok  # noqa: E402
 
 NL_BE = Locale(decimal_separator=",", thousands_separator=".", date_order="dmy",
                language="nl-BE", list_separator=";")
@@ -27,7 +27,7 @@ NL_BE = Locale(decimal_separator=",", thousands_separator=".", date_order="dmy",
 
 @pytest.fixture(scope="module")
 def toolbox():
-    with Toolbox([*TOOLS, ds_put], formats=[FORMAT, GRID], groups=GROUPS, workers=0) as box:
+    with Toolbox([*TOOLS, ds_put], formats=[FORMAT], groups=GROUPS, workers=0) as box:
         yield box
 
 
@@ -59,7 +59,7 @@ def test_markdown_insert_and_replace_take_references_too(toolbox):
     session = _session(toolbox)
     ok(call(toolbox, session, "ds_put", id="scores"))
     ok(call(toolbox, session, "word_insert_markdown", doc="d1", at="end",
-            markdown="Alpha rated **{{t:checks/Alpha/rating}}**."))
+            markdown="Alpha rated **{{d:checks/Alpha/rating}}**."))
     texts = [text for _, text in word_docs.paragraphs(session, "d1")]
     assert "Alpha rated 3.5." in texts
     result = ok(call(toolbox, session, "replace_text", doc="d1", find="3.5",

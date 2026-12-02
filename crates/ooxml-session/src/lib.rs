@@ -34,7 +34,6 @@ mod context;
 pub mod datasets;
 mod dispatch;
 mod document;
-pub mod elsewhere;
 mod error;
 pub mod facts;
 mod feed;
@@ -66,8 +65,8 @@ pub use document::{package_has_part, PackageFormat};
 pub use error::{store_error, SessionError};
 pub use feed::{FeedAnswer, FeedAsk, FeedBytes, FeedError};
 pub use format::{
-    no_source, AnyVersion, BatchHold, Deferred, Finished, Format, FormatDoc, FormatRun, Holding, LockSpent,
-    NewDocument, OpenEnv, ReadTexts, ReadValues, ValueRead, WithState,
+    no_source, AnyVersion, BatchHold, Deferred, Finished, Format, FormatDoc, FormatRun, FormatSettings, Holding,
+    LockSpent, NewDocument, OpenEnv, ReadTexts, ReadValues, ValueRead, WithState,
 };
 pub use history::{Direction, NumberedStep, Numbers, Undone};
 pub use ids::{DocId, DocKind};

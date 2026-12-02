@@ -149,6 +149,8 @@ pub struct Session {
     /// What tells this session's live-view tokens from another's (one made at the same
     /// moment, one before a restart): sixteen hex digits, its own.
     pub(crate) nonce: String,
+    /// What the application set for each kind in this session.
+    settings: crate::format::FormatSettings,
 }
 
 impl Session {
@@ -178,6 +180,7 @@ impl Session {
             counts: Counts::default(),
             nonce: nonce(&context),
             context,
+            settings: crate::format::FormatSettings::default(),
         }
     }
 
@@ -217,7 +220,15 @@ impl Session {
         OpenEnv {
             store: self.config.store,
             context: &self.context,
+            settings: &self.settings,
         }
+    }
+
+    /// What the application set for each kind in this session: a format reads its kind's
+    /// as it opens a document.
+    #[must_use]
+    pub fn format_settings(&self) -> &crate::format::FormatSettings {
+        &self.settings
     }
 
     /// Open a package of `kind` from its bytes, as `name`, as its format opens it (a Word

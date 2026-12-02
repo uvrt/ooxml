@@ -15,12 +15,10 @@
 //! [`SourceHost`].
 
 use crate::datasets::{CallDatasets, DatasetStore, Heads};
-use crate::elsewhere::ElsewhereFormat;
 use crate::facts::FactSources;
 use crate::{no_source, AnyVersion, DocKind, Format, FormatDoc};
 use ooxml_tools::datasets::{dataset_id, Dataset, DATASET_PREFIX};
 use ooxml_tools::sources::{doc_order, qualified, qualify, Prefixes, SourceMerge, SourceRows};
-use ooxml_tools::written::{CallValues, HeldMerge, Missed};
 use ooxml_tools::{ErrorCode, Failure, Refusal, ToolError, TryCall, WayOut};
 use serde_json::{Map, Value};
 use std::cell::RefCell;
@@ -110,29 +108,6 @@ pub struct FormatSources<'a> {
     formats: Vec<&'a dyn Format>,
     prefixes: Prefixes,
     retry: TryCall,
-    merges: MergesHeld,
-}
-
-/// The runs of addresses the application answered for a call, of the formats its own host
-/// holds (`merge_sources`), and where the call notes a run it asks that was not answered.
-#[derive(Debug, Clone, Default)]
-pub struct MergesHeld {
-    /// The answers.
-    pub answers: Vec<HeldMerge>,
-    /// Where a run not answered is noted (the application answers it and makes the call
-    /// again).
-    pub missed: Missed,
-}
-
-impl MergesHeld {
-    /// What the application handed `values`' call.
-    #[must_use]
-    pub fn of(values: &CallValues) -> MergesHeld {
-        MergesHeld {
-            answers: values.merges.clone(),
-            missed: values.missed.clone(),
-        }
-    }
 }
 
 impl<'a> FormatSources<'a> {
@@ -146,15 +121,7 @@ impl<'a> FormatSources<'a> {
             formats,
             prefixes,
             retry: retry.clone(),
-            merges: MergesHeld::default(),
         }
-    }
-
-    /// With what the application answered of the runs its own host's formats write.
-    #[must_use]
-    pub fn with_merges(mut self, merges: MergesHeld) -> Self {
-        self.merges = merges;
-        self
     }
 
     fn open(&self, doc: &str) -> Option<&FormatOpen<'a>> {
@@ -207,36 +174,20 @@ impl SourceHost for FormatSources<'_> {
     }
 
     fn merge_sources(&self, kind: DocKind, sources: Vec<String>) -> Vec<String> {
-        merged_by(self.formats.iter().copied(), kind, sources, &self.merges)
+        merged_by(self.formats.iter().copied(), kind, sources)
     }
 }
 
 /// `sources` of a `kind` document written as its format (among `formats`) writes a run of
-/// them (`merge_sources`): a format the application's own host holds as the application
-/// answered (`held`), a run it did not answer noted there and written as it is; as they are
-/// where no format is that kind.
+/// them (`merge_sources`); as they are where no format is that kind.
 fn merged_by<'f>(
     formats: impl IntoIterator<Item = &'f dyn Format>,
     kind: DocKind,
     sources: Vec<String>,
-    held: &MergesHeld,
 ) -> Vec<String> {
-    let Some(format) = formats.into_iter().find(|f| f.kind() == kind) else {
-        return sources;
-    };
-    if !format.as_any().is::<ElsewhereFormat>() {
-        return format.merge_sources(sources);
-    }
-    let answer = held
-        .answers
-        .iter()
-        .find(|a| a.kind == kind.as_str() && a.sources == sources);
-    match answer {
-        Some(answer) => answer.merged.clone(),
-        None => {
-            held.missed.note_merge(kind.as_str(), &sources);
-            sources
-        }
+    match formats.into_iter().find(|f| f.kind() == kind) {
+        Some(format) => format.merge_sources(sources),
+        None => sources,
     }
 }
 
@@ -249,20 +200,14 @@ pub struct FormatMerge {
     kinds: Vec<(String, DocKind)>,
     /// The session's formats.
     formats: Vec<Arc<dyn Format>>,
-    /// What the application answered of its own host's formats.
-    held: MergesHeld,
 }
 
 impl SourceMerge for FormatMerge {
     fn merge(&self, rows: &SourceRows, sources: Vec<String>) -> Vec<String> {
         match self.kinds.iter().find(|(address, _)| *address == rows.address) {
-            Some((_, kind)) => merged_by(self.formats.iter().map(|f| &**f), *kind, sources, &self.held),
+            Some((_, kind)) => merged_by(self.formats.iter().map(|f| &**f), *kind, sources),
             None => sources,
         }
-    }
-
-    fn unanswered(&self) -> bool {
-        !self.held.missed.merges_noted().is_empty()
     }
 }
 
@@ -936,55 +881,18 @@ impl CallSources<'_> {
     /// How the call's tools write a run of `rows`' addresses (the sources resolved for it),
     /// by `formats` (the session's): each as [`SourceMerge::merge`] here writes it.
     #[must_use]
-    pub fn merge_of(&self, rows: &[SourceRows], formats: Vec<Arc<dyn Format>>, held: MergesHeld) -> FormatMerge {
+    pub fn merge_of(&self, rows: &[SourceRows], formats: Vec<Arc<dyn Format>>) -> FormatMerge {
         let kinds = rows
             .iter()
             .filter_map(|r| Some((r.address.clone(), self.kind_of(r)?)))
             .collect();
-        FormatMerge { kinds, formats, held }
+        FormatMerge { kinds, formats }
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{json_text, merged_by, MergesHeld};
-    use crate::elsewhere::ElsewhereFormat;
-    use crate::{DocKind, Format};
-    use ooxml_tools::written::{HeldMerge, Missed};
-
-    #[test]
-    fn a_run_the_applications_format_writes_is_its_answer_else_noted_as_it_is() {
-        let xlsx = ElsewhereFormat {
-            kind: DocKind::Xlsx,
-            prefixes: vec!["t:".into()],
-        };
-        let formats: [&dyn Format; 1] = [&xlsx];
-        let run = || vec!["G!A2".to_owned(), "G!A3".to_owned()];
-        let held = MergesHeld {
-            answers: Vec::new(),
-            missed: Missed::noting(),
-        };
-        // not answered: as it is, and noted once however often it is asked
-        assert_eq!(merged_by(formats, DocKind::Xlsx, run(), &held), run());
-        assert_eq!(merged_by(formats, DocKind::Xlsx, run(), &held), run());
-        assert_eq!(held.missed.merges_noted(), vec![("xlsx".to_owned(), run())]);
-        // answered: the answer, nothing noted
-        let held = MergesHeld {
-            answers: vec![HeldMerge {
-                kind: "xlsx".into(),
-                sources: run(),
-                merged: vec!["G!A2:A3".into()],
-            }],
-            missed: Missed::noting(),
-        };
-        assert_eq!(
-            merged_by(formats, DocKind::Xlsx, run(), &held),
-            vec!["G!A2:A3".to_owned()]
-        );
-        assert!(held.missed.merges_noted().is_empty());
-        // a kind no format is: as it is
-        assert_eq!(merged_by(formats, DocKind::Pptx, run(), &held), run());
-    }
+    use super::json_text;
 
     #[test]
     fn text_is_written_as_python_json_writes_it() {

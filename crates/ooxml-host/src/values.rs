@@ -18,12 +18,11 @@
 use crate::catalogue::Entry;
 use crate::session::HostSession;
 use ooxml_session::datasets::{CallDatasets, DatasetStore};
-use ooxml_session::elsewhere::answering;
 use ooxml_session::facts::{expand_arguments, known_prefixes, one_value, qualify_text, walk_texts, FactEnv};
-use ooxml_session::sources::{offered, CallSources, FormatMerge, FormatOpen, FormatSources, MergesHeld, SourceHost};
+use ooxml_session::sources::{offered, CallSources, FormatMerge, FormatOpen, FormatSources, SourceHost};
 use ooxml_session::{AnyVersion, CallContext, DocId, Format, FormatDoc};
 use ooxml_tools::datasets::{dataset_id, row_range, DATASET_PREFIX};
-use ooxml_tools::sources::{merges_not_handed, qualify};
+use ooxml_tools::sources::qualify;
 use ooxml_tools::sources::{SourceRefused, SourceRows};
 use ooxml_tools::written::{CallValues, HeldTable, OneValue, Written};
 use ooxml_tools::{ErrorCode, Holding, Refusal, ToolError, TryCall, WayOut};
@@ -55,11 +54,10 @@ pub(crate) struct WithValues {
 }
 
 impl WithValues {
-    /// The values handed to the call's `context`, with what the application handed it
-    /// (`given`), and how its sources' addresses are written; its arguments.
-    pub(crate) fn hand(self, context: &mut CallContext, given: &CallValues) -> Map<String, Value> {
+    /// The values handed to the call's `context`, and how its sources' addresses are
+    /// written; its arguments.
+    pub(crate) fn hand(self, context: &mut CallContext) -> Map<String, Value> {
         context.values = self.values;
-        context.values.merge(given.clone());
         context.sources_merge = self
             .merge
             .map(|m| m as Arc<dyn ooxml_tools::sources::SourceMerge + Send + Sync>);
@@ -102,7 +100,6 @@ impl HostSession {
         arguments: Map<String, Value>,
         retry: &TryCall,
         datasets: &mut CallDatasets,
-        given: &CallValues,
     ) -> Result<WithValues, Refused> {
         let sources = entry.spec.paths(Holding::Sources);
         let named = entry.spec.paths(Holding::Datasets);
@@ -115,9 +112,8 @@ impl HostSession {
                 merge: None,
             });
         }
-        let opens = self.opens(given);
-        let merges = MergesHeld::of(given);
-        let host = sources_of(&self.host.formats, &opens, retry).with_merges(merges.clone());
+        let opens = self.opens();
+        let host = sources_of(&self.host.formats, &opens, retry);
         // (the session's datasets as they stand: read without the stores' lock held)
         let store: DatasetStore = self.stores().datasets.clone();
         let heads = |d: &str| opens.iter().find(|o| o.handle == d).map(|o| o.at.number());
@@ -176,7 +172,7 @@ impl HostSession {
         };
         let (arguments, mut values) =
             read_values(&call, &env, &store, qualified, &paths).map_err(|e| Refused::after(e, &held))?;
-        let merge = Some(merge_for(&call, &values, &self.host.formats, merges, &held)?);
+        let merge = Some(Arc::new(call.merge_of(&values.sources.rows, self.host.formats.clone())));
         if opens.len() > 1 {
             values.tables = held_tables(&host, &store, retry);
         }
@@ -194,11 +190,10 @@ impl HostSession {
     pub(crate) fn with_facts<R>(
         &self,
         retry: &TryCall,
-        given: &CallValues,
         read: impl FnOnce(&dyn Fn(&str) -> Result<String, String>) -> R,
     ) -> R {
-        let opens = self.opens(given);
-        let host = sources_of(&self.host.formats, &opens, retry).with_merges(MergesHeld::of(given));
+        let opens = self.opens();
+        let host = sources_of(&self.host.formats, &opens, retry);
         let store: DatasetStore = self.stores().datasets.clone();
         let heads = |d: &str| opens.iter().find(|o| o.handle == d).map(|o| o.at.number());
         let held: Vec<String> = opens.iter().map(|o| o.handle.clone()).collect();
@@ -242,20 +237,18 @@ impl HostSession {
     /// # Errors
     /// `limit`: the session would keep over its limit.
     pub(crate) fn finish_datasets(&self, datasets: CallDatasets) -> Result<Vec<String>, ToolError> {
-        let opens = self.opens(&CallValues::default());
+        let opens = self.opens();
         let heads = |d: &str| opens.iter().find(|o| o.handle == d).map(|o| o.at.number());
         datasets.finish(&mut self.stores().datasets, &heads)
     }
 
-    /// The open documents, each at its head; one the application's own host holds as the
-    /// call reads it, with what the application resolved of it (`given`).
-    fn opens(&self, given: &CallValues) -> Vec<Open> {
+    /// The open documents, each at its head.
+    fn opens(&self) -> Vec<Open> {
         let mut out = Vec::new();
         for id in self.session.documents() {
             let (Ok(opened), Ok(doc)) = (self.session.snapshot(&id), self.session.format_doc(&id)) else {
                 continue;
             };
-            let doc = answering(doc, &id.to_string(), given);
             let Some(format) = self.host.formats.iter().find(|f| f.kind() == opened.kind()) else {
                 continue;
             };
@@ -431,22 +424,6 @@ fn sources_of<'a>(formats: &'a [Arc<dyn Format>], opens: &'a [Open], retry: &Try
     FormatSources::new(formats, docs, retry)
 }
 
-/// How the call's tools write a run of its sources' addresses ([`CallSources::merge_of`]);
-/// refused where a reference asked a run of the application's own host's format that it did
-/// not answer (it answers it and makes the call again: nothing changed).
-fn merge_for(
-    call: &CallSources<'_>,
-    values: &CallValues,
-    formats: &[Arc<dyn Format>],
-    merges: MergesHeld,
-    held: &[String],
-) -> Result<Arc<FormatMerge>, Refused> {
-    if !merges.missed.merges_noted().is_empty() {
-        return Err(Refused::after(merges_not_handed(), held));
-    }
-    Ok(Arc::new(call.merge_of(&values.sources.rows, formats.to_vec(), merges)))
-}
-
 /// The address prefixes the formats resolve to rows.
 fn host_prefixes(formats: &[Arc<dyn Format>]) -> Vec<String> {
     formats.iter().flat_map(|f| f.source_prefixes()).collect()
@@ -519,6 +496,9 @@ fn read_source(
                 }
                 return Ok(());
             }
+            // X1 serves a workbook's rows: until then the call waits for them
+            // (workbook-sources-wait-for-x1-2026-12-02), never read as one value instead
+            Err(error) if error.not_supported_form().is_some() => return Err(error),
             Err(error) if value.starts_with(DATASET_PREFIX) && is_not_found(&error) => {
                 values.sources.refused.push(refused(value, None, &error));
                 return Ok(());

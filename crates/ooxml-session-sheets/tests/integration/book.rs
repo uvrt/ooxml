@@ -4,7 +4,7 @@ use ooxml_base::Limits;
 use ooxml_opc::Package;
 use ooxml_session::{DocKind, Format};
 use ooxml_session_sheets::{exports, SheetsFormat};
-use ooxml_tools_sheets::config::declarations;
+use ooxml_tools_sheets::config::{declarations, policy, FormatConfig, SessionConfig};
 use serde_json::{json, Value};
 use std::sync::Arc;
 
@@ -75,8 +75,10 @@ fn every_frozen_configuration_is_in_the_form_and_its_workbooks_wait() {
             continue;
         }
         let s = session_of(SheetsFormat {
-            tables: declared,
-            ..SheetsFormat::default()
+            config: FormatConfig {
+                tables: declared,
+                ..FormatConfig::default()
+            },
         });
         let error = s
             .open(Arc::from(frozen.bytes.as_slice()), DocKind::Xlsx, &frozen.name)
@@ -145,4 +147,41 @@ fn a_source_in_a_workbook_is_refused_not_supported_until_x1() {
     assert_eq!(error.not_supported_form(), Some("t:Products from a workbook"));
     let format = SheetsFormat::default();
     assert_eq!(format.source_prefixes(), vec!["t:".to_owned()]);
+}
+
+#[test]
+fn a_sessions_own_declarations_and_policy_stand_in_for_the_formats() {
+    let frozen = opened()
+        .into_iter()
+        .find(|o| o.result["ok"] == json!(true) && o.config.is_null())
+        .unwrap();
+    let open = |config: SessionConfig| {
+        let s = session();
+        s.format_settings().set(DocKind::Xlsx, Arc::new(config));
+        s.open(Arc::from(frozen.bytes.as_slice()), DocKind::Xlsx, &frozen.name)
+            .err()
+            .map(|e| e.to_tool_error().not_supported_form().map(str::to_owned))
+    };
+    // the session declares none in place of the format's: opened
+    let none = SessionConfig {
+        tables: Some(Vec::new()),
+        policies: Vec::new(),
+    };
+    assert_eq!(open(none), None);
+    let declared = SessionConfig {
+        tables: Some(declarations(&json!({"name": "stock", "sheets": "Stock"})).unwrap()),
+        policies: Vec::new(),
+    };
+    assert_eq!(
+        open(declared),
+        Some(Some("open_document of a workbook with declared tables".to_owned()))
+    );
+    let written = SessionConfig {
+        tables: None,
+        policies: vec![policy(&json!({"cells": []})).unwrap()],
+    };
+    assert_eq!(
+        open(written),
+        Some(Some("open_document of a workbook with a write policy".to_owned()))
+    );
 }

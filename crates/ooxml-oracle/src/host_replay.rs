@@ -90,7 +90,7 @@ pub struct Known {
 }
 
 /// The user decisions an entry may give instead of a rule.
-pub const DECISIONS: [&str; 7] = [
+pub const DECISIONS: [&str; 8] = [
     "structured-problems-2026-11-25",
     "optimistic-batches-2026-11-25",
     "limits-in-details-2026-11-25",
@@ -106,6 +106,9 @@ pub const DECISIONS: [&str; 7] = [
     // lane fix-feed-compare): a check's reflow lists the pages whose drawing changed, charts
     // and other parts included
     "drawing-compare-2026-11-28",
+    // the user's decision (2026-12-02, Phase 4 S3): with the values channel gone, a deck's or
+    // document's call that reads a workbook's table is refused as not supported until X1
+    "workbook-sources-wait-for-x1-2026-12-02",
 ];
 
 /// The known differences in `text` (the TOML subset the file uses: `[[difference]]` tables
