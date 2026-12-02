@@ -28,6 +28,7 @@ use ooxml_schema::a;
 use ooxml_word_model::model::Graphic;
 use ooxml_xml::view::child;
 use ooxml_xml::Element;
+use std::borrow::Cow;
 
 /// The device grid drawings are drawn on (Word's PDF export's): 300 px an inch.
 pub const DPI: f64 = 300.0;
@@ -71,7 +72,7 @@ impl Paint {
             },
         );
         let mut paint = Paint {
-            fill: read_fill::fill(properties),
+            fill: read_fill::fill(properties).and_then(word_stated),
             effects: properties
                 .and_then(|p| child(p, "effectLst"))
                 .and_then(|e| read_fill::effects(Some(a::EffectList::new(e)))),
@@ -540,4 +541,11 @@ impl Draw<'_, '_, '_> {
             self.drawn.primitives.push(Primitive::End);
         }
     }
+}
+
+/// A stated fill as Word takes it ([`ooxml_render::WORD`]'s `unstated_pattern_colours`): a
+/// pattern missing a colour is no fill stated, so the shape's style fill applies.
+pub(crate) fn word_stated(fill: source::Fill) -> Option<source::Fill> {
+    fill.as_stated(ooxml_render::WORD.unstated_pattern_colours)
+        .map(Cow::into_owned)
 }

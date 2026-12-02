@@ -188,7 +188,10 @@ pub fn fill(
                 })
             })
         }
-        Fill::Pattern(p) => match (resolve(&p.foreground)?, resolve(&p.background)?) {
+        Fill::Pattern(p) => match (
+            p.foreground.as_ref().map(resolve).transpose()?.flatten(),
+            p.background.as_ref().map(resolve).transpose()?.flatten(),
+        ) {
             (Some(foreground), Some(background)) => Some(Resolved::Pattern {
                 preset: p.preset.clone(),
                 foreground,

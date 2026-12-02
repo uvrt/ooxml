@@ -18,11 +18,13 @@ use crate::model::{
 };
 use ooxml_drawingml::read::fill::{fill, line};
 use ooxml_drawingml::read::text::text_body;
+use ooxml_drawingml::source::UnstatedPatternColours;
 use ooxml_drawingml::source::{Fill, Outline};
 use ooxml_schema::a;
 use ooxml_schema::c;
 use ooxml_xml::view::{attr, child, children, local};
 use ooxml_xml::Element;
+use std::borrow::Cow;
 
 /// The relationships namespace (`r:id`).
 const NS_R: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
@@ -75,7 +77,11 @@ fn el<'a>(node: Option<c::Val<'a>>) -> Option<&'a Element> {
 
 /// The fill of a `c:spPr`.
 fn sp_fill(sp_pr: Option<c::Any<'_>>) -> Option<Fill> {
-    fill(sp_pr.map(c::Any::element))
+    // A pattern missing a colour is no fill stated, as ooxml-common 0.3.10 read a chart's
+    // (neither application measured for charts).
+    fill(sp_pr.map(c::Any::element))?
+        .as_stated(UnstatedPatternColours::NotStated)
+        .map(Cow::into_owned)
 }
 
 /// The outline of a `c:spPr`.
