@@ -268,7 +268,8 @@ fn flag(item: &Map<String, Value>, key: &str, path: &str, default: bool) -> Resu
     }
 }
 
-fn table(item: &Map<String, Value>, path: &str) -> Result<TableSpec, ConfigError> {
+/// A table's declaration's keys checked, and its name, sheets and type.
+fn head(item: &Map<String, Value>, path: &str) -> Result<(String, Vec<String>, TableType), ConfigError> {
     if let Some(key) = item.keys().find(|k| !TABLE_KEYS.contains(&k.as_str())) {
         let valid = nearest(key, &TABLE_KEYS);
         return Err(refusal(
@@ -308,6 +309,11 @@ fn table(item: &Map<String, Value>, path: &str) -> Result<TableSpec, ConfigError
         Some(Some("key_value")) => TableType::KeyValue,
         Some(_) => return refuse("bad_declaration", &format!("{path}.type"), "unknown table type", &TYPES),
     };
+    Ok((name, sheets, kind))
+}
+
+fn table(item: &Map<String, Value>, path: &str) -> Result<TableSpec, ConfigError> {
+    let (name, sheets, kind) = head(item, path)?;
     let rows = rows(item, path, kind)?;
     let columns = match item.get("columns") {
         Some(value) => Some(column_span(value, &format!("{path}.columns"))?),
