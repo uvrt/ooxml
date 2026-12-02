@@ -1057,3 +1057,8 @@ The user's answers to §14's questions (2026-11-16):
     name that API (`Document.open`, `Document.new`), the tools' answers do not: such a difference is the known
     difference `python-document-api-removed-2026-12-01`, until the tool's own words replace it (a deck template's
     warning: T5).
+14. **Where PowerPoint and pptx2svg 0.3.10 differ, the slides resolver follows PowerPoint (2026-12-02).** Measured
+    through the PowerPoint oracle (`crates/ooxml-oracle/powerpoint/observations/`): a slide placeholder inherits from
+    the first layout placeholder of its idx (`placeholder-first-idx-2026-12-02`), and a line that states no width is
+    0.75 pt (`line-default-width-2026-12-02`). Each difference from 0.3.10's frozen model is a known difference
+    naming its decision and observation.
