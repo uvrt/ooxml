@@ -306,6 +306,12 @@ fn blip<'t>(shape: &Shape<'t>) -> Option<&'t Element> {
 
 /// Whether a picture shows an SVG whose part is there.
 fn vector(on: &On<'_>, shape: &Shape<'_>) -> bool {
+    shows_svg(on.deck, on.part, shape)
+}
+
+/// Whether a picture of `part` shows an SVG whose part is there: an `asvg:svgBlip` in its
+/// blip's extension, in the namespace PowerPoint reads.
+pub(crate) fn shows_svg(deck: &Deck, part: &str, shape: &Shape<'_>) -> bool {
     let Some(blip) = blip(shape) else {
         return false;
     };
@@ -314,8 +320,8 @@ fn vector(on: &On<'_>, shape: &Shape<'_>) -> bool {
         .flat_map(elements)
         .filter(|e| attr(e, "uri") == Some(SVG_BLIP_URI))
         .find_map(|e| e.child_elements().find(|c| c.name().is(Some(ASVG), "svgBlip")));
-    svg.and_then(|s| related(on.deck.package(), on.part, s.attribute(Some(REL), "embed")))
-        .is_some_and(|part| on.deck.package().has_part(&part))
+    svg.and_then(|s| related(deck.package(), part, s.attribute(Some(REL), "embed")))
+        .is_some_and(|found| deck.package().has_part(&found))
 }
 
 /// `![alt](source)`.

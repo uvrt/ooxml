@@ -1,14 +1,15 @@
 //! Owns: `ppt_read_slides`'s handler ([`read_slides`]), as pptx-agent 0.1.27's: the slides
 //! (and layouts and masters by their keys) it is asked for, checked and in order once each
 //! ([`targets`]); `outline` as Markdown paged by characters; `compact` as rows paged by
-//! shape (`crate::read::compact`). `svg` waits for the agent view (R4), `geometry` for the
-//! next T1 step: each refused as not supported.
+//! shape (`crate::read::compact`); `geometry` as entries paged by shape
+//! (`crate::read::geometry`). `svg` waits for the agent view (R4): refused as not supported.
 //!
 //! Must not: change the deck.
 
 use crate::args::{ReadSlides, ReadSlidesDetail};
 use crate::call::{DeckCall, SERVED};
 use crate::read::compact::{self, Listed};
+use crate::read::geometry::{self, Placed};
 use crate::read::outline::{outline, ReadError};
 use ooxml_base::pyfmt::repr_str;
 use ooxml_base::Cancel;
@@ -67,6 +68,9 @@ pub fn read_slides(args: &ReadSlides, call: &DeckCall<'_>, _: &dyn Cancel) -> Re
     if args.detail == ReadSlidesDetail::Compact {
         return compact(args, call, &chosen, !templates.is_empty());
     }
+    if args.detail == ReadSlidesDetail::Geometry {
+        return geometry(args, call, &chosen, !templates.is_empty());
+    }
     if args.detail != ReadSlidesDetail::Outline {
         let way_out = WayOut::names(SERVED).unwrap_or_else(|| WayOut::one(Value::from(SERVED[0])));
         return Err(ToolError::not_supported(
@@ -115,6 +119,35 @@ fn compact(
     templates: bool,
 ) -> Result<Done<Value>, ToolError> {
     let deck = call.deck;
+    let sheets = listed(deck, chosen)?;
+    let rows = compact::rows(deck, &sheets, templates).map_err(read_error)?;
+    let first = TryCall {
+        tool: "ppt_read_slides".into(),
+        arguments: match json!({"doc": args.doc, "detail": "compact"}) {
+            Value::Object(map) => map,
+            _ => Map::new(),
+        },
+        fill: Vec::new(),
+    };
+    let mut paged = page_list(&rows, args.cursor.as_deref(), 300, first.clone())?;
+    let room = call.limits.result_chars.saturating_sub(MARGIN);
+    if serde_json::to_string(&paged.0).map_or(0, |s| s.chars().count()) > room {
+        paged = page_list(&rows, args.cursor.as_deref(), 120, first)?;
+    }
+    let (page, total, next) = paged;
+    let mut columns: Vec<Value> = compact::COLUMNS.iter().map(|c| Value::from(*c)).collect();
+    if templates {
+        columns.push(Value::from("placeholder"));
+    }
+    let mut done = Done::new(format!("Shapes of slide(s) {} in brief: {total}", span(chosen)));
+    done.data = Some(json!({"columns": columns, "shapes": page}));
+    done.total = u64::try_from(total).ok();
+    done.next_cursor = next;
+    Ok(done)
+}
+
+/// The sheets `chosen` names, each with its part and its shapes' address prefix.
+fn listed(deck: &Deck, chosen: &[Target]) -> Result<Vec<Listed>, ToolError> {
     let internal = |e: SlidesError| ToolError::internal(e.to_string(), "ppt_read_slides");
     let mut sheets = Vec::new();
     for target in chosen {
@@ -143,27 +176,46 @@ fn compact(
             }
         });
     }
-    let rows = compact::rows(deck, &sheets, templates).map_err(read_error)?;
+    Ok(sheets)
+}
+
+/// `geometry`: an entry per shape of each sheet, 60 a page, 25 where a page of 60 is longer
+/// than the reply's room.
+fn geometry(
+    args: &ReadSlides,
+    call: &DeckCall<'_>,
+    chosen: &[Target],
+    templates: bool,
+) -> Result<Done<Value>, ToolError> {
+    let deck = call.deck;
+    let sheets: Vec<Placed> = listed(deck, chosen)?
+        .into_iter()
+        .zip(chosen)
+        .map(|(listed, target)| Placed {
+            place: match target {
+                Target::Slide(_) => format!("s:{}", listed.prefix),
+                Target::Template(key) => key.clone(),
+            },
+            listed,
+        })
+        .collect();
+    let entries = geometry::entries(deck, &sheets, templates).map_err(read_error)?;
     let first = TryCall {
         tool: "ppt_read_slides".into(),
-        arguments: match json!({"doc": args.doc, "detail": "compact"}) {
+        arguments: match json!({"doc": args.doc, "detail": "geometry"}) {
             Value::Object(map) => map,
             _ => Map::new(),
         },
         fill: Vec::new(),
     };
-    let mut paged = page_list(&rows, args.cursor.as_deref(), 300, first.clone())?;
+    let mut paged = page_list(&entries, args.cursor.as_deref(), 60, first.clone())?;
     let room = call.limits.result_chars.saturating_sub(MARGIN);
     if serde_json::to_string(&paged.0).map_or(0, |s| s.chars().count()) > room {
-        paged = page_list(&rows, args.cursor.as_deref(), 120, first)?;
+        paged = page_list(&entries, args.cursor.as_deref(), 25, first)?;
     }
     let (page, total, next) = paged;
-    let mut columns: Vec<Value> = compact::COLUMNS.iter().map(|c| Value::from(*c)).collect();
-    if templates {
-        columns.push(Value::from("placeholder"));
-    }
-    let mut done = Done::new(format!("Shapes of slide(s) {} in brief: {total}", span(chosen)));
-    done.data = Some(json!({"columns": columns, "shapes": page}));
+    let mut done = Done::new(format!("Geometry of slide(s) {}: {total} shape(s)", span(chosen)));
+    done.data = Some(Value::Array(page));
     done.total = u64::try_from(total).ok();
     done.next_cursor = next;
     Ok(done)

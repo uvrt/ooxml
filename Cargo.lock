@@ -888,6 +888,7 @@ dependencies = [
  "ooxml-drawingml",
  "ooxml-markdown",
  "ooxml-opc",
+ "ooxml-render",
  "ooxml-slides",
  "ooxml-slides-layout",
  "ooxml-tools",

@@ -196,17 +196,21 @@ fn body_of(resolved: &Resolution) -> Option<&ResolvedBody> {
 }
 
 /// A run as the colour and size columns weigh it.
-struct Drawn {
+pub(crate) struct Drawn<'e> {
     /// Its characters but surrounding white space.
-    weight: usize,
+    pub weight: usize,
+    /// Whether it has any text at all.
+    pub has_text: bool,
     /// Its size, points, where stated along the way.
-    size: Option<f64>,
+    pub size: Option<f64>,
     /// Its colour as `#RRGGBB` and where it comes from; `None` where not one solid colour.
-    colour: Option<(String, String)>,
+    pub colour: Option<(String, String)>,
+    /// The colour its own properties write for it (a solid fill's), where they do.
+    pub written: Option<&'e Element>,
 }
 
-/// The runs of `body` (fields among them) with their XML, each weighed.
-fn drawn_runs(shape: &Shape<'_>, body: &ResolvedBody) -> Vec<Drawn> {
+/// The runs of `body` (fields and line breaks among them) with their XML, each weighed.
+pub(crate) fn drawn_runs<'e>(shape: &Shape<'e>, body: &ResolvedBody) -> Vec<Drawn<'e>> {
     let xml: Vec<&Element> = child(shape.element, "txBody")
         .into_iter()
         .flat_map(|b| children(b, "p"))
@@ -215,16 +219,39 @@ fn drawn_runs(shape: &Shape<'_>, body: &ResolvedBody) -> Vec<Drawn> {
     for (index, paragraph) in body.paragraphs.iter().enumerate() {
         let elements_of: Vec<&Element> = xml
             .get(index)
-            .map(|p| elements(p).filter(|e| matches!(local(e), "r" | "fld")).collect())
+            .map(|p| elements(p).filter(|e| matches!(local(e), "r" | "fld" | "br")).collect())
             .unwrap_or_default();
         for (k, run) in paragraph.runs.iter().enumerate() {
-            let own = elements_of.get(k).and_then(|r| child(r, "rPr"));
+            let xml = elements_of.get(k);
+            let own = xml.and_then(|r| child(r, "rPr"));
+            // a line break is a run of the resolver's, not of 0.1's
+            let is_break = xml.is_some_and(|r| local(r) == "br");
             let weight = run.text.trim().chars().count();
             let colour = run_colour(own, run);
+            let written = own
+                .and_then(|o| {
+                    elements(o).find(|e| {
+                        matches!(
+                            local(e),
+                            "solidFill" | "gradFill" | "pattFill" | "blipFill" | "grpFill" | "noFill"
+                        )
+                    })
+                })
+                .filter(|f| local(f) == "solidFill")
+                .and_then(|f| {
+                    elements(f).find(|e| {
+                        matches!(
+                            local(e),
+                            "srgbClr" | "schemeClr" | "sysClr" | "prstClr" | "hslClr" | "scrgbClr"
+                        )
+                    })
+                });
             out.push(Drawn {
                 weight,
+                has_text: !is_break && !run.text.is_empty(),
                 size: run.properties.font_size,
                 colour,
+                written,
             });
         }
     }
@@ -263,7 +290,7 @@ fn run_colour(own: Option<&Element>, run: &ooxml_slides_layout::text::ResolvedRu
 
 /// The size most of the text's characters are drawn at (the first of those tied): the
 /// stated size, else 18 pt, times `scale`, two decimals.
-fn dominant_size(runs: &[Drawn], scale: f64) -> Value {
+fn dominant_size(runs: &[Drawn<'_>], scale: f64) -> Value {
     let mut weights: Vec<(f64, usize)> = Vec::new();
     for run in runs.iter().filter(|r| r.weight > 0) {
         let size = round2(run.size.unwrap_or(18.0) * scale);
@@ -290,7 +317,17 @@ fn number(size: f64) -> Value {
 
 /// The colour the text is drawn in with where most of it comes from; `mixed` for more
 /// than one colour.
-fn drawn_colour(runs: &[Drawn]) -> Value {
+fn drawn_colour(runs: &[Drawn<'_>]) -> Value {
+    match drawn_colour_and_source(runs) {
+        None => Value::Null,
+        Some((hex, Some(source))) => Value::from(format!("{hex} {source}")),
+        Some((hex, None)) => Value::from(hex),
+    }
+}
+
+/// The colour the text is drawn in and where most of it comes from (0.1's `_drawn_color`):
+/// `("mixed", None)` for more than one colour, `None` for none.
+pub(crate) fn drawn_colour_and_source(runs: &[Drawn<'_>]) -> Option<(String, Option<String>)> {
     let mut colours: Vec<(String, Vec<(String, usize)>)> = Vec::new();
     for run in runs.iter().filter(|r| r.weight > 0) {
         let Some((hex, source)) = &run.colour else {
@@ -308,13 +345,13 @@ fn drawn_colour(runs: &[Drawn]) -> Value {
         }
     }
     match colours.as_slice() {
-        [] => Value::Null,
+        [] => None,
         [(hex, sources)] => {
             let best = sources.iter().map(|(_, w)| *w).max().unwrap_or(0);
-            let source = sources.iter().find(|(_, w)| *w == best).map(|(s, _)| s.as_str());
-            Value::from(source.map_or_else(|| hex.clone(), |s| format!("{hex} {s}")))
+            let source = sources.iter().find(|(_, w)| *w == best).map(|(s, _)| s.clone());
+            Some((hex.clone(), source))
         }
-        _ => Value::from("mixed"),
+        _ => Some(("mixed".into(), None)),
     }
 }
 
@@ -342,7 +379,7 @@ fn table_text(table: &Element) -> String {
 }
 
 /// A text body's text: paragraphs joined by `\n`, a line break `\v`.
-fn body_text(body: &Element) -> String {
+pub(crate) fn body_text(body: &Element) -> String {
     children(body, "p")
         .map(ooxml_drawingml::read::text::paragraph_text)
         .collect::<Vec<_>>()

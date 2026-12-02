@@ -8,6 +8,7 @@
 pub(crate) mod compact;
 pub mod describe;
 pub mod find_text;
+pub(crate) mod geometry;
 pub(crate) mod markdown;
 pub(crate) mod outline;
 pub mod read_slides;
