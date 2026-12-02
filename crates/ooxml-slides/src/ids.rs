@@ -10,7 +10,7 @@
 
 use ooxml_xml::view::{attr, child, children, elements, local};
 use ooxml_xml::Element;
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fmt;
 
 /// What a layout's and a master's key is counted from: `L<n>` is the layout whose
@@ -154,32 +154,49 @@ impl ShapeIndex {
     pub fn of_tree(tree: Option<&Element>) -> ShapeIndex {
         let mut found = Vec::new();
         if let Some(tree) = tree {
-            walk(tree, &mut Vec::new(), &mut found);
+            walk(tree, &mut Vec::new(), false, &mut found);
         }
-        let mut counts: HashMap<&str, usize> = HashMap::new();
-        for (_, properties) in &found {
+        // A drawn member of an `mc:AlternateContent` is read after the others, so no other
+        // shape's id depends on it: its `cNvPr@id` does not make another's repeated, and a
+        // local id it would share takes its path.
+        let mut counts: HashMap<&str, (usize, usize)> = HashMap::new();
+        for (_, properties, alternate) in &found {
             if let Some(id) = properties.and_then(|p| attr(p, "id")) {
-                *counts.entry(id).or_default() += 1;
+                let count = counts.entry(id).or_default();
+                count.0 += usize::from(!alternate);
+                count.1 += 1;
+            }
+        }
+        let mut locals: Vec<Option<String>> = vec![None; found.len()];
+        let mut taken: HashSet<String> = HashSet::new();
+        for pass in [false, true] {
+            for ((path, properties, alternate), local) in found.iter().zip(locals.iter_mut()) {
+                let Some(properties) = properties.filter(|_| *alternate == pass) else {
+                    continue;
+                };
+                let repeated = attr(properties, "id")
+                    .and_then(|id| counts.get(id))
+                    .is_some_and(|(regular, all)| if pass { *all > 1 } else { *regular > 1 });
+                let mut id = local_id(properties, path, repeated);
+                if taken.contains(&id) {
+                    id = format!("{id}#{}", dashed(path));
+                }
+                taken.insert(id.clone());
+                *local = Some(id);
             }
         }
         let mut index = ShapeIndex::default();
-        for (path, properties) in &found {
-            let Some(properties) = properties else {
+        for ((path, properties, _), local) in found.iter().zip(locals) {
+            let (Some(properties), Some(local)) = (properties, local) else {
                 continue;
             };
-            let cnv_id = attr(properties, "id");
-            let repeated = cnv_id.is_some_and(|id| counts.get(id).is_some_and(|n| *n > 1));
-            let mut local = local_id(properties, path, repeated);
-            if index.by_local.contains_key(&local) {
-                local = format!("{local}#{}", dashed(path));
-            }
             let at = index.shapes.len();
             index.by_local.insert(local.clone(), at);
             index.by_path.insert(path.clone(), at);
             index.shapes.push(Indexed {
                 path: path.clone(),
                 local,
-                cnv_id: cnv_id.map(str::to_owned),
+                cnv_id: attr(properties, "id").map(str::to_owned),
             });
         }
         index
@@ -227,23 +244,88 @@ impl ShapeIndex {
     }
 }
 
-/// The shapes under `container` with their paths and `p:cNvPr` (0.1's `walk_shape_tree`).
-fn walk<'a>(container: &'a Element, prefix: &mut Vec<usize>, out: &mut Vec<(Vec<usize>, Option<&'a Element>)>) {
-    let mut index = 0;
-    for member in elements(container) {
-        let name = local(member);
-        let Some((_, holder)) = SHAPES.iter().find(|(tag, _)| *tag == name) else {
-            continue;
-        };
-        prefix.push(index);
-        let properties = child(member, holder).and_then(|h| child(h, "cNvPr"));
-        out.push((prefix.clone(), properties));
-        if name == "grpSp" {
-            walk(member, prefix, out);
+/// The shapes under `container` with their paths, `p:cNvPr`, and whether they are (or are
+/// in) the drawn member of an `mc:AlternateContent` (0.1's `walk_shape_tree`, which read
+/// none of those).
+fn walk<'a>(
+    container: &'a Element,
+    prefix: &mut Vec<usize>,
+    alternate: bool,
+    out: &mut Vec<(Vec<usize>, Option<&'a Element>, bool)>,
+) {
+    for member in tree_members(container) {
+        prefix.push(member.index);
+        let holder = SHAPES
+            .iter()
+            .find(|(tag, _)| *tag == local(member.element))
+            .map(|(_, h)| *h);
+        let properties = holder
+            .and_then(|h| child(member.element, h))
+            .and_then(|h| child(h, "cNvPr"));
+        let inside = alternate || member.alternate;
+        out.push((prefix.clone(), properties, inside));
+        if local(member.element) == "grpSp" {
+            walk(member.element, prefix, inside, out);
         }
         prefix.pop();
-        index += 1;
     }
+}
+
+/// One shape of a shape tree's container (`p:spTree`, a group), as the addresses count it.
+#[derive(Debug, Clone, Copy)]
+pub struct TreeMember<'a> {
+    /// The shape's element: the member itself, or the member of an `mc:AlternateContent`
+    /// that is drawn (`ooxml_drawingml::read::tree::drawn_member`).
+    pub element: &'a Element,
+    /// Its place among the container's shapes in an index path (0.1's): the shapes in
+    /// order, then each drawn member of an `mc:AlternateContent` in order, so that no other
+    /// shape's place depends on one.
+    pub index: usize,
+    /// Its place among the container's members as the shape tree reads them, in z-order
+    /// (an `mc:AlternateContent` that draws a member is one).
+    pub tree_index: usize,
+    /// Whether it is the drawn member of an `mc:AlternateContent`.
+    pub alternate: bool,
+}
+
+/// The shapes of `container`, in document order (z-order), with their places.
+#[must_use]
+pub fn tree_members(container: &Element) -> Vec<TreeMember<'_>> {
+    let shape = |e: &Element| SHAPES.iter().any(|(tag, _)| *tag == local(e));
+    let mut alternates = elements(container).filter(|e| shape(e)).count();
+    let (mut index, mut tree_index) = (0, 0);
+    let mut out = Vec::new();
+    for member in elements(container) {
+        let (element, alternate) = if shape(member) {
+            (member, false)
+        } else if local(member) == "AlternateContent" {
+            match ooxml_drawingml::read::tree::drawn_member(member) {
+                Some(drawn) if shape(drawn) => (drawn, true),
+                Some(_) => {
+                    tree_index += 1;
+                    continue;
+                }
+                None => continue,
+            }
+        } else {
+            continue;
+        };
+        let at = if alternate {
+            alternates += 1;
+            alternates - 1
+        } else {
+            index += 1;
+            index - 1
+        };
+        out.push(TreeMember {
+            element,
+            index: at,
+            tree_index,
+            alternate,
+        });
+        tree_index += 1;
+    }
+    out
 }
 
 /// A shape's local id before collisions: the stamp, the creation id, or `cNvPr@id` (with

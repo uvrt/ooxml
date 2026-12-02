@@ -32,7 +32,7 @@ pub mod validate;
 
 pub use deck::{is_deck, Deck, PartKind, SlideEntry, SlidesError, EMU_PER_POINT};
 pub use design::{Design, COLOUR_NAMES};
-pub use ids::{ShapeId, ShapeIndex, Sheet};
+pub use ids::{tree_members, ShapeId, ShapeIndex, Sheet, TreeMember};
 pub use ledger::{slide_ids_in, LedgerKey, Seen, SeenIds, MAX_SLIDE_ID, MIN_SLIDE_ID};
 pub use models::PartModels;
 pub use templates::Template;

@@ -14,13 +14,16 @@
 //! - fit and overflow (R2): each shown text body laid out in its frame with its fields
 //!   evaluated ([`fields`]), and the facts read from it ([`fit`]);
 //! - a slide's shapes as measured: order, drawn box, opacity, where text shows, routes
-//!   ([`items`]).
+//!   ([`items`]);
+//! - a slide's design facts over its measured shapes: palette, like shapes and legends, empty
+//!   regions, alignment, vocabulary, text sizes, lines over text ([`facts`]).
 //!
 //! Must not: measure (a caller hands in the measure), draw or load a picture (the render
 //! track's R3), or change a deck (the slide commands').
 #![forbid(unsafe_code)]
 
 pub mod faces;
+pub mod facts;
 pub mod fields;
 pub mod fit;
 pub mod items;
