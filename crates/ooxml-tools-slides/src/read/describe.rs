@@ -7,7 +7,7 @@
 //! Must not: change the deck, or work out its design (`ooxml_slides::Design`'s).
 
 use crate::call::DeckCall;
-use crate::read::sheet::{box_pt, master_frame, placeholders, pt, Frame, Placeholder, Sheet};
+use crate::read::sheet::{address, box_pt, master_frame, placeholders, pt, Frame, Placeholder, Sheet};
 use ooxml_base::Cancel;
 use ooxml_slides::{Deck, SlidesError, Template};
 use ooxml_tools::{Done, ToolError};
@@ -254,11 +254,6 @@ fn theme(deck: &Deck) -> Result<Value, SlidesError> {
 const BUILTIN_NAMES: &str = "No Style, No Grid; No Style, Table Grid; Themed Style 1|2 - Accent 1-6; \
      Light Style 1|2|3, Medium Style 1|2|3|4 and Dark Style 1, each plain or - Accent 1-6; \
      Dark Style 2, plain or - Accent 1/Accent 2, 3/4, 5/6";
-
-/// A shape's address on a sheet.
-fn address(sheet: &str, local: Option<&str>) -> Value {
-    local.map_or(Value::Null, |l| Value::from(format!("{sheet}.{l}")))
-}
 
 /// A layout's or master's text that is not a placeholder's (a legal line, a classification
 /// mark), which every slide on it shows: each text shape's address and text.
