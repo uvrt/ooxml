@@ -50,7 +50,6 @@ import dataclasses
 import datetime as _dt
 import json
 import threading
-import time
 from concurrent.futures import Future, ThreadPoolExecutor
 from contextlib import contextmanager
 from typing import TYPE_CHECKING, Any, Iterable, Iterator, Mapping, Sequence
@@ -61,7 +60,7 @@ from .limits import LimitError, Limits
 from .logs import CallRecord, log_call, log_internal, logger
 from .results import Image, Result, ToolError
 from .session import (Blob, Output, SavedDocument, Session, SessionView, StateRefused,
-                      _require_bytes, utc_now)
+                      _require_bytes, fixed_moment, utc_now)
 
 if TYPE_CHECKING:
     from .dispatch import Toolbox
@@ -331,12 +330,14 @@ def _rules(rules: Any) -> dict[str, Any]:
             "per_text": rules.per_text}
 
 
-def _call_date(clock: Any) -> str:
-    """The moment a call's writes are dated by, read of the session's ``clock``: the system's
-    own clock read straight to the second (the default, :func:`~.session.utc_now`), else the
-    application's clock's moment (:func:`_date`)."""
-    if clock is utc_now:
-        return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+def _call_date(session: "HostedSession") -> str | None:
+    """The moment a call's writes are dated by, where the application's clock gives it: a
+    callable clock's moment (:func:`_date`).  ``None`` for the system's time (the default,
+    :func:`~.session.utc_now`) and for a fixed clock (:attr:`~.session.Session.fixed_time`):
+    the Rust session's own setting dates the call."""
+    clock = session.clock
+    if clock is utc_now or session.fixed_time is not None:
+        return None
     return _date(clock())
 
 
@@ -421,7 +422,7 @@ class Hosting:
         given_name = name if isinstance(name, str) else json.dumps(name)
         context = json.dumps(dict(caller), default=str) if caller else None
         result = HostResult.of(*base.rust.call(given_name, text, roles=narrowed, context=context,
-                                               date=_call_date(base.clock)))
+                                               date=_call_date(base)))
         if result.ok and result.tool == "describe" and result.doc is not None:
             result.memory = base.memory_now(result.doc)
         if logged:
@@ -606,8 +607,11 @@ class HostedSession(Session):
 
         limits = given.get("limits") or hosting.toolbox.limits
         font_dirs, locale = font_dirs_of(given.get("font_dirs")), given.get("locale")
-        #: The Rust host's session.
-        self.rust = hosting.host(limits, font_dirs, locale_of(locale)).session(locale=locale)
+        clock = given.get("clock")
+        fixed = fixed_moment(clock) if isinstance(clock, _dt.datetime) else None
+        #: The Rust host's session: its locale and, where the clock is fixed, its fixed time.
+        self.rust = hosting.host(limits, font_dirs, locale_of(locale)).session(
+            locale=locale, fixed_time=None if fixed is None else int(fixed.timestamp()))
         #: The session's datasets, the Rust session's (:mod:`.hosted_data`).
         self.data = HostDatasets(self.rust)
         super().__init__(formats, **given)

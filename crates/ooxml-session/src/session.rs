@@ -9,6 +9,7 @@ use crate::document::Document;
 use crate::format::AnyVersion;
 use crate::format::{Format, FormatDoc, OpenEnv};
 use crate::{DocId, DocKind, Registry, SessionError};
+use ooxml_base::context::Timestamp;
 use ooxml_base::Context;
 use ooxml_opc::Package;
 use ooxml_store::{StoreConfig, StoreStats};
@@ -28,6 +29,12 @@ pub struct SessionConfig {
     /// [`CallContext::locale`], comes first); `None`: the host set none, and a call that names
     /// none reads each document in its own language.
     pub locale: Option<ooxml_numfmt::Locale>,
+    /// The moment every write of the session is dated by, whatever its document's format: a
+    /// new document's creation, a tracked change's and a comment's date, the day a date
+    /// field shows. `None`: the session's clock reads the time ([`Session::now`]). A fixed
+    /// moment, with the same locale, makes the same edits save byte-identical documents in
+    /// any session.
+    pub fixed_time: Option<Timestamp>,
 }
 
 /// A document at one version, as a call reads it: it stays readable, unchanged, while
@@ -206,6 +213,21 @@ impl Session {
     #[must_use]
     pub fn context(&self) -> &Context {
         &self.context
+    }
+
+    /// The moment the session's writes are dated by now: its fixed time
+    /// ([`SessionConfig::fixed_time`]), else its clock's. The one place a format or a tool
+    /// reads the time of day; none reads the wall clock itself.
+    #[must_use]
+    pub fn now(&self) -> Timestamp {
+        self.config.fixed_time.unwrap_or_else(|| self.context.clock.now())
+    }
+
+    /// [`Session::now`] as a write carries it (W3CDTF, UTC to the second:
+    /// `2026-11-18T09:30:15Z`).
+    #[must_use]
+    pub fn date(&self) -> String {
+        crate::context::revision_date(self.now())
     }
 
     /// What tells this session's live-view tokens from another's: sixteen hex digits, its own.

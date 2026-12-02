@@ -7,7 +7,7 @@
 //! Must not: hold a lock while a handler runs, or implement a tool.
 
 use crate::batch::{MAX_READ_BATCH_CHARS, READ_BATCH};
-use crate::context::{revision_date, CallCancel};
+use crate::context::CallCancel;
 use crate::format::{Deferred, Finished, FormatRun, LockSpent};
 use crate::session::Opened;
 use crate::undo::UNDO;
@@ -262,7 +262,7 @@ impl Session {
         let date = context
             .date
             .clone()
-            .unwrap_or_else(|| revision_date(self.context.clock.now()));
+            .unwrap_or_else(|| self.date());
         let mut state = CallState::new(pinned, date, accepted, txn);
         // a panic in the handler is the call's internal failure (crate::panics), never the host's
         let retry = arguments.clone();

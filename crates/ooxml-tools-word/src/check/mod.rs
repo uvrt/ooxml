@@ -576,7 +576,8 @@ fn internal(error: &ooxml_word_edit::EditError) -> ToolError {
 
 /// `validate`: the problems now against those the document opened with (the save gate's
 /// comparison), and the first of them; in `scope`'s blocks only where scoped (with how
-/// many are elsewhere, and only its new ones).
+/// many are elsewhere, and only its new ones). `warnings` is always there beside
+/// `problems`, empty when there are none (the release page's reply shape).
 fn validate(owned: Owned<'_>, scope: Option<&Scope>) -> Result<Value, ToolError> {
     use crate::problems::listed;
     let now = problems(owned.doc).map_err(|e| internal(&e))?;
@@ -594,9 +595,7 @@ fn validate(owned: Owned<'_>, scope: Option<&Scope>) -> Result<Value, ToolError>
             "problems".into(),
             listed(now.iter().filter(|p| !p.is_warning()).take(LISTED)),
         );
-        if !warnings_now.is_empty() {
-            out.insert("warnings".into(), listed(warnings_now));
-        }
+        out.insert("warnings".into(), listed(warnings_now));
         return Ok(Value::Object(out));
     };
     let docx = owned.doc.docx().map_err(|e| internal(&e))?;
@@ -614,9 +613,7 @@ fn validate(owned: Owned<'_>, scope: Option<&Scope>) -> Result<Value, ToolError>
     let inside = |p: &&ooxml_word_edit::validate::Problem| scoped.inside.contains(p);
     out.insert("new".into(), listed(delta.new_found.iter().filter(inside)));
     let warnings: Vec<_> = warnings_now.into_iter().filter(inside).collect();
-    if !warnings.is_empty() {
-        out.insert("warnings".into(), listed(warnings));
-    }
+    out.insert("warnings".into(), listed(warnings));
     out.insert("fixed".into(), listed(&delta.fixed_found));
     out.insert("baseline".into(), Value::from(delta.baseline));
     out.insert(

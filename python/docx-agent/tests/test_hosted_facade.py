@@ -6,7 +6,9 @@ host (``ooxml_core.Host``, one per toolbox; ``HostSession``, one per session).
   format held in Python beside them is refused (Phase 4 S3: the host holds every document).
 - The application's tools keep their datasets, outputs and images in the Rust session (E1b,
   decision D3): read back as kept, a dataset kept again read fresh.
-- The session clock reaches the host as a value: a new document's created date is the clock's.
+- The session clock reaches the host as a value: a new document's created date is the clock's;
+  a fixed clock (a ``datetime``) and a locale make the same edits in two sessions save the same bytes.
+- A session is dispatched as itself or a view: a wrapper around one is refused (``TypeError``).
 - A call's ``Result`` is built from the reply's JSON, its ``ToolError`` from the reply's error,
   and its record is appended to the session's log.
 - An application's own tool runs in the facade, and inside a Rust batch is refused with the way
@@ -22,6 +24,7 @@ from __future__ import annotations
 import datetime as dt
 import io
 import re
+import time
 import zipfile
 
 import pytest
@@ -90,6 +93,44 @@ def test_the_sessions_clock_dates_a_new_document():
         assert made.ok, made.to_json()
         core = zipfile.ZipFile(io.BytesIO(session.save(made.doc).data)).read("docProps/core.xml").decode()
     assert "2031-03-04T05:06:07Z" in core, core
+
+
+def _edited_in_a_new_session(box, **settings):
+    """A new document made and edited in a new session with ``settings``: its saved bytes."""
+    session = box.session(**settings)
+    made = box.dispatch(session, "new_document", {"kind": "docx", "title": "Report"})
+    doc = made.doc
+    calls = [("word_set_tracking", {"doc": doc, "author": "Reviewer", "on": True}),
+             ("word_insert_markdown", {"doc": doc, "at": "end", "markdown": "Checked on 1,5 units"}),
+             ("word_fields", {"doc": doc, "action": "insert_date", "find": "Checked on"})]
+    created = []
+    for name, arguments in calls:
+        done = box.dispatch(session, name, arguments)
+        assert done.ok, done.to_json()
+        created += done.created
+    done = box.dispatch(session, "word_comments", {"doc": doc, "action": "add",
+                                                   "items": [{"target": created[0], "text": "When?"}]})
+    assert done.ok, done.to_json()
+    return session.save(doc).data
+
+
+def test_a_fixed_clock_and_locale_make_the_same_edits_save_the_same_bytes(box):
+    from ooxml_common.locales import Locale
+
+    dutch = Locale(decimal_separator=",", thousands_separator=".", date_order="dmy", language="nl-NL",
+                   list_separator=";")
+    at = dt.datetime(2027, 1, 15, 8, 0, 0, tzinfo=dt.timezone.utc)
+    first = _edited_in_a_new_session(box, clock=at, locale=dutch)
+    time.sleep(1.1)                     # the wall clock moves on; the session's does not
+    assert _edited_in_a_new_session(box, clock=at, locale=dutch) == first
+    parts = zipfile.ZipFile(io.BytesIO(first))
+    read = lambda name: parts.read(name).decode()      # noqa: E731
+    assert "2027-01-15T08:00:00Z" in read("docProps/core.xml")
+    assert 'w:date="2027-01-15T08:00:00Z"' in read("word/document.xml")
+    assert 'w:date="2027-01-15T08:00:00Z"' in read("word/comments.xml")
+    assert 'w:val="nl-NL"' in read("word/styles.xml")
+    settings = read("word/settings.xml")
+    assert '<w:decimalSymbol w:val=","/>' in settings and '<w:listSeparator w:val=";"/>' in settings
 
 
 def test_a_result_is_the_replys_json_and_its_record_is_logged(box):
@@ -164,6 +205,31 @@ def test_an_application_tool_naming_a_document_the_host_holds_is_refused_with_th
         assert refused.error.details == {"held_by_host": [doc]}
         assert "read or change it with the host's tools" in refused.error.message
         assert session.log[-1].tool == "app_peek" and session.log[-1].code == "refused"
+
+
+class _Wrapped:
+    """An application's object around a session, every attribute the session's."""
+
+    def __init__(self, session):
+        self._session = session
+
+    def __getattr__(self, name):
+        return getattr(self._session, name)
+
+
+def test_a_wrapped_session_is_refused_as_no_session_with_the_view_as_the_way_out(box):
+    session, doc = opened(box)
+    wrapped = _Wrapped(session)
+    arguments = {"doc": doc, "at": "end", "markdown": "Kept."}
+    for refused in (lambda: box.dispatch(wrapped, "word_insert_markdown", arguments),
+                    lambda: box.dispatch_many(wrapped, [("word_insert_markdown", arguments)])):
+        with pytest.raises(TypeError) as raised:
+            refused()
+        message = str(raised.value)
+        assert "not a _Wrapped" in message and "session.view(roles=..., context={...})" in message
+        assert "application's own tool" not in message
+    done = box.dispatch(session.view(context={"agent": "writer-3"}), "word_insert_markdown", arguments)
+    assert done.ok and done.version == 1, done.to_json()
 
 
 # -- the application's tools' stores: the Rust session's (E1b, decision D3) ------------------------

@@ -91,6 +91,7 @@ from __future__ import annotations
 
 import copy
 import dataclasses
+import datetime as _dt
 import difflib
 import functools
 import json
@@ -1139,7 +1140,7 @@ class Toolbox:
 
     # -- sessions and definitions ------------------------------------------------------------
 
-    def session(self, *, clock: Clock | None = None, limits: Limits | None = None,
+    def session(self, *, clock: Clock | _dt.datetime | None = None, limits: Limits | None = None,
                 on_output: Callable[[Output], None] | None = None,
                 font_dirs: Any = _TOOLBOX_DEFAULT, locale: Any = _TOOLBOX_DEFAULT,
                 roles: Any = _TOOLBOX_DEFAULT, numbers: Any = _TOOLBOX_DEFAULT) -> Session:
@@ -1148,7 +1149,8 @@ class Toolbox:
         application's, ``OOXML_FONT_DIRS`` not read either); ``locale`` the toolbox's
         :attr:`locale` (``None``: en-US) -- one user's or client's own; ``roles`` the
         toolbox's :attr:`roles` (``None``: all), to match the definitions sent for it;
-        ``numbers`` the toolbox's :attr:`numbers` (``None``: the defaults)."""
+        ``numbers`` the toolbox's :attr:`numbers` (``None``: the defaults).  ``clock``: the
+        time the session's writes are dated by (a ``datetime``: fixed; see :class:`Session`)."""
         if self._hosting is not None:
             return self._hosting.session(
                 clock=clock, limits=limits or self.limits, on_output=on_output,
@@ -1488,12 +1490,15 @@ class Toolbox:
         call is held to and whose context its handlers see (:attr:`Call.caller`).
         ``roles`` narrows them for this call alone, ``context`` adds to the context: what a
         view does, per call.  Roles the session (view) does not have are a ``ValueError``
-        -- the application's mistake, not the model's.
+        -- the application's mistake, not the model's -- and so is a ``session`` that is
+        neither a :class:`Session` nor a :class:`SessionView` (a wrapper around one): a
+        ``TypeError`` that says to pass ``session.view(roles=..., context={...})``.
 
         In a worker process that is still starting -- a main module with no ``__main__``
         guard, imported again there -- it stops that process instead (see
         :mod:`.worker`): the program's work does not run once more in each worker."""
         refuse_while_bootstrapping()
+        _require_session(session)
         if self._hosting is not None and _on_host(session):
             return self._hosting.dispatch(session, name, arguments, roles=roles, context=context)
         return self._dispatch(session, name, arguments, roles=roles, context=context)
@@ -1678,6 +1683,7 @@ class Toolbox:
         the read's result is still of the document before the edit.  Every result is the
         one the calls in the order given would have."""
         refuse_while_bootstrapping()
+        _require_session(session)
         if self._hosting is not None and _on_host(session):
             return self._hosting.dispatch_many(session, calls, max_workers=max_workers, roles=roles,
                                                context=context)
@@ -3666,6 +3672,19 @@ def _renamed(node: Any, alias: str, name: Any, where: str, notes: list[str]) -> 
     node[meant] = node.pop(alias)
     notes.append(f"{field} read as {meant}")
     return node
+
+
+def _require_session(session: Any) -> None:
+    """Refuse a ``session`` that is neither a :class:`Session` nor a :class:`SessionView`
+    (an object wrapping one): the view is how the toolbox knows who calls and what they may
+    do, so nothing stands in for it.  The application's mistake, a ``TypeError`` with the way
+    out -- one view per agent, its own words about the caller in ``context``."""
+    if isinstance(session, (Session, SessionView)):
+        return
+    raise TypeError(
+        f"tools are dispatched on a Session or a SessionView, not a {type(session).__name__}: "
+        "pass session.view(roles=..., context={...}) -- its context reaches every handler of its "
+        "calls as the caller -- instead of an object wrapping the session")
 
 
 def _on_host(session: Session | SessionView) -> bool:

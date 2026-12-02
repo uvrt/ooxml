@@ -108,7 +108,9 @@ impl HostSession {
         let started = clock.monotonic();
         let cpu = clock.thread_cpu();
         let mut going = Going::new(name, arguments.clone());
-        going.date.clone_from(&how.date);
+        // one moment for the whole call (a batch's ops, the edits a field update makes): the
+        // application's, else the session's (its fixed time, or its clock's)
+        going.date = Some(how.date.clone().unwrap_or_else(|| self.session.date()));
         let ran = catch_unwind(AssertUnwindSafe(|| self.go(name, arguments, roles, how, &mut going)));
         let mut result = ran.unwrap_or_else(|panic| {
             let said = panic
