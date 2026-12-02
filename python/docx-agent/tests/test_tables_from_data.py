@@ -3,9 +3,11 @@
 another open document (``t:<name>``), picking its columns by name and reporting where every
 placed value came from -- as pptx-agent's ``ppt_add_table`` and ``ppt_edit_table`` do.
 
-The toys, all made up: a dataset a toy tool keeps (``d:scores``), and a toy grid format
-whose documents are named tables of cells, resolving ``t:<name>`` to rows with a source per
-cell (``G!B2``) and merging runs of cells in one column into ranges (``G!B2:B4``).
+The data, all made up: datasets a toy tool keeps (``d:scores``) or the session keeps
+(``d:checks``), with a source per cell (``G!B2``) written as given.  A workbook's table
+(``t:checks`` of a frozen workbook), whose runs of cells in one column merge into ranges
+(``Log!C2:C4``), is refused as not supported until X1 serves workbook sources: those tests
+are marked to fail strictly until then (workbook-sources-wait-for-x1-2026-12-02).
 
 ``d:`` is also a Word drawing's prefix (``d:3``): a ``from`` resolves datasets only and says
 so when given a drawing, and no argument that takes a drawing is a source.
@@ -16,13 +18,16 @@ from __future__ import annotations
 import datetime as dt
 import functools
 import json
+import re
+import zipfile
+from pathlib import Path
 
 import pytest
 
 pytest.importorskip("ooxml_edit.tools.sources", reason="needs ooxml-edit 0.22 (sources)")
 
 from ooxml_common.locales import Locale  # noqa: E402
-from ooxml_edit.tools import (Dataset, DocumentFormat, Result, ToolError, Toolbox,  # noqa: E402
+from ooxml_edit.tools import (Dataset, DatasetEntry, Result, Toolbox,  # noqa: E402
                               string, strict_problems, tool)
 
 from docx_agent.tools import FORMAT, GROUPS, TOOLS  # noqa: E402
@@ -45,45 +50,9 @@ def _sources(rows) -> list:
     return [[(f"G!{chr(65 + c)}{r + 2}",) for c in range(len(COLUMNS))] for r in range(len(rows))]
 
 
-class Grid:
-    """Named tables, each a header and rows; cell ``B2`` is the second column's first row."""
-
-    def __init__(self, tables: dict) -> None:
-        self.tables = tables
-
-
-def _grid_table(grid: Grid, address: str) -> Dataset:
-    """``t:<name>``, or one row of it by key, ``t:<name>/<key>`` (as a workbook's ``t:``
-    takes one, for a text fact)."""
-    name, _, key = address[len("t:"):].partition("/")
-    if name not in grid.tables:
-        raise ToolError("not_found", f"no table {name!r}", valid_options=sorted(grid.tables))
-    header, rows = grid.tables[name]
-    sources = _sources(rows)
-    if key:
-        found = [i for i, row in enumerate(rows) if row[0] == key]
-        if not found:
-            raise ToolError("not_found", f"no row {key!r} in {name}")
-        rows, sources = [rows[found[0]]], [sources[found[0]]]
-    return Dataset(header, rows, sources=sources, keys=1)
-
-
-def _merge(addresses):
-    """Runs of cells in one column as ranges: G!B2, G!B3 -> G!B2:B3."""
-    out: list[list] = []
-    for address in addresses:
-        sheet, cell = address.split("!")
-        column, row = cell[0], int(cell[1:])
-        last = out[-1] if out else None
-        if last and last[:2] == [sheet, column] and last[3] == row - 1:
-            last[3] = row
-        else:
-            out.append([sheet, column, row, row])
-    return [f"{s}!{c}{a}" if a == b else f"{s}!{c}{a}:{c}{b}" for s, c, a, b in out]
-
-
-GRID = DocumentFormat(kind="xlsx", open=lambda data: Grid({}), detect=lambda data, name: False,
-                      datasets={"t:": _grid_table}, merge_sources=_merge)
+def checks() -> Dataset:
+    """The checks as a dataset: a source per cell (``G!B2``, as given), its first column the key."""
+    return Dataset(COLUMNS, ROWS, sources=_sources(ROWS), keys=1)
 
 
 @tool("ds_put", "Keep a made-up dataset.",
@@ -106,7 +75,7 @@ def ds_put(call, id, size=None, typed=None):
 
 @pytest.fixture(scope="module")
 def toolbox():
-    with Toolbox([*TOOLS, ds_put], formats=[FORMAT, GRID], groups=GROUPS, workers=0) as box:
+    with Toolbox([*TOOLS, ds_put], formats=[FORMAT], groups=GROUPS, workers=0) as box:
         yield box
 
 
@@ -127,10 +96,64 @@ def _new_document() -> bytes:
         return word_docs.saved(session, doc)
 
 
-def _session(toolbox, **options):
+def _session(toolbox, *, keep_checks: bool = True, **options):
     session = toolbox.session(clock=CLOCK, **options)
     session.open(_new_document(), "report.docx")                                 # d1
-    session.adopt(Grid({"checks": (COLUMNS, ROWS)}), "xlsx", "book.xlsx")        # d2
+    if keep_checks:
+        session.keep_datasets([DatasetEntry("checks", checks())])                # d:checks
+    return session
+
+
+# -- a workbook's table (waits for X1) -----------------------------------------------------------
+
+#: A Word call that reads a workbook's table is refused as not supported (its ``details``'
+#: ``not_supported`` ends " from a workbook") until X1 serves workbook sources: these tests
+#: hold what it will answer then.
+WAITS_FOR_X1 = pytest.mark.xfail(strict=True, reason="workbook-sources-wait-for-x1-2026-12-02")
+
+#: The workbooks frozen for xlsx-agent's stream checks.
+INPUTS = (Path(__file__).resolve().parents[3] / "crates" / "ooxml-oracle" / "frozen" / "xlsx-agent"
+          / "streams" / "inputs")
+
+
+@functools.lru_cache(maxsize=1)
+def checks_workbook() -> bytes:
+    """A frozen workbook whose sheet ``Log`` holds the table ``checks`` (``A1:E4``): columns
+    code, area, rating, due, note; rows keyed A1, A2, B1; ratings 3.5, 4, 2.5 (``C2:C4``)."""
+    for path in sorted(INPUTS.glob("*.xlsx")):
+        if not zipfile.is_zipfile(path):              # (a frozen input may be a broken file)
+            continue
+        with zipfile.ZipFile(path) as archive:
+            for name in archive.namelist():
+                if name.startswith("xl/tables/") and name.endswith(".xml"):
+                    table = archive.read(name).decode("utf-8")
+                    if ('displayName="checks"' in table and 'ref="A1:E4"' in table
+                            and re.findall(r'tableColumn [^>]*name="([^"]*)"', table)
+                            == ["code", "area", "rating", "due", "note"]):
+                        return path.read_bytes()
+    raise AssertionError("no frozen workbook holds the table checks")
+
+
+def workbook_toolbox(*tools) -> Toolbox:
+    """docx-agent's tools and xlsx-agent's in one toolbox (and ``tools``), both formats held
+    by the Rust host."""
+    book = pytest.importorskip("xlsx_agent.tools")
+    # (the shared tools of both merge into one; the shared group is in both lists)
+    return Toolbox([*book.TOOLS, *TOOLS, *tools], formats=[book.FORMAT, FORMAT],
+                   groups=[*book.GROUPS, *GROUPS[1:]], workers=0)
+
+
+@pytest.fixture(scope="module")
+def workbook_box():
+    with workbook_toolbox(ds_put) as box:
+        yield box
+
+
+def workbook_session(toolbox, document: bytes | None = None, **options):
+    """A session with the report (``d1``) and the checks workbook (``d2``) open."""
+    session = toolbox.session(clock=CLOCK, **options)
+    session.open(document or _new_document(), "report.docx")                     # d1
+    session.open(checks_workbook(), "book.xlsx")                                 # d2
     return session
 
 
@@ -288,21 +311,23 @@ def test_numbers_are_written_in_the_sessions_locale(toolbox):
     dutch = Locale(decimal_separator=",", thousands_separator=".", date_order="dmy",
                    language="nl-NL", list_separator=";")
     session = _session(toolbox, locale=dutch)
-    data = ok(insert(toolbox, session, **{"from": "t:checks",
+    data = ok(insert(toolbox, session, **{"from": "d:checks",
                                           "from_columns": ["rating", "due"]})).data
     rows = texts(session, data["id"])
     assert [row[0] for row in rows[1:]] == ["3,5", "4", "1,25"]
     assert rows[1][1] == "2026-01-05"                   # a date as the source gives it
 
 
-def test_a_table_from_another_documents_table_merges_its_sources(toolbox, session):
-    data = ok(insert(toolbox, session, **{"from": "t:checks",
-                                          "from_columns": ["check", "note"]})).data
+@WAITS_FOR_X1
+def test_a_table_from_another_documents_table_merges_its_sources(workbook_box):
+    session = workbook_session(workbook_box)
+    data = ok(insert(workbook_box, session, **{"from": "t:checks",
+                                               "from_columns": ["code", "rating"]})).data
     placed = data["from"]
     assert placed["source"] == "d2/t:checks" and placed["doc"] == "d2"
-    assert placed["columns"][0]["sources"] == ["G!A2:A4"]
-    assert placed["columns"][1] == {"col": 1, "column": "note", "rows": "1-3",
-                                    "sources": ["G!E2:E4"]}
+    assert placed["columns"][0]["sources"] == ["Log!A2:A4"]
+    assert placed["columns"][1] == {"col": 1, "column": "rating", "rows": "1-3",
+                                    "sources": ["Log!C2:C4"]}
 
 
 class _Counting:
@@ -319,43 +344,50 @@ class _Counting:
         return getattr(self.inner, name)
 
 
-def test_the_merges_are_answered_at_once_the_call_made_again_once(toolbox, session):
+@WAITS_FOR_X1
+def test_the_merges_are_answered_at_once_the_call_made_again_once(workbook_box):
     # R138b: every column's run asked in one call, answered together, the call made once more
+    session = workbook_session(workbook_box)
     counting = session.rust = _Counting(session.rust)
-    data = ok(insert(toolbox, session, **{"from": "t:checks",
-                                          "from_columns": ["check", "rating", "note"]})).data
-    assert [c["sources"] for c in data["from"]["columns"]] == [["G!A2:A4"], ["G!B2:B4"], ["G!E2:E4"]]
+    data = ok(insert(workbook_box, session, **{"from": "t:checks",
+                                               "from_columns": ["code", "area", "rating"]})).data
+    assert [c["sources"] for c in data["from"]["columns"]] == [["Log!A2:A4"], ["Log!B2:B4"],
+                                                               ["Log!C2:C4"]]
     assert counting.calls == 2
     # answered for the call alone: the next call asks again
-    ok(insert(toolbox, session, **{"from": "t:checks", "from_columns": ["check"]}))
+    ok(insert(workbook_box, session, **{"from": "t:checks", "from_columns": ["code"]}))
     assert counting.calls == 4
 
 
-def test_a_sync_keeps_its_rows_sources_merged_in_the_tables_order(toolbox, session):
+@WAITS_FOR_X1
+def test_a_sync_keeps_its_rows_sources_merged_in_the_tables_order(workbook_box):
     # the table's rows in another order than the source's: the record says each run as the
     # format merges it, in the table's order
-    made = ok(insert(toolbox, session, markdown="| check | rating |\n|---|---|\n| Gamma | 0 |\n"
-                                                "| Alpha | 0 |\n| Beta | 0 |\n")).data["blocks"][0]
-    ok(call(toolbox, session, "word_edit_table", doc="d1", table=made, action="sync", **{"from": "t:checks"},
-            key="check", from_columns=["check", "rating"]))
+    session = workbook_session(workbook_box)
+    made = ok(insert(workbook_box, session, markdown="| code | rating |\n|---|---|\n| B1 | 0 |\n"
+                                                     "| A1 | 0 |\n| A2 | 0 |\n")).data["blocks"][0]
+    ok(call(workbook_box, session, "word_edit_table", doc="d1", table=made, action="sync",
+            **{"from": "t:checks"}, key="code", from_columns=["code", "rating"]))
     table = next(iter(session.provenance("d1")))
     record = session.provenance("d1")[table]
-    assert [c["sources"] for c in record["columns"]] == [["G!A4", "G!A2:A3"], ["G!B4", "G!B2:B3"]]
+    assert [c["sources"] for c in record["columns"]] == [["Log!A4", "Log!A2:A3"], ["Log!C4", "Log!C2:C3"]]
 
 
-@tool("ds_sum", "Keep a made-up total of the grid's ratings.", {}, documents=())
+@tool("ds_sum", "Keep a made-up total of the checks' ratings.", {}, documents=())
 def ds_sum(call):
     call.define_dataset("sum", Dataset(("total",), [(8.75,)], sources=[[("G!B2", "G!B3", "G!B4")]]),
-                        source="d2")
+                        source=None)
     return Result(summary="Kept d:sum")
 
 
-def test_a_reference_to_a_value_from_a_workbook_says_its_sources_merged():
-    with Toolbox([*TOOLS, ds_put, ds_sum], formats=[FORMAT, GRID], groups=GROUPS, workers=0) as box:
+def test_a_reference_to_a_value_of_a_dataset_says_its_sources_as_given():
+    # (a dataset's sources are written as it gives them; a workbook's own merge of its cells
+    # into ranges, G!B2:B4, is held by the table tests above)
+    with Toolbox([*TOOLS, ds_put, ds_sum], formats=[FORMAT], groups=GROUPS, workers=0) as box:
         session = _session(box)
         ok(call(box, session, "ds_sum"))
         data = ok(insert(box, session, markdown="The total is {{d:sum/#1/total}}.")).data
-        assert data["facts"][0]["sources"] == ["G!B2:B4"]
+        assert data["facts"][0]["sources"] == ["G!B2", "G!B3", "G!B4"]
 
 
 def test_a_row_range_of_a_source_is_a_table_whose_header_repeats(toolbox, session):
@@ -402,23 +434,20 @@ def test_a_source_too_big_is_refused_never_cut(toolbox, session):
     assert len(body_tables(session)) == tables + 1
 
 
-def test_too_many_rows_from_a_source_without_a_row_range_is_refused_not_internal():
-    # A source a row range cannot follow (a toy's selection, q:rows[all]) offers no smaller
-    # one: the refusal keeps its advice and has no options, never an internal error.
+def test_too_many_rows_from_a_source_are_refused_offering_the_rows_that_fit():
+    # A table takes at most 4,096 rows: the refusal keeps its advice and offers the row range
+    # of the dataset that fits, never an internal error.
     many = Dataset(("n",), [(i,) for i in range(4100)])
-    pile = DocumentFormat(kind="xlsx", open=lambda data: Grid({}),
-                          detect=lambda data, name: False,
-                          datasets={"q:": lambda document, address: many})
-    with Toolbox(TOOLS, formats=[FORMAT, pile], groups=GROUPS, workers=0) as box:
+    with Toolbox(TOOLS, formats=[FORMAT], groups=GROUPS, workers=0) as box:
         session = box.session(clock=CLOCK)
         session.open(_new_document(), "report.docx")
-        session.adopt(Grid({}), "xlsx", "rows.xlsx")
+        session.keep_datasets([DatasetEntry("many", many)])
         error = failed(box.dispatch(session, "word_insert_markdown",
-                                    {"doc": "d1", "at": "end", "from": "q:rows[all]"}), "limit")
+                                    {"doc": "d1", "at": "end", "from": "d:many"}), "limit")
         assert "4,101 rows with the header" in error.message
         assert "filter the source or split it" in error.message
-        assert "place fewer" not in error.message
-        assert error.field == "from" and error.valid_options == []
+        assert "place fewer with d:many/#1:#4095" in error.message
+        assert error.field == "from" and error.valid_options == ["d:many/#1:#4095"]
         assert body_tables(session) == []
 
 
@@ -513,13 +542,17 @@ def test_set_cells_from_a_source_too_big_for_the_table_is_refused(toolbox, sessi
     assert texts(session, table)[0] == ["old", "old"]
 
 
-def test_set_cells_from_one_keyed_row_with_no_room_offers_no_row_range(toolbox, session):
-    # One row by key (t:checks/Alpha) is no source a row range can follow, and a table with
-    # room for its header only leaves none to take: refused with the advice, not internal.
-    table = _table(toolbox, session, 1, 2)
-    error = failed(edit(toolbox, session, table, **{"from": "t:checks/Alpha",
-                                                    "from_columns": ["check", "note"]}),
+@WAITS_FOR_X1
+def test_set_cells_from_one_keyed_row_with_no_room_offers_no_row_range(workbook_box):
+    # One row of a workbook's table by key (t:checks/A1) is no source a row range can follow,
+    # and a table with room for its header only leaves none to take: refused with the
+    # advice, not internal.
+    session = workbook_session(workbook_box)
+    table = _table(workbook_box, session, 1, 2)
+    error = failed(edit(workbook_box, session, table, **{"from": "t:checks/A1",
+                                                         "from_columns": ["code", "note"]}),
                    "refused")
+    assert "not_supported" not in (error.details or {}), error.details      # the source is read
     assert "2 rows with the header" in error.message and "grow: true" in error.message
     assert "place fewer" not in error.message and error.valid_options == ["grow"]
     assert texts(session, table) == [["old", "old"]]
@@ -540,7 +573,7 @@ def test_set_cells_from_a_source_over_a_merged_cell_is_refused(toolbox, session)
 
 def test_set_cells_from_a_source_is_one_undo_step(toolbox, session):
     table = _table(toolbox, session, 4, 1)
-    ok(edit(toolbox, session, table, **{"from": "t:checks", "from_columns": ["check"]}))
+    ok(edit(toolbox, session, table, **{"from": "d:checks", "from_columns": ["check"]}))
     ok(call(toolbox, session, "undo", doc="d1"))
     assert texts(session, table) == [["old"]] * 4
 
@@ -554,7 +587,7 @@ def test_a_drawings_id_as_from_is_named_a_drawing_not_a_dataset(toolbox, session
     error = failed(insert(toolbox, session, **{"from": drawing}), "not_found")
     assert error.field == "from"
     assert f"{drawing} is a drawing in this document, not a dataset" in error.message
-    assert error.valid_options == ["d:scores"]          # the datasets there are
+    assert error.valid_options == ["d:checks", "d:scores"]          # the datasets there are
     table = _table(toolbox, session, 2, 2)
     error = failed(edit(toolbox, session, table, **{"from": drawing}), "not_found")
     assert "is a drawing in this document" in error.message
@@ -633,7 +666,7 @@ def test_a_date_columns_iso_text_is_written_in_the_sessions_locale(toolbox, loca
 
 def test_an_unlabelled_iso_column_is_written_as_it_is(toolbox):
     session = _dated(toolbox, DUTCH)
-    table = ok(insert(toolbox, session, **{"from": "t:checks",
+    table = ok(insert(toolbox, session, **{"from": "d:checks",
                                            "from_columns": ["due"]})).data["id"]
     assert texts(session, table)[1] == ["2026-01-05"]           # no type: text
 

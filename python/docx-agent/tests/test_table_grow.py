@@ -13,7 +13,7 @@ import pytest
 pytest.importorskip("ooxml_edit.tools.sources", reason="needs ooxml-edit 0.22 (sources)")
 
 from ooxml_edit.tools import Toolbox  # noqa: E402
-from test_tables_from_data import GRID, _session, _table, call, ds_put, failed, ok, texts  # noqa: E402
+from test_tables_from_data import _session, _table, call, ds_put, failed, ok, texts  # noqa: E402
 
 from docx_agent.tools import FORMAT, GROUPS, TOOLS  # noqa: E402
 import word_docs  # noqa: E402
@@ -23,7 +23,7 @@ _W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
 
 @pytest.fixture(scope="module")
 def toolbox():
-    with Toolbox([*TOOLS, ds_put], formats=[FORMAT, GRID], groups=GROUPS, workers=0) as box:
+    with Toolbox([*TOOLS, ds_put], formats=[FORMAT], groups=GROUPS, workers=0) as box:
         yield box
 
 

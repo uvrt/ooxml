@@ -23,7 +23,6 @@ use ooxml_session::{CallContext, CallRefs, DocId, RefOwner};
 use ooxml_store::Caller;
 use ooxml_tools::blobs::BlobList;
 use ooxml_tools::roles::RoleSet;
-use ooxml_tools::written::CallValues;
 use ooxml_tools::{Holding, OpEffects, Outcome, PlaceKind, ToolError, ToolResult, TryCall};
 use serde_json::{Map, Value};
 use std::panic::{catch_unwind, AssertUnwindSafe};
@@ -56,9 +55,6 @@ pub(crate) struct Going {
     pub(crate) docs: Vec<String>,
     /// Its arguments as taken (as given, where it failed before they were).
     arguments: Value,
-    /// The values the application resolved for the call itself (the sources of documents
-    /// it holds), handed to the format with the host's own.
-    pub(crate) values: ooxml_tools::written::CallValues,
     /// The versions it reads, where a batch pins them (each document at the version the
     /// batch's first op on it read); `None`: each document's head.
     pub(crate) pinned: Option<Vec<ooxml_session::Opened>>,
@@ -80,7 +76,6 @@ impl Going {
             arguments,
             pinned: None,
             lock: ooxml_session::LockSpent::default(),
-            values: ooxml_tools::written::CallValues::default(),
             date: None,
         }
     }
@@ -113,7 +108,6 @@ impl HostSession {
         let started = clock.monotonic();
         let cpu = clock.thread_cpu();
         let mut going = Going::new(name, arguments.clone());
-        going.values = how.values.clone();
         going.date.clone_from(&how.date);
         let ran = catch_unwind(AssertUnwindSafe(|| self.go(name, arguments, roles, how, &mut going)));
         let mut result = ran.unwrap_or_else(|panic| {
@@ -199,6 +193,24 @@ impl HostSession {
         self.run_format(entry, arguments, caller, going, retry)
     }
 
+    /// A call of a format's tool that names no document (a workbook tool reading a dataset):
+    /// its format's answer ([`ooxml_session::Format::without_document`]), else an internal
+    /// error.
+    fn without_document(&self, entry: &Entry, arguments: &Map<String, Value>) -> ToolResult<Value> {
+        let answered = self
+            .host
+            .formats
+            .iter()
+            .filter(|f| entry.kinds.contains(&f.kind()))
+            .find_map(|f| f.without_document(entry.name(), arguments));
+        answered.unwrap_or_else(|| {
+            ToolResult::failed(ToolError::internal(
+                format!("{} names no document", entry.name()),
+                "host:documents",
+            ))
+        })
+    }
+
     /// Steps 4 to 11 of a call of a format's tool, its arguments taken as meant.
     pub(crate) fn run_format(
         &self,
@@ -211,10 +223,7 @@ impl HostSession {
         // 4. the document, and the rules of its kind
         going.docs = ooxml_tools::documents::named(&entry.spec.documents, &arguments);
         let Some(doc) = going.docs.first().cloned() else {
-            return ToolResult::failed(ToolError::internal(
-                format!("{} names no document", entry.name()),
-                "host:documents",
-            ));
+            return self.without_document(entry, &arguments);
         };
         let kind = DocId::parse(&doc).and_then(|id| self.session.kind_of(&id).ok());
         let mut ignored = entry.spec.ignored_for(kind.map(|k| k.as_str()), &mut arguments);
@@ -240,8 +249,7 @@ impl HostSession {
         going.notes.append(&mut notes);
         // 6.-8. its sources, the datasets it names, its references
         let mut datasets = CallDatasets::new();
-        let (with, served) = match self.values_of(entry, &doc, arguments, (retry, &going.values), &mut datasets, served)
-        {
+        let (with, served) = match self.values_of(entry, &doc, arguments, retry, &mut datasets, served) {
             Ok(found) => found,
             Err(refused) => return *refused,
         };
@@ -255,7 +263,7 @@ impl HostSession {
         // 9. the handler, by the document's format, on the version the call reads
         let mut context = self.context(caller, going.date.as_deref());
         self.pin(going, &mut context);
-        let arguments = with.hand(&mut context, &going.values);
+        let arguments = with.hand(&mut context);
         let (mut result, made) = self.handler(entry, &doc, arguments, &context, retry);
         crate::values::report_facts(&mut result, &context.values.written);
         if let Some(made) = &made {
@@ -328,12 +336,12 @@ impl HostSession {
         entry: &Entry,
         doc: &str,
         arguments: Map<String, Value>,
-        (retry, given): (&TryCall, &CallValues),
+        retry: &TryCall,
         datasets: &mut CallDatasets,
         served: bool,
     ) -> Result<(WithValues, bool), Box<ToolResult<Value>>> {
         let other = |held: &[String]| held.iter().any(|h| h != doc);
-        match self.with_values(entry, doc, arguments, retry, datasets, given) {
+        match self.with_values(entry, doc, arguments, retry, datasets) {
             Ok(found) => {
                 let served = served && !other(&found.held);
                 Ok((found, served))

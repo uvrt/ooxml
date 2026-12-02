@@ -66,21 +66,15 @@ impl HostSettings {
     }
 
     /// The refusal of an op of `within` (`batch`, `read_batch`) naming `tool`: one of the
-    /// application's own tools ([`HostSettings::own_tools`], decision D1), or of a format the
-    /// application's own host holds ([`HostSettings::format_tools`]), with the op alone as the
-    /// way out; `None` for any other tool.
+    /// application's own tools ([`HostSettings::own_tools`], decision D1), with the op alone
+    /// as the way out; `None` for any other tool.
     #[must_use]
     pub fn own_tool_refused(&self, tool: &str, within: &str, retry: &TryCall) -> Option<ToolError> {
-        let message = if self.own_tools.iter().any(|t| t == tool) {
-            format!("{tool} is the application's own tool, which cannot run inside a {within}: call it alone")
-        } else if let Some((_, kind)) = self.format_tools.iter().find(|(t, _)| t == tool) {
-            format!(
-                "{tool} is a tool of {kind} documents, which another host runs, so it cannot run inside this \
-                 {within}: send it as its own call or in its own {within}"
-            )
-        } else {
+        if !self.own_tools.iter().any(|t| t == tool) {
             return None;
-        };
+        }
+        let message =
+            format!("{tool} is the application's own tool, which cannot run inside a {within}: call it alone");
         Some(ToolError::refusal(Refusal::InvalidArguments, message, WayOut::call(retry.clone())).at("tool"))
     }
 

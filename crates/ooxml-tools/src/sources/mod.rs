@@ -410,24 +410,6 @@ impl SourceRows {
 pub trait SourceMerge {
     /// `sources` (each once, in order, at least one) of `rows`, as their format writes them.
     fn merge(&self, rows: &SourceRows, sources: Vec<String>) -> Vec<String>;
-
-    /// Whether a run asked was not answered and was written as it is: the format is the
-    /// application's own host's, which answers it before the call is made again (a call that
-    /// says where values came from refuses, [`merges_not_handed`], and changes nothing).
-    fn unanswered(&self) -> bool {
-        false
-    }
-}
-
-/// The refusal of a call that asked a format the application's own host holds to write a run
-/// of its addresses and was not handed the answer: the application answers it and makes the
-/// call again (the values channel), so no caller sees it but a host that does not.
-#[must_use]
-pub fn merges_not_handed() -> ToolError {
-    ToolError::internal(
-        "a run of source addresses a format the application's own host holds writes was not handed over",
-        "session:held-elsewhere",
-    )
 }
 
 /// Sources written as they are: no format merges them.

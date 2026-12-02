@@ -99,6 +99,14 @@ pub trait Format: Send + Sync + 'static {
     /// blob finds its format so).
     fn detect(&self, bytes: &[u8], name: &str) -> bool;
 
+    /// A call of its tool `tool` that names no document (`xlsx_read` of a dataset, `d:...`):
+    /// its reply, where the format answers one; `None` (the default) where its tools always
+    /// name their document.
+    fn without_document(&self, tool: &str, arguments: &Map<String, Value>) -> Option<ToolResult<Value>> {
+        let _ = (tool, arguments);
+        None
+    }
+
     /// What this format says of `bytes` named `name` that are of its kind but that it will
     /// not open, before they are unpacked (an `.xls` workbook): the refusal's words, which
     /// `open_document` gives; `None` (the default) for anything else.
@@ -162,12 +170,54 @@ pub struct NewDocument<'a> {
     pub retry: &'a TryCall,
 }
 
-/// What a document opens with: its store's configuration and the session's ports.
+/// What a document opens with: its store's configuration, the session's ports and what the
+/// application set for its kind in the session.
 pub struct OpenEnv<'a> {
     /// Its store's configuration.
     pub store: StoreConfig,
     /// The session's ports (clock, cancellation, cache budget, limits).
     pub context: &'a Context,
+    /// The application's settings of each kind in the session ([`FormatSettings`]).
+    pub settings: &'a FormatSettings,
+}
+
+/// What the application set for a kind of document in one session -- a format's own
+/// configuration, never a model's (Excel's declared tables and write policies, which apply
+/// to the workbooks the session opens from then on) -- each kind's as its format reads it.
+#[derive(Default)]
+pub struct FormatSettings(std::sync::RwLock<std::collections::BTreeMap<DocKind, Arc<dyn Any + Send + Sync>>>);
+
+impl FormatSettings {
+    /// `kind`'s settings are `value` from now on.
+    pub fn set(&self, kind: DocKind, value: Arc<dyn Any + Send + Sync>) {
+        self.0
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .insert(kind, value);
+    }
+
+    /// `kind`'s settings, where the application set some.
+    #[must_use]
+    pub fn of(&self, kind: DocKind) -> Option<Arc<dyn Any + Send + Sync>> {
+        self.0
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .get(&kind)
+            .cloned()
+    }
+}
+
+impl std::fmt::Debug for FormatSettings {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let kinds: Vec<DocKind> = self
+            .0
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .keys()
+            .copied()
+            .collect();
+        f.debug_tuple("FormatSettings").field(&kinds).finish()
+    }
 }
 
 /// One tool call on a document, as the session hands it to the document's format to run:
@@ -491,19 +541,6 @@ struct Of<D: DocModel> {
     package: fn(&D) -> &Package,
 }
 
-/// A version of a document held elsewhere ([`crate::elsewhere`]): its package says nothing.
-struct Elsewhere(Package);
-
-impl Erased for Elsewhere {
-    fn package(&self) -> &Package {
-        &self.0
-    }
-
-    fn snapshot(&self) -> &dyn Any {
-        &()
-    }
-}
-
 impl<D: DocModel> Erased for Of<D> {
     fn package(&self) -> &Package {
         (self.package)(self.snapshot.doc())
@@ -531,17 +568,6 @@ impl AnyVersion {
             seq: snapshot.seq().0,
             number: snapshot.number(),
             held: Arc::new(Of { snapshot, package }),
-        }
-    }
-
-    /// A version of a document the application's own host holds ([`crate::elsewhere`]):
-    /// numbered `seq` and `number` as that host says, `package` an empty one.
-    #[must_use]
-    pub fn elsewhere(seq: u64, number: u64, package: Package) -> Self {
-        Self {
-            seq,
-            number,
-            held: Arc::new(Elsewhere(package)),
         }
     }
 

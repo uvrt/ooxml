@@ -1,5 +1,13 @@
 # Roadmap
 
+> **Since Phase 4 S3 this file is history.** The Python `Workbook` API it plans
+> (`xlsx_agent.read`, `edit`, `formula`, the datasets and derivations, ...) was deleted when the
+> Rust core took workbooks over (CHANGELOG.md); the frozen reference
+> (`crates/ooxml-oracle/reference.toml`, `[phase4.xlsx-agent]`) keeps it as the oracle the ports
+> are proved against. What it records of Excel -- the measurements and the decisions -- still
+> holds; the module names and APIs it names do not exist any more.
+
+
 Working plan for `xlsx-agent`: workbooks as a source an agent can describe, query and
 derive from without typing a number itself; later, edits; later still, rendering. The
 third library beside `pptx-agent` and `docx-agent`, on the same foundations. Written before

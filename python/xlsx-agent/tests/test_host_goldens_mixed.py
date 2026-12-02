@@ -1,8 +1,9 @@
-"""The host goldens' mixed streams (crates/ooxml-oracle/host/mixed): a workbook xlsx-agent holds
-beside a Word document -- datasets, sources and facts across them -- replayed through the Toolbox's
-facade (Phase 3 E1b-2: the Word document on the Rust host, the workbook on the Python host, its rows
-read through the values channel) with no unlisted difference.  The oracle's own tests replay the docx streams; these
-need xlsx-agent, which only this suite installs (crates/ooxml-oracle/python/host_goldens.py)."""
+"""The host goldens' mixed streams (crates/ooxml-oracle/host/mixed): a workbook beside a Word
+document -- datasets, sources and facts across them -- replayed through the Toolbox's facade, both on
+the Rust host (Phase 4 S3), with no unlisted difference: until X1 serves workbook sources, the calls
+that read them are refused as not supported (workbook-sources-wait-for-x1-2026-12-02, listed call by
+call in host/known-differences.toml).  The oracle's own tests replay the docx streams; these need
+xlsx-agent, which only this suite installs (crates/ooxml-oracle/python/host_goldens.py)."""
 
 from __future__ import annotations
 

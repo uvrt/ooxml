@@ -683,6 +683,19 @@ All are under 0.1 % of the edit budgets.
 - `ooxml-tools-sheets` defines xlsx-agent's tools in Rust, their exports byte-equal to 0.1.43's, and registers every workbook tool with the not-supported refusal (`"<tool>[ <action>] on a workbook"`). Its `config` checks the application's configuration for its form, with 0.1's codes, paths and words: declared tables (`declarations`), the write policy (`policy`) and the reader's settings. E2 applies the declarations and E5 the policy; until E2 a workbook is not opened while declarations apply (refused not supported, `SessionError::Refused`).
 - Workbooks keep the Python host and the values channel until S3b.
 
+**As built (Phase 4 S3b: every format on the Rust host; the values channel gone).**
+- The core's `Host` holds workbooks beside Word documents and decks (`workbook=`: the format's settings), and a session
+  takes its own (`HostSession.set_workbook_settings`, read through the session's `FormatSettings` as a workbook
+  opens). The application's own host's documents are gone: `ooxml_session::elsewhere` (`ElsewhereFormat`,
+  `HeldElsewhere`), the values channel (`CallValues`' held values, merges and what a call missed;
+  `SourceMerge::unanswered`), `HostSession::hold` and `held_moved`, the `held` and `format_tools` settings, and the
+  facade's routing of calls to a Python host (`hosted_values`, `HostedSession`'s Python entries). A toolbox holding a
+  format held in Python beside a hosted one is refused.
+- A source a format refuses as not supported (a workbook's, until X1: decision 13) refuses the call that names it --
+  its rows, a reference to one of its values, a check of numbers that would read its tables; a call of a format's
+  tool that names no document is the format's to answer (`Format::without_document`: a workbook tool reading a
+  dataset alone is refused as not supported).
+
 **As built (Phase 3 CF2: another editor's version comes in).**
 - `Session::refresh(doc, base, file, editor)` (`HostSession::refresh`, `HostedSession.refresh`) replaces the test-only `Session::update`, `PartUpdate` and `Change::Received`: another editor's file, made from the version the feed token `base` names, is one step by a foreign caller (`Caller::foreign`), an ordinary version for the changes feed.
 - The store (`Store::receive`): the steps since `base` that touch what it changed, with every later step entangled with them, are taken back by scoped undos and named (`HandedBack`), then the change is prepared on the head behind the gate. A transaction whose read set another editor's commit changed is refused (`StoreError::ForeignChange`, a tool's `refused` with `details.changed`), never run again over it. Undo never takes back a foreign step; plain undo and redo pass one only where not entangled with it.
@@ -1062,3 +1075,8 @@ The user's answers to §14's questions (2026-11-16):
     name that API (`Document.open`, `Document.new`), the tools' answers do not: such a difference is the known
     difference `python-document-api-removed-2026-12-01`, until the tool's own words replace it (a deck template's
     warning: T5).
+13. **Workbook sources wait for X1 (2026-12-02).** With every format on the Rust host (S3) the values channel is
+    gone. Until X1 serves a workbook's rows, a deck's or document's call that reads a workbook's table (`from`,
+    `{{t:...}}`, a check of numbers) is refused as not supported, never answered without it; there is one release
+    at the end, so the team never sees it. Such an answer is the known difference
+    `workbook-sources-wait-for-x1-2026-12-02`, which X1 removes.

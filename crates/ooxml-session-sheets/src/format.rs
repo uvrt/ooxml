@@ -10,17 +10,21 @@
 
 use crate::book::Book;
 use crate::call::SheetsCall;
+use ooxml_base::pyfmt::repr_str;
+use ooxml_base::pystr::casefold;
 use ooxml_opc::Package;
 use ooxml_session::problems::Problem;
 use ooxml_session::{
     AnyVersion, DocKind, Finished, Format, FormatDoc, FormatRun, NewDocument, OpenEnv, Registry, SessionError,
     StoreClock, Stored, StoredDoc,
 };
-use ooxml_sheets::book::{refused_words, Refusal};
+use ooxml_sheets::address::{TableAddress, TableBase};
+use ooxml_sheets::book::{refused_words, Refusal as FileRefusal};
+use ooxml_sheets::Workbook;
 use ooxml_store::Store;
 use ooxml_tools::datasets::Dataset;
-use ooxml_tools::{CallEnv, OpEffects, Tool, ToolError, ToolResult, WayOut};
-use ooxml_tools_sheets::config::{Declared, Reader};
+use ooxml_tools::{CallEnv, OpEffects, Refusal, Tool, ToolError, ToolResult, WayOut};
+use ooxml_tools_sheets::config::{FormatConfig, SessionConfig};
 use ooxml_tools_sheets::{refusal, SERVED};
 use serde_json::{Map, Value};
 use std::any::Any;
@@ -38,14 +42,14 @@ const REFUSED_EXTENSIONS: [&str; 3] = [".xlsb", ".xls", ".xlt"];
 pub const TABLE_PREFIX: &str = "t:";
 
 /// Excel workbooks, as a session holds them, with the application's configuration (never a
-/// model's).
+/// model's): the format's ([`FormatConfig`]: the reader's settings and the tables declared
+/// on every workbook it opens), and a session's own in its [`ooxml_session::FormatSettings`]
+/// ([`SessionConfig`]: its declared tables in place of the format's, its write policies).
 #[derive(Debug, Clone, Default)]
 pub struct SheetsFormat {
-    /// The reader's settings (`format(grouping=..., local_dates=...)`).
-    pub reader: Reader,
-    /// The tables declared on every workbook the format opens (`format(tables=...)`),
-    /// checked for their form ([`ooxml_tools_sheets::config::declarations`]).
-    pub tables: Vec<Declared>,
+    /// The format's settings, checked for their form
+    /// ([`ooxml_tools_sheets::config::format_config`]).
+    pub config: FormatConfig,
 }
 
 /// Whether `name` ends in one of `extensions`, case aside.
@@ -88,8 +92,8 @@ impl Format for SheetsFormat {
         let excel = Self::excel_name(name);
         let compound = bytes.starts_with(b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1");
         let claimed = match refused {
-            Refusal::Xls => compound || excel,
-            Refusal::Encrypted => excel,
+            FileRefusal::Xls => compound || excel,
+            FileRefusal::Encrypted => excel,
             _ => false,
         };
         claimed.then_some(words)
@@ -97,11 +101,19 @@ impl Format for SheetsFormat {
 
     fn open(&self, package: Package, env: &OpenEnv<'_>) -> Result<Arc<dyn FormatDoc>, SessionError> {
         let book = Book::new(package).map_err(SessionError::format)?;
-        if !self.tables.is_empty() {
-            // E2 ports declared tables: until then a workbook they would apply to is not
-            // opened, so nothing reads it undeclared.
+        let session = env.settings.of(DocKind::Xlsx);
+        let session = session.as_deref().and_then(|s| s.downcast_ref::<SessionConfig>());
+        let tables = session.and_then(|s| s.tables.as_ref()).unwrap_or(&self.config.tables);
+        // E2 ports declared tables and E5 the write policy: until then a workbook they would
+        // apply to is not opened, so nothing reads it undeclared or writes it unchecked.
+        if !tables.is_empty() {
             return Err(SessionError::Refused(refusal(
                 "open_document of a workbook with declared tables",
+            )));
+        }
+        if session.is_some_and(|s| !s.policies.is_empty()) {
+            return Err(SessionError::Refused(refusal(
+                "open_document of a workbook with a write policy",
             )));
         }
         let clock = Arc::new(StoreClock(Arc::clone(&env.context.clock)));
@@ -132,9 +144,55 @@ impl Format for SheetsFormat {
         Err(ToolError::not_supported("new_document of a workbook", way_out))
     }
 
+    /// A workbook tool reading a dataset alone (`xlsx_read` of `d:...`, no `doc`): refused not
+    /// supported until its port, nothing read.
+    fn without_document(&self, tool: &str, _arguments: &Map<String, Value>) -> Option<ToolResult<Value>> {
+        Some(ToolResult::failed(refusal(&format!("{tool} on a dataset"))))
+    }
+
     fn as_any(&self) -> &dyn Any {
         self
     }
+}
+
+/// The `t:` names of `book` -- its Excel tables and workbook-wide defined names over a range,
+/// in its order -- when `address` names a table or name it does not have; `None` when it has
+/// it, or the address is a region by its cell (`t:Stock!A1`) or no table address at all.
+fn unknown_name(book: &Workbook, address: &str) -> Option<Vec<String>> {
+    let Ok(parsed) = TableAddress::parse(address) else {
+        return None;
+    };
+    let TableBase::Named { name, scope: None } = parsed.base() else {
+        return None;
+    };
+    let tables = book.tables().ok()?;
+    let names = book.defined_names().ok()?;
+    let known: Vec<String> = tables
+        .iter()
+        .filter(|t| t.area.is_some())
+        .map(|t| t.name.clone())
+        .chain(
+            names
+                .iter()
+                .filter(|n| n.scope.is_none() && !n.builtin && n.range.is_ok())
+                .map(|n| n.name.clone()),
+        )
+        .collect();
+    let wanted = casefold(name);
+    if known.iter().any(|k| casefold(k) == wanted) {
+        return None;
+    }
+    Some(known.iter().map(|k| format!("{TABLE_PREFIX}{k}")).collect())
+}
+
+/// 0.1's refusal of a table or name the workbook does not have (`NameNotFound`): the names
+/// there are, as Python's `repr` of their list writes them.
+fn no_such_table(address: &str, names: &[String]) -> ToolError {
+    let listed: Vec<String> = names.iter().map(|n| repr_str(n)).collect();
+    let base = address.split('/').next().unwrap_or(address);
+    let message = format!("no table, name or region {base}; there are [{}]", listed.join(", "));
+    let way_out = WayOut::names(names.iter().take(50).cloned()).unwrap_or_else(|| WayOut::one(Value::from("describe")));
+    ToolError::refusal(Refusal::NotFound, message, way_out).with_detail("what", Value::from("table"))
 }
 
 /// One open workbook.
@@ -159,10 +217,32 @@ impl FormatDoc for SheetsDoc {
 
     /// The rows a source names in the workbook: not served until X1, which reads them with
     /// each formula's saved value trusted only where Excel would keep it
-    /// (`ooxml_sheets::book::Cache`). The host refuses the call that names one
-    /// (`workbook-sources-wait-for-x1-2026-12-02`).
-    fn source(&self, _at: &AnyVersion, address: &str) -> Option<Result<Dataset, ToolError>> {
-        Some(Err(refusal(&format!("{address} from a workbook"))))
+    /// (`ooxml_sheets::book::Cache`); the host refuses the call that names one
+    /// (`workbook-sources-wait-for-x1-2026-12-02`). A name the workbook does not have is
+    /// `not_found`, as 0.1 said it, so a call naming another document's table by mistake is
+    /// refined as before (its own table, the tables there are).
+    fn source(&self, at: &AnyVersion, address: &str) -> Option<Result<Dataset, ToolError>> {
+        let book = match Self::book(at) {
+            Ok(book) => book.workbook(),
+            Err(error) => return Some(Err(ToolError::internal(error.to_string(), WHERE))),
+        };
+        Some(Err(match unknown_name(book, address) {
+            Some(names) => no_such_table(address, &names),
+            None => refusal(&format!("{address} from a workbook")),
+        }))
+    }
+
+    /// The tables a deck's or document's text may quote, as `t:` addresses: every Excel
+    /// table, in the workbook's order (a check of numbers reads them, and waits for X1).
+    fn value_sources(&self, at: &AnyVersion) -> Option<Vec<String>> {
+        let tables = Self::book(at).ok()?.workbook().tables().ok()?;
+        Some(
+            tables
+                .iter()
+                .filter(|t| t.area.is_some())
+                .map(|t| format!("{TABLE_PREFIX}{}", t.name))
+                .collect(),
+        )
     }
 
     fn save(&self, at: &AnyVersion, _checked: bool) -> Result<Vec<u8>, SessionError> {

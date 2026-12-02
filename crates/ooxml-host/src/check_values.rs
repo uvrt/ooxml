@@ -201,7 +201,7 @@ impl HostSession {
             None => return Err(self.no_reading(doc, retry)),
         };
         let locale = self.session.config().locale.clone().unwrap_or_default();
-        let data = self.with_facts(retry, &context.values, |fact| {
+        let data = self.with_facts(retry, |fact| {
             let env = Env {
                 locale: &locale,
                 doc,
@@ -243,7 +243,7 @@ impl HostSession {
     /// `doc` at the version the call reads: pinned in `context`, else its head.
     pub(crate) fn read_of(&self, doc: &str, context: &CallContext) -> Option<Read> {
         let id = DocId::parse(doc)?;
-        let format = ooxml_session::elsewhere::answering(self.session.format_doc(&id).ok()?, doc, &context.values);
+        let format = self.session.format_doc(&id).ok()?;
         let at = match context.at.iter().find(|o| *o.id() == id) {
             Some(pinned) => pinned.any().clone(),
             None => self.session.snapshot(&id).ok()?.any().clone(),
@@ -265,11 +265,11 @@ impl HostSession {
             .ok_or_else(|| ToolError::internal(format!("{doc} is not open"), "host:numbers"))?;
         let scope = self.scope_of(doc, arguments, retry)?;
         let texts = self.texts_of(doc, &read, &scope, context)?;
-        let (index, notes) = self.index_of(context, retry);
+        let (index, notes) = self.index_of(context, retry)?;
         let narrower: Vec<&str> = SCOPE.to_vec();
         let rules = self.number_rules();
         let locale = self.session.config().locale.clone().unwrap_or_default();
-        let data = self.with_facts(retry, &context.values, |fact| {
+        let data = self.with_facts(retry, |fact| {
             let env = Env {
                 locale: &locale,
                 doc,
@@ -385,7 +385,11 @@ impl HostSession {
 
     /// The session's index of values (`index_of`), built once while no dataset or listed
     /// document changes, and what could not be read for it.
-    fn index_of(&self, context: &CallContext, retry: &TryCall) -> (Arc<Index>, Vec<String>) {
+    ///
+    /// # Errors
+    /// A document's refusal of its tables as not supported yet (a workbook's, until X1):
+    /// the check is refused rather than answered without them.
+    fn index_of(&self, context: &CallContext, retry: &TryCall) -> Result<(Arc<Index>, Vec<String>), ToolError> {
         let entries: Vec<(String, Arc<ooxml_tools::datasets::Dataset>)> = self
             .stores()
             .datasets
@@ -405,11 +409,11 @@ impl HostSession {
         );
         if let Some(kept) = &self.stores().numbers {
             if kept.key == key && kept.docs.iter().all(|d| d.upgrade().is_some()) {
-                return (Arc::clone(&kept.index), kept.unread.clone());
+                return Ok((Arc::clone(&kept.index), kept.unread.clone()));
             }
         }
         let mut unread = Vec::new();
-        let sources = self.sources_of(entries, &listed, &mut unread, retry);
+        let sources = self.sources_of(entries, &listed, &mut unread, retry)?;
         let index = Arc::new(Index::new(sources));
         self.stores().numbers = Some(KeptIndex {
             key,
@@ -417,7 +421,7 @@ impl HostSession {
             index: Arc::clone(&index),
             unread: unread.clone(),
         });
-        (index, unread)
+        Ok((index, unread))
     }
 
     /// The open documents whose format lists tables of values, each at the version the call
@@ -446,13 +450,16 @@ impl HostSession {
 
     /// The datasets, and the tables each listed document lists, read by its format; what
     /// could not be read said in `unread` (`_read`).
+    ///
+    /// # Errors
+    /// A table its document refuses as not supported yet.
     fn sources_of(
         &self,
         entries: Vec<(String, Arc<ooxml_tools::datasets::Dataset>)>,
         listed: &[(String, Read, Vec<String>)],
         unread: &mut Vec<String>,
         retry: &TryCall,
-    ) -> Vec<Source> {
+    ) -> Result<Vec<Source>, ToolError> {
         let mut out: Vec<Source> = entries
             .into_iter()
             .map(|(address, dataset)| Source {
@@ -482,6 +489,9 @@ impl HostSession {
                 };
                 let dataset = match found {
                     Ok(dataset) => dataset,
+                    // X1 serves a workbook's tables: until then the check waits for them
+                    // (workbook-sources-wait-for-x1-2026-12-02), never answered without them
+                    Err(error) if error.not_supported_form().is_some() => return Err(error),
                     Err(error) => {
                         unread.push(format!("{doc}/{address} was not read ({})", error.message()));
                         continue;
@@ -499,7 +509,7 @@ impl HostSession {
                 });
             }
         }
-        out
+        Ok(out)
     }
 }
 

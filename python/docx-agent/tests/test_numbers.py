@@ -2,44 +2,41 @@
 
 ``check`` with ``include: ["numbers"]`` reads each body paragraph's and table cell's text
 (``FORMAT.number_texts``) and compares its numbers with the session's values: a dataset,
-and the tables of an open document whose format lists them (here a made-up grid, as a
-workbook's).  A number written by reference is left out: the document keeps it on its
-paragraph (its records, :func:`kept_records.text_facts`), through edits of the text around it and a save.  A
-table placed with ``from``, a table of contents and the headers are not read.
+and the tables of an open workbook -- which wait for X1 to serve workbook sources, their
+test marked to fail strictly until then.  A number written by reference is left out: the
+document keeps it on its paragraph (its records, :func:`kept_records.text_facts`), through
+edits of the text around it and a save.  A table placed with ``from``, a table of contents
+and the headers are not read.
 
-All data made up: :mod:`test_tables_from_data`'s grid and dataset.
+All data made up: :mod:`test_tables_from_data`'s checks, as a dataset and in a frozen
+workbook.
 """
 
 from __future__ import annotations
-
-import dataclasses
 
 import pytest
 
 pytest.importorskip("ooxml_edit.tools.numbers", reason="needs ooxml-edit 0.83 (numbers)")
 
-from ooxml_edit.tools import Toolbox  # noqa: E402
+from ooxml_edit.tools import DatasetEntry, Toolbox  # noqa: E402
 
 from docx_agent.tools import FORMAT, GROUPS, TOOLS  # noqa: E402
 
 import word_docs  # noqa: E402
 from kept_records import text_facts  # noqa: E402
-from test_tables_from_data import COLUMNS, GRID, ROWS, CLOCK, Grid, call, ds_put, failed, ok  # noqa: E402
-
-#: The grid as a workbook format: its tables are value sources.
-SOURCES = dataclasses.replace(GRID, value_sources=lambda grid: [f"t:{name}" for name in grid.tables])
-
+from test_tables_from_data import (CLOCK, WAITS_FOR_X1, call, checks, failed, ok,  # noqa: E402
+                                   workbook_session, workbook_toolbox)
 
 @pytest.fixture(scope="module")
 def toolbox():
-    with Toolbox([*TOOLS, ds_put], formats=[FORMAT, SOURCES], groups=GROUPS, workers=0) as box:
+    with Toolbox(TOOLS, formats=[FORMAT], groups=GROUPS, workers=0) as box:
         yield box
 
 
 def _session(toolbox, markdown: str, **options):
     session = toolbox.session(clock=CLOCK, **options)
     session.open(word_docs.blank(), "report.docx")                       # d1
-    session.adopt(Grid({"checks": (COLUMNS, ROWS)}), "xlsx", "book.xlsx")        # d2
+    session.keep_datasets([DatasetEntry("checks", checks())])            # d:checks
     ok(call(toolbox, session, "word_insert_markdown", doc="d1", at="end", markdown=markdown))
     return session
 
@@ -66,12 +63,25 @@ def test_paragraphs_and_cells_are_read_with_their_page(toolbox):
     assert (found["unverified"], found["typed"], found["values"]) == (1, 1, 3)
     first, cell = found["texts"]
     assert first["unverified"][0]["text"] == "3.4" and first["page"] == 1
-    assert first["unverified"][0]["near"][0]["from"] == "t:checks/Alpha/rating"
-    assert cell["at"].endswith("/c1,1") and cell["typed"][0]["from"] == "t:checks/Gamma/rating"
+    assert first["unverified"][0]["near"][0]["from"] == "d:checks/Alpha/rating"
+    assert cell["at"].endswith("/c1,1") and cell["typed"][0]["from"] == "d:checks/Gamma/rating"
     assert cell["typed"][0]["fix"]["arguments"] == {
-        "doc": "d1", "find": "1.3", "replace": "{{t:checks/Gamma/rating:0.0}}", "expect": "one",
+        "doc": "d1", "find": "1.3", "replace": "{{d:checks/Gamma/rating:0.0}}", "expect": "one",
         "range": cell["at"]}
     assert found["left_aside"] == {"years": 1}
+
+
+@WAITS_FOR_X1
+def test_a_workbooks_tables_are_values_too():
+    with workbook_toolbox() as box:
+        session = workbook_session(box, word_docs.blank())
+        ok(call(box, session, "word_insert_markdown", doc="d1", at="end",
+                markdown="A1 rated 3.4 in 2026.\n\n| code | rating |\n|---|---|\n| B1 | 2.6 |\n"))
+        found = numbers(box, session)
+        assert (found["unverified"], found["typed"]) == (1, 1)
+        first, cell = found["texts"]
+        assert first["unverified"][0]["near"][0]["from"] == "t:checks/A1/rating"
+        assert cell["typed"][0]["from"] == "t:checks/B1/rating"
 
 
 def test_the_fix_writes_by_reference_and_the_number_is_left_out_after(toolbox):
@@ -81,7 +91,7 @@ def test_the_fix_writes_by_reference_and_the_number_is_left_out_after(toolbox):
     after = numbers(toolbox, session)
     assert (after["typed"], after["unverified"], after["texts"]) == (0, 0, [])
     kept = text_facts(session, "d1")[paragraph_with(session, "Gamma came")]
-    assert [(f["source"], f["text"], f["at"]) for f in kept] == [("t:checks/Gamma/rating", "1.3", 17)]
+    assert [(f["source"], f["text"], f["at"]) for f in kept] == [("d:checks/Gamma/rating", "1.3", 17)]
     # Kept in the file: read back from its bytes.
     again = toolbox.session(clock=CLOCK)
     reopened = again.open(word_docs.saved(session, "d1"), "again.docx")
@@ -92,7 +102,7 @@ def test_written_values_follow_their_text_and_go_when_it_changes(toolbox):
     session = _session(toolbox, "Start.")
     target = paragraph_with(session, "Start")
     ok(call(toolbox, session, "word_set_text", doc="d1", target=target,
-            text="Alpha {{t:checks/Alpha/rating}} and Beta {{t:checks/Beta/rating}}."))
+            text="Alpha {{d:checks/Alpha/rating}} and Beta {{d:checks/Beta/rating}}."))
     assert [f["at"] for f in text_facts(session, "d1")[target]] == [6, 19]
     ok(call(toolbox, session, "replace_text", doc="d1", find="Alpha", replace="Now Alpha", expect="one"))
     assert [(f["text"], f["at"]) for f in text_facts(session, "d1")[target]] == [("3.5", 10), ("4", 23)]
@@ -109,7 +119,7 @@ def test_written_values_follow_their_text_and_go_when_it_changes(toolbox):
 def test_replace_everywhere_keeps_each_place(toolbox):
     session = _session(toolbox, "Rated 9.9 here.\n\nAnd 9.9 there.")
     ok(call(toolbox, session, "replace_text", doc="d1", find="9.9",
-            replace="{{t:checks/Gamma/rating:0.00}}", expect="all"))
+            replace="{{d:checks/Gamma/rating:0.00}}", expect="all"))
     kept = text_facts(session, "d1")
     assert sorted((f["text"], f["at"]) for facts in kept.values() for f in facts) == [
         ("1.25", 4), ("1.25", 6)]
@@ -117,7 +127,7 @@ def test_replace_everywhere_keeps_each_place(toolbox):
 
 
 def test_markdown_written_by_reference_is_kept_too(toolbox):
-    session = _session(toolbox, "Beta came in at **{{t:checks/Beta/rating:0.0}}** points.")
+    session = _session(toolbox, "Beta came in at **{{d:checks/Beta/rating:0.0}}** points.")
     assert numbers(toolbox, session)["texts"] == []
     kept = text_facts(session, "d1")[paragraph_with(session, "Beta came")]
     assert kept[0]["text"] == "4.0" and kept[0]["at"] == 16
@@ -125,7 +135,7 @@ def test_markdown_written_by_reference_is_kept_too(toolbox):
 
 def test_a_table_placed_from_a_source_and_a_range_narrow_what_is_read(toolbox):
     session = _session(toolbox, "Intro 7.7.\n\nBody 8.8.")
-    ok(call(toolbox, session, "word_insert_markdown", doc="d1", at="end", **{"from": "t:checks"}))
+    ok(call(toolbox, session, "word_insert_markdown", doc="d1", at="end", **{"from": "d:checks"}))
     found = numbers(toolbox, session)
     assert [t["unverified"][0]["text"] for t in found["texts"]] == ["7.7", "8.8"]   # the table: not read
     body = paragraph_with(session, "Body")
