@@ -145,3 +145,14 @@ fn checks_data_validate_says_each_problem_in_the_one_shape() {
     }
     assert!(seen > 0, "a check whose validate found new problems replayed");
 }
+
+#[test]
+fn a_known_differences_case_is_exact_and_its_glob_is_its_own_key() {
+    let text = "[[difference]]\ncase = \"t::y[a-b]#1\"\nrule = 1\nfields = [\"result\"]\ncause = \"c\"\n\n\
+                [[difference]]\ncase_glob = \"t::y#*\"\nrule = 1\nfields = [\"result\"]\ncause = \"c\"\n";
+    let entries = ooxml_oracle::host_replay::known_entries(text).unwrap();
+    assert_eq!(entries[0].case.as_deref(), Some("t::y[a-b]#1"));
+    assert_eq!(entries[0].case_glob, None);
+    assert_eq!(entries[1].case_glob.as_deref(), Some("t::y#*"));
+    assert!(ooxml_oracle::host_replay::glob("t::y#*", "t::y#12"));
+}

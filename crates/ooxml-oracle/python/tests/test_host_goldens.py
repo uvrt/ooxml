@@ -178,3 +178,15 @@ def test_a_frozen_folder_with_inputs_of_its_own_names_none_of_the_hosts(tmp_path
     (tmp_path / "frozen" / "values.jsonl").write_text('{"input": {"path": "$HOST/inputs/word.docx"}}\n',
                                                       encoding="utf-8")
     assert host_goldens.used_inputs(host) == {"word.docx"}
+
+
+def test_a_known_differences_case_is_exact_and_a_glob_only_where_it_says_so():
+    # (a parametrised test's id holds brackets, which an fnmatch glob reads as a set)
+    case = "test_x::test_y[a-b]#1"
+    assert host_goldens.case_matches(case, {"case": case})
+    assert not host_goldens.case_matches("test_x::test_y[a-b]#2", {"case": case})
+    assert not host_goldens.case_matches("test_x::test_ya#1", {"case": "test_x::test_y[a-b]#1"})
+    assert host_goldens.case_matches(case, {"case_glob": "test_x::test_y[a-b]#*"})
+    assert host_goldens.case_matches("test_x::test_y[a-b]#12", {"case_glob": "test_x::test_y?a-b?#*"})
+    assert not host_goldens.case_matches("test_x::test_ya#1", {"case_glob": "test_x::test_y[a-b]#*"})
+    assert host_goldens.case_matches(case, {})

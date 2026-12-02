@@ -85,6 +85,12 @@ impl Format for SlidesFormat {
         is_deck(bytes, name)
     }
 
+    /// A deck's texts are a check of numbers' (as pptx-agent 0.1 read them): refused as not
+    /// supported until their port ([`SlidesDoc`]'s `number_texts`).
+    fn gives_number_texts(&self) -> bool {
+        true
+    }
+
     fn new_document(&self, made: &NewDocument<'_>, _env: &OpenEnv<'_>) -> Result<Vec<u8>, ToolError> {
         let way_out = WayOut::names(SERVED).unwrap_or_else(|| WayOut::call(made.retry.clone()));
         Err(ToolError::not_supported("new_document of a deck", way_out))
@@ -164,6 +170,17 @@ impl FormatDoc for SlidesDoc {
 
     fn baseline(&self) -> Vec<Problem> {
         Vec::new()
+    }
+
+    /// The texts a check of numbers reads in a deck: not served until the deck's facts are
+    /// ported (R5), nothing read.
+    fn number_texts(
+        &self,
+        _at: &AnyVersion,
+        _read: &ooxml_session::ValueRead<'_>,
+    ) -> Option<Result<ooxml_session::ReadTexts, ToolError>> {
+        let way_out = WayOut::names(SERVED).unwrap_or_else(|| WayOut::one(Value::from(SERVED[0])));
+        Some(Err(ToolError::not_supported("check numbers on a deck", way_out)))
     }
 
     /// pptx-agent's summary of an opened deck: its slides, title, size in points, and what

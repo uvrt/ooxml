@@ -186,12 +186,19 @@ fn unknown_name(book: &Workbook, address: &str) -> Option<Vec<String>> {
 }
 
 /// 0.1's refusal of a table or name the workbook does not have (`NameNotFound`): the names
-/// there are, as Python's `repr` of their list writes them.
+/// there are, as Python's `repr` of their list writes them, the nearest as its options.
 fn no_such_table(address: &str, names: &[String]) -> ToolError {
     let listed: Vec<String> = names.iter().map(|n| repr_str(n)).collect();
     let base = address.split('/').next().unwrap_or(address);
     let message = format!("no table, name or region {base}; there are [{}]", listed.join(", "));
-    let way_out = WayOut::names(names.iter().take(50).cloned()).unwrap_or_else(|| WayOut::one(Value::from("describe")));
+    let wanted = base.strip_prefix(TABLE_PREFIX).unwrap_or(base);
+    let bare: Vec<&str> = names
+        .iter()
+        .map(|n| n.strip_prefix(TABLE_PREFIX).unwrap_or(n))
+        .collect();
+    let near = ooxml_tools_sheets::config::nearest(wanted, &bare);
+    let way_out = WayOut::names(near.into_iter().map(|n| format!("{TABLE_PREFIX}{n}")))
+        .unwrap_or_else(|| WayOut::one(Value::from("describe")));
     ToolError::refusal(Refusal::NotFound, message, way_out).with_detail("what", Value::from("table"))
 }
 

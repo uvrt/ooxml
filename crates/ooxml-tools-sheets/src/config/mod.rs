@@ -162,7 +162,8 @@ pub fn session_config(value: &Value) -> Result<SessionConfig, ConfigError> {
 
 /// The candidates nearest `name`, matched case aside (at most five); every candidate (up to
 /// 50) when none is near (0.1's `address.nearest`).
-pub(crate) fn nearest(name: &str, candidates: &[&str]) -> Vec<String> {
+#[must_use]
+pub fn nearest(name: &str, candidates: &[&str]) -> Vec<String> {
     let mut folded: Vec<(String, &str)> = Vec::new();
     for candidate in candidates {
         let key = casefold(candidate);

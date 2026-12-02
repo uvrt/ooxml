@@ -18,9 +18,15 @@ So the cycle dispatches the confirming gate on the same full sha and waits for i
 Whichever path it takes, the cycle ends by reporting the full gate's result on the final full
 sha, and its exit code is that result.  The gates, modes, fixtures and tools
 are the dispatch's (gates.yml); the recording runs the gates that record (RECORDING), the
-confirming gate all of ``--gates`` (by default every gate gates.yml runs by default, seeds and
-bench included).  Each progress line is flushed as it is printed, so a redirected log shows the
-run ids while the runs go.
+confirming gate all of ``--gates`` (by default FULL: every gate gates.yml runs by default,
+seeds, bench and frozen included -- a full gate is every mode).  Each progress line is flushed
+as it is printed, so a redirected log shows the run ids while the runs go.
+
+Each run is dispatched from the branch's own gates.yml (``gh workflow run --ref <branch>``), not
+from main's: a branch that changes gates.yml or a job in it (the frozen job, say) is gated by the
+workflow it will merge.  The refusal above makes the branch's remote head the sha the run
+checks out (the recording's; the bless's for the confirming run, pushed just before), so the
+workflow and the code under test are the same commit's.
 
 Standard library only; ``gh`` and ``git`` do the work.
 """
@@ -42,6 +48,9 @@ REPO = "uvrt/ooxml"
 WORKFLOW = "gates.yml"
 #: The gates whose differential jobs record answers for goldens.
 RECORDING = ("fixtures", "corpus", "reads")
+#: Every gate gates.yml runs by default (its ``gates`` input's default): the confirming gate's
+#: default, so the cycle ends on the full gate (test_gates_cycle.py keeps the two the same).
+FULL = ("fixtures", "corpus", "reads", "seeds", "bench", "frozen")
 #: What a bless writes: the goldens, their pending answers, and the case lists and inputs.
 BLESSED = ("crates/ooxml-oracle/goldens", "crates/ooxml-oracle/cases")
 #: A recording run that ended so has no records to trust.
@@ -84,19 +93,28 @@ def refusal(run: Run) -> str | None:
     return None
 
 
+def remote_branch(run: Run) -> str:
+    """The name of HEAD's remote branch (``lane-x`` for ``origin/lane-x``): the ref whose
+    gates.yml each run is dispatched from."""
+    upstream = run(["git", "rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"]).strip()
+    return upstream.partition("/")[2]
+
+
 def title_matches(title: str, sha: str, record: bool) -> bool:
     """Whether a gates run's title (gates.yml's run-name) is of a dispatch on ``sha``, a
     recording one where ``record``."""
     return title.startswith(f"Gates {sha} ") and title.endswith(" record") == record
 
 
-def dispatch(run: Run, sha: str, inputs: dict[str, str], *, sleep: Callable[[float], None] = time.sleep,
+def dispatch(run: Run, sha: str, inputs: dict[str, str], *, branch: str = "main",
+             sleep: Callable[[float], None] = time.sleep,
              now: Callable[[], dt.datetime] = lambda: dt.datetime.now(dt.timezone.utc), find_for: float = 180) -> int:
-    """Dispatches gates.yml on ``sha`` with ``inputs`` and returns the run's id, found by its
-    title among the runs created since (waiting up to ``find_for`` seconds for it to show)."""
+    """Dispatches ``branch``'s gates.yml on ``sha`` with ``inputs`` and returns the run's id,
+    found by its title among the runs created since (waiting up to ``find_for`` seconds for it
+    to show)."""
     started = now() - dt.timedelta(seconds=30)  # the runner's clock and GitHub's differ a little
     fields = [arg for key, value in {"ref": sha, **inputs}.items() for arg in ("-f", f"{key}={value}")]
-    run(["gh", "workflow", "run", WORKFLOW, "--repo", REPO, *fields])
+    run(["gh", "workflow", "run", WORKFLOW, "--repo", REPO, "--ref", branch, *fields])
     record = inputs.get("record") == "true"
     waited = 0.0
     while True:
@@ -152,11 +170,11 @@ def commit_bless(run: Run, run_id: int, source: str, trailers: list[str]) -> str
 
 
 def dispatch_and_wait(run: Run, sha: str, inputs: dict[str, str], name: str, timeout: float, print_,
-                      sleep: Callable[[float], None]) -> tuple[int, str]:
-    """Dispatches the ``name`` gate on ``sha``, waits for it and prints each step; its run id
-    and conclusion."""
-    print_(f"{name}: dispatching gates {inputs['gates']} on {sha}")
-    run_id = dispatch(run, sha, inputs, sleep=sleep)
+                      sleep: Callable[[float], None], branch: str = "main") -> tuple[int, str]:
+    """Dispatches the ``name`` gate on ``sha`` from ``branch``'s gates.yml, waits for it and
+    prints each step; its run id and conclusion."""
+    print_(f"{name}: dispatching gates {inputs['gates']} on {sha} (gates.yml of {branch})")
+    run_id = dispatch(run, sha, inputs, branch=branch, sleep=sleep)
     print_(f"{name}: run {run_id} on {sha} (https://github.com/{REPO}/actions/runs/{run_id})")
     print_(f"{name}: waiting for run {run_id} (timeout {timeout:.0f} s)")
     conclusion = wait(run, run_id, timeout, sleep=sleep)
@@ -173,6 +191,7 @@ def cycle(args, run: Run = shell, print_=say, sleep: Callable[[float], None] = t
         print_(f"refused: {refused}")
         return 1
     sha = run(["git", "rev-parse", "HEAD"]).strip()
+    branch = remote_branch(run)
     gates = [g.strip() for g in args.gates.split(",") if g.strip()]
     recording = [g for g in gates if g in RECORDING]
     if not recording:
@@ -181,7 +200,7 @@ def cycle(args, run: Run = shell, print_=say, sleep: Callable[[float], None] = t
     common = {"modes": args.modes, "fixtures": args.fixtures, **({"tools": args.tools} if args.tools else {})}
     confirming = {"gates": ",".join(gates), "record": "false", **common}
     first, conclusion = dispatch_and_wait(run, sha, {"gates": ",".join(recording), "record": "true", **common},
-                                          "recording", args.timeout, print_, sleep)
+                                          "recording", args.timeout, print_, sleep, branch)
     if conclusion in UNFINISHED:
         print_(f"refused: the recording run {first} ended {conclusion}")
         return 1
@@ -190,7 +209,8 @@ def cycle(args, run: Run = shell, print_=say, sleep: Callable[[float], None] = t
             print_(f"the recording run {first} ({conclusion}) recorded no changed answer: nothing to bless")
             if conclusion != "success":
                 return 1
-            second, confirmed = dispatch_and_wait(run, sha, confirming, "confirming", args.timeout, print_, sleep)
+            second, confirmed = dispatch_and_wait(run, sha, confirming, "confirming", args.timeout, print_, sleep,
+                                                  branch)
             print_(f"recording run: {first} ({sha})")
             print_(f"confirming run: {second} ({sha}) {confirmed}")
             return 0 if confirmed == "success" else 1
@@ -205,7 +225,7 @@ def cycle(args, run: Run = shell, print_=say, sleep: Callable[[float], None] = t
     if new is None:
         print_(f"the bless of run {first} changed no file: nothing to confirm")
         return 0
-    second, confirmed = dispatch_and_wait(run, new, confirming, "confirming", args.timeout, print_, sleep)
+    second, confirmed = dispatch_and_wait(run, new, confirming, "confirming", args.timeout, print_, sleep, branch)
     print_(f"recording run: {first} ({sha})")
     print_(f"confirming run: {second} ({new}) {confirmed}")
     return 0 if confirmed == "success" else 1
