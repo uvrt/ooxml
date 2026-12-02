@@ -6,10 +6,11 @@
 //!
 //! Must not: read XML, or know where a colour map or a theme came from.
 
+use crate::rules::StyleBase;
 use crate::rules::{ColourRules, POWERPOINT};
 use crate::source::{SourceColour, Transform};
-use crate::transform::{apply_sequential, hex_channels, linear_to_srgb};
-use crate::{ColourError, ResolvedColour};
+use crate::transform::{apply_sequential, apply_unrounded, hex_channels, levels, linear_to_srgb};
+use crate::{ColourError, ResolvedColour, UnroundedColour};
 use std::collections::BTreeMap;
 
 /// A colour map: slot (`bg1`, `tx1`, `accent1`...) -> theme colour (`lt1`, `dk1`...).
@@ -135,26 +136,49 @@ impl ColourContext {
     /// theme nor the fallback has, `phClr` included). An error where a stated hex value is
     /// not one.
     pub fn resolve(&self, colour: &SourceColour) -> Result<Option<ResolvedColour>, ColourError> {
+        Ok(self.resolve_unrounded(colour)?.map(|c| levels(c, &self.rules)))
+    }
+
+    /// As [`ColourContext::resolve`], before the channels are rounded to levels: what a
+    /// theme style's `phClr` stands for ([`ColourContext::continue_from`]).
+    pub fn resolve_unrounded(&self, colour: &SourceColour) -> Result<Option<UnroundedColour>, ColourError> {
         self.resolve_visiting(colour, &mut Vec::new())
+    }
+
+    /// A theme style's `phClr` and its `transforms`, where `phClr` is `base` (the style
+    /// reference's own colour): the transforms continue from it as the rules say
+    /// ([`StyleBase`]). The opacity is the transforms' own; carrying the base's is the
+    /// caller's.
+    pub fn continue_from(&self, base: UnroundedColour, transforms: &[Transform]) -> ResolvedColour {
+        let rgb = match self.rules.style_base {
+            StyleBase::Unrounded => base.rgb,
+            StyleBase::Levels => levels(base, &self.rules).rgb.map(|c| f64::from(c) / 255.0),
+        };
+        apply_sequential(rgb, transforms, &self.rules)
     }
 
     fn resolve_visiting(
         &self,
         colour: &SourceColour,
         visited: &mut Vec<String>,
-    ) -> Result<Option<ResolvedColour>, ColourError> {
+    ) -> Result<Option<UnroundedColour>, ColourError> {
         if let SourceColour::Srgb {
             linear: Some(linear),
             transforms,
             ..
         } = colour
         {
-            return Ok(Some(apply_linear(*linear, transforms, &self.rules)));
+            let srgb = linear.map(|v| linear_to_srgb(v) / 255.0);
+            return Ok(Some(apply_unrounded(srgb, transforms, &self.rules)));
         }
         let Some(base) = self.base_hex(colour, visited)? else {
             return Ok(None);
         };
-        apply_transforms(&base, colour.transforms(), &self.rules).map(Some)
+        Ok(Some(apply_unrounded(
+            hex_channels(&base)?,
+            colour.transforms(),
+            &self.rules,
+        )))
     }
 
     fn base_hex(&self, colour: &SourceColour, visited: &mut Vec<String>) -> Result<Option<String>, ColourError> {
@@ -172,7 +196,7 @@ impl ColourContext {
             visited.push(mapped.clone());
             let resolved = self.resolve_visiting(entry, visited);
             visited.pop();
-            return Ok(resolved?.map(|c| c.hex()));
+            return Ok(resolved?.map(|c| levels(c, &self.rules).hex()));
         }
         Ok(self
             .scheme
