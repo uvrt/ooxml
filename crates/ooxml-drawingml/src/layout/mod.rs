@@ -15,6 +15,7 @@ pub mod stacked;
 
 use crate::drawable::{BodyProperties, Paragraph, RunProperties, TextBody, Transform};
 use crate::units::{emu_to_px, px_to_emu, PX_PER_PT};
+pub use bullet::AutoNumbers;
 use bullet::{bullet_size_pt, bullet_text, is_picture, Counters};
 use metrics::{
     default_ascender_ratio, default_font_size, default_line_ratio, estimate_height, first_baseline_px, line_descent,
@@ -87,6 +88,8 @@ pub struct LayoutRules {
     pub columns: ColumnFlow,
     /// `wordArtVert`.
     pub word_art_vert: WordArtVert,
+    /// Automatic numbers.
+    pub auto_numbers: AutoNumbers,
 }
 
 /// A line's advance from the baseline before it, as written: `0` on the first line, else
@@ -343,7 +346,7 @@ fn columns(body: &TextBody, size: (f64, f64), rules: LayoutRules, m: &dyn Drawin
     if !has_text(paragraphs) {
         return Vec::new();
     }
-    let mut counters = Counters::new();
+    let mut counters = Counters::new(rules.auto_numbers);
     if !(props.columns > 1 && props.vert == "horz") {
         return column(body, 0..paragraphs.len(), props, size, rules, m, &mut counters)
             .into_iter()
@@ -924,6 +927,7 @@ mod column_tests {
         blank_paragraphs: BlankParagraphs::Text,
         columns: ColumnFlow::Balanced,
         word_art_vert: WordArtVert::Turned,
+        auto_numbers: AutoNumbers::PowerPoint,
     };
 
     /// `items` one-line paragraphs in `columns` columns `gap` EMU apart, in a box four lines

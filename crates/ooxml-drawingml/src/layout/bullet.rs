@@ -6,7 +6,32 @@
 //! Must not: choose the face a bullet is drawn in, or draw it (the painter does).
 
 use crate::drawable::{Bullet, ParagraphProperties};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
+
+/// How automatic numbers are counted and written.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum AutoNumbers {
+    /// 0.3.10's, Word's as docx2svg drew it: a count per scheme and level across the body,
+    /// never restarted, and nine schemes (any other read as, or written, `arabicPeriod`), alphabetic
+    /// numbers past z as a, b, ... z, aa, ab.
+    Legacy,
+    /// PowerPoint's ([`Counters`], [`format_auto_num`]).
+    #[default]
+    PowerPoint,
+}
+
+/// The schemes [`AutoNumbers::Legacy`] writes; any other is written `arabicPeriod`.
+const LEGACY_SCHEMES: [&str; 9] = [
+    "arabicPeriod",
+    "arabicParenR",
+    "arabicPlain",
+    "romanUcPeriod",
+    "romanLcPeriod",
+    "alphaUcPeriod",
+    "alphaLcPeriod",
+    "alphaUcParenR",
+    "alphaLcParenR",
+];
 
 /// The numbering sequences running in a body, by level: each its scheme, first number and
 /// count. As PowerPoint counts (`powerpoint/observations/text-autonum-counting*.json`): a
@@ -15,13 +40,40 @@ use std::collections::BTreeMap;
 /// level that is not numbered ends that level's; a paragraph without text takes no part.
 #[derive(Debug, Clone, Default)]
 pub struct Counters {
+    rule: AutoNumbers,
     running: BTreeMap<i64, (String, i64, i64)>,
+    /// [`AutoNumbers::Legacy`]'s counts, by scheme and level.
+    legacy: HashMap<String, i64>,
 }
 
 impl Counters {
-    /// No sequence running.
-    pub fn new() -> Counters {
-        Counters::default()
+    /// No sequence running, counting by `rule`.
+    pub fn new(rule: AutoNumbers) -> Counters {
+        Counters {
+            rule,
+            ..Counters::default()
+        }
+    }
+
+    /// An automatic number counted and written as [`AutoNumbers::Legacy`] does.
+    fn legacy(&mut self, props: &ParagraphProperties, scheme: &str, start: i64) -> String {
+        // the schemes the reader passes that 0.3.10's read as `arabicPeriod`; any other
+        // (a scene's, as stated) counts under its own name, written `arabicPeriod`
+        let scheme = if AUTO_NUMBER_SCHEMES.contains(&scheme) && !LEGACY_SCHEMES.contains(&scheme) {
+            "arabicPeriod"
+        } else {
+            scheme
+        };
+        let count = self.legacy.entry(format!("{scheme}-{}", props.level)).or_insert(0);
+        *count += 1;
+        let index = start + *count - 1;
+        match scheme {
+            "alphaUcPeriod" => format!("{}.", alpha_bijective(index)),
+            "alphaLcPeriod" => format!("{}.", alpha_bijective(index).to_lowercase()),
+            "alphaUcParenR" => format!("{})", alpha_bijective(index)),
+            "alphaLcParenR" => format!("{})", alpha_bijective(index).to_lowercase()),
+            other => format_auto_num(other, index),
+        }
     }
 
     /// Paragraph `props` (with text) counted: its number, where it is numbered.
@@ -48,6 +100,13 @@ pub fn is_picture(props: &ParagraphProperties) -> bool {
 
 /// The bullet's text of a paragraph with text, counting it; `None` for none or a picture.
 pub fn bullet_text(props: &ParagraphProperties, counters: &mut Counters) -> Option<String> {
+    if counters.rule == AutoNumbers::Legacy {
+        return match props.bullet.as_ref()? {
+            Bullet::Char(c) => Some(c.clone()),
+            Bullet::AutoNumber { scheme, start } => Some(counters.legacy(props, scheme, *start)),
+            Bullet::None | Bullet::Picture { .. } => None,
+        };
+    }
     let numbered = counters.count(props);
     match props.bullet.as_ref()? {
         Bullet::Char(c) => Some(c.clone()),
@@ -158,6 +217,18 @@ fn alpha(number: i64) -> String {
     std::iter::repeat_n(letter, times).collect()
 }
 
+/// `number` in letters as 0.3.10 wrote it: A to Z, then AA, AB, ...
+fn alpha_bijective(number: i64) -> String {
+    let mut out = Vec::new();
+    let mut remaining = number;
+    while remaining > 0 {
+        remaining -= 1;
+        out.push(char::from(b'A' + u8::try_from(remaining.rem_euclid(26)).unwrap_or(0)));
+        remaining = remaining.div_euclid(26);
+    }
+    out.iter().rev().collect()
+}
+
 /// The bullet's size, points, for text of `text_size` points.
 pub fn bullet_size_pt(props: &ParagraphProperties, text_size: f64) -> f64 {
     if let Some(points) = props.bullet_size_points {
@@ -224,7 +295,7 @@ mod tests {
             numbered(0, "arabicPeriod", 5),
             a.clone(),
         ];
-        let mut counters = Counters::new();
+        let mut counters = Counters::new(AutoNumbers::PowerPoint);
         let drawn: Vec<String> = paragraphs
             .iter()
             .map(|p| bullet_text(p, &mut counters).unwrap_or_default())

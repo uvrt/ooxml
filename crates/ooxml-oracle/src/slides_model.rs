@@ -493,9 +493,11 @@ pub(crate) fn walk(py: &J, rs: &J, path: &mut Vec<String>, at: &str, out: &mut V
     }
 }
 
-/// A difference from 0.3.10 a decision admits (`frozen/pptx2svg/models-known.json`): a field's
-/// value (`field`, `python`, `rust`), or every field of an element whose layout placeholder Rust
-/// matched where 0.3.10 matched none (`chain`).
+/// A difference from 0.3.10 a decision admits (`frozen/pptx2svg/models-known.json`,
+/// `text-known.json`, `scene-known.json`): a field's value (`field`, `python`, `rust`), every
+/// field of an element whose layout placeholder Rust matched where 0.3.10 matched none
+/// (`chain`), or a scene golden drawn as the SVG `golden` (repository-relative) holds in place
+/// of 0.3.10's (`case`).
 #[derive(Debug, Clone)]
 pub struct Known {
     /// The decision id (registered in `python/host_goldens.py`'s `ALLOWED_DECISIONS`).
@@ -506,6 +508,8 @@ pub struct Known {
     pub value: Option<(String, J, J)>,
     /// Whether it admits an element whose chain only Rust matched.
     pub chain: bool,
+    /// The scene case (`<scene>-<rules>`) and the SVG it is drawn as in place of 0.3.10's.
+    pub case: Option<(String, String)>,
 }
 
 impl Known {
@@ -523,14 +527,20 @@ impl Known {
                     .as_str()
                     .map(|f| (f.to_owned(), e["python"].clone(), e["rust"].clone()));
                 let chain = e.get("chain").is_some();
-                if value.is_none() && !chain {
-                    return Err(format!("neither a field nor a chain: {e}"));
+                let case = match (e["case"].as_str(), e["golden"].as_str()) {
+                    (Some(c), Some(g)) => Some((c.to_owned(), g.to_owned())),
+                    (None, None) => None,
+                    _ => return Err(format!("a case needs its golden: {e}")),
+                };
+                if value.is_none() && !chain && case.is_none() {
+                    return Err(format!("neither a field, a chain nor a case: {e}"));
                 }
                 Ok(Known {
                     decision: text("decision")?,
                     observation: text("observation")?,
                     value,
                     chain,
+                    case,
                 })
             })
             .collect()

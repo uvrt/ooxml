@@ -5,7 +5,9 @@
 //!
 //! Must not: draw, or hold any rule as code that branches on an application's name.
 
-use ooxml_drawingml::layout::{Autofit, BlankParagraphs, ColumnFlow, FirstBaseline, LayoutRules, WordArtVert};
+use ooxml_drawingml::layout::{
+    AutoNumbers, Autofit, BlankParagraphs, ColumnFlow, FirstBaseline, LayoutRules, WordArtVert,
+};
 use ooxml_fonts::KerningSource;
 
 /// How a gradient is laid over its shape.
@@ -89,6 +91,8 @@ pub struct DrawingRules {
     pub columns: ColumnFlow,
     /// How a `wordArtVert` body stands.
     pub word_art_vert: WordArtVert,
+    /// How automatic numbers are counted and written.
+    pub auto_numbers: AutoNumbers,
 }
 
 impl DrawingRules {
@@ -100,6 +104,7 @@ impl DrawingRules {
             blank_paragraphs: self.blank_paragraphs,
             columns: self.columns,
             word_art_vert: self.word_art_vert,
+            auto_numbers: self.auto_numbers,
         }
     }
 }
@@ -122,6 +127,7 @@ pub const POWERPOINT: DrawingRules = DrawingRules {
     blank_paragraphs: BlankParagraphs::Text,
     columns: ColumnFlow::Balanced,
     word_art_vert: WordArtVert::Stacked,
+    auto_numbers: AutoNumbers::PowerPoint,
 };
 
 /// Word, as docx2svg measured it.
@@ -142,4 +148,5 @@ pub const WORD: DrawingRules = DrawingRules {
     blank_paragraphs: BlankParagraphs::Empty,
     columns: ColumnFlow::Paragraphs,
     word_art_vert: WordArtVert::Turned,
+    auto_numbers: AutoNumbers::Legacy,
 };

@@ -1093,4 +1093,5 @@ The user's answers to §14's questions (2026-11-16):
     (`columns-balance-overflow-2026-12-02`); a `wordArtVert` body's characters stand upright, stacked in cells
     of 7/6 their face's ascender and descender, each line a column (`wordartvert-stacked-2026-12-02`; laid out as
     data, painted as before until R3); auto-numbers take PowerPoint's 19 measured schemes and its sequences
-    (`autonum-schemes-2026-12-02`).
+    (`autonum-schemes-2026-12-02`; Word keeps 0.3.10's numbering, unmeasured in Word). A scene golden that
+    follows PowerPoint is drawn as `frozen/pptx2svg/scene-known.json` names, 0.3.10's kept frozen.

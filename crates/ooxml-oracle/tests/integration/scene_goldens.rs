@@ -3,7 +3,10 @@
 //! hand-built scenes (`tests/data/handmade-scenes.json`, `python/scene_freeze.py`) -- and
 //! the sheet of every preset geometry, painted by `ooxml-render` under PowerPoint's rules and
 //! Word's, must equal its golden (`tests/golden/scenes`, `tests/golden/presets`) byte for
-//! byte.
+//! byte. Where PowerPoint was measured to differ from 0.3.10 a case is drawn as the SVG
+//! `frozen/pptx2svg/scene-known.json` names for it instead (0.3.10's golden kept frozen): a
+//! registered decision and its observation, and only while the case still differs from
+//! 0.3.10's.
 
 #[cfg(test)]
 mod goldens {
@@ -51,8 +54,33 @@ mod goldens {
         out
     }
 
+    /// The scene cases drawn as PowerPoint draws them, by case: the SVG, repository-relative.
+    fn known_cases() -> std::collections::BTreeMap<String, String> {
+        let oracle = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        let text = std::fs::read_to_string(oracle.join("frozen/pptx2svg/scene-known.json")).unwrap();
+        let registry = std::fs::read_to_string(oracle.join("python/host_goldens.py")).unwrap();
+        let mut out = std::collections::BTreeMap::new();
+        for k in ooxml_oracle::slides_model::Known::read(&text).unwrap() {
+            assert!(
+                registry.contains(&format!("\"{}\"", k.decision)),
+                "{} is not registered",
+                k.decision
+            );
+            assert!(
+                oracle.join("../..").join(&k.observation).is_file(),
+                "{} is missing",
+                k.observation
+            );
+            let (case, golden) = k.case.expect("a scene entry names its case");
+            out.insert(case, golden);
+        }
+        out
+    }
+
     #[test]
     fn every_scene_golden_is_drawn_byte_for_byte() {
+        let known = known_cases();
+        let mut admitted = Vec::new();
         let mut failures = Vec::new();
         let mut count = 0;
         for (name, scene) in scenes() {
@@ -68,16 +96,27 @@ mod goldens {
             );
             for rules in ["powerpoint", "word"] {
                 let produced = ooxml_oracle::drawing::document(&elements, w, h, rules, &[]);
-                compare(
-                    &format!("{name}-{rules}"),
-                    &produced,
-                    &format!("{COMMON}/golden/scenes/{name}-{rules}.svg"),
-                    &mut failures,
-                );
+                let case = format!("{name}-{rules}");
+                let frozen = format!("{COMMON}/golden/scenes/{case}.svg");
+                match known.get(&case) {
+                    Some(golden) => {
+                        assert_ne!(
+                            produced,
+                            std::fs::read_to_string(&frozen).unwrap(),
+                            "{case} is drawn as 0.3.10 drew it again: its scene-known entry is stale"
+                        );
+                        let path = format!("{}/../../{golden}", env!("CARGO_MANIFEST_DIR"));
+                        compare(&case, &produced, &path, &mut failures);
+                        admitted.push(case);
+                    }
+                    None => compare(&case, &produced, &frozen, &mut failures),
+                }
                 count += 1;
             }
         }
         assert_eq!(count, 38, "{count} scene cases");
+        let stale: Vec<_> = known.keys().filter(|c| !admitted.contains(c)).collect();
+        assert!(stale.is_empty(), "scene-known entries no case matches: {stale:?}");
         assert!(
             failures.is_empty(),
             "{} of {count} differ:\n{}",
