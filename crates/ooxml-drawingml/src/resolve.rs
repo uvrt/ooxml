@@ -3,7 +3,9 @@
 //! under it ([`Resolved`]). A style reference's colour stands for `phClr` in the theme's
 //! style it selects ([`colour`]: PowerPoint's and Word's rule alike, measured by pptx2svg's
 //! `make_style_probe.py`): the reference's colour, the entry's own transforms applied to it,
-//! its opacity carried where the entry states none.
+//! its opacity carried where the entry states none. The transforms continue from the
+//! reference's colour unrounded in PowerPoint and from its levels in Word
+//! ([`ooxml_colour::StyleBase`]).
 //!
 //! Must not: merge a shape's own line with its style's (PowerPoint and Word differ: the
 //! consumer's), load a picture's bytes, or choose what a group fill means when no group
@@ -11,9 +13,7 @@
 
 use crate::read::theme::Theme;
 use crate::source::{EffectList, Fill, GradientKind, ImageFill, LineEnd, Outline};
-use ooxml_colour::{
-    apply_transforms, ColourContext, ColourError, ColourMap, ColourRules, ResolvedColour, SourceColour,
-};
+use ooxml_colour::{ColourContext, ColourError, ColourMap, ColourRules, ResolvedColour, SourceColour, UnroundedColour};
 
 /// A line's width where it states none: 0.75 pt, in EMU.
 pub const DEFAULT_LINE_WIDTH: f64 = 9525.0;
@@ -133,7 +133,7 @@ pub struct ResolvedEffects {
 pub fn colour(
     context: &ColourContext,
     colour: &SourceColour,
-    reference: Option<ResolvedColour>,
+    reference: Option<UnroundedColour>,
 ) -> Result<Option<ResolvedColour>, ColourError> {
     let SourceColour::Scheme { slot, transforms } = colour else {
         return context.resolve(colour);
@@ -144,7 +144,7 @@ pub fn colour(
     let Some(reference) = reference else {
         return Ok(None);
     };
-    let mut resolved = apply_transforms(&reference.hex(), transforms, context.rules())?;
+    let mut resolved = context.continue_from(reference, transforms);
     let states_alpha = transforms.iter().any(|t| t.kind == ooxml_colour::TransformKind::Alpha);
     if reference.alpha < 1.0 && !states_alpha {
         resolved.alpha = reference.alpha;
@@ -158,7 +158,7 @@ pub fn colour(
 pub fn fill(
     context: &ColourContext,
     stated: &Fill,
-    reference: Option<ResolvedColour>,
+    reference: Option<UnroundedColour>,
     group: Option<&Resolved>,
 ) -> Result<Option<Resolved>, ColourError> {
     let resolve = |c: &SourceColour| colour(context, c, reference);
@@ -188,7 +188,10 @@ pub fn fill(
                 })
             })
         }
-        Fill::Pattern(p) => match (resolve(&p.foreground)?, resolve(&p.background)?) {
+        Fill::Pattern(p) => match (
+            p.foreground.as_ref().map(resolve).transpose()?.flatten(),
+            p.background.as_ref().map(resolve).transpose()?.flatten(),
+        ) {
             (Some(foreground), Some(background)) => Some(Resolved::Pattern {
                 preset: p.preset.clone(),
                 foreground,
@@ -205,7 +208,7 @@ pub fn fill(
 pub fn outline(
     context: &ColourContext,
     stated: &Outline,
-    reference: Option<ResolvedColour>,
+    reference: Option<UnroundedColour>,
 ) -> Result<Option<ResolvedOutline>, ColourError> {
     let paint = match &stated.fill {
         Some(f) => fill(context, f, reference, None)?,
@@ -231,7 +234,7 @@ pub fn outline(
 pub fn effects(
     context: &ColourContext,
     stated: &EffectList,
-    reference: Option<ResolvedColour>,
+    reference: Option<UnroundedColour>,
 ) -> Result<Option<ResolvedEffects>, ColourError> {
     let shadow = |s: &crate::source::Shadow| -> Result<Option<ResolvedShadow>, ColourError> {
         Ok(colour(context, &s.colour, reference)?.map(|c| ResolvedShadow {

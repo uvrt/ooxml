@@ -23,7 +23,7 @@
 use crate::placeholder::{self, Chain};
 use crate::text::{self, Inherited, ResolvedBody, Resolving, StyleChain};
 use crate::text_chain::Holder;
-use ooxml_colour::{effective_colour_map, ColourContext, ResolvedColour, POWERPOINT};
+use ooxml_colour::{effective_colour_map, ColourContext, UnroundedColour, POWERPOINT};
 use ooxml_drawingml::drawable::Transform;
 use ooxml_drawingml::read::theme::Theme;
 use ooxml_drawingml::resolve::{self, Resolved, ResolvedEffects, ResolvedOutline};
@@ -674,19 +674,24 @@ impl<'d> SheetContext<'d> {
         text::body(body, &inherited_bodies, &chain, &at)
     }
 
-    fn reference_colour(&self, reference: &StyleRef) -> Option<ResolvedColour> {
-        self.colours.resolve(reference.colour.as_ref()?).ok().flatten()
+    fn reference_colour(&self, reference: &StyleRef) -> Option<UnroundedColour> {
+        self.colours
+            .resolve_unrounded(reference.colour.as_ref()?)
+            .ok()
+            .flatten()
     }
 
-    /// A stated fill, `phClr` as `reference`, read in `part`.
+    /// A stated fill, `phClr` as `reference`, read in `part`: as PowerPoint takes it (a
+    /// pattern missing a colour black on white, [`ooxml_render::POWERPOINT`]).
     fn fill(
         &self,
         fill: &Fill,
-        reference: Option<ResolvedColour>,
+        reference: Option<UnroundedColour>,
         group: Option<&Resolved>,
         part: &str,
     ) -> Option<Paint> {
-        resolve::fill(&self.colours, fill, reference, group)
+        let fill = fill.as_stated(ooxml_render::POWERPOINT.unstated_pattern_colours)?;
+        resolve::fill(&self.colours, &fill, reference, group)
             .ok()
             .flatten()
             .map(|fill| Paint {
@@ -715,7 +720,7 @@ impl<'d> SheetContext<'d> {
     /// A stated line in concrete colours; a line that states no width is 0.75 pt, the shared
     /// DrawingML default (measured in PowerPoint: `line-default-width-2026-12-02`; pptx2svg
     /// 0.3.10 drew 1 pt).
-    fn outline(&self, outline: &Outline, reference: Option<ResolvedColour>) -> Option<ResolvedOutline> {
+    fn outline(&self, outline: &Outline, reference: Option<UnroundedColour>) -> Option<ResolvedOutline> {
         resolve::outline(&self.colours, outline, reference).ok().flatten()
     }
 
@@ -768,7 +773,7 @@ impl<'d> SheetContext<'d> {
         self.outline(stated, self.reference_colour(reference))
     }
 
-    fn effects(&self, effects: Option<&EffectList>, reference: Option<ResolvedColour>) -> Option<ResolvedEffects> {
+    fn effects(&self, effects: Option<&EffectList>, reference: Option<UnroundedColour>) -> Option<ResolvedEffects> {
         resolve::effects(&self.colours, effects?, reference).ok().flatten()
     }
 

@@ -11,7 +11,7 @@ use super::model::{colour, effects, fill, format_scheme, geometry, geometry_spec
 use super::resolved;
 use super::tree::{node, text_body};
 use ooxml_base::Limits;
-use ooxml_colour::{effective_colour_map, ColourContext, ColourMap, POWERPOINT, WORD};
+use ooxml_colour::{effective_colour_map, ColourMap, POWERPOINT, WORD};
 use ooxml_drawingml::read::{colour::colour_node, fill as rf, geometry as rg, text, theme, tree};
 use ooxml_drawingml::resolve::colour_context;
 use ooxml_opc::Package;
@@ -97,7 +97,7 @@ fn map_json(m: &ColourMap) -> J {
 }
 
 struct Context {
-    rules: Vec<(&'static str, ColourContext)>,
+    rules: Vec<resolved::App>,
     formats: ooxml_drawingml::source::FormatScheme,
     maps: J,
 }
@@ -111,8 +111,16 @@ fn context(source: &Source, part: &str) -> Context {
     let maps = json!({"layers": layers.iter().map(|l| opt(l.as_ref(), map_json)).collect::<Vec<_>>(),
                       "effective": map_json(&map)});
     let rules = vec![
-        ("powerpoint", colour_context(theme.as_ref(), map.clone(), POWERPOINT)),
-        ("word", colour_context(theme.as_ref(), map, WORD)),
+        resolved::App {
+            name: "powerpoint",
+            colours: colour_context(theme.as_ref(), map.clone(), POWERPOINT),
+            unstated: ooxml_render::POWERPOINT.unstated_pattern_colours,
+        },
+        resolved::App {
+            name: "word",
+            colours: colour_context(theme.as_ref(), map, WORD),
+            unstated: ooxml_render::WORD.unstated_pattern_colours,
+        },
     ];
     Context {
         rules,
@@ -138,13 +146,14 @@ fn sp_pr(e: &Element, ctx: &Context) -> (J, J) {
     let per_rules: Map<String, J> = ctx
         .rules
         .iter()
-        .map(|(name, c)| {
+        .map(|app| {
+            let c = &app.colours;
             let v = json!({
-                "fill": opt(stated_fill.as_ref(), |f| resolved::fill(c, f, None)),
+                "fill": opt(stated_fill.as_ref(), |f| resolved::fill(app, f, None)),
                 "outline": opt(stated_line.as_ref(), |o| resolved::outline(c, o, None)),
                 "effects": opt(stated_effects.as_ref(), |x| resolved::effects(c, x, None)),
             });
-            ((*name).to_owned(), v)
+            (app.name.to_owned(), v)
         })
         .collect();
     (model, J::Object(per_rules))
@@ -155,9 +164,9 @@ fn style(e: &Element, ctx: &Context) -> (J, J) {
     let per_rules: Map<String, J> = ctx
         .rules
         .iter()
-        .map(|(name, c)| {
-            let v = opt(stated.as_ref(), |s| resolved::style_refs(c, s, &ctx.formats));
-            ((*name).to_owned(), v)
+        .map(|app| {
+            let v = opt(stated.as_ref(), |s| resolved::style_refs(app, s, &ctx.formats));
+            (app.name.to_owned(), v)
         })
         .collect();
     (opt(stated.as_ref(), shape_style), J::Object(per_rules))

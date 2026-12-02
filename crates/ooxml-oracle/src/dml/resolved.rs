@@ -6,10 +6,23 @@
 //! Must not: be used by any library; it is a test instrument.
 
 use super::model::{num, nums, onum, opt, ostr};
-use ooxml_colour::{ColourContext, ColourError, ResolvedColour, SourceColour};
+use ooxml_colour::{ColourContext, ColourError, ResolvedColour, SourceColour, UnroundedColour};
 use ooxml_drawingml::resolve::{self, Resolved, ResolvedEffects, ResolvedOutline};
-use ooxml_drawingml::source::{EffectList, Fill, FormatScheme, GradientKind, LineEnd, Outline, ShapeStyle};
+use ooxml_drawingml::source::{
+    EffectList, Fill, FormatScheme, GradientKind, LineEnd, Outline, ShapeStyle, UnstatedPatternColours,
+};
 use serde_json::{json, Value as J};
+
+/// One application's rules for resolving: its name, its colour context and what it makes of
+/// a pattern that states no foreground or background colour (its `DrawingRules`').
+pub struct App {
+    /// `powerpoint` or `word`.
+    pub name: &'static str,
+    /// Its colour context.
+    pub colours: ColourContext,
+    /// Its `unstated_pattern_colours`.
+    pub unstated: UnstatedPatternColours,
+}
 
 fn error() -> J {
     json!({"error": "colour"})
@@ -21,7 +34,7 @@ pub fn colour(c: &ResolvedColour) -> J {
 }
 
 /// A colour choice resolved (`phClr` as `reference`).
-pub fn resolve_colour(context: &ColourContext, c: &SourceColour, reference: Option<ResolvedColour>) -> J {
+pub fn resolve_colour(context: &ColourContext, c: &SourceColour, reference: Option<UnroundedColour>) -> J {
     match resolve::colour(context, c, reference) {
         Ok(found) => opt(found.as_ref(), colour),
         Err(ColourError::Hex(_)) => error(),
@@ -93,32 +106,36 @@ fn or_error<T>(r: Result<Option<T>, ColourError>, f: impl Fn(&T) -> J) -> J {
     }
 }
 
-/// A stated fill resolved.
-pub fn fill(context: &ColourContext, f: &Fill, reference: Option<ResolvedColour>) -> J {
-    or_error(resolve::fill(context, f, reference, None), fill_json)
+/// A stated fill resolved as `app` takes it (`null` where it takes no fill as stated).
+pub fn fill(app: &App, f: &Fill, reference: Option<UnroundedColour>) -> J {
+    match f.as_stated(app.unstated) {
+        Some(f) => or_error(resolve::fill(&app.colours, &f, reference, None), fill_json),
+        None => J::Null,
+    }
 }
 
 /// A stated outline resolved.
-pub fn outline(context: &ColourContext, o: &Outline, reference: Option<ResolvedColour>) -> J {
+pub fn outline(context: &ColourContext, o: &Outline, reference: Option<UnroundedColour>) -> J {
     or_error(resolve::outline(context, o, reference), outline_json)
 }
 
 /// A stated effect list resolved.
-pub fn effects(context: &ColourContext, e: &EffectList, reference: Option<ResolvedColour>) -> J {
+pub fn effects(context: &ColourContext, e: &EffectList, reference: Option<UnroundedColour>) -> J {
     or_error(resolve::effects(context, e, reference), effects_json)
 }
 
 /// A shape style's references resolved against the theme's format scheme, each reference's
 /// colour standing for `phClr`.
-pub fn style_refs(context: &ColourContext, style: &ShapeStyle, formats: &FormatScheme) -> J {
+pub fn style_refs(app: &App, style: &ShapeStyle, formats: &FormatScheme) -> J {
+    let context = &app.colours;
     let reference = |r: Option<&ooxml_drawingml::source::StyleRef>| match r.and_then(|r| r.colour.as_ref()) {
-        Some(c) => context.resolve(c).map_err(|_| ()),
+        Some(c) => context.resolve_unrounded(c).map_err(|_| ()),
         None => Ok(None),
     };
     let fill_ref = style.fill.as_ref().filter(|r| r.idx != 0).and_then(|r| {
         let f = formats.fill_style(r.idx)?;
         Some(match reference(Some(r)) {
-            Ok(ph) => fill(context, f, ph),
+            Ok(ph) => fill(app, f, ph),
             Err(()) => error(),
         })
     });
@@ -140,16 +157,16 @@ pub fn style_refs(context: &ColourContext, style: &ShapeStyle, formats: &FormatS
 }
 
 /// A colour choice under both applications' rules.
-pub fn both(contexts: &[(&str, ColourContext)], c: &SourceColour) -> J {
+pub fn both(contexts: &[App], c: &SourceColour) -> J {
     J::Object(
         contexts
             .iter()
-            .map(|(name, context)| ((*name).to_owned(), resolve_colour(context, c, None)))
+            .map(|app| (app.name.to_owned(), resolve_colour(&app.colours, c, None)))
             .collect(),
     )
 }
 
 /// The same for a colour that may be absent.
-pub fn maybe(contexts: &[(&str, ColourContext)], c: Option<&SourceColour>) -> J {
+pub fn maybe(contexts: &[App], c: Option<&SourceColour>) -> J {
     c.map_or(J::Null, |c| both(contexts, c))
 }
