@@ -9,7 +9,7 @@
 use crate::common;
 
 use common::{receive_widened, still, Adding, Cells, Change, Fail, Mix, Put, PLACED};
-use ooxml_store::{Caller, KeySet, Prepared, Received, Seq, StepInfo, Store, StoreConfig, StoreError, Txn};
+use ooxml_store::{Caller, DocModel, KeySet, Prepared, Received, Seq, StepInfo, Store, StoreConfig, StoreError, Txn};
 use std::cell::Cell;
 
 fn fresh() -> Store<Cells> {
@@ -290,4 +290,258 @@ fn a_step_taken_back_once_what_another_editors_commit_touches_grew_is_taken_back
         (head.doc().get(PLACED), head.doc().get(2), head.doc().get(3)),
         (0, 20, 0)
     );
+}
+
+/// The versions' write stamps tell every key whose content changed: from each version a
+/// step was handed back on, the keys stamped as written since it up to the head include every
+/// cell the two hold differently (what a writer prepared on it is checked against).
+fn stamps_cover_changes(received: &Received<Cells>, head: &ooxml_store::Snapshot<Cells>) {
+    for h in &received.handed_back {
+        let at = &h.version;
+        let differ: Vec<u32> = Cells::delta(at.doc(), head.doc()).into_keys().collect();
+        let stamped = head.keys_written_since(at.seq(), &KeySet::of(differ.iter().copied()));
+        assert_eq!(
+            stamped,
+            KeySet::of(differ.iter().copied()),
+            "since version {:?}",
+            at.seq()
+        );
+    }
+}
+
+#[test]
+fn a_step_taken_back_after_an_older_ones_undo_holds_none_of_its_content() {
+    // `two` (it touches theirs) taken back first, `one`, whose undo cannot be moved, would
+    // take back every later step first: `three`, whose undo cannot be moved past `two`'s, so
+    // its "before" (with `two`) would be its take-back. Taken back newest first from the
+    // start instead: `three`, `two`, `one`, none bringing back what an earlier one took out.
+    let store = fresh();
+    let base = store.snapshot().seq();
+    let one = put(&store, "a", &[(PLACED, 1)]);
+    let two = put(&store, "b", &[(2, 2)]);
+    let three = put(&store, "c", &[(PLACED + 1, 3)]);
+    let received = receive(&store, base, &[(PLACED, 10), (2, 20)]).unwrap();
+    let back: Vec<Seq> = received.handed_back.iter().map(|h| h.step.step).collect();
+    assert_eq!(back, vec![three, two, one]);
+    let after_three = &received.handed_back[0].version;
+    assert_eq!(after_three.doc().get(2), 2);
+    let two_back = &received.handed_back[1].version;
+    assert_eq!(two_back.doc().get(2), 0, "taking back `two` left it out");
+    assert_eq!(two_back.doc().get(PLACED + 1), 0, "and `three` stays out");
+    let head = store.snapshot();
+    assert_eq!(
+        (head.doc().get(PLACED), head.doc().get(2), head.doc().get(PLACED + 1)),
+        (10, 20, 0)
+    );
+    stamps_cover_changes(&received, &head);
+}
+
+#[test]
+fn every_version_a_take_back_made_is_stamped_with_what_changed_since() {
+    // as above, `two` taken back for reading what `one` wrote: theirs writes only `one`'s
+    // cell, so no later commit stamps cell 2 and the take-backs' own stamps must
+    let store = fresh();
+    let base = store.snapshot().seq();
+    put(&store, "a", &[(PLACED, 1)]);
+    let reads_one = Mix {
+        reads: vec![PLACED],
+        write: 2,
+        add: 0,
+        dawdle: false,
+    };
+    store.run(&Caller::named("b"), &reads_one).unwrap();
+    put(&store, "c", &[(PLACED + 1, 3)]);
+    let received = receive(&store, base, &[(PLACED, 10)]).unwrap();
+    assert_eq!(received.handed_back.len(), 3);
+    let head = store.snapshot();
+    assert_eq!(
+        (head.doc().get(PLACED), head.doc().get(2), head.doc().get(PLACED + 1)),
+        (10, 0, 0)
+    );
+    stamps_cover_changes(&received, &head);
+}
+
+#[test]
+fn an_undo_asked_for_inside_a_receive_is_refused_not_waited_for() {
+    let store = fresh();
+    put(&store, "a", &[(1, 1)]);
+    let base = store.snapshot().seq();
+    let asked = Cell::new(None);
+    store
+        .receive(
+            &Caller::foreign("Ada"),
+            base,
+            &(),
+            |_: &StepInfo<u32>, _: &[std::sync::Arc<dyn ooxml_store::ReadPredicate<Cells>>]| false,
+            |tx: &mut Txn<'_, Cells>, _base| -> Result<Prepared, Fail> {
+                asked.set(Some(matches!(store.undo(), Err(StoreError::InReceive))));
+                tx.write(Change::Set(2, Some(20)))?;
+                Ok(Prepared::Made)
+            },
+        )
+        .unwrap();
+    assert_eq!(asked.get(), Some(true));
+    let head = store.snapshot();
+    assert_eq!((head.doc().get(1), head.doc().get(2)), (1, 20), "nothing undone");
+}
+
+#[test]
+fn an_undo_asked_for_during_a_receive_runs_after_it() {
+    let store = fresh();
+    put(&store, "a", &[(1, 1)]);
+    let base = store.snapshot().seq();
+    let (undone, theirs) = std::thread::scope(|scope| {
+        let undoer = std::cell::RefCell::new(None);
+        let received = store
+            .receive(
+                &Caller::foreign("Ada"),
+                base,
+                &(),
+                |_: &StepInfo<u32>, _: &[std::sync::Arc<dyn ooxml_store::ReadPredicate<Cells>>]| false,
+                |tx: &mut Txn<'_, Cells>, _base| -> Result<Prepared, Fail> {
+                    let undo = scope.spawn(|| store.undo());
+                    // (the undo waits for the receive, however long it takes from here)
+                    std::thread::sleep(std::time::Duration::from_millis(20));
+                    undoer.replace(Some(undo));
+                    tx.write(Change::Set(2, Some(20)))?;
+                    Ok(Prepared::Made)
+                },
+            )
+            .unwrap();
+        let undone = undoer.into_inner().unwrap().join().unwrap().unwrap();
+        (undone, received.committed.version.seq())
+    });
+    assert!(undone.version.seq() > theirs, "published after the receive");
+    assert_eq!(undone.previous.seq(), theirs);
+    let head = store.snapshot();
+    assert_eq!(
+        (head.doc().get(1), head.doc().get(2)),
+        (0, 20),
+        "theirs stays, ours undone"
+    );
+}
+
+#[test]
+fn a_state_that_moved_under_a_receive_is_refused_as_a_bug() {
+    // nothing of the store's commits or undoes during a receive; renumbering the head, which
+    // a tool layer does only as it opens a document, stands in for what never should
+    let store = fresh();
+    let base = store.snapshot().seq();
+    let refused = store.receive(
+        &Caller::foreign("Ada"),
+        base,
+        &(),
+        |_: &StepInfo<u32>, _: &[std::sync::Arc<dyn ooxml_store::ReadPredicate<Cells>>]| false,
+        |tx: &mut Txn<'_, Cells>, _base| -> Result<Prepared, Fail> {
+            store.continue_numbers(0, 5).unwrap();
+            tx.write(Change::Set(2, Some(20)))?;
+            Ok(Prepared::Made)
+        },
+    );
+    assert!(matches!(refused, Err(Fail::Store(StoreError::ReceiveMoved))));
+    assert_eq!(store.snapshot().doc().get(2), 0, "nothing taken in");
+}
+
+/// One random step of a toy history: cells set, or a cell added to (a merge), some of them
+/// cells whose changes cannot be moved.
+fn random_step(rng: &mut common::Rng) -> Vec<Change> {
+    let cell = |rng: &mut common::Rng| {
+        let cell = 1 + u32::try_from(rng.below(6)).unwrap();
+        if rng.below(3) == 0 {
+            PLACED + cell
+        } else {
+            cell
+        }
+    };
+    let value = i64::try_from(rng.below(9)).unwrap() + 1;
+    (0..1 + rng.below(2))
+        .map(|_| {
+            let at = cell(rng);
+            if rng.below(4) == 0 {
+                Change::Add(at, value)
+            } else {
+                Change::Set(at, Some(value))
+            }
+        })
+        .collect()
+}
+
+/// A step that makes `changes` as they are (adds as merges).
+struct Steps(Vec<Change>);
+
+impl ooxml_store::Command<Cells> for Steps {
+    type Out = ();
+    type Error = Fail;
+
+    fn validate(&self, _doc: &Cells) -> Result<(), Fail> {
+        Ok(())
+    }
+
+    fn prepare(&self, tx: &mut Txn<'_, Cells>) -> Result<(), Fail> {
+        for change in &self.0 {
+            if let Change::Set(cell, _) = change {
+                tx.read(*cell);
+            }
+            tx.write(change.clone())?;
+        }
+        Ok(())
+    }
+}
+
+#[test]
+fn take_backs_over_random_histories_are_what_they_change() {
+    // every version a receive makes is checked as it is made (the store's own debug check:
+    // its change set is what it changed); here, the stamps from each hand-back to the head,
+    // and the head: the steps not handed back, in order, then theirs
+    for seed in 1..400u64 {
+        let mut rng = common::Rng(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
+        let store = fresh();
+        let base = store.snapshot().seq();
+        let mut made = Vec::new();
+        for _ in 0..2 + rng.below(6) {
+            let changes = random_step(&mut rng);
+            let step = store
+                .run(&Caller::named("a"), &Steps(changes.clone()))
+                .unwrap()
+                .version
+                .seq();
+            made.push((step, changes));
+        }
+        let theirs: Vec<(u32, i64)> = (0..1 + rng.below(2))
+            .map(|_| match random_step(&mut rng)[0] {
+                Change::Set(cell, _) | Change::Add(cell, _) => (cell, 50),
+                Change::All(_) => unreachable!(),
+            })
+            .collect();
+        let received = if rng.below(2) == 0 {
+            receive(&store, base, &theirs)
+        } else {
+            let grown = 1 + u32::try_from(rng.below(6)).unwrap();
+            receive_widened(
+                &store,
+                base,
+                &theirs,
+                if rng.below(2) == 0 { grown } else { PLACED + grown },
+            )
+        };
+        let received = received.unwrap_or_else(|e| panic!("seed {seed}: {e:?}"));
+        let head = store.snapshot();
+        stamps_cover_changes(&received, &head);
+        let back: Vec<Seq> = received.handed_back.iter().map(|h| h.step.step).collect();
+        let mut expected = Cells::default();
+        for (step, changes) in made.iter().filter(|(step, _)| !back.contains(step)) {
+            let _ = step;
+            for change in changes {
+                expected.apply(change).unwrap();
+            }
+        }
+        for &(cell, value) in &theirs {
+            expected.apply(&Change::Set(cell, Some(value))).unwrap();
+        }
+        assert_eq!(
+            Cells::delta(&expected, head.doc()),
+            Default::default(),
+            "seed {seed}: handed back {back:?}"
+        );
+    }
 }
