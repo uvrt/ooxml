@@ -223,11 +223,12 @@ What each crate owns, the outline of its API, and what it must not do:
 - **`ooxml-text`**
   - Owns: shaping, break opportunities, one break loop with Word-compatibility and DrawingML rule sets, hyphenation.
   - Must not: know about paragraphs or styles.
-  - Reads faces through its own port (`Glyphs`: an advance, a kern pair, script metrics, the fonts epoch), so neither L1 crate depends on the other; the Word layout (L3) adapts `ooxml-fonts` to it (lane L1).
+  - Reads faces through its own ports (`Glyphs`: an advance, a kern pair, script metrics, the fonts epoch; `DrawingMeasure`: DrawingML's widths, kerning and line ratios in pixels), so neither L1 crate depends on the other; the Word layout (L3) adapts `ooxml-fonts` to `Glyphs` (lane L1), `ooxml-render` to `DrawingMeasure`.
+  - The one line-filling loop (`fill`) runs under two rule sets: Word's in exact units (`breaks`) and DrawingML's in `f64` pixels, the reference's arithmetic (`drawing`), over shared classes of characters and kinsoku (`script`) (phase 4, R2).
 - **`ooxml-colour`, `ooxml-numfmt`, `ooxml-markdown`**
   - Own: theme colours and transforms; number formats, dates and locales; the Markdown dialect with ids.
 - **`ooxml-drawingml`**
-  - Owns: shapes, generated presets, fills, lines, effects, text bodies (model, inheritance, resolution).
+  - Owns: shapes, generated presets, fills, lines, effects, text bodies (model, inheritance, resolution, and layout as data: `layout`, through `ooxml-text`'s DrawingML rule set; phase 4, R2).
   - Must not: write SVG.
 - **`ooxml-chart`**
   - Owns: the chart model and its layout to a scene. The 10.6k-line chart layout class splits into axis, legend, plot, label and 3-D modules.
@@ -236,7 +237,7 @@ What each crate owns, the outline of its API, and what it must not do:
 - **`ooxml-scene`**
   - Owns: the display list (paths, glyph runs, images, groups, clips, live-view ids). Two forms (lane P3c): the metafile players' typed nodes, and the DrawingML painter's `markup` -- elements in SVG's vocabulary with typed attribute values kept in their producer's order, because ooxml-common's string-built SVG fixes that order and the goldens are byte for byte.
 - **`ooxml-render`**
-  - Owns: the DrawingML painter -- drawables (a chart's, a slide's, a document's) lowered onto the scene under Word's or PowerPoint's drawing rules as data, text measured through `ooxml-fonts` (lane P3c; `ooxml-drawingml` and `ooxml-scene` share a layer, so the lowering sits above both) -- and the pieces a page painter calls directly (lane P3d): fills, outlines and effects at the page's dpi, an element's place on its page (`ShapeFrame`), Word's drawn arrowheads, a geometry as path data with its ends and cuts, symbol faces drawn as Unicode; the scene's typed SVG writer with stable ids and exact numbers; outline text.
+  - Owns: the DrawingML painter -- drawables (a chart's, a slide's, a document's) lowered onto the scene under Word's or PowerPoint's drawing rules as data, text laid out by `ooxml-drawingml` and measured through `ooxml-fonts` (lane P3c; `ooxml-drawingml` and `ooxml-scene` share a layer, so the lowering sits above both) -- and the pieces a page painter calls directly (lane P3d): fills, outlines and effects at the page's dpi, an element's place on its page (`ShapeFrame`), Word's drawn arrowheads, a geometry as path data with its ends and cuts, symbol faces drawn as Unicode; the scene's typed SVG writer with stable ids and exact numbers; outline text.
   - Must not: re-parse SVG.
 - **`ooxml-raster`** (lane P3d; beside `ooxml-render`, layer 2)
   - Owns: PNG -- the typed writer's SVG drawn by resvg and tiny-skia in process, with a font database built once from the files, folders and system fonts resvg-py is handed (`FontSet`) and shared by every drawing after.

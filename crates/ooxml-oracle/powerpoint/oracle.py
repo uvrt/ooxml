@@ -21,6 +21,13 @@ force-quits PowerPoint.  This is the one driver, with Word's discipline (``word/
 * **Cached by content**: an export or a save is kept under the SHA-256 of its input (and
   script), so a measurement run again asks PowerPoint nothing.
 
+* **Visual questions are answered from the screen** (:meth:`Session.capture_window`): a deck
+  opened and shown by a script, its window captured by ScreenCaptureKit
+  (``capture/capture.swift``, built once per source) while ``caffeinate -d -i -u`` keeps the
+  display awake -- with the display asleep ScreenCaptureKit lists no display; a locked screen
+  with the display awake works (measured 2026-12-02).  A PDF answers geometry only where it
+  agrees with the screen.
+
 The export script is ``scripts/powerpoint_export_pdf.applescript`` (pptx2svg's, as of
 v2026.12.01).  Opt-in tests drive it; the tests of the lock run anywhere on macOS, PowerPoint or
 not (``tests/test_powerpoint_oracle_lock.py``).
@@ -30,9 +37,12 @@ from __future__ import annotations
 
 import contextlib
 import hashlib
+import json
 import os
+import shutil
 import signal
 import subprocess
+import tempfile
 import threading
 import time
 from dataclasses import dataclass
@@ -46,6 +56,8 @@ except ImportError:  # Windows: there is no PowerPoint oracle there (it drives P
 
 POWERPOINT_APP = Path("/Applications/Microsoft PowerPoint.app")
 EXPORT_SCRIPT = Path(__file__).resolve().parent / "scripts" / "powerpoint_export_pdf.applescript"
+#: The ScreenCaptureKit window capture's source (:meth:`Session.capture_window`).
+CAPTURE_SOURCE = Path(__file__).resolve().parent / "capture" / "capture.swift"
 GROUP_CONTAINER = Path.home() / "Library" / "Group Containers" / "UBF8T346G9.Office"
 #: The machine-wide PowerPoint lock.
 LOCK = GROUP_CONTAINER / "powerpoint-oracle.lock"
@@ -134,6 +146,20 @@ class Outcome:
         return self.ok
 
 
+def capture_tool() -> Path:
+    """The capture tool built from :data:`CAPTURE_SOURCE` by ``swiftc``, kept in
+    :data:`ORACLE_DIR` under the source's SHA-256 (built once per source)."""
+    source = CAPTURE_SOURCE.read_bytes()
+    tool = ORACLE_DIR / f"capture-{hashlib.sha256(source).hexdigest()[:16]}"
+    if not tool.exists():
+        ORACLE_DIR.mkdir(parents=True, exist_ok=True)
+        building = tool.with_suffix(".building")
+        subprocess.run(["swiftc", "-O", str(CAPTURE_SOURCE), "-o", str(building)], check=True,
+                       capture_output=True, timeout=600)
+        os.replace(building, tool)
+    return tool
+
+
 def available() -> bool:
     return fcntl is not None and POWERPOINT_APP.exists() and EXPORT_SCRIPT.exists()
 
@@ -213,6 +239,56 @@ class Session:
         digest = hashlib.sha256((data or b"") + script.encode() + "\0".join(args).encode()).hexdigest()[:16]
         return self._run(["-e", script], data, f"{name}-{digest}-{tag}{suffix}", name, digest, timeout,
                          extra=list(args))
+
+    def capture_window(self, script: str, data: bytes | None, *, name: str, args: list[str] = (),
+                       timeout: int = 200) -> Outcome:
+        """The deck ``data`` opened and shown by ``script`` -- an AppleScript run with ``(input
+        deck, output file, *args)`` that leaves the deck open and writes its document window's
+        bounds in points, ``left|top|width|height``, to the output file -- and that window
+        captured on screen: a PNG of the bounds' size times the display's pointPixelScale.
+
+        Cached by content (the deck, the script, ``args`` and the capture tool's source): a
+        capture asked again is the kept PNG; one not kept opens the deck again, whatever any
+        earlier run of the script answered.  ``caffeinate -d -i -u`` runs for the whole of it."""
+        tool = capture_tool()
+        key = (data or b"") + script.encode() + "\0".join(args).encode() + CAPTURE_SOURCE.read_bytes()
+        digest = hashlib.sha256(key).hexdigest()[:16]
+        kept = ORACLE_DIR / f"{name}-{digest}-window.png"
+        if kept.exists():
+            os.utime(kept)
+            return Outcome(True, "done", kept)
+        bounds = f"{name}-{digest}-bounds.txt"
+        (ORACLE_DIR / bounds).unlink(missing_ok=True)
+        start = time.monotonic()
+        awake = subprocess.Popen(["caffeinate", "-d", "-i", "-u"])
+        try:
+            shown = self._run(["-e", script], data, bounds, name, digest, timeout, extra=list(args))
+            if not shown:
+                return shown
+            try:
+                width, height = shown.path.read_text().strip().split("|")[2:4]
+            except ValueError:
+                return Outcome(False, "error", None, f"no window bounds: {shown.path.read_text()!r}")
+            with tempfile.TemporaryDirectory(prefix="ppt-capture-") as shots:
+                prefix = Path(shots) / "window"
+                try:
+                    taken = subprocess.run([str(tool), str(prefix), width, height], capture_output=True,
+                                           text=True, timeout=90)
+                except subprocess.TimeoutExpired:
+                    return Outcome(False, "error", None, "the capture did not return within 90 s")
+                staged = f"{PREFIX}{name}-{digest}-in"
+                found = [json.loads(line[len("RESULT "):]) for line in taken.stdout.splitlines()
+                         if line.startswith("RESULT ")]
+                ours = [w for w in found if w.get("ok") and staged in w.get("title", "")]
+                if len(ours) != 1:
+                    return Outcome(False, "error", None,
+                                   f"expected one window titled {staged}, found {found}: "
+                                   f"{taken.stdout[-1000:]}{taken.stderr[-500:]}")
+                shutil.move(ours[0]["path"], kept)
+        finally:
+            awake.kill()
+            awake.wait()
+        return Outcome(True, "done", kept, "", time.monotonic() - start)
 
     def _run(self, command: list[str], data: bytes | None, answer: str, name: str, digest: str,
              timeout: int, extra: list[str] = ()) -> Outcome:

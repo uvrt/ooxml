@@ -1,7 +1,7 @@
 [package]
 name = "ooxml-text"
 version = "0.1.0"
-description = "The shared text engine: Word's advances in 1/4096 pt, break opportunities, one break loop with Word's compatibility rules as data, hyphenation, measures memoised by content"
+description = "The shared text engine: Word's advances in 1/4096 pt, break opportunities, one line-filling loop with Word's compatibility and DrawingML's rule sets as data, hyphenation, measures memoised by content"
 edition.workspace = true
 license.workspace = true
 repository.workspace = true

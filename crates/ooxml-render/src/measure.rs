@@ -1,14 +1,16 @@
-//! Owns: the text measure the painter lays text out with -- a port ([`TextMeasurer`]) and
-//! its default ([`TableMeasurer`]: ooxml-common's `text.measure.DefaultTextMeasurer`), which
+//! Owns: the default text measure text is laid out with ([`TableMeasurer`], adapting the
+//! fonts layer to the text engine's [`DrawingMeasure`] port: ooxml-common's
+//! `text.measure.DefaultTextMeasurer`), which
 //! measures from the Office tables `ooxml-fonts` holds, East Asian characters from the
 //! run's East Asian face, kerned from the table the application's [`KerningSource`] names.
 //!
 //! Must not: read a font file, or break lines (the text layout does).
 
 use ooxml_fonts::{office_metrics_for, KerningSource, OfficeFace};
+use ooxml_text::script::is_cjk;
+use ooxml_text::{DrawingMeasure, Faces};
 
-/// Pixels per point.
-pub const PX_PER_PT: f64 = 96.0 / 72.0;
+use ooxml_drawingml::units::PX_PER_PT;
 /// A face's line box, in ems, whatever the face (`DEFAULT_LINE_HEIGHT_RATIO`).
 pub const DEFAULT_LINE_HEIGHT_RATIO: f64 = 1.2;
 /// The first baseline's depth, in ems, with no measured face.
@@ -17,37 +19,6 @@ const BOLD_FACTOR: f64 = 1.05;
 const EAST_ASIAN_SYNTHETIC_BOLD_PT: f64 = 0.125;
 const EAST_ASIAN_SYNTHETIC_BOLD_FROM_PT: f64 = 16.0;
 const NARROW_CHARS: &str = " !,.:;ijl1|'()[]{}";
-
-/// Whether a character is in the East Asian ranges that are full width and break between
-/// any two characters.
-pub fn is_cjk(ch: char) -> bool {
-    let c = u32::from(ch);
-    (0x3000..=0x9FFF).contains(&c)
-        || (0xF900..=0xFAFF).contains(&c)
-        || (0xFF01..=0xFF60).contains(&c)
-        || (0x20000..=0x2A6DF).contains(&c)
-}
-
-/// A run's faces as the measure asks for them.
-#[derive(Debug, Clone, Copy, Default, PartialEq)]
-pub struct Faces<'a> {
-    /// The Latin face.
-    pub latin: Option<&'a str>,
-    /// The East Asian face.
-    pub east_asian: Option<&'a str>,
-}
-
-/// What the painter asks of a text measure.
-pub trait TextMeasurer: Send + Sync {
-    /// The width of `text` at `size_pt`, px.
-    fn width(&self, text: &str, size_pt: f64, bold: bool, faces: Faces<'_>) -> f64;
-    /// What kerning takes off the join of `left`'s last character and `right`'s first, px.
-    fn kern_between(&self, left: &str, right: &str, size_pt: f64, bold: bool, faces: Faces<'_>) -> f64;
-    /// The line box, in ems.
-    fn line_height_ratio(&self, faces: Faces<'_>) -> f64;
-    /// The first baseline's depth below the line box's top, in ems.
-    fn ascender_ratio(&self, faces: Faces<'_>) -> f64;
-}
 
 /// The measure from the Office tables, kerning from the table `kerning` names.
 #[derive(Debug, Clone, Copy)]
@@ -97,7 +68,7 @@ fn heuristic(ch: char) -> f64 {
     }
 }
 
-impl TextMeasurer for TableMeasurer {
+impl DrawingMeasure for TableMeasurer {
     fn width(&self, text: &str, size_pt: f64, bold: bool, faces: Faces<'_>) -> f64 {
         let base = size_pt * PX_PER_PT;
         let latin = metrics(faces.latin);

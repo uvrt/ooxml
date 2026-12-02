@@ -16,24 +16,30 @@
 //! Also owns DrawingML's table measure ([`table`]): a string's width from a face's measured
 //! advance table and kern pairs, read through its own port ([`MeasuredFace`]).
 //!
-//! Not here yet: DrawingML's line breaking (grid rounding, PowerPoint's breaks): it comes
-//! with the slides phase (P3/P5), as a second rule set of the same loop.
+//! The one line-filling loop ([`fill`]) runs under two rule sets: Word's compatibility rules
+//! in exact units ([`breaks`]) and DrawingML's in pixels ([`drawing`]), over shared classes
+//! of characters ([`script`]).
 #![forbid(unsafe_code)]
 
 mod auto;
 pub mod breaks;
+pub mod drawing;
 mod error;
+pub mod fill;
 pub mod geometry;
 pub mod glyphs;
 pub mod hyphenate;
 pub mod input;
 pub mod measure;
 pub mod pieces;
+pub mod script;
 pub mod table;
 pub mod units;
 
-pub use breaks::{break_from, break_line, break_pieces, Line};
+pub use breaks::{break_from, break_line, break_pieces, Line, WordLines};
+pub use drawing::{wrap, DrawRun, DrawSegment, DrawingMeasure, Faces};
 pub use error::TextError;
+pub use fill::{fill_line, LineRules, Placement};
 pub use geometry::{next_tab, Geometry, TabAlign, WordRules};
 pub use glyphs::{Advance, Glyphs, ScriptMetrics};
 pub use input::{
