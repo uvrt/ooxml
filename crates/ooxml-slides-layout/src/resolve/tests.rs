@@ -8,11 +8,17 @@ use ooxml_opc::{Limits, Package};
 const NOTES_DECK: &[u8] = include_bytes!(
     "../../../ooxml-oracle/frozen/pptx-agent/streams/inputs/ea2c5453e264914b79f4286ed5bd13b1e8426687424b16ff42f75b438b19b03f.pptx"
 );
+/// pptx2svg's frozen sample: slide 1 a title and a subtitle (idx 1) on layout 1.
+const SAMPLE: &[u8] = include_bytes!("../../../ooxml-oracle/frozen/pptx2svg/decks/vrt/sample.pptx");
 const FIXTURE: &[u8] = include_bytes!("../../../ooxml-slides/tests/fixtures/authoring-integration.pptx");
 
 fn deck(bytes: &[u8], edit: Option<(&str, &str, &str)>) -> Deck {
+    edited(bytes, &edit.into_iter().collect::<Vec<_>>())
+}
+
+fn edited(bytes: &[u8], edits: &[(&str, &str, &str)]) -> Deck {
     let mut package = Package::open(Arc::from(bytes), &Limits::default()).unwrap();
-    if let Some((part, old, new)) = edit {
+    for &(part, old, new) in edits {
         let text = String::from_utf8(package.read(part).unwrap().unwrap().to_vec()).unwrap();
         assert!(text.contains(old), "{old}");
         package = package.with_bytes(part, Arc::from(text.replacen(old, new, 1).into_bytes()));
@@ -94,4 +100,48 @@ fn a_notes_body_walks_the_notes_master_and_its_notes_style() {
     assert_eq!(run.sources.size.unwrap().source_name(), "master notesStyle lvl1");
     assert_eq!(run.sources.lang, Some(Source::Run));
     assert!(run.properties.colour.is_some());
+}
+
+#[test]
+fn an_unmatched_placeholder_takes_its_text_from_the_master_placeholder_of_its_type_not_its_frame() {
+    // measured: orphan-placeholder-text-2026-12-02 (observations/resolver-gaps-orphan.json)
+    let deck = edited(
+        SAMPLE,
+        &[
+            ("ppt/slides/slide1.xml", r#"<p:ph type="subTitle" idx="1"/>"#, r#"<p:ph type="subTitle" idx="4294967295"/>"#),
+            (
+                "ppt/slideMasters/slideMaster1.xml",
+                r#"<a:lstStyle/><a:p><a:pPr lvl="0"/>"#,
+                r#"<a:lstStyle><a:lvl1pPr><a:defRPr><a:solidFill><a:srgbClr val="FF0000"/></a:solidFill></a:defRPr></a:lvl1pPr></a:lstStyle><a:p><a:pPr lvl="0"/>"#,
+            ),
+        ],
+    );
+    let entry = &deck.slides()[0];
+    let subtitle = resolve_shape(&deck, &entry.part, &[1]).unwrap().unwrap();
+    assert!(subtitle.chain.layout.is_none() && subtitle.chain.master.is_none());
+    assert_eq!(subtitle.transform.extent_width, 0.0);
+    let run = first_run(&subtitle);
+    assert_eq!(run.properties.colour.as_ref().unwrap().hex.to_uppercase(), "#FF0000");
+    assert_eq!(run.sources.colour, Some(Source::Layer(TextLayer::Master, 0)));
+}
+
+#[test]
+fn a_placeholder_without_a_style_takes_its_layout_placeholder_s() {
+    // measured: placeholder-style-inherited-2026-12-02 (observations/resolver-gaps-fills.json)
+    let plain = deck(SAMPLE, None);
+    let entry = &plain.slides()[0];
+    let fill = |deck: &Deck| match resolve_shape(deck, &entry.part, &[1]).unwrap().unwrap().kind {
+        Kind::Shape(look) => look.fill,
+        _ => None,
+    };
+    assert!(fill(&plain).is_none());
+    let styled = deck(
+        SAMPLE,
+        Some((
+            "ppt/slideLayouts/slideLayout1.xml",
+            r#"<p:ph type="subTitle" idx="1"/></p:nvPr></p:nvSpPr><p:spPr>"#,
+            r#"<p:ph type="subTitle" idx="1"/></p:nvPr></p:nvSpPr><p:style><a:lnRef idx="0"><a:schemeClr val="accent1"/></a:lnRef><a:fillRef idx="1"><a:schemeClr val="accent2"/></a:fillRef><a:effectRef idx="0"><a:schemeClr val="accent1"/></a:effectRef><a:fontRef idx="minor"><a:schemeClr val="lt1"/></a:fontRef></p:style><p:spPr>"#,
+        )),
+    );
+    assert!(fill(&styled).is_some());
 }
