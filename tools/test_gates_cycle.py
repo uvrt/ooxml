@@ -5,6 +5,7 @@ Standard library only; ci.yml's plan job runs them (`python3 -m unittest discove
 from __future__ import annotations
 
 import argparse
+import io
 import json
 import subprocess
 import sys
@@ -25,10 +26,10 @@ class Fake:
     """git and gh: a clean branch level with its remote, runs that show once dispatched."""
 
     def __init__(self, *, status: str = "", behind: int = 0, ahead: int = 0, upstream: bool = True,
-                 conclusion: str = "failure", records: bool = True, staged: str = "crates/ooxml-oracle/goldens/x") -> None:
+                 conclusion: str = "failure", confirmed: str = "success", records: bool = True, staged: str = "crates/ooxml-oracle/goldens/x") -> None:
         self.calls: list[list[str]] = []
         self.status, self.behind, self.ahead, self.upstream = status, behind, ahead, upstream
-        self.conclusion, self.records, self.staged = conclusion, records, staged
+        self.conclusion, self.confirmed, self.records, self.staged = conclusion, confirmed, records, staged
         self.runs: list[dict] = []
         self.head = SHA
 
@@ -64,7 +65,8 @@ class Fake:
             return json.dumps([older, *({k: r[k] for k in ("databaseId", "displayTitle", "createdAt")}
                                         for r in reversed(self.runs))])
         if line.startswith("gh run view"):
-            return json.dumps({"status": "completed", "conclusion": self.conclusion})
+            recording = command[3] == "100"     # the first dispatch is the recording one
+            return json.dumps({"status": "completed", "conclusion": self.conclusion if recording else self.confirmed})
         if line.startswith("gh run download"):
             if not self.records:
                 raise subprocess.CalledProcessError(1, command, stderr="no valid artifacts found to download")
@@ -85,7 +87,7 @@ class Fake:
 
 
 def args(**more) -> argparse.Namespace:
-    return argparse.Namespace(**{"source": "rule 1: the new answer", "gates": "fixtures,corpus,reads,seeds",
+    return argparse.Namespace(**{"source": "rule 1: the new answer", "gates": "fixtures,corpus,reads,seeds,bench",
                                  "modes": "all", "fixtures": "all", "tools": "", "timeout": 60,
                                  "trailer": ["Co-Authored-By: X <x@y>"], **more})
 
@@ -110,15 +112,39 @@ class CycleTest(unittest.TestCase):
         self.assertEqual(code, 0, out)
         self.assertEqual([r["fields"] for r in fake.runs], [
             {"ref": SHA, "gates": "fixtures,corpus,reads", "record": "true", "modes": "all", "fixtures": "all"},
-            {"ref": NEW, "gates": "fixtures,corpus,reads,seeds", "record": "false", "modes": "all",
+            {"ref": NEW, "gates": "fixtures,corpus,reads,seeds,bench", "record": "false", "modes": "all",
              "fixtures": "all"}])
-        self.assertEqual(out[-2:], [f"recording run: 100 ({SHA})", f"confirming run: 101 ({NEW})"])
+        self.assertEqual(out[-2:], [f"recording run: 100 ({SHA})", f"confirming run: 101 ({NEW}) success"])
+        self.assertIn(["gh", "run", "view", "101", "--repo", gates_cycle.REPO, "--json", "status,conclusion"],
+                      fake.calls)
         self.assertEqual(self.blessed.call_args.args[1], "rule 1: the new answer")
         commit = next(c for c in fake.calls if c[:2] == ["git", "commit"])
         self.assertIn("--trailer", commit)
         self.assertIn("Goldens blessed from gates run 100", commit[commit.index("-m") + 1])
         self.assertIn(["git", "add", "--", *gates_cycle.BLESSED], fake.calls)
         self.assertFalse([c for c in fake.calls if "--force" in c or "-f" in c and c[:2] == ["git", "push"]])
+
+    def test_a_failed_full_gate_after_a_bless_fails_the_cycle(self) -> None:
+        fake = Fake(confirmed="failure")
+        code, out = self.cycle(fake)
+        self.assertEqual(code, 1)
+        self.assertEqual(out[-1], f"confirming run: 101 ({NEW}) failure")
+        self.assertIn("confirming: waiting for run 101 (timeout 60 s)", out)
+        self.assertIn("confirming: run 101 ended failure", out)
+
+    def test_the_full_gate_after_a_bless_has_the_timeout(self) -> None:
+        fake = Fake()
+        recorded = fake.__call__
+
+        def running(command: list[str]) -> str:
+            if command[:3] == ["gh", "run", "view"] and command[3] != "100":
+                return json.dumps({"status": "in_progress", "conclusion": None})
+            return recorded(command)
+        out: list[str] = []
+        with at(fake), mock.patch.object(gates_cycle.gates_goldens, "bless", return_value=(0, [])), \
+                self.assertRaisesRegex(TimeoutError, "run 101 still in_progress after 60 s"):
+            gates_cycle.cycle(args(), run=running, print_=out.append, sleep=lambda s: None)
+        self.assertIn(f"confirming: run 101 on {NEW} (https://github.com/{gates_cycle.REPO}/actions/runs/101)", out)
 
     def test_a_scoped_cycle_passes_its_tools(self) -> None:
         fake = Fake()
@@ -137,15 +163,73 @@ class CycleTest(unittest.TestCase):
         self.assertEqual((code, fake.runs), (1, []))
         self.assertIn("no gate that records", out[0])
 
-    def test_a_recording_with_nothing_changed_is_the_gate(self) -> None:
+    def test_a_recording_with_nothing_changed_is_confirmed_by_the_full_gate(self) -> None:
         fake = Fake(conclusion="success", records=False)
         code, out = self.cycle(fake)
-        self.assertEqual(code, 0)
+        self.assertEqual(code, 0, out)
+        # the confirming run is the full gate on the same sha: every gate, seeds and bench included
+        self.assertEqual([r["fields"] for r in fake.runs], [
+            {"ref": SHA, "gates": "fixtures,corpus,reads", "record": "true", "modes": "all", "fixtures": "all"},
+            {"ref": SHA, "gates": "fixtures,corpus,reads,seeds,bench", "record": "false", "modes": "all",
+             "fixtures": "all"}])
+        self.assertTrue(any("nothing to bless" in line for line in out))
+        self.assertEqual(out[-2:], [f"recording run: 100 ({SHA})", f"confirming run: 101 ({SHA}) success"])
+        # it was waited for, and nothing was committed or pushed
+        self.assertIn(["gh", "run", "view", "101", "--repo", gates_cycle.REPO, "--json", "status,conclusion"],
+                      fake.calls)
+        self.assertFalse([c for c in fake.calls if c[:2] in (["git", "commit"], ["git", "push"])])
+
+    def test_a_failed_full_gate_after_no_change_fails_the_cycle(self) -> None:
+        fake = Fake(conclusion="success", confirmed="failure", records=False)
+        code, out = self.cycle(fake)
+        self.assertEqual(code, 1)
+        self.assertEqual(out[-1], f"confirming run: 101 ({SHA}) failure")
+
+    def test_a_failed_recording_without_records_confirms_nothing(self) -> None:
+        fake = Fake(conclusion="failure", records=False)
+        code, out = self.cycle(fake)
+        self.assertEqual(code, 1)
         self.assertEqual(len(fake.runs), 1)
         self.assertIn("nothing to bless", out[-1])
-        # a failed recording without records is a failure, not a bless
-        code, _ = self.cycle(Fake(conclusion="failure", records=False))
-        self.assertEqual(code, 1)
+
+    def test_the_full_gate_after_no_change_has_the_timeout(self) -> None:
+        fake = Fake(conclusion="success", records=False)
+        recorded = fake.__call__
+
+        def running(command: list[str]) -> str:
+            if command[:3] == ["gh", "run", "view"] and command[3] != "100":
+                fake.calls.append(command)
+                return json.dumps({"status": "in_progress", "conclusion": None})
+            return recorded(command)
+        out: list[str] = []
+        with at(fake), self.assertRaisesRegex(TimeoutError, "run 101 still in_progress after 60 s"):
+            gates_cycle.cycle(args(), run=running, print_=out.append, sleep=lambda s: None)
+        # the run ids were printed before the wait
+        self.assertIn("confirming: run 101", "\n".join(out))
+
+    def test_each_progress_line_is_flushed_as_printed(self) -> None:
+        class Stream(io.StringIO):
+            """Notes what was written by each flush."""
+
+            def __init__(self) -> None:
+                super().__init__()
+                self.flushed: list[str] = []
+
+            def flush(self) -> None:
+                self.flushed.append(self.getvalue())
+                super().flush()
+        stream = Stream()
+        fake = Fake(conclusion="success", records=False)
+        with at(fake), mock.patch.object(sys, "stdout", stream):
+            gates_cycle.cycle(args(), run=fake, sleep=lambda s: None)
+        lines = stream.getvalue().splitlines()
+        # every line is out by a flush of its own, the run ids before their waits
+        self.assertEqual([f.splitlines()[-1] for f in stream.flushed if f], lines)
+        for kind, run_id in (("recording", 100), ("confirming", 101)):
+            found = lines.index(f"{kind}: run {run_id} on {SHA} (https://github.com/{gates_cycle.REPO}/actions/runs/{run_id})")
+            self.assertEqual(lines[found + 1], f"{kind}: waiting for run {run_id} (timeout 60 s)")
+            self.assertIn(f"{kind}: dispatching gates", lines[found - 1])
+            self.assertEqual(lines[found + 2], f"{kind}: run {run_id} ended success")
 
     def test_a_refused_bless_commits_nothing(self) -> None:
         fake = Fake()

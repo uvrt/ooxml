@@ -10,11 +10,17 @@ dispatch a confirming gate on the commit of the bless.  ``cycle --source "<reaso
 3. blesses the cases whose answers changed (a gate on goldens records only those), with
    ``--source`` as the source of every answer whose record has none;
 4. commits the bless (the goldens and the case lists, with ``--trailer`` lines) and pushes it;
-5. dispatches the confirming gate on the new full sha and prints both run ids.
+5. dispatches the confirming gate on the new full sha, waits for it (``--timeout``), prints
+   both run ids and fails when that gate fails.
 
-A recording that changed nothing stops after step 2: that run is the passing gate.  The
-gates, modes, fixtures and tools are the dispatch's (gates.yml); the recording runs the gates
-that record (RECORDING), the confirming gate all of ``--gates``.
+A recording that changed nothing is not the passing gate: it ran only the gates that record.
+So the cycle dispatches the confirming gate on the same full sha and waits for it as in step 5.
+Whichever path it takes, the cycle ends by reporting the full gate's result on the final full
+sha, and its exit code is that result.  The gates, modes, fixtures and tools
+are the dispatch's (gates.yml); the recording runs the gates that record (RECORDING), the
+confirming gate all of ``--gates`` (by default every gate gates.yml runs by default, seeds and
+bench included).  Each progress line is flushed as it is printed, so a redirected log shows the
+run ids while the runs go.
 
 Standard library only; ``gh`` and ``git`` do the work.
 """
@@ -42,6 +48,12 @@ BLESSED = ("crates/ooxml-oracle/goldens", "crates/ooxml-oracle/cases")
 UNFINISHED = ("cancelled", "timed_out", "startup_failure", "stale")
 
 Run = Callable[[list[str]], str]
+
+
+def say(line: str) -> None:
+    """Prints a progress line now, also when the output is redirected (a log shows the run ids
+    while the cycle waits)."""
+    print(line, flush=True)
 
 
 def shell(command: list[str]) -> str:
@@ -139,10 +151,23 @@ def commit_bless(run: Run, run_id: int, source: str, trailers: list[str]) -> str
     return run(["git", "rev-parse", "HEAD"]).strip()
 
 
-def cycle(args, run: Run = shell, print_=print, sleep: Callable[[float], None] = time.sleep,
+def dispatch_and_wait(run: Run, sha: str, inputs: dict[str, str], name: str, timeout: float, print_,
+                      sleep: Callable[[float], None]) -> tuple[int, str]:
+    """Dispatches the ``name`` gate on ``sha``, waits for it and prints each step; its run id
+    and conclusion."""
+    print_(f"{name}: dispatching gates {inputs['gates']} on {sha}")
+    run_id = dispatch(run, sha, inputs, sleep=sleep)
+    print_(f"{name}: run {run_id} on {sha} (https://github.com/{REPO}/actions/runs/{run_id})")
+    print_(f"{name}: waiting for run {run_id} (timeout {timeout:.0f} s)")
+    conclusion = wait(run, run_id, timeout, sleep=sleep)
+    print_(f"{name}: run {run_id} ended {conclusion}")
+    return run_id, conclusion
+
+
+def cycle(args, run: Run = shell, print_=say, sleep: Callable[[float], None] = time.sleep,
           default_per_tool: Callable[[str], int] = lambda gate: 0) -> int:
-    """The command (module docstring); 0 once the confirming gate is dispatched, or the
-    recording run changed nothing."""
+    """The command (module docstring); 0 once the confirming gate (the full gate on the final
+    full sha) passed, after a bless or after a recording that changed nothing."""
     refused = refusal(run)
     if refused:
         print_(f"refused: {refused}")
@@ -154,16 +179,21 @@ def cycle(args, run: Run = shell, print_=print, sleep: Callable[[float], None] =
         print_(f"refused: --gates {args.gates} has no gate that records ({', '.join(RECORDING)})")
         return 1
     common = {"modes": args.modes, "fixtures": args.fixtures, **({"tools": args.tools} if args.tools else {})}
-    first = dispatch(run, sha, {"gates": ",".join(recording), "record": "true", **common}, sleep=sleep)
-    print_(f"recording: run {first} on {sha}")
-    conclusion = wait(run, first, args.timeout, sleep=sleep)
+    confirming = {"gates": ",".join(gates), "record": "false", **common}
+    first, conclusion = dispatch_and_wait(run, sha, {"gates": ",".join(recording), "record": "true", **common},
+                                          "recording", args.timeout, print_, sleep)
     if conclusion in UNFINISHED:
         print_(f"refused: the recording run {first} ended {conclusion}")
         return 1
     with tempfile.TemporaryDirectory() as tmp:
         if not download_records(run, first, Path(tmp)):
             print_(f"the recording run {first} ({conclusion}) recorded no changed answer: nothing to bless")
-            return 0 if conclusion == "success" else 1
+            if conclusion != "success":
+                return 1
+            second, confirmed = dispatch_and_wait(run, sha, confirming, "confirming", args.timeout, print_, sleep)
+            print_(f"recording run: {first} ({sha})")
+            print_(f"confirming run: {second} ({sha}) {confirmed}")
+            return 0 if confirmed == "success" else 1
         code, lines = gates_goldens.bless(Path(tmp), args.source, f"https://github.com/{REPO}/actions/runs/{first}",
                                           default_per_tool=default_per_tool)
     for line in lines:
@@ -175,7 +205,7 @@ def cycle(args, run: Run = shell, print_=print, sleep: Callable[[float], None] =
     if new is None:
         print_(f"the bless of run {first} changed no file: nothing to confirm")
         return 0
-    second = dispatch(run, new, {"gates": ",".join(gates), "record": "false", **common}, sleep=sleep)
+    second, confirmed = dispatch_and_wait(run, new, confirming, "confirming", args.timeout, print_, sleep)
     print_(f"recording run: {first} ({sha})")
-    print_(f"confirming run: {second} ({new})")
-    return 0
+    print_(f"confirming run: {second} ({new}) {confirmed}")
+    return 0 if confirmed == "success" else 1
