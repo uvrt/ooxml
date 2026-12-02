@@ -1052,3 +1052,8 @@ The user's answers to §14's questions (2026-11-16):
     usvg tree conversion could not promise. The SVG stays the output in its own right (section 8);
     PNG is an extra step after it. *Revisit* when a usvg release with public tree constructors is
     the one resvg-py ships too: then the scene can go to usvg's tree directly.
+12. **pptx-agent's Python `Document` API is gone (2026-12-01).** The team uses the tools only; Phase 4 deletes the
+    Python implementation when the shim lands (S1), the frozen reference keeping it as the oracle. Where 0.1's answers
+    name that API (`Document.open`, `Document.new`), the tools' answers do not: such a difference is the known
+    difference `python-document-api-removed-2026-12-01`, until the tool's own words replace it (a deck template's
+    warning: T5).

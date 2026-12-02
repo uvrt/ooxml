@@ -1,0 +1,16 @@
+# Known differences between pptx-agent 0.1.27 (the frozen reference) and the Rust host on the
+# frozen pptx-agent streams (frozen_streams.py replay), in the host goldens' format
+# (crates/ooxml-oracle/host/known-differences.toml's notes): each entry names its stream, case,
+# tool and the answer's fields it admits, with an allowed rule or decision and its cause.
+
+# python-document-api-removed-2026-12-01: open_document of a .potx. 0.1 warned that the file is a
+# template in words that name its Python API (Document.open, Document.new), which is gone; the host
+# says nothing yet. T5 adds a template warning worded for the tools (phase4-status).
+[[difference]]
+decision = "python-document-api-removed-2026-12-01"
+stream = "tests/test_tools"
+case = "test_tools::test_new_document_and_session_tools#1"
+tool = "open_document"
+at = 4
+fields = ["result.warnings", "result.warnings[0]"]
+cause = "Phase 4 S1 (#495): pptx-agent's Python Document API is gone, and 0.1's template warning names Document.open and Document.new; the host gives no template warning until T5 words one for the tools"
