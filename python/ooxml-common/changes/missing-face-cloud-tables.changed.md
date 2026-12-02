@@ -1,1 +1,0 @@
-`ooxml_common.text.metrics` and `kerning` carry measured tables for 115 open faces Office downloads from its cloud catalog (SIL Open Font License or Ubuntu Font Licence; decision missing-face-calibri-2026-12-02). No substitution row reaches them, so pptx2svg draws and measures as before; a caller of `own_metrics` gets their own widths.

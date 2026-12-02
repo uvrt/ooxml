@@ -201,7 +201,13 @@ impl OfficeFace {
 
 fn faces() -> &'static HashMap<String, OfficeFace> {
     static FACES: OnceLock<HashMap<String, OfficeFace>> = OnceLock::new();
-    FACES.get_or_init(|| parse(include_str!("../data/office-faces.tsv")))
+    FACES.get_or_init(|| {
+        let mut faces = parse(include_str!("../data/office-faces.tsv"));
+        // the open faces Office downloads from its cloud catalog, measured by
+        // extract_font_metrics.py from the files it downloads (missing-face-calibri-2026-12-02)
+        faces.extend(parse(include_str!("../data/cloud-faces.tsv")));
+        faces
+    })
 }
 
 fn parse(text: &str) -> HashMap<String, OfficeFace> {

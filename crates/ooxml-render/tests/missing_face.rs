@@ -41,7 +41,7 @@ fn powerpoint_measures_a_missing_family_as_calibri() {
 fn powerpoint_measures_an_open_cloud_face_with_its_own_table() {
     let measure = TableMeasurer::for_rules(&POWERPOINT);
     let calibri = width(&measure, "Calibri");
-    for cloud in ["DM Sans", "Poppins", "Ubuntu", "Montserrat"] {
+    for cloud in ["DM Sans", "Poppins", "Ubuntu", "Montserrat", "Roboto"] {
         assert_ne!(width(&measure, cloud), calibri, "{cloud}");
         let faces = Faces {
             latin: Some(cloud),

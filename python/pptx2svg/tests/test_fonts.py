@@ -327,19 +327,6 @@ MEASURED_ONLY = {
 }
 
 
-def _cloud_open() -> set[str]:
-    """The open faces Office downloads (``tools/extract_font_metrics.py``'s ``CLOUD_OPEN``,
-    read from the PowerPoint oracle's ``observations/cloud-fonts.json``): measured only, and
-    reached by no substitution row, so pptx2svg draws and measures them as before."""
-    import importlib.util
-
-    spec = importlib.util.spec_from_file_location(
-        "extract_font_metrics", ROOT / "tools" / "extract_font_metrics.py")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return set(module.CLOUD_OPEN)
-
-
 def test_measuring_and_drawing_diverge_only_where_it_is_declared():
     divergent = {
         substitution.office
@@ -350,7 +337,7 @@ def test_measuring_and_drawing_diverge_only_where_it_is_declared():
 
 
 def test_metrics_tables_exist_only_for_families_we_ship_or_deliberately_measure():
-    assert set(METRICS) == set(BUNDLED_FAMILIES) | MEASURED_ONLY | _cloud_open()
+    assert set(METRICS) == set(BUNDLED_FAMILIES) | MEASURED_ONLY
 
 
 def test_the_proportional_japanese_faces_are_measured_as_proportional():
