@@ -43,19 +43,47 @@ const LAST_SERIAL_1904: f64 = 2_957_003.0;
 
 /// `value` as Excel shows it through `code` (`General` when `None` or empty), in `locale`'s
 /// separators and date names; a date serial counted from 1904 where `date1904`. `None`
-/// where Excel shows `####` whatever the column's width.
+/// where Excel shows `####` whatever the column's width. Many values through one code:
+/// [`CellFormat`].
 #[must_use]
 pub fn cell_text(value: CellValue<'_>, code: Option<&str>, locale: &Locale, date1904: bool) -> Option<String> {
-    let code = code.filter(|c| !c.is_empty()).unwrap_or("General");
-    let all: Vec<Vec<Token>> = sections(code).iter().map(|s| tokens(s)).collect();
-    match value {
-        CellValue::Error(code) => Some(code.to_owned()),
-        CellValue::Text(text) => Some(text_through(text, &all)),
-        CellValue::Bool(b) => Some(text_through(if b { "TRUE" } else { "FALSE" }, &all)),
-        CellValue::Number(n) if !n.is_finite() => None,
-        CellValue::Number(n) => {
-            let (section, signed) = section_of(n, &all);
-            number_through(n, section, signed, code, locale, date1904)
+    CellFormat::new(code, locale).text(value, date1904)
+}
+
+/// A number format code read once for a locale: its sections' tokens and the date names
+/// it writes, to show many values through it.
+#[derive(Debug, Clone)]
+pub struct CellFormat {
+    sections: Vec<Vec<Token>>,
+    names: crate::DateNames,
+    locale: Locale,
+}
+
+impl CellFormat {
+    /// `code` (`General` when `None` or empty) for `locale`.
+    #[must_use]
+    pub fn new(code: Option<&str>, locale: &Locale) -> CellFormat {
+        let code = code.filter(|c| !c.is_empty()).unwrap_or("General");
+        CellFormat {
+            sections: sections(code).iter().map(|s| tokens(s)).collect(),
+            names: code_names(code, locale),
+            locale: locale.clone(),
+        }
+    }
+
+    /// `value` as Excel shows it through this code ([`cell_text`]).
+    #[must_use]
+    pub fn text(&self, value: CellValue<'_>, date1904: bool) -> Option<String> {
+        let all = &self.sections;
+        match value {
+            CellValue::Error(code) => Some(code.to_owned()),
+            CellValue::Text(text) => Some(text_through(text, all)),
+            CellValue::Bool(b) => Some(text_through(if b { "TRUE" } else { "FALSE" }, all)),
+            CellValue::Number(n) if !n.is_finite() => None,
+            CellValue::Number(n) => {
+                let (section, signed) = section_of(n, all);
+                number_through(n, section, signed, &self.names, &self.locale, date1904)
+            }
         }
     }
 }
@@ -156,13 +184,13 @@ fn number_through(
     value: f64,
     section: &[Token],
     signed: bool,
-    code: &str,
+    names: &crate::DateNames,
     locale: &Locale,
     date1904: bool,
 ) -> Option<String> {
     let is = |k: TokenKind| section.iter().any(|t| t.kind == k);
     if is(TokenKind::Date) || is(TokenKind::Time) || is(TokenKind::Elapsed) || is(TokenKind::AmPm) {
-        return moment(value, section, code, locale, date1904);
+        return moment(value, section, names, locale, date1904);
     }
     let sign = if signed && value < 0.0 { "-" } else { "" };
     if !is(TokenKind::Digit) {
@@ -913,7 +941,7 @@ fn time_part(low: &str, clock: &Clock, twelve: bool) -> Option<String> {
 
 /// What a date or time section writes, the serial rounded to its smallest unit; `None`
 /// for a negative serial or a date past 9999-12-31 (Excel shows `####`).
-fn moment(value: f64, section: &[Token], code: &str, locale: &Locale, date1904: bool) -> Option<String> {
+fn moment(value: f64, section: &[Token], names: &crate::DateNames, locale: &Locale, date1904: bool) -> Option<String> {
     let last = if date1904 { LAST_SERIAL_1904 } else { LAST_SERIAL_1900 };
     if value < 0.0 {
         return None;
@@ -939,7 +967,6 @@ fn moment(value: f64, section: &[Token], code: &str, locale: &Locale, date1904: 
         second: in_day % 60,
     };
     let twelve = section.iter().any(|t| t.kind == TokenKind::AmPm);
-    let names = code_names(code, locale);
     let day = excel_day(serial, date1904);
     let mut out = String::new();
     let mut after_point = false;
@@ -947,7 +974,7 @@ fn moment(value: f64, section: &[Token], code: &str, locale: &Locale, date1904: 
     for token in section {
         let low = token.text.to_lowercase();
         match token.kind {
-            TokenKind::Date => out.push_str(&date_part(&low, &day, &names)?),
+            TokenKind::Date => out.push_str(&date_part(&low, &day, names)?),
             TokenKind::Time => out.push_str(&time_part(&low, &clock, twelve)?),
             TokenKind::Elapsed => {
                 let total = match low.chars().next() {

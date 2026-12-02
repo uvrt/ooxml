@@ -206,7 +206,10 @@ mod tests {
     #[test]
     fn a_workbook_last_saved_by_a_current_excel_keeps_its_values() {
         assert_eq!(calculation(CURRENT, true, true).cache(), Cache::Saved); // excel_saved
-        assert_eq!(calculation(r#"<calcPr calcId="999999"/>"#, true, true).cache(), Cache::Saved); // excel_newer_engine
+        assert_eq!(
+            calculation(r#"<calcPr calcId="999999"/>"#, true, true).cache(),
+            Cache::Saved
+        ); // excel_newer_engine
     }
 
     #[test]
@@ -227,7 +230,10 @@ mod tests {
     #[test]
     fn a_workbook_not_last_saved_by_a_current_excel_is_recalculated_on_open() {
         let recalculated = Cache::Stale(StaleReason::RecalculatedOnOpen);
-        assert_eq!(calculation(r#"<calcPr calcId="124519"/>"#, true, true).cache(), recalculated); // older engine
+        assert_eq!(
+            calculation(r#"<calcPr calcId="124519"/>"#, true, true).cache(),
+            recalculated
+        ); // older engine
         assert_eq!(calculation("", true, true).cache(), recalculated); // no calcPr
         assert_eq!(calculation(r#"<calcPr/>"#, true, true).cache(), recalculated); // no calcId
         assert_eq!(calculation(CURRENT, false, true).cache(), recalculated); // no fileVersion

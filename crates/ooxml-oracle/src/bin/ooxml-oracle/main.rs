@@ -27,6 +27,7 @@ mod word_reads_bench;
 mod word_review_bench;
 mod xlsx_edits;
 mod xlsx_reads;
+mod xlsx_sources;
 
 /// A command's entry: its arguments after the command's name, and its exit code.
 enum Entry {
@@ -60,6 +61,7 @@ const COMMANDS: &[(&str, Entry)] = &[
     ("word-review-bench", Entry::Coded(word_review_bench::main)),
     ("xlsx-edits", Entry::Coded(xlsx_edits::main)),
     ("xlsx-reads", Entry::Coded(xlsx_reads::main)),
+    ("xlsx-sources", Entry::Coded(xlsx_sources::main)),
 ];
 
 fn main() -> ExitCode {

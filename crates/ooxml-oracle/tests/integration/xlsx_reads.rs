@@ -28,7 +28,11 @@ fn admit_recalculated(expected: &mut Value, actual: &Value) -> usize {
         return 0;
     };
     for (sheet, found) in sheets.iter_mut() {
-        let theirs = actual["cells"][sheet]["values"].as_array();
+        let theirs = actual
+            .get("cells")
+            .and_then(|c| c.get(sheet))
+            .and_then(|s| s.get("values"))
+            .and_then(Value::as_array);
         let Some(ours) = found.get_mut("values").and_then(Value::as_array_mut) else {
             continue;
         };
