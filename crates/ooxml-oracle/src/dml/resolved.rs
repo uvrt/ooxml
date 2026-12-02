@@ -6,7 +6,7 @@
 //! Must not: be used by any library; it is a test instrument.
 
 use super::model::{num, nums, onum, opt, ostr};
-use ooxml_colour::{ColourContext, ColourError, ResolvedColour, SourceColour};
+use ooxml_colour::{ColourContext, ColourError, ResolvedColour, SourceColour, UnroundedColour};
 use ooxml_drawingml::resolve::{self, Resolved, ResolvedEffects, ResolvedOutline};
 use ooxml_drawingml::source::{EffectList, Fill, FormatScheme, GradientKind, LineEnd, Outline, ShapeStyle};
 use serde_json::{json, Value as J};
@@ -21,7 +21,7 @@ pub fn colour(c: &ResolvedColour) -> J {
 }
 
 /// A colour choice resolved (`phClr` as `reference`).
-pub fn resolve_colour(context: &ColourContext, c: &SourceColour, reference: Option<ResolvedColour>) -> J {
+pub fn resolve_colour(context: &ColourContext, c: &SourceColour, reference: Option<UnroundedColour>) -> J {
     match resolve::colour(context, c, reference) {
         Ok(found) => opt(found.as_ref(), colour),
         Err(ColourError::Hex(_)) => error(),
@@ -94,17 +94,17 @@ fn or_error<T>(r: Result<Option<T>, ColourError>, f: impl Fn(&T) -> J) -> J {
 }
 
 /// A stated fill resolved.
-pub fn fill(context: &ColourContext, f: &Fill, reference: Option<ResolvedColour>) -> J {
+pub fn fill(context: &ColourContext, f: &Fill, reference: Option<UnroundedColour>) -> J {
     or_error(resolve::fill(context, f, reference, None), fill_json)
 }
 
 /// A stated outline resolved.
-pub fn outline(context: &ColourContext, o: &Outline, reference: Option<ResolvedColour>) -> J {
+pub fn outline(context: &ColourContext, o: &Outline, reference: Option<UnroundedColour>) -> J {
     or_error(resolve::outline(context, o, reference), outline_json)
 }
 
 /// A stated effect list resolved.
-pub fn effects(context: &ColourContext, e: &EffectList, reference: Option<ResolvedColour>) -> J {
+pub fn effects(context: &ColourContext, e: &EffectList, reference: Option<UnroundedColour>) -> J {
     or_error(resolve::effects(context, e, reference), effects_json)
 }
 
@@ -112,7 +112,7 @@ pub fn effects(context: &ColourContext, e: &EffectList, reference: Option<Resolv
 /// colour standing for `phClr`.
 pub fn style_refs(context: &ColourContext, style: &ShapeStyle, formats: &FormatScheme) -> J {
     let reference = |r: Option<&ooxml_drawingml::source::StyleRef>| match r.and_then(|r| r.colour.as_ref()) {
-        Some(c) => context.resolve(c).map_err(|_| ()),
+        Some(c) => context.resolve_unrounded(c).map_err(|_| ()),
         None => Ok(None),
     };
     let fill_ref = style.fill.as_ref().filter(|r| r.idx != 0).and_then(|r| {
