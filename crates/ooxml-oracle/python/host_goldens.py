@@ -157,7 +157,9 @@ ALLOWED_DECISIONS = frozenset({"structured-problems-2026-11-25", "optimistic-bat
                                "view-follows-word-2026-11-28", "original-clean-grid-2026-11-28",
                                "drawing-compare-2026-11-28", "python-document-api-removed-2026-12-01",
                                "workbook-sources-wait-for-x1-2026-12-02",
-                               "placeholder-first-idx-2026-12-02", "line-default-width-2026-12-02"})
+                               "placeholder-first-idx-2026-12-02", "line-default-width-2026-12-02",
+                               "columns-spacing-2026-12-02", "columns-balance-overflow-2026-12-02",
+                               "wordartvert-stacked-2026-12-02", "autonum-schemes-2026-12-02"})
 #: Repository folders whose files an input may name instead of a copy in host/inputs.
 REPOSITORY_INPUTS = (ORACLE / "fixtures", ORACLE / "corpus", ORACLE / "cases" / "inputs",
                      DOCX_AGENT / "tests" / "goldens")

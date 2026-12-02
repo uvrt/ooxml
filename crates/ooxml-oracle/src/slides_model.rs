@@ -444,7 +444,7 @@ impl Comparison {
     }
 }
 
-fn same(a: &J, b: &J) -> bool {
+pub(crate) fn same(a: &J, b: &J) -> bool {
     match (a, b) {
         (J::Number(x), J::Number(y)) => x.as_f64() == y.as_f64(),
         (J::Array(x), J::Array(y)) => x.len() == y.len() && x.iter().zip(y).all(|(a, b)| same(a, b)),
@@ -465,7 +465,7 @@ fn fold(path: &[String]) -> String {
         .join(".")
 }
 
-fn walk(py: &J, rs: &J, path: &mut Vec<String>, at: &str, out: &mut Vec<(String, String, J, J)>) {
+pub(crate) fn walk(py: &J, rs: &J, path: &mut Vec<String>, at: &str, out: &mut Vec<(String, String, J, J)>) {
     match (py, rs) {
         (J::Object(a), J::Object(b)) if a.get("@") == b.get("@") => {
             let keys: std::collections::BTreeSet<&String> = a.keys().chain(b.keys()).collect();
@@ -536,7 +536,7 @@ impl Known {
             .collect()
     }
 
-    fn admits(&self, difference: &(String, String, J, J)) -> bool {
+    pub(crate) fn admits(&self, difference: &(String, String, J, J)) -> bool {
         self.value
             .as_ref()
             .is_some_and(|(f, py, rs)| *f == difference.0 && same(py, &difference.2) && same(rs, &difference.3))
@@ -673,7 +673,7 @@ impl Summary {
     }
 }
 
-fn models_below(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
+pub(crate) fn models_below(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return;
     };

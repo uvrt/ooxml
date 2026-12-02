@@ -146,6 +146,12 @@ impl DrawingMeasure for TableMeasurer {
         DEFAULT_LINE_HEIGHT_RATIO
     }
 
+    fn em_box(&self, faces: Faces<'_>) -> Option<(f64, f64)> {
+        let f = metrics(faces.latin).or_else(|| metrics(faces.east_asian))?;
+        let upm = f64::from(f.units_per_em);
+        Some((f64::from(f.ascender) / upm, f64::from(f.descender.unsigned_abs()) / upm))
+    }
+
     fn ascender_ratio(&self, faces: Faces<'_>) -> f64 {
         match metrics(faces.latin).or_else(|| metrics(faces.east_asian)) {
             None => DEFAULT_ASCENDER_RATIO,

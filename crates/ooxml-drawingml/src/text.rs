@@ -183,6 +183,8 @@ pub struct BodyProperties {
     pub line_reduction: Option<f64>,
     /// `numCol`, at least 1.
     pub columns: Option<i64>,
+    /// `spcCol`, EMU: the gap between columns.
+    pub column_spacing: Option<f64>,
     /// `vert`.
     pub vert: Option<String>,
     /// `rot`, 1/60000 degree.

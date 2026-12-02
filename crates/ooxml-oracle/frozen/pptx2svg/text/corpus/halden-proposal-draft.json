@@ -1,0 +1,286 @@
+{
+ "slides": [
+  {
+   "bodies": {
+    "layout/6": {
+     "columns": [
+      {
+       "box": [
+        249.60000000000002,
+        28.799999999999997,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+       ],
+       "lines": [
+        {
+         "anchor": "end",
+         "baseline": 0.0,
+         "bullet": null,
+         "dy": "0",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "MERIDIAN PARTNERS",
+           9.0
+          ]
+         ],
+         "x": 249.60000000000002
+        }
+       ],
+       "pictures": [],
+       "scale": 1.0,
+       "size": 9.0,
+       "text_height": 14.399999999999999,
+       "y": 19.057
+      }
+     ]
+    },
+    "slide/0": {
+     "columns": [
+      {
+       "box": [
+        1008.0,
+        220.79999999999998,
+        0.0,
+        0.0,
+        4.800000000000001,
+        4.800000000000001
+       ],
+       "lines": [
+        {
+         "anchor": "start",
+         "baseline": 0.0,
+         "bullet": null,
+         "dy": "0",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "Procurement",
+           60.0
+          ]
+         ],
+         "x": 0.0
+        },
+        {
+         "anchor": "start",
+         "baseline": 91.2,
+         "bullet": null,
+         "dy": "91.20",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "transformation",
+           60.0
+          ]
+         ],
+         "x": 0.0
+        }
+       ],
+       "pictures": [],
+       "scale": 1.0,
+       "size": 60.0,
+       "text_height": 182.39999999999998,
+       "y": 108.695
+      }
+     ]
+    },
+    "slide/1": {
+     "columns": [
+      {
+       "box": [
+        1008.0,
+        96.0,
+        9.600000000000001,
+        9.600000000000001,
+        4.800000000000001,
+        4.800000000000001
+       ],
+       "lines": [
+        {
+         "anchor": "start",
+         "baseline": 0.0,
+         "bullet": null,
+         "dy": "0",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "Proposal to Halden Group | Discussion document | 14 October 2026",
+           24.0
+          ]
+         ],
+         "x": 9.600000000000001
+        }
+       ],
+       "pictures": [],
+       "scale": 1.0,
+       "size": 24.0,
+       "text_height": 34.559999999999995,
+       "y": 33.257
+      }
+     ]
+    }
+   },
+   "number": 1
+  },
+  {
+   "bodies": {
+    "layout/5": {
+     "columns": [
+      {
+       "box": [
+        249.60000000000002,
+        28.799999999999997,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+       ],
+       "lines": [
+        {
+         "anchor": "end",
+         "baseline": 0.0,
+         "bullet": null,
+         "dy": "0",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "MERIDIAN PARTNERS",
+           9.0
+          ]
+         ],
+         "x": 249.60000000000002
+        }
+       ],
+       "pictures": [],
+       "scale": 1.0,
+       "size": 9.0,
+       "text_height": 14.399999999999999,
+       "y": 19.057
+      }
+     ]
+    },
+    "slide/0": {
+     "columns": [
+      {
+       "box": [
+        1203.1679790026246,
+        81.6,
+        0.0,
+        0.0,
+        4.800000000000001,
+        4.800000000000001
+       ],
+       "lines": [
+        {
+         "anchor": "start",
+         "baseline": 0.0,
+         "bullet": null,
+         "dy": "0",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "Our approach",
+           24.0
+          ]
+         ],
+         "x": 0.0
+        }
+       ],
+       "pictures": [],
+       "scale": 1.0,
+       "size": 24.0,
+       "text_height": 36.47999999999999,
+       "y": 70.358
+      }
+     ]
+    }
+   },
+   "number": 2
+  },
+  {
+   "bodies": {
+    "layout/5": {
+     "columns": [
+      {
+       "box": [
+        249.60000000000002,
+        28.799999999999997,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+       ],
+       "lines": [
+        {
+         "anchor": "end",
+         "baseline": 0.0,
+         "bullet": null,
+         "dy": "0",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "MERIDIAN PARTNERS",
+           9.0
+          ]
+         ],
+         "x": 249.60000000000002
+        }
+       ],
+       "pictures": [],
+       "scale": 1.0,
+       "size": 9.0,
+       "text_height": 14.399999999999999,
+       "y": 19.057
+      }
+     ]
+    },
+    "slide/0": {
+     "columns": [
+      {
+       "box": [
+        1203.1679790026246,
+        81.6,
+        0.0,
+        0.0,
+        4.800000000000001,
+        4.800000000000001
+       ],
+       "lines": [
+        {
+         "anchor": "start",
+         "baseline": 0.0,
+         "bullet": null,
+         "dy": "0",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "Engagement plan",
+           24.0
+          ]
+         ],
+         "x": 0.0
+        }
+       ],
+       "pictures": [],
+       "scale": 1.0,
+       "size": 24.0,
+       "text_height": 36.47999999999999,
+       "y": 70.358
+      }
+     ]
+    }
+   },
+   "number": 3
+  }
+ ]
+}

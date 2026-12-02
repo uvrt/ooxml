@@ -426,6 +426,8 @@ pub struct BodyProperties {
     pub line_reduction: f64,
     /// Columns.
     pub columns: i64,
+    /// The gap between columns, EMU.
+    pub column_spacing: f64,
     /// The text direction.
     pub vert: String,
     /// Rotation, degrees.
@@ -447,6 +449,7 @@ impl Default for BodyProperties {
             font_scale: 1.0,
             line_reduction: 0.0,
             columns: 1,
+            column_spacing: 0.0,
             vert: "horz".into(),
             rotation: 0.0,
             default_tab_size: 914_400.0,

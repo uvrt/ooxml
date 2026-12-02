@@ -1,0 +1,165 @@
+{
+ "_about": "spautofit: P2. Two boxes with <a:spAutoFit/> and a stale extent: A 240 x 40 pt holding eight 18 pt lines, B 240 x 300 pt holding one; at x 40 and 360, y 40. 'model': the object model's answer per shape (points; frame, auto size, first character's size, text bounds, per line its bounds, size and text). 'pdf': each text show of PowerPoint's PDF export (size: Tf times the text matrix; x, y: its origin from the page's top left, points). 'screen' (--capture): ink inside each frame at 100 % zoom, device pixels at 2 a point. Regenerate with crates/ooxml-oracle/powerpoint/probes/text_probe.py.",
+ "powerpoint": "16.106",
+ "date": "2026-12-02",
+ "model": [
+  {
+   "name": "A grow",
+   "left": 40.0,
+   "top": 40.0,
+   "width": 240.0,
+   "height": 40.0,
+   "auto_size": "ppAutoSizeShapeToFitText",
+   "size": 18.0,
+   "text_left": 47.200000762939,
+   "text_top": 43.599998474121,
+   "text_width": 196.160003662109,
+   "text_height": 172.800003051758,
+   "lines": [
+    {
+     "index": 1.0,
+     "left": 47.200000762939,
+     "top": 43.599998474121,
+     "width": 196.160003662109,
+     "height": 21.60000038147,
+     "size": 18.0,
+     "text": "Line 1 of the autofit probe"
+    },
+    {
+     "index": 2.0,
+     "left": 47.200000762939,
+     "top": 65.199996948242,
+     "width": 196.160003662109,
+     "height": 21.60000038147,
+     "size": 18.0,
+     "text": "Line 2 of the autofit probe"
+    },
+    {
+     "index": 3.0,
+     "left": 47.200000762939,
+     "top": 86.800003051758,
+     "width": 196.160003662109,
+     "height": 21.60000038147,
+     "size": 18.0,
+     "text": "Line 3 of the autofit probe"
+    },
+    {
+     "index": 4.0,
+     "left": 47.200000762939,
+     "top": 108.400001525879,
+     "width": 196.160003662109,
+     "height": 21.60000038147,
+     "size": 18.0,
+     "text": "Line 4 of the autofit probe"
+    },
+    {
+     "index": 5.0,
+     "left": 47.200000762939,
+     "top": 130.0,
+     "width": 196.160003662109,
+     "height": 21.60000038147,
+     "size": 18.0,
+     "text": "Line 5 of the autofit probe"
+    },
+    {
+     "index": 6.0,
+     "left": 47.200000762939,
+     "top": 151.600006103516,
+     "width": 196.160003662109,
+     "height": 21.60000038147,
+     "size": 18.0,
+     "text": "Line 6 of the autofit probe"
+    },
+    {
+     "index": 7.0,
+     "left": 47.200000762939,
+     "top": 173.199996948242,
+     "width": 196.160003662109,
+     "height": 21.60000038147,
+     "size": 18.0,
+     "text": "Line 7 of the autofit probe"
+    },
+    {
+     "index": 8.0,
+     "left": 47.200000762939,
+     "top": 194.800003051758,
+     "width": 192.039993286133,
+     "height": 21.60000038147,
+     "size": 18.0,
+     "text": "Line 8 of the autofit probe"
+    }
+   ]
+  },
+  {
+   "name": "B shrink",
+   "left": 360.0,
+   "top": 40.0,
+   "width": 240.0,
+   "height": 300.0,
+   "auto_size": "ppAutoSizeShapeToFitText",
+   "size": 18.0,
+   "text_left": 367.200012207031,
+   "text_top": 43.599998474121,
+   "text_width": 107.75,
+   "text_height": 21.60000038147,
+   "lines": [
+    {
+     "index": 1.0,
+     "left": 367.200012207031,
+     "top": 43.599998474121,
+     "width": 103.629997253418,
+     "height": 21.60000038147,
+     "size": 18.0,
+     "text": "One short line"
+    }
+   ]
+  }
+ ],
+ "pdf": [
+  {
+   "size": 18.0,
+   "x": 47.2,
+   "y": 60.48
+  },
+  {
+   "size": 18.0,
+   "x": 47.2,
+   "y": 81.6
+  },
+  {
+   "size": 18.0,
+   "x": 47.2,
+   "y": 103.68
+  },
+  {
+   "size": 18.0,
+   "x": 47.2,
+   "y": 125.52
+  },
+  {
+   "size": 18.0,
+   "x": 47.2,
+   "y": 146.64
+  },
+  {
+   "size": 18.0,
+   "x": 47.2,
+   "y": 168.48
+  },
+  {
+   "size": 18.0,
+   "x": 47.2,
+   "y": 189.6
+  },
+  {
+   "size": 18.0,
+   "x": 47.2,
+   "y": 211.68
+  },
+  {
+   "size": 18.0,
+   "x": 367.2,
+   "y": 60.48
+  }
+ ]
+}

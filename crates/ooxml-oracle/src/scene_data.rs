@@ -335,6 +335,8 @@ fn body_properties(v: Option<&J>) -> BodyProperties {
         font_scale: f(v, "font_scale", d.font_scale),
         line_reduction: f(v, "ln_spc_reduction", d.line_reduction),
         columns: v.get("num_col").and_then(J::as_i64).unwrap_or(d.columns),
+        // 0.3.10's frozen scenes hold no `spcCol`
+        column_spacing: d.column_spacing,
         vert: s(v, "vert", &d.vert),
         rotation: f(v, "rotation", d.rotation),
         default_tab_size: f(v, "default_tab_size", d.default_tab_size),

@@ -10,6 +10,7 @@ use super::bullet::{bullet_span, picture_element};
 use super::line::{leading, line_highlights, render_line, Highlight, LineContext, Oblique, Segment};
 use crate::context::Painter;
 use crate::geometry::{text_area, TextGeometry};
+use crate::rules::DrawingRules;
 use crate::units::{emu_to_px, px_to_emu};
 use ooxml_drawingml::drawable::{BodyProperties, RunProperties, TextBody, Transform};
 use ooxml_drawingml::layout::{lay_out, sp_autofit_needed, vertical, Column, LaidLine, LineContent, TextLayout};
@@ -25,10 +26,10 @@ fn group(ops: Vec<Op>, children: Vec<Element>) -> Element {
         .holding(children)
 }
 
-/// The frame laid out in slide units inside a uniformly scaled group, and the scale that
-/// puts it back.
-fn unscaled(transform: &Transform, painter: &Painter<'_>) -> (Transform, Option<Op>) {
-    let (sx, sy) = painter.group_scale;
+/// The frame laid out in slide units inside a group scaled uniformly by `scale`, and the
+/// scale that puts it back.
+fn unscaled(transform: &Transform, scale: (f64, f64)) -> (Transform, Option<Op>) {
+    let (sx, sy) = scale;
     if (sx, sy) == (1.0, 1.0) || sx == 0.0 || sy == 0.0 {
         return (*transform, None);
     }
@@ -44,18 +45,12 @@ fn area(
     frame: Transform,
     geometry: Option<TextGeometry<'_>>,
     outline_width: f64,
-    painter: &Painter<'_>,
+    rules: &DrawingRules,
 ) -> (Transform, f64, f64) {
     if geometry.is_none() {
         return (frame, 0.0, 0.0);
     }
-    let (l, t, r, b) = text_area(
-        geometry,
-        frame.extent_width,
-        frame.extent_height,
-        outline_width,
-        &painter.rules,
-    );
+    let (l, t, r, b) = text_area(geometry, frame.extent_width, frame.extent_height, outline_width, rules);
     if (l, t, r, b) == (0.0, 0.0, frame.extent_width, frame.extent_height) {
         return (frame, 0.0, 0.0);
     }
@@ -67,6 +62,20 @@ fn area(
     (shrunk, l, t)
 }
 
+/// The frame a shape's text is laid out in (EMU): the shape's `transform` unscaled out of
+/// the uniform scale `group_scale` its enclosing groups apply, shrunk to `geometry`'s text
+/// rectangle, less the rules' share of the outline's width.
+pub fn text_frame(
+    transform: &Transform,
+    group_scale: (f64, f64),
+    geometry: Option<TextGeometry<'_>>,
+    outline_width: f64,
+    rules: &DrawingRules,
+) -> Transform {
+    let (frame, _) = unscaled(transform, group_scale);
+    area(frame, geometry, outline_width, rules).0
+}
+
 /// A text body drawn in `transform`'s box, in `geometry`'s text rectangle where given.
 pub fn render_text_body(
     text: &TextBody,
@@ -75,8 +84,8 @@ pub fn render_text_body(
     geometry: Option<TextGeometry<'_>>,
     outline_width: f64,
 ) -> Vec<Element> {
-    let (frame, undo) = unscaled(transform, painter);
-    let (frame, left, top) = area(frame, geometry, outline_width, painter);
+    let (frame, undo) = unscaled(transform, painter.group_scale);
+    let (frame, left, top) = area(frame, geometry, outline_width, &painter.rules);
     let layout = lay_out(text, &frame, painter.rules.layout(), painter.measurer);
     let mut rendered: Vec<Element> = layout
         .columns
@@ -210,9 +219,9 @@ pub fn sp_autofit_height(
     geometry: Option<TextGeometry<'_>>,
     outline_width: f64,
 ) -> Option<f64> {
-    let (frame, _) = unscaled(transform, painter);
+    let (frame, _) = unscaled(transform, painter.group_scale);
     let whole = frame.extent_height;
-    let (frame, _, _) = area(frame, geometry, outline_width, painter);
+    let (frame, _, _) = area(frame, geometry, outline_width, &painter.rules);
     let outside = whole - frame.extent_height;
     let (_, scale_y) = painter.group_scale;
     let required = sp_autofit_needed(

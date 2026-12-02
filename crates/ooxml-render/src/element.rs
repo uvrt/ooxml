@@ -62,7 +62,9 @@ pub fn render_element(element: &Drawable, painter: &mut Painter<'_>) -> Element 
     }
 }
 
-fn is_uniform(sx: f64, sy: f64) -> bool {
+/// Whether a group's scale `(sx, sy)` is uniform: its children are drawn inside its
+/// transform; otherwise each child's frame is folded through it ([`folded`]).
+pub fn is_uniform(sx: f64, sy: f64) -> bool {
     (sx - sy).abs() <= UNIFORM_SCALE_TOLERANCE * sx.abs().max(sy.abs())
 }
 
@@ -74,7 +76,9 @@ pub fn swaps_group_factors(t: &Transform) -> bool {
     (45.0..135.0).contains(&turned)
 }
 
-fn folded(t: &Transform, scale: (f64, f64), child: (f64, f64)) -> Transform {
+/// A child's frame `t` mapped through a group's non-uniform scale `scale` from its child
+/// space at offset `child` (EMU).
+pub fn folded(t: &Transform, scale: (f64, f64), child: (f64, f64)) -> Transform {
     let (sx, sy) = scale;
     let (ws, hs) = if swaps_group_factors(t) { (sy, sx) } else { (sx, sy) };
     let width = t.extent_width * ws;
@@ -113,6 +117,17 @@ fn scaled(children: &[Drawable], scale: (f64, f64), painter: &mut Painter<'_>) -
     out
 }
 
+/// The scale `(sx, sy)` a group whose frame is `t` and child space `child` maps its children
+/// by (1 along an axis the child space is empty on).
+pub fn group_scale(t: &Transform, child: &Transform) -> (f64, f64) {
+    let (w, h) = (emu_to_px(t.extent_width), emu_to_px(t.extent_height));
+    let (cw, ch) = (emu_to_px(child.extent_width), emu_to_px(child.extent_height));
+    (
+        if cw != 0.0 { w / cw } else { 1.0 },
+        if ch != 0.0 { h / ch } else { 1.0 },
+    )
+}
+
 /// A group: its children's space mapped onto its box.
 pub fn render_group(group: &Group, painter: &mut Painter<'_>) -> Element {
     let t = &group.transform;
@@ -129,14 +144,8 @@ pub fn render_group(group: &Group, painter: &mut Painter<'_>) -> Element {
         emu_to_px(t.extent_height),
     );
     let c = &group.child_transform;
-    let (cw, ch, cx, cy) = (
-        emu_to_px(c.extent_width),
-        emu_to_px(c.extent_height),
-        emu_to_px(c.offset_x),
-        emu_to_px(c.offset_y),
-    );
-    let sx = if cw != 0.0 { w / cw } else { 1.0 };
-    let sy = if ch != 0.0 { h / ch } else { 1.0 };
+    let (cx, cy) = (emu_to_px(c.offset_x), emu_to_px(c.offset_y));
+    let (sx, sy) = group_scale(t, c);
     let mut ops = vec![Op::Translate(x, y, Sep::CommaSpace)];
     if t.rotation != 0.0 {
         ops.push(Op::RotateAbout(t.rotation, w / 2.0, h / 2.0, Sep::CommaSpace));

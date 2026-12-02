@@ -11,7 +11,9 @@ publish.workspace = true
 ooxml-colour.workspace = true
 ooxml-drawingml.workspace = true
 ooxml-opc.workspace = true
+ooxml-render.workspace = true
 ooxml-slides.workspace = true
+ooxml-text.workspace = true
 
 [lints]
 workspace = true

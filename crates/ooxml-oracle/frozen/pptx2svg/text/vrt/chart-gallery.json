@@ -1,0 +1,701 @@
+{
+ "slides": [
+  {
+   "bodies": {
+    "slide/0": {
+     "columns": [
+      {
+       "box": [
+        864.0,
+        29.333333333333336,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+       ],
+       "lines": [
+        {
+         "anchor": "start",
+         "baseline": 0.0,
+         "bullet": null,
+         "dy": "0",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "1  barChart - clustered columns, rotated category labels, legend below",
+           10.0
+          ]
+         ],
+         "x": 0.0
+        }
+       ],
+       "pictures": [],
+       "scale": 1.0,
+       "size": 10.0,
+       "text_height": 16.0,
+       "y": 13.174
+      }
+     ]
+    }
+   },
+   "number": 1
+  },
+  {
+   "bodies": {
+    "slide/0": {
+     "columns": [
+      {
+       "box": [
+        864.0,
+        29.333333333333336,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+       ],
+       "lines": [
+        {
+         "anchor": "start",
+         "baseline": 0.0,
+         "bullet": null,
+         "dy": "0",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "2  barChart - horizontal bars, value axis along the bottom, data labels",
+           10.0
+          ]
+         ],
+         "x": 0.0
+        }
+       ],
+       "pictures": [],
+       "scale": 1.0,
+       "size": 10.0,
+       "text_height": 16.0,
+       "y": 13.174
+      }
+     ]
+    }
+   },
+   "number": 2
+  },
+  {
+   "bodies": {
+    "slide/0": {
+     "columns": [
+      {
+       "box": [
+        864.0,
+        29.333333333333336,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+       ],
+       "lines": [
+        {
+         "anchor": "start",
+         "baseline": 0.0,
+         "bullet": null,
+         "dy": "0",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "3  lineChart - three series with markers, legend above",
+           10.0
+          ]
+         ],
+         "x": 0.0
+        }
+       ],
+       "pictures": [],
+       "scale": 1.0,
+       "size": 10.0,
+       "text_height": 16.0,
+       "y": 13.174
+      }
+     ]
+    }
+   },
+   "number": 3
+  },
+  {
+   "bodies": {
+    "slide/0": {
+     "columns": [
+      {
+       "box": [
+        864.0,
+        29.333333333333336,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+       ],
+       "lines": [
+        {
+         "anchor": "start",
+         "baseline": 0.0,
+         "bullet": null,
+         "dy": "0",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "4  areaChart - stacked, no crossBetween stated, legend at the right",
+           10.0
+          ]
+         ],
+         "x": 0.0
+        }
+       ],
+       "pictures": [],
+       "scale": 1.0,
+       "size": 10.0,
+       "text_height": 16.0,
+       "y": 13.174
+      }
+     ]
+    }
+   },
+   "number": 4
+  },
+  {
+   "bodies": {
+    "slide/0": {
+     "columns": [
+      {
+       "box": [
+        864.0,
+        29.333333333333336,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+       ],
+       "lines": [
+        {
+         "anchor": "start",
+         "baseline": 0.0,
+         "bullet": null,
+         "dy": "0",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "5  scatterChart - two value axes, no category axis",
+           10.0
+          ]
+         ],
+         "x": 0.0
+        }
+       ],
+       "pictures": [],
+       "scale": 1.0,
+       "size": 10.0,
+       "text_height": 16.0,
+       "y": 13.174
+      }
+     ]
+    }
+   },
+   "number": 5
+  },
+  {
+   "bodies": {
+    "slide/0": {
+     "columns": [
+      {
+       "box": [
+        864.0,
+        29.333333333333336,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+       ],
+       "lines": [
+        {
+         "anchor": "start",
+         "baseline": 0.0,
+         "bullet": null,
+         "dy": "0",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "6  bubbleChart - two series, no bubble3D (it hangs PowerPoint)",
+           10.0
+          ]
+         ],
+         "x": 0.0
+        }
+       ],
+       "pictures": [],
+       "scale": 1.0,
+       "size": 10.0,
+       "text_height": 16.0,
+       "y": 13.174
+      }
+     ]
+    }
+   },
+   "number": 6
+  },
+  {
+   "bodies": {
+    "slide/0": {
+     "columns": [
+      {
+       "box": [
+        864.0,
+        29.333333333333336,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+       ],
+       "lines": [
+        {
+         "anchor": "start",
+         "baseline": 0.0,
+         "bullet": null,
+         "dy": "0",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "7  pieChart - one series, varyColors, legend at the right",
+           10.0
+          ]
+         ],
+         "x": 0.0
+        }
+       ],
+       "pictures": [],
+       "scale": 1.0,
+       "size": 10.0,
+       "text_height": 16.0,
+       "y": 13.174
+      }
+     ]
+    }
+   },
+   "number": 7
+  },
+  {
+   "bodies": {
+    "slide/0": {
+     "columns": [
+      {
+       "box": [
+        864.0,
+        29.333333333333336,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+       ],
+       "lines": [
+        {
+         "anchor": "start",
+         "baseline": 0.0,
+         "bullet": null,
+         "dy": "0",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "8  doughnutChart - holeSize 55, legend at the left",
+           10.0
+          ]
+         ],
+         "x": 0.0
+        }
+       ],
+       "pictures": [],
+       "scale": 1.0,
+       "size": 10.0,
+       "text_height": 16.0,
+       "y": 13.174
+      }
+     ]
+    }
+   },
+   "number": 8
+  },
+  {
+   "bodies": {
+    "slide/0": {
+     "columns": [
+      {
+       "box": [
+        864.0,
+        29.333333333333336,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+       ],
+       "lines": [
+        {
+         "anchor": "start",
+         "baseline": 0.0,
+         "bullet": null,
+         "dy": "0",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "9  ofPieChart - bar form, split by position",
+           10.0
+          ]
+         ],
+         "x": 0.0
+        }
+       ],
+       "pictures": [],
+       "scale": 1.0,
+       "size": 10.0,
+       "text_height": 16.0,
+       "y": 13.174
+      }
+     ]
+    }
+   },
+   "number": 9
+  },
+  {
+   "bodies": {
+    "slide/0": {
+     "columns": [
+      {
+       "box": [
+        864.0,
+        29.333333333333336,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+       ],
+       "lines": [
+        {
+         "anchor": "start",
+         "baseline": 0.0,
+         "bullet": null,
+         "dy": "0",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "10  radarChart - six spokes, two series",
+           10.0
+          ]
+         ],
+         "x": 0.0
+        }
+       ],
+       "pictures": [],
+       "scale": 1.0,
+       "size": 10.0,
+       "text_height": 16.0,
+       "y": 13.174
+      }
+     ]
+    }
+   },
+   "number": 10
+  },
+  {
+   "bodies": {
+    "slide/0": {
+     "columns": [
+      {
+       "box": [
+        864.0,
+        29.333333333333336,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+       ],
+       "lines": [
+        {
+         "anchor": "start",
+         "baseline": 0.0,
+         "bullet": null,
+         "dy": "0",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "11  stockChart - high/low/close with hiLowLines",
+           10.0
+          ]
+         ],
+         "x": 0.0
+        }
+       ],
+       "pictures": [],
+       "scale": 1.0,
+       "size": 10.0,
+       "text_height": 16.0,
+       "y": 13.174
+      }
+     ]
+    }
+   },
+   "number": 11
+  },
+  {
+   "bodies": {
+    "slide/0": {
+     "columns": [
+      {
+       "box": [
+        864.0,
+        29.333333333333336,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+       ],
+       "lines": [
+        {
+         "anchor": "start",
+         "baseline": 0.0,
+         "bullet": null,
+         "dy": "0",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "12  surfaceChart - a lit mesh banded by value, with a legend of bands",
+           10.0
+          ]
+         ],
+         "x": 0.0
+        }
+       ],
+       "pictures": [],
+       "scale": 1.0,
+       "size": 10.0,
+       "text_height": 16.0,
+       "y": 13.174
+      }
+     ]
+    }
+   },
+   "number": 12
+  },
+  {
+   "bodies": {
+    "slide/0": {
+     "columns": [
+      {
+       "box": [
+        864.0,
+        29.333333333333336,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+       ],
+       "lines": [
+        {
+         "anchor": "start",
+         "baseline": 0.0,
+         "bullet": null,
+         "dy": "0",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "13  bar3DChart - parses as barChart and draws flat",
+           10.0
+          ]
+         ],
+         "x": 0.0
+        }
+       ],
+       "pictures": [],
+       "scale": 1.0,
+       "size": 10.0,
+       "text_height": 16.0,
+       "y": 13.174
+      }
+     ]
+    }
+   },
+   "number": 13
+  },
+  {
+   "bodies": {
+    "slide/0": {
+     "columns": [
+      {
+       "box": [
+        864.0,
+        29.333333333333336,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+       ],
+       "lines": [
+        {
+         "anchor": "start",
+         "baseline": 0.0,
+         "bullet": null,
+         "dy": "0",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "14  line3DChart - parses as lineChart and draws flat",
+           10.0
+          ]
+         ],
+         "x": 0.0
+        }
+       ],
+       "pictures": [],
+       "scale": 1.0,
+       "size": 10.0,
+       "text_height": 16.0,
+       "y": 13.174
+      }
+     ]
+    }
+   },
+   "number": 14
+  },
+  {
+   "bodies": {
+    "slide/0": {
+     "columns": [
+      {
+       "box": [
+        864.0,
+        29.333333333333336,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+       ],
+       "lines": [
+        {
+         "anchor": "start",
+         "baseline": 0.0,
+         "bullet": null,
+         "dy": "0",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "15  pie3DChart - parses as pieChart and draws flat",
+           10.0
+          ]
+         ],
+         "x": 0.0
+        }
+       ],
+       "pictures": [],
+       "scale": 1.0,
+       "size": 10.0,
+       "text_height": 16.0,
+       "y": 13.174
+      }
+     ]
+    }
+   },
+   "number": 15
+  },
+  {
+   "bodies": {
+    "slide/0": {
+     "columns": [
+      {
+       "box": [
+        864.0,
+        29.333333333333336,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+       ],
+       "lines": [
+        {
+         "anchor": "start",
+         "baseline": 0.0,
+         "bullet": null,
+         "dy": "0",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "16  area3DChart - parses as areaChart and draws flat",
+           10.0
+          ]
+         ],
+         "x": 0.0
+        }
+       ],
+       "pictures": [],
+       "scale": 1.0,
+       "size": 10.0,
+       "text_height": 16.0,
+       "y": 13.174
+      }
+     ]
+    }
+   },
+   "number": 16
+  },
+  {
+   "bodies": {
+    "slide/0": {
+     "columns": [
+      {
+       "box": [
+        864.0,
+        29.333333333333336,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+       ],
+       "lines": [
+        {
+         "anchor": "start",
+         "baseline": 0.0,
+         "bullet": null,
+         "dy": "0",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "17  combo - barChart plus lineChart on a secondary value axis",
+           10.0
+          ]
+         ],
+         "x": 0.0
+        }
+       ],
+       "pictures": [],
+       "scale": 1.0,
+       "size": 10.0,
+       "text_height": 16.0,
+       "y": 13.174
+      }
+     ]
+    }
+   },
+   "number": 17
+  }
+ ]
+}

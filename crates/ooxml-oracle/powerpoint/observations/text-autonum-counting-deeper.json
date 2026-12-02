@@ -1,0 +1,421 @@
+{
+ "_about": "autonum-counting-deeper: P5, counting across levels and other bullets. One box 640 x 480 pt, 12 pt, noAutofit, arabicPeriod: 'M1' at level 0, 'D1' 'D2' at level 1, 'M2' at level 0, 'D3?' at level 1 (resumed or restarted after its parent); 'C1' at level 0, a character bullet paragraph 'dot' at level 0, 'C2?'; 'E1' at level 0, a character bullet paragraph at level 1, 'E2?' at level 0; 'G1' 'G2', a level 1 buNone paragraph 'deep plain', 'G3?'; and circleNumDbPlain from 18 for five paragraphs. 'model': the object model's answer per shape (points; frame, auto size, first character's size, text bounds, per line its bounds, size and text). 'pdf': each text show of PowerPoint's PDF export (size: Tf times the text matrix; x, y: its origin from the page's top left, points); 'pdf_text': the page's text by line, as pdfium extracts it. 'screen' (--capture): ink inside each frame at 100 % zoom, device pixels at 2 a point. Regenerate with crates/ooxml-oracle/powerpoint/probes/text_probe.py.",
+ "powerpoint": "16.106",
+ "date": "2026-12-02",
+ "model": [
+  {
+   "name": "deeper",
+   "left": 40.0,
+   "top": 30.0,
+   "width": 640.0,
+   "height": 480.0,
+   "auto_size": "ppAutoSizeNone",
+   "size": 12.0,
+   "text_left": 65.199996948242,
+   "text_top": 33.599998474121,
+   "text_width": 64.625038146973,
+   "text_height": 288.0,
+   "lines": [
+    {
+     "index": 1.0,
+     "left": 65.199996948242,
+     "top": 33.599998474121,
+     "width": 19.125040054321,
+     "height": 14.39999961853,
+     "size": 12.0,
+     "text": "M1"
+    },
+    {
+     "index": 2.0,
+     "left": 83.199996948242,
+     "top": 48.0,
+     "width": 16.25,
+     "height": 14.39999961853,
+     "size": 12.0,
+     "text": "D1"
+    },
+    {
+     "index": 3.0,
+     "left": 83.199996948242,
+     "top": 62.400001525879,
+     "width": 16.25,
+     "height": 14.39999961853,
+     "size": 12.0,
+     "text": "D2"
+    },
+    {
+     "index": 4.0,
+     "left": 65.199996948242,
+     "top": 76.800003051758,
+     "width": 19.125040054321,
+     "height": 14.39999961853,
+     "size": 12.0,
+     "text": "M2"
+    },
+    {
+     "index": 5.0,
+     "left": 83.199996948242,
+     "top": 91.199996948242,
+     "width": 21.75,
+     "height": 14.39999961853,
+     "size": 12.0,
+     "text": "D3?"
+    },
+    {
+     "index": 6.0,
+     "left": 65.199996948242,
+     "top": 105.599998474121,
+     "width": 15.25,
+     "height": 14.39999961853,
+     "size": 12.0,
+     "text": "C1"
+    },
+    {
+     "index": 7.0,
+     "left": 65.199996948242,
+     "top": 120.0,
+     "width": 19.375040054321,
+     "height": 14.39999961853,
+     "size": 12.0,
+     "text": "dot"
+    },
+    {
+     "index": 8.0,
+     "left": 65.199996948242,
+     "top": 134.399993896484,
+     "width": 20.75,
+     "height": 14.39999961853,
+     "size": 12.0,
+     "text": "C2?"
+    },
+    {
+     "index": 9.0,
+     "left": 65.199996948242,
+     "top": 148.800003051758,
+     "width": 14.75,
+     "height": 14.39999961853,
+     "size": 12.0,
+     "text": "E1"
+    },
+    {
+     "index": 10.0,
+     "left": 83.199996948242,
+     "top": 163.199996948242,
+     "width": 46.625038146973,
+     "height": 14.39999961853,
+     "size": 12.0,
+     "text": "deep dot"
+    },
+    {
+     "index": 11.0,
+     "left": 65.199996948242,
+     "top": 177.600006103516,
+     "width": 20.25,
+     "height": 14.39999961853,
+     "size": 12.0,
+     "text": "E2?"
+    },
+    {
+     "index": 12.0,
+     "left": 65.199996948242,
+     "top": 192.0,
+     "width": 16.5,
+     "height": 14.39999961853,
+     "size": 12.0,
+     "text": "G1"
+    },
+    {
+     "index": 13.0,
+     "left": 65.199996948242,
+     "top": 206.399993896484,
+     "width": 16.5,
+     "height": 14.39999961853,
+     "size": 12.0,
+     "text": "G2"
+    },
+    {
+     "index": 14.0,
+     "left": 65.199996948242,
+     "top": 220.800003051758,
+     "width": 53.75,
+     "height": 14.39999961853,
+     "size": 12.0,
+     "text": "deep plain"
+    },
+    {
+     "index": 15.0,
+     "left": 65.199996948242,
+     "top": 235.199996948242,
+     "width": 22.0,
+     "height": 14.39999961853,
+     "size": 12.0,
+     "text": "G3?"
+    },
+    {
+     "index": 16.0,
+     "left": 65.199996948242,
+     "top": 249.600006103516,
+     "width": 43.450000762939,
+     "height": 14.39999961853,
+     "size": 12.0,
+     "text": "circle 18"
+    },
+    {
+     "index": 17.0,
+     "left": 65.199996948242,
+     "top": 264.0,
+     "width": 43.450000762939,
+     "height": 14.39999961853,
+     "size": 12.0,
+     "text": "circle 19"
+    },
+    {
+     "index": 18.0,
+     "left": 65.199996948242,
+     "top": 278.399993896484,
+     "width": 43.450000762939,
+     "height": 14.39999961853,
+     "size": 12.0,
+     "text": "circle 20"
+    },
+    {
+     "index": 19.0,
+     "left": 65.199996948242,
+     "top": 292.799987792969,
+     "width": 43.450000762939,
+     "height": 14.39999961853,
+     "size": 12.0,
+     "text": "circle 21"
+    },
+    {
+     "index": 20.0,
+     "left": 65.199996948242,
+     "top": 307.200012207031,
+     "width": 40.705039978027,
+     "height": 14.39999961853,
+     "size": 12.0,
+     "text": "circle 22"
+    }
+   ]
+  }
+ ],
+ "pdf": [
+  {
+   "size": 12.0,
+   "x": 47.2,
+   "y": 44.64
+  },
+  {
+   "size": 12.0,
+   "x": 65.2,
+   "y": 44.64
+  },
+  {
+   "size": 12.0,
+   "x": 65.2,
+   "y": 59.52
+  },
+  {
+   "size": 12.0,
+   "x": 83.2,
+   "y": 59.52
+  },
+  {
+   "size": 12.0,
+   "x": 65.2,
+   "y": 73.68
+  },
+  {
+   "size": 12.0,
+   "x": 83.2,
+   "y": 73.68
+  },
+  {
+   "size": 12.0,
+   "x": 47.2,
+   "y": 87.6
+  },
+  {
+   "size": 12.0,
+   "x": 65.2,
+   "y": 87.6
+  },
+  {
+   "size": 12.0,
+   "x": 65.2,
+   "y": 102.48
+  },
+  {
+   "size": 12.0,
+   "x": 83.2,
+   "y": 102.48
+  },
+  {
+   "size": 12.0,
+   "x": 47.2,
+   "y": 116.64
+  },
+  {
+   "size": 12.0,
+   "x": 65.2,
+   "y": 116.64
+  },
+  {
+   "size": 12.0,
+   "x": 47.2,
+   "y": 131.52
+  },
+  {
+   "size": 12.0,
+   "x": 65.2,
+   "y": 131.52
+  },
+  {
+   "size": 12.0,
+   "x": 47.2,
+   "y": 145.68
+  },
+  {
+   "size": 12.0,
+   "x": 65.2,
+   "y": 145.68
+  },
+  {
+   "size": 12.0,
+   "x": 47.2,
+   "y": 159.6
+  },
+  {
+   "size": 12.0,
+   "x": 65.2,
+   "y": 159.6
+  },
+  {
+   "size": 12.0,
+   "x": 65.2,
+   "y": 174.48
+  },
+  {
+   "size": 12.0,
+   "x": 83.2,
+   "y": 174.48
+  },
+  {
+   "size": 12.0,
+   "x": 47.2,
+   "y": 188.64
+  },
+  {
+   "size": 12.0,
+   "x": 65.2,
+   "y": 188.64
+  },
+  {
+   "size": 12.0,
+   "x": 47.2,
+   "y": 203.52
+  },
+  {
+   "size": 12.0,
+   "x": 65.2,
+   "y": 203.52
+  },
+  {
+   "size": 12.0,
+   "x": 47.2,
+   "y": 217.68
+  },
+  {
+   "size": 12.0,
+   "x": 65.2,
+   "y": 217.68
+  },
+  {
+   "size": 12.0,
+   "x": 65.2,
+   "y": 231.6
+  },
+  {
+   "size": 12.0,
+   "x": 47.2,
+   "y": 246.48
+  },
+  {
+   "size": 12.0,
+   "x": 65.2,
+   "y": 246.48
+  },
+  {
+   "size": 12.0,
+   "x": 47.2,
+   "y": 260.64
+  },
+  {
+   "size": 12.0,
+   "x": 65.2,
+   "y": 260.64
+  },
+  {
+   "size": 12.0,
+   "x": 47.2,
+   "y": 275.52
+  },
+  {
+   "size": 12.0,
+   "x": 65.2,
+   "y": 275.52
+  },
+  {
+   "size": 12.0,
+   "x": 47.2,
+   "y": 289.68
+  },
+  {
+   "size": 12.0,
+   "x": 65.2,
+   "y": 289.68
+  },
+  {
+   "size": 12.0,
+   "x": 47.2,
+   "y": 303.6
+  },
+  {
+   "size": 12.0,
+   "x": 65.2,
+   "y": 303.6
+  },
+  {
+   "size": 12.0,
+   "x": 47.2,
+   "y": 318.48
+  },
+  {
+   "size": 12.0,
+   "x": 65.2,
+   "y": 318.48
+  }
+ ],
+ "pdf_text": [
+  "1. M1",
+  "1. D1",
+  "2. D2",
+  "2. M2",
+  "1. D3?",
+  "A. C1",
+  "• dot",
+  "A. C2?",
+  "I. E1",
+  "• deep dot",
+  "II. E2?",
+  "a) G1",
+  "b) G2",
+  "deep plain",
+  "c) G3?",
+  "⑱ circle 18",
+  "⑲ circle 19",
+  "⑳ circle 20",
+  "21 circle 21",
+  "22 circle 22"
+ ]
+}

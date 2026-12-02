@@ -1,0 +1,584 @@
+{
+ "_about": "autofit: P1. Four boxes 240 x 120 pt at x 40 / 360, y 40 / 290: A eight 18 pt lines, <a:normAutofit/> (no stored scale, overfull); B the same with fontScale=62500 lnSpcReduction=20000 (a scale PowerPoint could have stored); C one short line with fontScale=50000 lnSpcReduction=20000 (stale: the box is underfull); D eight lines with noAutofit (the overflow, for reference). 'model': the object model's answer per shape (points; frame, auto size, first character's size, text bounds, per line its bounds, size and text). 'pdf': each text show of PowerPoint's PDF export (size: Tf times the text matrix; x, y: its origin from the page's top left, points); 'pdf_text': the page's text by line, as pdfium extracts it. 'screen' (--capture): ink inside each frame at 100 % zoom, device pixels at 2 a point. Regenerate with crates/ooxml-oracle/powerpoint/probes/text_probe.py.",
+ "powerpoint": "16.106",
+ "date": "2026-12-02",
+ "model": [
+  {
+   "name": "A norm none",
+   "left": 40.0,
+   "top": 40.0,
+   "width": 240.0,
+   "height": 120.0,
+   "auto_size": "ppAutoSizemixed",
+   "size": 18.0,
+   "text_left": 47.200000762939,
+   "text_top": 43.599998474121,
+   "text_width": 196.160003662109,
+   "text_height": 172.800003051758,
+   "lines": [
+    {
+     "index": 1.0,
+     "left": 47.200000762939,
+     "top": 43.599998474121,
+     "width": 196.160003662109,
+     "height": 21.60000038147,
+     "size": 18.0,
+     "text": "Line 1 of the autofit probe"
+    },
+    {
+     "index": 2.0,
+     "left": 47.200000762939,
+     "top": 65.199996948242,
+     "width": 196.160003662109,
+     "height": 21.60000038147,
+     "size": 18.0,
+     "text": "Line 2 of the autofit probe"
+    },
+    {
+     "index": 3.0,
+     "left": 47.200000762939,
+     "top": 86.800003051758,
+     "width": 196.160003662109,
+     "height": 21.60000038147,
+     "size": 18.0,
+     "text": "Line 3 of the autofit probe"
+    },
+    {
+     "index": 4.0,
+     "left": 47.200000762939,
+     "top": 108.400001525879,
+     "width": 196.160003662109,
+     "height": 21.60000038147,
+     "size": 18.0,
+     "text": "Line 4 of the autofit probe"
+    },
+    {
+     "index": 5.0,
+     "left": 47.200000762939,
+     "top": 130.0,
+     "width": 196.160003662109,
+     "height": 21.60000038147,
+     "size": 18.0,
+     "text": "Line 5 of the autofit probe"
+    },
+    {
+     "index": 6.0,
+     "left": 47.200000762939,
+     "top": 151.600006103516,
+     "width": 196.160003662109,
+     "height": 21.60000038147,
+     "size": 18.0,
+     "text": "Line 6 of the autofit probe"
+    },
+    {
+     "index": 7.0,
+     "left": 47.200000762939,
+     "top": 173.199996948242,
+     "width": 196.160003662109,
+     "height": 21.60000038147,
+     "size": 18.0,
+     "text": "Line 7 of the autofit probe"
+    },
+    {
+     "index": 8.0,
+     "left": 47.200000762939,
+     "top": 194.800003051758,
+     "width": 192.039993286133,
+     "height": 21.60000038147,
+     "size": 18.0,
+     "text": "Line 8 of the autofit probe"
+    }
+   ]
+  },
+  {
+   "name": "B norm 62.5",
+   "left": 360.0,
+   "top": 40.0,
+   "width": 240.0,
+   "height": 120.0,
+   "auto_size": "ppAutoSizemixed",
+   "size": 11.0,
+   "text_left": 367.200012207031,
+   "text_top": 43.599998474121,
+   "text_width": 119.5,
+   "text_height": 84.73999786377,
+   "lines": [
+    {
+     "index": 1.0,
+     "left": 367.200012207031,
+     "top": 43.599998474121,
+     "width": 119.5,
+     "height": 10.560000419617,
+     "size": 11.0,
+     "text": "Line 1 of the autofit probe"
+    },
+    {
+     "index": 2.0,
+     "left": 367.200012207031,
+     "top": 54.159999847412,
+     "width": 119.5,
+     "height": 10.560000419617,
+     "size": 11.0,
+     "text": "Line 2 of the autofit probe"
+    },
+    {
+     "index": 3.0,
+     "left": 367.200012207031,
+     "top": 64.720001220703,
+     "width": 119.5,
+     "height": 10.560000419617,
+     "size": 11.0,
+     "text": "Line 3 of the autofit probe"
+    },
+    {
+     "index": 4.0,
+     "left": 367.200012207031,
+     "top": 75.279998779297,
+     "width": 119.5,
+     "height": 10.560000419617,
+     "size": 11.0,
+     "text": "Line 4 of the autofit probe"
+    },
+    {
+     "index": 5.0,
+     "left": 367.200012207031,
+     "top": 85.839996337891,
+     "width": 119.5,
+     "height": 10.560000419617,
+     "size": 11.0,
+     "text": "Line 5 of the autofit probe"
+    },
+    {
+     "index": 6.0,
+     "left": 367.200012207031,
+     "top": 96.400001525879,
+     "width": 119.5,
+     "height": 10.560000419617,
+     "size": 11.0,
+     "text": "Line 6 of the autofit probe"
+    },
+    {
+     "index": 7.0,
+     "left": 367.200012207031,
+     "top": 106.959999084473,
+     "width": 119.5,
+     "height": 10.560000419617,
+     "size": 11.0,
+     "text": "Line 7 of the autofit probe"
+    },
+    {
+     "index": 8.0,
+     "left": 367.200012207031,
+     "top": 117.519996643066,
+     "width": 117.005043029785,
+     "height": 10.819999694824,
+     "size": 11.0,
+     "text": "Line 8 of the autofit probe"
+    }
+   ]
+  },
+  {
+   "name": "C norm stale",
+   "left": 40.0,
+   "top": 290.0,
+   "width": 240.0,
+   "height": 120.0,
+   "auto_size": "ppAutoSizemixed",
+   "size": 9.0,
+   "text_left": 47.200000762939,
+   "text_top": 293.600006103516,
+   "text_width": 53.875038146973,
+   "text_height": 8.855039596558,
+   "lines": [
+    {
+     "index": 1.0,
+     "left": 47.200000762939,
+     "top": 293.600006103516,
+     "width": 51.880001068115,
+     "height": 8.855039596558,
+     "size": 9.0,
+     "text": "One short line"
+    }
+   ]
+  },
+  {
+   "name": "D none",
+   "left": 360.0,
+   "top": 290.0,
+   "width": 240.0,
+   "height": 120.0,
+   "auto_size": "ppAutoSizeNone",
+   "size": 18.0,
+   "text_left": 367.200012207031,
+   "text_top": 293.600006103516,
+   "text_width": 196.160003662109,
+   "text_height": 172.800003051758,
+   "lines": [
+    {
+     "index": 1.0,
+     "left": 367.200012207031,
+     "top": 293.600006103516,
+     "width": 196.160003662109,
+     "height": 21.60000038147,
+     "size": 18.0,
+     "text": "Line 1 of the autofit probe"
+    },
+    {
+     "index": 2.0,
+     "left": 367.200012207031,
+     "top": 315.200012207031,
+     "width": 196.160003662109,
+     "height": 21.60000038147,
+     "size": 18.0,
+     "text": "Line 2 of the autofit probe"
+    },
+    {
+     "index": 3.0,
+     "left": 367.200012207031,
+     "top": 336.799987792969,
+     "width": 196.160003662109,
+     "height": 21.60000038147,
+     "size": 18.0,
+     "text": "Line 3 of the autofit probe"
+    },
+    {
+     "index": 4.0,
+     "left": 367.200012207031,
+     "top": 358.399993896484,
+     "width": 196.160003662109,
+     "height": 21.60000038147,
+     "size": 18.0,
+     "text": "Line 4 of the autofit probe"
+    },
+    {
+     "index": 5.0,
+     "left": 367.200012207031,
+     "top": 380.0,
+     "width": 196.160003662109,
+     "height": 21.60000038147,
+     "size": 18.0,
+     "text": "Line 5 of the autofit probe"
+    },
+    {
+     "index": 6.0,
+     "left": 367.200012207031,
+     "top": 401.600006103516,
+     "width": 196.160003662109,
+     "height": 21.60000038147,
+     "size": 18.0,
+     "text": "Line 6 of the autofit probe"
+    },
+    {
+     "index": 7.0,
+     "left": 367.200012207031,
+     "top": 423.200012207031,
+     "width": 196.160003662109,
+     "height": 21.60000038147,
+     "size": 18.0,
+     "text": "Line 7 of the autofit probe"
+    },
+    {
+     "index": 8.0,
+     "left": 367.200012207031,
+     "top": 444.799987792969,
+     "width": 192.039993286133,
+     "height": 21.60000038147,
+     "size": 18.0,
+     "text": "Line 8 of the autofit probe"
+    }
+   ]
+  }
+ ],
+ "pdf": [
+  {
+   "size": 18.0,
+   "x": 47.2,
+   "y": 60.48
+  },
+  {
+   "size": 18.0,
+   "x": 47.2,
+   "y": 81.6
+  },
+  {
+   "size": 18.0,
+   "x": 47.2,
+   "y": 103.68
+  },
+  {
+   "size": 18.0,
+   "x": 47.2,
+   "y": 125.52
+  },
+  {
+   "size": 18.0,
+   "x": 47.2,
+   "y": 146.64
+  },
+  {
+   "size": 18.0,
+   "x": 47.2,
+   "y": 168.48
+  },
+  {
+   "size": 18.0,
+   "x": 47.2,
+   "y": 189.6
+  },
+  {
+   "size": 18.0,
+   "x": 47.2,
+   "y": 211.68
+  },
+  {
+   "size": 11.0,
+   "x": 367.2,
+   "y": 51.6
+  },
+  {
+   "size": 11.0,
+   "x": 367.2,
+   "y": 61.68
+  },
+  {
+   "size": 11.0,
+   "x": 367.2,
+   "y": 72.48
+  },
+  {
+   "size": 11.0,
+   "x": 367.2,
+   "y": 83.52
+  },
+  {
+   "size": 11.0,
+   "x": 367.2,
+   "y": 93.6
+  },
+  {
+   "size": 11.0,
+   "x": 367.2,
+   "y": 104.64
+  },
+  {
+   "size": 11.0,
+   "x": 367.2,
+   "y": 114.48
+  },
+  {
+   "size": 11.0,
+   "x": 367.2,
+   "y": 125.52
+  },
+  {
+   "size": 9.0,
+   "x": 47.2,
+   "y": 299.52
+  },
+  {
+   "size": 18.0,
+   "x": 367.2,
+   "y": 310.56
+  },
+  {
+   "size": 18.0,
+   "x": 367.2,
+   "y": 331.68
+  },
+  {
+   "size": 18.0,
+   "x": 367.2,
+   "y": 353.52
+  },
+  {
+   "size": 18.0,
+   "x": 367.2,
+   "y": 375.6
+  },
+  {
+   "size": 18.0,
+   "x": 367.2,
+   "y": 396.48
+  },
+  {
+   "size": 18.0,
+   "x": 367.2,
+   "y": 418.56
+  },
+  {
+   "size": 18.0,
+   "x": 367.2,
+   "y": 439.68
+  },
+  {
+   "size": 18.0,
+   "x": 367.2,
+   "y": 461.52
+  }
+ ],
+ "pdf_text": [
+  "Line 1 of the autofit probe",
+  "Line 2 of the autofit probe",
+  "Line 3 of the autofit probe",
+  "Line 4 of the autofit probe",
+  "Line 5 of the autofit probe",
+  "Line 6 of the autofit probe",
+  "Line 7 of the autofit probe",
+  "Line 8 of the autofit probe",
+  "Line 1 of the autofit probe",
+  "Line 2 of the autofit probe",
+  "Line 3 of the autofit probe",
+  "Line 4 of the autofit probe",
+  "Line 5 of the autofit probe",
+  "Line 6 of the autofit probe",
+  "Line 7 of the autofit probe",
+  "Line 8 of the autofit probe",
+  "One short line Line 1 of the autofit probe",
+  "Line 2 of the autofit probe",
+  "Line 3 of the autofit probe",
+  "Line 4 of the autofit probe",
+  "Line 5 of the autofit probe",
+  "Line 6 of the autofit probe",
+  "Line 7 of the autofit probe",
+  "Line 8 of the autofit probe"
+ ],
+ "screen": [
+  {
+   "name": "A norm none",
+   "rows": [
+    16,
+    236
+   ],
+   "columns": [
+    16,
+    394
+   ],
+   "row_runs": [
+    [
+     16,
+     46
+    ],
+    [
+     58,
+     88
+    ],
+    [
+     102,
+     132
+    ],
+    [
+     146,
+     176
+    ],
+    [
+     188,
+     218
+    ],
+    [
+     232,
+     236
+    ]
+   ]
+  },
+  {
+   "name": "B norm 62.5",
+   "rows": [
+    8,
+    174
+   ],
+   "columns": [
+    15,
+    245
+   ],
+   "row_runs": [
+    [
+     8,
+     26
+    ],
+    [
+     28,
+     46
+    ],
+    [
+     50,
+     68
+    ],
+    [
+     72,
+     90
+    ],
+    [
+     92,
+     110
+    ],
+    [
+     114,
+     132
+    ],
+    [
+     134,
+     152
+    ],
+    [
+     156,
+     174
+    ]
+   ]
+  },
+  {
+   "name": "C norm stale",
+   "rows": [
+    7,
+    18
+   ],
+   "columns": [
+    14,
+    115
+   ],
+   "row_runs": [
+    [
+     7,
+     18
+    ]
+   ]
+  },
+  {
+   "name": "D none",
+   "rows": [
+    16,
+    236
+   ],
+   "columns": [
+    16,
+    394
+   ],
+   "row_runs": [
+    [
+     16,
+     46
+    ],
+    [
+     58,
+     88
+    ],
+    [
+     102,
+     132
+    ],
+    [
+     146,
+     176
+    ],
+    [
+     188,
+     218
+    ],
+    [
+     232,
+     236
+    ]
+   ]
+  }
+ ],
+ "screen_png": "text-autofit-3f885437035a455b-window.png"
+}

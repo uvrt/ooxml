@@ -788,7 +788,9 @@ dependencies = [
  "ooxml-colour",
  "ooxml-drawingml",
  "ooxml-opc",
+ "ooxml-render",
  "ooxml-slides",
+ "ooxml-text",
 ]
 
 [[package]]

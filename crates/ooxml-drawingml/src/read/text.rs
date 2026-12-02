@@ -9,6 +9,7 @@
 
 use super::colour::colour;
 use super::{decode_char_refs, int_of, is_true, non_empty, or, or_str, owned, NS_R};
+use crate::layout::bullet::AUTO_NUMBER_SCHEMES;
 use crate::text::{
     Autofit, BodyProperties, Bullet, ListStyle, Paragraph, ParagraphProperties, RunProperties, Spacing, TabStop,
     TextBody, TextRun,
@@ -18,17 +19,6 @@ use ooxml_schema::a;
 use ooxml_xml::view::attr_ns;
 use ooxml_xml::Element;
 
-const AUTO_NUMBER_SCHEMES: [&str; 9] = [
-    "arabicPeriod",
-    "arabicParenR",
-    "romanUcPeriod",
-    "romanLcPeriod",
-    "alphaUcPeriod",
-    "alphaLcPeriod",
-    "alphaLcParenR",
-    "alphaUcParenR",
-    "arabicPlain",
-];
 const VERTICAL: [&str; 6] = ["horz", "vert", "vert270", "eaVert", "wordArtVert", "mongolianVert"];
 
 /// A text body, `None` where there is none.
@@ -77,6 +67,7 @@ pub fn body_properties(body: Option<a::BodyProperties<'_>>) -> Option<BodyProper
         font_scale,
         line_reduction,
         columns: body.columns().map(|c| int_of(c).max(1)),
+        column_spacing: body.column_spacing().filter(|s| *s >= 0.0),
         vert: body.vert().filter(|v| VERTICAL.contains(v)).map(str::to_owned),
         rotation: body.rotation(),
         tab_size: body.tab_size(),

@@ -1,0 +1,761 @@
+{
+ "slides": [
+  {
+   "bodies": {
+    "slide/0": {
+     "columns": [
+      {
+       "box": [
+        960.0,
+        250.66666666666669,
+        9.600000000000001,
+        9.600000000000001,
+        4.800000000000001,
+        4.800000000000001
+       ],
+       "lines": [
+        {
+         "anchor": "middle",
+         "baseline": 0.0,
+         "bullet": null,
+         "dy": "0",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "Pilot retrospective",
+           60.0
+          ]
+         ],
+         "x": 480.0
+        }
+       ],
+       "pictures": [],
+       "scale": 1.0,
+       "size": 60.0,
+       "text_height": 86.4,
+       "y": 225.582
+      }
+     ]
+    },
+    "slide/1": {
+     "columns": [
+      {
+       "box": [
+        960.0,
+        173.83328083989502,
+        9.600000000000001,
+        9.600000000000001,
+        4.800000000000001,
+        4.800000000000001
+       ],
+       "lines": [
+        {
+         "anchor": "middle",
+         "baseline": 0.0,
+         "bullet": null,
+         "dy": "0",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "Customer portal pilot, January to June 2026",
+           24.0
+          ]
+         ],
+         "x": 480.0
+        }
+       ],
+       "pictures": [],
+       "scale": 1.0,
+       "size": 24.0,
+       "text_height": 34.559999999999995,
+       "y": 31.246
+      }
+     ]
+    }
+   },
+   "number": 1
+  },
+  {
+   "bodies": {
+    "slide/0": {
+     "columns": [
+      {
+       "box": [
+        1104.0,
+        139.166719160105,
+        9.600000000000001,
+        9.600000000000001,
+        4.800000000000001,
+        4.800000000000001
+       ],
+       "lines": [
+        {
+         "anchor": "start",
+         "baseline": 0.0,
+         "bullet": null,
+         "dy": "0",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "Agenda",
+           44.0
+          ]
+         ],
+         "x": 9.600000000000001
+        }
+       ],
+       "pictures": [],
+       "scale": 1.0,
+       "size": 44.0,
+       "text_height": 63.35999999999999,
+       "y": 86.388
+      }
+     ]
+    },
+    "slide/1": {
+     "columns": [
+      {
+       "box": [
+        1104.0,
+        456.8333858267717,
+        9.600000000000001,
+        9.600000000000001,
+        4.800000000000001,
+        4.800000000000001
+       ],
+       "lines": [
+        {
+         "anchor": "start",
+         "baseline": 0.0,
+         "bullet": {
+          "size": 28.0,
+          "text": "•",
+          "x": 9.600000000000001
+         },
+         "dy": "0",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "What we set out to do",
+           28.0
+          ]
+         ],
+         "x": 33.6
+        },
+        {
+         "anchor": "start",
+         "baseline": 53.65,
+         "bullet": {
+          "size": 28.0,
+          "text": "•",
+          "x": 9.600000000000001
+         },
+         "dy": "53.65",
+         "paragraph": 1,
+         "runs": [
+          [
+           0,
+           "Lessons learned",
+           28.0
+          ]
+         ],
+         "x": 33.6
+        },
+        {
+         "anchor": "start",
+         "baseline": 107.3,
+         "bullet": {
+          "size": 28.0,
+          "text": "•",
+          "x": 9.600000000000001
+         },
+         "dy": "53.65",
+         "paragraph": 2,
+         "runs": [
+          [
+           0,
+           "Next steps",
+           28.0
+          ]
+         ],
+         "x": 33.6
+        }
+       ],
+       "pictures": [],
+       "scale": 1.0,
+       "size": 28.0,
+       "text_height": 147.62666666666667,
+       "y": 35.654
+      }
+     ]
+    }
+   },
+   "number": 2
+  },
+  {
+   "bodies": {
+    "slide/0": {
+     "columns": [
+      {
+       "box": [
+        1104.0,
+        139.166719160105,
+        9.600000000000001,
+        9.600000000000001,
+        4.800000000000001,
+        4.800000000000001
+       ],
+       "lines": [
+        {
+         "anchor": "start",
+         "baseline": 0.0,
+         "bullet": null,
+         "dy": "0",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "Lessons learned",
+           44.0
+          ]
+         ],
+         "x": 9.600000000000001
+        }
+       ],
+       "pictures": [],
+       "scale": 1.0,
+       "size": 44.0,
+       "text_height": 63.35999999999999,
+       "y": 86.388
+      }
+     ]
+    },
+    "slide/1": {
+     "columns": [
+      {
+       "box": [
+        1104.0,
+        456.8333858267717,
+        9.600000000000001,
+        9.600000000000001,
+        4.800000000000001,
+        4.800000000000001
+       ],
+       "lines": [
+        {
+         "anchor": "start",
+         "baseline": 0.0,
+         "bullet": {
+          "size": 28.0,
+          "text": "•",
+          "x": 9.600000000000001
+         },
+         "dy": "0",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "Planning",
+           28.0
+          ]
+         ],
+         "x": 33.6
+        },
+        {
+         "anchor": "start",
+         "baseline": 41.23,
+         "bullet": {
+          "size": 24.0,
+          "text": "•",
+          "x": 57.599999999999994
+         },
+         "dy": "41.23",
+         "paragraph": 1,
+         "runs": [
+          [
+           0,
+           "The scope was agreed two weeks after the pilot started",
+           24.0
+          ]
+         ],
+         "x": 81.6
+        },
+        {
+         "anchor": "start",
+         "baseline": 82.46,
+         "bullet": {
+          "size": 24.0,
+          "text": "•",
+          "x": 57.599999999999994
+         },
+         "dy": "41.23",
+         "paragraph": 2,
+         "runs": [
+          [
+           0,
+           "Estimates for data migration were 40% too low",
+           24.0
+          ]
+         ],
+         "x": 81.6
+        },
+        {
+         "anchor": "start",
+         "baseline": 123.69,
+         "bullet": {
+          "size": 24.0,
+          "text": "•",
+          "x": 57.599999999999994
+         },
+         "dy": "41.23",
+         "paragraph": 3,
+         "runs": [
+          [
+           0,
+           "Weekly planning sessions worked well once they started",
+           24.0
+          ]
+         ],
+         "x": 81.6
+        },
+        {
+         "anchor": "start",
+         "baseline": 177.34,
+         "bullet": {
+          "size": 28.0,
+          "text": "•",
+          "x": 9.600000000000001
+         },
+         "dy": "53.65",
+         "paragraph": 4,
+         "runs": [
+          [
+           0,
+           "Delivery",
+           28.0
+          ]
+         ],
+         "x": 33.6
+        },
+        {
+         "anchor": "start",
+         "baseline": 218.57,
+         "bullet": {
+          "size": 24.0,
+          "text": "•",
+          "x": 57.599999999999994
+         },
+         "dy": "41.23",
+         "paragraph": 5,
+         "runs": [
+          [
+           0,
+           "Releasing every two weeks kept stakeholders engaged",
+           24.0
+          ]
+         ],
+         "x": 81.6
+        },
+        {
+         "anchor": "start",
+         "baseline": 259.8,
+         "bullet": {
+          "size": 24.0,
+          "text": "•",
+          "x": 57.599999999999994
+         },
+         "dy": "41.23",
+         "paragraph": 6,
+         "runs": [
+          [
+           0,
+           "Manual testing slowed down the last three releases",
+           24.0
+          ]
+         ],
+         "x": 81.6
+        },
+        {
+         "anchor": "start",
+         "baseline": 301.03000000000003,
+         "bullet": {
+          "size": 24.0,
+          "text": "•",
+          "x": 57.599999999999994
+         },
+         "dy": "41.23",
+         "paragraph": 7,
+         "runs": [
+          [
+           0,
+           "The rollback plan was never tested",
+           24.0
+          ]
+         ],
+         "x": 81.6
+        },
+        {
+         "anchor": "start",
+         "baseline": 354.68,
+         "bullet": {
+          "size": 28.0,
+          "text": "•",
+          "x": 9.600000000000001
+         },
+         "dy": "53.65",
+         "paragraph": 8,
+         "runs": [
+          [
+           0,
+           "People",
+           28.0
+          ]
+         ],
+         "x": 33.6
+        },
+        {
+         "anchor": "start",
+         "baseline": 395.91,
+         "bullet": {
+          "size": 24.0,
+          "text": "•",
+          "x": 57.599999999999994
+         },
+         "dy": "41.23",
+         "paragraph": 9,
+         "runs": [
+          [
+           0,
+           "Two key developers left in month four",
+           24.0
+          ]
+         ],
+         "x": 81.6
+        },
+        {
+         "anchor": "start",
+         "baseline": 437.14000000000004,
+         "bullet": {
+          "size": 24.0,
+          "text": "•",
+          "x": 57.599999999999994
+         },
+         "dy": "41.23",
+         "paragraph": 10,
+         "runs": [
+          [
+           0,
+           "Pairing new joiners with experienced staff shortened onboarding",
+           24.0
+          ]
+         ],
+         "x": 81.6
+        },
+        {
+         "anchor": "start",
+         "baseline": 478.37000000000006,
+         "bullet": {
+          "size": 24.0,
+          "text": "•",
+          "x": 57.599999999999994
+         },
+         "dy": "41.23",
+         "paragraph": 11,
+         "runs": [
+          [
+           0,
+           "Business testers were only available on Fridays",
+           24.0
+          ]
+         ],
+         "x": 81.6
+        },
+        {
+         "anchor": "start",
+         "baseline": 532.0200000000001,
+         "bullet": {
+          "size": 28.0,
+          "text": "•",
+          "x": 9.600000000000001
+         },
+         "dy": "53.65",
+         "paragraph": 12,
+         "runs": [
+          [
+           0,
+           "Tooling",
+           28.0
+          ]
+         ],
+         "x": 33.6
+        },
+        {
+         "anchor": "start",
+         "baseline": 573.2500000000001,
+         "bullet": {
+          "size": 24.0,
+          "text": "•",
+          "x": 57.599999999999994
+         },
+         "dy": "41.23",
+         "paragraph": 13,
+         "runs": [
+          [
+           0,
+           "The shared test environment was often down",
+           24.0
+          ]
+         ],
+         "x": 81.6
+        },
+        {
+         "anchor": "start",
+         "baseline": 614.4800000000001,
+         "bullet": {
+          "size": 24.0,
+          "text": "•",
+          "x": 57.599999999999994
+         },
+         "dy": "41.23",
+         "paragraph": 14,
+         "runs": [
+          [
+           0,
+           "Moving the backlog to one board removed duplicate work",
+           24.0
+          ]
+         ],
+         "x": 81.6
+        },
+        {
+         "anchor": "start",
+         "baseline": 655.7100000000002,
+         "bullet": {
+          "size": 24.0,
+          "text": "•",
+          "x": 57.599999999999994
+         },
+         "dy": "41.23",
+         "paragraph": 15,
+         "runs": [
+          [
+           0,
+           "Monitoring dashboards arrived too late to help",
+           24.0
+          ]
+         ],
+         "x": 81.6
+        },
+        {
+         "anchor": "start",
+         "baseline": 709.3600000000001,
+         "bullet": {
+          "size": 28.0,
+          "text": "•",
+          "x": 9.600000000000001
+         },
+         "dy": "53.65",
+         "paragraph": 16,
+         "runs": [
+          [
+           0,
+           "Customers",
+           28.0
+          ]
+         ],
+         "x": 33.6
+        },
+        {
+         "anchor": "start",
+         "baseline": 750.5900000000001,
+         "bullet": {
+          "size": 24.0,
+          "text": "•",
+          "x": 57.599999999999994
+         },
+         "dy": "41.23",
+         "paragraph": 17,
+         "runs": [
+          [
+           0,
+           "Pilot customers liked the self-service invoices most",
+           24.0
+          ]
+         ],
+         "x": 81.6
+        },
+        {
+         "anchor": "start",
+         "baseline": 791.8200000000002,
+         "bullet": {
+          "size": 24.0,
+          "text": "•",
+          "x": 57.599999999999994
+         },
+         "dy": "41.23",
+         "paragraph": 18,
+         "runs": [
+          [
+           0,
+           "Support calls fell by 18% in the pilot group",
+           24.0
+          ]
+         ],
+         "x": 81.6
+        },
+        {
+         "anchor": "start",
+         "baseline": 833.0500000000002,
+         "bullet": {
+          "size": 24.0,
+          "text": "•",
+          "x": 57.599999999999994
+         },
+         "dy": "41.23",
+         "paragraph": 19,
+         "runs": [
+          [
+           0,
+           "Customers asked for a mobile app in almost every interview",
+           24.0
+          ]
+         ],
+         "x": 81.6
+        }
+       ],
+       "pictures": [],
+       "scale": 1.0,
+       "size": 28.0,
+       "text_height": 873.3333333333329,
+       "y": 35.654
+      }
+     ]
+    }
+   },
+   "number": 3
+  },
+  {
+   "bodies": {
+    "slide/0": {
+     "columns": [
+      {
+       "box": [
+        1104.0,
+        139.166719160105,
+        9.600000000000001,
+        9.600000000000001,
+        4.800000000000001,
+        4.800000000000001
+       ],
+       "lines": [
+        {
+         "anchor": "start",
+         "baseline": 0.0,
+         "bullet": null,
+         "dy": "0",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "Next steps",
+           44.0
+          ]
+         ],
+         "x": 9.600000000000001
+        }
+       ],
+       "pictures": [],
+       "scale": 1.0,
+       "size": 44.0,
+       "text_height": 63.35999999999999,
+       "y": 86.388
+      }
+     ]
+    },
+    "slide/1": {
+     "columns": [
+      {
+       "box": [
+        1104.0,
+        456.8333858267717,
+        9.600000000000001,
+        9.600000000000001,
+        4.800000000000001,
+        4.800000000000001
+       ],
+       "lines": [
+        {
+         "anchor": "start",
+         "baseline": 0.0,
+         "bullet": {
+          "size": 28.0,
+          "text": "•",
+          "x": 9.600000000000001
+         },
+         "dy": "0",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "Agree the scope for the full rollout by 15 November",
+           28.0
+          ]
+         ],
+         "x": 33.6
+        },
+        {
+         "anchor": "start",
+         "baseline": 53.65,
+         "bullet": {
+          "size": 28.0,
+          "text": "•",
+          "x": 9.600000000000001
+         },
+         "dy": "53.65",
+         "paragraph": 1,
+         "runs": [
+          [
+           0,
+           "Automate the regression tests",
+           28.0
+          ]
+         ],
+         "x": 33.6
+        },
+        {
+         "anchor": "start",
+         "baseline": 107.3,
+         "bullet": {
+          "size": 28.0,
+          "text": "•",
+          "x": 9.600000000000001
+         },
+         "dy": "53.65",
+         "paragraph": 2,
+         "runs": [
+          [
+           0,
+           "Book business testers for two days a week",
+           28.0
+          ]
+         ],
+         "x": 33.6
+        }
+       ],
+       "pictures": [],
+       "scale": 1.0,
+       "size": 28.0,
+       "text_height": 147.62666666666667,
+       "y": 35.654
+      }
+     ]
+    }
+   },
+   "number": 4
+  }
+ ]
+}

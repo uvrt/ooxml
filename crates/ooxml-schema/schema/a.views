@@ -307,6 +307,7 @@ view BodyProperties bodyPr a | `a:bodyPr`: insets in EMU, anchoring, wrapping, a
   attr wrap str wrap
   attr vert str vert
   attr columns num numCol
+  attr column_spacing num spcCol
   attr rotation num rot
   attr tab_size num defTabSz
   child norm_autofit NormAutofit normAutofit
