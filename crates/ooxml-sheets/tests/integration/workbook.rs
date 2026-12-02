@@ -85,7 +85,9 @@ fn finds_sheets_by_name() {
     let book = open();
     assert_eq!(book.part(), "xl/workbook.xml");
     assert_eq!(book.sheet_names(), ["Sheet1", "My 'data'", "Gone", "NoRel", "Bare"]);
-    assert!(book.date1904());
+    // xlsx-agent 0.1 reads an xsd:boolean as on when it is `1` or `true`, space aside and case
+    // kept (ooxml-edit took ` True ` too; the workbook model follows 0.1).
+    assert!(!book.date1904());
     assert_eq!(
         book.sheet("Sheet1").unwrap().unwrap().part(),
         "xl/worksheets/sheet1.xml"

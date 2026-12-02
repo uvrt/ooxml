@@ -1,0 +1,30 @@
+{
+ "what": "pptx2svg 0.3.10 (the Phase 4 frozen reference) on the BetterOffice office-quality PPTX corpus: every slide at 150 dpi against PowerPoint's references, scored by their compare.py (grayscale SSIM, win_size 7; penalized = sum of common-slide SSIM / max(reference, rendered slides); their one-pixel edge rule), the pptx2svg-fonts bundle alone (no Office or system face). Their BetterOffice (@betteroffice/pptx 0.2.0, 'published') and LibreOffice 26.2.3.2 numbers copied from their report (source a0204b22).",
+ "report_source_sha": "a0204b228b301eb5f284dbabec1ab0a490cc6856",
+ "decks": 103,
+ "scored": 102,
+ "failed": [
+  {
+   "id": "pptarena-023-original",
+   "error": "IndexError: list index out of range"
+  }
+ ],
+ "mean_penalized_ssim": {
+  "pptx2svg_0.3.10": 0.9077,
+  "betteroffice": 0.9169,
+  "libreoffice": 0.903
+ },
+ "mean_penalized_ssim_note": "a failure counts 0, every deck in the mean",
+ "mean_penalized_ssim_scored_only": {
+  "pptx2svg_0.3.10": 0.9166,
+  "betteroffice": 0.917,
+  "libreoffice": 0.9032
+ },
+ "decks_ahead_of": {
+  "betteroffice": 61,
+  "libreoffice": 66
+ },
+ "slide_count_mismatches": 0,
+ "median_render_ms": 4554.5,
+ "machine": "this Mac (Intel i7-6567U, 4 threads, 16 GB), the corpus local and uncommitted"
+}

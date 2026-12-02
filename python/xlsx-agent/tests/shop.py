@@ -1,7 +1,7 @@
 """A made-up workbook template, built in code: a corner shop's stock list.
 
 The template ooxml-edit's own tests edit :mod:`ooxml_edit.sheets` on (X1), written again here
-so that xlsx-agent's edits (0.2) and the Excel oracle (``tests/oracle.py``) are tested on the
+so that xlsx-agent's edits (0.2) and the Excel oracle (``crates/ooxml-oracle/excel/oracle.py``) are tested on the
 same workbook, with no file from anywhere else in the repository.  Every
 part is written here, nothing comes from an application: a ``Stock`` sheet with title rows,
 headers on row 9 and typed input rows below (item ids made by a formula, a shared formula

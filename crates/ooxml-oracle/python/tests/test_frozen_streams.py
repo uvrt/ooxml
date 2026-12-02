@@ -186,3 +186,35 @@ def test_every_input_a_frozen_value_names_is_there(package: str) -> None:
         line = json.loads(text)
         for spec in frozen_streams._value_inputs(line):
             assert host_goldens.input_bytes(spec, root), (package, number)
+
+
+# -- the application's own configuration ---------------------------------------------------------
+
+
+def test_a_kept_datasets_values_come_back_as_they_were() -> None:
+    import datetime as dt
+    import decimal
+
+    values = [None, True, 3, 2.5, "x", dt.date(2026, 1, 5), dt.datetime(2026, 1, 5, 9, 30), dt.time(9, 30),
+              decimal.Decimal("1.10")]
+    for value in values:
+        back = host_goldens.given_value(json.loads(json.dumps(host_goldens.held_value(value))))
+        assert back == value and type(back) is type(value)
+    with pytest.raises(host_goldens.NotJson):
+        host_goldens.held_value(object())
+
+
+def test_a_folder_is_held_by_its_files_and_made_again(tmp_path: Path, monkeypatch) -> None:
+    folder = tmp_path / "fonts"
+    (folder / "probe").mkdir(parents=True)
+    (folder / "probe" / "Probe-Regular.ttf").write_bytes(b"\0\1\0\0 a face")
+    monkeypatch.setitem(host_goldens.FOLDERS, "keep", None)
+    with pytest.raises(host_goldens.NotJson, match="pinned"):            # Word's host goldens hold none
+        host_goldens.frozen_folder(folder)
+    inputs = tmp_path / "host" / "inputs"
+    monkeypatch.setitem(host_goldens.FOLDERS, "keep", lambda data, name: host_goldens.keep_input(data, name, inputs))
+    monkeypatch.setitem(host_goldens.FOLDERS, "host", tmp_path / "host")
+    held = host_goldens.frozen_folder(folder)
+    assert list(held["files"]) == ["probe/Probe-Regular.ttf"]
+    made = Path(host_goldens.made_folder(held))
+    assert (made / "probe" / "Probe-Regular.ttf").read_bytes() == b"\0\1\0\0 a face"

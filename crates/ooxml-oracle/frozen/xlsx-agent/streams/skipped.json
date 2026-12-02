@@ -92,7 +92,7 @@
  {
   "stream": "tests/test_datasets",
   "case": "test_datasets::test_xlsx_derive_takes_a_python_dataset_of_dates#1",
-  "why": "datasets kept by the application",
+  "why": "the application's own tools (xlsx_touch)",
   "calls": 2
  },
  {
@@ -244,30 +244,6 @@
   "case": "test_sheets::test_the_tool_never_reaches_or_names_a_withheld_sheet#1",
   "why": "replays differently: result.app, result.app.changed_parts[0].doc, result.app.changed_parts[0].part",
   "calls": null
- },
- {
-  "stream": "tests/test_sources_deck",
-  "case": "test_sources_deck::test_a_derive_of_python_dates_places_its_dates_in_the_locale[None-cells0]#1",
-  "why": "datasets kept by the application",
-  "calls": 2
- },
- {
-  "stream": "tests/test_sources_deck",
-  "case": "test_sources_deck::test_a_derive_of_python_dates_places_its_dates_in_the_locale[locale1-cells1]#1",
-  "why": "datasets kept by the application",
-  "calls": 2
- },
- {
-  "stream": "tests/test_sources_deck",
-  "case": "test_sources_deck::test_python_dates_are_placed_in_the_sessions_locale[None-cells0]#1",
-  "why": "datasets kept by the application",
-  "calls": 2
- },
- {
-  "stream": "tests/test_sources_deck",
-  "case": "test_sources_deck::test_python_dates_are_placed_in_the_sessions_locale[locale1-cells1]#1",
-  "why": "datasets kept by the application",
-  "calls": 2
  },
  {
   "stream": "tests/test_tools",

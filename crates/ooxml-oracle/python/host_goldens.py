@@ -430,7 +430,27 @@ def made_format(kind: str, settings: dict) -> Any:
     import importlib
 
     module, name = FORMAT_MAKERS[kind]
-    return getattr(importlib.import_module(module), name)(**settings)
+    given = dict(settings)
+    if isinstance(given.get("assets"), dict):
+        given["assets"] = given_catalogue(given["assets"])
+    return getattr(importlib.import_module(module), name)(**given)
+
+
+def held_catalogue(catalogue: Any) -> dict:
+    """An asset catalogue (``FolderCatalogue``) as a stream holds it: its folder's files and its
+    index's place in it; NotJson for any other catalogue, or an index outside its folder."""
+    from ooxml_edit.tools import FolderCatalogue
+
+    if type(catalogue) is not FolderCatalogue or not Path(catalogue.index).is_relative_to(catalogue.folder):
+        raise NotJson("the application's own asset catalogue")
+    return {"folder": frozen_folder(catalogue.folder),
+            "index": Path(catalogue.index).relative_to(catalogue.folder).as_posix()}
+
+
+def given_catalogue(held: dict) -> Any:
+    from ooxml_edit.tools import FolderCatalogue
+
+    return FolderCatalogue(made_folder(held["folder"]), held["index"])
 
 
 def _same_format(fmt: Any, reference: Any) -> bool:
@@ -464,7 +484,13 @@ def kit_of(box: Any) -> str:
         if any(not _same_format(box.formats[k], ref.formats[k]) for k in box.formats):
             why = "the application's own formats"
             continue
-        if [_tool_key(t) for t in box.tools.values()] != [_tool_key(t) for t in ref.tools.values()]:
+        # the tools a format its maker made with settings adds (an asset catalogue's
+        # ppt_find_asset, its ppt_add_picture) are that format's, made again with it
+        made = [t for fmt in box.formats.values() if format_settings(fmt) is not None for t in (fmt.tools or ())]
+        theirs = {id(t) for t in made}
+        named = {t.name for t in made}
+        if [_tool_key(t) for t in box.tools.values() if id(t) not in theirs] != \
+                [_tool_key(t) for t in ref.tools.values() if t.name not in named]:
             theirs = set(box.tools) ^ set(ref.tools)
             why = "the application's own tools" + (f" ({', '.join(sorted(theirs))})" if theirs else "")
             continue
@@ -482,6 +508,100 @@ def _tool_key(tool: Any) -> tuple:
             canonical(plain(tool.schema)))
 
 
+#: Folders the application hands the host -- its font folders, an asset catalogue's folder --
+#: held by a stream as their files, where the recording keeps them (``keep``: the Phase 4 frozen
+#: streams' recorder sets it to its keep_input; the Word host goldens pin the faces and hold
+#: none); a replay makes each again in a folder of its own (:func:`made_folder`).
+FOLDERS: dict[str, Any] = {"keep": None, "host": None}
+_MADE_FOLDERS: dict[str, str] = {}
+
+
+def frozen_folder(path: Any) -> dict:
+    """``path``, a folder, as a stream holds it: ``{"files": {relative path: input}}``; NotJson
+    where the recording keeps no folders."""
+    keep = FOLDERS["keep"]
+    if keep is None:
+        raise NotJson("the application's font folders (the faces are pinned)")
+    root = Path(path)
+    return {"files": {f.relative_to(root).as_posix(): keep(f.read_bytes(), f.name)
+                      for f in sorted(root.rglob("*")) if f.is_file()}}
+
+
+def made_folder(spec: dict) -> str:
+    """A folder with the files ``spec`` (:func:`frozen_folder`) holds, made once per process."""
+    key = canonical(spec)
+    if key not in _MADE_FOLDERS:
+        folder = Path(tempfile.mkdtemp(prefix="host-goldens-folder-"))
+        for name, given in spec["files"].items():
+            target = folder / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(input_bytes(given, FOLDERS["host"] or HOST))
+        _MADE_FOLDERS[key] = str(folder)
+    return _MADE_FOLDERS[key]
+
+
+def _folders(value: Any) -> Any:
+    """The application's font folders as a stream holds them."""
+    return None if value is None else [frozen_folder(folder) for folder in value]
+
+
+_TAGS = {"date": dt.date, "datetime": dt.datetime, "time": dt.time}
+
+
+def held_value(value: Any) -> Any:
+    """A dataset's value as a stream holds it: JSON's own as they are, a date, datetime, time or
+    Decimal tagged (``{"date": "2026-01-05"}``); NotJson for anything else."""
+    import decimal
+
+    if value is None or isinstance(value, (bool, int, str)):
+        return value
+    if isinstance(value, float):
+        return plain(value)
+    if isinstance(value, dt.datetime):
+        return {"datetime": value.isoformat()}
+    if isinstance(value, (dt.date, dt.time)):
+        return {type(value).__name__: value.isoformat()}
+    if isinstance(value, decimal.Decimal):
+        return {"decimal": str(value)}
+    raise NotJson(f"a dataset value {type(value).__name__}")
+
+
+def given_value(value: Any) -> Any:
+    """:func:`held_value` read back."""
+    import decimal
+
+    if isinstance(value, dict):
+        (tag, text), = value.items()
+        if tag == "decimal":
+            return decimal.Decimal(text)
+        return _TAGS[tag].fromisoformat(text)
+    return value
+
+
+def held_dataset(entry: Any) -> dict:
+    """A dataset the application kept (``Session.keep_datasets``): its id and dataset; NotJson
+    for one tied to a document or holding what a stream cannot."""
+    if entry.doc is not None or entry.also:
+        raise NotJson("a kept dataset tied to a document")
+    data = entry.dataset
+    if data.detail is not None or data.markdown or data.formats is not None or data.cache:
+        raise NotJson("a kept dataset with details, formats, Markdown or a cache")
+    return {"id": entry.id, "columns": list(data.columns),
+            "rows": [[held_value(v) for v in row] for row in data.rows],
+            "sources": None if data.sources is None else plain(data.sources),
+            "keys": data.keys, "types": None if data.types is None else list(data.types)}
+
+
+def given_dataset(held: dict) -> Any:
+    from ooxml_edit.tools import Dataset, DatasetEntry
+
+    sources = held["sources"]
+    return DatasetEntry(held["id"], Dataset(
+        tuple(held["columns"]), tuple(tuple(given_value(v) for v in row) for row in held["rows"]),
+        sources=None if sources is None else tuple(tuple(tuple(s) for s in row) for row in sources),
+        keys=held["keys"], types=None if held["types"] is None else tuple(held["types"])))
+
+
 #: Toolbox settings the streams hold (the others are where the work runs: the pool).
 TOOLBOX_SETTINGS = ("limits", "allow_new_problems", "log_arguments", "font_dirs", "locale", "roles", "numbers",
                     "block_edits", "batch_defers", "strict_first")
@@ -496,27 +616,27 @@ def toolbox_config(box: Any) -> dict:
     ref = reference_toolbox(kit)
     if box._errors != ref._errors:
         raise NotJson("the application's own error map")
-    if box.font_dirs:
-        raise NotJson("the application's font folders (the faces are pinned)")
     out: dict = {} if kit == "docx" else {"kit": kit}
+    if box.font_dirs:
+        out["font_dirs"] = _folders(box.font_dirs)
     made = {kind: format_settings(fmt) for kind, fmt in box.formats.items() if format_settings(fmt) is not None}
     if made:
         out["formats"] = made
     for name in TOOLBOX_SETTINGS:
         value, default = getattr(box, name), getattr(ref, name)
-        if value != default:
+        if value != default and name != "font_dirs":
             out[name] = _setting(value, default)
     return out
 
 
 def session_config(session: Any) -> dict:
     ref = reference_session()
-    if session.font_dirs:
-        raise NotJson("the application's font folders (the faces are pinned)")
     out = {}
+    if session.font_dirs:
+        out["font_dirs"] = _folders(session.font_dirs)
     for name in SESSION_SETTINGS:
         value, default = getattr(session, name), getattr(ref, name)
-        if value != default:
+        if value != default and name != "font_dirs":
             out[name] = _setting(value, default)
     return out
 
@@ -549,6 +669,8 @@ def _built(kind: str, given: dict) -> Any:
         from ooxml_edit.tools.numbers import NumberRules
 
         return NumberRules(**{k: tuple(v) if isinstance(v, list) else v for k, v in given.items()})
+    if kind == "font_dirs" and given and isinstance(given[0], dict):
+        return [made_folder(folder) for folder in given]
     if kind in ("roles", "strict_first", "font_dirs"):
         return None if given is None else list(goldens.local(given))
     return given
@@ -1118,6 +1240,7 @@ def replay_case(lines: list[dict], host: Path = HOST) -> list[dict]:
     each answer (``returned``, ``saved``, ``result``/``results``, ``outputs``, ``raised``) made
     again; a concurrent case's :func:`expected_of`, run serially."""
     pin_faces()
+    FOLDERS["host"] = host
     lines = expected_of(lines)
     head, events = lines[0], lines[1:]
     replayed = [head]
@@ -1151,6 +1274,8 @@ def replay_case(lines: list[dict], host: Path = HOST) -> list[dict]:
                     out["returned"] = plain(getattr(target, kind)(event["doc"], event["steps"], scope=event["scope"]))
                 elif kind == "new_round":
                     session.new_round()
+                elif kind == "keep_datasets":
+                    session.keep_datasets([given_dataset(held) for held in event["datasets"]])
                 elif kind == "settings":
                     apply_settings(box, event.get("toolbox"), reference_toolbox(head["toolbox"].get("kit", "docx")),
                                    TOOLBOX_SETTINGS)
@@ -1638,6 +1763,8 @@ def used_inputs(host: Path) -> set[str]:
             continue
         for path in folder.rglob("*.json*"):
             path = path.resolve()
+            if path.suffix == ".gz":     # a compressed dump (frozen/xlsx-agent/reads.jsonl.gz) names no input
+                continue
             if path.is_file() and inputs not in path.parents and not _other_host(path, folder, host):
                 used.update(_INPUT_REFERENCE.findall(path.read_text(encoding="utf-8")))
     return used

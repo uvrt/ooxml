@@ -43,12 +43,12 @@ fn tag_end(s: &[u8], start: usize) -> Option<usize> {
 }
 
 /// A start tag as read.
-struct StartTag<'a> {
-    head: Arc<Head>,
-    raw: &'a str,
-    empty: bool,
-    scope_len: usize,
-    scope_id: usize,
+pub(super) struct StartTag<'a> {
+    pub(super) head: Arc<Head>,
+    pub(super) raw: &'a str,
+    pub(super) empty: bool,
+    pub(super) scope_len: usize,
+    pub(super) scope_id: usize,
 }
 
 impl<'a> Parser<'a> {
@@ -111,7 +111,7 @@ impl<'a> Parser<'a> {
     }
 
     /// `<!--` or `<![CDATA[` inside an element.
-    fn markup_in_content(&mut self, text: &mut TextBuf<'a>, kids: &mut Vec<Node>) -> Result<(), XmlError> {
+    pub(super) fn markup_in_content(&mut self, text: &mut TextBuf<'a>, kids: &mut Vec<Node>) -> Result<(), XmlError> {
         if self.starts(b"<!--") {
             self.flush(text, kids)?;
             let c = self.comment()?;
@@ -126,7 +126,7 @@ impl<'a> Parser<'a> {
         }
     }
 
-    fn end_tag(&mut self, open: &str) -> Result<(), XmlError> {
+    pub(super) fn end_tag(&mut self, open: &str) -> Result<(), XmlError> {
         self.i += 2;
         let name = self.name("an end tag's name was expected")?;
         if name != open {
@@ -136,13 +136,13 @@ impl<'a> Parser<'a> {
         self.expect(b'>', "an end tag was not closed")
     }
 
-    fn restore_scope(&mut self, len: usize, id: usize) {
+    pub(super) fn restore_scope(&mut self, len: usize, id: usize) {
         self.scope.truncate(len);
         self.scope_id = id;
     }
 
     /// A start tag at nesting `depth` (0 for the root): name, declarations, attributes.
-    fn start_tag(&mut self, depth: usize) -> Result<StartTag<'a>, XmlError> {
+    pub(super) fn start_tag(&mut self, depth: usize) -> Result<StartTag<'a>, XmlError> {
         if depth >= self.limits.max_depth {
             return Err(XmlError::Limit {
                 what: "element depth",

@@ -1,9 +1,12 @@
 """Test options: ``--run-slow`` also runs the tests marked ``slow`` (as docx-agent's).  The
 Excel oracle's tests (marked ``oracle``) are left out unless asked for (``pytest -m
 oracle``, pyproject's ``addopts``), and never run under xdist's parallel workers: there is
-one Excel (tests/oracle.py)."""
+one Excel (the Excel oracle's driver, crates/ooxml-oracle/excel/oracle.py, which this puts on the
+path: the tests ``import oracle``)."""
 
 import os
+import sys
+from pathlib import Path
 
 import pytest
 
@@ -14,6 +17,10 @@ os.environ.setdefault("OOXML_EDIT_VERIFY_SERIALIZED", "1")
 # docx-agent 0.1.120 (lane J): a Word document's edits beside other edits go on drafts here,
 # as before, with the interpreter lock or without (test_derive_sync_draft.py drafts them).
 os.environ.setdefault("DOCX_AGENT_DRAFTS", "1")
+
+
+#: The Excel oracle's driver, beside Word's and PowerPoint's (Phase 4 F0).
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "crates" / "ooxml-oracle" / "excel"))
 
 
 def pytest_addoption(parser):

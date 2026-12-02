@@ -10,8 +10,8 @@
 //! Must not: draw, read a font beyond its names and CSS keys, or read the machine's
 //! fonts itself (the caller hands the files, in load order).
 
-use crate::drawing::{css, css_match, rasteriser_families, CssFace};
-use crate::sfnt::{face_offsets, Face};
+use crate::drawing::{css_match, CssFace};
+use crate::scan::{face_offsets_of, scan_face};
 use crate::store::FontStore;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -37,7 +37,8 @@ pub struct FacePool {
 impl FacePool {
     /// The faces of `files` (in load order, each once) read through `store`; `None` where
     /// no two faces of different files tie (one name, weight, width and style): nothing to
-    /// plan, the common case.
+    /// plan, the common case. Only each file's header tables are read, never the whole of
+    /// it.
     pub fn read(store: &dyn FontStore, files: &[String]) -> Option<FacePool> {
         let mut seen_files = BTreeSet::new();
         let mut faces = Vec::new();
@@ -45,27 +46,21 @@ impl FacePool {
             if !seen_files.insert(path.clone()) {
                 continue;
             }
-            let Ok(data) = store.read(path) else { continue };
-            for (number, offset) in face_offsets(&data).into_iter().enumerate() {
-                let Ok(face) = Face::at_offset(std::sync::Arc::clone(&data), offset, path.clone()) else {
+            let Ok(file) = store.open(path) else { continue };
+            for (number, offset) in face_offsets_of(file.as_ref()).into_iter().enumerate() {
+                let Some(summary) = scan_face(file.as_ref(), number, offset).ok().and_then(|f| f.summary) else {
                     continue;
                 };
-                let legacy = face
-                    .names()
-                    .into_iter()
-                    .filter(|r| r.name_id == 1)
-                    .map(|r| r.text.to_lowercase())
-                    .collect();
                 faces.push(PoolFace {
                     source: path.clone(),
                     number,
                     css: CssFace {
                         source: path.clone(),
-                        offset,
-                        css: css(&face),
+                        offset: summary.offset,
+                        css: summary.css,
                     },
-                    families: rasteriser_families(&face).iter().map(|f| f.to_lowercase()).collect(),
-                    legacy,
+                    families: summary.families.iter().map(|f| f.to_lowercase()).collect(),
+                    legacy: summary.legacy,
                 });
             }
         }

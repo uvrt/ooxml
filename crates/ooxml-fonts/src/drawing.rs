@@ -8,8 +8,9 @@
 //!
 //! Must not: lay anything out (the layout's faces are [`crate::WordFonts`]'), or write SVG.
 
-use crate::catalogue::{Catalogue, FaceLoc, Folder, Location};
+use crate::catalogue::{Catalogue, FaceLoc, Folder, FontScan, Location};
 use crate::embedded::EmbeddedPart;
+use crate::names::NameRecord;
 use crate::sfnt::Face;
 use crate::store::FontStore;
 use crate::substitutes::FontTable;
@@ -59,7 +60,12 @@ fn u16_at(t: &[u8], at: usize) -> Option<u16> {
 
 /// `(usWeightClass, usWidthClass, style)` as resvg's database reads them (`Face.css`).
 pub(crate) fn css(face: &Face) -> (u16, u16, &'static str) {
-    let Some(os2) = face.table(b"OS/2").filter(|t| t.len() >= 64) else {
+    css_of(face.table(b"OS/2"))
+}
+
+/// [`css`] of a face whose `OS/2` table is `os2`.
+pub(crate) fn css_of(os2: Option<&[u8]>) -> (u16, u16, &'static str) {
+    let Some(os2) = os2.filter(|t| t.len() >= 64) else {
         return (400, 5, "normal");
     };
     let weight = u16_at(os2, 4).unwrap_or(400);
@@ -78,7 +84,11 @@ pub(crate) fn css(face: &Face) -> (u16, u16, &'static str) {
 /// The family names a rasteriser files a face under (`rasteriser_families`): name ID 16
 /// where it has one, else 1, every language's, the English one first.
 pub fn rasteriser_families(face: &Face) -> Vec<String> {
-    let records = face.names();
+    rasteriser_families_of(&face.names())
+}
+
+/// [`rasteriser_families`] of a face whose `name` table's records are `records`.
+pub(crate) fn rasteriser_families_of(records: &[NameRecord]) -> Vec<String> {
     let id = if records.iter().any(|r| r.name_id == 16) { 16 } else { 1 };
     let mut chosen: Vec<_> = records.iter().filter(|r| r.name_id == id).collect();
     chosen.sort_by_key(|r| match (r.platform, r.language) {
@@ -166,13 +176,20 @@ impl std::fmt::Debug for DrawingIndex {
 impl DrawingIndex {
     /// The faces of `folders` (in Word's order; its bundle is searched first here).
     pub fn new(store: Arc<dyn FontStore>, folders: &[Folder]) -> DrawingIndex {
+        let scan = Arc::new(FontScan::read(store.as_ref(), folders));
+        DrawingIndex::with_scan(store, &scan, folders)
+    }
+
+    /// As [`DrawingIndex::new`], over `scan` (which covers `folders`): a session's layout
+    /// and drawing index share one scan.
+    pub fn with_scan(store: Arc<dyn FontStore>, scan: &Arc<FontScan>, folders: &[Folder]) -> DrawingIndex {
         let mut ordered: Vec<Folder> = folders
             .iter()
             .filter(|f| f.location == Location::WordBundle)
             .cloned()
             .collect();
         ordered.extend(folders.iter().filter(|f| f.location != Location::WordBundle).cloned());
-        let catalogue = Catalogue::scan(store.as_ref(), &ordered);
+        let catalogue = Catalogue::of(scan, &ordered);
         DrawingIndex {
             store,
             catalogue,
@@ -180,6 +197,8 @@ impl DrawingIndex {
         }
     }
 
+    /// Every indexed face by the family a rasteriser files it under, from the scan's
+    /// summaries (no file read whole).
     fn read_pool(&self) -> HashMap<String, Vec<CssFace>> {
         let mut out: HashMap<String, Vec<CssFace>> = HashMap::new();
         let mut faces: Vec<FaceLoc> = self.catalogue.faces();
@@ -190,23 +209,15 @@ impl DrawingIndex {
                 .then(a.number.cmp(&b.number))
         });
         for at in faces {
-            let Some(path) = self.catalogue.file(at.file) else {
-                continue;
-            };
-            let Some(face) = self
-                .store
-                .read(path)
-                .ok()
-                .and_then(|d| Face::new(d, at.number, path).ok())
-            else {
+            let (Some(path), Some(summary)) = (self.catalogue.file(at.file), self.catalogue.summary(at)) else {
                 continue;
             };
             let entry = CssFace {
                 source: path.to_owned(),
-                offset: face.offset(),
-                css: css(&face),
+                offset: summary.offset,
+                css: summary.css,
             };
-            let mut names: Vec<String> = rasteriser_families(&face).iter().map(|n| n.to_lowercase()).collect();
+            let mut names: Vec<String> = summary.families.iter().map(|n| n.to_lowercase()).collect();
             names.sort();
             names.dedup();
             for name in names {

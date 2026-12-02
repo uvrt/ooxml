@@ -1,6 +1,6 @@
 """The Excel oracle on round 44's lane T: new workbooks, tables written, rows appended.
 
-Opt in with ``pytest -m oracle`` (tests/oracle.py says how Excel is driven; without Excel, or
+Opt in with ``pytest -m oracle`` (crates/ooxml-oracle/excel/oracle.py says how Excel is driven; without Excel, or
 with Excel in use or its lock held, every test here skips).  Made-up workbooks only.
 
 * ``Workbook.new()`` and ``Workbook.from_tables()`` open without a repair, and Excel's

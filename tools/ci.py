@@ -84,6 +84,10 @@ HOST_GOLDENS = "host goldens"
 HOST_GOLDENS_PREFIXES = ("crates/ooxml-oracle/host/", "crates/ooxml-oracle/python/host_goldens.py",
                          "crates/ooxml-oracle/python/host_features.py")
 
+#: The Excel oracle's driver (Phase 4 F0: moved out of xlsx-agent's tests, which still import it):
+#: a change to it is xlsx-agent's.
+EXCEL_ORACLE_PREFIX = "crates/ooxml-oracle/excel/"
+
 #: Each package: the monorepo packages its test run uses (itself included; a package's
 #: tests run when any of them changes), its siblings to install (pip requirement paths,
 #: relative to python/), its own extras, the oldest Python it supports, and how its suite
@@ -287,6 +291,8 @@ def _units(path: str) -> set[str]:
         units.add(ORACLE_TESTS)
     if path.startswith(HOST_GOLDENS_PREFIXES):
         units.add(HOST_GOLDENS)
+    if path.startswith(EXCEL_ORACLE_PREFIX):
+        units.add("xlsx-agent")
     parts = path.split("/")
     if len(parts) > 2 and parts[0] == "python" and parts[1] in PACKAGES and not is_notes(path):
         units.add(parts[1])
