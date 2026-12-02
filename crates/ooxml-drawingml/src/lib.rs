@@ -12,7 +12,8 @@
 //! - a SmartArt diagram's data model as an editor shows it: its nodes and their summary
 //!   ([`diagram`]);
 //! - an SVG picture as Office stores one: the blip's SVG extension, the SVG read as untrusted
-//!   data and its own size, restated in pixels for a rasteriser ([`svg_picture`]).
+//!   data and its own size, restated in pixels for a rasteriser ([`svg_picture`]);
+//! - a raster picture's pixels and density from its header ([`picture_header`]).
 //!
 //! - a text body laid out in its frame, as data, measured through the text engine's port
 //!   and broken by its DrawingML rule set ([`layout`]; phase 4, R2), in pixels
@@ -28,6 +29,7 @@ pub mod diagram;
 pub mod drawable;
 pub mod guides;
 pub mod layout;
+pub mod picture_header;
 pub mod presets;
 mod pyfmt;
 pub mod read;
