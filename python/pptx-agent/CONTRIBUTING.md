@@ -2,26 +2,22 @@
 
 ## Running the tests
 
+With sibling checkouts next to this one, and the Rust core built into the environment
+(`maturin develop` in `../ooxml-core`):
+
 ```bash
-pip install "ooxml-common @ git+https://github.com/uvrt/ooxml-common@main" \
-            "ooxml-edit @ git+https://github.com/uvrt/ooxml-edit@main" \
-            "pptx2svg[png] @ git+https://github.com/uvrt/pptx2svg@main"
-pip install -e .[dev,png]       # or, with sibling checkouts: pip install -e . -e ../pptx2svg
-python -m pytest -q
+python3 -m venv .venv
+.venv/bin/pip install -e ../ooxml-common -e ../ooxml-edit -e ../docx2svg -e ../docx-agent -e '.[dev]'
+.venv/bin/python -m pytest -q
 ```
 
-Over two thousand tests run on the decks in `tests/fixtures/` (PowerPoint, Google Slides,
-Keynote and other generators) and on decks the tests build. Some tests are **local-only**
-and skip cleanly elsewhere, including on CI:
-
-- **PowerPoint oracle** (`python -m pytest -m oracle`, opt-in): drives the real
-  application, the only authoritative answer to "will it open?" and "does it fit?". It
-  needs macOS with PowerPoint, the export script from a pptx2svg checkout next to this one
-  (or `PPTX2SVG_ORACLE_SCRIPT`), inputs and outputs under your home directory, and the
-  Automation and Accessibility permissions; see [ROADMAP.md](ROADMAP.md).
-- **Provider tests** (`-m provider`): call a model provider's API; skipped without
-  `ANTHROPIC_API_KEY`.
-- A few tests read local trial or spike output and skip where it is absent.
+The suite holds the facade: the definitions a toolbox sends are pptx-agent 0.1.27's for every
+provider (the frozen reference's, `crates/ooxml-oracle/frozen/pptx-agent/definitions`), every
+fixture deck opens and saves on the Rust host byte for byte, every deck tool not served is
+refused as not supported with nothing changed, and a toolbox holds decks beside Word documents.
+What each tool does once served is proved against the frozen reference's streams by the gates
+(`crates/ooxml-oracle/python/frozen_streams.py`), and against PowerPoint where the reference may
+be wrong.
 
 ## What never goes into the repository
 
@@ -34,54 +30,26 @@ and skip cleanly elsewhere, including on CI:
 
 ## Pull requests
 
-Open pull requests against `main`. CI runs the suite on Linux, macOS and Windows, Python
-3.10 to 3.15, with the siblings installed from their `main` branches.
+Open pull requests against `main`. CI runs the suite on Linux, Python 3.10 to 3.15.
 
 ## Versions
 
 Note a change in a changelog fragment, `changes/<topic>.<kind>.md` (kind `added`,
 `changed`, `fixed` or `removed`), never in [CHANGELOG.md](CHANGELOG.md): the release
 writes the fragments into it (`tools/changelog.py` at the repository root; its README,
-Development). Raise `pyproject.toml`'s version, and `pptx_agent.__version__` with it, when a
-change needs a new version (a sibling's floor on it); CI's `build` job checks that the
-version is CHANGELOG.md's top version section's, or newer with a fragment
-(`tools/changelog.py check`).
+Development). The release sets `pyproject.toml`'s version and `pptx_agent.__version__`
+with it (`tools/changelog.py check`).
 
 ## Dependencies
 
-The siblings are not on PyPI yet: install them first, from sibling checkouts
-(`pip install -e ../ooxml-common -e ../ooxml-edit -e ../pptx2svg`) or from their
-repositories, as CI does. `pyproject.toml` names versions, never URLs, since PyPI refuses
-a distribution whose dependencies name one. Each floor is the first version with what
-this package uses; what each earlier version added is in that package's CHANGELOG.
+`pyproject.toml` names versions, never URLs, since PyPI refuses a distribution whose
+dependencies name one. Each floor is the first version with what this package uses; what
+each earlier version added is in that package's CHANGELOG.
 
-- `ooxml-edit>=0.74.0`: the format-neutral editing core (the OPC package, ordered
-  insertion, undo, id stamping, the tool layer, and in `ooxml_edit.charts` the chart,
-  embedded-workbook and SmartArt editing), extracted from this repository with its
-  history. 0.62.0 gives public names to what was imported private (`opc.part_for_rels`,
-  `xml.child_ranks`, `charts.chart.series_of`; review, N2); 0.63.0 the one lookup for
-  `edit_chart`'s series and category and `edit_smartart`'s node (`charts.actions.resolve_*`;
-  review, N4); 0.67.0 the handlers' work itself, the same in a Word document
-  (`charts.actions.apply_data_action`, `add_plan`, `chart_json`..., `Chart.number_formats`, and
-  the table `charts.cases` the tests replay; review, S10); 0.69.0 `Tool.action_fields`
-  (a role set is not sent the parameters of actions it lacks; round 18); 0.74.0
-  `Call.on_snapshot`, which `check` measures in a worker with (round 28, P2).
-- `ooxml-common>=0.31.0`: the reading core pptx2svg is built on, a dependency rendering
-  or not: the package kinds (validate, saving a template as a deck) and the text
-  measurement come from it. 0.27.0 carries `drawingml.text_chain`, the inherited text
-  chain shared with pptx2svg (`edit/effective.py`); 0.28.0 `fonts.embedded.forget_decoded`,
-  which the parallel-render test empties the decoded-face cache with (review, N2); 0.31.0
-  `drawingml.table_styles` and `drawingml.theme`, the built-in table styles and the Office
-  theme a new deck is written with (review, S3).
-- `lxml>=4.9`: the XML tree every edit is made in.
-- `markdown-it-py>=3.0`, `mdit-py-plugins>=0.4`: the Markdown outline in docx-agent's
-  dialect (CommonMark with GFM tables and strikethrough; the plugins carry docx-agent's
-  footnotes, which a slide has no place for, so the two stay one dialect).
-- `pptx2svg>=0.3.10` (`render`, `png` and `dev` extras): rendering, optional so the edit
-  layer can be used headless. 0.2.0 is pptx2svg's first tagged version and carries
-  most of what is used here (`table_row_heights`, `convert_pptx_to_agent_svg`,
-  `ConvertOptions.templates`); 0.3.9 hides a layout's shapes on a slide that hides
-  background graphics and draws a placeholder with its layout's or master's fill and
-  outline, which `Slide.contrast` measures against (round 60, R144); 0.3.10's
-  `ModelCache` holds each picture once within a byte budget, with `stats()` and a
-  settable `budget`, which `pptx_agent.edit.resolved` hands to a host.
+- `ooxml-edit>=0.130.0`: the tool layer (`Toolbox`, the shared tools, the provider adapters)
+  and the facade over the Rust host (`ooxml_edit.tools.hosted`: `tool_specs`, `tool_of`, one
+  host per toolbox from every hosted format's settings).
+- `ooxml-core>=0.13.0`: the Rust core (built from this repository's `crates/`, prebuilt wheels
+  on GitHub Releases), which holds every deck and defines every deck tool. There is no Python
+  path without it.
+- `docx-agent` (`dev` extra): `tests/test_mixed.py`, a toolbox of decks and Word documents.

@@ -1,0 +1,143 @@
+"""pptx-agent as the facade over the Rust host (Phase 4, S1).
+
+- The definitions a toolbox of decks sends are pptx-agent 0.1.27's, byte for byte, for every
+  provider (the frozen reference's, ``crates/ooxml-oracle/frozen/pptx-agent/definitions``).
+- A deck opens, saves and closes on the host byte for byte: every part as the file stored it.
+- Every deck tool is refused as not supported (decision D1's shape) and changes nothing.
+- A toolbox of decks and documents holds both on the host; a Word call that names a deck is
+  refused as not supported.
+"""
+
+from __future__ import annotations
+
+import io
+import json
+import zipfile
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from ooxml_edit.tools import Toolbox
+
+from pptx_agent.tools import FORMAT, GROUPS, TOOLS, deck_format
+
+ROOT = Path(__file__).resolve().parents[3]
+FROZEN = ROOT / "crates" / "ooxml-oracle" / "frozen" / "pptx-agent" / "definitions"
+DECK = Path(__file__).parent / "fixtures" / "real-basic-theme.pptx"
+#: The providers and their variants frozen (frozen_streams.py's ``definitions``).
+SENT = {"anthropic": True, "anthropic.undeferred": False, "openai-responses": True,
+        "openai-responses.undeferred": False, "openai-chat": True}
+
+
+@pytest.fixture(scope="module")
+def toolbox():
+    with Toolbox(TOOLS, formats=[FORMAT], groups=GROUPS, workers=0) as box:
+        yield box
+
+
+@pytest.mark.parametrize("name", sorted(SENT))
+def test_the_definitions_are_pptx_agent_0_1s_byte_for_byte(toolbox, name):
+    provider = name.split(".")[0]
+    sent = toolbox.definitions(provider) if SENT[name] else toolbox.definitions(provider, defer=False)
+    text = json.dumps(sent, indent=1, ensure_ascii=False) + "\n"
+    assert text == (FROZEN / f"{name}.json").read_text(encoding="utf-8")
+
+
+def _parts(data: bytes) -> dict[str, bytes]:
+    with zipfile.ZipFile(io.BytesIO(data)) as archive:
+        return {info.filename: archive.read(info) for info in archive.infolist()}
+
+
+def test_a_deck_opens_saves_and_closes_on_the_host_byte_for_byte(toolbox, pptx_path):
+    session = toolbox.session()
+    data = pptx_path.read_bytes()
+    doc = session.open(data, pptx_path.name)
+    assert toolbox.dispatch(session, "undo", {"doc": doc}).ok is False   # nothing to undo
+    saved = session.save(doc)
+    assert _parts(saved.data) == _parts(data)
+    session.close(doc)
+    assert doc not in session.documents
+
+
+def test_open_document_summarises_the_deck_as_0_1_did(toolbox):
+    session = toolbox.session()
+    blob = session.add_blob(DECK.read_bytes(), DECK.name)
+    result = toolbox.dispatch(session, "open_document", {"blob": blob})
+    assert result.ok, result.error
+    assert result.data["kind"] == "pptx"
+    assert result.data["summary"]["next"] == "call describe"
+    assert set(result.data["summary"]) == {"slides", "title", "size", "next"}
+
+
+def _value(schema: dict[str, Any]) -> Any:
+    """The smallest value of ``schema``'s type: an enum's first value, an object of its
+    required properties, an array of one item."""
+    if schema.get("enum"):
+        return schema["enum"][0]
+    kind = schema.get("type")
+    if kind == "object":
+        return {name: _value(schema["properties"][name]) for name in schema.get("required", ())}
+    if kind == "array":
+        return [_value(schema["items"])]
+    if kind in ("integer", "number"):
+        return max(1, schema.get("minimum", 1))
+    if kind == "boolean":
+        return False
+    return "s:256"
+
+
+def _call(tool: Any, doc: str) -> dict[str, Any]:
+    arguments = _value(tool.schema)
+    for group in tool.exactly_one:
+        arguments[group[0]] = _value(tool.schema["properties"][group[0]])
+    arguments["doc"] = doc
+    return arguments
+
+
+#: The tools a deck is served by.
+SERVED = {"open_document", "close_document", "read_blob", "undo", "batch", "read_batch"}
+
+
+@pytest.mark.parametrize("name", sorted(t.name for t in TOOLS if t.name not in SERVED | {"new_document"}))
+def test_every_deck_tool_is_refused_not_supported_changing_nothing(toolbox, name):
+    tool = next(t for t in TOOLS if t.name == name)
+    session = toolbox.session()
+    doc = session.open(DECK.read_bytes(), DECK.name)
+    before = session.save(doc).data
+    result = toolbox.dispatch(session, name, _call(tool, doc))
+    assert not result.ok
+    assert result.error.code == "refused", result.error
+    form = result.error.details["not_supported"]
+    assert form.startswith(name) and form.endswith(" on a deck"), form
+    assert "is not supported yet" in result.error.message
+    assert result.error.valid_options == ["open_document", "close_document", "read_blob", "undo"]
+    assert session.save(doc).data == before
+
+
+def test_a_new_deck_is_refused_not_supported(toolbox):
+    session = toolbox.session()
+    result = toolbox.dispatch(session, "new_document", {"kind": "pptx"})
+    assert result.error.code == "refused"
+    assert result.error.details["not_supported"] == "new_document of a deck"
+
+
+def test_deck_format_takes_the_settings_and_a_catalogue_adds_its_tools(tmp_path):
+    with pytest.raises(ValueError, match="no kind 'caption'"):
+        deck_format(min_text_size={"caption": 9})
+    with pytest.raises(ValueError, match="between 1 and 400"):
+        deck_format(min_text_size=0)
+    (tmp_path / "index.json").write_text("[]", encoding="utf-8")
+    fmt = deck_format(min_text_size=12, assets=tmp_path)
+    assert [tool.name for tool in fmt.tools] == ["ppt_add_picture", "ppt_find_asset"]
+    picture = fmt.tools[0]
+    assert "asset" in picture.schema["properties"]
+    assert ("image", "asset") in picture.exactly_one
+    with Toolbox(TOOLS, formats=[fmt], groups=GROUPS, workers=0) as box:
+        session = box.session()
+        found = box.dispatch(session, "ppt_find_asset", {"query": "arrow"})
+        assert found.ok, found.error
+        assert found.data["assets"] == []
+        doc = session.open(DECK.read_bytes(), DECK.name)
+        refused = box.dispatch(session, "ppt_add_picture", {"doc": doc, "slide": "s:256", "asset": "a"})
+        assert refused.error.details["not_supported"] == "ppt_add_picture on a deck"

@@ -1,5 +1,12 @@
 # Roadmap
 
+> **Since Phase 4 S1 this file is history.** The Python `Document` API it plans
+> (`pptx_agent.edit`, `oxml`, `outline`, `fullstate`, ...) was deleted when the Rust core took
+> decks over (CHANGELOG.md); the frozen reference (`crates/ooxml-oracle/reference.toml`,
+> `[phase4.pptx-agent]`) keeps it as the oracle the ports are proved against. What it records
+> of PowerPoint -- the measurements and the decisions -- still holds; the module names and APIs
+> it names do not exist any more.
+
 Working plan for `pptx-agent`. Written to be picked up cold: every phase says what is missing,
 where it goes, how to approach it, and how to know it is done.
 

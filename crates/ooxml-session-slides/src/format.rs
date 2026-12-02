@@ -28,11 +28,15 @@ use std::sync::Arc;
 const WHERE: &str = "session-slides";
 
 /// PowerPoint decks, as a session holds them.
-#[derive(Debug, Clone, Copy, Default)]
+#[derive(Debug, Clone, Default)]
 pub struct SlidesFormat {
     /// The application configured an asset catalogue (`deck_format(assets=...)`):
     /// `ppt_find_asset` is offered and `ppt_add_picture` takes `asset`.
     pub assets: bool,
+    /// The application's minimum text size by kind of deck text (`deck_format(min_text_size=...)`,
+    /// read with [`ooxml_tools_slides::text_minimums`]; never a tool argument): what the
+    /// checks of the ported tools report text below. Empty: no minimum.
+    pub min_text_size: ooxml_tools_slides::TextMinimums,
 }
 
 impl Format for SlidesFormat {

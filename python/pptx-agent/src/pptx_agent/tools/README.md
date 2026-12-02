@@ -64,8 +64,7 @@ overflow and near-wrap, a table's row heights, the facts each changing call and
 `save_document` return, the design facts -- then finds those faces, searched before the
 system's folders. Without `font_dirs` the environment variable `OOXML_FONT_DIRS` (folders
 separated by `os.pathsep`) is read where the toolbox runs; `font_dirs=[]` reads neither.
-No tool definition or prompt changes. A deck opened outside the tools takes the same
-setting as `Document.font_dirs`.
+No tool definition or prompt changes.
 
 **The user's locale.** The regional settings a deck is drawn and edited in -- an
 `ooxml_common.locales.Locale` -- are configuration too, per toolbox or per session:
@@ -83,8 +82,7 @@ Every render (in the worker process too) passes it to pptx2svg -- a chart's deci
 thousands separators, the language a date field with none is drawn in -- and the deck
 edits in it: a new deck's language, the language of new text in a deck that states none,
 a new chart's `c:lang`, a new date field's cached text. Without one it is en-US, never the
-server's own. No tool definition or prompt changes. A deck outside the tools takes it as
-`Document.locale` (or `Document.new(locale=...)`).
+server's own. No tool definition or prompt changes.
 
 **Your brand assets.** An icon set or logo library of the application's own -- a folder of
 SVGs (or bitmaps) and an index of their keywords -- is configuration as well, a setting of
@@ -194,9 +192,7 @@ change to it. A layout's or master's `affects` are the slides built on it, which
 change; they are not listed again. `deck` also says `size` and `text_styles` (every slide
 affected), `sections`, `table_styles` (the slides with tables), `document_properties`, and
 the relationship name of any other deck-level part (`authors`, `notesMaster`). A `batch`
-has the union, and `result.touched_by_op` each op's (`{0: [...], 2: [...]}`). The library
-gives the same from a watch: `with deck.history.watch() as change: ...`, then
-`pptx_agent.edit.touched.touched(deck, change)`.
+has the union, and `result.touched_by_op` each op's (`{0: [...], 2: [...]}`).
 
 **What a call changed, for a co-authoring client.** Beside `touched`, every result carries
 `result.changed_parts` (ooxml-edit; the application's, never the model's): the zip parts the
@@ -238,8 +234,8 @@ The deck keeps it too, in the table's frame (the source without the session's do
 handle, and the source document's name added), as `edit_chart` with `from`
 keeps a chart's -- a `UVRT_PROVENANCE` tag in the graphic frame's tags part
 (`p:nvPr/p:custDataLst/p:tags` -> `ppt/tags/tagN.xml`), which PowerPoint keeps through
-open, edit and save. It is read back after a save with `session.provenance(doc)` or
-`Document.open(...).provenance()` -> `{frame address: record}`. A table edit keeps the
+open, edit and save. It is read back after a save with `session.provenance(doc)` ->
+`{frame address: record}`. A table edit keeps the
 record true or drops what it no longer says: a cell of the block written without a source
 (`set_cells`, `ppt_set_text`, `replace_text`, `merge`) drops its column; a row inserted or
 deleted above the block moves it, inside it drops the record; a column inserted or deleted
@@ -253,7 +249,7 @@ reference to one value, `{{d:by_topic/door/mean}}` or `{{t:checks/N-1/rating}}` 
 a row by position; `:0.0`, `:#,##0`, `:0%` after it format a number), and write the value in
 the session's locale; the result lists each (`data.facts`: `from`, `text`, `sources`). The
 deck keeps them in a `UVRT_TEXT_FACTS` tag of the shape's tags part (a table's frame for its
-cells), each with its place -- `p`, `at`, a table's `cell` -- and `Document.provenance()`
+cells), each with its place -- `p`, `at`, a table's `cell` -- and `session.provenance(doc)`
 lists them under the shape's address (`facts`) while their text is where they say: an edit
 drops the facts it touches and moves the rest. `\{{` writes a reference literally.
 
@@ -263,13 +259,13 @@ slide) writes the number that slide's slide-number field shows -- its position p
 `slide:s:262`, `slide` 262). After every change to the slide order (adding, deleting,
 moving, duplicating slides; a batch at its end) the deck rewrites the numbers that moved,
 in the same undo step, and the checks list them (`slide_numbers`: `shape`, `slide`,
-`text`, `was`); `save_document` and `Document.save` rewrite them all first, which catches a
+`text`, `was`); `save_document` rewrites them all first, which catches a
 deck PowerPoint reordered. A reference whose slide was deleted keeps its last number, is
 marked `gone` (a later slide with the same id is never taken for it) and is listed as
 `missing_slides` by `check` and `save_document`. `{{slide:3}}` is refused with the slide
 that is number 3. PowerPoint has no field that shows another slide's number: in a deck
-edited in PowerPoint the numbers are plain text and stay stale until this library next
-saves it (`pptx_agent.edit.slidenumbers`).
+edited in PowerPoint the numbers are plain text and stay stale until the tools next
+save it.
 
 ### Measuring a table before placing it
 

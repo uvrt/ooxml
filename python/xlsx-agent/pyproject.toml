@@ -29,12 +29,11 @@ classifiers = [
 dependencies = ["lxml>=4.9", "ooxml-edit>=0.130.0", "ooxml-common>=0.45.2"]
 
 [project.optional-dependencies]
-# pptx-agent (and pptx2svg, which its layout checks measure text with) for the tests only:
-# a deck filled from a workbook's table in one session (tests/test_sources_deck.py).
-test = ["pytest>=7", "pptx-agent", "pptx2svg>=0.3.10", "docx-agent"]
+# docx-agent for the tests only: a workbook's rich-text cell in a Word document.
+test = ["pytest>=7", "docx-agent"]
 # The test requirements plus the linter and type checker, at the versions CI's build job
 # installs (.github/workflows/ci.yml): change both together.
-dev = ["pytest>=7", "pptx-agent", "pptx2svg>=0.3.10", "docx-agent", "ruff==0.17.2", "mypy==2.4.0"]
+dev = ["pytest>=7", "docx-agent", "ruff==0.17.2", "mypy==2.4.0"]
 
 [project.urls]
 Repository = "https://github.com/uvrt/xlsx-agent"
@@ -65,8 +64,7 @@ files = ["src/xlsx_agent"]
 mypy_path = "src"
 
 [[tool.mypy.overrides]]
-module = ["lxml", "lxml.*", "ooxml_common", "ooxml_common.*", "ooxml_edit", "ooxml_edit.*",
-          "pptx_agent", "pptx_agent.*", "pptx2svg", "pptx2svg.*"]
+module = ["lxml", "lxml.*", "ooxml_common", "ooxml_common.*", "ooxml_edit", "ooxml_edit.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]
