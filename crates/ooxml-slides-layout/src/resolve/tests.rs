@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::text_chain::{Layer as TextLayer, MasterStyle, Source};
+use ooxml_drawingml::text::TextFill;
 use ooxml_opc::{Limits, Package};
 
 /// A deck of four slides, the first with speaker notes (a frozen pptx-agent input).
@@ -52,11 +53,18 @@ fn a_slide_member_by_address_is_the_member_the_slide_shows() {
 fn a_hidden_member_resolves_by_address_only() {
     let deck = deck(
         FIXTURE,
-        Some(("ppt/slides/slide1.xml", r#"name="Contract shape""#, r#"name="Contract shape" hidden="1""#)),
+        Some((
+            "ppt/slides/slide1.xml",
+            r#"name="Contract shape""#,
+            r#"name="Contract shape" hidden="1""#,
+        )),
     );
     let entry = &deck.slides()[0];
     let slide = resolve_slide(&deck, entry).unwrap().unwrap();
-    assert!(slide.elements.iter().all(|e| e.info.name.as_deref() != Some("Contract shape")));
+    assert!(slide
+        .elements
+        .iter()
+        .all(|e| e.info.name.as_deref() != Some("Contract shape")));
     let hidden = resolve_shape(&deck, &entry.part, &[1]).unwrap().unwrap();
     assert_eq!(hidden.info.name.as_deref(), Some("Contract shape"));
     assert!(hidden.info.hidden);
@@ -108,7 +116,11 @@ fn an_unmatched_placeholder_takes_its_text_from_the_master_placeholder_of_its_ty
     let deck = edited(
         SAMPLE,
         &[
-            ("ppt/slides/slide1.xml", r#"<p:ph type="subTitle" idx="1"/>"#, r#"<p:ph type="subTitle" idx="4294967295"/>"#),
+            (
+                "ppt/slides/slide1.xml",
+                r#"<p:ph type="subTitle" idx="1"/>"#,
+                r#"<p:ph type="subTitle" idx="4294967295"/>"#,
+            ),
             (
                 "ppt/slideMasters/slideMaster1.xml",
                 r#"<a:lstStyle/><a:p><a:pPr lvl="0"/>"#,
@@ -144,4 +156,29 @@ fn a_placeholder_without_a_style_takes_its_layout_placeholder_s() {
         )),
     );
     assert!(fill(&styled).is_some());
+}
+
+#[test]
+fn a_picture_filled_level_stands_where_a_colour_would() {
+    // measured: text-fill-non-solid-2026-12-02 (observations/resolver-gaps-picture-text.json)
+    let deck = deck(
+        SAMPLE,
+        Some((
+            "ppt/slideLayouts/slideLayout1.xml",
+            r#"<p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang="en-US" smtClean="0"/><a:t>Click to edit Master title style"#,
+            r#"<p:txBody><a:bodyPr/><a:lstStyle><a:lvl1pPr><a:defRPr><a:blipFill><a:blip r:embed="rId9"/></a:blipFill></a:defRPr></a:lvl1pPr></a:lstStyle><a:p><a:r><a:rPr lang="en-US" smtClean="0"/><a:t>Click to edit Master title style"#,
+        )),
+    );
+    let entry = &deck.slides()[0];
+    let title = resolve_shape(&deck, &entry.part, &[0]).unwrap().unwrap();
+    let run = first_run(&title);
+    assert_eq!(
+        run.sources.other_fill,
+        Some((TextFill::Picture, Source::Layer(TextLayer::Layout, 0)))
+    );
+    // painted as before: the master's colour
+    assert_eq!(
+        run.sources.colour,
+        Some(Source::Layer(TextLayer::MasterText(MasterStyle::Title), 0))
+    );
 }

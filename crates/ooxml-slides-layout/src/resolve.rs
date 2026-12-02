@@ -191,7 +191,12 @@ impl<'d> SheetContext<'d> {
                 let Some(slide) = deck.slide_part(part)? else {
                     return Ok(None);
                 };
-                let layout = match deck.slides().iter().find(|e| e.part == part).and_then(|e| e.layout.as_deref()) {
+                let layout = match deck
+                    .slides()
+                    .iter()
+                    .find(|e| e.part == part)
+                    .and_then(|e| e.layout.as_deref())
+                {
                     Some(layout) => deck.layout(layout)?.map(|l| (l, layout.to_owned())),
                     None => None,
                 };

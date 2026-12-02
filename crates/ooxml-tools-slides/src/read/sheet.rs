@@ -161,7 +161,12 @@ impl Sheet {
         self.tree.as_ref().map(|t| &**t.root())
     }
 
-    fn walk<'t>(&'t self, container: &'t Element, path: &mut Vec<usize>, tree_path: &mut Vec<usize>) -> Vec<Member<'t>> {
+    fn walk<'t>(
+        &'t self,
+        container: &'t Element,
+        path: &mut Vec<usize>,
+        tree_path: &mut Vec<usize>,
+    ) -> Vec<Member<'t>> {
         let mut out = Vec::new();
         let mut index = 0;
         let mut tree_index = 0;

@@ -108,7 +108,12 @@ pub fn read_slides(args: &ReadSlides, call: &DeckCall<'_>, _: &dyn Cancel) -> Re
 
 /// `compact`: a row per shape of each sheet, 300 a page, 120 where a page of 300 is longer
 /// than the reply's room.
-fn compact(args: &ReadSlides, call: &DeckCall<'_>, chosen: &[Target], templates: bool) -> Result<Done<Value>, ToolError> {
+fn compact(
+    args: &ReadSlides,
+    call: &DeckCall<'_>,
+    chosen: &[Target],
+    templates: bool,
+) -> Result<Done<Value>, ToolError> {
     let deck = call.deck;
     let internal = |e: SlidesError| ToolError::internal(e.to_string(), "ppt_read_slides");
     let mut sheets = Vec::new();
@@ -181,7 +186,8 @@ fn span(chosen: &[Target]) -> String {
         })
         .collect();
     if let (Some(first), Some(last)) = (numbers.first(), numbers.last()) {
-        if numbers.len() == chosen.len() && chosen.len() > 3 && numbers.iter().enumerate().all(|(k, n)| *n == first + k) {
+        if numbers.len() == chosen.len() && chosen.len() > 3 && numbers.iter().enumerate().all(|(k, n)| *n == first + k)
+        {
             return format!("{first}-{last}");
         }
     }

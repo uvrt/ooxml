@@ -83,7 +83,8 @@ fn row(
     members: usize,
     resolved: Option<&Resolution>,
 ) -> Result<Vec<Value>, ReadError> {
-    let (mut kind, mut fill, mut text, mut size, mut colour) = (kind_of(shape), Value::Null, None, Value::Null, Value::Null);
+    let (mut kind, mut fill, mut text, mut size, mut colour) =
+        (kind_of(shape), Value::Null, None, Value::Null, Value::Null);
     match shape.kind() {
         "sp" => {
             fill = fill_of(shape, resolved);
@@ -116,7 +117,9 @@ fn row(
     Ok(vec![
         address(prefix, shape.local.clone()),
         Value::from(kind),
-        frame.map_or(Value::Null, |(x, y, w, h)| json!([points(x), points(y), points(w), points(h)])),
+        frame.map_or(Value::Null, |(x, y, w, h)| {
+            json!([points(x), points(y), points(w), points(h)])
+        }),
         fill,
         size,
         colour,
@@ -137,7 +140,11 @@ fn kind_of(shape: &Shape<'_>) -> &'static str {
 
 /// EMU as whole points, rounded half to even (Python's `round`).
 fn points(emu: i64) -> i64 {
-    #[allow(clippy::cast_precision_loss, clippy::cast_possible_truncation, reason = "a deck's EMU are far below 2^52")]
+    #[allow(
+        clippy::cast_precision_loss,
+        clippy::cast_possible_truncation,
+        reason = "a deck's EMU are far below 2^52"
+    )]
     let rounded = (emu as f64 / EMU_PER_POINT).round_ties_even() as i64;
     rounded
 }
@@ -151,7 +158,12 @@ fn inherited_frame(shape: &Shape<'_>, resolved: Option<&Resolution>) -> Option<F
     let t = &resolved.transform;
     #[allow(clippy::cast_possible_truncation, reason = "a frame's EMU fit an i64")]
     let whole = |v: f64| v.round() as i64;
-    Some((whole(t.offset_x), whole(t.offset_y), whole(t.extent_width), whole(t.extent_height)))
+    Some((
+        whole(t.offset_x),
+        whole(t.offset_y),
+        whole(t.extent_width),
+        whole(t.extent_height),
+    ))
 }
 
 /// The fill drawn: a solid fill's colour, another fill's kind; nothing for none.
@@ -221,8 +233,18 @@ fn drawn_runs(shape: &Shape<'_>, body: &ResolvedBody) -> Vec<Drawn> {
 
 /// A run's colour and its source, as 0.1's `color_origin` names it.
 fn run_colour(own: Option<&Element>, run: &ooxml_slides_layout::text::ResolvedRun) -> Option<(String, String)> {
+    // a fill that is not one colour, nearest along the chain: no colour (the run's own
+    // a:grpFill too, which the resolver does not read)
+    if run.sources.other_fill.is_some() {
+        return None;
+    }
     if let Some(own) = own {
-        let fill = elements(own).find(|e| matches!(local(e), "solidFill" | "gradFill" | "pattFill" | "blipFill" | "grpFill" | "noFill"));
+        let fill = elements(own).find(|e| {
+            matches!(
+                local(e),
+                "solidFill" | "gradFill" | "pattFill" | "blipFill" | "grpFill" | "noFill"
+            )
+        });
         match fill {
             Some(f) if local(f) != "solidFill" => return None,
             None if child(own, "hlinkClick").is_some() => {
