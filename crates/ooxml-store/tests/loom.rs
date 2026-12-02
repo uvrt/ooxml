@@ -12,7 +12,7 @@
 //! its change sequence moved past the writer's as one (design phase 3 §4, the sequence
 //! rebase); and a batch whose op refuses on a cell a writer then fills, its refusal a read of
 //! that cell; and another editor's commit taken in over two rounds of take-backs (what it touches
-//! grew) beside a writer. Every run equals a serial run in commit order. Run with
+//! grew) beside a writer, and beside an undo, which waits for it. Every run equals a serial run in commit order. Run with
 //! `RUSTFLAGS="--cfg loom" cargo test -p ooxml-store --test loom --release`.
 // Tests may unwrap, panic and index (docs/architecture/README.md, section 2.5).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
@@ -661,5 +661,29 @@ fn another_editors_commit_taken_in_over_two_rounds_beside_a_writer_equals_a_seri
             assert!(!back);
             assert_eq!(cells, (0, 20, 0, 5));
         }
+    });
+}
+
+#[test]
+fn an_undo_beside_a_receive_runs_wholly_before_or_after_it() {
+    loom::model(|| {
+        let store = Arc::new(Store::new(Cells::default(), StoreConfig::default(), still()));
+        let base = store.snapshot().seq();
+        store.run(&Caller::named("a"), &Put(vec![(2, 2)])).unwrap();
+        store.run(&Caller::named("a"), &Put(vec![(5, 5)])).unwrap();
+        let undoer = {
+            let store = Arc::clone(&store);
+            loom::thread::spawn(move || store.undo().unwrap().version.seq())
+        };
+        // theirs touches the first step: taken back, the second (ours, 5) stays unless the
+        // undo took it first
+        let received = receive_widened(&store, base, &[(2, 20)], 2).unwrap();
+        let undone = undoer.join().unwrap();
+        let theirs = received.committed.version.seq();
+        let doc = store.snapshot();
+        assert_eq!((doc.doc().get(2), doc.doc().get(5)), (20, 0));
+        let first = received.handed_back.first().map(|h| h.version.seq());
+        // never between the receive's take-backs and its commit
+        assert!(undone < first.unwrap_or(theirs) || undone > theirs);
     });
 }

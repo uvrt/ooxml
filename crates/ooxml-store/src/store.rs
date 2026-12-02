@@ -19,7 +19,8 @@
 //! the journal. A command that conflicted [`StoreConfig::optimistic_tries`] times (once, for
 //! one that read the whole document) closes the per-document **gate** and prepares again on
 //! the head: other commits wait for the gate before they publish -- not holding the lock --
-//! while readers, undo, redo and the reads of the history go on (design section 5).
+//! while readers, undo, redo and the reads of the history go on (design section 5); undo and
+//! redo wait for a receive in progress ([`Store::receive`]), readers never wait.
 //!
 //! Must not: prepare a command, or replay a change set, inside the commit lock (but for a
 //! commit whose head moved [`MOVED_TRIES`] times, which replays under it); free old versions
@@ -30,7 +31,7 @@ use crate::history::{Garbage, History, Planned, Step};
 use crate::ids::IdAllocator;
 use crate::journal::{Journal, Since};
 use crate::stats::Counts;
-use crate::sync::{lock, wait, Condvar, HeadCell, Mutex, MutexGuard};
+use crate::sync::{current, lock, wait, Condvar, HeadCell, Mutex, MutexGuard, ThreadId};
 use crate::times::LockTimes;
 use crate::txn::{Ids, TxnParts};
 use crate::{
@@ -41,6 +42,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 mod receive;
+mod sandbox;
 pub use receive::{HandedBack, Prepared, Received};
 
 /// A store's configuration, a value given when it opens.
@@ -246,6 +248,9 @@ pub(crate) struct State<D: DocModel> {
     /// Whether an owner holds a transaction open ([`Store::open_txn`]): it holds the gate
     /// too, and undo and redo are refused until it is committed or dropped.
     pub(crate) held: bool,
+    /// The thread taking in another editor's version behind the gate ([`Store::receive`]):
+    /// undo and redo wait until it has published; asked on that thread, they are refused.
+    receiving: Option<ThreadId>,
     /// How many commits found the gate closed and have not published (or given up) since:
     /// the gate is closed again only once they have, so a batch, or a command behind the
     /// gate, never jumps the writers that waited for the one before it.
@@ -290,7 +295,8 @@ struct Gate<'s, D: DocModel> {
 
 impl<D: DocModel> Drop for Gate<'_, D> {
     fn drop(&mut self) {
-        self.store.open_gate(|_| ());
+        // (a receive's gate lets the undos and redos that waited for it go on too)
+        self.store.open_gate(|state| state.receiving = None);
     }
 }
 
@@ -369,6 +375,7 @@ impl<D: DocModel> Store<D> {
                 times: LockTimes::default(),
                 gated: None,
                 held: false,
+                receiving: None,
                 queued: 0,
             }),
             gate: Condvar::new(),
@@ -465,7 +472,8 @@ impl<D: DocModel> Store<D> {
 
     /// Close the gate, once it is open: until the returned guard is dropped, no other
     /// commit publishes (each waits in [`Store::lock_ungated`]); undo, redo and the reads of
-    /// the history go on. The commit lock is not held meanwhile.
+    /// the history go on, but for a receive's ([`Store::receive`]). The commit lock is not held
+    /// meanwhile.
     fn enter_gate(&self) -> Gate<'_, D> {
         drop(self.close_gate());
         Gate { store: self }
@@ -959,39 +967,105 @@ impl<D: DocModel> Store<D> {
         &self,
         plan: impl FnOnce(&History<D>, &Snapshot<D>, &Journal<D>) -> Result<Planned<D>, Error<D>>,
     ) -> Result<HistoryOutcome<D>, Error<D>> {
-        let mut state = self.lock_state();
-        if state.held {
+        let mut locked = self.lock_unreceived()?;
+        if locked.held {
             return Err(StoreError::GroupOpen);
         }
         let entered = self.clock.monotonic();
         let head = self.head.load();
-        let mut planned = plan(&state.history, &head, &state.journal)?;
+        let planned = plan(&locked.history, &head, &locked.journal)?;
+        let state = &mut *locked;
+        let mut books = Books {
+            history: &mut state.history,
+            journal: &mut state.journal,
+            numbered: &mut state.numbered,
+        };
+        let (outcome, garbage) = self.publish_planned(&mut books, &head, planned);
+        self.head.store(Arc::clone(&outcome.version));
+        let held = self.clock.monotonic().saturating_sub(entered);
+        drop(locked);
+        drop(garbage);
+        self.counts.committed(held);
+        Ok(outcome)
+    }
+
+    /// The state under the commit lock once no receive is in progress ([`State::receiving`]),
+    /// waiting meanwhile with the lock let go, as a commit waits for the gate.
+    ///
+    /// # Errors
+    /// [`StoreError::InReceive`] on the thread taking another editor's version in: waiting
+    /// for itself would never end.
+    fn lock_unreceived(&self) -> Result<Locked<'_, D>, Error<D>> {
+        let asked = self.clock.monotonic();
+        let mut guard = lock(&self.state);
+        while let Some(by) = guard.receiving {
+            if by == current().id() {
+                return Err(StoreError::InReceive);
+            }
+            guard = wait(&self.gate, guard);
+        }
+        let entered = self.clock.monotonic();
+        let waited = entered.saturating_sub(asked);
+        guard.times.waited.record(waited);
+        Ok(Locked {
+            guard,
+            clock: &*self.clock,
+            entered,
+            waited,
+        })
+    }
+
+    /// Make `planned`, worked out on `head`, a version, and record it in `books`: the
+    /// history, the journal and the numbers. The caller publishes the version.
+    fn publish_planned(
+        &self,
+        books: &mut Books<'_, D>,
+        head: &Snapshot<D>,
+        mut planned: Planned<D>,
+    ) -> (HistoryOutcome<D>, Garbage<D>) {
         let seq = self.ids.next_seq();
         planned.doc.carry(head.doc());
         planned.doc.settle();
         let number = planned.number.unwrap_or_else(|| {
-            state.numbered += 1;
-            state.numbered
+            *books.numbered += 1;
+            *books.numbered
         });
         let version = Arc::new(head.succeed(seq, number, planned.doc, &planned.writes));
-        let previous = Arc::clone(&head);
-        self.head.store(Arc::clone(&version));
         let changes = planned.changes;
-        let garbage = state
+        // the journal's change set is what the version changed: a commit, or a plan, moved past
+        // it later is moved past what happened (checked where the model can tell)
+        debug_assert!(
+            !D::AGREES_EXACTLY
+                || changes.changes().is_none_or(|made| {
+                    replay(head.doc(), &made).is_ok_and(|doc| doc.agrees(version.doc(), &KeySet::Everything))
+                }),
+            "version {seq:?}'s change set is not what it changed"
+        );
+        let garbage = books
             .history
-            .record(planned.target, head, Arc::clone(&version), changes.clone());
-        self.journal(&mut state, seq, changes, (planned.writes.clone(), KeySet::new()), None);
-        let held = self.clock.monotonic().saturating_sub(entered);
-        drop(state);
-        drop(garbage);
-        self.counts.committed(held);
-        Ok(HistoryOutcome {
+            .record(planned.target, Arc::clone(head), Arc::clone(&version), changes.clone());
+        books
+            .journal
+            .push(seq, changes, (planned.writes.clone(), KeySet::new()), None);
+        let needed = books.history.oldest_reach();
+        books.journal.trim(self.config.rebase_window, needed);
+        let outcome = HistoryOutcome {
             version,
-            previous,
+            previous: Arc::clone(head),
             step: planned.step,
             writes: planned.writes,
-        })
+        };
+        (outcome, garbage)
     }
+}
+
+/// What an undo or redo changes besides the head: the history, the journal and the
+/// numbers, the store's own under the commit lock or a receive's copy of them
+/// ([`sandbox::Sandbox`]).
+struct Books<'b, D: DocModel> {
+    history: &'b mut History<D>,
+    journal: &'b mut Journal<D>,
+    numbered: &'b mut u64,
 }
 
 impl<D: DocModel> Store<D> {

@@ -38,8 +38,8 @@ pub enum Change {
 /// The cell no change may write.
 pub const BAD: u32 = u32::MAX;
 
-/// The first of the cells whose changes cannot be moved past another change, nor another
-/// past them: keys apart, places not (as a story's patches whose places moved).
+/// The first of the cells whose changes cannot be moved past another change (keys apart,
+/// places not, as a story's patches whose places moved); another change is moved past them.
 pub const PLACED: u32 = 1_000_000;
 
 fn placed(change: &Change) -> bool {
@@ -94,10 +94,14 @@ impl DocModel for Cells {
         })
     }
 
+    /// Cells compared by value: exact.
+    const AGREES_EXACTLY: bool = true;
+
+    /// A cell holds its number, 0 where it is empty (an add's undo leaves the cell, at 0).
     fn agrees(&self, other: &Cells, keys: &KeySet<u32>) -> bool {
         match keys.keys() {
-            None => self == other,
-            Some(keys) => keys.iter().all(|cell| self.0.get(cell) == other.0.get(cell)),
+            None => Cells::delta(self, other).is_empty(),
+            Some(keys) => keys.iter().all(|cell| self.get(*cell) == other.get(*cell)),
         }
     }
 
@@ -110,7 +114,8 @@ impl DocModel for Cells {
     }
 
     fn rebase(change: &Change, past: &Change, _first: First) -> Result<Change, Refused> {
-        if placed(change) || placed(past) {
+        let _ = past;
+        if placed(change) {
             return Err(Refused(PLACED));
         }
         Ok(change.clone())
