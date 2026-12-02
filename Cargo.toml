@@ -30,6 +30,8 @@ members = [
     "crates/ooxml-slides-layout",
     "crates/ooxml-tools-slides",
     "crates/ooxml-session-slides",
+    "crates/ooxml-tools-sheets",
+    "crates/ooxml-session-sheets",
     "crates/ooxml-tools-word",
     "crates/ooxml-session",
     "crates/ooxml-session-word",
@@ -88,6 +90,8 @@ ooxml-tools-slides = { path = "crates/ooxml-tools-slides" }
 ooxml-slides = { path = "crates/ooxml-slides" }
 ooxml-slides-layout = { path = "crates/ooxml-slides-layout" }
 ooxml-session-slides = { path = "crates/ooxml-session-slides" }
+ooxml-tools-sheets = { path = "crates/ooxml-tools-sheets" }
+ooxml-session-sheets = { path = "crates/ooxml-session-sheets" }
 ooxml-raster = { path = "crates/ooxml-raster" }
 ooxml-word-pages = { path = "crates/ooxml-word-pages" }
 ooxml-numfmt = { path = "crates/ooxml-numfmt" }

@@ -21,6 +21,7 @@ ooxml-session.workspace = true
 ooxml-host.workspace = true
 ooxml-session-word.workspace = true
 ooxml-session-slides.workspace = true
+ooxml-session-sheets.workspace = true
 ooxml-tools-slides.workspace = true
 ooxml-tools.workspace = true
 ooxml-tools-word.workspace = true

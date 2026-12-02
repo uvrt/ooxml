@@ -1,0 +1,148 @@
+use crate::common::{call, minimal, session, session_of};
+use crate::frozen::opened;
+use ooxml_base::Limits;
+use ooxml_opc::Package;
+use ooxml_session::{DocKind, Format};
+use ooxml_session_sheets::{exports, SheetsFormat};
+use ooxml_tools_sheets::config::declarations;
+use serde_json::{json, Value};
+use std::sync::Arc;
+
+/// Every part of `saved` is the part of `given`, byte for byte, in the same order.
+fn same_parts(given: &[u8], saved: &[u8]) {
+    let given = Package::open(Arc::from(given), &Limits::default()).unwrap();
+    let again = Package::open(Arc::from(saved), &Limits::default()).unwrap();
+    assert_eq!(again.part_names(), given.part_names());
+    for part in given.part_names() {
+        assert_eq!(
+            again.read_saved(&part).unwrap(),
+            given.read_saved(&part).unwrap(),
+            "{part}"
+        );
+    }
+}
+
+#[test]
+fn every_frozen_workbook_opens_summarised_as_0_1_did_saves_byte_for_byte_and_closes() {
+    let mut opened_here = 0;
+    let mut refused = 0;
+    for frozen in opened() {
+        if declarations(&frozen.config["tables"]).unwrap().is_empty() && frozen.result["ok"] == json!(true) {
+            let format = SheetsFormat::default();
+            assert!(format.detect(&frozen.bytes, &frozen.name), "{}", frozen.case);
+            let s = session();
+            let d = s
+                .open(Arc::from(frozen.bytes.as_slice()), DocKind::Xlsx, &frozen.name)
+                .unwrap();
+            let at = s.snapshot(&d).unwrap();
+            let summary = s.format_doc(&d).unwrap().summary(at.any()).unwrap();
+            assert_eq!(
+                Value::Object(summary),
+                frozen.result["data"]["summary"],
+                "{}",
+                frozen.case
+            );
+            same_parts(&frozen.bytes, &s.save(&d).unwrap());
+            s.close(&d).unwrap();
+            opened_here += 1;
+        } else if frozen.result["error"]["code"] == json!("invalid_arguments") && frozen.name.contains(".xls") {
+            let format = SheetsFormat::default();
+            let words = match format.refused(&frozen.bytes, &frozen.name) {
+                Some(words) => words,
+                None => {
+                    assert!(format.detect(&frozen.bytes, &frozen.name), "{}", frozen.case);
+                    let s = session();
+                    s.open(Arc::from(frozen.bytes.as_slice()), DocKind::Xlsx, &frozen.name)
+                        .err()
+                        .unwrap()
+                        .to_string()
+                }
+            };
+            assert_eq!(json!(words), frozen.result["error"]["message"], "{}", frozen.case);
+            refused += 1;
+        }
+    }
+    assert!(opened_here > 200, "{opened_here}");
+    assert_eq!(refused, 3);
+}
+
+#[test]
+fn every_frozen_configuration_is_in_the_form_and_its_workbooks_wait() {
+    let mut configured = 0;
+    for frozen in opened() {
+        let declared = declarations(&frozen.config["tables"]).unwrap();
+        if declared.is_empty() {
+            continue;
+        }
+        let s = session_of(SheetsFormat {
+            tables: declared,
+            ..SheetsFormat::default()
+        });
+        let error = s
+            .open(Arc::from(frozen.bytes.as_slice()), DocKind::Xlsx, &frozen.name)
+            .err()
+            .unwrap();
+        let json = error.to_tool_error().to_json();
+        assert_eq!(
+            json["details"]["not_supported"],
+            json!("open_document of a workbook with declared tables"),
+            "{}",
+            frozen.case
+        );
+        configured += 1;
+    }
+    assert!(configured > 20, "{configured}");
+}
+
+#[test]
+fn every_tool_is_refused_not_supported_and_changes_nothing() {
+    let frozen = opened()
+        .into_iter()
+        .find(|o| o.result["ok"] == json!(true) && o.config.is_null())
+        .unwrap();
+    let s = session();
+    let d = s
+        .open(Arc::from(frozen.bytes.as_slice()), DocKind::Xlsx, &frozen.name)
+        .unwrap();
+    let mut asked = 0;
+    for export in exports() {
+        let name = export["name"].as_str().unwrap();
+        if matches!(name, "undo" | "read_batch") {
+            continue;
+        }
+        let reply = call(&s, name, minimal(&export, &d.to_string()));
+        assert_eq!(reply["ok"], json!(false), "{name}: {reply}");
+        let form = reply["error"]["details"]["not_supported"].as_str().unwrap_or_default();
+        assert!(
+            form.starts_with(name) && form.ends_with(" on a workbook"),
+            "{name}: {reply}"
+        );
+        asked += 1;
+    }
+    assert_eq!(asked, 15);
+    assert_eq!(s.snapshot(&d).unwrap().number(), 0);
+    let undone = call(&s, "undo", json!({"doc": d.to_string()}));
+    assert_eq!(undone["ok"], json!(false), "{undone}");
+}
+
+#[test]
+fn a_source_in_a_workbook_is_refused_not_supported_until_x1() {
+    let frozen = opened()
+        .into_iter()
+        .find(|o| o.result["ok"] == json!(true) && o.config.is_null())
+        .unwrap();
+    let s = session();
+    let d = s
+        .open(Arc::from(frozen.bytes.as_slice()), DocKind::Xlsx, &frozen.name)
+        .unwrap();
+    let at = s.snapshot(&d).unwrap();
+    let error = s
+        .format_doc(&d)
+        .unwrap()
+        .source(at.any(), "t:Products")
+        .unwrap()
+        .unwrap_err();
+    assert_eq!(error.not_supported_form(), Some("t:Products from a workbook"));
+    let format = SheetsFormat::default();
+    assert_eq!(format.source_prefixes(), vec!["t:".to_owned()]);
+}

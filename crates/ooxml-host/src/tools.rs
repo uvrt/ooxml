@@ -105,6 +105,7 @@ fn open_document(call: &OwnCall<'_>) -> Result<ToolResult<Value>, ToolError> {
 fn not_opened(blob: &Blob, refused: OpenRefused, call: &OwnCall<'_>) -> ToolError {
     match refused {
         OpenRefused::Limit(message) => ToolError::failure(Failure::Limit, message),
+        OpenRefused::Tool(error) => error,
         OpenRefused::Argument(message) | OpenRefused::State(message) | OpenRefused::Unreadable(message) => {
             if is_text(blob) {
                 return ToolError::refusal(

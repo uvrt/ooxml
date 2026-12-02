@@ -1,0 +1,1 @@
+Full profile of a table's or region's columns, describe's drill-down: types and mix, fill, min/max/mean, distinct values, text lengths (chars, words, longest cell), formula share, allowed values, flags with first addresses. Paged by column.

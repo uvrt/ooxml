@@ -1,0 +1,1 @@
+Rows of a table or dataset, each with the rows it rests on and why: source (its values' rows), names (rows its text names by key, and those they name), lists (rows whose text names its key). Every value in full, each row once; what did not fit is listed.

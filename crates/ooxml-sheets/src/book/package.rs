@@ -89,6 +89,27 @@ pub fn refusal(data: &[u8]) -> Option<Refusal> {
     None
 }
 
+/// What xlsx-agent 0.1 says of a file it refuses before unpacking it ([`refusal`]): the
+/// refusal and its words, the refusal's message and what the file is (`a binary Excel 97-2003
+/// workbook (.xls); save it as .xlsx: a BIFF workbook in a compound file`).
+#[must_use]
+pub fn refused_words(data: &[u8]) -> Option<(Refusal, String)> {
+    let refused = refusal(data)?;
+    let what = if data.starts_with(CFB_SIGNATURE) {
+        match refused {
+            Refusal::Encrypted => "an encrypted package in a compound file",
+            Refusal::Xls => "a BIFF workbook in a compound file",
+            Refusal::Damaged => "a compound file whose directory cannot be read",
+            _ => "a compound file with no workbook stream",
+        }
+    } else if refused == Refusal::Xls {
+        "a BIFF file"
+    } else {
+        "neither a ZIP package nor a compound file"
+    };
+    Some((refused, format!("{}: {what}", refused.message())))
+}
+
 /// Whether the package's main part `part` declares an Excel kind; the refusal otherwise.
 pub(crate) fn kind_refusal(package: &Package, part: &str) -> Option<Refusal> {
     let declared = package
@@ -103,6 +124,15 @@ pub(crate) fn kind_refusal(package: &Package, part: &str) -> Option<Refusal> {
         Some(t) if EXCEL_TYPES.contains(&t) => None,
         _ => Some(Refusal::NotAWorkbook),
     }
+}
+
+/// The Excel kind the package's main part `part` declares (`xlsx`, `xlsm`, `xltx`, `xltm`),
+/// as 0.1's `Workbook.kind` names it; `None` for no Excel kind.
+pub(crate) fn kind_of(package: &Package, part: &str) -> Option<&'static str> {
+    let declared = package.content_types().ok()?.of(part)?.to_owned();
+    let base = declared.split(';').next().unwrap_or_default().trim();
+    let at = EXCEL_TYPES.iter().position(|t| *t == base)?;
+    ["xlsx", "xlsm", "xltx", "xltm"].get(at).copied()
 }
 
 fn u16_at(data: &[u8], at: usize) -> Option<u16> {
