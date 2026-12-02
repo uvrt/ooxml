@@ -968,5 +968,7 @@ fn transform_of(xfrm: Option<&Xfrm>) -> Transform {
     })
 }
 
+pub mod geometry;
+
 #[cfg(test)]
 mod tests;
