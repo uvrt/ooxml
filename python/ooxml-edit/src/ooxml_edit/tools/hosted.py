@@ -2,7 +2,7 @@
 
 The Rust core's Python module (``ooxml_core``) is internal (decision D6): the facade reaches it
 here, and a format library through this module's :func:`rust_host`, :func:`tool_specs`,
-:func:`host_tools` and :func:`open_refusal` (a format's tool
+:func:`host_tools`, :func:`check_settings` and :func:`open_refusal` (a format's tool
 definitions from the host's specs: :func:`tool_of`); an application through the
 :class:`~.dispatch.Toolbox`, its sessions (the live view: :meth:`HostedSession.live_view` and
 :meth:`HostedSession.page_svg`; the changes feed: :meth:`HostedSession.changes`) and
@@ -90,6 +90,15 @@ def tool_specs(kind: str, *, assets: bool = False) -> list[dict[str, Any]]:
     import ooxml_core
 
     return json.loads(ooxml_core.tool_specs(kind, assets=assets))
+
+
+def check_settings(check: str, settings: Mapping[str, Any], **keywords: Any) -> None:
+    """A format's settings (``settings``, JSON-able) checked for their form by the Rust core's
+    function ``check`` (a format library's, by name), with ``keywords``; the core's
+    ``ValueError`` where they are not in the form."""
+    import ooxml_core
+
+    getattr(ooxml_core, check)(json.dumps(settings), **keywords)
 
 
 def on_host(call: Any, **arguments: Any) -> Result:
@@ -936,5 +945,5 @@ def _record_of(result: Result, comments: Sequence[Mapping[str, Any]]) -> CallRec
                       comments=[dict(c) for c in comments] or None)
 
 
-__all__ = ["HostResult", "HostedSession", "Hosting", "UnknownToken", "host_tools", "open_refusal",
+__all__ = ["HostResult", "HostedSession", "Hosting", "UnknownToken", "check_settings", "host_tools", "open_refusal",
            "own_tools", "runs_on_host", "rust_host", "tool_specs"]
