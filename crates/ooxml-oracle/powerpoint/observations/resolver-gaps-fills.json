@@ -1,0 +1,89 @@
+{
+ "_about": "fills: (3) style-matrix-deck's fill references, pattern and placeholders (see the module notes). 'answered': each slide 1 shape's fill (visible, type, fore and back colour as 0-255 RGB, pattern) and its first run's font colour and text fill type, as PowerPoint's object model gives them; 'screen': the name, in the oracle's folder, of the window captured at 100 % in normal view. Regenerate with crates/ooxml-oracle/powerpoint/probes/resolver_gaps_probe.py.",
+ "powerpoint": "16.106",
+ "date": "2026-12-02",
+ "answered": [
+  {
+   "name": "fillRef 3 grey",
+   "fill_visible": "true",
+   "fill_type": "fill solid",
+   "fill_fore": "70,70,70",
+   "fill_back": "255,255,255",
+   "pattern": "pattern unset",
+   "font_color": "255,255,255",
+   "text_fill_type": "fill solid"
+  },
+  {
+   "name": "fillRef 1001 grey",
+   "fill_visible": "true",
+   "fill_type": "fill solid",
+   "fill_fore": "73,73,73",
+   "fill_back": "255,255,255",
+   "pattern": "pattern unset",
+   "font_color": "255,255,255",
+   "text_fill_type": "fill solid"
+  },
+  {
+   "name": "fillRef 1000",
+   "fill_visible": "false",
+   "fill_type": "fill unset",
+   "fill_fore": "255,255,255",
+   "fill_back": "255,255,255",
+   "pattern": "pattern unset",
+   "font_color": "255,255,255",
+   "text_fill_type": "fill solid"
+  },
+  {
+   "name": "fillRef 1002",
+   "fill_visible": "true",
+   "fill_type": "fill solid",
+   "fill_fore": "85,102,119",
+   "fill_back": "255,255,255",
+   "pattern": "pattern unset",
+   "font_color": "255,255,255",
+   "text_fill_type": "fill solid"
+  },
+  {
+   "name": "pattFill no colours",
+   "fill_visible": "true",
+   "fill_type": "fill patterned",
+   "fill_fore": "0,0,0",
+   "fill_back": "255,255,255",
+   "pattern": "five percent pattern",
+   "font_color": "255,255,255",
+   "text_fill_type": "fill solid"
+  },
+  {
+   "name": "ph idx 2 no style",
+   "fill_visible": "true",
+   "fill_type": "fill patterned",
+   "fill_fore": "171,205,239",
+   "fill_back": "255,255,255",
+   "pattern": "five percent pattern",
+   "font_color": "255,255,255",
+   "text_fill_type": "fill solid"
+  },
+  {
+   "name": "ph idx 4 fillRef 0",
+   "fill_visible": "false",
+   "fill_type": "fill unset",
+   "fill_fore": "255,255,255",
+   "fill_back": "255,255,255",
+   "pattern": "pattern unset",
+   "font_color": "255,255,255",
+   "text_fill_type": "fill solid"
+  },
+  {
+   "name": "ph idx 52 fillRef 3",
+   "fill_visible": "true",
+   "fill_type": "fill solid",
+   "fill_fore": "50,89,135",
+   "fill_back": "255,255,255",
+   "pattern": "pattern unset",
+   "font_color": "255,255,255",
+   "text_fill_type": "fill solid"
+  }
+ ],
+ "screen": "resolver-gaps-fills-0f3f3210b0538987-window.png",
+ "screen_read": "Sampled at each box's middle (device pixels, display profile applied): fillRef 3 grey (70,70,70), fillRef 1001 grey (73,73,73), fillRef 1002 (88,102,117), idx 52 (58,89,131); fillRef 1000 and idx 4 fillRef 0 show no fill; the pattFill without colours black pct5 dots on white; the idx 2 placeholder without a style the layout's pct5 pattern in ABCDEF on white. As the object model, within the display profile's shift."
+}

@@ -28,7 +28,7 @@ pub use context::{
     ThemeColours, DEFAULT_COLOUR_MAP, FALLBACK_SCHEME,
 };
 pub use rules::{
-    ColourRules, Luma, Rounding, POWERPOINT, POWERPOINT_TRANSFORMS, REC_601, REC_709, WORD, WORD_TRANSFORMS,
+    ColourRules, Luma, Rounding, StyleBase, POWERPOINT, POWERPOINT_TRANSFORMS, REC_601, REC_709, WORD, WORD_TRANSFORMS,
 };
 pub use source::{SourceColour, Transform, TransformKind};
 pub use word::word_theme_tint;
@@ -54,6 +54,17 @@ impl ResolvedColour {
         let [r, g, b] = self.rgb;
         format!("#{r:02x}{g:02x}{b:02x}")
     }
+}
+
+/// A colour after its transforms, before it is rounded to levels: sRGB channels 0-1 (kept to
+/// the rules' precision) and an opacity 0-1. What a theme style's `phClr` stands for
+/// ([`ColourContext::continue_from`]).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct UnroundedColour {
+    /// Red, green and blue, 0-1.
+    pub rgb: [f64; 3],
+    /// The opacity, 0-1.
+    pub alpha: f64,
 }
 
 /// Why a colour could not be resolved.

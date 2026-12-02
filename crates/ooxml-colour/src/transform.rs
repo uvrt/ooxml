@@ -8,7 +8,7 @@
 
 use crate::rules::ColourRules;
 use crate::source::{Transform, TransformKind};
-use crate::{ColourError, ResolvedColour};
+use crate::{ColourError, ResolvedColour, UnroundedColour};
 
 /// Python's float `%`: the result takes the sign of the divisor.
 pub(crate) fn py_mod(x: f64, y: f64) -> f64 {
@@ -175,6 +175,11 @@ fn other_step(rgb: [f64; 3], alpha: &mut f64, transform: Transform, rules: &Colo
 /// Each transform in document order on sRGB channels 0-1, clamped between steps and kept to
 /// the rules' precision except within a run of HLS transforms, rounded to levels at the end.
 pub fn apply_sequential(rgb: [f64; 3], transforms: &[Transform], rules: &ColourRules) -> ResolvedColour {
+    levels(apply_unrounded(rgb, transforms, rules), rules)
+}
+
+/// As [`apply_sequential`], before the channels are rounded to levels.
+pub fn apply_unrounded(rgb: [f64; 3], transforms: &[Transform], rules: &ColourRules) -> UnroundedColour {
     let mut alpha = 1.0;
     let mut rgb = rgb.map(|c| keep(rules.precision, c));
     let applied: Vec<Transform> = transforms.iter().copied().filter(|t| rules.applies(t.kind)).collect();
@@ -191,6 +196,11 @@ pub fn apply_sequential(rgb: [f64; 3], transforms: &[Transform], rules: &ColourR
             rgb = rgb.map(|c| keep(rules.precision, c));
         }
     }
+    UnroundedColour { rgb, alpha }
+}
+
+/// `colour`'s channels as the rules round them to levels.
+pub fn levels(colour: UnroundedColour, rules: &ColourRules) -> ResolvedColour {
     let level = |c: f64| {
         let v = rules.rounding.level(c * 255.0).clamp(0.0, 255.0);
         // A level clamped to 0-255 is a whole number in range.
@@ -199,8 +209,8 @@ pub fn apply_sequential(rgb: [f64; 3], transforms: &[Transform], rules: &ColourR
         byte
     };
     ResolvedColour {
-        rgb: rgb.map(level),
-        alpha,
+        rgb: colour.rgb.map(level),
+        alpha: colour.alpha,
     }
 }
 
