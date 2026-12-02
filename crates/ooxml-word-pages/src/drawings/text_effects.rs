@@ -30,6 +30,7 @@ pub fn paint(
         .fill
         .as_ref()
         .and_then(|e| read_fill::fill(Some(&e.element)))
+        .and_then(super::shapes::word_stated)
         .and_then(|f| colours.fill(&f, None, None, &mut said));
     let outline = effects
         .outline
