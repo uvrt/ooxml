@@ -211,6 +211,27 @@ fn trim_fraction(text: &str) -> &str {
     }
 }
 
+/// `round(value, digits)`: the decimal nearest the exact value, ties to even, read back.
+#[must_use]
+pub fn round(value: f64, digits: usize) -> f64 {
+    if !value.is_finite() {
+        return value;
+    }
+    format!("{value:.digits$}").parse().unwrap_or(value)
+}
+
+/// `f"{value:.{digits}f}"`.
+#[must_use]
+pub fn fixed(value: f64, digits: usize) -> String {
+    if value.is_nan() {
+        return "nan".into();
+    }
+    if value.is_infinite() {
+        return if value > 0.0 { "inf".into() } else { "-inf".into() };
+    }
+    format!("{value:.digits$}")
+}
+
 #[cfg(test)]
 mod tests {
     use super::{repr_float, repr_str, round2, PyNumber};

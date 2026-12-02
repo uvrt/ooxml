@@ -764,12 +764,15 @@ def _dialog_text() -> str:
 
 def _dialog_buttons() -> list[str]:
     """The buttons of Excel's open dialogs, by name; empty when there are none (or Excel
-    is not running yet)."""
+    is not running yet).  A button without a name (``missing value``) is no prompt's: with
+    Stage Manager on, System Events lists the workbook's own window as an ``AXDialog`` whose
+    seven buttons have none (seen 2026-12-02, Excel 16.106), and a prompt names each."""
     try:
         text = _osascript(_DIALOG_BUTTONS, timeout=5)
     except subprocess.TimeoutExpired:
         return []
-    return [name.strip() for name in text.split(",") if name.strip()]
+    names = (name.strip() for name in text.split(","))
+    return [name for name in names if name and name != "missing value"]
 
 
 #: The ``detail`` of a repair prompt seen through the window server.

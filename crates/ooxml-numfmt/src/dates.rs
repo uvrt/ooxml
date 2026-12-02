@@ -393,6 +393,18 @@ pub struct DateNames {
     pub short_days: &'static [&'static str; 7],
 }
 
+/// The names a code's dates write (as [`format_serial`] writes them): the language the
+/// code states, else the locale's.
+pub(crate) fn code_names(code: &str, locale: &Locale) -> DateNames {
+    let found = date_names(code, locale);
+    DateNames {
+        months: &found.months,
+        short_months: &found.short_months,
+        days: &found.days,
+        short_days: &found.short_days,
+    }
+}
+
 /// The measured names `language` (a canonical tag) shows (ooxml-common's `names_for`): its
 /// own tag's where the tables hold it, else its language's in any region (fr-BE shows
 /// fr-FR's); `None` for a language with none measured.

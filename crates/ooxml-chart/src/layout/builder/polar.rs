@@ -12,12 +12,12 @@ use crate::layout::consts::{
     MIN_BAR_SLOTS, OF_PIE_AUTO_DIVISOR, OF_PIE_BAR_GAP_DIVISOR, OF_PIE_OTHER_ANGLE,
 };
 use crate::layout::data::ChartData;
-use crate::layout::numbers::format_number;
 use crate::layout::paths::{percent_shares, tangent_point, Point};
 use crate::layout::scale::{py_max, py_min};
 use crate::layout::three_d::Rect;
 use crate::pymath;
 use ooxml_drawingml::drawable::Fill;
+use ooxml_numfmt::format_number;
 use std::collections::BTreeSet;
 
 /// Slice label lines and their place.
