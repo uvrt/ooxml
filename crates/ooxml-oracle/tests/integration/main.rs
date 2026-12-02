@@ -12,5 +12,8 @@ mod host_batch_tracking;
 mod host_goldens;
 mod host_min_text_size;
 mod metafile_cases;
+mod pull_parts;
 mod scene_goldens;
 mod word_observed;
+mod xlsx_edits;
+mod xlsx_reads;

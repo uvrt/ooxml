@@ -583,6 +583,7 @@ dependencies = [
  "ooxml-schema",
  "ooxml-session",
  "ooxml-session-word",
+ "ooxml-sheets",
  "ooxml-store",
  "ooxml-text",
  "ooxml-tools",
@@ -733,10 +734,13 @@ name = "ooxml-sheets"
 version = "0.1.0"
 dependencies = [
  "ooxml-base",
+ "ooxml-numfmt",
  "ooxml-opc",
  "ooxml-xml",
  "ooxml-zip",
+ "serde_json",
  "thiserror",
+ "unicode-normalization",
 ]
 
 [[package]]

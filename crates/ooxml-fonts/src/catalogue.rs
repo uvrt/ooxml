@@ -6,13 +6,15 @@
 //! epoch: a digest of the folders, the files and their stamps. And the installed faces
 //! read so far ([`Catalogue::load`]): read once per catalogue and shared by every clone of
 //! it, so the documents laid out with one machine's fonts hold one copy of each face
-//! (lane L4b).
+//! (lane L4b). The folders' files are scanned once ([`FontScan`]) for every order they
+//! are indexed in: Word's layout catalogue and its drawing index share one scan, and one
+//! set of faces read.
 //!
 //! Must not: substitute (that is [`crate::word`]), or read a whole file to index it.
 
-use crate::scan::scan_file;
+use crate::scan::{scan_file, FaceSummary, ScannedFace};
 use crate::sfnt::Face;
-use crate::store::FontStore;
+use crate::store::{FileStamp, FontStore};
 use ooxml_base::{Digest, DigestKey, Digester};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -59,8 +61,61 @@ pub struct FaceLoc {
 
 type Key = (String, bool, bool);
 
-/// The installed faces read so far, shared by a catalogue's clones.
-type Loaded = Mutex<HashMap<FaceLoc, Option<Arc<Face>>>>;
+/// The installed faces read so far, by file and number in it: shared by every catalogue
+/// over one scan.
+type Loaded = Mutex<HashMap<(String, usize), Option<Arc<Face>>>>;
+
+/// One scanned font file: its stamp and its faces.
+#[derive(Debug)]
+struct ScannedFile {
+    stamp: FileStamp,
+    faces: Vec<ScannedFace>,
+}
+
+/// The font files of some folders, each listed and scanned once (a few kilobytes of each
+/// file, [`crate::scan`]), for catalogues to index in any order of those folders; and the
+/// faces read whole so far, shared by those catalogues.
+#[derive(Debug, Default)]
+pub struct FontScan {
+    /// Each folder's font files' paths, sorted by name; `None` where it is not a folder.
+    listings: HashMap<String, Option<Vec<String>>>,
+    files: HashMap<String, ScannedFile>,
+    loaded: Loaded,
+}
+
+impl FontScan {
+    /// Every font file of `folders`, read through `store`.
+    pub fn read(store: &dyn FontStore, folders: &[Folder]) -> FontScan {
+        let mut out = FontScan::default();
+        for folder in folders {
+            if out.listings.contains_key(&folder.path) {
+                continue;
+            }
+            let listing = store.entries(&folder.path).map(|mut names| {
+                names.retain(|name| FONT_SUFFIXES.iter().any(|s| name.to_lowercase().ends_with(s)));
+                names.sort();
+                names
+                    .into_iter()
+                    .map(|name| store.join(&folder.path, &name))
+                    .collect::<Vec<String>>()
+            });
+            for path in listing.iter().flatten() {
+                if out.files.contains_key(path) {
+                    continue;
+                }
+                let stamp = store.stamp(path).unwrap_or_default();
+                let faces = store.open(path).map(|f| scan_file(f.as_ref())).unwrap_or_default();
+                out.files.insert(path.clone(), ScannedFile { stamp, faces });
+            }
+            out.listings.insert(folder.path.clone(), listing);
+        }
+        out
+    }
+
+    fn face(&self, path: &str, number: usize) -> Option<&ScannedFace> {
+        self.files.get(path)?.faces.iter().find(|f| f.number == number)
+    }
+}
 
 /// Every installed face by `(family lowercased, bold, italic)`.
 #[derive(Debug, Clone, Default)]
@@ -68,30 +123,37 @@ pub struct Catalogue {
     files: Vec<String>,
     index: HashMap<Key, FaceLoc>,
     epoch: Digest,
-    loaded: Arc<Loaded>,
+    scan: Arc<FontScan>,
 }
 
 impl Catalogue {
     /// The catalogue of `folders`, searched in order.
     pub fn scan(store: &dyn FontStore, folders: &[Folder]) -> Catalogue {
-        let mut out = Catalogue::default();
+        Catalogue::of(&Arc::new(FontScan::read(store, folders)), folders)
+    }
+
+    /// The catalogue of `folders`, searched in order, over `scan` (which covers them): the
+    /// same as [`Catalogue::scan`] reads, without reading a file again.
+    pub fn of(scan: &Arc<FontScan>, folders: &[Folder]) -> Catalogue {
+        let mut out = Catalogue {
+            scan: Arc::clone(scan),
+            ..Catalogue::default()
+        };
         let mut file_ids: HashMap<String, usize> = HashMap::new();
         let mut digest = Digester::new(EPOCH_KEY);
         for folder in folders {
             digest.update(folder.path.as_bytes());
             digest.update(&[0, u8::from(folder.location == Location::WordBundle)]);
-            let Some(mut names) = store.entries(&folder.path) else {
+            let Some(Some(paths)) = scan.listings.get(&folder.path) else {
                 continue;
             };
-            names.retain(|name| FONT_SUFFIXES.iter().any(|s| name.to_lowercase().ends_with(s)));
-            names.sort();
-            for name in names {
-                let path = store.join(&folder.path, &name);
-                let stamp = store.stamp(&path).unwrap_or_default();
+            for path in paths {
+                let scanned = scan.files.get(path);
+                let stamp = scanned.map(|f| f.stamp).unwrap_or_default();
                 digest.update(path.as_bytes());
                 digest.update(&stamp.modified_ns.to_le_bytes());
                 digest.update(&stamp.size.to_le_bytes());
-                let file = match file_ids.get(&path) {
+                let file = match file_ids.get(path) {
                     Some(&known) => known,
                     None => {
                         out.files.push(path.clone());
@@ -99,15 +161,16 @@ impl Catalogue {
                         out.files.len() - 1
                     }
                 };
-                let faces = store.open(&path).map(|f| scan_file(f.as_ref())).unwrap_or_default();
-                out.add(folder.location, file, &faces);
+                if let Some(scanned) = scanned {
+                    out.add(folder.location, file, &scanned.faces);
+                }
             }
         }
         out.epoch = digest.finish();
         out
     }
 
-    fn add(&mut self, location: Location, file: usize, faces: &[crate::scan::ScannedFace]) {
+    fn add(&mut self, location: Location, file: usize, faces: &[ScannedFace]) {
         for face in faces {
             let Some((bold, italic, families)) = &face.named else {
                 continue;
@@ -141,20 +204,28 @@ impl Catalogue {
         out
     }
 
-    /// The face at `at`, read through `store` the first time any clone of this catalogue
-    /// asks; `None` where it cannot be read.
+    /// The face at `at`, read through `store` the first time any catalogue over this one's
+    /// scan asks (its clones, and the other orders of its folders); `None` where it cannot
+    /// be read.
     pub(crate) fn load(&self, store: &dyn FontStore, at: FaceLoc) -> Option<Arc<Face>> {
-        let loaded = || self.loaded.lock().unwrap_or_else(PoisonError::into_inner);
-        if let Some(found) = loaded().get(&at) {
+        let loaded = || self.scan.loaded.lock().unwrap_or_else(PoisonError::into_inner);
+        let path = self.file(at.file)?;
+        let key = (path.to_owned(), at.number);
+        if let Some(found) = loaded().get(&key) {
             return found.clone();
         }
-        let path = self.file(at.file)?;
         let face = store
             .read(path)
             .ok()
             .and_then(|data| Face::new(data, at.number, path).ok())
             .map(Arc::new);
-        loaded().entry(at).or_insert(face).clone()
+        loaded().entry(key).or_insert(face).clone()
+    }
+
+    /// What a rasteriser files the face at `at` under, from the scan; `None` where the face
+    /// cannot be read.
+    pub fn summary(&self, at: FaceLoc) -> Option<&FaceSummary> {
+        self.scan.face(self.file(at.file)?, at.number)?.summary.as_ref()
     }
 
     /// The path of an indexed file.

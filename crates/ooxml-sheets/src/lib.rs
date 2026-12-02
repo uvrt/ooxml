@@ -3,7 +3,8 @@
 //! tools first (a chart's embedded workbook, read cell by cell through its series' formulas)
 //! and kept general for the sheets phase to build on.
 //!
-//! Owns: A1 references and chart formulas ([`address`]); a workbook opened from its package,
+//! Owns: addresses -- an agent's forms, read and written in one canonical form, and A1
+//! references and chart formulas beneath them ([`address`]); a workbook opened from its package,
 //! its sheets found by name through the main part's relationships, its shared strings and
 //! its date system ([`Workbook`]); a sheet's cells read by position ([`Worksheet`],
 //! [`Value`]).
@@ -18,18 +19,21 @@
 #![forbid(unsafe_code)]
 
 pub mod address;
+pub mod book;
+pub mod cells;
 mod error;
 mod items;
+mod read;
 mod sheet;
-mod workbook;
 pub mod write;
 
 pub use address::{
-    column_index, column_letters, parse_formula, AddressError, Area, Cell, SheetRange, MAX_COLUMN, MAX_ROW,
+    canonical_address, column_index, column_letters, parse_address, parse_formula, Address, AddressError, Area, Cell,
+    InvalidAddress, SheetRange, MAX_COLUMN, MAX_ROW,
 };
+pub use book::Workbook;
 pub use error::SheetsError;
 pub use sheet::{Value, Worksheet};
-pub use workbook::Workbook;
 pub use write::{Axis, NewBook, NewCell, NewValue, Shift, WorkbookWriter, Write};
 
 /// SpreadsheetML's main namespace (transitional), the one ooxml-edit reads.

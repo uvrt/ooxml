@@ -165,8 +165,12 @@ class StateStore:
         return buffer.getvalue()
 
     def copy_into(self, other: "StateStore", idents: set[str]) -> None:
-        """The packages ``idents`` and their parts, copied into ``other``."""
+        """The packages ``idents`` this store holds and ``other`` does not, with their parts,
+        copied into ``other`` (a recording of some streams holds only theirs)."""
         for ident in sorted(idents):
+            if (other.root / "packages" / f"{ident}.json").exists() or \
+                    not (self.root / "packages" / f"{ident}.json").exists():
+                continue
             listing = self.listing(ident)
             other._write(other.root / "packages" / f"{ident}.json",
                          (self.root / "packages" / f"{ident}.json").read_bytes())
@@ -208,6 +212,9 @@ class FreezingRecorder(host_goldens.Recorder):
         import importlib
 
         super().install()
+        host_goldens.FOLDERS["keep"] = lambda data, name: host_goldens.keep_input(data, name, self.inputs)
+        self._undo.append(lambda: host_goldens.FOLDERS.__setitem__("keep", None))
+        self._keep_datasets_hook()
         for module_name, name in host_goldens.FORMAT_MAKERS.values():
             try:
                 module = importlib.import_module(module_name)
@@ -219,7 +226,10 @@ class FreezingRecorder(host_goldens.Recorder):
                 fmt = maker(*args, **settings)
                 if not args:
                     try:
-                        host_goldens.remember_format(fmt, settings)
+                        held = dict(settings)
+                        if held.get("assets") is not None:
+                            held["assets"] = host_goldens.held_catalogue(held["assets"])
+                        host_goldens.remember_format(fmt, held)
                     except host_goldens.NotJson:
                         pass                    # settings a stream cannot hold: the format stays unknown
                 return fmt
@@ -227,6 +237,32 @@ class FreezingRecorder(host_goldens.Recorder):
             setattr(module, name, remembering)
             self._undo.append(lambda module=module, name=name, maker=maker: setattr(module, name, maker))
         return self
+
+    def _keep_datasets_hook(self) -> None:
+        """``Session.keep_datasets`` recorded as an event (``keep_datasets``: the datasets as
+        host_goldens.held_dataset holds them), not a reason to leave the case out."""
+        from ooxml_edit.tools import session as session_module
+
+        recorder = self
+        tainting = session_module.Session.keep_datasets      # the recorder's own wrapper
+
+        def keep_datasets(session, entries):
+            entries = list(entries)
+            case = recorder._case_of(session)
+            if case is None or recorder._is_inside():
+                return tainting(session, entries)
+            event: dict = {"event": "keep_datasets"}
+            try:
+                event["datasets"] = [host_goldens.held_dataset(entry) for entry in entries]
+            except host_goldens.NotJson as why:
+                case.taint(f"datasets kept by the application: {why}")
+            with recorder._active(case):
+                out = tainting(session, entries)
+            recorder._add(case, event)
+            return out
+
+        session_module.Session.keep_datasets = keep_datasets
+        self._undo.append(lambda: setattr(session_module.Session, "keep_datasets", tainting))
 
     def _call_event(self, case: Any, box: Any, session: Any, roles: Any, context: Any) -> dict:
         event = super()._call_event(case, box, session, roles, context)
@@ -314,6 +350,12 @@ def bless(package: str, staged: Path, *, jobs: int = 1) -> int:
     status = host_goldens.bless(here, target, jobs=jobs)
     if status:
         return status
+    # the inputs a stream names below its lines' top level (an application's font folder in
+    # its toolbox's settings, an asset catalogue's files): host_goldens.bless copies the top's
+    for name in sorted(host_goldens.used_inputs(target)):
+        source, kept_input = here / "inputs" / name, target / "inputs" / name
+        if source.exists() and not kept_input.exists():
+            shutil.copyfile(source, kept_input)
     kept = set()
     for path in host_goldens.streams(target).values():
         kept |= packages_of(host_goldens.read_stream(path))
@@ -374,6 +416,120 @@ def bless_values(staged: Path, target: Path) -> None:
     print(f"values: {len(lines)} call(s) frozen" + (f", {skipped} skipped (why in the line)" if skipped else ""))
 
 
+# -- the coverage map --------------------------------------------------------------------------
+
+
+def _called(tree: Any) -> set[str]:
+    """The names a module calls: ``f(...)`` and ``x.f(...)``."""
+    import ast
+
+    found = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call):
+            func = node.func
+            if isinstance(func, ast.Attribute):
+                found.add(func.attr)
+            elif isinstance(func, ast.Name):
+                found.add(func.id)
+    return found
+
+
+def coverage(package: str, staged: Path) -> dict:
+    """The coverage map of ``package``'s tests the recorder could not see (they call its Python
+    API alone; a recording's ``calls/`` says which): for each such test file, the tools that
+    expose what it tests, or none ("API only, goes with the Python API").
+
+    Read from the code, not run: the library's public functions and methods the test file calls
+    (its *API*), and for each tool the names its handler's module calls; a tool exposes a test
+    file's behaviour when its module calls some of that API, weighed by how few tool modules
+    call each name (a name every tool calls says little); a tool's names are those its handler
+    calls and, through the functions of its own module it calls, those they call.  Names any
+    Python value answers (``replace``, ``index``) and builtins are left out.  The tools within
+    half the best weight are listed (six at most), each with the names that tie it to the file.
+    A guide for the lane that records a file's streams, not a proof."""
+    import ast
+    import importlib
+    import inspect
+
+    from ooxml_edit.tools import Toolbox
+
+    module = PACKAGES[package]
+    library = importlib.import_module(module)
+    tools_module = importlib.import_module(f"{module}.tools")
+    source = Path(inspect.getsourcefile(library)).parent
+    api = set()
+    for file in source.rglob("*.py"):
+        if "tools" in file.relative_to(source).parts:
+            continue
+        for node in ast.walk(ast.parse(file.read_text(encoding="utf-8"))):
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and not node.name.startswith("_"):
+                api.add(node.name)
+    import builtins
+
+    # what any Python value answers (str.replace, list.index, set...) names nothing of the library's
+    api -= {name for kind in (str, bytes, list, dict, set, tuple, int, float) for name in dir(kind)}
+    api -= set(dir(builtins)) | {"open", "new", "save", "to_bytes", "read", "close", "undo", "redo"}
+    box = Toolbox(tools_module.TOOLS, formats=[tools_module.FORMAT], groups=tools_module.GROUPS, workers=0)
+    functions_of: dict[str, dict[str, Any]] = {}
+
+    def reach(function: Any) -> set[str]:
+        """The names ``function`` calls, and those the functions of its module it calls call."""
+        function = inspect.unwrap(function)            # a handler is wrapped by the tool decorator
+        file = inspect.getsourcefile(function)
+        if file not in functions_of:
+            tree = ast.parse(Path(file).read_text(encoding="utf-8"))
+            functions_of[file] = {node.name: node for node in ast.walk(tree)
+                                  if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))}
+        local = functions_of[file]
+        start = local.get(function.__name__)
+        if start is None:
+            return set()
+        seen, todo, names = {start.name}, [start], set()
+        while todo:
+            called = _called(todo.pop())
+            names |= called
+            for name in called:
+                if name in local and name not in seen:
+                    seen.add(name)
+                    todo.append(local[name])
+        return names
+
+    tool_calls = {tool.name: set().union(*(reach(h) for h in tool.handlers.values())) & api
+                  for tool in box.tools.values()}
+    spread = Counter(name for names in tool_calls.values() for name in names)
+    tests: dict[str, int] = {}
+    for path in sorted((staged / package / "calls").glob("*.json")):
+        tests.update(json.loads(path.read_text(encoding="utf-8")))
+    by_file: dict[str, list[int]] = {}
+    for test, calls in tests.items():
+        counts = by_file.setdefault(test.split("::")[0], [0, 0])
+        counts[0 if calls <= 0 else 1] += 1
+    suite = staged / "source" / "python" / package / "tests"
+    files = {}
+    for name, (without, with_calls) in sorted(by_file.items()):
+        if not without:
+            continue
+        path = suite / f"{name}.py"
+        used = _called(ast.parse(path.read_text(encoding="utf-8"))) & api if path.exists() else set()
+        weights = {tool: sum(1 / spread[n] for n in used & names) for tool, names in tool_calls.items()}
+        best = max(weights.values(), default=0)
+        exposed = sorted((tool for tool, weight in weights.items() if weight and weight >= best / 2),
+                         key=lambda tool: -weights[tool])[:6]
+        files[name] = {"tests_without_tool_calls": without, "tests_with_tool_calls": with_calls,
+                       "tools": [{"tool": tool, "through": sorted(used & tool_calls[tool], key=lambda n: spread[n])[:6]}
+                                 for tool in exposed] or "API only, goes with the Python API"}
+    exposed_files = [f for f in files.values() if isinstance(f["tools"], list)]
+    return {"package": package, "method": coverage.__doc__.split("\n\n")[1].replace("\n    ", " ").strip(),
+            "counts": {"test_files": len(files), "tests_without_tool_calls": sum(f["tests_without_tool_calls"]
+                                                                               for f in files.values()),
+                       "files_with_tools": len(exposed_files),
+                       "tests_with_tools": sum(f["tests_without_tool_calls"] for f in exposed_files),
+                       "files_api_only": len(files) - len(exposed_files),
+                       "tests_api_only": sum(f["tests_without_tool_calls"] for f in files.values()
+                                             if not isinstance(f["tools"], list))},
+            "files": files}
+
+
 # -- the replay report -------------------------------------------------------------------------
 
 
@@ -392,6 +548,7 @@ def head_case(lines: list[dict], root: Path) -> list[dict]:
     began it from (its ``before``: every document as the package it was, the blobs given before),
     so a refused call leaves no cascade of differences behind it."""
     host_goldens.pin_faces()
+    host_goldens.FOLDERS["host"] = root
     lines = host_goldens.expected_of(lines)
     head, events = lines[0], lines[1:]
     store = StateStore(root / "states")
@@ -627,6 +784,9 @@ def main(argv: list[str] | None = None) -> int:
     rp.add_argument("package")
     rp.add_argument("--streams", action="append", default=[])
     rp.add_argument("--json", type=Path)
+    cv = sub.add_parser("coverage", help="write the coverage map of the tests without tool calls")
+    cv.add_argument("package")
+    cv.add_argument("staged", type=Path, help="a whole suite's recording (its calls/ and source/)")
     df = sub.add_parser("definitions", help="write (or --check) the frozen tool definitions")
     df.add_argument("package")
     df.add_argument("--check", action="store_true")
@@ -635,6 +795,12 @@ def main(argv: list[str] | None = None) -> int:
         return record(args.package, args.out, args.tests, args.workers, values=args.values)
     if args.command == "bless":
         return bless(args.package, args.staged, jobs=args.jobs)
+    if args.command == "coverage":
+        found = coverage(args.package, args.staged)
+        (root_of(args.package) / "coverage.json").write_text(json.dumps(found, indent=1, ensure_ascii=False) + "\n",
+                                                             encoding="utf-8")
+        print(json.dumps(found["counts"]))
+        return 0
     if args.command == "definitions":
         if args.check:
             differ = definitions_differ(args.package)

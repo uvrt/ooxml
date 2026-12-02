@@ -42,6 +42,23 @@ pub enum SheetsError {
     /// A sheet asked for by name that the workbook does not have.
     #[error("its workbook has no sheet {0:?}")]
     NoSheet(String),
+    /// A file xlsx-agent 0.1 refuses to open as a workbook, and why.
+    #[error("{}", .0.message())]
+    Refused(crate::book::Refusal),
+    /// A value or position a cell cannot be written with (off the grid, text too long, a
+    /// number that is not finite).
+    #[error("{0}")]
+    InvalidWrite(String),
+    /// A write to the master of a shared formula other cells use: release it first.
+    #[error("cell {cell} holds the formula the cells of {reference} share (si {si:?}): release it first")]
+    SharedFormula {
+        /// The cell, as its `r` says.
+        cell: String,
+        /// The group's `ref`.
+        reference: String,
+        /// The group's `si`.
+        si: Option<String>,
+    },
     /// What the writer does not do yet (a formula overwritten, a table whose reference
     /// cannot be read): the caller leaves such a write to a host that does.
     #[error("not supported yet: {0}")]

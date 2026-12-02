@@ -40,7 +40,7 @@ pub mod substitutes;
 pub mod symbols;
 pub mod word;
 
-pub use catalogue::{Catalogue, FaceLoc, Folder, Location, WORD_PREFER_BUNDLE};
+pub use catalogue::{Catalogue, FaceLoc, Folder, FontScan, Location, WORD_PREFER_BUNDLE};
 pub use css::{font_family_value, FontMapping};
 pub use drawing::{DrawingFonts, DrawingIndex, DrawingName};
 pub use embedded::{deobfuscate, embedded_face, EmbeddedPart};
