@@ -300,8 +300,10 @@ pub fn resolving(
     };
     let (handle, address) = qualify(&named, &documents, taken, None, retry).ok()?;
     if let Err(error) = host.resolve(&handle, &address) {
-        if error.code() != ErrorCode::Failure(Failure::Limit) {
-            return None; // too many values: there, but too big
+        // (too many values: there, but too big; not supported yet: there, its rows served once
+        // ported -- a workbook's table until X1, workbook-sources-wait-for-x1-2026-12-02)
+        if error.code() != ErrorCode::Failure(Failure::Limit) && error.not_supported_form().is_none() {
+            return None;
         }
     }
     let bare = qualify(&address, &documents, taken, None, retry).is_ok_and(|(found, _)| found == handle);

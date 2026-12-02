@@ -1,0 +1,24 @@
+# Known differences between xlsx-agent 0.1.43 (the frozen reference) and the Rust host on the
+# frozen xlsx-agent streams (frozen_streams.py replay), in the host goldens' format
+# (crates/ooxml-oracle/host/known-differences.toml's notes): each entry names the answer's fields it
+# admits, with an allowed rule or decision and its cause. The same host refusals are admitted for
+# Word's streams there (rule 1, decision D4 of the Phase 3 design).
+
+[[difference]]
+rule = 1
+fields = ["result.error.try_call"]
+cause = "Phase 3 C1 (#405), C2 (#408) and D1 (ooxml-host): a refusal that offered no options carries the call that would be made again (rule 2's way out; one acceptance, Rust's), the workbook tools' as Word's"
+
+[[difference]]
+rule = 1
+tool = "xlsx_compare"
+fields = ["result.error.field"]
+cause = "Phase 3 D1 (ooxml-host, decision D4): a document named in an argument other than doc (xlsx_compare's b) that is not open is refused at that argument, as Rust's acceptance names it"
+
+[[difference]]
+rule = 1
+tool = "xlsx_read"
+stream = "tests/test_read_tools"
+case = "test_read_tools::test_read_errors_use_the_tool_error_mapping[dataset]#1"
+fields = ["result.doc", "result.version"]
+cause = "Phase 3 D1 (ooxml-host, decision D4): a dataset a call names is checked before its document is read, so its refusal names no document or version, as Word's calls' do"

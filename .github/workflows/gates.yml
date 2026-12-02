@@ -20,8 +20,9 @@ run-name: Gates ${{ inputs.ref || 'main' }} [${{ inputs.gates || 'fixtures,corpu
 # - seeds: the multi-writer seed runs (`--ignored`) in release;
 # - bench: the 3k-page benches on a made-up report generated here (tools/gates.py report);
 # - frozen: the Phase 4 frozen streams and renders (crates/ooxml-oracle/frozen/: pptx-agent's,
-#   xlsx-agent's and pptx2svg's, frozen at v2026.12.01) replayed in that frozen reference, each
-#   answer equal, known, waiting or different (frozen_streams.py, frozen_renders.py).
+#   xlsx-agent's and pptx2svg's, frozen at v2026.12.01) replayed by the checkout's packages on the
+#   Rust host (pptx-agent's and xlsx-agent's) or in that frozen reference (pptx2svg's), each answer
+#   equal, known, waiting or different (frozen_streams.py, frozen_renders.py).
 # A case with differences fails its job unless crates/ooxml-oracle/known-differences.toml
 # covers it (with its cause).  The job summary has a table per gate; each job's logs are
 # uploaded.  Bench timings are a shared runner's: reported, never failed on.
@@ -414,12 +415,12 @@ jobs:
         with:
           key: gates-seeds
       # The multi-writer runs each lane gates on (ooxml-word-edit's *_writers.rs and the
-      # undo history's, ooxml-session-slides' decks), the relayout's sixty seeds, and ooxml-store's and the session's
+      # undo history's, ooxml-session-slides' decks, ooxml-session-sheets' workbooks), the relayout's sixty seeds, and ooxml-store's and the session's
       # tests ignored ones included.
       - name: Seeds
         run: |
           start=$(date +%s)
-          cargo test --locked --release -p ooxml-word-edit -p ooxml-word-layout -p ooxml-store -p ooxml-session -p ooxml-session-word -p ooxml-tools-word -p ooxml-session-slides --no-run
+          cargo test --locked --release -p ooxml-word-edit -p ooxml-word-layout -p ooxml-store -p ooxml-session -p ooxml-session-word -p ooxml-tools-word -p ooxml-session-slides -p ooxml-session-sheets --no-run
           status=0
           echo "| run | result | wall (s) |" > "$RUNNER_TEMP/seeds.md"
           echo "|---|---|---:|" >> "$RUNNER_TEMP/seeds.md"
@@ -442,6 +443,8 @@ jobs:
           run "ooxml-tools-word check_warm many_seeds" cargo test --locked --release -p ooxml-tools-word --test integration -- --ignored --nocapture --exact check_warm::many_seeds
           # Many writers on one deck equal their serial order, the id ledger at every version (phase 4 S2).
           run "ooxml-session-slides writers sixty_seeds" cargo test --locked --release -p ooxml-session-slides --test integration -- --ignored --nocapture --exact writers::sixty_seeds_of_eight_writers
+          # The same on one workbook (phase 4 S3).
+          run "ooxml-session-sheets writers sixty_seeds" cargo test --locked --release -p ooxml-session-sheets --test integration -- --ignored --nocapture --exact writers::sixty_seeds_of_eight_writers
           run "ooxml-store, ooxml-session" cargo test --locked --release -p ooxml-store -p ooxml-session -p ooxml-session-word -- --include-ignored --nocapture
           {
             echo "### seeds ($(( $(date +%s) - start )) s with the build)"
@@ -560,8 +563,9 @@ jobs:
   # answers counted per tool and stream as equal, known, waiting or different
   # (frozen_streams.py), and pptx2svg's renders (frozen_renders.py).  The actual side is the
   # checkout's packages on the Rust host for a package Phase 4 has moved there (pptx-agent since
-  # S2: its waiting count is the progress number phase4-status reads), the Phase 4 frozen reference
-  # itself (the gates-reference action's `phase4`) for the others.  A difference fails the job.
+  # S2, xlsx-agent since S3: their waiting counts are the progress numbers phase4-status reads), the
+  # Phase 4 frozen reference itself (the gates-reference action's `phase4`) for pptx2svg.  A
+  # difference fails the job.
   frozen:
     name: frozen ${{ matrix.package }}
     needs: plan
@@ -583,23 +587,28 @@ jobs:
           path: .gates-ci
           sparse-checkout: .github/actions
       - uses: ./.gates-ci/.github/actions/gates-reference
-        if: matrix.package != 'pptx-agent'
+        if: matrix.package == 'pptx2svg'
         with:
           reference: phase4
-      # pptx-agent: the checkout's packages, the Rust core built by maturin.
+      # pptx-agent and xlsx-agent: the checkout's packages, the Rust core built by maturin.
       - uses: dtolnay/rust-toolchain@stable
-        if: matrix.package == 'pptx-agent'
+        if: matrix.package != 'pptx2svg'
       - uses: Swatinem/rust-cache@v2
-        if: matrix.package == 'pptx-agent'
+        if: matrix.package != 'pptx2svg'
         with:
           key: gates-frozen
       - uses: actions/setup-python@v5
-        if: matrix.package == 'pptx-agent'
+        if: matrix.package != 'pptx2svg'
         with:
           python-version: "3.12"
-      - name: Install the checkout's pptx-agent
-        if: matrix.package == 'pptx-agent'
-        run: python tools/ci.py install pptx-agent
+      - name: Install the checkout's package
+        if: matrix.package != 'pptx2svg'
+        run: python tools/ci.py install "${{ matrix.package }}"
+      # xlsx-agent's streams hold decks beside workbooks (pptx+xlsx kits): the checkout's
+      # pptx-agent too, on the same core.
+      - name: Install the checkout's pptx-agent beside xlsx-agent
+        if: matrix.package == 'xlsx-agent'
+        run: python -m pip install --no-deps -e python/pptx-agent
       - name: Replay
         env:
           PACKAGE: ${{ matrix.package }}

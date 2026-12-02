@@ -72,8 +72,11 @@ pub enum Outcome {
 pub struct Known {
     /// A glob on the stream's name.
     pub stream: Option<String>,
-    /// A glob on the case's id.
+    /// The case's id, exactly (a parametrised test's holds brackets).
     pub case: Option<String>,
+    /// A glob on the case's id (`*` any run of characters, `?` any one), where an entry asks
+    /// for one in place of `case`.
+    pub case_glob: Option<String>,
     /// The call's tool.
     pub tool: Option<String>,
     /// The event's number within its case.
@@ -158,6 +161,7 @@ pub fn known_entries(text: &str) -> Result<Vec<Known>, String> {
         match key.trim() {
             "stream" => entry.stream = text(),
             "case" => entry.case = text(),
+            "case_glob" => entry.case_glob = text(),
             "tool" => entry.tool = text(),
             "cause" => entry.cause = text().unwrap_or_default(),
             "rule" => entry.rule = value.as_i64(),
@@ -1215,7 +1219,8 @@ impl Replayer {
             };
             let admitted = self.known.iter().position(|entry| {
                 entry.stream.as_deref().is_none_or(|g| glob(g, stream))
-                    && entry.case.as_deref().is_none_or(|g| glob(g, case))
+                    && entry.case.as_deref().is_none_or(|c| c == case)
+                    && entry.case_glob.as_deref().is_none_or(|g| glob(g, case))
                     && entry.tool.as_deref().is_none_or(|t| Some(t) == tool)
                     && entry.at.is_none_or(|n| Some(n) == at)
                     && entry.fields.iter().any(under)

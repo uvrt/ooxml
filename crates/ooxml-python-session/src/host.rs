@@ -46,7 +46,11 @@ fn refused(error: &ooxml_host::OpenRefused) -> PyErr {
         ooxml_host::OpenRefused::Limit(_) => "limit",
         ooxml_host::OpenRefused::Unreadable(_) => "unreadable",
         ooxml_host::OpenRefused::State(_) => "state",
-        ooxml_host::OpenRefused::Tool(_) => "refused",
+        ooxml_host::OpenRefused::Tool(refusal) => {
+            // (the format's refusal whole, as a tool's error: an open not supported yet)
+            let json = compact(&refusal.to_json());
+            return OpenRefused::new_err((error.to_string(), "refused", json));
+        }
     };
     OpenRefused::new_err((error.to_string(), why))
 }

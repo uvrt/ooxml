@@ -178,3 +178,24 @@ def test_a_workbook_tool_naming_no_document_is_refused_not_supported(toolbox, na
     assert not result.ok
     assert result.error.code == "refused", result.error
     assert result.error.details["not_supported"] == f"{name} on a dataset"
+
+
+def test_a_file_the_format_refuses_names_the_toolboxs_kinds_only(toolbox):
+    # (a kind the toolbox does not offer is no way out, as 0.1's toolbox of workbooks said)
+    session = toolbox.session()
+    blob = session.add_blob(b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1" + bytes(504), "old.xls")
+    result = toolbox.dispatch(session, "open_document", {"blob": blob})
+    assert result.error.code == "invalid_arguments", result.error
+    assert result.error.valid_options == ["xlsx"]
+
+
+def test_an_open_by_the_application_refused_not_supported_is_the_tools_refusal():
+    from ooxml_edit.tools import ToolError
+
+    path = _workbook()
+    with Toolbox(TOOLS, formats=[format(tables=[{"name": "stock", "sheets": "Stock"}])], groups=GROUPS,
+                 workers=0) as box:
+        session = box.session()
+        with pytest.raises(ToolError) as refused:
+            session.open(path.read_bytes(), path.name)
+        assert refused.value.details["not_supported"] == "open_document of a workbook with declared tables"
