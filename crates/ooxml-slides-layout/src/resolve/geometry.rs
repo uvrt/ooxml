@@ -202,6 +202,30 @@ impl Placement {
         Some(self.to_slide(turn(&corners, f, self.own.as_ref())))
     }
 
+    /// The box on the slide around `rect` (`x0, y0, x1, y1`, EMU from its frame's top-left
+    /// corner in a frame scaled by `scale`, as text is laid out at its groups' scale): the
+    /// rectangle's corners in the frame, turned with it and carried out through its groups
+    /// (0.1's `fit._slide_rect`).
+    #[must_use]
+    pub fn rect_on_slide(&self, rect: (f64, f64, f64, f64), scale: (f64, f64)) -> Option<(f64, f64, f64, f64)> {
+        let f = self.frame.as_ref()?;
+        let (sx, sy) = scale;
+        let (x0, y0, x1, y1) = rect;
+        let corners = [
+            (f.x + x0 / sx, f.y + y0 / sy),
+            (f.x + x1 / sx, f.y + y0 / sy),
+            (f.x + x1 / sx, f.y + y1 / sy),
+            (f.x + x0 / sx, f.y + y1 / sy),
+        ];
+        let points = self.to_slide(turn(&corners, f, self.own.as_ref()));
+        let (mut a0, mut b0) = (f64::INFINITY, f64::INFINITY);
+        let (mut a1, mut b1) = (f64::NEG_INFINITY, f64::NEG_INFINITY);
+        for &(x, y) in &points {
+            (a0, b0, a1, b1) = (a0.min(x), b0.min(y), a1.max(x), b1.max(y));
+        }
+        Some((a0, b0, a1, b1))
+    }
+
     /// A connector's or line's drawn path on the slide; `None` for any other member (a
     /// connector with no line preset draws its frame).
     #[must_use]
