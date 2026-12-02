@@ -54,6 +54,53 @@ pub(crate) fn read_cmap(table: &[u8]) -> CharMap {
     out
 }
 
+/// The character map of a face's `cmap` table as pptx2svg 0.3.10 read a deck's embedded
+/// face (ooxml-common's `sfnt._cmap`): the first subtable of the best rank -- full Unicode,
+/// then BMP Unicode, then Windows symbol, then any other -- alone, formats 0, 4, 6 and 12;
+/// a Windows symbol subtable's U+F020-U+F0FF codes also mapped at 0x20-0xFF.
+pub(crate) fn read_cmap_ranked(table: &[u8]) -> CharMap {
+    if table.len() < 4 {
+        return CharMap::new();
+    }
+    let count = u16_at(table, 2).unwrap_or_default();
+    let mut best: Option<(u8, usize)> = None;
+    for i in 0..usize::from(count) {
+        let at = 4 + 8 * i;
+        let (Some(platform), Some(encoding), Some(offset)) =
+            (u16_at(table, at), u16_at(table, at + 2), u32_at(table, at + 4))
+        else {
+            break;
+        };
+        let rank = match (platform, encoding) {
+            (3, 10) | (0, 4) | (0, 6) => 3,
+            (3, 1) | (0, 3) | (0, 2) | (0, 1) | (0, 0) => 2,
+            (3, 0) => 1,
+            _ => 0,
+        };
+        if best.is_none_or(|(r, _)| rank > r) {
+            best = Some((rank, offset as usize));
+        }
+    }
+    let Some((rank, offset)) = best else {
+        return CharMap::new();
+    };
+    if u16_at(table, offset) == Some(13) {
+        return CharMap::new();
+    }
+    let mut out = subtable(table, offset);
+    if rank == 1 {
+        let symbols: Vec<(u32, u32)> = out
+            .iter()
+            .filter(|(code, _)| (0xF000..=0xF0FF).contains(*code))
+            .map(|(&code, &glyph)| (code, glyph))
+            .collect();
+        for (code, glyph) in symbols {
+            out.entry(code & 0xFF).or_insert(glyph);
+        }
+    }
+    out
+}
+
 fn subtable(table: &[u8], offset: usize) -> CharMap {
     let mut out = CharMap::new();
     match u16_at(table, offset) {

@@ -14,12 +14,15 @@
 use crate::slides_model::{models_below, same, walk, Known};
 use ooxml_drawingml::layout::stacked::Stacked;
 use ooxml_drawingml::layout::{Column, Dy, LineContent, TextLayout};
+use ooxml_fonts::{layered_tables, SourceTables, POWERPOINT_LOOKUP};
 use ooxml_render::{TableMeasurer, POWERPOINT};
 use ooxml_slides::Deck;
+use ooxml_slides_layout::faces::deck_faces;
 use ooxml_slides_layout::fields::Clock;
 use ooxml_slides_layout::{fit_slide, resolve_slide, Fitting, Layer, TextFit};
 use serde_json::{json, Map, Value as J};
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 /// The VRT's clock (`frozen_renders.CLOCK`).
 pub const CLOCK: Clock = Clock {
@@ -31,10 +34,20 @@ pub const CLOCK: Clock = Clock {
     second: 0,
 };
 
-/// The measure the frozen reference was run with.
-pub const MEASURE: TableMeasurer = TableMeasurer {
-    kerning: POWERPOINT.kerning,
-};
+/// The measure the frozen reference was run with, before a deck's faces.
+pub const MEASURE: TableMeasurer = TableMeasurer::new(POWERPOINT.kerning);
+
+/// The measure the frozen reference lays `deck` out with: its embedded faces, then the
+/// recorded symbol tables, in PowerPoint's order (the host's faces not in use, no folders
+/// named: `host_fonts=False`).
+pub fn deck_measure(deck: &Deck) -> TableMeasurer {
+    let tables = SourceTables {
+        embedded: deck_faces(deck, None).tables(),
+        recorded_symbols: true,
+        ..SourceTables::default()
+    };
+    MEASURE.with_tables(Arc::new(layered_tables(&POWERPOINT_LOOKUP, &tables)))
+}
 
 fn layer_name(layer: Layer) -> &'static str {
     match layer {
@@ -134,11 +147,12 @@ pub fn key(fit: &TextFit) -> String {
 /// The package's error for a part it cannot read.
 pub fn deck_json(deck: &Deck) -> Result<J, ooxml_slides::SlidesError> {
     let mut slides = Vec::new();
+    let measure = deck_measure(deck);
     for entry in deck.slides() {
         let Some(slide) = resolve_slide(deck, entry)? else {
             continue;
         };
-        let fitting = Fitting::new(deck, entry, CLOCK, &MEASURE);
+        let fitting = Fitting::new(deck, entry, CLOCK, &measure);
         let mut bodies = Map::new();
         for fit in fit_slide(&fitting, &slide) {
             bodies.insert(key(&fit), body_json(&fit));

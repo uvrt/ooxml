@@ -19,7 +19,7 @@ use ooxml_drawingml::source::{Fill, StyleRef};
 use ooxml_drawingml::text::ListStyle;
 use ooxml_drawingml::tree::Node;
 use ooxml_schema::a;
-use ooxml_xml::view::{attr, attr_num, child};
+use ooxml_xml::view::{attr, attr_ns, attr_num, child, children};
 use ooxml_xml::Element;
 
 /// A part's background (`p:bg`).
@@ -104,6 +104,53 @@ pub struct PresentationProps {
     pub default_text_style: Option<ListStyle>,
     /// `@firstSlideNum` (absent: 1; 0 is legal).
     pub first_slide_number: i64,
+    /// `p:embeddedFontLst`, in document order.
+    pub embedded_fonts: Vec<EmbeddedFont>,
+}
+
+/// One `p:embeddedFont`: a family and the presentation part's relationships to its cuts
+/// (pptx2svg's `read_embedded_fonts`: an entry without a typeface or without any cut is
+/// left out).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct EmbeddedFont {
+    /// `p:font/@typeface`, as written.
+    pub typeface: String,
+    /// `(bold, italic, relationship id)` of each cut it states, in `regular`, `bold`,
+    /// `italic`, `boldItalic` order.
+    pub cuts: Vec<(bool, bool, String)>,
+}
+
+const NS_R: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+
+fn embedded_fonts(root: &Element) -> Vec<EmbeddedFont> {
+    let Some(list) = child(root, "embeddedFontLst") else {
+        return Vec::new();
+    };
+    children(list, "embeddedFont")
+        .filter_map(|node| {
+            let typeface = child(node, "font")
+                .and_then(|f| attr(f, "typeface"))
+                .filter(|t| !t.is_empty())?;
+            let cuts: Vec<(bool, bool, String)> = [
+                ("regular", false, false),
+                ("bold", true, false),
+                ("italic", false, true),
+                ("boldItalic", true, true),
+            ]
+            .into_iter()
+            .filter_map(|(tag, bold, italic)| {
+                let id = child(node, tag)
+                    .and_then(|c| attr_ns(c, NS_R, "id"))
+                    .filter(|v| !v.is_empty())?;
+                Some((bold, italic, id.to_owned()))
+            })
+            .collect();
+            (!cuts.is_empty()).then(|| EmbeddedFont {
+                typeface: typeface.to_owned(),
+                cuts,
+            })
+        })
+        .collect()
 }
 
 /// The part kinds kept by content ([`crate::PartModels`]).
@@ -161,6 +208,7 @@ pub(crate) fn presentation(root: &Element) -> PresentationProps {
         notes_size: child(root, "notesSz").and_then(|n| Some((whole(n, "cx")?, whole(n, "cy")?))),
         default_text_style: text::list_style(child(root, "defaultTextStyle")),
         first_slide_number: whole(root, "firstSlideNum").unwrap_or(1),
+        embedded_fonts: embedded_fonts(root),
     }
 }
 

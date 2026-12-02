@@ -18,6 +18,7 @@
 //! track's R3), or change a deck (the slide commands').
 #![forbid(unsafe_code)]
 
+pub mod faces;
 pub mod fields;
 pub mod fit;
 pub mod placeholder;
