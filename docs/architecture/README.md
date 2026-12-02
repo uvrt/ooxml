@@ -1080,3 +1080,8 @@ The user's answers to §14's questions (2026-11-16):
     `{{t:...}}`, a check of numbers) is refused as not supported, never answered without it; there is one release
     at the end, so the team never sees it. Such an answer is the known difference
     `workbook-sources-wait-for-x1-2026-12-02`, which X1 removes.
+14. **Where PowerPoint and pptx2svg 0.3.10 differ, the slides resolver follows PowerPoint (2026-12-02).** Measured
+    through the PowerPoint oracle (`crates/ooxml-oracle/powerpoint/observations/`): a slide placeholder inherits from
+    the first layout placeholder of its idx (`placeholder-first-idx-2026-12-02`), and a line that states no width is
+    0.75 pt (`line-default-width-2026-12-02`). Each difference from 0.3.10's frozen model is a known difference
+    naming its decision and observation.

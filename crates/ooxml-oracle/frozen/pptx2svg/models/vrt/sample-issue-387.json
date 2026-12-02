@@ -1,0 +1,627 @@
+{
+ "slides": [
+  {
+   "background": {
+    "@": "SolidFill",
+    "color": {
+     "alpha": 1.0,
+     "hex": "#f0f4f8"
+    }
+   },
+   "elements": {
+    "slide/0": {
+     "chain": [
+      null,
+      null
+     ],
+     "effects": null,
+     "fill": {
+      "@": "NoFill"
+     },
+     "geometry": {
+      "@": "PresetGeometry",
+      "adjust_values": {
+       "{}": []
+      },
+      "preset": "rect"
+     },
+     "kind": "shape",
+     "outline": {
+      "@": "Outline",
+      "compound": null,
+      "custom_dash": null,
+      "dash_style": "solid",
+      "fill": null,
+      "head_end": null,
+      "line_cap": null,
+      "line_join": null,
+      "tail_end": null,
+      "width": 12700
+     },
+     "placeholder": [
+      null,
+      null
+     ],
+     "text": {
+      "paragraphs": [
+       {
+        "end": {
+         "@": "RunProperties",
+         "baseline": 0.0,
+         "bold": false,
+         "color": {
+          "alpha": 1.0,
+          "hex": "#000000"
+         },
+         "font_family": "Calibri",
+         "font_family_cs": null,
+         "font_family_ea": null,
+         "font_size": 21.0,
+         "highlight": null,
+         "hyperlink": null,
+         "italic": false,
+         "outline": null,
+         "strikethrough": false,
+         "underline": false,
+         "underline_style": null
+        },
+        "properties": {
+         "@": "ParagraphProperties",
+         "alignment": "l",
+         "bullet": {
+          "@": "NoBullet"
+         },
+         "bullet_color": null,
+         "bullet_font": null,
+         "bullet_size_pct": null,
+         "bullet_size_points": null,
+         "indent": 0.0,
+         "level": 0,
+         "line_spacing": {
+          "@": "PercentSpacing",
+          "value": 130000.0
+         },
+         "margin_left": 0.0,
+         "space_after": {
+          "@": "PercentSpacing",
+          "value": 0
+         },
+         "space_before": {
+          "@": "PercentSpacing",
+          "value": 0
+         },
+         "tab_stops": []
+        },
+        "runs": [
+         {
+          "@": "RunProperties",
+          "baseline": 0.0,
+          "bold": true,
+          "color": {
+           "alpha": 1.0,
+           "hex": "#000000"
+          },
+          "font_family": "Noto Sans JP",
+          "font_family_cs": "Noto Sans JP",
+          "font_family_ea": "Noto Sans JP",
+          "font_size": 21.0,
+          "highlight": null,
+          "hyperlink": null,
+          "italic": false,
+          "outline": null,
+          "strikethrough": false,
+          "underline": false,
+          "underline_style": null
+         }
+        ]
+       }
+      ],
+      "properties": {
+       "@": "BodyProperties",
+       "anchor": "t",
+       "auto_fit": "noAutofit",
+       "default_tab_size": 914400,
+       "font_scale": 1.0,
+       "ln_spc_reduction": 0.0,
+       "margin_bottom": 0.0,
+       "margin_left": 0.0,
+       "margin_right": 0.0,
+       "margin_top": 0.0,
+       "num_col": 1,
+       "rotation": 0.0,
+       "vert": "horz",
+       "wrap": "square"
+      }
+     },
+     "transform": {
+      "@": "Transform",
+      "extent_height": 352425.0,
+      "extent_width": 11277600.0,
+      "flip_h": false,
+      "flip_v": false,
+      "offset_x": 457200.0,
+      "offset_y": 457200.0,
+      "rotation": 0.0
+     }
+    },
+    "slide/1": {
+     "chain": [
+      null,
+      null
+     ],
+     "effects": null,
+     "fill": {
+      "@": "NoFill"
+     },
+     "geometry": {
+      "@": "PresetGeometry",
+      "adjust_values": {
+       "{}": []
+      },
+      "preset": "rect"
+     },
+     "kind": "shape",
+     "outline": {
+      "@": "Outline",
+      "compound": null,
+      "custom_dash": null,
+      "dash_style": "solid",
+      "fill": null,
+      "head_end": null,
+      "line_cap": null,
+      "line_join": null,
+      "tail_end": null,
+      "width": 12700
+     },
+     "placeholder": [
+      null,
+      null
+     ],
+     "text": {
+      "paragraphs": [
+       {
+        "end": {
+         "@": "RunProperties",
+         "baseline": 0.0,
+         "bold": false,
+         "color": {
+          "alpha": 1.0,
+          "hex": "#000000"
+         },
+         "font_family": "Calibri",
+         "font_family_cs": null,
+         "font_family_ea": null,
+         "font_size": 18.0,
+         "highlight": null,
+         "hyperlink": null,
+         "italic": false,
+         "outline": null,
+         "strikethrough": false,
+         "underline": false,
+         "underline_style": null
+        },
+        "properties": {
+         "@": "ParagraphProperties",
+         "alignment": "l",
+         "bullet": {
+          "@": "NoBullet"
+         },
+         "bullet_color": null,
+         "bullet_font": null,
+         "bullet_size_pct": null,
+         "bullet_size_points": null,
+         "indent": 0.0,
+         "level": 0,
+         "line_spacing": {
+          "@": "PercentSpacing",
+          "value": 130000.0
+         },
+         "margin_left": 0.0,
+         "space_after": {
+          "@": "PercentSpacing",
+          "value": 0
+         },
+         "space_before": {
+          "@": "PercentSpacing",
+          "value": 0
+         },
+         "tab_stops": []
+        },
+        "runs": [
+         {
+          "@": "RunProperties",
+          "baseline": 0.0,
+          "bold": false,
+          "color": {
+           "alpha": 1.0,
+           "hex": "#000000"
+          },
+          "font_family": "Noto Sans JP",
+          "font_family_cs": "Noto Sans JP",
+          "font_family_ea": "Noto Sans JP",
+          "font_size": 18.0,
+          "highlight": null,
+          "hyperlink": null,
+          "italic": false,
+          "outline": null,
+          "strikethrough": false,
+          "underline": false,
+          "underline_style": null
+         },
+         {
+          "@": "RunProperties",
+          "baseline": 0.0,
+          "bold": true,
+          "color": {
+           "alpha": 1.0,
+           "hex": "#000000"
+          },
+          "font_family": "Noto Sans JP",
+          "font_family_cs": "Noto Sans JP",
+          "font_family_ea": "Noto Sans JP",
+          "font_size": 18.0,
+          "highlight": null,
+          "hyperlink": null,
+          "italic": false,
+          "outline": null,
+          "strikethrough": false,
+          "underline": false,
+          "underline_style": null
+         },
+         {
+          "@": "RunProperties",
+          "baseline": 0.0,
+          "bold": false,
+          "color": {
+           "alpha": 1.0,
+           "hex": "#000000"
+          },
+          "font_family": "Noto Sans JP",
+          "font_family_cs": "Noto Sans JP",
+          "font_family_ea": "Noto Sans JP",
+          "font_size": 18.0,
+          "highlight": null,
+          "hyperlink": null,
+          "italic": false,
+          "outline": null,
+          "strikethrough": false,
+          "underline": false,
+          "underline_style": null
+         },
+         {
+          "@": "RunProperties",
+          "baseline": 0.0,
+          "bold": true,
+          "color": {
+           "alpha": 1.0,
+           "hex": "#000000"
+          },
+          "font_family": "Noto Sans JP",
+          "font_family_cs": "Noto Sans JP",
+          "font_family_ea": "Noto Sans JP",
+          "font_size": 18.0,
+          "highlight": null,
+          "hyperlink": null,
+          "italic": false,
+          "outline": null,
+          "strikethrough": false,
+          "underline": false,
+          "underline_style": null
+         },
+         {
+          "@": "RunProperties",
+          "baseline": 0.0,
+          "bold": false,
+          "color": {
+           "alpha": 1.0,
+           "hex": "#000000"
+          },
+          "font_family": "Noto Sans JP",
+          "font_family_cs": "Noto Sans JP",
+          "font_family_ea": "Noto Sans JP",
+          "font_size": 18.0,
+          "highlight": null,
+          "hyperlink": null,
+          "italic": false,
+          "outline": null,
+          "strikethrough": false,
+          "underline": false,
+          "underline_style": null
+         },
+         {
+          "@": "RunProperties",
+          "baseline": 0.0,
+          "bold": false,
+          "color": {
+           "alpha": 1.0,
+           "hex": "#000000"
+          },
+          "font_family": "Noto Sans JP",
+          "font_family_cs": "Noto Sans JP",
+          "font_family_ea": "Noto Sans JP",
+          "font_size": 18.0,
+          "highlight": null,
+          "hyperlink": null,
+          "italic": true,
+          "outline": null,
+          "strikethrough": false,
+          "underline": false,
+          "underline_style": null
+         },
+         {
+          "@": "RunProperties",
+          "baseline": 0.0,
+          "bold": false,
+          "color": {
+           "alpha": 1.0,
+           "hex": "#000000"
+          },
+          "font_family": "Noto Sans JP",
+          "font_family_cs": "Noto Sans JP",
+          "font_family_ea": "Noto Sans JP",
+          "font_size": 18.0,
+          "highlight": null,
+          "hyperlink": null,
+          "italic": false,
+          "outline": null,
+          "strikethrough": false,
+          "underline": false,
+          "underline_style": null
+         },
+         {
+          "@": "RunProperties",
+          "baseline": 0.0,
+          "bold": true,
+          "color": {
+           "alpha": 1.0,
+           "hex": "#000000"
+          },
+          "font_family": "Noto Sans JP",
+          "font_family_cs": "Noto Sans JP",
+          "font_family_ea": "Noto Sans JP",
+          "font_size": 18.0,
+          "highlight": null,
+          "hyperlink": null,
+          "italic": true,
+          "outline": null,
+          "strikethrough": false,
+          "underline": false,
+          "underline_style": null
+         },
+         {
+          "@": "RunProperties",
+          "baseline": 0.0,
+          "bold": false,
+          "color": {
+           "alpha": 1.0,
+           "hex": "#000000"
+          },
+          "font_family": "Noto Sans JP",
+          "font_family_cs": "Noto Sans JP",
+          "font_family_ea": "Noto Sans JP",
+          "font_size": 18.0,
+          "highlight": null,
+          "hyperlink": null,
+          "italic": false,
+          "outline": null,
+          "strikethrough": false,
+          "underline": false,
+          "underline_style": null
+         }
+        ]
+       }
+      ],
+      "properties": {
+       "@": "BodyProperties",
+       "anchor": "t",
+       "auto_fit": "noAutofit",
+       "default_tab_size": 914400,
+       "font_scale": 1.0,
+       "ln_spc_reduction": 0.0,
+       "margin_bottom": 0.0,
+       "margin_left": 0.0,
+       "margin_right": 0.0,
+       "margin_top": 0.0,
+       "num_col": 1,
+       "rotation": 0.0,
+       "vert": "horz",
+       "wrap": "square"
+      }
+     },
+     "transform": {
+      "@": "Transform",
+      "extent_height": 304800.0,
+      "extent_width": 11277600.0,
+      "flip_h": false,
+      "flip_v": false,
+      "offset_x": 457200.0,
+      "offset_y": 952500.0,
+      "rotation": 0.0
+     }
+    },
+    "slide/2": {
+     "chain": [
+      null,
+      null
+     ],
+     "effects": null,
+     "fill": {
+      "@": "NoFill"
+     },
+     "geometry": {
+      "@": "PresetGeometry",
+      "adjust_values": {
+       "{}": []
+      },
+      "preset": "rect"
+     },
+     "kind": "shape",
+     "outline": {
+      "@": "Outline",
+      "compound": null,
+      "custom_dash": null,
+      "dash_style": "solid",
+      "fill": null,
+      "head_end": null,
+      "line_cap": null,
+      "line_join": null,
+      "tail_end": null,
+      "width": 12700
+     },
+     "placeholder": [
+      null,
+      null
+     ],
+     "text": {
+      "paragraphs": [
+       {
+        "end": {
+         "@": "RunProperties",
+         "baseline": 0.0,
+         "bold": false,
+         "color": {
+          "alpha": 1.0,
+          "hex": "#000000"
+         },
+         "font_family": "Calibri",
+         "font_family_cs": null,
+         "font_family_ea": null,
+         "font_size": 18.0,
+         "highlight": null,
+         "hyperlink": null,
+         "italic": false,
+         "outline": null,
+         "strikethrough": false,
+         "underline": false,
+         "underline_style": null
+        },
+        "properties": {
+         "@": "ParagraphProperties",
+         "alignment": "l",
+         "bullet": {
+          "@": "NoBullet"
+         },
+         "bullet_color": null,
+         "bullet_font": null,
+         "bullet_size_pct": null,
+         "bullet_size_points": null,
+         "indent": 0.0,
+         "level": 0,
+         "line_spacing": {
+          "@": "PercentSpacing",
+          "value": 130000.0
+         },
+         "margin_left": 0.0,
+         "space_after": {
+          "@": "PercentSpacing",
+          "value": 0
+         },
+         "space_before": {
+          "@": "PercentSpacing",
+          "value": 0
+         },
+         "tab_stops": []
+        },
+        "runs": [
+         {
+          "@": "RunProperties",
+          "baseline": 0.0,
+          "bold": false,
+          "color": {
+           "alpha": 1.0,
+           "hex": "#000000"
+          },
+          "font_family": "Noto Sans JP",
+          "font_family_cs": "Noto Sans JP",
+          "font_family_ea": "Noto Sans JP",
+          "font_size": 18.0,
+          "highlight": null,
+          "hyperlink": null,
+          "italic": false,
+          "outline": null,
+          "strikethrough": false,
+          "underline": false,
+          "underline_style": null
+         },
+         {
+          "@": "RunProperties",
+          "baseline": 0.0,
+          "bold": false,
+          "color": {
+           "alpha": 1.0,
+           "hex": "#000000"
+          },
+          "font_family": "Noto Sans JP",
+          "font_family_cs": "Noto Sans JP",
+          "font_family_ea": "Noto Sans JP",
+          "font_size": 18.0,
+          "highlight": null,
+          "hyperlink": {
+           "@": "Hyperlink",
+           "tooltip": "",
+           "url": "https://github.com/hirokisakabe/pom"
+          },
+          "italic": false,
+          "outline": null,
+          "strikethrough": false,
+          "underline": true,
+          "underline_style": null
+         },
+         {
+          "@": "RunProperties",
+          "baseline": 0.0,
+          "bold": false,
+          "color": {
+           "alpha": 1.0,
+           "hex": "#000000"
+          },
+          "font_family": "Noto Sans JP",
+          "font_family_cs": "Noto Sans JP",
+          "font_family_ea": "Noto Sans JP",
+          "font_size": 18.0,
+          "highlight": null,
+          "hyperlink": null,
+          "italic": false,
+          "outline": null,
+          "strikethrough": false,
+          "underline": false,
+          "underline_style": null
+         }
+        ]
+       }
+      ],
+      "properties": {
+       "@": "BodyProperties",
+       "anchor": "t",
+       "auto_fit": "noAutofit",
+       "default_tab_size": 914400,
+       "font_scale": 1.0,
+       "ln_spc_reduction": 0.0,
+       "margin_bottom": 0.0,
+       "margin_left": 0.0,
+       "margin_right": 0.0,
+       "margin_top": 0.0,
+       "num_col": 1,
+       "rotation": 0.0,
+       "vert": "horz",
+       "wrap": "square"
+      }
+     },
+     "transform": {
+      "@": "Transform",
+      "extent_height": 304800.0,
+      "extent_width": 11277600.0,
+      "flip_h": false,
+      "flip_v": false,
+      "offset_x": 457200.0,
+      "offset_y": 1400175.0,
+      "rotation": 0.0
+     }
+    }
+   },
+   "id": 256,
+   "number": 1,
+   "show_master_sp": true
+  }
+ ]
+}

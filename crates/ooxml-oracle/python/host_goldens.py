@@ -147,12 +147,16 @@ ALLOWED_RULES = frozenset({1})
 #: and other parts included -- the user's standing rule that defects are fixed when found, main's
 #: ruling, 2026-11-28; pptx-agent's Python Document API is gone and the team uses the tools only, so
 #: 0.1's words naming Document.open or Document.new are not the tools' -- the user's decision,
-#: 2026-12-01).
+#: 2026-12-01; a read of a workbook's table is refused until X1 -- Decision 13, 2026-12-02;
+#: PowerPoint is the oracle where pptx2svg 0.3.10 differs, measured by lane ph4-r1 and
+#: ruled by main, 2026-12-02 -- a slide placeholder inherits from the first layout placeholder of its
+#: idx, and a line that states no width is 0.75 pt: crates/ooxml-oracle/powerpoint/observations/).
 ALLOWED_DECISIONS = frozenset({"structured-problems-2026-11-25", "optimistic-batches-2026-11-25",
                                "limits-in-details-2026-11-25", "stamp-on-open-2026-11-26",
                                "view-follows-word-2026-11-28", "original-clean-grid-2026-11-28",
                                "drawing-compare-2026-11-28", "python-document-api-removed-2026-12-01",
-                               "workbook-sources-wait-for-x1-2026-12-02"})
+                               "workbook-sources-wait-for-x1-2026-12-02",
+                               "placeholder-first-idx-2026-12-02", "line-default-width-2026-12-02"})
 #: Repository folders whose files an input may name instead of a copy in host/inputs.
 REPOSITORY_INPUTS = (ORACLE / "fixtures", ORACLE / "corpus", ORACLE / "cases" / "inputs",
                      DOCX_AGENT / "tests" / "goldens")

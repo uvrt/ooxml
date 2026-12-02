@@ -1,0 +1,164 @@
+#![allow(clippy::unwrap_used, clippy::indexing_slicing)]
+
+use super::*;
+use ooxml_colour::{default_colour_map, POWERPOINT};
+use ooxml_drawingml::read::theme::FontCollection;
+use ooxml_drawingml::text::{Paragraph, TextRun};
+
+fn srgb(hex: &str) -> SourceColour {
+    SourceColour::Srgb {
+        hex: hex.into(),
+        transforms: Vec::new(),
+        linear: None,
+    }
+}
+
+fn level(size: f64, colour: &str) -> ParagraphProperties {
+    ParagraphProperties {
+        default_run: Some(RunProperties {
+            size: Some(size),
+            colour: Some(srgb(colour)),
+            underline: Some(true),
+            ..RunProperties::default()
+        }),
+        ..ParagraphProperties::default()
+    }
+}
+
+fn style(levels: &[(usize, ParagraphProperties)], default: Option<ParagraphProperties>) -> ListStyle {
+    let mut s = ListStyle {
+        default,
+        levels: Box::default(),
+    };
+    for (i, p) in levels {
+        s.levels[*i] = Some(p.clone());
+    }
+    s
+}
+
+fn fonts() -> FontScheme {
+    FontScheme {
+        major: FontCollection {
+            latin: Some("Heading".into()),
+            ..FontCollection::default()
+        },
+        minor: FontCollection {
+            latin: Some("Body".into()),
+            east_asian: Some(String::new()),
+            east_asian_script: Some("Yu Gothic".into()),
+            ..FontCollection::default()
+        },
+    }
+}
+
+fn resolve_one(
+    holder: Holder,
+    kind: Option<&str>,
+    own: Option<&ListStyle>,
+    inherited: &Inherited<'_>,
+    lvl: i64,
+) -> drawable::RunProperties {
+    let colours = ColourContext::new(None, default_colour_map(), POWERPOINT);
+    let fonts = fonts();
+    let link = |_: &str| None;
+    let at = Resolving {
+        colours: &colours,
+        fonts: Some(&fonts),
+        plain: false,
+        link: &link,
+    };
+    let chain = StyleChain::new(own, holder, kind, inherited);
+    let body = TextBody {
+        paragraphs: vec![Paragraph {
+            runs: vec![TextRun {
+                text: "x".into(),
+                properties: None,
+                field_type: None,
+            }],
+            properties: Some(ParagraphProperties {
+                level: Some(lvl),
+                ..ParagraphProperties::default()
+            }),
+            end: None,
+        }],
+        ..TextBody::default()
+    };
+    super::body(&body, &[], &chain, &at).paragraphs[0].runs[0]
+        .properties
+        .clone()
+}
+
+#[test]
+fn a_placeholder_walks_layout_and_master_style_and_takes_no_inherited_decoration() {
+    let master_styles = TextStyles {
+        body: Some(style(&[(0, level(28.0, "112233"))], None)),
+        ..TextStyles::default()
+    };
+    let layout_body = TextBody {
+        list_style: Some(style(&[(1, level(20.0, "445566"))], None)),
+        ..TextBody::default()
+    };
+    let inherited = Inherited {
+        layout: Some((&layout_body, "layout")),
+        master_styles: Some((&master_styles, "master")),
+        ..Inherited::default()
+    };
+    let top = resolve_one(Holder::Placeholder, Some("body"), None, &inherited, 0);
+    assert_eq!(top.font_size, Some(28.0));
+    assert_eq!(top.colour.unwrap().hex.to_lowercase(), "#112233");
+    // underline is a decoration: not taken from an inherited style
+    assert!(!top.underline);
+    assert_eq!(top.font_family.as_deref(), Some("Body"));
+    let second = resolve_one(Holder::Placeholder, Some("body"), None, &inherited, 1);
+    assert_eq!(second.font_size, Some(20.0));
+}
+
+#[test]
+fn a_plain_shape_skips_other_style_and_a_missing_level_takes_no_default_paragraph() {
+    let master_styles = TextStyles {
+        other: Some(style(&[(0, level(40.0, "FF0000"))], None)),
+        ..TextStyles::default()
+    };
+    let default_style = style(&[(0, level(12.0, "00FF00"))], Some(level(30.0, "0000FF")));
+    let inherited = Inherited {
+        master_styles: Some((&master_styles, "master")),
+        default_style: Some((&default_style, "presentation")),
+        ..Inherited::default()
+    };
+    assert_eq!(
+        resolve_one(Holder::Shape, None, None, &inherited, 0).font_size,
+        Some(12.0)
+    );
+    assert_eq!(resolve_one(Holder::Shape, None, None, &inherited, 4).font_size, None);
+    // a placeholder's defPPr does stand in
+    assert_eq!(
+        resolve_one(Holder::Placeholder, None, None, &inherited, 4).font_size,
+        Some(30.0)
+    );
+    // the shape's own list style decorates
+    let own = style(&[(0, level(9.0, "000000"))], None);
+    assert!(resolve_one(Holder::Shape, None, Some(&own), &inherited, 0).underline);
+}
+
+#[test]
+fn theme_pointers_expand_and_the_japanese_face_is_for_japanese_runs() {
+    let f = fonts();
+    assert_eq!(typeface(Some(&f), Some("+mj-lt")).as_deref(), Some("Heading"));
+    assert_eq!(typeface(Some(&f), Some("+mn-cs")), None);
+    assert_eq!(typeface(None, Some("+mn-lt")), None);
+    assert_eq!(typeface(None, Some("Arial")).as_deref(), Some("Arial"));
+    assert_eq!(
+        east_asian_name(Some(&f), None, Some("ja-JP"), None).as_deref(),
+        Some("Yu Gothic")
+    );
+    assert_eq!(east_asian_name(Some(&f), None, Some("en-US"), None), None);
+    assert_eq!(
+        east_asian_name(Some(&f), Some(""), Some("en-US"), Some("ja-JP")).as_deref(),
+        Some("Yu Gothic")
+    );
+    assert_eq!(east_asian_name(Some(&f), None, Some("zh-CN"), Some("ja-JP")), None);
+    assert_eq!(
+        east_asian_name(Some(&f), Some("SimSun"), None, None).as_deref(),
+        Some("SimSun")
+    );
+}

@@ -1,0 +1,6 @@
+{
+ "_about": "master-kind: layout: frameless <p:ph type=\"sldImg\" idx=\"14\"/>, <p:ph type=\"hdr\" idx=\"15\"/>, pic 16, clipArt 17; the slide's placeholders of each, frameless. 'answered': each slide placeholder's frame in points as PowerPoint's object model gives it (its decimal comma kept), or why PowerPoint gave none. Regenerate with crates/ooxml-oracle/powerpoint/probes/placeholder_probe.py.",
+ "powerpoint": "16.106",
+ "date": "2026-12-02",
+ "answered": "rejected: osascript did not return within 150s"
+}

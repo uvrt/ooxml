@@ -1,0 +1,24 @@
+//! One master/layout/slide inheritance resolver over the deck model (design section 3,
+//! layer 3; phase 4, R1): render and edit both resolve a slide here, so the rules live in one
+//! place.
+//!
+//! Owns:
+//! - a placeholder's chain: the layout and master placeholders it inherits from
+//!   ([`placeholder`]);
+//! - the layers a run's text properties are inherited through, by what holds the text
+//!   ([`text_chain`]), and a text body resolved through them ([`text`]): styles by level,
+//!   body, paragraph and run properties;
+//! - a slide resolved ([`resolve`]): which master and layout shapes show under it, each
+//!   shown shape's frame, geometry, fill, outline, effects and text along its chain, and
+//!   the background, every colour concrete under the slide's colour map.
+//!
+//! Must not: lay text out, measure, draw or load a picture (the render track's R2-R3), or
+//! change a deck (the slide commands').
+#![forbid(unsafe_code)]
+
+pub mod placeholder;
+pub mod resolve;
+pub mod text;
+pub mod text_chain;
+
+pub use resolve::{resolve_slide, Element, Kind, Layer, Paint, ResolvedSlide, ShapeLook, SlideContext};

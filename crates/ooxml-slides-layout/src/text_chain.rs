@@ -1,0 +1,184 @@
+//! Owns: where a run's inherited text properties come from -- the layers PowerPoint walks, as
+//! measured, ported from ooxml-common's `drawingml/text_chain.py` (pptx2svg 0.3.10 draws
+//! with it and pptx-agent 0.1 reports from it). Which layers there are depends on what
+//! holds the text:
+//! - text in a shape that is not a placeholder walks its own list style, its `fontRef` and
+//!   the presentation's `defaultTextStyle` (the master's `otherStyle` is not on its way), and
+//!   a style's `defPPr` does not stand in for a level it lacks;
+//! - a placeholder walks its own list style, its layout's and its master's placeholders',
+//!   the master's `titleStyle`, `bodyStyle` or `otherStyle` (by its type) and
+//!   `defaultTextStyle`;
+//! - a table cell walks its own list style, its table style's `a:tcTxStyle`, the master's
+//!   `otherStyle` and `defaultTextStyle`.
+//!
+//! Every layer has a short source name a tool reports ("defaultTextStyle lvl1", "style
+//! fontRef", "master bodyStyle lvl2"): [`Layer::source_name`].
+//!
+//! Must not: read a style or resolve a value (`crate::text`).
+
+/// What holds a text body, by the chain it walks.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Holder {
+    /// A shape that is not a placeholder: a text box, an autoshape, a group's member.
+    Shape,
+    /// A placeholder.
+    Placeholder,
+    /// A table cell.
+    TableCell,
+}
+
+/// The master's text style a placeholder takes its levels from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MasterStyle {
+    /// `p:titleStyle`.
+    Title,
+    /// `p:bodyStyle`.
+    Body,
+    /// `p:otherStyle`.
+    Other,
+}
+
+impl MasterStyle {
+    /// The style for a placeholder of `kind` (`None`: untyped, a content placeholder).
+    #[must_use]
+    pub fn for_placeholder(kind: Option<&str>) -> MasterStyle {
+        match kind.unwrap_or("obj") {
+            "title" | "ctrTitle" => MasterStyle::Title,
+            "body" | "subTitle" | "obj" => MasterStyle::Body,
+            _ => MasterStyle::Other,
+        }
+    }
+
+    /// Its element's local name.
+    #[must_use]
+    pub fn name(self) -> &'static str {
+        match self {
+            MasterStyle::Title => "titleStyle",
+            MasterStyle::Body => "bodyStyle",
+            MasterStyle::Other => "otherStyle",
+        }
+    }
+}
+
+/// One layer below a run and its paragraph.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Layer {
+    /// The body's own `a:lstStyle`.
+    ListStyle,
+    /// The layout placeholder's list style.
+    Layout,
+    /// The master placeholder's list style.
+    Master,
+    /// The shape's `p:style/a:fontRef`.
+    FontRef,
+    /// The table style's `a:tcTxStyle`.
+    TableStyle,
+    /// The master's text style.
+    MasterText(MasterStyle),
+    /// The presentation's `p:defaultTextStyle`.
+    DefaultTextStyle,
+}
+
+impl Layer {
+    /// Whether the layer holds one `lvl<n>pPr` per outline level.
+    #[must_use]
+    pub fn is_levelled(self) -> bool {
+        !matches!(self, Layer::FontRef | Layer::TableStyle)
+    }
+
+    /// The layer's name: `list style`, `layout`, `master`, `style fontRef`, `table style`,
+    /// `master titleStyle`... or `defaultTextStyle`.
+    #[must_use]
+    pub fn name(self) -> String {
+        match self {
+            Layer::ListStyle => "list style".into(),
+            Layer::Layout => "layout".into(),
+            Layer::Master => "master".into(),
+            Layer::FontRef => "style fontRef".into(),
+            Layer::TableStyle => "table style".into(),
+            Layer::MasterText(style) => format!("master {}", style.name()),
+            Layer::DefaultTextStyle => "defaultTextStyle".into(),
+        }
+    }
+
+    /// Where a value comes from, as a tool says it: the layer, with the 1-based level for a
+    /// levelled one (`defaultTextStyle lvl1` for a level-0 paragraph).
+    #[must_use]
+    pub fn source_name(self, level: usize) -> String {
+        if self.is_levelled() {
+            format!("{} lvl{}", self.name(), level + 1)
+        } else {
+            self.name()
+        }
+    }
+}
+
+/// The layers below the run and its paragraph, nearest first, for text held by `holder`
+/// (a placeholder of type `kind`).
+#[must_use]
+pub fn layers(holder: Holder, kind: Option<&str>) -> Vec<Layer> {
+    match holder {
+        Holder::Shape => vec![Layer::ListStyle, Layer::FontRef, Layer::DefaultTextStyle],
+        Holder::TableCell => vec![
+            Layer::ListStyle,
+            Layer::TableStyle,
+            Layer::MasterText(MasterStyle::Other),
+            Layer::DefaultTextStyle,
+        ],
+        Holder::Placeholder => vec![
+            Layer::ListStyle,
+            Layer::Layout,
+            Layer::Master,
+            Layer::MasterText(MasterStyle::for_placeholder(kind)),
+            Layer::DefaultTextStyle,
+        ],
+    }
+}
+
+/// Whether a style's `defPPr` stands in for a level it does not have: measured not to for a
+/// plain shape's list style and `defaultTextStyle`; kept, unmeasured, for placeholders and
+/// table cells.
+#[must_use]
+pub fn default_paragraph_fallback(holder: Holder) -> bool {
+    holder != Holder::Shape
+}
+
+/// What a run is drawn in when nothing on the way states it: black, 18 pt.
+pub const DEFAULT_COLOUR: &str = "000000";
+/// Likewise, its size in points.
+pub const DEFAULT_SIZE: f64 = 18.0;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn each_holder_walks_its_layers() {
+        assert_eq!(
+            layers(Holder::Placeholder, Some("ctrTitle")),
+            [
+                Layer::ListStyle,
+                Layer::Layout,
+                Layer::Master,
+                Layer::MasterText(MasterStyle::Title),
+                Layer::DefaultTextStyle
+            ]
+        );
+        assert_eq!(
+            layers(Holder::Placeholder, None)[3],
+            Layer::MasterText(MasterStyle::Body)
+        );
+        assert_eq!(
+            layers(Holder::Placeholder, Some("dt"))[3],
+            Layer::MasterText(MasterStyle::Other)
+        );
+        assert!(!layers(Holder::Shape, None).contains(&Layer::MasterText(MasterStyle::Other)));
+        assert!(!default_paragraph_fallback(Holder::Shape));
+        assert_eq!(Layer::DefaultTextStyle.source_name(0), "defaultTextStyle lvl1");
+        assert_eq!(Layer::FontRef.source_name(3), "style fontRef");
+        assert_eq!(
+            Layer::MasterText(MasterStyle::Body).source_name(1),
+            "master bodyStyle lvl2"
+        );
+    }
+}
