@@ -11,7 +11,8 @@
 //! writer and behind the gate; and a batch of positional changes beside a writer's insertion,
 //! its change sequence moved past the writer's as one (design phase 3 §4, the sequence
 //! rebase); and a batch whose op refuses on a cell a writer then fills, its refusal a read of
-//! that cell. Every run equals a serial run in commit order. Run with
+//! that cell; and another editor's commit taken in over two rounds of take-backs (what it touches
+//! grew) beside a writer. Every run equals a serial run in commit order. Run with
 //! `RUSTFLAGS="--cfg loom" cargo test -p ooxml-store --test loom --release`.
 // Tests may unwrap, panic and index (docs/architecture/README.md, section 2.5).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
@@ -22,7 +23,7 @@ mod common;
 #[path = "integration/items.rs"]
 mod items;
 
-use common::{still, Cells, Fail, Guard, Mix, Put};
+use common::{receive_widened, still, Adding, Cells, Fail, Guard, Mix, Put, PLACED};
 use ooxml_store::{AttemptState, Batch, Command, InOp, OpTxn, Txn};
 use ooxml_store::{Caller, Seq, Store, StoreConfig, StoreError, TxnOwner};
 use std::sync::Arc;
@@ -619,5 +620,46 @@ fn a_batchs_op_refused_on_what_a_writer_then_changes_equals_a_serial_order() {
         // the second op applied exactly where the writer committed first
         assert_eq!(outs, [true, written_at < batch_at]);
         assert_eq!(store.steps().len(), 2);
+    });
+}
+
+#[test]
+fn another_editors_commit_taken_in_over_two_rounds_beside_a_writer_equals_a_serial_order() {
+    loom::model(|| {
+        let store = Arc::new(Store::new(Cells::default(), StoreConfig::default(), still()));
+        let base = store.snapshot().seq();
+        store.run(&Caller::named("a"), &Put(vec![(PLACED, 1)])).unwrap();
+        store.run(&Caller::named("b"), &Put(vec![(2, 2)])).unwrap();
+        store.run(&Caller::named("c"), &Adding(3, 1)).unwrap();
+        let writer = {
+            let store = Arc::clone(&store);
+            loom::thread::spawn(move || {
+                store
+                    .run(&Caller::named("d"), &Put(vec![(5, 5)]))
+                    .unwrap()
+                    .version
+                    .seq()
+            })
+        };
+        // the gate keeps the writer out of the take-backs: it lands before them (and is
+        // taken back with every step after the first) or after the commit
+        let received = receive_widened(&store, base, &[(2, 20)], PLACED).unwrap();
+        let written = writer.join().unwrap();
+        let theirs = received.committed.version.seq();
+        let doc = store.snapshot();
+        let cells = (
+            doc.doc().get(PLACED),
+            doc.doc().get(2),
+            doc.doc().get(3),
+            doc.doc().get(5),
+        );
+        let back = received.handed_back.iter().any(|h| h.step.step == written);
+        if written < theirs {
+            assert!(back);
+            assert_eq!(cells, (0, 20, 0, 0));
+        } else {
+            assert!(!back);
+            assert_eq!(cells, (0, 20, 0, 5));
+        }
     });
 }

@@ -4,7 +4,10 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
 #![allow(dead_code)]
 
-use ooxml_store::{Clock, Command, DocModel, Error, IdSeq, KeySet, Txn};
+use ooxml_store::{
+    Caller, Clock, Command, DocModel, Error, First, IdSeq, KeySet, Prepared, Received, Seq, StepInfo, Store, Txn,
+};
+use std::cell::Cell;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -34,6 +37,14 @@ pub enum Change {
 
 /// The cell no change may write.
 pub const BAD: u32 = u32::MAX;
+
+/// The first of the cells whose changes cannot be moved past another change, nor another
+/// past them: keys apart, places not (as a story's patches whose places moved).
+pub const PLACED: u32 = 1_000_000;
+
+fn placed(change: &Change) -> bool {
+    matches!(change, Change::Set(cell, _) | Change::Add(cell, _) if (PLACED..BAD).contains(cell))
+}
 
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
 #[error("cell {0} cannot be written")]
@@ -98,11 +109,65 @@ impl DocModel for Cells {
         }
     }
 
+    fn rebase(change: &Change, past: &Change, _first: First) -> Result<Change, Refused> {
+        if placed(change) || placed(past) {
+            return Err(Refused(PLACED));
+        }
+        Ok(change.clone())
+    }
+
     fn merged(change: &Change, into: &mut KeySet<u32>) {
         if let Change::Add(cell, _) = change {
             into.insert(*cell);
         }
     }
+}
+
+/// Add `value` to `cell` as one step by `who`: a merge where it lands.
+pub struct Adding(pub u32, pub i64);
+
+impl Command<Cells> for Adding {
+    type Out = ();
+    type Error = Fail;
+
+    fn validate(&self, _doc: &Cells) -> Result<(), Fail> {
+        Ok(())
+    }
+
+    fn prepare(&self, tx: &mut Txn<'_, Cells>) -> Result<(), Fail> {
+        tx.write(Change::Add(self.0, self.1))?;
+        Ok(())
+    }
+}
+
+/// Another editor's commit of `cells` whose first preparation finds that what it touches
+/// grew, to `cells` and `grown`: the steps writing `grown` are taken back in a second round.
+pub fn receive_widened(
+    store: &Store<Cells>,
+    base: Seq,
+    cells: &[(u32, i64)],
+    grown: u32,
+) -> Result<Received<Cells>, Fail> {
+    let widened = Cell::new(false);
+    let keys = KeySet::of(cells.iter().map(|(cell, _)| *cell));
+    store.receive(
+        &Caller::foreign("Ada"),
+        base,
+        &(),
+        |step: &StepInfo<u32>, _: &[std::sync::Arc<dyn ooxml_store::ReadPredicate<Cells>>]| {
+            step.writes.intersects(&keys) || (widened.get() && step.writes.intersects(&KeySet::of([grown])))
+        },
+        |tx: &mut Txn<'_, Cells>, _base| {
+            if !widened.replace(true) {
+                return Ok(Prepared::Widened);
+            }
+            for &(cell, value) in cells {
+                tx.read(cell);
+                tx.write(Change::Set(cell, Some(value)))?;
+            }
+            Ok(Prepared::Made)
+        },
+    )
 }
 
 /// The test's command error: the store's, or a refusal of its own.
