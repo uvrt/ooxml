@@ -10,13 +10,14 @@ use crate::context::Painter;
 use crate::effect::{render_blip_effects, render_effects};
 use crate::fill::{fill_attrs, markers, outline_attrs, tile_pattern};
 use crate::geometry::{render_geometry, TextGeometry};
-use crate::rules::{Autofit, CustomPathStrokes};
+use crate::rules::CustomPathStrokes;
 use crate::text::{render_text_body, sp_autofit_height};
 use crate::units::emu_to_px;
 use ooxml_drawingml::drawable::{
     CellBorders, Connector, Geometry, Image, Outline, Paragraph, RunProperties, Shape, Table, TextBody, TextRun,
     Transform,
 };
+use ooxml_drawingml::layout::Autofit;
 use ooxml_scene::markup::{Attr, Element, Op, Sep, Tag, Value};
 
 /// Translate, then turn about the centre, then flip: PowerPoint's order.

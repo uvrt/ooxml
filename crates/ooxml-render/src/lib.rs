@@ -3,8 +3,8 @@
 //! ([`ooxml_scene::markup`]) under one application's drawing rules, equal to ooxml-common's
 //! `drawingml.elements.render_element` element for element.
 //!
-//! Owns: the painting pass ([`context`]), the rules as data ([`rules`]), the text measure
-//! port and its table measure ([`measure`]), geometry ([`geometry`]) and as path data
+//! Owns: the painting pass ([`context`]), the rules as data ([`rules`]), the table measure
+//! text is laid out with ([`measure`]), geometry ([`geometry`]) and as path data
 //! ([`paths`]), fills and outlines ([`fill`]), Word's drawn arrowheads ([`arrowhead`]),
 //! effects ([`effect`]), text bodies ([`text`]), shapes, connectors, pictures and tables
 //! ([`shape`]), and elements and groups ([`element`]).
@@ -30,5 +30,5 @@ pub mod units;
 
 pub use context::{table_measurer, Painter};
 pub use element::{render_element, render_group};
-pub use measure::{Faces, TableMeasurer, TextMeasurer};
+pub use measure::TableMeasurer;
 pub use rules::{DrawingRules, POWERPOINT, WORD};

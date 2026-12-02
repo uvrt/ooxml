@@ -25,14 +25,11 @@ Probes:
 
 writes crates/ooxml-oracle/powerpoint/observations/<probe>.json.
 
-    python crates/ooxml-oracle/powerpoint/probes/placeholder_probe.py --capture CAPTURE_TOOL
+    python crates/ooxml-oracle/powerpoint/probes/placeholder_probe.py --capture
 
 adds the on-screen check to line-default-width.json: triples of the three lines down the whole
-slide at 400 % zoom, the document window captured by CAPTURE_TOOL (the ScreenCaptureKit window
-capture: ``capture <prefix> <label> <width> <height>``, the size in points, scaled by the
-display's pointPixelScale), each line's ink rows counted in the slide pane. ``caffeinate -d -i -u``
-runs for the whole capture: with the display asleep ScreenCaptureKit lists no displays (a locked
-screen is fine). Needs Pillow.
+slide at 400 % zoom, the document window captured on screen (``oracle.Session.capture_window``),
+each line's ink rows counted in the slide pane. Needs Pillow.
 """
 
 from __future__ import annotations
@@ -259,32 +256,13 @@ def ink_rows(png: Path) -> list[dict]:
     return runs
 
 
-def capture(tool: Path, version: str | bool) -> None:
+def capture(version: str | bool) -> None:
     """The on-screen check, added to line-default-width.json."""
-    import subprocess
-    import tempfile
-
-    shots = Path(tempfile.mkdtemp(prefix="line-capture-"))
-    awake = subprocess.Popen(["caffeinate", "-d", "-i", "-u"])
-    try:
-        with oracle.session() as ppt:
-            # the capture folder as an extra argument: the oracle keeps answers by content, and the
-            # window must really be open for this capture
-            done = ppt.run_script(SHOW, SCREEN_LINES, name="line-capture", tag="bounds", suffix=".txt",
-                                  args=[str(shots)], timeout=200)
-            if not done:
-                raise SystemExit(f"{done.outcome}: {done.detail}")
-            width, height = done.path.read_text().strip().split("|")[2:4]
-            shot = subprocess.run([str(tool), str(shots / "lines"), "lines", width, height],
-                                  capture_output=True, text=True, timeout=90, check=True)
-    finally:
-        awake.kill()
-    # the document window is the capture with ink in its slide pane
-    found = [rows for png in sorted(shots.glob("lines-*-sck.png")) if (rows := ink_rows(png))]
-    if len(found) != 1:
-        raise SystemExit(f"expected one document window with ink, found {len(found)} in {shots}:\n"
-                         f"{shot.stdout[-2000:]}{shot.stderr[-500:]}")
-    rows = found[0]
+    with oracle.session() as ppt:
+        shot = ppt.capture_window(SHOW, SCREEN_LINES, name="line-capture")
+    if not shot:
+        raise SystemExit(f"{shot.outcome}: {shot.detail}")
+    rows = ink_rows(shot.path)
     # the rows are 8 pt apart, so the 'no w' line of a triple is two above its w 12700 line (the widest)
     widest = max(row["pixels"] for row in rows)
     triples = [(rows[i - 2]["pixels"], rows[i - 1]["pixels"], row["pixels"])
@@ -324,7 +302,7 @@ def main() -> int:
     version = APP.exists() and __import__("plistlib").loads(APP.read_bytes()).get("CFBundleShortVersionString")
     OBSERVATIONS.mkdir(exist_ok=True)
     if "--capture" in sys.argv:
-        capture(Path(sys.argv[sys.argv.index("--capture") + 1]), version)
+        capture(version)
         return 0
     with oracle.session() as ppt:
         for name, (staged, data) in FRAMES.items():

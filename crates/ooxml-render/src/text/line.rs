@@ -4,18 +4,21 @@
 //! with no italic sheared out of the flow, hyperlinks, and the line's advance kept on
 //! whichever span comes first; a line's highlights.
 //!
-//! Must not: decide where a line breaks or how tall it is.
+//! Must not: decide where a line breaks, where it stands or how tall it is (the layout,
+//! `ooxml_drawingml::layout`, does).
 
-use super::wrap::{faces, Segment};
 use crate::context::Painter;
-use crate::measure::{is_cjk, PX_PER_PT};
 use crate::rules::SyntheticBold;
 use crate::units::emu_to_px;
 use ooxml_drawingml::drawable::{Colour, RunProperties};
+use ooxml_drawingml::layout::metrics::{faces, size_or};
+use ooxml_drawingml::layout::Dy;
 use ooxml_drawingml::text::TabStop;
+use ooxml_drawingml::units::PX_PER_PT;
 use ooxml_fonts::symbols::{symbol_face, translate, FALLBACK_FAMILIES};
 use ooxml_fonts::{font_family_value, office_metrics_for};
 use ooxml_scene::markup::{Attr, Element, Op, Sep, Tag, Value};
+use ooxml_text::script::is_cjk;
 
 /// The shear PowerPoint gives an italic it has to fake, `dx/dy`.
 const SYNTHETIC_OBLIQUE_SHEAR: f64 = 0.33984;
@@ -23,31 +26,22 @@ const SYNTHETIC_OBLIQUE_SHEAR: f64 = 0.33984;
 const SYNTHETIC_BOLD_STROKE_PT: f64 = 0.12;
 const SYNTHETIC_BOLD_STROKE_RATIO: f64 = 0.02;
 
-/// A line's advance as written: `0` on the first line, else two decimals.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub enum Dy {
-    /// `0`.
-    Zero,
-    /// A step, written with two decimals.
-    Step(f64),
+/// A line's advance as an attribute: `0` on the first line, else two decimals.
+pub fn dy_attr(dy: Dy) -> Attr {
+    let value = match dy {
+        Dy::Zero => Value::Word("0".into()),
+        Dy::Step(v) => Value::Fixed2(v),
+    };
+    Attr { name: "dy", value }
 }
 
-impl Dy {
-    /// The value written, read back.
-    pub fn value(self) -> f64 {
-        match self {
-            Dy::Zero => 0.0,
-            Dy::Step(v) => format!("{v:.2}").parse().unwrap_or(0.0),
-        }
-    }
-
-    fn attr(self) -> Attr {
-        let value = match self {
-            Dy::Zero => Value::Word("0".into()),
-            Dy::Step(v) => Value::Fixed2(v),
-        };
-        Attr { name: "dy", value }
-    }
+/// A run's text on a line, with the run's properties.
+#[derive(Debug, Clone)]
+pub struct Segment<'a> {
+    /// The text.
+    pub text: String,
+    /// The run's properties.
+    pub properties: &'a RunProperties,
 }
 
 /// `x`, the advance where it is owed, and `text-anchor`: a span that starts a chunk.
@@ -56,7 +50,7 @@ pub fn leading(x: f64, dy: Option<Dy>, anchor: &str) -> Vec<Attr> {
         name: "x",
         value: Value::Num(x),
     }];
-    out.extend(dy.map(Dy::attr));
+    out.extend(dy.map(dy_attr));
     out.push(Attr {
         name: "text-anchor",
         value: Value::Word(anchor.to_owned()),
@@ -180,7 +174,7 @@ fn style_attrs(
     painter: &Painter<'_>,
 ) -> Vec<Attr> {
     let mut styles = Vec::new();
-    let size = super::metrics::size_or(p, default);
+    let size = size_or(p, default);
     if size != 0.0 {
         let mut drawn = size * scale;
         if let Some(grid) = painter.rules.text_size_grid {
@@ -347,7 +341,7 @@ fn link(content: Vec<Element>, p: &RunProperties, painter: &Painter<'_>, even_em
 pub fn text_width(text: &str, p: &RunProperties, default: f64, scale: f64, painter: &Painter<'_>) -> f64 {
     painter
         .measurer
-        .width(text, super::metrics::size_or(p, default) * scale, p.bold, faces(p))
+        .width(text, size_or(p, default) * scale, p.bold, faces(p))
 }
 
 fn next_tab(x: f64, origin: f64, stops: &[TabStop], default_size: f64) -> (f64, &'static str) {
@@ -583,10 +577,10 @@ fn chunked(
                 if chunk_anchor == "start" {
                     leading(cursor, advance.take(), "start")
                 } else {
-                    advance.take().map(Dy::attr).into_iter().collect()
+                    advance.take().map(dy_attr).into_iter().collect()
                 }
             } else {
-                advance.take().map(Dy::attr).into_iter().collect()
+                advance.take().map(dy_attr).into_iter().collect()
             };
             content.push(tspan(prefix, &span.styles, &span.text));
             cursor += width;
@@ -657,7 +651,7 @@ pub fn line_highlights(
     let mut out = Vec::new();
     for (s, width) in segments.iter().zip(widths) {
         if let (Some(colour), true) = (&s.properties.highlight, width > 0.0) {
-            let size = super::metrics::size_or(s.properties, default) * scale * PX_PER_PT;
+            let size = size_or(s.properties, default) * scale * PX_PER_PT;
             let ascent = painter.measurer.ascender_ratio(faces(s.properties));
             let line = painter.measurer.line_height_ratio(faces(s.properties));
             out.push(Highlight {

@@ -4,15 +4,7 @@
 //!
 //! Must not: round a length.
 
-/// EMU an inch.
-pub const EMU_PER_INCH: f64 = 914_400.0;
-/// Pixels an inch.
-pub const DPI: f64 = 96.0;
-
-/// `emu` in px at 96 dpi: `(emu / 914400) * 96`.
-pub fn emu_to_px(emu: f64) -> f64 {
-    emu / EMU_PER_INCH * DPI
-}
+pub use ooxml_drawingml::units::{emu_to_px, px_to_emu, DPI, EMU_PER_INCH};
 
 /// `emu` in px at `dpi` pixels an inch: `(emu / 914400) * dpi` (ooxml-common's
 /// `emu_to_px(emu, dpi)`; at 96 the same bits as [`emu_to_px`]).
@@ -23,11 +15,6 @@ pub fn emu_to_px_at(emu: f64, dpi: f64) -> f64 {
 /// Pixels a point at `dpi`: `dpi / 72` (at 96, the bits of ooxml-common's `PX_PER_PT`).
 pub fn px_per_pt(dpi: f64) -> f64 {
     dpi / 72.0
-}
-
-/// `px` in EMU at 96 dpi: `(px / 96) * 914400`.
-pub fn px_to_emu(px: f64) -> f64 {
-    px / DPI * EMU_PER_INCH
 }
 
 /// `max(0, min(255, round(value)))`: Python's rounding, half to even.

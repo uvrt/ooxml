@@ -6,16 +6,17 @@
 //! Must not: outlive one drawing, or be shared between threads while painting (each pass
 //! owns its own; nothing here is global).
 
-use crate::measure::{TableMeasurer, TextMeasurer};
+use crate::measure::TableMeasurer;
 use crate::rules::DrawingRules;
 use ooxml_fonts::FontMapping;
 use ooxml_scene::markup::Element;
+use ooxml_text::DrawingMeasure;
 use std::collections::BTreeSet;
 
 /// One painting pass.
 pub struct Painter<'m> {
     /// The text measure.
-    pub measurer: &'m dyn TextMeasurer,
+    pub measurer: &'m dyn DrawingMeasure,
     /// Which faces are drawn with which.
     pub font_mapping: FontMapping,
     /// The last-resort East Asian face.
@@ -45,7 +46,7 @@ pub struct Painter<'m> {
 
 impl<'m> Painter<'m> {
     /// A pass under `rules`, measuring with `measurer`.
-    pub fn new(rules: DrawingRules, measurer: &'m dyn TextMeasurer) -> Painter<'m> {
+    pub fn new(rules: DrawingRules, measurer: &'m dyn DrawingMeasure) -> Painter<'m> {
         Painter {
             measurer,
             font_mapping: FontMapping::office_default(),
