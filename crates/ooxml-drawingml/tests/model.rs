@@ -6,7 +6,7 @@ use ooxml_colour::{effective_colour_map, ColourMap, ResolvedColour, POWERPOINT, 
 use ooxml_drawingml::read::{fill, theme, tree};
 use ooxml_drawingml::resolve::{self, colour_context, Resolved};
 use ooxml_drawingml::source::{Fill, Geometry};
-use ooxml_drawingml::text::Bullet;
+use ooxml_drawingml::text::{Bullet, TextFill};
 use ooxml_drawingml::tree::Node;
 use ooxml_xml::{parse, Limits, Tree};
 
@@ -135,4 +135,42 @@ fn a_font_scheme_reads_each_collection_and_its_first_east_asian_script() {
         theme::theme(tree_of(&theme_xml()).root()).fonts,
         theme::FontScheme::default()
     );
+}
+
+#[test]
+fn a_pattern_without_colours_is_black_on_white() {
+    // measured: pattern-default-colours-2026-12-02 (powerpoint/observations/resolver-gaps-fills.json)
+    let t = tree_of(&format!(r#"<a:spPr {A}><a:pattFill prst="pct5"/></a:spPr>"#));
+    let Some(Fill::Pattern(p)) = fill::fill(Some(t.root())) else {
+        panic!("no pattern read");
+    };
+    assert_eq!(p.preset, "pct5");
+    let hex = |c: &ooxml_colour::SourceColour| match c {
+        ooxml_colour::SourceColour::Srgb { hex, .. } => hex.clone(),
+        other => panic!("{other:?}"),
+    };
+    assert_eq!((hex(&p.foreground), hex(&p.background)), ("000000".into(), "FFFFFF".into()));
+    let t = tree_of(&format!(
+        r#"<a:spPr {A}><a:pattFill prst="pct5"><a:fgClr><a:srgbClr val="ABCDEF"/></a:fgClr></a:pattFill></a:spPr>"#
+    ));
+    let Some(Fill::Pattern(p)) = fill::fill(Some(t.root())) else {
+        panic!("no pattern read");
+    };
+    assert_eq!((hex(&p.foreground), hex(&p.background)), ("ABCDEF".into(), "FFFFFF".into()));
+}
+
+#[test]
+fn a_run_that_states_a_fill_other_than_one_colour_says_which() {
+    // measured: text-fill-non-solid-2026-12-02 (powerpoint/observations/resolver-gaps-picture-text.json)
+    let read = |fill: &str| {
+        let t = tree_of(&format!(r#"<a:defRPr {A} sz="9600">{fill}</a:defRPr>"#));
+        ooxml_drawingml::read::text::run_properties(Some(ooxml_schema::a::RunProperties::new(t.root())))
+            .and_then(|r| r.other_fill)
+    };
+    assert_eq!(read(r#"<a:blipFill><a:blip r:embed="rId9"/></a:blipFill>"#), Some(TextFill::Picture));
+    assert_eq!(read("<a:noFill/>"), Some(TextFill::None));
+    assert_eq!(read(r#"<a:pattFill prst="pct5"/>"#), Some(TextFill::Pattern));
+    assert_eq!(read("<a:gradFill/>"), Some(TextFill::Gradient));
+    assert_eq!(read(r#"<a:solidFill><a:srgbClr val="FF0000"/></a:solidFill>"#), None);
+    assert_eq!(read(""), None);
 }
