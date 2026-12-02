@@ -114,6 +114,7 @@ pub(crate) enum Read {
     Slide(std::sync::Arc<SlidePart>),
     Notes(std::sync::Arc<NotesPart>),
     Theme(std::sync::Arc<theme::Theme>),
+    Ids(std::sync::Arc<crate::ids::ShapeIndex>),
 }
 
 /// `p:sldMaster` read.
