@@ -57,6 +57,22 @@ pub struct ColourRules {
     /// Whether a grey given a saturation is drawn as PowerPoint draws it (red at hue 0, its
     /// blue channel extrapolated).
     pub achromatic_extrapolates: bool,
+    /// What a theme style's `phClr` transforms start from.
+    pub style_base: StyleBase,
+}
+
+/// What a theme style's `phClr` transforms start from: the style reference's own colour
+/// (`a:fillRef`'s `808080 lumMod 50%`), rounded to levels or not.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StyleBase {
+    /// The reference's colour as levels (ooxml-common 0.3.10's, kept for Word, unmeasured).
+    Levels,
+    /// The reference's colour unrounded, its transforms and the style's one sequence on
+    /// channels (PowerPoint's, measured: `808080 lumMod 50% lumOff 10%` under a background
+    /// style's `phClr lumMod 25% lumOff 20%` is 73,73,73, not the 74 its levels give;
+    /// crates/ooxml-oracle/powerpoint/observations/resolver-gaps-fills.json, decision
+    /// fill-ref-1001-rounding-2026-12-02).
+    Unrounded,
 }
 
 impl ColourRules {
@@ -111,6 +127,7 @@ pub const POWERPOINT: ColourRules = ColourRules {
     luma: REC_709,
     negative_saturation: true,
     achromatic_extrapolates: true,
+    style_base: StyleBase::Unrounded,
 };
 
 /// Word, as docx2svg measured it: every transform in document order on unrounded channels,
@@ -123,6 +140,7 @@ pub const WORD: ColourRules = ColourRules {
     luma: REC_601,
     negative_saturation: false,
     achromatic_extrapolates: false,
+    style_base: StyleBase::Levels,
 };
 
 impl Default for ColourRules {
