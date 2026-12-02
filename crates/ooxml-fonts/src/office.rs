@@ -11,16 +11,33 @@ use crate::substitutes::substitution_for;
 use std::collections::HashMap;
 use std::sync::OnceLock;
 
+/// Kern values by character pair.
+pub type CharPairs = HashMap<(char, char), i32>;
+
 /// One face's kern classes and cells.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-struct KernClasses {
+pub(crate) struct KernClasses {
     left: HashMap<char, u32>,
     right: HashMap<char, u32>,
     cells: HashMap<(u32, u32), i32>,
+    /// Pairs by character, for a table built from a face read at run time (ooxml-common's
+    /// `KernPairs`) in place of the classes.
+    pairs: HashMap<(char, char), i32>,
 }
 
 impl KernClasses {
+    /// A table of pairs by character.
+    pub(crate) fn of_pairs(pairs: HashMap<(char, char), i32>) -> KernClasses {
+        KernClasses {
+            pairs,
+            ..KernClasses::default()
+        }
+    }
+
     fn adjustment(&self, left: char, right: char) -> i32 {
+        if !self.pairs.is_empty() {
+            return self.pairs.get(&(left, right)).copied().unwrap_or(0);
+        }
         let (Some(l), Some(r)) = (self.left.get(&left), self.right.get(&right)) else {
             return 0;
         };
@@ -51,12 +68,12 @@ pub struct OfficeFace {
     pub bold_cjk_width: u32,
     /// Whether the face is a variable one.
     pub variable: bool,
-    widths: HashMap<char, u32>,
-    bold_widths: HashMap<char, u32>,
-    kerning: Option<KernClasses>,
-    bold_kerning: Option<KernClasses>,
-    legacy_kerning: Option<KernClasses>,
-    legacy_bold_kerning: Option<KernClasses>,
+    pub(crate) widths: HashMap<char, u32>,
+    pub(crate) bold_widths: HashMap<char, u32>,
+    pub(crate) kerning: Option<KernClasses>,
+    pub(crate) bold_kerning: Option<KernClasses>,
+    pub(crate) legacy_kerning: Option<KernClasses>,
+    pub(crate) legacy_bold_kerning: Option<KernClasses>,
 }
 
 /// One of a face's kern tables (ooxml-common's `kerning.KERNING_TABLES`).
@@ -108,6 +125,22 @@ impl OfficeFace {
     /// The measured advance of `ch`, upright or bold, where the table has one.
     pub fn advance(&self, ch: char, bold: bool) -> Option<u32> {
         if bold { &self.bold_widths } else { &self.widths }.get(&ch).copied()
+    }
+
+    /// Every character's advance, upright or bold.
+    pub fn widths(&self, bold: bool) -> &HashMap<char, u32> {
+        if bold {
+            &self.bold_widths
+        } else {
+            &self.widths
+        }
+    }
+
+    /// The legacy `kern` pairs by character, upright and bold, of a table built from a face
+    /// read at run time (`None`: it has no legacy pairs).
+    pub fn legacy_pairs(&self) -> Option<(&CharPairs, Option<&CharPairs>)> {
+        let upright = self.legacy_kerning.as_ref()?;
+        Some((&upright.pairs, self.legacy_bold_kerning.as_ref().map(|b| &b.pairs)))
     }
 
     /// Whether the table has bold advances.

@@ -1095,3 +1095,11 @@ The user's answers to §14's questions (2026-11-16):
     data, painted as before until R3); auto-numbers take PowerPoint's 19 measured schemes and its sequences
     (`autonum-schemes-2026-12-02`; Word keeps 0.3.10's numbering, unmeasured in Word). A scene golden that
     follows PowerPoint is drawn as `frozen/pptx2svg/scene-known.json` names, 0.3.10's kept frozen.
+16. **PowerPoint's font lookup order is data next to Word's (2026-12-02).** `ooxml_fonts::lookup` holds both
+    as lists of sources (`WORD_LOOKUP`, which `WordFonts` walks; `POWERPOINT_LOOKUP`: a deck's embedded faces,
+    the caller's folders, the host's, the recorded Symbol and Wingdings advances). A family the host has
+    installed is drawn from the host, not from the deck, even where the embedded copy claims a newer version:
+    a typed condition on the embedded source (`EmbeddedWhen::NotOnHost`, `embedded-not-on-host-2026-12-02`,
+    `font-embedded-vs-installed.json`). EOT and MicroType Express decoding and the measure tables built from a
+    face at run time are in `ooxml-fonts` (`eot`, `mtx`, `measured`), each byte read bounds-checked, with a fuzz
+    target each; the render measure only takes the tables the order gives.

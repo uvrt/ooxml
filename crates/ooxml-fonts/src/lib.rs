@@ -4,18 +4,18 @@
 //! Owns: the one sfnt reader ([`Face`], on read-fonts), Office's measured face data (the
 //! recorded symbol faces and what a symbol face's codes stand for in Unicode ([`symbols`]),
 //! the substitution table, PowerPoint's measured tables
-//! ([`office`])), the `font-family` stack a drawing names a face with ([`css`]), Word's font
-//! lookup order and
-//! substitution grades ([`WordFonts`], [`Grade`]), embedded faces, and the fonts epoch a
-//! cached measure is keyed by ([`WordFonts::epoch`]).
+//! ([`office`])), the `font-family` stack a drawing names a face with ([`css`]), Word's and
+//! PowerPoint's font lookup orders as data ([`lookup`]), Word's substitution grades
+//! ([`WordFonts`], [`Grade`]), embedded faces -- Word's obfuscated ones and PowerPoint's EOT
+//! containers ([`eot`], [`mtx`]) -- the measure table built at run time from a face or from
+//! recorded advances ([`measured`]), and the fonts epoch a cached measure is keyed by
+//! ([`WordFonts::epoch`]).
 //!
 //! Must not: know about paragraphs, runs or styles; do I/O itself (files are read through
 //! the [`FontStore`] port, whose adapters live in leaf crates); hold global mutable state
 //! (its only statics are tables parsed once from data compiled in).
 //!
-//! Not here yet: PowerPoint's lookup order, EOT/MTX (PowerPoint's embedded fonts) and the
-//! keys a rasteriser files faces under -- they come with the slides and render phases,
-//! from ooxml-common's `fonts.office`, `fonts.eot` and `fonts.mtx`.
+//! Not here yet: the keys a rasteriser files faces under -- they come with the render phase.
 #![forbid(unsafe_code)]
 
 mod be;
@@ -24,10 +24,14 @@ mod cmap;
 pub mod css;
 pub mod drawing;
 pub mod embedded;
+pub mod eot;
 mod error;
 mod gpos;
 pub mod ink;
 mod kern;
+pub mod lookup;
+pub mod measured;
+pub mod mtx;
 pub mod names;
 pub mod office;
 pub mod outlines;
@@ -44,8 +48,12 @@ pub use catalogue::{Catalogue, FaceLoc, Folder, FontScan, Location, WORD_PREFER_
 pub use css::{font_family_value, FontMapping};
 pub use drawing::{DrawingFonts, DrawingIndex, DrawingName};
 pub use embedded::{deobfuscate, embedded_face, EmbeddedPart};
+pub use eot::{decode_eot, embedding_refusal, read_eot_header, EotError, EotHeader};
 pub use error::FontError;
-pub use office::{office_face, office_metrics_for, table_advance, KernTable, KerningSource, OfficeFace};
+pub use lookup::{layered_tables, EmbeddedWhen, FaceSource, SourceTables, POWERPOINT_LOOKUP, WORD_LOOKUP};
+pub use measured::{face_fs_type, metrics_from_faces, recorded_symbol_metrics};
+pub use mtx::{decode_mtx, MtxError};
+pub use office::{office_face, office_metrics_for, table_advance, CharPairs, KernTable, KerningSource, OfficeFace};
 pub use recorded::{recorded_face, RecordedFace};
 pub use sfnt::{face_offsets, Decorations, Face, FaceMetrics};
 pub use store::{FileStamp, FontFile, FontStore};

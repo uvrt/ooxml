@@ -90,3 +90,17 @@ path = "fuzz_targets/markdown_parse.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "eot_decode"
+path = "fuzz_targets/eot_decode.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "mtx_decode"
+path = "fuzz_targets/mtx_decode.rs"
+test = false
+doc = false
+bench = false

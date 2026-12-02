@@ -14,6 +14,7 @@ mod host_min_text_size;
 mod metafile_cases;
 mod pull_parts;
 mod scene_goldens;
+mod slides_faces;
 mod slides_model;
 mod slides_text;
 mod word_observed;

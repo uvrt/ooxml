@@ -1,14 +1,19 @@
 //! Owns: the default text measure text is laid out with ([`TableMeasurer`], adapting the
 //! fonts layer to the text engine's [`DrawingMeasure`] port: ooxml-common's
 //! `text.measure.DefaultTextMeasurer`), which
-//! measures from the Office tables `ooxml-fonts` holds, East Asian characters from the
+//! measures from the tables a document's faces give in the application's lookup order
+//! ([`FaceTables`], `ooxml_fonts::layered_tables`), else the Office tables `ooxml-fonts`
+//! holds, East Asian characters from the
 //! run's East Asian face, kerned from the table the application's [`KerningSource`] names.
 //!
 //! Must not: read a font file, or break lines (the text layout does).
 
+use ooxml_fonts::substitutes::family_key;
 use ooxml_fonts::{office_metrics_for, KerningSource, OfficeFace};
 use ooxml_text::script::is_cjk;
 use ooxml_text::{DrawingMeasure, Faces};
+use std::collections::HashMap;
+use std::sync::Arc;
 
 use ooxml_drawingml::units::PX_PER_PT;
 /// A face's line box, in ems, whatever the face (`DEFAULT_LINE_HEIGHT_RATIO`).
@@ -20,15 +25,41 @@ const EAST_ASIAN_SYNTHETIC_BOLD_PT: f64 = 0.125;
 const EAST_ASIAN_SYNTHETIC_BOLD_FROM_PT: f64 = 16.0;
 const NARROW_CHARS: &str = " !,.:;ijl1|'()[]{}";
 
+/// Measure tables by family key, ahead of the Office tables: what a document's faces give
+/// (`ooxml_fonts::layered_tables`).
+pub type FaceTables = Arc<HashMap<String, Arc<OfficeFace>>>;
+
 /// The measure from the Office tables, kerning from the table `kerning` names.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub struct TableMeasurer {
     /// Which kern pairs are charged.
     pub kerning: KerningSource,
+    /// The tables a document's faces give, ahead of the Office tables (`None`: none).
+    pub tables: Option<FaceTables>,
 }
 
-fn metrics(family: Option<&str>) -> Option<&'static OfficeFace> {
-    family.and_then(office_metrics_for)
+impl TableMeasurer {
+    /// The measure for an application's kern pairs, from the Office tables alone.
+    pub const fn new(kerning: KerningSource) -> Self {
+        TableMeasurer { kerning, tables: None }
+    }
+
+    /// The same measure, `tables` ahead of the Office tables.
+    #[must_use]
+    pub fn with_tables(self, tables: FaceTables) -> Self {
+        TableMeasurer {
+            tables: Some(tables),
+            ..self
+        }
+    }
+
+    fn metrics(&self, family: Option<&str>) -> Option<&OfficeFace> {
+        let family = family?;
+        if let Some(found) = self.tables.as_ref().and_then(|t| t.get(&family_key(family))) {
+            return Some(found);
+        }
+        office_metrics_for(family)
+    }
 }
 
 fn same(a: Option<&OfficeFace>, b: Option<&OfficeFace>) -> bool {
@@ -71,8 +102,8 @@ fn heuristic(ch: char) -> f64 {
 impl DrawingMeasure for TableMeasurer {
     fn width(&self, text: &str, size_pt: f64, bold: bool, faces: Faces<'_>) -> f64 {
         let base = size_pt * PX_PER_PT;
-        let latin = metrics(faces.latin);
-        let east_asian = metrics(faces.east_asian);
+        let latin = self.metrics(faces.latin);
+        let east_asian = self.metrics(faces.east_asian);
         let synthetic = if bold && size_pt >= EAST_ASIAN_SYNTHETIC_BOLD_FROM_PT {
             EAST_ASIAN_SYNTHETIC_BOLD_PT * PX_PER_PT
         } else {
@@ -126,8 +157,8 @@ impl DrawingMeasure for TableMeasurer {
         let (Some(first), Some(second)) = (left.chars().last(), right.chars().next()) else {
             return 0.0;
         };
-        let latin = metrics(faces.latin);
-        let east_asian = metrics(faces.east_asian);
+        let latin = self.metrics(faces.latin);
+        let east_asian = self.metrics(faces.east_asian);
         let table = |ch: char| {
             if is_cjk(ch) && east_asian.is_some() {
                 east_asian
@@ -147,13 +178,13 @@ impl DrawingMeasure for TableMeasurer {
     }
 
     fn em_box(&self, faces: Faces<'_>) -> Option<(f64, f64)> {
-        let f = metrics(faces.latin).or_else(|| metrics(faces.east_asian))?;
+        let f = self.metrics(faces.latin).or_else(|| self.metrics(faces.east_asian))?;
         let upm = f64::from(f.units_per_em);
         Some((f64::from(f.ascender) / upm, f64::from(f.descender.unsigned_abs()) / upm))
     }
 
     fn ascender_ratio(&self, faces: Faces<'_>) -> f64 {
-        match metrics(faces.latin).or_else(|| metrics(faces.east_asian)) {
+        match self.metrics(faces.latin).or_else(|| self.metrics(faces.east_asian)) {
             None => DEFAULT_ASCENDER_RATIO,
             Some(f) => {
                 let descender = f64::from(f.descender.unsigned_abs()) / f64::from(f.units_per_em);
