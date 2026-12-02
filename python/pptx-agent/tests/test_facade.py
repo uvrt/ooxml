@@ -141,3 +141,12 @@ def test_deck_format_takes_the_settings_and_a_catalogue_adds_its_tools(tmp_path)
         doc = session.open(DECK.read_bytes(), DECK.name)
         refused = box.dispatch(session, "ppt_add_picture", {"doc": doc, "slide": "s:256", "asset": "a"})
         assert refused.error.details["not_supported"] == "ppt_add_picture on a deck"
+
+
+def test_a_check_of_numbers_on_a_deck_is_refused_not_supported(toolbox):
+    # (a deck's texts are a check of numbers', as 0.1 read them: waiting for their port)
+    session = toolbox.session()
+    doc = session.open(DECK.read_bytes(), DECK.name)
+    result = toolbox.dispatch(session, "check", {"doc": doc, "include": ["numbers"]})
+    assert result.error.code == "refused", result.error
+    assert result.error.details["not_supported"] == "check numbers on a deck"
