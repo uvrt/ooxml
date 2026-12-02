@@ -114,10 +114,10 @@ class ConfigurationError(ValueError):
 
 def _checked(settings: Mapping[str, Any], *, session: bool = False) -> None:
     """``settings`` checked for their form by the host; :class:`ConfigurationError` otherwise."""
-    import ooxml_core
+    from ooxml_edit.tools.hosted import check_settings
 
     try:
-        ooxml_core.check_workbook_settings(json.dumps(settings), session=session)
+        check_settings("check_workbook_settings", settings, session=session)
     except ValueError as error:
         if len(error.args) == 4:
             raise ConfigurationError(*error.args) from None
