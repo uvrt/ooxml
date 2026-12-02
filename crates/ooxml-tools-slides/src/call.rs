@@ -12,7 +12,15 @@ use serde_json::{Map, Value};
 
 /// The tools a deck is served by today, besides the session's history (`undo`): what a
 /// not-supported refusal names as the way out.
-pub const SERVED: [&str; 5] = ["open_document", "close_document", "read_blob", "undo", "describe"];
+pub const SERVED: [&str; 7] = [
+    "open_document",
+    "close_document",
+    "read_blob",
+    "undo",
+    "find_text",
+    "describe",
+    "ppt_read_slides",
+];
 
 /// The deck format's types: a tool reads, and edits through, one [`DeckCall`].
 #[derive(Debug, Clone, Copy)]
@@ -39,6 +47,8 @@ pub struct DeckCall<'a> {
     pub baseline: &'a [Problem],
     /// The language new text takes where the deck states none: the call's locale's.
     pub language: &'a str,
+    /// The host's limits on the reply.
+    pub limits: &'a ooxml_tools::Limits,
 }
 
 /// The refusal of `call` as not supported yet: the tool, with its action where it has one

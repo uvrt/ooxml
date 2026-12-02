@@ -138,18 +138,27 @@ impl Sheet {
     /// Every shape, in document order, a group before its members.
     pub fn shapes(&self) -> Vec<Shape<'_>> {
         let mut out = Vec::new();
-        let shapes = self
+        flatten(self.members(), &mut out);
+        out
+    }
+
+    /// The tree's own shapes, each group with its members.
+    pub fn members(&self) -> Vec<Member<'_>> {
+        let tree = self
             .tree
             .as_ref()
             .and_then(|t| child(t.root(), "cSld"))
             .and_then(|c| child(c, "spTree"));
-        if let Some(tree) = shapes {
-            self.walk(tree, &mut Vec::new(), &mut out);
-        }
-        out
+        tree.map(|t| self.walk(t, &mut Vec::new())).unwrap_or_default()
     }
 
-    fn walk<'t>(&'t self, container: &'t Element, path: &mut Vec<usize>, out: &mut Vec<Shape<'t>>) {
+    /// The part's root element.
+    pub fn root(&self) -> Option<&Element> {
+        self.tree.as_ref().map(|t| &**t.root())
+    }
+
+    fn walk<'t>(&'t self, container: &'t Element, path: &mut Vec<usize>) -> Vec<Member<'t>> {
+        let mut out = Vec::new();
         let mut index = 0;
         for member in elements(container) {
             let Some((_, holder)) = KINDS.iter().find(|(tag, _)| *tag == local(member)) else {
@@ -159,19 +168,45 @@ impl Sheet {
             let placeholder = child(member, holder)
                 .and_then(|h| child(h, "nvPr"))
                 .and_then(|n| child(n, "ph"));
-            out.push(Shape {
-                element: member,
-                top: path.len() == 1,
-                local: self.index.local_at(path).map(str::to_owned),
-                placeholder,
+            let members = if local(member) == "grpSp" {
+                self.walk(member, path)
+            } else {
+                Vec::new()
+            };
+            out.push(Member {
+                shape: Shape {
+                    element: member,
+                    top: path.len() == 1,
+                    local: self.index.local_at(path).map(str::to_owned),
+                    placeholder,
+                },
+                members,
             });
-            if local(member) == "grpSp" {
-                self.walk(member, path, out);
-            }
             path.pop();
             index += 1;
         }
+        out
     }
+}
+
+/// A shape with its members (a group's).
+pub(crate) struct Member<'t> {
+    /// The shape.
+    pub shape: Shape<'t>,
+    /// A group's members, in order.
+    pub members: Vec<Member<'t>>,
+}
+
+fn flatten<'t>(members: Vec<Member<'t>>, out: &mut Vec<Shape<'t>>) {
+    for member in members {
+        out.push(member.shape);
+        flatten(member.members, out);
+    }
+}
+
+/// A shape's address on a sheet (`256.3`, `L2.5`).
+pub(crate) fn address(sheet: &str, local: Option<&str>) -> Value {
+    local.map_or(Value::Null, |l| Value::from(format!("{sheet}.{l}")))
 }
 
 /// A layout's placeholder as `describe` lists it.

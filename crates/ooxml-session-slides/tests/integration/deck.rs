@@ -38,7 +38,10 @@ fn every_tool_not_served_is_refused_not_supported_and_changes_nothing() {
     let mut asked = 0;
     for export in exports(false) {
         let name = export["name"].as_str().unwrap();
-        if matches!(name, "undo" | "read_batch" | "describe") {
+        if matches!(
+            name,
+            "undo" | "read_batch" | "describe" | "ppt_read_slides" | "find_text"
+        ) {
             continue;
         }
         let reply = call(&s, name, minimal(&export, &d.to_string()));
@@ -50,7 +53,7 @@ fn every_tool_not_served_is_refused_not_supported_and_changes_nothing() {
         );
         asked += 1;
     }
-    assert_eq!(asked, 28);
+    assert_eq!(asked, 26);
     assert_eq!(s.snapshot(&d).unwrap().number(), 0);
     let undone = call(&s, "undo", json!({"doc": d.to_string()}));
     assert_eq!(undone["ok"], json!(false), "{undone}");
@@ -66,4 +69,28 @@ fn describe_reads_the_deck_at_a_glance() {
     assert_eq!(reply["data"]["slides"][0]["id"], json!("s:256"));
     assert_eq!(reply["data"]["baseline_problems"], json!([]));
     assert_eq!(s.snapshot(&d).unwrap().number(), 0);
+}
+
+#[test]
+fn ppt_read_slides_reads_the_outline_and_refuses_the_forms_not_served_yet() {
+    let s = session();
+    let d = s.open(Arc::from(DECK), DocKind::Pptx, "deck.pptx").unwrap();
+    let reply = call(
+        &s,
+        "ppt_read_slides",
+        json!({"doc": d.to_string(), "detail": "outline"}),
+    );
+    assert_eq!(reply["ok"], json!(true), "{reply}");
+    assert_eq!(reply["summary"], json!("Outline of slide(s) 1"));
+    assert!(reply["data"].as_str().unwrap().starts_with("<!-- s:256 "), "{reply}");
+    let compact = call(
+        &s,
+        "ppt_read_slides",
+        json!({"doc": d.to_string(), "detail": "compact"}),
+    );
+    assert_eq!(
+        compact["error"]["details"]["not_supported"],
+        json!("ppt_read_slides compact on a deck"),
+        "{compact}"
+    );
 }
