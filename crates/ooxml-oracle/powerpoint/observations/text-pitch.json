@@ -1,0 +1,531 @@
+{
+ "_about": "pitch: P6, the line pitch of a face by whether the Mac has it. Six boxes 210 x 230 pt (x 20 + 230 k, y 40 / 300), noAutofit, three 28 pt paragraphs 'Pitch line N' (no spacing) in: A Inter (not installed), B Inter SemiBold (not installed), C Calibri, D Arial, E 'Nosuchface Probe' (no such family anywhere), F Inter at 28 pt with 100 % line spacing stated. The pitch is the step between the lines' tops. 'model': the object model's answer per shape (points; frame, auto size, first character's size, text bounds, per line its bounds, size and text). 'pdf': each text show of PowerPoint's PDF export (size: Tf times the text matrix; x, y: its origin from the page's top left, points); 'pdf_text': the page's text by line, as pdfium extracts it; 'pdf_faces': the fonts the PDF names. 'screen' (--capture): ink inside each frame at 100 % zoom, device pixels at 2 a point. Regenerate with crates/ooxml-oracle/powerpoint/probes/text_probe.py.",
+ "powerpoint": "16.106",
+ "date": "2026-12-02",
+ "model": [
+  {
+   "name": "A Inter",
+   "left": 20.0,
+   "top": 40.0,
+   "width": 210.0,
+   "height": 230.0,
+   "auto_size": "ppAutoSizeNone",
+   "size": 28.0,
+   "text_left": 27.200000762939,
+   "text_top": 43.599998474121,
+   "text_width": 131.285034179688,
+   "text_height": 100.800003051758,
+   "lines": [
+    {
+     "index": 1.0,
+     "left": 27.200000762939,
+     "top": 43.599998474121,
+     "width": 131.285034179688,
+     "height": 33.599998474121,
+     "size": 28.0,
+     "text": "Pitch line 1"
+    },
+    {
+     "index": 2.0,
+     "left": 27.200000762939,
+     "top": 77.199996948242,
+     "width": 131.285034179688,
+     "height": 33.599998474121,
+     "size": 28.0,
+     "text": "Pitch line 2"
+    },
+    {
+     "index": 3.0,
+     "left": 27.200000762939,
+     "top": 110.800003051758,
+     "width": 124.9150390625,
+     "height": 33.599998474121,
+     "size": 28.0,
+     "text": "Pitch line 3"
+    }
+   ]
+  },
+  {
+   "name": "B Inter SemiBold",
+   "left": 250.0,
+   "top": 40.0,
+   "width": 210.0,
+   "height": 230.0,
+   "auto_size": "ppAutoSizeNone",
+   "size": 28.0,
+   "text_left": 257.200012207031,
+   "text_top": 43.599998474121,
+   "text_width": 131.285034179688,
+   "text_height": 100.800003051758,
+   "lines": [
+    {
+     "index": 1.0,
+     "left": 257.200012207031,
+     "top": 43.599998474121,
+     "width": 131.285034179688,
+     "height": 33.599998474121,
+     "size": 28.0,
+     "text": "Pitch line 1"
+    },
+    {
+     "index": 2.0,
+     "left": 257.200012207031,
+     "top": 77.199996948242,
+     "width": 131.285034179688,
+     "height": 33.599998474121,
+     "size": 28.0,
+     "text": "Pitch line 2"
+    },
+    {
+     "index": 3.0,
+     "left": 257.200012207031,
+     "top": 110.800003051758,
+     "width": 124.9150390625,
+     "height": 33.599998474121,
+     "size": 28.0,
+     "text": "Pitch line 3"
+    }
+   ]
+  },
+  {
+   "name": "C Calibri",
+   "left": 480.0,
+   "top": 40.0,
+   "width": 210.0,
+   "height": 230.0,
+   "auto_size": "ppAutoSizeNone",
+   "size": 28.0,
+   "text_left": 487.200012207031,
+   "text_top": 43.599998474121,
+   "text_width": 131.285034179688,
+   "text_height": 100.800003051758,
+   "lines": [
+    {
+     "index": 1.0,
+     "left": 487.200012207031,
+     "top": 43.599998474121,
+     "width": 131.285034179688,
+     "height": 33.599998474121,
+     "size": 28.0,
+     "text": "Pitch line 1"
+    },
+    {
+     "index": 2.0,
+     "left": 487.200012207031,
+     "top": 77.199996948242,
+     "width": 131.285034179688,
+     "height": 33.599998474121,
+     "size": 28.0,
+     "text": "Pitch line 2"
+    },
+    {
+     "index": 3.0,
+     "left": 487.200012207031,
+     "top": 110.800003051758,
+     "width": 124.9150390625,
+     "height": 33.599998474121,
+     "size": 28.0,
+     "text": "Pitch line 3"
+    }
+   ]
+  },
+  {
+   "name": "D Arial",
+   "left": 20.0,
+   "top": 300.0,
+   "width": 210.0,
+   "height": 230.0,
+   "auto_size": "ppAutoSizeNone",
+   "size": 28.0,
+   "text_left": 27.200000762939,
+   "text_top": 303.600006103516,
+   "text_width": 144.875045776367,
+   "text_height": 100.800003051758,
+   "lines": [
+    {
+     "index": 1.0,
+     "left": 27.200000762939,
+     "top": 303.600006103516,
+     "width": 144.875045776367,
+     "height": 33.599998474121,
+     "size": 28.0,
+     "text": "Pitch line 1"
+    },
+    {
+     "index": 2.0,
+     "left": 27.200000762939,
+     "top": 337.200012207031,
+     "width": 144.875045776367,
+     "height": 33.599998474121,
+     "size": 28.0,
+     "text": "Pitch line 2"
+    },
+    {
+     "index": 3.0,
+     "left": 27.200000762939,
+     "top": 370.799987792969,
+     "width": 137.130004882812,
+     "height": 33.599998474121,
+     "size": 28.0,
+     "text": "Pitch line 3"
+    }
+   ]
+  },
+  {
+   "name": "E Nosuchface",
+   "left": 250.0,
+   "top": 300.0,
+   "width": 210.0,
+   "height": 230.0,
+   "auto_size": "ppAutoSizeNone",
+   "size": 28.0,
+   "text_left": 257.200012207031,
+   "text_top": 303.600006103516,
+   "text_width": 131.285034179688,
+   "text_height": 100.800003051758,
+   "lines": [
+    {
+     "index": 1.0,
+     "left": 257.200012207031,
+     "top": 303.600006103516,
+     "width": 131.285034179688,
+     "height": 33.599998474121,
+     "size": 28.0,
+     "text": "Pitch line 1"
+    },
+    {
+     "index": 2.0,
+     "left": 257.200012207031,
+     "top": 337.200012207031,
+     "width": 131.285034179688,
+     "height": 33.599998474121,
+     "size": 28.0,
+     "text": "Pitch line 2"
+    },
+    {
+     "index": 3.0,
+     "left": 257.200012207031,
+     "top": 370.799987792969,
+     "width": 124.9150390625,
+     "height": 33.599998474121,
+     "size": 28.0,
+     "text": "Pitch line 3"
+    }
+   ]
+  },
+  {
+   "name": "F Inter 100%",
+   "left": 480.0,
+   "top": 300.0,
+   "width": 210.0,
+   "height": 230.0,
+   "auto_size": "ppAutoSizeNone",
+   "size": 28.0,
+   "text_left": 487.200012207031,
+   "text_top": 303.600006103516,
+   "text_width": 131.285034179688,
+   "text_height": 100.800003051758,
+   "lines": [
+    {
+     "index": 1.0,
+     "left": 487.200012207031,
+     "top": 303.600006103516,
+     "width": 131.285034179688,
+     "height": 33.599998474121,
+     "size": 28.0,
+     "text": "Pitch line 1"
+    },
+    {
+     "index": 2.0,
+     "left": 487.200012207031,
+     "top": 337.200012207031,
+     "width": 131.285034179688,
+     "height": 33.599998474121,
+     "size": 28.0,
+     "text": "Pitch line 2"
+    },
+    {
+     "index": 3.0,
+     "left": 487.200012207031,
+     "top": 370.799987792969,
+     "width": 124.9150390625,
+     "height": 33.599998474121,
+     "size": 28.0,
+     "text": "Pitch line 3"
+    }
+   ]
+  }
+ ],
+ "pdf": [
+  {
+   "size": 28.0,
+   "x": 27.2,
+   "y": 69.6
+  },
+  {
+   "size": 28.0,
+   "x": 27.2,
+   "y": 103.68
+  },
+  {
+   "size": 28.0,
+   "x": 27.2,
+   "y": 136.56
+  },
+  {
+   "size": 28.0,
+   "x": 257.2,
+   "y": 69.6
+  },
+  {
+   "size": 28.0,
+   "x": 257.2,
+   "y": 103.68
+  },
+  {
+   "size": 28.0,
+   "x": 257.2,
+   "y": 136.56
+  },
+  {
+   "size": 28.0,
+   "x": 487.2,
+   "y": 69.6
+  },
+  {
+   "size": 28.0,
+   "x": 487.2,
+   "y": 103.68
+  },
+  {
+   "size": 28.0,
+   "x": 487.2,
+   "y": 136.56
+  },
+  {
+   "size": 28.0,
+   "x": 27.2,
+   "y": 330.48
+  },
+  {
+   "size": 28.0,
+   "x": 27.2,
+   "y": 364.56
+  },
+  {
+   "size": 28.0,
+   "x": 27.2,
+   "y": 397.68
+  },
+  {
+   "size": 28.0,
+   "x": 257.2,
+   "y": 329.52
+  },
+  {
+   "size": 28.0,
+   "x": 257.2,
+   "y": 363.6
+  },
+  {
+   "size": 28.0,
+   "x": 257.2,
+   "y": 396.48
+  },
+  {
+   "size": 28.0,
+   "x": 487.2,
+   "y": 329.52
+  },
+  {
+   "size": 28.0,
+   "x": 487.2,
+   "y": 363.6
+  },
+  {
+   "size": 28.0,
+   "x": 487.2,
+   "y": 396.48
+  }
+ ],
+ "pdf_text": [
+  "Pitch line 1",
+  "Pitch line 2",
+  "Pitch line 3",
+  "Pitch line 1",
+  "Pitch line 2",
+  "Pitch line 3",
+  "Pitch line 1",
+  "Pitch line 2",
+  "Pitch line 3",
+  "Pitch line 1",
+  "Pitch line 2",
+  "Pitch line 3",
+  "Pitch line 1",
+  "Pitch line 2",
+  "Pitch line 3",
+  "Pitch line 1",
+  "Pitch line 2",
+  "Pitch line 3"
+ ],
+ "pdf_faces": [
+  "ArialMT",
+  "Calibri",
+  "Calibri-Bold",
+  "MS-Gothic",
+  "MS-Mincho"
+ ],
+ "screen": [
+  {
+   "name": "A Inter",
+   "rows": [
+    20,
+    193
+   ],
+   "columns": [
+    17,
+    259
+   ],
+   "row_runs": [
+    [
+     20,
+     59
+    ],
+    [
+     88,
+     127
+    ],
+    [
+     154,
+     193
+    ]
+   ]
+  },
+  {
+   "name": "B Inter SemiBold",
+   "rows": [
+    20,
+    193
+   ],
+   "columns": [
+    17,
+    259
+   ],
+   "row_runs": [
+    [
+     20,
+     59
+    ],
+    [
+     88,
+     127
+    ],
+    [
+     154,
+     193
+    ]
+   ]
+  },
+  {
+   "name": "C Calibri",
+   "rows": [
+    20,
+    193
+   ],
+   "columns": [
+    17,
+    259
+   ],
+   "row_runs": [
+    [
+     20,
+     59
+    ],
+    [
+     88,
+     127
+    ],
+    [
+     154,
+     193
+    ]
+   ]
+  },
+  {
+   "name": "D Arial",
+   "rows": [
+    20,
+    195
+   ],
+   "columns": [
+    17,
+    284
+   ],
+   "row_runs": [
+    [
+     20,
+     61
+    ],
+    [
+     88,
+     129
+    ],
+    [
+     154,
+     195
+    ]
+   ]
+  },
+  {
+   "name": "E Nosuchface",
+   "rows": [
+    20,
+    193
+   ],
+   "columns": [
+    17,
+    259
+   ],
+   "row_runs": [
+    [
+     20,
+     59
+    ],
+    [
+     88,
+     127
+    ],
+    [
+     154,
+     193
+    ]
+   ]
+  },
+  {
+   "name": "F Inter 100%",
+   "rows": [
+    20,
+    193
+   ],
+   "columns": [
+    17,
+    259
+   ],
+   "row_runs": [
+    [
+     20,
+     59
+    ],
+    [
+     88,
+     127
+    ],
+    [
+     154,
+     193
+    ]
+   ]
+  }
+ ],
+ "screen_png": "text-pitch-095a34a54264f256-window.png"
+}

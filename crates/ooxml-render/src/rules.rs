@@ -93,6 +93,18 @@ pub struct DrawingRules {
     pub word_art_vert: WordArtVert,
     /// How automatic numbers are counted and written.
     pub auto_numbers: AutoNumbers,
+    /// How a family no source has a table for is measured.
+    pub missing_face: MissingFace,
+}
+
+/// How text in a family no source has a table for (not embedded, not on the host, not in
+/// the Office tables or their substitutions) is measured.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MissingFace {
+    /// Each character at a fixed share of the em (ooxml-common's rule).
+    Heuristic,
+    /// With this family's table: the face the application draws in its place.
+    StandIn(&'static str),
 }
 
 impl DrawingRules {
@@ -128,6 +140,10 @@ pub const POWERPOINT: DrawingRules = DrawingRules {
     columns: ColumnFlow::Balanced,
     word_art_vert: WordArtVert::Stacked,
     auto_numbers: AutoNumbers::PowerPoint,
+    // Measured (missing-face-calibri-2026-12-02; crates/ooxml-oracle/powerpoint/observations/
+    // text-pitch.json, text-pitch-arial-theme.json): PowerPoint draws a family it does not have
+    // (Inter, Inter SemiBold, "Nosuchface Probe") in Calibri, under a Calibri or an Arial theme.
+    missing_face: MissingFace::StandIn("Calibri"),
 };
 
 /// Word, as docx2svg measured it.
@@ -149,4 +165,7 @@ pub const WORD: DrawingRules = DrawingRules {
     columns: ColumnFlow::Paragraphs,
     word_art_vert: WordArtVert::Turned,
     auto_numbers: AutoNumbers::Legacy,
+    // Unmeasured: what Word draws a missing family's text in is not measured here; this keeps
+    // ooxml-common's heuristic (an open item for the Word fidelity lane).
+    missing_face: MissingFace::Heuristic,
 };
