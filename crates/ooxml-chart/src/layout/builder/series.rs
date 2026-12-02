@@ -10,7 +10,6 @@ use crate::layout::consts::{
     ACCENT_KEYS, AXIS_MAX_INTERVALS, COMBO_CHART_KINDS, DEFAULT_LINE_SERIES_WIDTH_EMU, DEFAULT_MARKER_CYCLE,
     DEFAULT_MARKER_OUTLINE_EMU, MAX_MAJOR_TICKS, MAX_MINOR_TICKS, MINOR_TICKS_PER_MAJOR, RADAR_MARKER_SIZE_PT,
 };
-use crate::layout::numbers::{format_number, shows_date};
 use crate::layout::paths::cycle_shift;
 use crate::layout::scale::{apply_axis_limits, nice_axis_scale, py_max, py_min, NiceOptions, Scale};
 use crate::layout::sources::{default_run, text_size, text_typeface, text_typeface_ea};
@@ -21,6 +20,7 @@ use ooxml_drawingml::drawable::{Colour, Fill, Outline};
 use ooxml_drawingml::source;
 use ooxml_drawingml::text::TextBody;
 use ooxml_fonts::substitutes::substitution_for;
+use ooxml_numfmt::{format_number, shows_date};
 
 /// Whether a family can draw East Asian text (its substitution row says so).
 fn covers_east_asian(family: &str) -> bool {

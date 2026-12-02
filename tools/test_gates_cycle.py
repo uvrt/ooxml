@@ -276,6 +276,76 @@ class CycleTest(unittest.TestCase):
         with at(Fake()), self.assertRaisesRegex(TimeoutError, "no gates run"):
             gates_cycle.dispatch(lambda command: "[]", SHA, {"gates": "fixtures"}, sleep=lambda s: None, find_for=20)
 
+    def test_the_run_found_is_the_dispatch_on_the_full_sha_of_its_kind_since_the_dispatch(self) -> None:
+        since = gates_cycle.dt.datetime(2026, 12, 1, 10, 0, 0, tzinfo=gates_cycle.dt.timezone.utc)
+
+        def item(run_id: int, sha: str, created: str, record: bool = True) -> dict:
+            return {"databaseId": run_id, "createdAt": created,
+                    "displayTitle": f"Gates {sha} [fixtures / all / fixtures all]" + (" record" if record else "")}
+
+        listed = [item(1, SHA, "2026-12-01T09:59:59Z"),            # before the dispatch: an older run
+                  item(2, SHA[:12], "2026-12-01T10:01:00Z"),       # a short sha is not the full sha
+                  item(3, NEW, "2026-12-01T10:01:00Z"),            # another sha
+                  item(4, SHA, "2026-12-01T10:01:00Z", record=False),  # the other kind
+                  item(5, SHA, "2026-12-01T10:02:00Z"),
+                  item(6, SHA, "2026-12-01T10:03:00Z")]
+        self.assertEqual(gates_cycle.found(listed, SHA, True, since), 6)
+        self.assertEqual(gates_cycle.found(listed, SHA, False, since), 4)
+        self.assertIsNone(gates_cycle.found(listed[:4], SHA, True, since))
+        self.assertIsNone(gates_cycle.found(listed, "c" * 40, True, since))
+
+    def test_a_run_listed_minutes_after_its_dispatch_is_found(self) -> None:
+        fake = Fake()
+        lists = {"n": 0}
+
+        def slow(command: list[str]) -> str:
+            if " ".join(command).startswith("gh run list"):
+                lists["n"] += 1
+                if lists["n"] <= 40:        # 40 polls of 15 s: listed after ten minutes
+                    return "[]"
+            return fake(command)
+
+        with at(fake):
+            run_id = gates_cycle.dispatch(slow, SHA, {"gates": "fixtures", "modes": "all", "fixtures": "all",
+                                                      "record": "true"}, sleep=lambda s: None)
+        self.assertEqual(run_id, 100)
+        self.assertEqual(len([c for c in fake.calls if c[:3] == ["gh", "workflow", "run"]]), 1)
+
+    def resume(self, title: str, conclusion: str = "success") -> tuple[int, list[str], Fake]:
+        fake = Fake(conclusion=conclusion, records=False)
+
+        def with_view(command: list[str]) -> str:
+            if command[:3] == ["gh", "run", "view"] and command[3] == "900":
+                if "displayTitle" in command:
+                    return json.dumps({"displayTitle": title})
+                return json.dumps({"status": "completed", "conclusion": conclusion})
+            return fake(command)
+
+        out: list[str] = []
+        with at(fake):
+            code = gates_cycle.cycle(args(resume=900), run=with_view, print_=out.append, sleep=lambda s: None)
+        return code, out, fake
+
+    def test_a_recording_run_is_taken_up_not_dispatched_again(self) -> None:
+        code, out, fake = self.resume(f"Gates {SHA} [fixtures,corpus,reads / all / fixtures all] record")
+        self.assertEqual(code, 0)
+        dispatched = [c for c in fake.calls if c[:3] == ["gh", "workflow", "run"]]
+        self.assertEqual(len(dispatched), 1)            # the confirming gate only
+        self.assertIn("record=false", dispatched[0])
+        self.assertIn("recording: taking up run 900", out[0])
+
+    def test_a_confirming_run_is_taken_up_and_reported(self) -> None:
+        code, out, fake = self.resume(f"Gates {SHA} [fixtures,corpus,reads,seeds,bench,frozen / all / fixtures all]")
+        self.assertEqual(code, 0)
+        self.assertFalse([c for c in fake.calls if c[:3] == ["gh", "workflow", "run"]])
+        self.assertEqual(out[-1], f"confirming run: 900 ({SHA}) success")
+
+    def test_a_run_on_another_sha_is_not_taken_up(self) -> None:
+        code, out, fake = self.resume(f"Gates {NEW} [fixtures / all / fixtures all] record")
+        self.assertEqual(code, 1)
+        self.assertIn("is not a gates run on HEAD's full sha", out[-1])
+        self.assertFalse([c for c in fake.calls if c[:3] == ["gh", "workflow", "run"]])
+
 
 if __name__ == "__main__":
     unittest.main()

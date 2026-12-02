@@ -1,0 +1,158 @@
+#![allow(clippy::unwrap_used, clippy::indexing_slicing)]
+
+use super::*;
+use crate::text_chain::{Layer as TextLayer, MasterStyle, Source};
+use ooxml_opc::{Limits, Package};
+
+/// A deck of four slides, the first with speaker notes (a frozen pptx-agent input).
+const NOTES_DECK: &[u8] = include_bytes!(
+    "../../../ooxml-oracle/frozen/pptx-agent/streams/inputs/ea2c5453e264914b79f4286ed5bd13b1e8426687424b16ff42f75b438b19b03f.pptx"
+);
+/// pptx2svg's frozen sample: slide 1 a title and a subtitle (idx 1) on layout 1.
+const SAMPLE: &[u8] = include_bytes!("../../../ooxml-oracle/frozen/pptx2svg/decks/vrt/sample.pptx");
+const FIXTURE: &[u8] = include_bytes!("../../../ooxml-slides/tests/fixtures/authoring-integration.pptx");
+
+fn deck(bytes: &[u8], edit: Option<(&str, &str, &str)>) -> Deck {
+    edited(bytes, &edit.into_iter().collect::<Vec<_>>())
+}
+
+fn edited(bytes: &[u8], edits: &[(&str, &str, &str)]) -> Deck {
+    let mut package = Package::open(Arc::from(bytes), &Limits::default()).unwrap();
+    for &(part, old, new) in edits {
+        let text = String::from_utf8(package.read(part).unwrap().unwrap().to_vec()).unwrap();
+        assert!(text.contains(old), "{old}");
+        package = package.with_bytes(part, Arc::from(text.replacen(old, new, 1).into_bytes()));
+    }
+    Deck::read(package).unwrap()
+}
+
+fn first_run(element: &Element) -> &crate::text::ResolvedRun {
+    let Kind::Shape(look) = &element.kind else {
+        panic!("not a shape: {element:?}");
+    };
+    let body = look.text.as_ref().unwrap();
+    body.paragraphs.iter().flat_map(|p| &p.runs).next().unwrap()
+}
+
+#[test]
+fn a_slide_member_by_address_is_the_member_the_slide_shows() {
+    let deck = deck(NOTES_DECK, None);
+    for entry in deck.slides() {
+        let slide = resolve_slide(&deck, entry).unwrap().unwrap();
+        let shown: Vec<&Element> = slide.elements.iter().filter(|e| e.layer == Layer::Slide).collect();
+        assert!(!shown.is_empty());
+        for element in shown {
+            let by_address = resolve_shape(&deck, &entry.part, &element.path).unwrap().unwrap();
+            assert_eq!(&by_address, element, "{} {:?}", entry.part, element.path);
+        }
+    }
+}
+
+#[test]
+fn a_hidden_member_resolves_by_address_only() {
+    let deck = deck(
+        FIXTURE,
+        Some((
+            "ppt/slides/slide1.xml",
+            r#"name="Contract shape""#,
+            r#"name="Contract shape" hidden="1""#,
+        )),
+    );
+    let entry = &deck.slides()[0];
+    let slide = resolve_slide(&deck, entry).unwrap().unwrap();
+    assert!(slide
+        .elements
+        .iter()
+        .all(|e| e.info.name.as_deref() != Some("Contract shape")));
+    let hidden = resolve_shape(&deck, &entry.part, &[1]).unwrap().unwrap();
+    assert_eq!(hidden.info.name.as_deref(), Some("Contract shape"));
+    assert!(hidden.info.hidden);
+    assert!(resolve_shape(&deck, &entry.part, &[1, 0]).unwrap().is_none());
+    assert!(resolve_shape(&deck, &entry.part, &[99]).unwrap().is_none());
+    assert!(resolve_shape(&deck, "ppt/presentation.xml", &[0]).unwrap().is_none());
+}
+
+#[test]
+fn layout_and_master_placeholders_resolve_on_their_own_sheet() {
+    let deck = deck(NOTES_DECK, None);
+    let entry = &deck.slides()[0];
+    let layout = entry.layout.as_deref().unwrap();
+    let master = entry.master.as_deref().unwrap();
+    let on_layout = resolve_shape(&deck, layout, &[0]).unwrap().unwrap();
+    assert_eq!(on_layout.layer, Layer::Layout);
+    assert!(on_layout.placeholder.is_some());
+    // a layout placeholder inherits from its master's, never from a layout
+    assert!(on_layout.chain.layout.is_none());
+    assert!(on_layout.chain.master.is_some());
+    let on_master = resolve_shape(&deck, master, &[0]).unwrap().unwrap();
+    assert_eq!(on_master.layer, Layer::Master);
+    // a master placeholder is the top of its chain, not matched with itself
+    assert!(on_master.chain.master.is_none());
+    let title = MasterStyle::for_placeholder(on_master.placeholder.as_ref().map(|(k, _)| k.as_str()));
+    assert_eq!(
+        first_run(&on_master).sources.size,
+        Some(Source::Layer(TextLayer::MasterText(title), 0))
+    );
+}
+
+#[test]
+fn a_notes_body_walks_the_notes_master_and_its_notes_style() {
+    let deck = deck(NOTES_DECK, None);
+    let notes = deck.slides().iter().find_map(|e| e.notes.clone()).unwrap();
+    let body = resolve_shape(&deck, &notes, &[1]).unwrap().unwrap();
+    assert_eq!(body.layer, Layer::Notes);
+    assert_eq!(body.info.name.as_deref(), Some("Notes Placeholder 2"));
+    let run = first_run(&body);
+    assert_eq!(run.properties.font_size, Some(12.0));
+    assert_eq!(run.sources.size.unwrap().source_name(), "master notesStyle lvl1");
+    assert_eq!(run.sources.lang, Some(Source::Run));
+    assert!(run.properties.colour.is_some());
+}
+
+#[test]
+fn an_unmatched_placeholder_takes_its_text_from_the_master_placeholder_of_its_type_not_its_frame() {
+    // measured: orphan-placeholder-text-2026-12-02 (observations/resolver-gaps-orphan.json)
+    let deck = edited(
+        SAMPLE,
+        &[
+            (
+                "ppt/slides/slide1.xml",
+                r#"<p:ph type="subTitle" idx="1"/>"#,
+                r#"<p:ph type="subTitle" idx="4294967295"/>"#,
+            ),
+            (
+                "ppt/slideMasters/slideMaster1.xml",
+                r#"<a:lstStyle/><a:p><a:pPr lvl="0"/>"#,
+                r#"<a:lstStyle><a:lvl1pPr><a:defRPr><a:solidFill><a:srgbClr val="FF0000"/></a:solidFill></a:defRPr></a:lvl1pPr></a:lstStyle><a:p><a:pPr lvl="0"/>"#,
+            ),
+        ],
+    );
+    let entry = &deck.slides()[0];
+    let subtitle = resolve_shape(&deck, &entry.part, &[1]).unwrap().unwrap();
+    assert!(subtitle.chain.layout.is_none() && subtitle.chain.master.is_none());
+    assert_eq!(subtitle.transform.extent_width, 0.0);
+    let run = first_run(&subtitle);
+    assert_eq!(run.properties.colour.as_ref().unwrap().hex.to_uppercase(), "#FF0000");
+    assert_eq!(run.sources.colour, Some(Source::Layer(TextLayer::Master, 0)));
+}
+
+#[test]
+fn a_placeholder_without_a_style_takes_its_layout_placeholder_s() {
+    // measured: placeholder-style-inherited-2026-12-02 (observations/resolver-gaps-fills.json)
+    let plain = deck(SAMPLE, None);
+    let entry = &plain.slides()[0];
+    let fill = |deck: &Deck| match resolve_shape(deck, &entry.part, &[1]).unwrap().unwrap().kind {
+        Kind::Shape(look) => look.fill,
+        _ => None,
+    };
+    assert!(fill(&plain).is_none());
+    let styled = deck(
+        SAMPLE,
+        Some((
+            "ppt/slideLayouts/slideLayout1.xml",
+            r#"<p:ph type="subTitle" idx="1"/></p:nvPr></p:nvSpPr><p:spPr>"#,
+            r#"<p:ph type="subTitle" idx="1"/></p:nvPr></p:nvSpPr><p:style><a:lnRef idx="0"><a:schemeClr val="accent1"/></a:lnRef><a:fillRef idx="1"><a:schemeClr val="accent2"/></a:fillRef><a:effectRef idx="0"><a:schemeClr val="accent1"/></a:effectRef><a:fontRef idx="minor"><a:schemeClr val="lt1"/></a:fontRef></p:style><p:spPr>"#,
+        )),
+    );
+    assert!(fill(&styled).is_some());
+}

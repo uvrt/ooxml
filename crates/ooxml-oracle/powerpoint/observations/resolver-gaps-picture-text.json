@@ -1,0 +1,19 @@
+{
+ "_about": "picture-text: (2) a layout title whose level 1 defRPr has a blipFill (red/green checker); the slide's title states no fill. 'answered': each slide 1 shape's fill (visible, type, fore and back colour as 0-255 RGB, pattern) and its first run's font colour and text fill type, as PowerPoint's object model gives them; 'screen': the name, in the oracle's folder, of the window captured at 100 % in normal view. Regenerate with crates/ooxml-oracle/powerpoint/probes/resolver_gaps_probe.py.",
+ "powerpoint": "16.106",
+ "date": "2026-12-02",
+ "answered": [
+  {
+   "name": "title",
+   "fill_visible": "false",
+   "fill_type": "fill unset",
+   "fill_fore": "255,255,255",
+   "fill_back": "255,255,255",
+   "pattern": "pattern unset",
+   "font_color": "255,255,255",
+   "text_fill_type": "fill textured"
+  }
+ ],
+ "screen": "resolver-gaps-picture-text-b9556adc1bc968c4-window.png",
+ "screen_read": "The title drawn in the red and green checker picture, not a solid colour: as the object model ('fill textured')."
+}

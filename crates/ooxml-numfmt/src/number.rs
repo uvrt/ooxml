@@ -1,13 +1,15 @@
-//! Owns: a number written as a chart writes it (`chart/layout.py`'s `format_number`): the
-//! format code's section for the value's sign, its literals, digits with grouping, scaling
-//! commas, optional decimals and an exponent, percent, and `General` -- through the locale's
-//! separators. A date code shows through `ooxml_numfmt::format_serial` at the caller.
+//! Owns: a number written through a format code. Charts write one as pptx2svg 0.3.10's
+//! `chart/layout.py` `format_number` does ([`format_number`]: the section for the value's
+//! sign, its literals, digits with grouping, scaling commas, optional decimals and an
+//! exponent, percent, and `General`, through the locale's separators; a date code shows
+//! through [`crate::format_serial`] at the caller), moved here unchanged from ooxml-chart
+//! (X1, 2026-12-02) to be the one formatter.
 //!
-//! Must not: write fractions, colours or conditions (a chart's labels do not), or decide
-//! which format code applies.
+//! Must not: decide which format code applies.
 
-use crate::pyfmt;
-use ooxml_numfmt::{is_date_code, sections, Locale};
+use crate::code::{is_date_code, sections};
+use crate::locale::Locale;
+use ooxml_base::pyfmt;
 
 /// The kinds of a chart's own format tokens.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -20,6 +22,7 @@ enum Kind {
 }
 
 /// A whole number as `str(int(value))`, else `f"{round(value, 10):g}"`.
+#[must_use]
 pub fn general(value: f64) -> String {
     if value == value.trunc() {
         let whole = format!("{value:.0}");
@@ -29,6 +32,7 @@ pub fn general(value: f64) -> String {
 }
 
 /// `value` written through `format_code` (`General` or `@` where none).
+#[must_use]
 pub fn format_number(value: f64, format_code: Option<&str>, locale: &Locale) -> String {
     let code = match format_code {
         None | Some("General" | "@") => return locale.number_text(&general(value)),
@@ -156,6 +160,7 @@ fn format_tokens(section: &str) -> Vec<(Kind, String)> {
 }
 
 /// Whether the section `format_code` shows `value` through is a date.
+#[must_use]
 pub fn shows_date(format_code: Option<&str>, value: f64) -> bool {
     let Some(code) = format_code.filter(|c| !c.is_empty()) else {
         return false;
@@ -208,7 +213,7 @@ fn format_digits(mut magnitude: f64, pattern: &str) -> String {
     let scale = (integer.len() - integer_trimmed.len()) + (decimals.len() - decimals_trimmed.len());
     #[allow(clippy::cast_precision_loss)]
     let scale_f = scale as f64;
-    magnitude /= crate::pymath::pow(1000.0, scale_f);
+    magnitude /= 1000.0_f64.powf(scale_f);
     let grouping = integer_trimmed.contains(',');
     let required = count(decimals_trimmed, "0");
     let places = count(decimals_trimmed, "0#?");
@@ -221,7 +226,7 @@ fn format_digits(mut magnitude: f64, pattern: &str) -> String {
         let mut mantissa = if magnitude == 0.0 {
             0.0
         } else {
-            magnitude / crate::pymath::pow(10.0, exp)
+            magnitude / 10.0_f64.powf(exp)
         };
         if pyfmt::round(mantissa, places) >= 10.0 {
             mantissa /= 10.0;
@@ -268,7 +273,7 @@ fn trim_decimals(text: &str, required: usize, places: usize) -> String {
 #[cfg(test)]
 mod tests {
     use super::format_number;
-    use ooxml_numfmt::EN_US;
+    use crate::EN_US;
 
     #[test]
     fn numbers_write_as_charts_write_them() {
