@@ -69,6 +69,10 @@ pub struct RunProperties {
     pub complex_script: Option<String>,
     /// The fill's colour (`hlink` for a hyperlink that states none).
     pub colour: Option<SourceColour>,
+    /// A fill stated that is not one colour (`a:noFill`, `a:gradFill`, `a:blipFill`,
+    /// `a:pattFill`): it stands where a colour would, so no colour from further up the chain
+    /// reaches the run (measured: `text-fill-non-solid-2026-12-02`).
+    pub other_fill: Option<TextFill>,
     /// `a:highlight`.
     pub highlight: Option<SourceColour>,
     /// `a:ln@w`, EMU.
@@ -83,6 +87,19 @@ pub struct RunProperties {
     pub lang: Option<String>,
     /// `altLang`.
     pub alt_lang: Option<String>,
+}
+
+/// A run's fill that is not one colour.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TextFill {
+    /// `a:noFill`.
+    None,
+    /// `a:gradFill`.
+    Gradient,
+    /// `a:blipFill`.
+    Picture,
+    /// `a:pattFill`.
+    Pattern,
 }
 
 /// One run: text, a break (`"\n"`) or a field with its cached text.

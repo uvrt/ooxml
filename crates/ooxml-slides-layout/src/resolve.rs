@@ -28,8 +28,8 @@ use ooxml_drawingml::drawable::Transform;
 use ooxml_drawingml::read::theme::Theme;
 use ooxml_drawingml::resolve::{self, Resolved, ResolvedEffects, ResolvedOutline};
 use ooxml_drawingml::source::{EffectList, Fill, Geometry, Outline, ShapeStyle, StyleRef, Xfrm};
-use ooxml_drawingml::text::TextBody;
-use ooxml_drawingml::tree::{Node, NodeInfo, Shape, TextRect};
+use ooxml_drawingml::text::{ListStyle, TextBody};
+use ooxml_drawingml::tree::{self, Node, NodeInfo, Shape, TextRect};
 use ooxml_slides::model::{Background, LayoutPart, MasterPart, NotesPart, SlidePart};
 use ooxml_slides::{Deck, PartKind, SlideEntry, SlidesError};
 use std::sync::Arc;
@@ -98,8 +98,8 @@ pub enum Kind {
         /// The members shown.
         children: Vec<Element>,
     },
-    /// A table (its cells are the painter's).
-    Table,
+    /// A table: its grid and its cells' text (their fills and borders are the painter's).
+    Table(Box<TableLook>),
     /// A graphic frame: a chart, a diagram, an object (`what` as the reader names it).
     Frame(String),
 }
@@ -136,6 +136,42 @@ pub struct ResolvedSlide {
     pub show_master_shapes: bool,
     /// The shown members, in drawing order.
     pub elements: Vec<Element>,
+}
+
+/// The layout's and the master's placeholder bodies a body inherits from, each with its part.
+type PlaceholderBodies<'b> = (Option<(&'b TextBody, &'b str)>, Option<(&'b TextBody, &'b str)>);
+
+/// A table as the layout reads it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TableLook {
+    /// Its columns' widths, EMU.
+    pub columns: Vec<f64>,
+    /// Its rows.
+    pub rows: Vec<TableRowLook>,
+}
+
+/// A table row.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TableRowLook {
+    /// `a:tr@h`, EMU: a minimum.
+    pub height: f64,
+    /// Its cells.
+    pub cells: Vec<TableCellLook>,
+}
+
+/// A table cell.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TableCellLook {
+    /// Its text, through the cell's chain, with the cell's margins and anchor (`a:tcPr`).
+    pub text: Option<ResolvedBody>,
+    /// Columns spanned.
+    pub grid_span: i64,
+    /// Rows spanned.
+    pub row_span: i64,
+    /// Covered by a cell to its left.
+    pub h_merge: bool,
+    /// Covered by a cell above.
+    pub v_merge: bool,
 }
 
 /// The sheet a [`SheetContext`] resolves the shapes of.
@@ -399,7 +435,7 @@ impl<'d> SheetContext<'d> {
                     ..plain(g.xfrm.as_ref(), Kind::Group { child, children })
                 }
             }
-            Node::Table(t) => plain(t.xfrm.as_ref(), Kind::Table),
+            Node::Table(t) => plain(t.xfrm.as_ref(), Kind::Table(Box::new(self.table(t, part)))),
             Node::Frame(f) => plain(f.xfrm.as_ref(), Kind::Frame(f.what.clone())),
         })
     }
@@ -525,6 +561,48 @@ impl<'d> SheetContext<'d> {
         as_shape(placeholder::master_of(ph, master).and_then(|i| master.get(i)))
     }
 
+    /// A table's grid and its cells' text (pptx2svg's `_resolve_table_cell`). The table
+    /// style's `a:tcTxStyle` is not read yet: a cell's text is resolved as in an unstyled
+    /// table.
+    fn table(&self, table: &tree::Table, part: &str) -> TableLook {
+        let cell = |c: &tree::TableCell| TableCellLook {
+            text: c.text.as_ref().map(|body| {
+                let mut text = self.held_text(body, Holder::TableCell, None, (None, None), None, part);
+                let p = &mut text.properties;
+                // a cell's margins and anchor are its `a:tcPr`'s, not its body's
+                for (value, slot) in [
+                    (c.margin_left, &mut p.margin_left),
+                    (c.margin_right, &mut p.margin_right),
+                    (c.margin_top, &mut p.margin_top),
+                    (c.margin_bottom, &mut p.margin_bottom),
+                ] {
+                    if let Some(v) = value {
+                        *slot = v;
+                    }
+                }
+                if let Some(anchor) = &c.anchor {
+                    p.anchor.clone_from(anchor);
+                }
+                text
+            }),
+            grid_span: c.grid_span,
+            row_span: c.row_span,
+            h_merge: c.h_merge,
+            v_merge: c.v_merge,
+        };
+        TableLook {
+            columns: table.columns.clone(),
+            rows: table
+                .rows
+                .iter()
+                .map(|r| TableRowLook {
+                    height: r.height,
+                    cells: r.cells.iter().map(cell).collect(),
+                })
+                .collect(),
+        }
+    }
+
     /// A body's text through its chain.
     fn text(
         &self,
@@ -547,6 +625,22 @@ impl<'d> SheetContext<'d> {
         let font_ref = (holder == Holder::Shape)
             .then(|| text::font_ref_style(style.and_then(|s| s.font.as_ref())))
             .flatten();
+        self.held_text(body, holder, kind, (layout, master), font_ref.as_ref(), part)
+    }
+
+    /// A body held by `holder` (a placeholder of type `kind`) through its chain: `inherited`
+    /// the layout's and master's placeholder bodies, `extra` a shape's `fontRef` or a table
+    /// style's `a:tcTxStyle` as a list style.
+    fn held_text(
+        &self,
+        body: &TextBody,
+        holder: Holder,
+        kind: Option<&str>,
+        inherited: PlaceholderBodies<'_>,
+        extra: Option<&ListStyle>,
+        part: &str,
+    ) -> ResolvedBody {
+        let (layout, master) = inherited;
         let inherited = Inherited {
             layout,
             master,
@@ -557,7 +651,7 @@ impl<'d> SheetContext<'d> {
                 .default_text_style
                 .as_ref()
                 .map(|s| (s, self.deck.presentation())),
-            extra: font_ref.as_ref(),
+            extra,
         };
         let chain = StyleChain::new(body.list_style.as_ref(), holder, kind, &inherited);
         let package = self.deck.package();
@@ -570,7 +664,7 @@ impl<'d> SheetContext<'d> {
         let at = Resolving {
             colours: &self.colours,
             fonts: self.theme.as_ref().map(|(t, _)| &t.fonts),
-            plain: kind.is_none() && font_ref.is_none(),
+            plain: kind.is_none() && extra.is_none(),
             link: &link,
         };
         let inherited_bodies = [
