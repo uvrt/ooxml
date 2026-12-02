@@ -14,8 +14,8 @@ use ooxml_chart::data::{chart_data, is_dot};
 use ooxml_drawingml::resolve::Resolved;
 use ooxml_slides::{Deck, EMU_PER_POINT};
 use ooxml_slides_layout::text::ResolvedBody;
-use ooxml_slides_layout::text_chain::Source;
-use ooxml_slides_layout::{Element as Resolution, Kind, SheetContext};
+use ooxml_slides_layout::text_chain::{Layer as TextLayer, Source};
+use ooxml_slides_layout::{Element as Resolution, Kind, Layer, SheetContext};
 use ooxml_xml::view::{attr, child, children, elements, local};
 use ooxml_xml::Element;
 use serde_json::{json, Value};
@@ -90,8 +90,8 @@ fn row(
             fill = fill_of(shape, resolved);
             text = words(&shape.text());
             if text.is_some() {
-                if let Some(body) = resolved.and_then(body_of) {
-                    let runs = drawn_runs(shape, body);
+                if let Some((resolution, body)) = resolved.and_then(|r| body_of(r).map(|b| (r, b))) {
+                    let runs = drawn_runs(shape, resolution.layer, body);
                     size = dominant_size(&runs, body.properties.font_scale);
                     colour = drawn_colour(&runs);
                 }
@@ -209,8 +209,9 @@ pub(crate) struct Drawn<'e> {
     pub written: Option<&'e Element>,
 }
 
-/// The runs of `body` (fields and line breaks among them) with their XML, each weighed.
-pub(crate) fn drawn_runs<'e>(shape: &Shape<'e>, body: &ResolvedBody) -> Vec<Drawn<'e>> {
+/// The runs of `body` (fields and line breaks among them) with their XML, each weighed;
+/// `shape` is on a sheet of `sheet` (a slide, or a layout or master read as one).
+pub(crate) fn drawn_runs<'e>(shape: &Shape<'e>, sheet: Layer, body: &ResolvedBody) -> Vec<Drawn<'e>> {
     let xml: Vec<&Element> = child(shape.element, "txBody")
         .into_iter()
         .flat_map(|b| children(b, "p"))
@@ -227,7 +228,7 @@ pub(crate) fn drawn_runs<'e>(shape: &Shape<'e>, body: &ResolvedBody) -> Vec<Draw
             // a line break is a run of the resolver's, not of 0.1's
             let is_break = xml.is_some_and(|r| local(r) == "br");
             let weight = run.text.trim().chars().count();
-            let colour = run_colour(own, run);
+            let colour = run_colour(own, run, sheet);
             let written = own
                 .and_then(|o| {
                     elements(o).find(|e| {
@@ -258,8 +259,14 @@ pub(crate) fn drawn_runs<'e>(shape: &Shape<'e>, body: &ResolvedBody) -> Vec<Draw
     out
 }
 
-/// A run's colour and its source, as 0.1's `color_origin` names it.
-fn run_colour(own: Option<&Element>, run: &ooxml_slides_layout::text::ResolvedRun) -> Option<(String, String)> {
+/// A run's colour and its source, as 0.1's `color_origin` names it: a layer by the part its
+/// properties are in, so a layout's or master's own list style, read as a slide, is
+/// `layout` or `master` (0.1's `layer_of`).
+fn run_colour(
+    own: Option<&Element>,
+    run: &ooxml_slides_layout::text::ResolvedRun,
+    sheet: Layer,
+) -> Option<(String, String)> {
     // a fill that is not one colour, nearest along the chain: no colour (the run's own
     // a:grpFill too, which the resolver does not read)
     if run.sources.other_fill.is_some() {
@@ -282,9 +289,19 @@ fn run_colour(own: Option<&Element>, run: &ooxml_slides_layout::text::ResolvedRu
         }
     }
     match (&run.properties.colour, run.sources.colour) {
-        (Some(colour), Some(source)) => Some((colour.hex.to_uppercase(), source.source_name())),
+        (Some(colour), Some(source)) => Some((colour.hex.to_uppercase(), on_sheet(source, sheet).source_name())),
         (Some(colour), None) => Some((colour.hex.to_uppercase(), Source::Run.source_name())),
         (None, _) => Some(("#000000".into(), "default".into())),
+    }
+}
+
+/// `source` named by the part it is in: the own list style of a shape on a layout or a
+/// master is that part's layer.
+fn on_sheet(source: Source, sheet: Layer) -> Source {
+    match (source, sheet) {
+        (Source::Layer(TextLayer::ListStyle, level), Layer::Layout) => Source::Layer(TextLayer::Layout, level),
+        (Source::Layer(TextLayer::ListStyle, level), Layer::Master) => Source::Layer(TextLayer::Master, level),
+        _ => source,
     }
 }
 
@@ -414,3 +431,6 @@ fn placeholder_label(shape: &Shape<'_>) -> Value {
         None => Value::from(kind),
     }
 }
+
+#[cfg(test)]
+mod tests;

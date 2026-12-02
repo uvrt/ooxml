@@ -225,8 +225,8 @@ impl At<'_, '_> {
             if let Some(fill) = Self::fill(resolved) {
                 data.insert("fill".into(), fill);
             }
-            if let Some(body) = resolved.and_then(body_of) {
-                self.text(shape, body, &mut data);
+            if let Some((resolution, body)) = resolved.and_then(|r| body_of(r).map(|b| (r, b))) {
+                self.text(shape, resolution.layer, body, &mut data);
             }
         }
         if matches!(kind, "sp" | "cxnSp" | "pic") {
@@ -313,7 +313,13 @@ impl At<'_, '_> {
 
     /// Its text: whole, the sizes of its runs, their colours as written, the colour it is
     /// drawn in and where that comes from, and the body's settings as they apply.
-    fn text(&self, shape: &Shape<'_>, body: &ResolvedBody, data: &mut Map<String, Value>) {
+    fn text(
+        &self,
+        shape: &Shape<'_>,
+        sheet: ooxml_slides_layout::Layer,
+        body: &ResolvedBody,
+        data: &mut Map<String, Value>,
+    ) {
         let text = child(shape.element, "txBody")
             .map(crate::read::compact::body_text)
             .unwrap_or_default();
@@ -321,7 +327,7 @@ impl At<'_, '_> {
             return;
         }
         data.insert("text".into(), Value::from(text));
-        let runs = crate::read::compact::drawn_runs(shape, body);
+        let runs = crate::read::compact::drawn_runs(shape, sheet, body);
         let scale = body.properties.font_scale;
         let mut sizes: Vec<f64> = Vec::new();
         for run in runs.iter().filter(|r| r.has_text) {
