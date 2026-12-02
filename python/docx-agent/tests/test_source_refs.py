@@ -7,15 +7,15 @@ drafts are gone).
 * A batch's ``replace_text`` without ``expect`` replaces one, as alone, and says so.
 * A ref name another caller gave is refused before anything is made, with the free name.
 
-Made-up documents and values only.
+Made-up documents and values; the workbook a frozen one.
 """
 
 from __future__ import annotations
 
 import pytest
-from ooxml_edit.tools import Dataset, DocumentFormat, Result, Toolbox, string, tool
+from ooxml_edit.tools import Dataset, Result, string, tool
 
-from docx_agent.tools import FORMAT, GROUPS, TOOLS
+from test_tables_from_data import checks_workbook, workbook_toolbox
 from word_docs import blank, element, paragraphs, text_of
 
 
@@ -28,32 +28,16 @@ def ds_rows(call, id, rows):
     return Result(summary=f"Kept d:{id}")
 
 
-class Grid:
-    """A made-up workbook's stand-in: ``t:stock`` is a table of three rows."""
-
-    def __init__(self) -> None:
-        self.tables = {"stock": (("item", "count", "note"),
-                                 [("bolts", 12, "small"), ("nuts", 7, "round"), ("pins", 3, "thin")])}
-
-
-def _table(grid: Grid, address: str) -> Dataset:
-    header, rows = grid.tables[address[len("t:"):].partition("/")[0]]
-    return Dataset(header, rows, keys=1)
-
-
-GRID = DocumentFormat(kind="xlsx", open=lambda data: Grid(), detect=lambda data, name: False,
-                      datasets={"t:": _table})
-
-
 @pytest.fixture(scope="module")
 def box():
-    with Toolbox([*TOOLS, ds_rows], formats=[FORMAT, GRID], groups=GROUPS, workers=0) as toolbox:
+    with workbook_toolbox(ds_rows) as toolbox:
         yield toolbox
 
 
 @pytest.fixture
 def opened(box):
-    """A session on a made-up note of three paragraphs, the dataset ``d:rows`` kept."""
+    """A session on a made-up note of three paragraphs, the dataset ``d:rows`` kept, and a
+    frozen workbook (``d2``)."""
     session = box.session()
     doc = session.open(blank(), "notes.docx")
     made = box.dispatch(session, "word_insert_markdown", {
@@ -61,7 +45,7 @@ def opened(box):
         "markdown": "Opening line of the note.\n\nMiddle line of the note.\n\nClosing line of the note."})
     assert made.ok, made.to_json()
     assert box.dispatch(session, "ds_rows", {"id": "rows", "rows": "6"}).ok
-    session.adopt(Grid(), "xlsx", "stock.xlsx")                           # d2
+    session.open(checks_workbook(), "book.xlsx")                          # d2
     return session, doc, [block for block in made.created if block.startswith("p:")]
 
 

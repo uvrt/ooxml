@@ -1,0 +1,24 @@
+# What the workbook tools support
+
+The tools in `xlsx_agent.tools`, as a model sees them. Their definitions are fixed: the same
+names, arguments and descriptions as xlsx-agent 0.1.43's, for every provider. Each workbook is
+held by the Rust core; a tool runs there once it is served for workbooks.
+
+## Served
+
+| Area | Tools | Notes |
+|---|---|---|
+| Workbooks | `open_document`, `close_document`, `read_blob` | a workbook (`.xlsx`, `.xlsm`, `.xltx`, `.xltm`) opened from a blob, with its kind, sheets, hidden sheets and tables; a `.xls`, `.xlsb` or encrypted file refused saying what it is; closed; a text blob read a page at a time |
+| History | `undo` | the session's steps of the workbook |
+| Saving | the application's `session.save(doc)` | every part as the file stored it, byte for byte |
+| Configuration | `format(...)`, `declare`, `policy`, `narrow` | checked for their form by the core, in 0.1's codes, paths and words |
+
+## Refused, with nothing changed
+
+Every other workbook tool, `new_document` of a workbook, and the shared tools on a workbook
+(`describe`, `find_text`, `save_document`) answer `refused`: the error's
+`details.not_supported` names the tool and its action (`"xlsx_manage_sheets rename on a
+workbook"`; `"xlsx_read on a dataset"` for a dataset read alone), and `valid_options` lists the
+tools a workbook is served by. So is `open_document` of a workbook while declared tables or a
+write policy apply to it, and a deck's or document's call that reads a workbook's table (a
+`from`, a `{{t:...}}` reference, a check of numbers).

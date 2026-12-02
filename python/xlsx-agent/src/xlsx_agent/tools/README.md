@@ -1,5 +1,10 @@
 # Using the workbook tools with a model provider
 
+> Since Phase 4 S3 every workbook is held by the Rust core, and a tool not served for workbooks
+> yet is refused as not supported ([SUPPORTED.md](SUPPORTED.md)). This guide describes the tools
+> as they are defined -- their definitions are unchanged -- and the Python API it names in places
+> is gone.
+
 The tools in `xlsx_agent.tools` are defined once, in a provider-neutral canonical schema
 ([`ooxml_edit.tools`](https://github.com/uvrt/ooxml-edit/blob/main/docs/TOOLS.md)). A
 `Toolbox` turns them into each provider's definitions, runs the model's calls with

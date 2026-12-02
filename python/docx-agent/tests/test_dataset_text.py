@@ -15,7 +15,7 @@ it is selected (measured with Word 16.106: ``test_word_anchors_a_selected_table_
 Tool design rules: 1 (a top-level one-value ``from`` with places, and beside cells' own), 2 (every refusal names what
 there is and the call that works; ``markdown_from`` refused naming ``from``), 4 (a long value counted, not echoed),
 5 (several fields in one call), 6 (lists in the template's styles; Word's comment form).
-The data is made up.
+The data is made up; one field of a workbook's table (a frozen workbook) waits for X1.
 """
 
 from __future__ import annotations
@@ -29,13 +29,14 @@ import pytest
 pytest.importorskip("ooxml_edit.tools.textfacts", reason="needs ooxml-edit 0.33 (text facts)")
 
 from ooxml_common.locales import Locale  # noqa: E402
-from ooxml_edit.tools import Dataset, Toolbox, tool  # noqa: E402
+from ooxml_edit.tools import Dataset, DatasetEntry, Toolbox, tool  # noqa: E402
 
 from docx_agent.tools import FORMAT, GROUPS, TOOLS  # noqa: E402
 import word_docs  # noqa: E402
 from kept_records import text_facts  # noqa: E402
 
-from test_tables_from_data import GRID, _session, call, failed, ok  # noqa: E402
+from test_tables_from_data import (WAITS_FOR_X1, _session, call, checks, failed, ok,  # noqa: E402
+                                   workbook_session, workbook_toolbox)
 
 NL_BE = Locale(decimal_separator=",", thousands_separator=".", date_order="dmy",
                language="nl-BE", list_separator=";")
@@ -58,13 +59,13 @@ def ds_notes(call):
 
 @pytest.fixture(scope="module")
 def toolbox():
-    with Toolbox([*TOOLS, ds_notes], formats=[FORMAT, GRID], groups=GROUPS, workers=0) as box:
+    with Toolbox([*TOOLS, ds_notes], formats=[FORMAT], groups=GROUPS, workers=0) as box:
         yield box
 
 
 @pytest.fixture
 def session(toolbox):
-    found = _session(toolbox)
+    found = _session(toolbox, keep_checks=False)
     ok(call(toolbox, found, "ds_notes"))
     return found
 
@@ -209,10 +210,20 @@ def test_rows_are_still_a_table(toolbox, session):
     assert result.data["rows"] == 3 and "facts" not in result.data
 
 
-def test_one_field_of_another_documents_table(toolbox, session):
-    result = ok(insert(toolbox, session, **{"from": "t:checks/Alpha/note"}))
-    assert result.data["facts"] == [{"from": "t:checks/Alpha/note", "text": "fine",
+def test_one_field_of_a_dataset_with_sources_says_them(toolbox, session):
+    session.keep_datasets([DatasetEntry("checks", checks())])
+    result = ok(insert(toolbox, session, **{"from": "d:checks/Alpha/note"}))
+    assert result.data["facts"] == [{"from": "d:checks/Alpha/note", "text": "fine",
                                      "blocks": result.data["blocks"], "sources": ["G!E2"]}]
+
+
+@WAITS_FOR_X1
+def test_one_field_of_another_documents_table():
+    with workbook_toolbox() as box:
+        session = workbook_session(box)
+        result = ok(insert(box, session, **{"from": "t:checks/A1/note"}))
+        assert result.data["facts"] == [{"from": "t:checks/A1/note", "text": "door",
+                                         "blocks": result.data["blocks"], "sources": ["Log!E2"]}]
 
 
 def test_set_text_writes_a_field_and_says_where(toolbox, session):

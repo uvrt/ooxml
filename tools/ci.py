@@ -78,13 +78,13 @@ ORACLE_TEST_PREFIXES = ("crates/ooxml-oracle/python/", "crates/ooxml-oracle/word
                         "crates/ooxml-oracle/reference.toml", "crates/ooxml-oracle/host/",
                         "crates/ooxml-oracle/powerpoint/", "crates/ooxml-oracle/frozen/")
 #: The host goldens (crates/ooxml-oracle/python/host_goldens.py): the oracle's tests replay their
-#: docx streams, xlsx-agent's suite their mixed ones (a workbook xlsx-agent holds), so a change to
+#: docx streams, xlsx-agent's suite their mixed ones (a workbook beside a document), so a change to
 #: them or to what records and replays them selects xlsx-agent's legs too.
 HOST_GOLDENS = "host goldens"
 HOST_GOLDENS_PREFIXES = ("crates/ooxml-oracle/host/", "crates/ooxml-oracle/python/host_goldens.py",
                          "crates/ooxml-oracle/python/host_features.py")
 
-#: The Excel oracle's driver (Phase 4 F0: moved out of xlsx-agent's tests, which still import it):
+#: The Excel oracle's driver (Phase 4 F0: moved out of xlsx-agent's tests; the E lanes measure with it):
 #: a change to it is xlsx-agent's.
 EXCEL_ORACLE_PREFIX = "crates/ooxml-oracle/excel/"
 
@@ -220,8 +220,9 @@ PACKAGES: dict[str, dict] = {
         # On a pull request: its dependencies and the Python bindings of ooxml-core, not the
         # Rust core's other crates nor the test-only siblings (main runs those).
         "pr_uses": ["ooxml-common", "ooxml-edit", BINDINGS, "xlsx-agent", HOST_GOLDENS],
-        # Test only: docx2svg and docx-agent (a workbook's rich-text cell in a Word document),
-        # and docx-agent's ooxml-core.
+        # ooxml-core (the Rust core, built here by maturin) holds every workbook; test only:
+        # docx-agent (and docx2svg) for tests/test_mixed.py, a toolbox of workbooks and Word
+        # documents.
         "siblings": ["ooxml-common", "ooxml-edit", "docx2svg", "ooxml-core", "docx-agent"],
         "extras": "test",
         "min_python": "3.11",
@@ -232,8 +233,10 @@ PACKAGES: dict[str, dict] = {
         "ft_pytest": ["-n", "auto"],
         "compile": ["src", "tests"],
         "mypy": True,
-        "mypy_siblings": ["ooxml-common", "ooxml-edit"],
+        "mypy_siblings": ["ooxml-edit"],
         "lxml7": True,
+        # No Windows leg: ooxml-core's wheels are Linux only, and production runs Linux.
+        "windows": False,
         "gil_imports": ["lxml.etree", "lxml.html", "ooxml_core"],
     },
 }

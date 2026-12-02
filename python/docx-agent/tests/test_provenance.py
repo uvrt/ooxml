@@ -4,7 +4,7 @@ document part, keyed by the table's ``t:`` id (its first row's ``w14:paraId``) o
 chart's ``d:`` id, read back after a save and a reopen, in the call's undo step, and kept
 true -- or dropped -- by later edits.
 
-Made-up data only: the dataset and the toy grid format of ``test_tables_from_data``.
+Made-up data only: the datasets of ``test_tables_from_data``.
 """
 
 from __future__ import annotations
@@ -38,7 +38,7 @@ PARA_ID = word_docs.W14_PARA
 
 @pytest.fixture(scope="module")
 def toolbox():
-    with Toolbox([*TOOLS, ds_put], formats=[FORMAT, data.GRID], groups=GROUPS, workers=0) as box:
+    with Toolbox([*TOOLS, ds_put], formats=[FORMAT], groups=GROUPS, workers=0) as box:
         yield box
 
 

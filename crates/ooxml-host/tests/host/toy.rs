@@ -817,14 +817,93 @@ pub fn empty_session(settings: HostSettings) -> HostSession {
     )
 }
 
-/// A host of the toy format and of workbooks the application's own host holds (their rows
-/// `t:`), and a session of it with the toy document `d1` open.
-pub fn session_holding_elsewhere() -> HostSession {
-    let workbooks = ooxml_session::elsewhere::ElsewhereFormat {
-        kind: DocKind::Xlsx,
-        prefixes: vec!["t:".into()],
-    };
-    let formats: Vec<Arc<dyn Format>> = vec![Arc::new(ToyFormat), Arc::new(workbooks)];
+/// Workbooks whose sources wait for their port (as Excel's do until X1): packages with no
+/// tools, their tables `t:Sales`, every source in them refused not supported.
+pub struct WaitingBooks;
+
+/// A workbook of [`WaitingBooks`].
+pub struct WaitingBook(Arc<dyn FormatDoc>);
+
+impl Format for WaitingBooks {
+    fn kind(&self) -> DocKind {
+        DocKind::Xlsx
+    }
+
+    fn source_prefixes(&self) -> Vec<String> {
+        vec!["t:".into()]
+    }
+
+    fn register(&self, _tools: &mut Registry) {}
+
+    fn open(&self, package: Package, env: &OpenEnv<'_>) -> Result<Arc<dyn FormatDoc>, SessionError> {
+        Ok(Arc::new(WaitingBook(PackageFormat(DocKind::Xlsx).open(package, env)?)))
+    }
+
+    fn detect(&self, _bytes: &[u8], name: &str) -> bool {
+        name.ends_with(".xlsx")
+    }
+
+    fn new_document(&self, made: &NewDocument<'_>, _env: &OpenEnv<'_>) -> Result<Vec<u8>, ToolError> {
+        Err(ToolError::not_supported(
+            "new_document of a workbook",
+            WayOut::call(made.retry.clone()),
+        ))
+    }
+
+    fn as_any(&self) -> &dyn Any {
+        self
+    }
+}
+
+impl FormatDoc for WaitingBook {
+    fn stored(&self) -> &dyn StoredDoc {
+        self.0.stored()
+    }
+
+    fn source(&self, _at: &AnyVersion, address: &str) -> Option<Result<ooxml_tools::datasets::Dataset, ToolError>> {
+        Some(Err(ToolError::not_supported(
+            &format!("{address} from a workbook"),
+            WayOut::one(Value::from("open_document")),
+        )))
+    }
+
+    fn value_sources(&self, _at: &AnyVersion) -> Option<Vec<String>> {
+        Some(vec!["t:Sales".into()])
+    }
+
+    fn save(&self, at: &AnyVersion, checked: bool) -> Result<Vec<u8>, SessionError> {
+        self.0.save(at, checked)
+    }
+
+    fn run(&self, tool: &dyn Tool, run: &FormatRun<'_>) -> ToolResult<Value> {
+        self.0.run(tool, run)
+    }
+
+    fn finish(&self, made: Box<dyn Any + Send>, run: &FormatRun<'_>) -> Option<Finished> {
+        self.0.finish(made, run)
+    }
+
+    fn baseline(&self) -> Vec<Problem> {
+        Vec::new()
+    }
+
+    fn summary(&self, _at: &AnyVersion) -> Option<Map<String, Value>> {
+        None
+    }
+
+    fn state(&self, _at: &AnyVersion) -> Option<String> {
+        None
+    }
+
+    fn as_any(&self) -> &dyn Any {
+        self
+    }
+}
+
+/// A host of the toy format and of [`WaitingBooks`], and a session of it with the toy
+/// document `d1` and the workbook `d2` open.
+pub fn session_with_a_waiting_workbook() -> HostSession {
+    let formats: Vec<Arc<dyn Format>> = vec![Arc::new(ToyFormat), Arc::new(WaitingBooks)];
     let host = Arc::new(Host::new(formats, HostSettings::default(), Arc::new(HostTools)));
     let session = host.session(
         SessionConfig {
@@ -834,6 +913,7 @@ pub fn session_holding_elsewhere() -> HostSession {
         context(),
     );
     session.open(package(), DocKind::Pptx, "deck.pptx").unwrap();
+    session.open(package(), DocKind::Xlsx, "sales.xlsx").unwrap();
     session
 }
 

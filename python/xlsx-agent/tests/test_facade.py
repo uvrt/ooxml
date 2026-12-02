@@ -1,0 +1,180 @@
+"""xlsx-agent as the facade over the Rust host (Phase 4, S3).
+
+- The definitions a toolbox of workbooks sends are xlsx-agent 0.1.43's, byte for byte, for
+  every provider (the frozen reference's, ``crates/ooxml-oracle/frozen/xlsx-agent/definitions``).
+- A workbook opens, saves and closes on the host byte for byte: every part as the file stored it.
+- Every workbook tool is refused as not supported (decision D1's shape) and changes nothing.
+- The application's configuration is checked for its form by the host; a workbook it would
+  apply to is refused as not supported until its port.
+- A toolbox of workbooks and documents holds both on the host; a Word call that names a
+  workbook's table is refused as not supported until X1.
+"""
+
+from __future__ import annotations
+
+import io
+import json
+import zipfile
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from ooxml_edit.tools import Toolbox
+
+from xlsx_agent.tools import FORMAT, GROUPS, TOOLS, ConfigurationError, declare, format, narrow, policy
+
+ROOT = Path(__file__).resolve().parents[3]
+FROZEN = ROOT / "crates" / "ooxml-oracle" / "frozen" / "xlsx-agent" / "definitions"
+INPUTS = ROOT / "crates" / "ooxml-oracle" / "frozen" / "xlsx-agent" / "streams" / "inputs"
+#: The providers and their variants frozen (frozen_streams.py's ``definitions``).
+SENT = {"anthropic": True, "anthropic.undeferred": False, "openai-responses": True,
+        "openai-responses.undeferred": False, "openai-chat": True}
+
+
+def _workbook() -> Path:
+    from conftest import workbook_paths
+
+    return workbook_paths()[0]
+
+
+@pytest.fixture(scope="module")
+def toolbox():
+    with Toolbox(TOOLS, formats=[FORMAT], groups=GROUPS, workers=0) as box:
+        yield box
+
+
+@pytest.mark.parametrize("name", sorted(SENT))
+def test_the_definitions_are_xlsx_agent_0_1s_byte_for_byte(toolbox, name):
+    provider = name.split(".")[0]
+    sent = toolbox.definitions(provider) if SENT[name] else toolbox.definitions(provider, defer=False)
+    text = json.dumps(sent, indent=1, ensure_ascii=False) + "\n"
+    assert text == (FROZEN / f"{name}.json").read_text(encoding="utf-8")
+
+
+def _parts(data: bytes) -> dict[str, bytes]:
+    with zipfile.ZipFile(io.BytesIO(data)) as archive:
+        return {info.filename: archive.read(info) for info in archive.infolist()}
+
+
+def test_a_workbook_opens_saves_and_closes_on_the_host_byte_for_byte(toolbox, xlsx_path):
+    session = toolbox.session()
+    data = xlsx_path.read_bytes()
+    doc = session.open(data, xlsx_path.name)
+    assert toolbox.dispatch(session, "undo", {"doc": doc}).ok is False   # nothing to undo
+    saved = session.save(doc)
+    assert _parts(saved.data) == _parts(data)
+    session.close(doc)
+    assert doc not in session.documents
+
+
+def test_open_document_summarises_the_workbook_as_0_1_did(toolbox):
+    session = toolbox.session()
+    path = _workbook()
+    blob = session.add_blob(path.read_bytes(), "stock.xlsx")
+    result = toolbox.dispatch(session, "open_document", {"blob": blob})
+    assert result.ok, result.error
+    assert result.data["kind"] == "xlsx"
+    assert result.data["summary"]["next"] == "call describe"
+    assert {"kind", "sheets", "tables", "next"} <= set(result.data["summary"])
+
+
+def _value(schema: dict[str, Any]) -> Any:
+    """The smallest value of ``schema``'s type: an enum's first value, an object of its
+    required properties, an array of one item."""
+    if schema.get("enum"):
+        return schema["enum"][0]
+    kind = schema.get("type")
+    if kind == "object":
+        return {name: _value(schema["properties"][name]) for name in schema.get("required", ())}
+    if kind == "array":
+        return [_value(schema["items"])]
+    if kind in ("integer", "number"):
+        return max(1, schema.get("minimum", 1))
+    if kind == "boolean":
+        return False
+    return "Sheet1!A1"
+
+
+def _call(tool: Any, doc: str) -> dict[str, Any]:
+    arguments = _value(tool.schema)
+    for group in tool.exactly_one:
+        arguments[group[0]] = _value(tool.schema["properties"][group[0]])
+    for field in ("doc", "a", "b"):
+        if field in tool.schema.get("properties", {}):
+            arguments[field] = doc
+    return arguments
+
+
+#: The tools a workbook is served by.
+SERVED = {"open_document", "close_document", "read_blob", "undo", "batch", "read_batch"}
+
+
+@pytest.mark.parametrize("name", sorted(t.name for t in TOOLS if t.name not in SERVED))
+def test_every_workbook_tool_is_refused_not_supported_changing_nothing(toolbox, name):
+    tool = next(t for t in TOOLS if t.name == name)
+    session = toolbox.session()
+    path = _workbook()
+    doc = session.open(path.read_bytes(), path.name)
+    before = session.save(doc).data
+    result = toolbox.dispatch(session, name, _call(tool, doc))
+    assert not result.ok
+    assert result.error.code == "refused", result.error
+    form = result.error.details["not_supported"]
+    assert form.startswith(name) and form.endswith(" on a workbook"), form
+    assert "is not supported yet" in result.error.message
+    assert result.error.valid_options == ["open_document", "close_document", "read_blob", "undo"]
+    assert session.save(doc).data == before
+
+
+def test_a_new_workbook_is_refused_not_supported():
+    with Toolbox(TOOLS, formats=[FORMAT], groups=GROUPS, workers=0) as box:
+        session = box.session()
+        result = box.dispatch(session, "new_document", {"kind": "xlsx"})
+        assert not result.ok
+
+
+def test_the_configuration_is_checked_for_its_form_by_the_host():
+    with pytest.raises(ConfigurationError) as refused:
+        format(tables=[{"name": "checks", "sheets": "Area *", "header_row": 0, "first_row": 0}])
+    assert (refused.value.code, refused.value.path) == ("bad_rows", "tables[0].first_row")
+    assert str(refused.value) == "declaration tables[0].first_row: a row number from 1"
+    with Toolbox(TOOLS, formats=[FORMAT], groups=GROUPS, workers=0) as box:
+        session = box.session()
+        with pytest.raises(ConfigurationError) as refused:
+            policy(session, {"cels": []})
+        assert refused.value.code == "bad_policy"
+        assert refused.value.valid_options == ["cells"]
+
+
+def test_a_workbook_with_declared_tables_or_a_policy_waits_for_their_port():
+    path = _workbook()
+    declared = format(tables=[{"name": "stock", "sheets": "Stock"}])
+    with Toolbox(TOOLS, formats=[declared], groups=GROUPS, workers=0) as box:
+        session = box.session()
+        blob = session.add_blob(path.read_bytes(), path.name)
+        result = box.dispatch(session, "open_document", {"blob": blob})
+        assert result.error.details["not_supported"] == "open_document of a workbook with declared tables"
+        declare(session, [])        # the session declares none in place of the format's
+        assert box.dispatch(session, "open_document", {"blob": blob}).ok
+    with Toolbox(TOOLS, formats=[FORMAT], groups=GROUPS, workers=0) as box:
+        session = box.session()
+        policy(session, {"cells": ["Stock!B2:B9"]})
+        with pytest.raises(ValueError, match="narrow it"):
+            policy(session, {"cells": []})
+        narrow(session, {"cells": ["Stock!B2"]})
+        blob = session.add_blob(path.read_bytes(), path.name)
+        result = box.dispatch(session, "open_document", {"blob": blob})
+        assert result.error.details["not_supported"] == "open_document of a workbook with a write policy"
+
+
+@pytest.mark.parametrize("name,arguments", [
+    ("xlsx_read", {"target": "d:by_region"}),
+    ("xlsx_query", {"table": "d:by_region"}),
+])
+def test_a_workbook_tool_naming_no_document_is_refused_not_supported(toolbox, name, arguments):
+    # (a dataset read alone, as 0.1 read one: the format answers the call, Format::without_document)
+    result = toolbox.dispatch(toolbox.session(), name, arguments)
+    assert not result.ok
+    assert result.error.code == "refused", result.error
+    assert result.error.details["not_supported"] == f"{name} on a dataset"

@@ -10,32 +10,32 @@ import pytest
 
 pytest.importorskip("ooxml_edit.tools.scales", reason="needs ooxml-edit 0.85 (scales)")
 
-from ooxml_edit.tools import Toolbox  # noqa: E402
+from ooxml_edit.tools import DatasetEntry, Toolbox  # noqa: E402
 
 from docx_agent.tools import FORMAT, GROUPS, TOOLS  # noqa: E402
 
 import word_docs  # noqa: E402
-from test_tables_from_data import COLUMNS, GRID, ROWS, CLOCK, Grid, call, ok  # noqa: E402
+from test_tables_from_data import CLOCK, call, checks, ok  # noqa: E402
 
 STEPS = [{"min": 1, "fill": "C62828", "label": "Low"},
          {"min": 2.5, "fill": "F9A825"},
          {"min": 4, "fill": "2E7D32", "label": "High"}]
 
-MARKDOWN = ("Alpha scored {{t:checks/Alpha/rating}} and Gamma {{t:checks/Gamma/rating}}.\n\n"
+MARKDOWN = ("Alpha scored {{d:checks/Alpha/rating}} and Gamma {{d:checks/Gamma/rating}}.\n\n"
             "| Topic | Score |\n|---|---|\n| Door | 4.5 |\n| Roof | 2 |\n| Wall | n/a |\n\n"
             "3\n\nThe mean is 4,2 here.\n")
 
 
 @pytest.fixture(scope="module")
 def toolbox():
-    with Toolbox(TOOLS, formats=[FORMAT, GRID], groups=GROUPS, workers=0) as box:
+    with Toolbox(TOOLS, formats=[FORMAT], groups=GROUPS, workers=0) as box:
         yield box
 
 
 def _session(toolbox):
     session = toolbox.session(clock=CLOCK)
     session.open(word_docs.blank(), "report.docx")                       # d1
-    session.adopt(Grid({"checks": (COLUMNS, ROWS)}), "xlsx", "book.xlsx")        # d2
+    session.keep_datasets([DatasetEntry("checks", checks())])            # d:checks
     ok(call(toolbox, session, "word_insert_markdown", doc="d1", at="end", markdown=MARKDOWN))
     return session
 

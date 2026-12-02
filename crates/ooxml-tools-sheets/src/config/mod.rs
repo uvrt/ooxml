@@ -20,7 +20,7 @@ pub use rules::{Clean, CleanOn, RedactTerms};
 
 use ooxml_base::pystr::casefold;
 use ooxml_tools::close_matches;
-use serde_json::Value;
+use serde_json::{Map, Value};
 
 /// A configuration refused: `code` says why (`bad_declaration`, `bad_rows`, `bad_policy`...),
 /// `path` where (`tables[0].fields[2].header`, `cells[2]`), `message` the whole refusal as
@@ -64,6 +64,100 @@ impl Default for Reader {
             local_dates: false,
         }
     }
+}
+
+/// The format's settings (`format(grouping=..., local_dates=..., tables=...)`): the reader's
+/// and the tables declared on every workbook it opens.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct FormatConfig {
+    /// The reader's settings.
+    pub reader: Reader,
+    /// The declared tables.
+    pub tables: Vec<Declared>,
+}
+
+/// One session's settings (`declare(session, ...)`, `policy(session, ...)`,
+/// `narrow(session, ...)`): its own declared tables in place of the format's, and the write
+/// policies a write must pass, each narrowing the ones before.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct SessionConfig {
+    /// The session's declared tables (`None`: the format's).
+    pub tables: Option<Vec<Declared>>,
+    /// The write policies, in the order given.
+    pub policies: Vec<WritePolicy>,
+}
+
+fn setting(code: &str, path: &str, message: &str) -> ConfigError {
+    ConfigError {
+        code: code.to_owned(),
+        path: path.to_owned(),
+        message: format!("{path}: {message}"),
+        valid_options: Vec::new(),
+    }
+}
+
+/// `value` (`{"grouping": bool, "local_dates": bool, "tables": declarations}`, each
+/// optional) read as the format's settings.
+///
+/// # Errors
+/// [`ConfigError`]: a key it does not take, a setting that is not `true` or `false`, or
+/// the declarations' refusal.
+pub fn format_config(value: &Value) -> Result<FormatConfig, ConfigError> {
+    let empty = Map::new();
+    let given = match value {
+        Value::Null => &empty,
+        Value::Object(map) => map,
+        _ => {
+            return Err(setting(
+                "bad_setting",
+                "workbook",
+                "a mapping of grouping, local_dates and tables",
+            ))
+        }
+    };
+    let mut out = FormatConfig::default();
+    for (key, value) in given {
+        match (key.as_str(), value) {
+            ("grouping", Value::Bool(b)) => out.reader.grouping = *b,
+            ("local_dates", Value::Bool(b)) => out.reader.local_dates = *b,
+            ("grouping" | "local_dates", _) => return Err(setting("bad_setting", key, "true or false")),
+            ("tables", tables) => out.tables = declarations(tables)?,
+            _ => {
+                return Err(setting(
+                    "bad_setting",
+                    key,
+                    "unknown setting; grouping, local_dates or tables",
+                ))
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// `value` (`{"tables": declarations or null, "policies": [policy, ...]}`) read as one
+/// session's settings.
+///
+/// # Errors
+/// [`ConfigError`]: a key it does not take, or the declarations' or a policy's refusal.
+pub fn session_config(value: &Value) -> Result<SessionConfig, ConfigError> {
+    let Some(given) = value.as_object() else {
+        return Err(setting("bad_setting", "session", "a mapping of tables and policies"));
+    };
+    let mut out = SessionConfig::default();
+    for (key, value) in given {
+        match key.as_str() {
+            "tables" if value.is_null() => out.tables = None,
+            "tables" => out.tables = Some(declarations(value)?),
+            "policies" => {
+                let Some(items) = value.as_array() else {
+                    return Err(setting("bad_setting", key, "a list of write policies"));
+                };
+                out.policies = items.iter().map(policy).collect::<Result<_, _>>()?;
+            }
+            _ => return Err(setting("bad_setting", key, "unknown setting; tables or policies")),
+        }
+    }
+    Ok(out)
 }
 
 /// The candidates nearest `name`, matched case aside (at most five); every candidate (up to
