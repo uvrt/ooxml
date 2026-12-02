@@ -159,6 +159,48 @@ fn a_placeholder_without_a_style_takes_its_layout_placeholder_s() {
 }
 
 #[test]
+fn a_fill_s_source_is_the_layer_that_states_it_or_the_style_it_references() {
+    let source = |deck: &Deck| match resolve_shape(deck, &deck.slides()[0].part, &[1]).unwrap().unwrap().kind {
+        Kind::Shape(look) => look.fill_source,
+        _ => None,
+    };
+    assert_eq!(source(&deck(SAMPLE, None)), None);
+    let layout = r#"<p:ph type="subTitle" idx="1"/></p:nvPr></p:nvSpPr><p:spPr>"#;
+    let referenced = deck(
+        SAMPLE,
+        Some((
+            "ppt/slideLayouts/slideLayout1.xml",
+            layout,
+            r#"<p:ph type="subTitle" idx="1"/></p:nvPr></p:nvSpPr><p:style><a:lnRef idx="0"><a:schemeClr val="accent1"/></a:lnRef><a:fillRef idx="0"><a:schemeClr val="accent2"/></a:fillRef><a:effectRef idx="0"><a:schemeClr val="accent1"/></a:effectRef><a:fontRef idx="minor"><a:schemeClr val="lt1"/></a:fontRef></p:style><p:spPr>"#,
+        )),
+    );
+    // idx 0 draws nothing, but the source still says so
+    assert_eq!(
+        source(&referenced),
+        Some(FillSource::Reference {
+            layer: Layer::Layout,
+            idx: 0,
+            colour: Some(SourceColour::scheme("accent2")),
+        })
+    );
+    let stated = deck(
+        SAMPLE,
+        Some((
+            "ppt/slideLayouts/slideLayout1.xml",
+            layout,
+            r#"<p:ph type="subTitle" idx="1"/></p:nvPr></p:nvSpPr><p:spPr><a:solidFill><a:schemeClr val="accent3"/></a:solidFill>"#,
+        )),
+    );
+    assert_eq!(
+        source(&stated),
+        Some(FillSource::Stated {
+            layer: Layer::Layout,
+            fill: Fill::Solid(SourceColour::scheme("accent3")),
+        })
+    );
+}
+
+#[test]
 fn a_picture_filled_level_stands_where_a_colour_would() {
     // measured: text-fill-non-solid-2026-12-02 (observations/resolver-gaps-picture-text.json)
     let deck = deck(

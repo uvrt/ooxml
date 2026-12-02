@@ -199,7 +199,7 @@ fn geometry(
             listed,
         })
         .collect();
-    let entries = geometry::entries(deck, &sheets, templates).map_err(read_error)?;
+    let entries = geometry::entries(deck, &sheets, templates, call.clock()).map_err(read_error)?;
     let first = TryCall {
         tool: "ppt_read_slides".into(),
         arguments: match json!({"doc": args.doc, "detail": "geometry"}) {

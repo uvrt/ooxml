@@ -6,10 +6,9 @@
 //! its text's sizes and colours, its connections, its picture's pixels and its table's cells.
 //!
 //! What a shape looks like is the resolver's (`SheetContext`): the kind of fill drawn, the
-//! colour drawn, the text body's settings as they apply. What a colour is written as is read
-//! where the resolver found it: the shape's own `a:spPr`, its layout's and master's
-//! placeholders', else its style's `a:fillRef` (inherited along its chain where it states
-//! none, decision `placeholder-style-inherited-2026-12-02`).
+//! colour drawn and the colour as stated where the resolver chose it (`FillSource`), the
+//! text body's settings as they apply. A table's fit reads the call's clock
+//! (`DeckCall::clock`) for its date and time fields.
 //!
 //! Must not: change the deck, or resolve a value itself (the resolver's).
 
@@ -17,13 +16,15 @@ use crate::read::compact::Listed;
 use crate::read::outline::{related, ReadError, REL};
 use crate::read::sheet::{box_pt, pt, Frame, Member, Shape, Sheet};
 use ooxml_base::pyfmt::{general, round2};
+use ooxml_colour::SourceColour;
 use ooxml_drawingml::read::colour::colour_node;
 use ooxml_drawingml::resolve::Resolved;
-use ooxml_slides::{Deck, PartKind, SlidesError};
+use ooxml_drawingml::source::Fill;
+use ooxml_slides::{Deck, SlidesError};
 use ooxml_slides_layout::faces::deck_measure;
 use ooxml_slides_layout::fields::Clock;
 use ooxml_slides_layout::text::ResolvedBody;
-use ooxml_slides_layout::{fit_tables, resolve_slide, Element as Resolution, Fitting, Kind, SheetContext};
+use ooxml_slides_layout::{fit_tables, resolve_slide, Element as Resolution, FillSource, Fitting, Kind, SheetContext};
 use ooxml_xml::view::{attr, child, children, elements, local, py_int};
 use ooxml_xml::Element;
 use serde_json::{json, Map, Value};
@@ -48,18 +49,18 @@ pub(crate) struct Placed {
 }
 
 /// One entry per shape of each of `sheets`, in order; with a placeholder's `idx` where
-/// `templates` (a read with a layout or master in it).
+/// `templates` (a read with a layout or master in it). A table's date and time fields show
+/// `clock`.
 ///
 /// # Errors
 /// The package's error for a part it cannot read.
-pub(crate) fn entries(deck: &Deck, sheets: &[Placed], templates: bool) -> Result<Vec<Value>, ReadError> {
+pub(crate) fn entries(deck: &Deck, sheets: &[Placed], templates: bool, clock: Clock) -> Result<Vec<Value>, ReadError> {
     let mut out = Vec::new();
     for placed in sheets {
         let part = placed.listed.part.as_str();
         let prefix = placed.listed.prefix.as_str();
         let sheet = Sheet::of(deck, part)?;
         let context = SheetContext::new(deck, part)?;
-        let chain = Chained::of(deck, part)?;
         let mut shapes = Vec::new();
         walk(sheet.members(), None, &mut shapes);
         let ids: HashMap<&str, Option<String>> = shapes
@@ -67,7 +68,7 @@ pub(crate) fn entries(deck: &Deck, sheets: &[Placed], templates: bool) -> Result
             .rev()
             .filter_map(|(s, _, _)| Some((raw_id(s)?, s.local.clone())))
             .collect();
-        let grids = grids(deck, part, &shapes)?;
+        let grids = grids(deck, part, &shapes, clock)?;
         for (z, (shape, members, group)) in shapes.iter().enumerate() {
             let resolved = context.as_ref().and_then(|c| c.shape(&shape.path));
             let at = At {
@@ -75,7 +76,6 @@ pub(crate) fn entries(deck: &Deck, sheets: &[Placed], templates: bool) -> Result
                 part,
                 prefix,
                 context: context.as_ref(),
-                chain: &chain,
                 ids: &ids,
             };
             let mut entry = at.entry(
@@ -121,47 +121,14 @@ fn raw_id<'t>(shape: &Shape<'t>) -> Option<&'t str> {
     info(shape).and_then(|i| attr(i, "id"))
 }
 
-/// The placeholders a sheet's placeholders inherit from: its layout's and master's trees.
-struct Chained {
-    layout: Option<Sheet>,
-    master: Option<Sheet>,
-}
-
-impl Chained {
-    fn of(deck: &Deck, part: &str) -> Result<Chained, SlidesError> {
-        let (layout, master) = match deck.kind_of(part) {
-            Some(PartKind::Slide) => {
-                let layout = deck
-                    .slides()
-                    .iter()
-                    .find(|e| e.part == part)
-                    .and_then(|e| e.layout.clone());
-                let master = layout.as_deref().and_then(|l| deck.master_of(l)).map(str::to_owned);
-                (layout, master)
-            }
-            Some(PartKind::Layout) => (None, deck.master_of(part).map(str::to_owned)),
-            _ => (None, None),
-        };
-        Ok(Chained {
-            layout: layout.map(|l| Sheet::of(deck, &l)).transpose()?,
-            master: master.map(|m| Sheet::of(deck, &m)).transpose()?,
-        })
-    }
-
-    /// The top-level shape at tree index `index` of the layout's (or master's) tree.
-    fn at(sheet: Option<&Sheet>, index: Option<usize>) -> Option<&Element> {
-        let index = index?;
-        sheet?
-            .shapes()
-            .into_iter()
-            .find(|s| s.top && s.path == [index])
-            .map(|s| s.element)
-    }
-}
-
 /// Each table's drawn grid on a sheet, by its path: its columns' widths and its rows'
 /// heights, each grown to fit its text on a slide (`fit_tables`), as stored elsewhere.
-fn grids(deck: &Deck, part: &str, shapes: &[Walked<'_>]) -> Result<HashMap<Vec<usize>, (f64, f64)>, SlidesError> {
+fn grids(
+    deck: &Deck,
+    part: &str,
+    shapes: &[Walked<'_>],
+    clock: Clock,
+) -> Result<HashMap<Vec<usize>, (f64, f64)>, SlidesError> {
     let mut out = HashMap::new();
     let tables: Vec<(&Shape<'_>, &Element)> = shapes.iter().filter_map(|(s, _, _)| Some((s, table_of(s)?))).collect();
     if tables.is_empty() {
@@ -171,10 +138,7 @@ fn grids(deck: &Deck, part: &str, shapes: &[Walked<'_>]) -> Result<HashMap<Vec<u
     if let Some(entry) = deck.slides().iter().find(|e| e.part == part) {
         if let Some(slide) = resolve_slide(deck, entry)? {
             let measure = deck_measure(deck);
-            let seconds = std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map_or(0, |d| i64::try_from(d.as_secs()).unwrap_or(0));
-            let fitting = Fitting::new(deck, entry, Clock::from_unix(seconds), &measure);
+            let fitting = Fitting::new(deck, entry, clock, &measure);
             for table in fit_tables(&fitting, &slide) {
                 fitted.insert(table.path.clone(), table.height());
             }
@@ -205,7 +169,6 @@ struct At<'a, 'd> {
     part: &'a str,
     prefix: &'a str,
     context: Option<&'a SheetContext<'d>>,
-    chain: &'a Chained,
     ids: &'a HashMap<&'a str, Option<String>>,
 }
 
@@ -259,7 +222,7 @@ impl At<'_, '_> {
         let kind = shape.kind();
         if kind == "sp" {
             data.insert("preset".into(), preset(shape));
-            if let Some(fill) = self.fill(shape, resolved) {
+            if let Some(fill) = Self::fill(resolved) {
                 data.insert("fill".into(), fill);
             }
             if let Some(body) = resolved.and_then(body_of) {
@@ -296,26 +259,33 @@ impl At<'_, '_> {
         data
     }
 
-    /// The fill drawn: a solid fill's colour as written and as resolved, another's kind.
-    fn fill(&self, shape: &Shape<'_>, resolved: Option<&Resolution>) -> Option<Value> {
-        if child(shape.element, "spPr")
-            .and_then(fill_element)
-            .is_some_and(|f| local(f) == "grpFill")
-        {
-            return Some(json!({"kind": "group"}));
-        }
+    /// The fill drawn: a solid fill's colour as written and as resolved, another's kind;
+    /// `none` where the chain states `a:noFill` or the style's `a:fillRef` is `idx="0"`.
+    fn fill(resolved: Option<&Resolution>) -> Option<Value> {
         let Some(Kind::Shape(look)) = resolved.map(|r| &r.kind) else {
             return None;
         };
+        let source = look.fill_source.as_ref();
+        if let Some(FillSource::Stated { fill: Fill::Group, .. }) = source {
+            return Some(json!({"kind": "group"}));
+        }
         let Some(paint) = look.fill.as_ref() else {
-            // nothing drawn: `none` where the chain says so (0.1's `Fill("none")`)
-            return self.states_no_fill(shape, resolved).then(|| json!({"kind": "none"}));
+            let none = matches!(source, Some(FillSource::Reference { idx: 0, .. }));
+            return none.then(|| json!({"kind": "none"}));
         };
         let kind = match &paint.fill {
             Resolved::Solid(colour) => {
+                let stated = match source {
+                    Some(FillSource::Stated {
+                        fill: Fill::Solid(stated),
+                        ..
+                    }) => Some(stated),
+                    Some(FillSource::Reference { colour, .. }) => colour.as_ref(),
+                    _ => None,
+                };
                 let mut out = Map::new();
-                if let Some(written) = self.fill_colour(shape, resolved) {
-                    out.insert("color".into(), Value::from(colour_text(written)));
+                if let Some(stated) = stated {
+                    out.insert("color".into(), Value::from(stated_text(stated)));
                 }
                 out.insert("hex".into(), Value::from(hex(colour.rgb)));
                 return Some(Value::Object(out));
@@ -326,54 +296,6 @@ impl At<'_, '_> {
             Resolved::Image(_) => "image",
         };
         Some(json!({ "kind": kind }))
-    }
-
-    /// The colour element a solid fill is written with: the nearest `a:spPr` along the
-    /// chain that states a fill, else the nearest style's `a:fillRef`.
-    fn fill_colour<'e>(&'e self, shape: &Shape<'e>, resolved: Option<&Resolution>) -> Option<&'e Element> {
-        let holders = self.holders(shape, resolved);
-        for holder in holders.into_iter().flatten() {
-            if let Some(fill) = child(holder, "spPr").and_then(fill_element) {
-                return (local(fill) == "solidFill").then(|| first_colour(fill)).flatten();
-            }
-        }
-        holders
-            .into_iter()
-            .flatten()
-            .find_map(|h| child(h, "style"))
-            .and_then(|s| child(s, "fillRef"))
-            .and_then(first_colour)
-    }
-
-    /// Whether the nearest `a:spPr` along the chain that states a fill states `a:noFill`, or
-    /// none states one and the nearest style's `a:fillRef` is `idx="0"`.
-    fn states_no_fill(&self, shape: &Shape<'_>, resolved: Option<&Resolution>) -> bool {
-        let holders = self.holders(shape, resolved);
-        if let Some(fill) = holders
-            .into_iter()
-            .flatten()
-            .find_map(|h| child(h, "spPr").and_then(fill_element))
-        {
-            return local(fill) == "noFill";
-        }
-        holders
-            .into_iter()
-            .flatten()
-            .find_map(|h| child(h, "style"))
-            .and_then(|s| child(s, "fillRef"))
-            .and_then(|r| attr(r, "idx"))
-            .and_then(py_int)
-            == Some(0)
-    }
-
-    /// The shape and the layout's and master's placeholders it inherits from.
-    fn holders<'e>(&'e self, shape: &Shape<'e>, resolved: Option<&Resolution>) -> [Option<&'e Element>; 3] {
-        let chain = resolved.map(|r| r.chain).unwrap_or_default();
-        [
-            Some(shape.element),
-            Chained::at(self.chain.layout.as_ref(), chain.layout),
-            Chained::at(self.chain.master.as_ref(), chain.master),
-        ]
     }
 
     /// A colour as 0.1's `color_json` gives it: as written and as resolved on this sheet.
@@ -500,7 +422,9 @@ impl At<'_, '_> {
         let mut out = Map::new();
         let embed = blip.attribute(Some(REL), "embed");
         if let Some(data) = related(package, self.part, embed).and_then(|p| package.read(&p).ok().flatten()) {
-            if let Some((w, h)) = ooxml_render::image::image_pixel_size(&data).filter(|(w, h)| *w > 0 && *h > 0) {
+            if let Some((w, h)) =
+                ooxml_drawingml::picture_header::image_pixel_size(&data).filter(|(w, h)| *w > 0 && *h > 0)
+            {
                 out.insert("px".into(), json!([w, h]));
             }
         }
@@ -589,6 +513,30 @@ fn first_colour(holder: &Element) -> Option<&Element> {
             "srgbClr" | "schemeClr" | "sysClr" | "prstClr" | "hslClr" | "scrgbClr"
         )
     })
+}
+
+/// A colour as the resolver read it, written as [`colour_text`] writes its element: `#` and
+/// the value of an sRGB colour, a scheme slot or system colour's name, then its transforms.
+/// An sRGB value is upper-cased as the resolver reads it, where 0.1 kept a file's lower case
+/// (decision `stated-hex-upper-case-2026-12-02`, a representation difference of Decision 12's
+/// class: the colour is the same; one corpus deck, pptarena-082, 14 shapes).
+fn stated_text(colour: &SourceColour) -> String {
+    let mut parts = vec![match colour {
+        SourceColour::Srgb { hex, .. } => format!("#{hex}"),
+        SourceColour::Scheme { slot, .. } => slot.clone(),
+        SourceColour::System { value, .. } => value.clone(),
+    }];
+    for transform in colour.transforms() {
+        let name = transform.kind.name();
+        if transform.kind.valueless() {
+            parts.push(name.to_owned());
+        } else if PERCENT.contains(&name) {
+            parts.push(format!("{name}={}%", general(transform.value / 1000.0, 6)));
+        } else {
+            parts.push(format!("{name}={}", general(transform.value, 17)));
+        }
+    }
+    parts.join(" ")
 }
 
 /// A colour as the tools write one (0.1's `color_text`): `accent2 lumMod=75%`, `#1F4E79`.

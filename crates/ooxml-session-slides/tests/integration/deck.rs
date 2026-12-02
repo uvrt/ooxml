@@ -72,7 +72,7 @@ fn describe_reads_the_deck_at_a_glance() {
 }
 
 #[test]
-fn ppt_read_slides_reads_the_outline_and_refuses_the_forms_not_served_yet() {
+fn ppt_read_slides_reads_the_outline_and_compact_and_refuses_svg() {
     let s = session();
     let d = s.open(Arc::from(DECK), DocKind::Pptx, "deck.pptx").unwrap();
     let reply = call(
@@ -88,9 +88,11 @@ fn ppt_read_slides_reads_the_outline_and_refuses_the_forms_not_served_yet() {
         "ppt_read_slides",
         json!({"doc": d.to_string(), "detail": "compact"}),
     );
+    assert_eq!(compact["total"], json!(6), "{compact}");
+    let svg = call(&s, "ppt_read_slides", json!({"doc": d.to_string(), "detail": "svg"}));
     assert_eq!(
-        compact["error"]["details"]["not_supported"],
-        json!("ppt_read_slides compact on a deck"),
-        "{compact}"
+        svg["error"]["details"]["not_supported"],
+        json!("ppt_read_slides svg on a deck"),
+        "{svg}"
     );
 }

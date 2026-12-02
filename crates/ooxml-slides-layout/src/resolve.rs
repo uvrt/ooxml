@@ -23,7 +23,7 @@
 use crate::placeholder::{self, Chain};
 use crate::text::{self, Inherited, ResolvedBody, Resolving, StyleChain};
 use crate::text_chain::Holder;
-use ooxml_colour::{effective_colour_map, ColourContext, ResolvedColour, POWERPOINT};
+use ooxml_colour::{effective_colour_map, ColourContext, ResolvedColour, SourceColour, POWERPOINT};
 use ooxml_drawingml::drawable::Transform;
 use ooxml_drawingml::read::theme::Theme;
 use ooxml_drawingml::resolve::{self, Resolved, ResolvedEffects, ResolvedOutline};
@@ -56,6 +56,30 @@ pub struct Paint {
     pub part: String,
 }
 
+/// Where a shape's fill is chosen along its chain: the nearest `a:spPr` that states a fill,
+/// else its style's `a:fillRef` (inherited along the chain where the shape states none,
+/// `placeholder-style-inherited-2026-12-02`). The reads report a fill as written from it.
+#[derive(Debug, Clone, PartialEq)]
+pub enum FillSource {
+    /// A fill stated in an `a:spPr` on `layer` (the shape's own, its layout's or master's
+    /// placeholder), as stated.
+    Stated {
+        /// The layer whose `a:spPr` states it.
+        layer: Layer,
+        /// The fill, unresolved.
+        fill: Fill,
+    },
+    /// The style's `a:fillRef`: its index (0: no fill) and its colour, unresolved.
+    Reference {
+        /// The layer whose `p:style` it is.
+        layer: Layer,
+        /// `idx`.
+        idx: i64,
+        /// The reference's colour.
+        colour: Option<SourceColour>,
+    },
+}
+
 /// A shape's look: its geometry (inherited along its chain; a rectangle where none states
 /// one), fill, outline and text.
 #[derive(Debug, Clone, PartialEq)]
@@ -66,6 +90,8 @@ pub struct ShapeLook {
     pub text_rect: Option<TextRect>,
     /// The fill.
     pub fill: Option<Paint>,
+    /// Where the fill is chosen, stated or not drawn; `None` where nothing states one.
+    pub fill_source: Option<FillSource>,
     /// The outline.
     pub outline: Option<ResolvedOutline>,
     /// The text, where the shape has a body (an empty placeholder shows none).
@@ -477,12 +503,17 @@ impl<'d> SheetContext<'d> {
     ) -> Element {
         let (chain, layout_node, master_node) = self.chain(shape.placeholder.as_ref());
         let (layout_shape, master_shape) = (as_shape(layout_node), as_shape(master_node));
+        let layers = [
+            (Some(shape), layer),
+            (layout_shape, Layer::Layout),
+            (master_shape, Layer::Master),
+        ];
         // a placeholder takes its p:style from along its chain where it states none
         // (measured: `placeholder-style-inherited-2026-12-02`)
-        let style = [Some(shape), layout_shape, master_shape]
-            .into_iter()
-            .flatten()
-            .find_map(|s| s.style.as_ref());
+        let styled = layers
+            .iter()
+            .find_map(|(s, l)| s.and_then(|s| s.style.as_ref()).map(|style| (style, *l)));
+        let style = styled.map(|(s, _)| s);
         let transform = shape
             .xfrm
             .as_ref()
@@ -504,13 +535,7 @@ impl<'d> SheetContext<'d> {
             (layout_shape, layout_part.unwrap_or(part)),
             (master_shape, master_part.unwrap_or(part)),
         ];
-        let fill = along
-            .iter()
-            .find_map(|(s, p)| s.and_then(|s| s.fill.as_ref()).map(|f| (f, *p)));
-        let fill = match fill {
-            Some((f, p)) => self.fill(f, None, groups.last(), p),
-            None => style.and_then(|s| s.fill.as_ref()).and_then(|r| self.fill_reference(r)),
-        };
+        let (fill, fill_source) = self.shape_fill(&along, layers.map(|(_, l)| l), styled, groups);
         let outline = along
             .iter()
             .find_map(|(s, p)| s.and_then(|s| s.outline.as_ref()).map(|o| (o, *p)));
@@ -543,10 +568,46 @@ impl<'d> SheetContext<'d> {
                 geometry,
                 text_rect,
                 fill,
+                fill_source,
                 outline,
                 text,
             })),
         }
+    }
+
+    /// A shape's fill and where it is chosen: the nearest `a:spPr` `along` its chain (on
+    /// `layers`) that states one, else the `a:fillRef` of the style `styled` (on its layer).
+    fn shape_fill(
+        &self,
+        along: &[(Option<&Shape>, &str); 3],
+        layers: [Layer; 3],
+        styled: Option<(&ShapeStyle, Layer)>,
+        groups: &[Resolved],
+    ) -> (Option<Paint>, Option<FillSource>) {
+        let stated = along
+            .iter()
+            .zip(layers)
+            .find_map(|((s, p), l)| s.and_then(|s| s.fill.as_ref()).map(|f| (f, *p, l)));
+        if let Some((fill, part, layer)) = stated {
+            return (
+                self.fill(fill, None, groups.last(), part),
+                Some(FillSource::Stated {
+                    layer,
+                    fill: fill.clone(),
+                }),
+            );
+        }
+        let Some((reference, layer)) = styled.and_then(|(s, l)| s.fill.as_ref().map(|r| (r, l))) else {
+            return (None, None);
+        };
+        (
+            self.fill_reference(reference),
+            Some(FillSource::Reference {
+                layer,
+                idx: reference.idx,
+                colour: reference.colour.clone(),
+            }),
+        )
     }
 
     /// The master placeholder whose text a slide placeholder inherits: its chain's, else --

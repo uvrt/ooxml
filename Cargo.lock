@@ -885,10 +885,10 @@ version = "0.1.0"
 dependencies = [
  "ooxml-base",
  "ooxml-chart",
+ "ooxml-colour",
  "ooxml-drawingml",
  "ooxml-markdown",
  "ooxml-opc",
- "ooxml-render",
  "ooxml-slides",
  "ooxml-slides-layout",
  "ooxml-tools",

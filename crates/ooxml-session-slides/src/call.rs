@@ -24,6 +24,8 @@ pub struct SlidesCall<'a> {
     pub language: &'a str,
     /// The host's limits on the reply.
     pub limits: &'a ooxml_tools::Limits,
+    /// The call's date: the host's, else the session's clock.
+    pub date: &'a str,
 }
 
 impl FormatCall for SlidesCall<'_> {
@@ -42,6 +44,7 @@ impl FormatCall for SlidesCall<'_> {
             baseline: self.baseline,
             language: self.language,
             limits: self.limits,
+            date: self.date,
         };
         match run {
             Run::Read(read) => match read(&call, self.cancel) {
