@@ -847,6 +847,8 @@ def main(argv: list[str] | None = None) -> int:
     cy.add_argument("--tools", default="", help="a scoped gate's tools (gates.yml's tools)")
     cy.add_argument("--timeout", type=float, default=3600, help="seconds to wait for each run the cycle waits on")
     cy.add_argument("--trailer", action="append", default=[], help="a trailer line for the bless's commit (repeat)")
+    cy.add_argument("--resume", type=int, help="take up this gates run, already dispatched on HEAD's full sha, "
+                    "instead of dispatching one (a recording or a confirming run)")
     k = sub.add_parser("cache-merge")
     k.add_argument("store")
     k.add_argument("files", nargs="*")
