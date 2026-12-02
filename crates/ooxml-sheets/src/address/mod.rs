@@ -47,5 +47,5 @@ pub use forms::{
 pub use grid::{
     column_index, column_letters, parse_formula, AddressError, Area, Cell, SheetRange, MAX_COLUMN, MAX_ROW,
 };
-pub use names::{is_address_name, is_dataset_id, is_name, is_ref_name, needs_quotes, MAX_NAME};
+pub use names::{is_address_name, is_dataset_id, is_name, is_ref_name, nearest, needs_quotes, MAX_NAME};
 pub use parse::{canonical_address, parse_address, InvalidAddress, FORMS, MAX_SHEET_ID};

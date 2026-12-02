@@ -2,8 +2,7 @@
 
 ``check`` with ``include: ["numbers"]`` reads each body paragraph's and table cell's text
 (``FORMAT.number_texts``) and compares its numbers with the session's values: a dataset,
-and the tables of an open workbook -- which wait for X1 to serve workbook sources, their
-test marked to fail strictly until then.  A number written by reference is left out: the
+and the tables of an open workbook (their saved values, X1).  A number written by reference is left out: the
 document keeps it on its paragraph (its records, :func:`kept_records.text_facts`), through
 edits of the text around it and a save.  A table placed with ``from``, a table of contents
 and the headers are not read.
@@ -24,7 +23,7 @@ from docx_agent.tools import FORMAT, GROUPS, TOOLS  # noqa: E402
 
 import word_docs  # noqa: E402
 from kept_records import text_facts  # noqa: E402
-from test_tables_from_data import (CLOCK, WAITS_FOR_X1, call, checks, failed, ok,  # noqa: E402
+from test_tables_from_data import (CLOCK, call, checks, failed, ok,  # noqa: E402
                                    workbook_session, workbook_toolbox)
 
 @pytest.fixture(scope="module")
@@ -71,17 +70,17 @@ def test_paragraphs_and_cells_are_read_with_their_page(toolbox):
     assert found["left_aside"] == {"years": 1}
 
 
-@WAITS_FOR_X1
 def test_a_workbooks_tables_are_values_too():
     with workbook_toolbox() as box:
         session = workbook_session(box, word_docs.blank())
         ok(call(box, session, "word_insert_markdown", doc="d1", at="end",
-                markdown="A1 rated 3.4 in 2026.\n\n| code | rating |\n|---|---|\n| B1 | 2.6 |\n"))
+                markdown="A1 rated 3.4 in 2026.\n\n| code | rating |\n|---|---|\n| B1 | 2.5 |\n"))
         found = numbers(box, session)
         assert (found["unverified"], found["typed"]) == (1, 1)
         first, cell = found["texts"]
         assert first["unverified"][0]["near"][0]["from"] == "t:checks/A1/rating"
-        assert cell["typed"][0]["from"] == "t:checks/B1/rating"
+        # 2.5 is in other tables of the workbook too: every one it may be, this one first
+        assert cell["typed"][0]["from"][0] == "t:checks/B1/rating"
 
 
 def test_the_fix_writes_by_reference_and_the_number_is_left_out_after(toolbox):

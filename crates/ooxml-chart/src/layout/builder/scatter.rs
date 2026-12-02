@@ -16,7 +16,6 @@ use crate::layout::consts::{
     FRAME_PADDING_PT, INVERTED_BAR_OUTLINE_EMU, VALUE_LABEL_GAP_EM,
 };
 use crate::layout::data::ChartData;
-use crate::layout::numbers::format_number;
 use crate::layout::paths::{split_runs, Point};
 use crate::layout::scale::{apply_axis_limits, nice_axis_scale, py_max, py_min, NiceOptions, Scale};
 use crate::layout::sources::labels_shown;
@@ -24,6 +23,7 @@ use crate::layout::text::ChartFont;
 use crate::layout::three_d::Rect;
 use crate::model::Axis;
 use ooxml_drawingml::drawable::{Colour, Fill, Outline};
+use ooxml_numfmt::format_number;
 
 /// The span of `numbers`: `(0, 0)` for none.
 fn span(numbers: &[f64]) -> (f64, f64) {

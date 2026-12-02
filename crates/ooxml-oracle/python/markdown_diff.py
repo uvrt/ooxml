@@ -9,7 +9,7 @@
 footnotes, references, HTML, links) plus the Markdown files under ``--tree``, read by
 docx-agent's parser (``docx_agent.markdown.parse.parser``): every field of every token.
 
-    python crates/ooxml-oracle/python/markdown_diff.py --rust target/release/markdown-tokens --styled 20000
+    python crates/ooxml-oracle/python/markdown_diff.py --rust "target/release/ooxml-oracle markdown-tokens" --styled 20000
 """
 
 from __future__ import annotations
@@ -17,6 +17,7 @@ from __future__ import annotations
 import argparse
 import json
 import random
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -90,7 +91,7 @@ def python_styled(text: str) -> dict:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("--rust", required=True, help="the markdown-tokens binary")
+    parser.add_argument("--rust", required=True, help="the oracle command: the ooxml-oracle binary and markdown-tokens, in one argument")
     parser.add_argument("--styled", type=int, default=0, help="random styled texts")
     parser.add_argument("--tokens", type=int, default=-1, help="random Markdown documents")
     parser.add_argument("--tree", action="append", default=[], help="Markdown files below this folder too")
@@ -101,7 +102,7 @@ def main(argv: list[str] | None = None) -> int:
         cases += token_cases(args.tokens, args.seed, args.tree)
     with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as handle:
         json.dump(cases, handle)
-    lines = subprocess.run([args.rust, handle.name], capture_output=True, text=True, check=True).stdout.splitlines()
+    lines = subprocess.run([*shlex.split(args.rust), handle.name], capture_output=True, text=True, check=True).stdout.splitlines()
     Path(handle.name).unlink()
     differences = 0
     for case, line in zip(cases, lines, strict=True):

@@ -12,6 +12,7 @@ mod host_batch_tracking;
 mod host_goldens;
 mod host_min_text_size;
 mod metafile_cases;
+mod number_text;
 mod pull_parts;
 mod scene_goldens;
 mod slides_faces;

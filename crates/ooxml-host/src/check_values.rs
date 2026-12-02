@@ -387,7 +387,8 @@ impl HostSession {
     /// document changes, and what could not be read for it.
     ///
     /// # Errors
-    /// A document's refusal of its tables as not supported yet (a workbook's, until X1):
+    /// A document's refusal of its tables as not supported yet (a workbook's defined names
+    /// and regions, until E2):
     /// the check is refused rather than answered without them.
     fn index_of(&self, context: &CallContext, retry: &TryCall) -> Result<(Arc<Index>, Vec<String>), ToolError> {
         let entries: Vec<(String, Arc<ooxml_tools::datasets::Dataset>)> = self
@@ -489,8 +490,9 @@ impl HostSession {
                 };
                 let dataset = match found {
                     Ok(dataset) => dataset,
-                    // X1 serves a workbook's tables: until then the check waits for them
-                    // (workbook-sources-wait-for-x1-2026-12-02), never answered without them
+                    // a source its format does not serve yet (a workbook's defined name or region
+                    // until E2, workbook-regions-wait-for-e2-2026-12-02): the check waits for it,
+                    // never answered without it
                     Err(error) if error.not_supported_form().is_some() => return Err(error),
                     Err(error) => {
                         unread.push(format!("{doc}/{address} was not read ({})", error.message()));

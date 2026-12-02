@@ -8,8 +8,7 @@ the call itself when there is one source alone.  Every address a refusal offers 
 ``from``'s, ``key``'s and ``table``'s.
 
 The workbooks are a frozen one (``Stock``, as xlsx-agent's stream checks keep it), opened
-once or twice; a refusal that reads a workbook's rows waits for X1 to serve workbook sources,
-its test marked to fail strictly until then (workbook-sources-wait-for-x1-2026-12-02).  The
+once or twice, its rows served as X1 reads them.  The
 report and its datasets are made up.
 """
 
@@ -27,7 +26,7 @@ from ooxml_edit.tools import Dataset, DocumentFormat, Result, string, tool  # no
 from docx_agent.tools import TOOLS  # noqa: E402
 
 import word_docs  # noqa: E402
-from test_tables_from_data import INPUTS, WAITS_FOR_X1, workbook_toolbox  # noqa: E402
+from test_tables_from_data import INPUTS, workbook_toolbox  # noqa: E402
 
 if "own_source" not in DocumentFormat.__dataclass_fields__:
     pytest.skip("needs ooxml-edit 0.114 (own_source)", allow_module_level=True)
@@ -180,9 +179,8 @@ def _source_refusal(result, field="from"):
         "not_found", "invalid_arguments", "ambiguous")
 
 
-# (with a workbook open, a suggestion of its table is tried as from: served once X1 serves
-# workbook sources)
-@pytest.mark.parametrize("workbooks", [0, pytest.param(1, marks=WAITS_FOR_X1), pytest.param(2, marks=WAITS_FOR_X1)])
+# (with a workbook open, a suggestion of its table is tried as from: served as X1 reads it)
+@pytest.mark.parametrize("workbooks", [0, 1, 2])
 @pytest.mark.parametrize("value", ["OWN", "d1/OWN", "d2/OWN", "t:nope", "d1/t:Stock", "d1/t:nope",
                                    "d9/t:Stock", "x:1", "PARAGRAPH"])
 def test_every_from_suggestion_resolves(toolbox, workbooks, value):

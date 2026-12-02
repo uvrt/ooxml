@@ -4,7 +4,7 @@ through the Rust oracle binary, each answer's digest compared with the case's go
 docx-agent, no reference cache: stdlib only.
 
     python crates/ooxml-oracle/python/golden_gate.py --gate fixtures --mode structure \\
-        --rust target/release/word-edits --results out/results.jsonl generated/controls.docx ...
+        --rust "target/release/ooxml-oracle word-edits" --results out/results.jsonl generated/controls.docx ...
 
 Each case is one of:
 
@@ -86,7 +86,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--gate", required=True, choices=sorted(goldens.TREE_OF_GATE))
     parser.add_argument("--mode", required=True)
-    parser.add_argument("--rust", required=True, help="the oracle binary (word-edits, word-reads or word-ids)")
+    parser.add_argument("--rust", required=True, help="the oracle command: the ooxml-oracle binary and word-edits, word-reads or word-ids, in one argument")
     parser.add_argument("--tree", required=True, help="the folder of the gate's documents")
     parser.add_argument("--results", required=True)
     parser.add_argument("--record", help="the differing cases' answers, as goldens.py's record (for bless)")

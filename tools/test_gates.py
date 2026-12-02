@@ -164,9 +164,12 @@ class AutoModes(unittest.TestCase):
                                     "crates/ooxml-oracle/python/word_object_cases.py"), ({"text", "objects"}, False))
 
     def test_a_binary_runs_its_gate(self) -> None:
-        self.assertEqual(self.modes("crates/ooxml-oracle/src/bin/word-reads.rs"), (set(), True))
-        self.assertEqual(self.modes("crates/ooxml-oracle/src/bin/word-edits.rs"), (set(gates.EDIT_MODES), False))
-        self.assertEqual(self.modes("crates/ooxml-oracle/src/bin/layout-bench.rs"), (set(), False))
+        self.assertEqual(self.modes("crates/ooxml-oracle/src/bin/ooxml-oracle/word_reads.rs"), (set(), True))
+        self.assertEqual(self.modes("crates/ooxml-oracle/src/bin/ooxml-oracle/word_edits.rs"),
+                         (set(gates.EDIT_MODES), False))
+        self.assertEqual(self.modes("crates/ooxml-oracle/src/bin/ooxml-oracle/layout_bench.rs"), (set(), False))
+        # the dispatch runs every command the gates run
+        self.assertEqual(self.modes("crates/ooxml-oracle/src/bin/ooxml-oracle/main.rs"), (set(gates.EDIT_MODES), True))
 
     def test_code_the_gates_run_runs_every_mode(self) -> None:
         for path in ("crates/ooxml-word-edit/src/set_text.rs", "crates/ooxml-tools-word/src/describe.md",
@@ -202,9 +205,9 @@ class AutoModes(unittest.TestCase):
         self.assertNotIn("ooxml-python-session", crates)
         for name in gates.CASE_MAKERS:
             self.assertTrue((gates.HARNESS / name).is_file(), name)
-        for name in gates.GATE_BINARIES:
-            self.assertTrue((gates.ROOT / "crates" / "ooxml-oracle" / "src" / "bin" / f"{name}.rs").is_file(), name)
-        self.assertEqual(set(gates.READ_MODES.values()) | {"word-edits"}, set(gates.GATE_BINARIES))
+        for name in gates.GATE_COMMANDS:
+            self.assertTrue((gates.ROOT / gates.ORACLE_COMMANDS / f"{name.replace('-', '_')}.rs").is_file(), name)
+        self.assertEqual(set(gates.READ_MODES.values()) | {"word-edits"}, set(gates.GATE_COMMANDS))
 
     def test_the_case_makers_are_not_keyed(self) -> None:
         # reference_cache.py leaves them out of the reference's key (only stdlib at import)
@@ -463,7 +466,7 @@ class HarnessCommand(unittest.TestCase):
 
     def test_the_edits_harness_takes_its_files_last(self) -> None:
         command, env = gates.harness_command(self.args("styled"), Path("out"), Path("r.jsonl"), [Path("a.docx")])
-        self.assertEqual(command[2:], ["--styled", "--rust", "/bin/word-edits", "--results", "r.jsonl", "a.docx"])
+        self.assertEqual(command[2:], ["--styled", "--rust", "/bin/ooxml-oracle word-edits", "--results", "r.jsonl", "a.docx"])
         self.assertEqual(env, {})
 
     def test_the_edits_harness_takes_the_cache_and_writes_the_case_keys(self) -> None:

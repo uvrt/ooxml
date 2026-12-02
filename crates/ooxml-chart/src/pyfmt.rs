@@ -2,17 +2,10 @@
 //! `repr(float)` (the shortest string that reads back, exponent outside 1e-4 to 1e16),
 //! `round(value, digits)` (the exact binary value, ties to even), `f"{value:.Nf}"` and
 //! `f"{value:.Ng}"`. Text the layout measures and paths it writes depend on these digits,
-//! so they are the reference's, not Rust's own.
+//! so they are the reference's, not Rust's own. `round`, `fixed` and `general` are ooxml-base's (the number
+//! formatter in ooxml-numfmt writes with them too), re-exported here.
 //!
 //! Must not: write any other format.
-
-/// `round(value, digits)`: the decimal nearest the exact value, ties to even, read back.
-pub fn round(value: f64, digits: usize) -> f64 {
-    if !value.is_finite() {
-        return value;
-    }
-    format!("{value:.digits$}").parse().unwrap_or(value)
-}
 
 /// Python's `round(value)` to an integer: ties to even.
 pub fn round_half_even(value: f64) -> f64 {
@@ -22,17 +15,6 @@ pub fn round_half_even(value: f64) -> f64 {
     } else {
         rounded
     }
-}
-
-/// `f"{value:.{digits}f}"`.
-pub fn fixed(value: f64, digits: usize) -> String {
-    if value.is_nan() {
-        return "nan".into();
-    }
-    if value.is_infinite() {
-        return if value > 0.0 { "inf".into() } else { "-inf".into() };
-    }
-    format!("{value:.digits$}")
 }
 
 /// The shortest round-trip digits of a finite non-zero `value` and its decimal exponent:
@@ -93,7 +75,7 @@ pub fn str(value: f64) -> String {
     repr(value)
 }
 
-pub use ooxml_base::pyfmt::general;
+pub use ooxml_base::pyfmt::{fixed, general, round};
 
 #[cfg(test)]
 mod tests {
