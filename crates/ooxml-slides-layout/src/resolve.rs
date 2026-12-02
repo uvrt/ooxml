@@ -436,6 +436,12 @@ impl<'d> SheetContext<'d> {
     ) -> Element {
         let (chain, layout_node, master_node) = self.chain(shape.placeholder.as_ref());
         let (layout_shape, master_shape) = (as_shape(layout_node), as_shape(master_node));
+        // a placeholder takes its p:style from along its chain where it states none
+        // (measured: `placeholder-style-inherited-2026-12-02`)
+        let style = [Some(shape), layout_shape, master_shape]
+            .into_iter()
+            .flatten()
+            .find_map(|s| s.style.as_ref());
         let transform = shape
             .xfrm
             .as_ref()
@@ -462,24 +468,22 @@ impl<'d> SheetContext<'d> {
             .find_map(|(s, p)| s.and_then(|s| s.fill.as_ref()).map(|f| (f, *p)));
         let fill = match fill {
             Some((f, p)) => self.fill(f, None, groups.last(), p),
-            None => shape
-                .style
-                .as_ref()
-                .and_then(|s| s.fill.as_ref())
-                .and_then(|r| self.fill_reference(r)),
+            None => style.and_then(|s| s.fill.as_ref()).and_then(|r| self.fill_reference(r)),
         };
         let outline = along
             .iter()
             .find_map(|(s, p)| s.and_then(|s| s.outline.as_ref()).map(|o| (o, *p)));
-        let outline = self.shape_outline(outline.map(|(o, _)| o), shape.style.as_ref());
+        let outline = self.shape_outline(outline.map(|(o, _)| o), style);
         let kind = shape.placeholder.as_ref().map(|ph| placeholder::kind(ph).to_owned());
         let text = shape.text.as_ref().map(|body| {
             self.text(
                 body,
                 kind.as_deref(),
                 layout_shape.and_then(|s| s.text.as_ref()).zip(layout_part),
-                master_shape.and_then(|s| s.text.as_ref()).zip(master_part),
-                shape.style.as_ref(),
+                self.text_master(shape, &chain, master_shape)
+                    .and_then(|s| s.text.as_ref())
+                    .zip(master_part),
+                style,
                 part,
             )
         });
@@ -488,7 +492,7 @@ impl<'d> SheetContext<'d> {
             path: path.to_vec(),
             info: shape.info.clone(),
             transform: transform_of(transform),
-            effects: self.shape_effects(shape.effects.as_ref(), shape.style.as_ref()),
+            effects: self.shape_effects(shape.effects.as_ref(), style),
             placeholder: shape
                 .placeholder
                 .as_ref()
@@ -502,6 +506,18 @@ impl<'d> SheetContext<'d> {
                 text,
             })),
         }
+    }
+
+    /// The master placeholder whose text a slide placeholder inherits: its chain's, else --
+    /// where it matches no layout placeholder -- the master's of its type, whose frame it does
+    /// not take (measured: `orphan-placeholder-text-2026-12-02`; `placeholder-missing-idx`).
+    fn text_master<'a>(&'a self, shape: &Shape, chain: &Chain, master_shape: Option<&'a Shape>) -> Option<&'a Shape> {
+        if master_shape.is_some() || chain.layout.is_some() || !matches!(self.own, Own::Slide(_)) {
+            return master_shape;
+        }
+        let master = self.master.as_ref().map(|(m, _)| &m.sheet.shapes[..])?;
+        let ph = shape.placeholder.as_ref()?;
+        as_shape(placeholder::master_of(ph, master).and_then(|i| master.get(i)))
     }
 
     /// A body's text through its chain.
