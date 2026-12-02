@@ -16,7 +16,14 @@ dispatch a confirming gate on the commit of the bless.  ``cycle --source "<reaso
 A recording that changed nothing is not the passing gate: it ran only the gates that record.
 So the cycle dispatches the confirming gate on the same full sha and waits for it as in step 5.
 Whichever path it takes, the cycle ends by reporting the full gate's result on the final full
-sha, and its exit code is that result.  The gates, modes, fixtures and tools
+sha, and its exit code is that result.
+
+A dispatched run is found by its title (gates.yml's run-name: the full sha, and ``record`` for a
+recording) among the workflow's runs created since the dispatch -- not among those filtered by
+event, which GitHub lists many minutes late -- waiting up to FIND_FOR for it to be listed.  ``--resume RUN`` takes up a run already dispatched on HEAD's full sha
+instead of dispatching one: a recording run goes on to the bless and the confirming gate, a
+confirming run is waited for and reported.  So a cycle that stopped (a run listed too late, a
+wait that timed out) is resumed rather than dispatched again, and leaves no run behind.  The gates, modes, fixtures and tools
 are the dispatch's (gates.yml); the recording runs the gates that record (RECORDING), the
 confirming gate all of ``--gates`` (by default FULL: every gate gates.yml runs by default,
 seeds, bench and frozen included -- a full gate is every mode).  Each progress line is flushed
@@ -53,6 +60,8 @@ RECORDING = ("fixtures", "corpus", "reads")
 FULL = ("fixtures", "corpus", "reads", "seeds", "bench", "frozen")
 #: What a bless writes: the goldens, their pending answers, and the case lists and inputs.
 BLESSED = ("crates/ooxml-oracle/goldens", "crates/ooxml-oracle/cases")
+#: How long a dispatched run may take to be listed, seconds.
+FIND_FOR = 900
 #: A recording run that ended so has no records to trust.
 UNFINISHED = ("cancelled", "timed_out", "startup_failure", "stale")
 
@@ -106,28 +115,43 @@ def title_matches(title: str, sha: str, record: bool) -> bool:
     return title.startswith(f"Gates {sha} ") and title.endswith(" record") == record
 
 
+def found(listed: list[dict], sha: str, record: bool, since: dt.datetime) -> int | None:
+    """The id of the run in ``listed`` (``gh run list``'s databaseId, displayTitle, createdAt)
+    that is a dispatch on the full ``sha`` of the kind ``record``, created at ``since`` or after;
+    the newest where several are, None where none is."""
+    ids = [(dt.datetime.fromisoformat(item["createdAt"].replace("Z", "+00:00")), int(item["databaseId"]))
+           for item in listed if title_matches(item["displayTitle"], sha, record)]
+    ids = [(created, run_id) for created, run_id in ids if created >= since]
+    return max(ids)[1] if ids else None
+
+
 def dispatch(run: Run, sha: str, inputs: dict[str, str], *, branch: str = "main",
              sleep: Callable[[float], None] = time.sleep,
-             now: Callable[[], dt.datetime] = lambda: dt.datetime.now(dt.timezone.utc), find_for: float = 180) -> int:
-    """Dispatches ``branch``'s gates.yml on ``sha`` with ``inputs`` and returns the run's id,
-    found by its title among the runs created since (waiting up to ``find_for`` seconds for it
-    to show)."""
-    started = now() - dt.timedelta(seconds=30)  # the runner's clock and GitHub's differ a little
+             now: Callable[[], dt.datetime] = lambda: dt.datetime.now(dt.timezone.utc),
+             find_for: float = FIND_FOR) -> int:
+    """Dispatches ``branch``'s gates.yml on ``sha`` with ``inputs`` and returns the run's id
+    (:func:`found` among the runs created since, waiting up to ``find_for`` seconds for it to be
+    listed).  Where it is not listed by then, TimeoutError says how to take it up once it is."""
+    since = now() - dt.timedelta(seconds=30)  # the runner's clock and GitHub's differ a little
     fields = [arg for key, value in {"ref": sha, **inputs}.items() for arg in ("-f", f"{key}={value}")]
     run(["gh", "workflow", "run", WORKFLOW, "--repo", REPO, "--ref", branch, *fields])
     record = inputs.get("record") == "true"
     waited = 0.0
     while True:
-        listed = json.loads(run(["gh", "run", "list", "--repo", REPO, "--workflow", WORKFLOW, "--event",
-                                 "workflow_dispatch", "--limit", "30", "--json", "databaseId,displayTitle,createdAt"]))
-        for item in listed:
-            created = dt.datetime.fromisoformat(item["createdAt"].replace("Z", "+00:00"))
-            if created >= started and title_matches(item["displayTitle"], sha, record):
-                return int(item["databaseId"])
+        # No --event filter: GitHub lists a run under event=workflow_dispatch many minutes late
+        # (2026-12-02: 18 minutes and counting), the plain listing at once; the title (a full
+        # sha) is a dispatch's alone, the nightly's names main.
+        listed = json.loads(run(["gh", "run", "list", "--repo", REPO, "--workflow", WORKFLOW, "--limit", "100",
+                                 "--json", "databaseId,displayTitle,createdAt"]))
+        run_id = found(listed, sha, record, since)
+        if run_id is not None:
+            return run_id
         if waited >= find_for:
-            raise TimeoutError(f"no gates run on {sha} showed within {find_for:.0f} s of the dispatch")
-        sleep(10)
-        waited += 10
+            raise TimeoutError(f"no gates run on {sha} was listed within {find_for:.0f} s of the dispatch: once "
+                               f"`gh run list --workflow {WORKFLOW}` shows it, take it up with "
+                               f"`tools/gates.py cycle --resume <its id>` (do not dispatch again)")
+        sleep(15)
+        waited += 15
 
 
 def wait(run: Run, run_id: int, timeout: float, *, sleep: Callable[[float], None] = time.sleep,
@@ -182,6 +206,25 @@ def dispatch_and_wait(run: Run, sha: str, inputs: dict[str, str], name: str, tim
     return run_id, conclusion
 
 
+def resumed(run: Run, run_id: int, sha: str) -> bool | None:
+    """Whether run ``run_id`` is a recording (True) or a confirming (False) gates run on the full
+    ``sha``, or None where it is neither."""
+    title = json.loads(run(["gh", "run", "view", str(run_id), "--repo", REPO, "--json", "displayTitle"]))["displayTitle"]
+    for record in (True, False):
+        if title_matches(title, sha, record):
+            return record
+    return None
+
+
+def take_up(run: Run, run_id: int, sha: str, name: str, timeout: float, print_,
+            sleep: Callable[[float], None]) -> tuple[int, str]:
+    """Waits for run ``run_id``, already dispatched, as the ``name`` gate; its id and conclusion."""
+    print_(f"{name}: taking up run {run_id} on {sha} (https://github.com/{REPO}/actions/runs/{run_id})")
+    conclusion = wait(run, run_id, timeout, sleep=sleep)
+    print_(f"{name}: run {run_id} ended {conclusion}")
+    return run_id, conclusion
+
+
 def cycle(args, run: Run = shell, print_=say, sleep: Callable[[float], None] = time.sleep,
           default_per_tool: Callable[[str], int] = lambda gate: 0) -> int:
     """The command (module docstring); 0 once the confirming gate (the full gate on the final
@@ -199,8 +242,20 @@ def cycle(args, run: Run = shell, print_=say, sleep: Callable[[float], None] = t
         return 1
     common = {"modes": args.modes, "fixtures": args.fixtures, **({"tools": args.tools} if args.tools else {})}
     confirming = {"gates": ",".join(gates), "record": "false", **common}
-    first, conclusion = dispatch_and_wait(run, sha, {"gates": ",".join(recording), "record": "true", **common},
-                                          "recording", args.timeout, print_, sleep, branch)
+    resume = getattr(args, "resume", None)
+    if resume is not None:
+        kind = resumed(run, resume, sha)
+        if kind is None:
+            print_(f"refused: run {resume} is not a gates run on HEAD's full sha {sha}")
+            return 1
+        if not kind:
+            second, confirmed = take_up(run, resume, sha, "confirming", args.timeout, print_, sleep)
+            print_(f"confirming run: {second} ({sha}) {confirmed}")
+            return 0 if confirmed == "success" else 1
+        first, conclusion = take_up(run, resume, sha, "recording", args.timeout, print_, sleep)
+    else:
+        first, conclusion = dispatch_and_wait(run, sha, {"gates": ",".join(recording), "record": "true", **common},
+                                              "recording", args.timeout, print_, sleep, branch)
     if conclusion in UNFINISHED:
         print_(f"refused: the recording run {first} ended {conclusion}")
         return 1
