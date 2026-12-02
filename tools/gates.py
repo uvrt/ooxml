@@ -78,6 +78,7 @@ import argparse
 import fnmatch
 import json
 import os
+import shlex
 import subprocess
 import sys
 import time
@@ -148,8 +149,11 @@ GATE_HARNESS = ("word_edits_", "word_tool_reference", "word_reads_", "reference_
                 "oracle_run",
                 "reference_packages")
 GATE_HARNESS_FOLDERS = ("crates/ooxml-oracle/python/no_core/",)
-#: The oracle binaries the gates run, and what each answers.
-GATE_BINARIES = {"word-edits": set(EDIT_MODES), "word-reads": {READS}, "word-ids": {READS}}
+#: The oracle binary (crates/ooxml-oracle/src/bin/ooxml-oracle: one program, a command each).
+ORACLE = "ooxml-oracle"
+ORACLE_COMMANDS = "crates/ooxml-oracle/src/bin/ooxml-oracle/"
+#: The oracle's commands the gates run, and what each answers.
+GATE_COMMANDS = {"word-edits": set(EDIT_MODES), "word-reads": {READS}, "word-ids": {READS}}
 #: The files the gates themselves are: they change every mode.
 GATE_FILES = ("tools/gates.py", ".github/workflows/gates.yml", ".github/actions/", "Cargo.toml", "Cargo.lock",
               ".cargo/", "rust-toolchain", "crates/ooxml-oracle/known-differences.toml")
@@ -318,6 +322,12 @@ def unused_report(summaries: list[dict]) -> list[str]:
     return out
 
 
+def oracle_command(bin_dir: str, command: str) -> str:
+    """The harnesses' ``--rust``: the oracle binary in ``bin_dir`` and its ``command``, one
+    shell-quoted string."""
+    return shlex.join([str(Path(bin_dir) / ORACLE), command])
+
+
 def harness_command(args, out: Path, results: Path, files: list[Path]) -> tuple[list[str], dict[str, str]]:
     """The harness run for ``diff``'s mode, and the variables it adds to the environment.
 
@@ -327,10 +337,10 @@ def harness_command(args, out: Path, results: Path, files: list[Path]) -> tuple[
     """
     if args.mode in READ_MODES:
         return [sys.executable, str(HARNESS / "word_reads_diff.py"), args.mode, *map(str, files),
-                "--rust", str(Path(args.bin) / READ_MODES[args.mode]), "--results", str(results)], {}
+                "--rust", oracle_command(args.bin, READ_MODES[args.mode]), "--results", str(results)], {}
     env: dict[str, str] = {}
     command = [sys.executable, str(HARNESS / "word_edits_diff.py"), *EDIT_MODES[args.mode],
-               "--rust", str(Path(args.bin) / "word-edits")]
+               "--rust", oracle_command(args.bin, "word-edits")]
     if args.mode == "spacing":
         (out / "french").mkdir(exist_ok=True)    # --spacing's folder for the French copies
         command.insert(command.index("--spacing") + 1, str(out / "french"))
@@ -383,7 +393,7 @@ def run_diff(args) -> int:
     if args.tools:
         meta["tools"] = args.tools
     if golden:      # the Rust oracle alone, on the frozen cases (golden_gate.py)
-        binary = Path(args.bin) / READ_MODES.get(args.mode, "word-edits")
+        binary = oracle_command(args.bin, READ_MODES.get(args.mode, "word-edits"))
         # the frozen cases are the freeze's sampling already (the corpus's 10 per case maker):
         # only a smaller sample samples them again
         sampled = {**meta, "per_tool": 0 if args.per_tool == default_per_tool(args.gate) else args.per_tool}
@@ -554,8 +564,11 @@ def gate_effects(path: str, crates: set[str]) -> set[str]:
     if parts[0] == "crates" and len(parts) > 2:
         if parts[1] not in crates or parts[2] in CRATE_TEST_FOLDERS or path.endswith(".md") and parts[2] != "src":
             return set()
-        if path.startswith("crates/ooxml-oracle/src/bin/"):
-            return set(GATE_BINARIES.get(parts[-1].removesuffix(".rs"), ()))
+        if path.startswith(ORACLE_COMMANDS):
+            # a command's module changes that command; the dispatch (main.rs) every one the gates run
+            if parts[-1] == "main.rs":
+                return set().union(*GATE_COMMANDS.values())
+            return set(GATE_COMMANDS.get(parts[-1].removesuffix(".rs").replace("_", "-"), ()))
         return set(ALL)
     if parts[0] == "python":
         # the reference's packages are installed from its frozen commit (the gates-reference
@@ -792,7 +805,7 @@ def main(argv: list[str] | None = None) -> int:
     d.add_argument("--shard", default="1/1", help="K/N")
     d.add_argument("--every", type=int, default=1)
     d.add_argument("--per-tool", type=int, default=0)
-    d.add_argument("--bin", required=True, help="the folder of the release oracle binaries")
+    d.add_argument("--bin", required=True, help="the folder of the release oracle binary (ooxml-oracle)")
     d.add_argument("--out", required=True)
     d.add_argument("--cache", help="the reference cache's store (edit modes; reference_cache.py)")
     d.add_argument("--fixtures", default="all", help="fixtures and reads: all, auto or a comma list of fixtures")

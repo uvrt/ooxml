@@ -3,8 +3,7 @@
 
 use std::process::ExitCode;
 
-fn main() -> ExitCode {
-    let args: Vec<String> = std::env::args().skip(1).collect();
+pub fn main(args: Vec<String>) -> ExitCode {
     match ooxml_oracle::xlsx_reads::run(&args) {
         Ok(()) => ExitCode::SUCCESS,
         Err(message) => {

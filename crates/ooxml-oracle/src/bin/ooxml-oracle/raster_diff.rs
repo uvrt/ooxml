@@ -6,13 +6,13 @@
 use ooxml_oracle::raster::{compare, read_call, replay};
 use ooxml_raster::{Families, FontLoader};
 
-fn main() {
+pub fn main(args: Vec<String>) {
     let mut system = FontLoader::new(Families::platform_default());
     system.system();
     let system = system.build();
     let (mut same, mut different) = (0usize, 0usize);
     let (mut python, mut fonts, mut draw) = (0.0f64, 0.0f64, 0.0f64);
-    for dir in std::env::args().skip(1) {
+    for dir in args {
         let mut stems: Vec<_> = match std::fs::read_dir(&dir) {
             Ok(entries) => entries
                 .filter_map(|e| e.ok().map(|e| e.path()))

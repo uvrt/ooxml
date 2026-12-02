@@ -123,8 +123,7 @@ fn bench(tests: &str) -> Result<(), String> {
     Ok(())
 }
 
-fn main() -> ExitCode {
-    let args: Vec<String> = std::env::args().skip(1).collect();
+pub fn main(args: Vec<String>) -> ExitCode {
     let result = match args.first().map(String::as_str) {
         Some("--chart") => charts(),
         Some("--scene") => scene(args.get(1).map_or("powerpoint", String::as_str)),

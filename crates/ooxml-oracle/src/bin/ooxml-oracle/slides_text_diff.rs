@@ -37,8 +37,7 @@ fn write_rust(decks: &Path, out: &Path) {
     }
 }
 
-fn main() {
-    let args: Vec<String> = std::env::args().skip(1).collect();
+pub fn main(args: Vec<String>) {
     let (Some(texts), Some(decks)) = (args.first(), args.get(1)) else {
         eprintln!("usage: slides-text-diff TEXTS DECKS [--show N] [--write OUT]");
         std::process::exit(2);

@@ -6,8 +6,7 @@
 use ooxml_oracle::slides_faces::compare_tree;
 use std::path::PathBuf;
 
-fn main() {
-    let args: Vec<String> = std::env::args().skip(1).collect();
+pub fn main(args: Vec<String>) {
     let (Some(frozen), Some(decks)) = (args.first(), args.get(1)) else {
         eprintln!("usage: faces-diff FROZEN DECKS [--show N]");
         std::process::exit(2);

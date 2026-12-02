@@ -6,10 +6,10 @@
 use ooxml_oracle::metafile::{compare, read_case, Verdict};
 use std::collections::BTreeMap;
 
-fn main() {
+pub fn main(args: Vec<String>) {
     let mut counts: BTreeMap<String, usize> = BTreeMap::new();
     let mut failed = false;
-    for dir in std::env::args().skip(1) {
+    for dir in args {
         let mut paths: Vec<_> = match std::fs::read_dir(&dir) {
             Ok(entries) => entries.filter_map(|e| e.ok().map(|e| e.path())).collect(),
             Err(e) => {

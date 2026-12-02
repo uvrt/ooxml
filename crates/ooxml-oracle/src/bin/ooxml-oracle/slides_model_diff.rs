@@ -7,8 +7,7 @@
 use ooxml_oracle::slides_model::{compare_tree, Known};
 use std::path::PathBuf;
 
-fn main() {
-    let args: Vec<String> = std::env::args().skip(1).collect();
+pub fn main(args: Vec<String>) {
     let (Some(models), Some(decks)) = (args.first(), args.get(1)) else {
         eprintln!("usage: slides-model-diff MODELS DECKS [--show N]");
         std::process::exit(2);

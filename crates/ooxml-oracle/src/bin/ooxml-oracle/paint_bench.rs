@@ -87,8 +87,7 @@ fn run(args: &[String]) -> Result<Value, String> {
     }))
 }
 
-fn main() {
-    let args: Vec<String> = std::env::args().skip(1).collect();
+pub fn main(args: Vec<String>) {
     match run(&args) {
         Ok(report) => println!("{report}"),
         Err(e) => {

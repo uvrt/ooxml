@@ -8,8 +8,8 @@
 //!
 //! The golden (`tests/data/laid-digest.txt.gz`) names the layout it was recorded from on its
 //! first line. Bless it again, only for a change of layout that is meant, with
-//! `LAID_DIGEST_BLESS=1 cargo test -p ooxml-word-pages --test laid_digest`, and say why in
-//! the commit.
+//! `LAID_DIGEST_BLESS=1 cargo test -p ooxml-word-pages --test integration laid_digest::`, and say
+//! why in the commit.
 //!
 //! A digest is over the fields a box had when the golden was recorded, named one by one:
 //! a field added to a box later (its block's identity) is not in it, so the golden holds
@@ -522,7 +522,7 @@ fn bless(records: &str) {
         .and_then(|o| String::from_utf8(o.stdout).ok())
         .map_or_else(|| "unknown".to_owned(), |s| s.trim().to_owned());
     let source = format!(
-        "# laid-digest: layout at {head}; bless: LAID_DIGEST_BLESS=1 cargo test -p ooxml-word-pages --test laid_digest"
+        "# laid-digest: layout at {head}; bless: LAID_DIGEST_BLESS=1 cargo test -p ooxml-word-pages --test integration laid_digest::"
     );
     let file = std::fs::File::create(GOLDEN).unwrap();
     let mut gz = flate2::write::GzEncoder::new(file, flate2::Compression::best());

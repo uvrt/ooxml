@@ -17,8 +17,7 @@ fn layout() -> Result<(), String> {
     Ok(())
 }
 
-fn main() -> ExitCode {
-    let args: Vec<String> = std::env::args().skip(1).collect();
+pub fn main(args: Vec<String>) -> ExitCode {
     let result = if args.first().map(String::as_str) == Some("--layout") {
         layout()
     } else if args.first().map(String::as_str) == Some("--bench") {

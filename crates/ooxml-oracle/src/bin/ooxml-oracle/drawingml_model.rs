@@ -5,8 +5,7 @@
 use std::io::Read;
 use std::process::ExitCode;
 
-fn main() -> ExitCode {
-    let args: Vec<String> = std::env::args().skip(1).collect();
+pub fn main(args: Vec<String>) -> ExitCode {
     let result: Result<Vec<String>, String> = match args.first().map(String::as_str) {
         Some("--presets") => Ok(vec![ooxml_oracle::dml::presets::table().to_string()]),
         Some("--swatches") => {

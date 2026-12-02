@@ -6,8 +6,8 @@ use ooxml_metafile::{draw, Options};
 use ooxml_oracle::metafile::{read_case, Case};
 use std::time::Instant;
 
-fn main() {
-    let mut args = std::env::args().skip(1);
+pub fn main(args: Vec<String>) {
+    let mut args = args.into_iter();
     let Some(dir) = args.next() else {
         eprintln!("metafile-bench CASES_DIR [ROUNDS]");
         std::process::exit(2);

@@ -9,7 +9,7 @@ under PowerPoint's rules and Word's; a golden fixture also in the frame its mani
 Every difference is printed with where the documents first part; the exit status is 1 when
 there is any.
 
-    python crates/ooxml-oracle/python/drawing_diff.py --rust target/debug/drawing-svg --tree python
+    python crates/ooxml-oracle/python/drawing_diff.py --rust "target/debug/ooxml-oracle drawing-svg" --tree python
     python crates/ooxml-oracle/python/drawing_diff.py --rust ... --frame 480x288 --frame 90x60 a.pptx
     python crates/ooxml-oracle/python/drawing_diff.py --rust ... --slides deck.pptx ...
 
@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import shlex
 import subprocess
 import sys
 import zipfile
@@ -59,7 +60,7 @@ def python_document(case: dict) -> str:
 def rust_documents(binary: str, cases: list[dict]) -> list[str]:
     out = []
     for case in cases:
-        result = subprocess.run([binary, "--chart"], input=json.dumps(case) + "\n", capture_output=True, text=True,
+        result = subprocess.run([*shlex.split(binary), "--chart"], input=json.dumps(case) + "\n", capture_output=True, text=True,
                                 check=False)
         out.append(result.stdout if result.returncode == 0 else f"error: {result.stderr.strip()}")
     return out
@@ -102,7 +103,7 @@ def compare_slides(binary: str, decks: list[Path]) -> int:
         for rules in ("powerpoint", "word"):
             total += 1
             expected = goldens.svg_document(elements, scene["width_emu"], scene["height_emu"], rules)
-            result = subprocess.run([binary, "--scene", rules], input=json.dumps(scene), capture_output=True,
+            result = subprocess.run([*shlex.split(binary), "--scene", rules], input=json.dumps(scene), capture_output=True,
                                     text=True, check=False)
             produced = result.stdout if result.returncode == 0 else f"error: {result.stderr.strip()}"
             if produced == expected:
@@ -119,7 +120,7 @@ def compare_slides(binary: str, decks: list[Path]) -> int:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("--rust", required=True, help="the drawing-svg binary")
+    parser.add_argument("--rust", required=True, help="the oracle command: the ooxml-oracle binary and drawing-svg, in one argument")
     parser.add_argument("--tree", type=Path, help="every package and chart XML below this folder")
     parser.add_argument("--frame", action="append", default=[], help="a frame WxH in points (repeatable)")
     parser.add_argument("--slides", action="store_true", help="the files are decks: compare their slides")

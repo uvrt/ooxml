@@ -215,8 +215,8 @@ jobs:
           key: gates-oracles
       - name: Build
         run: |
-          cargo build --locked --release -p ooxml-oracle --bin word-edits --bin word-reads --bin word-ids
-          mkdir -p oracles && cp target/release/word-edits target/release/word-reads target/release/word-ids oracles/
+          cargo build --locked --release -p ooxml-oracle --bin ooxml-oracle
+          mkdir -p oracles && cp target/release/ooxml-oracle oracles/
       - uses: actions/upload-artifact@v4
         with:
           name: oracles
@@ -504,7 +504,7 @@ jobs:
           key: ${{ steps.long.outputs.cache-primary-key }}
       - name: Build
         run: |
-          cargo build --locked --release -p ooxml-oracle --bin word-edits-bench --bin word-objects-bench
+          cargo build --locked --release -p ooxml-oracle --bin ooxml-oracle
           cargo test --locked --release -p ooxml-word-edit --test integration --no-run
           cargo test --locked --release -p ooxml-tools-word --test integration --no-run
       # Each bench once, within its own limit (bench NAME LIMIT ...); a failing bench is reported and the others still run.
@@ -530,8 +530,8 @@ jobs:
           }
           echo "| bench | result | wall (s) |" > "$out/table.md"
           echo "|---|---|---:|" >> "$out/table.md"
-          bench word-edits-bench 1800 target/release/word-edits-bench "$DOC" 24 5
-          bench word-objects-bench 1800 target/release/word-objects-bench "$DOC"
+          bench word-edits-bench 1800 target/release/ooxml-oracle word-edits-bench "$DOC" 24 5
+          bench word-objects-bench 1800 target/release/ooxml-oracle word-objects-bench "$DOC"
           bench word-edit-benches 1800 cargo test --locked --release -p ooxml-word-edit --test integration -- --ignored --nocapture --test-threads 1 object_bench:: structure_bench:: style_bench::
           # template and fields each alone (together they took 1,555 s on one run and passed 1,800
           # on a runner about a quarter slower): 2,700 s each.

@@ -22,8 +22,7 @@ fn once(bytes: &Arc<[u8]>) -> Result<(usize, usize), String> {
     Ok((deck.slides().len(), elements))
 }
 
-fn main() {
-    let args: Vec<String> = std::env::args().skip(1).collect();
+pub fn main(args: Vec<String>) {
     let repeat: usize = args
         .iter()
         .position(|a| a == "--repeat")
