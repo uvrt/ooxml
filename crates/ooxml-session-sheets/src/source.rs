@@ -26,12 +26,17 @@ pub const RESAVE: &str = "open and save the workbook in Excel, then try again";
 /// The most options a refusal lists, as 0.1 cut them.
 const OPTIONS: usize = 50;
 
-/// The rows `address` names in `book`, read with `settings`; saved values only where Excel
-/// keeps them.
+/// The rows `address` names in `book`, read with `settings`, at most `max_cells` values
+/// where given; saved values only where Excel keeps them.
 ///
 /// # Errors
 /// The refusal, as a tool error.
-pub(crate) fn dataset(book: &Book, address: &str, settings: &ReadSettings) -> Result<Dataset, ToolError> {
+pub(crate) fn dataset(
+    book: &Book,
+    address: &str,
+    settings: &ReadSettings,
+    max_cells: Option<usize>,
+) -> Result<Dataset, ToolError> {
     let table = match parse_address(address) {
         Ok(Address::Table(table)) => table,
         Ok(_) => return Err(ToolError::refusal(
@@ -49,7 +54,7 @@ pub(crate) fn dataset(book: &Book, address: &str, settings: &ReadSettings) -> Re
             return Err(out);
         }
     };
-    let rows = read_cached(book.workbook(), &table, settings, None, book.sources())
+    let rows = read_cached(book.workbook(), &table, settings, max_cells, book.sources())
         .and_then(SourceRows::trusted)
         .map_err(|error| tool_error(address, error))?;
     to_dataset(rows)

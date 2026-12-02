@@ -194,7 +194,16 @@ impl FormatDoc for SheetsDoc {
     /// region refused not supported until E2 (`workbook-regions-wait-for-e2-2026-12-02`).
     fn source(&self, at: &AnyVersion, address: &str) -> Option<Result<Dataset, ToolError>> {
         Some(match Self::book(at) {
-            Ok(book) => crate::source::dataset(book, address, &self.settings),
+            Ok(book) => crate::source::dataset(book, address, &self.settings, None),
+            Err(error) => Err(ToolError::internal(error.to_string(), WHERE)),
+        })
+    }
+
+    /// [`Self::source`] refusing more than `max_cells` values as 0.1's region read did
+    /// (`too_many_cells`: name a column or a key set).
+    fn source_within(&self, at: &AnyVersion, address: &str, max_cells: usize) -> Option<Result<Dataset, ToolError>> {
+        Some(match Self::book(at) {
+            Ok(book) => crate::source::dataset(book, address, &self.settings, Some(max_cells)),
             Err(error) => Err(ToolError::internal(error.to_string(), WHERE)),
         })
     }
