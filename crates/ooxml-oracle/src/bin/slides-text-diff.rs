@@ -67,6 +67,8 @@ fn main() {
         summary.decks.len(),
         summary.skipped.len()
     );
+    let (tables, tables_equal, rows) = summary.table_totals();
+    println!("{tables} tables ({rows} rows) compared, {tables_equal} with every row height equal");
     for (decision, n) in summary.known() {
         println!("  {n:6} bodies admitted by {decision}");
     }

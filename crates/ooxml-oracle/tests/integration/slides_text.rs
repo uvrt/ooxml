@@ -33,6 +33,9 @@ fn every_frozen_text_body_lays_out_as_pptx2svg_laid_it_out() {
     }
     let summary = compare_tree(&frozen.join("text"), &frozen.join("decks"), &known);
     let (slides, compared, equal, lines) = summary.totals();
+    let (tables, tables_equal, rows) = summary.table_totals();
+    eprintln!("tables: {tables} ({rows} rows), {tables_equal} with every row height equal");
+    assert!(tables >= 8, "the frozen tables are there");
     eprintln!(
         "slide text: {} decks, {slides} slides, {compared} bodies ({lines} lines), {equal} equal, known {:?}; by field {:?}",
         summary.decks.len(),

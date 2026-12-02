@@ -22,8 +22,10 @@ The reference is frozen, so the record is taken from inside it: a shape's drawin
 (``textbody._render_column``: its ``y`` read from the ``text`` element it returns), each line's
 advance (``_compute_dy``, with the column's locals at that moment), each line's text
 (``_render_line``) and each bullet (``_bullet_drawn``, ``_BulletImage``) are wrapped while the
-deck renders. A table's cells, a SmartArt shape's text box (R3) and a chart's labels (the chart
-engine's: they have no element path) are left out.
+deck renders. Per table, its rows' heights as drawn (``shape._row_heights``: each row grown to
+its tallest single-row cell's text), EMU, under the slide's ``tables``. A table's cells' own
+lines, a SmartArt shape's text box (R3) and a chart's labels (the chart engine's: they have no
+element path) are left out.
 
     python frozen_text.py write                         # in the reference's environment
     python frozen_text.py write --decks DIR --out OUT   # any decks (a corpus kept outside the repo)
@@ -52,6 +54,8 @@ class Recorder:
 
     def __init__(self) -> None:
         self.slide: dict = {}
+        self.tables: dict = {}
+        self.table: str | None = None
         self.shape: dict | None = None
         self.column: dict | None = None
 
@@ -76,6 +80,31 @@ class Recorder:
                 recorder.shape = None
 
         elements.render_shape = shape
+
+        from ooxml_common.drawingml import shape as shapes
+
+        render_table = elements.render_table
+        row_heights = shapes._row_heights
+
+        def table(element, context):
+            if not element.element_path:
+                return render_table(element, context)
+            layer = {"mst:": "master", "lay:": "layout"}.get((element.element_id or "")[:4], "slide")
+            path = "-".join(step for step in (element.element_path or "").split("-") if step)
+            recorder.table = f"{layer}/{path}"
+            try:
+                return render_table(element, context)
+            finally:
+                recorder.table = None
+
+        def heights(data, context):
+            found = row_heights(data, context)
+            if recorder.table is not None:
+                recorder.tables[recorder.table] = list(found)
+            return found
+
+        elements.render_table = table
+        shapes._row_heights = heights
 
         stored_autofit = textbody._stored_autofit
 
@@ -205,8 +234,9 @@ def deck_json(path: Path, recorder: Recorder) -> dict:
 
     def slide(*args, **kwargs):
         recorder.slide = {}
+        recorder.tables = {}
         drawn = render_slide(*args, **kwargs)
-        slides.append(recorder.slide)
+        slides.append((recorder.slide, recorder.tables))
         return drawn
 
     pptx2svg.render_slide_to_svg = slide
@@ -214,7 +244,8 @@ def deck_json(path: Path, recorder: Recorder) -> dict:
         convert_pptx_to_svg(path, ConvertOptions(now=frozen_renders.CLOCK, host_fonts=False))
     finally:
         pptx2svg.render_slide_to_svg = render_slide
-    return {"slides": [{"number": index + 1, "bodies": bodies} for index, bodies in enumerate(slides)]}
+    return {"slides": [{"number": index + 1, "bodies": bodies, **({"tables": tables} if tables else {})}
+                       for index, (bodies, tables) in enumerate(slides)]}
 
 
 def write_all(decks: list[tuple[str, Path]], out: Path) -> int:
