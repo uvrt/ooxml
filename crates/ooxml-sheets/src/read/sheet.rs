@@ -93,3 +93,33 @@ pub(crate) fn read_sheet(
         })
     })
 }
+
+/// How many cells of the sheet part `bytes` (SpreadsheetML's transitional `c`, at any depth)
+/// hold a shared string (`t="s"`): counted from the start tags alone, no element built.
+///
+/// # Errors
+/// The part's XML error.
+pub(crate) fn shared_string_cells(part: &str, bytes: &[u8], limits: &Limits) -> Result<usize, SheetsError> {
+    pull(bytes, limits, |reader| {
+        let mut count = 0usize;
+        while let Some(event) = reader.next()? {
+            if let Event::Start(head) = event {
+                if head.name.is(Some(crate::SML_NS), "c")
+                    && head
+                        .attributes
+                        .iter()
+                        .any(|a| a.name.namespace().is_none() && a.name.local() == "t" && &*a.value == "s")
+                {
+                    count += 1;
+                }
+            }
+        }
+        Ok(count)
+    })
+    .map_err(|error: XmlError| {
+        SheetsError::Package(ooxml_opc::OpcError::Xml {
+            part: part.to_owned(),
+            error,
+        })
+    })
+}

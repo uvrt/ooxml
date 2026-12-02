@@ -15,4 +15,5 @@ mod metafile_cases;
 mod pull_parts;
 mod scene_goldens;
 mod word_observed;
+mod xlsx_edits;
 mod xlsx_reads;
