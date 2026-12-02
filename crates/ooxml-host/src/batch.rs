@@ -122,9 +122,6 @@ struct Run<'h> {
     attempt: Mutex<Attempt>,
     /// The documents the ops change, which run in a transaction.
     batched: Vec<String>,
-    /// The values the application handed the call (written by reference; the rows of
-    /// sources it resolved), for every op.
-    values: ooxml_tools::written::CallValues,
     /// The moment the application dates the ops' writes by; `None`: the session's clock.
     date: Option<String>,
 }
@@ -190,7 +187,6 @@ impl HostSession {
             timeout: settings.batch_timeout,
             attempt: Mutex::new(Attempt::default()),
             batched: batched.clone(),
-            values: going.values.clone(),
             date: going.date.clone(),
         };
         // what the formats hold for the whole run (design §4: Word's tracking mode), in
@@ -886,13 +882,13 @@ impl Run<'_> {
             .map_err(|error| Failed { error, own: false })?;
         // 6.-8. its sources, the datasets it names, its references (as the call alone)
         let valued = host
-            .with_values(entry, doc, with.arguments, retry, datasets, &self.values)
+            .with_values(entry, doc, with.arguments, retry, datasets)
             .map_err(|refused| Failed {
                 error: refused.error,
                 own: false,
             })?;
         let mut context = host.context(self.caller, self.date.as_deref());
-        let arguments = valued.hand(&mut context, &self.values);
+        let arguments = valued.hand(&mut context);
         let txn = txn.filter(|_| self.batched.iter().any(|d| d == doc));
         let id = DocId::parse(doc);
         if let (Some(txn), Some(id)) = (txn, &id) {

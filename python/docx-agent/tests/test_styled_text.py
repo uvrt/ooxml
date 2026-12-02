@@ -15,7 +15,7 @@ from docx_agent.tools import FORMAT, GROUPS, TOOLS
 import word_docs
 from kept_records import text_facts
 from pixels import all_pixels
-from test_tables_from_data import GRID, _session, ds_put  # noqa: E402
+from test_tables_from_data import _session, ds_put  # noqa: E402
 from test_tables_from_data import call as dispatch  # noqa: E402
 
 W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
@@ -305,7 +305,7 @@ def test_styled_text_lays_out_as_the_same_text_written_by_hand(box, made_once):
 
 
 def test_a_value_written_by_reference_inside_markup_is_kept_on_its_paragraph():
-    with Toolbox([*TOOLS, ds_put], formats=[FORMAT, GRID], groups=GROUPS, workers=0) as toolbox:
+    with Toolbox([*TOOLS, ds_put], formats=[FORMAT], groups=GROUPS, workers=0) as toolbox:
         session = _session(toolbox)
         assert dispatch(toolbox, session, "ds_put", id="scores").ok
         target = word_docs.paragraphs(session, "d1")[0][0]

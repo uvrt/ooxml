@@ -29,8 +29,8 @@ and ``GROUPS`` always (a case whose toolbox has other tools or formats is not re
 application's own tools stay in Python, decision D1), plus the settings that differ from the
 defaults (``limits``, ``roles``, ``locale``, ``numbers``, ``block_edits``,
 ``allow_new_problems``, ``batch_defers``...) and the session's clock.  A ``kit`` other than
-``docx`` names the libraries: ``docx+xlsx`` adds xlsx-agent's tools and format (a workbook the
-Python host holds beside a Word document on the Rust host; those streams are under ``mixed/`` and
+``docx`` names the libraries: ``docx+xlsx`` adds xlsx-agent's tools and format (a workbook beside
+a Word document, both on the Rust host since Phase 4 S3; those streams are under ``mixed/`` and
 xlsx-agent's suite replays them through the facade).  Settings the application changes between calls are a ``settings`` event.
 
 **Concurrent cases.**  A session whose calls overlapped (threads) is recorded with
@@ -147,13 +147,15 @@ ALLOWED_RULES = frozenset({1})
 #: and other parts included -- the user's standing rule that defects are fixed when found, main's
 #: ruling, 2026-11-28; pptx-agent's Python Document API is gone and the team uses the tools only, so
 #: 0.1's words naming Document.open or Document.new are not the tools' -- the user's decision,
-#: 2026-12-01; PowerPoint is the oracle where pptx2svg 0.3.10 differs, measured by lane ph4-r1 and
+#: 2026-12-01; a read of a workbook's table is refused until X1 -- Decision 13, 2026-12-02;
+#: PowerPoint is the oracle where pptx2svg 0.3.10 differs, measured by lane ph4-r1 and
 #: ruled by main, 2026-12-02 -- a slide placeholder inherits from the first layout placeholder of its
 #: idx, and a line that states no width is 0.75 pt: crates/ooxml-oracle/powerpoint/observations/).
 ALLOWED_DECISIONS = frozenset({"structured-problems-2026-11-25", "optimistic-batches-2026-11-25",
                                "limits-in-details-2026-11-25", "stamp-on-open-2026-11-26",
                                "view-follows-word-2026-11-28", "original-clean-grid-2026-11-28",
                                "drawing-compare-2026-11-28", "python-document-api-removed-2026-12-01",
+                               "workbook-sources-wait-for-x1-2026-12-02",
                                "placeholder-first-idx-2026-12-02", "line-default-width-2026-12-02"})
 #: Repository folders whose files an input may name instead of a copy in host/inputs.
 REPOSITORY_INPUTS = (ORACLE / "fixtures", ORACLE / "corpus", ORACLE / "cases" / "inputs",
@@ -372,8 +374,8 @@ def _setting(value: Any, default: Any) -> Any:
 
 
 #: The kits a recorded toolbox may be: the libraries' tools, formats and groups, by name.
-#: ``docx``: docx-agent's; ``docx+xlsx``: docx-agent's and xlsx-agent's (a workbook held by the
-#: Python host beside a Word document: datasets, sources and facts across them).  ``pptx``,
+#: ``docx``: docx-agent's; ``docx+xlsx``: docx-agent's and xlsx-agent's (a workbook beside a Word
+#: document: datasets, sources and facts across them).  ``pptx``,
 #: ``xlsx`` and ``pptx+xlsx`` (either order): the Phase 4 frozen reference's (frozen_streams.py),
 #: recorded where docx-agent is not installed.  A kit is its libraries in the order named.
 KITS = ("docx", "docx+xlsx", "pptx", "xlsx", "pptx+xlsx", "xlsx+pptx")
@@ -1478,7 +1480,7 @@ def record_transcripts(out: Path, names: Iterable[str] = ()) -> int:
 def record_features(out: Path, names: Iterable[str] = ()) -> int:
     """The generated host-feature streams (host_features.py), recorded into ``out``:
     ``docx/features/<feature>.jsonl``, or ``mixed/features/<feature>.jsonl`` for a scenario
-    with a workbook the Python host holds."""
+    with a workbook beside a Word document."""
     import host_features
 
     current = {"test": ""}

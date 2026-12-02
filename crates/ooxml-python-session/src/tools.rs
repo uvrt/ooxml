@@ -1,6 +1,8 @@
 //! Owns: `ooxml_core.tool_specs`, the registry's export for a document kind as a session
 //! made now would serve it: the tools' definitions; and
-//! `ooxml_core.new_document`, a new blank document's bytes, which the host opens.
+//! `ooxml_core.new_document`, a new blank document's bytes, which the host opens; and
+//! `ooxml_core.check_workbook_settings`, the application's workbook configuration checked
+//! for its form.
 //!
 //! Must not: dispatch a call.
 
@@ -59,4 +61,23 @@ pub fn new_document<'py>(
     };
     let bytes = py.detach(|| blank.bytes()).map_err(PyValueError::new_err)?;
     Ok(PyBytes::new(py, &bytes))
+}
+
+/// The application's workbook settings (JSON text) checked for their form: the format's
+/// (`grouping`, `local_dates`, `tables`), or with `session` a session's (`tables`,
+/// `policies`).
+///
+/// # Errors
+/// `ValueError`, its arguments the message, code, path and valid options.
+#[pyfunction]
+#[pyo3(signature = (settings, *, session = false))]
+pub fn check_workbook_settings(settings: &str, session: bool) -> PyResult<()> {
+    let value: Value =
+        serde_json::from_str(settings).map_err(|e| PyValueError::new_err(format!("settings: not JSON ({e})")))?;
+    let checked = if session {
+        ooxml_tools_sheets::config::session_config(&value).map(|_| ())
+    } else {
+        ooxml_tools_sheets::config::format_config(&value).map(|_| ())
+    };
+    checked.map_err(|e| crate::host::config_error(&e))
 }

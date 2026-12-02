@@ -68,10 +68,6 @@ pub struct HostSettings {
     /// decision D1): an op of a `batch` or a `read_batch` naming one is refused with the way
     /// out "call it alone" ([`HostSettings::own_tool_refused`]).
     pub own_tools: Vec<String>,
-    /// The tools of formats the application's own host holds (Phase 3, until Phase 4), each
-    /// with its format's kind: inside a `batch` or `read_batch` an op naming one is refused
-    /// with the way out "send it as its own call or in its own batch".
-    pub format_tools: Vec<(String, String)>,
     /// The application's asset catalogue (`docx_format(assets=...)`): the formats' search
     /// tools are served, and their placing tools take an asset, only with one.
     pub assets: Option<Arc<dyn ooxml_session::assets::AssetCatalogue>>,
@@ -95,7 +91,6 @@ impl Default for HostSettings {
             read_batch_chars: ooxml_session::MAX_READ_BATCH_CHARS,
             numbers: NumberRules::default(),
             own_tools: Vec::new(),
-            format_tools: Vec::new(),
             assets: None,
         }
     }
@@ -255,9 +250,6 @@ pub struct CallAs {
     pub roles: Option<RoleSet>,
     /// The caller's context, its keys in the order given.
     pub context: Option<Map<String, Value>>,
-    /// What the application resolved for the call itself: the rows of sources in documents
-    /// it holds (a workbook its own host holds), handed to the format beside the host's.
-    pub values: ooxml_tools::written::CallValues,
     /// The moment the application dates the call's writes by (a revision's, a comment's, a
     /// new document's creation: `2026-11-20T09:30:15Z`), its own clock's as it read it for
     /// the call; `None`: the session's clock.

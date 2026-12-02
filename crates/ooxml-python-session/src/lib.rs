@@ -5,7 +5,7 @@
 //!
 //! Owns: the PyO3 handles -- [`PyHost`] and [`PyHostSession`] (`ooxml_core.Host`,
 //! `ooxml_core.HostSession`: the Rust host, `host`, and its live view, `view`), [`PyVersion`]
-//! (a document's version), `ooxml_core.tool_specs(kind)` and `ooxml_core.new_document` (`tools`);
+//! (a document's version), `ooxml_core.tool_specs(kind)`, `ooxml_core.new_document` and `ooxml_core.check_workbook_settings` (`tools`);
 //! a saved file's MS-FSSHTTPD chunks and their delta (`chunks`: `chunk_file`, `FileChunks`,
 //! `FileChunk`, `ChunkDelta`); the Word layout's handles (`layout`: `WordFonts`, `WordPages`,
 //! `LaidPages`, lane L4); the conversion of their arguments and results (bytes copied in while
@@ -67,6 +67,7 @@ pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PyVersion>()?;
     m.add_function(wrap_pyfunction!(tools::tool_specs, m)?)?;
     m.add_function(wrap_pyfunction!(tools::new_document, m)?)?;
+    m.add_function(wrap_pyfunction!(tools::check_workbook_settings, m)?)?;
     m.add_class::<PyWordFonts>()?;
     m.add_class::<PyWordPages>()?;
     m.add_class::<PyPageSetup>()?;

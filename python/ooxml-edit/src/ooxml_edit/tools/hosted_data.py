@@ -1,6 +1,5 @@
 """The datasets of a session on the Rust host (Phase 3, decision D3): the Rust ``HostSession``
-keeps them, and the application's own host -- its tools (decision D1), and until Phase 4 the
-Python host of the formats the Rust host does not hold yet -- writes and reads them through the
+keeps them, and the application's own tools (decision D1) write and read them through the
 binding.
 
 - :func:`entry_json`: a :class:`~.datasets.DatasetEntry` a call (or the application) keeps,
@@ -213,11 +212,8 @@ class HostDatasets:
     """A session's datasets on the Rust host (its ``HostSession``, :attr:`rust`), as Python
     reads and keeps them."""
 
-    def __init__(self, rust: Any, *, before: Any = None) -> None:
+    def __init__(self, rust: Any) -> None:
         self.rust = rust
-        #: Called before the store is read: the Rust session told where the documents the
-        #: Python host holds are now (:meth:`~.hosted.HostedSession.sync_held`).
-        self._before = before or (lambda: None)
         self._lock = threading.Lock()
         #: By id: the serial of the keeping and its values, as Python has them.
         self._values: dict[str, tuple[int, Dataset]] = {}
@@ -252,7 +248,6 @@ class HostDatasets:
         """The dataset ``id`` (no ``d:``) as the store keeps it now; ``None`` for none."""
         with self._lock:
             have = self._values.get(id)
-        self._before()
         found = self.rust.dataset(id, have[0] if have is not None else None)
         with self._lock:
             if found is None:
@@ -273,7 +268,6 @@ class HostDatasets:
     def state(self, id: str, serial: int) -> tuple[bool, bool, int | None] | None:
         """Whether the dataset ``id``'s keeping ``serial`` is stale and closed now, and its
         source's version now; ``None`` once another keeping has its id."""
-        self._before()
         found = self.rust.dataset(id, serial)
         if found is None or found[0] != serial:
             return None

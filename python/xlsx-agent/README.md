@@ -1,21 +1,31 @@
 # xlsx-agent
 
-Workbooks (`.xlsx`) as a source an agent can describe, query and derive from without doing
-arithmetic itself, every derived value traceable to its cells, and edit losslessly. The
-third library beside [pptx-agent](../pptx-agent) and [docx-agent](../docx-agent), on
-[ooxml-edit](../ooxml-edit) and [ooxml-common](../ooxml-common).
+Excel (`.xlsx`) workbooks for a model: it describes, reads, queries and derives from a workbook,
+and edits it, through tool calls, every derived value traceable to its cells. The third library
+beside [pptx-agent](../pptx-agent) and [docx-agent](../docx-agent).
 
-## What it does
+The workbook is held by the Rust core, reached through [ooxml-edit](../ooxml-edit)'s `Toolbox`: it
+opens, holds, undoes and saves the workbook, and runs every call of a workbook tool. xlsx-agent is
+the workbook tool layer on it (`xlsx_agent.tools`): the tools' definitions, the format and the
+application's configuration of it. There is no Python workbook API; everything goes through the
+tools. What changed in each version: [CHANGELOG.md](CHANGELOG.md).
 
-A workbook is opened, catalogued, read, queried, profiled and searched by address. Figures
-are derived here, each with its source cells, and kept as datasets (`d:<id>`) that Word
-and PowerPoint documents can place. Two workbooks are compared by key, a workbook is
-checked against a declared schema, and cells are written with undo and a checked save. The
-application declares its own tables from its configuration. What changed in each version:
-[CHANGELOG.md](CHANGELOG.md).
-
-- The Python API: [docs/api-tour.md](docs/api-tour.md).
 - The tools, for Claude and OpenAI: [src/xlsx_agent/tools/README.md](src/xlsx_agent/tools/README.md).
+- What the tools serve for workbooks: [SUPPORTED.md](src/xlsx_agent/tools/SUPPORTED.md).
+
+## Example
+
+```python
+from ooxml_edit.tools import Toolbox
+from xlsx_agent.tools import FORMAT, GROUPS, TOOLS
+
+with Toolbox(TOOLS, formats=[FORMAT], groups=GROUPS) as toolbox:
+    session = toolbox.session()
+    d1 = session.open(workbook_bytes, name="inventory.xlsx")
+    tools = toolbox.definitions("anthropic")             # what the model is sent
+    result = toolbox.dispatch(session, "describe", {"doc": d1})
+    saved = session.save(d1).data                        # the workbook's bytes
+```
 
 ## Addresses
 
@@ -33,15 +43,13 @@ find result, a range, a tool's output) is in one canonical form, written by one 
   columns `A:C`, rows `2:5`, a whole sheet `Sales!`;
 - `t:`, `d:` and `$` addresses as in [ROADMAP.md](ROADMAP.md), "Addresses".
 
-`canonical_address(text)` turns any spelling an address may be given in (`sales!$b$4`,
-`'Sales'!B4:B4`) into that form; with `sheets=[s.name for s in wb.sheets]` a sheet's
-name is spelled as the workbook spells it, matched case aside. Compare addresses through
-it, never by copying the rules. The quoting is measured (Excel for Mac 16.106 on macOS,
+The Rust core reads any spelling an address may be given in (`sales!$b$4`, `'Sales'!B4:B4`)
+and writes it in that form (`ooxml-sheets`' `canonical_address`), a sheet's name spelled as the
+workbook spells it, matched case aside. The quoting is measured (Excel for Mac 16.106 on macOS,
 2026-10-27, 253 made-up sheet names): bare where Excel's saved formulas write a name bare,
 quoted where Excel quotes it; Excel read every one of those names quoted, so a name is
 also quoted where Excel is irregular (it writes some non-ASCII symbols bare and quotes
-others, so every symbol is quoted). The full rules: the docstring of
-`src/xlsx_agent/address.py`.
+others, so every symbol is quoted). The full rules: `crates/ooxml-sheets/src/address`.
 
 ## Install
 
@@ -52,7 +60,3 @@ See [Installing](../../README.md#installing) in the repository README. From a ch
 `ruff check .` (a few bug-finding rules, no formatting) and `mypy` (the package, not
 strict); both are configured in `pyproject.toml`. The package ships `py.typed`, so its
 annotations are its types for a checker in the code that imports it.
-
-
-The online check of the tool definitions calls Claude and runs only when asked:
-`ANTHROPIC_API_KEY=... python -m pytest -m provider tests/test_tools_online.py`.
