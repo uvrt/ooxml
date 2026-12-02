@@ -1,7 +1,8 @@
 //! Owns: a deck's parts read into the model the inheritance resolver walks
 //! (`ooxml-slides-layout`): a slide master ([`MasterPart`]: its colour map and text
 //! styles), a layout ([`LayoutPart`]), a slide ([`SlidePart`]: its colour map override and
-//! `showMasterSp`) and a notes slide ([`NotesPart`]), each with its common data
+//! `showMasterSp`), a notes slide ([`NotesPart`]) and the notes master (a [`MasterPart`] whose
+//! text style is its `p:notesStyle`), each with its common data
 //! ([`Sheet`]: name, background, shape tree), read as pptx2svg 0.3.10 reads them
 //! (`parse/parts.py`). Shape trees, fills, list styles, colour maps and themes are read
 //! through `ooxml-drawingml`'s readers.
@@ -51,6 +52,8 @@ pub struct TextStyles {
     pub body: Option<ListStyle>,
     /// `p:otherStyle`.
     pub other: Option<ListStyle>,
+    /// A notes master's `p:notesStyle` (a slide master has none).
+    pub notes: Option<ListStyle>,
 }
 
 /// A slide master's part.
@@ -175,6 +178,19 @@ pub(crate) fn master(root: &Element) -> MasterPart {
             title: style("titleStyle"),
             body: style("bodyStyle"),
             other: style("otherStyle"),
+            notes: None,
+        },
+    }
+}
+
+/// `p:notesMaster` read, as a master: its shapes, colour map and `p:notesStyle`.
+pub(crate) fn notes_master(root: &Element) -> MasterPart {
+    MasterPart {
+        sheet: sheet(root),
+        colour_map: theme::colour_map(child(root, "clrMap")),
+        text_styles: TextStyles {
+            notes: text::list_style(child(root, "notesStyle")),
+            ..TextStyles::default()
         },
     }
 }
