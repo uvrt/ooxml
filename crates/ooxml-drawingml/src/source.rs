@@ -7,6 +7,7 @@
 //! Must not: resolve a colour (`crate::resolve`) or read XML (`crate::read`).
 
 use ooxml_colour::SourceColour;
+use std::borrow::Cow;
 
 /// A rectangle's alignment (`ST_RectAlignment`): `tl`, `t`, `tr`, `l`, `ctr`, `r`, `bl`, `b`, `br`.
 pub type Alignment = String;
@@ -104,10 +105,56 @@ pub struct ImageFill {
 pub struct PatternFill {
     /// The preset (`ltDnDiag` where unstated).
     pub preset: String,
-    /// The foreground colour.
-    pub foreground: SourceColour,
-    /// The background colour.
-    pub background: SourceColour,
+    /// The foreground colour, where stated.
+    pub foreground: Option<SourceColour>,
+    /// The background colour, where stated.
+    pub background: Option<SourceColour>,
+}
+
+/// What an application makes of a pattern fill that states no foreground or no background
+/// colour.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UnstatedPatternColours {
+    /// The missing colour is black (foreground) or white (background): PowerPoint, measured
+    /// (crates/ooxml-oracle/powerpoint/observations/resolver-gaps-fills.json: a `pct5`
+    /// `a:pattFill` with no colours is fore 0,0,0 and back 255,255,255 in its object model,
+    /// black dots on white on screen; decision pattern-default-colours-2026-12-02).
+    BlackOnWhite,
+    /// The pattern is no fill stated: the shape's style fill applies (Word, as ooxml-common
+    /// 0.3.10 reads it; unmeasured).
+    NotStated,
+}
+
+impl Fill {
+    /// This stated fill as an application takes it (`unstated`): itself, a pattern's missing
+    /// colours given, or `None` where the application takes no fill as stated.
+    pub fn as_stated(&self, unstated: UnstatedPatternColours) -> Option<Cow<'_, Fill>> {
+        let Fill::Pattern(pattern) = self else {
+            return Some(Cow::Borrowed(self));
+        };
+        if pattern.foreground.is_some() && pattern.background.is_some() {
+            return Some(Cow::Borrowed(self));
+        }
+        match unstated {
+            UnstatedPatternColours::NotStated => None,
+            UnstatedPatternColours::BlackOnWhite => {
+                let given = |stated: &Option<SourceColour>, hex: &str| {
+                    stated.clone().or_else(|| {
+                        Some(SourceColour::Srgb {
+                            hex: hex.into(),
+                            transforms: Vec::new(),
+                            linear: None,
+                        })
+                    })
+                };
+                Some(Cow::Owned(Fill::Pattern(PatternFill {
+                    preset: pattern.preset.clone(),
+                    foreground: given(&pattern.foreground, "000000"),
+                    background: given(&pattern.background, "FFFFFF"),
+                })))
+            }
+        }
+    }
 }
 
 /// An arrowhead (`a:headEnd`, `a:tailEnd`).

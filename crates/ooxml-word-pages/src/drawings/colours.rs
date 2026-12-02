@@ -169,8 +169,9 @@ impl WordColours<'_> {
                 })
             }
             source::Fill::Pattern(p) => {
-                let foreground = self.resolve(&p.foreground, ph_colour, said);
-                let background = self.resolve(&p.background, ph_colour, said);
+                // Taken as Word takes it before here (shapes::word_stated): both stated.
+                let foreground = self.resolve(p.foreground.as_ref()?, ph_colour, said);
+                let background = self.resolve(p.background.as_ref()?, ph_colour, said);
                 Some(Fill::Pattern {
                     preset: p.preset.clone(),
                     foreground: foreground?,
