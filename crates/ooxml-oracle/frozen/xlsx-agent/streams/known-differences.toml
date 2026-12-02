@@ -19,6 +19,6 @@ cause = "Phase 3 D1 (ooxml-host, decision D4): a document named in an argument o
 rule = 1
 tool = "xlsx_read"
 stream = "tests/test_read_tools"
-case = "test_read_tools::test_read_errors_use_the_tool_error_mapping?dataset?#*"
+case = "test_read_tools::test_read_errors_use_the_tool_error_mapping[dataset]#1"
 fields = ["result.doc", "result.version"]
 cause = "Phase 3 D1 (ooxml-host, decision D4): a dataset a call names is checked before its document is read, so its refusal names no document or version, as Word's calls' do"

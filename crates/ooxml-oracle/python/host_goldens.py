@@ -82,7 +82,8 @@ summary.  The replay (:func:`replay_case`, ``tests/test_host_goldens.py``) then 
 0 differences on every runner.
 
 **Known differences** (``host/known-differences.toml``, :func:`known_entries`): an entry
-admits a difference in some fields of some calls -- ``stream`` and ``case`` globs, optionally
+admits a difference in some fields of some calls -- a ``stream`` glob, a ``case`` (exact) or a
+``case_glob`` (``*`` and ``?``), optionally
 ``tool``, ``at`` and ``arguments`` (a subset), and ``fields`` (the paths that may differ, e.g.
 ``result.warnings``) -- and must give its ``rule`` (the tool design rule that makes the new
 answer right: rule 1 only, decision D4) and its ``cause``.
@@ -1380,6 +1381,8 @@ def known_entries(path: Path = KNOWN) -> list[dict]:
                              f"decision is not one of {sorted(ALLOWED_DECISIONS)}: {entry}")
         if not entry.get("fields"):
             raise ValueError(f"a known difference that names no fields: {entry}")
+        if "case" in entry and "case_glob" in entry:
+            raise ValueError(f"a known difference with both case and case_glob: {entry}")
     return entries
 
 
@@ -1396,8 +1399,7 @@ def unlisted(stream: str, case: str, found: list[dict], entries: list[dict]) -> 
     for difference in found:
         paths = list(difference["paths"])
         for index, entry in enumerate(entries):
-            if not fnmatch.fnmatchcase(stream, entry.get("stream", "*")) or \
-                    not fnmatchcase_case(case, entry.get("case", "*")):
+            if not fnmatch.fnmatchcase(stream, entry.get("stream", "*")) or not case_matches(case, entry):
                 continue
             if "tool" in entry and entry["tool"] != difference.get("tool"):
                 continue
@@ -1426,8 +1428,17 @@ def _op_own(path: str) -> str:
     return f"result.{found.group(1)}" if found else path
 
 
-def fnmatchcase_case(case: str, pattern: str) -> bool:
-    return fnmatch.fnmatchcase(case, pattern)
+def case_matches(case: str, entry: dict) -> bool:
+    """Whether an entry names ``case``: its ``case`` exactly (a case id holds brackets, a
+    parametrised test's, which a glob would read as a set of characters), or its ``case_glob``
+    with ``*`` any run of characters and ``?`` any one, nothing else special (as the Rust
+    replayer's ``glob``); any case when it gives neither."""
+    if "case" in entry:
+        return case == entry["case"]
+    if "case_glob" in entry:
+        return re.fullmatch("".join(".*" if c == "*" else "." if c == "?" else re.escape(c)
+                                    for c in entry["case_glob"]), case, re.S) is not None
+    return True
 
 
 # -- recording -------------------------------------------------------------------------------
