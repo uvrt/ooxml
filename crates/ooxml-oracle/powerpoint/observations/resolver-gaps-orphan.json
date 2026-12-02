@@ -1,0 +1,29 @@
+{
+ "_about": "orphan: (1) the orphan subTitle (idx 4294967295) and a body placeholder; the master body placeholder's level 1 red, its bodyStyle tx1. 'answered': each slide 1 shape's fill (visible, type, fore and back colour as 0-255 RGB, pattern) and its first run's font colour and text fill type, as PowerPoint's object model gives them; 'screen': the name, in the oracle's folder, of the window captured at 100 % in normal view. Regenerate with crates/ooxml-oracle/powerpoint/probes/resolver_gaps_probe.py.",
+ "powerpoint": "16.106",
+ "date": "2026-12-02",
+ "answered": [
+  {
+   "name": "orphan subTitle",
+   "fill_visible": "false",
+   "fill_type": "fill unset",
+   "fill_fore": "255,255,255",
+   "fill_back": "255,255,255",
+   "pattern": "pattern unset",
+   "font_color": "255,0,0",
+   "text_fill_type": "fill solid"
+  },
+  {
+   "name": "body idx 1",
+   "fill_visible": "false",
+   "fill_type": "fill unset",
+   "fill_fore": "255,255,255",
+   "fill_back": "255,255,255",
+   "pattern": "pattern unset",
+   "font_color": "255,0,0",
+   "text_fill_type": "fill solid"
+  }
+ ],
+ "screen": "resolver-gaps-orphan-ad35b27aa8ed28bc-window.png",
+ "screen_read": "Both texts drawn red (FF0000), the orphan at its own frame: as the object model."
+}
