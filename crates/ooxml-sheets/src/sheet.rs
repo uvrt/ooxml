@@ -10,7 +10,7 @@
 //! Must not: write cells, or evaluate a formula (a formula's cell holds its cached value).
 
 use crate::items::{child, children, item_text, leading_text};
-use crate::read::sheet::{read_sheet, Flow, SheetItem};
+use crate::read::sheet::{read_sheet, Flow, RowForm, SheetItem};
 use crate::{Cell, SheetsError, Workbook};
 use ooxml_xml::view::{py_float, py_int, py_space};
 use ooxml_xml::Element;
@@ -46,7 +46,7 @@ pub struct Worksheet<'w> {
 impl<'w> Worksheet<'w> {
     pub(crate) fn new(workbook: &'w Workbook, part: String, name: &str, bytes: &[u8]) -> Result<Self, SheetsError> {
         let mut data = Vec::new();
-        let has_data = read_sheet(&part, bytes, workbook.xml_limits(), &mut |item| {
+        let has_data = read_sheet(&part, bytes, workbook.xml_limits(), RowForm::Tree, &mut |item| {
             if let SheetItem::Row(row) = item {
                 if crate::items::is(&row, "row") {
                     data.push(Arc::new(row));
