@@ -1084,8 +1084,11 @@ The user's answers to §14's questions (2026-11-16):
 14. **Where PowerPoint and pptx2svg 0.3.10 differ, the slides resolver follows PowerPoint (2026-12-02).** Measured
     through the PowerPoint oracle (`crates/ooxml-oracle/powerpoint/observations/`): a slide placeholder inherits from
     the first layout placeholder of its idx (`placeholder-first-idx-2026-12-02`), and a line that states no width is
-    0.75 pt (`line-default-width-2026-12-02`). Each difference from 0.3.10's frozen model is a known difference
-    naming its decision and observation.
+    0.75 pt (`line-default-width-2026-12-02`); a slide placeholder no layout placeholder matches takes its text
+    styles, not its frame, from the master placeholder of its type (`orphan-placeholder-text-2026-12-02`), and a
+    placeholder that states no `p:style` takes the one along its chain (`placeholder-style-inherited-2026-12-02`,
+    both `resolver-gaps-*.json`). Each difference from 0.3.10's frozen model is a known difference naming its
+    decision and observation.
 15. **Slide text follows PowerPoint where it differs from 0.3.10 (2026-12-02).** Measured the same way
     (`text-*.json`) and held as layout rules (`DrawingRules`), so Word's rules keep 0.3.10's: columns stand
     `spcCol` apart (`columns-spacing-2026-12-02`); a body that overflows its columns is shared out by lines,
