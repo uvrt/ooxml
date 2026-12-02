@@ -410,13 +410,42 @@ def same_number(a, b) -> bool:
     return float(a) == float(b)
 
 
+#: Where the Rust side follows a measured application and ooxml-common does not: each
+#: ``(decision, test(python, rust, path))``.  A difference one admits is counted as known.
+KNOWN = (
+    # A pattern fill missing a colour: kept in the model with the colour null (ooxml-common
+    # drops it), and drawn black on white under PowerPoint's rules (resolver-gaps-fills.json);
+    # Word's stays no fill, as ooxml-common.
+    ("pattern-default-colours-2026-12-02",
+     lambda a, b, path: a is None and isinstance(b, dict) and b.get("@") == "SourcePatternFill"
+     and (b.get("foreground_color") is None or b.get("background_color") is None)),
+    ("pattern-default-colours-2026-12-02",
+     lambda a, b, path: a is None and path.endswith(".resolved.powerpoint.fill") and isinstance(b, dict)
+     and b.get("@") == "PatternFill"
+     and ((b.get("foreground_color") or {}).get("hex") == "#000000"
+          or (b.get("background_color") or {}).get("hex") == "#ffffff")),
+)
+#: The known differences met, by decision.
+KNOWN_MET: dict[str, int] = {}
+
+
+def known(a, b, path: str) -> bool:
+    """Whether a difference is one of :data:`KNOWN` (counted in :data:`KNOWN_MET`)."""
+    for decision, test in KNOWN:
+        if test(a, b, path):
+            KNOWN_MET[decision] = KNOWN_MET.get(decision, 0) + 1
+            return True
+    return False
+
+
 def diff(a, b, path: str, out: list) -> None:
     if isinstance(a, (int, float)) and isinstance(b, (int, float)) and not (isinstance(a, bool) or isinstance(b, bool)):
         if not same_number(a, b):
             out.append(f"{path}: python {a!r} rust {b!r}")
         return
     if type(a) is not type(b):
-        out.append(f"{path}: python {json.dumps(a)[:200]} rust {json.dumps(b)[:200]}")
+        if not known(a, b, path):
+            out.append(f"{path}: python {json.dumps(a)[:200]} rust {json.dumps(b)[:200]}")
         return
     if isinstance(a, dict):
         for key in sorted(set(a) | set(b)):
@@ -479,7 +508,8 @@ def main() -> int:
         for line in out[:40]:
             print(f"  {line}")
         print(f"{path}: {len(out)} difference(s)")
-    print(f"{len(files)} file(s), {total} difference(s)")
+    print(f"{len(files)} file(s), {total} difference(s)"
+          + "".join(f"; {count} known ({decision})" for decision, count in sorted(KNOWN_MET.items())))
     if args.json:
         Path(args.json).write_text(json.dumps(summary, indent=1) + "\n", encoding="utf-8")
     return 1 if total else 0

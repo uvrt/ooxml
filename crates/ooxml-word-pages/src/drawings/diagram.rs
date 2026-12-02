@@ -327,7 +327,12 @@ impl Reading<'_, '_> {
         let font_ref = self.fonts.next().flatten();
         let style = s.style.as_ref();
         let colours = self.job.colours;
-        let fill = match &s.fill {
+        // As Word takes a stated fill (shapes::word_stated).
+        let stated = s
+            .fill
+            .as_ref()
+            .and_then(|f| f.as_stated(ooxml_render::WORD.unstated_pattern_colours));
+        let fill = match stated.as_deref() {
             Some(f) => colours.fill(f, None, None, self.said),
             None => colours.style_fill(style.and_then(|st| st.fill.as_ref()), self.said),
         };

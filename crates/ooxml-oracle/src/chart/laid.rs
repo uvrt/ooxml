@@ -74,8 +74,8 @@ impl Resolve for Golden {
             }
             source::Fill::Pattern(p) => Some(Fill::Pattern {
                 preset: p.preset.clone(),
-                foreground: self.colour(&p.foreground)?,
-                background: self.colour(&p.background)?,
+                foreground: self.colour(p.foreground.as_ref()?)?,
+                background: self.colour(p.background.as_ref()?)?,
             }),
             _ => None,
         }

@@ -167,8 +167,8 @@ pub fn fill(f: &Fill) -> J {
             "SourcePatternFill",
             vec![
                 ("preset", json!(p.preset)),
-                ("foreground_color", colour(&p.foreground)),
-                ("background_color", colour(&p.background)),
+                ("foreground_color", opt(p.foreground.as_ref(), colour)),
+                ("background_color", opt(p.background.as_ref(), colour)),
                 ("kind", json!("pattern")),
             ],
         ),
