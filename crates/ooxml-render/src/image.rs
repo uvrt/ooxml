@@ -72,6 +72,12 @@ fn le32(data: &[u8], at: usize) -> Option<i32> {
     Some(i32::from_le_bytes(data.get(at..at + 4)?.try_into().ok()?))
 }
 
+/// A picture's width and height in pixels from its header (PNG, JPEG, GIF, BMP), or `None`
+/// for a format not read here.
+pub fn image_pixel_size(data: &[u8]) -> Option<(u32, u32)> {
+    pixels_and_density(data).map(|(w, h, _, _)| (w, h))
+}
+
 /// A picture's size in points, or `None` for a format not read here.
 pub fn natural_size_pt(data: &[u8]) -> Option<(f64, f64)> {
     let (w, h, dx, dy) = pixels_and_density(data)?;

@@ -13,10 +13,8 @@ use crate::geometry::{render_geometry, TextGeometry};
 use crate::rules::CustomPathStrokes;
 use crate::text::{render_text_body, sp_autofit_height};
 use crate::units::emu_to_px;
-use ooxml_drawingml::drawable::{
-    CellBorders, Connector, Geometry, Image, Outline, Paragraph, RunProperties, Shape, Table, TextBody, TextRun,
-    Transform,
-};
+use ooxml_drawingml::drawable::{CellBorders, Connector, Geometry, Image, Outline, Shape, Table, TextBody, Transform};
+use ooxml_drawingml::layout::table::row_heights;
 use ooxml_drawingml::layout::Autofit;
 use ooxml_scene::markup::{Attr, Element, Op, Sep, Tag, Value};
 
@@ -344,52 +342,6 @@ pub fn render_image(image: &Image, painter: &mut Painter<'_>) -> Element {
     g.holding(inner)
 }
 
-/// A zero-width run at a paragraph's end size: what an empty cell's line is measured with.
-const EMPTY_LINE: &str = "\u{200b}";
-
-fn with_empty_lines(body: &TextBody) -> std::borrow::Cow<'_, TextBody> {
-    if body.paragraphs.iter().flat_map(|p| &p.runs).any(|r| !r.text.is_empty()) {
-        return std::borrow::Cow::Borrowed(body);
-    }
-    let mut out = body.clone();
-    out.paragraphs = body
-        .paragraphs
-        .iter()
-        .map(|p| Paragraph {
-            runs: vec![TextRun {
-                text: EMPTY_LINE.into(),
-                properties: p.end_properties.clone().unwrap_or_else(RunProperties::default),
-            }],
-            ..p.clone()
-        })
-        .collect();
-    std::borrow::Cow::Owned(out)
-}
-
-fn row_heights(table: &Table, painter: &Painter<'_>) -> Vec<f64> {
-    let mut heights: Vec<f64> = table.rows.iter().map(|r| r.height).collect();
-    for (r, row) in table.rows.iter().enumerate() {
-        for (c, cell) in row.cells.iter().enumerate() {
-            let Some(body) = &cell.text else { continue };
-            if cell.h_merge || cell.v_merge || cell.row_span > 1 || c >= table.columns.len() {
-                continue;
-            }
-            let width = table.columns.get(c).copied().unwrap_or(0.0) * cell.grid_span.max(1) as f64;
-            let frame = Transform {
-                extent_width: width,
-                extent_height: heights.get(r).copied().unwrap_or(0.0),
-                ..Transform::default()
-            };
-            if let Some(required) = sp_autofit_height(&with_empty_lines(body), &frame, painter, None, 0.0) {
-                if let Some(slot) = heights.get_mut(r) {
-                    *slot = required;
-                }
-            }
-        }
-    }
-    heights
-}
-
 fn borders(b: &CellBorders, cell: (f64, f64, f64, f64), painter: &mut Painter<'_>) -> Vec<Element> {
     let (x, y, w, h) = cell;
     let edges = [
@@ -429,7 +381,7 @@ pub fn render_table(table: &Table, painter: &mut Painter<'_>) -> Element {
     let filter = render_effects(table.effects.as_ref(), painter, None);
     let mut g = placed(&table.transform, filter);
     let columns = offsets(table.columns.iter().copied());
-    let heights = row_heights(table, painter);
+    let heights = row_heights(table, painter.measurer, painter.group_scale);
     let rows = offsets(heights.iter().copied());
     let last = |v: &[f64]| v.last().copied().unwrap_or(0.0);
     if let Some(background) = &table.background {

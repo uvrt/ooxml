@@ -12,7 +12,7 @@ use super::{decode_char_refs, int_of, is_true, non_empty, or, or_str, owned, NS_
 use crate::layout::bullet::AUTO_NUMBER_SCHEMES;
 use crate::text::{
     Autofit, BodyProperties, Bullet, ListStyle, Paragraph, ParagraphProperties, RunProperties, Spacing, TabStop,
-    TextBody, TextRun,
+    TextBody, TextFill, TextRun,
 };
 use ooxml_colour::SourceColour;
 use ooxml_schema::a;
@@ -224,6 +224,7 @@ pub fn run_properties(r: Option<a::RunProperties<'_>>) -> Option<RunProperties> 
         east_asian: face(r.east_asian()),
         complex_script: face(r.complex_script()),
         colour: colour(r.fill().map(a::SolidFill::element)).or_else(|| linked.then(|| SourceColour::scheme("hlink"))),
+        other_fill: other_fill(r.element()),
         highlight: colour(r.highlight().map(a::Any::element)),
         outline_width: line.and_then(a::Ln::width),
         outline_colour: line.and_then(|l| colour(a::Fills::new(l.element()).solid().map(a::SolidFill::element))),
@@ -233,6 +234,22 @@ pub fn run_properties(r: Option<a::RunProperties<'_>>) -> Option<RunProperties> 
         alt_lang: non_empty(r.alt_lang()),
     };
     (properties != RunProperties::default()).then_some(properties)
+}
+
+/// The fill `rpr` states, where it is not a solid one.
+fn other_fill(rpr: &Element) -> Option<TextFill> {
+    let fills = a::Fills::new(rpr);
+    if fills.solid().is_some() {
+        return None;
+    }
+    [
+        (fills.none().is_some(), TextFill::None),
+        (fills.gradient().is_some(), TextFill::Gradient),
+        (fills.blip().is_some(), TextFill::Picture),
+        (fills.pattern().is_some(), TextFill::Pattern),
+    ]
+    .into_iter()
+    .find_map(|(stated, fill)| stated.then_some(fill))
 }
 
 /// A paragraph's (`a:p`) plain text as ooxml-edit reads it: its runs' and fields' `a:t`, a

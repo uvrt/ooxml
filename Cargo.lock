@@ -884,6 +884,9 @@ name = "ooxml-tools-slides"
 version = "0.1.0"
 dependencies = [
  "ooxml-base",
+ "ooxml-chart",
+ "ooxml-drawingml",
+ "ooxml-markdown",
  "ooxml-opc",
  "ooxml-slides",
  "ooxml-slides-layout",
