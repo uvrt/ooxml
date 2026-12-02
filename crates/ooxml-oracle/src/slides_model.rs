@@ -381,7 +381,7 @@ fn element(e: &Element, out: &mut Map<String, J>) {
             }
             "group".to_owned()
         }
-        Kind::Table => "table".to_owned(),
+        Kind::Table(_) => "table".to_owned(),
         Kind::Frame(what) => format!("frame:{what}"),
     };
     fields.insert("kind".into(), json!(kind));

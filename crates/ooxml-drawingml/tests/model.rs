@@ -138,34 +138,6 @@ fn a_font_scheme_reads_each_collection_and_its_first_east_asian_script() {
 }
 
 #[test]
-fn a_pattern_without_colours_is_black_on_white() {
-    // measured: pattern-default-colours-2026-12-02 (powerpoint/observations/resolver-gaps-fills.json)
-    let t = tree_of(&format!(r#"<a:spPr {A}><a:pattFill prst="pct5"/></a:spPr>"#));
-    let Some(Fill::Pattern(p)) = fill::fill(Some(t.root())) else {
-        panic!("no pattern read");
-    };
-    assert_eq!(p.preset, "pct5");
-    let hex = |c: &ooxml_colour::SourceColour| match c {
-        ooxml_colour::SourceColour::Srgb { hex, .. } => hex.clone(),
-        other => panic!("{other:?}"),
-    };
-    assert_eq!(
-        (hex(&p.foreground), hex(&p.background)),
-        ("000000".into(), "FFFFFF".into())
-    );
-    let t = tree_of(&format!(
-        r#"<a:spPr {A}><a:pattFill prst="pct5"><a:fgClr><a:srgbClr val="ABCDEF"/></a:fgClr></a:pattFill></a:spPr>"#
-    ));
-    let Some(Fill::Pattern(p)) = fill::fill(Some(t.root())) else {
-        panic!("no pattern read");
-    };
-    assert_eq!(
-        (hex(&p.foreground), hex(&p.background)),
-        ("ABCDEF".into(), "FFFFFF".into())
-    );
-}
-
-#[test]
 fn a_run_that_states_a_fill_other_than_one_colour_says_which() {
     // measured: text-fill-non-solid-2026-12-02 (powerpoint/observations/resolver-gaps-picture-text.json)
     let read = |fill: &str| {

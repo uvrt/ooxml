@@ -295,7 +295,9 @@ impl Deck {
     /// # Errors
     /// As [`Deck::master`].
     pub fn notes_master(&self, part: &str) -> Result<Option<Arc<MasterPart>>, SlidesError> {
-        self.of_kind(part, PartKind::NotesMaster, |p| self.models.notes_master(&self.package, p))
+        self.of_kind(part, PartKind::NotesMaster, |p| {
+            self.models.notes_master(&self.package, p)
+        })
     }
 
     /// The model of the deck's layout `part`.
