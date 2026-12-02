@@ -10,6 +10,7 @@
 
 use crate::catalogue::{lookup, Catalogue, FaceLoc, Folder, EPOCH_KEY};
 use crate::embedded::{embed_style, embedded_face, EmbeddedPart};
+use crate::lookup::{FaceSource, WORD_LOOKUP};
 use crate::recorded::{recorded_face, RecordedFace};
 use crate::sfnt::{Decorations, Face, FaceMetrics};
 use crate::store::FontStore;
@@ -281,32 +282,39 @@ impl WordFonts {
         if family.is_empty() {
             return missing;
         }
-        if let Some(at) = self.catalogue.lookup(family, bold, italic) {
-            return self.installed(at, Grade::Installed);
-        }
-        if let Some(face) = lookup(&self.embedded, family, bold, italic) {
-            return Resolution {
+        WORD_LOOKUP
+            .iter()
+            .find_map(|source| self.in_source(*source, family, bold, italic))
+            .unwrap_or(missing)
+    }
+
+    /// `family`'s face from one source of Word's order.
+    fn in_source(&self, source: FaceSource, family: &str, bold: bool, italic: bool) -> Option<Resolution> {
+        match source {
+            FaceSource::Installed => {
+                let at = self.catalogue.lookup(family, bold, italic)?;
+                Some(self.installed(at, Grade::Installed))
+            }
+            FaceSource::Embedded(_) => lookup(&self.embedded, family, bold, italic).map(|face| Resolution {
                 face: Some(LayoutFace::Sfnt(face)),
                 grade: Grade::Embedded,
-            };
-        }
-        if let Some((at, substitution)) = self.named(family, bold, italic) {
-            return self.installed(at, Grade::Substituted(substitution));
-        }
-        if self.options.recorded_faces {
-            if let Some(face) = recorded_face(family) {
-                return Resolution {
+            }),
+            FaceSource::Substitutes => {
+                let (at, substitution) = self.named(family, bold, italic)?;
+                Some(self.installed(at, Grade::Substituted(substitution)))
+            }
+            FaceSource::RecordedSymbols if self.options.recorded_faces => {
+                recorded_face(family).map(|face| Resolution {
                     face: Some(LayoutFace::Recorded(face)),
                     grade: Grade::Recorded,
-                };
+                })
             }
-        }
-        if self.options.fallbacks {
-            if let Some((at, substitution)) = self.default(family, bold, italic) {
-                return self.installed(at, Grade::Substituted(substitution));
+            FaceSource::Fallbacks if self.options.fallbacks => {
+                let (at, substitution) = self.default(family, bold, italic)?;
+                Some(self.installed(at, Grade::Substituted(substitution)))
             }
+            _ => None,
         }
-        missing
     }
 
     /// The first installed face of the chain of substitutes named for `family`.

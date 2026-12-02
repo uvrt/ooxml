@@ -1,0 +1,139 @@
+{
+ "_about": "font-embedded-vs-installed: whether PowerPoint draws a family a deck embeds from the deck or from the copy installed on the host. The deck is real-basic-theme.pptx (crates/ooxml-oracle/frozen/pptx2svg/decks/vrt), which embeds Lato 1.104 (a 272-glyph subset); Office's cloud font cache holds Lato 2.015, whose advances differ. Three variants: 'embed-older' the deck's own Lato 1.104; 'embed-newer' the same face claiming version 9.000 (head.fontRevision, name 5); 'embed-absent' the same face renamed Latoprobe, a family nothing installs. 'answered': per case and cut, the PostScript face the PDF export draws with and the largest glyph-position error, in pt, of each candidate face over the 19 measured glyphs. The installed Lato 2.015 matches in both Lato cases (0.12/0.087 pt against 0.552/0.952 for the embedded copy), even when the embedded copy claims the newer version; the renamed face is drawn from the deck (0.188/0.195 pt). So a family the host has installed is taken from the host, not from the deck: ooxml-fonts' POWERPOINT_LOOKUP, EmbeddedWhen::NotOnHost. Measured with pptx2svg's tools/make_font_resolution_probe.py and read_font_resolution_probe.py (python/pptx2svg/tools); imported here from python/pptx2svg/tests/fixtures/font-resolution-probe.json, which did not record the PowerPoint version or date.",
+ "decision": "embedded-not-on-host-2026-12-02",
+ "powerpoint": null,
+ "date": null,
+ "source": "python/pptx2svg/tests/fixtures/font-resolution-probe.json (embed-older, embed-newer, embed-absent)",
+ "answered": {
+  "embed-older": {
+   "Lato:regular": {
+    "drawn": {
+     "other": [
+      "Lato-Regular"
+     ]
+    },
+    "glyphs": 19,
+    "max_error_pt": {
+     "cloud Version 2.015;": 0.12,
+     "embedded Version 1.104;": 0.552
+    }
+   },
+   "Lato:bold": {
+    "drawn": {
+     "other": [
+      "Lato-Bold"
+     ]
+    },
+    "glyphs": 19,
+    "max_error_pt": {
+     "cloud Version 2.015;": 0.087,
+     "embedded Version 1.104;": 0.952
+    }
+   },
+   "Lato:bullet": {
+    "drawn": {
+     "other": [
+      "Lato-Regular",
+      "ArialMT"
+     ]
+    }
+   },
+   "Lato:kana": {
+    "drawn": {
+     "east-asian": [
+      "MS-Gothic"
+     ],
+     "other": [
+      "Lato-Regular"
+     ]
+    }
+   }
+  },
+  "embed-newer": {
+   "Lato:regular": {
+    "drawn": {
+     "other": [
+      "Lato-Regular"
+     ]
+    },
+    "glyphs": 19,
+    "max_error_pt": {
+     "cloud Version 2.015;": 0.12,
+     "embedded Version 9.000": 0.552
+    }
+   },
+   "Lato:bold": {
+    "drawn": {
+     "other": [
+      "Lato-Bold"
+     ]
+    },
+    "glyphs": 19,
+    "max_error_pt": {
+     "cloud Version 2.015;": 0.087,
+     "embedded Version 9.000": 0.952
+    }
+   },
+   "Lato:bullet": {
+    "drawn": {
+     "other": [
+      "Lato-Regular",
+      "ArialMT"
+     ]
+    }
+   },
+   "Lato:kana": {
+    "drawn": {
+     "east-asian": [
+      "MS-Gothic"
+     ],
+     "other": [
+      "Lato-Regular"
+     ]
+    }
+   }
+  },
+  "embed-absent": {
+   "Latoprobe:regular": {
+    "drawn": {
+     "other": [
+      "1"
+     ]
+    },
+    "glyphs": 19,
+    "max_error_pt": {
+     "embedded Version 1.104;": 0.188
+    }
+   },
+   "Latoprobe:bold": {
+    "drawn": {
+     "other": [
+      "2"
+     ]
+    },
+    "glyphs": 19,
+    "max_error_pt": {
+     "embedded Version 1.104;": 0.195
+    }
+   },
+   "Latoprobe:bullet": {
+    "drawn": {
+     "other": [
+      "1",
+      "ArialMT"
+     ]
+    }
+   },
+   "Latoprobe:kana": {
+    "drawn": {
+     "east-asian": [
+      "MS-Gothic"
+     ],
+     "other": [
+      "1"
+     ]
+    }
+   }
+  }
+ }
+}

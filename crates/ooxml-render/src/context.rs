@@ -100,5 +100,5 @@ impl<'m> Painter<'m> {
 
 /// The measure a pass under `rules` uses when its caller brings none.
 pub fn table_measurer(rules: &DrawingRules) -> TableMeasurer {
-    TableMeasurer { kerning: rules.kerning }
+    TableMeasurer::new(rules.kerning)
 }
