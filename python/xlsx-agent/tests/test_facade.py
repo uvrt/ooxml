@@ -7,7 +7,7 @@
 - The application's configuration is checked for its form by the host; a workbook it would
   apply to is refused as not supported until its port.
 - A toolbox of workbooks and documents holds both on the host; a Word call that names a
-  workbook's table is refused as not supported until X1.
+  workbook's table reads its saved values (X1).
 """
 
 from __future__ import annotations

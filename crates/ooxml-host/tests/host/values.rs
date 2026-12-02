@@ -150,10 +150,10 @@ fn the_applications_images_and_outputs_are_the_sessions() {
 }
 
 mod waiting_workbook {
-    //! A source in a workbook that waits for its port (X1) refuses the call that names it
-    //! not supported -- its rows, a reference to one of its values, a check of numbers that
-    //! would read its tables -- never answered without it
-    //! (workbook-sources-wait-for-x1-2026-12-02).
+    //! A source its format does not serve yet (a workbook's defined name or region until E2,
+    //! workbook-regions-wait-for-e2-2026-12-02) refuses the call that names it not supported
+    //! -- its rows, a reference to one of its values, a check of numbers that would read its
+    //! tables -- never answered without it.
 
     use crate::toy::{call, session_with_a_waiting_workbook};
     use serde_json::json;

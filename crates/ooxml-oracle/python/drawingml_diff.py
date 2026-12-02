@@ -11,7 +11,7 @@ JSON form the Rust ``drawingml-model`` binary writes (``crates/ooxml-oracle/src/
 runs the binary on the same files, and compares the two field by field. Every difference
 is printed with its JSON path; the exit status is 1 when there is any.
 
-    python crates/ooxml-oracle/python/drawingml_diff.py --rust target/release/drawingml-model a.pptx b.docx
+    python crates/ooxml-oracle/python/drawingml_diff.py --rust "target/release/ooxml-oracle drawingml-model" a.pptx b.docx
     python crates/ooxml-oracle/python/drawingml_diff.py --rust ... --tree DIR    # every .pptx/.docx/.xlsx below DIR
     python crates/ooxml-oracle/python/drawingml_diff.py --rust ... --presets     # the preset table, guides evaluated
     python crates/ooxml-oracle/python/drawingml_diff.py --rust ... --swatches N  # N generated colour swatches
@@ -31,6 +31,7 @@ import json
 import math
 import posixpath
 import random
+import shlex
 import subprocess
 import sys
 import zipfile
@@ -463,7 +464,7 @@ def diff(a, b, path: str, out: list) -> None:
 
 
 def run_rust(binary: str, args: list[str], stdin: str | None = None) -> list:
-    done = subprocess.run([binary, *args], input=stdin, capture_output=True, text=True, check=False)
+    done = subprocess.run([*shlex.split(binary), *args], input=stdin, capture_output=True, text=True, check=False)
     if done.returncode != 0:
         raise SystemExit(f"{binary} failed: {done.stderr.strip()}")
     return [json.loads(line) for line in done.stdout.splitlines() if line.strip()]
@@ -471,7 +472,7 @@ def run_rust(binary: str, args: list[str], stdin: str | None = None) -> list:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("--rust", required=True, help="the drawingml-model binary")
+    parser.add_argument("--rust", required=True, help="the oracle command: the ooxml-oracle binary and drawingml-model, in one argument")
     parser.add_argument("--tree", action="append", default=[], help="every .pptx/.docx/.xlsx below this folder")
     parser.add_argument("--presets", action="store_true")
     parser.add_argument("--swatches", type=int, default=0)

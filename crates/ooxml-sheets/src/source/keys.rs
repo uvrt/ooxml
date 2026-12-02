@@ -1,0 +1,280 @@
+//! Owns: a table's keys, as xlsx-agent 0.1's `read/regions.py` finds and looks them up: a
+//! cell as a key ([`key_text`]: its text, or a whole number's digits), the columns that can
+//! be a table's key ([`KeyFinder`]: every data cell a key, none twice; of several, a column
+//! of dotted numbers alone where the others hold words), and one key column read once
+//! ([`KeyIndex`]: each row's key, the keys rows share, a key looked up with the rows like it
+//! when it is missing).
+//!
+//! Must not: read the cells: a caller hands each data row in.
+
+use super::error::SourceError;
+use super::region::{shape, Region};
+use crate::address::Row;
+use crate::cells::{CellData, TypedCell, ValueType};
+use ooxml_base::difflib::close::close_matches;
+use ooxml_base::pyfmt::repr_str;
+use ooxml_base::pystr::{casefold, is_decimal};
+use ooxml_xml::view::py_space;
+use std::collections::{HashMap, HashSet};
+
+/// The most keys [`KeyIndex::near`] compares a missing key with, beyond case and spaces.
+const NEAR_KEYS: usize = 50_000;
+/// The most rows a refusal lists by position.
+const LISTED: usize = 50;
+
+/// A cell as a key: its text, exactly, or a whole number's digits (`42` for 42 and 42.0);
+/// `None` for anything else (a blank, empty text, a fraction, a date, a time, a logical
+/// value, an error).
+#[must_use]
+pub fn key_text(cell: Option<&TypedCell>) -> Option<String> {
+    let cell = cell?;
+    match (cell.t, &cell.v) {
+        (ValueType::Text, CellData::Text(text)) if !text.is_empty() => Some(text.clone()),
+        (ValueType::Number, CellData::Integer(n)) => Some(n.to_string()),
+        (ValueType::Number, CellData::Float(f)) if f.is_finite() && f.fract() == 0.0 => Some(format!("{f:.0}")),
+        _ => None,
+    }
+}
+
+/// Up to nine decimal digits from `at`: where they end.
+fn digits(chars: &[char], at: usize) -> Option<usize> {
+    let run = chars.iter().skip(at).take_while(|c| is_decimal(**c)).count();
+    (1..=9).contains(&run).then_some(at + run)
+}
+
+/// Whether `key` is a dotted number -- digits in parts joined by dots, after at most a
+/// letter or two and a dot (`4.1`, `4.1.2`, `A.5.1`) -- or whole digits (`4`).
+#[must_use]
+pub fn is_dotted_key(key: &str) -> bool {
+    let chars: Vec<char> = key.chars().collect();
+    let letters = chars.iter().take_while(|c| c.is_ascii_alphabetic()).count();
+    let mut at = if (1..=2).contains(&letters) && chars.get(letters) == Some(&'.') {
+        letters + 1
+    } else {
+        0
+    };
+    let Some(end) = digits(&chars, at) else {
+        return false;
+    };
+    at = end;
+    while at < chars.len() {
+        if chars.get(at) != Some(&'.') {
+            return false;
+        }
+        match digits(&chars, at + 1) {
+            Some(end) => at = end,
+            None => return false,
+        }
+    }
+    true
+}
+
+/// The columns of a region that can be its key, from its data rows each given whole and in
+/// order to [`KeyFinder::add`]: a column is dropped at its first cell that is not a key, or
+/// a key met before.
+pub(crate) struct KeyFinder {
+    seen: Vec<Option<HashSet<String>>>,
+    dotted: Vec<bool>,
+    dot: Vec<bool>,
+    wordy: Vec<usize>,
+}
+
+impl KeyFinder {
+    pub(crate) fn new(width: usize) -> KeyFinder {
+        KeyFinder {
+            seen: (0..width).map(|_| Some(HashSet::new())).collect(),
+            dotted: vec![true; width],
+            dot: vec![false; width],
+            wordy: vec![0; width],
+        }
+    }
+
+    pub(crate) fn add(&mut self, row: &[Option<TypedCell>]) {
+        for (index, cell) in row.iter().enumerate() {
+            let Some(Some(keys)) = self.seen.get_mut(index) else {
+                continue;
+            };
+            let text = key_text(cell.as_ref());
+            let Some(text) = text.filter(|t| !keys.contains(t)) else {
+                if let Some(slot) = self.seen.get_mut(index) {
+                    *slot = None;
+                }
+                continue;
+            };
+            if self.dotted.get(index).copied().unwrap_or(false) {
+                if is_dotted_key(&text) {
+                    if let Some(dot) = self.dot.get_mut(index) {
+                        *dot = *dot || text.contains('.');
+                    }
+                } else if let Some(dotted) = self.dotted.get_mut(index) {
+                    *dotted = false;
+                }
+            }
+            if !text.chars().any(is_decimal) || text.chars().any(py_space) {
+                if let Some(wordy) = self.wordy.get_mut(index) {
+                    *wordy += 1;
+                }
+            }
+            keys.insert(text);
+        }
+    }
+
+    /// The candidate columns' positions.
+    pub(crate) fn keys(&self) -> Vec<usize> {
+        let found: Vec<usize> = (0..self.seen.len())
+            .filter(|i| matches!(self.seen.get(*i), Some(Some(_))))
+            .collect();
+        if found.len() > 1 {
+            let dotted: Vec<usize> = found
+                .iter()
+                .copied()
+                .filter(|i| self.dotted.get(*i) == Some(&true) && self.dot.get(*i) == Some(&true))
+                .collect();
+            if let [only] = dotted.as_slice() {
+                let count = |i: usize| self.seen.get(i).and_then(Option::as_ref).map_or(0, HashSet::len);
+                let words = |i: usize| self.wordy.get(i).copied().unwrap_or(0);
+                if found.iter().filter(|i| *i != only).all(|i| 2 * words(*i) >= count(*i)) {
+                    return vec![*only];
+                }
+            }
+        }
+        found
+    }
+}
+
+/// A region's key column, read once: each data row's key by position (`None` for a cell
+/// that is no key), and the keys rows share, with their positions.
+pub(crate) struct KeyIndex {
+    /// The key column's name.
+    pub(crate) column: String,
+    /// Each data row's key, row 1 first.
+    pub(crate) keys: Vec<Option<String>>,
+    first: HashMap<String, usize>,
+    order: Vec<String>,
+    duplicates: HashMap<String, Vec<usize>>,
+}
+
+impl KeyIndex {
+    pub(crate) fn new(column: String, keys: Vec<Option<String>>) -> KeyIndex {
+        let mut first: HashMap<String, usize> = HashMap::new();
+        let mut order = Vec::new();
+        let mut duplicates: HashMap<String, Vec<usize>> = HashMap::new();
+        for (index, key) in keys.iter().enumerate() {
+            let Some(key) = key else { continue };
+            let position = index + 1;
+            match first.get(key) {
+                Some(&at) => duplicates.entry(key.clone()).or_insert_with(|| vec![at]).push(position),
+                None => {
+                    first.insert(key.clone(), position);
+                    order.push(key.clone());
+                }
+            }
+        }
+        KeyIndex {
+            column,
+            keys,
+            first,
+            order,
+            duplicates,
+        }
+    }
+
+    /// Every data row has a key, and no two share one.
+    pub(crate) fn unique(&self) -> bool {
+        self.duplicates.is_empty() && self.keys.iter().all(Option::is_some)
+    }
+
+    /// The position of the row whose key is `wanted`; `k_th` its place in a key set, for the
+    /// message.
+    pub(crate) fn find(&self, region: &Region, wanted: &str, k_th: Option<usize>) -> Result<usize, SourceError> {
+        let whole = region.whole_text();
+        let which = k_th.map_or_else(|| "that key".to_owned(), |n| format!("key {n} of the set"));
+        if let Some(found) = self.duplicates.get(wanted) {
+            let options = found
+                .iter()
+                .take(LISTED)
+                .map(|p| region.at(Some(Row::Position(as_row(*p))), None))
+                .collect();
+            return Err(SourceError::region(
+                "duplicate_key",
+                format!(
+                    "{} rows of {whole} have {which} in column {}; name the row by its position",
+                    found.len(),
+                    repr_str(&self.column)
+                ),
+                options,
+            ));
+        }
+        if let Some(&position) = self.first.get(wanted) {
+            return Ok(position);
+        }
+        let near = self.near(wanted, 5);
+        let like = if near.len() == 1 {
+            "1 row has".to_owned()
+        } else {
+            format!("{} rows have", near.len())
+        };
+        let hint = if near.is_empty() {
+            String::new()
+        } else {
+            format!("; {like} a key like it (case, spaces or a character apart): valid_options, by position")
+        };
+        Err(SourceError::not_found(
+            "key",
+            format!(
+                "no row of {whole} has {which} in column {}{hint}{}",
+                repr_str(&self.column),
+                shape(region, self.keys.len())
+            ),
+            near.iter()
+                .map(|p| region.at(Some(Row::Position(as_row(*p))), None))
+                .collect(),
+        ))
+    }
+
+    /// The positions of the rows (at most `limit`) whose key is like `wanted` but not it:
+    /// the same but for case and outer spaces first, then the closest by
+    /// `difflib.get_close_matches` (in a column of at most [`NEAR_KEYS`] keys).
+    fn near(&self, wanted: &str, limit: usize) -> Vec<usize> {
+        let folded = casefold(wanted.trim_matches(py_space));
+        let mut out: Vec<usize> = self
+            .order
+            .iter()
+            .filter(|k| k.as_str() != wanted && casefold(k.trim_matches(py_space)) == folded)
+            .filter_map(|k| self.first.get(k).copied())
+            .collect();
+        if out.len() < limit && self.order.len() <= NEAR_KEYS {
+            let options: Vec<&str> = self.order.iter().map(String::as_str).collect();
+            for key in close_matches(wanted, &options, limit, 0.8) {
+                if let Some(&position) = self.first.get(&key) {
+                    if key != wanted && !out.contains(&position) {
+                        out.push(position);
+                    }
+                }
+            }
+        }
+        out.truncate(limit);
+        out.sort_unstable();
+        out
+    }
+}
+
+/// A position as a row number of an address.
+pub(crate) fn as_row(position: usize) -> u32 {
+    u32::try_from(position).unwrap_or(u32::MAX)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_dotted_key;
+
+    #[test]
+    fn dotted_keys_are_numbers_in_parts() {
+        for key in ["4", "4.1", "4.1.2", "A.5.1", "AB.12"] {
+            assert!(is_dotted_key(key), "{key}");
+        }
+        for key in ["", "A5", "4.", ".4", "ABC.1", "1234567890", "4..1", "x"] {
+            assert!(!is_dotted_key(key), "{key}");
+        }
+    }
+}

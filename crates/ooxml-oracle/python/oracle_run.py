@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import collections
 import json
+import shlex
 import subprocess
 import tempfile
 from pathlib import Path
@@ -54,11 +55,12 @@ def tally(line: dict) -> None:
 
 
 def run_lines(binary: str, manifest: list[dict]) -> dict[tuple, dict]:
-    """The binary's answer lines to ``manifest`` by (file, case), tallied (:data:`RUST_TALLY`)."""
+    """The oracle command's (``binary``: the ooxml-oracle binary and its command, one shell-quoted
+    string) answer lines to ``manifest`` by (file, case), tallied (:data:`RUST_TALLY`)."""
     with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as handle:
         json.dump(manifest, handle)
     try:
-        done = subprocess.run([binary, handle.name], capture_output=True, text=True, check=True)
+        done = subprocess.run([*shlex.split(binary), handle.name], capture_output=True, text=True, check=True)
     finally:
         Path(handle.name).unlink()
     lines = [json.loads(x) for x in done.stdout.splitlines()]

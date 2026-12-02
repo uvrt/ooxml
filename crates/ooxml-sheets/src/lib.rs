@@ -9,6 +9,9 @@
 //! its date system ([`Workbook`]); a sheet's cells read by position ([`Worksheet`],
 //! [`Value`]).
 //!
+//! The rows a `t:` address names, as a document's or deck's `from` takes them, saved values
+//! only where Excel keeps them ([`source`]).
+//!
 //! Beside the reading, [`write`]: a workbook written cell by cell ([`WorkbookWriter`]), as
 //! ooxml-edit writes the cells a chart edit changes, and a new one-sheet workbook
 //! ([`NewBook`]), as ooxml-edit writes the one behind a new chart.
@@ -25,6 +28,7 @@ mod error;
 mod items;
 mod read;
 mod sheet;
+pub mod source;
 pub mod write;
 
 pub use address::{

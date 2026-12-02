@@ -318,6 +318,17 @@ pub trait FormatDoc: Send + Sync + 'static {
         None
     }
 
+    /// [`FormatDoc::source`] with at most `max_cells` values: a format that refuses more in
+    /// its own words (xlsx-agent 0.1's `too_many_cells`) says so here; by default the rows
+    /// as `source` reads them, the caller holding them to its limit.
+    ///
+    /// # Errors
+    /// As [`FormatDoc::source`], and the format's refusal of more than `max_cells` values.
+    fn source_within(&self, at: &AnyVersion, address: &str, max_cells: usize) -> Option<Result<Dataset, ToolError>> {
+        let _ = max_cells;
+        self.source(at, address)
+    }
+
     /// The addresses of the rows it holds at `at`, for a refusal to offer
     /// (`value_sources`); `None` by default.
     fn value_sources(&self, at: &AnyVersion) -> Option<Vec<String>> {

@@ -10,6 +10,9 @@
 --                                      its address, a tab, its value as Excel gives it
 --                                      (`value of`), and the application's calculation
 --                                      mode on the last line, written to /path/shown.txt
+--   text|Fmt|B1:B9|/path/shown.txt    the same, each cell's text as Excel shows it through its
+--                                      number format (`string value`, Range.Text: keep the
+--                                      column wide, or Excel shows #### for a number)
 -- Prints "done" when every step ran and the workbook was saved as <out.xlsx>.  Opening and
 -- saving are as excel_resave.applescript does them (see its notes: the workbook saved by
 -- its name).  The file is written by this script, not by Excel.
@@ -38,7 +41,8 @@ on run argv
 				set AppleScript's text item delimiters to "|"
 				set stepParts to text items of (stepText as text)
 				set AppleScript's text item delimiters to ""
-				if item 1 of stepParts is not "read" then return "error 0: unknown step " & (item 1 of stepParts)
+				set stepKind to item 1 of stepParts
+				if stepKind is not "read" and stepKind is not "text" then return "error 0: unknown step " & stepKind
 				set report to ""
 				set sep to tab
 				set newline to linefeed
@@ -46,7 +50,11 @@ on run argv
 					set ws to worksheet (item 2 of stepParts) of wb
 					set cellList to every cell of range (item 3 of stepParts) of ws
 					repeat with oneCell in cellList
-						set shown to value of oneCell
+						if stepKind is "text" then
+							set shown to string value of oneCell
+						else
+							set shown to value of oneCell
+						end if
 						set report to report & (get address of oneCell without row absolute and column absolute) & sep & (shown as text) & newline
 					end repeat
 				end tell
