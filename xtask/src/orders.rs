@@ -19,7 +19,11 @@
 //! Two orders join at the steps that share a name; between two such steps, steps only one
 //! order has are kept, and the same number of steps on both sides are joined one to one (the
 //! alternatives of one choice); anything else is an error. A `local` parent need not be a
-//! `parent`: [`ORDERS`] stays the set Word's edits and validation read.
+//! `parent`.
+//!
+//! [`ORDERS`] holds every parent a format checks, once: Word's (`parent`) and a deck's (`deck`,
+//! pptx-agent 0.1's registry), each format's set named in `checked` (`WORD`, `DECK`), so a
+//! parent both check has one order and neither format's edits or validation widen.
 //!
 //! Must not: hold an order by hand (that is the overlay's, with its cause), or read a schema
 //! it does not name: a group, type or namespace a parent needs and the sources lack is an
@@ -53,6 +57,8 @@ struct Description {
     /// `(prefix, uri)`, in order.
     namespaces: Vec<(String, String)>,
     parents: Vec<String>,
+    /// The parents a deck's validation checks.
+    deck: Vec<String>,
     /// Parent to its overlay: its cause and its steps as written.
     overlays: BTreeMap<String, (String, Vec<Vec<String>>)>,
     /// The `local` orders: a constant's name and the parents it joins.
@@ -78,6 +84,7 @@ fn parse(source: &str) -> Result<Description, String> {
                 out.namespaces.push((prefix.to_owned(), uri.to_owned()));
             }
             "parent" => out.parents.push(rest.to_owned()),
+            "deck" => out.deck.push(rest.to_owned()),
             "local" => {
                 let (name, parents) = rest
                     .split_once(" = ")
@@ -543,8 +550,11 @@ fn generate_orders(root: &Path, d: &Description) -> Result<(Vec<Written>, Vec<Lo
             .map(|s| load(&root.join(SCHEMAS).join(s)))
             .collect::<Result<_, _>>()?,
     };
-    let mut out = Vec::new();
-    for parent in &d.parents {
+    let mut out: Vec<Written> = Vec::new();
+    for parent in d.parents.iter().chain(&d.deck) {
+        if out.iter().any(|(p, ..)| p == parent) {
+            continue;
+        }
         let (steps, cause) = orders.of(parent)?;
         out.push((parent.clone(), steps, cause));
     }
@@ -589,7 +599,8 @@ fn emit(d: &Description, orders: &[Written], locals: &[Local]) -> String {
         let _ = writeln!(out, "    ({prefix:?}, {uri:?}),");
     }
     out.push_str("];\n\n");
-    out.push_str("/// Each parent and its steps, in the description's order (an overlay's cause noted).\n");
+    out.push_str("/// Each parent and its steps, in the description's order (an overlay's cause noted): every\n");
+    out.push_str("/// parent a format checks, once ([`checked`] names each format's).\n");
     out.push_str("pub const ORDERS: &[(&str, Steps)] = &[\n");
     for (parent, steps, cause) in orders {
         if let Some(cause) = cause {
@@ -598,6 +609,16 @@ fn emit(d: &Description, orders: &[Written], locals: &[Local]) -> String {
         let _ = writeln!(out, "    ({parent:?}, {}),", steps_literal(steps));
     }
     out.push_str("];\n\n");
+    out.push_str("/// The parents of [`ORDERS`] each format's edits and validation read.\n");
+    out.push_str("pub mod checked {\n");
+    for (name, doc, parents) in [
+        ("WORD", "Word's (`parent`).", &d.parents),
+        ("DECK", "A deck's (`deck`: pptx-agent 0.1's registry).", &d.deck),
+    ] {
+        let listed = parents.iter().map(|p| format!("{p:?}")).collect::<Vec<_>>().join(", ");
+        let _ = writeln!(out, "    /// {doc}\n    pub const {name}: &[&str] = &[{listed}];");
+    }
+    out.push_str("}\n\n");
     out.push_str("/// The orders a reader that finds children by local name inserts with (charts, DrawingML):\n");
     out.push_str("/// each its parents' orders joined, by local name. Apart from [`ORDERS`], so Word's edits\n");
     out.push_str("/// and validation do not widen.\n");
