@@ -34,6 +34,7 @@ pub mod read;
 pub mod resolve;
 pub mod source;
 pub mod svg_picture;
+pub mod table_style_names;
 pub mod text;
 pub mod tree;
 pub mod units;
