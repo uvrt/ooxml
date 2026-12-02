@@ -87,3 +87,54 @@ fn reads_whole_numbers_as_python_int_does() {
     assert_eq!(py_int("2.5"), None);
     assert_eq!(py_int(""), None);
 }
+
+#[test]
+fn leads_from_a_slide_to_its_parts_models() {
+    let deck = deck();
+    let entry = &deck.slides()[0];
+    let layout = entry.layout.as_deref().unwrap();
+    let master = deck.master_of(layout).unwrap();
+    assert_eq!(Some(master), entry.master.as_deref());
+    assert_eq!(deck.theme_of(master), Some("ppt/theme/theme1.xml"));
+    // a link is asked of the part of its kind only
+    assert_eq!(deck.master_of(master), None);
+    assert_eq!(deck.theme_of(layout), None);
+
+    let slide = deck.slide_part(&entry.part).unwrap().unwrap();
+    assert!(slide.show_master_shapes);
+    assert!(matches!(
+        slide.sheet.background,
+        Some(crate::model::Background::Fill(_))
+    ));
+    assert!(!slide.sheet.shapes.is_empty());
+    let master_model = deck.master(master).unwrap().unwrap();
+    assert_eq!(master_model.sheet.name.as_deref(), Some("Authoring Contract Master"));
+    assert_eq!(master_model.colour_map.as_ref().map(|m| m.len()), Some(12));
+    assert!(deck.layout(layout).unwrap().is_some());
+    assert!(deck.theme("ppt/theme/theme1.xml").unwrap().is_some());
+    // a part of another kind is not read as this one
+    assert!(deck.master(layout).unwrap().is_none());
+    assert!(deck.notes(&entry.part).unwrap().is_none());
+    assert_eq!(deck.properties().first_slide_number, 1);
+}
+
+#[test]
+fn versions_share_the_reads_of_the_parts_they_share() {
+    let first = deck();
+    let entry = first.slides()[0].clone();
+    let master = entry.master.clone().unwrap();
+    let before = first.slide_part(&entry.part).unwrap().unwrap();
+    let kept_master = first.master(&master).unwrap().unwrap();
+    assert_eq!(first.models().kept(), 2);
+    // asked again: the same read
+    assert!(Arc::ptr_eq(&before, &first.slide_part(&entry.part).unwrap().unwrap()));
+
+    // the next version writes the slide only
+    let tree = first.package().tree(&entry.part).unwrap().unwrap();
+    let edited = first.package().with_tree(&entry.part, tree.clone()).unwrap();
+    let next = Deck::read_with(edited, Arc::clone(first.models())).unwrap();
+    assert!(Arc::ptr_eq(&kept_master, &next.master(&master).unwrap().unwrap()));
+    let after = next.slide_part(&entry.part).unwrap().unwrap();
+    assert!(!Arc::ptr_eq(&before, &after));
+    assert_eq!(*before, *after);
+}

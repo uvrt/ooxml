@@ -695,6 +695,7 @@ name = "ooxml-session-slides"
 version = "0.1.0"
 dependencies = [
  "ooxml-base",
+ "ooxml-derive",
  "ooxml-opc",
  "ooxml-session",
  "ooxml-slides",
@@ -748,7 +749,11 @@ name = "ooxml-slides"
 version = "0.1.0"
 dependencies = [
  "ooxml-base",
+ "ooxml-colour",
+ "ooxml-derive",
+ "ooxml-drawingml",
  "ooxml-opc",
+ "ooxml-schema",
  "ooxml-xml",
  "ooxml-zip",
  "thiserror",

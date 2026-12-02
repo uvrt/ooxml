@@ -111,3 +111,28 @@ fn a_shape_reads_its_geometry_fill_and_text() {
     assert_eq!((g.angle, g.stops[0].colour.hex()), (90.0, "#8fbc8f".to_owned()));
     assert_eq!(fill::fill(None), None);
 }
+
+#[test]
+fn a_font_scheme_reads_each_collection_and_its_first_east_asian_script() {
+    let xml = format!(
+        r#"<a:theme {A}><a:themeElements><a:fontScheme name="f">
+             <a:majorFont><a:latin typeface="Aptos Display"/><a:ea typeface=""/><a:cs typeface=""/>
+               <a:font script="Hans" typeface="DengXian Light"/><a:font script="Jpan" typeface=""/>
+               <a:font script="Hang" typeface="Malgun Gothic"/></a:majorFont>
+             <a:minorFont><a:latin typeface="Aptos"/><a:font script="Jpan" typeface="Yu Gothic"/>
+               <a:font script="Hans" typeface="DengXian"/></a:minorFont>
+           </a:fontScheme></a:themeElements></a:theme>"#
+    );
+    let t = tree_of(&xml);
+    let fonts = theme::theme(t.root()).fonts;
+    assert_eq!(fonts.major.latin.as_deref(), Some("Aptos Display"));
+    // an empty face is kept as stated; the script list skips an empty Jpan for Hans
+    assert_eq!(fonts.major.east_asian.as_deref(), Some(""));
+    assert_eq!(fonts.major.east_asian_script.as_deref(), Some("DengXian Light"));
+    assert_eq!(fonts.minor.east_asian, None);
+    assert_eq!(fonts.minor.east_asian_script.as_deref(), Some("Yu Gothic"));
+    assert_eq!(
+        theme::theme(tree_of(&theme_xml()).root()).fonts,
+        theme::FontScheme::default()
+    );
+}

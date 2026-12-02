@@ -14,6 +14,7 @@ ooxml-store.workspace = true
 ooxml-tools.workspace = true
 ooxml-tools-slides.workspace = true
 ooxml-slides.workspace = true
+ooxml-derive.workspace = true
 ooxml-session.workspace = true
 serde_json.workspace = true
 

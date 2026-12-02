@@ -3,8 +3,15 @@
 //! `ppt/presentation.xml`; the slides of `p:sldIdLst` in order, a `p:sldId` without an id
 //! that is a whole number or without a part skipped).
 //!
+//! Also owns the way to a part's model: a slide's, layout's, master's, notes slide's or
+//! theme's read ([`crate::model`]), through the [`PartModels`] the deck was read with, and
+//! the relationships between them (a layout's master, a master's theme).
+//!
 //! Must not: change the package.
 
+use crate::model::{LayoutPart, MasterPart, NotesPart, PresentationProps, SlidePart};
+use crate::models::PartModels;
+use ooxml_drawingml::read::theme::Theme;
 use ooxml_opc::{OpcError, Package};
 use ooxml_xml::view::{attr, attr_ns, child, children, local, text};
 use ooxml_xml::Element;
@@ -93,6 +100,10 @@ pub struct Deck {
     parts: Arc<[(String, PartKind)]>,
     size: (i64, i64),
     title: Option<String>,
+    props: Arc<PresentationProps>,
+    /// Each layout's master, each master's theme: `(from, to)`.
+    links: Arc<[(String, String)]>,
+    models: Arc<PartModels>,
 }
 
 /// Whether `bytes` named `name` are a deck: a ZIP package with a PowerPoint extension, or
@@ -111,12 +122,21 @@ pub fn is_deck(bytes: &[u8], name: &str) -> bool {
 }
 
 impl Deck {
-    /// `package` read as a deck.
+    /// `package` read as a deck, its parts' models kept for it alone.
+    ///
+    /// # Errors
+    /// As [`Deck::read_with`].
+    pub fn read(package: Package) -> Result<Deck, SlidesError> {
+        Deck::read_with(package, Arc::new(PartModels::standalone()))
+    }
+
+    /// `package` read as a deck, its parts' models kept in `models` (shared by the
+    /// versions of one deck).
     ///
     /// # Errors
     /// [`SlidesError::NoPresentation`] for a package with no presentation part; the
     /// package's error for a part it cannot read.
-    pub fn read(package: Package) -> Result<Deck, SlidesError> {
+    pub fn read_with(package: Package, models: Arc<PartModels>) -> Result<Deck, SlidesError> {
         let presentation = presentation_part(&package)?;
         let root = package.tree(&presentation)?.ok_or(SlidesError::NoPresentation)?;
         let root = root.root();
@@ -155,24 +175,14 @@ impl Deck {
                 notes,
             });
         }
-        let masters: Vec<String> = parts
-            .iter()
-            .filter(|(_, k)| *k == PartKind::Master)
-            .map(|(p, _)| p.clone())
-            .collect();
-        for master in masters {
-            let own = package.relationships(&master)?;
-            for kind in [PartKind::Layout, PartKind::Theme] {
-                for target in related(&own, kind) {
-                    note(&mut parts, &target, kind);
-                }
-            }
-        }
+        let masters = of_kind(&parts, PartKind::Master);
+        let links = links(&package, &mut parts, &masters)?;
         let size = child(root, "sldSz").map_or(DEFAULT_SIZE, |node| {
             let read = |name: &str, default: i64| attr(node, name).and_then(py_int).map_or(default, i64::from);
             (read("cx", DEFAULT_SIZE.0), read("cy", DEFAULT_SIZE.1))
         });
         let title = core_title(&package)?;
+        let props = Arc::new(crate::model::presentation(root));
         Ok(Deck {
             package,
             presentation,
@@ -180,6 +190,9 @@ impl Deck {
             parts: parts.into(),
             size,
             title,
+            props,
+            links: links.into(),
+            models,
         })
     }
 
@@ -234,6 +247,130 @@ impl Deck {
     pub fn title(&self) -> Option<&str> {
         self.title.as_deref()
     }
+
+    /// What the presentation part says beyond its slides: the notes size, the default text
+    /// style, the first slide's number.
+    #[must_use]
+    pub fn properties(&self) -> &PresentationProps {
+        &self.props
+    }
+
+    /// The master layout `layout` follows (its first `slideMaster` relationship), where it is
+    /// a layout of one of the deck's masters.
+    #[must_use]
+    pub fn master_of(&self, layout: &str) -> Option<&str> {
+        self.link(layout, PartKind::Layout)
+    }
+
+    /// The theme master `master` is coloured from (its first `theme` relationship).
+    #[must_use]
+    pub fn theme_of(&self, master: &str) -> Option<&str> {
+        self.link(master, PartKind::Master)
+    }
+
+    fn link(&self, from: &str, kind: PartKind) -> Option<&str> {
+        (self.kind_of(from) == Some(kind))
+            .then(|| self.links.iter().find(|(f, _)| f == from).map(|(_, to)| to.as_str()))
+            .flatten()
+    }
+
+    /// The model of the deck's master `part`, `None` where it is none of the deck's masters.
+    ///
+    /// # Errors
+    /// The package's error for a part it cannot read.
+    pub fn master(&self, part: &str) -> Result<Option<Arc<MasterPart>>, SlidesError> {
+        self.of_kind(part, PartKind::Master, |p| self.models.master(&self.package, p))
+    }
+
+    /// The model of the deck's layout `part`.
+    ///
+    /// # Errors
+    /// As [`Deck::master`].
+    pub fn layout(&self, part: &str) -> Result<Option<Arc<LayoutPart>>, SlidesError> {
+        self.of_kind(part, PartKind::Layout, |p| self.models.layout(&self.package, p))
+    }
+
+    /// The model of the deck's slide `part`.
+    ///
+    /// # Errors
+    /// As [`Deck::master`].
+    pub fn slide_part(&self, part: &str) -> Result<Option<Arc<SlidePart>>, SlidesError> {
+        self.of_kind(part, PartKind::Slide, |p| self.models.slide(&self.package, p))
+    }
+
+    /// The model of the deck's notes slide `part`.
+    ///
+    /// # Errors
+    /// As [`Deck::master`].
+    pub fn notes(&self, part: &str) -> Result<Option<Arc<NotesPart>>, SlidesError> {
+        self.of_kind(part, PartKind::Notes, |p| self.models.notes(&self.package, p))
+    }
+
+    /// The deck's theme `part`.
+    ///
+    /// # Errors
+    /// As [`Deck::master`].
+    pub fn theme(&self, part: &str) -> Result<Option<Arc<Theme>>, SlidesError> {
+        self.of_kind(part, PartKind::Theme, |p| self.models.theme(&self.package, p))
+    }
+
+    /// The models kept for this deck.
+    #[must_use]
+    pub fn models(&self) -> &Arc<PartModels> {
+        &self.models
+    }
+
+    fn of_kind<T>(
+        &self,
+        part: &str,
+        kind: PartKind,
+        read: impl FnOnce(&str) -> Result<Option<T>, OpcError>,
+    ) -> Result<Option<T>, SlidesError> {
+        if self.kind_of(part) != Some(kind) {
+            return Ok(None);
+        }
+        Ok(read(part)?)
+    }
+}
+
+/// The parts of `kind` among `parts`, in order.
+fn of_kind(parts: &[(String, PartKind)], kind: PartKind) -> Vec<String> {
+    parts
+        .iter()
+        .filter(|(_, k)| *k == kind)
+        .map(|(p, _)| p.clone())
+        .collect()
+}
+
+/// Each of `masters`' layouts and theme noted in `parts`, and the links between them: each
+/// master's theme and each layout's master (the first relationship of the kind), `(from,
+/// to)`.
+fn links(
+    package: &Package,
+    parts: &mut Vec<(String, PartKind)>,
+    masters: &[String],
+) -> Result<Vec<(String, String)>, SlidesError> {
+    let mut links = Vec::new();
+    for master in masters {
+        let own = package.relationships(master)?;
+        for kind in [PartKind::Layout, PartKind::Theme] {
+            for target in related(&own, kind) {
+                note(parts, &target, kind);
+            }
+        }
+        if let Some(theme) = related(&own, PartKind::Theme).into_iter().next() {
+            links.push((master.clone(), theme));
+        }
+    }
+    for layout in of_kind(parts, PartKind::Layout) {
+        if let Some(master) = related(&package.relationships(&layout)?, PartKind::Master)
+            .into_iter()
+            .next()
+        {
+            links.push((layout, master));
+        }
+    }
+    Ok(links)
 }
 
 /// `part` noted as of `kind`, unless it is already.

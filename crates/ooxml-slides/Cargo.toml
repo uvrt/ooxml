@@ -12,6 +12,10 @@ ooxml-base.workspace = true
 ooxml-xml.workspace = true
 ooxml-opc.workspace = true
 ooxml-zip.workspace = true
+ooxml-schema.workspace = true
+ooxml-colour.workspace = true
+ooxml-derive.workspace = true
+ooxml-drawingml.workspace = true
 thiserror.workspace = true
 
 [lints]
