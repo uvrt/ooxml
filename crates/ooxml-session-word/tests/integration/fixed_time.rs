@@ -65,7 +65,11 @@ fn edited(fixed_time: Option<Timestamp>) -> Vec<u8> {
     let d = s
         .open(Arc::from(std::fs::read(FIXTURE).unwrap()), DocKind::Docx, "a.docx")
         .unwrap();
-    call(&s, "word_set_tracking", json!({"doc": "d1", "author": "Reviewer", "on": true}));
+    call(
+        &s,
+        "word_set_tracking",
+        json!({"doc": "d1", "author": "Reviewer", "on": true}),
+    );
     let made = call(
         &s,
         "word_insert_markdown",

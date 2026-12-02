@@ -259,7 +259,8 @@ fn a_sessions_fixed_time_dates_its_writes_and_a_calls_own_date_comes_first() {
         date: Some("2030-06-01T12:00:00Z".to_owned()),
         ..CallAs::default()
     };
-    s.call("new_document", json!({"kind": "pptx", "title": "Own"}), &how).unwrap();
+    s.call("new_document", json!({"kind": "pptx", "title": "Own"}), &how)
+        .unwrap();
     let read = call(&s, "toy_read", json!({"doc": "d2", "target": "title"}));
     assert_eq!(read["data"], "<t>Own at 2030-06-01T12:00:00Z</t>", "{read}");
 }

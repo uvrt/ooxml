@@ -259,10 +259,7 @@ impl Session {
     ) -> InBatch {
         self.counts.calls.fetch_add(1, Ordering::Relaxed);
         let cancel = CallCancel::new(context, &*self.context.cancel, &*self.context.clock);
-        let date = context
-            .date
-            .clone()
-            .unwrap_or_else(|| self.date());
+        let date = context.date.clone().unwrap_or_else(|| self.date());
         let mut state = CallState::new(pinned, date, accepted, txn);
         // a panic in the handler is the call's internal failure (crate::panics), never the host's
         let retry = arguments.clone();

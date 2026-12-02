@@ -110,7 +110,10 @@ fn a_save_keeps_every_part_no_edit_changed_byte_for_byte_and_in_order() {
             }
             let (_, meta_now, stored_now) = after.iter().find(|(n, ..)| n == part).unwrap();
             assert_eq!(meta_now, meta, "{name}: {part}'s entry");
-            assert!(stored_now == stored, "{name}: {part}'s bytes changed, and no edit changed it");
+            assert!(
+                stored_now == stored,
+                "{name}: {part}'s bytes changed, and no edit changed it"
+            );
         }
     }
 }

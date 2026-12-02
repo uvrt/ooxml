@@ -421,7 +421,7 @@ fn a_check_of_the_document_alone_is_the_sessions() {
     let data = &reply["data"];
     assert_eq!(
         data["validate"],
-        json!({"new": [], "fixed": [], "baseline": 0, "problems": []})
+        json!({"new": [], "fixed": [], "baseline": 0, "problems": [], "warnings": []})
     );
     assert_eq!(data["fields"]["counts"], json!({}));
     assert_eq!(data["app_findings"], Value::Null);
