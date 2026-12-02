@@ -32,13 +32,13 @@ fn opens_and_saves_a_deck_byte_for_byte_and_closes_it() {
 }
 
 #[test]
-fn every_tool_is_refused_not_supported_and_changes_nothing() {
+fn every_tool_not_served_is_refused_not_supported_and_changes_nothing() {
     let s = session();
     let d = s.open(Arc::from(DECK), DocKind::Pptx, "deck.pptx").unwrap();
     let mut asked = 0;
     for export in exports(false) {
         let name = export["name"].as_str().unwrap();
-        if matches!(name, "undo" | "read_batch") {
+        if matches!(name, "undo" | "read_batch" | "describe") {
             continue;
         }
         let reply = call(&s, name, minimal(&export, &d.to_string()));
@@ -50,8 +50,20 @@ fn every_tool_is_refused_not_supported_and_changes_nothing() {
         );
         asked += 1;
     }
-    assert_eq!(asked, 29);
+    assert_eq!(asked, 28);
     assert_eq!(s.snapshot(&d).unwrap().number(), 0);
     let undone = call(&s, "undo", json!({"doc": d.to_string()}));
     assert_eq!(undone["ok"], json!(false), "{undone}");
+}
+
+#[test]
+fn describe_reads_the_deck_at_a_glance() {
+    let s = session();
+    let d = s.open(Arc::from(DECK), DocKind::Pptx, "deck.pptx").unwrap();
+    let reply = call(&s, "describe", json!({"doc": d.to_string()}));
+    assert_eq!(reply["ok"], json!(true), "{reply}");
+    assert_eq!(reply["summary"], json!("1 slide(s), 1 layout(s)"));
+    assert_eq!(reply["data"]["slides"][0]["id"], json!("s:256"));
+    assert_eq!(reply["data"]["baseline_problems"], json!([]));
+    assert_eq!(s.snapshot(&d).unwrap().number(), 0);
 }

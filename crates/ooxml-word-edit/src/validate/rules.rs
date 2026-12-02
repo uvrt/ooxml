@@ -15,7 +15,7 @@ use crate::names::{W, W15};
 use crate::validate::facts::{python_int, ElementFacts, Local};
 use crate::validate::Problem;
 use ooxml_base::pystr::{is_decimal, is_word};
-use ooxml_opc::{name::normalize, Package, CONTENT_TYPES_PART};
+use ooxml_opc::{Package, CONTENT_TYPES_PART};
 use ooxml_word_model::parts::{related, REL_COMMENTS, REL_COMMENTS_EXTENDED, REL_COMMENTS_IDS};
 use ooxml_xml::Element;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
@@ -159,15 +159,7 @@ fn word_part(out: &mut Vec<Problem>, name: &str, facts: &PartFacts) {
     }
     locals(out, name, facts.all().flat_map(|f| f.cells.iter()));
     locals(out, name, facts.all().flat_map(|f| f.grids.iter()));
-    let listed = facts
-        .root
-        .attribute(Some(crate::names::MC), "Ignorable")
-        .unwrap_or("")
-        .split_whitespace()
-        .filter(|p| !facts.root.namespaces().iter().any(|d| d.prefix.as_deref() == Some(*p)))
-        .map(|p| problem("ignorable-prefix-undeclared", name, p))
-        .collect::<Vec<_>>();
-    out.extend(listed);
+    out.extend(ignorable_problems(name, &facts.root));
 }
 
 /// Bookmarks, comment ranges and references, note references.
@@ -701,82 +693,24 @@ pub(super) fn last_paragraph_id(comment: &Element) -> String {
     .unwrap_or_default()
 }
 
-/// The package's own problems: parts without a content type, overrides without a part,
-/// dangling relationships, parts nothing reaches.
+/// The package's own problems (`ooxml_opc::problems`: content types, dangling relationships,
+/// orphans), in docx-agent's form.
 pub(crate) fn package_problems(package: &Package) -> Vec<Problem> {
-    let mut out = Vec::new();
-    let names = package.part_names();
-    let parts: BTreeSet<&str> = names.iter().map(String::as_str).collect();
-    let types = package.content_types().unwrap_or_default();
-    for name in &parts {
-        if *name != CONTENT_TYPES_PART && types.of(name).is_none() {
-            out.push(problem("no-content-type", name, ""));
-        }
-    }
-    for (target, _) in &types.overrides {
-        if !target.is_empty() && !parts.contains(target.as_str()) {
-            out.push(problem("override-without-part", CONTENT_TYPES_PART, target.clone()));
-        }
-    }
-    let owners = std::iter::once("").chain(parts.iter().copied().filter(|p| !p.ends_with(".rels")));
-    for owner in owners {
-        let Ok(rels) = package.relationships(owner) else {
-            continue;
-        };
-        for rel in rels.iter() {
-            let dangling = !rel.external && rel.target_part.as_deref().is_none_or(|t| !parts.contains(t));
-            if dangling {
-                let kind = rel.rel_type.rsplit('/').next().unwrap_or("");
-                let target = rel.target_part.clone().unwrap_or_else(|| "None".to_owned());
-                out.push(problem(
-                    "dangling-relationship",
-                    if owner.is_empty() { "/" } else { owner },
-                    format!("{kind} -> {target}"),
-                ));
-            }
-        }
-    }
-    for orphan in unreachable(package, &parts) {
-        out.push(problem("orphaned-part", &orphan, ""));
-    }
-    out
+    shared(ooxml_opc::problems::package_problems(package))
 }
 
-/// Parts no chain of relationships from the package root reaches (a relationships part
-/// counts as reached with its owner; the content types part always is).
-fn unreachable(package: &Package, parts: &BTreeSet<&str>) -> Vec<String> {
-    let mut reached: HashSet<String> = HashSet::from([String::new()]);
-    let mut pending = vec![String::new()];
-    while let Some(source) = pending.pop() {
-        let Ok(rels) = package.relationships(&source) else {
-            continue;
-        };
-        for rel in rels.iter() {
-            if let Some(target) = &rel.target_part {
-                if !reached.contains(target) && parts.contains(target.as_str()) {
-                    reached.insert(target.clone());
-                    pending.push(target.clone());
-                }
-            }
-        }
-    }
-    parts
-        .iter()
-        .filter(|p| **p != CONTENT_TYPES_PART && !reached.contains(**p))
-        .filter(|p| owner_of_rels(p).is_none_or(|owner| !reached.contains(&owner)))
-        .map(|p| (*p).to_owned())
+/// `ignorable-prefix-undeclared` of part `name` (`ooxml_opc::problems`), in docx-agent's form.
+pub(crate) fn ignorable_problems(name: &str, root: &Element) -> Vec<Problem> {
+    shared(ooxml_opc::problems::ignorable_problems(name, root))
+}
+
+fn shared(found: Vec<ooxml_opc::problems::PackageProblem>) -> Vec<Problem> {
+    found
+        .into_iter()
+        .map(|p| Problem {
+            code: p.code.to_owned(),
+            part: p.part,
+            detail: p.detail,
+        })
         .collect()
-}
-
-/// The part a relationships part belongs to (`None` for another part).
-fn owner_of_rels(path: &str) -> Option<String> {
-    let (directory, name) = path.rsplit_once('/').unwrap_or(("", path));
-    let file = name.strip_suffix(".rels")?;
-    let parent = directory.strip_suffix("_rels")?;
-    let parent = parent.strip_suffix('/').unwrap_or(parent);
-    Some(normalize(&if parent.is_empty() {
-        file.to_owned()
-    } else {
-        format!("{parent}/{file}")
-    }))
 }

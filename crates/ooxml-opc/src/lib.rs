@@ -2,7 +2,8 @@
 //!
 //! Owns: [`Package`], a persistent map from part name to [`PartVersion`] -- raw until read,
 //! parsed lazily and once -- with typed [`Relationships`] and [`ContentTypes`], and save:
-//! untouched entries raw, touched parts in the write contract's form.
+//! untouched entries raw, touched parts in the write contract's form; and the problems a
+//! package has as a package ([`problems`]).
 //!
 //! Must not: know a format's parts (Word, slides, sheets) or its XML vocabulary beyond
 //! OPC's own.
@@ -13,6 +14,7 @@ mod error;
 mod map;
 pub mod name;
 mod package;
+pub mod problems;
 mod rels;
 
 pub use content_types::{ContentTypes, CONTENT_TYPES_NS, CONTENT_TYPES_PART};

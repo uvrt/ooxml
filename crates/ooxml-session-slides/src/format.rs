@@ -74,11 +74,16 @@ impl Format for SlidesFormat {
 
     fn open(&self, package: Package, env: &OpenEnv<'_>) -> Result<Arc<dyn FormatDoc>, SessionError> {
         let models = Arc::new(PartModels::new(Arc::new(Budget(Arc::clone(&env.context.budget)))));
-        Deck::read_with(package.clone(), Arc::clone(&models)).map_err(SessionError::format)?;
+        let deck = Deck::read_with(package.clone(), Arc::clone(&models)).map_err(SessionError::format)?;
+        let baseline = ooxml_slides::validate::check(&deck)
+            .iter()
+            .map(ooxml_tools_slides::problems::problem)
+            .collect();
         let clock = Arc::new(StoreClock(Arc::clone(&env.context.clock)));
         Ok(Arc::new(SlidesDoc {
             stored: Stored::new(Store::new(DeckDoc::opened(package), env.store, clock)),
             models,
+            baseline,
         }))
     }
 
@@ -109,6 +114,8 @@ pub struct SlidesDoc {
     /// Its parts read into the deck model, shared by its versions within the session's
     /// cache budget.
     models: Arc<PartModels>,
+    /// The problems it opened with (`ooxml_slides::validate`, 0.1's `validate.check()`).
+    baseline: Vec<Problem>,
 }
 
 impl SlidesDoc {
@@ -153,6 +160,8 @@ impl FormatDoc for SlidesDoc {
             deck: &deck,
             name: run.named,
             cancel: run.cancel,
+            baseline: &self.baseline,
+            language: run.locale.map_or("en-US", |l| l.language.as_ref()),
         };
         let mut effects = OpEffects::default();
         let mut env = CallEnv {
@@ -170,7 +179,7 @@ impl FormatDoc for SlidesDoc {
     }
 
     fn baseline(&self) -> Vec<Problem> {
-        Vec::new()
+        self.baseline.clone()
     }
 
     /// The texts a check of numbers reads in a deck: not served until the deck's facts are

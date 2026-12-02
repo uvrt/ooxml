@@ -18,6 +18,10 @@ pub struct SlidesCall<'a> {
     pub name: &'a str,
     /// The call's cancellation.
     pub cancel: &'a dyn Cancel,
+    /// The problems the deck opened with.
+    pub baseline: &'a [ooxml_session::problems::Problem],
+    /// The call's locale's language.
+    pub language: &'a str,
 }
 
 impl FormatCall for SlidesCall<'_> {
@@ -33,6 +37,8 @@ impl FormatCall for SlidesCall<'_> {
             doc: self.name,
             tool,
             arguments,
+            baseline: self.baseline,
+            language: self.language,
         };
         match run {
             Run::Read(read) => match read(&call, self.cancel) {
