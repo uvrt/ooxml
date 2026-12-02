@@ -1,0 +1,413 @@
+{
+ "slides": [
+  {
+   "bodies": {
+    "slide/2": {
+     "columns": [
+      {
+       "box": [
+        960.0,
+        250.66666666666669,
+        9.600000000000001,
+        9.600000000000001,
+        4.800000000000001,
+        4.800000000000001
+       ],
+       "lines": [
+        {
+         "anchor": "middle",
+         "baseline": 0.0,
+         "bullet": null,
+         "dy": "0",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "Kestrel Utilities",
+           60.0
+          ]
+         ],
+         "x": 480.0
+        }
+       ],
+       "pictures": [],
+       "scale": 1.0,
+       "size": 60.0,
+       "text_height": 86.4,
+       "y": 225.582
+      }
+     ]
+    },
+    "slide/3": {
+     "columns": [
+      {
+       "box": [
+        960.0,
+        173.83328083989502,
+        9.600000000000001,
+        9.600000000000001,
+        4.800000000000001,
+        4.800000000000001
+       ],
+       "lines": [
+        {
+         "anchor": "middle",
+         "baseline": 0.0,
+         "bullet": null,
+         "dy": "0",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "Annual customer review 2026",
+           24.0
+          ]
+         ],
+         "x": 480.0
+        }
+       ],
+       "pictures": [],
+       "scale": 1.0,
+       "size": 24.0,
+       "text_height": 34.559999999999995,
+       "y": 31.246
+      }
+     ]
+    }
+   },
+   "number": 1
+  },
+  {
+   "bodies": {
+    "slide/0": {
+     "columns": [
+      {
+       "box": [
+        1104.0,
+        139.166719160105,
+        9.600000000000001,
+        9.600000000000001,
+        4.800000000000001,
+        4.800000000000001
+       ],
+       "lines": [
+        {
+         "anchor": "start",
+         "baseline": 0.0,
+         "bullet": null,
+         "dy": "0",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "Service performance",
+           44.0
+          ]
+         ],
+         "x": 9.600000000000001
+        }
+       ],
+       "pictures": [],
+       "scale": 1.0,
+       "size": 44.0,
+       "text_height": 63.35999999999999,
+       "y": 86.388
+      }
+     ]
+    },
+    "slide/1": {
+     "columns": [
+      {
+       "box": [
+        1104.0,
+        456.8333858267717,
+        9.600000000000001,
+        9.600000000000001,
+        4.800000000000001,
+        4.800000000000001
+       ],
+       "lines": [
+        {
+         "anchor": "start",
+         "baseline": 0.0,
+         "bullet": {
+          "size": 28.0,
+          "text": "•",
+          "x": 9.600000000000001
+         },
+         "dy": "0",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "Supply interruptions fell by 14%",
+           28.0
+          ]
+         ],
+         "x": 33.6
+        },
+        {
+         "anchor": "start",
+         "baseline": 53.65,
+         "bullet": {
+          "size": 28.0,
+          "text": "•",
+          "x": 9.600000000000001
+         },
+         "dy": "53.65",
+         "paragraph": 1,
+         "runs": [
+          [
+           0,
+           "96% of new connections made on time",
+           28.0
+          ]
+         ],
+         "x": 33.6
+        },
+        {
+         "anchor": "start",
+         "baseline": 107.3,
+         "bullet": {
+          "size": 28.0,
+          "text": "•",
+          "x": 9.600000000000001
+         },
+         "dy": "53.65",
+         "paragraph": 2,
+         "runs": [
+          [
+           0,
+           "Complaints answered within five working days",
+           28.0
+          ]
+         ],
+         "x": 33.6
+        }
+       ],
+       "pictures": [],
+       "scale": 1.0,
+       "size": 28.0,
+       "text_height": 147.62666666666667,
+       "y": 35.654
+      }
+     ]
+    },
+    "slide/3": {
+     "columns": [
+      {
+       "box": [
+        242.10186604032003,
+        69.30186604032,
+        9.600000000000001,
+        9.600000000000001,
+        4.800000000000001,
+        4.800000000000001
+       ],
+       "lines": [
+        {
+         "anchor": "middle",
+         "baseline": 0.0,
+         "bullet": null,
+         "dy": "0",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "All targets met",
+           18.0
+          ]
+         ],
+         "x": 121.05093302016002
+        }
+       ],
+       "pictures": [],
+       "scale": 1.0,
+       "size": 18.0,
+       "text_height": 28.799999999999997,
+       "y": 42.289
+      }
+     ]
+    }
+   },
+   "number": 2
+  },
+  {
+   "bodies": {
+    "slide/0": {
+     "columns": [
+      {
+       "box": [
+        1104.0,
+        139.166719160105,
+        9.600000000000001,
+        9.600000000000001,
+        4.800000000000001,
+        4.800000000000001
+       ],
+       "lines": [
+        {
+         "anchor": "start",
+         "baseline": 0.0,
+         "bullet": null,
+         "dy": "0",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "Customer satisfaction",
+           44.0
+          ]
+         ],
+         "x": 9.600000000000001
+        }
+       ],
+       "pictures": [],
+       "scale": 1.0,
+       "size": 44.0,
+       "text_height": 63.35999999999999,
+       "y": 86.388
+      }
+     ]
+    }
+   },
+   "number": 3
+  },
+  {
+   "bodies": {
+    "slide/0": {
+     "columns": [
+      {
+       "box": [
+        1104.0,
+        139.166719160105,
+        9.600000000000001,
+        9.600000000000001,
+        4.800000000000001,
+        4.800000000000001
+       ],
+       "lines": [
+        {
+         "anchor": "start",
+         "baseline": 0.0,
+         "bullet": null,
+         "dy": "0",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "Our field teams",
+           44.0
+          ]
+         ],
+         "x": 9.600000000000001
+        }
+       ],
+       "pictures": [],
+       "scale": 1.0,
+       "size": 44.0,
+       "text_height": 63.35999999999999,
+       "y": 86.388
+      }
+     ]
+    },
+    "slide/1": {
+     "columns": [
+      {
+       "box": [
+        1104.0,
+        456.8333858267717,
+        9.600000000000001,
+        9.600000000000001,
+        4.800000000000001,
+        4.800000000000001
+       ],
+       "lines": [
+        {
+         "anchor": "start",
+         "baseline": 0.0,
+         "bullet": {
+          "size": 28.0,
+          "text": "•",
+          "x": 9.600000000000001
+         },
+         "dy": "0",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "1,240 engineers across four regions",
+           28.0
+          ]
+         ],
+         "x": 33.6
+        },
+        {
+         "anchor": "start",
+         "baseline": 53.65,
+         "bullet": {
+          "size": 28.0,
+          "text": "•",
+          "x": 9.600000000000001
+         },
+         "dy": "53.65",
+         "paragraph": 1,
+         "runs": [
+          [
+           0,
+           "New apprentices: 64 this year",
+           28.0
+          ]
+         ],
+         "x": 33.6
+        }
+       ],
+       "pictures": [],
+       "scale": 1.0,
+       "size": 28.0,
+       "text_height": 93.97333333333333,
+       "y": 35.654
+      }
+     ]
+    },
+    "slide/3": {
+     "columns": [
+      {
+       "box": [
+        576.0,
+        38.400000000000006,
+        9.600000000000001,
+        9.600000000000001,
+        4.800000000000001,
+        4.800000000000001
+       ],
+       "lines": [
+        {
+         "anchor": "start",
+         "baseline": 0.0,
+         "bullet": null,
+         "dy": "0",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "Photo: the Northfield crew at the 2026 open day",
+           12.0
+          ]
+         ],
+         "x": 9.600000000000001
+        }
+       ],
+       "pictures": [],
+       "scale": 1.0,
+       "size": 12.0,
+       "text_height": 19.199999999999996,
+       "y": 19.492
+      }
+     ]
+    }
+   },
+   "number": 4
+  }
+ ]
+}

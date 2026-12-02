@@ -1,0 +1,654 @@
+{
+ "slides": [
+  {
+   "bodies": {
+    "slide/0": {
+     "columns": [
+      {
+       "box": [
+        176.8757775168,
+        28.8757775168,
+        9.600000000000001,
+        9.600000000000001,
+        4.800000000000001,
+        4.800000000000001
+       ],
+       "lines": [
+        {
+         "anchor": "middle",
+         "baseline": 0.0,
+         "bullet": null,
+         "dy": "0",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "NEW RELEASE",
+           10.5
+          ]
+         ],
+         "x": 88.43788875840002
+        }
+       ],
+       "pictures": [],
+       "scale": 1.0,
+       "size": 10.5,
+       "text_height": 21.839999999999996,
+       "y": 19.898
+      }
+     ]
+    },
+    "slide/1": {
+     "columns": [
+      {
+       "box": [
+        1082.0,
+        63.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+       ],
+       "lines": [
+        {
+         "anchor": "middle",
+         "baseline": 0.0,
+         "bullet": null,
+         "dy": "0",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "The Next Generation of Workflow Automation",
+           36.0
+          ]
+         ],
+         "x": 541.0
+        }
+       ],
+       "pictures": [],
+       "scale": 1.0,
+       "size": 36.0,
+       "text_height": 74.88,
+       "y": 56.16
+      }
+     ]
+    },
+    "slide/10": {
+     "columns": [
+      {
+       "box": [
+        271.0,
+        55.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+       ],
+       "lines": [
+        {
+         "anchor": "start",
+         "baseline": 0.0,
+         "bullet": null,
+         "dy": "0",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "Built with financial-grade encryption by",
+           10.5
+          ]
+         ],
+         "x": 0.0
+        },
+        {
+         "anchor": "start",
+         "baseline": 23.52,
+         "bullet": null,
+         "dy": "23.52",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "default, so your most critical data stays",
+           10.5
+          ]
+         ],
+         "x": 0.0
+        },
+        {
+         "anchor": "start",
+         "baseline": 47.04,
+         "bullet": null,
+         "dy": "23.52",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "protected at all times.",
+           10.5
+          ]
+         ],
+         "x": 0.0
+        }
+       ],
+       "pictures": [],
+       "scale": 1.0,
+       "size": 10.5,
+       "text_height": 70.55999999999999,
+       "y": 17.64
+      }
+     ]
+    },
+    "slide/12": {
+     "columns": [
+      {
+       "box": [
+        33.941125496954285,
+        33.941125496954285,
+        9.600000000000001,
+        9.600000000000001,
+        4.800000000000001,
+        4.800000000000001
+       ],
+       "lines": [
+        {
+         "anchor": "middle",
+         "baseline": 0.0,
+         "bullet": null,
+         "dy": "0",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "📱",
+           18.0
+          ]
+         ],
+         "x": 16.970562748477143
+        }
+       ],
+       "pictures": [],
+       "scale": 1.0,
+       "size": 18.0,
+       "text_height": 37.44,
+       "y": 26.331
+      }
+     ]
+    },
+    "slide/13": {
+     "columns": [
+      {
+       "box": [
+        270.0,
+        26.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+       ],
+       "lines": [
+        {
+         "anchor": "start",
+         "baseline": 0.0,
+         "bullet": null,
+         "dy": "0",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "Works Across Every Device",
+           15.0
+          ]
+         ],
+         "x": 0.0
+        }
+       ],
+       "pictures": [],
+       "scale": 1.0,
+       "size": 15.0,
+       "text_height": 31.200000000000003,
+       "y": 23.4
+      }
+     ]
+    },
+    "slide/14": {
+     "columns": [
+      {
+       "box": [
+        307.0,
+        55.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+       ],
+       "lines": [
+        {
+         "anchor": "start",
+         "baseline": 0.0,
+         "bullet": null,
+         "dy": "0",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "Access your workflows from desktop, mobile, or",
+           10.5
+          ]
+         ],
+         "x": 0.0
+        },
+        {
+         "anchor": "start",
+         "baseline": 23.52,
+         "bullet": null,
+         "dy": "23.52",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "tablet—wherever work happens, your platform is",
+           10.5
+          ]
+         ],
+         "x": 0.0
+        },
+        {
+         "anchor": "start",
+         "baseline": 47.04,
+         "bullet": null,
+         "dy": "23.52",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "ready.",
+           10.5
+          ]
+         ],
+         "x": 0.0
+        }
+       ],
+       "pictures": [],
+       "scale": 1.0,
+       "size": 10.5,
+       "text_height": 70.55999999999999,
+       "y": 17.64
+      }
+     ]
+    },
+    "slide/16": {
+     "columns": [
+      {
+       "box": [
+        663.0,
+        32.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+       ],
+       "lines": [
+        {
+         "anchor": "start",
+         "baseline": 0.0,
+         "bullet": null,
+         "dy": "0",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "Start with a Free Trial",
+           18.0
+          ]
+         ],
+         "x": 0.0
+        }
+       ],
+       "pictures": [],
+       "scale": 1.0,
+       "size": 18.0,
+       "text_height": 37.44,
+       "y": 28.08
+      }
+     ]
+    },
+    "slide/17": {
+     "columns": [
+      {
+       "box": [
+        663.0,
+        19.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+       ],
+       "lines": [
+        {
+         "anchor": "start",
+         "baseline": 0.0,
+         "bullet": null,
+         "dy": "0",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "Try every feature free for 14 days—no commitment required.",
+           10.5
+          ]
+         ],
+         "x": 0.0
+        }
+       ],
+       "pictures": [],
+       "scale": 1.0,
+       "size": 10.5,
+       "text_height": 21.839999999999996,
+       "y": 16.38
+      }
+     ]
+    },
+    "slide/18": {
+     "columns": [
+      {
+       "box": [
+        234.5326106544,
+        50.5326106544,
+        9.600000000000001,
+        9.600000000000001,
+        4.800000000000001,
+        4.800000000000001
+       ],
+       "lines": [
+        {
+         "anchor": "middle",
+         "baseline": 0.0,
+         "bullet": null,
+         "dy": "0",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "Get Started Free",
+           13.5
+          ]
+         ],
+         "x": 117.2663053272
+        }
+       ],
+       "pictures": [],
+       "scale": 1.0,
+       "size": 13.5,
+       "text_height": 28.08,
+       "y": 32.286
+      }
+     ]
+    },
+    "slide/2": {
+     "columns": [
+      {
+       "box": [
+        736.0,
+        48.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+       ],
+       "lines": [
+        {
+         "anchor": "middle",
+         "baseline": 0.0,
+         "bullet": null,
+         "dy": "0",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "Automate complex processes and unlock your team’s full productivity.",
+           13.5
+          ]
+         ],
+         "x": 368.0
+        },
+        {
+         "anchor": "middle",
+         "baseline": 32.4,
+         "bullet": null,
+         "dy": "32.40",
+         "paragraph": 1,
+         "runs": [
+          [
+           0,
+           "      From onboarding to daily operations, our experts support you every step of the way.",
+           13.5
+          ]
+         ],
+         "x": 368.0
+        }
+       ],
+       "pictures": [],
+       "scale": 1.0,
+       "size": 13.5,
+       "text_height": 64.8,
+       "y": 24.3
+      }
+     ]
+    },
+    "slide/4": {
+     "columns": [
+      {
+       "box": [
+        33.941125496954285,
+        33.941125496954285,
+        9.600000000000001,
+        9.600000000000001,
+        4.800000000000001,
+        4.800000000000001
+       ],
+       "lines": [
+        {
+         "anchor": "middle",
+         "baseline": 0.0,
+         "bullet": null,
+         "dy": "0",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "⚡",
+           18.0
+          ]
+         ],
+         "x": 16.970562748477143
+        }
+       ],
+       "pictures": [],
+       "scale": 1.0,
+       "size": 18.0,
+       "text_height": 37.44,
+       "y": 26.331
+      }
+     ]
+    },
+    "slide/5": {
+     "columns": [
+      {
+       "box": [
+        260.0,
+        26.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+       ],
+       "lines": [
+        {
+         "anchor": "start",
+         "baseline": 0.0,
+         "bullet": null,
+         "dy": "0",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "Blazing Fast Performance",
+           15.0
+          ]
+         ],
+         "x": 0.0
+        }
+       ],
+       "pictures": [],
+       "scale": 1.0,
+       "size": 15.0,
+       "text_height": 31.200000000000003,
+       "y": 23.4
+      }
+     ]
+    },
+    "slide/6": {
+     "columns": [
+      {
+       "box": [
+        302.0,
+        55.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+       ],
+       "lines": [
+        {
+         "anchor": "start",
+         "baseline": 0.0,
+         "bullet": null,
+         "dy": "0",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "Powered by our proprietary engine, the platform",
+           10.5
+          ]
+         ],
+         "x": 0.0
+        },
+        {
+         "anchor": "start",
+         "baseline": 23.52,
+         "bullet": null,
+         "dy": "23.52",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "delivers processing speeds up to 5x faster than",
+           10.5
+          ]
+         ],
+         "x": 0.0
+        },
+        {
+         "anchor": "start",
+         "baseline": 47.04,
+         "bullet": null,
+         "dy": "23.52",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "traditional tools.",
+           10.5
+          ]
+         ],
+         "x": 0.0
+        }
+       ],
+       "pictures": [],
+       "scale": 1.0,
+       "size": 10.5,
+       "text_height": 70.55999999999999,
+       "y": 17.64
+      }
+     ]
+    },
+    "slide/8": {
+     "columns": [
+      {
+       "box": [
+        33.941125496954285,
+        33.941125496954285,
+        9.600000000000001,
+        9.600000000000001,
+        4.800000000000001,
+        4.800000000000001
+       ],
+       "lines": [
+        {
+         "anchor": "middle",
+         "baseline": 0.0,
+         "bullet": null,
+         "dy": "0",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "🔒",
+           18.0
+          ]
+         ],
+         "x": 16.970562748477143
+        }
+       ],
+       "pictures": [],
+       "scale": 1.0,
+       "size": 18.0,
+       "text_height": 37.44,
+       "y": 26.331
+      }
+     ]
+    },
+    "slide/9": {
+     "columns": [
+      {
+       "box": [
+        266.0,
+        26.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+       ],
+       "lines": [
+        {
+         "anchor": "start",
+         "baseline": 0.0,
+         "bullet": null,
+         "dy": "0",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "Enterprise-Grade Security",
+           15.0
+          ]
+         ],
+         "x": 0.0
+        }
+       ],
+       "pictures": [],
+       "scale": 1.0,
+       "size": 15.0,
+       "text_height": 31.200000000000003,
+       "y": 23.4
+      }
+     ]
+    }
+   },
+   "number": 1
+  }
+ ]
+}

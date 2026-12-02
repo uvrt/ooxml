@@ -10,15 +10,20 @@
 //!   body, paragraph and run properties;
 //! - a slide resolved ([`resolve`]): which master and layout shapes show under it, each
 //!   shown shape's frame, geometry, fill, outline, effects and text along its chain, and
-//!   the background, every colour concrete under the slide's colour map.
+//!   the background, every colour concrete under the slide's colour map;
+//! - fit and overflow (R2): each shown text body laid out in its frame with its fields
+//!   evaluated ([`fields`]), and the facts read from it ([`fit`]).
 //!
-//! Must not: lay text out, measure, draw or load a picture (the render track's R2-R3), or
-//! change a deck (the slide commands').
+//! Must not: measure (a caller hands in the measure), draw or load a picture (the render
+//! track's R3), or change a deck (the slide commands').
 #![forbid(unsafe_code)]
 
+pub mod fields;
+pub mod fit;
 pub mod placeholder;
 pub mod resolve;
 pub mod text;
 pub mod text_chain;
 
+pub use fit::{fit_slide, Fitting, TextFit};
 pub use resolve::{resolve_slide, Element, Kind, Layer, Paint, ResolvedSlide, ShapeLook, SlideContext};

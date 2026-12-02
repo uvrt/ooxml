@@ -1086,3 +1086,12 @@ The user's answers to §14's questions (2026-11-16):
     the first layout placeholder of its idx (`placeholder-first-idx-2026-12-02`), and a line that states no width is
     0.75 pt (`line-default-width-2026-12-02`). Each difference from 0.3.10's frozen model is a known difference
     naming its decision and observation.
+15. **Slide text follows PowerPoint where it differs from 0.3.10 (2026-12-02).** Measured the same way
+    (`text-*.json`) and held as layout rules (`DrawingRules`), so Word's rules keep 0.3.10's: columns stand
+    `spcCol` apart (`columns-spacing-2026-12-02`); a body that overflows its columns is shared out by lines,
+    `max(fit, ceil(lines / columns))` a column, a paragraph broken where it falls
+    (`columns-balance-overflow-2026-12-02`); a `wordArtVert` body's characters stand upright, stacked in cells
+    of 7/6 their face's ascender and descender, each line a column (`wordartvert-stacked-2026-12-02`; laid out as
+    data, painted as before until R3); auto-numbers take PowerPoint's 19 measured schemes and its sequences
+    (`autonum-schemes-2026-12-02`; Word keeps 0.3.10's numbering, unmeasured in Word). A scene golden that
+    follows PowerPoint is drawn as `frozen/pptx2svg/scene-known.json` names, 0.3.10's kept frozen.

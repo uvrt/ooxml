@@ -11,9 +11,11 @@
 
 pub mod bullet;
 pub mod metrics;
+pub mod stacked;
 
 use crate::drawable::{BodyProperties, Paragraph, RunProperties, TextBody, Transform};
 use crate::units::{emu_to_px, px_to_emu, PX_PER_PT};
+pub use bullet::AutoNumbers;
 use bullet::{bullet_size_pt, bullet_text, is_picture, Counters};
 use metrics::{
     default_ascender_ratio, default_font_size, default_line_ratio, estimate_height, first_baseline_px, line_descent,
@@ -50,6 +52,29 @@ pub enum BlankParagraphs {
     Empty,
 }
 
+/// How a body of more than one column (`numCol`) fills them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ColumnFlow {
+    /// Whole paragraphs, each column filled to its height before the next and the last
+    /// taking what is left; the columns abut (no `spcCol`): 0.3.10's, Word's as docx2svg drew
+    /// it.
+    Paragraphs,
+    /// Lines, as PowerPoint fills them (`powerpoint/observations/text-columns*.json`): the
+    /// columns `spcCol` apart, each taking as many lines as fit its height or, where the text
+    /// overflows them all, the lines shared out evenly -- `max(fit, ceil(lines / columns))`,
+    /// the last the rest -- a paragraph broken between columns where it falls.
+    Balanced,
+}
+
+/// How a `wordArtVert` body stands.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WordArtVert {
+    /// Turned a quarter, as `vert` (0.3.10's, Word's as docx2svg drew it).
+    Turned,
+    /// Its characters stacked upright ([`stacked`]), as PowerPoint lays it out.
+    Stacked,
+}
+
 /// The rules an application lays text out by.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct LayoutRules {
@@ -59,6 +84,12 @@ pub struct LayoutRules {
     pub autofit: Autofit,
     /// Blank paragraphs.
     pub blank_paragraphs: BlankParagraphs,
+    /// Columns.
+    pub columns: ColumnFlow,
+    /// `wordArtVert`.
+    pub word_art_vert: WordArtVert,
+    /// Automatic numbers.
+    pub auto_numbers: AutoNumbers,
 }
 
 /// A line's advance from the baseline before it, as written: `0` on the first line, else
@@ -248,6 +279,10 @@ pub struct TextLayout<'b> {
     pub frame: (f64, f64),
     /// The columns with text (none for a body without text).
     pub columns: Vec<Column>,
+    /// A `wordArtVert` body's characters stacked, under [`WordArtVert::Stacked`]: the layout
+    /// its lines, overflow and fit are read from. `columns` then still holds the body turned,
+    /// which the painter draws until it paints the stack (R3).
+    pub stacked: Option<stacked::Stacked>,
 }
 
 impl TextLayout<'_> {
@@ -282,10 +317,26 @@ pub fn lay_out<'b>(
     };
     let size = (emu_to_px(frame.extent_width), emu_to_px(frame.extent_height));
     let columns = columns(&body, size, rules, m);
+    let stacked = (rules.word_art_vert == WordArtVert::Stacked
+        && body.properties.vert == "wordArtVert"
+        && has_text(&body.paragraphs))
+    .then(|| {
+        let p = &body.properties;
+        let d = Dims {
+            width: size.0,
+            height: size.1,
+            left: emu_to_px(p.margin_left),
+            right: emu_to_px(p.margin_right),
+            top: emu_to_px(p.margin_top),
+            bottom: emu_to_px(p.margin_bottom),
+        };
+        stacked::stack(&body, d, p.font_scale, m)
+    });
     TextLayout {
         body,
         frame: size,
         columns,
+        stacked,
     }
 }
 
@@ -295,11 +346,14 @@ fn columns(body: &TextBody, size: (f64, f64), rules: LayoutRules, m: &dyn Drawin
     if !has_text(paragraphs) {
         return Vec::new();
     }
-    let mut counters = Counters::new();
+    let mut counters = Counters::new(rules.auto_numbers);
     if !(props.columns > 1 && props.vert == "horz") {
         return column(body, 0..paragraphs.len(), props, size, rules, m, &mut counters)
             .into_iter()
             .collect();
+    }
+    if rules.columns == ColumnFlow::Balanced {
+        return balanced(body, size, rules, m, &mut counters);
     }
     let default_size = default_font_size(paragraphs);
     let columns = props.columns.max(1);
@@ -344,6 +398,157 @@ fn columns(body: &TextBody, size: (f64, f64), rules: LayoutRules, m: &dyn Drawin
         out.extend(column(body, first..end, &column_props, size, rules, m, &mut counters));
     }
     out
+}
+
+/// A body of more than one column laid out as PowerPoint fills them ([`ColumnFlow::Balanced`]):
+/// its lines laid out once at a column's width from the top, then shared out among the
+/// columns ([`shares`]), each column's lines placed from its own top under the body's anchor.
+fn balanced(
+    body: &TextBody,
+    size: (f64, f64),
+    rules: LayoutRules,
+    m: &dyn DrawingMeasure,
+    counters: &mut Counters,
+) -> Vec<Column> {
+    let props = &body.properties;
+    let d = dims(props, size.0, size.1);
+    let count = props.columns.max(1);
+    let n = count as f64;
+    let gap = emu_to_px(props.column_spacing);
+    let inner = d.width - d.left - d.right;
+    let width = ((inner - (n - 1.0) * gap) / n).max(0.0);
+    let whole_props = BodyProperties {
+        columns: 1,
+        anchor: "t".into(),
+        margin_right: props.margin_right + px_to_emu(inner - width),
+        ..props.clone()
+    };
+    let Some(whole) = column(body, 0..body.paragraphs.len(), &whole_props, size, rules, m, counters) else {
+        return Vec::new();
+    };
+    let available = d.height - d.top - d.bottom;
+    let place = Placing {
+        whole: &whole,
+        d,
+        anchor: &props.anchor,
+        pitch: width + gap,
+        count: n,
+    };
+    shares(&whole, available, usize::try_from(count).unwrap_or(1))
+        .into_iter()
+        .enumerate()
+        .map(|(c, range)| place.column(c, range))
+        .collect()
+}
+
+/// A line's top below the first line's (its baseline less the first's), the text's height
+/// past the last.
+fn line_top(whole: &Column, i: usize) -> f64 {
+    whole.lines.get(i).map_or(whole.text_height, |l| l.baseline)
+}
+
+/// The lines each of `count` columns takes from `whole`, a column `available` px high: as
+/// many as fit, or its even share where they overflow, the last column the rest.
+fn shares(whole: &Column, available: f64, count: usize) -> Vec<std::ops::Range<usize>> {
+    let total = whole.lines.len();
+    let target = total.div_ceil(count.max(1));
+    let mut out = Vec::new();
+    let mut first = 0;
+    for c in 0..count {
+        if first >= total {
+            break;
+        }
+        let fit = (first..total)
+            .take_while(|&j| line_top(whole, j + 1) - line_top(whole, first) <= available)
+            .count();
+        let end = if c + 1 == count {
+            total
+        } else {
+            (first + fit.max(target)).min(total)
+        };
+        out.push(first..end);
+        first = end;
+    }
+    out
+}
+
+/// What placing a balanced body's columns needs.
+struct Placing<'w> {
+    whole: &'w Column,
+    d: Dims,
+    anchor: &'w str,
+    /// A column's width and the gap after it, px.
+    pitch: f64,
+    count: f64,
+}
+
+impl Placing<'_> {
+    /// Column `c`: the whole's lines `range`, moved to it and to its top.
+    fn column(&self, c: usize, range: std::ops::Range<usize>) -> Column {
+        let (whole, d) = (self.whole, self.d);
+        let shift = c as f64 * self.pitch;
+        let base = line_top(whole, range.start);
+        let height = line_top(whole, range.end) - base;
+        let placed: Vec<LaidLine> = whole
+            .lines
+            .get(range.clone())
+            .unwrap_or_default()
+            .iter()
+            .enumerate()
+            .map(|(k, l)| {
+                let mut line = l.clone();
+                line.x += shift;
+                line.baseline -= base;
+                if k == 0 {
+                    line.dy = Dy::Zero;
+                }
+                if let LineContent::Text {
+                    bullet: Some(bullet), ..
+                } = &mut line.content
+                {
+                    bullet.x += shift;
+                }
+                line
+            })
+            .collect();
+        let paragraphs = placed.first().map_or(0, |l| l.paragraph)..placed.last().map_or(0, |l| l.paragraph + 1);
+        let pictures = whole
+            .pictures
+            .iter()
+            .filter(|p| {
+                whole
+                    .lines
+                    .iter()
+                    .position(|l| l.paragraph == p.paragraph)
+                    .is_some_and(|i| range.contains(&i))
+            })
+            .map(|p| PictureBullet {
+                x: p.x + shift,
+                baseline: p.baseline - base,
+                ..p.clone()
+            })
+            .collect();
+        let ascent = whole.y_start - d.top;
+        let y_start = match self.anchor {
+            "ctr" => (d.height - height) / 2.0 + ascent,
+            "b" => d.height - height - d.bottom + ascent,
+            _ => d.top + ascent,
+        };
+        Column {
+            dims: Dims {
+                left: d.left + shift,
+                right: d.right + (self.count - 1.0 - c as f64) * self.pitch,
+                ..d
+            },
+            paragraphs,
+            default_size: whole.default_size,
+            scale: whole.scale,
+            y_start,
+            text_height: height,
+            lines: placed,
+            pictures,
+        }
+    }
 }
 
 /// The paragraphs `range` of `body` laid out as one column with `props`; `None` without text.
@@ -690,4 +895,104 @@ pub fn sp_autofit_needed(text: &TextBody, width: f64, height: f64, m: &dyn Drawi
     }
     let required = needed + d.top + d.bottom;
     (required > d.height).then_some(required)
+}
+
+#[cfg(test)]
+mod column_tests {
+    use super::*;
+    use crate::drawable::TextRun;
+    use ooxml_text::Faces;
+
+    /// Every character half an em wide, lines 1.2 ems.
+    struct Even;
+
+    impl DrawingMeasure for Even {
+        fn width(&self, text: &str, size_pt: f64, _: bool, _: Faces<'_>) -> f64 {
+            text.chars().count() as f64 * size_pt * 0.5 * crate::units::PX_PER_PT
+        }
+        fn kern_between(&self, _: &str, _: &str, _: f64, _: bool, _: Faces<'_>) -> f64 {
+            0.0
+        }
+        fn line_height_ratio(&self, _: Faces<'_>) -> f64 {
+            1.2
+        }
+        fn ascender_ratio(&self, _: Faces<'_>) -> f64 {
+            0.95
+        }
+    }
+
+    const RULES: LayoutRules = LayoutRules {
+        first_baseline: FirstBaseline::Box,
+        autofit: Autofit::Stored,
+        blank_paragraphs: BlankParagraphs::Text,
+        columns: ColumnFlow::Balanced,
+        word_art_vert: WordArtVert::Turned,
+        auto_numbers: AutoNumbers::PowerPoint,
+    };
+
+    /// `items` one-line paragraphs in `columns` columns `gap` EMU apart, in a box four lines
+    /// high: the lines each column takes and each column's left edge.
+    fn laid(items: usize, columns: i64, gap: f64) -> (Vec<usize>, Vec<f64>) {
+        let text = TextBody {
+            paragraphs: (0..items)
+                .map(|i| Paragraph {
+                    runs: vec![TextRun {
+                        text: format!("P{i}"),
+                        properties: RunProperties {
+                            font_size: Some(18.0),
+                            ..RunProperties::default()
+                        },
+                    }],
+                    ..Paragraph::default()
+                })
+                .collect(),
+            properties: BodyProperties {
+                columns,
+                column_spacing: gap,
+                auto_fit: "noAutofit".into(),
+                ..BodyProperties::default()
+            },
+        };
+        // four 28.8 px lines and a little: 130 px inside the insets
+        let insets = emu_to_px(text.properties.margin_top + text.properties.margin_bottom);
+        let frame = Transform {
+            extent_width: px_to_emu(400.0),
+            extent_height: px_to_emu(130.0 + insets),
+            ..Transform::default()
+        };
+        let layout = lay_out(&text, &frame, RULES, &Even);
+        (
+            layout.columns.iter().map(|c| c.lines.len()).collect(),
+            layout
+                .columns
+                .iter()
+                .map(|c| (c.lines[0].x * 100.0).round() / 100.0)
+                .collect(),
+        )
+    }
+
+    /// `powerpoint/observations/text-columns-overflow.json`: a column takes the lines that fit,
+    /// or its share of an overflow, the last the rest.
+    #[test]
+    fn columns_share_lines_as_powerpoint_shares_them() {
+        let counts = |items, columns| laid(items, columns, 0.0).0;
+        assert_eq!(counts(3, 2), [3]);
+        assert_eq!(counts(6, 2), [4, 2]);
+        assert_eq!(counts(7, 2), [4, 3]);
+        assert_eq!(counts(9, 2), [5, 4]);
+        assert_eq!(counts(10, 2), [5, 5]);
+        assert_eq!(counts(13, 3), [5, 5, 3]);
+        assert_eq!(counts(14, 3), [5, 5, 4]);
+    }
+
+    /// `text-columns.json`: columns `(inner - (n - 1) spcCol) / n` wide, `spcCol` apart.
+    #[test]
+    fn columns_stand_spc_col_apart() {
+        let (_, x) = laid(8, 2, px_to_emu(48.0));
+        let left = emu_to_px(BodyProperties::default().margin_left);
+        let inner = 400.0 - 2.0 * left;
+        let width = (inner - 48.0) / 2.0;
+        let round = |v: f64| (v * 100.0).round() / 100.0;
+        assert_eq!(x, [round(left), round(left + width + 48.0)]);
+    }
 }

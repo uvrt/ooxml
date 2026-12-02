@@ -41,6 +41,11 @@ pub trait DrawingMeasure: Send + Sync {
     fn line_height_ratio(&self, faces: Faces<'_>) -> f64;
     /// The first baseline's depth below the line box's top, in ems.
     fn ascender_ratio(&self, faces: Faces<'_>) -> f64;
+    /// The measured face's ascender and descender (positive), in ems, where it has a table
+    /// (the Latin face's, else the East Asian one's).
+    fn em_box(&self, _faces: Faces<'_>) -> Option<(f64, f64)> {
+        None
+    }
 }
 
 /// One run of a paragraph as the rule set reads it.

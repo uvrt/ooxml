@@ -174,6 +174,9 @@ pub struct ResolvedRun {
     pub text: String,
     /// `a:fld@type`.
     pub field_type: Option<String>,
+    /// Its language (`a:rPr@lang`, else the first its defaults state): what a date field is
+    /// formatted in.
+    pub lang: Option<String>,
     /// Its properties.
     pub properties: drawable::RunProperties,
 }
@@ -227,6 +230,7 @@ fn merge_body(inherited: Option<BodyProperties>, local: Option<&BodyProperties>)
         font_scale,
         line_reduction,
         columns,
+        column_spacing,
         vert,
         rotation,
         tab_size
@@ -266,6 +270,7 @@ fn body_properties(stated: Option<&BodyProperties>) -> drawable::BodyProperties 
         font_scale: p.font_scale.unwrap_or(1.0),
         line_reduction: p.line_reduction.unwrap_or(0.0),
         columns: p.columns.unwrap_or(1),
+        column_spacing: p.column_spacing.unwrap_or(0.0),
         vert: p.vert.clone().filter(|v| !v.is_empty()).unwrap_or(default.vert),
         rotation: p.rotation.unwrap_or(0.0) / 60_000.0,
         default_tab_size: p.tab_size.unwrap_or(default.default_tab_size),
@@ -299,6 +304,11 @@ fn paragraph(p: &ooxml_drawingml::text::Paragraph, chain: &StyleChain<'_>, at: &
             .map(|r| ResolvedRun {
                 text: r.text.clone(),
                 field_type: r.field_type.clone(),
+                lang: r
+                    .properties
+                    .as_ref()
+                    .and_then(|p| p.lang.clone())
+                    .or_else(|| defaults.iter().find_map(|(p, _)| p.and_then(|p| p.lang.clone()))),
                 properties: run(r.properties.as_ref(), &defaults, at),
             })
             .collect(),

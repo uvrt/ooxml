@@ -1,0 +1,167 @@
+{
+ "slides": [
+  {
+   "bodies": {
+    "slide/0": {
+     "columns": [
+      {
+       "box": [
+        1184.0,
+        37.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+       ],
+       "lines": [
+        {
+         "anchor": "start",
+         "baseline": 0.0,
+         "bullet": null,
+         "dy": "0",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "pom-md Feature Showcase",
+           21.0
+          ]
+         ],
+         "x": 0.0
+        }
+       ],
+       "pictures": [],
+       "scale": 1.0,
+       "size": 21.0,
+       "text_height": 43.67999999999999,
+       "y": 32.76
+      }
+     ]
+    },
+    "slide/1": {
+     "columns": [
+      {
+       "box": [
+        1184.0,
+        32.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+       ],
+       "lines": [
+        {
+         "anchor": "start",
+         "baseline": 0.0,
+         "bullet": null,
+         "dy": "0",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "This is a ",
+           18.0
+          ],
+          [
+           1,
+           "paragraph",
+           18.0
+          ],
+          [
+           2,
+           " demonstrating inline formatting: ",
+           18.0
+          ],
+          [
+           3,
+           "bold",
+           18.0
+          ],
+          [
+           4,
+           ", ",
+           18.0
+          ],
+          [
+           5,
+           "italic",
+           18.0
+          ],
+          [
+           6,
+           ", and ",
+           18.0
+          ],
+          [
+           7,
+           "bold italic",
+           18.0
+          ],
+          [
+           8,
+           " text.",
+           18.0
+          ]
+         ],
+         "x": 0.0
+        }
+       ],
+       "pictures": [],
+       "scale": 1.0,
+       "size": 18.0,
+       "text_height": 37.44,
+       "y": 28.08
+      }
+     ]
+    },
+    "slide/2": {
+     "columns": [
+      {
+       "box": [
+        1184.0,
+        32.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+       ],
+       "lines": [
+        {
+         "anchor": "start",
+         "baseline": 0.0,
+         "bullet": null,
+         "dy": "0",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "You can also add ",
+           18.0
+          ],
+          [
+           1,
+           "links",
+           18.0
+          ],
+          [
+           2,
+           " inline.",
+           18.0
+          ]
+         ],
+         "x": 0.0
+        }
+       ],
+       "pictures": [],
+       "scale": 1.0,
+       "size": 18.0,
+       "text_height": 37.44,
+       "y": 28.08
+      }
+     ]
+    }
+   },
+   "number": 1
+  }
+ ]
+}

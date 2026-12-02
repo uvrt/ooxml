@@ -2859,6 +2859,11 @@ impl<'a> BodyProperties<'a> {
         xmlread::attr_num(self.0, "numCol")
     }
 
+    /// `@spcCol` (num).
+    pub fn column_spacing(self) -> Option<f64> {
+        xmlread::attr_num(self.0, "spcCol")
+    }
+
     /// `@rot` (num).
     pub fn rotation(self) -> Option<f64> {
         xmlread::attr_num(self.0, "rot")

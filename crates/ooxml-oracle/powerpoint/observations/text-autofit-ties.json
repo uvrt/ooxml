@@ -1,0 +1,187 @@
+{
+ "_about": "autofit-ties: P1, the scaled size's rounding at a half point. Six boxes 200 x 36 pt as autofit-sizes: 18 pt by 75000 (13.5), 30 by 85000 (25.5), 22 by 25000 (5.5), 9 by 50000 (4.5), 21 by 50000 (10.5), 11 by 50000 (5.5). 'model': the object model's answer per shape (points; frame, auto size, first character's size, text bounds, per line its bounds, size and text). 'pdf': each text show of PowerPoint's PDF export (size: Tf times the text matrix; x, y: its origin from the page's top left, points); 'pdf_text': the page's text by line, as pdfium extracts it. 'screen' (--capture): ink inside each frame at 100 % zoom, device pixels at 2 a point. Regenerate with crates/ooxml-oracle/powerpoint/probes/text_probe.py.",
+ "powerpoint": "16.106",
+ "date": "2026-12-02",
+ "model": [
+  {
+   "name": "18 x 75000",
+   "left": 20.0,
+   "top": 20.0,
+   "width": 200.0,
+   "height": 36.0,
+   "auto_size": "ppAutoSizemixed",
+   "size": 14.0,
+   "text_left": 27.200000762939,
+   "text_top": 23.60000038147,
+   "text_width": 65.065040588379,
+   "text_height": 15.119999885559,
+   "lines": [
+    {
+     "index": 1.0,
+     "left": 27.200000762939,
+     "top": 23.60000038147,
+     "width": 61.945037841797,
+     "height": 15.119999885559,
+     "size": 14.0,
+     "text": "Scaled text"
+    }
+   ]
+  },
+  {
+   "name": "30 x 85000",
+   "left": 250.0,
+   "top": 20.0,
+   "width": 200.0,
+   "height": 36.0,
+   "auto_size": "ppAutoSizemixed",
+   "size": 26.0,
+   "text_left": 257.200012207031,
+   "text_top": 23.60000038147,
+   "text_width": 120.559997558594,
+   "text_height": 28.079999923706,
+   "lines": [
+    {
+     "index": 1.0,
+     "left": 257.200012207031,
+     "top": 23.60000038147,
+     "width": 114.690002441406,
+     "height": 28.079999923706,
+     "size": 26.0,
+     "text": "Scaled text"
+    }
+   ]
+  },
+  {
+   "name": "22 x 25000",
+   "left": 480.0,
+   "top": 20.0,
+   "width": 200.0,
+   "height": 36.0,
+   "auto_size": "ppAutoSizemixed",
+   "size": 6.0,
+   "text_left": 487.200012207031,
+   "text_top": 23.60000038147,
+   "text_width": 28.0,
+   "text_height": 6.480000019073,
+   "lines": [
+    {
+     "index": 1.0,
+     "left": 487.200012207031,
+     "top": 23.60000038147,
+     "width": 26.629999160767,
+     "height": 6.480000019073,
+     "size": 6.0,
+     "text": "Scaled text"
+    }
+   ]
+  },
+  {
+   "name": "9 x 50000",
+   "left": 20.0,
+   "top": 62.0,
+   "width": 200.0,
+   "height": 36.0,
+   "auto_size": "ppAutoSizemixed",
+   "size": 5.0,
+   "text_left": 27.200000762939,
+   "text_top": 65.599998474121,
+   "text_width": 23.125040054321,
+   "text_height": 5.400000095367,
+   "lines": [
+    {
+     "index": 1.0,
+     "left": 27.200000762939,
+     "top": 65.599998474121,
+     "width": 22.005039215088,
+     "height": 5.400000095367,
+     "size": 5.0,
+     "text": "Scaled text"
+    }
+   ]
+  },
+  {
+   "name": "21 x 50000",
+   "left": 250.0,
+   "top": 62.0,
+   "width": 200.0,
+   "height": 36.0,
+   "auto_size": "ppAutoSizemixed",
+   "size": 11.0,
+   "text_left": 257.200012207031,
+   "text_top": 65.599998474121,
+   "text_width": 51.125038146973,
+   "text_height": 11.880000114441,
+   "lines": [
+    {
+     "index": 1.0,
+     "left": 257.200012207031,
+     "top": 65.599998474121,
+     "width": 48.630001068115,
+     "height": 11.880000114441,
+     "size": 11.0,
+     "text": "Scaled text"
+    }
+   ]
+  },
+  {
+   "name": "11 x 50000",
+   "left": 480.0,
+   "top": 62.0,
+   "width": 200.0,
+   "height": 36.0,
+   "auto_size": "ppAutoSizemixed",
+   "size": 6.0,
+   "text_left": 487.200012207031,
+   "text_top": 65.599998474121,
+   "text_width": 28.0,
+   "text_height": 6.480000019073,
+   "lines": [
+    {
+     "index": 1.0,
+     "left": 487.200012207031,
+     "top": 65.599998474121,
+     "width": 26.629999160767,
+     "height": 6.480000019073,
+     "size": 6.0,
+     "text": "Scaled text"
+    }
+   ]
+  }
+ ],
+ "pdf": [
+  {
+   "size": 14.0,
+   "x": 27.2,
+   "y": 34.56
+  },
+  {
+   "size": 26.0,
+   "x": 257.2,
+   "y": 44.64
+  },
+  {
+   "size": 6.0,
+   "x": 487.2,
+   "y": 28.56
+  },
+  {
+   "size": 5.0,
+   "x": 27.2,
+   "y": 69.6
+  },
+  {
+   "size": 11.0,
+   "x": 257.2,
+   "y": 74.64
+  },
+  {
+   "size": 6.0,
+   "x": 487.2,
+   "y": 70.56
+  }
+ ],
+ "pdf_text": [
+  "Scaled text Scaled text Scaled text",
+  "Scaled text Scaled text Scaled text"
+ ]
+}

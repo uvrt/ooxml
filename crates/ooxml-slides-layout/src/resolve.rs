@@ -29,7 +29,7 @@ use ooxml_drawingml::read::theme::Theme;
 use ooxml_drawingml::resolve::{self, Resolved, ResolvedEffects, ResolvedOutline};
 use ooxml_drawingml::source::{EffectList, Fill, Geometry, Outline, ShapeStyle, StyleRef, Xfrm};
 use ooxml_drawingml::text::TextBody;
-use ooxml_drawingml::tree::{Node, NodeInfo, Shape};
+use ooxml_drawingml::tree::{Node, NodeInfo, Shape, TextRect};
 use ooxml_slides::model::{Background, LayoutPart, MasterPart, SlidePart};
 use ooxml_slides::{Deck, SlideEntry, SlidesError};
 use std::sync::Arc;
@@ -60,6 +60,8 @@ pub struct Paint {
 pub struct ShapeLook {
     /// The geometry.
     pub geometry: Geometry,
+    /// A custom geometry's text rectangle (`a:rect`), from the shape that states the geometry.
+    pub text_rect: Option<TextRect>,
     /// The fill.
     pub fill: Option<Paint>,
     /// The outline.
@@ -383,11 +385,15 @@ impl<'d> SlideContext<'d> {
             .as_ref()
             .or_else(|| layout_node.and_then(xfrm_of))
             .or_else(|| master_node.and_then(xfrm_of));
-        let geometry = [Some(shape), layout_shape, master_shape]
+        let stating = [Some(shape), layout_shape, master_shape]
             .into_iter()
             .flatten()
-            .find_map(|s| s.geometry.clone())
-            .unwrap_or_else(rect);
+            .find(|s| s.geometry.is_some());
+        let geometry = stating.and_then(|s| s.geometry.clone()).unwrap_or_else(rect);
+        // A custom geometry's text rectangle travels with the geometry it belongs to.
+        let text_rect = stating
+            .filter(|_| matches!(geometry, Geometry::Custom(_)))
+            .and_then(|s| s.text_rect.clone());
         let layout_part = self.layout.as_ref().map(|(_, p)| p.as_str());
         let master_part = self.master.as_ref().map(|(_, p)| p.as_str());
         let along = [
@@ -434,6 +440,7 @@ impl<'d> SlideContext<'d> {
             chain,
             kind: Kind::Shape(Box::new(ShapeLook {
                 geometry,
+                text_rect,
                 fill,
                 outline,
                 text,

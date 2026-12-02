@@ -1,0 +1,626 @@
+{
+ "_about": "autonum: P5. One box 640 x 460 pt, noAutofit, ten groups of three 14 pt paragraphs, each group numbered by one scheme with a start: alphaLcParenR 3, alphaUcPeriod 25, romanUcPeriod 4, romanLcParenBoth 9, arabicParenR 7, arabicParenBoth 1, arabicPlain 98, circleNumDbPlain 19, alphaLcPeriod 26, romanUcParenR 3999. 'model': the object model's answer per shape (points; frame, auto size, first character's size, text bounds, per line its bounds, size and text). 'pdf': each text show of PowerPoint's PDF export (size: Tf times the text matrix; x, y: its origin from the page's top left, points); 'pdf_text': the page's text by line, as pdfium extracts it. 'screen' (--capture): ink inside each frame at 100 % zoom, device pixels at 2 a point. Regenerate with crates/ooxml-oracle/powerpoint/probes/text_probe.py.",
+ "powerpoint": "16.106",
+ "date": "2026-12-02",
+ "model": [
+  {
+   "name": "numbers",
+   "left": 40.0,
+   "top": 40.0,
+   "width": 640.0,
+   "height": 460.0,
+   "auto_size": "ppAutoSizeNone",
+   "size": 14.0,
+   "text_left": 83.199996948242,
+   "text_top": 43.599998474121,
+   "text_width": 249.9150390625,
+   "text_height": 504.0,
+   "lines": [
+    {
+     "index": 1.0,
+     "left": 83.199996948242,
+     "top": 43.599998474121,
+     "width": 170.389999389648,
+     "height": 16.799999237061,
+     "size": 14.0,
+     "text": "alphaLcParenR from 3, item 1"
+    },
+    {
+     "index": 2.0,
+     "left": 83.199996948242,
+     "top": 60.400001525879,
+     "width": 170.389999389648,
+     "height": 16.799999237061,
+     "size": 14.0,
+     "text": "alphaLcParenR from 3, item 2"
+    },
+    {
+     "index": 3.0,
+     "left": 83.199996948242,
+     "top": 77.199996948242,
+     "width": 170.389999389648,
+     "height": 16.799999237061,
+     "size": 14.0,
+     "text": "alphaLcParenR from 3, item 3"
+    },
+    {
+     "index": 4.0,
+     "left": 83.199996948242,
+     "top": 94.0,
+     "width": 177.09504699707,
+     "height": 16.799999237061,
+     "size": 14.0,
+     "text": "alphaUcPeriod from 25, item 1"
+    },
+    {
+     "index": 5.0,
+     "left": 83.199996948242,
+     "top": 110.800003051758,
+     "width": 177.09504699707,
+     "height": 16.799999237061,
+     "size": 14.0,
+     "text": "alphaUcPeriod from 25, item 2"
+    },
+    {
+     "index": 6.0,
+     "left": 83.199996948242,
+     "top": 127.599998474121,
+     "width": 177.09504699707,
+     "height": 16.799999237061,
+     "size": 14.0,
+     "text": "alphaUcPeriod from 25, item 3"
+    },
+    {
+     "index": 7.0,
+     "left": 83.199996948242,
+     "top": 144.399993896484,
+     "width": 175.745040893555,
+     "height": 16.799999237061,
+     "size": 14.0,
+     "text": "romanUcPeriod from 4, item 1"
+    },
+    {
+     "index": 8.0,
+     "left": 83.199996948242,
+     "top": 161.199996948242,
+     "width": 175.745040893555,
+     "height": 16.799999237061,
+     "size": 14.0,
+     "text": "romanUcPeriod from 4, item 2"
+    },
+    {
+     "index": 9.0,
+     "left": 83.199996948242,
+     "top": 178.0,
+     "width": 175.745040893555,
+     "height": 16.799999237061,
+     "size": 14.0,
+     "text": "romanUcPeriod from 4, item 3"
+    },
+    {
+     "index": 10.0,
+     "left": 83.199996948242,
+     "top": 194.800003051758,
+     "width": 195.6650390625,
+     "height": 16.799999237061,
+     "size": 14.0,
+     "text": "romanLcParenBoth from 9, item 1"
+    },
+    {
+     "index": 11.0,
+     "left": 83.199996948242,
+     "top": 211.600006103516,
+     "width": 195.6650390625,
+     "height": 16.799999237061,
+     "size": 14.0,
+     "text": "romanLcParenBoth from 9, item 2"
+    },
+    {
+     "index": 12.0,
+     "left": 83.199996948242,
+     "top": 228.399993896484,
+     "width": 195.6650390625,
+     "height": 16.799999237061,
+     "size": 14.0,
+     "text": "romanLcParenBoth from 9, item 3"
+    },
+    {
+     "index": 13.0,
+     "left": 83.199996948242,
+     "top": 245.199996948242,
+     "width": 161.729995727539,
+     "height": 16.799999237061,
+     "size": 14.0,
+     "text": "arabicParenR from 7, item 1"
+    },
+    {
+     "index": 14.0,
+     "left": 83.199996948242,
+     "top": 262.0,
+     "width": 161.729995727539,
+     "height": 16.799999237061,
+     "size": 14.0,
+     "text": "arabicParenR from 7, item 2"
+    },
+    {
+     "index": 15.0,
+     "left": 83.199996948242,
+     "top": 278.799987792969,
+     "width": 161.729995727539,
+     "height": 16.799999237061,
+     "size": 14.0,
+     "text": "arabicParenR from 7, item 3"
+    },
+    {
+     "index": 16.0,
+     "left": 83.199996948242,
+     "top": 295.600006103516,
+     "width": 181.229995727539,
+     "height": 16.799999237061,
+     "size": 14.0,
+     "text": "arabicParenBoth from 1, item 1"
+    },
+    {
+     "index": 17.0,
+     "left": 83.199996948242,
+     "top": 312.399993896484,
+     "width": 181.229995727539,
+     "height": 16.799999237061,
+     "size": 14.0,
+     "text": "arabicParenBoth from 1, item 2"
+    },
+    {
+     "index": 18.0,
+     "left": 83.199996948242,
+     "top": 329.200012207031,
+     "width": 181.229995727539,
+     "height": 16.799999237061,
+     "size": 14.0,
+     "text": "arabicParenBoth from 1, item 3"
+    },
+    {
+     "index": 19.0,
+     "left": 83.199996948242,
+     "top": 346.0,
+     "width": 156.339996337891,
+     "height": 16.799999237061,
+     "size": 14.0,
+     "text": "arabicPlain from 98, item 1"
+    },
+    {
+     "index": 20.0,
+     "left": 83.199996948242,
+     "top": 362.799987792969,
+     "width": 156.339996337891,
+     "height": 16.799999237061,
+     "size": 14.0,
+     "text": "arabicPlain from 98, item 2"
+    },
+    {
+     "index": 21.0,
+     "left": 83.199996948242,
+     "top": 379.600006103516,
+     "width": 156.339996337891,
+     "height": 16.799999237061,
+     "size": 14.0,
+     "text": "arabicPlain from 98, item 3"
+    },
+    {
+     "index": 22.0,
+     "left": 83.199996948242,
+     "top": 396.399993896484,
+     "width": 195.169998168945,
+     "height": 16.799999237061,
+     "size": 14.0,
+     "text": "circleNumDbPlain from 19, item 1"
+    },
+    {
+     "index": 23.0,
+     "left": 83.199996948242,
+     "top": 413.200012207031,
+     "width": 195.169998168945,
+     "height": 16.799999237061,
+     "size": 14.0,
+     "text": "circleNumDbPlain from 19, item 2"
+    },
+    {
+     "index": 24.0,
+     "left": 83.199996948242,
+     "top": 430.0,
+     "width": 195.169998168945,
+     "height": 16.799999237061,
+     "size": 14.0,
+     "text": "circleNumDbPlain from 19, item 3"
+    },
+    {
+     "index": 25.0,
+     "left": 83.199996948242,
+     "top": 446.799987792969,
+     "width": 173.970001220703,
+     "height": 16.799999237061,
+     "size": 14.0,
+     "text": "alphaLcPeriod from 26, item 1"
+    },
+    {
+     "index": 26.0,
+     "left": 83.199996948242,
+     "top": 463.600006103516,
+     "width": 173.970001220703,
+     "height": 16.799999237061,
+     "size": 14.0,
+     "text": "alphaLcPeriod from 26, item 2"
+    },
+    {
+     "index": 27.0,
+     "left": 83.199996948242,
+     "top": 480.399993896484,
+     "width": 173.970001220703,
+     "height": 16.799999237061,
+     "size": 14.0,
+     "text": "alphaLcPeriod from 26, item 3"
+    },
+    {
+     "index": 28.0,
+     "left": 132.449996948242,
+     "top": 497.200012207031,
+     "width": 200.6650390625,
+     "height": 16.799999237061,
+     "size": 14.0,
+     "text": "romanUcParenR from 3999, item 1"
+    },
+    {
+     "index": 29.0,
+     "left": 99.449996948242,
+     "top": 514.0,
+     "width": 200.6650390625,
+     "height": 16.799999237061,
+     "size": 14.0,
+     "text": "romanUcParenR from 3999, item 2"
+    },
+    {
+     "index": 30.0,
+     "left": 102.949996948242,
+     "top": 530.799987792969,
+     "width": 197.545043945312,
+     "height": 16.799999237061,
+     "size": 14.0,
+     "text": "romanUcParenR from 3999, item 3"
+    }
+   ]
+  }
+ ],
+ "pdf": [
+  {
+   "size": 14.0,
+   "x": 47.2,
+   "y": 56.64
+  },
+  {
+   "size": 14.0,
+   "x": 83.2,
+   "y": 56.64
+  },
+  {
+   "size": 14.0,
+   "x": 47.2,
+   "y": 73.68
+  },
+  {
+   "size": 14.0,
+   "x": 83.2,
+   "y": 73.68
+  },
+  {
+   "size": 14.0,
+   "x": 47.2,
+   "y": 90.48
+  },
+  {
+   "size": 14.0,
+   "x": 83.2,
+   "y": 90.48
+  },
+  {
+   "size": 14.0,
+   "x": 47.2,
+   "y": 107.52
+  },
+  {
+   "size": 14.0,
+   "x": 83.2,
+   "y": 107.52
+  },
+  {
+   "size": 14.0,
+   "x": 47.2,
+   "y": 123.6
+  },
+  {
+   "size": 14.0,
+   "x": 83.2,
+   "y": 123.6
+  },
+  {
+   "size": 14.0,
+   "x": 47.2,
+   "y": 140.64
+  },
+  {
+   "size": 14.0,
+   "x": 83.2,
+   "y": 140.64
+  },
+  {
+   "size": 14.0,
+   "x": 47.2,
+   "y": 157.68
+  },
+  {
+   "size": 14.0,
+   "x": 83.2,
+   "y": 157.68
+  },
+  {
+   "size": 14.0,
+   "x": 47.2,
+   "y": 174.48
+  },
+  {
+   "size": 14.0,
+   "x": 83.2,
+   "y": 174.48
+  },
+  {
+   "size": 14.0,
+   "x": 47.2,
+   "y": 191.52
+  },
+  {
+   "size": 14.0,
+   "x": 83.2,
+   "y": 191.52
+  },
+  {
+   "size": 14.0,
+   "x": 47.2,
+   "y": 207.6
+  },
+  {
+   "size": 14.0,
+   "x": 83.2,
+   "y": 207.6
+  },
+  {
+   "size": 14.0,
+   "x": 47.2,
+   "y": 224.64
+  },
+  {
+   "size": 14.0,
+   "x": 83.2,
+   "y": 224.64
+  },
+  {
+   "size": 14.0,
+   "x": 47.2,
+   "y": 241.68
+  },
+  {
+   "size": 14.0,
+   "x": 83.2,
+   "y": 241.68
+  },
+  {
+   "size": 14.0,
+   "x": 47.2,
+   "y": 258.48
+  },
+  {
+   "size": 14.0,
+   "x": 83.2,
+   "y": 258.48
+  },
+  {
+   "size": 14.0,
+   "x": 47.2,
+   "y": 275.52
+  },
+  {
+   "size": 14.0,
+   "x": 83.2,
+   "y": 275.52
+  },
+  {
+   "size": 14.0,
+   "x": 47.2,
+   "y": 291.6
+  },
+  {
+   "size": 14.0,
+   "x": 83.2,
+   "y": 291.6
+  },
+  {
+   "size": 14.0,
+   "x": 47.2,
+   "y": 308.64
+  },
+  {
+   "size": 14.0,
+   "x": 83.2,
+   "y": 308.64
+  },
+  {
+   "size": 14.0,
+   "x": 47.2,
+   "y": 325.68
+  },
+  {
+   "size": 14.0,
+   "x": 83.2,
+   "y": 325.68
+  },
+  {
+   "size": 14.0,
+   "x": 47.2,
+   "y": 342.48
+  },
+  {
+   "size": 14.0,
+   "x": 83.2,
+   "y": 342.48
+  },
+  {
+   "size": 14.0,
+   "x": 47.2,
+   "y": 359.52
+  },
+  {
+   "size": 14.0,
+   "x": 83.2,
+   "y": 359.52
+  },
+  {
+   "size": 14.0,
+   "x": 47.2,
+   "y": 375.6
+  },
+  {
+   "size": 14.0,
+   "x": 83.2,
+   "y": 375.6
+  },
+  {
+   "size": 14.0,
+   "x": 47.2,
+   "y": 392.64
+  },
+  {
+   "size": 14.0,
+   "x": 83.2,
+   "y": 392.64
+  },
+  {
+   "size": 14.0,
+   "x": 47.2,
+   "y": 409.68
+  },
+  {
+   "size": 14.0,
+   "x": 83.2,
+   "y": 409.68
+  },
+  {
+   "size": 14.0,
+   "x": 47.2,
+   "y": 426.48
+  },
+  {
+   "size": 14.0,
+   "x": 83.2,
+   "y": 426.48
+  },
+  {
+   "size": 14.0,
+   "x": 47.2,
+   "y": 443.52
+  },
+  {
+   "size": 14.0,
+   "x": 83.2,
+   "y": 443.52
+  },
+  {
+   "size": 14.0,
+   "x": 47.2,
+   "y": 459.6
+  },
+  {
+   "size": 14.0,
+   "x": 83.2,
+   "y": 459.6
+  },
+  {
+   "size": 14.0,
+   "x": 47.2,
+   "y": 476.64
+  },
+  {
+   "size": 14.0,
+   "x": 83.2,
+   "y": 476.64
+  },
+  {
+   "size": 14.0,
+   "x": 47.2,
+   "y": 493.68
+  },
+  {
+   "size": 14.0,
+   "x": 83.2,
+   "y": 493.68
+  },
+  {
+   "size": 14.0,
+   "x": 47.2,
+   "y": 510.48
+  },
+  {
+   "size": 14.0,
+   "x": 132.45,
+   "y": 510.48
+  },
+  {
+   "size": 14.0,
+   "x": 47.2,
+   "y": 527.52
+  },
+  {
+   "size": 14.0,
+   "x": 99.45,
+   "y": 527.52
+  },
+  {
+   "size": 14.0,
+   "x": 47.2,
+   "y": 543.6
+  },
+  {
+   "size": 14.0,
+   "x": 102.95,
+   "y": 543.6
+  }
+ ],
+ "pdf_text": [
+  "c) alphaLcParenR from 3, item 1",
+  "d) alphaLcParenR from 3, item 2",
+  "e) alphaLcParenR from 3, item 3",
+  "Y. alphaUcPeriod from 25, item 1",
+  "Z. alphaUcPeriod from 25, item 2",
+  "AA. alphaUcPeriod from 25, item 3",
+  "IV. romanUcPeriod from 4, item 1",
+  "V. romanUcPeriod from 4, item 2",
+  "VI. romanUcPeriod from 4, item 3",
+  "(ix) romanLcParenBoth from 9, item 1",
+  "(x) romanLcParenBoth from 9, item 2",
+  "(xi) romanLcParenBoth from 9, item 3",
+  "7) arabicParenR from 7, item 1",
+  "8) arabicParenR from 7, item 2",
+  "9) arabicParenR from 7, item 3",
+  "(1) arabicParenBoth from 1, item 1",
+  "(2) arabicParenBoth from 1, item 2",
+  "(3) arabicParenBoth from 1, item 3",
+  "98 arabicPlain from 98, item 1",
+  "99 arabicPlain from 98, item 2",
+  "100 arabicPlain from 98, item 3",
+  "⑲ circleNumDbPlain from 19, item 1",
+  "⑳ circleNumDbPlain from 19, item 2",
+  "21 circleNumDbPlain from 19, item 3",
+  "z. alphaLcPeriod from 26, item 1",
+  "aa. alphaLcPeriod from 26, item 2",
+  "bb. alphaLcPeriod from 26, item 3",
+  "MMMCMXCIX)romanUcParenR from 3999, item 1",
+  "MMMM)romanUcParenR from 3999, item 2",
+  "MMMMI)romanUcParenR from 3999, item 3"
+ ]
+}

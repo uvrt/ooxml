@@ -1,0 +1,415 @@
+{
+ "slides": [
+  {
+   "bodies": {
+    "slide/0": {
+     "columns": [
+      {
+       "box": [
+        960.0,
+        250.66666666666669,
+        9.600000000000001,
+        9.600000000000001,
+        4.800000000000001,
+        4.800000000000001
+       ],
+       "lines": [
+        {
+         "anchor": "middle",
+         "baseline": 0.0,
+         "bullet": null,
+         "dy": "0",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "Warehouse management",
+           60.0
+          ]
+         ],
+         "x": 480.0
+        },
+        {
+         "anchor": "middle",
+         "baseline": 86.4,
+         "bullet": null,
+         "dy": "86.40",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "system",
+           60.0
+          ]
+         ],
+         "x": 480.0
+        }
+       ],
+       "pictures": [],
+       "scale": 1.0,
+       "size": 60.0,
+       "text_height": 172.8,
+       "y": 144.209
+      }
+     ]
+    },
+    "slide/1": {
+     "columns": [
+      {
+       "box": [
+        960.0,
+        173.83328083989502,
+        9.600000000000001,
+        9.600000000000001,
+        4.800000000000001,
+        4.800000000000001
+       ],
+       "lines": [
+        {
+         "anchor": "middle",
+         "baseline": 0.0,
+         "bullet": null,
+         "dy": "0",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "Vendor selection, October 2026",
+           24.0
+          ]
+         ],
+         "x": 480.0
+        }
+       ],
+       "pictures": [],
+       "scale": 1.0,
+       "size": 24.0,
+       "text_height": 34.559999999999995,
+       "y": 33.257
+      }
+     ]
+    }
+   },
+   "number": 1
+  },
+  {
+   "bodies": {
+    "slide/0": {
+     "columns": [
+      {
+       "box": [
+        1104.0,
+        139.166719160105,
+        9.600000000000001,
+        9.600000000000001,
+        4.800000000000001,
+        4.800000000000001
+       ],
+       "lines": [
+        {
+         "anchor": "start",
+         "baseline": 0.0,
+         "bullet": null,
+         "dy": "0",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "Scope",
+           44.0
+          ]
+         ],
+         "x": 9.600000000000001
+        }
+       ],
+       "pictures": [],
+       "scale": 1.0,
+       "size": 44.0,
+       "text_height": 63.35999999999999,
+       "y": 90.074
+      }
+     ]
+    },
+    "slide/1": {
+     "columns": [
+      {
+       "box": [
+        1104.0,
+        456.8333858267717,
+        9.600000000000001,
+        9.600000000000001,
+        4.800000000000001,
+        4.800000000000001
+       ],
+       "lines": [
+        {
+         "anchor": "start",
+         "baseline": 0.0,
+         "bullet": {
+          "size": 28.0,
+          "text": "•",
+          "x": 9.600000000000001
+         },
+         "dy": "0",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "Replace the in-house system at the three distribution centres",
+           28.0
+          ]
+         ],
+         "x": 33.6
+        },
+        {
+         "anchor": "start",
+         "baseline": 53.65,
+         "bullet": {
+          "size": 28.0,
+          "text": "•",
+          "x": 9.600000000000001
+         },
+         "dy": "53.65",
+         "paragraph": 1,
+         "runs": [
+          [
+           0,
+           "Go live before the 2027 peak season",
+           28.0
+          ]
+         ],
+         "x": 33.6
+        }
+       ],
+       "pictures": [],
+       "scale": 1.0,
+       "size": 28.0,
+       "text_height": 93.97333333333333,
+       "y": 38.0
+      }
+     ]
+    }
+   },
+   "number": 2
+  },
+  {
+   "bodies": {
+    "slide/0": {
+     "columns": [
+      {
+       "box": [
+        1104.0,
+        139.166719160105,
+        9.600000000000001,
+        9.600000000000001,
+        4.800000000000001,
+        4.800000000000001
+       ],
+       "lines": [
+        {
+         "anchor": "start",
+         "baseline": 0.0,
+         "bullet": null,
+         "dy": "0",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "Shortlist",
+           44.0
+          ]
+         ],
+         "x": 9.600000000000001
+        }
+       ],
+       "pictures": [],
+       "scale": 1.0,
+       "size": 44.0,
+       "text_height": 63.35999999999999,
+       "y": 90.074
+      }
+     ]
+    },
+    "slide/1": {
+     "columns": [
+      {
+       "box": [
+        1104.0,
+        456.8333858267717,
+        9.600000000000001,
+        9.600000000000001,
+        4.800000000000001,
+        4.800000000000001
+       ],
+       "lines": [
+        {
+         "anchor": "start",
+         "baseline": 0.0,
+         "bullet": {
+          "size": 28.0,
+          "text": "•",
+          "x": 9.600000000000001
+         },
+         "dy": "0",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "Three vendors passed the written round",
+           28.0
+          ]
+         ],
+         "x": 33.6
+        },
+        {
+         "anchor": "start",
+         "baseline": 53.65,
+         "bullet": {
+          "size": 28.0,
+          "text": "•",
+          "x": 9.600000000000001
+         },
+         "dy": "53.65",
+         "paragraph": 1,
+         "runs": [
+          [
+           0,
+           "Each ran a two-day pilot at the Tilburg centre",
+           28.0
+          ]
+         ],
+         "x": 33.6
+        },
+        {
+         "anchor": "start",
+         "baseline": 107.3,
+         "bullet": {
+          "size": 28.0,
+          "text": "•",
+          "x": 9.600000000000001
+         },
+         "dy": "53.65",
+         "paragraph": 2,
+         "runs": [
+          [
+           0,
+           "The evaluation panel scored six criteria from 1 to 5",
+           28.0
+          ]
+         ],
+         "x": 33.6
+        }
+       ],
+       "pictures": [],
+       "scale": 1.0,
+       "size": 28.0,
+       "text_height": 147.62666666666667,
+       "y": 38.0
+      }
+     ]
+    }
+   },
+   "number": 3
+  },
+  {
+   "bodies": {
+    "slide/0": {
+     "columns": [
+      {
+       "box": [
+        1104.0,
+        139.166719160105,
+        9.600000000000001,
+        9.600000000000001,
+        4.800000000000001,
+        4.800000000000001
+       ],
+       "lines": [
+        {
+         "anchor": "start",
+         "baseline": 0.0,
+         "bullet": null,
+         "dy": "0",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "Recommendation",
+           44.0
+          ]
+         ],
+         "x": 9.600000000000001
+        }
+       ],
+       "pictures": [],
+       "scale": 1.0,
+       "size": 44.0,
+       "text_height": 63.35999999999999,
+       "y": 90.074
+      }
+     ]
+    },
+    "slide/1": {
+     "columns": [
+      {
+       "box": [
+        1104.0,
+        456.8333858267717,
+        9.600000000000001,
+        9.600000000000001,
+        4.800000000000001,
+        4.800000000000001
+       ],
+       "lines": [
+        {
+         "anchor": "start",
+         "baseline": 0.0,
+         "bullet": {
+          "size": 28.0,
+          "text": "•",
+          "x": 9.600000000000001
+         },
+         "dy": "0",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "Negotiate with the two strongest vendors",
+           28.0
+          ]
+         ],
+         "x": 33.6
+        },
+        {
+         "anchor": "start",
+         "baseline": 53.65,
+         "bullet": {
+          "size": 28.0,
+          "text": "•",
+          "x": 9.600000000000001
+         },
+         "dy": "53.65",
+         "paragraph": 1,
+         "runs": [
+          [
+           0,
+           "Decide at the November steering committee",
+           28.0
+          ]
+         ],
+         "x": 33.6
+        }
+       ],
+       "pictures": [],
+       "scale": 1.0,
+       "size": 28.0,
+       "text_height": 93.97333333333333,
+       "y": 38.0
+      }
+     ]
+    }
+   },
+   "number": 4
+  }
+ ]
+}

@@ -1,0 +1,419 @@
+{
+ "slides": [
+  {
+   "bodies": {
+    "slide/0": {
+     "columns": [
+      {
+       "box": [
+        960.0,
+        250.66666666666669,
+        9.600000000000001,
+        9.600000000000001,
+        4.800000000000001,
+        4.800000000000001
+       ],
+       "lines": [
+        {
+         "anchor": "middle",
+         "baseline": 0.0,
+         "bullet": null,
+         "dy": "0",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "Harbor Lane Logistics",
+           60.0
+          ]
+         ],
+         "x": 480.0
+        }
+       ],
+       "pictures": [],
+       "scale": 1.0,
+       "size": 60.0,
+       "text_height": 86.4,
+       "y": 230.609
+      }
+     ]
+    },
+    "slide/1": {
+     "columns": [
+      {
+       "box": [
+        960.0,
+        173.83328083989502,
+        9.600000000000001,
+        9.600000000000001,
+        4.800000000000001,
+        4.800000000000001
+       ],
+       "lines": [
+        {
+         "anchor": "middle",
+         "baseline": 0.0,
+         "bullet": null,
+         "dy": "0",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "Business review, full year 2026",
+           24.0
+          ]
+         ],
+         "x": 480.0
+        }
+       ],
+       "pictures": [],
+       "scale": 1.0,
+       "size": 24.0,
+       "text_height": 34.559999999999995,
+       "y": 33.257
+      }
+     ]
+    }
+   },
+   "number": 1
+  },
+  {
+   "bodies": {
+    "slide/0": {
+     "columns": [
+      {
+       "box": [
+        1104.0,
+        139.166719160105,
+        9.600000000000001,
+        9.600000000000001,
+        4.800000000000001,
+        4.800000000000001
+       ],
+       "lines": [
+        {
+         "anchor": "start",
+         "baseline": 0.0,
+         "bullet": null,
+         "dy": "0",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "Agenda",
+           44.0
+          ]
+         ],
+         "x": 9.600000000000001
+        }
+       ],
+       "pictures": [],
+       "scale": 1.0,
+       "size": 44.0,
+       "text_height": 63.35999999999999,
+       "y": 90.074
+      }
+     ]
+    },
+    "slide/1": {
+     "columns": [
+      {
+       "box": [
+        1104.0,
+        456.8333858267717,
+        9.600000000000001,
+        9.600000000000001,
+        4.800000000000001,
+        4.800000000000001
+       ],
+       "lines": [
+        {
+         "anchor": "start",
+         "baseline": 0.0,
+         "bullet": {
+          "size": 28.0,
+          "text": "•",
+          "x": 9.600000000000001
+         },
+         "dy": "0",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "Results by region",
+           28.0
+          ]
+         ],
+         "x": 33.6
+        },
+        {
+         "anchor": "start",
+         "baseline": 53.65,
+         "bullet": {
+          "size": 28.0,
+          "text": "•",
+          "x": 9.600000000000001
+         },
+         "dy": "53.65",
+         "paragraph": 1,
+         "runs": [
+          [
+           0,
+           "Customer wins",
+           28.0
+          ]
+         ],
+         "x": 33.6
+        },
+        {
+         "anchor": "start",
+         "baseline": 107.3,
+         "bullet": {
+          "size": 28.0,
+          "text": "•",
+          "x": 9.600000000000001
+         },
+         "dy": "53.65",
+         "paragraph": 2,
+         "runs": [
+          [
+           0,
+           "Next steps",
+           28.0
+          ]
+         ],
+         "x": 33.6
+        }
+       ],
+       "pictures": [],
+       "scale": 1.0,
+       "size": 28.0,
+       "text_height": 147.62666666666667,
+       "y": 38.0
+      }
+     ]
+    }
+   },
+   "number": 2
+  },
+  {
+   "bodies": {
+    "slide/0": {
+     "columns": [
+      {
+       "box": [
+        1104.0,
+        139.166719160105,
+        9.600000000000001,
+        9.600000000000001,
+        4.800000000000001,
+        4.800000000000001
+       ],
+       "lines": [
+        {
+         "anchor": "start",
+         "baseline": 0.0,
+         "bullet": null,
+         "dy": "0",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "Results by region",
+           44.0
+          ]
+         ],
+         "x": 9.600000000000001
+        }
+       ],
+       "pictures": [],
+       "scale": 1.0,
+       "size": 44.0,
+       "text_height": 63.35999999999999,
+       "y": 90.074
+      }
+     ]
+    },
+    "slide/1": {
+     "columns": [
+      {
+       "box": [
+        1104.0,
+        456.8333858267717,
+        9.600000000000001,
+        9.600000000000001,
+        4.800000000000001,
+        4.800000000000001
+       ],
+       "lines": [
+        {
+         "anchor": "start",
+         "baseline": 0.0,
+         "bullet": {
+          "size": 28.0,
+          "text": "•",
+          "x": 9.600000000000001
+         },
+         "dy": "0",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "Revenue grew in every region in 2026",
+           28.0
+          ]
+         ],
+         "x": 33.6
+        },
+        {
+         "anchor": "start",
+         "baseline": 53.65,
+         "bullet": {
+          "size": 28.0,
+          "text": "•",
+          "x": 9.600000000000001
+         },
+         "dy": "53.65",
+         "paragraph": 1,
+         "runs": [
+          [
+           0,
+           "North added two retail customers in the second quarter",
+           28.0
+          ]
+         ],
+         "x": 33.6
+        },
+        {
+         "anchor": "start",
+         "baseline": 107.3,
+         "bullet": {
+          "size": 28.0,
+          "text": "•",
+          "x": 9.600000000000001
+         },
+         "dy": "53.65",
+         "paragraph": 2,
+         "runs": [
+          [
+           0,
+           "West recovered after a weak first quarter",
+           28.0
+          ]
+         ],
+         "x": 33.6
+        }
+       ],
+       "pictures": [],
+       "scale": 1.0,
+       "size": 28.0,
+       "text_height": 147.62666666666667,
+       "y": 38.0
+      }
+     ]
+    }
+   },
+   "number": 3
+  },
+  {
+   "bodies": {
+    "slide/0": {
+     "columns": [
+      {
+       "box": [
+        1104.0,
+        139.166719160105,
+        9.600000000000001,
+        9.600000000000001,
+        4.800000000000001,
+        4.800000000000001
+       ],
+       "lines": [
+        {
+         "anchor": "start",
+         "baseline": 0.0,
+         "bullet": null,
+         "dy": "0",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "Next steps",
+           44.0
+          ]
+         ],
+         "x": 9.600000000000001
+        }
+       ],
+       "pictures": [],
+       "scale": 1.0,
+       "size": 44.0,
+       "text_height": 63.35999999999999,
+       "y": 90.074
+      }
+     ]
+    },
+    "slide/1": {
+     "columns": [
+      {
+       "box": [
+        1104.0,
+        456.8333858267717,
+        9.600000000000001,
+        9.600000000000001,
+        4.800000000000001,
+        4.800000000000001
+       ],
+       "lines": [
+        {
+         "anchor": "start",
+         "baseline": 0.0,
+         "bullet": {
+          "size": 28.0,
+          "text": "•",
+          "x": 9.600000000000001
+         },
+         "dy": "0",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "Confirm the 2027 regional targets",
+           28.0
+          ]
+         ],
+         "x": 33.6
+        },
+        {
+         "anchor": "start",
+         "baseline": 53.65,
+         "bullet": {
+          "size": 28.0,
+          "text": "•",
+          "x": 9.600000000000001
+         },
+         "dy": "53.65",
+         "paragraph": 1,
+         "runs": [
+          [
+           0,
+           "Staff the Rotterdam hub for the November peak",
+           28.0
+          ]
+         ],
+         "x": 33.6
+        }
+       ],
+       "pictures": [],
+       "scale": 1.0,
+       "size": 28.0,
+       "text_height": 93.97333333333333,
+       "y": 38.0
+      }
+     ]
+    }
+   },
+   "number": 4
+  }
+ ]
+}

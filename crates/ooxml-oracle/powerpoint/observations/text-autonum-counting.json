@@ -1,0 +1,350 @@
+{
+ "_about": "autonum-counting: P5, how numbers count. One box 640 x 480 pt, 12 pt, noAutofit, arabicPeriod at level 0 unless said: 'A1' 'A2', then alphaLcPeriod 'B1', then arabicPeriod 'A3?' 'A4?' (resumed or restarted after another scheme); a buNone paragraph 'plain', then 'A5?'; an empty numbered paragraph, then 'A6?'; 'L1-1' 'L1-2' at level 1, then 'A7?' at level 0; 'S5-1' 'S5-2' with startAt 5; 'A8?' with no startAt again. 'model': the object model's answer per shape (points; frame, auto size, first character's size, text bounds, per line its bounds, size and text). 'pdf': each text show of PowerPoint's PDF export (size: Tf times the text matrix; x, y: its origin from the page's top left, points); 'pdf_text': the page's text by line, as pdfium extracts it. 'screen' (--capture): ink inside each frame at 100 % zoom, device pixels at 2 a point. Regenerate with crates/ooxml-oracle/powerpoint/probes/text_probe.py.",
+ "powerpoint": "16.106",
+ "date": "2026-12-02",
+ "model": [
+  {
+   "name": "counting",
+   "left": 40.0,
+   "top": 30.0,
+   "width": 640.0,
+   "height": 480.0,
+   "auto_size": "ppAutoSizeNone",
+   "size": 12.0,
+   "text_left": 47.200000762939,
+   "text_top": 33.599998474121,
+   "text_width": 59.625038146973,
+   "text_height": 216.0,
+   "lines": [
+    {
+     "index": 1.0,
+     "left": 65.199996948242,
+     "top": 33.599998474121,
+     "width": 15.875039100647,
+     "height": 14.39999961853,
+     "size": 12.0,
+     "text": "A1"
+    },
+    {
+     "index": 2.0,
+     "left": 65.199996948242,
+     "top": 48.0,
+     "width": 15.875039100647,
+     "height": 14.39999961853,
+     "size": 12.0,
+     "text": "A2"
+    },
+    {
+     "index": 3.0,
+     "left": 65.199996948242,
+     "top": 62.400001525879,
+     "width": 15.375039100647,
+     "height": 14.39999961853,
+     "size": 12.0,
+     "text": "B1"
+    },
+    {
+     "index": 4.0,
+     "left": 65.199996948242,
+     "top": 76.800003051758,
+     "width": 21.375040054321,
+     "height": 14.39999961853,
+     "size": 12.0,
+     "text": "A3?"
+    },
+    {
+     "index": 5.0,
+     "left": 65.199996948242,
+     "top": 91.199996948242,
+     "width": 21.375040054321,
+     "height": 14.39999961853,
+     "size": 12.0,
+     "text": "A4?"
+    },
+    {
+     "index": 6.0,
+     "left": 47.200000762939,
+     "top": 105.599998474121,
+     "width": 26.5,
+     "height": 14.39999961853,
+     "size": 12.0,
+     "text": "plain"
+    },
+    {
+     "index": 7.0,
+     "left": 65.199996948242,
+     "top": 120.0,
+     "width": 21.375040054321,
+     "height": 14.39999961853,
+     "size": 12.0,
+     "text": "A5?"
+    },
+    {
+     "index": 8.0,
+     "left": 65.199996948242,
+     "top": 134.399993896484,
+     "width": 2.75,
+     "height": 14.39999961853,
+     "size": 12.0,
+     "text": ""
+    },
+    {
+     "index": 9.0,
+     "left": 65.199996948242,
+     "top": 148.800003051758,
+     "width": 21.375040054321,
+     "height": 14.39999961853,
+     "size": 12.0,
+     "text": "A6?"
+    },
+    {
+     "index": 10.0,
+     "left": 83.199996948242,
+     "top": 163.199996948242,
+     "width": 23.625040054321,
+     "height": 14.39999961853,
+     "size": 12.0,
+     "text": "L1-1"
+    },
+    {
+     "index": 11.0,
+     "left": 83.199996948242,
+     "top": 177.600006103516,
+     "width": 23.625040054321,
+     "height": 14.39999961853,
+     "size": 12.0,
+     "text": "L1-2"
+    },
+    {
+     "index": 12.0,
+     "left": 65.199996948242,
+     "top": 192.0,
+     "width": 21.375040054321,
+     "height": 14.39999961853,
+     "size": 12.0,
+     "text": "A7?"
+    },
+    {
+     "index": 13.0,
+     "left": 65.199996948242,
+     "top": 206.399993896484,
+     "width": 24.125040054321,
+     "height": 14.39999961853,
+     "size": 12.0,
+     "text": "S5-1"
+    },
+    {
+     "index": 14.0,
+     "left": 65.199996948242,
+     "top": 220.800003051758,
+     "width": 24.125040054321,
+     "height": 14.39999961853,
+     "size": 12.0,
+     "text": "S5-2"
+    },
+    {
+     "index": 15.0,
+     "left": 65.199996948242,
+     "top": 235.199996948242,
+     "width": 18.629999160767,
+     "height": 14.39999961853,
+     "size": 12.0,
+     "text": "A8?"
+    }
+   ]
+  }
+ ],
+ "pdf": [
+  {
+   "size": 12.0,
+   "x": 47.2,
+   "y": 44.64
+  },
+  {
+   "size": 12.0,
+   "x": 65.2,
+   "y": 44.64
+  },
+  {
+   "size": 12.0,
+   "x": 47.2,
+   "y": 59.52
+  },
+  {
+   "size": 12.0,
+   "x": 65.2,
+   "y": 59.52
+  },
+  {
+   "size": 12.0,
+   "x": 47.2,
+   "y": 73.68
+  },
+  {
+   "size": 12.0,
+   "x": 65.2,
+   "y": 73.68
+  },
+  {
+   "size": 12.0,
+   "x": 47.2,
+   "y": 87.6
+  },
+  {
+   "size": 12.0,
+   "x": 65.2,
+   "y": 87.6
+  },
+  {
+   "size": 12.0,
+   "x": 47.2,
+   "y": 102.48
+  },
+  {
+   "size": 12.0,
+   "x": 65.2,
+   "y": 102.48
+  },
+  {
+   "size": 12.0,
+   "x": 47.2,
+   "y": 116.64
+  },
+  {
+   "size": 12.0,
+   "x": 47.2,
+   "y": 131.52
+  },
+  {
+   "size": 12.0,
+   "x": 65.2,
+   "y": 131.52
+  },
+  {
+   "size": 12.0,
+   "x": 47.2,
+   "y": 159.6
+  },
+  {
+   "size": 12.0,
+   "x": 65.2,
+   "y": 159.6
+  },
+  {
+   "size": 12.0,
+   "x": 65.2,
+   "y": 174.48
+  },
+  {
+   "size": 12.0,
+   "x": 83.2,
+   "y": 174.48
+  },
+  {
+   "size": 12.0,
+   "x": 94.325,
+   "y": 174.48
+  },
+  {
+   "size": 12.0,
+   "x": 97.95,
+   "y": 174.48
+  },
+  {
+   "size": 12.0,
+   "x": 65.2,
+   "y": 188.64
+  },
+  {
+   "size": 12.0,
+   "x": 83.2,
+   "y": 188.64
+  },
+  {
+   "size": 12.0,
+   "x": 94.325,
+   "y": 188.64
+  },
+  {
+   "size": 12.0,
+   "x": 97.95,
+   "y": 188.64
+  },
+  {
+   "size": 12.0,
+   "x": 47.2,
+   "y": 203.52
+  },
+  {
+   "size": 12.0,
+   "x": 65.2,
+   "y": 203.52
+  },
+  {
+   "size": 12.0,
+   "x": 47.2,
+   "y": 217.68
+  },
+  {
+   "size": 12.0,
+   "x": 65.2,
+   "y": 217.68
+  },
+  {
+   "size": 12.0,
+   "x": 76.825,
+   "y": 217.68
+  },
+  {
+   "size": 12.0,
+   "x": 80.45,
+   "y": 217.68
+  },
+  {
+   "size": 12.0,
+   "x": 47.2,
+   "y": 231.6
+  },
+  {
+   "size": 12.0,
+   "x": 65.2,
+   "y": 231.6
+  },
+  {
+   "size": 12.0,
+   "x": 76.825,
+   "y": 231.6
+  },
+  {
+   "size": 12.0,
+   "x": 80.45,
+   "y": 231.6
+  },
+  {
+   "size": 12.0,
+   "x": 47.2,
+   "y": 246.48
+  },
+  {
+   "size": 12.0,
+   "x": 65.2,
+   "y": 246.48
+  }
+ ],
+ "pdf_text": [
+  "1. A1",
+  "2. A2",
+  "a. B1",
+  "1. A3?",
+  "2. A4?",
+  "plain",
+  "1. A5?",
+  "2. A6?",
+  "1. L1-1",
+  "2. L1-2",
+  "3. A7?",
+  "5. S5-1",
+  "6. S5-2",
+  "1. A8?"
+ ]
+}

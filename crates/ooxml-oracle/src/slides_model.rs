@@ -444,7 +444,7 @@ impl Comparison {
     }
 }
 
-fn same(a: &J, b: &J) -> bool {
+pub(crate) fn same(a: &J, b: &J) -> bool {
     match (a, b) {
         (J::Number(x), J::Number(y)) => x.as_f64() == y.as_f64(),
         (J::Array(x), J::Array(y)) => x.len() == y.len() && x.iter().zip(y).all(|(a, b)| same(a, b)),
@@ -465,7 +465,7 @@ fn fold(path: &[String]) -> String {
         .join(".")
 }
 
-fn walk(py: &J, rs: &J, path: &mut Vec<String>, at: &str, out: &mut Vec<(String, String, J, J)>) {
+pub(crate) fn walk(py: &J, rs: &J, path: &mut Vec<String>, at: &str, out: &mut Vec<(String, String, J, J)>) {
     match (py, rs) {
         (J::Object(a), J::Object(b)) if a.get("@") == b.get("@") => {
             let keys: std::collections::BTreeSet<&String> = a.keys().chain(b.keys()).collect();
@@ -493,9 +493,11 @@ fn walk(py: &J, rs: &J, path: &mut Vec<String>, at: &str, out: &mut Vec<(String,
     }
 }
 
-/// A difference from 0.3.10 a decision admits (`frozen/pptx2svg/models-known.json`): a field's
-/// value (`field`, `python`, `rust`), or every field of an element whose layout placeholder Rust
-/// matched where 0.3.10 matched none (`chain`).
+/// A difference from 0.3.10 a decision admits (`frozen/pptx2svg/models-known.json`,
+/// `text-known.json`, `scene-known.json`): a field's value (`field`, `python`, `rust`), every
+/// field of an element whose layout placeholder Rust matched where 0.3.10 matched none
+/// (`chain`), or a scene golden drawn as the SVG `golden` (repository-relative) holds in place
+/// of 0.3.10's (`case`).
 #[derive(Debug, Clone)]
 pub struct Known {
     /// The decision id (registered in `python/host_goldens.py`'s `ALLOWED_DECISIONS`).
@@ -506,6 +508,8 @@ pub struct Known {
     pub value: Option<(String, J, J)>,
     /// Whether it admits an element whose chain only Rust matched.
     pub chain: bool,
+    /// The scene case (`<scene>-<rules>`) and the SVG it is drawn as in place of 0.3.10's.
+    pub case: Option<(String, String)>,
 }
 
 impl Known {
@@ -523,20 +527,26 @@ impl Known {
                     .as_str()
                     .map(|f| (f.to_owned(), e["python"].clone(), e["rust"].clone()));
                 let chain = e.get("chain").is_some();
-                if value.is_none() && !chain {
-                    return Err(format!("neither a field nor a chain: {e}"));
+                let case = match (e["case"].as_str(), e["golden"].as_str()) {
+                    (Some(c), Some(g)) => Some((c.to_owned(), g.to_owned())),
+                    (None, None) => None,
+                    _ => return Err(format!("a case needs its golden: {e}")),
+                };
+                if value.is_none() && !chain && case.is_none() {
+                    return Err(format!("neither a field, a chain nor a case: {e}"));
                 }
                 Ok(Known {
                     decision: text("decision")?,
                     observation: text("observation")?,
                     value,
                     chain,
+                    case,
                 })
             })
             .collect()
     }
 
-    fn admits(&self, difference: &(String, String, J, J)) -> bool {
+    pub(crate) fn admits(&self, difference: &(String, String, J, J)) -> bool {
         self.value
             .as_ref()
             .is_some_and(|(f, py, rs)| *f == difference.0 && same(py, &difference.2) && same(rs, &difference.3))
@@ -673,7 +683,7 @@ impl Summary {
     }
 }
 
-fn models_below(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
+pub(crate) fn models_below(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return;
     };

@@ -1,0 +1,357 @@
+{
+ "_about": "autofit-sizes: P1, the scaled size's rounding. Twelve boxes 200 x 36 pt in three columns (x 20, 250, 480; y 20 + 42 k), each one line 'Scaled text' at a size and a stored normAutofit fontScale, lnSpcReduction=10000: sizes 18, 24, 13 and 40 pt by scales 92500, 77500, 55000 (the products 16.65, 13.95, 9.9; 22.2, 18.6, 13.2; 12.025, 10.075, 7.15; 37, 31, 22). 'model': the object model's answer per shape (points; frame, auto size, first character's size, text bounds, per line its bounds, size and text). 'pdf': each text show of PowerPoint's PDF export (size: Tf times the text matrix; x, y: its origin from the page's top left, points). 'screen' (--capture): ink inside each frame at 100 % zoom, device pixels at 2 a point. Regenerate with crates/ooxml-oracle/powerpoint/probes/text_probe.py.",
+ "powerpoint": "16.106",
+ "date": "2026-12-02",
+ "model": [
+  {
+   "name": "18 x 92500",
+   "left": 20.0,
+   "top": 20.0,
+   "width": 200.0,
+   "height": 36.0,
+   "auto_size": "ppAutoSizemixed",
+   "size": 17.0,
+   "text_left": 27.200000762939,
+   "text_top": 23.60000038147,
+   "text_width": 78.970001220703,
+   "text_height": 18.360000610352,
+   "lines": [
+    {
+     "index": 1.0,
+     "left": 27.200000762939,
+     "top": 23.60000038147,
+     "width": 75.099998474121,
+     "height": 18.360000610352,
+     "size": 17.0,
+     "text": "Scaled text"
+    }
+   ]
+  },
+  {
+   "name": "18 x 77500",
+   "left": 250.0,
+   "top": 20.0,
+   "width": 200.0,
+   "height": 36.0,
+   "auto_size": "ppAutoSizemixed",
+   "size": 14.0,
+   "text_left": 257.200012207031,
+   "text_top": 23.60000038147,
+   "text_width": 65.065040588379,
+   "text_height": 15.119999885559,
+   "lines": [
+    {
+     "index": 1.0,
+     "left": 257.200012207031,
+     "top": 23.60000038147,
+     "width": 61.945037841797,
+     "height": 15.119999885559,
+     "size": 14.0,
+     "text": "Scaled text"
+    }
+   ]
+  },
+  {
+   "name": "18 x 55000",
+   "left": 480.0,
+   "top": 20.0,
+   "width": 200.0,
+   "height": 36.0,
+   "auto_size": "ppAutoSizemixed",
+   "size": 10.0,
+   "text_left": 487.200012207031,
+   "text_top": 23.60000038147,
+   "text_width": 46.75,
+   "text_height": 10.800000190735,
+   "lines": [
+    {
+     "index": 1.0,
+     "left": 487.200012207031,
+     "top": 23.60000038147,
+     "width": 44.505039215088,
+     "height": 10.800000190735,
+     "size": 10.0,
+     "text": "Scaled text"
+    }
+   ]
+  },
+  {
+   "name": "24 x 92500",
+   "left": 20.0,
+   "top": 62.0,
+   "width": 200.0,
+   "height": 36.0,
+   "auto_size": "ppAutoSizemixed",
+   "size": 22.0,
+   "text_left": 27.200000762939,
+   "text_top": 65.599998474121,
+   "text_width": 101.935035705566,
+   "text_height": 23.760000228882,
+   "lines": [
+    {
+     "index": 1.0,
+     "left": 27.200000762939,
+     "top": 65.599998474121,
+     "width": 96.940002441406,
+     "height": 23.760000228882,
+     "size": 22.0,
+     "text": "Scaled text"
+    }
+   ]
+  },
+  {
+   "name": "24 x 77500",
+   "left": 250.0,
+   "top": 62.0,
+   "width": 200.0,
+   "height": 36.0,
+   "auto_size": "ppAutoSizemixed",
+   "size": 19.0,
+   "text_left": 257.200012207031,
+   "text_top": 65.599998474121,
+   "text_width": 88.150001525879,
+   "text_height": 20.520000457764,
+   "lines": [
+    {
+     "index": 1.0,
+     "left": 257.200012207031,
+     "top": 65.599998474121,
+     "width": 83.90503692627,
+     "height": 20.520000457764,
+     "size": 19.0,
+     "text": "Scaled text"
+    }
+   ]
+  },
+  {
+   "name": "24 x 55000",
+   "left": 480.0,
+   "top": 62.0,
+   "width": 200.0,
+   "height": 36.0,
+   "auto_size": "ppAutoSizemixed",
+   "size": 13.0,
+   "text_left": 487.200012207031,
+   "text_top": 65.599998474121,
+   "text_width": 60.595039367676,
+   "text_height": 14.039999961853,
+   "lines": [
+    {
+     "index": 1.0,
+     "left": 487.200012207031,
+     "top": 65.599998474121,
+     "width": 57.599998474121,
+     "height": 14.039999961853,
+     "size": 13.0,
+     "text": "Scaled text"
+    }
+   ]
+  },
+  {
+   "name": "13 x 92500",
+   "left": 20.0,
+   "top": 104.0,
+   "width": 200.0,
+   "height": 36.0,
+   "auto_size": "ppAutoSizemixed",
+   "size": 12.0,
+   "text_left": 27.200000762939,
+   "text_top": 107.599998474121,
+   "text_width": 55.75,
+   "text_height": 12.960000038147,
+   "lines": [
+    {
+     "index": 1.0,
+     "left": 27.200000762939,
+     "top": 107.599998474121,
+     "width": 53.005039215088,
+     "height": 12.960000038147,
+     "size": 12.0,
+     "text": "Scaled text"
+    }
+   ]
+  },
+  {
+   "name": "13 x 77500",
+   "left": 250.0,
+   "top": 104.0,
+   "width": 200.0,
+   "height": 36.0,
+   "auto_size": "ppAutoSizemixed",
+   "size": 10.0,
+   "text_left": 257.200012207031,
+   "text_top": 107.599998474121,
+   "text_width": 46.75,
+   "text_height": 10.800000190735,
+   "lines": [
+    {
+     "index": 1.0,
+     "left": 257.200012207031,
+     "top": 107.599998474121,
+     "width": 44.505039215088,
+     "height": 10.800000190735,
+     "size": 10.0,
+     "text": "Scaled text"
+    }
+   ]
+  },
+  {
+   "name": "13 x 55000",
+   "left": 480.0,
+   "top": 104.0,
+   "width": 200.0,
+   "height": 36.0,
+   "auto_size": "ppAutoSizemixed",
+   "size": 7.0,
+   "text_left": 487.200012207031,
+   "text_top": 107.599998474121,
+   "text_width": 32.875038146973,
+   "text_height": 7.55999994278,
+   "lines": [
+    {
+     "index": 1.0,
+     "left": 487.200012207031,
+     "top": 107.599998474121,
+     "width": 31.255039215088,
+     "height": 7.55999994278,
+     "size": 7.0,
+     "text": "Scaled text"
+    }
+   ]
+  },
+  {
+   "name": "40 x 92500",
+   "left": 20.0,
+   "top": 146.0,
+   "width": 200.0,
+   "height": 36.0,
+   "auto_size": "ppAutoSizemixed",
+   "size": 37.0,
+   "text_left": 27.200000762939,
+   "text_top": 149.600006103516,
+   "text_width": 171.475036621094,
+   "text_height": 39.959999084473,
+   "lines": [
+    {
+     "index": 1.0,
+     "left": 27.200000762939,
+     "top": 149.600006103516,
+     "width": 163.105041503906,
+     "height": 39.959999084473,
+     "size": 37.0,
+     "text": "Scaled text"
+    }
+   ]
+  },
+  {
+   "name": "40 x 77500",
+   "left": 250.0,
+   "top": 146.0,
+   "width": 200.0,
+   "height": 36.0,
+   "auto_size": "ppAutoSizemixed",
+   "size": 31.0,
+   "text_left": 257.200012207031,
+   "text_top": 149.600006103516,
+   "text_width": 143.529998779297,
+   "text_height": 33.479999542236,
+   "lines": [
+    {
+     "index": 1.0,
+     "left": 257.200012207031,
+     "top": 149.600006103516,
+     "width": 136.535034179688,
+     "height": 33.479999542236,
+     "size": 31.0,
+     "text": "Scaled text"
+    }
+   ]
+  },
+  {
+   "name": "40 x 55000",
+   "left": 480.0,
+   "top": 146.0,
+   "width": 200.0,
+   "height": 36.0,
+   "auto_size": "ppAutoSizemixed",
+   "size": 22.0,
+   "text_left": 487.200012207031,
+   "text_top": 149.600006103516,
+   "text_width": 101.935035705566,
+   "text_height": 23.760000228882,
+   "lines": [
+    {
+     "index": 1.0,
+     "left": 487.200012207031,
+     "top": 149.600006103516,
+     "width": 96.940002441406,
+     "height": 23.760000228882,
+     "size": 22.0,
+     "text": "Scaled text"
+    }
+   ]
+  }
+ ],
+ "pdf": [
+  {
+   "size": 17.0,
+   "x": 27.2,
+   "y": 37.68
+  },
+  {
+   "size": 14.0,
+   "x": 257.2,
+   "y": 34.56
+  },
+  {
+   "size": 10.0,
+   "x": 487.2,
+   "y": 31.68
+  },
+  {
+   "size": 22.0,
+   "x": 27.2,
+   "y": 83.52
+  },
+  {
+   "size": 19.0,
+   "x": 257.2,
+   "y": 81.6
+  },
+  {
+   "size": 13.0,
+   "x": 487.2,
+   "y": 76.56
+  },
+  {
+   "size": 12.0,
+   "x": 27.2,
+   "y": 117.6
+  },
+  {
+   "size": 10.0,
+   "x": 257.2,
+   "y": 115.68
+  },
+  {
+   "size": 7.0,
+   "x": 487.2,
+   "y": 113.52
+  },
+  {
+   "size": 37.0,
+   "x": 27.2,
+   "y": 179.52
+  },
+  {
+   "size": 31.0,
+   "x": 257.2,
+   "y": 174.48
+  },
+  {
+   "size": 22.0,
+   "x": 487.2,
+   "y": 167.52
+  }
+ ]
+}

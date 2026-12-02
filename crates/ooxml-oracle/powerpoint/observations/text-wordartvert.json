@@ -1,0 +1,471 @@
+{
+ "_about": "wordartvert: P4, wordArtVert stacked. Eight boxes 80 x 300 pt (x 10 + 88 k, y 40), noAutofit, wordArtVert: A 'AAAA' 18 pt Calibri; B 'iiii' 18 pt; C 'WWWW' 36 pt; D '日日日日' 18 pt (ea Yu Gothic); E 'AB CD EF GH IJ KL MN' 18 pt (wraps); F two paragraphs 'Ab' and 'Cd'; G 'AAAA' 18 pt Arial; H 'A日A日' 18 pt. 'model': the object model's answer per shape (points; frame, auto size, first character's size, text bounds, per line its bounds, size and text). 'pdf': each text show of PowerPoint's PDF export (size: Tf times the text matrix; x, y: its origin from the page's top left, points); 'pdf_text': the page's text by line, as pdfium extracts it. 'screen' (--capture): ink inside each frame at 100 % zoom, device pixels at 2 a point. Regenerate with crates/ooxml-oracle/powerpoint/probes/text_probe.py.",
+ "powerpoint": "16.106",
+ "date": "2026-12-02",
+ "model": [
+  {
+   "name": "A AAAA",
+   "left": 10.0,
+   "top": 40.0,
+   "width": 80.0,
+   "height": 300.0,
+   "auto_size": "ppAutoSizeNone",
+   "size": 18.0,
+   "text_left": 17.200000762939,
+   "text_top": 43.599998474121,
+   "text_width": 25.635040283203,
+   "text_height": 128.175033569336,
+   "lines": [
+    {
+     "index": 1.0,
+     "left": 17.200000762939,
+     "top": 43.599998474121,
+     "width": 25.635040283203,
+     "height": 102.545036315918,
+     "size": 18.0,
+     "text": "AAAA"
+    }
+   ]
+  },
+  {
+   "name": "B iiii",
+   "left": 98.0,
+   "top": 40.0,
+   "width": 80.0,
+   "height": 300.0,
+   "auto_size": "ppAutoSizeNone",
+   "size": 18.0,
+   "text_left": 105.199996948242,
+   "text_top": 43.599998474121,
+   "text_width": 25.625040054321,
+   "text_height": 128.125045776367,
+   "lines": [
+    {
+     "index": 1.0,
+     "left": 105.199996948242,
+     "top": 43.599998474121,
+     "width": 25.625040054321,
+     "height": 102.505043029785,
+     "size": 18.0,
+     "text": "iiii"
+    }
+   ]
+  },
+  {
+   "name": "C WWWW 36",
+   "left": 186.0,
+   "top": 40.0,
+   "width": 80.0,
+   "height": 300.0,
+   "auto_size": "ppAutoSizeNone",
+   "size": 36.0,
+   "text_left": 193.199996948242,
+   "text_top": 43.599998474121,
+   "text_width": 51.259998321533,
+   "text_height": 256.299987792969,
+   "lines": [
+    {
+     "index": 1.0,
+     "left": 193.199996948242,
+     "top": 43.599998474121,
+     "width": 51.259998321533,
+     "height": 205.045043945312,
+     "size": 36.0,
+     "text": "WWWW"
+    }
+   ]
+  },
+  {
+   "name": "D CJK",
+   "left": 274.0,
+   "top": 40.0,
+   "width": 80.0,
+   "height": 300.0,
+   "auto_size": "ppAutoSizeNone",
+   "size": 18.0,
+   "text_left": 281.200012207031,
+   "text_top": 43.599998474121,
+   "text_width": 31.675039291382,
+   "text_height": 152.325042724609,
+   "lines": [
+    {
+     "index": 1.0,
+     "left": 281.200012207031,
+     "top": 43.599998474121,
+     "width": 31.675039291382,
+     "height": 126.705039978027,
+     "size": 18.0,
+     "text": "日日日日"
+    }
+   ]
+  },
+  {
+   "name": "E wraps",
+   "left": 362.0,
+   "top": 40.0,
+   "width": 80.0,
+   "height": 300.0,
+   "auto_size": "ppAutoSizeNone",
+   "size": 18.0,
+   "text_left": 369.200012207031,
+   "text_top": 43.599998474121,
+   "text_width": 51.25,
+   "text_height": 307.5,
+   "lines": [
+    {
+     "index": 1.0,
+     "left": 369.200012207031,
+     "top": 43.599998474121,
+     "width": 25.625040054321,
+     "height": 307.5,
+     "size": 18.0,
+     "text": "AB CD EF GH "
+    },
+    {
+     "index": 2.0,
+     "left": 394.825042724609,
+     "top": 43.599998474121,
+     "width": 25.624959945679,
+     "height": 205.005035400391,
+     "size": 18.0,
+     "text": "IJ KL MN"
+    }
+   ]
+  },
+  {
+   "name": "F two",
+   "left": 450.0,
+   "top": 40.0,
+   "width": 80.0,
+   "height": 300.0,
+   "auto_size": "ppAutoSizeNone",
+   "size": 18.0,
+   "text_left": 457.200012207031,
+   "text_top": 43.599998474121,
+   "text_width": 51.25,
+   "text_height": 76.875038146973,
+   "lines": [
+    {
+     "index": 1.0,
+     "left": 457.200012207031,
+     "top": 43.599998474121,
+     "width": 25.625040054321,
+     "height": 76.875038146973,
+     "size": 18.0,
+     "text": "Ab"
+    },
+    {
+     "index": 2.0,
+     "left": 482.825042724609,
+     "top": 43.599998474121,
+     "width": 25.624959945679,
+     "height": 51.255039215088,
+     "size": 18.0,
+     "text": "Cd"
+    }
+   ]
+  },
+  {
+   "name": "G Arial",
+   "left": 538.0,
+   "top": 40.0,
+   "width": 80.0,
+   "height": 300.0,
+   "auto_size": "ppAutoSizeNone",
+   "size": 18.0,
+   "text_left": 545.200012207031,
+   "text_top": 43.599998474121,
+   "text_width": 23.459999084473,
+   "text_height": 117.300003051758,
+   "lines": [
+    {
+     "index": 1.0,
+     "left": 545.200012207031,
+     "top": 43.599998474121,
+     "width": 23.459999084473,
+     "height": 93.845039367676,
+     "size": 18.0,
+     "text": "AAAA"
+    }
+   ]
+  },
+  {
+   "name": "H mixed",
+   "left": 626.0,
+   "top": 40.0,
+   "width": 80.0,
+   "height": 300.0,
+   "auto_size": "ppAutoSizeNone",
+   "size": 18.0,
+   "text_left": 633.200012207031,
+   "text_top": 43.599998474121,
+   "text_width": 31.675039291382,
+   "text_height": 140.225036621094,
+   "lines": [
+    {
+     "index": 1.0,
+     "left": 633.200012207031,
+     "top": 43.599998474121,
+     "width": 31.675039291382,
+     "height": 114.605041503906,
+     "size": 18.0,
+     "text": "A日A日"
+    }
+   ]
+  }
+ ],
+ "pdf": [
+  {
+   "size": 18.0,
+   "x": 25.2,
+   "y": 63.6
+  },
+  {
+   "size": 18.0,
+   "x": 25.2,
+   "y": 89.28
+  },
+  {
+   "size": 18.0,
+   "x": 25.2,
+   "y": 114.96
+  },
+  {
+   "size": 18.0,
+   "x": 25.2,
+   "y": 140.4
+  },
+  {
+   "size": 18.0,
+   "x": 116.2,
+   "y": 63.6
+  },
+  {
+   "size": 18.0,
+   "x": 116.2,
+   "y": 89.28
+  },
+  {
+   "size": 18.0,
+   "x": 116.2,
+   "y": 114.96
+  },
+  {
+   "size": 18.0,
+   "x": 116.2,
+   "y": 140.4
+  },
+  {
+   "size": 36.0,
+   "x": 202.2,
+   "y": 84.72
+  },
+  {
+   "size": 36.0,
+   "x": 202.2,
+   "y": 135.84
+  },
+  {
+   "size": 36.0,
+   "x": 202.2,
+   "y": 187.2
+  },
+  {
+   "size": 36.0,
+   "x": 202.2,
+   "y": 238.32
+  },
+  {
+   "size": 18.0,
+   "x": 288.2,
+   "y": 70.56
+  },
+  {
+   "size": 18.0,
+   "x": 288.2,
+   "y": 102.24
+  },
+  {
+   "size": 18.0,
+   "x": 288.2,
+   "y": 133.92
+  },
+  {
+   "size": 18.0,
+   "x": 288.2,
+   "y": 165.6
+  },
+  {
+   "size": 18.0,
+   "x": 377.2,
+   "y": 63.6
+  },
+  {
+   "size": 18.0,
+   "x": 377.2,
+   "y": 89.28
+  },
+  {
+   "size": 18.0,
+   "x": 380.2,
+   "y": 114.96
+  },
+  {
+   "size": 18.0,
+   "x": 377.2,
+   "y": 140.4
+  },
+  {
+   "size": 18.0,
+   "x": 376.2,
+   "y": 166.08
+  },
+  {
+   "size": 18.0,
+   "x": 380.2,
+   "y": 191.76
+  },
+  {
+   "size": 18.0,
+   "x": 378.2,
+   "y": 217.44
+  },
+  {
+   "size": 18.0,
+   "x": 378.2,
+   "y": 242.88
+  },
+  {
+   "size": 18.0,
+   "x": 380.2,
+   "y": 268.56
+  },
+  {
+   "size": 18.0,
+   "x": 376.2,
+   "y": 294.24
+  },
+  {
+   "size": 18.0,
+   "x": 376.2,
+   "y": 319.92
+  },
+  {
+   "size": 18.0,
+   "x": 380.2,
+   "y": 345.36
+  },
+  {
+   "size": 18.0,
+   "x": 406.2,
+   "y": 63.6
+  },
+  {
+   "size": 18.0,
+   "x": 405.2,
+   "y": 89.28
+  },
+  {
+   "size": 18.0,
+   "x": 406.2,
+   "y": 114.96
+  },
+  {
+   "size": 18.0,
+   "x": 403.2,
+   "y": 140.4
+  },
+  {
+   "size": 18.0,
+   "x": 404.2,
+   "y": 166.08
+  },
+  {
+   "size": 18.0,
+   "x": 406.2,
+   "y": 191.76
+  },
+  {
+   "size": 18.0,
+   "x": 400.2,
+   "y": 217.44
+  },
+  {
+   "size": 18.0,
+   "x": 402.2,
+   "y": 242.88
+  },
+  {
+   "size": 18.0,
+   "x": 465.2,
+   "y": 63.6
+  },
+  {
+   "size": 18.0,
+   "x": 465.2,
+   "y": 89.28
+  },
+  {
+   "size": 18.0,
+   "x": 491.2,
+   "y": 63.6
+  },
+  {
+   "size": 18.0,
+   "x": 491.2,
+   "y": 89.28
+  },
+  {
+   "size": 18.0,
+   "x": 550.2,
+   "y": 62.64
+  },
+  {
+   "size": 18.0,
+   "x": 550.2,
+   "y": 86.16
+  },
+  {
+   "size": 18.0,
+   "x": 550.2,
+   "y": 109.44
+  },
+  {
+   "size": 18.0,
+   "x": 550.2,
+   "y": 132.96
+  },
+  {
+   "size": 18.0,
+   "x": 644.2,
+   "y": 63.6
+  },
+  {
+   "size": 18.0,
+   "x": 640.2,
+   "y": 96.24
+  },
+  {
+   "size": 18.0,
+   "x": 644.2,
+   "y": 120.96
+  },
+  {
+   "size": 18.0,
+   "x": 640.2,
+   "y": 153.6
+  }
+ ],
+ "pdf_text": [
+  "AAAA",
+  "iiii",
+  "WWWW",
+  "⽇⽇⽇⽇",
+  "ABCDEFGH",
+  "IJKLMN",
+  "Ab",
+  "Cd",
+  "AAAA",
+  "A⽇A⽇"
+ ]
+}

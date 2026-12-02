@@ -1,0 +1,2512 @@
+{
+ "slides": [
+  {
+   "bodies": {
+    "slide/0": {
+     "columns": [
+      {
+       "box": [
+        864.0,
+        29.333333333333336,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+       ],
+       "lines": [
+        {
+         "anchor": "start",
+         "baseline": 0.0,
+         "bullet": null,
+         "dy": "0",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "1  a:clrChange - one exact colour replaced throughout a picture",
+           11.0
+          ]
+         ],
+         "x": 0.0
+        }
+       ],
+       "pictures": [],
+       "scale": 1.0,
+       "size": 11.0,
+       "text_height": 17.599999999999998,
+       "y": 14.492
+      }
+     ]
+    },
+    "slide/2": {
+     "columns": [
+      {
+       "box": [
+        341.3333333333333,
+        21.333333333333332,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+       ],
+       "lines": [
+        {
+         "anchor": "start",
+         "baseline": 0.0,
+         "bullet": null,
+         "dy": "0",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "as authored",
+           9.0
+          ]
+         ],
+         "x": 0.0
+        }
+       ],
+       "pictures": [],
+       "scale": 1.0,
+       "size": 9.0,
+       "text_height": 14.399999999999999,
+       "y": 11.857
+      }
+     ]
+    },
+    "slide/4": {
+     "columns": [
+      {
+       "box": [
+        341.3333333333333,
+        21.333333333333332,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+       ],
+       "lines": [
+        {
+         "anchor": "start",
+         "baseline": 0.0,
+         "bullet": null,
+         "dy": "0",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "a:clrChange  #E03C31 -> #6A1B9A",
+           9.0
+          ]
+         ],
+         "x": 0.0
+        }
+       ],
+       "pictures": [],
+       "scale": 1.0,
+       "size": 9.0,
+       "text_height": 14.399999999999999,
+       "y": 11.857
+      }
+     ]
+    },
+    "slide/5": {
+     "columns": [
+      {
+       "box": [
+        826.6666666666666,
+        21.333333333333332,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+       ],
+       "lines": [
+        {
+         "anchor": "start",
+         "baseline": 0.0,
+         "bullet": null,
+         "dy": "0",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "Only the first block changes: a:clrChange matches exactly, so the other three and the white keyline are untouched.",
+           9.0
+          ]
+         ],
+         "x": 0.0
+        }
+       ],
+       "pictures": [],
+       "scale": 1.0,
+       "size": 9.0,
+       "text_height": 14.399999999999999,
+       "y": 11.857
+      }
+     ]
+    }
+   },
+   "number": 1
+  },
+  {
+   "bodies": {
+    "slide/0": {
+     "columns": [
+      {
+       "box": [
+        864.0,
+        29.333333333333336,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+       ],
+       "lines": [
+        {
+         "anchor": "start",
+         "baseline": 0.0,
+         "bullet": null,
+         "dy": "0",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "2  asvg:svgBlip - the vector a picture was rasterised from",
+           11.0
+          ]
+         ],
+         "x": 0.0
+        }
+       ],
+       "pictures": [],
+       "scale": 1.0,
+       "size": 11.0,
+       "text_height": 17.599999999999998,
+       "y": 14.492
+      }
+     ]
+    },
+    "slide/2": {
+     "columns": [
+      {
+       "box": [
+        400.0,
+        21.333333333333332,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+       ],
+       "lines": [
+        {
+         "anchor": "start",
+         "baseline": 0.0,
+         "bullet": null,
+         "dy": "0",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "a:blip alone -- the PNG is drawn",
+           9.0
+          ]
+         ],
+         "x": 0.0
+        }
+       ],
+       "pictures": [],
+       "scale": 1.0,
+       "size": 9.0,
+       "text_height": 14.399999999999999,
+       "y": 11.857
+      }
+     ]
+    },
+    "slide/4": {
+     "columns": [
+      {
+       "box": [
+        613.3333333333334,
+        21.333333333333332,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+       ],
+       "lines": [
+        {
+         "anchor": "start",
+         "baseline": 0.0,
+         "bullet": null,
+         "dy": "0",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "same a:blip plus an asvg:svgBlip extension -- the SVG is drawn",
+           9.0
+          ]
+         ],
+         "x": 0.0
+        }
+       ],
+       "pictures": [],
+       "scale": 1.0,
+       "size": 9.0,
+       "text_height": 14.399999999999999,
+       "y": 11.857
+      }
+     ]
+    },
+    "slide/5": {
+     "columns": [
+      {
+       "box": [
+        826.6666666666666,
+        21.333333333333332,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+       ],
+       "lines": [
+        {
+         "anchor": "start",
+         "baseline": 0.0,
+         "bullet": null,
+         "dy": "0",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "Both draw the same artwork, deliberately: PowerPoint's own PDF export rasterises from the PNG on both, so a vector drawn differently would score as a",
+           9.0
+          ]
+         ],
+         "x": 0.0
+        },
+        {
+         "anchor": "start",
+         "baseline": 14.4,
+         "bullet": null,
+         "dy": "14.40",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "defect for ever with none behind it. Which source we used is pinned by the VRT snapshot, which holds data:image/svg+xml here.",
+           9.0
+          ]
+         ],
+         "x": 0.0
+        }
+       ],
+       "pictures": [],
+       "scale": 1.0,
+       "size": 9.0,
+       "text_height": 28.799999999999997,
+       "y": 11.857
+      }
+     ]
+    }
+   },
+   "number": 2
+  },
+  {
+   "bodies": {
+    "slide/0": {
+     "columns": [
+      {
+       "box": [
+        864.0,
+        29.333333333333336,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+       ],
+       "lines": [
+        {
+         "anchor": "start",
+         "baseline": 0.0,
+         "bullet": null,
+         "dy": "0",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "3  mc:AlternateContent - a Choice we can draw beats the Fallback",
+           11.0
+          ]
+         ],
+         "x": 0.0
+        }
+       ],
+       "pictures": [],
+       "scale": 1.0,
+       "size": 11.0,
+       "text_height": 17.599999999999998,
+       "y": 14.492
+      }
+     ]
+    },
+    "slide/2": {
+     "columns": [
+      {
+       "box": [
+        426.6666666666667,
+        21.333333333333332,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+       ],
+       "lines": [
+        {
+         "anchor": "start",
+         "baseline": 0.0,
+         "bullet": null,
+         "dy": "0",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "a plain p:pic, in no branch at all",
+           9.0
+          ]
+         ],
+         "x": 0.0
+        }
+       ],
+       "pictures": [],
+       "scale": 1.0,
+       "size": 9.0,
+       "text_height": 14.399999999999999,
+       "y": 11.857
+      }
+     ]
+    },
+    "slide/4": {
+     "columns": [
+      {
+       "box": [
+        613.3333333333334,
+        21.333333333333332,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+       ],
+       "lines": [
+        {
+         "anchor": "start",
+         "baseline": 0.0,
+         "bullet": null,
+         "dy": "0",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "mc:Choice (carries the vector) beside mc:Fallback (raster only)",
+           9.0
+          ]
+         ],
+         "x": 0.0
+        }
+       ],
+       "pictures": [],
+       "scale": 1.0,
+       "size": 9.0,
+       "text_height": 14.399999999999999,
+       "y": 11.857
+      }
+     ]
+    },
+    "slide/5": {
+     "columns": [
+      {
+       "box": [
+        826.6666666666666,
+        21.333333333333332,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+       ],
+       "lines": [
+        {
+         "anchor": "start",
+         "baseline": 0.0,
+         "bullet": null,
+         "dy": "0",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "Same artwork on both, for the reason slide 2 gives. The Choice is taken: the snapshot's second picture is data:image/svg+xml, where taking the Fallback",
+           9.0
+          ]
+         ],
+         "x": 0.0
+        },
+        {
+         "anchor": "start",
+         "baseline": 14.4,
+         "bullet": null,
+         "dy": "14.40",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "unconditionally -- which this used to do -- gave a PNG.",
+           9.0
+          ]
+         ],
+         "x": 0.0
+        }
+       ],
+       "pictures": [],
+       "scale": 1.0,
+       "size": 9.0,
+       "text_height": 28.799999999999997,
+       "y": 11.857
+      }
+     ]
+    }
+   },
+   "number": 3
+  },
+  {
+   "bodies": {
+    "slide/0": {
+     "columns": [
+      {
+       "box": [
+        864.0,
+        29.333333333333336,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+       ],
+       "lines": [
+        {
+         "anchor": "start",
+         "baseline": 0.0,
+         "bullet": null,
+         "dy": "0",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "4  a:buBlip - picture bullets",
+           11.0
+          ]
+         ],
+         "x": 0.0
+        }
+       ],
+       "pictures": [],
+       "scale": 1.0,
+       "size": 11.0,
+       "text_height": 17.599999999999998,
+       "y": 14.492
+      }
+     ]
+    },
+    "slide/1": {
+     "columns": [
+      {
+       "box": [
+        533.3333333333333,
+        160.0,
+        9.600000000000001,
+        9.600000000000001,
+        4.800000000000001,
+        4.800000000000001
+       ],
+       "lines": [
+        {
+         "anchor": "start",
+         "baseline": 0.0,
+         "bullet": null,
+         "dy": "0",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "Picture bullets come from a:buBlip",
+           16.0
+          ]
+         ],
+         "x": 57.6
+        },
+        {
+         "anchor": "start",
+         "baseline": 25.6,
+         "bullet": null,
+         "dy": "25.60",
+         "paragraph": 1,
+         "runs": [
+          [
+           0,
+           "They are not a character in any face",
+           16.0
+          ]
+         ],
+         "x": 57.6
+        },
+        {
+         "anchor": "start",
+         "baseline": 51.2,
+         "bullet": null,
+         "dy": "25.60",
+         "paragraph": 2,
+         "runs": [
+          [
+           0,
+           "So they cannot be a tspan the way buChar is",
+           16.0
+          ]
+         ],
+         "x": 57.6
+        }
+       ],
+       "pictures": [
+        {
+         "baseline": 0.0,
+         "paragraph": 0,
+         "size": 21.333333333333332,
+         "x": 9.600000000000001
+        },
+        {
+         "baseline": 25.6,
+         "paragraph": 1,
+         "size": 21.333333333333332,
+         "x": 9.600000000000001
+        },
+        {
+         "baseline": 51.2,
+         "paragraph": 2,
+         "size": 21.333333333333332,
+         "x": 9.600000000000001
+        }
+       ],
+       "scale": 1.0,
+       "size": 16.0,
+       "text_height": 76.8,
+       "y": 25.879
+      }
+     ]
+    },
+    "slide/2": {
+     "columns": [
+      {
+       "box": [
+        826.6666666666666,
+        21.333333333333332,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+       ],
+       "lines": [
+        {
+         "anchor": "start",
+         "baseline": 0.0,
+         "bullet": null,
+         "dy": "0",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "a:buBlip -- a 32 px diamond with real alpha, drawn as <image> beside the <text> because <image> is not a text content element.",
+           9.0
+          ]
+         ],
+         "x": 0.0
+        }
+       ],
+       "pictures": [],
+       "scale": 1.0,
+       "size": 9.0,
+       "text_height": 14.399999999999999,
+       "y": 11.857
+      }
+     ]
+    }
+   },
+   "number": 4
+  },
+  {
+   "bodies": {
+    "slide/0": {
+     "columns": [
+      {
+       "box": [
+        864.0,
+        29.333333333333336,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+       ],
+       "lines": [
+        {
+         "anchor": "start",
+         "baseline": 0.0,
+         "bullet": null,
+         "dy": "0",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "5  a:buSzPts - a bullet sized in points rather than in percent",
+           11.0
+          ]
+         ],
+         "x": 0.0
+        }
+       ],
+       "pictures": [],
+       "scale": 1.0,
+       "size": 11.0,
+       "text_height": 17.599999999999998,
+       "y": 14.492
+      }
+     ]
+    },
+    "slide/1": {
+     "columns": [
+      {
+       "box": [
+        826.6666666666666,
+        240.0,
+        9.600000000000001,
+        9.600000000000001,
+        4.800000000000001,
+        4.800000000000001
+       ],
+       "lines": [
+        {
+         "anchor": "start",
+         "baseline": 0.0,
+         "bullet": {
+          "size": 32.0,
+          "text": "•",
+          "x": 9.600000000000001
+         },
+         "dy": "0",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "no size given: the bullet takes the run's",
+           32.0
+          ]
+         ],
+         "x": 57.6
+        },
+        {
+         "anchor": "start",
+         "baseline": 51.2,
+         "bullet": null,
+         "dy": "51.20",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "32 pt",
+           32.0
+          ]
+         ],
+         "x": 57.6
+        },
+        {
+         "anchor": "start",
+         "baseline": 102.4,
+         "bullet": {
+          "size": 32.0,
+          "text": "•",
+          "x": 9.600000000000001
+         },
+         "dy": "51.20",
+         "paragraph": 1,
+         "runs": [
+          [
+           0,
+           "a:buSzPct 50%: half the run",
+           32.0
+          ]
+         ],
+         "x": 57.6
+        },
+        {
+         "anchor": "start",
+         "baseline": 153.60000000000002,
+         "bullet": {
+          "size": 32.0,
+          "text": "•",
+          "x": 9.600000000000001
+         },
+         "dy": "51.20",
+         "paragraph": 2,
+         "runs": [
+          [
+           0,
+           "a:buSzPts 10 pt: absolute",
+           32.0
+          ]
+         ],
+         "x": 57.6
+        }
+       ],
+       "pictures": [],
+       "scale": 1.0,
+       "size": 32.0,
+       "text_height": 204.79999999999998,
+       "y": 46.958
+      }
+     ]
+    },
+    "slide/2": {
+     "columns": [
+      {
+       "box": [
+        826.6666666666666,
+        21.333333333333332,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+       ],
+       "lines": [
+        {
+         "anchor": "start",
+         "baseline": 0.0,
+         "bullet": null,
+         "dy": "0",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "Only a:buSzPct was read, so every a:buSzPts bullet silently took the run's size. Decks usually author the two equal, which is why the gap never showed.",
+           9.0
+          ]
+         ],
+         "x": 0.0
+        }
+       ],
+       "pictures": [],
+       "scale": 1.0,
+       "size": 9.0,
+       "text_height": 14.399999999999999,
+       "y": 11.857
+      }
+     ]
+    }
+   },
+   "number": 5
+  },
+  {
+   "bodies": {
+    "slide/0": {
+     "columns": [
+      {
+       "box": [
+        864.0,
+        29.333333333333336,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+       ],
+       "lines": [
+        {
+         "anchor": "start",
+         "baseline": 0.0,
+         "bullet": null,
+         "dy": "0",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "6  a:alphaModFix - picture opacity",
+           11.0
+          ]
+         ],
+         "x": 0.0
+        }
+       ],
+       "pictures": [],
+       "scale": 1.0,
+       "size": 11.0,
+       "text_height": 17.599999999999998,
+       "y": 14.492
+      }
+     ]
+    },
+    "slide/5": {
+     "columns": [
+      {
+       "box": [
+        234.66666666666669,
+        21.333333333333332,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+       ],
+       "lines": [
+        {
+         "anchor": "start",
+         "baseline": 0.0,
+         "bullet": null,
+         "dy": "0",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "100%",
+           9.0
+          ]
+         ],
+         "x": 0.0
+        }
+       ],
+       "pictures": [],
+       "scale": 1.0,
+       "size": 9.0,
+       "text_height": 14.399999999999999,
+       "y": 11.857
+      }
+     ]
+    },
+    "slide/6": {
+     "columns": [
+      {
+       "box": [
+        234.66666666666669,
+        21.333333333333332,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+       ],
+       "lines": [
+        {
+         "anchor": "start",
+         "baseline": 0.0,
+         "bullet": null,
+         "dy": "0",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "a:alphaModFix 50%",
+           9.0
+          ]
+         ],
+         "x": 0.0
+        }
+       ],
+       "pictures": [],
+       "scale": 1.0,
+       "size": 9.0,
+       "text_height": 14.399999999999999,
+       "y": 11.857
+      }
+     ]
+    },
+    "slide/7": {
+     "columns": [
+      {
+       "box": [
+        234.66666666666669,
+        21.333333333333332,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+       ],
+       "lines": [
+        {
+         "anchor": "start",
+         "baseline": 0.0,
+         "bullet": null,
+         "dy": "0",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "a:alphaModFix 20%",
+           9.0
+          ]
+         ],
+         "x": 0.0
+        }
+       ],
+       "pictures": [],
+       "scale": 1.0,
+       "size": 9.0,
+       "text_height": 14.399999999999999,
+       "y": 11.857
+      }
+     ]
+    },
+    "slide/8": {
+     "columns": [
+      {
+       "box": [
+        826.6666666666666,
+        21.333333333333332,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+       ],
+       "lines": [
+        {
+         "anchor": "start",
+         "baseline": 0.0,
+         "bullet": null,
+         "dy": "0",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "A bare <a:alphaModFix/> means 100% and is dropped rather than emitting a no-op filter -- Google Slides writes one on every exported picture.",
+           9.0
+          ]
+         ],
+         "x": 0.0
+        }
+       ],
+       "pictures": [],
+       "scale": 1.0,
+       "size": 9.0,
+       "text_height": 14.399999999999999,
+       "y": 11.857
+      }
+     ]
+    }
+   },
+   "number": 6
+  },
+  {
+   "bodies": {
+    "slide/0": {
+     "columns": [
+      {
+       "box": [
+        864.0,
+        29.333333333333336,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+       ],
+       "lines": [
+        {
+         "anchor": "start",
+         "baseline": 0.0,
+         "bullet": null,
+         "dy": "0",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "7  a:ln@cmpd - compound lines (NOT RENDERED; warns)",
+           11.0
+          ]
+         ],
+         "x": 0.0
+        }
+       ],
+       "pictures": [],
+       "scale": 1.0,
+       "size": 11.0,
+       "text_height": 17.599999999999998,
+       "y": 14.492
+      }
+     ]
+    },
+    "slide/10": {
+     "columns": [
+      {
+       "box": [
+        144.0,
+        21.333333333333332,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+       ],
+       "lines": [
+        {
+         "anchor": "start",
+         "baseline": 0.0,
+         "bullet": null,
+         "dy": "0",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "cmpd='tri'",
+           9.0
+          ]
+         ],
+         "x": 0.0
+        }
+       ],
+       "pictures": [],
+       "scale": 1.0,
+       "size": 9.0,
+       "text_height": 14.399999999999999,
+       "y": 11.857
+      }
+     ]
+    },
+    "slide/11": {
+     "columns": [
+      {
+       "box": [
+        826.6666666666666,
+        21.333333333333332,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+       ],
+       "lines": [
+        {
+         "anchor": "start",
+         "baseline": 0.0,
+         "bullet": null,
+         "dy": "0",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "NOT RENDERED. All five are drawn as one 6 pt stroke: right colour, right weight, right place, missing split. Warns line-compound-flattened.",
+           9.0
+          ]
+         ],
+         "x": 0.0
+        }
+       ],
+       "pictures": [],
+       "scale": 1.0,
+       "size": 9.0,
+       "text_height": 14.399999999999999,
+       "y": 11.857
+      }
+     ]
+    },
+    "slide/2": {
+     "columns": [
+      {
+       "box": [
+        144.0,
+        21.333333333333332,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+       ],
+       "lines": [
+        {
+         "anchor": "start",
+         "baseline": 0.0,
+         "bullet": null,
+         "dy": "0",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "cmpd='sng'",
+           9.0
+          ]
+         ],
+         "x": 0.0
+        }
+       ],
+       "pictures": [],
+       "scale": 1.0,
+       "size": 9.0,
+       "text_height": 14.399999999999999,
+       "y": 11.857
+      }
+     ]
+    },
+    "slide/4": {
+     "columns": [
+      {
+       "box": [
+        144.0,
+        21.333333333333332,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+       ],
+       "lines": [
+        {
+         "anchor": "start",
+         "baseline": 0.0,
+         "bullet": null,
+         "dy": "0",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "cmpd='dbl'",
+           9.0
+          ]
+         ],
+         "x": 0.0
+        }
+       ],
+       "pictures": [],
+       "scale": 1.0,
+       "size": 9.0,
+       "text_height": 14.399999999999999,
+       "y": 11.857
+      }
+     ]
+    },
+    "slide/6": {
+     "columns": [
+      {
+       "box": [
+        144.0,
+        21.333333333333332,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+       ],
+       "lines": [
+        {
+         "anchor": "start",
+         "baseline": 0.0,
+         "bullet": null,
+         "dy": "0",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "cmpd='thickThin'",
+           9.0
+          ]
+         ],
+         "x": 0.0
+        }
+       ],
+       "pictures": [],
+       "scale": 1.0,
+       "size": 9.0,
+       "text_height": 14.399999999999999,
+       "y": 11.857
+      }
+     ]
+    },
+    "slide/8": {
+     "columns": [
+      {
+       "box": [
+        144.0,
+        21.333333333333332,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+       ],
+       "lines": [
+        {
+         "anchor": "start",
+         "baseline": 0.0,
+         "bullet": null,
+         "dy": "0",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "cmpd='thinThick'",
+           9.0
+          ]
+         ],
+         "x": 0.0
+        }
+       ],
+       "pictures": [],
+       "scale": 1.0,
+       "size": 9.0,
+       "text_height": 14.399999999999999,
+       "y": 11.857
+      }
+     ]
+    }
+   },
+   "number": 7
+  },
+  {
+   "bodies": {
+    "slide/0": {
+     "columns": [
+      {
+       "box": [
+        864.0,
+        29.333333333333336,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+       ],
+       "lines": [
+        {
+         "anchor": "start",
+         "baseline": 0.0,
+         "bullet": null,
+         "dy": "0",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "8  a:lnL/R/T/B@cmpd - compound cell borders (NOT RENDERED; warns once)",
+           11.0
+          ]
+         ],
+         "x": 0.0
+        }
+       ],
+       "pictures": [],
+       "scale": 1.0,
+       "size": 11.0,
+       "text_height": 17.599999999999998,
+       "y": 14.492
+      }
+     ]
+    },
+    "slide/2": {
+     "columns": [
+      {
+       "box": [
+        826.6666666666666,
+        21.333333333333332,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+       ],
+       "lines": [
+        {
+         "anchor": "start",
+         "baseline": 0.0,
+         "bullet": null,
+         "dy": "0",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "NOT RENDERED. Every cell border is cmpd='dbl'; all twelve are drawn as one 3 pt stroke, and line-compound-flattened fires once for the slide, not once",
+           9.0
+          ]
+         ],
+         "x": 0.0
+        },
+        {
+         "anchor": "start",
+         "baseline": 14.4,
+         "bullet": null,
+         "dy": "14.40",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "per border.",
+           9.0
+          ]
+         ],
+         "x": 0.0
+        }
+       ],
+       "pictures": [],
+       "scale": 1.0,
+       "size": 9.0,
+       "text_height": 28.799999999999997,
+       "y": 11.857
+      }
+     ]
+    }
+   },
+   "number": 8
+  },
+  {
+   "bodies": {
+    "slide/0": {
+     "columns": [
+      {
+       "box": [
+        864.0,
+        29.333333333333336,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+       ],
+       "lines": [
+        {
+         "anchor": "start",
+         "baseline": 0.0,
+         "bullet": null,
+         "dy": "0",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "9  a:path@path - circle, rect and shape (PARTLY RENDERED)",
+           11.0
+          ]
+         ],
+         "x": 0.0
+        }
+       ],
+       "pictures": [],
+       "scale": 1.0,
+       "size": 11.0,
+       "text_height": 17.599999999999998,
+       "y": 14.492
+      }
+     ]
+    },
+    "slide/2": {
+     "columns": [
+      {
+       "box": [
+        181.33333333333331,
+        21.333333333333332,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+       ],
+       "lines": [
+        {
+         "anchor": "start",
+         "baseline": 0.0,
+         "bullet": null,
+         "dy": "0",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "lin ang=0",
+           9.0
+          ]
+         ],
+         "x": 0.0
+        }
+       ],
+       "pictures": [],
+       "scale": 1.0,
+       "size": 9.0,
+       "text_height": 14.399999999999999,
+       "y": 11.857
+      }
+     ]
+    },
+    "slide/4": {
+     "columns": [
+      {
+       "box": [
+        181.33333333333331,
+        21.333333333333332,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+       ],
+       "lines": [
+        {
+         "anchor": "start",
+         "baseline": 0.0,
+         "bullet": null,
+         "dy": "0",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "path=circle",
+           9.0
+          ]
+         ],
+         "x": 0.0
+        }
+       ],
+       "pictures": [],
+       "scale": 1.0,
+       "size": 9.0,
+       "text_height": 14.399999999999999,
+       "y": 11.857
+      }
+     ]
+    },
+    "slide/6": {
+     "columns": [
+      {
+       "box": [
+        181.33333333333331,
+        21.333333333333332,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+       ],
+       "lines": [
+        {
+         "anchor": "start",
+         "baseline": 0.0,
+         "bullet": null,
+         "dy": "0",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "path=rect",
+           9.0
+          ]
+         ],
+         "x": 0.0
+        }
+       ],
+       "pictures": [],
+       "scale": 1.0,
+       "size": 9.0,
+       "text_height": 14.399999999999999,
+       "y": 11.857
+      }
+     ]
+    },
+    "slide/8": {
+     "columns": [
+      {
+       "box": [
+        181.33333333333331,
+        21.333333333333332,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+       ],
+       "lines": [
+        {
+         "anchor": "start",
+         "baseline": 0.0,
+         "bullet": null,
+         "dy": "0",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "path=shape",
+           9.0
+          ]
+         ],
+         "x": 0.0
+        }
+       ],
+       "pictures": [],
+       "scale": 1.0,
+       "size": 9.0,
+       "text_height": 14.399999999999999,
+       "y": 11.857
+      }
+     ]
+    },
+    "slide/9": {
+     "columns": [
+      {
+       "box": [
+        826.6666666666666,
+        21.333333333333332,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+       ],
+       "lines": [
+        {
+         "anchor": "start",
+         "baseline": 0.0,
+         "bullet": null,
+         "dy": "0",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "PARTLY RENDERED. a:path@path is read nowhere, so circle, rect and shape all come out as the same radial gradient.",
+           9.0
+          ]
+         ],
+         "x": 0.0
+        }
+       ],
+       "pictures": [],
+       "scale": 1.0,
+       "size": 9.0,
+       "text_height": 14.399999999999999,
+       "y": 11.857
+      }
+     ]
+    }
+   },
+   "number": 9
+  },
+  {
+   "bodies": {
+    "slide/0": {
+     "columns": [
+      {
+       "box": [
+        864.0,
+        29.333333333333336,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+       ],
+       "lines": [
+        {
+         "anchor": "start",
+         "baseline": 0.0,
+         "bullet": null,
+         "dy": "0",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "10  a:tile@flip and @algn - mirrored tiles (NOT RENDERED)",
+           11.0
+          ]
+         ],
+         "x": 0.0
+        }
+       ],
+       "pictures": [],
+       "scale": 1.0,
+       "size": 11.0,
+       "text_height": 17.599999999999998,
+       "y": 14.492
+      }
+     ]
+    },
+    "slide/2": {
+     "columns": [
+      {
+       "box": [
+        181.33333333333331,
+        21.333333333333332,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+       ],
+       "lines": [
+        {
+         "anchor": "start",
+         "baseline": 0.0,
+         "bullet": null,
+         "dy": "0",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "flip='none' algn='tl'",
+           9.0
+          ]
+         ],
+         "x": 0.0
+        }
+       ],
+       "pictures": [],
+       "scale": 1.0,
+       "size": 9.0,
+       "text_height": 14.399999999999999,
+       "y": 11.857
+      }
+     ]
+    },
+    "slide/4": {
+     "columns": [
+      {
+       "box": [
+        181.33333333333331,
+        21.333333333333332,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+       ],
+       "lines": [
+        {
+         "anchor": "start",
+         "baseline": 0.0,
+         "bullet": null,
+         "dy": "0",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "flip='x' algn='tl'",
+           9.0
+          ]
+         ],
+         "x": 0.0
+        }
+       ],
+       "pictures": [],
+       "scale": 1.0,
+       "size": 9.0,
+       "text_height": 14.399999999999999,
+       "y": 11.857
+      }
+     ]
+    },
+    "slide/6": {
+     "columns": [
+      {
+       "box": [
+        181.33333333333331,
+        21.333333333333332,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+       ],
+       "lines": [
+        {
+         "anchor": "start",
+         "baseline": 0.0,
+         "bullet": null,
+         "dy": "0",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "flip='xy' algn='tl'",
+           9.0
+          ]
+         ],
+         "x": 0.0
+        }
+       ],
+       "pictures": [],
+       "scale": 1.0,
+       "size": 9.0,
+       "text_height": 14.399999999999999,
+       "y": 11.857
+      }
+     ]
+    },
+    "slide/8": {
+     "columns": [
+      {
+       "box": [
+        181.33333333333331,
+        21.333333333333332,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+       ],
+       "lines": [
+        {
+         "anchor": "start",
+         "baseline": 0.0,
+         "bullet": null,
+         "dy": "0",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "flip='none' algn='ctr'",
+           9.0
+          ]
+         ],
+         "x": 0.0
+        }
+       ],
+       "pictures": [],
+       "scale": 1.0,
+       "size": 9.0,
+       "text_height": 14.399999999999999,
+       "y": 11.857
+      }
+     ]
+    },
+    "slide/9": {
+     "columns": [
+      {
+       "box": [
+        826.6666666666666,
+        21.333333333333332,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+       ],
+       "lines": [
+        {
+         "anchor": "start",
+         "baseline": 0.0,
+         "bullet": null,
+         "dy": "0",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "NOT RENDERED. An SVG <pattern> repeats one tile unchanged, so flip and algn are both dropped and all four tile identically.",
+           9.0
+          ]
+         ],
+         "x": 0.0
+        }
+       ],
+       "pictures": [],
+       "scale": 1.0,
+       "size": 9.0,
+       "text_height": 14.399999999999999,
+       "y": 11.857
+      }
+     ]
+    }
+   },
+   "number": 10
+  },
+  {
+   "bodies": {
+    "slide/0": {
+     "columns": [
+      {
+       "box": [
+        864.0,
+        29.333333333333336,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+       ],
+       "lines": [
+        {
+         "anchor": "start",
+         "baseline": 0.0,
+         "bullet": null,
+         "dy": "0",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "11  a:bodyPr@anchorCtr - centre the text block (NOT RENDERED)",
+           11.0
+          ]
+         ],
+         "x": 0.0
+        }
+       ],
+       "pictures": [],
+       "scale": 1.0,
+       "size": 11.0,
+       "text_height": 17.599999999999998,
+       "y": 14.492
+      }
+     ]
+    },
+    "slide/1": {
+     "columns": [
+      {
+       "box": [
+        373.3333333333333,
+        146.66666666666666,
+        9.600000000000001,
+        9.600000000000001,
+        4.800000000000001,
+        4.800000000000001
+       ],
+       "lines": [
+        {
+         "anchor": "start",
+         "baseline": 0.0,
+         "bullet": null,
+         "dy": "0",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "short",
+           16.0
+          ]
+         ],
+         "x": 9.600000000000001
+        },
+        {
+         "anchor": "start",
+         "baseline": 25.6,
+         "bullet": null,
+         "dy": "25.60",
+         "paragraph": 1,
+         "runs": [
+          [
+           0,
+           "a much longer line than the first",
+           16.0
+          ]
+         ],
+         "x": 9.600000000000001
+        },
+        {
+         "anchor": "start",
+         "baseline": 51.2,
+         "bullet": null,
+         "dy": "25.60",
+         "paragraph": 2,
+         "runs": [
+          [
+           0,
+           "mid length line",
+           16.0
+          ]
+         ],
+         "x": 9.600000000000001
+        }
+       ],
+       "pictures": [],
+       "scale": 1.0,
+       "size": 16.0,
+       "text_height": 76.8,
+       "y": 25.879
+      }
+     ]
+    },
+    "slide/2": {
+     "columns": [
+      {
+       "box": [
+        373.3333333333333,
+        21.333333333333332,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+       ],
+       "lines": [
+        {
+         "anchor": "start",
+         "baseline": 0.0,
+         "bullet": null,
+         "dy": "0",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "anchorCtr='0'",
+           9.0
+          ]
+         ],
+         "x": 0.0
+        }
+       ],
+       "pictures": [],
+       "scale": 1.0,
+       "size": 9.0,
+       "text_height": 14.399999999999999,
+       "y": 11.857
+      }
+     ]
+    },
+    "slide/3": {
+     "columns": [
+      {
+       "box": [
+        373.3333333333333,
+        146.66666666666666,
+        9.600000000000001,
+        9.600000000000001,
+        4.800000000000001,
+        4.800000000000001
+       ],
+       "lines": [
+        {
+         "anchor": "start",
+         "baseline": 0.0,
+         "bullet": null,
+         "dy": "0",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "short",
+           16.0
+          ]
+         ],
+         "x": 9.600000000000001
+        },
+        {
+         "anchor": "start",
+         "baseline": 25.6,
+         "bullet": null,
+         "dy": "25.60",
+         "paragraph": 1,
+         "runs": [
+          [
+           0,
+           "a much longer line than the first",
+           16.0
+          ]
+         ],
+         "x": 9.600000000000001
+        },
+        {
+         "anchor": "start",
+         "baseline": 51.2,
+         "bullet": null,
+         "dy": "25.60",
+         "paragraph": 2,
+         "runs": [
+          [
+           0,
+           "mid length line",
+           16.0
+          ]
+         ],
+         "x": 9.600000000000001
+        }
+       ],
+       "pictures": [],
+       "scale": 1.0,
+       "size": 16.0,
+       "text_height": 76.8,
+       "y": 25.879
+      }
+     ]
+    },
+    "slide/4": {
+     "columns": [
+      {
+       "box": [
+        373.3333333333333,
+        21.333333333333332,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+       ],
+       "lines": [
+        {
+         "anchor": "start",
+         "baseline": 0.0,
+         "bullet": null,
+         "dy": "0",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "anchorCtr='1'",
+           9.0
+          ]
+         ],
+         "x": 0.0
+        }
+       ],
+       "pictures": [],
+       "scale": 1.0,
+       "size": 9.0,
+       "text_height": 14.399999999999999,
+       "y": 11.857
+      }
+     ]
+    },
+    "slide/5": {
+     "columns": [
+      {
+       "box": [
+        826.6666666666666,
+        21.333333333333332,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+       ],
+       "lines": [
+        {
+         "anchor": "start",
+         "baseline": 0.0,
+         "bullet": null,
+         "dy": "0",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "NOT RENDERED. anchorCtr appears nowhere in src/, so both boxes are drawn left-aligned; PowerPoint centres the right-hand block as a whole.",
+           9.0
+          ]
+         ],
+         "x": 0.0
+        }
+       ],
+       "pictures": [],
+       "scale": 1.0,
+       "size": 9.0,
+       "text_height": 14.399999999999999,
+       "y": 11.857
+      }
+     ]
+    }
+   },
+   "number": 11
+  },
+  {
+   "bodies": {
+    "slide/0": {
+     "columns": [
+      {
+       "box": [
+        864.0,
+        29.333333333333336,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+       ],
+       "lines": [
+        {
+         "anchor": "start",
+         "baseline": 0.0,
+         "bullet": null,
+         "dy": "0",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "12  a:outerShdw@rotWithShape and a:blur@grow (NOT RENDERED)",
+           11.0
+          ]
+         ],
+         "x": 0.0
+        }
+       ],
+       "pictures": [],
+       "scale": 1.0,
+       "size": 11.0,
+       "text_height": 17.599999999999998,
+       "y": 14.492
+      }
+     ]
+    },
+    "slide/2": {
+     "columns": [
+      {
+       "box": [
+        240.0,
+        21.333333333333332,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+       ],
+       "lines": [
+        {
+         "anchor": "start",
+         "baseline": 0.0,
+         "bullet": null,
+         "dy": "0",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "upright, rotWithShape='1'",
+           9.0
+          ]
+         ],
+         "x": 0.0
+        }
+       ],
+       "pictures": [],
+       "scale": 1.0,
+       "size": 9.0,
+       "text_height": 14.399999999999999,
+       "y": 11.857
+      }
+     ]
+    },
+    "slide/4": {
+     "columns": [
+      {
+       "box": [
+        266.66666666666663,
+        21.333333333333332,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+       ],
+       "lines": [
+        {
+         "anchor": "start",
+         "baseline": 0.0,
+         "bullet": null,
+         "dy": "0",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "rot=30deg, rotWithShape='0'",
+           9.0
+          ]
+         ],
+         "x": 0.0
+        }
+       ],
+       "pictures": [],
+       "scale": 1.0,
+       "size": 9.0,
+       "text_height": 14.399999999999999,
+       "y": 11.857
+      }
+     ]
+    },
+    "slide/6": {
+     "columns": [
+      {
+       "box": [
+        240.0,
+        21.333333333333332,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+       ],
+       "lines": [
+        {
+         "anchor": "start",
+         "baseline": 0.0,
+         "bullet": null,
+         "dy": "0",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "a:blur grow='1'",
+           9.0
+          ]
+         ],
+         "x": 0.0
+        }
+       ],
+       "pictures": [],
+       "scale": 1.0,
+       "size": 9.0,
+       "text_height": 14.399999999999999,
+       "y": 11.857
+      }
+     ]
+    },
+    "slide/7": {
+     "columns": [
+      {
+       "box": [
+        826.6666666666666,
+        21.333333333333332,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+       ],
+       "lines": [
+        {
+         "anchor": "start",
+         "baseline": 0.0,
+         "bullet": null,
+         "dy": "0",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "NOT RENDERED. The shadow turns with the shape whatever rotWithShape says, and the blur is clipped at the picture's edge whatever grow says.",
+           9.0
+          ]
+         ],
+         "x": 0.0
+        }
+       ],
+       "pictures": [],
+       "scale": 1.0,
+       "size": 9.0,
+       "text_height": 14.399999999999999,
+       "y": 11.857
+      }
+     ]
+    }
+   },
+   "number": 12
+  },
+  {
+   "bodies": {
+    "slide/0": {
+     "columns": [
+      {
+       "box": [
+        864.0,
+        29.333333333333336,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+       ],
+       "lines": [
+        {
+         "anchor": "start",
+         "baseline": 0.0,
+         "bullet": null,
+         "dy": "0",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "13  a:pattFill - pattern presets (RENDERED; regression pin)",
+           11.0
+          ]
+         ],
+         "x": 0.0
+        }
+       ],
+       "pictures": [],
+       "scale": 1.0,
+       "size": 11.0,
+       "text_height": 17.599999999999998,
+       "y": 14.492
+      }
+     ]
+    },
+    "slide/10": {
+     "columns": [
+      {
+       "box": [
+        240.0,
+        21.333333333333332,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+       ],
+       "lines": [
+        {
+         "anchor": "start",
+         "baseline": 0.0,
+         "bullet": null,
+         "dy": "0",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "a:pattFill prst='horz'",
+           9.0
+          ]
+         ],
+         "x": 0.0
+        }
+       ],
+       "pictures": [],
+       "scale": 1.0,
+       "size": 9.0,
+       "text_height": 14.399999999999999,
+       "y": 11.857
+      }
+     ]
+    },
+    "slide/12": {
+     "columns": [
+      {
+       "box": [
+        240.0,
+        21.333333333333332,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+       ],
+       "lines": [
+        {
+         "anchor": "start",
+         "baseline": 0.0,
+         "bullet": null,
+         "dy": "0",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "a:pattFill prst='pct25'",
+           9.0
+          ]
+         ],
+         "x": 0.0
+        }
+       ],
+       "pictures": [],
+       "scale": 1.0,
+       "size": 9.0,
+       "text_height": 14.399999999999999,
+       "y": 11.857
+      }
+     ]
+    },
+    "slide/2": {
+     "columns": [
+      {
+       "box": [
+        240.0,
+        21.333333333333332,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+       ],
+       "lines": [
+        {
+         "anchor": "start",
+         "baseline": 0.0,
+         "bullet": null,
+         "dy": "0",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "a:pattFill prst='ltUpDiag'",
+           9.0
+          ]
+         ],
+         "x": 0.0
+        }
+       ],
+       "pictures": [],
+       "scale": 1.0,
+       "size": 9.0,
+       "text_height": 14.399999999999999,
+       "y": 11.857
+      }
+     ]
+    },
+    "slide/4": {
+     "columns": [
+      {
+       "box": [
+        240.0,
+        21.333333333333332,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+       ],
+       "lines": [
+        {
+         "anchor": "start",
+         "baseline": 0.0,
+         "bullet": null,
+         "dy": "0",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "a:pattFill prst='dkDnDiag'",
+           9.0
+          ]
+         ],
+         "x": 0.0
+        }
+       ],
+       "pictures": [],
+       "scale": 1.0,
+       "size": 9.0,
+       "text_height": 14.399999999999999,
+       "y": 11.857
+      }
+     ]
+    },
+    "slide/6": {
+     "columns": [
+      {
+       "box": [
+        240.0,
+        21.333333333333332,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+       ],
+       "lines": [
+        {
+         "anchor": "start",
+         "baseline": 0.0,
+         "bullet": null,
+         "dy": "0",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "a:pattFill prst='cross'",
+           9.0
+          ]
+         ],
+         "x": 0.0
+        }
+       ],
+       "pictures": [],
+       "scale": 1.0,
+       "size": 9.0,
+       "text_height": 14.399999999999999,
+       "y": 11.857
+      }
+     ]
+    },
+    "slide/8": {
+     "columns": [
+      {
+       "box": [
+        240.0,
+        21.333333333333332,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+       ],
+       "lines": [
+        {
+         "anchor": "start",
+         "baseline": 0.0,
+         "bullet": null,
+         "dy": "0",
+         "paragraph": 0,
+         "runs": [
+          [
+           0,
+           "a:pattFill prst='diagCross'",
+           9.0
+          ]
+         ],
+         "x": 0.0
+        }
+       ],
+       "pictures": [],
+       "scale": 1.0,
+       "size": 9.0,
+       "text_height": 14.399999999999999,
+       "y": 11.857
+      }
+     ]
+    }
+   },
+   "number": 13
+  }
+ ]
+}

@@ -1,0 +1,331 @@
+//! Owns: the slide text layout's answers (`ooxml-slides-layout`'s fit over
+//! `ooxml_drawingml::layout`) as JSON in the form `python/frozen_text.py` writes pptx2svg
+//! 0.3.10's text layout in, and the field-by-field comparison of the two ([`compare_deck`]):
+//! per shown text body (by layer and index path) and column, the box and insets, the first
+//! baseline, the text's height, the default size and scale, and per line its paragraph,
+//! anchor point, advance and baseline, the text of each of its runs and the size it is drawn
+//! at, and its bullet; per picture bullet its place and size.
+//!
+//! Measured as the frozen reference was run: from the Office tables alone (no host or
+//! embedded face), the clock pinned to the VRT's.
+//!
+//! Must not: be used by any library; it is a test instrument.
+
+use crate::slides_model::{models_below, same, walk, Known};
+use ooxml_drawingml::layout::stacked::Stacked;
+use ooxml_drawingml::layout::{Column, Dy, LineContent, TextLayout};
+use ooxml_render::{TableMeasurer, POWERPOINT};
+use ooxml_slides::Deck;
+use ooxml_slides_layout::fields::Clock;
+use ooxml_slides_layout::{fit_slide, resolve_slide, Fitting, Layer, TextFit};
+use serde_json::{json, Map, Value as J};
+use std::collections::BTreeMap;
+
+/// The VRT's clock (`frozen_renders.CLOCK`).
+pub const CLOCK: Clock = Clock {
+    year: 2026,
+    month: 1,
+    day: 31,
+    hour: 9,
+    minute: 0,
+    second: 0,
+};
+
+/// The measure the frozen reference was run with.
+pub const MEASURE: TableMeasurer = TableMeasurer {
+    kerning: POWERPOINT.kerning,
+};
+
+fn layer_name(layer: Layer) -> &'static str {
+    match layer {
+        Layer::Master => "master",
+        Layer::Layout => "layout",
+        Layer::Slide => "slide",
+    }
+}
+
+/// 0.3.10's `num()`: three decimals, read back.
+fn three(v: f64) -> f64 {
+    format!("{v:.3}").parse().unwrap_or(v)
+}
+
+fn dy(d: Dy) -> String {
+    match d {
+        Dy::Zero => "0".into(),
+        Dy::Step(v) => format!("{v:.2}"),
+    }
+}
+
+fn column(layout: &TextLayout<'_>, c: &Column) -> J {
+    let size_of = |paragraph: usize, run: usize| {
+        let stated = layout
+            .run(paragraph, run)
+            .and_then(|p| p.font_size)
+            .filter(|s| *s != 0.0);
+        stated.unwrap_or(c.default_size) * c.scale
+    };
+    let lines: Vec<J> = c
+        .lines
+        .iter()
+        .map(|l| {
+            let (runs, bullet) = match &l.content {
+                LineContent::Blank => (J::Null, J::Null),
+                LineContent::Text { segments, bullet } => (
+                    J::Array(
+                        segments
+                            .iter()
+                            .map(|s| json!([s.run, s.text, size_of(l.paragraph, s.run)]))
+                            .collect(),
+                    ),
+                    bullet
+                        .as_ref()
+                        .map_or(J::Null, |b| json!({"text": b.text, "x": b.x, "size": b.text_size})),
+                ),
+            };
+            json!({"paragraph": l.paragraph, "x": l.x, "anchor": l.anchor.svg(), "dy": dy(l.dy),
+                   "baseline": l.baseline, "runs": runs, "bullet": bullet})
+        })
+        .collect();
+    let d = &c.dims;
+    json!({
+        "box": [d.width, d.height, d.left, d.right, d.top, d.bottom],
+        "y": three(c.y_start),
+        "text_height": c.text_height,
+        "size": c.default_size,
+        "scale": c.scale,
+        "lines": lines,
+        "pictures": c.pictures.iter().map(|p| json!({"paragraph": p.paragraph, "x": p.x,
+            "baseline": p.baseline, "size": p.size})).collect::<Vec<_>>(),
+    })
+}
+
+/// A `wordArtVert` body stacked: per line its paragraph, left edge, width and characters
+/// (each `[run, text, baseline, cell]`).
+fn stacked(s: &Stacked) -> J {
+    let d = &s.dims;
+    json!({
+        "box": [d.width, d.height, d.left, d.right, d.top, d.bottom],
+        "text_height": s.text_height,
+        "text_width": s.text_width,
+        "lines": s.lines.iter().map(|l| json!({"paragraph": l.paragraph, "x": l.x, "width": l.width, "height": l.height,
+            "glyphs": l.glyphs.iter().map(|g| json!([g.run, g.text, g.baseline, g.cell])).collect::<Vec<_>>()}))
+            .collect::<Vec<_>>(),
+    })
+}
+
+/// One body's fit in the frozen form (a stacked `wordArtVert` body as its stack: 0.3.10 turned
+/// it, PowerPoint stacks it).
+pub fn body_json(fit: &TextFit) -> J {
+    if let Some(s) = &fit.layout.stacked {
+        return json!({"stacked": stacked(s)});
+    }
+    json!({"columns": fit.layout.columns.iter().map(|c| column(&fit.layout, c)).collect::<Vec<_>>()})
+}
+
+/// The key a body is recorded under: its layer and index path.
+pub fn key(fit: &TextFit) -> String {
+    let path: Vec<String> = fit.path.iter().map(ToString::to_string).collect();
+    format!("{}/{}", layer_name(fit.layer), path.join("-"))
+}
+
+/// Every slide of `deck`, its text bodies fitted, in the frozen form.
+///
+/// # Errors
+/// The package's error for a part it cannot read.
+pub fn deck_json(deck: &Deck) -> Result<J, ooxml_slides::SlidesError> {
+    let mut slides = Vec::new();
+    for entry in deck.slides() {
+        let Some(slide) = resolve_slide(deck, entry)? else {
+            continue;
+        };
+        let fitting = Fitting::new(deck, entry, CLOCK, &MEASURE);
+        let mut bodies = Map::new();
+        for fit in fit_slide(&fitting, &slide) {
+            bodies.insert(key(&fit), body_json(&fit));
+        }
+        slides.push(json!({"number": slides.len() + 1, "bodies": bodies}));
+    }
+    Ok(json!({ "slides": slides }))
+}
+
+/// How a deck compares: bodies equal, and each difference by the field it is in.
+#[derive(Debug, Default, Clone)]
+pub struct Comparison {
+    /// Slides compared.
+    pub slides: usize,
+    /// Bodies in both.
+    pub compared: usize,
+    /// Bodies in both and equal.
+    pub equal: usize,
+    /// Lines in bodies compared (0.3.10's).
+    pub lines: usize,
+    /// Each difference: `(field, where, python, rust)`.
+    pub differences: Vec<(String, String, J, J)>,
+    /// Bodies that differ only as known differences admit, by decision.
+    pub known: BTreeMap<String, usize>,
+}
+
+impl Comparison {
+    /// The differences counted by field.
+    #[must_use]
+    pub fn by_field(&self) -> BTreeMap<String, usize> {
+        let mut out = BTreeMap::new();
+        for (field, ..) in &self.differences {
+            *out.entry(field.clone()).or_default() += 1;
+        }
+        out
+    }
+}
+
+/// `rust` (from [`deck_json`]) compared with `python` (a frozen text layout), field by field,
+/// each difference `known` admits counted under its decision instead.
+#[must_use]
+pub fn compare_deck(python: &J, rust: &J, known: &[Known]) -> Comparison {
+    let mut out = Comparison::default();
+    let empty = Vec::new();
+    let py_slides = python["slides"].as_array().unwrap_or(&empty);
+    let rs_slides = rust["slides"].as_array().unwrap_or(&empty);
+    if py_slides.len() != rs_slides.len() {
+        out.differences.push((
+            "slides".into(),
+            "deck".into(),
+            json!(py_slides.len()),
+            json!(rs_slides.len()),
+        ));
+    }
+    let none = Map::new();
+    for (py, rs) in py_slides.iter().zip(rs_slides) {
+        out.slides += 1;
+        let at = format!("slide {}", py["number"]);
+        let a = py["bodies"].as_object().unwrap_or(&none);
+        let b = rs["bodies"].as_object().unwrap_or(&none);
+        for (k, pb) in a {
+            let Some(rb) = b.get(k) else {
+                out.differences
+                    .push(("body only in 0.3.10".into(), format!("{at} {k}"), J::Null, J::Null));
+                continue;
+            };
+            out.compared += 1;
+            out.lines += pb["columns"]
+                .as_array()
+                .map_or(0, |c| c.iter().map(|c| c["lines"].as_array().map_or(0, Vec::len)).sum());
+            if same(pb, rb) {
+                out.equal += 1;
+                continue;
+            }
+            let mut found = Vec::new();
+            walk(pb, rb, &mut Vec::new(), &format!("{at} {k}"), &mut found);
+            let mut admitted: Vec<&str> = Vec::new();
+            found.retain(|d| match known.iter().find(|k| k.admits(d)) {
+                Some(k) => {
+                    admitted.push(&k.decision);
+                    false
+                }
+                None => true,
+            });
+            if found.is_empty() {
+                admitted.sort_unstable();
+                admitted.dedup();
+                for decision in admitted {
+                    *out.known.entry(decision.to_owned()).or_default() += 1;
+                }
+            }
+            out.differences.extend(found);
+        }
+        for k in b.keys().filter(|k| !a.contains_key(*k)) {
+            out.differences
+                .push(("body only in Rust".into(), format!("{at} {k}"), J::Null, J::Null));
+        }
+    }
+    out
+}
+
+/// What comparing a folder of frozen text layouts gave.
+#[derive(Debug, Default)]
+pub struct Summary {
+    /// Each deck compared, by name.
+    pub decks: BTreeMap<String, Comparison>,
+    /// Each deck not compared, with why.
+    pub skipped: BTreeMap<String, String>,
+}
+
+impl Summary {
+    /// Every difference counted by field, over all decks.
+    #[must_use]
+    pub fn by_field(&self) -> BTreeMap<String, usize> {
+        let mut out = BTreeMap::new();
+        for c in self.decks.values() {
+            for (k, n) in c.by_field() {
+                *out.entry(k).or_default() += n;
+            }
+        }
+        out
+    }
+
+    /// Bodies admitted as known differences, by decision.
+    #[must_use]
+    pub fn known(&self) -> BTreeMap<String, usize> {
+        let mut out = BTreeMap::new();
+        for c in self.decks.values() {
+            for (k, n) in &c.known {
+                *out.entry(k.clone()).or_default() += n;
+            }
+        }
+        out
+    }
+
+    /// `(slides, bodies compared, bodies equal, lines)` over all decks.
+    #[must_use]
+    pub fn totals(&self) -> (usize, usize, usize, usize) {
+        self.decks.values().fold((0, 0, 0, 0), |(s, c, e, l), d| {
+            (s + d.slides, c + d.compared, e + d.equal, l + d.lines)
+        })
+    }
+}
+
+/// Every frozen text layout below `texts` compared with the deck of the same name below
+/// `decks`, fitted by Rust.
+#[must_use]
+pub fn compare_tree(texts: &std::path::Path, decks: &std::path::Path, known: &[Known]) -> Summary {
+    let mut found = Vec::new();
+    models_below(texts, &mut found);
+    let mut summary = Summary::default();
+    for path in found {
+        let name = path
+            .strip_prefix(texts)
+            .unwrap_or(&path)
+            .with_extension("")
+            .to_string_lossy()
+            .into_owned();
+        let frozen: J = match std::fs::read_to_string(&path).map(|t| serde_json::from_str(&t)) {
+            Ok(Ok(v)) => v,
+            _ => {
+                summary.skipped.insert(name, "unreadable layout".into());
+                continue;
+            }
+        };
+        if let Some(error) = frozen.get("error") {
+            summary
+                .skipped
+                .insert(name, format!("0.3.10: {}", error.as_str().unwrap_or("")));
+            continue;
+        }
+        let rust = std::fs::read(decks.join(format!("{name}.pptx")))
+            .map_err(|e| e.to_string())
+            .and_then(|bytes| {
+                let package = ooxml_opc::Package::open(std::sync::Arc::from(bytes), &ooxml_opc::Limits::default())
+                    .map_err(|e| e.to_string())?;
+                let deck = Deck::read(package).map_err(|e| e.to_string())?;
+                deck_json(&deck).map_err(|e| e.to_string())
+            });
+        match rust {
+            Ok(rust) => {
+                summary.decks.insert(name, compare_deck(&frozen, &rust, known));
+            }
+            Err(error) => {
+                summary.skipped.insert(name, format!("Rust: {error}"));
+            }
+        }
+    }
+    summary
+}
