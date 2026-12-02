@@ -1,0 +1,516 @@
+{
+ "slides": [
+  {
+   "background": {
+    "@": "SolidFill",
+    "color": {
+     "alpha": 1.0,
+     "hex": "#fff7ed"
+    }
+   },
+   "elements": {
+    "layout/0": {
+     "chain": [
+      null,
+      null
+     ],
+     "effects": null,
+     "fill": {
+      "@": "NoFill"
+     },
+     "geometry": {
+      "@": "PresetGeometry",
+      "adjust_values": {
+       "{}": []
+      },
+      "preset": "rect"
+     },
+     "kind": "shape",
+     "outline": null,
+     "placeholder": [
+      null,
+      null
+     ],
+     "text": {
+      "paragraphs": [
+       {
+        "end": null,
+        "properties": {
+         "@": "ParagraphProperties",
+         "alignment": "l",
+         "bullet": null,
+         "bullet_color": null,
+         "bullet_font": null,
+         "bullet_size_pct": null,
+         "bullet_size_points": null,
+         "indent": null,
+         "level": 0,
+         "line_spacing": null,
+         "margin_left": null,
+         "space_after": {
+          "@": "PercentSpacing",
+          "value": 0
+         },
+         "space_before": {
+          "@": "PercentSpacing",
+          "value": 0
+         },
+         "tab_stops": []
+        },
+        "runs": [
+         {
+          "@": "RunProperties",
+          "baseline": 0.0,
+          "bold": false,
+          "color": null,
+          "font_family": "Arial",
+          "font_family_cs": null,
+          "font_family_ea": null,
+          "font_size": null,
+          "highlight": null,
+          "hyperlink": null,
+          "italic": false,
+          "outline": null,
+          "strikethrough": false,
+          "underline": false,
+          "underline_style": null
+         }
+        ]
+       }
+      ],
+      "properties": {
+       "@": "BodyProperties",
+       "anchor": "t",
+       "auto_fit": "noAutofit",
+       "default_tab_size": 914400,
+       "font_scale": 1.0,
+       "ln_spc_reduction": 0.0,
+       "margin_bottom": 45720,
+       "margin_left": 91440,
+       "margin_right": 91440,
+       "margin_top": 45720,
+       "num_col": 1,
+       "rotation": 0.0,
+       "vert": "horz",
+       "wrap": "square"
+      }
+     },
+     "transform": {
+      "@": "Transform",
+      "extent_height": 300000.0,
+      "extent_width": 2200000.0,
+      "flip_h": false,
+      "flip_v": false,
+      "offset_x": 6500000.0,
+      "offset_y": 120000.0,
+      "rotation": 0.0
+     }
+    },
+    "master/0": {
+     "chain": [
+      null,
+      null
+     ],
+     "effects": null,
+     "fill": {
+      "@": "NoFill"
+     },
+     "geometry": {
+      "@": "PresetGeometry",
+      "adjust_values": {
+       "{}": []
+      },
+      "preset": "rect"
+     },
+     "kind": "shape",
+     "outline": null,
+     "placeholder": [
+      null,
+      null
+     ],
+     "text": {
+      "paragraphs": [
+       {
+        "end": null,
+        "properties": {
+         "@": "ParagraphProperties",
+         "alignment": "l",
+         "bullet": null,
+         "bullet_color": null,
+         "bullet_font": null,
+         "bullet_size_pct": null,
+         "bullet_size_points": null,
+         "indent": null,
+         "level": 0,
+         "line_spacing": null,
+         "margin_left": null,
+         "space_after": {
+          "@": "PercentSpacing",
+          "value": 0
+         },
+         "space_before": {
+          "@": "PercentSpacing",
+          "value": 0
+         },
+         "tab_stops": []
+        },
+        "runs": [
+         {
+          "@": "RunProperties",
+          "baseline": 0.0,
+          "bold": false,
+          "color": null,
+          "font_family": "Arial",
+          "font_family_cs": null,
+          "font_family_ea": null,
+          "font_size": null,
+          "highlight": null,
+          "hyperlink": null,
+          "italic": false,
+          "outline": null,
+          "strikethrough": false,
+          "underline": false,
+          "underline_style": null
+         }
+        ]
+       }
+      ],
+      "properties": {
+       "@": "BodyProperties",
+       "anchor": "t",
+       "auto_fit": "noAutofit",
+       "default_tab_size": 914400,
+       "font_scale": 1.0,
+       "ln_spc_reduction": 0.0,
+       "margin_bottom": 45720,
+       "margin_left": 91440,
+       "margin_right": 91440,
+       "margin_top": 45720,
+       "num_col": 1,
+       "rotation": 0.0,
+       "vert": "horz",
+       "wrap": "square"
+      }
+     },
+     "transform": {
+      "@": "Transform",
+      "extent_height": 300000.0,
+      "extent_width": 2600000.0,
+      "flip_h": false,
+      "flip_v": false,
+      "offset_x": 300000.0,
+      "offset_y": 120000.0,
+      "rotation": 0.0
+     }
+    },
+    "slide/0": {
+     "chain": [
+      null,
+      null
+     ],
+     "effects": null,
+     "fill": {
+      "@": "NoFill"
+     },
+     "geometry": {
+      "@": "PresetGeometry",
+      "adjust_values": {
+       "{}": []
+      },
+      "preset": "rect"
+     },
+     "kind": "shape",
+     "outline": null,
+     "placeholder": [
+      null,
+      null
+     ],
+     "text": {
+      "paragraphs": [
+       {
+        "end": null,
+        "properties": {
+         "@": "ParagraphProperties",
+         "alignment": "l",
+         "bullet": null,
+         "bullet_color": null,
+         "bullet_font": null,
+         "bullet_size_pct": null,
+         "bullet_size_points": null,
+         "indent": null,
+         "level": 0,
+         "line_spacing": null,
+         "margin_left": null,
+         "space_after": {
+          "@": "PercentSpacing",
+          "value": 0
+         },
+         "space_before": {
+          "@": "PercentSpacing",
+          "value": 0
+         },
+         "tab_stops": []
+        },
+        "runs": [
+         {
+          "@": "RunProperties",
+          "baseline": 0.0,
+          "bold": false,
+          "color": null,
+          "font_family": "Arial",
+          "font_family_cs": null,
+          "font_family_ea": null,
+          "font_size": null,
+          "highlight": null,
+          "hyperlink": null,
+          "italic": false,
+          "outline": null,
+          "strikethrough": false,
+          "underline": false,
+          "underline_style": null
+         }
+        ]
+       }
+      ],
+      "properties": {
+       "@": "BodyProperties",
+       "anchor": "t",
+       "auto_fit": "noAutofit",
+       "default_tab_size": 914400,
+       "font_scale": 1.0,
+       "ln_spc_reduction": 0.0,
+       "margin_bottom": 80000.0,
+       "margin_left": 120000.0,
+       "margin_right": 120000.0,
+       "margin_top": 80000.0,
+       "num_col": 1,
+       "rotation": 0.0,
+       "vert": "horz",
+       "wrap": "square"
+      }
+     },
+     "transform": {
+      "@": "Transform",
+      "extent_height": 550000.0,
+      "extent_width": 5000000.0,
+      "flip_h": false,
+      "flip_v": false,
+      "offset_x": 450000.0,
+      "offset_y": 550000.0,
+      "rotation": 0.0
+     }
+    },
+    "slide/1": {
+     "chain": [
+      null,
+      null
+     ],
+     "effects": null,
+     "fill": {
+      "@": "SolidFill",
+      "color": {
+       "alpha": 1.0,
+       "hex": "#2563eb"
+      }
+     },
+     "geometry": {
+      "@": "PresetGeometry",
+      "adjust_values": {
+       "{}": []
+      },
+      "preset": "roundRect"
+     },
+     "kind": "shape",
+     "outline": {
+      "@": "Outline",
+      "compound": null,
+      "custom_dash": null,
+      "dash_style": "solid",
+      "fill": {
+       "@": "SolidFill",
+       "color": {
+        "alpha": 1.0,
+        "hex": "#1e3a8a"
+       }
+      },
+      "head_end": null,
+      "line_cap": null,
+      "line_join": null,
+      "tail_end": null,
+      "width": 18000.0
+     },
+     "placeholder": [
+      null,
+      null
+     ],
+     "text": {
+      "paragraphs": [
+       {
+        "end": null,
+        "properties": {
+         "@": "ParagraphProperties",
+         "alignment": "l",
+         "bullet": null,
+         "bullet_color": null,
+         "bullet_font": null,
+         "bullet_size_pct": null,
+         "bullet_size_points": null,
+         "indent": null,
+         "level": 0,
+         "line_spacing": null,
+         "margin_left": null,
+         "space_after": {
+          "@": "PercentSpacing",
+          "value": 0
+         },
+         "space_before": {
+          "@": "PercentSpacing",
+          "value": 0
+         },
+         "tab_stops": []
+        },
+        "runs": [
+         {
+          "@": "RunProperties",
+          "baseline": 0.0,
+          "bold": false,
+          "color": null,
+          "font_family": "Arial",
+          "font_family_cs": null,
+          "font_family_ea": null,
+          "font_size": null,
+          "highlight": null,
+          "hyperlink": null,
+          "italic": false,
+          "outline": null,
+          "strikethrough": false,
+          "underline": false,
+          "underline_style": null
+         }
+        ]
+       }
+      ],
+      "properties": {
+       "@": "BodyProperties",
+       "anchor": "t",
+       "auto_fit": "noAutofit",
+       "default_tab_size": 914400,
+       "font_scale": 1.0,
+       "ln_spc_reduction": 0.0,
+       "margin_bottom": 80000.0,
+       "margin_left": 120000.0,
+       "margin_right": 120000.0,
+       "margin_top": 80000.0,
+       "num_col": 1,
+       "rotation": 0.0,
+       "vert": "horz",
+       "wrap": "square"
+      }
+     },
+     "transform": {
+      "@": "Transform",
+      "extent_height": 900000.0,
+      "extent_width": 2200000.0,
+      "flip_h": false,
+      "flip_v": false,
+      "offset_x": 600000.0,
+      "offset_y": 1400000.0,
+      "rotation": 0.0
+     }
+    },
+    "slide/2": {
+     "chain": [
+      null,
+      null
+     ],
+     "effects": null,
+     "kind": "picture",
+     "outline": null,
+     "transform": {
+      "@": "Transform",
+      "extent_height": 900000.0,
+      "extent_width": 900000.0,
+      "flip_h": false,
+      "flip_v": false,
+      "offset_x": 3300000.0,
+      "offset_y": 1400000.0,
+      "rotation": 0.0
+     }
+    },
+    "slide/3": {
+     "effects": null,
+     "geometry": {
+      "@": "PresetGeometry",
+      "adjust_values": {
+       "{}": []
+      },
+      "preset": "straightConnector1"
+     },
+     "kind": "connector",
+     "outline": {
+      "@": "Outline",
+      "compound": null,
+      "custom_dash": null,
+      "dash_style": "solid",
+      "fill": {
+       "@": "SolidFill",
+       "color": {
+        "alpha": 1.0,
+        "hex": "#000000"
+       }
+      },
+      "head_end": null,
+      "line_cap": null,
+      "line_join": null,
+      "tail_end": {
+       "@": "ArrowEndpoint",
+       "length": "sm",
+       "type": "triangle",
+       "width": "sm"
+      },
+      "width": 12700
+     },
+     "transform": {
+      "@": "Transform",
+      "extent_height": 100000.0,
+      "extent_width": 500000.0,
+      "flip_h": false,
+      "flip_v": false,
+      "offset_x": 2800000.0,
+      "offset_y": 1800000.0,
+      "rotation": 0.0
+     }
+    },
+    "slide/4": {
+     "kind": "table",
+     "transform": {
+      "@": "Transform",
+      "extent_height": 1300000.0,
+      "extent_width": 3800000.0,
+      "flip_h": false,
+      "flip_v": false,
+      "offset_x": 500000.0,
+      "offset_y": 2800000.0,
+      "rotation": 0.0
+     }
+    },
+    "slide/5": {
+     "kind": "frame:chart",
+     "transform": {
+      "@": "Transform",
+      "extent_height": 2900000.0,
+      "extent_width": 3800000.0,
+      "flip_h": false,
+      "flip_v": false,
+      "offset_x": 4700000.0,
+      "offset_y": 1200000.0,
+      "rotation": 0.0
+     }
+    }
+   },
+   "id": 256,
+   "number": 1,
+   "show_master_sp": true
+  }
+ ]
+}

@@ -1,0 +1,670 @@
+//! Owns: a slide resolved through its layout and master ([`resolve_slide`]), as pptx2svg
+//! 0.3.10 resolves one (`resolve/view.py`), without laying out or drawing anything:
+//! - which shapes show, in drawing order: the master's (unless the slide or its layout hides
+//!   them, `showMasterSp`), the layout's (unless the slide hides them), then the slide's; a
+//!   layout's or master's placeholders never show (the slide has its own), a hidden shape
+//!   never does, and a slide's empty placeholder shows only its fill and outline, where it
+//!   has either;
+//! - each shape's placeholder chain ([`crate::placeholder`]), and along it its frame,
+//!   geometry, fill and outline (each the nearest stated, read in the part that states it),
+//!   its effects, and its text through [`crate::text`];
+//! - its theme references (`fillRef`, `lnRef` merged with the shape's own line attribute by
+//!   attribute, `effectRef`) with the reference's colour as `phClr`;
+//! - the background: the slide's, else its layout's, else its master's;
+//! - the slide's colours: the theme under the master's colour map and the layout's and
+//!   slide's overrides.
+//!
+//! Every colour is concrete; a picture fill or bullet stays a relationship with the part it
+//! is read in, for the painter to load.
+//!
+//! Must not: lay text out, measure, draw, load a picture, or hold a rule another module
+//! here owns (placeholders, the text chain).
+
+use crate::placeholder::{self, Chain};
+use crate::text::{self, Inherited, ResolvedBody, Resolving, StyleChain};
+use crate::text_chain::Holder;
+use ooxml_colour::{effective_colour_map, ColourContext, ResolvedColour, POWERPOINT};
+use ooxml_drawingml::drawable::Transform;
+use ooxml_drawingml::read::theme::Theme;
+use ooxml_drawingml::resolve::{self, Resolved, ResolvedEffects, ResolvedOutline};
+use ooxml_drawingml::source::{EffectList, Fill, Geometry, Outline, ShapeStyle, StyleRef, Xfrm};
+use ooxml_drawingml::text::TextBody;
+use ooxml_drawingml::tree::{Node, NodeInfo, Shape};
+use ooxml_slides::model::{Background, LayoutPart, MasterPart, SlidePart};
+use ooxml_slides::{Deck, SlideEntry, SlidesError};
+use std::sync::Arc;
+
+/// Where a shown shape comes from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Layer {
+    /// The slide master's own shapes.
+    Master,
+    /// The layout's own shapes.
+    Layout,
+    /// The slide's.
+    Slide,
+}
+
+/// A fill made concrete, with the part a picture fill's relationship is read in.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Paint {
+    /// The fill.
+    pub fill: Resolved,
+    /// The part its relationships are read in.
+    pub part: String,
+}
+
+/// A shape's look: its geometry (inherited along its chain; a rectangle where none states
+/// one), fill, outline and text.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ShapeLook {
+    /// The geometry.
+    pub geometry: Geometry,
+    /// The fill.
+    pub fill: Option<Paint>,
+    /// The outline.
+    pub outline: Option<ResolvedOutline>,
+    /// The text, where the shape has a body (an empty placeholder shows none).
+    pub text: Option<ResolvedBody>,
+}
+
+/// What a shown member is.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Kind {
+    /// A shape.
+    Shape(Box<ShapeLook>),
+    /// A connector: its geometry and outline.
+    Connector {
+        /// The geometry.
+        geometry: Geometry,
+        /// The outline.
+        outline: Option<ResolvedOutline>,
+    },
+    /// A picture: its own geometry and outline (the picture itself is the painter's).
+    Picture {
+        /// The geometry, where stated.
+        geometry: Option<Geometry>,
+        /// The outline.
+        outline: Option<ResolvedOutline>,
+    },
+    /// A group: its children's space and its members.
+    Group {
+        /// `chOff`/`chExt` (the group's own frame where unstated).
+        child: Transform,
+        /// The members shown.
+        children: Vec<Element>,
+    },
+    /// A table (its cells are the painter's).
+    Table,
+    /// A graphic frame: a chart, a diagram, an object (`what` as the reader names it).
+    Frame(String),
+}
+
+/// One shown member, resolved.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Element {
+    /// Where it comes from.
+    pub layer: Layer,
+    /// Its index path in its part's shape tree.
+    pub path: Vec<usize>,
+    /// Its `cNvPr` name, id, description.
+    pub info: NodeInfo,
+    /// Its frame (a zero frame where none states one).
+    pub transform: Transform,
+    /// Its effects.
+    pub effects: Option<ResolvedEffects>,
+    /// Its placeholder's type (`obj` where unstated) and index.
+    pub placeholder: Option<(String, Option<i64>)>,
+    /// Its placeholder chain (a slide placeholder's).
+    pub chain: Chain,
+    /// What it is.
+    pub kind: Kind,
+}
+
+/// A slide resolved.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ResolvedSlide {
+    /// Its durable id.
+    pub id: u32,
+    /// Its background, where any part states one.
+    pub background: Option<Paint>,
+    /// Whether the master's shapes show.
+    pub show_master_shapes: bool,
+    /// The shown members, in drawing order.
+    pub elements: Vec<Element>,
+}
+
+/// A slide's parts and colours, for resolving its members and theirs.
+pub struct SlideContext<'d> {
+    deck: &'d Deck,
+    entry: &'d SlideEntry,
+    slide: Arc<SlidePart>,
+    layout: Option<(Arc<LayoutPart>, String)>,
+    master: Option<(Arc<MasterPart>, String)>,
+    theme: Option<(Arc<Theme>, String)>,
+    colours: ColourContext,
+}
+
+impl<'d> SlideContext<'d> {
+    /// The context of slide `entry` of `deck`; `None` where its part reads as nothing.
+    ///
+    /// # Errors
+    /// The package's error for a part it cannot read.
+    pub fn new(deck: &'d Deck, entry: &'d SlideEntry) -> Result<Option<SlideContext<'d>>, SlidesError> {
+        let Some(slide) = deck.slide_part(&entry.part)? else {
+            return Ok(None);
+        };
+        let layout = match &entry.layout {
+            Some(part) => deck.layout(part)?.map(|l| (l, part.clone())),
+            None => None,
+        };
+        let master_part = layout.as_ref().and_then(|(_, part)| deck.master_of(part));
+        let master = match master_part {
+            Some(part) => deck.master(part)?.map(|m| (m, part.to_owned())),
+            None => None,
+        };
+        let theme_part = master.as_ref().and_then(|(_, part)| deck.theme_of(part));
+        let theme = match theme_part {
+            Some(part) => deck.theme(part)?.map(|t| (t, part.to_owned())),
+            None => None,
+        };
+        let map = effective_colour_map(&[
+            master.as_ref().and_then(|(m, _)| m.colour_map.as_ref()),
+            layout.as_ref().and_then(|(l, _)| l.colour_override.as_ref()),
+            slide.colour_override.as_ref(),
+        ]);
+        let colours = resolve::colour_context(theme.as_ref().map(|(t, _)| t.as_ref()), map, POWERPOINT);
+        Ok(Some(SlideContext {
+            deck,
+            entry,
+            slide,
+            layout,
+            master,
+            theme,
+            colours,
+        }))
+    }
+
+    /// The slide's colours.
+    #[must_use]
+    pub fn colours(&self) -> &ColourContext {
+        &self.colours
+    }
+
+    /// The slide resolved.
+    #[must_use]
+    pub fn resolve(&self) -> ResolvedSlide {
+        let layout = self.layout.as_ref();
+        let show_master = self.slide.show_master_shapes && layout.is_none_or(|(l, _)| l.show_master_shapes);
+        let mut elements = Vec::new();
+        if show_master {
+            if let Some((master, part)) = &self.master {
+                self.template(&master.sheet.shapes, part, Layer::Master, &mut elements);
+            }
+        }
+        if self.slide.show_master_shapes {
+            if let Some((layout, part)) = layout {
+                self.template(&layout.sheet.shapes, part, Layer::Layout, &mut elements);
+            }
+        }
+        let part = &self.entry.part;
+        for (index, node) in self.slide.sheet.shapes.iter().enumerate() {
+            let found = match node {
+                Node::Shape(shape) if !shape.info.hidden && shape.placeholder.is_some() && is_empty(shape) => {
+                    self.empty_placeholder(shape, &[index], part)
+                }
+                _ => self.element(node, &[index], part, Layer::Slide, &mut Vec::new()),
+            };
+            elements.extend(found);
+        }
+        ResolvedSlide {
+            id: self.entry.id,
+            background: self.background(),
+            show_master_shapes: show_master,
+            elements,
+        }
+    }
+
+    /// A layout's or master's own shapes: its placeholders left out.
+    fn template(&self, shapes: &[Node], part: &str, layer: Layer, out: &mut Vec<Element>) {
+        for (index, node) in shapes.iter().enumerate() {
+            if placeholder::of(node).is_none() {
+                out.extend(self.element(node, &[index], part, layer, &mut Vec::new()));
+            }
+        }
+    }
+
+    /// An empty slide placeholder as PowerPoint shows it outside editing: its fill and
+    /// outline (its own or inherited), no prompt text; nothing where it has neither.
+    fn empty_placeholder(&self, shape: &Shape, path: &[usize], part: &str) -> Option<Element> {
+        let mut element = self.element_of_shape(shape, path, part, Layer::Slide, &[]);
+        let Kind::Shape(look) = &mut element.kind else {
+            return None;
+        };
+        let filled = look.fill.as_ref().is_some_and(|p| p.fill != Resolved::None);
+        let outlined = look.outline.as_ref().is_some_and(|o| o.fill.is_some() && o.width > 0.0);
+        look.text = None;
+        (filled || outlined).then_some(element)
+    }
+
+    /// The background: the slide's, the layout's, the master's.
+    fn background(&self) -> Option<Paint> {
+        let owners = [
+            Some((&self.slide.sheet, self.entry.part.as_str())),
+            self.layout.as_ref().map(|(l, p)| (&l.sheet, p.as_str())),
+            self.master.as_ref().map(|(m, p)| (&m.sheet, p.as_str())),
+        ];
+        for (sheet, part) in owners.into_iter().flatten() {
+            match &sheet.background {
+                Some(Background::Fill(fill)) => return self.fill(fill, None, None, part),
+                Some(Background::Reference(reference)) => return self.fill_reference(reference),
+                None => {}
+            }
+        }
+        None
+    }
+
+    /// One member resolved, `None` where it does not show (hidden).
+    fn element(
+        &self,
+        node: &Node,
+        path: &[usize],
+        part: &str,
+        layer: Layer,
+        groups: &mut Vec<Resolved>,
+    ) -> Option<Element> {
+        let info = info_of(node);
+        if info.is_some_and(|i| i.hidden) {
+            return None;
+        }
+        let plain = |transform: Option<&Xfrm>, kind: Kind| Element {
+            layer,
+            path: path.to_vec(),
+            info: info.cloned().unwrap_or_default(),
+            transform: transform_of(transform),
+            effects: None,
+            placeholder: None,
+            chain: Chain::default(),
+            kind,
+        };
+        Some(match node {
+            Node::Shape(shape) => self.element_of_shape(shape, path, part, layer, groups),
+            Node::Connector(c) => Element {
+                effects: self.shape_effects(c.effects.as_ref(), c.style.as_ref()),
+                ..plain(
+                    c.xfrm.as_ref(),
+                    Kind::Connector {
+                        geometry: c.geometry.clone().unwrap_or_else(rect),
+                        outline: self.shape_outline(c.outline.as_ref(), c.style.as_ref()),
+                    },
+                )
+            },
+            Node::Picture(p) => {
+                let (chain, layout, master) = self.chain(p.placeholder.as_ref());
+                let transform = p
+                    .xfrm
+                    .as_ref()
+                    .or_else(|| layout.and_then(xfrm_of))
+                    .or_else(|| master.and_then(xfrm_of));
+                Element {
+                    effects: self.effects(p.effects.as_ref(), None),
+                    placeholder: p
+                        .placeholder
+                        .as_ref()
+                        .map(|ph| (placeholder::kind(ph).to_owned(), ph.idx)),
+                    chain,
+                    ..plain(
+                        transform,
+                        Kind::Picture {
+                            geometry: p.geometry.clone(),
+                            outline: p.outline.as_ref().and_then(|o| self.outline(o, None)),
+                        },
+                    )
+                }
+            }
+            Node::Group(g) => {
+                let transform = transform_of(g.xfrm.as_ref());
+                let child = g.child_xfrm.as_ref().map_or(transform, |x| transform_of(Some(x)));
+                let fill = g
+                    .fill
+                    .as_ref()
+                    .and_then(|f| self.fill(f, None, groups.last(), part))
+                    .map(|p| p.fill);
+                let pushed = fill.is_some();
+                groups.extend(fill);
+                let mut children = Vec::new();
+                for (index, member) in g.children.iter().enumerate() {
+                    let mut at = path.to_vec();
+                    at.push(index);
+                    children.extend(self.element(member, &at, part, layer, groups));
+                }
+                if pushed {
+                    groups.pop();
+                }
+                Element {
+                    effects: self.effects(g.effects.as_ref(), None),
+                    ..plain(g.xfrm.as_ref(), Kind::Group { child, children })
+                }
+            }
+            Node::Table(t) => plain(t.xfrm.as_ref(), Kind::Table),
+            Node::Frame(f) => plain(f.xfrm.as_ref(), Kind::Frame(f.what.clone())),
+        })
+    }
+
+    /// The layout and master members a placeholder inherits from: matched against the
+    /// slide's layout and master wherever the placeholder is (pptx2svg 0.3.10 matches a
+    /// placeholder grouped in a layout or master as it matches a slide's).
+    fn chain(&self, ph: Option<&ooxml_drawingml::tree::Placeholder>) -> (Chain, Option<&Node>, Option<&Node>) {
+        let Some(ph) = ph else {
+            return (Chain::default(), None, None);
+        };
+        let layout = self.layout.as_ref().map_or(&[][..], |(l, _)| &l.sheet.shapes[..]);
+        let master = self.master.as_ref().map_or(&[][..], |(m, _)| &m.sheet.shapes[..]);
+        let chain = placeholder::chain(ph, layout, master);
+        (
+            chain,
+            chain.layout.and_then(|i| layout.get(i)),
+            chain.master.and_then(|i| master.get(i)),
+        )
+    }
+
+    fn element_of_shape(
+        &self,
+        shape: &Shape,
+        path: &[usize],
+        part: &str,
+        layer: Layer,
+        groups: &[Resolved],
+    ) -> Element {
+        let (chain, layout_node, master_node) = self.chain(shape.placeholder.as_ref());
+        let (layout_shape, master_shape) = (as_shape(layout_node), as_shape(master_node));
+        let transform = shape
+            .xfrm
+            .as_ref()
+            .or_else(|| layout_node.and_then(xfrm_of))
+            .or_else(|| master_node.and_then(xfrm_of));
+        let geometry = [Some(shape), layout_shape, master_shape]
+            .into_iter()
+            .flatten()
+            .find_map(|s| s.geometry.clone())
+            .unwrap_or_else(rect);
+        let layout_part = self.layout.as_ref().map(|(_, p)| p.as_str());
+        let master_part = self.master.as_ref().map(|(_, p)| p.as_str());
+        let along = [
+            (Some(shape), part),
+            (layout_shape, layout_part.unwrap_or(part)),
+            (master_shape, master_part.unwrap_or(part)),
+        ];
+        let fill = along
+            .iter()
+            .find_map(|(s, p)| s.and_then(|s| s.fill.as_ref()).map(|f| (f, *p)));
+        let fill = match fill {
+            Some((f, p)) => self.fill(f, None, groups.last(), p),
+            None => shape
+                .style
+                .as_ref()
+                .and_then(|s| s.fill.as_ref())
+                .and_then(|r| self.fill_reference(r)),
+        };
+        let outline = along
+            .iter()
+            .find_map(|(s, p)| s.and_then(|s| s.outline.as_ref()).map(|o| (o, *p)));
+        let outline = self.shape_outline(outline.map(|(o, _)| o), shape.style.as_ref());
+        let kind = shape.placeholder.as_ref().map(|ph| placeholder::kind(ph).to_owned());
+        let text = shape.text.as_ref().map(|body| {
+            self.text(
+                body,
+                kind.as_deref(),
+                layout_shape.and_then(|s| s.text.as_ref()).zip(layout_part),
+                master_shape.and_then(|s| s.text.as_ref()).zip(master_part),
+                shape.style.as_ref(),
+                part,
+            )
+        });
+        Element {
+            layer,
+            path: path.to_vec(),
+            info: shape.info.clone(),
+            transform: transform_of(transform),
+            effects: self.shape_effects(shape.effects.as_ref(), shape.style.as_ref()),
+            placeholder: shape
+                .placeholder
+                .as_ref()
+                .map(|ph| (placeholder::kind(ph).to_owned(), ph.idx)),
+            chain,
+            kind: Kind::Shape(Box::new(ShapeLook {
+                geometry,
+                fill,
+                outline,
+                text,
+            })),
+        }
+    }
+
+    /// A body's text through its chain.
+    fn text(
+        &self,
+        body: &TextBody,
+        kind: Option<&str>,
+        layout: Option<(&TextBody, &str)>,
+        master: Option<(&TextBody, &str)>,
+        style: Option<&ShapeStyle>,
+        part: &str,
+    ) -> ResolvedBody {
+        let holder = if kind.is_some() {
+            Holder::Placeholder
+        } else {
+            Holder::Shape
+        };
+        let font_ref = (holder == Holder::Shape)
+            .then(|| text::font_ref_style(style.and_then(|s| s.font.as_ref())))
+            .flatten();
+        let inherited = Inherited {
+            layout,
+            master,
+            master_styles: self.master.as_ref().map(|(m, p)| (&m.text_styles, p.as_str())),
+            default_style: self
+                .deck
+                .properties()
+                .default_text_style
+                .as_ref()
+                .map(|s| (s, self.deck.presentation())),
+            extra: font_ref.as_ref(),
+        };
+        let chain = StyleChain::new(body.list_style.as_ref(), holder, kind, &inherited);
+        let package = self.deck.package();
+        let link = |rel: &str| {
+            package
+                .relationships(part)
+                .ok()
+                .and_then(|r| r.get(rel).map(|r| r.target.clone()))
+        };
+        let at = Resolving {
+            colours: &self.colours,
+            fonts: self.theme.as_ref().map(|(t, _)| &t.fonts),
+            plain: kind.is_none() && font_ref.is_none(),
+            link: &link,
+        };
+        let inherited_bodies = [
+            layout.and_then(|(b, _)| b.properties.as_ref()),
+            master.and_then(|(b, _)| b.properties.as_ref()),
+        ];
+        text::body(body, &inherited_bodies, &chain, &at)
+    }
+
+    fn reference_colour(&self, reference: &StyleRef) -> Option<ResolvedColour> {
+        self.colours.resolve(reference.colour.as_ref()?).ok().flatten()
+    }
+
+    /// A stated fill, `phClr` as `reference`, read in `part`.
+    fn fill(
+        &self,
+        fill: &Fill,
+        reference: Option<ResolvedColour>,
+        group: Option<&Resolved>,
+        part: &str,
+    ) -> Option<Paint> {
+        resolve::fill(&self.colours, fill, reference, group)
+            .ok()
+            .flatten()
+            .map(|fill| Paint {
+                fill,
+                part: part.to_owned(),
+            })
+    }
+
+    /// `a:fillRef` or `p:bgRef`: 1-3 the theme's fills, 1001-1003 its background fills; 0
+    /// and 1000 none. Read in the theme's part.
+    fn fill_reference(&self, reference: &StyleRef) -> Option<Paint> {
+        if reference.idx == 0 {
+            return None;
+        }
+        let (theme, part) = self.theme.as_ref()?;
+        let formats = &theme.formats;
+        let (list, index) = if reference.idx >= 1000 {
+            (&formats.background_fill_styles, reference.idx - 1001)
+        } else {
+            (&formats.fill_styles, reference.idx - 1)
+        };
+        let stated = list.get(usize::try_from(index).ok()?)?;
+        self.fill(stated, self.reference_colour(reference), None, part)
+    }
+
+    /// A stated line in concrete colours; a line that states no width is 0.75 pt, the shared
+    /// DrawingML default (measured in PowerPoint: `line-default-width-2026-12-02`; pptx2svg
+    /// 0.3.10 drew 1 pt).
+    fn outline(&self, outline: &Outline, reference: Option<ResolvedColour>) -> Option<ResolvedOutline> {
+        resolve::outline(&self.colours, outline, reference).ok().flatten()
+    }
+
+    /// A shape's own line over the theme line its `lnRef` names, attribute by attribute; an
+    /// own `a:noFill` turns it off.
+    fn shape_outline(&self, own: Option<&Outline>, style: Option<&ShapeStyle>) -> Option<ResolvedOutline> {
+        let reference = style.and_then(|s| s.line.as_ref()).and_then(|r| self.line_reference(r));
+        let Some(own) = own else {
+            return reference;
+        };
+        let resolved = self.outline(own, None);
+        let Some(mut merged) = reference else {
+            return resolved;
+        };
+        if own.fill == Some(Fill::None) {
+            return None;
+        }
+        if let Some(fill) = resolved.as_ref().and_then(|r| r.fill.clone()) {
+            merged.fill = Some(fill);
+        }
+        if let Some(width) = own.width {
+            merged.width = width;
+        }
+        if let Some(dash) = &own.dash {
+            merged.dash.clone_from(dash);
+        }
+        if let Some(custom) = &own.custom_dash {
+            merged.custom_dash = Some(custom.clone());
+        }
+        if own.cap.is_some() {
+            merged.cap.clone_from(&own.cap);
+        }
+        if own.join.is_some() {
+            merged.join.clone_from(&own.join);
+        }
+        if own.head.is_some() {
+            merged.head.clone_from(&own.head);
+        }
+        if own.tail.is_some() {
+            merged.tail.clone_from(&own.tail);
+        }
+        Some(merged)
+    }
+
+    /// `a:lnRef`: the theme's line style `idx` (1-based; 0 none).
+    fn line_reference(&self, reference: &StyleRef) -> Option<ResolvedOutline> {
+        let (theme, _) = self.theme.as_ref()?;
+        let index = usize::try_from(reference.idx.checked_sub(1)?).ok()?;
+        let stated = theme.formats.line_styles.get(index)?;
+        self.outline(stated, self.reference_colour(reference))
+    }
+
+    fn effects(&self, effects: Option<&EffectList>, reference: Option<ResolvedColour>) -> Option<ResolvedEffects> {
+        resolve::effects(&self.colours, effects?, reference).ok().flatten()
+    }
+
+    /// A shape's own effects, else those its `effectRef` names (1-based; 0 none).
+    fn shape_effects(&self, own: Option<&EffectList>, style: Option<&ShapeStyle>) -> Option<ResolvedEffects> {
+        if own.is_some() {
+            return self.effects(own, None);
+        }
+        let reference = style?.effect.as_ref()?;
+        let (theme, _) = self.theme.as_ref()?;
+        let index = usize::try_from(reference.idx.checked_sub(1)?).ok()?;
+        let stated = theme.formats.effect_styles.get(index)?.as_ref();
+        self.effects(stated, self.reference_colour(reference))
+    }
+}
+
+/// Slide `entry` of `deck` resolved; `None` where its part reads as nothing.
+///
+/// # Errors
+/// The package's error for a part it cannot read.
+pub fn resolve_slide(deck: &Deck, entry: &SlideEntry) -> Result<Option<ResolvedSlide>, SlidesError> {
+    Ok(SlideContext::new(deck, entry)?.map(|c| c.resolve()))
+}
+
+/// A placeholder's body with no run of text ("Click to add title").
+fn is_empty(shape: &Shape) -> bool {
+    shape
+        .text
+        .as_ref()
+        .is_none_or(|b| b.paragraphs.iter().all(|p| p.runs.iter().all(|r| r.text.is_empty())))
+}
+
+/// A chain's member as a shape (a picture placeholder gives a shape nothing but its frame).
+fn as_shape(node: Option<&Node>) -> Option<&Shape> {
+    match node {
+        Some(Node::Shape(s)) => Some(s),
+        _ => None,
+    }
+}
+
+fn rect() -> Geometry {
+    Geometry::Preset {
+        name: "rect".into(),
+        adjust: Vec::new(),
+    }
+}
+
+fn info_of(node: &Node) -> Option<&NodeInfo> {
+    Some(match node {
+        Node::Shape(s) => &s.info,
+        Node::Connector(c) => &c.info,
+        Node::Picture(p) => &p.info,
+        Node::Table(t) => &t.info,
+        Node::Group(g) => &g.info,
+        Node::Frame(f) => &f.info,
+    })
+}
+
+fn xfrm_of(node: &Node) -> Option<&Xfrm> {
+    match node {
+        Node::Shape(s) => s.xfrm.as_ref(),
+        Node::Picture(p) => p.xfrm.as_ref(),
+        Node::Connector(c) => c.xfrm.as_ref(),
+        Node::Group(g) => g.xfrm.as_ref(),
+        Node::Table(t) => t.xfrm.as_ref(),
+        Node::Frame(f) => f.xfrm.as_ref(),
+    }
+}
+
+/// A frame in degrees (a zero frame where none is stated).
+fn transform_of(xfrm: Option<&Xfrm>) -> Transform {
+    xfrm.map_or_else(Transform::default, |x| Transform {
+        offset_x: x.x,
+        offset_y: x.y,
+        extent_width: x.width,
+        extent_height: x.height,
+        rotation: x.rotation / 60_000.0,
+        flip_h: x.flip_h,
+        flip_v: x.flip_v,
+    })
+}

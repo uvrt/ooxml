@@ -1,0 +1,2435 @@
+{
+ "slides": [
+  {
+   "background": {
+    "@": "SolidFill",
+    "color": {
+     "alpha": 1.0,
+     "hex": "#ffffff"
+    }
+   },
+   "elements": {
+    "slide/0": {
+     "chain": [
+      null,
+      null
+     ],
+     "effects": null,
+     "fill": {
+      "@": "NoFill"
+     },
+     "geometry": {
+      "@": "PresetGeometry",
+      "adjust_values": {
+       "{}": []
+      },
+      "preset": "rect"
+     },
+     "kind": "shape",
+     "outline": null,
+     "placeholder": [
+      null,
+      null
+     ],
+     "text": {
+      "paragraphs": [
+       {
+        "end": {
+         "@": "RunProperties",
+         "baseline": 0.0,
+         "bold": false,
+         "color": null,
+         "font_family": "Arial",
+         "font_family_cs": null,
+         "font_family_ea": null,
+         "font_size": 10.0,
+         "highlight": null,
+         "hyperlink": null,
+         "italic": false,
+         "outline": null,
+         "strikethrough": false,
+         "underline": false,
+         "underline_style": null
+        },
+        "properties": {
+         "@": "ParagraphProperties",
+         "alignment": "l",
+         "bullet": null,
+         "bullet_color": null,
+         "bullet_font": null,
+         "bullet_size_pct": null,
+         "bullet_size_points": null,
+         "indent": null,
+         "level": 0,
+         "line_spacing": null,
+         "margin_left": null,
+         "space_after": {
+          "@": "PercentSpacing",
+          "value": 0
+         },
+         "space_before": {
+          "@": "PercentSpacing",
+          "value": 0
+         },
+         "tab_stops": []
+        },
+        "runs": [
+         {
+          "@": "RunProperties",
+          "baseline": 0.0,
+          "bold": false,
+          "color": {
+           "alpha": 1.0,
+           "hex": "#334155"
+          },
+          "font_family": "Arial",
+          "font_family_cs": null,
+          "font_family_ea": null,
+          "font_size": 10.0,
+          "highlight": null,
+          "hyperlink": null,
+          "italic": false,
+          "outline": null,
+          "strikethrough": false,
+          "underline": false,
+          "underline_style": null
+         }
+        ]
+       }
+      ],
+      "properties": {
+       "@": "BodyProperties",
+       "anchor": "t",
+       "auto_fit": "noAutofit",
+       "default_tab_size": 914400,
+       "font_scale": 1.0,
+       "ln_spc_reduction": 0.0,
+       "margin_bottom": 0.0,
+       "margin_left": 0.0,
+       "margin_right": 0.0,
+       "margin_top": 0.0,
+       "num_col": 1,
+       "rotation": 0.0,
+       "vert": "horz",
+       "wrap": "square"
+      }
+     },
+     "transform": {
+      "@": "Transform",
+      "extent_height": 279400.0,
+      "extent_width": 8229600.0,
+      "flip_h": false,
+      "flip_v": false,
+      "offset_x": 457200.0,
+      "offset_y": 177800.0,
+      "rotation": 0.0
+     }
+    },
+    "slide/1": {
+     "kind": "frame:chart",
+     "transform": {
+      "@": "Transform",
+      "extent_height": 3657600.0,
+      "extent_width": 3657600.0,
+      "flip_h": false,
+      "flip_v": false,
+      "offset_x": 457200.0,
+      "offset_y": 584200.0,
+      "rotation": 0.0
+     }
+    }
+   },
+   "id": 256,
+   "number": 1,
+   "show_master_sp": true
+  },
+  {
+   "background": {
+    "@": "SolidFill",
+    "color": {
+     "alpha": 1.0,
+     "hex": "#ffffff"
+    }
+   },
+   "elements": {
+    "slide/0": {
+     "chain": [
+      null,
+      null
+     ],
+     "effects": null,
+     "fill": {
+      "@": "NoFill"
+     },
+     "geometry": {
+      "@": "PresetGeometry",
+      "adjust_values": {
+       "{}": []
+      },
+      "preset": "rect"
+     },
+     "kind": "shape",
+     "outline": null,
+     "placeholder": [
+      null,
+      null
+     ],
+     "text": {
+      "paragraphs": [
+       {
+        "end": {
+         "@": "RunProperties",
+         "baseline": 0.0,
+         "bold": false,
+         "color": null,
+         "font_family": "Arial",
+         "font_family_cs": null,
+         "font_family_ea": null,
+         "font_size": 10.0,
+         "highlight": null,
+         "hyperlink": null,
+         "italic": false,
+         "outline": null,
+         "strikethrough": false,
+         "underline": false,
+         "underline_style": null
+        },
+        "properties": {
+         "@": "ParagraphProperties",
+         "alignment": "l",
+         "bullet": null,
+         "bullet_color": null,
+         "bullet_font": null,
+         "bullet_size_pct": null,
+         "bullet_size_points": null,
+         "indent": null,
+         "level": 0,
+         "line_spacing": null,
+         "margin_left": null,
+         "space_after": {
+          "@": "PercentSpacing",
+          "value": 0
+         },
+         "space_before": {
+          "@": "PercentSpacing",
+          "value": 0
+         },
+         "tab_stops": []
+        },
+        "runs": [
+         {
+          "@": "RunProperties",
+          "baseline": 0.0,
+          "bold": false,
+          "color": {
+           "alpha": 1.0,
+           "hex": "#334155"
+          },
+          "font_family": "Arial",
+          "font_family_cs": null,
+          "font_family_ea": null,
+          "font_size": 10.0,
+          "highlight": null,
+          "hyperlink": null,
+          "italic": false,
+          "outline": null,
+          "strikethrough": false,
+          "underline": false,
+          "underline_style": null
+         }
+        ]
+       }
+      ],
+      "properties": {
+       "@": "BodyProperties",
+       "anchor": "t",
+       "auto_fit": "noAutofit",
+       "default_tab_size": 914400,
+       "font_scale": 1.0,
+       "ln_spc_reduction": 0.0,
+       "margin_bottom": 0.0,
+       "margin_left": 0.0,
+       "margin_right": 0.0,
+       "margin_top": 0.0,
+       "num_col": 1,
+       "rotation": 0.0,
+       "vert": "horz",
+       "wrap": "square"
+      }
+     },
+     "transform": {
+      "@": "Transform",
+      "extent_height": 279400.0,
+      "extent_width": 8229600.0,
+      "flip_h": false,
+      "flip_v": false,
+      "offset_x": 457200.0,
+      "offset_y": 177800.0,
+      "rotation": 0.0
+     }
+    },
+    "slide/1": {
+     "kind": "frame:chart",
+     "transform": {
+      "@": "Transform",
+      "extent_height": 4267200.0,
+      "extent_width": 8229600.0,
+      "flip_h": false,
+      "flip_v": false,
+      "offset_x": 457200.0,
+      "offset_y": 584200.0,
+      "rotation": 0.0
+     }
+    }
+   },
+   "id": 257,
+   "number": 2,
+   "show_master_sp": true
+  },
+  {
+   "background": {
+    "@": "SolidFill",
+    "color": {
+     "alpha": 1.0,
+     "hex": "#ffffff"
+    }
+   },
+   "elements": {
+    "slide/0": {
+     "chain": [
+      null,
+      null
+     ],
+     "effects": null,
+     "fill": {
+      "@": "NoFill"
+     },
+     "geometry": {
+      "@": "PresetGeometry",
+      "adjust_values": {
+       "{}": []
+      },
+      "preset": "rect"
+     },
+     "kind": "shape",
+     "outline": null,
+     "placeholder": [
+      null,
+      null
+     ],
+     "text": {
+      "paragraphs": [
+       {
+        "end": {
+         "@": "RunProperties",
+         "baseline": 0.0,
+         "bold": false,
+         "color": null,
+         "font_family": "Arial",
+         "font_family_cs": null,
+         "font_family_ea": null,
+         "font_size": 10.0,
+         "highlight": null,
+         "hyperlink": null,
+         "italic": false,
+         "outline": null,
+         "strikethrough": false,
+         "underline": false,
+         "underline_style": null
+        },
+        "properties": {
+         "@": "ParagraphProperties",
+         "alignment": "l",
+         "bullet": null,
+         "bullet_color": null,
+         "bullet_font": null,
+         "bullet_size_pct": null,
+         "bullet_size_points": null,
+         "indent": null,
+         "level": 0,
+         "line_spacing": null,
+         "margin_left": null,
+         "space_after": {
+          "@": "PercentSpacing",
+          "value": 0
+         },
+         "space_before": {
+          "@": "PercentSpacing",
+          "value": 0
+         },
+         "tab_stops": []
+        },
+        "runs": [
+         {
+          "@": "RunProperties",
+          "baseline": 0.0,
+          "bold": false,
+          "color": {
+           "alpha": 1.0,
+           "hex": "#334155"
+          },
+          "font_family": "Arial",
+          "font_family_cs": null,
+          "font_family_ea": null,
+          "font_size": 10.0,
+          "highlight": null,
+          "hyperlink": null,
+          "italic": false,
+          "outline": null,
+          "strikethrough": false,
+          "underline": false,
+          "underline_style": null
+         }
+        ]
+       }
+      ],
+      "properties": {
+       "@": "BodyProperties",
+       "anchor": "t",
+       "auto_fit": "noAutofit",
+       "default_tab_size": 914400,
+       "font_scale": 1.0,
+       "ln_spc_reduction": 0.0,
+       "margin_bottom": 0.0,
+       "margin_left": 0.0,
+       "margin_right": 0.0,
+       "margin_top": 0.0,
+       "num_col": 1,
+       "rotation": 0.0,
+       "vert": "horz",
+       "wrap": "square"
+      }
+     },
+     "transform": {
+      "@": "Transform",
+      "extent_height": 279400.0,
+      "extent_width": 8229600.0,
+      "flip_h": false,
+      "flip_v": false,
+      "offset_x": 457200.0,
+      "offset_y": 177800.0,
+      "rotation": 0.0
+     }
+    },
+    "slide/1": {
+     "kind": "frame:chart",
+     "transform": {
+      "@": "Transform",
+      "extent_height": 4267200.0,
+      "extent_width": 8229600.0,
+      "flip_h": false,
+      "flip_v": false,
+      "offset_x": 457200.0,
+      "offset_y": 584200.0,
+      "rotation": 0.0
+     }
+    }
+   },
+   "id": 258,
+   "number": 3,
+   "show_master_sp": true
+  },
+  {
+   "background": {
+    "@": "SolidFill",
+    "color": {
+     "alpha": 1.0,
+     "hex": "#ffffff"
+    }
+   },
+   "elements": {
+    "slide/0": {
+     "chain": [
+      null,
+      null
+     ],
+     "effects": null,
+     "fill": {
+      "@": "NoFill"
+     },
+     "geometry": {
+      "@": "PresetGeometry",
+      "adjust_values": {
+       "{}": []
+      },
+      "preset": "rect"
+     },
+     "kind": "shape",
+     "outline": null,
+     "placeholder": [
+      null,
+      null
+     ],
+     "text": {
+      "paragraphs": [
+       {
+        "end": {
+         "@": "RunProperties",
+         "baseline": 0.0,
+         "bold": false,
+         "color": null,
+         "font_family": "Arial",
+         "font_family_cs": null,
+         "font_family_ea": null,
+         "font_size": 10.0,
+         "highlight": null,
+         "hyperlink": null,
+         "italic": false,
+         "outline": null,
+         "strikethrough": false,
+         "underline": false,
+         "underline_style": null
+        },
+        "properties": {
+         "@": "ParagraphProperties",
+         "alignment": "l",
+         "bullet": null,
+         "bullet_color": null,
+         "bullet_font": null,
+         "bullet_size_pct": null,
+         "bullet_size_points": null,
+         "indent": null,
+         "level": 0,
+         "line_spacing": null,
+         "margin_left": null,
+         "space_after": {
+          "@": "PercentSpacing",
+          "value": 0
+         },
+         "space_before": {
+          "@": "PercentSpacing",
+          "value": 0
+         },
+         "tab_stops": []
+        },
+        "runs": [
+         {
+          "@": "RunProperties",
+          "baseline": 0.0,
+          "bold": false,
+          "color": {
+           "alpha": 1.0,
+           "hex": "#334155"
+          },
+          "font_family": "Arial",
+          "font_family_cs": null,
+          "font_family_ea": null,
+          "font_size": 10.0,
+          "highlight": null,
+          "hyperlink": null,
+          "italic": false,
+          "outline": null,
+          "strikethrough": false,
+          "underline": false,
+          "underline_style": null
+         }
+        ]
+       }
+      ],
+      "properties": {
+       "@": "BodyProperties",
+       "anchor": "t",
+       "auto_fit": "noAutofit",
+       "default_tab_size": 914400,
+       "font_scale": 1.0,
+       "ln_spc_reduction": 0.0,
+       "margin_bottom": 0.0,
+       "margin_left": 0.0,
+       "margin_right": 0.0,
+       "margin_top": 0.0,
+       "num_col": 1,
+       "rotation": 0.0,
+       "vert": "horz",
+       "wrap": "square"
+      }
+     },
+     "transform": {
+      "@": "Transform",
+      "extent_height": 279400.0,
+      "extent_width": 8229600.0,
+      "flip_h": false,
+      "flip_v": false,
+      "offset_x": 457200.0,
+      "offset_y": 177800.0,
+      "rotation": 0.0
+     }
+    },
+    "slide/1": {
+     "kind": "frame:chart",
+     "transform": {
+      "@": "Transform",
+      "extent_height": 4267200.0,
+      "extent_width": 8229600.0,
+      "flip_h": false,
+      "flip_v": false,
+      "offset_x": 457200.0,
+      "offset_y": 584200.0,
+      "rotation": 0.0
+     }
+    }
+   },
+   "id": 259,
+   "number": 4,
+   "show_master_sp": true
+  },
+  {
+   "background": {
+    "@": "SolidFill",
+    "color": {
+     "alpha": 1.0,
+     "hex": "#ffffff"
+    }
+   },
+   "elements": {
+    "slide/0": {
+     "chain": [
+      null,
+      null
+     ],
+     "effects": null,
+     "fill": {
+      "@": "NoFill"
+     },
+     "geometry": {
+      "@": "PresetGeometry",
+      "adjust_values": {
+       "{}": []
+      },
+      "preset": "rect"
+     },
+     "kind": "shape",
+     "outline": null,
+     "placeholder": [
+      null,
+      null
+     ],
+     "text": {
+      "paragraphs": [
+       {
+        "end": {
+         "@": "RunProperties",
+         "baseline": 0.0,
+         "bold": false,
+         "color": null,
+         "font_family": "Arial",
+         "font_family_cs": null,
+         "font_family_ea": null,
+         "font_size": 10.0,
+         "highlight": null,
+         "hyperlink": null,
+         "italic": false,
+         "outline": null,
+         "strikethrough": false,
+         "underline": false,
+         "underline_style": null
+        },
+        "properties": {
+         "@": "ParagraphProperties",
+         "alignment": "l",
+         "bullet": null,
+         "bullet_color": null,
+         "bullet_font": null,
+         "bullet_size_pct": null,
+         "bullet_size_points": null,
+         "indent": null,
+         "level": 0,
+         "line_spacing": null,
+         "margin_left": null,
+         "space_after": {
+          "@": "PercentSpacing",
+          "value": 0
+         },
+         "space_before": {
+          "@": "PercentSpacing",
+          "value": 0
+         },
+         "tab_stops": []
+        },
+        "runs": [
+         {
+          "@": "RunProperties",
+          "baseline": 0.0,
+          "bold": false,
+          "color": {
+           "alpha": 1.0,
+           "hex": "#334155"
+          },
+          "font_family": "Arial",
+          "font_family_cs": null,
+          "font_family_ea": null,
+          "font_size": 10.0,
+          "highlight": null,
+          "hyperlink": null,
+          "italic": false,
+          "outline": null,
+          "strikethrough": false,
+          "underline": false,
+          "underline_style": null
+         }
+        ]
+       }
+      ],
+      "properties": {
+       "@": "BodyProperties",
+       "anchor": "t",
+       "auto_fit": "noAutofit",
+       "default_tab_size": 914400,
+       "font_scale": 1.0,
+       "ln_spc_reduction": 0.0,
+       "margin_bottom": 0.0,
+       "margin_left": 0.0,
+       "margin_right": 0.0,
+       "margin_top": 0.0,
+       "num_col": 1,
+       "rotation": 0.0,
+       "vert": "horz",
+       "wrap": "square"
+      }
+     },
+     "transform": {
+      "@": "Transform",
+      "extent_height": 279400.0,
+      "extent_width": 8229600.0,
+      "flip_h": false,
+      "flip_v": false,
+      "offset_x": 457200.0,
+      "offset_y": 177800.0,
+      "rotation": 0.0
+     }
+    },
+    "slide/1": {
+     "kind": "frame:chart",
+     "transform": {
+      "@": "Transform",
+      "extent_height": 4267200.0,
+      "extent_width": 6604000.0,
+      "flip_h": false,
+      "flip_v": false,
+      "offset_x": 457200.0,
+      "offset_y": 584200.0,
+      "rotation": 0.0
+     }
+    }
+   },
+   "id": 260,
+   "number": 5,
+   "show_master_sp": true
+  },
+  {
+   "background": {
+    "@": "SolidFill",
+    "color": {
+     "alpha": 1.0,
+     "hex": "#ffffff"
+    }
+   },
+   "elements": {
+    "slide/0": {
+     "chain": [
+      null,
+      null
+     ],
+     "effects": null,
+     "fill": {
+      "@": "NoFill"
+     },
+     "geometry": {
+      "@": "PresetGeometry",
+      "adjust_values": {
+       "{}": []
+      },
+      "preset": "rect"
+     },
+     "kind": "shape",
+     "outline": null,
+     "placeholder": [
+      null,
+      null
+     ],
+     "text": {
+      "paragraphs": [
+       {
+        "end": {
+         "@": "RunProperties",
+         "baseline": 0.0,
+         "bold": false,
+         "color": null,
+         "font_family": "Arial",
+         "font_family_cs": null,
+         "font_family_ea": null,
+         "font_size": 10.0,
+         "highlight": null,
+         "hyperlink": null,
+         "italic": false,
+         "outline": null,
+         "strikethrough": false,
+         "underline": false,
+         "underline_style": null
+        },
+        "properties": {
+         "@": "ParagraphProperties",
+         "alignment": "l",
+         "bullet": null,
+         "bullet_color": null,
+         "bullet_font": null,
+         "bullet_size_pct": null,
+         "bullet_size_points": null,
+         "indent": null,
+         "level": 0,
+         "line_spacing": null,
+         "margin_left": null,
+         "space_after": {
+          "@": "PercentSpacing",
+          "value": 0
+         },
+         "space_before": {
+          "@": "PercentSpacing",
+          "value": 0
+         },
+         "tab_stops": []
+        },
+        "runs": [
+         {
+          "@": "RunProperties",
+          "baseline": 0.0,
+          "bold": false,
+          "color": {
+           "alpha": 1.0,
+           "hex": "#334155"
+          },
+          "font_family": "Arial",
+          "font_family_cs": null,
+          "font_family_ea": null,
+          "font_size": 10.0,
+          "highlight": null,
+          "hyperlink": null,
+          "italic": false,
+          "outline": null,
+          "strikethrough": false,
+          "underline": false,
+          "underline_style": null
+         }
+        ]
+       }
+      ],
+      "properties": {
+       "@": "BodyProperties",
+       "anchor": "t",
+       "auto_fit": "noAutofit",
+       "default_tab_size": 914400,
+       "font_scale": 1.0,
+       "ln_spc_reduction": 0.0,
+       "margin_bottom": 0.0,
+       "margin_left": 0.0,
+       "margin_right": 0.0,
+       "margin_top": 0.0,
+       "num_col": 1,
+       "rotation": 0.0,
+       "vert": "horz",
+       "wrap": "square"
+      }
+     },
+     "transform": {
+      "@": "Transform",
+      "extent_height": 279400.0,
+      "extent_width": 8229600.0,
+      "flip_h": false,
+      "flip_v": false,
+      "offset_x": 457200.0,
+      "offset_y": 177800.0,
+      "rotation": 0.0
+     }
+    },
+    "slide/1": {
+     "kind": "frame:chart",
+     "transform": {
+      "@": "Transform",
+      "extent_height": 4267200.0,
+      "extent_width": 6604000.0,
+      "flip_h": false,
+      "flip_v": false,
+      "offset_x": 457200.0,
+      "offset_y": 584200.0,
+      "rotation": 0.0
+     }
+    }
+   },
+   "id": 261,
+   "number": 6,
+   "show_master_sp": true
+  },
+  {
+   "background": {
+    "@": "SolidFill",
+    "color": {
+     "alpha": 1.0,
+     "hex": "#ffffff"
+    }
+   },
+   "elements": {
+    "slide/0": {
+     "chain": [
+      null,
+      null
+     ],
+     "effects": null,
+     "fill": {
+      "@": "NoFill"
+     },
+     "geometry": {
+      "@": "PresetGeometry",
+      "adjust_values": {
+       "{}": []
+      },
+      "preset": "rect"
+     },
+     "kind": "shape",
+     "outline": null,
+     "placeholder": [
+      null,
+      null
+     ],
+     "text": {
+      "paragraphs": [
+       {
+        "end": {
+         "@": "RunProperties",
+         "baseline": 0.0,
+         "bold": false,
+         "color": null,
+         "font_family": "Arial",
+         "font_family_cs": null,
+         "font_family_ea": null,
+         "font_size": 10.0,
+         "highlight": null,
+         "hyperlink": null,
+         "italic": false,
+         "outline": null,
+         "strikethrough": false,
+         "underline": false,
+         "underline_style": null
+        },
+        "properties": {
+         "@": "ParagraphProperties",
+         "alignment": "l",
+         "bullet": null,
+         "bullet_color": null,
+         "bullet_font": null,
+         "bullet_size_pct": null,
+         "bullet_size_points": null,
+         "indent": null,
+         "level": 0,
+         "line_spacing": null,
+         "margin_left": null,
+         "space_after": {
+          "@": "PercentSpacing",
+          "value": 0
+         },
+         "space_before": {
+          "@": "PercentSpacing",
+          "value": 0
+         },
+         "tab_stops": []
+        },
+        "runs": [
+         {
+          "@": "RunProperties",
+          "baseline": 0.0,
+          "bold": false,
+          "color": {
+           "alpha": 1.0,
+           "hex": "#334155"
+          },
+          "font_family": "Arial",
+          "font_family_cs": null,
+          "font_family_ea": null,
+          "font_size": 10.0,
+          "highlight": null,
+          "hyperlink": null,
+          "italic": false,
+          "outline": null,
+          "strikethrough": false,
+          "underline": false,
+          "underline_style": null
+         }
+        ]
+       }
+      ],
+      "properties": {
+       "@": "BodyProperties",
+       "anchor": "t",
+       "auto_fit": "noAutofit",
+       "default_tab_size": 914400,
+       "font_scale": 1.0,
+       "ln_spc_reduction": 0.0,
+       "margin_bottom": 0.0,
+       "margin_left": 0.0,
+       "margin_right": 0.0,
+       "margin_top": 0.0,
+       "num_col": 1,
+       "rotation": 0.0,
+       "vert": "horz",
+       "wrap": "square"
+      }
+     },
+     "transform": {
+      "@": "Transform",
+      "extent_height": 279400.0,
+      "extent_width": 8229600.0,
+      "flip_h": false,
+      "flip_v": false,
+      "offset_x": 457200.0,
+      "offset_y": 177800.0,
+      "rotation": 0.0
+     }
+    },
+    "slide/1": {
+     "kind": "frame:chart",
+     "transform": {
+      "@": "Transform",
+      "extent_height": 4267200.0,
+      "extent_width": 5080000.0,
+      "flip_h": false,
+      "flip_v": false,
+      "offset_x": 457200.0,
+      "offset_y": 584200.0,
+      "rotation": 0.0
+     }
+    }
+   },
+   "id": 262,
+   "number": 7,
+   "show_master_sp": true
+  },
+  {
+   "background": {
+    "@": "SolidFill",
+    "color": {
+     "alpha": 1.0,
+     "hex": "#ffffff"
+    }
+   },
+   "elements": {
+    "slide/0": {
+     "chain": [
+      null,
+      null
+     ],
+     "effects": null,
+     "fill": {
+      "@": "NoFill"
+     },
+     "geometry": {
+      "@": "PresetGeometry",
+      "adjust_values": {
+       "{}": []
+      },
+      "preset": "rect"
+     },
+     "kind": "shape",
+     "outline": null,
+     "placeholder": [
+      null,
+      null
+     ],
+     "text": {
+      "paragraphs": [
+       {
+        "end": {
+         "@": "RunProperties",
+         "baseline": 0.0,
+         "bold": false,
+         "color": null,
+         "font_family": "Arial",
+         "font_family_cs": null,
+         "font_family_ea": null,
+         "font_size": 10.0,
+         "highlight": null,
+         "hyperlink": null,
+         "italic": false,
+         "outline": null,
+         "strikethrough": false,
+         "underline": false,
+         "underline_style": null
+        },
+        "properties": {
+         "@": "ParagraphProperties",
+         "alignment": "l",
+         "bullet": null,
+         "bullet_color": null,
+         "bullet_font": null,
+         "bullet_size_pct": null,
+         "bullet_size_points": null,
+         "indent": null,
+         "level": 0,
+         "line_spacing": null,
+         "margin_left": null,
+         "space_after": {
+          "@": "PercentSpacing",
+          "value": 0
+         },
+         "space_before": {
+          "@": "PercentSpacing",
+          "value": 0
+         },
+         "tab_stops": []
+        },
+        "runs": [
+         {
+          "@": "RunProperties",
+          "baseline": 0.0,
+          "bold": false,
+          "color": {
+           "alpha": 1.0,
+           "hex": "#334155"
+          },
+          "font_family": "Arial",
+          "font_family_cs": null,
+          "font_family_ea": null,
+          "font_size": 10.0,
+          "highlight": null,
+          "hyperlink": null,
+          "italic": false,
+          "outline": null,
+          "strikethrough": false,
+          "underline": false,
+          "underline_style": null
+         }
+        ]
+       }
+      ],
+      "properties": {
+       "@": "BodyProperties",
+       "anchor": "t",
+       "auto_fit": "noAutofit",
+       "default_tab_size": 914400,
+       "font_scale": 1.0,
+       "ln_spc_reduction": 0.0,
+       "margin_bottom": 0.0,
+       "margin_left": 0.0,
+       "margin_right": 0.0,
+       "margin_top": 0.0,
+       "num_col": 1,
+       "rotation": 0.0,
+       "vert": "horz",
+       "wrap": "square"
+      }
+     },
+     "transform": {
+      "@": "Transform",
+      "extent_height": 279400.0,
+      "extent_width": 8229600.0,
+      "flip_h": false,
+      "flip_v": false,
+      "offset_x": 457200.0,
+      "offset_y": 177800.0,
+      "rotation": 0.0
+     }
+    },
+    "slide/1": {
+     "kind": "frame:chart",
+     "transform": {
+      "@": "Transform",
+      "extent_height": 4267200.0,
+      "extent_width": 5080000.0,
+      "flip_h": false,
+      "flip_v": false,
+      "offset_x": 457200.0,
+      "offset_y": 584200.0,
+      "rotation": 0.0
+     }
+    }
+   },
+   "id": 263,
+   "number": 8,
+   "show_master_sp": true
+  },
+  {
+   "background": {
+    "@": "SolidFill",
+    "color": {
+     "alpha": 1.0,
+     "hex": "#ffffff"
+    }
+   },
+   "elements": {
+    "slide/0": {
+     "chain": [
+      null,
+      null
+     ],
+     "effects": null,
+     "fill": {
+      "@": "NoFill"
+     },
+     "geometry": {
+      "@": "PresetGeometry",
+      "adjust_values": {
+       "{}": []
+      },
+      "preset": "rect"
+     },
+     "kind": "shape",
+     "outline": null,
+     "placeholder": [
+      null,
+      null
+     ],
+     "text": {
+      "paragraphs": [
+       {
+        "end": {
+         "@": "RunProperties",
+         "baseline": 0.0,
+         "bold": false,
+         "color": null,
+         "font_family": "Arial",
+         "font_family_cs": null,
+         "font_family_ea": null,
+         "font_size": 10.0,
+         "highlight": null,
+         "hyperlink": null,
+         "italic": false,
+         "outline": null,
+         "strikethrough": false,
+         "underline": false,
+         "underline_style": null
+        },
+        "properties": {
+         "@": "ParagraphProperties",
+         "alignment": "l",
+         "bullet": null,
+         "bullet_color": null,
+         "bullet_font": null,
+         "bullet_size_pct": null,
+         "bullet_size_points": null,
+         "indent": null,
+         "level": 0,
+         "line_spacing": null,
+         "margin_left": null,
+         "space_after": {
+          "@": "PercentSpacing",
+          "value": 0
+         },
+         "space_before": {
+          "@": "PercentSpacing",
+          "value": 0
+         },
+         "tab_stops": []
+        },
+        "runs": [
+         {
+          "@": "RunProperties",
+          "baseline": 0.0,
+          "bold": false,
+          "color": {
+           "alpha": 1.0,
+           "hex": "#334155"
+          },
+          "font_family": "Arial",
+          "font_family_cs": null,
+          "font_family_ea": null,
+          "font_size": 10.0,
+          "highlight": null,
+          "hyperlink": null,
+          "italic": false,
+          "outline": null,
+          "strikethrough": false,
+          "underline": false,
+          "underline_style": null
+         }
+        ]
+       }
+      ],
+      "properties": {
+       "@": "BodyProperties",
+       "anchor": "t",
+       "auto_fit": "noAutofit",
+       "default_tab_size": 914400,
+       "font_scale": 1.0,
+       "ln_spc_reduction": 0.0,
+       "margin_bottom": 0.0,
+       "margin_left": 0.0,
+       "margin_right": 0.0,
+       "margin_top": 0.0,
+       "num_col": 1,
+       "rotation": 0.0,
+       "vert": "horz",
+       "wrap": "square"
+      }
+     },
+     "transform": {
+      "@": "Transform",
+      "extent_height": 279400.0,
+      "extent_width": 8229600.0,
+      "flip_h": false,
+      "flip_v": false,
+      "offset_x": 457200.0,
+      "offset_y": 177800.0,
+      "rotation": 0.0
+     }
+    },
+    "slide/1": {
+     "kind": "frame:chart",
+     "transform": {
+      "@": "Transform",
+      "extent_height": 4267200.0,
+      "extent_width": 6604000.0,
+      "flip_h": false,
+      "flip_v": false,
+      "offset_x": 457200.0,
+      "offset_y": 584200.0,
+      "rotation": 0.0
+     }
+    }
+   },
+   "id": 264,
+   "number": 9,
+   "show_master_sp": true
+  },
+  {
+   "background": {
+    "@": "SolidFill",
+    "color": {
+     "alpha": 1.0,
+     "hex": "#ffffff"
+    }
+   },
+   "elements": {
+    "slide/0": {
+     "chain": [
+      null,
+      null
+     ],
+     "effects": null,
+     "fill": {
+      "@": "NoFill"
+     },
+     "geometry": {
+      "@": "PresetGeometry",
+      "adjust_values": {
+       "{}": []
+      },
+      "preset": "rect"
+     },
+     "kind": "shape",
+     "outline": null,
+     "placeholder": [
+      null,
+      null
+     ],
+     "text": {
+      "paragraphs": [
+       {
+        "end": {
+         "@": "RunProperties",
+         "baseline": 0.0,
+         "bold": false,
+         "color": null,
+         "font_family": "Arial",
+         "font_family_cs": null,
+         "font_family_ea": null,
+         "font_size": 10.0,
+         "highlight": null,
+         "hyperlink": null,
+         "italic": false,
+         "outline": null,
+         "strikethrough": false,
+         "underline": false,
+         "underline_style": null
+        },
+        "properties": {
+         "@": "ParagraphProperties",
+         "alignment": "l",
+         "bullet": null,
+         "bullet_color": null,
+         "bullet_font": null,
+         "bullet_size_pct": null,
+         "bullet_size_points": null,
+         "indent": null,
+         "level": 0,
+         "line_spacing": null,
+         "margin_left": null,
+         "space_after": {
+          "@": "PercentSpacing",
+          "value": 0
+         },
+         "space_before": {
+          "@": "PercentSpacing",
+          "value": 0
+         },
+         "tab_stops": []
+        },
+        "runs": [
+         {
+          "@": "RunProperties",
+          "baseline": 0.0,
+          "bold": false,
+          "color": {
+           "alpha": 1.0,
+           "hex": "#334155"
+          },
+          "font_family": "Arial",
+          "font_family_cs": null,
+          "font_family_ea": null,
+          "font_size": 10.0,
+          "highlight": null,
+          "hyperlink": null,
+          "italic": false,
+          "outline": null,
+          "strikethrough": false,
+          "underline": false,
+          "underline_style": null
+         }
+        ]
+       }
+      ],
+      "properties": {
+       "@": "BodyProperties",
+       "anchor": "t",
+       "auto_fit": "noAutofit",
+       "default_tab_size": 914400,
+       "font_scale": 1.0,
+       "ln_spc_reduction": 0.0,
+       "margin_bottom": 0.0,
+       "margin_left": 0.0,
+       "margin_right": 0.0,
+       "margin_top": 0.0,
+       "num_col": 1,
+       "rotation": 0.0,
+       "vert": "horz",
+       "wrap": "square"
+      }
+     },
+     "transform": {
+      "@": "Transform",
+      "extent_height": 279400.0,
+      "extent_width": 8229600.0,
+      "flip_h": false,
+      "flip_v": false,
+      "offset_x": 457200.0,
+      "offset_y": 177800.0,
+      "rotation": 0.0
+     }
+    },
+    "slide/1": {
+     "kind": "frame:chart",
+     "transform": {
+      "@": "Transform",
+      "extent_height": 4267200.0,
+      "extent_width": 5080000.0,
+      "flip_h": false,
+      "flip_v": false,
+      "offset_x": 457200.0,
+      "offset_y": 584200.0,
+      "rotation": 0.0
+     }
+    }
+   },
+   "id": 265,
+   "number": 10,
+   "show_master_sp": true
+  },
+  {
+   "background": {
+    "@": "SolidFill",
+    "color": {
+     "alpha": 1.0,
+     "hex": "#ffffff"
+    }
+   },
+   "elements": {
+    "slide/0": {
+     "chain": [
+      null,
+      null
+     ],
+     "effects": null,
+     "fill": {
+      "@": "NoFill"
+     },
+     "geometry": {
+      "@": "PresetGeometry",
+      "adjust_values": {
+       "{}": []
+      },
+      "preset": "rect"
+     },
+     "kind": "shape",
+     "outline": null,
+     "placeholder": [
+      null,
+      null
+     ],
+     "text": {
+      "paragraphs": [
+       {
+        "end": {
+         "@": "RunProperties",
+         "baseline": 0.0,
+         "bold": false,
+         "color": null,
+         "font_family": "Arial",
+         "font_family_cs": null,
+         "font_family_ea": null,
+         "font_size": 10.0,
+         "highlight": null,
+         "hyperlink": null,
+         "italic": false,
+         "outline": null,
+         "strikethrough": false,
+         "underline": false,
+         "underline_style": null
+        },
+        "properties": {
+         "@": "ParagraphProperties",
+         "alignment": "l",
+         "bullet": null,
+         "bullet_color": null,
+         "bullet_font": null,
+         "bullet_size_pct": null,
+         "bullet_size_points": null,
+         "indent": null,
+         "level": 0,
+         "line_spacing": null,
+         "margin_left": null,
+         "space_after": {
+          "@": "PercentSpacing",
+          "value": 0
+         },
+         "space_before": {
+          "@": "PercentSpacing",
+          "value": 0
+         },
+         "tab_stops": []
+        },
+        "runs": [
+         {
+          "@": "RunProperties",
+          "baseline": 0.0,
+          "bold": false,
+          "color": {
+           "alpha": 1.0,
+           "hex": "#334155"
+          },
+          "font_family": "Arial",
+          "font_family_cs": null,
+          "font_family_ea": null,
+          "font_size": 10.0,
+          "highlight": null,
+          "hyperlink": null,
+          "italic": false,
+          "outline": null,
+          "strikethrough": false,
+          "underline": false,
+          "underline_style": null
+         }
+        ]
+       }
+      ],
+      "properties": {
+       "@": "BodyProperties",
+       "anchor": "t",
+       "auto_fit": "noAutofit",
+       "default_tab_size": 914400,
+       "font_scale": 1.0,
+       "ln_spc_reduction": 0.0,
+       "margin_bottom": 0.0,
+       "margin_left": 0.0,
+       "margin_right": 0.0,
+       "margin_top": 0.0,
+       "num_col": 1,
+       "rotation": 0.0,
+       "vert": "horz",
+       "wrap": "square"
+      }
+     },
+     "transform": {
+      "@": "Transform",
+      "extent_height": 279400.0,
+      "extent_width": 8229600.0,
+      "flip_h": false,
+      "flip_v": false,
+      "offset_x": 457200.0,
+      "offset_y": 177800.0,
+      "rotation": 0.0
+     }
+    },
+    "slide/1": {
+     "kind": "frame:chart",
+     "transform": {
+      "@": "Transform",
+      "extent_height": 4267200.0,
+      "extent_width": 8229600.0,
+      "flip_h": false,
+      "flip_v": false,
+      "offset_x": 457200.0,
+      "offset_y": 584200.0,
+      "rotation": 0.0
+     }
+    }
+   },
+   "id": 266,
+   "number": 11,
+   "show_master_sp": true
+  },
+  {
+   "background": {
+    "@": "SolidFill",
+    "color": {
+     "alpha": 1.0,
+     "hex": "#ffffff"
+    }
+   },
+   "elements": {
+    "slide/0": {
+     "chain": [
+      null,
+      null
+     ],
+     "effects": null,
+     "fill": {
+      "@": "NoFill"
+     },
+     "geometry": {
+      "@": "PresetGeometry",
+      "adjust_values": {
+       "{}": []
+      },
+      "preset": "rect"
+     },
+     "kind": "shape",
+     "outline": null,
+     "placeholder": [
+      null,
+      null
+     ],
+     "text": {
+      "paragraphs": [
+       {
+        "end": {
+         "@": "RunProperties",
+         "baseline": 0.0,
+         "bold": false,
+         "color": null,
+         "font_family": "Arial",
+         "font_family_cs": null,
+         "font_family_ea": null,
+         "font_size": 10.0,
+         "highlight": null,
+         "hyperlink": null,
+         "italic": false,
+         "outline": null,
+         "strikethrough": false,
+         "underline": false,
+         "underline_style": null
+        },
+        "properties": {
+         "@": "ParagraphProperties",
+         "alignment": "l",
+         "bullet": null,
+         "bullet_color": null,
+         "bullet_font": null,
+         "bullet_size_pct": null,
+         "bullet_size_points": null,
+         "indent": null,
+         "level": 0,
+         "line_spacing": null,
+         "margin_left": null,
+         "space_after": {
+          "@": "PercentSpacing",
+          "value": 0
+         },
+         "space_before": {
+          "@": "PercentSpacing",
+          "value": 0
+         },
+         "tab_stops": []
+        },
+        "runs": [
+         {
+          "@": "RunProperties",
+          "baseline": 0.0,
+          "bold": false,
+          "color": {
+           "alpha": 1.0,
+           "hex": "#334155"
+          },
+          "font_family": "Arial",
+          "font_family_cs": null,
+          "font_family_ea": null,
+          "font_size": 10.0,
+          "highlight": null,
+          "hyperlink": null,
+          "italic": false,
+          "outline": null,
+          "strikethrough": false,
+          "underline": false,
+          "underline_style": null
+         }
+        ]
+       }
+      ],
+      "properties": {
+       "@": "BodyProperties",
+       "anchor": "t",
+       "auto_fit": "noAutofit",
+       "default_tab_size": 914400,
+       "font_scale": 1.0,
+       "ln_spc_reduction": 0.0,
+       "margin_bottom": 0.0,
+       "margin_left": 0.0,
+       "margin_right": 0.0,
+       "margin_top": 0.0,
+       "num_col": 1,
+       "rotation": 0.0,
+       "vert": "horz",
+       "wrap": "square"
+      }
+     },
+     "transform": {
+      "@": "Transform",
+      "extent_height": 279400.0,
+      "extent_width": 8229600.0,
+      "flip_h": false,
+      "flip_v": false,
+      "offset_x": 457200.0,
+      "offset_y": 177800.0,
+      "rotation": 0.0
+     }
+    },
+    "slide/1": {
+     "kind": "frame:chart",
+     "transform": {
+      "@": "Transform",
+      "extent_height": 4267200.0,
+      "extent_width": 6604000.0,
+      "flip_h": false,
+      "flip_v": false,
+      "offset_x": 457200.0,
+      "offset_y": 584200.0,
+      "rotation": 0.0
+     }
+    }
+   },
+   "id": 267,
+   "number": 12,
+   "show_master_sp": true
+  },
+  {
+   "background": {
+    "@": "SolidFill",
+    "color": {
+     "alpha": 1.0,
+     "hex": "#ffffff"
+    }
+   },
+   "elements": {
+    "slide/0": {
+     "chain": [
+      null,
+      null
+     ],
+     "effects": null,
+     "fill": {
+      "@": "NoFill"
+     },
+     "geometry": {
+      "@": "PresetGeometry",
+      "adjust_values": {
+       "{}": []
+      },
+      "preset": "rect"
+     },
+     "kind": "shape",
+     "outline": null,
+     "placeholder": [
+      null,
+      null
+     ],
+     "text": {
+      "paragraphs": [
+       {
+        "end": {
+         "@": "RunProperties",
+         "baseline": 0.0,
+         "bold": false,
+         "color": null,
+         "font_family": "Arial",
+         "font_family_cs": null,
+         "font_family_ea": null,
+         "font_size": 10.0,
+         "highlight": null,
+         "hyperlink": null,
+         "italic": false,
+         "outline": null,
+         "strikethrough": false,
+         "underline": false,
+         "underline_style": null
+        },
+        "properties": {
+         "@": "ParagraphProperties",
+         "alignment": "l",
+         "bullet": null,
+         "bullet_color": null,
+         "bullet_font": null,
+         "bullet_size_pct": null,
+         "bullet_size_points": null,
+         "indent": null,
+         "level": 0,
+         "line_spacing": null,
+         "margin_left": null,
+         "space_after": {
+          "@": "PercentSpacing",
+          "value": 0
+         },
+         "space_before": {
+          "@": "PercentSpacing",
+          "value": 0
+         },
+         "tab_stops": []
+        },
+        "runs": [
+         {
+          "@": "RunProperties",
+          "baseline": 0.0,
+          "bold": false,
+          "color": {
+           "alpha": 1.0,
+           "hex": "#334155"
+          },
+          "font_family": "Arial",
+          "font_family_cs": null,
+          "font_family_ea": null,
+          "font_size": 10.0,
+          "highlight": null,
+          "hyperlink": null,
+          "italic": false,
+          "outline": null,
+          "strikethrough": false,
+          "underline": false,
+          "underline_style": null
+         }
+        ]
+       }
+      ],
+      "properties": {
+       "@": "BodyProperties",
+       "anchor": "t",
+       "auto_fit": "noAutofit",
+       "default_tab_size": 914400,
+       "font_scale": 1.0,
+       "ln_spc_reduction": 0.0,
+       "margin_bottom": 0.0,
+       "margin_left": 0.0,
+       "margin_right": 0.0,
+       "margin_top": 0.0,
+       "num_col": 1,
+       "rotation": 0.0,
+       "vert": "horz",
+       "wrap": "square"
+      }
+     },
+     "transform": {
+      "@": "Transform",
+      "extent_height": 279400.0,
+      "extent_width": 8229600.0,
+      "flip_h": false,
+      "flip_v": false,
+      "offset_x": 457200.0,
+      "offset_y": 177800.0,
+      "rotation": 0.0
+     }
+    },
+    "slide/1": {
+     "kind": "frame:chart",
+     "transform": {
+      "@": "Transform",
+      "extent_height": 4267200.0,
+      "extent_width": 6604000.0,
+      "flip_h": false,
+      "flip_v": false,
+      "offset_x": 457200.0,
+      "offset_y": 584200.0,
+      "rotation": 0.0
+     }
+    }
+   },
+   "id": 268,
+   "number": 13,
+   "show_master_sp": true
+  },
+  {
+   "background": {
+    "@": "SolidFill",
+    "color": {
+     "alpha": 1.0,
+     "hex": "#ffffff"
+    }
+   },
+   "elements": {
+    "slide/0": {
+     "chain": [
+      null,
+      null
+     ],
+     "effects": null,
+     "fill": {
+      "@": "NoFill"
+     },
+     "geometry": {
+      "@": "PresetGeometry",
+      "adjust_values": {
+       "{}": []
+      },
+      "preset": "rect"
+     },
+     "kind": "shape",
+     "outline": null,
+     "placeholder": [
+      null,
+      null
+     ],
+     "text": {
+      "paragraphs": [
+       {
+        "end": {
+         "@": "RunProperties",
+         "baseline": 0.0,
+         "bold": false,
+         "color": null,
+         "font_family": "Arial",
+         "font_family_cs": null,
+         "font_family_ea": null,
+         "font_size": 10.0,
+         "highlight": null,
+         "hyperlink": null,
+         "italic": false,
+         "outline": null,
+         "strikethrough": false,
+         "underline": false,
+         "underline_style": null
+        },
+        "properties": {
+         "@": "ParagraphProperties",
+         "alignment": "l",
+         "bullet": null,
+         "bullet_color": null,
+         "bullet_font": null,
+         "bullet_size_pct": null,
+         "bullet_size_points": null,
+         "indent": null,
+         "level": 0,
+         "line_spacing": null,
+         "margin_left": null,
+         "space_after": {
+          "@": "PercentSpacing",
+          "value": 0
+         },
+         "space_before": {
+          "@": "PercentSpacing",
+          "value": 0
+         },
+         "tab_stops": []
+        },
+        "runs": [
+         {
+          "@": "RunProperties",
+          "baseline": 0.0,
+          "bold": false,
+          "color": {
+           "alpha": 1.0,
+           "hex": "#334155"
+          },
+          "font_family": "Arial",
+          "font_family_cs": null,
+          "font_family_ea": null,
+          "font_size": 10.0,
+          "highlight": null,
+          "hyperlink": null,
+          "italic": false,
+          "outline": null,
+          "strikethrough": false,
+          "underline": false,
+          "underline_style": null
+         }
+        ]
+       }
+      ],
+      "properties": {
+       "@": "BodyProperties",
+       "anchor": "t",
+       "auto_fit": "noAutofit",
+       "default_tab_size": 914400,
+       "font_scale": 1.0,
+       "ln_spc_reduction": 0.0,
+       "margin_bottom": 0.0,
+       "margin_left": 0.0,
+       "margin_right": 0.0,
+       "margin_top": 0.0,
+       "num_col": 1,
+       "rotation": 0.0,
+       "vert": "horz",
+       "wrap": "square"
+      }
+     },
+     "transform": {
+      "@": "Transform",
+      "extent_height": 279400.0,
+      "extent_width": 8229600.0,
+      "flip_h": false,
+      "flip_v": false,
+      "offset_x": 457200.0,
+      "offset_y": 177800.0,
+      "rotation": 0.0
+     }
+    },
+    "slide/1": {
+     "kind": "frame:chart",
+     "transform": {
+      "@": "Transform",
+      "extent_height": 4267200.0,
+      "extent_width": 6604000.0,
+      "flip_h": false,
+      "flip_v": false,
+      "offset_x": 457200.0,
+      "offset_y": 584200.0,
+      "rotation": 0.0
+     }
+    }
+   },
+   "id": 269,
+   "number": 14,
+   "show_master_sp": true
+  },
+  {
+   "background": {
+    "@": "SolidFill",
+    "color": {
+     "alpha": 1.0,
+     "hex": "#ffffff"
+    }
+   },
+   "elements": {
+    "slide/0": {
+     "chain": [
+      null,
+      null
+     ],
+     "effects": null,
+     "fill": {
+      "@": "NoFill"
+     },
+     "geometry": {
+      "@": "PresetGeometry",
+      "adjust_values": {
+       "{}": []
+      },
+      "preset": "rect"
+     },
+     "kind": "shape",
+     "outline": null,
+     "placeholder": [
+      null,
+      null
+     ],
+     "text": {
+      "paragraphs": [
+       {
+        "end": {
+         "@": "RunProperties",
+         "baseline": 0.0,
+         "bold": false,
+         "color": null,
+         "font_family": "Arial",
+         "font_family_cs": null,
+         "font_family_ea": null,
+         "font_size": 10.0,
+         "highlight": null,
+         "hyperlink": null,
+         "italic": false,
+         "outline": null,
+         "strikethrough": false,
+         "underline": false,
+         "underline_style": null
+        },
+        "properties": {
+         "@": "ParagraphProperties",
+         "alignment": "l",
+         "bullet": null,
+         "bullet_color": null,
+         "bullet_font": null,
+         "bullet_size_pct": null,
+         "bullet_size_points": null,
+         "indent": null,
+         "level": 0,
+         "line_spacing": null,
+         "margin_left": null,
+         "space_after": {
+          "@": "PercentSpacing",
+          "value": 0
+         },
+         "space_before": {
+          "@": "PercentSpacing",
+          "value": 0
+         },
+         "tab_stops": []
+        },
+        "runs": [
+         {
+          "@": "RunProperties",
+          "baseline": 0.0,
+          "bold": false,
+          "color": {
+           "alpha": 1.0,
+           "hex": "#334155"
+          },
+          "font_family": "Arial",
+          "font_family_cs": null,
+          "font_family_ea": null,
+          "font_size": 10.0,
+          "highlight": null,
+          "hyperlink": null,
+          "italic": false,
+          "outline": null,
+          "strikethrough": false,
+          "underline": false,
+          "underline_style": null
+         }
+        ]
+       }
+      ],
+      "properties": {
+       "@": "BodyProperties",
+       "anchor": "t",
+       "auto_fit": "noAutofit",
+       "default_tab_size": 914400,
+       "font_scale": 1.0,
+       "ln_spc_reduction": 0.0,
+       "margin_bottom": 0.0,
+       "margin_left": 0.0,
+       "margin_right": 0.0,
+       "margin_top": 0.0,
+       "num_col": 1,
+       "rotation": 0.0,
+       "vert": "horz",
+       "wrap": "square"
+      }
+     },
+     "transform": {
+      "@": "Transform",
+      "extent_height": 279400.0,
+      "extent_width": 8229600.0,
+      "flip_h": false,
+      "flip_v": false,
+      "offset_x": 457200.0,
+      "offset_y": 177800.0,
+      "rotation": 0.0
+     }
+    },
+    "slide/1": {
+     "kind": "frame:chart",
+     "transform": {
+      "@": "Transform",
+      "extent_height": 4267200.0,
+      "extent_width": 5080000.0,
+      "flip_h": false,
+      "flip_v": false,
+      "offset_x": 457200.0,
+      "offset_y": 584200.0,
+      "rotation": 0.0
+     }
+    }
+   },
+   "id": 270,
+   "number": 15,
+   "show_master_sp": true
+  },
+  {
+   "background": {
+    "@": "SolidFill",
+    "color": {
+     "alpha": 1.0,
+     "hex": "#ffffff"
+    }
+   },
+   "elements": {
+    "slide/0": {
+     "chain": [
+      null,
+      null
+     ],
+     "effects": null,
+     "fill": {
+      "@": "NoFill"
+     },
+     "geometry": {
+      "@": "PresetGeometry",
+      "adjust_values": {
+       "{}": []
+      },
+      "preset": "rect"
+     },
+     "kind": "shape",
+     "outline": null,
+     "placeholder": [
+      null,
+      null
+     ],
+     "text": {
+      "paragraphs": [
+       {
+        "end": {
+         "@": "RunProperties",
+         "baseline": 0.0,
+         "bold": false,
+         "color": null,
+         "font_family": "Arial",
+         "font_family_cs": null,
+         "font_family_ea": null,
+         "font_size": 10.0,
+         "highlight": null,
+         "hyperlink": null,
+         "italic": false,
+         "outline": null,
+         "strikethrough": false,
+         "underline": false,
+         "underline_style": null
+        },
+        "properties": {
+         "@": "ParagraphProperties",
+         "alignment": "l",
+         "bullet": null,
+         "bullet_color": null,
+         "bullet_font": null,
+         "bullet_size_pct": null,
+         "bullet_size_points": null,
+         "indent": null,
+         "level": 0,
+         "line_spacing": null,
+         "margin_left": null,
+         "space_after": {
+          "@": "PercentSpacing",
+          "value": 0
+         },
+         "space_before": {
+          "@": "PercentSpacing",
+          "value": 0
+         },
+         "tab_stops": []
+        },
+        "runs": [
+         {
+          "@": "RunProperties",
+          "baseline": 0.0,
+          "bold": false,
+          "color": {
+           "alpha": 1.0,
+           "hex": "#334155"
+          },
+          "font_family": "Arial",
+          "font_family_cs": null,
+          "font_family_ea": null,
+          "font_size": 10.0,
+          "highlight": null,
+          "hyperlink": null,
+          "italic": false,
+          "outline": null,
+          "strikethrough": false,
+          "underline": false,
+          "underline_style": null
+         }
+        ]
+       }
+      ],
+      "properties": {
+       "@": "BodyProperties",
+       "anchor": "t",
+       "auto_fit": "noAutofit",
+       "default_tab_size": 914400,
+       "font_scale": 1.0,
+       "ln_spc_reduction": 0.0,
+       "margin_bottom": 0.0,
+       "margin_left": 0.0,
+       "margin_right": 0.0,
+       "margin_top": 0.0,
+       "num_col": 1,
+       "rotation": 0.0,
+       "vert": "horz",
+       "wrap": "square"
+      }
+     },
+     "transform": {
+      "@": "Transform",
+      "extent_height": 279400.0,
+      "extent_width": 8229600.0,
+      "flip_h": false,
+      "flip_v": false,
+      "offset_x": 457200.0,
+      "offset_y": 177800.0,
+      "rotation": 0.0
+     }
+    },
+    "slide/1": {
+     "kind": "frame:chart",
+     "transform": {
+      "@": "Transform",
+      "extent_height": 4267200.0,
+      "extent_width": 6604000.0,
+      "flip_h": false,
+      "flip_v": false,
+      "offset_x": 457200.0,
+      "offset_y": 584200.0,
+      "rotation": 0.0
+     }
+    }
+   },
+   "id": 271,
+   "number": 16,
+   "show_master_sp": true
+  },
+  {
+   "background": {
+    "@": "SolidFill",
+    "color": {
+     "alpha": 1.0,
+     "hex": "#ffffff"
+    }
+   },
+   "elements": {
+    "slide/0": {
+     "chain": [
+      null,
+      null
+     ],
+     "effects": null,
+     "fill": {
+      "@": "NoFill"
+     },
+     "geometry": {
+      "@": "PresetGeometry",
+      "adjust_values": {
+       "{}": []
+      },
+      "preset": "rect"
+     },
+     "kind": "shape",
+     "outline": null,
+     "placeholder": [
+      null,
+      null
+     ],
+     "text": {
+      "paragraphs": [
+       {
+        "end": {
+         "@": "RunProperties",
+         "baseline": 0.0,
+         "bold": false,
+         "color": null,
+         "font_family": "Arial",
+         "font_family_cs": null,
+         "font_family_ea": null,
+         "font_size": 10.0,
+         "highlight": null,
+         "hyperlink": null,
+         "italic": false,
+         "outline": null,
+         "strikethrough": false,
+         "underline": false,
+         "underline_style": null
+        },
+        "properties": {
+         "@": "ParagraphProperties",
+         "alignment": "l",
+         "bullet": null,
+         "bullet_color": null,
+         "bullet_font": null,
+         "bullet_size_pct": null,
+         "bullet_size_points": null,
+         "indent": null,
+         "level": 0,
+         "line_spacing": null,
+         "margin_left": null,
+         "space_after": {
+          "@": "PercentSpacing",
+          "value": 0
+         },
+         "space_before": {
+          "@": "PercentSpacing",
+          "value": 0
+         },
+         "tab_stops": []
+        },
+        "runs": [
+         {
+          "@": "RunProperties",
+          "baseline": 0.0,
+          "bold": false,
+          "color": {
+           "alpha": 1.0,
+           "hex": "#334155"
+          },
+          "font_family": "Arial",
+          "font_family_cs": null,
+          "font_family_ea": null,
+          "font_size": 10.0,
+          "highlight": null,
+          "hyperlink": null,
+          "italic": false,
+          "outline": null,
+          "strikethrough": false,
+          "underline": false,
+          "underline_style": null
+         }
+        ]
+       }
+      ],
+      "properties": {
+       "@": "BodyProperties",
+       "anchor": "t",
+       "auto_fit": "noAutofit",
+       "default_tab_size": 914400,
+       "font_scale": 1.0,
+       "ln_spc_reduction": 0.0,
+       "margin_bottom": 0.0,
+       "margin_left": 0.0,
+       "margin_right": 0.0,
+       "margin_top": 0.0,
+       "num_col": 1,
+       "rotation": 0.0,
+       "vert": "horz",
+       "wrap": "square"
+      }
+     },
+     "transform": {
+      "@": "Transform",
+      "extent_height": 279400.0,
+      "extent_width": 8229600.0,
+      "flip_h": false,
+      "flip_v": false,
+      "offset_x": 457200.0,
+      "offset_y": 177800.0,
+      "rotation": 0.0
+     }
+    },
+    "slide/1": {
+     "kind": "frame:chart",
+     "transform": {
+      "@": "Transform",
+      "extent_height": 4267200.0,
+      "extent_width": 8229600.0,
+      "flip_h": false,
+      "flip_v": false,
+      "offset_x": 457200.0,
+      "offset_y": 584200.0,
+      "rotation": 0.0
+     }
+    }
+   },
+   "id": 272,
+   "number": 17,
+   "show_master_sp": true
+  }
+ ]
+}

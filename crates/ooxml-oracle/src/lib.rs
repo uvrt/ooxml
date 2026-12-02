@@ -52,6 +52,7 @@ pub mod reads_bench;
 pub mod review_bench;
 pub mod review_tools;
 pub mod scene_data;
+pub mod slides_model;
 pub mod structure_tools;
 pub mod xlsx_edits;
 pub mod xlsx_reads;
