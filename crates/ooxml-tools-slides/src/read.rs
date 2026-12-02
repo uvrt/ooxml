@@ -5,6 +5,7 @@
 //!
 //! Must not: change the deck.
 
+pub(crate) mod compact;
 pub mod describe;
 pub mod find_text;
 pub(crate) mod markdown;

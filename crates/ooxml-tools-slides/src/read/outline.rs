@@ -49,24 +49,24 @@ const MONOSPACE: [&str; 18] = [
     "andale mono",
     "noto sans mono",
 ];
-const REL: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+pub(crate) const REL: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 /// The namespace of `asvg:svgBlip` (a deck naming another holds no SVG PowerPoint reads).
 const ASVG: &str = "http://schemas.microsoft.com/office/drawing/2016/SVG/main";
 const SVG_BLIP_URI: &str = "{96DAC541-7B7A-43D3-8B79-37D633B846F1}";
 const NOTES_MASTER: &str = "/notesMaster";
 
-/// Why an outline could not be written.
+/// Why a read (an outline, compact rows) could not be made.
 #[derive(Debug)]
-pub(crate) enum OutlineError {
+pub(crate) enum ReadError {
     /// A part the deck lists could not be read.
     Deck(SlidesError),
     /// A chart's part is missing: the chart's address.
     MissingChart(String),
 }
 
-impl From<SlidesError> for OutlineError {
+impl From<SlidesError> for ReadError {
     fn from(error: SlidesError) -> Self {
-        OutlineError::Deck(error)
+        ReadError::Deck(error)
     }
 }
 
@@ -74,7 +74,7 @@ impl From<SlidesError> for OutlineError {
 ///
 /// # Errors
 /// The package's error for a part it cannot read.
-pub(crate) fn outline(deck: &Deck, slides: &[&SlideEntry]) -> Result<String, OutlineError> {
+pub(crate) fn outline(deck: &Deck, slides: &[&SlideEntry]) -> Result<String, ReadError> {
     let layouts = deck.layouts()?;
     let parts = Parts::of(deck, slides)?;
     let mut out: Vec<String> = Vec::new();
@@ -147,7 +147,7 @@ struct On<'d> {
     key: String,
 }
 
-fn slide(deck: &Deck, parts: &Parts, entry: &SlideEntry, layout: Option<&str>) -> Result<Vec<String>, OutlineError> {
+fn slide(deck: &Deck, parts: &Parts, entry: &SlideEntry, layout: Option<&str>) -> Result<Vec<String>, ReadError> {
     let sheet = Sheet::of(deck, &entry.part)?;
     let on = On {
         deck,
@@ -229,7 +229,7 @@ fn blocks(
     entry: &SlideEntry,
     members: &[Member<'_>],
     title: Option<&Element>,
-) -> Result<Vec<String>, OutlineError> {
+) -> Result<Vec<String>, ReadError> {
     let mut out = Vec::new();
     for member in members {
         let shape = &member.shape;
@@ -293,7 +293,7 @@ fn shape_block(
     on: &On<'_>,
     entry: &SlideEntry,
     shape: &Shape<'_>,
-) -> Result<Option<(String, Vec<String>)>, OutlineError> {
+) -> Result<Option<(String, Vec<String>)>, ReadError> {
     let mut words = vec![id(on, shape)];
     let placeholder = placeholder_label(shape);
     match shape.kind() {
@@ -335,7 +335,7 @@ fn shape_block(
             }
             if let Some(chart) = data.and_then(|d| child(d, "chart")) {
                 words.push("chart".into());
-                let summary = chart_summary(on, chart)?.ok_or_else(|| OutlineError::MissingChart(id(on, shape)))?;
+                let summary = chart_summary(on, chart)?.ok_or_else(|| ReadError::MissingChart(id(on, shape)))?;
                 return Ok(Some((words.join(" "), vec![summary])));
             }
             if let Some(ids) = data.and_then(|d| child(d, "relIds")) {
@@ -349,7 +349,7 @@ fn shape_block(
 }
 
 /// The internal part relationship `id` of `part` targets.
-fn related(package: &Package, part: &str, id: Option<&str>) -> Option<String> {
+pub(crate) fn related(package: &Package, part: &str, id: Option<&str>) -> Option<String> {
     let id = id?;
     let rels = package.relationships(part).ok()?;
     let rel = rels.get(id)?;

@@ -41,6 +41,9 @@ pub(crate) struct Shape<'t> {
     pub local: Option<String>,
     /// Its `p:ph`.
     pub placeholder: Option<&'t Element>,
+    /// Its index path in the part's shape tree as the resolver reads it (an
+    /// `mc:AlternateContent` holding a member is one member there).
+    pub path: Vec<usize>,
 }
 
 impl Shape<'_> {
@@ -149,7 +152,8 @@ impl Sheet {
             .as_ref()
             .and_then(|t| child(t.root(), "cSld"))
             .and_then(|c| child(c, "spTree"));
-        tree.map(|t| self.walk(t, &mut Vec::new())).unwrap_or_default()
+        tree.map(|t| self.walk(t, &mut Vec::new(), &mut Vec::new()))
+            .unwrap_or_default()
     }
 
     /// The part's root element.
@@ -157,19 +161,24 @@ impl Sheet {
         self.tree.as_ref().map(|t| &**t.root())
     }
 
-    fn walk<'t>(&'t self, container: &'t Element, path: &mut Vec<usize>) -> Vec<Member<'t>> {
+    fn walk<'t>(&'t self, container: &'t Element, path: &mut Vec<usize>, tree_path: &mut Vec<usize>) -> Vec<Member<'t>> {
         let mut out = Vec::new();
         let mut index = 0;
+        let mut tree_index = 0;
         for member in elements(container) {
             let Some((_, holder)) = KINDS.iter().find(|(tag, _)| *tag == local(member)) else {
+                if local(member) == "AlternateContent" && ooxml_drawingml::read::tree::node(member).is_some() {
+                    tree_index += 1;
+                }
                 continue;
             };
             path.push(index);
+            tree_path.push(tree_index);
             let placeholder = child(member, holder)
                 .and_then(|h| child(h, "nvPr"))
                 .and_then(|n| child(n, "ph"));
             let members = if local(member) == "grpSp" {
-                self.walk(member, path)
+                self.walk(member, path, tree_path)
             } else {
                 Vec::new()
             };
@@ -179,11 +188,14 @@ impl Sheet {
                     top: path.len() == 1,
                     local: self.index.local_at(path).map(str::to_owned),
                     placeholder,
+                    path: tree_path.clone(),
                 },
                 members,
             });
             path.pop();
+            tree_path.pop();
             index += 1;
+            tree_index += 1;
         }
         out
     }
