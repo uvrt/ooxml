@@ -19,7 +19,7 @@ use ooxml_render::{TableMeasurer, POWERPOINT};
 use ooxml_slides::Deck;
 use ooxml_slides_layout::faces::deck_faces;
 use ooxml_slides_layout::fields::Clock;
-use ooxml_slides_layout::{fit_slide, resolve_slide, Fitting, Layer, TextFit};
+use ooxml_slides_layout::{fit_bodies_and_tables, resolve_slide, Fitting, Layer, TextFit};
 use serde_json::{json, Map, Value as J};
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -137,8 +137,13 @@ pub fn body_json(fit: &TextFit) -> J {
 
 /// The key a body is recorded under: its layer and index path.
 pub fn key(fit: &TextFit) -> String {
-    let path: Vec<String> = fit.path.iter().map(ToString::to_string).collect();
-    format!("{}/{}", layer_name(fit.layer), path.join("-"))
+    path_key(fit.layer, &fit.path)
+}
+
+/// The key a body or a table is recorded under: its layer and index path.
+fn path_key(layer: Layer, path: &[usize]) -> String {
+    let path: Vec<String> = path.iter().map(ToString::to_string).collect();
+    format!("{}/{}", layer_name(layer), path.join("-"))
 }
 
 /// Every slide of `deck`, its text bodies fitted, in the frozen form.
@@ -153,11 +158,29 @@ pub fn deck_json(deck: &Deck) -> Result<J, ooxml_slides::SlidesError> {
             continue;
         };
         let fitting = Fitting::new(deck, entry, CLOCK, &measure);
+        let (fits, tables) = fit_bodies_and_tables(&fitting, &slide);
         let mut bodies = Map::new();
-        for fit in fit_slide(&fitting, &slide) {
+        for fit in fits {
             bodies.insert(key(&fit), body_json(&fit));
         }
-        slides.push(json!({"number": slides.len() + 1, "bodies": bodies}));
+        let mut slide = Map::new();
+        slide.insert("number".into(), json!(slides.len() + 1));
+        slide.insert("bodies".into(), J::Object(bodies));
+        if !tables.is_empty() {
+            let found = J::Object(
+                tables
+                    .iter()
+                    .map(|t| {
+                        (
+                            path_key(t.layer, &t.path),
+                            json!(t.row_heights.iter().map(|h| three(*h)).collect::<Vec<_>>()),
+                        )
+                    })
+                    .collect(),
+            );
+            slide.insert("tables".into(), found);
+        }
+        slides.push(J::Object(slide));
     }
     Ok(json!({ "slides": slides }))
 }
@@ -177,6 +200,8 @@ pub struct Comparison {
     pub differences: Vec<(String, String, J, J)>,
     /// Bodies that differ only as known differences admit, by decision.
     pub known: BTreeMap<String, usize>,
+    /// Tables in both, tables whose every row height is equal, and rows compared (0.3.10's).
+    pub tables: [usize; 3],
 }
 
 impl Comparison {
@@ -250,8 +275,47 @@ pub fn compare_deck(python: &J, rust: &J, known: &[Known]) -> Comparison {
             out.differences
                 .push(("body only in Rust".into(), format!("{at} {k}"), J::Null, J::Null));
         }
+        compare_tables(py, rs, &at, &mut out);
     }
     out
+}
+
+/// A slide's tables' row heights, 0.3.10's at its three decimals.
+fn compare_tables(py: &J, rs: &J, at: &str, out: &mut Comparison) {
+    let none = Map::new();
+    let a = py.get("tables").and_then(J::as_object).unwrap_or(&none);
+    let b = rs.get("tables").and_then(J::as_object).unwrap_or(&none);
+    for (k, heights) in a {
+        let Some(rust) = b.get(k) else {
+            out.differences.push((
+                "table only in 0.3.10".into(),
+                format!("{at} {k}"),
+                heights.clone(),
+                J::Null,
+            ));
+            continue;
+        };
+        let python: Vec<J> = heights
+            .as_array()
+            .map(|h| h.iter().map(|v| json!(three(v.as_f64().unwrap_or(f64::NAN)))).collect())
+            .unwrap_or_default();
+        out.tables[0] += 1;
+        out.tables[2] += python.len();
+        if json!(python) == *rust {
+            out.tables[1] += 1;
+        } else {
+            out.differences.push((
+                "tables.row_heights".into(),
+                format!("{at} {k}"),
+                json!(python),
+                rust.clone(),
+            ));
+        }
+    }
+    for (k, rust) in b.iter().filter(|(k, _)| !a.contains_key(*k)) {
+        out.differences
+            .push(("table only in Rust".into(), format!("{at} {k}"), J::Null, rust.clone()));
+    }
 }
 
 /// What comparing a folder of frozen text layouts gave.
@@ -286,6 +350,14 @@ impl Summary {
             }
         }
         out
+    }
+
+    /// `(tables compared, tables equal, rows)` over all decks.
+    #[must_use]
+    pub fn table_totals(&self) -> (usize, usize, usize) {
+        self.decks.values().fold((0, 0, 0), |(t, e, r), d| {
+            (t + d.tables[0], e + d.tables[1], r + d.tables[2])
+        })
     }
 
     /// `(slides, bodies compared, bodies equal, lines)` over all decks.

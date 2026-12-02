@@ -12,6 +12,7 @@
 pub mod bullet;
 pub mod metrics;
 pub mod stacked;
+pub mod table;
 
 use crate::drawable::{BodyProperties, Paragraph, RunProperties, TextBody, Transform};
 use crate::units::{emu_to_px, px_to_emu, PX_PER_PT};
