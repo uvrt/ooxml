@@ -15,7 +15,7 @@ use crate::catalogue::Own;
 use crate::documents::{OpenRefused, Opening};
 use crate::own::{NotYet, OwnCall, SessionTools};
 use ooxml_session::blobs::Blob;
-use ooxml_session::{revision_date, DocId, DocKind, NewDocument, PackageFormat};
+use ooxml_session::{DocId, DocKind, NewDocument, PackageFormat};
 use ooxml_tools::paging::page_text;
 use ooxml_tools::{Done, Failure, Refusal, ToolError, ToolResult, WayOut};
 use serde_json::{Map, Value};
@@ -187,9 +187,7 @@ fn new_document(call: &OwnCall<'_>) -> Result<ToolResult<Value>, ToolError> {
         .filter(|t| !t.is_empty())
         .map(|_| blob(call, "template_blob"))
         .transpose()?;
-    let created = call
-        .date
-        .map_or_else(|| revision_date(session.context().clock.now()), str::to_owned);
+    let created = call.date.map_or_else(|| session.date(), str::to_owned);
     let made = NewDocument {
         size: text(call, "size"),
         title: text(call, "title"),

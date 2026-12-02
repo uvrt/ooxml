@@ -8,4 +8,4 @@ pub mod body;
 mod bullet;
 pub mod line;
 
-pub use body::{render_text_body, sp_autofit_height, text_frame};
+pub use body::{render_text_body, sp_autofit_height, text_frame, text_frame_at};

@@ -1,11 +1,12 @@
 //! Owns: [`Book`], a workbook as the shared store keeps it: one version's package and the
-//! workbook read from it (E1's [`Workbook`]), changed part by part as a package is
+//! workbook read from it (E1's [`Workbook`]) and what reading its sources keeps, changed part by part as a package is
 //! ([`PartChange`]), keyed by part name.
 //!
 //! Must not: write a cell (the ports' changes are parts until E5).
 
 use ooxml_opc::{OpcError, Package};
 use ooxml_session::{PackageDoc, PartChange};
+use ooxml_sheets::source::SourceCache;
 use ooxml_sheets::{SheetsError, Workbook};
 use ooxml_store::{DocModel, KeySet, Store};
 use std::sync::Arc;
@@ -17,6 +18,9 @@ pub struct Book {
     doc: PackageDoc,
     /// The workbook read from it.
     book: Arc<Workbook>,
+    /// What reading its sources keeps for the next (each table's cells, its key column):
+    /// this version's, read with its session's settings.
+    sources: Arc<SourceCache>,
 }
 
 /// Why a change could not be applied to a workbook.
@@ -42,6 +46,7 @@ impl Book {
         Ok(Book {
             doc: PackageDoc::new(package),
             book,
+            sources: Arc::default(),
         })
     }
 
@@ -55,6 +60,12 @@ impl Book {
     #[must_use]
     pub fn workbook(&self) -> &Workbook {
         &self.book
+    }
+
+    /// What reading this version's sources keeps.
+    #[must_use]
+    pub fn sources(&self) -> &SourceCache {
+        &self.sources
     }
 }
 
@@ -74,6 +85,7 @@ impl DocModel for Book {
         // E5 replaces this with change-level updates: the workbook is read again from the
         // changed package (about 1.3 ms on the largest measured workbook), its memos lost.
         self.book = Arc::new(Workbook::from_package(self.doc.package().clone())?);
+        self.sources = Arc::default();
         Ok(())
     }
 

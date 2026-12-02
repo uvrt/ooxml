@@ -2,28 +2,25 @@
 //! configuration; detection and the refusals before a file is unpacked, as xlsx-agent 0.1.43
 //! detects; opening, and the refusal of a new workbook until its port) and [`SheetsDoc`] (one
 //! open workbook: its versions in the shared store, its lossless save, `open_document`'s
-//! summary, and its tool calls run on the workbook at the version each reads; the rows a
-//! source names refused until X1).
+//! summary, its tool calls run on the workbook at the version each reads, and the rows a
+//! source names, read for another document's call: [`crate::source`]).
 //!
 //! Must not: change a workbook but through the store, or keep state a refused call left: a
 //! refused call changes nothing.
 
 use crate::book::Book;
 use crate::call::SheetsCall;
-use ooxml_base::pyfmt::repr_str;
-use ooxml_base::pystr::casefold;
 use ooxml_opc::Package;
 use ooxml_session::problems::Problem;
 use ooxml_session::{
     AnyVersion, DocKind, Finished, Format, FormatDoc, FormatRun, NewDocument, OpenEnv, Registry, SessionError,
     StoreClock, Stored, StoredDoc,
 };
-use ooxml_sheets::address::{TableAddress, TableBase};
 use ooxml_sheets::book::{refused_words, Refusal as FileRefusal};
-use ooxml_sheets::Workbook;
+use ooxml_sheets::cells::ReadSettings;
 use ooxml_store::Store;
 use ooxml_tools::datasets::Dataset;
-use ooxml_tools::{CallEnv, OpEffects, Refusal, Tool, ToolError, ToolResult, WayOut};
+use ooxml_tools::{CallEnv, OpEffects, Tool, ToolError, ToolResult, WayOut};
 use ooxml_tools_sheets::config::{FormatConfig, SessionConfig};
 use ooxml_tools_sheets::{refusal, SERVED};
 use serde_json::{Map, Value};
@@ -74,6 +71,13 @@ impl Format for SheetsFormat {
         vec![TABLE_PREFIX.to_owned()]
     }
 
+    /// A run of a workbook's source addresses written compactly, as 0.1 wrote them: a
+    /// column's cells as ranges, one table column's keys as a key set
+    /// (`ooxml_sheets::source::merge_sources`).
+    fn merge_sources(&self, sources: Vec<String>) -> Vec<String> {
+        ooxml_sheets::source::merge_sources(sources)
+    }
+
     fn register(&self, tools: &mut Registry) {
         ooxml_tools_sheets::register(&mut tools.registrar(self.kind()));
     }
@@ -117,8 +121,14 @@ impl Format for SheetsFormat {
             )));
         }
         let clock = Arc::new(StoreClock(Arc::clone(&env.context.clock)));
+        let settings = ReadSettings {
+            grouping: self.config.reader.grouping,
+            local_dates: self.config.reader.local_dates,
+            ..ReadSettings::default()
+        };
         Ok(Arc::new(SheetsDoc {
             stored: Stored::new(Store::new(book, env.store, clock)),
+            settings,
         }))
     }
 
@@ -155,57 +165,13 @@ impl Format for SheetsFormat {
     }
 }
 
-/// The `t:` names of `book` -- its Excel tables and workbook-wide defined names over a range,
-/// in its order -- when `address` names a table or name it does not have; `None` when it has
-/// it, or the address is a region by its cell (`t:Stock!A1`) or no table address at all.
-fn unknown_name(book: &Workbook, address: &str) -> Option<Vec<String>> {
-    let Ok(parsed) = TableAddress::parse(address) else {
-        return None;
-    };
-    let TableBase::Named { name, scope: None } = parsed.base() else {
-        return None;
-    };
-    let tables = book.tables().ok()?;
-    let names = book.defined_names().ok()?;
-    let known: Vec<String> = tables
-        .iter()
-        .filter(|t| t.area.is_some())
-        .map(|t| t.name.clone())
-        .chain(
-            names
-                .iter()
-                .filter(|n| n.scope.is_none() && !n.builtin && n.range.is_ok())
-                .map(|n| n.name.clone()),
-        )
-        .collect();
-    let wanted = casefold(name);
-    if known.iter().any(|k| casefold(k) == wanted) {
-        return None;
-    }
-    Some(known.iter().map(|k| format!("{TABLE_PREFIX}{k}")).collect())
-}
-
-/// 0.1's refusal of a table or name the workbook does not have (`NameNotFound`): the names
-/// there are, as Python's `repr` of their list writes them, the nearest as its options.
-fn no_such_table(address: &str, names: &[String]) -> ToolError {
-    let listed: Vec<String> = names.iter().map(|n| repr_str(n)).collect();
-    let base = address.split('/').next().unwrap_or(address);
-    let message = format!("no table, name or region {base}; there are [{}]", listed.join(", "));
-    let wanted = base.strip_prefix(TABLE_PREFIX).unwrap_or(base);
-    let bare: Vec<&str> = names
-        .iter()
-        .map(|n| n.strip_prefix(TABLE_PREFIX).unwrap_or(n))
-        .collect();
-    let near = ooxml_tools_sheets::config::nearest(wanted, &bare);
-    let way_out = WayOut::names(near.into_iter().map(|n| format!("{TABLE_PREFIX}{n}")))
-        .unwrap_or_else(|| WayOut::one(Value::from("describe")));
-    ToolError::refusal(Refusal::NotFound, message, way_out).with_detail("what", Value::from("table"))
-}
-
 /// One open workbook.
 pub struct SheetsDoc {
     /// Its versions and history.
     stored: Stored<Book>,
+    /// How its cells are read for a source (the format's reader settings, en-US as 0.1
+    /// read them).
+    settings: ReadSettings,
 }
 
 impl SheetsDoc {
@@ -222,25 +188,28 @@ impl FormatDoc for SheetsDoc {
         &self.stored
     }
 
-    /// The rows a source names in the workbook: not served until X1, which reads them with
-    /// each formula's saved value trusted only where Excel would keep it
-    /// (`ooxml_sheets::book::Cache`); the host refuses the call that names one
-    /// (`workbook-sources-wait-for-x1-2026-12-02`). A name the workbook does not have is
-    /// `not_found`, as 0.1 said it, so a call naming another document's table by mistake is
-    /// refined as before (its own table, the tables there are).
+    /// The rows a source names in the workbook at `at` ([`crate::source::dataset`]): its
+    /// cells read once per version, saved formula values served only where Excel keeps them
+    /// (`stale-saved-values-refused-2026-12-02`), a defined name, scoped name or detected
+    /// region refused not supported until E2 (`workbook-regions-wait-for-e2-2026-12-02`).
     fn source(&self, at: &AnyVersion, address: &str) -> Option<Result<Dataset, ToolError>> {
-        let book = match Self::book(at) {
-            Ok(book) => book.workbook(),
-            Err(error) => return Some(Err(ToolError::internal(error.to_string(), WHERE))),
-        };
-        Some(Err(match unknown_name(book, address) {
-            Some(names) => no_such_table(address, &names),
-            None => refusal(&format!("{address} from a workbook")),
-        }))
+        Some(match Self::book(at) {
+            Ok(book) => crate::source::dataset(book, address, &self.settings, None),
+            Err(error) => Err(ToolError::internal(error.to_string(), WHERE)),
+        })
+    }
+
+    /// [`Self::source`] refusing more than `max_cells` values as 0.1's region read did
+    /// (`too_many_cells`: name a column or a key set).
+    fn source_within(&self, at: &AnyVersion, address: &str, max_cells: usize) -> Option<Result<Dataset, ToolError>> {
+        Some(match Self::book(at) {
+            Ok(book) => crate::source::dataset(book, address, &self.settings, Some(max_cells)),
+            Err(error) => Err(ToolError::internal(error.to_string(), WHERE)),
+        })
     }
 
     /// The tables a deck's or document's text may quote, as `t:` addresses: every Excel
-    /// table, in the workbook's order (a check of numbers reads them, and waits for X1).
+    /// table, in the workbook's order (a check of numbers reads them).
     fn value_sources(&self, at: &AnyVersion) -> Option<Vec<String>> {
         let tables = Self::book(at).ok()?.workbook().tables().ok()?;
         Some(

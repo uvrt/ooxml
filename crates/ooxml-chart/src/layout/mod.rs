@@ -9,7 +9,6 @@
 mod builder;
 pub mod consts;
 pub mod data;
-pub mod numbers;
 pub mod paths;
 pub mod scale;
 pub mod sources;

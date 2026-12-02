@@ -15,7 +15,8 @@ Excel 2007, 124519), ``no_calc_pr`` (no ``calcPr``), ``with_file_version`` (``sa
 extension Excel writes after ``calcPr``) and ``with_file_version_and_calc_features`` (both).  Then the same questions of the workbook Excel saved from
 ``saved`` (``excel_*``), its ``<v>`` set back to 999 and 777: as Excel saved it, and each
 with one thing changed (no ``fileVersion``, no calculation chain, no ``calcFeatures``, no styles, ``fullCalcOnLoad``,
-``calcMode="manual"``, an older ``calcId``, no ``<v>``).
+``calcMode="manual"``, an older ``calcId``, no ``<v>``), and two with two things or a later
+engine (X1): ``calcMode="manual"`` with an older ``calcId``, and a ``calcId`` above Excel's own.
 
     python crates/ooxml-oracle/excel/probes/saved_values_probe.py
 
@@ -86,6 +87,11 @@ EXCEL_CASES = {
                         ("xl/_rels/workbook.xml.rels", re.compile(r'<Relationship [^>]*styles[^>]*/>'), ""),
                         ("[Content_Types].xml", re.compile(r'<Override [^>]*styles[^>]*/>'), "")],
     "excel_absent": [("xl/worksheets/sheet1.xml", re.compile(r"<v>999</v>|<v>777</v>"), "")],
+    # X1 (2026-12-02): which reason a manual workbook of an older engine is stale for, and
+    # whether a calcId above Excel's own keeps the saved values ("at least" its engine's)
+    "excel_manual_older_engine": [("xl/workbook.xml", re.compile(r"<calcPr "), '<calcPr calcMode="manual" '),
+                                  ("xl/workbook.xml", re.compile(r'calcId="\d+"'), 'calcId="124519"')],
+    "excel_newer_engine": [("xl/workbook.xml", re.compile(r'calcId="\d+"'), 'calcId="999999"')],
 }
 
 

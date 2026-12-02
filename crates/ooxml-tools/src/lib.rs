@@ -50,7 +50,7 @@ mod check;
 pub mod cost;
 pub mod datasets;
 mod dates;
-mod difflib;
+use ooxml_base::difflib::close as difflib;
 pub mod documents;
 mod error;
 mod handlers;

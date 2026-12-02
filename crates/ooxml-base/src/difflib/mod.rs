@@ -4,12 +4,16 @@
 //! characters, short coincidental matches folded into the change around them; [`folded`]
 //! for the callers' own rules).
 //!
+//! Beside them, [`close`]: "did you mean", with `difflib`'s default matcher (autojunk on), as
+//! `get_close_matches` ranks (moved from ooxml-tools, X1, for the workbook reader's refusals).
+//!
 //! Must not: know what the sequences are (text, paragraphs, tokens).
 
 use std::hash::Hash;
 
 use matcher::matching_blocks;
 
+pub mod close;
 mod matcher;
 
 /// What an opcode does.

@@ -1,17 +1,20 @@
 //! Owns: `ppt_read_slides`'s handler ([`read_slides`]), as pptx-agent 0.1.27's: the slides
 //! (and layouts and masters by their keys) it is asked for, checked and in order once each
-//! ([`targets`]); `outline` as Markdown paged by characters. `svg` waits for the agent view
-//! (R4), `compact` and `geometry` for the next T1 step: each refused as not supported.
+//! ([`targets`]); `outline` as Markdown paged by characters; `compact` as rows paged by
+//! shape (`crate::read::compact`); `geometry` as entries paged by shape
+//! (`crate::read::geometry`). `svg` waits for the agent view (R4): refused as not supported.
 //!
 //! Must not: change the deck.
 
 use crate::args::{ReadSlides, ReadSlidesDetail};
 use crate::call::{DeckCall, SERVED};
-use crate::read::outline::{outline, OutlineError};
+use crate::read::compact::{self, Listed};
+use crate::read::geometry::{self, Placed};
+use crate::read::outline::{outline, ReadError};
 use ooxml_base::pyfmt::repr_str;
 use ooxml_base::Cancel;
-use ooxml_slides::{Deck, SlideEntry};
-use ooxml_tools::paging::page_text;
+use ooxml_slides::{Deck, SlideEntry, SlidesError};
+use ooxml_tools::paging::{page_list, page_text};
 use ooxml_tools::{Done, Failure, IntOrStr, Refusal, ToolError, TryCall, WayOut};
 use serde_json::{json, Map, Value};
 
@@ -62,6 +65,12 @@ pub fn read_slides(args: &ReadSlides, call: &DeckCall<'_>, _: &dyn Cancel) -> Re
         )
         .at("detail"));
     }
+    if args.detail == ReadSlidesDetail::Compact {
+        return compact(args, call, &chosen, !templates.is_empty());
+    }
+    if args.detail == ReadSlidesDetail::Geometry {
+        return geometry(args, call, &chosen, !templates.is_empty());
+    }
     if args.detail != ReadSlidesDetail::Outline {
         let way_out = WayOut::names(SERVED).unwrap_or_else(|| WayOut::one(Value::from(SERVED[0])));
         return Err(ToolError::not_supported(
@@ -76,12 +85,7 @@ pub fn read_slides(args: &ReadSlides, call: &DeckCall<'_>, _: &dyn Cancel) -> Re
             Target::Template(_) => None,
         })
         .collect();
-    let text = outline(deck, &entries).map_err(|e| match e {
-        OutlineError::Deck(e) => ToolError::internal(e.to_string(), "ppt_read_slides"),
-        OutlineError::MissingChart(id) => {
-            ToolError::failure(Failure::Unit, format!("{id}: the chart's part is missing"))
-        }
-    })?;
+    let text = outline(deck, &entries).map_err(read_error)?;
     let first = TryCall {
         tool: "ppt_read_slides".into(),
         arguments: match json!({"doc": args.doc, "detail": "outline"}) {
@@ -99,20 +103,154 @@ pub fn read_slides(args: &ReadSlides, call: &DeckCall<'_>, _: &dyn Cancel) -> Re
             Target::Template(_) => None,
         })
         .collect();
+    let numbers: Vec<Target> = numbers.into_iter().map(Target::Slide).collect();
     let mut done = Done::new(format!("Outline of slide(s) {}", span(&numbers)));
     done.data = Some(Value::from(page));
     done.next_cursor = next;
     Ok(done)
 }
 
-/// `1-4` for a run of more than three slides, else the numbers listed.
-fn span(chosen: &[usize]) -> String {
-    if let (Some(first), Some(last)) = (chosen.first(), chosen.last()) {
-        if chosen.len() > 3 && chosen.iter().enumerate().all(|(k, n)| *n == first + k) {
+/// `compact`: a row per shape of each sheet, 300 a page, 120 where a page of 300 is longer
+/// than the reply's room.
+fn compact(
+    args: &ReadSlides,
+    call: &DeckCall<'_>,
+    chosen: &[Target],
+    templates: bool,
+) -> Result<Done<Value>, ToolError> {
+    let deck = call.deck;
+    let sheets = listed(deck, chosen)?;
+    let rows = compact::rows(deck, &sheets, templates).map_err(read_error)?;
+    let first = TryCall {
+        tool: "ppt_read_slides".into(),
+        arguments: match json!({"doc": args.doc, "detail": "compact"}) {
+            Value::Object(map) => map,
+            _ => Map::new(),
+        },
+        fill: Vec::new(),
+    };
+    let mut paged = page_list(&rows, args.cursor.as_deref(), 300, first.clone())?;
+    let room = call.limits.result_chars.saturating_sub(MARGIN);
+    if serde_json::to_string(&paged.0).map_or(0, |s| s.chars().count()) > room {
+        paged = page_list(&rows, args.cursor.as_deref(), 120, first)?;
+    }
+    let (page, total, next) = paged;
+    let mut columns: Vec<Value> = compact::COLUMNS.iter().map(|c| Value::from(*c)).collect();
+    if templates {
+        columns.push(Value::from("placeholder"));
+    }
+    let mut done = Done::new(format!("Shapes of slide(s) {} in brief: {total}", span(chosen)));
+    done.data = Some(json!({"columns": columns, "shapes": page}));
+    done.total = u64::try_from(total).ok();
+    done.next_cursor = next;
+    Ok(done)
+}
+
+/// The sheets `chosen` names, each with its part and its shapes' address prefix.
+fn listed(deck: &Deck, chosen: &[Target]) -> Result<Vec<Listed>, ToolError> {
+    let internal = |e: SlidesError| ToolError::internal(e.to_string(), "ppt_read_slides");
+    let mut sheets = Vec::new();
+    for target in chosen {
+        sheets.push(match target {
+            Target::Slide(n) => {
+                let entry = deck
+                    .slides()
+                    .get(n - 1)
+                    .ok_or_else(|| ToolError::internal(format!("slide {n} is gone"), "ppt_read_slides"))?;
+                Listed {
+                    part: entry.part.clone(),
+                    prefix: entry.id.to_string(),
+                }
+            }
+            Target::Template(key) => {
+                let sheet = ooxml_slides::Sheet::parse(key)
+                    .ok_or_else(|| ToolError::internal(format!("{key} is no key"), "ppt_read_slides"))?;
+                let template = deck
+                    .template(&sheet)
+                    .map_err(internal)?
+                    .ok_or_else(|| ToolError::internal(format!("{key} is gone"), "ppt_read_slides"))?;
+                Listed {
+                    part: template.part,
+                    prefix: key.clone(),
+                }
+            }
+        });
+    }
+    Ok(sheets)
+}
+
+/// `geometry`: an entry per shape of each sheet, 60 a page, 25 where a page of 60 is longer
+/// than the reply's room.
+fn geometry(
+    args: &ReadSlides,
+    call: &DeckCall<'_>,
+    chosen: &[Target],
+    templates: bool,
+) -> Result<Done<Value>, ToolError> {
+    let deck = call.deck;
+    let sheets: Vec<Placed> = listed(deck, chosen)?
+        .into_iter()
+        .zip(chosen)
+        .map(|(listed, target)| Placed {
+            place: match target {
+                Target::Slide(_) => format!("s:{}", listed.prefix),
+                Target::Template(key) => key.clone(),
+            },
+            listed,
+        })
+        .collect();
+    let entries = geometry::entries(deck, &sheets, templates, call.clock()).map_err(read_error)?;
+    let first = TryCall {
+        tool: "ppt_read_slides".into(),
+        arguments: match json!({"doc": args.doc, "detail": "geometry"}) {
+            Value::Object(map) => map,
+            _ => Map::new(),
+        },
+        fill: Vec::new(),
+    };
+    let mut paged = page_list(&entries, args.cursor.as_deref(), 60, first.clone())?;
+    let room = call.limits.result_chars.saturating_sub(MARGIN);
+    if serde_json::to_string(&paged.0).map_or(0, |s| s.chars().count()) > room {
+        paged = page_list(&entries, args.cursor.as_deref(), 25, first)?;
+    }
+    let (page, total, next) = paged;
+    let mut done = Done::new(format!("Geometry of slide(s) {}: {total} shape(s)", span(chosen)));
+    done.data = Some(Value::Array(page));
+    done.total = u64::try_from(total).ok();
+    done.next_cursor = next;
+    Ok(done)
+}
+
+fn read_error(error: ReadError) -> ToolError {
+    match error {
+        ReadError::Deck(e) => ToolError::internal(e.to_string(), "ppt_read_slides"),
+        ReadError::MissingChart(id) => ToolError::failure(Failure::Unit, format!("{id}: the chart's part is missing")),
+    }
+}
+
+/// `1-4` for a run of more than three slides, else the slides and keys listed.
+fn span(chosen: &[Target]) -> String {
+    let numbers: Vec<usize> = chosen
+        .iter()
+        .filter_map(|t| match t {
+            Target::Slide(n) => Some(*n),
+            Target::Template(_) => None,
+        })
+        .collect();
+    if let (Some(first), Some(last)) = (numbers.first(), numbers.last()) {
+        if numbers.len() == chosen.len() && chosen.len() > 3 && numbers.iter().enumerate().all(|(k, n)| *n == first + k)
+        {
             return format!("{first}-{last}");
         }
     }
-    chosen.iter().map(ToString::to_string).collect::<Vec<_>>().join(", ")
+    chosen
+        .iter()
+        .map(|t| match t {
+            Target::Slide(n) => n.to_string(),
+            Target::Template(key) => key.clone(),
+        })
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
 /// What the call reads, in order and once each: slide numbers, and layouts' and masters'

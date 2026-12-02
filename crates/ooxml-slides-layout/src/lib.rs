@@ -12,7 +12,9 @@
 //!   shown shape's frame, geometry, fill, outline, effects and text along its chain, and
 //!   the background, every colour concrete under the slide's colour map;
 //! - fit and overflow (R2): each shown text body laid out in its frame with its fields
-//!   evaluated ([`fields`]), and the facts read from it ([`fit`]).
+//!   evaluated ([`fields`]), and the facts read from it ([`fit`]);
+//! - a slide's shapes as measured: order, drawn box, opacity, where text shows, routes
+//!   ([`items`]).
 //!
 //! Must not: measure (a caller hands in the measure), draw or load a picture (the render
 //! track's R3), or change a deck (the slide commands').
@@ -21,13 +23,15 @@
 pub mod faces;
 pub mod fields;
 pub mod fit;
+pub mod items;
 pub mod placeholder;
 pub mod resolve;
 pub mod text;
 pub mod text_chain;
 
 pub use fit::{fit_bodies_and_tables, fit_slide, fit_tables, Fitting, TableFit, TextFit};
+pub use items::{measured_items, Item, ItemKind};
 pub use resolve::{
-    resolve_shape, resolve_slide, Element, Kind, Layer, Paint, ResolvedSlide, ShapeLook, SheetContext, SlideContext,
-    TableCellLook, TableLook, TableRowLook,
+    resolve_shape, resolve_slide, Element, FillSource, Kind, Layer, Paint, ResolvedSlide, ShapeLook, SheetContext,
+    SlideContext, TableCellLook, TableLook, TableRowLook,
 };

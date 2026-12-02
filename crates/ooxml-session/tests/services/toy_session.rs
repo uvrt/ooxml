@@ -298,6 +298,10 @@ impl SourceHost for Sess {
         self.sources().resolve(doc, address)
     }
 
+    fn resolve_within(&self, doc: &str, address: &str, max_cells: usize) -> Result<Dataset, ToolError> {
+        self.sources().resolve_within(doc, address, max_cells)
+    }
+
     fn value_sources(&self, doc: &str) -> Option<Vec<String>> {
         self.sources().value_sources(doc)
     }

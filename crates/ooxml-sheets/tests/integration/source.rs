@@ -1,0 +1,220 @@
+//! A workbook source (X1): the rows a `t:` address names in a made-up workbook, with each
+//! value's source, type, format and text as Excel shows it; and saved formula values served
+//! only where Excel keeps them on open (saved-values-excel.json): a workbook last saved by a
+//! current Excel is read, and each reason Excel would not keep them refuses the source,
+//! naming the cells (`stale-saved-values-refused-2026-12-02`).
+
+use ooxml_opc::Limits;
+use ooxml_sheets::address::{parse_address, Address, TableAddress};
+use ooxml_sheets::book::{Cache, StaleReason};
+use ooxml_sheets::cells::{CellData, ReadSettings};
+use ooxml_sheets::source::{read_source, SourceError, SourceErrorKind, SourceRows};
+use ooxml_sheets::Workbook;
+use ooxml_zip::{Method, NewEntry, Writer};
+use std::sync::Arc;
+
+const NS: &str = r#"xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships""#;
+const ROOT_RELS: &str = r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>"#;
+const BOOK_RELS: &str = r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>"#;
+const SHEET_RELS: &str = r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/table" Target="../tables/table1.xml"/></Relationships>"#;
+const TABLE: &str = r#"<table xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" id="1" name="Sales" displayName="Sales" ref="A1:C4"><autoFilter ref="A1:C4"/><tableColumns count="3"><tableColumn id="1" name="Region"/><tableColumn id="2" name="Units"/><tableColumn id="3" name="Revenue"/></tableColumns></table>"#;
+const STYLES: &str = r##"<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="1"><numFmt numFmtId="164" formatCode="#,##0.00"/></numFmts><fonts count="1"><font/></fonts><fills count="1"><fill/></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="2"><xf numFmtId="0"/><xf numFmtId="164" applyNumberFormat="1"/></cellXfs></styleSheet>"##;
+/// What Excel 16.106 writes of a workbook it saved: its version, calculation and features.
+const CURRENT: &str = r#"<fileVersion appName="xl" lastEdited="7" lowestEdited="7" rupBuild="28526"/>"#;
+const CALC_FEATURES: &str = r#"<extLst><ext uri="{B58B0392-4F1F-4190-BB64-5DF3571DCE5F}" xmlns:xcalcf="http://schemas.microsoft.com/office/spreadsheetml/2018/calcfeatures"><xcalcf:calcFeatures><xcalcf:feature name="microsoft.com:RD"/></xcalcf:calcFeatures></ext></extLst>"#;
+
+/// A workbook with the table `Sales` (`A1:C4`): Region, Units, and Revenue a formula with
+/// its saved value (`last` without one); Units repeat, so Region is the one key column; `version` and `calc` as the workbook part holds them.
+fn workbook(version: &str, calc: &str, last: &str) -> Workbook {
+    let book = format!(
+        r#"<workbook {NS}>{version}<sheets><sheet name="Data" sheetId="1" r:id="rId1"/></sheets>{calc}{}</workbook>"#,
+        if version.is_empty() { "" } else { CALC_FEATURES }
+    );
+    let sheet = format!(
+        r#"<worksheet {NS}><sheetData>
+<row r="1"><c r="A1" t="inlineStr"><is><t>Region</t></is></c><c r="B1" t="inlineStr"><is><t>Units</t></is></c><c r="C1" t="inlineStr"><is><t>Revenue</t></is></c></row>
+<row r="2"><c r="A2" t="inlineStr"><is><t>North</t></is></c><c r="B2"><v>120</v></c><c r="C2" s="1"><f>B2*10.5</f><v>1260</v></c></row>
+<row r="3"><c r="A3" t="inlineStr"><is><t>South</t></is></c><c r="B3"><v>120</v></c><c r="C3" s="1"><f>B3*10.5</f><v>1260</v></c></row>
+<row r="4"><c r="A4" t="inlineStr"><is><t>West</t></is></c><c r="B4"><v>15</v></c><c r="C4" s="1"><f>B4*10.5</f>{last}</c></row>
+</sheetData><tableParts count="1"><tablePart r:id="rId1"/></tableParts></worksheet>"#
+    );
+    let parts = [
+        ("_rels/.rels", ROOT_RELS.to_owned()),
+        ("xl/workbook.xml", book),
+        ("xl/_rels/workbook.xml.rels", BOOK_RELS.to_owned()),
+        ("xl/styles.xml", STYLES.to_owned()),
+        ("xl/worksheets/sheet1.xml", sheet),
+        ("xl/worksheets/_rels/sheet1.xml.rels", SHEET_RELS.to_owned()),
+        ("xl/tables/table1.xml", TABLE.to_owned()),
+    ];
+    let mut w = Writer::new();
+    for (name, data) in parts {
+        let entry = NewEntry {
+            name: name.into(),
+            method: Method::Deflated,
+            dos_time: 0,
+            dos_date: 0x21,
+            external_attr: 0,
+            create_system: 0,
+        };
+        w.add(&entry, data.as_bytes()).unwrap();
+    }
+    Workbook::open(Arc::from(w.finish(b"").unwrap()), &Limits::default()).unwrap()
+}
+
+const SAVED: &str = "<v>157.5</v>";
+
+fn current() -> Workbook {
+    workbook(CURRENT, r#"<calcPr calcId="191029"/>"#, SAVED)
+}
+
+fn table(text: &str) -> TableAddress {
+    match parse_address(text).unwrap() {
+        Address::Table(t) => t,
+        other => panic!("{other:?}"),
+    }
+}
+
+fn read(book: &Workbook, address: &str) -> Result<SourceRows, SourceError> {
+    read_source(book, &table(address), &ReadSettings::default(), None)
+}
+
+fn stale(book: &Workbook) -> (Cache, Vec<String>, usize, String) {
+    let error = read(book, "t:Sales").unwrap().trusted().unwrap_err();
+    match error.kind {
+        SourceErrorKind::Stale { cache, cells, count } => (cache, cells, count, error.message),
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn a_current_excel_workbooks_saved_values_are_read() {
+    let rows = read(&current(), "t:Sales").unwrap().trusted().unwrap();
+    assert_eq!(rows.columns, ["Region", "Units", "Revenue"]);
+    assert_eq!(rows.rows.len(), 3);
+    let revenue = &rows.rows[2][2];
+    assert_eq!(revenue.v, CellData::Float(157.5));
+    assert_eq!(revenue.format.as_deref(), Some("#,##0.00"));
+    assert_eq!(revenue.shown.as_deref(), Some("157.50"));
+    assert_eq!(rows.rows[0][2].shown.as_deref(), Some("1,260.00"));
+    // Region is the one key column: each value's source is its cell by key
+    assert!(rows.key_first);
+    assert_eq!(rows.sources[1][1], "t:Sales/South/Units");
+    assert_eq!(rows.types, [Some("text"), Some("number"), Some("number")]);
+    assert_eq!(rows.formats, [None, None, Some("#,##0.00".to_owned())]);
+    assert_eq!(rows.cache, [("cached_unverified", 3)]);
+}
+
+#[test]
+fn addresses_select_as_0_1_resolves_them() {
+    let book = current();
+    let column = read(&book, "t:Sales[units]").unwrap();
+    assert_eq!(
+        (column.address.as_str(), column.columns.as_slice()),
+        ("t:Sales[Units]", &["Units".to_owned()][..])
+    );
+    let keys = read(&book, "t:Sales/{West,North}").unwrap();
+    assert_eq!(
+        keys.rows.iter().map(|r| r[0].v.clone()).collect::<Vec<_>>(),
+        [CellData::Text("West".into()), CellData::Text("North".into())]
+    );
+    assert_eq!(read(&book, "t:Sales/#2:").unwrap().rows.len(), 2);
+    let one = read(&book, "t:Sales/North/Units").unwrap_err();
+    assert_eq!(one.kind, SourceErrorKind::Region("not_rows"));
+    let missing = read(&book, "t:Sales/north").unwrap_err();
+    assert_eq!(missing.kind, SourceErrorKind::NotFound { what: "key" });
+    assert_eq!(missing.valid_options, ["t:Sales/#1"]);
+    let past = read(&book, "t:Sales/#9").unwrap_err();
+    assert_eq!(past.message, "t:Sales has 3 data rows; there is no row #9");
+    let table = read(&book, "t:Sale").unwrap_err();
+    assert_eq!(table.message, "no table, name or region t:Sale; there are ['t:Sales']");
+    assert_eq!(table.valid_options, ["t:Sales"]);
+}
+
+#[test]
+fn full_calculation_on_load_refuses() {
+    let (cache, cells, count, message) = stale(&workbook(
+        CURRENT,
+        r#"<calcPr calcId="191029" fullCalcOnLoad="1"/>"#,
+        SAVED,
+    ));
+    assert_eq!(cache, Cache::Stale(StaleReason::FullCalcOnLoad));
+    assert_eq!(
+        (cells.as_slice(), count),
+        (&["Data!C2".to_owned(), "Data!C3".into(), "Data!C4".into()][..], 3)
+    );
+    assert!(
+        message.ends_with("open and save the workbook in Excel, then try again"),
+        "{message}"
+    );
+}
+
+#[test]
+fn manual_calculation_refuses() {
+    let (cache, ..) = stale(&workbook(
+        CURRENT,
+        r#"<calcPr calcId="191029" calcMode="manual"/>"#,
+        SAVED,
+    ));
+    assert_eq!(cache, Cache::Stale(StaleReason::ManualCalculation));
+}
+
+#[test]
+fn values_excel_recalculates_on_open_refuse() {
+    // saved by another application (no fileVersion), or by an older Excel's engine
+    for book in [
+        workbook("", r#"<calcPr calcId="191029"/>"#, SAVED),
+        workbook(CURRENT, r#"<calcPr calcId="152511"/>"#, SAVED),
+    ] {
+        let (cache, _, count, message) = stale(&book);
+        assert_eq!((cache, count), (Cache::Stale(StaleReason::RecalculatedOnOpen), 3));
+        assert!(
+            message.starts_with("t:Sales reads 3 formula cells with saved values Excel recalculates"),
+            "{message}"
+        );
+    }
+}
+
+#[test]
+fn a_formula_without_a_saved_value_refuses() {
+    let (cache, cells, count, _) = stale(&workbook(CURRENT, r#"<calcPr calcId="191029"/>"#, ""));
+    assert_eq!(
+        (cache, cells.as_slice(), count),
+        (Cache::Absent, &["Data!C4".to_owned()][..], 1)
+    );
+}
+
+#[test]
+fn sources_merge_as_0_1_merged_them() {
+    // each case and what xlsx-agent 0.1's dataset.merge_sources gave
+    let cases: [(&[&str], &[&str]); 4] = [
+        (
+            &["Sales!C2", "Sales!C3", "Sales!C5", "Sales!B2", "Sales!C4"],
+            &["Sales!C2:C5", "Sales!B2"],
+        ),
+        (
+            &[
+                "t:Sales/S-01/Amount",
+                "t:Sales/S-02/Amount",
+                "t:Sales/S-01/Amount",
+                "t:Sales/{S-03,S-04}/Amount",
+                "x",
+                "x",
+                "t:Sales[Amount]",
+            ],
+            &["t:Sales/{S-01,S-02,S-03,S-04}/Amount", "x", "t:Sales[Amount]"],
+        ),
+        (
+            &["'My data'!A1", "'my data'!a2", "Other!A1:A3", "Other!A4", "Other!A1:B2"],
+            &["'My data'!A1", "'my data'!A2", "Other!A1:A4", "Other!A1:B2"],
+        ),
+        (
+            &["t:Sales/120/Region", "t:Sales/135/Region", "t:Sales/120/Units"],
+            &["t:Sales/{120,135}/Region", "t:Sales/120/Units"],
+        ),
+    ];
+    for (given, merged) in cases {
+        let given: Vec<String> = given.iter().map(|s| (*s).to_owned()).collect();
+        assert_eq!(ooxml_sheets::source::merge_sources(given.clone()), merged, "{given:?}");
+    }
+}

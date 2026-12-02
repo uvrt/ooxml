@@ -15,7 +15,7 @@ it is selected (measured with Word 16.106: ``test_word_anchors_a_selected_table_
 Tool design rules: 1 (a top-level one-value ``from`` with places, and beside cells' own), 2 (every refusal names what
 there is and the call that works; ``markdown_from`` refused naming ``from``), 4 (a long value counted, not echoed),
 5 (several fields in one call), 6 (lists in the template's styles; Word's comment form).
-The data is made up; one field of a workbook's table (a frozen workbook) waits for X1.
+The data is made up; one field comes from a workbook's table (a frozen workbook).
 """
 
 from __future__ import annotations
@@ -35,7 +35,7 @@ from docx_agent.tools import FORMAT, GROUPS, TOOLS  # noqa: E402
 import word_docs  # noqa: E402
 from kept_records import text_facts  # noqa: E402
 
-from test_tables_from_data import (WAITS_FOR_X1, _session, call, checks, failed, ok,  # noqa: E402
+from test_tables_from_data import (_session, call, checks, failed, ok,  # noqa: E402
                                    workbook_session, workbook_toolbox)
 
 NL_BE = Locale(decimal_separator=",", thousands_separator=".", date_order="dmy",
@@ -217,13 +217,12 @@ def test_one_field_of_a_dataset_with_sources_says_them(toolbox, session):
                                      "blocks": result.data["blocks"], "sources": ["G!E2"]}]
 
 
-@WAITS_FOR_X1
 def test_one_field_of_another_documents_table():
     with workbook_toolbox() as box:
         session = workbook_session(box)
         result = ok(insert(box, session, **{"from": "t:checks/A1/note"}))
         assert result.data["facts"] == [{"from": "t:checks/A1/note", "text": "door",
-                                         "blocks": result.data["blocks"], "sources": ["Log!E2"]}]
+                                         "blocks": result.data["blocks"], "sources": ["t:checks/A1/note"]}]
 
 
 def test_set_text_writes_a_field_and_says_where(toolbox, session):

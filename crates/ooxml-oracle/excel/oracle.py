@@ -524,6 +524,25 @@ class Session:
         #: Excel is held by a prompt nobody can answer: it is quit by signal.
         self.modal = False
 
+    def launch(self, locale: str, language: str) -> None:
+        """Excel started now, in the background, with ``locale`` and ``language`` as its
+        region and language for this run only (``-AppleLocale``, ``-AppleLanguages``: the
+        argument domain, nothing written to the machine's or Excel's settings); the work
+        after it talks to that Excel.  Only before any work: the session began with no Excel
+        running, and the scripts leave the Excel they find running."""
+        before = excel_pids()
+        if before:
+            raise ExcelBusy("Excel is running: it cannot be started in another locale")
+        subprocess.run(["open", "-g", "-a", str(EXCEL_APP), "--args", "-AppleLocale", locale,
+                        "-AppleLanguages", f"({language})"], check=True, timeout=30)
+        deadline = time.monotonic() + 60
+        while not (fresh := excel_pids() - before):
+            if time.monotonic() > deadline:
+                raise ExcelBusy("Excel did not start")
+            time.sleep(0.5)
+        self._note(fresh)
+        time.sleep(5)         # done launching before the first AppleEvent
+
     def resave(self, data: bytes, *, name: str = "book", preflight: bool = True) -> Outcome:
         """``data`` opened by Excel and saved again as a .xlsx; cached by content (``ok``
         and ``repair`` only).  A file holding a known cause of the repair prompt is not
@@ -764,12 +783,15 @@ def _dialog_text() -> str:
 
 def _dialog_buttons() -> list[str]:
     """The buttons of Excel's open dialogs, by name; empty when there are none (or Excel
-    is not running yet)."""
+    is not running yet).  A button without a name (``missing value``) is no prompt's: with
+    Stage Manager on, System Events lists the workbook's own window as an ``AXDialog`` whose
+    seven buttons have none (seen 2026-12-02, Excel 16.106), and a prompt names each."""
     try:
         text = _osascript(_DIALOG_BUTTONS, timeout=5)
     except subprocess.TimeoutExpired:
         return []
-    return [name.strip() for name in text.split(",") if name.strip()]
+    names = (name.strip() for name in text.split(","))
+    return [name for name in names if name and name != "missing value"]
 
 
 #: The ``detail`` of a repair prompt seen through the window server.
