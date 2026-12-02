@@ -36,7 +36,7 @@ pub fn register(r: &mut impl Registrar<Slides>) {
     r.read::<Render>(waiting_read);
     r.read::<Check>(waiting_read);
     r.edit::<SetProperties>(waiting_edit);
-    r.read::<Describe>(waiting_read);
+    r.read::<Describe>(crate::read::describe::describe);
     r.read::<ReadSlides>(waiting_read);
     r.edit::<SetText>(waiting_edit);
     r.edit::<SetShape>(waiting_edit);

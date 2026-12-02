@@ -96,7 +96,7 @@ def _call(tool: Any, doc: str) -> dict[str, Any]:
 
 
 #: The tools a deck is served by.
-SERVED = {"open_document", "close_document", "read_blob", "undo", "batch", "read_batch"}
+SERVED = {"open_document", "close_document", "read_blob", "undo", "batch", "read_batch", "describe"}
 
 
 @pytest.mark.parametrize("name", sorted(t.name for t in TOOLS if t.name not in SERVED | {"new_document"}))
@@ -111,7 +111,7 @@ def test_every_deck_tool_is_refused_not_supported_changing_nothing(toolbox, name
     form = result.error.details["not_supported"]
     assert form.startswith(name) and form.endswith(" on a deck"), form
     assert "is not supported yet" in result.error.message
-    assert result.error.valid_options == ["open_document", "close_document", "read_blob", "undo"]
+    assert result.error.valid_options == ["open_document", "close_document", "read_blob", "undo", "describe"]
     assert session.save(doc).data == before
 
 

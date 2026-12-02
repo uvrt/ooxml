@@ -560,10 +560,13 @@ def head_case(lines: list[dict], root: Path) -> list[dict]:
     diverged = False
     with host_goldens.make_toolbox(head["toolbox"]) as box:
         session = host_goldens.case_session(box, head)
+        begun_at: dict[str, int] = {}
         for event in events:
             if diverged and event.get("event") in TAKEN_UP and event.get("before") is not None:
                 session = _taken_up(box, head, event["before"], blobs, store, root)
+                begun_at = {doc: state.get("version") or 0 for doc, state in event["before"].items()}
             out = host_goldens.replay_event(box, session, event, head, root)
+            _from_version(out, begun_at)
             if event.get("event") == "blob":
                 blobs.append(event)
             diverged = diverged or any(waiting(answer) for _tool, answer, _prefix in _answers(out))
@@ -588,6 +591,17 @@ def _taken_up(box: Any, head: dict, before: dict, blobs: list[dict], store: Stat
             if not waiting({"ok": False, "error": exc.to_json() if hasattr(exc, "to_json") else None}):
                 raise
     return session
+
+
+def _from_version(event: dict, begun_at: dict[str, int]) -> None:
+    """A taken-up call's answered ``version`` counted from the version its document had in the
+    reference (``begun_at``, from ``before``): the new session holding the package it was starts
+    counting at 0, and the count is the session's, not a part of the package."""
+    result = event.get("result")
+    doc = (event.get("arguments") or {}).get("doc")
+    if event.get("event") in ("call", "change") and isinstance(result, dict) and doc in begun_at \
+            and isinstance(result.get("version"), int) and not isinstance(result.get("version"), bool):
+        result["version"] += begun_at[doc]
 
 
 def waiting(result: Any) -> bool:

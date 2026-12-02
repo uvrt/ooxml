@@ -22,6 +22,7 @@
 #![forbid(unsafe_code)]
 
 mod deck;
+mod design;
 pub mod ids;
 mod ledger;
 pub mod model;
@@ -30,6 +31,7 @@ mod templates;
 pub mod validate;
 
 pub use deck::{is_deck, Deck, PartKind, SlideEntry, SlidesError, EMU_PER_POINT};
+pub use design::{Design, COLOUR_NAMES};
 pub use ids::{ShapeId, ShapeIndex, Sheet};
 pub use ledger::{slide_ids_in, LedgerKey, Seen, SeenIds, MAX_SLIDE_ID, MIN_SLIDE_ID};
 pub use models::PartModels;

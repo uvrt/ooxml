@@ -14,6 +14,8 @@ fn refuses_naming_the_tool_and_action_with_the_tools_served() {
         doc: "d1",
         tool: "ppt_manage_slides",
         arguments: &arguments,
+        baseline: &[],
+        language: "en-US",
     };
     let json = not_supported(&call).to_json();
     assert_eq!(json["code"], "refused");

@@ -6,12 +6,13 @@
 //! Must not: change the deck.
 
 use ooxml_slides::Deck;
+use ooxml_tools::problems::Problem;
 use ooxml_tools::{FormatTypes, ToolError, WayOut};
 use serde_json::{Map, Value};
 
 /// The tools a deck is served by today, besides the session's history (`undo`): what a
 /// not-supported refusal names as the way out.
-pub const SERVED: [&str; 4] = ["open_document", "close_document", "read_blob", "undo"];
+pub const SERVED: [&str; 5] = ["open_document", "close_document", "read_blob", "undo", "describe"];
 
 /// The deck format's types: a tool reads, and edits through, one [`DeckCall`].
 #[derive(Debug, Clone, Copy)]
@@ -34,6 +35,10 @@ pub struct DeckCall<'a> {
     pub tool: &'a str,
     /// Its arguments, as the host took them.
     pub arguments: &'a Map<String, Value>,
+    /// The problems the deck opened with (`describe` lists them).
+    pub baseline: &'a [Problem],
+    /// The language new text takes where the deck states none: the call's locale's.
+    pub language: &'a str,
 }
 
 /// The refusal of `call` as not supported yet: the tool, with its action where it has one

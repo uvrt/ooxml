@@ -32,8 +32,9 @@ def test_a_deck_and_a_document_share_one_host(toolbox):
     d2 = session.open(DECK.read_bytes(), DECK.name)
     assert [session.documents[d].kind for d in session.documents] == ["docx", "pptx"]
     assert toolbox.dispatch(session, "describe", {"doc": word.doc}).ok
-    refused = toolbox.dispatch(session, "describe", {"doc": d2})
-    assert refused.error.details["not_supported"] == "describe on a deck"
+    described = toolbox.dispatch(session, "describe", {"doc": d2})
+    assert described.ok, described.error
+    assert described.data["slides"]
 
 
 def test_a_word_copy_from_a_deck_is_refused_not_supported(toolbox):
