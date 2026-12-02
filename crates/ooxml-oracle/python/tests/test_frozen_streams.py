@@ -151,6 +151,15 @@ def test_each_answer_is_equal_known_waiting_or_different() -> None:
     assert "| ppt_add_table | 0 | 0 | 0 | 1 |" in frozen_streams.table(found_report, "tools")
 
 
+def test_a_taken_up_call_counts_its_version_from_the_reference_s() -> None:
+    call = {"event": "call", "tool": "describe", "arguments": {"doc": "d1"}, "result": {"version": 0}}
+    frozen_streams._from_version(call, {"d1": 2})
+    assert call["result"]["version"] == 2
+    other = {"event": "call", "tool": "describe", "arguments": {"doc": "d2"}, "result": {"version": 0}}
+    frozen_streams._from_version(other, {"d1": 2})
+    assert other["result"]["version"] == 0
+
+
 def test_only_a_refusal_naming_not_supported_is_waiting() -> None:
     assert frozen_streams.waiting({"ok": False, "error": {"details": {"not_supported": "x"}}})
     assert not frozen_streams.waiting({"ok": False, "error": {"code": "invalid_arguments"}})
