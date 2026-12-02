@@ -1,7 +1,8 @@
 //! Many writers on one deck at once equal their serial order (phase 4, S2): each writer calls
 //! deck tools and undoes and redoes its own steps, seeded; every version the session commits is
 //! made again by replaying the committed calls one at a time in commit order, and each version's
-//! id ledger -- the slides' `sldId`s and each slide's shape ids (`cNvPr/@id`) -- must equal the
+//! id ledger -- the slides' `sldId`s and each slide's shape ids (`cNvPr/@id`), and the ids the
+//! session has seen since the deck was opened (its `DeckDoc`'s ledger) -- must equal the
 //! serial replay's at the same version. With every deck tool refused as not supported, a run
 //! commits no version yet: it holds the refusals changing nothing under concurrency, and the
 //! history's undo and redo of nothing. As tools are ported their calls commit, and the same
@@ -9,9 +10,9 @@
 
 use crate::common::{call_as, minimal, session, DECK};
 use ooxml_opc::Package;
-use ooxml_session::{CallContext, Caller, DocId, DocKind, Session};
-use ooxml_session_slides::exports;
-use ooxml_slides::Deck;
+use ooxml_session::{AnyVersion, CallContext, Caller, DocId, DocKind, Session};
+use ooxml_session_slides::{exports, DeckDoc};
+use ooxml_slides::{Deck, Seen};
 use ooxml_xml::view::{attr, local};
 use ooxml_xml::Element;
 use serde_json::Value;
@@ -41,9 +42,21 @@ enum Op {
     Redo,
 }
 
-/// A deck's id ledger at one version: each slide's `sldId` in order, with the shape ids of its
-/// part.
-fn ledger(package: &Package) -> BTreeMap<u32, Vec<String>> {
+/// A deck's id ledger at one version: each slide's `sldId` in order with the shape ids of its
+/// part, and the ids seen since the deck was opened.
+fn ledger(version: &AnyVersion) -> (BTreeMap<u32, Vec<String>>, Seen) {
+    let seen = version
+        .snapshot::<DeckDoc>()
+        .expect("a deck's version")
+        .doc()
+        .seen()
+        .added()
+        .clone();
+    (file_ids(version.package()), seen)
+}
+
+/// Each slide's `sldId` in order, with the shape ids of its part.
+fn file_ids(package: &Package) -> BTreeMap<u32, Vec<String>> {
     let deck = Deck::read(package.clone()).unwrap();
     deck.slides()
         .iter()
@@ -161,17 +174,14 @@ fn writers_run(seed: u64, writers: usize, per_writer: usize) -> usize {
             .expect("a committed version in the window");
         let mine = serial.snapshot(&replayed).unwrap();
         assert_eq!(
-            ledger(mine.package()),
-            ledger(theirs.package()),
+            ledger(mine.any()),
+            ledger(theirs.any()),
             "seed {seed}: version {version}"
         );
     }
     // the head of both is the same ledger, and a refused call left the deck as opened
     let head = shared.snapshot(&doc).unwrap();
-    assert_eq!(
-        ledger(head.package()),
-        ledger(serial.snapshot(&replayed).unwrap().package())
-    );
+    assert_eq!(ledger(head.any()), ledger(serial.snapshot(&replayed).unwrap().any()));
     records.len()
 }
 

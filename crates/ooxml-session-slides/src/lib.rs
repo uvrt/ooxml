@@ -3,7 +3,8 @@
 //! Owns: [`SlidesFormat`], how a session opens decks and their tools -- detected as
 //! pptx-agent detected them, held as packages through the shared store (ids, versions, undo
 //! and redo), saved losslessly, summarised as pptx-agent's `open_document` summarised them --
-//! and one open deck as the session holds it ([`SlidesDoc`]), whose tool calls run their
+//! and one open deck as the session holds it ([`SlidesDoc`], its versions [`DeckDoc`]s: the
+//! package and the ids seen since it was opened), whose tool calls run their
 //! handlers on the deck at the version the call reads ([`SlidesCall`]); and the definitions
 //! a session of decks serves ([`exports`]).
 //!
@@ -13,9 +14,11 @@
 
 mod call;
 mod format;
+mod model;
 
 pub use call::SlidesCall;
 pub use format::{SlidesDoc, SlidesFormat};
+pub use model::{DeckChange, DeckDoc, DeckKey};
 
 use ooxml_session::{DocKind, Format, Registry};
 use std::sync::Arc;

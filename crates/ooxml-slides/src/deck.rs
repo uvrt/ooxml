@@ -314,6 +314,24 @@ impl Deck {
         self.of_kind(part, PartKind::Theme, |p| self.models.theme(&self.package, p))
     }
 
+    /// The local ids of the shapes of slide, layout or master `part` (an empty index for a
+    /// part that is none of those).
+    ///
+    /// # Errors
+    /// The package's error for a part it cannot read.
+    pub fn shape_index(&self, part: &str) -> Result<Arc<crate::ids::ShapeIndex>, SlidesError> {
+        let shaped = matches!(
+            self.kind_of(part),
+            Some(PartKind::Slide | PartKind::Layout | PartKind::Master)
+        );
+        let found = if shaped {
+            self.models.shape_index(&self.package, part)?
+        } else {
+            None
+        };
+        Ok(found.unwrap_or_default())
+    }
+
     /// The models kept for this deck.
     #[must_use]
     pub fn models(&self) -> &Arc<PartModels> {

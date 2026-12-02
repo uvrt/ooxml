@@ -1,19 +1,20 @@
 //! Owns: [`SlidesFormat`] (the deck kind: its tools, hints and host facts; detection, opening
 //! and the refusal of a new deck until its port) and [`SlidesDoc`] (one open deck: its
-//! versions as packages in the shared store, its lossless save, `open_document`'s summary,
+//! versions in the shared store as [`DeckDoc`]s, packages with their seen-id ledger, its lossless save, `open_document`'s summary,
 //! and its tool calls run on the deck at the version each reads).
 //!
 //! Must not: change a deck but through the store, or keep state a refused call left: a
 //! refused call changes nothing.
 
 use crate::call::SlidesCall;
+use crate::model::DeckDoc;
 use ooxml_base::pyfmt::round2;
 use ooxml_opc::Package;
 use ooxml_session::assets::AssetSearch;
 use ooxml_session::problems::Problem;
 use ooxml_session::{
-    AnyVersion, DocKind, Finished, Format, FormatDoc, FormatRun, NewDocument, OpenEnv, PackageDoc, Registry,
-    SessionError, StoreClock, Stored, StoredDoc,
+    AnyVersion, DocKind, Finished, Format, FormatDoc, FormatRun, NewDocument, OpenEnv, Registry, SessionError,
+    StoreClock, Stored, StoredDoc,
 };
 use ooxml_slides::{is_deck, Deck, PartModels, EMU_PER_POINT};
 use ooxml_store::Store;
@@ -76,7 +77,7 @@ impl Format for SlidesFormat {
         Deck::read_with(package.clone(), Arc::clone(&models)).map_err(SessionError::format)?;
         let clock = Arc::new(StoreClock(Arc::clone(&env.context.clock)));
         Ok(Arc::new(SlidesDoc {
-            stored: Stored::new(Store::new(PackageDoc::new(package), env.store, clock)),
+            stored: Stored::new(Store::new(DeckDoc::opened(package), env.store, clock)),
             models,
         }))
     }
@@ -103,8 +104,8 @@ impl Format for SlidesFormat {
 
 /// One open deck.
 pub struct SlidesDoc {
-    /// Its versions and history, as packages.
-    stored: Stored<PackageDoc>,
+    /// Its versions and history: packages, with the ids seen since it was opened.
+    stored: Stored<DeckDoc>,
     /// Its parts read into the deck model, shared by its versions within the session's
     /// cache budget.
     models: Arc<PartModels>,
@@ -200,6 +201,8 @@ impl FormatDoc for SlidesDoc {
         Some(out)
     }
 
+    /// None: a deck keeps no state beside its bytes. Its seen-id ledger is not saved, so
+    /// after a reopen only the file's ids count (as in pptx-agent 0.1 and PowerPoint).
     fn state(&self, _at: &AnyVersion) -> Option<String> {
         None
     }
