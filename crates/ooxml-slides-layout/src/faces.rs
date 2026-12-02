@@ -6,11 +6,18 @@
 //! keyed as the measure looks a family up (`ooxml_fonts::substitutes::family_key`). Every cut
 //! that cannot be used is kept with why ([`Problem`]), for the caller to report.
 //!
+//! The measure a deck's text is laid out with in PowerPoint's order ([`deck_measure`]): its
+//! faces, then the recorded symbol tables, then the Office tables.
+//!
 //! Must not: measure a line, choose between the deck's face and another (the lookup order is
 //! `ooxml_fonts`'), or write a face anywhere.
 
 use ooxml_fonts::substitutes::family_key;
-use ooxml_fonts::{decode_eot, embedding_refusal, face_fs_type, metrics_from_faces, EotError, OfficeFace};
+use ooxml_fonts::{
+    decode_eot, embedding_refusal, face_fs_type, layered_tables, metrics_from_faces, EotError, OfficeFace,
+    SourceTables, POWERPOINT_LOOKUP,
+};
+use ooxml_render::{TableMeasurer, POWERPOINT};
 use ooxml_slides::Deck;
 use std::collections::{BTreeMap, HashSet};
 use std::sync::Arc;
@@ -137,4 +144,16 @@ pub fn deck_faces(deck: &Deck, wanted: Option<&HashSet<String>>) -> DeckFaces {
         });
     }
     DeckFaces { families }
+}
+
+/// The measure `deck`'s text is laid out with: its embedded faces, then the recorded symbol
+/// tables, in PowerPoint's order (the host's faces not in use).
+#[must_use]
+pub fn deck_measure(deck: &Deck) -> TableMeasurer {
+    let tables = SourceTables {
+        embedded: deck_faces(deck, None).tables(),
+        recorded_symbols: true,
+        ..SourceTables::default()
+    };
+    TableMeasurer::new(POWERPOINT.kerning).with_tables(Arc::new(layered_tables(&POWERPOINT_LOOKUP, &tables)))
 }
