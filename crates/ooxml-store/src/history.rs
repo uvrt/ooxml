@@ -40,6 +40,7 @@ pub(crate) type Conditioned<D> = (StepInfo<<D as DocModel>::Key>, Conditions<D>)
 
 /// A step taken out, with the undo that took it out: the version it was applied to, its
 /// change set, and the version it made.
+#[derive(Clone)]
 struct Undone<D: DocModel> {
     step: Step<D>,
     on: Snapshot<D>,
@@ -135,6 +136,9 @@ impl<D: DocModel> Garbage<D> {
     }
 }
 
+/// Cloned for a receive's working copy ([`crate::Store::receive`]): steps, versions and
+/// change sets are shared.
+#[derive(Clone)]
 pub(crate) struct History<D: DocModel> {
     undo: VecDeque<Step<D>>,
     /// Plain undo's steps, newest last; a new commit drops them.
@@ -343,8 +347,8 @@ impl<D: DocModel> History<D> {
 
     /// Plan taking back step `at`, the newest step undo can reach, exactly: its "before"
     /// itself, where every version published since it is one of `ours` (later steps and the
-    /// undos that took them back, so the head holds its "after"'s content though not that
-    /// version itself). What a co-authoring refresh's take-back does where moving the step's
+    /// undos that took them back, newest first and none of an older step's, so the head holds
+    /// its "after"'s content though not that version itself). What a co-authoring refresh's take-back does where moving the step's
     /// inverses past those cannot be placed ([`crate::Store::receive`]).
     pub(crate) fn plan_undo_exact(
         &self,

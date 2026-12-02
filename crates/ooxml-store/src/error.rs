@@ -80,6 +80,16 @@ pub enum StoreError<K: Ord + Debug, E: std::error::Error + 'static> {
     /// gate it holds rules out (a bug, never the caller's); nothing changed.
     #[error("the held transaction's snapshot moved before its commit")]
     HeldMoved,
+    /// An undo or redo asked for on the thread that is taking another editor's version in
+    /// ([`crate::Store::receive`], from its `prepare` or `touches`): it would wait for
+    /// itself. Refused; nothing changed.
+    #[error("an undo or redo was asked for while this thread takes another editor's version in")]
+    InReceive,
+    /// Another editor's version could not be taken in: the store's state moved while its
+    /// take-backs were worked out, which the gate and the wait of undo and redo rule out (a
+    /// bug, never the caller's); nothing changed.
+    #[error("the store's state moved while another editor's version was taken in")]
+    ReceiveMoved,
     /// An id sequence or the reopen state was refused.
     #[error(transparent)]
     Counters(#[from] CountersError),

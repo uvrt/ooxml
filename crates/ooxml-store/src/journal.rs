@@ -18,6 +18,7 @@ use std::sync::Arc;
 /// The latest versions published, oldest first: each one's number, the change set that
 /// made it from the one before and the keys that change set wrote, as resolved where it was
 /// applied ([`DocModel::resolve`]).
+#[derive(Clone)]
 pub(crate) struct Journal<D: DocModel> {
     entries: VecDeque<Arc<Entry<D>>>,
     /// The newest entry let go (`None`: none yet). Numbers need not follow one another (a

@@ -37,6 +37,11 @@ pub trait DocModel: Clone + Send + Sync + 'static {
     /// equality answers most of it.
     fn agrees(&self, other: &Self, keys: &KeySet<Self::Key>) -> bool;
 
+    /// Whether [`DocModel::agrees`] is exact: false only where the content differs (not
+    /// conservative, as comparing parts by identity is). Where it is, debug builds check that
+    /// each change set an undo or redo records is what its version changed. False by default.
+    const AGREES_EXACTLY: bool = false;
+
     /// Add the keys `change` writes to `into` ([`KeySet::insert_everything`] when its extent
     /// is not known).
     fn written(change: &Self::Change, into: &mut KeySet<Self::Key>);

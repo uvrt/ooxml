@@ -16,6 +16,11 @@ pub(crate) use std::sync::atomic::{AtomicU64, Ordering};
 #[cfg(not(loom))]
 pub(crate) use std::sync::{Condvar, Mutex, MutexGuard};
 
+#[cfg(loom)]
+pub(crate) use loom::thread::{current, ThreadId};
+#[cfg(not(loom))]
+pub(crate) use std::thread::{current, ThreadId};
+
 /// Lock `mutex`, taking the state as it is when an earlier holder panicked: every critical
 /// section in this crate computes all that can fail before it changes anything, so a panic
 /// leaves the state as it was.
