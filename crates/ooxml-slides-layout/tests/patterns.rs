@@ -3,7 +3,7 @@
 //! resolver-gaps-fills.json: "pattFill no colours" is fill patterned, fore 0,0,0, back
 //! 255,255,255, black dots on white on screen, over the style's fillRef 3).
 
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
 
 use ooxml_drawingml::resolve::Resolved;
 use ooxml_opc::{Limits, Package};
