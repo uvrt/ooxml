@@ -195,6 +195,14 @@ def utc_now() -> _dt.datetime:
     return _dt.datetime.now(_dt.timezone.utc).replace(microsecond=0)
 
 
+def fixed_moment(moment: _dt.datetime) -> _dt.datetime:
+    """``moment`` as a session's fixed clock keeps it: UTC (a naive one read as UTC), to the
+    second."""
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=_dt.timezone.utc)
+    return moment.astimezone(_dt.timezone.utc).replace(microsecond=0)
+
+
 @dataclass(frozen=True)
 class DocumentFormat:
     """What a format library tells the tool layer about its documents.
@@ -1303,13 +1311,21 @@ class Session:
     whole numbers -- a :class:`~.numbers.NumberRules` (or a mapping of its fields);
     ``None``, the default, is :data:`~.numbers.DEFAULT_RULES`.
     :meth:`view` gives an agent the same session with fewer roles.
+
+    ``clock`` is the time every document the session makes or edits is dated by -- a new
+    document's creation, tracked changes, comments, the day a date field shows: a
+    ``datetime``, a fixed clock (:attr:`fixed_time`: every write of the session carries that
+    moment, whatever the format), or a callable read at each call; ``None``, the default, is
+    the system's time.  With a fixed clock and a ``locale`` (its language and number
+    separators are those of every document the session makes), the same edits save
+    byte-identical documents in any session.
     """
 
     #: The application's context of the calls made here: none (a :class:`SessionView`
     #: carries one).
     context: Mapping[str, Any] = MappingProxyType({})
 
-    def __init__(self, formats: Iterable[DocumentFormat] = (), *, clock: Clock | None = None,
+    def __init__(self, formats: Iterable[DocumentFormat] = (), *, clock: Clock | _dt.datetime | None = None,
                  limits: Limits | None = None, on_output: Callable[[Output], None] | None = None,
                  session_id: str | None = None, font_dirs: Any = None,
                  locale: Any = None, roles: Any = None, numbers: Any = None) -> None:
@@ -1324,6 +1340,12 @@ class Session:
         self.numbers: NumberRules = rules_of(numbers)
         #: The index of values a check of numbers built last, and what it was built of.
         self._number_index: Any = None
+        #: The moment every write of the session is dated by, where its clock is fixed (UTC,
+        #: to the second); ``None``: its clock is read at each call.
+        self.fixed_time: _dt.datetime | None = None
+        if isinstance(clock, _dt.datetime):
+            fixed = self.fixed_time = fixed_moment(clock)
+            clock = lambda: fixed   # noqa: E731 -- the fixed clock, read as any other
         self.clock: Clock = clock or utc_now
         self.created_at = self.clock()
         self.limits = limits or Limits()

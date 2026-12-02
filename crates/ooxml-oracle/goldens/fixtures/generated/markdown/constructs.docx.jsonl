@@ -2985,28 +2985,28 @@
 {"digest":"sha256:6d4d161b20abee4e9e4194da48ee25f7","id":"tools:d30f45064171cfcf","source":"frozen Python a512c901, unmeasured"}
 {"digest":"sha256:6f0ac62d2093132c0bdb8d0b88876e47","id":"tools:9ea1ccd21be03a0b","source":"frozen Python a512c901, unmeasured"}
 {"digest":"sha256:e2d426d0cd3da64e40a5ca7baec8b535","id":"tools:47ca2fb246677139","source":"frozen Python a512c901, unmeasured"}
-{"digest":"sha256:c099b9c18ceec365cebd29391e462a97","id":"check:3224e54d4c1c04fe","source":"frozen Python a512c901, unmeasured"}
+{"digest":"sha256:3eb033575f7dc8c5683c95ccc786ab15","id":"check:3224e54d4c1c04fe","source":"fix-team-r1: check validate always says warnings; session fixed time"}
 {"digest":"sha256:3f0895762d546b3b9a7b7f159a6a4a67","id":"check:b5774400ff67b03e","source":"frozen Python a512c901, unmeasured"}
-{"digest":"sha256:38948e825174bb6719ad9d8bb0163903","id":"check:688ba5a48331bdac","source":"frozen Python a512c901, unmeasured"}
+{"digest":"sha256:a644e409e13133393f3ac4b0c250f108","id":"check:688ba5a48331bdac","source":"fix-team-r1: check validate always says warnings; session fixed time"}
 {"digest":"sha256:a775319aa2dc6e7593856038d98ccdec","id":"check:eb41c5ec52be273f","source":"frozen Python a512c901, unmeasured"}
-{"digest":"sha256:ae5c905cfa72b44ce7af2da2675dcf3e","id":"check:1c4b9008881f3572","source":"frozen Python a512c901, unmeasured"}
+{"digest":"sha256:cbbf5bbe0f1f81e86b696227c3b64952","id":"check:1c4b9008881f3572","source":"fix-team-r1: check validate always says warnings; session fixed time"}
 {"digest":"sha256:8b5e33cf525cb5f5b40fa54a90e2dfe9","id":"check:d5fac73bb2df989d","source":"frozen Python a512c901, unmeasured"}
-{"digest":"sha256:4a451a721ea771d54ba25bf26b3e3c1e","id":"check:87c98bf5fec99f5a","source":"frozen Python a512c901, unmeasured"}
-{"digest":"sha256:03fb3269742f94f1cb79845d8745edf4","id":"check:abf1e924473b5e03","source":"frozen Python a512c901, unmeasured"}
+{"digest":"sha256:509980aeeb3d97bbb6ba12bfaa6afd62","id":"check:87c98bf5fec99f5a","source":"fix-team-r1: check validate always says warnings; session fixed time"}
+{"digest":"sha256:f1afbcc6a22eec5250af38a965795d6c","id":"check:abf1e924473b5e03","source":"fix-team-r1: check validate always says warnings; session fixed time"}
 {"digest":"sha256:6c97fbb0ab052d4090bb22552dd81646","id":"check:e675f5705917d84b","source":"frozen Python a512c901, unmeasured"}
 {"digest":"sha256:e466ac4ecf70835d3ec0293c5b5a7e13","id":"check:bfe99cc124fc08c8","source":"frozen Python a512c901, unmeasured"}
 {"digest":"sha256:eb9c08a1c64d107099553d368b836f19","id":"check:3f649dd37edf9874","source":"frozen Python a512c901, unmeasured"}
-{"digest":"sha256:e6ef0ade3e43dd2e4d19d86c5b33dde6","id":"check:cc4bac6db7af749b","source":"frozen Python a512c901, unmeasured"}
-{"digest":"sha256:d68e47dfbc47259162ab9c7c0e3f503e","id":"check:f85d0350d85a4dcd","source":"frozen Python a512c901, unmeasured"}
-{"digest":"sha256:24b8700beb565a1becc124b4e3d82009","id":"check:b0f7dce9156f58dc","source":"frozen Python a512c901, unmeasured"}
-{"digest":"sha256:e625c6da0900de748d01c2dfd3ad2225","id":"check:8b3cfd0daf7bdc80","source":"frozen Python a512c901, unmeasured"}
-{"digest":"sha256:7bf9e861a3203898cb205b09cfdb666a","id":"check:2063fad9f4c39eb8","source":"frozen Python a512c901, unmeasured"}
-{"digest":"sha256:dafb96629d763f346050bb391634aea4","id":"check:d08fe00f191dd66a","source":"frozen Python a512c901, unmeasured"}
-{"digest":"sha256:ccec961767c5fdd5ab6a2c831bc9a1ee","id":"check:f32fc83b421e6b7c","source":"frozen Python a512c901, unmeasured"}
-{"digest":"sha256:710de7b64ccc6126398f6ba9cfd413a8","id":"check:fb08460ea8d50846","source":"frozen Python a512c901, unmeasured"}
+{"digest":"sha256:b13d3fef9cf224a9b326b3e83d38dac5","id":"check:cc4bac6db7af749b","source":"fix-team-r1: check validate always says warnings; session fixed time"}
+{"digest":"sha256:df5c46bb5403bbaa1441b4ff30ad246c","id":"check:f85d0350d85a4dcd","source":"fix-team-r1: check validate always says warnings; session fixed time"}
+{"digest":"sha256:de89bf860741e1fb92bea383dd23a462","id":"check:b0f7dce9156f58dc","source":"fix-team-r1: check validate always says warnings; session fixed time"}
+{"digest":"sha256:f463b84f24f1f4cf61b59761bed73dc6","id":"check:8b3cfd0daf7bdc80","source":"fix-team-r1: check validate always says warnings; session fixed time"}
+{"digest":"sha256:8e33b55ec4ae27f6aa1a7ad95ce8c2ba","id":"check:2063fad9f4c39eb8","source":"fix-team-r1: check validate always says warnings; session fixed time"}
+{"digest":"sha256:e2ef83c4b50400e141e50e956945f460","id":"check:d08fe00f191dd66a","source":"fix-team-r1: check validate always says warnings; session fixed time"}
+{"digest":"sha256:a89ecab5477af9bdc6bb839d5c1d19e1","id":"check:f32fc83b421e6b7c","source":"fix-team-r1: check validate always says warnings; session fixed time"}
+{"digest":"sha256:d8bd5f881c9ebb2f36a9db5e7ca95aa0","id":"check:fb08460ea8d50846","source":"fix-team-r1: check validate always says warnings; session fixed time"}
 {"digest":"sha256:4c4d1a6328a7ee7c440916853ea8e99a","id":"check:473bab6dc0da9f25","source":"frozen Python a512c901, unmeasured"}
 {"digest":"sha256:acd9e54a05c947030862989ba4386970","id":"check:628b008ff0c600b7","source":"frozen Python a512c901, unmeasured"}
-{"digest":"sha256:91e742700308e6642422012c06504845","id":"check:7d691a18331e2fc3","source":"frozen Python a512c901, unmeasured"}
+{"digest":"sha256:f1e2a7c5638a5938ca73a0ec73527b2f","id":"check:7d691a18331e2fc3","source":"fix-team-r1: check validate always says warnings; session fixed time"}
 {"digest":"sha256:dd34d8875e783e6b23740de8967c08bf","id":"facts:ac4a32bce1f4c209","source":"frozen Python a512c901, unmeasured"}
 {"digest":"sha256:c69e897e324f6c54827cb4a814f9c1bd","id":"facts:f8d4bdcd8b803c75","source":"frozen Python a512c901, unmeasured"}
 {"digest":"sha256:c69e897e324f6c54827cb4a814f9c1bd","id":"facts:2cda3d3a313f1b5c","source":"frozen Python a512c901, unmeasured"}
