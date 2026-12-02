@@ -17,6 +17,7 @@ mod call;
 mod host_facts;
 mod minimum;
 pub mod problems;
+pub mod read;
 mod register;
 
 pub use call::{not_supported, DeckCall, Slides, SERVED};
