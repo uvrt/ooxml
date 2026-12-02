@@ -34,7 +34,8 @@ run-name: Gates ${{ inputs.ref || 'main' }} [${{ inputs.gates || 'fixtures,corpu
 # job checks out that commit (a branch that moves while the run queues does not change it).
 # fixtures `auto` (the default) runs, on the fixtures and reads gates, the fixtures holding the
 # Word features the branch's changes touch and a few canaries (tools/gates_fixtures.py);
-# `all` every fixture.  Nightly (schedule) on main: fixtures all and the corpus, every mode.
+# `all` every fixture.  Nightly (schedule) on main: fixtures all and the corpus, every mode, and the
+# frozen streams (the Phase 4 waiting count).
 # tools (a comma list of tool names) makes it a scoped gate: on goldens, only the cases that call
 # those tools, in the modes whose cases call them (tools/gates.py); seeds and bench run as asked.
 # The full gate (no tools) stays the record at the end of a lane.
@@ -48,7 +49,7 @@ on:
         default: main
       gates:
         description: "Comma list of: fixtures, corpus, reads, seeds, bench, frozen"
-        default: fixtures,corpus,reads,seeds,bench
+        default: fixtures,corpus,reads,seeds,bench,frozen
       modes:
         description: "word_edits_diff.py modes for fixtures and corpus (auto: those the branch's changes can affect, and the reads only if they can; all; or a comma list: set_text, ops, paragraphs, delete, cells, styled, markdown, spacing, text, tools, review, structure, objects, style)"
         default: auto
@@ -96,7 +97,7 @@ jobs:
       sha: ${{ steps.plan.outputs.sha }}
       seeds: ${{ contains(inputs.gates || 'fixtures,corpus', 'seeds') }}
       bench: ${{ contains(inputs.gates || 'fixtures,corpus', 'bench') }}
-      frozen: ${{ contains(inputs.gates || 'fixtures,corpus', 'frozen') }}
+      frozen: ${{ contains(inputs.gates || 'fixtures,corpus,frozen', 'frozen') }}
       fixtures: ${{ steps.plan.outputs.fixtures }}
       # true where the checkout has the goldens (crates/ooxml-oracle/goldens/fixtures and corpus):
       # the edit and read gates run the Rust oracles on the frozen cases alone -- no docx-agent,
@@ -413,12 +414,12 @@ jobs:
         with:
           key: gates-seeds
       # The multi-writer runs each lane gates on (ooxml-word-edit's *_writers.rs and the
-      # undo history's), the relayout's sixty seeds, and ooxml-store's and the session's
+      # undo history's, ooxml-session-slides' decks), the relayout's sixty seeds, and ooxml-store's and the session's
       # tests ignored ones included.
       - name: Seeds
         run: |
           start=$(date +%s)
-          cargo test --locked --release -p ooxml-word-edit -p ooxml-word-layout -p ooxml-store -p ooxml-session -p ooxml-session-word -p ooxml-tools-word --no-run
+          cargo test --locked --release -p ooxml-word-edit -p ooxml-word-layout -p ooxml-store -p ooxml-session -p ooxml-session-word -p ooxml-tools-word -p ooxml-session-slides --no-run
           status=0
           echo "| run | result | wall (s) |" > "$RUNNER_TEMP/seeds.md"
           echo "|---|---|---:|" >> "$RUNNER_TEMP/seeds.md"
@@ -439,6 +440,8 @@ jobs:
           run "ooxml-word-layout relayout sixty_seeds" cargo test --locked --release -p ooxml-word-layout --test integration -- --ignored --nocapture --exact relayout::sixty_seeds
           # A warm check equals a cold one after random edits (61 seeds x 10 versions; found #329).
           run "ooxml-tools-word check_warm many_seeds" cargo test --locked --release -p ooxml-tools-word --test integration -- --ignored --nocapture --exact check_warm::many_seeds
+          # Many writers on one deck equal their serial order, the id ledger at every version (phase 4 S2).
+          run "ooxml-session-slides writers sixty_seeds" cargo test --locked --release -p ooxml-session-slides --test integration -- --ignored --nocapture --exact writers::sixty_seeds_of_eight_writers
           run "ooxml-store, ooxml-session" cargo test --locked --release -p ooxml-store -p ooxml-session -p ooxml-session-word -- --include-ignored --nocapture
           {
             echo "### seeds ($(( $(date +%s) - start )) s with the build)"
@@ -553,11 +556,12 @@ jobs:
           path: ${{ runner.temp }}/bench/
           retention-days: 14
 
-  # The Phase 4 frozen streams and renders replayed in the Phase 4 frozen reference (the
-  # gates-reference action's `phase4`): the tool definitions byte for byte, every case's answers
-  # counted per tool and stream as equal, known, waiting or different (frozen_streams.py), and
-  # pptx2svg's renders (frozen_renders.py).  Until Phase 4 S2 the actual side is the reference
-  # itself; a difference fails the job.
+  # The Phase 4 frozen streams and renders: the tool definitions byte for byte, every case's
+  # answers counted per tool and stream as equal, known, waiting or different
+  # (frozen_streams.py), and pptx2svg's renders (frozen_renders.py).  The actual side is the
+  # checkout's packages on the Rust host for a package Phase 4 has moved there (pptx-agent since
+  # S2: its waiting count is the progress number phase4-status reads), the Phase 4 frozen reference
+  # itself (the gates-reference action's `phase4`) for the others.  A difference fails the job.
   frozen:
     name: frozen ${{ matrix.package }}
     needs: plan
@@ -579,8 +583,23 @@ jobs:
           path: .gates-ci
           sparse-checkout: .github/actions
       - uses: ./.gates-ci/.github/actions/gates-reference
+        if: matrix.package != 'pptx-agent'
         with:
           reference: phase4
+      # pptx-agent: the checkout's packages, the Rust core built by maturin.
+      - uses: dtolnay/rust-toolchain@stable
+        if: matrix.package == 'pptx-agent'
+      - uses: Swatinem/rust-cache@v2
+        if: matrix.package == 'pptx-agent'
+        with:
+          key: gates-frozen
+      - uses: actions/setup-python@v5
+        if: matrix.package == 'pptx-agent'
+        with:
+          python-version: "3.12"
+      - name: Install the checkout's pptx-agent
+        if: matrix.package == 'pptx-agent'
+        run: python tools/ci.py install pptx-agent
       - name: Replay
         env:
           PACKAGE: ${{ matrix.package }}

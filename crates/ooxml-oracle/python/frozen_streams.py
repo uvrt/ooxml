@@ -25,12 +25,16 @@ system's off, ``PPTX2SVG_OFFICE_FONTS=0``; the pptx2svg-fonts bundle and the met
 only), the time zone (UTC), the clock of a session made without one (host_goldens.FIXED_CLOCK).
 A recording on this Mac replays the same on a Linux runner.
 
-**The replay report** (``replay``): each case replayed, today through the reference itself (the
-Python packages: every call *equal*); Phase 4 S2 switches the actual side to the Rust host.  Each
+**The replay report** (``replay``): each case replayed by the packages of the environment it runs
+in (:func:`head_case`) -- the checkout's, on the Rust host, for a package Phase 4 has moved there
+(pptx-agent since S2); the reference itself for one still in Python (every call *equal*).  Each
 event is *equal*, *known* (its differences all admitted by the package's ``known-differences.toml``,
-the host goldens' format), *waiting* (the actual side refused it as not
-supported: a ``not_supported`` detail in its error) or *different*; the report counts them per
-stream and per tool, and fails on a difference.  (``known-differences.toml`` lives beside the
+the host goldens' format), *waiting* (the actual side refused it as not supported: a
+``not_supported`` detail in its error) or *different*; the report counts them per stream and per
+tool, and fails on a difference.  After a waiting answer the case's later calls are each taken
+up from the state the reference began it from (``before``), and a refusal among them counts as
+waiting too (``waiting_after``): what the refused call would have made -- a ref, a step to undo --
+is not in that state.  (``known-differences.toml`` lives beside the
 streams: ``frozen/<package>/streams/``.)
 
     python frozen_streams.py record pptx-agent <staging>     # in the reference's environment
@@ -529,10 +533,64 @@ def coverage(package: str, staged: Path) -> dict:
 # -- the replay report -------------------------------------------------------------------------
 
 
+#: The application's events that read the documents (not a tool's answer).
+APP_EVENTS = ("save", "final", "undo", "redo", "close")
+
+#: The events that answer from the documents' state: after a waiting answer each is taken up from
+#: the state the reference began it from (``before``).
+TAKEN_UP = ("call", "calls", "change")
+
+
+def head_case(lines: list[dict], root: Path) -> list[dict]:
+    """A case's events as this checkout's packages answer them (Phase 4 S2: the Rust host):
+    :func:`host_goldens.replay_event` event by event, until an answer is *waiting* (refused as not
+    supported); from then on each call is taken up in a new session from the states the reference
+    began it from (its ``before``: every document as the package it was, the blobs given before),
+    so a refused call leaves no cascade of differences behind it."""
+    host_goldens.pin_faces()
+    host_goldens.FOLDERS["host"] = root
+    lines = host_goldens.expected_of(lines)
+    head, events = lines[0], lines[1:]
+    store = StateStore(root / "states")
+    replayed = [head]
+    blobs: list[dict] = []
+    diverged = False
+    with host_goldens.make_toolbox(head["toolbox"]) as box:
+        session = host_goldens.case_session(box, head)
+        for event in events:
+            if diverged and event.get("event") in TAKEN_UP and event.get("before") is not None:
+                session = _taken_up(box, head, event["before"], blobs, store, root)
+            out = host_goldens.replay_event(box, session, event, head, root)
+            if event.get("event") == "blob":
+                blobs.append(event)
+            diverged = diverged or any(waiting(answer) for _tool, answer, _prefix in _answers(out))
+            replayed.append(out)
+    return replayed
+
+
+def _taken_up(box: Any, head: dict, before: dict, blobs: list[dict], store: StateStore, root: Path) -> Any:
+    """A new session of ``box`` holding the documents ``before`` names, each the package it was
+    (with its id, name, kind and state), and the blobs given so far."""
+    session = host_goldens.case_session(box, head)
+    for blob in blobs:
+        session.add_blob(host_goldens.input_bytes(blob["input"], root), blob["name"], blob["mime"])
+    for doc, state in sorted(before.items(), key=lambda item: (len(item[0]), item[0])):
+        session.open(store.package(state["package"]), state["name"], kind=state["kind"], doc_id=doc,
+                     state=state["state"])
+    return session
+
+
 def waiting(result: Any) -> bool:
     """Whether ``result`` (a normalised answer) is the not-supported refusal: a failure whose
-    error names ``not_supported`` (the Rust host's refusal detail, D1's shape)."""
-    if not isinstance(result, dict) or result.get("ok") is not False:
+    error names ``not_supported`` (the Rust host's refusal detail, D1's shape), or a batch's
+    answer one of whose ops is refused so."""
+    if not isinstance(result, dict):
+        return False
+    ops = (result.get("data") or {}).get("ops") if isinstance(result.get("data"), dict) else None
+    if isinstance(ops, list) and any(isinstance(op, dict) and waiting({"ok": False, "error": op.get("error")})
+                                     for op in ops):
+        return True
+    if result.get("ok") is not False:
         return False
 
     def names(value: Any) -> bool:
@@ -579,22 +637,36 @@ def classify(expected: list[dict], replayed: list[dict], left: list[dict], found
     left_at = {d["at"]: d for d in left}
     have_at = {e.get("at"): e for e in replayed}
     out = []
+    after = False           # a waiting answer came before, in this case
     for event in expected[1:]:
         at = event.get("at")
         have = have_at.get(at, {})
         mine = _answers(have) if have else []
         for index, (tool, _answer, prefix) in enumerate(_answers(event)):
             answer = mine[index][1] if index < len(mine) else None
+            cascade = False
             if waiting(answer):
                 kind = "waiting"
+                after = True
+            elif after and (refused(answer) or event.get("event") in APP_EVENTS) \
+                    and _touches(left_at.get(at), event.get("event"), prefix):
+                # a refusal, or the application's own read of the documents (a save, the final
+                # state), after a waiting answer: what the refused call would have made (a ref, a
+                # step to undo, the parts it changed) is not in the state it is taken up from
+                kind, cascade = "waiting", True
             elif _touches(left_at.get(at), event.get("event"), prefix):
                 kind = "different"
             elif _touches(by_at.get(at), event.get("event"), prefix):
                 kind = "known"
             else:
                 kind = "equal"
-            out.append({"at": at, "tool": tool, "class": kind})
+            out.append({"at": at, "tool": tool, "class": kind, **({"after": True} if cascade else {})})
     return out
+
+
+def refused(result: Any) -> bool:
+    """Whether ``result`` (a normalised answer) is a refusal: a failure with an error."""
+    return isinstance(result, dict) and result.get("ok") is False and isinstance(result.get("error"), dict)
 
 
 def report(rows: dict[str, list[dict]]) -> dict:
@@ -605,8 +677,9 @@ def report(rows: dict[str, list[dict]]) -> dict:
         for row in found:
             tools.setdefault(row["tool"], Counter())[row["class"]] += 1
     total = Counter(row["class"] for found in rows.values() for row in found)
+    after = sum(1 for found in rows.values() for row in found if row.get("after"))
     return {"streams": streams, "tools": {tool: dict(tools[tool]) for tool in sorted(tools)},
-            "total": {name: total.get(name, 0) for name in CLASSES}}
+            "total": {name: total.get(name, 0) for name in CLASSES}, "waiting_after": after}
 
 
 def table(found: dict, key: str) -> str:
@@ -622,11 +695,12 @@ ReplayCase = Callable[[list[dict], Path], list[dict]]
 
 def replay(package: str, patterns: list[str], actual: ReplayCase | None = None) -> tuple[dict, list[dict]]:
     """Every frozen case of ``package`` (the streams ``patterns`` names, or all) replayed by
-    ``actual`` (default: the reference itself, host_goldens.replay_case); the report and the
-    differences no known difference admits."""
+    ``actual`` (default: this environment's packages, case by case as :func:`head_case` takes a
+    case up after a waiting answer; in the reference's environment, the reference itself); the
+    report and the differences no known difference admits."""
     target = streams_of(package)
     pin_slide_faces()
-    actual = actual or host_goldens.replay_case
+    actual = actual or head_case
     entries = host_goldens.known_entries(target / "known-differences.toml")
     rows: dict[str, list[dict]] = {}
     unexplained: list[dict] = []
@@ -642,17 +716,11 @@ def replay(package: str, patterns: list[str], actual: ReplayCase | None = None) 
                 unexplained.append({"stream": name, "case": case, "raised": f"{type(exc).__name__}: {exc}"})
             found = host_goldens.differences(expected, replayed)
             left, _used = host_goldens.unlisted(name, case, found, entries)
-            rows.setdefault(name, []).extend(classify(expected, replayed, left, found))
-            unexplained.extend({"stream": name, "case": case, **d} for d in left
-                               if not waiting(_answer_at(replayed, d["at"])))
+            classed = classify(expected, replayed, left, found)
+            rows.setdefault(name, []).extend(classed)
+            different = {row["at"] for row in classed if row["class"] == "different"}
+            unexplained.extend({"stream": name, "case": case, **d} for d in left if d["at"] in different)
     return report(rows), unexplained
-
-
-def _answer_at(events: list[dict], at: Any) -> Any:
-    for event in events:
-        if event.get("at") == at and event.get("event") in ("call", "change"):
-            return event.get("result")
-    return None
 
 
 # -- the tool definitions ----------------------------------------------------------------------
@@ -746,7 +814,8 @@ def main(argv: list[str] | None = None) -> int:
     print(table(found, "tools"))
     total = found["total"]
     print(f"{args.package}: " + ", ".join(f"{total[c]} {c}" for c in CLASSES) +
-          f" over {len(found['streams'])} stream(s)")
+          f" over {len(found['streams'])} stream(s); {found['waiting_after']} of the waiting refused after a "
+          "waiting call in their case")
     values = values_root(args.package) / "values.jsonl"
     if values.exists():
         tools = Counter(json.loads(line)["tool"] for line in values.read_text(encoding="utf-8").splitlines() if line)
