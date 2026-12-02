@@ -164,6 +164,22 @@ fn an_empty_include_is_the_default() {
 }
 
 #[test]
+fn validate_always_says_its_warnings_beside_its_problems() {
+    let (first, _) = versions();
+    let layout = EnginePages::of(engine());
+    let last = LastCheck::default();
+    for arguments in [
+        json!({"doc": "d1", "include": ["validate"]}),
+        json!({"doc": "d1", "include": ["validate"], "range": ["s:1"]}),
+    ] {
+        let read = checked(&first, 1, arguments, &last, Some(&layout));
+        let validate = &read["data"]["validate"];
+        assert!(validate["problems"].is_array(), "{read}");
+        assert_eq!(validate["warnings"], json!([]), "{read}");
+    }
+}
+
+#[test]
 fn a_decks_arguments_are_refused_naming_what_a_document_takes() {
     let (first, _) = versions();
     let last = LastCheck::default();

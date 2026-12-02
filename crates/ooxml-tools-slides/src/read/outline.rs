@@ -4,12 +4,8 @@
 //! SmartArt as a block under a comment with its address (a group's blocks between its
 //! comments); and its speaker notes after `Notes:`.
 //!
-//! A paragraph is a list item by the bullet it shows, looked up as 0.1 looks it up: its own
-//! properties, then its list styles nearest first -- its own, its layout placeholder's (by
-//! idx, else type, when one matches), the first master placeholder of its kind, the
-//! master's text style for its kind (a placeholder's only), the presentation's default.
-//! This is the outline's reading of a bullet's kind (plain, bullet or number), the frozen
-//! reference's own; how a bullet looks is the resolver's.
+//! A paragraph is a list item by the bullet the slides resolver gives it (a character or
+//! picture: a bullet; an automatic number: a number, from its first number).
 //!
 //! Must not: change the deck, or stamp an id.
 
@@ -19,15 +15,16 @@ use crate::read::markdown::{
 use crate::read::sheet::{Member, Shape, Sheet};
 use ooxml_chart::data::{chart_data, is_dot};
 use ooxml_drawingml::diagram::diagram_nodes;
+use ooxml_drawingml::drawable::Bullet;
 use ooxml_drawingml::read::text::paragraph_text;
 use ooxml_opc::Package;
 use ooxml_slides::{Deck, SlideEntry, SlidesError};
+use ooxml_slides_layout::resolve::Kind;
+use ooxml_slides_layout::SheetContext;
 use ooxml_xml::view::{attr, child, children, elements, local, py_flat, py_int, text};
-use ooxml_xml::{Element, Tree};
-use std::collections::HashMap;
+use ooxml_xml::Element;
 
 const TITLE_TYPES: [&str; 2] = ["title", "ctrTitle"];
-const BODY_TYPES: [&str; 3] = ["body", "subTitle", "obj"];
 /// Typefaces read back as inline code.
 const MONOSPACE: [&str; 18] = [
     "consolas",
@@ -49,24 +46,23 @@ const MONOSPACE: [&str; 18] = [
     "andale mono",
     "noto sans mono",
 ];
-const REL: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+pub(crate) const REL: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 /// The namespace of `asvg:svgBlip` (a deck naming another holds no SVG PowerPoint reads).
 const ASVG: &str = "http://schemas.microsoft.com/office/drawing/2016/SVG/main";
 const SVG_BLIP_URI: &str = "{96DAC541-7B7A-43D3-8B79-37D633B846F1}";
-const NOTES_MASTER: &str = "/notesMaster";
 
-/// Why an outline could not be written.
+/// Why a read (an outline, compact rows) could not be made.
 #[derive(Debug)]
-pub(crate) enum OutlineError {
+pub(crate) enum ReadError {
     /// A part the deck lists could not be read.
     Deck(SlidesError),
     /// A chart's part is missing: the chart's address.
     MissingChart(String),
 }
 
-impl From<SlidesError> for OutlineError {
+impl From<SlidesError> for ReadError {
     fn from(error: SlidesError) -> Self {
-        OutlineError::Deck(error)
+        ReadError::Deck(error)
     }
 }
 
@@ -74,9 +70,8 @@ impl From<SlidesError> for OutlineError {
 ///
 /// # Errors
 /// The package's error for a part it cannot read.
-pub(crate) fn outline(deck: &Deck, slides: &[&SlideEntry]) -> Result<String, OutlineError> {
+pub(crate) fn outline(deck: &Deck, slides: &[&SlideEntry]) -> Result<String, ReadError> {
     let layouts = deck.layouts()?;
-    let parts = Parts::of(deck, slides)?;
     let mut out: Vec<String> = Vec::new();
     for entry in slides {
         let name = entry
@@ -84,7 +79,7 @@ pub(crate) fn outline(deck: &Deck, slides: &[&SlideEntry]) -> Result<String, Out
             .as_ref()
             .and_then(|part| layouts.iter().find(|l| &l.part == part))
             .map(|l| l.name.as_str());
-        out.extend(slide(deck, &parts, entry, name)?);
+        out.extend(slide(deck, entry, name)?);
     }
     while out.last().is_some_and(String::is_empty) {
         out.pop();
@@ -96,64 +91,22 @@ pub(crate) fn outline(deck: &Deck, slides: &[&SlideEntry]) -> Result<String, Out
     })
 }
 
-/// The trees the list styles come from: the slides' layouts and masters, the notes master
-/// and the presentation, read once for the call.
-struct Parts {
-    trees: HashMap<String, Tree>,
-    presentation: String,
-    notes_master: Option<String>,
-}
-
-impl Parts {
-    fn of(deck: &Deck, slides: &[&SlideEntry]) -> Result<Parts, SlidesError> {
-        let package = deck.package();
-        let presentation = deck.presentation().to_owned();
-        let notes_master = package
-            .relationships(&presentation)?
-            .iter()
-            .filter(|r| !r.external && r.rel_type.ends_with(NOTES_MASTER))
-            .find_map(|r| r.target_part.clone())
-            .filter(|p| package.has_part(p));
-        let mut trees = HashMap::new();
-        let wanted = slides
-            .iter()
-            .flat_map(|e| [e.layout.clone(), e.layout.as_ref().and(e.master.clone())])
-            .chain([Some(presentation.clone()), notes_master.clone()])
-            .flatten();
-        for part in wanted {
-            if let std::collections::hash_map::Entry::Vacant(slot) = trees.entry(part) {
-                if let Some(tree) = package.tree(slot.key())? {
-                    slot.insert(tree);
-                }
-            }
-        }
-        Ok(Parts {
-            trees,
-            presentation,
-            notes_master,
-        })
-    }
-
-    fn root(&self, part: Option<&str>) -> Option<&Element> {
-        self.trees.get(part?).map(|t| &**t.root())
-    }
-}
-
 /// Where a slide's text is read: the deck, its part and its key (`256`).
 struct On<'d> {
     deck: &'d Deck,
-    parts: &'d Parts,
     part: &'d str,
     key: String,
+    /// The slide's resolver: each paragraph's bullet.
+    resolver: Option<SheetContext<'d>>,
 }
 
-fn slide(deck: &Deck, parts: &Parts, entry: &SlideEntry, layout: Option<&str>) -> Result<Vec<String>, OutlineError> {
+fn slide(deck: &Deck, entry: &SlideEntry, layout: Option<&str>) -> Result<Vec<String>, ReadError> {
     let sheet = Sheet::of(deck, &entry.part)?;
     let on = On {
         deck,
-        parts,
         part: &entry.part,
         key: entry.id.to_string(),
+        resolver: SheetContext::new(deck, &entry.part)?,
     };
     let mut words = vec![format!("s:{}", entry.id)];
     if sheet
@@ -186,8 +139,8 @@ fn slide(deck: &Deck, parts: &Parts, entry: &SlideEntry, layout: Option<&str>) -
     lines.push(heading);
     lines.push(String::new());
     let title_element = title.map(|t| t.element);
-    lines.extend(blocks(&on, entry, &top, title_element)?);
-    let notes = notes_block(deck, parts, entry)?;
+    lines.extend(blocks(&on, &top, title_element)?);
+    let notes = notes_block(deck, entry)?;
     if !notes.is_empty() {
         lines.push(comment(&format!("{}/notes", entry.id)));
         lines.push(NOTES_MARKER.into());
@@ -224,12 +177,7 @@ fn id(on: &On<'_>, shape: &Shape<'_>) -> String {
 
 /// The blocks of `members` and of their groups' members, each shape once; a group showing
 /// any block marked around them.
-fn blocks(
-    on: &On<'_>,
-    entry: &SlideEntry,
-    members: &[Member<'_>],
-    title: Option<&Element>,
-) -> Result<Vec<String>, OutlineError> {
+fn blocks(on: &On<'_>, members: &[Member<'_>], title: Option<&Element>) -> Result<Vec<String>, ReadError> {
     let mut out = Vec::new();
     for member in members {
         let shape = &member.shape;
@@ -237,7 +185,7 @@ fn blocks(
             continue;
         }
         if shape.kind() == "grpSp" {
-            let inner = blocks(on, entry, &member.members, title)?;
+            let inner = blocks(on, &member.members, title)?;
             if !inner.is_empty() {
                 out.push(comment(&group_label(on, shape)));
                 out.extend(inner);
@@ -246,7 +194,7 @@ fn blocks(
             }
             continue;
         }
-        let Some((label, body)) = shape_block(on, entry, shape)? else {
+        let Some((label, body)) = shape_block(on, shape)? else {
             continue;
         };
         out.push(comment(&label));
@@ -289,11 +237,7 @@ fn placeholder_label(shape: &Shape<'_>) -> Option<String> {
 }
 
 /// A shape's comment label and lines, `None` for a shape the outline leaves out.
-fn shape_block(
-    on: &On<'_>,
-    entry: &SlideEntry,
-    shape: &Shape<'_>,
-) -> Result<Option<(String, Vec<String>)>, OutlineError> {
+fn shape_block(on: &On<'_>, shape: &Shape<'_>) -> Result<Option<(String, Vec<String>)>, ReadError> {
     let mut words = vec![id(on, shape)];
     let placeholder = placeholder_label(shape);
     match shape.kind() {
@@ -303,7 +247,7 @@ fn shape_block(
                     on.deck.package(),
                     on.part,
                     body,
-                    &style_chain(on, entry, shape),
+                    &kinds(on.resolver.as_ref(), &shape.path),
                 )),
                 None => Vec::new(),
             };
@@ -335,7 +279,7 @@ fn shape_block(
             }
             if let Some(chart) = data.and_then(|d| child(d, "chart")) {
                 words.push("chart".into());
-                let summary = chart_summary(on, chart)?.ok_or_else(|| OutlineError::MissingChart(id(on, shape)))?;
+                let summary = chart_summary(on, chart)?.ok_or_else(|| ReadError::MissingChart(id(on, shape)))?;
                 return Ok(Some((words.join(" "), vec![summary])));
             }
             if let Some(ids) = data.and_then(|d| child(d, "relIds")) {
@@ -349,7 +293,7 @@ fn shape_block(
 }
 
 /// The internal part relationship `id` of `part` targets.
-fn related(package: &Package, part: &str, id: Option<&str>) -> Option<String> {
+pub(crate) fn related(package: &Package, part: &str, id: Option<&str>) -> Option<String> {
     let id = id?;
     let rels = package.relationships(part).ok()?;
     let rel = rels.get(id)?;
@@ -362,6 +306,12 @@ fn blip<'t>(shape: &Shape<'t>) -> Option<&'t Element> {
 
 /// Whether a picture shows an SVG whose part is there.
 fn vector(on: &On<'_>, shape: &Shape<'_>) -> bool {
+    shows_svg(on.deck, on.part, shape)
+}
+
+/// Whether a picture of `part` shows an SVG whose part is there: an `asvg:svgBlip` in its
+/// blip's extension, in the namespace PowerPoint reads.
+pub(crate) fn shows_svg(deck: &Deck, part: &str, shape: &Shape<'_>) -> bool {
     let Some(blip) = blip(shape) else {
         return false;
     };
@@ -370,8 +320,8 @@ fn vector(on: &On<'_>, shape: &Shape<'_>) -> bool {
         .flat_map(elements)
         .filter(|e| attr(e, "uri") == Some(SVG_BLIP_URI))
         .find_map(|e| e.child_elements().find(|c| c.name().is(Some(ASVG), "svgBlip")));
-    svg.and_then(|s| related(on.deck.package(), on.part, s.attribute(Some(REL), "embed")))
-        .is_some_and(|part| on.deck.package().has_part(&part))
+    svg.and_then(|s| related(deck.package(), part, s.attribute(Some(REL), "embed")))
+        .is_some_and(|found| deck.package().has_part(&found))
 }
 
 /// `![alt](source)`.
@@ -562,12 +512,13 @@ fn paragraph_items(on: &On<'_>, element: &Element) -> Vec<Vec<Inline>> {
         .unwrap_or_default()
 }
 
-/// Each `a:p` of `body`: its list kind through `chain` (list styles, nearest first), level
-/// and inline items.
-fn paragraphs(package: &Package, part: &str, body: &Element, chain: &[Option<&Element>]) -> Vec<Paragraph> {
+/// Each `a:p` of `body`: its list kind (`kinds`, the resolver's, in order; plain past
+/// them), level and inline items.
+fn paragraphs(package: &Package, part: &str, body: &Element, kinds: &[(ListKind, i64)]) -> Vec<Paragraph> {
     let rels = package.relationships(part).ok();
     children(body, "p")
-        .map(|paragraph| {
+        .enumerate()
+        .map(|(at, paragraph)| {
             let properties = child(paragraph, "pPr");
             let level = properties
                 .and_then(|p| attr(p, "lvl"))
@@ -577,7 +528,7 @@ fn paragraphs(package: &Package, part: &str, body: &Element, chain: &[Option<&El
                 .clamp(0, 8);
             #[allow(clippy::cast_sign_loss, clippy::cast_possible_truncation, reason = "clamped to 0-8")]
             let level = level as usize;
-            let (kind, start) = bullet(properties, level, chain);
+            let (kind, start) = kinds.get(at).copied().unwrap_or((ListKind::Plain, 1));
             let mut inline = Vec::new();
             for node in elements(paragraph) {
                 match local(node) {
@@ -603,26 +554,21 @@ fn paragraphs(package: &Package, part: &str, body: &Element, chain: &[Option<&El
         .collect()
 }
 
-fn bullet(properties: Option<&Element>, level: usize, chain: &[Option<&Element>]) -> (ListKind, i64) {
-    let name = format!("lvl{}pPr", level + 1);
-    let sources = std::iter::once(properties).chain(chain.iter().map(|style| style.and_then(|s| child(s, &name))));
-    for source in sources.flatten() {
-        for node in elements(source) {
-            match local(node) {
-                "buNone" => return (ListKind::Plain, 1),
-                "buChar" | "buBlip" => return (ListKind::Bullet, 1),
-                "buAutoNum" => {
-                    let start = attr(node, "startAt")
-                        .filter(|s| !s.is_empty())
-                        .and_then(py_int)
-                        .unwrap_or(1);
-                    return (ListKind::Number, start);
-                }
-                _ => {}
-            }
-        }
-    }
-    (ListKind::Plain, 1)
+/// Each paragraph's list kind and first number, as the resolver resolves the shape at `path`
+/// on its sheet: a bullet character or picture is a bullet, an automatic number a number.
+fn kinds(resolver: Option<&SheetContext<'_>>, path: &[usize]) -> Vec<(ListKind, i64)> {
+    let Some(Kind::Shape(look)) = resolver.and_then(|r| r.shape(path)).map(|e| e.kind) else {
+        return Vec::new();
+    };
+    look.text
+        .iter()
+        .flat_map(|body| &body.paragraphs)
+        .map(|p| match (&p.properties.bullet, &p.picture_bullet) {
+            (_, Some(_)) | (Some(Bullet::Char(_) | Bullet::Picture { .. }), _) => (ListKind::Bullet, 1),
+            (Some(Bullet::AutoNumber { start, .. }), _) => (ListKind::Number, *start),
+            (Some(Bullet::None) | None, None) => (ListKind::Plain, 1),
+        })
+        .collect()
 }
 
 fn run_marks(properties: Option<&Element>, rels: Option<&ooxml_opc::Relationships>) -> (Marks, Option<String>) {
@@ -671,15 +617,6 @@ fn has_scheme(target: &str) -> bool {
     false
 }
 
-/// The master placeholder kind a placeholder type inherits from.
-fn master_kind(kind: Option<&str>) -> &str {
-    match kind {
-        Some("title" | "ctrTitle") => "title",
-        Some(k @ ("dt" | "ftr" | "sldNum" | "hdr")) => k,
-        _ => "body",
-    }
-}
-
 /// A shape's `p:ph`, under its non-visual properties.
 fn ph_of(shape: &Element) -> Option<&Element> {
     let holder = match local(shape) {
@@ -698,111 +635,30 @@ fn shape_tree(root: &Element) -> Option<&Element> {
     child(root, "cSld").and_then(|c| child(c, "spTree"))
 }
 
-fn list_style(shape: &Element) -> Option<&Element> {
-    child(shape, "txBody").and_then(|b| child(b, "lstStyle"))
-}
-
-/// The layout shape a slide placeholder inherits from: by idx when one only matches, else
-/// by type when one only matches.
-fn layout_placeholder<'a>(layout: &'a Element, kind: Option<&str>, idx: Option<i64>) -> Option<&'a Element> {
-    let mut by_idx = Vec::new();
-    let mut by_type = Vec::new();
-    for shape in shape_tree(layout).into_iter().flat_map(elements) {
-        if !matches!(local(shape), "sp" | "pic" | "cxnSp" | "grpSp" | "graphicFrame") {
-            continue;
-        }
-        let Some(ph) = ph_of(shape) else {
-            continue;
-        };
-        if attr(ph, "idx").and_then(py_int).unwrap_or(0) == idx.unwrap_or(0) {
-            by_idx.push(shape);
-        }
-        if kind.is_some() && attr(ph, "type") == kind {
-            by_type.push(shape);
-        }
-    }
-    match (by_idx.as_slice(), by_type.as_slice()) {
-        ([one], _) | (_, [one]) => Some(one),
-        _ => None,
-    }
-}
-
-/// The list styles a slide shape's paragraphs inherit from, nearest first (0.1's
-/// `style_chain`).
-fn style_chain<'a>(on: &On<'a>, entry: &SlideEntry, shape: &Shape<'a>) -> Vec<Option<&'a Element>> {
-    let mut chain = vec![list_style(shape.element)];
-    let layout = on.parts.root(entry.layout.as_deref());
-    let master = layout.and(on.parts.root(entry.master.as_deref()));
-    let mut style = None;
-    if let Some(ph) = shape.placeholder {
-        let wanted = attr(ph, "type");
-        let idx = attr(ph, "idx").and_then(py_int);
-        let found = layout.and_then(|l| layout_placeholder(l, wanted, idx));
-        let kind = match found {
-            Some(layout_shape) => {
-                chain.push(list_style(layout_shape));
-                ph_of(layout_shape).and_then(|ph| attr(ph, "type"))
-            }
-            None => wanted,
-        };
-        let inherits = master_kind(kind);
-        let candidate = master
-            .and_then(shape_tree)
-            .into_iter()
-            .flat_map(elements)
-            .find(|c| first_descendant(c, "ph").is_some_and(|ph| master_kind(attr(ph, "type")) == inherits));
-        if let Some(candidate) = candidate {
-            chain.push(list_style(candidate));
-        }
-        style = Some(if kind.is_some_and(|k| TITLE_TYPES.contains(&k)) {
-            "titleStyle"
-        } else if BODY_TYPES.contains(&kind.unwrap_or("obj")) {
-            "bodyStyle"
-        } else {
-            "otherStyle"
-        });
-    }
-    if let (Some(master), Some(style)) = (master, style) {
-        chain.push(child(master, "txStyles").and_then(|t| child(t, style)));
-    }
-    if let Some(presentation) = on.parts.root(Some(&on.parts.presentation)) {
-        chain.push(child(presentation, "defaultTextStyle"));
-    }
-    chain
-}
-
 /// The slide's speaker notes as Markdown lines: its notes page's body placeholder, through
 /// its own list style, the notes master's body placeholder's and the notes style.
-fn notes_block(deck: &Deck, parts: &Parts, entry: &SlideEntry) -> Result<Vec<String>, SlidesError> {
+fn notes_block(deck: &Deck, entry: &SlideEntry) -> Result<Vec<String>, SlidesError> {
     let Some(part) = entry.notes.as_deref() else {
         return Ok(Vec::new());
     };
-    let Some(tree) = deck.package().tree(part)? else {
+    let sheet = Sheet::of(deck, part)?;
+    let shapes = sheet.shapes();
+    let Some(body_shape) = shapes
+        .iter()
+        .find(|s| s.top && s.kind() == "sp" && s.placeholder_type() == Some("body"))
+    else {
         return Ok(Vec::new());
     };
-    let body_shape = shape_tree(tree.root())
-        .into_iter()
-        .flat_map(elements)
-        .filter(|s| local(s) == "sp")
-        .find(|s| ph_of(s).and_then(|ph| attr(ph, "type")) == Some("body"));
-    let Some(body_shape) = body_shape else {
+    let Some(body) = child(body_shape.element, "txBody") else {
         return Ok(Vec::new());
     };
-    let Some(body) = child(body_shape, "txBody") else {
-        return Ok(Vec::new());
-    };
-    let mut chain = vec![list_style(body_shape)];
-    if let Some(master) = parts.root(parts.notes_master.as_deref()) {
-        let placeholder = shape_tree(master)
-            .into_iter()
-            .flat_map(elements)
-            .find(|s| first_descendant(s, "ph").is_some_and(|ph| attr(ph, "type").unwrap_or("obj") == "body"));
-        if let Some(placeholder) = placeholder {
-            chain.push(list_style(placeholder));
-        }
-        chain.push(child(master, "notesStyle"));
-    }
-    Ok(text_block(&paragraphs(deck.package(), part, body, &chain)))
+    let resolver = SheetContext::new(deck, part)?;
+    Ok(text_block(&paragraphs(
+        deck.package(),
+        part,
+        body,
+        &kinds(resolver.as_ref(), &body_shape.path),
+    )))
 }
 
 /// One piece of a deck's text, raw (0.1's `TextBlock`): paragraphs joined by `\n`, a line

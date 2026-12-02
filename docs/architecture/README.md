@@ -299,6 +299,7 @@ That is about 5k lines, down from about 19k, because the reply wording moves to 
 - A `PartVersion` is either `Raw(stored entry)` or `Tree(green root)`. A raw part is untouched: it is never parsed unless read, and it is written by raw copy, compressed bytes included.
 - Relationships and content types are typed and persistent.
 - Directory entries (names ending in `/`) are not parts: they are kept and copied raw, where `ooxml_edit` leaves them out of a save. Two entries that name one part are refused. A raw copy keeps an entry's local record byte for byte, so an unchanged package saves as it was read when its entries lie end to end (bytes between entries, which no Office writer leaves, are not kept).
+- **The save guarantee:** a save keeps every part that no edit changed byte for byte (its stored bytes and its entry's metadata) and in the order read, and two saves with no edit between them are byte-identical; so after an edit only the changed parts differ from the file the application has (ooxml-session-word's `save_contract` test holds every Word fixture to it).
 
 **The write contract (ADR-004).**
 - A touched part is written exactly as `ooxml_edit.xml.serialize` writes it today, i.e. libxml2's xmlsave:
@@ -692,7 +693,7 @@ All are under 0.1 % of the edit budgets.
   `SourceMerge::unanswered`), `HostSession::hold` and `held_moved`, the `held` and `format_tools` settings, and the
   facade's routing of calls to a Python host (`hosted_values`, `HostedSession`'s Python entries). A toolbox holding a
   format held in Python beside a hosted one is refused.
-- A source a format refuses as not supported (a workbook's defined name or region, until E2: decision 16) refuses the call that names it --
+- A source a format refuses as not supported (a workbook's defined name or region, until E2: decision 17) refuses the call that names it --
   its rows, a reference to one of its values, a check of numbers that would read its tables; a call of a format's
   tool that names no document is the format's to answer (`Format::without_document`: a workbook tool reading a
   dataset alone is refused as not supported).
@@ -1098,15 +1099,6 @@ The user's answers to §14's questions (2026-11-16):
     data, painted as before until R3); auto-numbers take PowerPoint's 19 measured schemes and its sequences
     (`autonum-schemes-2026-12-02`; Word keeps 0.3.10's numbering, unmeasured in Word). A scene golden that
     follows PowerPoint is drawn as `frozen/pptx2svg/scene-known.json` names, 0.3.10's kept frozen.
-16. **A workbook source serves only saved values Excel keeps (2026-12-02).** Values are never recalculated here.
-    Measured through the Excel oracle (`crates/ooxml-oracle/excel/observations/saved-values-excel.json`), Excel
-    keeps a formula's saved value on open unless the workbook asks for a full calculation, calculates manually, or
-    was not last saved by a current Excel (it then recalculates on open: `StaleReason::RecalculatedOnOpen`). A
-    source reading any formula value that is stale, or that has no saved value, is refused (`refused`, details
-    `code: stale_saved_values` with the reason, the first cells and the count) with the way out "open and save the
-    workbook in Excel, then try again" (`stale-saved-values-refused-2026-12-02`; xlsx-agent 0.1 served them as
-    `cached_unverified`). A defined name, a sheet-scoped name or a detected region is refused as not supported
-    until E2 (`workbook-regions-wait-for-e2-2026-12-02`).
 16. **PowerPoint's font lookup order is data next to Word's (2026-12-02).** `ooxml_fonts::lookup` holds both
     as lists of sources (`WORD_LOOKUP`, which `WordFonts` walks; `POWERPOINT_LOOKUP`: a deck's embedded faces,
     the caller's folders, the host's, the recorded Symbol and Wingdings advances). A family the host has
@@ -1115,3 +1107,12 @@ The user's answers to §14's questions (2026-11-16):
     `font-embedded-vs-installed.json`). EOT and MicroType Express decoding and the measure tables built from a
     face at run time are in `ooxml-fonts` (`eot`, `mtx`, `measured`), each byte read bounds-checked, with a fuzz
     target each; the render measure only takes the tables the order gives.
+17. **A workbook source serves only saved values Excel keeps (2026-12-02).** Values are never recalculated here.
+    Measured through the Excel oracle (`crates/ooxml-oracle/excel/observations/saved-values-excel.json`), Excel
+    keeps a formula's saved value on open unless the workbook asks for a full calculation, calculates manually, or
+    was not last saved by a current Excel (it then recalculates on open: `StaleReason::RecalculatedOnOpen`). A
+    source reading any formula value that is stale, or that has no saved value, is refused (`refused`, details
+    `code: stale_saved_values` with the reason, the first cells and the count) with the way out "open and save the
+    workbook in Excel, then try again" (`stale-saved-values-refused-2026-12-02`; xlsx-agent 0.1 served them as
+    `cached_unverified`). A defined name, a sheet-scoped name or a detected region is refused as not supported
+    until E2 (`workbook-regions-wait-for-e2-2026-12-02`).

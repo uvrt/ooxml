@@ -347,7 +347,7 @@
    "expect": {
     "ok": true,
     "summary": "Checked validate, reflow, fields",
-    "data_sha": "2eefb31ffbd0ea61",
+    "data_sha": "08b9c9680c971cc3",
     "data_keys": [
      "fields",
      "fields.counts",
@@ -361,11 +361,12 @@
      "validate.fixed",
      "validate.new",
      "validate.problems",
+     "validate.warnings",
      "validation",
      "validation.baseline",
      "validation.new"
     ],
-    "data_sha_core": "23ba4d8504c4cba4"
+    "data_sha_core": "f23b42e9e85efc04"
    }
   },
   {

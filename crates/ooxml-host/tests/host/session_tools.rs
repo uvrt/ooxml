@@ -7,7 +7,7 @@
 #![allow(clippy::unwrap_used, clippy::indexing_slicing)]
 
 use crate::toy::{call, empty_session, package, package_with};
-use ooxml_host::{HostSettings, OpenRefused, Opening};
+use ooxml_host::{CallAs, HostSettings, OpenRefused, Opening};
 use ooxml_session::{DocId, DocKind};
 use serde_json::{json, Value};
 use std::sync::Arc;
@@ -240,6 +240,29 @@ fn new_document_runs_the_kinds_format_and_its_refusals() {
         "new_document cannot make a docx document here: no library for it is loaded"
     );
     assert_eq!(none["error"]["valid_options"], json!(["pptx", "xlsx"]));
+}
+
+#[test]
+fn a_sessions_fixed_time_dates_its_writes_and_a_calls_own_date_comes_first() {
+    let config = ooxml_session::SessionConfig {
+        fixed_time: Some(ooxml_base::context::Timestamp {
+            seconds: 1_800_000_000,
+            nanos: 0,
+        }),
+        ..ooxml_session::SessionConfig::default()
+    };
+    let s = crate::toy::empty_session_of(HostSettings::default(), config);
+    call(&s, "new_document", json!({"kind": "pptx", "title": "Plan"}));
+    let read = call(&s, "toy_read", json!({"doc": "d1", "target": "title"}));
+    assert_eq!(read["data"], "<t>Plan at 2027-01-15T08:00:00Z</t>", "{read}");
+    let how = CallAs {
+        date: Some("2030-06-01T12:00:00Z".to_owned()),
+        ..CallAs::default()
+    };
+    s.call("new_document", json!({"kind": "pptx", "title": "Own"}), &how)
+        .unwrap();
+    let read = call(&s, "toy_read", json!({"doc": "d2", "target": "title"}));
+    assert_eq!(read["data"], "<t>Own at 2030-06-01T12:00:00Z</t>", "{read}");
 }
 
 #[test]

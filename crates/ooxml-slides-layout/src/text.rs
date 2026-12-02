@@ -21,7 +21,7 @@ use ooxml_colour::{ColourContext, SourceColour};
 use ooxml_drawingml::drawable::{self, Colour, Hyperlink};
 use ooxml_drawingml::read::theme::FontScheme;
 use ooxml_drawingml::text::{
-    Autofit, BodyProperties, Bullet, ListStyle, ParagraphProperties, RunProperties, Spacing, TextBody,
+    Autofit, BodyProperties, Bullet, ListStyle, ParagraphProperties, RunProperties, Spacing, TextBody, TextFill,
 };
 use ooxml_slides::model::TextStyles;
 
@@ -218,6 +218,10 @@ pub struct RunSources {
     pub highlight: Option<Source>,
     /// The text outline.
     pub outline: Option<Source>,
+    /// A fill that is not one colour, stated nearer than any colour: the run is drawn with it,
+    /// not with one colour (measured: `text-fill-non-solid-2026-12-02`). The drawn colour
+    /// stays the nearest stated one, as painting draws it until the painter reads such fills.
+    pub other_fill: Option<(TextFill, Source)>,
 }
 
 /// A text body resolved.
@@ -435,6 +439,9 @@ fn run(
         let Some(p) = props else {
             continue;
         };
+        if from.colour.is_none() && from.other_fill.is_none() && p.colour.is_none() {
+            from.other_fill = p.other_fill.map(|fill| (fill, source));
+        }
         macro_rules! under {
             ($($f:ident),*) => {$(if from.$f.is_none() && p.$f.is_some() {
                 m.$f = p.$f.clone();

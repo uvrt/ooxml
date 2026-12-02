@@ -14,6 +14,7 @@ use crate::layout::PyWordPages;
 use crate::locale::locale_of;
 use crate::pages::PyPageSetup;
 use crate::version::PyVersion;
+use ooxml_base::context::Timestamp;
 use ooxml_host::{CallAs, Host, HostSession, HostSettings, HostTools, Opening};
 use ooxml_session::numbers::NumberRules;
 use ooxml_session::{DocId, DocKind, Format, PackageFormat, SessionConfig};
@@ -239,9 +240,17 @@ impl PyHost {
 
     /// A new session: each document keeps `history_depth` undo steps; `locale` (ooxml-common's
     /// `Locale` or a BCP 47 tag) is the one its documents are read under unless a call names
-    /// its own; `None`: each document's own language.
-    #[pyo3(signature = (*, locale = None, history_depth = 50))]
-    fn session(&self, locale: Option<&Bound<'_, PyAny>>, history_depth: usize) -> PyResult<PyHostSession> {
+    /// its own -- its language and number separators those of every document it makes --;
+    /// `None`: each document's own language. `fixed_time` (whole seconds since 1970-01-01
+    /// UTC) is the moment every write of the session is dated by, whatever the format;
+    /// `None`: the system's time.
+    #[pyo3(signature = (*, locale = None, history_depth = 50, fixed_time = None))]
+    fn session(
+        &self,
+        locale: Option<&Bound<'_, PyAny>>,
+        history_depth: usize,
+        fixed_time: Option<i64>,
+    ) -> PyResult<PyHostSession> {
         let locale = locale.map(locale_of).transpose()?;
         let tag = locale.as_ref().map(ooxml_base::Locale::from).unwrap_or_default();
         let stop = Arc::new(SessionStop::default());
@@ -251,6 +260,7 @@ impl PyHost {
                 ..StoreConfig::default()
             },
             locale,
+            fixed_time: fixed_time.map(|seconds| Timestamp { seconds, nanos: 0 }),
         };
         let inner = self.inner.session(config, context(Arc::clone(&stop), tag));
         Ok(PyHostSession {

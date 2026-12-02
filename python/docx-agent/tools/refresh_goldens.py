@@ -81,7 +81,12 @@ def refresh(path: Path, new_keys: list[str]) -> tuple[dict, list[str], int]:
             if old.get(field) != got.get(field):
                 problems.append(f"{where}: {field} was {old.get(field)!r}, is {got.get(field)!r}")
         if old.get("data_sha") != got.get("data_sha"):
-            if old.get("data_sha") is None or goldens_replay.digest(without(data[index], new_keys)) != old["data_sha"]:
+            # as goldens_replay.normalise digests it: no timing, no encoding fields
+            now = data[index]
+            if isinstance(now, dict):
+                now = {key: value for key, value in now.items() if key != "timing"}
+            now = goldens_replay.without_encoding(call["tool"], without(now, new_keys))
+            if old.get("data_sha") is None or goldens_replay.digest(now) != old["data_sha"]:
                 problems.append(f"{where}: data changed beyond --new-keys {new_keys} "
                                 f"(data_sha {old.get('data_sha')} -> {got.get('data_sha')})")
         if got != old:

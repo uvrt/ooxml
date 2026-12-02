@@ -1,0 +1,26 @@
+{
+ "decision": "shifted-zip-refused-2026-12-02",
+ "date": "2026-12-02",
+ "powerpoint": "16.106",
+ "shift": "one byte inserted at the central directory's offset 33926",
+ "runs": [
+  {
+   "deck": "sample",
+   "opened": true,
+   "outcome": "done",
+   "detail": "",
+   "seconds": 12.1
+  },
+  {
+   "deck": "sample-shifted",
+   "opened": false,
+   "outcome": "error",
+   "detail": "509:547: execution error: no presentation matched /Users/evertkoks/ppt-oracle-shifted-zip-sample-shifted-6f6224658198b2ca-in.pptx (-2700)",
+   "seconds": 70.8
+  }
+ ],
+ "dialog": "PowerPoint heeft in <deck> een probleem met de inhoud aangetroffen. PowerPoint kan proberen om de presentatie te repareren. Klik op Repareren als u de bron van deze presentatie vertrouwt. [Annuleren] [Herstellen]",
+ "earlier_runs": "the same day the shifted deck blocked the save for 90 s twice (the prompt up, captured once, then cancelled by the driver); a later run's open returned after about 70 s with no presentation open. Either way it is not opened.",
+ "fuzz_decks": "custom-geometry.pptx blocks the same way; rezipped well-formed it still blocks (its content needs repair too, apart from the shift)",
+ "verdict": "PowerPoint does not open the shifted zip silently: it offers a repair. Deck::read's refusal stands."
+}

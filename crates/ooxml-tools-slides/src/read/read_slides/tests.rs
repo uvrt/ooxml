@@ -27,6 +27,7 @@ fn read(arguments: Value) -> Value {
         baseline: &[],
         language: "en-US",
         limits: &limits,
+        date: "2026-01-05T09:00:00Z",
     };
     let (args, _) = ReadSlides::accept(arguments, Some("pptx")).unwrap();
     match read_slides(&args, &call, &Never) {
@@ -82,4 +83,32 @@ fn outline_reads_slides_only_and_the_forms_not_served_are_refused() {
         .as_str()
         .unwrap()
         .starts_with("<!-- s:256 layout: Authoring Contract Layout -->\n#\n"));
+}
+
+/// `geometry`: an entry per shape as 0.1's `_shape_json`, the sheet named in each.
+#[test]
+fn geometry_lists_each_shape_with_its_place_frame_and_look() {
+    let reply = read(json!({"doc": "d1", "detail": "geometry", "slides": [1]}));
+    assert_eq!(reply["summary"], "Geometry of slide(s) 1: 6 shape(s)");
+    let entries = reply["data"].as_array().unwrap();
+    let title = &entries[0];
+    assert_eq!(title["slide"], "s:256");
+    assert_eq!(
+        (title["id"].as_str(), title["kind"].as_str(), title["z"].as_i64()),
+        (Some("256.1"), Some("shape"), Some(0))
+    );
+    assert_eq!(title["box"], json!({"x": 35.43, "y": 43.31, "w": 393.7, "h": 43.31}));
+    assert_eq!(title["fill"], json!({"kind": "none"}));
+    assert_eq!(title["line"], json!({"visible": false}));
+    assert_eq!(
+        title["frame"],
+        json!({"insets": [9.45, 6.3, 9.45, 6.3], "anchor": "top", "autofit": "none", "wrap": true})
+    );
+    assert_eq!(
+        (title["text_color"].as_str(), title["color_source"].as_str()),
+        (Some("#000000"), Some("default"))
+    );
+    // a solid fill as written and as drawn
+    assert_eq!(entries[1]["fill"], json!({"color": "#2563EB", "hex": "#2563EB"}));
+    assert_eq!(entries[1]["z"], 1);
 }

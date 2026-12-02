@@ -770,6 +770,7 @@ impl Replayer {
         let config = SessionConfig {
             store: StoreConfig::default(),
             locale,
+            fixed_time: None,
         };
         Ok(host.session(config, context))
     }

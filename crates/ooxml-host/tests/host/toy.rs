@@ -806,15 +806,21 @@ pub fn session_with(settings: HostSettings) -> HostSession {
 /// A host of the toy format (and of workbooks kept as packages, which keep no state) with
 /// `settings`, its session tools the host's, and a session of it with nothing open.
 pub fn empty_session(settings: HostSettings) -> HostSession {
-    let formats: Vec<Arc<dyn Format>> = vec![Arc::new(ToyFormat), Arc::new(PackageFormat(DocKind::Xlsx))];
-    let host = Arc::new(Host::new(formats, settings, Arc::new(HostTools)));
-    host.session(
+    empty_session_of(
+        settings,
         SessionConfig {
             store: StoreConfig::default(),
             locale: None,
+            fixed_time: None,
         },
-        context(),
     )
+}
+
+/// [`empty_session`], the session made with `config`.
+pub fn empty_session_of(settings: HostSettings, config: SessionConfig) -> HostSession {
+    let formats: Vec<Arc<dyn Format>> = vec![Arc::new(ToyFormat), Arc::new(PackageFormat(DocKind::Xlsx))];
+    let host = Arc::new(Host::new(formats, settings, Arc::new(HostTools)));
+    host.session(config, context())
 }
 
 /// Workbooks whose sources wait for their port (as a workbook's defined names do until E2): packages with no
@@ -909,6 +915,7 @@ pub fn session_with_a_waiting_workbook() -> HostSession {
         SessionConfig {
             store: StoreConfig::default(),
             locale: None,
+            fixed_time: None,
         },
         context(),
     );
