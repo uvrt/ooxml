@@ -18,6 +18,7 @@ use ooxml_session::blobs::check_package;
 use ooxml_session::elsewhere::{ElsewhereFormat, HeldElsewhere};
 use ooxml_session::outputs::Output;
 use ooxml_session::{CallContext, DocId, DocKind, Format, SessionError};
+use ooxml_tools::ToolError;
 use serde_json::{Map, Value};
 use std::sync::Arc;
 
@@ -64,7 +65,7 @@ pub struct Opening<'a> {
 }
 
 /// Why a document was not opened.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[derive(Debug, Clone, PartialEq, thiserror::Error)]
 pub enum OpenRefused {
     /// The application's argument: an id that is no id or is in use, a kind no format
     /// opens, a state refused.
@@ -76,6 +77,9 @@ pub enum OpenRefused {
     /// Bytes no format opens: none takes them, or the one that does cannot read them.
     #[error("{0}")]
     Unreadable(String),
+    /// The format refused with a tool's error (an open not supported yet).
+    #[error("{}", .0.message())]
+    Tool(ToolError),
     /// The state given beside the bytes refused: a format that keeps none, or a state that
     /// is not these bytes' (the format's words say what to pass instead).
     #[error("{0}")]
@@ -127,6 +131,7 @@ impl HostSession {
                 )),
                 SessionError::StateRefused { reason: Some(why), .. } => OpenRefused::State(why),
                 SessionError::IdTaken(id) => self.taken(&id),
+                SessionError::Refused(error) => OpenRefused::Tool(error),
                 other => OpenRefused::Unreadable(other.to_string()),
             })?;
         let mut stores = self.stores();
@@ -375,7 +380,8 @@ impl HostSession {
     }
 
     /// The format of `bytes` named `name`: `kind`'s where it is given, else the first that
-    /// takes them.
+    /// takes them, in the formats' order -- unless one before it refuses them first
+    /// ([`Format::refused`]).
     fn format_for(&self, bytes: &[u8], name: &str, kind: Option<DocKind>) -> Result<&Arc<dyn Format>, OpenRefused> {
         let formats = &self.host.formats;
         let mut kinds: Vec<&str> = formats.iter().map(|f| f.kind().as_str()).collect();
@@ -390,14 +396,22 @@ impl HostSession {
                 ))
             });
         }
-        formats.iter().find(|f| f.detect(bytes, name)).ok_or_else(|| {
-            let listed = if kinds.is_empty() {
-                "none registered".to_owned()
-            } else {
-                kinds.join(", ")
-            };
-            OpenRefused::Unreadable(format!("{name} is not a document of any registered format ({listed})"))
-        })
+        for format in formats {
+            if let Some(words) = format.refused(bytes, name) {
+                return Err(OpenRefused::Unreadable(words));
+            }
+            if format.detect(bytes, name) {
+                return Ok(format);
+            }
+        }
+        let listed = if kinds.is_empty() {
+            "none registered".to_owned()
+        } else {
+            kinds.join(", ")
+        };
+        Err(OpenRefused::Unreadable(format!(
+            "{name} is not a document of any registered format ({listed})"
+        )))
     }
 
     /// Refuse `id` where a document has it, saying which and how to free it.

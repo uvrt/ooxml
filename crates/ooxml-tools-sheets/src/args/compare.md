@@ -1,0 +1,1 @@
+Compare two open workbooks, a (older) and b (newer): sheets by id, tables by name, rows by key (added, removed), cells by type and value (old and new, by key; number vs text is a type change), columns added, removed, renamed. A key two rows share is reported, never paired. First: changes per column (numbers, dates: up, down, largest); totals; paged.

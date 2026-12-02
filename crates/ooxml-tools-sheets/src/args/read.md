@@ -1,0 +1,1 @@
+Cells by address, typed, row by row, each with its address; paged. Options add number formats, formula text (f), comments, hyperlinks, merged areas. cut says what a page left out; pass next_cursor back for more.

@@ -1,0 +1,1 @@
+A workbook's sheets, one action a call: add (name, position), rename (sheet, name: every reference rewritten), clear (Clear All: references to it stay; regenerate a sheet this way), delete (refused while anything refers to it, listing what; force: #REF!), hide, unhide.

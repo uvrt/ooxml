@@ -1,0 +1,5251 @@
+[
+ {
+  "declarations": null,
+  "ok": []
+ },
+ {
+  "declarations": [],
+  "ok": []
+ },
+ {
+  "declarations": {},
+  "ok": []
+ },
+ {
+  "declarations": {
+   "tables": []
+  },
+  "ok": []
+ },
+ {
+  "declarations": {
+   "name": "checks",
+   "sheets": "Area *"
+  },
+  "ok": [
+   {
+    "table": "tables[0]",
+    "name": "checks",
+    "sheets": [
+     "Area *"
+    ],
+    "type": "rows",
+    "header_row": 1,
+    "first_row": null,
+    "last_row": null,
+    "columns": null,
+    "key": null,
+    "description": null,
+    "optional": false,
+    "header_match": [],
+    "header_within": null,
+    "capacity": null,
+    "fields": []
+   }
+  ]
+ },
+ {
+  "declarations": [
+   {
+    "name": "checks",
+    "sheets": "Area *"
+   }
+  ],
+  "ok": [
+   {
+    "table": "tables[0]",
+    "name": "checks",
+    "sheets": [
+     "Area *"
+    ],
+    "type": "rows",
+    "header_row": 1,
+    "first_row": null,
+    "last_row": null,
+    "columns": null,
+    "key": null,
+    "description": null,
+    "optional": false,
+    "header_match": [],
+    "header_within": null,
+    "capacity": null,
+    "fields": []
+   }
+  ]
+ },
+ {
+  "declarations": {
+   "tables": [
+    {
+     "name": "checks",
+     "sheets": "Area *"
+    }
+   ]
+  },
+  "ok": [
+   {
+    "table": "tables[0]",
+    "name": "checks",
+    "sheets": [
+     "Area *"
+    ],
+    "type": "rows",
+    "header_row": 1,
+    "first_row": null,
+    "last_row": null,
+    "columns": null,
+    "key": null,
+    "description": null,
+    "optional": false,
+    "header_match": [],
+    "header_within": null,
+    "capacity": null,
+    "fields": []
+   }
+  ]
+ },
+ {
+  "declarations": {
+   "tables": [
+    {
+     "name": "checks",
+     "sheets": "Area *"
+    }
+   ],
+   "extra": 1,
+   "aaa": 2
+  },
+  "error": {
+   "code": "bad_declaration",
+   "path": "aaa",
+   "message": "declaration aaa: unknown key; the declarations are {\"tables\": [...]}",
+   "valid_options": [
+    "tables"
+   ]
+  }
+ },
+ {
+  "declarations": {
+   "tables": "x"
+  },
+  "error": {
+   "code": "bad_declaration",
+   "path": "tables",
+   "message": "declaration tables: a list of table declarations",
+   "valid_options": []
+  }
+ },
+ {
+  "declarations": "x",
+  "error": {
+   "code": "bad_declaration",
+   "path": "tables",
+   "message": "declaration tables: a list of table declarations",
+   "valid_options": []
+  }
+ },
+ {
+  "declarations": 5,
+  "error": {
+   "code": "bad_declaration",
+   "path": "tables",
+   "message": "declaration tables: a list of table declarations",
+   "valid_options": []
+  }
+ },
+ {
+  "declarations": [
+   5
+  ],
+  "error": {
+   "code": "bad_declaration",
+   "path": "tables[0]",
+   "message": "declaration tables[0]: a table's declaration is a mapping with name, sheets and more",
+   "valid_options": [
+    "name",
+    "sheets",
+    "type",
+    "header_row",
+    "first_row",
+    "last_row",
+    "columns",
+    "key",
+    "description",
+    "fields",
+    "optional",
+    "capacity"
+   ]
+  }
+ },
+ {
+  "declarations": [
+   {
+    "name": "checks",
+    "sheets": "Area *",
+    "nam": "x"
+   }
+  ],
+  "error": {
+   "code": "bad_declaration",
+   "path": "tables[0].nam",
+   "message": "declaration tables[0].nam: unknown key",
+   "valid_options": [
+    "name"
+   ]
+  }
+ },
+ {
+  "declarations": [
+   {
+    "name": "checks",
+    "sheets": "Area *",
+    "shets": "x"
+   }
+  ],
+  "error": {
+   "code": "bad_declaration",
+   "path": "tables[0].shets",
+   "message": "declaration tables[0].shets: unknown key",
+   "valid_options": [
+    "sheets"
+   ]
+  }
+ },
+ {
+  "declarations": [
+   {
+    "sheets": "A"
+   }
+  ],
+  "error": {
+   "code": "bad_declaration",
+   "path": "tables[0].name",
+   "message": "declaration tables[0].name: is required",
+   "valid_options": []
+  }
+ },
+ {
+  "declarations": [
+   {
+    "name": "x"
+   }
+  ],
+  "error": {
+   "code": "bad_declaration",
+   "path": "tables[0].sheets",
+   "message": "declaration tables[0].sheets: is required",
+   "valid_options": []
+  }
+ },
+ {
+  "declarations": [
+   {
+    "name": "1abc",
+    "sheets": "Area *"
+   }
+  ],
+  "error": {
+   "code": "bad_name",
+   "path": "tables[0].name",
+   "message": "declaration tables[0].name: a table's name is a name as ECMA-376 defines one: a letter, _ or \\ first, then letters, digits, _ and .; not TRUE, FALSE or a cell reference",
+   "valid_options": [
+    "checks",
+    "run_info"
+   ]
+  }
+ },
+ {
+  "declarations": [
+   {
+    "name": "A1",
+    "sheets": "Area *"
+   }
+  ],
+  "error": {
+   "code": "bad_name",
+   "path": "tables[0].name",
+   "message": "declaration tables[0].name: a table's name is a name as ECMA-376 defines one: a letter, _ or \\ first, then letters, digits, _ and .; not TRUE, FALSE or a cell reference",
+   "valid_options": [
+    "checks",
+    "run_info"
+   ]
+  }
+ },
+ {
+  "declarations": [
+   {
+    "name": "TRUE",
+    "sheets": "Area *"
+   }
+  ],
+  "error": {
+   "code": "bad_name",
+   "path": "tables[0].name",
+   "message": "declaration tables[0].name: a table's name is a name as ECMA-376 defines one: a letter, _ or \\ first, then letters, digits, _ and .; not TRUE, FALSE or a cell reference",
+   "valid_options": [
+    "checks",
+    "run_info"
+   ]
+  }
+ },
+ {
+  "declarations": [
+   {
+    "name": 5,
+    "sheets": "Area *"
+   }
+  ],
+  "error": {
+   "code": "bad_name",
+   "path": "tables[0].name",
+   "message": "declaration tables[0].name: a table's name is a name as ECMA-376 defines one: a letter, _ or \\ first, then letters, digits, _ and .; not TRUE, FALSE or a cell reference",
+   "valid_options": [
+    "checks",
+    "run_info"
+   ]
+  }
+ },
+ {
+  "declarations": [
+   {
+    "name": "_x.y",
+    "sheets": "Area *"
+   }
+  ],
+  "ok": [
+   {
+    "table": "tables[0]",
+    "name": "_x.y",
+    "sheets": [
+     "Area *"
+    ],
+    "type": "rows",
+    "header_row": 1,
+    "first_row": null,
+    "last_row": null,
+    "columns": null,
+    "key": null,
+    "description": null,
+    "optional": false,
+    "header_match": [],
+    "header_within": null,
+    "capacity": null,
+    "fields": []
+   }
+  ]
+ },
+ {
+  "declarations": [
+   {
+    "name": "checks",
+    "sheets": []
+   }
+  ],
+  "error": {
+   "code": "bad_declaration",
+   "path": "tables[0].sheets",
+   "message": "declaration tables[0].sheets: a sheet name or glob (Area *), or a list of them",
+   "valid_options": []
+  }
+ },
+ {
+  "declarations": [
+   {
+    "name": "checks",
+    "sheets": [
+     ""
+    ]
+   }
+  ],
+  "error": {
+   "code": "bad_declaration",
+   "path": "tables[0].sheets",
+   "message": "declaration tables[0].sheets: a sheet name or glob (Area *), or a list of them",
+   "valid_options": []
+  }
+ },
+ {
+  "declarations": [
+   {
+    "name": "checks",
+    "sheets": [
+     "A",
+     3
+    ]
+   }
+  ],
+  "error": {
+   "code": "bad_declaration",
+   "path": "tables[0].sheets",
+   "message": "declaration tables[0].sheets: a sheet name or glob (Area *), or a list of them",
+   "valid_options": []
+  }
+ },
+ {
+  "declarations": [
+   {
+    "name": "checks",
+    "sheets": {
+     "a": 1
+    }
+   }
+  ],
+  "error": {
+   "code": "bad_declaration",
+   "path": "tables[0].sheets",
+   "message": "declaration tables[0].sheets: a sheet name or glob (Area *), or a list of them",
+   "valid_options": []
+  }
+ },
+ {
+  "declarations": [
+   {
+    "name": "checks",
+    "sheets": [
+     "A",
+     "B *"
+    ]
+   }
+  ],
+  "ok": [
+   {
+    "table": "tables[0]",
+    "name": "checks",
+    "sheets": [
+     "A",
+     "B *"
+    ],
+    "type": "rows",
+    "header_row": 1,
+    "first_row": null,
+    "last_row": null,
+    "columns": null,
+    "key": null,
+    "description": null,
+    "optional": false,
+    "header_match": [],
+    "header_within": null,
+    "capacity": null,
+    "fields": []
+   }
+  ]
+ },
+ {
+  "declarations": [
+   {
+    "name": "checks",
+    "sheets": "Area *",
+    "type": "cols"
+   }
+  ],
+  "error": {
+   "code": "bad_declaration",
+   "path": "tables[0].type",
+   "message": "declaration tables[0].type: unknown table type",
+   "valid_options": [
+    "rows",
+    "key_value"
+   ]
+  }
+ },
+ {
+  "declarations": [
+   {
+    "name": "checks",
+    "sheets": "Area *",
+    "type": null
+   }
+  ],
+  "error": {
+   "code": "bad_declaration",
+   "path": "tables[0].type",
+   "message": "declaration tables[0].type: unknown table type",
+   "valid_options": [
+    "rows",
+    "key_value"
+   ]
+  }
+ },
+ {
+  "declarations": [
+   {
+    "name": "checks",
+    "sheets": "Area *",
+    "type": "key_value"
+   }
+  ],
+  "ok": [
+   {
+    "table": "tables[0]",
+    "name": "checks",
+    "sheets": [
+     "Area *"
+    ],
+    "type": "key_value",
+    "header_row": 0,
+    "first_row": null,
+    "last_row": null,
+    "columns": null,
+    "key": null,
+    "description": null,
+    "optional": false,
+    "header_match": [],
+    "header_within": null,
+    "capacity": null,
+    "fields": []
+   }
+  ]
+ },
+ {
+  "declarations": [
+   {
+    "name": "checks",
+    "sheets": "Area *",
+    "header_row": 0
+   }
+  ],
+  "ok": [
+   {
+    "table": "tables[0]",
+    "name": "checks",
+    "sheets": [
+     "Area *"
+    ],
+    "type": "rows",
+    "header_row": 0,
+    "first_row": null,
+    "last_row": null,
+    "columns": null,
+    "key": null,
+    "description": null,
+    "optional": false,
+    "header_match": [],
+    "header_within": null,
+    "capacity": null,
+    "fields": []
+   }
+  ]
+ },
+ {
+  "declarations": [
+   {
+    "name": "checks",
+    "sheets": "Area *",
+    "header_row": -1
+   }
+  ],
+  "error": {
+   "code": "bad_rows",
+   "path": "tables[0].header_row",
+   "message": "declaration tables[0].header_row: a row number from 0",
+   "valid_options": []
+  }
+ },
+ {
+  "declarations": [
+   {
+    "name": "checks",
+    "sheets": "Area *",
+    "header_row": true
+   }
+  ],
+  "error": {
+   "code": "bad_rows",
+   "path": "tables[0].header_row",
+   "message": "declaration tables[0].header_row: a row number from 0",
+   "valid_options": []
+  }
+ },
+ {
+  "declarations": [
+   {
+    "name": "checks",
+    "sheets": "Area *",
+    "header_row": 1.0
+   }
+  ],
+  "error": {
+   "code": "bad_rows",
+   "path": "tables[0].header_row",
+   "message": "declaration tables[0].header_row: a row number from 0",
+   "valid_options": []
+  }
+ },
+ {
+  "declarations": [
+   {
+    "name": "checks",
+    "sheets": "Area *",
+    "header_row": null
+   }
+  ],
+  "ok": [
+   {
+    "table": "tables[0]",
+    "name": "checks",
+    "sheets": [
+     "Area *"
+    ],
+    "type": "rows",
+    "header_row": 1,
+    "first_row": null,
+    "last_row": null,
+    "columns": null,
+    "key": null,
+    "description": null,
+    "optional": false,
+    "header_match": [],
+    "header_within": null,
+    "capacity": null,
+    "fields": []
+   }
+  ]
+ },
+ {
+  "declarations": [
+   {
+    "name": "checks",
+    "sheets": "Area *",
+    "header_row": 1048577
+   }
+  ],
+  "error": {
+   "code": "bad_rows",
+   "path": "tables[0].header_row",
+   "message": "declaration tables[0].header_row: a row number from 0",
+   "valid_options": []
+  }
+ },
+ {
+  "declarations": [
+   {
+    "name": "checks",
+    "sheets": "Area *",
+    "type": "key_value",
+    "first_row": 2
+   }
+  ],
+  "ok": [
+   {
+    "table": "tables[0]",
+    "name": "checks",
+    "sheets": [
+     "Area *"
+    ],
+    "type": "key_value",
+    "header_row": 0,
+    "first_row": 2,
+    "last_row": null,
+    "columns": null,
+    "key": null,
+    "description": null,
+    "optional": false,
+    "header_match": [],
+    "header_within": null,
+    "capacity": null,
+    "fields": []
+   }
+  ]
+ },
+ {
+  "declarations": [
+   {
+    "name": "checks",
+    "sheets": "Area *",
+    "header_row": 3,
+    "first_row": 3
+   }
+  ],
+  "error": {
+   "code": "bad_rows",
+   "path": "tables[0].first_row",
+   "message": "declaration tables[0].first_row: the first data row is below the header row",
+   "valid_options": []
+  }
+ },
+ {
+  "declarations": [
+   {
+    "name": "checks",
+    "sheets": "Area *",
+    "header_row": 3,
+    "first_row": 4,
+    "last_row": 2
+   }
+  ],
+  "error": {
+   "code": "bad_rows",
+   "path": "tables[0].last_row",
+   "message": "declaration tables[0].last_row: the last data row is at or below the first (one above it: no data rows)",
+   "valid_options": []
+  }
+ },
+ {
+  "declarations": [
+   {
+    "name": "checks",
+    "sheets": "Area *",
+    "header_row": 3,
+    "last_row": 3
+   }
+  ],
+  "ok": [
+   {
+    "table": "tables[0]",
+    "name": "checks",
+    "sheets": [
+     "Area *"
+    ],
+    "type": "rows",
+    "header_row": 3,
+    "first_row": null,
+    "last_row": 3,
+    "columns": null,
+    "key": null,
+    "description": null,
+    "optional": false,
+    "header_match": [],
+    "header_within": null,
+    "capacity": null,
+    "fields": []
+   }
+  ]
+ },
+ {
+  "declarations": [
+   {
+    "name": "checks",
+    "sheets": "Area *",
+    "header_row": 3,
+    "last_row": 2
+   }
+  ],
+  "error": {
+   "code": "bad_rows",
+   "path": "tables[0].last_row",
+   "message": "declaration tables[0].last_row: the last data row is at or below the first (one above it: no data rows)",
+   "valid_options": []
+  }
+ },
+ {
+  "declarations": [
+   {
+    "name": "checks",
+    "sheets": "Area *",
+    "header_row": 0,
+    "first_row": 1
+   }
+  ],
+  "ok": [
+   {
+    "table": "tables[0]",
+    "name": "checks",
+    "sheets": [
+     "Area *"
+    ],
+    "type": "rows",
+    "header_row": 0,
+    "first_row": 1,
+    "last_row": null,
+    "columns": null,
+    "key": null,
+    "description": null,
+    "optional": false,
+    "header_match": [],
+    "header_within": null,
+    "capacity": null,
+    "fields": []
+   }
+  ]
+ },
+ {
+  "declarations": [
+   {
+    "name": "checks",
+    "sheets": "Area *",
+    "header_row": {
+     "match": "Ref"
+    }
+   }
+  ],
+  "ok": [
+   {
+    "table": "tables[0]",
+    "name": "checks",
+    "sheets": [
+     "Area *"
+    ],
+    "type": "rows",
+    "header_row": 1,
+    "first_row": null,
+    "last_row": null,
+    "columns": null,
+    "key": null,
+    "description": null,
+    "optional": false,
+    "header_match": [
+     "Ref"
+    ],
+    "header_within": null,
+    "capacity": null,
+    "fields": []
+   }
+  ]
+ },
+ {
+  "declarations": [
+   {
+    "name": "checks",
+    "sheets": "Area *",
+    "header_row": {
+     "match": [
+      "Ref",
+      "Item"
+     ],
+     "rows": "5:40"
+    }
+   }
+  ],
+  "ok": [
+   {
+    "table": "tables[0]",
+    "name": "checks",
+    "sheets": [
+     "Area *"
+    ],
+    "type": "rows",
+    "header_row": 1,
+    "first_row": null,
+    "last_row": null,
+    "columns": null,
+    "key": null,
+    "description": null,
+    "optional": false,
+    "header_match": [
+     "Ref",
+     "Item"
+    ],
+    "header_within": [
+     5,
+     40
+    ],
+    "capacity": null,
+    "fields": []
+   }
+  ]
+ },
+ {
+  "declarations": [
+   {
+    "name": "checks",
+    "sheets": "Area *",
+    "header_row": {
+     "match": []
+    }
+   }
+  ],
+  "error": {
+   "code": "bad_declaration",
+   "path": "tables[0].header_row.match",
+   "message": "declaration tables[0].header_row.match: 1 to 50 of the header's texts, each a cell's whole text (case and spaces aside)",
+   "valid_options": [
+    "Ref",
+    "Item"
+   ]
+  }
+ },
+ {
+  "declarations": [
+   {
+    "name": "checks",
+    "sheets": "Area *",
+    "header_row": {
+     "match": [
+      "  "
+     ]
+    }
+   }
+  ],
+  "error": {
+   "code": "bad_declaration",
+   "path": "tables[0].header_row.match",
+   "message": "declaration tables[0].header_row.match: 1 to 50 of the header's texts, each a cell's whole text (case and spaces aside)",
+   "valid_options": [
+    "Ref",
+    "Item"
+   ]
+  }
+ },
+ {
+  "declarations": [
+   {
+    "name": "checks",
+    "sheets": "Area *",
+    "header_row": {
+     "mach": [
+      "x"
+     ]
+    }
+   }
+  ],
+  "error": {
+   "code": "bad_declaration",
+   "path": "tables[0].header_row.mach",
+   "message": "declaration tables[0].header_row.mach: unknown key",
+   "valid_options": [
+    "match"
+   ]
+  }
+ },
+ {
+  "declarations": [
+   {
+    "name": "checks",
+    "sheets": "Area *",
+    "header_row": {
+     "match": "Ref",
+     "rows": "40:5"
+    }
+   }
+  ],
+  "error": {
+   "code": "bad_rows",
+   "path": "tables[0].header_row.rows",
+   "message": "declaration tables[0].header_row.rows: the rows to look in, first to last, as 5:40",
+   "valid_options": [
+    "5:40"
+   ]
+  }
+ },
+ {
+  "declarations": [
+   {
+    "name": "checks",
+    "sheets": "Area *",
+    "header_row": {
+     "match": "Ref",
+     "rows": " 5 : 40 "
+    }
+   }
+  ],
+  "ok": [
+   {
+    "table": "tables[0]",
+    "name": "checks",
+    "sheets": [
+     "Area *"
+    ],
+    "type": "rows",
+    "header_row": 1,
+    "first_row": null,
+    "last_row": null,
+    "columns": null,
+    "key": null,
+    "description": null,
+    "optional": false,
+    "header_match": [
+     "Ref"
+    ],
+    "header_within": [
+     5,
+     40
+    ],
+    "capacity": null,
+    "fields": []
+   }
+  ]
+ },
+ {
+  "declarations": [
+   {
+    "name": "checks",
+    "sheets": "Area *",
+    "header_row": {
+     "match": "Ref",
+     "rows": 5
+    }
+   }
+  ],
+  "error": {
+   "code": "bad_rows",
+   "path": "tables[0].header_row.rows",
+   "message": "declaration tables[0].header_row.rows: the rows to look in, first to last, as 5:40",
+   "valid_options": [
+    "5:40"
+   ]
+  }
+ },
+ {
+  "declarations": [
+   {
+    "name": "checks",
+    "sheets": "Area *",
+    "header_row": {
+     "match": "Ref",
+     "rows": "5-40"
+    }
+   }
+  ],
+  "error": {
+   "code": "bad_rows",
+   "path": "tables[0].header_row.rows",
+   "message": "declaration tables[0].header_row.rows: the rows to look in, first to last, as 5:40",
+   "valid_options": [
+    "5:40"
+   ]
+  }
+ },
+ {
+  "declarations": [
+   {
+    "name": "checks",
+    "sheets": "Area *",
+    "header_row": {
+     "match": "Ref"
+    },
+    "first_row": 4
+   }
+  ],
+  "error": {
+   "code": "bad_rows",
+   "path": "tables[0].first_row",
+   "message": "declaration tables[0].first_row: a header found by its text has its data rows under it, to the first blank row or the next row it matches: no first_row or last_row; give header_row.rows to look in fewer rows",
+   "valid_options": []
+  }
+ },
+ {
+  "declarations": [
+   {
+    "name": "checks",
+    "sheets": "Area *",
+    "header_row": {
+     "match": [
+      "x",
+      "x",
+      "x",
+      "x",
+      "x",
+      "x",
+      "x",
+      "x",
+      "x",
+      "x",
+      "x",
+      "x",
+      "x",
+      "x",
+      "x",
+      "x",
+      "x",
+      "x",
+      "x",
+      "x",
+      "x",
+      "x",
+      "x",
+      "x",
+      "x",
+      "x",
+      "x",
+      "x",
+      "x",
+      "x",
+      "x",
+      "x",
+      "x",
+      "x",
+      "x",
+      "x",
+      "x",
+      "x",
+      "x",
+      "x",
+      "x",
+      "x",
+      "x",
+      "x",
+      "x",
+      "x",
+      "x",
+      "x",
+      "x",
+      "x",
+      "x"
+     ]
+    }
+   }
+  ],
+  "error": {
+   "code": "bad_declaration",
+   "path": "tables[0].header_row.match",
+   "message": "declaration tables[0].header_row.match: 1 to 50 of the header's texts, each a cell's whole text (case and spaces aside)",
+   "valid_options": [
+    "Ref",
+    "Item"
+   ]
+  }
+ },
+ {
+  "declarations": [
+   {
+    "name": "checks",
+    "sheets": "Area *",
+    "columns": "A:F"
+   }
+  ],
+  "ok": [
+   {
+    "table": "tables[0]",
+    "name": "checks",
+    "sheets": [
+     "Area *"
+    ],
+    "type": "rows",
+    "header_row": 1,
+    "first_row": null,
+    "last_row": null,
+    "columns": [
+     1,
+     6
+    ],
+    "key": null,
+    "description": null,
+    "optional": false,
+    "header_match": [],
+    "header_within": null,
+    "capacity": null,
+    "fields": []
+   }
+  ]
+ },
+ {
+  "declarations": [
+   {
+    "name": "checks",
+    "sheets": "Area *",
+    "columns": "F:A"
+   }
+  ],
+  "error": {
+   "code": "bad_columns",
+   "path": "tables[0].columns",
+   "message": "declaration tables[0].columns: the first column comes first, A:F",
+   "valid_options": [
+    "A:F"
+   ]
+  }
+ },
+ {
+  "declarations": [
+   {
+    "name": "checks",
+    "sheets": "Area *",
+    "columns": "A"
+   }
+  ],
+  "error": {
+   "code": "bad_columns",
+   "path": "tables[0].columns",
+   "message": "declaration tables[0].columns: the columns as letters, A:F",
+   "valid_options": [
+    "A:F"
+   ]
+  }
+ },
+ {
+  "declarations": [
+   {
+    "name": "checks",
+    "sheets": "Area *",
+    "columns": "A:XFE"
+   }
+  ],
+  "error": {
+   "code": "bad_columns",
+   "path": "tables[0].columns",
+   "message": "declaration tables[0].columns: a column's letters, A to XFD",
+   "valid_options": [
+    "D"
+   ]
+  }
+ },
+ {
+  "declarations": [
+   {
+    "name": "checks",
+    "sheets": "Area *",
+    "columns": " b : d "
+   }
+  ],
+  "ok": [
+   {
+    "table": "tables[0]",
+    "name": "checks",
+    "sheets": [
+     "Area *"
+    ],
+    "type": "rows",
+    "header_row": 1,
+    "first_row": null,
+    "last_row": null,
+    "columns": [
+     2,
+     4
+    ],
+    "key": null,
+    "description": null,
+    "optional": false,
+    "header_match": [],
+    "header_within": null,
+    "capacity": null,
+    "fields": []
+   }
+  ]
+ },
+ {
+  "declarations": [
+   {
+    "name": "checks",
+    "sheets": "Area *",
+    "columns": "A1:B"
+   }
+  ],
+  "error": {
+   "code": "bad_columns",
+   "path": "tables[0].columns",
+   "message": "declaration tables[0].columns: a column's letters, A to XFD",
+   "valid_options": [
+    "D"
+   ]
+  }
+ },
+ {
+  "declarations": [
+   {
+    "name": "checks",
+    "sheets": "Area *",
+    "columns": 5
+   }
+  ],
+  "error": {
+   "code": "bad_columns",
+   "path": "tables[0].columns",
+   "message": "declaration tables[0].columns: the columns as letters, A:F",
+   "valid_options": [
+    "A:F"
+   ]
+  }
+ },
+ {
+  "declarations": [
+   {
+    "name": "checks",
+    "sheets": "Area *",
+    "key": ""
+   }
+  ],
+  "error": {
+   "code": "bad_declaration",
+   "path": "tables[0].key",
+   "message": "declaration tables[0].key: a column's header or id",
+   "valid_options": []
+  }
+ },
+ {
+  "declarations": [
+   {
+    "name": "checks",
+    "sheets": "Area *",
+    "key": 5
+   }
+  ],
+  "error": {
+   "code": "bad_declaration",
+   "path": "tables[0].key",
+   "message": "declaration tables[0].key: a column's header or id",
+   "valid_options": []
+  }
+ },
+ {
+  "declarations": [
+   {
+    "name": "checks",
+    "sheets": "Area *",
+    "key": "Ref"
+   }
+  ],
+  "ok": [
+   {
+    "table": "tables[0]",
+    "name": "checks",
+    "sheets": [
+     "Area *"
+    ],
+    "type": "rows",
+    "header_row": 1,
+    "first_row": null,
+    "last_row": null,
+    "columns": null,
+    "key": "Ref",
+    "description": null,
+    "optional": false,
+    "header_match": [],
+    "header_within": null,
+    "capacity": null,
+    "fields": []
+   }
+  ]
+ },
+ {
+  "declarations": [
+   {
+    "name": "checks",
+    "sheets": "Area *",
+    "key": null
+   }
+  ],
+  "ok": [
+   {
+    "table": "tables[0]",
+    "name": "checks",
+    "sheets": [
+     "Area *"
+    ],
+    "type": "rows",
+    "header_row": 1,
+    "first_row": null,
+    "last_row": null,
+    "columns": null,
+    "key": null,
+    "description": null,
+    "optional": false,
+    "header_match": [],
+    "header_within": null,
+    "capacity": null,
+    "fields": []
+   }
+  ]
+ },
+ {
+  "declarations": [
+   {
+    "name": "checks",
+    "sheets": "Area *",
+    "description": ""
+   }
+  ],
+  "error": {
+   "code": "bad_declaration",
+   "path": "tables[0].description",
+   "message": "declaration tables[0].description: a description is text of 1 to 300 characters",
+   "valid_options": []
+  }
+ },
+ {
+  "declarations": [
+   {
+    "name": "checks",
+    "sheets": "Area *",
+    "description": " "
+   }
+  ],
+  "error": {
+   "code": "bad_declaration",
+   "path": "tables[0].description",
+   "message": "declaration tables[0].description: a description is text of 1 to 300 characters",
+   "valid_options": []
+  }
+ },
+ {
+  "declarations": [
+   {
+    "name": "checks",
+    "sheets": "Area *",
+    "description": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+   }
+  ],
+  "error": {
+   "code": "bad_declaration",
+   "path": "tables[0].description",
+   "message": "declaration tables[0].description: a description is text of 1 to 300 characters",
+   "valid_options": []
+  }
+ },
+ {
+  "declarations": [
+   {
+    "name": "checks",
+    "sheets": "Area *",
+    "description": "Checks"
+   }
+  ],
+  "ok": [
+   {
+    "table": "tables[0]",
+    "name": "checks",
+    "sheets": [
+     "Area *"
+    ],
+    "type": "rows",
+    "header_row": 1,
+    "first_row": null,
+    "last_row": null,
+    "columns": null,
+    "key": null,
+    "description": "Checks",
+    "optional": false,
+    "header_match": [],
+    "header_within": null,
+    "capacity": null,
+    "fields": []
+   }
+  ]
+ },
+ {
+  "declarations": [
+   {
+    "name": "checks",
+    "sheets": "Area *",
+    "fields": "x"
+   }
+  ],
+  "error": {
+   "code": "bad_declaration",
+   "path": "tables[0].fields",
+   "message": "declaration tables[0].fields: a list of fields",
+   "valid_options": []
+  }
+ },
+ {
+  "declarations": [
+   {
+    "name": "checks",
+    "sheets": "Area *",
+    "fields": null
+   }
+  ],
+  "error": {
+   "code": "bad_declaration",
+   "path": "tables[0].fields",
+   "message": "declaration tables[0].fields: a list of fields",
+   "valid_options": []
+  }
+ },
+ {
+  "declarations": [
+   {
+    "name": "checks",
+    "sheets": "Area *",
+    "fields": {
+     "a": 1
+    }
+   }
+  ],
+  "error": {
+   "code": "bad_declaration",
+   "path": "tables[0].fields",
+   "message": "declaration tables[0].fields: a list of fields",
+   "valid_options": []
+  }
+ },
+ {
+  "declarations": [
+   {
+    "name": "checks",
+    "sheets": "Area *",
+    "optional": 1
+   }
+  ],
+  "error": {
+   "code": "bad_declaration",
+   "path": "tables[0].optional",
+   "message": "declaration tables[0].optional: true or false",
+   "valid_options": []
+  }
+ },
+ {
+  "declarations": [
+   {
+    "name": "checks",
+    "sheets": "Area *",
+    "optional": true
+   }
+  ],
+  "ok": [
+   {
+    "table": "tables[0]",
+    "name": "checks",
+    "sheets": [
+     "Area *"
+    ],
+    "type": "rows",
+    "header_row": 1,
+    "first_row": null,
+    "last_row": null,
+    "columns": null,
+    "key": null,
+    "description": null,
+    "optional": true,
+    "header_match": [],
+    "header_within": null,
+    "capacity": null,
+    "fields": []
+   }
+  ]
+ },
+ {
+  "declarations": [
+   {
+    "name": "checks",
+    "sheets": "Area *",
+    "optional": null
+   }
+  ],
+  "error": {
+   "code": "bad_declaration",
+   "path": "tables[0].optional",
+   "message": "declaration tables[0].optional: true or false",
+   "valid_options": []
+  }
+ },
+ {
+  "declarations": [
+   {
+    "name": "checks",
+    "sheets": "Area *",
+    "capacity": 0
+   }
+  ],
+  "error": {
+   "code": "bad_capacity",
+   "path": "tables[0].capacity",
+   "message": "declaration tables[0].capacity: the most data rows the table holds, a whole number from 1",
+   "valid_options": []
+  }
+ },
+ {
+  "declarations": [
+   {
+    "name": "checks",
+    "sheets": "Area *",
+    "capacity": true
+   }
+  ],
+  "error": {
+   "code": "bad_capacity",
+   "path": "tables[0].capacity",
+   "message": "declaration tables[0].capacity: the most data rows the table holds, a whole number from 1",
+   "valid_options": []
+  }
+ },
+ {
+  "declarations": [
+   {
+    "name": "checks",
+    "sheets": "Area *",
+    "capacity": 5
+   }
+  ],
+  "ok": [
+   {
+    "table": "tables[0]",
+    "name": "checks",
+    "sheets": [
+     "Area *"
+    ],
+    "type": "rows",
+    "header_row": 1,
+    "first_row": null,
+    "last_row": null,
+    "columns": null,
+    "key": null,
+    "description": null,
+    "optional": false,
+    "header_match": [],
+    "header_within": null,
+    "capacity": 5,
+    "fields": []
+   }
+  ]
+ },
+ {
+  "declarations": [
+   {
+    "name": "checks",
+    "sheets": "Area *",
+    "capacity": 5,
+    "last_row": 9
+   }
+  ],
+  "error": {
+   "code": "bad_capacity",
+   "path": "tables[0].capacity",
+   "message": "declaration tables[0].capacity: capacity takes the place of last_row: the data rows end where the cells do, the empty rows below them, to the capacity, are where new rows go",
+   "valid_options": []
+  }
+ },
+ {
+  "declarations": [
+   {
+    "name": "checks",
+    "sheets": "Area *",
+    "type": "key_value",
+    "capacity": 5
+   }
+  ],
+  "error": {
+   "code": "bad_capacity",
+   "path": "tables[0].capacity",
+   "message": "declaration tables[0].capacity: a key-value table has no capacity: its fields are its rows",
+   "valid_options": []
+  }
+ },
+ {
+  "declarations": [
+   {
+    "name": "checks",
+    "sheets": "Area *",
+    "capacity": 2.0
+   }
+  ],
+  "error": {
+   "code": "bad_capacity",
+   "path": "tables[0].capacity",
+   "message": "declaration tables[0].capacity: the most data rows the table holds, a whole number from 1",
+   "valid_options": []
+  }
+ },
+ {
+  "declarations": [
+   {
+    "name": "checks",
+    "sheets": "Area *"
+   },
+   {
+    "name": "CHECKS",
+    "sheets": "Area *"
+   }
+  ],
+  "error": {
+   "code": "duplicate_name",
+   "path": "tables[1].name",
+   "message": "declaration tables[1].name: t:CHECKS is declared twice (first at tables[0])",
+   "valid_options": []
+  }
+ },
+ {
+  "declarations": [
+   {
+    "name": "checks",
+    "sheets": "Area *"
+   },
+   {
+    "sheets": "N",
+    "hidden": true
+   },
+   {
+    "name": "other",
+    "sheets": "Area *"
+   }
+  ],
+  "ok": [
+   {
+    "table": "tables[0]",
+    "name": "checks",
+    "sheets": [
+     "Area *"
+    ],
+    "type": "rows",
+    "header_row": 1,
+    "first_row": null,
+    "last_row": null,
+    "columns": null,
+    "key": null,
+    "description": null,
+    "optional": false,
+    "header_match": [],
+    "header_within": null,
+    "capacity": null,
+    "fields": []
+   },
+   {
+    "hidden": "tables[1]",
+    "sheets": [
+     "N"
+    ],
+    "optional": false
+   },
+   {
+    "table": "tables[2]",
+    "name": "other",
+    "sheets": [
+     "Area *"
+    ],
+    "type": "rows",
+    "header_row": 1,
+    "first_row": null,
+    "last_row": null,
+    "columns": null,
+    "key": null,
+    "description": null,
+    "optional": false,
+    "header_match": [],
+    "header_within": null,
+    "capacity": null,
+    "fields": []
+   }
+  ]
+ },
+ {
+  "declarations": [
+   {
+    "sheets": "Notes",
+    "hidden": true
+   }
+  ],
+  "ok": [
+   {
+    "hidden": "tables[0]",
+    "sheets": [
+     "Notes"
+    ],
+    "optional": false
+   }
+  ]
+ },
+ {
+  "declarations": [
+   {
+    "sheets": "Notes",
+    "hidden": false
+   }
+  ],
+  "error": {
+   "code": "bad_declaration",
+   "path": "tables[0].hidden",
+   "message": "declaration tables[0].hidden: true: the sheets are hidden from the model (leave a sheet out to show it)",
+   "valid_options": []
+  }
+ },
+ {
+  "declarations": [
+   {
+    "sheets": "Notes",
+    "hidden": 1
+   }
+  ],
+  "error": {
+   "code": "bad_declaration",
+   "path": "tables[0].hidden",
+   "message": "declaration tables[0].hidden: true: the sheets are hidden from the model (leave a sheet out to show it)",
+   "valid_options": []
+  }
+ },
+ {
+  "declarations": [
+   {
+    "sheets": "Notes",
+    "hidden": true,
+    "name": "x"
+   }
+  ],
+  "error": {
+   "code": "bad_declaration",
+   "path": "tables[0].name",
+   "message": "declaration tables[0].name: a declaration of sheets hidden from the model takes sheets, hidden and optional only (hide a table's column with a field's hidden)",
+   "valid_options": [
+    "sheets",
+    "hidden",
+    "optional"
+   ]
+  }
+ },
+ {
+  "declarations": [
+   {
+    "hidden": true
+   }
+  ],
+  "error": {
+   "code": "bad_declaration",
+   "path": "tables[0].sheets",
+   "message": "declaration tables[0].sheets: a sheet name or glob (Notes *), or a list of them",
+   "valid_options": []
+  }
+ },
+ {
+  "declarations": [
+   {
+    "sheets": "Notes",
+    "hidden": true,
+    "optional": "y"
+   }
+  ],
+  "error": {
+   "code": "bad_declaration",
+   "path": "tables[0].optional",
+   "message": "declaration tables[0].optional: true or false",
+   "valid_options": []
+  }
+ },
+ {
+  "declarations": [
+   {
+    "name": "checks",
+    "sheets": "Area *",
+    "fields": [
+     {
+      "header": "Ref"
+     }
+    ]
+   }
+  ],
+  "ok": [
+   {
+    "table": "tables[0]",
+    "name": "checks",
+    "sheets": [
+     "Area *"
+    ],
+    "type": "rows",
+    "header_row": 1,
+    "first_row": null,
+    "last_row": null,
+    "columns": null,
+    "key": null,
+    "description": null,
+    "optional": false,
+    "header_match": [],
+    "header_within": null,
+    "capacity": null,
+    "fields": [
+     {
+      "path": "tables[0].fields[0]",
+      "header": "Ref",
+      "column": null,
+      "id": null,
+      "description": null,
+      "hidden": false,
+      "from_field": null,
+      "clean": null
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "declarations": [
+   {
+    "name": "checks",
+    "sheets": "Area *",
+    "fields": [
+     {
+      "column": "d"
+     }
+    ]
+   }
+  ],
+  "ok": [
+   {
+    "table": "tables[0]",
+    "name": "checks",
+    "sheets": [
+     "Area *"
+    ],
+    "type": "rows",
+    "header_row": 1,
+    "first_row": null,
+    "last_row": null,
+    "columns": null,
+    "key": null,
+    "description": null,
+    "optional": false,
+    "header_match": [],
+    "header_within": null,
+    "capacity": null,
+    "fields": [
+     {
+      "path": "tables[0].fields[0]",
+      "header": null,
+      "column": 4,
+      "id": null,
+      "description": null,
+      "hidden": false,
+      "from_field": null,
+      "clean": null
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "declarations": [
+   {
+    "name": "checks",
+    "sheets": "Area *",
+    "fields": [
+     {
+      "column": "D",
+      "header": "x"
+     }
+    ]
+   }
+  ],
+  "error": {
+   "code": "bad_declaration",
+   "path": "tables[0].fields[0]",
+   "message": "declaration tables[0].fields[0]: a field names its column by header or by column (its letter), one of the two",
+   "valid_options": [
+    "header",
+    "column"
+   ]
+  }
+ },
+ {
+  "declarations": [
+   {
+    "name": "checks",
+    "sheets": "Area *",
+    "fields": [
+     {}
+    ]
+   }
+  ],
+  "error": {
+   "code": "bad_declaration",
+   "path": "tables[0].fields[0]",
+   "message": "declaration tables[0].fields[0]: a field names its column by header or by column (its letter), one of the two",
+   "valid_options": [
+    "header",
+    "column"
+   ]
+  }
+ },
+ {
+  "declarations": [
+   {
+    "name": "checks",
+    "sheets": "Area *",
+    "fields": [
+     5
+    ]
+   }
+  ],
+  "error": {
+   "code": "bad_declaration",
+   "path": "tables[0].fields[0]",
+   "message": "declaration tables[0].fields[0]: a field is a mapping with header or column, and id, description or hidden",
+   "valid_options": [
+    "header",
+    "column",
+    "id",
+    "description",
+    "hidden",
+    "clean",
+    "from_field"
+   ]
+  }
+ },
+ {
+  "declarations": [
+   {
+    "name": "checks",
+    "sheets": "Area *",
+    "fields": [
+     {
+      "header": ""
+     }
+    ]
+   }
+  ],
+  "error": {
+   "code": "bad_declaration",
+   "path": "tables[0].fields[0].header",
+   "message": "declaration tables[0].fields[0].header: the header's text",
+   "valid_options": []
+  }
+ },
+ {
+  "declarations": [
+   {
+    "name": "checks",
+    "sheets": "Area *",
+    "fields": [
+     {
+      "header": 5
+     }
+    ]
+   }
+  ],
+  "error": {
+   "code": "bad_declaration",
+   "path": "tables[0].fields[0].header",
+   "message": "declaration tables[0].fields[0].header: the header's text",
+   "valid_options": []
+  }
+ },
+ {
+  "declarations": [
+   {
+    "name": "checks",
+    "sheets": "Area *",
+    "fields": [
+     {
+      "column": ""
+     }
+    ]
+   }
+  ],
+  "error": {
+   "code": "bad_columns",
+   "path": "tables[0].fields[0].column",
+   "message": "declaration tables[0].fields[0].column: a column's letters, A to XFD",
+   "valid_options": [
+    "D"
+   ]
+  }
+ },
+ {
+  "declarations": [
+   {
+    "name": "checks",
+    "sheets": "Area *",
+    "fields": [
+     {
+      "column": "1"
+     }
+    ]
+   }
+  ],
+  "error": {
+   "code": "bad_columns",
+   "path": "tables[0].fields[0].column",
+   "message": "declaration tables[0].fields[0].column: a column's letters, A to XFD",
+   "valid_options": [
+    "D"
+   ]
+  }
+ },
+ {
+  "declarations": [
+   {
+    "name": "checks",
+    "sheets": "Area *",
+    "fields": [
+     {
+      "column": "Ä"
+     }
+    ]
+   }
+  ],
+  "error": {
+   "code": "bad_columns",
+   "path": "tables[0].fields[0].column",
+   "message": "declaration tables[0].fields[0].column: a column's letters, A to XFD",
+   "valid_options": [
+    "D"
+   ]
+  }
+ },
+ {
+  "declarations": [
+   {
+    "name": "checks",
+    "sheets": "Area *",
+    "fields": [
+     {
+      "column": "XFE"
+     }
+    ]
+   }
+  ],
+  "error": {
+   "code": "bad_columns",
+   "path": "tables[0].fields[0].column",
+   "message": "declaration tables[0].fields[0].column: a column's letters, A to XFD",
+   "valid_options": [
+    "D"
+   ]
+  }
+ },
+ {
+  "declarations": [
+   {
+    "name": "checks",
+    "sheets": "Area *",
+    "fields": [
+     {
+      "header": "x",
+      "hedr": 1
+     }
+    ]
+   }
+  ],
+  "error": {
+   "code": "bad_declaration",
+   "path": "tables[0].fields[0].hedr",
+   "message": "declaration tables[0].fields[0].hedr: unknown key",
+   "valid_options": [
+    "header"
+   ]
+  }
+ },
+ {
+  "declarations": [
+   {
+    "name": "checks",
+    "sheets": "Area *",
+    "fields": [
+     {
+      "header": "x",
+      "id": ""
+     }
+    ]
+   }
+  ],
+  "error": {
+   "code": "bad_id",
+   "path": "tables[0].fields[0].id",
+   "message": "declaration tables[0].fields[0].id: a column id is a name of 1 to 64 characters, no space at its ends",
+   "valid_options": [
+    "rating"
+   ]
+  }
+ },
+ {
+  "declarations": [
+   {
+    "name": "checks",
+    "sheets": "Area *",
+    "fields": [
+     {
+      "header": "x",
+      "id": " a"
+     }
+    ]
+   }
+  ],
+  "error": {
+   "code": "bad_id",
+   "path": "tables[0].fields[0].id",
+   "message": "declaration tables[0].fields[0].id: a column id is a name of 1 to 64 characters, no space at its ends",
+   "valid_options": [
+    "rating"
+   ]
+  }
+ },
+ {
+  "declarations": [
+   {
+    "name": "checks",
+    "sheets": "Area *",
+    "fields": [
+     {
+      "header": "x",
+      "id": "a\nb"
+     }
+    ]
+   }
+  ],
+  "error": {
+   "code": "bad_id",
+   "path": "tables[0].fields[0].id",
+   "message": "declaration tables[0].fields[0].id: a column id is a name of 1 to 64 characters, no space at its ends",
+   "valid_options": [
+    "rating"
+   ]
+  }
+ },
+ {
+  "declarations": [
+   {
+    "name": "checks",
+    "sheets": "Area *",
+    "fields": [
+     {
+      "header": "x",
+      "id": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+     }
+    ]
+   }
+  ],
+  "error": {
+   "code": "bad_id",
+   "path": "tables[0].fields[0].id",
+   "message": "declaration tables[0].fields[0].id: a column id is a name of 1 to 64 characters, no space at its ends",
+   "valid_options": [
+    "rating"
+   ]
+  }
+ },
+ {
+  "declarations": [
+   {
+    "name": "checks",
+    "sheets": "Area *",
+    "fields": [
+     {
+      "header": "x",
+      "id": "rating"
+     }
+    ]
+   }
+  ],
+  "ok": [
+   {
+    "table": "tables[0]",
+    "name": "checks",
+    "sheets": [
+     "Area *"
+    ],
+    "type": "rows",
+    "header_row": 1,
+    "first_row": null,
+    "last_row": null,
+    "columns": null,
+    "key": null,
+    "description": null,
+    "optional": false,
+    "header_match": [],
+    "header_within": null,
+    "capacity": null,
+    "fields": [
+     {
+      "path": "tables[0].fields[0]",
+      "header": "x",
+      "column": null,
+      "id": "rating",
+      "description": null,
+      "hidden": false,
+      "from_field": null,
+      "clean": null
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "declarations": [
+   {
+    "name": "checks",
+    "sheets": "Area *",
+    "fields": [
+     {
+      "header": "x",
+      "hidden": "yes"
+     }
+    ]
+   }
+  ],
+  "error": {
+   "code": "bad_declaration",
+   "path": "tables[0].fields[0].hidden",
+   "message": "declaration tables[0].fields[0].hidden: true or false",
+   "valid_options": []
+  }
+ },
+ {
+  "declarations": [
+   {
+    "name": "checks",
+    "sheets": "Area *",
+    "fields": [
+     {
+      "header": "x",
+      "hidden": true
+     }
+    ]
+   }
+  ],
+  "ok": [
+   {
+    "table": "tables[0]",
+    "name": "checks",
+    "sheets": [
+     "Area *"
+    ],
+    "type": "rows",
+    "header_row": 1,
+    "first_row": null,
+    "last_row": null,
+    "columns": null,
+    "key": null,
+    "description": null,
+    "optional": false,
+    "header_match": [],
+    "header_within": null,
+    "capacity": null,
+    "fields": [
+     {
+      "path": "tables[0].fields[0]",
+      "header": "x",
+      "column": null,
+      "id": null,
+      "description": null,
+      "hidden": true,
+      "from_field": null,
+      "clean": null
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "declarations": [
+   {
+    "name": "checks",
+    "sheets": "Area *",
+    "fields": [
+     {
+      "header": "x",
+      "description": ""
+     }
+    ]
+   }
+  ],
+  "error": {
+   "code": "bad_declaration",
+   "path": "tables[0].fields[0].description",
+   "message": "declaration tables[0].fields[0].description: a description is text of 1 to 300 characters",
+   "valid_options": []
+  }
+ },
+ {
+  "declarations": [
+   {
+    "name": "checks",
+    "sheets": "Area *",
+    "fields": [
+     {
+      "header": "x",
+      "description": "About"
+     }
+    ]
+   }
+  ],
+  "ok": [
+   {
+    "table": "tables[0]",
+    "name": "checks",
+    "sheets": [
+     "Area *"
+    ],
+    "type": "rows",
+    "header_row": 1,
+    "first_row": null,
+    "last_row": null,
+    "columns": null,
+    "key": null,
+    "description": null,
+    "optional": false,
+    "header_match": [],
+    "header_within": null,
+    "capacity": null,
+    "fields": [
+     {
+      "path": "tables[0].fields[0]",
+      "header": "x",
+      "column": null,
+      "id": null,
+      "description": "About",
+      "hidden": false,
+      "from_field": null,
+      "clean": null
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "declarations": [
+   {
+    "name": "checks",
+    "sheets": "Area *",
+    "fields": [
+     {
+      "header": "x",
+      "clean": {}
+     }
+    ]
+   }
+  ],
+  "error": {
+   "code": "bad_declaration",
+   "path": "tables[0].fields[0].clean",
+   "message": "declaration tables[0].fields[0].clean: clean is a mapping of strip, extract, after, split, collapse_space and on",
+   "valid_options": [
+    "strip",
+    "extract",
+    "after",
+    "split",
+    "collapse_space",
+    "on"
+   ]
+  }
+ },
+ {
+  "declarations": [
+   {
+    "name": "checks",
+    "sheets": "Area *",
+    "fields": [
+     {
+      "header": "x",
+      "clean": 5
+     }
+    ]
+   }
+  ],
+  "error": {
+   "code": "bad_declaration",
+   "path": "tables[0].fields[0].clean",
+   "message": "declaration tables[0].fields[0].clean: clean is a mapping of strip, extract, after, split, collapse_space and on",
+   "valid_options": [
+    "strip",
+    "extract",
+    "after",
+    "split",
+    "collapse_space",
+    "on"
+   ]
+  }
+ },
+ {
+  "declarations": [
+   {
+    "name": "checks",
+    "sheets": "Area *",
+    "fields": [
+     {
+      "header": "x",
+      "clean": {
+       "strp": "a"
+      }
+     }
+    ]
+   }
+  ],
+  "error": {
+   "code": "bad_declaration",
+   "path": "tables[0].fields[0].clean.strp",
+   "message": "declaration tables[0].fields[0].clean.strp: unknown rule",
+   "valid_options": [
+    "strip",
+    "extract",
+    "after",
+    "split",
+    "collapse_space",
+    "on"
+   ]
+  }
+ },
+ {
+  "declarations": [
+   {
+    "name": "checks",
+    "sheets": "Area *",
+    "fields": [
+     {
+      "header": "x",
+      "clean": {
+       "strip": ""
+      }
+     }
+    ]
+   }
+  ],
+  "error": {
+   "code": "bad_pattern",
+   "path": "tables[0].fields[0].clean.strip",
+   "message": "declaration tables[0].fields[0].clean.strip: a pattern is text of 1 to 200 characters",
+   "valid_options": []
+  }
+ },
+ {
+  "declarations": [
+   {
+    "name": "checks",
+    "sheets": "Area *",
+    "fields": [
+     {
+      "header": "x",
+      "clean": {
+       "strip": 5
+      }
+     }
+    ]
+   }
+  ],
+  "error": {
+   "code": "bad_pattern",
+   "path": "tables[0].fields[0].clean.strip",
+   "message": "declaration tables[0].fields[0].clean.strip: a pattern is text of 1 to 200 characters",
+   "valid_options": []
+  }
+ },
+ {
+  "declarations": [
+   {
+    "name": "checks",
+    "sheets": "Area *",
+    "fields": [
+     {
+      "header": "x",
+      "clean": {
+       "strip": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      }
+     }
+    ]
+   }
+  ],
+  "error": {
+   "code": "bad_pattern",
+   "path": "tables[0].fields[0].clean.strip",
+   "message": "declaration tables[0].fields[0].clean.strip: a pattern is text of 1 to 200 characters",
+   "valid_options": []
+  }
+ },
+ {
+  "declarations": [
+   {
+    "name": "checks",
+    "sheets": "Area *",
+    "fields": [
+     {
+      "header": "x",
+      "clean": {
+       "strip": "\\s+"
+      }
+     }
+    ]
+   }
+  ],
+  "ok": [
+   {
+    "table": "tables[0]",
+    "name": "checks",
+    "sheets": [
+     "Area *"
+    ],
+    "type": "rows",
+    "header_row": 1,
+    "first_row": null,
+    "last_row": null,
+    "columns": null,
+    "key": null,
+    "description": null,
+    "optional": false,
+    "header_match": [],
+    "header_within": null,
+    "capacity": null,
+    "fields": [
+     {
+      "path": "tables[0].fields[0]",
+      "header": "x",
+      "column": null,
+      "id": null,
+      "description": null,
+      "hidden": false,
+      "from_field": null,
+      "clean": {
+       "strip": "\\s+",
+       "extract": null,
+       "after": [],
+       "split": null,
+       "collapse_space": false,
+       "on": "text"
+      }
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "declarations": [
+   {
+    "name": "checks",
+    "sheets": "Area *",
+    "fields": [
+     {
+      "header": "x",
+      "clean": {
+       "after": "Label"
+      }
+     }
+    ]
+   }
+  ],
+  "error": {
+   "code": "bad_declaration",
+   "path": "tables[0].fields[0].clean.after",
+   "message": "declaration tables[0].fields[0].clean.after: after names the label a value follows, for an extract to read it: add the value's pattern, as {\"after\": [\"Review state\"], \"extract\": \"^\\\\s*:\\\\s*(\\\\S[^,.;\\\\n]*)\"}",
+   "valid_options": [
+    "strip",
+    "extract",
+    "after",
+    "split",
+    "collapse_space",
+    "on"
+   ]
+  }
+ },
+ {
+  "declarations": [
+   {
+    "name": "checks",
+    "sheets": "Area *",
+    "fields": [
+     {
+      "header": "x",
+      "clean": {
+       "extract": "(a)",
+       "after": ""
+      }
+     }
+    ]
+   }
+  ],
+  "error": {
+   "code": "bad_declaration",
+   "path": "tables[0].fields[0].clean.after",
+   "message": "declaration tables[0].fields[0].clean.after: the label a value follows: text of 1 to 100 characters, or a list of 1 to 16 of them (\"Review state\", [\"Review state\", \"Next step\"]), found as written, in any case -- not a pattern",
+   "valid_options": [
+    "strip",
+    "extract",
+    "after",
+    "split",
+    "collapse_space",
+    "on"
+   ]
+  }
+ },
+ {
+  "declarations": [
+   {
+    "name": "checks",
+    "sheets": "Area *",
+    "fields": [
+     {
+      "header": "x",
+      "clean": {
+       "extract": "(a)",
+       "after": [
+        "L",
+        "L",
+        "L",
+        "L",
+        "L",
+        "L",
+        "L",
+        "L",
+        "L",
+        "L",
+        "L",
+        "L",
+        "L",
+        "L",
+        "L",
+        "L",
+        "L"
+       ]
+      }
+     }
+    ]
+   }
+  ],
+  "error": {
+   "code": "bad_declaration",
+   "path": "tables[0].fields[0].clean.after",
+   "message": "declaration tables[0].fields[0].clean.after: the label a value follows: text of 1 to 100 characters, or a list of 1 to 16 of them (\"Review state\", [\"Review state\", \"Next step\"]), found as written, in any case -- not a pattern",
+   "valid_options": [
+    "strip",
+    "extract",
+    "after",
+    "split",
+    "collapse_space",
+    "on"
+   ]
+  }
+ },
+ {
+  "declarations": [
+   {
+    "name": "checks",
+    "sheets": "Area *",
+    "fields": [
+     {
+      "header": "x",
+      "clean": {
+       "extract": "(a)",
+       "after": [
+        "L",
+        "L",
+        "M"
+       ]
+      }
+     }
+    ]
+   }
+  ],
+  "ok": [
+   {
+    "table": "tables[0]",
+    "name": "checks",
+    "sheets": [
+     "Area *"
+    ],
+    "type": "rows",
+    "header_row": 1,
+    "first_row": null,
+    "last_row": null,
+    "columns": null,
+    "key": null,
+    "description": null,
+    "optional": false,
+    "header_match": [],
+    "header_within": null,
+    "capacity": null,
+    "fields": [
+     {
+      "path": "tables[0].fields[0]",
+      "header": "x",
+      "column": null,
+      "id": null,
+      "description": null,
+      "hidden": false,
+      "from_field": null,
+      "clean": {
+       "strip": null,
+       "extract": "(a)",
+       "after": [
+        "L",
+        "M"
+       ],
+       "split": null,
+       "collapse_space": false,
+       "on": "text"
+      }
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "declarations": [
+   {
+    "name": "checks",
+    "sheets": "Area *",
+    "fields": [
+     {
+      "header": "x",
+      "clean": {
+       "split": ""
+      }
+     }
+    ]
+   }
+  ],
+  "error": {
+   "code": "bad_declaration",
+   "path": "tables[0].fields[0].clean.split",
+   "message": "declaration tables[0].fields[0].clean.split: a separator is text of 1 to 10 characters, taken as written (not a pattern)",
+   "valid_options": [
+    "strip",
+    "extract",
+    "after",
+    "split",
+    "collapse_space",
+    "on"
+   ]
+  }
+ },
+ {
+  "declarations": [
+   {
+    "name": "checks",
+    "sheets": "Area *",
+    "fields": [
+     {
+      "header": "x",
+      "clean": {
+       "split": "xxxxxxxxxxx"
+      }
+     }
+    ]
+   }
+  ],
+  "error": {
+   "code": "bad_declaration",
+   "path": "tables[0].fields[0].clean.split",
+   "message": "declaration tables[0].fields[0].clean.split: a separator is text of 1 to 10 characters, taken as written (not a pattern)",
+   "valid_options": [
+    "strip",
+    "extract",
+    "after",
+    "split",
+    "collapse_space",
+    "on"
+   ]
+  }
+ },
+ {
+  "declarations": [
+   {
+    "name": "checks",
+    "sheets": "Area *",
+    "fields": [
+     {
+      "header": "x",
+      "clean": {
+       "split": ";"
+      }
+     }
+    ]
+   }
+  ],
+  "ok": [
+   {
+    "table": "tables[0]",
+    "name": "checks",
+    "sheets": [
+     "Area *"
+    ],
+    "type": "rows",
+    "header_row": 1,
+    "first_row": null,
+    "last_row": null,
+    "columns": null,
+    "key": null,
+    "description": null,
+    "optional": false,
+    "header_match": [],
+    "header_within": null,
+    "capacity": null,
+    "fields": [
+     {
+      "path": "tables[0].fields[0]",
+      "header": "x",
+      "column": null,
+      "id": null,
+      "description": null,
+      "hidden": false,
+      "from_field": null,
+      "clean": {
+       "strip": null,
+       "extract": null,
+       "after": [],
+       "split": ";",
+       "collapse_space": false,
+       "on": "text"
+      }
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "declarations": [
+   {
+    "name": "checks",
+    "sheets": "Area *",
+    "fields": [
+     {
+      "header": "x",
+      "clean": {
+       "split": null
+      }
+     }
+    ]
+   }
+  ],
+  "error": {
+   "code": "bad_declaration",
+   "path": "tables[0].fields[0].clean",
+   "message": "declaration tables[0].fields[0].clean: clean names no rule: strip, extract, split, collapse_space or on",
+   "valid_options": [
+    "strip",
+    "extract",
+    "after",
+    "split",
+    "collapse_space",
+    "on"
+   ]
+  }
+ },
+ {
+  "declarations": [
+   {
+    "name": "checks",
+    "sheets": "Area *",
+    "fields": [
+     {
+      "header": "x",
+      "clean": {
+       "collapse_space": 1
+      }
+     }
+    ]
+   }
+  ],
+  "error": {
+   "code": "bad_declaration",
+   "path": "tables[0].fields[0].clean.collapse_space",
+   "message": "declaration tables[0].fields[0].clean.collapse_space: true or false",
+   "valid_options": [
+    "strip",
+    "extract",
+    "after",
+    "split",
+    "collapse_space",
+    "on"
+   ]
+  }
+ },
+ {
+  "declarations": [
+   {
+    "name": "checks",
+    "sheets": "Area *",
+    "fields": [
+     {
+      "header": "x",
+      "clean": {
+       "collapse_space": false
+      }
+     }
+    ]
+   }
+  ],
+  "error": {
+   "code": "bad_declaration",
+   "path": "tables[0].fields[0].clean",
+   "message": "declaration tables[0].fields[0].clean: clean names no rule: strip, extract, split, collapse_space or on",
+   "valid_options": [
+    "strip",
+    "extract",
+    "after",
+    "split",
+    "collapse_space",
+    "on"
+   ]
+  }
+ },
+ {
+  "declarations": [
+   {
+    "name": "checks",
+    "sheets": "Area *",
+    "fields": [
+     {
+      "header": "x",
+      "clean": {
+       "on": "cells"
+      }
+     }
+    ]
+   }
+  ],
+  "error": {
+   "code": "bad_declaration",
+   "path": "tables[0].fields[0].clean.on",
+   "message": "declaration tables[0].fields[0].clean.on: the cells the rules read: \"text\" (text cells, the default) or \"shown\" (number cells too, as the text Excel shows them)",
+   "valid_options": [
+    "strip",
+    "extract",
+    "after",
+    "split",
+    "collapse_space",
+    "on"
+   ]
+  }
+ },
+ {
+  "declarations": [
+   {
+    "name": "checks",
+    "sheets": "Area *",
+    "fields": [
+     {
+      "header": "x",
+      "clean": {
+       "on": "shown"
+      }
+     }
+    ]
+   }
+  ],
+  "ok": [
+   {
+    "table": "tables[0]",
+    "name": "checks",
+    "sheets": [
+     "Area *"
+    ],
+    "type": "rows",
+    "header_row": 1,
+    "first_row": null,
+    "last_row": null,
+    "columns": null,
+    "key": null,
+    "description": null,
+    "optional": false,
+    "header_match": [],
+    "header_within": null,
+    "capacity": null,
+    "fields": [
+     {
+      "path": "tables[0].fields[0]",
+      "header": "x",
+      "column": null,
+      "id": null,
+      "description": null,
+      "hidden": false,
+      "from_field": null,
+      "clean": {
+       "strip": null,
+       "extract": null,
+       "after": [],
+       "split": null,
+       "collapse_space": false,
+       "on": "shown"
+      }
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "declarations": [
+   {
+    "name": "checks",
+    "sheets": "Area *",
+    "fields": [
+     {
+      "header": "x",
+      "clean": {
+       "on": "text"
+      }
+     }
+    ]
+   }
+  ],
+  "error": {
+   "code": "bad_declaration",
+   "path": "tables[0].fields[0].clean",
+   "message": "declaration tables[0].fields[0].clean: clean names no rule: strip, extract, split, collapse_space or on",
+   "valid_options": [
+    "strip",
+    "extract",
+    "after",
+    "split",
+    "collapse_space",
+    "on"
+   ]
+  }
+ },
+ {
+  "declarations": [
+   {
+    "name": "checks",
+    "sheets": "Area *",
+    "fields": [
+     {
+      "header": "x",
+      "hidden": true,
+      "clean": {
+       "split": ";"
+      }
+     }
+    ]
+   }
+  ],
+  "error": {
+   "code": "bad_declaration",
+   "path": "tables[0].fields[0].clean",
+   "message": "declaration tables[0].fields[0].clean: a column hidden from the model is never shown: its text is not cleaned",
+   "valid_options": []
+  }
+ },
+ {
+  "declarations": [
+   {
+    "name": "checks",
+    "sheets": "Area *",
+    "fields": [
+     {
+      "from_field": "notes",
+      "id": "n",
+      "clean": {
+       "split": ";"
+      }
+     }
+    ]
+   }
+  ],
+  "ok": [
+   {
+    "table": "tables[0]",
+    "name": "checks",
+    "sheets": [
+     "Area *"
+    ],
+    "type": "rows",
+    "header_row": 1,
+    "first_row": null,
+    "last_row": null,
+    "columns": null,
+    "key": null,
+    "description": null,
+    "optional": false,
+    "header_match": [],
+    "header_within": null,
+    "capacity": null,
+    "fields": [
+     {
+      "path": "tables[0].fields[0]",
+      "header": null,
+      "column": null,
+      "id": "n",
+      "description": null,
+      "hidden": false,
+      "from_field": "notes",
+      "clean": {
+       "strip": null,
+       "extract": null,
+       "after": [],
+       "split": ";",
+       "collapse_space": false,
+       "on": "text"
+      }
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "declarations": [
+   {
+    "name": "checks",
+    "sheets": "Area *",
+    "fields": [
+     {
+      "from_field": "",
+      "id": "n",
+      "clean": {
+       "split": ";"
+      }
+     }
+    ]
+   }
+  ],
+  "error": {
+   "code": "bad_declaration",
+   "path": "tables[0].fields[0].from_field",
+   "message": "declaration tables[0].fields[0].from_field: the id or header of the column the field reads",
+   "valid_options": [
+    "notes"
+   ]
+  }
+ },
+ {
+  "declarations": [
+   {
+    "name": "checks",
+    "sheets": "Area *",
+    "fields": [
+     {
+      "from_field": "notes",
+      "header": "h",
+      "id": "n",
+      "clean": {
+       "split": ";"
+      }
+     }
+    ]
+   }
+  ],
+  "error": {
+   "code": "bad_declaration",
+   "path": "tables[0].fields[0].header",
+   "message": "declaration tables[0].fields[0].header: a field derived from another reads that field's column: no header or column of its own",
+   "valid_options": [
+    "from_field"
+   ]
+  }
+ },
+ {
+  "declarations": [
+   {
+    "name": "checks",
+    "sheets": "Area *",
+    "fields": [
+     {
+      "from_field": "notes",
+      "hidden": true,
+      "id": "n",
+      "clean": {
+       "split": ";"
+      }
+     }
+    ]
+   }
+  ],
+  "error": {
+   "code": "bad_declaration",
+   "path": "tables[0].fields[0].hidden",
+   "message": "declaration tables[0].fields[0].hidden: a field derived from another is there to be shown: leave it out to hide it",
+   "valid_options": []
+  }
+ },
+ {
+  "declarations": [
+   {
+    "name": "checks",
+    "sheets": "Area *",
+    "fields": [
+     {
+      "from_field": "notes",
+      "clean": {
+       "split": ";"
+      }
+     }
+    ]
+   }
+  ],
+  "error": {
+   "code": "bad_declaration",
+   "path": "tables[0].fields[0].id",
+   "message": "declaration tables[0].fields[0].id: is required: a field derived from another is addressed by its id",
+   "valid_options": []
+  }
+ },
+ {
+  "declarations": [
+   {
+    "name": "checks",
+    "sheets": "Area *",
+    "fields": [
+     {
+      "from_field": "notes",
+      "id": "n"
+     }
+    ]
+   }
+  ],
+  "error": {
+   "code": "bad_declaration",
+   "path": "tables[0].fields[0].clean",
+   "message": "declaration tables[0].fields[0].clean: is required: its rules are what it reads the other field's cells by",
+   "valid_options": [
+    "strip",
+    "extract",
+    "after",
+    "split",
+    "collapse_space",
+    "on"
+   ]
+  }
+ },
+ {
+  "declarations": [
+   {
+    "redact": "Acme"
+   }
+  ],
+  "ok": [
+   {
+    "redact": "tables[0]",
+    "terms": [
+     "Acme"
+    ],
+    "with": "[redacted]",
+    "whole_words": false
+   }
+  ]
+ },
+ {
+  "declarations": [
+   {
+    "redact": [
+     "Acme",
+     "re:Proj\\s+\\w+"
+    ],
+    "with": "[x]",
+    "whole_words": true
+   }
+  ],
+  "ok": [
+   {
+    "redact": "tables[0]",
+    "terms": [
+     "Acme",
+     "re:Proj\\s+\\w+"
+    ],
+    "with": "[x]",
+    "whole_words": true
+   }
+  ]
+ },
+ {
+  "declarations": [
+   {
+    "redact": []
+   }
+  ],
+  "error": {
+   "code": "bad_declaration",
+   "path": "tables[0].redact",
+   "message": "declaration tables[0].redact: 1 to 200 terms: text, or re: and a regular expression",
+   "valid_options": [
+    "redact",
+    "with",
+    "whole_words"
+   ]
+  }
+ },
+ {
+  "declarations": [
+   {
+    "redact": [
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a",
+     "a"
+    ]
+   }
+  ],
+  "error": {
+   "code": "bad_declaration",
+   "path": "tables[0].redact",
+   "message": "declaration tables[0].redact: 1 to 200 terms: text, or re: and a regular expression",
+   "valid_options": [
+    "redact",
+    "with",
+    "whole_words"
+   ]
+  }
+ },
+ {
+  "declarations": [
+   {
+    "redact": "Acme",
+    "wit": 1
+   }
+  ],
+  "error": {
+   "code": "bad_declaration",
+   "path": "tables[0].wit",
+   "message": "declaration tables[0].wit: a redaction takes redact, with and whole_words",
+   "valid_options": [
+    "redact",
+    "with",
+    "whole_words"
+   ]
+  }
+ },
+ {
+  "declarations": [
+   {
+    "redact": "Acme",
+    "with": ""
+   }
+  ],
+  "error": {
+   "code": "bad_declaration",
+   "path": "tables[0].with",
+   "message": "declaration tables[0].with: the text a match becomes: 1 to 50 characters on one line, not only spaces",
+   "valid_options": [
+    "redact",
+    "with",
+    "whole_words"
+   ]
+  }
+ },
+ {
+  "declarations": [
+   {
+    "redact": "Acme",
+    "with": "a\tb"
+   }
+  ],
+  "error": {
+   "code": "bad_declaration",
+   "path": "tables[0].with",
+   "message": "declaration tables[0].with: the text a match becomes: 1 to 50 characters on one line, not only spaces",
+   "valid_options": [
+    "redact",
+    "with",
+    "whole_words"
+   ]
+  }
+ },
+ {
+  "declarations": [
+   {
+    "redact": "Acme",
+    "with": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+   }
+  ],
+  "error": {
+   "code": "bad_declaration",
+   "path": "tables[0].with",
+   "message": "declaration tables[0].with: the text a match becomes: 1 to 50 characters on one line, not only spaces",
+   "valid_options": [
+    "redact",
+    "with",
+    "whole_words"
+   ]
+  }
+ },
+ {
+  "declarations": [
+   {
+    "redact": "Acme",
+    "whole_words": 1
+   }
+  ],
+  "error": {
+   "code": "bad_declaration",
+   "path": "tables[0].whole_words",
+   "message": "declaration tables[0].whole_words: true or false",
+   "valid_options": [
+    "redact",
+    "with",
+    "whole_words"
+   ]
+  }
+ },
+ {
+  "declarations": [
+   {
+    "redact": [
+     "Acme",
+     " "
+    ]
+   }
+  ],
+  "error": {
+   "code": "bad_declaration",
+   "path": "tables[0].redact[1]",
+   "message": "declaration tables[0].redact[1]: a term is text, or re: and a regular expression",
+   "valid_options": [
+    "redact",
+    "with",
+    "whole_words"
+   ]
+  }
+ },
+ {
+  "declarations": [
+   {
+    "redact": " "
+   }
+  ],
+  "error": {
+   "code": "bad_declaration",
+   "path": "tables[0].redact",
+   "message": "declaration tables[0].redact: a term is text, or re: and a regular expression",
+   "valid_options": [
+    "redact",
+    "with",
+    "whole_words"
+   ]
+  }
+ },
+ {
+  "declarations": [
+   {
+    "redact": [
+     "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    ]
+   }
+  ],
+  "error": {
+   "code": "bad_declaration",
+   "path": "tables[0].redact[0]",
+   "message": "declaration tables[0].redact[0]: a term is at most 200 characters",
+   "valid_options": [
+    "redact",
+    "with",
+    "whole_words"
+   ]
+  }
+ },
+ {
+  "declarations": [
+   {
+    "redact": [
+     "re:"
+    ]
+   }
+  ],
+  "error": {
+   "code": "bad_pattern",
+   "path": "tables[0].redact[0]",
+   "message": "declaration tables[0].redact[0]: a pattern is text of 1 to 200 characters",
+   "valid_options": []
+  }
+ },
+ {
+  "declarations": [
+   {
+    "redact": "re:xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+   }
+  ],
+  "error": {
+   "code": "bad_pattern",
+   "path": "tables[0].redact",
+   "message": "declaration tables[0].redact: a pattern is text of 1 to 200 characters",
+   "valid_options": []
+  }
+ },
+ {
+  "declarations": [
+   {
+    "redact": "Acme",
+    "with": "ACME corp"
+   }
+  ],
+  "error": {
+   "code": "bad_declaration",
+   "path": "tables[0].with",
+   "message": "declaration tables[0].with: the text a match becomes holds a term it replaces",
+   "valid_options": [
+    "redact",
+    "with",
+    "whole_words"
+   ]
+  }
+ },
+ {
+  "declarations": [
+   {
+    "redact": "Acme",
+    "with": "Acmes",
+    "whole_words": true
+   }
+  ],
+  "ok": [
+   {
+    "redact": "tables[0]",
+    "terms": [
+     "Acme"
+    ],
+    "with": "Acmes",
+    "whole_words": true
+   }
+  ]
+ },
+ {
+  "declarations": [
+   {
+    "redact": "Acme",
+    "with": "Acmes"
+   }
+  ],
+  "error": {
+   "code": "bad_declaration",
+   "path": "tables[0].with",
+   "message": "declaration tables[0].with: the text a match becomes holds a term it replaces",
+   "valid_options": [
+    "redact",
+    "with",
+    "whole_words"
+   ]
+  }
+ },
+ {
+  "declarations": [
+   {
+    "redact": "big  co",
+    "with": "a big\nco"
+   }
+  ],
+  "error": {
+   "code": "bad_declaration",
+   "path": "tables[0].with",
+   "message": "declaration tables[0].with: the text a match becomes: 1 to 50 characters on one line, not only spaces",
+   "valid_options": [
+    "redact",
+    "with",
+    "whole_words"
+   ]
+  }
+ },
+ {
+  "policy": {},
+  "ok": {
+   "cells": [],
+   "tables": [],
+   "formulas": true,
+   "replace_formulas": true
+  }
+ },
+ {
+  "policy": [],
+  "ok": {
+   "cells": [],
+   "tables": [],
+   "formulas": true,
+   "replace_formulas": true
+  }
+ },
+ {
+  "policy": [
+   "Stock!B4"
+  ],
+  "ok": {
+   "cells": [
+    "Stock!B4"
+   ],
+   "tables": [],
+   "formulas": true,
+   "replace_formulas": true
+  }
+ },
+ {
+  "policy": [
+   "stock!$b$4",
+   "'Q3 sales'!B2:b9",
+   "Stock!",
+   "#3!F2",
+   "Stock!D:D",
+   "Stock!3:5"
+  ],
+  "ok": {
+   "cells": [
+    "stock!B4",
+    "'Q3 sales'!B2:B9",
+    "Stock!",
+    "#3!F2",
+    "Stock!D:D",
+    "Stock!3:5"
+   ],
+   "tables": [],
+   "formulas": true,
+   "replace_formulas": true
+  }
+ },
+ {
+  "policy": [
+   "B4"
+  ],
+  "error": {
+   "code": "bad_policy",
+   "path": "cells[0]",
+   "message": "write policy cells[0]: a cell or range address with its sheet (Stock!D10:E209, Stock!D:D, Stock! for the whole sheet); a table goes in tables",
+   "valid_options": []
+  }
+ },
+ {
+  "policy": [
+   "t:x"
+  ],
+  "error": {
+   "code": "bad_policy",
+   "path": "cells[0]",
+   "message": "write policy cells[0]: a cell or range address with its sheet (Stock!D10:E209, Stock!D:D, Stock! for the whole sheet); a table goes in tables",
+   "valid_options": []
+  }
+ },
+ {
+  "policy": [
+   ""
+  ],
+  "error": {
+   "code": "bad_policy",
+   "path": "cells[0]",
+   "message": "write policy cells[0]: a cell or range address with its sheet: Stock!D10:E209",
+   "valid_options": []
+  }
+ },
+ {
+  "policy": [
+   5
+  ],
+  "error": {
+   "code": "bad_policy",
+   "path": "cells[0]",
+   "message": "write policy cells[0]: a cell or range address with its sheet: Stock!D10:E209",
+   "valid_options": []
+  }
+ },
+ {
+  "policy": 5,
+  "error": {
+   "code": "bad_policy",
+   "path": "",
+   "message": "write policy: a policy is a mapping of cells, tables, formulas and replace_formulas, or a list of cell addresses",
+   "valid_options": [
+    "cells",
+    "tables",
+    "formulas",
+    "replace_formulas"
+   ]
+  }
+ },
+ {
+  "policy": "x",
+  "error": {
+   "code": "bad_policy",
+   "path": "",
+   "message": "write policy: a policy is a mapping of cells, tables, formulas and replace_formulas, or a list of cell addresses",
+   "valid_options": [
+    "cells",
+    "tables",
+    "formulas",
+    "replace_formulas"
+   ]
+  }
+ },
+ {
+  "policy": {
+   "cels": []
+  },
+  "error": {
+   "code": "bad_policy",
+   "path": "cels",
+   "message": "write policy cels: unknown key",
+   "valid_options": [
+    "cells"
+   ]
+  }
+ },
+ {
+  "policy": {
+   "cells": "x"
+  },
+  "error": {
+   "code": "bad_policy",
+   "path": "cells",
+   "message": "write policy cells: a list",
+   "valid_options": []
+  }
+ },
+ {
+  "policy": {
+   "cells": null
+  },
+  "error": {
+   "code": "bad_policy",
+   "path": "cells",
+   "message": "write policy cells: a list",
+   "valid_options": []
+  }
+ },
+ {
+  "policy": {
+   "tables": {
+    "a": 1
+   }
+  },
+  "error": {
+   "code": "bad_policy",
+   "path": "tables",
+   "message": "write policy tables: a list",
+   "valid_options": []
+  }
+ },
+ {
+  "policy": {
+   "cells": [
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1",
+    "A!A1"
+   ],
+   "tables": [
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t",
+    "t"
+   ]
+  },
+  "error": {
+   "code": "bad_policy",
+   "path": "",
+   "message": "write policy: 1,001 destinations; at most 1,000: give ranges",
+   "valid_options": []
+  }
+ },
+ {
+  "policy": {
+   "tables": [
+    "stock"
+   ]
+  },
+  "ok": {
+   "cells": [],
+   "tables": [
+    {
+     "table": "t:stock"
+    }
+   ],
+   "formulas": true,
+   "replace_formulas": true
+  }
+ },
+ {
+  "policy": {
+   "tables": [
+    "t:stock"
+   ]
+  },
+  "ok": {
+   "cells": [],
+   "tables": [
+    {
+     "table": "t:stock"
+    }
+   ],
+   "formulas": true,
+   "replace_formulas": true
+  }
+ },
+ {
+  "policy": {
+   "tables": [
+    {
+     "table": "stock",
+     "columns": [
+      "Qty"
+     ],
+     "new_rows": true
+    }
+   ]
+  },
+  "ok": {
+   "cells": [],
+   "tables": [
+    {
+     "table": "t:stock",
+     "columns": [
+      "Qty"
+     ],
+     "new_rows": true
+    }
+   ],
+   "formulas": true,
+   "replace_formulas": true
+  }
+ },
+ {
+  "policy": {
+   "tables": [
+    5
+   ]
+  },
+  "error": {
+   "code": "bad_policy",
+   "path": "tables[0]",
+   "message": "write policy tables[0]: a table: a mapping with table, and columns or new_rows",
+   "valid_options": [
+    "table",
+    "columns",
+    "new_rows"
+   ]
+  }
+ },
+ {
+  "policy": {
+   "tables": [
+    {
+     "tabel": "x"
+    }
+   ]
+  },
+  "error": {
+   "code": "bad_policy",
+   "path": "tables[0].tabel",
+   "message": "write policy tables[0].tabel: unknown key",
+   "valid_options": [
+    "table"
+   ]
+  }
+ },
+ {
+  "policy": {
+   "tables": [
+    {
+     "table": ""
+    }
+   ]
+  },
+  "error": {
+   "code": "bad_policy",
+   "path": "tables[0].table",
+   "message": "write policy tables[0].table: a table's name, as stock or t:stock",
+   "valid_options": []
+  }
+ },
+ {
+  "policy": {
+   "tables": [
+    {
+     "table": "t:x[Col]"
+    }
+   ]
+  },
+  "error": {
+   "code": "bad_policy",
+   "path": "tables[0].table",
+   "message": "write policy tables[0].table: a table's name, as stock or t:stock: its columns go in columns",
+   "valid_options": []
+  }
+ },
+ {
+  "policy": {
+   "tables": [
+    {
+     "table": "x",
+     "columns": []
+    }
+   ]
+  },
+  "error": {
+   "code": "bad_policy",
+   "path": "tables[0].columns",
+   "message": "write policy tables[0].columns: column names, ids or headers",
+   "valid_options": []
+  }
+ },
+ {
+  "policy": {
+   "tables": [
+    {
+     "table": "x",
+     "columns": "a"
+    }
+   ]
+  },
+  "error": {
+   "code": "bad_policy",
+   "path": "tables[0].columns",
+   "message": "write policy tables[0].columns: a list",
+   "valid_options": []
+  }
+ },
+ {
+  "policy": {
+   "tables": [
+    {
+     "table": "x",
+     "columns": [
+      ""
+     ]
+    }
+   ]
+  },
+  "error": {
+   "code": "bad_policy",
+   "path": "tables[0].columns",
+   "message": "write policy tables[0].columns: column names, ids or headers",
+   "valid_options": []
+  }
+ },
+ {
+  "policy": {
+   "tables": [
+    {
+     "table": "x",
+     "columns": null
+    }
+   ]
+  },
+  "ok": {
+   "cells": [],
+   "tables": [
+    {
+     "table": "t:x"
+    }
+   ],
+   "formulas": true,
+   "replace_formulas": true
+  }
+ },
+ {
+  "policy": {
+   "tables": [
+    {
+     "table": "x",
+     "new_rows": 1
+    }
+   ]
+  },
+  "error": {
+   "code": "bad_policy",
+   "path": "tables[0].new_rows",
+   "message": "write policy tables[0].new_rows: true or false",
+   "valid_options": []
+  }
+ },
+ {
+  "policy": {
+   "tables": [
+    {
+     "table": "t:Stock!A1"
+    }
+   ]
+  },
+  "ok": {
+   "cells": [],
+   "tables": [
+    {
+     "table": "t:Stock!A1"
+    }
+   ],
+   "formulas": true,
+   "replace_formulas": true
+  }
+ },
+ {
+  "policy": {
+   "tables": [
+    {
+     "table": "a b"
+    }
+   ]
+  },
+  "error": {
+   "code": "bad_policy",
+   "path": "tables[0].table",
+   "message": "write policy tables[0].table: a table's name, as stock or t:stock: its columns go in columns",
+   "valid_options": []
+  }
+ },
+ {
+  "policy": {
+   "formulas": 0
+  },
+  "error": {
+   "code": "bad_policy",
+   "path": "formulas",
+   "message": "write policy formulas: true or false",
+   "valid_options": []
+  }
+ },
+ {
+  "policy": {
+   "formulas": false,
+   "replace_formulas": false
+  },
+  "ok": {
+   "cells": [],
+   "tables": [],
+   "formulas": false,
+   "replace_formulas": false
+  }
+ },
+ {
+  "policy": {
+   "replace_formulas": null
+  },
+  "error": {
+   "code": "bad_policy",
+   "path": "replace_formulas",
+   "message": "write policy replace_formulas: true or false",
+   "valid_options": []
+  }
+ },
+ {
+  "policy": {
+   "cells": []
+  },
+  "ok": {
+   "cells": [],
+   "tables": [],
+   "formulas": true,
+   "replace_formulas": true
+  }
+ }
+]

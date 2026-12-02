@@ -44,7 +44,7 @@ pub(crate) fn to_py(error: &SessionError) -> PyErr {
         SessionError::NotOpen { .. } => PyKeyError::new_err(message),
         SessionError::Kind(_) | SessionError::PartName(_) | SessionError::Package(_) => PyValueError::new_err(message),
         SessionError::Base(ooxml_base::BaseError::Cancelled) => PyTimeoutError::new_err(message),
-        SessionError::Format(_) => PyValueError::new_err(message),
+        SessionError::Format(_) | SessionError::Refused(_) => PyValueError::new_err(message),
         SessionError::Entangled { .. }
         | SessionError::RedoNotNext { .. }
         | SessionError::NewProblems { .. }

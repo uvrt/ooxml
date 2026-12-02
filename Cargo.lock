@@ -625,6 +625,7 @@ dependencies = [
  "ooxml-numfmt",
  "ooxml-raster",
  "ooxml-session",
+ "ooxml-session-sheets",
  "ooxml-session-slides",
  "ooxml-session-word",
  "ooxml-store",
@@ -685,6 +686,22 @@ dependencies = [
  "ooxml-store",
  "ooxml-tools",
  "ooxml-xml",
+ "ooxml-zip",
+ "serde_json",
+ "thiserror",
+]
+
+[[package]]
+name = "ooxml-session-sheets"
+version = "0.1.0"
+dependencies = [
+ "ooxml-base",
+ "ooxml-opc",
+ "ooxml-session",
+ "ooxml-sheets",
+ "ooxml-store",
+ "ooxml-tools",
+ "ooxml-tools-sheets",
  "ooxml-zip",
  "serde_json",
  "thiserror",
@@ -824,6 +841,19 @@ name = "ooxml-tools-shared"
 version = "0.1.0"
 dependencies = [
  "ooxml-tools",
+]
+
+[[package]]
+name = "ooxml-tools-sheets"
+version = "0.1.0"
+dependencies = [
+ "fancy-regex",
+ "ooxml-base",
+ "ooxml-opc",
+ "ooxml-sheets",
+ "ooxml-tools",
+ "ooxml-tools-shared",
+ "serde_json",
 ]
 
 [[package]]

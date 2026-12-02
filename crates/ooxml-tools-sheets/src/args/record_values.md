@@ -1,0 +1,1 @@
+Keep values you judged from a column's text, one per row by key, as dataset d:<id> {key, column, note}; each value's source is the cell judged. Lists rows with text but no value (not_recorded). Same id replaces it unless add.

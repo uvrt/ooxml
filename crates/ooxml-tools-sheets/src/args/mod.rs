@@ -1,0 +1,33 @@
+//! The Excel tools' arguments, one module each, their descriptions as Markdown beside them:
+//! xlsx-agent 0.1.43's definitions, byte-equal (`tests/golden`).
+
+mod compare;
+mod derive;
+mod format;
+mod manage_sheets;
+mod profile;
+mod query;
+mod read;
+mod record_values;
+mod set_cells;
+mod trace;
+mod validate_data;
+mod write_table;
+
+pub use compare::XlsxCompare;
+pub use derive::{
+    DeriveBins, DeriveCoerce, DeriveFill, DeriveFillCoerce, DeriveFn, DeriveJoin, DeriveMeasures, DeriveOp, DeriveSort,
+    DeriveSplit, DeriveWhere, XlsxDerive,
+};
+pub use format::{FormatBorder, FormatHorizontal, FormatVertical, XlsxFormat};
+pub use manage_sheets::{ManageSheetsAction, XlsxManageSheets};
+pub use profile::XlsxProfile;
+pub use query::{QueryOp, QuerySort, QueryWhere, XlsxQuery};
+pub use read::XlsxRead;
+pub use record_values::{RecordValuesType, RecordValuesValues, XlsxRecordValues};
+pub use set_cells::{SetCellsCells, SetCellsExpect, XlsxSetCells};
+pub use trace::XlsxTrace;
+pub use validate_data::{
+    ValidateDataCase, ValidateDataColumns, ValidateDataSchema, ValidateDataTables, ValidateDataType, XlsxValidateData,
+};
+pub use write_table::{WriteTableRows, XlsxWriteTable};

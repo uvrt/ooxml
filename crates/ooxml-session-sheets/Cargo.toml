@@ -1,0 +1,26 @@
+[package]
+name = "ooxml-session-sheets"
+version = "0.1.0"
+description = "Excel's format of the session: workbooks opened, saved and run through their tools"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+ooxml-base.workspace = true
+ooxml-opc.workspace = true
+ooxml-store.workspace = true
+ooxml-tools.workspace = true
+ooxml-tools-sheets.workspace = true
+ooxml-sheets.workspace = true
+ooxml-session.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+ooxml-zip.workspace = true
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+ooxml-base.workspace = true

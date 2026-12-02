@@ -90,6 +90,10 @@ pub enum SessionError {
     /// every step after it.
     #[error("{0}")]
     RefreshBase(String),
+    /// The document's format refused with a tool's error: an open it does not support yet
+    /// (a workbook while the application's declared tables apply, until their port).
+    #[error("{}", .0.message())]
+    Refused(ToolError),
     /// The document's format takes no other editor's versions.
     #[error("another editor's version of a {} document", .0.as_str())]
     NoRefresh(crate::DocKind),
@@ -135,6 +139,7 @@ impl SessionError {
                 &format!("another editor's version of a {} document", kind.as_str()),
                 WayOut::one(serde_json::Value::from("docx")),
             ),
+            SessionError::Refused(error) => error.clone(),
             other => ToolError::internal(other.to_string(), "session"),
         }
     }
