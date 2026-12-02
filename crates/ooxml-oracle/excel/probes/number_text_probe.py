@@ -10,8 +10,11 @@ observation records the system locale it was measured under (``locale``), and th
 compared under that locale (``ooxml_numfmt``'s tests read it back).
 
     python crates/ooxml-oracle/excel/probes/number_text_probe.py
+    python crates/ooxml-oracle/excel/probes/number_text_probe.py --locale en_US
 
-writes crates/ooxml-oracle/excel/observations/number-text-excel.json.
+writes crates/ooxml-oracle/excel/observations/number-text-excel.json under the system locale,
+or number-text-excel-en_US.json with Excel started in that locale and English for the run
+(``Session.launch``: nothing of the machine's settings changes).
 """
 
 from __future__ import annotations
@@ -141,11 +144,16 @@ def system_locale() -> str:
                           text=True).stdout.strip()
 
 
-def main() -> int:
+def main(argv: list[str]) -> int:
+    locale = argv[argv.index("--locale") + 1] if "--locale" in argv else None
     rows = cases()
-    shown_file = oracle.ORACLE_DIR / "number-text-shown.txt"
+    name = f"number-text-{locale}" if locale else "number-text"
+    out = OUT.with_name(f"number-text-excel-{locale}.json") if locale else OUT
+    shown_file = oracle.ORACLE_DIR / f"{name}-shown.txt"
     with oracle.session() as excel:
-        outcome = excel.operate(workbook(rows), [f"text|Fmt|B1:B{len(rows)}|{shown_file}"], name="number-text",
+        if locale:
+            excel.launch(locale, locale.split("_")[0] + "-" + locale.split("_")[-1])
+        outcome = excel.operate(workbook(rows), [f"text|Fmt|B1:B{len(rows)}|{shown_file}"], name=name,
                                 script=oracle.VALUES_SCRIPT)
     if outcome.outcome != "ok" or not shown_file.exists():
         print(f"Excel: {outcome.outcome} {outcome.detail}")
@@ -164,12 +172,13 @@ def main() -> int:
             "language's names: 'locale' is the system locale measured under. Regenerate with "
             "python crates/ooxml-oracle/excel/probes/number_text_probe.py."),
         "excel": oracle_version(),
-        "locale": system_locale(),
+        "locale": locale or system_locale(),
+        "launched": bool(locale),
         "cases": [{"kind": kind, "value": value, "code": code, "shown": shown.get(n)}
                   for n, (kind, value, code) in enumerate(rows, 1)],
     }
-    OUT.write_text(json.dumps(observed, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
-    print(f"wrote {OUT}: {len(rows)} cases")
+    out.write_text(json.dumps(observed, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+    print(f"wrote {out}: {len(rows)} cases")
     return 0
 
 
@@ -180,4 +189,4 @@ def oracle_version() -> str:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(main(sys.argv[1:]))
