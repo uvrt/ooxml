@@ -1,0 +1,6 @@
+{
+ "what": "Whether xlsx-agent 0.1.43 renders a sheet's print range, for the BetterOffice XLSX corpus (208 workbooks, scored by their range-render method).",
+ "renders": false,
+ "why": "xlsx-agent 0.1.43 has no render tool and writes no SVG or PNG of a sheet; it reads _xlnm.Print_Area only as a built-in defined name (xlsx_agent/read/names.py). Its tools: open_document, describe, xlsx_read, xlsx_profile, xlsx_query, xlsx_derive, xlsx_compare, xlsx_validate_data, xlsx_set_cells, xlsx_write_table, xlsx_manage_sheets, xlsx_format, xlsx_trace, xlsx_record_values, find_text, batch, read_batch, undo, save_document, close_document, read_blob.",
+ "scored": 0
+}

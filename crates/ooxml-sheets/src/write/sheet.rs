@@ -4,9 +4,11 @@
 //! kept true, an emptied cell (and an emptied row) taken out, and at the end the sheet's
 //! `dimension` measured again over every cell.
 //!
-//! Must not: write a formula, or overwrite one (a cell holding a formula is refused as
-//! [`SheetsError::Unsupported`]: ooxml-edit then drops the workbook's calculation chain,
-//! which this writer does not port yet).
+//! The chart tools' `set_value` refuses a cell holding a formula
+//! ([`SheetsError::Unsupported`]), as before; the model-level writes (`cells`: formulas,
+//! booleans, formats, shared formula groups) are ooxml-edit's `Worksheet.write`.
+//!
+//! Must not: evaluate a formula.
 
 use super::nodes::{
     append_child, element, element_at, insert_child, places, replace_child, text_element, with_attr, without_attr,
@@ -20,7 +22,10 @@ use ooxml_xml::view::py_int;
 use ooxml_xml::{Atom, Element, Node};
 use std::sync::Arc;
 
+mod cells;
 mod moves;
+
+pub use cells::{Cached, CellWrite, SharedGroup, MAX_TEXT};
 
 /// A sheet being written: its root, its `sheetData`'s place, and its rows by number.
 #[derive(Debug)]
@@ -35,6 +40,8 @@ pub(crate) struct SheetEdit {
     rows: Vec<(i64, usize)>,
     /// Whether a cell was written.
     pub(crate) changed: bool,
+    /// Whether a formula was written, replaced or released (the calculation chain goes).
+    pub(crate) formulas_changed: bool,
 }
 
 impl SheetEdit {
@@ -53,6 +60,7 @@ impl SheetEdit {
             data,
             rows: Vec::new(),
             changed: false,
+            formulas_changed: false,
         };
         sheet.index()?;
         Ok(sheet)
@@ -134,7 +142,7 @@ impl SheetEdit {
                         cell.reference()?
                     )));
                 }
-                if self.holds(&node, value, strings.as_ref())? {
+                if self.holds_value(&node, &CellWrite::from(value), strings.as_ref(), false)? {
                     return Ok(());
                 }
                 (place, at, node)
@@ -194,30 +202,6 @@ impl SheetEdit {
         }
         self.changed = true;
         Ok(())
-    }
-
-    /// Whether `node` holds `value` already, stored as the same kind (`_holds`).
-    fn holds(&self, node: &Element, value: &Write, strings: Option<&Strings>) -> Result<bool, SheetsError> {
-        let current = read_cell(node, &self.part, &|index| shared(strings, index))?;
-        Ok(match value {
-            Write::Blank => current.is_none(),
-            Write::Text(text) => {
-                let kind = node.attribute(None, "t");
-                let rich = match kind {
-                    Some("s") => child(node, "v")
-                        .and_then(crate::items::leading_text)
-                        .and_then(|t| py_int(&t))
-                        .is_some_and(|i| strings.is_some_and(|s| s.is_rich(i))),
-                    Some("inlineStr") => child(node, "is").is_some_and(|item| child(item, "r").is_some()),
-                    _ => false,
-                };
-                !rich && matches!(kind, Some("s" | "inlineStr" | "str")) && current == Some(Value::Text(text.clone()))
-            }
-            Write::Number(number) => {
-                matches!(node.attribute(None, "t").unwrap_or("n"), "n")
-                    && matches!(current, Some(Value::Number(v) | Value::Integer(v)) if v == *number)
-            }
-        })
     }
 
     /// Make the cell `cell` with `attributes`, its row made where there is none: the row's

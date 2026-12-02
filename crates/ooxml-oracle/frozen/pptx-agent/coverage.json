@@ -1,0 +1,2893 @@
+{
+ "package": "pptx-agent",
+ "method": "Read from the code, not run: the library's public functions and methods the test file calls (its *API*), and for each tool the names its handler's module calls; a tool exposes a test file's behaviour when its module calls some of that API, weighed by how few tool modules call each name (a name every tool calls says little); a tool's names are those its handler calls and, through the functions of its own module it calls, those they call.  Names any Python value answers (``replace``, ``index``) and builtins are left out.  The tools within half the best weight are listed (six at most), each with the names that tie it to the file. A guide for the lane that records a file's streams, not a proof.",
+ "counts": {
+  "test_files": 104,
+  "tests_without_tool_calls": 2731,
+  "files_with_tools": 101,
+  "tests_with_tools": 2671,
+  "files_api_only": 3,
+  "tests_api_only": 60
+ },
+ "files": {
+  "test_api_consistency": {
+   "tests_without_tool_calls": 9,
+   "tests_with_tool_calls": 0,
+   "tools": [
+    {
+     "tool": "ppt_manage_slides",
+     "through": [
+      "delete_slide",
+      "move_slide",
+      "duplicate_slide",
+      "layout"
+     ]
+    },
+    {
+     "tool": "ppt_add_shape",
+     "through": [
+      "add_shape",
+      "add_textbox"
+     ]
+    },
+    {
+     "tool": "ppt_add_slide",
+     "through": [
+      "set_text",
+      "add_slide",
+      "layout"
+     ]
+    },
+    {
+     "tool": "ppt_read_slides",
+     "through": [
+      "render_svg",
+      "to_outline",
+      "cell"
+     ]
+    }
+   ]
+  },
+  "test_authoring": {
+   "tests_without_tool_calls": 120,
+   "tests_with_tool_calls": 0,
+   "tools": [
+    {
+     "tool": "ppt_edit_table",
+     "through": [
+      "insert_column",
+      "merge",
+      "insert_row",
+      "cell",
+      "shape"
+     ]
+    },
+    {
+     "tool": "ppt_add_shape",
+     "through": [
+      "add_shape",
+      "add_textbox"
+     ]
+    }
+   ]
+  },
+  "test_bullets": {
+   "tests_without_tool_calls": 15,
+   "tests_with_tool_calls": 0,
+   "tools": [
+    {
+     "tool": "ppt_add_slide",
+     "through": [
+      "set_text",
+      "add_slide"
+     ]
+    },
+    {
+     "tool": "ppt_set_text",
+     "through": [
+      "text_fit"
+     ]
+    },
+    {
+     "tool": "ppt_format_text",
+     "through": [
+      "set_bullet"
+     ]
+    },
+    {
+     "tool": "ppt_add_shape",
+     "through": [
+      "add_textbox"
+     ]
+    }
+   ]
+  },
+  "test_chart": {
+   "tests_without_tool_calls": 109,
+   "tests_with_tool_calls": 0,
+   "tools": [
+    {
+     "tool": "ppt_read_slides",
+     "through": [
+      "render_svg"
+     ]
+    }
+   ]
+  },
+  "test_chart_create": {
+   "tests_without_tool_calls": 11,
+   "tests_with_tool_calls": 18,
+   "tools": [
+    {
+     "tool": "check",
+     "through": [
+      "validate",
+      "to_json"
+     ]
+    },
+    {
+     "tool": "edit_chart",
+     "through": [
+      "add_chart",
+      "shape"
+     ]
+    },
+    {
+     "tool": "ppt_add_table",
+     "through": [
+      "add_slide",
+      "shape"
+     ]
+    }
+   ]
+  },
+  "test_chart_style": {
+   "tests_without_tool_calls": 5,
+   "tests_with_tool_calls": 27,
+   "tools": [
+    {
+     "tool": "check",
+     "through": [
+      "validate",
+      "to_json"
+     ]
+    },
+    {
+     "tool": "edit_chart",
+     "through": [
+      "add_chart",
+      "shape"
+     ]
+    },
+    {
+     "tool": "style_by_value",
+     "through": [
+      "run"
+     ]
+    },
+    {
+     "tool": "ppt_add_table",
+     "through": [
+      "add_slide",
+      "shape"
+     ]
+    }
+   ]
+  },
+  "test_chart_title_font": {
+   "tests_without_tool_calls": 4,
+   "tests_with_tool_calls": 4,
+   "tools": [
+    {
+     "tool": "ppt_add_table",
+     "through": [
+      "group",
+      "shape"
+     ]
+    },
+    {
+     "tool": "ppt_format_text",
+     "through": [
+      "group"
+     ]
+    },
+    {
+     "tool": "ppt_arrange",
+     "through": [
+      "group"
+     ]
+    }
+   ]
+  },
+  "test_check_snapshot": {
+   "tests_without_tool_calls": 1,
+   "tests_with_tool_calls": 8,
+   "tools": [
+    {
+     "tool": "ppt_add_shape",
+     "through": [
+      "add_textbox"
+     ]
+    },
+    {
+     "tool": "ppt_add_table",
+     "through": [
+      "add_slide",
+      "cell"
+     ]
+    },
+    {
+     "tool": "ppt_add_slide",
+     "through": [
+      "add_slide"
+     ]
+    }
+   ]
+  },
+  "test_collisions": {
+   "tests_without_tool_calls": 16,
+   "tests_with_tool_calls": 0,
+   "tools": [
+    {
+     "tool": "ppt_add_shape",
+     "through": [
+      "add_shape",
+      "add_textbox"
+     ]
+    },
+    {
+     "tool": "ppt_add_connector",
+     "through": [
+      "add_connector"
+     ]
+    }
+   ]
+  },
+  "test_color": {
+   "tests_without_tool_calls": 20,
+   "tests_with_tool_calls": 0,
+   "tools": [
+    {
+     "tool": "ppt_add_picture",
+     "through": [
+      "parse"
+     ]
+    }
+   ]
+  },
+  "test_comments": {
+   "tests_without_tool_calls": 16,
+   "tests_with_tool_calls": 0,
+   "tools": [
+    {
+     "tool": "ppt_comments",
+     "through": [
+      "resolve_comment",
+      "add_comment",
+      "comment",
+      "reply_to_comment",
+      "reopen_comment",
+      "edit_comment"
+     ]
+    }
+   ]
+  },
+  "test_compare_reference": {
+   "tests_without_tool_calls": 5,
+   "tests_with_tool_calls": 1,
+   "tools": [
+    {
+     "tool": "ppt_add_shape",
+     "through": [
+      "add_shape",
+      "add_textbox"
+     ]
+    },
+    {
+     "tool": "ppt_compare_slides",
+     "through": [
+      "compare_slides",
+      "to_json"
+     ]
+    },
+    {
+     "tool": "ppt_set_shape",
+     "through": [
+      "move_by"
+     ]
+    },
+    {
+     "tool": "ppt_arrange",
+     "through": [
+      "delete"
+     ]
+    },
+    {
+     "tool": "ppt_manage_slides",
+     "through": [
+      "import_slide"
+     ]
+    }
+   ]
+  },
+  "test_compare_slides": {
+   "tests_without_tool_calls": 15,
+   "tests_with_tool_calls": 4,
+   "tools": [
+    {
+     "tool": "ppt_add_shape",
+     "through": [
+      "add_shape",
+      "add_textbox"
+     ]
+    },
+    {
+     "tool": "ppt_add_table",
+     "through": [
+      "match",
+      "add_slide"
+     ]
+    },
+    {
+     "tool": "ppt_add_slide",
+     "through": [
+      "set_text",
+      "add_slide"
+     ]
+    },
+    {
+     "tool": "ppt_compare_slides",
+     "through": [
+      "compare_slides",
+      "to_json"
+     ]
+    }
+   ]
+  },
+  "test_compare_text_layout": {
+   "tests_without_tool_calls": 4,
+   "tests_with_tool_calls": 3,
+   "tools": [
+    {
+     "tool": "ppt_format_text",
+     "through": [
+      "set_numbering",
+      "set_bullet",
+      "set_no_bullet"
+     ]
+    }
+   ]
+  },
+  "test_connection_sites": {
+   "tests_without_tool_calls": 11,
+   "tests_with_tool_calls": 0,
+   "tools": [
+    {
+     "tool": "check",
+     "through": [
+      "validate"
+     ]
+    },
+    {
+     "tool": "ppt_add_shape",
+     "through": [
+      "add_shape"
+     ]
+    },
+    {
+     "tool": "ppt_add_connector",
+     "through": [
+      "add_connector"
+     ]
+    },
+    {
+     "tool": "ppt_add_table",
+     "through": [
+      "add_slide"
+     ]
+    },
+    {
+     "tool": "ppt_add_slide",
+     "through": [
+      "add_slide"
+     ]
+    }
+   ]
+  },
+  "test_connectors": {
+   "tests_without_tool_calls": 367,
+   "tests_with_tool_calls": 0,
+   "tools": [
+    {
+     "tool": "ppt_arrange",
+     "through": [
+      "delete",
+      "group"
+     ]
+    },
+    {
+     "tool": "ppt_set_shape",
+     "through": [
+      "move_by",
+      "shape"
+     ]
+    },
+    {
+     "tool": "ppt_add_shape",
+     "through": [
+      "add_shape"
+     ]
+    },
+    {
+     "tool": "ppt_add_connector",
+     "through": [
+      "add_connector"
+     ]
+    },
+    {
+     "tool": "ppt_add_table",
+     "through": [
+      "add_slide",
+      "group",
+      "shape"
+     ]
+    }
+   ]
+  },
+  "test_content_area": {
+   "tests_without_tool_calls": 4,
+   "tests_with_tool_calls": 0,
+   "tools": [
+    {
+     "tool": "ppt_add_slide",
+     "through": [
+      "add_slide",
+      "layout"
+     ]
+    },
+    {
+     "tool": "ppt_add_table",
+     "through": [
+      "add_slide"
+     ]
+    }
+   ]
+  },
+  "test_copy_shapes": {
+   "tests_without_tool_calls": 8,
+   "tests_with_tool_calls": 0,
+   "tools": [
+    {
+     "tool": "ppt_add_shape",
+     "through": [
+      "add_shape",
+      "resolve"
+     ]
+    },
+    {
+     "tool": "ppt_add_table",
+     "through": [
+      "add_slide",
+      "group",
+      "shape",
+      "resolve"
+     ]
+    },
+    {
+     "tool": "check",
+     "through": [
+      "validate"
+     ]
+    },
+    {
+     "tool": "ppt_add_connector",
+     "through": [
+      "add_connector"
+     ]
+    },
+    {
+     "tool": "ppt_add_picture",
+     "through": [
+      "add_picture"
+     ]
+    },
+    {
+     "tool": "ppt_set_theme",
+     "through": [
+      "set_colors"
+     ]
+    }
+   ]
+  },
+  "test_core_shim": {
+   "tests_without_tool_calls": 3,
+   "tests_with_tool_calls": 0,
+   "tools": [
+    {
+     "tool": "ppt_add_picture",
+     "through": [
+      "parse"
+     ]
+    }
+   ]
+  },
+  "test_design_facts": {
+   "tests_without_tool_calls": 17,
+   "tests_with_tool_calls": 3,
+   "tools": [
+    {
+     "tool": "ppt_add_shape",
+     "through": [
+      "add_shape",
+      "add_textbox"
+     ]
+    },
+    {
+     "tool": "check",
+     "through": [
+      "design_facts",
+      "facts",
+      "to_json"
+     ]
+    },
+    {
+     "tool": "ppt_add_connector",
+     "through": [
+      "add_connector"
+     ]
+    }
+   ]
+  },
+  "test_diagram": {
+   "tests_without_tool_calls": 9,
+   "tests_with_tool_calls": 0,
+   "tools": [
+    {
+     "tool": "ppt_read_slides",
+     "through": [
+      "render_svg"
+     ]
+    },
+    {
+     "tool": "ppt_add_slide",
+     "through": [
+      "set_text"
+     ]
+    }
+   ]
+  },
+  "test_docstrings": {
+   "tests_without_tool_calls": 38,
+   "tests_with_tool_calls": 0,
+   "tools": "API only, goes with the Python API"
+  },
+  "test_duplicate": {
+   "tests_without_tool_calls": 4,
+   "tests_with_tool_calls": 0,
+   "tools": [
+    {
+     "tool": "ppt_arrange",
+     "through": [
+      "duplicate",
+      "group"
+     ]
+    },
+    {
+     "tool": "check",
+     "through": [
+      "validate"
+     ]
+    },
+    {
+     "tool": "ppt_set_shape",
+     "through": [
+      "move_by"
+     ]
+    },
+    {
+     "tool": "ppt_add_shape",
+     "through": [
+      "add_shape"
+     ]
+    },
+    {
+     "tool": "ppt_add_connector",
+     "through": [
+      "add_connector"
+     ]
+    },
+    {
+     "tool": "ppt_add_table",
+     "through": [
+      "add_slide",
+      "group"
+     ]
+    }
+   ]
+  },
+  "test_edit": {
+   "tests_without_tool_calls": 35,
+   "tests_with_tool_calls": 0,
+   "tools": [
+    {
+     "tool": "ppt_arrange",
+     "through": [
+      "duplicate",
+      "delete",
+      "group"
+     ]
+    },
+    {
+     "tool": "ppt_set_shape",
+     "through": [
+      "move_by",
+      "shape"
+     ]
+    }
+   ]
+  },
+  "test_effective_color": {
+   "tests_without_tool_calls": 15,
+   "tests_with_tool_calls": 2,
+   "tools": [
+    {
+     "tool": "ppt_add_slide",
+     "through": [
+      "set_text",
+      "add_slide",
+      "layout"
+     ]
+    },
+    {
+     "tool": "ppt_edit_table",
+     "through": [
+      "set_flags",
+      "cell",
+      "resolve"
+     ]
+    },
+    {
+     "tool": "ppt_add_shape",
+     "through": [
+      "add_shape",
+      "resolve"
+     ]
+    },
+    {
+     "tool": "ppt_add_picture",
+     "through": [
+      "parse"
+     ]
+    }
+   ]
+  },
+  "test_empty_paragraphs": {
+   "tests_without_tool_calls": 8,
+   "tests_with_tool_calls": 3,
+   "tools": [
+    {
+     "tool": "ppt_edit_table",
+     "through": [
+      "merge",
+      "cell",
+      "shape",
+      "resolve"
+     ]
+    },
+    {
+     "tool": "ppt_add_slide",
+     "through": [
+      "set_text",
+      "add_slide"
+     ]
+    },
+    {
+     "tool": "ppt_add_table",
+     "through": [
+      "add_slide",
+      "group",
+      "cell",
+      "shape",
+      "resolve"
+     ]
+    },
+    {
+     "tool": "check",
+     "through": [
+      "empty_paragraphs",
+      "to_json"
+     ]
+    },
+    {
+     "tool": "ppt_add_shape",
+     "through": [
+      "add_textbox",
+      "resolve"
+     ]
+    }
+   ]
+  },
+  "test_empty_placeholders": {
+   "tests_without_tool_calls": 5,
+   "tests_with_tool_calls": 3,
+   "tools": [
+    {
+     "tool": "ppt_add_slide",
+     "through": [
+      "set_text",
+      "add_slide"
+     ]
+    },
+    {
+     "tool": "ppt_manage_slides",
+     "through": [
+      "empty_placeholders",
+      "delete_empty_placeholders"
+     ]
+    },
+    {
+     "tool": "check",
+     "through": [
+      "validate",
+      "to_json"
+     ]
+    },
+    {
+     "tool": "ppt_add_table",
+     "through": [
+      "delete_empty_placeholders",
+      "add_slide",
+      "shape"
+     ]
+    },
+    {
+     "tool": "ppt_read_slides",
+     "through": [
+      "render_svg"
+     ]
+    },
+    {
+     "tool": "ppt_arrange",
+     "through": [
+      "delete"
+     ]
+    }
+   ]
+  },
+  "test_examples": {
+   "tests_without_tool_calls": 4,
+   "tests_with_tool_calls": 0,
+   "tools": [
+    {
+     "tool": "replace_text",
+     "through": [
+      "outline_blocks",
+      "resolve"
+     ]
+    },
+    {
+     "tool": "ppt_add_table",
+     "through": [
+      "cell",
+      "shape",
+      "resolve"
+     ]
+    },
+    {
+     "tool": "ppt_edit_table",
+     "through": [
+      "cell",
+      "shape",
+      "resolve"
+     ]
+    },
+    {
+     "tool": "find_text",
+     "through": [
+      "outline_blocks"
+     ]
+    },
+    {
+     "tool": "ppt_format_text",
+     "through": [
+      "cell",
+      "resolve"
+     ]
+    }
+   ]
+  },
+  "test_feedback": {
+   "tests_without_tool_calls": 6,
+   "tests_with_tool_calls": 1,
+   "tools": [
+    {
+     "tool": "ppt_add_shape",
+     "through": [
+      "add_shape",
+      "add_textbox"
+     ]
+    }
+   ]
+  },
+  "test_fill": {
+   "tests_without_tool_calls": 24,
+   "tests_with_tool_calls": 0,
+   "tools": [
+    {
+     "tool": "ppt_set_shape",
+     "through": [
+      "set_gradient_fill",
+      "shape"
+     ]
+    }
+   ]
+  },
+  "test_fit": {
+   "tests_without_tool_calls": 12,
+   "tests_with_tool_calls": 0,
+   "tools": [
+    {
+     "tool": "ppt_add_shape",
+     "through": [
+      "measure_text",
+      "add_shape",
+      "add_textbox",
+      "resolve"
+     ]
+    },
+    {
+     "tool": "ppt_add_table",
+     "through": [
+      "set_row_height",
+      "add_slide",
+      "cell",
+      "shape",
+      "resolve"
+     ]
+    }
+   ]
+  },
+  "test_fit_rows": {
+   "tests_without_tool_calls": 5,
+   "tests_with_tool_calls": 10,
+   "tools": [
+    {
+     "tool": "ppt_edit_table",
+     "through": [
+      "set_row_heights",
+      "set_column_width",
+      "fit_rows",
+      "cell",
+      "shape"
+     ]
+    }
+   ]
+  },
+  "test_follow_sample": {
+   "tests_without_tool_calls": 21,
+   "tests_with_tool_calls": 6,
+   "tools": [
+    {
+     "tool": "ppt_edit_table",
+     "through": [
+      "insert_column",
+      "merge",
+      "set_column_width",
+      "insert_row",
+      "cell"
+     ]
+    },
+    {
+     "tool": "ppt_add_picture",
+     "through": [
+      "insert_picture",
+      "replace_image",
+      "add_picture"
+     ]
+    },
+    {
+     "tool": "ppt_manage_slides",
+     "through": [
+      "import_slide",
+      "set_layout",
+      "duplicate_slide"
+     ]
+    },
+    {
+     "tool": "check",
+     "through": [
+      "validate",
+      "slide",
+      "to_json"
+     ]
+    },
+    {
+     "tool": "ppt_follow_sample",
+     "through": [
+      "find_copies",
+      "follow_sample",
+      "to_json"
+     ]
+    }
+   ]
+  },
+  "test_font_dirs": {
+   "tests_without_tool_calls": 2,
+   "tests_with_tool_calls": 5,
+   "tools": [
+    {
+     "tool": "ppt_add_slide",
+     "through": [
+      "set_text",
+      "add_slide"
+     ]
+    },
+    {
+     "tool": "ppt_add_shape",
+     "through": [
+      "add_textbox"
+     ]
+    }
+   ]
+  },
+  "test_frame": {
+   "tests_without_tool_calls": 15,
+   "tests_with_tool_calls": 0,
+   "tools": [
+    {
+     "tool": "ppt_add_shape",
+     "through": [
+      "add_shape",
+      "add_textbox"
+     ]
+    },
+    {
+     "tool": "ppt_set_theme",
+     "through": [
+      "set_colors",
+      "set_fonts"
+     ]
+    },
+    {
+     "tool": "ppt_add_slide",
+     "through": [
+      "set_text",
+      "add_slide"
+     ]
+    },
+    {
+     "tool": "ppt_format_text",
+     "through": [
+      "set_bullet",
+      "cell"
+     ]
+    },
+    {
+     "tool": "check",
+     "through": [
+      "validate"
+     ]
+    },
+    {
+     "tool": "ppt_set_text",
+     "through": [
+      "text_fit"
+     ]
+    }
+   ]
+  },
+  "test_fullstate_apply": {
+   "tests_without_tool_calls": 63,
+   "tests_with_tool_calls": 0,
+   "tools": [
+    {
+     "tool": "ppt_read_slides",
+     "through": [
+      "render_svg",
+      "cell"
+     ]
+    },
+    {
+     "tool": "ppt_add_picture",
+     "through": [
+      "add_picture"
+     ]
+    },
+    {
+     "tool": "style_by_value",
+     "through": [
+      "run"
+     ]
+    },
+    {
+     "tool": "ppt_add_table",
+     "through": [
+      "group",
+      "cell",
+      "shape"
+     ]
+    }
+   ]
+  },
+  "test_fullstate_charts": {
+   "tests_without_tool_calls": 30,
+   "tests_with_tool_calls": 0,
+   "tools": [
+    {
+     "tool": "ppt_read_slides",
+     "through": [
+      "render_svg"
+     ]
+    }
+   ]
+  },
+  "test_fullstate_emit": {
+   "tests_without_tool_calls": 49,
+   "tests_with_tool_calls": 0,
+   "tools": [
+    {
+     "tool": "ppt_read_slides",
+     "through": [
+      "render_svg",
+      "cell"
+     ]
+    },
+    {
+     "tool": "ppt_set_shape",
+     "through": [
+      "set_gradient_fill"
+     ]
+    },
+    {
+     "tool": "style_by_value",
+     "through": [
+      "run"
+     ]
+    }
+   ]
+  },
+  "test_fullstate_security": {
+   "tests_without_tool_calls": 47,
+   "tests_with_tool_calls": 0,
+   "tools": [
+    {
+     "tool": "ppt_read_slides",
+     "through": [
+      "render_svg"
+     ]
+    },
+    {
+     "tool": "ppt_add_shape",
+     "through": [
+      "add_shape"
+     ]
+    },
+    {
+     "tool": "ppt_add_connector",
+     "through": [
+      "add_connector"
+     ]
+    }
+   ]
+  },
+  "test_geometry": {
+   "tests_without_tool_calls": 32,
+   "tests_with_tool_calls": 0,
+   "tools": [
+    {
+     "tool": "ppt_add_shape",
+     "through": [
+      "add_shape"
+     ]
+    },
+    {
+     "tool": "ppt_add_connector",
+     "through": [
+      "add_connector"
+     ]
+    },
+    {
+     "tool": "ppt_add_table",
+     "through": [
+      "add_slide",
+      "group",
+      "shape"
+     ]
+    },
+    {
+     "tool": "ppt_add_slide",
+     "through": [
+      "add_slide"
+     ]
+    }
+   ]
+  },
+  "test_golden": {
+   "tests_without_tool_calls": 2,
+   "tests_with_tool_calls": 19,
+   "tools": [
+    {
+     "tool": "style_by_value",
+     "through": [
+      "run"
+     ]
+    }
+   ]
+  },
+  "test_group": {
+   "tests_without_tool_calls": 14,
+   "tests_with_tool_calls": 1,
+   "tools": [
+    {
+     "tool": "ppt_add_shape",
+     "through": [
+      "add_shape",
+      "add_textbox",
+      "resolve"
+     ]
+    },
+    {
+     "tool": "check",
+     "through": [
+      "slide",
+      "design_facts",
+      "to_json"
+     ]
+    },
+    {
+     "tool": "ppt_read_slides",
+     "through": [
+      "render_svg",
+      "to_outline"
+     ]
+    },
+    {
+     "tool": "ppt_add_slide",
+     "through": [
+      "set_text",
+      "add_slide"
+     ]
+    },
+    {
+     "tool": "ppt_set_shape",
+     "through": [
+      "move_by",
+      "shape"
+     ]
+    },
+    {
+     "tool": "ppt_add_table",
+     "through": [
+      "add_slide",
+      "group",
+      "shape",
+      "resolve"
+     ]
+    }
+   ]
+  },
+  "test_ids": {
+   "tests_without_tool_calls": 53,
+   "tests_with_tool_calls": 0,
+   "tools": [
+    {
+     "tool": "ppt_manage_slides",
+     "through": [
+      "delete_slide",
+      "duplicate_slide",
+      "layout"
+     ]
+    },
+    {
+     "tool": "ppt_arrange",
+     "through": [
+      "duplicate",
+      "delete"
+     ]
+    },
+    {
+     "tool": "ppt_set_shape",
+     "through": [
+      "move_by",
+      "shape"
+     ]
+    }
+   ]
+  },
+  "test_import_slide": {
+   "tests_without_tool_calls": 12,
+   "tests_with_tool_calls": 4,
+   "tools": [
+    {
+     "tool": "ppt_manage_slides",
+     "through": [
+      "import_slide",
+      "duplicate_slide",
+      "layout"
+     ]
+    },
+    {
+     "tool": "check",
+     "through": [
+      "validate",
+      "slide"
+     ]
+    },
+    {
+     "tool": "ppt_edit_master",
+     "through": [
+      "add_layout",
+      "layout",
+      "resolve"
+     ]
+    },
+    {
+     "tool": "edit_chart",
+     "through": [
+      "add_chart",
+      "shape"
+     ]
+    }
+   ]
+  },
+  "test_inherited_color": {
+   "tests_without_tool_calls": 5,
+   "tests_with_tool_calls": 2,
+   "tools": [
+    {
+     "tool": "ppt_add_shape",
+     "through": [
+      "add_shape",
+      "add_textbox"
+     ]
+    },
+    {
+     "tool": "check",
+     "through": [
+      "contrast",
+      "to_json"
+     ]
+    },
+    {
+     "tool": "ppt_compare_slides",
+     "through": [
+      "compare_slides",
+      "to_json"
+     ]
+    },
+    {
+     "tool": "ppt_read_slides",
+     "through": [
+      "color_origin"
+     ]
+    }
+   ]
+  },
+  "test_kinds": {
+   "tests_without_tool_calls": 2,
+   "tests_with_tool_calls": 0,
+   "tools": [
+    {
+     "tool": "ppt_add_shape",
+     "through": [
+      "add_shape"
+     ]
+    },
+    {
+     "tool": "ppt_add_table",
+     "through": [
+      "add_slide",
+      "group",
+      "shape"
+     ]
+    },
+    {
+     "tool": "ppt_add_slide",
+     "through": [
+      "add_slide"
+     ]
+    }
+   ]
+  },
+  "test_labels": {
+   "tests_without_tool_calls": 13,
+   "tests_with_tool_calls": 0,
+   "tools": [
+    {
+     "tool": "ppt_edit_table",
+     "through": [
+      "merge",
+      "find_column",
+      "find_row",
+      "column_labels",
+      "row_labels",
+      "cell"
+     ]
+    }
+   ]
+  },
+  "test_layout": {
+   "tests_without_tool_calls": 17,
+   "tests_with_tool_calls": 0,
+   "tools": [
+    {
+     "tool": "ppt_arrange",
+     "through": [
+      "flow",
+      "align",
+      "distribute",
+      "grid",
+      "group"
+     ]
+    },
+    {
+     "tool": "ppt_add_shape",
+     "through": [
+      "add_shape",
+      "add_textbox",
+      "place"
+     ]
+    }
+   ]
+  },
+  "test_layout_placeholders": {
+   "tests_without_tool_calls": 9,
+   "tests_with_tool_calls": 3,
+   "tools": [
+    {
+     "tool": "ppt_edit_master",
+     "through": [
+      "add_layout_placeholder",
+      "duplicate_layout",
+      "add_placeholder",
+      "layout"
+     ]
+    },
+    {
+     "tool": "ppt_add_slide",
+     "through": [
+      "set_text",
+      "add_slide",
+      "layout"
+     ]
+    }
+   ]
+  },
+  "test_layouts": {
+   "tests_without_tool_calls": 6,
+   "tests_with_tool_calls": 0,
+   "tools": [
+    {
+     "tool": "ppt_add_shape",
+     "through": [
+      "add_textbox"
+     ]
+    },
+    {
+     "tool": "ppt_add_slide",
+     "through": [
+      "add_slide",
+      "layout"
+     ]
+    },
+    {
+     "tool": "ppt_add_table",
+     "through": [
+      "add_slide"
+     ]
+    }
+   ]
+  },
+  "test_locale": {
+   "tests_without_tool_calls": 9,
+   "tests_with_tool_calls": 3,
+   "tools": [
+    {
+     "tool": "render",
+     "through": [
+      "presentation_part"
+     ]
+    },
+    {
+     "tool": "ppt_read_slides",
+     "through": [
+      "render_svg"
+     ]
+    },
+    {
+     "tool": "ppt_add_shape",
+     "through": [
+      "add_shape"
+     ]
+    },
+    {
+     "tool": "ppt_edit_master",
+     "through": [
+      "set_footer"
+     ]
+    },
+    {
+     "tool": "edit_chart",
+     "through": [
+      "add_chart"
+     ]
+    },
+    {
+     "tool": "ppt_add_table",
+     "through": [
+      "add_slide"
+     ]
+    }
+   ]
+  },
+  "test_masters": {
+   "tests_without_tool_calls": 16,
+   "tests_with_tool_calls": 6,
+   "tools": [
+    {
+     "tool": "ppt_edit_master",
+     "through": [
+      "delete_layout",
+      "set_prompt",
+      "add_layout",
+      "duplicate_layout",
+      "set_footer",
+      "rename_layout"
+     ]
+    }
+   ]
+  },
+  "test_measure": {
+   "tests_without_tool_calls": 17,
+   "tests_with_tool_calls": 0,
+   "tools": [
+    {
+     "tool": "ppt_add_shape",
+     "through": [
+      "add_shape",
+      "measure_text",
+      "add_textbox"
+     ]
+    },
+    {
+     "tool": "ppt_add_slide",
+     "through": [
+      "set_text",
+      "add_slide"
+     ]
+    }
+   ]
+  },
+  "test_measure_table": {
+   "tests_without_tool_calls": 2,
+   "tests_with_tool_calls": 7,
+   "tools": [
+    {
+     "tool": "ppt_add_table",
+     "through": [
+      "measure_table",
+      "add_slide",
+      "cell",
+      "shape"
+     ]
+    }
+   ]
+  },
+  "test_min_text_kinds": {
+   "tests_without_tool_calls": 20,
+   "tests_with_tool_calls": 4,
+   "tools": [
+    {
+     "tool": "ppt_add_slide",
+     "through": [
+      "set_text",
+      "add_slide"
+     ]
+    },
+    {
+     "tool": "edit_chart",
+     "through": [
+      "add_chart",
+      "shape"
+     ]
+    },
+    {
+     "tool": "check",
+     "through": [
+      "text_minimums"
+     ]
+    },
+    {
+     "tool": "ppt_add_shape",
+     "through": [
+      "add_textbox"
+     ]
+    },
+    {
+     "tool": "ppt_add_table",
+     "through": [
+      "add_slide",
+      "cell",
+      "shape"
+     ]
+    }
+   ]
+  },
+  "test_model_cache_memory": {
+   "tests_without_tool_calls": 1,
+   "tests_with_tool_calls": 1,
+   "tools": [
+    {
+     "tool": "ppt_add_slide",
+     "through": [
+      "set_text",
+      "add_slide"
+     ]
+    },
+    {
+     "tool": "ppt_read_slides",
+     "through": [
+      "render_svg"
+     ]
+    },
+    {
+     "tool": "ppt_add_picture",
+     "through": [
+      "add_picture"
+     ]
+    }
+   ]
+  },
+  "test_newdeck": {
+   "tests_without_tool_calls": 39,
+   "tests_with_tool_calls": 0,
+   "tools": [
+    {
+     "tool": "ppt_add_shape",
+     "through": [
+      "add_shape",
+      "add_textbox"
+     ]
+    },
+    {
+     "tool": "ppt_add_slide",
+     "through": [
+      "set_text",
+      "add_slide",
+      "layout"
+     ]
+    },
+    {
+     "tool": "ppt_manage_slides",
+     "through": [
+      "delete_slide",
+      "layout"
+     ]
+    },
+    {
+     "tool": "ppt_read_slides",
+     "through": [
+      "render_svg",
+      "cell"
+     ]
+    },
+    {
+     "tool": "ppt_add_table",
+     "through": [
+      "add_slide",
+      "group",
+      "cell",
+      "shape"
+     ]
+    },
+    {
+     "tool": "ppt_set_shape",
+     "through": [
+      "move_by",
+      "shape"
+     ]
+    }
+   ]
+  },
+  "test_notes": {
+   "tests_without_tool_calls": 9,
+   "tests_with_tool_calls": 0,
+   "tools": [
+    {
+     "tool": "check",
+     "through": [
+      "validate",
+      "slide"
+     ]
+    },
+    {
+     "tool": "ppt_add_slide",
+     "through": [
+      "set_text",
+      "add_slide"
+     ]
+    },
+    {
+     "tool": "ppt_arrange",
+     "through": [
+      "duplicate"
+     ]
+    },
+    {
+     "tool": "ppt_draft_slides",
+     "through": [
+      "insert_outline"
+     ]
+    },
+    {
+     "tool": "ppt_manage_slides",
+     "through": [
+      "duplicate_slide"
+     ]
+    },
+    {
+     "tool": "style_by_value",
+     "through": [
+      "run"
+     ]
+    }
+   ]
+  },
+  "test_numbers": {
+   "tests_without_tool_calls": 1,
+   "tests_with_tool_calls": 8,
+   "tools": [
+    {
+     "tool": "ppt_add_table",
+     "through": [
+      "provenance",
+      "add_slide",
+      "shape"
+     ]
+    },
+    {
+     "tool": "ppt_edit_table",
+     "through": [
+      "provenance",
+      "shape"
+     ]
+    }
+   ]
+  },
+  "test_outline": {
+   "tests_without_tool_calls": 107,
+   "tests_with_tool_calls": 0,
+   "tools": [
+    {
+     "tool": "ppt_add_table",
+     "through": [
+      "match",
+      "add_slide",
+      "group",
+      "cell",
+      "shape",
+      "resolve"
+     ]
+    },
+    {
+     "tool": "ppt_add_shape",
+     "through": [
+      "add_shape",
+      "add_textbox",
+      "resolve"
+     ]
+    },
+    {
+     "tool": "ppt_add_picture",
+     "through": [
+      "parse",
+      "add_picture"
+     ]
+    },
+    {
+     "tool": "ppt_read_slides",
+     "through": [
+      "render_svg",
+      "to_outline",
+      "cell"
+     ]
+    },
+    {
+     "tool": "ppt_add_slide",
+     "through": [
+      "set_text",
+      "add_slide"
+     ]
+    }
+   ]
+  },
+  "test_outline_placement": {
+   "tests_without_tool_calls": 3,
+   "tests_with_tool_calls": 0,
+   "tools": [
+    {
+     "tool": "check",
+     "through": [
+      "validate"
+     ]
+    },
+    {
+     "tool": "ppt_edit_table",
+     "through": [
+      "set_column_width"
+     ]
+    },
+    {
+     "tool": "ppt_draft_slides",
+     "through": [
+      "insert_outline"
+     ]
+    }
+   ]
+  },
+  "test_package": {
+   "tests_without_tool_calls": 29,
+   "tests_with_tool_calls": 0,
+   "tools": [
+    {
+     "tool": "render",
+     "through": [
+      "presentation_part"
+     ]
+    }
+   ]
+  },
+  "test_parallel_render": {
+   "tests_without_tool_calls": 2,
+   "tests_with_tool_calls": 7,
+   "tools": [
+    {
+     "tool": "ppt_add_table",
+     "through": [
+      "add_slide"
+     ]
+    },
+    {
+     "tool": "ppt_add_slide",
+     "through": [
+      "add_slide"
+     ]
+    }
+   ]
+  },
+  "test_pictures": {
+   "tests_without_tool_calls": 5,
+   "tests_with_tool_calls": 0,
+   "tools": [
+    {
+     "tool": "ppt_add_picture",
+     "through": [
+      "replace_image",
+      "add_picture"
+     ]
+    },
+    {
+     "tool": "check",
+     "through": [
+      "validate"
+     ]
+    },
+    {
+     "tool": "ppt_add_shape",
+     "through": [
+      "add_textbox"
+     ]
+    }
+   ]
+  },
+  "test_provenance": {
+   "tests_without_tool_calls": 7,
+   "tests_with_tool_calls": 23,
+   "tools": [
+    {
+     "tool": "ppt_edit_table",
+     "through": [
+      "store",
+      "provenance",
+      "shape"
+     ]
+    },
+    {
+     "tool": "ppt_add_table",
+     "through": [
+      "provenance",
+      "add_slide",
+      "group",
+      "shape"
+     ]
+    },
+    {
+     "tool": "ppt_arrange",
+     "through": [
+      "duplicate",
+      "group"
+     ]
+    },
+    {
+     "tool": "check",
+     "through": [
+      "validate"
+     ]
+    },
+    {
+     "tool": "ppt_add_shape",
+     "through": [
+      "add_shape"
+     ]
+    }
+   ]
+  },
+  "test_recolor_and_assets": {
+   "tests_without_tool_calls": 11,
+   "tests_with_tool_calls": 2,
+   "tools": [
+    {
+     "tool": "check",
+     "through": [
+      "validate",
+      "to_json"
+     ]
+    },
+    {
+     "tool": "ppt_set_shape",
+     "through": [
+      "recolor",
+      "shape"
+     ]
+    },
+    {
+     "tool": "ppt_add_shape",
+     "through": [
+      "add_shape"
+     ]
+    },
+    {
+     "tool": "ppt_add_picture",
+     "through": [
+      "add_picture"
+     ]
+    },
+    {
+     "tool": "ppt_add_table",
+     "through": [
+      "add_slide",
+      "shape"
+     ]
+    }
+   ]
+  },
+  "test_recolor_measured": {
+   "tests_without_tool_calls": 64,
+   "tests_with_tool_calls": 1,
+   "tools": [
+    {
+     "tool": "ppt_add_picture",
+     "through": [
+      "parse",
+      "add_picture"
+     ]
+    },
+    {
+     "tool": "check",
+     "through": [
+      "validate",
+      "to_json"
+     ]
+    },
+    {
+     "tool": "ppt_set_shape",
+     "through": [
+      "recolor",
+      "shape"
+     ]
+    }
+   ]
+  },
+  "test_render": {
+   "tests_without_tool_calls": 44,
+   "tests_with_tool_calls": 0,
+   "tools": [
+    {
+     "tool": "ppt_add_slide",
+     "through": [
+      "set_text",
+      "add_slide",
+      "layout"
+     ]
+    },
+    {
+     "tool": "check",
+     "through": [
+      "slide"
+     ]
+    },
+    {
+     "tool": "ppt_read_slides",
+     "through": [
+      "render_svg"
+     ]
+    },
+    {
+     "tool": "ppt_set_shape",
+     "through": [
+      "move_by"
+     ]
+    }
+   ]
+  },
+  "test_resolved": {
+   "tests_without_tool_calls": 11,
+   "tests_with_tool_calls": 0,
+   "tools": [
+    {
+     "tool": "check",
+     "through": [
+      "validate",
+      "facts"
+     ]
+    },
+    {
+     "tool": "ppt_read_slides",
+     "through": [
+      "render_svg",
+      "cell"
+     ]
+    },
+    {
+     "tool": "ppt_add_shape",
+     "through": [
+      "add_textbox"
+     ]
+    },
+    {
+     "tool": "ppt_add_table",
+     "through": [
+      "add_slide",
+      "cell"
+     ]
+    }
+   ]
+  },
+  "test_roundtrip": {
+   "tests_without_tool_calls": 44,
+   "tests_with_tool_calls": 0,
+   "tools": [
+    {
+     "tool": "ppt_set_shape",
+     "through": [
+      "move_by"
+     ]
+    },
+    {
+     "tool": "style_by_value",
+     "through": [
+      "run"
+     ]
+    },
+    {
+     "tool": "ppt_edit_master",
+     "through": [
+      "batch"
+     ]
+    },
+    {
+     "tool": "edit_chart",
+     "through": [
+      "batch"
+     ]
+    }
+   ]
+  },
+  "test_saved_zip_layout": {
+   "tests_without_tool_calls": 8,
+   "tests_with_tool_calls": 1,
+   "tools": [
+    {
+     "tool": "ppt_add_shape",
+     "through": [
+      "add_textbox",
+      "resolve"
+     ]
+    }
+   ]
+  },
+  "test_set_layout": {
+   "tests_without_tool_calls": 100,
+   "tests_with_tool_calls": 1,
+   "tools": [
+    {
+     "tool": "ppt_manage_slides",
+     "through": [
+      "set_layout",
+      "layout"
+     ]
+    },
+    {
+     "tool": "ppt_edit_master",
+     "through": [
+      "add_placeholder",
+      "layout"
+     ]
+    }
+   ]
+  },
+  "test_size_overrides": {
+   "tests_without_tool_calls": 5,
+   "tests_with_tool_calls": 5,
+   "tools": [
+    {
+     "tool": "ppt_add_slide",
+     "through": [
+      "set_text",
+      "add_slide",
+      "layout"
+     ]
+    },
+    {
+     "tool": "ppt_add_shape",
+     "through": [
+      "add_textbox"
+     ]
+    }
+   ]
+  },
+  "test_slide_numbers": {
+   "tests_without_tool_calls": 4,
+   "tests_with_tool_calls": 15,
+   "tools": [
+    {
+     "tool": "ppt_manage_slides",
+     "through": [
+      "delete_slide",
+      "move_slide"
+     ]
+    },
+    {
+     "tool": "check",
+     "through": [
+      "slide",
+      "facts",
+      "numbers"
+     ]
+    },
+    {
+     "tool": "save_document",
+     "through": [
+      "update_slide_numbers",
+      "facts"
+     ]
+    },
+    {
+     "tool": "ppt_add_slide",
+     "through": [
+      "set_text",
+      "add_slide"
+     ]
+    },
+    {
+     "tool": "render",
+     "through": [
+      "presentation_part"
+     ]
+    },
+    {
+     "tool": "ppt_add_shape",
+     "through": [
+      "add_textbox"
+     ]
+    }
+   ]
+  },
+  "test_small_fixes": {
+   "tests_without_tool_calls": 4,
+   "tests_with_tool_calls": 0,
+   "tools": [
+    {
+     "tool": "ppt_add_shape",
+     "through": [
+      "add_shape",
+      "add_textbox"
+     ]
+    },
+    {
+     "tool": "ppt_set_text",
+     "through": [
+      "text_fit"
+     ]
+    },
+    {
+     "tool": "ppt_add_picture",
+     "through": [
+      "parse"
+     ]
+    }
+   ]
+  },
+  "test_spacing": {
+   "tests_without_tool_calls": 6,
+   "tests_with_tool_calls": 3,
+   "tools": [
+    {
+     "tool": "ppt_add_shape",
+     "through": [
+      "add_shape",
+      "add_textbox"
+     ]
+    },
+    {
+     "tool": "check",
+     "through": [
+      "spacing",
+      "to_json"
+     ]
+    },
+    {
+     "tool": "ppt_add_connector",
+     "through": [
+      "add_connector"
+     ]
+    },
+    {
+     "tool": "ppt_edit_master",
+     "through": [
+      "set_footer"
+     ]
+    }
+   ]
+  },
+  "test_structure": {
+   "tests_without_tool_calls": 324,
+   "tests_with_tool_calls": 0,
+   "tools": [
+    {
+     "tool": "ppt_arrange",
+     "through": [
+      "duplicate",
+      "delete",
+      "ungroup",
+      "group"
+     ]
+    },
+    {
+     "tool": "ppt_manage_slides",
+     "through": [
+      "delete_slide",
+      "move_slide",
+      "layout"
+     ]
+    },
+    {
+     "tool": "ppt_add_picture",
+     "through": [
+      "replace_image",
+      "add_picture"
+     ]
+    },
+    {
+     "tool": "ppt_add_slide",
+     "through": [
+      "set_text",
+      "add_slide",
+      "layout"
+     ]
+    }
+   ]
+  },
+  "test_subprocess_render": {
+   "tests_without_tool_calls": 2,
+   "tests_with_tool_calls": 2,
+   "tools": [
+    {
+     "tool": "find_text",
+     "through": [
+      "start"
+     ]
+    },
+    {
+     "tool": "replace_text",
+     "through": [
+      "start"
+     ]
+    },
+    {
+     "tool": "ppt_add_table",
+     "through": [
+      "add_slide"
+     ]
+    },
+    {
+     "tool": "ppt_add_slide",
+     "through": [
+      "add_slide"
+     ]
+    }
+   ]
+  },
+  "test_svg_pictures": {
+   "tests_without_tool_calls": 19,
+   "tests_with_tool_calls": 1,
+   "tools": [
+    {
+     "tool": "ppt_arrange",
+     "through": [
+      "duplicate",
+      "delete"
+     ]
+    },
+    {
+     "tool": "ppt_add_picture",
+     "through": [
+      "replace_image",
+      "add_picture"
+     ]
+    },
+    {
+     "tool": "ppt_read_slides",
+     "through": [
+      "render_svg",
+      "to_outline"
+     ]
+    },
+    {
+     "tool": "check",
+     "through": [
+      "validate",
+      "to_json"
+     ]
+    },
+    {
+     "tool": "ppt_add_shape",
+     "through": [
+      "add_textbox",
+      "resolve"
+     ]
+    }
+   ]
+  },
+  "test_svgprofile": {
+   "tests_without_tool_calls": 81,
+   "tests_with_tool_calls": 0,
+   "tools": [
+    {
+     "tool": "check",
+     "through": [
+      "validate",
+      "slide"
+     ]
+    },
+    {
+     "tool": "ppt_set_shape",
+     "through": [
+      "move_by",
+      "shape"
+     ]
+    },
+    {
+     "tool": "style_by_value",
+     "through": [
+      "run"
+     ]
+    }
+   ]
+  },
+  "test_table": {
+   "tests_without_tool_calls": 60,
+   "tests_with_tool_calls": 0,
+   "tools": [
+    {
+     "tool": "ppt_edit_table",
+     "through": [
+      "insert_column",
+      "merge",
+      "set_border",
+      "delete_column",
+      "delete_row",
+      "set_column_width"
+     ]
+    }
+   ]
+  },
+  "test_table_heights": {
+   "tests_without_tool_calls": 1,
+   "tests_with_tool_calls": 12,
+   "tools": [
+    {
+     "tool": "ppt_add_table",
+     "through": [
+      "fit_rows",
+      "add_slide",
+      "cell",
+      "shape"
+     ]
+    },
+    {
+     "tool": "style_by_value",
+     "through": [
+      "run"
+     ]
+    },
+    {
+     "tool": "ppt_edit_table",
+     "through": [
+      "fit_rows",
+      "cell",
+      "shape"
+     ]
+    }
+   ]
+  },
+  "test_table_styles": {
+   "tests_without_tool_calls": 5,
+   "tests_with_tool_calls": 1,
+   "tools": [
+    {
+     "tool": "check",
+     "through": [
+      "validate",
+      "to_json"
+     ]
+    },
+    {
+     "tool": "ppt_edit_table",
+     "through": [
+      "set_flags",
+      "shape"
+     ]
+    },
+    {
+     "tool": "ppt_read_slides",
+     "through": [
+      "render_svg"
+     ]
+    },
+    {
+     "tool": "ppt_add_table",
+     "through": [
+      "add_slide",
+      "shape"
+     ]
+    }
+   ]
+  },
+  "test_tables_from_data": {
+   "tests_without_tool_calls": 1,
+   "tests_with_tool_calls": 35,
+   "tools": [
+    {
+     "tool": "ppt_add_table",
+     "through": [
+      "provenance",
+      "add_slide",
+      "cell",
+      "shape"
+     ]
+    },
+    {
+     "tool": "ppt_edit_table",
+     "through": [
+      "provenance",
+      "cell",
+      "shape"
+     ]
+    }
+   ]
+  },
+  "test_template_contrast": {
+   "tests_without_tool_calls": 8,
+   "tests_with_tool_calls": 0,
+   "tools": [
+    {
+     "tool": "ppt_add_shape",
+     "through": [
+      "add_shape",
+      "add_textbox"
+     ]
+    },
+    {
+     "tool": "ppt_add_slide",
+     "through": [
+      "set_text",
+      "add_slide",
+      "layout"
+     ]
+    },
+    {
+     "tool": "check",
+     "through": [
+      "contrast"
+     ]
+    }
+   ]
+  },
+  "test_templates": {
+   "tests_without_tool_calls": 8,
+   "tests_with_tool_calls": 0,
+   "tools": [
+    {
+     "tool": "ppt_add_slide",
+     "through": [
+      "set_text",
+      "add_slide"
+     ]
+    },
+    {
+     "tool": "check",
+     "through": [
+      "validate"
+     ]
+    }
+   ]
+  },
+  "test_text": {
+   "tests_without_tool_calls": 61,
+   "tests_with_tool_calls": 0,
+   "tools": [
+    {
+     "tool": "ppt_format_text",
+     "through": [
+      "set_numbering",
+      "set_bullet",
+      "resolve"
+     ]
+    }
+   ]
+  },
+  "test_text_blocks": {
+   "tests_without_tool_calls": 39,
+   "tests_with_tool_calls": 0,
+   "tools": [
+    {
+     "tool": "ppt_add_slide",
+     "through": [
+      "set_text",
+      "add_slide"
+     ]
+    },
+    {
+     "tool": "ppt_add_shape",
+     "through": [
+      "add_textbox",
+      "resolve"
+     ]
+    },
+    {
+     "tool": "ppt_add_table",
+     "through": [
+      "add_slide",
+      "cell",
+      "shape",
+      "resolve"
+     ]
+    },
+    {
+     "tool": "ppt_read_slides",
+     "through": [
+      "to_outline",
+      "cell"
+     ]
+    }
+   ]
+  },
+  "test_textspec": {
+   "tests_without_tool_calls": 42,
+   "tests_with_tool_calls": 0,
+   "tools": [
+    {
+     "tool": "ppt_add_shape",
+     "through": [
+      "add_shape",
+      "measure_text",
+      "add_textbox",
+      "from_text"
+     ]
+    }
+   ]
+  },
+  "test_theme": {
+   "tests_without_tool_calls": 20,
+   "tests_with_tool_calls": 0,
+   "tools": [
+    {
+     "tool": "ppt_set_theme",
+     "through": [
+      "set_colors",
+      "set_fonts"
+     ]
+    },
+    {
+     "tool": "ppt_add_slide",
+     "through": [
+      "set_text",
+      "add_slide"
+     ]
+    },
+    {
+     "tool": "ppt_add_shape",
+     "through": [
+      "add_shape",
+      "resolve"
+     ]
+    },
+    {
+     "tool": "ppt_add_table",
+     "through": [
+      "add_slide",
+      "cell",
+      "shape",
+      "resolve"
+     ]
+    },
+    {
+     "tool": "check",
+     "through": [
+      "validate"
+     ]
+    },
+    {
+     "tool": "ppt_add_picture",
+     "through": [
+      "parse"
+     ]
+    }
+   ]
+  },
+  "test_titles": {
+   "tests_without_tool_calls": 2,
+   "tests_with_tool_calls": 0,
+   "tools": [
+    {
+     "tool": "ppt_manage_slides",
+     "through": [
+      "slide_titled"
+     ]
+    },
+    {
+     "tool": "ppt_add_table",
+     "through": [
+      "add_slide"
+     ]
+    },
+    {
+     "tool": "ppt_add_slide",
+     "through": [
+      "add_slide"
+     ]
+    }
+   ]
+  },
+  "test_tool_errors": {
+   "tests_without_tool_calls": 1,
+   "tests_with_tool_calls": 6,
+   "tools": [
+    {
+     "tool": "ppt_add_shape",
+     "through": [
+      "add_textbox"
+     ]
+    },
+    {
+     "tool": "style_by_value",
+     "through": [
+      "run"
+     ]
+    },
+    {
+     "tool": "ppt_add_table",
+     "through": [
+      "add_slide"
+     ]
+    },
+    {
+     "tool": "ppt_add_slide",
+     "through": [
+      "add_slide"
+     ]
+    }
+   ]
+  },
+  "test_tool_hints": {
+   "tests_without_tool_calls": 17,
+   "tests_with_tool_calls": 4,
+   "tools": "API only, goes with the Python API"
+  },
+  "test_tool_specs": {
+   "tests_without_tool_calls": 1,
+   "tests_with_tool_calls": 0,
+   "tools": [
+    {
+     "tool": "replace_text",
+     "through": [
+      "text",
+      "resolve"
+     ]
+    },
+    {
+     "tool": "ppt_set_text",
+     "through": [
+      "text",
+      "resolve"
+     ]
+    },
+    {
+     "tool": "ppt_edit_table",
+     "through": [
+      "text",
+      "resolve"
+     ]
+    }
+   ]
+  },
+  "test_tools": {
+   "tests_without_tool_calls": 8,
+   "tests_with_tool_calls": 91,
+   "tools": [
+    {
+     "tool": "check",
+     "through": [
+      "validate",
+      "slide",
+      "to_json"
+     ]
+    },
+    {
+     "tool": "ppt_add_shape",
+     "through": [
+      "add_shape",
+      "add_textbox",
+      "resolve"
+     ]
+    },
+    {
+     "tool": "ppt_format_text",
+     "through": [
+      "iter_cells",
+      "group",
+      "cell",
+      "resolve"
+     ]
+    },
+    {
+     "tool": "ppt_add_table",
+     "through": [
+      "add_slide",
+      "group",
+      "cell",
+      "shape",
+      "resolve"
+     ]
+    },
+    {
+     "tool": "edit_chart",
+     "through": [
+      "add_chart",
+      "shape"
+     ]
+    },
+    {
+     "tool": "ppt_set_text",
+     "through": [
+      "text_fit",
+      "resolve"
+     ]
+    }
+   ]
+  },
+  "test_tools_online": {
+   "tests_without_tool_calls": 5,
+   "tests_with_tool_calls": 0,
+   "tools": "API only, goes with the Python API"
+  },
+  "test_tools_roles": {
+   "tests_without_tool_calls": 16,
+   "tests_with_tool_calls": 7,
+   "tools": [
+    {
+     "tool": "style_by_value",
+     "through": [
+      "run"
+     ]
+    },
+    {
+     "tool": "find_text",
+     "through": [
+      "start"
+     ]
+    },
+    {
+     "tool": "replace_text",
+     "through": [
+      "start"
+     ]
+    }
+   ]
+  },
+  "test_touched": {
+   "tests_without_tool_calls": 1,
+   "tests_with_tool_calls": 9,
+   "tools": [
+    {
+     "tool": "ppt_add_slide",
+     "through": [
+      "add_slide",
+      "layout"
+     ]
+    },
+    {
+     "tool": "ppt_edit_master",
+     "through": [
+      "batch",
+      "layout"
+     ]
+    },
+    {
+     "tool": "ppt_add_table",
+     "through": [
+      "add_slide"
+     ]
+    },
+    {
+     "tool": "edit_chart",
+     "through": [
+      "batch"
+     ]
+    }
+   ]
+  },
+  "test_units": {
+   "tests_without_tool_calls": 9,
+   "tests_with_tool_calls": 0,
+   "tools": [
+    {
+     "tool": "ppt_set_text",
+     "through": [
+      "text_fit"
+     ]
+    },
+    {
+     "tool": "ppt_add_shape",
+     "through": [
+      "add_textbox"
+     ]
+    },
+    {
+     "tool": "style_by_value",
+     "through": [
+      "run"
+     ]
+    },
+    {
+     "tool": "ppt_add_table",
+     "through": [
+      "add_slide"
+     ]
+    },
+    {
+     "tool": "ppt_add_slide",
+     "through": [
+      "add_slide"
+     ]
+    }
+   ]
+  },
+  "test_usage": {
+   "tests_without_tool_calls": 28,
+   "tests_with_tool_calls": 3,
+   "tools": [
+    {
+     "tool": "ppt_format_text",
+     "through": [
+      "group",
+      "resolve"
+     ]
+    },
+    {
+     "tool": "ppt_add_table",
+     "through": [
+      "group",
+      "resolve"
+     ]
+    },
+    {
+     "tool": "ppt_arrange",
+     "through": [
+      "group"
+     ]
+    }
+   ]
+  },
+  "test_validate": {
+   "tests_without_tool_calls": 14,
+   "tests_with_tool_calls": 0,
+   "tools": [
+    {
+     "tool": "render",
+     "through": [
+      "presentation_part"
+     ]
+    },
+    {
+     "tool": "check",
+     "through": [
+      "validate"
+     ]
+    }
+   ]
+  },
+  "test_validity": {
+   "tests_without_tool_calls": 63,
+   "tests_with_tool_calls": 0,
+   "tools": [
+    {
+     "tool": "ppt_edit_table",
+     "through": [
+      "insert_column",
+      "merge",
+      "set_border",
+      "delete_row",
+      "set_column_width",
+      "insert_row"
+     ]
+    }
+   ]
+  },
+  "test_workbook": {
+   "tests_without_tool_calls": 6,
+   "tests_with_tool_calls": 0,
+   "tools": [
+    {
+     "tool": "ppt_add_picture",
+     "through": [
+      "parse"
+     ]
+    }
+   ]
+  },
+  "test_workbook_values": {
+   "tests_without_tool_calls": 4,
+   "tests_with_tool_calls": 0,
+   "tools": [
+    {
+     "tool": "ppt_set_shape",
+     "through": [
+      "shape"
+     ]
+    },
+    {
+     "tool": "ppt_add_table",
+     "through": [
+      "shape"
+     ]
+    },
+    {
+     "tool": "ppt_edit_table",
+     "through": [
+      "shape"
+     ]
+    },
+    {
+     "tool": "edit_chart",
+     "through": [
+      "shape"
+     ]
+    },
+    {
+     "tool": "edit_smartart",
+     "through": [
+      "shape"
+     ]
+    },
+    {
+     "tool": "ppt_comments",
+     "through": [
+      "shape"
+     ]
+    }
+   ]
+  }
+ }
+}

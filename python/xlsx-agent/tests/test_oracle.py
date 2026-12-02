@@ -1,6 +1,6 @@
 """The Excel oracle (E1): Excel for Mac opens every edited fixture without a repair prompt.
 
-Opt in with ``pytest -m oracle`` (never under xdist; tests/oracle.py says how Excel is
+Opt in with ``pytest -m oracle`` (never under xdist; crates/ooxml-oracle/excel/oracle.py says how Excel is
 driven).  Every fixture is the corner shop's stock list (``tests/shop.py``), in each of its
 variants: as made, after one step writing every kind of value (text, ``"=..."`` text, a
 number, a boolean, a date, a blank, a new formula, a new row), and undone again -- the

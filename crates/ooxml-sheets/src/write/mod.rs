@@ -7,9 +7,17 @@
 //! only the parts that changed written again. And [`NewBook`]: a one-sheet workbook written
 //! from nothing (a new chart's).
 //!
-//! Must not: evaluate or write formulas (a cell holding one is refused, `Unsupported`),
-//! write styles or rich text, or change a part that nothing written touches.
+//! At the model level (lane ph4-e1, E1b), ooxml-edit's `Worksheet.write`: text, numbers,
+//! booleans, formulas with their saved values, blanks and formats ([`WorkbookWriter::write`],
+//! [`WorkbookWriter::set_style`]), a shared formula's master released with its members kept,
+//! the calculation chain dropped when a formula changed and `fullCalcOnLoad` set when asked
+//! (`calc`).
+//!
+//! Must not: evaluate a formula, write rich text, or change a part that nothing written
+//! touches.
 
+mod calc;
+mod footprint;
 mod new_book;
 mod nodes;
 mod sheet;
@@ -17,7 +25,9 @@ mod strings;
 mod table_shift;
 mod tables;
 
+pub use footprint::outside_footprint;
 pub use new_book::{NewBook, NewCell, NewValue};
+pub use sheet::{Cached, CellWrite, SharedGroup, MAX_TEXT};
 pub use table_shift::{Axis, Shift};
 
 use crate::items::descendants;
@@ -58,6 +68,8 @@ pub struct WorkbookWriter {
     sheets: BTreeMap<String, Option<SheetEdit>>,
     /// Tables whose columns were named again, by part.
     tables: BTreeMap<String, Arc<Element>>,
+    /// Whether `calcPr fullCalcOnLoad` was asked for.
+    full_calculation: bool,
 }
 
 impl WorkbookWriter {
@@ -87,6 +99,7 @@ impl WorkbookWriter {
             strings,
             sheets: BTreeMap::new(),
             tables: BTreeMap::new(),
+            full_calculation: false,
         })
     }
 
@@ -173,6 +186,72 @@ impl WorkbookWriter {
             .and_then(|sheet| sheet.set_value(cell, value, style_from, &mut strings));
         self.strings = strings;
         written
+    }
+
+    /// Write `value` into `cell` of the sheet `name` at the model level, with the format
+    /// `style` (`None` keeps the cell's): ooxml-edit's `Worksheet.write`. Whether anything
+    /// changed; a formula written or replaced drops the calculation chain when the workbook
+    /// is finished.
+    ///
+    /// # Errors
+    /// [`SheetsError::NoSheet`]; [`SheetsError::InvalidWrite`] for a value or position a
+    /// cell cannot hold; [`SheetsError::SharedFormula`] for the master of a shared formula
+    /// (release it first); a reference that cannot be read.
+    pub fn write(
+        &mut self,
+        name: &str,
+        cell: Cell,
+        value: &CellWrite,
+        style: Option<u32>,
+    ) -> Result<bool, SheetsError> {
+        let mut strings = self.strings.take();
+        let written = self
+            .opened(name)
+            .and_then(|sheet| sheet.write(cell, value, style, &mut strings));
+        self.strings = strings;
+        written
+    }
+
+    /// Give `cell` of the sheet `name` the format `style`, its value untouched; whether
+    /// anything changed (`set_style`).
+    ///
+    /// # Errors
+    /// [`SheetsError::NoSheet`]; a position off the grid.
+    pub fn set_style(&mut self, name: &str, cell: Cell, style: u32) -> Result<bool, SheetsError> {
+        self.opened(name)?.set_style(cell, style)
+    }
+
+    /// The shared formula group `cell` of the sheet `name` is a member of.
+    ///
+    /// # Errors
+    /// [`SheetsError::NoSheet`]; a reference that cannot be read.
+    pub fn shared_group(&mut self, name: &str, cell: Cell) -> Result<Option<SharedGroup>, SheetsError> {
+        self.opened(name)?.shared_group(cell)
+    }
+
+    /// Take the master `cell` of the sheet `name` out of its shared formula group, every
+    /// other member keeping its formula (`release_shared`); the cells whose formula changed.
+    /// `translate(text, rows, columns)` moves the master's formula by a member's offset.
+    ///
+    /// # Errors
+    /// [`SheetsError::NoSheet`]; `translate`'s refusal, before anything changes.
+    pub fn release_shared(
+        &mut self,
+        name: &str,
+        cell: Cell,
+        translate: &dyn Fn(&str, i64, i64) -> Result<String, SheetsError>,
+        written: &[Cell],
+    ) -> Result<Vec<Cell>, SheetsError> {
+        self.opened(name)?.release_shared(cell, translate, written)
+    }
+
+    /// Ask the application to recalculate every formula when it opens the workbook
+    /// (`calcPr fullCalcOnLoad="1"`, written when the workbook is finished); whether that
+    /// changes the workbook (it does not ask already).
+    pub fn request_full_calculation(&mut self) -> bool {
+        let asked = self.full_calculation || calc::request_full_calculation(&self.main_root).is_none();
+        self.full_calculation = true;
+        !asked
     }
 
     /// The sheet `name`, opened.
@@ -285,31 +364,69 @@ impl WorkbookWriter {
             package = with_root(&package, part, root)?;
             changed = true;
         }
+        if self.sheets.values().flatten().any(|s| s.formulas_changed) {
+            let dropped = calc::drop_calc_chain(&package, &self.main)?;
+            changed |= !dropped.same_parts(&package);
+            package = dropped;
+        }
+        if self.full_calculation {
+            if let Some(root) = calc::request_full_calculation(&self.main_root) {
+                package = with_root(&package, &self.main, &Arc::new(root))?;
+                changed = true;
+            }
+        }
         if !changed {
             return Ok(None);
         }
         Ok(Some(package.save()?))
     }
 
-    /// The cells of every worksheet that hold a shared string (`t="s"`).
+    /// The cells of every worksheet that hold a shared string (`t="s"`): a written sheet's
+    /// counted in its tree, an untouched one's from its bytes (its tree never built), the
+    /// untouched sheets counted side by side.
     fn string_uses(&self) -> Result<usize, SheetsError> {
         let mut total = 0;
+        let mut untouched: Vec<String> = Vec::new();
         for part in self.package.relationships(&self.main)?.targets_of_type(REL_WORKSHEET) {
             if !self.package.has_part(part) {
                 continue;
             }
-            let opened = self.sheets.values().flatten().find(|s| s.part == part);
-            let root = match opened {
-                Some(sheet) => Arc::clone(&sheet.root),
-                None => match self.package.tree(part)? {
-                    Some(tree) => Arc::clone(tree.root()),
-                    None => continue,
-                },
-            };
-            total += descendants(&root, "c")
+            match self.sheets.values().flatten().find(|s| s.part == part) {
+                Some(sheet) => {
+                    total += descendants(&sheet.root, "c")
+                        .into_iter()
+                        .filter(|c| c.attribute(None, "t") == Some("s"))
+                        .count();
+                }
+                None => untouched.push(part.to_owned()),
+            }
+        }
+        let count = |part: &String| -> Result<usize, SheetsError> {
+            match self.package.read(part)? {
+                Some(bytes) => crate::read::sheet::shared_string_cells(part, &bytes, &ooxml_xml::Limits::default()),
+                None => Ok(0),
+            }
+        };
+        let workers = std::thread::available_parallelism()
+            .map_or(1, std::num::NonZeroUsize::get)
+            .min(untouched.len())
+            .max(1);
+        let size = untouched.len().div_ceil(workers).max(1);
+        let counted: Vec<Result<usize, SheetsError>> = std::thread::scope(|scope| {
+            let handles: Vec<_> = untouched
+                .chunks(size)
+                .map(|chunk| scope.spawn(move || chunk.iter().map(count).sum::<Result<usize, SheetsError>>()))
+                .collect();
+            handles
                 .into_iter()
-                .filter(|c| c.attribute(None, "t") == Some("s"))
-                .count();
+                .map(|h| {
+                    h.join()
+                        .unwrap_or_else(|_| Err(SheetsError::Unsupported("a sheet's count failed".to_owned())))
+                })
+                .collect()
+        });
+        for found in counted {
+            total += found?;
         }
         Ok(total)
     }

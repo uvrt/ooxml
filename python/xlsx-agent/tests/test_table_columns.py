@@ -3,7 +3,7 @@
 Every case in ``golden/table_columns.json`` is one or two moves of whole table columns on
 the made-up ``TableColumnsBook`` as Excel for Mac 16.106 did them (2026-11-09: Cut of the
 table column's cells and "Insert Cut Cells" before another of its columns, which is what
-dragging a table column does; ``tools/excel_cells.applescript`` through ``oracle.py``'s
+dragging a table column does; ``crates/ooxml-oracle/excel/scripts/excel_cells.applescript`` through ``oracle.py``'s
 ``Session.operate``): the facts of the file Excel saved (``structure_facts.measured``, and
 ``table_columns_book.table_facts`` for the table's columns, filter and sort state), or that
 Excel refused.  Here the same moves are made by xlsx-agent, offline, and must give the same
@@ -33,7 +33,7 @@ from structure_facts import differences, facts, measured
 from table_columns_book import TableColumnsBook, table_facts
 
 GOLDEN = Path(__file__).parent / "golden" / "table_columns.json"
-SCRIPT = Path(__file__).resolve().parents[1] / "tools" / "excel_cells.applescript"
+SCRIPT = Path(__file__).resolve().parents[3] / "crates" / "ooxml-oracle" / "excel" / "scripts" / "excel_cells.applescript"
 
 
 def cases():

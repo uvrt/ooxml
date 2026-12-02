@@ -13,6 +13,11 @@ ooxml-xml.workspace = true
 ooxml-opc.workspace = true
 thiserror.workspace = true
 ooxml-zip.workspace = true
+ooxml-numfmt.workspace = true
+unicode-normalization.workspace = true
 
 [lints]
 workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
