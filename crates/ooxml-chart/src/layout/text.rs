@@ -12,7 +12,7 @@ use super::consts::{
 };
 use ooxml_drawingml::drawable::Colour;
 use ooxml_fonts::office::{office_metrics_for, OfficeFace};
-use ooxml_text::table::is_cjk;
+use ooxml_text::script::is_cjk;
 
 /// The measured table a family is measured with (`fontmap.metrics_for`).
 fn metrics_for(family: Option<&str>) -> Option<&'static OfficeFace> {

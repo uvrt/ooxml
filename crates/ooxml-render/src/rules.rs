@@ -5,6 +5,7 @@
 //!
 //! Must not: draw, or hold any rule as code that branches on an application's name.
 
+use ooxml_drawingml::layout::{Autofit, BlankParagraphs, FirstBaseline, LayoutRules};
 use ooxml_fonts::KerningSource;
 
 /// How a gradient is laid over its shape.
@@ -43,24 +44,6 @@ pub enum CustomPathStrokes {
     Stated,
 }
 
-/// Where a text body's first baseline stands at or below single spacing.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum FirstBaseline {
-    /// The measurer's ascent ratio, scaled with the line.
-    Box,
-    /// The spaced line box less the face's descent.
-    Descent,
-}
-
-/// What a text body's autofit does when the file is drawn as it stands.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Autofit {
-    /// What the file stores, applied (PowerPoint's).
-    Stored,
-    /// Shrink or grow to fit (Word's, unmeasured).
-    Fit,
-}
-
 /// How bold East Asian text in a face with no bold cut is drawn.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SyntheticBold {
@@ -68,15 +51,6 @@ pub enum SyntheticBold {
     Ask,
     /// The upright outline stroked in the text's colour.
     Stroke,
-}
-
-/// What a paragraph of only whitespace is.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BlankParagraphs {
-    /// An empty line; an empty paragraph still advances its number.
-    Empty,
-    /// Text: it draws its bullet; a paragraph of nothing is not numbered.
-    Text,
 }
 
 /// One application's drawing rules.
@@ -111,6 +85,17 @@ pub struct DrawingRules {
     pub synthetic_bold: SyntheticBold,
     /// Blank paragraphs.
     pub blank_paragraphs: BlankParagraphs,
+}
+
+impl DrawingRules {
+    /// The rules text is laid out by.
+    pub fn layout(&self) -> LayoutRules {
+        LayoutRules {
+            first_baseline: self.first_baseline,
+            autofit: self.autofit,
+            blank_paragraphs: self.blank_paragraphs,
+        }
+    }
 }
 
 /// PowerPoint, as pptx2svg reproduces it.

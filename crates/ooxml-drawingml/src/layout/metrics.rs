@@ -3,18 +3,24 @@
 //! baseline, a body's height wrapped to a width, and what a stored or fitted autofit does
 //! to its sizes.
 //!
-//! Must not: draw, or break lines (it asks the wrap how many there are).
+//! Must not: break lines (it asks the text engine's DrawingML rule set how many there are).
 
-use super::wrap::{faces, wrap_paragraph, Segment};
-use crate::context::Painter;
-use crate::measure::{TextMeasurer, PX_PER_PT};
-use crate::rules::{Autofit, FirstBaseline};
-use crate::units::emu_to_px;
-use ooxml_drawingml::drawable::{Paragraph, RunProperties, TextBody};
-use ooxml_drawingml::text::Spacing;
+use super::{Autofit, FirstBaseline};
+use crate::drawable::{Paragraph, RunProperties, TextBody};
+use crate::text::Spacing;
+use crate::units::{emu_to_px, PX_PER_PT};
+use ooxml_text::{wrap, DrawRun, DrawSegment, DrawingMeasure, Faces};
 
 /// A body's size where no run states one, points.
 pub const DEFAULT_FONT_SIZE_PT: f64 = 18.0;
+
+/// A run's faces as the measure asks for them.
+pub fn faces(p: &RunProperties) -> Faces<'_> {
+    Faces {
+        latin: p.font_family.as_deref(),
+        east_asian: p.font_family_ea.as_deref(),
+    }
+}
 
 /// `properties.font_size or default`.
 pub fn size_or(p: &RunProperties, default: f64) -> f64 {
@@ -51,34 +57,24 @@ pub fn paragraph_font_size(paragraph: &Paragraph, default: f64) -> f64 {
         .unwrap_or(default)
 }
 
-/// The first size a line's segments state.
-pub fn line_font_size(segments: &[Segment<'_>], default: f64) -> f64 {
-    segments
-        .iter()
-        .find_map(|s| s.properties.font_size.filter(|v| *v != 0.0))
+/// The first size a line's runs state.
+pub fn line_font_size<'p>(runs: impl IntoIterator<Item = &'p RunProperties>, default: f64) -> f64 {
+    runs.into_iter()
+        .find_map(|p| p.font_size.filter(|v| *v != 0.0))
         .unwrap_or(default)
 }
 
-/// A paragraph's runs as segments.
-pub fn run_segments(paragraph: &Paragraph) -> Vec<Segment<'_>> {
-    paragraph
-        .runs
-        .iter()
-        .enumerate()
-        .map(|(run, r)| Segment {
-            text: r.text.clone(),
-            run,
-            properties: &r.properties,
-        })
-        .collect()
-}
-
 /// A line is as tall as its tallest run, points.
-pub fn line_natural_height(segments: &[Segment<'_>], default: f64, scale: f64, m: &dyn TextMeasurer) -> f64 {
+pub fn line_natural_height<'p>(
+    runs: impl IntoIterator<Item = &'p RunProperties>,
+    default: f64,
+    scale: f64,
+    m: &dyn DrawingMeasure,
+) -> f64 {
     let mut tallest = 0.0_f64;
-    for s in segments {
-        let size = size_or(s.properties, default) * scale;
-        tallest = tallest.max(size * m.line_height_ratio(faces(s.properties)));
+    for p in runs {
+        let size = size_or(p, default) * scale;
+        tallest = tallest.max(size * m.line_height_ratio(faces(p)));
     }
     if tallest > 0.0 {
         tallest
@@ -88,11 +84,16 @@ pub fn line_natural_height(segments: &[Segment<'_>], default: f64, scale: f64, m
 }
 
 /// The descent of a line's tallest run, px.
-pub fn line_descent(segments: &[Segment<'_>], default: f64, scale: f64, m: &dyn TextMeasurer) -> f64 {
+pub fn line_descent<'p>(
+    runs: impl IntoIterator<Item = &'p RunProperties>,
+    default: f64,
+    scale: f64,
+    m: &dyn DrawingMeasure,
+) -> f64 {
     let (mut tallest, mut descent) = (0.0, 0.0);
-    for s in segments {
-        let size = size_or(s.properties, default) * scale;
-        let f = faces(s.properties);
+    for p in runs {
+        let size = size_or(p, default) * scale;
+        let f = faces(p);
         let height = size * m.line_height_ratio(f);
         if height > tallest {
             tallest = height;
@@ -102,24 +103,19 @@ pub fn line_descent(segments: &[Segment<'_>], default: f64, scale: f64, m: &dyn 
     descent * PX_PER_PT
 }
 
+/// Every run's properties, those without text too.
+pub fn run_properties(paragraph: &Paragraph) -> impl Iterator<Item = &RunProperties> {
+    paragraph.runs.iter().map(|r| &r.properties)
+}
+
 /// The descent of a paragraph's runs, or of its end-of-paragraph properties, px.
-pub fn paragraph_descent(paragraph: &Paragraph, default: f64, scale: f64, m: &dyn TextMeasurer) -> f64 {
-    let segments = run_segments(paragraph);
-    if !segments.is_empty() {
-        return line_descent(&segments, default, scale, m);
+pub fn paragraph_descent(paragraph: &Paragraph, default: f64, scale: f64, m: &dyn DrawingMeasure) -> f64 {
+    if !paragraph.runs.is_empty() {
+        return line_descent(run_properties(paragraph), default, scale, m);
     }
     let empty = RunProperties::default();
     let end = paragraph.end_properties.as_ref().unwrap_or(&empty);
-    line_descent(
-        &[Segment {
-            text: String::new(),
-            run: 0,
-            properties: end,
-        }],
-        default,
-        scale,
-        m,
-    )
+    line_descent([end], default, scale, m)
 }
 
 fn first_faces(paragraphs: &[Paragraph]) -> Option<&RunProperties> {
@@ -131,12 +127,12 @@ fn first_faces(paragraphs: &[Paragraph]) -> Option<&RunProperties> {
 }
 
 /// The line ratio of the first run naming a face.
-pub fn default_line_ratio(paragraphs: &[Paragraph], m: &dyn TextMeasurer) -> f64 {
+pub fn default_line_ratio(paragraphs: &[Paragraph], m: &dyn DrawingMeasure) -> f64 {
     first_faces(paragraphs).map_or(1.2, |p| m.line_height_ratio(faces(p)))
 }
 
 /// The ascender ratio of the first run naming a face.
-pub fn default_ascender_ratio(paragraphs: &[Paragraph], m: &dyn TextMeasurer) -> f64 {
+pub fn default_ascender_ratio(paragraphs: &[Paragraph], m: &dyn DrawingMeasure) -> f64 {
     first_faces(paragraphs).map_or(1.0, |p| m.ascender_ratio(faces(p)))
 }
 
@@ -146,7 +142,7 @@ pub fn paragraph_natural_height(
     default: f64,
     scale: f64,
     ratio: f64,
-    m: &dyn TextMeasurer,
+    m: &dyn DrawingMeasure,
 ) -> f64 {
     let has_text = paragraph.runs.iter().any(|r| !r.text.is_empty());
     if let Some(size) = paragraph
@@ -159,7 +155,7 @@ pub fn paragraph_natural_height(
             return size * scale * ratio;
         }
     }
-    let height = line_natural_height(&run_segments(paragraph), default, scale, m);
+    let height = line_natural_height(run_properties(paragraph), default, scale, m);
     if height > 0.0 {
         height
     } else {
@@ -190,7 +186,8 @@ pub fn first_baseline_px(
     size_pt: f64,
     ascender: f64,
     reduction: f64,
-    painter: &Painter<'_>,
+    rule: FirstBaseline,
+    m: &dyn DrawingMeasure,
 ) -> f64 {
     let fonts = paragraph
         .runs
@@ -199,7 +196,7 @@ pub fn first_baseline_px(
         .find(|p| p.font_family.is_some() || p.font_family_ea.is_some())
         .map(faces)
         .unwrap_or_default();
-    let natural_pt = size_pt * painter.measurer.line_height_ratio(fonts);
+    let natural_pt = size_pt * m.line_height_ratio(fonts);
     let line_px = line_height_px(paragraph, natural_pt, reduction);
     let natural_px = natural_pt * PX_PER_PT;
     if natural_px <= 0.0 {
@@ -209,20 +206,45 @@ pub fn first_baseline_px(
     if factor > 1.0 {
         return 0.75 * line_px;
     }
-    if painter.rules.first_baseline == FirstBaseline::Descent {
+    if rule == FirstBaseline::Descent {
         return line_px - (natural_px - size_pt * ascender * PX_PER_PT);
     }
     size_pt * ascender * factor * PX_PER_PT
+}
+
+/// A paragraph wrapped to `width` px, its runs at `scale` (a run with no size at
+/// `scaled_default`): each line's segments.
+pub fn wrap_paragraph(
+    paragraph: &Paragraph,
+    width: f64,
+    scaled_default: f64,
+    scale: f64,
+    m: &dyn DrawingMeasure,
+) -> Vec<Vec<DrawSegment>> {
+    let runs: Vec<DrawRun<'_>> = paragraph
+        .runs
+        .iter()
+        .map(|r| DrawRun {
+            text: &r.text,
+            size: match r.properties.font_size {
+                Some(s) if s != 0.0 => s * scale,
+                _ => scaled_default,
+            },
+            bold: r.properties.bold,
+            faces: faces(&r.properties),
+        })
+        .collect();
+    wrap(&runs, width, m)
 }
 
 /// The height `paragraphs` take wrapped to `width`, px.
 pub fn estimate_height(
     paragraphs: &[Paragraph],
     default: f64,
-    wrap: bool,
+    wraps: bool,
     width: f64,
     spacing: (f64, f64),
-    m: &dyn TextMeasurer,
+    m: &dyn DrawingMeasure,
 ) -> f64 {
     let (reduction, scale) = spacing;
     let mut total = 0.0;
@@ -233,7 +255,7 @@ pub fn estimate_height(
         let has_text = paragraph.runs.iter().any(|r| !r.text.is_empty());
         let natural = paragraph_natural_height(paragraph, default, scale, ratio, m);
         let line = line_height_px(paragraph, natural, reduction);
-        let count = if wrap && has_text {
+        let count = if wraps && has_text {
             let w = width - emu_to_px(paragraph.properties.margin_left.unwrap_or(0.0));
             wrap_paragraph(paragraph, w, scaled_default, scale, m).len()
         } else {
@@ -306,7 +328,7 @@ pub fn shrink_to_fit(
     scale: f64,
     reduction: f64,
     room: (f64, f64),
-    m: &dyn TextMeasurer,
+    m: &dyn DrawingMeasure,
 ) -> f64 {
     let (width, height) = room;
     if height <= 0.0 {

@@ -23,8 +23,9 @@ use ooxml_drawingml::drawable::{
 use ooxml_drawingml::source;
 use ooxml_drawingml::text::{RunProperties as SourceRun, TextBody as SourceBody};
 use ooxml_fonts::{office_metrics_for, FontMapping};
-use ooxml_render::measure::{Faces, TableMeasurer, TextMeasurer};
+use ooxml_render::measure::TableMeasurer;
 use ooxml_render::{render_element, Painter};
+use ooxml_text::{DrawingMeasure, Faces};
 use ooxml_word_layout::paint::svg::number;
 use ooxml_word_model::theme::FontScheme;
 use ooxml_xml::view::{child, children, elements, local};
@@ -51,7 +52,7 @@ fn face_metrics(faces: Faces<'_>) -> Option<&'static ooxml_fonts::OfficeFace> {
         .or_else(|| faces.east_asian.and_then(office_metrics_for))
 }
 
-impl TextMeasurer for WordMeasurer {
+impl DrawingMeasure for WordMeasurer {
     fn width(&self, text: &str, size_pt: f64, bold: bool, faces: Faces<'_>) -> f64 {
         self.0.width(text, size_pt, bold, faces)
     }

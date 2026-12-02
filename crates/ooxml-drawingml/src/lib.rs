@@ -14,7 +14,11 @@
 //! - an SVG picture as Office stores one: the blip's SVG extension, the SVG read as untrusted
 //!   data and its own size, restated in pixels for a rasteriser ([`svg_picture`]).
 //!
-//! Must not: write SVG or paint (phase P3c: `ooxml-render`), lay text out, or resolve a
+//! - a text body laid out in its frame, as data, measured through the text engine's port
+//!   and broken by its DrawingML rule set ([`layout`]; phase 4, R2), in pixels
+//!   ([`units`]).
+//!
+//! Must not: write SVG or paint (phase P3c: `ooxml-render`), measure a glyph, or resolve a
 //! slide's or a document's own inheritance (`p:ph` shapes, list styles through a master: the
 //! format crates'). Every value is immutable and `Send + Sync`; nothing here depends on an
 //! interpreter lock.
@@ -23,6 +27,7 @@
 pub mod diagram;
 pub mod drawable;
 pub mod guides;
+pub mod layout;
 pub mod presets;
 mod pyfmt;
 pub mod read;
@@ -31,5 +36,6 @@ pub mod source;
 pub mod svg_picture;
 pub mod text;
 pub mod tree;
+pub mod units;
 
 pub use pyfmt::coordinate;

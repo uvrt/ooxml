@@ -8,6 +8,8 @@
 //! Must not: find a face (it reads one through [`MeasuredFace`], which a caller adapts the
 //! fonts layer's tables to), or break lines.
 
+use crate::script::is_cjk;
+
 /// What the measure reads of a face's measured table.
 pub trait MeasuredFace {
     /// Units per em.
@@ -39,15 +41,6 @@ const NARROW_RATIO: f64 = 0.3;
 const NORMAL_RATIO: f64 = 0.6;
 const WIDE_RATIO: f64 = 1.0;
 const NARROW_CHARS: &str = " !,.:;ijl1|'()[]{}";
-
-/// Whether a code point is in the East Asian ranges that are full width.
-pub fn is_cjk(ch: char) -> bool {
-    let c = u32::from(ch);
-    (0x3000..=0x9FFF).contains(&c)
-        || (0xF900..=0xFAFF).contains(&c)
-        || (0xFF01..=0xFF60).contains(&c)
-        || (0x20000..=0x2A6DF).contains(&c)
-}
 
 /// The width of `text` at `size_pt` points, in pixels: each character's advance from
 /// `face`'s table (or the ratio rules with none), plus the kern pairs between them.

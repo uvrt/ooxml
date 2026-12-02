@@ -103,3 +103,47 @@ def test_an_answer_is_kept_by_content_and_nothing_stays_staged(sandbox, monkeypa
     assert len(calls) == 1                                          # the second is the kept answer
     assert Path(calls[0][2]).parent == oracle.STAGING               # staged in the home folder
     assert not list(oracle.STAGING.iterdir())
+
+
+def test_a_capture_is_kept_by_content_and_opens_the_deck_until_kept(sandbox, monkeypatch):
+    """A capture not kept runs the script again, an earlier answer of it notwithstanding; the
+    PNG of the window titled as the staged deck is kept; asked again, it is the kept one."""
+    monkeypatch.setattr(oracle, "capture_tool", lambda: Path("/capture"))
+    calls = []
+
+    class Awake:
+        def kill(self):
+            calls.append("woke")
+
+        def wait(self):
+            return 0
+
+    monkeypatch.setattr(oracle.subprocess, "Popen", lambda command: calls.append(command[0]) or Awake())
+
+    def run(command, **_kwargs):
+        calls.append(command[0])
+
+        class Done:
+            returncode, stdout, stderr = 0, "", ""
+        if command[0] == "osascript":
+            Path(command[-1]).write_text("40|60|1100|760")
+            Done.stdout = ""
+        else:
+            prefix, width, height = command[1:]
+            assert (width, height) == ("1100", "760")
+            ours = Path(f"{prefix}-w7.png")
+            ours.write_bytes(b"PNG ours")
+            Path(f"{prefix}-w8.png").write_bytes(b"PNG other")
+            title = Path(next(oracle.ORACLE_DIR.glob("*-bounds.txt")).name.replace("-bounds.txt", "-in")).name
+            Done.stdout = (f'RESULT {{"ok": true, "path": "{ours}", "title": "{oracle.PREFIX}{title}"}}\n'
+                           f'RESULT {{"ok": true, "path": "{prefix}-w8.png", "title": "Presentation1"}}\n')
+        return Done()
+
+    monkeypatch.setattr(oracle.subprocess, "run", run)
+    with oracle.session() as powerpoint:
+        first = powerpoint.capture_window("on run argv\nend run", b"PK deck", name="probe")
+        again = powerpoint.capture_window("on run argv\nend run", b"PK deck", name="probe")
+    assert first.ok and again.ok and first.path == again.path
+    assert first.path.read_bytes() == b"PNG ours"
+    assert calls == ["caffeinate", "osascript", "/capture", "woke"]
+    assert not list(oracle.STAGING.iterdir())

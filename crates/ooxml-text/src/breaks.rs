@@ -1,11 +1,13 @@
-//! Owns: the one line-breaking loop -- greedy first fit, exact, inclusive (`x <= right`),
-//! spaces at a line's end not counted -- with Word's rules as data: where a line may end
+//! Owns: Word's rule set for the one line-filling loop ([`crate::fill`]) -- greedy first
+//! fit, exact, inclusive (`x <= right`), spaces at a line's end not counted -- Word's rules
+//! as data: where a line may end
 //! ([`may_break`]), the justified squeeze of mode 15 ([`squeezes`]), tab stops past the
 //! edge, and automatic hyphens ([`auto_hyphen_allowed`]); docx2svg's `linebreak.break_line`,
 //! `break_pieces` and `break_rest`.
 //!
 //! Must not: measure (pieces come measured), or know a paragraph's properties.
 
+use crate::fill::{fill_line, LineRules, Placement};
 use crate::geometry::{next_tab, Geometry};
 use crate::pieces::{Piece, PieceKind};
 use crate::units::Units;
@@ -29,7 +31,7 @@ pub struct Line {
 }
 
 impl Line {
-    fn new(start: usize, end: usize) -> Line {
+    pub(crate) fn new(start: usize, end: usize) -> Line {
         Line {
             start,
             end,
@@ -100,8 +102,10 @@ pub fn auto_hyphen_allowed(
     !geometry.hyphen_gap.is_some_and(|gap| geometry.right - text_x <= gap)
 }
 
-/// The running state of one line.
-struct State {
+/// The running state of one Word line.
+#[derive(Debug)]
+pub struct State {
+    first: bool,
     x: Units,
     word_x: Units,
     text_x: Units,
@@ -111,45 +115,93 @@ struct State {
     spaces: i64,
     before_x: Units,
     before_spaces: i64,
-    /// Every place the line may end so far: the piece, and where its word starts and the
-    /// text before that word ends.
-    breaks: Vec<(usize, Units, Units)>,
 }
+
+/// A place a Word line may end: after piece `.0`, its word starting at `.1` and the text
+/// before that word ending at `.2`.
+pub type WordCandidate = (usize, Units, Units);
 
 fn past(x: Units, limit: Limit) -> bool {
     limit.is_some_and(|l| x > l)
 }
 
-/// One line of greedy first fit from piece `i`, at the first line's start where `first`.
-/// `hyphens_before`: how many lines in a row before it end in an automatic hyphen.
-pub fn break_line(items: &[Piece], i: usize, geometry: &Geometry, first: bool, hyphens_before: u32) -> Line {
-    let x = if first { geometry.first_start } else { geometry.start };
-    let mut s = State {
-        x,
-        word_x: x,
-        text_x: x,
-        text_end: x,
-        limit: Some(geometry.right),
-        room: Units::ZERO,
-        spaces: 0,
-        before_x: x,
-        before_spaces: 0,
-        breaks: Vec::new(),
-    };
-    let start = i;
-    for (j, piece) in items.iter().enumerate().skip(i) {
-        if let Some(before) = j.checked_sub(1).filter(|_| j > start).and_then(|b| items.get(b)) {
-            if may_break(before, piece) {
-                note_break(&mut s, geometry, before, j - 1);
-            }
+/// Word's rule set for the line-filling loop ([`crate::fill`]): a paragraph's measured
+/// pieces in a geometry, in exact [`Units`].
+#[derive(Debug, Clone, Copy)]
+pub struct WordLines<'a> {
+    /// The pieces.
+    pub items: &'a [Piece],
+    /// The geometry.
+    pub geometry: &'a Geometry,
+}
+
+impl LineRules for WordLines<'_> {
+    type Candidate = WordCandidate;
+    type State = State;
+
+    fn len(&self) -> usize {
+        self.items.len()
+    }
+
+    fn begin(&self, _start: usize, first: bool) -> State {
+        let x = if first {
+            self.geometry.first_start
+        } else {
+            self.geometry.start
+        };
+        State {
+            first,
+            x,
+            word_x: x,
+            text_x: x,
+            text_end: x,
+            limit: Some(self.geometry.right),
+            room: Units::ZERO,
+            spaces: 0,
+            before_x: x,
+            before_spaces: 0,
         }
-        if piece.kind == PieceKind::Break {
-            return Line {
-                forced: true,
-                ..Line::new(start, j + 1)
-            };
+    }
+
+    fn forced(&self, j: usize) -> bool {
+        self.items.get(j).is_some_and(|p| p.kind == PieceKind::Break)
+    }
+
+    fn may_break(&self, _state: &State, _start: usize, before: usize) -> bool {
+        match (self.items.get(before), self.items.get(before + 1)) {
+            (Some(b), Some(a)) => may_break(b, a),
+            _ => false,
         }
-        let x_new = advance(&mut s, geometry, piece, first, j, start, items);
+    }
+
+    fn candidate(&self, s: &mut State, at: usize) -> Option<WordCandidate> {
+        let geometry = self.geometry;
+        let before = self.items.get(at)?;
+        let fits = before.kind != PieceKind::SoftHyphen
+            || s.x + before.hyphen() <= geometry.right
+            || (before.auto
+                && geometry.squeeze
+                && squeezes(
+                    s.x + before.hyphen() - geometry.right,
+                    s.room,
+                    s.spaces,
+                    s.limit.map(|l| l - s.before_x),
+                    s.before_spaces,
+                ));
+        let noted = fits.then_some((at, s.word_x, s.text_x));
+        if before.kind != PieceKind::SoftHyphen {
+            s.word_x = s.x;
+            s.text_x = s.text_end;
+        }
+        noted
+    }
+
+    fn place(&mut self, s: &mut State, j: usize, start: usize) -> Placement {
+        let (items, geometry) = (self.items, self.geometry);
+        let Some(piece) = items.get(j) else {
+            return Placement::Fits;
+        };
+        let x_new = advance(s, geometry, piece, j, start, items);
         let over =
             piece.kind != PieceKind::Space && piece.kind != PieceKind::SoftHyphen && past(x_new, s.limit) && j > start;
         if over {
@@ -163,51 +215,43 @@ pub fn break_line(items: &[Piece], i: usize, geometry: &Geometry, first: bool, h
                     s.before_spaces,
                 ))
             {
-                return overflow(&s, items, geometry, piece, start, j, hyphens_before);
+                return Placement::Over;
             }
         }
         if matches!(piece.kind, PieceKind::Glyph | PieceKind::Object | PieceKind::Tab) {
             s.text_end = x_new;
         }
         s.x = x_new;
+        Placement::Fits
     }
-    Line::new(start, items.len())
+
+    fn take(&self, _s: &State, candidate: &WordCandidate, over: usize, hyphens: u32) -> Option<(usize, bool)> {
+        let &(at, word_x, text_x) = candidate;
+        let piece = self.items.get(at)?;
+        if piece.auto {
+            let allowed = auto_hyphen_allowed(self.geometry, word_x, text_x, at + 1 < over, hyphens);
+            let proofed = piece
+                .proof_end
+                .is_some_and(|end| self.items.get(over).is_some_and(|p| p.source >= end));
+            if !allowed || proofed {
+                return None;
+            }
+        }
+        Some((at + 1, piece.kind == PieceKind::SoftHyphen))
+    }
 }
 
-fn note_break(s: &mut State, geometry: &Geometry, before: &Piece, at: usize) {
-    let fits = before.kind != PieceKind::SoftHyphen
-        || s.x + before.hyphen() <= geometry.right
-        || (before.auto
-            && geometry.squeeze
-            && squeezes(
-                s.x + before.hyphen() - geometry.right,
-                s.room,
-                s.spaces,
-                s.limit.map(|l| l - s.before_x),
-                s.before_spaces,
-            ));
-    if fits {
-        s.breaks.push((at, s.word_x, s.text_x));
-    }
-    if before.kind != PieceKind::SoftHyphen {
-        s.word_x = s.x;
-        s.text_x = s.text_end;
-    }
+/// One line of greedy first fit from piece `i`, at the first line's start where `first`.
+/// `hyphens_before`: how many lines in a row before it end in an automatic hyphen.
+pub fn break_line(items: &[Piece], i: usize, geometry: &Geometry, first: bool, hyphens_before: u32) -> Line {
+    fill_line(&mut WordLines { items, geometry }, i, first, hyphens_before)
 }
 
 /// Where the pen is after `piece`, moving the edge for a tab and counting a space's
 /// squeeze.
-fn advance(
-    s: &mut State,
-    geometry: &Geometry,
-    piece: &Piece,
-    first: bool,
-    j: usize,
-    start: usize,
-    items: &[Piece],
-) -> Units {
+fn advance(s: &mut State, geometry: &Geometry, piece: &Piece, j: usize, start: usize, items: &[Piece]) -> Units {
     if piece.kind == PieceKind::Tab {
-        let (stop, align, default) = next_tab(s.x, geometry, first);
+        let (stop, align, default) = next_tab(s.x, geometry, s.first);
         let x_new = if align.pulls_back() {
             s.limit = Some(if stop <= geometry.right {
                 geometry.right
@@ -245,35 +289,6 @@ fn advance(
         s.spaces += 1;
     }
     x_new
-}
-
-fn overflow(
-    s: &State,
-    items: &[Piece],
-    geometry: &Geometry,
-    piece: &Piece,
-    start: usize,
-    j: usize,
-    hyphens_before: u32,
-) -> Line {
-    for &(at, word_x, text_x) in s.breaks.iter().rev() {
-        let Some(candidate) = items.get(at) else { continue };
-        if candidate.auto {
-            let allowed = auto_hyphen_allowed(geometry, word_x, text_x, at + 1 < j, hyphens_before);
-            let proofed = candidate.proof_end.is_some_and(|end| piece.source >= end);
-            if !allowed || proofed {
-                continue;
-            }
-        }
-        return Line {
-            hyphenated: candidate.kind == PieceKind::SoftHyphen,
-            ..Line::new(start, at + 1)
-        };
-    }
-    Line {
-        emergency: true,
-        ..Line::new(start, j)
-    }
 }
 
 fn auto_hyphenated(items: &[Piece], line: &Line) -> bool {
