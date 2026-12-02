@@ -18,6 +18,7 @@ ooxml-xml.workspace = true
 ooxml-markdown.workspace = true
 ooxml-chart.workspace = true
 ooxml-drawingml.workspace = true
+ooxml-colour.workspace = true
 ooxml-opc.workspace = true
 serde_json.workspace = true
 

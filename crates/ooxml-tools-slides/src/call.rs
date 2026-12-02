@@ -1,11 +1,13 @@
 //! Owns: what a deck's tool is handed ([`DeckCall`]: the deck at the version the call reads,
-//! the name the call gives it, the tool and its arguments as the host took them), the
+//! the name the call gives it, the tool and its arguments as the host took them, the call's
+//! date and the clock its fields read from it ([`DeckCall::clock`])), the
 //! format's types ([`Slides`]), and the refusal of a tool or form not ported yet
 //! ([`not_supported`], decision D1's shape).
 //!
 //! Must not: change the deck.
 
 use ooxml_slides::Deck;
+use ooxml_slides_layout::fields::Clock;
 use ooxml_tools::problems::Problem;
 use ooxml_tools::{FormatTypes, ToolError, WayOut};
 use serde_json::{Map, Value};
@@ -49,6 +51,53 @@ pub struct DeckCall<'a> {
     pub language: &'a str,
     /// The host's limits on the reply.
     pub limits: &'a ooxml_tools::Limits,
+    /// The call's date (`2026-01-05T09:00:00Z`): the host's, else the session's clock, as a
+    /// Word call's. A replay fixes it from its stream.
+    pub date: &'a str,
+}
+
+impl DeckCall<'_> {
+    /// The moment the call's date names, which a slide's date and time fields show; the
+    /// epoch where it names none (as a Word call's day).
+    #[must_use]
+    pub fn clock(&self) -> Clock {
+        clock_of(self.date).unwrap_or_else(|| Clock::from_unix(0))
+    }
+}
+
+/// `YYYY-MM-DDTHH:MM:SS`, the rest (a zone, a fraction) ignored.
+fn clock_of(date: &str) -> Option<Clock> {
+    let number = |from: usize, to: usize| -> Option<u32> {
+        let digits = date.get(from..to)?;
+        digits
+            .bytes()
+            .all(|b| b.is_ascii_digit())
+            .then(|| digits.parse().ok())?
+    };
+    let separated = date.as_bytes().get(4..17).is_some_and(|b| {
+        b.first() == Some(&b'-')
+            && b.get(3) == Some(&b'-')
+            && b.get(6) == Some(&b'T')
+            && b.get(9) == Some(&b':')
+            && b.get(12) == Some(&b':')
+    });
+    if !separated {
+        return None;
+    }
+    let clock = Clock {
+        year: i64::from(number(0, 4)?),
+        month: number(5, 7)?,
+        day: number(8, 10)?,
+        hour: number(11, 13)?,
+        minute: number(14, 16)?,
+        second: number(17, 19)?,
+    };
+    let valid = (1..=12).contains(&clock.month)
+        && (1..=31).contains(&clock.day)
+        && clock.hour < 24
+        && clock.minute < 60
+        && clock.second < 60;
+    valid.then_some(clock)
 }
 
 /// The refusal of `call` as not supported yet: the tool, with its action where it has one

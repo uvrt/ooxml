@@ -14,15 +14,12 @@
 use crate::slides_model::{models_below, same, walk, Known};
 use ooxml_drawingml::layout::stacked::Stacked;
 use ooxml_drawingml::layout::{Column, Dy, LineContent, TextLayout};
-use ooxml_fonts::{layered_tables, SourceTables, POWERPOINT_LOOKUP};
 use ooxml_render::{TableMeasurer, POWERPOINT};
 use ooxml_slides::Deck;
-use ooxml_slides_layout::faces::deck_faces;
 use ooxml_slides_layout::fields::Clock;
 use ooxml_slides_layout::{fit_bodies_and_tables, resolve_slide, Fitting, Layer, TextFit};
 use serde_json::{json, Map, Value as J};
 use std::collections::BTreeMap;
-use std::sync::Arc;
 
 /// The VRT's clock (`frozen_renders.CLOCK`).
 pub const CLOCK: Clock = Clock {
@@ -41,12 +38,7 @@ pub const MEASURE: TableMeasurer = TableMeasurer::for_rules(&POWERPOINT);
 /// recorded symbol tables, in PowerPoint's order (the host's faces not in use, no folders
 /// named: `host_fonts=False`).
 pub fn deck_measure(deck: &Deck) -> TableMeasurer {
-    let tables = SourceTables {
-        embedded: deck_faces(deck, None).tables(),
-        recorded_symbols: true,
-        ..SourceTables::default()
-    };
-    MEASURE.with_tables(Arc::new(layered_tables(&POWERPOINT_LOOKUP, &tables)))
+    ooxml_slides_layout::faces::deck_measure(deck)
 }
 
 fn layer_name(layer: Layer) -> &'static str {
