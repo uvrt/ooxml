@@ -10,11 +10,13 @@ dispatch a confirming gate on the commit of the bless.  ``cycle --source "<reaso
 3. blesses the cases whose answers changed (a gate on goldens records only those), with
    ``--source`` as the source of every answer whose record has none;
 4. commits the bless (the goldens and the case lists, with ``--trailer`` lines) and pushes it;
-5. dispatches the confirming gate on the new full sha and prints both run ids.
+5. dispatches the confirming gate on the new full sha, waits for it (``--timeout``), prints
+   both run ids and fails when that gate fails.
 
 A recording that changed nothing is not the passing gate: it ran only the gates that record.
-So the cycle dispatches the confirming gate on the same full sha, waits for it (``--timeout``)
-and prints both run ids; it fails when that gate fails.  The gates, modes, fixtures and tools
+So the cycle dispatches the confirming gate on the same full sha and waits for it as in step 5.
+Whichever path it takes, the cycle ends by reporting the full gate's result on the final full
+sha, and its exit code is that result.  The gates, modes, fixtures and tools
 are the dispatch's (gates.yml); the recording runs the gates that record (RECORDING), the
 confirming gate all of ``--gates`` (by default every gate gates.yml runs by default, seeds and
 bench included).  Each progress line is flushed as it is printed, so a redirected log shows the
@@ -164,8 +166,8 @@ def dispatch_and_wait(run: Run, sha: str, inputs: dict[str, str], name: str, tim
 
 def cycle(args, run: Run = shell, print_=say, sleep: Callable[[float], None] = time.sleep,
           default_per_tool: Callable[[str], int] = lambda gate: 0) -> int:
-    """The command (module docstring); 0 once the confirming gate is dispatched after a bless,
-    or passed after a recording that changed nothing."""
+    """The command (module docstring); 0 once the confirming gate (the full gate on the final
+    full sha) passed, after a bless or after a recording that changed nothing."""
     refused = refusal(run)
     if refused:
         print_(f"refused: {refused}")
@@ -203,8 +205,7 @@ def cycle(args, run: Run = shell, print_=say, sleep: Callable[[float], None] = t
     if new is None:
         print_(f"the bless of run {first} changed no file: nothing to confirm")
         return 0
-    print_(f"confirming: dispatching gates {confirming['gates']} on {new}")
-    second = dispatch(run, new, confirming, sleep=sleep)
+    second, confirmed = dispatch_and_wait(run, new, confirming, "confirming", args.timeout, print_, sleep)
     print_(f"recording run: {first} ({sha})")
-    print_(f"confirming run: {second} ({new})")
-    return 0
+    print_(f"confirming run: {second} ({new}) {confirmed}")
+    return 0 if confirmed == "success" else 1

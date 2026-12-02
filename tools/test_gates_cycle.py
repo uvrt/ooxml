@@ -114,13 +114,37 @@ class CycleTest(unittest.TestCase):
             {"ref": SHA, "gates": "fixtures,corpus,reads", "record": "true", "modes": "all", "fixtures": "all"},
             {"ref": NEW, "gates": "fixtures,corpus,reads,seeds,bench", "record": "false", "modes": "all",
              "fixtures": "all"}])
-        self.assertEqual(out[-2:], [f"recording run: 100 ({SHA})", f"confirming run: 101 ({NEW})"])
+        self.assertEqual(out[-2:], [f"recording run: 100 ({SHA})", f"confirming run: 101 ({NEW}) success"])
+        self.assertIn(["gh", "run", "view", "101", "--repo", gates_cycle.REPO, "--json", "status,conclusion"],
+                      fake.calls)
         self.assertEqual(self.blessed.call_args.args[1], "rule 1: the new answer")
         commit = next(c for c in fake.calls if c[:2] == ["git", "commit"])
         self.assertIn("--trailer", commit)
         self.assertIn("Goldens blessed from gates run 100", commit[commit.index("-m") + 1])
         self.assertIn(["git", "add", "--", *gates_cycle.BLESSED], fake.calls)
         self.assertFalse([c for c in fake.calls if "--force" in c or "-f" in c and c[:2] == ["git", "push"]])
+
+    def test_a_failed_full_gate_after_a_bless_fails_the_cycle(self) -> None:
+        fake = Fake(confirmed="failure")
+        code, out = self.cycle(fake)
+        self.assertEqual(code, 1)
+        self.assertEqual(out[-1], f"confirming run: 101 ({NEW}) failure")
+        self.assertIn("confirming: waiting for run 101 (timeout 60 s)", out)
+        self.assertIn("confirming: run 101 ended failure", out)
+
+    def test_the_full_gate_after_a_bless_has_the_timeout(self) -> None:
+        fake = Fake()
+        recorded = fake.__call__
+
+        def running(command: list[str]) -> str:
+            if command[:3] == ["gh", "run", "view"] and command[3] != "100":
+                return json.dumps({"status": "in_progress", "conclusion": None})
+            return recorded(command)
+        out: list[str] = []
+        with at(fake), mock.patch.object(gates_cycle.gates_goldens, "bless", return_value=(0, [])), \
+                self.assertRaisesRegex(TimeoutError, "run 101 still in_progress after 60 s"):
+            gates_cycle.cycle(args(), run=running, print_=out.append, sleep=lambda s: None)
+        self.assertIn(f"confirming: run 101 on {NEW} (https://github.com/{gates_cycle.REPO}/actions/runs/101)", out)
 
     def test_a_scoped_cycle_passes_its_tools(self) -> None:
         fake = Fake()
