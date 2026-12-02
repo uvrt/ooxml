@@ -76,6 +76,8 @@ pub struct Known {
     pub case: Option<String>,
     /// The call's tool.
     pub tool: Option<String>,
+    /// The event's number within its case.
+    pub at: Option<i64>,
     /// The paths it admits (and everything below them).
     pub fields: Vec<String>,
     /// The tool design rule that makes the new answer right (rule 1), where it is one.
@@ -159,6 +161,7 @@ pub fn known_entries(text: &str) -> Result<Vec<Known>, String> {
             "tool" => entry.tool = text(),
             "cause" => entry.cause = text().unwrap_or_default(),
             "rule" => entry.rule = value.as_i64(),
+            "at" => entry.at = value.as_i64(),
             "decision" => entry.decision = text(),
             "fields" => {
                 entry.fields = value
@@ -1195,6 +1198,7 @@ impl Replayer {
             return Outcome::Equal;
         }
         let case = event.get("case").and_then(Value::as_str).unwrap_or_default();
+        let at = event.get("at").and_then(Value::as_i64);
         let tool = event
             .get("tool")
             .and_then(Value::as_str)
@@ -1213,6 +1217,7 @@ impl Replayer {
                 entry.stream.as_deref().is_none_or(|g| glob(g, stream))
                     && entry.case.as_deref().is_none_or(|g| glob(g, case))
                     && entry.tool.as_deref().is_none_or(|t| Some(t) == tool)
+                    && entry.at.is_none_or(|n| Some(n) == at)
                     && entry.fields.iter().any(under)
             });
             match admitted {
