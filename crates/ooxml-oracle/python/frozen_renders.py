@@ -21,8 +21,10 @@ so the renders are the same on this Mac and on a Linux runner.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import hashlib
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -82,7 +84,28 @@ def render(deck: Path) -> tuple[list[str], list[bytes]]:
 
     options = ConvertOptions(now=CLOCK, host_fonts=False)
     # the bundle's faces alone: no system face is handed to the rasteriser
-    return convert_pptx_to_svg(deck, options), convert_pptx_to_png(deck, options, skip_system_fonts=True)
+    return convert_pptx_to_svg(deck, options), convert_pptx_to_png(
+        deck, options, skip_system_fonts=True, font_files=bundle_files())
+
+
+def bundle_files() -> list[str]:
+    """The pptx2svg-fonts bundle's font files, sorted by name: handed to the rasteriser as
+    ``font_files`` so that it loads them in this order.
+
+    The reference walks the bundle's folder in the order the file system lists it, unsorted,
+    as resvg's font database does (``ooxml_common.fonts.rasterdb._walk_folder``); a character
+    the run's face lacks is drawn from the first loaded face that has it, so that listing order
+    chose the fallback face, and two Linux runners listed the folder differently (the bullet of
+    vrt/real-basic-theme slide 2).  Files load before folders, and a file met twice keeps its
+    first place, so the folder walked after adds nothing; the bundle stays in use as such, with
+    the generic families pointed at it."""
+    from pptx2svg.fonts import font_dirs
+
+    suffixes = {".ttf", ".ttc", ".otf", ".otc"}
+    return sorted(
+        (str(path) for folder in font_dirs() for path in Path(folder).rglob("*") if path.suffix.lower() in suffixes),
+        key=lambda path: Path(path).name,
+    )
 
 
 def _rasteriser() -> str:
@@ -128,9 +151,52 @@ def pixel_difference(frozen: bytes, made: bytes) -> dict:
     return {"pixels": pixels, "of": a.size[0] * a.size[1], "largest": max(band[1] for band in delta.getextrema())}
 
 
+class _Listing(list):
+    """A folder's entries, listed as ``os.scandir`` lists them (iterable, a context manager)."""
+
+    def __enter__(self) -> "_Listing":
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        return None
+
+    def close(self) -> None:
+        return None
+
+
+@contextlib.contextmanager
+def _bundle_listed_in_reverse():
+    """The bundle's folders listed in reverse order of name while the block runs: the other
+    order a file system may list them in (a Linux runner did, its frozen PNGs drawn with other
+    fallback faces), for the check that the renders do not depend on it.  The reference's
+    cached folder walks are dropped on the way in and out."""
+    from ooxml_common.fonts import rasterdb
+    from pptx2svg.fonts import font_dirs
+
+    folders = {os.path.realpath(folder) for folder in font_dirs()}
+    listed = os.scandir
+
+    def scandir(path="."):
+        if isinstance(path, (str, os.PathLike)) and os.path.realpath(path) in folders:
+            with listed(path) as entries:
+                return _Listing(sorted(entries, key=lambda entry: entry.name, reverse=True))
+        return listed(path)
+
+    rasterdb.forget()
+    os.scandir = scandir
+    try:
+        yield
+    finally:
+        os.scandir = listed
+        rasterdb.forget()
+
+
 def check(out: Path | None = None) -> int:
     """Every frozen deck rendered again and compared, byte for byte; the slides that differ (a
-    PNG's pixel difference with it, and with ``out`` its render written there)."""
+    PNG's pixel difference with it, and with ``out`` its render written there).  Each deck's PNGs
+    are drawn twice, the second time with the bundle's folder listed in reverse
+    (:func:`_bundle_listed_in_reverse`), and must not differ: the frozen PNGs are the same on
+    every runner."""
     frozen_reference.check()
     frozen_streams.pin_slide_faces()
     listing = json.loads((FROZEN / "renders.json").read_text(encoding="utf-8"))
@@ -149,6 +215,14 @@ def check(out: Path | None = None) -> int:
             differ += 1
             continue
         svgs, pngs = render(deck)
+        if compare_png:
+            with _bundle_listed_in_reverse():
+                _, again = render(deck)
+            for number, (png, other) in enumerate(zip(pngs, again, strict=True), 1):
+                if png != other:
+                    print(f"{key} slide {number}: the png depends on the order the bundle's folder is listed in: "
+                          f"{pixel_difference(png, other)}")
+                    differ += 1
         if len(svgs) != entry["slides"]:
             print(f"{key}: {len(svgs)} slide(s), frozen {entry['slides']}")
             differ += 1
