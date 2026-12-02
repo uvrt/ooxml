@@ -1,17 +1,19 @@
 //! Owns: [`Worksheet`] -- one sheet's cells read by position, as ooxml-edit's
 //! `Worksheet.value` reads them -- and [`Value`], what a cell holds.
 //!
-//! Rows and cells may leave out `r` (each is then the one after the one before). Rows are
-//! indexed once, when a cell is first asked for; a row number that repeats keeps its first
-//! row. A cell is found by walking its row up to it, so a malformed reference after it is
-//! never read.
+//! The sheet is read row by row through the pull reader when it is opened, each row kept as
+//! its own element (never the sheet's tree). Rows and cells may leave out `r` (each is then
+//! the one after the one before). Rows are indexed once, when a cell is first asked for; a
+//! row number that repeats keeps its first row. A cell is found by walking its row up to it,
+//! so a malformed reference after it is never read.
 //!
 //! Must not: write cells, or evaluate a formula (a formula's cell holds its cached value).
 
 use crate::items::{child, children, item_text, leading_text};
+use crate::read::sheet::{read_sheet, Flow, SheetItem};
 use crate::{Cell, SheetsError, Workbook};
 use ooxml_xml::view::{py_float, py_int, py_space};
-use ooxml_xml::{Element, Tree};
+use ooxml_xml::Element;
 use std::collections::HashMap;
 use std::sync::{Arc, OnceLock};
 
@@ -36,18 +38,25 @@ pub struct Worksheet<'w> {
     workbook: &'w Workbook,
     part: String,
     name: String,
-    data: Arc<Element>,
+    /// The `row` elements of `sheetData`, in the order of the file.
+    data: Vec<Arc<Element>>,
     rows: OnceLock<Result<HashMap<i64, Arc<Element>>, SheetsError>>,
 }
 
 impl<'w> Worksheet<'w> {
-    pub(crate) fn new(workbook: &'w Workbook, part: String, name: &str, tree: &Tree) -> Result<Self, SheetsError> {
-        let data = tree
-            .root()
-            .child_elements()
-            .find(|e| crate::items::is(e, "sheetData"))
-            .cloned()
-            .ok_or_else(|| SheetsError::NoSheetData(name.to_owned()))?;
+    pub(crate) fn new(workbook: &'w Workbook, part: String, name: &str, bytes: &[u8]) -> Result<Self, SheetsError> {
+        let mut data = Vec::new();
+        let has_data = read_sheet(&part, bytes, workbook.xml_limits(), &mut |item| {
+            if let SheetItem::Row(row) = item {
+                if crate::items::is(&row, "row") {
+                    data.push(Arc::new(row));
+                }
+            }
+            Ok(Flow::Next)
+        })?;
+        if !has_data {
+            return Err(SheetsError::NoSheetData(name.to_owned()));
+        }
         Ok(Worksheet {
             workbook,
             part,
@@ -83,7 +92,7 @@ impl<'w> Worksheet<'w> {
         let rows = self.rows.get_or_init(|| {
             let mut by_number = HashMap::new();
             let mut number = 0i64;
-            for row in self.data.child_elements().filter(|e| crate::items::is(e, "row")) {
+            for row in &self.data {
                 number = match row.attribute(None, "r").filter(|r| !r.is_empty()) {
                     None => number + 1,
                     Some(given) => py_int(given).ok_or_else(|| SheetsError::RowNumber {
@@ -116,9 +125,7 @@ impl<'w> Worksheet<'w> {
     }
 
     fn read(&self, node: &Element) -> Result<Option<Value>, SheetsError> {
-        read_cell(node, &self.part, &|index| {
-            self.workbook.shared_string(index).map(str::to_owned)
-        })
+        read_cell(node, &self.part, &|index| self.workbook.shared_string(index))
     }
 }
 

@@ -1,0 +1,311 @@
+//! Owns: [`Workbook`] -- a SpreadsheetML package opened for reading: its main part, its
+//! sheets ([`SheetEntry`]), date system and calculation properties ([`Calculation`],
+//! [`Cache`]), read when it opens; and, each read once when first needed, its shared
+//! strings ([`SharedStrings`]), number formats ([`Styles`]), defined names
+//! ([`DefinedName`]) and tables ([`Table`]).
+//!
+//! What 0.1's reader reads, it reads alike: the transitional and strict namespaces, and each
+//! value as xlsx-agent 0.1 reads it (`cells`). Beside it, the chart tools' reading of a
+//! sheet's cells (ooxml-edit's, [`Worksheet`]) and of the shared strings
+//! ([`Workbook::shared_string`]), through the same pull reader.
+//!
+//! Must not: change the package, or hold a sheet's tree.
+
+mod calc;
+mod names;
+mod package;
+mod sheets;
+mod strings;
+mod styles;
+mod tables;
+
+pub use calc::{Cache, Calculation, StaleReason};
+pub use names::{DefinedName, NotARange};
+pub use package::{refusal, Refusal};
+pub use sheets::SheetEntry;
+pub use strings::{decode_xstring, item_text, SharedStrings};
+pub use styles::{builtin_format, classify_format, format_language, FormatKind, NumberFormat, Styles};
+pub use tables::Table;
+
+pub(crate) use calc::on;
+
+use crate::items::{is_main, item_text as edit_item_text};
+use crate::read::strings::read_items;
+use crate::{SheetsError, Worksheet};
+use ooxml_opc::{Limits, Package};
+use ooxml_xml::{Element, Tree};
+use std::collections::HashSet;
+use std::sync::{Arc, OnceLock};
+
+const REL_OFFICE_DOCUMENT: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument";
+const REL_OFFICE_DOCUMENT_STRICT: &str = "http://purl.oclc.org/ooxml/officeDocument/relationships/officeDocument";
+const REL_SHARED_STRINGS: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/sharedStrings";
+
+type Once<T> = OnceLock<Result<T, SheetsError>>;
+
+/// A workbook, opened for reading. Cheap to share: one package version, its main part's
+/// tree, and what was read of it once.
+#[derive(Debug)]
+pub struct Workbook {
+    package: Package,
+    part: String,
+    tree: Tree,
+    xml_limits: ooxml_xml::Limits,
+    sheets: Vec<SheetEntry>,
+    calculation: Calculation,
+    /// The shared strings as 0.1 reads them.
+    strings: Once<Arc<SharedStrings>>,
+    /// The shared strings as ooxml-edit reads them (the chart tools'); `None` without a table.
+    edit_strings: Once<Option<Arc<[String]>>>,
+    styles: Once<Option<Tree>>,
+    names: Once<Arc<[DefinedName]>>,
+    tables: Once<Arc<[Table]>>,
+}
+
+fn once<T: Clone>(cell: &Once<T>, make: impl FnOnce() -> Result<T, SheetsError>) -> Result<T, SheetsError> {
+    cell.get_or_init(make).clone()
+}
+
+impl Workbook {
+    /// Open an `.xlsx` package from its bytes within `limits`.
+    ///
+    /// # Errors
+    /// The package's own errors, or [`SheetsError::NotAWorkbook`].
+    pub fn open(bytes: Arc<[u8]>, limits: &Limits) -> Result<Workbook, SheetsError> {
+        Workbook::from_package(Package::open(bytes, limits)?)
+    }
+
+    /// Open a file as xlsx-agent 0.1 opens a workbook: a compound file, a BIFF file or
+    /// anything but a ZIP is refused before it is unpacked, a package over `limits` or one
+    /// that cannot be read is refused, and so is one whose main part declares no Excel kind
+    /// ([`SheetsError::Refused`], with 0.1's code).
+    ///
+    /// # Errors
+    /// [`SheetsError::Refused`], or a part's XML error.
+    pub fn open_checked(bytes: Arc<[u8]>, limits: &Limits) -> Result<Workbook, SheetsError> {
+        if let Some(refused) = refusal(&bytes) {
+            return Err(SheetsError::Refused(refused));
+        }
+        let package = Package::open(bytes, limits).map_err(|error| match error {
+            ooxml_opc::OpcError::Zip(ooxml_zip::ZipError::Limit { .. }) => SheetsError::Refused(Refusal::Limit),
+            _ => SheetsError::Refused(Refusal::Damaged),
+        })?;
+        let workbook = Workbook::from_package(package).map_err(|error| match error {
+            SheetsError::NotAWorkbook => SheetsError::Refused(Refusal::NotAWorkbook),
+            other => other,
+        })?;
+        if let Some(refused) = package::kind_refusal(&workbook.package, &workbook.part) {
+            return Err(SheetsError::Refused(refused));
+        }
+        Ok(workbook)
+    }
+
+    /// The workbook a package holds: its main part (the package's `officeDocument`
+    /// relationship), parsed, and its sheets read.
+    ///
+    /// # Errors
+    /// [`SheetsError::NotAWorkbook`] without a main part, or its XML's error.
+    pub fn from_package(package: Package) -> Result<Workbook, SheetsError> {
+        let rels = package.relationships("")?;
+        let part = rels
+            .targets_of_type(REL_OFFICE_DOCUMENT)
+            .chain(rels.targets_of_type(REL_OFFICE_DOCUMENT_STRICT))
+            .next()
+            .map(str::to_owned)
+            .ok_or(SheetsError::NotAWorkbook)?;
+        let tree = package.tree(&part)?.ok_or(SheetsError::NotAWorkbook)?;
+        let sheets = sheets::read_sheets(&package, &part, tree.root())?;
+        let calculation = Calculation::read(tree.root());
+        Ok(Workbook {
+            package,
+            part,
+            tree,
+            xml_limits: ooxml_xml::Limits::default(),
+            sheets,
+            calculation,
+            strings: OnceLock::new(),
+            edit_strings: OnceLock::new(),
+            styles: OnceLock::new(),
+            names: OnceLock::new(),
+            tables: OnceLock::new(),
+        })
+    }
+
+    /// The package.
+    pub fn package(&self) -> &Package {
+        &self.package
+    }
+
+    /// The main part, `xl/workbook.xml`.
+    pub fn part(&self) -> &str {
+        &self.part
+    }
+
+    pub(crate) fn xml_limits(&self) -> &ooxml_xml::Limits {
+        &self.xml_limits
+    }
+
+    /// The main part's root element.
+    pub(crate) fn root(&self) -> &Element {
+        self.tree.root()
+    }
+
+    /// Every sheet, in the workbook's order.
+    pub fn sheets(&self) -> &[SheetEntry] {
+        &self.sheets
+    }
+
+    /// The sheets' names, in the workbook's order.
+    pub fn sheet_names(&self) -> Vec<String> {
+        self.sheets.iter().map(|s| s.name.clone()).collect()
+    }
+
+    /// The sheet named `name` (the first of that name, names compared exactly), read as the
+    /// chart tools read it; `None` when there is none, or its part is missing.
+    ///
+    /// # Errors
+    /// The sheet part's XML error, or [`SheetsError::NoSheetData`].
+    pub fn sheet(&self, name: &str) -> Result<Option<Worksheet<'_>>, SheetsError> {
+        let found = self.sheets.iter().find(|s| s.name == name);
+        let Some(part) = found.and_then(|s| s.part.clone()) else {
+            return Ok(None);
+        };
+        match self.package.read(&part)? {
+            None => Ok(None),
+            Some(bytes) => Worksheet::new(self, part, name, &bytes).map(Some),
+        }
+    }
+
+    /// Whether dates count from 1904 (`workbookPr date1904`) rather than 1900.
+    pub fn date1904(&self) -> bool {
+        self.root()
+            .child_elements()
+            .find(|e| is_main(e, "workbookPr"))
+            .is_some_and(|p| on(p.attribute(None, "date1904")))
+    }
+
+    /// The calculation properties as written.
+    pub fn calculation(&self) -> &Calculation {
+        &self.calculation
+    }
+
+    /// The part related to the main part by a relationship whose type ends in `kind`
+    /// (`sharedStrings`, `styles`), transitional and strict alike, that the package holds.
+    pub(crate) fn related(&self, kind: &str) -> Result<Option<String>, SheetsError> {
+        let rels = self.package.relationships(&self.part)?;
+        let found = rels
+            .iter()
+            .filter(|r| !r.external && r.rel_type.rsplit('/').next() == Some(kind))
+            .filter_map(|r| r.target_part.clone())
+            .find(|p| self.package.has_part(p));
+        Ok(found)
+    }
+
+    /// The shared strings, as 0.1 reads them, read once.
+    ///
+    /// # Errors
+    /// The table's XML error.
+    pub fn strings(&self) -> Result<Arc<SharedStrings>, SheetsError> {
+        once(&self.strings, || {
+            let Some(part) = self.related("sharedStrings")? else {
+                return Ok(Arc::new(SharedStrings::default()));
+            };
+            let bytes = self.package.read(&part)?.unwrap_or_else(|| Arc::from(&[][..]));
+            let mut items = Vec::new();
+            read_items(&part, &bytes, &self.xml_limits, &mut |item| {
+                items.push(item_text(&item))
+            })?;
+            Ok(Arc::new(SharedStrings::from_items(items)))
+        })
+    }
+
+    /// The number formats, read once, in `language` (a [`format_language`] tag, or `None`).
+    ///
+    /// # Errors
+    /// The style part's XML error.
+    pub fn styles(&self, language: Option<&'static str>) -> Result<Styles, SheetsError> {
+        let tree = once(&self.styles, || match self.related("styles")? {
+            Some(part) => Ok(self.package.tree(&part)?),
+            None => Ok(None),
+        })?;
+        Ok(Styles::new(tree.as_ref().map(Tree::root).map(|r| &**r), language))
+    }
+
+    /// The defined names, in the file's order.
+    ///
+    /// # Errors
+    /// None today; kept for the reads that may fail.
+    pub fn defined_names(&self) -> Result<Arc<[DefinedName]>, SheetsError> {
+        once(&self.names, || {
+            let holder = self.root().child_elements().find(|e| is_main(e, "definedNames"));
+            Ok(names::read_names(holder.map(|h| &**h), &self.sheets).into())
+        })
+    }
+
+    /// The table parts, sheet by sheet in the workbook's order, each in the order its sheet
+    /// relates to it.
+    ///
+    /// # Errors
+    /// A sheet's relationships, or a table part's XML error.
+    pub fn tables(&self) -> Result<Arc<[Table]>, SheetsError> {
+        once(&self.tables, || {
+            let mut out = Vec::new();
+            for sheet in &self.sheets {
+                let (Some(part), Some("worksheet")) = (&sheet.part, sheet.kind.as_deref()) else {
+                    continue;
+                };
+                let written = sheet.written();
+                let rels = self.package.relationships(part)?;
+                let mut seen = HashSet::new();
+                for id in rels
+                    .iter()
+                    .map(|r| r.id.as_str())
+                    .filter(|id| seen.insert(*id))
+                    .collect::<Vec<_>>()
+                {
+                    let Some(rel) = rels.get(id) else { continue };
+                    let Some(target) = rel.target_part.as_deref().filter(|p| self.package.has_part(p)) else {
+                        continue;
+                    };
+                    if rel.external || rel.rel_type.rsplit('/').next() != Some("table") {
+                        continue;
+                    }
+                    if let Some(tree) = self.package.tree(target)? {
+                        if let Some(table) = tables::read_table(tree.root(), &sheet.name, &written, target) {
+                            out.push(table);
+                        }
+                    }
+                }
+            }
+            Ok(out.into())
+        })
+    }
+
+    /// Shared string `index`'s text, as ooxml-edit reads it (the chart tools').
+    ///
+    /// # Errors
+    /// [`SheetsError::NoSharedString`] for an index the table lacks (or without a table), or
+    /// the table's XML error.
+    pub fn shared_string(&self, index: i64) -> Result<String, SheetsError> {
+        let missing = || SheetsError::NoSharedString(index);
+        let table = once(&self.edit_strings, || {
+            let rels = self.package.relationships(&self.part)?;
+            let Some(part) = rels.targets_of_type(REL_SHARED_STRINGS).next().map(str::to_owned) else {
+                return Ok(None);
+            };
+            let Some(bytes) = self.package.read(&part)? else {
+                return Ok(None);
+            };
+            let mut items = Vec::new();
+            read_items(&part, &bytes, &self.xml_limits, &mut |item| {
+                if crate::items::is(&item, "si") {
+                    items.push(edit_item_text(&item));
+                }
+            })?;
+            Ok(Some(items.into()))
+        })?;
+        let table = table.ok_or_else(missing)?;
+        let at = usize::try_from(index).map_err(|_| missing())?;
+        table.get(at).cloned().ok_or_else(missing)
+    }
+}

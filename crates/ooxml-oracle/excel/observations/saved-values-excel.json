@@ -1,0 +1,339 @@
+{
+ "_about": "What Excel for Mac shows of a formula's saved value when it opens a workbook, for the saved-value trust (Phase 4 E1; ooxml-sheets' Cache): made-up workbooks with A1 = 2, B1 =A1*10 saved as 999 and B2 =A1+1 saved as 777 (or with no saved value), each case's calcPr as given. 'shown': each cell's value as Excel's object model gave it right after the open, and the application's calculation mode; 'saved': the <v> and calcPr of the file Excel then saved. Shown 999/777: the saved values kept; 20/3: recalculated on open. Regenerate with python crates/ooxml-oracle/excel/probes/saved_values_probe.py.",
+ "excel": "16.106",
+ "saved": {
+  "calcPr": "<calcPr calcId=\"191029\"/>",
+  "values written": true,
+  "outcome": "ok",
+  "shown": {
+   "B1": "20,0",
+   "B2": "3,0",
+   "calculation": "calculation automatic"
+  },
+  "saved": {
+   "values": {
+    "B1": "20",
+    "B2": "3"
+   },
+   "calcPr": "<calcPr calcId=\"191029\"/>"
+  }
+ },
+ "absent": {
+  "calcPr": "<calcPr calcId=\"191029\"/>",
+  "values written": false,
+  "outcome": "ok",
+  "shown": {
+   "B1": "20,0",
+   "B2": "3,0",
+   "calculation": "calculation automatic"
+  },
+  "saved": {
+   "values": {
+    "B1": "20",
+    "B2": "3"
+   },
+   "calcPr": "<calcPr calcId=\"191029\"/>"
+  }
+ },
+ "full_calc_on_load": {
+  "calcPr": "<calcPr calcId=\"191029\" fullCalcOnLoad=\"1\"/>",
+  "values written": true,
+  "outcome": "ok",
+  "shown": {
+   "B1": "20,0",
+   "B2": "3,0",
+   "calculation": "calculation automatic"
+  },
+  "saved": {
+   "values": {
+    "B1": "20",
+    "B2": "3"
+   },
+   "calcPr": "<calcPr calcId=\"191029\"/>"
+  }
+ },
+ "manual": {
+  "calcPr": "<calcPr calcId=\"191029\" calcMode=\"manual\"/>",
+  "values written": true,
+  "outcome": "ok",
+  "shown": {
+   "B1": "999,0",
+   "B2": "777,0",
+   "calculation": "calculation manual"
+  },
+  "saved": {
+   "values": {
+    "B1": "20",
+    "B2": "3"
+   },
+   "calcPr": "<calcPr calcId=\"191029\" calcMode=\"manual\"/>"
+  }
+ },
+ "older_engine": {
+  "calcPr": "<calcPr calcId=\"124519\"/>",
+  "values written": true,
+  "outcome": "ok",
+  "shown": {
+   "B1": "20,0",
+   "B2": "3,0",
+   "calculation": "calculation automatic"
+  },
+  "saved": {
+   "values": {
+    "B1": "20",
+    "B2": "3"
+   },
+   "calcPr": "<calcPr calcId=\"191029\"/>"
+  }
+ },
+ "no_calc_pr": {
+  "calcPr": null,
+  "values written": true,
+  "outcome": "ok",
+  "shown": {
+   "B1": "20,0",
+   "B2": "3,0",
+   "calculation": "calculation automatic"
+  },
+  "saved": {
+   "values": {
+    "B1": "20",
+    "B2": "3"
+   },
+   "calcPr": "<calcPr calcId=\"191029\"/>"
+  }
+ },
+ "with_file_version": {
+  "calcPr": "<calcPr calcId=\"191029\"/>",
+  "values written": true,
+  "outcome": "ok",
+  "shown": {
+   "B1": "20,0",
+   "B2": "3,0",
+   "calculation": "calculation automatic"
+  },
+  "saved": {
+   "values": {
+    "B1": "20",
+    "B2": "3"
+   },
+   "calcPr": "<calcPr calcId=\"191029\"/>"
+  }
+ },
+ "with_calc_features": {
+  "calcPr": "<calcPr calcId=\"191029\"/><extLst><ext uri=\"{B58B0392-4F1F-4190-BB64-5DF3571DCE5F}\" xmlns:xcalcf=\"http://schemas.microsoft.com/office/spreadsheetml/2018/calcfeatures\"><xcalcf:calcFeatures><xcalcf:feature name=\"microsoft.com:RD\"/><xcalcf:feature name=\"microsoft.com:Single\"/><xcalcf:feature name=\"microsoft.com:FV\"/><xcalcf:feature name=\"microsoft.com:CNMTM\"/><xcalcf:feature name=\"microsoft.com:LET_WF\"/><xcalcf:feature name=\"microsoft.com:LAMBDA_WF\"/><xcalcf:feature name=\"microsoft.com:ARRAYTEXT_WF\"/></xcalcf:calcFeatures></ext></extLst>",
+  "values written": true,
+  "outcome": "ok",
+  "shown": {
+   "B1": "20,0",
+   "B2": "3,0",
+   "calculation": "calculation automatic"
+  },
+  "saved": {
+   "values": {
+    "B1": "20",
+    "B2": "3"
+   },
+   "calcPr": "<calcPr calcId=\"191029\"/>"
+  }
+ },
+ "with_file_version_and_calc_features": {
+  "calcPr": "<calcPr calcId=\"191029\"/><extLst><ext uri=\"{B58B0392-4F1F-4190-BB64-5DF3571DCE5F}\" xmlns:xcalcf=\"http://schemas.microsoft.com/office/spreadsheetml/2018/calcfeatures\"><xcalcf:calcFeatures><xcalcf:feature name=\"microsoft.com:RD\"/><xcalcf:feature name=\"microsoft.com:Single\"/><xcalcf:feature name=\"microsoft.com:FV\"/><xcalcf:feature name=\"microsoft.com:CNMTM\"/><xcalcf:feature name=\"microsoft.com:LET_WF\"/><xcalcf:feature name=\"microsoft.com:LAMBDA_WF\"/><xcalcf:feature name=\"microsoft.com:ARRAYTEXT_WF\"/></xcalcf:calcFeatures></ext></extLst>",
+  "values written": true,
+  "outcome": "ok",
+  "shown": {
+   "B1": "999,0",
+   "B2": "777,0",
+   "calculation": "calculation automatic"
+  },
+  "saved": {
+   "values": {
+    "B1": "999",
+    "B2": "777"
+   },
+   "calcPr": "<calcPr calcId=\"191029\"/>"
+  }
+ },
+ "excel_saved": {
+  "calcPr": "as Excel saved it",
+  "values written": true,
+  "outcome": "ok",
+  "shown": {
+   "B1": "999,0",
+   "B2": "777,0",
+   "calculation": "calculation automatic"
+  },
+  "saved": {
+   "values": {
+    "B1": "999",
+    "B2": "777"
+   },
+   "calcPr": "<calcPr calcId=\"191029\"/>"
+  },
+  "changed": []
+ },
+ "excel_no_file_version": {
+  "calcPr": "as Excel saved it",
+  "values written": true,
+  "outcome": "ok",
+  "shown": {
+   "B1": "20,0",
+   "B2": "3,0",
+   "calculation": "calculation automatic"
+  },
+  "saved": {
+   "values": {
+    "B1": "20",
+    "B2": "3"
+   },
+   "calcPr": "<calcPr calcId=\"191029\"/>"
+  },
+  "changed": [
+   "xl/workbook.xml: <fileVersion[^>]*/> -> "
+  ]
+ },
+ "excel_no_calc_chain": {
+  "calcPr": "as Excel saved it",
+  "values written": true,
+  "outcome": "ok",
+  "shown": {
+   "B1": "999,0",
+   "B2": "777,0",
+   "calculation": "calculation automatic"
+  },
+  "saved": {
+   "values": {
+    "B1": "999",
+    "B2": "777"
+   },
+   "calcPr": "<calcPr calcId=\"191029\"/>"
+  },
+  "changed": [
+   "xl/calcChain.xml: removed",
+   "xl/_rels/workbook.xml.rels: <Relationship [^>]*calcChain[^>]*/> -> ",
+   "[Content_Types].xml: <Override [^>]*calcChain[^>]*/> -> "
+  ]
+ },
+ "excel_full_calc_on_load": {
+  "calcPr": "as Excel saved it",
+  "values written": true,
+  "outcome": "ok",
+  "shown": {
+   "B1": "20,0",
+   "B2": "3,0",
+   "calculation": "calculation automatic"
+  },
+  "saved": {
+   "values": {
+    "B1": "20",
+    "B2": "3"
+   },
+   "calcPr": "<calcPr calcId=\"191029\"/>"
+  },
+  "changed": [
+   "xl/workbook.xml: <calcPr  -> <calcPr fullCalcOnLoad=\"1\" "
+  ]
+ },
+ "excel_manual": {
+  "calcPr": "as Excel saved it",
+  "values written": true,
+  "outcome": "ok",
+  "shown": {
+   "B1": "999,0",
+   "B2": "777,0",
+   "calculation": "calculation manual"
+  },
+  "saved": {
+   "values": {
+    "B1": "999",
+    "B2": "777"
+   },
+   "calcPr": "<calcPr calcId=\"191029\" calcMode=\"manual\"/>"
+  },
+  "changed": [
+   "xl/workbook.xml: <calcPr  -> <calcPr calcMode=\"manual\" "
+  ]
+ },
+ "excel_older_engine": {
+  "calcPr": "as Excel saved it",
+  "values written": true,
+  "outcome": "ok",
+  "shown": {
+   "B1": "20,0",
+   "B2": "3,0",
+   "calculation": "calculation automatic"
+  },
+  "saved": {
+   "values": {
+    "B1": "20",
+    "B2": "3"
+   },
+   "calcPr": "<calcPr calcId=\"191029\"/>"
+  },
+  "changed": [
+   "xl/workbook.xml: calcId=\"\\d+\" -> calcId=\"124519\""
+  ]
+ },
+ "excel_no_calc_features": {
+  "calcPr": "as Excel saved it",
+  "values written": true,
+  "outcome": "ok",
+  "shown": {
+   "B1": "20,0",
+   "B2": "3,0",
+   "calculation": "calculation automatic"
+  },
+  "saved": {
+   "values": {
+    "B1": "20",
+    "B2": "3"
+   },
+   "calcPr": "<calcPr calcId=\"191029\"/>"
+  },
+  "changed": [
+   "xl/workbook.xml: <extLst>.*</extLst> -> "
+  ]
+ },
+ "excel_no_styles": {
+  "calcPr": "as Excel saved it",
+  "values written": true,
+  "outcome": "ok",
+  "shown": {
+   "B1": "999,0",
+   "B2": "777,0",
+   "calculation": "calculation automatic"
+  },
+  "saved": {
+   "values": {
+    "B1": "999",
+    "B2": "777"
+   },
+   "calcPr": "<calcPr calcId=\"191029\"/>"
+  },
+  "changed": [
+   "xl/styles.xml: removed",
+   "xl/_rels/workbook.xml.rels: <Relationship [^>]*styles[^>]*/> -> ",
+   "[Content_Types].xml: <Override [^>]*styles[^>]*/> -> "
+  ]
+ },
+ "excel_absent": {
+  "calcPr": "as Excel saved it",
+  "values written": false,
+  "outcome": "ok",
+  "shown": {
+   "B1": "20,0",
+   "B2": "3,0",
+   "calculation": "calculation automatic"
+  },
+  "saved": {
+   "values": {
+    "B1": "20",
+    "B2": "3"
+   },
+   "calcPr": "<calcPr calcId=\"191029\"/>"
+  },
+  "changed": [
+   "xl/worksheets/sheet1.xml: <v>999</v>|<v>777</v> -> "
+  ]
+ }
+}

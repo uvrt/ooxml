@@ -34,7 +34,7 @@
 mod format;
 mod forms;
 mod grid;
-mod names;
+pub(crate) mod names;
 mod parse;
 
 pub use format::{

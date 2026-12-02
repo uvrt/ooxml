@@ -42,6 +42,9 @@ pub enum SheetsError {
     /// A sheet asked for by name that the workbook does not have.
     #[error("its workbook has no sheet {0:?}")]
     NoSheet(String),
+    /// A file xlsx-agent 0.1 refuses to open as a workbook, and why.
+    #[error("{}", .0.message())]
+    Refused(crate::book::Refusal),
     /// What the writer does not do yet (a formula overwritten, a table whose reference
     /// cannot be read): the caller leaves such a write to a host that does.
     #[error("not supported yet: {0}")]
