@@ -1,7 +1,8 @@
 //! The lossless immutable XML tree (docs/architecture/README.md, section 4 and ADR-003/004).
 //!
 //! Owns: the green tree ([`Tree`], [`Element`], [`Node`], [`Children`]); the parser
-//! ([`parse`]) with libxml2's reading rules and limits; the writer ([`Tree::write`]) in
+//! ([`parse`]) with libxml2's reading rules and limits, and its pull reader ([`pull`]: a
+//! part's root element as events, read with the same rules, its tree never built); the writer ([`Tree::write`]) in
 //! libxml2's form, the contract for every touched part; cursors that know their parents
 //! ([`Cursor`]); patches by path checked by node pointer ([`Patch`]) and in-place head
 //! changes checked by value ([`HeadPatch`]); and the structural diff
@@ -31,6 +32,6 @@ pub use head::HeadPatch;
 pub use name::{Atom, Name, QName};
 pub use node::{Attribute, Doctype, Element, ExternalId, Head, NamespaceDecl, Node, Pi, Tree};
 pub use ooxml_base::XmlLimits as Limits;
-pub use parse::parse;
+pub use parse::{parse, pull, Event, Pull};
 pub use patch::{NodePath, Patch};
 pub use rope::{Children, Iter, BRANCH_MAX, LEAF_MAX};

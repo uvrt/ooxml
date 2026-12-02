@@ -1,0 +1,675 @@
+//! Owns: a sheet's cells read row by row and typed as xlsx-agent 0.1 types them
+//! ([`TypedCell`], [`read_cells`]): a number as stored, or a percent, a date, a time or both
+//! (ISO 8601 text, in the workbook's date system) as its number format says; text, booleans,
+//! errors and blanks; with what is odd about each value ([`Issue`]), and for a formula cell
+//! its text, its saved value and what that value is worth ([`Cache`]).
+//!
+//! A pass also finds what 0.1's scan finds of the sheet ([`SheetFacts`]): the used range,
+//! computed from the cells that hold a value or a formula (a `dimension` is never trusted),
+//! and the merged areas, in the file's order.
+//!
+//! Must not: evaluate a formula (a formula cell holds the value Excel last saved), or hold
+//! more than one row of the sheet.
+
+mod looks;
+mod serial;
+
+pub use looks::{is_volatile, looks_like_date, looks_like_number, ReadSettings};
+pub use serial::{is_real_day, serial_day, serial_text};
+
+use crate::address::names::{cell_parts, column_number, number};
+use crate::address::{MAX_COLUMN, MAX_ROW};
+use crate::book::{
+    decode_xstring, format_language, item_text, on, Cache, FormatKind, NumberFormat, SheetEntry, Styles,
+};
+use crate::items::{is_main, leading_text, local};
+use crate::read::sheet::{read_sheet, Flow, SheetItem};
+use crate::{Area, Cell, SheetsError, Workbook};
+use ooxml_xml::view::{py_float, py_int, py_space};
+use ooxml_xml::Element;
+use std::collections::HashMap;
+use std::fmt::Write as _;
+use std::sync::Arc;
+
+/// The most characters a cell holds in Excel; text this long was probably cut.
+pub const TEXT_LIMIT: usize = 32_767;
+
+/// A value's type, as 0.1 names it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ValueType {
+    /// A number as stored.
+    Number,
+    /// A percent (the stored fraction).
+    Percent,
+    /// A date (ISO 8601).
+    Date,
+    /// A time of day, or elapsed time.
+    Time,
+    /// A date and time.
+    DateTime,
+    /// Text.
+    Text,
+    /// A boolean.
+    Bool,
+    /// An error's code (`#N/A`).
+    Error,
+    /// Nothing.
+    Blank,
+}
+
+impl ValueType {
+    /// The type as 0.1 names it.
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            ValueType::Number => "number",
+            ValueType::Percent => "percent",
+            ValueType::Date => "date",
+            ValueType::Time => "time",
+            ValueType::DateTime => "datetime",
+            ValueType::Text => "text",
+            ValueType::Bool => "bool",
+            ValueType::Error => "error",
+            ValueType::Blank => "blank",
+        }
+    }
+}
+
+/// What a value is, as 0.1's `v` holds it.
+#[derive(Debug, Clone, PartialEq)]
+pub enum CellData {
+    /// No value.
+    Blank,
+    /// A whole number written without a point or an exponent (Python's `int`).
+    Integer(i128),
+    /// Any other number (Python's `float`).
+    Float(f64),
+    /// Text: a string, an ISO 8601 date or time, or an error's code.
+    Text(String),
+    /// A boolean.
+    Bool(bool),
+}
+
+/// What is odd about a value, as 0.1 names it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Issue {
+    /// A formula with no saved value.
+    NoCachedValue,
+    /// Text that looks like a number in the locale.
+    NumberAsText,
+    /// Text that looks like a date.
+    DateAsText,
+    /// A date or time format's number outside the date system.
+    DateOutOfRange,
+    /// A number in a built-in format whose kind depends on the UI language.
+    AmbiguousFormat,
+    /// A number in a built-in format the standard does not list, with no code.
+    UnknownFormat,
+    /// A value that is not what its type says.
+    BadValue,
+    /// A shared-string index the table does not have.
+    MissingString,
+}
+
+impl Issue {
+    /// The code as 0.1 names it.
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Issue::NoCachedValue => "no_cached_value",
+            Issue::NumberAsText => "number_as_text",
+            Issue::DateAsText => "date_as_text",
+            Issue::DateOutOfRange => "date_out_of_range",
+            Issue::AmbiguousFormat => "ambiguous_format",
+            Issue::UnknownFormat => "unknown_format",
+            Issue::BadValue => "bad_value",
+            Issue::MissingString => "missing_string",
+        }
+    }
+}
+
+/// A formula cell's formula, and what its saved value is worth.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Formula {
+    /// Its text: a normal or array formula's, or a shared group's first cell's.
+    pub text: Option<String>,
+    /// A shared group's other cell: the address of the cell that holds the text.
+    pub shared_from: Option<String>,
+    /// The range an array formula (or a spill) fills.
+    pub array: Option<String>,
+    /// It calls NOW, TODAY, RAND, OFFSET or INDIRECT.
+    pub volatile: bool,
+    /// What its saved value is worth.
+    pub cache: Cache,
+}
+
+/// One cell's value, typed.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TypedCell {
+    /// The cell.
+    pub cell: Cell,
+    /// Its address, `Stock!F2`.
+    pub address: String,
+    /// The value.
+    pub v: CellData,
+    /// Its type.
+    pub t: ValueType,
+    /// What is odd about it.
+    pub issue: Option<Issue>,
+    /// On a hidden sheet, row or column.
+    pub hidden: bool,
+    /// Text of [`TEXT_LIMIT`] characters or more.
+    pub at_limit: bool,
+    /// A date's or time's stored number.
+    pub serial: Option<f64>,
+    /// Its number format's code (`None` when the format has none).
+    pub format: Option<Arc<str>>,
+    /// Its formula, for a formula cell.
+    pub formula: Option<Formula>,
+}
+
+/// What a pass found of the sheet.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SheetFacts {
+    /// The smallest area holding every cell with a value or a formula.
+    pub used: Option<Area>,
+    /// The merged areas, in the file's order.
+    pub merges: Vec<Area>,
+    /// The `dimension` as written, never trusted.
+    pub dimension: Option<String>,
+}
+
+/// `\$?([A-Za-z]{1,3})\$?([0-9]{1,7})` corner to corner, as 0.1's `_area` reads a `ref`: the
+/// area on the grid, corners in either order; `None` for anything else.
+#[must_use]
+pub fn area_of(reference: &str) -> Option<Area> {
+    if reference.is_empty() {
+        return None;
+    }
+    let (first, last) = match reference.split_once(':') {
+        Some((first, "")) => (first, first),
+        Some((first, last)) => (first, last),
+        None => (reference, reference),
+    };
+    let corner = |text: &str| {
+        let (letters, digits) = cell_parts(text)?;
+        Some((number(digits), u64::from(column_number(letters))))
+    };
+    let (a, b) = (corner(first)?, corner(last)?);
+    let rows = (a.0.min(b.0), a.0.max(b.0));
+    let columns = (a.1.min(b.1), a.1.max(b.1));
+    if rows.0 < 1 || rows.1 > u64::from(MAX_ROW) || columns.0 < 1 || columns.1 > u64::from(MAX_COLUMN) {
+        return None;
+    }
+    let at = |row: u64, column: u64| Cell {
+        row: u32::try_from(row).unwrap_or(MAX_ROW),
+        column: u32::try_from(column).unwrap_or(MAX_COLUMN),
+    };
+    Some(Area {
+        first: at(rows.0, columns.0),
+        last: at(rows.1, columns.1),
+    })
+}
+
+/// What one pass keeps while it reads: the workbook's facts it types with, and what it
+/// learnt of the sheet so far.
+struct Pass<'w> {
+    sheet: String,
+    sheet_hidden: bool,
+    settings: &'w ReadSettings,
+    strings: std::sync::Arc<crate::book::SharedStrings>,
+    styles: Styles,
+    /// Each style's format, and its code shared by its cells.
+    formats: HashMap<i64, (NumberFormat, Option<Arc<str>>)>,
+    /// Each column's letters, as made.
+    letters: Vec<String>,
+    date1904: bool,
+    cache: Cache,
+    hidden_columns: Vec<(u32, u32)>,
+    hidden_rows: std::collections::HashSet<u32>,
+    shared: HashMap<String, (String, bool)>,
+}
+
+/// Every cell `sheet` stores, typed, in the order of the file (a cell with only a style
+/// comes as a blank), each handed to `visit` until it stops; and what the pass found of the
+/// sheet, when it read to the end.
+///
+/// # Errors
+/// The sheet's, the shared strings' or the styles' XML error.
+pub fn read_cells(
+    workbook: &Workbook,
+    sheet: &SheetEntry,
+    settings: &ReadSettings,
+    visit: &mut dyn FnMut(TypedCell) -> bool,
+) -> Result<SheetFacts, SheetsError> {
+    let Some(part) = sheet.part.clone() else {
+        return Ok(SheetFacts::default());
+    };
+    let Some(bytes) = workbook.package().read(&part)? else {
+        return Ok(SheetFacts::default());
+    };
+    let mut pass = Pass {
+        sheet: sheet.written(),
+        sheet_hidden: !sheet.visible(),
+        settings,
+        strings: workbook.strings()?,
+        styles: workbook.styles(format_language(&settings.locale.language))?,
+        formats: HashMap::new(),
+        letters: Vec::new(),
+        date1904: workbook.date1904(),
+        cache: workbook.calculation().cache(),
+        hidden_columns: Vec::new(),
+        hidden_rows: std::collections::HashSet::new(),
+        shared: HashMap::new(),
+    };
+    let mut facts = SheetFacts::default();
+    let (mut top, mut left, mut bottom, mut right) = (u32::MAX, u32::MAX, 0u32, 0u32);
+    let mut row = 0u32;
+    let mut column = 0u32;
+    read_sheet(&part, &bytes, workbook.xml_limits(), &mut |item| {
+        match item {
+            SheetItem::Other(element) => {
+                pass.note(&element, &mut facts);
+            }
+            SheetItem::Row(element) => {
+                row = match element.attribute(None, "r").and_then(py_int) {
+                    Some(n) if (1..=i64::from(MAX_ROW)).contains(&n) => u32::try_from(n).unwrap_or(row + 1),
+                    _ => row + 1,
+                };
+                let row_hidden = on(element.attribute(None, "hidden"));
+                if row_hidden {
+                    pass.hidden_rows.insert(row);
+                }
+                column = 0;
+                for node in element.child_elements().filter(|c| is_main(c, "c")) {
+                    let reference = node.attribute(None, "r").filter(|r| !r.is_empty());
+                    let (cell_row, cell_column) = match reference.and_then(cell_parts) {
+                        Some((letters, digits)) => (number(digits), u64::from(column_number(letters))),
+                        None => (u64::from(row), u64::from(column) + 1),
+                    };
+                    // 0.1 moves on to the cell's column even when the cell is off the grid.
+                    column = u32::try_from(cell_column).unwrap_or(u32::MAX);
+                    if !(1..=u64::from(MAX_ROW)).contains(&cell_row)
+                        || !(1..=u64::from(MAX_COLUMN)).contains(&cell_column)
+                    {
+                        continue;
+                    }
+                    let cell_row = u32::try_from(cell_row).unwrap_or(row);
+                    let cell_column = column;
+                    let hidden_row = if cell_row == row {
+                        row_hidden
+                    } else {
+                        pass.hidden_rows.contains(&cell_row)
+                    };
+                    let typed = pass.value(cell_row, cell_column, hidden_row, node);
+                    if typed.t != ValueType::Blank || typed.formula.is_some() {
+                        top = top.min(cell_row);
+                        bottom = bottom.max(cell_row);
+                        left = left.min(cell_column);
+                        right = right.max(cell_column);
+                    }
+                    if !visit(typed) {
+                        return Ok(Flow::Stop);
+                    }
+                }
+            }
+        }
+        Ok(Flow::Next)
+    })?;
+    if bottom > 0 {
+        facts.used = Some(Area {
+            first: Cell { row: top, column: left },
+            last: Cell {
+                row: bottom,
+                column: right,
+            },
+        });
+    }
+    Ok(facts)
+}
+
+impl Pass<'_> {
+    /// A child of the sheet's root other than `sheetData`: hidden columns, merges, the
+    /// dimension.
+    fn note(&mut self, element: &Element, facts: &mut SheetFacts) {
+        match local(element) {
+            "cols" => {
+                for col in element.child_elements().filter(|c| is_main(c, "col")) {
+                    if !on(col.attribute(None, "hidden")) {
+                        continue;
+                    }
+                    let first = col.attribute(None, "min").and_then(py_int);
+                    let end = col.attribute(None, "max").and_then(py_int);
+                    if let (Some(first), Some(end)) = (first, end) {
+                        if 1 <= first && first <= end {
+                            let clip = |n: i64| u32::try_from(n.min(i64::from(MAX_COLUMN))).unwrap_or(MAX_COLUMN);
+                            self.hidden_columns.push((clip(first), clip(end)));
+                        }
+                    }
+                }
+            }
+            "mergeCells" => {
+                for merge in element.child_elements().filter(|c| is_main(c, "mergeCell")) {
+                    if let Some(area) = merge.attribute(None, "ref").and_then(area_of) {
+                        facts.merges.push(area);
+                    }
+                }
+            }
+            "dimension" if is_main(element, "dimension") => {
+                facts.dimension = element.attribute(None, "ref").map(str::to_owned);
+            }
+            _ => {}
+        }
+    }
+
+    fn column_hidden(&self, column: u32) -> bool {
+        self.hidden_columns
+            .iter()
+            .any(|(first, last)| (*first..=*last).contains(&column))
+    }
+
+    /// The format of a cell whose `s` is `style`, and its code, made once per style.
+    fn format(&mut self, style: Option<&str>) -> &(NumberFormat, Option<Arc<str>>) {
+        let style = style.and_then(py_int).unwrap_or(0);
+        let styles = &self.styles;
+        self.formats.entry(style).or_insert_with(|| {
+            let found = styles.format(style);
+            let code = found.code.as_deref().map(Arc::from);
+            (found, code)
+        })
+    }
+
+    /// A cell's address, `Stock!F2`, its column's letters made once.
+    fn address(&mut self, row: u32, column: u32) -> String {
+        let at = column as usize;
+        if self.letters.len() <= at {
+            let from = self.letters.len();
+            self.letters.extend(
+                (from..=at).map(|c| crate::address::column_letters(u32::try_from(c).unwrap_or(0)).unwrap_or_default()),
+            );
+        }
+        let letters = self.letters.get(at).map_or("", String::as_str);
+        let mut out = String::with_capacity(self.sheet.len() + letters.len() + 8);
+        out.push_str(&self.sheet);
+        out.push('!');
+        out.push_str(letters);
+        let _ = write!(out, "{row}");
+        out
+    }
+
+    /// What text looks like, as an issue.
+    fn looks(&self, text: &str) -> Option<Issue> {
+        if looks_like_number(text, self.settings) {
+            Some(Issue::NumberAsText)
+        } else if looks_like_date(text, self.settings) {
+            Some(Issue::DateAsText)
+        } else {
+            None
+        }
+    }
+
+    /// The typed value of the `c` element `node` at `row`, `column`.
+    fn value(&mut self, row: u32, column: u32, row_hidden: bool, node: &Element) -> TypedCell {
+        let hidden = self.sheet_hidden || row_hidden || self.column_hidden(column);
+        let address = self.address(row, column);
+        let mut cell = TypedCell {
+            cell: Cell { row, column },
+            address,
+            v: CellData::Blank,
+            t: ValueType::Blank,
+            issue: None,
+            hidden,
+            at_limit: false,
+            serial: None,
+            format: None,
+            formula: None,
+        };
+        let kind = node.attribute(None, "t").filter(|t| !t.is_empty()).unwrap_or("n");
+        let (mut v_text, mut f_node, mut is_node) = (None, None, None);
+        for child in node.child_elements() {
+            if is_main(child, "v") {
+                v_text = Some(leading_text(child).unwrap_or_default());
+            } else if is_main(child, "f") {
+                f_node = Some(child);
+            } else if is_main(child, "is") {
+                is_node = Some(child);
+            }
+        }
+        if let Some(f) = f_node {
+            self.formula(&mut cell, f);
+        }
+        let style = node.attribute(None, "s");
+        cell.format = self.format(style).1.clone();
+        match kind {
+            "s" => self.shared_string(&mut cell, v_text.as_deref()),
+            "inlineStr" => {
+                if let Some(item) = is_node {
+                    self.text(&mut cell, item_text(item));
+                } else if let Some(v) = &v_text {
+                    self.text(&mut cell, decode_xstring(v));
+                }
+            }
+            "str" => {
+                if let Some(v) = &v_text {
+                    self.text(&mut cell, decode_xstring(v));
+                }
+            }
+            "b" => {
+                let flag = v_text.as_deref().unwrap_or_default().trim_matches(py_space);
+                if matches!(flag, "1" | "true") {
+                    (cell.v, cell.t) = (CellData::Bool(true), ValueType::Bool);
+                } else if matches!(flag, "0" | "false") {
+                    (cell.v, cell.t) = (CellData::Bool(false), ValueType::Bool);
+                } else if v_text.is_some() && cell.formula.is_none() {
+                    cell.issue = Some(Issue::BadValue);
+                }
+            }
+            "e" => {
+                if let Some(code) = v_text
+                    .as_deref()
+                    .map(|v| v.trim_matches(py_space))
+                    .filter(|v| !v.is_empty())
+                {
+                    (cell.v, cell.t) = (CellData::Text(code.to_owned()), ValueType::Error);
+                }
+            }
+            "d" => iso(&mut cell, v_text.as_deref()),
+            _ => self.number(&mut cell, v_text.as_deref(), style),
+        }
+        if let Some(formula) = cell.formula.as_mut() {
+            if cell.t == ValueType::Blank && cell.issue.is_none() {
+                cell.issue = Some(Issue::NoCachedValue);
+            }
+            formula.cache = if cell.issue == Some(Issue::NoCachedValue) {
+                Cache::Absent
+            } else {
+                self.cache
+            };
+        }
+        cell
+    }
+
+    fn shared_string(&self, cell: &mut TypedCell, v_text: Option<&str>) {
+        let index = v_text.and_then(py_int).and_then(|i| usize::try_from(i).ok());
+        let Some(text) = index.and_then(|i| self.strings.get(i)) else {
+            cell.issue = Some(Issue::MissingString);
+            return;
+        };
+        cell.at_limit = text.chars().count() >= TEXT_LIMIT;
+        if cell.formula.is_none() {
+            cell.issue = self.looks(text);
+        }
+        (cell.v, cell.t) = (CellData::Text(text.to_owned()), ValueType::Text);
+    }
+
+    fn text(&self, cell: &mut TypedCell, text: String) {
+        if text.chars().count() >= TEXT_LIMIT {
+            cell.at_limit = true;
+        }
+        if cell.formula.is_none() {
+            cell.issue = self.looks(&text);
+        }
+        (cell.v, cell.t) = (CellData::Text(text), ValueType::Text);
+    }
+
+    fn number(&mut self, cell: &mut TypedCell, v_text: Option<&str>, style: Option<&str>) {
+        let Some(text) = v_text.filter(|v| !v.is_empty()) else {
+            return;
+        };
+        let text = text.trim_matches(py_space);
+        let value = if !text.is_ascii() {
+            None
+        } else if is_integer(text) {
+            text.parse::<i128>().ok().map(CellData::Integer)
+        } else {
+            py_float(text).filter(|f| f.is_finite()).map(CellData::Float)
+        };
+        let Some(value) = value else {
+            cell.issue = Some(Issue::BadValue);
+            return;
+        };
+        let serial = match &value {
+            CellData::Integer(n) => *n as f64,
+            CellData::Float(f) => *f,
+            _ => 0.0,
+        };
+        (cell.v, cell.t) = (value, ValueType::Number);
+        let format = &self.format(style).0;
+        let (kind, elapsed) = (format.kind, format.elapsed);
+        match kind {
+            FormatKind::General | FormatKind::Number | FormatKind::Text => {}
+            FormatKind::Percent => cell.t = ValueType::Percent,
+            FormatKind::Date | FormatKind::Time | FormatKind::DateTime => {
+                match serial_text(serial, kind, self.date1904, elapsed) {
+                    None => cell.issue = Some(Issue::DateOutOfRange),
+                    Some(iso) => {
+                        cell.t = match kind {
+                            FormatKind::Date => ValueType::Date,
+                            FormatKind::Time => ValueType::Time,
+                            _ => ValueType::DateTime,
+                        };
+                        (cell.v, cell.serial) = (CellData::Text(iso), Some(serial));
+                    }
+                }
+            }
+            FormatKind::Ambiguous => cell.issue = Some(Issue::AmbiguousFormat),
+            FormatKind::Unknown => cell.issue = Some(Issue::UnknownFormat),
+        }
+    }
+
+    fn formula(&mut self, cell: &mut TypedCell, f: &Element) {
+        let text = leading_text(f);
+        let kind = f.attribute(None, "t");
+        let mut formula = Formula {
+            text: None,
+            shared_from: None,
+            array: None,
+            volatile: false,
+            cache: self.cache,
+        };
+        if kind == Some("shared") {
+            let group = f.attribute(None, "si");
+            match (&text, group) {
+                (Some(written), _) if !written.is_empty() => {
+                    formula.text = Some(decode_xstring(written));
+                    formula.volatile = is_volatile(written);
+                    if let Some(group) = group {
+                        self.shared
+                            .insert(group.to_owned(), (cell.address.clone(), formula.volatile));
+                    }
+                }
+                (_, Some(group)) => {
+                    if let Some((from, volatile)) = self.shared.get(group) {
+                        (formula.shared_from, formula.volatile) = (Some(from.clone()), *volatile);
+                    }
+                }
+                _ => {}
+            }
+            cell.formula = Some(formula);
+            return;
+        }
+        if kind == Some("array") {
+            let reference =
+                crate::address::column_letters(cell.cell.column).unwrap_or_default() + &cell.cell.row.to_string();
+            let written = f
+                .attribute(None, "ref")
+                .filter(|r| !r.is_empty())
+                .map_or(reference, str::to_owned);
+            formula.array = Some(match area_of(&written) {
+                Some(block) => block.reference().unwrap_or(written),
+                None => written,
+            });
+        }
+        if let Some(written) = text.filter(|t| !t.is_empty()) {
+            formula.volatile = is_volatile(&written);
+            formula.text = Some(decode_xstring(&written));
+        }
+        cell.formula = Some(formula);
+    }
+}
+
+/// `[+-]?[0-9]+`, the whole text.
+fn is_integer(text: &str) -> bool {
+    let body = text.strip_prefix(['+', '-']).unwrap_or(text);
+    !body.is_empty() && body.bytes().all(|b| b.is_ascii_digit())
+}
+
+/// A `t="d"` cell: an ISO 8601 date, time or both, kept as given.
+fn iso(cell: &mut TypedCell, v_text: Option<&str>) {
+    let Some(text) = v_text.map(|v| v.trim_matches(py_space)).filter(|v| !v.is_empty()) else {
+        return;
+    };
+    match iso_kind(text) {
+        None => cell.issue = Some(Issue::BadValue),
+        Some(t) => (cell.v, cell.t) = (CellData::Text(text.to_owned()), t),
+    }
+}
+
+/// The type of `(?:(\d{4}-\d{2}-\d{2})(?:T(TIME))?|(TIME))(?:Z|[+-]\d{2}:\d{2})?`, TIME
+/// `\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?`, the whole text.
+fn iso_kind(text: &str) -> Option<ValueType> {
+    let chars: Vec<char> = text.chars().collect();
+    let digit = |c: &char| ooxml_base::pystr::is_decimal(*c);
+    let run = |at: usize, n: usize| chars.get(at..at + n).is_some_and(|s| s.iter().all(digit));
+    let time = |at: usize| -> Option<usize> {
+        if !(run(at, 2) && chars.get(at + 2) == Some(&':') && run(at + 3, 2)) {
+            return None;
+        }
+        let mut end = at + 5;
+        if chars.get(end) == Some(&':') && run(end + 1, 2) {
+            end += 3;
+            if chars.get(end) == Some(&'.') {
+                let n = chars
+                    .get(end + 1..)
+                    .unwrap_or_default()
+                    .iter()
+                    .take_while(|c| digit(c))
+                    .count();
+                if n > 0 {
+                    end += 1 + n;
+                }
+            }
+        }
+        Some(end)
+    };
+    let zone_ok = |at: usize| match chars.get(at..).unwrap_or_default() {
+        [] | ['Z'] => true,
+        ['+' | '-', ..] => chars.len() == at + 6 && run(at + 1, 2) && chars.get(at + 3) == Some(&':') && run(at + 4, 2),
+        _ => false,
+    };
+    let date = run(0, 4) && chars.get(4) == Some(&'-') && run(5, 2) && chars.get(7) == Some(&'-') && run(8, 2);
+    if date {
+        if chars.get(10) == Some(&'T') {
+            if let Some(end) = time(11) {
+                if zone_ok(end) {
+                    return Some(ValueType::DateTime);
+                }
+            }
+        }
+        if zone_ok(10) {
+            return Some(ValueType::Date);
+        }
+    }
+    let end = time(0)?;
+    zone_ok(end).then_some(ValueType::Time)
+}

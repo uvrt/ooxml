@@ -87,6 +87,8 @@ SCRIPT = Path(__file__).resolve().parent / "scripts" / "excel_resave.applescript
 STRUCTURE_SCRIPT = SCRIPT.with_name("excel_structure.applescript")
 #: The script that sets and clears AutoFilters before saving (round 44, R55).
 FILTER_SCRIPT = SCRIPT.with_name("excel_filter.applescript")
+#: The script that reads what cells show before saving (Phase 4 E1: saved values).
+VALUES_SCRIPT = SCRIPT.with_name("excel_values.applescript")
 
 GROUP_CONTAINER = Path.home() / "Library" / "Group Containers" / "UBF8T346G9.Office"
 #: The machine-wide Excel lock.

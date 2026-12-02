@@ -13,7 +13,10 @@
 mod chars;
 mod content;
 mod intern;
+mod pull;
 mod text;
+
+pub use pull::{pull, Event, Pull};
 
 use crate::encoding;
 use crate::name::Atom;
@@ -28,6 +31,13 @@ use std::sync::Arc;
 /// Parse a part (UTF-8, UTF-16, US-ASCII or ISO-8859-1, as its byte-order mark or
 /// declaration says) within `limits`.
 pub fn parse(input: &[u8], limits: &XmlLimits) -> Result<Tree, XmlError> {
+    let text = decoded(input)?;
+    Parser::new(&text, limits).document()
+}
+
+/// A part's text: decoded as its byte-order mark or declaration says, every character one
+/// XML allows.
+fn decoded(input: &[u8]) -> Result<Cow<'_, str>, XmlError> {
     let text = encoding::decode(input)?;
     if let Some(offset) = encoding::first_invalid_char(&text) {
         return Err(XmlError::Syntax {
@@ -35,7 +45,7 @@ pub fn parse(input: &[u8], limits: &XmlLimits) -> Result<Tree, XmlError> {
             message: "a character XML does not allow",
         });
     }
-    Parser::new(&text, limits).document()
+    Ok(text)
 }
 
 /// A namespace binding in scope.
@@ -165,6 +175,15 @@ impl<'a> Parser<'a> {
     }
 
     fn document(mut self) -> Result<Tree, XmlError> {
+        let (doctype, prolog) = self.prolog()?;
+        let root = self.root_element()?;
+        let epilog = self.epilog()?;
+        Ok(Tree::new(doctype, prolog, root, epilog))
+    }
+
+    /// The XML declaration, the document type and what comes before the root element, up to
+    /// its `<`.
+    fn prolog(&mut self) -> Result<(Option<Doctype>, Vec<Node>), XmlError> {
         if self.starts(b"<?xml") && self.peek_at(5).is_some_and(is_space) {
             self.declaration()?;
         }
@@ -182,22 +201,24 @@ impl<'a> Parser<'a> {
             }
         }
         match self.peek() {
-            Some(b'<') => {}
-            None => return Err(self.err("the document is empty")),
-            Some(_) => return Err(self.err("content before the root element")),
+            Some(b'<') => Ok((doctype, prolog)),
+            None => Err(self.err("the document is empty")),
+            Some(_) => Err(self.err("content before the root element")),
         }
-        let root = self.root_element()?;
+    }
+
+    /// What comes after the root element: comments and processing instructions only.
+    fn epilog(&mut self) -> Result<Vec<Node>, XmlError> {
         let mut epilog = Vec::new();
         loop {
             self.skip_space();
             if self.peek().is_none() {
-                break;
+                return Ok(epilog);
             }
             if !self.misc(&mut epilog)? {
                 return Err(self.err("extra content at the end of the document"));
             }
         }
-        Ok(Tree::new(doctype, prolog, root, epilog))
     }
 
     /// A comment or processing instruction outside the root; `false` when neither is next.

@@ -39,14 +39,14 @@ pub(super) const REF_PATTERN: &str = "^[a-z][a-z0-9_]{0,31}$";
 
 /// The value of ASCII `digits`, saturating (a run of digits may be longer than any number
 /// it is compared with).
-pub(super) fn number(digits: &str) -> u64 {
+pub(crate) fn number(digits: &str) -> u64 {
     digits.bytes().fold(0u64, |value, b| {
         value.saturating_mul(10).saturating_add(u64::from(b.wrapping_sub(b'0')))
     })
 }
 
 /// One to three ASCII letters' column number, past [`MAX_COLUMN`] too (`XFE` is 16385).
-pub(super) fn column_number(letters: &str) -> u32 {
+pub(crate) fn column_number(letters: &str) -> u32 {
     letters.bytes().fold(0u32, |value, b| {
         value * 26 + u32::from(b.to_ascii_uppercase() - b'A' + 1)
     })
@@ -76,7 +76,7 @@ fn cell_at(text: &str) -> Option<(&str, &str, &str)> {
 }
 
 /// A cell's letters and digits, `$` allowed: the whole of `text`.
-pub(super) fn cell_parts(text: &str) -> Option<(&str, &str)> {
+pub(crate) fn cell_parts(text: &str) -> Option<(&str, &str)> {
     match cell_at(text)? {
         (letters, digits, "") => Some((letters, digits)),
         _ => None,

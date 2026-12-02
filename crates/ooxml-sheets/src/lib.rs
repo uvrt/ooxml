@@ -19,19 +19,21 @@
 #![forbid(unsafe_code)]
 
 pub mod address;
+pub mod book;
+pub mod cells;
 mod error;
 mod items;
+mod read;
 mod sheet;
-mod workbook;
 pub mod write;
 
 pub use address::{
     canonical_address, column_index, column_letters, parse_address, parse_formula, Address, AddressError, Area, Cell,
     InvalidAddress, SheetRange, MAX_COLUMN, MAX_ROW,
 };
+pub use book::Workbook;
 pub use error::SheetsError;
 pub use sheet::{Value, Worksheet};
-pub use workbook::Workbook;
 pub use write::{Axis, NewBook, NewCell, NewValue, Shift, WorkbookWriter, Write};
 
 /// SpreadsheetML's main namespace (transitional), the one ooxml-edit reads.
