@@ -54,6 +54,7 @@ class Fake:
             return self.head + "\n"
         if line.startswith("gh workflow run"):
             fields = dict(command[i + 1].split("=", 1) for i, arg in enumerate(command) if arg == "-f")
+            self.dispatched_from = [*getattr(self, "dispatched_from", []), command[command.index("--ref") + 1]]
             title = f"Gates {fields['ref']} [{fields['gates']} / {fields['modes']} / fixtures {fields['fixtures']}]"
             title += " record" if fields.get("record") == "true" else ""
             self.runs.append({"databaseId": 100 + len(self.runs), "displayTitle": title, "createdAt": NOW,
@@ -87,7 +88,7 @@ class Fake:
 
 
 def args(**more) -> argparse.Namespace:
-    return argparse.Namespace(**{"source": "rule 1: the new answer", "gates": "fixtures,corpus,reads,seeds,bench",
+    return argparse.Namespace(**{"source": "rule 1: the new answer", "gates": ",".join(gates_cycle.FULL),
                                  "modes": "all", "fixtures": "all", "tools": "", "timeout": 60,
                                  "trailer": ["Co-Authored-By: X <x@y>"], **more})
 
@@ -112,7 +113,7 @@ class CycleTest(unittest.TestCase):
         self.assertEqual(code, 0, out)
         self.assertEqual([r["fields"] for r in fake.runs], [
             {"ref": SHA, "gates": "fixtures,corpus,reads", "record": "true", "modes": "all", "fixtures": "all"},
-            {"ref": NEW, "gates": "fixtures,corpus,reads,seeds,bench", "record": "false", "modes": "all",
+            {"ref": NEW, "gates": "fixtures,corpus,reads,seeds,bench,frozen", "record": "false", "modes": "all",
              "fixtures": "all"}])
         self.assertEqual(out[-2:], [f"recording run: 100 ({SHA})", f"confirming run: 101 ({NEW}) success"])
         self.assertIn(["gh", "run", "view", "101", "--repo", gates_cycle.REPO, "--json", "status,conclusion"],
@@ -146,6 +147,22 @@ class CycleTest(unittest.TestCase):
             gates_cycle.cycle(args(), run=running, print_=out.append, sleep=lambda s: None)
         self.assertIn(f"confirming: run 101 on {NEW} (https://github.com/{gates_cycle.REPO}/actions/runs/101)", out)
 
+    def test_each_run_is_dispatched_from_the_branchs_gates_yml(self) -> None:
+        # a branch that changes gates.yml (the frozen job, say) is gated by the workflow it merges
+        for fake in (Fake(), Fake(conclusion="success", records=False)):
+            code, out = self.cycle(fake)
+            self.assertEqual(code, 0, out)
+            self.assertEqual(fake.dispatched_from, ["lane-x", "lane-x"])
+            self.assertIn(f"recording: dispatching gates fixtures,corpus,reads on {SHA} (gates.yml of lane-x)", out)
+
+    def test_the_full_gate_is_every_gate_gates_yml_runs_by_default(self) -> None:
+        workflow = (Path(__file__).resolve().parents[1] / ".github" / "workflows" / "gates.yml").read_text()
+        inputs = workflow[workflow.index("workflow_dispatch:"):]
+        gates = inputs[inputs.index("      gates:"):]
+        default = next(line for line in gates.splitlines() if line.strip().startswith("default:"))
+        self.assertEqual(tuple(default.split(":", 1)[1].strip().split(",")), gates_cycle.FULL)
+        self.assertIn("frozen", gates_cycle.FULL)
+
     def test_a_scoped_cycle_passes_its_tools(self) -> None:
         fake = Fake()
         self.cycle(fake, tools="word_lists")
@@ -167,10 +184,10 @@ class CycleTest(unittest.TestCase):
         fake = Fake(conclusion="success", records=False)
         code, out = self.cycle(fake)
         self.assertEqual(code, 0, out)
-        # the confirming run is the full gate on the same sha: every gate, seeds and bench included
+        # the confirming run is the full gate on the same sha: every gate, seeds, bench and frozen included
         self.assertEqual([r["fields"] for r in fake.runs], [
             {"ref": SHA, "gates": "fixtures,corpus,reads", "record": "true", "modes": "all", "fixtures": "all"},
-            {"ref": SHA, "gates": "fixtures,corpus,reads,seeds,bench", "record": "false", "modes": "all",
+            {"ref": SHA, "gates": "fixtures,corpus,reads,seeds,bench,frozen", "record": "false", "modes": "all",
              "fixtures": "all"}])
         self.assertTrue(any("nothing to bless" in line for line in out))
         self.assertEqual(out[-2:], [f"recording run: 100 ({SHA})", f"confirming run: 101 ({SHA}) success"])
