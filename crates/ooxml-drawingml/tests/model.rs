@@ -49,7 +49,7 @@ fn a_theme_reads_and_its_styles_resolve_with_the_reference_colour() {
     let tx1 = ooxml_colour::SourceColour::scheme("tx1");
     assert_eq!(context.resolve(&tx1).unwrap().unwrap().hex(), "#fafafa");
     let accent = ooxml_colour::SourceColour::scheme("accent1");
-    let placeholder = context.resolve(&accent).unwrap();
+    let placeholder = context.resolve_unrounded(&accent).unwrap();
     let shaded = resolve::fill(&context, read.formats.fill_style(2).unwrap(), placeholder, None).unwrap();
     let Some(Resolved::Solid(ResolvedColour { rgb, .. })) = shaded else {
         panic!("{shaded:?}");
@@ -135,4 +135,38 @@ fn a_font_scheme_reads_each_collection_and_its_first_east_asian_script() {
         theme::theme(tree_of(&theme_xml()).root()).fonts,
         theme::FontScheme::default()
     );
+}
+
+#[test]
+fn a_style_phclr_continues_from_the_reference_unrounded_in_powerpoint() {
+    // resolver-gaps-fills.json (decision fill-ref-1001-rounding-2026-12-02): a fillRef 1001
+    // with an `808080 lumMod 50% lumOff 10%` reference (89.5 levels) under the background
+    // style's `phClr lumMod 25% lumOff 20%` is 73,73,73 in PowerPoint; from the reference's
+    // levels (90) it would be 73.5, 74. The fillRef 3 under `phClr lumMod 50% lumOff 10%` is
+    // 70,70,70 either way.
+    use ooxml_colour::{SourceColour, Transform, TransformKind};
+    let t = |kind, value| Transform { kind, value };
+    let grey = SourceColour::Srgb {
+        hex: "808080".into(),
+        linear: None,
+        transforms: vec![t(TransformKind::LumMod, 50_000.0), t(TransformKind::LumOff, 10_000.0)],
+    };
+    let style = |lum_mod, lum_off| {
+        Fill::Solid(SourceColour::Scheme {
+            slot: "phClr".into(),
+            transforms: vec![t(TransformKind::LumMod, lum_mod), t(TransformKind::LumOff, lum_off)],
+        })
+    };
+    let grey_of = |rules, lum_mod, lum_off| {
+        let context = colour_context(None, effective_colour_map(&[None]), rules);
+        let reference = context.resolve_unrounded(&grey).unwrap();
+        match resolve::fill(&context, &style(lum_mod, lum_off), reference, None).unwrap() {
+            Some(Resolved::Solid(ResolvedColour { rgb, .. })) => rgb,
+            other => panic!("{other:?}"),
+        }
+    };
+    assert_eq!(grey_of(POWERPOINT, 25_000.0, 20_000.0), [73, 73, 73]);
+    assert_eq!(grey_of(POWERPOINT, 50_000.0, 10_000.0), [70, 70, 70]);
+    // Word keeps 0.3.10's levels (unmeasured): 90, then 73.5, which Word rounds half down.
+    assert_eq!(grey_of(WORD, 25_000.0, 20_000.0), [73, 73, 73]);
 }
