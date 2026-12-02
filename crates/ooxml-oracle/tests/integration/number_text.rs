@@ -1,9 +1,16 @@
-//! A cell's formatted text against Excel (X1): every case of
-//! `excel/observations/number-text-excel.json` (Excel 16.106 Mac, `number_text_probe.py`),
-//! written by `ooxml_numfmt::cell_text` under the locale Excel was measured in, equals what
-//! Excel showed. A `####` that fills the column (a negative date, a date past 9999) is `None`.
-//! Excel writes logical values and errors in its interface language; the formatter writes
-//! them in en-US, so the Dutch names measured are read as their en-US ones.
+//! A cell's formatted text against Excel (X1): every case of the observations of
+//! `number_text_probe.py` (Excel 16.106 Mac), written by `ooxml_numfmt::cell_text` under the
+//! locale Excel was measured in, equals what Excel showed. A `####` that fills the column (a
+//! negative date, a date past 9999) is `None`.
+//!
+//! - `number-text-excel-en_US.json`: Excel started in en_US and English for the run; the
+//!   formatter under its default locale (en-US), compared exactly.
+//! - `number-text-excel.json`: the machine's nl_BE; the formatter under nl-BE (its
+//!   separators, day-month-year, Dutch date names). Excel writes logical values and errors in
+//!   its interface language and the formatter in en-US (as Excel did under en_US), so the
+//!   Dutch names measured are read as their en-US ones.
+
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
 
 use ooxml_numfmt::{cell_text, CellValue, Locale};
 use serde_json::Value;
@@ -25,11 +32,26 @@ fn en_us(shown: &str) -> String {
 }
 
 #[test]
-fn cell_text_shows_what_excel_shows() {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("excel/observations/number-text-excel.json");
-    let observed: Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
-    assert_eq!(observed["locale"], "nl_BE");
+fn cell_text_shows_what_excel_shows_in_en_us() {
+    compare("number-text-excel-en_US.json", "en_US", &Locale::default(), |s| {
+        s.to_owned()
+    });
+}
+
+#[test]
+fn cell_text_shows_what_excel_shows_in_nl_be() {
     let locale = Locale::new(',', '.', "dmy", "nl-BE", ';').unwrap();
+    compare("number-text-excel.json", "nl_BE", &locale, en_us);
+}
+
+/// Every case of `file`, measured in `measured`, through `cell_text` under `locale`; Excel's
+/// text read through `names`.
+fn compare(file: &str, measured: &str, locale: &Locale, names: fn(&str) -> String) {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("excel/observations")
+        .join(file);
+    let observed: Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+    assert_eq!(observed["locale"], measured);
     let mut wrong = Vec::new();
     let cases = observed["cases"].as_array().unwrap();
     for case in cases {
@@ -48,8 +70,8 @@ fn cell_text_shows_what_excel_shows() {
                 }
             }
         };
-        let expected = (!shown.chars().all(|c| c == '#') || shown.is_empty()).then(|| en_us(shown));
-        let got = cell_text(value, Some(code), &locale, false);
+        let expected = (!shown.chars().all(|c| c == '#') || shown.is_empty()).then(|| names(shown));
+        let got = cell_text(value, Some(code), locale, false);
         if got != expected {
             wrong.push(format!("{code:?} {value:?}: Excel {expected:?}, ours {got:?}"));
         }

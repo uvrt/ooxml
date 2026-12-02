@@ -524,6 +524,25 @@ class Session:
         #: Excel is held by a prompt nobody can answer: it is quit by signal.
         self.modal = False
 
+    def launch(self, locale: str, language: str) -> None:
+        """Excel started now, in the background, with ``locale`` and ``language`` as its
+        region and language for this run only (``-AppleLocale``, ``-AppleLanguages``: the
+        argument domain, nothing written to the machine's or Excel's settings); the work
+        after it talks to that Excel.  Only before any work: the session began with no Excel
+        running, and the scripts leave the Excel they find running."""
+        before = excel_pids()
+        if before:
+            raise ExcelBusy("Excel is running: it cannot be started in another locale")
+        subprocess.run(["open", "-g", "-a", str(EXCEL_APP), "--args", "-AppleLocale", locale,
+                        "-AppleLanguages", f"({language})"], check=True, timeout=30)
+        deadline = time.monotonic() + 60
+        while not (fresh := excel_pids() - before):
+            if time.monotonic() > deadline:
+                raise ExcelBusy("Excel did not start")
+            time.sleep(0.5)
+        self._note(fresh)
+        time.sleep(5)         # done launching before the first AppleEvent
+
     def resave(self, data: bytes, *, name: str = "book", preflight: bool = True) -> Outcome:
         """``data`` opened by Excel and saved again as a .xlsx; cached by content (``ok``
         and ``repair`` only).  A file holding a known cause of the repair prompt is not
