@@ -24,6 +24,15 @@ Probes:
     python crates/ooxml-oracle/powerpoint/probes/placeholder_probe.py
 
 writes crates/ooxml-oracle/powerpoint/observations/<probe>.json.
+
+    python crates/ooxml-oracle/powerpoint/probes/placeholder_probe.py --capture CAPTURE_TOOL
+
+adds the on-screen check to line-default-width.json: triples of the three lines down the whole
+slide at 400 % zoom, the document window captured by CAPTURE_TOOL (the ScreenCaptureKit window
+capture: ``capture <prefix> <label> <width> <height>``, the size in points, scaled by the
+display's pointPixelScale), each line's ink rows counted in the slide pane. ``caffeinate -d -i -u``
+runs for the whole capture: with the display asleep ScreenCaptureKit lists no displays (a locked
+screen is fine). Needs Pillow.
 """
 
 from __future__ import annotations
@@ -179,14 +188,118 @@ FRAMES = {
 }
 
 
-def line(shape_id: int, name: str, y: float, w: str) -> str:
+def line(shape_id: int, name: str, y: float, w: str, x: float = 160, length: float = 400) -> str:
     return (f'<p:cxnSp><p:nvCxnSpPr><p:cNvPr id="{shape_id}" name="{name}"/><p:cNvCxnSpPr/><p:nvPr/></p:nvCxnSpPr>'
-            f'<p:spPr>{xfrm(160, y, 400, 0)}<a:prstGeom prst="line"><a:avLst/></a:prstGeom>'
+            f'<p:spPr>{xfrm(x, y, length, 0)}<a:prstGeom prst="line"><a:avLst/></a:prstGeom>'
             f'<a:ln{w}><a:solidFill><a:srgbClr val="000000"/></a:solidFill></a:ln></p:spPr></p:cxnSp>')
 
 
 LINES = deck(layout(""), slide(line(2, "no w", 262, "") + line(3, "w 9525", 270, ' w="9525"')
                                + line(4, "w 12700", 278, ' w="12700"')))
+
+
+#: The line triples for the screen: no w, w 9525, w 12700 at y, y + 8, y + 16, every 24 points,
+#: full width, so the 400 % view shows several wherever it lands.
+SCREEN_LINES = deck(layout(""), slide("".join(
+    line(10 + 3 * k, "no w", 6 + 24 * k, "", 0, 720) + line(11 + 3 * k, "w 9525", 14 + 24 * k, ' w="9525"', 0, 720)
+    + line(12 + 3 * k, "w 12700", 22 + 24 * k, ' w="12700"', 0, 720) for k in range(22))))
+
+#: Opens the deck in normal view at a fixed window and zoom; answers the window's bounds in points.
+SHOW = r'''
+on run argv
+  set inputPath to item 1 of argv
+  set outputPath to item 2 of argv
+  set inFile to POSIX file inputPath
+  with timeout of 200 seconds
+    tell application "Microsoft PowerPoint"
+      activate
+      open inFile
+      set opened to missing value
+      repeat with i from 1 to count of presentations
+        if (full name of presentation i as text) is inputPath then set opened to presentation i
+      end repeat
+      set w to document window 1 of opened
+      set view type of w to normal view
+      set left position of w to 40
+      set top of w to 60
+      set width of w to 1100
+      set height of w to 760
+      set zoom of view of w to 400
+      go to slide (view of w) number 1
+    end tell
+  end timeout
+  delay 4
+  tell application "Microsoft PowerPoint"
+    set w to document window 1 of opened
+    set report to "" & ((left position of w) as integer) & "|" & ((top of w) as integer) & "|" & ((width of w) as integer) & "|" & ((height of w) as integer)
+  end tell
+  do shell script "printf %s " & quoted form of report & " > " & quoted form of outputPath
+end run
+'''
+
+
+def ink_rows(png: Path) -> list[dict]:
+    """Each run of rows with dark ink in the slide pane's middle columns: its first row and its
+    summed darkness per column, in device pixels of full ink -- a line's drawn width. The pane is
+    where the window bounds ``SHOW`` sets put it, at pointPixelScale 2."""
+    from PIL import Image
+
+    image = Image.open(png).convert("L")
+    pixels = image.load()
+    columns = range(1300, 1400)
+    runs, start, ink = [], None, 0.0
+    for y in range(285, 1380):
+        dark = sum(255 - pixels[x, y] for x in columns) / (255 * len(columns))
+        if dark > 0.02:
+            start = y if start is None else start
+            ink += dark
+        elif start is not None:
+            runs.append({"row": start, "pixels": round(ink, 3)})
+            start, ink = None, 0.0
+    return runs
+
+
+def capture(tool: Path, version: str | bool) -> None:
+    """The on-screen check, added to line-default-width.json."""
+    import subprocess
+    import tempfile
+
+    shots = Path(tempfile.mkdtemp(prefix="line-capture-"))
+    awake = subprocess.Popen(["caffeinate", "-d", "-i", "-u"])
+    try:
+        with oracle.session() as ppt:
+            # the capture folder as an extra argument: the oracle keeps answers by content, and the
+            # window must really be open for this capture
+            done = ppt.run_script(SHOW, SCREEN_LINES, name="line-capture", tag="bounds", suffix=".txt",
+                                  args=[str(shots)], timeout=200)
+            if not done:
+                raise SystemExit(f"{done.outcome}: {done.detail}")
+            width, height = done.path.read_text().strip().split("|")[2:4]
+            shot = subprocess.run([str(tool), str(shots / "lines"), "lines", width, height],
+                                  capture_output=True, text=True, timeout=90, check=True)
+    finally:
+        awake.kill()
+    # the document window is the capture with ink in its slide pane
+    found = [rows for png in sorted(shots.glob("lines-*-sck.png")) if (rows := ink_rows(png))]
+    if len(found) != 1:
+        raise SystemExit(f"expected one document window with ink, found {len(found)} in {shots}:\n"
+                         f"{shot.stdout[-2000:]}{shot.stderr[-500:]}")
+    rows = found[0]
+    # the rows are 8 pt apart, so the 'no w' line of a triple is two above its w 12700 line (the widest)
+    widest = max(row["pixels"] for row in rows)
+    triples = [(rows[i - 2]["pixels"], rows[i - 1]["pixels"], row["pixels"])
+               for i, row in enumerate(rows) if i >= 2 and row["pixels"] == widest]
+    path = OBSERVATIONS / "line-default-width.json"
+    record = json.loads(path.read_text())
+    record["screen"] = {
+        "_about": "On screen (2026-12-02 request of main): the triples (no w, w 9525, w 12700 every 24 pt) at 400 % "
+                  "zoom, normal view, the window 1100 x 760 pt captured by ScreenCaptureKit at pointPixelScale 2 "
+                  "(8 device pixels a point); 'rows': each line's first row and its ink in device pixels, top "
+                  "to bottom, in the middle of the slide pane. A 0.75 pt line is 6 pixels, a 1 pt line 8.",
+        "powerpoint": version, "date": date.today().isoformat(),
+        "triples_no_w_9525_12700": triples, "rows": rows}
+    path.write_text(json.dumps(record, indent=1) + "\n")
+    print("line-default-width screen", triples)
 
 
 def strokes(pdf: bytes, height: float = 540.0) -> list[dict]:
@@ -210,6 +323,9 @@ def strokes(pdf: bytes, height: float = 540.0) -> list[dict]:
 def main() -> int:
     version = APP.exists() and __import__("plistlib").loads(APP.read_bytes()).get("CFBundleShortVersionString")
     OBSERVATIONS.mkdir(exist_ok=True)
+    if "--capture" in sys.argv:
+        capture(Path(sys.argv[sys.argv.index("--capture") + 1]), version)
+        return 0
     with oracle.session() as ppt:
         for name, (staged, data) in FRAMES.items():
             done = ppt.run_script(DUMP, data, name=f"placeholder-{name}", tag="shapes", suffix=".txt")
@@ -227,9 +343,8 @@ def main() -> int:
     record = {"_about": "line-default-width: three horizontal black lines 400 pt long, at y 262 (no w), 270 "
                         "(w=9525) and 278 (w=12700) points from the top; 'answered': PowerPoint's PDF export's "
                         "stroke width of each (EMU: the page's cm scales by 1/12700) by its y. The object model "
-                        "agrees (line weight 0.75 for no w, 1.0 for w=12700). An on-screen capture was not taken: "
-                        "ScreenCaptureKit's window capture did not return (screen locked, no display shared). "
-                        "Regenerate with crates/ooxml-oracle/powerpoint/probes/placeholder_probe.py.",
+                        "agrees (line weight 0.75 for no w, 1.0 for w=12700); 'screen', the on-screen check, is "
+                        "added by --capture. Regenerate with crates/ooxml-oracle/powerpoint/probes/placeholder_probe.py.",
               "powerpoint": version, "date": date.today().isoformat(), "answered": answered}
     (OBSERVATIONS / "line-default-width.json").write_text(json.dumps(record, indent=1) + "\n")
     print("line-default-width", answered)

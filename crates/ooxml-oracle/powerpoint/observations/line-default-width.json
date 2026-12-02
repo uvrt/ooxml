@@ -1,5 +1,5 @@
 {
- "_about": "line-default-width: three horizontal black lines 400 pt long, at y 262 (no w), 270 (w=9525) and 278 (w=12700) points from the top; 'answered': PowerPoint's PDF export's stroke width of each (EMU: the page's cm scales by 1/12700) by its y. The object model agrees (line weight 0.75 for no w, 1.0 for w=12700). An on-screen capture was not taken: ScreenCaptureKit's window capture did not return (screen locked, no display shared). Regenerate with crates/ooxml-oracle/powerpoint/probes/placeholder_probe.py.",
+ "_about": "line-default-width: three horizontal black lines 400 pt long, at y 262 (no w), 270 (w=9525) and 278 (w=12700) points from the top; 'answered': PowerPoint's PDF export's stroke width of each (EMU: the page's cm scales by 1/12700) by its y. The object model agrees (line weight 0.75 for no w, 1.0 for w=12700); 'screen', the on-screen check, is added by --capture. Regenerate with crates/ooxml-oracle/powerpoint/probes/placeholder_probe.py.",
  "powerpoint": "16.106",
  "date": "2026-12-02",
  "answered": [
@@ -15,5 +15,107 @@
    "width": 12700.0,
    "y_from_top": 278.0
   }
- ]
+ ],
+ "screen": {
+  "_about": "On screen (2026-12-02 request of main): the triples (no w, w 9525, w 12700 every 24 pt) at 400 % zoom, normal view, the window 1100 x 760 pt captured by ScreenCaptureKit at pointPixelScale 2 (8 device pixels a point); 'rows': each line's first row and its ink in device pixels, top to bottom, in the middle of the slide pane. A 0.75 pt line is 6 pixels, a 1 pt line 8.",
+  "powerpoint": "16.106",
+  "date": "2026-12-02",
+  "triples_no_w_9525_12700": [
+   [
+    6.0,
+    6.0,
+    8.0
+   ],
+   [
+    6.0,
+    6.0,
+    8.0
+   ],
+   [
+    6.0,
+    6.0,
+    8.0
+   ],
+   [
+    6.0,
+    6.0,
+    8.0
+   ],
+   [
+    6.0,
+    6.0,
+    8.0
+   ]
+  ],
+  "rows": [
+   {
+    "row": 329,
+    "pixels": 6.0
+   },
+   {
+    "row": 393,
+    "pixels": 6.0
+   },
+   {
+    "row": 456,
+    "pixels": 8.0
+   },
+   {
+    "row": 521,
+    "pixels": 6.0
+   },
+   {
+    "row": 585,
+    "pixels": 6.0
+   },
+   {
+    "row": 648,
+    "pixels": 8.0
+   },
+   {
+    "row": 713,
+    "pixels": 6.0
+   },
+   {
+    "row": 777,
+    "pixels": 6.0
+   },
+   {
+    "row": 840,
+    "pixels": 8.0
+   },
+   {
+    "row": 905,
+    "pixels": 6.0
+   },
+   {
+    "row": 969,
+    "pixels": 6.0
+   },
+   {
+    "row": 1032,
+    "pixels": 8.0
+   },
+   {
+    "row": 1097,
+    "pixels": 6.0
+   },
+   {
+    "row": 1161,
+    "pixels": 6.0
+   },
+   {
+    "row": 1224,
+    "pixels": 8.0
+   },
+   {
+    "row": 1289,
+    "pixels": 6.0
+   },
+   {
+    "row": 1353,
+    "pixels": 6.0
+   }
+  ]
+ }
 }
