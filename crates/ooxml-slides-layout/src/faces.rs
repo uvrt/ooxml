@@ -147,7 +147,8 @@ pub fn deck_faces(deck: &Deck, wanted: Option<&HashSet<String>>) -> DeckFaces {
 }
 
 /// The measure `deck`'s text is laid out with: its embedded faces, then the recorded symbol
-/// tables, in PowerPoint's order (the host's faces not in use).
+/// tables, in PowerPoint's order (the host's faces not in use), a missing family as PowerPoint
+/// measures it (`POWERPOINT.missing_face`).
 #[must_use]
 pub fn deck_measure(deck: &Deck) -> TableMeasurer {
     let tables = SourceTables {
@@ -155,5 +156,5 @@ pub fn deck_measure(deck: &Deck) -> TableMeasurer {
         recorded_symbols: true,
         ..SourceTables::default()
     };
-    TableMeasurer::new(POWERPOINT.kerning).with_tables(Arc::new(layered_tables(&POWERPOINT_LOOKUP, &tables)))
+    TableMeasurer::for_rules(&POWERPOINT).with_tables(Arc::new(layered_tables(&POWERPOINT_LOOKUP, &tables)))
 }
