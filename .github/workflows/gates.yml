@@ -20,8 +20,9 @@ run-name: Gates ${{ inputs.ref || 'main' }} [${{ inputs.gates || 'fixtures,corpu
 # - seeds: the multi-writer seed runs (`--ignored`) in release;
 # - bench: the 3k-page benches on a made-up report generated here (tools/gates.py report);
 # - frozen: the Phase 4 frozen streams and renders (crates/ooxml-oracle/frozen/: pptx-agent's,
-#   xlsx-agent's and pptx2svg's, frozen at v2026.12.01) replayed in that frozen reference, each
-#   answer equal, known, waiting or different (frozen_streams.py, frozen_renders.py).
+#   xlsx-agent's and pptx2svg's, frozen at v2026.12.01) replayed by the checkout's packages on the
+#   Rust host (pptx-agent's and xlsx-agent's) or in that frozen reference (pptx2svg's), each answer
+#   equal, known, waiting or different (frozen_streams.py, frozen_renders.py).
 # A case with differences fails its job unless crates/ooxml-oracle/known-differences.toml
 # covers it (with its cause).  The job summary has a table per gate; each job's logs are
 # uploaded.  Bench timings are a shared runner's: reported, never failed on.
@@ -603,6 +604,11 @@ jobs:
       - name: Install the checkout's package
         if: matrix.package != 'pptx2svg'
         run: python tools/ci.py install "${{ matrix.package }}"
+      # xlsx-agent's streams hold decks beside workbooks (pptx+xlsx kits): the checkout's
+      # pptx-agent too, on the same core.
+      - name: Install the checkout's pptx-agent beside xlsx-agent
+        if: matrix.package == 'xlsx-agent'
+        run: python -m pip install --no-deps -e python/pptx-agent
       - name: Replay
         env:
           PACKAGE: ${{ matrix.package }}

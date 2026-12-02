@@ -27,7 +27,10 @@ A recording on this Mac replays the same on a Linux runner.
 
 **The replay report** (``replay``): each case replayed by the packages of the environment it runs
 in (:func:`head_case`) -- the checkout's, on the Rust host, for a package Phase 4 has moved there
-(pptx-agent since S2); the reference itself for one still in Python (every call *equal*).  Each
+(pptx-agent since S2, xlsx-agent since S3); the reference itself for one still in Python (every
+call *equal*).  An application's event the host refuses as not supported (an open of a workbook
+while declared tables apply) is *waiting* too, and a document whose open waits is left out of the
+state a later call is taken up from.  Each
 event is *equal*, *known* (its differences all admitted by the package's ``known-differences.toml``,
 the host goldens' format), *waiting* (the actual side refused it as not supported: a
 ``not_supported`` detail in its error) or *different*; the report counts them per stream and per

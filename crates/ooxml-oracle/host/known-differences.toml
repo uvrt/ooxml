@@ -1078,7 +1078,7 @@ case = "features/datasets::sources_named_by_table_and_cell#1"
 tool = "word_insert_markdown"
 at = 6
 fields = ["result"]
-cause = "Phase 4 S3b: not_found as 0.1 said it (no table, name or region t:Nope), but the refusal offers only tables that resolve, and every table of the workbook waits for X1: its options and words list them all until X1 serves them"
+cause = "Phase 4 S3b/S3c: not_found, in 0.1's words and options (no table, name or region t:Nope); only its version differs, the document's, which the calls before it refused as not supported left unchanged; X1 restores it"
 
 [[difference]]
 decision = "workbook-sources-wait-for-x1-2026-12-02"
