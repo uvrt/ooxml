@@ -19,10 +19,12 @@
 mod error;
 mod external;
 mod keys;
+mod merge;
 mod region;
 
 pub use error::{SourceError, SourceErrorKind};
 pub use keys::{is_dotted_key, key_text};
+pub use merge::merge_sources;
 pub use region::{find_region, Region, Selected};
 
 use crate::address::{Column, Row, TableAddress};
@@ -33,7 +35,7 @@ use external::External;
 use keys::{as_row, KeyFinder, KeyIndex};
 use ooxml_numfmt::{CellFormat, CellValue};
 use std::collections::HashMap;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 /// The most cells a refusal names before counting the rest.
 pub const FIRST_CELLS: usize = 3;
@@ -192,11 +194,68 @@ fn cell_value(cell: &TypedCell) -> Option<CellValue<'_>> {
     })
 }
 
+/// What reading a workbook's sources keeps for the next source read of the same workbook
+/// (one version of it) with the same settings: each table's data cells, read in one pass of
+/// its sheet, and its key column, found once. A session keeps one per version it serves
+/// sources from; [`read_source`] makes a fresh one.
+#[derive(Default)]
+pub struct SourceCache {
+    regions: Mutex<HashMap<(String, Area), Arc<RegionCells>>>,
+}
+
+impl std::fmt::Debug for SourceCache {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let held = self.regions.lock().unwrap_or_else(PoisonError::into_inner).len();
+        f.debug_struct("SourceCache").field("regions", &held).finish()
+    }
+}
+
+/// A table's data cells and its key column, read once.
+struct RegionCells {
+    grid: Grid,
+    key: OnceLock<Result<Arc<KeyIndex>, SourceError>>,
+}
+
+impl RegionCells {
+    fn key(&self, region: &Region) -> Result<Arc<KeyIndex>, SourceError> {
+        self.key
+            .get_or_init(|| key_index(region, &self.grid).map(Arc::new))
+            .clone()
+    }
+}
+
+impl SourceCache {
+    /// `region`'s cells, read now unless kept.
+    fn cells(
+        &self,
+        workbook: &Workbook,
+        region: &Region,
+        settings: &ReadSettings,
+    ) -> Result<Arc<RegionCells>, SourceError> {
+        let key = region.data().map(|data| (region.sheet.clone(), data));
+        if let Some(found) = key.as_ref().and_then(|k| self.held().get(k).cloned()) {
+            return Ok(found);
+        }
+        let read = Arc::new(RegionCells {
+            grid: Grid::read(workbook, region, settings)?,
+            key: OnceLock::new(),
+        });
+        if let Some(key) = key {
+            self.held().insert(key, Arc::clone(&read));
+        }
+        Ok(read)
+    }
+
+    fn held(&self) -> std::sync::MutexGuard<'_, HashMap<(String, Area), Arc<RegionCells>>> {
+        self.regions.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
 /// The rows `address` names in `workbook`: every data row of the table, a column, a key
 /// set's rows in its order, a row range's, or one row; each value read with `settings`
 /// (its text shown in their locale). `max_cells` refuses more values before reading any.
 /// A source is served only [`SourceRows::trusted`]: the values read are all saved values
-/// Excel keeps.
+/// Excel keeps. Nothing is kept for another read ([`read_cached`] keeps it).
 ///
 /// # Errors
 /// What [`find_region`] and [`Region::resolve`] refuse; one value named as rows
@@ -208,19 +267,34 @@ pub fn read_source(
     settings: &ReadSettings,
     max_cells: Option<usize>,
 ) -> Result<SourceRows, SourceError> {
+    read_cached(workbook, address, settings, max_cells, &SourceCache::default())
+}
+
+/// [`read_source`], each table's cells and key column taken from `cache` where it holds
+/// them and kept there where not: `cache` is this version of `workbook`'s, read with these
+/// `settings`.
+///
+/// # Errors
+/// As [`read_source`].
+pub fn read_cached(
+    workbook: &Workbook,
+    address: &TableAddress,
+    settings: &ReadSettings,
+    max_cells: Option<usize>,
+    cache: &SourceCache,
+) -> Result<SourceRows, SourceError> {
     let region = find_region(workbook, address)?;
-    let mut grid: Option<Grid> = None;
-    let load = |grid: &mut Option<Grid>| -> Result<(), SourceError> {
-        if grid.is_none() {
-            *grid = Some(Grid::read(workbook, &region, settings)?);
+    let mut read: Option<Arc<RegionCells>> = None;
+    let load = |read: &mut Option<Arc<RegionCells>>| -> Result<Arc<RegionCells>, SourceError> {
+        if let Some(found) = read {
+            return Ok(Arc::clone(found));
         }
-        Ok(())
+        let found = cache.cells(workbook, &region, settings)?;
+        *read = Some(Arc::clone(&found));
+        Ok(found)
     };
     let selected = {
-        let mut keys = |r: &Region| {
-            load(&mut grid)?;
-            key_index(r, grid.as_ref().unwrap_or(&Grid { rows: Vec::new() }))
-        };
+        let mut keys = |r: &Region| load(&mut read)?.key(r);
         region.resolve(address, &mut keys)?
     };
     if selected.kind == "value" {
@@ -249,20 +323,24 @@ pub fn read_source(
             Vec::new(),
         ));
     }
-    if !selected.positions.is_empty() {
-        load(&mut grid)?;
-    }
-    let grid = grid.unwrap_or(Grid { rows: Vec::new() });
     let offsets = columns
         .iter()
         .map(|c| region.column_index(c))
         .collect::<Result<Vec<_>, _>>()?;
-    let index = if selected.positions.is_empty() || region.data().is_none() {
-        None
+    let empty = Grid { rows: Vec::new() };
+    let read = if selected.positions.is_empty() {
+        read
     } else {
-        key_index(&region, &grid).ok().filter(KeyIndex::unique)
+        Some(load(&mut read)?)
     };
-    Placing::new(workbook, &region, &columns, index.as_ref()).place(&grid, &selected, &offsets, settings)
+    let grid = read.as_ref().map_or(&empty, |r| &r.grid);
+    let index = match &read {
+        Some(cells) if region.data().is_some() && !selected.positions.is_empty() => {
+            cells.key(&region).ok().filter(|k| k.unique())
+        }
+        _ => None,
+    };
+    Placing::new(workbook, &region, &columns, index.as_deref()).place(grid, &selected, &offsets, settings)
 }
 
 /// What reading the selected values gathers.

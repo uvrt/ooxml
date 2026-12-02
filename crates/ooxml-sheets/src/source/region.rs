@@ -17,6 +17,7 @@ use crate::book::Table;
 use crate::{Area, Cell, Workbook};
 use ooxml_base::pyfmt::repr_str;
 use ooxml_base::pystr::casefold;
+use std::sync::Arc;
 
 /// An Excel table as rows: its name, sheet, all of its area (header and totals rows
 /// included), how many of its rows are those, and its columns' names.
@@ -287,7 +288,7 @@ impl Region {
     pub(crate) fn resolve(
         &self,
         address: &TableAddress,
-        keys: &mut dyn FnMut(&Region) -> Result<KeyIndex, SourceError>,
+        keys: &mut dyn FnMut(&Region) -> Result<Arc<KeyIndex>, SourceError>,
     ) -> Result<Selected, SourceError> {
         let selection = address.selection();
         let column = match selection.column() {

@@ -10,7 +10,7 @@
 use ooxml_opc::Limits;
 use ooxml_sheets::address::{parse_address, Address};
 use ooxml_sheets::cells::{CellData, ReadSettings, ValueType};
-use ooxml_sheets::source::{read_source, SourceError, SourceErrorKind, SourceRows};
+use ooxml_sheets::source::{read_cached, SourceCache, SourceError, SourceErrorKind, SourceRows};
 use ooxml_sheets::Workbook;
 use serde_json::{json, Map, Value};
 use std::sync::Arc;
@@ -77,12 +77,17 @@ fn rows(found: &SourceRows) -> Value {
 /// One read: the rows `address` names in `workbook`, or the refusal.
 #[must_use]
 pub fn read(workbook: &Workbook, address: &str) -> Value {
+    read_with(workbook, address, &SourceCache::default())
+}
+
+/// [`read`], the tables' cells kept in `cache` (this workbook's).
+fn read_with(workbook: &Workbook, address: &str, cache: &SourceCache) -> Value {
     let table = match parse_address(address) {
         Ok(Address::Table(table)) => table,
         Ok(_) => return json!({"error": "AddressError", "message": "not a t: address"}),
         Err(e) => return json!({"error": "AddressError", "message": e.to_string()}),
     };
-    match read_source(workbook, &table, &ReadSettings::default(), None) {
+    match read_cached(workbook, &table, &ReadSettings::default(), None, cache) {
         Ok(found) => rows(&found),
         Err(e) => error(&e),
     }
@@ -126,11 +131,24 @@ pub fn run(args: &[String]) -> Result<(), String> {
             let again = best(|| {
                 std::hint::black_box(read(&workbook, address));
             });
+            let cache = SourceCache::default();
+            let kept = best(|| {
+                std::hint::black_box(read_with(&workbook, address, &cache));
+            });
+            let table = match parse_address(address) {
+                Ok(Address::Table(table)) => table,
+                _ => return Err(format!("{address}: not a t: address")),
+            };
+            let rows_only = best(|| {
+                std::hint::black_box(read_cached(&workbook, &table, &ReadSettings::default(), None, &cache).ok());
+            });
             let size = read(&workbook, address)
                 .get("rows")
                 .and_then(Value::as_array)
                 .map_or(0, Vec::len);
-            println!("{address}: {size} rows; open and read {first:.2} ms, read again {again:.2} ms");
+            println!(
+                "{address}: {size} rows; open and read {first:.2} ms, read again {again:.2} ms, again with the version's cells kept {kept:.2} ms ({rows_only:.2} ms of it the rows, the rest this harness's JSON)"
+            );
         }
         return Ok(());
     }

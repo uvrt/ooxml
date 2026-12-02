@@ -5,9 +5,10 @@ placed value came from -- as pptx-agent's ``ppt_add_table`` and ``ppt_edit_table
 
 The data, all made up: datasets a toy tool keeps (``d:scores``) or the session keeps
 (``d:checks``), with a source per cell (``G!B2``) written as given.  A workbook's table
-(``t:checks`` of a frozen workbook), whose runs of cells in one column merge into ranges
-(``Log!C2:C4``), is refused as not supported until X1 serves workbook sources: those tests
-are marked to fail strictly until then (workbook-sources-wait-for-x1-2026-12-02).
+(``t:checks`` of a frozen workbook), served as X1 reads it: its key column ``code`` makes
+each value's source its cell by key, and a column's keys merge into one key set
+(``t:checks/{A1,A2,B1}/rating``), as xlsx-agent 0.1's ``table_dataset`` and
+``merge_sources`` gave them.
 
 ``d:`` is also a Word drawing's prefix (``d:3``): a ``from`` resolves datasets only and says
 so when given a drawing, and no argument that takes a drawing is a source.
@@ -104,12 +105,7 @@ def _session(toolbox, *, keep_checks: bool = True, **options):
     return session
 
 
-# -- a workbook's table (waits for X1) -----------------------------------------------------------
-
-#: A Word call that reads a workbook's table is refused as not supported (its ``details``'
-#: ``not_supported`` ends " from a workbook") until X1 serves workbook sources: these tests
-#: hold what it will answer then.
-WAITS_FOR_X1 = pytest.mark.xfail(strict=True, reason="workbook-sources-wait-for-x1-2026-12-02")
+# -- a workbook's table ------------------------------------------------------------------------------
 
 #: The workbooks frozen for xlsx-agent's stream checks.
 INPUTS = (Path(__file__).resolve().parents[3] / "crates" / "ooxml-oracle" / "frozen" / "xlsx-agent"
@@ -318,16 +314,15 @@ def test_numbers_are_written_in_the_sessions_locale(toolbox):
     assert rows[1][1] == "2026-01-05"                   # a date as the source gives it
 
 
-@WAITS_FOR_X1
 def test_a_table_from_another_documents_table_merges_its_sources(workbook_box):
     session = workbook_session(workbook_box)
     data = ok(insert(workbook_box, session, **{"from": "t:checks",
                                                "from_columns": ["code", "rating"]})).data
     placed = data["from"]
     assert placed["source"] == "d2/t:checks" and placed["doc"] == "d2"
-    assert placed["columns"][0]["sources"] == ["Log!A2:A4"]
+    assert placed["columns"][0]["sources"] == ["t:checks/{A1,A2,B1}/code"]
     assert placed["columns"][1] == {"col": 1, "column": "rating", "rows": "1-3",
-                                    "sources": ["Log!C2:C4"]}
+                                    "sources": ["t:checks/{A1,A2,B1}/rating"]}
 
 
 class _Counting:
@@ -344,22 +339,20 @@ class _Counting:
         return getattr(self.inner, name)
 
 
-@WAITS_FOR_X1
-def test_the_merges_are_answered_at_once_the_call_made_again_once(workbook_box):
-    # R138b: every column's run asked in one call, answered together, the call made once more
+def test_the_merges_are_made_in_the_call_itself(workbook_box):
+    # every column's run merged by the workbook's format on the Rust host, in the call itself
+    # (R138b asked a Python-held format for them in one more call)
     session = workbook_session(workbook_box)
     counting = session.rust = _Counting(session.rust)
     data = ok(insert(workbook_box, session, **{"from": "t:checks",
                                                "from_columns": ["code", "area", "rating"]})).data
-    assert [c["sources"] for c in data["from"]["columns"]] == [["Log!A2:A4"], ["Log!B2:B4"],
-                                                               ["Log!C2:C4"]]
-    assert counting.calls == 2
-    # answered for the call alone: the next call asks again
+    assert [c["sources"] for c in data["from"]["columns"]] == [
+        ["t:checks/{A1,A2,B1}/code"], ["t:checks/{A1,A2,B1}/area"], ["t:checks/{A1,A2,B1}/rating"]]
+    assert counting.calls == 1
     ok(insert(workbook_box, session, **{"from": "t:checks", "from_columns": ["code"]}))
-    assert counting.calls == 4
+    assert counting.calls == 2
 
 
-@WAITS_FOR_X1
 def test_a_sync_keeps_its_rows_sources_merged_in_the_tables_order(workbook_box):
     # the table's rows in another order than the source's: the record says each run as the
     # format merges it, in the table's order
@@ -370,7 +363,8 @@ def test_a_sync_keeps_its_rows_sources_merged_in_the_tables_order(workbook_box):
             **{"from": "t:checks"}, key="code", from_columns=["code", "rating"]))
     table = next(iter(session.provenance("d1")))
     record = session.provenance("d1")[table]
-    assert [c["sources"] for c in record["columns"]] == [["Log!A4", "Log!A2:A3"], ["Log!C4", "Log!C2:C3"]]
+    assert [c["sources"] for c in record["columns"]] == [["t:checks/{B1,A1,A2}/code"],
+                                                         ["t:checks/{B1,A1,A2}/rating"]]
 
 
 @tool("ds_sum", "Keep a made-up total of the checks' ratings.", {}, documents=())
@@ -542,7 +536,6 @@ def test_set_cells_from_a_source_too_big_for_the_table_is_refused(toolbox, sessi
     assert texts(session, table)[0] == ["old", "old"]
 
 
-@WAITS_FOR_X1
 def test_set_cells_from_one_keyed_row_with_no_room_offers_no_row_range(workbook_box):
     # One row of a workbook's table by key (t:checks/A1) is no source a row range can follow,
     # and a table with room for its header only leaves none to take: refused with the

@@ -225,7 +225,18 @@ fn significant(value: f64) -> (Vec<u8>, i32) {
     if value == 0.0 {
         return (vec![0], 0);
     }
-    let text = format!("{:.*e}", SIGNIFICANT - 1, value.abs());
+    let magnitude = value.abs();
+    if magnitude.fract() == 0.0 && magnitude < 1e15 {
+        // a whole number of at most 15 digits is its own digits (the common case, and the
+        // exact formatting below is slow)
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        let whole = magnitude as u64;
+        let mut digits: Vec<u8> = whole.to_string().bytes().map(|b| b - b'0').collect();
+        let exponent = i32::try_from(digits.len()).unwrap_or(1) - 1;
+        digits.resize(SIGNIFICANT, 0);
+        return (digits, exponent);
+    }
+    let text = format!("{:.*e}", SIGNIFICANT - 1, magnitude);
     let (mantissa, exponent) = text.split_once('e').unwrap_or((&text, "0"));
     let digits = mantissa.bytes().filter(u8::is_ascii_digit).map(|b| b - b'0').collect();
     (digits, exponent.parse().unwrap_or(0))

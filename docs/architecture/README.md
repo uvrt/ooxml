@@ -692,7 +692,7 @@ All are under 0.1 % of the edit budgets.
   `SourceMerge::unanswered`), `HostSession::hold` and `held_moved`, the `held` and `format_tools` settings, and the
   facade's routing of calls to a Python host (`hosted_values`, `HostedSession`'s Python entries). A toolbox holding a
   format held in Python beside a hosted one is refused.
-- A source a format refuses as not supported (a workbook's, until X1: decision 13) refuses the call that names it --
+- A source a format refuses as not supported (a workbook's defined name or region, until E2: decision 16) refuses the call that names it --
   its rows, a reference to one of its values, a check of numbers that would read its tables; a call of a format's
   tool that names no document is the format's to answer (`Format::without_document`: a workbook tool reading a
   dataset alone is refused as not supported).
@@ -1076,11 +1076,11 @@ The user's answers to §14's questions (2026-11-16):
     name that API (`Document.open`, `Document.new`), the tools' answers do not: such a difference is the known
     difference `python-document-api-removed-2026-12-01`, until the tool's own words replace it (a deck template's
     warning: T5).
-13. **Workbook sources wait for X1 (2026-12-02).** With every format on the Rust host (S3) the values channel is
-    gone. Until X1 serves a workbook's rows, a deck's or document's call that reads a workbook's table (`from`,
-    `{{t:...}}`, a check of numbers) is refused as not supported, never answered without it; there is one release
-    at the end, so the team never sees it. Such an answer is the known difference
-    `workbook-sources-wait-for-x1-2026-12-02`, which X1 removes.
+13. **Workbook sources wait for X1 (2026-12-02); closed by X1 (2026-12-02).** With every format on the Rust host
+    (S3) the values channel was gone, and a deck's or document's call that read a workbook's table was refused as
+    not supported until X1 served a workbook's rows. X1 serves them (`ooxml_sheets::source`, read once per
+    version), and its known differences are gone. The calls that still differ wait for a workbook tool's port:
+    `workbook-tools-wait-for-e-lanes-2026-12-02`, each entry naming its E lane.
 14. **Where PowerPoint and pptx2svg 0.3.10 differ, the slides resolver follows PowerPoint (2026-12-02).** Measured
     through the PowerPoint oracle (`crates/ooxml-oracle/powerpoint/observations/`): a slide placeholder inherits from
     the first layout placeholder of its idx (`placeholder-first-idx-2026-12-02`), and a line that states no width is
@@ -1098,6 +1098,15 @@ The user's answers to §14's questions (2026-11-16):
     data, painted as before until R3); auto-numbers take PowerPoint's 19 measured schemes and its sequences
     (`autonum-schemes-2026-12-02`; Word keeps 0.3.10's numbering, unmeasured in Word). A scene golden that
     follows PowerPoint is drawn as `frozen/pptx2svg/scene-known.json` names, 0.3.10's kept frozen.
+16. **A workbook source serves only saved values Excel keeps (2026-12-02).** Values are never recalculated here.
+    Measured through the Excel oracle (`crates/ooxml-oracle/excel/observations/saved-values-excel.json`), Excel
+    keeps a formula's saved value on open unless the workbook asks for a full calculation, calculates manually, or
+    was not last saved by a current Excel (it then recalculates on open: `StaleReason::RecalculatedOnOpen`). A
+    source reading any formula value that is stale, or that has no saved value, is refused (`refused`, details
+    `code: stale_saved_values` with the reason, the first cells and the count) with the way out "open and save the
+    workbook in Excel, then try again" (`stale-saved-values-refused-2026-12-02`; xlsx-agent 0.1 served them as
+    `cached_unverified`). A defined name, a sheet-scoped name or a detected region is refused as not supported
+    until E2 (`workbook-regions-wait-for-e2-2026-12-02`).
 16. **PowerPoint's font lookup order is data next to Word's (2026-12-02).** `ooxml_fonts::lookup` holds both
     as lists of sources (`WORD_LOOKUP`, which `WordFonts` walks; `POWERPOINT_LOOKUP`: a deck's embedded faces,
     the caller's folders, the host's, the recorded Symbol and Wingdings advances). A family the host has

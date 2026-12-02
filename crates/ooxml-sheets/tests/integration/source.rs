@@ -183,3 +183,38 @@ fn a_formula_without_a_saved_value_refuses() {
         (Cache::Absent, &["Data!C4".to_owned()][..], 1)
     );
 }
+
+#[test]
+fn sources_merge_as_0_1_merged_them() {
+    // each case and what xlsx-agent 0.1's dataset.merge_sources gave
+    let cases: [(&[&str], &[&str]); 4] = [
+        (
+            &["Sales!C2", "Sales!C3", "Sales!C5", "Sales!B2", "Sales!C4"],
+            &["Sales!C2:C5", "Sales!B2"],
+        ),
+        (
+            &[
+                "t:Sales/S-01/Amount",
+                "t:Sales/S-02/Amount",
+                "t:Sales/S-01/Amount",
+                "t:Sales/{S-03,S-04}/Amount",
+                "x",
+                "x",
+                "t:Sales[Amount]",
+            ],
+            &["t:Sales/{S-01,S-02,S-03,S-04}/Amount", "x", "t:Sales[Amount]"],
+        ),
+        (
+            &["'My data'!A1", "'my data'!a2", "Other!A1:A3", "Other!A4", "Other!A1:B2"],
+            &["'My data'!A1", "'my data'!A2", "Other!A1:A4", "Other!A1:B2"],
+        ),
+        (
+            &["t:Sales/120/Region", "t:Sales/135/Region", "t:Sales/120/Units"],
+            &["t:Sales/{120,135}/Region", "t:Sales/120/Units"],
+        ),
+    ];
+    for (given, merged) in cases {
+        let given: Vec<String> = given.iter().map(|s| (*s).to_owned()).collect();
+        assert_eq!(ooxml_sheets::source::merge_sources(given.clone()), merged, "{given:?}");
+    }
+}

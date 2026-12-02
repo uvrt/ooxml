@@ -817,7 +817,7 @@ pub fn empty_session(settings: HostSettings) -> HostSession {
     )
 }
 
-/// Workbooks whose sources wait for their port (as Excel's do until X1): packages with no
+/// Workbooks whose sources wait for their port (as a workbook's defined names do until E2): packages with no
 /// tools, their tables `t:Sales`, every source in them refused not supported.
 pub struct WaitingBooks;
 

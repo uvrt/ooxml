@@ -111,9 +111,9 @@ pub const DECISIONS: [&str; 8] = [
     // lane fix-feed-compare): a check's reflow lists the pages whose drawing changed, charts
     // and other parts included
     "drawing-compare-2026-11-28",
-    // the user's decision (2026-12-02, Phase 4 S3): with the values channel gone, a deck's or
-    // document's call that reads a workbook's table is refused as not supported until X1
-    "workbook-sources-wait-for-x1-2026-12-02",
+    // main's ruling (2026-12-02, Phase 4 X1): a workbook tool is refused as not supported until
+    // its E lane ports it, and a call after it in its case reads what it did not make
+    "workbook-tools-wait-for-e-lanes-2026-12-02",
 ];
 
 /// The known differences in `text` (the TOML subset the file uses: `[[difference]]` tables
@@ -167,6 +167,8 @@ pub fn known_entries(text: &str) -> Result<Vec<Known>, String> {
             "rule" => entry.rule = value.as_i64(),
             "at" => entry.at = value.as_i64(),
             "decision" => entry.decision = text(),
+            // for the reader: what the entry waits for (the lane that removes it)
+            "note" => {}
             "fields" => {
                 entry.fields = value
                     .as_array()
