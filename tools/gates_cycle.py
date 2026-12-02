@@ -19,8 +19,8 @@ Whichever path it takes, the cycle ends by reporting the full gate's result on t
 sha, and its exit code is that result.
 
 A dispatched run is found by its title (gates.yml's run-name: the full sha, and ``record`` for a
-recording) among the runs created since the dispatch, waiting up to FIND_FOR for GitHub to list
-it (it has taken minutes).  ``--resume RUN`` takes up a run already dispatched on HEAD's full sha
+recording) among the workflow's runs created since the dispatch -- not among those filtered by
+event, which GitHub lists many minutes late -- waiting up to FIND_FOR for it to be listed.  ``--resume RUN`` takes up a run already dispatched on HEAD's full sha
 instead of dispatching one: a recording run goes on to the bless and the confirming gate, a
 confirming run is waited for and reported.  So a cycle that stopped (a run listed too late, a
 wait that timed out) is resumed rather than dispatched again, and leaves no run behind.  The gates, modes, fixtures and tools
@@ -138,8 +138,11 @@ def dispatch(run: Run, sha: str, inputs: dict[str, str], *, branch: str = "main"
     record = inputs.get("record") == "true"
     waited = 0.0
     while True:
-        listed = json.loads(run(["gh", "run", "list", "--repo", REPO, "--workflow", WORKFLOW, "--event",
-                                 "workflow_dispatch", "--limit", "100", "--json", "databaseId,displayTitle,createdAt"]))
+        # No --event filter: GitHub lists a run under event=workflow_dispatch many minutes late
+        # (2026-12-02: 18 minutes and counting), the plain listing at once; the title (a full
+        # sha) is a dispatch's alone, the nightly's names main.
+        listed = json.loads(run(["gh", "run", "list", "--repo", REPO, "--workflow", WORKFLOW, "--limit", "100",
+                                 "--json", "databaseId,displayTitle,createdAt"]))
         run_id = found(listed, sha, record, since)
         if run_id is not None:
             return run_id
