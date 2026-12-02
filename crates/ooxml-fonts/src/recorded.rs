@@ -29,6 +29,11 @@ impl RecordedFace {
     pub fn advance(&self, ch: char) -> Option<u16> {
         self.advances.get(&u32::from(ch)).copied()
     }
+
+    /// Every recorded `(code point, advance)`.
+    pub fn advances(&self) -> impl Iterator<Item = (u32, u16)> + '_ {
+        self.advances.iter().map(|(&c, &a)| (c, a))
+    }
 }
 
 fn ints(fields: &[&str]) -> Vec<i32> {
@@ -102,10 +107,19 @@ fn parse() -> HashMap<String, RecordedFace> {
     out
 }
 
+fn faces() -> &'static HashMap<String, RecordedFace> {
+    static FACES: OnceLock<HashMap<String, RecordedFace>> = OnceLock::new();
+    FACES.get_or_init(parse)
+}
+
 /// The recorded face of `family` (any case), if there is one.
 pub fn recorded_face(family: &str) -> Option<&'static RecordedFace> {
-    static FACES: OnceLock<HashMap<String, RecordedFace>> = OnceLock::new();
-    FACES.get_or_init(parse).get(&family.to_lowercase())
+    faces().get(&family.to_lowercase())
+}
+
+/// Every family a face is recorded for (lowercase).
+pub fn recorded_families() -> impl Iterator<Item = &'static str> {
+    faces().keys().map(String::as_str)
 }
 
 #[cfg(test)]

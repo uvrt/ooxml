@@ -5,9 +5,10 @@
 DIR/package (each document under python/ with a FUZZ_SEED_SUFFIXES suffix, for zip_read and
 opc_open), DIR/xml (each XML part of them, for xml_roundtrip, chart_layout, drawing_render and
 vml_paint), DIR/metafile (the metafiles in ooxml-oracle's recorded case bundle, for
-metafile_draw), DIR/font (the .ttf and .otf faces under python/, for glyph_ink) and
-DIR/markdown (the Markdown under python/, for markdown_parse), every distinct file once, none
-over 1 MiB.  Prints the count per kind as JSON.
+metafile_draw), DIR/font (the .ttf and .otf faces under python/, for glyph_ink), DIR/eot (each
+embedded-font part of them, for eot_decode), DIR/mtx (the MicroType Express payload of each
+compressed one, for mtx_decode) and DIR/markdown (the Markdown under python/, for
+markdown_parse), every distinct file once, none over 1 MiB.  Prints the count per kind as JSON.
 
 Standard library only, Python 3.10+.
 """
@@ -34,7 +35,7 @@ def fuzz_seeds(out: Path) -> dict[str, int]:
     import hashlib
     import zipfile
 
-    counts = {"package": 0, "xml": 0, "metafile": 0, "font": 0, "markdown": 0}
+    counts = {"package": 0, "xml": 0, "metafile": 0, "font": 0, "eot": 0, "mtx": 0, "markdown": 0}
     seen: set[str] = set()
 
     def keep(kind: str, data: bytes) -> None:
@@ -62,13 +63,35 @@ def fuzz_seeds(out: Path) -> dict[str, int]:
         try:
             with zipfile.ZipFile(path) as archive:
                 for info in archive.infolist():
-                    if info.filename.lower().endswith(FUZZ_XML_SUFFIXES) and info.file_size <= FUZZ_MAX_LEN:
+                    if info.file_size > FUZZ_MAX_LEN:
+                        continue
+                    if info.filename.lower().endswith(FUZZ_XML_SUFFIXES):
                         keep("xml", archive.read(info))
+                    elif info.filename.lower().endswith(".fntdata"):
+                        part = archive.read(info)
+                        keep("eot", part)
+                        payload = mtx_payload(part)
+                        if payload is not None:
+                            keep("mtx", payload)
         except (zipfile.BadZipFile, OSError, RuntimeError, NotImplementedError):
             continue  # a deliberately damaged document: a package seed only
     for data in metafile_cases():
         keep("metafile", data)
     return counts
+
+
+def mtx_payload(part: bytes) -> "bytes | None":
+    """The MicroType Express payload of an EOT part whose flags say it is compressed
+    (TTEMBED_TTCOMPRESSED), unobfuscated (TTEMBED_XORENCRYPTDATA); else None."""
+    import struct
+
+    if len(part) < 84:
+        return None
+    eot_size, data_size, _, flags = struct.unpack_from("<IIII", part)
+    if not flags & 0x4 or data_size > eot_size or eot_size > len(part):
+        return None
+    payload = part[eot_size - data_size:eot_size]
+    return bytes(b ^ 0x50 for b in payload) if flags & 0x10000000 else payload
 
 
 def metafile_cases(path: Path = METAFILE_CASES) -> list[bytes]:
