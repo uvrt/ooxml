@@ -7,7 +7,7 @@
 //! Must not: sum advances into a width (the text engine does, through its port), or read a
 //! font file.
 
-use crate::substitutes::substitution_for;
+use crate::substitutes::{family_key, peeled, substitution_for};
 use std::collections::HashMap;
 use std::sync::OnceLock;
 
@@ -305,6 +305,16 @@ fn read_kern(face: &mut OfficeFace, kind: &str, fields: &[&str]) {
 /// A measured table by its name.
 pub fn office_face(name: &str) -> Option<&'static OfficeFace> {
     faces().get(name)
+}
+
+/// The measured table of the very face `family` names, by its key and then with weight
+/// qualifiers peeled off ("Poppins Light" -> Poppins's), or `None`. Unlike
+/// [`office_metrics_for`] this reaches the tables no substitution row points at: the open
+/// faces Office downloads from its cloud catalog (decision missing-face-calibri-2026-12-02).
+pub fn office_own_face(family: &str) -> Option<&'static OfficeFace> {
+    static BY_KEY: OnceLock<HashMap<String, &'static OfficeFace>> = OnceLock::new();
+    let by_key = BY_KEY.get_or_init(|| faces().iter().map(|(name, face)| (family_key(name), face)).collect());
+    peeled(family, |key| by_key.get(key).copied())
 }
 
 /// The table a family is measured with (its substitution row's), or `None` when nothing

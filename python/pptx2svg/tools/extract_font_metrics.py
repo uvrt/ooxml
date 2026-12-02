@@ -775,6 +775,42 @@ MEASURED_ONLY = (
     "Consolas",
 )
 
+#: Office's cloud fonts under an open licence, read from the files PowerPoint downloads
+#: (decision missing-face-calibri-2026-12-02).  PowerPoint draws a family it does not have
+#: in Calibri, so a face it fetches from Office's catalog needs a table of its own or it
+#: is measured as Calibri: DM Sans 18 % narrow, Poppins 18 % (the oracle sample in that
+#: decision).  Which faces, and under what licence, is an observation, not a list kept
+#: here: ``crates/ooxml-oracle/powerpoint/probes/cloud_fonts_probe.py`` has PowerPoint
+#: download every catalog family and records each file's licence (``name`` 0, 13, 14) in
+#: ``observations/cloud-fonts.json``.  A family joins when every one of its files is under
+#: the SIL Open Font License or the Ubuntu Font Licence and maps Latin; its regular and
+#: bold come from the local profile, like the other measured-only faces.  The Microsoft,
+#: Monotype and other commercial cloud faces stay out: their metrics are a licence
+#: question.  Lato and Raleway are left out because their tables come from the bundled
+#: files.
+CLOUD_FONTS = ROOT.parents[1] / "crates/ooxml-oracle/powerpoint/observations/cloud-fonts.json"
+OPEN_LICENCES = {"ofl": "SIL Open Font License", "ubuntu": "Ubuntu Font Licence"}
+
+
+def _cloud_open_faces() -> dict[str, str]:
+    """Family -> licence name, for the open cloud faces (:data:`CLOUD_FONTS`), sorted."""
+    import json
+
+    files = json.loads(CLOUD_FONTS.read_text(encoding="utf-8"))["files"]
+    found: dict[str, set] = {}
+    for row in files:
+        found.setdefault(row["folder"], set()).add((row["licence"], row["latin"]))
+    bundled = {"Lato", "Raleway"}
+    return {
+        family: OPEN_LICENCES[next(iter(kinds))[0]]
+        for family, kinds in sorted(found.items())
+        if family not in bundled and len(kinds) == 1 and next(iter(kinds)) in {(k, True) for k in OPEN_LICENCES}
+    }
+
+
+CLOUD_OPEN = _cloud_open_faces()
+MEASURED_ONLY = MEASURED_ONLY + tuple(CLOUD_OPEN)
+
 
 def measured_only_faces() -> dict[str, tuple[Path, Path, int | None, int]]:
     """Resolve :data:`MEASURED_ONLY` against the local profile, skipping what is absent."""
@@ -978,6 +1014,10 @@ NOTES = {
     "Lucida Console": "MEASURED ONLY -- monospace 1234/2048 = 0.6025 em; no CJK at all",
     "Lucida Sans Typewriter": "MEASURED ONLY -- monospace 1234/2048, the same pitch",
     "Consolas": "MEASURED ONLY -- monospace 1126/2048 = 0.5498 em; no CJK at all",
+    **{
+        family: f"MEASURED ONLY -- Office cloud font, {licence}; observations/cloud-fonts.json"
+        for family, licence in CLOUD_OPEN.items()
+    },
 }
 
 

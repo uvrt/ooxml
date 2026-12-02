@@ -103,7 +103,9 @@ pub struct DrawingRules {
 pub enum MissingFace {
     /// Each character at a fixed share of the em (ooxml-common's rule).
     Heuristic,
-    /// With this family's table: the face the application draws in its place.
+    /// The face's own measured table where the Office tables hold one with no substitution
+    /// row (the open faces Office downloads from its cloud catalog, which the application
+    /// has), else this family's table: the face the application draws in its place.
     StandIn(&'static str),
 }
 
@@ -142,7 +144,9 @@ pub const POWERPOINT: DrawingRules = DrawingRules {
     auto_numbers: AutoNumbers::PowerPoint,
     // Measured (missing-face-calibri-2026-12-02; crates/ooxml-oracle/powerpoint/observations/
     // text-pitch.json, text-pitch-arial-theme.json): PowerPoint draws a family it does not have
-    // (Inter, Inter SemiBold, "Nosuchface Probe") in Calibri, under a Calibri or an Arial theme.
+    // (Inter, Inter SemiBold, "Nosuchface Probe") in Calibri, under a Calibri or an Arial theme;
+    // a face it downloads from Office's cloud catalog it draws in that face (DM Sans, Poppins in
+    // its PDF export), measured with the table probes/cloud_fonts_probe.py's faces give.
     missing_face: MissingFace::StandIn("Calibri"),
 };
 

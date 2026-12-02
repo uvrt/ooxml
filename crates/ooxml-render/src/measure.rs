@@ -9,7 +9,7 @@
 //! Must not: read a font file, or break lines (the text layout does).
 
 use ooxml_fonts::substitutes::family_key;
-use ooxml_fonts::{office_metrics_for, KerningSource, OfficeFace};
+use ooxml_fonts::{office_metrics_for, office_own_face, KerningSource, OfficeFace};
 use ooxml_text::script::is_cjk;
 use ooxml_text::{DrawingMeasure, Faces};
 use std::collections::HashMap;
@@ -81,7 +81,7 @@ impl TableMeasurer {
         let family = family?;
         self.table(family).or_else(|| match self.missing_face {
             MissingFace::Heuristic => None,
-            MissingFace::StandIn(stand_in) => self.table(stand_in),
+            MissingFace::StandIn(stand_in) => office_own_face(family).or_else(|| self.table(stand_in)),
         })
     }
 

@@ -1,1 +1,1 @@
-PowerPoint measures text in a family it does not have as Calibri (missing-face-calibri-2026-12-02); Word keeps the heuristic.
+PowerPoint measures text in a family it does not have as Calibri, and the open faces Office downloads from its cloud catalog (115, SIL Open Font License or Ubuntu Font Licence) with measured tables of their own (missing-face-calibri-2026-12-02); Word keeps the heuristic.
