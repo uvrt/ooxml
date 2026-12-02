@@ -228,6 +228,10 @@ struct Pass<'w> {
     hidden_columns: Vec<(u32, u32)>,
     hidden_rows: std::collections::HashSet<u32>,
     shared: HashMap<String, (String, bool)>,
+    /// The row read last.
+    row: u32,
+    /// The used range so far: top, left, bottom, right.
+    bounds: Option<(u32, u32, u32, u32)>,
 }
 
 /// Every cell `sheet` stores, typed, in the order of the file (a cell with only a style
@@ -261,62 +265,24 @@ pub fn read_cells(
         hidden_columns: Vec::new(),
         hidden_rows: std::collections::HashSet::new(),
         shared: HashMap::new(),
+        row: 0,
+        bounds: None,
     };
     let mut facts = SheetFacts::default();
-    let (mut top, mut left, mut bottom, mut right) = (u32::MAX, u32::MAX, 0u32, 0u32);
-    let mut row = 0u32;
-    let mut column = 0u32;
     read_sheet(&part, &bytes, workbook.xml_limits(), &mut |item| {
         match item {
             SheetItem::Other(element) => {
                 pass.note(&element, &mut facts);
             }
             SheetItem::Row(element) => {
-                row = match element.attribute(None, "r").and_then(py_int) {
-                    Some(n) if (1..=i64::from(MAX_ROW)).contains(&n) => u32::try_from(n).unwrap_or(row + 1),
-                    _ => row + 1,
-                };
-                let row_hidden = on(element.attribute(None, "hidden"));
-                if row_hidden {
-                    pass.hidden_rows.insert(row);
-                }
-                column = 0;
-                for node in element.child_elements().filter(|c| is_main(c, "c")) {
-                    let reference = node.attribute(None, "r").filter(|r| !r.is_empty());
-                    let (cell_row, cell_column) = match reference.and_then(cell_parts) {
-                        Some((letters, digits)) => (number(digits), u64::from(column_number(letters))),
-                        None => (u64::from(row), u64::from(column) + 1),
-                    };
-                    // 0.1 moves on to the cell's column even when the cell is off the grid.
-                    column = u32::try_from(cell_column).unwrap_or(u32::MAX);
-                    if !(1..=u64::from(MAX_ROW)).contains(&cell_row)
-                        || !(1..=u64::from(MAX_COLUMN)).contains(&cell_column)
-                    {
-                        continue;
-                    }
-                    let cell_row = u32::try_from(cell_row).unwrap_or(row);
-                    let cell_column = column;
-                    let hidden_row = if cell_row == row {
-                        row_hidden
-                    } else {
-                        pass.hidden_rows.contains(&cell_row)
-                    };
-                    let typed = pass.value(cell_row, cell_column, hidden_row, node);
-                    if typed.t != ValueType::Blank || typed.formula.is_some() {
-                        top = top.min(cell_row);
-                        bottom = bottom.max(cell_row);
-                        left = left.min(cell_column);
-                        right = right.max(cell_column);
-                    }
-                    if !visit(typed) {
-                        return Ok(Flow::Stop);
-                    }
+                if !pass.row(&element, visit) {
+                    return Ok(Flow::Stop);
                 }
             }
         }
         Ok(Flow::Next)
     })?;
-    if bottom > 0 {
+    if let Some((top, left, bottom, right)) = pass.bounds {
         facts.used = Some(Area {
             first: Cell { row: top, column: left },
             last: Cell {
@@ -329,6 +295,49 @@ pub fn read_cells(
 }
 
 impl Pass<'_> {
+    /// A row's cells, typed and handed to `visit`, as 0.1 places them; whether to read on.
+    fn row(&mut self, element: &Element, visit: &mut dyn FnMut(TypedCell) -> bool) -> bool {
+        let row = match element.attribute(None, "r").and_then(py_int) {
+            Some(n) if (1..=i64::from(MAX_ROW)).contains(&n) => u32::try_from(n).unwrap_or(self.row + 1),
+            _ => self.row + 1,
+        };
+        self.row = row;
+        let row_hidden = on(element.attribute(None, "hidden"));
+        if row_hidden {
+            self.hidden_rows.insert(row);
+        }
+        let mut column = 0u32;
+        for node in element.child_elements().filter(|c| is_main(c, "c")) {
+            let reference = node.attribute(None, "r").filter(|r| !r.is_empty());
+            let (cell_row, cell_column) = match reference.and_then(cell_parts) {
+                Some((letters, digits)) => (number(digits), u64::from(column_number(letters))),
+                None => (u64::from(row), u64::from(column) + 1),
+            };
+            // 0.1 moves on to the cell's column even when the cell is off the grid.
+            column = u32::try_from(cell_column).unwrap_or(u32::MAX);
+            if !(1..=u64::from(MAX_ROW)).contains(&cell_row) || !(1..=u64::from(MAX_COLUMN)).contains(&cell_column) {
+                continue;
+            }
+            let cell_row = u32::try_from(cell_row).unwrap_or(row);
+            let hidden_row = if cell_row == row {
+                row_hidden
+            } else {
+                self.hidden_rows.contains(&cell_row)
+            };
+            let typed = self.value(cell_row, column, hidden_row, node);
+            if typed.t != ValueType::Blank || typed.formula.is_some() {
+                self.bounds = Some(match self.bounds {
+                    None => (cell_row, column, cell_row, column),
+                    Some((t, l, b, r)) => (t.min(cell_row), l.min(column), b.max(cell_row), r.max(column)),
+                });
+            }
+            if !visit(typed) {
+                return false;
+            }
+        }
+        true
+    }
+
     /// A child of the sheet's root other than `sheetData`: hidden columns, merges, the
     /// dimension.
     fn note(&mut self, element: &Element, facts: &mut SheetFacts) {

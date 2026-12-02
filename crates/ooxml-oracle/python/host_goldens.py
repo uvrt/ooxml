@@ -1763,6 +1763,8 @@ def used_inputs(host: Path) -> set[str]:
             continue
         for path in folder.rglob("*.json*"):
             path = path.resolve()
+            if path.suffix == ".gz":     # a compressed dump (frozen/xlsx-agent/reads.jsonl.gz) names no input
+                continue
             if path.is_file() and inputs not in path.parents and not _other_host(path, folder, host):
                 used.update(_INPUT_REFERENCE.findall(path.read_text(encoding="utf-8")))
     return used
