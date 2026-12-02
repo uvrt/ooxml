@@ -10,7 +10,6 @@ use crate::source::{
     BlipEffects, EffectList, Fill, Glow, GradientFill, GradientKind, GradientStop, ImageFill, LineEnd, Outline,
     PatternFill, Shadow, ShapeStyle, StyleRef, Tile,
 };
-use ooxml_colour::SourceColour;
 use ooxml_schema::a;
 use ooxml_xml::view::{attr_ns, elements};
 use ooxml_xml::Element;
@@ -170,20 +169,10 @@ pub fn relative_rect(rect: Option<a::RelativeRect<'_>>) -> Option<[f64; 4]> {
     Some([rect.l(), rect.t(), rect.r(), rect.b()].map(|v| or(v, 0.0) / 100_000.0))
 }
 
-/// `a:pattFill`; a colour it does not state is black (foreground) or white (background), as
-/// PowerPoint draws one (measured: `pattern-default-colours-2026-12-02`).
 fn pattern(patt: a::PattFill<'_>) -> Option<PatternFill> {
-    let or_srgb = |stated: Option<a::Any<'_>>, hex: &str| match stated {
-        Some(c) => colour(Some(c.element())),
-        None => Some(SourceColour::Srgb {
-            hex: hex.to_owned(),
-            transforms: Vec::new(),
-            linear: None,
-        }),
-    };
     Some(PatternFill {
-        foreground: or_srgb(patt.foreground(), "000000")?,
-        background: or_srgb(patt.background(), "FFFFFF")?,
+        foreground: colour(patt.foreground().map(a::Any::element))?,
+        background: colour(patt.background().map(a::Any::element))?,
         preset: or_str(patt.preset(), "ltDnDiag"),
     })
 }
