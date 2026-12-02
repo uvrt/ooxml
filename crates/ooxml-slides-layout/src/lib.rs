@@ -27,4 +27,6 @@ pub mod text;
 pub mod text_chain;
 
 pub use fit::{fit_slide, Fitting, TextFit};
-pub use resolve::{resolve_slide, Element, Kind, Layer, Paint, ResolvedSlide, ShapeLook, SlideContext};
+pub use resolve::{
+    resolve_shape, resolve_slide, Element, Kind, Layer, Paint, ResolvedSlide, SheetContext, ShapeLook, SlideContext,
+};

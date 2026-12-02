@@ -262,10 +262,18 @@ impl Deck {
         self.link(layout, PartKind::Layout)
     }
 
-    /// The theme master `master` is coloured from (its first `theme` relationship).
+    /// The theme master (or notes master) `master` is coloured from (its first `theme`
+    /// relationship).
     #[must_use]
     pub fn theme_of(&self, master: &str) -> Option<&str> {
         self.link(master, PartKind::Master)
+            .or_else(|| self.link(master, PartKind::NotesMaster))
+    }
+
+    /// The notes master a notes page `notes` follows (its first `notesMaster` relationship).
+    #[must_use]
+    pub fn notes_master_of(&self, notes: &str) -> Option<&str> {
+        self.link(notes, PartKind::Notes)
     }
 
     fn link(&self, from: &str, kind: PartKind) -> Option<&str> {
@@ -280,6 +288,14 @@ impl Deck {
     /// The package's error for a part it cannot read.
     pub fn master(&self, part: &str) -> Result<Option<Arc<MasterPart>>, SlidesError> {
         self.of_kind(part, PartKind::Master, |p| self.models.master(&self.package, p))
+    }
+
+    /// The model of the deck's notes master `part`: its shapes, colour map and notes style.
+    ///
+    /// # Errors
+    /// As [`Deck::master`].
+    pub fn notes_master(&self, part: &str) -> Result<Option<Arc<MasterPart>>, SlidesError> {
+        self.of_kind(part, PartKind::NotesMaster, |p| self.models.notes_master(&self.package, p))
     }
 
     /// The model of the deck's layout `part`.
@@ -369,7 +385,8 @@ fn links(
     masters: &[String],
 ) -> Result<Vec<(String, String)>, SlidesError> {
     let mut links = Vec::new();
-    for master in masters {
+    let notes_masters = of_kind(parts, PartKind::NotesMaster);
+    for master in masters.iter().chain(&notes_masters) {
         let own = package.relationships(master)?;
         for kind in [PartKind::Layout, PartKind::Theme] {
             for target in related(&own, kind) {
@@ -386,6 +403,14 @@ fn links(
             .next()
         {
             links.push((layout, master));
+        }
+    }
+    for notes in of_kind(parts, PartKind::Notes) {
+        if let Some(master) = related(&package.relationships(&notes)?, PartKind::NotesMaster)
+            .into_iter()
+            .next()
+        {
+            links.push((notes, master));
         }
     }
     Ok(links)

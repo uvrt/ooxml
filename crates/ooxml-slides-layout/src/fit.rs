@@ -133,6 +133,7 @@ fn part_of(entry: &SlideEntry, layer: Layer) -> Option<&str> {
         Layer::Slide => Some(entry.part.as_str()),
         Layer::Layout => entry.layout.as_deref(),
         Layer::Master => entry.master.as_deref(),
+        Layer::Notes => entry.notes.as_deref(),
     }
 }
 
