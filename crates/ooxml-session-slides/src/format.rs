@@ -15,7 +15,7 @@ use ooxml_session::{
     AnyVersion, DocKind, Finished, Format, FormatDoc, FormatRun, NewDocument, OpenEnv, PackageDoc, Registry,
     SessionError, StoreClock, Stored, StoredDoc,
 };
-use ooxml_slides::{is_deck, Deck, EMU_PER_POINT};
+use ooxml_slides::{is_deck, Deck, PartModels, EMU_PER_POINT};
 use ooxml_store::Store;
 use ooxml_tools::roles::HostFacts;
 use ooxml_tools::{CallEnv, OpEffects, Tool, ToolError, ToolResult, WayOut};
@@ -72,10 +72,12 @@ impl Format for SlidesFormat {
     }
 
     fn open(&self, package: Package, env: &OpenEnv<'_>) -> Result<Arc<dyn FormatDoc>, SessionError> {
-        Deck::read(package.clone()).map_err(SessionError::format)?;
+        let models = Arc::new(PartModels::new(Arc::new(Budget(Arc::clone(&env.context.budget)))));
+        Deck::read_with(package.clone(), Arc::clone(&models)).map_err(SessionError::format)?;
         let clock = Arc::new(StoreClock(Arc::clone(&env.context.clock)));
         Ok(Arc::new(SlidesDoc {
             stored: Stored::new(Store::new(PackageDoc::new(package), env.store, clock)),
+            models,
         }))
     }
 
@@ -97,12 +99,32 @@ impl Format for SlidesFormat {
 pub struct SlidesDoc {
     /// Its versions and history, as packages.
     stored: Stored<PackageDoc>,
+    /// Its parts read into the deck model, shared by its versions within the session's
+    /// cache budget.
+    models: Arc<PartModels>,
 }
 
 impl SlidesDoc {
     /// `at` read as a deck.
-    fn deck(at: &AnyVersion) -> Result<Deck, SessionError> {
-        Deck::read(at.package().clone()).map_err(SessionError::format)
+    fn deck(&self, at: &AnyVersion) -> Result<Deck, SessionError> {
+        Deck::read_with(at.package().clone(), Arc::clone(&self.models)).map_err(SessionError::format)
+    }
+}
+
+/// The session's cache budget as the part models' memo reserves from it.
+struct Budget(Arc<dyn ooxml_base::CacheBudget>);
+
+impl ooxml_derive::CacheBudget for Budget {
+    fn reserve(&self, bytes: usize) -> bool {
+        self.0.reserve(bytes)
+    }
+
+    fn release(&self, bytes: usize) {
+        self.0.release(bytes);
+    }
+
+    fn used(&self) -> usize {
+        self.0.used()
     }
 }
 
@@ -116,7 +138,7 @@ impl FormatDoc for SlidesDoc {
     }
 
     fn run(&self, tool: &dyn Tool, run: &FormatRun<'_>) -> ToolResult<Value> {
-        let deck = match Self::deck(run.doc.any()) {
+        let deck = match self.deck(run.doc.any()) {
             Ok(deck) => deck,
             Err(error) => return ToolResult::failed(ToolError::internal(error.to_string(), WHERE)),
         };
@@ -147,7 +169,7 @@ impl FormatDoc for SlidesDoc {
     /// pptx-agent's summary of an opened deck: its slides, title, size in points, and what
     /// to call next.
     fn summary(&self, at: &AnyVersion) -> Option<Map<String, Value>> {
-        let deck = Self::deck(at).ok()?;
+        let deck = self.deck(at).ok()?;
         let (width, height) = deck.size();
         let points = |emu: i64| Value::from(round2(emu as f64 / EMU_PER_POINT));
         let mut size = Map::new();

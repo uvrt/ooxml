@@ -236,7 +236,9 @@ fn line_end(end: Option<a::LineEnd<'_>>) -> Option<LineEnd> {
     })
 }
 
-fn style_ref(reference: Option<a::StyleRef<'_>>) -> Option<StyleRef> {
+/// A style reference (`a:fillRef`, `a:lnRef`, `a:effectRef`, `a:fontRef`, `p:bgRef`), `None`
+/// where absent.
+pub fn style_ref(reference: Option<a::StyleRef<'_>>) -> Option<StyleRef> {
     let reference = reference?;
     Some(StyleRef {
         idx: int_of(or(reference.number(), 0.0)),
