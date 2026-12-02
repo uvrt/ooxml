@@ -52,6 +52,11 @@ fn slides_the_deck_does_not_have_are_refused_as_0_1_refuses_them() {
             "slides[0] is 'slide two': give a slide number from 1 or a slide's id, s:<id>",
         ),
         (
+            json!([1, "slide two"]),
+            "invalid_arguments",
+            "slides[0] is 'slide two': give a slide number from 1 or a slide's id, s:<id>",
+        ),
+        (
             json!([1, "L99"]),
             "not_found",
             "no layout or master 'L99'; the deck has M0, L1",

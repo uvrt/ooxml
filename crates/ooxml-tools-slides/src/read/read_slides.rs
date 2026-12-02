@@ -152,7 +152,12 @@ pub(crate) fn targets(deck: &Deck, items: &[IntOrStr<1>]) -> Result<Vec<Target>,
                 }
                 Target::Template(key.to_owned())
             }
-            IntOrStr::Str(raw) => Target::Slide(number(deck, position(deck, raw, &field)?)?),
+            // 0.1 reads the item as a list of one: its message names `slides[0]`, its
+            // field the item's place
+            IntOrStr::Str(raw) => Target::Slide(number(
+                deck,
+                position(deck, raw, "slides[0]").map_err(|e| e.at(&field))?,
+            )?),
             IntOrStr::Int(n) => Target::Slide(number(deck, *n)?),
         };
         if !out.contains(&found) {
