@@ -22,7 +22,7 @@ import pytest
 
 from ooxml_edit.tools import Toolbox
 
-from xlsx_agent.tools import FORMAT, GROUPS, TOOLS, ConfigurationError, declare, format, narrow, policy
+from xlsx_agent.tools import FORMAT, GROUPS, TOOLS, ConfigurationError, format, narrow, policy
 
 ROOT = Path(__file__).resolve().parents[3]
 FROZEN = ROOT / "crates" / "ooxml-oracle" / "frozen" / "xlsx-agent" / "definitions"
