@@ -1,0 +1,197 @@
+//! Owns: a deck's edits as one call runs them ([`CallEditor`], the call's
+//! [`ooxml_tools_slides::DeckEditor`]): each edit worked out on the head and committed
+//! through the deck's store as one step ([`DeckChange`]s: the parts it wrote, and the ids it
+//! drew, which the ledger keeps), prepared again where another commit came first -- or, in a
+//! host's batch, run as one op of the batch's transaction on the version the ops before it
+//! left, published with the batch's one commit; and the versions the call made ([`Made`]),
+//! kept for the call as soon as each is made, which the format's `finish` reads.
+//!
+//! Must not: work an edit out (the tool's [`DeckEdit`] does), or outlive the call.
+
+use crate::model::{DeckChange, DeckDoc, DeckKey};
+use ooxml_session::{store_error, PartChange, PartContent};
+use ooxml_slides::{Deck, PartModels};
+use ooxml_store::{Caller, Command, Error, OpTxn, Snapshot, Store, Txn};
+use ooxml_tools::{Meanwhile, ToolError};
+use ooxml_tools_slides::edit::Working;
+use ooxml_tools_slides::{DeckEdit, DeckEditor, Edited};
+use serde_json::Value;
+use std::any::Any;
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
+
+/// Where a deck's edit errors say they came from.
+const WHERE: &str = "session-slides:editor";
+
+/// The versions one call's edits made.
+#[derive(Debug, Clone)]
+pub(crate) struct Made {
+    /// The version its first changing edit was applied to: where the call's step begins.
+    pub(crate) before: Snapshot<DeckDoc>,
+    /// The version its first changing edit made.
+    pub(crate) first: Snapshot<DeckDoc>,
+    /// The version its last changing edit made.
+    pub(crate) last: Snapshot<DeckDoc>,
+    /// Whether its edits ran in a host's batch (whose commit makes the step).
+    pub(crate) batch: bool,
+    /// How long its commits held the deck's commit lock, all together.
+    pub(crate) held: Duration,
+    /// How long they waited for it and the deck's gate.
+    pub(crate) waited: Duration,
+}
+
+/// A deck's editor for one call.
+pub(crate) struct CallEditor<'a> {
+    pub(crate) store: &'a Store<DeckDoc>,
+    pub(crate) models: &'a Arc<PartModels>,
+    pub(crate) caller: &'a Caller,
+    /// The host's batch's transaction the call's edits run in; `None`: each commits.
+    pub(crate) txn: Option<&'a dyn OpTxn>,
+    /// The call's `made` (the session's): the versions its edits made, set as each is made.
+    pub(crate) made: &'a Mutex<Option<Box<dyn Any + Send>>>,
+}
+
+impl DeckEditor for CallEditor<'_> {
+    fn run(&self, edit: &dyn DeckEdit) -> Result<Edited, ToolError> {
+        let commit = Commit {
+            edit,
+            models: self.models,
+        };
+        let (out, made) = match self.txn {
+            Some(txn) => txn
+                .with::<DeckDoc, _>(|tx, current| {
+                    let before = tx.len();
+                    let out = tx.run_op(&commit)?;
+                    if tx.len() == before {
+                        return Ok((out, None));
+                    }
+                    let previous = Arc::clone(current);
+                    *current = tx.version_here(&previous);
+                    Ok((
+                        out,
+                        Some(self.made(previous, Arc::clone(current), true, Duration::ZERO, Duration::ZERO)),
+                    ))
+                })
+                .unwrap_or_else(|| Err(Refused::Store(Error::<DeckDoc>::NotHeld)))
+                .map_err(Refused::into_tool)?,
+            None => {
+                let done = self.store.run(self.caller, &commit).map_err(Refused::into_tool)?;
+                let made = done.previous.filter(|_| done.changed).map(|previous| {
+                    let timing = done.timing;
+                    self.made(previous, done.version, false, timing.held, timing.waited)
+                });
+                (done.out, made)
+            }
+        };
+        let changed = made.is_some();
+        if let Some(made) = made {
+            *self.made.lock().unwrap_or_else(PoisonError::into_inner) = Some(Box::new(made));
+        }
+        Ok(Edited { out, changed })
+    }
+}
+
+impl CallEditor<'_> {
+    /// The call's versions with the edit that went from `previous` to `version` added.
+    fn made(
+        &self,
+        previous: Snapshot<DeckDoc>,
+        version: Snapshot<DeckDoc>,
+        batch: bool,
+        held: Duration,
+        waited: Duration,
+    ) -> Made {
+        let so_far = self
+            .made
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .as_ref()
+            .and_then(|m| m.downcast_ref::<Made>())
+            .cloned();
+        match so_far {
+            Some(m) => Made {
+                last: version,
+                held: m.held + held,
+                waited: m.waited + waited,
+                ..m
+            },
+            None => Made {
+                before: previous,
+                first: Arc::clone(&version),
+                last: version,
+                batch,
+                held,
+                waited,
+            },
+        }
+    }
+}
+
+/// A tool's edit as the deck's store runs it.
+struct Commit<'e> {
+    edit: &'e dyn DeckEdit,
+    models: &'e Arc<PartModels>,
+}
+
+/// Why a commit refused.
+enum Refused {
+    /// The edit's own refusal.
+    Tool(ToolError),
+    /// The store's.
+    Store(Error<DeckDoc>),
+}
+
+impl From<Error<DeckDoc>> for Refused {
+    fn from(error: Error<DeckDoc>) -> Self {
+        Refused::Store(error)
+    }
+}
+
+impl Refused {
+    fn into_tool(self) -> ToolError {
+        match self {
+            Refused::Tool(error) => error,
+            Refused::Store(error) => store_error::<DeckDoc>(error, Meanwhile::Edit).to_tool_error(),
+        }
+    }
+}
+
+impl Command<DeckDoc> for Commit<'_> {
+    type Out = Value;
+    type Error = Refused;
+
+    fn validate(&self, _doc: &DeckDoc) -> Result<(), Refused> {
+        Ok(())
+    }
+
+    fn prepare(&self, tx: &mut Txn<'_, DeckDoc>) -> Result<Value, Refused> {
+        let doc = tx.doc();
+        let deck = Deck::read_with(doc.package().clone(), Arc::clone(self.models))
+            .map_err(|e| Refused::Tool(ToolError::internal(e.to_string(), WHERE)))?;
+        let mut working = Working::new(deck, doc.seen().clone());
+        let out = self.edit.prepare(&mut working).map_err(Refused::Tool)?;
+        let writes = working.into_writes();
+        for part in writes.reads.parts {
+            tx.read(DeckKey::Part(part));
+        }
+        for key in writes.reads.seen {
+            tx.read(DeckKey::Seen(key));
+        }
+        if writes.reads.slide_ids {
+            tx.read(DeckKey::SlideIds);
+        }
+        for (part, tree) in writes.parts {
+            tx.write(DeckChange::Part(PartChange::Put {
+                part,
+                content: PartContent::Tree(tree),
+            }))?;
+        }
+        if !writes.drawn.is_empty() {
+            tx.write(DeckChange::Seen(writes.drawn))?;
+        }
+        Ok(out)
+    }
+}
+
+#[cfg(test)]
+mod tests;

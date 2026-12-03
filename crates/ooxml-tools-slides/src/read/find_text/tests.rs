@@ -29,6 +29,7 @@ fn find(arguments: Value) -> Value {
         language: "en-US",
         limits: &limits,
         date: "2026-01-05T09:00:00Z",
+        editor: None,
     };
     let (args, _) = FindText::accept(arguments, Some("pptx")).unwrap();
     match find_text(&args, &call, &Never) {

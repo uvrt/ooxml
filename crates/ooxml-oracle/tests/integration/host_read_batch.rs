@@ -1,7 +1,8 @@
 //! `read_batch` through the host, its one implementation, on a document and on a deck: each op
 //! answered as the same call alone, naming the document and the version it read; a nested
 //! `read_batch`, `undo` and a changing op refused, the changing one pointing at `batch` and
-//! changing nothing. The deck is the frozen pptx-agent streams' own (test_tools_roles'
+//! changing nothing; and on a deck, every op reads the version the batch's first op read
+//! while a writer commits beside it (the batch's own pin). The deck is the frozen pptx-agent streams' own (test_tools_roles'
 //! read_batch cases), and its outlines are the answers pptx-agent 0.1.27 gave there.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
@@ -9,11 +10,14 @@
 use ooxml_base::context::{FaceData, FaceRequest, Timestamp};
 use ooxml_base::{BaseError, CacheBudget, Cancel, Clock, Context, FontSource, Limits, Locale, PartStore};
 use ooxml_host::{CallAs, Host, HostSession, HostSettings, HostTools};
-use ooxml_session::{DocId, DocKind, Format, SessionConfig};
-use ooxml_session_slides::SlidesFormat;
+use ooxml_session::{Caller, DocId, DocKind, Format, SessionConfig};
+use ooxml_session_slides::{SlidesDoc, SlidesFormat};
+use ooxml_tools_slides::{DeckEdit, Working};
+use ooxml_xml::{Children, Element, Node};
 use serde_json::{json, Value};
 use std::path::Path;
-use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 struct NoFonts;
@@ -183,4 +187,138 @@ fn a_deck_read_batch_answers_each_read_as_alone() {
         json!("<!-- s:257 layout: Title and Content -->\n# Detail <!-- 257.2 -->\n\n<!-- 257.3 ph: obj 1 empty -->\n")
     );
     assert_eq!(s.session().snapshot(&d).unwrap().number(), 0, "a read changes nothing");
+}
+
+/// A clock that runs its action once, when it is asked the date for the `at`-th time: each
+/// call through the session asks it once, as it starts (`Session::date`), so a read_batch's
+/// ops ask it in order.
+#[derive(Default)]
+struct Hooked {
+    asked: AtomicUsize,
+    at: AtomicUsize,
+    action: Mutex<Option<Box<dyn FnOnce() + Send>>>,
+}
+
+impl Hooked {
+    /// Run `action` when asked the date `after` more times.
+    fn arm(&self, after: usize, action: Box<dyn FnOnce() + Send>) {
+        *self.action.lock().unwrap() = Some(action);
+        self.at
+            .store(self.asked.load(Ordering::SeqCst) + after, Ordering::SeqCst);
+    }
+}
+
+impl Clock for Hooked {
+    fn now(&self) -> Timestamp {
+        let asked = self.asked.fetch_add(1, Ordering::SeqCst) + 1;
+        if asked == self.at.load(Ordering::SeqCst) {
+            let action = self.action.lock().unwrap().take();
+            if let Some(action) = action {
+                action();
+            }
+        }
+        Timestamp::default()
+    }
+    fn monotonic(&self) -> Duration {
+        Duration::ZERO
+    }
+}
+
+/// The writer's edit: the title of slide 256 ("Plan", shape 2) says `to`, the shape stamped
+/// on this, its first mutation.
+struct Retitle(&'static str);
+
+impl DeckEdit for Retitle {
+    fn prepare(&self, working: &mut Working) -> Result<Value, ooxml_tools::ToolError> {
+        const SLIDE: &str = "ppt/slides/slide1.xml";
+        working.mutating(SLIDE, "2")?;
+        let tree = working.tree(SLIDE)?;
+        let root = retitled(tree.root(), self.0).expect("the deck's title");
+        working.put(SLIDE, tree.with_root(Arc::new(root)));
+        Ok(Value::Null)
+    }
+}
+
+/// `element` with its first `a:t` reading "Plan" saying `to`.
+fn retitled(element: &Element, to: &str) -> Option<Element> {
+    if element.name().local() == "t" && element.text_content() == "Plan" {
+        return Some(element.with_children(Children::from_vec(vec![Node::Text(Arc::from(to))])));
+    }
+    for (at, node) in element.children().iter().enumerate() {
+        if let Some(new) = node.as_element().and_then(|e| retitled(e, to)) {
+            let children = element
+                .children()
+                .splice(at..at + 1, vec![Node::Element(Arc::new(new))])?;
+            return Some(element.with_children(children));
+        }
+    }
+    None
+}
+
+#[test]
+fn a_deck_read_batch_reads_the_version_its_first_op_read_while_a_writer_commits() {
+    let clock = Arc::new(Hooked::default());
+    let host = Arc::new(Host::new(
+        vec![Arc::new(SlidesFormat::default()) as Arc<dyn Format>],
+        HostSettings::default(),
+        Arc::new(HostTools),
+    ));
+    let context = Context {
+        fonts: Arc::new(NoFonts),
+        parts: Arc::new(NoParts),
+        clock: Arc::clone(&clock) as Arc<dyn Clock>,
+        budget: Arc::new(Unlimited),
+        cancel: Arc::new(Never),
+        limits: Limits::default(),
+        locale: Locale::default(),
+    };
+    let s = host.session(SessionConfig::default(), context);
+    let d = s.open(Arc::from(ROLES_DECK), DocKind::Pptx, "deck.pptx").unwrap();
+    let doc = d.to_string();
+    let outline = json!({"doc": doc, "detail": "outline", "slides": [1]});
+    let before = call(&s, "ppt_read_slides", outline.clone());
+    assert_eq!(
+        before["data"],
+        json!("<!-- s:256 layout: Title Only -->\n# Plan <!-- 256.2 -->\n")
+    );
+    // a writer commits beside the batch as its second op starts: after its first op read
+    let deck = s.session().format_doc(&d).unwrap();
+    let fired = Arc::new(AtomicUsize::new(0));
+    let (writer, done) = (Arc::clone(&deck), Arc::clone(&fired));
+    clock.arm(
+        2,
+        Box::new(move || {
+            let slides = writer.as_any().downcast_ref::<SlidesDoc>().unwrap();
+            let edited = slides.edit(&Caller::named("writer"), &Retitle("Moved")).unwrap();
+            assert!(edited.changed);
+            done.store(1, Ordering::SeqCst);
+        }),
+    );
+    let reads = vec![
+        ("ppt_read_slides", outline.clone()),
+        ("ppt_read_slides", outline.clone()),
+        ("describe", json!({"doc": doc})),
+        ("ppt_read_slides", outline.clone()),
+    ];
+    let reply = call(&s, "read_batch", batch_of(&reads));
+    assert_eq!(fired.load(Ordering::SeqCst), 1, "the writer committed during the batch");
+    assert_eq!(reply["ok"], json!(true), "{reply}");
+    let ops = reply["data"]["ops"].as_array().unwrap();
+    for (at, op) in ops.iter().enumerate() {
+        assert_eq!(
+            (&op["doc"], &op["version"]),
+            (&json!(doc), &json!(0)),
+            "ops[{at}]: {op}"
+        );
+    }
+    for at in [0, 1, 3] {
+        assert_eq!(ops[at]["data"], before["data"], "ops[{at}] read version 0");
+    }
+    // the writer's version is the head: a read after the batch reads it
+    assert_eq!(s.session().snapshot(&d).unwrap().number(), 1);
+    let after = call(&s, "ppt_read_slides", outline);
+    assert_eq!(
+        after["data"],
+        json!("<!-- s:256 layout: Title Only -->\n# Moved <!-- 256.2 -->\n")
+    );
 }

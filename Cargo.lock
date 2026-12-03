@@ -593,6 +593,7 @@ dependencies = [
  "ooxml-text",
  "ooxml-tools",
  "ooxml-tools-sheets",
+ "ooxml-tools-slides",
  "ooxml-tools-word",
  "ooxml-word-edit",
  "ooxml-word-layout",

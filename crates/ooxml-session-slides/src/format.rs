@@ -1,29 +1,32 @@
 //! Owns: [`SlidesFormat`] (the deck kind: its tools, hints and host facts; detection, opening
 //! and the refusal of a new deck until its port) and [`SlidesDoc`] (one open deck: its
 //! versions in the shared store as [`DeckDoc`]s, packages with their seen-id ledger, its lossless save, `open_document`'s summary,
-//! and its tool calls run on the deck at the version each reads).
+//! and its tool calls run on the deck at the version each reads, a changing call's edits
+//! committed through the store by its editor, `crate::editor`, and the versions they made
+//! finished as the session reads them).
 //!
 //! Must not: change a deck but through the store, or keep state a refused call left: a
 //! refused call changes nothing.
 
 use crate::call::SlidesCall;
+use crate::editor::{CallEditor, Made};
 use crate::model::DeckDoc;
 use ooxml_base::pyfmt::round2;
 use ooxml_opc::Package;
 use ooxml_session::assets::AssetSearch;
 use ooxml_session::problems::Problem;
 use ooxml_session::{
-    AnyVersion, DocKind, Finished, Format, FormatDoc, FormatRun, NewDocument, OpenEnv, Registry, SessionError,
-    StoreClock, Stored, StoredDoc,
+    AnyVersion, DocKind, Finished, Format, FormatDoc, FormatRun, LockSpent, NewDocument, OpenEnv, Registry,
+    SessionError, StoreClock, Stored, StoredDoc,
 };
 use ooxml_slides::{is_deck, Deck, PartModels, EMU_PER_POINT};
-use ooxml_store::Store;
+use ooxml_store::{Caller, Store};
 use ooxml_tools::roles::HostFacts;
 use ooxml_tools::{CallEnv, OpEffects, Tool, ToolError, ToolResult, WayOut};
-use ooxml_tools_slides::{FIND_ASSET, SERVED};
+use ooxml_tools_slides::{DeckEdit, DeckEditor, Edited, FIND_ASSET, SERVED};
 use serde_json::{Map, Value};
 use std::any::Any;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 
 /// Where a deck's internal errors say they came from.
 const WHERE: &str = "session-slides";
@@ -119,6 +122,32 @@ pub struct SlidesDoc {
 }
 
 impl SlidesDoc {
+    /// Run `edit` on the head as `caller`, outside any tool call (the application's own
+    /// change, or another writer beside the tools): one step of no tool's, the ids it drew
+    /// kept by the ledger.
+    ///
+    /// # Errors
+    /// The edit's refusal, nothing changed; the store's, as a tool's error.
+    pub fn edit(&self, caller: &Caller, edit: &dyn DeckEdit) -> Result<Edited, ToolError> {
+        let made = Mutex::new(None);
+        let editor = CallEditor {
+            store: self.stored.store(),
+            models: &self.models,
+            caller,
+            txn: None,
+            made: &made,
+        };
+        let edited = editor.run(edit)?;
+        let last = made
+            .into_inner()
+            .unwrap_or_else(PoisonError::into_inner)
+            .and_then(|m| m.downcast::<Made>().ok());
+        if let Some(made) = last {
+            self.stored.stepped(made.last.seq().0, made.last.number(), None);
+        }
+        Ok(edited)
+    }
+
     /// `at` read as a deck.
     fn deck(&self, at: &AnyVersion) -> Result<Deck, SessionError> {
         Deck::read_with(at.package().clone(), Arc::clone(&self.models)).map_err(SessionError::format)
@@ -156,8 +185,16 @@ impl FormatDoc for SlidesDoc {
             Ok(deck) => deck,
             Err(error) => return ToolResult::failed(ToolError::internal(error.to_string(), WHERE)),
         };
+        let editor = CallEditor {
+            store: self.stored.store(),
+            models: &self.models,
+            caller: &run.context.caller,
+            txn: run.txn,
+            made: run.made,
+        };
         let call = SlidesCall {
             deck: &deck,
+            editor: &editor,
             name: run.named,
             cancel: run.cancel,
             baseline: &self.baseline,
@@ -176,8 +213,19 @@ impl FormatDoc for SlidesDoc {
         result
     }
 
-    fn finish(&self, _made: Box<dyn Any + Send>, _run: &FormatRun<'_>) -> Option<Finished> {
-        None
+    fn finish(&self, made: Box<dyn Any + Send>, _run: &FormatRun<'_>) -> Option<Finished> {
+        let made = *made.downcast::<Made>().ok()?;
+        Some(Finished {
+            first: made.first.seq().0,
+            before: Stored::<DeckDoc>::any(made.before),
+            last: Stored::<DeckDoc>::any(made.last),
+            batch: made.batch,
+            format: None,
+            lock: LockSpent {
+                held: made.held,
+                waited: made.waited,
+            },
+        })
     }
 
     fn baseline(&self) -> Vec<Problem> {

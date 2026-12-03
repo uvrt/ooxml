@@ -15,10 +15,11 @@
 //! Also owns a deck's identity as pptx-agent 0.1 gives it (main's ruling 2026-12-02): its
 //! shapes' addresses ([`ids`]: `<sldId>.<local>`, `L<n>.<local>`, `M<n>.<local>`), its
 //! layouts and masters by key ([`Template`]), and the ids it has seen since it was opened
-//! ([`SeenIds`]), from which new shape and slide ids are drawn.
+//! ([`SeenIds`]), from which new shape and slide ids are drawn; and the stamp that freezes a
+//! shape's local id on its first mutation ([`stamp`]), which only a deck edit writes.
 //!
 //! Must not: resolve inheritance (`ooxml-slides-layout`), lay out or draw (the render
-//! track), edit, or stamp ids: reading a deck leaves it byte for byte as it was.
+//! track) or edit; a read never stamps: reading a deck leaves it byte for byte as it was.
 #![forbid(unsafe_code)]
 
 mod deck;
@@ -27,6 +28,7 @@ pub mod ids;
 mod ledger;
 pub mod model;
 mod models;
+pub mod stamp;
 mod templates;
 pub mod validate;
 

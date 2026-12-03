@@ -5,7 +5,8 @@
 //! and redo), saved losslessly, summarised as pptx-agent's `open_document` summarised them --
 //! and one open deck as the session holds it ([`SlidesDoc`], its versions [`DeckDoc`]s: the
 //! package and the ids seen since it was opened), whose tool calls run their
-//! handlers on the deck at the version the call reads ([`SlidesCall`]); and the definitions
+//! handlers on the deck at the version the call reads ([`SlidesCall`]), their edits committed
+//! through the store (or a host's batch's transaction) as [`DeckChange`]s; and the definitions
 //! a session of decks serves ([`exports`]).
 //!
 //! Must not: hold a session's table of documents or dispatch a call (`ooxml-session` does),
@@ -13,6 +14,7 @@
 #![forbid(unsafe_code)]
 
 mod call;
+mod editor;
 mod format;
 mod model;
 

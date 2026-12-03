@@ -28,6 +28,7 @@ fn read(arguments: Value) -> Value {
         language: "en-US",
         limits: &limits,
         date: "2026-01-05T09:00:00Z",
+        editor: None,
     };
     let (args, _) = ReadSlides::accept(arguments, Some("pptx")).unwrap();
     match read_slides(&args, &call, &Never) {
