@@ -90,11 +90,17 @@ pub(super) fn boxes(
             _ => None,
         };
         let is_shape = item.kind == ItemKind::Shape;
-        let text = if is_shape { shape.text().trim().to_owned() } else { String::new() };
+        let text = if is_shape {
+            shape.text().trim().to_owned()
+        } else {
+            String::new()
+        };
         let mut filled = false;
         let mut fill = None;
         if is_shape {
-            let paint = look.and_then(|l| l.fill.as_ref()).filter(|p| !matches!(p.fill, Resolved::None));
+            let paint = look
+                .and_then(|l| l.fill.as_ref())
+                .filter(|p| !matches!(p.fill, Resolved::None));
             filled = paint.is_some();
             fill = paint.map(|p| match fill_colours(element, context).as_slice() {
                 [(true, colour)] => colour.text.clone(),

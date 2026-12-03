@@ -13,18 +13,18 @@
 use crate::minimum::{TextMinimums, TEXT_KINDS};
 use crate::read::sheet::Sheet;
 use ooxml_base::pyfmt::g;
-use ooxml_slides_layout::layout_facts::{layout_facts, LayoutFact};
-use ooxml_slides_layout::measured_items;
-use text_facts::{size_overrides, size_overrides_json, text_below, Names, SizeOverride, SmallText};
 use ooxml_base::pyfmt::round2;
 use ooxml_slides::{Deck, SlideEntry, EMU_PER_POINT};
 use ooxml_slides_layout::checks::{empty_placeholders, slide_report, Autofit, FitFacts, Problem, SlideReport};
 use ooxml_slides_layout::faces::deck_measure;
 use ooxml_slides_layout::fields::Clock;
+use ooxml_slides_layout::layout_facts::{layout_facts, LayoutFact};
+use ooxml_slides_layout::measured_items;
 use ooxml_slides_layout::{resolve_slide, Fitting, SheetContext};
 use ooxml_tools::problems::Validation;
 use serde_json::{Map, Value};
 use std::collections::HashMap;
+use text_facts::{size_overrides, size_overrides_json, text_below, Names, SizeOverride, SmallText};
 
 const ALLOWANCE_NOTE: &str =
     "fits while needed > available: up to 'allowance' pt is the empty bottom of the last line, which draws no ink";
@@ -261,14 +261,23 @@ pub fn deck_checks(
     facts.into(&mut out);
     let mut listed = Vec::new();
     let mut order: Vec<u32> = Vec::new();
-    for id in touched.iter().filter(|a| a.split('/').next().is_some_and(|h| h.contains('.'))).filter_map(|a| slide_id_of(a)) {
+    for id in touched
+        .iter()
+        .filter(|a| a.split('/').next().is_some_and(|h| h.contains('.')))
+        .filter_map(|a| slide_id_of(a))
+    {
         if !order.contains(&id) {
             order.push(id);
         }
     }
     for id in order {
         if let Some((_, found)) = layout.iter().find(|(s, _)| *s == id) {
-            listed.extend(found.iter().take(LAYOUT_LIMIT - listed.len().min(LAYOUT_LIMIT)).map(layout::fact_json));
+            listed.extend(
+                found
+                    .iter()
+                    .take(LAYOUT_LIMIT - listed.len().min(LAYOUT_LIMIT))
+                    .map(layout::fact_json),
+            );
         }
         if listed.len() >= LAYOUT_LIMIT {
             break;

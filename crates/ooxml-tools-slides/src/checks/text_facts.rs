@@ -65,8 +65,14 @@ impl<'d> Names<'d> {
     /// its placeholder at `index` among its shapes.
     fn sheet(&self, layer: Layer, index: Option<usize>) -> Option<(String, Option<String>)> {
         let (sheet, kind) = match layer {
-            Layer::Layout => (self.deck.layout(self.entry.layout.as_deref()?).ok()??.sheet.clone(), "layout"),
-            _ => (self.deck.master(self.entry.master.as_deref()?).ok()??.sheet.clone(), "master"),
+            Layer::Layout => (
+                self.deck.layout(self.entry.layout.as_deref()?).ok()??.sheet.clone(),
+                "layout",
+            ),
+            _ => (
+                self.deck.master(self.entry.master.as_deref()?).ok()??.sheet.clone(),
+                "master",
+            ),
         };
         let named = match sheet.name.as_deref().filter(|n| !n.is_empty()) {
             Some(name) => format!("{kind} {}", repr_str(name)),
@@ -100,7 +106,11 @@ impl<'d> Names<'d> {
                 None => format!("the master's {}{suffix}", style.name()),
             },
             Layer::Layout | Layer::Master => {
-                let index = if layer == Layer::Layout { chain.layout } else { chain.master };
+                let index = if layer == Layer::Layout {
+                    chain.layout
+                } else {
+                    chain.master
+                };
                 let (named, kind) = self
                     .sheet(layer, index)
                     .unwrap_or_else(|| (format!("the {}'s", layer.name()), None));
@@ -216,7 +226,11 @@ pub(super) fn size_overrides(slide: &ResolvedSlide, ids: &HashMap<Vec<usize>, St
         }
         let mut entries: Vec<((i64, u64), Vec<f64>)> = found.into_iter().collect();
         // sorted as Python sorts (level, layout): the layout by value, not by bits
-        entries.sort_by(|a, b| a.0 .0.cmp(&b.0 .0).then(f64::from_bits(a.0 .1).total_cmp(&f64::from_bits(b.0 .1))));
+        entries.sort_by(|a, b| {
+            a.0 .0
+                .cmp(&b.0 .0)
+                .then(f64::from_bits(a.0 .1).total_cmp(&f64::from_bits(b.0 .1)))
+        });
         for ((level, layout), mut set) in entries {
             set.sort_by(|a, b| b.total_cmp(a));
             out.push(SizeOverride {
