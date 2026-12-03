@@ -110,7 +110,10 @@ fn read_in(workbook: &Workbook, regions: &Regions, address: &str, cache: &Source
     let table = match parse_address(address) {
         Ok(Address::Table(table)) => table,
         Ok(_) => return json!({"error": "AddressError", "message": "not a t: address"}),
-        Err(e) => return json!({"error": "AddressError", "message": e.to_string()}),
+        Err(e) => {
+            return json!({"error": "AddressError", "message": e.to_string(),
+                          "valid_options": e.valid_options.iter().take(50).collect::<Vec<_>>()})
+        }
     };
     match read_cached(workbook, regions, &table, &ReadSettings::default(), None, cache) {
         Ok(found) => rows(&found),
@@ -180,7 +183,12 @@ pub fn run(args: &[String]) -> Result<(), String> {
         }
         return Ok(());
     }
-    let reference = args.first().ok_or("xlsx-sources REF.jsonl")?;
+    replay(args.first().ok_or("xlsx-sources REF.jsonl")?)
+}
+
+/// Each read of the dump `reference` read here, one JSON line each: among the workbook's own
+/// tables, or those its line's declarations declare.
+fn replay(reference: &str) -> Result<(), String> {
     let text = std::fs::read_to_string(reference).map_err(|e| format!("{reference}: {e}"))?;
     let mut current: Option<(String, Result<Workbook, String>)> = None;
     // The declarations last declared, the regions they gave and their cells read.

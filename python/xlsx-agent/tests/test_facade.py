@@ -152,7 +152,7 @@ def test_a_workbook_with_declared_tables_opens_and_a_policy_or_redaction_waits()
     # (declared tables are declared at open, e2a-1a, their columns cleaned, e2a-1b)
     for tables in ([{"name": "stock", "sheets": "Stock"}],
                    [{"name": "stock", "sheets": "Stock",
-                     "fields": [{"column": "B", "clean": {"collapse_space": True}}]}]):
+                     "fields": [{"column": "A", "clean": {"collapse_space": True}}]}]):
         with Toolbox(TOOLS, formats=[format(tables=tables)], groups=GROUPS, workers=0) as box:
             session = box.session()
             blob = session.add_blob(path.read_bytes(), path.name)

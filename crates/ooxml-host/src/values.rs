@@ -726,8 +726,14 @@ mod tests {
     #[test]
     fn a_sources_warnings_follow_the_tools_own_each_once() {
         let mut values = CallValues::default();
-        values.sources.rows.push(rows("t:a", &["CleanedWarning: t:a: 2 values were cleaned"]));
-        values.sources.rows.push(rows("t:b", &["CleanedWarning: t:a: 2 values were cleaned", "b"]));
+        values
+            .sources
+            .rows
+            .push(rows("t:a", &["CleanedWarning: t:a: 2 values were cleaned"]));
+        values
+            .sources
+            .rows
+            .push(rows("t:b", &["CleanedWarning: t:a: 2 values were cleaned", "b"]));
         let mut result: ToolResult<Value> = ToolResult::done(Done::new("done"));
         result.warnings.push("the tool's own".into());
         report_source_warnings(&mut result, &values);

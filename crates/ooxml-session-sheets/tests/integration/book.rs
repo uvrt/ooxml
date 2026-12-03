@@ -228,7 +228,16 @@ fn a_sessions_own_declarations_and_policy_stand_in_for_the_formats() {
         tables: Some(declarations(&json!({"name": "sales", "sheets": "Sales"})).unwrap()),
         policies: Vec::new(),
     };
-    assert_eq!(open(declared), None);
+    assert_eq!(open(declared.clone()), None);
+    // a declared table is a value source, after the Excel tables the workbook shows
+    let s = session();
+    s.format_settings().set(DocKind::Xlsx, Arc::new(declared));
+    let d = s
+        .open(Arc::from(frozen.bytes.as_slice()), DocKind::Xlsx, &frozen.name)
+        .unwrap();
+    let at = s.snapshot(&d).unwrap();
+    let sources = s.format_doc(&d).unwrap().value_sources(at.any()).unwrap();
+    assert_eq!(sources.last().map(String::as_str), Some("t:sales"), "{sources:?}");
     let redacted = SessionConfig {
         tables: Some(declarations(&json!([{"redact": ["Acme"], "with": "[redacted]"}])).unwrap()),
         policies: Vec::new(),
