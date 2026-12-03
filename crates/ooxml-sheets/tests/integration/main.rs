@@ -6,6 +6,7 @@
 mod address;
 mod addresses;
 mod regions;
+mod scan_resume;
 mod source;
 mod workbook;
 mod write;
