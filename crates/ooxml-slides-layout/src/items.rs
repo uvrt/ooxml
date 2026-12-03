@@ -18,11 +18,11 @@ use crate::resolve::geometry::{Placement, Point};
 use crate::resolve::{Element, Kind, Layer, ResolvedSlide, SheetContext};
 use ooxml_drawingml::layout::metrics::{default_line_ratio, line_height_px, paragraph_natural_height};
 use ooxml_drawingml::layout::{Anchor, Column, LineContent};
-use ooxml_text::DrawingMeasure;
 use ooxml_drawingml::resolve::Resolved;
 use ooxml_drawingml::text::TextBody;
 use ooxml_drawingml::tree::Node;
 use ooxml_drawingml::units::px_to_emu;
+use ooxml_text::DrawingMeasure;
 
 /// A rectangle on the slide, EMU: left, top, right, bottom.
 pub type Rect = (f64, f64, f64, f64);

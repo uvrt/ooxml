@@ -183,7 +183,10 @@ impl<'d> Touched<'d> {
             };
             for rel in rels.iter() {
                 if let (false, Some(target)) = (rel.external, &rel.target_part) {
-                    sources.entry(target.clone()).or_default().push((owner.clone(), rel.clone()));
+                    sources
+                        .entry(target.clone())
+                        .or_default()
+                        .push((owner.clone(), rel.clone()));
                 }
             }
         }
@@ -227,7 +230,10 @@ impl<'d> Touched<'d> {
     fn key_of(&self, at: &At) -> String {
         match at {
             At::Slide(id) => id.to_string(),
-            At::Sheet(part) => self.templates.get(part).map_or_else(|| part.clone(), |(k, _)| k.clone()),
+            At::Sheet(part) => self
+                .templates
+                .get(part)
+                .map_or_else(|| part.clone(), |(k, _)| k.clone()),
         }
     }
 
@@ -330,7 +336,9 @@ impl<'d> Touched<'d> {
         }
         for (parent, order) in &new.order {
             let kept = |s: &Shapes, other: &Shapes, local: &String| {
-                other.own.iter().any(|(l, _)| l == local) && other.parent.get(local) == Some(parent) && s.parent.contains_key(local)
+                other.own.iter().any(|(l, _)| l == local)
+                    && other.parent.get(local) == Some(parent)
+                    && s.parent.contains_key(local)
             };
             let was: Vec<String> = old
                 .order
@@ -509,9 +517,12 @@ impl<'d> Touched<'d> {
         self.after_slides
             .iter()
             .filter(|(_, part)| {
-                self.after.package().read(part).ok().flatten().is_some_and(|bytes| {
-                    bytes.windows(7).any(|w| w == b"<a:tbl>" || w == b"<a:tbl ")
-                })
+                self.after
+                    .package()
+                    .read(part)
+                    .ok()
+                    .flatten()
+                    .is_some_and(|bytes| bytes.windows(7).any(|w| w == b"<a:tbl>" || w == b"<a:tbl "))
             })
             .map(|(id, _)| format!("s:{id}"))
             .collect()
@@ -526,7 +537,9 @@ impl<'d> Touched<'d> {
             for e in root.child_elements() {
                 let mut text = String::new();
                 canon(e, &mut text);
-                out.entry(local(e).to_owned()).or_insert_with(String::new).push_str(&text);
+                out.entry(local(e).to_owned())
+                    .or_insert_with(String::new)
+                    .push_str(&text);
             }
             Some(out)
         };
@@ -547,8 +560,16 @@ impl<'d> Touched<'d> {
                 "notesSz" => Some("notes_size"),
                 "defaultTextStyle" => Some("text_styles"),
                 "extLst" => {
-                    let both = format!("{}{}", old.get(name).map_or("", String::as_str), new.get(name).map_or("", String::as_str));
-                    Some(if both.contains("sectionLst") { "sections" } else { "presentation" })
+                    let both = format!(
+                        "{}{}",
+                        old.get(name).map_or("", String::as_str),
+                        new.get(name).map_or("", String::as_str)
+                    );
+                    Some(if both.contains("sectionLst") {
+                        "sections"
+                    } else {
+                        "presentation"
+                    })
                 }
                 _ => Some("presentation"),
             };
@@ -610,7 +631,11 @@ impl<'d> Touched<'d> {
             }
         }
         for key in self.themes.clone() {
-            let master = self.templates.iter().find(|(_, (k, m))| *m && *k == key).map(|(p, _)| p.clone());
+            let master = self
+                .templates
+                .iter()
+                .find(|(_, (k, m))| *m && *k == key)
+                .map(|(p, _)| p.clone());
             out.push(Entry::Theme {
                 key,
                 affects: master.map(|p| self.on(&p)).unwrap_or_default(),
@@ -860,7 +885,11 @@ fn owner_of_rels(part: &str) -> Option<String> {
     let (dir, file) = name.rsplit_once('/').map_or(("", name), |(d, f)| (d, f));
     let dir = dir.strip_suffix("_rels")?;
     let dir = dir.strip_suffix('/').unwrap_or(dir);
-    Some(if dir.is_empty() { file.to_owned() } else { format!("{dir}/{file}") })
+    Some(if dir.is_empty() {
+        file.to_owned()
+    } else {
+        format!("{dir}/{file}")
+    })
 }
 
 /// `notesMaster` for `ppt/notesMasters/notesMaster1.xml`: a part's kind by name.

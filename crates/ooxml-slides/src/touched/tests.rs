@@ -26,7 +26,12 @@ fn changed(package: &Package, part: &str, change: impl FnOnce(&Element) -> Eleme
 fn renamed(root: &Element, local: &str) -> Element {
     with_shape(root, local, |shape| {
         let mut nodes = shape.children().to_vec();
-        let added = Element::new(Arc::new(ooxml_xml::QName::new(None, "x", None)), Vec::new(), Vec::new(), Vec::new());
+        let added = Element::new(
+            Arc::new(ooxml_xml::QName::new(None, "x", None)),
+            Vec::new(),
+            Vec::new(),
+            Vec::new(),
+        );
         nodes.push(Node::Element(Arc::new(added)));
         Some(shape.with_children(ooxml_xml::Children::from_vec(nodes)))
     })
@@ -42,7 +47,15 @@ fn a_shape_changed_on_a_slide_names_the_slide_and_the_shape() {
     let after = changed(&package(), SLIDE, |root| renamed(root, "2"));
     let found = touched_by(&after);
     assert_eq!(found.len(), 1, "{found:?}");
-    let Entry::Sheet { kind, address, shapes, whole, affects, .. } = &found[0] else {
+    let Entry::Sheet {
+        kind,
+        address,
+        shapes,
+        whole,
+        affects,
+        ..
+    } = &found[0]
+    else {
         panic!("{found:?}");
     };
     assert_eq!((*kind, address.as_str()), (SheetKind::Slide, "s:256"));
@@ -60,7 +73,14 @@ fn a_stamp_alone_changes_no_shape() {
 fn a_layout_changed_affects_the_slides_built_on_it() {
     let after = changed(&package(), LAYOUT, |root| renamed(root, "2"));
     let found = touched_by(&after);
-    let Entry::Sheet { kind, address, shapes, affects, .. } = &found[0] else {
+    let Entry::Sheet {
+        kind,
+        address,
+        shapes,
+        affects,
+        ..
+    } = &found[0]
+    else {
         panic!("{found:?}");
     };
     assert_eq!((*kind, address.as_str()), (SheetKind::Layout, "L1"));
@@ -78,7 +98,10 @@ fn the_fewest_shapes_explain_a_new_order() {
 
 #[test]
 fn a_relationships_part_belongs_to_its_part() {
-    assert_eq!(owner_of_rels("ppt/slides/_rels/slide1.xml.rels").as_deref(), Some("ppt/slides/slide1.xml"));
+    assert_eq!(
+        owner_of_rels("ppt/slides/_rels/slide1.xml.rels").as_deref(),
+        Some("ppt/slides/slide1.xml")
+    );
     assert_eq!(owner_of_rels("_rels/.rels").as_deref(), Some(""));
     assert_eq!(owner_of_rels("ppt/slides/slide1.xml"), None);
     assert_eq!(kind_of("ppt/notesMasters/notesMaster1.xml"), "notesMaster");

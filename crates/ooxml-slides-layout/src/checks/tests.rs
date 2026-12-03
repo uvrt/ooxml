@@ -22,7 +22,10 @@ fn report(deck: &Deck, at: usize) -> (SlideReport, Vec<EmptyPlaceholder>) {
     let slide = resolve_slide(deck, entry).unwrap().unwrap();
     let sheet = SheetContext::new(deck, &entry.part).unwrap().unwrap();
     let (w, h) = deck.size();
-    (slide_report(&fitting, &slide, &sheet, (w as f64, h as f64)), empty_placeholders(&sheet))
+    (
+        slide_report(&fitting, &slide, &sheet, (w as f64, h as f64)),
+        empty_placeholders(&sheet),
+    )
 }
 
 #[test]
@@ -104,10 +107,14 @@ fn a_shape_over_a_placeholder_holding_text_and_a_line_through_text_are_reported(
     };
     let found = collisions(&[title, picture, line]);
     assert_eq!(found.len(), 2, "{found:?}");
-    assert!(matches!(&found[0], Problem::Overlap { detail: Overlap::Placeholder, shape, other, .. }
-        if *shape == [1] && *other == [0]));
-    assert!(matches!(&found[1], Problem::Overlap { detail: Overlap::Line, shape, other, amount }
-        if *shape == [2] && *other == [0] && *amount == 100_000));
+    assert!(
+        matches!(&found[0], Problem::Overlap { detail: Overlap::Placeholder, shape, other, .. }
+        if *shape == [1] && *other == [0])
+    );
+    assert!(
+        matches!(&found[1], Problem::Overlap { detail: Overlap::Line, shape, other, amount }
+        if *shape == [2] && *other == [0] && *amount == 100_000)
+    );
 }
 
 #[test]
