@@ -11,7 +11,7 @@
 //! Must not: measure (the caller's measure, through the fitting), name a shape by its id,
 //! or say what a reply carries (the tool layer's).
 
-use crate::fit::{fit_bodies_and_tables, fit_slide_bodies, Fitting, TableFit, TextFit};
+use crate::fit::{fit_bodies_and_tables_with_text, fit_slide_bodies, Fitting, TableFit, TextFit};
 use crate::items::{items_of, tallest_line, Item, ItemKind, Rect};
 use crate::resolve::geometry::length_inside;
 use crate::resolve::{Kind, Layer, ResolvedSlide, SheetContext};
@@ -167,6 +167,9 @@ pub struct SlideReport {
     pub problems: Vec<Problem>,
     /// The fit of each shape holding text, back to front.
     pub fits: Vec<(Vec<usize>, FitFacts)>,
+    /// Its tables whose rows are stored taller than their text with uneven gaps
+    /// ([`row_slack::row_slack`]).
+    pub row_slack: Vec<row_slack::RowSlack>,
 }
 
 /// A placeholder that holds nothing.
@@ -303,7 +306,7 @@ pub fn slide_report(
     sheet: &SheetContext<'_>,
     size: (f64, f64),
 ) -> SlideReport {
-    let (texts, tables) = fit_bodies_and_tables(fitting, slide);
+    let (texts, tables) = fit_bodies_and_tables_with_text(fitting, slide);
     let items = items_of(fitting, slide, sheet, &texts, &tables);
     let mut fits = Vec::new();
     for item in &items {
@@ -338,7 +341,12 @@ pub fn slide_report(
             rows,
         });
     }
-    SlideReport { problems, fits }
+    let row_slack = row_slack::row_slack(&tables, slide);
+    SlideReport {
+        problems,
+        fits,
+        row_slack,
+    }
 }
 
 /// Which of a table's rows pass `bottom` (0.1's `rows_fitting`): its rows as drawn.
@@ -498,6 +506,8 @@ fn walk_empty(nodes: &[Node], at: &mut Vec<usize>, out: &mut Vec<EmptyPlaceholde
         at.pop();
     }
 }
+
+pub mod row_slack;
 
 #[cfg(test)]
 mod tests;

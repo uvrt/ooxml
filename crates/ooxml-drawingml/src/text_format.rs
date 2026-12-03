@@ -8,9 +8,10 @@
 //!   bullet -- none, a character (hung as PowerPoint hangs one, the amount the caller's), or
 //!   a number ([`format_paragraph`]);
 //! - a body's frame (`a:bodyPr`): insets, anchor, wrapping and autofit with its stored font
-//!   scale ([`format_frame`]).
+//!   scale ([`format_frame`]); a table cell's, whose insets and anchor are its `a:tcPr`'s
+//!   margins and anchor ([`format_cell_frame`]).
 //!
-//! Must not: find the body (a slide's shape, a cell, a chart title: the caller's), resolve
+//! Must not: find the body's holder (a slide's shape, a cell, a chart title: the caller's), resolve
 //! what a paragraph inherits (the caller hands a bullet's hanging indent in), or write a colour
 //! or a hyperlink (their parsers and relationships are not here yet).
 
@@ -355,6 +356,50 @@ pub fn shape_body(shape: &mut Owned, create: bool) -> Option<&mut Owned> {
             .with(Owned::named(Some("a"), "lstStyle", Some(crate::text_edit::A)))
     });
     Some(body)
+}
+
+/// `cell`'s (`a:tc`'s) text body; made where it has none and `create` holds, with the
+/// `a:bodyPr`, `a:lstStyle` and empty paragraph a cell's body starts with (0.1's
+/// `TableCell._text_body(True)`).
+pub fn cell_body(cell: &mut Owned, create: bool) -> Option<&mut Owned> {
+    if !create {
+        return cell.child("txBody");
+    }
+    let like = cell.name().clone();
+    let body = cell.child_or_insert("txBody", Some(schema::TABLE_CELL), || {
+        Owned::like(&like, "txBody")
+            .with(Owned::like(&like, "bodyPr"))
+            .with(Owned::like(&like, "lstStyle"))
+            .with(Owned::like(&like, "p"))
+    });
+    Some(body)
+}
+
+/// `cell` (an `a:tc`) given `format`, in 0.1's order: insets as its `a:tcPr` margins, anchor as
+/// its `a:tcPr`'s, then autofit and font scale on its body's `a:bodyPr`. A cell always
+/// wraps: `wrap` is the caller's to refuse, and is not written.
+pub fn format_cell_frame(cell: &mut Owned, format: &FrameFormat) {
+    let like = cell.name().clone();
+    if let Some(insets) = format.insets {
+        let properties = cell.sub(&like, "tcPr", Some(schema::TABLE_CELL));
+        for (name, value) in ["marL", "marT", "marR", "marB"].into_iter().zip(insets) {
+            properties.set_attr(name, &value.to_string());
+        }
+    }
+    if let Some(anchor) = format.anchor {
+        cell.sub(&like, "tcPr", Some(schema::TABLE_CELL))
+            .set_attr("anchor", anchor);
+    }
+    let body_format = FrameFormat {
+        autofit: format.autofit,
+        font_scale: format.font_scale,
+        ..FrameFormat::default()
+    };
+    if !body_format.is_empty() {
+        if let Some(body) = cell_body(cell, true) {
+            format_frame(body, &body_format);
+        }
+    }
 }
 
 /// `body`'s `a:bodyPr`, made where it has none.

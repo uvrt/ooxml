@@ -68,7 +68,36 @@ pub fn row_heights(
     measure: &dyn DrawingMeasure,
     group_scale: (f64, f64),
 ) -> Vec<f64> {
-    let mut heights: Vec<f64> = table.rows.iter().map(|r| r.height).collect();
+    grown(
+        table,
+        table.rows.iter().map(|r| r.height).collect(),
+        rules,
+        measure,
+        group_scale,
+    )
+}
+
+/// Each row's height, EMU, its text needs, the stated height (a minimum) left out: the
+/// height PowerPoint draws a row stored lower at (ooxml-common's `row_text_heights`, the
+/// rows laid out at height 0); a row whose every cell spans rows needs 0.
+pub fn row_text_heights(
+    table: &Table,
+    rules: LayoutRules,
+    measure: &dyn DrawingMeasure,
+    group_scale: (f64, f64),
+) -> Vec<f64> {
+    grown(table, vec![0.0; table.rows.len()], rules, measure, group_scale)
+}
+
+/// `heights`, each row's grown to what its tallest single-row cell's text needs where that
+/// is more.
+fn grown(
+    table: &Table,
+    mut heights: Vec<f64>,
+    rules: LayoutRules,
+    measure: &dyn DrawingMeasure,
+    group_scale: (f64, f64),
+) -> Vec<f64> {
     for (r, row) in table.rows.iter().enumerate() {
         for (c, cell) in row.cells.iter().enumerate() {
             let Some(body) = &cell.text else { continue };

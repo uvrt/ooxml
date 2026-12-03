@@ -291,6 +291,8 @@ pub struct Axis {
     pub title: Option<ChartText>,
     /// Whether a `c:title` is stated at all.
     pub title_stated: bool,
+    /// The title's own `c:txPr`.
+    pub title_text_properties: Option<TextBody>,
     /// `c:txPr`.
     pub text_properties: Option<TextBody>,
     /// `c:spPr`'s outline.

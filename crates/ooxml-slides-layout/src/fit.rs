@@ -17,7 +17,7 @@ use crate::fields::{evaluate, Clock, FieldContext};
 use crate::resolve::{Element, Kind, Layer, ResolvedSlide, ShapeLook, TableLook};
 use crate::text::{ResolvedBody, ResolvedParagraph};
 use ooxml_drawingml::drawable::{self, Paragraph, TextBody, TextRect, TextRun, Transform};
-use ooxml_drawingml::layout::table::row_heights;
+use ooxml_drawingml::layout::table::{row_heights, row_text_heights};
 use ooxml_drawingml::layout::{lay_out, LineContent, TextLayout};
 use ooxml_drawingml::source::{Geometry, GeometrySpec};
 use ooxml_render::element::{folded, group_scale, is_uniform};
@@ -82,6 +82,9 @@ pub struct TableFit {
     /// Each row's height, EMU in the table's own space: `a:tr@h`, or what the row's text needs
     /// where that is more.
     pub row_heights: Vec<f64>,
+    /// Each row's height its text needs, EMU in the table's own space, the stated height left
+    /// out (`row_text_heights`); measured only where asked ([`fit_bodies_and_tables_with_text`]).
+    pub text_heights: Option<Vec<f64>>,
 }
 
 impl TableFit {
@@ -238,6 +241,8 @@ struct Walk<'a, 'f> {
     rules: DrawingRules,
     out: Vec<TextFit>,
     tables: Vec<TableFit>,
+    /// Whether a table's rows' text heights are measured too.
+    text_heights: bool,
 }
 
 impl Walk<'_, '_> {
@@ -285,6 +290,9 @@ impl Walk<'_, '_> {
             layer: element.layer,
             path: element.path.clone(),
             row_heights: row_heights(&table, self.rules.layout(), self.fitting.measure, scale),
+            text_heights: self
+                .text_heights
+                .then(|| row_text_heights(&table, self.rules.layout(), self.fitting.measure, scale)),
         });
     }
 
@@ -330,33 +338,41 @@ impl Walk<'_, '_> {
 /// Every text body `slide` shows, laid out, in drawing order (a body without text is left
 /// out: it has no lines).
 pub fn fit_slide(fitting: &Fitting<'_>, slide: &ResolvedSlide) -> Vec<TextFit> {
-    walk(fitting, slide, false).out
+    walk(fitting, slide, false, false).out
 }
 
 /// Every text body `slide` shows, laid out, in drawing order, a body without text included
 /// (its layout has no columns: only its frame).
 pub fn fit_slide_bodies(fitting: &Fitting<'_>, slide: &ResolvedSlide) -> Vec<TextFit> {
-    walk(fitting, slide, true).out
+    walk(fitting, slide, true, false).out
 }
 
 /// Every table `slide` shows, its rows as drawn, in drawing order.
 pub fn fit_tables(fitting: &Fitting<'_>, slide: &ResolvedSlide) -> Vec<TableFit> {
-    walk(fitting, slide, false).tables
+    walk(fitting, slide, false, false).tables
 }
 
 /// Every text body and every table `slide` shows, from one walk.
 pub fn fit_bodies_and_tables(fitting: &Fitting<'_>, slide: &ResolvedSlide) -> (Vec<TextFit>, Vec<TableFit>) {
-    let walked = walk(fitting, slide, false);
+    let walked = walk(fitting, slide, false, false);
     (walked.out, walked.tables)
 }
 
-fn walk<'a, 'f>(fitting: &'f Fitting<'a>, slide: &ResolvedSlide, empty_too: bool) -> Walk<'a, 'f> {
+/// Every text body and every table `slide` shows, from one walk, each table with the heights
+/// its rows' text needs.
+pub fn fit_bodies_and_tables_with_text(fitting: &Fitting<'_>, slide: &ResolvedSlide) -> (Vec<TextFit>, Vec<TableFit>) {
+    let walked = walk(fitting, slide, false, true);
+    (walked.out, walked.tables)
+}
+
+fn walk<'a, 'f>(fitting: &'f Fitting<'a>, slide: &ResolvedSlide, empty_too: bool, text_heights: bool) -> Walk<'a, 'f> {
     let mut walk = Walk {
         fitting,
         empty_too,
         rules: POWERPOINT,
         out: Vec::new(),
         tables: Vec::new(),
+        text_heights,
     };
     for element in &slide.elements {
         walk.element(element, element.transform, (1.0, 1.0));

@@ -10,21 +10,24 @@
 //! Must not: write DrawingML itself (`text_format` does), check the deck after the edit (the
 //! format's checks) or commit (its editor does).
 
-use super::{resolve, waiting_form, Found};
+use super::cells::{cell_step, columns, grid, missing, table_of, with_cells};
+use super::{resolve, resolve_shape_of, waiting_form, Found};
 use crate::args::{Align, Anchor, Autofit, Bullet, FormatText, FormatTextItem};
 use crate::call::DeckCall;
 use crate::edit::{DeckEdit, Working};
 use ooxml_base::pyfmt::{g, repr_str};
 use ooxml_drawingml::text_format::{
-    clear_list_style_sizes, clear_paragraph_sizes, format_frame, format_paragraph, format_run, paragraph_places,
-    run_places, shape_body, AutofitMode, BulletFormat, FrameFormat, ParagraphFormat, RunFormat,
+    cell_body, clear_list_style_sizes, clear_paragraph_sizes, format_cell_frame, format_frame, format_paragraph,
+    format_run, paragraph_places, run_places, shape_body, AutofitMode, BulletFormat, FrameFormat, ParagraphFormat,
+    RunFormat,
 };
 use ooxml_slides::reshape::{shape_at, with_shape};
 use ooxml_slides::ShapeIndex;
 use ooxml_slides_layout::resolve::{resolve_shape, Kind};
+use ooxml_slides_layout::text::ResolvedBody;
 use ooxml_tools::{Done, Refusal, ToolError, ToolResult, TryCall, WayOut};
 use ooxml_xml::owned::Owned;
-use ooxml_xml::view::{attr, child, local};
+use ooxml_xml::view::{child, local};
 use ooxml_xml::Element;
 use serde_json::{Map, Value};
 use std::sync::Arc;
@@ -62,6 +65,8 @@ struct Item<'a> {
     field: String,
     /// The shape's address, without its steps.
     shape: String,
+    /// The table's cells formatted, where the target names a table (empty: the shape's body).
+    cells: Vec<(usize, usize)>,
     scope: Scope,
     given: &'a FormatTextItem,
 }
@@ -117,43 +122,99 @@ fn again(call: &DeckCall<'_>, index: usize, fix: impl FnOnce(&mut Map<String, Va
 fn item<'a>(call: &DeckCall<'_>, given: &'a FormatTextItem, index: usize) -> Result<Item<'a>, ToolError> {
     let field = format!("items[{index}]");
     let target = given.target.clone();
-    let invalid = |message: String, at: String, way_out: WayOut| {
-        ToolError::refusal(Refusal::InvalidArguments, message, way_out).at(at)
-    };
-    if let Some((head, _)) = table_line(&target) {
-        let found = resolve(call.deck, head, &field)?;
-        if is_table(call, &found) {
-            return Err(waiting("on a table's row or column"));
+    if let Some((head, line)) = table_line(&target) {
+        let found = resolve_shape_of(call.deck, head, &target, &field)?;
+        if let Some(table) = found.element(call.deck).as_deref().and_then(table_of) {
+            let cells = line_cells(table, head, line).map_err(|message| {
+                ToolError::refusal(Refusal::NotFound, message, shapes_there(call, &found)).at(format!("{field}.target"))
+            })?;
+            return checked(call, given, index, &found, head, cells, Scope::Body);
         }
         let message =
             format!("{head} is not a table: /row and /col name a table's row or column; a cell is <table>/cell1,2");
         let shape = head.to_owned();
-        return Err(invalid(
+        return Err(ToolError::refusal(
+            Refusal::InvalidArguments,
             message,
-            format!("{field}.target"),
             again(call, index, |item| {
                 item.insert("target".into(), Value::from(shape));
             }),
-        ));
+        )
+        .at(format!("{field}.target")));
     }
     let (head, steps) = target.split_once('/').map_or((target.as_str(), ""), |(h, s)| (h, s));
     if steps.split('/').next() == Some("notes") && !head.contains('.') {
         return Err(waiting("on notes"));
     }
-    let found = resolve(call.deck, head, &field)?;
+    let found = resolve_shape_of(call.deck, head, &target, &field)?;
     let shape = found.element(call.deck);
-    let kind = shape.as_deref().map_or("", local);
-    if is_table(call, &found) {
-        return Err(waiting("on a table's cells"));
+    if let Some(table) = shape.as_deref().and_then(table_of) {
+        let (first, rest) = steps.split_once('/').unwrap_or((steps, ""));
+        let cells = if first.is_empty() {
+            every_cell(table)
+        } else if let Some(cell) = cell_step(first) {
+            if let Some(message) = missing(head, &grid(table), cell) {
+                return Err(ToolError::refusal(
+                    Refusal::NotFound,
+                    format!("{}: {message}", repr_str(&target)),
+                    shapes_there(call, &found),
+                )
+                .at(format!("{field}.target")));
+            }
+            vec![cell]
+        } else if first.starts_with("node") {
+            return Err(waiting("on SmartArt nodes"));
+        } else {
+            return Err(unknown_step(call, &found, &target, first, &field));
+        };
+        let (body, one) = match cells.as_slice() {
+            [cell] => (cell_text_body(table, *cell), Some(*cell)),
+            _ => (None, None),
+        };
+        let scope = scope(call, &found, &target, rest, body.as_deref(), one, &field)?;
+        return checked(call, given, index, &found, head, cells, scope);
     }
-    let scope = scope(call, &found, &target, steps, shape.as_deref(), &field)?;
-    if kind != "sp" {
-        return Err(invalid(
+    if steps
+        .split('/')
+        .next()
+        .is_some_and(|s| s.starts_with("cell") || s.starts_with("node"))
+    {
+        return Err(waiting("on a table's cells and SmartArt nodes"));
+    }
+    let body = shape.as_deref().and_then(|s| child(s, "txBody"));
+    let scope = scope(call, &found, &target, steps, body, None, &field)?;
+    if shape.as_deref().map_or("", local) != "sp" {
+        return Err(ToolError::refusal(
+            Refusal::InvalidArguments,
             format!("{target} holds no text"),
-            format!("{field}.target"),
             WayOut::one(Value::from("ppt_read_slides")),
-        ));
+        )
+        .at(format!("{field}.target")));
     }
+    checked(call, given, index, &found, head, Vec::new(), scope)
+}
+
+/// The shapes on `found`'s sheet, as a `not_found` lists them.
+fn shapes_there(call: &DeckCall<'_>, found: &Found) -> WayOut {
+    WayOut::names(super::shape_options(call.deck, &found.part, &found.sheet.to_string()))
+        .unwrap_or_else(|| WayOut::one(Value::from("describe")))
+}
+
+/// The item's values checked, once its target is resolved: `cells` the table's cells it
+/// formats (empty: the shape's body), `scope` what in each.
+fn checked<'a>(
+    call: &DeckCall<'_>,
+    given: &'a FormatTextItem,
+    index: usize,
+    found: &Found,
+    head: &str,
+    cells: Vec<(usize, usize)>,
+    scope: Scope,
+) -> Result<Item<'a>, ToolError> {
+    let field = format!("items[{index}]");
+    let invalid = |message: String, at: String, way_out: WayOut| {
+        ToolError::refusal(Refusal::InvalidArguments, message, way_out).at(at)
+    };
     if let Some(size) = given.size.filter(|s| *s != 0.0 && *s < 1.0) {
         let message = format!(
             "size {} is below 1 pt; give points from 1 to 400, or 0 to remove the size set here so the layout's applies",
@@ -185,6 +246,16 @@ fn item<'a>(call: &DeckCall<'_>, given: &'a FormatTextItem, index: usize) -> Res
             }),
         ));
     }
+    if let (Some(_), Some((row, column))) = (given.wrap, cells.first()) {
+        // 0.1 refuses it at the first cell, without a field
+        return Err(ToolError::refusal(
+            Refusal::InvalidArguments,
+            format!("{head}/cell{row},{column}: a table cell always wraps"),
+            again(call, index, |item| {
+                item.remove("wrap");
+            }),
+        ));
+    }
     if call.written.iter().any(|w| w.field.starts_with(&format!("{field}."))) {
         return Err(waiting("with values written by reference"));
     }
@@ -192,9 +263,69 @@ fn item<'a>(call: &DeckCall<'_>, given: &'a FormatTextItem, index: usize) -> Res
     Ok(Item {
         field,
         shape: head.to_owned(),
+        cells,
         scope,
         given,
     })
+}
+
+/// A step after a table's address that names no cell: refused as 0.1's `_step` refuses it.
+fn unknown_step(call: &DeckCall<'_>, found: &Found, target: &str, step: &str, field: &str) -> ToolError {
+    ToolError::refusal(
+        Refusal::NotFound,
+        format!(
+            "{}: cannot resolve {} in address {}",
+            repr_str(target),
+            repr_str(step),
+            repr_str(target)
+        ),
+        shapes_there(call, found),
+    )
+    .at(format!("{field}.target"))
+}
+
+/// Every grid position of `table`, row by row (0.1's `iter_cells`, positions a merge covers
+/// too).
+fn every_cell(table: &Element) -> Vec<(usize, usize)> {
+    let rows = grid(table).len();
+    let width = columns(table);
+    (0..rows).flat_map(|r| (0..width).map(move |c| (r, c))).collect()
+}
+
+/// The cells of `line` (`row2`, `col1`) of `table` at `head`; refused with 0.1's words where
+/// the table has no such row or column, or a position on it has no cell.
+fn line_cells(table: &Element, head: &str, line: &str) -> Result<Vec<(usize, usize)>, String> {
+    let (which, digits) = match line.strip_prefix("row") {
+        Some(digits) => ("row", digits),
+        None => ("col", line.strip_prefix("col").unwrap_or_default()),
+    };
+    let at: usize = digits.parse().map_err(|_| format!("no {line}"))?;
+    let rows = grid(table);
+    let width = columns(table);
+    let count = if which == "row" { rows.len() } else { width };
+    if at >= count {
+        let plural = if which == "row" { "rows" } else { "columns" };
+        return Err(format!(
+            "no {which}{at}: {head} has {count} {plural}, {which}0-{which}{}",
+            count.saturating_sub(1)
+        ));
+    }
+    let cells: Vec<(usize, usize)> = if which == "row" {
+        (0..width).map(|c| (at, c)).collect()
+    } else {
+        (0..rows.len()).map(|r| (r, at)).collect()
+    };
+    match cells.iter().find_map(|cell| missing(head, &rows, *cell)) {
+        Some(message) => Err(message),
+        None => Ok(cells),
+    }
+}
+
+/// The text body of `table`'s cell `(row, column)`, where it has one.
+fn cell_text_body(table: &Element, (row, column): (usize, usize)) -> Option<Arc<Element>> {
+    let tr = table.child_elements().filter(|e| local(e) == "tr").nth(row)?;
+    let tc = tr.child_elements().filter(|e| local(e) == "tc").nth(column)?;
+    child(tc, "txBody").map(|b| Arc::new(b.clone()))
 }
 
 /// The frame's keys, in 0.1's order.
@@ -224,17 +355,6 @@ fn table_line(target: &str) -> Option<(&str, &str)> {
     (!head.is_empty() && !digits.is_empty() && digits.chars().all(|c| c.is_ascii_digit())).then_some((head, last))
 }
 
-/// Whether the shape found is a table's frame.
-fn is_table(call: &DeckCall<'_>, found: &Found) -> bool {
-    found.element(call.deck).is_some_and(|shape| {
-        local(&shape) == "graphicFrame"
-            && child(&shape, "graphic")
-                .and_then(|g| child(g, "graphicData"))
-                .and_then(|d| attr(d, "uri"))
-                .is_some_and(|uri| uri.ends_with("/table"))
-    })
-}
-
 /// The steps after the shape (`p1`, `p1/r0`) as a scope, as 0.1's `_step` reads them:
 /// `not_found` for a paragraph or run that is not there, or a step it does not know.
 fn scope(
@@ -242,13 +362,17 @@ fn scope(
     found: &Found,
     target: &str,
     steps: &str,
-    shape: Option<&Element>,
+    body: Option<&Element>,
+    cell: Option<(usize, usize)>,
     field: &str,
 ) -> Result<Scope, ToolError> {
     if steps.is_empty() {
         return Ok(Scope::Body);
     }
-    let address = format!("{}.{}", found.sheet, found.local);
+    let mut address = format!("{}.{}", found.sheet, found.local);
+    if let Some((row, column)) = cell {
+        address.push_str(&format!("/cell{row},{column}"));
+    }
     let not_found = |message: String| {
         let way_out = WayOut::names(super::shape_options(call.deck, &found.part, &found.sheet.to_string()))
             .unwrap_or_else(|| WayOut::one(Value::from("describe")));
@@ -270,13 +394,9 @@ fn scope(
     };
     let mut parts = steps.split('/');
     let first = parts.next().unwrap_or_default();
-    if first.starts_with("cell") || first.starts_with("node") {
-        return Err(waiting("on a table's cells and SmartArt nodes"));
-    }
     let Some(p) = number(first, "p") else {
         return Err(unknown(first));
     };
-    let body = shape.and_then(|s| child(s, "txBody"));
     let paragraphs: Vec<&Arc<Element>> = body
         .map(|b| b.child_elements().filter(|e| local(e) == "p").collect())
         .unwrap_or_default();
@@ -377,21 +497,47 @@ fn frame_format(given: &FormatTextItem) -> FrameFormat {
     }
 }
 
-/// `found`'s shape changed by `change` (its text body, made where `create` holds), its id
-/// stamped first.
-fn change_shape(
+/// Where an item's text is: the shape's own body, or one of its table's cells.
+type Holder = Option<(usize, usize)>;
+
+/// A holder's body as stored and as resolved.
+type HeldBody<'r> = (Holder, Option<Arc<Element>>, Option<&'r ResolvedBody>);
+
+/// `found`'s shape changed, its id stamped first: `change` given each body the item holds
+/// (the shape's own where `cells` is empty, else each cell's, made where `create` holds).
+fn change_bodies(
     working: &mut Working,
     found: &Found,
+    cells: &[(usize, usize)],
     create: bool,
-    change: impl FnOnce(&mut Owned),
+    mut change: impl FnMut(&mut Owned, Holder),
+) -> Result<(), ToolError> {
+    change_holders(working, found, cells, |holder, cell| {
+        let body = match cell {
+            None => shape_body(holder, create),
+            Some(_) => cell_body(holder, create),
+        };
+        body.map(|body| change(body, cell)).is_some()
+    })
+}
+
+/// `found`'s shape changed, its id stamped first: `change` given the shape (where `cells` is
+/// empty) or each of its table's cells (`a:tc`), saying whether it changed it.
+fn change_holders(
+    working: &mut Working,
+    found: &Found,
+    cells: &[(usize, usize)],
+    mut change: impl FnMut(&mut Owned, Holder) -> bool,
 ) -> Result<(), ToolError> {
     working.mutating(&found.part, &found.local)?;
     let tree = working.tree(&found.part)?;
     let root = with_shape(tree.root(), &found.local, |shape| {
-        let mut owned = Owned::open(shape);
-        let body = shape_body(&mut owned, create)?;
-        change(body);
-        Some(owned.close())
+        if cells.is_empty() {
+            let mut owned = Owned::open(shape);
+            change(&mut owned, None).then(|| owned.close())
+        } else {
+            with_cells(shape, cells, |tc, cell| change(tc, Some(cell)))
+        }
     });
     if let Some(root) = root {
         working.put(&found.part, tree.with_root(Arc::new(root)));
@@ -399,8 +545,8 @@ fn change_shape(
     Ok(())
 }
 
-/// One item's formatting on its shape, in 0.1's order (`_format`): the runs, the sizes
-/// removed, the paragraphs (a character bullet last, hung by the size and indent its
+/// One item's formatting on its shape or cells, in 0.1's order (`_format`): the runs, the
+/// sizes removed, the paragraphs (a character bullet last, hung by the size and indent its
 /// paragraph then has), the frame.
 fn format_item(working: &mut Working, found: &Found, item: &Item<'_>) -> Result<(), ToolError> {
     let given = item.given;
@@ -414,14 +560,14 @@ fn format_item(working: &mut Working, found: &Found, item: &Item<'_>) -> Result<
     let paragraph_keys = paragraphs != ParagraphFormat::default();
     let scope = item.scope;
     if !runs.is_empty() || clear || paragraph_keys {
-        change_shape(working, found, false, |body| {
+        change_bodies(working, found, &item.cells, false, |body, _| {
             text_pass(body, scope, &runs, clear, &paragraphs);
         })?;
     }
     if char_bullet && !matches!(scope, Scope::Run { .. }) {
-        let hangings = hangings(working, found, scope)?;
-        change_shape(working, found, false, |body| {
-            for (at, hanging) in hangings {
+        let hangings = hangings(working, found, &item.cells, scope)?;
+        change_bodies(working, found, &item.cells, false, |body, cell| {
+            for (at, hanging) in hangings.iter().filter(|(c, _, _)| *c == cell).map(|(_, a, h)| (*a, *h)) {
                 if let Some(paragraph) = body.at(at) {
                     let bullet = ParagraphFormat {
                         bullet: Some(BulletFormat::Char { hanging }),
@@ -434,7 +580,17 @@ fn format_item(working: &mut Working, found: &Found, item: &Item<'_>) -> Result<
     }
     let frame = frame_format(given);
     if !frame.is_empty() {
-        change_shape(working, found, true, |body| format_frame(body, &frame))?;
+        change_holders(working, found, &item.cells, |holder, cell| {
+            match cell {
+                None => {
+                    if let Some(body) = shape_body(holder, true) {
+                        format_frame(body, &frame);
+                    }
+                }
+                Some(_) => format_cell_frame(holder, &frame),
+            }
+            true
+        })?;
     }
     Ok(())
 }
@@ -481,10 +637,16 @@ fn text_pass(body: &mut Owned, scope: Scope, runs: &RunFormat, clear: bool, para
     }
 }
 
-/// Each paragraph of `scope` (its place in the body) with the hanging indent its character
-/// bullet takes: PowerPoint's for its size, where it does not hang already (0.1's
-/// `set_bullet(hanging=True)`: the effective indent negative keeps the indents).
-fn hangings(working: &Working, found: &Found, scope: Scope) -> Result<Vec<(usize, Option<i64>)>, ToolError> {
+/// Each paragraph of `scope` in each body the item holds (its holder and its place in the
+/// body) with the hanging indent its character bullet takes: PowerPoint's for its size, where
+/// it does not hang already (0.1's `set_bullet(hanging=True)`: the effective indent negative
+/// keeps the indents).
+fn hangings(
+    working: &Working,
+    found: &Found,
+    cells: &[(usize, usize)],
+    scope: Scope,
+) -> Result<Vec<(Holder, usize, Option<i64>)>, ToolError> {
     let deck = working.deck_now()?;
     let tree = deck
         .package()
@@ -496,48 +658,73 @@ fn hangings(working: &Working, found: &Found, scope: Scope) -> Result<Vec<(usize
     let Some(path) = index.find(&found.local).map(|i| i.path.clone()) else {
         return Ok(Vec::new());
     };
-    let places: Vec<usize> = shape_at(tree.root(), &path)
-        .and_then(|s| child(s, "txBody"))
-        .map(|b| {
-            b.children()
-                .iter()
-                .enumerate()
-                .filter(|(_, n)| n.as_element().is_some_and(|e| local(e) == "p"))
-                .map(|(i, _)| i)
-                .collect()
-        })
-        .unwrap_or_default();
+    let Some(shape) = shape_at(tree.root(), &path) else {
+        return Ok(Vec::new());
+    };
     let resolved = resolve_shape(&deck, &found.part, &path)
         .map_err(|e| ToolError::internal(e.to_string(), "tools-slides:format_text"))?;
-    let body = resolved.as_ref().and_then(|e| match &e.kind {
-        Kind::Shape(look) => look.text.as_ref(),
-        _ => None,
-    });
-    let chosen: Vec<usize> = match scope {
-        Scope::Paragraph(p) | Scope::Run { paragraph: p, .. } => vec![p],
-        Scope::Body => (0..places.len()).collect(),
+    // each holder: its body as stored and as resolved
+    let holders: Vec<HeldBody<'_>> = if cells.is_empty() {
+        let body = resolved.as_ref().and_then(|e| match &e.kind {
+            Kind::Shape(look) => look.text.as_ref(),
+            _ => None,
+        });
+        vec![(None, child(shape, "txBody").map(|b| Arc::new(b.clone())), body)]
+    } else {
+        let table = table_of(shape);
+        let look = resolved.as_ref().and_then(|e| match &e.kind {
+            Kind::Table(look) => Some(&**look),
+            _ => None,
+        });
+        cells
+            .iter()
+            .map(|&(r, c)| {
+                let stored = table.and_then(|t| cell_text_body(t, (r, c)));
+                let body = look
+                    .and_then(|l| l.rows.get(r))
+                    .and_then(|row| row.cells.get(c))
+                    .and_then(|cell| cell.text.as_ref());
+                (Some((r, c)), stored, body)
+            })
+            .collect()
     };
     let mut out = Vec::new();
-    for p in chosen {
-        let Some(at) = places.get(p) else {
-            continue;
+    for (holder, stored, body) in holders {
+        let places: Vec<usize> = stored
+            .map(|b| {
+                b.children()
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, n)| n.as_element().is_some_and(|e| local(e) == "p"))
+                    .map(|(i, _)| i)
+                    .collect()
+            })
+            .unwrap_or_default();
+        let chosen: Vec<usize> = match scope {
+            Scope::Paragraph(p) | Scope::Run { paragraph: p, .. } => vec![p],
+            Scope::Body => (0..places.len()).collect(),
         };
-        let paragraph = body.and_then(|b| b.paragraphs.get(p));
-        let indent = paragraph.and_then(|p| p.properties.indent).unwrap_or(0.0);
-        let hanging = (indent >= 0.0).then(|| {
-            let scale = body.map_or(1.0, |b| b.properties.font_scale);
-            let stated = paragraph.and_then(|p| {
-                let first = p.runs.iter().find(|r| !r.text.is_empty());
-                match (first, &p.end) {
-                    (Some(run), _) => run.properties.font_size,
-                    (None, Some(end)) => end.font_size,
-                    (None, None) => p.runs.first().and_then(|r| r.properties.font_size),
-                }
+        for p in chosen {
+            let Some(at) = places.get(p) else {
+                continue;
+            };
+            let paragraph = body.and_then(|b| b.paragraphs.get(p));
+            let indent = paragraph.and_then(|p| p.properties.indent).unwrap_or(0.0);
+            let hanging = (indent >= 0.0).then(|| {
+                let scale = body.map_or(1.0, |b| b.properties.font_scale);
+                let stated = paragraph.and_then(|p| {
+                    let first = p.runs.iter().find(|r| !r.text.is_empty());
+                    match (first, &p.end) {
+                        (Some(run), _) => run.properties.font_size,
+                        (None, Some(end)) => end.font_size,
+                        (None, None) => p.runs.first().and_then(|r| r.properties.font_size),
+                    }
+                });
+                let size = ooxml_base::pyfmt::round2(stated.unwrap_or(DEFAULT_SIZE) * scale);
+                bullet_hanging(size)
             });
-            let size = ooxml_base::pyfmt::round2(stated.unwrap_or(DEFAULT_SIZE) * scale);
-            bullet_hanging(size)
-        });
-        out.push((*at, hanging));
+            out.push((holder, *at, hanging));
+        }
     }
     Ok(out)
 }

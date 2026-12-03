@@ -151,3 +151,47 @@ fn the_checks_list_small_text_and_size_overrides_with_where_the_size_comes_from(
     assert!(none.get("overrides").is_some());
     assert!(none.get("layout").is_none());
 }
+
+/// The checks of every slide of a frozen pptx2svg deck with `minimums`: the small text and
+/// chart title facts.
+fn facts_of(deck: &[u8], minimums: &Value) -> Map<String, Value> {
+    let deck = Deck::read(Package::open(Arc::from(deck), &Limits::default()).unwrap()).unwrap();
+    let touched: Vec<String> = deck.slides().iter().map(|s| format!("s:{}", s.id)).collect();
+    let minimums = crate::minimum::text_minimums(minimums).unwrap();
+    let checks = deck_checks(&deck, &touched, Clock::from_unix(0), &minimums, &Validation::default());
+    checks
+        .into_iter()
+        .filter(|(k, _)| {
+            [
+                "small_text",
+                "small_text_note",
+                "chart_title_font",
+                "row_slack",
+                "overrides",
+            ]
+            .contains(&k.as_str())
+        })
+        .collect()
+}
+
+#[test]
+fn a_table_is_one_small_text_entry_as_0_1_lists_it() {
+    // recorded from pptx-agent 0.1.27 (ph4-t2/scripts/ref_checks.py)
+    let expected: Map<String, Value> = serde_json::from_str(include_str!("table-test-0.1.json")).unwrap();
+    let found = facts_of(
+        include_bytes!("../../../ooxml-oracle/frozen/pptx2svg/decks/vrt/table test.pptx"),
+        &json!({"body": 30, "table": 30}),
+    );
+    assert_eq!(Value::Object(found), Value::Object(expected));
+}
+
+#[test]
+fn a_chart_s_text_is_listed_per_part_as_0_1_lists_it() {
+    // recorded from pptx-agent 0.1.27 (ph4-t2/scripts/ref_checks.py)
+    let expected: Map<String, Value> = serde_json::from_str(include_str!("chart-gallery-0.1.json")).unwrap();
+    let found = facts_of(
+        include_bytes!("../../../ooxml-oracle/frozen/pptx2svg/decks/vrt/chart-gallery.pptx"),
+        &json!({"body": 8, "table": 10, "chart": 30}),
+    );
+    assert_eq!(Value::Object(found), Value::Object(expected));
+}

@@ -15,6 +15,7 @@ use crate::read::sheet::Sheet;
 use ooxml_base::pyfmt::g;
 use ooxml_base::pyfmt::round2;
 use ooxml_slides::{Deck, SlideEntry, EMU_PER_POINT};
+use ooxml_slides_layout::checks::row_slack::RowSlack;
 use ooxml_slides_layout::checks::{empty_placeholders, slide_report, Autofit, FitFacts, Problem, SlideReport};
 use ooxml_slides_layout::faces::deck_measure;
 use ooxml_slides_layout::fields::Clock;
@@ -24,22 +25,31 @@ use ooxml_slides_layout::{resolve_slide, Fitting, SheetContext};
 use ooxml_tools::problems::Validation;
 use serde_json::{Map, Value};
 use std::collections::HashMap;
-use text_facts::{size_overrides, size_overrides_json, text_below, Names, SizeOverride, SmallText};
+use text_facts::{
+    size_overrides, size_overrides_json, small_text_json, text_below, Holder, Names, SizeOverride, SmallText,
+};
 
 const ALLOWANCE_NOTE: &str =
     "fits while needed > available: up to 'allowance' pt is the empty bottom of the last line, which draws no ink";
 const NEAR_WRAP_NOTE: &str = "near_wrap: a line has under 0.16 pt to spare; PowerPoint may break it where this measurement does not: give it a few points";
 const EMPTY_PLACEHOLDERS_NOTE: &str = "empty_placeholders: PowerPoint shows 'Click to add ...' in an empty one while editing (a whitespace-only one shows a stray bullet, in the export too); fill them or delete them (ppt_manage_slides delete_empty_placeholders)";
 const OVERRIDES_NOTE: &str = "overrides: a placeholder's text whose slide sets a size other than the one its layout (or master) gives: set is the slide's, layout the inherited, unscaled; levels when its levels differ. A fact, not a fault: like slides drift where some set it and some inherit. Each fix is a ppt_format_text item: size 0 removes every size the shape sets, so the layout's apply";
+const CHART_TITLE_FONT_NOTE: &str = "chart_title_font: chart title states no font: PowerPoint draws it in Arial 18 pt (at its own size where it states one), not the theme's font. Run each fix (edit_chart): font +mn-lt is the theme's body font; bold false, or PowerPoint draws the restyled title bold; size 18.62 is what edit_chart add writes for a new title, given where the title states none";
+const ROW_SLACK_NOTE: &str = "row_slack: table rows stored taller than their text (h, a minimum PowerPoint keeps when text gets shorter: rows copied from a sample keep its height), so gaps differ row to row; fix is the call that sets them to their text's height. Ignore if the heights are meant";
+/// At most this many rows listed per table in `row_slack`; `more` counts the rest.
+const ROW_SLACK_ROWS: usize = 10;
+const SMALL_TABLE_NOTE: &str = "A table is one entry: how many cells are below its min, the smallest size and where it comes from; format the cells (<table>/cell1,1).";
+const SMALL_CHART_NOTE: &str =
+    "A chart is one entry, each part's smallest size: edit_chart set_text_style with that part and style.size.";
 const ROWS_NOTE: &str = "rows_past: a table's rows grow to fit their text and PowerPoint cuts off what passes the slide's bottom; keep rows_fit rows and move the rest to a table on the next slide, or shorten the text";
 
 /// At most this many layout facts in one result.
 const LAYOUT_LIMIT: usize = 5;
 
 /// `small_text_note` for the application's minimums: `of 12 pt` for one number for every
-/// kind, else each kind's (0.1's `small_text_note`; the table and chart notes come with
-/// those kinds' entries).
-fn small_text_note(minimums: &TextMinimums) -> String {
+/// kind, else each kind's, with what a table's entry says where one is listed (0.1's
+/// `small_text_note`).
+fn small_text_note(minimums: &TextMinimums, found: &[SmallText]) -> String {
     let first = minimums.values().next().copied();
     let one = first.filter(|f| minimums.values().all(|v| v == f) && minimums.len() == TEXT_KINDS.len());
     let (minimum, at_least) = match one {
@@ -52,9 +62,18 @@ fn small_text_note(minimums: &TextMinimums) -> String {
             (format!("({})", kinds.join(", ")), "its kind's minimum".to_owned())
         }
     };
-    format!(
+    let mut note = format!(
         "small_text: drawn below the application's minimum {minimum}; from says where the size comes from. Set a size of at least {at_least} on the shape (ppt_format_text), or on the layout or master it inherits from"
-    )
+    );
+    if found.iter().any(|f| matches!(f.holder, Holder::Table(_))) {
+        note.push_str(". ");
+        note.push_str(SMALL_TABLE_NOTE);
+    }
+    if found.iter().any(|f| matches!(f.holder, Holder::Chart(_))) {
+        note.push_str(if note.ends_with('.') { " " } else { ". " });
+        note.push_str(SMALL_CHART_NOTE);
+    }
+    note
 }
 
 /// The `sldId` an address belongs to: `s:256`, `256.5`, `256/notes` -> 256 (0.1's
@@ -113,6 +132,8 @@ struct Measured {
     empty: Vec<ooxml_slides_layout::checks::EmptyPlaceholder>,
     ids: HashMap<Vec<usize>, String>,
     small: Vec<SmallText>,
+    titles: Vec<Value>,
+    slack: Vec<RowSlack>,
     overrides: Vec<SizeOverride>,
     layout: Vec<LayoutFact>,
 }
@@ -132,7 +153,8 @@ fn measure(deck: &Deck, entry: &SlideEntry, asked: &Asked<'_>) -> Option<Measure
     let measure = deck_measure(deck);
     let fitting = Fitting::new(deck, entry, asked.clock, &measure);
     let (width, height) = deck.size();
-    let report = slide_report(&fitting, &slide, &context, (width as f64, height as f64));
+    let mut report = slide_report(&fitting, &slide, &context, (width as f64, height as f64));
+    let slack = std::mem::take(&mut report.row_slack);
     let empty = empty_placeholders(&context);
     let sheet = Sheet::of(deck, &entry.part).ok()?;
     let ids: HashMap<Vec<usize>, String> = sheet
@@ -141,11 +163,21 @@ fn measure(deck: &Deck, entry: &SlideEntry, asked: &Asked<'_>) -> Option<Measure
         .filter_map(|s| Some((s.path.clone(), format!("{}.{}", entry.id, s.local?))))
         .collect();
     let names = Names::new(deck, entry);
-    let small = asked
-        .minimums
-        .get("body")
-        .map(|minimum| text_below(&slide, &ids, &names, *minimum))
-        .unwrap_or_default();
+    let found = charts::charts(deck, &entry.part, entry.id);
+    let defaults = deck.properties().default_text_style.as_ref();
+    let pieces: Vec<(Vec<usize>, String, Vec<charts::PieceSize>)> = if asked.minimums.contains_key("chart") {
+        found
+            .iter()
+            .map(|(path, address, chart)| (path.clone(), address.clone(), charts::chart_text(chart, defaults)))
+            .collect()
+    } else {
+        Vec::new()
+    };
+    let small = text_below(&slide, &ids, &names, asked.minimums, &pieces);
+    let titles = found
+        .iter()
+        .filter_map(|(_, address, chart)| charts::title_font_fix(address, chart))
+        .collect();
     let overrides = size_overrides(&slide, &ids);
     // the shapes touched on this slide (a paragraph's or a run's address names its shape)
     let on_slide: Vec<String> = asked
@@ -166,6 +198,8 @@ fn measure(deck: &Deck, entry: &SlideEntry, asked: &Asked<'_>) -> Option<Measure
         empty,
         ids,
         small,
+        titles,
+        slack,
         overrides,
         layout,
     })
@@ -307,6 +341,8 @@ struct Facts {
     empty: Vec<Value>,
     rows: bool,
     small: Vec<SmallText>,
+    titles: Vec<Value>,
+    slack: Vec<Value>,
     overrides: Vec<SizeOverride>,
     minimums: TextMinimums,
 }
@@ -314,6 +350,7 @@ struct Facts {
 impl Facts {
     fn add(&mut self, measured: &Measured) {
         self.small.extend(measured.small.iter().cloned());
+        self.titles.extend(measured.titles.iter().cloned());
         self.overrides.extend(measured.overrides.iter().cloned());
         let id = |path: &Vec<usize>| {
             measured
@@ -321,6 +358,9 @@ impl Facts {
                 .get(path)
                 .map_or(Value::Null, |id| Value::from(id.as_str()))
         };
+        for table in &measured.slack {
+            self.slack.push(row_slack_json(id(&table.path), table));
+        }
         for placeholder in &measured.empty {
             let mut entry = Map::new();
             entry.insert("shape".into(), id(&placeholder.path));
@@ -408,9 +448,20 @@ impl Facts {
         if !self.small.is_empty() {
             out.insert(
                 "small_text".into(),
-                Value::from(self.small.iter().map(SmallText::to_json).collect::<Vec<_>>()),
+                Value::from(small_text_json(&self.small, &self.minimums)),
             );
-            out.insert("small_text_note".into(), Value::from(small_text_note(&self.minimums)));
+            out.insert(
+                "small_text_note".into(),
+                Value::from(small_text_note(&self.minimums, &self.small)),
+            );
+        }
+        if !self.titles.is_empty() {
+            out.insert("chart_title_font".into(), Value::Array(self.titles));
+            out.insert("chart_title_font_note".into(), Value::from(CHART_TITLE_FONT_NOTE));
+        }
+        if !self.slack.is_empty() {
+            out.insert("row_slack".into(), Value::Array(self.slack));
+            out.insert("row_slack_note".into(), Value::from(ROW_SLACK_NOTE));
         }
         if !self.overrides.is_empty() {
             out.insert("overrides".into(), Value::from(size_overrides_json(&self.overrides)));
@@ -420,6 +471,36 @@ impl Facts {
     }
 }
 
+/// `row_slack`'s entry for a table (0.1's `row_slack_json`): its rows stored taller than their
+/// text, points, at most [`ROW_SLACK_ROWS`], and the `fit_rows` call that fits them.
+fn row_slack_json(shape: Value, table: &RowSlack) -> Value {
+    let rows: Vec<Value> = table
+        .rows
+        .iter()
+        .take(ROW_SLACK_ROWS)
+        .map(|(row, stored, text)| {
+            let mut entry = Map::new();
+            entry.insert("row".into(), Value::from(*row));
+            entry.insert("h".into(), pt(*stored));
+            entry.insert("text".into(), pt(*text));
+            Value::Object(entry)
+        })
+        .collect();
+    let mut fix = Map::new();
+    fix.insert("tool".into(), Value::from("ppt_edit_table"));
+    fix.insert("target".into(), shape.clone());
+    fix.insert("action".into(), Value::from("fit_rows"));
+    let mut entry = Map::new();
+    entry.insert("shape".into(), shape);
+    entry.insert("rows".into(), Value::from(rows));
+    entry.insert("fix".into(), Value::Object(fix));
+    if table.rows.len() > ROW_SLACK_ROWS {
+        entry.insert("more".into(), Value::from(table.rows.len() - ROW_SLACK_ROWS));
+    }
+    Value::Object(entry)
+}
+
+mod charts;
 mod layout;
 mod text_facts;
 

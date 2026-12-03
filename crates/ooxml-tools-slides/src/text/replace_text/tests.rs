@@ -29,8 +29,13 @@ fn args(find: &str, replace: &str) -> ReplaceText {
 
 /// The edit's answer (or its refusal, as a reply's `error`) and the parts it wrote.
 fn run(args: &ReplaceText, scope: Scope) -> (Value, Vec<(String, ooxml_xml::Tree)>) {
+    run_on(package(), args, scope)
+}
+
+/// As [`run`], on `package`.
+fn run_on(package: Package, args: &ReplaceText, scope: Scope) -> (Value, Vec<(String, ooxml_xml::Tree)>) {
     let pattern = Pattern::of(args).unwrap();
-    let mut working = Working::new(Deck::read(package()).unwrap(), SeenIds::opened(package()));
+    let mut working = Working::new(Deck::read(package.clone()).unwrap(), SeenIds::opened(package));
     let edit = ReplaceEdit {
         args,
         pattern: &pattern,
@@ -163,4 +168,22 @@ fn a_match_in_the_speaker_notes_waits() {
     let (out, parts) = run(&all_of, Scope::Slides);
     assert!(parts.is_empty());
     assert!(out["details"]["not_supported"].is_string(), "{out}");
+}
+
+#[test]
+fn a_match_in_a_table_cell_is_replaced_in_that_cell() {
+    // pptx2svg's frozen table deck: slide 257's table holds "Hello" in its cell (1,0)
+    let table: &[u8] = include_bytes!("../../../../ooxml-oracle/frozen/pptx2svg/decks/vrt/table test.pptx");
+    let package = Package::open(Arc::from(table), &Limits::default()).unwrap();
+    let (out, parts) = run_on(package, &args("Hello", "Goodbye"), Scope::Slides);
+    assert_eq!(
+        out,
+        json!({"count": 1, "changed": ["257.c8060F849-39B1-F422-EA22-77B9CEA0B107/cell1,0"], "warnings": []})
+    );
+    let written = xml(&parts[0].1);
+    assert!(
+        written.contains(r#"<a:r><a:rPr lang="nl-BE" dirty="0"/><a:t>Goodbye</a:t></a:r>"#),
+        "{written}"
+    );
+    assert!(!written.contains("Hello"));
 }

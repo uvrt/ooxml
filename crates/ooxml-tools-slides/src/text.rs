@@ -1,10 +1,9 @@
-//! Owns: `ppt_set_text` (pptx-agent 0.1's), for plain text into a shape on a slide, a layout
-//! or a master: the text replaced keeping each surviving character's formatting
+//! Owns: `ppt_set_text` (pptx-agent 0.1's), for plain text into a shape or a table's cell
+//! (`256.3/cell1,2`) on a slide, a layout or a master: the text replaced keeping each surviving character's formatting
 //! (`ooxml_drawingml::text_edit::replace_body_text`, ooxml-edit's `dmltext`), the shape's id stamped
 //! on its first mutation, a layout placeholder's text marked as its prompt, each target's fit
 //! for a short call ([`MAX_ITEM_FITS`]); the forms not ported yet refused as waiting (a text
-//! spec, a frame, notes, table cells, paragraphs and runs, values written by reference, and a
-//! slide whose checks would list a table's or a chart's facts).
+//! spec, a frame, notes, paragraphs and runs, values written by reference).
 //! Its writing of a shape's text ([`write_text`]) is also `replace_text`'s ([`replace_text`]).
 //!
 //! Must not: check the deck after the edit (the format's checks, [`crate::checks`]) or commit
@@ -18,14 +17,17 @@ use crate::read::sheet::Sheet as Shapes;
 use ooxml_base::pyfmt::repr_str;
 use ooxml_drawingml::read::text::paragraph_text;
 use ooxml_drawingml::text_edit::replace_body_text;
+use ooxml_drawingml::text_format::cell_body;
 use ooxml_slides::reshape::with_shape;
 use ooxml_slides::{Deck, PartKind, ShapeId, Sheet};
 use ooxml_tools::{Done, Refusal, ToolError, ToolResult, WayOut};
+use ooxml_xml::owned::Owned;
 use ooxml_xml::view::{attr, child, local};
 use ooxml_xml::{Attribute, Element, Node, QName};
 use serde_json::{Map, Value};
 use std::sync::Arc;
 
+pub(crate) mod cells;
 pub mod format_text;
 pub mod replace_text;
 
@@ -40,7 +42,10 @@ const HEADER_FOOTER: [&str; 4] = ["dt", "ftr", "sldNum", "hdr"];
 /// One item as it is written: its target and its text.
 struct Item {
     field: String,
-    target: String,
+    /// The shape's address, without its steps.
+    shape: String,
+    /// The table cell written, where the target names one.
+    cell: Option<(usize, usize)>,
     text: String,
 }
 
@@ -143,18 +148,22 @@ fn item(call: &DeckCall<'_>, given: &SetTextItem, field: &str, warnings: &mut Ve
     if given.frame.is_some() {
         return Err(waiting("frame"));
     }
-    match steps {
+    let cell = match steps {
         Some(s) if s.split('/').next() == Some("notes") && !head.contains('.') => return Err(waiting("notes")),
-        Some(s) if s.starts_with("cell") => return Err(waiting("table cells")),
-        Some(_) => return Err(waiting("paragraphs, runs and SmartArt nodes")),
-        None => {}
-    }
+        Some(s) => match cells::cell_step(s) {
+            Some(cell) => Some(cell),
+            None => return Err(waiting("paragraphs, runs and SmartArt nodes")),
+        },
+        None => None,
+    };
     if call.written.iter().any(|w| w.field.starts_with(&format!("{field}."))) {
         return Err(waiting("with values written by reference"));
     }
     let text = text.unwrap_or_default();
-    let found = resolve(call.deck, &target, field)?;
-    if local(found.element(call.deck).as_ref().map_or(&*EMPTY, |e| &**e)) != "sp" {
+    let found = resolve_shape_of(call.deck, head, &target, field)?;
+    if let Some(cell) = cell {
+        found.cell(call.deck, &target, cell, field)?;
+    } else if local(found.element(call.deck).as_ref().map_or(&*EMPTY, |e| &**e)) != "sp" {
         return Err(ToolError::refusal(
             Refusal::InvalidArguments,
             format!("{target} holds no text"),
@@ -165,7 +174,8 @@ fn item(call: &DeckCall<'_>, given: &SetTextItem, field: &str, warnings: &mut Ve
     found.check_waiting(call.deck, "ppt_set_text")?;
     Ok(Item {
         field: field.to_owned(),
-        target,
+        shape: head.to_owned(),
+        cell,
         text,
     })
 }
@@ -196,44 +206,44 @@ impl Found {
         ooxml_slides::reshape::shape_at(tree.root(), &path).map(|e| Arc::new(e.clone()))
     }
 
-    /// Refused as waiting where the slides its checks measure hold what they do not check yet
-    /// (a table's `row_slack`, a chart's `chart_title_font`), or where the shape keeps values
-    /// written by reference.
-    pub(crate) fn check_waiting(&self, deck: &Deck, tool: &str) -> Result<(), ToolError> {
-        if let Some(shape) = self.element(deck) {
-            let tagged = child(&shape, "nvSpPr")
-                .and_then(|n| child(n, "nvPr"))
-                .and_then(|n| child(n, "custDataLst"))
-                .is_some_and(|l| child(l, "tags").is_some());
-            if tagged {
-                return Err(waiting_form(tool, "on a shape that keeps values written by reference"));
+    /// Checked as the cell `cell` of a table: refused where the shape is not a table, or the
+    /// table has no such row or cell (0.1's words, `not_found` listing the shapes there).
+    pub(crate) fn cell(&self, deck: &Deck, target: &str, cell: (usize, usize), field: &str) -> Result<(), ToolError> {
+        let label = format!("{}.{}", self.sheet, self.local);
+        let element = self.element(deck);
+        let Some(table) = element.as_deref().and_then(cells::table_of) else {
+            return Err(ToolError::refusal(
+                Refusal::InvalidArguments,
+                format!("{label} is not a table: a cell is <table>/cell1,2"),
+                WayOut::one(Value::from(label.clone())),
+            )
+            .at(format!("{field}.target")));
+        };
+        match cells::missing(&label, &cells::grid(table), cell) {
+            None => Ok(()),
+            Some(message) => {
+                let options = shape_options(deck, &self.part, &self.sheet.to_string());
+                let way_out = WayOut::names(options).unwrap_or_else(|| WayOut::one(Value::from("describe")));
+                Err(
+                    ToolError::refusal(Refusal::NotFound, format!("{}: {message}", repr_str(target)), way_out)
+                        .at(format!("{field}.target")),
+                )
             }
         }
-        let parts: Vec<&str> = match self.sheet {
-            Sheet::Slide(_) => vec![self.part.as_str()],
-            Sheet::Layout(_) | Sheet::Master(_) => deck
-                .slides()
+    }
+
+    /// Refused as waiting where the shape keeps values written by reference (a shape's or a
+    /// table's tags).
+    pub(crate) fn check_waiting(&self, deck: &Deck, tool: &str) -> Result<(), ToolError> {
+        if let Some(shape) = self.element(deck) {
+            let tagged = ["nvSpPr", "nvGraphicFramePr"]
                 .iter()
-                .filter(|s| s.layout.as_deref() == Some(&*self.part) || s.master.as_deref() == Some(&*self.part))
-                .map(|s| s.part.as_str())
-                .collect(),
-        };
-        for part in parts {
-            let Ok(shapes) = Shapes::of(deck, part) else {
-                continue;
-            };
-            let framed = shapes.shapes().iter().any(|s| {
-                s.kind() == "graphicFrame"
-                    && child(s.element, "graphic")
-                        .and_then(|g| child(g, "graphicData"))
-                        .and_then(|d| attr(d, "uri"))
-                        .is_some_and(|uri| uri.ends_with("/table") || uri.ends_with("/chart"))
-            });
-            if framed {
-                return Err(waiting_form(
-                    tool,
-                    "on a slide with a table or chart (their checks wait)",
-                ));
+                .filter_map(|n| child(&shape, n))
+                .filter_map(|n| child(n, "nvPr"))
+                .filter_map(|n| child(n, "custDataLst"))
+                .any(|l| child(l, "tags").is_some());
+            if tagged {
+                return Err(waiting_form(tool, "on a shape that keeps values written by reference"));
             }
         }
         Ok(())
@@ -242,10 +252,17 @@ impl Found {
 
 /// The shape `address` names, as 0.1's `resolve` finds it: `not_found` lists what is there.
 pub(crate) fn resolve(deck: &Deck, address: &str, field: &str) -> Result<Found, ToolError> {
+    resolve_shape_of(deck, address, address, field)
+}
+
+/// The shape `head` names, where `head` is the shape's part of the address `named` (`256.3`
+/// of `256.3/cell1,2`): a refusal names the whole address, as 0.1's does.
+pub(crate) fn resolve_shape_of(deck: &Deck, head: &str, named: &str, field: &str) -> Result<Found, ToolError> {
+    let address = head;
     let target = format!("{field}.target");
     let not_found = |message: String, options: Vec<String>| {
         let way_out = WayOut::names(options).unwrap_or_else(|| WayOut::one(Value::from("describe")));
-        ToolError::refusal(Refusal::NotFound, format!("{}: {message}", repr_str(address)), way_out).at(target.clone())
+        ToolError::refusal(Refusal::NotFound, format!("{}: {message}", repr_str(named)), way_out).at(target.clone())
     };
     let parsed = ShapeId::parse(address).map_err(|message| not_found(message, slide_options(deck)))?;
     let (part, label) = match &parsed.sheet {
@@ -406,18 +423,21 @@ struct SetTextEdit<'a> {
 impl DeckEdit for SetTextEdit<'_> {
     fn prepare(&self, working: &mut Working) -> Result<Value, ToolError> {
         for item in self.items {
-            let found = resolve(working.deck(), &item.target, &item.field)?;
-            write_text(working, &found, &item.text)?;
+            let found = resolve(working.deck(), &item.shape, &item.field)?;
+            match item.cell {
+                Some(cell) => write_cell_text(working, &found, cell, &item.text)?,
+                None => write_text(working, &found, &item.text)?,
+            }
         }
         let mut fits = Map::new();
         if self.fits {
             let deck = working.deck_now()?;
-            for item in self.items {
-                if slide_id_of(&item.target).is_none() {
+            for item in self.items.iter().filter(|i| i.cell.is_none()) {
+                if slide_id_of(&item.shape).is_none() {
                     continue;
                 }
-                if let Some(fit) = shape_fit(&deck, &item.target, self.clock) {
-                    fits.insert(item.target.clone(), fit_json(&fit));
+                if let Some(fit) = shape_fit(&deck, &item.shape, self.clock) {
+                    fits.insert(item.shape.clone(), fit_json(&fit));
                 }
             }
         }
@@ -441,6 +461,51 @@ pub(crate) fn write_text(working: &mut Working, found: &Found, text: &str) -> Re
         working.put(&found.part, tree.with_root(Arc::new(root)));
     }
     Ok(())
+}
+
+/// The cell `cell` of the table `found` written as `text` (0.1's `TableCell.set_text`): the
+/// table's id stamped on its first mutation, each surviving character's formatting kept, a
+/// cell with no text body given one.
+///
+/// # Errors
+/// As [`Working::tree`].
+pub(crate) fn write_cell_text(
+    working: &mut Working,
+    found: &Found,
+    cell: (usize, usize),
+    text: &str,
+) -> Result<(), ToolError> {
+    working.mutating(&found.part, &found.local)?;
+    let tree = working.tree(&found.part)?;
+    let root = with_shape(tree.root(), &found.local, |shape| {
+        cells::with_cells(shape, &[cell], |tc, _| cell_written(tc, text))
+    });
+    if let Some(root) = root {
+        working.put(&found.part, tree.with_root(Arc::new(root)));
+    }
+    Ok(())
+}
+
+/// `tc` (an `a:tc`) with its text `value`, each surviving character's formatting kept;
+/// whether it changed.
+fn cell_written(tc: &mut Owned, value: &str) -> bool {
+    let old = tc.read_child("txBody");
+    if let Some(body) = &old {
+        let paragraphs: Vec<String> = body
+            .child_elements()
+            .filter(|p| local(p) == "p")
+            .map(|p| paragraph_text(p))
+            .collect();
+        if paragraphs == value.split('\n').map(str::to_owned).collect::<Vec<_>>() {
+            return false;
+        }
+    }
+    let Some(body) = cell_body(tc, true) else {
+        return false;
+    };
+    let new = replace_body_text(&body.clone().close(), value);
+    *body = Owned::open(&new);
+    true
 }
 
 /// `shape` with its text `value` (`\n` between paragraphs, `\v` a line break), each surviving

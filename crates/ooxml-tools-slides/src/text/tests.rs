@@ -61,9 +61,93 @@ fn run(items: &[Item], fits: bool) -> (Value, Vec<(String, ooxml_xml::Tree)>) {
 fn made(target: &str, text: &str) -> Item {
     Item {
         field: "items[0]".into(),
-        target: target.into(),
+        shape: target.into(),
+        cell: None,
         text: text.into(),
     }
+}
+
+/// pptx2svg's frozen table deck: slide 257, a 5 x 5 table (257.c8060F849-...) with a header row.
+const TABLE: &[u8] = include_bytes!("../../../ooxml-oracle/frozen/pptx2svg/decks/vrt/table test.pptx");
+
+fn table_deck() -> (Deck, Package) {
+    let package = Package::open(Arc::from(TABLE), &Limits::default()).unwrap();
+    (Deck::read(package.clone()).unwrap(), package)
+}
+
+#[test]
+fn a_cell_is_written_keeping_its_formatting_and_the_table_stamped() {
+    let (deck, package) = table_deck();
+    let mut working = Working::new(deck, SeenIds::opened(package));
+    let item = Item {
+        field: "items[0]".into(),
+        shape: "257.c8060F849-39B1-F422-EA22-77B9CEA0B107".into(),
+        cell: Some((1, 0)),
+        text: "Title\nBody text".into(),
+    };
+    let edit = SetTextEdit {
+        items: std::slice::from_ref(&item),
+        fits: true,
+        clock: ooxml_slides_layout::fields::Clock::from_unix(0),
+    };
+    // a cell gets no fit of its own (0.1's `_fit_of` fits shapes only)
+    assert_eq!(edit.prepare(&mut working).unwrap(), json!({"fits": {}}));
+    let parts = working.into_writes().parts;
+    let written = xml(&parts[0].1);
+    assert!(
+        written.contains(r#"<a:p><a:r><a:rPr lang="nl-BE" dirty="0"/><a:t>Title</a:t></a:r></a:p><a:p><a:r><a:rPr lang="nl-BE" dirty="0"/><a:t>Body text</a:t></a:r></a:p>"#),
+        "{written}"
+    );
+    assert!(
+        written.contains(r#"val="c8060F849-39B1-F422-EA22-77B9CEA0B107"/></a:ext>"#),
+        "stamped: {written}"
+    );
+}
+
+#[test]
+fn a_cell_not_there_is_refused_with_the_table_s_shape() {
+    let (deck, _) = table_deck();
+    let arguments = Map::new();
+    let call = call(&deck, &arguments);
+    let mut warnings = Vec::new();
+    let error = item_of(
+        &call,
+        &given("257.c8060F849-39B1-F422-EA22-77B9CEA0B107/cell9,0", Some("x")),
+        &mut warnings,
+    );
+    assert_eq!(error["code"], "not_found");
+    assert_eq!(error["message"], "'257.c8060F849-39B1-F422-EA22-77B9CEA0B107/cell9,0': 257.c8060F849-39B1-F422-EA22-77B9CEA0B107: no row 9 in a 5-row table");
+    let error = item_of(
+        &call,
+        &given("257.c8060F849-39B1-F422-EA22-77B9CEA0B107/cell0,7", Some("x")),
+        &mut warnings,
+    );
+    assert_eq!(
+        error["message"],
+        "'257.c8060F849-39B1-F422-EA22-77B9CEA0B107/cell0,7': 257.c8060F849-39B1-F422-EA22-77B9CEA0B107: no cell (0,7)"
+    );
+    assert_eq!(
+        error["valid_options"][0],
+        "257.c071A880F-6F60-64B3-16D6-8D47BDC60468 (shape: Titel 1)"
+    );
+    let error = item_of(
+        &call,
+        &given("257.c071A880F-6F60-64B3-16D6-8D47BDC60468/cell0,0", Some("x")),
+        &mut warnings,
+    );
+    assert_eq!(error["code"], "invalid_arguments");
+    assert_eq!(
+        error["message"],
+        "257.c071A880F-6F60-64B3-16D6-8D47BDC60468 is not a table: a cell is <table>/cell1,2"
+    );
+    assert_eq!(
+        item_of(
+            &call,
+            &given("257.c8060F849-39B1-F422-EA22-77B9CEA0B107/cell4,4", Some("x")),
+            &mut warnings
+        ),
+        Value::Null
+    );
 }
 
 fn xml(tree: &ooxml_xml::Tree) -> String {
@@ -169,7 +253,7 @@ fn the_forms_not_ported_yet_are_waiting() {
     let arguments = Map::new();
     let call = call(&deck, &arguments);
     let mut warnings = Vec::new();
-    for target in ["256/notes", "256.2/cell1,1", "256.2/p0"] {
+    for target in ["256/notes", "256.2/cell1,1/p0", "256.2/p0"] {
         let error = item_of(&call, &given(target, Some("x")), &mut warnings);
         assert!(error["details"]["not_supported"].is_string(), "{target}: {error}");
     }
