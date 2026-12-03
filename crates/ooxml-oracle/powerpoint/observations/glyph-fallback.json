@@ -1598,6 +1598,430 @@
    ],
    "latin_has": true
   },
+  "scripts/arabic-bauhaus/en-US/plain": {
+   "theme": "scripts",
+   "script": "arabic-bauhaus",
+   "lang": "en-US",
+   "run": "plain",
+   "chars": "عبش",
+   "advances_em": [
+    0.5437,
+    0.7125,
+    0.8188
+   ],
+   "pdf_faces": [
+    "ArialMT",
+    "ArialMT",
+    "ArialMT"
+   ],
+   "drawn_with": [
+    {
+     "postscript": "ArialMT",
+     "family": "Arial",
+     "office": true
+    },
+    {
+     "postscript": "ArialMT",
+     "family": "Arial",
+     "office": true
+    },
+    {
+     "postscript": "ArialMT",
+     "family": "Arial",
+     "office": true
+    }
+   ],
+   "faces": [
+    {
+     "family": "Arial",
+     "office": true
+    },
+    {
+     "family": "Times New Roman",
+     "office": true
+    },
+    {
+     "family": "Simplified Arabic",
+     "office": true
+    },
+    {
+     "family": "Arial",
+     "office": false
+    },
+    {
+     "family": "Times New Roman",
+     "office": false
+    }
+   ],
+   "latin_has": false
+  },
+  "scripts/arabic-bauhaus/en-US/stated": {
+   "theme": "scripts",
+   "script": "arabic-bauhaus",
+   "lang": "en-US",
+   "run": "stated",
+   "chars": "عبش",
+   "advances_em": [
+    0.5437,
+    0.7125,
+    0.8188
+   ],
+   "pdf_faces": [
+    "TimesNewRomanPSMT",
+    "TimesNewRomanPSMT",
+    "TimesNewRomanPSMT"
+   ],
+   "drawn_with": [
+    {
+     "postscript": "TimesNewRomanPSMT",
+     "family": "Times New Roman",
+     "office": true
+    },
+    {
+     "postscript": "TimesNewRomanPSMT",
+     "family": "Times New Roman",
+     "office": true
+    },
+    {
+     "postscript": "TimesNewRomanPSMT",
+     "family": "Times New Roman",
+     "office": true
+    }
+   ],
+   "faces": [
+    {
+     "family": "Arial",
+     "office": true
+    },
+    {
+     "family": "Times New Roman",
+     "office": true
+    },
+    {
+     "family": "Simplified Arabic",
+     "office": true
+    },
+    {
+     "family": "Arial",
+     "office": false
+    },
+    {
+     "family": "Times New Roman",
+     "office": false
+    }
+   ],
+   "latin_has": false
+  },
+  "scripts/arabic-bauhaus/ar-SA/plain": {
+   "theme": "scripts",
+   "script": "arabic-bauhaus",
+   "lang": "ar-SA",
+   "run": "plain",
+   "chars": "عبش",
+   "advances_em": [
+    0.5437,
+    0.7125,
+    0.8188
+   ],
+   "pdf_faces": [
+    "ArialMT",
+    "ArialMT",
+    "ArialMT"
+   ],
+   "drawn_with": [
+    {
+     "postscript": "ArialMT",
+     "family": "Arial",
+     "office": true
+    },
+    {
+     "postscript": "ArialMT",
+     "family": "Arial",
+     "office": true
+    },
+    {
+     "postscript": "ArialMT",
+     "family": "Arial",
+     "office": true
+    }
+   ],
+   "faces": [
+    {
+     "family": "Arial",
+     "office": true
+    },
+    {
+     "family": "Times New Roman",
+     "office": true
+    },
+    {
+     "family": "Simplified Arabic",
+     "office": true
+    },
+    {
+     "family": "Arial",
+     "office": false
+    },
+    {
+     "family": "Times New Roman",
+     "office": false
+    }
+   ],
+   "latin_has": false
+  },
+  "scripts/arabic-bauhaus/ar-SA/stated": {
+   "theme": "scripts",
+   "script": "arabic-bauhaus",
+   "lang": "ar-SA",
+   "run": "stated",
+   "chars": "عبش",
+   "advances_em": [
+    0.5437,
+    0.7125,
+    0.8188
+   ],
+   "pdf_faces": [
+    "TimesNewRomanPSMT",
+    "TimesNewRomanPSMT",
+    "TimesNewRomanPSMT"
+   ],
+   "drawn_with": [
+    {
+     "postscript": "TimesNewRomanPSMT",
+     "family": "Times New Roman",
+     "office": true
+    },
+    {
+     "postscript": "TimesNewRomanPSMT",
+     "family": "Times New Roman",
+     "office": true
+    },
+    {
+     "postscript": "TimesNewRomanPSMT",
+     "family": "Times New Roman",
+     "office": true
+    }
+   ],
+   "faces": [
+    {
+     "family": "Arial",
+     "office": true
+    },
+    {
+     "family": "Times New Roman",
+     "office": true
+    },
+    {
+     "family": "Simplified Arabic",
+     "office": true
+    },
+    {
+     "family": "Arial",
+     "office": false
+    },
+    {
+     "family": "Times New Roman",
+     "office": false
+    }
+   ],
+   "latin_has": false
+  },
+  "scripts/hebrew-bauhaus/en-US/plain": {
+   "theme": "scripts",
+   "script": "hebrew-bauhaus",
+   "lang": "en-US",
+   "run": "plain",
+   "chars": "אשם",
+   "advances_em": [
+    0.5625,
+    0.6938,
+    0.6
+   ],
+   "pdf_faces": [
+    "ArialMT",
+    "ArialMT",
+    "ArialMT"
+   ],
+   "drawn_with": [
+    {
+     "postscript": "ArialMT",
+     "family": "Arial",
+     "office": true
+    },
+    {
+     "postscript": "ArialMT",
+     "family": "Arial",
+     "office": true
+    },
+    {
+     "postscript": "ArialMT",
+     "family": "Arial",
+     "office": true
+    }
+   ],
+   "faces": [
+    {
+     "family": "Arial",
+     "office": true
+    },
+    {
+     "family": "Arial Hebrew",
+     "office": false
+    },
+    {
+     "family": "Arial Hebrew Scholar",
+     "office": false
+    },
+    {
+     "family": "Arial",
+     "office": false
+    }
+   ],
+   "latin_has": false
+  },
+  "scripts/hebrew-bauhaus/en-US/stated": {
+   "theme": "scripts",
+   "script": "hebrew-bauhaus",
+   "lang": "en-US",
+   "run": "stated",
+   "chars": "אשם",
+   "advances_em": [
+    0.4812,
+    0.6125,
+    0.5062
+   ],
+   "pdf_faces": [
+    "TimesNewRomanPSMT",
+    "TimesNewRomanPSMT",
+    "TimesNewRomanPSMT"
+   ],
+   "drawn_with": [
+    {
+     "postscript": "TimesNewRomanPSMT",
+     "family": "Times New Roman",
+     "office": true
+    },
+    {
+     "postscript": "TimesNewRomanPSMT",
+     "family": "Times New Roman",
+     "office": true
+    },
+    {
+     "postscript": "TimesNewRomanPSMT",
+     "family": "Times New Roman",
+     "office": true
+    }
+   ],
+   "faces": [
+    {
+     "family": "Times New Roman",
+     "office": true
+    },
+    {
+     "family": "Times New Roman",
+     "office": false
+    }
+   ],
+   "latin_has": false
+  },
+  "scripts/hebrew-bauhaus/he-IL/plain": {
+   "theme": "scripts",
+   "script": "hebrew-bauhaus",
+   "lang": "he-IL",
+   "run": "plain",
+   "chars": "אשם",
+   "advances_em": [
+    0.5625,
+    0.6938,
+    0.6
+   ],
+   "pdf_faces": [
+    "ArialMT",
+    "ArialMT",
+    "ArialMT"
+   ],
+   "drawn_with": [
+    {
+     "postscript": "ArialMT",
+     "family": "Arial",
+     "office": true
+    },
+    {
+     "postscript": "ArialMT",
+     "family": "Arial",
+     "office": true
+    },
+    {
+     "postscript": "ArialMT",
+     "family": "Arial",
+     "office": true
+    }
+   ],
+   "faces": [
+    {
+     "family": "Arial",
+     "office": true
+    },
+    {
+     "family": "Arial Hebrew",
+     "office": false
+    },
+    {
+     "family": "Arial Hebrew Scholar",
+     "office": false
+    },
+    {
+     "family": "Arial",
+     "office": false
+    }
+   ],
+   "latin_has": false
+  },
+  "scripts/hebrew-bauhaus/he-IL/stated": {
+   "theme": "scripts",
+   "script": "hebrew-bauhaus",
+   "lang": "he-IL",
+   "run": "stated",
+   "chars": "אשם",
+   "advances_em": [
+    0.4812,
+    0.6125,
+    0.5062
+   ],
+   "pdf_faces": [
+    "TimesNewRomanPSMT",
+    "TimesNewRomanPSMT",
+    "TimesNewRomanPSMT"
+   ],
+   "drawn_with": [
+    {
+     "postscript": "TimesNewRomanPSMT",
+     "family": "Times New Roman",
+     "office": true
+    },
+    {
+     "postscript": "TimesNewRomanPSMT",
+     "family": "Times New Roman",
+     "office": true
+    },
+    {
+     "postscript": "TimesNewRomanPSMT",
+     "family": "Times New Roman",
+     "office": true
+    }
+   ],
+   "faces": [
+    {
+     "family": "Times New Roman",
+     "office": true
+    },
+    {
+     "family": "Times New Roman",
+     "office": false
+    }
+   ],
+   "latin_has": false
+  },
   "scripts/thai/en-US/plain": {
    "theme": "scripts",
    "script": "thai",
@@ -4115,6 +4539,430 @@
     }
    ],
    "latin_has": true
+  },
+  "bare/arabic-bauhaus/en-US/plain": {
+   "theme": "bare",
+   "script": "arabic-bauhaus",
+   "lang": "en-US",
+   "run": "plain",
+   "chars": "عبش",
+   "advances_em": [
+    0.5437,
+    0.7125,
+    0.8188
+   ],
+   "pdf_faces": [
+    "ArialMT",
+    "ArialMT",
+    "ArialMT"
+   ],
+   "drawn_with": [
+    {
+     "postscript": "ArialMT",
+     "family": "Arial",
+     "office": true
+    },
+    {
+     "postscript": "ArialMT",
+     "family": "Arial",
+     "office": true
+    },
+    {
+     "postscript": "ArialMT",
+     "family": "Arial",
+     "office": true
+    }
+   ],
+   "faces": [
+    {
+     "family": "Arial",
+     "office": true
+    },
+    {
+     "family": "Times New Roman",
+     "office": true
+    },
+    {
+     "family": "Simplified Arabic",
+     "office": true
+    },
+    {
+     "family": "Arial",
+     "office": false
+    },
+    {
+     "family": "Times New Roman",
+     "office": false
+    }
+   ],
+   "latin_has": false
+  },
+  "bare/arabic-bauhaus/en-US/stated": {
+   "theme": "bare",
+   "script": "arabic-bauhaus",
+   "lang": "en-US",
+   "run": "stated",
+   "chars": "عبش",
+   "advances_em": [
+    0.5437,
+    0.7125,
+    0.8188
+   ],
+   "pdf_faces": [
+    "TimesNewRomanPSMT",
+    "TimesNewRomanPSMT",
+    "TimesNewRomanPSMT"
+   ],
+   "drawn_with": [
+    {
+     "postscript": "TimesNewRomanPSMT",
+     "family": "Times New Roman",
+     "office": true
+    },
+    {
+     "postscript": "TimesNewRomanPSMT",
+     "family": "Times New Roman",
+     "office": true
+    },
+    {
+     "postscript": "TimesNewRomanPSMT",
+     "family": "Times New Roman",
+     "office": true
+    }
+   ],
+   "faces": [
+    {
+     "family": "Arial",
+     "office": true
+    },
+    {
+     "family": "Times New Roman",
+     "office": true
+    },
+    {
+     "family": "Simplified Arabic",
+     "office": true
+    },
+    {
+     "family": "Arial",
+     "office": false
+    },
+    {
+     "family": "Times New Roman",
+     "office": false
+    }
+   ],
+   "latin_has": false
+  },
+  "bare/arabic-bauhaus/ar-SA/plain": {
+   "theme": "bare",
+   "script": "arabic-bauhaus",
+   "lang": "ar-SA",
+   "run": "plain",
+   "chars": "عبش",
+   "advances_em": [
+    0.5437,
+    0.7125,
+    0.8188
+   ],
+   "pdf_faces": [
+    "ArialMT",
+    "ArialMT",
+    "ArialMT"
+   ],
+   "drawn_with": [
+    {
+     "postscript": "ArialMT",
+     "family": "Arial",
+     "office": true
+    },
+    {
+     "postscript": "ArialMT",
+     "family": "Arial",
+     "office": true
+    },
+    {
+     "postscript": "ArialMT",
+     "family": "Arial",
+     "office": true
+    }
+   ],
+   "faces": [
+    {
+     "family": "Arial",
+     "office": true
+    },
+    {
+     "family": "Times New Roman",
+     "office": true
+    },
+    {
+     "family": "Simplified Arabic",
+     "office": true
+    },
+    {
+     "family": "Arial",
+     "office": false
+    },
+    {
+     "family": "Times New Roman",
+     "office": false
+    }
+   ],
+   "latin_has": false
+  },
+  "bare/arabic-bauhaus/ar-SA/stated": {
+   "theme": "bare",
+   "script": "arabic-bauhaus",
+   "lang": "ar-SA",
+   "run": "stated",
+   "chars": "عبش",
+   "advances_em": [
+    0.5437,
+    0.7125,
+    0.8188
+   ],
+   "pdf_faces": [
+    "TimesNewRomanPSMT",
+    "TimesNewRomanPSMT",
+    "TimesNewRomanPSMT"
+   ],
+   "drawn_with": [
+    {
+     "postscript": "TimesNewRomanPSMT",
+     "family": "Times New Roman",
+     "office": true
+    },
+    {
+     "postscript": "TimesNewRomanPSMT",
+     "family": "Times New Roman",
+     "office": true
+    },
+    {
+     "postscript": "TimesNewRomanPSMT",
+     "family": "Times New Roman",
+     "office": true
+    }
+   ],
+   "faces": [
+    {
+     "family": "Arial",
+     "office": true
+    },
+    {
+     "family": "Times New Roman",
+     "office": true
+    },
+    {
+     "family": "Simplified Arabic",
+     "office": true
+    },
+    {
+     "family": "Arial",
+     "office": false
+    },
+    {
+     "family": "Times New Roman",
+     "office": false
+    }
+   ],
+   "latin_has": false
+  },
+  "bare/hebrew-bauhaus/en-US/plain": {
+   "theme": "bare",
+   "script": "hebrew-bauhaus",
+   "lang": "en-US",
+   "run": "plain",
+   "chars": "אשם",
+   "advances_em": [
+    0.5625,
+    0.6938,
+    0.6
+   ],
+   "pdf_faces": [
+    "ArialMT",
+    "ArialMT",
+    "ArialMT"
+   ],
+   "drawn_with": [
+    {
+     "postscript": "ArialMT",
+     "family": "Arial",
+     "office": true
+    },
+    {
+     "postscript": "ArialMT",
+     "family": "Arial",
+     "office": true
+    },
+    {
+     "postscript": "ArialMT",
+     "family": "Arial",
+     "office": true
+    }
+   ],
+   "faces": [
+    {
+     "family": "Arial",
+     "office": true
+    },
+    {
+     "family": "Arial Hebrew",
+     "office": false
+    },
+    {
+     "family": "Arial Hebrew Scholar",
+     "office": false
+    },
+    {
+     "family": "Arial",
+     "office": false
+    }
+   ],
+   "latin_has": false
+  },
+  "bare/hebrew-bauhaus/en-US/stated": {
+   "theme": "bare",
+   "script": "hebrew-bauhaus",
+   "lang": "en-US",
+   "run": "stated",
+   "chars": "אשם",
+   "advances_em": [
+    0.4812,
+    0.6125,
+    0.5062
+   ],
+   "pdf_faces": [
+    "TimesNewRomanPSMT",
+    "TimesNewRomanPSMT",
+    "TimesNewRomanPSMT"
+   ],
+   "drawn_with": [
+    {
+     "postscript": "TimesNewRomanPSMT",
+     "family": "Times New Roman",
+     "office": true
+    },
+    {
+     "postscript": "TimesNewRomanPSMT",
+     "family": "Times New Roman",
+     "office": true
+    },
+    {
+     "postscript": "TimesNewRomanPSMT",
+     "family": "Times New Roman",
+     "office": true
+    }
+   ],
+   "faces": [
+    {
+     "family": "Times New Roman",
+     "office": true
+    },
+    {
+     "family": "Times New Roman",
+     "office": false
+    }
+   ],
+   "latin_has": false
+  },
+  "bare/hebrew-bauhaus/he-IL/plain": {
+   "theme": "bare",
+   "script": "hebrew-bauhaus",
+   "lang": "he-IL",
+   "run": "plain",
+   "chars": "אשם",
+   "advances_em": [
+    0.5625,
+    0.6938,
+    0.6
+   ],
+   "pdf_faces": [
+    "ArialMT",
+    "ArialMT",
+    "ArialMT"
+   ],
+   "drawn_with": [
+    {
+     "postscript": "ArialMT",
+     "family": "Arial",
+     "office": true
+    },
+    {
+     "postscript": "ArialMT",
+     "family": "Arial",
+     "office": true
+    },
+    {
+     "postscript": "ArialMT",
+     "family": "Arial",
+     "office": true
+    }
+   ],
+   "faces": [
+    {
+     "family": "Arial",
+     "office": true
+    },
+    {
+     "family": "Arial Hebrew",
+     "office": false
+    },
+    {
+     "family": "Arial Hebrew Scholar",
+     "office": false
+    },
+    {
+     "family": "Arial",
+     "office": false
+    }
+   ],
+   "latin_has": false
+  },
+  "bare/hebrew-bauhaus/he-IL/stated": {
+   "theme": "bare",
+   "script": "hebrew-bauhaus",
+   "lang": "he-IL",
+   "run": "stated",
+   "chars": "אשם",
+   "advances_em": [
+    0.4812,
+    0.6125,
+    0.5062
+   ],
+   "pdf_faces": [
+    "TimesNewRomanPSMT",
+    "TimesNewRomanPSMT",
+    "TimesNewRomanPSMT"
+   ],
+   "drawn_with": [
+    {
+     "postscript": "TimesNewRomanPSMT",
+     "family": "Times New Roman",
+     "office": true
+    },
+    {
+     "postscript": "TimesNewRomanPSMT",
+     "family": "Times New Roman",
+     "office": true
+    },
+    {
+     "postscript": "TimesNewRomanPSMT",
+     "family": "Times New Roman",
+     "office": true
+    }
+   ],
+   "faces": [
+    {
+     "family": "Times New Roman",
+     "office": true
+    },
+    {
+     "family": "Times New Roman",
+     "office": false
+    }
+   ],
+   "latin_has": false
   },
   "bare/thai/en-US/plain": {
    "theme": "bare",

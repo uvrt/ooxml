@@ -6,6 +6,8 @@
   "hangul": {"chars": "한글가", "langs": ["en-US", "ko-KR"], "latin": "Calibri", "slot": "ea"},
   "arabic": {"chars": "عبش", "langs": ["en-US", "ar-SA"], "latin": "Calibri", "slot": "cs"},
   "hebrew": {"chars": "אשם", "langs": ["en-US", "he-IL"], "latin": "Calibri", "slot": "cs"},
+  "arabic-bauhaus": {"chars": "عبش", "langs": ["en-US", "ar-SA"], "latin": "Bauhaus 93", "slot": "cs"},
+  "hebrew-bauhaus": {"chars": "אשם", "langs": ["en-US", "he-IL"], "latin": "Bauhaus 93", "slot": "cs"},
   "thai": {"chars": "กมส", "langs": ["en-US", "th-TH"], "latin": "Calibri", "slot": "cs"},
   "devanagari": {"chars": "कमह", "langs": ["en-US", "hi-IN"], "latin": "Calibri", "slot": "cs"},
   "greek": {"chars": "αβΩ", "langs": ["en-US"], "latin": "Bauhaus 93", "slot": "latin"},

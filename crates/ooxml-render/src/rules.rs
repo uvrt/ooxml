@@ -9,6 +9,7 @@ use ooxml_drawingml::layout::{
     AutoNumbers, Autofit, BlankParagraphs, ColumnFlow, FirstBaseline, FirstLine, LayoutRules, TabAdvance, WordArtVert,
 };
 use ooxml_drawingml::source::UnstatedPatternColours;
+use ooxml_fonts::FallbackOrder;
 use ooxml_fonts::KerningSource;
 use ooxml_text::WordBreaks;
 
@@ -99,6 +100,10 @@ pub struct DrawingRules {
     pub auto_numbers: AutoNumbers,
     /// How a family no source has a table for is measured.
     pub missing_face: MissingFace,
+    /// Where a character the run's face lacks is measured from: the application's measured
+    /// per-glyph fallback, its complex-script characters from the run's complex-script face
+    /// (`None`: the face's default width, complex-script characters from the Latin face).
+    pub glyph_fallback: Option<FallbackOrder>,
     /// Where a paragraph's first line starts.
     pub first_line: FirstLine,
     /// Where a line may end inside a word.
@@ -162,6 +167,8 @@ pub const POWERPOINT: DrawingRules = DrawingRules {
     // a face it downloads from Office's cloud catalog it draws in that face (DM Sans, Poppins in
     // its PDF export), measured with the table probes/cloud_fonts_probe.py's faces give.
     missing_face: MissingFace::StandIn("Calibri"),
+    // powerpoint/observations/glyph-fallback.json
+    glyph_fallback: Some(ooxml_fonts::fallback::POWERPOINT),
     // Measured (crates/ooxml-oracle/powerpoint/observations/paragraph-indents.json): with no
     // bullet the first line starts at marL + indent (not left of the box); with one at marL.
     first_line: FirstLine::Indented,
@@ -196,6 +203,9 @@ pub const WORD: DrawingRules = DrawingRules {
     // Unmeasured: what Word draws a missing family's text in is not measured here; this keeps
     // ooxml-common's heuristic (an open item for the Word fidelity lane).
     missing_face: MissingFace::Heuristic,
+    // Unmeasured for Word's DrawingML text (text boxes, shapes): kept as today for
+    // byte-equality; Word's body text falls back by `ooxml_fonts::fallback::WORD`.
+    glyph_fallback: None,
     // Unmeasured: Word's DrawingML text (text boxes, shapes) is kept as today for
     // byte-equality -- every line at the margin, words whole -- not as Word's behaviour (its
     // own text engine breaks after hyphens). Open item: measure through the Word oracle.

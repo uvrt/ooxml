@@ -72,7 +72,7 @@ def cases() -> dict[str, dict]:
 
 def box(k: int, name: str, case: dict) -> str:
     spec = CASES["scripts"][case["script"]]
-    joiner = ZWNJ if case["script"] == "arabic" else ""
+    joiner = ZWNJ if case["script"].startswith("arabic") else ""
     text = joiner.join([case["char"]] * case["count"])
     latin = escape(spec["latin"], {'"': "&quot;"})
     stated = f'<a:ea typeface="{latin}"/><a:cs typeface="{latin}"/>' if case["run"] == "stated" else ""

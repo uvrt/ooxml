@@ -575,6 +575,182 @@
     ]
    ]
   },
+  "arabic-bauhaus/en-US/plain": {
+   "script": "arabic-bauhaus",
+   "lang": "en-US",
+   "run": "plain",
+   "chars": "عبش",
+   "advances_em": [
+    0.5439,
+    0.7134,
+    0.8213
+   ],
+   "pdf_faces": [
+    [
+     "TimesNewRomanPSMT"
+    ],
+    [
+     "TimesNewRomanPSMT"
+    ],
+    [
+     "TimesNewRomanPSMT"
+    ]
+   ]
+  },
+  "arabic-bauhaus/en-US/stated": {
+   "script": "arabic-bauhaus",
+   "lang": "en-US",
+   "run": "stated",
+   "chars": "عبش",
+   "advances_em": [
+    0.5439,
+    0.7134,
+    0.8213
+   ],
+   "pdf_faces": [
+    [
+     "TimesNewRomanPSMT"
+    ],
+    [
+     "TimesNewRomanPSMT"
+    ],
+    [
+     "TimesNewRomanPSMT"
+    ]
+   ]
+  },
+  "arabic-bauhaus/ar-SA/plain": {
+   "script": "arabic-bauhaus",
+   "lang": "ar-SA",
+   "run": "plain",
+   "chars": "عبش",
+   "advances_em": [
+    0.5439,
+    0.7134,
+    0.8213
+   ],
+   "pdf_faces": [
+    [
+     "TimesNewRomanPSMT"
+    ],
+    [
+     "TimesNewRomanPSMT"
+    ],
+    [
+     "TimesNewRomanPSMT"
+    ]
+   ]
+  },
+  "arabic-bauhaus/ar-SA/stated": {
+   "script": "arabic-bauhaus",
+   "lang": "ar-SA",
+   "run": "stated",
+   "chars": "عبش",
+   "advances_em": [
+    0.5439,
+    0.7134,
+    0.8213
+   ],
+   "pdf_faces": [
+    [
+     "TimesNewRomanPSMT"
+    ],
+    [
+     "TimesNewRomanPSMT"
+    ],
+    [
+     "TimesNewRomanPSMT"
+    ]
+   ]
+  },
+  "hebrew-bauhaus/en-US/plain": {
+   "script": "hebrew-bauhaus",
+   "lang": "en-US",
+   "run": "plain",
+   "chars": "אשם",
+   "advances_em": [
+    0.4815,
+    0.6103,
+    0.5074
+   ],
+   "pdf_faces": [
+    [
+     "TimesNewRomanPSMT"
+    ],
+    [
+     "TimesNewRomanPSMT"
+    ],
+    [
+     "TimesNewRomanPSMT"
+    ]
+   ]
+  },
+  "hebrew-bauhaus/en-US/stated": {
+   "script": "hebrew-bauhaus",
+   "lang": "en-US",
+   "run": "stated",
+   "chars": "אשם",
+   "advances_em": [
+    0.4815,
+    0.6103,
+    0.5074
+   ],
+   "pdf_faces": [
+    [
+     "TimesNewRomanPSMT"
+    ],
+    [
+     "TimesNewRomanPSMT"
+    ],
+    [
+     "TimesNewRomanPSMT"
+    ]
+   ]
+  },
+  "hebrew-bauhaus/he-IL/plain": {
+   "script": "hebrew-bauhaus",
+   "lang": "he-IL",
+   "run": "plain",
+   "chars": "אשם",
+   "advances_em": [
+    0.4815,
+    0.6103,
+    0.5074
+   ],
+   "pdf_faces": [
+    [
+     "TimesNewRomanPSMT"
+    ],
+    [
+     "TimesNewRomanPSMT"
+    ],
+    [
+     "TimesNewRomanPSMT"
+    ]
+   ]
+  },
+  "hebrew-bauhaus/he-IL/stated": {
+   "script": "hebrew-bauhaus",
+   "lang": "he-IL",
+   "run": "stated",
+   "chars": "אשם",
+   "advances_em": [
+    0.4815,
+    0.6103,
+    0.5074
+   ],
+   "pdf_faces": [
+    [
+     "TimesNewRomanPSMT"
+    ],
+    [
+     "TimesNewRomanPSMT"
+    ],
+    [
+     "TimesNewRomanPSMT"
+    ]
+   ]
+  },
   "thai/en-US/plain": {
    "script": "thai",
    "lang": "en-US",

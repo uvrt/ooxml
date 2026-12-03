@@ -52,7 +52,7 @@ def paragraph(case: dict) -> str:
     fonts = f'w:ascii="{face}" w:hAnsi="{face}"' + (f' w:eastAsia="{face}" w:cs="{face}"' if case["run"] == "stated" else "")
     lang = case["lang"]
     size = CASES["size_pt"] * 2
-    joiner = ZWNJ if case["script"] == "arabic" else ""
+    joiner = ZWNJ if case["script"].startswith("arabic") else ""
     text = joiner.join([case["char"]] * CASES["repeat"])
     return (f'<w:p><w:r><w:rPr><w:rFonts {fonts}/><w:sz w:val="{size}"/><w:szCs w:val="{size}"/>'
             f'<w:lang w:val="{lang}" w:eastAsia="{lang}" w:bidi="{lang}"/></w:rPr>'

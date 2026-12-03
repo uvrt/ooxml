@@ -46,6 +46,7 @@ fn fonts() -> FontScheme {
             latin: Some("Body".into()),
             east_asian: Some(String::new()),
             east_asian_script: Some("Yu Gothic".into()),
+            scripts: vec![("Jpan".into(), "Yu Gothic".into())],
             ..FontCollection::default()
         },
     }
@@ -160,5 +161,37 @@ fn theme_pointers_expand_and_the_japanese_face_is_for_japanese_runs() {
     assert_eq!(
         east_asian_name(Some(&f), Some("SimSun"), None, None).as_deref(),
         Some("SimSun")
+    );
+}
+
+/// `glyph-fallback.json`: a run naming no East Asian or complex-script face takes the theme's
+/// face for its language's script (sample.pptx's theme: Hans SimSun, Hant PMingLiU, Hang
+/// Malgun Gothic, Thai Cordia New), else `a:ea` / `a:cs`.
+#[test]
+fn a_run_takes_the_theme_face_of_its_language_script() {
+    let mut f = fonts();
+    f.minor.scripts = [
+        ("Hans", "SimSun"),
+        ("Hant", "PMingLiU"),
+        ("Hang", "Malgun Gothic"),
+        ("Thai", "Cordia New"),
+    ]
+    .map(|(s, t)| (s.to_owned(), t.to_owned()))
+    .to_vec();
+    f.minor.complex_script = Some(String::new());
+    let ea = |lang| east_asian_name(Some(&f), None, Some(lang), None);
+    assert_eq!(ea("zh-CN").as_deref(), Some("SimSun"));
+    assert_eq!(ea("zh-TW").as_deref(), Some("PMingLiU"));
+    assert_eq!(ea("zh-HK").as_deref(), Some("PMingLiU"));
+    assert_eq!(ea("ko-KR").as_deref(), Some("Malgun Gothic"));
+    assert_eq!(ea("en-US"), None);
+    assert_eq!(
+        complex_script_name(Some(&f), None, Some("th-TH")).as_deref(),
+        Some("Cordia New")
+    );
+    assert_eq!(complex_script_name(Some(&f), None, Some("en-US")), None);
+    assert_eq!(
+        complex_script_name(Some(&f), Some("Tahoma"), Some("th-TH")).as_deref(),
+        Some("Tahoma")
     );
 }

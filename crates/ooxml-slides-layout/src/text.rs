@@ -484,7 +484,7 @@ fn run(
             m.lang.as_deref(),
             m.alt_lang.as_deref(),
         ),
-        font_family_cs: typeface(at.fonts, m.complex_script.as_deref()),
+        font_family_cs: complex_script_name(at.fonts, m.complex_script.as_deref(), m.lang.as_deref()),
         bold: m.bold.unwrap_or(false),
         italic: m.italic.unwrap_or(false),
         underline,
@@ -543,8 +543,10 @@ fn body_latin(at: &Resolving<'_>) -> Option<String> {
 }
 
 /// The East Asian face a run names: its own, or what the theme's pointer names for its
-/// language (the `Jpan` face for a Japanese run where the theme has one, else `a:ea`); a
-/// run naming none is read as `+mn-ea`.
+/// language (the theme's per-script face: `Jpan` for a Japanese run, `Hang` Korean, `Hant`
+/// Chinese of Taiwan, Hong Kong or Macao, `Hans` other Chinese, where the theme has one;
+/// else `a:ea`); a run naming none is read as `+mn-ea`
+/// (`powerpoint/observations/glyph-fallback.json`).
 #[must_use]
 pub fn east_asian_name(
     fonts: Option<&FontScheme>,
@@ -552,25 +554,41 @@ pub fn east_asian_name(
     lang: Option<&str>,
     alt: Option<&str>,
 ) -> Option<String> {
-    let name = name.filter(|n| !n.is_empty()).unwrap_or("+mn-ea");
+    script_face(
+        fonts,
+        name.filter(|n| !n.is_empty()).unwrap_or("+mn-ea"),
+        east_asian_script(lang, alt),
+    )
+}
+
+/// The complex-script face a run names: its own, or what the theme's pointer names for its
+/// language (the `Thai` face for a Thai run, where the theme has one; else `a:cs`); a run
+/// naming none is read as `+mn-cs` (`powerpoint/observations/glyph-fallback.json`).
+#[must_use]
+pub fn complex_script_name(fonts: Option<&FontScheme>, name: Option<&str>, lang: Option<&str>) -> Option<String> {
+    let script = (primary(lang) == "th").then_some("Thai");
+    script_face(fonts, name.filter(|n| !n.is_empty()).unwrap_or("+mn-cs"), script)
+}
+
+/// `name`, a theme pointer expanded: the collection's face for `script` where it has one,
+/// else its `a:ea` (`+mj-ea`, `+mn-ea`) or `a:cs` (`+mj-cs`, `+mn-cs`).
+fn script_face(fonts: Option<&FontScheme>, name: &str, script: Option<&str>) -> Option<String> {
     if !name.starts_with('+') {
         return Some(name.to_owned());
     }
     let f = fonts?;
-    let pick = |c: &ooxml_drawingml::read::theme::FontCollection| {
-        let japanese = c.east_asian_script.as_deref().filter(|j| !j.trim().is_empty());
-        match japanese {
-            Some(j) if is_japanese(lang, alt) => Some(j.to_owned()),
-            _ => c
-                .east_asian
-                .as_deref()
-                .filter(|s| !s.trim().is_empty())
-                .map(str::to_owned),
+    let pick = |c: &ooxml_drawingml::read::theme::FontCollection, own: Option<&String>| {
+        let per_script = script.and_then(|s| c.scripts.iter().find(|(k, t)| k == s && !t.trim().is_empty()));
+        match per_script {
+            Some((_, face)) => Some(face.clone()),
+            None => own.filter(|s| !s.trim().is_empty()).cloned(),
         }
     };
     match name {
-        "+mj-ea" => pick(&f.major),
-        "+mn-ea" => pick(&f.minor),
+        "+mj-ea" => pick(&f.major, f.major.east_asian.as_ref()),
+        "+mn-ea" => pick(&f.minor, f.minor.east_asian.as_ref()),
+        "+mj-cs" => pick(&f.major, f.major.complex_script.as_ref()),
+        "+mn-cs" => pick(&f.minor, f.minor.complex_script.as_ref()),
         other => typeface(fonts, Some(other)),
     }
 }
@@ -580,10 +598,24 @@ fn primary(lang: Option<&str>) -> String {
     lang.split('-').next().unwrap_or("").to_owned()
 }
 
-/// A Japanese run: its `lang`, or its `altLang` where `lang` names no East Asian language.
-fn is_japanese(lang: Option<&str>, alt: Option<&str>) -> bool {
-    let own = primary(lang);
-    own == "ja" || (own != "zh" && own != "ko" && primary(alt) == "ja")
+/// The theme script of a run's East Asian language: its `lang`, or its `altLang` where `lang`
+/// names no East Asian language.
+fn east_asian_script(lang: Option<&str>, alt: Option<&str>) -> Option<&'static str> {
+    let of = |tag: Option<&str>| {
+        let lower = tag.unwrap_or("").to_lowercase();
+        let mut parts = lower.split('-');
+        match parts.next() {
+            Some("ja") => Some("Jpan"),
+            Some("ko") => Some("Hang"),
+            Some("zh") => {
+                let rest: Vec<&str> = parts.collect();
+                let traditional = rest.iter().any(|p| matches!(*p, "tw" | "hk" | "mo" | "hant"));
+                Some(if traditional { "Hant" } else { "Hans" })
+            }
+            _ => None,
+        }
+    };
+    of(lang).or_else(|| of(alt))
 }
 
 /// A shape's `fontRef` as the run defaults it stands for (its colour and the theme face its
