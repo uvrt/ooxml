@@ -156,3 +156,13 @@ fn a_known_differences_case_is_exact_and_its_glob_is_its_own_key() {
     assert_eq!(entries[1].case_glob.as_deref(), Some("t::y#*"));
     assert!(ooxml_oracle::host_replay::glob("t::y#*", "t::y#12"));
 }
+
+#[test]
+fn the_rust_replayer_allows_the_decisions_the_python_one_does() {
+    let python = std::fs::read_to_string(root().join("crates/ooxml-oracle/python/host_goldens.py")).unwrap();
+    let start = python.find("ALLOWED_DECISIONS = frozenset({").unwrap();
+    let end = start + python[start..].find("})").unwrap();
+    let listed: std::collections::BTreeSet<&str> = python[start..end].split('"').skip(1).step_by(2).collect();
+    let ours: std::collections::BTreeSet<&str> = ooxml_oracle::host_replay::DECISIONS.into_iter().collect();
+    assert_eq!(ours, listed);
+}

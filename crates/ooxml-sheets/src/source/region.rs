@@ -11,7 +11,9 @@
 use super::error::SourceError;
 use super::keys::{as_row, KeyIndex};
 use super::span::{written, Span};
-use crate::address::{format_range, nearest, Column, Row, Selection, Span as Extent, TableAddress, TableBase};
+use crate::address::{
+    format_range, nearest, Column, RangeAddress, Row, Selection, SheetRef, Span as Extent, TableAddress, TableBase,
+};
 use crate::book::Table;
 use crate::{Area, Cell};
 use ooxml_base::pyfmt::repr_str;
@@ -25,6 +27,12 @@ pub enum RegionKind {
     Table,
     /// A table the application declares.
     Declared,
+    /// A defined name over a range, workbook-wide or local to a sheet: no header row, its
+    /// columns named by letter (`Column B`).
+    Name,
+    /// A block under a single-row header, detected at its header's first cell
+    /// (`t:Stock!A1`).
+    Detected,
 }
 
 impl RegionKind {
@@ -34,6 +42,8 @@ impl RegionKind {
         match self {
             RegionKind::Table => "table",
             RegionKind::Declared => "declared",
+            RegionKind::Name => "name",
+            RegionKind::Detected => "detected",
         }
     }
 }
@@ -66,8 +76,12 @@ impl Shape {
 pub struct Region {
     /// What it is.
     pub kind: RegionKind,
-    /// Its name.
+    /// Its name (empty for a detected region, which its header's first cell names).
     pub name: String,
+    /// The sheet a defined name is local to.
+    pub scope: Option<String>,
+    /// A defined name hidden in Excel's interface.
+    pub hidden: bool,
     /// The sheet it lies on, as the workbook spells it (a span's own: `t:<name>`).
     pub sheet: String,
     /// The sheet's `sheetId`.
@@ -99,22 +113,53 @@ pub struct Region {
     pub derived: Vec<Option<String>>,
     /// The cells it reads, for a table over several sheets or with hidden columns.
     pub span: Option<Span>,
+    /// A detected region's title: the caption two rows above its header, or the banner over
+    /// it.
+    pub title: Option<String>,
+    /// The merged areas of one column in a detected region's data rows, whose first cell's
+    /// value its reading gives each of their rows.
+    pub fills: Vec<Area>,
 }
 
 impl Region {
     /// The Excel table `table`, lying at `area` on the sheet whose id is `sheet_id`.
     pub(crate) fn of(table: &Table, area: Area, sheet_id: Option<i64>) -> Region {
         Region {
-            kind: RegionKind::Table,
-            name: table.name.clone(),
-            sheet: table.sheet.clone(),
-            sheet_id,
-            area,
             header_rows: u32::try_from(table.header_rows).unwrap_or(0),
             totals_rows: u32::try_from(table.totals_rows).unwrap_or(0),
-            columns: table.columns.clone(),
-            key: None,
             flags: table.flags.clone(),
+            ..Region::new(
+                RegionKind::Table,
+                table.name.clone(),
+                (table.sheet.clone(), sheet_id),
+                area,
+                table.columns.clone(),
+            )
+        }
+    }
+
+    /// A region of `kind` called `name` over `area` of `sheet` (its name and `sheetId`),
+    /// one header row, nothing else said of it.
+    pub(crate) fn new(
+        kind: RegionKind,
+        name: String,
+        (sheet, sheet_id): (String, Option<i64>),
+        area: Area,
+        columns: Vec<String>,
+    ) -> Region {
+        Region {
+            kind,
+            name,
+            scope: None,
+            hidden: false,
+            sheet,
+            sheet_id,
+            area,
+            header_rows: 1,
+            totals_rows: 0,
+            columns,
+            key: None,
+            flags: Vec::new(),
             headers: Vec::new(),
             notes: Vec::new(),
             about: None,
@@ -122,6 +167,51 @@ impl Region {
             capacity: None,
             derived: Vec::new(),
             span: None,
+            title: None,
+            fills: Vec::new(),
+        }
+    }
+
+    /// What is odd about it, by code, address and how many cells: its flags, then each
+    /// merged area its reading fills (`merged_cells_filled`, the cells filled).
+    #[must_use]
+    pub fn problems(&self) -> Vec<(String, String, usize)> {
+        let mut out: Vec<(String, String, usize)> = self.flags.iter().map(|(c, a)| (c.clone(), a.clone(), 1)).collect();
+        for fill in &self.fills {
+            let count = usize::try_from(fill.last.row - fill.first.row).unwrap_or(0);
+            out.push(("merged_cells_filled".to_owned(), self.located(*fill), count));
+        }
+        out
+    }
+
+    /// Whether this is a lone cell, a title or a caption: one cell detected as a header,
+    /// with no data rows.
+    #[must_use]
+    pub fn caption(&self) -> bool {
+        self.kind == RegionKind::Detected
+            && self.shape == Shape::Rows
+            && self.rows() == 0
+            && self.area.first == self.area.last
+    }
+
+    /// What a `t:` address names it by: its name (with its sheet, for a name local to one),
+    /// or a detected region's header's first cell.
+    #[must_use]
+    pub fn base(&self) -> TableBase {
+        if self.kind == RegionKind::Detected {
+            let sheet = SheetRef::named(&self.sheet)
+                .unwrap_or_else(|_| SheetRef::Id(self.sheet_id.and_then(|i| u32::try_from(i).ok()).unwrap_or(0)));
+            let corner = Area {
+                first: self.area.first,
+                last: self.area.first,
+            };
+            if let Ok(cell) = RangeAddress::new(sheet, corner, Extent::Cells) {
+                return TableBase::Region(cell);
+            }
+        }
+        TableBase::Named {
+            name: self.name.clone(),
+            scope: self.scope.as_ref().map(|s| SheetRef::Name(s.clone())),
         }
     }
 
@@ -158,12 +248,8 @@ impl Region {
     /// The table's address with `row` and `column` selected, as text.
     #[must_use]
     pub fn at(&self, row: Option<Row>, column: Option<Column>) -> String {
-        let base = TableBase::Named {
-            name: self.name.clone(),
-            scope: None,
-        };
         Selection::new(row, column)
-            .and_then(|s| TableAddress::new(base, s))
+            .and_then(|s| TableAddress::new(self.base(), s))
             .map_or_else(|_| format!("t:{}", self.name), |a| a.to_string())
     }
 

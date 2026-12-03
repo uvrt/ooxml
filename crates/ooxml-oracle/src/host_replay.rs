@@ -85,35 +85,34 @@ pub struct Known {
     pub fields: Vec<String>,
     /// The tool design rule that makes the new answer right (rule 1), where it is one.
     pub rule: Option<i64>,
-    /// The user decision it is, where it is one (`structured-problems-2026-11-25`,
-    /// `optimistic-batches-2026-11-25`, `limits-in-details-2026-11-25`,
-    /// `stamp-on-open-2026-11-26`, `view-follows-word-2026-11-28`,
-    /// `original-clean-grid-2026-11-28`, `drawing-compare-2026-11-28`).
+    /// The user decision it is, where it is one (one of [`DECISIONS`]).
     pub decision: Option<String>,
     /// Why.
     pub cause: String,
 }
 
-/// The user decisions an entry may give instead of a rule.
-pub const DECISIONS: [&str; 8] = [
+/// The user decisions an entry may give instead of a rule: the same set as
+/// `python/host_goldens.py`'s `ALLOWED_DECISIONS` (a test holds them equal), each recorded with
+/// its reason there.
+pub const DECISIONS: [&str; 18] = [
     "structured-problems-2026-11-25",
     "optimistic-batches-2026-11-25",
     "limits-in-details-2026-11-25",
     "stamp-on-open-2026-11-26",
-    // the user's standing rule that Word is the oracle (render final = Accept All), applied by
-    // main's RD1c ruling: the final view follows Word's Accept All (one View module)
     "view-follows-word-2026-11-28",
-    // the user's decision (2026-11-28, lane fix-final-grid): the original view of a cell with a
-    // pending w:tcPrChange shows its old properties, clean, with the grid rebuilt; Word's Review >
-    // Original draws the row's unchanged cells 18 pt wide, which it does not follow
     "original-clean-grid-2026-11-28",
-    // the user's standing rule that defects are fixed when found; main's ruling (2026-11-28,
-    // lane fix-feed-compare): a check's reflow lists the pages whose drawing changed, charts
-    // and other parts included
     "drawing-compare-2026-11-28",
-    // main's ruling (2026-12-02, Phase 4 X1): a workbook tool is refused as not supported until
-    // its E lane ports it, and a call after it in its case reads what it did not make
+    "python-document-api-removed-2026-12-01",
     "workbook-tools-wait-for-e-lanes-2026-12-02",
+    "placeholder-first-idx-2026-12-02",
+    "line-default-width-2026-12-02",
+    "columns-spacing-2026-12-02",
+    "columns-balance-overflow-2026-12-02",
+    "wordartvert-stacked-2026-12-02",
+    "autonum-schemes-2026-12-02",
+    "embedded-not-on-host-2026-12-02",
+    "missing-face-calibri-2026-12-02",
+    "stale-saved-values-refused-2026-12-02",
 ];
 
 /// The known differences in `text` (the TOML subset the file uses: `[[difference]]` tables

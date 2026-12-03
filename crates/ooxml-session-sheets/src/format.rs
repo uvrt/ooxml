@@ -136,13 +136,14 @@ impl Format for SheetsFormat {
         // `check_policy`): a sheet, table or column it does not have refuses the open.
         let policies = session.map(|s| s.policies.clone()).unwrap_or_default();
         if !policies.is_empty() {
-            Allowed::resolve(book.workbook(), book.regions(), &policies).map_err(|error| {
-                SessionError::Refused(match error {
-                    PolicyError::Refused(refused) => config_refused(&refused),
-                    PolicyError::NotSupported(form) => refusal(&form),
-                    PolicyError::Unreadable(message) => ToolError::internal(message, WHERE),
-                })
-            })?;
+            Allowed::resolve(book.workbook(), (book.regions(), book.sources(), &settings), &policies).map_err(
+                |error| {
+                    SessionError::Refused(match error {
+                        PolicyError::Refused(refused) => config_refused(&refused),
+                        PolicyError::Unreadable(message) => ToolError::internal(message, WHERE),
+                    })
+                },
+            )?;
         }
         let clock = Arc::new(StoreClock(Arc::clone(&env.context.clock)));
         Ok(Arc::new(SheetsDoc {
@@ -219,8 +220,8 @@ impl FormatDoc for SheetsDoc {
 
     /// The rows a source names in the workbook at `at` ([`crate::source::dataset`]): its
     /// cells read once per version, saved formula values served only where Excel keeps them
-    /// (`stale-saved-values-refused-2026-12-02`), a defined name, scoped name or detected
-    /// region refused not supported until E2 (`workbook-regions-wait-for-e2-2026-12-02`).
+    /// (`stale-saved-values-refused-2026-12-02`); a table, declared table, defined name,
+    /// scoped name or detected region.
     fn source(&self, at: &AnyVersion, address: &str) -> Option<Result<Dataset, ToolError>> {
         Some(match Self::book(at) {
             Ok(book) => crate::source::dataset(book, address, &self.settings, None),

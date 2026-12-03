@@ -5,6 +5,7 @@
 
 mod address;
 mod addresses;
+mod regions;
 mod source;
 mod workbook;
 mod write;

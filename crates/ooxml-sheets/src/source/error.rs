@@ -1,8 +1,7 @@
 //! Owns: why a workbook source is refused ([`SourceError`]), as xlsx-agent 0.1 refused it
 //! (its `NameNotFound` and `RegionError`, with their codes, messages and options), and the
-//! two refusals 0.1 did not have: a saved value Excel would not keep
-//! (`stale-saved-values-refused-2026-12-02`), and a defined name, a sheet-scoped name or a
-//! detected region, which wait for E2 (`workbook-regions-wait-for-e2-2026-12-02`).
+//! refusal 0.1 did not have: a saved value Excel would not keep
+//! (`stale-saved-values-refused-2026-12-02`).
 //!
 //! Must not: choose a tool error's shape: the session maps each kind to one.
 
@@ -30,12 +29,6 @@ pub enum SourceErrorKind {
         /// How many cells.
         count: usize,
     },
-    /// A source this reader does not read yet: what it names (`a defined name`, `a
-    /// sheet-scoped name`, `a detected region`).
-    NotSupported {
-        /// What the address names.
-        what: &'static str,
-    },
     /// The workbook's parts cannot be read (the message says why).
     Unreadable,
 }
@@ -49,6 +42,9 @@ pub struct SourceError {
     pub message: String,
     /// What would work: names, addresses or positions.
     pub valid_options: Vec<String>,
+    /// Why, where the code has reasons (`header_unclear`: `merged_header`, `rows_above`,
+    /// `multi_row_header`, `header_not_text`).
+    pub reason: Option<&'static str>,
 }
 
 impl SourceError {
@@ -57,6 +53,7 @@ impl SourceError {
             kind: SourceErrorKind::NotFound { what },
             message,
             valid_options,
+            reason: None,
         }
     }
 
@@ -65,6 +62,7 @@ impl SourceError {
             kind: SourceErrorKind::Unreadable,
             message,
             valid_options: Vec::new(),
+            reason: None,
         }
     }
 
@@ -73,7 +71,17 @@ impl SourceError {
             kind: SourceErrorKind::Region(code),
             message,
             valid_options,
+            reason: None,
         }
+    }
+}
+
+impl SourceError {
+    /// `self`, with why.
+    #[must_use]
+    pub(crate) fn because(mut self, reason: &'static str) -> SourceError {
+        self.reason = Some(reason);
+        self
     }
 }
 
@@ -83,6 +91,7 @@ impl From<crate::SheetsError> for SourceError {
             kind: SourceErrorKind::Unreadable,
             message: error.to_string(),
             valid_options: Vec::new(),
+            reason: None,
         }
     }
 }

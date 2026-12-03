@@ -213,6 +213,8 @@ impl Columns<'_> {
         Region {
             kind: RegionKind::Declared,
             name: spec.name.clone(),
+            scope: None,
+            hidden: false,
             sheet: String::new(),
             sheet_id: None,
             area: Area {
@@ -247,6 +249,8 @@ impl Columns<'_> {
                 Vec::new()
             },
             span: None,
+            title: None,
+            fills: Vec::new(),
         }
     }
 
