@@ -7,12 +7,12 @@
 //! extract's one group, a redact pattern that matches empty text). E2 compiles the patterns
 //! with the `regex` crate and refuses lookaround as `bad_pattern` (decision
 //! regex-without-lookaround-2026-12-02; backreferences 0.1 refused already), with the
-//! rules' application; until then a workbook with declarations is refused at open, so no
-//! pattern is read.
+//! rules' application (e2a-1b); until then a workbook whose declarations clean a column or
+//! redact terms is refused at open, so no pattern is read.
 //!
 //! Must not: apply a rule to a text.
 
-use super::{chars, strip, words};
+use super::{chars, strip, words, Clean, CleanOn};
 use fancy_regex::RegexBuilder;
 use serde_json::{Map, Value};
 
@@ -43,32 +43,6 @@ pub(crate) type RuleRefusal = (&'static str, String, String);
 
 fn refuse<T>(code: &'static str, key: &str, message: impl Into<String>) -> Result<T, RuleRefusal> {
     Err((code, key.to_owned(), message.into()))
-}
-
-/// Which cells a field's rules read.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum CleanOn {
-    /// Text cells (the default).
-    Text,
-    /// Number cells too, as the text Excel shows them.
-    Shown,
-}
-
-/// A field's `clean`, checked for its form.
-#[derive(Debug, Clone, PartialEq)]
-pub struct Clean {
-    /// The pattern of what is stripped, as given.
-    pub strip: Option<String>,
-    /// The pattern of what is kept (its one group), as given.
-    pub extract: Option<String>,
-    /// The labels a value follows, each once, in order.
-    pub after: Vec<String>,
-    /// The separator a list is split by.
-    pub split: Option<String>,
-    /// White space runs collapsed.
-    pub collapse_space: bool,
-    /// Which cells the rules read.
-    pub on: CleanOn,
 }
 
 /// One declaration's redacted terms, checked for their form.

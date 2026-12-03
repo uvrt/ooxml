@@ -25,6 +25,7 @@ mod word_objects_bench;
 mod word_reads;
 mod word_reads_bench;
 mod word_review_bench;
+mod xlsx_declare;
 mod xlsx_edits;
 mod xlsx_reads;
 mod xlsx_sources;
@@ -59,6 +60,7 @@ const COMMANDS: &[(&str, Entry)] = &[
     ("word-reads", Entry::Coded(word_reads::main)),
     ("word-reads-bench", Entry::Coded(word_reads_bench::main)),
     ("word-review-bench", Entry::Coded(word_review_bench::main)),
+    ("xlsx-declare", Entry::Coded(xlsx_declare::main)),
     ("xlsx-edits", Entry::Coded(xlsx_edits::main)),
     ("xlsx-reads", Entry::Coded(xlsx_reads::main)),
     ("xlsx-sources", Entry::Coded(xlsx_sources::main)),

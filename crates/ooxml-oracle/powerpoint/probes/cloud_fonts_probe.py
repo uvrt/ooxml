@@ -18,6 +18,10 @@ of a font's licence; the font file does (``name`` IDs 13 and 14).  So:
 
     python crates/ooxml-oracle/powerpoint/probes/cloud_fonts_probe.py download [NAME ...]
     python crates/ooxml-oracle/powerpoint/probes/cloud_fonts_probe.py licences
+    python crates/ooxml-oracle/powerpoint/probes/cloud_fonts_probe.py installed
+
+3. ``installed``: the faces of catalog families PowerPoint has installed (its DFonts, the
+   system's), likewise, in observations/installed-fonts.json.
 
 Nothing is copied from the cache: the files are read where Office keeps them.
 """
@@ -86,35 +90,84 @@ def licence_kind(text: str) -> str:
     return "other"
 
 
-def licences() -> None:
+def _fonts(path: Path):
     from fontTools.ttLib import TTCollection, TTFont
 
+    if path.suffix.lower() in (".ttc", ".otc"):
+        return TTCollection(str(path), lazy=True).fonts
+    return [TTFont(str(path), lazy=True)]
+
+
+def _face(font) -> dict:
+    """One face's names, licence and embedding flags (``OS/2`` ``fsType``)."""
+    name = font["name"]
+    get = lambda i: " ".join((name.getDebugName(i) or "").split())  # noqa: E731
+    fs_type = font["OS/2"].fsType if "OS/2" in font else 0
+    return {"family": get(16) or get(1), "subfamily": get(17) or get(2), "full": get(4), "version": get(5),
+            "latin": all(ord(c) in (font.getBestCmap() or {}) for c in "AZaz09 "),
+            "licence": licence_kind(f"{get(0)} {get(13)} {get(14)}"), "copyright": get(0)[:120],
+            "licence_text": get(13)[:120], "licence_url": get(14), "fs_type": fs_type,
+            # fsType bit 1: Restricted License embedding -- the face may not be embedded or passed on
+            "restricted": bool(fs_type & 0x2)}
+
+
+def _record(name: str, about: str, rows: list[dict]) -> None:
+    version = APP.exists() and __import__("plistlib").loads(APP.read_bytes()).get("CFBundleShortVersionString")
+    record = {"_about": about, "powerpoint": version, "date": date.today().isoformat(), "files": rows}
+    (OBSERVATIONS / name).write_text(json.dumps(record, indent=1, ensure_ascii=False) + "\n")
+    counts: dict[str, int] = {}
+    for r in rows:
+        counts[r["licence"]] = counts.get(r["licence"], 0) + 1
+    print(name, len(rows), "faces", counts)
+
+
+def licences() -> None:
     rows = []
     for path in sorted((CACHE / "CloudFonts").rglob("*")):
         if not path.is_file() or path.suffix.lower() not in (".ttf", ".otf", ".ttc"):
             continue
-        fonts = TTCollection(str(path)).fonts if path.suffix.lower() == ".ttc" else [TTFont(str(path), lazy=True)]
-        for font in fonts:
-            name = font["name"]
-            get = lambda i: (name.getDebugName(i) or "").strip()  # noqa: E731
-            text = f"{get(0)} {get(13)} {get(14)}"
-            rows.append({"folder": path.parent.name, "file": path.name, "family": get(16) or get(1),
-                         "subfamily": get(17) or get(2), "full": get(4), "version": get(5),
-                         "latin": all(ord(c) in (font.getBestCmap() or {}) for c in "AZaz09 "),
-                         "licence": licence_kind(text), "copyright": get(0)[:120], "licence_text": get(13)[:120], "licence_url": get(14)})
-    version = APP.exists() and __import__("plistlib").loads(APP.read_bytes()).get("CFBundleShortVersionString")
-    record = {"_about": "Each file in Office's cloud-font cache (FontCache/4/CloudFonts) after "
-                        "cloud_fonts_probe.py download: its family and subfamily (name 16/17, else 1/2), full name, "
-                        "version, whether it maps A-Z a-z 0-9 and space (latin), and licence from name 0, 13 and 14, classified ofl, ubuntu, apache or other. Regenerate "
-                        "with crates/ooxml-oracle/powerpoint/probes/cloud_fonts_probe.py licences.",
-              "powerpoint": version, "date": date.today().isoformat(), "files": rows}
-    (OBSERVATIONS / "cloud-fonts.json").write_text(json.dumps(record, indent=1, ensure_ascii=False) + "\n")
-    counts: dict[str, int] = {}
-    for r in rows:
-        counts[r["licence"]] = counts.get(r["licence"], 0) + 1
-    print(len(rows), "faces", counts)
+        for font in _fonts(path):
+            face = _face(font)
+            rows.append({"folder": path.parent.name, "file": path.name, **face})
+    _record("cloud-fonts.json",
+            "Each file in Office's cloud-font cache (FontCache/4/CloudFonts) after cloud_fonts_probe.py download: "
+            "its family and subfamily (name 16/17, else 1/2), full name, version, whether it maps A-Z a-z 0-9 and "
+            "space (latin), licence from name 0, 13 and 14, classified ofl, ubuntu, apache or other, and OS/2 fsType "
+            "(restricted: bit 1, Restricted License embedding). Regenerate with "
+            "crates/ooxml-oracle/powerpoint/probes/cloud_fonts_probe.py licences.", rows)
+
+
+#: Where PowerPoint finds the faces it has without downloading them: its own fonts, then the
+#: system's (Office for Mac installs no others).
+INSTALLED = {
+    "powerpoint": Path("/Applications/Microsoft PowerPoint.app/Contents/Resources/DFonts"),
+    "system": Path("/System/Library/Fonts"),
+    "system-supplemental": Path("/System/Library/Fonts/Supplemental"),
+    "library": Path("/Library/Fonts"),
+}
+
+
+def installed() -> None:
+    """Each installed face of a catalog family PowerPoint does not download: where it is,
+    its names, licence and embedding flags, written to observations/installed-fonts.json."""
+    families = {f["f"] for f in catalog()}
+    cloud = {d.name for d in (CACHE / "CloudFonts").iterdir()}
+    rows = []
+    for source, folder in INSTALLED.items():
+        for path in sorted(folder.glob("*")):
+            if not path.is_file() or path.suffix.lower() not in (".ttf", ".otf", ".ttc", ".otc"):
+                continue
+            for font in _fonts(path):
+                face = _face(font)
+                if face["family"] in families and face["family"] not in cloud:
+                    rows.append({"source": source, "file": path.name, **face})
+    _record("installed-fonts.json",
+            "Each face installed on the oracle Mac (PowerPoint's DFonts, /System/Library/Fonts and Supplemental, "
+            "/Library/Fonts) whose family is in Office's font catalog and not in its cloud cache: the faces "
+            "PowerPoint has without downloading. Fields as in cloud-fonts.json, with source (the folder) for folder. "
+            "Regenerate with crates/ooxml-oracle/powerpoint/probes/cloud_fonts_probe.py installed.", rows)
 
 
 if __name__ == "__main__":
     command, *rest = sys.argv[1:] or ["licences"]
-    download(rest) if command == "download" else licences()
+    {"download": lambda: download(rest), "installed": installed}.get(command, licences)()

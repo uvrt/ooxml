@@ -445,6 +445,7 @@ dependencies = [
 name = "ooxml-fonts"
 version = "0.1.0"
 dependencies = [
+ "flate2",
  "ooxml-base",
  "read-fonts 0.47.0",
  "thiserror",
