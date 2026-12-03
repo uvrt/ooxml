@@ -26,6 +26,7 @@ use ooxml_xml::{Attribute, Element, Node, QName};
 use serde_json::{Map, Value};
 use std::sync::Arc;
 
+pub mod format_text;
 pub mod replace_text;
 
 /// Up to this many items, a call returns each target's own fit; beyond it (and in a batch)
@@ -188,7 +189,7 @@ pub(crate) struct Found {
 
 impl Found {
     /// Its element, as the deck has it.
-    fn element(&self, deck: &Deck) -> Option<Arc<Element>> {
+    pub(crate) fn element(&self, deck: &Deck) -> Option<Arc<Element>> {
         let tree = deck.package().tree(&self.part).ok()??;
         let index = ooxml_slides::ShapeIndex::of_part(tree.root());
         let path = index.find(&self.local)?.path.clone();
@@ -313,7 +314,7 @@ fn templates(deck: &Deck) -> Vec<(String, String)> {
 }
 
 /// The shapes of `part`, as a refusal lists them: `256.2 (shape: Title 1)`.
-fn shape_options(deck: &Deck, part: &str, label: &str) -> Vec<String> {
+pub(crate) fn shape_options(deck: &Deck, part: &str, label: &str) -> Vec<String> {
     let Ok(sheet) = Shapes::of(deck, part) else {
         return Vec::new();
     };

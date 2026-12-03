@@ -18,7 +18,7 @@ use std::sync::Arc;
 /// A line break in a paragraph's text (`LINE_BREAK`).
 const LINE_BREAK: char = '\u{b}';
 /// DrawingML's namespace.
-const A: &str = "http://schemas.openxmlformats.org/drawingml/2006/main";
+pub(crate) const A: &str = "http://schemas.openxmlformats.org/drawingml/2006/main";
 
 fn is_a(element: &Element, name: &str) -> bool {
     element.name().namespace() == Some(A) && local(element) == name

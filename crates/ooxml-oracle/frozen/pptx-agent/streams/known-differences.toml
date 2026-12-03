@@ -26,3 +26,23 @@ tool = "find_text"
 at = 7
 fields = ["result.error.try_call"]
 cause = "Phase 3 C1 (#405), C2 (#408) and D1 (ooxml-host), carried to decks by Phase 4 T1 (find_text, ooxml-tools-slides): a refusal that offered no options carries the call that would be made again (rule 2's way out; one acceptance, Rust's). Compared in the session since T2 C2 served replace_text, the call before it"
+
+# A refusal of ppt_format_text that offered no options carries the call made again without what was
+# refused (tool design rule 2's way out; one acceptance, Rust's), as find_text's above (T2 B1b).
+[[difference]]
+rule = 1
+stream = "tests/test_size_overrides"
+case = "test_size_overrides::test_size_0_on_a_run_or_paragraph_clears_only_that_and_below_1_is_refused#1"
+tool = "ppt_format_text"
+at = 4
+fields = ["result.error.try_call"]
+cause = "Phase 4 T2 B1b (ooxml-tools-slides format_text): a refusal that offered no options carries the call made again without the size refused (rule 2's way out; one acceptance, Rust's)"
+
+[[difference]]
+rule = 1
+stream = "tests/test_tools"
+case = "test_tools::test_format_text_on_a_table_formats_every_cell_or_a_row_or_column#1"
+tool = "ppt_format_text"
+at = 8
+fields = ["result.error.try_call"]
+cause = "Phase 4 T2 B1b (ooxml-tools-slides format_text): a refusal that offered no options carries the call made again on the shape itself (rule 2's way out; one acceptance, Rust's)"

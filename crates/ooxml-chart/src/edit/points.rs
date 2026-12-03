@@ -9,9 +9,9 @@
 //! Must not: write the workbook, or decide which sources an edit changes (the caller does,
 //! with `ooxml-sheets`).
 
-use super::owned::{Order, Owned};
 use super::{encode, DataError, PointValue, Which};
 use ooxml_schema::orders::local as schema;
+use ooxml_xml::owned::{Order, Owned};
 use ooxml_xml::view::py_int;
 
 /// The namespace of a series' Value From Cells labels (`_LabelRange.C15`).
