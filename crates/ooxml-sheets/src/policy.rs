@@ -1,0 +1,280 @@
+//! Owns: the application's write policies resolved against one version of a workbook
+//! ([`Allowed`]), as xlsx-agent 0.1.43's `edit/policy.py` resolves them: by sheet part, the
+//! areas each policy lets be written -- its cells and ranges on their sheets, and each table's
+//! data cells by column on every sheet it spans, with the rows of its capacity a new row by
+//! key may take -- and whether a cell may be written ([`Allowed::allows`]: every policy must
+//! let it), with 0.1's refusals word for word (`bad_policy`, naming the entry) for a sheet,
+//! table or column the workbook does not have.
+//!
+//! Must not: write a cell, or check a policy's form (the tools' configuration does).
+
+use crate::address::{parse_address, Address, SheetRef, TableAddress};
+use crate::book::pick_sheet;
+use crate::config::{ConfigError, WritePolicy};
+use crate::source::{Region, Regions, SourceErrorKind};
+use crate::{Area, Cell, SheetsError, Workbook};
+use std::collections::HashMap;
+
+/// Why policies could not be resolved against a workbook.
+#[derive(Debug, Clone, PartialEq, thiserror::Error)]
+pub enum PolicyError {
+    /// A policy names what the workbook does not have (`bad_policy`).
+    #[error(transparent)]
+    Refused(#[from] ConfigError),
+    /// A policy names a defined name or detected region, which waits for their port:
+    /// the form not supported.
+    #[error("{0}")]
+    NotSupported(String),
+    /// The workbook's parts could not be read.
+    #[error("{0}")]
+    Unreadable(String),
+}
+
+impl From<SheetsError> for PolicyError {
+    fn from(error: SheetsError) -> Self {
+        PolicyError::Unreadable(error.to_string())
+    }
+}
+
+fn refused(path: &str, message: impl AsRef<str>, valid_options: Vec<String>) -> PolicyError {
+    PolicyError::Refused(ConfigError {
+        code: "bad_policy".to_owned(),
+        path: path.to_owned(),
+        message: format!("write policy {path}: {}", message.as_ref()),
+        valid_options: valid_options.into_iter().take(50).collect(),
+    })
+}
+
+/// A workbook's policies resolved against it as it is now: by sheet part, the areas each
+/// lets be written.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Allowed {
+    /// Each policy's areas, by sheet part.
+    areas: Vec<HashMap<String, Vec<Area>>>,
+    /// Every policy lets a formula be written.
+    pub formulas: bool,
+    /// Every policy lets a cell holding a formula be written over.
+    pub replace_formulas: bool,
+}
+
+impl Allowed {
+    /// `policies` resolved against `workbook` and its `regions`.
+    ///
+    /// # Errors
+    /// [`PolicyError::Refused`] for the first entry naming a sheet, table or column the
+    /// workbook does not have, or asking new rows of a table that cannot take them.
+    pub fn resolve(workbook: &Workbook, regions: &Regions, policies: &[WritePolicy]) -> Result<Allowed, PolicyError> {
+        Ok(Allowed {
+            areas: policies
+                .iter()
+                .map(|p| areas(workbook, regions, p))
+                .collect::<Result<_, _>>()?,
+            formulas: policies.iter().all(|p| p.formulas),
+            replace_formulas: policies.iter().all(|p| p.replace_formulas),
+        })
+    }
+
+    /// Whether every policy lets `cell` of the sheet part `part` be written.
+    #[must_use]
+    pub fn allows(&self, part: &str, cell: Cell) -> bool {
+        self.areas.iter().all(|areas| {
+            areas
+                .get(part)
+                .is_some_and(|a| a.iter().any(|area| area.contains(cell)))
+        })
+    }
+}
+
+/// The areas `policy` lets be written, by sheet part.
+fn areas(
+    workbook: &Workbook,
+    regions: &Regions,
+    policy: &WritePolicy,
+) -> Result<HashMap<String, Vec<Area>>, PolicyError> {
+    let mut out: HashMap<String, Vec<Area>> = HashMap::new();
+    for (n, text) in policy.cells.iter().enumerate() {
+        let (part, area) = cell_area(workbook, regions, text, &format!("cells[{n}]"))?;
+        out.entry(part).or_default().push(area);
+    }
+    for (n, entry) in policy.tables.iter().enumerate() {
+        let path = format!("tables[{n}]");
+        let region = table(workbook, regions, &entry.table, &path)?;
+        let derived = |index: usize| region.derived.get(index).cloned().flatten();
+        let columns: Vec<String> = match &entry.columns {
+            Some(columns) => columns.clone(),
+            None => (0..region.columns.len())
+                .filter(|i| derived(*i).is_none())
+                .filter_map(|i| region.columns.get(i).cloned())
+                .collect(),
+        };
+        let mut own: Vec<usize> = Vec::new();
+        for (m, column) in columns.iter().enumerate() {
+            let at = format!("{path}.columns[{m}]");
+            let Ok(index) = region.column_index(column) else {
+                return Err(refused(
+                    &at,
+                    format!("{} has no column {}", entry.table, ooxml_base::pyfmt::repr_str(column)),
+                    region.columns.clone(),
+                ));
+            };
+            if let Some(source) = derived(index) {
+                let (column, quoted) = (
+                    ooxml_base::pyfmt::repr_str(column),
+                    ooxml_base::pyfmt::repr_str(&source),
+                );
+                return Err(refused(
+                    &at,
+                    format!("{column} is read from column {quoted} by the table's own rules, and is never written: name {quoted}"),
+                    vec![source],
+                ));
+            }
+            own.push(index);
+        }
+        if let Some(data) = region.data() {
+            for index in &own {
+                let at = region.area.first.column + u32::try_from(*index).unwrap_or(0);
+                let cells = Area {
+                    first: Cell {
+                        row: data.first.row,
+                        column: at,
+                    },
+                    last: Cell {
+                        row: data.last.row,
+                        column: at,
+                    },
+                };
+                for (sheet, area) in located(region, cells) {
+                    out.entry(part_of(workbook, &sheet)).or_default().push(area);
+                }
+            }
+        }
+        if entry.new_rows {
+            new_rows(workbook, region, &entry.table, &path, &own, &mut out)?;
+        }
+    }
+    Ok(out)
+}
+
+/// A policy's cell or range `text` (at `path`) as its sheet's part and area.
+fn cell_area(workbook: &Workbook, regions: &Regions, text: &str, path: &str) -> Result<(String, Area), PolicyError> {
+    let Ok(Address::Range(address)) = parse_address(text) else {
+        return Err(refused(path, "names no sheet of the workbook", Vec::new()));
+    };
+    let shown = crate::declare::shown_sheets(workbook, regions);
+    let index = match address.sheet() {
+        SheetRef::Name(name) => {
+            let names: Vec<&str> = shown.iter().map(|s| s.name.as_str()).collect();
+            match pick_sheet(&names, name).as_slice() {
+                [one] => Some(*one),
+                _ => None,
+            }
+        }
+        SheetRef::Id(id) => shown.iter().position(|s| s.id == Some(i64::from(*id))),
+    };
+    let Some(sheet) = index.and_then(|i| shown.get(i)) else {
+        return Err(refused(path, "names no sheet of the workbook", Vec::new()));
+    };
+    let Some(part) = &sheet.part else {
+        return Err(refused(path, "names a sheet that holds no cells", Vec::new()));
+    };
+    Ok((part.clone(), address.area()))
+}
+
+/// The table, declared table or region `name` names; `bad_policy` when there is none, a name
+/// or region not supported until their port.
+fn table<'r>(workbook: &Workbook, regions: &'r Regions, name: &str, path: &str) -> Result<&'r Region, PolicyError> {
+    let address = TableAddress::parse(name).map_err(|_| refused(&format!("{path}.table"), "no table", Vec::new()))?;
+    regions.find(workbook, &address).map_err(|error| match error.kind {
+        SourceErrorKind::NotSupported { .. } => PolicyError::NotSupported(format!("a write policy naming {name}")),
+        _ => refused(
+            &format!("{path}.table"),
+            format!("{name} is no table, name or region of the workbook"),
+            regions.known_names(workbook).unwrap_or_default(),
+        ),
+    })
+}
+
+/// The rows of `region`'s capacity below its data rows, in its key column and `own` columns.
+fn new_rows(
+    workbook: &Workbook,
+    region: &Region,
+    name: &str,
+    path: &str,
+    own: &[usize],
+    out: &mut HashMap<String, Vec<Area>>,
+) -> Result<(), PolicyError> {
+    let at = format!("{path}.new_rows");
+    let Some(capacity) = region.capacity else {
+        return Err(refused(
+            &at,
+            format!("{name} has no capacity to take new rows: declare one (capacity)"),
+            Vec::new(),
+        ));
+    };
+    let Some(key) = region.key.as_deref() else {
+        return Err(refused(
+            &at,
+            format!("{name} has no key column: new rows are written by key"),
+            Vec::new(),
+        ));
+    };
+    let key = region
+        .column_index(key)
+        .map_err(|e| PolicyError::Unreadable(e.message))?;
+    // 0.1's `capacity_rows`: the first part's rows, from the first data row.
+    let (sheet, first, last, columns) = match &region.span {
+        Some(span) => {
+            let Some(part) = span.parts.first() else {
+                return Ok(());
+            };
+            (part.sheet.clone(), part.first, part.last, span.columns.clone())
+        }
+        None => {
+            let first = region.area.first.row + region.header_rows;
+            let last = region.data().map_or(first - 1, |d| d.last.row);
+            let columns = (region.area.first.column..=region.area.last.column).collect();
+            (region.sheet.clone(), first, last, columns)
+        }
+    };
+    let end = first + capacity - 1;
+    if last >= end {
+        return Ok(());
+    }
+    let mut wanted: Vec<usize> = own.to_vec();
+    wanted.push(key);
+    wanted.sort_unstable();
+    wanted.dedup();
+    let part = part_of(workbook, &sheet);
+    for index in wanted {
+        let Some(column) = columns.get(index).copied() else {
+            continue;
+        };
+        out.entry(part.clone()).or_default().push(Area {
+            first: Cell { row: last + 1, column },
+            last: Cell { row: end, column },
+        });
+    }
+    Ok(())
+}
+
+/// Cells of `region`'s own rectangle as the sheets' (name, area).
+fn located(region: &Region, area: Area) -> Vec<(String, Area)> {
+    match &region.span {
+        None => vec![(region.sheet.clone(), area)],
+        Some(span) => span
+            .located(area)
+            .into_iter()
+            .map(|(sheet, area)| (sheet.to_owned(), area))
+            .collect(),
+    }
+}
+
+/// The part of the sheet called `name` (a table's sheet always holds cells).
+fn part_of(workbook: &Workbook, name: &str) -> String {
+    workbook
+        .sheets()
+        .iter()
+        .find(|s| s.name == name)
+        .and_then(|s| s.part.clone())
+        .unwrap_or_default()
+}

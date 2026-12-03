@@ -3,7 +3,8 @@
 //! `narrow(session, ...)`): its tables declared ([`declarations`]), its write policy
 //! ([`policy`]) and its reader's settings ([`Reader`]), each checked for its form as 0.1
 //! checks it -- the same codes, paths, messages and valid options -- and held as typed values
-//! for the ports that apply them to a workbook (E2: declarations; E5: the policy).
+//! for the ports that apply them to a workbook (`ooxml_sheets::declare`, `ooxml_sheets::redact`,
+//! `ooxml_sheets::policy`).
 //!
 //! Owns: the forms and their refusals ([`ConfigError`]).
 //!
@@ -14,9 +15,11 @@ mod declare;
 mod policy;
 mod rules;
 
-pub use declare::{declarations, Declared};
-pub use ooxml_sheets::config::{Clean, CleanOn, ConfigError, FieldSpec, HiddenSheets, TableSpec, TableType};
-pub use policy::{policy, TableEntry, WritePolicy};
+pub use declare::{declarations, redaction, Declared};
+pub use ooxml_sheets::config::{
+    Clean, CleanOn, ConfigError, FieldSpec, HiddenSheets, TableEntry, TableSpec, TableType, WritePolicy,
+};
+pub use policy::policy;
 pub use rules::RedactTerms;
 
 use serde_json::{Map, Value};

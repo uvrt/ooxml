@@ -2,9 +2,9 @@
 //! `as_policy` checks it ([`policy`]): where a workbook may be written ([`WritePolicy`]), a
 //! table's data cells by column ([`TableEntry`]).
 //!
-//! Must not: look into a workbook (E5 checks a policy's sheets and tables against one).
+//! Must not: look into a workbook (`ooxml_sheets::policy` resolves a policy against one).
 
-use super::{list, nearest, strip, ConfigError};
+use super::{list, nearest, strip, ConfigError, TableEntry, WritePolicy};
 use ooxml_sheets::address::{Address, Kind, TableAddress};
 use ooxml_sheets::parse_address;
 use serde_json::{Map, Value};
@@ -15,31 +15,6 @@ const POLICY_KEYS: [&str; 4] = ["cells", "tables", "formulas", "replace_formulas
 const TABLE_ENTRY_KEYS: [&str; 3] = ["table", "columns", "new_rows"];
 /// The most destinations one policy lists.
 const MAX_DESTINATIONS: usize = 1_000;
-
-/// Where a workbook may be written: cells and ranges with their sheet (canonical), tables'
-/// data cells, and whether formulas may be written, and written over.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct WritePolicy {
-    /// Cell and range addresses, canonical.
-    pub cells: Vec<String>,
-    /// Tables.
-    pub tables: Vec<TableEntry>,
-    /// A formula may be written.
-    pub formulas: bool,
-    /// A cell holding a formula may be written over.
-    pub replace_formulas: bool,
-}
-
-/// A table a policy lets be written.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct TableEntry {
-    /// The table, as `t:<name>`.
-    pub table: String,
-    /// Its columns (`None`: every visible one).
-    pub columns: Option<Vec<String>>,
-    /// A new row by key may go into its capacity.
-    pub new_rows: bool,
-}
 
 fn refuse<T>(path: &str, message: impl AsRef<str>, valid: Vec<String>) -> Result<T, ConfigError> {
     let message = message.as_ref();

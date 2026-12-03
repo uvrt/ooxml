@@ -19,11 +19,14 @@ use ooxml_session::{
 use ooxml_sheets::book::{refused_words, Refusal as FileRefusal};
 use ooxml_sheets::cells::ReadSettings;
 use ooxml_sheets::declare::{declare_tables, DeclareError};
+use ooxml_sheets::policy::{Allowed, PolicyError};
 use ooxml_sheets::source::Regions;
 use ooxml_store::Store;
 use ooxml_tools::datasets::Dataset;
 use ooxml_tools::{CallEnv, OpEffects, Refusal, Tool, ToolError, ToolResult, WayOut};
-use ooxml_tools_sheets::config::{ConfigError, Declared, FormatConfig, HiddenSheets, SessionConfig, TableSpec};
+use ooxml_tools_sheets::config::{
+    redaction, ConfigError, Declared, FormatConfig, HiddenSheets, SessionConfig, TableSpec, WritePolicy,
+};
 use ooxml_tools_sheets::{refusal, SERVED};
 use serde_json::{Map, Value};
 use std::any::Any;
@@ -106,17 +109,12 @@ impl Format for SheetsFormat {
     }
 
     fn open(&self, package: Package, env: &OpenEnv<'_>) -> Result<Arc<dyn FormatDoc>, SessionError> {
-        let book = Book::new(package).map_err(SessionError::format)?;
         let session = env.settings.of(DocKind::Xlsx);
         let session = session.as_deref().and_then(|s| s.downcast_ref::<SessionConfig>());
         let declared = session.and_then(|s| s.tables.as_ref()).unwrap_or(&self.config.tables);
-        // E5 ports the write policy: until then a workbook it would apply to is not opened,
-        // so nothing writes it unchecked.
-        if session.is_some_and(|s| !s.policies.is_empty()) {
-            return Err(SessionError::Refused(refusal(
-                "open_document of a workbook with a write policy",
-            )));
-        }
+        let redaction =
+            redaction(declared).map_err(|e| SessionError::Refused(ToolError::internal(e.message, WHERE)))?;
+        let book = Book::new(package, redaction).map_err(SessionError::format)?;
         let settings = ReadSettings {
             grouping: self.config.reader.grouping,
             local_dates: self.config.reader.local_dates,
@@ -128,10 +126,23 @@ impl Format for SheetsFormat {
             let regions = declare(&book, declared, &settings)?;
             book.with_regions(regions)
         };
+        // The write policies are checked against the workbook as it joins the session (0.1's
+        // `check_policy`): a sheet, table or column it does not have refuses the open.
+        let policies = session.map(|s| s.policies.clone()).unwrap_or_default();
+        if !policies.is_empty() {
+            Allowed::resolve(book.workbook(), book.regions(), &policies).map_err(|error| {
+                SessionError::Refused(match error {
+                    PolicyError::Refused(refused) => config_refused(&refused),
+                    PolicyError::NotSupported(form) => refusal(&form),
+                    PolicyError::Unreadable(message) => ToolError::internal(message, WHERE),
+                })
+            })?;
+        }
         let clock = Arc::new(StoreClock(Arc::clone(&env.context.clock)));
         Ok(Arc::new(SheetsDoc {
             stored: Stored::new(Store::new(book, env.store, clock)),
             settings,
+            policies,
         }))
     }
 
@@ -175,9 +186,18 @@ pub struct SheetsDoc {
     /// How its cells are read for a source (the format's reader settings, en-US as 0.1
     /// read them).
     settings: ReadSettings,
+    /// The application's write policies, each narrowing the ones before: a write must pass
+    /// every one, resolved against the version it writes (`ooxml_sheets::policy::Allowed`).
+    policies: Vec<WritePolicy>,
 }
 
 impl SheetsDoc {
+    /// The application's write policies (none: the session's role decides what is written).
+    #[must_use]
+    pub fn policies(&self) -> &[WritePolicy] {
+        &self.policies
+    }
+
     /// `at` as the workbook it is.
     fn book(at: &AnyVersion) -> Result<&Book, SessionError> {
         at.snapshot::<Book>()
@@ -293,17 +313,12 @@ impl FormatDoc for SheetsDoc {
 }
 
 /// The application's `declared` tables and withheld sheets declared on `book` as it opens,
-/// its cells read with `settings`.
+/// its cells read with `settings` (its texts redacted as it opened).
 ///
 /// # Errors
 /// A declaration that does not fit the workbook, refused with 0.1's code, path, words and
-/// options; terms to redact, until their port (e2a-2), so that nothing is read unredacted.
+/// options.
 fn declare(book: &Book, declared: &[Declared], settings: &ReadSettings) -> Result<Regions, SessionError> {
-    if declared.iter().any(|d| matches!(d, Declared::Redact(_))) {
-        return Err(SessionError::Refused(refusal(
-            "open_document of a workbook with redacted terms",
-        )));
-    }
     let tables: Vec<TableSpec> = declared
         .iter()
         .filter_map(|d| match d {
@@ -319,15 +334,15 @@ fn declare(book: &Book, declared: &[Declared], settings: &ReadSettings) -> Resul
         })
         .collect();
     declare_tables(book.workbook(), &tables, &hidden, settings).map_err(|error| match error {
-        DeclareError::Refused(refused) => SessionError::Refused(declaration_refused(&refused)),
+        DeclareError::Refused(refused) => SessionError::Refused(config_refused(&refused)),
         DeclareError::Unreadable(message) => SessionError::Refused(ToolError::internal(message, WHERE)),
     })
 }
 
-/// A declaration refused at open, as 0.1's `tool_error` made it: `refused`, with its code
-/// and path as details. Its way out is the declaration's options, or its path, which the
-/// application fixes (rule 2: a refusal always carries one).
-fn declaration_refused(error: &ConfigError) -> ToolError {
+/// A declaration or write policy refused at open, as 0.1's `tool_error` made it: `refused`,
+/// with its code and path as details. Its way out is the configuration's options, or its
+/// path, which the application fixes (rule 2: a refusal always carries one).
+fn config_refused(error: &ConfigError) -> ToolError {
     let options: Vec<Value> = error.valid_options.iter().map(|o| Value::from(o.as_str())).collect();
     let way_out = WayOut::options(options).unwrap_or_else(|| WayOut::one(Value::from(error.path.as_str())));
     ToolError::refusal(Refusal::Refused, error.message.clone(), way_out)

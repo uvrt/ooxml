@@ -2,7 +2,8 @@
 //! ooxml-tools-sheets' `config` (xlsx-agent 0.1.43's `parse_declarations`) and applied to a
 //! workbook here ([`crate::declare`]): a declared table ([`TableSpec`], its fields
 //! [`FieldSpec`] and their [`Clean`] rules), sheets withheld from the model
-//! ([`HiddenSheets`]), and why a configuration is refused ([`ConfigError`]), on its form or
+//! ([`HiddenSheets`]), where the workbook may be written ([`WritePolicy`], applied by
+//! [`crate::policy`]), and why a configuration is refused ([`ConfigError`]), on its form or
 //! against a workbook.
 //!
 //! Must not: read a configuration's JSON (its form is the tools' to check).
@@ -143,4 +144,30 @@ pub struct HiddenSheets {
     pub sheets: Vec<String>,
     /// Skipped where they are not there.
     pub optional: bool,
+}
+
+/// Where a workbook may be written (xlsx-agent 0.1.43's `WritePolicy`): cells and ranges with
+/// their sheet (canonical), tables' data cells, and whether formulas may be written, and
+/// written over.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WritePolicy {
+    /// Cell and range addresses, canonical.
+    pub cells: Vec<String>,
+    /// Tables.
+    pub tables: Vec<TableEntry>,
+    /// A formula may be written.
+    pub formulas: bool,
+    /// A cell holding a formula may be written over.
+    pub replace_formulas: bool,
+}
+
+/// A table a policy lets be written.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TableEntry {
+    /// The table, as `t:<name>`.
+    pub table: String,
+    /// Its columns (`None`: every visible one).
+    pub columns: Option<Vec<String>>,
+    /// A new row by key may go into its capacity.
+    pub new_rows: bool,
 }

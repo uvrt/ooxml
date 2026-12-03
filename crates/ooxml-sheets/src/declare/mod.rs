@@ -75,6 +75,11 @@ pub fn declare_tables(
     hidden: &[HiddenSheets],
     settings: &ReadSettings,
 ) -> Result<Regions, DeclareError> {
+    let tables = tables
+        .iter()
+        .map(|spec| redacted_spec(workbook, spec))
+        .collect::<Result<Vec<_>, _>>()?;
+    let tables = tables.as_slice();
     let mut withheld: BTreeSet<String> = BTreeSet::new();
     for spec in hidden {
         withheld.extend(withheld_names(workbook, spec)?);
@@ -98,6 +103,41 @@ pub fn declare_tables(
     Ok(regions.declaring(built.into_iter().flatten().collect(), withheld))
 }
 
+/// `spec` with the texts it finds the workbook's by -- headers, the key, a header's `match`,
+/// the field a derived field reads -- redacted as the workbook's are, so that it still finds
+/// them (0.1's `_redacted_spec`).
+///
+/// # Errors
+/// `redacted_term`, by its path only, for a table name, column id or description of the
+/// declaration's own that holds a redacted term: the model would read it.
+fn redacted_spec(workbook: &Workbook, spec: &TableSpec) -> Result<TableSpec, DeclareError> {
+    let Some(redaction) = workbook.redaction() else {
+        return Ok(spec.clone());
+    };
+    let own = |text: Option<&str>, path: String| match text {
+        Some(text) if redaction.holds(text) => Err(refused(
+            "redacted_term",
+            &path,
+            "holds a term the workbook's redaction replaces, and the model would read it: write it without the term",
+            Vec::new(),
+        )),
+        _ => Ok(()),
+    };
+    let shown = |text: &str| redaction.text(text).into_owned();
+    own(Some(&spec.name), format!("{}.name", spec.path))?;
+    own(spec.description.as_deref(), format!("{}.description", spec.path))?;
+    let mut out = spec.clone();
+    for field in &mut out.fields {
+        own(field.id.as_deref(), format!("{}.id", field.path))?;
+        own(field.description.as_deref(), format!("{}.description", field.path))?;
+        field.from_field = field.from_field.as_deref().map(shown);
+        field.header = field.header.as_deref().map(shown);
+    }
+    out.key = out.key.as_deref().map(shown);
+    out.header_match = out.header_match.iter().map(|t| shown(t)).collect();
+    Ok(out)
+}
+
 /// The sheets `spec` withholds from the model, by name folded. A sheet's name is never in
 /// a message: one that is no sheet is refused by its path only.
 fn withheld_names(workbook: &Workbook, spec: &HiddenSheets) -> Result<BTreeSet<String>, DeclareError> {
@@ -112,10 +152,11 @@ fn withheld_names(workbook: &Workbook, spec: &HiddenSheets) -> Result<BTreeSet<S
         };
         if is_glob(wanted) {
             let pattern = casefold(wanted);
+            // A sheet's name shown or stored (a redaction may change the one shown).
             let found: Vec<String> = every
                 .iter()
-                .filter(|s| !s.name.is_empty() && globbed(&casefold(&s.name), &pattern))
-                .map(|s| casefold(&s.name))
+                .filter(|s| !s.name.is_empty() && sheet_globbed(s, &pattern))
+                .flat_map(|s| [casefold(&s.name), casefold(s.stored_name())])
                 .collect();
             if found.is_empty() && !spec.optional {
                 return Err(refused(
@@ -129,9 +170,13 @@ fn withheld_names(workbook: &Workbook, spec: &HiddenSheets) -> Result<BTreeSet<S
             continue;
         }
         let folded = casefold(wanted);
-        match every.iter().find(|s| casefold(&s.name) == folded) {
+        match every
+            .iter()
+            .find(|s| casefold(&s.name) == folded || casefold(s.stored_name()) == folded)
+        {
             Some(sheet) => {
                 out.insert(casefold(&sheet.name));
+                out.insert(casefold(sheet.stored_name()));
             }
             None if spec.optional => {}
             None => {
@@ -278,6 +323,11 @@ pub(crate) fn written(sheet: &str) -> String {
 }
 
 /// The sheets the workbook shows: none withheld from the model.
+/// Whether a declaration's glob (folded) matches `sheet`'s name, shown or stored.
+pub(crate) fn sheet_globbed(sheet: &SheetEntry, pattern: &str) -> bool {
+    globbed(&casefold(&sheet.name), pattern) || globbed(&casefold(sheet.stored_name()), pattern)
+}
+
 pub(crate) fn shown_sheets<'a>(workbook: &'a Workbook, regions: &Regions) -> Vec<&'a SheetEntry> {
     workbook
         .sheets()
