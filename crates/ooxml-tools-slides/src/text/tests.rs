@@ -236,7 +236,7 @@ fn a_target_not_there_is_not_found_with_what_is_there() {
 }
 
 fn item_of(call: &DeckCall<'_>, given: &SetTextItem, warnings: &mut Vec<String>) -> Value {
-    match item(call, given, "items[0]", warnings) {
+    match item(call, given, 0, warnings) {
         Ok(_) => Value::Null,
         Err(error) => ToolResult::<Value>::failed(error).to_json()["error"].clone(),
     }
@@ -257,14 +257,21 @@ fn text_and_paragraphs_that_differ_are_refused_saying_where() {
 }
 
 #[test]
-fn the_forms_not_ported_yet_are_waiting() {
+fn sub_targets_smartart_colours_and_links_are_read_as_0_1_reads_them() {
     let deck = deck();
     let arguments = Map::new();
     let call = call(&deck, &arguments);
     let mut warnings = Vec::new();
-    for target in ["256/notes/p0", "256.2/cell1,1/p0", "256.2/p0"] {
+    // a SmartArt node waits for edit_smartart
+    let error = item_of(&call, &given("256.2/node1", Some("x")), &mut warnings);
+    assert!(error["details"]["not_supported"].is_string(), "{error}");
+    // a paragraph or a run is refused as 0.1 refuses it, the call on the whole text the way out
+    for (target, what) in [("256.2/p0", "a paragraph"), ("256.2/p0/r0", "a run")] {
         let error = item_of(&call, &given(target, Some("x")), &mut warnings);
-        assert!(error["details"]["not_supported"].is_string(), "{target}: {error}");
+        assert_eq!(error["code"], json!("invalid_arguments"), "{error}");
+        assert_eq!(error["field"], json!("items[0].target"), "{error}");
+        let message = error["message"].as_str().unwrap();
+        assert!(message.starts_with(&format!("{target} is {what}: ")), "{message}");
     }
     let mut spec = given("256.2", None);
     spec.paragraphs = Some(vec![paragraph_of(&[("x", None)])]);
@@ -365,7 +372,7 @@ fn spec_written(item: Value) -> String {
     let (args, _) = SetText::accept(json!({"doc": "d1", "items": [item]}), Some("pptx")).unwrap();
     let arguments = Map::new();
     let call = call(&deck, &arguments);
-    let made = super::item(&call, &args.items[0], "items[0]", &mut Vec::new()).unwrap();
+    let made = super::item(&call, &args.items[0], 0, &mut Vec::new()).unwrap();
     let (_, writes) = run_on(&package, std::slice::from_ref(&made));
     let trees = writes.trees();
     let part = if made.notes.is_some() {

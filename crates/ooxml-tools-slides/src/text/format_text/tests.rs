@@ -5,6 +5,7 @@ use crate::args::Insets;
 use ooxml_opc::{Limits, Package};
 use ooxml_slides::{Deck, SeenIds};
 use serde_json::json;
+use std::sync::Arc;
 
 /// pptx2svg's frozen sample: six slides on one master's layouts, no table or chart.
 const SAMPLE: &[u8] = include_bytes!("../../../../ooxml-oracle/frozen/pptx2svg/decks/vrt/sample.pptx");
