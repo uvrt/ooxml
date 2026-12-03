@@ -791,6 +791,7 @@ dependencies = [
 name = "ooxml-slides-layout"
 version = "0.1.0"
 dependencies = [
+ "ooxml-base",
  "ooxml-colour",
  "ooxml-drawingml",
  "ooxml-fonts",

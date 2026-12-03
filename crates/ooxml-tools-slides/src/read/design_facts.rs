@@ -225,7 +225,7 @@ fn leaf(
 /// The colours a shape's fill is drawn with, as written (0.1's `effective_fill`): a solid
 /// fill's (`true`), or each gradient stop's -- a theme gradient's (an `a:fillRef`'s) with the
 /// reference's colour for `phClr`, its stop's transforms after the reference's own.
-fn fill_colours(resolved: Option<&Resolution>, context: &SheetContext<'_>) -> Vec<(bool, Colour)> {
+pub(crate) fn fill_colours(resolved: Option<&Resolution>, context: &SheetContext<'_>) -> Vec<(bool, Colour)> {
     let colours = context.colours();
     let Some(Kind::Shape(look)) = resolved.map(|r| &r.kind) else {
         return Vec::new();
