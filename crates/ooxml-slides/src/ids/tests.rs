@@ -127,9 +127,22 @@ fn the_drawn_member_of_alternate_content_is_a_shape_and_moves_no_other_id() {
         ]
     );
     let container = child(child(tree.root(), "cSld").unwrap(), "spTree").unwrap();
-    let members: Vec<(usize, usize, bool)> = tree_members(container)
+    let members: Vec<(usize, usize, bool)> = tree_members(container, &Compatibility::powerpoint())
         .iter()
         .map(|m| (m.index, m.tree_index, m.alternate))
         .collect();
     assert_eq!(members, [(0, 0, false), (3, 1, true), (1, 2, false), (2, 3, false)]);
+}
+
+#[test]
+fn an_alternate_whose_choice_requires_vml_draws_and_names_its_fallback() {
+    // observations/alternate-content.json: PowerPoint takes the fallback for VML
+    let vml = format!(
+        r#"<mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:v="urn:schemas-microsoft-com:vml"><mc:Choice Requires="v">{}</mc:Choice><mc:Fallback>{}</mc:Fallback></mc:AlternateContent>"#,
+        sp("3", ""),
+        sp("9", "")
+    );
+    let tree = slide(&format!("{}{vml}", sp("2", "")));
+    let index = ShapeIndex::of_part(tree.root());
+    assert_eq!(locals(&index), [(vec![0], "2".to_owned()), (vec![1], "9".to_owned())]);
 }

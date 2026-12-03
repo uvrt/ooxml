@@ -184,10 +184,13 @@ fn part(source: &Source, name: &str, root: &Element) -> J {
             json!({"colours": colours, "formats": format_scheme(&t.formats)}),
         );
     }
+    // every choice, as ooxml-common reads a tree: which one PowerPoint takes (by `Requires`)
+    // is ooxml-slides' reading, tested there against observations/alternate-content.json
+    let reading = tree::Compatibility::every_choice();
     let (mut trees, mut sppr, mut bodies, mut styles, mut colours) = (vec![], vec![], vec![], vec![], vec![]);
     for e in preorder(root) {
         match e.name().local() {
-            "spTree" => trees.push(J::Array(tree::shape_tree(Some(e)).iter().map(node).collect())),
+            "spTree" => trees.push(J::Array(tree::shape_tree(Some(e), &reading).iter().map(node).collect())),
             "spPr" => {
                 let (model, res) = sp_pr(e, &ctx);
                 sppr.push(json!({"model": model, "resolved": res}));
