@@ -18,15 +18,18 @@
 //! `cells_only`. `key` names the column a row by key is looked up in, or, where it cannot be
 //! that, is read as what it was meant as (a column to read, the row's key), with a note.
 //!
+//! A formula whose text reaches a cell hidden from the model is given without its text
+//! (`formula_withheld`, [`withheld`]).
+//!
 //! Not ported yet, refused as not supported (their own PRs): a dataset (`d:`, with
-//! `xlsx_derive`), comments, hyperlinks, merged areas, validations and Markdown (e2b-3), and
-//! formulas where the workbook hides cells from the model (whose text may reach them).
+//! `xlsx_derive`), comments, hyperlinks, merged areas, validations and Markdown (e2b-3).
 //!
 //! Must not: change the workbook; give cell content in a summary or an error.
 
 mod found;
 mod page;
 mod size;
+mod withheld;
 
 use crate::args::XlsxRead;
 use crate::call::{refusal, BookCall};
@@ -87,11 +90,6 @@ pub(crate) fn xlsx_read(args: &XlsxRead, call: &BookCall<'_>, _: &dyn Cancel) ->
         Some(held) if !cells_only => Address::Table(held.rows.clone()),
         _ => address,
     };
-    if args.formulas == Some(true) && call.regions.withholds() {
-        return Err(refusal(
-            "xlsx_read with formulas where the workbook hides cells from the model",
-        ));
-    }
     let found = Found::of(call, &address, args)?;
     read(call, args, &found, held.as_ref())
 }

@@ -101,6 +101,12 @@ impl Regions {
         !name.is_empty() && self.withheld.contains(&casefold(name))
     }
 
+    /// Every Excel table whose reference is a range, those on withheld sheets too: what a
+    /// formula may name.
+    pub(crate) fn every_table(&self) -> &[Region] {
+        &self.excel
+    }
+
     /// Every Excel table the workbook shows, those a declared table covers too (their names
     /// stay taken): none on a withheld sheet.
     pub fn excel_tables(&self) -> impl Iterator<Item = &Region> {

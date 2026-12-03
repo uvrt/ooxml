@@ -130,6 +130,11 @@ impl Issue {
     }
 }
 
+/// The shared formula groups a pass passed, by their first cell's address (`Stock!F2`): the
+/// group's text as written (for this crate's and a tool's judging of it, never a result) and
+/// the range it fills as written, when the file says.
+pub type SharedGroups = HashMap<String, (String, Option<String>)>;
+
 /// A formula cell's formula, and what its saved value is worth.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Formula {
@@ -258,6 +263,9 @@ struct Pass<'w> {
     hidden_rows: std::collections::HashSet<u32>,
     /// Each shared group's first cell, and whether its formula is volatile and external.
     shared: HashMap<String, (String, bool, bool)>,
+    /// Each shared group passed, by its first cell's address: its text as written and the
+    /// range it fills, as written (0.1's `shared_groups`).
+    groups: SharedGroups,
     /// The defined names that refer to another workbook, for a formula's `external`.
     external: crate::source::External,
     /// The blocks the array formulas read so far fill.
@@ -320,6 +328,8 @@ pub fn read_cells(
 pub struct AreaCells {
     /// The area read.
     pub area: Option<Area>,
+    /// The shared formula groups the pass passed, by first cell (see [`SharedGroups`]).
+    pub groups: SharedGroups,
     /// A row per row of the area, a cell per column.
     pub rows: Vec<Vec<Option<TypedCell>>>,
     sheet: String,
@@ -428,6 +438,7 @@ pub fn read_area(
     })?;
     out.hidden_rows = std::mem::take(&mut pass.hidden_rows);
     out.hidden_columns = std::mem::take(&mut pass.hidden_columns);
+    out.groups = std::mem::take(&mut pass.groups);
     Ok(out)
 }
 
@@ -476,6 +487,7 @@ impl<'w> Pass<'w> {
             hidden_columns: Vec::new(),
             hidden_rows: std::collections::HashSet::new(),
             shared: HashMap::new(),
+            groups: SharedGroups::new(),
             redaction: workbook.redaction().cloned(),
             external: crate::source::External::of(workbook),
             arrays: Vec::new(),
@@ -553,11 +565,10 @@ impl Pass<'_> {
             return;
         };
         if let (Some(written), Some(group)) = (f.text().filter(|t| !t.is_empty()), f.group()) {
-            let entry = (
-                self.address(row, column),
-                is_volatile(written),
-                self.external.holds(written),
-            );
+            let first = self.address(row, column);
+            self.groups
+                .insert(first.clone(), (written.to_owned(), f.reference().map(str::to_owned)));
+            let entry = (first, is_volatile(written), self.external.holds(written));
             self.shared.insert(group.to_owned(), entry);
         }
     }
@@ -809,6 +820,10 @@ impl Pass<'_> {
                         self.shared.insert(
                             group.to_owned(),
                             (cell.address.clone(), formula.volatile, formula.external),
+                        );
+                        self.groups.insert(
+                            cell.address.clone(),
+                            (written.to_owned(), f.reference().map(str::to_owned)),
                         );
                     }
                 }

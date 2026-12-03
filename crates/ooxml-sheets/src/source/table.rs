@@ -128,6 +128,13 @@ impl TableCells<'_> {
         index.keys.get(position.checked_sub(1)?).cloned().flatten()
     }
 
+    /// The shared formula groups the read of the table's rows passed (none for a table over
+    /// several sheets): each group's text as written and the range it fills.
+    #[must_use]
+    pub fn groups(&self) -> Option<&crate::cells::SharedGroups> {
+        Some(self.cells.as_ref()?.grid.groups())
+    }
+
     /// [`Self::place`]'s address, `Stock!F2`.
     #[must_use]
     pub fn address(&self, position: usize, offset: usize) -> Option<String> {
