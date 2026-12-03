@@ -8,5 +8,6 @@
 mod common;
 mod deck;
 mod links;
+mod markdown;
 mod steps;
 mod writers;

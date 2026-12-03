@@ -100,7 +100,7 @@ fn a_cell_is_written_keeping_its_formatting_and_the_table_stamped() {
         language: "en-US",
     };
     // a cell gets no fit of its own (0.1's `_fit_of` fits shapes only)
-    assert_eq!(edit.prepare(&mut working).unwrap(), json!({"fits": {}}));
+    assert_eq!(edit.prepare(&mut working).unwrap(), json!({"fits": {}, "warnings": []}));
     let parts = working.finish().unwrap().trees();
     let written = xml(&parts[0].1);
     assert!(
@@ -176,7 +176,7 @@ fn the_text_is_replaced_the_shape_stamped_and_its_fit_given() {
     assert_eq!(fit["lines"], json!([1]));
     // in a batch, or for more than three items, no fit
     let (out, _) = run(&[made("256.2", "New title")], false);
-    assert_eq!(out, json!({"fits": {}}));
+    assert_eq!(out, json!({"fits": {}, "warnings": []}));
 }
 
 #[test]
@@ -332,7 +332,7 @@ fn notes_are_written_into_a_notes_page_made_as_0_1_makes_it() {
     let package = Package::open(Arc::from(PLAN), &Limits::default()).unwrap();
     let (out, writes) = run_on(&package, &[notes_item("Say it slowly")]);
     // notes get no fit (0.1's `_fit_of` fits shapes only)
-    assert_eq!(out, json!({"fits": {}}));
+    assert_eq!(out, json!({"fits": {}, "warnings": []}));
     let reference = Package::open(Arc::from(PLAN_NOTED), &Limits::default()).unwrap();
     let names: Vec<&str> = writes.parts.iter().map(|(n, _)| n.as_str()).collect();
     assert_eq!(names.len(), 9, "{names:?}");

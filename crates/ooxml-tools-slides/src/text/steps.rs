@@ -92,7 +92,7 @@ fn not_found(options: &[String], target: &str, message: String, field: &str) -> 
         .at(format!("{field}.target"))
 }
 
-/// `256/notes/p0` and `256/notes/p0/r1`: the slide (refused as 0.1 refuses one the deck does
+/// `256/notes`, `256/notes/p0` and `256/notes/p0/r1`: the slide (refused as 0.1 refuses one the deck does
 /// not have) and the scope in its speaker notes -- a slide without notes has none, so any
 /// paragraph is `not_found`, as 0.1 has it. `None` where `target` is not a notes step.
 ///
@@ -100,7 +100,11 @@ fn not_found(options: &[String], target: &str, message: String, field: &str) -> 
 /// As [`notes_slide`] and [`scope`].
 pub(crate) fn notes_steps(call: &DeckCall<'_>, target: &str, field: &str) -> Option<Result<(u32, Scope), ToolError>> {
     let (head, steps) = target.split_once('/')?;
-    let steps = steps.strip_prefix("notes/")?;
+    let steps = if steps == "notes" {
+        ""
+    } else {
+        steps.strip_prefix("notes/")?
+    };
     if head.is_empty() || !head.chars().all(|c| c.is_ascii_digit()) {
         return None;
     }

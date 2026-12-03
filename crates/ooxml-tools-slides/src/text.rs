@@ -8,7 +8,8 @@
 //! target's fit for a short call ([`MAX_ITEM_FITS`]); values written by reference kept on
 //! their shape (`facts`), and a table's source record dropping the columns written; a
 //! paragraph or a run as the target refused as 0.1 refuses it once its address is read
-//! (`steps`), a SmartArt node refused as waiting.
+//! (`steps`), a SmartArt node refused as waiting; text holding the outline's Markdown said
+//! in a warning, as 0.1 says it (`read::markdown::escape_warning`).
 //! Its writing of a shape's text ([`write_text`]) is also `replace_text`'s ([`replace_text`]).
 //!
 //! Must not: check the deck after the edit (the format's checks, [`crate::checks`]) or commit
@@ -18,6 +19,7 @@ use crate::args::{Paragraph, SetText, SetTextItem};
 use crate::call::{DeckCall, SERVED};
 use crate::checks::{fit_json, shape_fit, slide_id_of};
 use crate::edit::{DeckEdit, Working};
+use crate::read::markdown::escape_warning;
 use crate::read::sheet::Sheet as Shapes;
 use facts::{forget_cells, placed, Spot};
 use holder::Place;
@@ -100,7 +102,12 @@ pub fn set_text(args: &SetText, call: &DeckCall<'_>) -> ToolResult<Value> {
     };
     let mut done = Done::new(format!("Set the text of {} target(s)", items.len()));
     done.changed = args.items.iter().map(|i| i.target.clone()).collect();
-    done.data = Some(edited.out);
+    let mut out = edited.out;
+    // the text written that holds the outline's Markdown, said as 0.1 says it while writing
+    if let Some(Value::Array(said)) = out.as_object_mut().and_then(|o| o.remove("warnings")) {
+        warnings.extend(said.iter().filter_map(Value::as_str).map(str::to_owned));
+    }
+    done.data = Some(out);
     done.warnings = warnings;
     ToolResult::done(done)
 }
@@ -571,8 +578,11 @@ struct SetTextEdit<'a> {
 impl DeckEdit for SetTextEdit<'_> {
     fn prepare(&self, working: &mut Working) -> Result<Value, ToolError> {
         let mut cells_written = Vec::new();
+        let mut warnings = Vec::new();
         for item in self.items {
             if let Some(slide) = item.notes {
+                let old = notes_text(working, slide)?;
+                warnings.extend(escape_warning(&item.text, &old, &format!("{slide}/notes")));
                 // the notes take the values but keep no facts
                 let part = write_notes(working, slide, &item.text, self.language)?;
                 write_spec(working, Place::Notes(&part), &item.spec)?;
@@ -581,6 +591,12 @@ impl DeckEdit for SetTextEdit<'_> {
             let found = resolve(working.deck(), &item.shape, &item.field)?;
             let spot = Spot::of(&found, item.cell);
             let before = spot.text(working)?;
+            let address = text_address(&found, item.cell);
+            warnings.extend(escape_warning(
+                &item.text,
+                before.as_deref().unwrap_or_default(),
+                &address,
+            ));
             match item.cell {
                 Some(cell) => write_cell_text(working, &found, cell, &item.text)?,
                 None => write_text(working, &found, &item.text)?,
@@ -613,8 +629,39 @@ impl DeckEdit for SetTextEdit<'_> {
         }
         let mut out = Map::new();
         out.insert("fits".into(), Value::Object(fits));
+        out.insert("warnings".into(), Value::from(warnings));
         Ok(Value::Object(out))
     }
+}
+
+/// The address 0.1 gives a text frame: the shape's (`256.2`), or its cell's
+/// (`256.5/cell0,1`).
+pub(crate) fn text_address(found: &Found, cell: Option<(usize, usize)>) -> String {
+    match cell {
+        Some((row, column)) => format!("{}.{}/cell{row},{column}", found.sheet, found.local),
+        None => format!("{}.{}", found.sheet, found.local),
+    }
+}
+
+/// The text of the speaker notes of `slide` as the edit has left them (0.1's notes
+/// `TextFrame.text`): empty where it has no notes page.
+///
+/// # Errors
+/// As [`Working::tree`].
+pub(crate) fn notes_text(working: &mut Working, slide: u32) -> Result<String, ToolError> {
+    let deck = working.deck_now()?;
+    let Some(slide_part) = deck.slide(slide).map(|s| s.part.clone()) else {
+        return Ok(String::new());
+    };
+    let Some(part) = notes::notes_part(deck.package(), &slide_part) else {
+        return Ok(String::new());
+    };
+    let tree = working.tree(&part)?;
+    let root = tree.root();
+    Ok(notes::body_path(root)
+        .and_then(|path| ooxml_slides::reshape::shape_at(root, &path))
+        .map(|shape| facts::body_text(child(shape, "txBody")))
+        .unwrap_or_default())
 }
 
 /// `found`'s text written as `text` (0.1's `TextFrame.set_text` with a string): its id stamped

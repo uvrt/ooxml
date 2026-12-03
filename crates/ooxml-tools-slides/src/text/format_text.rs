@@ -15,7 +15,7 @@ use super::cells::{cell_step, columns, grid, missing, table_of};
 use super::holder::{cell_text_body, change_bodies, change_holders, hangings, Place, Scope};
 use super::links::{part_of, related, unused_dropped};
 use super::spec::{colour_refusal, deck_colour};
-use super::{notes_made, notes_slide, resolve, resolve_shape_of, steps, waiting_form, Found};
+use super::{notes_made, resolve, resolve_shape_of, steps, waiting_form, Found};
 use crate::args::{Align, Anchor, Autofit, Bullet, FormatText, FormatTextItem};
 use crate::call::DeckCall;
 use crate::edit::{DeckEdit, Working};
@@ -124,10 +124,6 @@ fn item<'a>(call: &DeckCall<'_>, given: &'a FormatTextItem, index: usize) -> Res
         .at(format!("{field}.target")));
     }
     let (head, steps) = target.split_once('/').map_or((target.as_str(), ""), |(h, s)| (h, s));
-    if steps == "notes" && !head.is_empty() && head.chars().all(|c| c.is_ascii_digit()) {
-        let slide = notes_slide(call.deck, head, &target, &field)?;
-        return notes_item(call, given, index, slide, Scope::Body);
-    }
     if let Some(notes) = steps::notes_steps(call, &target, &field) {
         let (slide, scope) = notes?;
         return notes_item(call, given, index, slide, scope);
