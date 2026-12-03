@@ -16,6 +16,7 @@
 //! Must not: change a part, or resolve a shape's look (the resolver's).
 
 use ooxml_base::pyfmt::round2;
+use ooxml_drawingml::read::tree::Compatibility;
 use ooxml_slides::{tree_members, Deck, ShapeIndex, SlidesError, EMU_PER_POINT};
 use ooxml_slides_layout::placeholder::master_type_matches;
 use ooxml_xml::view::{attr, child, elements, local, py_int};
@@ -161,12 +162,14 @@ impl Sheet {
 
     /// The tree's own shapes, each group with its members.
     pub fn members(&self) -> Vec<Member<'_>> {
-        let tree = self
-            .tree
-            .as_ref()
-            .and_then(|t| child(t.root(), "cSld"))
-            .and_then(|c| child(c, "spTree"));
-        tree.map(|t| self.walk(t, &mut Vec::new(), &mut Vec::new()))
+        let Some(root) = self.tree.as_ref().map(|t| &**t.root()) else {
+            return Vec::new();
+        };
+        let common = child(root, "cSld");
+        let reading = Compatibility::powerpoint().along([Some(root), common].into_iter().flatten());
+        common
+            .and_then(|c| child(c, "spTree"))
+            .map(|t| self.walk(t, &reading, &mut Vec::new(), &mut Vec::new()))
             .unwrap_or_default()
     }
 
@@ -178,11 +181,12 @@ impl Sheet {
     fn walk<'t>(
         &'t self,
         container: &'t Element,
+        reading: &Compatibility,
         path: &mut Vec<usize>,
         tree_path: &mut Vec<usize>,
     ) -> Vec<Member<'t>> {
         let mut out = Vec::new();
-        for found in tree_members(container) {
+        for found in tree_members(container, reading) {
             let member = found.element;
             let Some((_, holder)) = KINDS.iter().find(|(tag, _)| *tag == local(member)) else {
                 continue;
@@ -193,7 +197,7 @@ impl Sheet {
                 .and_then(|h| child(h, "nvPr"))
                 .and_then(|n| child(n, "ph"));
             let members = if local(member) == "grpSp" {
-                self.walk(member, path, tree_path)
+                self.walk(member, &found.reading, path, tree_path)
             } else {
                 Vec::new()
             };

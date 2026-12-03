@@ -8,6 +8,7 @@ use ooxml_drawingml::resolve::{self, colour_context, Resolved};
 use ooxml_drawingml::source::{Fill, Geometry};
 use ooxml_drawingml::text::{Bullet, TextFill};
 use ooxml_drawingml::tree::Node;
+use ooxml_xml::view::child;
 use ooxml_xml::{parse, Limits, Tree};
 
 const A: &str = r#"xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:p="urn:p" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships""#;
@@ -73,7 +74,7 @@ fn a_shape_reads_its_geometry_fill_and_text() {
                <a:r><a:rPr sz="1800"><a:hlinkClick r:id="rId9"/></a:rPr><a:t>Hi</a:t></a:r><a:br/></a:p></p:txBody></p:sp></p:spTree>"#
     );
     let t = tree_of(&xml);
-    let nodes = tree::shape_tree(Some(t.root()));
+    let nodes = tree::shape_tree(Some(t.root()), &tree::Compatibility::powerpoint());
     let Node::Shape(shape) = &nodes[0] else {
         panic!("{nodes:?}");
     };
@@ -188,4 +189,57 @@ fn a_run_that_states_a_fill_other_than_one_colour_says_which() {
     assert_eq!(read("<a:gradFill/>"), Some(TextFill::Gradient));
     assert_eq!(read(r#"<a:solidFill><a:srgbClr val="FF0000"/></a:solidFill>"#), None);
     assert_eq!(read(""), None);
+}
+
+/// A slide whose root declares `p14`, holding one `mc:AlternateContent` per `Requires` given,
+/// its choice a shape named `C<k>` and its fallback one named `F<k>`, each prefix but `p14`
+/// declared on the `mc:AlternateContent` from `declared`.
+fn alternates(requires: &[&str], declared: &str) -> Tree {
+    let sp = |name: String| {
+        format!(r#"<p:sp><p:nvSpPr><p:cNvPr id="2" name="{name}"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr/></p:sp>"#)
+    };
+    let members: String = requires
+        .iter()
+        .enumerate()
+        .map(|(k, r)| {
+            format!(
+                r#"<mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" {declared}><mc:Choice Requires="{r}">{}</mc:Choice><mc:Fallback>{}</mc:Fallback></mc:AlternateContent>"#,
+                sp(format!("C{k}")),
+                sp(format!("F{k}"))
+            )
+        })
+        .collect();
+    tree_of(&format!(
+        r#"<p:sld {A} xmlns:p14="http://schemas.microsoft.com/office/powerpoint/2010/main"><p:cSld><p:spTree>{members}</p:spTree></p:cSld></p:sld>"#
+    ))
+}
+
+fn drawn_names(t: &Tree, reading: &tree::Compatibility) -> Vec<String> {
+    let common = child(t.root(), "cSld").unwrap();
+    let sp_tree = child(common, "spTree");
+    tree::shape_tree(sp_tree, &reading.along([t.root(), common]))
+        .iter()
+        .map(|n| match n {
+            Node::Shape(s) => s.info.name.clone().unwrap_or_default(),
+            other => panic!("{other:?}"),
+        })
+        .collect()
+}
+
+#[test]
+fn powerpoint_takes_a_choice_only_when_it_understands_every_namespace_it_requires() {
+    // observations/alternate-content.json: PowerPoint took the choice for p14 (declared on an
+    // ancestor, the slide root) and for a14, and the fallback for VML, for a namespace it
+    // does not know (alone or with p14), and here for a prefix declared nowhere
+    let declared = r#"xmlns:a14="http://schemas.microsoft.com/office/drawing/2010/main" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:unk="http://example.com/unknown""#;
+    let t = alternates(&["p14", "a14", "v", "p14 unk", "zzq", "p14 a14"], declared);
+    assert_eq!(
+        drawn_names(&t, &tree::Compatibility::powerpoint()),
+        ["C0", "C1", "F2", "F3", "F4", "C5"]
+    );
+    // 0.3.10's reading (Word's, unmeasured) takes every choice
+    assert_eq!(
+        drawn_names(&t, &tree::Compatibility::every_choice()),
+        ["C0", "C1", "C2", "C3", "C4", "C5"]
+    );
 }
