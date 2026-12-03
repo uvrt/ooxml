@@ -891,7 +891,12 @@ mod tests {
     /// A token, owned.
     #[derive(Debug, Clone, PartialEq)]
     enum Owned {
-        Start(String, Option<String>, Vec<(String, Option<String>, String)>, Vec<(Option<String>, String)>),
+        Start(
+            String,
+            Option<String>,
+            Vec<(String, Option<String>, String)>,
+            Vec<(Option<String>, String)>,
+        ),
         End,
         Text(String),
         Comment(String),
@@ -938,15 +943,13 @@ mod tests {
     fn marked(text: &PartText, limits: &XmlLimits) -> Marked {
         let mut tokens = Vec::new();
         let mut marks = Vec::new();
-        let end = scan_text(text, limits, |reader| {
-            loop {
-                match reader.next()? {
-                    Some(token) => tokens.push(owned(&token)),
-                    None => return Ok(()),
-                }
-                if let Some(mark) = reader.mark() {
-                    marks.push((tokens.len(), mark));
-                }
+        let end = scan_text(text, limits, |reader| loop {
+            match reader.next()? {
+                Some(token) => tokens.push(owned(&token)),
+                None => return Ok(()),
+            }
+            if let Some(mark) = reader.mark() {
+                marks.push((tokens.len(), mark));
             }
         });
         (tokens, end, marks)
@@ -1013,9 +1016,21 @@ mod tests {
     fn a_resumed_scan_counts_the_nodes_before_its_mark() {
         let input = "<a><b/><b/><b/><b/><b/><b/></a>";
         for max_nodes in 1..9 {
-            resumes_alike(input.as_bytes(), &XmlLimits { max_nodes, ..XmlLimits::default() });
+            resumes_alike(
+                input.as_bytes(),
+                &XmlLimits {
+                    max_nodes,
+                    ..XmlLimits::default()
+                },
+            );
         }
-        resumes_alike(input.as_bytes(), &XmlLimits { max_depth: 2, ..XmlLimits::default() });
+        resumes_alike(
+            input.as_bytes(),
+            &XmlLimits {
+                max_depth: 2,
+                ..XmlLimits::default()
+            },
+        );
     }
 
     #[test]
