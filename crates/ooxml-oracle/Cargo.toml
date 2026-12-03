@@ -36,6 +36,7 @@ ooxml-raster.workspace = true
 ooxml-word-pages.workspace = true
 ooxml-markdown.workspace = true
 ooxml-sheets.workspace = true
+ooxml-tools-sheets.workspace = true
 ooxml-slides.workspace = true
 ooxml-slides-layout.workspace = true
 tiny-skia.workspace = true

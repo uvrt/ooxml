@@ -24,6 +24,8 @@
 pub mod address;
 pub mod book;
 pub mod cells;
+pub mod config;
+pub mod declare;
 mod error;
 mod items;
 mod read;

@@ -2,7 +2,7 @@
 //! connectors, pictures, groups, tables, and frames positioned only -- with markup
 //! compatibility's choices taken as ooxml-common's `drawingml/read_tree.py` takes them: the
 //! first choice that reads as a drawable node, else the fallback, else a positioned-only
-//! choice.
+//! choice -- where a choice is one the application may take ([`Compatibility`]).
 //!
 //! Must not: follow a relationship (a chart's part, a diagram's drawing) or resolve a
 //! placeholder.
@@ -17,63 +17,183 @@ use crate::tree::{
 };
 use ooxml_schema::{a, mc};
 use ooxml_xml::view::{attr_ns, elements};
-use ooxml_xml::Element;
+use ooxml_xml::{Element, NamespaceDecl};
+use std::sync::Arc;
 
 const CHART: &str = "http://schemas.openxmlformats.org/drawingml/2006/chart";
 const DIAGRAM: &str = "http://schemas.openxmlformats.org/drawingml/2006/diagram";
 const OLE: &str = "http://schemas.openxmlformats.org/presentationml/2006/ole";
 const CHARTEX: &str = "http://schemas.microsoft.com/office/drawing/2014/chartex";
 
-/// A shape tree's (or a group's) members, in z-order.
-pub fn shape_tree(tree: Option<&Element>) -> Vec<Node> {
-    tree.map(|t| elements(t).filter_map(node).collect()).unwrap_or_default()
+/// The namespaces PowerPoint understands in an `mc:Choice`'s `Requires`: each one it took
+/// the choice for in `powerpoint/observations/alternate-content.json` (PowerPoint 16.106).
+/// It took the fallback for VML and for a namespace it does not know.
+pub const POWERPOINT_UNDERSTOOD: &[&str] = &[
+    "http://schemas.openxmlformats.org/presentationml/2006/main",
+    "http://schemas.openxmlformats.org/drawingml/2006/main",
+    "http://schemas.openxmlformats.org/markup-compatibility/2006",
+    "http://schemas.microsoft.com/office/powerpoint/2010/main",
+    "http://schemas.microsoft.com/office/powerpoint/2012/main",
+    "http://schemas.microsoft.com/office/powerpoint/2015/main",
+    "http://schemas.microsoft.com/office/powerpoint/2015/09/main",
+    "http://schemas.microsoft.com/office/powerpoint/2017/10/main",
+    "http://schemas.microsoft.com/office/powerpoint/2018/8/main",
+    "http://schemas.microsoft.com/office/drawing/2010/main",
+    "http://schemas.microsoft.com/office/drawing/2012/main",
+    "http://schemas.microsoft.com/office/drawing/2014/main",
+    "http://schemas.microsoft.com/office/drawing/2016/11/main",
+    "http://schemas.microsoft.com/office/drawing/2016/SVG/main",
+    "http://schemas.microsoft.com/office/drawing/2017/model3d",
+    "http://schemas.microsoft.com/office/drawing/2016/ink",
+    "http://schemas.microsoft.com/office/drawing/2014/chartex",
+    "http://schemas.microsoft.com/office/drawing/2007/8/2/chart",
+    "http://schemas.microsoft.com/office/drawing/2014/chart",
+    "http://schemas.microsoft.com/office/drawing/2010/diagram",
+    "urn:schemas-microsoft-com:office:office",
+    "http://schemas.microsoft.com/office/word/2010/wordprocessingShape",
+    "http://schemas.microsoft.com/office/word/2010/wordml",
+    "http://schemas.microsoft.com/office/spreadsheetml/2009/9/main",
+];
+
+/// Which `mc:Choice` of an `mc:AlternateContent` a reader may take, and the namespace
+/// declarations in scope where it reads (those of the elements above the shape tree, then
+/// of each element it passes through).
+#[derive(Debug, Clone)]
+pub struct Compatibility {
+    understood: Option<&'static [&'static str]>,
+    scope: Arc<Vec<NamespaceDecl>>,
+}
+
+impl Compatibility {
+    /// PowerPoint's: a choice whose `Requires` names only namespaces it understands
+    /// ([`POWERPOINT_UNDERSTOOD`]), each prefix resolved through the declarations in scope.
+    #[must_use]
+    pub fn powerpoint() -> Self {
+        Self {
+            understood: Some(POWERPOINT_UNDERSTOOD),
+            scope: Arc::default(),
+        }
+    }
+
+    /// Every choice, whatever it requires (0.3.10's reading; Word's is not measured).
+    #[must_use]
+    pub fn every_choice() -> Self {
+        Self {
+            understood: None,
+            scope: Arc::default(),
+        }
+    }
+
+    /// This reading inside `element`: its declarations in scope after those already.
+    #[must_use]
+    pub fn within(&self, element: &Element) -> Self {
+        let declared = element.namespaces();
+        if declared.is_empty() || self.understood.is_none() {
+            return self.clone();
+        }
+        let mut scope = Vec::clone(&self.scope);
+        scope.extend(declared.iter().cloned());
+        Self {
+            understood: self.understood,
+            scope: Arc::new(scope),
+        }
+    }
+
+    /// This reading inside each of `elements`, outermost first.
+    #[must_use]
+    pub fn along<'e>(&self, elements: impl IntoIterator<Item = &'e Element>) -> Self {
+        elements.into_iter().fold(self.clone(), |at, e| at.within(e))
+    }
+
+    /// Whether `choice` (read inside its `mc:AlternateContent`) may be taken: every prefix
+    /// its `Requires` lists names a namespace understood. A prefix declared nowhere in scope
+    /// names none.
+    fn takes(&self, choice: mc::Choice<'_>) -> bool {
+        let Some(understood) = self.understood else {
+            return true;
+        };
+        let inside = self.within(choice.element());
+        choice.requires().unwrap_or_default().split_whitespace().all(|prefix| {
+            inside
+                .scope
+                .iter()
+                .rev()
+                .find(|d| d.prefix.as_deref() == Some(prefix))
+                .is_some_and(|d| understood.contains(&&*d.uri))
+        })
+    }
+}
+
+/// A shape tree's (or a group's) members, in z-order, read with `reading` (the compatibility
+/// in scope above `tree`).
+pub fn shape_tree(tree: Option<&Element>, reading: &Compatibility) -> Vec<Node> {
+    tree.map(|t| {
+        let inside = reading.within(t);
+        elements(t).filter_map(|e| node(e, &inside)).collect()
+    })
+    .unwrap_or_default()
 }
 
 /// One member read, `None` for what is not a drawable member.
-pub fn node(element: &Element) -> Option<Node> {
+pub fn node(element: &Element, reading: &Compatibility) -> Option<Node> {
     match element.name().local() {
         "sp" => Some(Node::Shape(Box::new(shape(a::Shape::new(element))))),
         "pic" => Some(Node::Picture(Box::new(picture(a::Picture::new(element))))),
         "cxnSp" => Some(Node::Connector(Box::new(connector(a::Connector::new(element))))),
-        "grpSp" => Some(Node::Group(Box::new(group(a::GroupShape::new(element))))),
+        "grpSp" => Some(Node::Group(Box::new(group(a::GroupShape::new(element), reading)))),
         "graphicFrame" => Some(frame(a::GraphicFrame::new(element))),
-        "AlternateContent" => alternate_content(mc::AlternateContent::new(element)),
+        "AlternateContent" => alternate_content(mc::AlternateContent::new(element), reading),
         _ => None,
     }
 }
 
-/// The member of an `mc:AlternateContent` the shape tree draws: the first choice's member
-/// that reads as a drawable node, else the fallback's first, else a positioned-only
+/// The member of an `mc:AlternateContent` the shape tree draws: the first member of a choice
+/// `reading` may take ([`Compatibility`]) that reads as a drawable node, else the fallback's first, else a positioned-only
 /// choice; `None` for one that draws nothing (or for another element). The one home of the
 /// choice: the tree reads this member, and the shapes' ids name it.
 #[must_use]
-pub fn drawn_member(content: &Element) -> Option<&Element> {
-    chosen(mc::AlternateContent::of(content)?).map(|(member, _)| member)
+pub fn drawn_member<'e>(content: &'e Element, reading: &Compatibility) -> Option<Drawn<'e>> {
+    chosen(mc::AlternateContent::of(content)?, reading).map(|(member, reading, _)| Drawn { member, reading })
 }
 
-fn alternate_content(content: mc::AlternateContent<'_>) -> Option<Node> {
-    chosen(content).map(|(_, found)| found)
+/// The drawn member of an `mc:AlternateContent` ([`drawn_member`]).
+#[derive(Debug, Clone)]
+pub struct Drawn<'e> {
+    /// The member.
+    pub member: &'e Element,
+    /// The compatibility in scope above it (inside its `mc:Choice` or `mc:Fallback`).
+    pub reading: Compatibility,
 }
 
-/// The drawn member of `content` with its node.
-fn chosen(content: mc::AlternateContent<'_>) -> Option<(&Element, Node)> {
+fn alternate_content(content: mc::AlternateContent<'_>, reading: &Compatibility) -> Option<Node> {
+    chosen(content, reading).map(|(_, _, found)| found)
+}
+
+/// The drawn member of `content` with the compatibility above it and its node.
+fn chosen<'e>(
+    content: mc::AlternateContent<'e>,
+    reading: &Compatibility,
+) -> Option<(&'e Element, Compatibility, Node)> {
+    let reading = reading.within(content.element());
     let mut positioned_only = None;
-    for choice in content.choices() {
+    for choice in content.choices().filter(|c| reading.takes(*c)) {
+        let inside = reading.within(choice.element());
         for candidate in choice.content() {
             let member = candidate.element();
-            match node(member) {
+            match node(member, &inside) {
                 Some(Node::Frame(f)) => {
-                    positioned_only.get_or_insert((member, Node::Frame(f)));
+                    positioned_only.get_or_insert((member, inside.clone(), Node::Frame(f)));
                 }
-                Some(found) => return Some((member, found)),
+                Some(found) => return Some((member, inside, found)),
                 None => {}
             }
         }
     }
     let fallback = content.fallback().and_then(|f| {
+        let inside = reading.within(f.element());
         f.content().find_map(|candidate| {
             let member = candidate.element();
-            node(member).map(|found| (member, found))
+            node(member, &inside).map(|found| (member, inside.clone(), found))
         })
     });
     fallback.or(positioned_only)
@@ -159,7 +279,7 @@ fn picture(pic: a::Picture<'_>) -> Picture {
     }
 }
 
-fn group(grp: a::GroupShape<'_>) -> Group {
+fn group(grp: a::GroupShape<'_>, reading: &Compatibility) -> Group {
     let properties = grp.properties();
     let (outer, inner) = group_xfrms(properties.and_then(a::GroupProperties::xfrm));
     Group {
@@ -168,7 +288,7 @@ fn group(grp: a::GroupShape<'_>) -> Group {
         child_xfrm: inner,
         fill: fill(properties.map(a::GroupProperties::element)),
         effects: effects(properties.and_then(a::GroupProperties::effects)),
-        children: shape_tree(Some(grp.element())),
+        children: shape_tree(Some(grp.element()), reading),
     }
 }
 

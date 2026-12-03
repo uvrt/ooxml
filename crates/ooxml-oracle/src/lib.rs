@@ -56,6 +56,7 @@ pub mod slides_faces;
 pub mod slides_model;
 pub mod slides_text;
 pub mod structure_tools;
+pub mod xlsx_declare;
 pub mod xlsx_edits;
 pub mod xlsx_reads;
 pub mod xlsx_sources;

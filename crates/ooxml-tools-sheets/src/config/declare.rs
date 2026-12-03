@@ -6,7 +6,7 @@
 //! Must not: look into a workbook (E2 declares them on one).
 
 use super::rules::{parse_clean, parse_redact, RuleRefusal, CLEAN_KEYS, REDACT_KEYS};
-use super::{chars, int, nearest, strip, Clean, ConfigError, RedactTerms};
+use super::{chars, int, nearest, strip, ConfigError, FieldSpec, HiddenSheets, RedactTerms, TableSpec, TableType};
 use ooxml_base::pystr::{casefold, decimal_value};
 use ooxml_sheets::address::is_name;
 use ooxml_sheets::column_index;
@@ -53,82 +53,6 @@ pub enum Declared {
     Hidden(HiddenSheets),
     /// Terms redacted from every text.
     Redact(RedactTerms),
-}
-
-/// What a declared table is.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum TableType {
-    /// Rows under a header.
-    Rows,
-    /// A field column and a value column.
-    KeyValue,
-}
-
-/// One table's declaration, checked for its form (not yet against a workbook).
-#[derive(Debug, Clone, PartialEq)]
-pub struct TableSpec {
-    /// Where, in the declarations (`tables[0]`).
-    pub path: String,
-    /// Its name.
-    pub name: String,
-    /// The sheets it is on: names or globs.
-    pub sheets: Vec<String>,
-    /// What it is.
-    pub kind: TableType,
-    /// Its header row (0: none).
-    pub header_row: i64,
-    /// Its first data row, where given.
-    pub first_row: Option<i64>,
-    /// Its last data row, where given.
-    pub last_row: Option<i64>,
-    /// Its first and last columns, from 1, where given.
-    pub columns: Option<(u32, u32)>,
-    /// Its key column's header or id.
-    pub key: Option<String>,
-    /// What `describe` says of it.
-    pub description: Option<String>,
-    /// Its fields.
-    pub fields: Vec<FieldSpec>,
-    /// Skipped where its sheets are not there.
-    pub optional: bool,
-    /// The texts its header row is found by (empty: the header is on `header_row`).
-    pub header_match: Vec<String>,
-    /// The rows the header is looked for in, where given.
-    pub header_within: Option<(i64, i64)>,
-    /// The most data rows it holds, where given.
-    pub capacity: Option<i64>,
-}
-
-/// One field of a table, checked for its form.
-#[derive(Debug, Clone, PartialEq)]
-pub struct FieldSpec {
-    /// Where, in the declarations.
-    pub path: String,
-    /// Its column's header.
-    pub header: Option<String>,
-    /// Its column, from 1.
-    pub column: Option<u32>,
-    /// Its id.
-    pub id: Option<String>,
-    /// What `describe` says of it.
-    pub description: Option<String>,
-    /// Withheld from the model.
-    pub hidden: bool,
-    /// The rules its text is cleaned by.
-    pub clean: Option<Clean>,
-    /// The field it is derived from (its id or header).
-    pub from_field: Option<String>,
-}
-
-/// Sheets withheld from the model, checked for their form.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct HiddenSheets {
-    /// Where, in the declarations.
-    pub path: String,
-    /// The sheets: names or globs.
-    pub sheets: Vec<String>,
-    /// Skipped where they are not there.
-    pub optional: bool,
 }
 
 fn refuse<T>(code: &str, path: &str, message: impl AsRef<str>, valid: &[&str]) -> Result<T, ConfigError> {

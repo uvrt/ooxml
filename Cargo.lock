@@ -591,6 +591,7 @@ dependencies = [
  "ooxml-store",
  "ooxml-text",
  "ooxml-tools",
+ "ooxml-tools-sheets",
  "ooxml-tools-word",
  "ooxml-word-edit",
  "ooxml-word-layout",

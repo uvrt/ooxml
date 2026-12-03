@@ -20,7 +20,7 @@ use ooxml_drawingml::drawable::{
     TextBody, TextRect, TextRun, Transform,
 };
 use ooxml_drawingml::read::geometry::group_xfrms;
-use ooxml_drawingml::read::tree::shape_tree;
+use ooxml_drawingml::read::tree::{shape_tree, Compatibility};
 use ooxml_drawingml::source::{self, GeometrySpec, StyleRef, Xfrm};
 use ooxml_drawingml::text::{self as text, Autofit};
 use ooxml_drawingml::tree::{self, Node};
@@ -163,7 +163,7 @@ pub fn draw(
         fonts: fonts.into_iter(),
         said,
     };
-    let children: Vec<Drawable> = shape_tree(Some(sp_tree))
+    let children: Vec<Drawable> = shape_tree(Some(sp_tree), &Compatibility::every_choice())
         .iter()
         .filter_map(|node| reading.element(node))
         .collect();
