@@ -2,18 +2,16 @@
 //! ([`RedactTerms`]), checked for their form as xlsx-agent 0.1.43's `parse_clean` and
 //! `parse_rule` check them, their refusals as `(code, key, message)`.
 //!
-//! Not yet: a pattern compiled, and its cost checked (0.1's `compile_pattern` past the
-//! pattern's length: its parsed form walked for repeats that give characters back, an
-//! extract's one group, a redact pattern that matches empty text). E2 compiles the patterns
-//! with the `regex` crate and refuses lookaround as `bad_pattern` (decision
-//! regex-without-lookaround-2026-12-02; backreferences 0.1 refused already), with the
-//! rules' application (e2a-1b); until then a workbook whose declarations clean a column or
-//! redact terms is refused at open, so no pattern is read.
+//! A `clean`'s patterns are compiled as they are checked (`ooxml_sheets::clean::Rules`,
+//! the `regex` crate: decisions regex-without-lookaround-2026-12-02 and
+//! regex-linear-2026-12-02). Not yet: a redact pattern compiled (e2a-2); until then a
+//! workbook whose declarations redact terms is refused at open, so no redact pattern is read.
 //!
 //! Must not: apply a rule to a text.
 
 use super::{chars, strip, words, Clean, CleanOn};
 use fancy_regex::RegexBuilder;
+use ooxml_sheets::clean::Rules;
 use serde_json::{Map, Value};
 
 /// The keys a `clean` takes.
@@ -131,14 +129,18 @@ pub(crate) fn parse_clean(item: &Value) -> Result<Clean, RuleRefusal> {
             "clean names no rule: strip, extract, split, collapse_space or on",
         );
     }
-    Ok(Clean {
+    let clean = Clean {
         strip: strip_rule,
         extract,
         after,
         split,
         collapse_space,
         on,
-    })
+    };
+    if let Err(refused) = Rules::compile(&clean) {
+        return refuse(refused.code, refused.key, refused.message);
+    }
+    Ok(clean)
 }
 
 /// `after`'s labels: one text, or a list of 1 to 16, each 1 to 100 characters, each once.

@@ -268,6 +268,7 @@ impl HostSession {
         let arguments = with.hand(&mut context);
         let (mut result, made) = self.handler(entry, &doc, arguments, &context, retry);
         crate::values::report_facts(&mut result, &context.values.written);
+        crate::values::report_source_warnings(&mut result, &context.values);
         if let Some(made) = &made {
             going.lock = made.lock;
         }

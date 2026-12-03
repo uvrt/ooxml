@@ -233,6 +233,9 @@ pub struct SourceRows {
     pub stale: bool,
     /// The formula caches the values were read from, counted by status.
     pub cache: Option<Map<String, Value>>,
+    /// What the call's reply says of the values, after the tool's own warnings (a workbook's
+    /// values its declared rules cleaned).
+    pub warnings: Vec<String>,
 }
 
 impl SourceRows {
@@ -295,6 +298,7 @@ impl SourceRows {
             version: value.get("version").and_then(Value::as_i64),
             stale: value.get("stale").and_then(Value::as_bool).unwrap_or(false),
             cache: value.get("cache").and_then(Value::as_object).cloned(),
+            warnings: Vec::new(),
         })
     }
 

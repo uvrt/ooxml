@@ -339,6 +339,7 @@ pub struct Dataset {
     cache: Option<Cache>,
     formats: Option<Vec<Option<String>>>,
     markdown: Option<Markdown>,
+    warnings: Vec<String>,
 }
 
 impl fmt::Debug for Dataset {
@@ -409,6 +410,7 @@ impl Dataset {
             cache: None,
             formats: None,
             markdown: None,
+            warnings: Vec::new(),
         })
     }
 
@@ -484,6 +486,20 @@ impl Dataset {
         }
         self.markdown = (markdown.len() > 0).then_some(markdown);
         Ok(self)
+    }
+
+    /// With what a call that reads it says in its reply's warnings, as its producer words
+    /// them (a workbook's `CleanedWarning: ...`), each once.
+    #[must_use]
+    pub fn with_warnings(mut self, warnings: Vec<String>) -> Dataset {
+        self.warnings = warnings;
+        self
+    }
+
+    /// What a call that reads it says in its reply's warnings.
+    #[must_use]
+    pub fn warnings(&self) -> &[String] {
+        &self.warnings
     }
 
     /// With what the producer keeps for itself.
@@ -710,6 +726,7 @@ impl Dataset {
             cache: self.cache.clone(),
             formats: self.formats.clone(),
             markdown: self.markdown.as_ref().and_then(|m| m.slice(first - 1, end)),
+            warnings: Vec::new(),
         })
     }
 
@@ -738,6 +755,7 @@ impl Dataset {
             version,
             stale,
             cache: self.cache.as_ref().map(Cache::to_json),
+            warnings: self.warnings.clone(),
         }
     }
 }

@@ -89,12 +89,12 @@ impl KeyFinder {
         }
     }
 
-    pub(crate) fn add(&mut self, row: &[Option<TypedCell>]) {
-        for (index, cell) in row.iter().enumerate() {
+    /// One row's keys, a key (or `None`) per column.
+    pub(crate) fn add(&mut self, row: impl IntoIterator<Item = Option<String>>) {
+        for (index, text) in row.into_iter().enumerate() {
             let Some(Some(keys)) = self.seen.get_mut(index) else {
                 continue;
             };
-            let text = key_text(cell.as_ref());
             let Some(text) = text.filter(|t| !keys.contains(t)) else {
                 if let Some(slot) = self.seen.get_mut(index) {
                     *slot = None;

@@ -213,11 +213,17 @@ impl FormatDoc for SheetsDoc {
 
     /// The tables a deck's or document's text may quote, as `t:` addresses: every Excel
     /// table the workbook shows (none on a withheld sheet, none a declared table replaces),
-    /// in the workbook's order (a check of numbers reads them). A declared table is one once
-    /// it is served as a source (e2a-1b).
+    /// in the workbook's order, then every declared table (one that replaces an Excel table
+    /// as the declared one): a check of numbers reads them.
     fn value_sources(&self, at: &AnyVersion) -> Option<Vec<String>> {
         let regions = Self::book(at).ok()?.regions();
-        Some(regions.tables().map(|t| format!("{TABLE_PREFIX}{}", t.name)).collect())
+        Some(
+            regions
+                .tables()
+                .chain(regions.declared())
+                .map(|t| format!("{TABLE_PREFIX}{}", t.name))
+                .collect(),
+        )
     }
 
     fn save(&self, at: &AnyVersion, _checked: bool) -> Result<Vec<u8>, SessionError> {
@@ -291,8 +297,7 @@ impl FormatDoc for SheetsDoc {
 ///
 /// # Errors
 /// A declaration that does not fit the workbook, refused with 0.1's code, path, words and
-/// options; terms to redact, or rules that clean a column's values, until their ports
-/// (e2a-2, e2a-1b), so that nothing is read unredacted or uncleaned.
+/// options; terms to redact, until their port (e2a-2), so that nothing is read unredacted.
 fn declare(book: &Book, declared: &[Declared], settings: &ReadSettings) -> Result<Regions, SessionError> {
     if declared.iter().any(|d| matches!(d, Declared::Redact(_))) {
         return Err(SessionError::Refused(refusal(
@@ -306,11 +311,6 @@ fn declare(book: &Book, declared: &[Declared], settings: &ReadSettings) -> Resul
             _ => None,
         })
         .collect();
-    if tables.iter().flat_map(|t| &t.fields).any(|f| f.clean.is_some()) {
-        return Err(SessionError::Refused(refusal(
-            "open_document of a workbook whose declared tables clean their values",
-        )));
-    }
     let hidden: Vec<HiddenSheets> = declared
         .iter()
         .filter_map(|d| match d {

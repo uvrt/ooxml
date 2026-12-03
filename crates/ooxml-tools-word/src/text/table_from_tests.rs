@@ -45,6 +45,7 @@ fn scores() -> SourceRows {
         version: None,
         stale: false,
         cache: None,
+        warnings: Vec::new(),
     }
 }
 

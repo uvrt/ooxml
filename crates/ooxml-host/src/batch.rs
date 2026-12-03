@@ -924,6 +924,7 @@ impl Run<'_> {
             (edit, alone, |ran: &mut InBatch| &mut ran.result),
         );
         crate::values::report_facts(&mut run.result, &context.values.written);
+        crate::values::report_source_warnings(&mut run.result, &context.values);
         // what the host adds to the tool's reply (check's validation), of the version it read
         let read = txn.zip(id.as_ref()).and_then(|(txn, id)| {
             let format = host.session.format_doc(id).ok()?;
