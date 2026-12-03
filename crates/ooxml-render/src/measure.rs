@@ -9,12 +9,13 @@
 //! Must not: read a font file, or break lines (the text layout does).
 
 use ooxml_fonts::substitutes::family_key;
-use ooxml_fonts::{office_metrics_for, KerningSource, OfficeFace};
+use ooxml_fonts::{office_metrics_for, office_own_face, KerningSource, OfficeFace};
 use ooxml_text::script::is_cjk;
 use ooxml_text::{DrawingMeasure, Faces};
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use crate::rules::{DrawingRules, MissingFace};
 use ooxml_drawingml::units::PX_PER_PT;
 /// A face's line box, in ems, whatever the face (`DEFAULT_LINE_HEIGHT_RATIO`).
 pub const DEFAULT_LINE_HEIGHT_RATIO: f64 = 1.2;
@@ -36,12 +37,35 @@ pub struct TableMeasurer {
     pub kerning: KerningSource,
     /// The tables a document's faces give, ahead of the Office tables (`None`: none).
     pub tables: Option<FaceTables>,
+    /// How a family no table is found for is measured.
+    pub missing_face: MissingFace,
 }
 
 impl TableMeasurer {
-    /// The measure for an application's kern pairs, from the Office tables alone.
+    /// The measure for an application's kern pairs, from the Office tables alone; a family
+    /// with no table measured by [`MissingFace::Heuristic`].
     pub const fn new(kerning: KerningSource) -> Self {
-        TableMeasurer { kerning, tables: None }
+        TableMeasurer {
+            kerning,
+            tables: None,
+            missing_face: MissingFace::Heuristic,
+        }
+    }
+
+    /// The measure an application's `rules` give: their kern pairs and how they measure a
+    /// family with no table, from the Office tables alone.
+    pub const fn for_rules(rules: &DrawingRules) -> Self {
+        TableMeasurer {
+            kerning: rules.kerning,
+            tables: None,
+            missing_face: rules.missing_face,
+        }
+    }
+
+    /// The same measure, a family with no table measured as `missing_face` says.
+    #[must_use]
+    pub fn with_missing_face(self, missing_face: MissingFace) -> Self {
+        TableMeasurer { missing_face, ..self }
     }
 
     /// The same measure, `tables` ahead of the Office tables.
@@ -55,6 +79,14 @@ impl TableMeasurer {
 
     fn metrics(&self, family: Option<&str>) -> Option<&OfficeFace> {
         let family = family?;
+        self.table(family).or_else(|| match self.missing_face {
+            MissingFace::Heuristic => None,
+            MissingFace::StandIn(stand_in) => office_own_face(family).or_else(|| self.table(stand_in)),
+        })
+    }
+
+    /// `family`'s table: the document's, else the Office tables'.
+    fn table(&self, family: &str) -> Option<&OfficeFace> {
         if let Some(found) = self.tables.as_ref().and_then(|t| t.get(&family_key(family))) {
             return Some(found);
         }

@@ -89,24 +89,32 @@ def _cells(matrix: dict) -> str:
 def office_faces() -> list[str]:
     lines = []
     for name, m in METRICS.items():
-        gap = "-" if m.line_gap is None else str(m.line_gap)
-        lines.append("\t".join(["face", name, str(m.units_per_em), str(m.ascender), str(m.descender), gap,
-                                str(m.default_width), str(m.cjk_width), str(m.bold_default_width),
-                                str(m.bold_cjk_width), str(int(m.variable))]))
-        lines.append("\t".join(["widths", name, _advances(m.widths)]))
-        lines.append("\t".join(["bold-widths", name, _advances(m.bold_widths)]))
-        for kind, table in (("", m.kerning), ("legacy-", m.legacy_kerning)):
-            if table is None:
+        lines += face_rows(name, m)
+    return lines
+
+
+def face_rows(name: str, m) -> list[str]:
+    """One measured table's rows (``FontMetrics`` ``m``, its ``kerning`` and ``legacy_kerning``
+    class matrices): the format ``office.rs`` reads, here and in ``cloud-faces.tsv``."""
+    lines = []
+    gap = "-" if m.line_gap is None else str(m.line_gap)
+    lines.append("\t".join(["face", name, str(m.units_per_em), str(m.ascender), str(m.descender), gap,
+                            str(m.default_width), str(m.cjk_width), str(m.bold_default_width),
+                            str(m.bold_cjk_width), str(int(m.variable))]))
+    lines.append("\t".join(["widths", name, _advances(m.widths)]))
+    lines.append("\t".join(["bold-widths", name, _advances(m.bold_widths)]))
+    for kind, table in (("", m.kerning), ("legacy-", m.legacy_kerning)):
+        if table is None:
+            continue
+        if not hasattr(table, "matrix"):
+            raise SystemExit(f"{name}: kern pairs that are not a class matrix")
+        for prefix, left, right, matrix in (("", table.left, table.right, table.matrix),
+                                            ("bold-", table.bold_left, table.bold_right, table.bold_matrix)):
+            if not left:
                 continue
-            if not hasattr(table, "matrix"):
-                raise SystemExit(f"{name}: kern pairs that are not a class matrix")
-            for prefix, left, right, matrix in (("", table.left, table.right, table.matrix),
-                                                ("bold-", table.bold_left, table.bold_right, table.bold_matrix)):
-                if not left:
-                    continue
-                lines.append("\t".join([kind + prefix + "kern-left", name, *_classes(left)]))
-                lines.append("\t".join([kind + prefix + "kern-right", name, *_classes(right)]))
-                lines.append("\t".join([kind + prefix + "kern-cells", name, _cells(matrix)]))
+            lines.append("\t".join([kind + prefix + "kern-left", name, *_classes(left)]))
+            lines.append("\t".join([kind + prefix + "kern-right", name, *_classes(right)]))
+            lines.append("\t".join([kind + prefix + "kern-cells", name, _cells(matrix)]))
     return lines
 
 

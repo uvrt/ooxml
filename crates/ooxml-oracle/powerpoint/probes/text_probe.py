@@ -2,7 +2,7 @@
 """What PowerPoint shows for text 0.3.10 lays out from what the file stores (Phase 4 R2, slide
 text layout; lane ph4-r2): autofit whose stored scales are stale or missing (P1), a shape that
 grows to its text with a stale extent (P2), the gap between columns (P3), vertical text (P4) and
-autonumbering schemes with a start (P5).
+autonumbering schemes with a start (P5), and the line pitch of a face the Mac does not have (P6).
 
 Made-up decks from the frozen ``sample.pptx`` (``frozen/pptx2svg/decks/vrt``): its slide 1 on its
 layout 2 replaced by text boxes (not placeholders: no inherited body properties) at known frames,
@@ -65,16 +65,27 @@ def slide(shapes: str) -> str:
             '<p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>')
 
 
-def deck(slide_xml: str) -> bytes:
-    """sample.pptx with its slide 1 (on layout 2) replaced."""
+def deck(slide_xml: str, theme_font: str | None = None) -> bytes:
+    """sample.pptx with its slide 1 (on layout 2) replaced, and its theme's major and minor latin
+    fonts (Calibri) set to ``theme_font``."""
     out = io.BytesIO()
     with zipfile.ZipFile(SAMPLE) as src, zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as dst:
         for item in src.infolist():
             data = src.read(item.filename)
             data = {"ppt/slides/slide1.xml": slide_xml.encode(),
                     "ppt/slides/_rels/slide1.xml.rels": SLIDE1_RELS.encode()}.get(item.filename, data)
+            if theme_font and item.filename == "ppt/theme/theme1.xml":
+                text, count = re.subn(r'(<a:(?:major|minor)Font><a:latin typeface=")Calibri"',
+                                      rf'\g<1>{theme_font}"', data.decode())
+                if count != 2:
+                    raise SystemExit("theme1.xml: the major and minor latin fonts not found")
+                data = text.encode()
             dst.writestr(item, data)
     return out.getvalue()
+
+
+#: Cases whose deck's theme fonts are another face than sample.pptx's Calibri.
+THEME_FONTS = {"pitch-arial-theme": "Arial"}
 
 
 LINES8 = "".join(para(f"Line {n} of the autofit probe") for n in range(1, 9))
@@ -248,6 +259,25 @@ CASES = {
                     ("G Arial", para("AAAA").replace('typeface="Calibri"', 'typeface="Arial"')),
                     ("H mixed", para("A日A日", lang="ja-JP"))])),
     ),
+    "pitch": (
+        "P6, the line pitch of a face by whether the Mac has it. Six boxes 210 x 230 pt (x 20 + 230 k, y 40 / "
+        "300), noAutofit, three 28 pt paragraphs 'Pitch line N' (no spacing) in: A Inter (not installed), B Inter "
+        "SemiBold (not installed), C Calibri, D Arial, E 'Nosuchface Probe' (no such family anywhere), F Inter at 28 "
+        "pt with 100 % line spacing stated. The pitch is the step between the lines' tops.",
+        "".join(box(2 + k, name, 20 + 230 * (k % 3), 40 + 260 * (k // 3), 210, 230, body(fit="<a:noAutofit/>"),
+                    "".join(para(f"Pitch line {n}", 28, ppr).replace('typeface="Calibri"', f'typeface="{face}"')
+                            for n in range(1, 4)))
+                for k, (name, face, ppr) in enumerate([
+                    ("A Inter", "Inter", ""), ("B Inter SemiBold", "Inter SemiBold", ""),
+                    ("C Calibri", "Calibri", ""), ("D Arial", "Arial", ""),
+                    ("E Nosuchface", "Nosuchface Probe", ""),
+                    ("F Inter 100%", "Inter", '<a:pPr><a:lnSpc><a:spcPct val="100000"/></a:lnSpc></a:pPr>')])),
+    ),
+    "pitch-arial-theme": (
+        "P6 again with the theme's major and minor latin fonts Arial (sample.pptx's are Calibri): which face "
+        "stands in for a missing one, the theme's or Calibri.",
+        None,
+    ),
     "autonum": (
         "P5. One box 640 x 460 pt, noAutofit, ten groups of three 14 pt paragraphs, each group numbered by one "
         "scheme with a start: alphaLcParenR 3, alphaUcPeriod 25, romanUcPeriod 4, romanLcParenBoth 9, arabicParenR "
@@ -405,6 +435,11 @@ def shows(pdf: bytes, height: float = 540.0) -> list[dict]:
     return found
 
 
+def faces(pdf: bytes) -> list[str]:
+    """The fonts the PDF names (``/BaseFont``, subset tags dropped): which faces PowerPoint drew with."""
+    return sorted({name.split(b"+", 1)[-1].decode("latin-1") for name in re.findall(rb"/BaseFont\s*/([^\s/<>\[\]]+)", pdf)})
+
+
 def page_text(pdf: Path) -> list[str]:
     """The first page's text as pdfium extracts it, by line."""
     import pypdfium2
@@ -468,21 +503,22 @@ def main() -> int:
     with oracle.session() as ppt:
         for name in wanted:
             staged, shapes = CASES[name]
-            data = deck(slide(shapes))
+            data = deck(slide(shapes if shapes is not None else CASES["pitch"][1]), THEME_FONTS.get(name))
             done = ppt.run_script(DUMP, data, name=f"text-{name}", tag="model", suffix=".txt")
             answered = model(done.path.read_text()) if done else f"{done.outcome}: {done.detail}"
             pdf = ppt.export_pdf(data, name=f"text-{name}")
             printed = shows(pdf.path.read_bytes()) if pdf else f"{pdf.outcome}: {pdf.detail}"
             text = page_text(pdf.path) if pdf else None
+            fonts = faces(pdf.path.read_bytes()) if pdf else None
             record = {"_about": f"{name}: {staged} 'model': the object model's answer per shape (points; frame, "
                                 "auto size, first character's size, text bounds, per line its bounds, size and text). "
                                 "'pdf': each text show of PowerPoint's PDF export (size: Tf times the text matrix; "
                                 "x, y: its origin from the page's top left, points); 'pdf_text': the page's text by line, as pdfium "
-                                "extracts it. 'screen' (--capture): ink "
+                                "extracts it; 'pdf_faces': the fonts the PDF names. 'screen' (--capture): ink "
                                 "inside each frame at 100 % zoom, device pixels at 2 a point. Regenerate with "
                                 "crates/ooxml-oracle/powerpoint/probes/text_probe.py.",
                       "powerpoint": version, "date": date.today().isoformat(), "model": answered, "pdf": printed,
-                      "pdf_text": text}
+                      "pdf_text": text, "pdf_faces": fonts}
             path = OBSERVATIONS / f"text-{name}.json"
             if capture:
                 shot = ppt.capture_window(SHOW, data, name=f"text-{name}")

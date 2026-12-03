@@ -446,7 +446,7 @@ fn layout_said(laid: &ooxml_chart::layout::Laid, said: &mut Said) {
 /// under ids that page has not used (`chart.render`).
 pub fn render(element: &Drawable, at: &PxBox, path: &str, painter: &mut Painter<'_>) -> Primitive {
     let rules = ooxml_render::WORD;
-    let measurer = WordMeasurer(TableMeasurer::new(rules.kerning));
+    let measurer = WordMeasurer(TableMeasurer::for_rules(&rules));
     let mut chart = Painter::new(rules, &measurer);
     chart.font_mapping = FontMapping::new(Vec::new());
     chart.scope_ids(painter.id_scope());

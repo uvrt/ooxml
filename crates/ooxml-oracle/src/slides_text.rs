@@ -32,7 +32,7 @@ pub const CLOCK: Clock = Clock {
 };
 
 /// The measure the frozen reference was run with, before a deck's faces.
-pub const MEASURE: TableMeasurer = TableMeasurer::new(POWERPOINT.kerning);
+pub const MEASURE: TableMeasurer = TableMeasurer::for_rules(&POWERPOINT);
 
 /// The measure the frozen reference lays `deck` out with: its embedded faces, then the
 /// recorded symbol tables, in PowerPoint's order (the host's faces not in use, no folders
