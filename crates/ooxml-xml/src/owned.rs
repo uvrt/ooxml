@@ -7,15 +7,18 @@
 //! tail). A child found or made is handed back opened ([`Owned::child_or_insert`],
 //! [`Owned::put`]): what is put in is what is changed, with nothing to look up again.
 //!
-//! Must not: know what a chart is.
+//! One home: a chart's edits and DrawingML text formatting (ooxml-drawingml's `text_format`) both
+//! change elements through it.
+//!
+//! Must not: know what a document is.
 
-use ooxml_xml::view::local;
-use ooxml_xml::{Atom, Attribute, Element, NamespaceDecl, Node, QName};
+use crate::view::local;
+use crate::{Atom, Attribute, Element, NamespaceDecl, Node, QName};
 use std::sync::Arc;
 
 /// A schema sequence: the local names of each step (a choice lists several); the generated
 /// ones are `ooxml_schema::orders::local`'s.
-pub(crate) type Order = ooxml_schema::orders::Steps;
+pub type Order = crate::orders::Steps;
 
 /// One child of an [`Owned`] element: the node as it was (`kept`) until it is opened,
 /// then the element opened (`open`, the one read and closed); made only by
@@ -75,8 +78,8 @@ impl Child {
 
 /// An element opened for changes.
 #[derive(Debug, Clone)]
-pub(crate) struct Owned {
-    name: ooxml_xml::Name,
+pub struct Owned {
+    name: crate::Name,
     namespaces: Vec<NamespaceDecl>,
     attributes: Vec<Attribute>,
     children: Vec<Child>,
@@ -84,7 +87,7 @@ pub(crate) struct Owned {
 
 impl Owned {
     /// `element` opened (its children shared until they are opened in turn).
-    pub(crate) fn open(element: &Element) -> Owned {
+    pub fn open(element: &Element) -> Owned {
         Owned {
             name: Arc::clone(element.name()),
             namespaces: element.namespaces().to_vec(),
@@ -94,12 +97,12 @@ impl Owned {
     }
 
     /// A new element `local_name` named in the namespace and with the prefix of `like`.
-    pub(crate) fn like(like: &ooxml_xml::Name, local_name: &str) -> Owned {
+    pub fn like(like: &crate::Name, local_name: &str) -> Owned {
         Owned::named(like.prefix(), local_name, like.namespace())
     }
 
     /// A new element `prefix:local_name` in `namespace`.
-    pub(crate) fn named(prefix: Option<&str>, local_name: &str, namespace: Option<&str>) -> Owned {
+    pub fn named(prefix: Option<&str>, local_name: &str, namespace: Option<&str>) -> Owned {
         Owned {
             name: Arc::new(QName::new(prefix, local_name, namespace)),
             namespaces: Vec::new(),
@@ -109,23 +112,23 @@ impl Owned {
     }
 
     /// The element closed again.
-    pub(crate) fn close(self) -> Element {
+    pub fn close(self) -> Element {
         let children = self.children.into_iter().filter_map(Child::close).collect();
         Element::new(self.name, self.namespaces, self.attributes, children)
     }
 
     /// The element's name.
-    pub(crate) fn name(&self) -> &ooxml_xml::Name {
+    pub fn name(&self) -> &crate::Name {
         &self.name
     }
 
     /// Its local name.
-    pub(crate) fn local(&self) -> &str {
+    pub fn local(&self) -> &str {
         self.name.local()
     }
 
     /// Declare `prefix` for `uri` on this element.
-    pub(crate) fn declare(&mut self, prefix: &str, uri: &str) {
+    pub fn declare(&mut self, prefix: &str, uri: &str) {
         self.namespaces.push(NamespaceDecl {
             prefix: Some(Atom::from(prefix)),
             uri: Atom::from(uri),
@@ -133,7 +136,7 @@ impl Owned {
     }
 
     /// An attribute without a namespace.
-    pub(crate) fn attr(&self, name: &str) -> Option<&str> {
+    pub fn attr(&self, name: &str) -> Option<&str> {
         self.attributes
             .iter()
             .find(|a| a.name.namespace().is_none() && a.name.local() == name)
@@ -142,7 +145,7 @@ impl Owned {
 
     /// Set the attribute `name` (no namespace) to `value`, in its place where it is there,
     /// last otherwise (as lxml sets one).
-    pub(crate) fn set_attr(&mut self, name: &str, value: &str) {
+    pub fn set_attr(&mut self, name: &str, value: &str) {
         let found = self
             .attributes
             .iter_mut()
@@ -156,14 +159,20 @@ impl Owned {
         }
     }
 
+    /// Take out the attribute `name` (no namespace), where it is there (as lxml pops one).
+    pub fn remove_attr(&mut self, name: &str) {
+        self.attributes
+            .retain(|a| !(a.name.namespace().is_none() && a.name.local() == name));
+    }
+
     /// `self` with the attribute set (for building).
-    pub(crate) fn with_attr(mut self, name: &str, value: &str) -> Owned {
+    pub fn with_attr(mut self, name: &str, value: &str) -> Owned {
         self.set_attr(name, value);
         self
     }
 
     /// `self` with the attribute `prefix:local` of `namespace` set last (for building).
-    pub(crate) fn with_ns_attr(mut self, (prefix, namespace): (&str, &str), local: &str, value: &str) -> Owned {
+    pub fn with_ns_attr(mut self, (prefix, namespace): (&str, &str), local: &str, value: &str) -> Owned {
         self.attributes.push(Attribute {
             name: Arc::new(QName::new(Some(prefix), local, Some(namespace))),
             value: Atom::from(value),
@@ -172,19 +181,19 @@ impl Owned {
     }
 
     /// `self` with `prefix` declared for `uri` (for building).
-    pub(crate) fn declaring(mut self, prefix: &str, uri: &str) -> Owned {
+    pub fn declaring(mut self, prefix: &str, uri: &str) -> Owned {
         self.declare(prefix, uri);
         self
     }
 
     /// `self` with `child` last (for building).
-    pub(crate) fn with(mut self, child: Owned) -> Owned {
+    pub fn with(mut self, child: Owned) -> Owned {
         self.push(child);
         self
     }
 
     /// The text before the first child (lxml's `.text`).
-    pub(crate) fn text(&self) -> String {
+    pub fn text(&self) -> String {
         let mut out = String::new();
         for child in &self.children {
             match child.node() {
@@ -197,7 +206,7 @@ impl Owned {
     }
 
     /// Set the text before the first child.
-    pub(crate) fn set_text(&mut self, value: &str) {
+    pub fn set_text(&mut self, value: &str) {
         let first = self
             .children
             .iter()
@@ -211,14 +220,14 @@ impl Owned {
 
     /// `self` with its text set (for building; an empty text is written, as lxml writes one
     /// set to `""`, `<c:v></c:v>`).
-    pub(crate) fn with_text(mut self, value: &str) -> Owned {
+    pub fn with_text(mut self, value: &str) -> Owned {
         self.set_text("");
         self.children.insert(0, Child::kept(Node::Text(Atom::from(value))));
         self
     }
 
     /// The places of the element children, with their local names.
-    pub(crate) fn elements(&self) -> Vec<(usize, String)> {
+    pub fn elements(&self) -> Vec<(usize, String)> {
         self.children
             .iter()
             .enumerate()
@@ -227,7 +236,7 @@ impl Owned {
     }
 
     /// The places of the element children named `name` (local).
-    pub(crate) fn places(&self, name: &str) -> Vec<usize> {
+    pub fn places(&self, name: &str) -> Vec<usize> {
         self.elements()
             .into_iter()
             .filter(|(_, n)| n == name)
@@ -236,12 +245,12 @@ impl Owned {
     }
 
     /// The place of the first element child named `name`.
-    pub(crate) fn place(&self, name: &str) -> Option<usize> {
+    pub fn place(&self, name: &str) -> Option<usize> {
         self.places(name).into_iter().next()
     }
 
     /// The element child at `place`, read (closed again where it was opened).
-    pub(crate) fn read(&self, place: usize) -> Option<Arc<Element>> {
+    pub fn read(&self, place: usize) -> Option<Arc<Element>> {
         let child = self.children.get(place)?;
         match (&child.open, &child.kept) {
             (Some(open), _) => Some(Arc::new(open.clone().close())),
@@ -250,37 +259,38 @@ impl Owned {
         }
     }
 
+    /// The first element child named `name`, read.
+    #[must_use]
+    pub fn read_child(&self, name: &str) -> Option<Arc<Element>> {
+        self.place(name).and_then(|at| self.read(at))
+    }
+
     /// The element child at `place`, opened for changes.
-    pub(crate) fn at(&mut self, place: usize) -> Option<&mut Owned> {
+    pub fn at(&mut self, place: usize) -> Option<&mut Owned> {
         self.children.get_mut(place)?.element()
     }
 
     /// The first element child named `name`, opened.
-    pub(crate) fn child(&mut self, name: &str) -> Option<&mut Owned> {
+    pub fn child(&mut self, name: &str) -> Option<&mut Owned> {
         let place = self.place(name)?;
         self.at(place)
     }
 
     /// The first child named `name`, made in schema order (`order`) where there is none,
     /// in the namespace of `like` (ooxml-edit's `subelement`).
-    pub(crate) fn sub(&mut self, like: &ooxml_xml::Name, name: &str, order: Option<Order>) -> &mut Owned {
+    pub fn sub(&mut self, like: &crate::Name, name: &str, order: Option<Order>) -> &mut Owned {
         self.child_or_insert(name, order, || Owned::like(like, name))
     }
 
     /// The first element child named `name`, opened; where there is none, the one `make`
     /// makes, put where `order` wants it (last where there is no order).
-    pub(crate) fn child_or_insert(
-        &mut self,
-        name: &str,
-        order: Option<Order>,
-        make: impl FnOnce() -> Owned,
-    ) -> &mut Owned {
+    pub fn child_or_insert(&mut self, name: &str, order: Option<Order>, make: impl FnOnce() -> Owned) -> &mut Owned {
         self.child_or_put(name, make, |me| me.ordered_place(order, name))
     }
 
     /// The first element child named `name`, opened; where there is none, the one `make`
     /// makes, put in before the child at the place `place` gives (past the last: last).
-    pub(crate) fn child_or_put(
+    pub fn child_or_put(
         &mut self,
         name: &str,
         make: impl FnOnce() -> Owned,
@@ -296,31 +306,31 @@ impl Owned {
 
     /// Take out the element child at `place` (the text around it stays); `None` where
     /// there is none.
-    pub(crate) fn remove(&mut self, place: usize) -> Option<Owned> {
+    pub fn remove(&mut self, place: usize) -> Option<Owned> {
         self.children.get_mut(place)?.element()?;
         self.children.remove(place).open
     }
 
     /// Put `child` in before the child at `place`.
-    pub(crate) fn insert(&mut self, place: usize, child: Owned) {
+    pub fn insert(&mut self, place: usize, child: Owned) {
         self.put(place, child);
     }
 
     /// Put `child` in before the child at `place` (past the last: last); the child as it
     /// is there, to change it.
-    pub(crate) fn put(&mut self, place: usize, child: Owned) -> &mut Owned {
+    pub fn put(&mut self, place: usize, child: Owned) -> &mut Owned {
         let place = place.min(self.children.len());
         self.children.insert_mut(place, Child::empty()).open.insert(child)
     }
 
     /// Put a text node in before the child at `place`.
-    pub(crate) fn insert_text(&mut self, place: usize, text: &str) {
+    pub fn insert_text(&mut self, place: usize, text: &str) {
         let place = place.min(self.children.len());
         self.children.insert(place, Child::kept(Node::Text(Atom::from(text))));
     }
 
     /// The text right after the element child at `place` (lxml's `.tail`).
-    pub(crate) fn tail(&self, place: usize) -> String {
+    pub fn tail(&self, place: usize) -> String {
         let mut out = String::new();
         for child in self.children.iter().skip(place + 1) {
             match child.node() {
@@ -333,7 +343,7 @@ impl Owned {
 
     /// The place right after the element child at `place` and its tail (where lxml's
     /// `addnext` puts an element).
-    pub(crate) fn after(&self, place: usize) -> usize {
+    pub fn after(&self, place: usize) -> usize {
         (place + 1..self.children.len())
             .find(|&i| !matches!(self.children.get(i).and_then(Child::node), Some(Node::Text(_))))
             .unwrap_or(self.children.len())
@@ -341,7 +351,7 @@ impl Owned {
 
     /// Move `from`'s element children here, last, each with the text after it (lxml's
     /// `append` of an element takes its tail along).
-    pub(crate) fn take_elements(&mut self, from: &mut Owned) {
+    pub fn take_elements(&mut self, from: &mut Owned) {
         let mut moving = false;
         for child in std::mem::take(&mut from.children) {
             if child.local().is_some() {
@@ -361,14 +371,14 @@ impl Owned {
     }
 
     /// Put `child` last.
-    pub(crate) fn push(&mut self, child: Owned) {
+    pub fn push(&mut self, child: Owned) {
         self.put(usize::MAX, child);
     }
 
     /// Put `child` where `order` wants it: before the first sibling ranked after it
     /// (siblings it does not name rank last), else last; last where `order` does not name it
     /// or there is none. Its place.
-    pub(crate) fn insert_ordered(&mut self, order: Option<Order>, child: Owned) -> usize {
+    pub fn insert_ordered(&mut self, order: Option<Order>, child: Owned) -> usize {
         let at = self.ordered_place(order, child.local());
         self.insert(at, child);
         at
@@ -376,7 +386,7 @@ impl Owned {
 
     /// Put `child` where `order` wants it ([`Owned::insert_ordered`]); the child as it is
     /// there, to change it.
-    pub(crate) fn put_ordered(&mut self, order: Option<Order>, child: Owned) -> &mut Owned {
+    pub fn put_ordered(&mut self, order: Option<Order>, child: Owned) -> &mut Owned {
         let at = self.ordered_place(order, child.local());
         self.put(at, child)
     }

@@ -11,10 +11,10 @@
 
 use super::look::{value_labels, LabelLook};
 use super::make::Make;
-use super::owned::Owned;
 use super::series::Hash;
 use super::{ChartTree, DataError};
 use ooxml_schema::orders::local as schema;
+use ooxml_xml::owned::Owned;
 use ooxml_xml::view::{attr, child, children, local};
 use ooxml_xml::Element;
 use std::sync::Arc;
@@ -265,13 +265,6 @@ impl<'a> LabelStyle<'a> {
             label.push(make.c("extLst").with(make.top15(ext)));
         }
         label
-    }
-}
-
-impl Owned {
-    /// The first element child named `name`, read.
-    fn read_child(&self, name: &str) -> Option<Arc<Element>> {
-        self.place(name).and_then(|at| self.read(at))
     }
 }
 
