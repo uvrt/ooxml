@@ -235,7 +235,10 @@ fn sheet(root: &Element) -> Sheet {
     Sheet {
         name: common.and_then(|c| attr(c, "name")).map(str::to_owned),
         background: common.and_then(|c| child(c, "bg")).and_then(background),
-        shapes: tree::shape_tree(common.and_then(|c| child(c, "spTree"))),
+        shapes: tree::shape_tree(
+            common.and_then(|c| child(c, "spTree")),
+            &tree::Compatibility::powerpoint().along([Some(root), common].into_iter().flatten()),
+        ),
     }
 }
 

@@ -8,6 +8,7 @@
 //! Must not: stamp, draw a new id (the seen-id ledger's, [`crate::SeenIds`]) or change a
 //! part. Reading a deck leaves it byte for byte as it was.
 
+use ooxml_drawingml::read::tree::{drawn_member, Compatibility};
 use ooxml_xml::view::{attr, child, children, elements, local};
 use ooxml_xml::Element;
 use std::collections::{BTreeSet, HashMap, HashSet};
@@ -146,15 +147,18 @@ impl ShapeIndex {
     /// The index of a slide's, layout's or master's part (its `p:cSld/p:spTree`).
     #[must_use]
     pub fn of_part(root: &Element) -> ShapeIndex {
-        ShapeIndex::of_tree(child(root, "cSld").and_then(|c| child(c, "spTree")))
+        let common = child(root, "cSld");
+        let reading = Compatibility::powerpoint().along([Some(root), common].into_iter().flatten());
+        ShapeIndex::of_tree(common.and_then(|c| child(c, "spTree")), &reading)
     }
 
-    /// The index of a shape tree (`None`: no shapes).
+    /// The index of a shape tree (`None`: no shapes), read with `reading` (the compatibility
+    /// in scope above it).
     #[must_use]
-    pub fn of_tree(tree: Option<&Element>) -> ShapeIndex {
+    pub fn of_tree(tree: Option<&Element>, reading: &Compatibility) -> ShapeIndex {
         let mut found = Vec::new();
         if let Some(tree) = tree {
-            walk(tree, &mut Vec::new(), false, &mut found);
+            walk(tree, reading, &mut Vec::new(), false, &mut found);
         }
         // A drawn member of an `mc:AlternateContent` is read after the others, so no other
         // shape's id depends on it: its `cNvPr@id` does not make another's repeated, and a
@@ -249,11 +253,12 @@ impl ShapeIndex {
 /// none of those).
 fn walk<'a>(
     container: &'a Element,
+    reading: &Compatibility,
     prefix: &mut Vec<usize>,
     alternate: bool,
     out: &mut Vec<(Vec<usize>, Option<&'a Element>, bool)>,
 ) {
-    for member in tree_members(container) {
+    for member in tree_members(container, reading) {
         prefix.push(member.index);
         let holder = SHAPES
             .iter()
@@ -265,14 +270,14 @@ fn walk<'a>(
         let inside = alternate || member.alternate;
         out.push((prefix.clone(), properties, inside));
         if local(member.element) == "grpSp" {
-            walk(member.element, prefix, inside, out);
+            walk(member.element, &member.reading, prefix, inside, out);
         }
         prefix.pop();
     }
 }
 
 /// One shape of a shape tree's container (`p:spTree`, a group), as the addresses count it.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub struct TreeMember<'a> {
     /// The shape's element: the member itself, or the member of an `mc:AlternateContent`
     /// that is drawn (`ooxml_drawingml::read::tree::drawn_member`).
@@ -286,21 +291,25 @@ pub struct TreeMember<'a> {
     pub tree_index: usize,
     /// Whether it is the drawn member of an `mc:AlternateContent`.
     pub alternate: bool,
+    /// The compatibility in scope above it (to read a group's members with).
+    pub reading: Compatibility,
 }
 
-/// The shapes of `container`, in document order (z-order), with their places.
+/// The shapes of `container`, in document order (z-order), with their places, read with
+/// `reading` (the compatibility in scope above `container`).
 #[must_use]
-pub fn tree_members(container: &Element) -> Vec<TreeMember<'_>> {
+pub fn tree_members<'a>(container: &'a Element, reading: &Compatibility) -> Vec<TreeMember<'a>> {
+    let inside = reading.within(container);
     let shape = |e: &Element| SHAPES.iter().any(|(tag, _)| *tag == local(e));
     let mut alternates = elements(container).filter(|e| shape(e)).count();
     let (mut index, mut tree_index) = (0, 0);
     let mut out = Vec::new();
     for member in elements(container) {
-        let (element, alternate) = if shape(member) {
-            (member, false)
+        let (element, alternate, reading) = if shape(member) {
+            (member, false, inside.clone())
         } else if local(member) == "AlternateContent" {
-            match ooxml_drawingml::read::tree::drawn_member(member) {
-                Some(drawn) if shape(drawn) => (drawn, true),
+            match drawn_member(member, &inside) {
+                Some(drawn) if shape(drawn.member) => (drawn.member, true, drawn.reading),
                 Some(_) => {
                     tree_index += 1;
                     continue;
@@ -322,6 +331,7 @@ pub fn tree_members(container: &Element) -> Vec<TreeMember<'_>> {
             index: at,
             tree_index,
             alternate,
+            reading,
         });
         tree_index += 1;
     }
