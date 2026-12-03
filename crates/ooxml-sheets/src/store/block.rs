@@ -11,12 +11,11 @@ use super::RowView;
 use crate::address::names::{cell_parts, column_number, number};
 use crate::address::{MAX_COLUMN, MAX_ROW};
 use crate::items::is_tag;
-use crate::read::sheet::{Place, Walk};
 use crate::read::stream::lead;
 use crate::store::RowEntry;
 use crate::SML_NS;
 use ooxml_xml::view::py_int;
-use ooxml_xml::{resume, Limits, Mark, PartText, Scan, Tag, Token, XmlError};
+use ooxml_xml::{Scan, Tag, Token, XmlError};
 
 /// A cell's kind, from its `t` (no `t`, an empty one or one 0.1 does not name: a number).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -149,6 +148,10 @@ struct Extra {
 /// A block of rows, decoded.
 #[derive(Debug, Default)]
 pub(crate) struct RowBlock {
+    /// The place of its first row among the part's rows.
+    pub(super) first: usize,
+    /// Its rows' entries.
+    entries: Vec<RowEntry>,
     cells: Vec<RawCell>,
     /// Each row's first cell, and the cells' end.
     cuts: Vec<u32>,
@@ -161,16 +164,17 @@ pub(crate) struct RowBlock {
 }
 
 impl RowBlock {
-    /// The block's `k`th row: the row at `index`, its entry `entry`.
-    pub(crate) fn row<'s>(&'s self, k: usize, index: usize, entry: &'s RowEntry) -> RowView<'s> {
+    /// The block's `k`th row, if it has one.
+    pub(crate) fn row(&self, k: usize) -> Option<RowView<'_>> {
+        let entry = self.entries.get(k)?;
         let first = self.cuts.get(k).copied().unwrap_or(0);
         let end = self.cuts.get(k + 1).copied().unwrap_or(first);
-        RowView {
-            index,
+        Some(RowView {
+            index: self.first + k,
             entry,
             block: self,
             cells: (first, end),
-        }
+        })
     }
 
     /// The cell at `at`.
@@ -203,6 +207,7 @@ impl RowBlock {
     pub(crate) fn bytes(&self) -> usize {
         self.cells.capacity() * std::mem::size_of::<RawCell>()
             + self.cuts.capacity() * 4
+            + self.entries.capacity() * std::mem::size_of::<RowEntry>()
             + self.text.capacity()
             + self.formulas.capacity() * std::mem::size_of::<RawFormula>()
             + self.formula_text.capacity()
@@ -361,49 +366,112 @@ impl<'b> FormulaRef<'b> {
     }
 }
 
-/// Decode `rows`, the rows of a block, reading on from `mark` in `text`.
-///
-/// # Errors
-/// The part's XML error.
-pub(super) fn decode(text: &PartText, limits: &Limits, mark: &Mark, rows: &[RowEntry]) -> Result<RowBlock, XmlError> {
-    resume(text, limits, mark, |reader| {
-        let mut walk = Walk::in_data(mark.depth());
-        let mut block = RowBlock::default();
-        let mut cell = CellRead::default();
-        let mut entries = rows.iter();
-        while block.cuts.len() < rows.len() {
-            let Some(token) = reader.next()? else { break };
-            let tag = match token {
-                Token::Start(tag) => tag,
-                Token::End => {
-                    walk.end();
-                    continue;
-                }
-                _ => continue,
-            };
-            match walk.start(is_tag(&tag, "sheetData"), is_tag(&tag, "row")) {
-                Place::Data | Place::On => {}
-                Place::Other | Place::Past => {
-                    reader.skip()?;
-                    walk.read_whole();
-                }
-                Place::Row => {
-                    let Some(entry) = entries.next() else { break };
-                    block.cuts.push(u32::try_from(block.cells.len()).unwrap_or(u32::MAX));
-                    read_row(reader, entry, &mut block, &mut cell)?;
-                    walk.read_whole();
-                }
+/// What a block held before a row was read into it: kept to take the row back out when its
+/// reading fails.
+struct Before {
+    cells: usize,
+    text: usize,
+    formulas: usize,
+    formula_text: usize,
+    extras: usize,
+}
+
+impl RowBlock {
+    /// An empty block whose first row is the row at `first`.
+    pub(super) fn new(first: usize) -> RowBlock {
+        RowBlock {
+            first,
+            ..RowBlock::default()
+        }
+    }
+
+    /// An empty block whose first row is the row at `first`, to hold `rows` rows, its buffers
+    /// sized as `like` (the block before it) would need for that many rows.
+    pub(super) fn sized(first: usize, rows: usize, like: &RowBlock) -> RowBlock {
+        let per = like.rows().max(1);
+        let scaled = |len: usize| (len / per * rows + len % per) * 17 / 16;
+        RowBlock {
+            first,
+            entries: Vec::with_capacity(rows),
+            cells: Vec::with_capacity(scaled(like.cells.len())),
+            cuts: Vec::with_capacity(rows + 1),
+            text: String::with_capacity(scaled(like.text.len())),
+            formulas: Vec::with_capacity(scaled(like.formulas.len())),
+            formula_text: String::with_capacity(scaled(like.formula_text.len())),
+            extras: Vec::new(),
+        }
+    }
+
+    /// How many rows it holds.
+    pub(crate) fn rows(&self) -> usize {
+        self.entries.len()
+    }
+
+    /// Its rows' entries.
+    pub(crate) fn entries(&self) -> &[RowEntry] {
+        &self.entries
+    }
+
+    /// The row at `first` + its row count, read now from `reader` (its start handed out
+    /// last, `entry` made of it), up to and with its end. On an error the block is as it was.
+    ///
+    /// # Errors
+    /// The part's XML error.
+    pub(super) fn read_row(
+        &mut self,
+        reader: &mut Scan<'_>,
+        entry: RowEntry,
+        cell: &mut CellRead,
+    ) -> Result<(), XmlError> {
+        let before = Before {
+            cells: self.cells.len(),
+            text: self.text.len(),
+            formulas: self.formulas.len(),
+            formula_text: self.formula_text.len(),
+            extras: self.extras.len(),
+        };
+        match read_row(reader, &entry, self, cell) {
+            Ok(()) => {
+                self.cuts.push(u32::try_from(before.cells).unwrap_or(u32::MAX));
+                self.entries.push(entry);
+                Ok(())
+            }
+            Err(error) => {
+                self.cells.truncate(before.cells);
+                self.text.truncate(before.text);
+                self.formulas.truncate(before.formulas);
+                self.formula_text.truncate(before.formula_text);
+                self.extras.truncate(before.extras);
+                Err(error)
             }
         }
-        block.cuts.push(u32::try_from(block.cells.len()).unwrap_or(u32::MAX));
-        block.cells.shrink_to_fit();
-        block.cuts.shrink_to_fit();
-        block.text.shrink_to_fit();
-        block.formulas.shrink_to_fit();
-        block.formula_text.shrink_to_fit();
-        block.extras.shrink_to_fit();
-        Ok(block)
-    })
+    }
+
+    /// The block made ready to share: its cells' end kept, a buffer fitted when it has more
+    /// than an eighth to spare (a block sized from the one before mostly has less: fitting it
+    /// would copy it for little).
+    pub(super) fn finish(mut self) -> RowBlock {
+        self.cuts.push(u32::try_from(self.cells.len()).unwrap_or(u32::MAX));
+        fit(&mut self.cells);
+        fit(&mut self.cuts);
+        fit(&mut self.entries);
+        fit(&mut self.formulas);
+        fit(&mut self.extras);
+        if self.text.capacity() > self.text.len() + self.text.len() / 8 {
+            self.text.shrink_to_fit();
+        }
+        if self.formula_text.capacity() > self.formula_text.len() + self.formula_text.len() / 8 {
+            self.formula_text.shrink_to_fit();
+        }
+        self
+    }
+}
+
+/// Fit `buffer` when it has more than an eighth to spare.
+fn fit<T>(buffer: &mut Vec<T>) {
+    if buffer.capacity() > buffer.len() + buffer.len() / 8 {
+        buffer.shrink_to_fit();
+    }
 }
 
 /// The next token inside an element: its end comes before the scanner runs out.
@@ -438,40 +506,73 @@ fn read_row(
 
 /// A `c` as it is read, its texts in buffers reused from cell to cell.
 #[derive(Default)]
-struct CellRead {
+pub(super) struct CellRead {
     edit_hidden: bool,
-    reference: Option<String>,
-    style: Option<String>,
-    kind: Option<String>,
-    /// The last `v`'s text; `None` when it has none.
-    v: Option<String>,
+    reference: Text,
+    style: Text,
+    kind: Text,
+    /// The last `v`'s text.
+    v: Text,
     v_count: usize,
-    /// The first transitional `v`'s text, as ooxml-edit reads it.
-    edit_v: Option<String>,
+    /// The first transitional `v`'s text, as ooxml-edit reads it, when it is not `v`'s.
+    edit_v: Text,
+    /// Whether the first transitional `v` is the last `v` (the one in `v`).
+    edit_v_last: bool,
     /// The last `is`'s text, as 0.1 reads it.
-    is: Option<String>,
+    is: Text,
     is_count: usize,
     /// The first transitional `is`'s text, as ooxml-edit reads it.
-    edit_is: Option<String>,
+    edit_is: Text,
     /// Whether a `v` or an `is` is strict.
     strict_child: bool,
-    /// The last `f`.
-    f: Option<FormulaRead>,
+    /// The last `f`, when the cell has one.
+    f: FormulaRead,
+    has_f: bool,
     scratch: String,
+    edit_scratch: String,
+}
+
+/// A text read, or none: its buffer kept from cell to cell, so reading a cell allocates
+/// nothing once the buffers have grown.
+#[derive(Default)]
+struct Text {
+    buffer: String,
+    set: bool,
+}
+
+impl Text {
+    fn put(&mut self, text: Option<&str>) {
+        self.buffer.clear();
+        self.set = text.is_some();
+        if let Some(text) = text {
+            self.buffer.push_str(text);
+        }
+    }
+
+    /// Take the text in `from`, handing back this one's buffer to reuse.
+    fn take(&mut self, from: &mut String) {
+        std::mem::swap(&mut self.buffer, from);
+        self.set = true;
+    }
+
+    fn get(&self) -> Option<&str> {
+        self.set.then_some(self.buffer.as_str())
+    }
 }
 
 /// A cell's `f` as read: its `t`, `si`, `ref` and text.
+#[derive(Default)]
 struct FormulaRead {
-    kind: Option<String>,
-    group: Option<String>,
-    reference: Option<String>,
+    kind: Text,
+    group: Text,
+    reference: Text,
     text: String,
 }
 
 impl FormulaRead {
     /// Keep it in `block`; its place in the block's formulas.
     fn keep(&self, block: &mut RowBlock) -> u32 {
-        let kind = match self.kind.as_deref() {
+        let kind = match self.kind.get() {
             Some("shared") => FormulaKind::Shared,
             Some("array") => FormulaKind::Array,
             _ => FormulaKind::Normal,
@@ -479,8 +580,8 @@ impl FormulaRead {
         let texts = &mut block.formula_text;
         let raw = RawFormula {
             kind,
-            group: Slot::keep(texts, self.group.as_deref()),
-            reference: Slot::keep(texts, self.reference.as_deref()),
+            group: Slot::keep(texts, self.group.get()),
+            reference: Slot::keep(texts, self.reference.get()),
             text: Slot::keep(texts, Some(self.text.as_str()).filter(|t| !t.is_empty())),
         };
         block.formulas.push(raw);
@@ -488,30 +589,19 @@ impl FormulaRead {
     }
 }
 
-/// Put `text` in `slot`, reusing its buffer.
-fn put(slot: &mut Option<String>, text: Option<&str>) {
-    match text {
-        None => *slot = None,
-        Some(text) => {
-            let held = slot.get_or_insert_with(String::new);
-            held.clear();
-            held.push_str(text);
-        }
-    }
-}
-
 impl CellRead {
     fn start(&mut self, tag: &Tag<'_>) {
         self.edit_hidden = !tag.is(Some(SML_NS), "c");
-        put(&mut self.reference, tag.attribute(None, "r"));
-        put(&mut self.style, tag.attribute(None, "s"));
-        put(&mut self.kind, tag.attribute(None, "t"));
-        self.v = None;
-        self.edit_v = None;
-        self.is = None;
-        self.edit_is = None;
+        self.reference.put(tag.attribute(None, "r"));
+        self.style.put(tag.attribute(None, "s"));
+        self.kind.put(tag.attribute(None, "t"));
+        self.v.put(None);
+        self.edit_v.put(None);
+        self.edit_v_last = false;
+        self.is.put(None);
+        self.edit_is.put(None);
         (self.v_count, self.is_count, self.strict_child) = (0, 0, false);
-        self.f = None;
+        self.has_f = false;
     }
 
     /// The cell's children, up to and with its end.
@@ -525,33 +615,35 @@ impl CellRead {
                     lead(reader, &mut self.scratch)?;
                     self.v_count += 1;
                     self.strict_child |= !transitional;
-                    if transitional && self.edit_v.is_none() {
-                        self.edit_v = Some(self.scratch.clone());
+                    let first = transitional && !self.edit_v.set && !self.edit_v_last;
+                    if self.edit_v_last {
+                        // the `v` read before is ooxml-edit's: keep it before `v` moves on
+                        self.edit_v.put(self.v.get());
+                        self.edit_v_last = false;
                     }
-                    put(&mut self.v, Some(&self.scratch));
+                    self.v.take(&mut self.scratch);
+                    self.edit_v_last = first;
                 }
                 Token::Start(tag) if is_tag(&tag, "f") => {
-                    let attribute = |name: &str| tag.attribute(None, name).map(str::to_owned);
-                    let mut f = FormulaRead {
-                        kind: attribute("t"),
-                        group: attribute("si"),
-                        reference: attribute("ref"),
-                        text: String::new(),
-                    };
+                    let f = &mut self.f;
+                    f.kind.put(tag.attribute(None, "t"));
+                    f.group.put(tag.attribute(None, "si"));
+                    f.reference.put(tag.attribute(None, "ref"));
+                    f.text.clear();
                     lead(reader, &mut f.text)?;
-                    self.f = Some(f);
+                    self.has_f = true;
                 }
                 Token::Start(tag) if is_tag(&tag, "is") => {
                     let transitional = tag.is(Some(SML_NS), "is");
                     self.scratch.clear();
-                    let mut edit = String::new();
-                    inline_item(reader, &mut self.scratch, &mut edit)?;
+                    self.edit_scratch.clear();
+                    inline_item(reader, &mut self.scratch, &mut self.edit_scratch)?;
                     self.is_count += 1;
                     self.strict_child |= !transitional;
-                    if transitional && self.edit_is.is_none() {
-                        self.edit_is = Some(edit);
+                    if transitional && !self.edit_is.set {
+                        self.edit_is.take(&mut self.edit_scratch);
                     }
-                    put(&mut self.is, Some(&self.scratch));
+                    self.is.take(&mut self.scratch);
                 }
                 Token::Start(_) => reader.skip()?,
                 _ => {}
@@ -568,14 +660,14 @@ impl CellRead {
         if self.edit_hidden {
             flags |= EDIT_HIDDEN;
         }
-        let style = self.style.as_deref().and_then(py_int).unwrap_or(0);
+        let style = self.style.get().and_then(py_int).unwrap_or(0);
         let compact_style = u32::try_from(style).ok();
         if compact_style.is_none() {
             extra.style = Some(style);
         }
-        let kind = Kind::of(self.kind.as_deref().filter(|t| !t.is_empty()));
+        let kind = Kind::of(self.kind.get().filter(|t| !t.is_empty()));
         let text = u32::try_from(block.text.len()).unwrap_or(u32::MAX);
-        let value = match (kind, &self.is, &self.v) {
+        let value = match (kind, self.is.get(), self.v.get()) {
             (Kind::Inline, Some(item), _) => {
                 flags |= FROM_IS;
                 Some(item)
@@ -592,7 +684,7 @@ impl CellRead {
         if !self.edit_hidden {
             extra.edit = self.edit_differs(kind);
         }
-        let formula = self.f.take().map_or(u32::MAX, |f| f.keep(block));
+        let formula = if self.has_f { self.f.keep(block) } else { u32::MAX };
         if extra.row.is_some() || extra.reference.is_some() || extra.style.is_some() || extra.edit.is_some() {
             flags |= EXTRA;
             block.extras.push((at, extra));
@@ -613,7 +705,7 @@ impl CellRead {
     /// the compact form does not give them.
     fn place(&self, entry: &RowEntry, before: u32, extra: &mut Extra) -> (u32, u8) {
         let mut flags = 0u8;
-        let reference = self.reference.as_deref().filter(|r| !r.is_empty());
+        let reference = self.reference.get().filter(|r| !r.is_empty());
         let (row, column) = match reference.and_then(cell_parts) {
             Some((letters, digits)) => (number(digits), u64::from(column_number(letters))),
             None => (u64::from(entry.number()), u64::from(before) + 1),
@@ -632,15 +724,24 @@ impl CellRead {
         (u32::try_from(column).unwrap_or(u32::MAX), flags)
     }
 
+    /// The first transitional `v`'s text.
+    fn edit_v(&self) -> Option<&str> {
+        if self.edit_v_last {
+            self.v.get()
+        } else {
+            self.edit_v.get()
+        }
+    }
+
     /// What ooxml-edit reads as the value text of a cell of `kind`, when the compact form
     /// would give it something else.
     fn edit_differs(&self, kind: Kind) -> Option<Option<Box<str>>> {
         let (read, given) = if kind == Kind::Inline {
-            (self.edit_is.as_deref(), self.is.as_deref())
+            (self.edit_is.get(), self.is.get())
         } else {
             (
-                self.edit_v.as_deref().filter(|v| !v.is_empty()),
-                self.v.as_deref().filter(|v| !v.is_empty()),
+                self.edit_v().filter(|v| !v.is_empty()),
+                self.v.get().filter(|v| !v.is_empty()),
             )
         };
         (read != given).then(|| read.map(Box::from))

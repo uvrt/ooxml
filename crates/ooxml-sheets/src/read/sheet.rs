@@ -1,6 +1,6 @@
 //! Owns: where a start tag of a sheet part is, as its root's children and `sheetData`'s rows
 //! are walked ([`Walk`]: a row, another child of the root, something else in `sheetData`),
-//! for the readers that scan a sheet part (`store`'s index pass and its blocks); and the count
+//! for the readers that scan a sheet part (`store`'s reading on); and the count
 //! of a part's shared-string cells ([`shared_string_cells`]).
 //!
 //! Must not: hold a row, or say what a row's cells hold.

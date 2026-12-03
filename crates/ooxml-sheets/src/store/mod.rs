@@ -1,10 +1,13 @@
-//! Owns: a sheet part's cells, held compactly and read when asked ([`SheetStore`]): one pass
-//! over the part when the store is built ([`index`]) checks the whole part and indexes its
-//! rows -- each row's number and flags, a place to read on from every [`BLOCK_ROWS`] rows, and
-//! the root's other children (`dimension`, `cols`, `mergeCells`...) -- and decodes no cell.
-//! A block of rows is decoded into untyped cells ([`RawCell`], about 20 bytes each, and the
-//! texts their values are read from) the first time a reader reaches it, once, behind a
-//! [`OnceLock`]: safe and shared under parallel readers.
+//! Owns: a sheet part's cells, held compactly and read as far as a reader needs
+//! ([`SheetStore`]): the part is read in one scan, in the order of the file, taken up where the
+//! last read stopped ([`index::extend`]). Its rows are decoded as they are read, a block at a
+//! time, into untyped cells ([`RawCell`], about 20 bytes each, and the texts their values are
+//! read from), each row with its entry (its number and flags), and the root's other children
+//! (`dimension`, `cols`, `mergeCells`...) kept as elements. A read of the first rows reads a
+//! few rows past them; a read again finds them decoded; the text is let go once the part is
+//! read to its end. A malformed part is refused by the reads that get to its fault, and only
+//! by them, as a streaming read refuses it. Parallel readers share it: one of them reads on
+//! at a time, under a lock, and the others take the blocks read.
 //!
 //! One store serves every reader of the sheet: xlsx-agent 0.1's (`cells::read_cells`, which
 //! types the cells with its settings, its locale and the redaction, outside the store) and
@@ -14,7 +17,7 @@
 //! builds a sheet's store once ([`crate::Workbook::store`]), and it is rebuilt with each saved
 //! version.
 //!
-//! Must not: type a value, or hold the part's tree.
+//! Must not: type a value, hold the part's tree, or read a row twice.
 
 mod block;
 mod index;
@@ -23,28 +26,28 @@ pub(crate) use block::{CellRef, EditRef, FormulaKind, FormulaRef, Kind, RowBlock
 pub(crate) use index::RowEntry;
 
 use crate::{Cell, SheetsError};
-use index::{EditNumber, Index};
-use ooxml_xml::{Element, Limits, Mark, PartText, XmlError};
+use index::{Cursor, EditNumber, Read, Step};
+use ooxml_xml::{Element, Limits, PartText, XmlError};
 use std::collections::{BTreeMap, HashMap};
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError, RwLock};
 
-/// How many rows a block holds.
-pub(crate) const BLOCK_ROWS: usize = 256;
+/// The fewest rows a block holds: the first block's.
+pub(crate) const MIN_BLOCK_ROWS: usize = 64;
+/// The most rows a block holds.
+pub(crate) const MAX_BLOCK_ROWS: usize = 1024;
 
-type Once<T> = OnceLock<Result<T, SheetsError>>;
-
-/// A sheet part's rows, indexed, and its cells, decoded a block of rows at a time when first
-/// read.
+/// A sheet part's cells, read as far as asked and kept.
 pub(crate) struct SheetStore {
     part: String,
-    text: PartText,
     limits: Limits,
-    index: Index,
-    blocks: Vec<Once<Arc<RowBlock>>>,
+    /// The part's text and where the scan of it stopped. Held by the one reader reading on.
+    cursor: Mutex<Cursor>,
+    /// What has been read: taken by readers for a moment, to clone a block out.
+    read: RwLock<Read>,
     /// ooxml-edit's rows by number: the first of each number.
-    edit_rows: Once<HashMap<i64, u32>>,
+    edit_rows: OnceLock<Result<HashMap<i64, u32>, SheetsError>>,
     /// Where each cell is on the grid, as 0.1 places it, for a sheet whose rows and cells
-    /// are not in order ([`SheetStore::find`]).
+    /// are not in order.
     positions: OnceLock<Option<Positions>>,
 }
 
@@ -52,7 +55,7 @@ impl std::fmt::Debug for SheetStore {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("SheetStore")
             .field("part", &self.part)
-            .field("rows", &self.index.rows.len())
+            .field("rows", &self.state().rows)
             .finish_non_exhaustive()
     }
 }
@@ -65,7 +68,7 @@ pub(crate) fn xml_error(part: &str, error: XmlError) -> SheetsError {
     })
 }
 
-/// A row of the sheet as a reader meets it: its entry in the index and its cells.
+/// A row of the sheet as a reader meets it: its entry and its cells.
 #[derive(Clone, Copy)]
 pub(crate) struct RowView<'s> {
     /// Its place among the part's rows, in the order of the file.
@@ -84,112 +87,255 @@ impl<'s> RowView<'s> {
     }
 }
 
+/// What a read of the part meets, in the order of the file.
+pub(crate) enum Item<'s> {
+    /// A child of the root other than `sheetData`.
+    Other(&'s Element),
+    /// A row of `sheetData`.
+    Row(RowView<'s>),
+}
+
 impl SheetStore {
-    /// The store of the sheet `part`, from its `bytes`: the part checked whole and its rows
-    /// indexed.
+    /// The store of the sheet `part`, from its `bytes`, nothing of it read yet.
     ///
     /// # Errors
-    /// The part's XML error.
-    pub(crate) fn build(part: &str, bytes: &[u8], limits: &Limits) -> Result<SheetStore, SheetsError> {
-        let text = PartText::decode(bytes).map_err(|e| xml_error(part, e))?;
-        let index = index::index(&text, limits).map_err(|e| xml_error(part, e))?;
-        let blocks = (0..index.marks.len()).map(|_| OnceLock::new()).collect();
+    /// The part's bytes are not text in its encoding.
+    pub(crate) fn build(part: &str, bytes: Vec<u8>, limits: &Limits) -> Result<SheetStore, SheetsError> {
+        let text = PartText::decode_owned(bytes).map_err(|e| xml_error(part, e))?;
         Ok(SheetStore {
             part: part.to_owned(),
-            text,
             limits: *limits,
-            index,
-            blocks,
+            cursor: Mutex::new(Cursor::new(text)),
+            read: RwLock::new(Read::default()),
             edit_rows: OnceLock::new(),
             positions: OnceLock::new(),
         })
     }
 
+    fn state(&self) -> std::sync::RwLockReadGuard<'_, Read> {
+        self.read.read().unwrap_or_else(PoisonError::into_inner)
+    }
+
     /// What it holds now.
     pub(crate) fn held(&self) -> crate::book::HeldCells {
-        let decoded = self.blocks.iter().filter_map(|b| b.get().and_then(|b| b.as_ref().ok()));
-        let (bytes, cells) = decoded.fold((0, 0), |(bytes, cells), block| {
+        let text = self.cursor.lock().unwrap_or_else(PoisonError::into_inner).text_len();
+        let read = self.state();
+        let (bytes, cells) = read.blocks.iter().fold((0, 0), |(bytes, cells), block| {
             (bytes + block.bytes(), cells + block.cells())
         });
         crate::book::HeldCells {
-            text: self.text.len(),
-            index: self.index.bytes(),
+            text,
+            index: read.blocks.capacity() * std::mem::size_of::<Arc<RowBlock>>()
+                + read.bad_numbers.iter().map(|(_, t)| 24 + t.len()).sum::<usize>(),
             decoded: bytes,
             cells,
         }
     }
 
-    /// The sheet's part.
-    pub(crate) fn part(&self) -> &str {
-        &self.part
+    /// Read on until more than `index` rows are read, or the part ends, unless read so far
+    /// already. One reader reads on at a time; one that waited finds the rows read.
+    fn extend(&self, index: usize) {
+        let mut cursor = self.cursor.lock().unwrap_or_else(PoisonError::into_inner);
+        {
+            let read = self.state();
+            if read.end.is_some() || read.rows > index {
+                return;
+            }
+        }
+        index::extend(&self.part, &self.limits, &mut cursor, index, &mut |step| {
+            let mut read = self.read.write().unwrap_or_else(PoisonError::into_inner);
+            match step {
+                Step::Block(block) => {
+                    read.rows += block.rows();
+                    read.blocks.push(Arc::new(block));
+                }
+                Step::Other(before, element) => read.others.push((before, element)),
+                Step::Data => read.has_data = true,
+                Step::BadNumber(at, text) => read.bad_numbers.push((at, text)),
+                Step::End(end) => read.end = Some(end),
+            }
+        });
     }
 
-    /// Whether the part has a `sheetData`.
-    pub(crate) fn has_data(&self) -> bool {
-        self.index.has_data
-    }
-
-    /// The root's children other than `sheetData`, in the order of the file, each with how
-    /// many rows come before it.
-    pub(crate) fn others(&self) -> &[(usize, Arc<Element>)] {
-        &self.index.others
-    }
-
-    /// The block of rows `k`, decoded now unless decoded before.
-    fn block(&self, k: usize) -> Result<Arc<RowBlock>, SheetsError> {
-        let (Some(slot), Some(mark)) = (self.blocks.get(k), self.index.marks.get(k)) else {
-            return Err(xml_error(
-                &self.part,
-                XmlError::Syntax {
-                    offset: 0,
-                    message: "a block of rows past the sheet's",
-                },
-            ));
-        };
-        slot.get_or_init(|| self.decode(k, mark).map(Arc::new)).clone()
-    }
-
-    fn decode(&self, k: usize, mark: &Mark) -> Result<RowBlock, SheetsError> {
-        let first = k * BLOCK_ROWS;
-        let rows = self.index.rows.get(first..).unwrap_or_default();
-        let rows = rows.get(..BLOCK_ROWS.min(rows.len())).unwrap_or_default();
-        block::decode(&self.text, &self.limits, mark, rows).map_err(|e| xml_error(&self.part, e))
-    }
-
-    /// Hand each row, from the row at `from` on, to `visit` in the order of the file, until
-    /// it returns `false`; whether every row was handed out.
+    /// The block holding the row at `index`, read now unless read before; `None` past the
+    /// last row.
     ///
     /// # Errors
-    /// A block's XML error.
+    /// The part's XML error, met before the row.
+    fn block_at(&self, index: usize) -> Result<Option<Arc<RowBlock>>, SheetsError> {
+        loop {
+            {
+                let read = self.state();
+                if let Some(block) = read.block_of(index) {
+                    return Ok(Some(Arc::clone(block)));
+                }
+                if let Some(end) = &read.end {
+                    return end.clone().map(|()| None);
+                }
+            }
+            self.extend(index);
+        }
+    }
+
+    /// The root's other children, from the `from`th on, with how many rows come before each.
+    fn others_from(&self, from: usize) -> Vec<(usize, Arc<Element>)> {
+        self.state().others.get(from..).unwrap_or_default().to_vec()
+    }
+
+    /// Hand each row from the row at `from` on to `visit`, in the order of the file, until it
+    /// returns `false`; whether every row was handed out (the part read to its end).
+    ///
+    /// # Errors
+    /// The part's XML error, met before a row handed out or, with every row, after them.
+    #[cfg(test)]
     pub(crate) fn rows_from(
         &self,
         from: usize,
         visit: &mut dyn FnMut(RowView<'_>) -> bool,
     ) -> Result<bool, SheetsError> {
-        let rows = &self.index.rows;
-        let mut k = from / BLOCK_ROWS;
-        while k * BLOCK_ROWS < rows.len() {
-            let block = self.block(k)?;
-            let first = k * BLOCK_ROWS;
-            let start = from.max(first);
-            for index in start..rows.len().min(first + BLOCK_ROWS) {
-                let Some(entry) = rows.get(index) else { break };
-                if !visit(block.row(index - first, index, entry)) {
+        self.items_from(from, false, &mut |item| match item {
+            Item::Row(row) => visit(row),
+            Item::Other(_) => true,
+        })
+    }
+
+    /// Hand what the part holds, in the order of the file (the rows from the row at `from`
+    /// on and, with `others`, the root's other children among and after them) to `visit`
+    /// until it returns `false`; whether everything was handed out (the part read to its
+    /// end).
+    ///
+    /// # Errors
+    /// The part's XML error, met before an item handed out or, with everything, after them.
+    pub(crate) fn items_from(
+        &self,
+        from: usize,
+        others: bool,
+        visit: &mut dyn FnMut(Item<'_>) -> bool,
+    ) -> Result<bool, SheetsError> {
+        let mut handed = 0usize;
+        let mut other = |before: Option<usize>, visit: &mut dyn FnMut(Item<'_>) -> bool| {
+            if !others {
+                return true;
+            }
+            for (at, element) in self.others_from(handed) {
+                if before.is_some_and(|row| at > row) {
+                    break;
+                }
+                handed += 1;
+                if at >= from && !visit(Item::Other(&element)) {
+                    return false;
+                }
+            }
+            true
+        };
+        let mut index = from;
+        while let Some(block) = self.block_at(index)? {
+            for k in index - block.first..block.rows() {
+                let Some(row) = block.row(k) else { break };
+                if !other(Some(row.index), visit) || !visit(Item::Row(row)) {
                     return Ok(false);
                 }
             }
-            k += 1;
+            index = block.first + block.rows();
         }
-        Ok(true)
+        Ok(other(None, visit))
     }
 
-    /// The row at `index`, in the order of the file, with its block.
-    fn row_at(&self, index: usize) -> Result<Option<(Arc<RowBlock>, usize)>, SheetsError> {
-        if index >= self.index.rows.len() {
-            return Ok(None);
+    /// The root's children other than `sheetData` read so far, with how many rows come
+    /// before each.
+    pub(crate) fn others(&self) -> Vec<(usize, Arc<Element>)> {
+        self.others_from(0)
+    }
+
+    /// The part read to its end, for readers that read the cells by their place.
+    ///
+    /// # Errors
+    /// The part's XML error.
+    pub(crate) fn decoded(self: &Arc<Self>) -> Result<Decoded, SheetsError> {
+        self.extend(usize::MAX);
+        let read = self.state();
+        if let Some(Err(error)) = &read.end {
+            return Err(error.clone());
         }
-        let block = self.block(index / BLOCK_ROWS)?;
-        Ok(Some((block, index)))
+        Ok(Decoded {
+            store: Arc::clone(self),
+            blocks: read.blocks.clone(),
+            rows: read.rows,
+            has_data: read.has_data,
+        })
+    }
+
+    /// ooxml-edit's rows by number: its rows are the transitional `row`s, each numbered by its
+    /// `r` or after the one before; the first of a number kept.
+    fn number_edit_rows(&self, decoded: &Decoded) -> Result<HashMap<i64, u32>, SheetsError> {
+        let mut by_number = HashMap::new();
+        let mut number = 0i64;
+        for row in decoded.rows() {
+            let entry = row.entry;
+            if entry.strict() {
+                continue;
+            }
+            number = match entry.edit_number() {
+                EditNumber::Next => number + 1,
+                EditNumber::Given(given) => given,
+                EditNumber::Bad => {
+                    return Err(SheetsError::RowNumber {
+                        part: self.part.clone(),
+                        text: self.state().bad_number(row.index).to_owned(),
+                    })
+                }
+            };
+            by_number
+                .entry(number)
+                .or_insert(u32::try_from(row.index).unwrap_or(u32::MAX));
+        }
+        Ok(by_number)
+    }
+}
+
+/// A store read to its end: its cells read by where 0.1's reading places them, or as
+/// ooxml-edit finds them.
+pub(crate) struct Decoded {
+    store: Arc<SheetStore>,
+    blocks: Vec<Arc<RowBlock>>,
+    rows: usize,
+    has_data: bool,
+}
+
+impl Decoded {
+    /// Whether the part has a `sheetData`.
+    pub(crate) fn has_data(&self) -> bool {
+        self.has_data
+    }
+
+    /// The sheet's part.
+    pub(crate) fn part(&self) -> &str {
+        &self.store.part
+    }
+
+    /// The row at `index`, in the order of the file.
+    fn row(&self, index: usize) -> Option<RowView<'_>> {
+        let at = self.blocks.partition_point(|b| b.first <= index).checked_sub(1)?;
+        let block = self.blocks.get(at)?;
+        block.row(index - block.first)
+    }
+
+    /// Every row, in the order of the file.
+    fn rows(&self) -> impl Iterator<Item = RowView<'_>> {
+        self.blocks
+            .iter()
+            .flat_map(|b| (0..b.rows()).filter_map(move |k| b.row(k)))
+    }
+
+    /// The place of the first row whose number is not below `number`, in a sheet whose rows'
+    /// numbers ascend.
+    fn first_from(&self, number: u32) -> usize {
+        let at = self
+            .blocks
+            .partition_point(|b| b.entries().last().is_some_and(|e| e.number() < number));
+        self.blocks.get(at).map_or(self.rows, |b| {
+            b.first + b.entries().partition_point(|e| e.number() < number)
+        })
     }
 
     /// The cell ooxml-edit reads at `cell` (`Worksheet.value`): its row is the first row of
@@ -197,28 +343,25 @@ impl SheetStore {
     /// are walked up to it, so a malformed reference after it is never read.
     ///
     /// # Errors
-    /// A row number that is not one, a cell reference on the way that is not one, or a
-    /// block's XML error.
+    /// A row number that is not one (anywhere in the sheet), or a cell reference on the way
+    /// that is not one.
     pub(crate) fn edit_cell<T>(
         &self,
         cell: Cell,
         read: impl FnOnce(CellRef<'_>) -> Result<T, SheetsError>,
     ) -> Result<Option<T>, SheetsError> {
         let rows = self
+            .store
             .edit_rows
-            .get_or_init(|| self.number_edit_rows())
+            .get_or_init(|| self.store.number_edit_rows(self))
             .as_ref()
             .map_err(Clone::clone)?;
-        let Some(&index) = rows.get(&i64::from(cell.row)) else {
+        let Some(row) = rows
+            .get(&i64::from(cell.row))
+            .and_then(|&index| self.row(index as usize))
+        else {
             return Ok(None);
         };
-        let Some((block, index)) = self.row_at(index as usize)? else {
-            return Ok(None);
-        };
-        let Some(entry) = self.index.rows.get(index) else {
-            return Ok(None);
-        };
-        let row = block.row(index % BLOCK_ROWS, index, entry);
         let mut column = 0u32;
         for node in row.cells().filter(|c| !c.edit_hidden()) {
             column = match node.edit_ref() {
@@ -233,66 +376,6 @@ impl SheetStore {
         Ok(None)
     }
 
-    /// ooxml-edit's rows by number: its rows are the transitional `row`s, each numbered by its
-    /// `r` or after the one before; the first of a number kept.
-    fn number_edit_rows(&self) -> Result<HashMap<i64, u32>, SheetsError> {
-        let mut by_number = HashMap::new();
-        let mut number = 0i64;
-        for (index, entry) in self.index.rows.iter().enumerate() {
-            if entry.strict() {
-                continue;
-            }
-            number = match entry.edit_number() {
-                EditNumber::Next => number + 1,
-                EditNumber::Given(given) => given,
-                EditNumber::Bad => {
-                    return Err(SheetsError::RowNumber {
-                        part: self.part.clone(),
-                        text: self.index.bad_number(index).to_owned(),
-                    })
-                }
-            };
-            by_number
-                .entry(number)
-                .or_insert(u32::try_from(index).unwrap_or(u32::MAX));
-        }
-        Ok(by_number)
-    }
-
-    /// Every block decoded, for readers that read the cells by their place.
-    ///
-    /// # Errors
-    /// A block's XML error.
-    pub(crate) fn decoded(self: &Arc<Self>) -> Result<Decoded, SheetsError> {
-        let blocks = (0..self.blocks.len())
-            .map(|k| self.block(k))
-            .collect::<Result<_, _>>()?;
-        Ok(Decoded {
-            store: Arc::clone(self),
-            blocks,
-        })
-    }
-}
-
-/// A store with every block decoded: its cells read by where 0.1's reading places them.
-pub(crate) struct Decoded {
-    store: Arc<SheetStore>,
-    blocks: Vec<Arc<RowBlock>>,
-}
-
-impl Decoded {
-    /// The row at `index`, in the order of the file.
-    fn row<'s>(&'s self, index: usize) -> Option<RowView<'s>> {
-        let entry = self.store.index.rows.get(index)?;
-        let block = self.blocks.get(index / BLOCK_ROWS)?;
-        Some(block.row(index % BLOCK_ROWS, index, entry))
-    }
-
-    /// Every row, in the order of the file.
-    fn rows(&self) -> impl Iterator<Item = RowView<'_>> {
-        (0..self.store.index.rows.len()).filter_map(|index| self.row(index))
-    }
-
     fn positions(&self) -> Option<&Positions> {
         self.store.positions.get_or_init(|| Positions::of(self)).as_ref()
     }
@@ -305,12 +388,7 @@ impl Decoded {
             None => {
                 // Rows in order of their numbers, and every cell in its own row: the row of
                 // that number holds them all.
-                let rows = &self.store.index.rows;
-                if let Some(view) = rows
-                    .binary_search_by_key(&row, RowEntry::number)
-                    .ok()
-                    .and_then(|i| self.row(i))
-                {
+                if let Some(view) = self.row(self.first_from(row)).filter(|view| view.entry.number() == row) {
                     for cell in view.cells().filter(|c| !c.off_grid()) {
                         visit(view, cell);
                     }
@@ -318,10 +396,8 @@ impl Decoded {
             }
             Some(positions) => {
                 for (index, at) in positions.at.get(&row).into_iter().flatten() {
-                    if let (Some(view), Some(block)) =
-                        (self.row(*index as usize), self.blocks.get(*index as usize / BLOCK_ROWS))
-                    {
-                        visit(view, block.cell(*at));
+                    if let Some(view) = self.row(*index as usize) {
+                        visit(view, view.block.cell(*at));
                     }
                 }
             }
@@ -332,16 +408,12 @@ impl Decoded {
     /// in order.
     pub(crate) fn rows_between(&self, top: u32, bottom: u32) -> Vec<u32> {
         match self.positions() {
-            None => {
-                let rows = &self.store.index.rows;
-                let start = rows.partition_point(|r| r.number() < top);
-                (start..rows.len())
-                    .filter_map(|index| self.row(index))
-                    .take_while(|view| view.entry.number() <= bottom)
-                    .filter(|view| view.cells().any(|c| !c.off_grid()))
-                    .map(|view| view.entry.number())
-                    .collect()
-            }
+            None => (self.first_from(top)..self.rows)
+                .filter_map(|index| self.row(index))
+                .take_while(|view| view.entry.number() <= bottom)
+                .filter(|view| view.cells().any(|c| !c.off_grid()))
+                .map(|view| view.entry.number())
+                .collect(),
             Some(positions) => positions.at.range(top..=bottom.max(top)).map(|(row, _)| *row).collect(),
         }
     }
@@ -358,8 +430,13 @@ impl Positions {
     /// `None` when every row's number is past the one before and every cell is in its own
     /// row: the index finds a row's cells then.
     fn of(decoded: &Decoded) -> Option<Positions> {
-        let rows = &decoded.store.index.rows;
-        let ordered = rows.windows(2).all(|w| matches!(w, [a, b] if a.number() < b.number()));
+        let mut last = None;
+        let ordered = decoded.rows().all(|row| {
+            let number = row.entry.number();
+            let after = last.is_none_or(|before| before < number);
+            last = Some(number);
+            after
+        });
         let own_rows = || {
             decoded.rows().all(|row| {
                 row.cells()

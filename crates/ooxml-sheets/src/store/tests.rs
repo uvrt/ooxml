@@ -1,5 +1,6 @@
 //! The store against made-up sheet parts: what a block holds of each cell for both readers,
-//! blocks read on from their marks, and one store read from several threads.
+//! reads that read on from where the last one stopped, faults met only by the reads that get
+//! to them, and one store read and read on from several threads.
 
 use super::*;
 use crate::store::Kind;
@@ -9,7 +10,7 @@ const STRICT: &str = "http://purl.oclc.org/ooxml/spreadsheetml/main";
 
 fn store(body: &str) -> Arc<SheetStore> {
     let xml = format!("<worksheet {NS}>{body}</worksheet>");
-    Arc::new(SheetStore::build("sheet.xml", xml.as_bytes(), &Limits::default()).unwrap())
+    Arc::new(SheetStore::build("sheet.xml", xml.into_bytes(), &Limits::default()).unwrap())
 }
 
 /// Each row's number and its cells' (column, v, is, edit value), from the row at `from`.
@@ -189,11 +190,23 @@ fn long_sheet(rows: u32) -> String {
 
 #[test]
 fn every_block_reads_on_from_its_mark() {
-    let rows = 3 * BLOCK_ROWS as u32 + 17;
+    let rows = 3 * MAX_BLOCK_ROWS as u32 + 17;
     let s = store(&long_sheet(rows));
     let all = seen(&s, 0);
     assert_eq!(all.len(), rows as usize);
-    assert_eq!(s.index.marks.len(), 4);
+    let sizes: Vec<usize> = s.state().blocks.iter().map(|b| b.rows()).collect();
+    assert_eq!(sizes.iter().sum::<usize>(), rows as usize);
+    assert!(sizes.iter().all(|&n| (1..=MAX_BLOCK_ROWS).contains(&n)));
+    assert!(sizes.len() < 50, "a long read takes few steps: {sizes:?}");
+    assert_eq!(seen(&store(&long_sheet(rows)), 0), all);
+    let whole = store(&long_sheet(rows));
+    whole.decoded().unwrap();
+    let sizes: Vec<usize> = whole.state().blocks.iter().map(|b| b.rows()).collect();
+    assert_eq!(
+        sizes[..5],
+        [64, 64, 128, 256, 512],
+        "a read to the end reads whole blocks"
+    );
     for (number, (row, cells)) in (1..).zip(&all) {
         assert_eq!(*row, number);
         let text = number.to_string();
@@ -207,7 +220,7 @@ fn every_block_reads_on_from_its_mark() {
         );
     }
     // a fresh store read from a later row reads what the whole read read there
-    for from in [0, 1, 255, 256, 257, 700, rows as usize - 1] {
+    for from in [0, 1, 63, 64, 65, 700, 1024, 1025, 2048, rows as usize - 1] {
         assert_eq!(seen(&store(&long_sheet(rows)), from), all[from..], "from {from}");
     }
     assert_eq!(s.others().len(), 1);
@@ -215,9 +228,34 @@ fn every_block_reads_on_from_its_mark() {
 }
 
 #[test]
+fn a_read_reads_a_few_rows_past_what_it_needs() {
+    let s = store(&long_sheet(2000));
+    let mut first = Vec::new();
+    let all = s
+        .rows_from(0, &mut |row| {
+            first.push(row.entry.number());
+            first.len() < 10
+        })
+        .unwrap();
+    assert!(!all);
+    assert_eq!(first, (1..=10).collect::<Vec<u32>>());
+    assert_eq!(
+        (s.state().rows, s.state().end.is_none()),
+        (18, true),
+        "a few rows past the 10th"
+    );
+    // the rows read are not read again; the next read reads on from where this one stopped
+    let before = Arc::clone(&s.state().blocks[0]);
+    assert_eq!(seen(&s, 100).len(), 1900);
+    assert!(Arc::ptr_eq(&before, &s.state().blocks[0]));
+    assert_eq!(s.state().rows, 2000);
+    assert_eq!(s.others().len(), 1, "the `mergeCells` after the rows");
+}
+
+#[test]
 fn one_sheet_is_read_from_several_threads() {
-    let s = store(&long_sheet(5 * BLOCK_ROWS as u32));
-    let expected = seen(&store(&long_sheet(5 * BLOCK_ROWS as u32)), 0);
+    let s = store(&long_sheet(5 * MAX_BLOCK_ROWS as u32));
+    let expected = seen(&store(&long_sheet(5 * MAX_BLOCK_ROWS as u32)), 0);
     std::thread::scope(|scope| {
         let readers: Vec<_> = (0..8)
             .map(|k| {
@@ -232,14 +270,73 @@ fn one_sheet_is_read_from_several_threads() {
 }
 
 #[test]
-fn the_index_pass_checks_the_whole_part() {
-    let xml = format!("<worksheet {NS}><sheetData><row><c><v>1</v></c></row></sheetData><bad></worksheet>");
-    let refused = SheetStore::build("sheet.xml", xml.as_bytes(), &Limits::default());
-    assert!(matches!(refused, Err(SheetsError::Package(_))));
+fn two_threads_read_on_at_once() {
+    for _ in 0..20 {
+        let s = store(&long_sheet(3000));
+        let expected = seen(&store(&long_sheet(3000)), 0);
+        let start = std::sync::Barrier::new(2);
+        std::thread::scope(|scope| {
+            let readers: Vec<_> = [0, 2500]
+                .into_iter()
+                .map(|from| {
+                    let (s, start) = (Arc::clone(&s), &start);
+                    scope.spawn(move || {
+                        start.wait();
+                        (from, seen(&s, from))
+                    })
+                })
+                .collect();
+            for reader in readers {
+                let (from, rows) = reader.join().unwrap();
+                assert_eq!(rows, expected[from..]);
+            }
+        });
+        let firsts: Vec<usize> = s.state().blocks.iter().map(|b| b.first).collect();
+        assert!(firsts.windows(2).all(|w| w[0] < w[1]), "no block read twice");
+    }
+}
+
+/// The rows a read of `s` hands out until it reads `wanted` of them, and how it ends.
+fn read_until(s: &SheetStore, wanted: usize) -> (usize, Result<bool, SheetsError>) {
+    let mut handed = 0;
+    let end = s.rows_from(0, &mut |_| {
+        handed += 1;
+        handed < wanted
+    });
+    (handed, end)
+}
+
+#[test]
+fn a_fault_is_met_only_by_the_reads_that_get_to_it() {
+    // a malformed part past the rows read: the rows before it are read, as a streaming
+    // read reads them
+    let mut body = long_sheet(300);
+    body.push_str("<bad>");
+    let s = store(&body);
+    assert!(matches!(read_until(&s, 5), (5, Ok(false))));
+    assert!(matches!(read_until(&s, 300), (300, Ok(false))));
+    assert!(matches!(
+        read_until(&s, usize::MAX),
+        (300, Err(SheetsError::Package(_)))
+    ));
+    assert!(s.decoded().is_err());
+    // a malformed row: the rows before it are handed out, then the error
+    let s = store(&format!(
+        "{}<row r=\"301\"><c><v>1</v></row></sheetData>",
+        long_sheet(300).split("</sheetData>").next().unwrap()
+    ));
+    assert!(matches!(read_until(&s, 100), (100, Ok(false))));
+    assert!(matches!(
+        read_until(&s, usize::MAX),
+        (300, Err(SheetsError::Package(_)))
+    ));
+    // a limit is met where a full read meets it
     let limits = Limits {
         max_nodes: 6,
         ..Limits::default()
     };
     let xml = format!("<worksheet {NS}><sheetData><row><c><v>1</v></c></row><row/></sheetData></worksheet>");
-    assert!(SheetStore::build("sheet.xml", xml.as_bytes(), &limits).is_err());
+    let s = Arc::new(SheetStore::build("sheet.xml", xml.into_bytes(), &limits).unwrap());
+    assert!(matches!(read_until(&s, 1), (1, Ok(false))));
+    assert!(matches!(read_until(&s, 2), (1, Err(SheetsError::Package(_)))));
 }

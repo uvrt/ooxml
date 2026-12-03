@@ -110,7 +110,7 @@ pub fn read(file: &str, bytes: Vec<u8>) -> Result<Value, SheetsError> {
 }
 
 /// The best of `runs` timings, in milliseconds, of opening `bytes`, of reading each sheet's
-/// first 100 rows (`window`: its store built and checked whole, its first block decoded), and
+/// first 100 rows (`window`: the part read no further than the block holding its 100th row), and
 /// of reading every cell of every sheet; and what the stores hold after the whole read.
 ///
 /// # Errors

@@ -25,7 +25,7 @@ use crate::address::{MAX_COLUMN, MAX_ROW};
 use crate::book::{decode_xstring, format_language, on, Cache, FormatKind, NumberFormat, SheetEntry, Styles};
 use crate::items::{is_main, local};
 use crate::redact::Redaction;
-use crate::store::{CellRef, FormulaKind, FormulaRef, Kind, RowView};
+use crate::store::{CellRef, FormulaKind, FormulaRef, Item, Kind, RowView};
 use crate::{Area, Cell, SheetsError, Workbook};
 use ooxml_xml::view::{py_float, py_int, py_space};
 use ooxml_xml::Element;
@@ -282,18 +282,13 @@ pub fn read_cells(
     };
     let mut facts = SheetFacts::default();
     // The root's other children are noted where the file has them among the rows.
-    let mut others = store.others().iter().peekable();
-    let read_all = store.rows_from(0, &mut |row| {
-        while let Some((_, element)) = others.next_if(|(before, _)| *before <= row.index) {
+    store.items_from(0, true, &mut |item| match item {
+        Item::Other(element) => {
             pass.note(element, &mut facts);
+            true
         }
-        pass.row(row, visit)
+        Item::Row(row) => pass.row(row, visit),
     })?;
-    if read_all {
-        for (_, element) in others {
-            pass.note(element, &mut facts);
-        }
-    }
     if let Some((top, left, bottom, right)) = pass.bounds {
         facts.used = Some(Area {
             first: Cell { row: top, column: left },
@@ -327,11 +322,12 @@ pub(crate) fn cells_at<'w>(
     let Some(store) = workbook.store(part)? else {
         return Ok(None);
     };
+    let cells = store.decoded()?;
     let mut ignored = SheetFacts::default();
     for (_, element) in store.others() {
-        pass.note(element, &mut ignored);
+        pass.note(&element, &mut ignored);
     }
-    Ok(Some(CellsAt::new(store.decoded()?, pass, facts)))
+    Ok(Some(CellsAt::new(cells, pass, facts)))
 }
 
 impl<'w> Pass<'w> {

@@ -9,32 +9,62 @@
 use crate::XmlError;
 use std::borrow::Cow;
 
+/// How a part's bytes are read as text.
+enum Form {
+    /// UTF-8 (or US-ASCII), from this byte on (past a byte-order mark).
+    Utf8(usize),
+    /// UTF-16, from this byte on, its words in this order.
+    Utf16(usize, fn([u8; 2]) -> u16),
+    /// ISO-8859-1.
+    Latin1,
+}
+
+fn form(bytes: &[u8]) -> Result<Form, XmlError> {
+    Ok(match bytes {
+        [0xEF, 0xBB, 0xBF, ..] => Form::Utf8(3),
+        [0xFF, 0xFE, ..] => Form::Utf16(2, u16::from_le_bytes),
+        [0xFE, 0xFF, ..] => Form::Utf16(2, u16::from_be_bytes),
+        [0x3C, 0x00, 0x3F, 0x00, ..] => Form::Utf16(0, u16::from_le_bytes),
+        [0x00, 0x3C, 0x00, 0x3F, ..] => Form::Utf16(0, u16::from_be_bytes),
+        _ => match declared_encoding(bytes).map(|e| e.to_ascii_lowercase()).as_deref() {
+            None | Some("utf-8" | "utf8") => Form::Utf8(0),
+            Some("us-ascii" | "ascii") => match bytes.iter().position(|b| !b.is_ascii()) {
+                Some(at) => return Err(XmlError::Encoding(format!("byte {at} is not US-ASCII"))),
+                None => Form::Utf8(0),
+            },
+            Some("iso-8859-1" | "latin1" | "iso_8859-1" | "latin-1") => Form::Latin1,
+            Some(other) => return Err(XmlError::Encoding(format!("encoding {other:?} is not supported"))),
+        },
+    })
+}
+
 /// The part's text as UTF-8, its byte-order mark removed.
 pub(crate) fn decode(bytes: &[u8]) -> Result<Cow<'_, str>, XmlError> {
-    match bytes {
-        [0xEF, 0xBB, 0xBF, rest @ ..] => utf8(rest),
-        [0xFF, 0xFE, rest @ ..] => utf16(rest, u16::from_le_bytes).map(Cow::Owned),
-        [0xFE, 0xFF, rest @ ..] => utf16(rest, u16::from_be_bytes).map(Cow::Owned),
-        [0x3C, 0x00, 0x3F, 0x00, ..] => utf16(bytes, u16::from_le_bytes).map(Cow::Owned),
-        [0x00, 0x3C, 0x00, 0x3F, ..] => utf16(bytes, u16::from_be_bytes).map(Cow::Owned),
-        _ => match declared_encoding(bytes).map(|e| e.to_ascii_lowercase()).as_deref() {
-            None | Some("utf-8" | "utf8") => utf8(bytes),
-            Some("us-ascii" | "ascii") => match bytes.iter().position(|b| !b.is_ascii()) {
-                Some(at) => Err(XmlError::Encoding(format!("byte {at} is not US-ASCII"))),
-                None => utf8(bytes),
-            },
-            Some("iso-8859-1" | "latin1" | "iso_8859-1" | "latin-1") => {
-                Ok(Cow::Owned(bytes.iter().map(|&b| char::from(b)).collect()))
-            }
-            Some(other) => Err(XmlError::Encoding(format!("encoding {other:?} is not supported"))),
-        },
+    let rest = |from: usize| bytes.get(from..).unwrap_or_default();
+    match form(bytes)? {
+        Form::Utf8(from) => utf8(rest(from)),
+        Form::Utf16(from, word) => utf16(rest(from), word).map(Cow::Owned),
+        Form::Latin1 => Ok(Cow::Owned(bytes.iter().map(|&b| char::from(b)).collect())),
     }
 }
 
+/// [`decode`], the bytes handed over: UTF-8 is kept as it is, with no copy.
+pub(crate) fn decode_owned(mut bytes: Vec<u8>) -> Result<String, XmlError> {
+    match form(&bytes)? {
+        Form::Utf8(from) => {
+            bytes.drain(..from);
+            String::from_utf8(bytes).map_err(|e| invalid_utf8(e.utf8_error()))
+        }
+        _ => decode(&bytes).map(Cow::into_owned),
+    }
+}
+
+fn invalid_utf8(error: std::str::Utf8Error) -> XmlError {
+    XmlError::Encoding(format!("invalid UTF-8 at byte {}", error.valid_up_to()))
+}
+
 fn utf8(bytes: &[u8]) -> Result<Cow<'_, str>, XmlError> {
-    std::str::from_utf8(bytes)
-        .map(Cow::Borrowed)
-        .map_err(|e| XmlError::Encoding(format!("invalid UTF-8 at byte {}", e.valid_up_to())))
+    std::str::from_utf8(bytes).map(Cow::Borrowed).map_err(invalid_utf8)
 }
 
 fn utf16(bytes: &[u8], word: fn([u8; 2]) -> u16) -> Result<String, XmlError> {

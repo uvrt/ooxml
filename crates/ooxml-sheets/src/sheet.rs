@@ -1,8 +1,8 @@
 //! Owns: [`Worksheet`] -- one sheet's cells read by position, as ooxml-edit's
 //! `Worksheet.value` reads them -- and [`Value`], what a cell holds.
 //!
-//! The sheet is read through the workbook's store of it (`store`: the part checked and its rows
-//! indexed when it is opened, its cells decoded when read; never the sheet's tree), with
+//! The sheet is read through the workbook's store of it (`cells`: the part read to its end when
+//! the sheet is opened, its cells decoded in that one scan; never the sheet's tree), with
 //! ooxml-edit's rules: transitional rows and cells only; rows and cells may leave out `r`
 //! (each is then the one after the one before); rows are numbered once, when a cell is first
 //! asked for, and a row number that repeats keeps its first row; a cell is found by walking
@@ -11,7 +11,7 @@
 //! Must not: write cells, or evaluate a formula (a formula's cell holds its cached value).
 
 use crate::items::{child, item_text, leading_text};
-use crate::store::{CellRef, Kind, SheetStore};
+use crate::store::{CellRef, Decoded, Kind, SheetStore};
 use crate::{Cell, SheetsError, Workbook};
 use ooxml_xml::view::{py_float, py_int, py_space};
 use ooxml_xml::Element;
@@ -33,22 +33,35 @@ pub enum Value {
 }
 
 /// One sheet of a [`Workbook`].
-#[derive(Debug)]
 pub struct Worksheet<'w> {
     workbook: &'w Workbook,
     name: String,
-    store: Arc<SheetStore>,
+    cells: Decoded,
+}
+
+impl std::fmt::Debug for Worksheet<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Worksheet")
+            .field("name", &self.name)
+            .field("part", &self.part())
+            .finish_non_exhaustive()
+    }
 }
 
 impl<'w> Worksheet<'w> {
-    pub(crate) fn new(workbook: &'w Workbook, store: Arc<SheetStore>, name: &str) -> Result<Self, SheetsError> {
-        if !store.has_data() {
+    /// The sheet `name` read from `store`, to its end: a malformed part is refused here.
+    ///
+    /// # Errors
+    /// The part's XML error, or a part with no `sheetData`.
+    pub(crate) fn new(workbook: &'w Workbook, store: &Arc<SheetStore>, name: &str) -> Result<Self, SheetsError> {
+        let cells = store.decoded()?;
+        if !cells.has_data() {
             return Err(SheetsError::NoSheetData(name.to_owned()));
         }
         Ok(Worksheet {
             workbook,
             name: name.to_owned(),
-            store,
+            cells,
         })
     }
 
@@ -59,7 +72,7 @@ impl<'w> Worksheet<'w> {
 
     /// The sheet's part, `xl/worksheets/sheet1.xml`.
     pub fn part(&self) -> &str {
-        self.store.part()
+        self.cells.part()
     }
 
     /// What `cell` holds; `None` for a cell that is not there or holds no value.
@@ -68,7 +81,7 @@ impl<'w> Worksheet<'w> {
     /// A row or cell reference that cannot be read on the way to it, or a
     /// shared-string cell whose index is not one or not in the table.
     pub fn value(&self, cell: Cell) -> Result<Option<Value>, SheetsError> {
-        let read = self.store.edit_cell(cell, |node| self.read(node))?;
+        let read = self.cells.edit_cell(cell, |node| self.read(node))?;
         Ok(read.flatten())
     }
 
@@ -89,7 +102,7 @@ impl<'w> Worksheet<'w> {
             Kind::Bool => "b",
             _ => "n",
         };
-        typed(kind, text.to_owned(), self.store.part(), &|index| {
+        typed(kind, text.to_owned(), self.cells.part(), &|index| {
             self.workbook.shared_string(index)
         })
         .map(Some)

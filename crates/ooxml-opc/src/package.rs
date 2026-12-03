@@ -315,6 +315,20 @@ impl Package {
         })
     }
 
+    /// [`Package::read`], the bytes owned: a stored part's inflated bytes handed over as
+    /// they are inflated, with no copy, for a reader that keeps them.
+    ///
+    /// # Errors
+    /// As [`Package::read`].
+    pub fn read_owned(&self, name: &str) -> Result<Option<Vec<u8>>, OpcError> {
+        Ok(match self.part(name) {
+            None => None,
+            Some(PartVersion::Raw(raw)) => Some(raw.source.inflate()?),
+            Some(PartVersion::Tree(tree) | PartVersion::Unwritten(Unwritten { tree, .. })) => Some(tree.write()),
+            Some(PartVersion::Bytes(bytes)) => Some(bytes.to_vec()),
+        })
+    }
+
     /// The part's bytes as a save writes them: an unwritten part's as it was, any other
     /// part's as [`Package::read`] reads them.
     ///

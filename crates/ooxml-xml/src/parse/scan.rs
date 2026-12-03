@@ -26,7 +26,7 @@
 
 use super::content::{check_attribute_name, local_part, scope_uri, Duplicates, Ns};
 use super::text::TextBuf;
-use super::{decoded, Binding, Core, Decl, RawAttribute};
+use super::{decoded, decoded_owned, Binding, Core, Decl, RawAttribute};
 use crate::name::{Atom, QName};
 use crate::node::{Attribute, Element, Head, NamespaceDecl, Node, Pi};
 use crate::rope::Children;
@@ -217,7 +217,7 @@ enum Pending<'a> {
 /// kept, to be scanned again ([`scan_text`]) or from a [`Mark`] ([`resume`]) without decoding
 /// the part again. Cheap to clone.
 #[derive(Clone)]
-pub struct PartText(Arc<str>);
+pub struct PartText(Arc<String>);
 
 impl PartText {
     /// Decode a part's bytes (UTF-8, UTF-16, US-ASCII or ISO-8859-1, as its byte-order mark
@@ -226,7 +226,16 @@ impl PartText {
     /// # Errors
     /// The input's encoding, or a character XML does not allow.
     pub fn decode(input: &[u8]) -> Result<PartText, XmlError> {
-        Ok(PartText(Arc::from(&*decoded(input)?)))
+        Ok(PartText(Arc::new(decoded(input)?.into_owned())))
+    }
+
+    /// [`PartText::decode`], keeping `input` as the text when it is UTF-8 (less its
+    /// byte-order mark), with no copy.
+    ///
+    /// # Errors
+    /// As [`PartText::decode`].
+    pub fn decode_owned(input: Vec<u8>) -> Result<PartText, XmlError> {
+        Ok(PartText(Arc::new(decoded_owned(input)?)))
     }
 
     /// The text.
@@ -1010,6 +1019,31 @@ mod tests {
         for input in [le, be] {
             assert!(resumes_alike(&input, &limits) > 3);
         }
+    }
+
+    #[test]
+    fn a_part_owned_is_decoded_as_one_borrowed() {
+        let utf16: Vec<u8> = [0xFF, 0xFE]
+            .into_iter()
+            .chain("<a>\u{e9}</a>".encode_utf16().flat_map(u16::to_le_bytes))
+            .collect();
+        let inputs: [&[u8]; 6] = [
+            b"<a>t</a>",
+            b"\xEF\xBB\xBF<a>\xC3\xA9</a>",
+            &utf16,
+            b"<?xml version='1.0' encoding='ISO-8859-1'?><a>\xE9</a>",
+            b"<a>\xFF</a>",
+            b"<a>\x01</a>",
+        ];
+        for input in inputs {
+            let owned = PartText::decode_owned(input.to_vec()).map(|t| t.as_str().to_owned());
+            let borrowed = PartText::decode(input).map(|t| t.as_str().to_owned());
+            assert_eq!(format!("{owned:?}"), format!("{borrowed:?}"));
+        }
+        assert_eq!(
+            PartText::decode_owned(b"\xEF\xBB\xBF<a/>".to_vec()).unwrap().as_str(),
+            "<a/>"
+        );
     }
 
     #[test]

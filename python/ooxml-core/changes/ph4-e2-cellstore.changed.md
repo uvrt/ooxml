@@ -1,5 +1,5 @@
 - Workbooks: each sheet's cells are held in a compact store built once per saved version and shared by
-  every read: one pass checks the whole sheet part and indexes its rows, and a block of 256 rows is decoded
-  only when a read first reaches it. Repeated reads of a sheet no longer parse it again, and the chart and
-  Word `from` reads use the same store. A sheet part that is malformed anywhere is now refused on any read
-  of it, not only on reads that reach the fault.
+  every read. The sheet part is read in one scan, only as far as a read needs, and the rows read are kept
+  decoded: a later read takes up where the last one stopped, and repeated reads of a sheet no longer parse
+  it again. The chart and Word `from` reads use the same store. A malformed sheet part is refused by the
+  same reads as before.
