@@ -8,8 +8,8 @@
 //! Must not: draw an id (the stamp records the id the shape already has), read or write a
 //! package, or be called by a read: only a deck edit stamps, through the session's commit.
 
-use crate::ids::{stamp, tree_members, ShapeIndex, STAMP_URI};
-use ooxml_drawingml::read::tree::Compatibility;
+use crate::ids::{stamp, ShapeIndex, STAMP_URI};
+use crate::reshape::{replaced, shape_at};
 use ooxml_xml::view::{child, children, local};
 use ooxml_xml::{Attribute, Children, Element, NamespaceDecl, Node, QName};
 use std::sync::Arc;
@@ -47,25 +47,11 @@ pub fn stamped(root: &Element, local: &str) -> Option<Element> {
 
 /// The `p:cNvPr` of the shape at `path` (the addresses' index path) in `root`'s shape tree.
 fn properties_at<'a>(root: &'a Element, path: &[usize]) -> Option<&'a Element> {
-    let common = child(root, "cSld");
-    let mut reading = Compatibility::powerpoint().along([Some(root), common].into_iter().flatten());
-    let mut container = common.and_then(|c| child(c, "spTree"))?;
-    let mut shape = None;
-    for step in path {
-        let member = tree_members(container, &reading)
-            .into_iter()
-            .find(|m| m.index == *step)?;
-        container = member.element;
-        reading = member.reading;
-        shape = Some(member.element);
-    }
-    let shape = shape?;
+    let shape = shape_at(root, path)?;
     let holder = HOLDERS.iter().find(|(tag, _)| *tag == local(shape))?.1;
     child(child(shape, holder)?, "cNvPr")
 }
 
-/// `properties` with the stamp `value` added: to its `a:extLst` (made, last, where it has
-/// none), in an `a:ext` of the stamp's URI (made, last, where it has none).
 fn stamp_on(root: &Element, properties: &Element, value: &str) -> Element {
     let (a_prefix, a_declared) = prefix_of(root, DRAWINGML).map_or((Some("a"), false), |p| (p, true));
     let a_name = |name: &str| Arc::new(QName::new(a_prefix, name, Some(DRAWINGML)));
@@ -148,28 +134,6 @@ fn appended(parent: &Element, last: Element) -> Element {
     let mut nodes = parent.children().to_vec();
     nodes.push(Node::Element(Arc::new(last)));
     parent.with_children(Children::from_vec(nodes))
-}
-
-/// `element` with its descendant `target` (this very node) replaced by `with`; `None` where
-/// `target` is not below it.
-fn replaced(element: &Element, target: &Element, with: &Element) -> Option<Element> {
-    for (at, node) in element.children().iter().enumerate() {
-        let Some(found) = node.as_element() else {
-            continue;
-        };
-        let new = if std::ptr::eq(&**found, target) {
-            Some(with.clone())
-        } else {
-            replaced(found, target, with)
-        };
-        if let Some(new) = new {
-            let spliced = element
-                .children()
-                .splice(at..at + 1, vec![Node::Element(Arc::new(new))])?;
-            return Some(element.with_children(spliced));
-        }
-    }
-    None
 }
 
 #[cfg(test)]
