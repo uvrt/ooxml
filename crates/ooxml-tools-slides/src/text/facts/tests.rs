@@ -38,7 +38,13 @@ fn value(at: usize) -> Written {
 
 /// `package` after `ppt_set_text` of `text` into `shape` (or its `cell`), with `placed`; the
 /// parts it changed or removed.
-fn set(package: &Package, shape: &str, cell: Option<(usize, usize)>, text: &str, placed: Vec<(usize, Written)>) -> (Package, Vec<String>) {
+fn set(
+    package: &Package,
+    shape: &str,
+    cell: Option<(usize, usize)>,
+    text: &str,
+    placed: Vec<(usize, Written)>,
+) -> (Package, Vec<String>) {
     let item = Item {
         field: "items[0]".into(),
         shape: shape.into(),
@@ -82,14 +88,20 @@ fn a_value_by_reference_is_kept_on_its_shape_as_0_1_keeps_it() {
     let (one, parts) = set(&plan, "256.2", None, "Revenue 42 units", vec![(8, value(8))]);
     assert_eq!(
         parts,
-        ["[Content_Types].xml", "ppt/slides/_rels/slide1.xml.rels", "ppt/slides/slide1.xml", TAGS]
+        [
+            "[Content_Types].xml",
+            "ppt/slides/_rels/slide1.xml.rels",
+            "ppt/slides/slide1.xml",
+            TAGS
+        ]
     );
     assert!(xml(&one, TAGS).ends_with(&format!(
         r#"<p:tagLst {NS}><p:tag name="UVRT_TEXT_FACTS" val="{{&quot;v&quot;:1,&quot;facts&quot;:[{RECORD},&quot;p&quot;:0,&quot;at&quot;:8}}]}}"/></p:tagLst>"#
     )));
     assert!(xml(&one, "ppt/slides/_rels/slide1.xml.rels").ends_with(r#"<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/tags" Target="../tags/tag1.xml"/></Relationships>"#));
     assert!(xml(&one, "[Content_Types].xml").ends_with(r#"<Override PartName="/ppt/tags/tag1.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.tags+xml"/></Types>"#));
-    assert!(xml(&one, "ppt/slides/slide1.xml").contains(r#"<p:nvPr><p:ph type="title"/><p:custDataLst><p:tags r:id="rId2"/></p:custDataLst></p:nvPr>"#));
+    assert!(xml(&one, "ppt/slides/slide1.xml")
+        .contains(r#"<p:nvPr><p:ph type="title"/><p:custDataLst><p:tags r:id="rId2"/></p:custDataLst></p:nvPr>"#));
 
     // an edit away from it moves it
     let (two, parts) = set(&one, "256.2", None, "Q3 Revenue 42 units", Vec::new());
@@ -100,11 +112,19 @@ fn a_value_by_reference_is_kept_on_its_shape_as_0_1_keeps_it() {
     let (three, parts) = set(&two, "256.2", None, "Q3 Revenue 43 units", Vec::new());
     assert_eq!(
         parts,
-        ["[Content_Types].xml", "ppt/slides/_rels/slide1.xml.rels", "ppt/slides/slide1.xml", TAGS]
+        [
+            "[Content_Types].xml",
+            "ppt/slides/_rels/slide1.xml.rels",
+            "ppt/slides/slide1.xml",
+            TAGS
+        ]
     );
     assert!(!three.has_part(TAGS));
     assert!(!xml(&three, "ppt/slides/slide1.xml").contains("custDataLst"));
-    assert_eq!(xml(&three, "ppt/slides/_rels/slide1.xml.rels"), xml(&plan, "ppt/slides/_rels/slide1.xml.rels"));
+    assert_eq!(
+        xml(&three, "ppt/slides/_rels/slide1.xml.rels"),
+        xml(&plan, "ppt/slides/_rels/slide1.xml.rels")
+    );
     assert_eq!(xml(&three, "[Content_Types].xml"), xml(&plan, "[Content_Types].xml"));
 }
 

@@ -6,12 +6,12 @@
 //!
 //! Must not: change an entry (an edit's follow-up does).
 
-use ooxml_provenance::facts::{facts_after_edit, labels_after_edit};
 use super::{entries, entry_text, item, text_paragraph, TextEntry};
 use crate::docx::text::paragraph_text;
 use crate::docx::Docx;
 use crate::view::View;
 use ooxml_opc::OpcError;
+use ooxml_provenance::facts::{facts_after_edit, labels_after_edit};
 use serde_json::Value;
 use std::collections::BTreeMap;
 

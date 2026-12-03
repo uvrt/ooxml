@@ -233,7 +233,11 @@ impl DeckEdit for ReplaceEdit<'_> {
                     .flat_map(|start| self.written.iter().map(move |w| (start + w.start, *w)))
                     .collect()
             };
-            targets.push((target_of(&deck, block)?, self.pattern.replaced(args, &block.text)?, placed));
+            targets.push((
+                target_of(&deck, block)?,
+                self.pattern.replaced(args, &block.text)?,
+                placed,
+            ));
         }
         write_targets(working, &targets, self.language)?;
         let mut warnings = Vec::new();
@@ -262,11 +266,7 @@ impl DeckEdit for ReplaceEdit<'_> {
 ///
 /// # Errors
 /// As the writers.
-fn write_targets(
-    working: &mut Working,
-    targets: &[Rewrite<'_>],
-    language: &str,
-) -> Result<(), ToolError> {
+fn write_targets(working: &mut Working, targets: &[Rewrite<'_>], language: &str) -> Result<(), ToolError> {
     let mut cells = Vec::new();
     for (target, text, placed) in targets {
         match target {

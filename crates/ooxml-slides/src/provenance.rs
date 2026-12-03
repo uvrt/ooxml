@@ -120,7 +120,12 @@ pub fn facts_written(
 /// The labels after the text of the shape (or its `cell`) went from `before` to `after`
 /// (0.1's `_labels_written`: a label is the whole text, and stays it); `None` where it has
 /// none there.
-fn labels_written(kept: Option<&Map<String, Value>>, cell: Option<Cell>, before: &str, after: &str) -> Option<Vec<Value>> {
+fn labels_written(
+    kept: Option<&Map<String, Value>>,
+    cell: Option<Cell>,
+    before: &str,
+    after: &str,
+) -> Option<Vec<Value>> {
     let labels = listed(kept, "labels");
     let mine: Vec<Value> = labels
         .iter()
@@ -158,7 +163,11 @@ pub fn after_cells(found: Option<&Map<String, Value>>, cells: &[Cell]) -> Option
     }
     let entries: Vec<Value> = columns(found)
         .into_iter()
-        .filter(|e| !e.get("col").and_then(Value::as_i64).is_some_and(|c| touched.contains(&c)))
+        .filter(|e| {
+            !e.get("col")
+                .and_then(Value::as_i64)
+                .is_some_and(|c| touched.contains(&c))
+        })
         .collect();
     if entries.is_empty() {
         return None;

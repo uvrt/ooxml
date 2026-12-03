@@ -194,7 +194,7 @@ mod tests {
     fn fact(p: u64, at: u64, text: &str) -> Value {
         json!({"source": "d:x/a", "text": text, "p": p, "at": at})
     }
-    
+
     #[test]
     fn facts_follow_an_edit_away_from_them() {
         let facts = [fact(0, 4, "12"), fact(0, 13, "3.5")];
@@ -207,14 +207,14 @@ mod tests {
         // a fact not where it says is dropped
         assert!(facts_found(&[fact(0, 0, "12")], "Got 12").is_empty());
     }
-    
+
     #[test]
     fn places_count_characters() {
         let facts = [fact(0, 2, "€5")];
         let after = facts_after_edit(&facts, "ä €5", "äää €5");
         assert_eq!(after, vec![fact(0, 4, "€5")]);
     }
-    
+
     #[test]
     fn labels_stretch_over_an_edit_of_their_own_text() {
         let label = json!({"text": "Low", "value": 1.5, "p": 0, "at": 6});

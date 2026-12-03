@@ -9,11 +9,20 @@ fn object(value: Value) -> Map<String, Value> {
 
 #[test]
 fn a_fact_the_edit_touches_goes_and_the_record_with_it() {
-    let kept = object(json!({"v": 1, "facts": [{"source": "slide:s:259", "slide": 259, "text": "4", "p": 0, "at": 9}]}));
-    assert_eq!(facts_written(Some(&kept), None, "Close on 4", "Close on 9", &[]), Some(None));
+    let kept =
+        object(json!({"v": 1, "facts": [{"source": "slide:s:259", "slide": 259, "text": "4", "p": 0, "at": 9}]}));
+    assert_eq!(
+        facts_written(Some(&kept), None, "Close on 4", "Close on 9", &[]),
+        Some(None)
+    );
     // moved with the text before it
-    let after = facts_written(Some(&kept), None, "Close on 4", "We close on 4", &[]).unwrap().unwrap();
-    assert_eq!(Value::Object(after), json!({"v": 1, "facts": [{"source": "slide:s:259", "slide": 259, "text": "4", "p": 0, "at": 12}]}));
+    let after = facts_written(Some(&kept), None, "Close on 4", "We close on 4", &[])
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        Value::Object(after),
+        json!({"v": 1, "facts": [{"source": "slide:s:259", "slide": 259, "text": "4", "p": 0, "at": 12}]})
+    );
     // no facts and none new: nothing to store
     assert_eq!(facts_written(None, None, "a", "b", &[]), None);
 }
@@ -25,12 +34,17 @@ fn new_facts_are_kept_in_place_order_beside_another_cells() {
         {"text": "12", "p": 0, "at": 4, "cell": [1, 2]}
     ]}));
     let new = [json!({"source": "d:x/a", "text": "3", "p": 0, "at": 0})];
-    let after = facts_written(Some(&kept), Some((1, 2)), "Got 12", "3 Got 12", &new).unwrap().unwrap();
-    assert_eq!(Value::Object(after), json!({"v": 1, "facts": [
-        {"text": "7", "p": 0, "at": 0, "cell": [0, 0]},
-        {"source": "d:x/a", "text": "3", "p": 0, "at": 0, "cell": [1, 2]},
-        {"text": "12", "p": 0, "at": 6, "cell": [1, 2]}
-    ]}));
+    let after = facts_written(Some(&kept), Some((1, 2)), "Got 12", "3 Got 12", &new)
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        Value::Object(after),
+        json!({"v": 1, "facts": [
+            {"text": "7", "p": 0, "at": 0, "cell": [0, 0]},
+            {"source": "d:x/a", "text": "3", "p": 0, "at": 0, "cell": [1, 2]},
+            {"text": "12", "p": 0, "at": 6, "cell": [1, 2]}
+        ]})
+    );
     // a new fact not where it says is not kept
     let wrong = [json!({"text": "9", "p": 0, "at": 0})];
     assert_eq!(facts_written(None, None, "", "3", &wrong), Some(None));
@@ -40,7 +54,10 @@ fn new_facts_are_kept_in_place_order_beside_another_cells() {
 fn a_label_is_the_whole_text_and_stays_it() {
     let kept = object(json!({"v": 1, "facts": [], "labels": [{"text": "Low", "value": 1.5, "p": 0, "at": 0}]}));
     let after = facts_written(Some(&kept), None, "Low", "Lower", &[]).unwrap().unwrap();
-    assert_eq!(Value::Object(after), json!({"v": 1, "facts": [], "labels": [{"text": "Lower", "value": 1.5, "p": 0, "at": 0}]}));
+    assert_eq!(
+        Value::Object(after),
+        json!({"v": 1, "facts": [], "labels": [{"text": "Lower", "value": 1.5, "p": 0, "at": 0}]})
+    );
     assert_eq!(facts_record(Vec::new(), Vec::new()), None);
 }
 

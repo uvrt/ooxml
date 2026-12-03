@@ -1,6 +1,6 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
 
-use super::{references, release, relationship_sources};
+use super::{references, relationship_sources, release};
 use crate::{Limits, Package};
 use ooxml_zip::{Method, NewEntry, Writer};
 use std::sync::Arc;
@@ -40,8 +40,16 @@ fn text(package: &Package, part: &str) -> String {
 fn an_unused_relationship_goes_and_its_part_is_reaped_keeping_the_layout() {
     let deck = deck();
     let slide = "ppt/slides/slide1.xml";
-    assert_eq!(references(deck.tree(slide).unwrap().unwrap().root()).into_iter().collect::<Vec<_>>(), ["rId1"]);
-    assert_eq!(relationship_sources(&deck, "ppt/tags/tag1.xml"), [(slide.to_owned(), "rId2".to_owned())]);
+    assert_eq!(
+        references(deck.tree(slide).unwrap().unwrap().root())
+            .into_iter()
+            .collect::<Vec<_>>(),
+        ["rId1"]
+    );
+    assert_eq!(
+        relationship_sources(&deck, "ppt/tags/tag1.xml"),
+        [(slide.to_owned(), "rId2".to_owned())]
+    );
     // still used: nothing changes
     let kept = release(&deck, slide, &["rId1".into()]).unwrap();
     assert!(kept.changed.is_empty() && kept.removed.is_empty());
@@ -52,7 +60,9 @@ fn an_unused_relationship_goes_and_its_part_is_reaped_keeping_the_layout() {
         ["[Content_Types].xml", "ppt/slides/_rels/slide1.xml.rels"]
     );
     assert!(!out.package.has_part("ppt/tags/tag1.xml"));
-    assert!(text(&out.package, "ppt/slides/_rels/slide1.xml.rels").ends_with("Target=\"../media/a.png\"/></Relationships>"));
+    assert!(
+        text(&out.package, "ppt/slides/_rels/slide1.xml.rels").ends_with("Target=\"../media/a.png\"/></Relationships>")
+    );
     // the last override's tail (the closing indentation) goes to the one before
     assert!(text(&out.package, "[Content_Types].xml").ends_with("slide+xml\"/>\n</Types>"));
 }
@@ -62,17 +72,27 @@ fn a_relationships_part_left_empty_goes_and_an_unused_extension_with_it() {
     let deck = deck();
     let slide = "ppt/slides/slide1.xml";
     let bare = deck
-        .with_tree(slide, deck.tree(slide).unwrap().unwrap().with_root(Arc::new(ooxml_xml::Element::new(
-            Arc::new(ooxml_xml::QName::new(Some("p"), "sld", Some("urn:p"))),
-            Vec::new(),
-            Vec::new(),
-            Vec::new(),
-        ))))
+        .with_tree(
+            slide,
+            deck.tree(slide)
+                .unwrap()
+                .unwrap()
+                .with_root(Arc::new(ooxml_xml::Element::new(
+                    Arc::new(ooxml_xml::QName::new(Some("p"), "sld", Some("urn:p"))),
+                    Vec::new(),
+                    Vec::new(),
+                    Vec::new(),
+                ))),
+        )
         .unwrap();
     let out = release(&bare, slide, &["rId1".into(), "rId2".into()]).unwrap();
     assert_eq!(
         out.removed.iter().collect::<Vec<_>>(),
-        ["ppt/media/a.png", "ppt/slides/_rels/slide1.xml.rels", "ppt/tags/tag1.xml"]
+        [
+            "ppt/media/a.png",
+            "ppt/slides/_rels/slide1.xml.rels",
+            "ppt/tags/tag1.xml"
+        ]
     );
     let types = text(&out.package, "[Content_Types].xml");
     assert!(!types.contains("png") && !types.contains("tag1"));

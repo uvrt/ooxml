@@ -51,7 +51,10 @@ fn body_text(body: Option<&Element>) -> String {
 /// The cell `(row, column)` of `table`.
 fn cell_of(table: &Element, (row, column): Cell) -> Option<&Element> {
     let tr = table.child_elements().filter(|e| local(e) == "tr").nth(row)?;
-    tr.child_elements().filter(|e| local(e) == "tc").nth(column).map(|tc| &**tc)
+    tr.child_elements()
+        .filter(|e| local(e) == "tc")
+        .nth(column)
+        .map(|tc| &**tc)
 }
 
 impl Spot {
@@ -123,7 +126,8 @@ impl Spot {
     fn record(&self, working: &mut Working, name: &str) -> Result<Option<Map<String, Value>>, ToolError> {
         working.tree(&self.part)?;
         let package = working.package_now()?;
-        let held = value(&package, &self.part, &self.local, name).map_err(|e| ToolError::internal(e.to_string(), WHERE))?;
+        let held =
+            value(&package, &self.part, &self.local, name).map_err(|e| ToolError::internal(e.to_string(), WHERE))?;
         Ok(held.as_deref().and_then(ooxml_provenance::record))
     }
 
@@ -144,7 +148,11 @@ impl Spot {
 /// The values written into an item's text (`field`: `items[0]`), each with its offset in the
 /// text the item writes: `text` as it is, `paragraphs` joined by `\n`, each paragraph its
 /// runs' texts one after another (0.1's `placed`).
-pub(crate) fn placed<'w>(written: &'w [Written], field: &str, paragraphs: Option<&[Paragraph]>) -> Vec<(usize, &'w Written)> {
+pub(crate) fn placed<'w>(
+    written: &'w [Written],
+    field: &str,
+    paragraphs: Option<&[Paragraph]>,
+) -> Vec<(usize, &'w Written)> {
     let at = |name: String| written.iter().filter(move |w| w.field == name);
     let mut out: Vec<(usize, &Written)> = at(format!("{field}.text")).map(|w| (w.start, w)).collect();
     let mut start = 0;

@@ -290,10 +290,7 @@ pub fn removed_keeping_layout(parent: &Element, pick: impl Fn(&Element) -> bool)
             .find(|&i| !matches!(nodes.get(i), Some(Node::Text(_))))
             .unwrap_or(nodes.len())
     };
-    while let Some(at) = nodes
-        .iter()
-        .position(|n| n.as_element().is_some_and(|e| pick(e)))
-    {
+    while let Some(at) = nodes.iter().position(|n| n.as_element().is_some_and(|e| pick(e))) {
         let end = text_run(&nodes, at + 1);
         let tail: Vec<Node> = nodes.get(at + 1..end).map(<[Node]>::to_vec).unwrap_or_default();
         let last = end == nodes.len();

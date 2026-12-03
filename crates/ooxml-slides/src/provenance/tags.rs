@@ -132,9 +132,13 @@ pub fn stored(
         let mut package = package.with_tree(&tags, tree.with_root(Arc::new(list.close())))?;
         if empty {
             package = with_non_visual(&package, part, local, |nv| {
-                let Some(at) = nv.place("custDataLst") else { return false };
+                let Some(at) = nv.place("custDataLst") else {
+                    return false;
+                };
                 let Some(custom) = nv.at(at) else { return false };
-                let Some(holder) = custom.place("tags") else { return false };
+                let Some(holder) = custom.place("tags") else {
+                    return false;
+                };
                 custom.remove(holder);
                 if custom.elements().is_empty() {
                     nv.remove(at);
@@ -188,7 +192,9 @@ fn own_part(package: &Package, part: &str, local: &str, tags: &str) -> Result<(P
     let (package, copied) = with_copy(package, tags)?;
     let (package, new_id) = with_relationship(&package, part, REL_TAGS, &copied)?;
     let package = with_non_visual(&package, part, local, |nv| {
-        let Some(holder) = nv.child("custDataLst").and_then(|c| c.child("tags")) else { return false };
+        let Some(holder) = nv.child("custDataLst").and_then(|c| c.child("tags")) else {
+            return false;
+        };
         holder.set_ns_attr(("r", R), "id", &new_id);
         true
     })?;

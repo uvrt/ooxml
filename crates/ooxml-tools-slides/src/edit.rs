@@ -208,9 +208,7 @@ impl Working {
             Some((_, Content::Bytes(_))) => {
                 return Err(ToolError::internal(format!("{part} was written as bytes"), WHERE))
             }
-            Some((_, Content::Removed)) => {
-                return Err(ToolError::internal(format!("the edit removed {part}"), WHERE))
-            }
+            Some((_, Content::Removed)) => return Err(ToolError::internal(format!("the edit removed {part}"), WHERE)),
             None => {}
         }
         match self.deck.package().tree(&part) {
