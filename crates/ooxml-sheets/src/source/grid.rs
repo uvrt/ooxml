@@ -9,7 +9,7 @@
 //! rules).
 
 use super::{key_text, Region, SourceError, Span};
-use crate::cells::{read_cells, CellData, ReadSettings, TypedCell, ValueType};
+use crate::cells::{read_area, read_cells, CellData, ReadSettings, TypedCell, ValueType};
 use crate::clean::{Cleaned, Rules};
 use crate::config::CleanOn;
 use crate::{Area, Workbook};
@@ -17,13 +17,16 @@ use ooxml_numfmt::{CellFormat, CellValue};
 use std::collections::HashMap;
 
 /// What a column's rules made of one value: its cleaned value (`None`: blank), whether a
-/// rule changed it (a split's one item, the text as it was, is a list all the same), and
-/// whether its text held the extract's label but no value ([`crate::clean::UNMATCHED`]).
+/// rule changed it (a split's one item, the text as it was, is a list all the same),
+/// whether its text held the extract's label but no value ([`crate::clean::UNMATCHED`]),
+/// and whether it is a number whose shown text is not measured (0.1's
+/// `unmeasured_format`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct CleanedCell {
     pub(super) value: Option<Cleaned>,
     pub(super) changed: bool,
     pub(super) unmatched: bool,
+    pub(super) unmeasured: bool,
 }
 
 /// The data rows of a table: a cell (or `None`) per column, and the values its rules
@@ -127,6 +130,7 @@ fn clean_cell(
                     value: None,
                     changed: true,
                     unmatched: false,
+                    unmeasured: true,
                 });
             };
             // A number read as its shown text is cleaned whatever the rules do.
@@ -145,6 +149,7 @@ fn clean_cell(
         _ => return None,
     };
     Some(CleanedCell {
+        unmeasured: false,
         unmatched: outcome.unmatched && outcome.value.is_none(),
         changed: outcome.changed,
         value: outcome.value,
@@ -162,17 +167,12 @@ fn read_rectangle(
     let Some(entry) = workbook.sheets().iter().find(|s| s.name == sheet) else {
         return Ok(());
     };
-    read_cells(workbook, entry, settings, &mut |cell| {
-        let go_on = cell.cell.row <= data.last.row;
-        if inside(data, cell.cell.row, cell.cell.column) {
-            let row = usize::try_from(cell.cell.row - data.first.row).unwrap_or(usize::MAX);
-            let column = usize::try_from(cell.cell.column - data.first.column).unwrap_or(usize::MAX);
-            if let Some(slot) = rows.get_mut(row).and_then(|r| r.get_mut(column)) {
-                *slot = Some(cell);
-            }
-        }
-        go_on
-    })?;
+    for (slots, read) in rows
+        .iter_mut()
+        .zip(read_area(workbook, entry, data, settings)?.hidden_filled())
+    {
+        *slots = read;
+    }
     Ok(())
 }
 
@@ -258,10 +258,6 @@ fn fill(rows: &mut [Vec<Option<TypedCell>>], fills: &[Area], data: Area) {
             });
         }
     }
-}
-
-fn inside(area: Area, row: u32, column: u32) -> bool {
-    (area.first.row..=area.last.row).contains(&row) && (area.first.column..=area.last.column).contains(&column)
 }
 
 /// A cell's value as `ooxml_numfmt::cell_text` takes it.

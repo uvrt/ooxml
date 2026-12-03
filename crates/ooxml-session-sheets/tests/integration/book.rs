@@ -105,7 +105,7 @@ fn every_frozen_configuration_opens_or_is_refused_as_0_1_did() {
 }
 
 #[test]
-fn every_tool_is_refused_not_supported_and_changes_nothing() {
+fn every_tool_not_ported_is_refused_not_supported_and_changes_nothing() {
     let frozen = opened()
         .into_iter()
         .find(|o| o.result["ok"] == json!(true) && o.config.is_null())
@@ -117,7 +117,8 @@ fn every_tool_is_refused_not_supported_and_changes_nothing() {
     let mut asked = 0;
     for export in exports() {
         let name = export["name"].as_str().unwrap();
-        if matches!(name, "undo" | "read_batch") {
+        // xlsx_read is ported (E2b-2): the frozen streams prove it.
+        if matches!(name, "undo" | "read_batch" | "xlsx_read") {
             continue;
         }
         let reply = call(&s, name, minimal(&export, &d.to_string()));
@@ -129,7 +130,7 @@ fn every_tool_is_refused_not_supported_and_changes_nothing() {
         );
         asked += 1;
     }
-    assert_eq!(asked, 15);
+    assert_eq!(asked, 14);
     assert_eq!(s.snapshot(&d).unwrap().number(), 0);
     let undone = call(&s, "undo", json!({"doc": d.to_string()}));
     assert_eq!(undone["ok"], json!(false), "{undone}");

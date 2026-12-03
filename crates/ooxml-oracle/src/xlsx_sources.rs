@@ -33,6 +33,7 @@ fn error(e: &SourceError) -> Value {
         SourceErrorKind::NotFound { what } => ("NameNotFound", None, Some(*what)),
         SourceErrorKind::Region(code) => ("RegionError", Some(*code), None),
         SourceErrorKind::Stale { .. } => ("Stale", None, None),
+        SourceErrorKind::NoCells => ("NoCells", None, None),
         SourceErrorKind::Unreadable => ("Unreadable", None, None),
     };
     json!({"error": kind, "code": code, "what": what, "reason": e.reason, "message": e.message,

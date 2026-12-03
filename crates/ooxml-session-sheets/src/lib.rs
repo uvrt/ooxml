@@ -21,7 +21,7 @@ mod source;
 pub use book::{Book, BookError};
 pub use call::SheetsCall;
 pub use format::{SheetsDoc, SheetsFormat, TABLE_PREFIX};
-pub use source::RESAVE;
+pub use ooxml_tools_sheets::RESAVE;
 
 use ooxml_session::{DocKind, Format, Registry};
 use std::sync::Arc;

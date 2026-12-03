@@ -36,6 +36,7 @@ mod merge;
 mod region;
 mod regions;
 mod span;
+mod table;
 
 pub use detect::{Block, KEY_VALUE_COLUMNS};
 pub use error::{SourceError, SourceErrorKind};
@@ -45,6 +46,7 @@ pub use region::{Region, RegionKind, Selected, Shape};
 pub use regions::Regions;
 pub(crate) use regions::{covered, meet, named};
 pub use span::{Part, Run, Span};
+pub use table::{read_table, CleanedValue, TableCells};
 
 use crate::address::{Column, Row, TableAddress};
 use crate::book::Cache;
@@ -52,7 +54,7 @@ use crate::book::SheetEntry;
 use crate::cells::{read_cells, CellData, ReadSettings, SheetFacts, TypedCell, ValueType};
 use crate::clean::{unmatched_warning, Cleaned};
 use crate::{Area, Cell, Workbook};
-use external::External;
+pub(crate) use external::External;
 use grid::{cell_value, CleanedCell, Grid};
 use keys::{as_row, KeyFinder, KeyIndex};
 use ooxml_numfmt::CellFormat;
@@ -171,12 +173,7 @@ fn key_index(region: &Region, grid: &Grid) -> Result<KeyIndex, SourceError> {
             keys,
         ));
     }
-    let mut finder = KeyFinder::new(region.columns.len());
-    let width = region.columns.len();
-    for position in 1..=region.rows() {
-        finder.add((0..width).map(|offset| grid.key(position, offset)));
-    }
-    let candidates = finder.keys();
+    let candidates = key_candidates(region, grid);
     if let [only] = candidates.as_slice() {
         let keys = (1..=region.rows()).map(|p| grid.key(p, *only)).collect();
         return Ok(KeyIndex::new(
@@ -198,6 +195,17 @@ fn key_index(region: &Region, grid: &Grid) -> Result<KeyIndex, SourceError> {
         ),
         candidates.iter().filter_map(|i| region.columns.get(*i).cloned()).collect(),
     ))
+}
+
+/// The columns that can be the table's key, by place: every data cell a key, no two the same
+/// (0.1's `key_columns`).
+fn key_candidates(region: &Region, grid: &Grid) -> Vec<usize> {
+    let width = region.columns.len();
+    let mut finder = KeyFinder::new(width);
+    for position in 1..=region.rows() {
+        finder.add((0..width).map(|offset| grid.key(position, offset)));
+    }
+    finder.keys()
 }
 
 /// What reading a workbook's sources keeps for the next source read of the same workbook
@@ -280,8 +288,12 @@ impl SourceCache {
         self.regions.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// `sheet`'s cells, read now unless kept.
-    fn sheet(
+    /// What a whole pass finds of `sheet` (its used range, merged areas and array blocks),
+    /// read now unless kept.
+    ///
+    /// # Errors
+    /// The sheet's parts unreadable.
+    pub fn facts(
         &self,
         workbook: &Workbook,
         sheet: &SheetEntry,

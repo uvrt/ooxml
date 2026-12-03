@@ -141,6 +141,9 @@ pub struct Formula {
     pub array: Option<String>,
     /// It calls NOW, TODAY, RAND, OFFSET or INDIRECT.
     pub volatile: bool,
+    /// It refers to another workbook (0.1's `external`: a shared group's other cell its
+    /// group's).
+    pub external: bool,
     /// What its saved value is worth.
     pub cache: Cache,
     /// Its text holds a term the workbook redacts: withheld (`text` is `None`), as 0.1's
@@ -198,6 +201,9 @@ pub struct SheetFacts {
     pub used: Option<Area>,
     /// The merged areas, in the file's order.
     pub merges: Vec<Area>,
+    /// The blocks its array formulas (and dynamic arrays' spills) fill, each as its formula's
+    /// `ref` gives it, in reading order.
+    pub arrays: Vec<Area>,
     /// The `dimension` as written, never trusted.
     pub dimension: Option<String>,
 }
@@ -250,7 +256,12 @@ struct Pass<'w> {
     cache: Cache,
     hidden_columns: Vec<(u32, u32)>,
     hidden_rows: std::collections::HashSet<u32>,
-    shared: HashMap<String, (String, bool)>,
+    /// Each shared group's first cell, and whether its formula is volatile and external.
+    shared: HashMap<String, (String, bool, bool)>,
+    /// The defined names that refer to another workbook, for a formula's `external`.
+    external: crate::source::External,
+    /// The blocks the array formulas read so far fill.
+    arrays: Vec<Area>,
     /// The workbook's redaction: applied to every text (the shared strings come redacted), a
     /// number format's code and a formula's text.
     redaction: Option<Arc<Redaction>>,
@@ -289,6 +300,7 @@ pub fn read_cells(
         }
         Item::Row(row) => pass.row(row, visit),
     })?;
+    facts.arrays = std::mem::take(&mut pass.arrays);
     if let Some((top, left, bottom, right)) = pass.bounds {
         facts.used = Some(Area {
             first: Cell { row: top, column: left },
@@ -299,6 +311,124 @@ pub fn read_cells(
         });
     }
     Ok(facts)
+}
+
+/// The cells of an area of a sheet, read in one pass ([`read_area`]): each stored cell
+/// typed at its place in the area (`None`: the sheet stores none there), and what a blank
+/// in its place is (its sheet's, row's or column's hiding).
+#[derive(Debug, Clone, Default)]
+pub struct AreaCells {
+    /// The area read.
+    pub area: Option<Area>,
+    /// A row per row of the area, a cell per column.
+    pub rows: Vec<Vec<Option<TypedCell>>>,
+    sheet: String,
+    sheet_hidden: bool,
+    hidden_rows: std::collections::HashSet<u32>,
+    hidden_columns: Vec<(u32, u32)>,
+}
+
+impl AreaCells {
+    /// Every row with every cell, as 0.1's `read_area` gives them: a cell the sheet does not
+    /// store a blank at its place, hidden as its sheet, row or column is.
+    #[must_use]
+    pub fn filled(self) -> Vec<Vec<TypedCell>> {
+        self.rows_with(Some)
+            .into_iter()
+            .map(|row| row.into_iter().flatten().collect())
+            .collect()
+    }
+
+    /// The rows as stored, a cell the sheet does not store `None` unless its sheet, row or
+    /// column is hidden: then the hidden blank [`Self::filled`] gives (0.1's reader said so
+    /// of every blank it gave).
+    #[must_use]
+    pub fn hidden_filled(self) -> Vec<Vec<Option<TypedCell>>> {
+        self.rows_with(|blank| blank.hidden.then_some(blank))
+    }
+
+    /// The rows, each cell the sheet does not store what `fill` makes of its blank.
+    fn rows_with(self, fill: impl Fn(TypedCell) -> Option<TypedCell>) -> Vec<Vec<Option<TypedCell>>> {
+        let Some(area) = self.area else { return Vec::new() };
+        let (sheet, sheet_hidden) = (&self.sheet, self.sheet_hidden);
+        let (hidden_rows, hidden_columns) = (&self.hidden_rows, &self.hidden_columns);
+        self.rows
+            .into_iter()
+            .zip(area.first.row..)
+            .map(|(cells, row)| {
+                cells
+                    .into_iter()
+                    .zip(area.first.column..)
+                    .map(|(cell, column)| match cell {
+                        Some(cell) => Some(cell),
+                        None => fill(TypedCell {
+                            cell: Cell { row, column },
+                            address: crate::address::format_cell(sheet, row, column),
+                            v: CellData::Blank,
+                            t: ValueType::Blank,
+                            issue: None,
+                            hidden: sheet_hidden
+                                || hidden_rows.contains(&row)
+                                || hidden_columns.iter().any(|(a, b)| (*a..=*b).contains(&column)),
+                            at_limit: false,
+                            serial: None,
+                            format: None,
+                            formula: None,
+                        }),
+                    })
+                    .collect()
+            })
+            .collect()
+    }
+}
+
+/// The cells `sheet` stores in `area`, typed with `settings`, in one pass of the sheet that
+/// stops after the area's last row (a cell stored twice is the later); the cells outside it
+/// are not typed, a shared formula's first cell among them noted for its group's others.
+///
+/// # Errors
+/// The sheet's, the shared strings' or the styles' XML error.
+pub fn read_area(
+    workbook: &Workbook,
+    sheet: &SheetEntry,
+    area: Area,
+    settings: &ReadSettings,
+) -> Result<AreaCells, SheetsError> {
+    let width = usize::try_from(area.last.column - area.first.column + 1).unwrap_or(0);
+    let height = usize::try_from(area.last.row - area.first.row + 1).unwrap_or(0);
+    let mut out = AreaCells {
+        area: Some(area),
+        rows: (0..height).map(|_| vec![None; width]).collect(),
+        sheet: sheet.written(),
+        sheet_hidden: !sheet.visible(),
+        ..AreaCells::default()
+    };
+    let Some(part) = sheet.part.as_deref().filter(|p| workbook.package().has_part(p)) else {
+        return Ok(out);
+    };
+    let Some(store) = workbook.store(part)? else {
+        return Ok(out);
+    };
+    let mut pass = Pass::new(workbook, sheet, settings)?;
+    let rows = &mut out.rows;
+    store.items_from(0, true, &mut |item| match item {
+        Item::Other(element) => {
+            pass.note(element, &mut SheetFacts::default());
+            true
+        }
+        Item::Row(row) => pass.row_within(row, area, &mut |cell| {
+            let at = (cell.cell.row - area.first.row, cell.cell.column - area.first.column);
+            let (Ok(k), Ok(c)) = (usize::try_from(at.0), usize::try_from(at.1)) else {
+                return;
+            };
+            if let Some(slot) = rows.get_mut(k).and_then(|r| r.get_mut(c)) {
+                *slot = Some(cell);
+            }
+        }),
+    })?;
+    out.hidden_rows = std::mem::take(&mut pass.hidden_rows);
+    out.hidden_columns = std::mem::take(&mut pass.hidden_columns);
+    Ok(out)
 }
 
 /// `sheet`'s cells to read by their place, typed with `settings`, and `facts` (what a whole
@@ -347,6 +477,8 @@ impl<'w> Pass<'w> {
             hidden_rows: std::collections::HashSet::new(),
             shared: HashMap::new(),
             redaction: workbook.redaction().cloned(),
+            external: crate::source::External::of(workbook),
+            arrays: Vec::new(),
             bounds: None,
         })
     }
@@ -382,6 +514,52 @@ impl Pass<'_> {
             }
         }
         true
+    }
+
+    /// A row's cells inside `area` typed and handed to `place`, the others passed over untyped
+    /// (a shared formula's first cell noted for its group); whether to read on: not past the
+    /// area's last row.
+    fn row_within(&mut self, view: RowView<'_>, area: Area, place: &mut dyn FnMut(TypedCell)) -> bool {
+        let row = view.entry.number();
+        let row_hidden = view.entry.hidden();
+        if row_hidden {
+            self.hidden_rows.insert(row);
+        }
+        for node in view.cells() {
+            if node.off_grid() {
+                continue;
+            }
+            let (cell_row, column) = (node.row(view.entry), node.column());
+            if cell_row > area.last.row {
+                return false;
+            }
+            if cell_row < area.first.row || column < area.first.column || column > area.last.column {
+                self.note_shared(cell_row, column, node);
+                continue;
+            }
+            let hidden_row = if cell_row == row {
+                row_hidden
+            } else {
+                self.hidden_rows.contains(&cell_row)
+            };
+            place(self.value(cell_row, column, hidden_row, node));
+        }
+        true
+    }
+
+    /// A cell passed over: when it is a shared formula's first cell, its group noted.
+    fn note_shared(&mut self, row: u32, column: u32, node: CellRef<'_>) {
+        let Some(f) = node.formula().filter(|f| f.kind() == FormulaKind::Shared) else {
+            return;
+        };
+        if let (Some(written), Some(group)) = (f.text().filter(|t| !t.is_empty()), f.group()) {
+            let entry = (
+                self.address(row, column),
+                is_volatile(written),
+                self.external.holds(written),
+            );
+            self.shared.insert(group.to_owned(), entry);
+        }
     }
 
     /// A child of the sheet's root other than `sheetData`: hidden columns, merges, the
@@ -616,6 +794,7 @@ impl Pass<'_> {
             shared_from: None,
             array: None,
             volatile: false,
+            external: false,
             cache: self.cache,
             withheld: None,
         };
@@ -625,14 +804,18 @@ impl Pass<'_> {
                 (Some(written), _) if !written.is_empty() => {
                     formula.text = Some(decode_xstring(written));
                     formula.volatile = is_volatile(written);
+                    formula.external = self.external.holds(written);
                     if let Some(group) = group {
-                        self.shared
-                            .insert(group.to_owned(), (cell.address.clone(), formula.volatile));
+                        self.shared.insert(
+                            group.to_owned(),
+                            (cell.address.clone(), formula.volatile, formula.external),
+                        );
                     }
                 }
                 (_, Some(group)) => {
-                    if let Some((from, volatile)) = self.shared.get(group) {
-                        (formula.shared_from, formula.volatile) = (Some(from.clone()), *volatile);
+                    if let Some((from, volatile, external)) = self.shared.get(group) {
+                        (formula.shared_from, formula.volatile, formula.external) =
+                            (Some(from.clone()), *volatile, *external);
                     }
                 }
                 _ => {}
@@ -645,12 +828,16 @@ impl Pass<'_> {
                 crate::address::column_letters(cell.cell.column).unwrap_or_default() + &cell.cell.row.to_string();
             let written = f.reference().filter(|r| !r.is_empty()).map_or(reference, str::to_owned);
             formula.array = Some(match area_of(&written) {
-                Some(block) => block.reference().unwrap_or(written),
+                Some(block) => {
+                    self.arrays.push(block);
+                    block.reference().unwrap_or(written)
+                }
                 None => written,
             });
         }
         if let Some(written) = text.filter(|t| !t.is_empty()) {
             formula.volatile = is_volatile(written);
+            formula.external = self.external.holds(written);
             formula.text = Some(decode_xstring(written));
         }
         cell.formula = Some(self.withheld(formula));

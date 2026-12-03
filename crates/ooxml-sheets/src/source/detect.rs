@@ -76,7 +76,7 @@ impl Detecting<'_> {
     /// `sheet`'s cells, read by their place (what a whole pass found of the sheet kept for
     /// this version).
     pub(crate) fn cells(&self, sheet: &SheetEntry) -> Result<CellsAt<'_>, SourceError> {
-        let facts = self.cache.sheet(self.workbook, sheet, self.settings)?;
+        let facts = self.cache.facts(self.workbook, sheet, self.settings)?;
         let cells = cells_at(self.workbook, sheet, self.settings, (*facts).clone())?;
         Ok(cells.unwrap_or_else(CellsAt::empty))
     }

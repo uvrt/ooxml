@@ -16,19 +16,16 @@ use crate::book::Book;
 use ooxml_sheets::address::{parse_address, Address};
 use ooxml_sheets::cells::{CellData, ReadSettings};
 use ooxml_sheets::clean::UNMATCHED;
-use ooxml_sheets::source::{read_cached, Counted, SourceError, SourceErrorKind, SourceRows};
+use ooxml_sheets::source::{read_cached, Counted, SourceRows};
 use ooxml_tools::datasets::{Cache, Dataset};
 use ooxml_tools::sources::Cell;
-use ooxml_tools::{Failure, Refusal, ToolError, WayOut};
+use ooxml_tools::{Refusal, ToolError, WayOut};
+use ooxml_tools_sheets::source_error;
 use serde_json::{json, Map, Value};
 use std::sync::Arc;
 
 /// Where a source's internal errors say they came from.
 const WHERE: &str = "session-sheets source";
-/// The way out of a stale saved value.
-pub const RESAVE: &str = "open and save the workbook in Excel, then try again";
-/// The most options a refusal lists, as 0.1 cut them.
-const OPTIONS: usize = 50;
 
 /// The rows `address` names in `book`, read with `settings`, at most `max_cells` values
 /// where given; saved values only where Excel keeps them.
@@ -67,64 +64,8 @@ pub(crate) fn dataset(
         book.sources(),
     )
     .and_then(SourceRows::trusted)
-    .map_err(tool_error)?;
+    .map_err(source_error)?;
     to_dataset(rows)
-}
-
-/// A refused source as 0.1's `tool_error` made it.
-fn tool_error(error: SourceError) -> ToolError {
-    let options = || -> Vec<Value> {
-        error
-            .valid_options
-            .iter()
-            .take(OPTIONS)
-            .map(|o| Value::from(o.as_str()))
-            .collect()
-    };
-    let way_out = || WayOut::options(options()).unwrap_or_else(|| WayOut::one(Value::from("describe")));
-    match &error.kind {
-        SourceErrorKind::NotFound { what } => ToolError::refusal(Refusal::NotFound, error.message.clone(), way_out())
-            .with_detail("what", Value::from(*what)),
-        SourceErrorKind::Region(code) => {
-            let refused = match *code {
-                "ambiguous_name" | "duplicate_key" => Some(Refusal::Ambiguous),
-                "scoped_name" | "position_out_of_range" | "no_header" => Some(Refusal::NotFound),
-                "not_rows" | "no_key_set" | "bad_name" | "headers_required" | "bad_headers" => {
-                    Some(Refusal::InvalidArguments)
-                }
-                "too_many_cells" => None,
-                _ => Some(Refusal::Refused),
-            };
-            let out = match refused {
-                Some(refused) => ToolError::refusal(refused, error.message.clone(), way_out()),
-                None => ToolError::failure(Failure::Limit, error.message.clone()),
-            }
-            .with_detail("code", Value::from(*code));
-            match error.reason {
-                Some(reason) => out.with_detail("reason", Value::from(reason)),
-                None => out,
-            }
-        }
-        SourceErrorKind::Stale { cache, cells, count } => ToolError::refusal(
-            Refusal::Refused,
-            error.message.clone(),
-            WayOut::one(Value::from(RESAVE)),
-        )
-        .with_detail("code", Value::from("stale_saved_values"))
-        .with_detail("cache", Value::from(cache.as_str()))
-        .with_detail("reason", Value::from(stale_reason(*cache)))
-        .with_detail("cells", Value::from(cells.clone()))
-        .with_detail("count", Value::from(*count)),
-        SourceErrorKind::Unreadable => ToolError::internal(error.message.clone(), WHERE),
-    }
-}
-
-/// Why a cache is not trusted, as a refusal's `details` names it.
-fn stale_reason(cache: ooxml_sheets::book::Cache) -> &'static str {
-    match cache {
-        ooxml_sheets::book::Cache::Stale(reason) => reason.as_str(),
-        other => other.as_str(),
-    }
 }
 
 /// A value as 0.1's dataset held it: a number as stored, a date or time its ISO text, an

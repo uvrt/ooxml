@@ -1,11 +1,13 @@
 //! Owns: one tool call on a workbook as its handler runs it ([`SheetsCall`]: the workbook read
-//! at the version the call reads, the name the call gives it).
+//! at the version the call reads, with its regions and what reading it keeps; the settings it
+//! is read with, the host's limits, the name the call gives it).
 //!
 //! Must not: change the workbook but through the session's store.
 
+use crate::book::Book;
 use ooxml_base::Cancel;
-use ooxml_sheets::Workbook;
-use ooxml_tools::{FormatCall, Run, ToolError, ToolResult};
+use ooxml_sheets::cells::ReadSettings;
+use ooxml_tools::{FormatCall, Limits, Run, ToolError, ToolResult};
 use ooxml_tools_sheets::{BookCall, Sheets};
 use serde_json::{Map, Value};
 use std::any::Any;
@@ -13,7 +15,11 @@ use std::any::Any;
 /// One call on a workbook.
 pub struct SheetsCall<'a> {
     /// The workbook at the version the call reads.
-    pub book: &'a Workbook,
+    pub book: &'a Book,
+    /// How its cells are read.
+    pub settings: &'a ReadSettings,
+    /// The host's limits on the reply.
+    pub limits: &'a Limits,
     /// The name the call gives it.
     pub name: &'a str,
     /// The call's cancellation.
@@ -29,7 +35,11 @@ impl FormatCall for SheetsCall<'_> {
             ));
         };
         let call = BookCall {
-            book: self.book,
+            book: self.book.workbook(),
+            regions: self.book.regions(),
+            sources: self.book.sources(),
+            settings: self.settings,
+            limits: self.limits,
             doc: self.name,
             tool,
             arguments,
