@@ -7,9 +7,9 @@
 //! Must not: change the deck, or work out its design (`ooxml_slides::Design`'s).
 
 use crate::call::DeckCall;
-use crate::read::sheet::{address, box_pt, master_frame, placeholders, pt, Frame, Placeholder, Sheet};
+use crate::read::sheet::{address, box_pt, master_frame, placeholders, pt, Frame, Placeholder, Shape, Sheet};
 use ooxml_base::Cancel;
-use ooxml_slides::{Deck, SlidesError, Template};
+use ooxml_slides::{Deck, SlideEntry, SlidesError, Template};
 use ooxml_tools::{Done, ToolError};
 use ooxml_tools_shared::Describe;
 use serde_json::{Map, Value};
@@ -97,7 +97,7 @@ fn layouts(
             .find(|(m, _)| Some(&m.part) == layout.master.as_ref())
             .map(|(_, s)| s.shapes())
             .unwrap_or_default();
-        let found = placeholders(&shapes, &master);
+        let (found, frames) = layout_area(&shapes, &master);
         let key = layout.key.to_string();
         let mut item = Map::new();
         item.insert("id".into(), Value::from(key.clone()));
@@ -116,13 +116,6 @@ fn layouts(
             item.insert("text".into(), Value::Array(text));
         }
         items.push(Value::Object(item));
-        let frames = shapes
-            .iter()
-            .filter_map(|s| {
-                let inherited = s.placeholder.and_then(|_| master_frame(&master, s.placeholder_type()));
-                s.bounds(inherited)
-            })
-            .collect();
         facts.push(LayoutFacts {
             part: layout.part,
             name: layout.name,
@@ -131,6 +124,35 @@ fn layouts(
         });
     }
     Ok((items, facts))
+}
+
+/// What a content area reads of a layout: its placeholders over its `master`'s, and every
+/// shape's frame.
+fn layout_area(shapes: &[Shape<'_>], master: &[Shape<'_>]) -> (Vec<Placeholder>, Vec<Frame>) {
+    let frames = shapes
+        .iter()
+        .filter_map(|s| {
+            let inherited = s.placeholder.and_then(|_| master_frame(master, s.placeholder_type()));
+            s.bounds(inherited)
+        })
+        .collect();
+    (placeholders(shapes, master), frames)
+}
+
+/// The content area of the slide `entry` (0.1's `Slide.content_area`), from its layout.
+///
+/// # Errors
+/// The package's error for a part it cannot read.
+pub(crate) fn slide_content_area(deck: &Deck, entry: &SlideEntry) -> Result<Frame, SlidesError> {
+    let layouts = deck.layouts()?;
+    let Some(layout) = layouts.iter().find(|l| Some(&l.part) == entry.layout.as_ref()) else {
+        return Ok(content_area(deck.size(), &[], &[]));
+    };
+    let sheet = Sheet::of(deck, &layout.part)?;
+    let master = layout.master.as_ref().map(|m| Sheet::of(deck, m)).transpose()?;
+    let master_shapes = master.as_ref().map(Sheet::shapes).unwrap_or_default();
+    let (found, frames) = layout_area(&sheet.shapes(), &master_shapes);
+    Ok(content_area(deck.size(), &found, &frames))
 }
 
 /// A layout placeholder's entry.
