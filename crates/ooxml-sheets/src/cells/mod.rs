@@ -211,7 +211,28 @@ pub struct SheetFacts {
     pub arrays: Vec<Area>,
     /// The `dimension` as written, never trusted.
     pub dimension: Option<String>,
+    /// The hyperlinks, in the file's order.
+    pub hyperlinks: Vec<Hyperlink>,
 }
+
+/// One hyperlink as the sheet writes it (ECMA-376 Part 1, §18.3.1.47 `hyperlink`): the cells
+/// it covers, its relationship (an external target) and its `location` (a place in the
+/// workbook), each `None` when not given. Content, for a result only.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Hyperlink {
+    /// The cells it covers.
+    pub area: Area,
+    /// Its relationship's id.
+    pub rel_id: Option<String>,
+    /// A place in the workbook (`Sheet2!A1`, a defined name).
+    pub location: Option<String>,
+}
+
+/// The relationships namespaces, transitional and strict.
+const NS_R: [&str; 2] = [
+    "http://schemas.openxmlformats.org/officeDocument/2006/relationships",
+    "http://purl.oclc.org/ooxml/officeDocument/relationships",
+];
 
 /// `\$?([A-Za-z]{1,3})\$?([0-9]{1,7})` corner to corner, as 0.1's `_area` reads a `ref`: the
 /// area on the grid, corners in either order; `None` for anything else.
@@ -573,8 +594,8 @@ impl Pass<'_> {
         }
     }
 
-    /// A child of the sheet's root other than `sheetData`: hidden columns, merges, the
-    /// dimension.
+    /// A child of the sheet's root other than `sheetData`: hidden columns, merges,
+    /// hyperlinks, the dimension.
     fn note(&mut self, element: &Element, facts: &mut SheetFacts) {
         match local(element) {
             "cols" => {
@@ -596,6 +617,23 @@ impl Pass<'_> {
                 for merge in element.child_elements().filter(|c| is_main(c, "mergeCell")) {
                     if let Some(area) = merge.attribute(None, "ref").and_then(area_of) {
                         facts.merges.push(area);
+                    }
+                }
+            }
+            "hyperlinks" => {
+                for link in element.child_elements().filter(|c| is_main(c, "hyperlink")) {
+                    if let Some(area) = link.attribute(None, "ref").and_then(area_of) {
+                        let rel_id = NS_R
+                            .iter()
+                            .find_map(|ns| link.attribute(Some(ns), "id").filter(|id| !id.is_empty()));
+                        facts.hyperlinks.push(Hyperlink {
+                            area,
+                            rel_id: rel_id.map(str::to_owned),
+                            location: link
+                                .attribute(None, "location")
+                                .filter(|l| !l.is_empty())
+                                .map(str::to_owned),
+                        });
                     }
                 }
             }

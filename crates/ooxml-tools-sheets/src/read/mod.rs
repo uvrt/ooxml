@@ -19,13 +19,16 @@
 //! that, is read as what it was meant as (a column to read, the row's key), with a note.
 //!
 //! A formula whose text reaches a cell hidden from the model is given without its text
-//! (`formula_withheld`, [`withheld`]).
+//! (`formula_withheld`, [`withheld`]). With `comments` and `hyperlinks`, each cell gives its
+//! comment and link, their texts cut as a value's ([`annotate`]); with `merges`, the merged
+//! areas over the rows given, beside the array blocks.
 //!
 //! Not ported yet, refused as not supported (their own PRs): a dataset (`d:`, with
-//! `xlsx_derive`), comments, hyperlinks, merged areas, validations and Markdown (e2b-3).
+//! `xlsx_derive`), validations and Markdown.
 //!
 //! Must not: change the workbook; give cell content in a summary or an error.
 
+mod annotate;
 mod found;
 mod page;
 mod size;
@@ -34,6 +37,7 @@ mod withheld;
 use crate::args::XlsxRead;
 use crate::call::{refusal, BookCall};
 use crate::refusals::source_error_or;
+use annotate::Annotations;
 use found::Found;
 use ooxml_base::Cancel;
 use ooxml_sheets::address::{parse_address, Address, InvalidAddress, Row, Selection, Span, TableAddress};
@@ -69,13 +73,7 @@ pub(crate) fn xlsx_read(args: &XlsxRead, call: &BookCall<'_>, _: &dyn Cancel) ->
             "sources",
         ));
     }
-    let annotations = [
-        ("comments", args.comments),
-        ("hyperlinks", args.hyperlinks),
-        ("merges", args.merges),
-        ("validations", args.validations),
-        ("markdown", args.markdown),
-    ];
+    let annotations = [("validations", args.validations), ("markdown", args.markdown)];
     if let Some((name, _)) = annotations.iter().find(|(_, on)| *on == Some(true)) {
         return Err(refusal(&format!("xlsx_read with {name}")));
     }
@@ -165,14 +163,10 @@ fn read(
         return Ok(done);
     }
     let page = Page::read(call, args, found, at.0, rows_limit)?;
-    let arguments: Map<String, Value> = call
-        .arguments
-        .iter()
-        .filter(|(_, v)| !v.is_null())
-        .map(|(k, v)| (k.clone(), v.clone()))
-        .collect();
+    let arguments = given(call);
     let mut room = data.clone();
-    room.extend(found.arrays(call, &page.areas)?);
+    let merges = args.merges == Some(true);
+    room.extend(found.extras(call, &page.areas, merges)?);
     room.insert("cut".into(), cut_room(&arguments));
     let budget = big(chars)
         - big(MARGIN)
@@ -180,9 +174,11 @@ fn read(
         - big(summary(&found.label, 1, total, total, true).chars().count());
     let cap = wanted(args.text_chars).or(if page.single { None } else { Some(TEXT_SHOWN) });
     let withheld = found.withheld(call);
+    let annotations = annotations(call, args, found)?;
     let giving = Giving {
         withheld: &withheld,
         formulas: args.formulas == Some(true),
+        annotations: &annotations,
     };
     let next = page.next;
     let areas = page.areas.clone();
@@ -199,7 +195,7 @@ fn read(
         data.insert(UNMATCHED.into(), counted(&filled.unmatched));
         notes.push(unmatched_warning(filled.unmatched.len(), first, None));
     }
-    data.extend(found.arrays(call, &covered(found, &areas, filled.shown.len()))?);
+    data.extend(found.extras(call, &covered(found, &areas, filled.shown.len()), merges)?);
     let shape = (total, width, names_cut);
     let (cut, next_cursor) = cut_of(
         found,
@@ -224,6 +220,26 @@ fn read(
     done.next_cursor = next_cursor;
     done.warnings = notes;
     Ok(done)
+}
+
+/// The call's arguments given (none null): what `cut.text.call` repeats.
+fn given(call: &BookCall<'_>) -> Map<String, Value> {
+    call.arguments
+        .iter()
+        .filter(|(_, v)| !v.is_null())
+        .map(|(k, v)| (k.clone(), v.clone()))
+        .collect()
+}
+
+/// The comments and hyperlinks of the sheets `found` reads, as `args` asks for them.
+fn annotations(call: &BookCall<'_>, args: &XlsxRead, found: &Found<'_>) -> Result<Annotations, ToolError> {
+    Annotations::read(
+        call,
+        &found.sheets(),
+        args.comments == Some(true),
+        args.hyperlinks == Some(true),
+    )
+    .map_err(|e| read_error(call, e))
 }
 
 /// What the page left out (`cut`: rows not given, cells of a split row, whether the page was
