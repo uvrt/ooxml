@@ -47,6 +47,8 @@ pub(super) struct Found<'c> {
     pub(super) rows: Option<Vec<usize>>,
     /// The columns asked for, each one's place in its table (from 0), in their order.
     pub(super) pick: Option<Vec<usize>>,
+    /// What the read says of how it took its arguments (`key` read as something else).
+    pub(super) notes: Vec<String>,
     source: Source<'c>,
 }
 
@@ -113,40 +115,34 @@ impl<'c> Found<'c> {
             columns: None,
             rows: None,
             pick: None,
+            notes: Vec::new(),
             source: Source::Sheet(sheet, sheet.written()),
         })
     }
 
     /// A table's, name's or region's selection, `columns` picked.
     fn table(call: &BookCall<'c>, address: &TableAddress, args: &XlsxRead) -> Result<Found<'c>, ToolError> {
-        if args.key.is_some() {
-            return Err(refusal("xlsx_read with key"));
-        }
-        let selection = address.selection();
-        let (address, wanted) = match &args.columns {
-            Some(columns) => {
-                let mut wanted: Vec<String> = match selection.column() {
-                    Some(Column::Name(name)) => vec![name.clone()],
-                    _ => Vec::new(),
-                };
-                wanted.extend(columns.iter().cloned());
-                let row = selection.row().cloned();
-                let bare = Selection::new(row, None)
-                    .and_then(|s| TableAddress::new(address.base().clone(), s))
-                    .map_err(|e| ToolError::internal(e.0, "tools-sheets read"))?;
-                (bare, Some(wanted))
-            }
-            None => (address.clone(), None),
+        let mut notes = Vec::new();
+        let (address, key, columns) = match &args.key {
+            Some(key) => keyed(call, address, key, args.columns.clone(), &mut notes)?,
+            None => (address.clone(), None, args.columns.clone()),
         };
+        let (address, wanted) = unpicked(&address, columns.as_deref())?;
         let by_key = matches!(address.selection().row(), Some(Row::Key(_) | Row::Keys(_)));
-        let cells =
-            read_table(call.book, call.regions, &address, None, (call.settings, call.sources)).map_err(|e| {
-                if by_key && missed(&e) {
-                    elsewhere(call, &address, e)
-                } else {
-                    read_error(call, e)
-                }
-            })?;
+        let cells = read_table(
+            call.book,
+            call.regions,
+            &address,
+            key.as_deref(),
+            (call.settings, call.sources),
+        )
+        .map_err(|e| {
+            if by_key && missed(&e) {
+                elsewhere(call, &address, e)
+            } else {
+                read_error(call, e)
+            }
+        })?;
         let region: &Region = &cells.region;
         let pick = match wanted {
             Some(names) => Some(picked(call, region, &names)?),
@@ -195,6 +191,7 @@ impl<'c> Found<'c> {
             columns: Some(columns),
             rows,
             pick,
+            notes,
             source: Source::Table(Box::new(cells)),
         })
     }
@@ -450,6 +447,30 @@ fn table_value(
     }
 }
 
+/// `address` without its column where `columns` are asked for (the column then first among
+/// the columns to read): the address read, and the columns to pick.
+fn unpicked(
+    address: &TableAddress,
+    columns: Option<&[String]>,
+) -> Result<(TableAddress, Option<Vec<String>>), ToolError> {
+    let selection = address.selection();
+    Ok(match columns {
+        Some(columns) => {
+            let mut wanted: Vec<String> = match selection.column() {
+                Some(Column::Name(name)) => vec![name.clone()],
+                _ => Vec::new(),
+            };
+            wanted.extend(columns.iter().cloned());
+            let row = selection.row().cloned();
+            let bare = Selection::new(row, None)
+                .and_then(|s| TableAddress::new(address.base().clone(), s))
+                .map_err(|e| ToolError::internal(e.0, "tools-sheets read"))?;
+            (bare, Some(wanted))
+        }
+        None => (address.clone(), None),
+    })
+}
+
 /// The places (from 0) of the columns `names` in `region`, each once, in their order.
 fn picked(call: &BookCall<'_>, region: &Region, names: &[String]) -> Result<Vec<usize>, ToolError> {
     let mut pick: Vec<usize> = Vec::new();
@@ -506,15 +527,10 @@ fn missed(error: &SourceError) -> bool {
 /// gave it: the columns that can be the key and hold it, where there are any, as the options
 /// for `key`; else the library's own refusal.
 fn elsewhere(call: &BookCall<'_>, address: &TableAddress, error: SourceError) -> ToolError {
-    let whole = address.whole();
-    let Ok(table) = read_table(call.book, call.regions, &whole, None, (call.settings, call.sources)) else {
+    let Ok(table) = whole_table(call, address) else {
         return read_error(call, error);
     };
-    let holding: Vec<String> = table
-        .key_columns()
-        .into_iter()
-        .filter(|column| finds(call, address, column))
-        .collect();
+    let holding = holders(call, &table, address);
     if holding.is_empty() {
         return read_error(call, error);
     }
@@ -545,6 +561,115 @@ fn elsewhere(call: &BookCall<'_>, address: &TableAddress, error: SourceError) ->
         .at("key")
         .with_detail("what", Value::from("key")),
     }
+}
+
+/// The table `address` names, whole: every data row read (its key columns found over them).
+fn whole_table<'c>(call: &BookCall<'c>, address: &TableAddress) -> Result<TableCells<'c>, SourceError> {
+    read_table(
+        call.book,
+        call.regions,
+        &address.whole(),
+        None,
+        (call.settings, call.sources),
+    )
+}
+
+/// The columns that can be `address`'s key and hold every key it names (0.1's `_holders`):
+/// the table's key column alone when it has one, else each column that can be its key.
+fn holders(call: &BookCall<'_>, table: &TableCells<'_>, address: &TableAddress) -> Vec<String> {
+    table
+        .key_columns()
+        .into_iter()
+        .filter(|column| finds(call, address, column))
+        .collect()
+}
+
+/// `key` as the column holding the key of `address`'s row (or rows) by key; or, where it
+/// cannot be that, what it was meant as, with a note (never the key: cell content) -- a
+/// column to read (`t:Parts/BX-17` with `key: "Bin"`, or any target with no row by key), or
+/// the row's key itself (`t:Parts` with `key: "BX-17"`), as 0.1's `_keyed` took it. The
+/// address, the key column and the columns to read.
+fn keyed(
+    call: &BookCall<'_>,
+    address: &TableAddress,
+    key: &str,
+    columns: Option<Vec<String>>,
+    notes: &mut Vec<String>,
+) -> Result<Keyed, ToolError> {
+    let table = whole_table(call, address).map_err(|e| read_error(call, e))?;
+    let whole = table.region.whole_text();
+    let named = table
+        .region
+        .column_index(key)
+        .ok()
+        .and_then(|i| table.region.columns.get(i).cloned());
+    let selection = address.selection();
+    let row = selection.row();
+    let by_key = matches!(row, Some(Row::Key(_) | Row::Keys(_)));
+    let Some(named) = named else {
+        let as_row = Selection::new(Some(Row::Key(key.to_owned())), selection.column().cloned())
+            .and_then(|s| TableAddress::new(address.base().clone(), s));
+        if row.is_none() {
+            if let Ok(as_row) = as_row {
+                if let [only] = holders(call, &table, &as_row).as_slice() {
+                    notes.push(format!(
+                        "key read as the key of the row to read: key is the column holding it, and the row goes in target ({whole}/<key>)"
+                    ));
+                    return Ok((as_row, Some(only.clone()), columns));
+                }
+            }
+        }
+        let mut options = table.key_candidates();
+        if options.is_empty() {
+            options.clone_from(&table.region.columns);
+        }
+        options.truncate(50);
+        let way_out = WayOut::names(options).unwrap_or_else(|| describe(call));
+        return Err(ToolError::refusal(
+            Refusal::InvalidArguments,
+            format!(
+                "key is the column of {whole} holding the key in target, one of valid_options; the row goes in target ({whole}/<key>), the columns to read in columns"
+            ),
+            way_out,
+        )
+        .at("key"));
+    };
+    if !by_key {
+        notes.push(format!(
+            "key read as a column to read: key is the column holding the key of a row by key ({whole}/<key>); columns picks columns"
+        ));
+        return Ok((address.clone(), None, also(address, columns, named)));
+    }
+    if finds(call, address, &named) {
+        return Ok((address.clone(), Some(named), columns));
+    }
+    let holding = holders(call, &table, address);
+    let [only] = holding.as_slice() else {
+        // used as given: the lookup says what is wrong
+        return Ok((address.clone(), Some(named), columns));
+    };
+    notes.push(format!(
+        "key read as a column to read: {} does not hold target's key, {} does; key is the column holding it, columns picks columns",
+        repr_str(&named),
+        repr_str(only)
+    ));
+    let columns = also(address, columns, named);
+    Ok((address.clone(), Some(only.clone()), columns))
+}
+
+/// What a read's `key` was taken as: the address read, the key column a row by key is
+/// looked up in, and the columns to read.
+type Keyed = (TableAddress, Option<String>, Option<Vec<String>>);
+
+/// `columns` with `name`: only where columns are picked (by `columns`, or by the address's
+/// own); a whole row has it already.
+fn also(address: &TableAddress, columns: Option<Vec<String>>, name: String) -> Option<Vec<String>> {
+    if columns.is_none() && !matches!(address.selection().column(), Some(Column::Name(_))) {
+        return None;
+    }
+    let mut columns = columns.unwrap_or_default();
+    columns.push(name);
+    Some(columns)
 }
 
 /// Whether every key `address` names is in column `key` (a column where one is twice holds
