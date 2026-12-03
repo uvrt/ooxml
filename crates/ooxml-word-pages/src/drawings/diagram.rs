@@ -427,6 +427,7 @@ impl Reading<'_, '_> {
                 margin_left: props.margin_left,
                 indent: props.indent,
                 tab_stops: props.tabs.clone().unwrap_or_default(),
+                hanging_punct: props.hanging_punct.unwrap_or(true),
             };
             let end_properties = paragraph
                 .end

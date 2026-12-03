@@ -1,0 +1,1 @@
+PowerPoint text: closing punctuation hangs past a line's right edge where the paragraph's hangingPunct is on (its default) and the mark's run is Korean, Chinese or Japanese (lang, else altLang), as PowerPoint measured.

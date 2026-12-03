@@ -14,14 +14,16 @@
 //!   the edge is dropped; the units carried to the next line, and the one past the edge,
 //!   start it whatever their width;
 //! - a unit that alone is too wide for its line is broken by character, with no tolerance
-//!   and no kinsoku.
+//!   and no kinsoku;
+//! - a unit ending in a mark its run lets hang ([`DrawRun::hanging`]) fits where it would
+//!   without that mark: the mark hangs past the edge.
 //!
 //! Must not: know a paragraph's properties or styles (its input is runs with a size, a weight
 //! and faces), or find a face (it reads widths through [`DrawingMeasure`]).
 
 use crate::breaks::Line;
 use crate::fill::{fill_line, LineRules, Placement};
-use crate::script::{is_cjk, kinsoku_allows};
+use crate::script::{is_cjk, kinsoku_allows, HangingMarks};
 
 /// A sliver of tolerance on the available width, as a ratio of it.
 pub const WRAP_TOLERANCE_RATIO: f64 = 1e-6;
@@ -65,6 +67,8 @@ pub struct DrawRun<'a> {
     pub bold: bool,
     /// Its faces.
     pub faces: Faces<'a>,
+    /// The punctuation it lets hang past a line's edge.
+    pub hanging: HangingMarks,
 }
 
 /// A run's text on one line.
@@ -180,6 +184,8 @@ struct Unit {
     dropped: bool,
     /// A tab advancing to a stop (its width found where it is placed).
     tab: bool,
+    /// The width of its last character where that is a mark that may hang past the edge.
+    hang: f64,
 }
 
 /// The running state of one DrawingML line.
@@ -243,6 +249,7 @@ impl DrawingLines<'_> {
                     strict: true,
                     dropped: false,
                     tab: false,
+                    hang: 0.0,
                 }
             })
             .collect();
@@ -300,7 +307,7 @@ impl LineRules for DrawingLines<'_> {
         if unit.dropped {
             return Placement::Fits;
         }
-        let (strict, spaces) = (unit.strict, unit.text.chars().all(is_space));
+        let (strict, spaces, hang) = (unit.strict, unit.text.chars().all(is_space), unit.hang);
         let (width, join) = match self.tabs.filter(|_| unit.tab) {
             Some(tabs) => match tabs.next(s.x, s.first) {
                 Some(stop) => (stop - s.x, 0.0),
@@ -314,7 +321,7 @@ impl LineRules for DrawingLines<'_> {
                 return Placement::OverHere;
             }
             s.split += join + width;
-        } else if !carried && s.x + join + width > s.available + s.available * WRAP_TOLERANCE_RATIO {
+        } else if !carried && s.x + join + width - hang > s.available + s.available * WRAP_TOLERANCE_RATIO {
             if s.last.is_none() {
                 if spaces {
                     if let Some(u) = self.units.get_mut(j) {
@@ -414,10 +421,19 @@ pub fn wrap_lines(
                     strict: false,
                     dropped: false,
                     tab: false,
+                    hang: 0.0,
                 });
             }
             for unit in units(text, breaks, tabs.is_some()) {
+                let hang = unit
+                    .chars()
+                    .last()
+                    .filter(|&ch| run.hanging.hangs(ch))
+                    .map_or(0.0, |ch| {
+                        measure.width(ch.encode_utf8(&mut [0; 4]), run.size, run.bold, run.faces)
+                    });
                 pieces.push(Unit {
+                    hang,
                     width: measure.width(&unit, run.size, run.bold, run.faces),
                     tab: tabs.is_some() && unit == "\t",
                     text: unit,

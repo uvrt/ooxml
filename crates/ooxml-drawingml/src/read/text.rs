@@ -199,6 +199,7 @@ pub fn paragraph_properties(p: Option<a::ParagraphProperties<'_>>) -> Option<Par
         bullet_size_percent: p.bullet_size_percent().and_then(a::Val::num),
         bullet_size_points: p.bullet_size_points().and_then(a::Val::num).map(|v| v / 100.0),
         tabs: (!tabs.is_empty()).then_some(tabs),
+        hanging_punct: p.hanging_punct().map(|v| is_true(Some(v))),
         default_run: run_properties(p.default_run()),
     };
     (properties != ParagraphProperties::default()).then_some(properties)

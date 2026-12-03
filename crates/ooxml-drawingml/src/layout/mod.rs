@@ -120,6 +120,8 @@ pub struct LayoutRules {
     pub word_breaks: WordBreaks,
     /// How far a tab advances in wrapping.
     pub tabs: TabAdvance,
+    /// Whether punctuation may hang past a line's edge (`hangingPunct`, by the run's language).
+    pub hanging_punctuation: bool,
 }
 
 /// A line's advance from the baseline before it, as written: `0` on the first line, else
@@ -1053,6 +1055,7 @@ mod column_tests {
         first_line: FirstLine::Indented,
         word_breaks: WordBreaks::AfterDashes,
         tabs: TabAdvance::Stops,
+        hanging_punctuation: true,
     };
 
     /// `items` one-line paragraphs in `columns` columns `gap` EMU apart, in a box four lines

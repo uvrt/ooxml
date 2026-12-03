@@ -110,6 +110,8 @@ pub struct DrawingRules {
     pub word_breaks: WordBreaks,
     /// How far a tab advances in wrapping.
     pub tabs: TabAdvance,
+    /// Whether punctuation may hang past a line's edge (`hangingPunct`, by the run's language).
+    pub hanging_punctuation: bool,
 }
 
 /// How text in a family no source has a table for (not embedded, not on the host, not in
@@ -137,6 +139,7 @@ impl DrawingRules {
             first_line: self.first_line,
             word_breaks: self.word_breaks,
             tabs: self.tabs,
+            hanging_punctuation: self.hanging_punctuation,
         }
     }
 }
@@ -178,6 +181,9 @@ pub const POWERPOINT: DrawingRules = DrawingRules {
     // Measured (observations/paragraph-indents.json): a tab advances to the next stop, and
     // on a first line in the hang to the margin first.
     tabs: TabAdvance::Stops,
+    // Measured (observations/hanging-punct.json): with `hangingPunct` on (its default), closing
+    // punctuation hangs past the edge by the run's language (Korean, Chinese, Japanese).
+    hanging_punctuation: true,
 };
 
 /// Word, as docx2svg measured it.
@@ -212,4 +218,6 @@ pub const WORD: DrawingRules = DrawingRules {
     first_line: FirstLine::Margin,
     word_breaks: WordBreaks::Nowhere,
     tabs: TabAdvance::Glyph,
+    // Unmeasured for Word's DrawingML text: kept as today (nothing hangs).
+    hanging_punctuation: false,
 };

@@ -142,6 +142,8 @@ pub struct ParagraphProperties {
     pub bullet_size_points: Option<f64>,
     /// `a:tabLst`.
     pub tabs: Option<Vec<TabStop>>,
+    /// `hangingPunct`.
+    pub hanging_punct: Option<bool>,
     /// `a:defRPr`.
     pub default_run: Option<RunProperties>,
 }
