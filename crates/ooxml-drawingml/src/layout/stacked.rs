@@ -13,7 +13,7 @@
 use super::metrics::{default_font_size, faces, size_or};
 use super::Dims;
 use crate::drawable::TextBody;
-use ooxml_text::script::is_cjk;
+use ooxml_text::script::{is_cjk, HangingMarks};
 use ooxml_text::{wrap, DrawRun, DrawingMeasure, Faces};
 
 /// The cell a stacked character takes, as a share of its face's ascender and descender.
@@ -157,6 +157,8 @@ pub fn stack(body: &TextBody, d: Dims, scale: f64, m: &dyn DrawingMeasure) -> St
                 size: size_or(&r.properties, default) * scale,
                 bold: r.properties.bold,
                 faces: faces(&r.properties),
+                // unmeasured for stacked (vertical) text: nothing hangs, as before
+                hanging: HangingMarks::None,
             })
             .collect();
         let mark = paragraph

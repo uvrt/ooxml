@@ -338,6 +338,7 @@ view ParagraphProperties * | `a:pPr`, `a:defPPr`, `a:lvlNpPr`: alignment, level,
   attr level num lvl
   attr margin_left num marL
   attr indent num indent
+  attr hanging_punct str hangingPunct
   child line_spacing Spacing lnSpc
   child space_before Spacing spcBef
   child space_after Spacing spcAft

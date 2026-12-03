@@ -268,6 +268,9 @@ fn run_properties(v: &J) -> RunProperties {
             colour: obj(o, "color").map(colour).unwrap_or_else(|| Colour::opaque("#000000")),
         }),
         highlight: ocolour(v, "highlight"),
+        // 0.1's drawable runs carry no language: nothing hangs, as 0.1 lays them out
+        lang: None,
+        alt_lang: None,
     }
 }
 
@@ -318,6 +321,7 @@ fn paragraph_properties(v: Option<&J>) -> ParagraphProperties {
                 align: s(t, "alignment", "l"),
             })
             .collect(),
+        hanging_punct: true,
     }
 }
 
