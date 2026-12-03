@@ -40,6 +40,10 @@ pub enum SlidesError {
     /// A part could not be read.
     #[error(transparent)]
     Package(#[from] OpcError),
+    /// A part a deck edit adds cannot be written (no slide master to take a theme from, a
+    /// notes page without its notes placeholder).
+    #[error("{0}")]
+    Unwritable(String),
 }
 
 /// What a part of a deck is.

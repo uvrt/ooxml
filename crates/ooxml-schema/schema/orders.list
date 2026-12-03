@@ -182,6 +182,10 @@ local TABLE_CELL = a:tc
 local TABLE_CELL_PROPERTIES = a:tcPr
 local SHAPE = p:sp
 
+# PresentationML (ooxml-slides' new parts: notes, tags).
+local PRESENTATION = p:presentation
+local NON_VISUAL_PROPERTIES = p:nvPr
+
 cause frozen Python, unmeasured: mc:AlternateContent (markup compatibility, ECMA-376 Part 3) is not in wml.xsd
 overlay w:r = w:rPr | w:br w:t w:contentPart w:delText w:instrText w:delInstrText w:noBreakHyphen w:softHyphen w:dayShort w:monthShort w:yearShort w:dayLong w:monthLong w:yearLong w:annotationRef w:footnoteRef w:endnoteRef w:separator w:continuationSeparator w:sym w:pgNum w:cr w:tab w:object w:pict w:fldChar w:ruby w:footnoteReference w:endnoteReference w:commentReference w:drawing w:ptab w:lastRenderedPageBreak mc:AlternateContent
 cause frozen Python, unmeasured: the 5th edition adds m:oMath and m:oMathPara among a table's children; the table leaves them unlisted (placed last)

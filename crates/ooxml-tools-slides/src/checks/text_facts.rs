@@ -16,12 +16,9 @@ use ooxml_slides::{Deck, SlideEntry};
 use ooxml_slides_layout::placeholder;
 use ooxml_slides_layout::resolve::{Element, Kind, ResolvedSlide, TableLook};
 use ooxml_slides_layout::text::ResolvedBody;
-use ooxml_slides_layout::text_chain::{Layer, Source};
+use ooxml_slides_layout::text_chain::{Layer, Source, DEFAULT_SIZE};
 use serde_json::{Map, Value};
 use std::collections::{BTreeMap, HashMap};
-
-/// PowerPoint's size where nothing states one.
-const DEFAULT_SIZE: f64 = 18.0;
 
 /// What holds a piece of small text.
 #[derive(Debug, Clone, PartialEq)]

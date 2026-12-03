@@ -328,4 +328,10 @@ pub mod local {
 
     /// `p:sp`.
     pub const SHAPE: Steps = &[&["nvSpPr"], &["spPr"], &["style"], &["txBody"], &["extLst"]];
+
+    /// `p:presentation`.
+    pub const PRESENTATION: Steps = &[&["sldMasterIdLst"], &["notesMasterIdLst"], &["handoutMasterIdLst"], &["sldIdLst"], &["sldSz"], &["notesSz"], &["smartTags"], &["embeddedFontLst"], &["custShowLst"], &["photoAlbum"], &["custDataLst"], &["kinsoku"], &["defaultTextStyle"], &["modifyVerifier"], &["extLst"]];
+
+    /// `p:nvPr`.
+    pub const NON_VISUAL_PROPERTIES: Steps = &[&["ph"], &["audioCd", "wavAudioFile", "audioFile", "videoFile", "quickTimeFile"], &["custDataLst"], &["extLst"]];
 }

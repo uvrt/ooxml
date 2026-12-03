@@ -1,30 +1,28 @@
 //! Owns: `ppt_format_text` (pptx-agent 0.1's), for a shape's text on a slide, a layout or a
-//! master -- all of it, one paragraph (`/pN`) or one run (`/pN/rM`): its runs' character
+//! master, or a slide's speaker notes (`256/notes`; a frame on a slide without notes makes its
+//! notes page, as 0.1 does) -- all of it, one paragraph (`/pN`) or one run (`/pN/rM`): its runs' character
 //! formatting, the sizes it sets removed (`size: 0`), its paragraphs' alignment, level,
 //! spacing and bullet (a character bullet hung by the amount PowerPoint gives its size), and
 //! its frame (insets, anchor, wrap, autofit, stored font scale), in 0.1's order; written by
 //! `ooxml_drawingml::text_format`. The forms not ported yet are refused as waiting: a table
-//! (its cells, a row, a column), notes, SmartArt nodes, a colour, a hyperlink, and a slide
+//! (its cells, a row, a column), the notes' paragraphs and runs, SmartArt nodes, a colour, a hyperlink, and a slide
 //! whose checks would list a table's or a chart's facts.
 //!
 //! Must not: write DrawingML itself (`text_format` does), check the deck after the edit (the
 //! format's checks) or commit (its editor does).
 
-use super::cells::{cell_step, columns, grid, missing, table_of, with_cells};
-use super::{resolve, resolve_shape_of, waiting_form, Found};
+use super::cells::{cell_step, columns, grid, missing, table_of};
+use super::holder::{cell_text_body, change_bodies, change_holders, hangings, Place, Scope};
+use super::{notes_made, notes_slide, resolve, resolve_shape_of, waiting_form, Found};
 use crate::args::{Align, Anchor, Autofit, Bullet, FormatText, FormatTextItem};
 use crate::call::DeckCall;
 use crate::edit::{DeckEdit, Working};
 use ooxml_base::pyfmt::{g, repr_str};
 use ooxml_drawingml::text_format::{
-    cell_body, clear_list_style_sizes, clear_paragraph_sizes, format_cell_frame, format_frame, format_paragraph,
-    format_run, paragraph_places, run_places, shape_body, AutofitMode, BulletFormat, FrameFormat, ParagraphFormat,
-    RunFormat,
+    clear_list_style_sizes, clear_paragraph_sizes, format_cell_frame, format_frame, format_paragraph, format_run,
+    paragraph_places, run_places, shape_body, AutofitMode, BulletFormat, FrameFormat, ParagraphFormat, RunFormat,
 };
-use ooxml_slides::reshape::{shape_at, with_shape};
-use ooxml_slides::ShapeIndex;
-use ooxml_slides_layout::resolve::{resolve_shape, Kind};
-use ooxml_slides_layout::text::ResolvedBody;
+use ooxml_slides::new_parts::notes::notes_part;
 use ooxml_tools::{Done, Refusal, ToolError, ToolResult, TryCall, WayOut};
 use ooxml_xml::owned::Owned;
 use ooxml_xml::view::{child, local};
@@ -34,32 +32,6 @@ use std::sync::Arc;
 
 /// EMU per point.
 const EMU_PER_POINT: f64 = 12_700.0;
-/// PowerPoint's size where nothing states one, points.
-const DEFAULT_SIZE: f64 = 18.0;
-/// The hanging indent PowerPoint gives a bullet, EMU, by the largest size it is for (0.1's
-/// `BULLET_HANGING`, measured in PowerPoint 16).
-const BULLET_HANGING: [(f64, i64); 8] = [
-    (12.0, 171_450),
-    (18.0, 285_750),
-    (25.0, 342_900),
-    (35.0, 457_200),
-    (44.0, 571_500),
-    (55.0, 685_800),
-    (72.0, 857_250),
-    (f64::INFINITY, 1_143_000),
-];
-
-/// What in a shape's text an item formats.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Scope {
-    /// All of it.
-    Body,
-    /// Paragraph `n`.
-    Paragraph(usize),
-    /// Run `run` of paragraph `paragraph`.
-    Run { paragraph: usize, run: usize },
-}
-
 /// One item as it is written.
 struct Item<'a> {
     field: String,
@@ -67,6 +39,8 @@ struct Item<'a> {
     shape: String,
     /// The table's cells formatted, where the target names a table (empty: the shape's body).
     cells: Vec<(usize, usize)>,
+    /// The slide whose speaker notes are formatted, where the target names them (`256/notes`).
+    notes: Option<u32>,
     scope: Scope,
     given: &'a FormatTextItem,
 }
@@ -87,7 +61,10 @@ pub fn format_text(args: &FormatText, call: &DeckCall<'_>) -> ToolResult<Value> 
         Ok(editor) => editor,
         Err(error) => return ToolResult::failed(error),
     };
-    if let Err(error) = editor.run(&FormatTextEdit { items: &items }) {
+    if let Err(error) = editor.run(&FormatTextEdit {
+        items: &items,
+        language: call.language,
+    }) {
         return ToolResult::failed(error);
     }
     let mut done = Done::new(format!("Formatted {} target(s)", items.len()));
@@ -143,8 +120,12 @@ fn item<'a>(call: &DeckCall<'_>, given: &'a FormatTextItem, index: usize) -> Res
         .at(format!("{field}.target")));
     }
     let (head, steps) = target.split_once('/').map_or((target.as_str(), ""), |(h, s)| (h, s));
+    if steps == "notes" && !head.is_empty() && head.chars().all(|c| c.is_ascii_digit()) {
+        let slide = notes_slide(call.deck, head, &target, &field)?;
+        return notes_item(call, given, index, slide);
+    }
     if steps.split('/').next() == Some("notes") && !head.contains('.') {
-        return Err(waiting("on notes"));
+        return Err(waiting("on notes' paragraphs and runs"));
     }
     let found = resolve_shape_of(call.deck, head, &target, &field)?;
     let shape = found.element(call.deck);
@@ -264,7 +245,47 @@ fn checked<'a>(
         field,
         shape: head.to_owned(),
         cells,
+        notes: None,
         scope,
+        given,
+    })
+}
+
+/// An item formatting the speaker notes of `slide` (all their text), checked as
+/// [`checked`] checks a shape's.
+fn notes_item<'a>(
+    call: &DeckCall<'_>,
+    given: &'a FormatTextItem,
+    index: usize,
+    slide: u32,
+) -> Result<Item<'a>, ToolError> {
+    let field = format!("items[{index}]");
+    if given.color.is_some() {
+        return Err(waiting("with a colour"));
+    }
+    if given.hyperlink.is_some() {
+        return Err(waiting("with a hyperlink"));
+    }
+    if let Some(size) = given.size.filter(|s| *s != 0.0 && *s < 1.0) {
+        let message = format!(
+            "size {} is below 1 pt; give points from 1 to 400, or 0 to remove the size set here so the layout's applies",
+            g(size)
+        );
+        return Err(ToolError::refusal(
+            Refusal::InvalidArguments,
+            message,
+            again(call, index, |item| {
+                item.remove("size");
+            }),
+        )
+        .at(format!("{field}.size")));
+    }
+    Ok(Item {
+        field,
+        shape: slide.to_string(),
+        cells: Vec::new(),
+        notes: Some(slide),
+        scope: Scope::Body,
         given,
     })
 }
@@ -319,13 +340,6 @@ fn line_cells(table: &Element, head: &str, line: &str) -> Result<Vec<(usize, usi
         Some(message) => Err(message),
         None => Ok(cells),
     }
-}
-
-/// The text body of `table`'s cell `(row, column)`, where it has one.
-fn cell_text_body(table: &Element, (row, column): (usize, usize)) -> Option<Arc<Element>> {
-    let tr = table.child_elements().filter(|e| local(e) == "tr").nth(row)?;
-    let tc = tr.child_elements().filter(|e| local(e) == "tc").nth(column)?;
-    child(tc, "txBody").map(|b| Arc::new(b.clone()))
 }
 
 /// The frame's keys, in 0.1's order.
@@ -428,13 +442,38 @@ fn scope(
 /// The edit: each item's formatting written into its shape.
 struct FormatTextEdit<'a> {
     items: &'a [Item<'a>],
+    /// The language new text takes where the deck states none (a notes page made).
+    language: &'a str,
+}
+
+/// The part of the slide `slide`.
+fn slide_part(working: &Working, slide: u32) -> Result<String, ToolError> {
+    working
+        .deck()
+        .slide(slide)
+        .map(|s| s.part.clone())
+        .ok_or_else(|| ToolError::internal(format!("no slide {slide}"), "tools-slides:format_text"))
 }
 
 impl DeckEdit for FormatTextEdit<'_> {
     fn prepare(&self, working: &mut Working) -> Result<Value, ToolError> {
         for item in self.items {
+            if let Some(slide) = item.notes {
+                // notes are made only by what writes the frame (0.1's `_text_body(True)`)
+                let part = match notes_part(working.deck_now()?.package(), &slide_part(working, slide)?) {
+                    Some(part) => part,
+                    None if !frame_format(item.given).is_empty() => notes_made(working, slide, self.language)?,
+                    None => continue,
+                };
+                format_item(working, Place::Notes(&part), item)?;
+                continue;
+            }
             let found = resolve(working.deck(), &item.shape, &item.field)?;
-            format_item(working, &found, item)?;
+            let place = Place::Shape {
+                found: &found,
+                cells: &item.cells,
+            };
+            format_item(working, place, item)?;
         }
         Ok(Value::Null)
     }
@@ -475,7 +514,7 @@ fn paragraph_format(given: &FormatTextItem) -> ParagraphFormat {
 }
 
 /// An item's frame formatting.
-fn frame_format(given: &FormatTextItem) -> FrameFormat {
+pub(crate) fn frame_format(given: &FormatTextItem) -> FrameFormat {
     let emu = |points: f64| (points * EMU_PER_POINT).round_ties_even() as i64;
     FrameFormat {
         insets: given
@@ -497,58 +536,10 @@ fn frame_format(given: &FormatTextItem) -> FrameFormat {
     }
 }
 
-/// Where an item's text is: the shape's own body, or one of its table's cells.
-type Holder = Option<(usize, usize)>;
-
-/// A holder's body as stored and as resolved.
-type HeldBody<'r> = (Holder, Option<Arc<Element>>, Option<&'r ResolvedBody>);
-
-/// `found`'s shape changed, its id stamped first: `change` given each body the item holds
-/// (the shape's own where `cells` is empty, else each cell's, made where `create` holds).
-fn change_bodies(
-    working: &mut Working,
-    found: &Found,
-    cells: &[(usize, usize)],
-    create: bool,
-    mut change: impl FnMut(&mut Owned, Holder),
-) -> Result<(), ToolError> {
-    change_holders(working, found, cells, |holder, cell| {
-        let body = match cell {
-            None => shape_body(holder, create),
-            Some(_) => cell_body(holder, create),
-        };
-        body.map(|body| change(body, cell)).is_some()
-    })
-}
-
-/// `found`'s shape changed, its id stamped first: `change` given the shape (where `cells` is
-/// empty) or each of its table's cells (`a:tc`), saying whether it changed it.
-fn change_holders(
-    working: &mut Working,
-    found: &Found,
-    cells: &[(usize, usize)],
-    mut change: impl FnMut(&mut Owned, Holder) -> bool,
-) -> Result<(), ToolError> {
-    working.mutating(&found.part, &found.local)?;
-    let tree = working.tree(&found.part)?;
-    let root = with_shape(tree.root(), &found.local, |shape| {
-        if cells.is_empty() {
-            let mut owned = Owned::open(shape);
-            change(&mut owned, None).then(|| owned.close())
-        } else {
-            with_cells(shape, cells, |tc, cell| change(tc, Some(cell)))
-        }
-    });
-    if let Some(root) = root {
-        working.put(&found.part, tree.with_root(Arc::new(root)));
-    }
-    Ok(())
-}
-
-/// One item's formatting on its shape or cells, in 0.1's order (`_format`): the runs, the
-/// sizes removed, the paragraphs (a character bullet last, hung by the size and indent its
-/// paragraph then has), the frame.
-fn format_item(working: &mut Working, found: &Found, item: &Item<'_>) -> Result<(), ToolError> {
+/// One item's formatting on its shape, cells or notes, in 0.1's order (`_format`): the runs,
+/// the sizes removed, the paragraphs (a character bullet last, hung by the size and indent
+/// its paragraph then has), the frame.
+fn format_item(working: &mut Working, place: Place<'_>, item: &Item<'_>) -> Result<(), ToolError> {
     let given = item.given;
     let runs = run_format(given);
     let clear = given.size == Some(0.0);
@@ -560,39 +551,55 @@ fn format_item(working: &mut Working, found: &Found, item: &Item<'_>) -> Result<
     let paragraph_keys = paragraphs != ParagraphFormat::default();
     let scope = item.scope;
     if !runs.is_empty() || clear || paragraph_keys {
-        change_bodies(working, found, &item.cells, false, |body, _| {
+        change_bodies(working, place, false, |body, _| {
             text_pass(body, scope, &runs, clear, &paragraphs);
         })?;
     }
     if char_bullet && !matches!(scope, Scope::Run { .. }) {
-        let hangings = hangings(working, found, &item.cells, scope)?;
-        change_bodies(working, found, &item.cells, false, |body, cell| {
-            for (at, hanging) in hangings.iter().filter(|(c, _, _)| *c == cell).map(|(_, a, h)| (*a, *h)) {
-                if let Some(paragraph) = body.at(at) {
-                    let bullet = ParagraphFormat {
-                        bullet: Some(BulletFormat::Char { hanging }),
-                        ..ParagraphFormat::default()
-                    };
-                    format_paragraph(paragraph, &bullet);
+        char_bullets(working, place, scope)?;
+    }
+    frame_pass(working, place, &frame_format(given))
+}
+
+/// A character bullet on each paragraph of `scope` in `place`, hung as PowerPoint hangs it
+/// (0.1's `set_bullet()`).
+///
+/// # Errors
+/// As [`Working::tree`].
+pub(crate) fn char_bullets(working: &mut Working, place: Place<'_>, scope: Scope) -> Result<(), ToolError> {
+    let hangings = hangings(working, place, scope)?;
+    change_bodies(working, place, false, |body, cell| {
+        for (at, hanging) in hangings.iter().filter(|(c, _, _)| *c == cell).map(|(_, a, h)| (*a, *h)) {
+            if let Some(paragraph) = body.at(at) {
+                let bullet = ParagraphFormat {
+                    bullet: Some(BulletFormat::Char { hanging }),
+                    ..ParagraphFormat::default()
+                };
+                format_paragraph(paragraph, &bullet);
+            }
+        }
+    })
+}
+
+/// `frame` written on `place`: a shape's or the notes' body properties, a cell's `tcPr`.
+///
+/// # Errors
+/// As [`Working::tree`].
+pub(crate) fn frame_pass(working: &mut Working, place: Place<'_>, frame: &FrameFormat) -> Result<(), ToolError> {
+    if frame.is_empty() {
+        return Ok(());
+    }
+    change_holders(working, place, |holder, cell| {
+        match cell {
+            None => {
+                if let Some(body) = shape_body(holder, true) {
+                    format_frame(body, frame);
                 }
             }
-        })?;
-    }
-    let frame = frame_format(given);
-    if !frame.is_empty() {
-        change_holders(working, found, &item.cells, |holder, cell| {
-            match cell {
-                None => {
-                    if let Some(body) = shape_body(holder, true) {
-                        format_frame(body, &frame);
-                    }
-                }
-                Some(_) => format_cell_frame(holder, &frame),
-            }
-            true
-        })?;
-    }
-    Ok(())
+            Some(_) => format_cell_frame(holder, frame),
+        }
+        true
+    })
 }
 
 /// The runs, the sizes removed and the paragraphs (all but a character bullet) of `scope`.
@@ -635,107 +642,6 @@ fn text_pass(body: &mut Owned, scope: Scope, runs: &RunFormat, clear: bool, para
         // the shape's own list style's sizes go too (0.1's `TextFrame.clear_size`)
         clear_list_style_sizes(body);
     }
-}
-
-/// Each paragraph of `scope` in each body the item holds (its holder and its place in the
-/// body) with the hanging indent its character bullet takes: PowerPoint's for its size, where
-/// it does not hang already (0.1's `set_bullet(hanging=True)`: the effective indent negative
-/// keeps the indents).
-fn hangings(
-    working: &Working,
-    found: &Found,
-    cells: &[(usize, usize)],
-    scope: Scope,
-) -> Result<Vec<(Holder, usize, Option<i64>)>, ToolError> {
-    let deck = working.deck_now()?;
-    let tree = deck
-        .package()
-        .tree(&found.part)
-        .ok()
-        .flatten()
-        .ok_or_else(|| ToolError::internal(format!("no part {}", found.part), "tools-slides:format_text"))?;
-    let index = ShapeIndex::of_part(tree.root());
-    let Some(path) = index.find(&found.local).map(|i| i.path.clone()) else {
-        return Ok(Vec::new());
-    };
-    let Some(shape) = shape_at(tree.root(), &path) else {
-        return Ok(Vec::new());
-    };
-    let resolved = resolve_shape(&deck, &found.part, &path)
-        .map_err(|e| ToolError::internal(e.to_string(), "tools-slides:format_text"))?;
-    // each holder: its body as stored and as resolved
-    let holders: Vec<HeldBody<'_>> = if cells.is_empty() {
-        let body = resolved.as_ref().and_then(|e| match &e.kind {
-            Kind::Shape(look) => look.text.as_ref(),
-            _ => None,
-        });
-        vec![(None, child(shape, "txBody").map(|b| Arc::new(b.clone())), body)]
-    } else {
-        let table = table_of(shape);
-        let look = resolved.as_ref().and_then(|e| match &e.kind {
-            Kind::Table(look) => Some(&**look),
-            _ => None,
-        });
-        cells
-            .iter()
-            .map(|&(r, c)| {
-                let stored = table.and_then(|t| cell_text_body(t, (r, c)));
-                let body = look
-                    .and_then(|l| l.rows.get(r))
-                    .and_then(|row| row.cells.get(c))
-                    .and_then(|cell| cell.text.as_ref());
-                (Some((r, c)), stored, body)
-            })
-            .collect()
-    };
-    let mut out = Vec::new();
-    for (holder, stored, body) in holders {
-        let places: Vec<usize> = stored
-            .map(|b| {
-                b.children()
-                    .iter()
-                    .enumerate()
-                    .filter(|(_, n)| n.as_element().is_some_and(|e| local(e) == "p"))
-                    .map(|(i, _)| i)
-                    .collect()
-            })
-            .unwrap_or_default();
-        let chosen: Vec<usize> = match scope {
-            Scope::Paragraph(p) | Scope::Run { paragraph: p, .. } => vec![p],
-            Scope::Body => (0..places.len()).collect(),
-        };
-        for p in chosen {
-            let Some(at) = places.get(p) else {
-                continue;
-            };
-            let paragraph = body.and_then(|b| b.paragraphs.get(p));
-            let indent = paragraph.and_then(|p| p.properties.indent).unwrap_or(0.0);
-            let hanging = (indent >= 0.0).then(|| {
-                let scale = body.map_or(1.0, |b| b.properties.font_scale);
-                let stated = paragraph.and_then(|p| {
-                    let first = p.runs.iter().find(|r| !r.text.is_empty());
-                    match (first, &p.end) {
-                        (Some(run), _) => run.properties.font_size,
-                        (None, Some(end)) => end.font_size,
-                        (None, None) => p.runs.first().and_then(|r| r.properties.font_size),
-                    }
-                });
-                let size = ooxml_base::pyfmt::round2(stated.unwrap_or(DEFAULT_SIZE) * scale);
-                bullet_hanging(size)
-            });
-            out.push((holder, *at, hanging));
-        }
-    }
-    Ok(out)
-}
-
-/// The hanging indent, EMU, PowerPoint gives a bullet at `size` points (0.1's
-/// `bullet_hanging`).
-fn bullet_hanging(size: f64) -> i64 {
-    BULLET_HANGING
-        .iter()
-        .find(|(limit, _)| size <= *limit)
-        .map_or(1_143_000, |(_, amount)| *amount)
 }
 
 #[cfg(test)]
