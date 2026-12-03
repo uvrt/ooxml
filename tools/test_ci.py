@@ -78,6 +78,21 @@ class PlanTest(unittest.TestCase):
         # Main still runs it against every sibling it installs.
         self.assertIn("xlsx-agent", _plan("push")["packages"])
 
+    def test_a_facades_crates_select_its_suite_on_a_pull_request(self) -> None:
+        """The crates behind pptx-agent's and xlsx-agent's tools select their suites (#546 ran
+        none); their own tests do not, and neither selects the other facade."""
+        for name, crates in ci.FACADE_CRATES.items():
+            other = next(n for n in ci.FACADE_CRATES if n != name)
+            for crate in crates:
+                self.assertTrue((ci.ROOT / "crates" / crate / "Cargo.toml").is_file(), crate)
+                path = f"crates/{crate}/src/lib.rs"
+                self.assertIn(name, ci.affected([path]), path)
+                self.assertNotIn(other, ci.affected([path]), path)
+                self.assertIn(name, _plan("pull_request", [path])["packages"], path)
+                self.assertNotIn(name, ci.affected([f"crates/{crate}/tests/x.rs"]), crate)
+        self.assertIn("pptx-agent", ci.affected(["crates/ooxml-tools-slides/src/text.rs"]))
+        self.assertIn("xlsx-agent", ci.affected(["crates/ooxml-session-sheets/src/format.rs"]))
+
     def test_notes_build_only(self) -> None:
         out = _plan("pull_request", ["python/docx-agent/CHANGELOG.md", "python/ooxml-common/ROADMAP.md"])
         self.assertEqual(out["packages"], [])
