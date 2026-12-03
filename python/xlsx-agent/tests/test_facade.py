@@ -147,27 +147,19 @@ def test_the_configuration_is_checked_for_its_form_by_the_host():
         assert refused.value.valid_options == ["cells"]
 
 
-def test_a_workbook_with_declared_tables_opens_and_a_policy_or_redaction_waits():
+def test_a_workbook_with_declared_tables_a_redaction_or_a_policy_opens():
     path = _workbook()
-    # (declared tables are declared at open, e2a-1a, their columns cleaned, e2a-1b)
+    # (declared tables are declared at open, e2a-1a, their columns cleaned, e2a-1b; terms
+    # redacted, e2a-2)
     for tables in ([{"name": "stock", "sheets": "Stock"}],
                    [{"name": "stock", "sheets": "Stock",
-                     "fields": [{"column": "A", "clean": {"collapse_space": True}}]}]):
+                     "fields": [{"column": "A", "clean": {"collapse_space": True}}]}],
+                   [{"redact": ["Acme Corp"]}, {"name": "stock", "sheets": "Stock"}]):
         with Toolbox(TOOLS, formats=[format(tables=tables)], groups=GROUPS, workers=0) as box:
             session = box.session()
             blob = session.add_blob(path.read_bytes(), path.name)
             assert box.dispatch(session, "open_document", {"blob": blob}).ok
-    waiting = {
-        "open_document of a workbook with redacted terms": [{"redact": ["Acme Corp"]}],
-    }
-    for named, tables in waiting.items():
-        with Toolbox(TOOLS, formats=[format(tables=tables)], groups=GROUPS, workers=0) as box:
-            session = box.session()
-            blob = session.add_blob(path.read_bytes(), path.name)
-            result = box.dispatch(session, "open_document", {"blob": blob})
-            assert result.error.details["not_supported"] == named, result.error
-            declare(session, [])        # the session declares none in place of the format's
-            assert box.dispatch(session, "open_document", {"blob": blob}).ok
+    # (a write policy is checked against the workbook as it opens, e2a-2)
     with Toolbox(TOOLS, formats=[FORMAT], groups=GROUPS, workers=0) as box:
         session = box.session()
         policy(session, {"cells": ["Stock!B2:B9"]})
@@ -175,8 +167,15 @@ def test_a_workbook_with_declared_tables_opens_and_a_policy_or_redaction_waits()
             policy(session, {"cells": []})
         narrow(session, {"cells": ["Stock!B2"]})
         blob = session.add_blob(path.read_bytes(), path.name)
+        assert box.dispatch(session, "open_document", {"blob": blob}).ok
+    with Toolbox(TOOLS, formats=[FORMAT], groups=GROUPS, workers=0) as box:
+        session = box.session()
+        policy(session, {"cells": ["Nowhere!A1"]})
+        blob = session.add_blob(path.read_bytes(), path.name)
         result = box.dispatch(session, "open_document", {"blob": blob})
-        assert result.error.details["not_supported"] == "open_document of a workbook with a write policy"
+        assert result.error.code == "refused", result.error
+        assert result.error.details == {"code": "bad_policy", "path": "cells[0]"}
+        assert result.error.message == "write policy cells[0]: names no sheet of the workbook"
 
 
 @pytest.mark.parametrize("name,arguments", [
@@ -200,13 +199,13 @@ def test_a_file_the_format_refuses_names_the_toolboxs_kinds_only(toolbox):
     assert result.error.valid_options == ["xlsx"]
 
 
-def test_an_open_by_the_application_refused_not_supported_is_the_tools_refusal():
+def test_an_open_by_the_application_refused_is_the_tools_refusal():
     from ooxml_edit.tools import ToolError
 
     path = _workbook()
-    with Toolbox(TOOLS, formats=[format(tables=[{"redact": ["Acme Corp"]}])], groups=GROUPS,
-                 workers=0) as box:
+    with Toolbox(TOOLS, formats=[format(tables=[{"name": "list", "sheets": "Nowhere"}])],
+                 groups=GROUPS, workers=0) as box:
         session = box.session()
         with pytest.raises(ToolError) as refused:
             session.open(path.read_bytes(), path.name)
-        assert refused.value.details["not_supported"] == "open_document of a workbook with redacted terms"
+        assert refused.value.details["code"] == "unknown_sheet"
