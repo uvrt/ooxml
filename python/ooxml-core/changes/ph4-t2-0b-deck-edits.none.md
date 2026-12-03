@@ -1,0 +1,1 @@
+Decks gain the edit path: a tool's edit is committed through the deck's store (one step, or one op of a host's batch's transaction), the shape it mutates stamped with its id on its first mutation, the ids it draws kept by the seen-id ledger through undo; no deck tool edits yet, so no reply or saved deck changes (ppt_set_text and the post-edit checks come next).

@@ -1,12 +1,12 @@
 //! Owns: one tool call on a deck as its handler runs it ([`SlidesCall`]: the deck read at the
-//! version the call reads, the name the call gives it).
+//! version the call reads, the name the call gives it, the editor its edits run through).
 //!
 //! Must not: change the deck but through the session's store.
 
 use ooxml_base::Cancel;
 use ooxml_slides::Deck;
 use ooxml_tools::{FormatCall, Run, ToolError, ToolResult};
-use ooxml_tools_slides::{DeckCall, Slides};
+use ooxml_tools_slides::{DeckCall, DeckEditor, Slides};
 use serde_json::{Map, Value};
 use std::any::Any;
 
@@ -16,6 +16,8 @@ pub struct SlidesCall<'a> {
     pub deck: &'a Deck,
     /// The name the call gives it.
     pub name: &'a str,
+    /// What its edits run through (the deck's store, or the host's batch's transaction).
+    pub editor: &'a dyn DeckEditor,
     /// The call's cancellation.
     pub cancel: &'a dyn Cancel,
     /// The problems the deck opened with.
@@ -45,6 +47,7 @@ impl FormatCall for SlidesCall<'_> {
             language: self.language,
             limits: self.limits,
             date: self.date,
+            editor: Some(self.editor),
         };
         match run {
             Run::Read(read) => match read(&call, self.cancel) {
