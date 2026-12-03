@@ -224,7 +224,9 @@ fn packed() -> &'static HashMap<String, Packed> {
 }
 
 fn script_face(family: &str) -> Option<&'static ScriptFace> {
-    let packed = packed().get(&family_key(family))?;
+    let packed = packed()
+        .get(&family_key(family))
+        .or_else(|| packed().get(&family_key(crate::office::english_family(family)?)))?;
     packed
         .face
         .get_or_init(|| crate::pack::rows(packed.blob).map(|rows| parse(&rows)))
