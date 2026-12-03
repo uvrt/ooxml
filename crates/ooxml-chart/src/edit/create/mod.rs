@@ -189,6 +189,14 @@ pub const WORD_LOOK: ChartLook = ChartLook {
     framed: true,
 };
 
+/// PowerPoint's new chart (`POWERPOINT_LOOK`, ooxml-edit's, measured on PowerPoint's new
+/// chart): an 18.62 pt title, 11.97 pt labels, an area neither filled nor outlined.
+pub const POWERPOINT_LOOK: ChartLook = ChartLook {
+    title: 1862,
+    labels: 1197,
+    framed: false,
+};
+
 /// A new chart.
 #[derive(Debug, Clone, PartialEq)]
 pub struct NewChart {

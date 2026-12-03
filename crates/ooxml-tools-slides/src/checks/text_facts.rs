@@ -4,15 +4,17 @@
 //! comes from in words (`describe`), and placeholders whose slide sets a size other than the
 //! one their layout or master gives, with the `ppt_format_text` item that removes it.
 //!
-//! Shapes' text only: a table's cells and a chart's text are listed once those slides are
-//! served (their checks wait).
+//! A table is one `small_text` entry (its cells below the table minimum, the smallest size
+//! and where it comes from), as 0.1's `small_text_json` groups it.
 //!
 //! Must not: resolve a size (the resolver's `ResolvedParagraph`/`RunSources`).
 
+use super::charts::{chart_text_below, PieceSize};
+use crate::minimum::TextMinimums;
 use ooxml_base::pyfmt::{g, repr_str, round2};
 use ooxml_slides::{Deck, SlideEntry};
 use ooxml_slides_layout::placeholder;
-use ooxml_slides_layout::resolve::{Kind, ResolvedSlide};
+use ooxml_slides_layout::resolve::{Element, Kind, ResolvedSlide, TableLook};
 use ooxml_slides_layout::text::ResolvedBody;
 use ooxml_slides_layout::text_chain::{Layer, Source};
 use serde_json::{Map, Value};
@@ -21,22 +23,101 @@ use std::collections::{BTreeMap, HashMap};
 /// PowerPoint's size where nothing states one.
 const DEFAULT_SIZE: f64 = 18.0;
 
-/// One run's text drawn below the minimum (0.1's `SmallText` of a shape).
+/// What holds a piece of small text.
 #[derive(Debug, Clone, PartialEq)]
-pub(super) struct SmallText {
-    pub shape: String,
-    pub size: f64,
-    pub source: String,
+pub(super) enum Holder {
+    /// A shape (its address is the text's).
+    Shape,
+    /// A table's cell: the table's address.
+    Table(String),
+    /// A chart's text: its part (`charts::PARTS`).
+    Chart(&'static str),
 }
 
-impl SmallText {
-    pub fn to_json(&self) -> Value {
-        let mut out = Map::new();
-        out.insert("shape".into(), Value::from(self.shape.as_str()));
-        out.insert("size".into(), Value::from(self.size));
-        out.insert("from".into(), Value::from(self.source.as_str()));
-        Value::Object(out)
+/// One run's text drawn below the minimum (0.1's `SmallText`): `address` the shape's, the
+/// cell's or the chart's.
+#[derive(Debug, Clone, PartialEq)]
+pub(super) struct SmallText {
+    pub address: String,
+    pub size: f64,
+    pub source: String,
+    pub holder: Holder,
+}
+
+/// `small_text` as the checks list it (0.1's `small_text_json`): a shape's text one entry per
+/// size and source; a table one entry -- how many of its cells are below its minimum, the
+/// smallest size and where it comes from; a chart one entry -- each part's smallest size.
+pub(super) fn small_text_json(found: &[SmallText], minimums: &TextMinimums) -> Vec<Value> {
+    let minimum = |kind: &str| minimums.get(kind).copied().map_or(Value::Null, Value::from);
+    // (entry, its table's cells) in the order found
+    let mut out: Vec<(Map<String, Value>, Vec<&str>)> = Vec::new();
+    for item in found {
+        if let Holder::Chart(part) = item.holder {
+            let at = out
+                .iter()
+                .position(|(e, _)| e.get("chart").and_then(Value::as_str) == Some(item.address.as_str()));
+            let at = at.unwrap_or_else(|| {
+                let mut entry = Map::new();
+                entry.insert("chart".into(), Value::from(item.address.as_str()));
+                entry.insert("min".into(), minimum("chart"));
+                entry.insert("parts".into(), Value::Array(Vec::new()));
+                out.push((entry, Vec::new()));
+                out.len() - 1
+            });
+            if let Some(Value::Array(parts)) = out.get_mut(at).and_then(|(e, _)| e.get_mut("parts")) {
+                if !parts
+                    .iter()
+                    .any(|p| p.get("part").and_then(Value::as_str) == Some(part))
+                {
+                    let mut entry = Map::new();
+                    entry.insert("part".into(), Value::from(part));
+                    entry.insert("size".into(), Value::from(item.size));
+                    entry.insert("from".into(), Value::from(item.source.as_str()));
+                    parts.push(Value::Object(entry));
+                }
+            }
+            continue;
+        }
+        let Holder::Table(table) = &item.holder else {
+            let mut entry = Map::new();
+            entry.insert("shape".into(), Value::from(item.address.as_str()));
+            entry.insert("size".into(), Value::from(item.size));
+            entry.insert("from".into(), Value::from(item.source.as_str()));
+            out.push((entry, Vec::new()));
+            continue;
+        };
+        let at = out
+            .iter()
+            .position(|(e, _)| e.get("table").and_then(Value::as_str) == Some(table.as_str()));
+        let Some(at) = at else {
+            let mut entry = Map::new();
+            entry.insert("table".into(), Value::from(table.as_str()));
+            entry.insert("cells".into(), Value::Null);
+            entry.insert("size".into(), Value::from(item.size));
+            entry.insert("min".into(), minimum("table"));
+            entry.insert("from".into(), Value::from(item.source.as_str()));
+            out.push((entry, vec![item.address.as_str()]));
+            continue;
+        };
+        let Some((entry, cells)) = out.get_mut(at) else {
+            continue;
+        };
+        if !cells.contains(&item.address.as_str()) {
+            cells.push(&item.address);
+        }
+        if entry.get("size").and_then(Value::as_f64).is_some_and(|s| item.size < s) {
+            entry.insert("size".into(), Value::from(item.size));
+            entry.insert("from".into(), Value::from(item.source.as_str()));
+        }
     }
+    out.into_iter()
+        .map(|(mut entry, cells)| {
+            if entry.contains_key("table") {
+                entry.insert("cells".into(), Value::from(cells.len()));
+            }
+            Value::Object(entry)
+        })
+        .collect()
 }
 
 /// One level of a placeholder whose slide sets other sizes than its layout gives (0.1's
@@ -126,35 +207,116 @@ fn drawn_size(stated: Option<f64>, scale: f64) -> f64 {
     round2(stated.unwrap_or(DEFAULT_SIZE) * scale)
 }
 
+/// The slide's own elements, groups looked into (0.1's `_flatten`), a group before its
+/// members.
+fn flattened(slide: &ResolvedSlide) -> Vec<&Element> {
+    fn walk<'s>(elements: &'s [Element], out: &mut Vec<&'s Element>) {
+        for element in elements {
+            out.push(element);
+            if let Kind::Group { children, .. } = &element.kind {
+                walk(children, out);
+            }
+        }
+    }
+    let mut out = Vec::new();
+    walk(&slide.elements, &mut out);
+    out.retain(|e| e.layer == ooxml_slides_layout::resolve::Layer::Slide);
+    out
+}
+
 /// The slide's shapes' text: each shape's address (by path), its chain, whether it is a
 /// placeholder, and its body.
 fn bodies<'s>(
     slide: &'s ResolvedSlide,
     ids: &'s HashMap<Vec<usize>, String>,
 ) -> impl Iterator<Item = (&'s str, placeholder::Chain, bool, &'s ResolvedBody)> {
-    slide
-        .elements
-        .iter()
-        .filter(|e| e.layer == ooxml_slides_layout::resolve::Layer::Slide)
-        .filter_map(move |e| {
-            let Kind::Shape(look) = &e.kind else {
-                return None;
-            };
-            let id = ids.get(&e.path)?;
-            Some((id.as_str(), e.chain, e.placeholder.is_some(), look.text.as_ref()?))
-        })
+    flattened(slide).into_iter().filter_map(move |e| {
+        let Kind::Shape(look) = &e.kind else {
+            return None;
+        };
+        let id = ids.get(&e.path)?;
+        Some((id.as_str(), e.chain, e.placeholder.is_some(), look.text.as_ref()?))
+    })
 }
 
-/// The slide's shapes' text drawn below `minimum` points: one entry per shape, size and
-/// source, smallest first within a shape (0.1's `effective.text_below`).
+/// A table's cells' text, a position a merge covers left out: each cell's address
+/// (`<table>/cell1,2`) and its body.
+fn cells<'s>(id: &str, look: &'s TableLook) -> Vec<(String, &'s ResolvedBody)> {
+    let mut out = Vec::new();
+    for (r, row) in look.rows.iter().enumerate() {
+        for (c, cell) in row.cells.iter().enumerate() {
+            if cell.h_merge || cell.v_merge {
+                continue;
+            }
+            if let Some(body) = &cell.text {
+                out.push((format!("{id}/cell{r},{c}"), body));
+            }
+        }
+    }
+    out
+}
+
+/// The slide's text drawn below its kind's minimum points (`body` a shape's, `table` a
+/// table cell's, `chart` a chart's, `charts` the slide's by index path with their text): one
+/// entry per shape or cell, size and source, smallest first within it; a chart's per part
+/// (0.1's `Slide.text_below`), in the slide's order.
 pub(super) fn text_below(
     slide: &ResolvedSlide,
     ids: &HashMap<Vec<usize>, String>,
     names: &Names<'_>,
-    minimum: f64,
+    minimums: &TextMinimums,
+    charts: &[(Vec<usize>, String, Vec<PieceSize>)],
 ) -> Vec<SmallText> {
     let mut out = Vec::new();
-    for (id, chain, _, body) in bodies(slide, ids) {
+    let mut texts: Vec<Text<'_>> = Vec::new();
+    for element in flattened(slide) {
+        let Some(id) = ids.get(&element.path) else {
+            continue;
+        };
+        match &element.kind {
+            Kind::Shape(look) => {
+                if let (Some(minimum), Some(body)) = (minimums.get("body"), look.text.as_ref()) {
+                    texts.push((None, id.clone(), element.chain, body, *minimum));
+                }
+            }
+            Kind::Table(look) => {
+                if let Some(minimum) = minimums.get("table") {
+                    texts.extend(
+                        cells(id, look).into_iter().map(|(cell, body)| {
+                            (Some(id.as_str()), cell, placeholder::Chain::default(), body, *minimum)
+                        }),
+                    );
+                }
+            }
+            _ => {
+                let chart = charts.iter().find(|(path, _, _)| *path == element.path);
+                if let (Some(minimum), Some((_, address, pieces))) = (minimums.get("chart"), chart) {
+                    flush(&mut texts, &mut out, names);
+                    out.extend(
+                        chart_text_below(pieces.clone(), *minimum)
+                            .into_iter()
+                            .map(|p| SmallText {
+                                address: address.clone(),
+                                size: p.size,
+                                source: p.source,
+                                holder: Holder::Chart(p.part),
+                            }),
+                    );
+                }
+            }
+        }
+    }
+    flush(&mut texts, &mut out, names);
+    out
+}
+
+/// A text to measure: its table (a cell's), its address, its placeholder chain, its body and
+/// its kind's minimum.
+type Text<'s> = (Option<&'s str>, String, placeholder::Chain, &'s ResolvedBody, f64);
+
+/// The texts gathered so far, measured into `out` (in their order) and taken out.
+fn flush(texts: &mut Vec<Text<'_>>, out: &mut Vec<SmallText>, names: &Names<'_>) {
+    for (table, id, chain, body, minimum) in texts.drain(..) {
         let scale = body.properties.font_scale;
         let mut found: Vec<SmallText> = Vec::new();
         for paragraph in &body.paragraphs {
@@ -175,9 +337,10 @@ pub(super) fn text_below(
                 }
                 if !found.iter().any(|f| f.size == size && f.source == source) {
                     found.push(SmallText {
-                        shape: id.to_owned(),
+                        address: id.clone(),
                         size,
                         source,
+                        holder: table.map_or(Holder::Shape, |t| Holder::Table(t.to_owned())),
                     });
                 }
             }
@@ -185,7 +348,6 @@ pub(super) fn text_below(
         found.sort_by(|a, b| a.size.total_cmp(&b.size));
         out.extend(found);
     }
-    out
 }
 
 /// The slide's placeholders whose text states a size other than the one their layout or

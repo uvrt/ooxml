@@ -1,0 +1,307 @@
+{
+ "small_text": [
+  {
+   "chart": "256.100",
+   "min": 30.0,
+   "parts": [
+    {
+     "part": "title",
+     "size": 14.0,
+     "from": "the title's run"
+    },
+    {
+     "part": "axis_labels",
+     "size": 10.0,
+     "from": "the chart's text properties"
+    },
+    {
+     "part": "legend",
+     "size": 10.0,
+     "from": "the chart's text properties"
+    }
+   ]
+  },
+  {
+   "chart": "257.101",
+   "min": 30.0,
+   "parts": [
+    {
+     "part": "axis_labels",
+     "size": 10.0,
+     "from": "the chart's text properties"
+    },
+    {
+     "part": "data_labels",
+     "size": 10.0,
+     "from": "the chart's text properties"
+    }
+   ]
+  },
+  {
+   "chart": "258.102",
+   "min": 30.0,
+   "parts": [
+    {
+     "part": "axis_labels",
+     "size": 10.0,
+     "from": "the chart's text properties"
+    },
+    {
+     "part": "legend",
+     "size": 10.0,
+     "from": "the chart's text properties"
+    }
+   ]
+  },
+  {
+   "chart": "259.103",
+   "min": 30.0,
+   "parts": [
+    {
+     "part": "title",
+     "size": 14.0,
+     "from": "the title's run"
+    },
+    {
+     "part": "axis_labels",
+     "size": 10.0,
+     "from": "the chart's text properties"
+    },
+    {
+     "part": "legend",
+     "size": 10.0,
+     "from": "the chart's text properties"
+    }
+   ]
+  },
+  {
+   "chart": "260.104",
+   "min": 30.0,
+   "parts": [
+    {
+     "part": "axis_labels",
+     "size": 10.0,
+     "from": "the chart's text properties"
+    },
+    {
+     "part": "legend",
+     "size": 10.0,
+     "from": "the chart's text properties"
+    }
+   ]
+  },
+  {
+   "chart": "261.105",
+   "min": 30.0,
+   "parts": [
+    {
+     "part": "title",
+     "size": 14.0,
+     "from": "the title's run"
+    },
+    {
+     "part": "axis_labels",
+     "size": 10.0,
+     "from": "the chart's text properties"
+    },
+    {
+     "part": "legend",
+     "size": 10.0,
+     "from": "the chart's text properties"
+    }
+   ]
+  },
+  {
+   "chart": "262.106",
+   "min": 30.0,
+   "parts": [
+    {
+     "part": "title",
+     "size": 14.0,
+     "from": "the title's run"
+    },
+    {
+     "part": "legend",
+     "size": 10.0,
+     "from": "the chart's text properties"
+    }
+   ]
+  },
+  {
+   "chart": "263.107",
+   "min": 30.0,
+   "parts": [
+    {
+     "part": "legend",
+     "size": 10.0,
+     "from": "the chart's text properties"
+    }
+   ]
+  },
+  {
+   "chart": "264.108",
+   "min": 30.0,
+   "parts": [
+    {
+     "part": "title",
+     "size": 14.0,
+     "from": "the title's run"
+    },
+    {
+     "part": "legend",
+     "size": 10.0,
+     "from": "the chart's text properties"
+    }
+   ]
+  },
+  {
+   "chart": "265.109",
+   "min": 30.0,
+   "parts": [
+    {
+     "part": "axis_labels",
+     "size": 10.0,
+     "from": "the chart's text properties"
+    },
+    {
+     "part": "legend",
+     "size": 10.0,
+     "from": "the chart's text properties"
+    }
+   ]
+  },
+  {
+   "chart": "266.110",
+   "min": 30.0,
+   "parts": [
+    {
+     "part": "title",
+     "size": 14.0,
+     "from": "the title's run"
+    },
+    {
+     "part": "axis_labels",
+     "size": 10.0,
+     "from": "the chart's text properties"
+    },
+    {
+     "part": "legend",
+     "size": 10.0,
+     "from": "the chart's text properties"
+    }
+   ]
+  },
+  {
+   "chart": "267.111",
+   "min": 30.0,
+   "parts": [
+    {
+     "part": "title",
+     "size": 14.0,
+     "from": "the title's run"
+    },
+    {
+     "part": "axis_labels",
+     "size": 10.0,
+     "from": "the chart's text properties"
+    },
+    {
+     "part": "legend",
+     "size": 10.0,
+     "from": "the chart's text properties"
+    }
+   ]
+  },
+  {
+   "chart": "268.112",
+   "min": 30.0,
+   "parts": [
+    {
+     "part": "title",
+     "size": 14.0,
+     "from": "the title's run"
+    },
+    {
+     "part": "axis_labels",
+     "size": 10.0,
+     "from": "the chart's text properties"
+    },
+    {
+     "part": "legend",
+     "size": 10.0,
+     "from": "the chart's text properties"
+    }
+   ]
+  },
+  {
+   "chart": "269.113",
+   "min": 30.0,
+   "parts": [
+    {
+     "part": "axis_labels",
+     "size": 10.0,
+     "from": "the chart's text properties"
+    },
+    {
+     "part": "legend",
+     "size": 10.0,
+     "from": "the chart's text properties"
+    }
+   ]
+  },
+  {
+   "chart": "270.114",
+   "min": 30.0,
+   "parts": [
+    {
+     "part": "title",
+     "size": 14.0,
+     "from": "the title's run"
+    },
+    {
+     "part": "legend",
+     "size": 10.0,
+     "from": "the chart's text properties"
+    }
+   ]
+  },
+  {
+   "chart": "271.115",
+   "min": 30.0,
+   "parts": [
+    {
+     "part": "axis_labels",
+     "size": 10.0,
+     "from": "the chart's text properties"
+    },
+    {
+     "part": "legend",
+     "size": 10.0,
+     "from": "the chart's text properties"
+    }
+   ]
+  },
+  {
+   "chart": "272.116",
+   "min": 30.0,
+   "parts": [
+    {
+     "part": "title",
+     "size": 14.0,
+     "from": "the title's run"
+    },
+    {
+     "part": "axis_labels",
+     "size": 10.0,
+     "from": "the chart's text properties"
+    },
+    {
+     "part": "legend",
+     "size": 10.0,
+     "from": "the chart's text properties"
+    }
+   ]
+  }
+ ],
+ "small_text_note": "small_text: drawn below the application's minimum (body 8 pt, table 10 pt, chart 30 pt); from says where the size comes from. Set a size of at least its kind's minimum on the shape (ppt_format_text), or on the layout or master it inherits from. A chart is one entry, each part's smallest size: edit_chart set_text_style with that part and style.size."
+}

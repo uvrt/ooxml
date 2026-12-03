@@ -1,0 +1,12 @@
+{
+ "small_text": [
+  {
+   "table": "257.c8060F849-39B1-F422-EA22-77B9CEA0B107",
+   "cells": 7,
+   "size": 18.0,
+   "min": 30.0,
+   "from": "the master's otherStyle"
+  }
+ ],
+ "small_text_note": "small_text: drawn below the application's minimum (body 30 pt, table 30 pt); from says where the size comes from. Set a size of at least its kind's minimum on the shape (ppt_format_text), or on the layout or master it inherits from. A table is one entry: how many cells are below its min, the smallest size and where it comes from; format the cells (<table>/cell1,1)."
+}

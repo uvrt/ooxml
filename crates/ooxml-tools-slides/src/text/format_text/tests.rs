@@ -179,3 +179,106 @@ fn refusals_say_what_0_1_said_with_the_call_made_again() {
         "{error}"
     );
 }
+
+/// pptx2svg's frozen table deck: slide 257, a 5 x 5 table (257.c8060F849-...) with a header row.
+const TABLE: &[u8] = include_bytes!("../../../../ooxml-oracle/frozen/pptx2svg/decks/vrt/table test.pptx");
+
+/// The table deck's slide as `items` leave it, or the first refusal.
+fn table_formatted(items: &[FormatTextItem]) -> Result<String, Value> {
+    let package = Package::open(Arc::from(TABLE), &Limits::default()).unwrap();
+    let deck = Deck::read(package.clone()).unwrap();
+    let arguments =
+        json!({"doc": "d1", "items": items.iter().map(|i| json!({"target": i.target})).collect::<Vec<_>>()});
+    let arguments = arguments.as_object().unwrap().clone();
+    let call = call(&deck, &arguments);
+    let mut checked = Vec::new();
+    for (i, g) in items.iter().enumerate() {
+        checked.push(item(&call, g, i).map_err(|e| e.to_json())?);
+    }
+    let mut working = Working::new(deck.clone(), SeenIds::opened(package));
+    FormatTextEdit { items: &checked }.prepare(&mut working).unwrap();
+    let parts = working.into_writes().parts;
+    Ok(String::from_utf8(parts[0].1.write()).unwrap())
+}
+
+/// The run properties of each cell of `written`, row by row.
+fn cell_runs(written: &str) -> Vec<String> {
+    written
+        .split("<a:tc>")
+        .skip(1)
+        .map(|cell| {
+            cell.split("<a:t>")
+                .next()
+                .unwrap_or_default()
+                .rsplit("<a:r>")
+                .next()
+                .unwrap_or_default()
+                .to_owned()
+        })
+        .collect()
+}
+
+#[test]
+fn a_table_formats_every_cell_a_row_or_a_column() {
+    // the cells with text: the header row's five, (1,0) and (4,4)
+    let texts = [0, 1, 2, 3, 4, 5, 24];
+    let with =
+        |runs: &[String], attribute: &str| -> Vec<usize> { (0..25).filter(|i| runs[*i].contains(attribute)).collect() };
+    let mut all = given("257.c8060F849-39B1-F422-EA22-77B9CEA0B107");
+    all.bold = Some(true);
+    let runs = cell_runs(&table_formatted(&[all]).unwrap());
+    assert_eq!(runs.len(), 25);
+    assert_eq!(with(&runs, r#"b="1""#), texts);
+    let mut row = given("257.c8060F849-39B1-F422-EA22-77B9CEA0B107/row0");
+    row.size = Some(11.0);
+    let mut column = given("257.c8060F849-39B1-F422-EA22-77B9CEA0B107/col0");
+    column.italic = Some(true);
+    let runs = cell_runs(&table_formatted(&[row, column]).unwrap());
+    assert_eq!(with(&runs, r#"sz="1100""#), vec![0, 1, 2, 3, 4]);
+    assert_eq!(with(&runs, r#"i="1""#), vec![0, 5]);
+}
+
+#[test]
+fn a_cell_s_insets_and_anchor_are_its_margins() {
+    let mut cell = given("257.c8060F849-39B1-F422-EA22-77B9CEA0B107/cell1,0");
+    cell.insets = Some(Insets {
+        left: 8.0,
+        top: 3.6,
+        right: 7.2,
+        bottom: 3.6,
+    });
+    cell.anchor = Some(Anchor::Middle);
+    let written = table_formatted(&[cell]).unwrap();
+    let second_row = written.split("<a:tr ").nth(2).unwrap();
+    assert!(
+        second_row.contains(r#"<a:tcPr marL="101600" marT="45720" marR="91440" marB="45720" anchor="ctr"/>"#),
+        "{second_row}"
+    );
+}
+
+#[test]
+fn a_table_target_not_there_or_a_wrap_is_refused_in_0_1_s_words() {
+    let error = table_formatted(&[given("257.c8060F849-39B1-F422-EA22-77B9CEA0B107/row5")]).unwrap_err();
+    assert_eq!(error["code"], json!("not_found"));
+    assert_eq!(error["field"], json!("items[0].target"));
+    assert_eq!(
+        error["message"],
+        json!("no row5: 257.c8060F849-39B1-F422-EA22-77B9CEA0B107 has 5 rows, row0-row4")
+    );
+    let error = table_formatted(&[given("257.c8060F849-39B1-F422-EA22-77B9CEA0B107/cell0,9")]).unwrap_err();
+    assert_eq!(error["message"], json!("'257.c8060F849-39B1-F422-EA22-77B9CEA0B107/cell0,9': 257.c8060F849-39B1-F422-EA22-77B9CEA0B107: no cell (0,9)"));
+    let error = table_formatted(&[given("257.c8060F849-39B1-F422-EA22-77B9CEA0B107/cell0,0/p2")]).unwrap_err();
+    assert_eq!(error["message"], json!("'257.c8060F849-39B1-F422-EA22-77B9CEA0B107/cell0,0/p2': 257.c8060F849-39B1-F422-EA22-77B9CEA0B107/cell0,0 has 1 paragraphs; no p2"));
+    let mut wrap = given("257.c8060F849-39B1-F422-EA22-77B9CEA0B107");
+    wrap.wrap = Some(false);
+    let error = table_formatted(&[wrap]).unwrap_err();
+    assert_eq!(error["code"], json!("invalid_arguments"));
+    assert_eq!(
+        error["message"],
+        json!("257.c8060F849-39B1-F422-EA22-77B9CEA0B107/cell0,0: a table cell always wraps")
+    );
+    assert_eq!(
+        error["try_call"]["arguments"]["items"],
+        json!([{"target": "257.c8060F849-39B1-F422-EA22-77B9CEA0B107"}])
+    );
+}

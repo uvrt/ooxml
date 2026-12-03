@@ -4,19 +4,19 @@
 //! (`stories` body, the default, narrowed by `slides`), the layouts', the masters' or all;
 //! refused when there are none (naming the layouts or masters that have it, where the call
 //! leaves them out) or, expecting one, several (each block listed with its context); each
-//! block's new text written into its shape as `ppt_set_text` writes it
-//! ([`super::write_text`]), as one step; the reply as 0.1's (`count`, the blocks changed, a
+//! block's new text written into its shape or table cell as `ppt_set_text` writes it
+//! ([`super::write_text`], [`super::write_cell_text`]), as one step; the reply as 0.1's (`count`, the blocks changed, a
 //! warning when nothing matched here but a layout or master has it).
 //!
-//! The forms not ported yet are refused as waiting: a match in a table cell, a SmartArt
-//! node or the speaker notes, on a slide whose checks would list a table's or a chart's
-//! facts, on a shape keeping values written by reference, and values written by reference
-//! into `replace`.
+//! The forms not ported yet are refused as waiting: a match in a SmartArt node or the
+//! speaker notes, on a shape keeping values written by reference, and values written by
+//! reference into `replace`.
 //!
 //! Must not: write the deck but through the editor it is handed, or search a version but the
 //! one its edit runs on.
 
-use super::{resolve, waiting_form, write_text};
+use super::cells::cell_step;
+use super::{resolve, waiting_form, write_cell_text, write_text};
 use crate::call::DeckCall;
 use crate::edit::{DeckEdit, Working};
 use crate::read::find_text::{context, literal_matches};
@@ -197,18 +197,24 @@ impl DeckEdit for ReplaceEdit<'_> {
         }
         let mut targets = Vec::new();
         for (block, _) in &hits {
-            match block.kind {
-                "cell" => return Err(waiting_form(TOOL, "in a table cell")),
+            let (shape, cell) = match block.kind {
                 "smartart" => return Err(waiting_form(TOOL, "in a SmartArt node")),
                 "notes" => return Err(waiting_form(TOOL, "in the speaker notes")),
-                _ => {}
-            }
-            let found = resolve(&deck, &block.address, "find")?;
+                "cell" => match block.address.split_once('/') {
+                    Some((shape, step)) => (shape, cell_step(step)),
+                    None => (block.address.as_str(), None),
+                },
+                _ => (block.address.as_str(), None),
+            };
+            let found = resolve(&deck, shape, "find")?;
             found.check_waiting(&deck, TOOL)?;
-            targets.push((found, self.pattern.replaced(args, &block.text)?));
+            targets.push((found, cell, self.pattern.replaced(args, &block.text)?));
         }
-        for (found, text) in &targets {
-            write_text(working, found, text)?;
+        for (found, cell, text) in &targets {
+            match cell {
+                Some(cell) => write_cell_text(working, found, *cell, text)?,
+                None => write_text(working, found, text)?,
+            }
         }
         let mut warnings = Vec::new();
         if count == 0 {

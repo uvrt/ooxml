@@ -412,6 +412,7 @@ fn axis(node: &Element) -> Axis {
         tick_mark_skip: int(view.tick_mark_skip()),
         title: title.and_then(|t| text(Some(t.element()))),
         title_stated: title.is_some(),
+        title_text_properties: title.and_then(|t| body(t.text_properties())),
         text_properties: body(view.text_properties()),
         outline: sp_outline(view.shape_properties()),
     }

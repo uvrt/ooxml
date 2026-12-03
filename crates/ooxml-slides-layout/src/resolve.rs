@@ -174,6 +174,8 @@ pub struct TableLook {
     pub columns: Vec<f64>,
     /// Its rows.
     pub rows: Vec<TableRowLook>,
+    /// `a:tblPr@firstRow`: its first row is a header.
+    pub first_row: bool,
 }
 
 /// A table row.
@@ -666,6 +668,7 @@ impl<'d> SheetContext<'d> {
                     cells: r.cells.iter().map(cell).collect(),
                 })
                 .collect(),
+            first_row: table.regions.first_row,
         }
     }
 
