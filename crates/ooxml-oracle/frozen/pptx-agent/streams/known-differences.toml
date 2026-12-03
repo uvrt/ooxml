@@ -14,3 +14,15 @@ tool = "open_document"
 at = 4
 fields = ["result.warnings", "result.warnings[0]"]
 cause = "Phase 4 S1 (#495): pptx-agent's Python Document API is gone, and 0.1's template warning names Document.open and Document.new; the host gives no template warning until T5 words one for the tools"
+
+# A refusal of find_text that offered no options carries the call that would be made again (tool
+# design rule 2's way out; one acceptance, Rust's). Compared in the session once replace_text, the
+# call before it, was served (T2 C2).
+[[difference]]
+rule = 1
+stream = "tests/test_masters"
+case = "test_masters::test_find_and_replace_reach_layouts_and_masters_with_stories#1"
+tool = "find_text"
+at = 7
+fields = ["result.error.try_call"]
+cause = "Phase 3 C1 (#405), C2 (#408) and D1 (ooxml-host), carried to decks by Phase 4 T1 (find_text, ooxml-tools-slides): a refusal that offered no options carries the call that would be made again (rule 2's way out; one acceptance, Rust's). Compared in the session since T2 C2 served replace_text, the call before it"

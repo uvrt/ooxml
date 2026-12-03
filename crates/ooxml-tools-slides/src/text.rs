@@ -5,6 +5,7 @@
 //! for a short call ([`MAX_ITEM_FITS`]); the forms not ported yet refused as waiting (a text
 //! spec, a frame, notes, table cells, paragraphs and runs, values written by reference, and a
 //! slide whose checks would list a table's or a chart's facts).
+//! Its writing of a shape's text ([`write_text`]) is also `replace_text`'s ([`replace_text`]).
 //!
 //! Must not: check the deck after the edit (the format's checks, [`crate::checks`]) or commit
 //! (its editor does).
@@ -24,6 +25,8 @@ use ooxml_xml::view::{attr, child, local};
 use ooxml_xml::{Attribute, Element, Node, QName};
 use serde_json::{Map, Value};
 use std::sync::Arc;
+
+pub mod replace_text;
 
 /// Up to this many items, a call returns each target's own fit; beyond it (and in a batch)
 /// the checks' overflows say what does not fit.
@@ -74,10 +77,16 @@ pub fn set_text(args: &SetText, call: &DeckCall<'_>) -> ToolResult<Value> {
     ToolResult::done(done)
 }
 
-/// The refusal of a form not ported yet.
+/// The refusal of a form of `ppt_set_text` not ported yet.
 fn waiting(form: &str) -> ToolError {
+    waiting_form("ppt_set_text", form)
+}
+
+/// The refusal of a form of `tool` not ported yet: the tools a deck is served by as the way
+/// out.
+pub(crate) fn waiting_form(tool: &str, form: &str) -> ToolError {
     let way_out = WayOut::names(SERVED).unwrap_or_else(|| WayOut::one(Value::from(SERVED[0])));
-    ToolError::not_supported(&format!("ppt_set_text {form} on a deck"), way_out)
+    ToolError::not_supported(&format!("{tool} {form} on a deck"), way_out)
 }
 
 /// An item checked, as 0.1 checks it before resolving its target (`one_text`).
@@ -152,7 +161,7 @@ fn item(call: &DeckCall<'_>, given: &SetTextItem, field: &str, warnings: &mut Ve
         )
         .at(format!("{field}.target")));
     }
-    found.check_waiting(call.deck)?;
+    found.check_waiting(call.deck, "ppt_set_text")?;
     Ok(Item {
         field: field.to_owned(),
         target,
@@ -171,10 +180,10 @@ static EMPTY: std::sync::LazyLock<Arc<Element>> = std::sync::LazyLock::new(|| {
 });
 
 /// A shape found: its sheet's part and key, and its local id.
-struct Found {
-    part: String,
-    sheet: Sheet,
-    local: String,
+pub(crate) struct Found {
+    pub part: String,
+    pub sheet: Sheet,
+    pub local: String,
 }
 
 impl Found {
@@ -189,14 +198,14 @@ impl Found {
     /// Refused as waiting where the slides its checks measure hold what they do not check yet
     /// (a table's `row_slack`, a chart's `chart_title_font`), or where the shape keeps values
     /// written by reference.
-    fn check_waiting(&self, deck: &Deck) -> Result<(), ToolError> {
+    pub(crate) fn check_waiting(&self, deck: &Deck, tool: &str) -> Result<(), ToolError> {
         if let Some(shape) = self.element(deck) {
             let tagged = child(&shape, "nvSpPr")
                 .and_then(|n| child(n, "nvPr"))
                 .and_then(|n| child(n, "custDataLst"))
                 .is_some_and(|l| child(l, "tags").is_some());
             if tagged {
-                return Err(waiting("on a shape that keeps values written by reference"));
+                return Err(waiting_form(tool, "on a shape that keeps values written by reference"));
             }
         }
         let parts: Vec<&str> = match self.sheet {
@@ -220,7 +229,10 @@ impl Found {
                         .is_some_and(|uri| uri.ends_with("/table") || uri.ends_with("/chart"))
             });
             if framed {
-                return Err(waiting("on a slide with a table or chart (their checks wait)"));
+                return Err(waiting_form(
+                    tool,
+                    "on a slide with a table or chart (their checks wait)",
+                ));
             }
         }
         Ok(())
@@ -228,7 +240,7 @@ impl Found {
 }
 
 /// The shape `address` names, as 0.1's `resolve` finds it: `not_found` lists what is there.
-fn resolve(deck: &Deck, address: &str, field: &str) -> Result<Found, ToolError> {
+pub(crate) fn resolve(deck: &Deck, address: &str, field: &str) -> Result<Found, ToolError> {
     let target = format!("{field}.target");
     let not_found = |message: String, options: Vec<String>| {
         let way_out = WayOut::names(options).unwrap_or_else(|| WayOut::one(Value::from("describe")));
@@ -394,13 +406,7 @@ impl DeckEdit for SetTextEdit<'_> {
     fn prepare(&self, working: &mut Working) -> Result<Value, ToolError> {
         for item in self.items {
             let found = resolve(working.deck(), &item.target, &item.field)?;
-            let on_layout = working.deck().kind_of(&found.part) == Some(PartKind::Layout);
-            working.mutating(&found.part, &found.local)?;
-            let tree = working.tree(&found.part)?;
-            let changed = with_shape(tree.root(), &found.local, |shape| written(shape, &item.text, on_layout));
-            if let Some(root) = changed {
-                working.put(&found.part, tree.with_root(Arc::new(root)));
-            }
+            write_text(working, &found, &item.text)?;
         }
         let mut fits = Map::new();
         if self.fits {
@@ -418,6 +424,22 @@ impl DeckEdit for SetTextEdit<'_> {
         out.insert("fits".into(), Value::Object(fits));
         Ok(Value::Object(out))
     }
+}
+
+/// `found`'s text written as `text` (0.1's `TextFrame.set_text` with a string): its id stamped
+/// on its first mutation, each surviving character's formatting kept, a layout
+/// placeholder's text marked as its prompt.
+///
+/// # Errors
+/// As [`Working::tree`].
+pub(crate) fn write_text(working: &mut Working, found: &Found, text: &str) -> Result<(), ToolError> {
+    let on_layout = working.deck().kind_of(&found.part) == Some(PartKind::Layout);
+    working.mutating(&found.part, &found.local)?;
+    let tree = working.tree(&found.part)?;
+    if let Some(root) = with_shape(tree.root(), &found.local, |shape| written(shape, text, on_layout)) {
+        working.put(&found.part, tree.with_root(Arc::new(root)));
+    }
+    Ok(())
 }
 
 /// `shape` with its text `value` (`\n` between paragraphs, `\v` a line break), each surviving

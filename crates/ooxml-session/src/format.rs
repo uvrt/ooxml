@@ -115,6 +115,14 @@ pub trait Format: Send + Sync + 'static {
         None
     }
 
+    /// Whether a refused call that changes one of its documents (one document named, no
+    /// retry key, no value by reference) names that document at the version it read: `true`
+    /// as pptx-agent's and xlsx-agent's 0.1 replies do; `false` (the default) leaves it
+    /// unnamed, as docx-agent 0.1's do.
+    fn refusal_names_document(&self) -> bool {
+        false
+    }
+
     /// Whether its documents give a check of numbers their texts
     /// ([`FormatDoc::number_texts`]); a refusal of one that gives none names those that do.
     fn gives_number_texts(&self) -> bool {
