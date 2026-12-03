@@ -40,7 +40,8 @@ run-name: Gates ${{ inputs.ref || 'main' }} [${{ inputs.gates || 'fixtures,corpu
 # tools (a comma list of tool names) makes it a scoped gate: on goldens, only the cases that call
 # those tools, in the modes whose cases call them (tools/gates.py); seeds and bench run as asked.
 # The full gate (no tools) stays the record at the end of a lane.
-# Record, bless and confirm in one command: `python tools/gates.py cycle --source "<reason>"`.
+# Record, bless and confirm in one command: `python tools/gates.py cycle --source "<reason>"`
+# (tools/gates_cycle.py: after a recording that changed nothing it confirms only the other gates).
 
 on:
   workflow_dispatch:
