@@ -95,20 +95,11 @@ pub(super) fn boxes(
         } else {
             String::new()
         };
-        let mut filled = false;
-        let mut fill = None;
-        if is_shape {
-            let paint = look
-                .and_then(|l| l.fill.as_ref())
-                .filter(|p| !matches!(p.fill, Resolved::None));
-            filled = paint.is_some();
-            fill = paint.map(|p| match fill_colours(element, context).as_slice() {
-                [(true, colour)] => colour.text.clone(),
-                _ => kind_name(&p.fill).to_owned(),
-            });
-            let line = own_line(shape).filter(|l| l.visible);
-            filled = filled || line.is_some_and(|l| l.width.is_some_and(|w| w != 0) || l.colour.is_some());
-        }
+        let (filled, fill) = if is_shape {
+            fill_of(shape, element, look.map(|l| &**l), context)
+        } else {
+            (false, None)
+        };
         let body = look.and_then(|l| l.text.as_ref());
         out.push(LayoutBox {
             id: format!("{slide_id}.{local}"),
@@ -129,6 +120,26 @@ pub(super) fn boxes(
         });
     }
     (out, ends)
+}
+
+/// Whether a shape is filled or outlined, and its fill as 0.1 names it (a colour, else the
+/// fill's kind).
+fn fill_of(
+    shape: &Shape<'_>,
+    element: Option<&Element>,
+    look: Option<&ooxml_slides_layout::resolve::ShapeLook>,
+    context: &SheetContext<'_>,
+) -> (bool, Option<String>) {
+    let paint = look
+        .and_then(|l| l.fill.as_ref())
+        .filter(|p| !matches!(p.fill, Resolved::None));
+    let fill = paint.map(|p| match fill_colours(element, context).as_slice() {
+        [(true, colour)] => colour.text.clone(),
+        _ => kind_name(&p.fill).to_owned(),
+    });
+    let line = own_line(shape).filter(|l| l.visible);
+    let outlined = line.is_some_and(|l| l.width.is_some_and(|w| w != 0) || l.colour.is_some());
+    (paint.is_some() || outlined, fill)
 }
 
 /// Every shape of `members` by its path, with the groups it is in (innermost first).
