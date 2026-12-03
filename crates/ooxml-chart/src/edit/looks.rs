@@ -8,11 +8,11 @@
 
 use super::format::{effects, points_to_emu, set_fill, set_line, set_marker, Colour, MarkerLook};
 use super::make::Make;
-use ooxml_xml::owned::Owned;
 use super::points::reference;
 use super::series::POINT_SOURCES;
 use super::{ChartTree, DataError};
 use ooxml_schema::orders::local as schema;
+use ooxml_xml::owned::Owned;
 use ooxml_xml::view::{attr, child, local};
 
 /// Plots whose series are areas (`_FILLED`), and lines (`_LINED`).

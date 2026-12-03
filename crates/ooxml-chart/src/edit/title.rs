@@ -10,13 +10,13 @@
 
 use super::axes::axis_order;
 use super::make::Make;
-use ooxml_xml::owned::{Order, Owned};
 use super::points::{insert_point, point_index};
 use super::{encode, ChartTree, DataError, PointValue, SourceRef};
 use crate::data::{Point, Source};
 use ooxml_drawingml::read::text::paragraph_text;
 use ooxml_drawingml::text_edit::replace_body_text;
 use ooxml_schema::orders::local as schema;
+use ooxml_xml::owned::{Order, Owned};
 use ooxml_xml::view::{attr, child, local};
 use ooxml_xml::Element;
 use std::sync::Arc;

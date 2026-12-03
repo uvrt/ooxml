@@ -284,12 +284,7 @@ impl Owned {
 
     /// The first element child named `name`, opened; where there is none, the one `make`
     /// makes, put where `order` wants it (last where there is no order).
-    pub fn child_or_insert(
-        &mut self,
-        name: &str,
-        order: Option<Order>,
-        make: impl FnOnce() -> Owned,
-    ) -> &mut Owned {
+    pub fn child_or_insert(&mut self, name: &str, order: Option<Order>, make: impl FnOnce() -> Owned) -> &mut Owned {
         self.child_or_put(name, make, |me| me.ordered_place(order, name))
     }
 

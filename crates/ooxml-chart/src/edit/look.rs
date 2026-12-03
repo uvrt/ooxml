@@ -7,9 +7,9 @@
 //! which application's look a size comes from (the caller gives it).
 
 use super::make::Make;
-use ooxml_xml::owned::Owned;
 use super::ChartTree;
 use ooxml_schema::orders::local as schema;
+use ooxml_xml::owned::Owned;
 use ooxml_xml::view::{attr, child, children, local, py_int};
 use ooxml_xml::Element;
 

@@ -11,10 +11,10 @@
 
 use super::look::{value_labels, LabelLook};
 use super::make::Make;
-use ooxml_xml::owned::Owned;
 use super::series::Hash;
 use super::{ChartTree, DataError};
 use ooxml_schema::orders::local as schema;
+use ooxml_xml::owned::Owned;
 use ooxml_xml::view::{attr, child, children, local};
 use ooxml_xml::Element;
 use std::sync::Arc;

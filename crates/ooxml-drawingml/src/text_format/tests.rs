@@ -27,7 +27,9 @@ fn each_run(body: &mut Owned, format: &RunFormat) {
 
 #[test]
 fn a_run_is_formatted_in_its_keys_order_its_rpr_before_its_text() {
-    let mut b = body(r#"<a:bodyPr/><a:p><a:r><a:t>One</a:t></a:r><a:br/><a:fld id="x" type="slidenum"><a:t>2</a:t></a:fld></a:p>"#);
+    let mut b = body(
+        r#"<a:bodyPr/><a:p><a:r><a:t>One</a:t></a:r><a:br/><a:fld id="x" type="slidenum"><a:t>2</a:t></a:fld></a:p>"#,
+    );
     let format = RunFormat {
         bold: Some(true),
         italic: Some(false),
@@ -45,7 +47,9 @@ fn a_run_is_formatted_in_its_keys_order_its_rpr_before_its_text() {
 
 #[test]
 fn an_existing_attribute_keeps_its_place_and_a_face_goes_before_a_link() {
-    let mut b = body(r#"<a:p><a:r><a:rPr lang="en-US" sz="1800" dirty="0"><a:hlinkClick r:id="rId2" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"/></a:rPr><a:t>x</a:t></a:r></a:p>"#);
+    let mut b = body(
+        r#"<a:p><a:r><a:rPr lang="en-US" sz="1800" dirty="0"><a:hlinkClick r:id="rId2" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"/></a:rPr><a:t>x</a:t></a:r></a:p>"#,
+    );
     each_run(
         &mut b,
         &RunFormat {
@@ -55,12 +59,19 @@ fn an_existing_attribute_keeps_its_place_and_a_face_goes_before_a_link() {
         },
     );
     let out = written(b);
-    assert!(out.starts_with(r#"<a:p><a:r><a:rPr lang="en-US" sz="1200" dirty="0"><a:latin typeface="+mn-lt"/><a:hlinkClick"#), "{out}");
+    assert!(
+        out.starts_with(
+            r#"<a:p><a:r><a:rPr lang="en-US" sz="1200" dirty="0"><a:latin typeface="+mn-lt"/><a:hlinkClick"#
+        ),
+        "{out}"
+    );
 }
 
 #[test]
 fn clearing_sizes_takes_out_every_size_a_body_sets() {
-    let mut b = body(r#"<a:bodyPr/><a:lstStyle><a:lvl1pPr><a:defRPr sz="2000" b="1"/></a:lvl1pPr></a:lstStyle><a:p><a:pPr><a:defRPr sz="2800"/></a:pPr><a:r><a:rPr sz="2600"/><a:t>x</a:t></a:r><a:endParaRPr sz="2600"/></a:p>"#);
+    let mut b = body(
+        r#"<a:bodyPr/><a:lstStyle><a:lvl1pPr><a:defRPr sz="2000" b="1"/></a:lvl1pPr></a:lstStyle><a:p><a:pPr><a:defRPr sz="2800"/></a:pPr><a:r><a:rPr sz="2600"/><a:t>x</a:t></a:r><a:endParaRPr sz="2600"/></a:p>"#,
+    );
     clear_body_sizes(&mut b);
     assert_eq!(
         written(b),
@@ -70,7 +81,9 @@ fn clearing_sizes_takes_out_every_size_a_body_sets() {
 
 #[test]
 fn a_paragraph_takes_its_properties_in_schema_order() {
-    let mut b = body(r#"<a:p><a:pPr><a:buFont typeface="Arial"/><a:buChar char="-"/><a:defRPr/></a:pPr><a:r><a:t>x</a:t></a:r></a:p>"#);
+    let mut b = body(
+        r#"<a:p><a:pPr><a:buFont typeface="Arial"/><a:buChar char="-"/><a:defRPr/></a:pPr><a:r><a:t>x</a:t></a:r></a:p>"#,
+    );
     let paragraph = b.at(0).unwrap();
     format_paragraph(
         paragraph,
@@ -123,7 +136,8 @@ fn level_0_makes_no_properties_and_a_bullet_can_be_none_or_a_number() {
 
 #[test]
 fn a_frame_takes_insets_anchor_wrap_and_autofit_keeping_a_stored_scale() {
-    let mut b = body(r#"<a:bodyPr rtlCol="0"><a:normAutofit fontScale="90000" lnSpcReduction="10000"/></a:bodyPr><a:p/>"#);
+    let mut b =
+        body(r#"<a:bodyPr rtlCol="0"><a:normAutofit fontScale="90000" lnSpcReduction="10000"/></a:bodyPr><a:p/>"#);
     format_frame(
         &mut b,
         &FrameFormat {

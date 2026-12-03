@@ -289,20 +289,37 @@ pub fn format_paragraph(paragraph: &mut Owned, format: &ParagraphFormat) {
         paragraph_properties(paragraph).set_attr("algn", align);
     }
     if let Some(level) = format.level {
-        let stated = paragraph.read_child("pPr").is_some_and(|p| p.attribute(None, "lvl").is_some());
+        let stated = paragraph
+            .read_child("pPr")
+            .is_some_and(|p| p.attribute(None, "lvl").is_some());
         // level 0 is the default: no a:pPr made just to say so
         if level != 0 || stated {
             paragraph_properties(paragraph).set_attr("lvl", &level.to_string());
         }
     }
     if let Some(points) = format.space_before {
-        set_spacing(paragraph_properties(paragraph), "spcBef", "spcPts", spacing_points(points));
+        set_spacing(
+            paragraph_properties(paragraph),
+            "spcBef",
+            "spcPts",
+            spacing_points(points),
+        );
     }
     if let Some(points) = format.space_after {
-        set_spacing(paragraph_properties(paragraph), "spcAft", "spcPts", spacing_points(points));
+        set_spacing(
+            paragraph_properties(paragraph),
+            "spcAft",
+            "spcPts",
+            spacing_points(points),
+        );
     }
     if let Some(multiple) = format.line_spacing {
-        set_spacing(paragraph_properties(paragraph), "lnSpc", "spcPct", py_round(multiple * 100_000.0));
+        set_spacing(
+            paragraph_properties(paragraph),
+            "lnSpc",
+            "spcPct",
+            py_round(multiple * 100_000.0),
+        );
     }
     if let Some(bullet) = format.bullet {
         let properties = paragraph_properties(paragraph);
