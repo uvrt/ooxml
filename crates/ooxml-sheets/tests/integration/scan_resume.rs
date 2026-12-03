@@ -7,7 +7,10 @@ use ooxml_opc::{Limits, Package};
 use ooxml_xml::{resume, scan_text, Mark, PartText, Scan, Token, XmlError};
 use std::sync::Arc;
 
-const INPUTS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../ooxml-oracle/frozen/xlsx-agent/streams/inputs");
+const INPUTS: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../ooxml-oracle/frozen/xlsx-agent/streams/inputs"
+);
 
 /// A token, as text.
 fn shown(token: &Token<'_>) -> String {
@@ -108,7 +111,13 @@ fn a_scan_resumed_at_every_row_start_reads_on_as_the_full_scan() {
                 let row_len = tokens[*at..]
                     .iter()
                     .position(|t| {
-                        depth = if t == "</>" { depth - 1 } else if t.starts_with('<') { depth + 1 } else { depth };
+                        depth = if t == "</>" {
+                            depth - 1
+                        } else if t.starts_with('<') {
+                            depth + 1
+                        } else {
+                            depth
+                        };
                         depth == 0
                     })
                     .map_or(tokens.len() - at, |p| p + 1);
