@@ -418,8 +418,9 @@ impl WordFonts {
         italic: bool,
         ch: char,
     ) -> Option<GlyphAdvance> {
-        // Word's measured fallback (`fallback::WORD`); a script it has no row for, or an
-        // undecided one, keeps docx2svg's unmeasured order
+        // Word's measured fallback (`fallback::WORD`), then docx2svg's unmeasured order (a
+        // script it has no row for, or a face not installed here: emoji's Segoe UI Emoji,
+        // emoji-follows-windows-2026-12-03, falls through to it as any missing face does)
         let measured = WORD_FALLBACK.face(ch, Slot::Empty).map(str::to_owned);
         let mut names: Vec<String> = measured.into_iter().collect();
         names.push("Times New Roman".to_owned());

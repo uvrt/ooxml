@@ -53,7 +53,8 @@ pub use embedded::{deobfuscate, embedded_face, EmbeddedPart};
 pub use eot::{decode_eot, embedding_refusal, read_eot_header, EotError, EotHeader};
 pub use error::FontError;
 pub use fallback::{
-    covers, fallback_script, script_advance, Fallback, FallbackOrder, FallbackScript, ScriptAdvance, Slot,
+    covers, fallback_cluster, fallback_script, script_advance, Fallback, FallbackOrder, FallbackScript, Probe,
+    ScriptAdvance, Slot,
 };
 pub use lookup::{layered_tables, EmbeddedWhen, FaceSource, SourceTables, POWERPOINT_LOOKUP, WORD_LOOKUP};
 pub use measured::{face_fs_type, metrics_from_faces, recorded_symbol_metrics};

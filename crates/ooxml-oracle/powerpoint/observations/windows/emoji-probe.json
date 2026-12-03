@@ -1,0 +1,1811 @@
+﻿{
+    "meta":  {
+                 "powerpoint_version":  "16.0",
+                 "powerpoint_build":  "20527",
+                 "windows":  "Microsoft Windows NT 10.0.26200.0",
+                 "segoe_ui_emoji":  null,
+                 "method":  "(BoundWidth of 20 copies - BoundWidth of 10 copies) / 10, 20 pt, en-US, no wrap"
+             },
+    "cases":  [
+                  {
+                      "case":  "grinning",
+                      "face":  "Calibri",
+                      "size_pt":  20,
+                      "utf16_units":  "D83D DE00",
+                      "bound_20":  554.5,
+                      "bound_10":  279.5,
+                      "advance_pt":  27.5,
+                      "advance_em":  1.375
+                  },
+                  {
+                      "case":  "joy",
+                      "face":  "Calibri",
+                      "size_pt":  20,
+                      "utf16_units":  "D83D DE02",
+                      "bound_20":  554.5,
+                      "bound_10":  279.5,
+                      "advance_pt":  27.5,
+                      "advance_em":  1.375
+                  },
+                  {
+                      "case":  "heart_eyes",
+                      "face":  "Calibri",
+                      "size_pt":  20,
+                      "utf16_units":  "D83D DE0D",
+                      "bound_20":  554.5,
+                      "bound_10":  279.5,
+                      "advance_pt":  27.5,
+                      "advance_em":  1.375
+                  },
+                  {
+                      "case":  "thinking",
+                      "face":  "Calibri",
+                      "size_pt":  20,
+                      "utf16_units":  "D83E DD14",
+                      "bound_20":  554.5,
+                      "bound_10":  279.5,
+                      "advance_pt":  27.5,
+                      "advance_em":  1.375
+                  },
+                  {
+                      "case":  "thumbs_up",
+                      "face":  "Calibri",
+                      "size_pt":  20,
+                      "utf16_units":  "D83D DC4D",
+                      "bound_20":  554.5,
+                      "bound_10":  279.5,
+                      "advance_pt":  27.5,
+                      "advance_em":  1.375
+                  },
+                  {
+                      "case":  "wave",
+                      "face":  "Calibri",
+                      "size_pt":  20,
+                      "utf16_units":  "D83D DC4B",
+                      "bound_20":  554.5,
+                      "bound_10":  279.5,
+                      "advance_pt":  27.5,
+                      "advance_em":  1.375
+                  },
+                  {
+                      "case":  "pray",
+                      "face":  "Calibri",
+                      "size_pt":  20,
+                      "utf16_units":  "D83D DE4F",
+                      "bound_20":  554.5,
+                      "bound_10":  279.5,
+                      "advance_pt":  27.5,
+                      "advance_em":  1.375
+                  },
+                  {
+                      "case":  "fire",
+                      "face":  "Calibri",
+                      "size_pt":  20,
+                      "utf16_units":  "D83D DD25",
+                      "bound_20":  554.5,
+                      "bound_10":  279.5,
+                      "advance_pt":  27.5,
+                      "advance_em":  1.375
+                  },
+                  {
+                      "case":  "rocket",
+                      "face":  "Calibri",
+                      "size_pt":  20,
+                      "utf16_units":  "D83D DE80",
+                      "bound_20":  554.5,
+                      "bound_10":  279.5,
+                      "advance_pt":  27.5,
+                      "advance_em":  1.375
+                  },
+                  {
+                      "case":  "party",
+                      "face":  "Calibri",
+                      "size_pt":  20,
+                      "utf16_units":  "D83C DF89",
+                      "bound_20":  554.5,
+                      "bound_10":  279.5,
+                      "advance_pt":  27.5,
+                      "advance_em":  1.375
+                  },
+                  {
+                      "case":  "bulb",
+                      "face":  "Calibri",
+                      "size_pt":  20,
+                      "utf16_units":  "D83D DCA1",
+                      "bound_20":  554.5,
+                      "bound_10":  279.5,
+                      "advance_pt":  27.5,
+                      "advance_em":  1.375
+                  },
+                  {
+                      "case":  "chart_up",
+                      "face":  "Calibri",
+                      "size_pt":  20,
+                      "utf16_units":  "D83D DCC8",
+                      "bound_20":  554.5,
+                      "bound_10":  279.5,
+                      "advance_pt":  27.5,
+                      "advance_em":  1.375
+                  },
+                  {
+                      "case":  "globe",
+                      "face":  "Calibri",
+                      "size_pt":  20,
+                      "utf16_units":  "D83C DF0D",
+                      "bound_20":  554.5,
+                      "bound_10":  279.5,
+                      "advance_pt":  27.5,
+                      "advance_em":  1.375
+                  },
+                  {
+                      "case":  "house",
+                      "face":  "Calibri",
+                      "size_pt":  20,
+                      "utf16_units":  "D83C DFE0",
+                      "bound_20":  554.5,
+                      "bound_10":  279.5,
+                      "advance_pt":  27.5,
+                      "advance_em":  1.375
+                  },
+                  {
+                      "case":  "car",
+                      "face":  "Calibri",
+                      "size_pt":  20,
+                      "utf16_units":  "D83D DE97",
+                      "bound_20":  554.5,
+                      "bound_10":  279.5,
+                      "advance_pt":  27.5,
+                      "advance_em":  1.375
+                  },
+                  {
+                      "case":  "apple",
+                      "face":  "Calibri",
+                      "size_pt":  20,
+                      "utf16_units":  "D83C DF4E",
+                      "bound_20":  554.5,
+                      "bound_10":  279.5,
+                      "advance_pt":  27.5,
+                      "advance_em":  1.375
+                  },
+                  {
+                      "case":  "dog",
+                      "face":  "Calibri",
+                      "size_pt":  20,
+                      "utf16_units":  "D83D DC36",
+                      "bound_20":  554.5,
+                      "bound_10":  279.5,
+                      "advance_pt":  27.5,
+                      "advance_em":  1.375
+                  },
+                  {
+                      "case":  "phone",
+                      "face":  "Calibri",
+                      "size_pt":  20,
+                      "utf16_units":  "D83D DCF1",
+                      "bound_20":  554.5,
+                      "bound_10":  279.5,
+                      "advance_pt":  27.5,
+                      "advance_em":  1.375
+                  },
+                  {
+                      "case":  "laptop",
+                      "face":  "Calibri",
+                      "size_pt":  20,
+                      "utf16_units":  "D83D DCBB",
+                      "bound_20":  554.5,
+                      "bound_10":  279.5,
+                      "advance_pt":  27.5,
+                      "advance_em":  1.375
+                  },
+                  {
+                      "case":  "email",
+                      "face":  "Calibri",
+                      "size_pt":  20,
+                      "utf16_units":  "D83D DCE7",
+                      "bound_20":  554.5,
+                      "bound_10":  279.5,
+                      "advance_pt":  27.5,
+                      "advance_em":  1.375
+                  },
+                  {
+                      "case":  "calendar",
+                      "face":  "Calibri",
+                      "size_pt":  20,
+                      "utf16_units":  "D83D DCC5",
+                      "bound_20":  554.5,
+                      "bound_10":  279.5,
+                      "advance_pt":  27.5,
+                      "advance_em":  1.375
+                  },
+                  {
+                      "case":  "lock",
+                      "face":  "Calibri",
+                      "size_pt":  20,
+                      "utf16_units":  "D83D DD12",
+                      "bound_20":  554.5,
+                      "bound_10":  279.5,
+                      "advance_pt":  27.5,
+                      "advance_em":  1.375
+                  },
+                  {
+                      "case":  "flag_post",
+                      "face":  "Calibri",
+                      "size_pt":  20,
+                      "utf16_units":  "D83D DEA9",
+                      "bound_20":  554.5,
+                      "bound_10":  279.5,
+                      "advance_pt":  27.5,
+                      "advance_em":  1.375
+                  },
+                  {
+                      "case":  "check_box",
+                      "face":  "Calibri",
+                      "size_pt":  20,
+                      "utf16_units":  "2705",
+                      "bound_20":  554.5,
+                      "bound_10":  279.5,
+                      "advance_pt":  27.5,
+                      "advance_em":  1.375
+                  },
+                  {
+                      "case":  "cross_mark",
+                      "face":  "Calibri",
+                      "size_pt":  20,
+                      "utf16_units":  "274C",
+                      "bound_20":  554.5,
+                      "bound_10":  279.5,
+                      "advance_pt":  27.5,
+                      "advance_em":  1.375
+                  },
+                  {
+                      "case":  "star_emoji",
+                      "face":  "Calibri",
+                      "size_pt":  20,
+                      "utf16_units":  "2B50",
+                      "bound_20":  554.5,
+                      "bound_10":  279.5,
+                      "advance_pt":  27.5,
+                      "advance_em":  1.375
+                  },
+                  {
+                      "case":  "alarm",
+                      "face":  "Calibri",
+                      "size_pt":  20,
+                      "utf16_units":  "23F0",
+                      "bound_20":  554.5,
+                      "bound_10":  279.5,
+                      "advance_pt":  27.5,
+                      "advance_em":  1.375
+                  },
+                  {
+                      "case":  "watch",
+                      "face":  "Calibri",
+                      "size_pt":  20,
+                      "utf16_units":  "231A",
+                      "bound_20":  554.5,
+                      "bound_10":  279.5,
+                      "advance_pt":  27.5,
+                      "advance_em":  1.375
+                  },
+                  {
+                      "case":  "sun_text",
+                      "face":  "Calibri",
+                      "size_pt":  20,
+                      "utf16_units":  "2600",
+                      "bound_20":  342,
+                      "bound_10":  173.25,
+                      "advance_pt":  16.875,
+                      "advance_em":  0.84375
+                  },
+                  {
+                      "case":  "heart_vs16",
+                      "face":  "Calibri",
+                      "size_pt":  20,
+                      "utf16_units":  "2764 FE0F",
+                      "bound_20":  554.5,
+                      "bound_10":  279.5,
+                      "advance_pt":  27.5,
+                      "advance_em":  1.375
+                  },
+                  {
+                      "case":  "thumbs_tone",
+                      "face":  "Calibri",
+                      "size_pt":  20,
+                      "utf16_units":  "D83D DC4D D83C DFFD",
+                      "bound_20":  554.5,
+                      "bound_10":  279.5,
+                      "advance_pt":  27.5,
+                      "advance_em":  1.375
+                  },
+                  {
+                      "case":  "family_zwj",
+                      "face":  "Calibri",
+                      "size_pt":  20,
+                      "utf16_units":  "D83D DC68 200D D83D DC69 200D D83D DC67",
+                      "bound_20":  507,
+                      "bound_10":  255.75,
+                      "advance_pt":  25.125,
+                      "advance_em":  1.25625
+                  },
+                  {
+                      "case":  "flag_nl",
+                      "face":  "Calibri",
+                      "size_pt":  20,
+                      "utf16_units":  "D83C DDF3 D83C DDF1",
+                      "bound_20":  394.5,
+                      "bound_10":  199.5,
+                      "advance_pt":  19.5,
+                      "advance_em":  0.975
+                  },
+                  {
+                      "case":  "keycap_1",
+                      "face":  "Calibri",
+                      "size_pt":  20,
+                      "utf16_units":  "0031 FE0F 20E3",
+                      "bound_20":  554.5,
+                      "bound_10":  279.5,
+                      "advance_pt":  27.5,
+                      "advance_em":  1.375
+                  },
+                  {
+                      "case":  "star_sym",
+                      "face":  "Calibri",
+                      "size_pt":  20,
+                      "utf16_units":  "2605",
+                      "bound_20":  337,
+                      "bound_10":  170.75,
+                      "advance_pt":  16.625,
+                      "advance_em":  0.83125
+                  },
+                  {
+                      "case":  "check_sym",
+                      "face":  "Calibri",
+                      "size_pt":  20,
+                      "utf16_units":  "2713",
+                      "bound_20":  304.5,
+                      "bound_10":  154.5,
+                      "advance_pt":  15,
+                      "advance_em":  0.75
+                  },
+                  {
+                      "case":  "han",
+                      "face":  "Calibri",
+                      "size_pt":  20,
+                      "utf16_units":  "4E2D",
+                      "bound_20":  404.5,
+                      "bound_10":  204.5,
+                      "advance_pt":  20,
+                      "advance_em":  1
+                  },
+                  {
+                      "case":  "kana",
+                      "face":  "Calibri",
+                      "size_pt":  20,
+                      "utf16_units":  "3042",
+                      "bound_20":  404.5,
+                      "bound_10":  204.5,
+                      "advance_pt":  20,
+                      "advance_em":  1
+                  },
+                  {
+                      "case":  "hangul",
+                      "face":  "Calibri",
+                      "size_pt":  20,
+                      "utf16_units":  "D55C",
+                      "bound_20":  404.5,
+                      "bound_10":  204.5,
+                      "advance_pt":  20,
+                      "advance_em":  1
+                  },
+                  {
+                      "case":  "thai",
+                      "face":  "Calibri",
+                      "size_pt":  20,
+                      "utf16_units":  "0E44",
+                      "bound_20":  164.5,
+                      "bound_10":  84.5,
+                      "advance_pt":  8,
+                      "advance_em":  0.4
+                  },
+                  {
+                      "case":  "arabic",
+                      "face":  "Calibri",
+                      "size_pt":  20,
+                      "utf16_units":  "0628",
+                      "bound_20":  111.38,
+                      "bound_10":  62.63,
+                      "advance_pt":  4.8749996185302731,
+                      "advance_em":  0.24374998092651365
+                  },
+                  {
+                      "case":  "hebrew",
+                      "face":  "Calibri",
+                      "size_pt":  20,
+                      "utf16_units":  "05D0",
+                      "bound_20":  229.505035,
+                      "bound_10":  117.005043,
+                      "advance_pt":  11.249999237060546,
+                      "advance_em":  0.56249996185302731
+                  },
+                  {
+                      "case":  "devanagari",
+                      "face":  "Calibri",
+                      "size_pt":  20,
+                      "utf16_units":  "0905",
+                      "bound_20":  332.005035,
+                      "bound_10":  160.755035,
+                      "advance_pt":  17.125,
+                      "advance_em":  0.85625
+                  },
+                  {
+                      "case":  "cyrillic",
+                      "face":  "Calibri",
+                      "size_pt":  20,
+                      "utf16_units":  "0436",
+                      "bound_20":  279.505035,
+                      "bound_10":  142.005035,
+                      "advance_pt":  13.75,
+                      "advance_em":  0.6875
+                  },
+                  {
+                      "case":  "greek",
+                      "face":  "Calibri",
+                      "size_pt":  20,
+                      "utf16_units":  "03B1",
+                      "bound_20":  232.005035,
+                      "bound_10":  118.255043,
+                      "advance_pt":  11.374999237060546,
+                      "advance_em":  0.56874996185302729
+                  },
+                  {
+                      "case":  "grinning",
+                      "face":  "Arial",
+                      "size_pt":  20,
+                      "utf16_units":  "D83D DE00",
+                      "bound_20":  555.505066,
+                      "bound_10":  280.505035,
+                      "advance_pt":  27.500003051757812,
+                      "advance_em":  1.3750001525878905
+                  },
+                  {
+                      "case":  "joy",
+                      "face":  "Arial",
+                      "size_pt":  20,
+                      "utf16_units":  "D83D DE02",
+                      "bound_20":  555.505066,
+                      "bound_10":  280.505035,
+                      "advance_pt":  27.500003051757812,
+                      "advance_em":  1.3750001525878905
+                  },
+                  {
+                      "case":  "heart_eyes",
+                      "face":  "Arial",
+                      "size_pt":  20,
+                      "utf16_units":  "D83D DE0D",
+                      "bound_20":  555.505066,
+                      "bound_10":  280.505035,
+                      "advance_pt":  27.500003051757812,
+                      "advance_em":  1.3750001525878905
+                  },
+                  {
+                      "case":  "thinking",
+                      "face":  "Arial",
+                      "size_pt":  20,
+                      "utf16_units":  "D83E DD14",
+                      "bound_20":  555.505066,
+                      "bound_10":  280.505035,
+                      "advance_pt":  27.500003051757812,
+                      "advance_em":  1.3750001525878905
+                  },
+                  {
+                      "case":  "thumbs_up",
+                      "face":  "Arial",
+                      "size_pt":  20,
+                      "utf16_units":  "D83D DC4D",
+                      "bound_20":  555.505066,
+                      "bound_10":  280.505035,
+                      "advance_pt":  27.500003051757812,
+                      "advance_em":  1.3750001525878905
+                  },
+                  {
+                      "case":  "wave",
+                      "face":  "Arial",
+                      "size_pt":  20,
+                      "utf16_units":  "D83D DC4B",
+                      "bound_20":  555.505066,
+                      "bound_10":  280.505035,
+                      "advance_pt":  27.500003051757812,
+                      "advance_em":  1.3750001525878905
+                  },
+                  {
+                      "case":  "pray",
+                      "face":  "Arial",
+                      "size_pt":  20,
+                      "utf16_units":  "D83D DE4F",
+                      "bound_20":  555.505066,
+                      "bound_10":  280.505035,
+                      "advance_pt":  27.500003051757812,
+                      "advance_em":  1.3750001525878905
+                  },
+                  {
+                      "case":  "fire",
+                      "face":  "Arial",
+                      "size_pt":  20,
+                      "utf16_units":  "D83D DD25",
+                      "bound_20":  555.505066,
+                      "bound_10":  280.5,
+                      "advance_pt":  27.500506591796874,
+                      "advance_em":  1.3750253295898438
+                  },
+                  {
+                      "case":  "rocket",
+                      "face":  "Arial",
+                      "size_pt":  20,
+                      "utf16_units":  "D83D DE80",
+                      "bound_20":  555.505066,
+                      "bound_10":  280.505035,
+                      "advance_pt":  27.500003051757812,
+                      "advance_em":  1.3750001525878905
+                  },
+                  {
+                      "case":  "party",
+                      "face":  "Arial",
+                      "size_pt":  20,
+                      "utf16_units":  "D83C DF89",
+                      "bound_20":  555.505066,
+                      "bound_10":  280.505035,
+                      "advance_pt":  27.500003051757812,
+                      "advance_em":  1.3750001525878905
+                  },
+                  {
+                      "case":  "bulb",
+                      "face":  "Arial",
+                      "size_pt":  20,
+                      "utf16_units":  "D83D DCA1",
+                      "bound_20":  555.505066,
+                      "bound_10":  280.5,
+                      "advance_pt":  27.500506591796874,
+                      "advance_em":  1.3750253295898438
+                  },
+                  {
+                      "case":  "chart_up",
+                      "face":  "Arial",
+                      "size_pt":  20,
+                      "utf16_units":  "D83D DCC8",
+                      "bound_20":  555.505066,
+                      "bound_10":  280.5,
+                      "advance_pt":  27.500506591796874,
+                      "advance_em":  1.3750253295898438
+                  },
+                  {
+                      "case":  "globe",
+                      "face":  "Arial",
+                      "size_pt":  20,
+                      "utf16_units":  "D83C DF0D",
+                      "bound_20":  555.505066,
+                      "bound_10":  280.505035,
+                      "advance_pt":  27.500003051757812,
+                      "advance_em":  1.3750001525878905
+                  },
+                  {
+                      "case":  "house",
+                      "face":  "Arial",
+                      "size_pt":  20,
+                      "utf16_units":  "D83C DFE0",
+                      "bound_20":  555.505066,
+                      "bound_10":  280.505035,
+                      "advance_pt":  27.500003051757812,
+                      "advance_em":  1.3750001525878905
+                  },
+                  {
+                      "case":  "car",
+                      "face":  "Arial",
+                      "size_pt":  20,
+                      "utf16_units":  "D83D DE97",
+                      "bound_20":  555.5,
+                      "bound_10":  280.505035,
+                      "advance_pt":  27.499496459960938,
+                      "advance_em":  1.374974822998047
+                  },
+                  {
+                      "case":  "apple",
+                      "face":  "Arial",
+                      "size_pt":  20,
+                      "utf16_units":  "D83C DF4E",
+                      "bound_20":  555.5,
+                      "bound_10":  280.505035,
+                      "advance_pt":  27.499496459960938,
+                      "advance_em":  1.374974822998047
+                  },
+                  {
+                      "case":  "dog",
+                      "face":  "Arial",
+                      "size_pt":  20,
+                      "utf16_units":  "D83D DC36",
+                      "bound_20":  555.505066,
+                      "bound_10":  280.505035,
+                      "advance_pt":  27.500003051757812,
+                      "advance_em":  1.3750001525878905
+                  },
+                  {
+                      "case":  "phone",
+                      "face":  "Arial",
+                      "size_pt":  20,
+                      "utf16_units":  "D83D DCF1",
+                      "bound_20":  555.505066,
+                      "bound_10":  280.5,
+                      "advance_pt":  27.500506591796874,
+                      "advance_em":  1.3750253295898438
+                  },
+                  {
+                      "case":  "laptop",
+                      "face":  "Arial",
+                      "size_pt":  20,
+                      "utf16_units":  "D83D DCBB",
+                      "bound_20":  555.505066,
+                      "bound_10":  280.5,
+                      "advance_pt":  27.500506591796874,
+                      "advance_em":  1.3750253295898438
+                  },
+                  {
+                      "case":  "email",
+                      "face":  "Arial",
+                      "size_pt":  20,
+                      "utf16_units":  "D83D DCE7",
+                      "bound_20":  555.505066,
+                      "bound_10":  280.505035,
+                      "advance_pt":  27.500003051757812,
+                      "advance_em":  1.3750001525878905
+                  },
+                  {
+                      "case":  "calendar",
+                      "face":  "Arial",
+                      "size_pt":  20,
+                      "utf16_units":  "D83D DCC5",
+                      "bound_20":  555.505066,
+                      "bound_10":  280.505035,
+                      "advance_pt":  27.500003051757812,
+                      "advance_em":  1.3750001525878905
+                  },
+                  {
+                      "case":  "lock",
+                      "face":  "Arial",
+                      "size_pt":  20,
+                      "utf16_units":  "D83D DD12",
+                      "bound_20":  555.505066,
+                      "bound_10":  280.5,
+                      "advance_pt":  27.500506591796874,
+                      "advance_em":  1.3750253295898438
+                  },
+                  {
+                      "case":  "flag_post",
+                      "face":  "Arial",
+                      "size_pt":  20,
+                      "utf16_units":  "D83D DEA9",
+                      "bound_20":  555.505066,
+                      "bound_10":  280.505035,
+                      "advance_pt":  27.500003051757812,
+                      "advance_em":  1.3750001525878905
+                  },
+                  {
+                      "case":  "check_box",
+                      "face":  "Arial",
+                      "size_pt":  20,
+                      "utf16_units":  "2705",
+                      "bound_20":  555.505066,
+                      "bound_10":  280.5,
+                      "advance_pt":  27.500506591796874,
+                      "advance_em":  1.3750253295898438
+                  },
+                  {
+                      "case":  "cross_mark",
+                      "face":  "Arial",
+                      "size_pt":  20,
+                      "utf16_units":  "274C",
+                      "bound_20":  555.5,
+                      "bound_10":  280.5,
+                      "advance_pt":  27.5,
+                      "advance_em":  1.375
+                  },
+                  {
+                      "case":  "star_emoji",
+                      "face":  "Arial",
+                      "size_pt":  20,
+                      "utf16_units":  "2B50",
+                      "bound_20":  555.5,
+                      "bound_10":  280.5,
+                      "advance_pt":  27.5,
+                      "advance_em":  1.375
+                  },
+                  {
+                      "case":  "alarm",
+                      "face":  "Arial",
+                      "size_pt":  20,
+                      "utf16_units":  "23F0",
+                      "bound_20":  555.5,
+                      "bound_10":  280.5,
+                      "advance_pt":  27.5,
+                      "advance_em":  1.375
+                  },
+                  {
+                      "case":  "watch",
+                      "face":  "Arial",
+                      "size_pt":  20,
+                      "utf16_units":  "231A",
+                      "bound_20":  555.5,
+                      "bound_10":  280.505035,
+                      "advance_pt":  27.499496459960938,
+                      "advance_em":  1.374974822998047
+                  },
+                  {
+                      "case":  "sun_text",
+                      "face":  "Arial",
+                      "size_pt":  20,
+                      "utf16_units":  "2600",
+                      "bound_20":  343.005035,
+                      "bound_10":  174.25,
+                      "advance_pt":  16.875503540039063,
+                      "advance_em":  0.84377517700195315
+                  },
+                  {
+                      "case":  "heart_vs16",
+                      "face":  "Arial",
+                      "size_pt":  20,
+                      "utf16_units":  "2764 FE0F",
+                      "bound_20":  555.5,
+                      "bound_10":  280.5,
+                      "advance_pt":  27.5,
+                      "advance_em":  1.375
+                  },
+                  {
+                      "case":  "thumbs_tone",
+                      "face":  "Arial",
+                      "size_pt":  20,
+                      "utf16_units":  "D83D DC4D D83C DFFD",
+                      "bound_20":  555.5,
+                      "bound_10":  280.5,
+                      "advance_pt":  27.5,
+                      "advance_em":  1.375
+                  },
+                  {
+                      "case":  "family_zwj",
+                      "face":  "Arial",
+                      "size_pt":  20,
+                      "utf16_units":  "D83D DC68 200D D83D DC69 200D D83D DC67",
+                      "bound_20":  508,
+                      "bound_10":  256.755035,
+                      "advance_pt":  25.124496459960938,
+                      "advance_em":  1.2562248229980468
+                  },
+                  {
+                      "case":  "flag_nl",
+                      "face":  "Arial",
+                      "size_pt":  20,
+                      "utf16_units":  "D83C DDF3 D83C DDF1",
+                      "bound_20":  395.505035,
+                      "bound_10":  200.5,
+                      "advance_pt":  19.500503540039063,
+                      "advance_em":  0.97502517700195313
+                  },
+                  {
+                      "case":  "keycap_1",
+                      "face":  "Arial",
+                      "size_pt":  20,
+                      "utf16_units":  "0031 FE0F 20E3",
+                      "bound_20":  555.5,
+                      "bound_10":  280.5,
+                      "advance_pt":  27.5,
+                      "advance_em":  1.375
+                  },
+                  {
+                      "case":  "star_sym",
+                      "face":  "Arial",
+                      "size_pt":  20,
+                      "utf16_units":  "2605",
+                      "bound_20":  338,
+                      "bound_10":  171.75,
+                      "advance_pt":  16.625,
+                      "advance_em":  0.83125
+                  },
+                  {
+                      "case":  "check_sym",
+                      "face":  "Arial",
+                      "size_pt":  20,
+                      "utf16_units":  "2713",
+                      "bound_20":  305.5,
+                      "bound_10":  155.505035,
+                      "advance_pt":  14.999496459960938,
+                      "advance_em":  0.74997482299804685
+                  },
+                  {
+                      "case":  "han",
+                      "face":  "Arial",
+                      "size_pt":  20,
+                      "utf16_units":  "4E2D",
+                      "bound_20":  405.505035,
+                      "bound_10":  205.5,
+                      "advance_pt":  20.000503540039063,
+                      "advance_em":  1.000025177001953
+                  },
+                  {
+                      "case":  "kana",
+                      "face":  "Arial",
+                      "size_pt":  20,
+                      "utf16_units":  "3042",
+                      "bound_20":  405.5,
+                      "bound_10":  205.5,
+                      "advance_pt":  20,
+                      "advance_em":  1
+                  },
+                  {
+                      "case":  "hangul",
+                      "face":  "Arial",
+                      "size_pt":  20,
+                      "utf16_units":  "D55C",
+                      "bound_20":  405.5,
+                      "bound_10":  205.5,
+                      "advance_pt":  20,
+                      "advance_em":  1
+                  },
+                  {
+                      "case":  "thai",
+                      "face":  "Arial",
+                      "size_pt":  20,
+                      "utf16_units":  "0E44",
+                      "bound_20":  165.505035,
+                      "bound_10":  85.50504,
+                      "advance_pt":  7.9999992370605471,
+                      "advance_em":  0.39999996185302733
+                  },
+                  {
+                      "case":  "arabic",
+                      "face":  "Arial",
+                      "size_pt":  20,
+                      "utf16_units":  "0628",
+                      "bound_20":  112.38,
+                      "bound_10":  63.63,
+                      "advance_pt":  4.8749996185302731,
+                      "advance_em":  0.24374998092651365
+                  },
+                  {
+                      "case":  "hebrew",
+                      "face":  "Arial",
+                      "size_pt":  20,
+                      "utf16_units":  "05D0",
+                      "bound_20":  230.505035,
+                      "bound_10":  118.005043,
+                      "advance_pt":  11.249999237060546,
+                      "advance_em":  0.56249996185302731
+                  },
+                  {
+                      "case":  "devanagari",
+                      "face":  "Arial",
+                      "size_pt":  20,
+                      "utf16_units":  "0905",
+                      "bound_20":  318,
+                      "bound_10":  161.75,
+                      "advance_pt":  15.625,
+                      "advance_em":  0.78125
+                  },
+                  {
+                      "case":  "cyrillic",
+                      "face":  "Arial",
+                      "size_pt":  20,
+                      "utf16_units":  "0436",
+                      "bound_20":  273.005035,
+                      "bound_10":  139.255035,
+                      "advance_pt":  13.375,
+                      "advance_em":  0.66875
+                  },
+                  {
+                      "case":  "greek",
+                      "face":  "Arial",
+                      "size_pt":  20,
+                      "utf16_units":  "03B1",
+                      "bound_20":  238.005035,
+                      "bound_10":  121.755043,
+                      "advance_pt":  11.624999237060546,
+                      "advance_em":  0.58124996185302735
+                  },
+                  {
+                      "case":  "grinning",
+                      "face":  "Segoe UI Emoji",
+                      "size_pt":  20,
+                      "utf16_units":  "D83D DE00",
+                      "bound_20":  555.505066,
+                      "bound_10":  280.505035,
+                      "advance_pt":  27.500003051757812,
+                      "advance_em":  1.3750001525878905
+                  },
+                  {
+                      "case":  "joy",
+                      "face":  "Segoe UI Emoji",
+                      "size_pt":  20,
+                      "utf16_units":  "D83D DE02",
+                      "bound_20":  555.5,
+                      "bound_10":  280.5,
+                      "advance_pt":  27.5,
+                      "advance_em":  1.375
+                  },
+                  {
+                      "case":  "heart_eyes",
+                      "face":  "Segoe UI Emoji",
+                      "size_pt":  20,
+                      "utf16_units":  "D83D DE0D",
+                      "bound_20":  555.505066,
+                      "bound_10":  280.505035,
+                      "advance_pt":  27.500003051757812,
+                      "advance_em":  1.3750001525878905
+                  },
+                  {
+                      "case":  "thinking",
+                      "face":  "Segoe UI Emoji",
+                      "size_pt":  20,
+                      "utf16_units":  "D83E DD14",
+                      "bound_20":  555.5,
+                      "bound_10":  280.5,
+                      "advance_pt":  27.5,
+                      "advance_em":  1.375
+                  },
+                  {
+                      "case":  "thumbs_up",
+                      "face":  "Segoe UI Emoji",
+                      "size_pt":  20,
+                      "utf16_units":  "D83D DC4D",
+                      "bound_20":  555.505066,
+                      "bound_10":  280.505035,
+                      "advance_pt":  27.500003051757812,
+                      "advance_em":  1.3750001525878905
+                  },
+                  {
+                      "case":  "wave",
+                      "face":  "Segoe UI Emoji",
+                      "size_pt":  20,
+                      "utf16_units":  "D83D DC4B",
+                      "bound_20":  555.505066,
+                      "bound_10":  280.5,
+                      "advance_pt":  27.500506591796874,
+                      "advance_em":  1.3750253295898438
+                  },
+                  {
+                      "case":  "pray",
+                      "face":  "Segoe UI Emoji",
+                      "size_pt":  20,
+                      "utf16_units":  "D83D DE4F",
+                      "bound_20":  555.5,
+                      "bound_10":  280.5,
+                      "advance_pt":  27.5,
+                      "advance_em":  1.375
+                  },
+                  {
+                      "case":  "fire",
+                      "face":  "Segoe UI Emoji",
+                      "size_pt":  20,
+                      "utf16_units":  "D83D DD25",
+                      "bound_20":  555.505066,
+                      "bound_10":  280.505035,
+                      "advance_pt":  27.500003051757812,
+                      "advance_em":  1.3750001525878905
+                  },
+                  {
+                      "case":  "rocket",
+                      "face":  "Segoe UI Emoji",
+                      "size_pt":  20,
+                      "utf16_units":  "D83D DE80",
+                      "bound_20":  555.505066,
+                      "bound_10":  280.505035,
+                      "advance_pt":  27.500003051757812,
+                      "advance_em":  1.3750001525878905
+                  },
+                  {
+                      "case":  "party",
+                      "face":  "Segoe UI Emoji",
+                      "size_pt":  20,
+                      "utf16_units":  "D83C DF89",
+                      "bound_20":  555.505066,
+                      "bound_10":  280.5,
+                      "advance_pt":  27.500506591796874,
+                      "advance_em":  1.3750253295898438
+                  },
+                  {
+                      "case":  "bulb",
+                      "face":  "Segoe UI Emoji",
+                      "size_pt":  20,
+                      "utf16_units":  "D83D DCA1",
+                      "bound_20":  555.5,
+                      "bound_10":  280.5,
+                      "advance_pt":  27.5,
+                      "advance_em":  1.375
+                  },
+                  {
+                      "case":  "chart_up",
+                      "face":  "Segoe UI Emoji",
+                      "size_pt":  20,
+                      "utf16_units":  "D83D DCC8",
+                      "bound_20":  555.505066,
+                      "bound_10":  280.505035,
+                      "advance_pt":  27.500003051757812,
+                      "advance_em":  1.3750001525878905
+                  },
+                  {
+                      "case":  "globe",
+                      "face":  "Segoe UI Emoji",
+                      "size_pt":  20,
+                      "utf16_units":  "D83C DF0D",
+                      "bound_20":  555.505066,
+                      "bound_10":  280.505035,
+                      "advance_pt":  27.500003051757812,
+                      "advance_em":  1.3750001525878905
+                  },
+                  {
+                      "case":  "house",
+                      "face":  "Segoe UI Emoji",
+                      "size_pt":  20,
+                      "utf16_units":  "D83C DFE0",
+                      "bound_20":  555.505066,
+                      "bound_10":  280.5,
+                      "advance_pt":  27.500506591796874,
+                      "advance_em":  1.3750253295898438
+                  },
+                  {
+                      "case":  "car",
+                      "face":  "Segoe UI Emoji",
+                      "size_pt":  20,
+                      "utf16_units":  "D83D DE97",
+                      "bound_20":  555.5,
+                      "bound_10":  280.5,
+                      "advance_pt":  27.5,
+                      "advance_em":  1.375
+                  },
+                  {
+                      "case":  "apple",
+                      "face":  "Segoe UI Emoji",
+                      "size_pt":  20,
+                      "utf16_units":  "D83C DF4E",
+                      "bound_20":  555.505066,
+                      "bound_10":  280.505035,
+                      "advance_pt":  27.500003051757812,
+                      "advance_em":  1.3750001525878905
+                  },
+                  {
+                      "case":  "dog",
+                      "face":  "Segoe UI Emoji",
+                      "size_pt":  20,
+                      "utf16_units":  "D83D DC36",
+                      "bound_20":  555.505066,
+                      "bound_10":  280.505035,
+                      "advance_pt":  27.500003051757812,
+                      "advance_em":  1.3750001525878905
+                  },
+                  {
+                      "case":  "phone",
+                      "face":  "Segoe UI Emoji",
+                      "size_pt":  20,
+                      "utf16_units":  "D83D DCF1",
+                      "bound_20":  555.5,
+                      "bound_10":  280.5,
+                      "advance_pt":  27.5,
+                      "advance_em":  1.375
+                  },
+                  {
+                      "case":  "laptop",
+                      "face":  "Segoe UI Emoji",
+                      "size_pt":  20,
+                      "utf16_units":  "D83D DCBB",
+                      "bound_20":  555.505066,
+                      "bound_10":  280.5,
+                      "advance_pt":  27.500506591796874,
+                      "advance_em":  1.3750253295898438
+                  },
+                  {
+                      "case":  "email",
+                      "face":  "Segoe UI Emoji",
+                      "size_pt":  20,
+                      "utf16_units":  "D83D DCE7",
+                      "bound_20":  555.5,
+                      "bound_10":  280.5,
+                      "advance_pt":  27.5,
+                      "advance_em":  1.375
+                  },
+                  {
+                      "case":  "calendar",
+                      "face":  "Segoe UI Emoji",
+                      "size_pt":  20,
+                      "utf16_units":  "D83D DCC5",
+                      "bound_20":  555.5,
+                      "bound_10":  280.5,
+                      "advance_pt":  27.5,
+                      "advance_em":  1.375
+                  },
+                  {
+                      "case":  "lock",
+                      "face":  "Segoe UI Emoji",
+                      "size_pt":  20,
+                      "utf16_units":  "D83D DD12",
+                      "bound_20":  555.5,
+                      "bound_10":  280.5,
+                      "advance_pt":  27.5,
+                      "advance_em":  1.375
+                  },
+                  {
+                      "case":  "flag_post",
+                      "face":  "Segoe UI Emoji",
+                      "size_pt":  20,
+                      "utf16_units":  "D83D DEA9",
+                      "bound_20":  555.5,
+                      "bound_10":  280.5,
+                      "advance_pt":  27.5,
+                      "advance_em":  1.375
+                  },
+                  {
+                      "case":  "check_box",
+                      "face":  "Segoe UI Emoji",
+                      "size_pt":  20,
+                      "utf16_units":  "2705",
+                      "bound_20":  555.5,
+                      "bound_10":  280.5,
+                      "advance_pt":  27.5,
+                      "advance_em":  1.375
+                  },
+                  {
+                      "case":  "cross_mark",
+                      "face":  "Segoe UI Emoji",
+                      "size_pt":  20,
+                      "utf16_units":  "274C",
+                      "bound_20":  555.5,
+                      "bound_10":  280.5,
+                      "advance_pt":  27.5,
+                      "advance_em":  1.375
+                  },
+                  {
+                      "case":  "star_emoji",
+                      "face":  "Segoe UI Emoji",
+                      "size_pt":  20,
+                      "utf16_units":  "2B50",
+                      "bound_20":  555.5,
+                      "bound_10":  280.5,
+                      "advance_pt":  27.5,
+                      "advance_em":  1.375
+                  },
+                  {
+                      "case":  "alarm",
+                      "face":  "Segoe UI Emoji",
+                      "size_pt":  20,
+                      "utf16_units":  "23F0",
+                      "bound_20":  555.5,
+                      "bound_10":  280.5,
+                      "advance_pt":  27.5,
+                      "advance_em":  1.375
+                  },
+                  {
+                      "case":  "watch",
+                      "face":  "Segoe UI Emoji",
+                      "size_pt":  20,
+                      "utf16_units":  "231A",
+                      "bound_20":  555.5,
+                      "bound_10":  280.5,
+                      "advance_pt":  27.5,
+                      "advance_em":  1.375
+                  },
+                  {
+                      "case":  "sun_text",
+                      "face":  "Segoe UI Emoji",
+                      "size_pt":  20,
+                      "utf16_units":  "2600",
+                      "bound_20":  555.5,
+                      "bound_10":  280.5,
+                      "advance_pt":  27.5,
+                      "advance_em":  1.375
+                  },
+                  {
+                      "case":  "heart_vs16",
+                      "face":  "Segoe UI Emoji",
+                      "size_pt":  20,
+                      "utf16_units":  "2764 FE0F",
+                      "bound_20":  555.5,
+                      "bound_10":  280.5,
+                      "advance_pt":  27.5,
+                      "advance_em":  1.375
+                  },
+                  {
+                      "case":  "thumbs_tone",
+                      "face":  "Segoe UI Emoji",
+                      "size_pt":  20,
+                      "utf16_units":  "D83D DC4D D83C DFFD",
+                      "bound_20":  555.5,
+                      "bound_10":  280.5,
+                      "advance_pt":  27.5,
+                      "advance_em":  1.375
+                  },
+                  {
+                      "case":  "family_zwj",
+                      "face":  "Segoe UI Emoji",
+                      "size_pt":  20,
+                      "utf16_units":  "D83D DC68 200D D83D DC69 200D D83D DC67",
+                      "bound_20":  508,
+                      "bound_10":  256.75,
+                      "advance_pt":  25.125,
+                      "advance_em":  1.25625
+                  },
+                  {
+                      "case":  "flag_nl",
+                      "face":  "Segoe UI Emoji",
+                      "size_pt":  20,
+                      "utf16_units":  "D83C DDF3 D83C DDF1",
+                      "bound_20":  395.5,
+                      "bound_10":  200.5,
+                      "advance_pt":  19.5,
+                      "advance_em":  0.975
+                  },
+                  {
+                      "case":  "keycap_1",
+                      "face":  "Segoe UI Emoji",
+                      "size_pt":  20,
+                      "utf16_units":  "0031 FE0F 20E3",
+                      "bound_20":  555.5,
+                      "bound_10":  280.5,
+                      "advance_pt":  27.5,
+                      "advance_em":  1.375
+                  },
+                  {
+                      "case":  "star_sym",
+                      "face":  "Segoe UI Emoji",
+                      "size_pt":  20,
+                      "utf16_units":  "2605",
+                      "bound_20":  338,
+                      "bound_10":  171.75,
+                      "advance_pt":  16.625,
+                      "advance_em":  0.83125
+                  },
+                  {
+                      "case":  "check_sym",
+                      "face":  "Segoe UI Emoji",
+                      "size_pt":  20,
+                      "utf16_units":  "2713",
+                      "bound_20":  305.5,
+                      "bound_10":  155.5,
+                      "advance_pt":  15,
+                      "advance_em":  0.75
+                  },
+                  {
+                      "case":  "han",
+                      "face":  "Segoe UI Emoji",
+                      "size_pt":  20,
+                      "utf16_units":  "4E2D",
+                      "bound_20":  405.5,
+                      "bound_10":  205.5,
+                      "advance_pt":  20,
+                      "advance_em":  1
+                  },
+                  {
+                      "case":  "kana",
+                      "face":  "Segoe UI Emoji",
+                      "size_pt":  20,
+                      "utf16_units":  "3042",
+                      "bound_20":  405.5,
+                      "bound_10":  205.5,
+                      "advance_pt":  20,
+                      "advance_em":  1
+                  },
+                  {
+                      "case":  "hangul",
+                      "face":  "Segoe UI Emoji",
+                      "size_pt":  20,
+                      "utf16_units":  "D55C",
+                      "bound_20":  405.5,
+                      "bound_10":  205.5,
+                      "advance_pt":  20,
+                      "advance_em":  1
+                  },
+                  {
+                      "case":  "thai",
+                      "face":  "Segoe UI Emoji",
+                      "size_pt":  20,
+                      "utf16_units":  "0E44",
+                      "bound_20":  165.5,
+                      "bound_10":  85.5,
+                      "advance_pt":  8,
+                      "advance_em":  0.4
+                  },
+                  {
+                      "case":  "arabic",
+                      "face":  "Segoe UI Emoji",
+                      "size_pt":  20,
+                      "utf16_units":  "0628",
+                      "bound_20":  112.38,
+                      "bound_10":  63.63,
+                      "advance_pt":  4.8749996185302731,
+                      "advance_em":  0.24374998092651365
+                  },
+                  {
+                      "case":  "hebrew",
+                      "face":  "Segoe UI Emoji",
+                      "size_pt":  20,
+                      "utf16_units":  "05D0",
+                      "bound_20":  230.505035,
+                      "bound_10":  118.005043,
+                      "advance_pt":  11.249999237060546,
+                      "advance_em":  0.56249996185302731
+                  },
+                  {
+                      "case":  "devanagari",
+                      "face":  "Segoe UI Emoji",
+                      "size_pt":  20,
+                      "utf16_units":  "0905",
+                      "bound_20":  318,
+                      "bound_10":  161.75,
+                      "advance_pt":  15.625,
+                      "advance_em":  0.78125
+                  },
+                  {
+                      "case":  "cyrillic",
+                      "face":  "Segoe UI Emoji",
+                      "size_pt":  20,
+                      "utf16_units":  "0436",
+                      "bound_20":  295.5,
+                      "bound_10":  150.5,
+                      "advance_pt":  14.5,
+                      "advance_em":  0.725
+                  },
+                  {
+                      "case":  "greek",
+                      "face":  "Segoe UI Emoji",
+                      "size_pt":  20,
+                      "utf16_units":  "03B1",
+                      "bound_20":  230.505035,
+                      "bound_10":  118.005043,
+                      "advance_pt":  11.249999237060546,
+                      "advance_em":  0.56249996185302731
+                  },
+                  {
+                      "case":  "grinning",
+                      "face":  "Bauhaus 93",
+                      "size_pt":  20,
+                      "utf16_units":  "D83D DE00",
+                      "bound_20":  555.005066,
+                      "bound_10":  280.005035,
+                      "advance_pt":  27.500003051757812,
+                      "advance_em":  1.3750001525878905
+                  },
+                  {
+                      "case":  "joy",
+                      "face":  "Bauhaus 93",
+                      "size_pt":  20,
+                      "utf16_units":  "D83D DE02",
+                      "bound_20":  555,
+                      "bound_10":  280,
+                      "advance_pt":  27.5,
+                      "advance_em":  1.375
+                  },
+                  {
+                      "case":  "heart_eyes",
+                      "face":  "Bauhaus 93",
+                      "size_pt":  20,
+                      "utf16_units":  "D83D DE0D",
+                      "bound_20":  555,
+                      "bound_10":  280,
+                      "advance_pt":  27.5,
+                      "advance_em":  1.375
+                  },
+                  {
+                      "case":  "thinking",
+                      "face":  "Bauhaus 93",
+                      "size_pt":  20,
+                      "utf16_units":  "D83E DD14",
+                      "bound_20":  555.005066,
+                      "bound_10":  280.005035,
+                      "advance_pt":  27.500003051757812,
+                      "advance_em":  1.3750001525878905
+                  },
+                  {
+                      "case":  "thumbs_up",
+                      "face":  "Bauhaus 93",
+                      "size_pt":  20,
+                      "utf16_units":  "D83D DC4D",
+                      "bound_20":  555.005066,
+                      "bound_10":  280.005035,
+                      "advance_pt":  27.500003051757812,
+                      "advance_em":  1.3750001525878905
+                  },
+                  {
+                      "case":  "wave",
+                      "face":  "Bauhaus 93",
+                      "size_pt":  20,
+                      "utf16_units":  "D83D DC4B",
+                      "bound_20":  555,
+                      "bound_10":  280,
+                      "advance_pt":  27.5,
+                      "advance_em":  1.375
+                  },
+                  {
+                      "case":  "pray",
+                      "face":  "Bauhaus 93",
+                      "size_pt":  20,
+                      "utf16_units":  "D83D DE4F",
+                      "bound_20":  555.005066,
+                      "bound_10":  280.005035,
+                      "advance_pt":  27.500003051757812,
+                      "advance_em":  1.3750001525878905
+                  },
+                  {
+                      "case":  "fire",
+                      "face":  "Bauhaus 93",
+                      "size_pt":  20,
+                      "utf16_units":  "D83D DD25",
+                      "bound_20":  555,
+                      "bound_10":  280.005035,
+                      "advance_pt":  27.499496459960938,
+                      "advance_em":  1.374974822998047
+                  },
+                  {
+                      "case":  "rocket",
+                      "face":  "Bauhaus 93",
+                      "size_pt":  20,
+                      "utf16_units":  "D83D DE80",
+                      "bound_20":  555,
+                      "bound_10":  280,
+                      "advance_pt":  27.5,
+                      "advance_em":  1.375
+                  },
+                  {
+                      "case":  "party",
+                      "face":  "Bauhaus 93",
+                      "size_pt":  20,
+                      "utf16_units":  "D83C DF89",
+                      "bound_20":  555.005066,
+                      "bound_10":  280.005035,
+                      "advance_pt":  27.500003051757812,
+                      "advance_em":  1.3750001525878905
+                  },
+                  {
+                      "case":  "bulb",
+                      "face":  "Bauhaus 93",
+                      "size_pt":  20,
+                      "utf16_units":  "D83D DCA1",
+                      "bound_20":  555.005066,
+                      "bound_10":  280.005035,
+                      "advance_pt":  27.500003051757812,
+                      "advance_em":  1.3750001525878905
+                  },
+                  {
+                      "case":  "chart_up",
+                      "face":  "Bauhaus 93",
+                      "size_pt":  20,
+                      "utf16_units":  "D83D DCC8",
+                      "bound_20":  555,
+                      "bound_10":  280.005035,
+                      "advance_pt":  27.499496459960938,
+                      "advance_em":  1.374974822998047
+                  },
+                  {
+                      "case":  "globe",
+                      "face":  "Bauhaus 93",
+                      "size_pt":  20,
+                      "utf16_units":  "D83C DF0D",
+                      "bound_20":  555,
+                      "bound_10":  280,
+                      "advance_pt":  27.5,
+                      "advance_em":  1.375
+                  },
+                  {
+                      "case":  "house",
+                      "face":  "Bauhaus 93",
+                      "size_pt":  20,
+                      "utf16_units":  "D83C DFE0",
+                      "bound_20":  555.005066,
+                      "bound_10":  280.005035,
+                      "advance_pt":  27.500003051757812,
+                      "advance_em":  1.3750001525878905
+                  },
+                  {
+                      "case":  "car",
+                      "face":  "Bauhaus 93",
+                      "size_pt":  20,
+                      "utf16_units":  "D83D DE97",
+                      "bound_20":  555.005066,
+                      "bound_10":  280.005035,
+                      "advance_pt":  27.500003051757812,
+                      "advance_em":  1.3750001525878905
+                  },
+                  {
+                      "case":  "apple",
+                      "face":  "Bauhaus 93",
+                      "size_pt":  20,
+                      "utf16_units":  "D83C DF4E",
+                      "bound_20":  555,
+                      "bound_10":  280.005035,
+                      "advance_pt":  27.499496459960938,
+                      "advance_em":  1.374974822998047
+                  },
+                  {
+                      "case":  "dog",
+                      "face":  "Bauhaus 93",
+                      "size_pt":  20,
+                      "utf16_units":  "D83D DC36",
+                      "bound_20":  555,
+                      "bound_10":  280,
+                      "advance_pt":  27.5,
+                      "advance_em":  1.375
+                  },
+                  {
+                      "case":  "phone",
+                      "face":  "Bauhaus 93",
+                      "size_pt":  20,
+                      "utf16_units":  "D83D DCF1",
+                      "bound_20":  555.005066,
+                      "bound_10":  280.005035,
+                      "advance_pt":  27.500003051757812,
+                      "advance_em":  1.3750001525878905
+                  },
+                  {
+                      "case":  "laptop",
+                      "face":  "Bauhaus 93",
+                      "size_pt":  20,
+                      "utf16_units":  "D83D DCBB",
+                      "bound_20":  555.005066,
+                      "bound_10":  280.005035,
+                      "advance_pt":  27.500003051757812,
+                      "advance_em":  1.3750001525878905
+                  },
+                  {
+                      "case":  "email",
+                      "face":  "Bauhaus 93",
+                      "size_pt":  20,
+                      "utf16_units":  "D83D DCE7",
+                      "bound_20":  555,
+                      "bound_10":  280.005035,
+                      "advance_pt":  27.499496459960938,
+                      "advance_em":  1.374974822998047
+                  },
+                  {
+                      "case":  "calendar",
+                      "face":  "Bauhaus 93",
+                      "size_pt":  20,
+                      "utf16_units":  "D83D DCC5",
+                      "bound_20":  555,
+                      "bound_10":  280,
+                      "advance_pt":  27.5,
+                      "advance_em":  1.375
+                  },
+                  {
+                      "case":  "lock",
+                      "face":  "Bauhaus 93",
+                      "size_pt":  20,
+                      "utf16_units":  "D83D DD12",
+                      "bound_20":  555.005066,
+                      "bound_10":  280.005035,
+                      "advance_pt":  27.500003051757812,
+                      "advance_em":  1.3750001525878905
+                  },
+                  {
+                      "case":  "flag_post",
+                      "face":  "Bauhaus 93",
+                      "size_pt":  20,
+                      "utf16_units":  "D83D DEA9",
+                      "bound_20":  555.005066,
+                      "bound_10":  280.005035,
+                      "advance_pt":  27.500003051757812,
+                      "advance_em":  1.3750001525878905
+                  },
+                  {
+                      "case":  "check_box",
+                      "face":  "Bauhaus 93",
+                      "size_pt":  20,
+                      "utf16_units":  "2705",
+                      "bound_20":  555,
+                      "bound_10":  280.005035,
+                      "advance_pt":  27.499496459960938,
+                      "advance_em":  1.374974822998047
+                  },
+                  {
+                      "case":  "cross_mark",
+                      "face":  "Bauhaus 93",
+                      "size_pt":  20,
+                      "utf16_units":  "274C",
+                      "bound_20":  555,
+                      "bound_10":  280,
+                      "advance_pt":  27.5,
+                      "advance_em":  1.375
+                  },
+                  {
+                      "case":  "star_emoji",
+                      "face":  "Bauhaus 93",
+                      "size_pt":  20,
+                      "utf16_units":  "2B50",
+                      "bound_20":  555.005066,
+                      "bound_10":  280.005035,
+                      "advance_pt":  27.500003051757812,
+                      "advance_em":  1.3750001525878905
+                  },
+                  {
+                      "case":  "alarm",
+                      "face":  "Bauhaus 93",
+                      "size_pt":  20,
+                      "utf16_units":  "23F0",
+                      "bound_20":  555.005066,
+                      "bound_10":  280.005035,
+                      "advance_pt":  27.500003051757812,
+                      "advance_em":  1.3750001525878905
+                  },
+                  {
+                      "case":  "watch",
+                      "face":  "Bauhaus 93",
+                      "size_pt":  20,
+                      "utf16_units":  "231A",
+                      "bound_20":  555,
+                      "bound_10":  280.005035,
+                      "advance_pt":  27.499496459960938,
+                      "advance_em":  1.374974822998047
+                  },
+                  {
+                      "case":  "sun_text",
+                      "face":  "Bauhaus 93",
+                      "size_pt":  20,
+                      "utf16_units":  "2600",
+                      "bound_20":  342.5,
+                      "bound_10":  173.75,
+                      "advance_pt":  16.875,
+                      "advance_em":  0.84375
+                  },
+                  {
+                      "case":  "heart_vs16",
+                      "face":  "Bauhaus 93",
+                      "size_pt":  20,
+                      "utf16_units":  "2764 FE0F",
+                      "bound_20":  555.005066,
+                      "bound_10":  280.005035,
+                      "advance_pt":  27.500003051757812,
+                      "advance_em":  1.3750001525878905
+                  },
+                  {
+                      "case":  "thumbs_tone",
+                      "face":  "Bauhaus 93",
+                      "size_pt":  20,
+                      "utf16_units":  "D83D DC4D D83C DFFD",
+                      "bound_20":  555,
+                      "bound_10":  280.005035,
+                      "advance_pt":  27.499496459960938,
+                      "advance_em":  1.374974822998047
+                  },
+                  {
+                      "case":  "family_zwj",
+                      "face":  "Bauhaus 93",
+                      "size_pt":  20,
+                      "utf16_units":  "D83D DC68 200D D83D DC69 200D D83D DC67",
+                      "bound_20":  507.5,
+                      "bound_10":  256.25,
+                      "advance_pt":  25.125,
+                      "advance_em":  1.25625
+                  },
+                  {
+                      "case":  "flag_nl",
+                      "face":  "Bauhaus 93",
+                      "size_pt":  20,
+                      "utf16_units":  "D83C DDF3 D83C DDF1",
+                      "bound_20":  395.005035,
+                      "bound_10":  200,
+                      "advance_pt":  19.500503540039063,
+                      "advance_em":  0.97502517700195313
+                  },
+                  {
+                      "case":  "keycap_1",
+                      "face":  "Bauhaus 93",
+                      "size_pt":  20,
+                      "utf16_units":  "0031 FE0F 20E3",
+                      "bound_20":  555.005066,
+                      "bound_10":  280.005035,
+                      "advance_pt":  27.500003051757812,
+                      "advance_em":  1.3750001525878905
+                  },
+                  {
+                      "case":  "star_sym",
+                      "face":  "Bauhaus 93",
+                      "size_pt":  20,
+                      "utf16_units":  "2605",
+                      "bound_20":  337.5,
+                      "bound_10":  171.255035,
+                      "advance_pt":  16.624496459960938,
+                      "advance_em":  0.8312248229980469
+                  },
+                  {
+                      "case":  "check_sym",
+                      "face":  "Bauhaus 93",
+                      "size_pt":  20,
+                      "utf16_units":  "2713",
+                      "bound_20":  305,
+                      "bound_10":  155,
+                      "advance_pt":  15,
+                      "advance_em":  0.75
+                  },
+                  {
+                      "case":  "han",
+                      "face":  "Bauhaus 93",
+                      "size_pt":  20,
+                      "utf16_units":  "4E2D",
+                      "bound_20":  405.005035,
+                      "bound_10":  205,
+                      "advance_pt":  20.000503540039063,
+                      "advance_em":  1.000025177001953
+                  },
+                  {
+                      "case":  "kana",
+                      "face":  "Bauhaus 93",
+                      "size_pt":  20,
+                      "utf16_units":  "3042",
+                      "bound_20":  405.005035,
+                      "bound_10":  205.005035,
+                      "advance_pt":  20,
+                      "advance_em":  1
+                  },
+                  {
+                      "case":  "hangul",
+                      "face":  "Bauhaus 93",
+                      "size_pt":  20,
+                      "utf16_units":  "D55C",
+                      "bound_20":  405,
+                      "bound_10":  205.005035,
+                      "advance_pt":  19.999496459960938,
+                      "advance_em":  0.99997482299804685
+                  },
+                  {
+                      "case":  "thai",
+                      "face":  "Bauhaus 93",
+                      "size_pt":  20,
+                      "utf16_units":  "0E44",
+                      "bound_20":  165,
+                      "bound_10":  85.00504,
+                      "advance_pt":  7.9994956970214846,
+                      "advance_em":  0.39997478485107424
+                  },
+                  {
+                      "case":  "arabic",
+                      "face":  "Bauhaus 93",
+                      "size_pt":  20,
+                      "utf16_units":  "0628",
+                      "bound_20":  111.88,
+                      "bound_10":  63.13,
+                      "advance_pt":  4.8749996185302731,
+                      "advance_em":  0.24374998092651365
+                  },
+                  {
+                      "case":  "hebrew",
+                      "face":  "Bauhaus 93",
+                      "size_pt":  20,
+                      "utf16_units":  "05D0",
+                      "bound_20":  230.005035,
+                      "bound_10":  117.505043,
+                      "advance_pt":  11.249999237060546,
+                      "advance_em":  0.56249996185302731
+                  },
+                  {
+                      "case":  "devanagari",
+                      "face":  "Bauhaus 93",
+                      "size_pt":  20,
+                      "utf16_units":  "0905",
+                      "bound_20":  317.505035,
+                      "bound_10":  161.25,
+                      "advance_pt":  15.625503540039063,
+                      "advance_em":  0.78127517700195315
+                  },
+                  {
+                      "case":  "cyrillic",
+                      "face":  "Bauhaus 93",
+                      "size_pt":  20,
+                      "utf16_units":  "0436",
+                      "bound_20":  295,
+                      "bound_10":  150.005035,
+                      "advance_pt":  14.499496459960938,
+                      "advance_em":  0.72497482299804683
+                  },
+                  {
+                      "case":  "greek",
+                      "face":  "Bauhaus 93",
+                      "size_pt":  20,
+                      "utf16_units":  "03B1",
+                      "bound_20":  230.005035,
+                      "bound_10":  117.505043,
+                      "advance_pt":  11.249999237060546,
+                      "advance_em":  0.56249996185302731
+                  }
+              ]
+}
