@@ -52,8 +52,10 @@ fn powerpoint_measures_an_open_cloud_face_with_its_own_table() {
         };
         assert_eq!(measure.line_height_ratio(faces), 1.2, "{cloud}");
     }
-    // a weight of a cloud family with no table of its own is measured with the family's
-    assert_eq!(width(&measure, "Poppins Light"), width(&measure, "Poppins"));
+    // a full name that is no cut's family is measured with the family's table; a weight's
+    // own cut with its own (named-weights-2026-12-03)
+    assert_eq!(width(&measure, "Poppins Bold"), width(&measure, "Poppins"));
+    assert_ne!(width(&measure, "Poppins Light"), width(&measure, "Poppins"));
 }
 
 #[test]

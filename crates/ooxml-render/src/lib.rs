@@ -31,4 +31,4 @@ pub mod units;
 pub use context::{table_measurer, Painter};
 pub use element::{render_element, render_group};
 pub use measure::TableMeasurer;
-pub use rules::{DrawingRules, MissingFace, POWERPOINT, WORD};
+pub use rules::{DrawingRules, MissingFace, NamedCuts, POWERPOINT, WORD};

@@ -100,6 +100,9 @@ pub struct DrawingRules {
     pub auto_numbers: AutoNumbers,
     /// How a family no source has a table for is measured.
     pub missing_face: MissingFace,
+    /// How a family name that names a cut of its own ("Calibri Light", "Poppins Medium") is
+    /// measured.
+    pub named_cuts: NamedCuts,
     /// Where a character the run's face lacks is measured from: the application's measured
     /// per-glyph fallback, its complex-script characters from the run's complex-script face
     /// (`None`: the face's default width, complex-script characters from the Latin face).
@@ -124,6 +127,19 @@ pub enum MissingFace {
     /// row (the open faces Office downloads from its cloud catalog, which the application
     /// has), else this family's table: the face the application draws in its place.
     StandIn(&'static str),
+}
+
+/// How a family name that names a cut of its own is measured: a GDI family of a weight or
+/// width ("Calibri Light", "Poppins Medium", "Segoe UI Semibold", "Arial Narrow"), as Office's
+/// font catalog names its cuts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NamedCuts {
+    /// As the family it peels to, its weight stripped, through its substitution row
+    /// (ooxml-common's rule).
+    Peeled,
+    /// With the cut's own measured table where the Office tables hold one, ahead of any
+    /// substitution row; a name no cut has (a full name such as "DM Sans Bold") still peels.
+    Own,
 }
 
 impl DrawingRules {
@@ -170,6 +186,10 @@ pub const POWERPOINT: DrawingRules = DrawingRules {
     // a face it downloads from Office's cloud catalog it draws in that face (DM Sans, Poppins in
     // its PDF export), measured with the table probes/cloud_fonts_probe.py's faces give.
     missing_face: MissingFace::StandIn("Calibri"),
+    // Measured (named-weights-2026-12-03; observations/named-weights.json): PowerPoint draws a
+    // weight's GDI family in that cut (Calibri Light 317.88 pt, not Calibri's 323.19), and a full
+    // name that is no GDI family ("DM Sans Bold") in the family's upright.
+    named_cuts: NamedCuts::Own,
     // powerpoint/observations/glyph-fallback.json
     glyph_fallback: Some(ooxml_fonts::fallback::POWERPOINT),
     // Measured (crates/ooxml-oracle/powerpoint/observations/paragraph-indents.json): with no
@@ -209,6 +229,8 @@ pub const WORD: DrawingRules = DrawingRules {
     // Unmeasured: what Word draws a missing family's text in is not measured here; this keeps
     // ooxml-common's heuristic (an open item for the Word fidelity lane).
     missing_face: MissingFace::Heuristic,
+    // Unmeasured in Word: a weight's name peels to its family's table, as before.
+    named_cuts: NamedCuts::Peeled,
     // Unmeasured for Word's DrawingML text (text boxes, shapes): kept as today for
     // byte-equality; Word's body text falls back by `ooxml_fonts::fallback::WORD`.
     glyph_fallback: None,

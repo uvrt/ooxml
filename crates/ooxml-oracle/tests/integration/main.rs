@@ -13,6 +13,7 @@ mod host_goldens;
 mod host_min_text_size;
 mod host_read_batch;
 mod metafile_cases;
+mod named_cuts;
 mod number_text;
 mod pull_parts;
 mod scene_goldens;
