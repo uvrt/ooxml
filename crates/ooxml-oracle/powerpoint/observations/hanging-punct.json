@@ -22,6 +22,30 @@
    "before": "漢字漢字漢字漢字",
    "lang": "ja-JP"
   },
+  "chinese-hans": {
+   "latin": "Microsoft YaHei",
+   "ea": "Microsoft YaHei",
+   "before": "汉字汉字汉字汉字",
+   "lang": "zh-CN"
+  },
+  "chinese-hant": {
+   "latin": "MingLiU",
+   "ea": "MingLiU",
+   "before": "漢字漢字漢字漢字",
+   "lang": "zh-TW"
+  },
+  "latin-zh-cn": {
+   "latin": "Calibri",
+   "ea": "Microsoft YaHei",
+   "before": "aa abcde fghij",
+   "lang": "zh-CN"
+  },
+  "latin-ja": {
+   "latin": "Calibri",
+   "ea": "MS Gothic",
+   "before": "aa abcde fghij",
+   "lang": "ja-JP"
+  },
   "latin-en": {
    "latin": "Calibri",
    "ea": "Malgun Gothic",
@@ -1913,6 +1937,2514 @@
    "box_pt": 272.0,
    "lines": [
     "漢字漢字漢字漢字",
+    "「 end"
+   ],
+   "hangs": false
+  },
+  "chinese-hans/)/absent": {
+   "line": "chinese-hans",
+   "mark": ")",
+   "hanging": null,
+   "box_pt": 261.344,
+   "lines": [
+    "汉字汉字汉字汉字) ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "chinese-hans/)/1": {
+   "line": "chinese-hans",
+   "mark": ")",
+   "hanging": "1",
+   "box_pt": 261.344,
+   "lines": [
+    "汉字汉字汉字汉字) ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "chinese-hans/)/0": {
+   "line": "chinese-hans",
+   "mark": ")",
+   "hanging": "0",
+   "box_pt": 261.344,
+   "lines": [
+    "汉字汉字汉字汉",
+    "字) end"
+   ],
+   "hangs": false
+  },
+  "chinese-hans/,/absent": {
+   "line": "chinese-hans",
+   "mark": ",",
+   "hanging": null,
+   "box_pt": 259.852,
+   "lines": [
+    "汉字汉字汉字汉字, ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "chinese-hans/,/1": {
+   "line": "chinese-hans",
+   "mark": ",",
+   "hanging": "1",
+   "box_pt": 259.852,
+   "lines": [
+    "汉字汉字汉字汉字, ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "chinese-hans/,/0": {
+   "line": "chinese-hans",
+   "mark": ",",
+   "hanging": "0",
+   "box_pt": 259.852,
+   "lines": [
+    "汉字汉字汉字汉",
+    "字, end"
+   ],
+   "hangs": false
+  },
+  "chinese-hans/./absent": {
+   "line": "chinese-hans",
+   "mark": ".",
+   "hanging": null,
+   "box_pt": 259.852,
+   "lines": [
+    "汉字汉字汉字汉字. ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "chinese-hans/./1": {
+   "line": "chinese-hans",
+   "mark": ".",
+   "hanging": "1",
+   "box_pt": 259.852,
+   "lines": [
+    "汉字汉字汉字汉字. ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "chinese-hans/./0": {
+   "line": "chinese-hans",
+   "mark": ".",
+   "hanging": "0",
+   "box_pt": 259.852,
+   "lines": [
+    "汉字汉字汉字汉",
+    "字. end"
+   ],
+   "hangs": false
+  },
+  "chinese-hans/:/absent": {
+   "line": "chinese-hans",
+   "mark": ":",
+   "hanging": null,
+   "box_pt": 259.852,
+   "lines": [
+    "汉字汉字汉字汉字: ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "chinese-hans/:/1": {
+   "line": "chinese-hans",
+   "mark": ":",
+   "hanging": "1",
+   "box_pt": 259.852,
+   "lines": [
+    "汉字汉字汉字汉字: ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "chinese-hans/:/0": {
+   "line": "chinese-hans",
+   "mark": ":",
+   "hanging": "0",
+   "box_pt": 259.852,
+   "lines": [
+    "汉字汉字汉字汉",
+    "字: end"
+   ],
+   "hangs": false
+  },
+  "chinese-hans/;/absent": {
+   "line": "chinese-hans",
+   "mark": ";",
+   "hanging": null,
+   "box_pt": 259.852,
+   "lines": [
+    "汉字汉字汉字汉字; ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "chinese-hans/;/1": {
+   "line": "chinese-hans",
+   "mark": ";",
+   "hanging": "1",
+   "box_pt": 259.852,
+   "lines": [
+    "汉字汉字汉字汉字; ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "chinese-hans/;/0": {
+   "line": "chinese-hans",
+   "mark": ";",
+   "hanging": "0",
+   "box_pt": 259.852,
+   "lines": [
+    "汉字汉字汉字汉",
+    "字; end"
+   ],
+   "hangs": false
+  },
+  "chinese-hans/!/absent": {
+   "line": "chinese-hans",
+   "mark": "!",
+   "hanging": null,
+   "box_pt": 261.0,
+   "lines": [
+    "汉字汉字汉字汉字! ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "chinese-hans/!/1": {
+   "line": "chinese-hans",
+   "mark": "!",
+   "hanging": "1",
+   "box_pt": 261.0,
+   "lines": [
+    "汉字汉字汉字汉字! ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "chinese-hans/!/0": {
+   "line": "chinese-hans",
+   "mark": "!",
+   "hanging": "0",
+   "box_pt": 261.0,
+   "lines": [
+    "汉字汉字汉字汉",
+    "字! end"
+   ],
+   "hangs": false
+  },
+  "chinese-hans/?/absent": {
+   "line": "chinese-hans",
+   "mark": "?",
+   "hanging": null,
+   "box_pt": 263.727,
+   "lines": [
+    "汉字汉字汉字汉字? ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "chinese-hans/?/1": {
+   "line": "chinese-hans",
+   "mark": "?",
+   "hanging": "1",
+   "box_pt": 263.727,
+   "lines": [
+    "汉字汉字汉字汉字? ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "chinese-hans/?/0": {
+   "line": "chinese-hans",
+   "mark": "?",
+   "hanging": "0",
+   "box_pt": 263.727,
+   "lines": [
+    "汉字汉字汉字汉",
+    "字? end"
+   ],
+   "hangs": false
+  },
+  "chinese-hans/'/absent": {
+   "line": "chinese-hans",
+   "mark": "'",
+   "hanging": null,
+   "box_pt": 260.102,
+   "lines": [
+    "汉字汉字汉字汉字",
+    "' end"
+   ],
+   "hangs": false
+  },
+  "chinese-hans/'/1": {
+   "line": "chinese-hans",
+   "mark": "'",
+   "hanging": "1",
+   "box_pt": 260.102,
+   "lines": [
+    "汉字汉字汉字汉字",
+    "' end"
+   ],
+   "hangs": false
+  },
+  "chinese-hans/'/0": {
+   "line": "chinese-hans",
+   "mark": "'",
+   "hanging": "0",
+   "box_pt": 260.102,
+   "lines": [
+    "汉字汉字汉字汉字",
+    "' end"
+   ],
+   "hangs": false
+  },
+  "chinese-hans/\"/absent": {
+   "line": "chinese-hans",
+   "mark": "\"",
+   "hanging": null,
+   "box_pt": 262.969,
+   "lines": [
+    "汉字汉字汉字汉字",
+    "\" end"
+   ],
+   "hangs": false
+  },
+  "chinese-hans/\"/1": {
+   "line": "chinese-hans",
+   "mark": "\"",
+   "hanging": "1",
+   "box_pt": 262.969,
+   "lines": [
+    "汉字汉字汉字汉字",
+    "\" end"
+   ],
+   "hangs": false
+  },
+  "chinese-hans/\"/0": {
+   "line": "chinese-hans",
+   "mark": "\"",
+   "hanging": "0",
+   "box_pt": 262.969,
+   "lines": [
+    "汉字汉字汉字汉字",
+    "\" end"
+   ],
+   "hangs": false
+  },
+  "chinese-hans/(/absent": {
+   "line": "chinese-hans",
+   "mark": "(",
+   "hanging": null,
+   "box_pt": 261.344,
+   "lines": [
+    "汉字汉字汉字汉字",
+    "( end"
+   ],
+   "hangs": false
+  },
+  "chinese-hans/(/1": {
+   "line": "chinese-hans",
+   "mark": "(",
+   "hanging": "1",
+   "box_pt": 261.344,
+   "lines": [
+    "汉字汉字汉字汉字",
+    "( end"
+   ],
+   "hangs": false
+  },
+  "chinese-hans/(/0": {
+   "line": "chinese-hans",
+   "mark": "(",
+   "hanging": "0",
+   "box_pt": 261.344,
+   "lines": [
+    "汉字汉字汉字汉字",
+    "( end"
+   ],
+   "hangs": false
+  },
+  "chinese-hans/）/absent": {
+   "line": "chinese-hans",
+   "mark": "）",
+   "hanging": null,
+   "box_pt": 272.0,
+   "lines": [
+    "汉字汉字汉字汉字） ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "chinese-hans/）/1": {
+   "line": "chinese-hans",
+   "mark": "）",
+   "hanging": "1",
+   "box_pt": 272.0,
+   "lines": [
+    "汉字汉字汉字汉字） ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "chinese-hans/）/0": {
+   "line": "chinese-hans",
+   "mark": "）",
+   "hanging": "0",
+   "box_pt": 272.0,
+   "lines": [
+    "汉字汉字汉字汉",
+    "字） end"
+   ],
+   "hangs": false
+  },
+  "chinese-hans/，/absent": {
+   "line": "chinese-hans",
+   "mark": "，",
+   "hanging": null,
+   "box_pt": 272.0,
+   "lines": [
+    "汉字汉字汉字汉字， ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "chinese-hans/，/1": {
+   "line": "chinese-hans",
+   "mark": "，",
+   "hanging": "1",
+   "box_pt": 272.0,
+   "lines": [
+    "汉字汉字汉字汉字， ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "chinese-hans/，/0": {
+   "line": "chinese-hans",
+   "mark": "，",
+   "hanging": "0",
+   "box_pt": 272.0,
+   "lines": [
+    "汉字汉字汉字汉",
+    "字， end"
+   ],
+   "hangs": false
+  },
+  "chinese-hans/、/absent": {
+   "line": "chinese-hans",
+   "mark": "、",
+   "hanging": null,
+   "box_pt": 272.0,
+   "lines": [
+    "汉字汉字汉字汉字、 ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "chinese-hans/、/1": {
+   "line": "chinese-hans",
+   "mark": "、",
+   "hanging": "1",
+   "box_pt": 272.0,
+   "lines": [
+    "汉字汉字汉字汉字、 ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "chinese-hans/、/0": {
+   "line": "chinese-hans",
+   "mark": "、",
+   "hanging": "0",
+   "box_pt": 272.0,
+   "lines": [
+    "汉字汉字汉字汉",
+    "字、 end"
+   ],
+   "hangs": false
+  },
+  "chinese-hans/。/absent": {
+   "line": "chinese-hans",
+   "mark": "。",
+   "hanging": null,
+   "box_pt": 272.0,
+   "lines": [
+    "汉字汉字汉字汉字。 ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "chinese-hans/。/1": {
+   "line": "chinese-hans",
+   "mark": "。",
+   "hanging": "1",
+   "box_pt": 272.0,
+   "lines": [
+    "汉字汉字汉字汉字。 ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "chinese-hans/。/0": {
+   "line": "chinese-hans",
+   "mark": "。",
+   "hanging": "0",
+   "box_pt": 272.0,
+   "lines": [
+    "汉字汉字汉字汉",
+    "字。 end"
+   ],
+   "hangs": false
+  },
+  "chinese-hans/」/absent": {
+   "line": "chinese-hans",
+   "mark": "」",
+   "hanging": null,
+   "box_pt": 272.0,
+   "lines": [
+    "汉字汉字汉字汉字」 ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "chinese-hans/」/1": {
+   "line": "chinese-hans",
+   "mark": "」",
+   "hanging": "1",
+   "box_pt": 272.0,
+   "lines": [
+    "汉字汉字汉字汉字」 ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "chinese-hans/」/0": {
+   "line": "chinese-hans",
+   "mark": "」",
+   "hanging": "0",
+   "box_pt": 272.0,
+   "lines": [
+    "汉字汉字汉字汉",
+    "字」 end"
+   ],
+   "hangs": false
+  },
+  "chinese-hans/』/absent": {
+   "line": "chinese-hans",
+   "mark": "』",
+   "hanging": null,
+   "box_pt": 272.0,
+   "lines": [
+    "汉字汉字汉字汉字』 ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "chinese-hans/』/1": {
+   "line": "chinese-hans",
+   "mark": "』",
+   "hanging": "1",
+   "box_pt": 272.0,
+   "lines": [
+    "汉字汉字汉字汉字』 ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "chinese-hans/』/0": {
+   "line": "chinese-hans",
+   "mark": "』",
+   "hanging": "0",
+   "box_pt": 272.0,
+   "lines": [
+    "汉字汉字汉字汉",
+    "字』 end"
+   ],
+   "hangs": false
+  },
+  "chinese-hans/！/absent": {
+   "line": "chinese-hans",
+   "mark": "！",
+   "hanging": null,
+   "box_pt": 272.0,
+   "lines": [
+    "汉字汉字汉字汉字！ ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "chinese-hans/！/1": {
+   "line": "chinese-hans",
+   "mark": "！",
+   "hanging": "1",
+   "box_pt": 272.0,
+   "lines": [
+    "汉字汉字汉字汉字！ ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "chinese-hans/！/0": {
+   "line": "chinese-hans",
+   "mark": "！",
+   "hanging": "0",
+   "box_pt": 272.0,
+   "lines": [
+    "汉字汉字汉字汉",
+    "字！ end"
+   ],
+   "hangs": false
+  },
+  "chinese-hans/？/absent": {
+   "line": "chinese-hans",
+   "mark": "？",
+   "hanging": null,
+   "box_pt": 272.0,
+   "lines": [
+    "汉字汉字汉字汉字？ ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "chinese-hans/？/1": {
+   "line": "chinese-hans",
+   "mark": "？",
+   "hanging": "1",
+   "box_pt": 272.0,
+   "lines": [
+    "汉字汉字汉字汉字？ ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "chinese-hans/？/0": {
+   "line": "chinese-hans",
+   "mark": "？",
+   "hanging": "0",
+   "box_pt": 272.0,
+   "lines": [
+    "汉字汉字汉字汉",
+    "字？ end"
+   ],
+   "hangs": false
+  },
+  "chinese-hans/「/absent": {
+   "line": "chinese-hans",
+   "mark": "「",
+   "hanging": null,
+   "box_pt": 272.0,
+   "lines": [
+    "汉字汉字汉字汉字",
+    "「 end"
+   ],
+   "hangs": false
+  },
+  "chinese-hans/「/1": {
+   "line": "chinese-hans",
+   "mark": "「",
+   "hanging": "1",
+   "box_pt": 272.0,
+   "lines": [
+    "汉字汉字汉字汉字",
+    "「 end"
+   ],
+   "hangs": false
+  },
+  "chinese-hans/「/0": {
+   "line": "chinese-hans",
+   "mark": "「",
+   "hanging": "0",
+   "box_pt": 272.0,
+   "lines": [
+    "汉字汉字汉字汉字",
+    "「 end"
+   ],
+   "hangs": false
+  },
+  "chinese-hant/)/absent": {
+   "line": "chinese-hant",
+   "mark": ")",
+   "hanging": null,
+   "box_pt": 264.0,
+   "lines": [
+    "漢字漢字漢字漢字) ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "chinese-hant/)/1": {
+   "line": "chinese-hant",
+   "mark": ")",
+   "hanging": "1",
+   "box_pt": 264.0,
+   "lines": [
+    "漢字漢字漢字漢字) ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "chinese-hant/)/0": {
+   "line": "chinese-hant",
+   "mark": ")",
+   "hanging": "0",
+   "box_pt": 264.0,
+   "lines": [
+    "漢字漢字漢字漢",
+    "字) end"
+   ],
+   "hangs": false
+  },
+  "chinese-hant/,/absent": {
+   "line": "chinese-hant",
+   "mark": ",",
+   "hanging": null,
+   "box_pt": 264.0,
+   "lines": [
+    "漢字漢字漢字漢字, ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "chinese-hant/,/1": {
+   "line": "chinese-hant",
+   "mark": ",",
+   "hanging": "1",
+   "box_pt": 264.0,
+   "lines": [
+    "漢字漢字漢字漢字, ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "chinese-hant/,/0": {
+   "line": "chinese-hant",
+   "mark": ",",
+   "hanging": "0",
+   "box_pt": 264.0,
+   "lines": [
+    "漢字漢字漢字漢",
+    "字, end"
+   ],
+   "hangs": false
+  },
+  "chinese-hant/./absent": {
+   "line": "chinese-hant",
+   "mark": ".",
+   "hanging": null,
+   "box_pt": 264.0,
+   "lines": [
+    "漢字漢字漢字漢字. ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "chinese-hant/./1": {
+   "line": "chinese-hant",
+   "mark": ".",
+   "hanging": "1",
+   "box_pt": 264.0,
+   "lines": [
+    "漢字漢字漢字漢字. ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "chinese-hant/./0": {
+   "line": "chinese-hant",
+   "mark": ".",
+   "hanging": "0",
+   "box_pt": 264.0,
+   "lines": [
+    "漢字漢字漢字漢",
+    "字. end"
+   ],
+   "hangs": false
+  },
+  "chinese-hant/:/absent": {
+   "line": "chinese-hant",
+   "mark": ":",
+   "hanging": null,
+   "box_pt": 264.0,
+   "lines": [
+    "漢字漢字漢字漢字: ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "chinese-hant/:/1": {
+   "line": "chinese-hant",
+   "mark": ":",
+   "hanging": "1",
+   "box_pt": 264.0,
+   "lines": [
+    "漢字漢字漢字漢字: ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "chinese-hant/:/0": {
+   "line": "chinese-hant",
+   "mark": ":",
+   "hanging": "0",
+   "box_pt": 264.0,
+   "lines": [
+    "漢字漢字漢字漢",
+    "字: end"
+   ],
+   "hangs": false
+  },
+  "chinese-hant/;/absent": {
+   "line": "chinese-hant",
+   "mark": ";",
+   "hanging": null,
+   "box_pt": 264.0,
+   "lines": [
+    "漢字漢字漢字漢字; ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "chinese-hant/;/1": {
+   "line": "chinese-hant",
+   "mark": ";",
+   "hanging": "1",
+   "box_pt": 264.0,
+   "lines": [
+    "漢字漢字漢字漢字; ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "chinese-hant/;/0": {
+   "line": "chinese-hant",
+   "mark": ";",
+   "hanging": "0",
+   "box_pt": 264.0,
+   "lines": [
+    "漢字漢字漢字漢",
+    "字; end"
+   ],
+   "hangs": false
+  },
+  "chinese-hant/!/absent": {
+   "line": "chinese-hant",
+   "mark": "!",
+   "hanging": null,
+   "box_pt": 264.0,
+   "lines": [
+    "漢字漢字漢字漢字! ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "chinese-hant/!/1": {
+   "line": "chinese-hant",
+   "mark": "!",
+   "hanging": "1",
+   "box_pt": 264.0,
+   "lines": [
+    "漢字漢字漢字漢字! ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "chinese-hant/!/0": {
+   "line": "chinese-hant",
+   "mark": "!",
+   "hanging": "0",
+   "box_pt": 264.0,
+   "lines": [
+    "漢字漢字漢字漢",
+    "字! end"
+   ],
+   "hangs": false
+  },
+  "chinese-hant/?/absent": {
+   "line": "chinese-hant",
+   "mark": "?",
+   "hanging": null,
+   "box_pt": 264.0,
+   "lines": [
+    "漢字漢字漢字漢字? ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "chinese-hant/?/1": {
+   "line": "chinese-hant",
+   "mark": "?",
+   "hanging": "1",
+   "box_pt": 264.0,
+   "lines": [
+    "漢字漢字漢字漢字? ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "chinese-hant/?/0": {
+   "line": "chinese-hant",
+   "mark": "?",
+   "hanging": "0",
+   "box_pt": 264.0,
+   "lines": [
+    "漢字漢字漢字漢",
+    "字? end"
+   ],
+   "hangs": false
+  },
+  "chinese-hant/'/absent": {
+   "line": "chinese-hant",
+   "mark": "'",
+   "hanging": null,
+   "box_pt": 264.0,
+   "lines": [
+    "漢字漢字漢字漢字",
+    "' end"
+   ],
+   "hangs": false
+  },
+  "chinese-hant/'/1": {
+   "line": "chinese-hant",
+   "mark": "'",
+   "hanging": "1",
+   "box_pt": 264.0,
+   "lines": [
+    "漢字漢字漢字漢字",
+    "' end"
+   ],
+   "hangs": false
+  },
+  "chinese-hant/'/0": {
+   "line": "chinese-hant",
+   "mark": "'",
+   "hanging": "0",
+   "box_pt": 264.0,
+   "lines": [
+    "漢字漢字漢字漢字",
+    "' end"
+   ],
+   "hangs": false
+  },
+  "chinese-hant/\"/absent": {
+   "line": "chinese-hant",
+   "mark": "\"",
+   "hanging": null,
+   "box_pt": 264.0,
+   "lines": [
+    "漢字漢字漢字漢字",
+    "\" end"
+   ],
+   "hangs": false
+  },
+  "chinese-hant/\"/1": {
+   "line": "chinese-hant",
+   "mark": "\"",
+   "hanging": "1",
+   "box_pt": 264.0,
+   "lines": [
+    "漢字漢字漢字漢字",
+    "\" end"
+   ],
+   "hangs": false
+  },
+  "chinese-hant/\"/0": {
+   "line": "chinese-hant",
+   "mark": "\"",
+   "hanging": "0",
+   "box_pt": 264.0,
+   "lines": [
+    "漢字漢字漢字漢字",
+    "\" end"
+   ],
+   "hangs": false
+  },
+  "chinese-hant/(/absent": {
+   "line": "chinese-hant",
+   "mark": "(",
+   "hanging": null,
+   "box_pt": 264.0,
+   "lines": [
+    "漢字漢字漢字漢字",
+    "( end"
+   ],
+   "hangs": false
+  },
+  "chinese-hant/(/1": {
+   "line": "chinese-hant",
+   "mark": "(",
+   "hanging": "1",
+   "box_pt": 264.0,
+   "lines": [
+    "漢字漢字漢字漢字",
+    "( end"
+   ],
+   "hangs": false
+  },
+  "chinese-hant/(/0": {
+   "line": "chinese-hant",
+   "mark": "(",
+   "hanging": "0",
+   "box_pt": 264.0,
+   "lines": [
+    "漢字漢字漢字漢字",
+    "( end"
+   ],
+   "hangs": false
+  },
+  "chinese-hant/）/absent": {
+   "line": "chinese-hant",
+   "mark": "）",
+   "hanging": null,
+   "box_pt": 272.0,
+   "lines": [
+    "漢字漢字漢字漢字） ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "chinese-hant/）/1": {
+   "line": "chinese-hant",
+   "mark": "）",
+   "hanging": "1",
+   "box_pt": 272.0,
+   "lines": [
+    "漢字漢字漢字漢字） ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "chinese-hant/）/0": {
+   "line": "chinese-hant",
+   "mark": "）",
+   "hanging": "0",
+   "box_pt": 272.0,
+   "lines": [
+    "漢字漢字漢字漢",
+    "字） end"
+   ],
+   "hangs": false
+  },
+  "chinese-hant/，/absent": {
+   "line": "chinese-hant",
+   "mark": "，",
+   "hanging": null,
+   "box_pt": 272.0,
+   "lines": [
+    "漢字漢字漢字漢字， ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "chinese-hant/，/1": {
+   "line": "chinese-hant",
+   "mark": "，",
+   "hanging": "1",
+   "box_pt": 272.0,
+   "lines": [
+    "漢字漢字漢字漢字， ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "chinese-hant/，/0": {
+   "line": "chinese-hant",
+   "mark": "，",
+   "hanging": "0",
+   "box_pt": 272.0,
+   "lines": [
+    "漢字漢字漢字漢",
+    "字， end"
+   ],
+   "hangs": false
+  },
+  "chinese-hant/、/absent": {
+   "line": "chinese-hant",
+   "mark": "、",
+   "hanging": null,
+   "box_pt": 272.0,
+   "lines": [
+    "漢字漢字漢字漢字、 ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "chinese-hant/、/1": {
+   "line": "chinese-hant",
+   "mark": "、",
+   "hanging": "1",
+   "box_pt": 272.0,
+   "lines": [
+    "漢字漢字漢字漢字、 ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "chinese-hant/、/0": {
+   "line": "chinese-hant",
+   "mark": "、",
+   "hanging": "0",
+   "box_pt": 272.0,
+   "lines": [
+    "漢字漢字漢字漢",
+    "字、 end"
+   ],
+   "hangs": false
+  },
+  "chinese-hant/。/absent": {
+   "line": "chinese-hant",
+   "mark": "。",
+   "hanging": null,
+   "box_pt": 272.0,
+   "lines": [
+    "漢字漢字漢字漢字。 ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "chinese-hant/。/1": {
+   "line": "chinese-hant",
+   "mark": "。",
+   "hanging": "1",
+   "box_pt": 272.0,
+   "lines": [
+    "漢字漢字漢字漢字。 ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "chinese-hant/。/0": {
+   "line": "chinese-hant",
+   "mark": "。",
+   "hanging": "0",
+   "box_pt": 272.0,
+   "lines": [
+    "漢字漢字漢字漢",
+    "字。 end"
+   ],
+   "hangs": false
+  },
+  "chinese-hant/」/absent": {
+   "line": "chinese-hant",
+   "mark": "」",
+   "hanging": null,
+   "box_pt": 272.0,
+   "lines": [
+    "漢字漢字漢字漢字」 ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "chinese-hant/」/1": {
+   "line": "chinese-hant",
+   "mark": "」",
+   "hanging": "1",
+   "box_pt": 272.0,
+   "lines": [
+    "漢字漢字漢字漢字」 ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "chinese-hant/」/0": {
+   "line": "chinese-hant",
+   "mark": "」",
+   "hanging": "0",
+   "box_pt": 272.0,
+   "lines": [
+    "漢字漢字漢字漢",
+    "字」 end"
+   ],
+   "hangs": false
+  },
+  "chinese-hant/』/absent": {
+   "line": "chinese-hant",
+   "mark": "』",
+   "hanging": null,
+   "box_pt": 272.0,
+   "lines": [
+    "漢字漢字漢字漢字』 ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "chinese-hant/』/1": {
+   "line": "chinese-hant",
+   "mark": "』",
+   "hanging": "1",
+   "box_pt": 272.0,
+   "lines": [
+    "漢字漢字漢字漢字』 ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "chinese-hant/』/0": {
+   "line": "chinese-hant",
+   "mark": "』",
+   "hanging": "0",
+   "box_pt": 272.0,
+   "lines": [
+    "漢字漢字漢字漢",
+    "字』 end"
+   ],
+   "hangs": false
+  },
+  "chinese-hant/！/absent": {
+   "line": "chinese-hant",
+   "mark": "！",
+   "hanging": null,
+   "box_pt": 272.0,
+   "lines": [
+    "漢字漢字漢字漢字！ ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "chinese-hant/！/1": {
+   "line": "chinese-hant",
+   "mark": "！",
+   "hanging": "1",
+   "box_pt": 272.0,
+   "lines": [
+    "漢字漢字漢字漢字！ ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "chinese-hant/！/0": {
+   "line": "chinese-hant",
+   "mark": "！",
+   "hanging": "0",
+   "box_pt": 272.0,
+   "lines": [
+    "漢字漢字漢字漢",
+    "字！ end"
+   ],
+   "hangs": false
+  },
+  "chinese-hant/？/absent": {
+   "line": "chinese-hant",
+   "mark": "？",
+   "hanging": null,
+   "box_pt": 272.0,
+   "lines": [
+    "漢字漢字漢字漢字？ ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "chinese-hant/？/1": {
+   "line": "chinese-hant",
+   "mark": "？",
+   "hanging": "1",
+   "box_pt": 272.0,
+   "lines": [
+    "漢字漢字漢字漢字？ ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "chinese-hant/？/0": {
+   "line": "chinese-hant",
+   "mark": "？",
+   "hanging": "0",
+   "box_pt": 272.0,
+   "lines": [
+    "漢字漢字漢字漢",
+    "字？ end"
+   ],
+   "hangs": false
+  },
+  "chinese-hant/「/absent": {
+   "line": "chinese-hant",
+   "mark": "「",
+   "hanging": null,
+   "box_pt": 272.0,
+   "lines": [
+    "漢字漢字漢字漢字",
+    "「 end"
+   ],
+   "hangs": false
+  },
+  "chinese-hant/「/1": {
+   "line": "chinese-hant",
+   "mark": "「",
+   "hanging": "1",
+   "box_pt": 272.0,
+   "lines": [
+    "漢字漢字漢字漢字",
+    "「 end"
+   ],
+   "hangs": false
+  },
+  "chinese-hant/「/0": {
+   "line": "chinese-hant",
+   "mark": "「",
+   "hanging": "0",
+   "box_pt": 272.0,
+   "lines": [
+    "漢字漢字漢字漢字",
+    "「 end"
+   ],
+   "hangs": false
+  },
+  "latin-zh-cn/)/absent": {
+   "line": "latin-zh-cn",
+   "mark": ")",
+   "hanging": null,
+   "box_pt": 185.023,
+   "lines": [
+    "aa abcde fghij) ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "latin-zh-cn/)/1": {
+   "line": "latin-zh-cn",
+   "mark": ")",
+   "hanging": "1",
+   "box_pt": 185.023,
+   "lines": [
+    "aa abcde fghij) ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "latin-zh-cn/)/0": {
+   "line": "latin-zh-cn",
+   "mark": ")",
+   "hanging": "0",
+   "box_pt": 185.023,
+   "lines": [
+    "aa abcde ",
+    "fghij) end"
+   ],
+   "hangs": false
+  },
+  "latin-zh-cn/,/absent": {
+   "line": "latin-zh-cn",
+   "mark": ",",
+   "hanging": null,
+   "box_pt": 184.164,
+   "lines": [
+    "aa abcde fghij, ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "latin-zh-cn/,/1": {
+   "line": "latin-zh-cn",
+   "mark": ",",
+   "hanging": "1",
+   "box_pt": 184.164,
+   "lines": [
+    "aa abcde fghij, ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "latin-zh-cn/,/0": {
+   "line": "latin-zh-cn",
+   "mark": ",",
+   "hanging": "0",
+   "box_pt": 184.164,
+   "lines": [
+    "aa abcde ",
+    "fghij, end"
+   ],
+   "hangs": false
+  },
+  "latin-zh-cn/./absent": {
+   "line": "latin-zh-cn",
+   "mark": ".",
+   "hanging": null,
+   "box_pt": 184.211,
+   "lines": [
+    "aa abcde fghij. ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "latin-zh-cn/./1": {
+   "line": "latin-zh-cn",
+   "mark": ".",
+   "hanging": "1",
+   "box_pt": 184.211,
+   "lines": [
+    "aa abcde fghij. ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "latin-zh-cn/./0": {
+   "line": "latin-zh-cn",
+   "mark": ".",
+   "hanging": "0",
+   "box_pt": 184.211,
+   "lines": [
+    "aa abcde ",
+    "fghij. end"
+   ],
+   "hangs": false
+  },
+  "latin-zh-cn/:/absent": {
+   "line": "latin-zh-cn",
+   "mark": ":",
+   "hanging": null,
+   "box_pt": 184.453,
+   "lines": [
+    "aa abcde fghij: ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "latin-zh-cn/:/1": {
+   "line": "latin-zh-cn",
+   "mark": ":",
+   "hanging": "1",
+   "box_pt": 184.453,
+   "lines": [
+    "aa abcde fghij: ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "latin-zh-cn/:/0": {
+   "line": "latin-zh-cn",
+   "mark": ":",
+   "hanging": "0",
+   "box_pt": 184.453,
+   "lines": [
+    "aa abcde ",
+    "fghij: end"
+   ],
+   "hangs": false
+  },
+  "latin-zh-cn/;/absent": {
+   "line": "latin-zh-cn",
+   "mark": ";",
+   "hanging": null,
+   "box_pt": 184.453,
+   "lines": [
+    "aa abcde fghij; ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "latin-zh-cn/;/1": {
+   "line": "latin-zh-cn",
+   "mark": ";",
+   "hanging": "1",
+   "box_pt": 184.453,
+   "lines": [
+    "aa abcde fghij; ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "latin-zh-cn/;/0": {
+   "line": "latin-zh-cn",
+   "mark": ";",
+   "hanging": "0",
+   "box_pt": 184.453,
+   "lines": [
+    "aa abcde ",
+    "fghij; end"
+   ],
+   "hangs": false
+  },
+  "latin-zh-cn/!/absent": {
+   "line": "latin-zh-cn",
+   "mark": "!",
+   "hanging": null,
+   "box_pt": 185.383,
+   "lines": [
+    "aa abcde fghij! ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "latin-zh-cn/!/1": {
+   "line": "latin-zh-cn",
+   "mark": "!",
+   "hanging": "1",
+   "box_pt": 185.383,
+   "lines": [
+    "aa abcde fghij! ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "latin-zh-cn/!/0": {
+   "line": "latin-zh-cn",
+   "mark": "!",
+   "hanging": "0",
+   "box_pt": 185.383,
+   "lines": [
+    "aa abcde ",
+    "fghij! end"
+   ],
+   "hangs": false
+  },
+  "latin-zh-cn/?/absent": {
+   "line": "latin-zh-cn",
+   "mark": "?",
+   "hanging": null,
+   "box_pt": 187.586,
+   "lines": [
+    "aa abcde fghij? ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "latin-zh-cn/?/1": {
+   "line": "latin-zh-cn",
+   "mark": "?",
+   "hanging": "1",
+   "box_pt": 187.586,
+   "lines": [
+    "aa abcde fghij? ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "latin-zh-cn/?/0": {
+   "line": "latin-zh-cn",
+   "mark": "?",
+   "hanging": "0",
+   "box_pt": 187.586,
+   "lines": [
+    "aa abcde ",
+    "fghij? end"
+   ],
+   "hangs": false
+  },
+  "latin-zh-cn/'/absent": {
+   "line": "latin-zh-cn",
+   "mark": "'",
+   "hanging": null,
+   "box_pt": 183.703,
+   "lines": [
+    "aa abcde ",
+    "fghij' end"
+   ],
+   "hangs": false
+  },
+  "latin-zh-cn/'/1": {
+   "line": "latin-zh-cn",
+   "mark": "'",
+   "hanging": "1",
+   "box_pt": 183.703,
+   "lines": [
+    "aa abcde ",
+    "fghij' end"
+   ],
+   "hangs": false
+  },
+  "latin-zh-cn/'/0": {
+   "line": "latin-zh-cn",
+   "mark": "'",
+   "hanging": "0",
+   "box_pt": 183.703,
+   "lines": [
+    "aa abcde ",
+    "fghij' end"
+   ],
+   "hangs": false
+  },
+  "latin-zh-cn/\"/absent": {
+   "line": "latin-zh-cn",
+   "mark": "\"",
+   "hanging": null,
+   "box_pt": 186.586,
+   "lines": [
+    "aa abcde ",
+    "fghij\" end"
+   ],
+   "hangs": false
+  },
+  "latin-zh-cn/\"/1": {
+   "line": "latin-zh-cn",
+   "mark": "\"",
+   "hanging": "1",
+   "box_pt": 186.586,
+   "lines": [
+    "aa abcde ",
+    "fghij\" end"
+   ],
+   "hangs": false
+  },
+  "latin-zh-cn/\"/0": {
+   "line": "latin-zh-cn",
+   "mark": "\"",
+   "hanging": "0",
+   "box_pt": 186.586,
+   "lines": [
+    "aa abcde ",
+    "fghij\" end"
+   ],
+   "hangs": false
+  },
+  "latin-zh-cn/(/absent": {
+   "line": "latin-zh-cn",
+   "mark": "(",
+   "hanging": null,
+   "box_pt": 185.023,
+   "lines": [
+    "aa abcde ",
+    "fghij( end"
+   ],
+   "hangs": false
+  },
+  "latin-zh-cn/(/1": {
+   "line": "latin-zh-cn",
+   "mark": "(",
+   "hanging": "1",
+   "box_pt": 185.023,
+   "lines": [
+    "aa abcde ",
+    "fghij( end"
+   ],
+   "hangs": false
+  },
+  "latin-zh-cn/(/0": {
+   "line": "latin-zh-cn",
+   "mark": "(",
+   "hanging": "0",
+   "box_pt": 185.023,
+   "lines": [
+    "aa abcde ",
+    "fghij( end"
+   ],
+   "hangs": false
+  },
+  "latin-zh-cn/）/absent": {
+   "line": "latin-zh-cn",
+   "mark": "）",
+   "hanging": null,
+   "box_pt": 196.172,
+   "lines": [
+    "aa abcde fghij） ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "latin-zh-cn/）/1": {
+   "line": "latin-zh-cn",
+   "mark": "）",
+   "hanging": "1",
+   "box_pt": 196.172,
+   "lines": [
+    "aa abcde fghij） ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "latin-zh-cn/）/0": {
+   "line": "latin-zh-cn",
+   "mark": "）",
+   "hanging": "0",
+   "box_pt": 196.172,
+   "lines": [
+    "aa abcde ",
+    "fghij） end"
+   ],
+   "hangs": false
+  },
+  "latin-zh-cn/，/absent": {
+   "line": "latin-zh-cn",
+   "mark": "，",
+   "hanging": null,
+   "box_pt": 196.172,
+   "lines": [
+    "aa abcde fghij， ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "latin-zh-cn/，/1": {
+   "line": "latin-zh-cn",
+   "mark": "，",
+   "hanging": "1",
+   "box_pt": 196.172,
+   "lines": [
+    "aa abcde fghij， ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "latin-zh-cn/，/0": {
+   "line": "latin-zh-cn",
+   "mark": "，",
+   "hanging": "0",
+   "box_pt": 196.172,
+   "lines": [
+    "aa abcde ",
+    "fghij， end"
+   ],
+   "hangs": false
+  },
+  "latin-zh-cn/、/absent": {
+   "line": "latin-zh-cn",
+   "mark": "、",
+   "hanging": null,
+   "box_pt": 196.172,
+   "lines": [
+    "aa abcde fghij、 ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "latin-zh-cn/、/1": {
+   "line": "latin-zh-cn",
+   "mark": "、",
+   "hanging": "1",
+   "box_pt": 196.172,
+   "lines": [
+    "aa abcde fghij、 ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "latin-zh-cn/、/0": {
+   "line": "latin-zh-cn",
+   "mark": "、",
+   "hanging": "0",
+   "box_pt": 196.172,
+   "lines": [
+    "aa abcde ",
+    "fghij、 end"
+   ],
+   "hangs": false
+  },
+  "latin-zh-cn/。/absent": {
+   "line": "latin-zh-cn",
+   "mark": "。",
+   "hanging": null,
+   "box_pt": 196.172,
+   "lines": [
+    "aa abcde fghij。 ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "latin-zh-cn/。/1": {
+   "line": "latin-zh-cn",
+   "mark": "。",
+   "hanging": "1",
+   "box_pt": 196.172,
+   "lines": [
+    "aa abcde fghij。 ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "latin-zh-cn/。/0": {
+   "line": "latin-zh-cn",
+   "mark": "。",
+   "hanging": "0",
+   "box_pt": 196.172,
+   "lines": [
+    "aa abcde ",
+    "fghij。 end"
+   ],
+   "hangs": false
+  },
+  "latin-zh-cn/」/absent": {
+   "line": "latin-zh-cn",
+   "mark": "」",
+   "hanging": null,
+   "box_pt": 196.172,
+   "lines": [
+    "aa abcde fghij」 ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "latin-zh-cn/」/1": {
+   "line": "latin-zh-cn",
+   "mark": "」",
+   "hanging": "1",
+   "box_pt": 196.172,
+   "lines": [
+    "aa abcde fghij」 ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "latin-zh-cn/」/0": {
+   "line": "latin-zh-cn",
+   "mark": "」",
+   "hanging": "0",
+   "box_pt": 196.172,
+   "lines": [
+    "aa abcde ",
+    "fghij」 end"
+   ],
+   "hangs": false
+  },
+  "latin-zh-cn/』/absent": {
+   "line": "latin-zh-cn",
+   "mark": "』",
+   "hanging": null,
+   "box_pt": 196.172,
+   "lines": [
+    "aa abcde fghij』 ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "latin-zh-cn/』/1": {
+   "line": "latin-zh-cn",
+   "mark": "』",
+   "hanging": "1",
+   "box_pt": 196.172,
+   "lines": [
+    "aa abcde fghij』 ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "latin-zh-cn/』/0": {
+   "line": "latin-zh-cn",
+   "mark": "』",
+   "hanging": "0",
+   "box_pt": 196.172,
+   "lines": [
+    "aa abcde ",
+    "fghij』 end"
+   ],
+   "hangs": false
+  },
+  "latin-zh-cn/！/absent": {
+   "line": "latin-zh-cn",
+   "mark": "！",
+   "hanging": null,
+   "box_pt": 196.172,
+   "lines": [
+    "aa abcde fghij！ ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "latin-zh-cn/！/1": {
+   "line": "latin-zh-cn",
+   "mark": "！",
+   "hanging": "1",
+   "box_pt": 196.172,
+   "lines": [
+    "aa abcde fghij！ ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "latin-zh-cn/！/0": {
+   "line": "latin-zh-cn",
+   "mark": "！",
+   "hanging": "0",
+   "box_pt": 196.172,
+   "lines": [
+    "aa abcde ",
+    "fghij！ end"
+   ],
+   "hangs": false
+  },
+  "latin-zh-cn/？/absent": {
+   "line": "latin-zh-cn",
+   "mark": "？",
+   "hanging": null,
+   "box_pt": 196.172,
+   "lines": [
+    "aa abcde fghij？ ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "latin-zh-cn/？/1": {
+   "line": "latin-zh-cn",
+   "mark": "？",
+   "hanging": "1",
+   "box_pt": 196.172,
+   "lines": [
+    "aa abcde fghij？ ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "latin-zh-cn/？/0": {
+   "line": "latin-zh-cn",
+   "mark": "？",
+   "hanging": "0",
+   "box_pt": 196.172,
+   "lines": [
+    "aa abcde ",
+    "fghij？ end"
+   ],
+   "hangs": false
+  },
+  "latin-zh-cn/「/absent": {
+   "line": "latin-zh-cn",
+   "mark": "「",
+   "hanging": null,
+   "box_pt": 196.172,
+   "lines": [
+    "aa abcde fghij",
+    "「 end"
+   ],
+   "hangs": false
+  },
+  "latin-zh-cn/「/1": {
+   "line": "latin-zh-cn",
+   "mark": "「",
+   "hanging": "1",
+   "box_pt": 196.172,
+   "lines": [
+    "aa abcde fghij",
+    "「 end"
+   ],
+   "hangs": false
+  },
+  "latin-zh-cn/「/0": {
+   "line": "latin-zh-cn",
+   "mark": "「",
+   "hanging": "0",
+   "box_pt": 196.172,
+   "lines": [
+    "aa abcde fghij",
+    "「 end"
+   ],
+   "hangs": false
+  },
+  "latin-ja/)/absent": {
+   "line": "latin-ja",
+   "mark": ")",
+   "hanging": null,
+   "box_pt": 185.023,
+   "lines": [
+    "aa abcde ",
+    "fghij) end"
+   ],
+   "hangs": false
+  },
+  "latin-ja/)/1": {
+   "line": "latin-ja",
+   "mark": ")",
+   "hanging": "1",
+   "box_pt": 185.023,
+   "lines": [
+    "aa abcde ",
+    "fghij) end"
+   ],
+   "hangs": false
+  },
+  "latin-ja/)/0": {
+   "line": "latin-ja",
+   "mark": ")",
+   "hanging": "0",
+   "box_pt": 185.023,
+   "lines": [
+    "aa abcde ",
+    "fghij) end"
+   ],
+   "hangs": false
+  },
+  "latin-ja/,/absent": {
+   "line": "latin-ja",
+   "mark": ",",
+   "hanging": null,
+   "box_pt": 184.164,
+   "lines": [
+    "aa abcde fghij, ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "latin-ja/,/1": {
+   "line": "latin-ja",
+   "mark": ",",
+   "hanging": "1",
+   "box_pt": 184.164,
+   "lines": [
+    "aa abcde fghij, ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "latin-ja/,/0": {
+   "line": "latin-ja",
+   "mark": ",",
+   "hanging": "0",
+   "box_pt": 184.164,
+   "lines": [
+    "aa abcde ",
+    "fghij, end"
+   ],
+   "hangs": false
+  },
+  "latin-ja/./absent": {
+   "line": "latin-ja",
+   "mark": ".",
+   "hanging": null,
+   "box_pt": 184.211,
+   "lines": [
+    "aa abcde fghij. ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "latin-ja/./1": {
+   "line": "latin-ja",
+   "mark": ".",
+   "hanging": "1",
+   "box_pt": 184.211,
+   "lines": [
+    "aa abcde fghij. ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "latin-ja/./0": {
+   "line": "latin-ja",
+   "mark": ".",
+   "hanging": "0",
+   "box_pt": 184.211,
+   "lines": [
+    "aa abcde ",
+    "fghij. end"
+   ],
+   "hangs": false
+  },
+  "latin-ja/:/absent": {
+   "line": "latin-ja",
+   "mark": ":",
+   "hanging": null,
+   "box_pt": 184.453,
+   "lines": [
+    "aa abcde ",
+    "fghij: end"
+   ],
+   "hangs": false
+  },
+  "latin-ja/:/1": {
+   "line": "latin-ja",
+   "mark": ":",
+   "hanging": "1",
+   "box_pt": 184.453,
+   "lines": [
+    "aa abcde ",
+    "fghij: end"
+   ],
+   "hangs": false
+  },
+  "latin-ja/:/0": {
+   "line": "latin-ja",
+   "mark": ":",
+   "hanging": "0",
+   "box_pt": 184.453,
+   "lines": [
+    "aa abcde ",
+    "fghij: end"
+   ],
+   "hangs": false
+  },
+  "latin-ja/;/absent": {
+   "line": "latin-ja",
+   "mark": ";",
+   "hanging": null,
+   "box_pt": 184.453,
+   "lines": [
+    "aa abcde ",
+    "fghij; end"
+   ],
+   "hangs": false
+  },
+  "latin-ja/;/1": {
+   "line": "latin-ja",
+   "mark": ";",
+   "hanging": "1",
+   "box_pt": 184.453,
+   "lines": [
+    "aa abcde ",
+    "fghij; end"
+   ],
+   "hangs": false
+  },
+  "latin-ja/;/0": {
+   "line": "latin-ja",
+   "mark": ";",
+   "hanging": "0",
+   "box_pt": 184.453,
+   "lines": [
+    "aa abcde ",
+    "fghij; end"
+   ],
+   "hangs": false
+  },
+  "latin-ja/!/absent": {
+   "line": "latin-ja",
+   "mark": "!",
+   "hanging": null,
+   "box_pt": 185.383,
+   "lines": [
+    "aa abcde ",
+    "fghij! end"
+   ],
+   "hangs": false
+  },
+  "latin-ja/!/1": {
+   "line": "latin-ja",
+   "mark": "!",
+   "hanging": "1",
+   "box_pt": 185.383,
+   "lines": [
+    "aa abcde ",
+    "fghij! end"
+   ],
+   "hangs": false
+  },
+  "latin-ja/!/0": {
+   "line": "latin-ja",
+   "mark": "!",
+   "hanging": "0",
+   "box_pt": 185.383,
+   "lines": [
+    "aa abcde ",
+    "fghij! end"
+   ],
+   "hangs": false
+  },
+  "latin-ja/?/absent": {
+   "line": "latin-ja",
+   "mark": "?",
+   "hanging": null,
+   "box_pt": 187.586,
+   "lines": [
+    "aa abcde ",
+    "fghij? end"
+   ],
+   "hangs": false
+  },
+  "latin-ja/?/1": {
+   "line": "latin-ja",
+   "mark": "?",
+   "hanging": "1",
+   "box_pt": 187.586,
+   "lines": [
+    "aa abcde ",
+    "fghij? end"
+   ],
+   "hangs": false
+  },
+  "latin-ja/?/0": {
+   "line": "latin-ja",
+   "mark": "?",
+   "hanging": "0",
+   "box_pt": 187.586,
+   "lines": [
+    "aa abcde ",
+    "fghij? end"
+   ],
+   "hangs": false
+  },
+  "latin-ja/'/absent": {
+   "line": "latin-ja",
+   "mark": "'",
+   "hanging": null,
+   "box_pt": 183.703,
+   "lines": [
+    "aa abcde ",
+    "fghij' end"
+   ],
+   "hangs": false
+  },
+  "latin-ja/'/1": {
+   "line": "latin-ja",
+   "mark": "'",
+   "hanging": "1",
+   "box_pt": 183.703,
+   "lines": [
+    "aa abcde ",
+    "fghij' end"
+   ],
+   "hangs": false
+  },
+  "latin-ja/'/0": {
+   "line": "latin-ja",
+   "mark": "'",
+   "hanging": "0",
+   "box_pt": 183.703,
+   "lines": [
+    "aa abcde ",
+    "fghij' end"
+   ],
+   "hangs": false
+  },
+  "latin-ja/\"/absent": {
+   "line": "latin-ja",
+   "mark": "\"",
+   "hanging": null,
+   "box_pt": 186.586,
+   "lines": [
+    "aa abcde ",
+    "fghij\" end"
+   ],
+   "hangs": false
+  },
+  "latin-ja/\"/1": {
+   "line": "latin-ja",
+   "mark": "\"",
+   "hanging": "1",
+   "box_pt": 186.586,
+   "lines": [
+    "aa abcde ",
+    "fghij\" end"
+   ],
+   "hangs": false
+  },
+  "latin-ja/\"/0": {
+   "line": "latin-ja",
+   "mark": "\"",
+   "hanging": "0",
+   "box_pt": 186.586,
+   "lines": [
+    "aa abcde ",
+    "fghij\" end"
+   ],
+   "hangs": false
+  },
+  "latin-ja/(/absent": {
+   "line": "latin-ja",
+   "mark": "(",
+   "hanging": null,
+   "box_pt": 185.023,
+   "lines": [
+    "aa abcde ",
+    "fghij( end"
+   ],
+   "hangs": false
+  },
+  "latin-ja/(/1": {
+   "line": "latin-ja",
+   "mark": "(",
+   "hanging": "1",
+   "box_pt": 185.023,
+   "lines": [
+    "aa abcde ",
+    "fghij( end"
+   ],
+   "hangs": false
+  },
+  "latin-ja/(/0": {
+   "line": "latin-ja",
+   "mark": "(",
+   "hanging": "0",
+   "box_pt": 185.023,
+   "lines": [
+    "aa abcde ",
+    "fghij( end"
+   ],
+   "hangs": false
+  },
+  "latin-ja/）/absent": {
+   "line": "latin-ja",
+   "mark": "）",
+   "hanging": null,
+   "box_pt": 196.172,
+   "lines": [
+    "aa abcde ",
+    "fghij） end"
+   ],
+   "hangs": false
+  },
+  "latin-ja/）/1": {
+   "line": "latin-ja",
+   "mark": "）",
+   "hanging": "1",
+   "box_pt": 196.172,
+   "lines": [
+    "aa abcde ",
+    "fghij） end"
+   ],
+   "hangs": false
+  },
+  "latin-ja/）/0": {
+   "line": "latin-ja",
+   "mark": "）",
+   "hanging": "0",
+   "box_pt": 196.172,
+   "lines": [
+    "aa abcde ",
+    "fghij） end"
+   ],
+   "hangs": false
+  },
+  "latin-ja/，/absent": {
+   "line": "latin-ja",
+   "mark": "，",
+   "hanging": null,
+   "box_pt": 196.172,
+   "lines": [
+    "aa abcde fghij， ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "latin-ja/，/1": {
+   "line": "latin-ja",
+   "mark": "，",
+   "hanging": "1",
+   "box_pt": 196.172,
+   "lines": [
+    "aa abcde fghij， ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "latin-ja/，/0": {
+   "line": "latin-ja",
+   "mark": "，",
+   "hanging": "0",
+   "box_pt": 196.172,
+   "lines": [
+    "aa abcde ",
+    "fghij， end"
+   ],
+   "hangs": false
+  },
+  "latin-ja/、/absent": {
+   "line": "latin-ja",
+   "mark": "、",
+   "hanging": null,
+   "box_pt": 196.172,
+   "lines": [
+    "aa abcde fghij、 ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "latin-ja/、/1": {
+   "line": "latin-ja",
+   "mark": "、",
+   "hanging": "1",
+   "box_pt": 196.172,
+   "lines": [
+    "aa abcde fghij、 ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "latin-ja/、/0": {
+   "line": "latin-ja",
+   "mark": "、",
+   "hanging": "0",
+   "box_pt": 196.172,
+   "lines": [
+    "aa abcde ",
+    "fghij、 end"
+   ],
+   "hangs": false
+  },
+  "latin-ja/。/absent": {
+   "line": "latin-ja",
+   "mark": "。",
+   "hanging": null,
+   "box_pt": 196.172,
+   "lines": [
+    "aa abcde fghij。 ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "latin-ja/。/1": {
+   "line": "latin-ja",
+   "mark": "。",
+   "hanging": "1",
+   "box_pt": 196.172,
+   "lines": [
+    "aa abcde fghij。 ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "latin-ja/。/0": {
+   "line": "latin-ja",
+   "mark": "。",
+   "hanging": "0",
+   "box_pt": 196.172,
+   "lines": [
+    "aa abcde ",
+    "fghij。 end"
+   ],
+   "hangs": false
+  },
+  "latin-ja/」/absent": {
+   "line": "latin-ja",
+   "mark": "」",
+   "hanging": null,
+   "box_pt": 196.172,
+   "lines": [
+    "aa abcde ",
+    "fghij」 end"
+   ],
+   "hangs": false
+  },
+  "latin-ja/」/1": {
+   "line": "latin-ja",
+   "mark": "」",
+   "hanging": "1",
+   "box_pt": 196.172,
+   "lines": [
+    "aa abcde ",
+    "fghij」 end"
+   ],
+   "hangs": false
+  },
+  "latin-ja/」/0": {
+   "line": "latin-ja",
+   "mark": "」",
+   "hanging": "0",
+   "box_pt": 196.172,
+   "lines": [
+    "aa abcde ",
+    "fghij」 end"
+   ],
+   "hangs": false
+  },
+  "latin-ja/』/absent": {
+   "line": "latin-ja",
+   "mark": "』",
+   "hanging": null,
+   "box_pt": 196.172,
+   "lines": [
+    "aa abcde ",
+    "fghij』 end"
+   ],
+   "hangs": false
+  },
+  "latin-ja/』/1": {
+   "line": "latin-ja",
+   "mark": "』",
+   "hanging": "1",
+   "box_pt": 196.172,
+   "lines": [
+    "aa abcde ",
+    "fghij』 end"
+   ],
+   "hangs": false
+  },
+  "latin-ja/』/0": {
+   "line": "latin-ja",
+   "mark": "』",
+   "hanging": "0",
+   "box_pt": 196.172,
+   "lines": [
+    "aa abcde ",
+    "fghij』 end"
+   ],
+   "hangs": false
+  },
+  "latin-ja/！/absent": {
+   "line": "latin-ja",
+   "mark": "！",
+   "hanging": null,
+   "box_pt": 196.172,
+   "lines": [
+    "aa abcde ",
+    "fghij！ end"
+   ],
+   "hangs": false
+  },
+  "latin-ja/！/1": {
+   "line": "latin-ja",
+   "mark": "！",
+   "hanging": "1",
+   "box_pt": 196.172,
+   "lines": [
+    "aa abcde ",
+    "fghij！ end"
+   ],
+   "hangs": false
+  },
+  "latin-ja/！/0": {
+   "line": "latin-ja",
+   "mark": "！",
+   "hanging": "0",
+   "box_pt": 196.172,
+   "lines": [
+    "aa abcde ",
+    "fghij！ end"
+   ],
+   "hangs": false
+  },
+  "latin-ja/？/absent": {
+   "line": "latin-ja",
+   "mark": "？",
+   "hanging": null,
+   "box_pt": 196.172,
+   "lines": [
+    "aa abcde ",
+    "fghij？ end"
+   ],
+   "hangs": false
+  },
+  "latin-ja/？/1": {
+   "line": "latin-ja",
+   "mark": "？",
+   "hanging": "1",
+   "box_pt": 196.172,
+   "lines": [
+    "aa abcde ",
+    "fghij？ end"
+   ],
+   "hangs": false
+  },
+  "latin-ja/？/0": {
+   "line": "latin-ja",
+   "mark": "？",
+   "hanging": "0",
+   "box_pt": 196.172,
+   "lines": [
+    "aa abcde ",
+    "fghij？ end"
+   ],
+   "hangs": false
+  },
+  "latin-ja/「/absent": {
+   "line": "latin-ja",
+   "mark": "「",
+   "hanging": null,
+   "box_pt": 196.172,
+   "lines": [
+    "aa abcde fghij",
+    "「 end"
+   ],
+   "hangs": false
+  },
+  "latin-ja/「/1": {
+   "line": "latin-ja",
+   "mark": "「",
+   "hanging": "1",
+   "box_pt": 196.172,
+   "lines": [
+    "aa abcde fghij",
+    "「 end"
+   ],
+   "hangs": false
+  },
+  "latin-ja/「/0": {
+   "line": "latin-ja",
+   "mark": "「",
+   "hanging": "0",
+   "box_pt": 196.172,
+   "lines": [
+    "aa abcde fghij",
     "「 end"
    ],
    "hangs": false

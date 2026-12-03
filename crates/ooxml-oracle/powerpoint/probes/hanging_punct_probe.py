@@ -7,7 +7,7 @@ Per case one no-wrap-free text box (``wrap="square"``, no insets, 32 pt) whose w
 advance of its text up to the case's punctuation mark plus half that mark's advance (hmtx of
 the face PowerPoint draws it in): the mark stays on the first line only if it may hang past
 the edge. Cases cross the mark (ASCII and full-width closing punctuation, opening ones as
-controls), the line's script (Korean, Japanese, Latin only), the run's language and
+controls), the line's script (Korean, Japanese, Chinese, Latin only), the run's language and
 ``hangingPunct`` (absent, ``1``, ``0``). PowerPoint's lines are read through its object model
 (``text_probe.DUMP``; ``oracle.py``, its lock, the deck staged in ~). Writes
 ``observations/hanging-punct.json``.
@@ -31,7 +31,8 @@ import text_probe as tp  # noqa: E402
 
 FONTS = Path("/Applications/Microsoft PowerPoint.app/Contents/Resources/DFonts")
 #: Face -> its file in PowerPoint's fonts.
-FILES = {"Calibri": "Calibri.ttf", "Malgun Gothic": "malgun.ttf", "MS Gothic": "msgothic.ttc"}
+FILES = {"Calibri": "Calibri.ttf", "Malgun Gothic": "malgun.ttf", "MS Gothic": "msgothic.ttc",
+         "Microsoft YaHei": "msyh.ttc", "MingLiU": "mingliu.ttc"}
 SIZE = 32
 EMU = 12700
 
@@ -40,6 +41,10 @@ LINES = {
     "korean": ("Calibri", "Malgun Gothic", "가 abcde fghij", "ko-KR"),
     "korean-hangul": ("Calibri", "Malgun Gothic", "적외선 모션 센서", "ko-KR"),
     "japanese": ("MS Gothic", "MS Gothic", "漢字漢字漢字漢字", "ja-JP"),
+    "chinese-hans": ("Microsoft YaHei", "Microsoft YaHei", "汉字汉字汉字汉字", "zh-CN"),
+    "chinese-hant": ("MingLiU", "MingLiU", "漢字漢字漢字漢字", "zh-TW"),
+    "latin-zh-cn": ("Calibri", "Microsoft YaHei", "aa abcde fghij", "zh-CN"),
+    "latin-ja": ("Calibri", "MS Gothic", "aa abcde fghij", "ja-JP"),
     "latin-en": ("Calibri", "Malgun Gothic", "aa abcde fghij", "en-US"),
     "latin-ko": ("Calibri", "Malgun Gothic", "aa abcde fghij", "ko-KR"),
 }
