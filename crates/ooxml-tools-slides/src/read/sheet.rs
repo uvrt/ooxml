@@ -3,6 +3,10 @@
 //! placeholder, frame and text, as pptx-agent 0.1's `Shape` reads them), and a layout's
 //! placeholders with their boxes ([`Sheet::placeholders`]).
 //!
+//! The member of an `mc:AlternateContent` PowerPoint draws is a shape like any other
+//! (`ooxml_slides::tree_members`; decision `alternate-content-drawn-2026-12-02`): 0.1 read
+//! none, so its address is the only one 0.1 does not have.
+//!
 //! A layout placeholder with no frame of its own takes the frame of the master placeholder it
 //! inherits from, matched as the resolver matches it (`ooxml_slides_layout::placeholder`,
 //! measured in PowerPoint: the one master placeholder of its kind). 0.1 took the first of the
@@ -12,7 +16,7 @@
 //! Must not: change a part, or resolve a shape's look (the resolver's).
 
 use ooxml_base::pyfmt::round2;
-use ooxml_slides::{Deck, ShapeIndex, SlidesError, EMU_PER_POINT};
+use ooxml_slides::{tree_members, Deck, ShapeIndex, SlidesError, EMU_PER_POINT};
 use ooxml_slides_layout::placeholder::master_type_matches;
 use ooxml_xml::view::{attr, child, elements, local, py_int};
 use ooxml_xml::{Element, Tree};
@@ -55,6 +59,16 @@ impl Shape<'_> {
     /// Its placeholder type as stated (`None`: a content placeholder).
     pub fn placeholder_type(&self) -> Option<&str> {
         self.placeholder.and_then(|ph| attr(ph, "type"))
+    }
+
+    /// Its own preset geometry (0.1's `Shape.preset`): the preset's name, `custom` for a
+    /// freeform, `None` without geometry of its own.
+    pub fn preset(&self) -> Option<&str> {
+        let properties = child(self.element, "spPr")?;
+        if let Some(geometry) = child(properties, "prstGeom") {
+            return attr(geometry, "prst");
+        }
+        child(properties, "custGeom").map(|_| "custom")
     }
 
     /// All its text, raw: paragraphs joined by `\n`, a line break read as `\n` (0.1's
@@ -168,17 +182,13 @@ impl Sheet {
         tree_path: &mut Vec<usize>,
     ) -> Vec<Member<'t>> {
         let mut out = Vec::new();
-        let mut index = 0;
-        let mut tree_index = 0;
-        for member in elements(container) {
+        for found in tree_members(container) {
+            let member = found.element;
             let Some((_, holder)) = KINDS.iter().find(|(tag, _)| *tag == local(member)) else {
-                if local(member) == "AlternateContent" && ooxml_drawingml::read::tree::node(member).is_some() {
-                    tree_index += 1;
-                }
                 continue;
             };
-            path.push(index);
-            tree_path.push(tree_index);
+            path.push(found.index);
+            tree_path.push(found.tree_index);
             let placeholder = child(member, holder)
                 .and_then(|h| child(h, "nvPr"))
                 .and_then(|n| child(n, "ph"));
@@ -199,8 +209,6 @@ impl Sheet {
             });
             path.pop();
             tree_path.pop();
-            index += 1;
-            tree_index += 1;
         }
         out
     }

@@ -1,0 +1,31 @@
+# faces-common.bin: face, packed bytes, unpacked bytes, provenance (generated with the pack)
+Aptos	33616	114221	
+Aptos Display	33919	114700	
+Aptos Narrow	34559	113374	
+Arimo	2166	9993	
+BatangChe	226	1228	
+Caladea	8085	23068	
+Cambria	9971	45136	
+Carlito	12932	46575	
+Consolas	66	94	
+Cousine	791	6023	
+DotumChe	225	1225	
+FangSong	175	744	
+GulimChe	226	1225	
+GungsuhChe	229	1231	
+KaiTi	171	735	
+Lato	36863	108169	
+Lucida Console	77	128	
+Lucida Sans Typewriter	79	134	
+MingLiU	135	564	
+MingLiU_HKSCS	151	618	
+NSimSun	133	459	
+Noto Sans JP	12733	41484	
+Raleway	21726	62056	
+SimHei	128	442	
+SimSun	130	456	
+Tinos	2453	10579	
+ＭＳ ゴシック	146	426	
+ＭＳ 明朝	139	420	
+ＭＳ Ｐゴシック	2162	10693	
+ＭＳ Ｐ明朝	2175	10727	

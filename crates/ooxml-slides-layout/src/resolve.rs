@@ -769,18 +769,27 @@ impl<'d> SheetContext<'d> {
     /// `a:fillRef` or `p:bgRef`: 1-3 the theme's fills, 1001-1003 its background fills; 0
     /// and 1000 none. Read in the theme's part.
     fn fill_reference(&self, reference: &StyleRef) -> Option<Paint> {
-        if reference.idx == 0 {
+        let stated = self.style_fill(reference.idx)?;
+        let (_, part) = self.theme.as_ref()?;
+        self.fill(stated, self.reference_colour(reference), None, part)
+    }
+
+    /// The theme fill an `a:fillRef` or `p:bgRef` of index `idx` names, as stated (`phClr`
+    /// standing for the reference's colour): 1-3 the theme's fills, 1001-1003 its background
+    /// fills; 0 and 1000 none.
+    #[must_use]
+    pub fn style_fill(&self, idx: i64) -> Option<&Fill> {
+        if idx == 0 {
             return None;
         }
-        let (theme, part) = self.theme.as_ref()?;
+        let (theme, _) = self.theme.as_ref()?;
         let formats = &theme.formats;
-        let (list, index) = if reference.idx >= 1000 {
-            (&formats.background_fill_styles, reference.idx - 1001)
+        let (list, index) = if idx >= 1000 {
+            (&formats.background_fill_styles, idx - 1001)
         } else {
-            (&formats.fill_styles, reference.idx - 1)
+            (&formats.fill_styles, idx - 1)
         };
-        let stated = list.get(usize::try_from(index).ok()?)?;
-        self.fill(stated, self.reference_colour(reference), None, part)
+        list.get(usize::try_from(index).ok()?)
     }
 
     /// A stated line in concrete colours; a line that states no width is 0.75 pt, the shared
