@@ -10,6 +10,7 @@
 //! store, `ooxml-session-slides`), or draw an id but from the ledger it is handed.
 
 use ooxml_opc::name::normalize;
+use ooxml_opc::{Package, PartVersion};
 use ooxml_slides::{slide_ids_in, Deck, LedgerKey, Seen, SeenIds, ShapeIndex};
 use ooxml_tools::ToolError;
 use ooxml_xml::Tree;
@@ -56,7 +57,7 @@ pub struct Working {
     deck: Deck,
     seen: SeenIds,
     /// The parts it wrote, as it left them, in the order first written.
-    written: Vec<(String, Tree)>,
+    written: Vec<(String, Content)>,
     reads: Reads,
     drawn: Seen,
 }
@@ -72,16 +73,40 @@ pub struct Reads {
     pub slide_ids: bool,
 }
 
-/// What an edit made: the parts it wrote (in the order first written), the ids it drew and
-/// what it read.
+/// A part as an edit wrote it.
+#[derive(Debug, Clone)]
+pub enum Content {
+    /// A tree.
+    Tree(Tree),
+    /// Bytes, kept as they are (a part copied byte for byte: a theme a new notes master
+    /// takes).
+    Bytes(Arc<[u8]>),
+}
+
+/// What an edit made: the parts it wrote (in the order first written; a new one goes at
+/// the end of the archive), the ids it drew and what it read.
 #[derive(Debug, Clone)]
 pub struct Writes {
     /// The parts, as the edit left them.
-    pub parts: Vec<(String, Tree)>,
+    pub parts: Vec<(String, Content)>,
     /// The ids it drew, which the ledger keeps once the edit is published.
     pub drawn: Seen,
     /// What it read.
     pub reads: Reads,
+}
+
+impl Writes {
+    /// The parts written as trees (what a test reads).
+    #[must_use]
+    pub fn trees(&self) -> Vec<(String, Tree)> {
+        self.parts
+            .iter()
+            .filter_map(|(part, content)| match content {
+                Content::Tree(tree) => Some((part.clone(), tree.clone())),
+                Content::Bytes(_) => None,
+            })
+            .collect()
+    }
 }
 
 impl Working {
@@ -113,13 +138,49 @@ impl Working {
     /// # Errors
     /// An internal error where the package or the deck cannot take a written part.
     pub fn deck_now(&self) -> Result<Deck, ToolError> {
-        let mut package = self.deck.package().clone();
-        for (part, tree) in &self.written {
-            package = package
-                .with_tree(part, tree.clone())
-                .map_err(|e| ToolError::internal(e.to_string(), WHERE))?;
-        }
+        let package = self.package_now()?;
         Deck::read_with(package, Arc::clone(self.deck.models())).map_err(|e| ToolError::internal(e.to_string(), WHERE))
+    }
+
+    /// The package as the edit has left it so far.
+    ///
+    /// # Errors
+    /// An internal error where the package cannot take a written part.
+    pub fn package_now(&self) -> Result<Package, ToolError> {
+        let mut package = self.deck.package().clone();
+        for (part, content) in &self.written {
+            package = match content {
+                Content::Tree(tree) if package.has_part(part) => package
+                    .with_tree(part, tree.clone())
+                    .map_err(|e| ToolError::internal(e.to_string(), WHERE))?,
+                Content::Tree(tree) => package.with_new_tree(part, tree.clone()),
+                Content::Bytes(bytes) => package.with_bytes(part, Arc::clone(bytes)),
+            };
+        }
+        Ok(package)
+    }
+
+    /// The parts `after` (the package as the edit has left it, changed further: parts
+    /// added, as `ooxml_slides::new_parts` adds them) changes, written: each as `after` holds
+    /// it.
+    ///
+    /// # Errors
+    /// As [`Working::package_now`]; a part `after` no longer has is an internal error (an
+    /// edit removes none yet).
+    pub fn adopt(&mut self, after: &Package) -> Result<(), ToolError> {
+        let now = self.package_now()?;
+        for part in after.changed_parts(&now) {
+            let content = match after.part(&part) {
+                Some(PartVersion::Bytes(bytes)) => Content::Bytes(Arc::clone(bytes)),
+                Some(_) => match after.tree(&part) {
+                    Ok(Some(tree)) => Content::Tree(tree),
+                    _ => return Err(ToolError::internal(format!("{part} is not XML"), WHERE)),
+                },
+                None => return Err(ToolError::internal(format!("an edit removed {part}"), WHERE)),
+            };
+            self.write(&part, content);
+        }
+        Ok(())
     }
 
     /// `part`'s tree as the edit has left it so far (read: the commit depends on it).
@@ -130,8 +191,12 @@ impl Working {
     pub fn tree(&mut self, part: &str) -> Result<Tree, ToolError> {
         let part = normalize(part);
         self.reads.parts.insert(part.clone());
-        if let Some((_, tree)) = self.written.iter().find(|(name, _)| *name == part) {
-            return Ok(tree.clone());
+        match self.written.iter().find(|(name, _)| *name == part) {
+            Some((_, Content::Tree(tree))) => return Ok(tree.clone()),
+            Some((_, Content::Bytes(_))) => {
+                return Err(ToolError::internal(format!("{part} was written as bytes"), WHERE))
+            }
+            None => {}
         }
         match self.deck.package().tree(&part) {
             Ok(Some(tree)) => Ok(tree),
@@ -142,11 +207,16 @@ impl Working {
 
     /// `part` holds `tree` from now on.
     pub fn put(&mut self, part: &str, tree: Tree) {
+        self.write(part, Content::Tree(tree));
+    }
+
+    /// `part` holds `content` from now on.
+    fn write(&mut self, part: &str, content: Content) {
         let part = normalize(part);
         self.reads.parts.insert(part.clone());
         match self.written.iter_mut().find(|(name, _)| *name == part) {
-            Some((_, held)) => *held = tree,
-            None => self.written.push((part, tree)),
+            Some((_, held)) => *held = content,
+            None => self.written.push((part, content)),
         }
     }
 

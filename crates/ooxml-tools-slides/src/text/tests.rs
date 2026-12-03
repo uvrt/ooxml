@@ -3,6 +3,7 @@
 use super::*;
 use ooxml_opc::{Limits, Package};
 use ooxml_slides::SeenIds;
+use ooxml_tools::ToolArgs;
 use serde_json::json;
 
 /// pptx2svg's frozen sample: six slides on one master's layouts, no table or chart.
@@ -53,9 +54,10 @@ fn run(items: &[Item], fits: bool) -> (Value, Vec<(String, ooxml_xml::Tree)>) {
         items,
         fits,
         clock: ooxml_slides_layout::fields::Clock::from_unix(0),
+        language: "en-US",
     };
     let out = edit.prepare(&mut working).unwrap();
-    (out, working.into_writes().parts)
+    (out, working.into_writes().trees())
 }
 
 fn made(target: &str, text: &str) -> Item {
@@ -63,7 +65,9 @@ fn made(target: &str, text: &str) -> Item {
         field: "items[0]".into(),
         shape: target.into(),
         cell: None,
+        notes: None,
         text: text.into(),
+        spec: Spec::of(None, None),
     }
 }
 
@@ -83,16 +87,19 @@ fn a_cell_is_written_keeping_its_formatting_and_the_table_stamped() {
         field: "items[0]".into(),
         shape: "257.c8060F849-39B1-F422-EA22-77B9CEA0B107".into(),
         cell: Some((1, 0)),
+        notes: None,
         text: "Title\nBody text".into(),
+        spec: Spec::of(None, None),
     };
     let edit = SetTextEdit {
         items: std::slice::from_ref(&item),
         fits: true,
         clock: ooxml_slides_layout::fields::Clock::from_unix(0),
+        language: "en-US",
     };
     // a cell gets no fit of its own (0.1's `_fit_of` fits shapes only)
     assert_eq!(edit.prepare(&mut working).unwrap(), json!({"fits": {}}));
-    let parts = working.into_writes().parts;
+    let parts = working.into_writes().trees();
     let written = xml(&parts[0].1);
     assert!(
         written.contains(r#"<a:p><a:r><a:rPr lang="nl-BE" dirty="0"/><a:t>Title</a:t></a:r></a:p><a:p><a:r><a:rPr lang="nl-BE" dirty="0"/><a:t>Body text</a:t></a:r></a:p>"#),
@@ -253,15 +260,167 @@ fn the_forms_not_ported_yet_are_waiting() {
     let arguments = Map::new();
     let call = call(&deck, &arguments);
     let mut warnings = Vec::new();
-    for target in ["256/notes", "256.2/cell1,1/p0", "256.2/p0"] {
+    for target in ["256/notes/p0", "256.2/cell1,1/p0", "256.2/p0"] {
         let error = item_of(&call, &given(target, Some("x")), &mut warnings);
         assert!(error["details"]["not_supported"].is_string(), "{target}: {error}");
     }
     let mut spec = given("256.2", None);
-    spec.paragraphs = Some(Vec::new());
+    spec.paragraphs = Some(vec![paragraph_of(&[("x", None)])]);
+    spec.paragraphs.as_mut().unwrap()[0].runs[0].color = Some("accent1".into());
+    let error = item_of(&call, &spec, &mut warnings);
+    assert!(error["details"]["not_supported"].is_string(), "{error}");
+    spec.paragraphs.as_mut().unwrap()[0].runs[0].color = None;
+    spec.paragraphs.as_mut().unwrap()[0].runs[0].hyperlink = Some("https://example.com".into());
     let error = item_of(&call, &spec, &mut warnings);
     assert!(error["details"]["not_supported"].is_string(), "{error}");
     // an empty paragraphs list beside text is left out
+    spec.paragraphs = Some(Vec::new());
     spec.text = Some("x".into());
     assert_eq!(item_of(&call, &spec, &mut warnings), Value::Null);
+}
+
+/// test_touched's plan.pptx (three slides, no notes), and it after 0.1.27's `ppt_set_text` of
+/// `256/notes` ("Say it slowly"): its frozen state.
+const PLAN: &[u8] = include_bytes!(
+    "../../../ooxml-oracle/frozen/pptx-agent/streams/inputs/aa8aa647de22876e9fe30eb3a01e1f8aec11d3d0c8fd84ee63904fed85b1fa04.pptx"
+);
+const PLAN_NOTED: &[u8] = include_bytes!("../../../ooxml-slides/tests/fixtures/notes-by-pptx-agent-0.1.pptx");
+
+fn notes_item(text: &str) -> Item {
+    Item {
+        field: "items[0]".into(),
+        shape: "256".into(),
+        cell: None,
+        notes: Some(256),
+        text: text.into(),
+        spec: Spec::of(None, None),
+    }
+}
+
+fn run_on(package: &Package, items: &[Item]) -> (Value, crate::edit::Writes) {
+    let mut working = Working::new(Deck::read(package.clone()).unwrap(), SeenIds::opened(package.clone()));
+    let edit = SetTextEdit {
+        items,
+        fits: true,
+        clock: ooxml_slides_layout::fields::Clock::from_unix(0),
+        language: "en-US",
+    };
+    let out = edit.prepare(&mut working).unwrap();
+    (out, working.into_writes())
+}
+
+#[test]
+fn notes_are_written_into_a_notes_page_made_as_0_1_makes_it() {
+    let package = Package::open(Arc::from(PLAN), &Limits::default()).unwrap();
+    let (out, writes) = run_on(&package, &[notes_item("Say it slowly")]);
+    // notes get no fit (0.1's `_fit_of` fits shapes only)
+    assert_eq!(out, json!({"fits": {}}));
+    let reference = Package::open(Arc::from(PLAN_NOTED), &Limits::default()).unwrap();
+    let names: Vec<&str> = writes.parts.iter().map(|(n, _)| n.as_str()).collect();
+    assert_eq!(names.len(), 9, "{names:?}");
+    for (name, tree) in writes.trees() {
+        assert_eq!(
+            String::from_utf8_lossy(&tree.write()),
+            String::from_utf8_lossy(&reference.read(&name).unwrap().unwrap()),
+            "{name}"
+        );
+    }
+    // written again: the page is kept, its text replaced
+    let (_, again) = run_on(&reference, &[notes_item("Say it slower")]);
+    let trees = again.trees();
+    assert_eq!(trees.len(), 1);
+    assert_eq!(trees[0].0, "ppt/notesSlides/notesSlide1.xml");
+    assert!(xml(&trees[0].1).contains("<a:t>Say it slower</a:t>"));
+}
+
+/// A paragraph argument of runs `(text, bold)`.
+fn paragraph_of(runs: &[(&str, Option<bool>)]) -> crate::args::Paragraph {
+    let items = runs
+        .iter()
+        .map(|(text, bold)| json!({"text": text, "bold": bold}))
+        .collect::<Vec<_>>();
+    let (args, _) = SetText::accept(
+        json!({"doc": "d1", "items": [{"target": "256.2", "paragraphs": [{"runs": items}]}]}),
+        Some("pptx"),
+    )
+    .unwrap();
+    args.items[0].paragraphs.as_ref().unwrap()[0].clone()
+}
+
+/// `item` (a `ppt_set_text` item as JSON) written on plan.pptx: the target's `p:txBody`.
+fn spec_written(item: Value) -> String {
+    let package = Package::open(Arc::from(PLAN), &Limits::default()).unwrap();
+    let deck = Deck::read(package.clone()).unwrap();
+    let (args, _) = SetText::accept(json!({"doc": "d1", "items": [item]}), Some("pptx")).unwrap();
+    let arguments = Map::new();
+    let call = call(&deck, &arguments);
+    let made = super::item(&call, &args.items[0], "items[0]", &mut Vec::new()).unwrap();
+    let (_, writes) = run_on(&package, std::slice::from_ref(&made));
+    let trees = writes.trees();
+    let part = if made.notes.is_some() {
+        "ppt/notesSlides/notesSlide1.xml".to_owned()
+    } else {
+        let slide: u32 = made.shape.split('.').next().unwrap().parse().unwrap();
+        deck.slide(slide).unwrap().part.clone()
+    };
+    let tree = &trees.iter().find(|(name, _)| *name == part).unwrap().1;
+    let written = xml(tree);
+    let local = made.shape.split('.').nth(1).unwrap_or_default().to_owned();
+    let body = written
+        .split("<p:sp>")
+        .filter(|s| s.contains("<p:txBody>"))
+        .find(|s| {
+            if made.notes.is_some() {
+                s.contains(r#"type="body""#)
+            } else {
+                s.contains(&format!(r#"<p:cNvPr id="{local}""#))
+            }
+        })
+        .unwrap();
+    let start = body.find("<p:txBody>").unwrap();
+    let end = body.find("</p:txBody>").unwrap() + "</p:txBody>".len();
+    body[start..end].to_owned()
+}
+
+/// 0.1.27's writes of the same items (recorded from the reference by
+/// ph4-t2/spec-ref/spec_ref.py).
+#[test]
+fn a_text_spec_is_written_as_0_1_writes_it() {
+    let spec = json!({"target": "256.2", "paragraphs": [
+        {"runs": [{"text": "Plan ", "bold": true}, {"text": "B\u{b}now", "italic": true, "size": 20}],
+         "align": "center", "bullet": "bullet", "level": 1},
+        {"runs": [{"text": "Next"}], "bullet": "number", "space_before": 6, "line_spacing": 1.2}],
+        "frame": {"insets": {"left": 2, "top": 2, "right": 2, "bottom": 2}, "anchor": "middle", "wrap": false,
+                  "autofit": "normal"}});
+    assert_eq!(
+        spec_written(spec),
+        concat!(
+            r#"<p:txBody><a:bodyPr lIns="25400" tIns="25400" rIns="25400" bIns="25400" anchor="ctr" wrap="none"><a:normAutofit/></a:bodyPr><a:lstStyle/>"#,
+            r#"<a:p><a:pPr algn="ctr" lvl="1" marL="285750" indent="-285750"><a:buChar char="•"/></a:pPr><a:r><a:rPr lang="en-US" b="1"/><a:t>Plan </a:t></a:r><a:r><a:rPr lang="en-US" i="1" sz="2000"/><a:t>B</a:t></a:r><a:br><a:rPr lang="en-US"/></a:br><a:r><a:rPr lang="en-US" i="1" sz="2000"/><a:t>now</a:t></a:r><a:endParaRPr lang="en-US"/></a:p>"#,
+            r#"<a:p><a:pPr><a:lnSpc><a:spcPct val="120000"/></a:lnSpc><a:spcBef><a:spcPts val="600"/></a:spcBef><a:buAutoNum type="arabicPeriod"/></a:pPr><a:r><a:rPr lang="en-US"/><a:t>Next</a:t></a:r><a:endParaRPr lang="en-US"/></a:p></p:txBody>"#
+        )
+    );
+    assert_eq!(
+        spec_written(json!({"target": "256.2", "paragraphs": []})),
+        r#"<p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:endParaRPr lang="en-US"/></a:p></p:txBody>"#
+    );
+    assert_eq!(
+        spec_written(
+            json!({"target": "257.3", "paragraphs": [{"runs": [], "bullet": "bullet"}, {"runs": [{"text": "b"}], "bullet": "bullet"}]})
+        ),
+        concat!(
+            r#"<p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:buChar char="•"/></a:pPr><a:endParaRPr lang="en-US"/></a:p>"#,
+            r#"<a:p><a:pPr><a:buChar char="•"/></a:pPr><a:r><a:rPr lang="en-US"/><a:t>b</a:t></a:r><a:endParaRPr lang="en-US"/></a:p></p:txBody>"#
+        )
+    );
+    assert_eq!(
+        spec_written(json!({"target": "256.2", "text": "Hello", "frame": {"anchor": "bottom"}})),
+        r#"<p:txBody><a:bodyPr anchor="b"/><a:lstStyle/><a:p><a:r><a:rPr lang="en-US"/><a:t>Hello</a:t></a:r><a:endParaRPr lang="en-US"/></a:p></p:txBody>"#
+    );
+    assert_eq!(
+        spec_written(
+            json!({"target": "256/notes", "paragraphs": [{"runs": [{"text": "Say ", "bold": true}, {"text": "it"}]}]})
+        ),
+        r#"<p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang="en-US" b="1"/><a:t>Say </a:t></a:r><a:r><a:rPr lang="en-US"/><a:t>it</a:t></a:r><a:endParaRPr lang="en-US"/></a:p></p:txBody>"#
+    );
 }

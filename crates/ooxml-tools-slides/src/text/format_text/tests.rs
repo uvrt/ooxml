@@ -73,8 +73,13 @@ fn formatted(items: &[FormatTextItem]) -> String {
         .map(|(i, g)| item(&call, g, i).unwrap())
         .collect();
     let mut working = Working::new(deck.clone(), SeenIds::opened(package()));
-    FormatTextEdit { items: &checked }.prepare(&mut working).unwrap();
-    let parts = working.into_writes().parts;
+    FormatTextEdit {
+        items: &checked,
+        language: "en-US",
+    }
+    .prepare(&mut working)
+    .unwrap();
+    let parts = working.into_writes().trees();
     let (_, tree) = parts.iter().find(|(p, _)| p == SLIDE).unwrap();
     String::from_utf8(tree.write()).unwrap()
 }
@@ -196,8 +201,13 @@ fn table_formatted(items: &[FormatTextItem]) -> Result<String, Value> {
         checked.push(item(&call, g, i).map_err(|e| e.to_json())?);
     }
     let mut working = Working::new(deck.clone(), SeenIds::opened(package));
-    FormatTextEdit { items: &checked }.prepare(&mut working).unwrap();
-    let parts = working.into_writes().parts;
+    FormatTextEdit {
+        items: &checked,
+        language: "en-US",
+    }
+    .prepare(&mut working)
+    .unwrap();
+    let parts = working.into_writes().trees();
     Ok(String::from_utf8(parts[0].1.write()).unwrap())
 }
 
@@ -281,4 +291,98 @@ fn a_table_target_not_there_or_a_wrap_is_refused_in_0_1_s_words() {
         error["try_call"]["arguments"]["items"],
         json!([{"target": "257.c8060F849-39B1-F422-EA22-77B9CEA0B107"}])
     );
+}
+
+/// test_touched's plan.pptx: three slides, titles from a 44 pt title style, no notes.
+const PLAN: &[u8] = include_bytes!(
+    "../../../../ooxml-oracle/frozen/pptx-agent/streams/inputs/aa8aa647de22876e9fe30eb3a01e1f8aec11d3d0c8fd84ee63904fed85b1fa04.pptx"
+);
+
+/// `items` formatted on `package`: `part`'s `p:txBody` (the first that `marker` is in).
+fn formatted_body(package: &Package, items: &[FormatTextItem], part: &str, marker: &str) -> String {
+    let deck = Deck::read(package.clone()).unwrap();
+    let arguments = Map::new();
+    let call = call(&deck, &arguments);
+    let checked: Vec<Item<'_>> = items
+        .iter()
+        .enumerate()
+        .map(|(i, g)| item(&call, g, i).unwrap())
+        .collect();
+    let mut working = Working::new(deck.clone(), SeenIds::opened(package.clone()));
+    FormatTextEdit {
+        items: &checked,
+        language: "en-US",
+    }
+    .prepare(&mut working)
+    .unwrap();
+    let parts = working.into_writes().trees();
+    let (_, tree) = parts.iter().find(|(p, _)| p == part).unwrap();
+    let written = String::from_utf8(tree.write()).unwrap();
+    let shape = written.split("<p:sp>").find(|s| s.contains(marker)).unwrap();
+    let start = shape.find("<p:txBody>").unwrap();
+    let end = shape.find("</p:txBody>").unwrap() + "</p:txBody>".len();
+    shape[start..end].to_owned()
+}
+
+/// A bullet on a paragraph with no run and no end mark hangs by the size its level takes
+/// (here the master's 44 pt title style), not a fixed 18 pt: as 0.1.27 hangs it (recorded by
+/// ph4-t2/spec-ref/bare_ref.py).
+#[test]
+fn a_bullet_on_a_bare_paragraph_hangs_by_its_levels_size() {
+    let package = Package::open(Arc::from(PLAN), &Limits::default()).unwrap();
+    let slide = package.read("ppt/slides/slide1.xml").unwrap().unwrap();
+    let bare = String::from_utf8(slide.to_vec()).unwrap().replace(
+        r#"<a:p><a:r><a:rPr lang="en-US"/><a:t>Plan</a:t></a:r><a:endParaRPr lang="en-US"/></a:p>"#,
+        "<a:p/>",
+    );
+    let package = package.with_bytes("ppt/slides/slide1.xml", Arc::from(bare.as_bytes()));
+    let mut bullet = given("256.2");
+    bullet.bullet = Some(Bullet::Bullet);
+    assert_eq!(
+        formatted_body(&package, &[bullet], "ppt/slides/slide1.xml", "Title 1"),
+        r#"<p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:pPr marL="571500" indent="-571500"><a:buChar char="•"/></a:pPr></a:p></p:txBody>"#
+    );
+}
+
+/// The speaker notes format as a shape's text: runs, paragraphs (a bullet hung by the notes
+/// style's 12 pt), the frame; as 0.1.27 formats them.
+#[test]
+fn notes_are_formatted_as_0_1_formats_them() {
+    let package = Package::open(Arc::from(PLAN), &Limits::default()).unwrap();
+    let deck = Deck::read(package.clone()).unwrap();
+    let mut working = Working::new(deck, SeenIds::opened(package.clone()));
+    super::super::write_notes(&mut working, 256, "a\nb", "en-US").unwrap();
+    let noted = working.package_now().unwrap();
+    let mut item_given = given("256/notes");
+    item_given.bold = Some(true);
+    item_given.bullet = Some(Bullet::Bullet);
+    item_given.anchor = Some(Anchor::Middle);
+    assert_eq!(
+        formatted_body(
+            &noted,
+            &[item_given],
+            "ppt/notesSlides/notesSlide1.xml",
+            r#"type="body""#
+        ),
+        concat!(
+            r#"<p:txBody><a:bodyPr anchor="ctr"/><a:lstStyle/>"#,
+            r#"<a:p><a:pPr marL="171450" indent="-171450"><a:buChar char="•"/></a:pPr><a:r><a:rPr lang="en-US" b="1"/><a:t>a</a:t></a:r><a:endParaRPr lang="en-US"/></a:p>"#,
+            r#"<a:p><a:pPr marL="171450" indent="-171450"><a:buChar char="•"/></a:pPr><a:r><a:rPr lang="en-US" b="1"/><a:t>b</a:t></a:r><a:endParaRPr lang="en-US"/></a:p></p:txBody>"#
+        )
+    );
+    // a slide without notes: formatting its (absent) text makes nothing
+    let deck = Deck::read(package.clone()).unwrap();
+    let arguments = Map::new();
+    let call = call(&deck, &arguments);
+    let mut bold = given("256/notes");
+    bold.bold = Some(true);
+    let checked = vec![item(&call, &bold, 0).unwrap()];
+    let mut working = Working::new(deck.clone(), SeenIds::opened(package));
+    FormatTextEdit {
+        items: &checked,
+        language: "en-US",
+    }
+    .prepare(&mut working)
+    .unwrap();
+    assert!(working.into_writes().parts.is_empty());
 }

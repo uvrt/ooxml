@@ -1,23 +1,29 @@
-//! Owns: `ppt_set_text` (pptx-agent 0.1's), for plain text into a shape or a table's cell
-//! (`256.3/cell1,2`) on a slide, a layout or a master: the text replaced keeping each surviving character's formatting
-//! (`ooxml_drawingml::text_edit::replace_body_text`, ooxml-edit's `dmltext`), the shape's id stamped
-//! on its first mutation, a layout placeholder's text marked as its prompt, each target's fit
-//! for a short call ([`MAX_ITEM_FITS`]); the forms not ported yet refused as waiting (a text
-//! spec, a frame, notes, paragraphs and runs, values written by reference).
+//! Owns: `ppt_set_text` (pptx-agent 0.1's), for text into a shape or a table's cell
+//! (`256.3/cell1,2`) on a slide, a layout or a master, or into a slide's speaker notes
+//! (`256/notes`, the notes page made as 0.1 makes it where the slide has none,
+//! `ooxml_slides::new_parts::notes`): the text replaced keeping each surviving character's
+//! formatting (`ooxml_drawingml::text_edit::replace_body_text`, ooxml-edit's `dmltext`), then a
+//! text spec's runs, paragraphs and frame written (`spec`); the shape's id stamped on its
+//! first mutation (notes never), a layout placeholder's text marked as its prompt, each
+//! target's fit for a short call ([`MAX_ITEM_FITS`]); the forms not ported yet refused as
+//! waiting (a run's colour or hyperlink, paragraphs and runs as targets, values written by
+//! reference).
 //! Its writing of a shape's text ([`write_text`]) is also `replace_text`'s ([`replace_text`]).
 //!
 //! Must not: check the deck after the edit (the format's checks, [`crate::checks`]) or commit
 //! (its editor does).
 
-use crate::args::{SetText, SetTextItem};
+use crate::args::{Paragraph, SetText, SetTextItem};
 use crate::call::{DeckCall, SERVED};
 use crate::checks::{fit_json, shape_fit, slide_id_of};
 use crate::edit::{DeckEdit, Working};
 use crate::read::sheet::Sheet as Shapes;
+use holder::Place;
 use ooxml_base::pyfmt::repr_str;
 use ooxml_drawingml::read::text::paragraph_text;
 use ooxml_drawingml::text_edit::replace_body_text;
 use ooxml_drawingml::text_format::cell_body;
+use ooxml_slides::new_parts::{default_language, notes};
 use ooxml_slides::reshape::with_shape;
 use ooxml_slides::{Deck, PartKind, ShapeId, Sheet};
 use ooxml_tools::{Done, Refusal, ToolError, ToolResult, WayOut};
@@ -25,11 +31,14 @@ use ooxml_xml::owned::Owned;
 use ooxml_xml::view::{attr, child, local};
 use ooxml_xml::{Attribute, Element, Node, QName};
 use serde_json::{Map, Value};
+use spec::{write_spec, Spec};
 use std::sync::Arc;
 
 pub(crate) mod cells;
 pub mod format_text;
+pub(crate) mod holder;
 pub mod replace_text;
+mod spec;
 
 /// Up to this many items, a call returns each target's own fit; beyond it (and in a batch)
 /// the checks' overflows say what does not fit.
@@ -46,7 +55,12 @@ struct Item {
     shape: String,
     /// The table cell written, where the target names one.
     cell: Option<(usize, usize)>,
+    /// The slide whose speaker notes are written, where the target names them (`256/notes`).
+    notes: Option<u32>,
     text: String,
+    /// Its text spec: the paragraphs' runs and formatting, the frame (none stated: plain
+    /// text).
+    spec: Spec,
 }
 
 /// `ppt_set_text`.
@@ -71,6 +85,7 @@ pub fn set_text(args: &SetText, call: &DeckCall<'_>) -> ToolResult<Value> {
         items: &items,
         fits: items.len() <= MAX_ITEM_FITS && !call.batch,
         clock: call.clock(),
+        language: call.language,
     };
     let edited = match editor.run(&edit) {
         Ok(edited) => edited,
@@ -97,6 +112,84 @@ pub(crate) fn waiting_form(tool: &str, form: &str) -> ToolError {
 
 /// An item checked, as 0.1 checks it before resolving its target (`one_text`).
 fn item(call: &DeckCall<'_>, given: &SetTextItem, field: &str, warnings: &mut Vec<String>) -> Result<Item, ToolError> {
+    let (text, paragraphs) = given_text(given, field, warnings)?;
+    let target = given.target.clone();
+    let (head, steps) = target
+        .split_once('/')
+        .map_or((target.as_str(), None), |(h, s)| (h, Some(s)));
+    let runs = || paragraphs.iter().flatten().flat_map(|p| p.runs.iter());
+    if runs().any(|r| r.color.is_some()) {
+        return Err(waiting("with a colour"));
+    }
+    if runs().any(|r| r.hyperlink.is_some()) {
+        return Err(waiting("with a hyperlink"));
+    }
+    let spec = Spec::of(paragraphs.as_deref(), given.frame.as_ref());
+    let text = if paragraphs.is_some() { Some(spec.text()) } else { text };
+    if steps == Some("notes") && head.chars().all(|c| c.is_ascii_digit()) && !head.is_empty() {
+        let slide = notes_slide(call.deck, head, &target, field)?;
+        if call.written.iter().any(|w| w.field.starts_with(&format!("{field}."))) {
+            return Err(waiting("with values written by reference"));
+        }
+        return Ok(Item {
+            field: field.to_owned(),
+            shape: head.to_owned(),
+            cell: None,
+            notes: Some(slide),
+            text: text.unwrap_or_default(),
+            spec,
+        });
+    }
+    let cell = match steps {
+        Some(s) if s.split('/').next() == Some("notes") && !head.contains('.') => return Err(waiting("notes")),
+        Some(s) => match cells::cell_step(s) {
+            Some(cell) => Some(cell),
+            None => return Err(waiting("paragraphs, runs and SmartArt nodes")),
+        },
+        None => None,
+    };
+    if call.written.iter().any(|w| w.field.starts_with(&format!("{field}."))) {
+        return Err(waiting("with values written by reference"));
+    }
+    let text = text.unwrap_or_default();
+    let found = resolve_shape_of(call.deck, head, &target, field)?;
+    if let Some(cell) = cell {
+        found.cell(call.deck, &target, cell, field)?;
+    } else if local(found.element(call.deck).as_ref().map_or(&*EMPTY, |e| &**e)) != "sp" {
+        return Err(ToolError::refusal(
+            Refusal::InvalidArguments,
+            format!("{target} holds no text"),
+            WayOut::one(Value::from("ppt_read_slides")),
+        )
+        .at(format!("{field}.target")));
+    }
+    if let (Some((row, column)), Some(_)) = (cell, spec.frame.wrap) {
+        // 0.1's `TextFrame.wrap` refuses it on a cell, without a field
+        return Err(ToolError::refusal(
+            Refusal::InvalidArguments,
+            format!("{head}/cell{row},{column}: a table cell always wraps"),
+            WayOut::names(["insets", "anchor", "autofit"]).unwrap_or_else(|| WayOut::one(Value::from("insets"))),
+        ));
+    }
+    found.check_waiting(call.deck, "ppt_set_text")?;
+    Ok(Item {
+        field: field.to_owned(),
+        shape: head.to_owned(),
+        cell,
+        notes: None,
+        text,
+        spec,
+    })
+}
+
+/// The item's `text` and `paragraphs` as they are written: an empty one beside the other says
+/// nothing, both saying the same are paragraphs, both saying different things or neither is
+/// refused (0.1's `given_text`).
+fn given_text(
+    given: &SetTextItem,
+    field: &str,
+    warnings: &mut Vec<String>,
+) -> Result<(Option<String>, Option<Vec<Paragraph>>), ToolError> {
     let mut text = given.text.clone();
     let mut paragraphs = given.paragraphs.clone();
     // an empty one beside the other says nothing (0.1's `given_text`)
@@ -138,46 +231,32 @@ fn item(call: &DeckCall<'_>, given: &SetTextItem, field: &str, warnings: &mut Ve
         )
         .at(format!("{field}.text")));
     }
-    let target = given.target.clone();
-    let (head, steps) = target
-        .split_once('/')
-        .map_or((target.as_str(), None), |(h, s)| (h, Some(s)));
-    if paragraphs.is_some() {
-        return Err(waiting("paragraphs (a text spec)"));
+    Ok((text, paragraphs))
+}
+
+/// The slide `head` (an sldId) whose notes `named` (`256/notes`) are: `not_found` in 0.1's
+/// words where the deck has no such slide.
+pub(crate) fn notes_slide(deck: &Deck, head: &str, named: &str, field: &str) -> Result<u32, ToolError> {
+    let id: Option<u32> = head.parse().ok();
+    match id.filter(|id| deck.slide(*id).is_some()) {
+        Some(id) => Ok(id),
+        None => Err(missing_slide(deck, head, named, field)),
     }
-    if given.frame.is_some() {
-        return Err(waiting("frame"));
+}
+
+/// `named`'s slide `id` is not in the deck: `not_found` listing the slides, with the slide at
+/// that position where `id` looks like one.
+fn missing_slide(deck: &Deck, id: &str, named: &str, field: &str) -> ToolError {
+    let ids: Vec<u32> = deck.slides().iter().map(|s| s.id).collect();
+    let mut message = format!("no slide with id {id} (the slide ids are {})", py_list(&ids));
+    if let Some(at) = id.parse::<usize>().ok().and_then(|n| ids.get(n)) {
+        message.push_str(&format!(
+            "; {id} looks like a position: deck.slides[{id}] is slide s:{at}"
+        ));
     }
-    let cell = match steps {
-        Some(s) if s.split('/').next() == Some("notes") && !head.contains('.') => return Err(waiting("notes")),
-        Some(s) => match cells::cell_step(s) {
-            Some(cell) => Some(cell),
-            None => return Err(waiting("paragraphs, runs and SmartArt nodes")),
-        },
-        None => None,
-    };
-    if call.written.iter().any(|w| w.field.starts_with(&format!("{field}."))) {
-        return Err(waiting("with values written by reference"));
-    }
-    let text = text.unwrap_or_default();
-    let found = resolve_shape_of(call.deck, head, &target, field)?;
-    if let Some(cell) = cell {
-        found.cell(call.deck, &target, cell, field)?;
-    } else if local(found.element(call.deck).as_ref().map_or(&*EMPTY, |e| &**e)) != "sp" {
-        return Err(ToolError::refusal(
-            Refusal::InvalidArguments,
-            format!("{target} holds no text"),
-            WayOut::one(Value::from("ppt_read_slides")),
-        )
-        .at(format!("{field}.target")));
-    }
-    found.check_waiting(call.deck, "ppt_set_text")?;
-    Ok(Item {
-        field: field.to_owned(),
-        shape: head.to_owned(),
-        cell,
-        text,
-    })
+    let way_out = WayOut::names(slide_options(deck)).unwrap_or_else(|| WayOut::one(Value::from("describe")));
+    ToolError::refusal(Refusal::NotFound, format!("{}: {message}", repr_str(named)), way_out)
+        .at(format!("{field}.target"))
 }
 
 /// An element standing in for a shape that is not there.
@@ -268,16 +347,7 @@ pub(crate) fn resolve_shape_of(deck: &Deck, head: &str, named: &str, field: &str
     let (part, label) = match &parsed.sheet {
         Sheet::Slide(id) => match deck.slide(*id) {
             Some(entry) => (entry.part.clone(), id.to_string()),
-            None => {
-                let ids: Vec<u32> = deck.slides().iter().map(|s| s.id).collect();
-                let mut message = format!("no slide with id {id} (the slide ids are {})", py_list(&ids));
-                if let Some(at) = ids.get(*id as usize) {
-                    message.push_str(&format!(
-                        "; {id} looks like a position: deck.slides[{id}] is slide s:{at}"
-                    ));
-                }
-                return Err(not_found(message, slide_options(deck)));
-            }
+            None => return Err(missing_slide(deck, &id.to_string(), named, field)),
         },
         sheet => match deck.template(sheet).ok().flatten() {
             Some(template) => (template.part, sheet.to_string()),
@@ -418,21 +488,34 @@ struct SetTextEdit<'a> {
     items: &'a [Item],
     fits: bool,
     clock: ooxml_slides_layout::fields::Clock,
+    /// The language new text takes where the deck states none.
+    language: &'a str,
 }
 
 impl DeckEdit for SetTextEdit<'_> {
     fn prepare(&self, working: &mut Working) -> Result<Value, ToolError> {
         for item in self.items {
+            if let Some(slide) = item.notes {
+                let part = write_notes(working, slide, &item.text, self.language)?;
+                write_spec(working, Place::Notes(&part), &item.spec)?;
+                continue;
+            }
             let found = resolve(working.deck(), &item.shape, &item.field)?;
             match item.cell {
                 Some(cell) => write_cell_text(working, &found, cell, &item.text)?,
                 None => write_text(working, &found, &item.text)?,
             }
+            let cells: Vec<(usize, usize)> = item.cell.into_iter().collect();
+            let place = Place::Shape {
+                found: &found,
+                cells: &cells,
+            };
+            write_spec(working, place, &item.spec)?;
         }
         let mut fits = Map::new();
         if self.fits {
             let deck = working.deck_now()?;
-            for item in self.items.iter().filter(|i| i.cell.is_none()) {
+            for item in self.items.iter().filter(|i| i.cell.is_none() && i.notes.is_none()) {
                 if slide_id_of(&item.shape).is_none() {
                     continue;
                 }
@@ -461,6 +544,54 @@ pub(crate) fn write_text(working: &mut Working, found: &Found, text: &str) -> Re
         working.put(&found.part, tree.with_root(Arc::new(root)));
     }
     Ok(())
+}
+
+/// The speaker notes of `slide` written as `text` (0.1's notes host): its notes page made
+/// first where it has none, with the deck's notes master where it has none
+/// (`ooxml_slides::new_parts::notes`); each surviving character's formatting kept. Notes are
+/// not addressed by shape: nothing is stamped. Its notes page's part.
+///
+/// # Errors
+/// As [`Working::tree`]; a notes page without a notes placeholder, as 0.1 refuses it.
+pub(crate) fn write_notes(working: &mut Working, slide: u32, text: &str, language: &str) -> Result<String, ToolError> {
+    let part = notes_made(working, slide, language)?;
+    let tree = working.tree(&part)?;
+    if let Some(root) = notes::with_body(tree.root(), |shape| written(shape, text, false)) {
+        working.put(&part, tree.with_root(Arc::new(root)));
+    }
+    Ok(part)
+}
+
+/// The notes page of `slide`, made first where it has none (with the deck's notes master
+/// where it has none).
+///
+/// # Errors
+/// As [`write_notes`].
+pub(crate) fn notes_made(working: &mut Working, slide: u32, language: &str) -> Result<String, ToolError> {
+    let deck = working.deck_now()?;
+    let package = deck.package();
+    let Some(number) = deck.slides().iter().position(|s| s.id == slide) else {
+        return Err(ToolError::internal(format!("no slide {slide}"), "tools-slides:text"));
+    };
+    let slide_part = deck.slides().get(number).map(|s| s.part.clone()).unwrap_or_default();
+    let language = default_language(package, deck.presentation(), Some(language));
+    let (after, part) = notes::add_notes(
+        package,
+        deck.presentation(),
+        &slide_part,
+        number + 1,
+        &language,
+        deck.size(),
+    )
+    .map_err(|e| {
+        ToolError::refusal(
+            Refusal::InvalidArguments,
+            e.to_string(),
+            WayOut::one(Value::from("describe")),
+        )
+    })?;
+    working.adopt(&after)?;
+    Ok(part)
 }
 
 /// The cell `cell` of the table `found` written as `text` (0.1's `TableCell.set_text`): the

@@ -31,9 +31,10 @@ fn a_mutated_shape_is_stamped_once_and_its_part_written() {
     working.mutating(SLIDE, "2").unwrap();
     working.mutating(SLIDE, "2").unwrap();
     let writes = working.into_writes();
-    assert_eq!(writes.parts.len(), 1);
-    assert_eq!(writes.parts[0].0, SLIDE);
-    assert_eq!(stamp_of(&writes.parts[0].1, "2").as_deref(), Some("2"));
+    let trees = writes.trees();
+    assert_eq!(trees.len(), 1);
+    assert_eq!(trees[0].0, SLIDE);
+    assert_eq!(stamp_of(&trees[0].1, "2").as_deref(), Some("2"));
     assert!(writes.reads.parts.contains(SLIDE));
     assert!(writes.reads.parts.contains("ppt/presentation.xml"));
     assert!(writes.drawn.is_empty());

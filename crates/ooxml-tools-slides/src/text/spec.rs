@@ -1,0 +1,194 @@
+//! Owns: `ppt_set_text`'s text spec -- `paragraphs` (each its runs and its formatting) and
+//! `frame` -- read from an item ([`Spec::of`]) and written as pptx-agent 0.1's `apply_spec`
+//! writes it ([`write_spec`]): the plain text first (as `text` writes it, each surviving
+//! character keeping its formatting), each paragraph then cut into its runs
+//! (`ooxml_drawingml::text_edit::resegment`), each run's stated formatting, each paragraph's
+//! (a character bullet last, hung as PowerPoint hangs it), then the frame.
+//!
+//! Must not: resolve a target or write the plain text (the tool does), or write DrawingML
+//! itself (`text_format` and `text_edit` do).
+
+use super::format_text::{char_bullets, frame_pass};
+use super::holder::{change_bodies, Place, Scope};
+use crate::args::{Align, Anchor, Autofit, Bullet, Paragraph, Run, TextFrame};
+use crate::edit::Working;
+use ooxml_drawingml::text_edit::resegment;
+use ooxml_drawingml::text_format::{
+    format_paragraph, format_run, paragraph_places, run_places, AutofitMode, BulletFormat, FrameFormat,
+    ParagraphFormat, RunFormat,
+};
+use ooxml_tools::ToolError;
+use ooxml_xml::owned::Owned;
+
+/// EMU per point.
+const EMU_PER_POINT: f64 = 12_700.0;
+/// A line break in a run's text.
+const LINE_BREAK: char = '\u{b}';
+
+/// One paragraph of a spec, as it is written.
+#[derive(Debug, Clone, PartialEq)]
+struct SpecParagraph {
+    /// Its text cut into runs and breaks (`\v`).
+    pieces: Vec<String>,
+    /// Each text piece's run formatting, in order.
+    runs: Vec<RunFormat>,
+    /// Its formatting, without a character bullet.
+    format: ParagraphFormat,
+    /// Whether it gets a character bullet.
+    char_bullet: bool,
+}
+
+/// A text spec as it is written.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Spec {
+    paragraphs: Vec<SpecParagraph>,
+    /// The frame, where the item states one.
+    pub frame: FrameFormat,
+}
+
+impl Spec {
+    /// The spec `paragraphs` (none: `text` alone) and `frame` state; a spec of no paragraphs
+    /// is one empty paragraph (0.1's `TextSpec`).
+    pub(crate) fn of(paragraphs: Option<&[Paragraph]>, frame: Option<&TextFrame>) -> Spec {
+        let mut out: Vec<SpecParagraph> = paragraphs.unwrap_or_default().iter().map(paragraph).collect();
+        if paragraphs.is_some() && out.is_empty() {
+            out.push(paragraph(&Paragraph {
+                runs: Vec::new(),
+                align: None,
+                bullet: None,
+                level: None,
+                space_before: None,
+                space_after: None,
+                line_spacing: None,
+            }));
+        }
+        Spec {
+            paragraphs: out,
+            frame: frame.map(frame_format).unwrap_or_default(),
+        }
+    }
+
+    /// The plain text its paragraphs write (`\n` between them).
+    pub(crate) fn text(&self) -> String {
+        self.paragraphs
+            .iter()
+            .map(|p| p.pieces.concat())
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+
+    /// Whether it states paragraphs (not plain text alone).
+    pub(crate) fn has_paragraphs(&self) -> bool {
+        !self.paragraphs.is_empty()
+    }
+}
+
+/// A paragraph argument as it is written: its runs cut at line breaks (0.1's `apply_spec`).
+fn paragraph(given: &Paragraph) -> SpecParagraph {
+    let mut pieces = Vec::new();
+    let mut runs = Vec::new();
+    for run in &given.runs {
+        for (position, part) in run.text.split(LINE_BREAK).enumerate() {
+            if position > 0 {
+                pieces.push(LINE_BREAK.to_string());
+            }
+            if !part.is_empty() {
+                pieces.push(part.to_owned());
+                runs.push(run_format(run));
+            }
+        }
+    }
+    SpecParagraph {
+        pieces,
+        runs,
+        format: ParagraphFormat {
+            align: given.align.map(|a| match a {
+                Align::Left => "l",
+                Align::Center => "ctr",
+                Align::Right => "r",
+                Align::Justify => "just",
+            }),
+            level: given.level,
+            space_before: given.space_before,
+            space_after: given.space_after,
+            line_spacing: given.line_spacing,
+            bullet: match given.bullet {
+                Some(Bullet::None) => Some(BulletFormat::None),
+                Some(Bullet::Number) => Some(BulletFormat::Number),
+                Some(Bullet::Bullet) | None => None,
+            },
+        },
+        char_bullet: given.bullet == Some(Bullet::Bullet),
+    }
+}
+
+/// A run argument's stated formatting (a colour and a hyperlink are refused before).
+fn run_format(run: &Run) -> RunFormat {
+    RunFormat {
+        bold: run.bold,
+        italic: run.italic,
+        underline: run.underline,
+        strike: None,
+        size: run.size,
+        font: run.font.clone(),
+    }
+}
+
+/// A frame argument as a body's frame formatting.
+fn frame_format(frame: &TextFrame) -> FrameFormat {
+    let emu = |points: f64| (points * EMU_PER_POINT).round_ties_even() as i64;
+    FrameFormat {
+        insets: frame
+            .insets
+            .as_ref()
+            .map(|i| [emu(i.left), emu(i.top), emu(i.right), emu(i.bottom)]),
+        anchor: frame.anchor.map(|a| match a {
+            Anchor::Top => "t",
+            Anchor::Middle => "ctr",
+            Anchor::Bottom => "b",
+        }),
+        wrap: frame.wrap,
+        autofit: frame.autofit.map(|a| match a {
+            Autofit::None => AutofitMode::None,
+            Autofit::Normal => AutofitMode::Normal,
+            Autofit::Shape => AutofitMode::Shape,
+        }),
+        font_scale: None,
+    }
+}
+
+/// `spec`'s runs, paragraphs and frame written on `place`, whose plain text is the spec's
+/// already.
+///
+/// # Errors
+/// As [`Working::tree`].
+pub(crate) fn write_spec(working: &mut Working, place: Place<'_>, spec: &Spec) -> Result<(), ToolError> {
+    if spec.has_paragraphs() {
+        change_bodies(working, place, false, |body, _| shaped(body, &spec.paragraphs))?;
+        for (index, _) in spec.paragraphs.iter().enumerate().filter(|(_, p)| p.char_bullet) {
+            char_bullets(working, place, Scope::Paragraph(index))?;
+        }
+    }
+    frame_pass(working, place, &spec.frame)
+}
+
+/// Each paragraph of `body` cut into its spec's runs, its runs and itself formatted.
+fn shaped(body: &mut Owned, paragraphs: &[SpecParagraph]) {
+    let places = paragraph_places(body);
+    for (spec, at) in paragraphs.iter().zip(places) {
+        let Some(paragraph) = body.at(at) else {
+            continue;
+        };
+        if !spec.pieces.is_empty() {
+            if let Some(cut) = resegment(&paragraph.clone().close(), &spec.pieces) {
+                *paragraph = Owned::open(&cut);
+            }
+        }
+        for (run, format) in run_places(paragraph).into_iter().zip(&spec.runs) {
+            if let (Some(run), false) = (paragraph.at(run), format.is_empty()) {
+                format_run(run, format);
+            }
+        }
+        format_paragraph(paragraph, &spec.format);
+    }
+}

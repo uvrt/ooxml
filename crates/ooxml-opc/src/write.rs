@@ -1,0 +1,225 @@
+//! Owns: adding parts to a package as ooxml-edit's `OpcPackage` adds them -- a free part name
+//! ([`unused_name`], `unused_part_name`), a part's content type declared by an `Override`
+//! ([`with_override`], `add_part(override=True)`) and a relationship to a part
+//! ([`with_relationship`], `add_relationship`: one of that type to that part reused, else the
+//! next free `rIdN`), each new element indented like its siblings (`_match_tail`).
+//!
+//! Must not: know a format's parts or decide which part a document needs.
+
+use crate::content_types::{CONTENT_TYPES_NS, CONTENT_TYPES_PART};
+use crate::name::{directory, normalize, rels_for};
+use crate::rels::RELS_NS;
+use crate::{OpcError, Package};
+use ooxml_xml::{Atom, Attribute, Element, NamespaceDecl, Node, QName, Tree};
+use std::sync::Arc;
+
+/// `template` with `{n}` the lowest number from 1 that names no part of `package`.
+#[must_use]
+pub fn unused_name(package: &Package, template: &str) -> String {
+    (1u32..)
+        .map(|n| normalize(&template.replace("{n}", &n.to_string())))
+        .find(|name| !package.has_part(name))
+        .unwrap_or_else(|| normalize(template))
+}
+
+/// `package` with `part` declared of `content_type` by an `Override` at the end of
+/// `[Content_Types].xml`; unchanged where the part has that type already.
+///
+/// # Errors
+/// When the content types are not XML.
+pub fn with_override(package: &Package, part: &str, content_type: &str) -> Result<Package, OpcError> {
+    let part = normalize(part);
+    if package.content_types()?.of(&part) == Some(content_type) {
+        return Ok(package.clone());
+    }
+    let Some(tree) = package.tree(CONTENT_TYPES_PART)? else {
+        return Err(OpcError::NoPart(CONTENT_TYPES_PART.to_owned()));
+    };
+    let node = element(
+        tree.root(),
+        "Override",
+        CONTENT_TYPES_NS,
+        &[("PartName", &format!("/{part}")), ("ContentType", content_type)],
+    );
+    package.with_tree(
+        CONTENT_TYPES_PART,
+        tree.with_root(Arc::new(appended(tree.root(), node))),
+    )
+}
+
+/// `package` with a relationship of `rel_type` from `source` to the part `target`, and its
+/// id: one of that type to that part reused; else a new one, `rIdN` the first free number
+/// from one more than the relationships `source` has, in its relationships part (made when
+/// missing).
+///
+/// # Errors
+/// When the relationships part is not XML.
+pub fn with_relationship(
+    package: &Package,
+    source: &str,
+    rel_type: &str,
+    target: &str,
+) -> Result<(Package, String), OpcError> {
+    let (source, target) = (normalize(source), normalize(target));
+    let held = package.relationships(&source)?;
+    if let Some(found) = held
+        .iter()
+        .find(|r| r.rel_type == rel_type && !r.external && r.target_part.as_deref() == Some(target.as_str()))
+    {
+        return Ok((package.clone(), found.id.clone()));
+    }
+    let used: Vec<&str> = held.iter().map(|r| r.id.as_str()).collect();
+    let mut index = used.len() + 1;
+    while used.contains(&format!("rId{index}").as_str()) {
+        index += 1;
+    }
+    let id = format!("rId{index}");
+    let rels = rels_for(&source);
+    let root = match package.tree(&rels)? {
+        Some(tree) => Arc::clone(tree.root()),
+        None => Arc::new(Element::new(
+            Arc::new(QName::new(None, "Relationships", Some(RELS_NS))),
+            vec![NamespaceDecl {
+                prefix: None,
+                uri: Arc::from(RELS_NS),
+            }],
+            Vec::new(),
+            Vec::new(),
+        )),
+    };
+    let relative = relative_to(&target, directory(&source));
+    let node = element(
+        &root,
+        "Relationship",
+        RELS_NS,
+        &[("Id", &id), ("Type", rel_type), ("Target", &relative)],
+    );
+    let tree = Tree::from_root(Arc::new(appended(&root, node)));
+    let made = if package.has_part(&rels) {
+        package.with_tree(&rels, tree)?
+    } else {
+        package.with_new_tree(&rels, tree)
+    };
+    Ok((made, id))
+}
+
+/// `posixpath.relpath(target, base)` for a part name and a directory.
+#[must_use]
+pub fn relative_to(target: &str, base: &str) -> String {
+    let t: Vec<&str> = target.split('/').filter(|s| !s.is_empty()).collect();
+    let b: Vec<&str> = base.split('/').filter(|s| !s.is_empty()).collect();
+    let common = t.iter().zip(&b).take_while(|(x, y)| x == y).count();
+    let mut out: Vec<&str> = vec![".."; b.len() - common];
+    out.extend(t.iter().skip(common));
+    if out.is_empty() {
+        ".".to_owned()
+    } else {
+        out.join("/")
+    }
+}
+
+/// A new element `local` in `namespace`, named with the prefix `parent` gives it.
+fn element(parent: &Element, local: &str, namespace: &str, attributes: &[(&str, &str)]) -> Element {
+    let prefix = (parent.name().namespace() == Some(namespace))
+        .then(|| parent.name().prefix())
+        .flatten();
+    Element::new(
+        Arc::new(QName::new(prefix, local, Some(namespace))),
+        Vec::new(),
+        attributes
+            .iter()
+            .map(|(name, value)| Attribute {
+                name: Arc::new(QName::new(None, name, None)),
+                value: Arc::from(*value),
+            })
+            .collect(),
+        Vec::new(),
+    )
+}
+
+/// `parent` with `child` appended last and indented like its siblings (lxml's `append`, then
+/// ooxml-edit's `_match_tail`: where the last element's tail is white space, the new one
+/// takes it, and the last one takes the tail of the one before it).
+fn appended(parent: &Element, child: Element) -> Element {
+    let mut nodes: Vec<Node> = parent.children().to_vec();
+    let elements: Vec<usize> = nodes
+        .iter()
+        .enumerate()
+        .filter(|(_, n)| n.as_element().is_some())
+        .map(|(i, _)| i)
+        .collect();
+    let tail_of = |nodes: &[Node], at: usize| -> String {
+        nodes
+            .iter()
+            .skip(at + 1)
+            .map_while(|n| match n {
+                Node::Text(text) => Some(text.to_string()),
+                _ => None,
+            })
+            .collect()
+    };
+    let last = elements.last().copied();
+    let tail = last.map(|at| tail_of(&nodes, at)).unwrap_or_default();
+    let indented = !tail.is_empty() && tail.trim().is_empty();
+    nodes.push(Node::Element(Arc::new(child)));
+    if let (true, Some(at)) = (indented, last) {
+        nodes.push(Node::Text(Atom::from(tail.as_str())));
+        if let Some(&before) = elements.iter().rev().nth(1) {
+            let between = tail_of(&nodes, before);
+            if !between.is_empty() && between.trim().is_empty() {
+                // the last element's tail becomes the one between the two before it
+                let end = (at + 1..nodes.len())
+                    .find(|&i| !matches!(nodes.get(i), Some(Node::Text(_))))
+                    .unwrap_or(nodes.len());
+                nodes.splice(at + 1..end, [Node::Text(Atom::from(between.as_str()))]);
+            }
+        }
+    }
+    parent.with_children(ooxml_xml::Children::from_vec(nodes))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn relative_targets() {
+        assert_eq!(
+            relative_to("ppt/notesSlides/notesSlide1.xml", "ppt/slides"),
+            "../notesSlides/notesSlide1.xml"
+        );
+        assert_eq!(
+            relative_to("ppt/theme/theme2.xml", "ppt/notesMasters"),
+            "../theme/theme2.xml"
+        );
+        assert_eq!(relative_to("ppt/slides/slide1.xml", ""), "ppt/slides/slide1.xml");
+    }
+
+    #[test]
+    fn an_appended_child_is_indented_like_its_siblings() {
+        let text = |s: &str| Node::Text(Atom::from(s));
+        let leaf = |name: &str| {
+            Node::Element(Arc::new(Element::new(
+                Arc::new(QName::new(None, name, None)),
+                Vec::new(),
+                Vec::new(),
+                Vec::new(),
+            )))
+        };
+        let parent = Element::new(
+            Arc::new(QName::new(None, "root", None)),
+            Vec::new(),
+            Vec::new(),
+            vec![text("\n  "), leaf("a"), text("\n  "), leaf("b"), text("\n")],
+        );
+        let child = Element::new(
+            Arc::new(QName::new(None, "c", None)),
+            Vec::new(),
+            Vec::new(),
+            Vec::new(),
+        );
+        let out = appended(&parent, child);
+        let written = String::from_utf8(out.write()).unwrap_or_default();
+        assert_eq!(written, "<root>\n  <a/>\n  <b/>\n  <c/>\n</root>");
+    }
+}

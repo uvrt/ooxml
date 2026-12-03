@@ -171,6 +171,12 @@ pub struct ResolvedParagraph {
     /// that is a layout's or master's (`None` where the first is the presentation's or none
     /// states one; pptx-agent 0.1's `template_size`).
     pub template_size: Option<f64>,
+    /// The size, points, unscaled, a run with nothing of its own is drawn at here (an empty
+    /// paragraph's, with no `a:endParaRPr`): the first its own defaults and its level's
+    /// (its list style, its layout's and master's placeholders, the master's text style)
+    /// state, else [`crate::text_chain::DEFAULT_SIZE`] (pptx-agent 0.1's `effective.size`
+    /// of a paragraph without a run).
+    pub default_size: f64,
 }
 
 /// A run resolved: its text (a field's cached text), its field type and its properties.
@@ -367,6 +373,10 @@ fn paragraph(p: &ooxml_drawingml::text::Paragraph, chain: &StyleChain<'_>, at: &
             })
             .collect(),
         end: p.end.as_ref().map(|e| run(Some(e), &defaults, at).0),
+        default_size: defaults
+            .iter()
+            .find_map(|(p, ..)| p.and_then(|p| p.size))
+            .unwrap_or(crate::text_chain::DEFAULT_SIZE),
         template_size: levels
             .iter()
             .filter(|(e, _)| e.layer != Layer::ListStyle)
