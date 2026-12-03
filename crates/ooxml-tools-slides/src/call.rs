@@ -18,12 +18,13 @@ use std::fmt;
 
 /// The tools a deck is served by today, besides the session's history (`undo`): what a
 /// not-supported refusal names as the way out.
-pub const SERVED: [&str; 9] = [
+pub const SERVED: [&str; 10] = [
     "open_document",
     "close_document",
     "read_blob",
     "undo",
     "find_text",
+    "replace_text",
     "describe",
     "ppt_read_slides",
     "ppt_design_facts",

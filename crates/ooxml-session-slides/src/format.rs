@@ -98,6 +98,11 @@ impl Format for SlidesFormat {
         is_deck(bytes, name)
     }
 
+    /// A refused change names the deck at the version it read, as pptx-agent 0.1's replies do.
+    fn refusal_names_document(&self) -> bool {
+        true
+    }
+
     /// A deck's texts are a check of numbers' (as pptx-agent 0.1 read them): refused as not
     /// supported until their port ([`SlidesDoc`]'s `number_texts`).
     fn gives_number_texts(&self) -> bool {

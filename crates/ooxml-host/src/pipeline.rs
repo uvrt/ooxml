@@ -235,11 +235,18 @@ impl HostSession {
         let owner: Option<RefOwner> = caller.map(|c| Arc::from(caller_key(c).as_str()));
         let mut refs = CallRefs::new(owner.clone());
         // (a changing call of one document, no retry key and no value by reference is the
-        // one today's host serves beside the others: refused, it names no document; any other
-        // call refused names its document at the version it read)
+        // one today's host serves beside the others: refused, it names no document, unless
+        // its format's refusals name it (Format::refusal_names_document); any other call
+        // refused names its document at the version it read)
         let keyed = entry.spec.flags.retry_key && arguments.get("key").is_some_and(Value::is_string);
-        let served =
-            changing && going.docs.len() == 1 && !keyed && !Value::Object(arguments.clone()).to_string().contains("{{");
+        let named_by_format = kind
+            .and_then(|kind| self.host.formats.iter().find(|f| f.kind() == kind))
+            .is_some_and(|format| format.refusal_names_document());
+        let served = changing
+            && going.docs.len() == 1
+            && !keyed
+            && !named_by_format
+            && !Value::Object(arguments.clone()).to_string().contains("{{");
         let WithRefs {
             arguments,
             mut notes,
