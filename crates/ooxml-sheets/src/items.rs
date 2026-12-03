@@ -41,11 +41,6 @@ pub(crate) fn child<'a>(element: &'a Element, local: &str) -> Option<&'a Element
     element.child_elements().map(|e| &**e).find(|e| is(e, local))
 }
 
-/// Every child that is SpreadsheetML's `local`, in order.
-pub(crate) fn children<'a>(element: &'a Element, local: &'a str) -> impl Iterator<Item = &'a Element> + 'a {
-    element.child_elements().map(|e| &**e).filter(move |e| is(e, local))
-}
-
 /// Every element below `element` that is SpreadsheetML's `local`, in document order (lxml's
 /// `iter`, `element` itself left out).
 pub(crate) fn descendants<'a>(element: &'a Element, local: &'a str) -> Vec<&'a Element> {

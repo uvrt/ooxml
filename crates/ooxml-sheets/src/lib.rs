@@ -34,6 +34,7 @@ mod read;
 pub mod redact;
 mod sheet;
 pub mod source;
+mod store;
 pub mod write;
 
 pub use address::{

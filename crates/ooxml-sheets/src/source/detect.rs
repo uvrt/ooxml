@@ -6,15 +6,15 @@
 //! with its reason (`merged_header`, `rows_above`, `header_not_text`, `multi_row_header`).
 //!
 //! Must not: guess a merged or multi-row header (the application declares one), or read the
-//! sheet more than once per version ([`super::SourceCache`] holds its cells).
+//! sheet more than once per version (its store holds its cells, [`super::SourceCache`] what a
+//! pass found of it).
 
 use super::region::{Region, RegionKind, Shape};
 use super::regions::{covered, meet};
-use super::sheet_cells::SheetCells;
 use super::{SourceCache, SourceError};
 use crate::address::format_cell;
 use crate::book::SheetEntry;
-use crate::cells::{CellData, ReadSettings, ValueType};
+use crate::cells::{cells_at, CellData, CellsAt, ReadSettings, ValueType};
 use crate::declare::header_names;
 use crate::{column_letters, Area, Cell, Workbook, MAX_COLUMN};
 use ooxml_base::pystr::casefold;
@@ -73,9 +73,12 @@ fn no_header(address: &str) -> SourceError {
 }
 
 impl Detecting<'_> {
-    /// `sheet`'s cells, read once for this version.
-    pub(crate) fn cells(&self, sheet: &SheetEntry) -> Result<Arc<SheetCells>, SourceError> {
-        self.cache.sheet(self.workbook, sheet, self.settings)
+    /// `sheet`'s cells, read by their place (what a whole pass found of the sheet kept for
+    /// this version).
+    pub(crate) fn cells(&self, sheet: &SheetEntry) -> Result<CellsAt<'_>, SourceError> {
+        let facts = self.cache.sheet(self.workbook, sheet, self.settings)?;
+        let cells = cells_at(self.workbook, sheet, self.settings, (*facts).clone())?;
+        Ok(cells.unwrap_or_else(CellsAt::empty))
     }
 
     /// The region whose header starts at `cell` of `sheet` (`written`: the cell as the
@@ -109,7 +112,7 @@ impl Detecting<'_> {
         found
     }
 
-    fn detect_now(&self, sheet: &SheetEntry, cell: Cell, cells: &SheetCells) -> Result<Region, SourceError> {
+    fn detect_now(&self, sheet: &SheetEntry, cell: Cell, cells: &CellsAt<'_>) -> Result<Region, SourceError> {
         let written = sheet.written();
         let address = format!("t:{}", format_cell(&written, cell.row, cell.column));
         let Some(used) = cells.used().filter(|u| u.contains(cell)) else {
@@ -189,7 +192,7 @@ impl Detecting<'_> {
     /// `region` with its title: the one text cell over its columns two rows above its first
     /// row, the row between blank across them, when that cell is a caption; or a banner
     /// there over all its columns.
-    fn titled(&self, sheet: &SheetEntry, cells: &SheetCells, mut region: Region) -> Result<Region, SourceError> {
+    fn titled(&self, sheet: &SheetEntry, cells: &CellsAt<'_>, mut region: Region) -> Result<Region, SourceError> {
         let (first, last) = (region.area.first, region.area.last);
         if region.caption() || first.row < 3 {
             return Ok(region);
@@ -271,7 +274,7 @@ impl Detecting<'_> {
         };
         let mut from = used.first.row;
         'rows: loop {
-            let rows: Vec<u32> = cells.rows(from, used.last.row).map(|(r, _)| r).collect();
+            let rows: Vec<u32> = cells.rows(from, used.last.row);
             for row in rows {
                 let bottom = finding.row(self, row)?;
                 if bottom > row {
@@ -289,7 +292,7 @@ impl Detecting<'_> {
 /// far take.
 struct Finding<'a> {
     sheet: &'a SheetEntry,
-    cells: &'a SheetCells,
+    cells: &'a CellsAt<'a>,
     used: Area,
     written: String,
     taken: Vec<Area>,
@@ -357,7 +360,7 @@ struct Header {
 /// unclear for a merged area across it, the row above it or the row below it (but a banner
 /// over it, or a merged area of one column down its data rows), or a row above it holding
 /// something.
-fn header(cells: &SheetCells, cell: Cell, (below, last): (bool, u32), address: &str) -> Result<Header, SourceError> {
+fn header(cells: &CellsAt<'_>, cell: Cell, (below, last): (bool, u32), address: &str) -> Result<Header, SourceError> {
     let (row, left) = (cell.row, cell.column);
     let mut width = 0;
     for column in left..=last {
@@ -418,7 +421,7 @@ fn header(cells: &SheetCells, cell: Cell, (below, last): (bool, u32), address: &
 /// blank across `left` to `right` that no merged area of `downward` runs through, and no
 /// further than `bottom`; none when the first is blank.
 fn data_rows(
-    cells: &SheetCells,
+    cells: &CellsAt<'_>,
     (top, bottom): (u32, u32),
     (left, right): (u32, u32),
     downward: &[Area],
@@ -474,7 +477,7 @@ fn key_value_region(place: (String, Option<i64>), cell: Cell, pairs: u32, right:
 }
 
 /// A text cell's text; empty for any other.
-fn header_text(cells: &SheetCells, row: u32, column: u32) -> String {
+fn header_text(cells: &CellsAt<'_>, row: u32, column: u32) -> String {
     match cells.cell(row, column) {
         Some(c) if c.t == ValueType::Text => match &c.v {
             CellData::Text(text) => text.clone(),
@@ -487,7 +490,7 @@ fn header_text(cells: &SheetCells, row: u32, column: u32) -> String {
 /// The text of the banner whose first cell is `cell`: a merged area of one row and two or
 /// more columns, its first cell text, nothing beside it in its row (the cells left and right
 /// of it blank, no merged area against it); `None` when there is none.
-fn banner(cells: &SheetCells, cell: Cell) -> Option<String> {
+fn banner(cells: &CellsAt<'_>, cell: Cell) -> Option<String> {
     let merges = cells.merges();
     let (index, merge) = merges.iter().enumerate().find(|(_, m)| m.first == cell)?;
     if merge.first.row != merge.last.row || merge.first.column == merge.last.column {
@@ -522,7 +525,7 @@ fn banner(cells: &SheetCells, cell: Cell) -> Option<String> {
 /// How many rows a key-value block from `row` has: two columns, at most
 /// [`KEY_VALUE_ROWS`] rows, down to the first row blank across them, every row's first cell
 /// a text no other row's is (two rows at least); `None` when the block is not one.
-fn key_value(cells: &SheetCells, row: u32, left: u32, width: u32, bottom: u32) -> Option<u32> {
+fn key_value(cells: &CellsAt<'_>, row: u32, left: u32, width: u32, bottom: u32) -> Option<u32> {
     if width != KEY_VALUE_WIDTH || row >= bottom {
         return None;
     }
@@ -551,7 +554,7 @@ fn key_value(cells: &SheetCells, row: u32, left: u32, width: u32, bottom: u32) -
 
 /// Each blank cell (not a formula) of a merged area of `fills` but its first given the
 /// first's type, as a region's reading gives it the first's value.
-fn fill_kinds(cells: &SheetCells, data: &mut [Vec<ValueType>], fills: &[Area], top: u32, left: u32) {
+fn fill_kinds(cells: &CellsAt<'_>, data: &mut [Vec<ValueType>], fills: &[Area], top: u32, left: u32) {
     for merge in fills {
         let (Some(k), Some(column)) = (
             merge.first.row.checked_sub(top).and_then(|k| usize::try_from(k).ok()),
@@ -565,9 +568,7 @@ fn fill_kinds(cells: &SheetCells, data: &mut [Vec<ValueType>], fills: &[Area], t
         let end = usize::try_from(merge.last.row - top).unwrap_or(0);
         for (offset, row) in data.iter_mut().enumerate().take(end + 1).skip(k + 1) {
             let at_row = top + u32::try_from(offset).unwrap_or(0);
-            let formula = cells
-                .cell(at_row, merge.first.column)
-                .is_some_and(|c| c.formula.is_some());
+            let formula = cells.cell(at_row, merge.first.column).is_some_and(|c| c.formula);
             if let Some(slot) = row.get_mut(column) {
                 if *slot == ValueType::Blank && !formula {
                     *slot = first;
@@ -599,12 +600,12 @@ fn second_header(data: &[Vec<ValueType>]) -> bool {
 }
 
 /// Whether the cell at `at` stands alone: the cell right of it and the two under it blank.
-fn lone(cells: &SheetCells, at: Cell) -> bool {
+fn lone(cells: &CellsAt<'_>, at: Cell) -> bool {
     cells.blank(at.row, at.column + 1) && cells.blank(at.row + 1, at.column) && cells.blank(at.row + 1, at.column + 1)
 }
 
 /// The last column of the run of cells holding something in `row` from `start`.
-fn block_end(cells: &SheetCells, row: u32, start: u32, right: u32) -> u32 {
+fn block_end(cells: &CellsAt<'_>, row: u32, start: u32, right: u32) -> u32 {
     let mut end = start;
     for column in start..=right {
         if cells.blank(row, column) {
@@ -616,7 +617,7 @@ fn block_end(cells: &SheetCells, row: u32, start: u32, right: u32) -> u32 {
 }
 
 /// The last row before the first row, after `row`, blank across the used range.
-fn blank_after(cells: &SheetCells, used: Area, row: u32) -> u32 {
+fn blank_after(cells: &CellsAt<'_>, used: Area, row: u32) -> u32 {
     let mut last = row;
     let mut at = row + 1;
     while at <= used.last.row {

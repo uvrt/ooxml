@@ -35,7 +35,6 @@ mod keys;
 mod merge;
 mod region;
 mod regions;
-mod sheet_cells;
 mod span;
 
 pub use detect::{Block, KEY_VALUE_COLUMNS};
@@ -50,14 +49,13 @@ pub use span::{Part, Run, Span};
 use crate::address::{Column, Row, TableAddress};
 use crate::book::Cache;
 use crate::book::SheetEntry;
-use crate::cells::{CellData, ReadSettings, TypedCell, ValueType};
+use crate::cells::{read_cells, CellData, ReadSettings, SheetFacts, TypedCell, ValueType};
 use crate::clean::{unmatched_warning, Cleaned};
 use crate::{Area, Cell, Workbook};
 use external::External;
 use grid::{cell_value, CleanedCell, Grid};
 use keys::{as_row, KeyFinder, KeyIndex};
 use ooxml_numfmt::CellFormat;
-use sheet_cells::SheetCells;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -209,8 +207,9 @@ fn key_index(region: &Region, grid: &Grid) -> Result<KeyIndex, SourceError> {
 #[derive(Default)]
 pub struct SourceCache {
     regions: Mutex<HashMap<RegionKey, Arc<RegionCells>>>,
-    /// Each sheet's cells, read whole where a region is detected or a name clipped.
-    sheets: Mutex<HashMap<String, Arc<SheetCells>>>,
+    /// What a whole pass found of each sheet (its used range and merged areas), where a
+    /// region is detected or a name clipped.
+    sheets: Mutex<HashMap<String, Arc<SheetFacts>>>,
     /// Each region detected, or why not, by its sheet's part and header cell.
     detected: Mutex<HashMap<(String, Cell), Detected>>,
 }
@@ -287,7 +286,7 @@ impl SourceCache {
         workbook: &Workbook,
         sheet: &SheetEntry,
         settings: &ReadSettings,
-    ) -> Result<Arc<SheetCells>, SourceError> {
+    ) -> Result<Arc<SheetFacts>, SourceError> {
         let key = sheet.part.clone().unwrap_or_else(|| sheet.name.clone());
         let held = |s: &Self| {
             s.sheets
@@ -299,7 +298,7 @@ impl SourceCache {
         if let Some(found) = held(self) {
             return Ok(found);
         }
-        let read = Arc::new(SheetCells::read(workbook, sheet, settings)?);
+        let read = Arc::new(read_cells(workbook, sheet, settings, &mut |_| true)?);
         self.sheets
             .lock()
             .unwrap_or_else(PoisonError::into_inner)

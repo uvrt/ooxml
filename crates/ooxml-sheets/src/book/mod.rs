@@ -36,17 +36,35 @@ pub(crate) use calc::on;
 
 use crate::items::{is_main, item_text as edit_item_text};
 use crate::read::strings::{read_item_texts, read_items};
+use crate::store::SheetStore;
 use crate::{SheetsError, Worksheet};
 use ooxml_opc::{Limits, Package};
 use ooxml_xml::{Element, Tree};
-use std::collections::HashSet;
-use std::sync::{Arc, OnceLock};
+use std::collections::{HashMap, HashSet};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 const REL_OFFICE_DOCUMENT: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument";
 const REL_OFFICE_DOCUMENT_STRICT: &str = "http://purl.oclc.org/ooxml/officeDocument/relationships/officeDocument";
 const REL_SHARED_STRINGS: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/sharedStrings";
 
 type Once<T> = OnceLock<Result<T, SheetsError>>;
+
+/// A sheet part's store, once built (`None`: no such part).
+type StoreSlot = Once<Option<Arc<SheetStore>>>;
+
+/// What the sheets' stores hold now ([`Workbook::held_cells`]), in bytes, and how many cells
+/// they have decoded.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct HeldCells {
+    /// The parts' text, decoded once and kept until read to its end.
+    pub text: usize,
+    /// The row indexes.
+    pub index: usize,
+    /// The blocks of cells decoded so far.
+    pub decoded: usize,
+    /// The cells decoded so far.
+    pub cells: usize,
+}
 
 /// The package's main part: the target of its `officeDocument` relationship.
 fn main_part(package: &Package) -> Result<Option<String>, SheetsError> {
@@ -76,6 +94,8 @@ pub struct Workbook {
     styles: Once<Option<Tree>>,
     names: Once<Arc<[DefinedName]>>,
     tables: Once<Arc<[Table]>>,
+    /// Each sheet part's store, built once when first read (`None`: no such part).
+    stores: Mutex<HashMap<String, Arc<StoreSlot>>>,
     /// The terms redacted from every text it gives.
     redaction: Option<Arc<Redaction>>,
 }
@@ -153,6 +173,7 @@ impl Workbook {
             styles: OnceLock::new(),
             names: OnceLock::new(),
             tables: OnceLock::new(),
+            stores: Mutex::new(HashMap::new()),
             redaction: None,
         })
     }
@@ -213,10 +234,6 @@ impl Workbook {
         &self.part
     }
 
-    pub(crate) fn xml_limits(&self) -> &ooxml_xml::Limits {
-        &self.xml_limits
-    }
-
     /// The main part's root element.
     pub(crate) fn root(&self) -> &Element {
         self.tree.root()
@@ -242,10 +259,47 @@ impl Workbook {
         let Some(part) = found.and_then(|s| s.part.clone()) else {
             return Ok(None);
         };
-        match self.package.read(&part)? {
+        match self.store(&part)? {
             None => Ok(None),
-            Some(bytes) => Worksheet::new(self, part, name, &bytes).map(Some),
+            Some(store) => Worksheet::new(self, &store, name).map(Some),
         }
+    }
+
+    /// The store of the sheet `part` -- its rows indexed, its cells decoded a block at a time
+    /// when first read -- built once for this version and shared by every reader; `None` when
+    /// the package has no such part.
+    ///
+    /// # Errors
+    /// The part's XML error.
+    pub(crate) fn store(&self, part: &str) -> Result<Option<Arc<SheetStore>>, SheetsError> {
+        if !self.package.has_part(part) {
+            return Ok(None);
+        }
+        let slot = {
+            let mut held = self.stores.lock().unwrap_or_else(PoisonError::into_inner);
+            Arc::clone(held.entry(part.to_owned()).or_default())
+        };
+        slot.get_or_init(|| match self.package.read_owned(part)? {
+            None => Ok(None),
+            Some(bytes) => SheetStore::build(part, bytes, &self.xml_limits).map(|s| Some(Arc::new(s))),
+        })
+        .clone()
+    }
+
+    /// What the stores of the sheets read so far hold.
+    pub fn held_cells(&self) -> HeldCells {
+        let held = self.stores.lock().unwrap_or_else(PoisonError::into_inner);
+        held.values()
+            .filter_map(|slot| slot.get().and_then(|s| s.as_ref().ok()).cloned().flatten())
+            .fold(HeldCells::default(), |sum, store| {
+                let one = store.held();
+                HeldCells {
+                    text: sum.text + one.text,
+                    index: sum.index + one.index,
+                    decoded: sum.decoded + one.decoded,
+                    cells: sum.cells + one.cells,
+                }
+            })
     }
 
     /// Whether dates count from 1904 (`workbookPr date1904`) rather than 1900.

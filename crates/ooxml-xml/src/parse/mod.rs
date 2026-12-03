@@ -21,7 +21,7 @@ mod scan;
 mod text;
 
 pub use pull::{pull, Event, Pull};
-pub use scan::{scan, BorrowedName, Scan, Tag, Token};
+pub use scan::{resume, scan, scan_text, BorrowedName, Mark, PartText, Scan, Tag, Token};
 
 use crate::encoding;
 use crate::node::{Doctype, ExternalId, Node, Pi, Tree};
@@ -43,13 +43,26 @@ pub fn parse(input: &[u8], limits: &XmlLimits) -> Result<Tree, XmlError> {
 /// XML allows.
 fn decoded(input: &[u8]) -> Result<Cow<'_, str>, XmlError> {
     let text = encoding::decode(input)?;
-    if let Some(offset) = encoding::first_invalid_char(&text) {
-        return Err(XmlError::Syntax {
+    allowed(&text)?;
+    Ok(text)
+}
+
+/// [`decoded`], the bytes handed over and kept as the text when they are UTF-8.
+fn decoded_owned(input: Vec<u8>) -> Result<String, XmlError> {
+    let text = encoding::decode_owned(input)?;
+    allowed(&text)?;
+    Ok(text)
+}
+
+/// Whether every character of `text` is one XML allows.
+fn allowed(text: &str) -> Result<(), XmlError> {
+    match encoding::first_invalid_char(text) {
+        Some(offset) => Err(XmlError::Syntax {
             offset,
             message: "a character XML does not allow",
-        });
+        }),
+        None => Ok(()),
     }
-    Ok(text)
 }
 
 /// A namespace binding in scope: the prefix as written (`None` for the default namespace)
