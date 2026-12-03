@@ -47,6 +47,50 @@
    ],
    "breaks": "after"
   },
+  "hyphen-minus-letter-digit@100": {
+   "char": "U+002D",
+   "lines": [
+    "12ab-12ab-",
+    "12ab-12ab-",
+    "12ab-12ab-",
+    "12ab-12ab-",
+    "12ab-12ab-",
+    "12ab-12ab"
+   ],
+   "breaks": "after"
+  },
+  "hyphen-minus-letter-digit@137": {
+   "char": "U+002D",
+   "lines": [
+    "12ab-12ab-12ab-",
+    "12ab-12ab-12ab-",
+    "12ab-12ab-12ab-",
+    "12ab-12ab-12ab"
+   ],
+   "breaks": "after"
+  },
+  "hyphen-minus-digit-letter@100": {
+   "char": "U+002D",
+   "lines": [
+    "ab12-ab12-",
+    "ab12-ab12-",
+    "ab12-ab12-",
+    "ab12-ab12-",
+    "ab12-ab12-",
+    "ab12-ab12"
+   ],
+   "breaks": "after"
+  },
+  "hyphen-minus-digit-letter@137": {
+   "char": "U+002D",
+   "lines": [
+    "ab12-ab12-ab12-",
+    "ab12-ab12-ab12-",
+    "ab12-ab12-ab12-",
+    "ab12-ab12-ab12"
+   ],
+   "breaks": "after"
+  },
   "hyphen@100": {
    "char": "U+2010",
    "lines": [
@@ -177,6 +221,50 @@
    ],
    "breaks": "after"
   },
+  "soft-hyphen-letter-digit@100": {
+   "char": "U+00AD",
+   "lines": [
+    "12ab­12ab­",
+    "12ab­12ab­",
+    "12ab­12ab­",
+    "12ab­12ab­",
+    "12ab­12ab­",
+    "12ab­12ab"
+   ],
+   "breaks": "after"
+  },
+  "soft-hyphen-letter-digit@137": {
+   "char": "U+00AD",
+   "lines": [
+    "12ab­12ab­12ab­",
+    "12ab­12ab­12ab­",
+    "12ab­12ab­12ab­",
+    "12ab­12ab­12ab"
+   ],
+   "breaks": "after"
+  },
+  "soft-hyphen-digit-letter@100": {
+   "char": "U+00AD",
+   "lines": [
+    "ab12­ab12­",
+    "ab12­ab12­",
+    "ab12­ab12­",
+    "ab12­ab12­",
+    "ab12­ab12­",
+    "ab12­ab12"
+   ],
+   "breaks": "after"
+  },
+  "soft-hyphen-digit-letter@137": {
+   "char": "U+00AD",
+   "lines": [
+    "ab12­ab12­ab12­",
+    "ab12­ab12­ab12­",
+    "ab12­ab12­ab12­",
+    "ab12­ab12­ab12"
+   ],
+   "breaks": "after"
+  },
   "en-dash@100": {
    "char": "U+2013",
    "lines": [
@@ -218,6 +306,50 @@
     "1234–1234–1234–",
     "1234–1234–1234–",
     "1234–1234–1234"
+   ],
+   "breaks": "after"
+  },
+  "en-dash-letter-digit@100": {
+   "char": "U+2013",
+   "lines": [
+    "12ab–12ab–",
+    "12ab–12ab–",
+    "12ab–12ab–",
+    "12ab–12ab–",
+    "12ab–12ab–",
+    "12ab–12ab"
+   ],
+   "breaks": "after"
+  },
+  "en-dash-letter-digit@137": {
+   "char": "U+2013",
+   "lines": [
+    "12ab–12ab–12ab–",
+    "12ab–12ab–12ab–",
+    "12ab–12ab–12ab–",
+    "12ab–12ab–12ab"
+   ],
+   "breaks": "after"
+  },
+  "en-dash-digit-letter@100": {
+   "char": "U+2013",
+   "lines": [
+    "ab12–ab12–",
+    "ab12–ab12–",
+    "ab12–ab12–",
+    "ab12–ab12–",
+    "ab12–ab12–",
+    "ab12–ab12"
+   ],
+   "breaks": "after"
+  },
+  "en-dash-digit-letter@137": {
+   "char": "U+2013",
+   "lines": [
+    "ab12–ab12–ab12–",
+    "ab12–ab12–ab12–",
+    "ab12–ab12–ab12–",
+    "ab12–ab12–ab12"
    ],
    "breaks": "after"
   },
@@ -276,6 +408,64 @@
     "1234—1234—",
     "1234—1234—",
     "1234—1234"
+   ],
+   "breaks": "after"
+  },
+  "em-dash-letter-digit@100": {
+   "char": "U+2014",
+   "lines": [
+    "12ab—",
+    "12ab—",
+    "12ab—",
+    "12ab—",
+    "12ab—",
+    "12ab—",
+    "12ab—",
+    "12ab—",
+    "12ab—",
+    "12ab—",
+    "12ab—12ab"
+   ],
+   "breaks": "after"
+  },
+  "em-dash-letter-digit@137": {
+   "char": "U+2014",
+   "lines": [
+    "12ab—12ab—",
+    "12ab—12ab—",
+    "12ab—12ab—",
+    "12ab—12ab—",
+    "12ab—12ab—",
+    "12ab—12ab"
+   ],
+   "breaks": "after"
+  },
+  "em-dash-digit-letter@100": {
+   "char": "U+2014",
+   "lines": [
+    "ab12—",
+    "ab12—",
+    "ab12—",
+    "ab12—",
+    "ab12—",
+    "ab12—",
+    "ab12—",
+    "ab12—",
+    "ab12—",
+    "ab12—",
+    "ab12—ab12"
+   ],
+   "breaks": "after"
+  },
+  "em-dash-digit-letter@137": {
+   "char": "U+2014",
+   "lines": [
+    "ab12—ab12—",
+    "ab12—ab12—",
+    "ab12—ab12—",
+    "ab12—ab12—",
+    "ab12—ab12—",
+    "ab12—ab12"
    ],
    "breaks": "after"
   },

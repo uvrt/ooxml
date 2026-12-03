@@ -81,8 +81,8 @@ pub enum WordBreaks {
     #[default]
     Nowhere,
     /// After a dash ([`DASHES`]) that follows a character of the word, as PowerPoint
-    /// breaks (`powerpoint/observations/line-breaks.json`: between letters and between
-    /// digits alike, at any width).
+    /// breaks (`powerpoint/observations/line-breaks.json`: between letters, digits, or a
+    /// letter and a digit alike, at both widths measured).
     AfterDashes,
 }
 

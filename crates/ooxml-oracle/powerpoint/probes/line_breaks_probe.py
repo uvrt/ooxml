@@ -3,7 +3,8 @@
 (Phase 4 R2, the bodies PowerPoint broke at a hyphen where the reader carried the word).
 
 One slide from the frozen ``sample.pptx``: per case a 100 pt wide text box (no insets, Calibri
-18 pt) holding twelve ``abcd`` joined by the case's character, no spaces.  PowerPoint opens it
+18 pt) holding twelve ``abcd`` joined by the case's character, no spaces; for the dashes also words with a letter on one side of it and a digit
+on the other.  PowerPoint opens it
 (``oracle.py``, its lock, the deck staged in ~) and answers each box's lines
 (``text_probe.DUMP``); a line ending in the character means PowerPoint breaks after it, a
 line starting with it before it; a case breaks at the character where every line does so
@@ -37,15 +38,19 @@ CASES = {
 }
 #: Words joined, by case suffix: letters, and digits (where UAX #14 keeps a hyphen with a number).
 WORDS = {"": "abcd", "-digits": "1234"}
+#: For the dashes PowerPoint breaks after, words mixing both: a letter before the dash and a
+#: digit after it (``12ab``), and the other way round (``ab12``).
+MIXED = {"-letter-digit": "12ab", "-digit-letter": "ab12"}
+DASH_CASES = ("hyphen-minus", "soft-hyphen", "en-dash", "em-dash")
 #: Box widths, pt: a break that holds at both is the character's, not where the width falls.
 WIDTHS = (100, 137)
 EMU = 12700
 
 
 def box(k: int, case: str, text: str, width: int) -> str:
-    x, y = 5 + (k % 12) * 80, 5 + (k // 12) * 45
+    x, y = 5 + (k % 14) * 68, 5 + (k // 14) * 40
     return (f'<p:sp><p:nvSpPr><p:cNvPr id="{k + 2}" name="{case}"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr>'
-            f'<p:spPr><a:xfrm><a:off x="{x * EMU}" y="{y * EMU}"/><a:ext cx="{width * EMU}" cy="{40 * EMU}"/></a:xfrm>'
+            f'<p:spPr><a:xfrm><a:off x="{x * EMU}" y="{y * EMU}"/><a:ext cx="{width * EMU}" cy="{36 * EMU}"/></a:xfrm>'
             '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr>'
             '<p:txBody><a:bodyPr wrap="square" lIns="0" tIns="0" rIns="0" bIns="0"><a:noAutofit/></a:bodyPr>'
             '<a:lstStyle/><a:p><a:r><a:rPr lang="en-US" sz="1800" dirty="0"><a:latin typeface="Calibri"/></a:rPr>'
@@ -54,7 +59,7 @@ def box(k: int, case: str, text: str, width: int) -> str:
 
 def main() -> int:
     cases = {f"{case}{suffix}@{width}": (ch, word, width) for case, ch in CASES.items()
-             for suffix, word in WORDS.items() for width in WIDTHS}
+             for suffix, word in (WORDS | MIXED if case in DASH_CASES else WORDS).items() for width in WIDTHS}
     shapes = "".join(box(k, name, ch.join([word] * 12), width) for k, (name, (ch, word, width)) in enumerate(cases.items()))
     with oracle.session() as ppt:
         done = ppt.run_script(tp.DUMP, tp.deck(tp.slide(shapes)), name="line-breaks", tag="model", suffix=".txt")
