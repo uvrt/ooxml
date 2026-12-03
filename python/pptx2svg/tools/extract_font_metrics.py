@@ -830,9 +830,8 @@ def _office_faces() -> dict[str, str]:
 
 #: The per-glyph fallback's script data (``crates/ooxml-fonts/data/faces-scripts.bin``, a face
 #: pack; ``ooxml_fonts::fallback``): for every face PowerPoint has (:data:`OBSERVATIONS`), what
-#: its ``cmap`` covers of the fallback's blocks (``covers``: hexadecimal code point ranges);
-#: for the faces the fallback names (:data:`FALLBACK_FACES`), also its units per em and its
-#: advances over those blocks, upright and bold where it has a bold cut (``widths``,
+#: its ``cmap`` covers of the fallback's blocks (``covers``: hexadecimal code point ranges),
+#: its units per em and its advances over those blocks, upright and bold where it has a bold cut (``widths``,
 #: ``bold-widths``: ``first-last:advance`` runs: every covered code point from first to last
 #: has the advance, so a block of one width -- Han, kana, Hangul -- is one run and any
 #: character of another width its own). Only measurements are shipped, never a file or an outline.
@@ -933,16 +932,17 @@ def build_script_faces() -> dict[str, list[str]]:
         if not covered:
             continue
         lines = [f"# {path.name} {version} ({path.parent.name})", f"covers\t{_ranges(covered)}"]
-        if family in FALLBACK_FACES:
-            lines.append(f"upem\t{regular['head'].unitsPerEm}")
-            hmtx = regular["hmtx"].metrics
-            lines.append("widths\t" + _advance_runs([(c, hmtx[cmap[c]][0]) for c in covered]))
-            if "bold" in styles:
-                bold = font(*styles["bold"][:2])
-                bold_cmap, bold_hmtx = bold.getBestCmap() or {}, bold["hmtx"].metrics
-                lines.append(f"# bold: {styles['bold'][0].name} {styles['bold'][2]}")
-                lines.append("bold-widths\t" + _advance_runs(
-                    [(c, bold_hmtx[bold_cmap[c]][0]) for c in covered if c in bold_cmap]))
+        # every face: its own advances over what it covers (a run's face measured in its own
+        # glyphs, a fallback face in its)
+        lines.append(f"upem\t{regular['head'].unitsPerEm}")
+        hmtx = regular["hmtx"].metrics
+        lines.append("widths\t" + _advance_runs([(c, hmtx[cmap[c]][0]) for c in covered]))
+        if "bold" in styles:
+            bold = font(*styles["bold"][:2])
+            bold_cmap, bold_hmtx = bold.getBestCmap() or {}, bold["hmtx"].metrics
+            lines.append(f"# bold: {styles['bold'][0].name} {styles['bold'][2]}")
+            lines.append("bold-widths\t" + _advance_runs(
+                [(c, bold_hmtx[bold_cmap[c]][0]) for c in covered if c in bold_cmap]))
         out[family] = lines
     missing = [f for f in FALLBACK_FACES if f not in out]
     if len(missing) == len(FALLBACK_FACES):
