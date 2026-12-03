@@ -361,3 +361,122 @@ fn a_declared_tables_derived_field_is_served_cleaned_and_counted() {
         ["t:regions: 3 values were cleaned by the table's declared rules, the first at Data!A2, Data!A3, Data!A4; a list is placed as its items, one line each"]
     );
 }
+
+/// `current()` giving every text with `terms` redacted by `[x]`.
+fn redacted(terms: &[&str]) -> Workbook {
+    use ooxml_sheets::redact::{Redaction, Rule};
+    let terms: Vec<String> = terms.iter().map(|t| (*t).to_owned()).collect();
+    let rule = Rule::new(&terms, "[x]", false).unwrap();
+    current().with_redaction(Some(Arc::new(Redaction::new(vec![rule]))))
+}
+
+#[test]
+fn a_redacted_workbook_gives_its_texts_sheet_names_and_formats_redacted() {
+    let book = redacted(&["north", "re:0\\.0", "Dat", "Units"]);
+    // the sheet is shown by its name redacted, and keeps the name the file stores
+    let sheet = &book.sheets()[0];
+    assert_eq!((sheet.name.as_str(), sheet.stored_name()), ("[x]a", "Data"));
+    let rows = read_source(&book, &table("t:Sales"), &ReadSettings::default(), None)
+        .unwrap()
+        .trusted()
+        .unwrap();
+    assert_eq!(rows.columns, ["Region", "[x]", "Revenue"]);
+    assert_eq!(rows.rows[0][0].v, CellData::Text("[x]".into()));
+    assert_eq!(rows.rows[1][0].v, CellData::Text("South".into()));
+    assert_eq!(rows.sources[0][0], "t:Sales/[x]/Region");
+    assert_eq!(rows.formats[2].as_deref(), Some("#,##[x]0"));
+}
+
+#[test]
+fn a_table_named_by_a_redacted_term_is_no_table_and_a_formula_holding_one_is_withheld() {
+    use ooxml_sheets::cells::read_cells;
+    let book = redacted(&["Sales", "B2*"]);
+    let error = read_source(&book, &table("t:Sales"), &ReadSettings::default(), None).unwrap_err();
+    assert!(matches!(error.kind, SourceErrorKind::NotFound { .. }), "{error:?}");
+    assert!(error.message.ends_with("there are []"), "{}", error.message);
+    let mut formulas = Vec::new();
+    read_cells(&book, &book.sheets()[0], &ReadSettings::default(), &mut |cell| {
+        if let Some(f) = cell.formula {
+            formulas.push((cell.address, f.text, f.withheld.is_some()));
+        }
+        true
+    })
+    .unwrap();
+    assert_eq!(formulas[0], ("Data!C2".to_owned(), None, true));
+    assert_eq!(formulas[1], ("Data!C3".to_owned(), Some("B3*10.5".to_owned()), false));
+}
+
+#[test]
+fn a_write_policy_lets_its_cells_and_table_columns_be_written_and_refuses_what_is_not_there() {
+    use ooxml_sheets::config::{TableEntry, WritePolicy};
+    use ooxml_sheets::policy::{Allowed, PolicyError};
+    use ooxml_sheets::source::Regions;
+    use ooxml_sheets::Cell;
+    let book = current();
+    let regions = Regions::of(&book).unwrap();
+    let policy = |cells: &[&str], tables: Vec<TableEntry>| WritePolicy {
+        cells: cells.iter().map(|c| (*c).to_owned()).collect(),
+        tables,
+        formulas: true,
+        replace_formulas: false,
+    };
+    let units = || TableEntry {
+        table: "t:Sales".into(),
+        columns: Some(vec!["units".into()]),
+        new_rows: false,
+    };
+    let part = "xl/worksheets/sheet1.xml";
+    let at = |row, column| Cell { row, column };
+    let allowed = Allowed::resolve(&book, &regions, &[policy(&["Data!A2:A3"], vec![units()])]).unwrap();
+    assert!(allowed.allows(part, at(2, 1)) && allowed.allows(part, at(4, 2)));
+    assert!(!allowed.allows(part, at(4, 1)) && !allowed.allows(part, at(1, 2)) && !allowed.allows(part, at(2, 3)));
+    assert!(allowed.formulas && !allowed.replace_formulas);
+    // a second policy narrows: a cell must pass both
+    let both = Allowed::resolve(
+        &book,
+        &regions,
+        &[policy(&["Data!A2:B9"], Vec::new()), policy(&["Data!B3"], Vec::new())],
+    )
+    .unwrap();
+    assert!(both.allows(part, at(3, 2)) && !both.allows(part, at(2, 1)));
+    // nothing written without a destination
+    let none = Allowed::resolve(&book, &regions, &[policy(&[], Vec::new())]).unwrap();
+    assert!(!none.allows(part, at(2, 1)));
+    let refused = |p: WritePolicy| match Allowed::resolve(&book, &regions, &[p]) {
+        Err(PolicyError::Refused(e)) => (e.code, e.message, e.valid_options),
+        other => panic!("{other:?}"),
+    };
+    let (code, message, _) = refused(policy(&["Nope!A1"], Vec::new()));
+    assert_eq!(
+        (code.as_str(), message.as_str()),
+        ("bad_policy", "write policy cells[0]: names no sheet of the workbook")
+    );
+    let mut column = units();
+    column.columns = Some(vec!["Price".into()]);
+    let (_, message, options) = refused(policy(&[], vec![column]));
+    assert_eq!(
+        message,
+        "write policy tables[0].columns[0]: t:Sales has no column 'Price'"
+    );
+    assert_eq!(options, ["Region", "Units", "Revenue"]);
+    let (_, message, options) = refused(policy(
+        &[],
+        vec![TableEntry {
+            table: "t:Stock".into(),
+            columns: None,
+            new_rows: false,
+        }],
+    ));
+    assert_eq!(
+        message,
+        "write policy tables[0].table: t:Stock is no table, name or region of the workbook"
+    );
+    assert_eq!(options, ["t:Sales"]);
+    let mut grows = units();
+    grows.new_rows = true;
+    let (_, message, _) = refused(policy(&[], vec![grows]));
+    assert_eq!(
+        message,
+        "write policy tables[0].new_rows: t:Sales has no capacity to take new rows: declare one (capacity)"
+    );
+}

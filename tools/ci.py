@@ -88,6 +88,14 @@ HOST_GOLDENS_PREFIXES = ("crates/ooxml-oracle/host/", "crates/ooxml-oracle/pytho
 #: a change to it is xlsx-agent's.
 EXCEL_ORACLE_PREFIX = "crates/ooxml-oracle/excel/"
 
+#: The Rust core's crates behind a facade package's tools: a change to their code (a module
+#: input, not their own tests) selects that package's suite on a pull request, beside the
+#: bindings its ``pr_uses`` names (#546 changed ppt_set_text's Rust and ran no pptx-agent test).
+FACADE_CRATES = {
+    "pptx-agent": ("ooxml-slides", "ooxml-slides-layout", "ooxml-tools-slides", "ooxml-session-slides"),
+    "xlsx-agent": ("ooxml-sheets", "ooxml-session-sheets", "ooxml-tools-sheets"),
+}
+
 #: Each package: the monorepo packages its test run uses (itself included; a package's
 #: tests run when any of them changes), its siblings to install (pip requirement paths,
 #: relative to python/), its own extras, the oldest Python it supports, and how its suite
@@ -287,6 +295,7 @@ def _units(path: str) -> set[str]:
         units.add(MODULE)
         if path.startswith(BINDING_PREFIXES + RUST_WORKSPACE):
             units.add(BINDINGS)
+        units.update(name for name, crates in FACADE_CRATES.items() if path.startswith(_crates(crates)))
     if path.startswith(ORACLE_TEST_PREFIXES):
         units.add(ORACLE_TESTS)
     if path.startswith(HOST_GOLDENS_PREFIXES):

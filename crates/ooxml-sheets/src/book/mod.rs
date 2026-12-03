@@ -9,6 +9,10 @@
 //! sheet's cells (ooxml-edit's, [`Worksheet`]) and of the shared strings
 //! ([`Workbook::shared_string`]), through the same pull reader.
 //!
+//! With a redaction ([`Workbook::with_redaction`]), every text it gives is redacted: sheet
+//! names (shown redacted, the stored name kept: [`SheetEntry::stored_name`]), shared strings,
+//! Excel tables' column names, and what [`crate::cells`] reads of a sheet.
+//!
 //! Must not: change the package, or hold a sheet's tree.
 
 mod calc;
@@ -19,6 +23,7 @@ mod strings;
 mod styles;
 mod tables;
 
+use crate::redact::Redaction;
 pub use calc::{Cache, Calculation, StaleReason};
 pub use names::{DefinedName, NotARange};
 pub use package::{refusal, refused_words, Refusal};
@@ -71,6 +76,8 @@ pub struct Workbook {
     styles: Once<Option<Tree>>,
     names: Once<Arc<[DefinedName]>>,
     tables: Once<Arc<[Table]>>,
+    /// The terms redacted from every text it gives.
+    redaction: Option<Arc<Redaction>>,
 }
 
 fn once<T: Clone>(cell: &Once<T>, make: impl FnOnce() -> Result<T, SheetsError>) -> Result<T, SheetsError> {
@@ -146,7 +153,47 @@ impl Workbook {
             styles: OnceLock::new(),
             names: OnceLock::new(),
             tables: OnceLock::new(),
+            redaction: None,
         })
+    }
+
+    /// This workbook giving every text with `redaction`'s terms replaced (none: as stored):
+    /// set as it opens, before anything else is read.
+    #[must_use]
+    pub fn with_redaction(self, redaction: Option<Arc<Redaction>>) -> Workbook {
+        let Some(redaction) = redaction else {
+            return self;
+        };
+        let mut sheets = self.sheets;
+        for sheet in &mut sheets {
+            if let Some(stored) = sheet.stored.take() {
+                sheet.name = stored;
+            }
+        }
+        sheets::shown_names(&mut sheets, &redaction);
+        Workbook {
+            sheets,
+            strings: OnceLock::new(),
+            names: OnceLock::new(),
+            tables: OnceLock::new(),
+            redaction: Some(redaction),
+            ..self
+        }
+    }
+
+    /// The terms redacted from every text it gives, if any.
+    #[must_use]
+    pub fn redaction(&self) -> Option<&Arc<Redaction>> {
+        self.redaction.as_ref()
+    }
+
+    /// `text` as this workbook gives it: redacted, or as it is.
+    #[must_use]
+    pub fn redacted<'t>(&self, text: &'t str) -> std::borrow::Cow<'t, str> {
+        match &self.redaction {
+            Some(redaction) => redaction.text(text),
+            None => std::borrow::Cow::Borrowed(text),
+        }
     }
 
     /// The Excel kind its main part declares (`xlsx`, `xlsm`, `xltx`, `xltm`); `None` for a
@@ -238,7 +285,13 @@ impl Workbook {
             let bytes = self.package.read(&part)?.unwrap_or_else(|| Arc::from(&[][..]));
             let items = read_item_texts(&part, &bytes, &self.xml_limits)?
                 .iter()
-                .map(|text| decode_xstring(text))
+                .map(|text| {
+                    let text = decode_xstring(text);
+                    match self.redacted(&text) {
+                        std::borrow::Cow::Owned(changed) => changed,
+                        std::borrow::Cow::Borrowed(_) => text,
+                    }
+                })
                 .collect();
             Ok(Arc::new(SharedStrings::from_items(items)))
         })
@@ -296,7 +349,9 @@ impl Workbook {
                         continue;
                     }
                     if let Some(tree) = self.package.tree(target)? {
-                        if let Some(table) = tables::read_table(tree.root(), &sheet.name, &written, target) {
+                        if let Some(table) =
+                            tables::read_table(tree.root(), &sheet.name, &written, target, self.redaction.as_deref())
+                        {
                             out.push(table);
                         }
                     }

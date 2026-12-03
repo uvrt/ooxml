@@ -8,6 +8,7 @@
 
 use ooxml_opc::{OpcError, Package};
 use ooxml_session::{PackageDoc, PartChange};
+use ooxml_sheets::redact::Redaction;
 use ooxml_sheets::source::{Regions, SourceCache};
 use ooxml_sheets::{SheetsError, Workbook};
 use ooxml_store::{DocModel, KeySet, Store};
@@ -18,8 +19,10 @@ use std::sync::Arc;
 pub struct Book {
     /// Its package, which the changes apply to.
     doc: PackageDoc,
-    /// The workbook read from it.
+    /// The workbook read from it, giving every text with the application's terms redacted.
     book: Arc<Workbook>,
+    /// The terms the application redacts, kept for every version.
+    redaction: Option<Arc<Redaction>>,
     /// Its regions: the declared tables and withheld sheets the open's, the Excel tables
     /// this version's.
     regions: Arc<Regions>,
@@ -41,17 +44,18 @@ pub enum BookError {
 
 impl Book {
     /// The workbook `package` holds, as its first version, checked as xlsx-agent 0.1 checks
-    /// one ([`Workbook::from_package_checked`]).
+    /// one ([`Workbook::from_package_checked`]), every text it gives redacted by `redaction`.
     ///
     /// # Errors
     /// [`SheetsError::Refused`] for a package that is not an Excel workbook (a `.xlsb`'s, say),
     /// or a part's error.
-    pub fn new(package: Package) -> Result<Book, SheetsError> {
-        let book = Arc::new(Workbook::from_package_checked(package.clone())?);
+    pub fn new(package: Package, redaction: Option<Arc<Redaction>>) -> Result<Book, SheetsError> {
+        let book = Arc::new(Workbook::from_package_checked(package.clone())?.with_redaction(redaction.clone()));
         let regions = Arc::new(Regions::of(&book)?);
         Ok(Book {
             doc: PackageDoc::new(package),
             book,
+            redaction,
             regions,
             sources: Arc::default(),
         })
@@ -105,7 +109,8 @@ impl DocModel for Book {
             .map_err(|ooxml_session::ModelError::Package(e)| e)?;
         // E5 replaces this with change-level updates: the workbook is read again from the
         // changed package (about 1.3 ms on the largest measured workbook), its memos lost.
-        self.book = Arc::new(Workbook::from_package(self.doc.package().clone())?);
+        self.book =
+            Arc::new(Workbook::from_package(self.doc.package().clone())?.with_redaction(self.redaction.clone()));
         self.regions = Arc::new(self.regions.renewed(&self.book)?);
         self.sources = Arc::default();
         Ok(())

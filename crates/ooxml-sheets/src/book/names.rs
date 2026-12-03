@@ -83,6 +83,10 @@ pub(crate) fn read_names(holder: Option<&Element>, sheets: &[SheetEntry]) -> Vec
     for sheet in sheets {
         folded.insert(casefold(&sheet.name), &sheet.name);
     }
+    // A sheet whose name a redaction changed by its stored name too, which formulas hold.
+    for sheet in sheets.iter().filter(|s| s.stored.is_some()) {
+        folded.entry(casefold(sheet.stored_name())).or_insert(&sheet.name);
+    }
     let mut out = Vec::new();
     for node in holder.child_elements().filter(|e| local(e) == "definedName") {
         let name = decode_xstring(node.attribute(None, "name").unwrap_or_default());
