@@ -3,5 +3,10 @@
   "observation": "crates/ooxml-oracle/powerpoint/observations/text-columns-overflow-mixed.json",
   "case": "handmade-text-powerpoint",
   "golden": "crates/ooxml-oracle/tests/data/scene-known/handmade-text-powerpoint.svg",
-  "cause": "a body that overflows its two columns: PowerPoint fills the first by lines and breaks the paragraph into the second, 0.3.10 moved whole paragraphs"}
+  "cause": "a body that overflows its two columns: PowerPoint fills the first by lines and breaks the paragraph into the second, 0.3.10 moved whole paragraphs"},
+ {"decision": "missing-face-calibri-2026-12-02",
+  "observation": "crates/ooxml-oracle/powerpoint/observations/text-pitch.json",
+  "case": "handmade-text-powerpoint",
+  "golden": "crates/ooxml-oracle/tests/data/scene-known/handmade-text-powerpoint.svg",
+  "cause": "the bold run in 'No Such Face', a family PowerPoint does not have, measured as Calibri as PowerPoint draws it, so ' italic' fits on its line; 0.3.10 measured it by its heuristic and wrapped"}
 ]

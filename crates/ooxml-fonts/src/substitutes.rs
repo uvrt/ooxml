@@ -171,14 +171,21 @@ const WEIGHT_SUFFIXES: [&str; 14] = [
 /// The Office substitution row for a family, peeling weight qualifiers off its end
 /// (ooxml-common's `substitution_for`).
 pub fn substitution_for(family: &str) -> Option<&'static OfficeSubstitution> {
+    let table = table();
+    peeled(family, |key| table.by_key.get(key).and_then(|&i| table.rows.get(i)))
+}
+
+/// The first answer `find` gives for `family`'s key, trying it whole and then with each
+/// weight qualifier peeled off its end ("Yu Gothic UI Light" tries "yu gothic ui" before
+/// "yu gothic"); `None` for an empty name or a theme pointer (`+mj-lt`).
+pub(crate) fn peeled<T>(family: &str, find: impl Fn(&str) -> Option<T>) -> Option<T> {
     if family.is_empty() || family.starts_with('+') {
         return None;
     }
-    let table = table();
     let mut key = family_key(family);
     loop {
-        if let Some(&i) = table.by_key.get(&key) {
-            return table.rows.get(i);
+        if let Some(found) = find(&key) {
+            return Some(found);
         }
         let suffix = WEIGHT_SUFFIXES
             .iter()
