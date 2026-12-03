@@ -9,8 +9,8 @@
 use super::super::make::Make;
 use super::super::number_text;
 use super::super::owned::Owned;
-use ooxml_drawingml::text_edit::replace_body_text;
 use super::super::series::series_colour;
+use ooxml_drawingml::text_edit::replace_body_text;
 
 /// Office 2014's chart namespace (`c16`).
 pub(crate) const C16: &str = "http://schemas.microsoft.com/office/drawing/2014/chart";

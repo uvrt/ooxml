@@ -104,14 +104,19 @@ fn deck_with_a_date_field() -> Vec<u8> {
     let slide = String::from_utf8(given.read("ppt/slides/slide1.xml").unwrap().unwrap().to_vec()).unwrap();
     let field = r#"<p:sp><p:nvSpPr><p:cNvPr id="9" name="Date box"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="6000000" y="400000"/><a:ext cx="700000" cy="420000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr><p:txBody><a:bodyPr wrap="square" lIns="0" rIns="0" tIns="0" bIns="0"/><a:lstStyle/><a:p><a:fld id="{B2C3D4E5-0000-4000-8000-000000000001}" type="datetime1"><a:rPr lang="en-US" sz="1800"/><a:t>1/1/70</a:t></a:fld><a:endParaRPr lang="en-US" sz="1800"/></a:p></p:txBody></p:sp></p:spTree>"#;
     let slide = slide.replacen("</p:spTree>", field, 1);
-    given.with_bytes("ppt/slides/slide1.xml", Arc::from(slide.into_bytes())).save().unwrap()
+    given
+        .with_bytes("ppt/slides/slide1.xml", Arc::from(slide.into_bytes()))
+        .save()
+        .unwrap()
 }
 
 #[test]
 fn the_checks_lay_date_fields_out_at_the_call_date_not_the_session_clock() {
     use ooxml_session::CallContext;
     let s = session();
-    let d = s.open(Arc::from(deck_with_a_date_field()), DocKind::Pptx, "deck.pptx").unwrap();
+    let d = s
+        .open(Arc::from(deck_with_a_date_field()), DocKind::Pptx, "deck.pptx")
+        .unwrap();
     let format = s.format_doc(&d).unwrap();
     let head = s.snapshot(&d).unwrap();
     let at = |date: Option<&str>| {
