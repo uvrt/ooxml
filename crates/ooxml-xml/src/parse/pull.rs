@@ -12,7 +12,7 @@
 //! read past an error.
 
 use super::text::TextBuf;
-use super::{decoded, Parser};
+use super::{decoded, Core, Parser};
 use crate::node::{Head, Node};
 use crate::XmlError;
 use ooxml_base::XmlLimits;
@@ -75,8 +75,8 @@ pub fn pull<T>(
     read: impl FnOnce(&mut Pull<'_>) -> Result<T, XmlError>,
 ) -> Result<T, XmlError> {
     let text = decoded(input)?;
-    let mut parser = Parser::new(&text, limits);
-    parser.prolog()?;
+    let mut parser = Parser::new(Core::new(&text, limits));
+    parser.core.prolog(&mut |_| {})?;
     let mut reader = Pull {
         parser,
         open: Vec::new(),
@@ -121,7 +121,7 @@ impl Pull<'_> {
         let tag = self.parser.start_tag(depth)?;
         self.ready.push_back(Event::Start(tag.head));
         if tag.empty {
-            self.parser.restore_scope(tag.scope_len, tag.scope_id);
+            self.parser.core.restore_scope(tag.scope_len, tag.scope_id);
             self.ended()
         } else {
             self.open.push(Open {
@@ -137,7 +137,7 @@ impl Pull<'_> {
     fn ended(&mut self) -> Result<(), XmlError> {
         self.ready.push_back(Event::End);
         if self.open.is_empty() {
-            self.parser.epilog()?;
+            self.parser.core.epilog(&mut |_| {})?;
             self.state = State::Done;
         }
         Ok(())
@@ -146,15 +146,15 @@ impl Pull<'_> {
     /// Read on in the content until there is something to hand out: the tree parser's
     /// content loop, one turn.
     fn step(&mut self) -> Result<(), XmlError> {
-        match (self.parser.peek(), self.parser.peek_at(1)) {
-            (None, _) => return Err(self.parser.err("premature end of data")),
+        match (self.parser.core.peek(), self.parser.core.peek_at(1)) {
+            (None, _) => return Err(self.parser.core.err("premature end of data")),
             (Some(b'<'), Some(b'/')) => {
                 self.parser.flush(&mut self.text, &mut self.nodes)?;
                 let Some(open) = self.open.pop() else {
-                    return Err(self.parser.err("an end tag without a start tag"));
+                    return Err(self.parser.core.err("an end tag without a start tag"));
                 };
-                self.parser.end_tag(open.raw)?;
-                self.parser.restore_scope(open.scope_len, open.scope_id);
+                self.parser.core.end_tag(open.raw)?;
+                self.parser.core.restore_scope(open.scope_len, open.scope_id);
                 self.hand_out_nodes();
                 self.ended()?;
             }
@@ -177,7 +177,7 @@ impl Pull<'_> {
                 self.parser.reference_in_content(&mut self.text, &mut self.nodes)?;
                 self.hand_out_nodes();
             }
-            (Some(_), _) => self.parser.text_run(&mut self.text)?,
+            (Some(_), _) => self.parser.core.text_run(&mut self.text)?,
         }
         Ok(())
     }

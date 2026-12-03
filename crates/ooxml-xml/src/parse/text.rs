@@ -5,9 +5,10 @@
 //!
 //! Must not: expand a declared or external entity.
 
-use super::Parser;
+use super::{Core, Parser};
 use crate::node::Node;
 use crate::XmlError;
+use std::borrow::Cow;
 
 /// Text read but not yet made a node: nothing, one slice of the input (the common case,
 /// copied once), or text assembled from several pieces.
@@ -20,6 +21,15 @@ pub(super) enum TextBuf<'a> {
 }
 
 impl<'a> TextBuf<'a> {
+    /// The text, as one string (borrowed from the input when it is one slice of it).
+    pub(super) fn into_cow(self) -> Option<Cow<'a, str>> {
+        match self {
+            TextBuf::Nothing => None,
+            TextBuf::Slice(s) => Some(Cow::Borrowed(s)),
+            TextBuf::Owned(s) => Some(Cow::Owned(s)),
+        }
+    }
+
     fn len(&self) -> usize {
         match self {
             TextBuf::Nothing => 0,
@@ -90,12 +100,29 @@ impl<'a> Parser<'a> {
             TextBuf::Slice(s) => self.interner.atom(s),
             TextBuf::Owned(s) => self.interner.atom(&s),
         };
-        self.count_node()?;
+        self.core.count_node()?;
         kids.push(Node::Text(atom));
         Ok(())
     }
 
-    fn check_text_len(&self, text: &TextBuf<'a>) -> Result<(), XmlError> {
+    /// A reference in content: a character joins the text, a kept entity reference becomes a
+    /// node after it.
+    pub(super) fn reference_in_content(
+        &mut self,
+        text: &mut TextBuf<'a>,
+        kids: &mut Vec<Node>,
+    ) -> Result<(), XmlError> {
+        if let Some(name) = self.core.content_reference(text)? {
+            self.flush(text, kids)?;
+            self.core.count_node()?;
+            kids.push(Node::EntityRef(self.interner.atom(name)));
+        }
+        Ok(())
+    }
+}
+
+impl<'a> Core<'a> {
+    pub(super) fn check_text_len(&self, text: &TextBuf<'a>) -> Result<(), XmlError> {
         if text.len() > self.limits.max_text_len {
             return Err(XmlError::Limit {
                 what: "text node length",
@@ -156,24 +183,18 @@ impl<'a> Parser<'a> {
         Ok(predefined(body).map_or(Reference::Entity(body), Reference::Char))
     }
 
-    pub(super) fn reference_in_content(
-        &mut self,
-        text: &mut TextBuf<'a>,
-        kids: &mut Vec<Node>,
-    ) -> Result<(), XmlError> {
+    /// A reference in content (the `&` at the current position): a character is appended to
+    /// `text`; an entity reference libxml2 keeps is returned by name (the caller makes it a
+    /// node, after the text before it).
+    pub(super) fn content_reference(&mut self, text: &mut TextBuf<'a>) -> Result<Option<&'a str>, XmlError> {
         let at = self.i;
         match self.reference()? {
             Reference::Char(c) => {
                 text.push(c);
-                self.check_text_len(text)
+                self.check_text_len(text)?;
+                Ok(None)
             }
-            Reference::Entity(name) if self.keep_entities => {
-                self.flush(text, kids)?;
-                self.count_node()?;
-                let name = self.interner.atom(name);
-                kids.push(Node::EntityRef(name));
-                Ok(())
-            }
+            Reference::Entity(name) if self.keep_entities => Ok(Some(name)),
             Reference::Entity(name) => Err(XmlError::UndefinedEntity {
                 name: name.to_owned(),
                 offset: at,
@@ -182,7 +203,7 @@ impl<'a> Parser<'a> {
     }
 
     /// A quoted attribute value, decoded and normalised.
-    pub(super) fn attribute_value(&mut self) -> Result<crate::name::Atom, XmlError> {
+    pub(super) fn attribute_value(&mut self) -> Result<Cow<'a, str>, XmlError> {
         let quote = match self.peek() {
             Some(q @ (b'"' | b'\'')) => q,
             _ => return Err(self.err("an attribute value must be quoted")),
@@ -202,10 +223,9 @@ impl<'a> Parser<'a> {
             });
         }
         let value = if raw.bytes().any(|b| matches!(b, b'&' | b'\t' | b'\n' | b'\r')) {
-            let v = self.normalised_value(raw, start)?;
-            self.interner.atom(&v)
+            Cow::Owned(self.normalised_value(raw, start)?)
         } else {
-            self.interner.atom(raw)
+            Cow::Borrowed(raw)
         };
         if value.len() > self.limits.max_attribute_len {
             return Err(XmlError::Limit {

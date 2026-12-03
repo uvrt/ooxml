@@ -1,5 +1,5 @@
 //! Owns: one element and what is in it, folded from the pull reader's events into an
-//! [`Element`] -- the element the tree parser gives for it.
+//! [`Element`] -- the element the tree parser gives for it -- or read past ([`skip`]).
 //!
 //! Must not: read past the element's end.
 
@@ -35,4 +35,27 @@ pub(crate) fn fold(reader: &mut Pull<'_>, head: Arc<Head>) -> Result<Element, Xm
         offset: 0,
         message: "premature end of data",
     })
+}
+
+/// Read past the rest of the element whose start the reader has just handed out, up to and
+/// with its end.
+///
+/// # Errors
+/// The part's XML error.
+pub(crate) fn skip(reader: &mut Pull<'_>) -> Result<(), XmlError> {
+    let mut depth = 1usize;
+    while depth > 0 {
+        match reader.next()? {
+            Some(Event::Start(_)) => depth += 1,
+            Some(Event::End) => depth -= 1,
+            Some(Event::Node(_)) => {}
+            None => {
+                return Err(XmlError::Syntax {
+                    offset: 0,
+                    message: "premature end of data",
+                })
+            }
+        }
+    }
+    Ok(())
 }

@@ -3,7 +3,7 @@
     python3 tools/fuzz_seeds.py DIR
 
 DIR/package (each document under python/ with a FUZZ_SEED_SUFFIXES suffix, for zip_read and
-opc_open), DIR/xml (each XML part of them, for xml_roundtrip, chart_layout, drawing_render and
+opc_open), DIR/xml (each XML part of them, for xml_roundtrip, xml_scan, chart_layout, drawing_render and
 vml_paint), DIR/metafile (the metafiles in ooxml-oracle's recorded case bundle, for
 metafile_draw), DIR/font (the .ttf and .otf faces under python/, for glyph_ink), DIR/eot (each
 embedded-font part of them, for eot_decode), DIR/mtx (the MicroType Express payload of each
