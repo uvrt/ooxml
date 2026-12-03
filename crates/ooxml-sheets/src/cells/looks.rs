@@ -216,6 +216,40 @@ pub fn looks_like_date(text: &str, settings: &ReadSettings) -> bool {
     is_real_day(year, value_of(m), value_of(d))
 }
 
+/// The date `text` writes out, as ISO 8601 text (`2026-01-05`, a time kept as
+/// `2026-01-05T10:30`), when [`looks_like_date`] says it is one; `None` otherwise, and for a
+/// two-digit year, whose century Excel decides by a rule not measured (0.1's `text_date`).
+#[must_use]
+pub fn text_date(text: &str, settings: &ReadSettings) -> Option<String> {
+    if !looks_like_date(text, settings) {
+        return None;
+    }
+    let stripped = text.trim_matches(py_space);
+    let chars: Vec<char> = stripped.chars().collect();
+    if iso_date(&chars).is_some() {
+        return Some(stripped.replacen(' ', "T", 1));
+    }
+    let (a, b, c) = local_date(&chars)?;
+    let order = settings.locale.date_order.as_ref();
+    let mut parts: [(char, &[char]); 3] = [(' ', a), (' ', b), (' ', c)];
+    for (slot, key) in parts.iter_mut().zip(order.chars()) {
+        slot.0 = key;
+    }
+    let part = |key: char| {
+        parts
+            .iter()
+            .find(|(k, _)| *k == key)
+            .map(|(_, p)| *p)
+            .unwrap_or_default()
+    };
+    let (year, month, day) = (part('y'), part('m'), part('d'));
+    if year.len() != 4 {
+        return None;
+    }
+    let year: String = year.iter().collect();
+    Some(format!("{year}-{:02}-{:02}", value_of(month), value_of(day)))
+}
+
 /// The functions whose value changes at every recalculation.
 const VOLATILE: [&str; 5] = ["NOW", "TODAY", "RAND", "OFFSET", "INDIRECT"];
 

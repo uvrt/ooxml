@@ -202,7 +202,7 @@ fn cleaned_value(
 }
 
 /// A value as 0.1's `v` holds it.
-fn data(v: &CellData) -> Value {
+pub(super) fn data(v: &CellData) -> Value {
     match v {
         CellData::Blank => Value::Null,
         CellData::Integer(n) => i64::try_from(*n)

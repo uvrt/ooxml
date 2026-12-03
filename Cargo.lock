@@ -888,6 +888,7 @@ dependencies = [
  "ooxml-sheets",
  "ooxml-tools",
  "ooxml-tools-shared",
+ "ooxml-xml",
  "serde_json",
 ]
 
