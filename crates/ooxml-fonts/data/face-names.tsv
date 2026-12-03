@@ -11,6 +11,7 @@ HG創英角ｺﾞｼｯｸUB	HGSoeiKakugothicUB
 HG明朝E	HGMinchoE
 HGｺﾞｼｯｸE	HGGothicE
 Microsoft 고딕Neo	Microsoft GothicNeo
+Microsoft 고딕Neo Light	Microsoft GothicNeo Light
 UD デジタル 教科書体 N-R	UD Digi Kyokasho N-R
 UD デジタル 教科書体 NK-R	UD Digi Kyokasho NK-R
 UD デジタル 教科書体 NP-R	UD Digi Kyokasho NP-R
@@ -31,13 +32,18 @@ UD デジタル 教科書体 NP-R	UD Digi Kyokasho NP-R
 宋体	SimSun
 微軟正黑體	Microsoft JhengHei
 微软雅黑	Microsoft YaHei
+微软雅黑 Light	Microsoft YaHei Light
 新宋体	NSimSun
 新細明體	PMingLiU
 新細明體-ExtB	PMingLiU-ExtB
 楷体	KaiTi
 游ゴシック	Yu Gothic
+游ゴシック Light	Yu Gothic Light
+游ゴシック Medium	Yu Gothic Medium
 游明朝	Yu Mincho
+游明朝 Light	Yu Mincho Light
 等线	DengXian
+等线 Light	DengXian Light
 細明體	MingLiU
 細明體-ExtB	MingLiU-ExtB
 細明體_HKSCS	MingLiU_HKSCS
@@ -46,18 +52,22 @@ UD デジタル 教科書体 NP-R	UD Digi Kyokasho NP-R
 細明體_MSCS-ExtB	MingLiU_MSCS-ExtB
 黑体	SimHei
 개구쟁이	Gaegu
+개구쟁이 Light	Gaegu Light
 굴림	Gulim
 굴림체	GulimChe
 궁서	Gungsuh
 궁서체	GungsuhChe
 나눔고딕	NanumGothic
+나눔고딕 ExtraBold	NanumGothicExtraBold
 나눔고딕코딩	NanumGothicCoding
 나눔명조	NanumMyeongjo
+나눔명조 ExtraBold	NanumMyeongjoExtraBold
 나눔손글씨 붓	Nanum Brush Script
 나눔손글씨 펜	Nanum Pen
 돋움	Dotum
 돋움체	DotumChe
 맑은 고딕	Malgun Gothic
+맑은 고딕 Semilight	Malgun Gothic Semilight
 바탕	Batang
 바탕체	BatangChe
 ＭＳ ゴシック	MS Gothic

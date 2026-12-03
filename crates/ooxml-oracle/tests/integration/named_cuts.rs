@@ -1,0 +1,59 @@
+//! Which measured table a family name that names a cut is measured with, against PowerPoint
+//! (`powerpoint/probes/named_weights_probe.py`).
+
+#![allow(clippy::expect_used, clippy::panic)]
+
+use ooxml_render::measure::TableMeasurer;
+use ooxml_render::{POWERPOINT, WORD};
+use ooxml_text::{DrawingMeasure, Faces};
+
+/// A family name that names a weight's own cut is measured with that cut under PowerPoint
+/// (decision named-weights-2026-12-03; crates/ooxml-oracle/powerpoint/observations/
+/// named-weights.json): each upright case whose closest candidate is the cut's own, or its
+/// full name's, is within 0.5 % of PowerPoint's width, as is each full name that is no GDI
+/// family ("DM Sans Bold"), measured as the family it peels to. Word keeps the peeled
+/// family's table.
+#[test]
+fn powerpoint_measures_a_named_cut_with_its_own_table() {
+    let observed: serde_json::Value =
+        serde_json::from_str(include_str!("../../powerpoint/observations/named-weights.json"))
+            .expect("named-weights.json");
+    let text = observed["text"].as_str().expect("text");
+    let size = observed["size_pt"].as_f64().expect("size");
+    let measure = TableMeasurer::for_rules(&POWERPOINT);
+    let mut checked = 0;
+    for (case, seen) in observed["cases"].as_object().expect("cases") {
+        let (name, cut) = case.rsplit_once('/').expect("name/cut");
+        let Some(powerpoint) = seen["powerpoint_pt"].as_f64() else {
+            continue;
+        };
+        if cut != "regular" || seen["closest"].is_null() {
+            continue; // bold is the no-bold-cut question; a name no file has is a missing face
+        }
+        let faces = Faces {
+            latin: Some(name),
+            east_asian: None,
+            complex: None,
+        };
+        // the measure answers CSS pixels
+        let ours = measure.width(text, size, false, faces) * 0.75;
+        assert!(
+            (ours - powerpoint).abs() / powerpoint < 0.005,
+            "{name}: {ours:.3} pt, PowerPoint {powerpoint:.3} pt"
+        );
+        checked += 1;
+    }
+    assert!(checked >= 25, "the observed cuts are measured ({checked})");
+    // Word: a weight's name peels to its family's substitution row, as before
+    let word = TableMeasurer::for_rules(&WORD);
+    let width = |measure: &TableMeasurer, family: &str| {
+        let faces = Faces {
+            latin: Some(family),
+            east_asian: None,
+            complex: None,
+        };
+        measure.width(text, size, false, faces)
+    };
+    assert_eq!(width(&word, "Calibri Light"), width(&word, "Calibri"));
+    assert_ne!(width(&measure, "Calibri Light"), width(&measure, "Calibri"));
+}

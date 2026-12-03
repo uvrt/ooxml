@@ -104,6 +104,9 @@ def _face(font) -> dict:
     get = lambda i: " ".join((name.getDebugName(i) or "").split())  # noqa: E731
     fs_type = font["OS/2"].fsType if "OS/2" in font else 0
     return {"family": get(16) or get(1), "subfamily": get(17) or get(2), "full": get(4), "version": get(5),
+            # the GDI family and style (name 1 and 2): what a deck names a weight's cut by
+            # ("Poppins Light", "Segoe UI Semibold"), Office's catalog's ``gn``
+            "gdi_family": get(1), "gdi_style": get(2),
             "latin": all(ord(c) in (font.getBestCmap() or {}) for c in "AZaz09 "),
             "licence": licence_kind(f"{get(0)} {get(13)} {get(14)}"), "copyright": get(0)[:120],
             "licence_text": get(13)[:120], "licence_url": get(14), "fs_type": fs_type,
@@ -131,7 +134,7 @@ def licences() -> None:
             rows.append({"folder": path.parent.name, "file": path.name, **face})
     _record("cloud-fonts.json",
             "Each file in Office's cloud-font cache (FontCache/4/CloudFonts) after cloud_fonts_probe.py download: "
-            "its family and subfamily (name 16/17, else 1/2), full name, version, whether it maps A-Z a-z 0-9 and "
+            "its family and subfamily (name 16/17, else 1/2), its GDI family and style (name 1/2), full name, version, whether it maps A-Z a-z 0-9 and "
             "space (latin), licence from name 0, 13 and 14, classified ofl, ubuntu, apache or other, and OS/2 fsType "
             "(restricted: bit 1, Restricted License embedding). Regenerate with "
             "crates/ooxml-oracle/powerpoint/probes/cloud_fonts_probe.py licences.", rows)
@@ -151,6 +154,8 @@ def installed() -> None:
     """Each installed face of a catalog family PowerPoint does not download: where it is,
     its names, licence and embedding flags, written to observations/installed-fonts.json."""
     families = {f["f"] for f in catalog()}
+    # a cut the catalog names by its GDI family alone ("Arial Narrow", a cut of Arial)
+    cuts = {sub["gn"] for f in catalog() for sub in f["sf"]}
     cloud = {d.name for d in (CACHE / "CloudFonts").iterdir()}
     rows = []
     for source, folder in INSTALLED.items():
@@ -159,11 +164,11 @@ def installed() -> None:
                 continue
             for font in _fonts(path):
                 face = _face(font)
-                if face["family"] in families and face["family"] not in cloud:
+                if (face["family"] in families or face["gdi_family"] in cuts) and face["family"] not in cloud:
                     rows.append({"source": source, "file": path.name, **face})
     _record("installed-fonts.json",
             "Each face installed on the oracle Mac (PowerPoint's DFonts, /System/Library/Fonts and Supplemental, "
-            "/Library/Fonts) whose family is in Office's font catalog and not in its cloud cache: the faces "
+            "/Library/Fonts) whose family, or GDI family, is in Office's font catalog and not in its cloud cache: the faces "
             "PowerPoint has without downloading. Fields as in cloud-fonts.json, with source (the folder) for folder. "
             "Regenerate with crates/ooxml-oracle/powerpoint/probes/cloud_fonts_probe.py installed.", rows)
 
