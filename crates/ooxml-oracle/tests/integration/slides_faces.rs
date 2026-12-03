@@ -24,3 +24,63 @@ fn every_embedded_face_decodes_and_measures_as_pptx2svg_did() {
         summary.differences.iter().take(5).collect::<Vec<_>>()
     );
 }
+
+/// A family a deck lists in `p:embeddedFontLst` without carrying its data (the BetterOffice
+/// decks exported from Google Slides list Inter so) is measured as PowerPoint draws it: as the
+/// missing face it is, in Calibri, and a cloud face in its own table, whether listed or not
+/// (`powerpoint/observations/embedded-list.json`, `probes/embedded_list_probe.py`).
+#[test]
+fn a_family_listed_without_its_data_measures_as_powerpoint_draws_it() {
+    use ooxml_text::{DrawingMeasure, Faces};
+    use std::sync::Arc;
+
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let observed: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string(root.join("powerpoint/observations/embedded-list.json")).unwrap(),
+    )
+    .unwrap();
+    let text = observed["text"].as_str().unwrap();
+    let size = observed["size_pt"].as_f64().unwrap();
+    let sample = std::fs::read(root.join("frozen/pptx2svg/decks/vrt/sample.pptx")).unwrap();
+    let plain = ooxml_opc::Package::open(Arc::from(sample), &ooxml_opc::Limits::default()).unwrap();
+    for (name, deck) in observed["decks"].as_object().unwrap() {
+        let boxes = deck["boxes"].as_object().unwrap();
+        let package = if name == "listed" {
+            let xml = String::from_utf8(plain.read("ppt/presentation.xml").unwrap().unwrap().to_vec()).unwrap();
+            let entries: String = boxes
+                .keys()
+                .map(|face| format!(r#"<p:embeddedFont><p:font typeface="{face}"/></p:embeddedFont>"#))
+                .collect();
+            let xml = xml.replacen(
+                "<p:defaultTextStyle>",
+                &format!("<p:embeddedFontLst>{entries}</p:embeddedFontLst><p:defaultTextStyle>"),
+                1,
+            );
+            plain.with_bytes("ppt/presentation.xml", Arc::from(xml.into_bytes()))
+        } else {
+            plain.clone()
+        };
+        let deck = ooxml_slides::Deck::read(package).unwrap();
+        assert_eq!(
+            deck.properties().embedded_fonts.len(),
+            0,
+            "{name}: an entry without a cut is not a face"
+        );
+        let measure = ooxml_slides_layout::faces::deck_measure(&deck);
+        for (face, seen) in boxes {
+            let powerpoint = seen["line_width_pt"].as_f64().unwrap();
+            let faces = Faces {
+                latin: Some(face),
+                east_asian: None,
+                complex: None,
+            };
+            // the measure answers CSS pixels
+            let ours = measure.width(text, size, false, faces) * 0.75;
+            // PowerPoint's line bounds round to its layout grid; the widths agree within 0.5 %
+            assert!(
+                (ours - powerpoint).abs() / powerpoint < 0.005,
+                "{name} {face}: {ours} pt, PowerPoint {powerpoint} pt"
+            );
+        }
+    }
+}
