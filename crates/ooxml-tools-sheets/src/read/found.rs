@@ -6,15 +6,16 @@
 //!
 //! Must not: page or shape a result.
 
-use super::page::ReadValue;
+use super::page::{ReadValue, Shown};
 use super::withheld::judged;
 use super::{describe, read_error};
 use crate::args::XlsxRead;
 use crate::call::{refusal, BookCall};
+use crate::markdown::cell_markdown;
 use ooxml_base::pyfmt::repr_str;
 use ooxml_sheets::address::{format_range, Address, Column, RangeAddress, Row, Selection, Span, TableAddress};
 use ooxml_sheets::book::SheetEntry;
-use ooxml_sheets::cells::{read_area, SharedGroups};
+use ooxml_sheets::cells::{read_area, SharedGroups, TypedCell, ValueType};
 use ooxml_sheets::source::{read_table, Region, SourceError, SourceErrorKind, TableCells};
 use ooxml_sheets::{Area, Cell};
 use ooxml_tools::{Refusal, ToolError, TryCall, WayOut};
@@ -277,9 +278,9 @@ impl<'c> Found<'c> {
         &self,
         call: &BookCall<'_>,
         page: Area,
-        formats: bool,
+        shown: Shown,
     ) -> Result<Vec<Vec<ReadValue>>, ToolError> {
-        self.read_area_in(call, page, page, formats)
+        self.read_area_in(call, page, page, shown)
     }
 
     /// [`Self::read_area`] in a pass over `window` (that holds `page`).
@@ -288,10 +289,10 @@ impl<'c> Found<'c> {
         call: &BookCall<'_>,
         page: Area,
         window: Area,
-        formats: bool,
+        shown: Shown,
     ) -> Result<Vec<Vec<ReadValue>>, ToolError> {
         let window: Vec<(String, Area)> = self.places(&[window]).into_iter().map(|(_, w, a)| (w, a)).collect();
-        let (rows, groups) = self.read_window(call, page, formats)?;
+        let (rows, groups) = self.read_window(call, page, shown)?;
         let mut rows: Vec<Vec<ReadValue>> = rows
             .into_iter()
             .map(|row| row.into_iter().map(|value| value.confined(&window)).collect())
@@ -305,7 +306,7 @@ impl<'c> Found<'c> {
     /// The cells of `page` as the workbook holds them.
     /// The cells of `page` as the workbook holds them, and the shared formula groups the pass
     /// over them passed.
-    fn read_window(&self, call: &BookCall<'_>, page: Area, formats: bool) -> Result<Window<'_>, ToolError> {
+    fn read_window(&self, call: &BookCall<'_>, page: Area, shown: Shown) -> Result<Window<'_>, ToolError> {
         match &self.source {
             Source::Sheet(sheet, _) => {
                 let mut read = read_area(call.book, sheet, page, call.settings)
@@ -318,11 +319,12 @@ impl<'c> Found<'c> {
                         row.iter()
                             .map(|cell| {
                                 let place = (own_sheet(&cell.address), cell.cell);
-                                ReadValue::of(cell, place, formats, None, call.settings)
+                                let markdown = markdown_of(call, cell, shown)?;
+                                Ok(ReadValue::of(cell, place, shown.formats, None, call.settings, markdown))
                             })
-                            .collect()
+                            .collect::<Result<Vec<_>, ToolError>>()
                     })
-                    .collect();
+                    .collect::<Result<_, _>>()?;
                 Ok((rows, Cow::Owned(groups)))
             }
             Source::Table(cells) => {
@@ -337,11 +339,11 @@ impl<'c> Found<'c> {
                         let position = as_usize(row - data.first.row) + 1;
                         (page.first.column..=page.last.column)
                             .map(|column| {
-                                table_value(cells, position, as_usize(column - data.first.column), formats, call)
+                                table_value(cells, position, as_usize(column - data.first.column), shown, call)
                             })
-                            .collect()
+                            .collect::<Result<Vec<_>, ToolError>>()
                     })
-                    .collect();
+                    .collect::<Result<_, _>>()?;
                 Ok((rows, groups))
             }
         }
@@ -352,7 +354,7 @@ impl<'c> Found<'c> {
         &self,
         call: &BookCall<'_>,
         positions: &[usize],
-        formats: bool,
+        shown: Shown,
     ) -> Result<Vec<Vec<ReadValue>>, ToolError> {
         // 0.1 read a key set's rows in one pass, from the first to the last.
         let (first, last) = (positions.iter().min(), positions.iter().max());
@@ -367,7 +369,7 @@ impl<'c> Found<'c> {
                         first: top.first,
                         last: bottom.last,
                     };
-                    out.extend(self.read_area_in(call, area, window, formats)?);
+                    out.extend(self.read_area_in(call, area, window, shown)?);
                 }
                 _ => out.push(Vec::new()),
             }
@@ -492,22 +494,35 @@ fn table_value(
     cells: &TableCells<'_>,
     position: usize,
     offset: usize,
-    formats: bool,
+    shown: Shown,
     call: &BookCall<'_>,
-) -> ReadValue {
+) -> Result<ReadValue, ToolError> {
     let place = cells
         .place(position, offset)
         .unwrap_or_else(|| (String::new(), Cell { row: 1, column: 1 }));
-    match cells.cell(position, offset) {
+    Ok(match cells.cell(position, offset) {
         Some(cell) => ReadValue::of(
             cell,
             (place.0, cell.cell),
-            formats,
+            shown.formats,
             cells.cleaned(position, offset),
             call.settings,
+            markdown_of(call, cell, shown)?,
         ),
         None => ReadValue::blank(place),
+    })
+}
+
+/// A text cell's Markdown (0.1's `Value.markdown`), when `shown` asks for it.
+fn markdown_of(call: &BookCall<'_>, cell: &TypedCell, shown: Shown) -> Result<Option<String>, ToolError> {
+    if !shown.markdown || cell.t != ValueType::Text {
+        return Ok(None);
     }
+    let runs = call
+        .book
+        .text_runs(cell)
+        .map_err(|e| read_error(call, SourceError::from(e)))?;
+    Ok(Some(cell_markdown(&runs)))
 }
 
 /// `address` without its column where `columns` are asked for (the column then first among

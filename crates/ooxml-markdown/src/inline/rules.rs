@@ -7,6 +7,7 @@
 use super::{Delimiter, State};
 use crate::chars::{is_punctuation, is_str_space, is_white_space};
 use crate::token::Kind;
+use crate::Dialect;
 
 /// markdown-it's default terminators: where the `text` rule stops.
 fn is_terminator(ch: char) -> bool {
@@ -55,8 +56,9 @@ pub(super) fn text(state: &mut State<'_, '_>, silent: bool) -> bool {
     true
 }
 
-/// A backslash: before a newline a hard break, before ASCII punctuation that character,
-/// before anything else itself and that character.
+/// A backslash: before a newline a hard break (in [`Dialect::Runs`], which reads one line as
+/// ooxml-edit does, text like any other), before ASCII punctuation that character, before
+/// anything else itself and that character.
 pub(super) fn escape(state: &mut State<'_, '_>, silent: bool) -> bool {
     let mut pos = state.pos;
     if state.at(pos) != Some('\\') {
@@ -67,7 +69,7 @@ pub(super) fn escape(state: &mut State<'_, '_>, silent: bool) -> bool {
         return false;
     }
     let Some(next) = state.at(pos) else { return false };
-    if next == '\n' {
+    if next == '\n' && state.dialect != Dialect::Runs {
         if !silent {
             state.push(Kind::Hardbreak, "br", 0);
         }

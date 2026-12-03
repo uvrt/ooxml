@@ -25,8 +25,11 @@ use crate::address::{MAX_COLUMN, MAX_ROW};
 use crate::book::{decode_xstring, format_language, on, Cache, FormatKind, NumberFormat, SheetEntry, Styles};
 use crate::items::{is_main, local};
 use crate::redact::Redaction;
-use crate::store::{CellRef, FormulaKind, FormulaRef, Item, Kind, RowView};
+use crate::store::{
+    CellRef, FormulaKind, FormulaRef, InlineRun, Item, Kind, RowView, RUN_BOLD, RUN_ITALIC, RUN_STRIKE,
+};
 use crate::{Area, Cell, SheetsError, Workbook};
+use ooxml_markdown::runs::{merge, Run};
 use ooxml_xml::view::{py_float, py_int, py_space};
 use ooxml_xml::Element;
 use std::collections::HashMap;
@@ -197,6 +200,18 @@ pub struct TypedCell {
     pub format: Option<Arc<str>>,
     /// Its formula, for a formula cell.
     pub formula: Option<Formula>,
+    /// Where a text's runs are, beside its text: its shared string, or an inline string's
+    /// rich runs ([`Workbook::text_runs`] gives them).
+    pub rich: Option<TextRuns>,
+}
+
+/// Where a text cell's formatted runs are.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TextRuns {
+    /// The shared string of this index.
+    Shared(usize),
+    /// An inline string's rich runs, their escapes decoded, not redacted.
+    Inline(Arc<[Run]>),
 }
 
 /// What a pass found of the sheet.
@@ -492,6 +507,7 @@ impl AreaCells {
                             serial: None,
                             format: None,
                             formula: None,
+                            rich: None,
                         }),
                     })
                     .collect()
@@ -796,6 +812,7 @@ impl Pass<'_> {
             serial: None,
             format: None,
             formula: None,
+            rich: None,
         };
         let v_text = node.v();
         if let Some(f) = node.formula() {
@@ -808,6 +825,7 @@ impl Pass<'_> {
             Kind::Inline => {
                 if let Some(item) = node.is() {
                     self.text(&mut cell, decode_xstring(item));
+                    cell.rich = node.is_runs().map(inline_runs);
                 } else if let Some(v) = v_text {
                     self.text(&mut cell, decode_xstring(v));
                 }
@@ -859,6 +877,7 @@ impl Pass<'_> {
             cell.issue = self.looks(text);
         }
         (cell.v, cell.t) = (CellData::Text(text.to_owned()), ValueType::Text);
+        cell.rich = index.map(TextRuns::Shared);
     }
 
     fn text(&self, cell: &mut TypedCell, text: String) {
@@ -1059,4 +1078,17 @@ fn iso_kind(text: &str) -> Option<ValueType> {
     }
     let end = time(0)?;
     zone_ok(end).then_some(ValueType::Time)
+}
+
+/// An inline string's rich runs as xlsx-agent 0.1 reads them (`item_runs`): each run's text
+/// decoded, neighbours alike joined.
+fn inline_runs(runs: &[InlineRun]) -> TextRuns {
+    let runs = merge(runs.iter().map(|(text, marks)| Run {
+        text: decode_xstring(text),
+        bold: marks & RUN_BOLD != 0,
+        italic: marks & RUN_ITALIC != 0,
+        strike: marks & RUN_STRIKE != 0,
+        code: false,
+    }));
+    TextRuns::Inline(runs.into())
 }

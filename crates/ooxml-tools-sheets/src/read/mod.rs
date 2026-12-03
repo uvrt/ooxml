@@ -47,7 +47,7 @@ use ooxml_sheets::clean::{unmatched_warning, UNMATCHED};
 use ooxml_sheets::source::read_table;
 use ooxml_sheets::{Area, Cell};
 use ooxml_tools::{Done, Refusal, ToolError, TryCall, WayOut};
-use page::{counted, cut_room, fill, text_cut, Giving, MARGIN};
+use page::{counted, cut_room, fill, text_cut, Giving, Shown, MARGIN};
 use serde_json::{Map, Value};
 use size::{cursor as cursor_of, parse_cursor, size, BadCursor};
 
@@ -74,9 +74,6 @@ pub(crate) fn xlsx_read(args: &XlsxRead, call: &BookCall<'_>, _: &dyn Cancel) ->
             "sources works on a dataset (d:) only, where each value lists the cells it came from; a t: or cell read gives each cell its own address (a), its source: read it without sources",
             "sources",
         ));
-    }
-    if args.markdown == Some(true) {
-        return Err(refusal("xlsx_read with markdown"));
     }
     let address = parse_address(&args.target).map_err(address_error)?;
     let cells_only = args.cells_only == Some(true);
@@ -366,7 +363,10 @@ impl Page {
         first: usize,
         limit: usize,
     ) -> Result<Page, ToolError> {
-        let formats = args.formats == Some(true);
+        let shown = Shown {
+            formats: args.formats == Some(true),
+            markdown: args.markdown == Some(true),
+        };
         let (total, _) = found.extent();
         let mut page = match (&found.rows, found.area) {
             (Some(positions), _) => {
@@ -374,7 +374,7 @@ impl Page {
                 let chosen = positions.get(first..end).unwrap_or_default();
                 Page {
                     areas: chosen.iter().filter_map(|p| found.row_area(*p)).collect(),
-                    rows: found.read_positions(call, chosen, formats)?,
+                    rows: found.read_positions(call, chosen, shown)?,
                     next: (end < total).then_some(chosen.len()),
                     single: false,
                 }
@@ -394,7 +394,7 @@ impl Page {
                 };
                 Page {
                     areas: vec![read],
-                    rows: found.read_area(call, read, formats)?,
+                    rows: found.read_area(call, read, shown)?,
                     next: (bottom < area.last.row).then(|| as_usize(bottom - top + 1)),
                     single: area.first == area.last,
                 }

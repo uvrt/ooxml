@@ -10,6 +10,8 @@
 //!   footnote plugin, reference definitions and footnotes collected in an [`env::Env`];
 //! - link destinations normalised and validated as markdown-it does it (`mdurl`,
 //!   punycode);
+//! - [`runs`]: ooxml-edit's small Markdown subset, runs of text with their marks line by
+//!   line, read (markdown-it's rules, [`Dialect::Runs`]) and written back;
 //! - [`styled`]: one paragraph's text with inline emphasis and named character-style
 //!   spans, as docx-agent's `markdown/styled.py` reads `word_set_text`'s text.
 //!
@@ -27,6 +29,7 @@ mod link;
 mod punycode;
 #[rustfmt::skip]
 mod punct;
+pub mod runs;
 pub mod styled;
 mod token;
 mod url;

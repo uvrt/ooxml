@@ -16,6 +16,7 @@ ooxml-zip.workspace = true
 ooxml-numfmt.workspace = true
 unicode-normalization.workspace = true
 regex.workspace = true
+ooxml-markdown.workspace = true
 regex-syntax.workspace = true
 
 [lints]

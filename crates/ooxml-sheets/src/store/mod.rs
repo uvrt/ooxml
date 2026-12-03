@@ -22,7 +22,9 @@
 mod block;
 mod index;
 
-pub(crate) use block::{CellRef, EditRef, FormulaKind, FormulaRef, Kind, RowBlock};
+pub(crate) use block::{
+    CellRef, EditRef, FormulaKind, FormulaRef, InlineRun, Kind, RowBlock, RUN_BOLD, RUN_ITALIC, RUN_STRIKE,
+};
 pub(crate) use index::RowEntry;
 
 use crate::{Cell, SheetsError};

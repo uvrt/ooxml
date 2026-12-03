@@ -19,6 +19,15 @@ pub(crate) const MARGIN: usize = 400;
 /// The most addresses `cut.text` lists, and a count's `first`.
 pub(crate) const FIRST: usize = 3;
 
+/// What a read shows of each cell besides its value.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Shown {
+    /// Its number format's code.
+    pub(crate) formats: bool,
+    /// A text as Markdown.
+    pub(crate) markdown: bool,
+}
+
 /// One cell as a read gives it.
 #[derive(Debug, Clone)]
 pub(crate) struct ReadValue {
@@ -65,13 +74,15 @@ impl ReadValue {
     }
 
     /// `cell` as 0.1 gives it, its number format's code with `formats`, cleaned as `cleaned`
-    /// says (a changed text flagged again as the reader flags text, with `settings`).
+    /// says (a changed text flagged again as the reader flags text, with `settings`); a text
+    /// no rule changed given as its `markdown`, when given (0.1's `_as_markdown`).
     pub(crate) fn of(
         cell: &TypedCell,
         place: (String, Cell),
         formats: bool,
         cleaned: Option<CleanedValue<'_>>,
         settings: &ReadSettings,
+        markdown: Option<String>,
     ) -> ReadValue {
         let mut json = Map::new();
         let formula = cell.formula.as_ref();
@@ -80,6 +91,9 @@ impl ReadValue {
         if let Some(rule) = cleaned {
             (changed, unmatched) = (rule.changed, rule.unmatched && rule.value.is_none());
             (v, t, issue) = cleaned_value(cell, &rule, (v, t, issue), settings);
+        }
+        if let Some(markdown) = markdown.filter(|_| t == ValueType::Text.as_str() && !changed) {
+            v = Value::from(markdown);
         }
         json.insert("a".into(), Value::from(cell.address.as_str()));
         json.insert("v".into(), v);
