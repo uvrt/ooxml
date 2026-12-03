@@ -7,4 +7,5 @@
 
 mod common;
 mod deck;
+mod links;
 mod writers;

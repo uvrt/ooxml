@@ -34,13 +34,14 @@ use ooxml_xml::owned::Owned;
 use ooxml_xml::view::{attr, child, local};
 use ooxml_xml::{Attribute, Element, Node, QName};
 use serde_json::{Map, Value};
-use spec::{colour_refusal, write_spec, Spec};
+use spec::{write_spec, Spec};
 use std::sync::Arc;
 
 pub(crate) mod cells;
 pub(crate) mod facts;
 pub mod format_text;
 pub(crate) mod holder;
+mod links;
 pub mod replace_text;
 mod spec;
 
@@ -123,10 +124,6 @@ fn item(call: &DeckCall<'_>, given: &SetTextItem, field: &str, warnings: &mut Ve
     let (head, steps) = target
         .split_once('/')
         .map_or((target.as_str(), None), |(h, s)| (h, Some(s)));
-    let runs = || paragraphs.iter().flatten().flat_map(|p| p.runs.iter());
-    if runs().any(|r| r.hyperlink.is_some()) {
-        return Err(waiting("with a hyperlink"));
-    }
     // a colour that is not one is refused once the target is found, as 0.1 writes it
     let spec = Spec::of(paragraphs.as_deref(), given.frame.as_ref());
     let text = if paragraphs.is_some() {
@@ -140,7 +137,7 @@ fn item(call: &DeckCall<'_>, given: &SetTextItem, field: &str, warnings: &mut Ve
         .collect();
     if steps == Some("notes") && head.chars().all(|c| c.is_ascii_digit()) && !head.is_empty() {
         let slide = notes_slide(call.deck, head, &target, field)?;
-        let spec = spec.map_err(colour_refusal)?;
+        let spec = spec?;
         return Ok(Item {
             field: field.to_owned(),
             shape: head.to_owned(),
@@ -171,7 +168,7 @@ fn item(call: &DeckCall<'_>, given: &SetTextItem, field: &str, warnings: &mut Ve
         )
         .at(format!("{field}.target")));
     }
-    let spec = spec.map_err(colour_refusal)?;
+    let spec = spec?;
     if let (Some((row, column)), Some(_)) = (cell, spec.frame.wrap) {
         // 0.1's `TextFrame.wrap` refuses it on a cell, without a field
         return Err(ToolError::refusal(
