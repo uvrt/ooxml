@@ -228,6 +228,11 @@ pub fn clear_body_sizes(body: &mut Owned) {
             clear_paragraph_sizes(paragraph);
         }
     }
+    clear_list_style_sizes(body);
+}
+
+/// The sizes `body`'s own list style's levels set taken out.
+pub fn clear_list_style_sizes(body: &mut Owned) {
     if let Some(styles) = body.child("lstStyle") {
         clear_default_sizes(styles);
     }
@@ -335,6 +340,21 @@ pub fn format_paragraph(paragraph: &mut Owned, format: &ParagraphFormat) {
             properties.set_attr("indent", &(-amount).to_string());
         }
     }
+}
+
+/// `shape`'s (`p:sp`'s) text body; made where it has none and `create` holds, with the
+/// `a:bodyPr` and `a:lstStyle` a body starts with (0.1's `Shape._text_body(True)`).
+pub fn shape_body(shape: &mut Owned, create: bool) -> Option<&mut Owned> {
+    if !create {
+        return shape.child("txBody");
+    }
+    let like = shape.name().clone();
+    let body = shape.child_or_insert("txBody", Some(schema::SHAPE), || {
+        Owned::like(&like, "txBody")
+            .with(Owned::named(Some("a"), "bodyPr", Some(crate::text_edit::A)))
+            .with(Owned::named(Some("a"), "lstStyle", Some(crate::text_edit::A)))
+    });
+    Some(body)
 }
 
 /// `body`'s `a:bodyPr`, made where it has none.
