@@ -1,5 +1,7 @@
-//! Owns: the measured tables PowerPoint's text is measured with (`data/office-faces.tsv`,
-//! ooxml-common's `text.metrics.METRICS` and its OpenType kern classes) -- each face's
+//! Owns: the measured tables PowerPoint's text is measured with -- the face packs
+//! `data/faces-common.bin` (ooxml-common's `text.metrics.METRICS` and its OpenType kern classes)
+//! and `data/faces-office.bin` (the faces PowerPoint has, measured from their files), each face
+//! decoded when first asked for -- each face's
 //! units per em, ascender, descender and line gap, advance widths upright and bold, and kern
 //! class matrix -- and which table a family is measured with ([`office_metrics_for`],
 //! ooxml-common's `fontmap.metrics_for`).
@@ -199,15 +201,39 @@ impl OfficeFace {
     }
 }
 
-fn faces() -> &'static HashMap<String, OfficeFace> {
-    static FACES: OnceLock<HashMap<String, OfficeFace>> = OnceLock::new();
-    FACES.get_or_init(|| {
-        let mut faces = parse(include_str!("../data/office-faces.tsv"));
-        // the open faces Office downloads from its cloud catalog, measured by
-        // extract_font_metrics.py from the files it downloads (missing-face-calibri-2026-12-02)
-        faces.extend(parse(include_str!("../data/cloud-faces.tsv")));
-        faces
+/// A packed face: its deflated rows, and the table they give once decoded.
+struct Packed {
+    blob: &'static [u8],
+    face: OnceLock<Option<OfficeFace>>,
+}
+
+/// Every packed face by name: the common tables, then the faces PowerPoint has (the latter
+/// never name one of the former; the generator keeps them apart).
+fn packed() -> &'static HashMap<String, Packed> {
+    static PACKED: OnceLock<HashMap<String, Packed>> = OnceLock::new();
+    PACKED.get_or_init(|| {
+        [
+            include_bytes!("../data/faces-common.bin").as_slice(),
+            include_bytes!("../data/faces-office.bin"),
+        ]
+        .into_iter()
+        .flat_map(crate::pack::index)
+        .map(|(name, blob)| {
+            (
+                name,
+                Packed {
+                    blob,
+                    face: OnceLock::new(),
+                },
+            )
+        })
+        .collect()
     })
+}
+
+/// The names of every measured table.
+pub(crate) fn face_names() -> impl Iterator<Item = &'static str> {
+    packed().keys().map(String::as_str)
 }
 
 fn parse(text: &str) -> HashMap<String, OfficeFace> {
@@ -310,7 +336,11 @@ fn read_kern(face: &mut OfficeFace, kind: &str, fields: &[&str]) {
 
 /// A measured table by its name.
 pub fn office_face(name: &str) -> Option<&'static OfficeFace> {
-    faces().get(name)
+    let packed = packed().get(name)?;
+    packed
+        .face
+        .get_or_init(|| crate::pack::rows(packed.blob).and_then(|rows| parse(&rows).remove(name)))
+        .as_ref()
 }
 
 /// The measured table of the very face `family` names, by its key and then with weight
@@ -318,9 +348,9 @@ pub fn office_face(name: &str) -> Option<&'static OfficeFace> {
 /// [`office_metrics_for`] this reaches the tables no substitution row points at: the open
 /// faces Office downloads from its cloud catalog (decision missing-face-calibri-2026-12-02).
 pub fn office_own_face(family: &str) -> Option<&'static OfficeFace> {
-    static BY_KEY: OnceLock<HashMap<String, &'static OfficeFace>> = OnceLock::new();
-    let by_key = BY_KEY.get_or_init(|| faces().iter().map(|(name, face)| (family_key(name), face)).collect());
-    peeled(family, |key| by_key.get(key).copied())
+    static BY_KEY: OnceLock<HashMap<String, &'static str>> = OnceLock::new();
+    let by_key = BY_KEY.get_or_init(|| face_names().map(|name| (family_key(name), name)).collect());
+    peeled(family, |key| by_key.get(key).and_then(|name| office_face(name)))
 }
 
 /// The table a family is measured with (its substitution row's), or `None` when nothing
@@ -379,6 +409,21 @@ mod tests {
         assert!(carlito.kerns());
         assert_eq!(office_metrics_for("Calibri").unwrap().name, "Carlito");
         assert!(office_metrics_for("No Such Face").is_none());
+    }
+
+    #[test]
+    fn every_packed_face_decodes_to_its_own_table() {
+        // both packs are read, and a face is decoded from its own blob only
+        let names: Vec<_> = face_names().collect();
+        assert!(names.contains(&"Carlito") && names.contains(&"Tahoma") && names.contains(&"DM Sans"));
+        for name in names {
+            let face = office_face(name);
+            assert!(face.is_some(), "{name} does not decode");
+            let face = face.unwrap();
+            assert_eq!(face.name, name);
+            assert!(face.units_per_em > 0, "{name}");
+        }
+        assert_eq!(office_own_face("Tahoma Bold").map(|f| f.name.as_str()), Some("Tahoma"));
     }
 
     #[test]

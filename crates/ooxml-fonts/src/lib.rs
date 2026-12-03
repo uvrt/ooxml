@@ -35,6 +35,7 @@ pub mod mtx;
 pub mod names;
 pub mod office;
 pub mod outlines;
+mod pack;
 pub mod plan;
 pub mod recorded;
 pub mod scan;
