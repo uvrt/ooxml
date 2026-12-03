@@ -293,6 +293,8 @@ impl FormatDoc for SlidesDoc {
             language: run.locale.map_or("en-US", |l| l.language.as_ref()),
             limits: &run.context.limits,
             date: run.date,
+            batch: run.txn.is_some(),
+            written: &run.context.values.written,
         };
         let mut effects = OpEffects::default();
         let mut env = CallEnv {

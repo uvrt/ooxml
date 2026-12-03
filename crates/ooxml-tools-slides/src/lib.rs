@@ -11,8 +11,8 @@
 //!
 //! Also owns a deck edit as a handler makes one ([`edit`]: what it writes on the version it
 //! runs on, the shapes it stamps on their first mutation and the ids it draws), which the
-//! session's format commits; and the checks every changing deck call's reply carries
-//! ([`checks`]).
+//! session's format commits; the editing tools ported ([`text`]: `ppt_set_text`); and the
+//! checks every changing deck call's reply carries ([`checks`]).
 //!
 //! Must not: lay out or draw, or change a deck but through the editor a call is handed (the
 //! session's): a refused call changes nothing.
@@ -27,6 +27,7 @@ mod minimum;
 pub mod problems;
 pub mod read;
 mod register;
+pub mod text;
 
 pub use call::{clock_at, not_supported, DeckCall, Slides, SERVED};
 pub use edit::{DeckEdit, DeckEditor, Edited, Working};

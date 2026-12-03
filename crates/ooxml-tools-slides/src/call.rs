@@ -11,13 +11,14 @@ use crate::edit::DeckEditor;
 use ooxml_slides::Deck;
 use ooxml_slides_layout::fields::Clock;
 use ooxml_tools::problems::Problem;
+use ooxml_tools::written::Written;
 use ooxml_tools::{FormatTypes, ToolError, WayOut};
 use serde_json::{Map, Value};
 use std::fmt;
 
 /// The tools a deck is served by today, besides the session's history (`undo`): what a
 /// not-supported refusal names as the way out.
-pub const SERVED: [&str; 8] = [
+pub const SERVED: [&str; 9] = [
     "open_document",
     "close_document",
     "read_blob",
@@ -26,6 +27,7 @@ pub const SERVED: [&str; 8] = [
     "describe",
     "ppt_read_slides",
     "ppt_design_facts",
+    "ppt_set_text",
 ];
 
 /// The deck format's types: a tool reads, and edits through, one [`DeckCall`].
@@ -61,6 +63,10 @@ pub struct DeckCall<'a> {
     /// What its edits run through: the deck's store, or the host's batch's transaction
     /// (`None`: a reading call's, or a call made outside a session).
     pub editor: Option<&'a dyn DeckEditor>,
+    /// Whether it runs as an op of a host's batch (whose checks say what each op would).
+    pub batch: bool,
+    /// The values the host wrote into its arguments for references (`{{d:...}}`).
+    pub written: &'a [Written],
 }
 
 impl fmt::Debug for DeckCall<'_> {
@@ -70,6 +76,7 @@ impl fmt::Debug for DeckCall<'_> {
             .field("tool", &self.tool)
             .field("date", &self.date)
             .field("editing", &self.editor.is_some())
+            .field("batch", &self.batch)
             .finish_non_exhaustive()
     }
 }

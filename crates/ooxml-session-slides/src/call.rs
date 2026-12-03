@@ -28,6 +28,10 @@ pub struct SlidesCall<'a> {
     pub limits: &'a ooxml_tools::Limits,
     /// The call's date: the host's, else the session's clock.
     pub date: &'a str,
+    /// Whether it runs as an op of a host's batch.
+    pub batch: bool,
+    /// The values the host wrote into its arguments for references.
+    pub written: &'a [ooxml_tools::written::Written],
 }
 
 impl FormatCall for SlidesCall<'_> {
@@ -48,6 +52,8 @@ impl FormatCall for SlidesCall<'_> {
             limits: self.limits,
             date: self.date,
             editor: Some(self.editor),
+            batch: self.batch,
+            written: self.written,
         };
         match run {
             Run::Read(read) => match read(&call, self.cancel) {

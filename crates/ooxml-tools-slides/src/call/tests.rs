@@ -19,6 +19,8 @@ fn refuses_naming_the_tool_and_action_with_the_tools_served() {
         limits: &ooxml_tools::Limits::default(),
         date: "2026-01-05T09:00:00Z",
         editor: None,
+        batch: false,
+        written: &[],
     };
     let json = not_supported(&call).to_json();
     assert_eq!(json["code"], "refused");

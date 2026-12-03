@@ -107,6 +107,21 @@ impl Working {
         &self.deck
     }
 
+    /// The deck as the edit has left it so far: its parts as written (what an edit
+    /// measures its result on).
+    ///
+    /// # Errors
+    /// An internal error where the package or the deck cannot take a written part.
+    pub fn deck_now(&self) -> Result<Deck, ToolError> {
+        let mut package = self.deck.package().clone();
+        for (part, tree) in &self.written {
+            package = package
+                .with_tree(part, tree.clone())
+                .map_err(|e| ToolError::internal(e.to_string(), WHERE))?;
+        }
+        Deck::read_with(package, Arc::clone(self.deck.models())).map_err(|e| ToolError::internal(e.to_string(), WHERE))
+    }
+
     /// `part`'s tree as the edit has left it so far (read: the commit depends on it).
     ///
     /// # Errors
