@@ -16,8 +16,8 @@ use ooxml_opc::Package;
 use ooxml_session::assets::AssetSearch;
 use ooxml_session::problems::Problem;
 use ooxml_session::{
-    AnyVersion, DocKind, Finished, Format, FormatDoc, FormatRun, LockSpent, NewDocument, OpenEnv, Registry,
-    SessionError, StoreClock, Stored, StoredDoc,
+    AnyVersion, CallContext, DocKind, Finished, Format, FormatDoc, FormatRun, LockSpent, NewDocument, OpenEnv,
+    Registry, SessionError, StoreClock, Stored, StoredDoc,
 };
 use ooxml_slides::touched::{Entry, SheetKind};
 use ooxml_slides::{is_deck, Deck, PartModels, EMU_PER_POINT};
@@ -90,7 +90,6 @@ impl Format for SlidesFormat {
             stored: Stored::new(Store::new(DeckDoc::opened(package.clone()), env.store, clock)),
             models,
             baseline,
-            clock: Arc::clone(&env.context.clock),
             opened: package,
         }))
     }
@@ -124,8 +123,6 @@ pub struct SlidesDoc {
     models: Arc<PartModels>,
     /// The problems it opened with (`ooxml_slides::validate`, 0.1's `validate.check()`).
     baseline: Vec<Problem>,
-    /// The session's clock: the moment the checks lay a slide's date fields out at.
-    clock: Arc<dyn ooxml_base::context::Clock>,
     /// The package as it was opened: what a save brings `app.xml` up to date from
     /// (`ooxml_slides::app`).
     opened: Package,
@@ -180,9 +177,10 @@ impl SlidesDoc {
     }
 
     /// The checks of `deck` after a call that touched `touched` (one home for every deck
-    /// tool: `ooxml_tools_slides::checks`), date fields laid out at the session's clock.
-    fn checks_of(&self, deck: &Deck, touched: &[String]) -> Map<String, Value> {
-        let clock = clock_at(&ooxml_session::revision_date(self.clock.now()));
+    /// tool: `ooxml_tools_slides::checks`), date fields laid out at the call's date (one for
+    /// the whole call, #528; the epoch where the context names none, as a call's).
+    fn checks_of(&self, deck: &Deck, touched: &[String], context: &CallContext) -> Map<String, Value> {
+        let clock = clock_at(context.date.as_deref().unwrap_or_default());
         ooxml_tools_slides::checks::deck_checks(deck, touched, clock, &self.validation_of(deck))
     }
 }
@@ -345,8 +343,9 @@ impl FormatDoc for SlidesDoc {
         at: &AnyVersion,
         _made: Option<&(dyn Any + Send + Sync)>,
         touched: &[String],
+        context: &CallContext,
     ) -> Option<Map<String, Value>> {
-        Some(self.checks_of(&self.deck(at).ok()?, touched))
+        Some(self.checks_of(&self.deck(at).ok()?, touched, context))
     }
 
     /// A batch's checks: what its ops touched read from what it changed (each slide, layout
@@ -355,7 +354,7 @@ impl FormatDoc for SlidesDoc {
         &self,
         before: Option<&AnyVersion>,
         after: &AnyVersion,
-        _context: &ooxml_session::CallContext,
+        context: &CallContext,
         _cancel: &ooxml_session::CallCancel<'_>,
     ) -> Option<Map<String, Value>> {
         let now = self.deck(after).ok()?;
@@ -369,7 +368,7 @@ impl FormatDoc for SlidesDoc {
                 _ => None,
             })
             .collect();
-        Some(self.checks_of(&now, &touched))
+        Some(self.checks_of(&now, &touched, context))
     }
 
     /// What a call touched in the deck's own addresses (0.1's `touched.py`).

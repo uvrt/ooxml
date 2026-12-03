@@ -419,15 +419,17 @@ pub trait FormatDoc: Send + Sync + 'static {
     /// pages it reflowed, the facts of what it touched) of the version `at` it left, `made`
     /// what the format said of the call ([`Finished::format`]) and `touched` the ids its
     /// reply says it changed or created (what a deck checks, 0.1's `call.touch`: a call that
-    /// changed nothing still names them); `None` where the format checks nothing (by
-    /// default).
+    /// changed nothing still names them), `context` the call's (its date: the moment a
+    /// check lays a date field out at, one for the whole call); `None` where the format
+    /// checks nothing (by default).
     fn checks(
         &self,
         at: &AnyVersion,
         made: Option<&(dyn Any + Send + Sync)>,
         touched: &[String],
+        context: &CallContext,
     ) -> Option<Map<String, Value>> {
-        let _ = (at, made, touched);
+        let _ = (at, made, touched, context);
         None
     }
 
@@ -443,8 +445,8 @@ pub trait FormatDoc: Send + Sync + 'static {
         context: &CallContext,
         cancel: &CallCancel<'_>,
     ) -> Option<Map<String, Value>> {
-        let _ = (before, context, cancel);
-        self.checks(after, None, &[])
+        let _ = (before, cancel);
+        self.checks(after, None, &[], context)
     }
 
     /// What a call that went from `before` to `after` touched, one entry per thing in the
