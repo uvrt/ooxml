@@ -1,9 +1,8 @@
-//! What the test modules share: a session of decks (and a host over one) with no fonts, stored parts, budget limit
+//! What the test modules share: a session of decks with no fonts, stored parts, budget limit
 //! or cancelling; a deck; a call's reply as JSON; the smallest arguments a tool's schema takes.
 
 use ooxml_base::context::{FaceData, FaceRequest, Timestamp};
 use ooxml_base::{BaseError, CacheBudget, Cancel, Clock, Context, FontSource, Limits, Locale, PartStore};
-use ooxml_host::{CallAs, Host, HostSession, HostSettings, HostTools};
 use ooxml_session::{CallContext, Format, Session, SessionConfig};
 use ooxml_session_slides::SlidesFormat;
 use serde_json::{json, Value};
@@ -54,8 +53,8 @@ impl Cancel for Never {
     }
 }
 
-fn context() -> Context {
-    Context {
+pub fn session() -> Session {
+    let context = Context {
         fonts: Arc::new(NoFonts),
         parts: Arc::new(NoParts),
         clock: Arc::new(Still),
@@ -63,26 +62,9 @@ fn context() -> Context {
         cancel: Arc::new(Never),
         limits: Limits::default(),
         locale: Locale::default(),
-    }
-}
-
-fn formats() -> Vec<Arc<dyn Format>> {
-    vec![Arc::new(SlidesFormat::default())]
-}
-
-pub fn session() -> Session {
-    Session::new(SessionConfig::default(), context(), formats())
-}
-
-/// A host of decks over a session with [`session`]'s ports (`read_batch` is the host's).
-pub fn host_session() -> HostSession {
-    let host = Arc::new(Host::new(formats(), HostSettings::default(), Arc::new(HostTools)));
-    host.session(SessionConfig::default(), context())
-}
-
-/// `name` called through the host with `arguments`, its reply as JSON.
-pub fn host_call(session: &HostSession, name: &str, arguments: Value) -> Value {
-    Value::Object(session.call(name, arguments, &CallAs::default()).unwrap().to_json())
+    };
+    let formats: Vec<Arc<dyn Format>> = vec![Arc::new(SlidesFormat::default())];
+    Session::new(SessionConfig::default(), context, formats)
 }
 
 /// `name` called with `arguments` in `context`, its reply as JSON.

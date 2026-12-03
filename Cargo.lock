@@ -583,6 +583,7 @@ dependencies = [
  "ooxml-scene",
  "ooxml-schema",
  "ooxml-session",
+ "ooxml-session-slides",
  "ooxml-session-word",
  "ooxml-sheets",
  "ooxml-slides",
@@ -718,7 +719,6 @@ version = "0.1.0"
 dependencies = [
  "ooxml-base",
  "ooxml-derive",
- "ooxml-host",
  "ooxml-opc",
  "ooxml-session",
  "ooxml-slides",
@@ -737,7 +737,6 @@ dependencies = [
  "ooxml-base",
  "ooxml-derive",
  "ooxml-fonts",
- "ooxml-host",
  "ooxml-numfmt",
  "ooxml-opc",
  "ooxml-session",

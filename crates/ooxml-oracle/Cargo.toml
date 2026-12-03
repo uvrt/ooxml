@@ -42,5 +42,8 @@ tiny-skia.workspace = true
 serde_json = { workspace = true, features = ["float_roundtrip"] }
 flate2.workspace = true
 
+[dev-dependencies]
+ooxml-session-slides.workspace = true
+
 [lints]
 workspace = true

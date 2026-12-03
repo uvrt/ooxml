@@ -6,7 +6,6 @@
 use crate::common::{Never, NoFonts, NoParts, Unlimited};
 use ooxml_base::context::Timestamp;
 use ooxml_base::{BaseError, Cancel, Clock, Context, Limits, Locale};
-use ooxml_host::{CallAs, Host, HostSession, HostSettings, HostTools};
 use ooxml_session::{CallContext, Caller, CancelToken, DocKind, Session, SessionConfig, SessionError};
 use ooxml_session_word::WordHost;
 use ooxml_zip::{Method, NewEntry, Writer};
@@ -114,72 +113,15 @@ fn read_batch_is_defined_as_today() {
     assert_eq!(format!("{export}\n"), golden);
 }
 
-/// A host of Word's format over a session with [`session_context`]'s ports: `read_batch` is
-/// the host's (its one implementation).
-fn host_session() -> HostSession {
-    let host = Arc::new(Host::new(
-        ooxml_session_word::formats(None),
-        HostSettings::default(),
-        Arc::new(HostTools),
-    ));
-    host.session(SessionConfig::default(), session_context())
-}
-
-fn host_call(session: &HostSession, name: &str, arguments: Value) -> Value {
-    Value::Object(session.call(name, arguments, &CallAs::default()).unwrap().to_json())
-}
-
+/// `read_batch` is the host's (its one implementation, tested in ooxml-oracle's
+/// `host_read_batch`): a session alone answers it as internal.
 #[test]
-fn read_batch_answers_each_op_as_alone() {
-    let s = host_session();
+fn a_session_alone_runs_no_read_batch() {
+    let s = session();
     s.open(Arc::from(docx()), DocKind::Docx, "a.docx").unwrap();
-    let alone = host_call(&s, "describe", json!({"doc": "d1"}));
-    let reply = host_call(
-        &s,
-        "read_batch",
-        json!({"ops": [
-            {"tool": "describe", "arguments": {"doc": "d1"}},
-            {"tool": "word_read", "arguments": {"doc": "d1", "range": "p:0000FFFF"}},
-            {"tool": "read_batch", "arguments": {"ops": []}},
-            {"tool": "undo", "arguments": {"doc": "d1"}},
-            {"tool": "set_properties", "arguments": {"doc": "d1", "title": "T"}}
-        ]}),
-    );
-    assert_eq!(reply["ok"], json!(true), "{reply}");
-    let ops = reply["data"]["ops"].as_array().unwrap();
-    assert_eq!(ops.len(), 5);
-    assert_eq!(ops[0]["op"], json!(0));
-    assert_eq!(ops[0]["data"], alone["data"]);
-    assert_eq!((&ops[0]["doc"], &ops[0]["version"]), (&json!("d1"), &json!(0)));
-    assert!(ops[0].get("ok").is_none() && ops[0].get("changed").is_none());
-    assert_eq!(ops[1]["error"]["code"], json!("not_found"));
-    for (k, tool) in [(2, "read_batch"), (3, "undo")] {
-        assert_eq!(ops[k]["error"]["field"], json!("tool"), "{}", ops[k]);
-        assert_eq!(
-            ops[k]["error"]["message"],
-            json!(format!("{tool} cannot run inside a read_batch; call it on its own"))
-        );
-    }
-    // a changing op is refused, pointing at batch, and changes nothing
-    assert_eq!(ops[4]["error"]["code"], json!("refused"), "{}", ops[4]);
-    assert_eq!(ops[4]["error"]["valid_options"], json!(["batch", "set_properties"]));
-    assert!(ops[4]["error"]["message"]
-        .as_str()
-        .unwrap()
-        .starts_with("set_properties changes the document, and read_batch only reads"));
-    assert_eq!(s.session().snapshot(&ooxml_session::DocId::nth(1)).unwrap().number(), 0);
-    assert!(reply["summary"]
-        .as_str()
-        .unwrap()
-        .starts_with("Read 1 of 5 op(s). 4 failed: ops[1] (word_read): "));
-    // a batch with nothing in it is refused with the way out
-    let empty = host_call(&s, "read_batch", json!({"ops": []}));
-    assert_eq!(empty["ok"], json!(false));
-    // a session alone runs no read_batch: it is the host's
-    let session = session();
-    session.open(Arc::from(docx()), DocKind::Docx, "a.docx").unwrap();
     let batch = json!({"ops": [{"tool": "describe", "arguments": {"doc": "d1"}}]});
-    assert_eq!(call(&session, "read_batch", batch)["error"]["code"], json!("internal"));
+    let reply = call(&s, "read_batch", batch);
+    assert_eq!(reply["error"]["code"], json!("internal"), "{reply}");
 }
 
 #[test]
