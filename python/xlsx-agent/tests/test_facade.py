@@ -147,16 +147,27 @@ def test_the_configuration_is_checked_for_its_form_by_the_host():
         assert refused.value.valid_options == ["cells"]
 
 
-def test_a_workbook_with_declared_tables_or_a_policy_waits_for_their_port():
+def test_a_workbook_with_declared_tables_opens_and_a_policy_or_redaction_or_cleaning_waits():
     path = _workbook()
+    # (declared tables are declared at open, e2a-1a; served as sources in e2a-1b)
     declared = format(tables=[{"name": "stock", "sheets": "Stock"}])
     with Toolbox(TOOLS, formats=[declared], groups=GROUPS, workers=0) as box:
         session = box.session()
         blob = session.add_blob(path.read_bytes(), path.name)
-        result = box.dispatch(session, "open_document", {"blob": blob})
-        assert result.error.details["not_supported"] == "open_document of a workbook with declared tables"
-        declare(session, [])        # the session declares none in place of the format's
         assert box.dispatch(session, "open_document", {"blob": blob}).ok
+    waiting = {
+        "open_document of a workbook with redacted terms": [{"redact": ["Acme Corp"]}],
+        "open_document of a workbook whose declared tables clean their values": [
+            {"name": "stock", "sheets": "Stock", "fields": [{"header": "Item", "clean": {"collapse_space": True}}]}],
+    }
+    for named, tables in waiting.items():
+        with Toolbox(TOOLS, formats=[format(tables=tables)], groups=GROUPS, workers=0) as box:
+            session = box.session()
+            blob = session.add_blob(path.read_bytes(), path.name)
+            result = box.dispatch(session, "open_document", {"blob": blob})
+            assert result.error.details["not_supported"] == named, result.error
+            declare(session, [])        # the session declares none in place of the format's
+            assert box.dispatch(session, "open_document", {"blob": blob}).ok
     with Toolbox(TOOLS, formats=[FORMAT], groups=GROUPS, workers=0) as box:
         session = box.session()
         policy(session, {"cells": ["Stock!B2:B9"]})
@@ -193,9 +204,9 @@ def test_an_open_by_the_application_refused_not_supported_is_the_tools_refusal()
     from ooxml_edit.tools import ToolError
 
     path = _workbook()
-    with Toolbox(TOOLS, formats=[format(tables=[{"name": "stock", "sheets": "Stock"}])], groups=GROUPS,
+    with Toolbox(TOOLS, formats=[format(tables=[{"redact": ["Acme Corp"]}])], groups=GROUPS,
                  workers=0) as box:
         session = box.session()
         with pytest.raises(ToolError) as refused:
             session.open(path.read_bytes(), path.name)
-        assert refused.value.details["not_supported"] == "open_document of a workbook with declared tables"
+        assert refused.value.details["not_supported"] == "open_document of a workbook with redacted terms"

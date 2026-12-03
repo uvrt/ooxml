@@ -1,32 +1,77 @@
-//! Owns: an Excel table as a source of rows ([`Region`]: where its header, data and totals
-//! rows lie, its columns found by name case aside) and what a `t:` address names in a
-//! workbook ([`find_region`], [`Region::resolve`] into a [`Selected`]), as xlsx-agent
-//! 0.1's `read/regions.py` resolves one, with its refusals word for word: no such table,
-//! one name for two things, a name local to a sheet, a column or key that is not there, a
-//! row past the last.
-//!
-//! A defined name, a sheet-scoped name and a detected region are refused as not supported
-//! (`workbook-regions-wait-for-e2-2026-12-02`): E2 reads them.
+//! Owns: a source of rows ([`Region`]: an Excel table or a table the application declares,
+//! where its header, data and totals rows lie, its columns found by name or header case
+//! aside, and, for a declared table over several sheets or with columns hidden from the
+//! model, the [`Span`] of cells it reads) and what a `t:` address selects in one
+//! ([`Region::resolve`] into a [`Selected`]), as xlsx-agent 0.1's `read/regions.py` resolves
+//! one, with its refusals word for word: a column or key that is not there, a row past the
+//! last.
 //!
 //! Must not: read a cell (the keys come from the caller's [`KeyIndex`]).
 
-use super::error::{SourceError, SourceErrorKind};
+use super::error::SourceError;
 use super::keys::{as_row, KeyIndex};
-use crate::address::{is_address_name, nearest, Column, Row, Selection, SheetRef, TableAddress, TableBase};
+use super::span::{written, Span};
+use crate::address::{format_range, nearest, Column, Row, Selection, Span as Extent, TableAddress, TableBase};
 use crate::book::Table;
-use crate::{Area, Cell, Workbook};
+use crate::{Area, Cell};
 use ooxml_base::pyfmt::repr_str;
 use ooxml_base::pystr::casefold;
 use std::sync::Arc;
 
-/// An Excel table as rows: its name, sheet, all of its area (header and totals rows
-/// included), how many of its rows are those, and its columns' names.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// What a region is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RegionKind {
+    /// An Excel table.
+    Table,
+    /// A table the application declares.
+    Declared,
+}
+
+impl RegionKind {
+    /// As 0.1 names it.
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            RegionKind::Table => "table",
+            RegionKind::Declared => "declared",
+        }
+    }
+}
+
+/// How a region's rows read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Shape {
+    /// Rows under a header.
+    Rows,
+    /// A field column and a value column, addressed `t:run/<field>/value`.
+    KeyValue,
+}
+
+impl Shape {
+    /// As 0.1 names it.
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Shape::Rows => "rows",
+            Shape::KeyValue => "key_value",
+        }
+    }
+}
+
+/// A source of rows: its name, sheet, all of its area (header and totals rows included),
+/// how many of its rows are those, and its columns' names; for a declared table, also what
+/// the application says of it and its columns, and the [`Span`] it reads through when it
+/// lies on several sheets or hides columns (its `sheet` and `area` are then the span's own).
+#[derive(Debug, Clone, PartialEq)]
 pub struct Region {
-    /// The table's name.
+    /// What it is.
+    pub kind: RegionKind,
+    /// Its name.
     pub name: String,
-    /// The sheet it lies on, as the workbook spells it.
+    /// The sheet it lies on, as the workbook spells it (a span's own: `t:<name>`).
     pub sheet: String,
+    /// The sheet's `sheetId`.
+    pub sheet_id: Option<i64>,
     /// All of it.
     pub area: Area,
     /// How many header rows.
@@ -35,17 +80,72 @@ pub struct Region {
     pub totals_rows: u32,
     /// Each column's name, in order.
     pub columns: Vec<String>,
+    /// The key column declared.
+    pub key: Option<String>,
+    /// What is odd about it, by code and address.
+    pub flags: Vec<(String, String)>,
+    /// Each column's header text, where its name is an id the application gave (a column is
+    /// found by either); empty for an Excel table.
+    pub headers: Vec<String>,
+    /// Each column's description.
+    pub notes: Vec<Option<String>>,
+    /// The table's description.
+    pub about: Option<String>,
+    /// How its rows read.
+    pub shape: Shape,
+    /// The most data rows it holds, where declared.
+    pub capacity: Option<u32>,
+    /// Per column, the column a field derived from another reads; empty when none is.
+    pub derived: Vec<Option<String>>,
+    /// The cells it reads, for a table over several sheets or with hidden columns.
+    pub span: Option<Span>,
 }
 
 impl Region {
-    fn of(table: &Table, area: Area) -> Region {
+    /// The Excel table `table`, lying at `area` on the sheet whose id is `sheet_id`.
+    pub(crate) fn of(table: &Table, area: Area, sheet_id: Option<i64>) -> Region {
         Region {
+            kind: RegionKind::Table,
             name: table.name.clone(),
             sheet: table.sheet.clone(),
+            sheet_id,
             area,
             header_rows: u32::try_from(table.header_rows).unwrap_or(0),
             totals_rows: u32::try_from(table.totals_rows).unwrap_or(0),
             columns: table.columns.clone(),
+            key: None,
+            flags: table.flags.clone(),
+            headers: Vec::new(),
+            notes: Vec::new(),
+            about: None,
+            shape: Shape::Rows,
+            capacity: None,
+            derived: Vec::new(),
+            span: None,
+        }
+    }
+
+    /// Cells of the region (in its own rows and columns) as the sheets' ranges, as text:
+    /// `Stock!C2:C40`; for a span, each sheet's, joined by `,`.
+    #[must_use]
+    pub fn located(&self, area: Area) -> String {
+        match &self.span {
+            None => format_range(&written(&self.sheet), Some(area), Extent::Cells),
+            Some(span) => span.locate(area).join(","),
+        }
+    }
+
+    /// All of it as the sheets' ranges, as text (each sheet's of a span, joined by `,`).
+    #[must_use]
+    pub fn whereabouts(&self) -> String {
+        match &self.span {
+            None => self.located(self.area),
+            Some(span) => span
+                .extent()
+                .into_iter()
+                .map(|(sheet, area)| format_range(&written(sheet), Some(area), Extent::Cells))
+                .collect::<Vec<_>>()
+                .join(","),
         }
     }
 
@@ -98,6 +198,9 @@ impl Region {
     pub fn column_index(&self, name: &str) -> Result<usize, SourceError> {
         let folded = casefold(name);
         if let Some(index) = self.columns.iter().position(|c| casefold(c) == folded) {
+            return Ok(index);
+        }
+        if let Some(index) = self.headers.iter().position(|c| casefold(c) == folded) {
             return Ok(index);
         }
         let listed: Vec<String> = self.columns.iter().map(|c| repr_str(c)).collect();
@@ -156,126 +259,6 @@ pub struct Selected {
     pub column: Option<String>,
     /// The rows selected; every data row for a whole table or column.
     pub positions: Vec<usize>,
-}
-
-/// The tables, workbook-wide names over a range, then sheet-scoped ones, as `t:`
-/// addresses, each once (0.1's `known`, with no declared regions).
-fn known(tables: &[Table], workbook: &Workbook) -> Result<Vec<String>, SourceError> {
-    let mut out: Vec<String> = tables
-        .iter()
-        .filter(|t| is_address_name(&t.name))
-        .map(|t| named(&t.name, None))
-        .collect();
-    let names = workbook.defined_names()?;
-    let listed = |scoped: bool| {
-        names
-            .iter()
-            .filter(move |n| n.range.is_ok() && n.scope.is_some() == scoped)
-            .filter(|n| is_address_name(&n.name) && n.bad_scope.is_none())
-            .map(|n| named(&n.name, n.scope.as_deref()))
-            .collect::<Vec<_>>()
-    };
-    out.extend(listed(false));
-    out.extend(listed(true));
-    let mut seen = std::collections::HashSet::new();
-    out.retain(|t| seen.insert(t.clone()));
-    Ok(out)
-}
-
-fn named(name: &str, scope: Option<&str>) -> String {
-    let base = TableBase::Named {
-        name: name.to_owned(),
-        scope: scope.map(|s| SheetRef::Name(s.to_owned())),
-    };
-    TableAddress::new(base, Selection::default()).map_or_else(|_| format!("t:{name}"), |a| a.to_string())
-}
-
-fn not_supported(what: &'static str, address: &TableAddress) -> SourceError {
-    SourceError {
-        kind: SourceErrorKind::NotSupported { what },
-        message: format!("{} names {what}; a source is an Excel table until E2", address.whole()),
-        valid_options: Vec::new(),
-    }
-}
-
-/// The table a `t:` address names.
-///
-/// # Errors
-/// No such table (`not_found`, with the tables, names and regions there are, nearest
-/// first), a name for two things (`ambiguous_name`), a name local to a sheet named without
-/// it (`scoped_name`); a defined name, a sheet-scoped name or a detected region is not
-/// supported until E2.
-pub fn find_region(workbook: &Workbook, address: &TableAddress) -> Result<Region, SourceError> {
-    let (name, scope) = match address.base() {
-        TableBase::Region(_) => return Err(not_supported("a detected region", address)),
-        TableBase::Named { name, scope } => (name, scope),
-    };
-    if scope.is_some() {
-        return Err(not_supported("a sheet-scoped name", address));
-    }
-    let folded = casefold(name);
-    let every = workbook.tables()?;
-    let tables: Vec<Table> = every
-        .iter()
-        .filter(|t| t.area.is_some() && !t.flags.iter().any(|(code, _)| code == "bad_ref"))
-        .cloned()
-        .collect();
-    let names = workbook.defined_names()?;
-    let mut kinds: Vec<&'static str> = Vec::new();
-    let found_table = tables
-        .iter()
-        .filter(|t| casefold(&t.name) == folded)
-        .collect::<Vec<_>>();
-    kinds.extend(found_table.iter().map(|_| "table"));
-    let found_names = names
-        .iter()
-        .filter(|n| n.scope.is_none() && n.bad_scope.is_none() && casefold(&n.name) == folded)
-        .count();
-    kinds.extend(std::iter::repeat_n("name", found_names));
-    if kinds.len() > 1 {
-        let mut distinct = kinds.clone();
-        distinct.sort_unstable();
-        distinct.dedup();
-        return Err(SourceError::region(
-            "ambiguous_name",
-            format!(
-                "t:{name} names more than one thing in the workbook ({}); it cannot be resolved",
-                distinct.join(", ")
-            ),
-            Vec::new(),
-        ));
-    }
-    if found_names == 1 {
-        return Err(not_supported("a defined name", address));
-    }
-    let Some(table) = found_table.first() else {
-        let options: Vec<String> = names
-            .iter()
-            .filter(|n| n.scope.is_some() && casefold(&n.name) == folded)
-            .filter(|n| is_address_name(&n.name) && n.bad_scope.is_none())
-            .map(|n| named(&n.name, n.scope.as_deref()))
-            .collect();
-        if let Some(first) = options.first() {
-            return Err(SourceError::region(
-                "scoped_name",
-                format!("t:{name} is local to a sheet; it is written with its sheet, as {first}"),
-                options.clone(),
-            ));
-        }
-        let known = known(&tables, workbook)?;
-        let listed: Vec<String> = known.iter().take(50).map(|k| repr_str(k)).collect();
-        let candidates: Vec<&str> = known.iter().map(String::as_str).collect();
-        return Err(SourceError::not_found(
-            "table",
-            format!("no table, name or region t:{name}; there are [{}]", listed.join(", ")),
-            nearest(&format!("t:{name}"), &candidates),
-        ));
-    };
-    let area = table.area.unwrap_or(Area {
-        first: Cell { row: 1, column: 1 },
-        last: Cell { row: 1, column: 1 },
-    });
-    Ok(Region::of(table, area))
 }
 
 impl Region {

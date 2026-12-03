@@ -1,12 +1,14 @@
-//! Owns: [`Book`], a workbook as the shared store keeps it: one version's package and the
-//! workbook read from it (E1's [`Workbook`]) and what reading its sources keeps, changed part by part as a package is
-//! ([`PartChange`]), keyed by part name.
+//! Owns: [`Book`], a workbook as the shared store keeps it: one version's package, the
+//! workbook read from it (E1's [`Workbook`]), its regions (its Excel tables, the tables the
+//! application declared as it opened and the sheets it withholds: [`Regions`]) and what
+//! reading its sources keeps, changed part by part as a package is ([`PartChange`]), keyed by
+//! part name.
 //!
 //! Must not: write a cell (the ports' changes are parts until E5).
 
 use ooxml_opc::{OpcError, Package};
 use ooxml_session::{PackageDoc, PartChange};
-use ooxml_sheets::source::SourceCache;
+use ooxml_sheets::source::{Regions, SourceCache};
 use ooxml_sheets::{SheetsError, Workbook};
 use ooxml_store::{DocModel, KeySet, Store};
 use std::sync::Arc;
@@ -18,6 +20,9 @@ pub struct Book {
     doc: PackageDoc,
     /// The workbook read from it.
     book: Arc<Workbook>,
+    /// Its regions: the declared tables and withheld sheets the open's, the Excel tables
+    /// this version's.
+    regions: Arc<Regions>,
     /// What reading its sources keeps for the next (each table's cells, its key column):
     /// this version's, read with its session's settings.
     sources: Arc<SourceCache>,
@@ -43,11 +48,27 @@ impl Book {
     /// or a part's error.
     pub fn new(package: Package) -> Result<Book, SheetsError> {
         let book = Arc::new(Workbook::from_package_checked(package.clone())?);
+        let regions = Arc::new(Regions::of(&book)?);
         Ok(Book {
             doc: PackageDoc::new(package),
             book,
+            regions,
             sources: Arc::default(),
         })
+    }
+
+    /// This version with `regions` (the application's tables declared on it) in place of
+    /// its Excel tables alone.
+    #[must_use]
+    pub fn with_regions(mut self, regions: Regions) -> Book {
+        self.regions = Arc::new(regions);
+        self
+    }
+
+    /// The regions at this version.
+    #[must_use]
+    pub fn regions(&self) -> &Regions {
+        &self.regions
     }
 
     /// The package at this version.
@@ -85,6 +106,7 @@ impl DocModel for Book {
         // E5 replaces this with change-level updates: the workbook is read again from the
         // changed package (about 1.3 ms on the largest measured workbook), its memos lost.
         self.book = Arc::new(Workbook::from_package(self.doc.package().clone())?);
+        self.regions = Arc::new(self.regions.renewed(&self.book)?);
         self.sources = Arc::default();
         Ok(())
     }

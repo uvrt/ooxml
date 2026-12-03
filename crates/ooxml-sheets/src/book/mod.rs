@@ -22,7 +22,7 @@ mod tables;
 pub use calc::{Cache, Calculation, StaleReason};
 pub use names::{DefinedName, NotARange};
 pub use package::{refusal, refused_words, Refusal};
-pub use sheets::SheetEntry;
+pub use sheets::{fold_name, pick_sheet, SheetEntry};
 pub use strings::{decode_xstring, SharedStrings};
 pub use styles::{builtin_format, classify_format, format_language, FormatKind, NumberFormat, Styles};
 pub use tables::Table;
