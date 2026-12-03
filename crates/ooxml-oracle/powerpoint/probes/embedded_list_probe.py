@@ -67,29 +67,6 @@ def listed(data: bytes) -> bytes:
     return out.getvalue()
 
 
-def bands(png: Path) -> list[list[int]]:
-    """The ink of the slide pane by text line, independent of where the slide sits in the window:
-    each run of rows with dark pixels right of the thumbnails and above the notes, as
-    ``[first row, last row, first column, last column]`` (device pixels)."""
-    from PIL import Image
-
-    image = Image.open(png).convert("L")
-    pixels = image.load()
-    width, height = image.size
-    left, top, bottom = width * 6 // 25, height // 6, height * 22 // 25
-    out: list[list[int]] = []
-    for y in range(top, bottom):
-        dark = [x for x in range(left, width - 10) if pixels[x, y] < 100]
-        if not dark:
-            continue
-        if out and out[-1][1] == y - 1:
-            out[-1][1] = y
-            out[-1][2], out[-1][3] = min(out[-1][2], dark[0]), max(out[-1][3], dark[-1])
-        else:
-            out.append([y, y, dark[0], dark[-1]])
-    return [b for b in out if b[1] - b[0] >= 10]
-
-
 def main() -> int:
     capture = "--capture" in sys.argv
     plain = tp.deck(tp.slide(boxes()))
@@ -109,7 +86,7 @@ def main() -> int:
             if capture:
                 shot = ppt.capture_window(tp.SHOW, data, name=f"embedded-list-{name}")
                 entry["screen_png"] = shot.path.name if shot else f"{shot.outcome}: {shot.detail}"
-                lines = bands(shot.path) if shot else []
+                lines = tp.bands(shot.path) if shot else []
                 screen = {f"f{i}": {"ink_px": b, "ink_width_px": b[3] - b[2] + 1}
                           for i, b in enumerate(lines)} if len(lines) == len(FACES) else {}
             for i, face in enumerate(FACES):
