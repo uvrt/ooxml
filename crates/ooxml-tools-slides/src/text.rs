@@ -34,7 +34,7 @@ use ooxml_xml::owned::Owned;
 use ooxml_xml::view::{attr, child, local};
 use ooxml_xml::{Attribute, Element, Node, QName};
 use serde_json::{Map, Value};
-use spec::{write_spec, Spec};
+use spec::{colour_refusal, write_spec, Spec};
 use std::sync::Arc;
 
 pub(crate) mod cells;
@@ -124,20 +124,23 @@ fn item(call: &DeckCall<'_>, given: &SetTextItem, field: &str, warnings: &mut Ve
         .split_once('/')
         .map_or((target.as_str(), None), |(h, s)| (h, Some(s)));
     let runs = || paragraphs.iter().flatten().flat_map(|p| p.runs.iter());
-    if runs().any(|r| r.color.is_some()) {
-        return Err(waiting("with a colour"));
-    }
     if runs().any(|r| r.hyperlink.is_some()) {
         return Err(waiting("with a hyperlink"));
     }
+    // a colour that is not one is refused once the target is found, as 0.1 writes it
     let spec = Spec::of(paragraphs.as_deref(), given.frame.as_ref());
-    let text = if paragraphs.is_some() { Some(spec.text()) } else { text };
+    let text = if paragraphs.is_some() {
+        Some(spec.as_ref().map(Spec::text).unwrap_or_default())
+    } else {
+        text
+    };
     let placed = placed(call.written, field, paragraphs.as_deref())
         .into_iter()
         .map(|(at, w)| (at, w.clone()))
         .collect();
     if steps == Some("notes") && head.chars().all(|c| c.is_ascii_digit()) && !head.is_empty() {
         let slide = notes_slide(call.deck, head, &target, field)?;
+        let spec = spec.map_err(colour_refusal)?;
         return Ok(Item {
             field: field.to_owned(),
             shape: head.to_owned(),
@@ -168,6 +171,7 @@ fn item(call: &DeckCall<'_>, given: &SetTextItem, field: &str, warnings: &mut Ve
         )
         .at(format!("{field}.target")));
     }
+    let spec = spec.map_err(colour_refusal)?;
     if let (Some((row, column)), Some(_)) = (cell, spec.frame.wrap) {
         // 0.1's `TextFrame.wrap` refuses it on a cell, without a field
         return Err(ToolError::refusal(

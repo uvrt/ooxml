@@ -6,11 +6,12 @@
 //!
 //! Must not: resolve the series or point by name (the tool's handler does).
 
-use super::format::{effects, points_to_emu, set_fill, set_line, set_marker, Colour, MarkerLook};
+use super::format::{chart_colour, effects, points_to_emu, set_fill, set_line, set_marker, MarkerLook};
 use super::make::Make;
 use super::points::reference;
 use super::series::POINT_SOURCES;
 use super::{ChartTree, DataError};
+use ooxml_colour::spec::ColourSpec;
 use ooxml_schema::orders::local as schema;
 use ooxml_xml::owned::Owned;
 use ooxml_xml::view::{attr, child, local};
@@ -30,7 +31,7 @@ const FILLED: [&str; 9] = [
 const LINED: [&str; 5] = ["lineChart", "line3DChart", "scatterChart", "radarChart", "stockChart"];
 
 /// A series' or a point's look as `format_series` takes it: each `None` stays as it is; a
-/// colour (a specification, [`Colour::parse`]) `Some(None)` is none.
+/// colour (a specification, [`chart_colour`]) `Some(None)` is none.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct SeriesFormat {
     /// A bar's, slice's, area's or bubble's colour.
@@ -93,10 +94,10 @@ impl ChartTree {
                 "{address}: only line, scatter and radar series have markers"
             )));
         }
-        let colour = |given: &Option<Option<String>>| -> Result<Option<Option<Colour>>, DataError> {
+        let colour = |given: &Option<Option<String>>| -> Result<Option<Option<ColourSpec>>, DataError> {
             given
                 .as_ref()
-                .map(|spec| spec.as_deref().map(Colour::parse).transpose())
+                .map(|spec| spec.as_deref().map(chart_colour).transpose())
                 .transpose()
         };
         let (fill, line, marker_fill) = (colour(&look.fill)?, colour(&look.line)?, colour(&look.marker_fill)?);

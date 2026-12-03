@@ -13,11 +13,13 @@
 
 use super::cells::{cell_step, columns, grid, missing, table_of};
 use super::holder::{cell_text_body, change_bodies, change_holders, hangings, Place, Scope};
+use super::spec::{colour_refusal, deck_colour};
 use super::{notes_made, notes_slide, resolve, resolve_shape_of, waiting_form, Found};
 use crate::args::{Align, Anchor, Autofit, Bullet, FormatText, FormatTextItem};
 use crate::call::DeckCall;
 use crate::edit::{DeckEdit, Working};
 use ooxml_base::pyfmt::{g, repr_str};
+use ooxml_colour::spec::ColourSpec;
 use ooxml_drawingml::text_format::{
     clear_list_style_sizes, clear_paragraph_sizes, format_cell_frame, format_frame, format_paragraph, format_run,
     paragraph_places, run_places, shape_body, AutofitMode, BulletFormat, FrameFormat, ParagraphFormat, RunFormat,
@@ -43,6 +45,8 @@ struct Item<'a> {
     notes: Option<u32>,
     scope: Scope,
     given: &'a FormatTextItem,
+    /// Its colour, read.
+    colour: Option<ColourSpec>,
 }
 
 /// `ppt_format_text`.
@@ -208,12 +212,15 @@ fn checked<'a>(
             }),
         ));
     }
-    if given.color.is_some() {
-        return Err(waiting("with a colour"));
-    }
     if given.hyperlink.is_some() {
         return Err(waiting("with a hyperlink"));
     }
+    let colour = given
+        .color
+        .as_deref()
+        .map(deck_colour)
+        .transpose()
+        .map_err(colour_refusal)?;
     if let (Some(key), Scope::Paragraph(_) | Scope::Run { .. }) = (frame_keys(given).first(), scope) {
         let key = *key;
         return Err(invalid(
@@ -243,6 +250,7 @@ fn checked<'a>(
         notes: None,
         scope,
         given,
+        colour,
     })
 }
 
@@ -255,12 +263,15 @@ fn notes_item<'a>(
     slide: u32,
 ) -> Result<Item<'a>, ToolError> {
     let field = format!("items[{index}]");
-    if given.color.is_some() {
-        return Err(waiting("with a colour"));
-    }
     if given.hyperlink.is_some() {
         return Err(waiting("with a hyperlink"));
     }
+    let colour = given
+        .color
+        .as_deref()
+        .map(deck_colour)
+        .transpose()
+        .map_err(colour_refusal)?;
     if let Some(size) = given.size.filter(|s| *s != 0.0 && *s < 1.0) {
         let message = format!(
             "size {} is below 1 pt; give points from 1 to 400, or 0 to remove the size set here so the layout's applies",
@@ -282,6 +293,7 @@ fn notes_item<'a>(
         notes: Some(slide),
         scope: Scope::Body,
         given,
+        colour,
     })
 }
 
@@ -475,8 +487,9 @@ impl DeckEdit for FormatTextEdit<'_> {
 }
 
 /// An item's run formatting.
-fn run_format(given: &FormatTextItem) -> RunFormat {
+fn run_format(given: &FormatTextItem, colour: Option<&ColourSpec>) -> RunFormat {
     RunFormat {
+        colour: colour.cloned(),
         bold: given.bold,
         italic: given.italic,
         underline: given.underline,
@@ -536,7 +549,7 @@ pub(crate) fn frame_format(given: &FormatTextItem) -> FrameFormat {
 /// its paragraph then has), the frame.
 fn format_item(working: &mut Working, place: Place<'_>, item: &Item<'_>) -> Result<(), ToolError> {
     let given = item.given;
-    let runs = run_format(given);
+    let runs = run_format(given, item.colour.as_ref());
     let clear = given.size == Some(0.0);
     let mut paragraphs = paragraph_format(given);
     let char_bullet = matches!(paragraphs.bullet, Some(BulletFormat::Char { .. }));

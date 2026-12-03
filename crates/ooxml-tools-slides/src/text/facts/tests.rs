@@ -51,7 +51,7 @@ fn set(
         cell,
         notes: None,
         text: text.into(),
-        spec: Spec::of(None, None),
+        spec: Spec::of(None, None).unwrap(),
         placed,
     };
     let edit = SetTextEdit {

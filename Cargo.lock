@@ -481,6 +481,8 @@ dependencies = [
 name = "ooxml-colour"
 version = "0.1.0"
 dependencies = [
+ "ooxml-base",
+ "ooxml-xml",
  "thiserror",
 ]
 
