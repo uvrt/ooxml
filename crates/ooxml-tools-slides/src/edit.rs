@@ -1,0 +1,213 @@
+//! Owns: a deck edit as a tool's handler makes one (phase 4, T2): the edit itself
+//! ([`DeckEdit`]: what it writes, worked out on the version it runs on, and again on a newer
+//! one where a commit came first), what it is handed to work on ([`Working`]: the deck at
+//! that version; each part's tree as the edit has written it so far; the shapes it mutates,
+//! stamped with their ids on their first mutation; the new shape and slide ids it draws from
+//! the seen-id ledger; and everything it read, which its commit depends on), and how a
+//! handler has one run ([`DeckEditor`]: one step, or one op of a host's batch).
+//!
+//! Must not: commit or know the store (the session's format runs an edit through the deck's
+//! store, `ooxml-session-slides`), or draw an id but from the ledger it is handed.
+
+use ooxml_opc::name::normalize;
+use ooxml_slides::{slide_ids_in, Deck, LedgerKey, Seen, SeenIds, ShapeIndex};
+use ooxml_tools::ToolError;
+use ooxml_xml::Tree;
+use serde_json::Value;
+use std::collections::BTreeSet;
+use std::sync::Arc;
+
+/// Where a deck edit's internal errors say they came from.
+const WHERE: &str = "tools-slides:edit";
+
+/// One edit of a deck: worked out on the version it runs on (and again, from the start,
+/// where another commit came first: it reads only what it is handed).
+pub trait DeckEdit: Sync {
+    /// Make the edit in `working`; what it returns is the handler's.
+    ///
+    /// # Errors
+    /// The edit's refusal: nothing it wrote is kept.
+    fn prepare(&self, working: &mut Working) -> Result<Value, ToolError>;
+}
+
+/// How a deck tool's handler runs its edits: each one step of the deck's history, or, in a
+/// host's batch, one op of the batch's transaction.
+pub trait DeckEditor {
+    /// Run `edit` on the deck as it is now (the head, or the version a batch's ops so far
+    /// left): committed, its draws kept in the ledger.
+    ///
+    /// # Errors
+    /// The edit's refusal, nothing changed; the store's, as a tool's error.
+    fn run(&self, edit: &dyn DeckEdit) -> Result<Edited, ToolError>;
+}
+
+/// What running an edit did.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Edited {
+    /// What the edit returned.
+    pub out: Value,
+    /// Whether it changed the deck (an edit that writes nothing makes no step).
+    pub changed: bool,
+}
+
+/// What an edit is handed: the deck at the version it runs on, and what it has written,
+/// mutated, drawn and read so far.
+pub struct Working {
+    deck: Deck,
+    seen: SeenIds,
+    /// The parts it wrote, as it left them, in the order first written.
+    written: Vec<(String, Tree)>,
+    reads: Reads,
+    drawn: Seen,
+}
+
+/// What an edit read, which its commit depends on.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Reads {
+    /// Parts, by name.
+    pub parts: BTreeSet<String>,
+    /// The ledger's shape ids, per slide or part.
+    pub seen: BTreeSet<LedgerKey>,
+    /// The ledger's slide ids.
+    pub slide_ids: bool,
+}
+
+/// What an edit made: the parts it wrote (in the order first written), the ids it drew and
+/// what it read.
+#[derive(Debug, Clone)]
+pub struct Writes {
+    /// The parts, as the edit left them.
+    pub parts: Vec<(String, Tree)>,
+    /// The ids it drew, which the ledger keeps once the edit is published.
+    pub drawn: Seen,
+    /// What it read.
+    pub reads: Reads,
+}
+
+impl Working {
+    /// `deck` at the version the edit runs on, whose ledger is `seen`.
+    #[must_use]
+    pub fn new(deck: Deck, seen: SeenIds) -> Working {
+        let mut reads = Reads::default();
+        // (the deck's structure: its slides, layouts and masters, read from its presentation)
+        reads.parts.insert(normalize(deck.presentation()));
+        Working {
+            deck,
+            seen,
+            written: Vec::new(),
+            reads,
+            drawn: Seen::default(),
+        }
+    }
+
+    /// The deck at the version the edit runs on, as it was before the edit (a part's tree as
+    /// the edit has written it: [`Working::tree`]).
+    #[must_use]
+    pub fn deck(&self) -> &Deck {
+        &self.deck
+    }
+
+    /// `part`'s tree as the edit has left it so far (read: the commit depends on it).
+    ///
+    /// # Errors
+    /// An internal error where the package cannot read the part; a part it does not have
+    /// is one too (an edit names only parts the deck has).
+    pub fn tree(&mut self, part: &str) -> Result<Tree, ToolError> {
+        let part = normalize(part);
+        self.reads.parts.insert(part.clone());
+        if let Some((_, tree)) = self.written.iter().find(|(name, _)| *name == part) {
+            return Ok(tree.clone());
+        }
+        match self.deck.package().tree(&part) {
+            Ok(Some(tree)) => Ok(tree),
+            Ok(None) => Err(ToolError::internal(format!("the deck has no part {part}"), WHERE)),
+            Err(error) => Err(ToolError::internal(error.to_string(), WHERE)),
+        }
+    }
+
+    /// `part` holds `tree` from now on.
+    pub fn put(&mut self, part: &str, tree: Tree) {
+        let part = normalize(part);
+        self.reads.parts.insert(part.clone());
+        match self.written.iter_mut().find(|(name, _)| *name == part) {
+            Some((_, held)) => *held = tree,
+            None => self.written.push((part, tree)),
+        }
+    }
+
+    /// The shape `local` of `part` is about to change: its id frozen into it where this is
+    /// its first mutation (0.1's `_before_change`; main's ruling 2026-12-02: stamped on the
+    /// first mutation, never on open). Call it before changing the shape, so the stamp holds
+    /// the id it had.
+    ///
+    /// # Errors
+    /// As [`Working::tree`].
+    pub fn mutating(&mut self, part: &str, local: &str) -> Result<(), ToolError> {
+        let tree = self.tree(part)?;
+        if let Some(root) = ooxml_slides::stamp::stamped(tree.root(), local) {
+            self.put(part, tree.with_root(Arc::new(root)));
+        }
+        Ok(())
+    }
+
+    /// `count` new shape ids for `part` (whose ledger is `key`'s): the lowest from 2 that
+    /// neither the part as the edit left it nor the ledger has seen, the edit's earlier draws
+    /// included.
+    ///
+    /// # Errors
+    /// As [`Working::tree`]; the ledger's, as an internal error.
+    pub fn new_shape_ids(&mut self, key: &LedgerKey, part: &str, count: usize) -> Result<Vec<u64>, ToolError> {
+        let tree = self.tree(part)?;
+        let index = ShapeIndex::of_part(tree.root());
+        self.reads.seen.insert(key.clone());
+        let (ids, seen) = self
+            .seen
+            .next_shape_ids(key, &index, count)
+            .map_err(|e| ToolError::internal(e.to_string(), WHERE))?;
+        self.drew(&seen);
+        Ok(ids)
+    }
+
+    /// A new `sldId`: above every one the presentation names now and the ledger has seen;
+    /// `None` where none is left.
+    ///
+    /// # Errors
+    /// As [`Working::tree`]; the ledger's, as an internal error.
+    pub fn new_slide_id(&mut self) -> Result<Option<u32>, ToolError> {
+        let presentation = self.deck.presentation().to_owned();
+        let tree = self.tree(&presentation)?;
+        let in_use = slide_ids_in(tree.root());
+        self.reads.slide_ids = true;
+        let drawn = self
+            .seen
+            .next_slide_id(&in_use)
+            .map_err(|e| ToolError::internal(e.to_string(), WHERE))?;
+        Ok(drawn.map(|(id, seen)| {
+            self.drew(&seen);
+            id
+        }))
+    }
+
+    /// What the edit made.
+    #[must_use]
+    pub fn into_writes(self) -> Writes {
+        Writes {
+            parts: self.written,
+            drawn: self.drawn,
+            reads: self.reads,
+        }
+    }
+
+    /// `seen` drawn: kept for the edit's later draws and its commit.
+    fn drew(&mut self, seen: &Seen) {
+        self.seen.add(seen);
+        let drawn = &mut self.drawn;
+        for (key, ids) in &seen.shapes {
+            drawn.shapes.entry(key.clone()).or_default().extend(ids.iter().copied());
+        }
+        drawn.slides.extend(seen.slides.iter().copied());
+    }
+}
+
+#[cfg(test)]
+mod tests;
