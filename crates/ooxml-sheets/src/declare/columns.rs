@@ -520,28 +520,8 @@ fn check_keys(region: &Region, path: &str, reader: &mut Reader<'_>, workbook: &W
     let own_column = region.area.first.column + u32::try_from(offset).unwrap_or(0);
     let top = region.area.first.row + region.header_rows;
     let rows = u32::try_from(region.rows()).unwrap_or(0);
-    // Each data row's cell of the key column: its sheet, row and column.
-    let mut places: Vec<(String, u32, u32)> = Vec::new();
-    match &region.span {
-        None => places.extend((0..rows).map(|n| (region.sheet.clone(), top + n, own_column))),
-        Some(span) => {
-            let column = span.columns.get(offset).copied().unwrap_or(own_column);
-            for run in span.runs(top, top + rows.saturating_sub(1)) {
-                let Some(part) = span.parts.get(run.part) else { continue };
-                let sheet = &part.sheet;
-                places.extend((run.top..=run.bottom).map(|r| (sheet.clone(), r, column)));
-            }
-        }
-    }
-    let mut keys: Vec<Option<String>> = Vec::with_capacity(places.len());
-    for (sheet, row, column) in &places {
-        let entry = workbook.sheets().iter().find(|s| s.name == *sheet);
-        let key = match entry {
-            Some(entry) => key_text(reader.sheet(entry)?.cell(*row, *column)),
-            None => None,
-        };
-        keys.push(key);
-    }
+    let places = key_places(region, offset, own_column, top, rows);
+    let keys = read_keys(&places, reader, workbook)?;
     let cell = |position: usize| -> String {
         let row = top + u32::try_from(position - 1).unwrap_or(0);
         region.located(Area {
@@ -596,6 +576,43 @@ fn check_keys(region: &Region, path: &str, reader: &mut Reader<'_>, workbook: &W
         ));
     }
     Ok(())
+}
+
+/// Each data row's cell of the key column, in row order: its sheet, row and column. A span's
+/// rows run across its parts, each part on its own sheet.
+fn key_places(region: &Region, offset: usize, own_column: u32, top: u32, rows: u32) -> Vec<(String, u32, u32)> {
+    let mut places: Vec<(String, u32, u32)> = Vec::new();
+    match &region.span {
+        None => places.extend((0..rows).map(|n| (region.sheet.clone(), top + n, own_column))),
+        Some(span) => {
+            let column = span.columns.get(offset).copied().unwrap_or(own_column);
+            for run in span.runs(top, top + rows.saturating_sub(1)) {
+                let Some(part) = span.parts.get(run.part) else { continue };
+                let sheet = &part.sheet;
+                places.extend((run.top..=run.bottom).map(|r| (sheet.clone(), r, column)));
+            }
+        }
+    }
+    places
+}
+
+/// The key each place holds, `None` where the cell is no key (blank, or not text or a whole
+/// number) or its sheet is gone.
+fn read_keys(
+    places: &[(String, u32, u32)],
+    reader: &mut Reader<'_>,
+    workbook: &Workbook,
+) -> Result<Vec<Option<String>>, DeclareError> {
+    let mut keys: Vec<Option<String>> = Vec::with_capacity(places.len());
+    for (sheet, row, column) in places {
+        let entry = workbook.sheets().iter().find(|s| s.name == *sheet);
+        let key = match entry {
+            Some(entry) => key_text(reader.sheet(entry)?.cell(*row, *column)),
+            None => None,
+        };
+        keys.push(key);
+    }
+    Ok(keys)
 }
 
 /// The keys two rows or more share, each with its rows by position, in the order 0.1 met
