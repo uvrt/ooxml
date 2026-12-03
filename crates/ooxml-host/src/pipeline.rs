@@ -295,7 +295,7 @@ impl HostSession {
         result.warnings = first;
         // 11. the checks of a changing call, and what it touched
         if changing && !result.is_error() {
-            self.checks(&doc, made.as_ref(), &mut result);
+            self.checks(&doc, made.as_ref(), &context, &mut result);
         }
         if let Some(made) = &made {
             self.touched(&doc, made, &mut result);
@@ -571,8 +571,14 @@ impl HostSession {
 
     /// The checks a changing call's reply carries, its format's of the version it left
     /// (else of the head) and of the ids the reply says it changed or created, the tool's
-    /// own checks kept over them.
-    fn checks(&self, doc: &str, made: Option<&ooxml_session::CallMade>, result: &mut ToolResult<Value>) {
+    /// own checks kept over them, at the call's `context` (its one date).
+    fn checks(
+        &self,
+        doc: &str,
+        made: Option<&ooxml_session::CallMade>,
+        context: &CallContext,
+        result: &mut ToolResult<Value>,
+    ) {
         let Some(id) = DocId::parse(doc) else { return };
         let Ok(format) = self.session.format_doc(&id) else {
             return;
@@ -582,8 +588,8 @@ impl HostSession {
             Outcome::Failed(_) => Vec::new(),
         };
         let found = match made {
-            Some(made) => format.checks(made.last.any(), made.format.as_deref(), &touched),
-            None => format.checks(&format.stored().head(), None, &touched),
+            Some(made) => format.checks(made.last.any(), made.format.as_deref(), &touched, context),
+            None => format.checks(&format.stored().head(), None, &touched, context),
         };
         if let (Some(mut checks), Outcome::Done(done)) = (found, &mut result.outcome) {
             checks.extend(std::mem::take(&mut done.checks));

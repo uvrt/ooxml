@@ -4,10 +4,12 @@
 //! its old runs (`rebuild_paragraph`: characters kept, replaced or put in take the
 //! properties of what they keep, replace or follow; a field left whole stays a field; a line
 //! break is `\v`), new paragraphs made like their neighbour (`paragraph_like`) and the rest
-//! taken out.
+//! taken out. The one home of this rewrite: a chart's titles and a slide shape's text both
+//! call it.
 //!
-//! Must not: know what the body belongs to (a chart title, an axis title).
+//! Must not: know what the body belongs to (a chart title, an axis title, a slide shape).
 
+use crate::read::text::paragraph_text;
 use ooxml_base::difflib::{coarse, opcodes, Tag};
 use ooxml_xml::view::{local, text};
 use ooxml_xml::{Atom, Element, Node, QName};
@@ -34,20 +36,6 @@ fn a_child<'e>(element: &'e Element, name: &str) -> Option<&'e Arc<Element>> {
 /// A run's (or field's) text: its `a:t`'s.
 fn run_text(run: &Element) -> String {
     a_child(run, "t").map(|t| text(t)).unwrap_or_default()
-}
-
-/// `paragraph_text`: a paragraph's text, a line break as `\v`.
-#[must_use]
-pub fn paragraph_text(paragraph: &Element) -> String {
-    let mut out = String::new();
-    for child in paragraph.child_elements() {
-        if is_run(child) {
-            out.push_str(&run_text(child));
-        } else if is_a(child, "br") {
-            out.push(LINE_BREAK);
-        }
-    }
-    out
 }
 
 /// A new element `local_name` named as `like` is (its prefix and namespace).

@@ -618,6 +618,7 @@ impl FormatDoc for ToyDoc {
         at: &AnyVersion,
         _made: Option<&(dyn Any + Send + Sync)>,
         _touched: &[String],
+        _context: &ooxml_session::CallContext,
     ) -> Option<Map<String, Value>> {
         let mut checks = Map::new();
         checks.insert("parts".into(), Value::from(at.package().part_names().len()));

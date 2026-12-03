@@ -68,7 +68,7 @@ pub struct Item {
     pub area: Option<Rect>,
     /// A connector's or line's route.
     pub route: Option<Vec<Point>>,
-    /// Whether it is a placeholder (`p:ph`; a graphic frame's is not read yet).
+    /// Whether it is a placeholder (`p:ph`, a graphic frame's included).
     pub placeholder: bool,
 }
 
@@ -148,6 +148,9 @@ pub(crate) fn items_of(
             placeholder: match node {
                 Node::Shape(shape) => shape.placeholder.is_some(),
                 Node::Picture(picture) => picture.placeholder.is_some(),
+                // as 0.1's `Shape.placeholder`, which reads any frame's `p:nvPr/p:ph`
+                Node::Table(table) => table.placeholder.is_some(),
+                Node::Frame(frame) => frame.placeholder.is_some(),
                 _ => false,
             },
         });

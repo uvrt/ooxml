@@ -243,3 +243,36 @@ fn powerpoint_takes_a_choice_only_when_it_understands_every_namespace_it_require
         ["C0", "C1", "C2", "C3", "C4", "C5"]
     );
 }
+
+#[test]
+fn a_graphic_frame_reads_its_placeholder_as_a_shape_does() {
+    let frame = |id: u32, ph: &str, data: &str| {
+        format!(
+            r#"<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="{id}" name="F{id}"/><p:cNvGraphicFramePr/><p:nvPr>{ph}</p:nvPr></p:nvGraphicFramePr>
+               <p:xfrm><a:off x="0" y="0"/><a:ext cx="10" cy="10"/></p:xfrm><a:graphic>{data}</a:graphic></p:graphicFrame>"#
+        )
+    };
+    let table = r#"<a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/table"><a:tbl><a:tblGrid><a:gridCol w="10"/></a:tblGrid></a:tbl></a:graphicData>"#;
+    let chart = r#"<a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart"/>"#;
+    let xml = format!(
+        "<p:spTree {A}>{}{}{}</p:spTree>",
+        frame(2, r#"<p:ph type="tbl" idx="3"/>"#, table),
+        frame(3, r#"<p:ph idx="1"/>"#, chart),
+        frame(4, "", chart),
+    );
+    let t = tree_of(&xml);
+    let nodes = tree::shape_tree(Some(t.root()), &tree::Compatibility::powerpoint());
+    let Node::Table(table) = &nodes[0] else {
+        panic!("{nodes:?}");
+    };
+    let ph = table.placeholder.as_ref().unwrap();
+    assert_eq!((ph.kind.as_deref(), ph.idx), (Some("tbl"), Some(3)));
+    let Node::Frame(chart) = &nodes[1] else {
+        panic!("{nodes:?}");
+    };
+    assert_eq!(chart.placeholder.as_ref().map(|p| p.idx), Some(Some(1)));
+    let Node::Frame(plain) = &nodes[2] else {
+        panic!("{nodes:?}");
+    };
+    assert_eq!(plain.placeholder, None);
+}

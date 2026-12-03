@@ -87,6 +87,18 @@ fn the_text_is_replaced_the_shape_stamped_and_its_fit_given() {
 }
 
 #[test]
+fn a_shape_emptied_still_gets_its_fit() {
+    // 0.1's `_fit_of` fits the shape whatever it holds; an emptied placeholder shows no
+    // prompt, so it is drawn with no body: no lines, its (inherited) height, its autofit
+    let (out, _) = run(&[made("256.2", "")], true);
+    assert_eq!(
+        out["fits"]["256.2"],
+        json!({"fits": true, "needed": 0.0, "available": 115.75, "lines": [], "autofit": "normal"}),
+        "{out}"
+    );
+}
+
+#[test]
 fn the_same_text_writes_only_the_stamp() {
     let before = deck();
     let tree = before.package().tree(SLIDE).unwrap().unwrap();

@@ -294,10 +294,11 @@ fn group(grp: a::GroupShape<'_>, reading: &Compatibility) -> Group {
 
 fn frame(frame: a::GraphicFrame<'_>) -> Node {
     let info = info(frame.non_visual());
+    let stated = placeholder(frame.non_visual());
     let placed = xfrm(frame.xfrm());
     let data = frame.graphic().and_then(a::Graphic::data);
     if let Some(tbl) = data.and_then(a::GraphicData::table) {
-        return Node::Table(Box::new(table(tbl, info, placed)));
+        return Node::Table(Box::new(table(tbl, info, stated, placed)));
     }
     let embed = |e: Option<&Element>, name: &str| e.and_then(|e| attr_ns(e, NS_R, name)).map(str::to_owned);
     let (what, fallback) = match data.and_then(a::GraphicData::uri).unwrap_or("") {
@@ -334,15 +335,21 @@ fn frame(frame: a::GraphicFrame<'_>) -> Node {
             None,
         ),
     };
-    Node::Frame(Frame {
+    Node::Frame(Box::new(Frame {
         what,
         info,
+        placeholder: stated,
         xfrm: placed,
         fallback,
-    })
+    }))
 }
 
-fn table(tbl: a::Table<'_>, info: NodeInfo, placed: Option<crate::source::Xfrm>) -> Table {
+fn table(
+    tbl: a::Table<'_>,
+    info: NodeInfo,
+    placeholder: Option<Placeholder>,
+    placed: Option<crate::source::Xfrm>,
+) -> Table {
     let properties = tbl.properties();
     let style_id = properties
         .and_then(a::TableProperties::style_id)
@@ -354,6 +361,7 @@ fn table(tbl: a::Table<'_>, info: NodeInfo, placed: Option<crate::source::Xfrm>)
         .filter(|id| !id.is_empty());
     Table {
         info,
+        placeholder,
         xfrm: placed,
         columns: tbl
             .grid()
