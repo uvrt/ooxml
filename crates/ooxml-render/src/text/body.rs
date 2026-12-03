@@ -188,6 +188,7 @@ fn draw_line(layout: &TextLayout<'_>, column: &Column, line: &LaidLine, painter:
         origin: column.dims.left,
         stops: &props.tab_stops,
         default_tab: layout.body.properties.default_tab_size,
+        tab_hang: line.tab_hang,
         default_size: column.default_size,
         scale: column.scale,
         baseline: line.baseline,
@@ -242,6 +243,7 @@ pub fn sp_autofit_height(
         text,
         emu_to_px(frame.extent_width),
         emu_to_px(frame.extent_height),
+        painter.rules.layout(),
         painter.measurer,
     )?;
     let divisor = if scale_y == 0.0 { 1.0 } else { scale_y };

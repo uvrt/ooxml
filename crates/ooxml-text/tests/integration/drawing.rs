@@ -3,7 +3,7 @@
 //! character, kinsoku, line breaks, and the least one line.
 #![allow(clippy::unwrap_used, clippy::indexing_slicing)]
 
-use ooxml_text::{wrap, DrawRun, DrawingMeasure, Faces};
+use ooxml_text::{wrap, wrap_lines, DrawRun, DrawingMeasure, Faces, LineWidths, TabStops, WordBreaks};
 
 struct Mono;
 
@@ -23,7 +23,11 @@ impl DrawingMeasure for Mono {
 }
 
 fn lines(texts: &[&str], width: f64) -> Vec<String> {
-    let runs: Vec<DrawRun<'_>> = texts
+    joined(wrap(&runs(texts), width, &Mono))
+}
+
+fn runs<'a>(texts: &[&'a str]) -> Vec<DrawRun<'a>> {
+    texts
         .iter()
         .map(|text| DrawRun {
             text,
@@ -31,11 +35,76 @@ fn lines(texts: &[&str], width: f64) -> Vec<String> {
             bold: false,
             faces: Faces::default(),
         })
-        .collect();
-    wrap(&runs, width, &Mono)
+        .collect()
+}
+
+fn joined(lines: Vec<Vec<ooxml_text::DrawSegment>>) -> Vec<String> {
+    lines
         .into_iter()
         .map(|line| line.into_iter().map(|s| s.text).collect::<Vec<_>>().join("|"))
         .collect()
+}
+
+fn powerpoint(texts: &[&str], first: f64, rest: f64) -> Vec<String> {
+    joined(wrap_lines(
+        &runs(texts),
+        LineWidths { first, rest },
+        WordBreaks::AfterDashes,
+        None,
+        &Mono,
+    ))
+}
+
+/// Stops every 40 px from the line's start, and on the first line one at 25 px first.
+struct Grid;
+
+impl TabStops for Grid {
+    fn next(&self, x: f64, first: bool) -> Option<f64> {
+        if first && x < 25.0 {
+            return Some(25.0);
+        }
+        Some(((x / 40.0).trunc() + 1.0) * 40.0)
+    }
+}
+
+#[test]
+fn a_tab_advances_to_the_next_stop() {
+    let wrapped = |text: &str, width: f64, tabs: Option<&dyn TabStops>| {
+        joined(wrap_lines(
+            &runs(&[text]),
+            LineWidths::all(width),
+            WordBreaks::Nowhere,
+            tabs,
+            &Mono,
+        ))
+    };
+    // "\tab": to 25, then 20 px: 45 fits 50, "\tab\tc" goes to 80 and does not
+    assert_eq!(wrapped("\tab c", 50.0, Some(&Grid)), ["\tab", "c"]);
+    assert_eq!(wrapped("\tab\tc", 90.0, Some(&Grid)), ["\tab\tc"]);
+    // a tab as wide as its glyph (10 px): 0.3.10's
+    assert_eq!(wrapped("\tab c", 50.0, None), ["\tab c"]);
+}
+
+#[test]
+fn powerpoint_ends_a_line_after_a_dash_inside_a_word() {
+    // observations/line-breaks.json: after - U+00AD U+2013 U+2014, letters or digits
+    assert_eq!(powerpoint(&["aa follow-up"], 100.0, 100.0), ["aa follow-", "up"]);
+    assert_eq!(powerpoint(&["1234-1234"], 60.0, 60.0), ["1234-", "1234"]);
+    assert_eq!(
+        powerpoint(&["ab\u{2014}cd\u{2013}ef"], 40.0, 40.0),
+        ["ab\u{2014}", "cd\u{2013}", "ef"]
+    );
+    // not after U+2010 HYPHEN, nor after a dash that starts the word
+    assert_eq!(powerpoint(&["ab\u{2010}cd"], 40.0, 40.0), ["ab\u{2010}c", "d"]);
+    assert_eq!(powerpoint(&["x -abc"], 30.0, 30.0), ["x", "-abc"]);
+    // 0.3.10's keeps the word whole
+    assert_eq!(lines(&["aa follow-up"], 100.0), ["aa", "follow-up"]);
+}
+
+#[test]
+fn a_first_line_fills_its_own_width() {
+    assert_eq!(powerpoint(&["aaa bbb ccc ddd"], 70.0, 30.0), ["aaa bbb", "ccc", "ddd"]);
+    assert_eq!(powerpoint(&["aaa bbb ccc ddd"], 30.0, 70.0), ["aaa", "bbb ccc", "ddd"]);
 }
 
 #[test]

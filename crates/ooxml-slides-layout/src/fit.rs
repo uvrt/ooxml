@@ -282,7 +282,7 @@ impl Walk<'_, '_> {
         self.tables.push(TableFit {
             layer: element.layer,
             path: element.path.clone(),
-            row_heights: row_heights(&table, self.fitting.measure, scale),
+            row_heights: row_heights(&table, self.rules.layout(), self.fitting.measure, scale),
         });
     }
 

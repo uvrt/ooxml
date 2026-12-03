@@ -2,7 +2,11 @@
 //! pixels as PowerPoint's reference (pptx2svg 0.3.10, ooxml-common's `drawingml.wrap`)
 //! computes them, and the port it measures through ([`DrawingMeasure`]):
 //! - a paragraph's pieces are its break units: a run of spaces, a Latin word, each East
-//!   Asian character ([`crate::script::is_cjk`]), and a line break;
+//!   Asian character ([`crate::script::is_cjk`]), and a line break; under
+//!   [`WordBreaks::AfterDashes`] a word also ends after a dash inside it ([`DASHES`]);
+//! - a paragraph's first line may have its own width ([`LineWidths`]);
+//! - a tab is its own unit; with [`TabStops`] it advances to the next left-aligned stop,
+//!   else (and before a centred, right or decimal stop) it is as wide as its glyph (0.3.10's);
 //! - kerning is charged across the join of two units of one run, never at a line's start;
 //! - a line may end between two units kinsoku allows ([`crate::script`]) where it keeps at
 //!   least two, else just before the unit past the edge;
@@ -70,6 +74,50 @@ pub struct DrawSegment {
     pub text: String,
 }
 
+/// Where a line may end inside a Latin word.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum WordBreaks {
+    /// Nowhere (0.3.10's).
+    #[default]
+    Nowhere,
+    /// After a dash ([`DASHES`]) that follows a character of the word, as PowerPoint
+    /// breaks (`powerpoint/observations/line-breaks.json`: between letters and between
+    /// digits alike, at any width).
+    AfterDashes,
+}
+
+/// The dashes PowerPoint ends a line after inside a word: hyphen-minus, soft hyphen, en dash
+/// and em dash. (It does not after U+2010 HYPHEN or U+2011 NON-BREAKING HYPHEN.)
+pub const DASHES: [char; 4] = ['-', '\u{ad}', '\u{2013}', '\u{2014}'];
+
+/// Where a tab on a line advances to.
+pub trait TabStops {
+    /// The left-aligned stop after `x` px from the line's start, px from the line's start;
+    /// `first`: the paragraph's first line. `None` where the next stop aligns its text
+    /// otherwise (centred, right, decimal): the tab is then as wide as its glyph.
+    fn next(&self, x: f64, first: bool) -> Option<f64>;
+}
+
+/// The widths, px, a paragraph's lines fill: its first line's and the others'.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct LineWidths {
+    /// The first line's.
+    pub first: f64,
+    /// Every other line's.
+    pub rest: f64,
+}
+
+impl LineWidths {
+    /// Every line `width` px.
+    #[must_use]
+    pub fn all(width: f64) -> Self {
+        Self {
+            first: width,
+            rest: width,
+        }
+    }
+}
+
 fn is_space(ch: char) -> bool {
     matches!(ch, ' ' | '\t' | '\n' | '\r')
 }
@@ -77,24 +125,34 @@ fn is_space(ch: char) -> bool {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Kind {
     Space,
+    Tab,
     Cjk,
     Latin,
 }
 
 /// A run's text cut into break units.
-fn units(text: &str) -> Vec<String> {
+fn units(text: &str, breaks: WordBreaks, tabs: bool) -> Vec<String> {
     let mut out = Vec::new();
     let mut current = String::new();
     let mut kind: Option<Kind> = None;
     for ch in text.chars() {
-        let next = if is_space(ch) {
+        if breaks == WordBreaks::AfterDashes
+            && kind == Some(Kind::Latin)
+            && current.chars().last().is_some_and(|last| DASHES.contains(&last))
+            && current.chars().any(|c| !DASHES.contains(&c))
+        {
+            out.push(std::mem::take(&mut current));
+        }
+        let next = if tabs && ch == '\t' {
+            Kind::Tab
+        } else if is_space(ch) {
             Kind::Space
         } else if is_cjk(ch) {
             Kind::Cjk
         } else {
             Kind::Latin
         };
-        if !current.is_empty() && (next == Kind::Cjk || kind != Some(next)) {
+        if !current.is_empty() && (matches!(next, Kind::Cjk | Kind::Tab) || kind != Some(next)) {
             out.push(std::mem::take(&mut current));
         }
         kind = Some(next);
@@ -118,12 +176,18 @@ struct Unit {
     strict: bool,
     /// A run of spaces past the edge: on no line.
     dropped: bool,
+    /// A tab advancing to a stop (its width found where it is placed).
+    tab: bool,
 }
 
 /// The running state of one DrawingML line.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct State {
     x: f64,
+    /// The width this line fills.
+    available: f64,
+    /// The paragraph's first line.
+    first: bool,
     /// The width of the characters of a unit broken by character, summed as they are placed.
     split: f64,
     /// The last unit on the line that is not dropped.
@@ -134,8 +198,8 @@ struct DrawingLines<'a> {
     runs: &'a [DrawRun<'a>],
     measure: &'a dyn DrawingMeasure,
     units: Vec<Unit>,
-    available: f64,
-    tolerance: f64,
+    available: LineWidths,
+    tabs: Option<&'a dyn TabStops>,
     /// The units carried to this line from the last, and the one past the edge there: placed
     /// whatever their width.
     carried_until: Option<usize>,
@@ -176,6 +240,7 @@ impl DrawingLines<'_> {
                     forced: false,
                     strict: true,
                     dropped: false,
+                    tab: false,
                 }
             })
             .collect();
@@ -191,8 +256,16 @@ impl LineRules for DrawingLines<'_> {
         self.units.len()
     }
 
-    fn begin(&self, _start: usize, _first: bool) -> State {
-        State::default()
+    fn begin(&self, _start: usize, first: bool) -> State {
+        State {
+            available: if first {
+                self.available.first
+            } else {
+                self.available.rest
+            },
+            first,
+            ..State::default()
+        }
     }
 
     fn forced(&self, j: usize) -> bool {
@@ -225,15 +298,21 @@ impl LineRules for DrawingLines<'_> {
         if unit.dropped {
             return Placement::Fits;
         }
-        let (width, strict, spaces) = (unit.width, unit.strict, unit.text.chars().all(is_space));
-        let join = self.join(s.last, j);
+        let (strict, spaces) = (unit.strict, unit.text.chars().all(is_space));
+        let (width, join) = match self.tabs.filter(|_| unit.tab) {
+            Some(tabs) => match tabs.next(s.x, s.first) {
+                Some(stop) => (stop - s.x, 0.0),
+                None => (unit.width, self.join(s.last, j)),
+            },
+            None => (unit.width, self.join(s.last, j)),
+        };
         let carried = self.carried_until.is_some_and(|until| j <= until);
         if strict && !carried {
-            if s.last.is_some() && s.split + join + width > self.available {
+            if s.last.is_some() && s.split + join + width > s.available {
                 return Placement::OverHere;
             }
             s.split += join + width;
-        } else if !carried && s.x + join + width > self.available + self.tolerance {
+        } else if !carried && s.x + join + width > s.available + s.available * WRAP_TOLERANCE_RATIO {
             if s.last.is_none() {
                 if spaces {
                     if let Some(u) = self.units.get_mut(j) {
@@ -306,6 +385,18 @@ fn segments(units: &[Unit]) -> Vec<DrawSegment> {
 /// line break ends a line even an empty one; any other line with nothing on it is left out;
 /// at least one line.
 pub fn wrap(runs: &[DrawRun<'_>], available: f64, measure: &dyn DrawingMeasure) -> Vec<Vec<DrawSegment>> {
+    wrap_lines(runs, LineWidths::all(available), WordBreaks::Nowhere, None, measure)
+}
+
+/// [`wrap`] with the first line's width its own, words broken where `breaks` allows, and
+/// tabs advancing to `tabs`' stops (`None`: as wide as their glyph).
+pub fn wrap_lines(
+    runs: &[DrawRun<'_>],
+    widths: LineWidths,
+    breaks: WordBreaks,
+    tabs: Option<&dyn TabStops>,
+    measure: &dyn DrawingMeasure,
+) -> Vec<Vec<DrawSegment>> {
     let mut pieces = Vec::new();
     for (index, run) in runs.iter().enumerate() {
         if run.text.is_empty() {
@@ -320,11 +411,13 @@ pub fn wrap(runs: &[DrawRun<'_>], available: f64, measure: &dyn DrawingMeasure) 
                     forced: true,
                     strict: false,
                     dropped: false,
+                    tab: false,
                 });
             }
-            for unit in units(text) {
+            for unit in units(text, breaks, tabs.is_some()) {
                 pieces.push(Unit {
                     width: measure.width(&unit, run.size, run.bold, run.faces),
+                    tab: tabs.is_some() && unit == "\t",
                     text: unit,
                     run: index,
                     forced: false,
@@ -337,13 +430,15 @@ pub fn wrap(runs: &[DrawRun<'_>], available: f64, measure: &dyn DrawingMeasure) 
     if pieces.is_empty() {
         return vec![Vec::new()];
     }
-    let available = available.max(1.0);
     let mut rules = DrawingLines {
         runs,
         measure,
         units: pieces,
-        available,
-        tolerance: available * WRAP_TOLERANCE_RATIO,
+        available: LineWidths {
+            first: widths.first.max(1.0),
+            rest: widths.rest.max(1.0),
+        },
+        tabs,
         carried_until: None,
     };
     let mut lines = Vec::new();

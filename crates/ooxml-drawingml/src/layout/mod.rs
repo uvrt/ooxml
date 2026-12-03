@@ -20,10 +20,11 @@ pub use bullet::AutoNumbers;
 use bullet::{bullet_size_pt, bullet_text, is_picture, Counters};
 use metrics::{
     default_ascender_ratio, default_font_size, default_line_ratio, estimate_height, faces, first_baseline_px,
-    line_descent, line_font_size, line_height_px, line_natural_height, paragraph_descent, paragraph_font_size,
-    paragraph_natural_height, run_properties, shrink_to_fit, size_or, spacing_px, stored_autofit, wrap_paragraph,
+    line_descent, line_font_size, line_height_px, line_natural_height, line_starts, paragraph_descent,
+    paragraph_font_size, paragraph_natural_height, run_properties, shrink_to_fit, size_or, spacing_px, stored_autofit,
+    wrap_paragraph, ParagraphTabs, Wrapping,
 };
-use ooxml_text::{DrawSegment, DrawingMeasure};
+use ooxml_text::{DrawSegment, DrawingMeasure, LineWidths, WordBreaks};
 use std::borrow::Cow;
 
 /// Where a text body's first baseline stands at or below single spacing.
@@ -76,6 +77,28 @@ pub enum WordArtVert {
     Stacked,
 }
 
+/// Where a paragraph's first line starts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FirstLine {
+    /// At the margin, as every other line (0.3.10's).
+    Margin,
+    /// Where it has no bullet, at the margin plus the indent (not left of the text box);
+    /// with one, at the margin. PowerPoint's (`powerpoint/observations/
+    /// paragraph-indents.json`): a hanging indent with `buNone` starts the first line in the
+    /// hang, a positive one past the margin.
+    Indented,
+}
+
+/// How far a tab on a line advances.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TabAdvance {
+    /// As wide as its glyph, in wrapping (0.3.10's).
+    Glyph,
+    /// To the next stop ([`metrics::ParagraphTabs`]): PowerPoint's
+    /// (`powerpoint/observations/paragraph-indents.json`).
+    Stops,
+}
+
 /// The rules an application lays text out by.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct LayoutRules {
@@ -91,6 +114,12 @@ pub struct LayoutRules {
     pub word_art_vert: WordArtVert,
     /// Automatic numbers.
     pub auto_numbers: AutoNumbers,
+    /// Where a paragraph's first line starts.
+    pub first_line: FirstLine,
+    /// Where a line may end inside a word.
+    pub word_breaks: WordBreaks,
+    /// How far a tab advances in wrapping.
+    pub tabs: TabAdvance,
 }
 
 /// A line's advance from the baseline before it, as written: `0` on the first line, else
@@ -253,6 +282,9 @@ pub struct LaidLine {
     pub width: f64,
     /// What it holds.
     pub content: LineContent,
+    /// The stop a tab on it advances to before any other, px from the box's left: the
+    /// margin, on a first line that starts in the hang ([`metrics::ParagraphTabs`]).
+    pub tab_hang: Option<f64>,
 }
 
 /// A column of a body: its paragraphs' lines.
@@ -377,6 +409,10 @@ fn columns(body: &TextBody, size: (f64, f64), rules: LayoutRules, m: &dyn Drawin
             wraps,
             column_width,
             (props.line_reduction, props.font_scale),
+            Wrapping {
+                rules,
+                default_tab: emu_to_px(props.default_tab_size),
+            },
             m,
         );
         let full = groups.last().is_some_and(|g| g.1 > g.0);
@@ -577,11 +613,15 @@ fn column(
     let text_width = if columns > 1 { full / columns as f64 } else { full };
     let default = default_font_size(paragraphs);
     let wraps = props.wrap != "none";
+    let wrapping = Wrapping {
+        rules,
+        default_tab: emu_to_px(props.default_tab_size),
+    };
     let mut scale = props.font_scale;
     let reduction = props.line_reduction;
     if props.auto_fit == "normAutofit" && wraps && rules.autofit == Autofit::Fit {
         let room = (text_width, d.height - d.top - d.bottom);
-        scale = shrink_to_fit(paragraphs, default, scale, reduction, room, m);
+        scale = shrink_to_fit(paragraphs, default, scale, reduction, room, wrapping, m);
     }
     let sizes = Sizes {
         default,
@@ -593,6 +633,7 @@ fn column(
     let mut flow = Flow {
         dims: d,
         text_width,
+        default_tab: wrapping.default_tab,
         wraps,
         sizes,
         rules,
@@ -607,7 +648,7 @@ fn column(
     for (index, paragraph) in range.clone().zip(paragraphs) {
         previous_after = flow.paragraph(index, paragraph, previous_after, counters);
     }
-    let total = estimate_height(paragraphs, default, wraps, text_width, (reduction, scale), m);
+    let total = estimate_height(paragraphs, default, wraps, text_width, (reduction, scale), wrapping, m);
     let mut y_start = d.top;
     if props.anchor == "ctr" {
         y_start = (d.height - total) / 2.0;
@@ -641,10 +682,16 @@ struct Sizes {
 
 /// A paragraph's horizontal placement and what leads its first line.
 struct Place {
+    /// The first line's x.
+    first_x: f64,
+    /// The first line's start and the others', px from the text area's left.
+    starts: (f64, f64),
+    /// The first line's [`LaidLine::tab_hang`].
+    tab_hang: Option<f64>,
     x: f64,
     anchor: Anchor,
     bullet_x: f64,
-    width: f64,
+    widths: LineWidths,
     bullet: Option<String>,
     picture: bool,
 }
@@ -653,6 +700,8 @@ struct Place {
 struct Flow<'m> {
     dims: Dims,
     text_width: f64,
+    /// The body's default tab size, px.
+    default_tab: f64,
     wraps: bool,
     sizes: Sizes,
     rules: LayoutRules,
@@ -736,7 +785,13 @@ impl Flow<'_> {
         }
     }
 
-    fn push(&mut self, (index, paragraph): (usize, &Paragraph), place: &Place, dy: Dy, content: LineContent) {
+    fn push(
+        &mut self,
+        (index, paragraph): (usize, &Paragraph),
+        (place, first): (&Place, bool),
+        dy: Dy,
+        content: LineContent,
+    ) {
         self.baseline += dy.value();
         let width = match &content {
             LineContent::Blank => 0.0,
@@ -744,7 +799,8 @@ impl Flow<'_> {
         };
         self.lines.push(LaidLine {
             paragraph: index,
-            x: place.x,
+            x: if first { place.first_x } else { place.x },
+            tab_hang: place.tab_hang.filter(|_| first),
             anchor: place.anchor,
             dy,
             baseline: self.baseline,
@@ -760,7 +816,8 @@ impl Flow<'_> {
         let margin = emu_to_px(props.margin_left.unwrap_or(0.0));
         let indent = emu_to_px(props.indent.unwrap_or(0.0));
         let text_start = self.dims.left + margin;
-        let width = self.text_width - margin;
+        let (starts, widths) = line_starts(paragraph, self.text_width, self.rules.first_line);
+        let first_start = starts.0;
         let has_text = paragraph.runs.iter().any(|r| !r.text.is_empty());
         let whitespace_is_text = self.rules.blank_paragraphs == BlankParagraphs::Text;
         let bullet = if has_text || !whitespace_is_text {
@@ -768,12 +825,25 @@ impl Flow<'_> {
         } else {
             None
         };
-        let (x, anchor) = alignment(props.alignment.as_deref(), text_start, width, &self.dims);
+        let (x, anchor) = alignment(props.alignment.as_deref(), text_start, widths.rest, &self.dims);
+        let (first_x, _) = alignment(
+            props.alignment.as_deref(),
+            self.dims.left + first_start,
+            widths.first,
+            &self.dims,
+        );
+        let tab_hang = (self.rules.tabs == TabAdvance::Stops)
+            .then(|| ParagraphTabs::new(paragraph, starts, self.default_tab).hang())
+            .flatten()
+            .map(|hang| self.dims.left + hang);
         let place = Place {
+            first_x,
+            starts,
+            tab_hang,
             x,
             anchor,
             bullet_x: text_start + indent,
-            width,
+            widths,
             bullet: bullet.filter(|b| !b.is_empty()),
             picture: is_picture(props),
         };
@@ -790,7 +860,7 @@ impl Flow<'_> {
             let height = line_height_px(paragraph, natural, self.sizes.reduction);
             let descent = paragraph_descent(paragraph, self.sizes.default, self.sizes.scale, m);
             let dy = self.dy(height, descent, gap);
-            self.push((index, paragraph), &place, dy, LineContent::Blank);
+            self.push((index, paragraph), (&place, true), dy, LineContent::Blank);
         } else if self.wraps {
             self.wrapped(index, paragraph, &place, gap);
         } else {
@@ -802,7 +872,18 @@ impl Flow<'_> {
     fn wrapped(&mut self, index: usize, paragraph: &Paragraph, place: &Place, gap: f64) {
         let m = self.m;
         let sizes = self.sizes;
-        let mut lines = wrap_paragraph(paragraph, place.width, sizes.default * sizes.scale, sizes.scale, m);
+        let wrapping = Wrapping {
+            rules: self.rules,
+            default_tab: self.default_tab,
+        };
+        let mut lines = wrap_paragraph(
+            paragraph,
+            (place.starts, place.widths),
+            wrapping,
+            sizes.default * sizes.scale,
+            sizes.scale,
+            m,
+        );
         if self.rules.blank_paragraphs == BlankParagraphs::Text {
             if let Some(first) = lines.first_mut().filter(|l| l.is_empty()) {
                 *first = first_line_whitespace(paragraph);
@@ -819,7 +900,7 @@ impl Flow<'_> {
                 );
                 let descent = paragraph_descent(paragraph, sizes.default, sizes.scale, m);
                 let dy = self.dy(height, descent, line_gap);
-                self.push((index, paragraph), place, dy, LineContent::Blank);
+                self.push((index, paragraph), (place, line_index == 0), dy, LineContent::Blank);
                 continue;
             }
             let natural = line_natural_height(segment_properties(paragraph, &segments), sizes.default, sizes.scale, m);
@@ -841,7 +922,12 @@ impl Flow<'_> {
                     None
                 }
             };
-            self.push((index, paragraph), place, dy, LineContent::Text { segments, bullet });
+            self.push(
+                (index, paragraph),
+                (place, line_index == 0),
+                dy,
+                LineContent::Text { segments, bullet },
+            );
         }
     }
 
@@ -888,13 +974,24 @@ impl Flow<'_> {
                 text: r.text.clone(),
             })
             .collect();
-        self.push((index, paragraph), place, dy, LineContent::Text { segments, bullet });
+        self.push(
+            (index, paragraph),
+            (place, true),
+            dy,
+            LineContent::Text { segments, bullet },
+        );
     }
 }
 
 /// The height, px, `spAutoFit` grows a box of `width` x `height` px to for `text`; `None`
 /// where the text already fits or there is none.
-pub fn sp_autofit_needed(text: &TextBody, width: f64, height: f64, m: &dyn DrawingMeasure) -> Option<f64> {
+pub fn sp_autofit_needed(
+    text: &TextBody,
+    width: f64,
+    height: f64,
+    rules: LayoutRules,
+    m: &dyn DrawingMeasure,
+) -> Option<f64> {
     let body = &text.properties;
     if !has_text(&text.paragraphs) {
         return None;
@@ -909,6 +1006,10 @@ pub fn sp_autofit_needed(text: &TextBody, width: f64, height: f64, m: &dyn Drawi
         body.wrap != "none",
         column_width,
         (0.0, 1.0),
+        Wrapping {
+            rules,
+            default_tab: emu_to_px(body.default_tab_size),
+        },
         m,
     );
     if columns > 1 && body.vert == "horz" {
@@ -949,6 +1050,9 @@ mod column_tests {
         columns: ColumnFlow::Balanced,
         word_art_vert: WordArtVert::Turned,
         auto_numbers: AutoNumbers::PowerPoint,
+        first_line: FirstLine::Indented,
+        word_breaks: WordBreaks::AfterDashes,
+        tabs: TabAdvance::Stops,
     };
 
     /// `items` one-line paragraphs in `columns` columns `gap` EMU apart, in a box four lines
@@ -990,6 +1094,93 @@ mod column_tests {
                 .map(|c| (c.lines[0].x * 100.0).round() / 100.0)
                 .collect(),
         )
+    }
+
+    /// One paragraph of `text` at 18 pt (9 pt a character) in a box 200 pt wide with no
+    /// insets, `marL` 36 pt and `indent` -27 pt, with `bullet`: each line's x (pt) and text.
+    fn hanging(text: &str, bullet: Option<crate::drawable::Bullet>, rules: LayoutRules) -> Vec<(f64, String)> {
+        let pt = |v: f64| v * 12700.0;
+        let body = TextBody {
+            paragraphs: vec![Paragraph {
+                runs: vec![TextRun {
+                    text: text.into(),
+                    properties: RunProperties {
+                        font_size: Some(18.0),
+                        ..RunProperties::default()
+                    },
+                }],
+                properties: crate::drawable::ParagraphProperties {
+                    margin_left: Some(pt(36.0)),
+                    indent: Some(pt(-27.0)),
+                    bullet,
+                    ..Default::default()
+                },
+                ..Paragraph::default()
+            }],
+            properties: BodyProperties {
+                margin_left: 0.0,
+                margin_right: 0.0,
+                auto_fit: "noAutofit".into(),
+                ..BodyProperties::default()
+            },
+        };
+        let frame = Transform {
+            extent_width: pt(200.0),
+            extent_height: pt(200.0),
+            ..Transform::default()
+        };
+        let layout = lay_out(&body, &frame, rules, &Even);
+        layout.columns[0]
+            .lines
+            .iter()
+            .map(|line| {
+                let text = match &line.content {
+                    LineContent::Text { segments, .. } => segments.iter().map(|s| s.text.as_str()).collect(),
+                    LineContent::Blank => String::new(),
+                };
+                ((line.x / crate::units::PX_PER_PT * 100.0).round() / 100.0, text)
+            })
+            .collect()
+    }
+
+    /// `powerpoint/observations/paragraph-indents.json`: with no bullet the first line starts
+    /// in the hang (marL + indent) and fills from there; with one, at marL.
+    #[test]
+    fn a_first_line_without_a_bullet_starts_at_the_indent() {
+        // 200 pt: 191 from the hang (21 characters), 164 from the margin (18)
+        let text = "aaaaaaaaaaaaaaaaaaaa bbbbbbbbbbbbbbbbb ccc";
+        assert_eq!(
+            hanging(text, Some(crate::drawable::Bullet::None), RULES),
+            [
+                (9.0, "aaaaaaaaaaaaaaaaaaaa".into()),
+                (36.0, "bbbbbbbbbbbbbbbbb".into()),
+                (36.0, "ccc".into())
+            ]
+        );
+        let bulleted = hanging(text, Some(crate::drawable::Bullet::Char("•".into())), RULES);
+        assert_eq!(bulleted.first().map(|l| l.0), Some(36.0));
+        let margin = LayoutRules {
+            first_line: FirstLine::Margin,
+            ..RULES
+        };
+        assert_eq!(hanging(text, None, margin).first().map(|l| l.0), Some(36.0));
+    }
+
+    /// `paragraph-indents.json`: a tab on a first line in the hang advances to the margin
+    /// (from 9 pt to 36), not by its glyph (9 pt).
+    #[test]
+    fn a_tab_in_the_hang_advances_to_the_margin() {
+        let text = "\taaaaaaaaaaaaaaaa bb";
+        let none = Some(crate::drawable::Bullet::None);
+        assert_eq!(
+            hanging(text, none.clone(), RULES),
+            [(9.0, "\taaaaaaaaaaaaaaaa".into()), (36.0, "bb".into())]
+        );
+        let glyph = LayoutRules {
+            tabs: TabAdvance::Glyph,
+            ..RULES
+        };
+        assert_eq!(hanging(text, none, glyph).len(), 1);
     }
 
     /// `powerpoint/observations/text-columns-overflow.json`: a column takes the lines that fit,
