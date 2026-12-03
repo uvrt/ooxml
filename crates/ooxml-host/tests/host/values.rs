@@ -150,8 +150,7 @@ fn the_applications_images_and_outputs_are_the_sessions() {
 }
 
 mod waiting_workbook {
-    //! A source its format does not serve yet (a workbook's defined name or region until E2,
-    //! workbook-regions-wait-for-e2-2026-12-02) refuses the call that names it not supported
+    //! A source its format does not serve yet refuses the call that names it not supported
     //! -- its rows, a reference to one of its values, a check of numbers that would read its
     //! tables -- never answered without it.
 

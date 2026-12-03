@@ -4,7 +4,7 @@
 
 #![allow(clippy::unwrap_used, clippy::indexing_slicing)]
 
-use crate::toy::{call, call_as, session};
+use crate::toy::{call, call_as, session, session_of_toys, ToyFormat};
 use ooxml_host::CallAs;
 use serde_json::{json, Map, Value};
 
@@ -16,6 +16,26 @@ fn the_one_acceptance_notes_what_it_read_first() {
     assert_eq!(reply["warnings"], json!(["where read as target"]));
     assert_eq!(reply["version"], 1);
     assert_eq!(reply["doc"], "d1");
+}
+
+#[test]
+fn a_refused_change_names_its_document_only_where_its_format_says_so() {
+    // docx-agent 0.1's rule (the default): unnamed
+    let s = session();
+    let refused = call(&s, "toy_set", json!({"doc": "d1", "target": "a", "text": ""}));
+    assert_eq!(refused["ok"], false, "{refused}");
+    assert_eq!(refused["doc"], Value::Null);
+    assert_eq!(refused["version"], Value::Null);
+    // pptx-agent's and xlsx-agent's: named, at the version it read
+    let s = session_of_toys(ToyFormat { refusals_named: true });
+    assert_eq!(
+        call(&s, "toy_set", json!({"doc": "d1", "target": "a", "text": "x"}))["version"],
+        1
+    );
+    let refused = call(&s, "toy_set", json!({"doc": "d1", "target": "a", "text": ""}));
+    assert_eq!(refused["ok"], false, "{refused}");
+    assert_eq!(refused["doc"], "d1");
+    assert_eq!(refused["version"], 1);
 }
 
 #[test]

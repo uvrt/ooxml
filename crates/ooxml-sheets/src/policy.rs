@@ -10,9 +10,11 @@
 
 use crate::address::{parse_address, Address, SheetRef, TableAddress};
 use crate::book::pick_sheet;
+use crate::cells::ReadSettings;
 use crate::config::{ConfigError, WritePolicy};
-use crate::source::{Region, Regions, SourceErrorKind};
+use crate::source::{Region, Regions, SourceCache};
 use crate::{Area, Cell, SheetsError, Workbook};
+use std::borrow::Cow;
 use std::collections::HashMap;
 
 /// Why policies could not be resolved against a workbook.
@@ -21,10 +23,6 @@ pub enum PolicyError {
     /// A policy names what the workbook does not have (`bad_policy`).
     #[error(transparent)]
     Refused(#[from] ConfigError),
-    /// A policy names a defined name or detected region, which waits for their port:
-    /// the form not supported.
-    #[error("{0}")]
-    NotSupported(String),
     /// The workbook's parts could not be read.
     #[error("{0}")]
     Unreadable(String),
@@ -58,17 +56,26 @@ pub struct Allowed {
 }
 
 impl Allowed {
-    /// `policies` resolved against `workbook` and its `regions`.
+    /// `policies` resolved against `workbook` and its `regions`: a table, declared table,
+    /// defined name or detected region named, its cells read through `cache` (this
+    /// version's) with `settings`.
     ///
     /// # Errors
     /// [`PolicyError::Refused`] for the first entry naming a sheet, table or column the
     /// workbook does not have, or asking new rows of a table that cannot take them.
-    pub fn resolve(workbook: &Workbook, regions: &Regions, policies: &[WritePolicy]) -> Result<Allowed, PolicyError> {
+    pub fn resolve(
+        workbook: &Workbook,
+        (regions, cache, settings): (&Regions, &SourceCache, &ReadSettings),
+        policies: &[WritePolicy],
+    ) -> Result<Allowed, PolicyError> {
+        let book = Book {
+            workbook,
+            regions,
+            cache,
+            settings,
+        };
         Ok(Allowed {
-            areas: policies
-                .iter()
-                .map(|p| areas(workbook, regions, p))
-                .collect::<Result<_, _>>()?,
+            areas: policies.iter().map(|p| areas(&book, p)).collect::<Result<_, _>>()?,
             formulas: policies.iter().all(|p| p.formulas),
             replace_formulas: policies.iter().all(|p| p.replace_formulas),
         })
@@ -85,12 +92,17 @@ impl Allowed {
     }
 }
 
+/// The workbook version policies are resolved against.
+struct Book<'a> {
+    workbook: &'a Workbook,
+    regions: &'a Regions,
+    cache: &'a SourceCache,
+    settings: &'a ReadSettings,
+}
+
 /// The areas `policy` lets be written, by sheet part.
-fn areas(
-    workbook: &Workbook,
-    regions: &Regions,
-    policy: &WritePolicy,
-) -> Result<HashMap<String, Vec<Area>>, PolicyError> {
+fn areas(book: &Book<'_>, policy: &WritePolicy) -> Result<HashMap<String, Vec<Area>>, PolicyError> {
+    let (workbook, regions) = (book.workbook, book.regions);
     let mut out: HashMap<String, Vec<Area>> = HashMap::new();
     for (n, text) in policy.cells.iter().enumerate() {
         let (part, area) = cell_area(workbook, regions, text, &format!("cells[{n}]"))?;
@@ -98,7 +110,8 @@ fn areas(
     }
     for (n, entry) in policy.tables.iter().enumerate() {
         let path = format!("tables[{n}]");
-        let region = table(workbook, regions, &entry.table, &path)?;
+        let region = table(book, &entry.table, &path)?;
+        let region: &Region = &region;
         let derived = |index: usize| region.derived.get(index).cloned().flatten();
         let columns: Vec<String> = match &entry.columns {
             Some(columns) => columns.clone(),
@@ -180,18 +193,20 @@ fn cell_area(workbook: &Workbook, regions: &Regions, text: &str, path: &str) -> 
     Ok((part.clone(), address.area()))
 }
 
-/// The table, declared table or region `name` names; `bad_policy` when there is none, a name
-/// or region not supported until their port.
-fn table<'r>(workbook: &Workbook, regions: &'r Regions, name: &str, path: &str) -> Result<&'r Region, PolicyError> {
-    let address = TableAddress::parse(name).map_err(|_| refused(&format!("{path}.table"), "no table", Vec::new()))?;
-    regions.find(workbook, &address).map_err(|error| match error.kind {
-        SourceErrorKind::NotSupported { .. } => PolicyError::NotSupported(format!("a write policy naming {name}")),
-        _ => refused(
+/// The table, declared table, defined name or region `name` names; `bad_policy` when there
+/// is none.
+fn table<'r>(book: &Book<'r>, name: &str, path: &str) -> Result<Cow<'r, Region>, PolicyError> {
+    let no_table = || {
+        refused(
             &format!("{path}.table"),
             format!("{name} is no table, name or region of the workbook"),
-            regions.known_names(workbook).unwrap_or_default(),
-        ),
-    })
+            book.regions.known_names(book.workbook).unwrap_or_default(),
+        )
+    };
+    let address = TableAddress::parse(name).map_err(|_| no_table())?;
+    book.regions
+        .find(book.workbook, &address, book.cache, book.settings)
+        .map_err(|_| no_table())
 }
 
 /// The rows of `region`'s capacity below its data rows, in its key column and `own` columns.

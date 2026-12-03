@@ -255,6 +255,10 @@ fn toy_read(args: &ToyRead, version: &ToyVersion<'_>, _cancel: &dyn Cancel) -> R
 }
 
 fn toy_set(args: &ToySet, editing: &ToyEditing<'_>) -> ToolResult<Value> {
+    if args.text.is_empty() {
+        let way_out = WayOut::names(["text"]).unwrap_or_else(|| WayOut::one(Value::from("text")));
+        return ToolResult::failed(ToolError::refusal(Refusal::InvalidArguments, "text is empty", way_out).at("text"));
+    }
     if let Err(error) = (editing.write)(&part(&args.target), &format!("<t>{}</t>", args.text)) {
         return ToolResult::failed(error);
     }
@@ -283,8 +287,12 @@ fn listing(arguments: &Map<String, Value>) -> bool {
     arguments.get("action").and_then(Value::as_str) == Some("list")
 }
 
-/// The toy format.
-pub struct ToyFormat;
+/// The toy format; `refusals_named`: whether a refused change names its document
+/// ([`Format::refusal_names_document`]).
+#[derive(Default)]
+pub struct ToyFormat {
+    pub refusals_named: bool,
+}
 
 impl Format for ToyFormat {
     fn kind(&self) -> DocKind {
@@ -370,6 +378,10 @@ impl Format for ToyFormat {
 
     fn gives_scale_values(&self) -> bool {
         true
+    }
+
+    fn refusal_names_document(&self) -> bool {
+        self.refusals_named
     }
 
     fn detect(&self, bytes: &[u8], name: &str) -> bool {
@@ -824,7 +836,23 @@ pub fn empty_session(settings: HostSettings) -> HostSession {
 
 /// [`empty_session`], the session made with `config`.
 pub fn empty_session_of(settings: HostSettings, config: SessionConfig) -> HostSession {
-    let formats: Vec<Arc<dyn Format>> = vec![Arc::new(ToyFormat), Arc::new(PackageFormat(DocKind::Xlsx))];
+    toy_session_of(ToyFormat::default(), settings, config)
+}
+
+/// A session of `toy` (and of workbooks kept as packages) with one toy document open (`d1`).
+pub fn session_of_toys(toy: ToyFormat) -> HostSession {
+    let config = SessionConfig {
+        store: StoreConfig::default(),
+        locale: None,
+        fixed_time: None,
+    };
+    let session = toy_session_of(toy, HostSettings::default(), config);
+    session.open(package(), DocKind::Pptx, "deck.pptx").unwrap();
+    session
+}
+
+fn toy_session_of(toy: ToyFormat, settings: HostSettings, config: SessionConfig) -> HostSession {
+    let formats: Vec<Arc<dyn Format>> = vec![Arc::new(toy), Arc::new(PackageFormat(DocKind::Xlsx))];
     let host = Arc::new(Host::new(formats, settings, Arc::new(HostTools)));
     host.session(config, context())
 }
@@ -915,7 +943,7 @@ impl FormatDoc for WaitingBook {
 /// A host of the toy format and of [`WaitingBooks`], and a session of it with the toy
 /// document `d1` and the workbook `d2` open.
 pub fn session_with_a_waiting_workbook() -> HostSession {
-    let formats: Vec<Arc<dyn Format>> = vec![Arc::new(ToyFormat), Arc::new(WaitingBooks)];
+    let formats: Vec<Arc<dyn Format>> = vec![Arc::new(ToyFormat::default()), Arc::new(WaitingBooks)];
     let host = Arc::new(Host::new(formats, HostSettings::default(), Arc::new(HostTools)));
     let session = host.session(
         SessionConfig {

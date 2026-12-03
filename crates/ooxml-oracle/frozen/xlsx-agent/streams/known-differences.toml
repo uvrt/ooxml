@@ -22,3 +22,11 @@ stream = "tests/test_read_tools"
 case = "test_read_tools::test_read_errors_use_the_tool_error_mapping[dataset]#1"
 fields = ["result.doc", "result.version"]
 cause = "Phase 3 D1 (ooxml-host, decision D4): a dataset a call names is checked before its document is read, so its refusal names no document or version, as Word's calls' do"
+
+[[difference]]
+decision = "stale-saved-values-refused-2026-12-02"
+stream = "tests/test_sources_deck"
+case = "test_sources_deck::test_a_deck_table_from_edited_formula_cells_is_placed_stale_with_its_caches#1"
+at = 3
+fields = ["result"]
+cause = "Phase 4 E2b-1 (#554): the detected region t:Stock!A9 is read, and its 15 formula cells' saved values are ones Excel recalculates on open (the workbook was last saved by another application: reason recalculated_on_open), so ppt_add_table refuses them (stale_saved_values, main's X1 ruling) where 0.1 placed them marked cached_unverified"

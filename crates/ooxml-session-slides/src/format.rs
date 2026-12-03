@@ -91,11 +91,17 @@ impl Format for SlidesFormat {
             models,
             baseline,
             opened: package,
+            min_text_size: self.min_text_size.clone(),
         }))
     }
 
     fn detect(&self, bytes: &[u8], name: &str) -> bool {
         is_deck(bytes, name)
+    }
+
+    /// A refused change names the deck at the version it read, as pptx-agent 0.1's replies do.
+    fn refusal_names_document(&self) -> bool {
+        true
     }
 
     /// A deck's texts are a check of numbers' (as pptx-agent 0.1 read them): refused as not
@@ -126,6 +132,9 @@ pub struct SlidesDoc {
     /// The package as it was opened: what a save brings `app.xml` up to date from
     /// (`ooxml_slides::app`).
     opened: Package,
+    /// The application's minimum text size by kind, as its format was made with: what the
+    /// checks list `small_text` against.
+    min_text_size: ooxml_tools_slides::TextMinimums,
 }
 
 impl SlidesDoc {
@@ -181,7 +190,7 @@ impl SlidesDoc {
     /// the whole call, #528; the epoch where the context names none, as a call's).
     fn checks_of(&self, deck: &Deck, touched: &[String], context: &CallContext) -> Map<String, Value> {
         let clock = clock_at(context.date.as_deref().unwrap_or_default());
-        ooxml_tools_slides::checks::deck_checks(deck, touched, clock, &self.validation_of(deck))
+        ooxml_tools_slides::checks::deck_checks(deck, touched, clock, &self.min_text_size, &self.validation_of(deck))
     }
 }
 

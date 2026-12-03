@@ -10,7 +10,9 @@
 use ooxml_opc::Limits;
 use ooxml_sheets::address::{parse_address, Address};
 use ooxml_sheets::cells::{CellData, ReadSettings, ValueType};
-use ooxml_sheets::source::{read_cached, Counted, Regions, SourceCache, SourceError, SourceErrorKind, SourceRows};
+use ooxml_sheets::source::{
+    read_cached, Block, Counted, Regions, SourceCache, SourceError, SourceErrorKind, SourceRows,
+};
 use ooxml_sheets::Workbook;
 use ooxml_tools_sheets::config::{declarations, redaction};
 use serde_json::{json, Map, Value};
@@ -31,10 +33,9 @@ fn error(e: &SourceError) -> Value {
         SourceErrorKind::NotFound { what } => ("NameNotFound", None, Some(*what)),
         SourceErrorKind::Region(code) => ("RegionError", Some(*code), None),
         SourceErrorKind::Stale { .. } => ("Stale", None, None),
-        SourceErrorKind::NotSupported { what } => ("NotSupported", None, Some(*what)),
         SourceErrorKind::Unreadable => ("Unreadable", None, None),
     };
-    json!({"error": kind, "code": code, "what": what, "message": e.message,
+    json!({"error": kind, "code": code, "what": what, "reason": e.reason, "message": e.message,
            "valid_options": e.valid_options.iter().take(50).collect::<Vec<_>>()})
 }
 
@@ -122,6 +123,38 @@ fn read_in(workbook: &Workbook, regions: &Regions, address: &str, cache: &Source
     }
 }
 
+/// One sheet's blocks as 0.1's dump gives them: a region's address, kind, range, columns,
+/// key, shape, title, flags with their counts and data rows; an unclear block's address and
+/// reason; or the refusal.
+fn blocks(workbook: &Workbook, regions: &Regions, sheet: &str, cache: &SourceCache) -> Value {
+    match regions.blocks(workbook, sheet, cache, &ReadSettings::default()) {
+        Ok(found) => {
+            let blocks: Vec<Value> = found
+                .iter()
+                .map(|block| match block {
+                    Block::Unclear { address, reason } => json!([address, reason]),
+                    Block::Region(r) => json!([
+                        r.whole_text(),
+                        r.kind.as_str(),
+                        r.whereabouts(),
+                        r.columns,
+                        r.key,
+                        r.shape.as_str(),
+                        r.title,
+                        r.problems()
+                            .iter()
+                            .map(|(c, a, n)| json!([c, a, n]))
+                            .collect::<Vec<_>>(),
+                        r.rows(),
+                    ]),
+                })
+                .collect();
+            json!({ "blocks": blocks })
+        }
+        Err(e) => error(&e),
+    }
+}
+
 /// The workbook at `path`, every text it gives redacted by the declarations in
 /// `XLSX_SOURCES_REDACT` when set (the differential with redaction on).
 fn open(path: &str) -> Result<Workbook, String> {
@@ -199,29 +232,45 @@ pub fn run(args: &[String]) -> Result<(), String> {
     replay(args.first().ok_or("xlsx-sources REF.jsonl")?)
 }
 
+/// A workbook opened for the dump's reads, its own regions and the cells they read; or why
+/// it did not open.
+type Opened = Result<(Workbook, Regions, SourceCache), Value>;
+
 /// Each read of the dump `reference` read here, one JSON line each: among the workbook's own
 /// tables, or those its line's declarations declare.
 fn replay(reference: &str) -> Result<(), String> {
     let text = std::fs::read_to_string(reference).map_err(|e| format!("{reference}: {e}"))?;
-    let mut current: Option<(String, Result<Workbook, String>)> = None;
+    // The workbook read last, its own regions and the cells they read.
+    let mut current: Option<(String, Opened)> = None;
     // The declarations last declared, the regions they gave and their cells read.
     let mut declared: Option<(String, Result<Regions, Value>, SourceCache)> = None;
     for line in text.lines().filter(|l| !l.trim().is_empty()) {
         let entry: Value = serde_json::from_str(line).map_err(|e| e.to_string())?;
-        let (Some(file), Some(address)) = (
-            entry.get("file").and_then(Value::as_str),
-            entry.get("address").and_then(Value::as_str),
-        ) else {
+        let Some(file) = entry.get("file").and_then(Value::as_str) else {
             continue;
         };
+        let address = entry.get("address").and_then(Value::as_str);
+        let sheet = entry.get("sheet").and_then(Value::as_str);
+        if address.is_none() && sheet.is_none() {
+            continue;
+        }
         if current.as_ref().is_none_or(|(f, _)| f != file) {
-            current = Some((file.to_owned(), open(file)));
+            let opened = open(file)
+                .map_err(|e| json!({"error": "OpenError", "message": e}))
+                .and_then(|w| match Regions::of(&w) {
+                    Ok(regions) => Ok((w, regions, SourceCache::default())),
+                    Err(e) => Err(error(&SourceError::from(e))),
+                });
+            current = Some((file.to_owned(), opened));
             declared = None;
         }
         let given = entry.get("declarations");
-        let mut out = match (current.as_ref().map(|(_, w)| w), given) {
-            (Some(Ok(workbook)), None) => read(workbook, address),
-            (Some(Ok(workbook)), Some(given)) => {
+        let mut out = match (current.as_ref().map(|(_, w)| w), given, address, sheet) {
+            (Some(Ok((workbook, regions, cache))), None, None, Some(sheet)) => blocks(workbook, regions, sheet, cache),
+            (Some(Ok((workbook, regions, cache))), None, Some(address), _) => {
+                read_in(workbook, regions, address, cache)
+            }
+            (Some(Ok((workbook, _, _))), Some(given), Some(address), _) => {
                 let key = given.to_string();
                 if declared.as_ref().is_none_or(|(k, _, _)| *k != key) {
                     let regions = crate::xlsx_declare::declared(workbook, given);
@@ -233,12 +282,17 @@ fn replay(reference: &str) -> Result<(), String> {
                     None => Value::Null,
                 }
             }
-            (Some(Err(e)), _) => json!({"error": "OpenError", "message": e}),
-            (None, _) => Value::Null,
+            (Some(Err(e)), _, _, _) => e.clone(),
+            _ => Value::Null,
         };
         if let Some(object) = out.as_object_mut() {
             object.insert("file".into(), Value::from(file));
-            object.insert("address".into(), Value::from(address));
+            if let Some(address) = address {
+                object.insert("address".into(), Value::from(address));
+            }
+            if let Some(sheet) = sheet {
+                object.insert("sheet".into(), Value::from(sheet));
+            }
             if let Some(given) = given {
                 object.insert("declarations".into(), given.clone());
             }

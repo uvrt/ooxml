@@ -276,7 +276,9 @@ fn a_declared_table_replaces_the_excel_table_it_covers_and_is_served_without_its
     assert_eq!(regions.tables().count(), 0);
     assert_eq!(regions.withheld("Data")[0].first.column, 2);
 
-    let refused = regions.find(&book, &table("t:Sales")).unwrap_err();
+    let refused = regions
+        .find(&book, &table("t:Sales"), &SourceCache::default(), &settings)
+        .unwrap_err();
     assert_eq!(
         refused.message,
         "t:Sales lies in t:regions, a declared table: address it as t:regions"
@@ -414,6 +416,8 @@ fn a_write_policy_lets_its_cells_and_table_columns_be_written_and_refuses_what_i
     use ooxml_sheets::Cell;
     let book = current();
     let regions = Regions::of(&book).unwrap();
+    let (cache, settings) = (ooxml_sheets::source::SourceCache::default(), ReadSettings::default());
+    let regions = (&regions, &cache, &settings);
     let policy = |cells: &[&str], tables: Vec<TableEntry>| WritePolicy {
         cells: cells.iter().map(|c| (*c).to_owned()).collect(),
         tables,
@@ -427,22 +431,22 @@ fn a_write_policy_lets_its_cells_and_table_columns_be_written_and_refuses_what_i
     };
     let part = "xl/worksheets/sheet1.xml";
     let at = |row, column| Cell { row, column };
-    let allowed = Allowed::resolve(&book, &regions, &[policy(&["Data!A2:A3"], vec![units()])]).unwrap();
+    let allowed = Allowed::resolve(&book, regions, &[policy(&["Data!A2:A3"], vec![units()])]).unwrap();
     assert!(allowed.allows(part, at(2, 1)) && allowed.allows(part, at(4, 2)));
     assert!(!allowed.allows(part, at(4, 1)) && !allowed.allows(part, at(1, 2)) && !allowed.allows(part, at(2, 3)));
     assert!(allowed.formulas && !allowed.replace_formulas);
     // a second policy narrows: a cell must pass both
     let both = Allowed::resolve(
         &book,
-        &regions,
+        regions,
         &[policy(&["Data!A2:B9"], Vec::new()), policy(&["Data!B3"], Vec::new())],
     )
     .unwrap();
     assert!(both.allows(part, at(3, 2)) && !both.allows(part, at(2, 1)));
     // nothing written without a destination
-    let none = Allowed::resolve(&book, &regions, &[policy(&[], Vec::new())]).unwrap();
+    let none = Allowed::resolve(&book, regions, &[policy(&[], Vec::new())]).unwrap();
     assert!(!none.allows(part, at(2, 1)));
-    let refused = |p: WritePolicy| match Allowed::resolve(&book, &regions, &[p]) {
+    let refused = |p: WritePolicy| match Allowed::resolve(&book, regions, &[p]) {
         Err(PolicyError::Refused(e)) => (e.code, e.message, e.valid_options),
         other => panic!("{other:?}"),
     };

@@ -32,7 +32,7 @@ fn waiting_edit<T>(_: &T, call: &DeckCall<'_>) -> ToolResult<Value> {
 pub fn register(r: &mut impl Registrar<Slides>) {
     r.read::<SaveDocument>(waiting_read);
     r.read::<FindText>(crate::read::find_text::find_text);
-    r.edit::<ReplaceText>(waiting_edit);
+    r.edit::<ReplaceText>(crate::text::replace_text::replace_text);
     r.read::<Render>(waiting_read);
     r.read::<Check>(waiting_read);
     r.edit::<SetProperties>(waiting_edit);

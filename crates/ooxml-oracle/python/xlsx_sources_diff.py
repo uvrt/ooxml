@@ -18,6 +18,13 @@ refuses as unmeasured: compared where 0.1 gives text.
     ooxml-oracle xlsx-sources ref.jsonl > rust.jsonl              # the same reads in Rust
     python xlsx_sources_diff.py compare ref.jsonl rust.jsonl      # any Python
 
+``regions FILE...`` dumps, in place of the tables, each sheet's blocks as 0.1's
+``Regions.find`` gives them (each region's address, kind, range, columns, key, shape, title and
+flags; each unclear block's address and reason), then reads each detected region and each
+defined name over a range through the same addresses (E2): a name local to a sheet also without
+its sheet and with a name it does not have, a name that is not a range, and every sheet's
+``A1`` as a region.
+
 With ``XLSX_SOURCES_REDACT`` set to declarations (``[{"redact": [...], "with": ...}]``), both
 sides read every workbook with those terms redacted (e2a-2).
 
@@ -42,7 +49,8 @@ def _value(v):
 
 def _error(error: BaseException) -> dict:
     return {"error": type(error).__name__, "code": getattr(error, "code", None),
-            "what": getattr(error, "what", None), "message": getattr(error, "message", str(error)),
+            "what": getattr(error, "what", None),
+            "reason": getattr(error, "reason", None), "message": getattr(error, "message", str(error)),
             "valid_options": list(getattr(error, "valid_options", ()) or ())[:50]}
 
 
@@ -171,6 +179,96 @@ def _opened(data: bytes):
     return workbook
 
 
+def _region_addresses(workbook, region) -> list[str]:
+    """The addresses a detected region or a defined name is read through: as a table's, its
+    rows by key built from its own address."""
+    from dataclasses import replace
+
+    whole = region.address
+    out = [whole.text]
+    if region.columns:
+        out.append(replace(whole, column=region.columns[0]).text)
+        out.append(replace(whole, column="No such column").text)
+    if region.rows:
+        out.append(replace(whole, position=1).text)
+        out.append(replace(whole, position=region.rows + 1).text)
+    if region.rows >= 2:
+        out.append(replace(whole, row_range=(1, 2)).text)
+        out.append(replace(whole, row_range=(2, None)).text)
+    try:
+        index = workbook.regions.key_index(region)
+    except Exception:  # noqa: BLE001 -- no key column: no address by key
+        index = None
+    keys = [k for k in (index.keys if index is not None else []) if k is not None]
+    if keys:
+        try:
+            out.append(replace(whole, key=keys[0]).text)
+            if len(set(keys[:2])) == 2:
+                out.append(replace(whole, keys=tuple(keys[:2])).text)
+            out.append(replace(whole, key=keys[0] + "~").text)
+        except Exception:  # noqa: BLE001 -- a key an address cannot hold
+            pass
+    return out
+
+
+def _block(block) -> list:
+    if hasattr(block, "reason") and not hasattr(block, "columns"):
+        return [block.address, block.reason]
+    flags = [[p.code, p.address, p.count] for p in block.flags]
+    return [block.address.text, block.kind, block.where, list(block.columns), block.key,
+            block.shape, block.title, flags, block.rows]
+
+
+def regions(paths: list[Path]) -> int:
+    """Each workbook's blocks per sheet, then reads of its detected regions and names."""
+    from xlsx_agent.address import format_sheet
+
+    def read(path, address):
+        print(json.dumps({"file": str(path), "address": address, **_dataset(workbook, address)},
+                         ensure_ascii=False))
+
+    for path in paths:
+        try:
+            workbook = _opened(path.read_bytes())
+        except Exception as error:  # noqa: BLE001 -- a refused workbook has no sources
+            print(json.dumps({"file": str(path), "refused": type(error).__name__}))
+            continue
+        found = []
+        for sheet in workbook.sheets:
+            if sheet.part is None or sheet.type not in ("worksheet", "macrosheet"):
+                continue
+            try:
+                blocks = workbook.regions.find(sheet)
+            except Exception as error:  # noqa: BLE001
+                print(json.dumps({"file": str(path), "sheet": sheet.name, **_error(error)},
+                                 ensure_ascii=False))
+                continue
+            print(json.dumps({"file": str(path), "sheet": sheet.name,
+                              "blocks": [_block(b) for b in blocks]}, ensure_ascii=False))
+            found += [b for b in blocks if hasattr(b, "columns")]
+            read(path, "t:" + format_sheet(sheet.name, sheet.id) + "!A1")
+        for region in found:
+            for address in _region_addresses(workbook, region):
+                read(path, address)
+        for name in workbook.regions.names:
+            if name.address is None:
+                continue
+            if not name.is_range:
+                read(path, name.address.text)
+                continue
+            try:
+                region = workbook.regions.region(name.address)
+            except Exception:  # noqa: BLE001 -- refused: read once, for the refusal
+                read(path, name.address.text)
+                continue
+            for address in _region_addresses(workbook, region):
+                read(path, address)
+            if name.scope is not None:
+                read(path, "t:" + name.name)
+                read(path, f"t:{format_sheet(name.scope, None)}!NoSuchName")
+    return 0
+
+
 def reference(paths: list[Path]) -> int:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     for path in paths:
@@ -229,17 +327,29 @@ def _recalculated(ref_cache, got) -> bool:
 def _key(line: dict) -> tuple:
     declared = line.get("declarations")
     return (line["file"], json.dumps(declared, sort_keys=True) if declared is not None else None,
-            line["address"])
+            line.get("address"), line.get("sheet"))
 
 
 def compare(reference_path: Path, rust_path: Path) -> int:
-    rust = {_key(r): r for r in _lines(rust_path) if "address" in r}
+    rust = {_key(r): r for r in _lines(rust_path) if "address" in r or "sheet" in r}
     counts = {"reads": 0, "declared reads": 0, "cleaned reads": 0, "equal": 0, "different": 0,
               "refusals equal": 0, "rows": 0, "cells": 0,
               "shown compared": 0, "shown equal": 0, "shown where 0.1 refuses": 0, "stale reads": 0,
-              "cache admitted": 0}
+              "cache admitted": 0, "sheets": 0, "sheets equal": 0, "blocks": 0}
     shown_differ = []
     for ref in _lines(reference_path):
+        if "sheet" in ref and "address" not in ref:
+            counts["sheets"] += 1
+            got = rust.get(_key(ref)) or {}
+            counts["blocks"] += len(ref.get("blocks") or [])
+            same = all(ref.get(k) == got.get(k) for k in ("blocks", "code", "message"))
+            if same:
+                counts["sheets equal"] += 1
+            else:
+                counts["different"] += 1
+                print(f"{ref['file']} {ref['sheet']}: blocks {str(ref.get('blocks') or ref.get('message'))[:600]} != "
+                      f"{str(got.get('blocks') or got.get('message'))[:600]}")
+            continue
         if "address" not in ref:
             continue
         counts["reads"] += 1
@@ -250,7 +360,7 @@ def compare(reference_path: Path, rust_path: Path) -> int:
         if got is None:
             problems.append("no Rust line")
         elif "error" in ref or "error" in got:
-            keys = ("code", "what", "message", "valid_options")
+            keys = ("code", "what", "reason", "message", "valid_options")
             for key in keys:
                 if ref.get(key) != got.get(key):
                     problems.append(f"{key}: {ref.get(key)!r} != {got.get(key)!r}")
@@ -304,6 +414,8 @@ def main(argv: list[str] | None = None) -> int:
     args = sys.argv[1:] if argv is None else argv
     if args[:1] == ["reference"]:
         return reference([Path(a) for a in args[1:]])
+    if args[:1] == ["regions"]:
+        return regions([Path(a) for a in args[1:]])
     if args[:1] == ["compare"] and len(args) == 3:
         return compare(Path(args[1]), Path(args[2]))
     print(__doc__)

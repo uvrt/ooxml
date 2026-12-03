@@ -490,9 +490,8 @@ impl HostSession {
                 };
                 let dataset = match found {
                     Ok(dataset) => dataset,
-                    // a source its format does not serve yet (a workbook's defined name or region
-                    // until E2, workbook-regions-wait-for-e2-2026-12-02): the check waits for it,
-                    // never answered without it
+                    // a source its format does not serve yet: the check waits for it, never
+                    // answered without it
                     Err(error) if error.not_supported_form().is_some() => return Err(error),
                     Err(error) => {
                         unread.push(format!("{doc}/{address} was not read ({})", error.message()));

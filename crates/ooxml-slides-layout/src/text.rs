@@ -166,6 +166,11 @@ pub struct ResolvedParagraph {
     pub runs: Vec<ResolvedRun>,
     /// `a:endParaRPr` resolved.
     pub end: Option<drawable::RunProperties>,
+    /// The size its level takes from its layout's or master's placeholder or the master's
+    /// text style, points, unscaled: the first stated below the body's own list style, where
+    /// that is a layout's or master's (`None` where the first is the presentation's or none
+    /// states one; pptx-agent 0.1's `template_size`).
+    pub template_size: Option<f64>,
 }
 
 /// A run resolved: its text (a field's cached text), its field type and its properties.
@@ -362,6 +367,18 @@ fn paragraph(p: &ooxml_drawingml::text::Paragraph, chain: &StyleChain<'_>, at: &
             })
             .collect(),
         end: p.end.as_ref().map(|e| run(Some(e), &defaults, at).0),
+        template_size: levels
+            .iter()
+            .filter(|(e, _)| e.layer != Layer::ListStyle)
+            .find_map(|(e, props)| {
+                props
+                    .and_then(|p| p.default_run.as_ref())
+                    .and_then(|r| r.size)
+                    .map(|size| (e.layer, size))
+            })
+            .and_then(|(layer, size)| {
+                matches!(layer, Layer::Layout | Layer::Master | Layer::MasterText(_)).then_some(size)
+            }),
     }
 }
 
