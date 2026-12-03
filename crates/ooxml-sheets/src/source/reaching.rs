@@ -65,6 +65,24 @@ impl Regions {
         found
     }
 
+    /// Whether the formula `text` (of a cell or name on `sheet`) names a sheet withheld from
+    /// the model (0.1's `_text_names_withheld_sheet`): its name anywhere in the text, a run of
+    /// sheets over it, a table on it, or a defined name that does (local to one, over its
+    /// cells, or with a formula that names one). A hyperlink's place is judged so.
+    #[must_use]
+    pub fn names_withheld_sheet(&self, workbook: &Workbook, text: &str, sheet: Option<&str>) -> bool {
+        if self.withheld_sheets().is_empty() || text.is_empty() {
+            return false;
+        }
+        let names = workbook.defined_names().ok();
+        let judge = Judge {
+            regions: self,
+            workbook,
+            names: names.as_deref().unwrap_or_default(),
+        };
+        judge.names_sheet(text, sheet, &mut HashSet::new())
+    }
+
     /// Whether `text` holds the name of a withheld sheet, anywhere (in a reference or a
     /// string): its text would say the name of a sheet withheld from the model.
     fn mentions(&self, text: &str) -> bool {
@@ -146,6 +164,71 @@ impl Judge<'_> {
             }
         }
         false
+    }
+
+    /// Whether `text` names a withheld sheet ([`Regions::names_withheld_sheet`]); `seen`:
+    /// the names followed so far.
+    fn names_sheet(&self, text: &str, sheet: Option<&str>, seen: &mut HashSet<usize>) -> bool {
+        let regions = self.regions;
+        if text.is_empty() {
+            return false;
+        }
+        if regions.mentions(text) {
+            return true;
+        }
+        let own = sheet.unwrap_or_default();
+        let on_withheld = |table: Option<&Region>| table.is_some_and(|t| regions.sheet_withheld(&t.sheet));
+        for reference in references(text) {
+            match reference {
+                Reference::Cells {
+                    sheets: Some(sheets), ..
+                } if sheets.len() > 1 => {
+                    if self
+                        .sheets(Some(&sheets), own)
+                        .iter()
+                        .any(|s| regions.sheet_withheld(s))
+                    {
+                        return true;
+                    }
+                }
+                Reference::Table { name: Some(name), .. } => {
+                    if on_withheld(self.table(Some(&name), own, Cell { row: 1, column: 1 })) {
+                        return true;
+                    }
+                }
+                Reference::Name { sheets, name } => {
+                    if sheets.is_none() && on_withheld(self.table(Some(&name), own, Cell { row: 1, column: 1 })) {
+                        return true;
+                    }
+                    if let Some((at, defined)) = self.name(&name, sheets.as_deref(), own) {
+                        if !seen.contains(&at) && seen.len() < NAMES_FOLLOWED {
+                            seen.insert(at);
+                            if self.name_on_withheld(defined, seen) {
+                                return true;
+                            }
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+        false
+    }
+
+    /// Whether the defined name belongs to a withheld sheet (0.1's `_names_withheld_sheet`):
+    /// local to one, over its cells, or with a formula that names one.
+    fn name_on_withheld(&self, defined: &DefinedName, seen: &mut HashSet<usize>) -> bool {
+        let regions = self.regions;
+        if defined.scope.as_deref().is_some_and(|s| regions.sheet_withheld(s)) {
+            return true;
+        }
+        match &defined.range {
+            Ok(range) => match range.sheet() {
+                SheetRef::Name(on) => regions.sheet_withheld(on),
+                SheetRef::Id(_) => false,
+            },
+            Err(_) => self.names_sheet(&defined.formula, defined.scope.as_deref(), seen),
+        }
     }
 
     /// The sheets a reference's prefix names: the formula's own, one, or every sheet from

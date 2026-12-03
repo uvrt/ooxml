@@ -60,6 +60,10 @@ impl Grid {
         let groups = match &region.span {
             None => read_rectangle(workbook, &region.sheet, data, settings, &mut rows)?,
             Some(span) => {
+                // Known limit (e2b-2c): a declared table over several sheets keeps no shared
+                // formula groups, so `xlsx_read`'s `formula_withheld` judges each of its
+                // shared formula cells by the cell's own text at the cell, not by its group's
+                // first text over the range the group fills, as 0.1 did.
                 read_span(workbook, span, data, settings, &mut rows)?;
                 SharedGroups::new()
             }

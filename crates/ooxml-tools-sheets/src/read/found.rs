@@ -392,9 +392,15 @@ impl<'c> Found<'c> {
         }
     }
 
-    /// The array blocks that overlap any of `areas` (the table's own), as `{"arrays": [...]}`
-    /// when there are any.
-    pub(super) fn arrays(&self, call: &BookCall<'_>, areas: &[Area]) -> Result<Map<String, Value>, ToolError> {
+    /// The merged areas (with `merges`) and array blocks that overlap any of `areas` (the
+    /// table's own), as `{"merges": [...], "arrays": [...]}`, each when there are any (0.1's
+    /// `_extras`).
+    pub(super) fn extras(
+        &self,
+        call: &BookCall<'_>,
+        areas: &[Area],
+        merges: bool,
+    ) -> Result<Map<String, Value>, ToolError> {
         let mut sheets: Vec<(String, String, Vec<Area>)> = Vec::new();
         for (name, written, area) in self.places(areas) {
             match sheets.iter_mut().find(|(_, w, _)| *w == written) {
@@ -403,6 +409,7 @@ impl<'c> Found<'c> {
             }
         }
         let mut blocks: Vec<String> = Vec::new();
+        let mut merged: Vec<String> = Vec::new();
         for (name, written, list) in sheets {
             let Some(entry) = call.book.sheets().iter().find(|s| s.name == name) else {
                 continue;
@@ -414,6 +421,16 @@ impl<'c> Found<'c> {
                 .sources
                 .facts(call.book, entry, call.settings)
                 .map_err(|e| read_error(call, e))?;
+            if merges {
+                for merge in &facts.merges {
+                    if list.iter().any(|a| overlaps(*merge, *a)) {
+                        let text = format_range(&written, Some(*merge), Span::Cells);
+                        if !merged.contains(&text) {
+                            merged.push(text);
+                        }
+                    }
+                }
+            }
             for block in &facts.arrays {
                 if list.iter().any(|a| overlaps(*block, *a)) {
                     let text = format_range(&written, Some(*block), Span::Cells);
@@ -424,6 +441,9 @@ impl<'c> Found<'c> {
             }
         }
         let mut out = Map::new();
+        if !merged.is_empty() {
+            out.insert("merges".into(), merged.into_iter().map(Value::from).collect());
+        }
         if !blocks.is_empty() {
             out.insert("arrays".into(), blocks.into_iter().map(Value::from).collect());
         }
@@ -433,6 +453,18 @@ impl<'c> Found<'c> {
     /// The cells withheld from the model on the sheets read, by the sheet as an address
     /// writes it.
     pub(super) fn withheld(&self, call: &BookCall<'_>) -> Vec<(String, Vec<Area>)> {
+        self.sheets()
+            .into_iter()
+            .filter(|(name, _)| !name.is_empty())
+            .filter_map(|(name, written)| {
+                let hidden = call.regions.withheld(&name);
+                (!hidden.is_empty()).then_some((written, hidden))
+            })
+            .collect()
+    }
+
+    /// The sheets read (0.1's `_Found.sheets`), each its name and as an address writes it.
+    pub(super) fn sheets(&self) -> Vec<(String, String)> {
         let names: Vec<String> = match &self.source {
             Source::Sheet(sheet, _) => vec![sheet.name.clone()],
             Source::Table(cells) => match &cells.region.span {
@@ -442,10 +474,9 @@ impl<'c> Found<'c> {
         };
         names
             .into_iter()
-            .filter(|name| !name.is_empty())
-            .filter_map(|name| {
-                let hidden = call.regions.withheld(&name);
-                (!hidden.is_empty()).then(|| (written(&name), hidden))
+            .map(|name| {
+                let shown = written(&name);
+                (name, shown)
             })
             .collect()
     }

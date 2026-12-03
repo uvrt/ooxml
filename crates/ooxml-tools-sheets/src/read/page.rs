@@ -6,6 +6,7 @@
 //!
 //! Must not: read a workbook: the values come read.
 
+use super::annotate::Annotations;
 use super::size::size;
 use ooxml_sheets::cells::{looks_like_date, looks_like_number, CellData, ReadSettings, TypedCell, ValueType};
 use ooxml_sheets::clean::{Cleaned, UNMATCHED};
@@ -215,13 +216,15 @@ fn looks(text: &str, settings: &ReadSettings) -> Option<&'static str> {
     }
 }
 
-/// What a page gives of its cells: the cells withheld from the model on each sheet, and
-/// whether formulas are asked for.
+/// What a page gives of its cells: the cells withheld from the model on each sheet,
+/// whether formulas are asked for, and the comments and links asked for.
 pub(crate) struct Giving<'a> {
     /// The areas withheld, by the sheet as an address writes it.
     pub(crate) withheld: &'a [(String, Vec<Area>)],
     /// Add each formula's text.
     pub(crate) formulas: bool,
+    /// The comments and hyperlinks to give.
+    pub(crate) annotations: &'a Annotations,
 }
 
 impl Giving<'_> {
@@ -297,6 +300,7 @@ pub(crate) fn given(value: &ReadValue, giving: &Giving<'_>, cap: Option<usize>) 
         };
         out.insert("f".into(), Value::from(shown));
     }
+    cut |= giving.annotations.add(&value.place, &mut out, cap);
     (out, cut)
 }
 

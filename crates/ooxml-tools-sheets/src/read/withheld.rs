@@ -3,6 +3,10 @@
 //! judged them ([`Regions::formula_withheld`]): a shared group whole, by its first cell's text
 //! and the range it fills.
 //!
+//! Known limit: a declared table over several sheets has no shared groups (its read keeps
+//! none: `ooxml_sheets::source::grid`), so each of its shared formula cells is judged by its
+//! own text at its own cell, not by its group's as 0.1 judged it.
+//!
 //! Must not: give a formula's text anywhere.
 
 use super::page::ReadValue;

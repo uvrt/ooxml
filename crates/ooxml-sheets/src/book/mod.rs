@@ -16,6 +16,7 @@
 //! Must not: change the package, or hold a sheet's tree.
 
 mod calc;
+mod comments;
 mod names;
 mod package;
 mod sheets;
@@ -25,6 +26,7 @@ mod tables;
 
 use crate::redact::Redaction;
 pub use calc::{Cache, Calculation, StaleReason};
+pub use comments::Comment;
 pub use names::{DefinedName, NotARange};
 pub use package::{refusal, refused_words, Refusal};
 pub use sheets::{fold_name, pick_sheet, SheetEntry};
