@@ -27,6 +27,7 @@ mod tables;
 use crate::redact::Redaction;
 pub use calc::{Cache, Calculation, StaleReason};
 pub use comments::Comment;
+pub(crate) use names::range_of;
 pub use names::{DefinedName, NotARange};
 pub use package::{refusal, refused_words, Refusal};
 pub use sheets::{fold_name, pick_sheet, SheetEntry};

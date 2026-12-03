@@ -116,7 +116,7 @@ pub(crate) fn read_names(holder: Option<&Element>, sheets: &[SheetEntry]) -> Vec
 }
 
 /// A name's formula as a range when it is one rectangle on one sheet, else why not.
-fn range_of(formula: &str, sheets: &HashMap<String, &str>) -> Result<RangeAddress, NotARange> {
+pub(crate) fn range_of(formula: &str, sheets: &HashMap<String, &str>) -> Result<RangeAddress, NotARange> {
     let mut text = formula.trim_matches(py_space);
     if let Some(rest) = text.strip_prefix('=') {
         text = rest.trim_start_matches(py_space);
