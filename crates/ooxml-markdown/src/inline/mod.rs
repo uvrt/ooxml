@@ -23,6 +23,10 @@ pub enum Dialect {
     /// markdown-it's `commonmark` preset with GFM tables and strikethrough and the
     /// footnote plugin (docx-agent's `insert_markdown`).
     Document,
+    /// markdown-it's `zero` preset with `escape`, `backticks`, `strikethrough` and
+    /// `emphasis` enabled: the formatted runs of one line ([`crate::runs`], ooxml-edit's
+    /// `markdown.parse_inline`, which xlsx-agent reads a cell's text with).
+    Runs,
 }
 
 /// markdown-it's recursion limit (`maxNesting` of the `zero` and `commonmark` presets).
@@ -159,6 +163,13 @@ type Rule = fn(&mut State<'_, '_>, bool) -> bool;
 fn rules(dialect: Dialect) -> &'static [Rule] {
     match dialect {
         Dialect::Emphasis => &[rules::text, rules::escape, rules::emphasis],
+        Dialect::Runs => &[
+            rules::text,
+            rules::escape,
+            spans::backticks,
+            spans::strikethrough,
+            rules::emphasis,
+        ],
         Dialect::Document => &[
             rules::text,
             rules::newline,

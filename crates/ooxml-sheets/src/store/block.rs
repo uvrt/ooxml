@@ -143,7 +143,19 @@ struct Extra {
     style: Option<i64>,
     /// What ooxml-edit reads as its value text, when not what the compact form gives it.
     edit: Option<Option<Box<str>>>,
+    /// An inline string's rich runs, when its `is` has any (see [`InlineRun`]).
+    runs: Option<Box<[InlineRun]>>,
 }
+
+/// A rich inline string's run as ooxml-edit's `rich_runs` reads it: its `t`s' text, escapes
+/// not decoded, and its marks ([`RUN_BOLD`], [`RUN_ITALIC`], [`RUN_STRIKE`]).
+pub(crate) type InlineRun = (Box<str>, u8);
+/// A run's `rPr` `b`.
+pub(crate) const RUN_BOLD: u8 = 1;
+/// A run's `rPr` `i`.
+pub(crate) const RUN_ITALIC: u8 = 2;
+/// A run's `rPr` `strike`.
+pub(crate) const RUN_STRIKE: u8 = 4;
 
 /// A block of rows, decoded.
 #[derive(Debug, Default)]
@@ -294,6 +306,12 @@ impl<'b> CellRef<'b> {
     /// Its last `is`'s text, escapes not decoded, for an inline string that has one.
     pub(crate) fn is(&self) -> Option<&'b str> {
         (self.raw().flags & FROM_IS != 0).then(|| self.value())
+    }
+
+    /// Its last `is`'s rich runs, for an inline string whose `is` has a run (any namespace's
+    /// `r`, as ooxml-edit's `rich_runs` reads them).
+    pub(crate) fn is_runs(&self) -> Option<&'b [InlineRun]> {
+        self.extra().and_then(|e| e.runs.as_deref())
     }
 
     /// Its last `f`.
@@ -530,6 +548,8 @@ pub(super) struct CellRead {
     has_f: bool,
     scratch: String,
     edit_scratch: String,
+    /// The last `is`'s rich runs, when it has a run.
+    is_runs: Option<Vec<InlineRun>>,
 }
 
 /// A text read, or none: its buffer kept from cell to cell, so reading a cell allocates
@@ -600,6 +620,7 @@ impl CellRead {
         self.edit_v_last = false;
         self.is.put(None);
         self.edit_is.put(None);
+        self.is_runs = None;
         (self.v_count, self.is_count, self.strict_child) = (0, 0, false);
         self.has_f = false;
     }
@@ -637,7 +658,7 @@ impl CellRead {
                     let transitional = tag.is(Some(SML_NS), "is");
                     self.scratch.clear();
                     self.edit_scratch.clear();
-                    inline_item(reader, &mut self.scratch, &mut self.edit_scratch)?;
+                    self.is_runs = inline_item(reader, &mut self.scratch, &mut self.edit_scratch)?;
                     self.is_count += 1;
                     self.strict_child |= !transitional;
                     if transitional && !self.edit_is.set {
@@ -684,8 +705,16 @@ impl CellRead {
         if !self.edit_hidden {
             extra.edit = self.edit_differs(kind);
         }
+        if kind == Kind::Inline && self.is.get().is_some() {
+            extra.runs = self.is_runs.take().map(Vec::into_boxed_slice);
+        }
         let formula = if self.has_f { self.f.keep(block) } else { u32::MAX };
-        if extra.row.is_some() || extra.reference.is_some() || extra.style.is_some() || extra.edit.is_some() {
+        if extra.row.is_some()
+            || extra.reference.is_some()
+            || extra.style.is_some()
+            || extra.edit.is_some()
+            || extra.runs.is_some()
+        {
             flags |= EXTRA;
             block.extras.push((at, extra));
         }
@@ -782,16 +811,73 @@ struct Feeds {
 struct Frame {
     transitional_run: bool,
     run: bool,
+    /// What it is to the rich runs: a run (any namespace's `r` of the item), a run's `t` or
+    /// `rPr`.
+    rich: Rich,
     feeds: Feeds,
     /// Whether its leading text is still being read.
     leading: bool,
 }
 
+/// What an element of an inline string is to its rich runs.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Rich {
+    None,
+    Run,
+    Text,
+    Properties,
+}
+
+/// A run's mark a property of its `rPr` sets (`b`, `i`, `strike`), by local name.
+fn run_mark(local: &str) -> u8 {
+    match local {
+        "b" => RUN_BOLD,
+        "i" => RUN_ITALIC,
+        "strike" => RUN_STRIKE,
+        _ => 0,
+    }
+}
+
+/// What an element of an inline string starting at `depth` (its parent's [`Rich`] given) is
+/// to the item's rich runs: a run started, its marks set.
+fn start_rich(rich: &mut Option<Vec<InlineRun>>, depth: usize, parent: Rich, tag: &Tag<'_>) -> Rich {
+    match (depth, parent, tag.name().local()) {
+        (1, _, "r") => {
+            rich.get_or_insert_with(Vec::new).push((Box::from(""), 0));
+            Rich::Run
+        }
+        (2, Rich::Run, "t") => Rich::Text,
+        (2, Rich::Run, "rPr") => Rich::Properties,
+        (3, Rich::Properties, mark) => {
+            let bit = run_mark(mark);
+            if let Some(run) = rich.as_mut().and_then(|r| r.last_mut()).filter(|_| bit != 0) {
+                let val = tag.attribute(None, "val").unwrap_or("true").trim();
+                let on = val == "1" || val.eq_ignore_ascii_case("true");
+                run.1 = if on { run.1 | bit } else { run.1 & !bit };
+            }
+            Rich::None
+        }
+        _ => Rich::None,
+    }
+}
+
+/// `text` added to the last rich run's.
+fn rich_text(rich: &mut Option<Vec<InlineRun>>, text: &str) {
+    if let Some(run) = rich.as_mut().and_then(|r| r.last_mut()) {
+        let mut joined = String::from(std::mem::take(&mut run.0));
+        joined.push_str(text);
+        run.0 = joined.into_boxed_str();
+    }
+}
+
 /// A cell's `is` (whose start was handed out last), read up to and with its end: its text as
 /// 0.1 reads it (`read::stream::item`) appended to `out`, and as ooxml-edit reads it
 /// (`items::item_text`: its first `t` when it has no run, else the `t` of its runs at any
-/// depth, transitional only) to `edit`.
-fn inline_item(reader: &mut Scan<'_>, out: &mut String, edit: &mut String) -> Result<(), XmlError> {
+/// depth, transitional only) to `edit`; its rich runs as ooxml-edit's `rich_runs` reads them
+/// (each `r` of the item, any namespace: its `t`s' text and its `rPr`'s `b`, `i` and
+/// `strike`, a `val` of `1` or `true`, or none), when it has a run.
+fn inline_item(reader: &mut Scan<'_>, out: &mut String, edit: &mut String) -> Result<Option<Vec<InlineRun>>, XmlError> {
+    let mut rich: Option<Vec<InlineRun>> = None;
     let mut stack: Vec<Frame> = Vec::new();
     let (mut first, mut seen_first, mut has_run) = (String::new(), false, false);
     let mut runs = String::new();
@@ -806,7 +892,9 @@ fn inline_item(reader: &mut Scan<'_>, out: &mut String, edit: &mut String) -> Re
                     }
                     None => (false, false),
                 };
+                let parent_rich = stack.last().map_or(Rich::None, |f| f.rich);
                 let depth = stack.len() + 1;
+                let rich_kind = start_rich(&mut rich, depth, parent_rich, &tag);
                 let (t, transitional_t) = (is_tag(&tag, "t"), tag.is(Some(SML_NS), "t"));
                 let (run, transitional_run) = (is_tag(&tag, "r"), tag.is(Some(SML_NS), "r"));
                 let feeds = Feeds {
@@ -819,6 +907,7 @@ fn inline_item(reader: &mut Scan<'_>, out: &mut String, edit: &mut String) -> Re
                 stack.push(Frame {
                     transitional_run,
                     run,
+                    rich: rich_kind,
                     feeds,
                     leading: true,
                 });
@@ -834,6 +923,9 @@ fn inline_item(reader: &mut Scan<'_>, out: &mut String, edit: &mut String) -> Re
                     if frame.feeds.runs {
                         runs.push_str(text);
                     }
+                    if frame.rich == Rich::Text {
+                        rich_text(&mut rich, text);
+                    }
                 }
             }
             Token::Comment(_) | Token::Pi { .. } | Token::Entity(_) => {
@@ -844,7 +936,7 @@ fn inline_item(reader: &mut Scan<'_>, out: &mut String, edit: &mut String) -> Re
             Token::End => {
                 if stack.pop().is_none() {
                     edit.push_str(if seen_first && !has_run { &first } else { &runs });
-                    return Ok(());
+                    return Ok(rich);
                 }
             }
         }

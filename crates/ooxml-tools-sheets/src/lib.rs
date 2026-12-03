@@ -17,6 +17,7 @@ pub mod args;
 mod call;
 pub mod config;
 mod hints;
+mod markdown;
 mod read;
 mod refusals;
 mod register;

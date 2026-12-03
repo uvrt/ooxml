@@ -19,6 +19,7 @@ mod calc;
 mod comments;
 mod names;
 mod package;
+mod runs;
 mod sheets;
 mod strings;
 mod styles;
@@ -94,6 +95,8 @@ pub struct Workbook {
     strings: Once<Arc<SharedStrings>>,
     /// The shared strings as ooxml-edit reads them (the chart tools'); `None` without a table.
     edit_strings: Once<Option<Arc<[String]>>>,
+    /// The shared items' rich runs, as 0.1 reads them for Markdown.
+    rich_strings: Once<runs::RichTable>,
     styles: Once<Option<Tree>>,
     names: Once<Arc<[DefinedName]>>,
     tables: Once<Arc<[Table]>>,
@@ -173,6 +176,7 @@ impl Workbook {
             calculation,
             strings: OnceLock::new(),
             edit_strings: OnceLock::new(),
+            rich_strings: OnceLock::new(),
             styles: OnceLock::new(),
             names: OnceLock::new(),
             tables: OnceLock::new(),
