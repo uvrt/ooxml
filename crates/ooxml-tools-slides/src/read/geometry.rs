@@ -221,7 +221,7 @@ impl At<'_, '_> {
         }
         let kind = shape.kind();
         if kind == "sp" {
-            data.insert("preset".into(), preset(shape));
+            data.insert("preset".into(), shape.preset().map_or(Value::Null, Value::from));
             if let Some(fill) = Self::fill(resolved) {
                 data.insert("fill".into(), fill);
             }
@@ -390,22 +390,19 @@ impl At<'_, '_> {
 
     /// Its own outline, as stated: its colour, width and dash; not visible for `a:noFill`.
     fn line(&self, shape: &Shape<'_>) -> Option<Value> {
-        let line = child(shape.element, "spPr").and_then(|p| child(p, "ln"))?;
-        let fill = elements(line).find(|e| LINE_FILLS.contains(&local(e)));
-        if fill.is_some_and(|f| local(f) == "noFill") {
+        let line = own_line(shape)?;
+        if !line.visible {
             return Some(json!({"visible": false}));
         }
         let mut out = Map::new();
-        if let Some(colour) = fill.filter(|f| local(f) == "solidFill").and_then(first_colour) {
+        if let Some(colour) = line.colour {
             out.extend(self.colour_json(colour));
         }
-        if let Some(width) = attr(line, "w").and_then(py_int) {
+        if let Some(width) = line.width {
             out.insert("width".into(), pt(width));
         }
-        if let Some(dash) = child(line, "prstDash").and_then(|d| attr(d, "val")) {
-            if !dash.is_empty() {
-                out.insert("dash".into(), Value::from(dash));
-            }
+        if let Some(dash) = line.dash.filter(|d| !d.is_empty()) {
+            out.insert("dash".into(), Value::from(dash));
         }
         (!out.is_empty()).then_some(Value::Object(out))
     }
@@ -487,6 +484,30 @@ impl At<'_, '_> {
     }
 }
 
+/// A shape's own outline (`p:spPr/a:ln`, 0.1's `LineFormat`), as stated.
+pub(crate) struct OwnLine<'t> {
+    /// Whether it is drawn: not `a:noFill`.
+    pub visible: bool,
+    /// Its solid fill's colour.
+    pub colour: Option<&'t Element>,
+    /// Its width, EMU.
+    pub width: Option<i64>,
+    /// Its dash preset.
+    pub dash: Option<&'t str>,
+}
+
+/// `shape`'s own outline, where it states one.
+pub(crate) fn own_line<'t>(shape: &Shape<'t>) -> Option<OwnLine<'t>> {
+    let line = child(shape.element, "spPr").and_then(|p| child(p, "ln"))?;
+    let fill = elements(line).find(|e| LINE_FILLS.contains(&local(e)));
+    Some(OwnLine {
+        visible: !fill.is_some_and(|f| local(f) == "noFill"),
+        colour: fill.filter(|f| local(f) == "solidFill").and_then(first_colour),
+        width: attr(line, "w").and_then(py_int),
+        dash: child(line, "prstDash").and_then(|d| attr(d, "val")),
+    })
+}
+
 /// The explicit colours of a text body's runs (fields among them) with text, each once.
 fn run_colours(body: Option<&Element>) -> Vec<String> {
     let mut seen = Vec::new();
@@ -508,11 +529,11 @@ fn run_colours(body: Option<&Element>) -> Vec<String> {
     seen
 }
 
-fn fill_element(properties: &Element) -> Option<&Element> {
+pub(crate) fn fill_element(properties: &Element) -> Option<&Element> {
     elements(properties).find(|e| FILLS.contains(&local(e)))
 }
 
-fn first_colour(holder: &Element) -> Option<&Element> {
+pub(crate) fn first_colour(holder: &Element) -> Option<&Element> {
     elements(holder).find(|e| {
         matches!(
             local(e),
@@ -526,7 +547,7 @@ fn first_colour(holder: &Element) -> Option<&Element> {
 /// An sRGB value is upper-cased as the resolver reads it, where 0.1 kept a file's lower case
 /// (decision `stated-hex-upper-case-2026-12-02`, a representation difference of Decision 12's
 /// class: the colour is the same; one corpus deck, pptarena-082, 14 shapes).
-fn stated_text(colour: &SourceColour) -> String {
+pub(crate) fn stated_text(colour: &SourceColour) -> String {
     let mut parts = vec![match colour {
         SourceColour::Srgb { hex, .. } => format!("#{hex}"),
         SourceColour::Scheme { slot, .. } => slot.clone(),
@@ -583,20 +604,6 @@ fn xfrm_of<'t>(shape: &Shape<'t>) -> Option<&'t Element> {
     }
 }
 
-/// 0.1's `preset`: the preset's name, `custom` for a freeform, null without geometry.
-fn preset(shape: &Shape<'_>) -> Value {
-    let Some(properties) = child(shape.element, "spPr") else {
-        return Value::Null;
-    };
-    if let Some(geometry) = child(properties, "prstGeom") {
-        return attr(geometry, "prst").map_or(Value::Null, Value::from);
-    }
-    if child(properties, "custGeom").is_some() {
-        return Value::from("custom");
-    }
-    Value::Null
-}
-
 /// The frame a placeholder without one of its own is drawn with: the one along its chain.
 fn inherited_frame(shape: &Shape<'_>, resolved: Option<&Resolution>) -> Option<Frame> {
     let resolved = resolved?;
@@ -619,13 +626,13 @@ fn whole(value: f64) -> i64 {
     rounded
 }
 
-fn body_of(resolved: &Resolution) -> Option<&ResolvedBody> {
+pub(crate) fn body_of(resolved: &Resolution) -> Option<&ResolvedBody> {
     match &resolved.kind {
         Kind::Shape(look) => look.text.as_ref(),
         _ => None,
     }
 }
 
-fn hex(rgb: [u8; 3]) -> String {
+pub(crate) fn hex(rgb: [u8; 3]) -> String {
     format!("#{:02X}{:02X}{:02X}", rgb[0], rgb[1], rgb[2])
 }

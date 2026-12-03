@@ -19,14 +19,13 @@ pub use serial::{is_real_day, serial_day, serial_text};
 
 use crate::address::names::{cell_parts, column_number, number};
 use crate::address::{MAX_COLUMN, MAX_ROW};
-use crate::book::{
-    decode_xstring, format_language, item_text, on, Cache, FormatKind, NumberFormat, SheetEntry, Styles,
-};
-use crate::items::{is_main, leading_text, local};
-use crate::read::sheet::{read_sheet, Flow, SheetItem};
+use crate::book::{decode_xstring, format_language, on, Cache, FormatKind, NumberFormat, SheetEntry, Styles};
+use crate::items::{is_main, local};
+use crate::read::sheet::{read_sheet, Flow, RowForm, SheetItem};
+use crate::read::stream::{attribute, CellRead, RowCells};
 use crate::{Area, Cell, SheetsError, Workbook};
 use ooxml_xml::view::{py_float, py_int, py_space};
-use ooxml_xml::Element;
+use ooxml_xml::{Element, Head};
 use std::collections::HashMap;
 use std::fmt::Write as _;
 use std::sync::Arc;
@@ -269,16 +268,17 @@ pub fn read_cells(
         bounds: None,
     };
     let mut facts = SheetFacts::default();
-    read_sheet(&part, &bytes, workbook.xml_limits(), &mut |item| {
+    read_sheet(&part, &bytes, workbook.xml_limits(), RowForm::Cells, &mut |item| {
         match item {
             SheetItem::Other(element) => {
                 pass.note(&element, &mut facts);
             }
-            SheetItem::Row(element) => {
-                if !pass.row(&element, visit) {
+            SheetItem::Cells(row) => {
+                if !pass.row(row, visit) {
                     return Ok(Flow::Stop);
                 }
             }
+            SheetItem::Row(_) => {}
         }
         Ok(Flow::Next)
     })?;
@@ -296,19 +296,19 @@ pub fn read_cells(
 
 impl Pass<'_> {
     /// A row's cells, typed and handed to `visit`, as 0.1 places them; whether to read on.
-    fn row(&mut self, element: &Element, visit: &mut dyn FnMut(TypedCell) -> bool) -> bool {
-        let row = match element.attribute(None, "r").and_then(py_int) {
+    fn row(&mut self, element: &RowCells, visit: &mut dyn FnMut(TypedCell) -> bool) -> bool {
+        let row = match element.attribute("r").and_then(py_int) {
             Some(n) if (1..=i64::from(MAX_ROW)).contains(&n) => u32::try_from(n).unwrap_or(self.row + 1),
             _ => self.row + 1,
         };
         self.row = row;
-        let row_hidden = on(element.attribute(None, "hidden"));
+        let row_hidden = on(element.attribute("hidden"));
         if row_hidden {
             self.hidden_rows.insert(row);
         }
         let mut column = 0u32;
-        for node in element.child_elements().filter(|c| is_main(c, "c")) {
-            let reference = node.attribute(None, "r").filter(|r| !r.is_empty());
+        for node in element.cells() {
+            let reference = node.attribute("r").filter(|r| !r.is_empty());
             let (cell_row, cell_column) = match reference.and_then(cell_parts) {
                 Some((letters, digits)) => (number(digits), u64::from(column_number(letters))),
                 None => (u64::from(row), u64::from(column) + 1),
@@ -418,7 +418,7 @@ impl Pass<'_> {
     }
 
     /// The typed value of the `c` element `node` at `row`, `column`.
-    fn value(&mut self, row: u32, column: u32, row_hidden: bool, node: &Element) -> TypedCell {
+    fn value(&mut self, row: u32, column: u32, row_hidden: bool, node: &CellRead) -> TypedCell {
         let hidden = self.sheet_hidden || row_hidden || self.column_hidden(column);
         let address = self.address(row, column);
         let mut cell = TypedCell {
@@ -433,38 +433,29 @@ impl Pass<'_> {
             format: None,
             formula: None,
         };
-        let kind = node.attribute(None, "t").filter(|t| !t.is_empty()).unwrap_or("n");
-        let (mut v_text, mut f_node, mut is_node) = (None, None, None);
-        for child in node.child_elements() {
-            if is_main(child, "v") {
-                v_text = Some(leading_text(child).unwrap_or_default());
-            } else if is_main(child, "f") {
-                f_node = Some(child);
-            } else if is_main(child, "is") {
-                is_node = Some(child);
-            }
+        let kind = node.attribute("t").filter(|t| !t.is_empty()).unwrap_or("n");
+        let v_text = node.v.as_deref();
+        if let Some((f, text)) = &node.f {
+            self.formula(&mut cell, f, text.as_deref());
         }
-        if let Some(f) = f_node {
-            self.formula(&mut cell, f);
-        }
-        let style = node.attribute(None, "s");
+        let style = node.attribute("s");
         cell.format = self.format(style).1.clone();
         match kind {
-            "s" => self.shared_string(&mut cell, v_text.as_deref()),
+            "s" => self.shared_string(&mut cell, v_text),
             "inlineStr" => {
-                if let Some(item) = is_node {
-                    self.text(&mut cell, item_text(item));
-                } else if let Some(v) = &v_text {
+                if let Some(item) = &node.is {
+                    self.text(&mut cell, decode_xstring(item));
+                } else if let Some(v) = v_text {
                     self.text(&mut cell, decode_xstring(v));
                 }
             }
             "str" => {
-                if let Some(v) = &v_text {
+                if let Some(v) = v_text {
                     self.text(&mut cell, decode_xstring(v));
                 }
             }
             "b" => {
-                let flag = v_text.as_deref().unwrap_or_default().trim_matches(py_space);
+                let flag = v_text.unwrap_or_default().trim_matches(py_space);
                 if matches!(flag, "1" | "true") {
                     (cell.v, cell.t) = (CellData::Bool(true), ValueType::Bool);
                 } else if matches!(flag, "0" | "false") {
@@ -474,16 +465,12 @@ impl Pass<'_> {
                 }
             }
             "e" => {
-                if let Some(code) = v_text
-                    .as_deref()
-                    .map(|v| v.trim_matches(py_space))
-                    .filter(|v| !v.is_empty())
-                {
+                if let Some(code) = v_text.map(|v| v.trim_matches(py_space)).filter(|v| !v.is_empty()) {
                     (cell.v, cell.t) = (CellData::Text(code.to_owned()), ValueType::Error);
                 }
             }
-            "d" => iso(&mut cell, v_text.as_deref()),
-            _ => self.number(&mut cell, v_text.as_deref(), style),
+            "d" => iso(&mut cell, v_text),
+            _ => self.number(&mut cell, v_text, style),
         }
         if let Some(formula) = cell.formula.as_mut() {
             if cell.t == ValueType::Blank && cell.issue.is_none() {
@@ -566,9 +553,9 @@ impl Pass<'_> {
         }
     }
 
-    fn formula(&mut self, cell: &mut TypedCell, f: &Element) {
-        let text = leading_text(f);
-        let kind = f.attribute(None, "t");
+    /// A formula cell's formula, from its `f`'s start tag `f` and `text`.
+    fn formula(&mut self, cell: &mut TypedCell, f: &Head, text: Option<&str>) {
+        let kind = attribute(f, "t");
         let mut formula = Formula {
             text: None,
             shared_from: None,
@@ -577,8 +564,8 @@ impl Pass<'_> {
             cache: self.cache,
         };
         if kind == Some("shared") {
-            let group = f.attribute(None, "si");
-            match (&text, group) {
+            let group = attribute(f, "si");
+            match (text, group) {
                 (Some(written), _) if !written.is_empty() => {
                     formula.text = Some(decode_xstring(written));
                     formula.volatile = is_volatile(written);
@@ -600,8 +587,7 @@ impl Pass<'_> {
         if kind == Some("array") {
             let reference =
                 crate::address::column_letters(cell.cell.column).unwrap_or_default() + &cell.cell.row.to_string();
-            let written = f
-                .attribute(None, "ref")
+            let written = attribute(f, "ref")
                 .filter(|r| !r.is_empty())
                 .map_or(reference, str::to_owned);
             formula.array = Some(match area_of(&written) {
@@ -610,8 +596,8 @@ impl Pass<'_> {
             });
         }
         if let Some(written) = text.filter(|t| !t.is_empty()) {
-            formula.volatile = is_volatile(&written);
-            formula.text = Some(decode_xstring(&written));
+            formula.volatile = is_volatile(written);
+            formula.text = Some(decode_xstring(written));
         }
         cell.formula = Some(formula);
     }

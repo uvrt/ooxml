@@ -14,7 +14,7 @@ use serde_json::{Map, Value};
 
 /// The tools a deck is served by today, besides the session's history (`undo`): what a
 /// not-supported refusal names as the way out.
-pub const SERVED: [&str; 7] = [
+pub const SERVED: [&str; 8] = [
     "open_document",
     "close_document",
     "read_blob",
@@ -22,6 +22,7 @@ pub const SERVED: [&str; 7] = [
     "find_text",
     "describe",
     "ppt_read_slides",
+    "ppt_design_facts",
 ];
 
 /// The deck format's types: a tool reads, and edits through, one [`DeckCall`].

@@ -42,26 +42,41 @@ pub fn node(element: &Element) -> Option<Node> {
     }
 }
 
+/// The member of an `mc:AlternateContent` the shape tree draws: the first choice's member
+/// that reads as a drawable node, else the fallback's first, else a positioned-only
+/// choice; `None` for one that draws nothing (or for another element). The one home of the
+/// choice: the tree reads this member, and the shapes' ids name it.
+#[must_use]
+pub fn drawn_member(content: &Element) -> Option<&Element> {
+    chosen(mc::AlternateContent::of(content)?).map(|(member, _)| member)
+}
+
 fn alternate_content(content: mc::AlternateContent<'_>) -> Option<Node> {
+    chosen(content).map(|(_, found)| found)
+}
+
+/// The drawn member of `content` with its node.
+fn chosen(content: mc::AlternateContent<'_>) -> Option<(&Element, Node)> {
     let mut positioned_only = None;
     for choice in content.choices() {
         for candidate in choice.content() {
-            match node(candidate.element()) {
+            let member = candidate.element();
+            match node(member) {
                 Some(Node::Frame(f)) => {
-                    positioned_only.get_or_insert(Node::Frame(f));
+                    positioned_only.get_or_insert((member, Node::Frame(f)));
                 }
-                Some(found) => return Some(found),
+                Some(found) => return Some((member, found)),
                 None => {}
             }
         }
     }
-    if let Some(found) = content
-        .fallback()
-        .and_then(|f| f.content().find_map(|candidate| node(candidate.element())))
-    {
-        return Some(found);
-    }
-    positioned_only
+    let fallback = content.fallback().and_then(|f| {
+        f.content().find_map(|candidate| {
+            let member = candidate.element();
+            node(member).map(|found| (member, found))
+        })
+    });
+    fallback.or(positioned_only)
 }
 
 fn info(non_visual: Option<a::NonVisual<'_>>) -> NodeInfo {

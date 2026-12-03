@@ -23,14 +23,14 @@ pub use calc::{Cache, Calculation, StaleReason};
 pub use names::{DefinedName, NotARange};
 pub use package::{refusal, refused_words, Refusal};
 pub use sheets::SheetEntry;
-pub use strings::{decode_xstring, item_text, SharedStrings};
+pub use strings::{decode_xstring, SharedStrings};
 pub use styles::{builtin_format, classify_format, format_language, FormatKind, NumberFormat, Styles};
 pub use tables::Table;
 
 pub(crate) use calc::on;
 
 use crate::items::{is_main, item_text as edit_item_text};
-use crate::read::strings::read_items;
+use crate::read::strings::{read_item_texts, read_items};
 use crate::{SheetsError, Worksheet};
 use ooxml_opc::{Limits, Package};
 use ooxml_xml::{Element, Tree};
@@ -236,10 +236,10 @@ impl Workbook {
                 return Ok(Arc::new(SharedStrings::default()));
             };
             let bytes = self.package.read(&part)?.unwrap_or_else(|| Arc::from(&[][..]));
-            let mut items = Vec::new();
-            read_items(&part, &bytes, &self.xml_limits, &mut |item| {
-                items.push(item_text(&item))
-            })?;
+            let items = read_item_texts(&part, &bytes, &self.xml_limits)?
+                .iter()
+                .map(|text| decode_xstring(text))
+                .collect();
             Ok(Arc::new(SharedStrings::from_items(items)))
         })
     }

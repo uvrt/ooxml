@@ -1,18 +1,31 @@
 //! Owns: a sheet part read row by row: each `row` of its `sheetData` handed out as an element
-//! of its own, and each other child of the part's root (`dimension`, `cols`, `mergeCells`...)
-//! likewise, in the order of the file.
+//! of its own or, read as a stream, as its cells ([`RowCells`], no tree built), and each other
+//! child of the part's root (`dimension`, `cols`, `mergeCells`...) as an element, in the order
+//! of the file.
 //!
 //! Must not: hold more than one row, or say what a row's cells hold.
 
 use super::fold;
+use super::stream::{skip, RowCells};
 use crate::items::is_head;
 use crate::SheetsError;
 use ooxml_xml::{pull, Element, Event, Limits, XmlError};
 
+/// How a sheet's rows are handed out.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum RowForm {
+    /// Each row as an element, to keep.
+    Tree,
+    /// Each row's cells, read as a stream into one [`RowCells`] reused from row to row.
+    Cells,
+}
+
 /// What a sheet part holds, handed out in the order of the file.
-pub(crate) enum SheetItem {
-    /// A row of `sheetData`, with its cells.
+pub(crate) enum SheetItem<'r> {
+    /// A row of `sheetData`, with its cells ([`RowForm::Tree`]).
     Row(Element),
+    /// A row of `sheetData`'s cells ([`RowForm::Cells`]).
+    Cells(&'r RowCells),
     /// A child of the root that is not `sheetData` (`dimension`, `cols`, `mergeCells`...).
     Other(Element),
 }
@@ -26,8 +39,8 @@ pub(crate) enum Flow {
     Stop,
 }
 
-/// Read the sheet `part`'s `bytes`, handing each item to `visit` until it stops; whether
-/// the part has a `sheetData`.
+/// Read the sheet `part`'s `bytes`, handing each item to `visit`, rows in the `form` asked
+/// for, until it stops; whether the part has a `sheetData`.
 ///
 /// # Errors
 /// The part's XML error, or `visit`'s.
@@ -35,9 +48,11 @@ pub(crate) fn read_sheet(
     part: &str,
     bytes: &[u8],
     limits: &Limits,
-    visit: &mut dyn FnMut(SheetItem) -> Result<Flow, SheetsError>,
+    form: RowForm,
+    visit: &mut dyn FnMut(SheetItem<'_>) -> Result<Flow, SheetsError>,
 ) -> Result<bool, SheetsError> {
     let mut failed: Option<SheetsError> = None;
+    let mut cells = RowCells::default();
     let read = pull(bytes, limits, |reader| {
         // depth 1: the root; 2: its children; 3: sheetData's.
         let mut depth = 0usize;
@@ -62,9 +77,13 @@ pub(crate) fn read_sheet(
                     continue;
                 }
                 2 => SheetItem::Other(fold(reader, head)?),
-                3 if in_data && is_head(&head, "row") => SheetItem::Row(fold(reader, head)?),
+                3 if in_data && is_head(&head, "row") && form == RowForm::Tree => SheetItem::Row(fold(reader, head)?),
+                3 if in_data && is_head(&head, "row") => {
+                    cells.read(reader, head)?;
+                    SheetItem::Cells(&cells)
+                }
                 3 => {
-                    fold(reader, head)?;
+                    skip(reader)?;
                     depth -= 1;
                     continue;
                 }

@@ -97,3 +97,39 @@ fn a_template_key_counts_from_the_schema_minimum() {
     assert_eq!(template_number(None, 1 << 21), 1 << 21);
     assert_eq!(template_number(Some("x"), 7), 7);
 }
+
+/// An `mc:AlternateContent` holding `choice` (its namespace understood) and `fallback`.
+fn alternate(choice: &str, fallback: &str) -> String {
+    format!(
+        r#"<mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"><mc:Choice xmlns:a14="http://schemas.microsoft.com/office/drawing/2010/main" Requires="a14">{choice}</mc:Choice><mc:Fallback>{fallback}</mc:Fallback></mc:AlternateContent>"#
+    )
+}
+
+#[test]
+fn the_drawn_member_of_alternate_content_is_a_shape_and_moves_no_other_id() {
+    // `3` is repeated only by the alternate's member: the plain `3` keeps its id, and a
+    // shape after the alternate keeps its index path
+    let tree = slide(&format!(
+        "{}{}{}{}",
+        sp("2", ""),
+        alternate(&sp("3", ""), &sp("9", "")),
+        sp("3", ""),
+        sp("", "")
+    ));
+    let index = ShapeIndex::of_part(tree.root());
+    assert_eq!(
+        locals(&index),
+        [
+            (vec![0], "2".to_owned()),
+            (vec![3], "3#3".to_owned()),
+            (vec![1], "3".to_owned()),
+            (vec![2], "#2".to_owned()),
+        ]
+    );
+    let container = child(child(tree.root(), "cSld").unwrap(), "spTree").unwrap();
+    let members: Vec<(usize, usize, bool)> = tree_members(container)
+        .iter()
+        .map(|m| (m.index, m.tree_index, m.alternate))
+        .collect();
+    assert_eq!(members, [(0, 0, false), (3, 1, true), (1, 2, false), (2, 3, false)]);
+}
