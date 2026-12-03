@@ -348,10 +348,24 @@ pub fn office_face(name: &str) -> Option<&'static OfficeFace> {
 /// [`office_metrics_for`] this reaches the tables no substitution row points at: the open
 /// faces Office downloads from its cloud catalog (decision missing-face-calibri-2026-12-02).
 pub fn office_own_face(family: &str) -> Option<&'static OfficeFace> {
+    let own = |family: &str| peeled(family, face_by_key);
+    own(family).or_else(|| own(english_family(family)?))
+}
+
+/// The measured table whose name has `key` as its family key.
+fn face_by_key(key: &str) -> Option<&'static OfficeFace> {
     static BY_KEY: OnceLock<HashMap<String, &'static str>> = OnceLock::new();
     let by_key = BY_KEY.get_or_init(|| face_names().map(|name| (family_key(name), name)).collect());
-    let own = |family: &str| peeled(family, |key| by_key.get(key).and_then(|name| office_face(name)));
-    own(family).or_else(|| own(english_family(family)?))
+    by_key.get(key).and_then(|name| office_face(name))
+}
+
+/// The measured table of the cut `family` names, by its key alone (no qualifier peeled):
+/// a weight's or width's own GDI family ("Calibri Light", "Poppins Medium", "Arial Narrow"),
+/// in English or as the face names itself in another language (`data/face-names.tsv`), or
+/// any other face the Office tables hold under that name. `None` where none is held: a full
+/// name such as "DM Sans Bold" is no cut's family (decision named-weights-2026-12-03).
+pub fn office_cut(family: &str) -> Option<&'static OfficeFace> {
+    face_by_key(&family_key(family)).or_else(|| face_by_key(&family_key(english_family(family)?)))
 }
 
 /// The family a face PowerPoint has names itself in English, for its name in another language
@@ -457,6 +471,20 @@ mod tests {
             assert!(face.units_per_em > 0, "{name}");
         }
         assert_eq!(office_own_face("Tahoma Bold").map(|f| f.name.as_str()), Some("Tahoma"));
+    }
+
+    #[test]
+    fn a_named_cut_is_found_by_its_own_name_alone() {
+        // a weight's GDI family has a table of its own (named-weights-2026-12-03)
+        let cut = |name: &str| office_cut(name).map(|f| f.name.as_str());
+        assert_eq!(cut("Calibri Light"), Some("Calibri Light"));
+        assert_eq!(cut("poppins medium"), Some("Poppins Medium"));
+        assert_eq!(cut("Segoe UI Semibold"), Some("Segoe UI Semibold"));
+        // in another language, through the cut's own name
+        assert_eq!(cut("等线 Light"), Some("DengXian Light"));
+        // a full name is no cut's family; nothing is peeled here
+        assert_eq!(cut("DM Sans Bold"), None);
+        assert_eq!(cut("Inter SemiBold"), None);
     }
 
     #[test]

@@ -10,7 +10,7 @@
 
 use ooxml_fonts::substitutes::family_key;
 use ooxml_fonts::{
-    covers, fallback_cluster, office_metrics_for, office_own_face, script_advance, Fallback, FallbackOrder,
+    covers, fallback_cluster, office_cut, office_metrics_for, office_own_face, script_advance, Fallback, FallbackOrder,
     FallbackScript, KerningSource, OfficeFace, ScriptAdvance, Slot,
 };
 use ooxml_text::script::{clusters, is_cjk};
@@ -18,7 +18,7 @@ use ooxml_text::{DrawingMeasure, Faces};
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use crate::rules::{DrawingRules, MissingFace};
+use crate::rules::{DrawingRules, MissingFace, NamedCuts};
 use ooxml_drawingml::units::PX_PER_PT;
 /// A face's line box, in ems, whatever the face (`DEFAULT_LINE_HEIGHT_RATIO`).
 pub const DEFAULT_LINE_HEIGHT_RATIO: f64 = 1.2;
@@ -42,6 +42,8 @@ pub struct TableMeasurer {
     pub tables: Option<FaceTables>,
     /// How a family no table is found for is measured.
     pub missing_face: MissingFace,
+    /// How a family name that names a cut of its own is measured.
+    pub named_cuts: NamedCuts,
     /// The application's per-glyph fallback (`None`: a character the face lacks is measured at
     /// the face's default width).
     pub glyph_fallback: Option<FallbackOrder>,
@@ -55,6 +57,7 @@ impl TableMeasurer {
             kerning,
             tables: None,
             missing_face: MissingFace::Heuristic,
+            named_cuts: NamedCuts::Peeled,
             glyph_fallback: None,
         }
     }
@@ -66,6 +69,7 @@ impl TableMeasurer {
             kerning: rules.kerning,
             tables: None,
             missing_face: rules.missing_face,
+            named_cuts: rules.named_cuts,
             glyph_fallback: rules.glyph_fallback,
         }
     }
@@ -93,10 +97,16 @@ impl TableMeasurer {
         })
     }
 
-    /// `family`'s table: the document's, else the Office tables'.
+    /// `family`'s table: the document's, else the Office tables': the cut it names where the
+    /// rules measure a named cut as its own, else its substitution row's.
     fn table(&self, family: &str) -> Option<&OfficeFace> {
         if let Some(found) = self.tables.as_ref().and_then(|t| t.get(&family_key(family))) {
             return Some(found);
+        }
+        if self.named_cuts == NamedCuts::Own {
+            if let Some(cut) = office_cut(family) {
+                return Some(cut);
+            }
         }
         office_metrics_for(family)
     }
