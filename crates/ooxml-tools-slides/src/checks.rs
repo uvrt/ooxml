@@ -2,28 +2,60 @@
 //! and `_facts`), one home for every deck tool: the slides the call touched, with those a
 //! layout or master it touched shows on (`affects`); on each, its text that overflows, its
 //! shapes past the slide's edge, near a wrap or within the allowance, its empty
-//! placeholders and its collisions, in points and by shape id ([`deck_checks`]); the
-//! validation delta beside them; and a shape's fit as a reply states it ([`fit_json`],
-//! [`shape_fit`]).
+//! placeholders and its collisions, in points and by shape id ([`deck_checks`]); its text
+//! below the application's minimum and its placeholders' size overrides (`text_facts`); the
+//! layout facts about the shapes the call touched (`layout`, judged by
+//! `ooxml_slides_layout::layout_facts`); the validation delta beside them; and a shape's fit
+//! as a reply states it ([`fit_json`], [`shape_fit`]).
 //!
 //! Must not: measure (`ooxml_slides_layout::checks` does) or change the deck.
 
+use crate::minimum::{TextMinimums, TEXT_KINDS};
 use crate::read::sheet::Sheet;
+use ooxml_base::pyfmt::g;
 use ooxml_base::pyfmt::round2;
 use ooxml_slides::{Deck, SlideEntry, EMU_PER_POINT};
 use ooxml_slides_layout::checks::{empty_placeholders, slide_report, Autofit, FitFacts, Problem, SlideReport};
 use ooxml_slides_layout::faces::deck_measure;
 use ooxml_slides_layout::fields::Clock;
+use ooxml_slides_layout::layout_facts::{layout_facts, LayoutFact};
+use ooxml_slides_layout::measured_items;
 use ooxml_slides_layout::{resolve_slide, Fitting, SheetContext};
 use ooxml_tools::problems::Validation;
 use serde_json::{Map, Value};
 use std::collections::HashMap;
+use text_facts::{size_overrides, size_overrides_json, text_below, Names, SizeOverride, SmallText};
 
 const ALLOWANCE_NOTE: &str =
     "fits while needed > available: up to 'allowance' pt is the empty bottom of the last line, which draws no ink";
 const NEAR_WRAP_NOTE: &str = "near_wrap: a line has under 0.16 pt to spare; PowerPoint may break it where this measurement does not: give it a few points";
 const EMPTY_PLACEHOLDERS_NOTE: &str = "empty_placeholders: PowerPoint shows 'Click to add ...' in an empty one while editing (a whitespace-only one shows a stray bullet, in the export too); fill them or delete them (ppt_manage_slides delete_empty_placeholders)";
+const OVERRIDES_NOTE: &str = "overrides: a placeholder's text whose slide sets a size other than the one its layout (or master) gives: set is the slide's, layout the inherited, unscaled; levels when its levels differ. A fact, not a fault: like slides drift where some set it and some inherit. Each fix is a ppt_format_text item: size 0 removes every size the shape sets, so the layout's apply";
 const ROWS_NOTE: &str = "rows_past: a table's rows grow to fit their text and PowerPoint cuts off what passes the slide's bottom; keep rows_fit rows and move the rest to a table on the next slide, or shorten the text";
+
+/// At most this many layout facts in one result.
+const LAYOUT_LIMIT: usize = 5;
+
+/// `small_text_note` for the application's minimums: `of 12 pt` for one number for every
+/// kind, else each kind's (0.1's `small_text_note`; the table and chart notes come with
+/// those kinds' entries).
+fn small_text_note(minimums: &TextMinimums) -> String {
+    let first = minimums.values().next().copied();
+    let one = first.filter(|f| minimums.values().all(|v| v == f) && minimums.len() == TEXT_KINDS.len());
+    let (minimum, at_least) = match one {
+        Some(one) => (format!("of {} pt", g(one)), g(one)),
+        _ => {
+            let kinds: Vec<String> = TEXT_KINDS
+                .iter()
+                .filter_map(|k| minimums.get(*k).map(|p| format!("{k} {} pt", g(*p))))
+                .collect();
+            (format!("({})", kinds.join(", ")), "its kind's minimum".to_owned())
+        }
+    };
+    format!(
+        "small_text: drawn below the application's minimum {minimum}; from says where the size comes from. Set a size of at least {at_least} on the shape (ppt_format_text), or on the layout or master it inherits from"
+    )
+}
 
 /// The `sldId` an address belongs to: `s:256`, `256.5`, `256/notes` -> 256 (0.1's
 /// `slide_id_of`).
@@ -74,28 +106,69 @@ pub fn fit_json(fit: &FitFacts) -> Value {
     Value::Object(out)
 }
 
-/// One slide measured: its report, its empty placeholders, and its shapes' ids by path.
+/// One slide measured: its report, its empty placeholders, its shapes' ids by path, its
+/// text-size facts, and the layout facts about the shapes the call touched on it.
 struct Measured {
     report: SlideReport,
     empty: Vec<ooxml_slides_layout::checks::EmptyPlaceholder>,
     ids: HashMap<Vec<usize>, String>,
+    small: Vec<SmallText>,
+    overrides: Vec<SizeOverride>,
+    layout: Vec<LayoutFact>,
 }
 
-fn measure(deck: &Deck, entry: &SlideEntry, clock: Clock) -> Option<Measured> {
+/// What the checks ask of each slide: the call's date, the application's minimum text
+/// sizes, the addresses the call touched and how many layout facts are still wanted.
+struct Asked<'a> {
+    clock: Clock,
+    minimums: &'a TextMinimums,
+    touched: &'a [String],
+    layout_limit: usize,
+}
+
+fn measure(deck: &Deck, entry: &SlideEntry, asked: &Asked<'_>) -> Option<Measured> {
     let slide = resolve_slide(deck, entry).ok()??;
     let context = SheetContext::new(deck, &entry.part).ok()??;
     let measure = deck_measure(deck);
-    let fitting = Fitting::new(deck, entry, clock, &measure);
+    let fitting = Fitting::new(deck, entry, asked.clock, &measure);
     let (width, height) = deck.size();
     let report = slide_report(&fitting, &slide, &context, (width as f64, height as f64));
     let empty = empty_placeholders(&context);
     let sheet = Sheet::of(deck, &entry.part).ok()?;
-    let ids = sheet
+    let ids: HashMap<Vec<usize>, String> = sheet
         .shapes()
         .into_iter()
         .filter_map(|s| Some((s.path.clone(), format!("{}.{}", entry.id, s.local?))))
         .collect();
-    Some(Measured { report, empty, ids })
+    let names = Names::new(deck, entry);
+    let small = asked
+        .minimums
+        .get("body")
+        .map(|minimum| text_below(&slide, &ids, &names, *minimum))
+        .unwrap_or_default();
+    let overrides = size_overrides(&slide, &ids);
+    // the shapes touched on this slide (a paragraph's or a run's address names its shape)
+    let on_slide: Vec<String> = asked
+        .touched
+        .iter()
+        .filter(|a| slide_id_of(a) == Some(entry.id))
+        .map(|a| a.split('/').next().unwrap_or_default().to_owned())
+        .collect();
+    let layout = if on_slide.is_empty() || asked.layout_limit == 0 {
+        Vec::new()
+    } else {
+        let items = measured_items(&fitting, &slide, &context);
+        let (boxes, ends) = layout::boxes(&sheet, &slide, &context, &items, entry.id);
+        layout_facts(&boxes, &ends, &on_slide, asked.layout_limit)
+    };
+    Some(Measured {
+        report,
+        empty,
+        ids,
+        small,
+        overrides,
+        layout,
+    })
 }
 
 /// The fit of the shape `address` names on a slide (`256.5`), as PowerPoint draws it,
@@ -128,7 +201,13 @@ pub fn shape_fit(deck: &Deck, address: &str, clock: Clock) -> Option<FitFacts> {
 /// slide's, a shape's, a layout's or a master's), on `deck` as it left it, with `validate`
 /// its validation delta (0.1's `checks`).
 #[must_use]
-pub fn deck_checks(deck: &Deck, touched: &[String], clock: Clock, validate: &Validation) -> Map<String, Value> {
+pub fn deck_checks(
+    deck: &Deck,
+    touched: &[String],
+    clock: Clock,
+    minimums: &TextMinimums,
+    validate: &Validation,
+) -> Map<String, Value> {
     let mut out = Map::new();
     let mut affects = Map::new();
     let mut wanted: Vec<u32> = touched.iter().filter_map(|a| slide_id_of(a)).collect();
@@ -163,12 +242,50 @@ pub fn deck_checks(deck: &Deck, touched: &[String], clock: Clock, validate: &Val
         out.insert("affects".into(), Value::Object(affects));
     }
     let mut facts = Facts::default();
+    // layout facts slide by slide in the order the call touched them, at most LAYOUT_LIMIT
+    let mut layout: Vec<(u32, Vec<LayoutFact>)> = Vec::new();
     for entry in slides {
-        if let Some(measured) = measure(deck, entry, clock) {
+        let wanted = LAYOUT_LIMIT.saturating_sub(layout.iter().map(|(_, f)| f.len()).sum());
+        let asked = Asked {
+            clock,
+            minimums,
+            touched,
+            layout_limit: wanted,
+        };
+        if let Some(measured) = measure(deck, entry, &asked) {
             facts.add(&measured);
+            layout.push((entry.id, measured.layout));
         }
     }
+    facts.minimums = minimums.clone();
     facts.into(&mut out);
+    let mut listed = Vec::new();
+    let mut order: Vec<u32> = Vec::new();
+    for id in touched
+        .iter()
+        .filter(|a| a.split('/').next().is_some_and(|h| h.contains('.')))
+        .filter_map(|a| slide_id_of(a))
+    {
+        if !order.contains(&id) {
+            order.push(id);
+        }
+    }
+    for id in order {
+        if let Some((_, found)) = layout.iter().find(|(s, _)| *s == id) {
+            listed.extend(
+                found
+                    .iter()
+                    .take(LAYOUT_LIMIT - listed.len().min(LAYOUT_LIMIT))
+                    .map(layout::fact_json),
+            );
+        }
+        if listed.len() >= LAYOUT_LIMIT {
+            break;
+        }
+    }
+    if !listed.is_empty() {
+        out.insert("layout".into(), Value::from(listed));
+    }
     out.insert("validate".into(), validate.to_json());
     out
 }
@@ -189,10 +306,15 @@ struct Facts {
     allowance: Vec<Value>,
     empty: Vec<Value>,
     rows: bool,
+    small: Vec<SmallText>,
+    overrides: Vec<SizeOverride>,
+    minimums: TextMinimums,
 }
 
 impl Facts {
     fn add(&mut self, measured: &Measured) {
+        self.small.extend(measured.small.iter().cloned());
+        self.overrides.extend(measured.overrides.iter().cloned());
         let id = |path: &Vec<usize>| {
             measured
                 .ids
@@ -283,9 +405,23 @@ impl Facts {
             out.insert("empty_placeholders".into(), Value::Array(self.empty));
             out.insert("empty_placeholders_note".into(), Value::from(EMPTY_PLACEHOLDERS_NOTE));
         }
+        if !self.small.is_empty() {
+            out.insert(
+                "small_text".into(),
+                Value::from(self.small.iter().map(SmallText::to_json).collect::<Vec<_>>()),
+            );
+            out.insert("small_text_note".into(), Value::from(small_text_note(&self.minimums)));
+        }
+        if !self.overrides.is_empty() {
+            out.insert("overrides".into(), Value::from(size_overrides_json(&self.overrides)));
+            out.insert("overrides_note".into(), Value::from(OVERRIDES_NOTE));
+        }
         out.insert("collisions".into(), Value::Array(self.collisions));
     }
 }
+
+mod layout;
+mod text_facts;
 
 #[cfg(test)]
 mod tests;
