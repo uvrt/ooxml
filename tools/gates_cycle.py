@@ -7,27 +7,43 @@ dispatch a confirming gate on the commit of the bless.  ``cycle --source "<reaso
 1. refuses a checkout with uncommitted changes, or a branch that is not exactly its remote
    branch (behind it: merge first; ahead of it: push first -- the gate runs a pushed sha);
 2. dispatches the recording gate on HEAD's full sha and waits for it (``--timeout``);
-3. blesses the cases whose answers changed (a gate on goldens records only those), with
-   ``--source`` as the source of every answer whose record has none;
-4. commits the bless (the goldens and the case lists, with ``--trailer`` lines) and pushes it;
-5. dispatches the confirming gate on the new full sha, waits for it (``--timeout``), prints
-   both run ids and fails when that gate fails.
+3. a recording that passed changed nothing: the cycle confirms on that same full sha only the
+   gates the recording did not run (below);
+4. otherwise it downloads the records and blesses the cases whose answers changed (a gate on
+   goldens records only those), with ``--source`` as the source of every answer whose record
+   has none, commits the bless (the goldens and the case lists, with ``--trailer`` lines) and
+   pushes it;
+5. dispatches the confirming gate on the new full sha -- all of ``--gates`` -- and waits for it
+   (``--timeout``).
 
-A recording that changed nothing is not the passing gate: it ran only the gates that record.
-So the cycle dispatches the confirming gate on the same full sha and waits for it as in step 5.
-Whichever path it takes, the cycle ends by reporting the full gate's result on the final full
-sha, and its exit code is that result.
+A recording that passed is the gates it ran (RECORDING) on its sha: a recording run differs
+from a confirming one only in writing and uploading records.  On goldens (golden_gate.py) a
+case is recorded only where it differs, a difference fails its shard (``tools/gates.py diff``),
+and the judging, the known differences, the plan's modes, fixtures and shards, the summary and
+the reference cache take no account of ``record``.  So a recording that passed has nothing to
+bless, and running fixtures, corpus and reads again on that sha would repeat it; the confirming
+run there is the rest of ``--gates`` (by default seeds, bench and frozen), and none at all when
+the recording ran every gate asked.  This is decided from the run's conclusion: no artifact is
+downloaded (GitHub's artifact egress has a limit).  Records are downloaded only from a
+recording that failed, the one that may have something to bless; a download that fails stops
+the cycle with a message.
+
+The cycle ends with the evidence, on one full sha: the recording run (``no differences``, or
+the commit its bless made) and the confirming run with the gates it ran and its result, which is
+the exit code.  The cycle never exits 0 without a passing gate: a recording that failed and
+whose bless changed no file fails it.
 
 A dispatched run is found by its title (gates.yml's run-name: the full sha, and ``record`` for a
 recording) among the workflow's runs created since the dispatch -- not among those filtered by
-event, which GitHub lists many minutes late -- waiting up to FIND_FOR for it to be listed.  ``--resume RUN`` takes up a run already dispatched on HEAD's full sha
-instead of dispatching one: a recording run goes on to the bless and the confirming gate, a
-confirming run is waited for and reported.  So a cycle that stopped (a run listed too late, a
-wait that timed out) is resumed rather than dispatched again, and leaves no run behind.  The gates, modes, fixtures and tools
-are the dispatch's (gates.yml); the recording runs the gates that record (RECORDING), the
-confirming gate all of ``--gates`` (by default FULL: every gate gates.yml runs by default,
-seeds, bench and frozen included -- a full gate is every mode).  Each progress line is flushed
-as it is printed, so a redirected log shows the run ids while the runs go.
+event, which GitHub lists many minutes late -- waiting up to FIND_FOR for it to be listed.
+``--resume RUN`` takes up a run already dispatched on HEAD's full sha instead of dispatching one:
+a recording run goes on as from step 3, a confirming run is waited for and reported.  So a cycle
+that stopped (a run listed too late, a wait that timed out) is resumed rather than dispatched
+again, and leaves no run behind.  The gates, modes, fixtures and tools are the dispatch's
+(gates.yml); the recording runs the gates that record (RECORDING), the confirming gate after a
+bless all of ``--gates`` (by default FULL: every gate gates.yml runs by default, seeds, bench
+and frozen included -- a full gate is every mode).  Each progress line is flushed as it is
+printed, so a redirected log shows the run ids while the runs go.
 
 Each run is dispatched from the branch's own gates.yml (``gh workflow run --ref <branch>``), not
 from main's: a branch that changes gates.yml or a job in it (the frozen job, say) is gated by the
@@ -169,14 +185,22 @@ def wait(run: Run, run_id: int, timeout: float, *, sleep: Callable[[float], None
 
 
 def download_records(run: Run, run_id: int, folder: Path) -> bool:
-    """Downloads the run's record artifacts into ``folder``; whether it had any."""
+    """Downloads the run's record artifacts into ``folder``; whether it had any.  A download
+    that fails otherwise (GitHub's artifact egress over its limit: HTTP 503) raises
+    DownloadFailed."""
     try:
         run(["gh", "run", "download", str(run_id), "--repo", REPO, "--pattern", "record-*", "--dir", str(folder)])
     except subprocess.CalledProcessError as error:
-        if "no valid artifacts" in (error.stderr or "") or "no artifact" in (error.stderr or "").lower():
+        stderr = error.stderr or ""
+        if "no valid artifacts" in stderr or "no artifact" in stderr.lower():
             return False
-        raise
+        raise DownloadFailed(stderr.strip().splitlines()[-1] if stderr.strip() else f"exit {error.returncode}") \
+            from error
     return any(folder.rglob(gates_goldens.RECORD))
+
+
+class DownloadFailed(Exception):
+    """``gh run download`` failed (not for want of artifacts): its last error line."""
 
 
 def commit_bless(run: Run, run_id: int, source: str, trailers: list[str]) -> str | None:
@@ -225,10 +249,27 @@ def take_up(run: Run, run_id: int, sha: str, name: str, timeout: float, print_,
     return run_id, conclusion
 
 
+def gates_of(title: str) -> str:
+    """The gates of a gates run's title (gates.yml's run-name: ``Gates <ref> [<gates> / ...``)."""
+    return title.partition("[")[2].partition(" / ")[0]
+
+
+def evidence(first: int, sha: str, recorded: str, second: int | None, confirmed_sha: str, gates: list[str],
+             confirmed: str, print_) -> int:
+    """The cycle's last lines -- the recording run and the confirming run with the gates it ran
+    -- and its exit code (the confirming run's result)."""
+    print_(f"recording run: {first} ({sha}) {recorded}")
+    if second is None:
+        print_(f"confirming run: none ({confirmed_sha}): the recording ran every gate asked")
+        return 0
+    print_(f"confirming run: {second} ({confirmed_sha}) gates {','.join(gates)}: {confirmed}")
+    return 0 if confirmed == "success" else 1
+
+
 def cycle(args, run: Run = shell, print_=say, sleep: Callable[[float], None] = time.sleep,
           default_per_tool: Callable[[str], int] = lambda gate: 0) -> int:
-    """The command (module docstring); 0 once the confirming gate (the full gate on the final
-    full sha) passed, after a bless or after a recording that changed nothing."""
+    """The command (module docstring); 0 once the confirming gate passed on the final full sha:
+    the rest of the gates after a recording that changed nothing, all of them after a bless."""
     refused = refusal(run)
     if refused:
         print_(f"refused: {refused}")
@@ -240,8 +281,12 @@ def cycle(args, run: Run = shell, print_=say, sleep: Callable[[float], None] = t
     if not recording:
         print_(f"refused: --gates {args.gates} has no gate that records ({', '.join(RECORDING)})")
         return 1
+    rest = [g for g in gates if g not in RECORDING]
     common = {"modes": args.modes, "fixtures": args.fixtures, **({"tools": args.tools} if args.tools else {})}
-    confirming = {"gates": ",".join(gates), "record": "false", **common}
+
+    def confirming(only: list[str]) -> dict[str, str]:
+        return {"gates": ",".join(only), "record": "false", **common}
+
     resume = getattr(args, "resume", None)
     if resume is not None:
         kind = resumed(run, resume, sha)
@@ -249,26 +294,37 @@ def cycle(args, run: Run = shell, print_=say, sleep: Callable[[float], None] = t
             print_(f"refused: run {resume} is not a gates run on HEAD's full sha {sha}")
             return 1
         if not kind:
+            title = json.loads(run(["gh", "run", "view", str(resume), "--repo", REPO, "--json", "displayTitle"]))
             second, confirmed = take_up(run, resume, sha, "confirming", args.timeout, print_, sleep)
-            print_(f"confirming run: {second} ({sha}) {confirmed}")
+            print_(f"confirming run: {second} ({sha}) gates {gates_of(title['displayTitle'])}: {confirmed}")
             return 0 if confirmed == "success" else 1
         first, conclusion = take_up(run, resume, sha, "recording", args.timeout, print_, sleep)
     else:
-        first, conclusion = dispatch_and_wait(run, sha, {"gates": ",".join(recording), "record": "true", **common},
+        first, conclusion = dispatch_and_wait(run, sha, confirming(recording) | {"record": "true"},
                                               "recording", args.timeout, print_, sleep, branch)
     if conclusion in UNFINISHED:
         print_(f"refused: the recording run {first} ended {conclusion}")
         return 1
+    if conclusion == "success":
+        # it passed: no case differs, so nothing was recorded (module docstring)
+        print_(f"the recording run {first} passed: no differences, nothing to bless; confirming "
+               f"{','.join(rest) or 'nothing more'} on the same sha")
+        if not rest:
+            return evidence(first, sha, "no differences", None, sha, [], "success", print_)
+        second, confirmed = dispatch_and_wait(run, sha, confirming(rest), "confirming", args.timeout, print_, sleep,
+                                              branch)
+        return evidence(first, sha, "no differences", second, sha, rest, confirmed, print_)
     with tempfile.TemporaryDirectory() as tmp:
-        if not download_records(run, first, Path(tmp)):
+        try:
+            had = download_records(run, first, Path(tmp))
+        except DownloadFailed as error:
+            print_(f"refused: the records of the recording run {first} ({conclusion}) could not be downloaded "
+                   f"({error}); once `gh run download {first} --repo {REPO} --pattern 'record-*'` works, take it "
+                   f"up with `tools/gates.py cycle --resume {first}`")
+            return 1
+        if not had:
             print_(f"the recording run {first} ({conclusion}) recorded no changed answer: nothing to bless")
-            if conclusion != "success":
-                return 1
-            second, confirmed = dispatch_and_wait(run, sha, confirming, "confirming", args.timeout, print_, sleep,
-                                                  branch)
-            print_(f"recording run: {first} ({sha})")
-            print_(f"confirming run: {second} ({sha}) {confirmed}")
-            return 0 if confirmed == "success" else 1
+            return 1
         code, lines = gates_goldens.bless(Path(tmp), args.source, f"https://github.com/{REPO}/actions/runs/{first}",
                                           default_per_tool=default_per_tool)
     for line in lines:
@@ -278,9 +334,9 @@ def cycle(args, run: Run = shell, print_=say, sleep: Callable[[float], None] = t
         return code
     new = commit_bless(run, first, args.source, args.trailer)
     if new is None:
-        print_(f"the bless of run {first} changed no file: nothing to confirm")
-        return 0
-    second, confirmed = dispatch_and_wait(run, new, confirming, "confirming", args.timeout, print_, sleep, branch)
-    print_(f"recording run: {first} ({sha})")
-    print_(f"confirming run: {second} ({new}) {confirmed}")
-    return 0 if confirmed == "success" else 1
+        # the recording failed and its bless changed nothing: no gate passed on this sha
+        print_(f"refused: the recording run {first} ({conclusion}) failed and its bless changed no file: no "
+               f"passing gate exists for {sha}")
+        return 1
+    second, confirmed = dispatch_and_wait(run, new, confirming(gates), "confirming", args.timeout, print_, sleep, branch)
+    return evidence(first, sha, f"blessed in {new}", second, new, gates, confirmed, print_)

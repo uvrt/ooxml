@@ -18,10 +18,11 @@
 
 use super::cells::cell_step;
 use super::facts::{forget_cells, replaced_at, Spot};
-use super::{resolve, waiting_form, write_cell_text, write_notes, write_text, Found};
+use super::{notes_text, resolve, text_address, waiting_form, write_cell_text, write_notes, write_text, Found};
 use crate::call::DeckCall;
 use crate::edit::{DeckEdit, Working};
 use crate::read::find_text::{context, literal_matches};
+use crate::read::markdown::escape_warning;
 use crate::read::outline::{text_blocks, Scope, TextBlock};
 use crate::read::read_slides::slide_numbers;
 use ooxml_base::pyfmt::repr_str;
@@ -239,8 +240,7 @@ impl DeckEdit for ReplaceEdit<'_> {
                 placed,
             ));
         }
-        write_targets(working, &targets, self.language)?;
-        let mut warnings = Vec::new();
+        let mut warnings = write_targets(working, &targets, self.language)?;
         if count == 0 {
             let others = elsewhere()?;
             if !others.is_empty() {
@@ -262,17 +262,21 @@ impl DeckEdit for ReplaceEdit<'_> {
 
 /// Each block's new text written into its target, the values written by reference `placed`
 /// in each kept on its shape, and the tables written dropping those columns from their
-/// source records.
+/// source records. The warnings for text written that holds the outline's Markdown, as 0.1
+/// gives them (`escape_warning`).
 ///
 /// # Errors
 /// As the writers.
-fn write_targets(working: &mut Working, targets: &[Rewrite<'_>], language: &str) -> Result<(), ToolError> {
+fn write_targets(working: &mut Working, targets: &[Rewrite<'_>], language: &str) -> Result<Vec<String>, ToolError> {
     let mut cells = Vec::new();
+    let mut warnings = Vec::new();
     for (target, text, placed) in targets {
         match target {
             Target::Shape(found, cell) => {
                 let spot = Spot::of(found, *cell);
                 let before = spot.text(working)?;
+                let address = text_address(found, *cell);
+                warnings.extend(escape_warning(text, before.as_deref().unwrap_or_default(), &address));
                 match cell {
                     Some(cell) => write_cell_text(working, found, *cell, text)?,
                     None => write_text(working, found, text)?,
@@ -283,13 +287,15 @@ fn write_targets(working: &mut Working, targets: &[Rewrite<'_>], language: &str)
                 }
             }
             Target::Notes(slide) => {
+                let old = notes_text(working, *slide)?;
+                warnings.extend(escape_warning(text, &old, &format!("{slide}/notes")));
                 // the notes take the values but keep no facts
                 write_notes(working, *slide, text, language)?;
             }
         }
     }
     forget_cells(working, &cells)?;
-    Ok(())
+    Ok(warnings)
 }
 
 /// Where `block` is written: its shape (checked as served) or cell, or its slide's notes.
