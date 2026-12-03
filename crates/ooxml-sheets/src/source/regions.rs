@@ -19,8 +19,8 @@
 //! Must not: read a cell but through the version's [`SourceCache`].
 
 use super::detect::{lettered, Block, Detecting};
-use super::error::SourceError;
-use super::region::{Region, RegionKind};
+use super::error::{SourceError, SourceErrorKind};
+use super::region::{Region, RegionKind, Shape};
 use super::SourceCache;
 use crate::address::{
     is_address_name, nearest, quote_sheet, RangeAddress, SheetRef, Span as Extent, TableAddress, TableBase,
@@ -152,6 +152,69 @@ impl Regions {
             .filter(|(s, _)| casefold(s) == folded)
             .map(|(_, area)| area)
             .collect()
+    }
+
+    /// Whether any cell is hidden from the model: a sheet withheld, or a column a declared
+    /// table hides.
+    #[must_use]
+    pub fn withholds(&self) -> bool {
+        !self.withheld.is_empty()
+            || self
+                .declared
+                .iter()
+                .any(|r| r.span.as_ref().is_some_and(|s| !s.hidden.is_empty()))
+    }
+
+    /// The table whose data rows hold every cell of `area` on the sheet called `sheet`, and
+    /// the first and last of those rows by position (from 1), as 0.1's `Regions.holding`
+    /// finds it: a declared table first (one over several sheets counts its rows sheet by
+    /// sheet), then an Excel table the workbook shows; only a table of rows. `None` when no
+    /// one table's data rows hold them all: a header or totals row, between tables, or a
+    /// range across a table's edge.
+    #[must_use]
+    pub fn holding(&self, sheet: &str, area: Area) -> Option<(&Region, usize, usize)> {
+        let folded = casefold(sheet);
+        let at = |n: u32| usize::try_from(n).unwrap_or(usize::MAX);
+        for region in self.declared.iter().chain(self.tables()) {
+            if region.shape != Shape::Rows {
+                continue;
+            }
+            if let Some(span) = &region.span {
+                if area.first.column < span.left || area.last.column > span.right {
+                    continue;
+                }
+                let mut before = 0;
+                for part in &span.parts {
+                    if casefold(&part.sheet) == folded
+                        && part.rows() > 0
+                        && part.first <= area.first.row
+                        && area.last.row <= part.last
+                    {
+                        return Some((
+                            region,
+                            at(before + area.first.row - part.first + 1),
+                            at(before + area.last.row - part.first + 1),
+                        ));
+                    }
+                    before += part.rows();
+                }
+                continue;
+            }
+            let Some(data) = region.data() else { continue };
+            if casefold(&region.sheet) == folded
+                && data.first.row <= area.first.row
+                && area.last.row <= data.last.row
+                && data.first.column <= area.first.column
+                && area.last.column <= data.last.column
+            {
+                return Some((
+                    region,
+                    at(area.first.row - data.first.row + 1),
+                    at(area.last.row - data.first.row + 1),
+                ));
+            }
+        }
+        None
     }
 
     /// The defined names the workbook shows: none local to a withheld sheet, over its cells,
@@ -379,7 +442,7 @@ impl Regions {
         let sheet = self.sheet_of(workbook, range.sheet())?;
         let whole = range.area();
         let area = if sheet.holds_cells() && range.span() != Extent::Cells {
-            let used = reading.cache.sheet(workbook, sheet, reading.settings)?.used;
+            let used = reading.cache.facts(workbook, sheet, reading.settings)?.used;
             range.clipped(used)
         } else {
             Some(whole)
@@ -529,7 +592,10 @@ impl Regions {
     }
 
     /// [`Self::sheet_of`], a sheet that holds cells.
-    fn cell_sheet<'w>(&self, workbook: &'w Workbook, sheet: &SheetRef) -> Result<&'w SheetEntry, SourceError> {
+    ///
+    /// # Errors
+    /// As [`Self::sheet_of`]; a sheet that holds no cells ([`SourceErrorKind::NoCells`]).
+    pub fn cell_sheet<'w>(&self, workbook: &'w Workbook, sheet: &SheetRef) -> Result<&'w SheetEntry, SourceError> {
         let found = self.sheet_of(workbook, sheet)?;
         if found.holds_cells() {
             return Ok(found);
@@ -539,10 +605,15 @@ impl Regions {
         } else {
             quoted(&found.name)
         };
-        Err(SourceError::unreadable(format!(
-            "sheet {shown} is a {} and holds no cells",
-            found.kind.as_deref().unwrap_or("sheet of no known type")
-        )))
+        Err(SourceError {
+            kind: SourceErrorKind::NoCells,
+            message: format!(
+                "sheet {shown} is a {} and holds no cells",
+                found.kind.as_deref().unwrap_or("sheet of no known type")
+            ),
+            valid_options: Vec::new(),
+            reason: None,
+        })
     }
 
     /// The cells of `sheet` in columns hidden from the model, each with the declared table

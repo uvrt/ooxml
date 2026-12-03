@@ -1,0 +1,167 @@
+//! Owns: a table's cells as a read tool reads them ([`read_table`] into [`TableCells`]):
+//! xlsx-agent 0.1's `xlsx_read` of a `t:` address -- the table, what the address selects
+//! (one value too), and each selected cell typed, cleaned where a declared column's rules
+//! changed it -- read through the version's [`SourceCache`], so a page after a page reads
+//! nothing again.
+//!
+//! Must not: shape a result, or refuse what a source refuses beyond the address (one value is
+//! a read).
+
+use super::grid::CleanedCell;
+use super::span::written;
+use super::{Region, RegionCells, Regions, Selected, SourceCache, SourceError};
+use crate::address::{format_cell, TableAddress};
+use crate::cells::{ReadSettings, TypedCell};
+use crate::clean::Cleaned;
+use crate::{Area, Cell, Workbook};
+use std::borrow::Cow;
+use std::sync::Arc;
+
+/// What a column's rules made of one value a read gives.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CleanedValue<'a> {
+    /// The value cleaned (`None`: blank).
+    pub value: Option<&'a Cleaned>,
+    /// Whether a rule changed it.
+    pub changed: bool,
+    /// Whether its text held a declared extract's label but no value the pattern found.
+    pub unmatched: bool,
+    /// Whether it is a number read as its shown text, where what Excel shows is not
+    /// measured (read blank).
+    pub unmeasured: bool,
+}
+
+/// A table's selected cells, read.
+pub struct TableCells<'r> {
+    /// The table, name or region the address names.
+    pub region: Cow<'r, Region>,
+    /// What the address selects in it.
+    pub selected: Selected,
+    cells: Option<Arc<RegionCells>>,
+}
+
+impl std::fmt::Debug for TableCells<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("TableCells")
+            .field("region", &self.region.name)
+            .field("selected", &self.selected)
+            .finish_non_exhaustive()
+    }
+}
+
+impl TableCells<'_> {
+    /// The cell at data row `position` (from 1) and column `offset` (from 0), when its
+    /// sheet stores one.
+    #[must_use]
+    pub fn cell(&self, position: usize, offset: usize) -> Option<&TypedCell> {
+        self.cells.as_ref()?.grid.cell(position, offset)
+    }
+
+    /// What the rules made of the value at `position` and `offset`, when they changed it or
+    /// made it a list.
+    #[must_use]
+    pub fn cleaned(&self, position: usize, offset: usize) -> Option<CleanedValue<'_>> {
+        let CleanedCell {
+            value,
+            changed,
+            unmatched,
+            unmeasured,
+        } = self.cells.as_ref()?.grid.cleaned(position, offset)?;
+        Some(CleanedValue {
+            value: value.as_ref(),
+            changed: *changed,
+            unmatched: *unmatched,
+            unmeasured: *unmeasured,
+        })
+    }
+
+    /// Where the value at `position` and `offset` lies: its own sheet, as an address writes
+    /// it, and its cell (a declared table's cell on the sheet it lies on).
+    #[must_use]
+    pub fn place(&self, position: usize, offset: usize) -> Option<(String, Cell)> {
+        let data = self.region.data()?;
+        let row = data.first.row + u32::try_from(position.checked_sub(1)?).ok()?;
+        let column = data.first.column + u32::try_from(offset).ok()?;
+        match &self.region.span {
+            None => Some((written(&self.region.sheet), Cell { row, column })),
+            Some(span) => {
+                let own = Area {
+                    first: Cell { row, column },
+                    last: Cell { row, column },
+                };
+                let (sheet, area) = span.located(own).into_iter().next()?;
+                Some((written(sheet), area.first))
+            }
+        }
+    }
+
+    /// The table's key columns as 0.1 named the ones a row by key may be looked up in
+    /// (`key_column`, else `key_columns`): its declared key alone, else the only column that
+    /// can be one, else every column that can be (every data cell a key, no two the same).
+    #[must_use]
+    pub fn key_columns(&self) -> Vec<String> {
+        if let Some(key) = &self.region.key {
+            return vec![key.clone()];
+        }
+        let Some(cells) = &self.cells else { return Vec::new() };
+        super::key_candidates(&self.region, &cells.grid)
+            .into_iter()
+            .filter_map(|i| self.region.columns.get(i).cloned())
+            .collect()
+    }
+
+    /// [`Self::place`]'s address, `Stock!F2`.
+    #[must_use]
+    pub fn address(&self, position: usize, offset: usize) -> Option<String> {
+        self.place(position, offset)
+            .map(|(sheet, cell)| format_cell(&sheet, cell.row, cell.column))
+    }
+}
+
+/// The table `address` names among `regions` (this version of `workbook`'s), what it
+/// selects -- a whole table, a column, rows by position, range or key, or one value -- and
+/// its data cells read with `settings` (kept in `cache`, this version's). `key` names the
+/// key column a row by key is looked up in, in place of the table's own.
+///
+/// # Errors
+/// What [`Regions::find`] and resolving the address refuse; a `key` the table has no
+/// column for; the workbook's parts unreadable.
+pub fn read_table<'r>(
+    workbook: &Workbook,
+    regions: &'r Regions,
+    address: &TableAddress,
+    key: Option<&str>,
+    (settings, cache): (&ReadSettings, &SourceCache),
+) -> Result<TableCells<'r>, SourceError> {
+    let mut region = regions.find(workbook, address, cache, settings)?;
+    if let Some(key) = key {
+        let index = region.column_index(key)?;
+        let name = region.columns.get(index).cloned();
+        region.to_mut().key = name;
+    }
+    let mut read: Option<Arc<RegionCells>> = None;
+    let selected = {
+        let mut keys = |r: &Region| {
+            let cells = match &read {
+                Some(found) => Arc::clone(found),
+                None => {
+                    let found = cache.cells(workbook, r, settings)?;
+                    read = Some(Arc::clone(&found));
+                    found
+                }
+            };
+            cells.key(r)
+        };
+        region.resolve(address, &mut keys)?
+    };
+    let cells = match read {
+        Some(found) => Some(found),
+        None if selected.positions.is_empty() => None,
+        None => Some(cache.cells(workbook, &region, settings)?),
+    };
+    Ok(TableCells {
+        region,
+        selected,
+        cells,
+    })
+}

@@ -80,6 +80,17 @@ impl Cache {
             Cache::Stale(_) => "invalidated",
         }
     }
+
+    /// The status as xlsx-agent 0.1's read gave it on a value: a saved value Excel
+    /// recalculates on open because another application saved it last is
+    /// `cached_unverified`, as 0.1, which did not know that reason, said it.
+    #[must_use]
+    pub fn as_read(self) -> &'static str {
+        match self {
+            Cache::Stale(StaleReason::RecalculatedOnOpen) => "cached_unverified",
+            other => other.as_str(),
+        }
+    }
 }
 
 /// The workbook's `calcPr`, as written.

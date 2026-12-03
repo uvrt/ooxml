@@ -29,6 +29,9 @@ pub enum SourceErrorKind {
         /// How many cells.
         count: usize,
     },
+    /// A sheet that holds no cells (a chart sheet, a dialog sheet), named where cells are
+    /// read: refused, as 0.1's read tools refused it.
+    NoCells,
     /// The workbook's parts cannot be read (the message says why).
     Unreadable,
 }

@@ -1,6 +1,6 @@
 //! Owns: the workbook tools' registration ([`register`]), in the order xlsx-agent offers them,
-//! each with the handler it has today: the refusal of a tool not ported yet
-//! ([`crate::not_supported`]). A port replaces a tool's handler here.
+//! each with the handler it has today: its port (`xlsx_read`), or the refusal of a tool not
+//! ported yet ([`crate::not_supported`]). A port replaces a tool's handler here.
 //!
 //! Must not: hold a tool's logic.
 
@@ -30,7 +30,7 @@ pub fn register(r: &mut impl Registrar<Sheets>) {
     r.read::<Describe>(waiting_read);
     r.read::<FindText>(waiting_read);
     r.read::<SaveDocument>(waiting_read);
-    r.read::<XlsxRead>(waiting_read);
+    r.read::<XlsxRead>(crate::read::xlsx_read);
     r.read::<XlsxProfile>(waiting_read);
     r.read::<XlsxQuery>(waiting_read);
     r.read::<XlsxDerive>(waiting_read);
