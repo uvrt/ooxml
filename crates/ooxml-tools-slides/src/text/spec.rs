@@ -12,13 +12,15 @@ use super::format_text::{char_bullets, frame_pass};
 use super::holder::{change_bodies, Place, Scope};
 use crate::args::{Align, Anchor, Autofit, Bullet, Paragraph, Run, TextFrame};
 use crate::edit::Working;
+use ooxml_colour::spec::{self, ColourSpec, SpecError, DECK_SCHEMES};
 use ooxml_drawingml::text_edit::resegment;
 use ooxml_drawingml::text_format::{
     format_paragraph, format_run, paragraph_places, run_places, AutofitMode, BulletFormat, FrameFormat,
     ParagraphFormat, RunFormat,
 };
-use ooxml_tools::ToolError;
+use ooxml_tools::{Refusal, ToolError, WayOut};
 use ooxml_xml::owned::Owned;
+use serde_json::Value;
 
 /// EMU per point.
 const EMU_PER_POINT: f64 = 12_700.0;
@@ -49,8 +51,15 @@ pub(crate) struct Spec {
 impl Spec {
     /// The spec `paragraphs` (none: `text` alone) and `frame` state; a spec of no paragraphs
     /// is one empty paragraph (0.1's `TextSpec`).
-    pub(crate) fn of(paragraphs: Option<&[Paragraph]>, frame: Option<&TextFrame>) -> Spec {
-        let mut out: Vec<SpecParagraph> = paragraphs.unwrap_or_default().iter().map(paragraph).collect();
+    ///
+    /// # Errors
+    /// [`SpecError`] for a run's colour that is not one ([`deck_colour`]).
+    pub(crate) fn of(paragraphs: Option<&[Paragraph]>, frame: Option<&TextFrame>) -> Result<Spec, SpecError> {
+        let mut out: Vec<SpecParagraph> = paragraphs
+            .unwrap_or_default()
+            .iter()
+            .map(paragraph)
+            .collect::<Result<_, _>>()?;
         if paragraphs.is_some() && out.is_empty() {
             out.push(paragraph(&Paragraph {
                 runs: Vec::new(),
@@ -60,12 +69,12 @@ impl Spec {
                 space_before: None,
                 space_after: None,
                 line_spacing: None,
-            }));
+            })?);
         }
-        Spec {
+        Ok(Spec {
             paragraphs: out,
             frame: frame.map(frame_format).unwrap_or_default(),
-        }
+        })
     }
 
     /// The plain text its paragraphs write (`\n` between them).
@@ -84,7 +93,7 @@ impl Spec {
 }
 
 /// A paragraph argument as it is written: its runs cut at line breaks (0.1's `apply_spec`).
-fn paragraph(given: &Paragraph) -> SpecParagraph {
+fn paragraph(given: &Paragraph) -> Result<SpecParagraph, SpecError> {
     let mut pieces = Vec::new();
     let mut runs = Vec::new();
     for run in &given.runs {
@@ -94,11 +103,11 @@ fn paragraph(given: &Paragraph) -> SpecParagraph {
             }
             if !part.is_empty() {
                 pieces.push(part.to_owned());
-                runs.push(run_format(run));
+                runs.push(run_format(run)?);
             }
         }
     }
-    SpecParagraph {
+    Ok(SpecParagraph {
         pieces,
         runs,
         format: ParagraphFormat {
@@ -119,19 +128,39 @@ fn paragraph(given: &Paragraph) -> SpecParagraph {
             },
         },
         char_bullet: given.bullet == Some(Bullet::Bullet),
-    }
+    })
 }
 
-/// A run argument's stated formatting (a colour and a hyperlink are refused before).
-fn run_format(run: &Run) -> RunFormat {
-    RunFormat {
+/// A run argument's stated formatting (a hyperlink is refused before).
+fn run_format(run: &Run) -> Result<RunFormat, SpecError> {
+    Ok(RunFormat {
         bold: run.bold,
         italic: run.italic,
         underline: run.underline,
         strike: None,
         size: run.size,
         font: run.font.clone(),
-    }
+        colour: run.color.as_deref().map(deck_colour).transpose()?,
+    })
+}
+
+/// The colour a deck's specification names (0.1's `Color.parse`): [`ooxml_colour::spec`],
+/// its theme colours the deck's (`phClr` among them).
+///
+/// # Errors
+/// [`SpecError`] for text that is not a colour.
+pub(crate) fn deck_colour(given: &str) -> Result<ColourSpec, SpecError> {
+    spec::parse(given, DECK_SCHEMES)
+}
+
+/// A colour refused as 0.1 refuses it: `invalid_arguments`, the parser's words, the forms a
+/// colour takes as the way out.
+pub(crate) fn colour_refusal(error: SpecError) -> ToolError {
+    ToolError::refusal(
+        Refusal::InvalidArguments,
+        error.0,
+        WayOut::names(["accent1", "tx1 lumMod=75%", "1F4E79"]).unwrap_or_else(|| WayOut::one(Value::from("accent1"))),
+    )
 }
 
 /// A frame argument as a body's frame formatting.

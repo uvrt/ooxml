@@ -37,11 +37,29 @@ fn a_run_is_formatted_in_its_keys_order_its_rpr_before_its_text() {
         strike: Some(true),
         size: Some(20.5),
         font: Some("Arial".into()),
+        colour: None,
     };
     each_run(&mut b, &format);
     assert_eq!(
         written(b),
         r#"<a:bodyPr/><a:p><a:r><a:rPr b="1" i="0" u="sng" strike="sngStrike" sz="2050"><a:latin typeface="Arial"/></a:rPr><a:t>One</a:t></a:r><a:br/><a:fld id="x" type="slidenum"><a:rPr b="1" i="0" u="sng" strike="sngStrike" sz="2050"><a:latin typeface="Arial"/></a:rPr><a:t>2</a:t></a:fld></a:p>"#
+    );
+}
+
+#[test]
+fn a_colour_replaces_the_runs_fill_before_its_face() {
+    let mut b = body(
+        r#"<a:bodyPr/><a:p><a:r><a:rPr lang="en-US"><a:gradFill/><a:latin typeface="Arial"/></a:rPr><a:t>One</a:t></a:r></a:p>"#,
+    );
+    let colour = ooxml_colour::spec::parse("Accent 1 lumMod=75% inv", ooxml_colour::spec::DECK_SCHEMES).ok();
+    let format = RunFormat {
+        colour,
+        ..RunFormat::default()
+    };
+    each_run(&mut b, &format);
+    assert_eq!(
+        written(b),
+        r#"<a:bodyPr/><a:p><a:r><a:rPr lang="en-US"><a:solidFill><a:schemeClr val="accent1"><a:lumMod val="75000"/><a:inv/></a:schemeClr></a:solidFill><a:latin typeface="Arial"/></a:rPr><a:t>One</a:t></a:r></a:p>"#
     );
 }
 

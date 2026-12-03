@@ -1,7 +1,8 @@
 //! Owns: a DrawingML text body's formatting written, as pptx-agent 0.1's `edit/text.py`
 //! writes it (one home for a slide shape's text and, later, a chart's and a cell's):
-//! - a run's (`a:r`, `a:fld`) character properties: bold, italic, underline, strike, size and
-//!   Latin face, each an `a:rPr` attribute or child put where the schema wants it
+//! - a run's (`a:r`, `a:fld`) character properties: bold, italic, underline, strike, size,
+//!   Latin face and a solid colour (`ooxml_colour::spec`), each an `a:rPr` attribute or child
+//!   put where the schema wants it
 //!   ([`format_run`]); the sizes a paragraph or a body sets taken out ([`clear_paragraph_sizes`],
 //!   [`clear_body_sizes`]);
 //! - a paragraph's (`a:pPr`): alignment, level, spacing before and after, line spacing, and a
@@ -12,9 +13,11 @@
 //!   margins and anchor ([`format_cell_frame`]).
 //!
 //! Must not: find the body's holder (a slide's shape, a cell, a chart title: the caller's), resolve
-//! what a paragraph inherits (the caller hands a bullet's hanging indent in), or write a colour
-//! or a hyperlink (their parsers and relationships are not here yet).
+//! what a paragraph inherits (the caller hands a bullet's hanging indent in), read a colour
+//! specification (the caller parses it), or write a hyperlink (its relationships are not here
+//! yet).
 
+use ooxml_colour::spec::ColourSpec;
 use ooxml_schema::orders::local as schema;
 use ooxml_xml::owned::{Order, Owned};
 
@@ -26,6 +29,8 @@ const FIELD: Order = &[&["rPr"], &["pPr"], &["t"]];
 const BULLETS: [&str; 4] = ["buNone", "buChar", "buAutoNum", "buBlip"];
 /// The members of a body's autofit choice.
 const AUTOFITS: [&str; 3] = ["noAutofit", "normAutofit", "spAutoFit"];
+/// The members of a run's fill choice (`FILL_TAGS`).
+const FILLS: [&str; 6] = ["noFill", "solidFill", "gradFill", "blipFill", "pattFill", "grpFill"];
 /// EMU per point.
 const EMU_PER_POINT: f64 = 12_700.0;
 
@@ -44,6 +49,8 @@ pub struct RunFormat {
     pub size: Option<f64>,
     /// The Latin face (`a:latin@typeface`).
     pub font: Option<String>,
+    /// A solid text colour (`a:solidFill`), in place of any fill the run had.
+    pub colour: Option<ColourSpec>,
 }
 
 impl RunFormat {
@@ -195,6 +202,25 @@ pub fn format_run(run: &mut Owned, format: &RunFormat) {
             .sub(&like, "latin", Some(schema::RUN_PROPERTIES))
             .set_attr("typeface", font);
     }
+    if let Some(colour) = &format.colour {
+        let like = properties.name().clone();
+        let fill = Owned::like(&like, "solidFill").with(colour_element(&like, colour));
+        replace_choice(properties, &FILLS, Some(fill), schema::RUN_PROPERTIES);
+    }
+}
+
+/// `colour`'s element (`a:schemeClr`, `a:srgbClr`) in `like`'s namespace, its modifiers in
+/// order (0.1's `Color.to_element`).
+pub fn colour_element(like: &ooxml_xml::Name, colour: &ColourSpec) -> Owned {
+    let mut out = Owned::like(like, colour.kind().tag()).with_attr("val", colour.value());
+    for (name, value) in colour.modifiers() {
+        let modifier = Owned::like(like, name);
+        out.push(match value {
+            Some(value) => modifier.with_attr("val", &value.to_string()),
+            None => modifier,
+        });
+    }
+    out
 }
 
 /// The sizes `paragraph` sets taken out: its `a:defRPr`'s, its runs' and its end mark's

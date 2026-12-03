@@ -9,7 +9,8 @@
 //! - colour maps, the theme's colours with the Office fallback, and resolution
 //!   ([`ColourContext`]);
 //! - the named and other-space colours ([`named`]) and Word's theme tint and shade
-//!   ([`word_theme_tint`]).
+//!   ([`word_theme_tint`]);
+//! - a colour specification as a tool gives it (`accent1 lumMod=75%`), read ([`spec`]).
 //!
 //! Must not: read XML (`ooxml-drawingml` reads colour choices, and maps and themes, into
 //! these values) or draw anything. Every value is immutable and `Send + Sync`; nothing here
@@ -20,6 +21,7 @@ mod context;
 pub mod named;
 mod rules;
 mod source;
+pub mod spec;
 pub mod transform;
 mod word;
 

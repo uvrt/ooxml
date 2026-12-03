@@ -12,7 +12,7 @@
 
 use crate::{ChartAxis, ChartPosition, ChartType, EditChart, Gridlines, ScaleArg, SeriesType, StyleArg, TextPart};
 use ooxml_chart::edit::create::{Labels, Legend, NewChart, NewKind, NewSeries, WORD_LOOK};
-use ooxml_chart::edit::{Colour, DataError};
+use ooxml_chart::edit::{chart_colour, DataError};
 use ooxml_sheets::{column_letters, NewBook, NewCell, NewValue};
 use ooxml_tools::{ArgEnum, Failure, Refusal, ToolError, TryCall, WayOut};
 
@@ -296,7 +296,7 @@ fn look(args: &EditChart, kind: ChartType) -> Result<Vec<Look>, DataError> {
                 return refuse(format!("colors[{index}] is a colour, as shapes take them"));
             }
             if colour.trim().to_lowercase() != "none" {
-                if let Err(error) = Colour::parse(colour) {
+                if let Err(error) = chart_colour(colour) {
                     return refuse(format!("colors[{index}]: {}", error.0));
                 }
             }

@@ -19,7 +19,7 @@ use crate::Warnings;
 use crate::{ChartAction, ChartAxis, ChartType, EditChart, Gridlines, ScaleArg, ScaleKey, StyleArg};
 use ooxml_chart::data::{axis_names, ChartData, Point};
 use ooxml_chart::edit::{
-    text_size, ChartTree, Colour, DataError, PointLabels, ScaleChange, SeriesFormat, TextHost, TextLook, TextStop,
+    chart_colour, text_size, ChartTree, DataError, PointLabels, ScaleChange, SeriesFormat, TextHost, TextLook, TextStop,
 };
 use ooxml_chart::edit::{GraphicEdit, GraphicError, GraphicParts, PartWrite, RecordChange};
 use ooxml_tools::{ArgEnum, Refusal, ToolError, TryCall, WayOut};
@@ -621,7 +621,7 @@ pub(crate) fn text_look(style: Option<&StyleArg>) -> Result<TextLook, DataError>
         font: style.font.clone(),
         size: style.size.map(text_size).transpose()?,
         bold: style.bold,
-        colour: style.color.as_deref().map(Colour::parse).transpose()?,
+        colour: style.color.as_deref().map(chart_colour).transpose()?,
     })
 }
 

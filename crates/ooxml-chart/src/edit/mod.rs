@@ -30,7 +30,7 @@ mod text_style;
 mod title;
 
 pub use axes::ScaleChange;
-pub use format::{points_to_emu, text_size, Colour, TextLook};
+pub use format::{chart_colour, points_to_emu, text_size, TextLook};
 pub use graphic::{GraphicEdit, GraphicError, GraphicParts, PartWrite, RecordChange};
 pub use look::{labels_show_values, LabelLook};
 pub use looks::SeriesFormat;

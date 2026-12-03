@@ -1,6 +1,6 @@
 //! The style edits against ooxml-edit's results (`charts/styling.py`, `format.py`).
 
-use super::{ChartTree, Colour, DataError, ScaleChange, SeriesFormat, TextHost, TextLook, TextStop};
+use super::{chart_colour, ChartTree, DataError, ScaleChange, SeriesFormat, TextHost, TextLook, TextStop};
 use ooxml_xml::Limits;
 use std::fmt::Debug;
 use std::sync::Arc;
@@ -38,19 +38,19 @@ fn xml(tree: &ChartTree) -> String {
 
 #[test]
 fn colours_read_as_ooxml_edit_reads_them() {
-    let parsed = ok(Colour::parse("Accent 1 lumMod=75% alpha=50000 inv"));
+    let parsed = ok(chart_colour("Accent 1 lumMod=75% alpha=50000 inv"));
     assert!(format!("{parsed:?}").contains("accent1"));
-    assert!(Colour::parse("#1f4e79").is_ok());
-    assert!(Colour::parse("text2").is_ok());
-    let error = err(Colour::parse("blue"));
+    assert!(chart_colour("#1f4e79").is_ok());
+    assert!(chart_colour("text2").is_ok());
+    let error = err(chart_colour("blue"));
     assert!(error
         .0
         .starts_with("'blue' is neither a hex colour nor a theme colour (accent1, accent2"));
     assert_eq!(
-        err(Colour::parse("tx1 lumMod=x")).0,
+        err(chart_colour("tx1 lumMod=x")).0,
         "colour modifier 'lumMod=x': a percentage or an integer"
     );
-    assert_eq!(err(Colour::parse("tx1 glow=1")).0, "unknown colour modifier 'glow=1'");
+    assert_eq!(err(chart_colour("tx1 glow=1")).0, "unknown colour modifier 'glow=1'");
 }
 
 #[test]

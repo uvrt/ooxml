@@ -67,7 +67,7 @@ fn made(target: &str, text: &str) -> Item {
         cell: None,
         notes: None,
         text: text.into(),
-        spec: Spec::of(None, None),
+        spec: Spec::of(None, None).unwrap(),
         placed: Vec::new(),
     }
 }
@@ -90,7 +90,7 @@ fn a_cell_is_written_keeping_its_formatting_and_the_table_stamped() {
         cell: Some((1, 0)),
         notes: None,
         text: "Title\nBody text".into(),
-        spec: Spec::of(None, None),
+        spec: Spec::of(None, None).unwrap(),
         placed: Vec::new(),
     };
     let edit = SetTextEdit {
@@ -268,9 +268,13 @@ fn the_forms_not_ported_yet_are_waiting() {
     }
     let mut spec = given("256.2", None);
     spec.paragraphs = Some(vec![paragraph_of(&[("x", None)])]);
+    // a colour is read (not waiting); one that is not a colour is refused as 0.1 refuses it
     spec.paragraphs.as_mut().unwrap()[0].runs[0].color = Some("accent1".into());
+    assert_eq!(item_of(&call, &spec, &mut warnings), Value::Null);
+    spec.paragraphs.as_mut().unwrap()[0].runs[0].color = Some("blue".into());
     let error = item_of(&call, &spec, &mut warnings);
-    assert!(error["details"]["not_supported"].is_string(), "{error}");
+    assert_eq!(error["code"], json!("invalid_arguments"), "{error}");
+    assert!(error["message"].as_str().unwrap().contains("phClr"), "{error}");
     spec.paragraphs.as_mut().unwrap()[0].runs[0].color = None;
     spec.paragraphs.as_mut().unwrap()[0].runs[0].hyperlink = Some("https://example.com".into());
     let error = item_of(&call, &spec, &mut warnings);
@@ -295,7 +299,7 @@ fn notes_item(text: &str) -> Item {
         cell: None,
         notes: Some(256),
         text: text.into(),
-        spec: Spec::of(None, None),
+        spec: Spec::of(None, None).unwrap(),
         placed: Vec::new(),
     }
 }
@@ -383,6 +387,24 @@ fn spec_written(item: Value) -> String {
     let start = body.find("<p:txBody>").unwrap();
     let end = body.find("</p:txBody>").unwrap() + "</p:txBody>".len();
     body[start..end].to_owned()
+}
+
+/// 0.1.27's run colours in a text spec, on a shape and on notes (recorded from the reference
+/// by ph4-t2/colour/spec_colour_ref.py).
+#[test]
+fn run_colours_are_written_as_0_1_writes_them() {
+    let runs = json!({"target": "256.2", "paragraphs": [{"runs": [{"text": "Red ", "color": "FF0000"},
+        {"text": "theme", "color": "Accent 1 lumMod=60% lumOff=40%", "bold": true}, {"text": " plain"}]}]});
+    assert_eq!(
+        spec_written(runs),
+        r#"<p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang="en-US"><a:solidFill><a:srgbClr val="FF0000"/></a:solidFill></a:rPr><a:t>Red </a:t></a:r><a:r><a:rPr lang="en-US" b="1"><a:solidFill><a:schemeClr val="accent1"><a:lumMod val="60000"/><a:lumOff val="40000"/></a:schemeClr></a:solidFill></a:rPr><a:t>theme</a:t></a:r><a:r><a:rPr lang="en-US"/><a:t> plain</a:t></a:r><a:endParaRPr lang="en-US"/></a:p></p:txBody>"#
+    );
+    let notes =
+        json!({"target": "256/notes", "paragraphs": [{"runs": [{"text": "Say ", "color": "tx2"}, {"text": "it"}]}]});
+    assert_eq!(
+        spec_written(notes),
+        r#"<p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang="en-US"><a:solidFill><a:schemeClr val="tx2"/></a:solidFill></a:rPr><a:t>Say </a:t></a:r><a:r><a:rPr lang="en-US"/><a:t>it</a:t></a:r><a:endParaRPr lang="en-US"/></a:p></p:txBody>"#
+    );
 }
 
 /// 0.1.27's writes of the same items (recorded from the reference by

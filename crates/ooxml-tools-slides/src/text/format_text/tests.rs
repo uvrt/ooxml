@@ -173,15 +173,55 @@ fn refusals_say_what_0_1_said_with_the_call_made_again() {
     assert_eq!(error["message"], json!("'256.2/p3': 256.2 has 1 paragraphs; no p3"));
     let error = refused(given("256.2/p0/r1"));
     assert_eq!(error["message"], json!("'256.2/p0/r1': 256.2/p0 has 1 runs; no r1"));
+    // a colour that is not one: 0.1's `invalid_arguments`, the one parser's words
     let error = refused({
         let mut g = given("256.2");
-        g.color = Some("accent1".into());
+        g.color = Some("accent1 lumMod=x%".into());
         g
     });
+    assert_eq!(error["code"], json!("invalid_arguments"), "{error}");
     assert_eq!(
-        error["details"]["not_supported"],
-        json!("ppt_format_text with a colour on a deck"),
-        "{error}"
+        error["message"],
+        json!("colour modifier 'lumMod=x%': a percentage or an integer")
+    );
+}
+
+/// The txBody of shape `id` in `written`.
+fn body_of(written: &str, id: &str) -> String {
+    let shape = written
+        .split("<p:sp>")
+        .find(|s| s.contains(&format!(r#"<p:cNvPr id="{id}""#)))
+        .unwrap();
+    let start = shape.find("<p:txBody>").unwrap();
+    let end = shape.find("</p:txBody>").unwrap() + "</p:txBody>".len();
+    shape[start..end].to_owned()
+}
+
+/// 0.1.27's `ppt_format_text` colours on the sample deck (recorded from the reference by
+/// ph4-t2/scripts/ref_colour_runs.py): the shape's, a paragraph's and a run's, and `phClr`.
+#[test]
+fn colours_are_written_as_0_1_writes_them() {
+    let colour = |target: &str, colour: &str, bold: Option<bool>| {
+        let mut one = given(target);
+        one.color = Some(colour.into());
+        one.bold = bold;
+        formatted(&[one])
+    };
+    assert_eq!(
+        body_of(&colour("256.3", "accent2 lumMod=75%", None), "3"),
+        r#"<p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr><a:solidFill><a:schemeClr val="accent2"><a:lumMod val="75000"/></a:schemeClr></a:solidFill></a:rPr><a:t>VS Code拡張の動作確認用</a:t></a:r></a:p></p:txBody>"#
+    );
+    assert_eq!(
+        body_of(&colour("256.3/p0/r0", "Text 2", None), "3"),
+        r#"<p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr><a:solidFill><a:schemeClr val="tx2"/></a:solidFill></a:rPr><a:t>VS Code拡張の動作確認用</a:t></a:r></a:p></p:txBody>"#
+    );
+    assert_eq!(
+        body_of(&colour("256.2/p0", "#ff0000 alpha=50%", Some(true)), "2"),
+        r#"<p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr b="1" sz="2800"/></a:pPr><a:r><a:rPr b="1"><a:solidFill><a:srgbClr val="FF0000"><a:alpha val="50000"/></a:srgbClr></a:solidFill></a:rPr><a:t>md-pptx サンプル</a:t></a:r></a:p></p:txBody>"#
+    );
+    assert_eq!(
+        body_of(&colour("256.2", "phClr inv", None), "2"),
+        r#"<p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr b="1" sz="2800"/></a:pPr><a:r><a:rPr><a:solidFill><a:schemeClr val="phClr"><a:inv/></a:schemeClr></a:solidFill></a:rPr><a:t>md-pptx サンプル</a:t></a:r></a:p></p:txBody>"#
     );
 }
 
