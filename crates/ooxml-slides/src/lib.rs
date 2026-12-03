@@ -10,7 +10,8 @@
 //! kept by content and shared by a deck's versions ([`PartModels`]).
 //!
 //! Saving is the package's: parts nothing touched keep their stored bytes, touched parts are
-//! written in the write contract's form (`ooxml-opc`).
+//! written in the write contract's form (`ooxml-opc`); `app.xml` is brought up to date with
+//! the slides an edit changed as the deck is saved ([`app`]).
 //!
 //! Also owns a deck's identity as pptx-agent 0.1 gives it (main's ruling 2026-12-02): its
 //! shapes' addresses ([`ids`]: `<sldId>.<local>`, `L<n>.<local>`, `M<n>.<local>`), its
@@ -24,6 +25,7 @@
 //! track) or decide an edit; a read never stamps: reading a deck leaves it byte for byte as it was.
 #![forbid(unsafe_code)]
 
+pub mod app;
 mod deck;
 mod design;
 pub mod ids;

@@ -87,10 +87,11 @@ impl Format for SlidesFormat {
             .collect();
         let clock = Arc::new(StoreClock(Arc::clone(&env.context.clock)));
         Ok(Arc::new(SlidesDoc {
-            stored: Stored::new(Store::new(DeckDoc::opened(package), env.store, clock)),
+            stored: Stored::new(Store::new(DeckDoc::opened(package.clone()), env.store, clock)),
             models,
             baseline,
             clock: Arc::clone(&env.context.clock),
+            opened: package,
         }))
     }
 
@@ -125,6 +126,9 @@ pub struct SlidesDoc {
     baseline: Vec<Problem>,
     /// The session's clock: the moment the checks lay a slide's date fields out at.
     clock: Arc<dyn ooxml_base::context::Clock>,
+    /// The package as it was opened: what a save brings `app.xml` up to date from
+    /// (`ooxml_slides::app`).
+    opened: Package,
 }
 
 impl SlidesDoc {
@@ -268,8 +272,12 @@ impl FormatDoc for SlidesDoc {
         &self.stored
     }
 
+    /// The version's package with `app.xml` brought up to date with the slides it changed
+    /// since the deck was opened (0.1's `write_replacements`).
     fn save(&self, at: &AnyVersion, _checked: bool) -> Result<Vec<u8>, SessionError> {
-        Ok(at.package().save()?)
+        let deck = self.deck(at)?;
+        let opened = Deck::read_with(self.opened.clone(), Arc::clone(&self.models)).map_err(SessionError::format)?;
+        Ok(ooxml_slides::app::saved_with_app(&deck, &opened)?.save()?)
     }
 
     fn run(&self, tool: &dyn Tool, run: &FormatRun<'_>) -> ToolResult<Value> {
