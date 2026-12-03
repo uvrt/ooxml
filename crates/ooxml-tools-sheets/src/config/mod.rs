@@ -14,35 +14,12 @@ mod declare;
 mod policy;
 mod rules;
 
-pub use declare::{declarations, Declared, FieldSpec, HiddenSheets, TableSpec, TableType};
+pub use declare::{declarations, Declared};
+pub use ooxml_sheets::config::{Clean, CleanOn, ConfigError, FieldSpec, HiddenSheets, TableSpec, TableType};
 pub use policy::{policy, TableEntry, WritePolicy};
-pub use rules::{Clean, CleanOn, RedactTerms};
+pub use rules::RedactTerms;
 
 use serde_json::{Map, Value};
-
-/// A configuration refused: `code` says why (`bad_declaration`, `bad_rows`, `bad_policy`...),
-/// `path` where (`tables[0].fields[2].header`, `cells[2]`), `message` the whole refusal as
-/// 0.1 words it (`declaration tables[0].sheets: ...`), `valid_options` what would do instead.
-/// It names paths and what the configuration gave, never a cell's content.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ConfigError {
-    /// Why.
-    pub code: String,
-    /// Where, in the configuration.
-    pub path: String,
-    /// The refusal, whole.
-    pub message: String,
-    /// What would do instead.
-    pub valid_options: Vec<String>,
-}
-
-impl std::fmt::Display for ConfigError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(&self.message)
-    }
-}
-
-impl std::error::Error for ConfigError {}
 
 /// The reader's settings (`format(grouping=..., local_dates=...)`): text that looks like a
 /// number with the locale's grouping read as one (on), and text dates in the locale's date
@@ -160,19 +137,11 @@ pub fn session_config(value: &Value) -> Result<SessionConfig, ConfigError> {
 
 pub use ooxml_sheets::address::nearest;
 
-/// Python's `str.isspace` for one character.
-pub(crate) fn is_space(c: char) -> bool {
-    c.is_whitespace() || ('\u{1c}'..='\u{1f}').contains(&c)
-}
+pub(crate) use ooxml_sheets::config::{is_space, words};
 
 /// Python's `str.strip()`.
 pub(crate) fn strip(text: &str) -> &str {
     text.trim_matches(is_space)
-}
-
-/// Python's `str.split()`.
-pub(crate) fn words(text: &str) -> Vec<&str> {
-    text.split(is_space).filter(|w| !w.is_empty()).collect()
 }
 
 /// Python's `len` of a text: its characters.

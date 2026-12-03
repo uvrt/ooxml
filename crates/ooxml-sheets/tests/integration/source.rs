@@ -218,3 +218,64 @@ fn sources_merge_as_0_1_merged_them() {
         assert_eq!(ooxml_sheets::source::merge_sources(given.clone()), merged, "{given:?}");
     }
 }
+
+/// A table the application declares over the Excel table `Sales`, hiding its Units: kept
+/// with its own columns and span, it replaces `Sales` (`t:Sales` refused toward it), its
+/// hidden column is withheld, and it is no source until e2a-1b; a key two rows share is
+/// refused at the declaration, naming the cells.
+#[test]
+fn a_declared_table_replaces_the_excel_table_it_covers_and_waits_to_be_served() {
+    use ooxml_sheets::config::{FieldSpec, TableSpec, TableType};
+    use ooxml_sheets::declare::{declare_tables, DeclareError};
+    use ooxml_sheets::source::{read_cached, SourceCache};
+
+    let book = workbook(CURRENT, "", "<v>1260</v>");
+    let field = |header: &str, hidden: bool| FieldSpec {
+        path: "tables[0].fields[0]".into(),
+        header: Some(header.into()),
+        column: None,
+        id: None,
+        description: None,
+        hidden,
+        clean: None,
+        from_field: None,
+    };
+    let spec = |key: Option<&str>| TableSpec {
+        path: "tables[0]".into(),
+        name: "regions".into(),
+        sheets: vec!["Data".into()],
+        kind: TableType::Rows,
+        header_row: 1,
+        first_row: None,
+        last_row: None,
+        columns: None,
+        key: key.map(str::to_owned),
+        description: Some("By region".into()),
+        fields: vec![field("Units", true)],
+        optional: false,
+        header_match: Vec::new(),
+        header_within: None,
+        capacity: None,
+    };
+    let settings = ReadSettings::default();
+    let regions = declare_tables(&book, &[spec(Some("Region"))], &[], &settings).unwrap();
+    let declared = &regions.declared()[0];
+    assert_eq!(declared.columns, ["Region", "Revenue"]);
+    assert_eq!(declared.key.as_deref(), Some("Region"));
+    assert_eq!(declared.whereabouts(), "Data!A1:C4");
+    assert_eq!(declared.span.as_ref().unwrap().hidden, [2]);
+    assert_eq!(regions.tables().count(), 0);
+    assert_eq!(regions.withheld("Data")[0].first.column, 2);
+
+    let refused = regions.find(&book, &table("t:Sales")).unwrap_err();
+    assert_eq!(refused.message, "t:Sales lies in t:regions, a declared table: address it as t:regions");
+    assert_eq!(refused.valid_options, ["t:regions"]);
+    let waiting = read_cached(&book, &regions, &table("t:regions"), &settings, None, &SourceCache::default()).unwrap_err();
+    assert!(matches!(waiting.kind, SourceErrorKind::NotSupported { what: "a declared table" }));
+
+    let Err(DeclareError::Refused(shared)) = declare_tables(&book, &[spec(Some("Revenue"))], &[], &settings) else {
+        panic!("a key two rows share is refused");
+    };
+    assert_eq!(shared.code, "duplicate_key");
+    assert_eq!(shared.valid_options, ["Data!C2", "Data!C3", "Data!C4"]);
+}

@@ -66,9 +66,16 @@ fn every_frozen_workbook_opens_summarised_as_0_1_did_saves_byte_for_byte_and_clo
     assert_eq!(refused, 3);
 }
 
+/// The forms open_document refuses until their ports: redacted terms (e2a-2), cleaning rules
+/// (e2a-1b).
+const WAITING: [&str; 2] = [
+    "open_document of a workbook with redacted terms",
+    "open_document of a workbook whose declared tables clean their values",
+];
+
 #[test]
-fn every_frozen_configuration_is_in_the_form_and_its_workbooks_wait() {
-    let mut configured = 0;
+fn every_frozen_configuration_opens_or_is_refused_as_0_1_did() {
+    let (mut opened_here, mut refused, mut waiting) = (0, 0, 0);
     for frozen in opened() {
         let declared = declarations(&frozen.config["tables"]).unwrap();
         if declared.is_empty() {
@@ -80,20 +87,30 @@ fn every_frozen_configuration_is_in_the_form_and_its_workbooks_wait() {
                 ..FormatConfig::default()
             },
         });
-        let error = s
-            .open(Arc::from(frozen.bytes.as_slice()), DocKind::Xlsx, &frozen.name)
-            .err()
-            .unwrap();
-        let json = error.to_tool_error().to_json();
-        assert_eq!(
-            json["details"]["not_supported"],
-            json!("open_document of a workbook with declared tables"),
-            "{}",
-            frozen.case
-        );
-        configured += 1;
+        let error = match s.open(Arc::from(frozen.bytes.as_slice()), DocKind::Xlsx, &frozen.name) {
+            Ok(_) => {
+                assert_eq!(frozen.result["ok"], json!(true), "{}", frozen.case);
+                opened_here += 1;
+                continue;
+            }
+            Err(error) => error.to_tool_error(),
+        };
+        if let Some(form) = error.not_supported_form() {
+            assert!(WAITING.contains(&form), "{}: {form}", frozen.case);
+            waiting += 1;
+            continue;
+        }
+        let json = error.to_json();
+        let expected = &frozen.result["error"];
+        assert_eq!(json["code"], expected["code"], "{}", frozen.case);
+        assert_eq!(json["message"], expected["message"], "{}", frozen.case);
+        assert_eq!(json["details"]["code"], expected["details"]["code"], "{}", frozen.case);
+        assert_eq!(json["details"]["path"], expected["details"]["path"], "{}", frozen.case);
+        assert_eq!(json["valid_options"], expected["valid_options"], "{}", frozen.case);
+        refused += 1;
     }
-    assert!(configured > 20, "{configured}");
+    assert!(opened_here + refused > 10, "{opened_here} opened, {refused} refused, {waiting} waiting");
+    assert!(refused >= 1, "{refused}");
 }
 
 #[test]
@@ -209,13 +226,24 @@ fn a_sessions_own_declarations_and_policy_stand_in_for_the_formats() {
     };
     assert_eq!(open(none), None);
     let declared = SessionConfig {
-        tables: Some(declarations(&json!({"name": "stock", "sheets": "Stock"})).unwrap()),
+        tables: Some(declarations(&json!({"name": "sales", "sheets": "Sales"})).unwrap()),
         policies: Vec::new(),
     };
-    assert_eq!(
-        open(declared),
-        Some(Some("open_document of a workbook with declared tables".to_owned()))
-    );
+    assert_eq!(open(declared), None);
+    let redacted = SessionConfig {
+        tables: Some(declarations(&json!([{"redact": ["Acme"], "with": "[redacted]"}])).unwrap()),
+        policies: Vec::new(),
+    };
+    assert_eq!(open(redacted), Some(Some(WAITING[0].to_owned())));
+    let cleaned = SessionConfig {
+        tables: Some(
+            declarations(&json!({"name": "sales", "sheets": "Sales",
+                "fields": [{"column": "A", "clean": {"collapse_space": true}}]}))
+            .unwrap(),
+        ),
+        policies: Vec::new(),
+    };
+    assert_eq!(open(cleaned), Some(Some(WAITING[1].to_owned())));
     let written = SessionConfig {
         tables: None,
         policies: vec![policy(&json!({"cells": []})).unwrap()],

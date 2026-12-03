@@ -10,7 +10,7 @@
 use ooxml_opc::Limits;
 use ooxml_sheets::address::{parse_address, Address};
 use ooxml_sheets::cells::{CellData, ReadSettings, ValueType};
-use ooxml_sheets::source::{read_cached, SourceCache, SourceError, SourceErrorKind, SourceRows};
+use ooxml_sheets::source::{read_cached, Regions, SourceCache, SourceError, SourceErrorKind, SourceRows};
 use ooxml_sheets::Workbook;
 use serde_json::{json, Map, Value};
 use std::sync::Arc;
@@ -87,7 +87,11 @@ fn read_with(workbook: &Workbook, address: &str, cache: &SourceCache) -> Value {
         Ok(_) => return json!({"error": "AddressError", "message": "not a t: address"}),
         Err(e) => return json!({"error": "AddressError", "message": e.to_string()}),
     };
-    match read_cached(workbook, &table, &ReadSettings::default(), None, cache) {
+    let regions = match Regions::of(workbook) {
+        Ok(regions) => regions,
+        Err(e) => return error(&SourceError::from(e)),
+    };
+    match read_cached(workbook, &regions, &table, &ReadSettings::default(), None, cache) {
         Ok(found) => rows(&found),
         Err(e) => error(&e),
     }
@@ -139,8 +143,9 @@ pub fn run(args: &[String]) -> Result<(), String> {
                 Ok(Address::Table(table)) => table,
                 _ => return Err(format!("{address}: not a t: address")),
             };
+            let regions = Regions::of(&workbook).map_err(|e| e.to_string())?;
             let rows_only = best(|| {
-                std::hint::black_box(read_cached(&workbook, &table, &ReadSettings::default(), None, &cache).ok());
+                std::hint::black_box(read_cached(&workbook, &regions, &table, &ReadSettings::default(), None, &cache).ok());
             });
             let size = read(&workbook, address)
                 .get("rows")

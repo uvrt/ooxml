@@ -54,7 +54,7 @@ pub(crate) fn dataset(
             return Err(out);
         }
     };
-    let rows = read_cached(book.workbook(), &table, settings, max_cells, book.sources())
+    let rows = read_cached(book.workbook(), book.regions(), &table, settings, max_cells, book.sources())
         .and_then(SourceRows::trusted)
         .map_err(|error| tool_error(address, error))?;
     to_dataset(rows)

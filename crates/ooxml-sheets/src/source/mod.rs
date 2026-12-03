@@ -13,19 +13,27 @@
 //! many (`stale-saved-values-refused-2026-12-02`; Excel measured in
 //! crates/ooxml-oracle/excel/observations/saved-values-excel.json).
 //!
+//! The tables are one version's [`Regions`]: its Excel tables, the tables the application
+//! declares and the sheets it withholds.
+//!
 //! Must not: evaluate a formula, change the workbook, or read a defined name, a detected
-//! region or a declared table (E2: `workbook-regions-wait-for-e2-2026-12-02`).
+//! region (E2: `workbook-regions-wait-for-e2-2026-12-02`) or a declared table (e2a-1b).
 
 mod error;
 mod external;
 mod keys;
 mod merge;
 mod region;
+mod regions;
+mod span;
 
 pub use error::{SourceError, SourceErrorKind};
 pub use keys::{is_dotted_key, key_text};
 pub use merge::merge_sources;
-pub use region::{find_region, Region, Selected};
+pub use region::{Region, RegionKind, Selected, Shape};
+pub use regions::Regions;
+pub use span::{Part, Run, Span};
+pub(crate) use regions::{covered, meet, named};
 
 use crate::address::{Column, Row, TableAddress};
 use crate::book::Cache;
@@ -258,7 +266,7 @@ impl SourceCache {
 /// Excel keeps. Nothing is kept for another read ([`read_cached`] keeps it).
 ///
 /// # Errors
-/// What [`find_region`] and [`Region::resolve`] refuse; one value named as rows
+/// What [`Regions::find`] and [`Region::resolve`] refuse; one value named as rows
 /// (`not_rows`); more than `max_cells` values (`too_many_cells`); the workbook's parts
 /// unreadable.
 pub fn read_source(
@@ -267,29 +275,34 @@ pub fn read_source(
     settings: &ReadSettings,
     max_cells: Option<usize>,
 ) -> Result<SourceRows, SourceError> {
-    read_cached(workbook, address, settings, max_cells, &SourceCache::default())
+    let regions = Regions::of(workbook)?;
+    read_cached(workbook, &regions, address, settings, max_cells, &SourceCache::default())
 }
 
-/// [`read_source`], each table's cells and key column taken from `cache` where it holds
-/// them and kept there where not: `cache` is this version of `workbook`'s, read with these
-/// `settings`.
+/// [`read_source`] among `regions` (this version of `workbook`'s), each table's cells and
+/// key column taken from `cache` where it holds them and kept there where not: `cache` is
+/// this version of `workbook`'s, read with these `settings`.
 ///
 /// # Errors
 /// As [`read_source`].
 pub fn read_cached(
     workbook: &Workbook,
+    regions: &Regions,
     address: &TableAddress,
     settings: &ReadSettings,
     max_cells: Option<usize>,
     cache: &SourceCache,
 ) -> Result<SourceRows, SourceError> {
-    let region = find_region(workbook, address)?;
+    let region = regions.find(workbook, address)?;
+    if let Some(refused) = regions::declared_not_served(region) {
+        return Err(refused);
+    }
     let mut read: Option<Arc<RegionCells>> = None;
     let load = |read: &mut Option<Arc<RegionCells>>| -> Result<Arc<RegionCells>, SourceError> {
         if let Some(found) = read {
             return Ok(Arc::clone(found));
         }
-        let found = cache.cells(workbook, &region, settings)?;
+        let found = cache.cells(workbook, region, settings)?;
         *read = Some(Arc::clone(&found));
         Ok(found)
     };
@@ -336,11 +349,11 @@ pub fn read_cached(
     let grid = read.as_ref().map_or(&empty, |r| &r.grid);
     let index = match &read {
         Some(cells) if region.data().is_some() && !selected.positions.is_empty() => {
-            cells.key(&region).ok().filter(|k| k.unique())
+            cells.key(region).ok().filter(|k| k.unique())
         }
         _ => None,
     };
-    Placing::new(workbook, &region, &columns, index.as_deref()).place(grid, &selected, &offsets, settings)
+    Placing::new(workbook, region, &columns, index.as_deref()).place(grid, &selected, &offsets, settings)
 }
 
 /// What reading the selected values gathers.

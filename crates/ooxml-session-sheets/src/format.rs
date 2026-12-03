@@ -20,8 +20,10 @@ use ooxml_sheets::book::{refused_words, Refusal as FileRefusal};
 use ooxml_sheets::cells::ReadSettings;
 use ooxml_store::Store;
 use ooxml_tools::datasets::Dataset;
-use ooxml_tools::{CallEnv, OpEffects, Tool, ToolError, ToolResult, WayOut};
-use ooxml_tools_sheets::config::{FormatConfig, SessionConfig};
+use ooxml_tools::{CallEnv, OpEffects, Refusal, Tool, ToolError, ToolResult, WayOut};
+use ooxml_sheets::declare::{declare_tables, DeclareError};
+use ooxml_sheets::source::Regions;
+use ooxml_tools_sheets::config::{ConfigError, Declared, FormatConfig, HiddenSheets, SessionConfig, TableSpec};
 use ooxml_tools_sheets::{refusal, SERVED};
 use serde_json::{Map, Value};
 use std::any::Any;
@@ -107,25 +109,26 @@ impl Format for SheetsFormat {
         let book = Book::new(package).map_err(SessionError::format)?;
         let session = env.settings.of(DocKind::Xlsx);
         let session = session.as_deref().and_then(|s| s.downcast_ref::<SessionConfig>());
-        let tables = session.and_then(|s| s.tables.as_ref()).unwrap_or(&self.config.tables);
-        // E2 ports declared tables and E5 the write policy: until then a workbook they would
-        // apply to is not opened, so nothing reads it undeclared or writes it unchecked.
-        if !tables.is_empty() {
-            return Err(SessionError::Refused(refusal(
-                "open_document of a workbook with declared tables",
-            )));
-        }
+        let declared = session.and_then(|s| s.tables.as_ref()).unwrap_or(&self.config.tables);
+        // E5 ports the write policy: until then a workbook it would apply to is not opened,
+        // so nothing writes it unchecked.
         if session.is_some_and(|s| !s.policies.is_empty()) {
             return Err(SessionError::Refused(refusal(
                 "open_document of a workbook with a write policy",
             )));
         }
-        let clock = Arc::new(StoreClock(Arc::clone(&env.context.clock)));
         let settings = ReadSettings {
             grouping: self.config.reader.grouping,
             local_dates: self.config.reader.local_dates,
             ..ReadSettings::default()
         };
+        let book = if declared.is_empty() {
+            book
+        } else {
+            let regions = declare(&book, declared, &settings)?;
+            book.with_regions(regions)
+        };
+        let clock = Arc::new(StoreClock(Arc::clone(&env.context.clock)));
         Ok(Arc::new(SheetsDoc {
             stored: Stored::new(Store::new(book, env.store, clock)),
             settings,
@@ -209,16 +212,12 @@ impl FormatDoc for SheetsDoc {
     }
 
     /// The tables a deck's or document's text may quote, as `t:` addresses: every Excel
-    /// table, in the workbook's order (a check of numbers reads them).
+    /// table the workbook shows (none on a withheld sheet, none a declared table replaces),
+    /// in the workbook's order (a check of numbers reads them). A declared table is one once
+    /// it is served as a source (e2a-1b).
     fn value_sources(&self, at: &AnyVersion) -> Option<Vec<String>> {
-        let tables = Self::book(at).ok()?.workbook().tables().ok()?;
-        Some(
-            tables
-                .iter()
-                .filter(|t| t.area.is_some())
-                .map(|t| format!("{TABLE_PREFIX}{}", t.name))
-                .collect(),
-        )
+        let regions = Self::book(at).ok()?.regions();
+        Some(regions.tables().map(|t| format!("{TABLE_PREFIX}{}", t.name)).collect())
     }
 
     fn save(&self, at: &AnyVersion, _checked: bool) -> Result<Vec<u8>, SessionError> {
@@ -255,12 +254,14 @@ impl FormatDoc for SheetsDoc {
     }
 
     /// xlsx-agent's summary of an opened workbook: cheap facts, no cell read -- its kind,
-    /// sheets, hidden sheets where there are any, Excel tables, and what to call next.
+    /// sheets (none withheld from the model), hidden sheets where there are any, tables (the
+    /// Excel tables the workbook shows and the declared ones), and what to call next.
     fn summary(&self, at: &AnyVersion) -> Option<Map<String, Value>> {
-        let book = Self::book(at).ok()?.workbook();
-        let sheets = book.sheets();
+        let held = Self::book(at).ok()?;
+        let (book, regions) = (held.workbook(), held.regions());
+        let sheets: Vec<_> = book.sheets().iter().filter(|s| !regions.sheet_withheld(&s.name)).collect();
         let hidden = sheets.iter().filter(|s| s.state != "visible").count();
-        let tables = book.tables().ok()?.iter().filter(|t| t.area.is_some()).count();
+        let tables = regions.tables().count() + regions.declared().len();
         let mut out = Map::new();
         out.insert("kind".into(), Value::from(book.kind()?));
         out.insert("sheets".into(), Value::from(sheets.len()));
@@ -279,4 +280,53 @@ impl FormatDoc for SheetsDoc {
     fn as_any(&self) -> &dyn Any {
         self
     }
+}
+
+/// The application's `declared` tables and withheld sheets declared on `book` as it opens,
+/// its cells read with `settings`.
+///
+/// # Errors
+/// A declaration that does not fit the workbook, refused with 0.1's code, path, words and
+/// options; terms to redact, or rules that clean a column's values, until their ports
+/// (e2a-2, e2a-1b), so that nothing is read unredacted or uncleaned.
+fn declare(book: &Book, declared: &[Declared], settings: &ReadSettings) -> Result<Regions, SessionError> {
+    if declared.iter().any(|d| matches!(d, Declared::Redact(_))) {
+        return Err(SessionError::Refused(refusal(
+            "open_document of a workbook with redacted terms",
+        )));
+    }
+    let tables: Vec<TableSpec> = declared
+        .iter()
+        .filter_map(|d| match d {
+            Declared::Table(table) => Some(table.clone()),
+            _ => None,
+        })
+        .collect();
+    if tables.iter().flat_map(|t| &t.fields).any(|f| f.clean.is_some()) {
+        return Err(SessionError::Refused(refusal(
+            "open_document of a workbook whose declared tables clean their values",
+        )));
+    }
+    let hidden: Vec<HiddenSheets> = declared
+        .iter()
+        .filter_map(|d| match d {
+            Declared::Hidden(hidden) => Some(hidden.clone()),
+            _ => None,
+        })
+        .collect();
+    declare_tables(book.workbook(), &tables, &hidden, settings).map_err(|error| match error {
+        DeclareError::Refused(refused) => SessionError::Refused(declaration_refused(&refused)),
+        DeclareError::Unreadable(message) => SessionError::Refused(ToolError::internal(message, WHERE)),
+    })
+}
+
+/// A declaration refused at open, as 0.1's `tool_error` made it: `refused`, with its code
+/// and path as details. Its way out is the declaration's options, or its path, which the
+/// application fixes (rule 2: a refusal always carries one).
+fn declaration_refused(error: &ConfigError) -> ToolError {
+    let options: Vec<Value> = error.valid_options.iter().map(|o| Value::from(o.as_str())).collect();
+    let way_out = WayOut::options(options).unwrap_or_else(|| WayOut::one(Value::from(error.path.as_str())));
+    ToolError::refusal(Refusal::Refused, error.message.clone(), way_out)
+        .with_detail("code", Value::from(error.code.as_str()))
+        .with_detail("path", Value::from(error.path.as_str()))
 }
