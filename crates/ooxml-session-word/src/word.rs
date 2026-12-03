@@ -650,6 +650,7 @@ impl FormatDoc for Word {
         &self,
         at: &AnyVersion,
         made: Option<&(dyn Any + Send + Sync)>,
+        _touched: &[String],
     ) -> Option<serde_json::Map<String, Value>> {
         let made = made.and_then(|m| m.downcast_ref::<WordMade>());
         let validation = match made {
@@ -672,7 +673,7 @@ impl FormatDoc for Word {
         context: &ooxml_session::CallContext,
         cancel: &ooxml_session::CallCancel<'_>,
     ) -> Option<serde_json::Map<String, Value>> {
-        let mut checks = self.checks(after, None)?;
+        let mut checks = self.checks(after, None, &[])?;
         let reflow = before
             .and_then(|b| b.snapshot::<WordDoc>())
             .zip(after.snapshot::<WordDoc>())

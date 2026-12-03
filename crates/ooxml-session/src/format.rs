@@ -416,10 +416,18 @@ pub trait FormatDoc: Send + Sync + 'static {
     fn finish(&self, made: Box<dyn Any + Send>, run: &FormatRun<'_>) -> Option<Finished>;
 
     /// The checks a changing call's reply carries (`checks`: the validation delta, the
-    /// pages it reflowed) of the version `at` it left, `made` what the format said of the
-    /// call ([`Finished::format`]); `None` where the format checks nothing (by default).
-    fn checks(&self, at: &AnyVersion, made: Option<&(dyn Any + Send + Sync)>) -> Option<Map<String, Value>> {
-        let _ = (at, made);
+    /// pages it reflowed, the facts of what it touched) of the version `at` it left, `made`
+    /// what the format said of the call ([`Finished::format`]) and `touched` the ids its
+    /// reply says it changed or created (what a deck checks, 0.1's `call.touch`: a call that
+    /// changed nothing still names them); `None` where the format checks nothing (by
+    /// default).
+    fn checks(
+        &self,
+        at: &AnyVersion,
+        made: Option<&(dyn Any + Send + Sync)>,
+        touched: &[String],
+    ) -> Option<Map<String, Value>> {
+        let _ = (at, made, touched);
         None
     }
 
@@ -436,7 +444,7 @@ pub trait FormatDoc: Send + Sync + 'static {
         cancel: &CallCancel<'_>,
     ) -> Option<Map<String, Value>> {
         let _ = (before, context, cancel);
-        self.checks(after, None)
+        self.checks(after, None, &[])
     }
 
     /// What a call that went from `before` to `after` touched, one entry per thing in the

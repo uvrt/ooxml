@@ -88,8 +88,15 @@ impl DeckCall<'_> {
     /// epoch where it names none (as a Word call's day).
     #[must_use]
     pub fn clock(&self) -> Clock {
-        clock_of(self.date).unwrap_or_else(|| Clock::from_unix(0))
+        clock_at(self.date)
     }
+}
+
+/// The moment a call's date names (`2026-01-05T09:00:00Z`), which a slide's date and time
+/// fields show; the epoch where it names none.
+#[must_use]
+pub fn clock_at(date: &str) -> Clock {
+    clock_of(date).unwrap_or_else(|| Clock::from_unix(0))
 }
 
 /// `YYYY-MM-DDTHH:MM:SS`, the rest (a zone, a fraction) ignored.
