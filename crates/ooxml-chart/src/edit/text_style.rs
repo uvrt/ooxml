@@ -10,7 +10,7 @@
 use super::format::{defaults_of, rich_properties, style_characters, TextLook};
 use super::look::text_properties;
 use super::make::Make;
-use super::owned::{Order, Owned};
+use ooxml_xml::owned::{Order, Owned};
 use super::title::NeedsLanguage;
 use super::{ChartTree, DataError};
 use ooxml_schema::orders::local as schema;

@@ -10,7 +10,7 @@
 //! `ooxml-sheets`), or hash (the caller gives SHA-256, as ooxml-edit takes `hashlib`'s).
 
 use super::make::Make;
-use super::owned::Owned;
+use ooxml_xml::owned::Owned;
 use super::points::{insert_point, reference, shift_point_formats, to_literal};
 use super::{encode, ChartTree, DataError, PointValue, Which};
 use ooxml_schema::orders::local as schema;

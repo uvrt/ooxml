@@ -6,7 +6,7 @@
 //! Must not: find what it formats (the axes, series and text: `axes`, `looks`, `text_style`).
 
 use super::make::Make;
-use super::owned::{Order, Owned};
+use ooxml_xml::owned::{Order, Owned};
 use super::DataError;
 use crate::pyfmt::round_half_even;
 use ooxml_base::pyfmt::{repr_str, PyNumber};

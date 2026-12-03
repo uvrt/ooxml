@@ -8,7 +8,7 @@
 
 use super::format::{effects, points_to_emu, set_fill, set_line, set_marker, Colour, MarkerLook};
 use super::make::Make;
-use super::owned::Owned;
+use ooxml_xml::owned::Owned;
 use super::points::reference;
 use super::series::POINT_SOURCES;
 use super::{ChartTree, DataError};

@@ -5,7 +5,7 @@
 //!
 //! Must not: put an element anywhere.
 
-use super::owned::Owned;
+use ooxml_xml::owned::Owned;
 use ooxml_xml::Element;
 
 /// DrawingML's namespace.

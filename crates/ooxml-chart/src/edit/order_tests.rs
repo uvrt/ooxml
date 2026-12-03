@@ -6,7 +6,7 @@
 #![allow(clippy::unwrap_used)]
 
 use super::axes::axis_order;
-use super::owned::{Order, Owned};
+use ooxml_xml::owned::{Order, Owned};
 use ooxml_schema::orders::local as schema;
 use ooxml_xml::{Element, Node, QName};
 use std::sync::Arc;

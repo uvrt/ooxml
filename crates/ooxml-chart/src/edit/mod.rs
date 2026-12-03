@@ -21,7 +21,6 @@ mod graphic;
 mod look;
 mod looks;
 mod make;
-mod owned;
 mod path;
 mod point_labels;
 mod points;
@@ -183,7 +182,7 @@ impl ChartTree {
     #[must_use]
     pub fn source(&self, series: usize, which: Which) -> Option<SourceRef> {
         let (_, ser) = self.series(series)?;
-        let mut owned = owned::Owned::open(ser);
+        let mut owned = ooxml_xml::owned::Owned::open(ser);
         let reference = points::reference(&mut owned, which)?;
         Some(SourceRef {
             formula: reference.formula(),

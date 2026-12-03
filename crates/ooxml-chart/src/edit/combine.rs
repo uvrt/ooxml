@@ -11,7 +11,7 @@
 //! SHA-256, as ooxml-edit takes `hashlib`'s).
 
 use super::make::Make;
-use super::owned::Owned;
+use ooxml_xml::owned::Owned;
 use super::path::indexed;
 use super::series::Hash;
 use super::{ChartTree, DataError, PLOTS};

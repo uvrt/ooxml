@@ -8,7 +8,7 @@
 
 use super::super::make::Make;
 use super::super::number_text;
-use super::super::owned::Owned;
+use ooxml_xml::owned::Owned;
 use super::super::series::series_colour;
 use ooxml_drawingml::text_edit::replace_body_text;
 

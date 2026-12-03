@@ -7,7 +7,7 @@
 //! Must not: check the data (the caller has, [`NewChart::check`]).
 
 use super::super::make::{Make, A, C};
-use super::super::owned::Owned;
+use ooxml_xml::owned::Owned;
 use super::super::series::Hash;
 use super::parts::{
     dot_marker, end, fill, formula, grey_line, no_labels, no_line, no_line_shape, none_sp, num_ref, scheme,

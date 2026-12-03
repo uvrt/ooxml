@@ -9,7 +9,7 @@
 
 use super::format::gridline;
 use super::make::Make;
-use super::owned::{Order, Owned};
+use ooxml_xml::owned::{Order, Owned};
 use super::path::indexed;
 use super::{number_text, ChartTree, DataError};
 use crate::data::{axis_named, axis_scale, Point};

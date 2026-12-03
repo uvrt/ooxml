@@ -10,7 +10,7 @@
 
 use super::axes::axis_order;
 use super::make::Make;
-use super::owned::{Order, Owned};
+use ooxml_xml::owned::{Order, Owned};
 use super::points::{insert_point, point_index};
 use super::{encode, ChartTree, DataError, PointValue, SourceRef};
 use crate::data::{Point, Source};
