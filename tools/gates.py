@@ -853,8 +853,9 @@ def main(argv: list[str] | None = None) -> int:
     cy = sub.add_parser("cycle", help="record, bless, commit and confirm on HEAD's full sha (tools/gates_cycle.py)")
     cy.add_argument("--source", required=True, help="the source of the changed answers (as bless --source)")
     cy.add_argument("--gates", default=",".join(gates_cycle.FULL),
-                    help="the confirming gate's gates (default: gates.yml's, seeds, bench and frozen included); "
-                    "the recording runs those of them that record")
+                    help="the gates (default: gates.yml's, seeds, bench and frozen included): the recording runs "
+                    "those of them that record; the confirming gate the rest when the recording changed nothing, "
+                    "all of them after a bless")
     cy.add_argument("--modes", default="all")
     cy.add_argument("--fixtures", default="all")
     cy.add_argument("--tools", default="", help="a scoped gate's tools (gates.yml's tools)")

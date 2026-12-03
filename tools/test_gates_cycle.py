@@ -26,10 +26,12 @@ class Fake:
     """git and gh: a clean branch level with its remote, runs that show once dispatched."""
 
     def __init__(self, *, status: str = "", behind: int = 0, ahead: int = 0, upstream: bool = True,
-                 conclusion: str = "failure", confirmed: str = "success", records: bool = True, staged: str = "crates/ooxml-oracle/goldens/x") -> None:
+                 conclusion: str = "failure", confirmed: str = "success", records: bool = True,
+                 staged: str = "crates/ooxml-oracle/goldens/x", egress: bool = False) -> None:
         self.calls: list[list[str]] = []
         self.status, self.behind, self.ahead, self.upstream = status, behind, ahead, upstream
         self.conclusion, self.confirmed, self.records, self.staged = conclusion, confirmed, records, staged
+        self.egress = egress
         self.runs: list[dict] = []
         self.head = SHA
 
@@ -69,6 +71,9 @@ class Fake:
             recording = command[3] == "100"     # the first dispatch is the recording one
             return json.dumps({"status": "completed", "conclusion": self.conclusion if recording else self.confirmed})
         if line.startswith("gh run download"):
+            if self.egress:     # GitHub's artifact egress over the account's limit
+                raise subprocess.CalledProcessError(1, command, stderr="error downloading record-x\n"
+                                                    "HTTP 503: Service Unavailable")
             if not self.records:
                 raise subprocess.CalledProcessError(1, command, stderr="no valid artifacts found to download")
             folder = Path(command[command.index("--dir") + 1]) / "record-x"
@@ -115,7 +120,8 @@ class CycleTest(unittest.TestCase):
             {"ref": SHA, "gates": "fixtures,corpus,reads", "record": "true", "modes": "all", "fixtures": "all"},
             {"ref": NEW, "gates": "fixtures,corpus,reads,seeds,bench,frozen", "record": "false", "modes": "all",
              "fixtures": "all"}])
-        self.assertEqual(out[-2:], [f"recording run: 100 ({SHA})", f"confirming run: 101 ({NEW}) success"])
+        self.assertEqual(out[-2:], [f"recording run: 100 ({SHA}) blessed in {NEW}",
+                                    f"confirming run: 101 ({NEW}) gates fixtures,corpus,reads,seeds,bench,frozen: success"])
         self.assertIn(["gh", "run", "view", "101", "--repo", gates_cycle.REPO, "--json", "status,conclusion"],
                       fake.calls)
         self.assertEqual(self.blessed.call_args.args[1], "rule 1: the new answer")
@@ -129,7 +135,7 @@ class CycleTest(unittest.TestCase):
         fake = Fake(confirmed="failure")
         code, out = self.cycle(fake)
         self.assertEqual(code, 1)
-        self.assertEqual(out[-1], f"confirming run: 101 ({NEW}) failure")
+        self.assertEqual(out[-1], f"confirming run: 101 ({NEW}) gates fixtures,corpus,reads,seeds,bench,frozen: failure")
         self.assertIn("confirming: waiting for run 101 (timeout 60 s)", out)
         self.assertIn("confirming: run 101 ended failure", out)
 
@@ -180,27 +186,48 @@ class CycleTest(unittest.TestCase):
         self.assertEqual((code, fake.runs), (1, []))
         self.assertIn("no gate that records", out[0])
 
-    def test_a_recording_with_nothing_changed_is_confirmed_by_the_full_gate(self) -> None:
-        fake = Fake(conclusion="success", records=False)
+    def test_a_recording_with_nothing_changed_is_confirmed_by_the_other_gates_on_its_sha(self) -> None:
+        # records=True: a passing recording is not downloaded at all, records or not
+        fake = Fake(conclusion="success", records=True)
         code, out = self.cycle(fake)
         self.assertEqual(code, 0, out)
-        # the confirming run is the full gate on the same sha: every gate, seeds, bench and frozen included
+        # the confirming run is the gates the recording did not run, on the same sha
         self.assertEqual([r["fields"] for r in fake.runs], [
             {"ref": SHA, "gates": "fixtures,corpus,reads", "record": "true", "modes": "all", "fixtures": "all"},
-            {"ref": SHA, "gates": "fixtures,corpus,reads,seeds,bench,frozen", "record": "false", "modes": "all",
-             "fixtures": "all"}])
-        self.assertTrue(any("nothing to bless" in line for line in out))
-        self.assertEqual(out[-2:], [f"recording run: 100 ({SHA})", f"confirming run: 101 ({SHA}) success"])
-        # it was waited for, and nothing was committed or pushed
+            {"ref": SHA, "gates": "seeds,bench,frozen", "record": "false", "modes": "all", "fixtures": "all"}])
+        self.assertTrue(any("no differences, nothing to bless" in line for line in out))
+        self.assertEqual(out[-2:], [f"recording run: 100 ({SHA}) no differences",
+                                    f"confirming run: 101 ({SHA}) gates seeds,bench,frozen: success"])
+        # it was waited for; nothing was downloaded, blessed, committed or pushed
         self.assertIn(["gh", "run", "view", "101", "--repo", gates_cycle.REPO, "--json", "status,conclusion"],
                       fake.calls)
+        self.assertFalse([c for c in fake.calls if c[:3] == ["gh", "run", "download"]])
+        self.blessed.assert_not_called()
         self.assertFalse([c for c in fake.calls if c[:2] in (["git", "commit"], ["git", "push"])])
 
-    def test_a_failed_full_gate_after_no_change_fails_the_cycle(self) -> None:
-        fake = Fake(conclusion="success", confirmed="failure", records=False)
+    def test_a_recording_of_every_gate_asked_needs_no_confirming_run(self) -> None:
+        fake = Fake(conclusion="success")
+        code, out = self.cycle(fake, gates="fixtures,reads")
+        self.assertEqual(code, 0, out)
+        self.assertEqual([r["fields"]["gates"] for r in fake.runs], ["fixtures,reads"])
+        self.assertEqual(out[-2:], [f"recording run: 100 ({SHA}) no differences",
+                                    f"confirming run: none ({SHA}): the recording ran every gate asked"])
+
+    def test_a_failed_other_gate_after_no_change_fails_the_cycle(self) -> None:
+        fake = Fake(conclusion="success", confirmed="failure")
         code, out = self.cycle(fake)
         self.assertEqual(code, 1)
-        self.assertEqual(out[-1], f"confirming run: 101 ({SHA}) failure")
+        self.assertEqual(out[-1], f"confirming run: 101 ({SHA}) gates seeds,bench,frozen: failure")
+
+    def test_records_that_cannot_be_downloaded_stop_the_cycle_with_a_message(self) -> None:
+        fake = Fake(conclusion="failure", egress=True)
+        code, out = self.cycle(fake)
+        self.assertEqual(code, 1)
+        self.assertEqual(len(fake.runs), 1)
+        self.assertIn("could not be downloaded (HTTP 503: Service Unavailable)", out[-1])
+        self.assertIn("--resume 100", out[-1])
+        self.blessed.assert_not_called()
+        self.assertFalse([c for c in fake.calls if c[:2] in (["git", "commit"], ["git", "push"])])
 
     def test_a_failed_recording_without_records_confirms_nothing(self) -> None:
         fake = Fake(conclusion="failure", records=False)
@@ -255,6 +282,15 @@ class CycleTest(unittest.TestCase):
         self.assertEqual(out[-2:], ["Refused: 2 answers without a source", "refused: the bless wrote nothing"])
         self.assertFalse([c for c in fake.calls if c[:2] in (["git", "commit"], ["git", "push"])])
         self.assertEqual(len(fake.runs), 1)
+
+    def test_a_failed_recording_whose_bless_changes_no_file_fails_the_cycle(self) -> None:
+        fake = Fake(conclusion="failure", staged="")
+        code, out = self.cycle(fake)
+        self.assertEqual(code, 1)
+        self.assertEqual(out[-1], f"refused: the recording run 100 (failure) failed and its bless changed no file: "
+                                  f"no passing gate exists for {SHA}")
+        self.assertEqual(len(fake.runs), 1)     # nothing confirmed
+        self.assertFalse([c for c in fake.calls if c[:2] in (["git", "commit"], ["git", "push"])])
 
     def test_a_cancelled_recording_is_not_blessed(self) -> None:
         fake = Fake(conclusion="cancelled")
@@ -330,15 +366,17 @@ class CycleTest(unittest.TestCase):
         code, out, fake = self.resume(f"Gates {SHA} [fixtures,corpus,reads / all / fixtures all] record")
         self.assertEqual(code, 0)
         dispatched = [c for c in fake.calls if c[:3] == ["gh", "workflow", "run"]]
-        self.assertEqual(len(dispatched), 1)            # the confirming gate only
+        self.assertEqual(len(dispatched), 1)            # the confirming gate only: the gates not recorded
         self.assertIn("record=false", dispatched[0])
+        self.assertIn("gates=seeds,bench,frozen", dispatched[0])
+        self.assertIn(f"ref={SHA}", dispatched[0])
         self.assertIn("recording: taking up run 900", out[0])
 
     def test_a_confirming_run_is_taken_up_and_reported(self) -> None:
         code, out, fake = self.resume(f"Gates {SHA} [fixtures,corpus,reads,seeds,bench,frozen / all / fixtures all]")
         self.assertEqual(code, 0)
         self.assertFalse([c for c in fake.calls if c[:3] == ["gh", "workflow", "run"]])
-        self.assertEqual(out[-1], f"confirming run: 900 ({SHA}) success")
+        self.assertEqual(out[-1], f"confirming run: 900 ({SHA}) gates fixtures,corpus,reads,seeds,bench,frozen: success")
 
     def test_a_run_on_another_sha_is_not_taken_up(self) -> None:
         code, out, fake = self.resume(f"Gates {NEW} [fixtures / all / fixtures all] record")
