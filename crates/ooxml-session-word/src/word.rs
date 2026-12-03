@@ -721,6 +721,11 @@ impl FormatDoc for Word {
             .unwrap_or_default()
     }
 
+    /// A Word batch says no op's own (0.1's: its whole change, `touched`, alone).
+    fn touched_by_op(&self) -> bool {
+        false
+    }
+
     fn hold_for_batch(&self, tools: &[&str]) -> Option<BatchHold<'_>> {
         // a batch that sets the mode holds it alone, and its new mode is kept before it lets
         // go (`Call::edit_tracking_in`); any other holds it shared

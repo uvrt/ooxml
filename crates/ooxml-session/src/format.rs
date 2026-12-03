@@ -457,6 +457,13 @@ pub trait FormatDoc: Send + Sync + 'static {
         self.checks(after, None, &[], context)
     }
 
+    /// Whether a host's batch says what each of its ops touched (`touched_by_op`, each op's
+    /// [`FormatDoc::touched`] from the state it was applied to through the version it made);
+    /// by default it does.
+    fn touched_by_op(&self) -> bool {
+        true
+    }
+
     /// What a call that went from `before` to `after` touched, one entry per thing in the
     /// format's own addresses (`made`: what the format said of the call); by default each
     /// part whose bytes changed, `{"part": name}`, in name order.
