@@ -144,4 +144,3 @@ pub struct HiddenSheets {
     /// Skipped where they are not there.
     pub optional: bool,
 }
-

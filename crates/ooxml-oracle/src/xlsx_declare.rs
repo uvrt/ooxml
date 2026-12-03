@@ -40,13 +40,35 @@ fn region(region: &Region) -> Value {
 pub fn declare(workbook: &Workbook, given: &Value) -> Value {
     let parsed = match declarations(given) {
         Ok(parsed) => parsed,
-        Err(e) => return json!({"error": "DeclarationError", "code": e.code, "path": e.path, "message": e.message, "valid_options": e.valid_options}),
+        Err(e) => {
+            return json!({"error": "DeclarationError", "code": e.code, "path": e.path, "message": e.message, "valid_options": e.valid_options})
+        }
     };
-    let tables: Vec<_> = parsed.iter().filter_map(|d| if let Declared::Table(t) = d { Some(t.clone()) } else { None }).collect();
-    let hidden: Vec<_> = parsed.iter().filter_map(|d| if let Declared::Hidden(h) = d { Some(h.clone()) } else { None }).collect();
+    let tables: Vec<_> = parsed
+        .iter()
+        .filter_map(|d| {
+            if let Declared::Table(t) = d {
+                Some(t.clone())
+            } else {
+                None
+            }
+        })
+        .collect();
+    let hidden: Vec<_> = parsed
+        .iter()
+        .filter_map(|d| {
+            if let Declared::Hidden(h) = d {
+                Some(h.clone())
+            } else {
+                None
+            }
+        })
+        .collect();
     match declare_tables(workbook, &tables, &hidden, &ReadSettings::default()) {
         Ok(regions) => shown(&regions),
-        Err(DeclareError::Refused(e)) => json!({"error": "DeclarationError", "code": e.code, "path": e.path, "message": e.message, "valid_options": e.valid_options.iter().take(50).collect::<Vec<_>>()}),
+        Err(DeclareError::Refused(e)) => {
+            json!({"error": "DeclarationError", "code": e.code, "path": e.path, "message": e.message, "valid_options": e.valid_options.iter().take(50).collect::<Vec<_>>()})
+        }
         Err(DeclareError::Unreadable(message)) => json!({"error": "Unreadable", "message": message}),
     }
 }

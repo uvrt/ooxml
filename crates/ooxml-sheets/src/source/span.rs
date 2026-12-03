@@ -160,7 +160,10 @@ impl Span {
             let sheet = written(&part.sheet);
             for (a, b) in &spans {
                 let cells = Area {
-                    first: Cell { row: run.top, column: *a },
+                    first: Cell {
+                        row: run.top,
+                        column: *a,
+                    },
                     last: Cell {
                         row: run.bottom,
                         column: *b,
@@ -181,7 +184,10 @@ impl Span {
             .map(|part| {
                 let top = part.top();
                 let area = Area {
-                    first: Cell { row: top, column: self.left },
+                    first: Cell {
+                        row: top,
+                        column: self.left,
+                    },
                     last: Cell {
                         row: part.last.max(top),
                         column: self.right,
@@ -230,7 +236,10 @@ impl Span {
                         row: area.first.row,
                         column: *column,
                     },
-                    last: Cell { row: end, column: *column },
+                    last: Cell {
+                        row: end,
+                        column: *column,
+                    },
                 };
                 out.push((sheet, cells));
             }
@@ -281,9 +290,24 @@ mod tests {
         assert_eq!(
             runs,
             vec![
-                Run { part: 0, top: 3, bottom: 3, first: 1 },
-                Run { part: 0, top: 4, bottom: 6, first: 2 },
-                Run { part: 1, top: 4, bottom: 5, first: 5 },
+                Run {
+                    part: 0,
+                    top: 3,
+                    bottom: 3,
+                    first: 1
+                },
+                Run {
+                    part: 0,
+                    top: 4,
+                    bottom: 6,
+                    first: 2
+                },
+                Run {
+                    part: 1,
+                    top: 4,
+                    bottom: 5,
+                    first: 5
+                },
             ]
         );
     }

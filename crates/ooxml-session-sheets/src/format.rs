@@ -18,11 +18,11 @@ use ooxml_session::{
 };
 use ooxml_sheets::book::{refused_words, Refusal as FileRefusal};
 use ooxml_sheets::cells::ReadSettings;
+use ooxml_sheets::declare::{declare_tables, DeclareError};
+use ooxml_sheets::source::Regions;
 use ooxml_store::Store;
 use ooxml_tools::datasets::Dataset;
 use ooxml_tools::{CallEnv, OpEffects, Refusal, Tool, ToolError, ToolResult, WayOut};
-use ooxml_sheets::declare::{declare_tables, DeclareError};
-use ooxml_sheets::source::Regions;
 use ooxml_tools_sheets::config::{ConfigError, Declared, FormatConfig, HiddenSheets, SessionConfig, TableSpec};
 use ooxml_tools_sheets::{refusal, SERVED};
 use serde_json::{Map, Value};
@@ -259,7 +259,11 @@ impl FormatDoc for SheetsDoc {
     fn summary(&self, at: &AnyVersion) -> Option<Map<String, Value>> {
         let held = Self::book(at).ok()?;
         let (book, regions) = (held.workbook(), held.regions());
-        let sheets: Vec<_> = book.sheets().iter().filter(|s| !regions.sheet_withheld(&s.name)).collect();
+        let sheets: Vec<_> = book
+            .sheets()
+            .iter()
+            .filter(|s| !regions.sheet_withheld(&s.name))
+            .collect();
         let hidden = sheets.iter().filter(|s| s.state != "visible").count();
         let tables = regions.tables().count() + regions.declared().len();
         let mut out = Map::new();

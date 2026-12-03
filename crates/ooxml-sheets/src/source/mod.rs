@@ -32,8 +32,8 @@ pub use keys::{is_dotted_key, key_text};
 pub use merge::merge_sources;
 pub use region::{Region, RegionKind, Selected, Shape};
 pub use regions::Regions;
-pub use span::{Part, Run, Span};
 pub(crate) use regions::{covered, meet, named};
+pub use span::{Part, Run, Span};
 
 use crate::address::{Column, Row, TableAddress};
 use crate::book::Cache;
@@ -276,7 +276,14 @@ pub fn read_source(
     max_cells: Option<usize>,
 ) -> Result<SourceRows, SourceError> {
     let regions = Regions::of(workbook)?;
-    read_cached(workbook, &regions, address, settings, max_cells, &SourceCache::default())
+    read_cached(
+        workbook,
+        &regions,
+        address,
+        settings,
+        max_cells,
+        &SourceCache::default(),
+    )
 }
 
 /// [`read_source`] among `regions` (this version of `workbook`'s), each table's cells and

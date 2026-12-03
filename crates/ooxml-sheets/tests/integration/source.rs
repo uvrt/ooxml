@@ -268,10 +268,26 @@ fn a_declared_table_replaces_the_excel_table_it_covers_and_waits_to_be_served() 
     assert_eq!(regions.withheld("Data")[0].first.column, 2);
 
     let refused = regions.find(&book, &table("t:Sales")).unwrap_err();
-    assert_eq!(refused.message, "t:Sales lies in t:regions, a declared table: address it as t:regions");
+    assert_eq!(
+        refused.message,
+        "t:Sales lies in t:regions, a declared table: address it as t:regions"
+    );
     assert_eq!(refused.valid_options, ["t:regions"]);
-    let waiting = read_cached(&book, &regions, &table("t:regions"), &settings, None, &SourceCache::default()).unwrap_err();
-    assert!(matches!(waiting.kind, SourceErrorKind::NotSupported { what: "a declared table" }));
+    let waiting = read_cached(
+        &book,
+        &regions,
+        &table("t:regions"),
+        &settings,
+        None,
+        &SourceCache::default(),
+    )
+    .unwrap_err();
+    assert!(matches!(
+        waiting.kind,
+        SourceErrorKind::NotSupported {
+            what: "a declared table"
+        }
+    ));
 
     let Err(DeclareError::Refused(shared)) = declare_tables(&book, &[spec(Some("Revenue"))], &[], &settings) else {
         panic!("a key two rows share is refused");

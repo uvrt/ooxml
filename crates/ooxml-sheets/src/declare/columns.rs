@@ -123,7 +123,9 @@ impl Columns<'_> {
         let key = self.key(&own, &cols)?;
         if let Some(col) = key.and_then(|k| cols.iter().find(|c| c.called() == k.called())) {
             if col.clean.is_some() {
-                let field = self.field_of(col).map_or_else(|| format!("{}.fields", spec.path), |f| f.path.clone());
+                let field = self
+                    .field_of(col)
+                    .map_or_else(|| format!("{}.fields", spec.path), |f| f.path.clone());
                 return Err(refused(
                     "clean_key",
                     &format!("{field}.clean"),
@@ -184,13 +186,7 @@ impl Columns<'_> {
     }
 
     /// The region `own` makes, before it is placed on its sheets.
-    fn made(
-        &self,
-        own: &[Own<'_>],
-        key: Option<String>,
-        mut flags: Vec<(String, String)>,
-        belows: &[Below],
-    ) -> Region {
+    fn made(&self, own: &[Own<'_>], key: Option<String>, mut flags: Vec<(String, String)>, belows: &[Below]) -> Region {
         let spec = self.spec;
         let sheet_columns: Vec<u32> = own.iter().map(|(c, _)| c.column).collect();
         // What the table says of its cells names no cell of a column hidden from the model:
@@ -225,10 +221,16 @@ impl Columns<'_> {
             },
             header_rows: u32::from(spec.header_row > 0),
             totals_rows: 0,
-            columns: own.iter().map(|(c, f)| id(*f).unwrap_or_else(|| c.called().to_owned())).collect(),
+            columns: own
+                .iter()
+                .map(|(c, f)| id(*f).unwrap_or_else(|| c.called().to_owned()))
+                .collect(),
             key,
             flags: unique,
-            headers: own.iter().map(|(c, f)| id(*f).unwrap_or_else(|| c.name.clone())).collect(),
+            headers: own
+                .iter()
+                .map(|(c, f)| id(*f).unwrap_or_else(|| c.name.clone()))
+                .collect(),
             notes: own
                 .iter()
                 .map(|(c, f)| f.map_or_else(|| c.note.clone(), |f| f.description.clone()))
@@ -239,7 +241,11 @@ impl Columns<'_> {
                 TableType::KeyValue => Shape::KeyValue,
             },
             capacity: spec.capacity.and_then(|c| u32::try_from(c).ok()),
-            derived: if derived.iter().any(Option::is_some) { derived } else { Vec::new() },
+            derived: if derived.iter().any(Option::is_some) {
+                derived
+            } else {
+                Vec::new()
+            },
             span: None,
         }
     }
@@ -253,7 +259,11 @@ impl Columns<'_> {
             .iter()
             .map(|(c, f)| f.map_or_else(|| c.clean.clone(), |f| f.clean.clone()))
             .collect();
-        let rules = if every.iter().any(Option::is_some) { every } else { Vec::new() };
+        let rules = if every.iter().any(Option::is_some) {
+            every
+        } else {
+            Vec::new()
+        };
         match parts.as_slice() {
             [part] if hidden.is_empty() && rules.is_empty() && region.derived.is_empty() => {
                 let top = part.top();
@@ -261,14 +271,20 @@ impl Columns<'_> {
                     return Err(refused(
                         "no_rows",
                         path,
-                        format!("sheet {} has no data rows, and the table no header row", written(&part.sheet)),
+                        format!(
+                            "sheet {} has no data rows, and the table no header row",
+                            written(&part.sheet)
+                        ),
                         Vec::new(),
                     ));
                 }
                 region.sheet.clone_from(&part.sheet);
                 region.sheet_id = part.sheet_id;
                 region.area = Area {
-                    first: Cell { row: top, column: self.left },
+                    first: Cell {
+                        row: top,
+                        column: self.left,
+                    },
                     last: Cell {
                         row: part.last.max(top),
                         column: self.right,
@@ -484,7 +500,9 @@ impl Columns<'_> {
 /// The sheet column of a cell's address (`'Area 1'!E3`), `None` for another form.
 fn column_of(address: &str) -> Option<u32> {
     let cell = address.rsplit_once('!').map_or(address, |(_, c)| c);
-    let letters = cell.trim_end_matches(|c: char| c.is_ascii_digit()).trim_start_matches('$');
+    let letters = cell
+        .trim_end_matches(|c: char| c.is_ascii_digit())
+        .trim_start_matches('$');
     if letters.is_empty() || !letters.chars().all(char::is_alphabetic) {
         return None;
     }
@@ -496,7 +514,9 @@ fn check_keys(region: &Region, path: &str, reader: &mut Reader<'_>, workbook: &W
     let Some(key) = region.key.as_deref() else {
         return Ok(());
     };
-    let offset = region.column_index(key).map_err(|e| DeclareError::Unreadable(e.message))?;
+    let offset = region
+        .column_index(key)
+        .map_err(|e| DeclareError::Unreadable(e.message))?;
     let own_column = region.area.first.column + u32::try_from(offset).unwrap_or(0);
     let top = region.area.first.row + region.header_rows;
     let rows = u32::try_from(region.rows()).unwrap_or(0);
@@ -525,8 +545,14 @@ fn check_keys(region: &Region, path: &str, reader: &mut Reader<'_>, workbook: &W
     let cell = |position: usize| -> String {
         let row = top + u32::try_from(position - 1).unwrap_or(0);
         region.located(Area {
-            first: Cell { row, column: own_column },
-            last: Cell { row, column: own_column },
+            first: Cell {
+                row,
+                column: own_column,
+            },
+            last: Cell {
+                row,
+                column: own_column,
+            },
         })
     };
     let missing: Vec<usize> = keys

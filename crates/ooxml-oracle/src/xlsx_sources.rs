@@ -145,7 +145,9 @@ pub fn run(args: &[String]) -> Result<(), String> {
             };
             let regions = Regions::of(&workbook).map_err(|e| e.to_string())?;
             let rows_only = best(|| {
-                std::hint::black_box(read_cached(&workbook, &regions, &table, &ReadSettings::default(), None, &cache).ok());
+                std::hint::black_box(
+                    read_cached(&workbook, &regions, &table, &ReadSettings::default(), None, &cache).ok(),
+                );
             });
             let size = read(&workbook, address)
                 .get("rows")

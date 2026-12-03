@@ -310,7 +310,9 @@ fn not_supported(what: &'static str, address: &TableAddress) -> SourceError {
 /// A declared table is not served as a source until e2a-1b.
 pub(crate) fn declared_not_served(region: &Region) -> Option<SourceError> {
     (region.kind == RegionKind::Declared).then(|| SourceError {
-        kind: SourceErrorKind::NotSupported { what: "a declared table" },
+        kind: SourceErrorKind::NotSupported {
+            what: "a declared table",
+        },
         message: format!(
             "{} names a declared table; a declared table is a source once E2 serves it",
             region.whole_text()

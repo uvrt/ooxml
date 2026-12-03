@@ -152,7 +152,11 @@ impl<'p> Set<'p> {
                 }
             }
         }
-        Some(Set { negated, members, after })
+        Some(Set {
+            negated,
+            members,
+            after,
+        })
     }
 
     fn holds(&self, c: char) -> bool {

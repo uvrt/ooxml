@@ -109,7 +109,10 @@ fn every_frozen_configuration_opens_or_is_refused_as_0_1_did() {
         assert_eq!(json["valid_options"], expected["valid_options"], "{}", frozen.case);
         refused += 1;
     }
-    assert!(opened_here + refused > 10, "{opened_here} opened, {refused} refused, {waiting} waiting");
+    assert!(
+        opened_here + refused > 10,
+        "{opened_here} opened, {refused} refused, {waiting} waiting"
+    );
     assert!(refused >= 1, "{refused}");
 }
 

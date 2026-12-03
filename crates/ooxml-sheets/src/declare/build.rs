@@ -261,7 +261,9 @@ impl Built<'_> {
                 _ if spec.optional => continue,
                 _ => return Err(unknown_sheet(&at, wanted, &every, &picked)),
             };
-            let Some(sheet) = every.get(index).copied() else { continue };
+            let Some(sheet) = every.get(index).copied() else {
+                continue;
+            };
             if sheet.part.is_none() || !sheet.holds_cells() {
                 let kind = sheet.kind.as_deref().unwrap_or("sheet of no known type");
                 return Err(refused(
@@ -388,7 +390,14 @@ impl Built<'_> {
     /// The last data row of a sheet, and in each column the first cell holding something
     /// below the blank row that ended the rows (none: nothing there, or `last_row`
     /// declared). `stop`: a row the rows end before.
-    fn last_row(&self, cells: &SheetCells, used: Area, first: u32, (left, right): (u32, u32), stop: Option<u32>) -> (u32, Below) {
+    fn last_row(
+        &self,
+        cells: &SheetCells,
+        used: Area,
+        first: u32,
+        (left, right): (u32, u32),
+        stop: Option<u32>,
+    ) -> (u32, Below) {
         if let Some(last) = self.spec.last_row {
             return (row_of(last).min(used.last.row.max(first - 1)), Below::new());
         }
@@ -453,7 +462,12 @@ fn check_capacity(
         ));
     }
     if end > i64::from(MAX_ROW) {
-        return Err(refused("bad_capacity", &at, "the capacity runs past the sheet's last row", Vec::new()));
+        return Err(refused(
+            "bad_capacity",
+            &at,
+            "the capacity runs past the sheet's last row",
+            Vec::new(),
+        ));
     }
     let end = row_of(end);
     if let Some(stop) = stop.filter(|s| end >= *s) {
@@ -524,10 +538,18 @@ fn unknown_sheet(at: &str, wanted: &str, every: &[&SheetEntry], picked: &[usize]
         .collect();
     let options = if picked.is_empty() {
         let candidates: Vec<&str> = written_names.iter().map(String::as_str).collect();
-        let quoted = if wanted.is_empty() { String::new() } else { written(wanted) };
+        let quoted = if wanted.is_empty() {
+            String::new()
+        } else {
+            written(wanted)
+        };
         crate::address::nearest(&quoted, &candidates)
     } else {
-        picked.iter().filter_map(|i| every.get(*i)).map(|s| written(&s.name)).collect()
+        picked
+            .iter()
+            .filter_map(|i| every.get(*i))
+            .map(|s| written(&s.name))
+            .collect()
     };
     refused("unknown_sheet", at, format!("no sheet {}", repr_str(wanted)), options)
 }
