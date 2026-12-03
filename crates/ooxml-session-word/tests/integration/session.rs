@@ -113,35 +113,15 @@ fn read_batch_is_defined_as_today() {
     assert_eq!(format!("{export}\n"), golden);
 }
 
+/// `read_batch` is the host's (its one implementation, tested in ooxml-oracle's
+/// `host_read_batch`): a session alone answers it as internal.
 #[test]
-fn read_batch_answers_each_op_as_alone() {
+fn a_session_alone_runs_no_read_batch() {
     let s = session();
     s.open(Arc::from(docx()), DocKind::Docx, "a.docx").unwrap();
-    let alone = call(&s, "describe", json!({"doc": "d1"}));
-    let reply = call(
-        &s,
-        "read_batch",
-        json!({"ops": [
-            {"tool": "describe", "arguments": {"doc": "d1"}},
-            {"tool": "word_read", "arguments": {"doc": "d1", "range": "p:0000FFFF"}},
-            {"tool": "read_batch", "arguments": {"ops": []}}
-        ]}),
-    );
-    assert_eq!(reply["ok"], json!(true));
-    let ops = reply["data"]["ops"].as_array().unwrap();
-    assert_eq!(ops.len(), 3);
-    assert_eq!(ops[0]["op"], json!(0));
-    assert_eq!(ops[0]["data"], alone["data"]);
-    assert!(ops[0].get("ok").is_none() && ops[0].get("changed").is_none());
-    assert_eq!(ops[1]["error"]["code"], json!("not_found"));
-    assert_eq!(ops[2]["error"]["field"], json!("tool"));
-    assert!(reply["summary"]
-        .as_str()
-        .unwrap()
-        .starts_with("Read 1 of 3 op(s). 2 failed: ops[1] (word_read): "));
-    // a batch with nothing in it is refused with the way out
-    let empty = call(&s, "read_batch", json!({"ops": []}));
-    assert_eq!(empty["ok"], json!(false));
+    let batch = json!({"ops": [{"tool": "describe", "arguments": {"doc": "d1"}}]});
+    let reply = call(&s, "read_batch", batch);
+    assert_eq!(reply["error"]["code"], json!("internal"), "{reply}");
 }
 
 #[test]
@@ -317,9 +297,6 @@ fn a_call_reads_the_version_its_context_names() {
         (json!(1), json!(2))
     );
     assert_eq!(call(&s, "describe", json!({"doc": "d1"}))["data"]["controls"], json!(3));
-    let batch = json!({"ops": [{"tool": "describe", "arguments": {"doc": "d1"}}]});
-    let read = Value::Object(s.call("read_batch", batch, &at).to_json());
-    assert_eq!(read["data"]["ops"][0]["data"]["controls"], json!(2));
     // nothing to commit: the version it ran on, held
     let (same, held) = committed(&s, &d, Vec::new(), &context).unwrap();
     assert_eq!((same.changed, held.version()), (false, 2));

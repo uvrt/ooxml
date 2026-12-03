@@ -584,6 +584,7 @@ dependencies = [
  "ooxml-scene",
  "ooxml-schema",
  "ooxml-session",
+ "ooxml-session-slides",
  "ooxml-session-word",
  "ooxml-sheets",
  "ooxml-slides",

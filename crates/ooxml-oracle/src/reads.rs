@@ -13,6 +13,7 @@
 
 use ooxml_base::context::{FaceData, FaceRequest, Timestamp};
 use ooxml_base::{BaseError, CacheBudget, Cancel, Clock, Context, FontSource, Limits, Locale, PartStore};
+use ooxml_host::{CallAs, Host, HostSettings, HostTools};
 use ooxml_opc::Package;
 use ooxml_session::{CallContext, DocKind, Session, SessionConfig};
 use ooxml_tools::{ArgType, Done, ToolError};
@@ -70,7 +71,9 @@ pub fn run(args: &[String]) -> Result<(), String> {
             } else if item.get("laid").is_some() {
                 let fonts = item.get("fonts").unwrap_or(&Value::Null);
                 crate::laid_facts::reply(package, fonts, item.get("min_size"), item.get("range"))
-            } else if matches!(tool, "read_batch" | "check") {
+            } else if tool == "read_batch" {
+                through_host(tool, &arguments, (file, name))
+            } else if tool == "check" {
                 let before = item
                     .get("before")
                     .and_then(Value::as_array)
@@ -110,7 +113,43 @@ fn call(tool: &str, arguments: &Value, version: &Version<'_>) -> Value {
     }
 }
 
-/// `tool` (`read_batch`, `check`) through a session holding the document as `d1`, which
+/// `tool` (`read_batch`, the host's) through a host's session holding the document as `d1`:
+/// its reply as [`through_session`] gives one.
+fn through_host(tool: &str, arguments: &Value, (file, name): (&str, &str)) -> Value {
+    let Ok(bytes) = std::fs::read(file) else {
+        return json!({"error": {"code": "internal", "message": "unreadable"}});
+    };
+    let host = Arc::new(Host::new(
+        ooxml_session_word::formats(None),
+        HostSettings::default(),
+        Arc::new(HostTools),
+    ));
+    let session = host.session(SessionConfig::default(), session_context());
+    if let Err(e) = session.open(Arc::from(bytes), DocKind::Docx, name) {
+        return json!({"error": {"code": "internal", "message": format!("{e:?}")}});
+    }
+    let result = match session.call(tool, arguments.clone(), &CallAs::default()) {
+        Ok(result) => result,
+        Err(ooxml_host::NotRun::Roles(why)) => return json!({"error": {"code": "internal", "message": why}}),
+    };
+    if let Some(panic) = crate::panics::of_reply(&result) {
+        return panic;
+    }
+    reply_of(&result)
+}
+
+/// A reply as the read cases compare it: its error, else its summary, data, next cursor and
+/// total.
+fn reply_of(result: &ooxml_tools::ToolResult<Value>) -> Value {
+    let envelope = result.to_json();
+    match envelope.get("error") {
+        Some(error) => json!({"error": error}),
+        None => json!({"summary": envelope.get("summary"), "data": envelope.get("data"),
+                       "next_cursor": envelope.get("next_cursor"), "total": envelope.get("total")}),
+    }
+}
+
+/// `tool` (`check`) through a session holding the document as `d1`, which
 /// owns it (a check's validation compares with the problems it opened with), handed a page
 /// engine laying out with `fonts` (docx-agent's, as the case gives them) where given, within
 /// `layout_timeout` seconds where given, after the calls `before` (each `{"tool",
@@ -165,12 +204,7 @@ fn through_session(
     if let Some(panic) = crate::panics::of_reply(&result) {
         return panic;
     }
-    let envelope = result.to_json();
-    match envelope.get("error") {
-        Some(error) => json!({"error": error}),
-        None => json!({"summary": envelope.get("summary"), "data": envelope.get("data"),
-                       "next_cursor": envelope.get("next_cursor"), "total": envelope.get("total")}),
-    }
+    reply_of(&result)
 }
 
 /// A session's ports for the oracle: no fonts, no stored blobs, the system's clock, an

@@ -6,10 +6,11 @@
 //! Must not: draw, or hold any rule as code that branches on an application's name.
 
 use ooxml_drawingml::layout::{
-    AutoNumbers, Autofit, BlankParagraphs, ColumnFlow, FirstBaseline, LayoutRules, WordArtVert,
+    AutoNumbers, Autofit, BlankParagraphs, ColumnFlow, FirstBaseline, FirstLine, LayoutRules, TabAdvance, WordArtVert,
 };
 use ooxml_drawingml::source::UnstatedPatternColours;
 use ooxml_fonts::KerningSource;
+use ooxml_text::WordBreaks;
 
 /// How a gradient is laid over its shape.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -98,6 +99,12 @@ pub struct DrawingRules {
     pub auto_numbers: AutoNumbers,
     /// How a family no source has a table for is measured.
     pub missing_face: MissingFace,
+    /// Where a paragraph's first line starts.
+    pub first_line: FirstLine,
+    /// Where a line may end inside a word.
+    pub word_breaks: WordBreaks,
+    /// How far a tab advances in wrapping.
+    pub tabs: TabAdvance,
 }
 
 /// How text in a family no source has a table for (not embedded, not on the host, not in
@@ -122,6 +129,9 @@ impl DrawingRules {
             columns: self.columns,
             word_art_vert: self.word_art_vert,
             auto_numbers: self.auto_numbers,
+            first_line: self.first_line,
+            word_breaks: self.word_breaks,
+            tabs: self.tabs,
         }
     }
 }
@@ -152,6 +162,15 @@ pub const POWERPOINT: DrawingRules = DrawingRules {
     // a face it downloads from Office's cloud catalog it draws in that face (DM Sans, Poppins in
     // its PDF export), measured with the table probes/cloud_fonts_probe.py's faces give.
     missing_face: MissingFace::StandIn("Calibri"),
+    // Measured (crates/ooxml-oracle/powerpoint/observations/paragraph-indents.json): with no
+    // bullet the first line starts at marL + indent (not left of the box); with one at marL.
+    first_line: FirstLine::Indented,
+    // Measured (observations/line-breaks.json): a line may end after - U+00AD U+2013 U+2014
+    // inside a word.
+    word_breaks: WordBreaks::AfterDashes,
+    // Measured (observations/paragraph-indents.json): a tab advances to the next stop, and
+    // on a first line in the hang to the margin first.
+    tabs: TabAdvance::Stops,
 };
 
 /// Word, as docx2svg measured it.
@@ -177,4 +196,10 @@ pub const WORD: DrawingRules = DrawingRules {
     // Unmeasured: what Word draws a missing family's text in is not measured here; this keeps
     // ooxml-common's heuristic (an open item for the Word fidelity lane).
     missing_face: MissingFace::Heuristic,
+    // Unmeasured: Word's DrawingML text (text boxes, shapes) is kept as today for
+    // byte-equality -- every line at the margin, words whole -- not as Word's behaviour (its
+    // own text engine breaks after hyphens). Open item: measure through the Word oracle.
+    first_line: FirstLine::Margin,
+    word_breaks: WordBreaks::Nowhere,
+    tabs: TabAdvance::Glyph,
 };

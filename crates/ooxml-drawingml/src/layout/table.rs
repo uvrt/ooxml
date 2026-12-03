@@ -7,7 +7,7 @@
 //!
 //! Must not: draw the table, or resolve its cells' text.
 
-use super::sp_autofit_needed;
+use super::{sp_autofit_needed, LayoutRules};
 use crate::drawable::{Paragraph, RunProperties, Table, TextBody, TextRun};
 use crate::units::{emu_to_px, px_to_emu};
 use ooxml_text::DrawingMeasure;
@@ -45,6 +45,7 @@ fn needed(
     text: &TextBody,
     width: f64,
     height: f64,
+    rules: LayoutRules,
     measure: &dyn DrawingMeasure,
     group_scale: (f64, f64),
 ) -> Option<f64> {
@@ -54,14 +55,19 @@ fn needed(
     } else {
         (width * sx, height * sy)
     };
-    let required = sp_autofit_needed(text, emu_to_px(width), emu_to_px(height), measure)?;
+    let required = sp_autofit_needed(text, emu_to_px(width), emu_to_px(height), rules, measure)?;
     let divisor = if sy == 0.0 { 1.0 } else { sy };
     Some(px_to_emu(required) / divisor)
 }
 
 /// Each row's height, EMU, as `table` is drawn: its stated height, or what its tallest
-/// single-row cell's text needs where that is more.
-pub fn row_heights(table: &Table, measure: &dyn DrawingMeasure, group_scale: (f64, f64)) -> Vec<f64> {
+/// single-row cell's text needs where that is more, laid out by `rules`.
+pub fn row_heights(
+    table: &Table,
+    rules: LayoutRules,
+    measure: &dyn DrawingMeasure,
+    group_scale: (f64, f64),
+) -> Vec<f64> {
     let mut heights: Vec<f64> = table.rows.iter().map(|r| r.height).collect();
     for (r, row) in table.rows.iter().enumerate() {
         for (c, cell) in row.cells.iter().enumerate() {
@@ -71,7 +77,7 @@ pub fn row_heights(table: &Table, measure: &dyn DrawingMeasure, group_scale: (f6
             }
             let width = table.columns.get(c).copied().unwrap_or(0.0) * cell.grid_span.max(1) as f64;
             let height = heights.get(r).copied().unwrap_or(0.0);
-            if let Some(required) = needed(&with_empty_lines(body), width, height, measure, group_scale) {
+            if let Some(required) = needed(&with_empty_lines(body), width, height, rules, measure, group_scale) {
                 if let Some(slot) = heights.get_mut(r) {
                     *slot = required;
                 }
