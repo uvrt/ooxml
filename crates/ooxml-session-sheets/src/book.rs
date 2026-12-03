@@ -12,6 +12,7 @@ use ooxml_sheets::redact::Redaction;
 use ooxml_sheets::source::{Regions, SourceCache};
 use ooxml_sheets::{SheetsError, Workbook};
 use ooxml_store::{DocModel, KeySet, Store};
+use ooxml_tools_sheets::Noted;
 use std::sync::Arc;
 
 /// A workbook at one version.
@@ -29,6 +30,8 @@ pub struct Book {
     /// What reading its sources keeps for the next (each table's cells, its key column):
     /// this version's, read with its session's settings.
     sources: Arc<SourceCache>,
+    /// What its session has said once: every version's.
+    noted: Arc<Noted>,
 }
 
 /// Why a change could not be applied to a workbook.
@@ -58,6 +61,7 @@ impl Book {
             redaction,
             regions,
             sources: Arc::default(),
+            noted: Arc::default(),
         })
     }
 
@@ -91,6 +95,12 @@ impl Book {
     #[must_use]
     pub fn sources(&self) -> &SourceCache {
         &self.sources
+    }
+
+    /// What the workbook's session has said once.
+    #[must_use]
+    pub fn noted(&self) -> &Noted {
+        &self.noted
     }
 }
 

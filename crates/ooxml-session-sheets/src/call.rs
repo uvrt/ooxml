@@ -40,6 +40,7 @@ impl FormatCall for SheetsCall<'_> {
             sources: self.book.sources(),
             settings: self.settings,
             limits: self.limits,
+            noted: self.book.noted(),
             doc: self.name,
             tool,
             arguments,

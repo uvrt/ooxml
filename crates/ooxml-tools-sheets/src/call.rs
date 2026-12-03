@@ -12,6 +12,7 @@ use ooxml_sheets::source::{Regions, SourceCache};
 use ooxml_sheets::Workbook;
 use ooxml_tools::{FormatTypes, Limits, ToolError, WayOut};
 use serde_json::{Map, Value};
+use std::sync::atomic::{AtomicBool, Ordering};
 
 /// The tools a workbook is served by today, besides the session's history (`undo`): what a
 /// not-supported refusal names as the way out.
@@ -41,12 +42,28 @@ pub struct BookCall<'a> {
     pub settings: &'a ReadSettings,
     /// The host's limits on the reply.
     pub limits: &'a Limits,
+    /// What the workbook's session has said once.
+    pub noted: &'a Noted,
     /// The name the call gives the workbook (its reply names it so).
     pub doc: &'a str,
     /// The tool called.
     pub tool: &'a str,
     /// Its arguments, as the host took them.
     pub arguments: &'a Map<String, Value>,
+}
+
+/// What a workbook's session has said once, as 0.1 kept it on the workbook: a note the
+/// first such call gives, and none after (every version of the workbook shares it).
+#[derive(Debug, Default)]
+pub struct Noted {
+    rows_for_cells: AtomicBool,
+}
+
+impl Noted {
+    /// Whether this is the first read of a sheet's cells as the table rows that hold them.
+    pub(crate) fn first_rows_for_cells(&self) -> bool {
+        !self.rows_for_cells.swap(true, Ordering::Relaxed)
+    }
 }
 
 /// The refusal of `call` as not supported yet: the tool, with its action where it has one

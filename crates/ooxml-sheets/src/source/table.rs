@@ -100,14 +100,32 @@ impl TableCells<'_> {
     /// can be one, else every column that can be (every data cell a key, no two the same).
     #[must_use]
     pub fn key_columns(&self) -> Vec<String> {
-        if let Some(key) = &self.region.key {
-            return vec![key.clone()];
+        match &self.region.key {
+            Some(key) => vec![key.clone()],
+            None => self.key_candidates(),
         }
+    }
+
+    /// The columns that can be the table's key, in its order: every data cell a key, no two
+    /// the same (0.1's `key_columns`); none without data rows read.
+    #[must_use]
+    pub fn key_candidates(&self) -> Vec<String> {
         let Some(cells) = &self.cells else { return Vec::new() };
         super::key_candidates(&self.region, &cells.grid)
             .into_iter()
             .filter_map(|i| self.region.columns.get(i).cloned())
             .collect()
+    }
+
+    /// The key of data row `position` (from 1) in the table's key column (declared, or the
+    /// only one), when every row's key is unique (0.1's `key_index(...).unique`).
+    #[must_use]
+    pub fn unique_key(&self, position: usize) -> Option<String> {
+        let index = self.cells.as_ref()?.key(&self.region).ok()?;
+        if !index.unique() {
+            return None;
+        }
+        index.keys.get(position.checked_sub(1)?).cloned().flatten()
     }
 
     /// [`Self::place`]'s address, `Stock!F2`.
