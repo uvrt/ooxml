@@ -5,6 +5,8 @@
 
 use crate::address::quote_sheet;
 use crate::items::local;
+use crate::redact::Redaction;
+use ooxml_base::pystr::casefold;
 use ooxml_opc::Package;
 use ooxml_xml::view::py_int;
 use ooxml_xml::Element;
@@ -29,9 +31,19 @@ pub struct SheetEntry {
     pub kind: Option<String>,
     /// Its part; `None` when the relationship leads nowhere.
     pub part: Option<String>,
+    /// Its name as the file stores it, where a redaction changed the name shown
+    /// ([`shown_names`]); `None` otherwise.
+    pub stored: Option<String>,
 }
 
 impl SheetEntry {
+    /// Its name as the file stores it (`name`, unless a redaction changed it): what the
+    /// application's declarations and the workbook's formulas name it by.
+    #[must_use]
+    pub fn stored_name(&self) -> &str {
+        self.stored.as_deref().unwrap_or(&self.name)
+    }
+
     /// Shown in Excel's tabs.
     #[must_use]
     pub fn visible(&self) -> bool {
@@ -148,7 +160,28 @@ pub(crate) fn read_sheets(
             state: state.to_owned(),
             kind,
             part,
+            stored: None,
         });
     }
     Ok(out)
+}
+
+/// `sheets` with each name `redaction` changes shown redacted, made unique (case aside) among
+/// every sheet's name, shown or stored, by ` (2)`, ` (3)`... (0.1's `_shown_names`).
+pub(crate) fn shown_names(sheets: &mut [SheetEntry], redaction: &Redaction) {
+    let mut taken: std::collections::HashSet<String> = sheets.iter().map(|s| casefold(&s.name)).collect();
+    for sheet in sheets.iter_mut() {
+        let shown = redaction.text(&sheet.name);
+        if shown == sheet.name.as_str() {
+            continue;
+        }
+        let shown = shown.into_owned();
+        let (mut name, mut n) = (shown.clone(), 1);
+        while taken.contains(&casefold(&name)) {
+            n += 1;
+            name = format!("{shown} ({n})");
+        }
+        taken.insert(casefold(&name));
+        sheet.stored = Some(std::mem::replace(&mut sheet.name, name));
+    }
 }

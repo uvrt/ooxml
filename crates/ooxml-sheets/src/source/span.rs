@@ -138,6 +138,15 @@ impl Span {
     /// columns read (a derived field) is named once.
     #[must_use]
     pub fn locate(&self, area: Area) -> Vec<String> {
+        self.located(area)
+            .into_iter()
+            .map(|(sheet, cells)| format_range(&written(sheet), Some(cells), Extent::Cells))
+            .collect()
+    }
+
+    /// [`Span::locate`]'s ranges as each sheet's name and area.
+    #[must_use]
+    pub fn located(&self, area: Area) -> Vec<(&str, Area)> {
         let mut real: Vec<u32> = Vec::new();
         for own in area.first.column..=area.last.column {
             let Some(column) = usize::try_from(own - 1).ok().and_then(|i| self.columns.get(i)).copied() else {
@@ -157,7 +166,6 @@ impl Span {
         let mut out = Vec::new();
         for run in self.runs(area.first.row, area.last.row) {
             let Some(part) = self.parts.get(run.part) else { continue };
-            let sheet = written(&part.sheet);
             for (a, b) in &spans {
                 let cells = Area {
                     first: Cell {
@@ -169,7 +177,7 @@ impl Span {
                         column: *b,
                     },
                 };
-                out.push(format_range(&sheet, Some(cells), Extent::Cells));
+                out.push((part.sheet.as_str(), cells));
             }
         }
         out

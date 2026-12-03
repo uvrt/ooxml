@@ -10,6 +10,7 @@ use super::strings::decode_xstring;
 use crate::address::{column_letters, format_range, Span};
 use crate::cells::area_of;
 use crate::items::local;
+use crate::redact::Redaction;
 use crate::Area;
 use ooxml_base::pystr::casefold;
 use ooxml_xml::view::{py_int, py_space};
@@ -60,7 +61,13 @@ fn flag(flags: &mut Vec<(String, String)>, code: &str, at: &str) {
 
 /// The table part whose root is `root` (`None` when it is not a `table`); `sheet` the
 /// sheet's name, `written_sheet` the sheet as an address writes it.
-pub(crate) fn read_table(root: &Element, sheet: &str, written_sheet: &str, part: &str) -> Option<Table> {
+pub(crate) fn read_table(
+    root: &Element,
+    sheet: &str,
+    written_sheet: &str,
+    part: &str,
+    redaction: Option<&Redaction>,
+) -> Option<Table> {
     if local(root) != "table" {
         return None;
     }
@@ -88,7 +95,13 @@ pub(crate) fn read_table(root: &Element, sheet: &str, written_sheet: &str, part:
             "autoFilter" => auto_filter = child.attribute(None, "ref").and_then(area_of),
             "tableColumns" => {
                 for column in child.child_elements().filter(|c| local(c) == "tableColumn") {
-                    names.push(decode_xstring(column.attribute(None, "name").unwrap_or_default()));
+                    let text = decode_xstring(column.attribute(None, "name").unwrap_or_default());
+                    // Redacted before the names are checked: two that read alike are then
+                    // named by their letters.
+                    names.push(match redaction {
+                        Some(redaction) if !text.is_empty() => redaction.text(&text).into_owned(),
+                        _ => text,
+                    });
                     let function = column
                         .attribute(None, "totalsRowFunction")
                         .unwrap_or_default()

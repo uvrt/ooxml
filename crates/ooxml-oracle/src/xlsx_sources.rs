@@ -12,6 +12,7 @@ use ooxml_sheets::address::{parse_address, Address};
 use ooxml_sheets::cells::{CellData, ReadSettings, ValueType};
 use ooxml_sheets::source::{read_cached, Counted, Regions, SourceCache, SourceError, SourceErrorKind, SourceRows};
 use ooxml_sheets::Workbook;
+use ooxml_tools_sheets::config::{declarations, redaction};
 use serde_json::{json, Map, Value};
 use std::sync::Arc;
 
@@ -121,10 +122,22 @@ fn read_in(workbook: &Workbook, regions: &Regions, address: &str, cache: &Source
     }
 }
 
+/// The workbook at `path`, every text it gives redacted by the declarations in
+/// `XLSX_SOURCES_REDACT` when set (the differential with redaction on).
 fn open(path: &str) -> Result<Workbook, String> {
     let bytes = std::fs::read(path).map_err(|e| format!("{path}: {e}"))?;
-    Workbook::open_checked(Arc::from(bytes), &Limits::default()).map_err(|e| format!("{path}: {e}"))
+    let workbook = Workbook::open_checked(Arc::from(bytes), &Limits::default()).map_err(|e| format!("{path}: {e}"))?;
+    let Ok(given) = std::env::var(REDACT) else {
+        return Ok(workbook);
+    };
+    let given: Value = serde_json::from_str(&given).map_err(|e| format!("{REDACT}: {e}"))?;
+    let declared = declarations(&given).map_err(|e| format!("{REDACT}: {}", e.message))?;
+    let redaction = redaction(&declared).map_err(|e| format!("{REDACT}: {}", e.message))?;
+    Ok(workbook.with_redaction(redaction))
 }
+
+/// The variable naming the redaction every workbook is read with (declarations, as JSON).
+const REDACT: &str = "XLSX_SOURCES_REDACT";
 
 /// The best of five timings of `step`, in milliseconds.
 fn best(mut step: impl FnMut()) -> f64 {

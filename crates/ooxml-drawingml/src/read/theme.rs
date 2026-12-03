@@ -49,6 +49,8 @@ pub struct FontCollection {
     /// The first East Asian face of the per-script list ([`EAST_ASIAN_SCRIPTS`] in order;
     /// an empty face skipped).
     pub east_asian_script: Option<String>,
+    /// The per-script list (`a:font@script` -> `@typeface`), in order, empty faces skipped.
+    pub scripts: Vec<(String, String)>,
 }
 
 /// `a:fontScheme`: the heading (major) and body (minor) collections.
@@ -110,6 +112,15 @@ fn font_collection(collection: Option<a::FontCollection<'_>>) -> FontCollection 
         east_asian: face(collection.east_asian()),
         complex_script: face(collection.complex_script()),
         east_asian_script: EAST_ASIAN_SCRIPTS.iter().find_map(|s| script(s)).map(str::to_owned),
+        scripts: collection
+            .scripts()
+            .filter_map(|f| {
+                Some((
+                    f.script()?.to_owned(),
+                    f.typeface().filter(|t| !t.is_empty())?.to_owned(),
+                ))
+            })
+            .collect(),
     }
 }
 

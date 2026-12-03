@@ -828,6 +828,169 @@ def _office_faces() -> dict[str, str]:
     return out
 
 
+#: The per-glyph fallback's script data (``crates/ooxml-fonts/data/faces-scripts.bin``, a face
+#: pack; ``ooxml_fonts::fallback``): for every face PowerPoint has (:data:`OBSERVATIONS`), what
+#: its ``cmap`` covers of the fallback's blocks (``covers``: hexadecimal code point ranges),
+#: its units per em and its advances over those blocks, upright and bold where it has a bold cut (``widths``,
+#: ``bold-widths``: ``first-last:advance`` runs: every covered code point from first to last
+#: has the advance, so a block of one width -- Han, kana, Hangul -- is one run and any
+#: character of another width its own). Only measurements are shipped, never a file or an outline.
+#: Where none of the fallback faces is installed (CI), the packed rows stand.
+SCRIPTS_PACK = ROOT.parents[1] / "crates/ooxml-fonts/data/faces-scripts.bin"
+#: The blocks ``ooxml_fonts::fallback::fallback_script`` answers for (the same ranges).
+FALLBACK_BLOCKS = (
+    (0x0370, 0x03FF), (0x1F00, 0x1FFF), (0x0400, 0x052F), (0x1C80, 0x1C8F), (0x2DE0, 0x2DFF),
+    (0xA640, 0xA69F), (0x0590, 0x05FF), (0xFB1D, 0xFB4F), (0x0600, 0x06FF), (0x0750, 0x077F),
+    (0x08A0, 0x08FF), (0xFB50, 0xFDFF), (0xFE70, 0xFEFF), (0x0900, 0x097F), (0xA8E0, 0xA8FF),
+    (0x0E00, 0x0E7F), (0x1100, 0x11FF), (0x3130, 0x318F), (0xA960, 0xA97F), (0xAC00, 0xD7FF),
+    (0x2190, 0x23FF), (0x2460, 0x27BF), (0x2900, 0x2BFF), (0x2E80, 0x2FDF), (0x3000, 0x303F),
+    (0x3040, 0x30FF), (0x31F0, 0x31FF), (0x3400, 0x4DBF), (0x4E00, 0x9FFF), (0xF900, 0xFAFF),
+    (0xFF00, 0xFFEF), (0x1F300, 0x1FAFF), (0x20000, 0x2FA1F),
+)
+#: The faces ``ooxml_fonts::fallback``'s tables name (``glyph-fallback.json``, PowerPoint's and
+#: Word's), whose advances the pack holds.
+FALLBACK_FACES = ("MS Gothic", "MS Mincho", "Malgun Gothic", "Arial", "Times New Roman", "Angsana New",
+                  "Browallia New", "Mangal", "Cambria", "Segoe UI Symbol")
+CLOUD = Path.home() / "Library/Group Containers/UBF8T346G9.Office/FontCache/4/CloudFonts"
+DFONTS = Path("/Applications/Microsoft PowerPoint.app/Contents/Resources/DFonts")
+INSTALLED_FOLDERS = {"powerpoint": DFONTS, "system": Path("/System/Library/Fonts"),
+                     "system-supplemental": Path("/System/Library/Fonts/Supplemental"),
+                     "library": Path("/Library/Fonts")}
+
+
+def _script_sources() -> dict[str, dict[str, tuple[Path, int, str]]]:
+    """Family -> style (``regular``, ``bold``) -> (file, collection index, version), for the
+    faces PowerPoint has: its DFonts first, then the cloud fonts, then the system's."""
+    import json
+
+    from fontTools.ttLib import TTCollection, TTFont
+
+    rows = []
+    installed = json.loads((OBSERVATIONS / "installed-fonts.json").read_text(encoding="utf-8"))["files"]
+    order = {"powerpoint": 0, "system": 2, "system-supplemental": 2, "library": 3}
+    rows += [(order[r["source"]], INSTALLED_FOLDERS[r["source"]] / r["file"], r) for r in installed]
+    cloud = json.loads((OBSERVATIONS / "cloud-fonts.json").read_text(encoding="utf-8"))["files"]
+    rows += [(1, CLOUD / r["folder"] / r["file"], r) for r in cloud]
+    out: dict[str, dict[str, tuple[Path, int, str]]] = {}
+    for _, path, row in sorted(rows, key=lambda r: (r[0], str(r[1]))):
+        style = {"regular": "regular", "bold": "bold"}.get(str(row["subfamily"]).lower())
+        if style is None or not path.exists() or style in out.get(row["family"], {}):
+            continue
+        index = 0
+        if path.suffix.lower() in (".ttc", ".otc"):
+            fonts = TTCollection(path, lazy=True).fonts
+            index = next((i for i, f in enumerate(fonts) if f["name"].getBestFamilyName() == row["family"]), 0)
+        else:
+            TTFont(path, lazy=True)  # readable
+        out.setdefault(row["family"], {})[style] = (path, index, str(row["version"]).split(";")[0].strip())
+    return out
+
+
+def _ranges(points: list[int]) -> str:
+    runs, start = [], None
+    for i, point in enumerate(points):
+        if start is None:
+            start = point
+        if i + 1 == len(points) or points[i + 1] != point + 1:
+            runs.append(f"{start:x}-{point:x}")
+            start = None
+    return " ".join(runs)
+
+
+def _advance_runs(advances: list[tuple[int, int]]) -> str:
+    runs: list[list[int]] = []
+    for point, advance in advances:
+        if runs and runs[-1][2] == advance:  # across code points the face lacks (``covers``)
+            runs[-1][1] = point
+        else:
+            runs.append([point, point, advance])
+    return " ".join(f"{a:x}-{b:x}:{w}" for a, b, w in runs)
+
+
+def build_script_faces() -> dict[str, list[str]]:
+    """The rows of :data:`SCRIPTS_PACK`, by family."""
+    import logging
+
+    from fontTools.ttLib import TTCollection, TTFont
+
+    logging.getLogger("fontTools").setLevel(logging.ERROR)
+
+    def font(path: Path, index: int):
+        if path.suffix.lower() in (".ttc", ".otc"):
+            return TTCollection(path, lazy=True).fonts[index]
+        return TTFont(path, lazy=True)
+
+    wanted = sorted(c for a, b in FALLBACK_BLOCKS for c in range(a, b + 1))
+    out: dict[str, list[str]] = {}
+    for family, styles in sorted(_script_sources().items()):
+        if "regular" not in styles:
+            continue
+        path, index, version = styles["regular"]
+        regular = font(path, index)
+        cmap = regular.getBestCmap() or {}
+        covered = [c for c in wanted if c in cmap]
+        if not covered:
+            continue
+        lines = [f"# {path.name} {version} ({path.parent.name})", f"covers\t{_ranges(covered)}"]
+        # every face: its own advances over what it covers (a run's face measured in its own
+        # glyphs, a fallback face in its)
+        lines.append(f"upem\t{regular['head'].unitsPerEm}")
+        hmtx = regular["hmtx"].metrics
+        lines.append("widths\t" + _advance_runs([(c, hmtx[cmap[c]][0]) for c in covered]))
+        if "bold" in styles:
+            bold = font(*styles["bold"][:2])
+            bold_cmap, bold_hmtx = bold.getBestCmap() or {}, bold["hmtx"].metrics
+            lines.append(f"# bold: {styles['bold'][0].name} {styles['bold'][2]}")
+            lines.append("bold-widths\t" + _advance_runs(
+                [(c, bold_hmtx[bold_cmap[c]][0]) for c in covered if c in bold_cmap]))
+        out[family] = lines
+    missing = [f for f in FALLBACK_FACES if f not in out]
+    if len(missing) == len(FALLBACK_FACES):
+        return sys.modules["facepack"].read(SCRIPTS_PACK)  # no Office here (CI): the packed rows
+    if missing:
+        raise SystemExit(f"fallback faces not found on this Mac: {missing}")
+    return out
+
+
+#: The other names the faces PowerPoint has go by (``crates/ooxml-fonts/data/face-names.tsv``):
+#: each family's ``name`` records 1 and 16 in a language other than English, with the family
+#: the face names itself in English -- PowerPoint draws a run naming ``微软雅黑`` in Microsoft
+#: YaHei (``observations/localised-names.json``). Where no face is installed (CI), the
+#: checked-in table stands.
+FACE_NAMES = ROOT.parents[1] / "crates/ooxml-fonts/data/face-names.tsv"
+
+
+def build_face_names() -> str:
+    """The text of :data:`FACE_NAMES`: a header, then ``other name<TAB>family`` lines, sorted."""
+    import logging
+
+    from fontTools.ttLib import TTCollection, TTFont
+
+    logging.getLogger("fontTools").setLevel(logging.ERROR)
+    header = ("# @generated by python/pptx2svg/tools/extract_font_metrics.py -- do not edit\n"
+              "# A face's name in another language, then the family it names itself in English.\n")
+    pairs: set[tuple[str, str]] = set()
+    sources = _script_sources()
+    for family, styles in sources.items():
+        if "regular" not in styles:
+            continue
+        path, index, _ = styles["regular"]
+        font = (TTCollection(path, lazy=True).fonts[index] if path.suffix.lower() in (".ttc", ".otc")
+                else TTFont(path, lazy=True))
+        for record in font["name"].names:
+            if record.nameID not in (1, 16) or (record.platformID, record.langID) in ((3, 0x409), (1, 0)):
+                continue
+            try:
+                other = record.toUnicode().strip()
+            except UnicodeDecodeError:
+                continue
+            if other and other != family:
+                pairs.add((other, family))
+    if not sources and FACE_NAMES.exists():
+        return FACE_NAMES.read_text(encoding="utf-8")
+    return header + "".join(f"{other}\t{family}\n" for other, family in sorted(pairs))
+
+
 def source_faces_names() -> tuple[str, ...]:
     """The bundled faces' names (:func:`source_faces`' keys), without needing the bundle."""
     return ("Carlito", "Arimo", "Tinos", "Cousine", "Caladea", "Noto Sans JP", "Lato", "Raleway")
@@ -1396,7 +1559,21 @@ def main() -> int:
     ]
 
     stale = []
-    office = build_office_faces(measured)
+    office = build_office_faces(measured)  # loads facepack, which build_script_faces reads
+    names = build_face_names()
+    if not FACE_NAMES.exists() or FACE_NAMES.read_text(encoding="utf-8") != names:
+        if args.write:
+            FACE_NAMES.write_text(names, encoding="utf-8")
+            print(f"wrote {_shown(FACE_NAMES)}")
+        else:
+            stale.append(_shown(FACE_NAMES))
+    scripts = build_script_faces()
+    if sys.modules["facepack"].read(SCRIPTS_PACK) != scripts:
+        if args.write:
+            sys.modules["facepack"].write(SCRIPTS_PACK, scripts)
+            print(f"wrote {_shown(SCRIPTS_PACK)}")
+        else:
+            stale.append(_shown(SCRIPTS_PACK))
     if sys.modules["facepack"].read(OFFICE_PACK) != office:  # by content: deflate differs between zlib builds
         if args.write:
             sys.modules["facepack"].write(OFFICE_PACK, office)
@@ -1424,7 +1601,7 @@ def main() -> int:
             file=sys.stderr,
         )
         return 1
-    print("metrics.py, kerning.py and faces-office.bin match the fonts")
+    print("metrics.py, kerning.py, faces-office.bin, faces-scripts.bin and face-names.tsv match the fonts")
     return 0
 
 

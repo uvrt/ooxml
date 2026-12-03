@@ -9,7 +9,10 @@
 //! Must not: read a font file, or break lines (the text layout does).
 
 use ooxml_fonts::substitutes::family_key;
-use ooxml_fonts::{office_metrics_for, office_own_face, KerningSource, OfficeFace};
+use ooxml_fonts::{
+    covers, fallback_script, office_metrics_for, office_own_face, script_advance, FallbackOrder, FallbackScript,
+    KerningSource, OfficeFace, ScriptAdvance, Slot,
+};
 use ooxml_text::script::is_cjk;
 use ooxml_text::{DrawingMeasure, Faces};
 use std::collections::HashMap;
@@ -39,6 +42,9 @@ pub struct TableMeasurer {
     pub tables: Option<FaceTables>,
     /// How a family no table is found for is measured.
     pub missing_face: MissingFace,
+    /// The application's per-glyph fallback (`None`: a character the face lacks is measured at
+    /// the face's default width).
+    pub glyph_fallback: Option<FallbackOrder>,
 }
 
 impl TableMeasurer {
@@ -49,6 +55,7 @@ impl TableMeasurer {
             kerning,
             tables: None,
             missing_face: MissingFace::Heuristic,
+            glyph_fallback: None,
         }
     }
 
@@ -59,6 +66,7 @@ impl TableMeasurer {
             kerning: rules.kerning,
             tables: None,
             missing_face: rules.missing_face,
+            glyph_fallback: rules.glyph_fallback,
         }
     }
 
@@ -91,6 +99,60 @@ impl TableMeasurer {
             return Some(found);
         }
         office_metrics_for(family)
+    }
+}
+
+/// A run's measured faces: its Latin and East Asian tables.
+#[derive(Clone, Copy)]
+struct RunTables<'m> {
+    latin: Option<&'m OfficeFace>,
+    east_asian: Option<&'m OfficeFace>,
+}
+
+impl TableMeasurer {
+    fn run_tables(&self, faces: Faces<'_>) -> RunTables<'_> {
+        RunTables {
+            latin: self.metrics(faces.latin),
+            east_asian: self.metrics(faces.east_asian),
+        }
+    }
+
+    /// The table `ch` is measured from where the fallback does not take it: the East Asian
+    /// face's for an East Asian character where the run has one, else the Latin face's.
+    fn table_for<'m>(ch: char, run: RunTables<'m>) -> Option<&'m OfficeFace> {
+        if is_cjk(ch) && run.east_asian.is_some() {
+            run.east_asian
+        } else {
+            run.latin
+        }
+    }
+
+    /// `ch`'s advance from the script pack, for a character of the fallback's blocks
+    /// (`ooxml_fonts::fallback`): the face of the character's slot (East Asian for Han and
+    /// Hangul, complex script for Arabic, Hebrew, Thai and Devanagari, else Latin) where it
+    /// has the character (`ooxml_fonts::covers`), its own advance; where the slot names no
+    /// face, or one that lacks the character, the advance in the face the application falls
+    /// back to. `None` (measured from the tables as without a fallback) where the slot's
+    /// face's coverage is unknown, the fallback is undecided or has no row for the script, or
+    /// the pack holds no advance for it.
+    fn fallback(&self, ch: char, bold: bool, faces: Faces<'_>) -> Option<ScriptAdvance> {
+        let order = self.glyph_fallback?;
+        let named = match fallback_script(ch)? {
+            FallbackScript::Han | FallbackScript::Hangul => faces.east_asian,
+            FallbackScript::Arabic | FallbackScript::Hebrew | FallbackScript::Thai | FallbackScript::Devanagari => {
+                faces.complex
+            }
+            _ => Some(faces.latin?),
+        };
+        let slot = match named {
+            None => Slot::Empty,
+            Some(face) => match covers(face, ch)? {
+                // the face has it: its own advance (faces-scripts.bin), not its table's default
+                true => return script_advance(face, ch, bold),
+                false => Slot::Stated,
+            },
+        };
+        script_advance(order.face(ch, slot)?, ch, bold)
     }
 }
 
@@ -134,8 +196,7 @@ fn heuristic(ch: char) -> f64 {
 impl DrawingMeasure for TableMeasurer {
     fn width(&self, text: &str, size_pt: f64, bold: bool, faces: Faces<'_>) -> f64 {
         let base = size_pt * PX_PER_PT;
-        let latin = self.metrics(faces.latin);
-        let east_asian = self.metrics(faces.east_asian);
+        let run = self.run_tables(faces);
         let synthetic = if bold && size_pt >= EAST_ASIAN_SYNTHETIC_BOLD_FROM_PT {
             EAST_ASIAN_SYNTHETIC_BOLD_PT * PX_PER_PT
         } else {
@@ -145,7 +206,17 @@ impl DrawingMeasure for TableMeasurer {
         let mut previous: Option<(char, Option<&OfficeFace>)> = None;
         for ch in text.chars() {
             let cjk = is_cjk(ch);
-            let face = if cjk && east_asian.is_some() { east_asian } else { latin };
+            if let Some(found) = self.fallback(ch, bold, faces) {
+                let w = f64::from(found.advance) / f64::from(found.units_per_em) * base;
+                total += match (bold && !found.bold_cut, cjk) {
+                    (true, false) => w * BOLD_FACTOR,
+                    (true, true) => w + synthetic,
+                    (false, _) => w,
+                };
+                previous = None;
+                continue;
+            }
+            let face = Self::table_for(ch, run);
             if let (Some(f), Some((prev, prev_face))) = (face, previous) {
                 if same(Some(f), prev_face) {
                     total += self.kern_px(prev, ch, base, f, bold);
@@ -189,15 +260,11 @@ impl DrawingMeasure for TableMeasurer {
         let (Some(first), Some(second)) = (left.chars().last(), right.chars().next()) else {
             return 0.0;
         };
-        let latin = self.metrics(faces.latin);
-        let east_asian = self.metrics(faces.east_asian);
-        let table = |ch: char| {
-            if is_cjk(ch) && east_asian.is_some() {
-                east_asian
-            } else {
-                latin
-            }
-        };
+        if self.fallback(first, bold, faces).is_some() || self.fallback(second, bold, faces).is_some() {
+            return 0.0;
+        }
+        let run = self.run_tables(faces);
+        let table = |ch: char| Self::table_for(ch, run);
         let face = table(first);
         match face {
             Some(f) if same(face, table(second)) => self.kern_px(first, second, size_pt * PX_PER_PT, f, bold),
@@ -223,5 +290,52 @@ impl DrawingMeasure for TableMeasurer {
                 (DEFAULT_LINE_HEIGHT_RATIO - descender).max(0.0)
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::rules::{POWERPOINT, WORD};
+
+    fn em(measure: &TableMeasurer, text: &str, faces: Faces<'_>) -> f64 {
+        measure.width(text, 1.0 / PX_PER_PT, false, faces) / f64::from(u32::try_from(text.chars().count()).unwrap())
+    }
+
+    /// `powerpoint/observations/glyph-fallback.json`: a character the run's face lacks is
+    /// measured in the face PowerPoint falls back to (`hmtx` from `faces-scripts.bin`): Thai
+    /// in Angsana New with no complex-script face, Browallia New under one that lacks it; Han
+    /// in MS Gothic, one em. Cyrillic in Calibri, which has it, in Calibri's own advances (not
+    /// Carlito's default width); Word's DrawingML text keeps no fallback.
+    #[test]
+    fn powerpoint_measures_a_missing_character_in_the_face_it_falls_back_to() {
+        let powerpoint = TableMeasurer::for_rules(&POWERPOINT);
+        let calibri = Faces {
+            latin: Some("Calibri"),
+            ..Faces::default()
+        };
+        let stated = Faces {
+            complex: Some("Calibri"),
+            east_asian: Some("Calibri"),
+            ..calibri
+        };
+        assert_eq!(em(&powerpoint, "ก", calibri), 1622.0 / 4096.0);
+        let browallia = script_advance("Browallia New", 'ก', false).unwrap();
+        assert_eq!(
+            em(&powerpoint, "ก", stated),
+            f64::from(browallia.advance) / f64::from(browallia.units_per_em)
+        );
+        assert_eq!(em(&powerpoint, "漢字", calibri), 1.0);
+        let without = TableMeasurer {
+            glyph_fallback: None,
+            ..powerpoint.clone()
+        };
+        // Calibri has Cyrillic: its own advances (1411, 1534, 1137 / 2048), not Carlito's default
+        assert_eq!(
+            em(&powerpoint, "жщЯ", calibri),
+            (1411.0 + 1534.0 + 1137.0) / 3.0 / 2048.0
+        );
+        assert_eq!(em(&without, "жщЯ", calibri), 934.0 / 2048.0);
+        assert_eq!(TableMeasurer::for_rules(&WORD).glyph_fallback, None);
     }
 }

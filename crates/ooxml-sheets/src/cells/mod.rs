@@ -23,6 +23,7 @@ use crate::book::{decode_xstring, format_language, on, Cache, FormatKind, Number
 use crate::items::{is_main, local};
 use crate::read::sheet::{read_sheet, Flow, RowForm, SheetItem};
 use crate::read::stream::{attribute, CellRead, RowCells};
+use crate::redact::Redaction;
 use crate::{Area, Cell, SheetsError, Workbook};
 use ooxml_xml::view::{py_float, py_int, py_space};
 use ooxml_xml::{Element, Head};
@@ -140,6 +141,27 @@ pub struct Formula {
     pub volatile: bool,
     /// What its saved value is worth.
     pub cache: Cache,
+    /// Its text holds a term the workbook redacts: withheld (`text` is `None`), as 0.1's
+    /// `formula_withheld`; kept for this crate's own reads of it (an external reference).
+    pub withheld: Option<Withheld>,
+}
+
+/// A formula's text withheld from every result: read only inside this crate (whether it
+/// reaches another workbook), never shown.
+#[derive(Clone, PartialEq, Eq)]
+pub struct Withheld(pub(crate) String);
+
+impl std::fmt::Debug for Withheld {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Withheld")
+    }
+}
+
+impl Formula {
+    /// Its text as written, withheld or not: for this crate's own reads, never a result.
+    pub(crate) fn written(&self) -> Option<&str> {
+        self.text.as_deref().or(self.withheld.as_ref().map(|w| w.0.as_str()))
+    }
 }
 
 /// One cell's value, typed.
@@ -227,6 +249,9 @@ struct Pass<'w> {
     hidden_columns: Vec<(u32, u32)>,
     hidden_rows: std::collections::HashSet<u32>,
     shared: HashMap<String, (String, bool)>,
+    /// The workbook's redaction: applied to every text (the shared strings come redacted), a
+    /// number format's code and a formula's text.
+    redaction: Option<Arc<Redaction>>,
     /// The row read last.
     row: u32,
     /// The used range so far: top, left, bottom, right.
@@ -264,6 +289,7 @@ pub fn read_cells(
         hidden_columns: Vec::new(),
         hidden_rows: std::collections::HashSet::new(),
         shared: HashMap::new(),
+        redaction: workbook.redaction().cloned(),
         row: 0,
         bounds: None,
     };
@@ -380,10 +406,13 @@ impl Pass<'_> {
     /// The format of a cell whose `s` is `style`, and its code, made once per style.
     fn format(&mut self, style: Option<&str>) -> &(NumberFormat, Option<Arc<str>>) {
         let style = style.and_then(py_int).unwrap_or(0);
-        let styles = &self.styles;
+        let (styles, redaction) = (&self.styles, &self.redaction);
         self.formats.entry(style).or_insert_with(|| {
             let found = styles.format(style);
-            let code = found.code.as_deref().map(Arc::from);
+            let code = found.code.as_deref().map(|code| match redaction {
+                Some(redaction) => Arc::from(redaction.text(code)),
+                None => Arc::from(code),
+            });
             (found, code)
         })
     }
@@ -499,6 +528,13 @@ impl Pass<'_> {
     }
 
     fn text(&self, cell: &mut TypedCell, text: String) {
+        let text = match &self.redaction {
+            Some(redaction) => match redaction.text(&text) {
+                std::borrow::Cow::Owned(changed) => changed,
+                std::borrow::Cow::Borrowed(_) => text,
+            },
+            None => text,
+        };
         if text.chars().count() >= TEXT_LIMIT {
             cell.at_limit = true;
         }
@@ -562,6 +598,7 @@ impl Pass<'_> {
             array: None,
             volatile: false,
             cache: self.cache,
+            withheld: None,
         };
         if kind == Some("shared") {
             let group = attribute(f, "si");
@@ -581,7 +618,7 @@ impl Pass<'_> {
                 }
                 _ => {}
             }
-            cell.formula = Some(formula);
+            cell.formula = Some(self.withheld(formula));
             return;
         }
         if kind == Some("array") {
@@ -599,7 +636,17 @@ impl Pass<'_> {
             formula.volatile = is_volatile(written);
             formula.text = Some(decode_xstring(written));
         }
-        cell.formula = Some(formula);
+        cell.formula = Some(self.withheld(formula));
+    }
+
+    /// `formula` with its text withheld when it holds a term the workbook redacts.
+    fn withheld(&self, mut formula: Formula) -> Formula {
+        if let (Some(redaction), Some(text)) = (&self.redaction, &formula.text) {
+            if redaction.holds(text) {
+                formula.withheld = formula.text.take().map(Withheld);
+            }
+        }
+        formula
     }
 }
 

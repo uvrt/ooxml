@@ -18,6 +18,9 @@ refuses as unmeasured: compared where 0.1 gives text.
     ooxml-oracle xlsx-sources ref.jsonl > rust.jsonl              # the same reads in Rust
     python xlsx_sources_diff.py compare ref.jsonl rust.jsonl      # any Python
 
+With ``XLSX_SOURCES_REDACT`` set to declarations (``[{"redact": [...], "with": ...}]``), both
+sides read every workbook with those terms redacted (e2a-2).
+
 The Rust side reads saved values Excel would not keep too (``stale`` counts them, where the
 reader serves none: ``SourceRows::trusted``); 0.1 read them as they are, so the rows compare.
 """
@@ -26,6 +29,7 @@ from __future__ import annotations
 
 import json
 import math
+import os
 import sys
 from pathlib import Path
 
@@ -143,7 +147,7 @@ def _declared(path: Path, data: bytes, workbook) -> None:
     from xlsx_declare_diff import declarations_for
 
     for declarations in declarations_for(workbook) + _cleaning(workbook):
-        declaring = Workbook.open(data)
+        declaring = _opened(data)
         try:
             regions = declaring.declare_tables(declarations)
         except Exception:  # noqa: BLE001 -- refusals are the declare differential's
@@ -155,14 +159,24 @@ def _declared(path: Path, data: bytes, workbook) -> None:
                 print(json.dumps(line, ensure_ascii=False))
 
 
-def reference(paths: list[Path]) -> int:
+def _opened(data: bytes):
+    """The workbook of ``data``, every text redacted by the declarations in
+    ``XLSX_SOURCES_REDACT`` when set (the differential with redaction on)."""
     from xlsx_agent import Workbook
 
+    workbook = Workbook.open(data)
+    given = os.environ.get("XLSX_SOURCES_REDACT")
+    if given:
+        workbook.redact(json.loads(given))
+    return workbook
+
+
+def reference(paths: list[Path]) -> int:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     for path in paths:
         try:
             data = path.read_bytes()
-            workbook = Workbook.open(data)
+            workbook = _opened(data)
         except Exception as error:  # noqa: BLE001 -- a refused workbook has no sources
             print(json.dumps({"file": str(path), "refused": type(error).__name__}))
             continue

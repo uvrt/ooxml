@@ -68,7 +68,7 @@ fn faces_for<'f>(ch: char, run: Faces<'f>) -> Faces<'f> {
     if is_cjk(ch) && run.east_asian.is_some() {
         Faces {
             latin: run.east_asian,
-            east_asian: run.east_asian,
+            ..run
         }
     } else {
         run

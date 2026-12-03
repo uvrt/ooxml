@@ -18,7 +18,7 @@ const MAX_CHOICES: usize = 16;
 ///
 /// # Errors
 /// `bad_pattern`, saying why.
-pub(super) fn compile(text: &str, key: &'static str) -> Result<Regex, RuleError> {
+pub(crate) fn compile(text: &str, key: &'static str) -> Result<Regex, RuleError> {
     let refused = |message: String| RuleError {
         code: "bad_pattern",
         key,

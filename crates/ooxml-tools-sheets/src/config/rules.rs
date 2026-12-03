@@ -4,14 +4,14 @@
 //!
 //! A `clean`'s patterns are compiled as they are checked (`ooxml_sheets::clean::Rules`,
 //! the `regex` crate: decisions regex-without-lookaround-2026-12-02 and
-//! regex-linear-2026-12-02). Not yet: a redact pattern compiled (e2a-2); until then a
-//! workbook whose declarations redact terms is refused at open, so no redact pattern is read.
+//! regex-linear-2026-12-02), and so are a redaction's (`ooxml_sheets::redact`, which also
+//! refuses a pattern that matches empty text).
 //!
 //! Must not: apply a rule to a text.
 
-use super::{chars, strip, words, Clean, CleanOn};
-use fancy_regex::RegexBuilder;
+use super::{chars, strip, Clean, CleanOn};
 use ooxml_sheets::clean::Rules;
+use ooxml_sheets::redact::{self, DEFAULT_WITH, REGEX};
 use serde_json::{Map, Value};
 
 /// The keys a `clean` takes.
@@ -27,10 +27,6 @@ const MAX_SEPARATOR: usize = 10;
 /// The most labels, and the longest.
 const MAX_LABELS: usize = 16;
 const MAX_LABEL: usize = 100;
-/// What a match becomes when `with` is not given.
-const DEFAULT_WITH: &str = "[redacted]";
-/// The prefix of a term that is a regular expression.
-const REGEX: &str = "re:";
 /// The most terms, the longest literal term, the longest `with`.
 const MAX_TERMS: usize = 200;
 const MAX_TERM: usize = 200;
@@ -222,28 +218,13 @@ pub(crate) fn parse_redact(item: &Map<String, Value>, path: &str) -> Result<Reda
         } else {
             format!("redact[{n}]")
         };
-        let Some(text) = term.as_str().filter(|t| !strip(t).is_empty()) else {
-            return refuse(
-                "bad_declaration",
-                &key,
-                "a term is text, or re: and a regular expression",
-            );
-        };
-        if let Some(rest) = text.strip_prefix(REGEX) {
-            pattern(&Value::from(rest), &key)?;
-        } else {
-            if chars(text) > MAX_TERM {
-                return refuse(
-                    "bad_declaration",
-                    &key,
-                    format!("a term is at most {MAX_TERM} characters"),
-                );
-            }
+        let text = redact_term(term, &key)?;
+        if !text.starts_with(REGEX) {
             literals.push(text);
         }
         out.push(text.to_owned());
     }
-    if literals.iter().any(|t| literal_hit(t, &with, whole_words)) {
+    if literals.iter().any(|t| redact::literal_hit(t, &with, whole_words)) {
         return refuse(
             "bad_declaration",
             "with",
@@ -258,23 +239,27 @@ pub(crate) fn parse_redact(item: &Map<String, Value>, path: &str) -> Result<Reda
     })
 }
 
-/// Whether the literal `term` is found in `text` as a redaction finds it: its words with any
-/// white space between, case aside, as whole words where `whole`.
-fn literal_hit(term: &str, text: &str, whole: bool) -> bool {
-    let body = words(term)
-        .iter()
-        .map(|w| fancy_regex::escape(w).into_owned())
-        .collect::<Vec<_>>()
-        .join(r"\s+");
-    let body = if whole {
-        format!(r"(?<!\w)(?:{body})(?!\w)")
-    } else {
-        body
+/// One term of a redaction, `key` its place: text, a literal of at most 200 characters or
+/// `re:` and a pattern that compiles and never matches empty text.
+fn redact_term<'v>(term: &'v Value, key: &str) -> Result<&'v str, RuleRefusal> {
+    let Some(text) = term.as_str().filter(|t| !strip(t).is_empty()) else {
+        return refuse(
+            "bad_declaration",
+            key,
+            "a term is text, or re: and a regular expression",
+        );
     };
-    RegexBuilder::new(&body)
-        .case_insensitive(true)
-        .build()
-        .ok()
-        .and_then(|re| re.is_match(text).ok())
-        .unwrap_or(false)
+    if let Some(rest) = text.strip_prefix(REGEX) {
+        pattern(&Value::from(rest), key)?;
+        if let Err(refused) = redact::compile_pattern(rest) {
+            return refuse(refused.code, key, refused.message);
+        }
+    } else if chars(text) > MAX_TERM {
+        return refuse(
+            "bad_declaration",
+            key,
+            format!("a term is at most {MAX_TERM} characters"),
+        );
+    }
+    Ok(text)
 }

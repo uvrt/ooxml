@@ -350,7 +350,25 @@ pub fn office_face(name: &str) -> Option<&'static OfficeFace> {
 pub fn office_own_face(family: &str) -> Option<&'static OfficeFace> {
     static BY_KEY: OnceLock<HashMap<String, &'static str>> = OnceLock::new();
     let by_key = BY_KEY.get_or_init(|| face_names().map(|name| (family_key(name), name)).collect());
-    peeled(family, |key| by_key.get(key).and_then(|name| office_face(name)))
+    let own = |family: &str| peeled(family, |key| by_key.get(key).and_then(|name| office_face(name)));
+    own(family).or_else(|| own(english_family(family)?))
+}
+
+/// The family a face PowerPoint has names itself in English, for its name in another language
+/// (`data/face-names.tsv`: `微软雅黑` -> Microsoft YaHei; PowerPoint draws such a run in that
+/// face, `powerpoint/observations/localised-names.json`); `None` for any other name.
+#[must_use]
+pub fn english_family(name: &str) -> Option<&'static str> {
+    static BY_KEY: OnceLock<HashMap<String, &'static str>> = OnceLock::new();
+    let by_key = BY_KEY.get_or_init(|| {
+        include_str!("../data/face-names.tsv")
+            .lines()
+            .filter(|line| !line.starts_with('#'))
+            .filter_map(|line| line.split_once('\t'))
+            .map(|(other, family)| (family_key(other), family))
+            .collect()
+    });
+    by_key.get(&family_key(name)).copied()
 }
 
 /// The table a family is measured with (its substitution row's), or `None` when nothing
@@ -397,6 +415,21 @@ pub fn table_advance(family: &str, bold: bool, italic: bool, ch: char) -> Option
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// `powerpoint/observations/localised-names.json`: PowerPoint draws a run naming `微软雅黑`
+    /// in Microsoft YaHei, `等线` in DengXian, `맑은 고딕` in Malgun Gothic.
+    #[test]
+    fn a_face_named_in_another_language_is_measured_as_the_face_it_names() {
+        assert_eq!(english_family("微软雅黑"), Some("Microsoft YaHei"));
+        assert_eq!(english_family("맑은 고딕"), Some("Malgun Gothic"));
+        assert_eq!(english_family("Calibri"), None);
+        assert_eq!(
+            office_own_face("微软雅黑").map(|f| f.name.as_str()),
+            Some("Microsoft YaHei")
+        );
+        assert_eq!(office_own_face("等线").map(|f| f.name.as_str()), Some("DengXian"));
+        assert_eq!(crate::covers("微软雅黑", '漢'), Some(true));
+    }
 
     #[test]
     fn tables_are_read() {

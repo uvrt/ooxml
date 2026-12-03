@@ -2,7 +2,8 @@
 //! `InstalledFonts.face`: installed faces by name ([`Catalogue`]), then the document's
 //! embedded ones, then the chain of substitutes named for it, then a recorded symbol face,
 //! then (as an approximation, reported) a default or generic substitute -- and the advance
-//! of a character the face lacks, from the faces Word falls back to (`_glyph_fallback`).
+//! of a character the face lacks, from the face Word falls back to for its script
+//! ([`crate::fallback::WORD`], measured), else docx2svg's order (`_glyph_fallback`).
 //! Every answer carries its [`Grade`], so the caller reports substitutions (design rule 8)
 //! without this object recording anything.
 //!
@@ -10,6 +11,7 @@
 
 use crate::catalogue::{lookup, Catalogue, FaceLoc, Folder, EPOCH_KEY};
 use crate::embedded::{embed_style, embedded_face, EmbeddedPart};
+use crate::fallback::{Slot, WORD as WORD_FALLBACK};
 use crate::lookup::{FaceSource, WORD_LOOKUP};
 use crate::recorded::{recorded_face, RecordedFace};
 use crate::sfnt::{Decorations, Face, FaceMetrics};
@@ -416,7 +418,11 @@ impl WordFonts {
         italic: bool,
         ch: char,
     ) -> Option<GlyphAdvance> {
-        let mut names: Vec<String> = vec!["Times New Roman".to_owned()];
+        // Word's measured fallback (`fallback::WORD`); a script it has no row for, or an
+        // undecided one, keeps docx2svg's unmeasured order
+        let measured = WORD_FALLBACK.face(ch, Slot::Empty).map(str::to_owned);
+        let mut names: Vec<String> = measured.into_iter().collect();
+        names.push("Times New Roman".to_owned());
         names.extend(
             default_substitutes(family, &self.font_table)
                 .into_iter()

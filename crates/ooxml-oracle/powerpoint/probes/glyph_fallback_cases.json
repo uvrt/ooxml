@@ -1,0 +1,28 @@
+{
+ "_about": "The characters of the glyph-fallback probes (PowerPoint: probes/glyph_fallback_probe.py; Word: word/probes/glyph_fallback_probe.py), shared so the two observations line up case for case. Per script three characters (a face is pinned where all three advances match), the languages a run is tagged with, and the Latin face the run names (one without the script).",
+ "scripts": {
+  "han": {"chars": "漢字永", "langs": ["en-US", "ja-JP", "zh-CN", "zh-TW", "ko-KR"], "latin": "Calibri", "slot": "ea"},
+  "kana": {"chars": "あカの", "langs": ["en-US", "ja-JP"], "latin": "Calibri", "slot": "ea"},
+  "hangul": {"chars": "한글가", "langs": ["en-US", "ko-KR"], "latin": "Calibri", "slot": "ea"},
+  "arabic": {"chars": "عبش", "langs": ["en-US", "ar-SA"], "latin": "Calibri", "slot": "cs"},
+  "hebrew": {"chars": "אשם", "langs": ["en-US", "he-IL"], "latin": "Calibri", "slot": "cs"},
+  "arabic-bauhaus": {"chars": "عبش", "langs": ["en-US", "ar-SA"], "latin": "Bauhaus 93", "slot": "cs"},
+  "hebrew-bauhaus": {"chars": "אשם", "langs": ["en-US", "he-IL"], "latin": "Bauhaus 93", "slot": "cs"},
+  "thai": {"chars": "กมส", "langs": ["en-US", "th-TH"], "latin": "Calibri", "slot": "cs"},
+  "devanagari": {"chars": "कमह", "langs": ["en-US", "hi-IN"], "latin": "Calibri", "slot": "cs"},
+  "greek": {"chars": "αβΩ", "langs": ["en-US"], "latin": "Bauhaus 93", "slot": "latin"},
+  "cyrillic": {"chars": "жщЯ", "langs": ["en-US"], "latin": "Bauhaus 93", "slot": "latin"},
+  "symbols": {"chars": "→★✓", "langs": ["en-US"], "latin": "Calibri", "slot": "latin"},
+  "emoji": {"chars": "😀🎉👍", "langs": ["en-US"], "latin": "Calibri", "slot": "latin"}
+ },
+ "repeat": 20,
+ "size_pt": 20,
+ "runs": {
+  "plain": "the run names only its Latin face (East Asian and complex script read as the theme's +mn-ea and +mn-cs)",
+  "stated": "the run also names its Latin face as its East Asian and complex-script face, which lacks the character too"
+ },
+ "themes": {
+  "scripts": "sample.pptx's theme: empty a:ea and a:cs, with its per-script faces (Jpan, Hang, Hans, Hant, Arab, Hebr, Thai, Deva, ...)",
+  "bare": "the same theme with its per-script faces removed"
+ }
+}
