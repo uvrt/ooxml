@@ -9,7 +9,7 @@
 //! rules).
 
 use super::{key_text, Region, SourceError, Span};
-use crate::cells::{read_area, read_cells, CellData, ReadSettings, TypedCell, ValueType};
+use crate::cells::{read_area, read_cells, CellData, ReadSettings, SharedGroups, TypedCell, ValueType};
 use crate::clean::{Cleaned, Rules};
 use crate::config::CleanOn;
 use crate::{Area, Workbook};
@@ -35,6 +35,8 @@ pub(super) struct Grid {
     rows: Vec<Vec<Option<TypedCell>>>,
     /// By position (from 1) and column offset (from 0).
     cleaned: HashMap<(usize, usize), CleanedCell>,
+    /// The shared formula groups the pass over its rows passed.
+    groups: SharedGroups,
 }
 
 impl Grid {
@@ -43,6 +45,7 @@ impl Grid {
         Grid {
             rows: Vec::new(),
             cleaned: HashMap::new(),
+            groups: SharedGroups::new(),
         }
     }
 
@@ -54,19 +57,29 @@ impl Grid {
         let width = usize::try_from(data.last.column - data.first.column + 1).unwrap_or(0);
         let height = region.rows();
         let mut rows: Vec<Vec<Option<TypedCell>>> = (0..height).map(|_| vec![None; width]).collect();
-        match &region.span {
+        let groups = match &region.span {
             None => read_rectangle(workbook, &region.sheet, data, settings, &mut rows)?,
-            Some(span) => read_span(workbook, span, data, settings, &mut rows)?,
-        }
+            Some(span) => {
+                read_span(workbook, span, data, settings, &mut rows)?;
+                SharedGroups::new()
+            }
+        };
         fill(&mut rows, &region.fills, data);
         let mut grid = Grid {
             rows,
             cleaned: HashMap::new(),
+            groups,
         };
         if let Some(span) = &region.span {
             grid.clean(span, workbook, settings)?;
         }
         Ok(grid)
+    }
+
+    /// The shared formula groups the pass over its rows passed (none for a table over
+    /// several sheets).
+    pub(super) fn groups(&self) -> &SharedGroups {
+        &self.groups
     }
 
     /// The cell at `position` (from 1) and `offset` (from 0).
@@ -163,17 +176,16 @@ fn read_rectangle(
     data: Area,
     settings: &ReadSettings,
     rows: &mut [Vec<Option<TypedCell>>],
-) -> Result<(), SourceError> {
+) -> Result<SharedGroups, SourceError> {
     let Some(entry) = workbook.sheets().iter().find(|s| s.name == sheet) else {
-        return Ok(());
+        return Ok(SharedGroups::new());
     };
-    for (slots, read) in rows
-        .iter_mut()
-        .zip(read_area(workbook, entry, data, settings)?.hidden_filled())
-    {
+    let mut read = read_area(workbook, entry, data, settings)?;
+    let groups = std::mem::take(&mut read.groups);
+    for (slots, read) in rows.iter_mut().zip(read.hidden_filled()) {
         *slots = read;
     }
-    Ok(())
+    Ok(groups)
 }
 
 /// The cells of a span's own data rows `data`, sheet by sheet: each own column its sheet

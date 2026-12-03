@@ -7,17 +7,22 @@
 //! Must not: page or shape a result.
 
 use super::page::ReadValue;
+use super::withheld::judged;
 use super::{describe, read_error};
 use crate::args::XlsxRead;
 use crate::call::{refusal, BookCall};
 use ooxml_base::pyfmt::repr_str;
 use ooxml_sheets::address::{format_range, Address, Column, RangeAddress, Row, Selection, Span, TableAddress};
 use ooxml_sheets::book::SheetEntry;
-use ooxml_sheets::cells::read_area;
+use ooxml_sheets::cells::{read_area, SharedGroups};
 use ooxml_sheets::source::{read_table, Region, SourceError, SourceErrorKind, TableCells};
 use ooxml_sheets::{Area, Cell};
 use ooxml_tools::{Refusal, ToolError, TryCall, WayOut};
 use serde_json::{Map, Value};
+use std::borrow::Cow;
+
+/// A page's cells as read, and the shared formula groups the pass over them passed.
+type Window<'g> = (Vec<Vec<ReadValue>>, Cow<'g, SharedGroups>);
 
 /// Where the cells are read from.
 enum Source<'c> {
@@ -49,12 +54,21 @@ pub(super) struct Found<'c> {
     pub(super) pick: Option<Vec<usize>>,
     /// What the read says of how it took its arguments (`key` read as something else).
     pub(super) notes: Vec<String>,
+    /// Whether formulas given are judged for reaching a cell hidden from the model.
+    judging: bool,
     source: Source<'c>,
 }
 
 impl<'c> Found<'c> {
     /// What `address` names in the workbook of `call`, as `args` read it.
     pub(super) fn of(call: &BookCall<'c>, address: &Address, args: &XlsxRead) -> Result<Found<'c>, ToolError> {
+        let mut found = Found::named(call, address, args)?;
+        found.judging = args.formulas == Some(true) && call.regions.withholds();
+        Ok(found)
+    }
+
+    /// What `address` names, as cells.
+    fn named(call: &BookCall<'c>, address: &Address, args: &XlsxRead) -> Result<Found<'c>, ToolError> {
         match address {
             Address::Ref(reference) => Err(ToolError::refusal(
                 Refusal::NotFound,
@@ -116,6 +130,7 @@ impl<'c> Found<'c> {
             rows: None,
             pick: None,
             notes: Vec::new(),
+            judging: false,
             source: Source::Sheet(sheet, sheet.written()),
         })
     }
@@ -192,6 +207,7 @@ impl<'c> Found<'c> {
             rows,
             pick,
             notes,
+            judging: false,
             source: Source::Table(Box::new(cells)),
         })
     }
@@ -271,20 +287,27 @@ impl<'c> Found<'c> {
         formats: bool,
     ) -> Result<Vec<Vec<ReadValue>>, ToolError> {
         let window: Vec<(String, Area)> = self.places(&[window]).into_iter().map(|(_, w, a)| (w, a)).collect();
-        Ok(self
-            .read_window(call, page, formats)?
+        let (rows, groups) = self.read_window(call, page, formats)?;
+        let mut rows: Vec<Vec<ReadValue>> = rows
             .into_iter()
             .map(|row| row.into_iter().map(|value| value.confined(&window)).collect())
-            .collect())
+            .collect();
+        if self.judging {
+            judged(call, &mut rows, groups.as_ref());
+        }
+        Ok(rows)
     }
 
     /// The cells of `page` as the workbook holds them.
-    fn read_window(&self, call: &BookCall<'_>, page: Area, formats: bool) -> Result<Vec<Vec<ReadValue>>, ToolError> {
+    /// The cells of `page` as the workbook holds them, and the shared formula groups the pass
+    /// over them passed.
+    fn read_window(&self, call: &BookCall<'_>, page: Area, formats: bool) -> Result<Window<'_>, ToolError> {
         match &self.source {
             Source::Sheet(sheet, _) => {
-                let read = read_area(call.book, sheet, page, call.settings)
+                let mut read = read_area(call.book, sheet, page, call.settings)
                     .map_err(|e| read_error(call, SourceError::from(e)))?;
-                Ok(read
+                let groups = std::mem::take(&mut read.groups);
+                let rows = read
                     .filled()
                     .into_iter()
                     .map(|row| {
@@ -295,13 +318,17 @@ impl<'c> Found<'c> {
                             })
                             .collect()
                     })
-                    .collect())
+                    .collect();
+                Ok((rows, Cow::Owned(groups)))
             }
             Source::Table(cells) => {
+                let groups = cells
+                    .groups()
+                    .map_or_else(|| Cow::Owned(SharedGroups::new()), Cow::Borrowed);
                 let Some(data) = cells.region.data() else {
-                    return Ok(Vec::new());
+                    return Ok((Vec::new(), groups));
                 };
-                Ok((page.first.row..=page.last.row)
+                let rows = (page.first.row..=page.last.row)
                     .map(|row| {
                         let position = as_usize(row - data.first.row) + 1;
                         (page.first.column..=page.last.column)
@@ -310,7 +337,8 @@ impl<'c> Found<'c> {
                             })
                             .collect()
                     })
-                    .collect())
+                    .collect();
+                Ok((rows, groups))
             }
         }
     }

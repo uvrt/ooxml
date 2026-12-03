@@ -33,6 +33,8 @@ mod external;
 mod grid;
 mod keys;
 mod merge;
+mod reach;
+mod reaching;
 mod region;
 mod regions;
 mod span;
@@ -220,6 +222,8 @@ pub struct SourceCache {
     sheets: Mutex<HashMap<String, Arc<SheetFacts>>>,
     /// Each region detected, or why not, by its sheet's part and header cell.
     detected: Mutex<HashMap<(String, Cell), Detected>>,
+    /// Whether each formula judged reaches a cell hidden from the model.
+    reach: Mutex<HashMap<reaching::Judged, bool>>,
 }
 
 /// A region's cells by its sheet, data rows and filled merged areas.
