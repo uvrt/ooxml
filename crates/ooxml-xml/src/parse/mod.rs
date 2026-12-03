@@ -5,8 +5,11 @@
 //! well-formedness and namespace errors (an undeclared prefix, a duplicate attribute, `--`
 //! in a comment, `]]>` in text, a character XML does not allow).
 //!
-//! The document level lives here; elements and their content in `content`, text and
-//! references in `text`, sharing in `intern`, character classes in `chars`.
+//! One reading core, [`Core`], holds every reading rule: the document level here, tags,
+//! namespace scopes and resolution in `content`, text and references in `text`, character
+//! classes in `chars`. Two readers drive it: [`Parser`] builds the tree, sharing what it
+//! builds through `intern` (and is what [`pull`] hands out as events), and [`scan`] hands out
+//! borrowed tokens and builds nothing. Both meet the same errors at the same offsets.
 //!
 //! Must not: expand an entity, fetch anything, or accept input beyond [`XmlLimits`].
 
@@ -14,12 +17,13 @@ mod chars;
 mod content;
 mod intern;
 mod pull;
+mod scan;
 mod text;
 
 pub use pull::{pull, Event, Pull};
+pub use scan::{scan, BorrowedName, Scan, Tag, Token};
 
 use crate::encoding;
-use crate::name::Atom;
 use crate::node::{Doctype, ExternalId, Node, Pi, Tree};
 use crate::XmlError;
 use chars::is_space;
@@ -32,7 +36,7 @@ use std::sync::Arc;
 /// declaration says) within `limits`.
 pub fn parse(input: &[u8], limits: &XmlLimits) -> Result<Tree, XmlError> {
     let text = decoded(input)?;
-    Parser::new(&text, limits).document()
+    Parser::new(Core::new(&text, limits)).document()
 }
 
 /// A part's text: decoded as its byte-order mark or declaration says, every character one
@@ -48,68 +52,156 @@ fn decoded(input: &[u8]) -> Result<Cow<'_, str>, XmlError> {
     Ok(text)
 }
 
-/// A namespace binding in scope.
-struct Binding {
-    prefix: Option<Atom>,
-    uri: Atom,
+/// A namespace binding in scope: the prefix as written (`None` for the default namespace)
+/// and the URI, decoded.
+pub(super) struct Binding<'a> {
+    prefix: Option<&'a str>,
+    uri: Cow<'a, str>,
 }
 
-pub(crate) struct Parser<'a> {
+/// A namespace declaration as read: its prefix (`None` for `xmlns`) and its URI, decoded.
+pub(super) type Decl<'a> = (Option<&'a str>, Cow<'a, str>);
+
+/// An attribute as read: its name as written, its offset and its value, decoded.
+pub(super) type RawAttribute<'a> = (&'a str, usize, Cow<'a, str>);
+
+/// A comment or processing instruction, as read.
+pub(super) enum Misc<'a> {
+    Comment(Cow<'a, str>),
+    Pi(&'a str, Cow<'a, str>),
+}
+
+/// The reading core: the position in a part's text, its limits and node count, the namespace
+/// scope, and every reading rule. It builds nothing; the reader driving it ([`Parser`] or
+/// [`Scan`]) decides what is made of what it reads.
+pub(super) struct Core<'a> {
     src: &'a str,
     s: &'a [u8],
     i: usize,
     limits: &'a XmlLimits,
-    interner: Interner,
     nodes: usize,
-    scope: Vec<Binding>,
+    scope: Vec<Binding<'a>>,
     scope_id: usize,
     scopes_made: usize,
     standalone: bool,
     /// Whether an undeclared entity may stay a reference (an external DTD, not standalone).
     keep_entities: bool,
+}
+
+/// The tree parser: the core, the sharing tables, and buffers reused from tag to tag.
+pub(crate) struct Parser<'a> {
+    core: Core<'a>,
+    interner: Interner,
+    tag_decls: Vec<Decl<'a>>,
+    tag_attributes: Vec<RawAttribute<'a>>,
     tag_namespaces: Vec<crate::node::NamespaceDecl>,
-    tag_attributes: Vec<(&'a str, usize, Atom)>,
     tag_resolved: Vec<crate::node::Attribute>,
 }
 
 impl<'a> Parser<'a> {
-    fn new(src: &'a str, limits: &'a XmlLimits) -> Self {
+    fn new(core: Core<'a>) -> Self {
         Parser {
+            core,
+            interner: Interner::default(),
+            tag_decls: Vec::new(),
+            tag_attributes: Vec::new(),
+            tag_namespaces: Vec::new(),
+            tag_resolved: Vec::new(),
+        }
+    }
+
+    fn document(mut self) -> Result<Tree, XmlError> {
+        let (doctype, prolog) = self.prolog()?;
+        let root = self.root_element()?;
+        let epilog = self.epilog()?;
+        Ok(Tree::new(doctype, prolog, root, epilog))
+    }
+
+    /// A comment or processing instruction as a node.
+    fn misc_node(interner: &mut Interner, misc: Misc<'_>) -> Node {
+        match misc {
+            Misc::Comment(body) => Node::Comment(interner.atom(&body)),
+            Misc::Pi(target, data) => {
+                let data = interner.atom(&data);
+                Node::Pi(Arc::new(Pi {
+                    target: interner.atom(target),
+                    data,
+                }))
+            }
+        }
+    }
+
+    /// The document type and the nodes before the root element, up to its `<`.
+    pub(super) fn prolog(&mut self) -> Result<(Option<Doctype>, Vec<Node>), XmlError> {
+        let mut prolog = Vec::new();
+        let interner = &mut self.interner;
+        let doctype = self
+            .core
+            .prolog(&mut |misc| prolog.push(Self::misc_node(interner, misc)))?;
+        Ok((doctype, prolog))
+    }
+
+    /// The nodes after the root element.
+    pub(super) fn epilog(&mut self) -> Result<Vec<Node>, XmlError> {
+        let mut epilog = Vec::new();
+        let interner = &mut self.interner;
+        self.core
+            .epilog(&mut |misc| epilog.push(Self::misc_node(interner, misc)))?;
+        Ok(epilog)
+    }
+
+    /// A comment in content, as a node.
+    pub(super) fn comment(&mut self) -> Result<Node, XmlError> {
+        let body = self.core.comment()?;
+        Ok(Self::misc_node(&mut self.interner, Misc::Comment(body)))
+    }
+
+    /// A processing instruction in content, as a node.
+    pub(super) fn pi(&mut self) -> Result<Node, XmlError> {
+        let (target, data) = self.core.pi()?;
+        Ok(Self::misc_node(&mut self.interner, Misc::Pi(target, data)))
+    }
+}
+
+impl<'a> Core<'a> {
+    pub(super) fn new(src: &'a str, limits: &'a XmlLimits) -> Self {
+        Core {
             src,
             s: src.as_bytes(),
             i: 0,
             limits,
-            interner: Interner::default(),
             nodes: 0,
             scope: Vec::new(),
             scope_id: 0,
             scopes_made: 0,
             standalone: false,
             keep_entities: false,
-            tag_namespaces: Vec::new(),
-            tag_attributes: Vec::new(),
-            tag_resolved: Vec::new(),
         }
     }
 
-    fn peek(&self) -> Option<u8> {
+    #[inline]
+    pub(super) fn peek(&self) -> Option<u8> {
         self.s.get(self.i).copied()
     }
 
-    fn peek_at(&self, ahead: usize) -> Option<u8> {
+    #[inline]
+    pub(super) fn peek_at(&self, ahead: usize) -> Option<u8> {
         self.s.get(self.i + ahead).copied()
     }
 
-    fn starts(&self, prefix: &[u8]) -> bool {
+    #[inline]
+    pub(super) fn starts(&self, prefix: &[u8]) -> bool {
         self.s.get(self.i..).is_some_and(|rest| rest.starts_with(prefix))
     }
 
     /// The text from `a` to `b` (both on character boundaries by construction).
-    fn slice(&self, a: usize, b: usize) -> &'a str {
+    #[inline]
+    pub(super) fn slice(&self, a: usize, b: usize) -> &'a str {
         self.src.get(a..b).unwrap_or_default()
     }
 
-    fn err(&self, message: &'static str) -> XmlError {
+    #[inline]
+    pub(super) fn err(&self, message: &'static str) -> XmlError {
         XmlError::Syntax {
             offset: self.i,
             message,
@@ -117,7 +209,8 @@ impl<'a> Parser<'a> {
     }
 
     /// Skip whitespace; whether there was any.
-    fn skip_space(&mut self) -> bool {
+    #[inline]
+    pub(super) fn skip_space(&mut self) -> bool {
         let start = self.i;
         while self.peek().is_some_and(is_space) {
             self.i += 1;
@@ -125,7 +218,8 @@ impl<'a> Parser<'a> {
         self.i > start
     }
 
-    fn expect(&mut self, b: u8, message: &'static str) -> Result<(), XmlError> {
+    #[inline]
+    pub(super) fn expect(&mut self, b: u8, message: &'static str) -> Result<(), XmlError> {
         if self.peek() == Some(b) {
             self.i += 1;
             Ok(())
@@ -135,7 +229,8 @@ impl<'a> Parser<'a> {
     }
 
     /// Advance past the next `delimiter`, returning what came before it.
-    fn until(&mut self, delimiter: &[u8], message: &'static str) -> Result<&'a str, XmlError> {
+    #[inline]
+    pub(super) fn until(&mut self, delimiter: &[u8], message: &'static str) -> Result<&'a str, XmlError> {
         let rest = self.s.get(self.i..).unwrap_or_default();
         let at = rest
             .windows(delimiter.len())
@@ -147,7 +242,8 @@ impl<'a> Parser<'a> {
     }
 
     /// A name at the current position.
-    fn name(&mut self, message: &'static str) -> Result<&'a str, XmlError> {
+    #[inline]
+    pub(super) fn name(&mut self, message: &'static str) -> Result<&'a str, XmlError> {
         let len = chars::name_len(self.slice(self.i, self.s.len()));
         if len == 0 {
             return Err(self.err(message));
@@ -163,7 +259,8 @@ impl<'a> Parser<'a> {
         Ok(name)
     }
 
-    fn count_node(&mut self) -> Result<(), XmlError> {
+    #[inline]
+    pub(super) fn count_node(&mut self) -> Result<(), XmlError> {
         self.nodes += 1;
         if self.nodes > self.limits.max_nodes {
             return Err(XmlError::Limit {
@@ -174,20 +271,12 @@ impl<'a> Parser<'a> {
         Ok(())
     }
 
-    fn document(mut self) -> Result<Tree, XmlError> {
-        let (doctype, prolog) = self.prolog()?;
-        let root = self.root_element()?;
-        let epilog = self.epilog()?;
-        Ok(Tree::new(doctype, prolog, root, epilog))
-    }
-
     /// The XML declaration, the document type and what comes before the root element, up to
-    /// its `<`.
-    fn prolog(&mut self) -> Result<(Option<Doctype>, Vec<Node>), XmlError> {
+    /// its `<`; each comment and processing instruction handed to `misc`.
+    pub(super) fn prolog(&mut self, misc: &mut dyn FnMut(Misc<'a>)) -> Result<Option<Doctype>, XmlError> {
         if self.starts(b"<?xml") && self.peek_at(5).is_some_and(is_space) {
             self.declaration()?;
         }
-        let mut prolog = Vec::new();
         let mut doctype = None;
         loop {
             self.skip_space();
@@ -196,39 +285,39 @@ impl<'a> Parser<'a> {
                     return Err(self.err("a second document type declaration"));
                 }
                 doctype = Some(self.doctype()?);
-            } else if !self.misc(&mut prolog)? {
+            } else if !self.misc(misc)? {
                 break;
             }
         }
         match self.peek() {
-            Some(b'<') => Ok((doctype, prolog)),
+            Some(b'<') => Ok(doctype),
             None => Err(self.err("the document is empty")),
             Some(_) => Err(self.err("content before the root element")),
         }
     }
 
-    /// What comes after the root element: comments and processing instructions only.
-    fn epilog(&mut self) -> Result<Vec<Node>, XmlError> {
-        let mut epilog = Vec::new();
+    /// What comes after the root element: comments and processing instructions only, each
+    /// handed to `misc`.
+    pub(super) fn epilog(&mut self, misc: &mut dyn FnMut(Misc<'a>)) -> Result<(), XmlError> {
         loop {
             self.skip_space();
             if self.peek().is_none() {
-                return Ok(epilog);
+                return Ok(());
             }
-            if !self.misc(&mut epilog)? {
+            if !self.misc(misc)? {
                 return Err(self.err("extra content at the end of the document"));
             }
         }
     }
 
     /// A comment or processing instruction outside the root; `false` when neither is next.
-    fn misc(&mut self, out: &mut Vec<Node>) -> Result<bool, XmlError> {
+    fn misc(&mut self, out: &mut dyn FnMut(Misc<'a>)) -> Result<bool, XmlError> {
         if self.starts(b"<!--") {
             let c = self.comment()?;
-            out.push(c);
+            out(Misc::Comment(c));
         } else if self.starts(b"<?") {
-            let p = self.pi()?;
-            out.push(p);
+            let (target, data) = self.pi()?;
+            out(Misc::Pi(target, data));
         } else {
             return Ok(false);
         }
@@ -322,8 +411,8 @@ impl<'a> Parser<'a> {
         }
     }
 
-    /// `<!-- ... -->`, with no `--` inside and no `-` last.
-    fn comment(&mut self) -> Result<Node, XmlError> {
+    /// `<!-- ... -->`, with no `--` inside and no `-` last: its text, a node counted.
+    pub(super) fn comment(&mut self) -> Result<Cow<'a, str>, XmlError> {
         self.i += 4;
         let start = self.i;
         let body = self.until(b"-->", "an unterminated comment")?;
@@ -334,11 +423,12 @@ impl<'a> Parser<'a> {
             });
         }
         self.count_node()?;
-        Ok(Node::Comment(self.interner.atom(&normalise_eol(body))))
+        Ok(normalise_eol(body))
     }
 
-    /// `<?target data?>`: the whitespace after the target dropped, the data as written.
-    fn pi(&mut self) -> Result<Node, XmlError> {
+    /// `<?target data?>`: the whitespace after the target dropped, the data as written; a
+    /// node counted.
+    pub(super) fn pi(&mut self) -> Result<(&'a str, Cow<'a, str>), XmlError> {
         self.i += 2;
         let target = self.name("a processing instruction's target was expected")?;
         if target.eq_ignore_ascii_case("xml") {
@@ -353,11 +443,7 @@ impl<'a> Parser<'a> {
             self.until(b"?>", "an unterminated processing instruction")?
         };
         self.count_node()?;
-        let data = self.interner.atom(&normalise_eol(data));
-        Ok(Node::Pi(Arc::new(Pi {
-            target: self.interner.atom(target),
-            data,
-        })))
+        Ok((target, normalise_eol(data)))
     }
 }
 

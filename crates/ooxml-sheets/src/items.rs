@@ -5,7 +5,7 @@
 //! Must not: know what a cell, a sheet or a workbook is.
 
 use crate::SML_NS;
-use ooxml_xml::{Element, Head, Node};
+use ooxml_xml::{Element, Head, Node, Tag};
 
 /// SpreadsheetML's strict main namespace, which xlsx-agent 0.1 reads as the transitional one.
 pub(crate) const SML_STRICT_NS: &str = "http://purl.oclc.org/ooxml/spreadsheetml/main";
@@ -23,6 +23,12 @@ pub(crate) fn local(element: &Element) -> &str {
 /// Whether a start tag's `head` is SpreadsheetML's `local`, transitional or strict.
 pub(crate) fn is_head(head: &Head, local: &str) -> bool {
     head.name.local() == local && matches!(head.name.namespace(), Some(SML_NS | SML_STRICT_NS))
+}
+
+/// Whether a scanned start tag is SpreadsheetML's `local`, transitional or strict.
+pub(crate) fn is_tag(tag: &Tag<'_>, local: &str) -> bool {
+    let name = tag.name();
+    name.local() == local && matches!(name.namespace(), Some(SML_NS | SML_STRICT_NS))
 }
 
 /// Whether `element` is SpreadsheetML's `local`.
