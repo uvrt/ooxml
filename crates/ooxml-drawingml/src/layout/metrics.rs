@@ -5,11 +5,12 @@
 //!
 //! Must not: break lines (it asks the text engine's DrawingML rule set how many there are).
 
-use super::{Autofit, FirstBaseline};
+use super::{Autofit, FirstBaseline, FirstLine, LayoutRules, TabAdvance};
+use crate::drawable::Bullet;
 use crate::drawable::{Paragraph, RunProperties, TextBody};
 use crate::text::Spacing;
 use crate::units::{emu_to_px, PX_PER_PT};
-use ooxml_text::{wrap, DrawRun, DrawSegment, DrawingMeasure, Faces};
+use ooxml_text::{wrap_lines, DrawRun, DrawSegment, DrawingMeasure, Faces, LineWidths, TabStops};
 
 /// A body's size where no run states one, points.
 pub const DEFAULT_FONT_SIZE_PT: f64 = 18.0;
@@ -212,11 +213,112 @@ pub fn first_baseline_px(
     size_pt * ascender * factor * PX_PER_PT
 }
 
-/// A paragraph wrapped to `width` px, its runs at `scale` (a run with no size at
-/// `scaled_default`): each line's segments.
+/// Whether a paragraph has a bullet: a character, an automatic number or a picture.
+pub fn has_bullet(paragraph: &Paragraph) -> bool {
+    match &paragraph.properties.bullet {
+        Some(Bullet::Char(c)) => !c.is_empty(),
+        Some(Bullet::AutoNumber { .. } | Bullet::Picture { .. }) => true,
+        Some(Bullet::None) | None => false,
+    }
+}
+
+/// Where a paragraph's lines start, px from the left of `text_width` (its first line's and
+/// the others'), and the widths they fill, by `rule`.
+pub fn line_starts(paragraph: &Paragraph, text_width: f64, rule: FirstLine) -> ((f64, f64), LineWidths) {
+    let props = &paragraph.properties;
+    let margin = emu_to_px(props.margin_left.unwrap_or(0.0));
+    let first = match rule {
+        FirstLine::Indented if !has_bullet(paragraph) => (margin + emu_to_px(props.indent.unwrap_or(0.0))).max(0.0),
+        FirstLine::Indented | FirstLine::Margin => margin,
+    };
+    (
+        (first, margin),
+        LineWidths {
+            first: text_width - first,
+            rest: text_width - margin,
+        },
+    )
+}
+
+/// How a body's paragraphs wrap: the application's rules and the body's default tab size
+/// (`defTabSz`), px.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Wrapping {
+    /// The rules.
+    pub rules: LayoutRules,
+    /// The default tab size, px.
+    pub default_tab: f64,
+}
+
+/// Where a paragraph's tabs advance to, as PowerPoint advances them
+/// (`powerpoint/observations/paragraph-indents.json`): its stated stops, then, on a first line
+/// that starts left of the margin, the margin (passing the default grid's stops before it),
+/// then the default grid from the text area's left. A stated stop that is not left-aligned
+/// leaves the tab as wide as its glyph in wrapping (unmeasured).
+#[derive(Debug, Clone, PartialEq)]
+pub struct ParagraphTabs {
+    /// The first line's start and the others', px from the text area's left.
+    starts: (f64, f64),
+    /// The stated stops, px from the text area's left, in order, and whether each is
+    /// left-aligned.
+    stops: Vec<(f64, bool)>,
+    /// The margin, where the first line starts left of it.
+    hang: Option<f64>,
+    /// The default grid, px.
+    grid: f64,
+}
+
+impl ParagraphTabs {
+    /// `paragraph`'s, its lines starting at `starts` ([`line_starts`]).
+    pub fn new(paragraph: &Paragraph, starts: (f64, f64), default_tab: f64) -> Self {
+        let mut stops: Vec<(f64, bool)> = paragraph
+            .properties
+            .tab_stops
+            .iter()
+            .map(|t| (emu_to_px(t.position), !matches!(t.align.as_str(), "ctr" | "r" | "dec")))
+            .collect();
+        stops.sort_by(|a, b| a.0.total_cmp(&b.0));
+        Self {
+            starts,
+            stops,
+            hang: (starts.0 < starts.1).then_some(starts.1),
+            grid: if default_tab > 0.0 { default_tab } else { 1.0 },
+        }
+    }
+
+    /// The margin a tab on the first line reaches before any default stop, where the first
+    /// line starts in the hang; px from the text area's left.
+    pub fn hang(&self) -> Option<f64> {
+        self.hang
+    }
+
+    /// The stop after `x` px from the text area's left, `None` for one not left-aligned.
+    fn after(&self, x: f64, first: bool) -> Option<f64> {
+        let stated = self.stops.iter().copied().find(|(p, _)| *p > x + 0.01);
+        let hang = self.hang.filter(|h| first && *h > x + 0.01);
+        match (stated, hang) {
+            (Some((p, _)), Some(h)) if h < p => Some(h),
+            (Some((p, left)), _) => left.then_some(p),
+            (None, Some(h)) => Some(h),
+            (None, None) => Some(((x / self.grid).trunc() + 1.0) * self.grid),
+        }
+    }
+}
+
+impl TabStops for ParagraphTabs {
+    fn next(&self, x: f64, first: bool) -> Option<f64> {
+        let start = if first { self.starts.0 } else { self.starts.1 };
+        self.after(start + x, first).map(|stop| stop - start)
+    }
+}
+
+/// A paragraph wrapped to `widths` px as `wrapping` wraps it, its lines starting at
+/// `starts` ([`line_starts`]), its runs at `scale` (a run with no size at `scaled_default`):
+/// each line's segments.
 pub fn wrap_paragraph(
     paragraph: &Paragraph,
-    width: f64,
+    (starts, widths): ((f64, f64), LineWidths),
+    wrapping: Wrapping,
     scaled_default: f64,
     scale: f64,
     m: &dyn DrawingMeasure,
@@ -234,16 +336,25 @@ pub fn wrap_paragraph(
             faces: faces(&r.properties),
         })
         .collect();
-    wrap(&runs, width, m)
+    let tabs =
+        (wrapping.rules.tabs == TabAdvance::Stops).then(|| ParagraphTabs::new(paragraph, starts, wrapping.default_tab));
+    wrap_lines(
+        &runs,
+        widths,
+        wrapping.rules.word_breaks,
+        tabs.as_ref().map(|t| t as &dyn TabStops),
+        m,
+    )
 }
 
-/// The height `paragraphs` take wrapped to `width`, px.
+/// The height `paragraphs` take wrapped to `width`, px, as `wrapping` wraps them.
 pub fn estimate_height(
     paragraphs: &[Paragraph],
     default: f64,
     wraps: bool,
     width: f64,
     spacing: (f64, f64),
+    wrapping: Wrapping,
     m: &dyn DrawingMeasure,
 ) -> f64 {
     let (reduction, scale) = spacing;
@@ -256,8 +367,8 @@ pub fn estimate_height(
         let natural = paragraph_natural_height(paragraph, default, scale, ratio, m);
         let line = line_height_px(paragraph, natural, reduction);
         let count = if wraps && has_text {
-            let w = width - emu_to_px(paragraph.properties.margin_left.unwrap_or(0.0));
-            wrap_paragraph(paragraph, w, scaled_default, scale, m).len()
+            let lines = line_starts(paragraph, width, wrapping.rules.first_line);
+            wrap_paragraph(paragraph, lines, wrapping, scaled_default, scale, m).len()
         } else {
             1
         };
@@ -328,6 +439,7 @@ pub fn shrink_to_fit(
     scale: f64,
     reduction: f64,
     room: (f64, f64),
+    wrapping: Wrapping,
     m: &dyn DrawingMeasure,
 ) -> f64 {
     let (width, height) = room;
@@ -337,7 +449,7 @@ pub fn shrink_to_fit(
     let min_scale = scale * 0.1;
     let mut current = scale;
     for _ in 0..5 {
-        let needed = estimate_height(paragraphs, default, true, width, (reduction, current), m);
+        let needed = estimate_height(paragraphs, default, true, width, (reduction, current), wrapping, m);
         if needed <= height {
             break;
         }

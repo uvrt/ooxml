@@ -381,7 +381,7 @@ pub fn render_table(table: &Table, painter: &mut Painter<'_>) -> Element {
     let filter = render_effects(table.effects.as_ref(), painter, None);
     let mut g = placed(&table.transform, filter);
     let columns = offsets(table.columns.iter().copied());
-    let heights = row_heights(table, painter.measurer, painter.group_scale);
+    let heights = row_heights(table, painter.rules.layout(), painter.measurer, painter.group_scale);
     let rows = offsets(heights.iter().copied());
     let last = |v: &[f64]| v.last().copied().unwrap_or(0.0);
     if let Some(background) = &table.background {

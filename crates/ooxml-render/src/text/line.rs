@@ -344,10 +344,17 @@ pub fn text_width(text: &str, p: &RunProperties, default: f64, scale: f64, paint
         .width(text, size_or(p, default) * scale, p.bold, faces(p))
 }
 
-fn next_tab(x: f64, origin: f64, stops: &[TabStop], default_size: f64) -> (f64, &'static str) {
-    for stop in stops {
+/// The stop a tab at `x` advances to and how the text after it stands: the line's next stated
+/// stop, or its hang's stop where that comes first, else the default grid's.
+fn next_tab(x: f64, line: &LineContext<'_>, hang: Option<f64>) -> (f64, &'static str) {
+    let (origin, default_size) = (line.origin, line.default_tab);
+    let hang = hang.filter(|h| *h > x + 0.01);
+    for stop in line.stops {
         let position = origin + emu_to_px(stop.position);
         if position > x + 0.01 {
+            if let Some(h) = hang.filter(|h| *h < position) {
+                return (h, "start");
+            }
             let anchor = match stop.align.as_str() {
                 "ctr" => "middle",
                 "r" | "dec" => "end",
@@ -355,6 +362,9 @@ fn next_tab(x: f64, origin: f64, stops: &[TabStop], default_size: f64) -> (f64, 
             };
             return (position, anchor);
         }
+    }
+    if let Some(h) = hang {
+        return (h, "start");
     }
     let grid = emu_to_px(default_size);
     let step = if grid == 0.0 { 1.0 } else { grid };
@@ -413,6 +423,8 @@ pub struct LineContext<'a> {
     pub stops: &'a [TabStop],
     /// `a:bodyPr@defTabSz`, EMU.
     pub default_tab: f64,
+    /// The stop a tab reaches before the default grid's ([`ooxml_drawingml::layout::LaidLine::tab_hang`]).
+    pub tab_hang: Option<f64>,
     /// The body's default size, points.
     pub default_size: f64,
     /// The font scale.
@@ -542,7 +554,7 @@ fn chunked(
     for entry in planned {
         let Some((segment, spans)) = entry else {
             cursor = chunk_end(chunk_start, chunk_width, chunk_anchor);
-            let (stop, anchor) = next_tab(cursor, line.origin, line.stops, line.default_tab);
+            let (stop, anchor) = next_tab(cursor, line, line.tab_hang);
             chunk_anchor = anchor;
             pending = Some((stop, anchor));
             cursor = stop;

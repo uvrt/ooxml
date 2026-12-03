@@ -37,7 +37,9 @@ pub mod table;
 pub mod units;
 
 pub use breaks::{break_from, break_line, break_pieces, Line, WordLines};
-pub use drawing::{wrap, DrawRun, DrawSegment, DrawingMeasure, Faces};
+pub use drawing::{
+    wrap, wrap_lines, DrawRun, DrawSegment, DrawingMeasure, Faces, LineWidths, TabStops, WordBreaks, DASHES,
+};
 pub use error::TextError;
 pub use fill::{fill_line, LineRules, Placement};
 pub use geometry::{next_tab, Geometry, TabAlign, WordRules};
