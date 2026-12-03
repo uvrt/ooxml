@@ -12,18 +12,25 @@
 //! An Excel table or defined name whose name holds a term the workbook redacts is no table or
 //! name: a stand-in for a name would be a guess (its cells still read by address).
 //!
-//! A defined name, a sheet-scoped name and a detected region are refused as not supported
-//! (`workbook-regions-wait-for-e2-2026-12-02`): E2 reads them.
+//! A defined name over a range is a region of its own (no header row, its columns named by
+//! letter), and so is the region detected at a header cell ([`super::detect`]): both read
+//! through [`Regions::find`], the region detected once per version.
 //!
-//! Must not: read a cell.
+//! Must not: read a cell but through the version's [`SourceCache`].
 
-use super::error::{SourceError, SourceErrorKind};
-use super::region::Region;
-use crate::address::{is_address_name, nearest, SheetRef, TableAddress, TableBase};
-use crate::book::DefinedName;
+use super::detect::{lettered, Block, Detecting};
+use super::error::SourceError;
+use super::region::{Region, RegionKind};
+use super::SourceCache;
+use crate::address::{
+    is_address_name, nearest, quote_sheet, RangeAddress, SheetRef, Span as Extent, TableAddress, TableBase,
+};
+use crate::book::{pick_sheet, DefinedName, SheetEntry};
+use crate::cells::ReadSettings;
 use crate::{Area, Cell, SheetsError, Workbook, MAX_COLUMN, MAX_ROW};
 use ooxml_base::pyfmt::repr_str;
 use ooxml_base::pystr::casefold;
+use std::borrow::Cow;
 use std::collections::BTreeSet;
 
 /// One version of a workbook's regions.
@@ -206,31 +213,44 @@ impl Regions {
         out
     }
 
-    /// The table a `t:` address names: an Excel table or a declared one.
+    /// The table, name or region a `t:` address names: an Excel table, a declared table, a
+    /// defined name over a range (workbook-wide, or local to the sheet it names), or the
+    /// region detected at a header cell (`t:Stock!A1`), whose cells `cache` reads with
+    /// `settings` (this version's).
     ///
     /// # Errors
     /// No such table (`not_found`, with the tables, names and regions there are, nearest
     /// first), a name for two things (`ambiguous_name`), a name local to a sheet named
-    /// without it (`scoped_name`), an Excel table a declared table replaces (`declared`);
-    /// a defined name, a sheet-scoped name or a detected region is not supported until E2.
-    pub fn find(&self, workbook: &Workbook, address: &TableAddress) -> Result<&Region, SourceError> {
+    /// without it (`scoped_name`), an Excel table a declared table replaces (`declared`), a
+    /// name that is not a range (`not_a_range`) or over a hidden column's cells
+    /// (`declared`), no sheet so named, and what detecting a region refuses.
+    pub fn find<'r>(
+        &'r self,
+        workbook: &Workbook,
+        address: &TableAddress,
+        cache: &SourceCache,
+        settings: &ReadSettings,
+    ) -> Result<Cow<'r, Region>, SourceError> {
+        let reading = Reading { cache, settings };
         let (name, scope) = match address.base() {
-            TableBase::Region(_) => return Err(not_supported("a detected region", address)),
+            TableBase::Region(cell) => return self.detect(workbook, cell, &reading).map(Cow::Owned),
             TableBase::Named { name, scope } => (name, scope),
         };
-        if scope.is_some() {
-            return Err(not_supported("a sheet-scoped name", address));
+        let names = self.names(workbook)?;
+        if let Some(scope) = scope {
+            return self
+                .scoped(workbook, (address, name, scope), &names, &reading)
+                .map(Cow::Owned);
         }
         let folded = casefold(name);
-        let names = self.names(workbook)?;
         let tables: Vec<&Region> = self.excel_tables().filter(|t| casefold(&t.name) == folded).collect();
-        let found_names = names
+        let found_names: Vec<&DefinedName> = names
             .iter()
             .filter(|n| n.scope.is_none() && n.bad_scope.is_none() && casefold(&n.name) == folded)
-            .count();
+            .collect();
         let declared = self.declared.iter().find(|r| casefold(&r.name) == folded);
         let mut kinds: Vec<&'static str> = tables.iter().map(|_| "table").collect();
-        kinds.extend(std::iter::repeat_n("name", found_names));
+        kinds.extend(std::iter::repeat_n("name", found_names.len()));
         kinds.extend(declared.map(|_| "declared"));
         if kinds.len() > 1 {
             kinds.sort_unstable();
@@ -244,8 +264,8 @@ impl Regions {
                 Vec::new(),
             ));
         }
-        if found_names == 1 {
-            return Err(not_supported("a defined name", address));
+        if let Some(found) = found_names.first() {
+            return self.name_region(workbook, found, &reading).map(Cow::Owned);
         }
         if let Some(table) = tables.first() {
             if let Some(declared) = self.replaced_by(table) {
@@ -259,10 +279,10 @@ impl Regions {
                     vec![text.clone()],
                 ));
             }
-            return Ok(table);
+            return Ok(Cow::Borrowed(table));
         }
         if let Some(declared) = declared {
-            return Ok(declared);
+            return Ok(Cow::Borrowed(declared));
         }
         let options: Vec<String> = names
             .iter()
@@ -286,6 +306,276 @@ impl Regions {
             nearest(&format!("t:{name}"), &candidates),
         ))
     }
+
+    /// The name local to the sheet `scope` names (`t:Stock!Prices`), `address` naming it.
+    fn scoped(
+        &self,
+        workbook: &Workbook,
+        (address, name, scope): (&TableAddress, &str, &SheetRef),
+        names: &[DefinedName],
+        reading: &Reading<'_>,
+    ) -> Result<Region, SourceError> {
+        let sheet = self.sheet_of(workbook, scope)?;
+        let (sheet_folded, folded) = (casefold(&sheet.name), casefold(name));
+        let local = |n: &&DefinedName| n.scope.as_deref().is_some_and(|s| casefold(s) == sheet_folded);
+        let found: Vec<&DefinedName> = names
+            .iter()
+            .filter(local)
+            .filter(|n| casefold(&n.name) == folded)
+            .collect();
+        let whole = address.whole().to_string();
+        match found.as_slice() {
+            [one] => self.name_region(workbook, one, reading),
+            [] => {
+                let mut known: Vec<String> = names
+                    .iter()
+                    .filter(local)
+                    .filter(|n| is_address_name(&n.name) && n.bad_scope.is_none())
+                    .map(|n| named(&n.name, n.scope.as_deref()))
+                    .collect();
+                known.extend(self.known(names));
+                let candidates: Vec<&str> = known.iter().map(String::as_str).collect();
+                Err(SourceError::not_found(
+                    "table",
+                    format!("no name {} local to sheet {}", repr_str(name), quoted(&sheet.name)),
+                    nearest(&whole, &candidates),
+                ))
+            }
+            _ => Err(SourceError::region(
+                "ambiguous_name",
+                format!("{whole} names more than one defined name; it cannot be resolved"),
+                Vec::new(),
+            )),
+        }
+    }
+
+    /// The defined name `name` as a region: its range (whole columns or rows clipped to its
+    /// sheet's used range), no header row, its columns named by letter.
+    fn name_region(
+        &self,
+        workbook: &Workbook,
+        name: &DefinedName,
+        reading: &Reading<'_>,
+    ) -> Result<Region, SourceError> {
+        let written = if is_address_name(&name.name) && name.bad_scope.is_none() {
+            named(&name.name, name.scope.as_deref())
+        } else {
+            "the name".to_owned()
+        };
+        let range = match &name.range {
+            Ok(range) => range,
+            Err(reason) => {
+                return Err(SourceError::region(
+                    "not_a_range",
+                    format!(
+                        "{written} is a defined name that is not a range ({}); it is listed, never evaluated",
+                        reason.as_str()
+                    ),
+                    Vec::new(),
+                )
+                .because(reason.as_str()))
+            }
+        };
+        let sheet = self.sheet_of(workbook, range.sheet())?;
+        let whole = range.area();
+        let area = if sheet.holds_cells() && range.span() != Extent::Cells {
+            let used = reading.cache.sheet(workbook, sheet, reading.settings)?.used();
+            range.clipped(used)
+        } else {
+            Some(whole)
+        };
+        // Whole columns or rows of an empty sheet: the first row (or cell), as 0.1 placed them.
+        let area = area.unwrap_or_else(|| {
+            let last = if range.span() == Extent::Columns {
+                Cell {
+                    row: 1,
+                    column: whole.last.column,
+                }
+            } else {
+                Cell {
+                    row: whole.first.row,
+                    column: 1,
+                }
+            };
+            Area {
+                first: whole.first,
+                last,
+            }
+        });
+        let mut hiding: Vec<String> = Vec::new();
+        for (region, hidden) in self.withholding(&sheet.name) {
+            let text = region.whole_text();
+            if meet(area, hidden) && !hiding.contains(&text) {
+                hiding.push(text);
+            }
+        }
+        if !hiding.is_empty() {
+            return Err(SourceError::region(
+                "declared",
+                format!("{written} holds cells of a column hidden from the model by a declared table"),
+                hiding,
+            ));
+        }
+        let columns = (area.first.column..=area.last.column).map(lettered).collect();
+        let mut region = Region::new(
+            RegionKind::Name,
+            name.name.clone(),
+            (sheet.name.clone(), sheet.id),
+            area,
+            columns,
+        );
+        region.header_rows = 0;
+        region.scope.clone_from(&name.scope);
+        region.hidden = name.hidden;
+        Ok(region)
+    }
+
+    /// The region detected at `cell` (`t:Stock!A1`).
+    fn detect(&self, workbook: &Workbook, cell: &RangeAddress, reading: &Reading<'_>) -> Result<Region, SourceError> {
+        let sheet = self.cell_sheet(workbook, cell.sheet())?;
+        let detecting = Detecting {
+            workbook,
+            regions: self,
+            cache: reading.cache,
+            settings: reading.settings,
+        };
+        let region = detecting.detect(sheet, cell.area().first, &cell.to_string())?;
+        Ok(Region::clone(&region))
+    }
+
+    /// The blocks of the sheet called `sheet` outside its tables, each detected or not
+    /// (0.1's `Regions.find`), its cells read once through `cache` with `settings`.
+    ///
+    /// # Errors
+    /// No sheet so named, one that holds no cells, or its parts unreadable.
+    pub fn blocks(
+        &self,
+        workbook: &Workbook,
+        sheet: &str,
+        cache: &SourceCache,
+        settings: &ReadSettings,
+    ) -> Result<Vec<Block>, SourceError> {
+        let sheet = self.cell_sheet(workbook, &SheetRef::Name(sheet.to_owned()))?;
+        Detecting {
+            workbook,
+            regions: self,
+            cache,
+            settings,
+        }
+        .blocks(sheet)
+    }
+
+    /// The sheet `sheet` names among those the workbook shows (none withheld): by name, as
+    /// Excel matches names; by id, its `sheetId`.
+    ///
+    /// # Errors
+    /// No such sheet (`not_found`, a `sheet` or `sheet id`), with the nearest or the ids.
+    pub fn sheet_of<'w>(&self, workbook: &'w Workbook, sheet: &SheetRef) -> Result<&'w SheetEntry, SourceError> {
+        let shown: Vec<&SheetEntry> = workbook
+            .sheets()
+            .iter()
+            .filter(|s| !self.sheet_withheld(&s.name))
+            .collect();
+        match sheet {
+            SheetRef::Id(id) => {
+                if let Some(found) = shown.iter().find(|s| s.id == Some(i64::from(*id))) {
+                    return Ok(found);
+                }
+                let ids: Vec<String> = shown.iter().filter_map(|s| s.id).map(|i| format!("#{i}")).collect();
+                Err(SourceError::not_found(
+                    "sheet id",
+                    format!("no sheet with id {id}; the ids are {}", py_list(&ids)),
+                    ids.iter().take(50).cloned().collect(),
+                ))
+            }
+            SheetRef::Name(name) => {
+                let names: Vec<&str> = shown.iter().map(|s| s.name.as_str()).collect();
+                let found = pick_sheet(&names, name);
+                if let [one] = found.as_slice() {
+                    if let Some(sheet) = shown.get(*one) {
+                        return Ok(sheet);
+                    }
+                }
+                if !found.is_empty() {
+                    let alike: Vec<String> = found
+                        .iter()
+                        .filter_map(|i| shown.get(*i))
+                        .map(|s| quoted(&s.name))
+                        .collect();
+                    return Err(SourceError::not_found(
+                        "sheet",
+                        format!(
+                            "no sheet {}; {} differ from it only in their outer spaces: name one as stored",
+                            repr_str(name),
+                            alike.join(", ")
+                        ),
+                        alike,
+                    ));
+                }
+                let written: Vec<String> = shown
+                    .iter()
+                    .filter(|s| !s.name.is_empty())
+                    .map(|s| quoted(&s.name))
+                    .collect();
+                let every: Vec<String> = names.iter().map(|n| (*n).to_owned()).collect();
+                let candidates: Vec<&str> = written.iter().map(String::as_str).collect();
+                Err(SourceError::not_found(
+                    "sheet",
+                    format!("no sheet {}; the sheets are {}", repr_str(name), py_list(&every)),
+                    nearest(&quoted(name), &candidates),
+                ))
+            }
+        }
+    }
+
+    /// [`Self::sheet_of`], a sheet that holds cells.
+    fn cell_sheet<'w>(&self, workbook: &'w Workbook, sheet: &SheetRef) -> Result<&'w SheetEntry, SourceError> {
+        let found = self.sheet_of(workbook, sheet)?;
+        if found.holds_cells() {
+            return Ok(found);
+        }
+        let shown = if found.name.is_empty() {
+            found.id.map(|i| i.to_string()).unwrap_or_default()
+        } else {
+            quoted(&found.name)
+        };
+        Err(SourceError::unreadable(format!(
+            "sheet {shown} is a {} and holds no cells",
+            found.kind.as_deref().unwrap_or("sheet of no known type")
+        )))
+    }
+
+    /// The cells of `sheet` in columns hidden from the model, each with the declared table
+    /// that hides them.
+    pub(crate) fn withholding(&self, sheet: &str) -> Vec<(&Region, Area)> {
+        let folded = casefold(sheet);
+        let mut out = Vec::new();
+        for region in &self.declared {
+            let Some(span) = &region.span else { continue };
+            for (s, area) in span.withheld() {
+                if casefold(s) == folded {
+                    out.push((region, area));
+                }
+            }
+        }
+        out
+    }
+}
+
+/// What reading a version's cells keeps them in, and reads them with.
+struct Reading<'a> {
+    cache: &'a SourceCache,
+    settings: &'a ReadSettings,
+}
+
+/// A sheet's name as an address writes it (quoted when it must be).
+fn quoted(name: &str) -> String {
+    quote_sheet(name).unwrap_or_else(|_| name.to_owned())
+}
+
+/// Texts as Python writes a list of them: `['a', 'b']`.
+fn py_list(items: &[String]) -> String {
+    format!("[{}]", items.iter().map(|i| repr_str(i)).collect::<Vec<_>>().join(", "))
 }
 
 /// The cells of the sheets a declared table covers, each with its sheet.
@@ -312,12 +602,4 @@ pub(crate) fn named(name: &str, scope: Option<&str>) -> String {
     };
     TableAddress::new(base, crate::address::Selection::default())
         .map_or_else(|_| format!("t:{name}"), |a| a.to_string())
-}
-
-fn not_supported(what: &'static str, address: &TableAddress) -> SourceError {
-    SourceError {
-        kind: SourceErrorKind::NotSupported { what },
-        message: format!("{} names {what}; a source is an Excel table until E2", address.whole()),
-        valid_options: Vec::new(),
-    }
 }

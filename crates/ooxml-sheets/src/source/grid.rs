@@ -55,6 +55,7 @@ impl Grid {
             None => read_rectangle(workbook, &region.sheet, data, settings, &mut rows)?,
             Some(span) => read_span(workbook, span, data, settings, &mut rows)?,
         }
+        fill(&mut rows, &region.fills, data);
         let mut grid = Grid {
             rows,
             cleaned: HashMap::new(),
@@ -211,6 +212,52 @@ fn read_span(
         })?;
     }
     Ok(())
+}
+
+/// Each cell of a merged area of `fills` but its first, blank and no formula, given the
+/// first's value at its own place, as 0.1's reading of a detected region gives it.
+fn fill(rows: &mut [Vec<Option<TypedCell>>], fills: &[Area], data: Area) {
+    for merge in fills {
+        let (Some(k), Some(column)) = (
+            merge
+                .first
+                .row
+                .checked_sub(data.first.row)
+                .and_then(|k| usize::try_from(k).ok()),
+            merge
+                .first
+                .column
+                .checked_sub(data.first.column)
+                .and_then(|c| usize::try_from(c).ok()),
+        ) else {
+            continue;
+        };
+        let Some(first) = rows.get(k).and_then(|r| r.get(column)).cloned().flatten() else {
+            continue;
+        };
+        let sheet = first.address.rsplit_once('!').map_or("", |(sheet, _)| sheet).to_owned();
+        let end = usize::try_from(merge.last.row - data.first.row).unwrap_or(0);
+        for (offset, row) in rows.iter_mut().enumerate().take(end + 1).skip(k + 1) {
+            let Some(slot) = row.get_mut(column) else { continue };
+            let open = slot
+                .as_ref()
+                .is_none_or(|c| c.t == ValueType::Blank && c.formula.is_none());
+            if !open {
+                continue;
+            }
+            let at = crate::Cell {
+                row: data.first.row + u32::try_from(offset).unwrap_or(0),
+                column: merge.first.column,
+            };
+            *slot = Some(TypedCell {
+                cell: at,
+                address: crate::address::format_cell(&sheet, at.row, at.column),
+                hidden: slot.as_ref().is_some_and(|c| c.hidden),
+                formula: None,
+                ..first.clone()
+            });
+        }
+    }
 }
 
 fn inside(area: Area, row: u32, column: u32) -> bool {

@@ -3,9 +3,10 @@
 //! kept for the version ([`SourceCache`], in its [`Book`]) -- and hands them over as a
 //! [`Dataset`] in the shape xlsx-agent 0.1's resolver gave (`table_dataset`: values, each
 //! value's source, the key column first, type labels, number formats, formula caches); a
-//! refusal as 0.1's `tool_error` made it (`REGION_CODES`, `NameNotFound`), and the two 0.1 did
-//! not have: saved values Excel would not keep (`stale-saved-values-refused-2026-12-02`) and
-//! a defined name, scoped name or detected region (`workbook-regions-wait-for-e2-2026-12-02`).
+//! refusal as 0.1's `tool_error` made it (`REGION_CODES`, `NameNotFound`, a header's `reason`),
+//! and the one 0.1 did not have: saved values Excel would not keep
+//! (`stale-saved-values-refused-2026-12-02`). A defined name, a sheet-scoped name and a detected
+//! region are sources as tables are (E2).
 //! A declared table's cleaned values come with 0.1's `{"cleaned": ...}` detail and its
 //! `CleanedWarning`s, which the call's reply carries after the tool's own warnings.
 //!
@@ -19,7 +20,6 @@ use ooxml_sheets::source::{read_cached, Counted, SourceError, SourceErrorKind, S
 use ooxml_tools::datasets::{Cache, Dataset};
 use ooxml_tools::sources::Cell;
 use ooxml_tools::{Failure, Refusal, ToolError, WayOut};
-use ooxml_tools_sheets::refusal;
 use serde_json::{json, Map, Value};
 use std::sync::Arc;
 
@@ -67,12 +67,12 @@ pub(crate) fn dataset(
         book.sources(),
     )
     .and_then(SourceRows::trusted)
-    .map_err(|error| tool_error(address, error))?;
+    .map_err(tool_error)?;
     to_dataset(rows)
 }
 
 /// A refused source as 0.1's `tool_error` made it.
-fn tool_error(address: &str, error: SourceError) -> ToolError {
+fn tool_error(error: SourceError) -> ToolError {
     let options = || -> Vec<Value> {
         error
             .valid_options
@@ -95,11 +95,15 @@ fn tool_error(address: &str, error: SourceError) -> ToolError {
                 "too_many_cells" => None,
                 _ => Some(Refusal::Refused),
             };
-            match refused {
+            let out = match refused {
                 Some(refused) => ToolError::refusal(refused, error.message.clone(), way_out()),
                 None => ToolError::failure(Failure::Limit, error.message.clone()),
             }
-            .with_detail("code", Value::from(*code))
+            .with_detail("code", Value::from(*code));
+            match error.reason {
+                Some(reason) => out.with_detail("reason", Value::from(reason)),
+                None => out,
+            }
         }
         SourceErrorKind::Stale { cache, cells, count } => ToolError::refusal(
             Refusal::Refused,
@@ -111,7 +115,6 @@ fn tool_error(address: &str, error: SourceError) -> ToolError {
         .with_detail("reason", Value::from(stale_reason(*cache)))
         .with_detail("cells", Value::from(cells.clone()))
         .with_detail("count", Value::from(*count)),
-        SourceErrorKind::NotSupported { .. } => refusal(&format!("{address} from a workbook")),
         SourceErrorKind::Unreadable => ToolError::internal(error.message.clone(), WHERE),
     }
 }

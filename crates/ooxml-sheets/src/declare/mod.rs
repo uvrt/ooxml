@@ -17,6 +17,7 @@
 mod build;
 mod cells;
 mod columns;
+pub(crate) use columns::header_names;
 
 use crate::book::SheetEntry;
 use crate::cells::ReadSettings;

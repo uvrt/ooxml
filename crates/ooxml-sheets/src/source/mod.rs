@@ -21,9 +21,13 @@
 //! column's rules applied ([`crate::clean`]): a value they changed is placed cleaned (a list
 //! as its items, one per line, typed `text`), counted, and said in [`SourceRows::warnings`].
 //!
-//! Must not: evaluate a formula, change the workbook, or read a defined name or a detected
-//! region (E2: `workbook-regions-wait-for-e2-2026-12-02`).
+//! A defined name over a range and a region detected at a header cell are read as tables
+//! are ([`Regions::find`]; [`detect`]): a name with no header row, its columns by letter; a
+//! detected region's merged cells of one column in its data rows filled.
+//!
+//! Must not: evaluate a formula, or change the workbook.
 
+mod detect;
 mod error;
 mod external;
 mod grid;
@@ -31,8 +35,10 @@ mod keys;
 mod merge;
 mod region;
 mod regions;
+mod sheet_cells;
 mod span;
 
+pub use detect::{Block, KEY_VALUE_COLUMNS};
 pub use error::{SourceError, SourceErrorKind};
 pub use keys::{is_dotted_key, key_text};
 pub use merge::merge_sources;
@@ -43,15 +49,17 @@ pub use span::{Part, Run, Span};
 
 use crate::address::{Column, Row, TableAddress};
 use crate::book::Cache;
+use crate::book::SheetEntry;
 use crate::cells::{CellData, ReadSettings, TypedCell, ValueType};
 use crate::clean::{unmatched_warning, Cleaned};
-use crate::{Area, Workbook};
+use crate::{Area, Cell, Workbook};
 use external::External;
 use grid::{cell_value, CleanedCell, Grid};
 use keys::{as_row, KeyFinder, KeyIndex};
 use ooxml_numfmt::CellFormat;
+use sheet_cells::SheetCells;
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex, OnceLock, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError};
 
 /// The most cells a refusal names before counting the rest.
 pub const FIRST_CELLS: usize = 3;
@@ -200,26 +208,47 @@ fn key_index(region: &Region, grid: &Grid) -> Result<KeyIndex, SourceError> {
 /// sources from; [`read_source`] makes a fresh one.
 #[derive(Default)]
 pub struct SourceCache {
-    regions: Mutex<HashMap<(String, Area), Arc<RegionCells>>>,
+    regions: Mutex<HashMap<RegionKey, Arc<RegionCells>>>,
+    /// Each sheet's cells, read whole where a region is detected or a name clipped.
+    sheets: Mutex<HashMap<String, Arc<SheetCells>>>,
+    /// Each region detected, or why not, by its sheet's part and header cell.
+    detected: Mutex<HashMap<(String, Cell), Detected>>,
 }
+
+/// A region's cells by its sheet, data rows and filled merged areas.
+type RegionKey = (String, Area, Vec<Area>);
+
+/// A region detected, or why not.
+type Detected = Result<Arc<Region>, SourceError>;
 
 impl std::fmt::Debug for SourceCache {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let held = self.regions.lock().unwrap_or_else(PoisonError::into_inner).len();
-        f.debug_struct("SourceCache").field("regions", &held).finish()
+        let sheets = self.sheets.lock().unwrap_or_else(PoisonError::into_inner).len();
+        f.debug_struct("SourceCache")
+            .field("regions", &held)
+            .field("sheets", &sheets)
+            .finish_non_exhaustive()
     }
 }
 
-/// A table's data cells and its key column, read once.
+/// The columns a key index was found over, and the key declared.
+type KeyColumns = (Vec<String>, Option<String>);
+
+/// A table's data cells, read once, and its key column, found once for each set of columns
+/// and declared key read over them (a defined name and a region over the same cells name
+/// their columns apart).
 struct RegionCells {
     grid: Grid,
-    key: OnceLock<Result<Arc<KeyIndex>, SourceError>>,
+    keys: Mutex<HashMap<KeyColumns, Result<Arc<KeyIndex>, SourceError>>>,
 }
 
 impl RegionCells {
     fn key(&self, region: &Region) -> Result<Arc<KeyIndex>, SourceError> {
-        self.key
-            .get_or_init(|| key_index(region, &self.grid).map(Arc::new))
+        let wanted = (region.columns.clone(), region.key.clone());
+        let mut keys = self.keys.lock().unwrap_or_else(PoisonError::into_inner);
+        keys.entry(wanted)
+            .or_insert_with(|| key_index(region, &self.grid).map(Arc::new))
             .clone()
     }
 }
@@ -232,13 +261,15 @@ impl SourceCache {
         region: &Region,
         settings: &ReadSettings,
     ) -> Result<Arc<RegionCells>, SourceError> {
-        let key = region.data().map(|data| (region.sheet.clone(), data));
+        let key = region
+            .data()
+            .map(|data| (region.sheet.clone(), data, region.fills.clone()));
         if let Some(found) = key.as_ref().and_then(|k| self.held().get(k).cloned()) {
             return Ok(found);
         }
         let read = Arc::new(RegionCells {
             grid: Grid::read(workbook, region, settings)?,
-            key: OnceLock::new(),
+            keys: Mutex::new(HashMap::new()),
         });
         if let Some(key) = key {
             self.held().insert(key, Arc::clone(&read));
@@ -246,8 +277,50 @@ impl SourceCache {
         Ok(read)
     }
 
-    fn held(&self) -> std::sync::MutexGuard<'_, HashMap<(String, Area), Arc<RegionCells>>> {
+    fn held(&self) -> std::sync::MutexGuard<'_, HashMap<RegionKey, Arc<RegionCells>>> {
         self.regions.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// `sheet`'s cells, read now unless kept.
+    fn sheet(
+        &self,
+        workbook: &Workbook,
+        sheet: &SheetEntry,
+        settings: &ReadSettings,
+    ) -> Result<Arc<SheetCells>, SourceError> {
+        let key = sheet.part.clone().unwrap_or_else(|| sheet.name.clone());
+        let held = |s: &Self| {
+            s.sheets
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .get(&key)
+                .cloned()
+        };
+        if let Some(found) = held(self) {
+            return Ok(found);
+        }
+        let read = Arc::new(SheetCells::read(workbook, sheet, settings)?);
+        self.sheets
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(key, Arc::clone(&read));
+        Ok(read)
+    }
+
+    /// The region detected at `key`, or why not, when detected before.
+    fn detected(&self, key: &(String, Cell)) -> Option<Detected> {
+        self.detected
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(key)
+            .cloned()
+    }
+
+    fn keep_detected(&self, key: (String, Cell), found: Detected) {
+        self.detected
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(key, found);
     }
 }
 
@@ -292,7 +365,8 @@ pub fn read_cached(
     max_cells: Option<usize>,
     cache: &SourceCache,
 ) -> Result<SourceRows, SourceError> {
-    let region = regions.find(workbook, address)?;
+    let region = regions.find(workbook, address, cache, settings)?;
+    let region: &Region = &region;
     let mut read: Option<Arc<RegionCells>> = None;
     let load = |read: &mut Option<Arc<RegionCells>>| -> Result<Arc<RegionCells>, SourceError> {
         if let Some(found) = read {
@@ -632,5 +706,6 @@ fn stale(address: &str, cache: Cache, cells: Vec<String>, count: usize) -> Sourc
             "{address} reads {count} {noun} with {why}: {listed}; values are never recalculated here: open and save the workbook in Excel, then try again"
         ),
         valid_options: Vec::new(),
+        reason: None,
     }
 }

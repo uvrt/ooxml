@@ -515,9 +515,8 @@ fn read_source(
                 }
                 return Ok(());
             }
-            // a source its format does not serve yet (a workbook's defined name or region until
-            // E2, workbook-regions-wait-for-e2-2026-12-02): the call waits for it, never read as
-            // one value instead
+            // a source its format does not serve yet: the call waits for it, never read as one
+            // value instead
             Err(error) if error.not_supported_form().is_some() => return Err(error),
             Err(error) if value.starts_with(DATASET_PREFIX) && is_not_found(&error) => {
                 values.sources.refused.push(refused(value, None, &error));
