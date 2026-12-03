@@ -13,7 +13,7 @@ use ooxml_session::{store_error, PartChange, PartContent};
 use ooxml_slides::{Deck, PartModels};
 use ooxml_store::{Caller, Command, Error, OpTxn, Snapshot, Store, Txn};
 use ooxml_tools::{Meanwhile, ToolError};
-use ooxml_tools_slides::edit::Working;
+use ooxml_tools_slides::edit::{Content, Working};
 use ooxml_tools_slides::{DeckEdit, DeckEditor, Edited};
 use serde_json::Value;
 use std::any::Any;
@@ -180,11 +180,12 @@ impl Command<DeckDoc> for Commit<'_> {
         if writes.reads.slide_ids {
             tx.read(DeckKey::SlideIds);
         }
-        for (part, tree) in writes.parts {
-            tx.write(DeckChange::Part(PartChange::Put {
-                part,
-                content: PartContent::Tree(tree),
-            }))?;
+        for (part, content) in writes.parts {
+            let content = match content {
+                Content::Tree(tree) => PartContent::Tree(tree),
+                Content::Bytes(bytes) => PartContent::Bytes(bytes),
+            };
+            tx.write(DeckChange::Part(PartChange::Put { part, content }))?;
         }
         if !writes.drawn.is_empty() {
             tx.write(DeckChange::Seen(writes.drawn))?;

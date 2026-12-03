@@ -16,6 +16,7 @@ pub mod name;
 mod package;
 pub mod problems;
 mod rels;
+pub mod write;
 
 pub use content_types::{ContentTypes, CONTENT_TYPES_NS, CONTENT_TYPES_PART};
 pub use error::OpcError;

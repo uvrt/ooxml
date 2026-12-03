@@ -40,9 +40,10 @@ fn run_on(package: Package, args: &ReplaceText, scope: Scope) -> (Value, Vec<(St
         args,
         pattern: &pattern,
         scope,
+        language: "en-US",
     };
     match edit.prepare(&mut working) {
-        Ok(out) => (out, working.into_writes().parts),
+        Ok(out) => (out, working.into_writes().trees()),
         Err(error) => (
             ToolResult::<Value>::failed(error).to_json()["error"].clone(),
             Vec::new(),
@@ -154,7 +155,7 @@ fn a_regular_expression_replaces_with_its_groups_expanded() {
 }
 
 #[test]
-fn a_match_in_the_speaker_notes_waits() {
+fn a_match_in_the_speaker_notes_is_replaced_there() {
     let deck = Deck::read(package()).unwrap();
     let all: Vec<usize> = (1..=deck.slides().len()).collect();
     let notes = text_blocks(&deck, &all, Scope::Slides)
@@ -166,8 +167,18 @@ fn a_match_in_the_speaker_notes_waits() {
     let mut all_of = args(&first_line, "x");
     all_of.expect = Expect::All;
     let (out, parts) = run(&all_of, Scope::Slides);
-    assert!(parts.is_empty());
-    assert!(out["details"]["not_supported"].is_string(), "{out}");
+    assert!(
+        out["changed"].as_array().unwrap().contains(&json!(notes.address)),
+        "{out}"
+    );
+    let deck_notes = deck.slides()[notes.slide - 1].notes.clone().unwrap();
+    let written = parts
+        .iter()
+        .find(|(name, _)| *name == deck_notes)
+        .map(|(_, tree)| xml(tree))
+        .unwrap();
+    assert!(written.contains("<a:t>x"), "{written}");
+    assert!(!written.contains(&first_line), "{written}");
 }
 
 #[test]

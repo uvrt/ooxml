@@ -4,25 +4,26 @@
 //! (`stories` body, the default, narrowed by `slides`), the layouts', the masters' or all;
 //! refused when there are none (naming the layouts or masters that have it, where the call
 //! leaves them out) or, expecting one, several (each block listed with its context); each
-//! block's new text written into its shape or table cell as `ppt_set_text` writes it
-//! ([`super::write_text`], [`super::write_cell_text`]), as one step; the reply as 0.1's (`count`, the blocks changed, a
+//! block's new text written into its shape, table cell or speaker notes as `ppt_set_text`
+//! writes it ([`super::write_text`], [`super::write_cell_text`], [`super::write_notes`]), as
+//! one step; the reply as 0.1's (`count`, the blocks changed, a
 //! warning when nothing matched here but a layout or master has it).
 //!
-//! The forms not ported yet are refused as waiting: a match in a SmartArt node or the
-//! speaker notes, on a shape keeping values written by reference, and values written by
+//! The forms not ported yet are refused as waiting: a match in a SmartArt node, on a shape keeping values written by reference, and values written by
 //! reference into `replace`.
 //!
 //! Must not: write the deck but through the editor it is handed, or search a version but the
 //! one its edit runs on.
 
 use super::cells::cell_step;
-use super::{resolve, waiting_form, write_cell_text, write_text};
+use super::{resolve, waiting_form, write_cell_text, write_notes, write_text, Found};
 use crate::call::DeckCall;
 use crate::edit::{DeckEdit, Working};
 use crate::read::find_text::{context, literal_matches};
 use crate::read::outline::{text_blocks, Scope, TextBlock};
 use crate::read::read_slides::slide_numbers;
 use ooxml_base::pyfmt::repr_str;
+use ooxml_slides::Deck;
 use ooxml_tools::pyre::PyRegex;
 use ooxml_tools::{Done, IntOrStr, Refusal, ToolError, ToolResult, TryCall, WayOut};
 use ooxml_tools_shared::{Expect, ReplaceStories, ReplaceText};
@@ -83,6 +84,7 @@ fn run(args: &ReplaceText, call: &DeckCall<'_>) -> Result<ToolResult<Value>, Too
         args,
         pattern: &pattern,
         scope,
+        language: call.language,
     };
     let edited = call.editor()?.run(&edit)?;
     let replaced = Replaced::from_out(&edited.out);
@@ -154,6 +156,16 @@ struct ReplaceEdit<'a> {
     args: &'a ReplaceText,
     pattern: &'a Pattern,
     scope: Scope,
+    /// The language new text takes where the deck states none.
+    language: &'a str,
+}
+
+/// Where a match's block is written.
+enum Target {
+    /// A shape's text, or one of its table's cells.
+    Shape(Found, Option<(usize, usize)>),
+    /// A slide's speaker notes.
+    Notes(u32),
 }
 
 impl DeckEdit for ReplaceEdit<'_> {
@@ -197,23 +209,15 @@ impl DeckEdit for ReplaceEdit<'_> {
         }
         let mut targets = Vec::new();
         for (block, _) in &hits {
-            let (shape, cell) = match block.kind {
-                "smartart" => return Err(waiting_form(TOOL, "in a SmartArt node")),
-                "notes" => return Err(waiting_form(TOOL, "in the speaker notes")),
-                "cell" => match block.address.split_once('/') {
-                    Some((shape, step)) => (shape, cell_step(step)),
-                    None => (block.address.as_str(), None),
-                },
-                _ => (block.address.as_str(), None),
-            };
-            let found = resolve(&deck, shape, "find")?;
-            found.check_waiting(&deck, TOOL)?;
-            targets.push((found, cell, self.pattern.replaced(args, &block.text)?));
+            targets.push((target_of(&deck, block)?, self.pattern.replaced(args, &block.text)?));
         }
-        for (found, cell, text) in &targets {
-            match cell {
-                Some(cell) => write_cell_text(working, found, *cell, text)?,
-                None => write_text(working, found, text)?,
+        for (target, text) in &targets {
+            match target {
+                Target::Shape(found, Some(cell)) => write_cell_text(working, found, *cell, text)?,
+                Target::Shape(found, None) => write_text(working, found, text)?,
+                Target::Notes(slide) => {
+                    write_notes(working, *slide, text, self.language)?;
+                }
             }
         }
         let mut warnings = Vec::new();
@@ -234,6 +238,32 @@ impl DeckEdit for ReplaceEdit<'_> {
         };
         Ok(replaced.to_out())
     }
+}
+
+/// Where `block` is written: its shape (checked as served) or cell, or its slide's notes.
+///
+/// # Errors
+/// `not_supported` for a SmartArt node or a shape still waiting; as [`resolve`].
+fn target_of(deck: &Deck, block: &TextBlock) -> Result<Target, ToolError> {
+    let (shape, cell) = match block.kind {
+        "smartart" => return Err(waiting_form(TOOL, "in a SmartArt node")),
+        "notes" => {
+            let slide = block
+                .address
+                .split_once('/')
+                .and_then(|(id, _)| id.parse().ok())
+                .ok_or_else(|| ToolError::internal(format!("notes at {}", block.address), TOOL))?;
+            return Ok(Target::Notes(slide));
+        }
+        "cell" => match block.address.split_once('/') {
+            Some((shape, step)) => (shape, cell_step(step)),
+            None => (block.address.as_str(), None),
+        },
+        _ => (block.address.as_str(), None),
+    };
+    let found = resolve(deck, shape, "find")?;
+    found.check_waiting(deck, TOOL)?;
+    Ok(Target::Shape(found, cell))
 }
 
 /// What the edit replaced, as it hands it to the handler.

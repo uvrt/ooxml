@@ -190,6 +190,54 @@ fn replace_inline(paragraph: &Element, built: Vec<(usize, Element)>) -> Element 
     paragraph.with_children(ooxml_xml::Children::from_vec(kept))
 }
 
+/// `paragraph`'s text, unchanged, cut into the runs and breaks `pieces` spell (`resegment`,
+/// pptx-agent 0.1's `Paragraph.segment`): each piece a run formatted like the character it
+/// starts with, `\v` a break, a field whose text is one piece where it was kept whole; other
+/// inline content keeps its place. `None` where the pieces do not join to the paragraph's
+/// text, or a piece is empty or holds a paragraph break (or a line break with more); the
+/// paragraph as it is where it is cut so already.
+#[must_use]
+pub fn resegment(paragraph: &Element, pieces: &[String]) -> Option<Element> {
+    let (items, others) = inline_items(paragraph);
+    let text: String = items.iter().flat_map(|i| i.text.iter()).collect();
+    let fit =
+        |p: &String| !p.is_empty() && !p.contains('\n') && (!p.contains(LINE_BREAK) || p.chars().eq([LINE_BREAK]));
+    if !pieces.iter().all(fit) || pieces.concat() != text {
+        return None;
+    }
+    let held: Vec<String> = items.iter().map(|i| i.text.iter().collect()).collect();
+    if held == pieces {
+        return Some(paragraph.clone());
+    }
+    let owner: Vec<usize> = items
+        .iter()
+        .enumerate()
+        .flat_map(|(index, item)| std::iter::repeat_n(index, item.text.len()))
+        .collect();
+    let mut built: Vec<(usize, Element)> = Vec::new();
+    let mut offset = 0;
+    for piece in pieces {
+        let index = *owner.get(offset)?;
+        let item = items.get(index)?;
+        let element = if piece.chars().eq([LINE_BREAK]) {
+            if item.is_break {
+                (**item.element).clone()
+            } else {
+                make_break(paragraph, text_properties(paragraph, &items, Some(index)))
+            }
+        } else if item.is_field && item.start == offset && item.text.iter().copied().eq(piece.chars()) {
+            (**item.element).clone()
+        } else {
+            make_run(paragraph, piece, text_properties(paragraph, &items, Some(index)))
+        };
+        built.push((offset, element));
+        offset += piece.chars().count();
+    }
+    built.extend(others.into_iter().map(|(at, e)| (at, (*e).clone())));
+    built.sort_by_key(|(at, _)| *at);
+    Some(replace_inline(paragraph, built))
+}
+
 /// For each new character its source item and the old character it keeps, and where each
 /// old character went (`rebuild_paragraph`'s first pass over the coarse opcodes).
 #[allow(clippy::type_complexity)]
