@@ -194,3 +194,18 @@ fn a_runs_alternative_language_decides_where_its_own_is_not_east_asian() {
     assert!(HangingMarks::Japanese.hangs('。') && !HangingMarks::Japanese.hangs('」'));
     assert!(HangingMarks::Closing.hangs('」') && !HangingMarks::Closing.hangs('「'));
 }
+
+/// An emoji sequence is one cluster (`powerpoint/observations/windows/emoji-probe.json`
+/// measures each as one advance); every other character its own.
+#[test]
+fn an_emoji_sequence_is_one_cluster() {
+    let clusters = |text| ooxml_text::script::clusters(text).collect::<Vec<_>>();
+    assert_eq!(clusters("a😀b"), ["a", "😀", "b"]);
+    assert_eq!(clusters("❤\u{FE0F}x"), ["❤\u{FE0F}", "x"]);
+    assert_eq!(clusters("👍\u{1F3FD}"), ["👍\u{1F3FD}"]);
+    assert_eq!(clusters("👨\u{200D}👩\u{200D}👧!"), ["👨\u{200D}👩\u{200D}👧", "!"]);
+    assert_eq!(clusters("🇳🇱🇧"), ["🇳🇱", "🇧"]);
+    assert_eq!(clusters("1\u{FE0F}\u{20E3}2"), ["1\u{FE0F}\u{20E3}", "2"]);
+    assert_eq!(clusters("ab\u{200D}c"), ["a", "b", "\u{200D}", "c"]);
+    assert_eq!(clusters("☀"), ["☀"]);
+}

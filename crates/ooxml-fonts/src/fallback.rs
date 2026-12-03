@@ -38,8 +38,13 @@ pub enum FallbackScript {
     Cyrillic,
     /// Arrows, technical and geometric symbols, dingbats (measured: ★ ✓).
     Symbol,
-    /// Emoji (measured: 😀🎉👍).
+    /// An emoji: a pictographic character in emoji presentation, with its variation selector,
+    /// skin tone or keycap mark (measured: 😀🎉👍; Windows: ❤️ 👍🏽 1️⃣ ✅ ⭐).
     Emoji,
+    /// Emoji a zero width joiner joins into one (Windows: 👨‍👩‍👧).
+    EmojiSequence,
+    /// A flag: two regional indicators (Windows: 🇳🇱).
+    EmojiFlag,
 }
 
 /// The script a character falls back by, `None` for one the tables do not cover.
@@ -72,6 +77,73 @@ pub fn fallback_script(ch: char) -> Option<FallbackScript> {
     Some(script)
 }
 
+/// The characters below U+1F000 whose default presentation is emoji (Unicode's
+/// `Emoji_Presentation`): measured as emoji with no variation selector (Windows: ✅ ❌ ⭐ ⏰
+/// ⌚), where another symbol (☀) is text unless U+FE0F follows it.
+const EMOJI_PRESENTATION: &[(u32, u32)] = &[
+    (0x231A, 0x231B),
+    (0x23E9, 0x23EC),
+    (0x23F0, 0x23F0),
+    (0x23F3, 0x23F3),
+    (0x25FD, 0x25FE),
+    (0x2614, 0x2615),
+    (0x2648, 0x2653),
+    (0x267F, 0x267F),
+    (0x2693, 0x2693),
+    (0x26A1, 0x26A1),
+    (0x26AA, 0x26AB),
+    (0x26BD, 0x26BE),
+    (0x26C4, 0x26C5),
+    (0x26CE, 0x26CE),
+    (0x26D4, 0x26D4),
+    (0x26EA, 0x26EA),
+    (0x26F2, 0x26F3),
+    (0x26F5, 0x26F5),
+    (0x26FA, 0x26FA),
+    (0x26FD, 0x26FD),
+    (0x2705, 0x2705),
+    (0x270A, 0x270B),
+    (0x2728, 0x2728),
+    (0x274C, 0x274C),
+    (0x274E, 0x274E),
+    (0x2753, 0x2755),
+    (0x2757, 0x2757),
+    (0x2795, 0x2797),
+    (0x27B0, 0x27B0),
+    (0x27BF, 0x27BF),
+    (0x2B1B, 0x2B1C),
+    (0x2B50, 0x2B50),
+    (0x2B55, 0x2B55),
+];
+
+/// The script a cluster (`ooxml_text::script::clusters`: one character, or an emoji sequence)
+/// falls back by: an emoji sequence joined by U+200D, a flag, a character with U+FE0F, a skin
+/// tone or a keycap mark, or one whose default presentation is emoji, by the emoji rows; a
+/// character with U+FE0E, or any other, by its own script ([`fallback_script`]).
+#[must_use]
+pub fn fallback_cluster(cluster: &str) -> Option<FallbackScript> {
+    let mut chars = cluster.chars();
+    let first = chars.next()?;
+    let rest = chars.as_str();
+    let c = u32::from(first);
+    if rest.contains('\u{FE0E}') {
+        return fallback_script(first);
+    }
+    if rest.contains('\u{200D}') {
+        return Some(FallbackScript::EmojiSequence);
+    }
+    if (0x1F1E6..=0x1F1FF).contains(&c) && !rest.is_empty() {
+        return Some(FallbackScript::EmojiFlag);
+    }
+    let modified = rest
+        .chars()
+        .any(|m| matches!(u32::from(m), 0xFE0F | 0x20E3 | 0x1F3FB..=0x1F3FF));
+    if modified || EMOJI_PRESENTATION.iter().any(|&(lo, hi)| (lo..=hi).contains(&c)) {
+        return Some(FallbackScript::Emoji);
+    }
+    fallback_script(first)
+}
+
 /// Whether the run names a face for the character's slot (East Asian for Han and Hangul,
 /// complex script for Arabic, Hebrew, Thai and Devanagari, Latin otherwise) that lacks it, or
 /// names none there (an empty or absent slot, a theme pointer naming nothing).
@@ -86,14 +158,38 @@ pub enum Slot {
 /// What an application falls back to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Fallback {
-    /// This face (Office ships each one named here).
+    /// This face (Office ships each one named here; its advances are the script pack's).
     Face(&'static str),
-    /// Measured to a face only the Mac has; which face stands for it is not ruled yet (the
-    /// caller does what it does for a script the table has no row for).
-    Undecided,
+    /// A face Office for the Mac does not ship, with the advance the application gives each
+    /// cluster of the script, measured on Windows: `advance / units_per_em` em.
+    Measured {
+        /// The face.
+        face: &'static str,
+        /// The advance, in `units_per_em`.
+        advance: u32,
+        /// The units the advance is in, per em.
+        units_per_em: u32,
+    },
+    /// A Windows face Office does not ship, so no widths of it are measured: the caller
+    /// measures it as it does a missing face (missing-face-calibri-2026-12-02). Emoji's
+    /// Segoe UI Emoji, by decision emoji-follows-windows-2026-12-03: the fallback follows
+    /// Windows Office, not the Mac's Apple Color Emoji.
+    Unmeasured(&'static str),
 }
 
-/// One row of a table: a script, the slot state it holds for (`None`: either), its fallback.
+/// Where a row was measured.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Probe {
+    /// Office on Windows (`powerpoint/observations/windows/emoji-probe.json`); followed where
+    /// it and the Mac differ (decision fallback-follows-windows-2026-12-03).
+    Windows,
+    /// Office on the Mac (`observations/glyph-fallback.json`), where Windows agrees or is not
+    /// measured.
+    Mac,
+}
+
+/// One row of a table: a script, the slot state it holds for (`None`: either), its fallback,
+/// and the probe it was measured by.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct FallbackRow {
     /// The script.
@@ -102,6 +198,8 @@ pub struct FallbackRow {
     pub slot: Option<Slot>,
     /// The fallback.
     pub fallback: Fallback,
+    /// The probe that measured it.
+    pub source: Probe,
 }
 
 /// An application's per-glyph fallback: rows in order, the first matching one answering.
@@ -116,76 +214,127 @@ impl FallbackOrder {
     /// has no row for the character's script.
     #[must_use]
     pub fn fallback(&self, ch: char, slot: Slot) -> Option<Fallback> {
-        let script = fallback_script(ch)?;
+        self.for_script(fallback_script(ch)?, slot)
+    }
+
+    /// What the application falls back to for a cluster ([`fallback_cluster`]).
+    #[must_use]
+    pub fn for_cluster(&self, cluster: &str, slot: Slot) -> Option<Fallback> {
+        self.for_script(fallback_cluster(cluster)?, slot)
+    }
+
+    /// What the application falls back to for `script` with the slot `slot`.
+    #[must_use]
+    pub fn for_script(&self, script: FallbackScript, slot: Slot) -> Option<Fallback> {
         self.rows
             .iter()
             .find(|r| r.script == script && r.slot.is_none_or(|s| s == slot))
             .map(|r| r.fallback)
     }
 
-    /// The face the application falls back to for `ch`, `None` where it is undecided or the
-    /// table has no row.
+    /// The face the application falls back to for `ch`, `None` where the table has no row.
     #[must_use]
     pub fn face(&self, ch: char, slot: Slot) -> Option<&'static str> {
         match self.fallback(ch, slot)? {
             Fallback::Face(face) => Some(face),
-            Fallback::Undecided => None,
+            Fallback::Measured { face, .. } | Fallback::Unmeasured(face) => Some(face),
         }
     }
 }
 
-const fn row(script: FallbackScript, slot: Option<Slot>, face: &'static str) -> FallbackRow {
+const fn row(script: FallbackScript, slot: Option<Slot>, face: &'static str, source: Probe) -> FallbackRow {
     FallbackRow {
         script,
         slot,
         fallback: Fallback::Face(face),
+        source,
     }
 }
 
-const EMOJI_UNDECIDED: FallbackRow = FallbackRow {
-    script: FallbackScript::Emoji,
-    slot: None,
-    fallback: Fallback::Undecided,
-};
+/// A cluster of `script` in Segoe UI Emoji at `advance / 1600` em, as Windows PowerPoint
+/// measures it in every face (`windows/emoji-probe.json`, 20 pt): Office for the Mac does not
+/// ship the face (emoji-follows-windows-2026-12-03).
+const fn emoji(script: FallbackScript, advance: u32) -> FallbackRow {
+    FallbackRow {
+        script,
+        slot: None,
+        fallback: Fallback::Measured {
+            face: "Segoe UI Emoji",
+            advance,
+            units_per_em: 1600,
+        },
+        source: Probe::Windows,
+    }
+}
 
-/// PowerPoint's (`powerpoint/observations/glyph-fallback.json`). Where PowerPoint and Word
+/// An emoji in Segoe UI Emoji with no advance measured (Word's, until Word is probed on
+/// Windows): measured as a missing face is.
+const fn emoji_unmeasured(script: FallbackScript) -> FallbackRow {
+    FallbackRow {
+        script,
+        slot: None,
+        fallback: Fallback::Unmeasured("Segoe UI Emoji"),
+        source: Probe::Windows,
+    }
+}
+
+/// PowerPoint's, Windows' where Windows and the Mac differ (fallback-follows-windows-2026-12-03):
+/// Han and kana with no East Asian face in Yu Gothic (the Mac: MS Gothic), Greek and Cyrillic in Aptos (the Mac:
+/// Cambria), emoji in Segoe UI Emoji (the Mac: Apple Color Emoji). Where PowerPoint and Word
 /// differ: Arabic and Hebrew (Arial with no complex-script face, Times New Roman under a stated
 /// one; Word: Times New Roman) and Thai (Angsana New with no complex-script face; Word:
-/// Browallia New). Emoji: Apple Color Emoji on the Mac, undecided.
+/// Browallia New).
 pub const POWERPOINT: FallbackOrder = FallbackOrder {
     rows: &[
-        row(FallbackScript::Han, None, "MS Gothic"),
-        row(FallbackScript::Hangul, None, "Malgun Gothic"),
-        row(FallbackScript::Arabic, Some(Slot::Empty), "Arial"),
-        row(FallbackScript::Arabic, Some(Slot::Stated), "Times New Roman"),
-        row(FallbackScript::Hebrew, Some(Slot::Empty), "Arial"),
-        row(FallbackScript::Hebrew, Some(Slot::Stated), "Times New Roman"),
-        row(FallbackScript::Thai, Some(Slot::Empty), "Angsana New"),
-        row(FallbackScript::Thai, Some(Slot::Stated), "Browallia New"),
-        row(FallbackScript::Devanagari, None, "Mangal"),
-        row(FallbackScript::Greek, None, "Cambria"),
-        row(FallbackScript::Cyrillic, None, "Cambria"),
-        row(FallbackScript::Symbol, None, "Segoe UI Symbol"),
-        EMOJI_UNDECIDED,
+        row(FallbackScript::Han, Some(Slot::Empty), "Yu Gothic", Probe::Windows),
+        // Windows measured no stated East Asian face: the Mac's, until it does
+        row(FallbackScript::Han, Some(Slot::Stated), "MS Gothic", Probe::Mac),
+        row(FallbackScript::Hangul, None, "Malgun Gothic", Probe::Windows),
+        row(FallbackScript::Arabic, Some(Slot::Empty), "Arial", Probe::Windows),
+        row(
+            FallbackScript::Arabic,
+            Some(Slot::Stated),
+            "Times New Roman",
+            Probe::Mac,
+        ),
+        row(FallbackScript::Hebrew, Some(Slot::Empty), "Arial", Probe::Windows),
+        row(
+            FallbackScript::Hebrew,
+            Some(Slot::Stated),
+            "Times New Roman",
+            Probe::Mac,
+        ),
+        row(FallbackScript::Thai, Some(Slot::Empty), "Angsana New", Probe::Windows),
+        row(FallbackScript::Thai, Some(Slot::Stated), "Browallia New", Probe::Mac),
+        row(FallbackScript::Devanagari, None, "Mangal", Probe::Windows),
+        row(FallbackScript::Greek, None, "Aptos", Probe::Windows),
+        row(FallbackScript::Cyrillic, None, "Aptos", Probe::Windows),
+        row(FallbackScript::Symbol, None, "Segoe UI Symbol", Probe::Windows),
+        emoji(FallbackScript::Emoji, 2200),
+        emoji(FallbackScript::EmojiSequence, 2010),
+        emoji(FallbackScript::EmojiFlag, 1560),
     ],
 };
 
-/// Word's (`word/observations/glyph-fallback.json`). Where Word and PowerPoint differ: Han
-/// under a stated East Asian face (MS Mincho; PowerPoint: MS Gothic). Emoji: Apple Color Emoji
-/// on the Mac, undecided.
+/// Word's, measured on the Mac (`word/observations/glyph-fallback.json`; Word on Windows is
+/// not probed yet). Where Word and PowerPoint differ: Han under a stated East Asian face (MS
+/// Mincho; PowerPoint: Yu Gothic). Emoji: Segoe UI Emoji (emoji-follows-windows-2026-12-03),
+/// its advances unmeasured.
 pub const WORD: FallbackOrder = FallbackOrder {
     rows: &[
-        row(FallbackScript::Han, Some(Slot::Empty), "MS Gothic"),
-        row(FallbackScript::Han, Some(Slot::Stated), "MS Mincho"),
-        row(FallbackScript::Hangul, None, "Malgun Gothic"),
-        row(FallbackScript::Arabic, None, "Times New Roman"),
-        row(FallbackScript::Hebrew, None, "Times New Roman"),
-        row(FallbackScript::Thai, None, "Browallia New"),
-        row(FallbackScript::Devanagari, None, "Mangal"),
-        row(FallbackScript::Greek, None, "Cambria"),
-        row(FallbackScript::Cyrillic, None, "Cambria"),
-        row(FallbackScript::Symbol, None, "Segoe UI Symbol"),
-        EMOJI_UNDECIDED,
+        row(FallbackScript::Han, Some(Slot::Empty), "MS Gothic", Probe::Mac),
+        row(FallbackScript::Han, Some(Slot::Stated), "MS Mincho", Probe::Mac),
+        row(FallbackScript::Hangul, None, "Malgun Gothic", Probe::Mac),
+        row(FallbackScript::Arabic, None, "Times New Roman", Probe::Mac),
+        row(FallbackScript::Hebrew, None, "Times New Roman", Probe::Mac),
+        row(FallbackScript::Thai, None, "Browallia New", Probe::Mac),
+        row(FallbackScript::Devanagari, None, "Mangal", Probe::Mac),
+        row(FallbackScript::Greek, None, "Cambria", Probe::Mac),
+        row(FallbackScript::Cyrillic, None, "Cambria", Probe::Mac),
+        row(FallbackScript::Symbol, None, "Segoe UI Symbol", Probe::Mac),
+        emoji_unmeasured(FallbackScript::Emoji),
+        emoji_unmeasured(FallbackScript::EmojiSequence),
+        emoji_unmeasured(FallbackScript::EmojiFlag),
     ],
 };
 
@@ -327,9 +476,12 @@ pub struct ScriptAdvance {
 mod tests {
     use super::*;
 
+    /// PowerPoint: Windows' faces where Windows and the Mac differ (Yu Gothic, Aptos, Segoe UI
+    /// Emoji; fallback-follows-windows-2026-12-03); Word: the Mac's.
     #[test]
     fn each_measured_character_falls_back_as_measured() {
         for ch in "漢字永あカの".chars() {
+            assert_eq!(POWERPOINT.face(ch, Slot::Empty), Some("Yu Gothic"));
             assert_eq!(POWERPOINT.face(ch, Slot::Stated), Some("MS Gothic"));
             assert_eq!(WORD.face(ch, Slot::Empty), Some("MS Gothic"));
             assert_eq!(WORD.face(ch, Slot::Stated), Some("MS Mincho"));
@@ -340,13 +492,56 @@ mod tests {
         assert_eq!(POWERPOINT.face('ע', Slot::Empty), Some("Arial"));
         assert_eq!(WORD.face('ע', Slot::Empty), Some("Times New Roman"));
         for ch in "αβΩжщЯ".chars() {
-            assert_eq!(POWERPOINT.face(ch, Slot::Empty), Some("Cambria"));
-            assert_eq!(WORD.face(ch, Slot::Empty), Some("Cambria"));
+            assert_eq!(POWERPOINT.face(ch, Slot::Stated), Some("Aptos"));
+            assert_eq!(WORD.face(ch, Slot::Stated), Some("Cambria"));
         }
         assert_eq!(POWERPOINT.face('★', Slot::Empty), Some("Segoe UI Symbol"));
-        assert_eq!(POWERPOINT.fallback('😀', Slot::Empty), Some(Fallback::Undecided));
-        assert_eq!(POWERPOINT.face('😀', Slot::Empty), None);
+        let segoe = |advance| {
+            Some(Fallback::Measured {
+                face: "Segoe UI Emoji",
+                advance,
+                units_per_em: 1600,
+            })
+        };
+        assert_eq!(POWERPOINT.for_cluster("😀", Slot::Stated), segoe(2200));
+        assert_eq!(POWERPOINT.for_cluster("✅", Slot::Stated), segoe(2200));
+        assert_eq!(POWERPOINT.for_cluster("❤\u{FE0F}", Slot::Stated), segoe(2200));
+        assert_eq!(POWERPOINT.for_cluster("1\u{FE0F}\u{20E3}", Slot::Stated), segoe(2200));
+        assert_eq!(
+            POWERPOINT.for_cluster("👨\u{200D}👩\u{200D}👧", Slot::Stated),
+            segoe(2010)
+        );
+        assert_eq!(POWERPOINT.for_cluster("🇳🇱", Slot::Stated), segoe(1560));
+        // text presentation: the symbol row
+        assert_eq!(
+            POWERPOINT.for_cluster("☀", Slot::Stated),
+            Some(Fallback::Face("Segoe UI Symbol"))
+        );
+        assert_eq!(
+            WORD.for_cluster("😀", Slot::Empty),
+            Some(Fallback::Unmeasured("Segoe UI Emoji"))
+        );
         assert_eq!(WORD.fallback('a', Slot::Empty), None);
+    }
+
+    /// The Windows probe's pins (`windows/emoji-probe.json`): Yu Gothic 中 and あ one em, Aptos
+    /// ж 0.725 em and α 0.5625 em, Segoe UI Symbol ☀ 0.84375 em -- PowerPoint's bounds, to its
+    /// 1/1600 em grid, against the Mac's faces' `hmtx`.
+    #[test]
+    fn the_windows_faces_measure_as_windows_powerpoint_draws_them() {
+        let em = |family: &str, ch: char| {
+            script_advance(family, ch, false).map(|a| f64::from(a.advance) / f64::from(a.units_per_em))
+        };
+        assert_eq!(em("Yu Gothic", '中'), Some(1.0));
+        assert_eq!(em("Yu Gothic", 'あ'), Some(1.0));
+        for (ch, windows) in [('ж', 0.725), ('α', 0.5625)] {
+            assert!(
+                (em("Aptos", ch).unwrap() - windows).abs() < 0.002,
+                "{ch}: {:?}",
+                em("Aptos", ch)
+            );
+        }
+        assert!((em("Segoe UI Symbol", '☀').unwrap() - 0.84375).abs() < 0.002);
     }
 
     /// `faces-scripts.bin` against the faces' `hmtx` (`glyph-fallback.json`'s advances):
