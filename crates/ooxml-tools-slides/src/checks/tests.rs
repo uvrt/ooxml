@@ -1,0 +1,97 @@
+#![allow(clippy::unwrap_used, clippy::indexing_slicing)]
+
+use super::*;
+use ooxml_opc::{Limits, Package};
+use serde_json::json;
+use std::sync::Arc;
+
+/// pptx2svg's frozen sample: six slides on one master's layouts.
+const SAMPLE: &[u8] = include_bytes!("../../../ooxml-oracle/frozen/pptx2svg/decks/vrt/sample.pptx");
+
+fn deck() -> Deck {
+    Deck::read(Package::open(Arc::from(SAMPLE), &Limits::default()).unwrap()).unwrap()
+}
+
+#[test]
+fn an_address_names_its_slide_or_its_layout_or_master() {
+    for (address, slide) in [
+        ("s:256", Some(256)),
+        ("256.5", Some(256)),
+        ("256/notes", Some(256)),
+        ("257.3#5", Some(257)),
+        ("L2.5", None),
+        ("$x", None),
+    ] {
+        assert_eq!(slide_id_of(address), slide, "{address}");
+    }
+    for (address, key) in [
+        ("L2", Some("L2")),
+        ("L2.5", Some("L2")),
+        ("M0.7/p0", Some("M0")),
+        ("256.2", None),
+        ("Lx.2", None),
+    ] {
+        assert_eq!(template_key_of(address), key, "{address}");
+    }
+}
+
+#[test]
+fn the_checks_measure_the_slides_touched_and_say_the_validation_delta() {
+    let deck = deck();
+    let checks = deck_checks(&deck, &["256.2".into()], Clock::from_unix(0), &Validation::default());
+    assert_eq!(checks["slides"], json!(["s:256"]));
+    assert_eq!(checks["overflows"], json!([]));
+    assert_eq!(checks["off_slide"], json!([]));
+    assert_eq!(checks["collisions"], json!([]));
+    assert_eq!(checks["validate"], json!({"new": [], "fixed": [], "baseline": 0}));
+    assert!(!checks.contains_key("affects"));
+    // nothing touched: no slide measured, the keys still there
+    let none = deck_checks(&deck, &[], Clock::from_unix(0), &Validation::default());
+    assert_eq!(none["slides"], json!([]));
+    assert_eq!(none["overflows"], json!([]));
+}
+
+#[test]
+fn a_layout_touched_affects_the_slides_built_on_it() {
+    let deck = deck();
+    let checks = deck_checks(&deck, &["L1.2".into()], Clock::from_unix(0), &Validation::default());
+    let on: Vec<String> = deck
+        .slides()
+        .iter()
+        .filter(|s| s.layout.as_deref() == Some("ppt/slideLayouts/slideLayout1.xml"))
+        .map(|s| format!("s:{}", s.id))
+        .collect();
+    assert!(!on.is_empty());
+    assert_eq!(checks["affects"], json!({"L1": on}));
+    assert_eq!(checks["slides"], json!(on));
+}
+
+#[test]
+fn a_fit_states_the_allowance_where_it_matters() {
+    let fit = FitFacts {
+        needed: 254_000,
+        available: 127_000,
+        overflow: 127_000,
+        slack: 2_540,
+        lines: vec![2, 0],
+        margin_to_wrap: Some(1_270),
+        autofit: Autofit::Normal,
+    };
+    assert_eq!(
+        fit_json(&fit),
+        json!({"fits": false, "needed": 20.0, "available": 10.0, "lines": [2, 0], "overflow": 10.0,
+               "near_wrap": 0.1, "autofit": "normal"})
+    );
+    let within = FitFacts {
+        needed: 128_270,
+        overflow: 1_270,
+        margin_to_wrap: None,
+        autofit: Autofit::None,
+        ..fit
+    };
+    assert_eq!(
+        fit_json(&within),
+        json!({"fits": true, "needed": 10.1, "available": 10.0, "lines": [2, 0],
+               "within_allowance": 0.1, "allowance": 0.2})
+    );
+}

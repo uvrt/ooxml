@@ -10,26 +10,32 @@
 //! kept by content and shared by a deck's versions ([`PartModels`]).
 //!
 //! Saving is the package's: parts nothing touched keep their stored bytes, touched parts are
-//! written in the write contract's form (`ooxml-opc`).
+//! written in the write contract's form (`ooxml-opc`); `app.xml` is brought up to date with
+//! the slides an edit changed as the deck is saved ([`app`]).
 //!
 //! Also owns a deck's identity as pptx-agent 0.1 gives it (main's ruling 2026-12-02): its
 //! shapes' addresses ([`ids`]: `<sldId>.<local>`, `L<n>.<local>`, `M<n>.<local>`), its
 //! layouts and masters by key ([`Template`]), and the ids it has seen since it was opened
 //! ([`SeenIds`]), from which new shape and slide ids are drawn; and the stamp that freezes a
-//! shape's local id on its first mutation ([`stamp`]), which only a deck edit writes.
+//! shape's local id on its first mutation ([`stamp`]), which only a deck edit writes; and a
+//! part's tree with one shape replaced ([`reshape`]), what a deck edit rebuilds a part with; and what a change
+//! did to a deck in its own addresses ([`touched`]).
 //!
 //! Must not: resolve inheritance (`ooxml-slides-layout`), lay out or draw (the render
-//! track) or edit; a read never stamps: reading a deck leaves it byte for byte as it was.
+//! track) or decide an edit; a read never stamps: reading a deck leaves it byte for byte as it was.
 #![forbid(unsafe_code)]
 
+pub mod app;
 mod deck;
 mod design;
 pub mod ids;
 mod ledger;
 pub mod model;
 mod models;
+pub mod reshape;
 pub mod stamp;
 mod templates;
+pub mod touched;
 pub mod validate;
 
 pub use deck::{is_deck, Deck, PartKind, SlideEntry, SlidesError, EMU_PER_POINT};

@@ -31,6 +31,8 @@ fn facts(arguments: Value) -> Value {
         limits: &limits,
         date: "2026-01-05T09:00:00Z",
         editor: None,
+        batch: false,
+        written: &[],
     };
     let (args, _) = DesignFacts::accept(arguments, Some("pptx")).unwrap();
     match design_facts(&args, &call, &Never) {

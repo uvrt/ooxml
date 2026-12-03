@@ -1,0 +1,460 @@
+//! Owns: a slide's checks after an edit, measured (pptx-agent 0.1's `fit.slide_report` and
+//! `Slide.empty_placeholders`): each text body's fit in its frame ([`FitFacts`]: the height
+//! it needs and has, its lines per paragraph, the allowance of the last line box, how close
+//! a line comes to wrapping), and the slide's problems ([`Problem`]): text taller than its
+//! frame, shapes that collide (a shape over a placeholder holding something, two shapes'
+//! text, a line through text), shapes drawn past the slide's edge (a table's rows past its
+//! bottom, with how many fit); and the placeholders that hold nothing ([`empty_placeholders`]).
+//!
+//! Shapes are named by their index path in the slide's shape tree; lengths are EMU.
+//!
+//! Must not: measure (the caller's measure, through the fitting), name a shape by its id,
+//! or say what a reply carries (the tool layer's).
+
+use crate::fit::{fit_bodies_and_tables, Fitting, TableFit, TextFit};
+use crate::items::{items_of, tallest_line, Item, ItemKind, Rect};
+use crate::resolve::geometry::length_inside;
+use crate::resolve::{Layer, ResolvedSlide, SheetContext};
+use ooxml_drawingml::layout::LineContent;
+use ooxml_drawingml::tree::Node;
+use ooxml_drawingml::units::{emu_to_px, px_to_emu};
+use ooxml_text::DrawingMeasure;
+
+/// Below this (EMU, about 0.1 pt) a difference is measurement noise, not a problem.
+pub const TOLERANCE: f64 = 1270.0;
+/// How close (EMU) a line may come to its frame's right edge before PowerPoint might break
+/// it where this measurement does not: 0.16 pt.
+pub const WRAP_MARGIN: i64 = 2032;
+/// A line crossing less of a text area than this (EMU, a point) only touches it; two text
+/// regions overlapping less than this either way only touch.
+pub const CROSSING: f64 = 12700.0;
+/// The placeholder types PowerPoint fills itself (Insert > Header & Footer): never empty.
+const FILLED_BY_POWERPOINT: [&str; 4] = ["dt", "ftr", "sldNum", "hdr"];
+
+/// How a text body is fitted to its shape: `a:bodyPr`'s autofit, as it applies (its own or
+/// inherited).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Autofit {
+    /// No autofit: the text may overflow.
+    None,
+    /// `normAutofit`: the text shrinks.
+    Normal,
+    /// `spAutoFit`: the shape grows.
+    Shape,
+}
+
+impl Autofit {
+    /// 0.1's name: `none`, `normal`, `shape`.
+    #[must_use]
+    pub fn name(self) -> &'static str {
+        match self {
+            Autofit::None => "none",
+            Autofit::Normal => "normal",
+            Autofit::Shape => "shape",
+        }
+    }
+}
+
+/// How a shape's text fits its frame, as PowerPoint draws it (0.1's `TextFit`), EMU.
+#[derive(Debug, Clone, PartialEq)]
+pub struct FitFacts {
+    /// The height the text takes: its lines, the spacing between paragraphs and the
+    /// frame's top and bottom insets (0 without text).
+    pub needed: i64,
+    /// The height of the frame's text area.
+    pub available: i64,
+    /// How much more is needed than there is (0 when nothing).
+    pub overflow: i64,
+    /// How far `needed` may pass `available` with the text still drawn inside: the empty
+    /// bottom of the last line box, a fifth of the tallest line, never under
+    /// [`TOLERANCE`].
+    pub slack: i64,
+    /// How many lines each paragraph wraps to (0 for one without text).
+    pub lines: Vec<usize>,
+    /// The least room any line with text leaves before the right edge of its text area;
+    /// `None` where the frame does not wrap or holds no text.
+    pub margin_to_wrap: Option<i64>,
+    /// The autofit that applies.
+    pub autofit: Autofit,
+}
+
+impl FitFacts {
+    /// Whether the text overflows: past its frame by more than the allowance.
+    #[must_use]
+    pub fn overflows(&self) -> bool {
+        self.overflow > self.slack
+    }
+
+    /// Whether some line is within [`WRAP_MARGIN`] of wrapping.
+    #[must_use]
+    pub fn near_wrap(&self) -> bool {
+        self.margin_to_wrap.is_some_and(|m| m < WRAP_MARGIN)
+    }
+}
+
+/// How two shapes collide.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Overlap {
+    /// The shape's bounds (its text where it shows) cross what a placeholder holding
+    /// something shows; the amount is the area, EMU².
+    Placeholder,
+    /// Two shapes' text overlaps; the amount is the area, EMU².
+    Text,
+    /// A line or connector crosses another shape's text area; the amount is its length
+    /// inside, EMU.
+    Line,
+}
+
+impl Overlap {
+    /// 0.1's `detail`.
+    #[must_use]
+    pub fn name(self) -> &'static str {
+        match self {
+            Overlap::Placeholder => "placeholder",
+            Overlap::Text => "text",
+            Overlap::Line => "line",
+        }
+    }
+}
+
+/// A table's rows grown past the slide's bottom edge: where to split it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RowsPast {
+    /// The first row past the edge (from 1).
+    pub first: usize,
+    /// The last row (from 1): how many the table has.
+    pub last: usize,
+    /// How many rows, from the first, end at or above the edge.
+    pub fit: usize,
+}
+
+/// One problem on a slide.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Problem {
+    /// The shape's text is taller than its frame.
+    Overflow {
+        /// The shape.
+        path: Vec<usize>,
+        /// Its fit.
+        fit: FitFacts,
+    },
+    /// Two shapes collide.
+    Overlap {
+        /// How.
+        detail: Overlap,
+        /// The shape (the line, for [`Overlap::Line`]).
+        shape: Vec<usize>,
+        /// The other.
+        other: Vec<usize>,
+        /// The area (EMU²) or length (EMU), rounded.
+        amount: i64,
+    },
+    /// The shape is drawn past the slide's edge.
+    OffSlide {
+        /// The shape.
+        path: Vec<usize>,
+        /// How far, EMU.
+        past: i64,
+        /// For a table whose rows run past the bottom edge: which.
+        rows: Option<RowsPast>,
+    },
+}
+
+/// A slide's problems and the fit of every shape holding text, from one measurement.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct SlideReport {
+    /// Its problems: overflows, then collisions, then shapes off the slide.
+    pub problems: Vec<Problem>,
+    /// The fit of each shape holding text, back to front.
+    pub fits: Vec<(Vec<usize>, FitFacts)>,
+}
+
+/// A placeholder that holds nothing.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EmptyPlaceholder {
+    /// The shape.
+    pub path: Vec<usize>,
+    /// `p:ph@type` (`None`: a content placeholder).
+    pub kind: Option<String>,
+    /// `p:ph@idx`.
+    pub idx: Option<i64>,
+}
+
+/// The facts of a laid-out body, measured as `measure` measures (0.1's `_lay_out`'s
+/// `TextFit`).
+#[must_use]
+pub fn fit_facts(fit: &TextFit, measure: &dyn DrawingMeasure) -> FitFacts {
+    let body = &fit.layout.body;
+    let has_text = |index: usize| {
+        body.paragraphs
+            .get(index)
+            .is_some_and(|p| p.runs.iter().any(|r| !r.text.is_empty()))
+    };
+    let mut lines = vec![0; body.paragraphs.len()];
+    let columns = usize::try_from(body.properties.columns.max(1)).unwrap_or(1);
+    let wraps = body.properties.wrap != "none";
+    let (mut text, mut available, mut insets) = (0.0, 0.0, 0.0);
+    let mut margin: Option<f64> = None;
+    for column in &fit.layout.columns {
+        let d = &column.dims;
+        text += column.text_height;
+        available = d.height;
+        insets = d.top + d.bottom;
+        let text_width = (d.width - d.left - d.right) / columns as f64;
+        for line in &column.lines {
+            if let Some(count) = lines.get_mut(line.paragraph) {
+                *count += 1;
+            }
+            let LineContent::Text { segments, .. } = &line.content else {
+                continue;
+            };
+            if segments.iter().all(|s| s.text.is_empty()) {
+                continue;
+            }
+            let indent = body
+                .paragraphs
+                .get(line.paragraph)
+                .and_then(|p| p.properties.margin_left)
+                .map_or(0.0, emu_to_px);
+            let room = text_width - indent - line.width;
+            margin = Some(margin.map_or(room, |m: f64| m.min(room)));
+        }
+    }
+    for (index, count) in lines.iter_mut().enumerate() {
+        if !has_text(index) {
+            *count = 0;
+        }
+    }
+    if columns > 1 && body.properties.vert == "horz" {
+        text /= columns as f64;
+    }
+    let any_text = (0..body.paragraphs.len()).any(has_text);
+    let emu = |px: f64| px_to_emu(px).round_ties_even() as i64;
+    let needed = if any_text { emu(text + insets) } else { 0 };
+    let available = emu(available);
+    let overflow = (needed - available).max(0);
+    let tallest = tallest_line(fit, measure) * 72.0 / 96.0;
+    let slack = (TOLERANCE as i64).max((0.2 * tallest * 12700.0).round_ties_even() as i64);
+    FitFacts {
+        needed,
+        available,
+        overflow,
+        slack,
+        lines,
+        margin_to_wrap: margin.filter(|_| wraps).map(emu),
+        autofit: match body.properties.auto_fit.as_str() {
+            "normAutofit" => Autofit::Normal,
+            "spAutoFit" => Autofit::Shape,
+            _ => Autofit::None,
+        },
+    }
+}
+
+/// The problems of the slide `sheet` is the context of (resolved as `slide`, fitted with
+/// `fitting`), and the fit of each of its shapes holding text (0.1's `slide_report`); the
+/// slide is `size` (width, height) EMU.
+#[must_use]
+pub fn slide_report(
+    fitting: &Fitting<'_>,
+    slide: &ResolvedSlide,
+    sheet: &SheetContext<'_>,
+    size: (f64, f64),
+) -> SlideReport {
+    let (texts, tables) = fit_bodies_and_tables(fitting, slide);
+    let items = items_of(fitting, slide, sheet, &texts, &tables);
+    let mut fits = Vec::new();
+    for item in &items {
+        if item.kind != ItemKind::Shape || !item.text {
+            continue;
+        }
+        if let Some(fit) = texts.iter().find(|t| t.layer == Layer::Slide && t.path == item.path) {
+            fits.push((item.path.clone(), fit_facts(fit, fitting.measure)));
+        }
+    }
+    let mut problems: Vec<Problem> = fits
+        .iter()
+        .filter(|(_, fit)| fit.overflows())
+        .map(|(path, fit)| Problem::Overflow {
+            path: path.clone(),
+            fit: fit.clone(),
+        })
+        .collect();
+    problems.extend(collisions(&items));
+    for item in &items {
+        let (x0, y0, x1, y1) = item.bounds;
+        let past = (-x0).max(-y0).max(x1 - size.0).max(y1 - size.1);
+        if past <= TOLERANCE {
+            continue;
+        }
+        let rows = (item.kind == ItemKind::Table && y1 - size.1 == past && y0 < size.1)
+            .then(|| rows_past(&tables, item, size.1))
+            .flatten();
+        problems.push(Problem::OffSlide {
+            path: item.path.clone(),
+            past: past.round_ties_even() as i64,
+            rows,
+        });
+    }
+    SlideReport { problems, fits }
+}
+
+/// Which of a table's rows pass `bottom` (0.1's `rows_fitting`): its rows as drawn.
+fn rows_past(tables: &[TableFit], item: &Item, bottom: f64) -> Option<RowsPast> {
+    let table = tables.iter().find(|t| t.layer == Layer::Slide && t.path == item.path)?;
+    let mut y = item.bounds.1;
+    let mut fit = 0;
+    for height in &table.row_heights {
+        y += height.round_ties_even();
+        if y > bottom + TOLERANCE {
+            break;
+        }
+        fit += 1;
+    }
+    Some(RowsPast {
+        first: fit + 1,
+        last: table.row_heights.len(),
+        fit,
+    })
+}
+
+fn intersection(a: Rect, b: Rect) -> (f64, f64) {
+    (a.2.min(b.2) - a.0.max(b.0), a.3.min(b.3) - a.1.max(b.1))
+}
+
+fn inside(inner: Rect, outer: Rect) -> bool {
+    inner.0 >= outer.0 - TOLERANCE
+        && inner.1 >= outer.1 - TOLERANCE
+        && inner.2 <= outer.2 + TOLERANCE
+        && inner.3 <= outer.3 + TOLERANCE
+}
+
+/// Intended layering: one sits wholly on an opaque shape behind it (a label on a bar, a
+/// title on a banner, text on a picture).
+fn layered(a: &Item, b: &Item) -> bool {
+    [(a, b), (b, a)]
+        .iter()
+        .any(|(upper, lower)| lower.opaque && lower.order < upper.order && inside(upper.bounds, lower.bounds))
+}
+
+/// Whether a shape holds something: a shape its text, anything else itself.
+fn holds_something(item: &Item) -> bool {
+    item.kind != ItemKind::Shape || item.text
+}
+
+/// The slide's collisions (0.1's `_collisions`), each pair once.
+fn collisions(items: &[Item]) -> Vec<Problem> {
+    let mut out = Vec::new();
+    let mut reported: Vec<(Vec<usize>, Vec<usize>)> = Vec::new();
+    let mut report = |detail: Overlap, shape: &Item, other: &Item, amount: f64, out: &mut Vec<Problem>| {
+        let (a, b) = (&shape.path, &other.path);
+        if reported.iter().any(|(x, y)| (x == a && y == b) || (x == b && y == a)) {
+            return;
+        }
+        reported.push((a.clone(), b.clone()));
+        out.push(Problem::Overlap {
+            detail,
+            shape: shape.path.clone(),
+            other: other.path.clone(),
+            amount: amount.round_ties_even() as i64,
+        });
+    };
+    // A shape over a title or another placeholder holding something.
+    for anchor in items.iter().filter(|i| i.placeholder && holds_something(i)) {
+        for item in items {
+            if std::ptr::eq(item, anchor) || item.kind == ItemKind::Connector || item.route.is_some() {
+                continue;
+            }
+            if item.placeholder && !holds_something(item) {
+                continue;
+            }
+            let held = anchor.region.unwrap_or(anchor.bounds);
+            let mine = if item.text {
+                item.region.unwrap_or(item.bounds)
+            } else {
+                item.bounds
+            };
+            let (dx, dy) = intersection(held, mine);
+            if dx > TOLERANCE && dy > TOLERANCE && !layered(anchor, item) {
+                report(Overlap::Placeholder, item, anchor, dx * dy, &mut out);
+            }
+        }
+    }
+    // Two shapes holding text.
+    let texts: Vec<&Item> = items.iter().filter(|i| i.text && i.region.is_some()).collect();
+    for (index, first) in texts.iter().enumerate() {
+        for second in texts.iter().skip(index + 1) {
+            let (Some(a), Some(b)) = (first.region, second.region) else {
+                continue;
+            };
+            let (dx, dy) = intersection(a, b);
+            if dx > CROSSING && dy > CROSSING && !layered(first, second) {
+                report(Overlap::Text, second, first, dx * dy, &mut out);
+            }
+        }
+    }
+    // Lines through text.
+    for line in items {
+        let Some(route) = &line.route else {
+            continue;
+        };
+        for item in &texts {
+            if std::ptr::eq(*item, line) {
+                continue;
+            }
+            let region = if item.opaque { item.area } else { item.region };
+            let Some(region) = region else {
+                continue;
+            };
+            if item.opaque && item.order > line.order {
+                continue; // an opaque shape in front hides the line
+            }
+            let crossed = length_inside(route, region);
+            if crossed > CROSSING {
+                report(Overlap::Line, line, item, crossed, &mut out);
+            }
+        }
+    }
+    out
+}
+
+/// The placeholders of the slide `sheet` is the context of that hold nothing, in document
+/// order (0.1's `Slide.empty_placeholders`, measured in PowerPoint 16): a `p:sp` placeholder
+/// without text, or whose text is only white space -- but not one PowerPoint fills itself
+/// (date, footer, slide number, header), one holding a field, or one hidden.
+#[must_use]
+pub fn empty_placeholders(sheet: &SheetContext<'_>) -> Vec<EmptyPlaceholder> {
+    let mut out = Vec::new();
+    walk_empty(sheet.own_shapes(), &mut Vec::new(), &mut out);
+    out
+}
+
+fn walk_empty(nodes: &[Node], at: &mut Vec<usize>, out: &mut Vec<EmptyPlaceholder>) {
+    for (index, node) in nodes.iter().enumerate() {
+        at.push(index);
+        match node {
+            Node::Group(group) => walk_empty(&group.children, at, out),
+            Node::Shape(shape) => {
+                let empty = shape.placeholder.as_ref().filter(|ph| {
+                    !ph.kind.as_deref().is_some_and(|k| FILLED_BY_POWERPOINT.contains(&k))
+                        && !shape.info.hidden
+                        && shape.text.as_ref().is_none_or(|body| {
+                            let runs = || body.paragraphs.iter().flat_map(|p| &p.runs);
+                            !runs().any(|r| r.field_type.is_some()) && runs().all(|r| r.text.trim().is_empty())
+                        })
+                });
+                if let Some(ph) = empty {
+                    out.push(EmptyPlaceholder {
+                        path: at.clone(),
+                        kind: ph.kind.clone(),
+                        idx: ph.idx,
+                    });
+                }
+            }
+            _ => {}
+        }
+        at.pop();
+    }
+}
+
+#[cfg(test)]
+mod tests;

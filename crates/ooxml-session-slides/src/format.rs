@@ -19,13 +19,16 @@ use ooxml_session::{
     AnyVersion, DocKind, Finished, Format, FormatDoc, FormatRun, LockSpent, NewDocument, OpenEnv, Registry,
     SessionError, StoreClock, Stored, StoredDoc,
 };
+use ooxml_slides::touched::{Entry, SheetKind};
 use ooxml_slides::{is_deck, Deck, PartModels, EMU_PER_POINT};
 use ooxml_store::{Caller, Store};
+use ooxml_tools::problems::Validation;
 use ooxml_tools::roles::HostFacts;
 use ooxml_tools::{CallEnv, OpEffects, Tool, ToolError, ToolResult, WayOut};
-use ooxml_tools_slides::{DeckEdit, DeckEditor, Edited, FIND_ASSET, SERVED};
+use ooxml_tools_slides::{clock_at, DeckEdit, DeckEditor, Edited, FIND_ASSET, SERVED};
 use serde_json::{Map, Value};
 use std::any::Any;
+use std::collections::HashSet;
 use std::sync::{Arc, Mutex, PoisonError};
 
 /// Where a deck's internal errors say they came from.
@@ -84,9 +87,11 @@ impl Format for SlidesFormat {
             .collect();
         let clock = Arc::new(StoreClock(Arc::clone(&env.context.clock)));
         Ok(Arc::new(SlidesDoc {
-            stored: Stored::new(Store::new(DeckDoc::opened(package), env.store, clock)),
+            stored: Stored::new(Store::new(DeckDoc::opened(package.clone()), env.store, clock)),
             models,
             baseline,
+            clock: Arc::clone(&env.context.clock),
+            opened: package,
         }))
     }
 
@@ -119,6 +124,11 @@ pub struct SlidesDoc {
     models: Arc<PartModels>,
     /// The problems it opened with (`ooxml_slides::validate`, 0.1's `validate.check()`).
     baseline: Vec<Problem>,
+    /// The session's clock: the moment the checks lay a slide's date fields out at.
+    clock: Arc<dyn ooxml_base::context::Clock>,
+    /// The package as it was opened: what a save brings `app.xml` up to date from
+    /// (`ooxml_slides::app`).
+    opened: Package,
 }
 
 impl SlidesDoc {
@@ -152,6 +162,92 @@ impl SlidesDoc {
     fn deck(&self, at: &AnyVersion) -> Result<Deck, SessionError> {
         Deck::read_with(at.package().clone(), Arc::clone(&self.models)).map_err(SessionError::format)
     }
+
+    /// `deck`'s problems against those it opened with (0.1's `validate_delta`: the save
+    /// gate's comparison).
+    fn validation_of(&self, deck: &Deck) -> Validation {
+        let now: Vec<Problem> = ooxml_slides::validate::check(deck)
+            .iter()
+            .map(ooxml_tools_slides::problems::problem)
+            .collect();
+        let before: HashSet<&Problem> = self.baseline.iter().collect();
+        let after: HashSet<&Problem> = now.iter().collect();
+        Validation {
+            new: now.iter().filter(|p| !before.contains(p)).cloned().collect(),
+            fixed: self.baseline.iter().filter(|p| !after.contains(p)).cloned().collect(),
+            baseline: self.baseline.len(),
+        }
+    }
+
+    /// The checks of `deck` after a call that touched `touched` (one home for every deck
+    /// tool: `ooxml_tools_slides::checks`), date fields laid out at the session's clock.
+    fn checks_of(&self, deck: &Deck, touched: &[String]) -> Map<String, Value> {
+        let clock = clock_at(&ooxml_session::revision_date(self.clock.now()));
+        ooxml_tools_slides::checks::deck_checks(deck, touched, clock, &self.validation_of(deck))
+    }
+}
+
+/// A touched entry as the application reads it.
+fn entry_json(entry: &Entry) -> Value {
+    let list = |items: &[String]| Value::from(items.to_vec());
+    let mut out = Map::new();
+    match entry {
+        Entry::Sheet {
+            kind,
+            address,
+            made,
+            shapes,
+            created,
+            removed,
+            whole,
+            notes,
+            comments,
+            affects,
+        } => {
+            let key = match kind {
+                SheetKind::Slide => "slide",
+                SheetKind::Layout => "layout",
+                SheetKind::Master => "master",
+            };
+            out.insert(key.into(), Value::from(address.as_str()));
+            if let Some(made) = made {
+                let said = if *made { "created" } else { "removed" };
+                out.insert(said.into(), list(std::slice::from_ref(address)));
+                return Value::Object(out);
+            }
+            for (name, items) in [("shapes", shapes), ("created", created), ("removed", removed)] {
+                if !items.is_empty() {
+                    out.insert(name.into(), list(items));
+                }
+            }
+            for (name, flag) in [("whole", whole), ("notes", notes), ("comments", comments)] {
+                if *flag {
+                    out.insert(name.into(), Value::Bool(true));
+                }
+            }
+            if let Some(affects) = affects {
+                out.insert("affects".into(), list(affects));
+            }
+        }
+        Entry::Theme { key, affects } => {
+            out.insert("theme".into(), Value::from(key.as_str()));
+            out.insert("affects".into(), list(affects));
+        }
+        Entry::Deck { changes, affects } => {
+            out.insert("deck".into(), list(changes));
+            if !affects.is_empty() {
+                out.insert("affects".into(), list(affects));
+            }
+        }
+        Entry::Part { part, made } => {
+            out.insert("part".into(), Value::from(part.as_str()));
+            if let Some(made) = made {
+                let said = if *made { "created" } else { "removed" };
+                out.insert(said.into(), list(std::slice::from_ref(part)));
+            }
+        }
+    }
+    Value::Object(out)
 }
 
 /// The session's cache budget as the part models' memo reserves from it.
@@ -176,8 +272,12 @@ impl FormatDoc for SlidesDoc {
         &self.stored
     }
 
+    /// The version's package with `app.xml` brought up to date with the slides it changed
+    /// since the deck was opened (0.1's `write_replacements`).
     fn save(&self, at: &AnyVersion, _checked: bool) -> Result<Vec<u8>, SessionError> {
-        Ok(at.package().save()?)
+        let deck = self.deck(at)?;
+        let opened = Deck::read_with(self.opened.clone(), Arc::clone(&self.models)).map_err(SessionError::format)?;
+        Ok(ooxml_slides::app::saved_with_app(&deck, &opened)?.save()?)
     }
 
     fn run(&self, tool: &dyn Tool, run: &FormatRun<'_>) -> ToolResult<Value> {
@@ -201,6 +301,8 @@ impl FormatDoc for SlidesDoc {
             language: run.locale.map_or("en-US", |l| l.language.as_ref()),
             limits: &run.context.limits,
             date: run.date,
+            batch: run.txn.is_some(),
+            written: &run.context.values.written,
         };
         let mut effects = OpEffects::default();
         let mut env = CallEnv {
@@ -230,6 +332,55 @@ impl FormatDoc for SlidesDoc {
 
     fn baseline(&self) -> Vec<Problem> {
         self.baseline.clone()
+    }
+
+    fn validation(&self, at: &AnyVersion) -> Option<Validation> {
+        Some(self.validation_of(&self.deck(at).ok()?))
+    }
+
+    /// 0.1's checks after a changing call: the slides it touched (and those a layout or
+    /// master it touched shows on) measured, and the validation delta.
+    fn checks(
+        &self,
+        at: &AnyVersion,
+        _made: Option<&(dyn Any + Send + Sync)>,
+        touched: &[String],
+    ) -> Option<Map<String, Value>> {
+        Some(self.checks_of(&self.deck(at).ok()?, touched))
+    }
+
+    /// A batch's checks: what its ops touched read from what it changed (each slide, layout
+    /// and master whose drawing changed).
+    fn batch_checks(
+        &self,
+        before: Option<&AnyVersion>,
+        after: &AnyVersion,
+        _context: &ooxml_session::CallContext,
+        _cancel: &ooxml_session::CallCancel<'_>,
+    ) -> Option<Map<String, Value>> {
+        let now = self.deck(after).ok()?;
+        let then = before.and_then(|b| self.deck(b).ok());
+        let touched: Vec<String> = then
+            .map(|then| ooxml_slides::touched::touched(&then, &now))
+            .unwrap_or_default()
+            .into_iter()
+            .filter_map(|entry| match entry {
+                Entry::Sheet { address, .. } => Some(address),
+                _ => None,
+            })
+            .collect();
+        Some(self.checks_of(&now, &touched))
+    }
+
+    /// What a call touched in the deck's own addresses (0.1's `touched.py`).
+    fn touched(&self, before: &AnyVersion, after: &AnyVersion, _made: Option<&(dyn Any + Send + Sync)>) -> Vec<Value> {
+        let (Ok(then), Ok(now)) = (self.deck(before), self.deck(after)) else {
+            return Vec::new();
+        };
+        ooxml_slides::touched::touched(&then, &now)
+            .iter()
+            .map(entry_json)
+            .collect()
     }
 
     /// The texts a check of numbers reads in a deck: not served until the deck's facts are

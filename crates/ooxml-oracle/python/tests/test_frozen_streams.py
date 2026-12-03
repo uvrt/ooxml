@@ -166,6 +166,35 @@ def test_only_a_refusal_naming_not_supported_is_waiting() -> None:
     assert not frozen_streams.waiting({"ok": True, "data": {"not_supported": 1}})
 
 
+def _batch(*errors: dict | None) -> dict:
+    return {"ok": True, "data": {"ops": [{"op": i, **({"error": e} if e else {"summary": "done"})}
+                                         for i, e in enumerate(errors)]}}
+
+
+def test_a_batch_op_refused_after_a_waiting_call_is_waiting_where_the_reference_applied_it() -> None:
+    expected = [{"at": 0, "event": "open"}, {"at": 1, "event": "call", "tool": "ppt_add_slide"},
+                {"at": 2, "event": "call", "tool": "batch", "result": _batch(None, None)}]
+    replayed = [{"at": 0}, {"at": 1, "event": "call", "result": {"ok": False, "error": {"details": {"not_supported": "x"}}}},
+                {"at": 2, "event": "call", "result": _batch(None, {"code": "not_found"})}]
+    left = [{"at": 2, "event": "call", "paths": ["result.data.ops[1].error.code"]}]
+    rows = frozen_streams.classify(expected, replayed, left, left)
+    assert [r["class"] for r in rows] == ["waiting", "waiting"]
+    assert rows[1].get("after")
+
+
+def test_a_batch_op_refused_compares_without_a_waiting_call_or_where_the_reference_refused_it_too() -> None:
+    assert not frozen_streams.waiting(_batch(None, {"code": "not_found"}))
+    assert frozen_streams.refused(_batch(None, {"code": "not_found"}), _batch(None, None))
+    assert not frozen_streams.refused(_batch(None, {"code": "not_found"}), _batch(None, {"code": "not_found"}))
+    assert not frozen_streams.refused(_batch(None, {"code": "not_found"}))
+    assert not frozen_streams.refused(_batch(None, None), _batch(None, None))
+    # no waiting call before it in the case: different
+    expected = [{"at": 0, "event": "open"}, {"at": 1, "event": "call", "tool": "batch", "result": _batch(None, None)}]
+    replayed = [{"at": 0}, {"at": 1, "event": "call", "result": _batch(None, {"code": "not_found"})}]
+    left = [{"at": 1, "event": "call", "paths": ["result.data.ops[1].error.code"]}]
+    assert [r["class"] for r in frozen_streams.classify(expected, replayed, left, left)] == ["different"]
+
+
 # -- the frozen streams on disk ----------------------------------------------------------------
 
 STREAMS = [(package, name, path) for package in frozen_streams.PACKAGES
