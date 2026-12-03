@@ -93,28 +93,8 @@ fn areas(
 ) -> Result<HashMap<String, Vec<Area>>, PolicyError> {
     let mut out: HashMap<String, Vec<Area>> = HashMap::new();
     for (n, text) in policy.cells.iter().enumerate() {
-        let path = format!("cells[{n}]");
-        let Ok(Address::Range(address)) = parse_address(text) else {
-            return Err(refused(&path, "names no sheet of the workbook", Vec::new()));
-        };
-        let shown = crate::declare::shown_sheets(workbook, regions);
-        let index = match address.sheet() {
-            SheetRef::Name(name) => {
-                let names: Vec<&str> = shown.iter().map(|s| s.name.as_str()).collect();
-                match pick_sheet(&names, name).as_slice() {
-                    [one] => Some(*one),
-                    _ => None,
-                }
-            }
-            SheetRef::Id(id) => shown.iter().position(|s| s.id == Some(i64::from(*id))),
-        };
-        let Some(sheet) = index.and_then(|i| shown.get(i)) else {
-            return Err(refused(&path, "names no sheet of the workbook", Vec::new()));
-        };
-        let Some(part) = &sheet.part else {
-            return Err(refused(&path, "names a sheet that holds no cells", Vec::new()));
-        };
-        out.entry(part.clone()).or_default().push(address.area());
+        let (part, area) = cell_area(workbook, regions, text, &format!("cells[{n}]"))?;
+        out.entry(part).or_default().push(area);
     }
     for (n, entry) in policy.tables.iter().enumerate() {
         let path = format!("tables[{n}]");
@@ -173,6 +153,31 @@ fn areas(
         }
     }
     Ok(out)
+}
+
+/// A policy's cell or range `text` (at `path`) as its sheet's part and area.
+fn cell_area(workbook: &Workbook, regions: &Regions, text: &str, path: &str) -> Result<(String, Area), PolicyError> {
+    let Ok(Address::Range(address)) = parse_address(text) else {
+        return Err(refused(path, "names no sheet of the workbook", Vec::new()));
+    };
+    let shown = crate::declare::shown_sheets(workbook, regions);
+    let index = match address.sheet() {
+        SheetRef::Name(name) => {
+            let names: Vec<&str> = shown.iter().map(|s| s.name.as_str()).collect();
+            match pick_sheet(&names, name).as_slice() {
+                [one] => Some(*one),
+                _ => None,
+            }
+        }
+        SheetRef::Id(id) => shown.iter().position(|s| s.id == Some(i64::from(*id))),
+    };
+    let Some(sheet) = index.and_then(|i| shown.get(i)) else {
+        return Err(refused(path, "names no sheet of the workbook", Vec::new()));
+    };
+    let Some(part) = &sheet.part else {
+        return Err(refused(path, "names a sheet that holds no cells", Vec::new()));
+    };
+    Ok((part.clone(), address.area()))
 }
 
 /// The table, declared table or region `name` names; `bad_policy` when there is none, a name

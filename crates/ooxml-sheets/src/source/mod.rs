@@ -399,7 +399,7 @@ impl<'a> Placing<'a> {
     fn formula(&mut self, cell: &TypedCell) {
         let Some(formula) = &cell.formula else { return };
         self.count(formula.cache.as_str());
-        if formula.text.as_deref().is_some_and(|t| self.external.holds(t)) {
+        if formula.written().is_some_and(|t| self.external.holds(t)) {
             self.count("external");
         }
         if formula.cache != Cache::Saved {

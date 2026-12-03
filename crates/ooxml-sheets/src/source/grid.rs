@@ -60,7 +60,7 @@ impl Grid {
             cleaned: HashMap::new(),
         };
         if let Some(span) = &region.span {
-            grid.clean(span, workbook.date1904(), settings)?;
+            grid.clean(span, workbook, settings)?;
         }
         Ok(grid)
     }
@@ -91,7 +91,8 @@ impl Grid {
 
     /// Each column's rules applied to its cells: text, or (`on` `shown`) a number or percent
     /// as the text Excel shows it, which is then always cleaned.
-    fn clean(&mut self, span: &Span, date1904: bool, settings: &ReadSettings) -> Result<(), SourceError> {
+    fn clean(&mut self, span: &Span, workbook: &Workbook, settings: &ReadSettings) -> Result<(), SourceError> {
+        let date1904 = workbook.date1904();
         for (offset, clean) in span.clean.iter().enumerate() {
             let Some(clean) = clean else { continue };
             let rules = Rules::compile(clean).map_err(|e| SourceError::unreadable(e.message))?;
@@ -99,7 +100,7 @@ impl Grid {
                 let Some(cell) = row.get(offset).and_then(Option::as_ref) else {
                     continue;
                 };
-                if let Some(cleaned) = clean_cell(&rules, cell, date1904, settings) {
+                if let Some(cleaned) = clean_cell(&rules, cell, (workbook, date1904), settings) {
                     self.cleaned.insert((index + 1, offset), cleaned);
                 }
             }
@@ -109,8 +110,13 @@ impl Grid {
 }
 
 /// What `rules` make of `cell`, when they change it or make it a list (0.1's `clean_value`
-/// and `shown`).
-fn clean_cell(rules: &Rules, cell: &TypedCell, date1904: bool, settings: &ReadSettings) -> Option<CleanedCell> {
+/// and `shown`: the text shown redacted as the workbook's texts are).
+fn clean_cell(
+    rules: &Rules,
+    cell: &TypedCell,
+    (workbook, date1904): (&Workbook, bool),
+    settings: &ReadSettings,
+) -> Option<CleanedCell> {
     let outcome = match (cell.t, &cell.v) {
         (ValueType::Number | ValueType::Percent, _) if rules.on == CleanOn::Shown => {
             let shown = cell_value(cell)
@@ -125,7 +131,7 @@ fn clean_cell(rules: &Rules, cell: &TypedCell, date1904: bool, settings: &ReadSe
             // A number read as its shown text is cleaned whatever the rules do.
             crate::clean::Outcome {
                 changed: true,
-                ..rules.read(&text)
+                ..rules.read(&workbook.redacted(&text))
             }
         }
         (ValueType::Text, CellData::Text(text)) => {

@@ -397,7 +397,7 @@ fn a_table_named_by_a_redacted_term_is_no_table_and_a_formula_holding_one_is_wit
     let mut formulas = Vec::new();
     read_cells(&book, &book.sheets()[0], &ReadSettings::default(), &mut |cell| {
         if let Some(f) = cell.formula {
-            formulas.push((cell.address, f.text, f.withheld));
+            formulas.push((cell.address, f.text, f.withheld.is_some()));
         }
         true
     })

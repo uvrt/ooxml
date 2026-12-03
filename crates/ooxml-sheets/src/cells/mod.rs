@@ -142,8 +142,26 @@ pub struct Formula {
     /// What its saved value is worth.
     pub cache: Cache,
     /// Its text holds a term the workbook redacts: withheld (`text` is `None`), as 0.1's
-    /// `formula_withheld`.
-    pub withheld: bool,
+    /// `formula_withheld`; kept for this crate's own reads of it (an external reference).
+    pub withheld: Option<Withheld>,
+}
+
+/// A formula's text withheld from every result: read only inside this crate (whether it
+/// reaches another workbook), never shown.
+#[derive(Clone, PartialEq, Eq)]
+pub struct Withheld(pub(crate) String);
+
+impl std::fmt::Debug for Withheld {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Withheld")
+    }
+}
+
+impl Formula {
+    /// Its text as written, withheld or not: for this crate's own reads, never a result.
+    pub(crate) fn written(&self) -> Option<&str> {
+        self.text.as_deref().or(self.withheld.as_ref().map(|w| w.0.as_str()))
+    }
 }
 
 /// One cell's value, typed.
@@ -580,7 +598,7 @@ impl Pass<'_> {
             array: None,
             volatile: false,
             cache: self.cache,
-            withheld: false,
+            withheld: None,
         };
         if kind == Some("shared") {
             let group = attribute(f, "si");
@@ -625,7 +643,7 @@ impl Pass<'_> {
     fn withheld(&self, mut formula: Formula) -> Formula {
         if let (Some(redaction), Some(text)) = (&self.redaction, &formula.text) {
             if redaction.holds(text) {
-                (formula.text, formula.withheld) = (None, true);
+                formula.withheld = formula.text.take().map(Withheld);
             }
         }
         formula
