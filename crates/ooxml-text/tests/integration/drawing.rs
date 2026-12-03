@@ -3,6 +3,7 @@
 //! character, kinsoku, line breaks, and the least one line.
 #![allow(clippy::unwrap_used, clippy::indexing_slicing)]
 
+use ooxml_text::script::HangingMarks;
 use ooxml_text::{wrap, wrap_lines, DrawRun, DrawingMeasure, Faces, LineWidths, TabStops, WordBreaks};
 
 struct Mono;
@@ -34,6 +35,7 @@ fn runs<'a>(texts: &[&'a str]) -> Vec<DrawRun<'a>> {
             size: 10.0,
             bold: false,
             faces: Faces::default(),
+            hanging: HangingMarks::None,
         })
         .collect()
 }
@@ -135,4 +137,60 @@ fn breaks_and_empty_text() {
     assert_eq!(lines(&["\n"], 100.0), [""]);
     assert_eq!(lines(&[""], 100.0), [""]);
     assert_eq!(lines(&["ab", "cd ef"], 50.0), ["ab|cd", "ef"]);
+}
+
+/// `powerpoint/observations/hanging-punct.json`: a box as wide as the text up to its closing
+/// mark and half the mark keeps the mark on the line in a Korean or Chinese run (it hangs past
+/// the edge), not in an English one; Japanese hangs commas and full stops but not `)`.
+#[test]
+fn a_closing_mark_hangs_past_the_edge_as_the_runs_language_lets_it() {
+    let wrapped = |text: &str, width: f64, hanging: HangingMarks| {
+        let run = [DrawRun {
+            text,
+            size: 10.0,
+            bold: false,
+            faces: Faces::default(),
+            hanging,
+        }];
+        joined(wrap(&run, width, &Mono))
+    };
+    assert_eq!(wrapped("ab cdef) gh", 75.0, HangingMarks::Closing), ["ab cdef)", "gh"]);
+    assert_eq!(wrapped("ab cdef) gh", 75.0, HangingMarks::None), ["ab", "cdef)", "gh"]);
+    assert_eq!(
+        wrapped("ab cdef) gh", 75.0, HangingMarks::Japanese),
+        ["ab", "cdef)", "gh"]
+    );
+    assert_eq!(
+        wrapped("漢字漢字漢字。漢", 65.0, HangingMarks::Japanese),
+        ["漢字漢字漢字。", "漢"]
+    );
+    assert_eq!(
+        wrapped("漢字漢字漢字。漢", 65.0, HangingMarks::None),
+        ["漢字漢字漢", "字。漢"]
+    );
+}
+
+/// `powerpoint/observations/hanging-punct.json`: the mark's run's `lang` decides, else its
+/// `altLang` (smart-mailbox's `)` runs are `en-US` with `altLang="ko-KR"`, and hang).
+#[test]
+fn a_runs_alternative_language_decides_where_its_own_is_not_east_asian() {
+    assert_eq!(
+        HangingMarks::of_language(Some("en-US"), Some("ko-KR")),
+        HangingMarks::Closing
+    );
+    assert_eq!(
+        HangingMarks::of_language(Some("en-US"), Some("ja-JP")),
+        HangingMarks::Japanese
+    );
+    assert_eq!(
+        HangingMarks::of_language(Some("zh-TW"), Some("en-US")),
+        HangingMarks::Closing
+    );
+    assert_eq!(
+        HangingMarks::of_language(Some("ja-JP"), Some("ko-KR")),
+        HangingMarks::Japanese
+    );
+    assert_eq!(HangingMarks::of_language(Some("en-US"), None), HangingMarks::None);
+    assert!(HangingMarks::Japanese.hangs('。') && !HangingMarks::Japanese.hangs('」'));
+    assert!(HangingMarks::Closing.hangs('」') && !HangingMarks::Closing.hangs('「'));
 }

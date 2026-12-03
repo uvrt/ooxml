@@ -416,6 +416,7 @@ fn paragraph_properties(
             margin_left: first!(margin_left),
             indent: first!(indent),
             tab_stops: first!(tabs).unwrap_or_default(),
+            hanging_punct: first!(hanging_punct).unwrap_or(true),
         },
         picture,
     )
@@ -500,6 +501,8 @@ fn run(
         }),
         outline,
         highlight: colour(at, m.highlight.as_ref()),
+        lang: m.lang.clone(),
+        alt_lang: m.alt_lang.clone(),
     };
     (properties, from)
 }

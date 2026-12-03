@@ -36,7 +36,10 @@ FILES = {"Calibri": "Calibri.ttf", "Malgun Gothic": "malgun.ttf", "MS Gothic": "
 SIZE = 32
 EMU = 12700
 
-#: A line's script: (Latin face, East Asian face, text before the mark, language).
+#: A line's script: (Latin face, East Asian face, text before the mark, language). The
+#: language is a run's ``lang``; ``"a alt b"`` adds ``altLang="b"``; ``"a then b"`` puts the
+#: mark and what follows in a run of its own in ``b`` (smart-mailbox's ``)`` runs: ``en-US``
+#: with ``altLang="ko-KR"``, after a ``ko-KR`` run).
 LINES = {
     "korean": ("Calibri", "Malgun Gothic", "가 abcde fghij", "ko-KR"),
     "korean-hangul": ("Calibri", "Malgun Gothic", "적외선 모션 센서", "ko-KR"),
@@ -45,6 +48,11 @@ LINES = {
     "chinese-hant": ("MingLiU", "MingLiU", "漢字漢字漢字漢字", "zh-TW"),
     "latin-zh-cn": ("Calibri", "Microsoft YaHei", "aa abcde fghij", "zh-CN"),
     "latin-ja": ("Calibri", "MS Gothic", "aa abcde fghij", "ja-JP"),
+    "latin-en-alt-ko": ("Calibri", "Malgun Gothic", "aa abcde fghij", "en-US alt ko-KR"),
+    "latin-en-alt-ja": ("Calibri", "MS Gothic", "aa abcde fghij", "en-US alt ja-JP"),
+    "korean-then-en": ("Calibri", "Malgun Gothic", "적외선 모션 센서", "ko-KR then en-US"),
+    "korean-then-en-alt-ko": ("Calibri", "Malgun Gothic", "적외선 모션 센서", "ko-KR then en-US alt ko-KR"),
+    "latin-en-then-ko": ("Calibri", "Malgun Gothic", "aa abcde fghij", "en-US then ko-KR"),
     "latin-en": ("Calibri", "Malgun Gothic", "aa abcde fghij", "en-US"),
     "latin-ko": ("Calibri", "Malgun Gothic", "aa abcde fghij", "ko-KR"),
 }
@@ -69,19 +77,27 @@ def cases() -> list[dict]:
             for line in LINES for mark in MARKS for hanging in HANGING]
 
 
+def run_xml(text: str, lang: str, latin: str, ea: str) -> str:
+    lang, _, alt = lang.partition(" alt ")
+    alt = f' altLang="{alt}"' if alt else ""
+    return (f'<a:r><a:rPr lang="{lang}"{alt} sz="{SIZE * 100}" dirty="0">'
+            f'<a:latin typeface="{latin}"/><a:ea typeface="{ea}"/></a:rPr><a:t>{escape(text)}</a:t></a:r>')
+
+
 def box(i: int, case: dict, width: float) -> str:
-    latin, ea, _, lang = LINES[case["line"]]
+    latin, ea, before, lang = LINES[case["line"]]
     attr = f' hangingPunct="{case["hanging"]}"' if case["hanging"] else ""
-    text = LINES[case["line"]][2] + case["mark"] + " end"
+    first, _, then = lang.partition(" then ")
+    after = case["mark"] + " end"
+    runs = (run_xml(before, first, latin, ea) + run_xml(after, then, latin, ea) if then
+            else run_xml(before + after, first, latin, ea))
     row, column = divmod(i, 3)
     return (f'<p:sp><p:nvSpPr><p:cNvPr id="{i + 2}" name="c{i}"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr>'
             f'<p:spPr><a:xfrm><a:off x="{(10 + 310 * column) * EMU}" y="{(10 + 90 * row) * EMU}"/>'
             f'<a:ext cx="{round(width * EMU)}" cy="{80 * EMU}"/></a:xfrm>'
             '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr>'
             '<p:txBody><a:bodyPr wrap="square" lIns="0" tIns="0" rIns="0" bIns="0"><a:noAutofit/></a:bodyPr>'
-            f'<a:lstStyle/><a:p><a:pPr{attr}/><a:r><a:rPr lang="{lang}" sz="{SIZE * 100}" dirty="0">'
-            f'<a:latin typeface="{latin}"/><a:ea typeface="{ea}"/></a:rPr>'
-            f'<a:t>{escape(text)}</a:t></a:r></a:p></p:txBody></p:sp>')
+            f'<a:lstStyle/><a:p><a:pPr{attr}/>{runs}</a:p></p:txBody></p:sp>')
 
 
 def main() -> int:

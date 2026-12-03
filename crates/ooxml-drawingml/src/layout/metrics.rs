@@ -10,6 +10,7 @@ use crate::drawable::Bullet;
 use crate::drawable::{Paragraph, RunProperties, TextBody};
 use crate::text::Spacing;
 use crate::units::{emu_to_px, PX_PER_PT};
+use ooxml_text::script::HangingMarks;
 use ooxml_text::{wrap_lines, DrawRun, DrawSegment, DrawingMeasure, Faces, LineWidths, TabStops};
 
 /// A body's size where no run states one, points.
@@ -324,6 +325,7 @@ pub fn wrap_paragraph(
     scale: f64,
     m: &dyn DrawingMeasure,
 ) -> Vec<Vec<DrawSegment>> {
+    let hangs = wrapping.rules.hanging_punctuation && paragraph.properties.hanging_punct;
     let runs: Vec<DrawRun<'_>> = paragraph
         .runs
         .iter()
@@ -335,6 +337,11 @@ pub fn wrap_paragraph(
             },
             bold: r.properties.bold,
             faces: faces(&r.properties),
+            hanging: if hangs {
+                HangingMarks::of_language(r.properties.lang.as_deref(), r.properties.alt_lang.as_deref())
+            } else {
+                HangingMarks::None
+            },
         })
         .collect();
     let tabs =

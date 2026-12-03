@@ -3104,6 +3104,11 @@ impl<'a> ParagraphProperties<'a> {
         xmlread::attr_num(self.0, "indent")
     }
 
+    /// `@hangingPunct` (str).
+    pub fn hanging_punct(self) -> Option<&'a str> {
+        xmlread::attr(self.0, "hangingPunct")
+    }
+
     /// The first `lnSpc` child.
     pub fn line_spacing(self) -> Option<Spacing<'a>> {
         xmlread::child(self.0, "lnSpc").map(Spacing::new)

@@ -297,6 +297,10 @@ pub struct RunProperties {
     pub outline: Option<TextOutline>,
     /// The highlight.
     pub highlight: Option<Colour>,
+    /// The language (`lang`): which punctuation may hang past a line's edge.
+    pub lang: Option<String>,
+    /// The alternative language (`altLang`).
+    pub alt_lang: Option<String>,
 }
 
 /// A run of text.
@@ -360,6 +364,8 @@ pub struct ParagraphProperties {
     pub indent: Option<f64>,
     /// Tab stops.
     pub tab_stops: Vec<TabStop>,
+    /// `hangingPunct`: punctuation may hang past a line's edge (on where no level states it).
+    pub hanging_punct: bool,
 }
 
 impl Default for ParagraphProperties {
@@ -378,6 +384,7 @@ impl Default for ParagraphProperties {
             margin_left: None,
             indent: None,
             tab_stops: Vec::new(),
+            hanging_punct: true,
         }
     }
 }

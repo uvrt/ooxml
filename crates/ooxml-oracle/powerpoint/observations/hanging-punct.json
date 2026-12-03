@@ -46,6 +46,36 @@
    "before": "aa abcde fghij",
    "lang": "ja-JP"
   },
+  "latin-en-alt-ko": {
+   "latin": "Calibri",
+   "ea": "Malgun Gothic",
+   "before": "aa abcde fghij",
+   "lang": "en-US alt ko-KR"
+  },
+  "latin-en-alt-ja": {
+   "latin": "Calibri",
+   "ea": "MS Gothic",
+   "before": "aa abcde fghij",
+   "lang": "en-US alt ja-JP"
+  },
+  "korean-then-en": {
+   "latin": "Calibri",
+   "ea": "Malgun Gothic",
+   "before": "적외선 모션 센서",
+   "lang": "ko-KR then en-US"
+  },
+  "korean-then-en-alt-ko": {
+   "latin": "Calibri",
+   "ea": "Malgun Gothic",
+   "before": "적외선 모션 센서",
+   "lang": "ko-KR then en-US alt ko-KR"
+  },
+  "latin-en-then-ko": {
+   "latin": "Calibri",
+   "ea": "Malgun Gothic",
+   "before": "aa abcde fghij",
+   "lang": "en-US then ko-KR"
+  },
   "latin-en": {
    "latin": "Calibri",
    "ea": "Malgun Gothic",
@@ -4446,6 +4476,3141 @@
    "lines": [
     "aa abcde fghij",
     "「 end"
+   ],
+   "hangs": false
+  },
+  "latin-en-alt-ko/)/absent": {
+   "line": "latin-en-alt-ko",
+   "mark": ")",
+   "hanging": null,
+   "box_pt": 185.023,
+   "lines": [
+    "aa abcde fghij) ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "latin-en-alt-ko/)/1": {
+   "line": "latin-en-alt-ko",
+   "mark": ")",
+   "hanging": "1",
+   "box_pt": 185.023,
+   "lines": [
+    "aa abcde fghij) ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "latin-en-alt-ko/)/0": {
+   "line": "latin-en-alt-ko",
+   "mark": ")",
+   "hanging": "0",
+   "box_pt": 185.023,
+   "lines": [
+    "aa abcde ",
+    "fghij) end"
+   ],
+   "hangs": false
+  },
+  "latin-en-alt-ko/,/absent": {
+   "line": "latin-en-alt-ko",
+   "mark": ",",
+   "hanging": null,
+   "box_pt": 184.164,
+   "lines": [
+    "aa abcde fghij, ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "latin-en-alt-ko/,/1": {
+   "line": "latin-en-alt-ko",
+   "mark": ",",
+   "hanging": "1",
+   "box_pt": 184.164,
+   "lines": [
+    "aa abcde fghij, ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "latin-en-alt-ko/,/0": {
+   "line": "latin-en-alt-ko",
+   "mark": ",",
+   "hanging": "0",
+   "box_pt": 184.164,
+   "lines": [
+    "aa abcde ",
+    "fghij, end"
+   ],
+   "hangs": false
+  },
+  "latin-en-alt-ko/./absent": {
+   "line": "latin-en-alt-ko",
+   "mark": ".",
+   "hanging": null,
+   "box_pt": 184.211,
+   "lines": [
+    "aa abcde fghij. ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "latin-en-alt-ko/./1": {
+   "line": "latin-en-alt-ko",
+   "mark": ".",
+   "hanging": "1",
+   "box_pt": 184.211,
+   "lines": [
+    "aa abcde fghij. ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "latin-en-alt-ko/./0": {
+   "line": "latin-en-alt-ko",
+   "mark": ".",
+   "hanging": "0",
+   "box_pt": 184.211,
+   "lines": [
+    "aa abcde ",
+    "fghij. end"
+   ],
+   "hangs": false
+  },
+  "latin-en-alt-ko/:/absent": {
+   "line": "latin-en-alt-ko",
+   "mark": ":",
+   "hanging": null,
+   "box_pt": 184.453,
+   "lines": [
+    "aa abcde fghij: ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "latin-en-alt-ko/:/1": {
+   "line": "latin-en-alt-ko",
+   "mark": ":",
+   "hanging": "1",
+   "box_pt": 184.453,
+   "lines": [
+    "aa abcde fghij: ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "latin-en-alt-ko/:/0": {
+   "line": "latin-en-alt-ko",
+   "mark": ":",
+   "hanging": "0",
+   "box_pt": 184.453,
+   "lines": [
+    "aa abcde ",
+    "fghij: end"
+   ],
+   "hangs": false
+  },
+  "latin-en-alt-ko/;/absent": {
+   "line": "latin-en-alt-ko",
+   "mark": ";",
+   "hanging": null,
+   "box_pt": 184.453,
+   "lines": [
+    "aa abcde fghij; ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "latin-en-alt-ko/;/1": {
+   "line": "latin-en-alt-ko",
+   "mark": ";",
+   "hanging": "1",
+   "box_pt": 184.453,
+   "lines": [
+    "aa abcde fghij; ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "latin-en-alt-ko/;/0": {
+   "line": "latin-en-alt-ko",
+   "mark": ";",
+   "hanging": "0",
+   "box_pt": 184.453,
+   "lines": [
+    "aa abcde ",
+    "fghij; end"
+   ],
+   "hangs": false
+  },
+  "latin-en-alt-ko/!/absent": {
+   "line": "latin-en-alt-ko",
+   "mark": "!",
+   "hanging": null,
+   "box_pt": 185.383,
+   "lines": [
+    "aa abcde fghij! ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "latin-en-alt-ko/!/1": {
+   "line": "latin-en-alt-ko",
+   "mark": "!",
+   "hanging": "1",
+   "box_pt": 185.383,
+   "lines": [
+    "aa abcde fghij! ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "latin-en-alt-ko/!/0": {
+   "line": "latin-en-alt-ko",
+   "mark": "!",
+   "hanging": "0",
+   "box_pt": 185.383,
+   "lines": [
+    "aa abcde ",
+    "fghij! end"
+   ],
+   "hangs": false
+  },
+  "latin-en-alt-ko/?/absent": {
+   "line": "latin-en-alt-ko",
+   "mark": "?",
+   "hanging": null,
+   "box_pt": 187.586,
+   "lines": [
+    "aa abcde fghij? ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "latin-en-alt-ko/?/1": {
+   "line": "latin-en-alt-ko",
+   "mark": "?",
+   "hanging": "1",
+   "box_pt": 187.586,
+   "lines": [
+    "aa abcde fghij? ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "latin-en-alt-ko/?/0": {
+   "line": "latin-en-alt-ko",
+   "mark": "?",
+   "hanging": "0",
+   "box_pt": 187.586,
+   "lines": [
+    "aa abcde ",
+    "fghij? end"
+   ],
+   "hangs": false
+  },
+  "latin-en-alt-ko/'/absent": {
+   "line": "latin-en-alt-ko",
+   "mark": "'",
+   "hanging": null,
+   "box_pt": 183.703,
+   "lines": [
+    "aa abcde ",
+    "fghij' end"
+   ],
+   "hangs": false
+  },
+  "latin-en-alt-ko/'/1": {
+   "line": "latin-en-alt-ko",
+   "mark": "'",
+   "hanging": "1",
+   "box_pt": 183.703,
+   "lines": [
+    "aa abcde ",
+    "fghij' end"
+   ],
+   "hangs": false
+  },
+  "latin-en-alt-ko/'/0": {
+   "line": "latin-en-alt-ko",
+   "mark": "'",
+   "hanging": "0",
+   "box_pt": 183.703,
+   "lines": [
+    "aa abcde ",
+    "fghij' end"
+   ],
+   "hangs": false
+  },
+  "latin-en-alt-ko/\"/absent": {
+   "line": "latin-en-alt-ko",
+   "mark": "\"",
+   "hanging": null,
+   "box_pt": 186.586,
+   "lines": [
+    "aa abcde ",
+    "fghij\" end"
+   ],
+   "hangs": false
+  },
+  "latin-en-alt-ko/\"/1": {
+   "line": "latin-en-alt-ko",
+   "mark": "\"",
+   "hanging": "1",
+   "box_pt": 186.586,
+   "lines": [
+    "aa abcde ",
+    "fghij\" end"
+   ],
+   "hangs": false
+  },
+  "latin-en-alt-ko/\"/0": {
+   "line": "latin-en-alt-ko",
+   "mark": "\"",
+   "hanging": "0",
+   "box_pt": 186.586,
+   "lines": [
+    "aa abcde ",
+    "fghij\" end"
+   ],
+   "hangs": false
+  },
+  "latin-en-alt-ko/(/absent": {
+   "line": "latin-en-alt-ko",
+   "mark": "(",
+   "hanging": null,
+   "box_pt": 185.023,
+   "lines": [
+    "aa abcde ",
+    "fghij( end"
+   ],
+   "hangs": false
+  },
+  "latin-en-alt-ko/(/1": {
+   "line": "latin-en-alt-ko",
+   "mark": "(",
+   "hanging": "1",
+   "box_pt": 185.023,
+   "lines": [
+    "aa abcde ",
+    "fghij( end"
+   ],
+   "hangs": false
+  },
+  "latin-en-alt-ko/(/0": {
+   "line": "latin-en-alt-ko",
+   "mark": "(",
+   "hanging": "0",
+   "box_pt": 185.023,
+   "lines": [
+    "aa abcde ",
+    "fghij( end"
+   ],
+   "hangs": false
+  },
+  "latin-en-alt-ko/）/absent": {
+   "line": "latin-en-alt-ko",
+   "mark": "）",
+   "hanging": null,
+   "box_pt": 196.172,
+   "lines": [
+    "aa abcde fghij） ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "latin-en-alt-ko/）/1": {
+   "line": "latin-en-alt-ko",
+   "mark": "）",
+   "hanging": "1",
+   "box_pt": 196.172,
+   "lines": [
+    "aa abcde fghij） ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "latin-en-alt-ko/）/0": {
+   "line": "latin-en-alt-ko",
+   "mark": "）",
+   "hanging": "0",
+   "box_pt": 196.172,
+   "lines": [
+    "aa abcde ",
+    "fghij） end"
+   ],
+   "hangs": false
+  },
+  "latin-en-alt-ko/，/absent": {
+   "line": "latin-en-alt-ko",
+   "mark": "，",
+   "hanging": null,
+   "box_pt": 196.172,
+   "lines": [
+    "aa abcde fghij， ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "latin-en-alt-ko/，/1": {
+   "line": "latin-en-alt-ko",
+   "mark": "，",
+   "hanging": "1",
+   "box_pt": 196.172,
+   "lines": [
+    "aa abcde fghij， ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "latin-en-alt-ko/，/0": {
+   "line": "latin-en-alt-ko",
+   "mark": "，",
+   "hanging": "0",
+   "box_pt": 196.172,
+   "lines": [
+    "aa abcde ",
+    "fghij， end"
+   ],
+   "hangs": false
+  },
+  "latin-en-alt-ko/、/absent": {
+   "line": "latin-en-alt-ko",
+   "mark": "、",
+   "hanging": null,
+   "box_pt": 196.172,
+   "lines": [
+    "aa abcde fghij、 ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "latin-en-alt-ko/、/1": {
+   "line": "latin-en-alt-ko",
+   "mark": "、",
+   "hanging": "1",
+   "box_pt": 196.172,
+   "lines": [
+    "aa abcde fghij、 ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "latin-en-alt-ko/、/0": {
+   "line": "latin-en-alt-ko",
+   "mark": "、",
+   "hanging": "0",
+   "box_pt": 196.172,
+   "lines": [
+    "aa abcde ",
+    "fghij、 end"
+   ],
+   "hangs": false
+  },
+  "latin-en-alt-ko/。/absent": {
+   "line": "latin-en-alt-ko",
+   "mark": "。",
+   "hanging": null,
+   "box_pt": 196.172,
+   "lines": [
+    "aa abcde fghij。 ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "latin-en-alt-ko/。/1": {
+   "line": "latin-en-alt-ko",
+   "mark": "。",
+   "hanging": "1",
+   "box_pt": 196.172,
+   "lines": [
+    "aa abcde fghij。 ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "latin-en-alt-ko/。/0": {
+   "line": "latin-en-alt-ko",
+   "mark": "。",
+   "hanging": "0",
+   "box_pt": 196.172,
+   "lines": [
+    "aa abcde ",
+    "fghij。 end"
+   ],
+   "hangs": false
+  },
+  "latin-en-alt-ko/」/absent": {
+   "line": "latin-en-alt-ko",
+   "mark": "」",
+   "hanging": null,
+   "box_pt": 189.305,
+   "lines": [
+    "aa abcde fghij」 ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "latin-en-alt-ko/」/1": {
+   "line": "latin-en-alt-ko",
+   "mark": "」",
+   "hanging": "1",
+   "box_pt": 189.305,
+   "lines": [
+    "aa abcde fghij」 ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "latin-en-alt-ko/」/0": {
+   "line": "latin-en-alt-ko",
+   "mark": "」",
+   "hanging": "0",
+   "box_pt": 189.305,
+   "lines": [
+    "aa abcde ",
+    "fghij」 end"
+   ],
+   "hangs": false
+  },
+  "latin-en-alt-ko/』/absent": {
+   "line": "latin-en-alt-ko",
+   "mark": "』",
+   "hanging": null,
+   "box_pt": 188.445,
+   "lines": [
+    "aa abcde fghij』 ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "latin-en-alt-ko/』/1": {
+   "line": "latin-en-alt-ko",
+   "mark": "』",
+   "hanging": "1",
+   "box_pt": 188.445,
+   "lines": [
+    "aa abcde fghij』 ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "latin-en-alt-ko/』/0": {
+   "line": "latin-en-alt-ko",
+   "mark": "』",
+   "hanging": "0",
+   "box_pt": 188.445,
+   "lines": [
+    "aa abcde ",
+    "fghij』 end"
+   ],
+   "hangs": false
+  },
+  "latin-en-alt-ko/！/absent": {
+   "line": "latin-en-alt-ko",
+   "mark": "！",
+   "hanging": null,
+   "box_pt": 196.172,
+   "lines": [
+    "aa abcde fghij！ ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "latin-en-alt-ko/！/1": {
+   "line": "latin-en-alt-ko",
+   "mark": "！",
+   "hanging": "1",
+   "box_pt": 196.172,
+   "lines": [
+    "aa abcde fghij！ ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "latin-en-alt-ko/！/0": {
+   "line": "latin-en-alt-ko",
+   "mark": "！",
+   "hanging": "0",
+   "box_pt": 196.172,
+   "lines": [
+    "aa abcde ",
+    "fghij！ end"
+   ],
+   "hangs": false
+  },
+  "latin-en-alt-ko/？/absent": {
+   "line": "latin-en-alt-ko",
+   "mark": "？",
+   "hanging": null,
+   "box_pt": 196.172,
+   "lines": [
+    "aa abcde fghij？ ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "latin-en-alt-ko/？/1": {
+   "line": "latin-en-alt-ko",
+   "mark": "？",
+   "hanging": "1",
+   "box_pt": 196.172,
+   "lines": [
+    "aa abcde fghij？ ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "latin-en-alt-ko/？/0": {
+   "line": "latin-en-alt-ko",
+   "mark": "？",
+   "hanging": "0",
+   "box_pt": 196.172,
+   "lines": [
+    "aa abcde ",
+    "fghij？ end"
+   ],
+   "hangs": false
+  },
+  "latin-en-alt-ko/「/absent": {
+   "line": "latin-en-alt-ko",
+   "mark": "「",
+   "hanging": null,
+   "box_pt": 189.305,
+   "lines": [
+    "aa abcde ",
+    "fghij「 end"
+   ],
+   "hangs": false
+  },
+  "latin-en-alt-ko/「/1": {
+   "line": "latin-en-alt-ko",
+   "mark": "「",
+   "hanging": "1",
+   "box_pt": 189.305,
+   "lines": [
+    "aa abcde ",
+    "fghij「 end"
+   ],
+   "hangs": false
+  },
+  "latin-en-alt-ko/「/0": {
+   "line": "latin-en-alt-ko",
+   "mark": "「",
+   "hanging": "0",
+   "box_pt": 189.305,
+   "lines": [
+    "aa abcde ",
+    "fghij「 end"
+   ],
+   "hangs": false
+  },
+  "latin-en-alt-ja/)/absent": {
+   "line": "latin-en-alt-ja",
+   "mark": ")",
+   "hanging": null,
+   "box_pt": 185.023,
+   "lines": [
+    "aa abcde ",
+    "fghij) end"
+   ],
+   "hangs": false
+  },
+  "latin-en-alt-ja/)/1": {
+   "line": "latin-en-alt-ja",
+   "mark": ")",
+   "hanging": "1",
+   "box_pt": 185.023,
+   "lines": [
+    "aa abcde ",
+    "fghij) end"
+   ],
+   "hangs": false
+  },
+  "latin-en-alt-ja/)/0": {
+   "line": "latin-en-alt-ja",
+   "mark": ")",
+   "hanging": "0",
+   "box_pt": 185.023,
+   "lines": [
+    "aa abcde ",
+    "fghij) end"
+   ],
+   "hangs": false
+  },
+  "latin-en-alt-ja/,/absent": {
+   "line": "latin-en-alt-ja",
+   "mark": ",",
+   "hanging": null,
+   "box_pt": 184.164,
+   "lines": [
+    "aa abcde fghij, ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "latin-en-alt-ja/,/1": {
+   "line": "latin-en-alt-ja",
+   "mark": ",",
+   "hanging": "1",
+   "box_pt": 184.164,
+   "lines": [
+    "aa abcde fghij, ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "latin-en-alt-ja/,/0": {
+   "line": "latin-en-alt-ja",
+   "mark": ",",
+   "hanging": "0",
+   "box_pt": 184.164,
+   "lines": [
+    "aa abcde ",
+    "fghij, end"
+   ],
+   "hangs": false
+  },
+  "latin-en-alt-ja/./absent": {
+   "line": "latin-en-alt-ja",
+   "mark": ".",
+   "hanging": null,
+   "box_pt": 184.211,
+   "lines": [
+    "aa abcde fghij. ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "latin-en-alt-ja/./1": {
+   "line": "latin-en-alt-ja",
+   "mark": ".",
+   "hanging": "1",
+   "box_pt": 184.211,
+   "lines": [
+    "aa abcde fghij. ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "latin-en-alt-ja/./0": {
+   "line": "latin-en-alt-ja",
+   "mark": ".",
+   "hanging": "0",
+   "box_pt": 184.211,
+   "lines": [
+    "aa abcde ",
+    "fghij. end"
+   ],
+   "hangs": false
+  },
+  "latin-en-alt-ja/:/absent": {
+   "line": "latin-en-alt-ja",
+   "mark": ":",
+   "hanging": null,
+   "box_pt": 184.453,
+   "lines": [
+    "aa abcde ",
+    "fghij: end"
+   ],
+   "hangs": false
+  },
+  "latin-en-alt-ja/:/1": {
+   "line": "latin-en-alt-ja",
+   "mark": ":",
+   "hanging": "1",
+   "box_pt": 184.453,
+   "lines": [
+    "aa abcde ",
+    "fghij: end"
+   ],
+   "hangs": false
+  },
+  "latin-en-alt-ja/:/0": {
+   "line": "latin-en-alt-ja",
+   "mark": ":",
+   "hanging": "0",
+   "box_pt": 184.453,
+   "lines": [
+    "aa abcde ",
+    "fghij: end"
+   ],
+   "hangs": false
+  },
+  "latin-en-alt-ja/;/absent": {
+   "line": "latin-en-alt-ja",
+   "mark": ";",
+   "hanging": null,
+   "box_pt": 184.453,
+   "lines": [
+    "aa abcde ",
+    "fghij; end"
+   ],
+   "hangs": false
+  },
+  "latin-en-alt-ja/;/1": {
+   "line": "latin-en-alt-ja",
+   "mark": ";",
+   "hanging": "1",
+   "box_pt": 184.453,
+   "lines": [
+    "aa abcde ",
+    "fghij; end"
+   ],
+   "hangs": false
+  },
+  "latin-en-alt-ja/;/0": {
+   "line": "latin-en-alt-ja",
+   "mark": ";",
+   "hanging": "0",
+   "box_pt": 184.453,
+   "lines": [
+    "aa abcde ",
+    "fghij; end"
+   ],
+   "hangs": false
+  },
+  "latin-en-alt-ja/!/absent": {
+   "line": "latin-en-alt-ja",
+   "mark": "!",
+   "hanging": null,
+   "box_pt": 185.383,
+   "lines": [
+    "aa abcde ",
+    "fghij! end"
+   ],
+   "hangs": false
+  },
+  "latin-en-alt-ja/!/1": {
+   "line": "latin-en-alt-ja",
+   "mark": "!",
+   "hanging": "1",
+   "box_pt": 185.383,
+   "lines": [
+    "aa abcde ",
+    "fghij! end"
+   ],
+   "hangs": false
+  },
+  "latin-en-alt-ja/!/0": {
+   "line": "latin-en-alt-ja",
+   "mark": "!",
+   "hanging": "0",
+   "box_pt": 185.383,
+   "lines": [
+    "aa abcde ",
+    "fghij! end"
+   ],
+   "hangs": false
+  },
+  "latin-en-alt-ja/?/absent": {
+   "line": "latin-en-alt-ja",
+   "mark": "?",
+   "hanging": null,
+   "box_pt": 187.586,
+   "lines": [
+    "aa abcde ",
+    "fghij? end"
+   ],
+   "hangs": false
+  },
+  "latin-en-alt-ja/?/1": {
+   "line": "latin-en-alt-ja",
+   "mark": "?",
+   "hanging": "1",
+   "box_pt": 187.586,
+   "lines": [
+    "aa abcde ",
+    "fghij? end"
+   ],
+   "hangs": false
+  },
+  "latin-en-alt-ja/?/0": {
+   "line": "latin-en-alt-ja",
+   "mark": "?",
+   "hanging": "0",
+   "box_pt": 187.586,
+   "lines": [
+    "aa abcde ",
+    "fghij? end"
+   ],
+   "hangs": false
+  },
+  "latin-en-alt-ja/'/absent": {
+   "line": "latin-en-alt-ja",
+   "mark": "'",
+   "hanging": null,
+   "box_pt": 183.703,
+   "lines": [
+    "aa abcde ",
+    "fghij' end"
+   ],
+   "hangs": false
+  },
+  "latin-en-alt-ja/'/1": {
+   "line": "latin-en-alt-ja",
+   "mark": "'",
+   "hanging": "1",
+   "box_pt": 183.703,
+   "lines": [
+    "aa abcde ",
+    "fghij' end"
+   ],
+   "hangs": false
+  },
+  "latin-en-alt-ja/'/0": {
+   "line": "latin-en-alt-ja",
+   "mark": "'",
+   "hanging": "0",
+   "box_pt": 183.703,
+   "lines": [
+    "aa abcde ",
+    "fghij' end"
+   ],
+   "hangs": false
+  },
+  "latin-en-alt-ja/\"/absent": {
+   "line": "latin-en-alt-ja",
+   "mark": "\"",
+   "hanging": null,
+   "box_pt": 186.586,
+   "lines": [
+    "aa abcde ",
+    "fghij\" end"
+   ],
+   "hangs": false
+  },
+  "latin-en-alt-ja/\"/1": {
+   "line": "latin-en-alt-ja",
+   "mark": "\"",
+   "hanging": "1",
+   "box_pt": 186.586,
+   "lines": [
+    "aa abcde ",
+    "fghij\" end"
+   ],
+   "hangs": false
+  },
+  "latin-en-alt-ja/\"/0": {
+   "line": "latin-en-alt-ja",
+   "mark": "\"",
+   "hanging": "0",
+   "box_pt": 186.586,
+   "lines": [
+    "aa abcde ",
+    "fghij\" end"
+   ],
+   "hangs": false
+  },
+  "latin-en-alt-ja/(/absent": {
+   "line": "latin-en-alt-ja",
+   "mark": "(",
+   "hanging": null,
+   "box_pt": 185.023,
+   "lines": [
+    "aa abcde ",
+    "fghij( end"
+   ],
+   "hangs": false
+  },
+  "latin-en-alt-ja/(/1": {
+   "line": "latin-en-alt-ja",
+   "mark": "(",
+   "hanging": "1",
+   "box_pt": 185.023,
+   "lines": [
+    "aa abcde ",
+    "fghij( end"
+   ],
+   "hangs": false
+  },
+  "latin-en-alt-ja/(/0": {
+   "line": "latin-en-alt-ja",
+   "mark": "(",
+   "hanging": "0",
+   "box_pt": 185.023,
+   "lines": [
+    "aa abcde ",
+    "fghij( end"
+   ],
+   "hangs": false
+  },
+  "latin-en-alt-ja/）/absent": {
+   "line": "latin-en-alt-ja",
+   "mark": "）",
+   "hanging": null,
+   "box_pt": 196.172,
+   "lines": [
+    "aa abcde ",
+    "fghij） end"
+   ],
+   "hangs": false
+  },
+  "latin-en-alt-ja/）/1": {
+   "line": "latin-en-alt-ja",
+   "mark": "）",
+   "hanging": "1",
+   "box_pt": 196.172,
+   "lines": [
+    "aa abcde ",
+    "fghij） end"
+   ],
+   "hangs": false
+  },
+  "latin-en-alt-ja/）/0": {
+   "line": "latin-en-alt-ja",
+   "mark": "）",
+   "hanging": "0",
+   "box_pt": 196.172,
+   "lines": [
+    "aa abcde ",
+    "fghij） end"
+   ],
+   "hangs": false
+  },
+  "latin-en-alt-ja/，/absent": {
+   "line": "latin-en-alt-ja",
+   "mark": "，",
+   "hanging": null,
+   "box_pt": 196.172,
+   "lines": [
+    "aa abcde fghij， ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "latin-en-alt-ja/，/1": {
+   "line": "latin-en-alt-ja",
+   "mark": "，",
+   "hanging": "1",
+   "box_pt": 196.172,
+   "lines": [
+    "aa abcde fghij， ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "latin-en-alt-ja/，/0": {
+   "line": "latin-en-alt-ja",
+   "mark": "，",
+   "hanging": "0",
+   "box_pt": 196.172,
+   "lines": [
+    "aa abcde ",
+    "fghij， end"
+   ],
+   "hangs": false
+  },
+  "latin-en-alt-ja/、/absent": {
+   "line": "latin-en-alt-ja",
+   "mark": "、",
+   "hanging": null,
+   "box_pt": 196.172,
+   "lines": [
+    "aa abcde fghij、 ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "latin-en-alt-ja/、/1": {
+   "line": "latin-en-alt-ja",
+   "mark": "、",
+   "hanging": "1",
+   "box_pt": 196.172,
+   "lines": [
+    "aa abcde fghij、 ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "latin-en-alt-ja/、/0": {
+   "line": "latin-en-alt-ja",
+   "mark": "、",
+   "hanging": "0",
+   "box_pt": 196.172,
+   "lines": [
+    "aa abcde ",
+    "fghij、 end"
+   ],
+   "hangs": false
+  },
+  "latin-en-alt-ja/。/absent": {
+   "line": "latin-en-alt-ja",
+   "mark": "。",
+   "hanging": null,
+   "box_pt": 196.172,
+   "lines": [
+    "aa abcde fghij。 ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "latin-en-alt-ja/。/1": {
+   "line": "latin-en-alt-ja",
+   "mark": "。",
+   "hanging": "1",
+   "box_pt": 196.172,
+   "lines": [
+    "aa abcde fghij。 ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "latin-en-alt-ja/。/0": {
+   "line": "latin-en-alt-ja",
+   "mark": "。",
+   "hanging": "0",
+   "box_pt": 196.172,
+   "lines": [
+    "aa abcde ",
+    "fghij。 end"
+   ],
+   "hangs": false
+  },
+  "latin-en-alt-ja/」/absent": {
+   "line": "latin-en-alt-ja",
+   "mark": "」",
+   "hanging": null,
+   "box_pt": 196.172,
+   "lines": [
+    "aa abcde ",
+    "fghij」 end"
+   ],
+   "hangs": false
+  },
+  "latin-en-alt-ja/」/1": {
+   "line": "latin-en-alt-ja",
+   "mark": "」",
+   "hanging": "1",
+   "box_pt": 196.172,
+   "lines": [
+    "aa abcde ",
+    "fghij」 end"
+   ],
+   "hangs": false
+  },
+  "latin-en-alt-ja/」/0": {
+   "line": "latin-en-alt-ja",
+   "mark": "」",
+   "hanging": "0",
+   "box_pt": 196.172,
+   "lines": [
+    "aa abcde ",
+    "fghij」 end"
+   ],
+   "hangs": false
+  },
+  "latin-en-alt-ja/』/absent": {
+   "line": "latin-en-alt-ja",
+   "mark": "』",
+   "hanging": null,
+   "box_pt": 196.172,
+   "lines": [
+    "aa abcde ",
+    "fghij』 end"
+   ],
+   "hangs": false
+  },
+  "latin-en-alt-ja/』/1": {
+   "line": "latin-en-alt-ja",
+   "mark": "』",
+   "hanging": "1",
+   "box_pt": 196.172,
+   "lines": [
+    "aa abcde ",
+    "fghij』 end"
+   ],
+   "hangs": false
+  },
+  "latin-en-alt-ja/』/0": {
+   "line": "latin-en-alt-ja",
+   "mark": "』",
+   "hanging": "0",
+   "box_pt": 196.172,
+   "lines": [
+    "aa abcde ",
+    "fghij』 end"
+   ],
+   "hangs": false
+  },
+  "latin-en-alt-ja/！/absent": {
+   "line": "latin-en-alt-ja",
+   "mark": "！",
+   "hanging": null,
+   "box_pt": 196.172,
+   "lines": [
+    "aa abcde ",
+    "fghij！ end"
+   ],
+   "hangs": false
+  },
+  "latin-en-alt-ja/！/1": {
+   "line": "latin-en-alt-ja",
+   "mark": "！",
+   "hanging": "1",
+   "box_pt": 196.172,
+   "lines": [
+    "aa abcde ",
+    "fghij！ end"
+   ],
+   "hangs": false
+  },
+  "latin-en-alt-ja/！/0": {
+   "line": "latin-en-alt-ja",
+   "mark": "！",
+   "hanging": "0",
+   "box_pt": 196.172,
+   "lines": [
+    "aa abcde ",
+    "fghij！ end"
+   ],
+   "hangs": false
+  },
+  "latin-en-alt-ja/？/absent": {
+   "line": "latin-en-alt-ja",
+   "mark": "？",
+   "hanging": null,
+   "box_pt": 196.172,
+   "lines": [
+    "aa abcde ",
+    "fghij？ end"
+   ],
+   "hangs": false
+  },
+  "latin-en-alt-ja/？/1": {
+   "line": "latin-en-alt-ja",
+   "mark": "？",
+   "hanging": "1",
+   "box_pt": 196.172,
+   "lines": [
+    "aa abcde ",
+    "fghij？ end"
+   ],
+   "hangs": false
+  },
+  "latin-en-alt-ja/？/0": {
+   "line": "latin-en-alt-ja",
+   "mark": "？",
+   "hanging": "0",
+   "box_pt": 196.172,
+   "lines": [
+    "aa abcde ",
+    "fghij？ end"
+   ],
+   "hangs": false
+  },
+  "latin-en-alt-ja/「/absent": {
+   "line": "latin-en-alt-ja",
+   "mark": "「",
+   "hanging": null,
+   "box_pt": 196.172,
+   "lines": [
+    "aa abcde fghij",
+    "「 end"
+   ],
+   "hangs": false
+  },
+  "latin-en-alt-ja/「/1": {
+   "line": "latin-en-alt-ja",
+   "mark": "「",
+   "hanging": "1",
+   "box_pt": 196.172,
+   "lines": [
+    "aa abcde fghij",
+    "「 end"
+   ],
+   "hangs": false
+  },
+  "latin-en-alt-ja/「/0": {
+   "line": "latin-en-alt-ja",
+   "mark": "「",
+   "hanging": "0",
+   "box_pt": 196.172,
+   "lines": [
+    "aa abcde fghij",
+    "「 end"
+   ],
+   "hangs": false
+  },
+  "korean-then-en/)/absent": {
+   "line": "korean-then-en",
+   "mark": ")",
+   "hanging": null,
+   "box_pt": 243.32,
+   "lines": [
+    "적외선 모션 ",
+    "센서) end"
+   ],
+   "hangs": false
+  },
+  "korean-then-en/)/1": {
+   "line": "korean-then-en",
+   "mark": ")",
+   "hanging": "1",
+   "box_pt": 243.32,
+   "lines": [
+    "적외선 모션 ",
+    "센서) end"
+   ],
+   "hangs": false
+  },
+  "korean-then-en/)/0": {
+   "line": "korean-then-en",
+   "mark": ")",
+   "hanging": "0",
+   "box_pt": 243.32,
+   "lines": [
+    "적외선 모션 ",
+    "센서) end"
+   ],
+   "hangs": false
+  },
+  "korean-then-en/,/absent": {
+   "line": "korean-then-en",
+   "mark": ",",
+   "hanging": null,
+   "box_pt": 242.461,
+   "lines": [
+    "적외선 모션 ",
+    "센서, end"
+   ],
+   "hangs": false
+  },
+  "korean-then-en/,/1": {
+   "line": "korean-then-en",
+   "mark": ",",
+   "hanging": "1",
+   "box_pt": 242.461,
+   "lines": [
+    "적외선 모션 ",
+    "센서, end"
+   ],
+   "hangs": false
+  },
+  "korean-then-en/,/0": {
+   "line": "korean-then-en",
+   "mark": ",",
+   "hanging": "0",
+   "box_pt": 242.461,
+   "lines": [
+    "적외선 모션 ",
+    "센서, end"
+   ],
+   "hangs": false
+  },
+  "korean-then-en/./absent": {
+   "line": "korean-then-en",
+   "mark": ".",
+   "hanging": null,
+   "box_pt": 242.508,
+   "lines": [
+    "적외선 모션 ",
+    "센서. end"
+   ],
+   "hangs": false
+  },
+  "korean-then-en/./1": {
+   "line": "korean-then-en",
+   "mark": ".",
+   "hanging": "1",
+   "box_pt": 242.508,
+   "lines": [
+    "적외선 모션 ",
+    "센서. end"
+   ],
+   "hangs": false
+  },
+  "korean-then-en/./0": {
+   "line": "korean-then-en",
+   "mark": ".",
+   "hanging": "0",
+   "box_pt": 242.508,
+   "lines": [
+    "적외선 모션 ",
+    "센서. end"
+   ],
+   "hangs": false
+  },
+  "korean-then-en/:/absent": {
+   "line": "korean-then-en",
+   "mark": ":",
+   "hanging": null,
+   "box_pt": 242.75,
+   "lines": [
+    "적외선 모션 ",
+    "센서: end"
+   ],
+   "hangs": false
+  },
+  "korean-then-en/:/1": {
+   "line": "korean-then-en",
+   "mark": ":",
+   "hanging": "1",
+   "box_pt": 242.75,
+   "lines": [
+    "적외선 모션 ",
+    "센서: end"
+   ],
+   "hangs": false
+  },
+  "korean-then-en/:/0": {
+   "line": "korean-then-en",
+   "mark": ":",
+   "hanging": "0",
+   "box_pt": 242.75,
+   "lines": [
+    "적외선 모션 ",
+    "센서: end"
+   ],
+   "hangs": false
+  },
+  "korean-then-en/;/absent": {
+   "line": "korean-then-en",
+   "mark": ";",
+   "hanging": null,
+   "box_pt": 242.75,
+   "lines": [
+    "적외선 모션 ",
+    "센서; end"
+   ],
+   "hangs": false
+  },
+  "korean-then-en/;/1": {
+   "line": "korean-then-en",
+   "mark": ";",
+   "hanging": "1",
+   "box_pt": 242.75,
+   "lines": [
+    "적외선 모션 ",
+    "센서; end"
+   ],
+   "hangs": false
+  },
+  "korean-then-en/;/0": {
+   "line": "korean-then-en",
+   "mark": ";",
+   "hanging": "0",
+   "box_pt": 242.75,
+   "lines": [
+    "적외선 모션 ",
+    "센서; end"
+   ],
+   "hangs": false
+  },
+  "korean-then-en/!/absent": {
+   "line": "korean-then-en",
+   "mark": "!",
+   "hanging": null,
+   "box_pt": 243.68,
+   "lines": [
+    "적외선 모션 ",
+    "센서! end"
+   ],
+   "hangs": false
+  },
+  "korean-then-en/!/1": {
+   "line": "korean-then-en",
+   "mark": "!",
+   "hanging": "1",
+   "box_pt": 243.68,
+   "lines": [
+    "적외선 모션 ",
+    "센서! end"
+   ],
+   "hangs": false
+  },
+  "korean-then-en/!/0": {
+   "line": "korean-then-en",
+   "mark": "!",
+   "hanging": "0",
+   "box_pt": 243.68,
+   "lines": [
+    "적외선 모션 ",
+    "센서! end"
+   ],
+   "hangs": false
+  },
+  "korean-then-en/?/absent": {
+   "line": "korean-then-en",
+   "mark": "?",
+   "hanging": null,
+   "box_pt": 245.883,
+   "lines": [
+    "적외선 모션 ",
+    "센서? end"
+   ],
+   "hangs": false
+  },
+  "korean-then-en/?/1": {
+   "line": "korean-then-en",
+   "mark": "?",
+   "hanging": "1",
+   "box_pt": 245.883,
+   "lines": [
+    "적외선 모션 ",
+    "센서? end"
+   ],
+   "hangs": false
+  },
+  "korean-then-en/?/0": {
+   "line": "korean-then-en",
+   "mark": "?",
+   "hanging": "0",
+   "box_pt": 245.883,
+   "lines": [
+    "적외선 모션 ",
+    "센서? end"
+   ],
+   "hangs": false
+  },
+  "korean-then-en/'/absent": {
+   "line": "korean-then-en",
+   "mark": "'",
+   "hanging": null,
+   "box_pt": 242.0,
+   "lines": [
+    "적외선 모션 ",
+    "센서' end"
+   ],
+   "hangs": false
+  },
+  "korean-then-en/'/1": {
+   "line": "korean-then-en",
+   "mark": "'",
+   "hanging": "1",
+   "box_pt": 242.0,
+   "lines": [
+    "적외선 모션 ",
+    "센서' end"
+   ],
+   "hangs": false
+  },
+  "korean-then-en/'/0": {
+   "line": "korean-then-en",
+   "mark": "'",
+   "hanging": "0",
+   "box_pt": 242.0,
+   "lines": [
+    "적외선 모션 ",
+    "센서' end"
+   ],
+   "hangs": false
+  },
+  "korean-then-en/\"/absent": {
+   "line": "korean-then-en",
+   "mark": "\"",
+   "hanging": null,
+   "box_pt": 244.883,
+   "lines": [
+    "적외선 모션 ",
+    "센서\" end"
+   ],
+   "hangs": false
+  },
+  "korean-then-en/\"/1": {
+   "line": "korean-then-en",
+   "mark": "\"",
+   "hanging": "1",
+   "box_pt": 244.883,
+   "lines": [
+    "적외선 모션 ",
+    "센서\" end"
+   ],
+   "hangs": false
+  },
+  "korean-then-en/\"/0": {
+   "line": "korean-then-en",
+   "mark": "\"",
+   "hanging": "0",
+   "box_pt": 244.883,
+   "lines": [
+    "적외선 모션 ",
+    "센서\" end"
+   ],
+   "hangs": false
+  },
+  "korean-then-en/(/absent": {
+   "line": "korean-then-en",
+   "mark": "(",
+   "hanging": null,
+   "box_pt": 243.32,
+   "lines": [
+    "적외선 모션 ",
+    "센서( end"
+   ],
+   "hangs": false
+  },
+  "korean-then-en/(/1": {
+   "line": "korean-then-en",
+   "mark": "(",
+   "hanging": "1",
+   "box_pt": 243.32,
+   "lines": [
+    "적외선 모션 ",
+    "센서( end"
+   ],
+   "hangs": false
+  },
+  "korean-then-en/(/0": {
+   "line": "korean-then-en",
+   "mark": "(",
+   "hanging": "0",
+   "box_pt": 243.32,
+   "lines": [
+    "적외선 모션 ",
+    "센서( end"
+   ],
+   "hangs": false
+  },
+  "korean-then-en/）/absent": {
+   "line": "korean-then-en",
+   "mark": "）",
+   "hanging": null,
+   "box_pt": 254.469,
+   "lines": [
+    "적외선 모션 센서",
+    "） end"
+   ],
+   "hangs": false
+  },
+  "korean-then-en/）/1": {
+   "line": "korean-then-en",
+   "mark": "）",
+   "hanging": "1",
+   "box_pt": 254.469,
+   "lines": [
+    "적외선 모션 센서",
+    "） end"
+   ],
+   "hangs": false
+  },
+  "korean-then-en/）/0": {
+   "line": "korean-then-en",
+   "mark": "）",
+   "hanging": "0",
+   "box_pt": 254.469,
+   "lines": [
+    "적외선 모션 센서",
+    "） end"
+   ],
+   "hangs": false
+  },
+  "korean-then-en/，/absent": {
+   "line": "korean-then-en",
+   "mark": "，",
+   "hanging": null,
+   "box_pt": 254.469,
+   "lines": [
+    "적외선 모션 센서",
+    "， end"
+   ],
+   "hangs": false
+  },
+  "korean-then-en/，/1": {
+   "line": "korean-then-en",
+   "mark": "，",
+   "hanging": "1",
+   "box_pt": 254.469,
+   "lines": [
+    "적외선 모션 센서",
+    "， end"
+   ],
+   "hangs": false
+  },
+  "korean-then-en/，/0": {
+   "line": "korean-then-en",
+   "mark": "，",
+   "hanging": "0",
+   "box_pt": 254.469,
+   "lines": [
+    "적외선 모션 센서",
+    "， end"
+   ],
+   "hangs": false
+  },
+  "korean-then-en/、/absent": {
+   "line": "korean-then-en",
+   "mark": "、",
+   "hanging": null,
+   "box_pt": 254.469,
+   "lines": [
+    "적외선 모션 센서",
+    "、 end"
+   ],
+   "hangs": false
+  },
+  "korean-then-en/、/1": {
+   "line": "korean-then-en",
+   "mark": "、",
+   "hanging": "1",
+   "box_pt": 254.469,
+   "lines": [
+    "적외선 모션 센서",
+    "、 end"
+   ],
+   "hangs": false
+  },
+  "korean-then-en/、/0": {
+   "line": "korean-then-en",
+   "mark": "、",
+   "hanging": "0",
+   "box_pt": 254.469,
+   "lines": [
+    "적외선 모션 센서",
+    "、 end"
+   ],
+   "hangs": false
+  },
+  "korean-then-en/。/absent": {
+   "line": "korean-then-en",
+   "mark": "。",
+   "hanging": null,
+   "box_pt": 254.469,
+   "lines": [
+    "적외선 모션 센서",
+    "。 end"
+   ],
+   "hangs": false
+  },
+  "korean-then-en/。/1": {
+   "line": "korean-then-en",
+   "mark": "。",
+   "hanging": "1",
+   "box_pt": 254.469,
+   "lines": [
+    "적외선 모션 센서",
+    "。 end"
+   ],
+   "hangs": false
+  },
+  "korean-then-en/。/0": {
+   "line": "korean-then-en",
+   "mark": "。",
+   "hanging": "0",
+   "box_pt": 254.469,
+   "lines": [
+    "적외선 모션 센서",
+    "。 end"
+   ],
+   "hangs": false
+  },
+  "korean-then-en/」/absent": {
+   "line": "korean-then-en",
+   "mark": "」",
+   "hanging": null,
+   "box_pt": 247.602,
+   "lines": [
+    "적외선 모션 센서",
+    "」 end"
+   ],
+   "hangs": false
+  },
+  "korean-then-en/」/1": {
+   "line": "korean-then-en",
+   "mark": "」",
+   "hanging": "1",
+   "box_pt": 247.602,
+   "lines": [
+    "적외선 모션 센서",
+    "」 end"
+   ],
+   "hangs": false
+  },
+  "korean-then-en/」/0": {
+   "line": "korean-then-en",
+   "mark": "」",
+   "hanging": "0",
+   "box_pt": 247.602,
+   "lines": [
+    "적외선 모션 센서",
+    "」 end"
+   ],
+   "hangs": false
+  },
+  "korean-then-en/』/absent": {
+   "line": "korean-then-en",
+   "mark": "』",
+   "hanging": null,
+   "box_pt": 246.742,
+   "lines": [
+    "적외선 모션 센서",
+    "』 end"
+   ],
+   "hangs": false
+  },
+  "korean-then-en/』/1": {
+   "line": "korean-then-en",
+   "mark": "』",
+   "hanging": "1",
+   "box_pt": 246.742,
+   "lines": [
+    "적외선 모션 센서",
+    "』 end"
+   ],
+   "hangs": false
+  },
+  "korean-then-en/』/0": {
+   "line": "korean-then-en",
+   "mark": "』",
+   "hanging": "0",
+   "box_pt": 246.742,
+   "lines": [
+    "적외선 모션 센서",
+    "』 end"
+   ],
+   "hangs": false
+  },
+  "korean-then-en/！/absent": {
+   "line": "korean-then-en",
+   "mark": "！",
+   "hanging": null,
+   "box_pt": 254.469,
+   "lines": [
+    "적외선 모션 센서",
+    "！ end"
+   ],
+   "hangs": false
+  },
+  "korean-then-en/！/1": {
+   "line": "korean-then-en",
+   "mark": "！",
+   "hanging": "1",
+   "box_pt": 254.469,
+   "lines": [
+    "적외선 모션 센서",
+    "！ end"
+   ],
+   "hangs": false
+  },
+  "korean-then-en/！/0": {
+   "line": "korean-then-en",
+   "mark": "！",
+   "hanging": "0",
+   "box_pt": 254.469,
+   "lines": [
+    "적외선 모션 센서",
+    "！ end"
+   ],
+   "hangs": false
+  },
+  "korean-then-en/？/absent": {
+   "line": "korean-then-en",
+   "mark": "？",
+   "hanging": null,
+   "box_pt": 254.469,
+   "lines": [
+    "적외선 모션 센서",
+    "？ end"
+   ],
+   "hangs": false
+  },
+  "korean-then-en/？/1": {
+   "line": "korean-then-en",
+   "mark": "？",
+   "hanging": "1",
+   "box_pt": 254.469,
+   "lines": [
+    "적외선 모션 센서",
+    "？ end"
+   ],
+   "hangs": false
+  },
+  "korean-then-en/？/0": {
+   "line": "korean-then-en",
+   "mark": "？",
+   "hanging": "0",
+   "box_pt": 254.469,
+   "lines": [
+    "적외선 모션 센서",
+    "？ end"
+   ],
+   "hangs": false
+  },
+  "korean-then-en/「/absent": {
+   "line": "korean-then-en",
+   "mark": "「",
+   "hanging": null,
+   "box_pt": 247.602,
+   "lines": [
+    "적외선 모션 센서",
+    "「 end"
+   ],
+   "hangs": false
+  },
+  "korean-then-en/「/1": {
+   "line": "korean-then-en",
+   "mark": "「",
+   "hanging": "1",
+   "box_pt": 247.602,
+   "lines": [
+    "적외선 모션 센서",
+    "「 end"
+   ],
+   "hangs": false
+  },
+  "korean-then-en/「/0": {
+   "line": "korean-then-en",
+   "mark": "「",
+   "hanging": "0",
+   "box_pt": 247.602,
+   "lines": [
+    "적외선 모션 센서",
+    "「 end"
+   ],
+   "hangs": false
+  },
+  "korean-then-en-alt-ko/)/absent": {
+   "line": "korean-then-en-alt-ko",
+   "mark": ")",
+   "hanging": null,
+   "box_pt": 243.32,
+   "lines": [
+    "적외선 모션 센서) ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "korean-then-en-alt-ko/)/1": {
+   "line": "korean-then-en-alt-ko",
+   "mark": ")",
+   "hanging": "1",
+   "box_pt": 243.32,
+   "lines": [
+    "적외선 모션 센서) ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "korean-then-en-alt-ko/)/0": {
+   "line": "korean-then-en-alt-ko",
+   "mark": ")",
+   "hanging": "0",
+   "box_pt": 243.32,
+   "lines": [
+    "적외선 모션 ",
+    "센서) end"
+   ],
+   "hangs": false
+  },
+  "korean-then-en-alt-ko/,/absent": {
+   "line": "korean-then-en-alt-ko",
+   "mark": ",",
+   "hanging": null,
+   "box_pt": 242.461,
+   "lines": [
+    "적외선 모션 센서, ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "korean-then-en-alt-ko/,/1": {
+   "line": "korean-then-en-alt-ko",
+   "mark": ",",
+   "hanging": "1",
+   "box_pt": 242.461,
+   "lines": [
+    "적외선 모션 센서, ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "korean-then-en-alt-ko/,/0": {
+   "line": "korean-then-en-alt-ko",
+   "mark": ",",
+   "hanging": "0",
+   "box_pt": 242.461,
+   "lines": [
+    "적외선 모션 ",
+    "센서, end"
+   ],
+   "hangs": false
+  },
+  "korean-then-en-alt-ko/./absent": {
+   "line": "korean-then-en-alt-ko",
+   "mark": ".",
+   "hanging": null,
+   "box_pt": 242.508,
+   "lines": [
+    "적외선 모션 센서. ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "korean-then-en-alt-ko/./1": {
+   "line": "korean-then-en-alt-ko",
+   "mark": ".",
+   "hanging": "1",
+   "box_pt": 242.508,
+   "lines": [
+    "적외선 모션 센서. ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "korean-then-en-alt-ko/./0": {
+   "line": "korean-then-en-alt-ko",
+   "mark": ".",
+   "hanging": "0",
+   "box_pt": 242.508,
+   "lines": [
+    "적외선 모션 ",
+    "센서. end"
+   ],
+   "hangs": false
+  },
+  "korean-then-en-alt-ko/:/absent": {
+   "line": "korean-then-en-alt-ko",
+   "mark": ":",
+   "hanging": null,
+   "box_pt": 242.75,
+   "lines": [
+    "적외선 모션 센서: ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "korean-then-en-alt-ko/:/1": {
+   "line": "korean-then-en-alt-ko",
+   "mark": ":",
+   "hanging": "1",
+   "box_pt": 242.75,
+   "lines": [
+    "적외선 모션 센서: ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "korean-then-en-alt-ko/:/0": {
+   "line": "korean-then-en-alt-ko",
+   "mark": ":",
+   "hanging": "0",
+   "box_pt": 242.75,
+   "lines": [
+    "적외선 모션 ",
+    "센서: end"
+   ],
+   "hangs": false
+  },
+  "korean-then-en-alt-ko/;/absent": {
+   "line": "korean-then-en-alt-ko",
+   "mark": ";",
+   "hanging": null,
+   "box_pt": 242.75,
+   "lines": [
+    "적외선 모션 센서; ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "korean-then-en-alt-ko/;/1": {
+   "line": "korean-then-en-alt-ko",
+   "mark": ";",
+   "hanging": "1",
+   "box_pt": 242.75,
+   "lines": [
+    "적외선 모션 센서; ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "korean-then-en-alt-ko/;/0": {
+   "line": "korean-then-en-alt-ko",
+   "mark": ";",
+   "hanging": "0",
+   "box_pt": 242.75,
+   "lines": [
+    "적외선 모션 ",
+    "센서; end"
+   ],
+   "hangs": false
+  },
+  "korean-then-en-alt-ko/!/absent": {
+   "line": "korean-then-en-alt-ko",
+   "mark": "!",
+   "hanging": null,
+   "box_pt": 243.68,
+   "lines": [
+    "적외선 모션 센서! ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "korean-then-en-alt-ko/!/1": {
+   "line": "korean-then-en-alt-ko",
+   "mark": "!",
+   "hanging": "1",
+   "box_pt": 243.68,
+   "lines": [
+    "적외선 모션 센서! ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "korean-then-en-alt-ko/!/0": {
+   "line": "korean-then-en-alt-ko",
+   "mark": "!",
+   "hanging": "0",
+   "box_pt": 243.68,
+   "lines": [
+    "적외선 모션 ",
+    "센서! end"
+   ],
+   "hangs": false
+  },
+  "korean-then-en-alt-ko/?/absent": {
+   "line": "korean-then-en-alt-ko",
+   "mark": "?",
+   "hanging": null,
+   "box_pt": 245.883,
+   "lines": [
+    "적외선 모션 센서? ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "korean-then-en-alt-ko/?/1": {
+   "line": "korean-then-en-alt-ko",
+   "mark": "?",
+   "hanging": "1",
+   "box_pt": 245.883,
+   "lines": [
+    "적외선 모션 센서? ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "korean-then-en-alt-ko/?/0": {
+   "line": "korean-then-en-alt-ko",
+   "mark": "?",
+   "hanging": "0",
+   "box_pt": 245.883,
+   "lines": [
+    "적외선 모션 ",
+    "센서? end"
+   ],
+   "hangs": false
+  },
+  "korean-then-en-alt-ko/'/absent": {
+   "line": "korean-then-en-alt-ko",
+   "mark": "'",
+   "hanging": null,
+   "box_pt": 242.0,
+   "lines": [
+    "적외선 모션 ",
+    "센서' end"
+   ],
+   "hangs": false
+  },
+  "korean-then-en-alt-ko/'/1": {
+   "line": "korean-then-en-alt-ko",
+   "mark": "'",
+   "hanging": "1",
+   "box_pt": 242.0,
+   "lines": [
+    "적외선 모션 ",
+    "센서' end"
+   ],
+   "hangs": false
+  },
+  "korean-then-en-alt-ko/'/0": {
+   "line": "korean-then-en-alt-ko",
+   "mark": "'",
+   "hanging": "0",
+   "box_pt": 242.0,
+   "lines": [
+    "적외선 모션 ",
+    "센서' end"
+   ],
+   "hangs": false
+  },
+  "korean-then-en-alt-ko/\"/absent": {
+   "line": "korean-then-en-alt-ko",
+   "mark": "\"",
+   "hanging": null,
+   "box_pt": 244.883,
+   "lines": [
+    "적외선 모션 ",
+    "센서\" end"
+   ],
+   "hangs": false
+  },
+  "korean-then-en-alt-ko/\"/1": {
+   "line": "korean-then-en-alt-ko",
+   "mark": "\"",
+   "hanging": "1",
+   "box_pt": 244.883,
+   "lines": [
+    "적외선 모션 ",
+    "센서\" end"
+   ],
+   "hangs": false
+  },
+  "korean-then-en-alt-ko/\"/0": {
+   "line": "korean-then-en-alt-ko",
+   "mark": "\"",
+   "hanging": "0",
+   "box_pt": 244.883,
+   "lines": [
+    "적외선 모션 ",
+    "센서\" end"
+   ],
+   "hangs": false
+  },
+  "korean-then-en-alt-ko/(/absent": {
+   "line": "korean-then-en-alt-ko",
+   "mark": "(",
+   "hanging": null,
+   "box_pt": 243.32,
+   "lines": [
+    "적외선 모션 ",
+    "센서( end"
+   ],
+   "hangs": false
+  },
+  "korean-then-en-alt-ko/(/1": {
+   "line": "korean-then-en-alt-ko",
+   "mark": "(",
+   "hanging": "1",
+   "box_pt": 243.32,
+   "lines": [
+    "적외선 모션 ",
+    "센서( end"
+   ],
+   "hangs": false
+  },
+  "korean-then-en-alt-ko/(/0": {
+   "line": "korean-then-en-alt-ko",
+   "mark": "(",
+   "hanging": "0",
+   "box_pt": 243.32,
+   "lines": [
+    "적외선 모션 ",
+    "센서( end"
+   ],
+   "hangs": false
+  },
+  "korean-then-en-alt-ko/）/absent": {
+   "line": "korean-then-en-alt-ko",
+   "mark": "）",
+   "hanging": null,
+   "box_pt": 254.469,
+   "lines": [
+    "적외선 모션 센서） ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "korean-then-en-alt-ko/）/1": {
+   "line": "korean-then-en-alt-ko",
+   "mark": "）",
+   "hanging": "1",
+   "box_pt": 254.469,
+   "lines": [
+    "적외선 모션 센서） ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "korean-then-en-alt-ko/）/0": {
+   "line": "korean-then-en-alt-ko",
+   "mark": "）",
+   "hanging": "0",
+   "box_pt": 254.469,
+   "lines": [
+    "적외선 모션 ",
+    "센서） end"
+   ],
+   "hangs": false
+  },
+  "korean-then-en-alt-ko/，/absent": {
+   "line": "korean-then-en-alt-ko",
+   "mark": "，",
+   "hanging": null,
+   "box_pt": 254.469,
+   "lines": [
+    "적외선 모션 센서， ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "korean-then-en-alt-ko/，/1": {
+   "line": "korean-then-en-alt-ko",
+   "mark": "，",
+   "hanging": "1",
+   "box_pt": 254.469,
+   "lines": [
+    "적외선 모션 센서， ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "korean-then-en-alt-ko/，/0": {
+   "line": "korean-then-en-alt-ko",
+   "mark": "，",
+   "hanging": "0",
+   "box_pt": 254.469,
+   "lines": [
+    "적외선 모션 ",
+    "센서， end"
+   ],
+   "hangs": false
+  },
+  "korean-then-en-alt-ko/、/absent": {
+   "line": "korean-then-en-alt-ko",
+   "mark": "、",
+   "hanging": null,
+   "box_pt": 254.469,
+   "lines": [
+    "적외선 모션 센서、 ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "korean-then-en-alt-ko/、/1": {
+   "line": "korean-then-en-alt-ko",
+   "mark": "、",
+   "hanging": "1",
+   "box_pt": 254.469,
+   "lines": [
+    "적외선 모션 센서、 ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "korean-then-en-alt-ko/、/0": {
+   "line": "korean-then-en-alt-ko",
+   "mark": "、",
+   "hanging": "0",
+   "box_pt": 254.469,
+   "lines": [
+    "적외선 모션 ",
+    "센서、 end"
+   ],
+   "hangs": false
+  },
+  "korean-then-en-alt-ko/。/absent": {
+   "line": "korean-then-en-alt-ko",
+   "mark": "。",
+   "hanging": null,
+   "box_pt": 254.469,
+   "lines": [
+    "적외선 모션 센서。 ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "korean-then-en-alt-ko/。/1": {
+   "line": "korean-then-en-alt-ko",
+   "mark": "。",
+   "hanging": "1",
+   "box_pt": 254.469,
+   "lines": [
+    "적외선 모션 센서。 ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "korean-then-en-alt-ko/。/0": {
+   "line": "korean-then-en-alt-ko",
+   "mark": "。",
+   "hanging": "0",
+   "box_pt": 254.469,
+   "lines": [
+    "적외선 모션 ",
+    "센서。 end"
+   ],
+   "hangs": false
+  },
+  "korean-then-en-alt-ko/」/absent": {
+   "line": "korean-then-en-alt-ko",
+   "mark": "」",
+   "hanging": null,
+   "box_pt": 247.602,
+   "lines": [
+    "적외선 모션 센서」 ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "korean-then-en-alt-ko/」/1": {
+   "line": "korean-then-en-alt-ko",
+   "mark": "」",
+   "hanging": "1",
+   "box_pt": 247.602,
+   "lines": [
+    "적외선 모션 센서」 ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "korean-then-en-alt-ko/」/0": {
+   "line": "korean-then-en-alt-ko",
+   "mark": "」",
+   "hanging": "0",
+   "box_pt": 247.602,
+   "lines": [
+    "적외선 모션 ",
+    "센서」 end"
+   ],
+   "hangs": false
+  },
+  "korean-then-en-alt-ko/』/absent": {
+   "line": "korean-then-en-alt-ko",
+   "mark": "』",
+   "hanging": null,
+   "box_pt": 246.742,
+   "lines": [
+    "적외선 모션 센서』 ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "korean-then-en-alt-ko/』/1": {
+   "line": "korean-then-en-alt-ko",
+   "mark": "』",
+   "hanging": "1",
+   "box_pt": 246.742,
+   "lines": [
+    "적외선 모션 센서』 ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "korean-then-en-alt-ko/』/0": {
+   "line": "korean-then-en-alt-ko",
+   "mark": "』",
+   "hanging": "0",
+   "box_pt": 246.742,
+   "lines": [
+    "적외선 모션 ",
+    "센서』 end"
+   ],
+   "hangs": false
+  },
+  "korean-then-en-alt-ko/！/absent": {
+   "line": "korean-then-en-alt-ko",
+   "mark": "！",
+   "hanging": null,
+   "box_pt": 254.469,
+   "lines": [
+    "적외선 모션 센서！ ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "korean-then-en-alt-ko/！/1": {
+   "line": "korean-then-en-alt-ko",
+   "mark": "！",
+   "hanging": "1",
+   "box_pt": 254.469,
+   "lines": [
+    "적외선 모션 센서！ ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "korean-then-en-alt-ko/！/0": {
+   "line": "korean-then-en-alt-ko",
+   "mark": "！",
+   "hanging": "0",
+   "box_pt": 254.469,
+   "lines": [
+    "적외선 모션 ",
+    "센서！ end"
+   ],
+   "hangs": false
+  },
+  "korean-then-en-alt-ko/？/absent": {
+   "line": "korean-then-en-alt-ko",
+   "mark": "？",
+   "hanging": null,
+   "box_pt": 254.469,
+   "lines": [
+    "적외선 모션 센서？ ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "korean-then-en-alt-ko/？/1": {
+   "line": "korean-then-en-alt-ko",
+   "mark": "？",
+   "hanging": "1",
+   "box_pt": 254.469,
+   "lines": [
+    "적외선 모션 센서？ ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "korean-then-en-alt-ko/？/0": {
+   "line": "korean-then-en-alt-ko",
+   "mark": "？",
+   "hanging": "0",
+   "box_pt": 254.469,
+   "lines": [
+    "적외선 모션 ",
+    "센서？ end"
+   ],
+   "hangs": false
+  },
+  "korean-then-en-alt-ko/「/absent": {
+   "line": "korean-then-en-alt-ko",
+   "mark": "「",
+   "hanging": null,
+   "box_pt": 247.602,
+   "lines": [
+    "적외선 모션 ",
+    "센서「 end"
+   ],
+   "hangs": false
+  },
+  "korean-then-en-alt-ko/「/1": {
+   "line": "korean-then-en-alt-ko",
+   "mark": "「",
+   "hanging": "1",
+   "box_pt": 247.602,
+   "lines": [
+    "적외선 모션 ",
+    "센서「 end"
+   ],
+   "hangs": false
+  },
+  "korean-then-en-alt-ko/「/0": {
+   "line": "korean-then-en-alt-ko",
+   "mark": "「",
+   "hanging": "0",
+   "box_pt": 247.602,
+   "lines": [
+    "적외선 모션 ",
+    "센서「 end"
+   ],
+   "hangs": false
+  },
+  "latin-en-then-ko/)/absent": {
+   "line": "latin-en-then-ko",
+   "mark": ")",
+   "hanging": null,
+   "box_pt": 185.023,
+   "lines": [
+    "aa abcde fghij) ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "latin-en-then-ko/)/1": {
+   "line": "latin-en-then-ko",
+   "mark": ")",
+   "hanging": "1",
+   "box_pt": 185.023,
+   "lines": [
+    "aa abcde fghij) ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "latin-en-then-ko/)/0": {
+   "line": "latin-en-then-ko",
+   "mark": ")",
+   "hanging": "0",
+   "box_pt": 185.023,
+   "lines": [
+    "aa abcde ",
+    "fghij) end"
+   ],
+   "hangs": false
+  },
+  "latin-en-then-ko/,/absent": {
+   "line": "latin-en-then-ko",
+   "mark": ",",
+   "hanging": null,
+   "box_pt": 184.164,
+   "lines": [
+    "aa abcde fghij, ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "latin-en-then-ko/,/1": {
+   "line": "latin-en-then-ko",
+   "mark": ",",
+   "hanging": "1",
+   "box_pt": 184.164,
+   "lines": [
+    "aa abcde fghij, ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "latin-en-then-ko/,/0": {
+   "line": "latin-en-then-ko",
+   "mark": ",",
+   "hanging": "0",
+   "box_pt": 184.164,
+   "lines": [
+    "aa abcde ",
+    "fghij, end"
+   ],
+   "hangs": false
+  },
+  "latin-en-then-ko/./absent": {
+   "line": "latin-en-then-ko",
+   "mark": ".",
+   "hanging": null,
+   "box_pt": 184.211,
+   "lines": [
+    "aa abcde fghij. ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "latin-en-then-ko/./1": {
+   "line": "latin-en-then-ko",
+   "mark": ".",
+   "hanging": "1",
+   "box_pt": 184.211,
+   "lines": [
+    "aa abcde fghij. ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "latin-en-then-ko/./0": {
+   "line": "latin-en-then-ko",
+   "mark": ".",
+   "hanging": "0",
+   "box_pt": 184.211,
+   "lines": [
+    "aa abcde ",
+    "fghij. end"
+   ],
+   "hangs": false
+  },
+  "latin-en-then-ko/:/absent": {
+   "line": "latin-en-then-ko",
+   "mark": ":",
+   "hanging": null,
+   "box_pt": 184.453,
+   "lines": [
+    "aa abcde fghij: ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "latin-en-then-ko/:/1": {
+   "line": "latin-en-then-ko",
+   "mark": ":",
+   "hanging": "1",
+   "box_pt": 184.453,
+   "lines": [
+    "aa abcde fghij: ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "latin-en-then-ko/:/0": {
+   "line": "latin-en-then-ko",
+   "mark": ":",
+   "hanging": "0",
+   "box_pt": 184.453,
+   "lines": [
+    "aa abcde ",
+    "fghij: end"
+   ],
+   "hangs": false
+  },
+  "latin-en-then-ko/;/absent": {
+   "line": "latin-en-then-ko",
+   "mark": ";",
+   "hanging": null,
+   "box_pt": 184.453,
+   "lines": [
+    "aa abcde fghij; ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "latin-en-then-ko/;/1": {
+   "line": "latin-en-then-ko",
+   "mark": ";",
+   "hanging": "1",
+   "box_pt": 184.453,
+   "lines": [
+    "aa abcde fghij; ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "latin-en-then-ko/;/0": {
+   "line": "latin-en-then-ko",
+   "mark": ";",
+   "hanging": "0",
+   "box_pt": 184.453,
+   "lines": [
+    "aa abcde ",
+    "fghij; end"
+   ],
+   "hangs": false
+  },
+  "latin-en-then-ko/!/absent": {
+   "line": "latin-en-then-ko",
+   "mark": "!",
+   "hanging": null,
+   "box_pt": 185.383,
+   "lines": [
+    "aa abcde fghij! ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "latin-en-then-ko/!/1": {
+   "line": "latin-en-then-ko",
+   "mark": "!",
+   "hanging": "1",
+   "box_pt": 185.383,
+   "lines": [
+    "aa abcde fghij! ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "latin-en-then-ko/!/0": {
+   "line": "latin-en-then-ko",
+   "mark": "!",
+   "hanging": "0",
+   "box_pt": 185.383,
+   "lines": [
+    "aa abcde ",
+    "fghij! end"
+   ],
+   "hangs": false
+  },
+  "latin-en-then-ko/?/absent": {
+   "line": "latin-en-then-ko",
+   "mark": "?",
+   "hanging": null,
+   "box_pt": 187.586,
+   "lines": [
+    "aa abcde fghij? ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "latin-en-then-ko/?/1": {
+   "line": "latin-en-then-ko",
+   "mark": "?",
+   "hanging": "1",
+   "box_pt": 187.586,
+   "lines": [
+    "aa abcde fghij? ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "latin-en-then-ko/?/0": {
+   "line": "latin-en-then-ko",
+   "mark": "?",
+   "hanging": "0",
+   "box_pt": 187.586,
+   "lines": [
+    "aa abcde ",
+    "fghij? end"
+   ],
+   "hangs": false
+  },
+  "latin-en-then-ko/'/absent": {
+   "line": "latin-en-then-ko",
+   "mark": "'",
+   "hanging": null,
+   "box_pt": 183.703,
+   "lines": [
+    "aa abcde ",
+    "fghij' end"
+   ],
+   "hangs": false
+  },
+  "latin-en-then-ko/'/1": {
+   "line": "latin-en-then-ko",
+   "mark": "'",
+   "hanging": "1",
+   "box_pt": 183.703,
+   "lines": [
+    "aa abcde ",
+    "fghij' end"
+   ],
+   "hangs": false
+  },
+  "latin-en-then-ko/'/0": {
+   "line": "latin-en-then-ko",
+   "mark": "'",
+   "hanging": "0",
+   "box_pt": 183.703,
+   "lines": [
+    "aa abcde ",
+    "fghij' end"
+   ],
+   "hangs": false
+  },
+  "latin-en-then-ko/\"/absent": {
+   "line": "latin-en-then-ko",
+   "mark": "\"",
+   "hanging": null,
+   "box_pt": 186.586,
+   "lines": [
+    "aa abcde ",
+    "fghij\" end"
+   ],
+   "hangs": false
+  },
+  "latin-en-then-ko/\"/1": {
+   "line": "latin-en-then-ko",
+   "mark": "\"",
+   "hanging": "1",
+   "box_pt": 186.586,
+   "lines": [
+    "aa abcde ",
+    "fghij\" end"
+   ],
+   "hangs": false
+  },
+  "latin-en-then-ko/\"/0": {
+   "line": "latin-en-then-ko",
+   "mark": "\"",
+   "hanging": "0",
+   "box_pt": 186.586,
+   "lines": [
+    "aa abcde ",
+    "fghij\" end"
+   ],
+   "hangs": false
+  },
+  "latin-en-then-ko/(/absent": {
+   "line": "latin-en-then-ko",
+   "mark": "(",
+   "hanging": null,
+   "box_pt": 185.023,
+   "lines": [
+    "aa abcde ",
+    "fghij( end"
+   ],
+   "hangs": false
+  },
+  "latin-en-then-ko/(/1": {
+   "line": "latin-en-then-ko",
+   "mark": "(",
+   "hanging": "1",
+   "box_pt": 185.023,
+   "lines": [
+    "aa abcde ",
+    "fghij( end"
+   ],
+   "hangs": false
+  },
+  "latin-en-then-ko/(/0": {
+   "line": "latin-en-then-ko",
+   "mark": "(",
+   "hanging": "0",
+   "box_pt": 185.023,
+   "lines": [
+    "aa abcde ",
+    "fghij( end"
+   ],
+   "hangs": false
+  },
+  "latin-en-then-ko/）/absent": {
+   "line": "latin-en-then-ko",
+   "mark": "）",
+   "hanging": null,
+   "box_pt": 196.172,
+   "lines": [
+    "aa abcde fghij） ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "latin-en-then-ko/）/1": {
+   "line": "latin-en-then-ko",
+   "mark": "）",
+   "hanging": "1",
+   "box_pt": 196.172,
+   "lines": [
+    "aa abcde fghij） ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "latin-en-then-ko/）/0": {
+   "line": "latin-en-then-ko",
+   "mark": "）",
+   "hanging": "0",
+   "box_pt": 196.172,
+   "lines": [
+    "aa abcde ",
+    "fghij） end"
+   ],
+   "hangs": false
+  },
+  "latin-en-then-ko/，/absent": {
+   "line": "latin-en-then-ko",
+   "mark": "，",
+   "hanging": null,
+   "box_pt": 196.172,
+   "lines": [
+    "aa abcde fghij， ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "latin-en-then-ko/，/1": {
+   "line": "latin-en-then-ko",
+   "mark": "，",
+   "hanging": "1",
+   "box_pt": 196.172,
+   "lines": [
+    "aa abcde fghij， ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "latin-en-then-ko/，/0": {
+   "line": "latin-en-then-ko",
+   "mark": "，",
+   "hanging": "0",
+   "box_pt": 196.172,
+   "lines": [
+    "aa abcde ",
+    "fghij， end"
+   ],
+   "hangs": false
+  },
+  "latin-en-then-ko/、/absent": {
+   "line": "latin-en-then-ko",
+   "mark": "、",
+   "hanging": null,
+   "box_pt": 196.172,
+   "lines": [
+    "aa abcde fghij、 ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "latin-en-then-ko/、/1": {
+   "line": "latin-en-then-ko",
+   "mark": "、",
+   "hanging": "1",
+   "box_pt": 196.172,
+   "lines": [
+    "aa abcde fghij、 ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "latin-en-then-ko/、/0": {
+   "line": "latin-en-then-ko",
+   "mark": "、",
+   "hanging": "0",
+   "box_pt": 196.172,
+   "lines": [
+    "aa abcde ",
+    "fghij、 end"
+   ],
+   "hangs": false
+  },
+  "latin-en-then-ko/。/absent": {
+   "line": "latin-en-then-ko",
+   "mark": "。",
+   "hanging": null,
+   "box_pt": 196.172,
+   "lines": [
+    "aa abcde fghij。 ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "latin-en-then-ko/。/1": {
+   "line": "latin-en-then-ko",
+   "mark": "。",
+   "hanging": "1",
+   "box_pt": 196.172,
+   "lines": [
+    "aa abcde fghij。 ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "latin-en-then-ko/。/0": {
+   "line": "latin-en-then-ko",
+   "mark": "。",
+   "hanging": "0",
+   "box_pt": 196.172,
+   "lines": [
+    "aa abcde ",
+    "fghij。 end"
+   ],
+   "hangs": false
+  },
+  "latin-en-then-ko/」/absent": {
+   "line": "latin-en-then-ko",
+   "mark": "」",
+   "hanging": null,
+   "box_pt": 189.305,
+   "lines": [
+    "aa abcde fghij」 ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "latin-en-then-ko/」/1": {
+   "line": "latin-en-then-ko",
+   "mark": "」",
+   "hanging": "1",
+   "box_pt": 189.305,
+   "lines": [
+    "aa abcde fghij」 ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "latin-en-then-ko/」/0": {
+   "line": "latin-en-then-ko",
+   "mark": "」",
+   "hanging": "0",
+   "box_pt": 189.305,
+   "lines": [
+    "aa abcde ",
+    "fghij」 end"
+   ],
+   "hangs": false
+  },
+  "latin-en-then-ko/』/absent": {
+   "line": "latin-en-then-ko",
+   "mark": "』",
+   "hanging": null,
+   "box_pt": 188.445,
+   "lines": [
+    "aa abcde fghij』 ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "latin-en-then-ko/』/1": {
+   "line": "latin-en-then-ko",
+   "mark": "』",
+   "hanging": "1",
+   "box_pt": 188.445,
+   "lines": [
+    "aa abcde fghij』 ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "latin-en-then-ko/』/0": {
+   "line": "latin-en-then-ko",
+   "mark": "』",
+   "hanging": "0",
+   "box_pt": 188.445,
+   "lines": [
+    "aa abcde ",
+    "fghij』 end"
+   ],
+   "hangs": false
+  },
+  "latin-en-then-ko/！/absent": {
+   "line": "latin-en-then-ko",
+   "mark": "！",
+   "hanging": null,
+   "box_pt": 196.172,
+   "lines": [
+    "aa abcde fghij！ ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "latin-en-then-ko/！/1": {
+   "line": "latin-en-then-ko",
+   "mark": "！",
+   "hanging": "1",
+   "box_pt": 196.172,
+   "lines": [
+    "aa abcde fghij！ ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "latin-en-then-ko/！/0": {
+   "line": "latin-en-then-ko",
+   "mark": "！",
+   "hanging": "0",
+   "box_pt": 196.172,
+   "lines": [
+    "aa abcde ",
+    "fghij！ end"
+   ],
+   "hangs": false
+  },
+  "latin-en-then-ko/？/absent": {
+   "line": "latin-en-then-ko",
+   "mark": "？",
+   "hanging": null,
+   "box_pt": 196.172,
+   "lines": [
+    "aa abcde fghij？ ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "latin-en-then-ko/？/1": {
+   "line": "latin-en-then-ko",
+   "mark": "？",
+   "hanging": "1",
+   "box_pt": 196.172,
+   "lines": [
+    "aa abcde fghij？ ",
+    "end"
+   ],
+   "hangs": true
+  },
+  "latin-en-then-ko/？/0": {
+   "line": "latin-en-then-ko",
+   "mark": "？",
+   "hanging": "0",
+   "box_pt": 196.172,
+   "lines": [
+    "aa abcde ",
+    "fghij？ end"
+   ],
+   "hangs": false
+  },
+  "latin-en-then-ko/「/absent": {
+   "line": "latin-en-then-ko",
+   "mark": "「",
+   "hanging": null,
+   "box_pt": 189.305,
+   "lines": [
+    "aa abcde ",
+    "fghij「 end"
+   ],
+   "hangs": false
+  },
+  "latin-en-then-ko/「/1": {
+   "line": "latin-en-then-ko",
+   "mark": "「",
+   "hanging": "1",
+   "box_pt": 189.305,
+   "lines": [
+    "aa abcde ",
+    "fghij「 end"
+   ],
+   "hangs": false
+  },
+  "latin-en-then-ko/「/0": {
+   "line": "latin-en-then-ko",
+   "mark": "「",
+   "hanging": "0",
+   "box_pt": 189.305,
+   "lines": [
+    "aa abcde ",
+    "fghij「 end"
    ],
    "hangs": false
   },
