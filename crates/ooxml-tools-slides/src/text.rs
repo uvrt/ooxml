@@ -1,6 +1,6 @@
 //! Owns: `ppt_set_text` (pptx-agent 0.1's), for plain text into a shape on a slide, a layout
 //! or a master: the text replaced keeping each surviving character's formatting
-//! (`ooxml_chart::edit::replace_body_text`, ooxml-edit's `dmltext`), the shape's id stamped
+//! (`ooxml_drawingml::text_edit::replace_body_text`, ooxml-edit's `dmltext`), the shape's id stamped
 //! on its first mutation, a layout placeholder's text marked as its prompt, each target's fit
 //! for a short call ([`MAX_ITEM_FITS`]); the forms not ported yet refused as waiting (a text
 //! spec, a frame, notes, table cells, paragraphs and runs, values written by reference, and a
@@ -15,7 +15,8 @@ use crate::checks::{fit_json, shape_fit, slide_id_of};
 use crate::edit::{DeckEdit, Working};
 use crate::read::sheet::Sheet as Shapes;
 use ooxml_base::pyfmt::repr_str;
-use ooxml_chart::edit::{paragraph_text, replace_body_text};
+use ooxml_drawingml::read::text::paragraph_text;
+use ooxml_drawingml::text_edit::replace_body_text;
 use ooxml_slides::reshape::with_shape;
 use ooxml_slides::{Deck, PartKind, ShapeId, Sheet};
 use ooxml_tools::{Done, Refusal, ToolError, ToolResult, WayOut};

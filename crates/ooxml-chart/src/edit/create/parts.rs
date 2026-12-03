@@ -9,7 +9,7 @@
 use super::super::make::Make;
 use super::super::number_text;
 use super::super::owned::Owned;
-use super::super::replace_body_text;
+use ooxml_drawingml::text_edit::replace_body_text;
 use super::super::series::series_colour;
 
 /// Office 2014's chart namespace (`c16`).
