@@ -1,0 +1,1 @@
+`read_batch` has one implementation, the host's: the session's own copy (reached only by tests and the oracle) is removed, and the Word and deck tests and the oracle's read cases run it through the host. Every reply the package gives is unchanged.

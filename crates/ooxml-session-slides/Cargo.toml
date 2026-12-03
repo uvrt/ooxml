@@ -22,4 +22,5 @@ serde_json.workspace = true
 workspace = true
 
 [dev-dependencies]
+ooxml-host.workspace = true
 ooxml-xml.workspace = true

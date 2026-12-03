@@ -1,9 +1,9 @@
-//! `read_batch` on a deck, as Word's is: the session's one batching (`ooxml_session::batch`),
+//! `read_batch` on a deck, as Word's is: the host's one implementation (`ooxml-host`),
 //! every op of the ported reads answered as the same call alone, each naming the document and
 //! the version it read. The deck is the frozen pptx-agent streams' own (test_tools_roles'
 //! read_batch cases), and the outlines are the answers pptx-agent 0.1.27 gave there.
 
-use crate::common::{call, session};
+use crate::common::{host_call as call, host_session as session};
 use ooxml_session::DocKind;
 use serde_json::{json, Value};
 use std::sync::Arc;
@@ -69,5 +69,5 @@ fn read_batch_answers_each_deck_read_as_alone() {
         ops[2]["data"],
         json!("<!-- s:257 layout: Title and Content -->\n# Detail <!-- 257.2 -->\n\n<!-- 257.3 ph: obj 1 empty -->\n")
     );
-    assert_eq!(s.snapshot(&d).unwrap().number(), 0, "a read changes nothing");
+    assert_eq!(s.session().snapshot(&d).unwrap().number(), 0, "a read changes nothing");
 }
