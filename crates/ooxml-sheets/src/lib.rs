@@ -28,6 +28,7 @@ pub mod clean;
 pub mod config;
 pub mod declare;
 mod error;
+pub mod formula;
 mod items;
 pub mod policy;
 mod read;

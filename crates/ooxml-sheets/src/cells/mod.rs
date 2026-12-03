@@ -213,6 +213,93 @@ pub struct SheetFacts {
     pub dimension: Option<String>,
     /// The hyperlinks, in the file's order.
     pub hyperlinks: Vec<Hyperlink>,
+    /// The data-validation rules, standard and `x14`, in the file's order.
+    pub validations: Vec<Validation>,
+}
+
+/// One data-validation rule as the sheet writes it (ECMA-376 Part 1, §18.3.1.32
+/// `dataValidation`, or the `x14:dataValidation` of the worksheet's `extLst`). Its formulas
+/// are content, for a program only.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Validation {
+    /// ST_DataValidationType as written (`none` when the file gives none).
+    pub kind: String,
+    /// The cells it covers (a reference that is not one left out).
+    pub areas: Vec<Area>,
+    /// Its first formula's text.
+    pub formula1: Option<String>,
+    /// Its second formula's text (a `between` rule's upper bound).
+    pub formula2: Option<String>,
+    /// Whether it is an `x14` rule (else a standard one).
+    pub x14: bool,
+    /// The `operator` as written (`None` when absent or empty).
+    pub operator: Option<String>,
+    /// `allowBlank`.
+    pub allow_blank: bool,
+    /// The cells as written, spaces made single.
+    pub sqref: String,
+}
+
+/// Microsoft's [MS-XLSX] extension namespaces: `x14` and `xm`.
+const NS_X14: &str = "http://schemas.microsoft.com/office/spreadsheetml/2009/9/main";
+const NS_XM: &str = "http://schemas.microsoft.com/office/excel/2006/main";
+
+/// The rules in `element` and below, in document order (0.1's `_standard_validation` and
+/// `_x14_validation`).
+pub(crate) fn validations_in(element: &Element, out: &mut Vec<Validation>) {
+    let name = element.name();
+    let x14 = name.is(Some(NS_X14), "dataValidation");
+    if x14 || is_main(element, "dataValidation") {
+        let text = |e: &Element| crate::items::leading_text(e);
+        let (mut formula1, mut formula2, mut sqref) = (None, None, None);
+        for child in element.child_elements() {
+            if x14 {
+                let f = || {
+                    child
+                        .child_elements()
+                        .find(|f| f.name().is(Some(NS_XM), "f"))
+                        .and_then(|f| text(f))
+                };
+                if child.name().is(Some(NS_X14), "formula1") {
+                    formula1 = Some(f());
+                } else if child.name().is(Some(NS_X14), "formula2") {
+                    formula2 = Some(f());
+                } else if child.name().is(Some(NS_XM), "sqref") {
+                    sqref = text(child);
+                }
+            } else if formula1.is_none() && is_main(child, "formula1") {
+                formula1 = Some(text(child));
+            } else if formula2.is_none() && is_main(child, "formula2") {
+                formula2 = Some(text(child));
+            }
+        }
+        let sqref = if x14 {
+            sqref
+        } else {
+            element.attribute(None, "sqref").map(str::to_owned)
+        };
+        let written: Vec<&str> = sqref.as_deref().unwrap_or_default().split_whitespace().collect();
+        let operator = element.attribute(None, "operator").filter(|o| !o.is_empty());
+        out.push(Validation {
+            kind: element
+                .attribute(None, "type")
+                .filter(|t| !t.is_empty())
+                .unwrap_or("none")
+                .trim()
+                .to_owned(),
+            areas: written.iter().filter_map(|w| area_of(w)).collect(),
+            formula1: formula1.flatten(),
+            formula2: formula2.flatten(),
+            x14,
+            operator: operator.map(|o| o.trim().to_owned()),
+            allow_blank: on(element.attribute(None, "allowBlank")),
+            sqref: written.join(" "),
+        });
+        return;
+    }
+    for child in element.child_elements() {
+        validations_in(child, out);
+    }
 }
 
 /// One hyperlink as the sheet writes it (ECMA-376 Part 1, §18.3.1.47 `hyperlink`): the cells
@@ -595,7 +682,7 @@ impl Pass<'_> {
     }
 
     /// A child of the sheet's root other than `sheetData`: hidden columns, merges,
-    /// hyperlinks, the dimension.
+    /// hyperlinks, data-validation rules, the dimension.
     fn note(&mut self, element: &Element, facts: &mut SheetFacts) {
         match local(element) {
             "cols" => {
@@ -640,6 +727,7 @@ impl Pass<'_> {
             "dimension" if is_main(element, "dimension") => {
                 facts.dimension = element.attribute(None, "ref").map(str::to_owned);
             }
+            "dataValidations" | "extLst" => validations_in(element, &mut facts.validations),
             _ => {}
         }
     }

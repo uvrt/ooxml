@@ -21,16 +21,18 @@
 //! A formula whose text reaches a cell hidden from the model is given without its text
 //! (`formula_withheld`, [`withheld`]). With `comments` and `hyperlinks`, each cell gives its
 //! comment and link, their texts cut as a value's ([`annotate`]); with `merges`, the merged
-//! areas over the rows given, beside the array blocks.
+//! areas over the rows given, beside the array blocks; with `validations`, the first page
+//! gives the data-validation rules over the whole target ([`rules`]).
 //!
 //! Not ported yet, refused as not supported (their own PRs): a dataset (`d:`, with
-//! `xlsx_derive`), validations and Markdown.
+//! `xlsx_derive`) and Markdown.
 //!
 //! Must not: change the workbook; give cell content in a summary or an error.
 
 mod annotate;
 mod found;
 mod page;
+mod rules;
 mod size;
 mod withheld;
 
@@ -73,9 +75,8 @@ pub(crate) fn xlsx_read(args: &XlsxRead, call: &BookCall<'_>, _: &dyn Cancel) ->
             "sources",
         ));
     }
-    let annotations = [("validations", args.validations), ("markdown", args.markdown)];
-    if let Some((name, _)) = annotations.iter().find(|(_, on)| *on == Some(true)) {
-        return Err(refusal(&format!("xlsx_read with {name}")));
+    if args.markdown == Some(true) {
+        return Err(refusal("xlsx_read with markdown"));
     }
     let address = parse_address(&args.target).map_err(address_error)?;
     let cells_only = args.cells_only == Some(true);
@@ -154,7 +155,7 @@ fn read(
     let at = start(call, args, found, total, width)?;
     let mut notes: Vec<String> = found.notes.clone();
     notes.extend(held.and_then(|held| rows_for_cells(call, held)));
-    let (mut data, names_cut) = head(found, chars, held);
+    let (mut data, names_cut) = head(call, args, found, (chars, at == (0, 0)), held)?;
     if found.area.is_none() && found.rows.as_ref().is_none_or(Vec::is_empty) {
         let mut done = Done::new(format!("{}: no cells to read", found.label));
         done.data = Some(Value::Object(data));
@@ -288,9 +289,16 @@ fn rows_for_cells(call: &BookCall<'_>, held: &Held) -> Option<String> {
 
 /// What a page says before its rows: the target, the cells asked for and `held_by` for a
 /// sheet's cells, the sheet,
-/// the range, the range asked for, the columns (unless their names would take more than a
-/// quarter of the page: how many were left out), and no rows yet.
-fn head(found: &Found<'_>, chars: usize, held: Option<&Held>) -> (Map<String, Value>, usize) {
+/// the range, the range asked for, on the first page (`first`) the validation rules asked
+/// for, the columns (unless their names would take more than a quarter of the page, `chars`:
+/// how many were left out), and no rows yet.
+fn head(
+    call: &BookCall<'_>,
+    args: &XlsxRead,
+    found: &Found<'_>,
+    (chars, first): (usize, bool),
+    held: Option<&Held>,
+) -> Result<(Map<String, Value>, usize), ToolError> {
     let mut data = Map::new();
     data.insert("target".into(), Value::from(found.text.as_str()));
     match held {
@@ -320,6 +328,10 @@ fn head(found: &Found<'_>, chars: usize, held: Option<&Held>) -> (Map<String, Va
     if let Some(requested) = &found.requested {
         data.insert("requested".into(), Value::from(requested.as_str()));
     }
+    if args.validations == Some(true) && first {
+        let formulas = args.formulas == Some(true);
+        data.extend(rules::validations(call, found, formulas, call.limits.list_items)?);
+    }
     let mut names_cut = 0;
     if let Some(columns) = &found.columns {
         let names: Value = columns.iter().map(|c| Value::from(c.as_str())).collect();
@@ -330,7 +342,7 @@ fn head(found: &Found<'_>, chars: usize, held: Option<&Held>) -> (Map<String, Va
         }
     }
     data.insert("rows".into(), Value::Array(Vec::new()));
-    (data, names_cut)
+    Ok((data, names_cut))
 }
 
 /// A page's rows as read, before they are fitted to its budget.

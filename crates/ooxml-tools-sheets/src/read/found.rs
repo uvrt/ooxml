@@ -54,6 +54,8 @@ pub(super) struct Found<'c> {
     pub(super) pick: Option<Vec<usize>>,
     /// What the read says of how it took its arguments (`key` read as something else).
     pub(super) notes: Vec<String>,
+    /// The range asked for, before it was clipped to the used range (`None`: `area`).
+    pub(super) whole: Option<Area>,
     /// Whether formulas given are judged for reaching a cell hidden from the model.
     judging: bool,
     source: Source<'c>,
@@ -130,6 +132,7 @@ impl<'c> Found<'c> {
             rows: None,
             pick: None,
             notes: Vec::new(),
+            whole: Some(address.area()),
             judging: false,
             source: Source::Sheet(sheet, sheet.written()),
         })
@@ -207,6 +210,7 @@ impl<'c> Found<'c> {
             rows,
             pick,
             notes,
+            whole: None,
             judging: false,
             source: Source::Table(Box::new(cells)),
         })
@@ -372,7 +376,7 @@ impl<'c> Found<'c> {
     }
 
     /// `areas` (the table's own) as each sheet's name, its written form and its cells.
-    fn places(&self, areas: &[Area]) -> Vec<(String, String, Area)> {
+    pub(super) fn places(&self, areas: &[Area]) -> Vec<(String, String, Area)> {
         match &self.source {
             Source::Sheet(sheet, written) => areas
                 .iter()
