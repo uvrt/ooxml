@@ -15,6 +15,8 @@
 //!   evaluated ([`fields`]), and the facts read from it ([`fit`]);
 //! - a slide's shapes as measured: order, drawn box, opacity, where text shows, routes
 //!   ([`items`]);
+//! - a slide's checks after an edit: each text body's fit, overflows, collisions, shapes off
+//!   the slide and empty placeholders ([`checks`]);
 //! - a slide's design facts over its measured shapes: palette, like shapes and legends, empty
 //!   regions, alignment, vocabulary, text sizes, lines over text ([`facts`]).
 //!
@@ -22,6 +24,7 @@
 //! track's R3), or change a deck (the slide commands').
 #![forbid(unsafe_code)]
 
+pub mod checks;
 pub mod faces;
 pub mod facts;
 pub mod fields;

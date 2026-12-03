@@ -373,16 +373,6 @@ fn the_undo_tool_answers_in_todays_words() {
         undo(json!({"doc": "d1", "steps": 0}), &own)["error"]["message"],
         json!("steps is 0; at least 1")
     );
-    let within = call(
-        &s,
-        "read_batch",
-        json!({"ops": [{"tool": "undo", "arguments": {"doc": "d1"}}]}),
-        &own,
-    );
-    assert!(
-        within.to_string().contains("undo cannot run inside a read_batch"),
-        "{within}"
-    );
 }
 
 #[test]

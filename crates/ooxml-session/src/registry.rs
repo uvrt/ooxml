@@ -35,7 +35,7 @@ struct Entry {
 #[derive(Clone)]
 pub struct Registry {
     tools: Vec<Entry>,
-    /// `read_batch`'s definition: the session runs it over the others.
+    /// `read_batch`'s definition: the host runs it over the others (`ooxml-host`).
     batch: ToolSpec,
     /// `undo`'s definition: the session runs it over the documents' histories.
     undo: ToolSpec,
@@ -110,8 +110,8 @@ impl Registry {
         &self.undo
     }
 
-    /// The definitions of the tools the session runs itself (`undo`, `read_batch`), served
-    /// beside the registered ones.
+    /// The definitions of the tools the formats do not register (`undo`, the session's own;
+    /// `read_batch`, the host's), served beside the registered ones.
     fn own(&self) -> [&ToolSpec; 2] {
         [&self.undo, &self.batch]
     }

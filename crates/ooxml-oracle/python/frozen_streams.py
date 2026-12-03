@@ -667,13 +667,13 @@ def classify(expected: list[dict], replayed: list[dict], left: list[dict], found
         at = event.get("at")
         have = have_at.get(at, {})
         mine = _answers(have) if have else []
-        for index, (tool, _answer, prefix) in enumerate(_answers(event)):
+        for index, (tool, _answer, prefix) in enumerate(_answers(event)):  # _answer: the reference's
             answer = mine[index][1] if index < len(mine) else None
             cascade = False
             if waiting(answer):
                 kind = "waiting"
                 after = True
-            elif after and (refused(answer) or event.get("event") in APP_EVENTS) \
+            elif after and (refused(answer, _answer) or event.get("event") in APP_EVENTS) \
                     and _touches(left_at.get(at), event.get("event"), prefix):
                 # a refusal, or the application's own read of the documents (a save, the final
                 # state), after a waiting answer: what the refused call would have made (a ref, a
@@ -689,9 +689,25 @@ def classify(expected: list[dict], replayed: list[dict], left: list[dict], found
     return out
 
 
-def refused(result: Any) -> bool:
-    """Whether ``result`` (a normalised answer) is a refusal: a failure with an error."""
-    return isinstance(result, dict) and result.get("ok") is False and isinstance(result.get("error"), dict)
+def _ops(result: Any) -> list | None:
+    """A batch's answer's ``data.ops``, or None for any other answer."""
+    data = result.get("data") if isinstance(result, dict) else None
+    ops = data.get("ops") if isinstance(data, dict) else None
+    return ops if isinstance(ops, list) else None
+
+
+def refused(result: Any, expected: Any = None) -> bool:
+    """Whether ``result`` (a normalised answer) is a refusal: a failure with an error; or a
+    batch's answer with an op refused (the rest applied) where the reference's answer
+    ``expected`` is a batch's that applied every op -- after a waiting call, that op misses
+    what the waiting call would have made (a ref), as a refused call does."""
+    if isinstance(result, dict) and result.get("ok") is False and isinstance(result.get("error"), dict):
+        return True
+    ops, want = _ops(result), _ops(expected)
+    if ops is None or want is None or not (isinstance(expected, dict) and expected.get("ok") is True):
+        return False
+    return any(isinstance(op, dict) and isinstance(op.get("error"), dict) for op in ops) \
+        and not any(isinstance(op, dict) and op.get("error") is not None for op in want)
 
 
 def report(rows: dict[str, list[dict]]) -> dict:

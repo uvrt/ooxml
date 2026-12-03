@@ -16,6 +16,7 @@ fn leaf(id: &str, order: usize, bounds: Rect) -> Leaf {
             region: None,
             area: None,
             route: None,
+            placeholder: false,
         },
         text: String::new(),
         preset: Some("rect".into()),

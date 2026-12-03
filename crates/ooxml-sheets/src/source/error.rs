@@ -60,6 +60,14 @@ impl SourceError {
         }
     }
 
+    pub(crate) fn unreadable(message: String) -> SourceError {
+        SourceError {
+            kind: SourceErrorKind::Unreadable,
+            message,
+            valid_options: Vec::new(),
+        }
+    }
+
     pub(crate) fn region(code: &'static str, message: String, valid_options: Vec<String>) -> SourceError {
         SourceError {
             kind: SourceErrorKind::Region(code),

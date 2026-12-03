@@ -219,18 +219,9 @@ fn sources_merge_as_0_1_merged_them() {
     }
 }
 
-/// A table the application declares over the Excel table `Sales`, hiding its Units: kept
-/// with its own columns and span, it replaces `Sales` (`t:Sales` refused toward it), its
-/// hidden column is withheld, and it is no source until e2a-1b; a key two rows share is
-/// refused at the declaration, naming the cells.
-#[test]
-fn a_declared_table_replaces_the_excel_table_it_covers_and_waits_to_be_served() {
-    use ooxml_sheets::config::{FieldSpec, TableSpec, TableType};
-    use ooxml_sheets::declare::{declare_tables, DeclareError};
-    use ooxml_sheets::source::{read_cached, SourceCache};
-
-    let book = workbook(CURRENT, "", "<v>1260</v>");
-    let field = |header: &str, hidden: bool| FieldSpec {
+/// A field of `regions` by its header, hidden or not.
+fn field(header: &str, hidden: bool) -> ooxml_sheets::config::FieldSpec {
+    ooxml_sheets::config::FieldSpec {
         path: "tables[0].fields[0]".into(),
         header: Some(header.into()),
         column: None,
@@ -239,8 +230,13 @@ fn a_declared_table_replaces_the_excel_table_it_covers_and_waits_to_be_served() 
         hidden,
         clean: None,
         from_field: None,
-    };
-    let spec = |key: Option<&str>| TableSpec {
+    }
+}
+
+/// The table `regions` declared on sheet Data with `key`, its Units hidden.
+fn regions_spec(key: Option<&str>) -> ooxml_sheets::config::TableSpec {
+    use ooxml_sheets::config::{TableSpec, TableType};
+    TableSpec {
         path: "tables[0]".into(),
         name: "regions".into(),
         sheets: vec!["Data".into()],
@@ -256,7 +252,20 @@ fn a_declared_table_replaces_the_excel_table_it_covers_and_waits_to_be_served() 
         header_match: Vec::new(),
         header_within: None,
         capacity: None,
-    };
+    }
+}
+
+/// A table the application declares over the Excel table `Sales`, hiding its Units: kept
+/// with its own columns and span, it replaces `Sales` (`t:Sales` refused toward it), its
+/// hidden column is withheld and left out of its rows as a source, each value's source its
+/// cell by key; a key two rows share is refused at the declaration, naming the cells.
+#[test]
+fn a_declared_table_replaces_the_excel_table_it_covers_and_is_served_without_its_hidden_column() {
+    use ooxml_sheets::declare::{declare_tables, DeclareError};
+    use ooxml_sheets::source::{read_cached, SourceCache};
+
+    let book = workbook(CURRENT, "", "<v>1260</v>");
+    let spec = regions_spec;
     let settings = ReadSettings::default();
     let regions = declare_tables(&book, &[spec(Some("Region"))], &[], &settings).unwrap();
     let declared = &regions.declared()[0];
@@ -273,7 +282,7 @@ fn a_declared_table_replaces_the_excel_table_it_covers_and_waits_to_be_served() 
         "t:Sales lies in t:regions, a declared table: address it as t:regions"
     );
     assert_eq!(refused.valid_options, ["t:regions"]);
-    let waiting = read_cached(
+    let served = read_cached(
         &book,
         &regions,
         &table("t:regions"),
@@ -281,17 +290,74 @@ fn a_declared_table_replaces_the_excel_table_it_covers_and_waits_to_be_served() 
         None,
         &SourceCache::default(),
     )
-    .unwrap_err();
-    assert!(matches!(
-        waiting.kind,
-        SourceErrorKind::NotSupported {
-            what: "a declared table"
-        }
-    ));
+    .unwrap();
+    assert_eq!(served.columns, ["Region", "Revenue"]);
+    assert_eq!(served.rows.len(), 3);
+    assert!(served.key_first);
+    assert_eq!(served.sources[0], ["t:regions/North/Region", "t:regions/North/Revenue"]);
+    assert!(served.cleaned.is_none() && served.warnings.is_empty());
 
     let Err(DeclareError::Refused(shared)) = declare_tables(&book, &[spec(Some("Revenue"))], &[], &settings) else {
         panic!("a key two rows share is refused");
     };
     assert_eq!(shared.code, "duplicate_key");
     assert_eq!(shared.valid_options, ["Data!C2", "Data!C3", "Data!C4"]);
+}
+
+/// A field derived from Region by a rule: its cells read again, each value cleaned, counted
+/// and said in the warnings, by key.
+#[test]
+fn a_declared_tables_derived_field_is_served_cleaned_and_counted() {
+    use ooxml_sheets::declare::declare_tables;
+    use ooxml_sheets::source::{read_cached, SourceCache};
+
+    let book = workbook(CURRENT, "", "<v>1260</v>");
+    let settings = ReadSettings::default();
+    let initial = ooxml_sheets::config::FieldSpec {
+        path: "tables[0].fields[1]".into(),
+        header: None,
+        column: None,
+        id: Some("initial".into()),
+        description: None,
+        hidden: false,
+        clean: Some(ooxml_sheets::config::Clean {
+            strip: None,
+            extract: Some(r"^(\w)".into()),
+            after: Vec::new(),
+            split: None,
+            collapse_space: false,
+            on: ooxml_sheets::config::CleanOn::Text,
+        }),
+        from_field: Some("Region".into()),
+    };
+    let mut derived = regions_spec(Some("Region"));
+    derived.fields.push(initial);
+    let regions_derived = declare_tables(&book, &[derived], &[], &settings).unwrap();
+    let served = read_cached(
+        &book,
+        &regions_derived,
+        &table("t:regions"),
+        &settings,
+        None,
+        &SourceCache::default(),
+    )
+    .unwrap();
+    assert_eq!(served.columns, ["Region", "initial", "Revenue"]);
+    let initials: Vec<&CellData> = served.rows.iter().map(|r| &r[1].v).collect();
+    assert_eq!(
+        initials,
+        [
+            &CellData::Text("N".into()),
+            &CellData::Text("S".into()),
+            &CellData::Text("W".into())
+        ]
+    );
+    assert_eq!(served.sources[1][1], "t:regions/South/initial");
+    let cleaned = served.cleaned.as_ref().unwrap();
+    assert_eq!(cleaned.count, 3);
+    assert_eq!(cleaned.cells, ["Data!A2", "Data!A3", "Data!A4"]);
+    assert_eq!(
+        served.warnings,
+        ["t:regions: 3 values were cleaned by the table's declared rules, the first at Data!A2, Data!A3, Data!A4; a list is placed as its items, one line each"]
+    );
 }

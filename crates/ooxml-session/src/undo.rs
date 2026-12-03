@@ -5,7 +5,7 @@
 //! change not the latest (the later steps and who made each, [`crate::owners`]), its undone
 //! change not the next to redo. Nothing to take is a refusal with its way out (tool rule 2):
 //! the document's steps and who made each as its valid options, and the undo or redo the
-//! other way when that one would work. The session runs it itself, as `read_batch`: it moves
+//! other way when that one would work. The session runs it itself: it moves
 //! the document's history, which no tool handler is handed.
 //!
 //! Must not: take a scope (a Word body is one scope every change shares: the definition has

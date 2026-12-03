@@ -15,8 +15,8 @@
 
 use crate::catalogue::Catalogue;
 use crate::pipeline::{caller_key, Going};
+use crate::read_batch::{passed, seconds};
 use crate::session::HostSession;
-use ooxml_session::batch::{passed, seconds};
 use ooxml_session::datasets::CallDatasets;
 use ooxml_session::{
     AnyVersion, BatchHold, BatchOps, BatchRefused, CallCancel, CallContext, CallMade, CallRefs, Deferred, DocId,
@@ -924,6 +924,7 @@ impl Run<'_> {
             (edit, alone, |ran: &mut InBatch| &mut ran.result),
         );
         crate::values::report_facts(&mut run.result, &context.values.written);
+        crate::values::report_source_warnings(&mut run.result, &context.values);
         // what the host adds to the tool's reply (check's validation), of the version it read
         let read = txn.zip(id.as_ref()).and_then(|(txn, id)| {
             let format = host.session.format_doc(id).ok()?;

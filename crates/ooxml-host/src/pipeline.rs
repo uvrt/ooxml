@@ -268,6 +268,7 @@ impl HostSession {
         let arguments = with.hand(&mut context);
         let (mut result, made) = self.handler(entry, &doc, arguments, &context, retry);
         crate::values::report_facts(&mut result, &context.values.written);
+        crate::values::report_source_warnings(&mut result, &context.values);
         if let Some(made) = &made {
             going.lock = made.lock;
         }
@@ -569,15 +570,20 @@ impl HostSession {
     }
 
     /// The checks a changing call's reply carries, its format's of the version it left
-    /// (else of the head), the tool's own checks kept over them.
+    /// (else of the head) and of the ids the reply says it changed or created, the tool's
+    /// own checks kept over them.
     fn checks(&self, doc: &str, made: Option<&ooxml_session::CallMade>, result: &mut ToolResult<Value>) {
         let Some(id) = DocId::parse(doc) else { return };
         let Ok(format) = self.session.format_doc(&id) else {
             return;
         };
+        let touched: Vec<String> = match &result.outcome {
+            Outcome::Done(done) => done.changed.iter().chain(&done.created).cloned().collect(),
+            Outcome::Failed(_) => Vec::new(),
+        };
         let found = match made {
-            Some(made) => format.checks(made.last.any(), made.format.as_deref()),
-            None => format.checks(&format.stored().head(), None),
+            Some(made) => format.checks(made.last.any(), made.format.as_deref(), &touched),
+            None => format.checks(&format.stored().head(), None, &touched),
         };
         if let (Some(mut checks), Outcome::Done(done)) = (found, &mut result.outcome) {
             checks.extend(std::mem::take(&mut done.checks));

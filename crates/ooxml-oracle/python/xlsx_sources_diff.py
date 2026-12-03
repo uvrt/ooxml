@@ -5,7 +5,10 @@ the Rust reader (``ooxml_sheets::source::read_source``) on the same workbooks an
 For each workbook, each Excel table is read through several addresses -- the whole table, its
 first column, a row by position, a row range, a row by key and a key set (where the table has a
 key column), a row past the last and a column that is not there -- and once per workbook a table
-that is not there.  Each read is one JSON line: the columns, rows, sources, whether the key
+that is not there.  So is each table the application declares (e2a-1b), for each set of
+declarations ``xlsx_declare_diff.py`` makes and a few more whose columns clean their values
+(strip, extract, after, split, collapse_space, on shown) or derive a field from another; those
+reads also compare the ``cleaned`` detail and the ``CleanedWarning``s.  Each read is one JSON line: the columns, rows, sources, whether the key
 column comes first, each column's type and number format, the formula caches counted; or the
 refusal's kind, code, message and options.  For the whole table, ``shown`` holds what 0.1's
 ``shown_text`` (``clean on: "shown"``) gives each number and percent in en-US, ``None`` where it
@@ -40,13 +43,21 @@ def _error(error: BaseException) -> dict:
 
 
 def _dataset(workbook, address: str) -> dict:
+    import warnings
+
     from xlsx_agent.dataset import table_dataset
 
-    try:
-        ds = table_dataset(workbook, address)
-    except Exception as error:  # noqa: BLE001 -- every refusal is compared
-        return _error(error)
-    return {"columns": list(ds.columns),
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        try:
+            ds = table_dataset(workbook, address)
+        except Exception as error:  # noqa: BLE001 -- every refusal is compared
+            return _error(error)
+    detail = ds.detail if isinstance(ds.detail, dict) else None
+    return {"cleaned": {k: v.as_dict() for k, v in detail.items()} if detail else None,
+            "warnings": [str(w.message) for w in caught
+                         if type(w.message).__name__ == "CleanedWarning"],
+            "columns": list(ds.columns),
             "rows": [[_value(v) for v in row] for row in ds.rows],
             "sources": [[s[0] if s else None for s in row] for row in (ds.sources or ())],
             "key_first": bool(ds.keys), "types": list(ds.types or ()),
@@ -92,12 +103,66 @@ def _addresses(workbook, region) -> list[str]:
     return out
 
 
+def _cleaning(workbook) -> list:
+    """Declarations whose columns clean their values, on each of the first two sheets holding
+    cells: fields derived from the first named column by each rule, and named columns cleaned
+    in place (a list, a number as shown)."""
+    from xlsx_declare_diff import _texts
+
+    sheets = [s for s in workbook.sheets if s.part is not None
+              and s.type in ("worksheet", "macrosheet")]
+    out = []
+    for n, sheet in enumerate(sheets[:2]):
+        used = workbook.used_range(sheet)
+        if used is None:
+            continue
+        top = used.first.row
+        named = [t for t in _texts(workbook, sheet, top, used.first.column, used.last.column) if t]
+        if not named:
+            continue
+        base = {"sheets": sheet.name, "header_row": top}
+        first = named[0]
+        out.append([{"name": f"c{n}a", **base, "fields": [
+            {"from_field": first, "id": f"x{n}", "clean": {"extract": r"(\w+)\s*$"}},
+            {"from_field": first, "id": f"s{n}", "clean": {"split": " ", "collapse_space": True}},
+            {"from_field": first, "id": f"a{n}", "clean": {"after": ["a", "e"],
+                                                          "extract": r"^\s*(\S+)"}},
+            {"from_field": first, "id": f"t{n}", "clean": {"strip": r"^\W*\w"}},
+            {"from_field": first, "id": f"l{n}", "clean": {"extract": r"(?i)the\s+(\w+)"}}]}])
+        for m, text in enumerate(named[1:4]):
+            out.append([{"name": f"c{n}h{m}", **base, "fields": [
+                {"header": text, "clean": {"split": ",", "collapse_space": True}}]}])
+            out.append([{"name": f"c{n}n{m}", **base, "fields": [
+                {"header": text, "clean": {"on": "shown", "extract": r"(\d+)"}}]}])
+    return out
+
+
+def _declared(path: Path, data: bytes, workbook) -> None:
+    """Each table declared by each set of declarations, read through its addresses."""
+    from xlsx_agent import Workbook
+    from xlsx_declare_diff import declarations_for
+
+    for declarations in declarations_for(workbook) + _cleaning(workbook):
+        declaring = Workbook.open(data)
+        try:
+            regions = declaring.declare_tables(declarations)
+        except Exception:  # noqa: BLE001 -- refusals are the declare differential's
+            continue
+        for region in regions:
+            for address in _addresses(declaring, region):
+                line = {"file": str(path), "declarations": declarations, "address": address,
+                        **_dataset(declaring, address)}
+                print(json.dumps(line, ensure_ascii=False))
+
+
 def reference(paths: list[Path]) -> int:
     from xlsx_agent import Workbook
 
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
     for path in paths:
         try:
-            workbook = Workbook.open(path.read_bytes())
+            data = path.read_bytes()
+            workbook = Workbook.open(data)
         except Exception as error:  # noqa: BLE001 -- a refused workbook has no sources
             print(json.dumps({"file": str(path), "refused": type(error).__name__}))
             continue
@@ -111,6 +176,10 @@ def reference(paths: list[Path]) -> int:
                     except Exception:  # noqa: BLE001
                         pass
                 print(json.dumps(line, ensure_ascii=False))
+        try:
+            _declared(path, data, workbook)
+        except Exception as error:  # noqa: BLE001 -- a workbook 0.1 cannot declare on
+            print(json.dumps({"file": str(path), "declare_failed": type(error).__name__}))
         if tables:
             address = "t:NoSuchTable"
             print(json.dumps({"file": str(path), "address": address, **_dataset(workbook, address)},
@@ -143,9 +212,16 @@ def _recalculated(ref_cache, got) -> bool:
     return moved == got.get("cache")
 
 
+def _key(line: dict) -> tuple:
+    declared = line.get("declarations")
+    return (line["file"], json.dumps(declared, sort_keys=True) if declared is not None else None,
+            line["address"])
+
+
 def compare(reference_path: Path, rust_path: Path) -> int:
-    rust = {(r["file"], r["address"]): r for r in _lines(rust_path) if "address" in r}
-    counts = {"reads": 0, "equal": 0, "different": 0, "refusals equal": 0, "rows": 0, "cells": 0,
+    rust = {_key(r): r for r in _lines(rust_path) if "address" in r}
+    counts = {"reads": 0, "declared reads": 0, "cleaned reads": 0, "equal": 0, "different": 0,
+              "refusals equal": 0, "rows": 0, "cells": 0,
               "shown compared": 0, "shown equal": 0, "shown where 0.1 refuses": 0, "stale reads": 0,
               "cache admitted": 0}
     shown_differ = []
@@ -153,7 +229,9 @@ def compare(reference_path: Path, rust_path: Path) -> int:
         if "address" not in ref:
             continue
         counts["reads"] += 1
-        got = rust.get((ref["file"], ref["address"]))
+        counts["declared reads"] += "declarations" in ref
+        counts["cleaned reads"] += bool(ref.get("cleaned"))
+        got = rust.get(_key(ref))
         problems = []
         if got is None:
             problems.append("no Rust line")
@@ -165,7 +243,8 @@ def compare(reference_path: Path, rust_path: Path) -> int:
             if not problems:
                 counts["refusals equal"] += 1
         else:
-            for key in ("columns", "sources", "key_first", "types", "formats", "cache"):
+            for key in ("columns", "sources", "key_first", "types", "formats", "cache", "cleaned",
+                        "warnings"):
                 if key == "cache" and _recalculated(ref.get(key), got):
                     counts["cache admitted"] += 1
                     continue
@@ -196,7 +275,9 @@ def compare(reference_path: Path, rust_path: Path) -> int:
                         shown_differ.append(f"{ref['file']} {ref['address']}: {a!r} != {b!r}")
         if problems:
             counts["different"] += 1
-            print(f"{ref['file']} {ref['address']}: " + "; ".join(problems[:4]))
+            declared = json.dumps(ref["declarations"], ensure_ascii=False)[:300] \
+                if "declarations" in ref else ""
+            print(f"{ref['file']} {declared} {ref['address']}: " + "; ".join(problems[:4]))
         elif got is not None:
             counts["equal"] += 1
     for line in shown_differ:

@@ -57,7 +57,7 @@ pub mod sources;
 mod stored;
 mod undo;
 
-pub use batch::{ReadBatch, ReadOp, BATCH_TIMEOUT, MAX_READ_BATCH_CHARS, READ_BATCH};
+pub use batch::{ReadBatch, ReadOp, MAX_READ_BATCH_CHARS, READ_BATCH};
 pub use batch_run::{BatchCommitted, BatchOps, BatchRefused, OpRan};
 pub use context::{revision_date, CallCancel, CallContext, CancelToken, FormatHost, LayoutCancel, StoreClock};
 pub use dispatch::{CallMade, InBatch};

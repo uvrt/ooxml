@@ -135,6 +135,7 @@ fn provenance_writes_a_run_of_sources_as_the_merge_does_each_once_first() {
         version: None,
         stale: false,
         cache: None,
+        warnings: Vec::new(),
     };
     let merged = rows.provenance(0, &[0, 1, 2], &Joined);
     assert_eq!(merged["sources"], json!(["G!A2:G!A3"]));

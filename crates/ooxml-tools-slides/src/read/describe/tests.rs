@@ -28,6 +28,9 @@ fn a_deck_is_described_as_0_1_describes_it() {
         language: "en-US",
         limits: &ooxml_tools::Limits::default(),
         date: "2026-01-05T09:00:00Z",
+        editor: None,
+        batch: false,
+        written: &[],
     };
     let done = describe(&Describe { doc: "d1".into() }, &call, &Never).unwrap();
     assert_eq!(done.summary, "1 slide(s), 1 layout(s)");

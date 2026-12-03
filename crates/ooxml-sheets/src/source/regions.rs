@@ -15,7 +15,7 @@
 //! Must not: read a cell.
 
 use super::error::{SourceError, SourceErrorKind};
-use super::region::{Region, RegionKind};
+use super::region::Region;
 use crate::address::{is_address_name, nearest, SheetRef, TableAddress, TableBase};
 use crate::book::DefinedName;
 use crate::{Area, Cell, SheetsError, Workbook, MAX_COLUMN, MAX_ROW};
@@ -305,18 +305,4 @@ fn not_supported(what: &'static str, address: &TableAddress) -> SourceError {
         message: format!("{} names {what}; a source is an Excel table until E2", address.whole()),
         valid_options: Vec::new(),
     }
-}
-
-/// A declared table is not served as a source until e2a-1b.
-pub(crate) fn declared_not_served(region: &Region) -> Option<SourceError> {
-    (region.kind == RegionKind::Declared).then(|| SourceError {
-        kind: SourceErrorKind::NotSupported {
-            what: "a declared table",
-        },
-        message: format!(
-            "{} names a declared table; a declared table is a source once E2 serves it",
-            region.whole_text()
-        ),
-        valid_options: Vec::new(),
-    })
 }
