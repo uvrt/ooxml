@@ -260,60 +260,93 @@ fn with_titles(root: &Element, titles: &[String], before: &[String]) -> Option<E
     let titles_vector_at = position(parts, VT_NS, "vector")?;
     let titles_vector = element_at(parts, titles_vector_at)?;
 
-    // (name, the child index of its count's variant in the pairs' vector, its count node index)
-    let variants: Vec<(usize, &Element)> = pairs_vector
+    let entries = indices(titles_vector, "lpstr");
+    let span = titles_span(pairs_vector, titles_vector, &entries, before)?;
+    let new_titles_vector = replaced_titles(titles_vector, &entries, &span, titles);
+    let count_variant = element_at(pairs_vector, span.count_at)?;
+    let new_count = with_text(element_at(count_variant, span.count)?, &titles.len().to_string());
+    let new_pairs_vector = with_child(
+        pairs_vector,
+        span.count_at,
+        with_child(count_variant, span.count, new_count),
+    );
+    let root = with_child(root, pairs_at, with_child(pairs, pairs_vector_at, new_pairs_vector));
+    let parts = element_at(&root, titles_at)?;
+    let new_parts = with_child(parts, titles_vector_at, new_titles_vector);
+    Some(with_child(&root, titles_at, new_parts))
+}
+
+/// The slide titles' group: where its count is in the heading pairs, and which of the
+/// titles' entries it lists.
+struct Span {
+    /// The child index of its count's variant in the pairs' vector.
+    count_at: usize,
+    /// The child index of the count (`vt:i4`) in that variant.
+    count: usize,
+    /// Its first entry, by entry.
+    first: usize,
+    /// Past its last entry, by entry.
+    last: usize,
+}
+
+/// The child indices of `parent`'s children named `local` in the vector types' namespace.
+fn indices(parent: &Element, local: &str) -> Vec<usize> {
+    parent
         .children()
         .iter()
         .enumerate()
-        .filter_map(|(i, n)| {
-            n.as_element()
-                .filter(|e| e.name().is(Some(VT_NS), "variant"))
-                .map(|e| (i, e.as_ref()))
-        })
-        .collect();
-    let mut groups = Vec::new();
-    for pair in variants.chunks_exact(2) {
-        let [(_, name_variant), (count_at, count_variant)] = pair else {
-            continue;
-        };
-        let name = name_variant.find(Some(VT_NS), "lpstr");
-        let count = position(count_variant, VT_NS, "i4");
-        if let (Some(name), Some(count)) = (name, count) {
-            groups.push((text(name), *count_at, count, text(element_at(count_variant, count)?)));
-        }
-    }
-    let entries: Vec<usize> = titles_vector
-        .children()
-        .iter()
-        .enumerate()
-        .filter_map(|(i, n)| n.as_element().filter(|e| e.name().is(Some(VT_NS), "lpstr")).map(|_| i))
-        .collect();
+        .filter_map(|(i, n)| n.as_element().filter(|e| e.name().is(Some(VT_NS), local)).map(|_| i))
+        .collect()
+}
+
+/// The slide titles' group (0.1's search): the one named "Slide Titles", else the last
+/// listing the titles the deck was opened with (`before`); `None` when the groups' counts
+/// do not add up to the entries.
+fn titles_span(pairs_vector: &Element, titles_vector: &Element, entries: &[usize], before: &[String]) -> Option<Span> {
+    let variants = indices(pairs_vector, "variant");
     let mut spans = Vec::new();
     let mut start = 0usize;
-    for (name, count_at, count, size) in &groups {
-        let size = usize::try_from(py_int(if size.is_empty() { "0" } else { size })?).ok()?;
-        spans.push((name.as_str(), *count_at, *count, start, start + size));
+    for [name_at, count_at] in variants.as_chunks::<2>().0 {
+        let name = element_at(pairs_vector, *name_at)?.find(Some(VT_NS), "lpstr");
+        let count_variant = element_at(pairs_vector, *count_at)?;
+        let (Some(name), Some(count)) = (name, position(count_variant, VT_NS, "i4")) else {
+            continue;
+        };
+        let size = text(element_at(count_variant, count)?);
+        let size = usize::try_from(py_int(if size.is_empty() { "0" } else { &size })?).ok()?;
+        spans.push((
+            text(name),
+            Span {
+                count_at: *count_at,
+                count,
+                first: start,
+                last: start + size,
+            },
+        ));
         start += size;
     }
     if spans.is_empty() || start != entries.len() {
         return None;
     }
-    let listed = |first: usize, last: usize| -> Vec<String> {
+    let listed = |span: &Span| -> Vec<String> {
         entries
-            .get(first..last)
+            .get(span.first..span.last)
             .unwrap_or_default()
             .iter()
             .filter_map(|&i| titles_vector.children().get(i)?.as_element().map(|e| text(e)))
             .collect()
     };
-    let target = spans.iter().find(|s| s.0 == SLIDE_TITLES).or_else(|| {
-        spans.iter().rev().find(|s| {
-            let had = listed(s.3, s.4);
+    let at = spans.iter().position(|(name, _)| name == SLIDE_TITLES).or_else(|| {
+        spans.iter().rposition(|(_, span)| {
+            let had = listed(span);
             had.len() == before.len() && had.iter().zip(before).all(|(a, b)| a == b || b == UNTITLED)
         })
     })?;
-    let (_, count_at, count, first, last) = *target;
+    Some(spans.swap_remove(at).1)
+}
 
+/// `titles_vector` with the entries `span` lists replaced by `titles`, its `size` restated.
+fn replaced_titles(titles_vector: &Element, entries: &[usize], span: &Span, titles: &[String]) -> Element {
     let lpstr = Arc::new(QName::new(titles_vector.name().prefix(), "lpstr", Some(VT_NS)));
     let made: Vec<Node> = titles
         .iter()
@@ -326,8 +359,8 @@ fn with_titles(root: &Element, titles: &[String], before: &[String]) -> Option<E
             )))
         })
         .collect();
-    let removed: Vec<usize> = entries.get(first..last).unwrap_or_default().to_vec();
-    let anchor = first.checked_sub(1).and_then(|i| entries.get(i).copied());
+    let removed = entries.get(span.first..span.last).unwrap_or_default();
+    let anchor = span.first.checked_sub(1).and_then(|i| entries.get(i).copied());
     let mut nodes: Vec<Node> = Vec::new();
     if anchor.is_none() {
         nodes.extend(made.iter().cloned());
@@ -344,18 +377,11 @@ fn with_titles(root: &Element, titles: &[String], before: &[String]) -> Option<E
         .iter()
         .filter(|n| n.as_element().is_some_and(|e| e.name().is(Some(VT_NS), "lpstr")))
         .count();
-    let new_titles_vector = with_attribute(
+    with_attribute(
         &titles_vector.with_children(Children::from_vec(nodes)),
         "size",
         &size.to_string(),
-    );
-    let count_variant = element_at(pairs_vector, count_at)?;
-    let new_count = with_text(element_at(count_variant, count)?, &titles.len().to_string());
-    let new_pairs_vector = with_child(pairs_vector, count_at, with_child(count_variant, count, new_count));
-    let root = with_child(root, pairs_at, with_child(pairs, pairs_vector_at, new_pairs_vector));
-    let parts = element_at(&root, titles_at)?;
-    let new_parts = with_child(parts, titles_vector_at, new_titles_vector);
-    Some(with_child(&root, titles_at, new_parts))
+    )
 }
 
 /// The child index of `parent`'s first child element named `local` in `namespace`.
