@@ -17,7 +17,8 @@ use crate::fit::{fit_bodies_and_tables, Fitting, TableFit, TextFit};
 use crate::resolve::geometry::{Placement, Point};
 use crate::resolve::{Element, Kind, Layer, ResolvedSlide, SheetContext};
 use ooxml_drawingml::layout::metrics::{default_line_ratio, line_height_px, paragraph_natural_height};
-use ooxml_drawingml::layout::{Anchor, LineContent};
+use ooxml_drawingml::layout::{Anchor, Column, LineContent};
+use ooxml_text::DrawingMeasure;
 use ooxml_drawingml::resolve::Resolved;
 use ooxml_drawingml::text::TextBody;
 use ooxml_drawingml::tree::Node;
@@ -67,6 +68,8 @@ pub struct Item {
     pub area: Option<Rect>,
     /// A connector's or line's route.
     pub route: Option<Vec<Point>>,
+    /// Whether it is a placeholder (`p:ph`; a graphic frame's is not read yet).
+    pub placeholder: bool,
 }
 
 /// The shapes of the slide `sheet` is the context of, resolved as `slide` and fitted with
@@ -74,6 +77,17 @@ pub struct Item {
 #[must_use]
 pub fn measured_items(fitting: &Fitting<'_>, slide: &ResolvedSlide, sheet: &SheetContext<'_>) -> Vec<Item> {
     let (texts, tables) = fit_bodies_and_tables(fitting, slide);
+    items_of(fitting, slide, sheet, &texts, &tables)
+}
+
+/// [`measured_items`] with the slide's bodies and tables fitted already.
+pub(crate) fn items_of(
+    fitting: &Fitting<'_>,
+    slide: &ResolvedSlide,
+    sheet: &SheetContext<'_>,
+    texts: &[TextFit],
+    tables: &[TableFit],
+) -> Vec<Item> {
     let mut leaves = Vec::new();
     leaves_of(sheet.own_shapes(), &mut Vec::new(), &mut leaves);
     let mut out = Vec::new();
@@ -85,7 +99,7 @@ pub fn measured_items(fitting: &Fitting<'_>, slide: &ResolvedSlide, sheet: &Shee
             continue;
         };
         let grid = match node {
-            Node::Table(table) => Some((table.columns.iter().sum(), fitted(&tables, &path, table))),
+            Node::Table(table) => Some((table.columns.iter().sum(), fitted(tables, &path, table))),
             _ => None,
         };
         let Some((x, y, w, h)) = placement.drawn_bounds(grid) else {
@@ -131,6 +145,11 @@ pub fn measured_items(fitting: &Fitting<'_>, slide: &ResolvedSlide, sheet: &Shee
             region,
             area,
             route: placement.route(),
+            placeholder: match node {
+                Node::Shape(shape) => shape.placeholder.is_some(),
+                Node::Picture(picture) => picture.placeholder.is_some(),
+                _ => false,
+            },
         });
     }
     out
@@ -281,16 +300,7 @@ fn ink(fit: &TextFit, fitting: &Fitting<'_>) -> Option<Rect> {
     if !left.is_finite() {
         return None;
     }
-    let paragraphs = body.paragraphs.get(column.paragraphs.clone()).unwrap_or_default();
-    let ratio = default_line_ratio(paragraphs, fitting.measure);
-    let tallest = paragraphs
-        .iter()
-        .filter(|p| p.runs.iter().any(|r| !r.text.is_empty()))
-        .map(|p| {
-            let natural = paragraph_natural_height(p, column.default_size, column.scale, ratio, fitting.measure);
-            line_height_px(p, natural, body.properties.line_reduction)
-        })
-        .fold(0.0, f64::max);
+    let tallest = column_tallest(fit, column, fitting.measure);
     let text = column.text_height;
     let inner = d.height - d.top - d.bottom;
     let top = match body.properties.anchor.as_str() {
@@ -300,6 +310,31 @@ fn ink(fit: &TextFit, fitting: &Fitting<'_>) -> Option<Rect> {
     };
     let bottom = top + (text - 0.2 * tallest).max(0.0);
     Some((left, top, right, bottom))
+}
+
+/// The tallest line of `column`'s paragraphs that hold text, px, `a:lnSpc` applied.
+fn column_tallest(fit: &TextFit, column: &Column, measure: &dyn DrawingMeasure) -> f64 {
+    let body = &fit.layout.body;
+    let paragraphs = body.paragraphs.get(column.paragraphs.clone()).unwrap_or_default();
+    let ratio = default_line_ratio(paragraphs, measure);
+    paragraphs
+        .iter()
+        .filter(|p| p.runs.iter().any(|r| !r.text.is_empty()))
+        .map(|p| {
+            let natural = paragraph_natural_height(p, column.default_size, column.scale, ratio, measure);
+            line_height_px(p, natural, body.properties.line_reduction)
+        })
+        .fold(0.0, f64::max)
+}
+
+/// The tallest line of a laid-out body's paragraphs that hold text, px (0.1's
+/// `TextBodyMeasure.tallest_line`).
+pub(crate) fn tallest_line(fit: &TextFit, measure: &dyn DrawingMeasure) -> f64 {
+    fit.layout
+        .columns
+        .iter()
+        .map(|column| column_tallest(fit, column, measure))
+        .fold(0.0, f64::max)
 }
 
 #[cfg(test)]
