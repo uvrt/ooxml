@@ -12,7 +12,7 @@ their own, never the docx reference's (whose ooxml-common and ooxml-edit are old
     python crates/ooxml-oracle/python/frozen_reference.py install phase4
 
 Not part of the docx reference's chain (reference_cache.py): a change here leaves the docx
-reference cache warm.  Standard library only.
+reference cache warm.  Standard library only (tomli on Python 3.10).
 """
 
 from __future__ import annotations
@@ -25,9 +25,13 @@ import sys
 import sysconfig
 import tarfile
 import tempfile
-import tomllib
 from dataclasses import dataclass
 from pathlib import Path
+
+if sys.version_info >= (3, 11):
+    import tomllib
+else:                                     # Python 3.10: the backport (docx-agent's dev extra)
+    import tomli as tomllib
 
 ROOT = Path(__file__).resolve().parents[3]
 REFERENCE_TOML = Path(__file__).resolve().parents[1] / "reference.toml"
