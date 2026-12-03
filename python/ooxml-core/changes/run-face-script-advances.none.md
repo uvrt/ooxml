@@ -1,0 +1,1 @@
+PowerPoint text: a character of the scripts the fallback covers (Greek, Cyrillic, Arabic, Hebrew, Thai, Devanagari, symbols, East Asian) is measured in its run face's own advances where that face has it.

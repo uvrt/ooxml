@@ -127,13 +127,14 @@ impl TableMeasurer {
         }
     }
 
-    /// Where the application's fallback (`ooxml_fonts::fallback`) takes `ch`: the face of the
-    /// character's slot (East Asian for Han and Hangul, complex script for Arabic, Hebrew,
-    /// Thai and Devanagari, else Latin) where that slot names no face, or names one that
-    /// lacks the character (`ooxml_fonts::covers`), the face the application falls back to,
-    /// with its advance; `None` (measured from the tables as without a fallback) where the
-    /// slot's face has the character or its coverage is unknown, the fallback is undecided or
-    /// has no row for the script, or the pack holds no advance for it.
+    /// `ch`'s advance from the script pack, for a character of the fallback's blocks
+    /// (`ooxml_fonts::fallback`): the face of the character's slot (East Asian for Han and
+    /// Hangul, complex script for Arabic, Hebrew, Thai and Devanagari, else Latin) where it
+    /// has the character (`ooxml_fonts::covers`), its own advance; where the slot names no
+    /// face, or one that lacks the character, the advance in the face the application falls
+    /// back to. `None` (measured from the tables as without a fallback) where the slot's
+    /// face's coverage is unknown, the fallback is undecided or has no row for the script, or
+    /// the pack holds no advance for it.
     fn fallback(&self, ch: char, bold: bool, faces: Faces<'_>) -> Option<ScriptAdvance> {
         let order = self.glyph_fallback?;
         let named = match fallback_script(ch)? {
@@ -145,8 +146,11 @@ impl TableMeasurer {
         };
         let slot = match named {
             None => Slot::Empty,
-            Some(face) if covers(face, ch) == Some(false) => Slot::Stated,
-            Some(_) => return None,
+            Some(face) => match covers(face, ch)? {
+                // the face has it: its own advance (faces-scripts.bin), not its table's default
+                true => return script_advance(face, ch, bold),
+                false => Slot::Stated,
+            },
         };
         script_advance(order.face(ch, slot)?, ch, bold)
     }
@@ -301,8 +305,8 @@ mod tests {
     /// `powerpoint/observations/glyph-fallback.json`: a character the run's face lacks is
     /// measured in the face PowerPoint falls back to (`hmtx` from `faces-scripts.bin`): Thai
     /// in Angsana New with no complex-script face, Browallia New under one that lacks it; Han
-    /// in MS Gothic, one em. Cyrillic in Calibri, which has it, is measured as without a
-    /// fallback; Word's DrawingML text keeps no fallback.
+    /// in MS Gothic, one em. Cyrillic in Calibri, which has it, in Calibri's own advances (not
+    /// Carlito's default width); Word's DrawingML text keeps no fallback.
     #[test]
     fn powerpoint_measures_a_missing_character_in_the_face_it_falls_back_to() {
         let powerpoint = TableMeasurer::for_rules(&POWERPOINT);
@@ -326,7 +330,12 @@ mod tests {
             glyph_fallback: None,
             ..powerpoint.clone()
         };
-        assert_eq!(em(&powerpoint, "жщЯ", calibri), em(&without, "жщЯ", calibri));
+        // Calibri has Cyrillic: its own advances (1411, 1534, 1137 / 2048), not Carlito's default
+        assert_eq!(
+            em(&powerpoint, "жщЯ", calibri),
+            (1411.0 + 1534.0 + 1137.0) / 3.0 / 2048.0
+        );
+        assert_eq!(em(&without, "жщЯ", calibri), 934.0 / 2048.0);
         assert_eq!(TableMeasurer::for_rules(&WORD).glyph_fallback, None);
     }
 }
