@@ -1,11 +1,9 @@
 //! Owns: the shared-string table as xlsx-agent 0.1 reads it ([`SharedStrings`]): each item's
-//! text -- its `t`, or its runs' `t` joined, phonetic runs left out, ST_Xstring escapes
-//! decoded ([`item_text`], [`decode_xstring`]) -- read once, item by item.
+//! text -- its `t`, or its runs' `t` joined, phonetic runs left out (read as a stream,
+//! `read::stream::item`), ST_Xstring escapes decoded ([`decode_xstring`]) -- read once, item
+//! by item.
 //!
 //! Must not: hold an item's tree, or read the table again for a lookup.
-
-use crate::items::{is_main, leading_text};
-use ooxml_xml::Element;
 
 /// The table's items' texts, in its order.
 #[derive(Debug, Default)]
@@ -65,25 +63,6 @@ pub fn decode_xstring(text: &str) -> String {
     }
     out.push_str(rest);
     out
-}
-
-/// A string item's text (`si`, or a cell's `is`), as 0.1 reads it: each child `t`'s text,
-/// and each child run's `t`, in order, joined and decoded; phonetic runs (`rPh`) left out.
-#[must_use]
-pub fn item_text(item: &Element) -> String {
-    let mut out = String::new();
-    for child in item.child_elements() {
-        if is_main(child, "t") {
-            out.push_str(&leading_text(child).unwrap_or_default());
-        } else if is_main(child, "r") {
-            for grand in child.child_elements() {
-                if is_main(grand, "t") {
-                    out.push_str(&leading_text(grand).unwrap_or_default());
-                }
-            }
-        }
-    }
-    decode_xstring(&out)
 }
 
 #[cfg(test)]

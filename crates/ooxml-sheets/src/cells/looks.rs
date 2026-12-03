@@ -66,11 +66,14 @@ fn exponent_and_percent(text: &[char]) -> bool {
 /// exponent and a trailing `%` allowed, space around it ignored.
 #[must_use]
 pub fn looks_like_number(text: &str, settings: &ReadSettings) -> bool {
-    let stripped: Vec<char> = text.trim_matches(py_space).chars().collect();
-    if stripped.is_empty() {
+    let trimmed = text.trim_matches(py_space);
+    // Every form starts, after its sign, with a digit or the decimal separator.
+    let decimal = settings.locale.decimal_separator;
+    let unsigned = trimmed.strip_prefix(['+', '-']).unwrap_or(trimmed);
+    if !unsigned.chars().next().is_some_and(|c| c == decimal || is_decimal(c)) {
         return false;
     }
-    let decimal = settings.locale.decimal_separator;
+    let stripped: Vec<char> = trimmed.chars().collect();
     let body = match stripped.first() {
         Some('+' | '-') => stripped.get(1..).unwrap_or_default(),
         _ => &stripped,
@@ -175,7 +178,12 @@ fn local_date(text: &[char]) -> Option<(&[char], &[char], &[char])> {
 /// or, with `local_dates`, with `/`, `-` or `.` in the locale's date order.
 #[must_use]
 pub fn looks_like_date(text: &str, settings: &ReadSettings) -> bool {
-    let stripped: Vec<char> = text.trim_matches(py_space).chars().collect();
+    let trimmed = text.trim_matches(py_space);
+    // Both forms start with a digit.
+    if !trimmed.chars().next().is_some_and(is_decimal) {
+        return false;
+    }
+    let stripped: Vec<char> = trimmed.chars().collect();
     if let Some((year, month, day)) = iso_date(&stripped) {
         return is_real_day(year, month, day);
     }
