@@ -5,9 +5,10 @@
 //! formatting (`ooxml_drawingml::text_edit::replace_body_text`, ooxml-edit's `dmltext`), then a
 //! text spec's runs, paragraphs and frame written (`spec`); the shape's id stamped on its
 //! first mutation (notes never), a layout placeholder's text marked as its prompt, each
-//! target's fit for a short call ([`MAX_ITEM_FITS`]); the forms not ported yet refused as
-//! waiting (a run's colour or hyperlink, paragraphs and runs as targets, values written by
-//! reference).
+//! target's fit for a short call ([`MAX_ITEM_FITS`]); values written by reference kept on
+//! their shape (`facts`), and a table's source record dropping the columns written; the
+//! forms not ported yet refused as waiting (a run's colour or hyperlink, paragraphs and runs
+//! as targets).
 //! Its writing of a shape's text ([`write_text`]) is also `replace_text`'s ([`replace_text`]).
 //!
 //! Must not: check the deck after the edit (the format's checks, [`crate::checks`]) or commit
@@ -18,6 +19,7 @@ use crate::call::{DeckCall, SERVED};
 use crate::checks::{fit_json, shape_fit, slide_id_of};
 use crate::edit::{DeckEdit, Working};
 use crate::read::sheet::Sheet as Shapes;
+use facts::{forget_cells, placed, Spot};
 use holder::Place;
 use ooxml_base::pyfmt::repr_str;
 use ooxml_drawingml::read::text::paragraph_text;
@@ -26,6 +28,7 @@ use ooxml_drawingml::text_format::cell_body;
 use ooxml_slides::new_parts::{default_language, notes};
 use ooxml_slides::reshape::with_shape;
 use ooxml_slides::{Deck, PartKind, ShapeId, Sheet};
+use ooxml_tools::written::Written;
 use ooxml_tools::{Done, Refusal, ToolError, ToolResult, WayOut};
 use ooxml_xml::owned::Owned;
 use ooxml_xml::view::{attr, child, local};
@@ -35,6 +38,7 @@ use spec::{write_spec, Spec};
 use std::sync::Arc;
 
 pub(crate) mod cells;
+pub(crate) mod facts;
 pub mod format_text;
 pub(crate) mod holder;
 pub mod replace_text;
@@ -61,6 +65,8 @@ struct Item {
     /// Its text spec: the paragraphs' runs and formatting, the frame (none stated: plain
     /// text).
     spec: Spec,
+    /// The values written into its text by reference, each with its offset in the text.
+    placed: Vec<(usize, Written)>,
 }
 
 /// `ppt_set_text`.
@@ -126,11 +132,12 @@ fn item(call: &DeckCall<'_>, given: &SetTextItem, field: &str, warnings: &mut Ve
     }
     let spec = Spec::of(paragraphs.as_deref(), given.frame.as_ref());
     let text = if paragraphs.is_some() { Some(spec.text()) } else { text };
+    let placed = placed(call.written, field, paragraphs.as_deref())
+        .into_iter()
+        .map(|(at, w)| (at, w.clone()))
+        .collect();
     if steps == Some("notes") && head.chars().all(|c| c.is_ascii_digit()) && !head.is_empty() {
         let slide = notes_slide(call.deck, head, &target, field)?;
-        if call.written.iter().any(|w| w.field.starts_with(&format!("{field}."))) {
-            return Err(waiting("with values written by reference"));
-        }
         return Ok(Item {
             field: field.to_owned(),
             shape: head.to_owned(),
@@ -138,6 +145,7 @@ fn item(call: &DeckCall<'_>, given: &SetTextItem, field: &str, warnings: &mut Ve
             notes: Some(slide),
             text: text.unwrap_or_default(),
             spec,
+            placed: Vec::new(),
         });
     }
     let cell = match steps {
@@ -148,9 +156,6 @@ fn item(call: &DeckCall<'_>, given: &SetTextItem, field: &str, warnings: &mut Ve
         },
         None => None,
     };
-    if call.written.iter().any(|w| w.field.starts_with(&format!("{field}."))) {
-        return Err(waiting("with values written by reference"));
-    }
     let text = text.unwrap_or_default();
     let found = resolve_shape_of(call.deck, head, &target, field)?;
     if let Some(cell) = cell {
@@ -171,7 +176,6 @@ fn item(call: &DeckCall<'_>, given: &SetTextItem, field: &str, warnings: &mut Ve
             WayOut::names(["insets", "anchor", "autofit"]).unwrap_or_else(|| WayOut::one(Value::from("insets"))),
         ));
     }
-    found.check_waiting(call.deck, "ppt_set_text")?;
     Ok(Item {
         field: field.to_owned(),
         shape: head.to_owned(),
@@ -179,6 +183,7 @@ fn item(call: &DeckCall<'_>, given: &SetTextItem, field: &str, warnings: &mut Ve
         notes: None,
         text,
         spec,
+        placed,
     })
 }
 
@@ -309,23 +314,6 @@ impl Found {
                 )
             }
         }
-    }
-
-    /// Refused as waiting where the shape keeps values written by reference (a shape's or a
-    /// table's tags).
-    pub(crate) fn check_waiting(&self, deck: &Deck, tool: &str) -> Result<(), ToolError> {
-        if let Some(shape) = self.element(deck) {
-            let tagged = ["nvSpPr", "nvGraphicFramePr"]
-                .iter()
-                .filter_map(|n| child(&shape, n))
-                .filter_map(|n| child(n, "nvPr"))
-                .filter_map(|n| child(n, "custDataLst"))
-                .any(|l| child(l, "tags").is_some());
-            if tagged {
-                return Err(waiting_form(tool, "on a shape that keeps values written by reference"));
-            }
-        }
-        Ok(())
     }
 }
 
@@ -494,13 +482,17 @@ struct SetTextEdit<'a> {
 
 impl DeckEdit for SetTextEdit<'_> {
     fn prepare(&self, working: &mut Working) -> Result<Value, ToolError> {
+        let mut cells_written = Vec::new();
         for item in self.items {
             if let Some(slide) = item.notes {
+                // the notes take the values but keep no facts
                 let part = write_notes(working, slide, &item.text, self.language)?;
                 write_spec(working, Place::Notes(&part), &item.spec)?;
                 continue;
             }
             let found = resolve(working.deck(), &item.shape, &item.field)?;
+            let spot = Spot::of(&found, item.cell);
+            let before = spot.text(working)?;
             match item.cell {
                 Some(cell) => write_cell_text(working, &found, cell, &item.text)?,
                 None => write_text(working, &found, &item.text)?,
@@ -511,7 +503,14 @@ impl DeckEdit for SetTextEdit<'_> {
                 cells: &cells,
             };
             write_spec(working, place, &item.spec)?;
+            let placed: Vec<(usize, &Written)> = item.placed.iter().map(|(at, w)| (*at, w)).collect();
+            spot.written(working, before.as_deref(), &placed)?;
+            if let Some(cell) = item.cell {
+                cells_written.push((found, cell));
+            }
         }
+        let written: Vec<(&Found, (usize, usize))> = cells_written.iter().map(|(f, c)| (f, *c)).collect();
+        forget_cells(working, &written)?;
         let mut fits = Map::new();
         if self.fits {
             let deck = working.deck_now()?;

@@ -103,6 +103,9 @@ struct Attempt {
     datasets_of: CallDatasets,
     /// What the applied ops made, by document: the first op's `before`, the last's version.
     made: BTreeMap<String, CallMade>,
+    /// What each applied op that changed its document made, in op order: `(op, document,
+    /// versions)`, for the batch's `touched_by_op`.
+    op_made: Vec<(usize, String, CallMade)>,
     /// The first op the deadline stopped, and when.
     stopped: Option<(usize, f64)>,
 }
@@ -237,7 +240,7 @@ impl HostSession {
             self.batch_checks(named, published, &context, &mut done);
         }
         let mut result = ToolResult::done(done);
-        self.batch_touched(named, published, &mut result);
+        self.batch_touched(named, published, &attempt.op_made, &mut result);
         let versions: BTreeMap<String, u64> = named
             .iter()
             .filter_map(|doc| {
@@ -586,8 +589,17 @@ impl HostSession {
     }
 
     /// What the batch touched on each document it changed, from the head it was published
-    /// after to the version it published.
-    fn batch_touched(&self, named: &[String], published: &BTreeMap<String, Published>, result: &mut ToolResult<Value>) {
+    /// after to the version it published (`touched`); and what each op that changed one
+    /// touched, from the state it was applied to through the version it made, keyed by op
+    /// (`touched_by_op`, where the document's format says it: ooxml-edit's
+    /// `_batch_touched`), an op that touched nothing unnamed.
+    fn batch_touched(
+        &self,
+        named: &[String],
+        published: &BTreeMap<String, Published>,
+        op_made: &[(usize, String, CallMade)],
+        result: &mut ToolResult<Value>,
+    ) {
         let mut touched = Vec::new();
         let mut parts = Vec::new();
         for doc in named {
@@ -603,6 +615,28 @@ impl HostSession {
         }
         result.app.touched = touched;
         result.app.changed_parts = parts;
+        let mut by_op: Vec<(usize, Vec<Value>)> = Vec::new();
+        for (index, doc, made) in op_made {
+            if !published.get(doc).is_some_and(|at| at.previous.is_some()) {
+                continue;
+            }
+            let Some(format) = DocId::parse(doc).and_then(|id| self.session.format_doc(&id).ok()) else {
+                continue;
+            };
+            if !format.touched_by_op() {
+                continue;
+            }
+            let mut one = ToolResult::done(Done::new(String::new()));
+            self.touched(doc, made, &mut one);
+            if one.app.touched.is_empty() {
+                continue;
+            }
+            match by_op.last_mut() {
+                Some((last, found)) if last == index => found.append(&mut one.app.touched),
+                _ => by_op.push((*index, one.app.touched)),
+            }
+        }
+        result.app.touched_by_op = by_op;
     }
 
     /// The reads after the batch's last change, each as the same call alone would run, on the
@@ -1019,6 +1053,7 @@ impl Run<'_> {
                 attempt.deferred.push((index, inner.deferred));
             }
             if let Some(made) = inner.made {
+                attempt.op_made.push((index, doc.to_owned(), made.clone()));
                 attempt
                     .made
                     .entry(doc.to_owned())

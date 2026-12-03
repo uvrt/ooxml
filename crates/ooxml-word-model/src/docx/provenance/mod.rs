@@ -4,15 +4,13 @@
 //! ([`item`]); its entries ([`entries`]: `prov:source` with a `kind`, a `key` and a
 //! record as text); what a key names ([`kind_of`]) and whether its table, chart or
 //! paragraph is in a version ([`target_in_file`], renamed paragraphs followed); a text
-//! entry's paragraph text, facts and labels ([`TextEntry`]); and the rules facts and labels
-//! follow an edit by ([`facts`]); what an entry holds once facts or labels are kept on it
-//! ([`keep`]); the tables' and charts' records as docx-agent reads
+//! entry's paragraph text, facts and labels ([`TextEntry`]); what an entry holds once facts
+//! or labels are kept on it ([`keep`], by the rules of `ooxml_provenance::facts`); the tables' and charts' records as docx-agent reads
 //! them ([`provenance`]), and the paragraphs' text facts and labels ([`text_records`]).
 //!
 //! Must not: change the document (the editing crate writes the item), or decide what a
 //! tool reports about a record.
 
-pub mod facts;
 pub mod keep;
 mod read;
 mod text;

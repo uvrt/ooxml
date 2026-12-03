@@ -57,7 +57,7 @@ fn run(items: &[Item], fits: bool) -> (Value, Vec<(String, ooxml_xml::Tree)>) {
         language: "en-US",
     };
     let out = edit.prepare(&mut working).unwrap();
-    (out, working.into_writes().trees())
+    (out, working.finish().unwrap().trees())
 }
 
 fn made(target: &str, text: &str) -> Item {
@@ -68,6 +68,7 @@ fn made(target: &str, text: &str) -> Item {
         notes: None,
         text: text.into(),
         spec: Spec::of(None, None),
+        placed: Vec::new(),
     }
 }
 
@@ -90,6 +91,7 @@ fn a_cell_is_written_keeping_its_formatting_and_the_table_stamped() {
         notes: None,
         text: "Title\nBody text".into(),
         spec: Spec::of(None, None),
+        placed: Vec::new(),
     };
     let edit = SetTextEdit {
         items: std::slice::from_ref(&item),
@@ -99,7 +101,7 @@ fn a_cell_is_written_keeping_its_formatting_and_the_table_stamped() {
     };
     // a cell gets no fit of its own (0.1's `_fit_of` fits shapes only)
     assert_eq!(edit.prepare(&mut working).unwrap(), json!({"fits": {}}));
-    let parts = working.into_writes().trees();
+    let parts = working.finish().unwrap().trees();
     let written = xml(&parts[0].1);
     assert!(
         written.contains(r#"<a:p><a:r><a:rPr lang="nl-BE" dirty="0"/><a:t>Title</a:t></a:r></a:p><a:p><a:r><a:rPr lang="nl-BE" dirty="0"/><a:t>Body text</a:t></a:r></a:p>"#),
@@ -294,6 +296,7 @@ fn notes_item(text: &str) -> Item {
         notes: Some(256),
         text: text.into(),
         spec: Spec::of(None, None),
+        placed: Vec::new(),
     }
 }
 
@@ -306,7 +309,7 @@ fn run_on(package: &Package, items: &[Item]) -> (Value, crate::edit::Writes) {
         language: "en-US",
     };
     let out = edit.prepare(&mut working).unwrap();
-    (out, working.into_writes())
+    (out, working.finish().unwrap())
 }
 
 #[test]

@@ -41,9 +41,10 @@ fn run_on(package: Package, args: &ReplaceText, scope: Scope) -> (Value, Vec<(St
         pattern: &pattern,
         scope,
         language: "en-US",
+        written: &[],
     };
     match edit.prepare(&mut working) {
-        Ok(out) => (out, working.into_writes().trees()),
+        Ok(out) => (out, working.finish().unwrap().trees()),
         Err(error) => (
             ToolResult::<Value>::failed(error).to_json()["error"].clone(),
             Vec::new(),

@@ -781,9 +781,11 @@ dependencies = [
  "ooxml-derive",
  "ooxml-drawingml",
  "ooxml-opc",
+ "ooxml-provenance",
  "ooxml-schema",
  "ooxml-xml",
  "ooxml-zip",
+ "serde_json",
  "thiserror",
 ]
 
@@ -895,6 +897,7 @@ dependencies = [
  "ooxml-drawingml",
  "ooxml-markdown",
  "ooxml-opc",
+ "ooxml-provenance",
  "ooxml-slides",
  "ooxml-slides-layout",
  "ooxml-tools",

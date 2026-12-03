@@ -146,7 +146,7 @@ fn drop_part(package: &Package, main: &str, part: &str) -> Result<Package, Model
         .find(|r| r.target_part.as_deref() == Some(part))
         .map(|r| r.id.clone());
     let Some(id) = found else { return Ok(package.clone()) };
-    Ok(crate::release::release(package, main, &[id])?.package)
+    Ok(ooxml_opc::release::release(package, main, &[id])?.package)
 }
 
 /// `<w15:people xmlns:w15=... xmlns:mc=... mc:Ignorable="w15"/>`, as docx-agent makes it.

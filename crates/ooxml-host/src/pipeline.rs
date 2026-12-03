@@ -607,7 +607,7 @@ impl HostSession {
     /// What a call that made versions touched, for the application: its format's entries
     /// and the parts whose bytes changed, each with the document, from the state its first
     /// edit was applied to through the version its last made.
-    fn touched(&self, doc: &str, made: &ooxml_session::CallMade, result: &mut ToolResult<Value>) {
+    pub(crate) fn touched(&self, doc: &str, made: &ooxml_session::CallMade, result: &mut ToolResult<Value>) {
         let Some(id) = DocId::parse(doc) else { return };
         let Ok(format) = self.session.format_doc(&id) else {
             return;
