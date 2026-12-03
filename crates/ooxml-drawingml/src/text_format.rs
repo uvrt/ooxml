@@ -1,0 +1,389 @@
+//! Owns: a DrawingML text body's formatting written, as pptx-agent 0.1's `edit/text.py`
+//! writes it (one home for a slide shape's text and, later, a chart's and a cell's):
+//! - a run's (`a:r`, `a:fld`) character properties: bold, italic, underline, strike, size and
+//!   Latin face, each an `a:rPr` attribute or child put where the schema wants it
+//!   ([`format_run`]); the sizes a paragraph or a body sets taken out ([`clear_paragraph_sizes`],
+//!   [`clear_body_sizes`]);
+//! - a paragraph's (`a:pPr`): alignment, level, spacing before and after, line spacing, and a
+//!   bullet -- none, a character (hung as PowerPoint hangs one, the amount the caller's), or
+//!   a number ([`format_paragraph`]);
+//! - a body's frame (`a:bodyPr`): insets, anchor, wrapping and autofit with its stored font
+//!   scale ([`format_frame`]).
+//!
+//! Must not: find the body (a slide's shape, a cell, a chart title: the caller's), resolve
+//! what a paragraph inherits (the caller hands a bullet's hanging indent in), or write a colour
+//! or a hyperlink (their parsers and relationships are not here yet).
+
+use ooxml_schema::orders::local as schema;
+use ooxml_xml::owned::{Order, Owned};
+
+/// `a:r`'s children (ooxml-schema's `ORDERS`).
+const RUN: Order = &[&["rPr"], &["t"]];
+/// `a:fld`'s children.
+const FIELD: Order = &[&["rPr"], &["pPr"], &["t"]];
+/// The members of a paragraph's bullet choice.
+const BULLETS: [&str; 4] = ["buNone", "buChar", "buAutoNum", "buBlip"];
+/// The members of a body's autofit choice.
+const AUTOFITS: [&str; 3] = ["noAutofit", "normAutofit", "spAutoFit"];
+/// EMU per point.
+const EMU_PER_POINT: f64 = 12_700.0;
+
+/// A run's character formatting: each `None` leaves it as it is.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct RunFormat {
+    /// Bold (`b`).
+    pub bold: Option<bool>,
+    /// Italic (`i`).
+    pub italic: Option<bool>,
+    /// Underlined, single (`u`).
+    pub underline: Option<bool>,
+    /// Struck through, single (`strike`).
+    pub strike: Option<bool>,
+    /// The size, points (1 to 4000).
+    pub size: Option<f64>,
+    /// The Latin face (`a:latin@typeface`).
+    pub font: Option<String>,
+}
+
+impl RunFormat {
+    /// Whether it changes nothing.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        *self == RunFormat::default()
+    }
+}
+
+/// A bullet as a paragraph is given one.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum BulletFormat {
+    /// No bullet (`a:buNone`), whatever the list style says.
+    None,
+    /// A `•` bullet; `hanging` the indent it hangs by, EMU (`marL` = h, `indent` = -h), where
+    /// the paragraph does not hang already.
+    Char {
+        /// The hanging indent, EMU.
+        hanging: Option<i64>,
+    },
+    /// Arabic numbers with a period (`a:buAutoNum type="arabicPeriod"`).
+    Number,
+}
+
+/// A paragraph's formatting: each `None` leaves it as it is.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct ParagraphFormat {
+    /// `algn`: `l`, `ctr`, `r` or `just`.
+    pub align: Option<&'static str>,
+    /// The outline level, 0-8.
+    pub level: Option<i64>,
+    /// Space before, points.
+    pub space_before: Option<f64>,
+    /// Space after, points.
+    pub space_after: Option<f64>,
+    /// Line spacing, times single.
+    pub line_spacing: Option<f64>,
+    /// The bullet.
+    pub bullet: Option<BulletFormat>,
+}
+
+/// How text fits its shape.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AutofitMode {
+    /// `a:noAutofit`.
+    None,
+    /// `a:normAutofit`: shrink on overflow.
+    Normal,
+    /// `a:spAutoFit`: the shape grows to its text.
+    Shape,
+}
+
+impl AutofitMode {
+    fn tag(self) -> &'static str {
+        match self {
+            AutofitMode::None => "noAutofit",
+            AutofitMode::Normal => "normAutofit",
+            AutofitMode::Shape => "spAutoFit",
+        }
+    }
+}
+
+/// A body's frame formatting: each `None` leaves it as it is.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct FrameFormat {
+    /// Left, top, right, bottom, EMU.
+    pub insets: Option<[i64; 4]>,
+    /// `anchor`: `t`, `ctr` or `b`.
+    pub anchor: Option<&'static str>,
+    /// Whether lines wrap (`square`) or run on (`none`).
+    pub wrap: Option<bool>,
+    /// The autofit, a stored scale kept for `Normal`.
+    pub autofit: Option<AutofitMode>,
+    /// A stored shrink (0.25-1): autofit `Normal` with this scale.
+    pub font_scale: Option<f64>,
+}
+
+impl FrameFormat {
+    /// Whether it changes nothing.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        *self == FrameFormat::default()
+    }
+}
+
+/// Python's `round` of a float to an integer (half to even).
+fn py_round(value: f64) -> i64 {
+    value.round_ties_even() as i64
+}
+
+/// `flag` as 0.1 writes a boolean attribute.
+fn flag(value: bool) -> &'static str {
+    if value {
+        "1"
+    } else {
+        "0"
+    }
+}
+
+/// The places of a paragraph's runs (`a:r` and `a:fld`; a line break is none), in order.
+#[must_use]
+pub fn run_places(paragraph: &Owned) -> Vec<usize> {
+    paragraph
+        .elements()
+        .into_iter()
+        .filter(|(_, name)| name == "r" || name == "fld")
+        .map(|(at, _)| at)
+        .collect()
+}
+
+/// The places of a body's paragraphs, in order.
+#[must_use]
+pub fn paragraph_places(body: &Owned) -> Vec<usize> {
+    body.places("p")
+}
+
+/// `run`'s `a:rPr`, made where it has none.
+fn run_properties(run: &mut Owned) -> &mut Owned {
+    let order = if run.local() == "fld" { FIELD } else { RUN };
+    let like = run.name().clone();
+    run.sub(&like, "rPr", Some(order))
+}
+
+/// `run` (`a:r` or `a:fld`) given `format` (0.1's `Run.format`, its keys in order).
+pub fn format_run(run: &mut Owned, format: &RunFormat) {
+    if format.is_empty() {
+        return;
+    }
+    let properties = run_properties(run);
+    if let Some(bold) = format.bold {
+        properties.set_attr("b", flag(bold));
+    }
+    if let Some(italic) = format.italic {
+        properties.set_attr("i", flag(italic));
+    }
+    if let Some(underline) = format.underline {
+        properties.set_attr("u", if underline { "sng" } else { "none" });
+    }
+    if let Some(strike) = format.strike {
+        properties.set_attr("strike", if strike { "sngStrike" } else { "noStrike" });
+    }
+    if let Some(size) = format.size {
+        properties.set_attr("sz", &py_round(size * 100.0).to_string());
+    }
+    if let Some(font) = &format.font {
+        let like = properties.name().clone();
+        properties
+            .sub(&like, "latin", Some(schema::RUN_PROPERTIES))
+            .set_attr("typeface", font);
+    }
+}
+
+/// The sizes `paragraph` sets taken out: its `a:defRPr`'s, its runs' and its end mark's
+/// (0.1's `_clear_sizes`).
+pub fn clear_paragraph_sizes(paragraph: &mut Owned) {
+    for (at, name) in paragraph.elements() {
+        let Some(child) = paragraph.at(at) else {
+            continue;
+        };
+        match name.as_str() {
+            "pPr" => {
+                if let Some(defaults) = child.child("defRPr") {
+                    defaults.remove_attr("sz");
+                }
+            }
+            "r" | "fld" => {
+                if let Some(properties) = child.child("rPr") {
+                    properties.remove_attr("sz");
+                }
+            }
+            "endParaRPr" => child.remove_attr("sz"),
+            _ => {}
+        }
+    }
+}
+
+/// Every size `body` sets taken out: each paragraph's and its own list style's levels'
+/// (0.1's `TextFrame.clear_size`).
+pub fn clear_body_sizes(body: &mut Owned) {
+    for at in paragraph_places(body) {
+        if let Some(paragraph) = body.at(at) {
+            clear_paragraph_sizes(paragraph);
+        }
+    }
+    if let Some(styles) = body.child("lstStyle") {
+        clear_default_sizes(styles);
+    }
+}
+
+/// Every `a:defRPr@sz` below `element` taken out.
+fn clear_default_sizes(element: &mut Owned) {
+    for (at, name) in element.elements() {
+        if let Some(child) = element.at(at) {
+            if name == "defRPr" {
+                child.remove_attr("sz");
+            }
+            clear_default_sizes(child);
+        }
+    }
+}
+
+/// `paragraph`'s `a:pPr`, made where it has none.
+fn paragraph_properties(paragraph: &mut Owned) -> &mut Owned {
+    let like = paragraph.name().clone();
+    paragraph.sub(&like, "pPr", Some(schema::PARAGRAPH))
+}
+
+/// The members of `choices` taken out of `parent`, and `new` put in where the schema wants it
+/// (ooxml-edit's `replace_choice`).
+fn replace_choice(parent: &mut Owned, choices: &[&str], new: Option<Owned>, order: Order) {
+    while let Some(at) = parent
+        .elements()
+        .into_iter()
+        .find(|(_, name)| choices.contains(&name.as_str()))
+        .map(|(at, _)| at)
+    {
+        parent.remove(at);
+    }
+    if let Some(new) = new {
+        parent.insert_ordered(Some(order), new);
+    }
+}
+
+/// `tag` (`spcBef`, `spcAft`, `lnSpc`) set to `value` in hundredths of a point (`spcPts`) or
+/// thousandths of a percent (`spcPct`).
+fn set_spacing(properties: &mut Owned, tag: &str, child: &str, value: i64) {
+    let like = properties.name().clone();
+    let node = Owned::like(&like, tag).with(Owned::like(&like, child).with_attr("val", &value.to_string()));
+    replace_choice(properties, &[tag], Some(node), schema::PARAGRAPH_PROPERTIES);
+}
+
+/// Points as `a:spcPts` stores them, as 0.1 converts them: to EMU (`Pt`), then hundredths of
+/// a point.
+fn spacing_points(points: f64) -> i64 {
+    let emu = (points * EMU_PER_POINT).round_ties_even();
+    py_round(emu / 127.0)
+}
+
+/// `paragraph` given `format`, in 0.1's order: alignment, level, spacing, line spacing,
+/// bullet.
+pub fn format_paragraph(paragraph: &mut Owned, format: &ParagraphFormat) {
+    if let Some(align) = format.align {
+        paragraph_properties(paragraph).set_attr("algn", align);
+    }
+    if let Some(level) = format.level {
+        let stated = paragraph.read_child("pPr").is_some_and(|p| p.attribute(None, "lvl").is_some());
+        // level 0 is the default: no a:pPr made just to say so
+        if level != 0 || stated {
+            paragraph_properties(paragraph).set_attr("lvl", &level.to_string());
+        }
+    }
+    if let Some(points) = format.space_before {
+        set_spacing(paragraph_properties(paragraph), "spcBef", "spcPts", spacing_points(points));
+    }
+    if let Some(points) = format.space_after {
+        set_spacing(paragraph_properties(paragraph), "spcAft", "spcPts", spacing_points(points));
+    }
+    if let Some(multiple) = format.line_spacing {
+        set_spacing(paragraph_properties(paragraph), "lnSpc", "spcPct", py_round(multiple * 100_000.0));
+    }
+    if let Some(bullet) = format.bullet {
+        let properties = paragraph_properties(paragraph);
+        let like = properties.name().clone();
+        let node = match bullet {
+            BulletFormat::None => Owned::like(&like, "buNone"),
+            BulletFormat::Char { .. } => Owned::like(&like, "buChar").with_attr("char", "\u{2022}"),
+            BulletFormat::Number => Owned::like(&like, "buAutoNum").with_attr("type", "arabicPeriod"),
+        };
+        replace_choice(properties, &BULLETS, Some(node), schema::PARAGRAPH_PROPERTIES);
+        if let BulletFormat::Char { hanging: Some(amount) } = bullet {
+            properties.set_attr("marL", &amount.to_string());
+            properties.set_attr("indent", &(-amount).to_string());
+        }
+    }
+}
+
+/// `body`'s `a:bodyPr`, made where it has none.
+fn body_properties(body: &mut Owned) -> &mut Owned {
+    let like = Owned::named(Some("a"), "bodyPr", Some(crate::text_edit::A));
+    body.child_or_insert("bodyPr", Some(schema::TEXT_BODY), || like)
+}
+
+/// `body`'s own autofit set (0.1's `effective.write_autofit`): `scale` the stored shrink for
+/// `Normal` (none at full size); where none is given and `keep` holds, the scale and line
+/// reduction already stored are kept.
+fn write_autofit(body: &mut Owned, mode: AutofitMode, scale: Option<f64>, keep: bool) {
+    let properties = body_properties(body);
+    let old = properties.read_child("normAutofit");
+    let like = properties.name().clone();
+    let mut node = Owned::like(&like, mode.tag());
+    if mode == AutofitMode::Normal {
+        let kept = |name: &str| {
+            old.as_ref()
+                .and_then(|o| o.attribute(None, name).filter(|v| !v.is_empty()).map(str::to_owned))
+        };
+        match scale {
+            Some(scale) => {
+                let stored = py_round(scale * 100_000.0);
+                if stored != 100_000 {
+                    node.set_attr("fontScale", &stored.to_string());
+                }
+                if let (true, Some(reduction)) = (keep, kept("lnSpcReduction")) {
+                    node.set_attr("lnSpcReduction", &reduction);
+                }
+            }
+            None if keep => {
+                for name in ["fontScale", "lnSpcReduction"] {
+                    if let Some(value) = kept(name) {
+                        node.set_attr(name, &value);
+                    }
+                }
+            }
+            None => {}
+        }
+    }
+    replace_choice(properties, &AUTOFITS, Some(node), schema::BODY_PROPERTIES);
+}
+
+/// `body` (a shape's `p:txBody`) given `format`, in 0.1's order: insets, anchor, wrap,
+/// autofit, font scale.
+pub fn format_frame(body: &mut Owned, format: &FrameFormat) {
+    if let Some(insets) = format.insets {
+        let properties = body_properties(body);
+        for (name, value) in ["lIns", "tIns", "rIns", "bIns"].into_iter().zip(insets) {
+            properties.set_attr(name, &value.to_string());
+        }
+    }
+    if let Some(anchor) = format.anchor {
+        body_properties(body).set_attr("anchor", anchor);
+    }
+    if let Some(wrap) = format.wrap {
+        body_properties(body).set_attr("wrap", if wrap { "square" } else { "none" });
+    }
+    if let Some(mode) = format.autofit {
+        write_autofit(body, mode, None, true);
+    }
+    if let Some(scale) = format.font_scale {
+        write_autofit(body, AutofitMode::Normal, Some(scale), false);
+    }
+}
+
+#[cfg(test)]
+mod tests;

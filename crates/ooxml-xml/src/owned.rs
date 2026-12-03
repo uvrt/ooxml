@@ -159,6 +159,12 @@ impl Owned {
         }
     }
 
+    /// Take out the attribute `name` (no namespace), where it is there (as lxml pops one).
+    pub fn remove_attr(&mut self, name: &str) {
+        self.attributes
+            .retain(|a| !(a.name.namespace().is_none() && a.name.local() == name));
+    }
+
     /// `self` with the attribute set (for building).
     pub fn with_attr(mut self, name: &str, value: &str) -> Owned {
         self.set_attr(name, value);
