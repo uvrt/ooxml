@@ -91,6 +91,7 @@ fn read(book: &Workbook, given: &XlsxRead, arguments: Value) -> Result<Done<Valu
         sources: &sources,
         settings: &settings,
         limits: &Limits::DEFAULT,
+        noted: &crate::Noted::default(),
         doc: "d1",
         tool: "xlsx_read",
         arguments: &arguments,
@@ -200,4 +201,50 @@ fn key_for_a_range_is_refused_with_the_call_without_it() {
         error["try_call"]["arguments"],
         json!({"doc": "d1", "target": "Log!A1:B2"})
     );
+}
+
+#[test]
+fn key_naming_a_column_without_a_row_by_key_is_read_as_a_column_to_read_with_a_note() {
+    let book = log(3, 4);
+    let mut given = args("t:Log!A1");
+    given.key = Some("Count".into());
+    let done = read(
+        &book,
+        &given,
+        json!({"doc": "d1", "target": "t:Log!A1", "key": "Count"}),
+    )
+    .unwrap();
+    assert_eq!(done.warnings.len(), 1);
+    assert!(done.warnings[0].starts_with("key read as a column to read"));
+    assert_eq!(done.data.unwrap()["columns"], json!(["Ref", "Count", "Note"]));
+}
+
+#[test]
+fn key_naming_no_column_is_refused_with_the_columns_that_can_be_the_key() {
+    // Rule 2: the columns that can be the key are the way out.
+    let book = log(3, 4);
+    let mut given = args("t:Log!A1/#1");
+    given.key = Some("Nope".into());
+    let error = read(
+        &book,
+        &given,
+        json!({"doc": "d1", "target": "t:Log!A1/#1", "key": "Nope"}),
+    )
+    .unwrap_err()
+    .to_json();
+    assert_eq!(error["code"], "invalid_arguments");
+    assert_eq!(error["field"], "key");
+    assert_eq!(error["valid_options"], json!(["Ref", "Count"]));
+}
+
+#[test]
+fn a_row_key_given_as_key_is_read_as_the_row_it_names() {
+    let book = log(3, 4);
+    let mut given = args("t:Log!A1");
+    given.key = Some("E-2".into());
+    let done = read(&book, &given, json!({"doc": "d1", "target": "t:Log!A1", "key": "E-2"})).unwrap();
+    assert!(done.warnings[0].starts_with("key read as the key of the row to read"));
+    let data = done.data.unwrap();
+    assert_eq!(data["rows"][0][0]["a"], "Log!A3");
+    assert!(!done.summary.contains("E-2"));
 }

@@ -21,7 +21,7 @@ mod read;
 mod refusals;
 mod register;
 
-pub use call::{not_supported, refusal, BookCall, Sheets, SERVED};
+pub use call::{not_supported, refusal, BookCall, Noted, Sheets, SERVED};
 pub use hints::TOOL_HINTS;
 pub use refusals::{source_error, source_error_or, RESAVE};
 pub use register::register;

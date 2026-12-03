@@ -16,6 +16,7 @@ fn refuses_naming_the_tool_and_action_with_the_tools_served() {
         sources: &sources,
         settings: &settings,
         limits: &ooxml_tools::Limits::DEFAULT,
+        noted: &crate::Noted::default(),
         doc: "d1",
         tool: "xlsx_manage_sheets",
         arguments: &arguments,

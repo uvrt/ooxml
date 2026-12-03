@@ -13,10 +13,14 @@
 //! (24,000 at most), `text_chars` a text (2,000; one cell as far as the page holds); `cut`
 //! says what a page left out and `next_cursor` gives the next.
 //!
+//! A sheet's cells that one table's data rows hold are read as those rows (`held_by` says
+//! which; the first such read in the workbook's session says so once), or alone with
+//! `cells_only`. `key` names the column a row by key is looked up in, or, where it cannot be
+//! that, is read as what it was meant as (a column to read, the row's key), with a note.
+//!
 //! Not ported yet, refused as not supported (their own PRs): a dataset (`d:`, with
-//! `xlsx_derive`), comments, hyperlinks, merged areas, validations and Markdown (e2b-3), a
-//! sheet's cells inside a table's data rows (read as the table's rows), `key`, and formulas
-//! where the workbook hides cells from the model (whose text may reach them).
+//! `xlsx_derive`), comments, hyperlinks, merged areas, validations and Markdown (e2b-3), and
+//! formulas where the workbook hides cells from the model (whose text may reach them).
 //!
 //! Must not: change the workbook; give cell content in a summary or an error.
 
@@ -29,8 +33,9 @@ use crate::call::{refusal, BookCall};
 use crate::refusals::source_error_or;
 use found::Found;
 use ooxml_base::Cancel;
-use ooxml_sheets::address::{parse_address, Address, InvalidAddress, Span};
+use ooxml_sheets::address::{parse_address, Address, InvalidAddress, Row, Selection, Span, TableAddress};
 use ooxml_sheets::clean::{unmatched_warning, UNMATCHED};
+use ooxml_sheets::source::read_table;
 use ooxml_sheets::{Area, Cell};
 use ooxml_tools::{Done, Refusal, ToolError, TryCall, WayOut};
 use page::{counted, cut_room, fill, text_cut, Giving, MARGIN};
@@ -72,31 +77,76 @@ pub(crate) fn xlsx_read(args: &XlsxRead, call: &BookCall<'_>, _: &dyn Cancel) ->
         return Err(refusal(&format!("xlsx_read with {name}")));
     }
     let address = parse_address(&args.target).map_err(address_error)?;
-    if held(call, &address) {
-        return Err(refusal("xlsx_read of cells in a table's data rows"));
-    }
+    let cells_only = args.cells_only == Some(true);
+    let held = held(call, &address).map(|(table, rows)| Held {
+        table,
+        rows,
+        cells: (!cells_only).then(|| args.target.clone()),
+    });
+    let address = match &held {
+        Some(held) if !cells_only => Address::Table(held.rows.clone()),
+        _ => address,
+    };
     if args.formulas == Some(true) && call.regions.withholds() {
         return Err(refusal(
             "xlsx_read with formulas where the workbook hides cells from the model",
         ));
     }
     let found = Found::of(call, &address, args)?;
-    read(call, args, &found)
+    read(call, args, &found, held.as_ref())
 }
 
-/// Whether `address` is a sheet's cells that one table's data rows hold (read as its rows).
-fn held(call: &BookCall<'_>, address: &Address) -> bool {
-    let Address::Range(range) = address else { return false };
+/// A sheet's cells that one table's data rows hold, as the read says it (`held_by`).
+struct Held {
+    /// The table, as an address.
+    table: String,
+    /// Its rows that hold the cells.
+    rows: TableAddress,
+    /// The cells asked for, as given, when the rows were read in their place.
+    cells: Option<String>,
+}
+
+/// The table rows a sheet's cell or range lies in, as 0.1's `rows_holding` named them: the
+/// table's address and one row by key where the table's key column has every key unique
+/// (`t:Items/I-17`), else by position (`t:Items/#17`), several rows as a row range
+/// (`t:Items/#12:#20`); `None` for any other target, or when no one table's data rows hold
+/// every cell.
+fn held(call: &BookCall<'_>, address: &Address) -> Option<(String, TableAddress)> {
+    let Address::Range(range) = address else { return None };
     if range.span() != Span::Cells {
-        return false;
+        return None;
     }
-    call.regions
-        .sheet_of(call.book, range.sheet())
-        .is_ok_and(|sheet| call.regions.holding(&sheet.name, range.area()).is_some())
+    let sheet = call.regions.sheet_of(call.book, range.sheet()).ok()?;
+    let (region, first, last) = call.regions.holding(&sheet.name, range.area())?;
+    let whole = TableAddress::parse(&region.whole_text()).ok()?;
+    let at = |n: usize| u32::try_from(n).ok();
+    let row = if first == last {
+        let key = read_table(call.book, call.regions, &whole, None, (call.settings, call.sources))
+            .ok()
+            .and_then(|table| table.unique_key(first));
+        match key {
+            Some(key) => Row::Key(key),
+            None => Row::Position(at(first)?),
+        }
+    } else {
+        Row::Range {
+            first: at(first)?,
+            last: Some(at(last)?),
+        }
+    };
+    let rows = Selection::new(Some(row), None)
+        .and_then(|selection| TableAddress::new(whole.base().clone(), selection))
+        .ok()?;
+    Some((whole.to_string(), rows))
 }
 
 /// The page `found` gives for `args`.
-fn read(call: &BookCall<'_>, args: &XlsxRead, found: &Found<'_>) -> Result<Done<Value>, ToolError> {
+fn read(
+    call: &BookCall<'_>,
+    args: &XlsxRead,
+    found: &Found<'_>,
+    held: Option<&Held>,
+) -> Result<Done<Value>, ToolError> {
     let limits = call.limits;
     let wanted = |n: Option<i64>| n.and_then(|n| usize::try_from(n).ok()).filter(|n| *n > 0);
     let rows_limit = wanted(args.limit).unwrap_or(limits.list_items).min(READ_ROWS);
@@ -106,11 +156,14 @@ fn read(call: &BookCall<'_>, args: &XlsxRead, found: &Found<'_>) -> Result<Done<
         .max(MIN_CHARS);
     let (total, width) = found.extent();
     let at = start(call, args, found, total, width)?;
-    let (mut data, names_cut) = head(found, chars);
+    let mut notes: Vec<String> = found.notes.clone();
+    notes.extend(held.and_then(|held| rows_for_cells(call, held)));
+    let (mut data, names_cut) = head(found, chars, held);
     if found.area.is_none() && found.rows.as_ref().is_none_or(Vec::is_empty) {
         let mut done = Done::new(format!("{}: no cells to read", found.label));
         done.data = Some(Value::Object(data));
         done.total = Some(0);
+        done.warnings = notes;
         return Ok(done);
     }
     let page = Page::read(call, args, found, at.0, rows_limit)?;
@@ -137,7 +190,6 @@ fn read(call: &BookCall<'_>, args: &XlsxRead, found: &Found<'_>) -> Result<Done<
     let areas = page.areas.clone();
     let filled = fill(page.rows, at, budget, &giving, cap);
     let stop = filled.stop.or(next.map(|n| (at.0 + n, 0)));
-    let mut notes: Vec<String> = Vec::new();
     data.insert(
         "rows".into(),
         Value::Array(filled.shown.iter().cloned().map(Value::Array).collect()),
@@ -209,14 +261,40 @@ fn cut_of(
     ((!cut.is_empty()).then_some(Value::Object(cut)), next_cursor)
 }
 
-/// What a page says before its rows: the target, `held_by` for a sheet's cells, the sheet,
+/// The note the first read in the workbook's session of a sheet's cells as the table rows
+/// that hold them gives; none after, and none with `cells_only`.
+fn rows_for_cells(call: &BookCall<'_>, held: &Held) -> Option<String> {
+    (held.cells.is_some() && call.noted.first_rows_for_cells()).then(|| {
+        format!(
+            "the cell lies in a data row of {}: its whole table row was read instead of the cell (target, held_by); cells_only: true reads the cell alone",
+            held.table
+        )
+    })
+}
+
+/// What a page says before its rows: the target, the cells asked for and `held_by` for a
+/// sheet's cells, the sheet,
 /// the range, the range asked for, the columns (unless their names would take more than a
 /// quarter of the page: how many were left out), and no rows yet.
-fn head(found: &Found<'_>, chars: usize) -> (Map<String, Value>, usize) {
+fn head(found: &Found<'_>, chars: usize, held: Option<&Held>) -> (Map<String, Value>, usize) {
     let mut data = Map::new();
     data.insert("target".into(), Value::from(found.text.as_str()));
-    if found.on_sheet() {
-        data.insert("held_by".into(), Value::Null);
+    match held {
+        Some(held) => {
+            if let Some(cells) = &held.cells {
+                data.insert("cells".into(), Value::from(cells.as_str()));
+            }
+            let mut by = Map::new();
+            by.insert("table".into(), Value::from(held.table.as_str()));
+            by.insert("rows".into(), Value::from(held.rows.to_string()));
+            let read = if held.cells.is_some() { "rows" } else { "cells" };
+            by.insert("read".into(), Value::from(read));
+            data.insert("held_by".into(), Value::Object(by));
+        }
+        None if found.on_sheet() => {
+            data.insert("held_by".into(), Value::Null);
+        }
+        None => {}
     }
     if let Some(sheet) = &found.sheet {
         data.insert("sheet".into(), sheet.clone());
