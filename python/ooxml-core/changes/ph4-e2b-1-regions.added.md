@@ -6,4 +6,6 @@
   `merged_header`, `rows_above`, `header_not_text` or `multi_row_header`). So are a name that is not a range
   (`not_a_range`, its reason) and a name over a column a declared table hides (`declared`). Deck and document
   `from`, `{{t:...}}` references, a check of numbers and a write policy naming a name or region now read them
-  instead of refusing them as not supported.
+  instead of refusing them as not supported. Like a table's, a
+  name's or region's formula values Excel recalculates on open are refused (`stale_saved_values`), where 0.1
+  served them marked `cached_unverified`.
