@@ -4,28 +4,31 @@
 //! holds its id; a relationships part left empty goes; a part goes with what only it leads
 //! to once nothing outside that set relates to it, with its relationships part and its
 //! content-type override, and an extension's `Default` once no part has that extension.
+//! The one home for every format (Word's edits and a deck's).
 //!
-//! Package operations on one version: [`Released`] says which parts changed so the caller
-//! writes them through the sink, or applies them where a change is committed.
+//! Package operations on one version: [`Released`] says which parts changed and which went,
+//! so the caller writes them where its changes are committed.
 //!
-//! Must not: decide what an edit removed (the edit names the ids), or touch a story part.
+//! Must not: decide what an edit removed (the caller names the ids), or know a format's
+//! parts.
 
-use crate::doc::ModelError;
-use crate::names::{RELS, TYPES};
-use crate::work::{Id, Work};
-use ooxml_opc::name::{normalize, rels_for};
-use ooxml_opc::{Package, CONTENT_TYPES_PART};
-use ooxml_xml::Element;
+use crate::content_types::{CONTENT_TYPES_NS, CONTENT_TYPES_PART};
+use crate::name::{normalize, rels_for};
+use crate::rels::RELS_NS;
+use crate::{OpcError, Package};
+use ooxml_xml::{Element, Node};
 use std::collections::{BTreeSet, HashMap, HashSet};
+use std::sync::Arc;
 
 /// A package after a release: the version, and the parts it changed or removed.
 #[derive(Debug, Clone)]
-pub(crate) struct Released {
-    pub(crate) package: Package,
+pub struct Released {
+    /// The package as the release left it.
+    pub package: Package,
     /// Parts whose content changed (relationships, content types).
-    pub(crate) changed: BTreeSet<String>,
+    pub changed: BTreeSet<String>,
     /// Parts removed.
-    pub(crate) removed: BTreeSet<String>,
+    pub removed: BTreeSet<String>,
 }
 
 /// Every attribute value in `root` (ooxml-edit's `referenced_values`: what a relationship
@@ -39,12 +42,32 @@ fn values(root: &Element, out: &mut HashSet<String>) {
     }
 }
 
+/// The values of every attribute of the relationships namespace in `root` (`r:id`,
+/// `r:embed`, ...: pptx-agent's `_relationship_references`, what an edit's part refers to).
+#[must_use]
+pub fn references(root: &Element) -> BTreeSet<String> {
+    const R: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+    fn walk(element: &Element, out: &mut BTreeSet<String>) {
+        for attribute in element.attributes() {
+            if attribute.name.namespace() == Some(R) {
+                out.insert(attribute.value.to_string());
+            }
+        }
+        for child in element.child_elements() {
+            walk(child, out);
+        }
+    }
+    let mut out = BTreeSet::new();
+    walk(root, &mut out);
+    out
+}
+
 /// `package` with `part`'s relationships `ids` dropped where nothing in the part uses them,
 /// then the parts they led to reaped.
 ///
 /// # Errors
 /// When a part is not XML.
-pub(crate) fn release(package: &Package, part: &str, ids: &[String]) -> Result<Released, ModelError> {
+pub fn release(package: &Package, part: &str, ids: &[String]) -> Result<Released, OpcError> {
     let mut out = Released {
         package: package.clone(),
         changed: BTreeSet::new(),
@@ -67,12 +90,12 @@ pub(crate) fn release(package: &Package, part: &str, ids: &[String]) -> Result<R
     }
     let rels = rels_for(&part);
     let mut targets = Vec::new();
-    let mut gone: Vec<&str> = Vec::new();
+    let mut gone: HashSet<&str> = HashSet::new();
     for id in wanted {
         if used.contains(id.as_str()) {
             continue;
         }
-        gone.push(id);
+        gone.insert(id);
         if let Some(target) = relationships.get(id).and_then(|r| r.target_part.clone()) {
             targets.push(target);
         }
@@ -80,23 +103,12 @@ pub(crate) fn release(package: &Package, part: &str, ids: &[String]) -> Result<R
     if gone.is_empty() {
         return Ok(out);
     }
-    let tree = package.tree(&rels)?.ok_or_else(|| ModelError::NoPart(rels.clone()))?;
-    let mut work = Work::of(tree.root(), Vec::new());
-    let root = work.root();
-    for id in gone {
-        let node = work
-            .children(root)
-            .iter()
-            .copied()
-            .find(|c| work.is(*c, RELS, "Relationship") && work.get(*c, None, "Id") == Some(id));
-        if let Some(node) = node {
-            remove_keeping_layout(&mut work, node);
-        }
-    }
-    let left = work.children(root).iter().any(|c| work.is(*c, RELS, "Relationship"));
-    if left {
-        let built = work.build().ok_or_else(|| ModelError::NoPart(rels.clone()))?;
-        out.package = out.package.with_tree(&rels, tree.with_root(built))?;
+    let tree = package.tree(&rels)?.ok_or_else(|| OpcError::NoPart(rels.clone()))?;
+    let root = removed_keeping_layout(tree.root(), |e| {
+        is(e, RELS_NS, "Relationship") && attr(e, "Id").is_some_and(|id| gone.contains(id))
+    });
+    if root.child_elements().any(|e| is(e, RELS_NS, "Relationship")) {
+        out.package = out.package.with_tree(&rels, tree.with_root(Arc::new(root)))?;
         out.changed.insert(rels);
     } else {
         // Word writes no empty relationships part
@@ -128,8 +140,28 @@ fn owner_of(path: &str) -> Option<String> {
     }))
 }
 
+/// Every relationship in the package to `target`, as `(source part, relationship id)` (the
+/// package's own: source `""`) -- from any part, reached or not (ooxml-edit's
+/// `relationship_sources`).
+#[must_use]
+pub fn relationship_sources(package: &Package, target: &str) -> Vec<(String, String)> {
+    let target = normalize(target);
+    let mut out = Vec::new();
+    for owner in owners(package) {
+        let Ok(rels) = package.relationships(&owner) else {
+            continue;
+        };
+        for rel in rels.iter() {
+            if rel.target_part.as_deref() == Some(target.as_str()) {
+                out.push((owner.clone(), rel.id.clone()));
+            }
+        }
+    }
+    out
+}
+
 /// Remove the `candidates` -- and what only they lead to -- that nothing else uses.
-fn reap(out: &mut Released, candidates: Vec<String>) -> Result<(), ModelError> {
+fn reap(out: &mut Released, candidates: Vec<String>) -> Result<(), OpcError> {
     let package = out.package.clone();
     let mut doomed: BTreeSet<String> = BTreeSet::new();
     let mut pending: Vec<String> = candidates.iter().map(|c| normalize(c)).collect();
@@ -187,7 +219,7 @@ fn reap(out: &mut Released, candidates: Vec<String>) -> Result<(), ModelError> {
 }
 
 /// `package` without `path`, its relationships part and its content-type override.
-fn remove_part(package: &Package, path: &str, out: &mut Released) -> Result<Package, ModelError> {
+fn remove_part(package: &Package, path: &str, out: &mut Released) -> Result<Package, OpcError> {
     let mut package = package.clone();
     let rels = rels_for(path);
     if rels != path && package.has_part(&rels) {
@@ -196,19 +228,13 @@ fn remove_part(package: &Package, path: &str, out: &mut Released) -> Result<Pack
     package = package.without(path)?;
     out.removed.insert(path.to_owned());
     out.changed.remove(path);
-    edit_types(&package, out, |work, root| {
-        work.children(root)
-            .iter()
-            .copied()
-            .filter(|c| {
-                work.is(*c, TYPES, "Override") && work.get(*c, None, "PartName").is_some_and(|p| normalize(p) == path)
-            })
-            .collect()
+    edit_types(&package, out, |e| {
+        is(e, CONTENT_TYPES_NS, "Override") && attr(e, "PartName").is_some_and(|p| normalize(p) == path)
     })
 }
 
 /// The `Default` of each of `extensions` no part has any more, removed.
-fn prune_defaults(out: &mut Released, extensions: &BTreeSet<String>) -> Result<(), ModelError> {
+fn prune_defaults(out: &mut Released, extensions: &BTreeSet<String>) -> Result<(), OpcError> {
     let in_use: HashSet<String> = out
         .package
         .part_names()
@@ -220,53 +246,64 @@ fn prune_defaults(out: &mut Released, extensions: &BTreeSet<String>) -> Result<(
         return Ok(());
     }
     let package = out.package.clone();
-    out.package = edit_types(&package, out, |work, root| {
-        work.children(root)
-            .iter()
-            .copied()
-            .filter(|c| {
-                work.is(*c, TYPES, "Default")
-                    && unused.contains(&work.get(*c, None, "Extension").unwrap_or("").to_lowercase())
-            })
-            .collect()
+    out.package = edit_types(&package, out, |e| {
+        is(e, CONTENT_TYPES_NS, "Default") && unused.contains(&attr(e, "Extension").unwrap_or("").to_lowercase())
     })?;
     Ok(())
 }
 
-/// The content types without the nodes `pick` chooses (each removed keeping the layout).
-fn edit_types(
-    package: &Package,
-    out: &mut Released,
-    pick: impl FnOnce(&Work, Id) -> Vec<Id>,
-) -> Result<Package, ModelError> {
+/// The content types without the elements `pick` chooses (each removed keeping the layout).
+fn edit_types(package: &Package, out: &mut Released, pick: impl Fn(&Element) -> bool) -> Result<Package, OpcError> {
     let Some(tree) = package.tree(CONTENT_TYPES_PART)? else {
         return Ok(package.clone());
     };
-    let mut work = Work::of(tree.root(), Vec::new());
-    let root = work.root();
-    let nodes = pick(&work, root);
-    if nodes.is_empty() {
+    if !tree.root().child_elements().any(|e| pick(e)) {
         return Ok(package.clone());
     }
-    for node in nodes {
-        remove_keeping_layout(&mut work, node);
-    }
-    let built = work
-        .build()
-        .ok_or_else(|| ModelError::NoPart(CONTENT_TYPES_PART.to_owned()))?;
+    let root = removed_keeping_layout(tree.root(), pick);
     out.changed.insert(CONTENT_TYPES_PART.to_owned());
-    Ok(package.with_tree(CONTENT_TYPES_PART, tree.with_root(built))?)
+    package.with_tree(CONTENT_TYPES_PART, tree.with_root(Arc::new(root)))
 }
 
-/// ooxml-edit's `_remove_keeping_layout`: a last child hands its tail (the closing
+/// Whether `element` is `local` in `namespace`.
+fn is(element: &Element, namespace: &str, local: &str) -> bool {
+    element.name().namespace() == Some(namespace) && element.name().local() == local
+}
+
+/// `element`'s attribute `name` (no namespace).
+fn attr<'e>(element: &'e Element, name: &str) -> Option<&'e str> {
+    element
+        .attributes()
+        .iter()
+        .find(|a| a.name.namespace().is_none() && a.name.local() == name)
+        .map(|a| &*a.value)
+}
+
+/// `parent` without the child elements `pick` chooses, each removed as ooxml-edit's
+/// `_remove_keeping_layout` removes one, in order: a last child hands its tail (the closing
 /// indentation) to the one before; the node goes with its tail (lxml's `remove`).
-fn remove_keeping_layout(work: &mut Work, node: Id) {
-    if work.next(node).is_none() {
-        if let Some(previous) = work.previous(node) {
-            let tail = work.tail(node).to_owned();
-            work.set_tail(previous, &tail);
+#[must_use]
+pub fn removed_keeping_layout(parent: &Element, pick: impl Fn(&Element) -> bool) -> Element {
+    let mut nodes: Vec<Node> = parent.children().to_vec();
+    let text_run = |nodes: &[Node], from: usize| {
+        (from..nodes.len())
+            .find(|&i| !matches!(nodes.get(i), Some(Node::Text(_))))
+            .unwrap_or(nodes.len())
+    };
+    while let Some(at) = nodes.iter().position(|n| n.as_element().is_some_and(|e| pick(e))) {
+        let end = text_run(&nodes, at + 1);
+        let tail: Vec<Node> = nodes.get(at + 1..end).map(<[Node]>::to_vec).unwrap_or_default();
+        let last = end == nodes.len();
+        let previous = (0..at).rev().find(|&i| !matches!(nodes.get(i), Some(Node::Text(_))));
+        nodes.drain(at..end);
+        if let (true, Some(previous)) = (last, previous) {
+            // the previous sibling's tail becomes the removed one's
+            let until = text_run(&nodes, previous + 1);
+            nodes.splice(previous + 1..until, tail);
         }
     }
-    work.set_tail(node, "");
-    work.remove(node);
+    parent.with_children(ooxml_xml::Children::from_vec(nodes))
 }
+
+#[cfg(test)]
+mod tests;

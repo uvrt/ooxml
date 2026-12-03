@@ -2,8 +2,9 @@
 //!
 //! Owns: [`Package`], a persistent map from part name to [`PartVersion`] -- raw until read,
 //! parsed lazily and once -- with typed [`Relationships`] and [`ContentTypes`], and save:
-//! untouched entries raw, touched parts in the write contract's form; and the problems a
-//! package has as a package ([`problems`]).
+//! untouched entries raw, touched parts in the write contract's form; the problems a
+//! package has as a package ([`problems`]); parts added ([`write`]) and released
+//! ([`release`]) as ooxml-edit adds and releases them.
 //!
 //! Must not: know a format's parts (Word, slides, sheets) or its XML vocabulary beyond
 //! OPC's own.
@@ -15,6 +16,7 @@ mod map;
 pub mod name;
 mod package;
 pub mod problems;
+pub mod release;
 mod rels;
 pub mod write;
 

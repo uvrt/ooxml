@@ -568,7 +568,7 @@ impl<'t, 's> EditSink<'t, 's> {
             return Ok(());
         }
         self.tx.read(Key::part(part));
-        let released = crate::release::release(self.doc().package(), part, ids)?;
+        let released = ooxml_opc::release::release(self.doc().package(), part, ids)?;
         for name in &released.changed {
             if let Some(tree) = released.package.tree(name)? {
                 self.put(name, tree)?;

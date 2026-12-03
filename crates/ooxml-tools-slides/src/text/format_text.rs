@@ -105,7 +105,7 @@ fn item<'a>(call: &DeckCall<'_>, given: &'a FormatTextItem, index: usize) -> Res
             let cells = line_cells(table, head, line).map_err(|message| {
                 ToolError::refusal(Refusal::NotFound, message, shapes_there(call, &found)).at(format!("{field}.target"))
             })?;
-            return checked(call, given, index, &found, head, cells, Scope::Body);
+            return checked(call, given, index, head, cells, Scope::Body);
         }
         let message =
             format!("{head} is not a table: /row and /col name a table's row or column; a cell is <table>/cell1,2");
@@ -153,7 +153,7 @@ fn item<'a>(call: &DeckCall<'_>, given: &'a FormatTextItem, index: usize) -> Res
             _ => (None, None),
         };
         let scope = scope(call, &found, &target, rest, body.as_deref(), one, &field)?;
-        return checked(call, given, index, &found, head, cells, scope);
+        return checked(call, given, index, head, cells, scope);
     }
     if steps
         .split('/')
@@ -172,7 +172,7 @@ fn item<'a>(call: &DeckCall<'_>, given: &'a FormatTextItem, index: usize) -> Res
         )
         .at(format!("{field}.target")));
     }
-    checked(call, given, index, &found, head, Vec::new(), scope)
+    checked(call, given, index, head, Vec::new(), scope)
 }
 
 /// The shapes on `found`'s sheet, as a `not_found` lists them.
@@ -187,7 +187,6 @@ fn checked<'a>(
     call: &DeckCall<'_>,
     given: &'a FormatTextItem,
     index: usize,
-    found: &Found,
     head: &str,
     cells: Vec<(usize, usize)>,
     scope: Scope,
@@ -237,10 +236,6 @@ fn checked<'a>(
             }),
         ));
     }
-    if call.written.iter().any(|w| w.field.starts_with(&format!("{field}."))) {
-        return Err(waiting("with values written by reference"));
-    }
-    found.check_waiting(call.deck, "ppt_format_text")?;
     Ok(Item {
         field,
         shape: head.to_owned(),

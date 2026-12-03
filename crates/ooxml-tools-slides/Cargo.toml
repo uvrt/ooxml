@@ -13,6 +13,7 @@ ooxml-tools.workspace = true
 ooxml-tools-shared.workspace = true
 ooxml-tools-chart.workspace = true
 ooxml-slides.workspace = true
+ooxml-provenance.workspace = true
 ooxml-slides-layout.workspace = true
 ooxml-xml.workspace = true
 ooxml-markdown.workspace = true
