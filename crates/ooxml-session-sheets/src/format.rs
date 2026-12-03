@@ -263,7 +263,9 @@ impl FormatDoc for SheetsDoc {
             Err(error) => return ToolResult::failed(ToolError::internal(error.to_string(), WHERE)),
         };
         let call = SheetsCall {
-            book: book.workbook(),
+            book,
+            settings: &self.settings,
+            limits: &run.context.limits,
             name: run.named,
             cancel: run.cancel,
         };

@@ -7,8 +7,15 @@ fn refuses_naming_the_tool_and_action_with_the_tools_served() {
     let book = Workbook::open(Arc::from(bytes), &ooxml_base::Limits::default()).unwrap();
     let mut arguments = Map::new();
     arguments.insert("action".into(), Value::from("rename"));
+    let regions = ooxml_sheets::source::Regions::of(&book).unwrap();
+    let sources = ooxml_sheets::source::SourceCache::default();
+    let settings = ooxml_sheets::cells::ReadSettings::default();
     let call = BookCall {
         book: &book,
+        regions: &regions,
+        sources: &sources,
+        settings: &settings,
+        limits: &ooxml_tools::Limits::DEFAULT,
         doc: "d1",
         tool: "xlsx_manage_sheets",
         arguments: &arguments,

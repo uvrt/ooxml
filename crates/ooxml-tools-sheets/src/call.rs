@@ -1,12 +1,16 @@
 //! Owns: what a workbook's tool is handed ([`BookCall`]: the workbook at the version the call
-//! reads, the name the call gives it, the tool and its arguments as the host took them), the
+//! reads, with its regions, what reading it keeps and the settings it is read with; the name
+//! the call gives it, the tool and its arguments as the host took them, the host's limits on
+//! the reply), the
 //! format's types ([`Sheets`]), and the refusal of a tool or form not ported yet
 //! ([`not_supported`], decision D1's shape).
 //!
 //! Must not: change the workbook.
 
+use ooxml_sheets::cells::ReadSettings;
+use ooxml_sheets::source::{Regions, SourceCache};
 use ooxml_sheets::Workbook;
-use ooxml_tools::{FormatTypes, ToolError, WayOut};
+use ooxml_tools::{FormatTypes, Limits, ToolError, WayOut};
 use serde_json::{Map, Value};
 
 /// The tools a workbook is served by today, besides the session's history (`undo`): what a
@@ -28,6 +32,15 @@ impl FormatTypes for Sheets {
 pub struct BookCall<'a> {
     /// The workbook at the version the call reads.
     pub book: &'a Workbook,
+    /// Its regions at that version: its Excel tables, the tables the application declared
+    /// and the sheets it withholds.
+    pub regions: &'a Regions,
+    /// What reading that version keeps (each table's cells, each sheet's facts).
+    pub sources: &'a SourceCache,
+    /// How its cells are read (the format's reader settings).
+    pub settings: &'a ReadSettings,
+    /// The host's limits on the reply.
+    pub limits: &'a Limits,
     /// The name the call gives the workbook (its reply names it so).
     pub doc: &'a str,
     /// The tool called.

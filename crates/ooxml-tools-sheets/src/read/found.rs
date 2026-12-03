@@ -1,0 +1,634 @@
+//! Owns: what an address names as cells for `xlsx_read` ([`Found`], 0.1's `_Found` and
+//! `_cells`): a sheet's cell or range, clipped to the used range, or a table's selection --
+//! its canonical text, the label a summary gives it, the sheet as a result names it, the
+//! area to read and the rows of a key set, the columns picked -- and those cells read, a
+//! page at a time, with the array blocks over them.
+//!
+//! Must not: page or shape a result.
+
+use super::page::ReadValue;
+use super::{describe, read_error};
+use crate::args::XlsxRead;
+use crate::call::{refusal, BookCall};
+use ooxml_base::pyfmt::repr_str;
+use ooxml_sheets::address::{format_range, Address, Column, RangeAddress, Row, Selection, Span, TableAddress};
+use ooxml_sheets::book::SheetEntry;
+use ooxml_sheets::cells::read_area;
+use ooxml_sheets::source::{read_table, Region, SourceError, SourceErrorKind, TableCells};
+use ooxml_sheets::{Area, Cell};
+use ooxml_tools::{Refusal, ToolError, TryCall, WayOut};
+use serde_json::{Map, Value};
+
+/// Where the cells are read from.
+enum Source<'c> {
+    /// A sheet's cells, the sheet as an address writes it.
+    Sheet(&'c SheetEntry, String),
+    /// A table's selection.
+    Table(Box<TableCells<'c>>),
+}
+
+/// What an address names, as cells.
+pub(super) struct Found<'c> {
+    /// The address, canonical.
+    pub(super) text: String,
+    /// The same without a key (a summary never gives cell content).
+    pub(super) label: String,
+    /// What a cursor belongs to: the address, and the columns asked for.
+    pub(super) token: String,
+    /// The sheet as a result names it (both its forms); `None` for a table over sheets.
+    pub(super) sheet: Option<Value>,
+    /// The cells to read (`None`: none, or a key set's rows).
+    pub(super) area: Option<Area>,
+    /// The range asked for, when it was clipped.
+    pub(super) requested: Option<String>,
+    /// A table's column names.
+    pub(super) columns: Option<Vec<String>>,
+    /// A key set's rows by position, in its order.
+    pub(super) rows: Option<Vec<usize>>,
+    /// The columns asked for, each one's place in its table (from 0), in their order.
+    pub(super) pick: Option<Vec<usize>>,
+    source: Source<'c>,
+}
+
+impl<'c> Found<'c> {
+    /// What `address` names in the workbook of `call`, as `args` read it.
+    pub(super) fn of(call: &BookCall<'c>, address: &Address, args: &XlsxRead) -> Result<Found<'c>, ToolError> {
+        match address {
+            Address::Ref(reference) => Err(ToolError::refusal(
+                Refusal::NotFound,
+                format!("no call has defined {reference}"),
+                describe(call),
+            )
+            .at("target")),
+            Address::Table(table) => Found::table(call, table, args),
+            Address::Range(range) => {
+                for (name, given) in [("key", args.key.is_some()), ("columns", args.columns.is_some())] {
+                    if given {
+                        let message = if name == "key" {
+                            "key is for a t: target: the column holding the key of a row by key (t:Parts/BX-17)"
+                        } else {
+                            "columns is for a t: target: its columns to read; a range of cells names its own"
+                        };
+                        return Err(without(call, name, message));
+                    }
+                }
+                Found::range(call, range)
+            }
+            Address::Dataset(_) => Err(refusal("xlsx_read of a dataset")),
+        }
+    }
+
+    /// A sheet's cell or range: a rectangle of more than one cell, whole columns or rows and
+    /// a whole sheet clipped to the used range.
+    fn range(call: &BookCall<'c>, address: &RangeAddress) -> Result<Found<'c>, ToolError> {
+        let sheet = call
+            .regions
+            .cell_sheet(call.book, address.sheet())
+            .map_err(|e| at_target(&e, read_error(call, e.clone())))?;
+        let mut area = Some(address.area());
+        let mut requested = None;
+        if address.kind() != ooxml_sheets::address::Kind::Cell {
+            let used = call
+                .sources
+                .facts(call.book, sheet, call.settings)
+                .map_err(|e| read_error(call, e))?
+                .used;
+            area = if address.span() == Span::Cells {
+                used.and_then(|u| intersect(address.area(), u))
+            } else {
+                address.clipped(used)
+            };
+            if area != Some(address.area()) {
+                requested = Some(address.to_string());
+            }
+        }
+        let text = address.to_string();
+        Ok(Found {
+            label: text.clone(),
+            token: text.clone(),
+            text,
+            sheet: Some(forms(sheet)),
+            area,
+            requested,
+            columns: None,
+            rows: None,
+            pick: None,
+            source: Source::Sheet(sheet, sheet.written()),
+        })
+    }
+
+    /// A table's, name's or region's selection, `columns` picked.
+    fn table(call: &BookCall<'c>, address: &TableAddress, args: &XlsxRead) -> Result<Found<'c>, ToolError> {
+        if args.key.is_some() {
+            return Err(refusal("xlsx_read with key"));
+        }
+        let selection = address.selection();
+        let (address, wanted) = match &args.columns {
+            Some(columns) => {
+                let mut wanted: Vec<String> = match selection.column() {
+                    Some(Column::Name(name)) => vec![name.clone()],
+                    _ => Vec::new(),
+                };
+                wanted.extend(columns.iter().cloned());
+                let row = selection.row().cloned();
+                let bare = Selection::new(row, None)
+                    .and_then(|s| TableAddress::new(address.base().clone(), s))
+                    .map_err(|e| ToolError::internal(e.0, "tools-sheets read"))?;
+                (bare, Some(wanted))
+            }
+            None => (address.clone(), None),
+        };
+        let by_key = matches!(address.selection().row(), Some(Row::Key(_) | Row::Keys(_)));
+        let cells =
+            read_table(call.book, call.regions, &address, None, (call.settings, call.sources)).map_err(|e| {
+                if by_key && missed(&e) {
+                    elsewhere(call, &address, e)
+                } else {
+                    read_error(call, e)
+                }
+            })?;
+        let region: &Region = &cells.region;
+        let pick = match wanted {
+            Some(names) => Some(picked(call, region, &names)?),
+            None => None,
+        };
+        let selected = &cells.selected;
+        let columns: Vec<String> = match (&pick, &selected.column) {
+            (Some(pick), _) => pick.iter().filter_map(|p| region.columns.get(*p).cloned()).collect(),
+            (None, Some(column)) => vec![column.clone()],
+            (None, None) => region.columns.clone(),
+        };
+        let whole = region.whole_text();
+        let mut label = selected.address.clone();
+        let mut rows = None;
+        match address.selection().row() {
+            Some(Row::Key(_)) => label = format!("a {} by key of {whole}", selected.kind),
+            Some(Row::Keys(keys)) => {
+                label = format!("{} {} by key of {whole}", keys.len(), selected.kind);
+                rows = Some(selected.positions.clone());
+            }
+            _ => {}
+        }
+        let area = match rows {
+            Some(_) => None,
+            None => selected_area(call, region, &selected.positions, selected.column.as_deref())?,
+        };
+        let sheet = match &region.span {
+            Some(_) => None,
+            None => call.book.sheets().iter().find(|s| s.name == region.sheet).map(forms),
+        };
+        let token = match &pick {
+            Some(pick) => format!(
+                "{}|{}",
+                selected.address,
+                pick.iter().map(ToString::to_string).collect::<Vec<_>>().join(",")
+            ),
+            None => selected.address.clone(),
+        };
+        Ok(Found {
+            text: selected.address.clone(),
+            label,
+            token,
+            sheet,
+            area,
+            requested: None,
+            columns: Some(columns),
+            rows,
+            pick,
+            source: Source::Table(Box::new(cells)),
+        })
+    }
+
+    /// Whether the address is a sheet's cells (whose result says `held_by`).
+    pub(super) fn on_sheet(&self) -> bool {
+        matches!(self.source, Source::Sheet(..))
+    }
+
+    /// The target's rows, and the cells of a row.
+    pub(super) fn extent(&self) -> (usize, usize) {
+        let span = |a: u32, b: u32| usize::try_from(b - a + 1).unwrap_or(0);
+        let (mut total, mut width) = self.area.map_or((0, 0), |a| {
+            (span(a.first.row, a.last.row), span(a.first.column, a.last.column))
+        });
+        if let Some(rows) = &self.rows {
+            total = rows.len();
+            width = match (&self.source, rows.first()) {
+                (Source::Table(cells), Some(_)) => match &cells.selected.column {
+                    Some(_) => 1,
+                    None => cells.region.columns.len(),
+                },
+                _ => width,
+            };
+        }
+        if let Some(pick) = &self.pick {
+            width = pick.len();
+        }
+        (total, width)
+    }
+
+    /// `area` as the sheets' range(s), as text.
+    pub(super) fn located(&self, area: Area) -> String {
+        match &self.source {
+            Source::Sheet(_, written) => format_range(written, Some(area), Span::Cells),
+            Source::Table(cells) => cells.region.located(area),
+        }
+    }
+
+    /// A key set's row at `position` as its area in the table.
+    pub(super) fn row_area(&self, position: usize) -> Option<Area> {
+        let Source::Table(cells) = &self.source else {
+            return None;
+        };
+        let data = cells.region.data()?;
+        let row = data.first.row + as_u32(position) - 1;
+        let (left, right) = match &cells.selected.column {
+            Some(name) => {
+                let column = data.first.column + as_u32(cells.region.column_index(name).ok()?);
+                (column, column)
+            }
+            None => (data.first.column, data.last.column),
+        };
+        Some(Area {
+            first: Cell { row, column: left },
+            last: Cell { row, column: right },
+        })
+    }
+
+    /// The cells of `page` (in the table's own rows and columns for a table), row by row, as
+    /// 0.1's pass over `page` alone gave them (see [`ReadValue::confined`]).
+    pub(super) fn read_area(
+        &self,
+        call: &BookCall<'_>,
+        page: Area,
+        formats: bool,
+    ) -> Result<Vec<Vec<ReadValue>>, ToolError> {
+        self.read_area_in(call, page, page, formats)
+    }
+
+    /// [`Self::read_area`] in a pass over `window` (that holds `page`).
+    fn read_area_in(
+        &self,
+        call: &BookCall<'_>,
+        page: Area,
+        window: Area,
+        formats: bool,
+    ) -> Result<Vec<Vec<ReadValue>>, ToolError> {
+        let window: Vec<(String, Area)> = self.places(&[window]).into_iter().map(|(_, w, a)| (w, a)).collect();
+        Ok(self
+            .read_window(call, page, formats)?
+            .into_iter()
+            .map(|row| row.into_iter().map(|value| value.confined(&window)).collect())
+            .collect())
+    }
+
+    /// The cells of `page` as the workbook holds them.
+    fn read_window(&self, call: &BookCall<'_>, page: Area, formats: bool) -> Result<Vec<Vec<ReadValue>>, ToolError> {
+        match &self.source {
+            Source::Sheet(sheet, _) => {
+                let read = read_area(call.book, sheet, page, call.settings)
+                    .map_err(|e| read_error(call, SourceError::from(e)))?;
+                Ok(read
+                    .filled()
+                    .into_iter()
+                    .map(|row| {
+                        row.iter()
+                            .map(|cell| {
+                                let place = (own_sheet(&cell.address), cell.cell);
+                                ReadValue::of(cell, place, formats, None, call.settings)
+                            })
+                            .collect()
+                    })
+                    .collect())
+            }
+            Source::Table(cells) => {
+                let Some(data) = cells.region.data() else {
+                    return Ok(Vec::new());
+                };
+                Ok((page.first.row..=page.last.row)
+                    .map(|row| {
+                        let position = as_usize(row - data.first.row) + 1;
+                        (page.first.column..=page.last.column)
+                            .map(|column| {
+                                table_value(cells, position, as_usize(column - data.first.column), formats, call)
+                            })
+                            .collect()
+                    })
+                    .collect())
+            }
+        }
+    }
+
+    /// The rows of a key set at `positions`, each its whole row (or its column).
+    pub(super) fn read_positions(
+        &self,
+        call: &BookCall<'_>,
+        positions: &[usize],
+        formats: bool,
+    ) -> Result<Vec<Vec<ReadValue>>, ToolError> {
+        // 0.1 read a key set's rows in one pass, from the first to the last.
+        let (first, last) = (positions.iter().min(), positions.iter().max());
+        let window = first
+            .and_then(|f| self.row_area(*f))
+            .zip(last.and_then(|l| self.row_area(*l)));
+        let mut out = Vec::with_capacity(positions.len());
+        for position in positions {
+            match (self.row_area(*position), window) {
+                (Some(area), Some((top, bottom))) => {
+                    let window = Area {
+                        first: top.first,
+                        last: bottom.last,
+                    };
+                    out.extend(self.read_area_in(call, area, window, formats)?);
+                }
+                _ => out.push(Vec::new()),
+            }
+        }
+        Ok(out)
+    }
+
+    /// `areas` (the table's own) as each sheet's name, its written form and its cells.
+    fn places(&self, areas: &[Area]) -> Vec<(String, String, Area)> {
+        match &self.source {
+            Source::Sheet(sheet, written) => areas
+                .iter()
+                .map(|a| (sheet.name.clone(), written.clone(), *a))
+                .collect(),
+            Source::Table(cells) => match &cells.region.span {
+                None => areas
+                    .iter()
+                    .map(|a| (cells.region.sheet.clone(), written(&cells.region.sheet), *a))
+                    .collect(),
+                Some(span) => areas
+                    .iter()
+                    .flat_map(|a| span.located(*a))
+                    .map(|(sheet, area)| (sheet.to_owned(), written(sheet), area))
+                    .collect(),
+            },
+        }
+    }
+
+    /// The array blocks that overlap any of `areas` (the table's own), as `{"arrays": [...]}`
+    /// when there are any.
+    pub(super) fn arrays(&self, call: &BookCall<'_>, areas: &[Area]) -> Result<Map<String, Value>, ToolError> {
+        let mut sheets: Vec<(String, String, Vec<Area>)> = Vec::new();
+        for (name, written, area) in self.places(areas) {
+            match sheets.iter_mut().find(|(_, w, _)| *w == written) {
+                Some((_, _, list)) => list.push(area),
+                None => sheets.push((name, written, vec![area])),
+            }
+        }
+        let mut blocks: Vec<String> = Vec::new();
+        for (name, written, list) in sheets {
+            let Some(entry) = call.book.sheets().iter().find(|s| s.name == name) else {
+                continue;
+            };
+            if !entry.holds_cells() {
+                continue;
+            }
+            let facts = call
+                .sources
+                .facts(call.book, entry, call.settings)
+                .map_err(|e| read_error(call, e))?;
+            for block in &facts.arrays {
+                if list.iter().any(|a| overlaps(*block, *a)) {
+                    let text = format_range(&written, Some(*block), Span::Cells);
+                    if !blocks.contains(&text) {
+                        blocks.push(text);
+                    }
+                }
+            }
+        }
+        let mut out = Map::new();
+        if !blocks.is_empty() {
+            out.insert("arrays".into(), blocks.into_iter().map(Value::from).collect());
+        }
+        Ok(out)
+    }
+
+    /// The cells withheld from the model on the sheets read, by the sheet as an address
+    /// writes it.
+    pub(super) fn withheld(&self, call: &BookCall<'_>) -> Vec<(String, Vec<Area>)> {
+        let names: Vec<String> = match &self.source {
+            Source::Sheet(sheet, _) => vec![sheet.name.clone()],
+            Source::Table(cells) => match &cells.region.span {
+                None => vec![cells.region.sheet.clone()],
+                Some(span) => span.parts.iter().map(|p| p.sheet.clone()).collect(),
+            },
+        };
+        names
+            .into_iter()
+            .filter(|name| !name.is_empty())
+            .filter_map(|name| {
+                let hidden = call.regions.withheld(&name);
+                (!hidden.is_empty()).then(|| (written(&name), hidden))
+            })
+            .collect()
+    }
+}
+
+/// The table's value at `position` and `offset`, cleaned where a rule changed it; blank at
+/// its place where the sheet stores no cell.
+fn table_value(
+    cells: &TableCells<'_>,
+    position: usize,
+    offset: usize,
+    formats: bool,
+    call: &BookCall<'_>,
+) -> ReadValue {
+    let place = cells
+        .place(position, offset)
+        .unwrap_or_else(|| (String::new(), Cell { row: 1, column: 1 }));
+    match cells.cell(position, offset) {
+        Some(cell) => ReadValue::of(
+            cell,
+            (place.0, cell.cell),
+            formats,
+            cells.cleaned(position, offset),
+            call.settings,
+        ),
+        None => ReadValue::blank(place),
+    }
+}
+
+/// The places (from 0) of the columns `names` in `region`, each once, in their order.
+fn picked(call: &BookCall<'_>, region: &Region, names: &[String]) -> Result<Vec<usize>, ToolError> {
+    let mut pick: Vec<usize> = Vec::new();
+    for name in names {
+        let index = region.column_index(name).map_err(|e| read_error(call, e))?;
+        if !pick.contains(&index) {
+            pick.push(index);
+        }
+    }
+    Ok(pick)
+}
+
+/// The rows at `positions` (from the first to the last) of `region`, in its own rows and
+/// columns: every column, or the one `column` names; `None` when there are none.
+fn selected_area(
+    call: &BookCall<'_>,
+    region: &Region,
+    positions: &[usize],
+    column: Option<&str>,
+) -> Result<Option<Area>, ToolError> {
+    let (Some(data), Some(first), Some(last)) = (region.data(), positions.first(), positions.last()) else {
+        return Ok(None);
+    };
+    let (left, right) = match column {
+        Some(name) => {
+            let at = region.column_index(name).map_err(|e| read_error(call, e))?;
+            let column = data.first.column + as_u32(at);
+            (column, column)
+        }
+        None => (data.first.column, data.last.column),
+    };
+    Ok(Some(Area {
+        first: Cell {
+            row: data.first.row + as_u32(*first) - 1,
+            column: left,
+        },
+        last: Cell {
+            row: data.first.row + as_u32(*last) - 1,
+            column: right,
+        },
+    }))
+}
+
+/// Whether a row by key was refused because its key column does not find it: no one key
+/// column, or no row with that key in it.
+fn missed(error: &SourceError) -> bool {
+    matches!(
+        error.kind,
+        SourceErrorKind::Region("no_key_column") | SourceErrorKind::NotFound { what: "key" }
+    )
+}
+
+/// A key `address` names that its table's key column does not find, as 0.1's `_elsewhere`
+/// gave it: the columns that can be the key and hold it, where there are any, as the options
+/// for `key`; else the library's own refusal.
+fn elsewhere(call: &BookCall<'_>, address: &TableAddress, error: SourceError) -> ToolError {
+    let whole = address.whole();
+    let Ok(table) = read_table(call.book, call.regions, &whole, None, (call.settings, call.sources)) else {
+        return read_error(call, error);
+    };
+    let holding: Vec<String> = table
+        .key_columns()
+        .into_iter()
+        .filter(|column| finds(call, address, column))
+        .collect();
+    if holding.is_empty() {
+        return read_error(call, error);
+    }
+    let names: Vec<String> = holding.iter().map(|c| repr_str(c)).collect();
+    let held = format!(
+        "{} {}",
+        names.join(", "),
+        if holding.len() == 1 { "holds" } else { "hold" }
+    );
+    let options = WayOut::names(holding.iter().cloned()).unwrap_or_else(|| describe(call));
+    match error.kind {
+        SourceErrorKind::Region(code) => ToolError::refusal(
+            Refusal::Refused,
+            format!(
+                "{} has no one key column ({} can be); {held} target's key: give key",
+                table.region.whole_text(),
+                error.valid_options.len()
+            ),
+            options,
+        )
+        .at("key")
+        .with_detail("code", Value::from(code)),
+        _ => ToolError::refusal(
+            Refusal::NotFound,
+            format!("{}; {held} it: give key", error.message),
+            options,
+        )
+        .at("key")
+        .with_detail("what", Value::from("key")),
+    }
+}
+
+/// Whether every key `address` names is in column `key` (a column where one is twice holds
+/// it too, and is refused as that).
+fn finds(call: &BookCall<'_>, address: &TableAddress, key: &str) -> bool {
+    match read_table(
+        call.book,
+        call.regions,
+        address,
+        Some(key),
+        (call.settings, call.sources),
+    ) {
+        Ok(_) => true,
+        Err(error) => match error.kind {
+            SourceErrorKind::NotFound { .. } => false,
+            SourceErrorKind::Region(code) => code != "no_key",
+            _ => true,
+        },
+    }
+}
+
+/// The call made again without `field`, as the way out of a refusal at it.
+fn without(call: &BookCall<'_>, field: &str, message: &str) -> ToolError {
+    let mut arguments = call.arguments.clone();
+    arguments.remove(field);
+    let way_out = WayOut::call(TryCall {
+        tool: call.tool.to_owned(),
+        arguments,
+        fill: Vec::new(),
+    });
+    ToolError::refusal(Refusal::InvalidArguments, message, way_out).at(field)
+}
+
+/// A sheet that holds no cells is refused at `target`, as 0.1's read refused it.
+fn at_target(error: &SourceError, tool: ToolError) -> ToolError {
+    match error.kind {
+        SourceErrorKind::NoCells => tool.at("target"),
+        _ => tool,
+    }
+}
+
+/// Both ways to name `sheet`, as a result gives them.
+fn forms(sheet: &SheetEntry) -> Value {
+    let mut out = Map::new();
+    out.insert("name".into(), Value::from(sheet.name.as_str()));
+    if let Some(id) = sheet.id.filter(|i| *i >= 0) {
+        out.insert("id".into(), Value::from(id));
+    }
+    Value::Object(out)
+}
+
+/// A sheet's name as an address writes it.
+fn written(name: &str) -> String {
+    ooxml_sheets::address::quote_sheet(name).unwrap_or_else(|_| name.to_owned())
+}
+
+/// The sheet of an address, `Stock` of `Stock!F2`, as written.
+fn own_sheet(address: &str) -> String {
+    address.rsplit_once('!').map_or("", |(sheet, _)| sheet).to_owned()
+}
+
+fn intersect(area: Area, used: Area) -> Option<Area> {
+    let first = Cell {
+        row: area.first.row.max(used.first.row),
+        column: area.first.column.max(used.first.column),
+    };
+    let last = Cell {
+        row: area.last.row.min(used.last.row),
+        column: area.last.column.min(used.last.column),
+    };
+    (first.row <= last.row && first.column <= last.column).then_some(Area { first, last })
+}
+
+fn overlaps(one: Area, two: Area) -> bool {
+    !(one.last.row < two.first.row
+        || two.last.row < one.first.row
+        || one.last.column < two.first.column
+        || two.last.column < one.first.column)
+}
+
+fn as_u32(n: usize) -> u32 {
+    u32::try_from(n).unwrap_or(u32::MAX)
+}
+
+fn as_usize(n: u32) -> usize {
+    usize::try_from(n).unwrap_or(usize::MAX)
+}
