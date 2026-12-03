@@ -83,7 +83,7 @@ pub fn find_text(args: &FindText, call: &DeckCall<'_>, _: &dyn Cancel) -> Result
 
 /// Where `needle` occurs in `text`, left to right and not overlapping, as `re.finditer`
 /// finds an escaped literal (an empty needle finds nothing that counts).
-fn literal_matches(text: &[char], needle: &[char]) -> Vec<(usize, usize)> {
+pub(crate) fn literal_matches(text: &[char], needle: &[char]) -> Vec<(usize, usize)> {
     let mut out = Vec::new();
     if needle.is_empty() {
         return out;
@@ -114,7 +114,7 @@ fn row(block: &TextBlock, text: &[char], start: usize, end: usize) -> Value {
 }
 
 /// Up to 40 characters each side of a match, `…` where cut, a line break as `↵`.
-fn context(text: &[char], start: usize, end: usize) -> String {
+pub(crate) fn context(text: &[char], start: usize, end: usize) -> String {
     let left = start.saturating_sub(CONTEXT);
     let right = (end + CONTEXT).min(text.len());
     let middle: String = text.get(left..right).unwrap_or(&[]).iter().collect();

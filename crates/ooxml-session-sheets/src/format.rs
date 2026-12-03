@@ -76,6 +76,12 @@ impl Format for SheetsFormat {
         vec![TABLE_PREFIX.to_owned()]
     }
 
+    /// A refused change names the workbook at the version it read, as xlsx-agent 0.1's
+    /// replies do.
+    fn refusal_names_document(&self) -> bool {
+        true
+    }
+
     /// A run of a workbook's source addresses written compactly, as 0.1 wrote them: a
     /// column's cells as ranges, one table column's keys as a key set
     /// (`ooxml_sheets::source::merge_sources`).
