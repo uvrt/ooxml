@@ -2,7 +2,8 @@
 //! ([`unused_name`], `unused_part_name`), a part's content type declared by an `Override`
 //! ([`with_override`], `add_part(override=True)`) and a relationship to a part
 //! ([`with_relationship`], `add_relationship`: one of that type to that part reused, else the
-//! next free `rIdN`), each new element indented like its siblings (`_match_tail`).
+//! next free `rIdN`), each new element indented like its siblings (`_match_tail`); a part
+//! copied beside itself ([`with_copy`], `copy_part` with every target shared).
 //!
 //! Must not: know a format's parts or decide which part a document needs.
 
@@ -20,6 +21,77 @@ pub fn unused_name(package: &Package, template: &str) -> String {
         .map(|n| normalize(&template.replace("{n}", &n.to_string())))
         .find(|name| !package.has_part(name))
         .unwrap_or_else(|| normalize(template))
+}
+
+/// The naming pattern of a copy beside `path` (ooxml-edit's `numbered_template`):
+/// `dir/item3.xml` gives `dir/item{n}.xml`.
+#[must_use]
+pub fn numbered_template(path: &str) -> String {
+    let path = normalize(path);
+    let (directory, name) = path.rsplit_once('/').map_or(("", path.as_str()), |(d, n)| (d, n));
+    let (stem, extension) = match name.rsplit_once('.') {
+        Some((stem, extension)) => (stem, Some(extension)),
+        None => (name, None),
+    };
+    let stem = stem.trim_end_matches(|c: char| c.is_ascii_digit());
+    let named = match extension {
+        Some(extension) => format!("{stem}{{n}}.{extension}"),
+        None => format!("{stem}{{n}}"),
+    };
+    if directory.is_empty() {
+        named
+    } else {
+        format!("{directory}/{named}")
+    }
+}
+
+/// `package` with a copy of the part `source` beside it, named by [`numbered_template`] with
+/// the lowest free number, and the copy's name: its content (an XML part as its tree, to be
+/// changed), its `Override` where the source has one, and its relationships part as it is
+/// (ooxml-edit's `copy_part` with every target shared: the copy is in the source's
+/// directory, so each relative target still reaches the same part).
+///
+/// # Errors
+/// [`OpcError::NoPart`] when the package has no part `source`; when a part is not XML.
+pub fn with_copy(package: &Package, source: &str) -> Result<(Package, String), OpcError> {
+    let source = normalize(source);
+    let new = unused_name(package, &numbered_template(&source));
+    let mut out = match (package.tree(&source)?, package.read(&source)?) {
+        (Some(tree), _) => package.with_new_tree(&new, tree),
+        (None, Some(bytes)) => package.with_bytes(&new, bytes),
+        (None, None) => return Err(OpcError::NoPart(source)),
+    };
+    if let Some(content_type) = overridden(package, &source)? {
+        out = with_override(&out, &new, &content_type)?;
+    }
+    if let Some(rels) = package.read(&rels_for(&source))? {
+        out = out.with_bytes(&rels_for(&new), rels);
+    }
+    Ok((out, new))
+}
+
+/// The content type an `Override` gives `part`, where one does.
+fn overridden(package: &Package, part: &str) -> Result<Option<String>, OpcError> {
+    let Some(tree) = package.tree(CONTENT_TYPES_PART)? else {
+        return Ok(None);
+    };
+    let wanted = format!("/{part}");
+    let found = tree
+        .root()
+        .child_elements()
+        .filter(|e| e.name().local() == "Override" && e.name().namespace() == Some(CONTENT_TYPES_NS))
+        .find(|e| {
+            e.attributes()
+                .iter()
+                .any(|a| a.name.local() == "PartName" && normalize(&a.value) == normalize(&wanted))
+        })
+        .and_then(|e| {
+            e.attributes()
+                .iter()
+                .find(|a| a.name.local() == "ContentType")
+                .map(|a| a.value.to_string())
+        });
+    Ok(found)
 }
 
 /// `package` with `part` declared of `content_type` by an `Override` at the end of
@@ -181,6 +253,13 @@ fn appended(parent: &Element, child: Element) -> Element {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_copy_is_named_like_its_source() {
+        assert_eq!(numbered_template("ppt/tags/tag3.xml"), "ppt/tags/tag{n}.xml");
+        assert_eq!(numbered_template("/item"), "item{n}");
+        assert_eq!(numbered_template("a/b.c/x12y7.xml"), "a/b.c/x12y{n}.xml");
+    }
 
     #[test]
     fn relative_targets() {

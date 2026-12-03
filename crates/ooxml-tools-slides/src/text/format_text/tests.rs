@@ -79,7 +79,7 @@ fn formatted(items: &[FormatTextItem]) -> String {
     }
     .prepare(&mut working)
     .unwrap();
-    let parts = working.into_writes().trees();
+    let parts = working.finish().unwrap().trees();
     let (_, tree) = parts.iter().find(|(p, _)| p == SLIDE).unwrap();
     String::from_utf8(tree.write()).unwrap()
 }
@@ -207,7 +207,7 @@ fn table_formatted(items: &[FormatTextItem]) -> Result<String, Value> {
     }
     .prepare(&mut working)
     .unwrap();
-    let parts = working.into_writes().trees();
+    let parts = working.finish().unwrap().trees();
     Ok(String::from_utf8(parts[0].1.write()).unwrap())
 }
 
@@ -315,7 +315,7 @@ fn formatted_body(package: &Package, items: &[FormatTextItem], part: &str, marke
     }
     .prepare(&mut working)
     .unwrap();
-    let parts = working.into_writes().trees();
+    let parts = working.finish().unwrap().trees();
     let (_, tree) = parts.iter().find(|(p, _)| p == part).unwrap();
     let written = String::from_utf8(tree.write()).unwrap();
     let shape = written.split("<p:sp>").find(|s| s.contains(marker)).unwrap();
@@ -384,5 +384,5 @@ fn notes_are_formatted_as_0_1_formats_them() {
     }
     .prepare(&mut working)
     .unwrap();
-    assert!(working.into_writes().parts.is_empty());
+    assert!(working.finish().unwrap().parts.is_empty());
 }

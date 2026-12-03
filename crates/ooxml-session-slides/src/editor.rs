@@ -170,7 +170,7 @@ impl Command<DeckDoc> for Commit<'_> {
             .map_err(|e| Refused::Tool(ToolError::internal(e.to_string(), WHERE)))?;
         let mut working = Working::new(deck, doc.seen().clone());
         let out = self.edit.prepare(&mut working).map_err(Refused::Tool)?;
-        let writes = working.into_writes();
+        let writes = working.finish().map_err(Refused::Tool)?;
         for part in writes.reads.parts {
             tx.read(DeckKey::Part(part));
         }
@@ -181,11 +181,18 @@ impl Command<DeckDoc> for Commit<'_> {
             tx.read(DeckKey::SlideIds);
         }
         for (part, content) in writes.parts {
-            let content = match content {
-                Content::Tree(tree) => PartContent::Tree(tree),
-                Content::Bytes(bytes) => PartContent::Bytes(bytes),
+            let change = match content {
+                Content::Tree(tree) => PartChange::Put {
+                    part,
+                    content: PartContent::Tree(tree),
+                },
+                Content::Bytes(bytes) => PartChange::Put {
+                    part,
+                    content: PartContent::Bytes(bytes),
+                },
+                Content::Removed => PartChange::Remove { part },
             };
-            tx.write(DeckChange::Part(PartChange::Put { part, content }))?;
+            tx.write(DeckChange::Part(change))?;
         }
         if !writes.drawn.is_empty() {
             tx.write(DeckChange::Seen(writes.drawn))?;

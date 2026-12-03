@@ -6,7 +6,7 @@
 //! Must not: read a document or change one (the editing crate finds the paragraph and
 //! writes the entry).
 
-use super::facts::{facts_after_edit, facts_found, labels_after_edit};
+use ooxml_provenance::facts::{facts_after_edit, facts_found, labels_after_edit};
 use super::TextEntry;
 use serde_json::Value;
 

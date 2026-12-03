@@ -180,6 +180,22 @@ impl Owned {
         self
     }
 
+    /// Set the attribute `local` of `namespace` to `value`, in its place where it is there,
+    /// last otherwise, named with `prefix` (as lxml sets one).
+    pub fn set_ns_attr(&mut self, (prefix, namespace): (&str, &str), local: &str, value: &str) {
+        let found = self
+            .attributes
+            .iter_mut()
+            .find(|a| a.name.namespace() == Some(namespace) && a.name.local() == local);
+        match found {
+            Some(attribute) => attribute.value = Atom::from(value),
+            None => self.attributes.push(Attribute {
+                name: Arc::new(QName::new(Some(prefix), local, Some(namespace))),
+                value: Atom::from(value),
+            }),
+        }
+    }
+
     /// `self` with `prefix` declared for `uri` (for building).
     pub fn declaring(mut self, prefix: &str, uri: &str) -> Owned {
         self.declare(prefix, uri);

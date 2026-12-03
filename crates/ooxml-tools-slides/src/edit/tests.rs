@@ -30,7 +30,7 @@ fn a_mutated_shape_is_stamped_once_and_its_part_written() {
     let mut working = working();
     working.mutating(SLIDE, "2").unwrap();
     working.mutating(SLIDE, "2").unwrap();
-    let writes = working.into_writes();
+    let writes = working.finish().unwrap();
     let trees = writes.trees();
     assert_eq!(trees.len(), 1);
     assert_eq!(trees[0].0, SLIDE);
@@ -51,7 +51,7 @@ fn draws_avoid_the_part_as_written_and_the_edits_own_earlier_draws() {
     assert_eq!(second, [9]);
     let slide = working.new_slide_id().unwrap().unwrap();
     assert!(slide > 256);
-    let writes = working.into_writes();
+    let writes = working.finish().unwrap();
     assert!(writes.parts.is_empty(), "a draw writes no part");
     assert!(writes.drawn.shapes[&key].is_superset(&[7, 8, 9].into_iter().collect()));
     assert_eq!(writes.drawn.slides.iter().copied().collect::<Vec<_>>(), [slide]);

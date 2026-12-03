@@ -3,19 +3,22 @@
 //! one where a commit came first), what it is handed to work on ([`Working`]: the deck at
 //! that version; each part's tree as the edit has written it so far; the shapes it mutates,
 //! stamped with their ids on their first mutation; the new shape and slide ids it draws from
-//! the seen-id ledger; and everything it read, which its commit depends on), and how a
-//! handler has one run ([`DeckEditor`]: one step, or one op of a host's batch).
+//! the seen-id ledger; and everything it read, which its commit depends on; the
+//! relationships its changed parts stopped using released when it finishes, as 0.1's slide
+//! settles after a change), and how a handler has one run ([`DeckEditor`]: one step, or one
+//! op of a host's batch).
 //!
 //! Must not: commit or know the store (the session's format runs an edit through the deck's
 //! store, `ooxml-session-slides`), or draw an id but from the ledger it is handed.
 
-use ooxml_opc::name::normalize;
+use ooxml_opc::name::{normalize, rels_for};
+use ooxml_opc::release::{references, release};
 use ooxml_opc::{Package, PartVersion};
 use ooxml_slides::{slide_ids_in, Deck, LedgerKey, Seen, SeenIds, ShapeIndex};
 use ooxml_tools::ToolError;
 use ooxml_xml::Tree;
 use serde_json::Value;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 /// Where a deck edit's internal errors say they came from.
@@ -60,6 +63,9 @@ pub struct Working {
     written: Vec<(String, Content)>,
     reads: Reads,
     drawn: Seen,
+    /// The relationship ids each part it mutates referred to before (0.1's `_watch`):
+    /// those it no longer refers to are released when it finishes.
+    watched: BTreeMap<String, BTreeSet<String>>,
 }
 
 /// What an edit read, which its commit depends on.
@@ -81,6 +87,8 @@ pub enum Content {
     /// Bytes, kept as they are (a part copied byte for byte: a theme a new notes master
     /// takes).
     Bytes(Arc<[u8]>),
+    /// Removed (a part nothing uses any more, released).
+    Removed,
 }
 
 /// What an edit made: the parts it wrote (in the order first written; a new one goes at
@@ -103,7 +111,7 @@ impl Writes {
             .iter()
             .filter_map(|(part, content)| match content {
                 Content::Tree(tree) => Some((part.clone(), tree.clone())),
-                Content::Bytes(_) => None,
+                Content::Bytes(_) | Content::Removed => None,
             })
             .collect()
     }
@@ -122,6 +130,7 @@ impl Working {
             written: Vec::new(),
             reads,
             drawn: Seen::default(),
+            watched: BTreeMap::new(),
         }
     }
 
@@ -155,18 +164,21 @@ impl Working {
                     .map_err(|e| ToolError::internal(e.to_string(), WHERE))?,
                 Content::Tree(tree) => package.with_new_tree(part, tree.clone()),
                 Content::Bytes(bytes) => package.with_bytes(part, Arc::clone(bytes)),
+                Content::Removed if package.has_part(part) => package
+                    .without(part)
+                    .map_err(|e| ToolError::internal(e.to_string(), WHERE))?,
+                Content::Removed => package,
             };
         }
         Ok(package)
     }
 
     /// The parts `after` (the package as the edit has left it, changed further: parts
-    /// added, as `ooxml_slides::new_parts` adds them) changes, written: each as `after` holds
-    /// it.
+    /// added, as `ooxml_slides::new_parts` adds them, or removed) changes, written: each as
+    /// `after` holds it.
     ///
     /// # Errors
-    /// As [`Working::package_now`]; a part `after` no longer has is an internal error (an
-    /// edit removes none yet).
+    /// As [`Working::package_now`].
     pub fn adopt(&mut self, after: &Package) -> Result<(), ToolError> {
         let now = self.package_now()?;
         for part in after.changed_parts(&now) {
@@ -176,7 +188,7 @@ impl Working {
                     Ok(Some(tree)) => Content::Tree(tree),
                     _ => return Err(ToolError::internal(format!("{part} is not XML"), WHERE)),
                 },
-                None => return Err(ToolError::internal(format!("an edit removed {part}"), WHERE)),
+                None => Content::Removed,
             };
             self.write(&part, content);
         }
@@ -195,6 +207,9 @@ impl Working {
             Some((_, Content::Tree(tree))) => return Ok(tree.clone()),
             Some((_, Content::Bytes(_))) => {
                 return Err(ToolError::internal(format!("{part} was written as bytes"), WHERE))
+            }
+            Some((_, Content::Removed)) => {
+                return Err(ToolError::internal(format!("the edit removed {part}"), WHERE))
             }
             None => {}
         }
@@ -229,6 +244,10 @@ impl Working {
     /// As [`Working::tree`].
     pub fn mutating(&mut self, part: &str, local: &str) -> Result<(), ToolError> {
         let tree = self.tree(part)?;
+        self.watched
+            .entry(normalize(part))
+            .or_default()
+            .extend(references(tree.root()));
         if let Some(root) = ooxml_slides::stamp::stamped(tree.root(), local) {
             self.put(part, tree.with_root(Arc::new(root)));
         }
@@ -273,14 +292,33 @@ impl Working {
         }))
     }
 
-    /// What the edit made.
-    #[must_use]
-    pub fn into_writes(self) -> Writes {
-        Writes {
+    /// What the edit made, its parts settled: the relationships a part it mutated referred
+    /// to before and no longer does released, and the parts only they led to removed (0.1's
+    /// `_settle`, `OpcPackage.release`).
+    ///
+    /// # Errors
+    /// An internal error where a part is not XML.
+    pub fn finish(mut self) -> Result<Writes, ToolError> {
+        for (part, before) in std::mem::take(&mut self.watched) {
+            let tree = self.tree(&part)?;
+            let now = references(tree.root());
+            let dropped: Vec<String> = before.difference(&now).cloned().collect();
+            if dropped.is_empty() {
+                continue;
+            }
+            self.reads.parts.insert(rels_for(&part));
+            let package = self.package_now()?;
+            let released = release(&package, &part, &dropped).map_err(|e| ToolError::internal(e.to_string(), WHERE))?;
+            self.adopt(&released.package)?;
+        }
+        let base = self.deck.package().clone();
+        self.written
+            .retain(|(part, content)| !matches!(content, Content::Removed) || base.has_part(part));
+        Ok(Writes {
             parts: self.written,
             drawn: self.drawn,
             reads: self.reads,
-        }
+        })
     }
 
     /// `seen` drawn: kept for the edit's later draws and its commit.
