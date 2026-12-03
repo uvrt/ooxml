@@ -1,8 +1,8 @@
 //! Owns: a DrawingML text body's formatting written, as pptx-agent 0.1's `edit/text.py`
 //! writes it (one home for a slide shape's text and, later, a chart's and a cell's):
 //! - a run's (`a:r`, `a:fld`) character properties: bold, italic, underline, strike, size,
-//!   Latin face and a solid colour (`ooxml_colour::spec`), each an `a:rPr` attribute or child
-//!   put where the schema wants it
+//!   Latin face, a solid colour (`ooxml_colour::spec`) and a click hyperlink (its relationship
+//!   id the caller's), each an `a:rPr` attribute or child put where the schema wants it
 //!   ([`format_run`]); the sizes a paragraph or a body sets taken out ([`clear_paragraph_sizes`],
 //!   [`clear_body_sizes`]);
 //! - a paragraph's (`a:pPr`): alignment, level, spacing before and after, line spacing, and a
@@ -14,8 +14,8 @@
 //!
 //! Must not: find the body's holder (a slide's shape, a cell, a chart title: the caller's), resolve
 //! what a paragraph inherits (the caller hands a bullet's hanging indent in), read a colour
-//! specification (the caller parses it), or write a hyperlink (its relationships are not here
-//! yet).
+//! specification (the caller parses it), or relate a hyperlink's address (the caller adds the
+//! relationship and hands its id in).
 
 use ooxml_colour::spec::ColourSpec;
 use ooxml_schema::orders::local as schema;
@@ -31,6 +31,8 @@ const BULLETS: [&str; 4] = ["buNone", "buChar", "buAutoNum", "buBlip"];
 const AUTOFITS: [&str; 3] = ["noAutofit", "normAutofit", "spAutoFit"];
 /// The members of a run's fill choice (`FILL_TAGS`).
 const FILLS: [&str; 6] = ["noFill", "solidFill", "gradFill", "blipFill", "pattFill", "grpFill"];
+/// The officeDocument relationships namespace (`r:id`).
+const R_NS: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 /// EMU per point.
 const EMU_PER_POINT: f64 = 12_700.0;
 
@@ -51,6 +53,9 @@ pub struct RunFormat {
     pub font: Option<String>,
     /// A solid text colour (`a:solidFill`), in place of any fill the run had.
     pub colour: Option<ColourSpec>,
+    /// A click hyperlink (`a:hlinkClick@r:id`, the relationship's id) in place of the run's,
+    /// or (`Some(None)`) the run's taken out.
+    pub hyperlink: Option<Option<String>>,
 }
 
 impl RunFormat {
@@ -180,6 +185,16 @@ pub fn format_run(run: &mut Owned, format: &RunFormat) {
     if format.is_empty() {
         return;
     }
+    // a link taken out of a run with no properties makes none (0.1's `remove_hyperlink`)
+    let unlinked_only = format.hyperlink == Some(None)
+        && RunFormat {
+            hyperlink: None,
+            ..format.clone()
+        }
+        .is_empty();
+    if unlinked_only && run.child("rPr").is_none() {
+        return;
+    }
     let properties = run_properties(run);
     if let Some(bold) = format.bold {
         properties.set_attr("b", flag(bold));
@@ -206,6 +221,15 @@ pub fn format_run(run: &mut Owned, format: &RunFormat) {
         let like = properties.name().clone();
         let fill = Owned::like(&like, "solidFill").with(colour_element(&like, colour));
         replace_choice(properties, &FILLS, Some(fill), schema::RUN_PROPERTIES);
+    }
+    if let Some(link) = &format.hyperlink {
+        let like = properties.name().clone();
+        let node = link.as_ref().map(|id| {
+            let mut node = Owned::like(&like, "hlinkClick");
+            node.set_ns_attr(("r", R_NS), "id", id);
+            node
+        });
+        replace_choice(properties, &["hlinkClick"], node, schema::RUN_PROPERTIES);
     }
 }
 

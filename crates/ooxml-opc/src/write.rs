@@ -120,9 +120,7 @@ pub fn with_override(package: &Package, part: &str, content_type: &str) -> Resul
 }
 
 /// `package` with a relationship of `rel_type` from `source` to the part `target`, and its
-/// id: one of that type to that part reused; else a new one, `rIdN` the first free number
-/// from one more than the relationships `source` has, in its relationships part (made when
-/// missing).
+/// id: one of that type to that part reused; else a new one ([`added_relationship`]).
 ///
 /// # Errors
 /// When the relationships part is not XML.
@@ -140,13 +138,54 @@ pub fn with_relationship(
     {
         return Ok((package.clone(), found.id.clone()));
     }
+    let relative = relative_to(&target, directory(&source));
+    added_relationship(package, &source, &held, &[("Type", rel_type), ("Target", &relative)])
+}
+
+/// `package` with an external relationship of `rel_type` from `source` to `address` (a
+/// hyperlink's), and its id: one of that type to that address reused; else a new one
+/// (ooxml-edit's `add_external_relationship`).
+///
+/// # Errors
+/// When the relationships part is not XML.
+pub fn with_external_relationship(
+    package: &Package,
+    source: &str,
+    rel_type: &str,
+    address: &str,
+) -> Result<(Package, String), OpcError> {
+    let source = normalize(source);
+    let held = package.relationships(&source)?;
+    if let Some(found) = held
+        .iter()
+        .find(|r| r.rel_type == rel_type && r.external && r.target == address)
+    {
+        return Ok((package.clone(), found.id.clone()));
+    }
+    added_relationship(
+        package,
+        &source,
+        &held,
+        &[("Type", rel_type), ("Target", address), ("TargetMode", "External")],
+    )
+}
+
+/// `package` with a new relationship from `source` (`attributes` after its `Id`), and its id:
+/// `rIdN` the first free number from one more than the relationships `source` has (`held`),
+/// appended to its relationships part (made when missing), indented as its siblings are.
+fn added_relationship(
+    package: &Package,
+    source: &str,
+    held: &crate::rels::Relationships,
+    attributes: &[(&str, &str)],
+) -> Result<(Package, String), OpcError> {
     let used: Vec<&str> = held.iter().map(|r| r.id.as_str()).collect();
     let mut index = used.len() + 1;
     while used.contains(&format!("rId{index}").as_str()) {
         index += 1;
     }
     let id = format!("rId{index}");
-    let rels = rels_for(&source);
+    let rels = rels_for(source);
     let root = match package.tree(&rels)? {
         Some(tree) => Arc::clone(tree.root()),
         None => Arc::new(Element::new(
@@ -159,13 +198,9 @@ pub fn with_relationship(
             Vec::new(),
         )),
     };
-    let relative = relative_to(&target, directory(&source));
-    let node = element(
-        &root,
-        "Relationship",
-        RELS_NS,
-        &[("Id", &id), ("Type", rel_type), ("Target", &relative)],
-    );
+    let mut all: Vec<(&str, &str)> = vec![("Id", &id)];
+    all.extend_from_slice(attributes);
+    let node = element(&root, "Relationship", RELS_NS, &all);
     let tree = Tree::from_root(Arc::new(appended(&root, node)));
     let made = if package.has_part(&rels) {
         package.with_tree(&rels, tree)?

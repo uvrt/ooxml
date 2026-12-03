@@ -13,6 +13,7 @@
 
 use super::cells::{cell_step, columns, grid, missing, table_of};
 use super::holder::{cell_text_body, change_bodies, change_holders, hangings, Place, Scope};
+use super::links::{part_of, related, unused_dropped};
 use super::spec::{colour_refusal, deck_colour};
 use super::{notes_made, notes_slide, resolve, resolve_shape_of, waiting_form, Found};
 use crate::args::{Align, Anchor, Autofit, Bullet, FormatText, FormatTextItem};
@@ -212,9 +213,6 @@ fn checked<'a>(
             }),
         ));
     }
-    if given.hyperlink.is_some() {
-        return Err(waiting("with a hyperlink"));
-    }
     let colour = given
         .color
         .as_deref()
@@ -263,9 +261,6 @@ fn notes_item<'a>(
     slide: u32,
 ) -> Result<Item<'a>, ToolError> {
     let field = format!("items[{index}]");
-    if given.hyperlink.is_some() {
-        return Err(waiting("with a hyperlink"));
-    }
     let colour = given
         .color
         .as_deref()
@@ -490,6 +485,7 @@ impl DeckEdit for FormatTextEdit<'_> {
 fn run_format(given: &FormatTextItem, colour: Option<&ColourSpec>) -> RunFormat {
     RunFormat {
         colour: colour.cloned(),
+        hyperlink: None,
         bold: given.bold,
         italic: given.italic,
         underline: given.underline,
@@ -549,7 +545,18 @@ pub(crate) fn frame_format(given: &FormatTextItem) -> FrameFormat {
 /// its paragraph then has), the frame.
 fn format_item(working: &mut Working, place: Place<'_>, item: &Item<'_>) -> Result<(), ToolError> {
     let given = item.given;
-    let runs = run_format(given, item.colour.as_ref());
+    let mut runs = run_format(given, item.colour.as_ref());
+    // a link: its relationship from the text's part first (empty: the runs' taken off)
+    let mut added = None;
+    match given.hyperlink.as_deref() {
+        Some("") => runs.hyperlink = Some(None),
+        Some(address) => {
+            let (id, new) = related(working, part_of(&place), address)?;
+            added = new.then(|| id.clone());
+            runs.hyperlink = Some(Some(id));
+        }
+        None => {}
+    }
     let clear = given.size == Some(0.0);
     let mut paragraphs = paragraph_format(given);
     let char_bullet = matches!(paragraphs.bullet, Some(BulletFormat::Char { .. }));
@@ -562,6 +569,9 @@ fn format_item(working: &mut Working, place: Place<'_>, item: &Item<'_>) -> Resu
         change_bodies(working, place, false, |body, _| {
             text_pass(body, scope, &runs, clear, &paragraphs);
         })?;
+    }
+    if let Some(id) = added {
+        unused_dropped(working, part_of(&place), &id)?;
     }
     if char_bullet && !matches!(scope, Scope::Run { .. }) {
         char_bullets(working, place, scope)?;

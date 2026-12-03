@@ -38,6 +38,7 @@ fn a_run_is_formatted_in_its_keys_order_its_rpr_before_its_text() {
         size: Some(20.5),
         font: Some("Arial".into()),
         colour: None,
+        hyperlink: None,
     };
     each_run(&mut b, &format);
     assert_eq!(

@@ -10,6 +10,7 @@
 
 use super::format_text::{char_bullets, frame_pass};
 use super::holder::{change_bodies, Place, Scope};
+use super::links::{no_address, part_of, related, unused_dropped};
 use crate::args::{Align, Anchor, Autofit, Bullet, Paragraph, Run, TextFrame};
 use crate::edit::Working;
 use ooxml_colour::spec::{self, ColourSpec, SpecError, DECK_SCHEMES};
@@ -32,8 +33,10 @@ const LINE_BREAK: char = '\u{b}';
 struct SpecParagraph {
     /// Its text cut into runs and breaks (`\v`).
     pieces: Vec<String>,
-    /// Each text piece's run formatting, in order.
+    /// Each text piece's run formatting, in order (its hyperlink related when written).
     runs: Vec<RunFormat>,
+    /// Each text piece's hyperlink address, in order.
+    links: Vec<Option<String>>,
     /// Its formatting, without a character bullet.
     format: ParagraphFormat,
     /// Whether it gets a character bullet.
@@ -53,8 +56,8 @@ impl Spec {
     /// is one empty paragraph (0.1's `TextSpec`).
     ///
     /// # Errors
-    /// [`SpecError`] for a run's colour that is not one ([`deck_colour`]).
-    pub(crate) fn of(paragraphs: Option<&[Paragraph]>, frame: Option<&TextFrame>) -> Result<Spec, SpecError> {
+    /// A refusal for a run's colour that is not one ([`deck_colour`]) or an empty hyperlink.
+    pub(crate) fn of(paragraphs: Option<&[Paragraph]>, frame: Option<&TextFrame>) -> Result<Spec, ToolError> {
         let mut out: Vec<SpecParagraph> = paragraphs
             .unwrap_or_default()
             .iter()
@@ -93,9 +96,10 @@ impl Spec {
 }
 
 /// A paragraph argument as it is written: its runs cut at line breaks (0.1's `apply_spec`).
-fn paragraph(given: &Paragraph) -> Result<SpecParagraph, SpecError> {
+fn paragraph(given: &Paragraph) -> Result<SpecParagraph, ToolError> {
     let mut pieces = Vec::new();
     let mut runs = Vec::new();
+    let mut links = Vec::new();
     for run in &given.runs {
         for (position, part) in run.text.split(LINE_BREAK).enumerate() {
             if position > 0 {
@@ -103,13 +107,18 @@ fn paragraph(given: &Paragraph) -> Result<SpecParagraph, SpecError> {
             }
             if !part.is_empty() {
                 pieces.push(part.to_owned());
-                runs.push(run_format(run)?);
+                runs.push(run_format(run).map_err(colour_refusal)?);
+                if run.hyperlink.as_deref() == Some("") {
+                    return Err(no_address());
+                }
+                links.push(run.hyperlink.clone());
             }
         }
     }
     Ok(SpecParagraph {
         pieces,
         runs,
+        links,
         format: ParagraphFormat {
             align: given.align.map(|a| match a {
                 Align::Left => "l",
@@ -131,7 +140,7 @@ fn paragraph(given: &Paragraph) -> Result<SpecParagraph, SpecError> {
     })
 }
 
-/// A run argument's stated formatting (a hyperlink is refused before).
+/// A run argument's stated formatting (its hyperlink related when written).
 fn run_format(run: &Run) -> Result<RunFormat, SpecError> {
     Ok(RunFormat {
         bold: run.bold,
@@ -141,6 +150,7 @@ fn run_format(run: &Run) -> Result<RunFormat, SpecError> {
         size: run.size,
         font: run.font.clone(),
         colour: run.color.as_deref().map(deck_colour).transpose()?,
+        hyperlink: None,
     })
 }
 
@@ -193,7 +203,25 @@ fn frame_format(frame: &TextFrame) -> FrameFormat {
 /// As [`Working::tree`].
 pub(crate) fn write_spec(working: &mut Working, place: Place<'_>, spec: &Spec) -> Result<(), ToolError> {
     if spec.has_paragraphs() {
-        change_bodies(working, place, false, |body, _| shaped(body, &spec.paragraphs))?;
+        let part = part_of(&place);
+        // each run's link related in run order, as 0.1's runs link one by one
+        let mut paragraphs = spec.paragraphs.clone();
+        let mut added = Vec::new();
+        for paragraph in &mut paragraphs {
+            for (format, link) in paragraph.runs.iter_mut().zip(&paragraph.links) {
+                if let Some(address) = link {
+                    let (id, new) = related(working, part, address)?;
+                    if new {
+                        added.push(id.clone());
+                    }
+                    format.hyperlink = Some(Some(id));
+                }
+            }
+        }
+        change_bodies(working, place, false, |body, _| shaped(body, &paragraphs))?;
+        for id in added {
+            unused_dropped(working, part, &id)?;
+        }
         for (index, _) in spec.paragraphs.iter().enumerate().filter(|(_, p)| p.char_bullet) {
             char_bullets(working, place, Scope::Paragraph(index))?;
         }

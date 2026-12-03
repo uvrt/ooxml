@@ -276,9 +276,13 @@ fn the_forms_not_ported_yet_are_waiting() {
     assert_eq!(error["code"], json!("invalid_arguments"), "{error}");
     assert!(error["message"].as_str().unwrap().contains("phClr"), "{error}");
     spec.paragraphs.as_mut().unwrap()[0].runs[0].color = None;
+    // a link is related when written; an empty address is refused as 0.1 refuses it
     spec.paragraphs.as_mut().unwrap()[0].runs[0].hyperlink = Some("https://example.com".into());
+    assert_eq!(item_of(&call, &spec, &mut warnings), Value::Null);
+    spec.paragraphs.as_mut().unwrap()[0].runs[0].hyperlink = Some(String::new());
     let error = item_of(&call, &spec, &mut warnings);
-    assert!(error["details"]["not_supported"].is_string(), "{error}");
+    assert_eq!(error["message"], json!("a hyperlink needs an address"), "{error}");
+    spec.paragraphs.as_mut().unwrap()[0].runs[0].hyperlink = None;
     // an empty paragraphs list beside text is left out
     spec.paragraphs = Some(Vec::new());
     spec.text = Some("x".into());
