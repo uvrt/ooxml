@@ -233,6 +233,8 @@ fn custom_rect(look: &ShapeLook) -> Option<TextRect> {
 
 struct Walk<'a, 'f> {
     fitting: &'f Fitting<'a>,
+    /// Whether a body without text is kept too (laid out with no columns: its frame only).
+    empty_too: bool,
     rules: DrawingRules,
     out: Vec<TextFit>,
     tables: Vec<TableFit>,
@@ -301,7 +303,7 @@ impl Walk<'_, '_> {
         let (frame, area_offset) = text_frame_at(transform, scale, geometry, outline, &self.rules);
         let text = self.fitting.drawable(body, element.layer);
         let laid = lay_out(&text, &frame, self.rules.layout(), self.fitting.measure);
-        if laid.columns.is_empty() {
+        if laid.columns.is_empty() && !self.empty_too {
             return;
         }
         let layout = TextLayout {
@@ -328,23 +330,30 @@ impl Walk<'_, '_> {
 /// Every text body `slide` shows, laid out, in drawing order (a body without text is left
 /// out: it has no lines).
 pub fn fit_slide(fitting: &Fitting<'_>, slide: &ResolvedSlide) -> Vec<TextFit> {
-    walk(fitting, slide).out
+    walk(fitting, slide, false).out
+}
+
+/// Every text body `slide` shows, laid out, in drawing order, a body without text included
+/// (its layout has no columns: only its frame).
+pub fn fit_slide_bodies(fitting: &Fitting<'_>, slide: &ResolvedSlide) -> Vec<TextFit> {
+    walk(fitting, slide, true).out
 }
 
 /// Every table `slide` shows, its rows as drawn, in drawing order.
 pub fn fit_tables(fitting: &Fitting<'_>, slide: &ResolvedSlide) -> Vec<TableFit> {
-    walk(fitting, slide).tables
+    walk(fitting, slide, false).tables
 }
 
 /// Every text body and every table `slide` shows, from one walk.
 pub fn fit_bodies_and_tables(fitting: &Fitting<'_>, slide: &ResolvedSlide) -> (Vec<TextFit>, Vec<TableFit>) {
-    let walked = walk(fitting, slide);
+    let walked = walk(fitting, slide, false);
     (walked.out, walked.tables)
 }
 
-fn walk<'a, 'f>(fitting: &'f Fitting<'a>, slide: &ResolvedSlide) -> Walk<'a, 'f> {
+fn walk<'a, 'f>(fitting: &'f Fitting<'a>, slide: &ResolvedSlide, empty_too: bool) -> Walk<'a, 'f> {
     let mut walk = Walk {
         fitting,
+        empty_too,
         rules: POWERPOINT,
         out: Vec::new(),
         tables: Vec::new(),

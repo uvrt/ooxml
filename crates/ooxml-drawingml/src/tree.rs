@@ -183,6 +183,8 @@ pub struct TableRegions {
 pub struct Table {
     /// The frame's name, id, description, hidden.
     pub info: NodeInfo,
+    /// The frame's `p:ph` (a table placeholder's), as stated.
+    pub placeholder: Option<Placeholder>,
     /// The frame's `xfrm`.
     pub xfrm: Option<Xfrm>,
     /// Column widths, EMU.
@@ -220,6 +222,8 @@ pub struct Frame {
     pub what: String,
     /// Name, id, description, hidden.
     pub info: NodeInfo,
+    /// The frame's `p:ph` (a chart's or an object's placeholder), as stated.
+    pub placeholder: Option<Placeholder>,
     /// The frame's `xfrm`.
     pub xfrm: Option<Xfrm>,
     /// The relationship of what can be drawn for it: a chart's part, a diagram's data, an
@@ -241,5 +245,5 @@ pub enum Node {
     /// A group.
     Group(Box<Group>),
     /// A frame positioned only.
-    Frame(Frame),
+    Frame(Box<Frame>),
 }

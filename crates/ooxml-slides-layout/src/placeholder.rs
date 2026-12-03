@@ -9,8 +9,9 @@
 //!   subtitle, content and the content kinds: chart, clip art, diagram, media, picture,
 //!   table), and otherwise the same type.
 //!
-//! A shape's placeholder type is `obj` where `p:ph` states none. A graphic frame does not
-//! carry `p:ph` in the shared reader, so it matches nothing (as in 0.3.10 and pptx-agent 0.1).
+//! A shape's placeholder type is `obj` where `p:ph` states none. A graphic frame's `p:ph` is
+//! read (the checks treat the frame as a placeholder, as pptx-agent 0.1 does), but it
+//! inherits nothing through a chain here: it matches nothing (as in 0.3.10 and 0.1).
 //!
 //! Must not: resolve a property along the chain (the resolver's), or be duplicated: render
 //! and edit both ask here.

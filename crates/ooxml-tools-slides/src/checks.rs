@@ -98,22 +98,30 @@ fn measure(deck: &Deck, entry: &SlideEntry, clock: Clock) -> Option<Measured> {
     Some(Measured { report, empty, ids })
 }
 
-/// The fit of the shape `address` names on a slide (`256.5`), as PowerPoint draws it;
-/// `None` for anything else, or a shape holding no text.
+/// The fit of the shape `address` names on a slide (`256.5`), as PowerPoint draws it,
+/// whether it holds text or not (0.1's `_fit_of`); `None` for anything else.
 #[must_use]
 pub fn shape_fit(deck: &Deck, address: &str, clock: Clock) -> Option<FitFacts> {
     let entry = deck.slide(slide_id_of(address)?)?;
     if address.contains('/') || !address.contains('.') {
         return None;
     }
-    let measured = measure(deck, entry, clock)?;
     let wanted = address.strip_prefix("s:").unwrap_or(address);
-    measured
-        .report
-        .fits
+    let sheet = Sheet::of(deck, &entry.part).ok()?;
+    let path = sheet
+        .shapes()
         .into_iter()
-        .find(|(path, _)| measured.ids.get(path).is_some_and(|id| id == wanted))
-        .map(|(_, fit)| fit)
+        .find(|s| {
+            s.local
+                .as_ref()
+                .is_some_and(|local| format!("{}.{local}", entry.id) == wanted)
+        })?
+        .path;
+    let slide = resolve_slide(deck, entry).ok()??;
+    let context = SheetContext::new(deck, &entry.part).ok()??;
+    let measure = deck_measure(deck);
+    let fitting = Fitting::new(deck, entry, clock, &measure);
+    ooxml_slides_layout::checks::shape_fit(&fitting, &slide, &context, &path)
 }
 
 /// The checks after a call that touched `touched` (the addresses it changed or made: a

@@ -11,11 +11,11 @@
 //! Must not: measure (the caller's measure, through the fitting), name a shape by its id,
 //! or say what a reply carries (the tool layer's).
 
-use crate::fit::{fit_bodies_and_tables, Fitting, TableFit, TextFit};
+use crate::fit::{fit_bodies_and_tables, fit_slide_bodies, Fitting, TableFit, TextFit};
 use crate::items::{items_of, tallest_line, Item, ItemKind, Rect};
 use crate::resolve::geometry::length_inside;
-use crate::resolve::{Layer, ResolvedSlide, SheetContext};
-use ooxml_drawingml::layout::LineContent;
+use crate::resolve::{Kind, Layer, ResolvedSlide, SheetContext};
+use ooxml_drawingml::layout::{dims, LineContent};
 use ooxml_drawingml::tree::Node;
 use ooxml_drawingml::units::{emu_to_px, px_to_emu};
 use ooxml_text::DrawingMeasure;
@@ -193,7 +193,9 @@ pub fn fit_facts(fit: &TextFit, measure: &dyn DrawingMeasure) -> FitFacts {
     let mut lines = vec![0; body.paragraphs.len()];
     let columns = usize::try_from(body.properties.columns.max(1)).unwrap_or(1);
     let wraps = body.properties.wrap != "none";
-    let (mut text, mut available, mut insets) = (0.0, 0.0, 0.0);
+    // a body without text has no columns: its text area is its frame's
+    let (width, height) = fit.layout.frame;
+    let (mut text, mut available, mut insets) = (0.0, dims(&body.properties, width, height).height, 0.0);
     let mut margin: Option<f64> = None;
     for column in &fit.layout.columns {
         let d = &column.dims;
@@ -242,11 +244,52 @@ pub fn fit_facts(fit: &TextFit, measure: &dyn DrawingMeasure) -> FitFacts {
         slack,
         lines,
         margin_to_wrap: margin.filter(|_| wraps).map(emu),
-        autofit: match body.properties.auto_fit.as_str() {
-            "normAutofit" => Autofit::Normal,
-            "spAutoFit" => Autofit::Shape,
-            _ => Autofit::None,
-        },
+        autofit: autofit_of(&body.properties.auto_fit),
+    }
+}
+
+/// The fit of the shape at `path` of the slide `sheet` is the context of (resolved as
+/// `slide`, fitted with `fitting`), whether it holds text or not (0.1's `Shape.text_fit`):
+/// a body without text needs nothing of its text area; a shape drawn with no body (an
+/// empty placeholder, which shows no prompt) needs nothing of its height and has no lines.
+/// `None` for anything but a shape.
+#[must_use]
+pub fn shape_fit(
+    fitting: &Fitting<'_>,
+    slide: &ResolvedSlide,
+    sheet: &SheetContext<'_>,
+    path: &[usize],
+) -> Option<FitFacts> {
+    if let Some(fit) = fit_slide_bodies(fitting, slide)
+        .iter()
+        .find(|t| t.layer == Layer::Slide && t.path == path)
+    {
+        return Some(fit_facts(fit, fitting.measure));
+    }
+    let element = sheet.shape(path)?;
+    let Kind::Shape(look) = &element.kind else {
+        return None;
+    };
+    let autofit = look.text.as_ref().map_or(Autofit::None, |body| {
+        autofit_of(&fitting.drawable(body, Layer::Slide).properties.auto_fit)
+    });
+    Some(FitFacts {
+        needed: 0,
+        available: element.transform.extent_height.round_ties_even() as i64,
+        overflow: 0,
+        slack: TOLERANCE as i64,
+        lines: Vec::new(),
+        margin_to_wrap: None,
+        autofit,
+    })
+}
+
+/// The autofit a body's `auto_fit` names.
+fn autofit_of(auto_fit: &str) -> Autofit {
+    match auto_fit {
+        "normAutofit" => Autofit::Normal,
+        "spAutofit" => Autofit::Shape,
+        _ => Autofit::None,
     }
 }
 
