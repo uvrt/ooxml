@@ -1,12 +1,13 @@
 //! Owns: the dispatch of a tool call ([`Session::call`], [`Session::edit`], a batch's op):
 //! the arguments taken as meant, the tool and its document found, the handler run on the
 //! versions the call's context names (else on the documents' heads), and what the call made
-//! -- its versions ([`CallMade`]), the ids it retired, who made its step -- noted; `undo` and
-//! `read_batch` handed to the session's own.
+//! -- its versions ([`CallMade`]), the ids it retired, who made its step -- noted; `undo`
+//! handed to the session's own.
 //!
-//! Must not: hold a lock while a handler runs, or implement a tool.
+//! Must not: hold a lock while a handler runs, implement a tool, or run `read_batch` (the
+//! host's: its one implementation, `ooxml-host`'s `read_batch`).
 
-use crate::batch::{MAX_READ_BATCH_CHARS, READ_BATCH};
+use crate::batch::READ_BATCH;
 use crate::context::CallCancel;
 use crate::format::{Deferred, Finished, FormatRun, LockSpent};
 use crate::session::Opened;
@@ -122,9 +123,13 @@ impl Session {
     /// the tool too, as an `internal` failure (counted in [`crate::SessionStats::panics`]).
     pub fn call(&self, name: &str, arguments: Value, context: &CallContext) -> ToolResult<Value> {
         if name == READ_BATCH {
-            let retry = arguments.clone();
-            return catch_unwind(AssertUnwindSafe(|| self.call_batch(arguments, context)))
-                .unwrap_or_else(|panic| self.panicked(name, retry, &*panic, false));
+            self.counts.calls.fetch_add(1, Ordering::Relaxed);
+            let error = ToolError::internal(
+                "read_batch runs in the host (ooxml-host), not in a session",
+                "session:dispatch",
+            );
+            self.counts.failed(name, &error);
+            return ToolResult::failed(error);
         }
         if name == UNDO {
             self.counts.calls.fetch_add(1, Ordering::Relaxed);
@@ -137,31 +142,7 @@ impl Session {
             return result;
         }
         let mut pinned = pinned_by(context);
-        self.call_one(name, arguments, context, "", Some(&mut pinned))
-    }
-
-    /// `read_batch`: its arguments taken as meant and validated, then its ops run.
-    fn call_batch(&self, arguments: Value, context: &CallContext) -> ToolResult<Value> {
-        self.counts.calls.fetch_add(1, Ordering::Relaxed);
-        let spec = self.registry.batch_spec();
-        let outcome = spec.accept(arguments).and_then(|Accepted { arguments, notes }| {
-            self.read_batch(&Value::Object(arguments), context)
-                .map(|done| (done, notes))
-        });
-        let mut result = match outcome {
-            Ok((done, notes)) => {
-                let mut result = ToolResult::done(done);
-                result.warnings = notes;
-                result
-            }
-            Err(error) => {
-                self.counts.failed(READ_BATCH, &error);
-                ToolResult::failed(error)
-            }
-        };
-        result.app.tool = READ_BATCH.to_owned();
-        result.app.budget = Some(MAX_READ_BATCH_CHARS);
-        result
+        self.run_one(name, arguments, context, Some(&mut pinned)).0
     }
 
     /// Run the editing tool `name` as [`Session::call`] does, and the versions its edits
@@ -169,7 +150,7 @@ impl Session {
     /// document's steps takes it while other calls commit to the document concurrently.
     pub fn edit(&self, name: &str, arguments: Value, context: &CallContext) -> (ToolResult<Value>, Option<CallMade>) {
         let mut pinned = pinned_by(context);
-        self.run_one(name, arguments, context, "", Some(&mut pinned))
+        self.run_one(name, arguments, context, Some(&mut pinned))
     }
 
     /// [`Session::edit`] of a call whose arguments its host took as meant already
@@ -182,16 +163,8 @@ impl Session {
         context: &CallContext,
     ) -> (ToolResult<Value>, Option<CallMade>) {
         let mut pinned = pinned_by(context);
-        self.run(
-            name,
-            Value::Object(arguments),
-            context,
-            "",
-            Some(&mut pinned),
-            true,
-            None,
-        )
-        .into_call()
+        self.run(name, Value::Object(arguments), context, Some(&mut pinned), true, None)
+            .into_call()
     }
 
     /// [`Session::edit_accepted`] of one op of a host's batch of one document, its edits run in
@@ -209,50 +182,31 @@ impl Session {
             name,
             Value::Object(arguments),
             context,
-            "",
             Some(&mut pinned),
             true,
             Some(txn),
         )
     }
 
-    /// One call; `within` names the batch it runs in (`""`: none), whose refusals name it and
-    /// whose op's argument errors are fielded under `arguments`; `pinned`, the versions the
-    /// batch reads (each document at the version its first op read, as today's batch holds
-    /// its documents for all its ops).
-    pub(crate) fn call_one(
-        &self,
-        name: &str,
-        arguments: Value,
-        context: &CallContext,
-        within: &str,
-        pinned: Option<&mut Pinned>,
-    ) -> ToolResult<Value> {
-        self.run_one(name, arguments, context, within, pinned).0
-    }
-
-    /// [`Session::call_one`], and the versions the call's edits made.
+    /// One call and the versions its edits made; `pinned`, the versions it reads (its
+    /// context's, each document else at its head).
     fn run_one(
         &self,
         name: &str,
         arguments: Value,
         context: &CallContext,
-        within: &str,
         pinned: Option<&mut Pinned>,
     ) -> (ToolResult<Value>, Option<CallMade>) {
-        self.run(name, arguments, context, within, pinned, false, None)
-            .into_call()
+        self.run(name, arguments, context, pinned, false, None).into_call()
     }
 
     /// [`Session::run_one`]; `accepted`: the arguments were taken as meant by the host;
     /// `txn`: the batch's transaction its edits run in.
-    #[allow(clippy::too_many_arguments)]
     fn run(
         &self,
         name: &str,
         arguments: Value,
         context: &CallContext,
-        within: &str,
         pinned: Option<&mut Pinned>,
         accepted: bool,
         txn: Option<&dyn OpTxn>,
@@ -263,13 +217,7 @@ impl Session {
         let mut state = CallState::new(pinned, date, accepted, txn);
         // a panic in the handler is the call's internal failure (crate::panics), never the host's
         let retry = arguments.clone();
-        let run = AssertUnwindSafe(|| {
-            if within.is_empty() {
-                self.dispatch(name, arguments, context, &cancel, &mut state)
-            } else {
-                self.dispatch_within(name, arguments, context, &cancel, &mut state, within)
-            }
-        });
+        let run = AssertUnwindSafe(|| self.dispatch(name, arguments, context, &cancel, &mut state));
         let mut result = catch_unwind(run).unwrap_or_else(|panic| {
             let changed = state.made.get_mut().unwrap_or_else(PoisonError::into_inner).is_some();
             self.panicked(name, retry, &*panic, changed)
@@ -412,48 +360,6 @@ impl Session {
             .extend(spec.ignored_for(Some(doc.kind.as_str()), &mut arguments));
         state.opened = Some(doc);
         Ok((Arc::clone(tool), arguments))
-    }
-
-    /// One op of a batch `within`: a tool that may run there, its argument errors fielded
-    /// under `arguments` as today's batches field them.
-    fn dispatch_within(
-        &self,
-        name: &str,
-        arguments: Value,
-        context: &CallContext,
-        cancel: &CallCancel<'_>,
-        state: &mut CallState<'_>,
-        within: &str,
-    ) -> ToolResult<Value> {
-        let runs = self.registry.named(name).map(|t| t.spec().flags);
-        if name == READ_BATCH || name == UNDO || runs.is_some_and(|f| !(f.batchable || f.read_batchable)) {
-            let way_out = match WayOut::names([name]) {
-                Some(way_out) => way_out,
-                None => return ToolResult::failed(ToolError::internal("no name", "session:batch")),
-            };
-            return ToolResult::failed(
-                ToolError::refusal(
-                    Refusal::InvalidArguments,
-                    format!("{name} cannot run inside a {within}; call it on its own"),
-                    way_out,
-                )
-                .at("tool"),
-            );
-        }
-        if runs.is_none() {
-            return match self.spec_named(name) {
-                Ok(_) => ToolResult::done(ooxml_tools::Done::new("")),
-                Err(e) => ToolResult::failed(e.at("tool")),
-            };
-        }
-        let mut result = self.dispatch(name, arguments, context, cancel, state);
-        if let ooxml_tools::Outcome::Failed(error) = &mut result.outcome {
-            let field = error.field().map(|f| format!("arguments.{f}"));
-            if let Some(field) = field.filter(|_| error.code().as_str() == "invalid_arguments") {
-                *error = error.clone().at(field);
-            }
-        }
-        result
     }
 
     /// The definition of `name` (the first registered: tools of one name share it).

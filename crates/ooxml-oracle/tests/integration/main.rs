@@ -11,6 +11,7 @@ mod host_batch_bench;
 mod host_batch_tracking;
 mod host_goldens;
 mod host_min_text_size;
+mod host_read_batch;
 mod metafile_cases;
 mod number_text;
 mod pull_parts;
