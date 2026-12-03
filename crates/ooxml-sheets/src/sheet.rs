@@ -1,21 +1,21 @@
 //! Owns: [`Worksheet`] -- one sheet's cells read by position, as ooxml-edit's
 //! `Worksheet.value` reads them -- and [`Value`], what a cell holds.
 //!
-//! The sheet is read row by row through the pull reader when it is opened, each row kept as
-//! its own element (never the sheet's tree). Rows and cells may leave out `r` (each is then
-//! the one after the one before). Rows are indexed once, when a cell is first asked for; a
-//! row number that repeats keeps its first row. A cell is found by walking its row up to it,
-//! so a malformed reference after it is never read.
+//! The sheet is read through the workbook's store of it (`store`: the part checked and its rows
+//! indexed when it is opened, its cells decoded when read; never the sheet's tree), with
+//! ooxml-edit's rules: transitional rows and cells only; rows and cells may leave out `r`
+//! (each is then the one after the one before); rows are numbered once, when a cell is first
+//! asked for, and a row number that repeats keeps its first row; a cell is found by walking
+//! its row up to it, so a malformed reference after it is never read.
 //!
 //! Must not: write cells, or evaluate a formula (a formula's cell holds its cached value).
 
-use crate::items::{child, children, item_text, leading_text};
-use crate::read::sheet::{read_sheet, Flow, RowForm, SheetItem};
+use crate::items::{child, item_text, leading_text};
+use crate::store::{CellRef, Kind, SheetStore};
 use crate::{Cell, SheetsError, Workbook};
 use ooxml_xml::view::{py_float, py_int, py_space};
 use ooxml_xml::Element;
-use std::collections::HashMap;
-use std::sync::{Arc, OnceLock};
+use std::sync::Arc;
 
 /// What a cell holds.
 #[derive(Debug, Clone, PartialEq)]
@@ -36,33 +36,19 @@ pub enum Value {
 #[derive(Debug)]
 pub struct Worksheet<'w> {
     workbook: &'w Workbook,
-    part: String,
     name: String,
-    /// The `row` elements of `sheetData`, in the order of the file.
-    data: Vec<Arc<Element>>,
-    rows: OnceLock<Result<HashMap<i64, Arc<Element>>, SheetsError>>,
+    store: Arc<SheetStore>,
 }
 
 impl<'w> Worksheet<'w> {
-    pub(crate) fn new(workbook: &'w Workbook, part: String, name: &str, bytes: &[u8]) -> Result<Self, SheetsError> {
-        let mut data = Vec::new();
-        let has_data = read_sheet(&part, bytes, workbook.xml_limits(), RowForm::Tree, &mut |item| {
-            if let SheetItem::Row(row) = item {
-                if crate::items::is(&row, "row") {
-                    data.push(Arc::new(row));
-                }
-            }
-            Ok(Flow::Next)
-        })?;
-        if !has_data {
+    pub(crate) fn new(workbook: &'w Workbook, store: Arc<SheetStore>, name: &str) -> Result<Self, SheetsError> {
+        if !store.has_data() {
             return Err(SheetsError::NoSheetData(name.to_owned()));
         }
         Ok(Worksheet {
             workbook,
-            part,
             name: name.to_owned(),
-            data,
-            rows: OnceLock::new(),
+            store,
         })
     }
 
@@ -73,59 +59,40 @@ impl<'w> Worksheet<'w> {
 
     /// The sheet's part, `xl/worksheets/sheet1.xml`.
     pub fn part(&self) -> &str {
-        &self.part
+        self.store.part()
     }
 
     /// What `cell` holds; `None` for a cell that is not there or holds no value.
     ///
     /// # Errors
-    /// A row or cell reference that cannot be read on the way to it, or a shared-string
-    /// cell whose index is not one or not in the table.
+    /// A row or cell reference that cannot be read on the way to it, or a
+    /// shared-string cell whose index is not one or not in the table.
     pub fn value(&self, cell: Cell) -> Result<Option<Value>, SheetsError> {
-        match self.find(cell)? {
-            None => Ok(None),
-            Some(node) => self.read(node),
+        let read = self.store.edit_cell(cell, |node| self.read(node))?;
+        Ok(read.flatten())
+    }
+
+    /// What the cell `node` holds, as ooxml-edit's `Worksheet._read` reads it.
+    fn read(&self, node: CellRef<'_>) -> Result<Option<Value>, SheetsError> {
+        let kind = node.kind();
+        let text = node.edit_value();
+        if kind == Kind::Inline {
+            return Ok(text.map(|t| Value::Text(t.to_owned())));
         }
-    }
-
-    fn rows(&self) -> Result<&HashMap<i64, Arc<Element>>, SheetsError> {
-        let rows = self.rows.get_or_init(|| {
-            let mut by_number = HashMap::new();
-            let mut number = 0i64;
-            for row in &self.data {
-                number = match row.attribute(None, "r").filter(|r| !r.is_empty()) {
-                    None => number + 1,
-                    Some(given) => py_int(given).ok_or_else(|| SheetsError::RowNumber {
-                        part: self.part.clone(),
-                        text: given.to_owned(),
-                    })?,
-                };
-                by_number.entry(number).or_insert_with(|| Arc::clone(row));
-            }
-            Ok(by_number)
-        });
-        rows.as_ref().map_err(Clone::clone)
-    }
-
-    fn find(&self, cell: Cell) -> Result<Option<&Element>, SheetsError> {
-        let Some(row) = self.rows()?.get(&i64::from(cell.row)) else {
+        let Some(text) = text else {
             return Ok(None);
         };
-        let mut column = 0u32;
-        for node in children(row, "c") {
-            column = match node.attribute(None, "r").filter(|r| !r.is_empty()) {
-                None => column.saturating_add(1),
-                Some(given) => Cell::parse(given)?.column,
-            };
-            if column == cell.column {
-                return Ok(Some(node));
-            }
-        }
-        Ok(None)
-    }
-
-    fn read(&self, node: &Element) -> Result<Option<Value>, SheetsError> {
-        read_cell(node, &self.part, &|index| self.workbook.shared_string(index))
+        let kind = match kind {
+            Kind::Shared => "s",
+            Kind::Str => "str",
+            Kind::Error => "e",
+            Kind::Bool => "b",
+            _ => "n",
+        };
+        typed(kind, text.to_owned(), self.store.part(), &|index| {
+            self.workbook.shared_string(index)
+        })
+        .map(Some)
     }
 }
 
@@ -146,7 +113,20 @@ pub(crate) fn read_cell(
     let Some(text) = child(node, "v").and_then(leading_text) else {
         return Ok(None);
     };
-    Ok(Some(match kind {
+    typed(kind, text, part, string).map(Some)
+}
+
+/// What a cell of the kind `kind` (its `t`) whose value is written `text` holds.
+///
+/// # Errors
+/// A shared-string cell whose value is not an index, or `string`'s error for one.
+fn typed(
+    kind: &str,
+    text: String,
+    part: &str,
+    string: &dyn Fn(i64) -> Result<String, SheetsError>,
+) -> Result<Value, SheetsError> {
+    Ok(match kind {
         "s" => {
             let index = py_int(&text).ok_or_else(|| SheetsError::SharedStringIndex {
                 part: part.to_owned(),
@@ -157,7 +137,7 @@ pub(crate) fn read_cell(
         "str" | "e" => Value::Text(text),
         "b" => Value::Bool(matches!(text.trim_matches(py_space), "1" | "true")),
         _ => number(text),
-    }))
+    })
 }
 
 /// A numeric cell's value as Python's `float` reads it, whole when written without a point

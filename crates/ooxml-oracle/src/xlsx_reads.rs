@@ -7,7 +7,7 @@
 //! the repository's workbooks with 0.1's frozen dump.
 
 use ooxml_opc::Limits;
-use ooxml_sheets::book::NotARange;
+use ooxml_sheets::book::{HeldCells, NotARange};
 use ooxml_sheets::cells::{read_cells, CellData, ReadSettings, TypedCell};
 use ooxml_sheets::{Area, SheetsError, Workbook};
 use serde_json::{json, Value};
@@ -109,18 +109,31 @@ pub fn read(file: &str, bytes: Vec<u8>) -> Result<Value, SheetsError> {
     }))
 }
 
-/// The best of `runs` timings of opening `bytes` and of reading every cell of every sheet,
-/// in milliseconds.
+/// The best of `runs` timings, in milliseconds, of opening `bytes`, of reading each sheet's
+/// first 100 rows (`window`: its store built and checked whole, its first block decoded), and
+/// of reading every cell of every sheet; and what the stores hold after the whole read.
 ///
 /// # Errors
 /// A part's XML error.
-pub fn bench(bytes: &[u8], runs: usize) -> Result<(f64, f64), SheetsError> {
-    let (mut open, mut cells) = (f64::MAX, f64::MAX);
+pub fn bench(bytes: &[u8], runs: usize) -> Result<Bench, SheetsError> {
+    let mut best = Bench {
+        open: f64::MAX,
+        window: f64::MAX,
+        cells: f64::MAX,
+        held: HeldCells::default(),
+    };
     let settings = ReadSettings::default();
+    let ms = |start: std::time::Instant| start.elapsed().as_secs_f64() * 1e3;
     for _ in 0..runs {
         let start = std::time::Instant::now();
         let workbook = Workbook::open_checked(Arc::from(bytes), &Limits::default())?;
-        open = open.min(start.elapsed().as_secs_f64() * 1e3);
+        best.open = best.open.min(ms(start));
+        let start = std::time::Instant::now();
+        for sheet in workbook.sheets().iter().filter(|s| s.holds_cells()) {
+            read_cells(&workbook, sheet, &settings, &mut |c| c.cell.row <= 100)?;
+        }
+        best.window = best.window.min(ms(start));
+        let workbook = Workbook::open_checked(Arc::from(bytes), &Limits::default())?;
         let start = std::time::Instant::now();
         let mut count = 0usize;
         for sheet in workbook.sheets().iter().filter(|s| s.holds_cells()) {
@@ -129,10 +142,23 @@ pub fn bench(bytes: &[u8], runs: usize) -> Result<(f64, f64), SheetsError> {
                 true
             })?;
         }
-        cells = cells.min(start.elapsed().as_secs_f64() * 1e3);
+        best.cells = best.cells.min(ms(start));
+        best.held = workbook.held_cells();
         std::hint::black_box(count);
     }
-    Ok((open, cells))
+    Ok(best)
+}
+
+/// [`bench`]'s timings and what the stores hold.
+pub struct Bench {
+    /// Opening the workbook.
+    pub open: f64,
+    /// Reading each sheet's first 100 rows, on a fresh open.
+    pub window: f64,
+    /// Reading every cell, on a fresh open.
+    pub cells: f64,
+    /// What the stores hold after reading every cell.
+    pub held: HeldCells,
 }
 
 /// `xlsx-reads FILE...`: one JSON line per file, named by its file name; `xlsx-reads --bench
@@ -144,8 +170,21 @@ pub fn run(args: &[String]) -> Result<(), String> {
     if args.first().map(String::as_str) == Some("--bench") {
         for path in args.iter().skip(1) {
             let bytes = std::fs::read(path).map_err(|e| format!("{path}: {e}"))?;
-            let (open, cells) = bench(&bytes, 5).map_err(|e| format!("{path}: {e}"))?;
-            println!("{path}: open {open:.1} ms, every cell read {cells:.1} ms");
+            let b = bench(&bytes, 6).map_err(|e| format!("{path}: {e}"))?;
+            let held = b.held;
+            let per_cell = |n: usize| n as f64 / held.cells.max(1) as f64;
+            println!(
+                "{path}: open {:.1} ms, first 100 rows of each sheet {:.1} ms, every cell read {:.1} ms; {} cells: text {} B, index {} B, decoded {} B ({:.1} B a cell; the text {:.1} B a cell)",
+                b.open,
+                b.window,
+                b.cells,
+                held.cells,
+                held.text,
+                held.index,
+                held.decoded,
+                per_cell(held.decoded),
+                per_cell(held.text)
+            );
         }
         return Ok(());
     }

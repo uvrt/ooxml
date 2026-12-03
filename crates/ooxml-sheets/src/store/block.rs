@@ -1,0 +1,746 @@
+//! Owns: a block of a sheet's rows decoded into untyped cells ([`RowBlock`], [`RawCell`]),
+//! read on from the index's mark ([`decode`]): each `c` of each row (SpreadsheetML's,
+//! transitional or strict) with its place, kind, style, the text its value is read from and
+//! its formula; and where ooxml-edit reads a cell otherwise than 0.1 (the first transitional
+//! `v` or `is` rather than the last of either namespace, its own reading of an inline
+//! string), what ooxml-edit reads, beside it.
+//!
+//! Must not: type a value (that is `cells`' and the chart reader's).
+
+use super::RowView;
+use crate::address::names::{cell_parts, column_number, number};
+use crate::address::{MAX_COLUMN, MAX_ROW};
+use crate::items::is_tag;
+use crate::read::sheet::{Place, Walk};
+use crate::read::stream::lead;
+use crate::store::RowEntry;
+use crate::SML_NS;
+use ooxml_xml::view::py_int;
+use ooxml_xml::{resume, Limits, Mark, PartText, Scan, Tag, Token, XmlError};
+
+/// A cell's kind, from its `t` (no `t`, an empty one or one 0.1 does not name: a number).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Kind {
+    /// `n`, or no kind named.
+    Number,
+    /// `s`: a shared string's index.
+    Shared,
+    /// `str`: a formula's text.
+    Str,
+    /// `inlineStr`.
+    Inline,
+    /// `b`.
+    Bool,
+    /// `e`.
+    Error,
+    /// `d`: an ISO 8601 date.
+    Date,
+}
+
+impl Kind {
+    fn of(t: Option<&str>) -> Kind {
+        match t {
+            Some("s") => Kind::Shared,
+            Some("str") => Kind::Str,
+            Some("inlineStr") => Kind::Inline,
+            Some("b") => Kind::Bool,
+            Some("e") => Kind::Error,
+            Some("d") => Kind::Date,
+            _ => Kind::Number,
+        }
+    }
+}
+
+/// A formula's kind, from its `t`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum FormulaKind {
+    /// A normal formula (no `t`, or one other than these).
+    Normal,
+    /// `shared`.
+    Shared,
+    /// `array`.
+    Array,
+}
+
+/// A text kept in a block's formula texts: its start and length; `NONE` for none.
+#[derive(Debug, Clone, Copy)]
+struct Slot {
+    at: u32,
+    len: u32,
+}
+
+impl Slot {
+    const NONE: Slot = Slot { at: u32::MAX, len: 0 };
+
+    fn keep(texts: &mut String, text: Option<&str>) -> Slot {
+        match text {
+            None => Slot::NONE,
+            Some(text) => {
+                let at = u32::try_from(texts.len()).unwrap_or(u32::MAX - 1);
+                texts.push_str(text);
+                Slot {
+                    at,
+                    len: u32::try_from(text.len()).unwrap_or(0),
+                }
+            }
+        }
+    }
+
+    fn get(self, texts: &str) -> Option<&str> {
+        if self.at == u32::MAX {
+            return None;
+        }
+        let at = self.at as usize;
+        texts.get(at..at + self.len as usize)
+    }
+}
+
+/// A cell's last `f` (0.1 reads the last): its kind, `si`, `ref` and text (when not empty).
+#[derive(Debug, Clone, Copy)]
+struct RawFormula {
+    kind: FormulaKind,
+    group: Slot,
+    reference: Slot,
+    text: Slot,
+}
+
+/// A cell, untyped: about 20 bytes, its texts in its block.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct RawCell {
+    /// Its column as 0.1 places it (past the grid kept as read).
+    column: u32,
+    /// Where the text its value is read from starts in the block's texts; it ends where the
+    /// next cell's starts.
+    text: u32,
+    /// Its `s`, read as 0.1 reads it (when it fits; else [`Extra::style`]).
+    style: u32,
+    /// Its formula, in the block's formulas; `u32::MAX` for none.
+    formula: u32,
+    kind: Kind,
+    flags: u8,
+}
+
+/// The value's text is its last `v`'s.
+const FROM_V: u8 = 1;
+/// The value's text is its last `is`'s (an inline string).
+const FROM_IS: u8 = 2;
+/// No `r` (or an empty one).
+const NO_REF: u8 = 4;
+/// Off the grid, as 0.1 places it: 0.1 leaves it out.
+const OFF_GRID: u8 = 8;
+/// Not a transitional `c`: ooxml-edit does not see it.
+const EDIT_HIDDEN: u8 = 16;
+/// The block's extras hold more of it.
+const EXTRA: u8 = 32;
+
+/// What a cell holds beyond the compact form, rarely: kept beside the block's cells.
+#[derive(Debug, Clone, Default)]
+struct Extra {
+    /// Its row as 0.1 places it, when not its own row's number.
+    row: Option<u64>,
+    /// Its `r` as written, when not `A1` in its plainest form.
+    reference: Option<Box<str>>,
+    /// Its `s` read as 0.1 reads it, when it does not fit the compact form.
+    style: Option<i64>,
+    /// What ooxml-edit reads as its value text, when not what the compact form gives it.
+    edit: Option<Option<Box<str>>>,
+}
+
+/// A block of rows, decoded.
+#[derive(Debug, Default)]
+pub(crate) struct RowBlock {
+    cells: Vec<RawCell>,
+    /// Each row's first cell, and the cells' end.
+    cuts: Vec<u32>,
+    /// The cells' value texts.
+    text: String,
+    formulas: Vec<RawFormula>,
+    formula_text: String,
+    /// The cells holding more than the compact form, in order.
+    extras: Vec<(u32, Extra)>,
+}
+
+impl RowBlock {
+    /// The block's `k`th row: the row at `index`, its entry `entry`.
+    pub(crate) fn row<'s>(&'s self, k: usize, index: usize, entry: &'s RowEntry) -> RowView<'s> {
+        let first = self.cuts.get(k).copied().unwrap_or(0);
+        let end = self.cuts.get(k + 1).copied().unwrap_or(first);
+        RowView {
+            index,
+            entry,
+            block: self,
+            cells: (first, end),
+        }
+    }
+
+    /// The cell at `at`.
+    pub(crate) fn cell(&self, at: u32) -> CellRef<'_> {
+        CellRef { block: self, at }
+    }
+
+    fn raw(&self, at: u32) -> RawCell {
+        self.cells.get(at as usize).copied().unwrap_or(RawCell {
+            column: 0,
+            text: 0,
+            style: 0,
+            formula: u32::MAX,
+            kind: Kind::Number,
+            flags: OFF_GRID | EDIT_HIDDEN,
+        })
+    }
+
+    fn extra(&self, at: u32) -> Option<&Extra> {
+        let found = self.extras.binary_search_by_key(&at, |(i, _)| *i).ok()?;
+        self.extras.get(found).map(|(_, extra)| extra)
+    }
+
+    /// How many cells it holds.
+    pub(crate) fn cells(&self) -> usize {
+        self.cells.len()
+    }
+
+    /// The bytes it holds: its cells, texts, formulas and extras.
+    pub(crate) fn bytes(&self) -> usize {
+        self.cells.capacity() * std::mem::size_of::<RawCell>()
+            + self.cuts.capacity() * 4
+            + self.text.capacity()
+            + self.formulas.capacity() * std::mem::size_of::<RawFormula>()
+            + self.formula_text.capacity()
+            + self.extras.capacity() * std::mem::size_of::<(u32, Extra)>()
+    }
+}
+
+/// How ooxml-edit finds a cell's column: the one after the one before, the column its `r`
+/// names, or its `r` read as a cell (which may fail).
+pub(crate) enum EditRef<'b> {
+    Next,
+    Column(u32),
+    Text(&'b str),
+}
+
+/// A cell of a block.
+#[derive(Clone, Copy)]
+pub(crate) struct CellRef<'b> {
+    block: &'b RowBlock,
+    at: u32,
+}
+
+impl<'b> CellRef<'b> {
+    fn raw(&self) -> RawCell {
+        self.block.raw(self.at)
+    }
+
+    fn extra(&self) -> Option<&'b Extra> {
+        (self.raw().flags & EXTRA != 0)
+            .then(|| self.block.extra(self.at))
+            .flatten()
+    }
+
+    /// Its place in its block.
+    pub(crate) fn at(&self) -> u32 {
+        self.at
+    }
+
+    /// Its column as 0.1 places it.
+    pub(crate) fn column(&self) -> u32 {
+        self.raw().column
+    }
+
+    /// Its row as 0.1 places it, in the row `entry`.
+    pub(crate) fn row(&self, entry: &RowEntry) -> u32 {
+        match self.extra().and_then(|e| e.row) {
+            Some(row) => u32::try_from(row).unwrap_or(u32::MAX),
+            None => entry.number(),
+        }
+    }
+
+    /// Whether 0.1 places it off the grid (and leaves it out).
+    pub(crate) fn off_grid(&self) -> bool {
+        self.raw().flags & OFF_GRID != 0
+    }
+
+    /// Its kind.
+    pub(crate) fn kind(&self) -> Kind {
+        self.raw().kind
+    }
+
+    /// Its `s` as 0.1 reads it (`0` for none, or one that is not a number).
+    pub(crate) fn style(&self) -> i64 {
+        match self.extra().and_then(|e| e.style) {
+            Some(style) => style,
+            None => i64::from(self.raw().style),
+        }
+    }
+
+    fn value(&self) -> &'b str {
+        let start = self.raw().text as usize;
+        let end = match self.block.cells.get(self.at as usize + 1) {
+            Some(next) => next.text as usize,
+            None => self.block.text.len(),
+        };
+        self.block.text.get(start..end).unwrap_or_default()
+    }
+
+    /// Its last `v`'s text (empty when it has none), when its value is read from it.
+    pub(crate) fn v(&self) -> Option<&'b str> {
+        (self.raw().flags & FROM_V != 0).then(|| self.value())
+    }
+
+    /// Its last `is`'s text, escapes not decoded, for an inline string that has one.
+    pub(crate) fn is(&self) -> Option<&'b str> {
+        (self.raw().flags & FROM_IS != 0).then(|| self.value())
+    }
+
+    /// Its last `f`.
+    pub(crate) fn formula(&self) -> Option<FormulaRef<'b>> {
+        let raw = self.block.formulas.get(self.raw().formula as usize)?;
+        Some(FormulaRef {
+            texts: &self.block.formula_text,
+            raw: *raw,
+        })
+    }
+
+    /// Whether ooxml-edit does not see it (it is not a transitional `c`).
+    pub(crate) fn edit_hidden(&self) -> bool {
+        self.raw().flags & EDIT_HIDDEN != 0
+    }
+
+    /// How ooxml-edit finds its column.
+    pub(crate) fn edit_ref(&self) -> EditRef<'b> {
+        if let Some(text) = self.extra().and_then(|e| e.reference.as_deref()) {
+            return EditRef::Text(text);
+        }
+        if self.raw().flags & NO_REF != 0 {
+            EditRef::Next
+        } else {
+            EditRef::Column(self.raw().column)
+        }
+    }
+
+    /// The text ooxml-edit reads its value from: for an inline string its first
+    /// transitional `is`'s text as ooxml-edit reads it, otherwise its first transitional `v`'s
+    /// text when not empty.
+    pub(crate) fn edit_value(&self) -> Option<&'b str> {
+        if let Some(edit) = self.extra().and_then(|e| e.edit.as_ref()) {
+            return edit.as_deref();
+        }
+        if self.kind() == Kind::Inline {
+            self.is()
+        } else {
+            self.v().filter(|v| !v.is_empty())
+        }
+    }
+}
+
+/// A cell's last `f`.
+#[derive(Clone, Copy)]
+pub(crate) struct FormulaRef<'b> {
+    texts: &'b str,
+    raw: RawFormula,
+}
+
+impl<'b> FormulaRef<'b> {
+    /// Its kind, from its `t`.
+    pub(crate) fn kind(&self) -> FormulaKind {
+        self.raw.kind
+    }
+
+    /// Its `si`.
+    pub(crate) fn group(&self) -> Option<&'b str> {
+        self.raw.group.get(self.texts)
+    }
+
+    /// Its `ref`.
+    pub(crate) fn reference(&self) -> Option<&'b str> {
+        self.raw.reference.get(self.texts)
+    }
+
+    /// Its text, when not empty.
+    pub(crate) fn text(&self) -> Option<&'b str> {
+        self.raw.text.get(self.texts)
+    }
+}
+
+/// Decode `rows`, the rows of a block, reading on from `mark` in `text`.
+///
+/// # Errors
+/// The part's XML error.
+pub(super) fn decode(text: &PartText, limits: &Limits, mark: &Mark, rows: &[RowEntry]) -> Result<RowBlock, XmlError> {
+    resume(text, limits, mark, |reader| {
+        let mut walk = Walk::in_data(mark.depth());
+        let mut block = RowBlock::default();
+        let mut cell = CellRead::default();
+        let mut entries = rows.iter();
+        while block.cuts.len() < rows.len() {
+            let Some(token) = reader.next()? else { break };
+            let tag = match token {
+                Token::Start(tag) => tag,
+                Token::End => {
+                    walk.end();
+                    continue;
+                }
+                _ => continue,
+            };
+            match walk.start(is_tag(&tag, "sheetData"), is_tag(&tag, "row")) {
+                Place::Data | Place::On => {}
+                Place::Other | Place::Past => {
+                    reader.skip()?;
+                    walk.read_whole();
+                }
+                Place::Row => {
+                    let Some(entry) = entries.next() else { break };
+                    block.cuts.push(u32::try_from(block.cells.len()).unwrap_or(u32::MAX));
+                    read_row(reader, entry, &mut block, &mut cell)?;
+                    walk.read_whole();
+                }
+            }
+        }
+        block.cuts.push(u32::try_from(block.cells.len()).unwrap_or(u32::MAX));
+        block.cells.shrink_to_fit();
+        block.cuts.shrink_to_fit();
+        block.text.shrink_to_fit();
+        block.formulas.shrink_to_fit();
+        block.formula_text.shrink_to_fit();
+        block.extras.shrink_to_fit();
+        Ok(block)
+    })
+}
+
+/// The next token inside an element: its end comes before the scanner runs out.
+fn next<'s>(reader: &'s mut Scan<'_>) -> Result<Token<'s>, XmlError> {
+    reader.next()?.ok_or(XmlError::Syntax {
+        offset: 0,
+        message: "premature end of data",
+    })
+}
+
+/// The row whose start was handed out last, up to and with its end: each `c` decoded.
+fn read_row(reader: &mut Scan<'_>, entry: &RowEntry, block: &mut RowBlock, cell: &mut CellRead) -> Result<(), XmlError> {
+    let mut column = 0u32;
+    loop {
+        match next(reader)? {
+            Token::End => return Ok(()),
+            Token::Start(tag) if is_tag(&tag, "c") => {
+                cell.start(&tag);
+                cell.read(reader)?;
+                column = cell.commit(entry, column, block);
+            }
+            Token::Start(_) => reader.skip()?,
+            _ => {}
+        }
+    }
+}
+
+/// A `c` as it is read, its texts in buffers reused from cell to cell.
+#[derive(Default)]
+struct CellRead {
+    edit_hidden: bool,
+    reference: Option<String>,
+    style: Option<String>,
+    kind: Option<String>,
+    /// The last `v`'s text; `None` when it has none.
+    v: Option<String>,
+    v_count: usize,
+    /// The first transitional `v`'s text, as ooxml-edit reads it.
+    edit_v: Option<String>,
+    /// The last `is`'s text, as 0.1 reads it.
+    is: Option<String>,
+    is_count: usize,
+    /// The first transitional `is`'s text, as ooxml-edit reads it.
+    edit_is: Option<String>,
+    /// Whether a `v` or an `is` is strict.
+    strict_child: bool,
+    /// The last `f`.
+    f: Option<FormulaRead>,
+    scratch: String,
+}
+
+/// A cell's `f` as read: its `t`, `si`, `ref` and text.
+struct FormulaRead {
+    kind: Option<String>,
+    group: Option<String>,
+    reference: Option<String>,
+    text: String,
+}
+
+impl FormulaRead {
+    /// Keep it in `block`; its place in the block's formulas.
+    fn keep(&self, block: &mut RowBlock) -> u32 {
+        let kind = match self.kind.as_deref() {
+            Some("shared") => FormulaKind::Shared,
+            Some("array") => FormulaKind::Array,
+            _ => FormulaKind::Normal,
+        };
+        let texts = &mut block.formula_text;
+        let raw = RawFormula {
+            kind,
+            group: Slot::keep(texts, self.group.as_deref()),
+            reference: Slot::keep(texts, self.reference.as_deref()),
+            text: Slot::keep(texts, Some(self.text.as_str()).filter(|t| !t.is_empty())),
+        };
+        block.formulas.push(raw);
+        u32::try_from(block.formulas.len() - 1).unwrap_or(u32::MAX)
+    }
+}
+
+/// Put `text` in `slot`, reusing its buffer.
+fn put(slot: &mut Option<String>, text: Option<&str>) {
+    match text {
+        None => *slot = None,
+        Some(text) => {
+            let held = slot.get_or_insert_with(String::new);
+            held.clear();
+            held.push_str(text);
+        }
+    }
+}
+
+impl CellRead {
+    fn start(&mut self, tag: &Tag<'_>) {
+        self.edit_hidden = !tag.is(Some(SML_NS), "c");
+        put(&mut self.reference, tag.attribute(None, "r"));
+        put(&mut self.style, tag.attribute(None, "s"));
+        put(&mut self.kind, tag.attribute(None, "t"));
+        self.v = None;
+        self.edit_v = None;
+        self.is = None;
+        self.edit_is = None;
+        (self.v_count, self.is_count, self.strict_child) = (0, 0, false);
+        self.f = None;
+    }
+
+    /// The cell's children, up to and with its end.
+    fn read(&mut self, reader: &mut Scan<'_>) -> Result<(), XmlError> {
+        loop {
+            match next(reader)? {
+                Token::End => return Ok(()),
+                Token::Start(tag) if is_tag(&tag, "v") => {
+                    let transitional = tag.is(Some(SML_NS), "v");
+                    self.scratch.clear();
+                    lead(reader, &mut self.scratch)?;
+                    self.v_count += 1;
+                    self.strict_child |= !transitional;
+                    if transitional && self.edit_v.is_none() {
+                        self.edit_v = Some(self.scratch.clone());
+                    }
+                    put(&mut self.v, Some(&self.scratch));
+                }
+                Token::Start(tag) if is_tag(&tag, "f") => {
+                    let attribute = |name: &str| tag.attribute(None, name).map(str::to_owned);
+                    let mut f = FormulaRead {
+                        kind: attribute("t"),
+                        group: attribute("si"),
+                        reference: attribute("ref"),
+                        text: String::new(),
+                    };
+                    lead(reader, &mut f.text)?;
+                    self.f = Some(f);
+                }
+                Token::Start(tag) if is_tag(&tag, "is") => {
+                    let transitional = tag.is(Some(SML_NS), "is");
+                    self.scratch.clear();
+                    let mut edit = String::new();
+                    inline_item(reader, &mut self.scratch, &mut edit)?;
+                    self.is_count += 1;
+                    self.strict_child |= !transitional;
+                    if transitional && self.edit_is.is_none() {
+                        self.edit_is = Some(edit);
+                    }
+                    put(&mut self.is, Some(&self.scratch));
+                }
+                Token::Start(_) => reader.skip()?,
+                _ => {}
+            }
+        }
+    }
+
+    /// Keep the cell read in `block`, in the row `entry`, after the column `before` (0.1's);
+    /// its column (0.1's).
+    fn commit(&mut self, entry: &RowEntry, before: u32, block: &mut RowBlock) -> u32 {
+        let at = u32::try_from(block.cells.len()).unwrap_or(u32::MAX);
+        let mut extra = Extra::default();
+        let (column, mut flags) = self.place(entry, before, &mut extra);
+        if self.edit_hidden {
+            flags |= EDIT_HIDDEN;
+        }
+        let style = self.style.as_deref().and_then(py_int).unwrap_or(0);
+        let compact_style = u32::try_from(style).ok();
+        if compact_style.is_none() {
+            extra.style = Some(style);
+        }
+        let kind = Kind::of(self.kind.as_deref().filter(|t| !t.is_empty()));
+        let text = u32::try_from(block.text.len()).unwrap_or(u32::MAX);
+        let value = match (kind, &self.is, &self.v) {
+            (Kind::Inline, Some(item), _) => {
+                flags |= FROM_IS;
+                Some(item)
+            }
+            (_, _, Some(v)) => {
+                flags |= FROM_V;
+                Some(v)
+            }
+            _ => None,
+        };
+        if let Some(value) = value {
+            block.text.push_str(value);
+        }
+        if !self.edit_hidden {
+            extra.edit = self.edit_differs(kind);
+        }
+        let formula = self.f.take().map_or(u32::MAX, |f| f.keep(block));
+        if extra.row.is_some() || extra.reference.is_some() || extra.style.is_some() || extra.edit.is_some() {
+            flags |= EXTRA;
+            block.extras.push((at, extra));
+        }
+        block.cells.push(RawCell {
+            column,
+            text,
+            style: compact_style.unwrap_or(0),
+            formula,
+            kind,
+            flags,
+        });
+        column
+    }
+
+    /// Where 0.1 places the cell, in the row `entry` after the column `before`: its column,
+    /// and its flags so far (no `r`, off the grid); its row and its `r` kept in `extra` when
+    /// the compact form does not give them.
+    fn place(&self, entry: &RowEntry, before: u32, extra: &mut Extra) -> (u32, u8) {
+        let mut flags = 0u8;
+        let reference = self.reference.as_deref().filter(|r| !r.is_empty());
+        let (row, column) = match reference.and_then(cell_parts) {
+            Some((letters, digits)) => (number(digits), u64::from(column_number(letters))),
+            None => (u64::from(entry.number()), u64::from(before) + 1),
+        };
+        match reference {
+            None => flags |= NO_REF,
+            Some(text) if !plain(text) => extra.reference = Some(Box::from(text)),
+            Some(_) => {}
+        }
+        if !(1..=u64::from(MAX_ROW)).contains(&row) || !(1..=u64::from(MAX_COLUMN)).contains(&column) {
+            flags |= OFF_GRID;
+        }
+        if row != u64::from(entry.number()) {
+            extra.row = Some(row);
+        }
+        (u32::try_from(column).unwrap_or(u32::MAX), flags)
+    }
+
+    /// What ooxml-edit reads as the value text of a cell of `kind`, when the compact form
+    /// would give it something else.
+    fn edit_differs(&self, kind: Kind) -> Option<Option<Box<str>>> {
+        let (read, given) = if kind == Kind::Inline {
+            (self.edit_is.as_deref(), self.is.as_deref())
+        } else {
+            (
+                self.edit_v.as_deref().filter(|v| !v.is_empty()),
+                self.v.as_deref().filter(|v| !v.is_empty()),
+            )
+        };
+        (read != given).then(|| read.map(Box::from))
+    }
+}
+
+/// Whether `text` is a cell reference in its plainest form on the grid (`A1`: capitals, no
+/// `$`, no leading zero), which 0.1 and ooxml-edit read alike.
+fn plain(text: &str) -> bool {
+    let letters = text.bytes().take_while(u8::is_ascii_uppercase).count();
+    let Some(digits) = text.get(letters..) else {
+        return false;
+    };
+    if !(1..=3).contains(&letters)
+        || digits.is_empty()
+        || digits.len() > 7
+        || digits.starts_with('0')
+        || !digits.bytes().all(|b| b.is_ascii_digit())
+    {
+        return false;
+    }
+    let column = text.get(..letters).map_or(0, column_number);
+    column <= MAX_COLUMN && number(digits) <= u64::from(MAX_ROW)
+}
+
+/// Where the leading text of an element of an inline string goes.
+#[derive(Clone, Copy, Default)]
+struct Feeds {
+    /// 0.1's text: a `t` of the item, or of one of its runs.
+    item: bool,
+    /// ooxml-edit's plain text: the item's first transitional `t`.
+    first: bool,
+    /// ooxml-edit's runs: a transitional `t` in a transitional `r`, at any depth.
+    runs: bool,
+}
+
+/// An element open inside an inline string.
+struct Frame {
+    transitional_run: bool,
+    run: bool,
+    feeds: Feeds,
+    /// Whether its leading text is still being read.
+    leading: bool,
+}
+
+/// A cell's `is` (whose start was handed out last), read up to and with its end: its text as
+/// 0.1 reads it (`read::stream::item`) appended to `out`, and as ooxml-edit reads it
+/// (`items::item_text`: its first `t` when it has no run, else the `t` of its runs at any
+/// depth, transitional only) to `edit`.
+fn inline_item(reader: &mut Scan<'_>, out: &mut String, edit: &mut String) -> Result<(), XmlError> {
+    let mut stack: Vec<Frame> = Vec::new();
+    let (mut first, mut seen_first, mut has_run) = (String::new(), false, false);
+    let mut runs = String::new();
+    loop {
+        match next(reader)? {
+            Token::Start(tag) => {
+                let parent = stack.last_mut();
+                let (parent_run, parent_transitional_run) = match parent {
+                    Some(frame) => {
+                        frame.leading = false;
+                        (frame.run, frame.transitional_run)
+                    }
+                    None => (false, false),
+                };
+                let depth = stack.len() + 1;
+                let (t, transitional_t) = (is_tag(&tag, "t"), tag.is(Some(SML_NS), "t"));
+                let (run, transitional_run) = (is_tag(&tag, "r"), tag.is(Some(SML_NS), "r"));
+                let feeds = Feeds {
+                    item: t && (depth == 1 || (depth == 2 && parent_run)),
+                    first: depth == 1 && transitional_t && !seen_first,
+                    runs: transitional_t && parent_transitional_run,
+                };
+                seen_first |= feeds.first;
+                has_run |= depth == 1 && transitional_run;
+                stack.push(Frame {
+                    transitional_run,
+                    run,
+                    feeds,
+                    leading: true,
+                });
+            }
+            Token::Text(text) => {
+                if let Some(frame) = stack.last().filter(|f| f.leading) {
+                    if frame.feeds.item {
+                        out.push_str(text);
+                    }
+                    if frame.feeds.first {
+                        first.push_str(text);
+                    }
+                    if frame.feeds.runs {
+                        runs.push_str(text);
+                    }
+                }
+            }
+            Token::Comment(_) | Token::Pi { .. } | Token::Entity(_) => {
+                if let Some(frame) = stack.last_mut() {
+                    frame.leading = false;
+                }
+            }
+            Token::End => {
+                if stack.pop().is_none() {
+                    edit.push_str(if seen_first && !has_run { &first } else { &runs });
+                    return Ok(());
+                }
+            }
+        }
+    }
+}

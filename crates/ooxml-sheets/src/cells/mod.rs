@@ -11,8 +11,11 @@
 //! Must not: evaluate a formula (a formula cell holds the value Excel last saved), or hold
 //! more than one row of the sheet.
 
+mod at;
 mod looks;
 mod serial;
+
+pub(crate) use at::CellsAt;
 
 pub use looks::{is_volatile, looks_like_date, looks_like_number, ReadSettings};
 pub use serial::{is_real_day, serial_day, serial_text};
@@ -21,9 +24,8 @@ use crate::address::names::{cell_parts, column_number, number};
 use crate::address::{MAX_COLUMN, MAX_ROW};
 use crate::book::{decode_xstring, format_language, on, Cache, FormatKind, NumberFormat, SheetEntry, Styles};
 use crate::items::{is_main, local};
-use crate::read::sheet::{read_sheet, Flow, RowForm, SheetItem};
-use crate::read::stream::{Attributes, CellView, RowCells};
 use crate::redact::Redaction;
+use crate::store::{CellRef, FormulaKind, FormulaRef, Kind, RowView};
 use crate::{Area, Cell, SheetsError, Workbook};
 use ooxml_xml::view::{py_float, py_int, py_space};
 use ooxml_xml::Element;
@@ -252,8 +254,6 @@ struct Pass<'w> {
     /// The workbook's redaction: applied to every text (the shared strings come redacted), a
     /// number format's code and a formula's text.
     redaction: Option<Arc<Redaction>>,
-    /// The row read last.
-    row: u32,
     /// The used range so far: top, left, bottom, right.
     bounds: Option<(u32, u32, u32, u32)>,
 }
@@ -273,41 +273,27 @@ pub fn read_cells(
     let Some(part) = sheet.part.clone() else {
         return Ok(SheetFacts::default());
     };
-    let Some(bytes) = workbook.package().read(&part)? else {
+    if !workbook.package().has_part(&part) {
+        return Ok(SheetFacts::default());
+    }
+    let mut pass = Pass::new(workbook, sheet, settings)?;
+    let Some(store) = workbook.store(&part)? else {
         return Ok(SheetFacts::default());
     };
-    let mut pass = Pass {
-        sheet: sheet.written(),
-        sheet_hidden: !sheet.visible(),
-        settings,
-        strings: workbook.strings()?,
-        styles: workbook.styles(format_language(&settings.locale.language))?,
-        formats: HashMap::new(),
-        letters: Vec::new(),
-        date1904: workbook.date1904(),
-        cache: workbook.calculation().cache(),
-        hidden_columns: Vec::new(),
-        hidden_rows: std::collections::HashSet::new(),
-        shared: HashMap::new(),
-        redaction: workbook.redaction().cloned(),
-        row: 0,
-        bounds: None,
-    };
     let mut facts = SheetFacts::default();
-    read_sheet(&part, &bytes, workbook.xml_limits(), RowForm::Cells, &mut |item| {
-        match item {
-            SheetItem::Other(element) => {
-                pass.note(&element, &mut facts);
-            }
-            SheetItem::Cells(row) => {
-                if !pass.row(row, visit) {
-                    return Ok(Flow::Stop);
-                }
-            }
-            SheetItem::Row(_) => {}
+    // The root's other children are noted where the file has them among the rows.
+    let mut others = store.others().iter().peekable();
+    let read_all = store.rows_from(0, &mut |row| {
+        while let Some((_, element)) = others.next_if(|(before, _)| *before <= row.index) {
+            pass.note(element, &mut facts);
         }
-        Ok(Flow::Next)
+        pass.row(row, visit)
     })?;
+    if read_all {
+        for (_, element) in others {
+            pass.note(element, &mut facts);
+        }
+    }
     if let Some((top, left, bottom, right)) = pass.bounds {
         facts.used = Some(Area {
             first: Cell { row: top, column: left },
@@ -320,31 +306,69 @@ pub fn read_cells(
     Ok(facts)
 }
 
+/// `sheet`'s cells to read by their place, typed with `settings`, and `facts` (what a whole
+/// pass found of it, [`read_cells`]); `None` when its part is missing.
+///
+/// # Errors
+/// The sheet's, the shared strings' or the styles' XML error.
+pub(crate) fn cells_at<'w>(
+    workbook: &Workbook,
+    sheet: &SheetEntry,
+    settings: &'w ReadSettings,
+    facts: SheetFacts,
+) -> Result<Option<CellsAt<'w>>, SheetsError> {
+    let Some(part) = sheet.part.as_deref() else {
+        return Ok(None);
+    };
+    if !workbook.package().has_part(part) {
+        return Ok(None);
+    }
+    let mut pass = Pass::new(workbook, sheet, settings)?;
+    let Some(store) = workbook.store(part)? else {
+        return Ok(None);
+    };
+    let mut ignored = SheetFacts::default();
+    for (_, element) in store.others() {
+        pass.note(element, &mut ignored);
+    }
+    Ok(Some(CellsAt::new(store.decoded()?, pass, facts)))
+}
+
+impl<'w> Pass<'w> {
+    /// A pass over `sheet` typing with `settings`.
+    fn new(workbook: &Workbook, sheet: &SheetEntry, settings: &'w ReadSettings) -> Result<Pass<'w>, SheetsError> {
+        Ok(Pass {
+            sheet: sheet.written(),
+            sheet_hidden: !sheet.visible(),
+            settings,
+            strings: workbook.strings()?,
+            styles: workbook.styles(format_language(&settings.locale.language))?,
+            formats: HashMap::new(),
+            letters: Vec::new(),
+            date1904: workbook.date1904(),
+            cache: workbook.calculation().cache(),
+            hidden_columns: Vec::new(),
+            hidden_rows: std::collections::HashSet::new(),
+            shared: HashMap::new(),
+            redaction: workbook.redaction().cloned(),
+            bounds: None,
+        })
+    }
+}
+
 impl Pass<'_> {
     /// A row's cells, typed and handed to `visit`, as 0.1 places them; whether to read on.
-    fn row(&mut self, element: &RowCells, visit: &mut dyn FnMut(TypedCell) -> bool) -> bool {
-        let row = match element.attribute("r").and_then(py_int) {
-            Some(n) if (1..=i64::from(MAX_ROW)).contains(&n) => u32::try_from(n).unwrap_or(self.row + 1),
-            _ => self.row + 1,
-        };
-        self.row = row;
-        let row_hidden = on(element.attribute("hidden"));
+    fn row(&mut self, view: RowView<'_>, visit: &mut dyn FnMut(TypedCell) -> bool) -> bool {
+        let row = view.entry.number();
+        let row_hidden = view.entry.hidden();
         if row_hidden {
             self.hidden_rows.insert(row);
         }
-        let mut column = 0u32;
-        for node in element.cells() {
-            let reference = node.attribute("r").filter(|r| !r.is_empty());
-            let (cell_row, cell_column) = match reference.and_then(cell_parts) {
-                Some((letters, digits)) => (number(digits), u64::from(column_number(letters))),
-                None => (u64::from(row), u64::from(column) + 1),
-            };
-            // 0.1 moves on to the cell's column even when the cell is off the grid.
-            column = u32::try_from(cell_column).unwrap_or(u32::MAX);
-            if !(1..=u64::from(MAX_ROW)).contains(&cell_row) || !(1..=u64::from(MAX_COLUMN)).contains(&cell_column) {
+        for node in view.cells() {
+            if node.off_grid() {
                 continue;
             }
-            let cell_row = u32::try_from(cell_row).unwrap_or(row);
+            let (cell_row, column) = (node.row(view.entry), node.column());
             let hidden_row = if cell_row == row {
                 row_hidden
             } else {
@@ -403,9 +427,9 @@ impl Pass<'_> {
             .any(|(first, last)| (*first..=*last).contains(&column))
     }
 
-    /// The format of a cell whose `s` is `style`, and its code, made once per style.
-    fn format(&mut self, style: Option<&str>) -> &(NumberFormat, Option<Arc<str>>) {
-        let style = style.and_then(py_int).unwrap_or(0);
+    /// The format of a cell of the style `style` (its `s`, read as 0.1 reads it), and its code,
+    /// made once per style.
+    fn format(&mut self, style: i64) -> &(NumberFormat, Option<Arc<str>>) {
         let (styles, redaction) = (&self.styles, &self.redaction);
         self.formats.entry(style).or_insert_with(|| {
             let found = styles.format(style);
@@ -447,7 +471,7 @@ impl Pass<'_> {
     }
 
     /// The typed value of the `c` element `node` at `row`, `column`.
-    fn value(&mut self, row: u32, column: u32, row_hidden: bool, node: CellView<'_>) -> TypedCell {
+    fn value(&mut self, row: u32, column: u32, row_hidden: bool, node: CellRef<'_>) -> TypedCell {
         let hidden = self.sheet_hidden || row_hidden || self.column_hidden(column);
         let address = self.address(row, column);
         let mut cell = TypedCell {
@@ -462,28 +486,27 @@ impl Pass<'_> {
             format: None,
             formula: None,
         };
-        let kind = node.attribute("t").filter(|t| !t.is_empty()).unwrap_or("n");
         let v_text = node.v();
-        if let Some((f, text)) = node.f() {
-            self.formula(&mut cell, &f, text);
+        if let Some(f) = node.formula() {
+            self.formula(&mut cell, f);
         }
-        let style = node.attribute("s");
+        let style = node.style();
         cell.format = self.format(style).1.clone();
-        match kind {
-            "s" => self.shared_string(&mut cell, v_text),
-            "inlineStr" => {
+        match node.kind() {
+            Kind::Shared => self.shared_string(&mut cell, v_text),
+            Kind::Inline => {
                 if let Some(item) = node.is() {
                     self.text(&mut cell, decode_xstring(item));
                 } else if let Some(v) = v_text {
                     self.text(&mut cell, decode_xstring(v));
                 }
             }
-            "str" => {
+            Kind::Str => {
                 if let Some(v) = v_text {
                     self.text(&mut cell, decode_xstring(v));
                 }
             }
-            "b" => {
+            Kind::Bool => {
                 let flag = v_text.unwrap_or_default().trim_matches(py_space);
                 if matches!(flag, "1" | "true") {
                     (cell.v, cell.t) = (CellData::Bool(true), ValueType::Bool);
@@ -493,13 +516,13 @@ impl Pass<'_> {
                     cell.issue = Some(Issue::BadValue);
                 }
             }
-            "e" => {
+            Kind::Error => {
                 if let Some(code) = v_text.map(|v| v.trim_matches(py_space)).filter(|v| !v.is_empty()) {
                     (cell.v, cell.t) = (CellData::Text(code.to_owned()), ValueType::Error);
                 }
             }
-            "d" => iso(&mut cell, v_text),
-            _ => self.number(&mut cell, v_text, style),
+            Kind::Date => iso(&mut cell, v_text),
+            Kind::Number => self.number(&mut cell, v_text, style),
         }
         if let Some(formula) = cell.formula.as_mut() {
             if cell.t == ValueType::Blank && cell.issue.is_none() {
@@ -544,7 +567,7 @@ impl Pass<'_> {
         (cell.v, cell.t) = (CellData::Text(text), ValueType::Text);
     }
 
-    fn number(&mut self, cell: &mut TypedCell, v_text: Option<&str>, style: Option<&str>) {
+    fn number(&mut self, cell: &mut TypedCell, v_text: Option<&str>, style: i64) {
         let Some(text) = v_text.filter(|v| !v.is_empty()) else {
             return;
         };
@@ -589,9 +612,9 @@ impl Pass<'_> {
         }
     }
 
-    /// A formula cell's formula, from its `f`'s attributes `f` and `text`.
-    fn formula(&mut self, cell: &mut TypedCell, f: &Attributes<'_>, text: Option<&str>) {
-        let kind = f.attribute("t");
+    /// A formula cell's formula, from its last `f`.
+    fn formula(&mut self, cell: &mut TypedCell, f: FormulaRef<'_>) {
+        let text = f.text();
         let mut formula = Formula {
             text: None,
             shared_from: None,
@@ -600,8 +623,8 @@ impl Pass<'_> {
             cache: self.cache,
             withheld: None,
         };
-        if kind == Some("shared") {
-            let group = f.attribute("si");
+        if f.kind() == FormulaKind::Shared {
+            let group = f.group();
             match (text, group) {
                 (Some(written), _) if !written.is_empty() => {
                     formula.text = Some(decode_xstring(written));
@@ -621,11 +644,11 @@ impl Pass<'_> {
             cell.formula = Some(self.withheld(formula));
             return;
         }
-        if kind == Some("array") {
+        if f.kind() == FormulaKind::Array {
             let reference =
                 crate::address::column_letters(cell.cell.column).unwrap_or_default() + &cell.cell.row.to_string();
             let written = f
-                .attribute("ref")
+                .reference()
                 .filter(|r| !r.is_empty())
                 .map_or(reference, str::to_owned);
             formula.array = Some(match area_of(&written) {

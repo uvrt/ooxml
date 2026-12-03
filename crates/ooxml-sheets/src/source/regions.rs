@@ -379,7 +379,7 @@ impl Regions {
         let sheet = self.sheet_of(workbook, range.sheet())?;
         let whole = range.area();
         let area = if sheet.holds_cells() && range.span() != Extent::Cells {
-            let used = reading.cache.sheet(workbook, sheet, reading.settings)?.used();
+            let used = reading.cache.sheet(workbook, sheet, reading.settings)?.used;
             range.clipped(used)
         } else {
             Some(whole)

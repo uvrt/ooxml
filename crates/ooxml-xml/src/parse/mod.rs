@@ -21,7 +21,7 @@ mod scan;
 mod text;
 
 pub use pull::{pull, Event, Pull};
-pub use scan::{scan, BorrowedName, Scan, Tag, Token};
+pub use scan::{resume, scan, scan_text, BorrowedName, Mark, PartText, Scan, Tag, Token};
 
 use crate::encoding;
 use crate::node::{Doctype, ExternalId, Node, Pi, Tree};
