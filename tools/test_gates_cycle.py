@@ -283,6 +283,15 @@ class CycleTest(unittest.TestCase):
         self.assertFalse([c for c in fake.calls if c[:2] in (["git", "commit"], ["git", "push"])])
         self.assertEqual(len(fake.runs), 1)
 
+    def test_a_failed_recording_whose_bless_changes_no_file_fails_the_cycle(self) -> None:
+        fake = Fake(conclusion="failure", staged="")
+        code, out = self.cycle(fake)
+        self.assertEqual(code, 1)
+        self.assertEqual(out[-1], f"refused: the recording run 100 (failure) failed and its bless changed no file: "
+                                  f"no passing gate exists for {SHA}")
+        self.assertEqual(len(fake.runs), 1)     # nothing confirmed
+        self.assertFalse([c for c in fake.calls if c[:2] in (["git", "commit"], ["git", "push"])])
+
     def test_a_cancelled_recording_is_not_blessed(self) -> None:
         fake = Fake(conclusion="cancelled")
         code, out = self.cycle(fake)

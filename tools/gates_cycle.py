@@ -30,7 +30,8 @@ the cycle with a message.
 
 The cycle ends with the evidence, on one full sha: the recording run (``no differences``, or
 the commit its bless made) and the confirming run with the gates it ran and its result, which is
-the exit code.
+the exit code.  The cycle never exits 0 without a passing gate: a recording that failed and
+whose bless changed no file fails it.
 
 A dispatched run is found by its title (gates.yml's run-name: the full sha, and ``record`` for a
 recording) among the workflow's runs created since the dispatch -- not among those filtered by
@@ -333,7 +334,9 @@ def cycle(args, run: Run = shell, print_=say, sleep: Callable[[float], None] = t
         return code
     new = commit_bless(run, first, args.source, args.trailer)
     if new is None:
-        print_(f"the bless of run {first} changed no file: nothing to confirm")
-        return 0
+        # the recording failed and its bless changed nothing: no gate passed on this sha
+        print_(f"refused: the recording run {first} ({conclusion}) failed and its bless changed no file: no "
+               f"passing gate exists for {sha}")
+        return 1
     second, confirmed = dispatch_and_wait(run, new, confirming(gates), "confirming", args.timeout, print_, sleep, branch)
     return evidence(first, sha, f"blessed in {new}", second, new, gates, confirmed, print_)
