@@ -64,7 +64,10 @@ fn a_box_two_points_off_a_line_is_a_near_alignment_fact() {
     let facts = layout_facts(&boxes, &[], &touched(&["257.12"]), 5);
     assert_eq!(facts.len(), 1);
     assert_eq!(facts[0].kind, FactKind::NearAlignment);
-    assert_eq!(facts[0].text, "257.12: left edge 2.0 pt right of the line 257.9, 257.10 are on");
+    assert_eq!(
+        facts[0].text,
+        "257.12: left edge 2.0 pt right of the line 257.9, 257.10 are on"
+    );
     assert_eq!(facts[0].fix_text(), "ppt_set_shape 257.12 x=100");
 }
 
@@ -113,7 +116,11 @@ fn a_far_label_moves_toward_its_marker() {
     let facts = layout_facts(&boxes, &[], &touched(&["2.23"]), 5);
     assert_eq!(facts.len(), 1);
     assert_eq!(facts[0].kind, FactKind::LabelDistance);
-    assert!(facts[0].text.starts_with("2.23: 40.0 pt from its marker 2.13"), "{}", facts[0].text);
+    assert!(
+        facts[0].text.starts_with("2.23: 40.0 pt from its marker 2.13"),
+        "{}",
+        facts[0].text
+    );
     // a line ending nearer: it may label the line
     assert!(layout_facts(&boxes, &[(320.0 * PT, 160.0 * PT)], &touched(&["2.23"]), 5).is_empty());
 }

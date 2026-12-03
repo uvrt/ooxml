@@ -216,7 +216,12 @@ fn overlap(a0: f64, a1: f64, b0: f64, b1: f64) -> f64 {
 /// most `limit`; `line_ends` the slide's lines' and connectors' end points. A touched group
 /// counts its members as touched.
 #[must_use]
-pub fn layout_facts(boxes: &[LayoutBox], line_ends: &[(f64, f64)], touched: &[String], limit: usize) -> Vec<LayoutFact> {
+pub fn layout_facts(
+    boxes: &[LayoutBox],
+    line_ends: &[(f64, f64)],
+    touched: &[String],
+    limit: usize,
+) -> Vec<LayoutFact> {
     let wanted: HashSet<&str> = touched.iter().map(String::as_str).collect();
     let touched_ids: HashSet<&str> = boxes
         .iter()
@@ -288,7 +293,11 @@ fn near_alignment(touched: &[&LayoutBox], boxes: &[LayoutBox]) -> Vec<LayoutFact
             let Some((edge, _, delta, on_line)) = best else {
                 continue;
             };
-            let (key, from) = if axis == 0 { ("x", s.bounds.0) } else { ("y", s.bounds.1) };
+            let (key, from) = if axis == 0 {
+                ("x", s.bounds.0)
+            } else {
+                ("y", s.bounds.1)
+            };
             let side = match (axis, delta > 0.0) {
                 (0, true) => "right of",
                 (0, false) => "left of",
@@ -439,7 +448,11 @@ fn uneven_gaps(touched: &HashSet<&str>, boxes: &[LayoutBox]) -> Vec<LayoutFact> 
             if !touched.contains(mover.id.as_str()) {
                 continue;
             }
-            let (key, from) = if axis == 0 { ("x", mover.bounds.0) } else { ("y", mover.bounds.1) };
+            let (key, from) = if axis == 0 {
+                ("x", mover.bounds.0)
+            } else {
+                ("y", mover.bounds.1)
+            };
             let worst = off.iter().map(|(_, g)| (g - agree).abs()).fold(0.0, f64::max);
             let first_off = off.first().map_or(agree, |(_, g)| *g);
             facts.push(LayoutFact {
@@ -482,7 +495,11 @@ fn two_gaps(touched: &HashSet<&str>, members: &[&LayoutBox], gaps: &[f64], axis:
     } else {
         return Vec::new();
     };
-    let (key, from) = if axis == 0 { ("x", mover.bounds.0) } else { ("y", mover.bounds.1) };
+    let (key, from) = if axis == 0 {
+        ("x", mover.bounds.0)
+    } else {
+        ("y", mover.bounds.1)
+    };
     vec![LayoutFact {
         kind: FactKind::UnevenGap,
         shape: mover.id.clone(),
@@ -678,10 +695,13 @@ fn far_labels(
         if gap <= usual * LABEL_FACTOR || gap - usual < LABEL_EXTRA {
             continue;
         }
-        let nearest = anchors
-            .iter()
-            .copied()
-            .reduce(|best, a| if edge_gap(label, a) < edge_gap(label, best) { a } else { best });
+        let nearest = anchors.iter().copied().reduce(|best, a| {
+            if edge_gap(label, a) < edge_gap(label, best) {
+                a
+            } else {
+                best
+            }
+        });
         if !nearest.is_some_and(|n| std::ptr::eq(n, anchor)) {
             continue; // its nearest marker has another label
         }
@@ -694,7 +714,10 @@ fn far_labels(
         let (dx, dy) = (ax - lx, ay - ly);
         let distance = Some(dx.hypot(dy)).filter(|d| *d != 0.0).unwrap_or(1.0);
         let step = gap - usual;
-        let (nx, ny) = (label.bounds.0 + dx / distance * step, label.bounds.1 + dy / distance * step);
+        let (nx, ny) = (
+            label.bounds.0 + dx / distance * step,
+            label.bounds.1 + dy / distance * step,
+        );
         facts.push(LayoutFact {
             kind: FactKind::LabelDistance,
             shape: label.id.clone(),
