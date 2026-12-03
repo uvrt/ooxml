@@ -1,0 +1,848 @@
+//! Owns: the slide painter's differential (phase 4, R3): each slide of a deck drawn by
+//! `ooxml-slides-render` as the frozen reference drew it (the deck's own faces, the VRT's
+//! clock), and compared with pptx2svg 0.3.10's SVG of it, element by element.
+//!
+//! A slide's two documents are equal when their bytes are, after each embedded picture is
+//! written as its fingerprint ([`fingerprinted`]: a PNG's pixels, any other payload's bytes).
+//! Where they are not, each is cut into units, compared one by one:
+//! - `document`: the root's attributes;
+//! - `background`: the first member when it is the background's `rect` or `image`;
+//! - each member the painter drew, keyed by its layer and index path (`slide/3`, `master/0-1`)
+//!   from its `data-pptx-id` prefix (`mst:`, `lay:`, the slide's id) and `data-pptx-path`
+//!   (inside a hyperlink's `a` where it has one), else by its position (`#5`).
+//!
+//! A unit is written in a canonical form: its markup with each resource it references (`url(#..)`,
+//! an `href` to `#..`) renamed in the order first met and appended, so a resource minted one
+//! number later does not make every later member differ.
+//!
+//! Each unit is then equal; known, where the resolved model or text layout of its member (or
+//! one inside it) differs from 0.3.10's only as a registered decision admits
+//! (`slides_model`'s and `slides_text`'s comparisons), or where the drawing differs as a
+//! painting decision admits ([`SvgKnown`], `frozen/pptx2svg/svg-known.json`); waiting, where its member is of a kind
+//! the painter does not draw yet (a picture, a picture fill or bullet, a table, a graphic
+//! frame); below, where its member's model or text layout already differs from 0.3.10's with
+//! no decision admitting it (R1's or R2's difference, not the painter's); or different.
+//!
+//! Must not: be used by any library; it is a test instrument.
+
+use crate::slides_model::{compare_deck as compare_models, deck_json as model_json, Known};
+use crate::slides_text::{compare_deck as compare_texts, deck_json as text_json, CLOCK};
+use ooxml_drawingml::resolve::Resolved;
+use ooxml_fonts::fallback::{fallback_script, FallbackScript};
+use ooxml_slides::Deck;
+use ooxml_slides_layout::{resolve_slide, Element, Kind, Layer};
+use ooxml_slides_render::{render_slide, RenderOptions, SlideFonts};
+use ooxml_xml::{Element as Xml, Node};
+use serde_json::Value as J;
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+/// Every slide of `deck` drawn as the frozen reference drew it, in order (an empty string for
+/// a slide whose part reads as nothing).
+///
+/// # Errors
+/// The package's error for a part it cannot read.
+pub fn deck_svgs(deck: &Deck) -> Result<Vec<String>, ooxml_slides::SlidesError> {
+    let fonts = SlideFonts::of_deck(deck);
+    let options = RenderOptions::at(CLOCK);
+    deck.slides()
+        .iter()
+        .map(|entry| {
+            Ok(render_slide(deck, entry, &fonts, &options)?
+                .map(|s| s.svg)
+                .unwrap_or_default())
+        })
+        .collect()
+}
+
+fn base64_value(c: u8) -> Option<u32> {
+    Some(u32::from(match c {
+        b'A'..=b'Z' => c - b'A',
+        b'a'..=b'z' => c - b'a' + 26,
+        b'0'..=b'9' => c - b'0' + 52,
+        b'+' => 62,
+        b'/' => 63,
+        _ => return None,
+    }))
+}
+
+fn base64_decode(text: &str) -> Option<Vec<u8>> {
+    let bytes: Vec<u8> = text.bytes().filter(|b| *b != b'=').collect();
+    let mut out = Vec::with_capacity(bytes.len() * 3 / 4);
+    let (mut acc, mut bits) = (0u32, 0u32);
+    for b in bytes {
+        acc = (acc << 6) | base64_value(b)?;
+        bits += 6;
+        if bits >= 8 {
+            bits -= 8;
+            out.push(u8::try_from((acc >> bits) & 0xFF).ok()?);
+        }
+    }
+    Some(out)
+}
+
+/// `svg` with every embedded `data:<mime>;base64,` payload written as
+/// `data:fingerprint;<mime>,<print>`: a PNG's [`crate::pixels::png_fingerprint`], any other
+/// payload the start of its SHA-256 (`frozen_renders.py`'s `fingerprinted`, which writes the
+/// out-of-repository references so).
+#[must_use]
+pub fn fingerprinted(svg: &str) -> String {
+    let mut out = String::with_capacity(svg.len());
+    let mut rest = svg;
+    while let Some(at) = rest.find("data:") {
+        let (before, tail) = rest.split_at(at);
+        out.push_str(before);
+        let after = &tail[5..];
+        let mime_end = after
+            .find(|c: char| !(c.is_ascii_alphanumeric() || "_.+/-".contains(c)))
+            .unwrap_or(after.len());
+        let (mime, more) = after.split_at(mime_end);
+        let Some(payload) = more.strip_prefix(";base64,") else {
+            out.push_str("data:");
+            rest = after;
+            continue;
+        };
+        let end = payload
+            .find(|c: char| !(c.is_ascii_alphanumeric() || c == '+' || c == '/' || c == '='))
+            .unwrap_or(payload.len());
+        let (encoded, remainder) = payload.split_at(end);
+        match base64_decode(encoded).filter(|_| !mime.is_empty() && end > 0) {
+            Some(bytes) => {
+                let mark = if mime == "image/png" {
+                    crate::pixels::png_fingerprint(&bytes)
+                } else {
+                    crate::pixels::sha256_hex(&bytes).chars().take(16).collect()
+                };
+                out.push_str(&format!("data:fingerprint;{mime},{mark}"));
+                rest = remainder;
+            }
+            None => {
+                out.push_str("data:");
+                rest = after;
+            }
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
+/// One unit of a slide's document: its key and canonical form.
+type Units = BTreeMap<String, String>;
+
+/// A painting difference a decision admits (`frozen/pptx2svg/svg-known.json`): the decision,
+/// its observation, and the eraser ([`erase`]) that writes both sides of a unit without the
+/// decision's effect; the unit is admitted where the two erased forms are equal.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SvgKnown {
+    /// The decision (registered in `python/host_goldens.py`'s `ALLOWED_DECISIONS`).
+    pub decision: String,
+    /// The observation file, from the repository's root.
+    pub observation: String,
+    /// The eraser's name.
+    pub erase: String,
+}
+
+/// The erasers [`SvgKnown`] may name.
+pub const ERASERS: &[&str] = &["east-asian-fallback"];
+
+impl SvgKnown {
+    /// The entries of an `svg-known.json`.
+    ///
+    /// # Errors
+    /// Text that is not such a list, or an entry naming an eraser not in [`ERASERS`].
+    pub fn read(text: &str) -> Result<Vec<SvgKnown>, String> {
+        let entries: Vec<J> = serde_json::from_str(text).map_err(|e| e.to_string())?;
+        entries
+            .iter()
+            .map(|e| {
+                let field = |k: &str| e[k].as_str().map(str::to_owned).ok_or(format!("{k} missing in {e}"));
+                let erase = field("erase")?;
+                if !ERASERS.contains(&erase.as_str()) {
+                    return Err(format!("no eraser {erase}: {e}"));
+                }
+                Ok(SvgKnown {
+                    decision: field("decision")?,
+                    observation: field("observation")?,
+                    erase,
+                })
+            })
+            .collect()
+    }
+}
+
+/// A text element's characters (its markup's text, not its attributes').
+fn characters(element: &str) -> impl Iterator<Item = char> + '_ {
+    element
+        .split('>')
+        .filter_map(|piece| piece.split('<').next())
+        .flat_map(str::chars)
+}
+
+/// Whether `element` draws a character of `script`s.
+fn draws(element: &str, scripts: impl Fn(FallbackScript) -> bool) -> bool {
+    characters(element).any(|c| fallback_script(c).is_some_and(&scripts))
+}
+
+/// The erasers' patterns: a text element; the Japanese face of a font stack (the face the
+/// stack names just before the bundle's Japanese face, which the font mapping puts behind
+/// every Japanese face); a stack's generic; a span's position; where a slanted span turns
+/// about; emboldening.
+struct Patterns {
+    text: regex::Regex,
+    japanese: regex::Regex,
+    generic: regex::Regex,
+    x: regex::Regex,
+    slant: regex::Regex,
+    bold: regex::Regex,
+}
+
+fn patterns() -> &'static Patterns {
+    static PATTERNS: std::sync::OnceLock<Patterns> = std::sync::OnceLock::new();
+    PATTERNS.get_or_init(|| {
+        let re = |p: &str| regex::Regex::new(p).unwrap_or_else(|e| unreachable!("{e}"));
+        Patterns {
+            text: re(r"(?s)<text\b.*?</text>"),
+            japanese: re(r#"(="|, )[^",]+, 'Noto Sans JP'"#),
+            generic: re(r#", (sans-serif|serif)""#),
+            x: re(r#"(<tspan|<text) x="[^"]*""#),
+            slant: re(r"translate\((-?)[0-9.]+,"),
+            bold: re(r#" (font-weight="bold"|stroke="[^"]*"|stroke-width="[^"]*")"#),
+        }
+    })
+}
+
+/// `unit` with each text element that `applies` to rewritten by `rewrite`.
+fn each_text(unit: &str, applies: impl Fn(&str) -> bool, rewrite: impl Fn(&str) -> String) -> String {
+    patterns()
+        .text
+        .replace_all(unit, |m: &regex::Captures<'_>| {
+            if applies(&m[0]) {
+                rewrite(&m[0])
+            } else {
+                m[0].to_owned()
+            }
+        })
+        .into_owned()
+}
+
+/// `element` without its spans' positions (`x`, and where a slanted span turns about).
+fn unplaced(element: &str) -> String {
+    let p = patterns();
+    let element = p.x.replace_all(element, "$1");
+    p.slant.replace_all(&element, "translate(${1}x,").into_owned()
+}
+
+/// `unit` without the effect of the eraser `name`:
+/// - `east-asian-fallback`: in each `text` element that draws Han, kana or Hangul, the face its
+///   font stacks name for them written as one name, the stack's generic as one, and the span
+///   positions and emboldening (a bold cut's `font-weight`, a synthetic `stroke`) left out:
+///   the face, its advances and its bold are what the decision changes; the text, sizes,
+///   colours and lines stay compared.
+#[must_use]
+pub fn erase(name: &str, unit: &str) -> String {
+    let p = patterns();
+    match name {
+        "east-asian-fallback" => each_text(
+            unit,
+            |e| draws(e, |s| matches!(s, FallbackScript::Han | FallbackScript::Hangul)),
+            |e| {
+                let e = p.japanese.replace_all(e, "${1}'japanese', 'Noto Sans JP'");
+                let e = p.generic.replace_all(&e, ", generic\"");
+                p.bold.replace_all(&unplaced(&e), "").into_owned()
+            },
+        ),
+        _ => unit.to_owned(),
+    }
+}
+
+/// Whether `python` and `rust` differ only in where spans of a text element that draws a
+/// character the measurer measures per glyph (`ooxml_fonts::fallback`: Greek, Cyrillic,
+/// symbols, the complex scripts) start: their advances are the measurer's, measured in
+/// PowerPoint where 0.3.10 took its tables' (R2b), and the text layout's comparison holds
+/// lines, not spans.
+fn only_glyph_advances(python: &str, rust: &str) -> bool {
+    let per_glyph = |e: &str| draws(e, |s| !matches!(s, FallbackScript::Han | FallbackScript::Hangul));
+    each_text(python, per_glyph, unplaced) == each_text(rust, per_glyph, unplaced)
+}
+
+fn escape(text: &str) -> String {
+    text.replace('&', "&amp;").replace('<', "&lt;").replace('"', "&quot;")
+}
+
+/// The resource a value references: `url(#id)`'s id, or an `href`'s `#id`.
+fn references(name: &str, value: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut rest = value;
+    while let Some(at) = rest.find("url(#") {
+        let after = &rest[at + 5..];
+        let end = after.find(')').unwrap_or(after.len());
+        out.push(after[..end].to_owned());
+        rest = &after[end..];
+    }
+    if name.ends_with("href") {
+        if let Some(id) = value.strip_prefix('#') {
+            out.push(id.to_owned());
+        }
+    }
+    out
+}
+
+/// A unit's canonical writer: resources renamed in the order first met.
+struct Canon<'d> {
+    defs: &'d BTreeMap<String, Arc<Xml>>,
+    names: BTreeMap<String, String>,
+    order: Vec<String>,
+}
+
+impl Canon<'_> {
+    fn name(&mut self, id: &str) -> String {
+        if let Some(n) = self.names.get(id) {
+            return n.clone();
+        }
+        let n = format!("r{}", self.names.len());
+        self.names.insert(id.to_owned(), n.clone());
+        self.order.push(id.to_owned());
+        n
+    }
+
+    fn value(&mut self, name: &str, value: &str) -> String {
+        let mut out = value.to_owned();
+        for id in references(name, value) {
+            let local = self.name(&id);
+            out = out.replace(&format!("#{id})"), &format!("#{local})"));
+            if out == format!("#{id}") {
+                out = format!("#{local}");
+            }
+        }
+        out
+    }
+
+    fn write(&mut self, element: &Xml, out: &mut String, at_root: bool) {
+        out.push('<');
+        out.push_str(element.name().qualified());
+        for attribute in element.attributes() {
+            let name = attribute.name.qualified();
+            if at_root && name == "id" {
+                continue;
+            }
+            let value = self.value(name, &attribute.value);
+            out.push_str(&format!(" {name}=\"{}\"", escape(&value)));
+        }
+        out.push('>');
+        for child in element.children().iter() {
+            match child {
+                Node::Element(e) => self.write(e, out, false),
+                Node::Text(t) => out.push_str(&escape(t)),
+                _ => {}
+            }
+        }
+        out.push_str("</");
+        out.push_str(element.name().qualified());
+        out.push('>');
+    }
+
+    /// `element`, then each resource it references (and they in turn), as `#rN=` entries.
+    fn unit(mut self, element: &Xml) -> String {
+        let mut out = String::new();
+        self.write(element, &mut out, false);
+        let mut done = 0;
+        while let Some(id) = self.order.get(done).cloned() {
+            done += 1;
+            let local = self.name(&id);
+            out.push_str(&format!("\n#{local}="));
+            match self.defs.get(&id).cloned() {
+                Some(def) => self.write(&def, &mut out, true),
+                None => out.push_str("(missing)"),
+            }
+        }
+        out
+    }
+}
+
+fn attribute<'e>(element: &'e Xml, name: &str) -> Option<&'e str> {
+    element
+        .attributes()
+        .iter()
+        .find(|a| a.name.qualified() == name)
+        .map(|a| &*a.value)
+}
+
+/// A drawn member's key: its layer and path (`slide/3`), from its own attributes or those of
+/// the element a hyperlink's `a` holds.
+fn member_key(element: &Xml) -> Option<String> {
+    let marked = if element.name().local() == "a" {
+        element.child_elements().next().map(|e| &**e)?
+    } else {
+        element
+    };
+    let id = attribute(marked, "data-pptx-id")?;
+    let path = attribute(marked, "data-pptx-path")?;
+    let layer = if id.starts_with("mst:") {
+        "master"
+    } else if id.starts_with("lay:") {
+        "layout"
+    } else {
+        "slide"
+    };
+    Some(format!("{layer}/{path}"))
+}
+
+/// A slide's document cut into units.
+///
+/// # Errors
+/// A document that does not parse.
+pub fn units(svg: &str) -> Result<Units, String> {
+    let tree = ooxml_xml::parse(svg.as_bytes(), &ooxml_xml::Limits::default()).map_err(|e| e.to_string())?;
+    let root = tree.root();
+    let mut defs = BTreeMap::new();
+    for e in root.child_elements().filter(|e| e.name().local() == "defs") {
+        for def in e.child_elements() {
+            if let Some(id) = attribute(def, "id") {
+                defs.insert(id.to_owned(), Arc::clone(def));
+            }
+        }
+    }
+    let mut out = Units::new();
+    let mut head = String::new();
+    for a in root.attributes() {
+        head.push_str(&format!(" {}=\"{}\"", a.name.qualified(), escape(&a.value)));
+    }
+    out.insert("document".into(), head);
+    let members = root.child_elements().filter(|e| e.name().local() != "defs");
+    for (index, member) in members.enumerate() {
+        let canon = Canon {
+            defs: &defs,
+            names: BTreeMap::new(),
+            order: Vec::new(),
+        };
+        let written = canon.unit(member);
+        let key = match member_key(member) {
+            Some(key) => key,
+            None if index == 0 && matches!(member.name().local(), "rect" | "image") => "background".into(),
+            None => format!("#{index}"),
+        };
+        let key = if out.contains_key(&key) {
+            format!("{key}#{index}")
+        } else {
+            key
+        };
+        out.insert(key, written);
+    }
+    Ok(out)
+}
+
+/// Why a member is not drawn by the painter yet, by its key, for the slides of `deck`.
+fn waiting(deck: &Deck) -> Vec<BTreeMap<String, &'static str>> {
+    fn reason(e: &Element) -> Option<&'static str> {
+        match &e.kind {
+            Kind::Picture { .. } => Some("picture"),
+            Kind::Table(_) => Some("table"),
+            Kind::Frame(what) => Some(match what.as_str() {
+                "chart" | "chartex" => "chart",
+                "diagram" => "diagram",
+                _ => "graphic frame",
+            }),
+            Kind::Group { children, .. } => children.iter().find_map(reason),
+            Kind::Shape(look) => {
+                if look.fill.as_ref().is_some_and(|p| matches!(p.fill, Resolved::Image(_))) {
+                    return Some("picture fill");
+                }
+                let bullets = look
+                    .text
+                    .as_ref()
+                    .is_some_and(|t| t.paragraphs.iter().any(|p| p.picture_bullet.is_some()));
+                bullets.then_some("picture bullet")
+            }
+            Kind::Connector { .. } => None,
+        }
+    }
+    let layer = |l: Layer| match l {
+        Layer::Master => "master",
+        Layer::Layout => "layout",
+        Layer::Slide => "slide",
+        Layer::Notes => "notes",
+    };
+    deck.slides()
+        .iter()
+        .map(|entry| {
+            let mut out = BTreeMap::new();
+            if let Ok(Some(slide)) = resolve_slide(deck, entry) {
+                if slide
+                    .background
+                    .as_ref()
+                    .is_some_and(|p| matches!(p.fill, Resolved::Image(_)))
+                {
+                    out.insert("background".to_owned(), "picture fill");
+                }
+                for e in &slide.elements {
+                    if let Some(why) = reason(e) {
+                        let path: Vec<String> = e.path.iter().map(ToString::to_string).collect();
+                        out.insert(format!("{}/{}", layer(e.layer), path.join("-")), why);
+                    }
+                }
+            }
+            out
+        })
+        .collect()
+}
+
+/// How a deck's slides compare.
+#[derive(Debug, Default, Clone)]
+pub struct Comparison {
+    /// Slides compared.
+    pub slides: usize,
+    /// Slides equal byte for byte (pictures fingerprinted).
+    pub slides_equal: usize,
+    /// Units equal.
+    pub equal: usize,
+    /// Units that differ only as a decision admits, by decision.
+    pub known: BTreeMap<String, usize>,
+    /// Units the painter does not draw yet, by why.
+    pub waiting: BTreeMap<String, usize>,
+    /// Units whose member's resolved model or text layout already differs from 0.3.10's with
+    /// no decision admitting it (`model`, `text`), or whose spans start elsewhere only for the
+    /// measurer's per-glyph advances (`glyph advances`): a difference below the painter.
+    pub below: BTreeMap<String, usize>,
+    /// Each unit that differs: `(slide, key, where they part)`.
+    pub differences: Vec<(usize, String, String)>,
+}
+
+impl Comparison {
+    /// Units compared: equal, known, waiting, below and different.
+    #[must_use]
+    pub fn units(&self) -> usize {
+        self.equal
+            + self.known.values().sum::<usize>()
+            + self.waiting.values().sum::<usize>()
+            + self.below.values().sum::<usize>()
+            + self.differences.len()
+    }
+}
+
+/// Where two canonical units first part, with some context.
+fn parting(python: &str, rust: &str) -> String {
+    let at = python
+        .char_indices()
+        .zip(rust.chars())
+        .find(|((_, a), b)| a != b)
+        .map_or(python.len().min(rust.len()), |((i, _), _)| i);
+    let from = python[..at].char_indices().rev().nth(60).map_or(0, |(i, _)| i);
+    let snip = |s: &str| s.get(from..).unwrap_or("").chars().take(160).collect::<String>();
+    format!("0.3.10: {}\n    rust:   {}", snip(python), snip(rust))
+}
+
+/// The painting decision whose eraser makes `python` and `rust` equal, where one does; all
+/// erasers applied together where no single one does.
+fn erased_equal<'k>(painting: &'k [SvgKnown], python: &str, rust: &str) -> Option<&'k SvgKnown> {
+    painting
+        .iter()
+        .find(|k| erase(&k.erase, python) == erase(&k.erase, rust))
+}
+
+/// The keys of members whose model or text layout differs from 0.3.10's, by slide: `(slide,
+/// key) -> ` the decisions that admit it, or `"model"` or `"text"` where none does (a
+/// difference below the painter, R1's or R2's to answer for).
+type KnownAt = BTreeMap<(usize, String), BTreeSet<String>>;
+
+/// What `known` holds for the member `key` of slide `slide` or a member inside it (`slide/3`
+/// for `slide/3-1`): an unadmitted difference first.
+fn known_for(known: &KnownAt, slide: usize, key: &str) -> Option<BTreeSet<String>> {
+    let found: BTreeSet<String> = known
+        .range((slide, key.to_owned())..)
+        .take_while(|((s, k), _)| *s == slide && (k == key || k.starts_with(&format!("{key}-"))))
+        .flat_map(|(_, d)| d.iter().cloned())
+        .collect();
+    let below: BTreeSet<String> = found.iter().filter(|d| BELOW.contains(&d.as_str())).cloned().collect();
+    match (below.is_empty(), found.is_empty()) {
+        (false, _) => Some(below),
+        (true, false) => Some(found),
+        (true, true) => None,
+    }
+}
+
+/// The marks of a member whose model or text layout differs with no decision admitting it.
+const BELOW: [&str; 2] = ["model", "text"];
+
+/// Slide `slides` of a deck (0.3.10's, fingerprinted) compared with Rust's.
+#[must_use]
+pub fn compare_slides(
+    python: &[String],
+    rust: &[String],
+    waiting: &[BTreeMap<String, &'static str>],
+    known: &KnownAt,
+    painting: &[SvgKnown],
+) -> Comparison {
+    let mut out = Comparison::default();
+    for (index, (py, rs)) in python.iter().zip(rust).enumerate() {
+        let number = index + 1;
+        out.slides += 1;
+        let rs = fingerprinted(rs);
+        let (a, b) = match (units(py), units(&rs)) {
+            (Ok(a), Ok(b)) => (a, b),
+            (a, b) => {
+                out.differences.push((
+                    number,
+                    "document".into(),
+                    format!("unreadable: {:?} {:?}", a.err(), b.err()),
+                ));
+                continue;
+            }
+        };
+        if *py == rs {
+            out.slides_equal += 1;
+        }
+        let none = BTreeMap::new();
+        let waits = waiting.get(index).unwrap_or(&none);
+        let keys: BTreeSet<&String> = a.keys().chain(b.keys()).collect();
+        for key in keys {
+            let (p, r) = (a.get(key), b.get(key));
+            if p.is_some() && p == r {
+                out.equal += 1;
+            } else if let Some(why) = waits.get(key.as_str()) {
+                *out.waiting.entry((*why).to_owned()).or_default() += 1;
+            } else if let Some(decisions) = known_for(known, number, key) {
+                let names: Vec<&str> = decisions.iter().map(String::as_str).collect();
+                let into = if names.first().is_some_and(|n| BELOW.contains(n)) {
+                    &mut out.below
+                } else {
+                    &mut out.known
+                };
+                *into.entry(names.join("+")).or_default() += 1;
+            } else if let Some(k) = p.zip(r).and_then(|(p, r)| erased_equal(painting, p, r)) {
+                *out.known.entry(k.decision.clone()).or_default() += 1;
+            } else if p.zip(r).is_some_and(|(p, r)| only_glyph_advances(p, r)) {
+                *out.below.entry("glyph advances".to_owned()).or_default() += 1;
+            } else {
+                let detail = match (p, r) {
+                    (Some(p), Some(r)) => parting(p, r),
+                    (Some(_), None) => "only in 0.3.10".into(),
+                    _ => "only in Rust".into(),
+                };
+                out.differences.push((number, key.clone(), detail));
+            }
+        }
+    }
+    if python.len() != rust.len() {
+        out.differences.push((
+            0,
+            "slides".into(),
+            format!("0.3.10: {} slides, Rust: {}", python.len(), rust.len()),
+        ));
+    }
+    out
+}
+
+/// The frozen layouts (one `<name>.json` per deck below a folder) a comparison attributes
+/// known differences from, with the decisions that admit them.
+#[derive(Debug, Clone, Copy)]
+pub struct Frozen<'a> {
+    /// The folder.
+    pub folder: &'a Path,
+    /// The decisions.
+    pub known: &'a [Known],
+}
+
+/// The members of `deck` whose model or text layout differs from the frozen `models` and
+/// `texts` (where given) only as their decisions admit.
+fn known_at(deck: &Deck, models: Option<(&J, &[Known])>, texts: Option<(&J, &[Known])>) -> KnownAt {
+    let mut out = KnownAt::new();
+    let mut add = |pairs: Vec<(String, String)>| {
+        for (at, decision) in pairs {
+            // `at` is "slide N key", perhaps with the field after it
+            let mut words = at.split(' ');
+            let (Some(_), Some(n), Some(key)) = (words.next(), words.next(), words.next()) else {
+                continue;
+            };
+            if let Ok(n) = n.parse::<usize>() {
+                out.entry((n, key.to_owned())).or_default().insert(decision);
+            }
+        }
+    };
+    let unadmitted = |differences: Vec<(String, String, J, J)>, what: &str| {
+        differences
+            .into_iter()
+            .map(|(_, at, ..)| (at, what.to_owned()))
+            .collect::<Vec<_>>()
+    };
+    if let Some((py, known)) = models {
+        if let Ok(rs) = model_json(deck) {
+            let c = compare_models(py, &rs, known);
+            add(c.known_at);
+            add(unadmitted(c.differences, "model"));
+        }
+    }
+    if let Some((py, known)) = texts {
+        if let Ok(rs) = text_json(deck) {
+            let c = compare_texts(py, &rs, known);
+            add(c.known_at);
+            add(unadmitted(c.differences, "text"));
+        }
+    }
+    out
+}
+
+/// What comparing a folder of 0.3.10's SVGs gave: per deck its comparison, or why the deck was
+/// not compared.
+#[derive(Debug, Default)]
+pub struct Summary {
+    /// Each deck compared, by name.
+    pub decks: BTreeMap<String, Comparison>,
+    /// Each deck not compared, with why.
+    pub skipped: BTreeMap<String, String>,
+}
+
+impl Summary {
+    /// `(slides, slides equal, units, units equal, differences)` over all decks.
+    #[must_use]
+    pub fn totals(&self) -> (usize, usize, usize, usize, usize) {
+        self.decks.values().fold((0, 0, 0, 0, 0), |t, c| {
+            (
+                t.0 + c.slides,
+                t.1 + c.slides_equal,
+                t.2 + c.units(),
+                t.3 + c.equal,
+                t.4 + c.differences.len(),
+            )
+        })
+    }
+
+    /// Units admitted as known, by decision, over all decks.
+    #[must_use]
+    pub fn known(&self) -> BTreeMap<String, usize> {
+        let mut out = BTreeMap::new();
+        for c in self.decks.values() {
+            for (k, n) in &c.known {
+                *out.entry(k.clone()).or_default() += n;
+            }
+        }
+        out
+    }
+
+    /// Units whose member differs below the painter, by where, over all decks.
+    #[must_use]
+    pub fn below(&self) -> BTreeMap<String, usize> {
+        let mut out = BTreeMap::new();
+        for c in self.decks.values() {
+            for (k, n) in &c.below {
+                *out.entry(k.clone()).or_default() += n;
+            }
+        }
+        out
+    }
+
+    /// Units waiting, by why, over all decks.
+    #[must_use]
+    pub fn waiting(&self) -> BTreeMap<String, usize> {
+        let mut out = BTreeMap::new();
+        for c in self.decks.values() {
+            for (k, n) in &c.waiting {
+                *out.entry(k.clone()).or_default() += n;
+            }
+        }
+        out
+    }
+}
+
+/// The folders below `root` that hold a deck's SVGs (`slide-NN.svg`) or 0.3.10's failure
+/// (`error.txt`).
+fn deck_folders(root: &Path, out: &mut Vec<PathBuf>) {
+    let Ok(entries) = std::fs::read_dir(root) else {
+        return;
+    };
+    let mut paths: Vec<PathBuf> = entries.filter_map(Result::ok).map(|e| e.path()).collect();
+    paths.sort();
+    let holds = paths.iter().any(|p| {
+        p.file_name()
+            .and_then(|n| n.to_str())
+            .is_some_and(|n| n == "error.txt" || (n.starts_with("slide-") && n.ends_with(".svg")))
+    });
+    if holds {
+        out.push(root.to_path_buf());
+    }
+    for p in paths.into_iter().filter(|p| p.is_dir()) {
+        deck_folders(&p, out);
+    }
+}
+
+fn read_json(path: &Path) -> Option<J> {
+    serde_json::from_str(&std::fs::read_to_string(path).ok()?).ok()
+}
+
+/// Every deck's SVGs below `svgs` (`<name>/slide-NN.svg`) compared with the deck
+/// `<decks>/<name>.pptx` drawn by Rust; known differences from the frozen models and text
+/// layouts (`<name>.json`), where given. Each Rust document is written to
+/// `out/<name>/slide-NN.svg` where asked.
+#[must_use]
+pub fn compare_tree(
+    svgs: &Path,
+    decks: &Path,
+    models: Option<Frozen<'_>>,
+    texts: Option<Frozen<'_>>,
+    painting: &[SvgKnown],
+    out: Option<&Path>,
+) -> Summary {
+    let mut folders = Vec::new();
+    deck_folders(svgs, &mut folders);
+    let mut summary = Summary::default();
+    for folder in folders {
+        let name = folder
+            .strip_prefix(svgs)
+            .unwrap_or(&folder)
+            .to_string_lossy()
+            .into_owned();
+        if let Ok(error) = std::fs::read_to_string(folder.join("error.txt")) {
+            summary.skipped.insert(name, format!("0.3.10: {}", error.trim()));
+            continue;
+        }
+        let mut python = Vec::new();
+        for number in 1.. {
+            match std::fs::read_to_string(folder.join(format!("slide-{number:02}.svg"))) {
+                Ok(text) => python.push(fingerprinted(&text)),
+                Err(_) => break,
+            }
+        }
+        let opened = std::fs::read(decks.join(format!("{name}.pptx")))
+            .map_err(|e| e.to_string())
+            .and_then(|bytes| {
+                let package = ooxml_opc::Package::open(Arc::from(bytes), &ooxml_opc::Limits::default())
+                    .map_err(|e| e.to_string())?;
+                Deck::read(package).map_err(|e| e.to_string())
+            });
+        let deck = match opened {
+            Ok(deck) => deck,
+            Err(error) => {
+                summary.skipped.insert(name, format!("Rust: {error}"));
+                continue;
+            }
+        };
+        let rust = match deck_svgs(&deck) {
+            Ok(rust) => rust,
+            Err(error) => {
+                summary.skipped.insert(name, format!("Rust: {error}"));
+                continue;
+            }
+        };
+        if let Some(out) = out {
+            for (number, svg) in rust.iter().enumerate() {
+                let path = out.join(&name).join(format!("slide-{:02}.svg", number + 1));
+                if let Some(parent) = path.parent() {
+                    let _ = std::fs::create_dir_all(parent);
+                }
+                let _ = std::fs::write(path, svg);
+            }
+        }
+        let file = format!("{name}.json");
+        let model = models.and_then(|f| read_json(&f.folder.join(&file)));
+        let text = texts.and_then(|f| read_json(&f.folder.join(&file)));
+        let known = known_at(
+            &deck,
+            model.as_ref().zip(models.map(|f| f.known)),
+            text.as_ref().zip(texts.map(|f| f.known)),
+        );
+        summary
+            .decks
+            .insert(name, compare_slides(&python, &rust, &waiting(&deck), &known, painting));
+    }
+    summary
+}

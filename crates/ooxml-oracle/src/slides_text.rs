@@ -193,6 +193,9 @@ pub struct Comparison {
     pub differences: Vec<(String, String, J, J)>,
     /// Bodies that differ only as known differences admit, by decision.
     pub known: BTreeMap<String, usize>,
+    /// Each of them with a decision that admits it: `("slide N key", decision)` (the slide
+    /// painter's differential attributes an element's drawing to them).
+    pub known_at: Vec<(String, String)>,
     /// Tables in both, tables whose every row height is equal, and rows compared (0.3.10's).
     pub tables: [usize; 3],
 }
@@ -260,6 +263,7 @@ pub fn compare_deck(python: &J, rust: &J, known: &[Known]) -> Comparison {
                 admitted.dedup();
                 for decision in admitted {
                     *out.known.entry(decision.to_owned()).or_default() += 1;
+                    out.known_at.push((format!("{at} {k}"), decision.to_owned()));
                 }
             }
             out.differences.extend(found);

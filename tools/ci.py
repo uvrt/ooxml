@@ -344,7 +344,7 @@ MODEL_CRATES = ("ooxml-oracle", "ooxml-base", "ooxml-xml", "ooxml-zip", "ooxml-o
                      "ooxml-drawingml", "ooxml-scene", "ooxml-metafile", "ooxml-word-layout", "ooxml-numfmt",
                      "ooxml-chart", "ooxml-render", "ooxml-tools", "ooxml-tools-derive", "ooxml-tools-chart", "ooxml-tools-shared", "ooxml-tools-word",
                       "ooxml-raster", "ooxml-style-names", "ooxml-provenance", "ooxml-word-pages", "ooxml-session", "ooxml-session-word", "ooxml-host", "ooxml-store",
-                      "ooxml-word-edit", "ooxml-markdown", "ooxml-sheets", "ooxml-slides", "ooxml-slides-layout",
+                      "ooxml-word-edit", "ooxml-markdown", "ooxml-sheets", "ooxml-slides", "ooxml-slides-layout", "ooxml-slides-render",
                       "ooxml-tools-slides", "ooxml-session-slides", "ooxml-tools-sheets")
 
 

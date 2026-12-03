@@ -39,8 +39,10 @@ ooxml-sheets.workspace = true
 ooxml-tools-sheets.workspace = true
 ooxml-slides.workspace = true
 ooxml-slides-layout.workspace = true
+ooxml-slides-render.workspace = true
 tiny-skia.workspace = true
 serde_json = { workspace = true, features = ["float_roundtrip"] }
+regex.workspace = true
 flate2.workspace = true
 
 [dev-dependencies]

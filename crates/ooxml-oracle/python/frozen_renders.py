@@ -16,6 +16,7 @@ so the renders are the same on this Mac and on a Linux runner.
 
     python frozen_renders.py write    # in the reference's environment, at the frozen commit
     python frozen_renders.py check    # every render again, byte for byte (the gates' frozen job)
+    python frozen_renders.py svgs --decks DIR --out OUT   # any decks' SVGs, pictures fingerprinted
 """
 
 from __future__ import annotations
@@ -251,11 +252,91 @@ def check(out: Path | None = None) -> int:
     return 1 if differ else 0
 
 
+def png_fingerprint(data: bytes) -> str:
+    """A PNG as ``WxH:depth:colour[:TAG...]:pixels`` -- its header, the tags of its other
+    chunks, and the start of the SHA-256 of its inflated image data, the same whichever zlib
+    deflated it (the Rust compare's ``pixels::png_fingerprint``)."""
+    import struct
+    import zlib
+
+    if not data.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "not-png:" + hashlib.sha256(data).hexdigest()[:16]
+    offset, idat, head = 8, bytearray(), ""
+    while offset + 8 <= len(data):
+        length = struct.unpack(">I", data[offset:offset + 4])[0]
+        tag = data[offset + 4:offset + 8]
+        end = min(offset + 8 + length, len(data))
+        body = data[min(offset + 8, end):end]
+        if tag == b"IHDR":
+            width, height = struct.unpack(">II", body[:8].ljust(8, b"\0"))
+            head = f"{width}x{height}:{body[8] if len(body) > 8 else 0}:{body[9] if len(body) > 9 else 0}"
+        elif tag == b"IDAT":
+            idat += body
+        elif tag != b"IEND":
+            head += ":" + tag.decode("latin-1")
+        offset += 12 + length
+    try:
+        pixels = hashlib.sha256(zlib.decompress(bytes(idat))).hexdigest()[:16]
+    except zlib.error:
+        pixels = "undecodable"
+    return f"{head}:{pixels}"
+
+
+def fingerprinted(svg: str) -> str:
+    """``svg`` with every embedded ``data:`` payload written as a fingerprint
+    (``data:fingerprint;<mime>,<print>``): a PNG's pixels (:func:`png_fingerprint`), any other
+    payload's bytes (the start of their SHA-256).  The Rust compare does the same to both sides,
+    so a decks folder kept outside the repository holds no pictures."""
+    import base64
+    import re
+
+    def replace(match: "re.Match[str]") -> str:
+        mime, payload = match.group(1), match.group(2)
+        try:
+            data = base64.b64decode(payload)
+        except ValueError:
+            return match.group(0)
+        mark = png_fingerprint(data) if mime == "image/png" else hashlib.sha256(data).hexdigest()[:16]
+        return f"data:fingerprint;{mime},{mark}"
+
+    return re.sub(r"data:([\w.+/-]+);base64,([A-Za-z0-9+/=]+)", replace, svg)
+
+
+def svgs(decks: Path, out: Path) -> int:
+    """Every ``.pptx`` below ``decks`` rendered to SVG as :func:`render` renders one (pinned
+    alike), each slide written to ``out/<deck>/slide-NN.svg`` with its pictures fingerprinted
+    (:func:`fingerprinted`); a deck the reference cannot render gets ``out/<deck>/error.txt``."""
+    from pptx2svg import ConvertOptions, convert_pptx_to_svg
+
+    frozen_reference.check()
+    frozen_streams.pin_slide_faces()
+    for deck in sorted(decks.rglob("*.pptx")):
+        name = deck.relative_to(decks).with_suffix("")
+        folder = out / name
+        shutil.rmtree(folder, ignore_errors=True)
+        folder.mkdir(parents=True)
+        try:
+            documents = convert_pptx_to_svg(deck, ConvertOptions(now=CLOCK, host_fonts=False))
+        except Exception as error:  # the reference's own failure is a fact of the run
+            (folder / "error.txt").write_text(f"{type(error).__name__}: {error}\n", encoding="utf-8")
+            print(f"{name}: {type(error).__name__}")
+            continue
+        for number, svg in enumerate(documents, 1):
+            (folder / f"slide-{number:02d}.svg").write_text(fingerprinted(svg), encoding="utf-8")
+        print(f"{name}: {len(documents)} slide(s)")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("command", choices=("write", "check"))
-    parser.add_argument("--out", type=Path, help="check: write each render that differs here")
+    parser.add_argument("command", choices=("write", "check", "svgs"))
+    parser.add_argument("--out", type=Path, help="check: write each render that differs here; svgs: where to write")
+    parser.add_argument("--decks", type=Path, help="svgs: every .pptx below this folder")
     args = parser.parse_args(argv)
+    if args.command == "svgs":
+        if args.decks is None or args.out is None:
+            parser.error("svgs needs --decks and --out")
+        return svgs(args.decks, args.out)
     return write() if args.command == "write" else check(args.out)
 
 

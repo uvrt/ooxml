@@ -71,6 +71,9 @@ pub const MAP: &[(&str, Place)] = &[
     // One master/layout/slide inheritance resolver over the deck model, used by render and
     // edit alike (phase 4, R1)
     ("ooxml-slides-layout", Place::Layer(3, 1)),
+    // A deck's slides painted: a resolved slide lowered to drawables, painted and written as
+    // SVG (phase 4, R3)
+    ("ooxml-slides-render", Place::Layer(3, 2)),
     ("ooxml-tools-derive", Place::Layer(4, 0)),
     ("ooxml-tools", Place::Layer(4, 1)),
     // The chart tools over a format's graphics (GraphicHost, GraphicWriter), no format's

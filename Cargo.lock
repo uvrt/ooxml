@@ -591,6 +591,7 @@ dependencies = [
  "ooxml-sheets",
  "ooxml-slides",
  "ooxml-slides-layout",
+ "ooxml-slides-render",
  "ooxml-store",
  "ooxml-text",
  "ooxml-tools",
@@ -603,6 +604,7 @@ dependencies = [
  "ooxml-word-pages",
  "ooxml-xml",
  "ooxml-zip",
+ "regex",
  "serde_json",
  "tiny-skia",
 ]
@@ -803,6 +805,19 @@ dependencies = [
  "ooxml-render",
  "ooxml-slides",
  "ooxml-text",
+]
+
+[[package]]
+name = "ooxml-slides-render"
+version = "0.1.0"
+dependencies = [
+ "ooxml-drawingml",
+ "ooxml-fonts",
+ "ooxml-opc",
+ "ooxml-render",
+ "ooxml-scene",
+ "ooxml-slides",
+ "ooxml-slides-layout",
 ]
 
 [[package]]
