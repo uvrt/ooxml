@@ -3,10 +3,14 @@
 //! escaped, delimiters kept off whitespace, and a block whose marks would read back otherwise
 //! written without strikethrough, then without emphasis -- checked by parsing the line back
 //! with markdown-it's rules (`ooxml_markdown::parse_inline`), as 0.1 does; paragraphs as
-//! Markdown lines, lists nested by level ([`text_block`]); comments and link destinations.
+//! Markdown lines, lists nested by level ([`text_block`]); comments and link destinations;
+//! and its inverse: whether text written into a deck holds what the escaper writes
+//! ([`outline_escapes`], 0.1's `MarkdownEscapeWarning`).
 //!
 //! Must not: read a deck.
 
+use ooxml_base::pyfmt::repr_str;
+use ooxml_base::pystr::{is_decimal, is_word};
 use ooxml_markdown::{parse_inline, Dialect, Kind, Token, Value};
 use ooxml_xml::view::py_space;
 
@@ -535,6 +539,143 @@ fn indented(text: &str, first: &str, rest: &str) -> Vec<String> {
             format!("{lead}{part}").trim_end_matches(py_space).to_owned()
         })
         .collect()
+}
+
+/// The escapes [`escape`] writes anywhere in a line, after the backslash (0.1's `_ESCAPED`):
+/// not `\\`, since a UNC path or a regular expression on a slide is real text more often than
+/// an escaped backslash is a mistake.
+const ESCAPED: &str = "*_`[]<~|&";
+
+/// The pieces of `text` that look like the outline's Markdown -- what [`escape`] and
+/// [`escape_line_start`] write, and `**` around a bold run -- that `old` (the text being
+/// replaced) does not already hold: 0.1's `outline_escapes`, its three patterns and its rule
+/// kept exactly. Each escape counts by its last two characters (`1\.` by `\.`), bold by
+/// itself; each piece once, in the patterns' order.
+///
+/// This is not a Markdown recogniser and does not use markdown-it (`ooxml_markdown`) on
+/// purpose: it asks whether the text holds this module's own escaper's output, narrowly, so
+/// real text passes -- markdown-it reads `C:\Users` as escapes, `x**a**y` and `__a__` as
+/// bold, and `1\)` anywhere, where 0.1 warns on none of them.
+pub(crate) fn outline_escapes(text: &str, old: &str) -> Vec<String> {
+    let chars: Vec<char> = text.chars().collect();
+    let mut found = escapes_anywhere(&chars);
+    found.extend(escapes_at_line_starts(&chars));
+    found.extend(bold_markup(&chars));
+    let mut seen: Vec<String> = Vec::new();
+    for piece in found {
+        let key: String = if piece.starts_with("**") {
+            piece.clone()
+        } else {
+            let tail: Vec<char> = piece.chars().collect();
+            tail.get(tail.len().saturating_sub(2)..)
+                .unwrap_or_default()
+                .iter()
+                .collect()
+        };
+        if !old.contains(key.as_str()) && !seen.contains(&piece) {
+            seen.push(piece);
+        }
+    }
+    seen
+}
+
+/// `\\[*_`\[\]<~|&]`, left to right without overlaps.
+fn escapes_anywhere(chars: &[char]) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut k = 0;
+    while k < chars.len() {
+        match (chars.get(k), chars.get(k + 1)) {
+            (Some('\\'), Some(&c)) if ESCAPED.contains(c) => {
+                out.push(format!("\\{c}"));
+                k += 2;
+            }
+            _ => k += 1,
+        }
+    }
+    out
+}
+
+/// `^[ \t]*(\\[#>+=-]|\d{1,9}(\\[.)]))` on each line (`^` after `\n` only, as Python's
+/// `re.MULTILINE` has it; `\d` any script's decimal digit): the escape with its number.
+fn escapes_at_line_starts(chars: &[char]) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut start = 0;
+    loop {
+        let mut k = start;
+        while matches!(chars.get(k), Some(' ' | '\t')) {
+            k += 1;
+        }
+        match (chars.get(k), chars.get(k + 1)) {
+            (Some('\\'), Some(&c)) if "#>+=-".contains(c) => out.push(format!("\\{c}")),
+            _ => {
+                let digits = chars.iter().skip(k).take_while(|c| is_decimal(**c)).count();
+                if (1..=9).contains(&digits)
+                    && chars.get(k + digits) == Some(&'\\')
+                    && matches!(chars.get(k + digits + 1), Some('.' | ')'))
+                {
+                    out.push(chars.get(k..k + digits + 2).unwrap_or_default().iter().collect());
+                }
+            }
+        }
+        match chars.iter().skip(start).position(|c| *c == '\n') {
+            Some(at) => start += at + 1,
+            None => return out,
+        }
+    }
+}
+
+/// `(?<![\w*])\*\*[^\s*](?:[^*]*[^\s*])?\*\*(?![\w*])`, left to right without overlaps (`\w`
+/// and `\s` Python's): what lies between the stars holds no star, so the closing `**` is the
+/// first star after the opening one.
+fn bold_markup(chars: &[char]) -> Vec<String> {
+    let edge = |c: Option<&char>| c.is_some_and(|c| *c == '*' || is_word(*c));
+    let mut out = Vec::new();
+    let mut k = 0;
+    while k + 1 < chars.len() {
+        let opens = chars.get(k) == Some(&'*')
+            && chars.get(k + 1) == Some(&'*')
+            && !edge(k.checked_sub(1).and_then(|b| chars.get(b)));
+        if opens {
+            let inner = k + 2;
+            let close = chars.iter().skip(inner).position(|c| *c == '*').map(|at| inner + at);
+            if let Some(close) = close {
+                let first = chars.get(inner).copied();
+                let last = close.checked_sub(1).and_then(|at| chars.get(at)).copied();
+                if close > inner
+                    && first.is_some_and(|c| !py_space(c))
+                    && last.is_some_and(|c| !py_space(c))
+                    && chars.get(close + 1) == Some(&'*')
+                    && !edge(chars.get(close + 2))
+                {
+                    out.push(chars.get(k..close + 2).unwrap_or_default().iter().collect());
+                    k = close + 2;
+                    continue;
+                }
+            }
+        }
+        k += 1;
+    }
+    out
+}
+
+/// 0.1's `MarkdownEscapeWarning` where `text`, written over `old` at `address`, holds the
+/// outline's Markdown ([`outline_escapes`]): the first three pieces shown.
+pub(crate) fn escape_warning(text: &str, old: &str, address: &str) -> Option<String> {
+    let pieces = outline_escapes(text, old);
+    if pieces.is_empty() {
+        return None;
+    }
+    let shown = pieces
+        .iter()
+        .take(3)
+        .map(|p| repr_str(p))
+        .collect::<Vec<_>>()
+        .join(", ");
+    Some(format!(
+        "MarkdownEscapeWarning: {address}: the new text has Markdown from to_outline ({shown}); it is written \
+         as given, backslashes and asterisks included.  For raw text to edit from use shape.text, \
+         deck.outline_blocks() or deck.find_text()."
+    ))
 }
 
 #[cfg(test)]

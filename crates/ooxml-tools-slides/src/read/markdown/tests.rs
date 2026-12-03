@@ -58,3 +58,24 @@ fn lists_nest_by_level_and_number_from_their_start() {
     ]);
     assert_eq!(lines, ["Intro", "", "- One", "  1. Sub", "  2. Sub two", "- Two"]);
 }
+
+/// 0.1.27's `outline_escapes` and `MarkdownEscapeWarning` on a table of texts
+/// (`outline-escapes-0.1.json`, recorded from the frozen reference by
+/// ph4-t2/scripts/ref_escapes.py): escapes, line starts, bold, Windows paths and the bold
+/// edge cases, each against the text it replaces.
+#[test]
+fn outline_escapes_are_found_as_0_1_finds_them() {
+    let rows: Vec<serde_json::Value> = serde_json::from_str(include_str!("outline-escapes-0.1.json")).unwrap();
+    assert_eq!(rows.len(), 67);
+    for row in &rows {
+        let text = row["text"].as_str().unwrap();
+        let old = row["old"].as_str().unwrap();
+        let pieces: Vec<String> = serde_json::from_value(row["pieces"].clone()).unwrap();
+        assert_eq!(outline_escapes(text, old), pieces, "{text:?} over {old:?}");
+        assert_eq!(
+            escape_warning(text, old, "256.2").as_deref(),
+            row["warning"].as_str(),
+            "{text:?} over {old:?}"
+        );
+    }
+}

@@ -6,9 +6,10 @@
 //! text spec's runs, paragraphs and frame written (`spec`); the shape's id stamped on its
 //! first mutation (notes never), a layout placeholder's text marked as its prompt, each
 //! target's fit for a short call ([`MAX_ITEM_FITS`]); values written by reference kept on
-//! their shape (`facts`), and a table's source record dropping the columns written; the
-//! forms not ported yet refused as waiting (a run's colour or hyperlink, paragraphs and runs
-//! as targets).
+//! their shape (`facts`), and a table's source record dropping the columns written; a
+//! paragraph or a run as the target refused as 0.1 refuses it once its address is read
+//! (`steps`), a SmartArt node refused as waiting; text holding the outline's Markdown said
+//! in a warning, as 0.1 says it (`read::markdown::escape_warning`).
 //! Its writing of a shape's text ([`write_text`]) is also `replace_text`'s ([`replace_text`]).
 //!
 //! Must not: check the deck after the edit (the format's checks, [`crate::checks`]) or commit
@@ -18,6 +19,7 @@ use crate::args::{Paragraph, SetText, SetTextItem};
 use crate::call::{DeckCall, SERVED};
 use crate::checks::{fit_json, shape_fit, slide_id_of};
 use crate::edit::{DeckEdit, Working};
+use crate::read::markdown::escape_warning;
 use crate::read::sheet::Sheet as Shapes;
 use facts::{forget_cells, placed, Spot};
 use holder::Place;
@@ -29,7 +31,7 @@ use ooxml_slides::new_parts::{default_language, notes};
 use ooxml_slides::reshape::with_shape;
 use ooxml_slides::{Deck, PartKind, ShapeId, Sheet};
 use ooxml_tools::written::Written;
-use ooxml_tools::{Done, Refusal, ToolError, ToolResult, WayOut};
+use ooxml_tools::{Done, Refusal, ToolError, ToolResult, TryCall, WayOut};
 use ooxml_xml::owned::Owned;
 use ooxml_xml::view::{attr, child, local};
 use ooxml_xml::{Attribute, Element, Node, QName};
@@ -44,6 +46,7 @@ pub(crate) mod holder;
 mod links;
 pub mod replace_text;
 mod spec;
+mod steps;
 
 /// Up to this many items, a call returns each target's own fit; beyond it (and in a batch)
 /// the checks' overflows say what does not fit.
@@ -78,8 +81,7 @@ pub fn set_text(args: &SetText, call: &DeckCall<'_>) -> ToolResult<Value> {
     let mut warnings = Vec::new();
     let mut items = Vec::new();
     for (index, given) in args.items.iter().enumerate() {
-        let field = format!("items[{index}]");
-        match item(call, given, &field, &mut warnings) {
+        match item(call, given, index, &mut warnings) {
             Ok(item) => items.push(item),
             Err(error) => return ToolResult::failed(error),
         }
@@ -100,7 +102,12 @@ pub fn set_text(args: &SetText, call: &DeckCall<'_>) -> ToolResult<Value> {
     };
     let mut done = Done::new(format!("Set the text of {} target(s)", items.len()));
     done.changed = args.items.iter().map(|i| i.target.clone()).collect();
-    done.data = Some(edited.out);
+    let mut out = edited.out;
+    // the text written that holds the outline's Markdown, said as 0.1 says it while writing
+    if let Some(Value::Array(said)) = out.as_object_mut().and_then(|o| o.remove("warnings")) {
+        warnings.extend(said.iter().filter_map(Value::as_str).map(str::to_owned));
+    }
+    done.data = Some(out);
     done.warnings = warnings;
     ToolResult::done(done)
 }
@@ -118,7 +125,8 @@ pub(crate) fn waiting_form(tool: &str, form: &str) -> ToolError {
 }
 
 /// An item checked, as 0.1 checks it before resolving its target (`one_text`).
-fn item(call: &DeckCall<'_>, given: &SetTextItem, field: &str, warnings: &mut Vec<String>) -> Result<Item, ToolError> {
+fn item(call: &DeckCall<'_>, given: &SetTextItem, index: usize, warnings: &mut Vec<String>) -> Result<Item, ToolError> {
+    let field = &format!("items[{index}]");
     let (text, paragraphs) = given_text(given, field, warnings)?;
     let target = given.target.clone();
     let (head, steps) = target
@@ -148,11 +156,14 @@ fn item(call: &DeckCall<'_>, given: &SetTextItem, field: &str, warnings: &mut Ve
             placed: Vec::new(),
         });
     }
+    if let Some(notes) = steps::notes_steps(call, &target, field) {
+        let scope = notes?.1;
+        return Err(whole_text_only(call, index, &target, &format!("{head}/notes"), scope));
+    }
     let cell = match steps {
-        Some(s) if s.split('/').next() == Some("notes") && !head.contains('.') => return Err(waiting("notes")),
         Some(s) => match cells::cell_step(s) {
             Some(cell) => Some(cell),
-            None => return Err(waiting("paragraphs, runs and SmartArt nodes")),
+            None => return Err(sub_target(call, index, &target, head, s)),
         },
         None => None,
     };
@@ -186,6 +197,89 @@ fn item(call: &DeckCall<'_>, given: &SetTextItem, field: &str, warnings: &mut Ve
         spec,
         placed,
     })
+}
+
+/// A target with steps past its holder (a paragraph or a run of a shape or a cell, or a step
+/// 0.1 does not know): refused as 0.1 refuses it, once its address is checked as 0.1 resolves
+/// it -- a SmartArt node is waiting.
+fn sub_target(call: &DeckCall<'_>, index: usize, target: &str, head: &str, steps: &str) -> ToolError {
+    let field = &format!("items[{index}]");
+    let found = match resolve_shape_of(call.deck, head, target, field) {
+        Ok(found) => found,
+        Err(error) => return error,
+    };
+    let (first, rest) = steps.split_once('/').unwrap_or((steps, ""));
+    if first.starts_with("node") {
+        return waiting("on SmartArt nodes");
+    }
+    let shape = found.element(call.deck);
+    let table = shape.as_deref().and_then(cells::table_of);
+    let label = format!("{}.{}", found.sheet, found.local);
+    let options = shape_options(call.deck, &found.part, &found.sheet.to_string());
+    let (address, body, steps) = match (cells::cell_step(first), table) {
+        (Some(cell), _) => {
+            if let Err(error) = found.cell(call.deck, target, cell, field) {
+                return error;
+            }
+            let (row, column) = cell;
+            let body = table.and_then(|t| holder::cell_text_body(t, cell));
+            (format!("{label}/cell{row},{column}"), body, rest)
+        }
+        // 0.1 fails inside on a paragraph of a table (a shape with no text frame): refused
+        // as a step it does not know, as format_text refuses it
+        (None, Some(_)) => return steps::unknown(&options, target, first, field),
+        (None, None) => (
+            label,
+            shape
+                .as_deref()
+                .and_then(|s| child(s, "txBody"))
+                .map(|b| Arc::new(b.clone())),
+            steps,
+        ),
+    };
+    if steps.is_empty() {
+        return steps::unknown(&options, target, steps, field);
+    }
+    let holder = steps::Holder {
+        address,
+        body: body.as_deref(),
+        options,
+    };
+    match steps::scope(&holder, target, steps, field) {
+        Ok(scope) => whole_text_only(call, index, target, &holder.address, scope),
+        Err(error) => error,
+    }
+}
+
+/// A paragraph or a run as `ppt_set_text`'s target, refused as 0.1 refuses it
+/// (`invalid_arguments` at the target) without its Python form (`<Paragraph 256.2/p0 'Plan'>
+/// holds no text`): the way out the call made on the whole text it is in.
+fn whole_text_only(call: &DeckCall<'_>, index: usize, target: &str, holder: &str, scope: holder::Scope) -> ToolError {
+    let what = match scope {
+        holder::Scope::Run { .. } => "a run",
+        _ => "a paragraph",
+    };
+    let mut arguments = call.arguments.clone();
+    if let Some(Value::Object(item)) = arguments
+        .get_mut("items")
+        .and_then(Value::as_array_mut)
+        .and_then(|items| items.get_mut(index))
+    {
+        item.insert("target".into(), Value::from(holder));
+    }
+    ToolError::refusal(
+        Refusal::InvalidArguments,
+        format!(
+            "{target} is {what}: ppt_set_text writes the whole text of {holder}; give its paragraphs there, \
+             or format {what} with ppt_format_text"
+        ),
+        WayOut::call(TryCall {
+            tool: "ppt_set_text".to_owned(),
+            arguments,
+            fill: Vec::new(),
+        }),
+    )
+    .at(format!("items[{index}].target"))
 }
 
 /// The item's `text` and `paragraphs` as they are written: an empty one beside the other says
@@ -484,8 +578,11 @@ struct SetTextEdit<'a> {
 impl DeckEdit for SetTextEdit<'_> {
     fn prepare(&self, working: &mut Working) -> Result<Value, ToolError> {
         let mut cells_written = Vec::new();
+        let mut warnings = Vec::new();
         for item in self.items {
             if let Some(slide) = item.notes {
+                let old = notes_text(working, slide)?;
+                warnings.extend(escape_warning(&item.text, &old, &format!("{slide}/notes")));
                 // the notes take the values but keep no facts
                 let part = write_notes(working, slide, &item.text, self.language)?;
                 write_spec(working, Place::Notes(&part), &item.spec)?;
@@ -494,6 +591,12 @@ impl DeckEdit for SetTextEdit<'_> {
             let found = resolve(working.deck(), &item.shape, &item.field)?;
             let spot = Spot::of(&found, item.cell);
             let before = spot.text(working)?;
+            let address = text_address(&found, item.cell);
+            warnings.extend(escape_warning(
+                &item.text,
+                before.as_deref().unwrap_or_default(),
+                &address,
+            ));
             match item.cell {
                 Some(cell) => write_cell_text(working, &found, cell, &item.text)?,
                 None => write_text(working, &found, &item.text)?,
@@ -526,8 +629,39 @@ impl DeckEdit for SetTextEdit<'_> {
         }
         let mut out = Map::new();
         out.insert("fits".into(), Value::Object(fits));
+        out.insert("warnings".into(), Value::from(warnings));
         Ok(Value::Object(out))
     }
+}
+
+/// The address 0.1 gives a text frame: the shape's (`256.2`), or its cell's
+/// (`256.5/cell0,1`).
+pub(crate) fn text_address(found: &Found, cell: Option<(usize, usize)>) -> String {
+    match cell {
+        Some((row, column)) => format!("{}.{}/cell{row},{column}", found.sheet, found.local),
+        None => format!("{}.{}", found.sheet, found.local),
+    }
+}
+
+/// The text of the speaker notes of `slide` as the edit has left them (0.1's notes
+/// `TextFrame.text`): empty where it has no notes page.
+///
+/// # Errors
+/// As [`Working::tree`].
+pub(crate) fn notes_text(working: &mut Working, slide: u32) -> Result<String, ToolError> {
+    let deck = working.deck_now()?;
+    let Some(slide_part) = deck.slide(slide).map(|s| s.part.clone()) else {
+        return Ok(String::new());
+    };
+    let Some(part) = notes::notes_part(deck.package(), &slide_part) else {
+        return Ok(String::new());
+    };
+    let tree = working.tree(&part)?;
+    let root = tree.root();
+    Ok(notes::body_path(root)
+        .and_then(|path| ooxml_slides::reshape::shape_at(root, &path))
+        .map(|shape| facts::body_text(child(shape, "txBody")))
+        .unwrap_or_default())
 }
 
 /// `found`'s text written as `text` (0.1's `TextFrame.set_text` with a string): its id stamped

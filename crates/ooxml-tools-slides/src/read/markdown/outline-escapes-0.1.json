@@ -1,0 +1,482 @@
+[
+ {
+  "text": "plain text",
+  "old": "",
+  "pieces": [],
+  "warning": null
+ },
+ {
+  "text": "",
+  "old": "",
+  "pieces": [],
+  "warning": null
+ },
+ {
+  "text": "**Bold** and 1\\. item",
+  "old": "",
+  "pieces": [
+   "**Bold**"
+  ],
+  "warning": "MarkdownEscapeWarning: 256.2: the new text has Markdown from to_outline ('**Bold**'); it is written as given, backslashes and asterisks included.  For raw text to edit from use shape.text, deck.outline_blocks() or deck.find_text()."
+ },
+ {
+  "text": "1\\. item",
+  "old": "",
+  "pieces": [
+   "1\\."
+  ],
+  "warning": "MarkdownEscapeWarning: 256.2: the new text has Markdown from to_outline ('1\\\\.'); it is written as given, backslashes and asterisks included.  For raw text to edit from use shape.text, deck.outline_blocks() or deck.find_text()."
+ },
+ {
+  "text": "  1\\. item",
+  "old": "",
+  "pieces": [
+   "1\\."
+  ],
+  "warning": "MarkdownEscapeWarning: 256.2: the new text has Markdown from to_outline ('1\\\\.'); it is written as given, backslashes and asterisks included.  For raw text to edit from use shape.text, deck.outline_blocks() or deck.find_text()."
+ },
+ {
+  "text": "\t12\\) item",
+  "old": "",
+  "pieces": [
+   "12\\)"
+  ],
+  "warning": "MarkdownEscapeWarning: 256.2: the new text has Markdown from to_outline ('12\\\\)'); it is written as given, backslashes and asterisks included.  For raw text to edit from use shape.text, deck.outline_blocks() or deck.find_text()."
+ },
+ {
+  "text": "123456789\\. nine digits",
+  "old": "",
+  "pieces": [
+   "123456789\\."
+  ],
+  "warning": "MarkdownEscapeWarning: 256.2: the new text has Markdown from to_outline ('123456789\\\\.'); it is written as given, backslashes and asterisks included.  For raw text to edit from use shape.text, deck.outline_blocks() or deck.find_text()."
+ },
+ {
+  "text": "1234567890\\. ten digits",
+  "old": "",
+  "pieces": [],
+  "warning": null
+ },
+ {
+  "text": "a 1\\. not at start",
+  "old": "",
+  "pieces": [],
+  "warning": null
+ },
+ {
+  "text": "١٢\\. arabic-indic digits",
+  "old": "",
+  "pieces": [
+   "١٢\\."
+  ],
+  "warning": "MarkdownEscapeWarning: 256.2: the new text has Markdown from to_outline ('١٢\\\\.'); it is written as given, backslashes and asterisks included.  For raw text to edit from use shape.text, deck.outline_blocks() or deck.find_text()."
+ },
+ {
+  "text": "²\\. superscript two",
+  "old": "",
+  "pieces": [],
+  "warning": null
+ },
+ {
+  "text": "\\# Heading",
+  "old": "",
+  "pieces": [
+   "\\#"
+  ],
+  "warning": "MarkdownEscapeWarning: 256.2: the new text has Markdown from to_outline ('\\\\#'); it is written as given, backslashes and asterisks included.  For raw text to edit from use shape.text, deck.outline_blocks() or deck.find_text()."
+ },
+ {
+  "text": "\\> quote",
+  "old": "",
+  "pieces": [
+   "\\>"
+  ],
+  "warning": "MarkdownEscapeWarning: 256.2: the new text has Markdown from to_outline ('\\\\>'); it is written as given, backslashes and asterisks included.  For raw text to edit from use shape.text, deck.outline_blocks() or deck.find_text()."
+ },
+ {
+  "text": "\\+ plus",
+  "old": "",
+  "pieces": [
+   "\\+"
+  ],
+  "warning": "MarkdownEscapeWarning: 256.2: the new text has Markdown from to_outline ('\\\\+'); it is written as given, backslashes and asterisks included.  For raw text to edit from use shape.text, deck.outline_blocks() or deck.find_text()."
+ },
+ {
+  "text": "\\- dash",
+  "old": "",
+  "pieces": [
+   "\\-"
+  ],
+  "warning": "MarkdownEscapeWarning: 256.2: the new text has Markdown from to_outline ('\\\\-'); it is written as given, backslashes and asterisks included.  For raw text to edit from use shape.text, deck.outline_blocks() or deck.find_text()."
+ },
+ {
+  "text": "\\= rule",
+  "old": "",
+  "pieces": [
+   "\\="
+  ],
+  "warning": "MarkdownEscapeWarning: 256.2: the new text has Markdown from to_outline ('\\\\='); it is written as given, backslashes and asterisks included.  For raw text to edit from use shape.text, deck.outline_blocks() or deck.find_text()."
+ },
+ {
+  "text": "  \\- indented dash",
+  "old": "",
+  "pieces": [
+   "\\-"
+  ],
+  "warning": "MarkdownEscapeWarning: 256.2: the new text has Markdown from to_outline ('\\\\-'); it is written as given, backslashes and asterisks included.  For raw text to edit from use shape.text, deck.outline_blocks() or deck.find_text()."
+ },
+ {
+  "text": "x \\- mid-line dash",
+  "old": "",
+  "pieces": [],
+  "warning": null
+ },
+ {
+  "text": "line\n\\+ plus",
+  "old": "",
+  "pieces": [
+   "\\+"
+  ],
+  "warning": "MarkdownEscapeWarning: 256.2: the new text has Markdown from to_outline ('\\\\+'); it is written as given, backslashes and asterisks included.  For raw text to edit from use shape.text, deck.outline_blocks() or deck.find_text()."
+ },
+ {
+  "text": "line\r\\+ plus",
+  "old": "",
+  "pieces": [],
+  "warning": null
+ },
+ {
+  "text": "one\n\n  2\\) two\n\\# three",
+  "old": "",
+  "pieces": [
+   "2\\)",
+   "\\#"
+  ],
+  "warning": "MarkdownEscapeWarning: 256.2: the new text has Markdown from to_outline ('2\\\\)', '\\\\#'); it is written as given, backslashes and asterisks included.  For raw text to edit from use shape.text, deck.outline_blocks() or deck.find_text()."
+ },
+ {
+  "text": "\\* \\_ \\` \\[ \\] \\< \\~ \\| \\&",
+  "old": "",
+  "pieces": [
+   "\\*",
+   "\\_",
+   "\\`",
+   "\\[",
+   "\\]",
+   "\\<",
+   "\\~",
+   "\\|",
+   "\\&"
+  ],
+  "warning": "MarkdownEscapeWarning: 256.2: the new text has Markdown from to_outline ('\\\\*', '\\\\_', '\\\\`'); it is written as given, backslashes and asterisks included.  For raw text to edit from use shape.text, deck.outline_blocks() or deck.find_text()."
+ },
+ {
+  "text": "\\*\\*",
+  "old": "",
+  "pieces": [
+   "\\*"
+  ],
+  "warning": "MarkdownEscapeWarning: 256.2: the new text has Markdown from to_outline ('\\\\*'); it is written as given, backslashes and asterisks included.  For raw text to edit from use shape.text, deck.outline_blocks() or deck.find_text()."
+ },
+ {
+  "text": "\\\\*",
+  "old": "",
+  "pieces": [
+   "\\*"
+  ],
+  "warning": "MarkdownEscapeWarning: 256.2: the new text has Markdown from to_outline ('\\\\*'); it is written as given, backslashes and asterisks included.  For raw text to edit from use shape.text, deck.outline_blocks() or deck.find_text()."
+ },
+ {
+  "text": "a \\\\ b",
+  "old": "",
+  "pieces": [],
+  "warning": null
+ },
+ {
+  "text": "\\!",
+  "old": "",
+  "pieces": [],
+  "warning": null
+ },
+ {
+  "text": "\\.",
+  "old": "",
+  "pieces": [],
+  "warning": null
+ },
+ {
+  "text": "C:\\Users\\x",
+  "old": "",
+  "pieces": [],
+  "warning": null
+ },
+ {
+  "text": "C:\\Program Files\\App",
+  "old": "",
+  "pieces": [],
+  "warning": null
+ },
+ {
+  "text": "\\\\server\\share",
+  "old": "",
+  "pieces": [],
+  "warning": null
+ },
+ {
+  "text": "\\server\\*",
+  "old": "",
+  "pieces": [
+   "\\*"
+  ],
+  "warning": "MarkdownEscapeWarning: 256.2: the new text has Markdown from to_outline ('\\\\*'); it is written as given, backslashes and asterisks included.  For raw text to edit from use shape.text, deck.outline_blocks() or deck.find_text()."
+ },
+ {
+  "text": "regex \\d+\\s*",
+  "old": "",
+  "pieces": [],
+  "warning": null
+ },
+ {
+  "text": "path C:\\_temp",
+  "old": "",
+  "pieces": [
+   "\\_"
+  ],
+  "warning": "MarkdownEscapeWarning: 256.2: the new text has Markdown from to_outline ('\\\\_'); it is written as given, backslashes and asterisks included.  For raw text to edit from use shape.text, deck.outline_blocks() or deck.find_text()."
+ },
+ {
+  "text": "3 \\* 4",
+  "old": "",
+  "pieces": [
+   "\\*"
+  ],
+  "warning": "MarkdownEscapeWarning: 256.2: the new text has Markdown from to_outline ('\\\\*'); it is written as given, backslashes and asterisks included.  For raw text to edit from use shape.text, deck.outline_blocks() or deck.find_text()."
+ },
+ {
+  "text": "**a**",
+  "old": "",
+  "pieces": [
+   "**a**"
+  ],
+  "warning": "MarkdownEscapeWarning: 256.2: the new text has Markdown from to_outline ('**a**'); it is written as given, backslashes and asterisks included.  For raw text to edit from use shape.text, deck.outline_blocks() or deck.find_text()."
+ },
+ {
+  "text": "**a b**",
+  "old": "",
+  "pieces": [
+   "**a b**"
+  ],
+  "warning": "MarkdownEscapeWarning: 256.2: the new text has Markdown from to_outline ('**a b**'); it is written as given, backslashes and asterisks included.  For raw text to edit from use shape.text, deck.outline_blocks() or deck.find_text()."
+ },
+ {
+  "text": "** a**",
+  "old": "",
+  "pieces": [],
+  "warning": null
+ },
+ {
+  "text": "**a **",
+  "old": "",
+  "pieces": [],
+  "warning": null
+ },
+ {
+  "text": "x**a**y",
+  "old": "",
+  "pieces": [],
+  "warning": null
+ },
+ {
+  "text": "**a**b",
+  "old": "",
+  "pieces": [],
+  "warning": null
+ },
+ {
+  "text": "a**b**",
+  "old": "",
+  "pieces": [],
+  "warning": null
+ },
+ {
+  "text": "__a__",
+  "old": "",
+  "pieces": [],
+  "warning": null
+ },
+ {
+  "text": "*em*",
+  "old": "",
+  "pieces": [],
+  "warning": null
+ },
+ {
+  "text": "***a***",
+  "old": "",
+  "pieces": [],
+  "warning": null
+ },
+ {
+  "text": "**a*b**",
+  "old": "",
+  "pieces": [],
+  "warning": null
+ },
+ {
+  "text": "**a**, **b**",
+  "old": "",
+  "pieces": [
+   "**a**",
+   "**b**"
+  ],
+  "warning": "MarkdownEscapeWarning: 256.2: the new text has Markdown from to_outline ('**a**', '**b**'); it is written as given, backslashes and asterisks included.  For raw text to edit from use shape.text, deck.outline_blocks() or deck.find_text()."
+ },
+ {
+  "text": "(**a**)",
+  "old": "",
+  "pieces": [
+   "**a**"
+  ],
+  "warning": "MarkdownEscapeWarning: 256.2: the new text has Markdown from to_outline ('**a**'); it is written as given, backslashes and asterisks included.  For raw text to edit from use shape.text, deck.outline_blocks() or deck.find_text()."
+ },
+ {
+  "text": "_**a**_",
+  "old": "",
+  "pieces": [],
+  "warning": null
+ },
+ {
+  "text": "é**a**",
+  "old": "",
+  "pieces": [],
+  "warning": null
+ },
+ {
+  "text": "**a**é",
+  "old": "",
+  "pieces": [],
+  "warning": null
+ },
+ {
+  "text": "**a **",
+  "old": "",
+  "pieces": [],
+  "warning": null
+ },
+ {
+  "text": "** a**",
+  "old": "",
+  "pieces": [],
+  "warning": null
+ },
+ {
+  "text": "**a\nb**",
+  "old": "",
+  "pieces": [
+   "**a\nb**"
+  ],
+  "warning": "MarkdownEscapeWarning: 256.2: the new text has Markdown from to_outline ('**a\\nb**'); it is written as given, backslashes and asterisks included.  For raw text to edit from use shape.text, deck.outline_blocks() or deck.find_text()."
+ },
+ {
+  "text": "****",
+  "old": "",
+  "pieces": [],
+  "warning": null
+ },
+ {
+  "text": "** **",
+  "old": "",
+  "pieces": [],
+  "warning": null
+ },
+ {
+  "text": "**a** **a**",
+  "old": "",
+  "pieces": [
+   "**a**"
+  ],
+  "warning": "MarkdownEscapeWarning: 256.2: the new text has Markdown from to_outline ('**a**'); it is written as given, backslashes and asterisks included.  For raw text to edit from use shape.text, deck.outline_blocks() or deck.find_text()."
+ },
+ {
+  "text": "**x** **y** **z** **w**",
+  "old": "",
+  "pieces": [
+   "**x**",
+   "**y**",
+   "**z**",
+   "**w**"
+  ],
+  "warning": "MarkdownEscapeWarning: 256.2: the new text has Markdown from to_outline ('**x**', '**y**', '**z**'); it is written as given, backslashes and asterisks included.  For raw text to edit from use shape.text, deck.outline_blocks() or deck.find_text()."
+ },
+ {
+  "text": "1\\. a\n2\\. b\n3\\. c\n\\* d",
+  "old": "",
+  "pieces": [
+   "\\*",
+   "1\\.",
+   "2\\.",
+   "3\\."
+  ],
+  "warning": "MarkdownEscapeWarning: 256.2: the new text has Markdown from to_outline ('\\\\*', '1\\\\.', '2\\\\.'); it is written as given, backslashes and asterisks included.  For raw text to edit from use shape.text, deck.outline_blocks() or deck.find_text()."
+ },
+ {
+  "text": "**Plan**",
+  "old": "**Plan**",
+  "pieces": [],
+  "warning": null
+ },
+ {
+  "text": "**Plan** again",
+  "old": "**Plan**",
+  "pieces": [],
+  "warning": null
+ },
+ {
+  "text": "\\*b",
+  "old": "x \\* y",
+  "pieces": [],
+  "warning": null
+ },
+ {
+  "text": "1\\. item",
+  "old": "an \\. was here",
+  "pieces": [],
+  "warning": null
+ },
+ {
+  "text": "12\\) x",
+  "old": "a \\) b",
+  "pieces": [],
+  "warning": null
+ },
+ {
+  "text": "**a**",
+  "old": "**b**",
+  "pieces": [
+   "**a**"
+  ],
+  "warning": "MarkdownEscapeWarning: 256.2: the new text has Markdown from to_outline ('**a**'); it is written as given, backslashes and asterisks included.  For raw text to edit from use shape.text, deck.outline_blocks() or deck.find_text()."
+ },
+ {
+  "text": "\\#x",
+  "old": "\\#",
+  "pieces": [],
+  "warning": null
+ },
+ {
+  "text": "\\* \\*",
+  "old": "",
+  "pieces": [
+   "\\*"
+  ],
+  "warning": "MarkdownEscapeWarning: 256.2: the new text has Markdown from to_outline ('\\\\*'); it is written as given, backslashes and asterisks included.  For raw text to edit from use shape.text, deck.outline_blocks() or deck.find_text()."
+ },
+ {
+  "text": "1\\. a\n1\\. b",
+  "old": "",
+  "pieces": [
+   "1\\."
+  ],
+  "warning": "MarkdownEscapeWarning: 256.2: the new text has Markdown from to_outline ('1\\\\.'); it is written as given, backslashes and asterisks included.  For raw text to edit from use shape.text, deck.outline_blocks() or deck.find_text()."
+ }
+]

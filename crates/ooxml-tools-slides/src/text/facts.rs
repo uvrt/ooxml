@@ -37,7 +37,7 @@ pub(crate) struct Spot {
 }
 
 /// The text of a text body: its paragraphs joined by `\n` (0.1's `TextFrame.text`).
-fn body_text(body: Option<&Element>) -> String {
+pub(crate) fn body_text(body: Option<&Element>) -> String {
     body.map(|b| {
         b.child_elements()
             .filter(|p| local(p) == "p")

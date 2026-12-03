@@ -1,0 +1,1195 @@
+[
+ {
+  "case": "notes_p0_bold",
+  "deck": "noted",
+  "calls": [
+   [
+    "ppt_format_text",
+    {
+     "items": [
+      {
+       "target": "256/notes/p0",
+       "bold": true
+      }
+     ]
+    }
+   ]
+  ],
+  "replies": [
+   {
+    "ok": true,
+    "changed": [
+     "256/notes/p0"
+    ]
+   }
+  ],
+  "body": "<p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang=\"en-US\" b=\"1\"/><a:t>Say it slowly</a:t></a:r><a:endParaRPr lang=\"en-US\"/></a:p></p:txBody>"
+ },
+ {
+  "case": "notes_r0_italic_size",
+  "deck": "noted",
+  "calls": [
+   [
+    "ppt_format_text",
+    {
+     "items": [
+      {
+       "target": "256/notes/p0/r0",
+       "italic": true,
+       "size": 20
+      }
+     ]
+    }
+   ]
+  ],
+  "replies": [
+   {
+    "ok": true,
+    "changed": [
+     "256/notes/p0/r0"
+    ]
+   }
+  ],
+  "body": "<p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang=\"en-US\" i=\"1\" sz=\"2000\"/><a:t>Say it slowly</a:t></a:r><a:endParaRPr lang=\"en-US\"/></a:p></p:txBody>"
+ },
+ {
+  "case": "notes_p0_bullet",
+  "deck": "noted",
+  "calls": [
+   [
+    "ppt_format_text",
+    {
+     "items": [
+      {
+       "target": "256/notes/p0",
+       "bullet": "bullet"
+      }
+     ]
+    }
+   ]
+  ],
+  "replies": [
+   {
+    "ok": true,
+    "changed": [
+     "256/notes/p0"
+    ]
+   }
+  ],
+  "body": "<p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:pPr marL=\"171450\" indent=\"-171450\"><a:buChar char=\"•\"/></a:pPr><a:r><a:rPr lang=\"en-US\"/><a:t>Say it slowly</a:t></a:r><a:endParaRPr lang=\"en-US\"/></a:p></p:txBody>"
+ },
+ {
+  "case": "notes_p0_number_align",
+  "deck": "noted",
+  "calls": [
+   [
+    "ppt_format_text",
+    {
+     "items": [
+      {
+       "target": "256/notes/p0",
+       "bullet": "number",
+       "align": "center",
+       "space_after": 6
+      }
+     ]
+    }
+   ]
+  ],
+  "replies": [
+   {
+    "ok": true,
+    "changed": [
+     "256/notes/p0"
+    ]
+   }
+  ],
+  "body": "<p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:pPr algn=\"ctr\"><a:spcAft><a:spcPts val=\"600\"/></a:spcAft><a:buAutoNum type=\"arabicPeriod\"/></a:pPr><a:r><a:rPr lang=\"en-US\"/><a:t>Say it slowly</a:t></a:r><a:endParaRPr lang=\"en-US\"/></a:p></p:txBody>"
+ },
+ {
+  "case": "notes_r0_bullet_size",
+  "deck": "noted",
+  "calls": [
+   [
+    "ppt_format_text",
+    {
+     "items": [
+      {
+       "target": "256/notes/p0/r0",
+       "bullet": "bullet",
+       "size": 20
+      }
+     ]
+    }
+   ]
+  ],
+  "replies": [
+   {
+    "ok": true,
+    "changed": [
+     "256/notes/p0/r0"
+    ]
+   }
+  ],
+  "body": "<p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang=\"en-US\" sz=\"2000\"/><a:t>Say it slowly</a:t></a:r><a:endParaRPr lang=\"en-US\"/></a:p></p:txBody>"
+ },
+ {
+  "case": "notes_p0_colour",
+  "deck": "noted",
+  "calls": [
+   [
+    "ppt_format_text",
+    {
+     "items": [
+      {
+       "target": "256/notes/p0",
+       "color": "accent2",
+       "underline": true
+      }
+     ]
+    }
+   ]
+  ],
+  "replies": [
+   {
+    "ok": true,
+    "changed": [
+     "256/notes/p0"
+    ]
+   }
+  ],
+  "body": "<p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang=\"en-US\" u=\"sng\"><a:solidFill><a:schemeClr val=\"accent2\"/></a:solidFill></a:rPr><a:t>Say it slowly</a:t></a:r><a:endParaRPr lang=\"en-US\"/></a:p></p:txBody>"
+ },
+ {
+  "case": "notes_p0_link",
+  "deck": "noted",
+  "calls": [
+   [
+    "ppt_format_text",
+    {
+     "items": [
+      {
+       "target": "256/notes/p0",
+       "hyperlink": "https://example.org/a"
+      }
+     ]
+    }
+   ]
+  ],
+  "replies": [
+   {
+    "ok": true,
+    "changed": [
+     "256/notes/p0"
+    ]
+   }
+  ],
+  "body": "<p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang=\"en-US\"><a:hlinkClick r:id=\"rId3\"/></a:rPr><a:t>Say it slowly</a:t></a:r><a:endParaRPr lang=\"en-US\"/></a:p></p:txBody>"
+ },
+ {
+  "case": "notes_p1_of_two",
+  "deck": "noted",
+  "calls": [
+   [
+    "ppt_set_text",
+    {
+     "items": [
+      {
+       "target": "256/notes",
+       "text": "One\nTwo words"
+      }
+     ]
+    }
+   ],
+   [
+    "ppt_format_text",
+    {
+     "items": [
+      {
+       "target": "256/notes/p1",
+       "bold": true,
+       "level": 1
+      }
+     ]
+    }
+   ]
+  ],
+  "replies": [
+   {
+    "ok": true,
+    "changed": [
+     "256/notes"
+    ]
+   },
+   {
+    "ok": true,
+    "changed": [
+     "256/notes/p1"
+    ]
+   }
+  ],
+  "body": "<p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang=\"en-US\"/><a:t>One</a:t></a:r><a:endParaRPr lang=\"en-US\"/></a:p><a:p><a:pPr lvl=\"1\"/><a:r><a:rPr lang=\"en-US\" b=\"1\"/><a:t>Two words</a:t></a:r><a:endParaRPr lang=\"en-US\"/></a:p></p:txBody>"
+ },
+ {
+  "case": "notes_p1_r0_of_two",
+  "deck": "noted",
+  "calls": [
+   [
+    "ppt_set_text",
+    {
+     "items": [
+      {
+       "target": "256/notes",
+       "text": "One\nTwo words"
+      }
+     ]
+    }
+   ],
+   [
+    "ppt_format_text",
+    {
+     "items": [
+      {
+       "target": "256/notes/p1/r0",
+       "strike": true
+      }
+     ]
+    }
+   ]
+  ],
+  "replies": [
+   {
+    "ok": true,
+    "changed": [
+     "256/notes"
+    ]
+   },
+   {
+    "ok": true,
+    "changed": [
+     "256/notes/p1/r0"
+    ]
+   }
+  ],
+  "body": "<p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang=\"en-US\"/><a:t>One</a:t></a:r><a:endParaRPr lang=\"en-US\"/></a:p><a:p><a:r><a:rPr lang=\"en-US\" strike=\"sngStrike\"/><a:t>Two words</a:t></a:r><a:endParaRPr lang=\"en-US\"/></a:p></p:txBody>"
+ },
+ {
+  "case": "notes_size_zero",
+  "deck": "noted",
+  "calls": [
+   [
+    "ppt_format_text",
+    {
+     "items": [
+      {
+       "target": "256/notes/p0",
+       "size": 20
+      }
+     ]
+    }
+   ],
+   [
+    "ppt_format_text",
+    {
+     "items": [
+      {
+       "target": "256/notes/p0",
+       "size": 0
+      }
+     ]
+    }
+   ]
+  ],
+  "replies": [
+   {
+    "ok": true,
+    "changed": [
+     "256/notes/p0"
+    ]
+   },
+   {
+    "ok": true,
+    "changed": [
+     "256/notes/p0"
+    ]
+   }
+  ],
+  "body": "<p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang=\"en-US\"/><a:t>Say it slowly</a:t></a:r><a:endParaRPr lang=\"en-US\"/></a:p></p:txBody>"
+ },
+ {
+  "case": "notes_none_p0",
+  "deck": "plan",
+  "calls": [
+   [
+    "ppt_format_text",
+    {
+     "items": [
+      {
+       "target": "256/notes/p0",
+       "bold": true
+      }
+     ]
+    }
+   ]
+  ],
+  "replies": [
+   {
+    "ok": false,
+    "error": {
+     "code": "not_found",
+     "message": "'256/notes/p0': 256/notes has 0 paragraphs; no p0",
+     "field": "items[0].target",
+     "valid_options": [
+      "256.2 (shape: Title 1)"
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "case": "notes_none_p0_frame",
+  "deck": "plan",
+  "calls": [
+   [
+    "ppt_format_text",
+    {
+     "items": [
+      {
+       "target": "256/notes/p0",
+       "bold": true,
+       "anchor": "top"
+      }
+     ]
+    }
+   ]
+  ],
+  "replies": [
+   {
+    "ok": false,
+    "error": {
+     "code": "not_found",
+     "message": "'256/notes/p0': 256/notes has 0 paragraphs; no p0",
+     "field": "items[0].target",
+     "valid_options": [
+      "256.2 (shape: Title 1)"
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "case": "notes_r3",
+  "deck": "noted",
+  "calls": [
+   [
+    "ppt_format_text",
+    {
+     "items": [
+      {
+       "target": "256/notes/p0/r3",
+       "bold": true
+      }
+     ]
+    }
+   ]
+  ],
+  "replies": [
+   {
+    "ok": false,
+    "error": {
+     "code": "not_found",
+     "message": "'256/notes/p0/r3': 256/notes/p0 has 1 runs; no r3",
+     "field": "items[0].target",
+     "valid_options": [
+      "256.2 (shape: Title 1)"
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "case": "notes_unknown",
+  "deck": "noted",
+  "calls": [
+   [
+    "ppt_format_text",
+    {
+     "items": [
+      {
+       "target": "256/notes/x",
+       "bold": true
+      }
+     ]
+    }
+   ]
+  ],
+  "replies": [
+   {
+    "ok": false,
+    "error": {
+     "code": "not_found",
+     "message": "'256/notes/x': cannot resolve 'x' in address '256/notes/x'",
+     "field": "items[0].target",
+     "valid_options": [
+      "256.2 (shape: Title 1)"
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "case": "notes_unknown_after_run",
+  "deck": "noted",
+  "calls": [
+   [
+    "ppt_format_text",
+    {
+     "items": [
+      {
+       "target": "256/notes/p0/r0/zz",
+       "bold": true
+      }
+     ]
+    }
+   ]
+  ],
+  "replies": [
+   {
+    "ok": false,
+    "error": {
+     "code": "not_found",
+     "message": "'256/notes/p0/r0/zz': cannot resolve 'zz' in address '256/notes/p0/r0/zz'",
+     "field": "items[0].target",
+     "valid_options": [
+      "256.2 (shape: Title 1)"
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "case": "notes_unknown_run",
+  "deck": "noted",
+  "calls": [
+   [
+    "ppt_format_text",
+    {
+     "items": [
+      {
+       "target": "256/notes/p0/x",
+       "bold": true
+      }
+     ]
+    }
+   ]
+  ],
+  "replies": [
+   {
+    "ok": false,
+    "error": {
+     "code": "not_found",
+     "message": "'256/notes/p0/x': cannot resolve 'x' in address '256/notes/p0/x'",
+     "field": "items[0].target",
+     "valid_options": [
+      "256.2 (shape: Title 1)"
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "case": "notes_frame",
+  "deck": "noted",
+  "calls": [
+   [
+    "ppt_format_text",
+    {
+     "items": [
+      {
+       "target": "256/notes/p0",
+       "anchor": "top"
+      }
+     ]
+    }
+   ]
+  ],
+  "replies": [
+   {
+    "ok": false,
+    "error": {
+     "code": "invalid_arguments",
+     "message": "frame properties (insets, anchor, autofit, font_scale, wrap) go on a shape or cell",
+     "field": "items[0].anchor",
+     "valid_options": []
+    }
+   }
+  ]
+ },
+ {
+  "case": "notes_no_slide",
+  "deck": "noted",
+  "calls": [
+   [
+    "ppt_format_text",
+    {
+     "items": [
+      {
+       "target": "999/notes/p0",
+       "bold": true
+      }
+     ]
+    }
+   ]
+  ],
+  "replies": [
+   {
+    "ok": false,
+    "error": {
+     "code": "not_found",
+     "message": "'999/notes/p0': no slide with id 999 (the slide ids are [256, 257, 258])",
+     "field": "items[0].target",
+     "valid_options": [
+      "s:256",
+      "s:257",
+      "s:258"
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "case": "notes_on_shape",
+  "deck": "noted",
+  "calls": [
+   [
+    "ppt_format_text",
+    {
+     "items": [
+      {
+       "target": "256.2/notes/p0",
+       "bold": true
+      }
+     ]
+    }
+   ]
+  ],
+  "replies": [
+   {
+    "ok": false,
+    "error": {
+     "code": "not_found",
+     "message": "'256.2/notes/p0': cannot resolve 'notes' in address '256.2/notes/p0'",
+     "field": "items[0].target",
+     "valid_options": [
+      "256.2 (shape: Title 1)"
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "case": "set_shape_p0",
+  "deck": "plan",
+  "calls": [
+   [
+    "ppt_set_text",
+    {
+     "items": [
+      {
+       "target": "256.2/p0",
+       "text": "New"
+      }
+     ]
+    }
+   ]
+  ],
+  "replies": [
+   {
+    "ok": false,
+    "error": {
+     "code": "invalid_arguments",
+     "message": "<Paragraph 256.2/p0 'Plan'> holds no text",
+     "field": "items[0].target",
+     "valid_options": []
+    }
+   }
+  ],
+  "departs": "0.1 refuses with its Python object's repr (<Paragraph ... 'Plan'> holds no text); the message names the address and the whole text to write"
+ },
+ {
+  "case": "set_shape_r0",
+  "deck": "plan",
+  "calls": [
+   [
+    "ppt_set_text",
+    {
+     "items": [
+      {
+       "target": "256.2/p0/r0",
+       "text": "New"
+      }
+     ]
+    }
+   ]
+  ],
+  "replies": [
+   {
+    "ok": false,
+    "error": {
+     "code": "invalid_arguments",
+     "message": "<Run 256.2/p0/r0 'Plan'> holds no text",
+     "field": "items[0].target",
+     "valid_options": []
+    }
+   }
+  ],
+  "departs": "0.1 refuses with its Python object's repr (<Paragraph ... 'Plan'> holds no text); the message names the address and the whole text to write"
+ },
+ {
+  "case": "set_shape_spec",
+  "deck": "plan",
+  "calls": [
+   [
+    "ppt_set_text",
+    {
+     "items": [
+      {
+       "target": "256.2/p0",
+       "paragraphs": [
+        {
+         "runs": [
+          {
+           "text": "X",
+           "bold": true
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  ],
+  "replies": [
+   {
+    "ok": false,
+    "error": {
+     "code": "invalid_arguments",
+     "message": "<Paragraph 256.2/p0 'Plan'> holds no text",
+     "field": "items[0].target",
+     "valid_options": []
+    }
+   }
+  ],
+  "departs": "0.1 refuses with its Python object's repr (<Paragraph ... 'Plan'> holds no text); the message names the address and the whole text to write"
+ },
+ {
+  "case": "set_notes_p0",
+  "deck": "noted",
+  "calls": [
+   [
+    "ppt_set_text",
+    {
+     "items": [
+      {
+       "target": "256/notes/p0",
+       "text": "New"
+      }
+     ]
+    }
+   ]
+  ],
+  "replies": [
+   {
+    "ok": false,
+    "error": {
+     "code": "invalid_arguments",
+     "message": "<Paragraph 256/notes/p0 'Say it slowly'> holds no text",
+     "field": "items[0].target",
+     "valid_options": []
+    }
+   }
+  ],
+  "departs": "0.1 refuses with its Python object's repr (<Paragraph ... 'Plan'> holds no text); the message names the address and the whole text to write"
+ },
+ {
+  "case": "set_notes_r0",
+  "deck": "noted",
+  "calls": [
+   [
+    "ppt_set_text",
+    {
+     "items": [
+      {
+       "target": "256/notes/p0/r0",
+       "text": "New"
+      }
+     ]
+    }
+   ]
+  ],
+  "replies": [
+   {
+    "ok": false,
+    "error": {
+     "code": "invalid_arguments",
+     "message": "<Run 256/notes/p0/r0 'Say it slowly'> holds no text",
+     "field": "items[0].target",
+     "valid_options": []
+    }
+   }
+  ],
+  "departs": "0.1 refuses with its Python object's repr (<Paragraph ... 'Plan'> holds no text); the message names the address and the whole text to write"
+ },
+ {
+  "case": "set_cell_p0",
+  "deck": "table",
+  "calls": [
+   [
+    "ppt_set_text",
+    {
+     "items": [
+      {
+       "target": "257.c8060F849-39B1-F422-EA22-77B9CEA0B107/cell0,0/p0",
+       "text": "x"
+      }
+     ]
+    }
+   ]
+  ],
+  "replies": [
+   {
+    "ok": false,
+    "error": {
+     "code": "invalid_arguments",
+     "message": "<Paragraph 257.c8060F849-39B1-F422-EA22-77B9CEA0B107/cell0,0/p0 'Test'> holds no text",
+     "field": "items[0].target",
+     "valid_options": []
+    }
+   }
+  ],
+  "departs": "0.1 refuses with its Python object's repr (<Paragraph ... 'Plan'> holds no text); the message names the address and the whole text to write"
+ },
+ {
+  "case": "set_cell_r0",
+  "deck": "table",
+  "calls": [
+   [
+    "ppt_set_text",
+    {
+     "items": [
+      {
+       "target": "257.c8060F849-39B1-F422-EA22-77B9CEA0B107/cell0,0/p0/r0",
+       "text": "x"
+      }
+     ]
+    }
+   ]
+  ],
+  "replies": [
+   {
+    "ok": false,
+    "error": {
+     "code": "invalid_arguments",
+     "message": "<Run 257.c8060F849-39B1-F422-EA22-77B9CEA0B107/cell0,0/p0/r0 'Test'> holds no text",
+     "field": "items[0].target",
+     "valid_options": []
+    }
+   }
+  ],
+  "departs": "0.1 refuses with its Python object's repr (<Paragraph ... 'Plan'> holds no text); the message names the address and the whole text to write"
+ },
+ {
+  "case": "set_notes_p9",
+  "deck": "noted",
+  "calls": [
+   [
+    "ppt_set_text",
+    {
+     "items": [
+      {
+       "target": "256/notes/p9",
+       "text": "x"
+      }
+     ]
+    }
+   ]
+  ],
+  "replies": [
+   {
+    "ok": false,
+    "error": {
+     "code": "not_found",
+     "message": "'256/notes/p9': 256/notes has 1 paragraphs; no p9",
+     "field": "items[0].target",
+     "valid_options": [
+      "256.2 (shape: Title 1)"
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "case": "set_notes_unknown",
+  "deck": "noted",
+  "calls": [
+   [
+    "ppt_set_text",
+    {
+     "items": [
+      {
+       "target": "256/notes/zz",
+       "text": "x"
+      }
+     ]
+    }
+   ]
+  ],
+  "replies": [
+   {
+    "ok": false,
+    "error": {
+     "code": "not_found",
+     "message": "'256/notes/zz': cannot resolve 'zz' in address '256/notes/zz'",
+     "field": "items[0].target",
+     "valid_options": [
+      "256.2 (shape: Title 1)"
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "case": "set_notes_none",
+  "deck": "plan",
+  "calls": [
+   [
+    "ppt_set_text",
+    {
+     "items": [
+      {
+       "target": "256/notes/p0",
+       "text": "x"
+      }
+     ]
+    }
+   ]
+  ],
+  "replies": [
+   {
+    "ok": false,
+    "error": {
+     "code": "not_found",
+     "message": "'256/notes/p0': 256/notes has 0 paragraphs; no p0",
+     "field": "items[0].target",
+     "valid_options": [
+      "256.2 (shape: Title 1)"
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "case": "set_notes_no_slide",
+  "deck": "plan",
+  "calls": [
+   [
+    "ppt_set_text",
+    {
+     "items": [
+      {
+       "target": "999/notes/p0",
+       "text": "x"
+      }
+     ]
+    }
+   ]
+  ],
+  "replies": [
+   {
+    "ok": false,
+    "error": {
+     "code": "not_found",
+     "message": "'999/notes/p0': no slide with id 999 (the slide ids are [256, 257, 258])",
+     "field": "items[0].target",
+     "valid_options": [
+      "s:256",
+      "s:257",
+      "s:258"
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "case": "set_shape_p7",
+  "deck": "plan",
+  "calls": [
+   [
+    "ppt_set_text",
+    {
+     "items": [
+      {
+       "target": "256.2/p7",
+       "text": "x"
+      }
+     ]
+    }
+   ]
+  ],
+  "replies": [
+   {
+    "ok": false,
+    "error": {
+     "code": "not_found",
+     "message": "'256.2/p7': 256.2 has 1 paragraphs; no p7",
+     "field": "items[0].target",
+     "valid_options": [
+      "256.2 (shape: Title 1)"
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "case": "set_shape_r4",
+  "deck": "plan",
+  "calls": [
+   [
+    "ppt_set_text",
+    {
+     "items": [
+      {
+       "target": "256.2/p0/r4",
+       "text": "x"
+      }
+     ]
+    }
+   ]
+  ],
+  "replies": [
+   {
+    "ok": false,
+    "error": {
+     "code": "not_found",
+     "message": "'256.2/p0/r4': 256.2/p0 has 1 runs; no r4",
+     "field": "items[0].target",
+     "valid_options": [
+      "256.2 (shape: Title 1)"
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "case": "set_shape_unknown",
+  "deck": "plan",
+  "calls": [
+   [
+    "ppt_set_text",
+    {
+     "items": [
+      {
+       "target": "256.2/zz",
+       "text": "x"
+      }
+     ]
+    }
+   ]
+  ],
+  "replies": [
+   {
+    "ok": false,
+    "error": {
+     "code": "not_found",
+     "message": "'256.2/zz': cannot resolve 'zz' in address '256.2/zz'",
+     "field": "items[0].target",
+     "valid_options": [
+      "256.2 (shape: Title 1)"
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "case": "set_shape_unknown_after_run",
+  "deck": "plan",
+  "calls": [
+   [
+    "ppt_set_text",
+    {
+     "items": [
+      {
+       "target": "256.2/p0/r0/zz",
+       "text": "x"
+      }
+     ]
+    }
+   ]
+  ],
+  "replies": [
+   {
+    "ok": false,
+    "error": {
+     "code": "not_found",
+     "message": "'256.2/p0/r0/zz': cannot resolve 'zz' in address '256.2/p0/r0/zz'",
+     "field": "items[0].target",
+     "valid_options": [
+      "256.2 (shape: Title 1)"
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "case": "set_shape_notes",
+  "deck": "noted",
+  "calls": [
+   [
+    "ppt_set_text",
+    {
+     "items": [
+      {
+       "target": "256.2/notes/p0",
+       "text": "x"
+      }
+     ]
+    }
+   ]
+  ],
+  "replies": [
+   {
+    "ok": false,
+    "error": {
+     "code": "not_found",
+     "message": "'256.2/notes/p0': cannot resolve 'notes' in address '256.2/notes/p0'",
+     "field": "items[0].target",
+     "valid_options": [
+      "256.2 (shape: Title 1)"
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "case": "set_cell_p5",
+  "deck": "table",
+  "calls": [
+   [
+    "ppt_set_text",
+    {
+     "items": [
+      {
+       "target": "257.c8060F849-39B1-F422-EA22-77B9CEA0B107/cell0,0/p5",
+       "text": "x"
+      }
+     ]
+    }
+   ]
+  ],
+  "replies": [
+   {
+    "ok": false,
+    "error": {
+     "code": "not_found",
+     "message": "'257.c8060F849-39B1-F422-EA22-77B9CEA0B107/cell0,0/p5': 257.c8060F849-39B1-F422-EA22-77B9CEA0B107/cell0,0 has 1 paragraphs; no p5",
+     "field": "items[0].target",
+     "valid_options": [
+      "257.c071A880F-6F60-64B3-16D6-8D47BDC60468 (shape: Titel 1)",
+      "257.c8060F849-39B1-F422-EA22-77B9CEA0B107 (graphic_frame: Tijdelijke aanduiding voor inhoud 3)"
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "case": "set_cell_unknown",
+  "deck": "table",
+  "calls": [
+   [
+    "ppt_set_text",
+    {
+     "items": [
+      {
+       "target": "257.c8060F849-39B1-F422-EA22-77B9CEA0B107/cell0,0/zz",
+       "text": "x"
+      }
+     ]
+    }
+   ]
+  ],
+  "replies": [
+   {
+    "ok": false,
+    "error": {
+     "code": "not_found",
+     "message": "'257.c8060F849-39B1-F422-EA22-77B9CEA0B107/cell0,0/zz': cannot resolve 'zz' in address '257.c8060F849-39B1-F422-EA22-77B9CEA0B107/cell0,0/zz'",
+     "field": "items[0].target",
+     "valid_options": [
+      "257.c071A880F-6F60-64B3-16D6-8D47BDC60468 (shape: Titel 1)",
+      "257.c8060F849-39B1-F422-EA22-77B9CEA0B107 (graphic_frame: Tijdelijke aanduiding voor inhoud 3)"
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "case": "set_cell_missing",
+  "deck": "table",
+  "calls": [
+   [
+    "ppt_set_text",
+    {
+     "items": [
+      {
+       "target": "257.c8060F849-39B1-F422-EA22-77B9CEA0B107/cell0,9/p0",
+       "text": "x"
+      }
+     ]
+    }
+   ]
+  ],
+  "replies": [
+   {
+    "ok": false,
+    "error": {
+     "code": "not_found",
+     "message": "'257.c8060F849-39B1-F422-EA22-77B9CEA0B107/cell0,9/p0': 257.c8060F849-39B1-F422-EA22-77B9CEA0B107: no cell (0,9)",
+     "field": "items[0].target",
+     "valid_options": [
+      "257.c071A880F-6F60-64B3-16D6-8D47BDC60468 (shape: Titel 1)",
+      "257.c8060F849-39B1-F422-EA22-77B9CEA0B107 (graphic_frame: Tijdelijke aanduiding voor inhoud 3)"
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "case": "set_table_p0",
+  "deck": "table",
+  "calls": [
+   [
+    "ppt_set_text",
+    {
+     "items": [
+      {
+       "target": "257.c8060F849-39B1-F422-EA22-77B9CEA0B107/p0",
+       "text": "x"
+      }
+     ]
+    }
+   ]
+  ],
+  "replies": [
+   {
+    "ok": false,
+    "error": {
+     "code": "internal",
+     "message": "AttributeError: 'NoneType' object has no attribute 'paragraph'",
+     "valid_options": []
+    }
+   }
+  ],
+  "departs": "0.1 fails inside (AttributeError: a table has no text frame); refused as format_text refuses a step a table does not know"
+ }
+]

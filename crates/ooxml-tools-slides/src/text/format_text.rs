@@ -4,9 +4,9 @@
 //! formatting, the sizes it sets removed (`size: 0`), its paragraphs' alignment, level,
 //! spacing and bullet (a character bullet hung by the amount PowerPoint gives its size), and
 //! its frame (insets, anchor, wrap, autofit, stored font scale), in 0.1's order; written by
-//! `ooxml_drawingml::text_format`. The forms not ported yet are refused as waiting: a table
-//! (its cells, a row, a column), the notes' paragraphs and runs, SmartArt nodes, a colour, a hyperlink, and a slide
-//! whose checks would list a table's or a chart's facts.
+//! `ooxml_drawingml::text_format`; the notes' paragraphs and runs too (`256/notes/p0/r1`,
+//! read by `steps`). The forms not ported yet are refused as waiting: a cell step on a shape
+//! that is not a table, and SmartArt nodes.
 //!
 //! Must not: write DrawingML itself (`text_format` does), check the deck after the edit (the
 //! format's checks) or commit (its editor does).
@@ -15,7 +15,7 @@ use super::cells::{cell_step, columns, grid, missing, table_of};
 use super::holder::{cell_text_body, change_bodies, change_holders, hangings, Place, Scope};
 use super::links::{part_of, related, unused_dropped};
 use super::spec::{colour_refusal, deck_colour};
-use super::{notes_made, notes_slide, resolve, resolve_shape_of, waiting_form, Found};
+use super::{notes_made, resolve, resolve_shape_of, steps, waiting_form, Found};
 use crate::args::{Align, Anchor, Autofit, Bullet, FormatText, FormatTextItem};
 use crate::call::DeckCall;
 use crate::edit::{DeckEdit, Working};
@@ -31,7 +31,6 @@ use ooxml_xml::owned::Owned;
 use ooxml_xml::view::{child, local};
 use ooxml_xml::Element;
 use serde_json::{Map, Value};
-use std::sync::Arc;
 
 /// EMU per point.
 const EMU_PER_POINT: f64 = 12_700.0;
@@ -125,12 +124,9 @@ fn item<'a>(call: &DeckCall<'_>, given: &'a FormatTextItem, index: usize) -> Res
         .at(format!("{field}.target")));
     }
     let (head, steps) = target.split_once('/').map_or((target.as_str(), ""), |(h, s)| (h, s));
-    if steps == "notes" && !head.is_empty() && head.chars().all(|c| c.is_ascii_digit()) {
-        let slide = notes_slide(call.deck, head, &target, &field)?;
-        return notes_item(call, given, index, slide);
-    }
-    if steps.split('/').next() == Some("notes") && !head.contains('.') {
-        return Err(waiting("on notes' paragraphs and runs"));
+    if let Some(notes) = steps::notes_steps(call, &target, &field) {
+        let (slide, scope) = notes?;
+        return notes_item(call, given, index, slide, scope);
     }
     let found = resolve_shape_of(call.deck, head, &target, &field)?;
     let shape = found.element(call.deck);
@@ -151,7 +147,12 @@ fn item<'a>(call: &DeckCall<'_>, given: &'a FormatTextItem, index: usize) -> Res
         } else if first.starts_with("node") {
             return Err(waiting("on SmartArt nodes"));
         } else {
-            return Err(unknown_step(call, &found, &target, first, &field));
+            return Err(steps::unknown(
+                &super::shape_options(call.deck, &found.part, &found.sheet.to_string()),
+                &target,
+                first,
+                &field,
+            ));
         };
         let (body, one) = match cells.as_slice() {
             [cell] => (cell_text_body(table, *cell), Some(*cell)),
@@ -220,16 +221,7 @@ fn checked<'a>(
         .transpose()
         .map_err(colour_refusal)?;
     if let (Some(key), Scope::Paragraph(_) | Scope::Run { .. }) = (frame_keys(given).first(), scope) {
-        let key = *key;
-        return Err(invalid(
-            "frame properties (insets, anchor, autofit, font_scale, wrap) go on a shape or cell".to_owned(),
-            format!("{field}.{key}"),
-            again(call, index, |item| {
-                for name in FRAME_KEYS {
-                    item.remove(name);
-                }
-            }),
-        ));
+        return Err(frame_on_text(call, index, key));
     }
     if let (Some(_), Some((row, column))) = (given.wrap, cells.first()) {
         // 0.1 refuses it at the first cell, without a field
@@ -259,6 +251,7 @@ fn notes_item<'a>(
     given: &'a FormatTextItem,
     index: usize,
     slide: u32,
+    scope: Scope,
 ) -> Result<Item<'a>, ToolError> {
     let field = format!("items[{index}]");
     let colour = given
@@ -281,30 +274,18 @@ fn notes_item<'a>(
         )
         .at(format!("{field}.size")));
     }
+    if let (Some(key), Scope::Paragraph(_) | Scope::Run { .. }) = (frame_keys(given).first(), scope) {
+        return Err(frame_on_text(call, index, key));
+    }
     Ok(Item {
         field,
         shape: slide.to_string(),
         cells: Vec::new(),
         notes: Some(slide),
-        scope: Scope::Body,
+        scope,
         given,
         colour,
     })
-}
-
-/// A step after a table's address that names no cell: refused as 0.1's `_step` refuses it.
-fn unknown_step(call: &DeckCall<'_>, found: &Found, target: &str, step: &str, field: &str) -> ToolError {
-    ToolError::refusal(
-        Refusal::NotFound,
-        format!(
-            "{}: cannot resolve {} in address {}",
-            repr_str(target),
-            repr_str(step),
-            repr_str(target)
-        ),
-        shapes_there(call, found),
-    )
-    .at(format!("{field}.target"))
 }
 
 /// Every grid position of `table`, row by row (0.1's `iter_cells`, positions a merge covers
@@ -344,6 +325,21 @@ fn line_cells(table: &Element, head: &str, line: &str) -> Result<Vec<(usize, usi
     }
 }
 
+/// Frame properties given for a paragraph or a run, refused as 0.1 refuses them: the way out
+/// the call without them.
+fn frame_on_text(call: &DeckCall<'_>, index: usize, key: &str) -> ToolError {
+    ToolError::refusal(
+        Refusal::InvalidArguments,
+        "frame properties (insets, anchor, autofit, font_scale, wrap) go on a shape or cell".to_owned(),
+        again(call, index, |item| {
+            for name in FRAME_KEYS {
+                item.remove(name);
+            }
+        }),
+    )
+    .at(format!("items[{index}].{key}"))
+}
+
 /// The frame's keys, in 0.1's order.
 const FRAME_KEYS: [&str; 5] = ["autofit", "font_scale", "insets", "anchor", "wrap"];
 
@@ -371,8 +367,8 @@ fn table_line(target: &str) -> Option<(&str, &str)> {
     (!head.is_empty() && !digits.is_empty() && digits.chars().all(|c| c.is_ascii_digit())).then_some((head, last))
 }
 
-/// The steps after the shape (`p1`, `p1/r0`) as a scope, as 0.1's `_step` reads them:
-/// `not_found` for a paragraph or run that is not there, or a step it does not know.
+/// The steps after the shape (`p1`, `p1/r0`) as a scope ([`steps::scope`]): `cell` the
+/// table's cell they are in.
 fn scope(
     call: &DeckCall<'_>,
     found: &Found,
@@ -382,63 +378,16 @@ fn scope(
     cell: Option<(usize, usize)>,
     field: &str,
 ) -> Result<Scope, ToolError> {
-    if steps.is_empty() {
-        return Ok(Scope::Body);
-    }
     let mut address = format!("{}.{}", found.sheet, found.local);
     if let Some((row, column)) = cell {
         address.push_str(&format!("/cell{row},{column}"));
     }
-    let not_found = |message: String| {
-        let way_out = WayOut::names(super::shape_options(call.deck, &found.part, &found.sheet.to_string()))
-            .unwrap_or_else(|| WayOut::one(Value::from("describe")));
-        ToolError::refusal(Refusal::NotFound, format!("{}: {message}", repr_str(target)), way_out)
-            .at(format!("{field}.target"))
+    let holder = steps::Holder {
+        address,
+        body,
+        options: super::shape_options(call.deck, &found.part, &found.sheet.to_string()),
     };
-    let unknown = |step: &str| {
-        not_found(format!(
-            "cannot resolve {} in address {}",
-            repr_str(step),
-            repr_str(target)
-        ))
-    };
-    let number = |step: &str, prefix: &str| -> Option<usize> {
-        let digits = step.strip_prefix(prefix)?;
-        (!digits.is_empty() && digits.chars().all(|c| c.is_ascii_digit()))
-            .then(|| digits.parse().ok())
-            .flatten()
-    };
-    let mut parts = steps.split('/');
-    let first = parts.next().unwrap_or_default();
-    let Some(p) = number(first, "p") else {
-        return Err(unknown(first));
-    };
-    let paragraphs: Vec<&Arc<Element>> = body
-        .map(|b| b.child_elements().filter(|e| local(e) == "p").collect())
-        .unwrap_or_default();
-    let Some(paragraph) = paragraphs.get(p) else {
-        return Err(not_found(format!(
-            "{address} has {} paragraphs; no p{p}",
-            paragraphs.len()
-        )));
-    };
-    let Some(second) = parts.next() else {
-        return Ok(Scope::Paragraph(p));
-    };
-    let Some(r) = number(second, "r") else {
-        return Err(unknown(second));
-    };
-    let runs = paragraph
-        .child_elements()
-        .filter(|e| matches!(local(e), "r" | "fld"))
-        .count();
-    if r >= runs {
-        return Err(not_found(format!("{address}/p{p} has {runs} runs; no r{r}")));
-    }
-    match parts.next() {
-        Some(step) => Err(unknown(step)),
-        None => Ok(Scope::Run { paragraph: p, run: r }),
-    }
+    steps::scope(&holder, target, steps, field)
 }
 
 /// The edit: each item's formatting written into its shape.

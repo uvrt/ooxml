@@ -1,0 +1,453 @@
+[
+ {
+  "case": "text",
+  "deck": "plan",
+  "calls": [
+   [
+    "ppt_set_text",
+    {
+     "items": [
+      {
+       "target": "256.2",
+       "text": "**Bold** and 1\\. item"
+      }
+     ]
+    }
+   ]
+  ],
+  "replies": [
+   {
+    "ok": true,
+    "error": null,
+    "warnings": [
+     "MarkdownEscapeWarning: 256.2: the new text has Markdown from to_outline ('**Bold**'); it is written as given, backslashes and asterisks included.  For raw text to edit from use shape.text, deck.outline_blocks() or deck.find_text()."
+    ]
+   }
+  ]
+ },
+ {
+  "case": "text_plain",
+  "deck": "plan",
+  "calls": [
+   [
+    "ppt_set_text",
+    {
+     "items": [
+      {
+       "target": "256.2",
+       "text": "C:\\Users\\x and x**a**y"
+      }
+     ]
+    }
+   ]
+  ],
+  "replies": [
+   {
+    "ok": true,
+    "error": null,
+    "warnings": []
+   }
+  ]
+ },
+ {
+  "case": "text_frame",
+  "deck": "plan",
+  "calls": [
+   [
+    "ppt_set_text",
+    {
+     "items": [
+      {
+       "target": "256.2",
+       "text": "**a**",
+       "frame": {
+        "anchor": "top"
+       }
+      }
+     ]
+    }
+   ]
+  ],
+  "replies": [
+   {
+    "ok": true,
+    "error": null,
+    "warnings": [
+     "MarkdownEscapeWarning: 256.2: the new text has Markdown from to_outline ('**a**'); it is written as given, backslashes and asterisks included.  For raw text to edit from use shape.text, deck.outline_blocks() or deck.find_text()."
+    ]
+   }
+  ]
+ },
+ {
+  "case": "text_and_same_paragraphs",
+  "deck": "plan",
+  "calls": [
+   [
+    "ppt_set_text",
+    {
+     "items": [
+      {
+       "target": "256.2",
+       "text": "**a**",
+       "paragraphs": [
+        {
+         "runs": [
+          {
+           "text": "**a**"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  ],
+  "replies": [
+   {
+    "ok": true,
+    "error": null,
+    "warnings": [
+     "items[0]: text and paragraphs say the same; paragraphs used -- give one of them",
+     "MarkdownEscapeWarning: 256.2: the new text has Markdown from to_outline ('**a**'); it is written as given, backslashes and asterisks included.  For raw text to edit from use shape.text, deck.outline_blocks() or deck.find_text()."
+    ]
+   }
+  ]
+ },
+ {
+  "case": "paragraphs",
+  "deck": "plan",
+  "calls": [
+   [
+    "ppt_set_text",
+    {
+     "items": [
+      {
+       "target": "256.2",
+       "paragraphs": [
+        {
+         "runs": [
+          {
+           "text": "\\# not a heading",
+           "bold": true
+          }
+         ]
+        },
+        {
+         "runs": [
+          {
+           "text": "**b**"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  ],
+  "replies": [
+   {
+    "ok": true,
+    "error": null,
+    "warnings": [
+     "MarkdownEscapeWarning: 256.2: the new text has Markdown from to_outline ('\\\\#', '**b**'); it is written as given, backslashes and asterisks included.  For raw text to edit from use shape.text, deck.outline_blocks() or deck.find_text()."
+    ]
+   }
+  ]
+ },
+ {
+  "case": "escapes_shown_three",
+  "deck": "plan",
+  "calls": [
+   [
+    "ppt_set_text",
+    {
+     "items": [
+      {
+       "target": "256.2",
+       "text": "\\* \\_ \\` \\[ \\] \\< \\~ \\| \\&"
+      }
+     ]
+    }
+   ]
+  ],
+  "replies": [
+   {
+    "ok": true,
+    "error": null,
+    "warnings": [
+     "MarkdownEscapeWarning: 256.2: the new text has Markdown from to_outline ('\\\\*', '\\\\_', '\\\\`'); it is written as given, backslashes and asterisks included.  For raw text to edit from use shape.text, deck.outline_blocks() or deck.find_text()."
+    ]
+   }
+  ]
+ },
+ {
+  "case": "twice_on_one_shape",
+  "deck": "plan",
+  "calls": [
+   [
+    "ppt_set_text",
+    {
+     "items": [
+      {
+       "target": "256.2",
+       "text": "**Plan**"
+      },
+      {
+       "target": "256.2",
+       "text": "**Plan** again"
+      }
+     ]
+    }
+   ]
+  ],
+  "replies": [
+   {
+    "ok": true,
+    "error": null,
+    "warnings": [
+     "MarkdownEscapeWarning: 256.2: the new text has Markdown from to_outline ('**Plan**'); it is written as given, backslashes and asterisks included.  For raw text to edit from use shape.text, deck.outline_blocks() or deck.find_text()."
+    ]
+   }
+  ]
+ },
+ {
+  "case": "two_shapes",
+  "deck": "plan",
+  "calls": [
+   [
+    "ppt_set_text",
+    {
+     "items": [
+      {
+       "target": "256.2",
+       "text": "\\- a"
+      },
+      {
+       "target": "257.2",
+       "text": "1\\) b"
+      }
+     ]
+    }
+   ]
+  ],
+  "replies": [
+   {
+    "ok": true,
+    "error": null,
+    "warnings": [
+     "MarkdownEscapeWarning: 256.2: the new text has Markdown from to_outline ('\\\\-'); it is written as given, backslashes and asterisks included.  For raw text to edit from use shape.text, deck.outline_blocks() or deck.find_text().",
+     "MarkdownEscapeWarning: 257.2: the new text has Markdown from to_outline ('1\\\\)'); it is written as given, backslashes and asterisks included.  For raw text to edit from use shape.text, deck.outline_blocks() or deck.find_text()."
+    ]
+   }
+  ]
+ },
+ {
+  "case": "notes",
+  "deck": "noted",
+  "calls": [
+   [
+    "ppt_set_text",
+    {
+     "items": [
+      {
+       "target": "256/notes",
+       "text": "**a**"
+      }
+     ]
+    }
+   ]
+  ],
+  "replies": [
+   {
+    "ok": true,
+    "error": null,
+    "warnings": [
+     "MarkdownEscapeWarning: 256/notes: the new text has Markdown from to_outline ('**a**'); it is written as given, backslashes and asterisks included.  For raw text to edit from use shape.text, deck.outline_blocks() or deck.find_text()."
+    ]
+   }
+  ]
+ },
+ {
+  "case": "notes_made",
+  "deck": "plan",
+  "calls": [
+   [
+    "ppt_set_text",
+    {
+     "items": [
+      {
+       "target": "256/notes",
+       "text": "**a**"
+      }
+     ]
+    }
+   ]
+  ],
+  "replies": [
+   {
+    "ok": true,
+    "error": null,
+    "warnings": [
+     "MarkdownEscapeWarning: 256/notes: the new text has Markdown from to_outline ('**a**'); it is written as given, backslashes and asterisks included.  For raw text to edit from use shape.text, deck.outline_blocks() or deck.find_text()."
+    ]
+   }
+  ]
+ },
+ {
+  "case": "cell",
+  "deck": "table",
+  "calls": [
+   [
+    "ppt_set_text",
+    {
+     "items": [
+      {
+       "target": "257.c8060F849-39B1-F422-EA22-77B9CEA0B107/cell0,0",
+       "text": "**a**"
+      }
+     ]
+    }
+   ]
+  ],
+  "replies": [
+   {
+    "ok": true,
+    "error": null,
+    "warnings": [
+     "MarkdownEscapeWarning: 257.c8060F849-39B1-F422-EA22-77B9CEA0B107/cell0,0: the new text has Markdown from to_outline ('**a**'); it is written as given, backslashes and asterisks included.  For raw text to edit from use shape.text, deck.outline_blocks() or deck.find_text()."
+    ]
+   }
+  ]
+ },
+ {
+  "case": "replace",
+  "deck": "plan",
+  "calls": [
+   [
+    "replace_text",
+    {
+     "find": "Plan",
+     "replace": "**Plan**"
+    }
+   ]
+  ],
+  "replies": [
+   {
+    "ok": true,
+    "error": null,
+    "warnings": [
+     "expect not given: read as 'one'",
+     "MarkdownEscapeWarning: 256.2: the new text has Markdown from to_outline ('**Plan**'); it is written as given, backslashes and asterisks included.  For raw text to edit from use shape.text, deck.outline_blocks() or deck.find_text()."
+    ]
+   }
+  ]
+ },
+ {
+  "case": "replace_kept",
+  "deck": "plan",
+  "calls": [
+   [
+    "ppt_set_text",
+    {
+     "items": [
+      {
+       "target": "256.2",
+       "text": "\\*Plan"
+      }
+     ]
+    }
+   ],
+   [
+    "replace_text",
+    {
+     "find": "Plan",
+     "replace": "\\*Plan",
+     "expect": "one"
+    }
+   ]
+  ],
+  "replies": [
+   {
+    "ok": true,
+    "error": null,
+    "warnings": [
+     "MarkdownEscapeWarning: 256.2: the new text has Markdown from to_outline ('\\\\*'); it is written as given, backslashes and asterisks included.  For raw text to edit from use shape.text, deck.outline_blocks() or deck.find_text()."
+    ]
+   },
+   {
+    "ok": true,
+    "error": null,
+    "warnings": []
+   }
+  ]
+ },
+ {
+  "case": "replace_notes",
+  "deck": "noted",
+  "calls": [
+   [
+    "replace_text",
+    {
+     "find": "slowly",
+     "replace": "**slowly**"
+    }
+   ]
+  ],
+  "replies": [
+   {
+    "ok": true,
+    "error": null,
+    "warnings": [
+     "expect not given: read as 'one'",
+     "MarkdownEscapeWarning: 256/notes: the new text has Markdown from to_outline ('**slowly**'); it is written as given, backslashes and asterisks included.  For raw text to edit from use shape.text, deck.outline_blocks() or deck.find_text()."
+    ]
+   }
+  ]
+ },
+ {
+  "case": "replace_cells",
+  "deck": "table",
+  "calls": [
+   [
+    "replace_text",
+    {
+     "find": "Test",
+     "replace": "**Test**",
+     "expect": "all"
+    }
+   ]
+  ],
+  "replies": [
+   {
+    "ok": true,
+    "error": null,
+    "warnings": [
+     "MarkdownEscapeWarning: 257.c8060F849-39B1-F422-EA22-77B9CEA0B107/cell0,0: the new text has Markdown from to_outline ('**Test**'); it is written as given, backslashes and asterisks included.  For raw text to edit from use shape.text, deck.outline_blocks() or deck.find_text()."
+    ]
+   }
+  ]
+ },
+ {
+  "case": "replace_plain",
+  "deck": "plan",
+  "calls": [
+   [
+    "replace_text",
+    {
+     "find": "Plan",
+     "replace": "C:\\Plan",
+     "expect": "one"
+    }
+   ]
+  ],
+  "replies": [
+   {
+    "ok": true,
+    "error": null,
+    "warnings": []
+   }
+  ]
+ }
+]
