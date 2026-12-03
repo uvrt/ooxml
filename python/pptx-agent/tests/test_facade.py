@@ -3,7 +3,8 @@
 - The definitions a toolbox of decks sends are pptx-agent 0.1.27's, byte for byte, for every
   provider (the frozen reference's, ``crates/ooxml-oracle/frozen/pptx-agent/definitions``).
 - A deck opens, saves and closes on the host byte for byte: every part as the file stored it.
-- Every deck tool is refused as not supported (decision D1's shape) and changes nothing.
+- Every deck tool not served yet is refused as not supported (decision D1's shape) and changes
+  nothing.
 - A toolbox of decks and documents holds both on the host; a Word call that names a deck is
   refused as not supported.
 """
@@ -97,7 +98,7 @@ def _call(tool: Any, doc: str) -> dict[str, Any]:
 
 #: The tools a deck is served by.
 SERVED = {"open_document", "close_document", "read_blob", "undo", "batch", "read_batch", "describe", "ppt_read_slides", "find_text",
-          "ppt_design_facts"}
+          "ppt_design_facts", "ppt_set_text"}
 
 
 @pytest.mark.parametrize("name", sorted(t.name for t in TOOLS if t.name not in SERVED | {"new_document"}))
@@ -113,7 +114,7 @@ def test_every_deck_tool_is_refused_not_supported_changing_nothing(toolbox, name
     assert form.startswith(name) and form.endswith(" on a deck"), form
     assert "is not supported yet" in result.error.message
     assert result.error.valid_options == ["open_document", "close_document", "read_blob", "undo", "find_text", "describe",
-                                           "ppt_read_slides", "ppt_design_facts"]
+                                           "ppt_read_slides", "ppt_design_facts", "ppt_set_text"]
     assert session.save(doc).data == before
 
 
