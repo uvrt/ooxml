@@ -38,7 +38,7 @@ fn an_address_names_its_slide_or_its_layout_or_master() {
 #[test]
 fn the_checks_measure_the_slides_touched_and_say_the_validation_delta() {
     let deck = deck();
-    let checks = deck_checks(&deck, &["256.2".into()], Clock::from_unix(0), &Validation::default());
+    let checks = deck_checks(&deck, &["256.2".into()], Clock::from_unix(0), &crate::TextMinimums::new(), &Validation::default());
     assert_eq!(checks["slides"], json!(["s:256"]));
     assert_eq!(checks["overflows"], json!([]));
     assert_eq!(checks["off_slide"], json!([]));
@@ -46,7 +46,7 @@ fn the_checks_measure_the_slides_touched_and_say_the_validation_delta() {
     assert_eq!(checks["validate"], json!({"new": [], "fixed": [], "baseline": 0}));
     assert!(!checks.contains_key("affects"));
     // nothing touched: no slide measured, the keys still there
-    let none = deck_checks(&deck, &[], Clock::from_unix(0), &Validation::default());
+    let none = deck_checks(&deck, &[], Clock::from_unix(0), &crate::TextMinimums::new(), &Validation::default());
     assert_eq!(none["slides"], json!([]));
     assert_eq!(none["overflows"], json!([]));
 }
@@ -54,7 +54,7 @@ fn the_checks_measure_the_slides_touched_and_say_the_validation_delta() {
 #[test]
 fn a_layout_touched_affects_the_slides_built_on_it() {
     let deck = deck();
-    let checks = deck_checks(&deck, &["L1.2".into()], Clock::from_unix(0), &Validation::default());
+    let checks = deck_checks(&deck, &["L1.2".into()], Clock::from_unix(0), &crate::TextMinimums::new(), &Validation::default());
     let on: Vec<String> = deck
         .slides()
         .iter()
@@ -94,4 +94,30 @@ fn a_fit_states_the_allowance_where_it_matters() {
         json!({"fits": true, "needed": 10.1, "available": 10.0, "lines": [2, 0],
                "within_allowance": 0.1, "allowance": 0.2})
     );
+}
+
+#[test]
+fn the_checks_list_small_text_and_size_overrides_with_where_the_size_comes_from() {
+    let deck = deck();
+    let minimums: crate::TextMinimums = [("body".to_owned(), 40.0)].into_iter().collect();
+    let checks = deck_checks(&deck, &["256.2".into()], Clock::from_unix(0), &minimums, &Validation::default());
+    // the title's paragraph sets 28 pt where the master's titleStyle gives 44; the subtitle
+    // takes the master's bodyStyle (the sample's master has no name)
+    assert_eq!(
+        checks["small_text"],
+        json!([
+            {"shape": "256.2", "size": 28.0, "from": "the paragraph"},
+            {"shape": "256.3", "size": 32.0, "from": "the master's bodyStyle"},
+        ])
+    );
+    assert!(checks["small_text_note"].as_str().unwrap().contains("(body 40 pt)"));
+    assert_eq!(
+        checks["overrides"],
+        json!([{"shape": "256.2", "overrides": "size", "set": 28, "layout": 44, "fix": {"target": "256.2", "size": 0}}])
+    );
+    // no minimum: no small text; the overrides are a fact either way
+    let none = deck_checks(&deck, &["256.2".into()], Clock::from_unix(0), &crate::TextMinimums::new(), &Validation::default());
+    assert!(none.get("small_text").is_none());
+    assert!(none.get("overrides").is_some());
+    assert!(none.get("layout").is_none());
 }
