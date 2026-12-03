@@ -84,6 +84,10 @@ OBSERVATIONS: dict[str, dict] = {
         "probe": "crates/ooxml-oracle/word/probes/grid_values_probe.py",
         "readers": ["crates/ooxml-oracle/tests/integration/grid_values.rs"],
     },
+    "glyph-fallback.json": {
+        "probe": "crates/ooxml-oracle/word/probes/glyph_fallback_probe.py",
+        "readers": ["crates/ooxml-fonts/src/fallback.rs"],
+    },
     "language-word.json": {
         "probe": "crates/ooxml-oracle/word/probes/language_probe.py",
         "readers": ["python/docx-agent/tests/test_language.py"],

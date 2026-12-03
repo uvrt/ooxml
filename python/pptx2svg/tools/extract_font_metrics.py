@@ -836,6 +836,7 @@ def _office_faces() -> dict[str, str]:
 #: ``bold-widths``: ``first-last:advance`` runs: every covered code point from first to last
 #: has the advance, so a block of one width -- Han, kana, Hangul -- is one run and any
 #: character of another width its own). Only measurements are shipped, never a file or an outline.
+#: Where none of the fallback faces is installed (CI), the packed rows stand.
 SCRIPTS_PACK = ROOT.parents[1] / "crates/ooxml-fonts/data/faces-scripts.bin"
 #: The blocks ``ooxml_fonts::fallback::fallback_script`` answers for (the same ranges).
 FALLBACK_BLOCKS = (
@@ -944,6 +945,8 @@ def build_script_faces() -> dict[str, list[str]]:
                     [(c, bold_hmtx[bold_cmap[c]][0]) for c in covered if c in bold_cmap]))
         out[family] = lines
     missing = [f for f in FALLBACK_FACES if f not in out]
+    if len(missing) == len(FALLBACK_FACES):
+        return sys.modules["facepack"].read(SCRIPTS_PACK)  # no Office here (CI): the packed rows
     if missing:
         raise SystemExit(f"fallback faces not found on this Mac: {missing}")
     return out
@@ -1517,6 +1520,7 @@ def main() -> int:
     ]
 
     stale = []
+    office = build_office_faces(measured)  # loads facepack, which build_script_faces reads
     scripts = build_script_faces()
     if sys.modules["facepack"].read(SCRIPTS_PACK) != scripts:
         if args.write:
@@ -1524,7 +1528,6 @@ def main() -> int:
             print(f"wrote {_shown(SCRIPTS_PACK)}")
         else:
             stale.append(_shown(SCRIPTS_PACK))
-    office = build_office_faces(measured)
     if sys.modules["facepack"].read(OFFICE_PACK) != office:  # by content: deflate differs between zlib builds
         if args.write:
             sys.modules["facepack"].write(OFFICE_PACK, office)
