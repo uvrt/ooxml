@@ -10,7 +10,9 @@ use super::{chars, int, nearest, strip, ConfigError, FieldSpec, HiddenSheets, Re
 use ooxml_base::pystr::{casefold, decimal_value};
 use ooxml_sheets::address::is_name;
 use ooxml_sheets::column_index;
+use ooxml_sheets::redact::{PatternError, Redaction, Rule};
 use serde_json::{Map, Value};
+use std::sync::Arc;
 
 /// What a declared table is.
 const TYPES: [&str; 2] = ["rows", "key_value"];
@@ -676,4 +678,20 @@ fn column_span(value: &Value, path: &str) -> Result<(u32, u32), ConfigError> {
         return refuse("bad_columns", path, "the first column comes first, A:F", &["A:F"]);
     }
     Ok((first, last))
+}
+
+/// The terms `declared` redact from a workbook, every rule in order (`None`: none), for the
+/// workbook to give every text with them replaced (0.1's `Workbook.redact`).
+///
+/// # Errors
+/// A rule that does not compile: its declaration's check compiled it already.
+pub fn redaction(declared: &[Declared]) -> Result<Option<Arc<Redaction>>, PatternError> {
+    let rules = declared
+        .iter()
+        .filter_map(|d| match d {
+            Declared::Redact(r) => Some(Rule::new(&r.terms, &r.with, r.whole_words)),
+            _ => None,
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok((!rules.is_empty()).then(|| Arc::new(Redaction::new(rules))))
 }

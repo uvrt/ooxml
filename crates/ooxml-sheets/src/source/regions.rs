@@ -9,6 +9,9 @@
 //! covers any cell of is replaced by it: left out of [`Regions::tables`], and `t:<table>` is
 //! refused toward the declared table (`declared`).
 //!
+//! An Excel table or defined name whose name holds a term the workbook redacts is no table or
+//! name: a stand-in for a name would be a guess (its cells still read by address).
+//!
 //! A defined name, a sheet-scoped name and a detected region are refused as not supported
 //! (`workbook-regions-wait-for-e2-2026-12-02`): E2 reads them.
 //!
@@ -40,10 +43,12 @@ impl Regions {
     /// # Errors
     /// The workbook's parts unreadable.
     pub fn of(workbook: &Workbook) -> Result<Regions, SheetsError> {
+        let held = |name: &str| workbook.redaction().is_some_and(|r| r.holds(name));
         let excel = workbook
             .tables()?
             .iter()
             .filter(|t| !t.flags.iter().any(|(code, _)| code == "bad_ref"))
+            .filter(|t| !held(&t.name))
             .filter_map(|t| {
                 let id = workbook.sheets().iter().find(|s| s.name == t.sheet).and_then(|s| s.id);
                 t.area.map(|area| Region::of(t, area, id))
@@ -149,9 +154,11 @@ impl Regions {
     /// The workbook's parts unreadable.
     pub fn names(&self, workbook: &Workbook) -> Result<Vec<DefinedName>, SheetsError> {
         let every = workbook.defined_names()?;
+        let held = |name: &str| workbook.redaction().is_some_and(|r| r.holds(name));
         Ok(every
             .iter()
             .filter(|n| self.withheld.is_empty() || !self.name_withheld(n))
+            .filter(|n| !held(&n.name))
             .cloned()
             .collect())
     }
@@ -165,6 +172,14 @@ impl Regions {
         }
         let folded = casefold(&name.formula);
         self.withheld.iter().any(|sheet| folded.contains(sheet.as_str()))
+    }
+
+    /// The tables, names and regions a `t:` address may name, as 0.1's `known` lists them.
+    ///
+    /// # Errors
+    /// The workbook's parts unreadable.
+    pub fn known_names(&self, workbook: &Workbook) -> Result<Vec<String>, SheetsError> {
+        Ok(self.known(&self.names(workbook)?))
     }
 
     /// The tables, workbook-wide names over a range, declared tables, then sheet-scoped

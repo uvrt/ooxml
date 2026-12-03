@@ -11,10 +11,11 @@
 //! cost refusals are dropped. A Python pattern is read with Python's meaning where the two
 //! syntaxes differ ([`pattern::python`]: `$`, `\Z`, a class's `[`, `&` and `~`).
 //!
-//! Must not: read a cell or a workbook (the reader hands each text here), or redact (e2a-2).
+//! Must not: read a cell or a workbook (the reader hands each text here), or redact
+//! ([`crate::redact`] compiles its patterns with [`pattern::compile`]).
 
 mod labels;
-mod pattern;
+pub(crate) mod pattern;
 
 use crate::config::{is_space, words, Clean, CleanOn};
 use labels::Labels;

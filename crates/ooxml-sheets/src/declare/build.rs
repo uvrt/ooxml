@@ -4,9 +4,9 @@
 //!
 //! Must not: keep the table (the caller keeps every table once all are checked).
 
-use super::cells::{globbed, Reader, SheetCells};
+use super::cells::{Reader, SheetCells};
 use super::columns::{header_names, Columns};
-use super::{is_glob, refused, shown_sheets, written, DeclareError};
+use super::{is_glob, refused, sheet_globbed, shown_sheets, written, DeclareError};
 use crate::book::{pick_sheet, SheetEntry};
 use crate::cells::{CellData, ValueType};
 use crate::config::{words, TableSpec, TableType};
@@ -237,7 +237,7 @@ impl Built<'_> {
                 let found: Vec<usize> = every
                     .iter()
                     .enumerate()
-                    .filter(|(_, s)| s.part.is_some() && s.holds_cells() && globbed(&casefold(&s.name), &pattern))
+                    .filter(|(_, s)| s.part.is_some() && s.holds_cells() && sheet_globbed(s, &pattern))
                     .map(|(i, _)| i)
                     .collect();
                 if found.is_empty() {
@@ -256,10 +256,21 @@ impl Built<'_> {
             }
             let names: Vec<&str> = every.iter().map(|s| s.name.as_str()).collect();
             let picked = pick_sheet(&names, wanted);
-            let index = match picked.as_slice() {
-                [one] => *one,
+            // A sheet a redaction shows by another name is found by the name the file stores.
+            let stored = || {
+                let folded = casefold(wanted);
+                every
+                    .iter()
+                    .position(|s| s.stored.is_some() && casefold(s.stored_name()) == folded)
+            };
+            let index = match (picked.as_slice(), stored()) {
+                ([one], _) => *one,
+                (_, Some(one)) => one,
                 _ if spec.optional => continue,
-                _ => return Err(unknown_sheet(&at, wanted, &every, &picked)),
+                _ => {
+                    let shown = self.workbook.redacted(wanted);
+                    return Err(unknown_sheet(&at, wanted, &shown, &every, &picked));
+                }
             };
             let Some(sheet) = every.get(index).copied() else {
                 continue;
@@ -530,7 +541,7 @@ fn empty_sheet(path: &str, sheet: &SheetEntry) -> DeclareError {
 
 /// No sheet `wanted`: 0.1's `NameNotFound` of `Workbook.sheet`, its options as the
 /// declaration's.
-fn unknown_sheet(at: &str, wanted: &str, every: &[&SheetEntry], picked: &[usize]) -> DeclareError {
+fn unknown_sheet(at: &str, wanted: &str, shown: &str, every: &[&SheetEntry], picked: &[usize]) -> DeclareError {
     let written_names: Vec<String> = every
         .iter()
         .filter(|s| !s.name.is_empty())
@@ -551,5 +562,5 @@ fn unknown_sheet(at: &str, wanted: &str, every: &[&SheetEntry], picked: &[usize]
             .map(|s| written(&s.name))
             .collect()
     };
-    refused("unknown_sheet", at, format!("no sheet {}", repr_str(wanted)), options)
+    refused("unknown_sheet", at, format!("no sheet {}", repr_str(shown)), options)
 }

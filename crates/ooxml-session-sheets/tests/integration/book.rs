@@ -4,7 +4,7 @@ use ooxml_base::Limits;
 use ooxml_opc::Package;
 use ooxml_session::{DocKind, Format};
 use ooxml_session_sheets::{exports, SheetsFormat};
-use ooxml_tools_sheets::config::{declarations, policy, FormatConfig, SessionConfig};
+use ooxml_tools_sheets::config::{declarations, policy, Declared, FormatConfig, SessionConfig};
 use serde_json::{json, Value};
 use std::sync::Arc;
 
@@ -66,17 +66,15 @@ fn every_frozen_workbook_opens_summarised_as_0_1_did_saves_byte_for_byte_and_clo
     assert_eq!(refused, 3);
 }
 
-/// The forms open_document refuses until their ports: redacted terms (e2a-2).
-const WAITING: [&str; 1] = ["open_document of a workbook with redacted terms"];
-
 #[test]
 fn every_frozen_configuration_opens_or_is_refused_as_0_1_did() {
-    let (mut opened_here, mut refused, mut waiting) = (0, 0, 0);
+    let (mut opened_here, mut refused, mut redacting) = (0, 0, 0);
     for frozen in opened() {
         let declared = declarations(&frozen.config["tables"]).unwrap();
         if declared.is_empty() {
             continue;
         }
+        redacting += usize::from(declared.iter().any(|d| matches!(d, Declared::Redact(_))));
         let s = session_of(SheetsFormat {
             config: FormatConfig {
                 tables: declared,
@@ -91,11 +89,7 @@ fn every_frozen_configuration_opens_or_is_refused_as_0_1_did() {
             }
             Err(error) => error.to_tool_error(),
         };
-        if let Some(form) = error.not_supported_form() {
-            assert!(WAITING.contains(&form), "{}: {form}", frozen.case);
-            waiting += 1;
-            continue;
-        }
+        assert_eq!(error.not_supported_form(), None, "{}", frozen.case);
         let json = error.to_json();
         let expected = &frozen.result["error"];
         assert_eq!(json["code"], expected["code"], "{}", frozen.case);
@@ -105,11 +99,9 @@ fn every_frozen_configuration_opens_or_is_refused_as_0_1_did() {
         assert_eq!(json["valid_options"], expected["valid_options"], "{}", frozen.case);
         refused += 1;
     }
-    assert!(
-        opened_here + refused > 10,
-        "{opened_here} opened, {refused} refused, {waiting} waiting"
-    );
+    assert!(opened_here + refused > 10, "{opened_here} opened, {refused} refused");
     assert!(refused >= 1, "{refused}");
+    assert!(redacting >= 3, "{redacting}");
 }
 
 #[test]
@@ -242,7 +234,8 @@ fn a_sessions_own_declarations_and_policy_stand_in_for_the_formats() {
         tables: Some(declarations(&json!([{"redact": ["Acme"], "with": "[redacted]"}])).unwrap()),
         policies: Vec::new(),
     };
-    assert_eq!(open(redacted), Some(Some(WAITING[0].to_owned())));
+    // terms redacted open, every text the workbook gives redacted (e2a-2)
+    assert_eq!(open(redacted), None);
     let cleaned = SessionConfig {
         tables: Some(
             declarations(&json!({"name": "sales", "sheets": "Sales",
@@ -253,12 +246,88 @@ fn a_sessions_own_declarations_and_policy_stand_in_for_the_formats() {
     };
     // cleaned columns open, and are served cleaned (e2a-1b)
     assert_eq!(open(cleaned), None);
+    // a write policy is checked against the workbook as it opens (e2a-2): one that lets
+    // nothing be written opens; one naming a sheet the workbook lacks is refused
     let written = SessionConfig {
         tables: None,
         policies: vec![policy(&json!({"cells": []})).unwrap()],
     };
+    assert_eq!(open(written), None);
+    let s = session();
+    let elsewhere = SessionConfig {
+        tables: None,
+        policies: vec![policy(&json!(["Nowhere!A1"])).unwrap()],
+    };
+    s.format_settings().set(DocKind::Xlsx, Arc::new(elsewhere));
+    let error = s
+        .open(Arc::from(frozen.bytes.as_slice()), DocKind::Xlsx, &frozen.name)
+        .unwrap_err()
+        .to_tool_error()
+        .to_json();
+    assert_eq!(error["code"], "refused", "{error}");
     assert_eq!(
-        open(written),
-        Some(Some("open_document of a workbook with a write policy".to_owned()))
+        error["message"],
+        "write policy cells[0]: names no sheet of the workbook"
     );
+    assert_eq!(error["details"], json!({"code": "bad_policy", "path": "cells[0]"}));
+}
+
+/// The frozen stream's read of `t:ClientTable` under the application's redaction: what 0.1
+/// gave, value by value.
+fn frozen_client_table() -> Value {
+    let text = std::fs::read_to_string(crate::frozen::streams().join("tests/test_redact.jsonl")).unwrap();
+    text.lines()
+        .map(|l| serde_json::from_str::<Value>(l).unwrap())
+        .find(|e| e["tool"] == "xlsx_read" && e["arguments"]["target"] == "t:ClientTable")
+        .unwrap()["result"]["data"]
+        .clone()
+}
+
+#[test]
+fn a_redacted_workbook_gives_every_text_redacted_and_lists_no_table_named_by_a_term() {
+    let frozen = opened()
+        .into_iter()
+        .find(|o| o.case.starts_with("test_redact::test_no_tool_shows_a_term") && o.name == "one.xlsx")
+        .unwrap();
+    let s = session_of(SheetsFormat {
+        config: FormatConfig {
+            tables: declarations(&frozen.config["tables"]).unwrap(),
+            ..FormatConfig::default()
+        },
+    });
+    let d = s
+        .open(Arc::from(frozen.bytes.as_slice()), DocKind::Xlsx, &frozen.name)
+        .unwrap();
+    let at = s.snapshot(&d).unwrap();
+    let doc = s.format_doc(&d).unwrap();
+    // the summary counts the tables the model may name: none named by a term
+    let summary = doc.summary(at.any()).unwrap();
+    assert_eq!(Value::Object(summary), frozen.result["data"]["summary"]);
+    let sources = doc.value_sources(at.any()).unwrap();
+    assert_eq!(sources, vec!["t:ClientTable".to_owned()]);
+    // a table's column names, values and their addresses, redacted as 0.1 gave them
+    let expected = frozen_client_table();
+    let dataset = doc.source(at.any(), "t:ClientTable").unwrap().unwrap();
+    assert_eq!(json!(dataset.columns()), expected["columns"]);
+    let rows: Vec<Value> = expected["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|row| {
+            json!(row
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|c| c["v"].clone())
+                .collect::<Vec<_>>())
+        })
+        .collect();
+    let served: Vec<Value> = dataset
+        .rows()
+        .iter()
+        .map(|row| json!(row.iter().map(|c| c.to_json()).collect::<Vec<_>>()))
+        .collect();
+    assert_eq!(served, rows);
+    let text = format!("{:?}", dataset.sources());
+    assert!(text.contains("Clients!B3") && !text.contains("Acme"), "{text}");
 }
