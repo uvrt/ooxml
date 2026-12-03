@@ -20,6 +20,7 @@ mod scene_goldens;
 mod slides_faces;
 mod slides_model;
 mod slides_text;
+mod synthetic_bold;
 mod word_observed;
 mod xlsx_edits;
 mod xlsx_reads;

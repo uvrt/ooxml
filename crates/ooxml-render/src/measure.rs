@@ -18,15 +18,12 @@ use ooxml_text::{DrawingMeasure, Faces};
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use crate::rules::{DrawingRules, MissingFace, NamedCuts};
+use crate::rules::{BoldWithoutCut, DrawingRules, MissingFace, NamedCuts};
 use ooxml_drawingml::units::PX_PER_PT;
 /// A face's line box, in ems, whatever the face (`DEFAULT_LINE_HEIGHT_RATIO`).
 pub const DEFAULT_LINE_HEIGHT_RATIO: f64 = 1.2;
 /// The first baseline's depth, in ems, with no measured face.
 pub const DEFAULT_ASCENDER_RATIO: f64 = 1.0;
-const BOLD_FACTOR: f64 = 1.05;
-const EAST_ASIAN_SYNTHETIC_BOLD_PT: f64 = 0.125;
-const EAST_ASIAN_SYNTHETIC_BOLD_FROM_PT: f64 = 16.0;
 const NARROW_CHARS: &str = " !,.:;ijl1|'()[]{}";
 
 /// Measure tables by family key, ahead of the Office tables: what a document's faces give
@@ -44,6 +41,8 @@ pub struct TableMeasurer {
     pub missing_face: MissingFace,
     /// How a family name that names a cut of its own is measured.
     pub named_cuts: NamedCuts,
+    /// How much wider bold text is in a face with no bold cut.
+    pub bold_without_cut: BoldWithoutCut,
     /// The application's per-glyph fallback (`None`: a character the face lacks is measured at
     /// the face's default width).
     pub glyph_fallback: Option<FallbackOrder>,
@@ -58,6 +57,7 @@ impl TableMeasurer {
             tables: None,
             missing_face: MissingFace::Heuristic,
             named_cuts: NamedCuts::Peeled,
+            bold_without_cut: BoldWithoutCut::Legacy,
             glyph_fallback: None,
         }
     }
@@ -70,6 +70,7 @@ impl TableMeasurer {
             tables: None,
             missing_face: rules.missing_face,
             named_cuts: rules.named_cuts,
+            bold_without_cut: rules.bold_without_cut,
             glyph_fallback: rules.glyph_fallback,
         }
     }
@@ -236,8 +237,9 @@ impl DrawingMeasure for TableMeasurer {
     fn width(&self, text: &str, size_pt: f64, bold: bool, faces: Faces<'_>) -> f64 {
         let base = size_pt * PX_PER_PT;
         let run = self.run_tables(faces);
-        let synthetic = if bold && size_pt >= EAST_ASIAN_SYNTHETIC_BOLD_FROM_PT {
-            EAST_ASIAN_SYNTHETIC_BOLD_PT * PX_PER_PT
+        let (bold_factor, east_asian_pt, east_asian_from_pt) = self.bold_without_cut.widening();
+        let synthetic = if bold && size_pt >= east_asian_from_pt {
+            east_asian_pt * PX_PER_PT
         } else {
             0.0
         };
@@ -248,7 +250,7 @@ impl DrawingMeasure for TableMeasurer {
                 let cjk = cluster.chars().next().is_some_and(is_cjk);
                 let w = f64::from(found.advance) / f64::from(found.units_per_em) * base;
                 total += match (bold && !found.bold_cut, cjk) {
-                    (true, false) => w * BOLD_FACTOR,
+                    (true, false) => w * bold_factor,
                     (true, true) => w + synthetic,
                     (false, _) => w,
                 };
@@ -269,7 +271,7 @@ impl DrawingMeasure for TableMeasurer {
                     None => {
                         let w = base * heuristic(ch);
                         if bold && !cjk {
-                            w * BOLD_FACTOR
+                            w * bold_factor
                         } else {
                             w
                         }
@@ -285,7 +287,7 @@ impl DrawingMeasure for TableMeasurer {
                     Some(f) => {
                         let w = advance(ch, base, f, false);
                         if bold && !cjk {
-                            w * BOLD_FACTOR
+                            w * bold_factor
                         } else if bold {
                             w + synthetic
                         } else {

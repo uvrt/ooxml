@@ -103,6 +103,8 @@ pub struct DrawingRules {
     /// How a family name that names a cut of its own ("Calibri Light", "Poppins Medium") is
     /// measured.
     pub named_cuts: NamedCuts,
+    /// How much wider bold text is laid out in a face with no bold cut.
+    pub bold_without_cut: BoldWithoutCut,
     /// Where a character the run's face lacks is measured from: the application's measured
     /// per-glyph fallback, its complex-script characters from the run's complex-script face
     /// (`None`: the face's default width, complex-script characters from the Latin face).
@@ -140,6 +142,43 @@ pub enum NamedCuts {
     /// With the cut's own measured table where the Office tables hold one, ahead of any
     /// substitution row; a name no cut has (a full name such as "DM Sans Bold") still peels.
     Own,
+}
+
+/// How much wider bold text is laid out in a face with no bold cut (its advances are the
+/// upright's).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum BoldWithoutCut {
+    /// ooxml-common's rule: a Latin character with no table, or from a fallback face with no
+    /// bold cut, 5 % wider (a Latin character of a measured face with no bold cut at its
+    /// upright advance); an East Asian character 0.125 pt wider from 16 pt.
+    Legacy,
+    /// Measured: where [`Legacy`](Self::Legacy) widens a Latin character 5 %, `latin_ratio`
+    /// times its upright advance (a measured face with no bold cut stays at its upright
+    /// advance, as measured); an East Asian character `east_asian_pt` wider from
+    /// `east_asian_from_pt`.
+    Measured {
+        /// A Latin character's advance over its upright's.
+        latin_ratio: f64,
+        /// Points an East Asian character widens.
+        east_asian_pt: f64,
+        /// The size, points, an East Asian character widens from.
+        east_asian_from_pt: f64,
+    },
+}
+
+impl BoldWithoutCut {
+    /// A Latin character's advance over its upright's, the points an East Asian character
+    /// widens, and the size it widens from.
+    pub const fn widening(self) -> (f64, f64, f64) {
+        match self {
+            BoldWithoutCut::Legacy => (1.05, 0.125, 16.0),
+            BoldWithoutCut::Measured {
+                latin_ratio,
+                east_asian_pt,
+                east_asian_from_pt,
+            } => (latin_ratio, east_asian_pt, east_asian_from_pt),
+        }
+    }
 }
 
 impl DrawingRules {
@@ -190,6 +229,18 @@ pub const POWERPOINT: DrawingRules = DrawingRules {
     // weight's GDI family in that cut (Calibri Light 317.88 pt, not Calibri's 323.19), and a full
     // name that is no GDI family ("DM Sans Bold") in the family's upright.
     named_cuts: NamedCuts::Own,
+    // Measured (synthetic-bold-2026-12-03; observations/synthetic-bold.json): bold in a Latin
+    // face with no bold cut (Calibri Light, Anton, Lobster... at 10 to 44 pt) lays out 1.0013
+    // times as wide as upright on the mean (1.000 to 1.0057), not 5 % wider. A Japanese or
+    // Simplified Chinese face with no bold cut (MS Gothic, SimSun, SimHei...) 0.125 pt a
+    // character wider from 16 pt, none at 15 pt; a Korean or Traditional Chinese one (Batang,
+    // Gulim, PMingLiU) not at all, which this rule does not tell apart yet (the tables carry
+    // no code pages).
+    bold_without_cut: BoldWithoutCut::Measured {
+        latin_ratio: 1.0013,
+        east_asian_pt: 0.125,
+        east_asian_from_pt: 16.0,
+    },
     // powerpoint/observations/glyph-fallback.json
     glyph_fallback: Some(ooxml_fonts::fallback::POWERPOINT),
     // Measured (crates/ooxml-oracle/powerpoint/observations/paragraph-indents.json): with no
@@ -231,6 +282,8 @@ pub const WORD: DrawingRules = DrawingRules {
     missing_face: MissingFace::Heuristic,
     // Unmeasured in Word: a weight's name peels to its family's table, as before.
     named_cuts: NamedCuts::Peeled,
+    // Unmeasured in Word: kept as today.
+    bold_without_cut: BoldWithoutCut::Legacy,
     // Unmeasured for Word's DrawingML text (text boxes, shapes): kept as today for
     // byte-equality; Word's body text falls back by `ooxml_fonts::fallback::WORD`.
     glyph_fallback: None,
