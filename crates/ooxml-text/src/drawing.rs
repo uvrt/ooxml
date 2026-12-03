@@ -33,6 +33,8 @@ pub struct Faces<'a> {
     pub latin: Option<&'a str>,
     /// The East Asian face.
     pub east_asian: Option<&'a str>,
+    /// The complex-script face.
+    pub complex: Option<&'a str>,
 }
 
 /// What DrawingML's layout asks of a text measure, pixels.
