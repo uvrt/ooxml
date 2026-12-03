@@ -147,18 +147,18 @@ def test_the_configuration_is_checked_for_its_form_by_the_host():
         assert refused.value.valid_options == ["cells"]
 
 
-def test_a_workbook_with_declared_tables_opens_and_a_policy_or_redaction_or_cleaning_waits():
+def test_a_workbook_with_declared_tables_opens_and_a_policy_or_redaction_waits():
     path = _workbook()
-    # (declared tables are declared at open, e2a-1a; served as sources in e2a-1b)
-    declared = format(tables=[{"name": "stock", "sheets": "Stock"}])
-    with Toolbox(TOOLS, formats=[declared], groups=GROUPS, workers=0) as box:
-        session = box.session()
-        blob = session.add_blob(path.read_bytes(), path.name)
-        assert box.dispatch(session, "open_document", {"blob": blob}).ok
+    # (declared tables are declared at open, e2a-1a, their columns cleaned, e2a-1b)
+    for tables in ([{"name": "stock", "sheets": "Stock"}],
+                   [{"name": "stock", "sheets": "Stock",
+                     "fields": [{"column": "B", "clean": {"collapse_space": True}}]}]):
+        with Toolbox(TOOLS, formats=[format(tables=tables)], groups=GROUPS, workers=0) as box:
+            session = box.session()
+            blob = session.add_blob(path.read_bytes(), path.name)
+            assert box.dispatch(session, "open_document", {"blob": blob}).ok
     waiting = {
         "open_document of a workbook with redacted terms": [{"redact": ["Acme Corp"]}],
-        "open_document of a workbook whose declared tables clean their values": [
-            {"name": "stock", "sheets": "Stock", "fields": [{"header": "Item", "clean": {"collapse_space": True}}]}],
     }
     for named, tables in waiting.items():
         with Toolbox(TOOLS, formats=[format(tables=tables)], groups=GROUPS, workers=0) as box:

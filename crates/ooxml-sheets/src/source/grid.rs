@@ -1,0 +1,226 @@
+//! Owns: a table's data cells read in one pass of each sheet they lie on ([`Grid`]), as 0.1's
+//! reader gave them to `table_dataset`: an Excel table's or a declared table's rectangle; a
+//! declared table over several sheets ([`Span`]) run by run, its hidden columns left out
+//! and a field derived from another reading that column's cells again; and each declared
+//! column's rules applied to its data cells ([`crate::clean`], 0.1's `Span.read` with
+//! `clean_value`).
+//!
+//! Must not: change a cell, or clean a header or a key (the declaration refuses a key's
+//! rules).
+
+use super::{key_text, Region, SourceError, Span};
+use crate::cells::{read_cells, CellData, ReadSettings, TypedCell, ValueType};
+use crate::clean::{Cleaned, Rules};
+use crate::config::CleanOn;
+use crate::{Area, Workbook};
+use ooxml_numfmt::{CellFormat, CellValue};
+use std::collections::HashMap;
+
+/// What a column's rules made of one value: its cleaned value (`None`: blank), whether a
+/// rule changed it (a split's one item, the text as it was, is a list all the same), and
+/// whether its text held the extract's label but no value ([`crate::clean::UNMATCHED`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct CleanedCell {
+    pub(super) value: Option<Cleaned>,
+    pub(super) changed: bool,
+    pub(super) unmatched: bool,
+}
+
+/// The data rows of a table: a cell (or `None`) per column, and the values its rules
+/// changed.
+pub(super) struct Grid {
+    rows: Vec<Vec<Option<TypedCell>>>,
+    /// By position (from 1) and column offset (from 0).
+    cleaned: HashMap<(usize, usize), CleanedCell>,
+}
+
+impl Grid {
+    /// No rows.
+    pub(super) fn empty() -> Grid {
+        Grid {
+            rows: Vec::new(),
+            cleaned: HashMap::new(),
+        }
+    }
+
+    /// `region`'s data cells, read with `settings`; a declared column's rules applied.
+    pub(super) fn read(workbook: &Workbook, region: &Region, settings: &ReadSettings) -> Result<Grid, SourceError> {
+        let Some(data) = region.data() else {
+            return Ok(Grid::empty());
+        };
+        let width = usize::try_from(data.last.column - data.first.column + 1).unwrap_or(0);
+        let height = region.rows();
+        let mut rows: Vec<Vec<Option<TypedCell>>> = (0..height).map(|_| vec![None; width]).collect();
+        match &region.span {
+            None => read_rectangle(workbook, &region.sheet, data, settings, &mut rows)?,
+            Some(span) => read_span(workbook, span, data, settings, &mut rows)?,
+        }
+        let mut grid = Grid {
+            rows,
+            cleaned: HashMap::new(),
+        };
+        if let Some(span) = &region.span {
+            grid.clean(span, workbook.date1904(), settings)?;
+        }
+        Ok(grid)
+    }
+
+    /// The cell at `position` (from 1) and `offset` (from 0).
+    pub(super) fn cell(&self, position: usize, offset: usize) -> Option<&TypedCell> {
+        self.rows.get(position.checked_sub(1)?)?.get(offset)?.as_ref()
+    }
+
+    /// The key the value at `position` and `offset` is, as read: a cleaned value's text (a
+    /// list or a blank is none), else its cell's ([`key_text`]).
+    pub(super) fn key(&self, position: usize, offset: usize) -> Option<String> {
+        match self.cleaned(position, offset) {
+            Some(CleanedCell {
+                value: Some(Cleaned::Text(text)),
+                ..
+            }) => Some(text.clone()),
+            Some(_) => None,
+            None => key_text(self.cell(position, offset)),
+        }
+    }
+
+    /// What the rules made of the value at `position` and `offset`, when they changed it or
+    /// made it a list.
+    pub(super) fn cleaned(&self, position: usize, offset: usize) -> Option<&CleanedCell> {
+        self.cleaned.get(&(position, offset))
+    }
+
+    /// Each column's rules applied to its cells: text, or (`on` `shown`) a number or percent
+    /// as the text Excel shows it, which is then always cleaned.
+    fn clean(&mut self, span: &Span, date1904: bool, settings: &ReadSettings) -> Result<(), SourceError> {
+        for (offset, clean) in span.clean.iter().enumerate() {
+            let Some(clean) = clean else { continue };
+            let rules = Rules::compile(clean).map_err(|e| SourceError::unreadable(e.message))?;
+            for (index, row) in self.rows.iter().enumerate() {
+                let Some(cell) = row.get(offset).and_then(Option::as_ref) else {
+                    continue;
+                };
+                if let Some(cleaned) = clean_cell(&rules, cell, date1904, settings) {
+                    self.cleaned.insert((index + 1, offset), cleaned);
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+/// What `rules` make of `cell`, when they change it or make it a list (0.1's `clean_value`
+/// and `shown`).
+fn clean_cell(rules: &Rules, cell: &TypedCell, date1904: bool, settings: &ReadSettings) -> Option<CleanedCell> {
+    let outcome = match (cell.t, &cell.v) {
+        (ValueType::Number | ValueType::Percent, _) if rules.on == CleanOn::Shown => {
+            let shown = cell_value(cell)
+                .and_then(|v| CellFormat::new(cell.format.as_deref(), &settings.locale).text(v, date1904));
+            let Some(text) = shown else {
+                return Some(CleanedCell {
+                    value: None,
+                    changed: true,
+                    unmatched: false,
+                });
+            };
+            // A number read as its shown text is cleaned whatever the rules do.
+            crate::clean::Outcome {
+                changed: true,
+                ..rules.read(&text)
+            }
+        }
+        (ValueType::Text, CellData::Text(text)) => {
+            let outcome = rules.read(text);
+            if !outcome.changed && !matches!(outcome.value, Some(Cleaned::List(_))) {
+                return None;
+            }
+            outcome
+        }
+        _ => return None,
+    };
+    Some(CleanedCell {
+        unmatched: outcome.unmatched && outcome.value.is_none(),
+        changed: outcome.changed,
+        value: outcome.value,
+    })
+}
+
+/// The cells of `data` on `sheet`, in one pass.
+fn read_rectangle(
+    workbook: &Workbook,
+    sheet: &str,
+    data: Area,
+    settings: &ReadSettings,
+    rows: &mut [Vec<Option<TypedCell>>],
+) -> Result<(), SourceError> {
+    let Some(entry) = workbook.sheets().iter().find(|s| s.name == sheet) else {
+        return Ok(());
+    };
+    read_cells(workbook, entry, settings, &mut |cell| {
+        let go_on = cell.cell.row <= data.last.row;
+        if inside(data, cell.cell.row, cell.cell.column) {
+            let row = usize::try_from(cell.cell.row - data.first.row).unwrap_or(usize::MAX);
+            let column = usize::try_from(cell.cell.column - data.first.column).unwrap_or(usize::MAX);
+            if let Some(slot) = rows.get_mut(row).and_then(|r| r.get_mut(column)) {
+                *slot = Some(cell);
+            }
+        }
+        go_on
+    })?;
+    Ok(())
+}
+
+/// The cells of a span's own data rows `data`, sheet by sheet: each own column its sheet
+/// column's cell (a derived field's the column it reads); a hidden column read by none.
+fn read_span(
+    workbook: &Workbook,
+    span: &Span,
+    data: Area,
+    settings: &ReadSettings,
+    rows: &mut [Vec<Option<TypedCell>>],
+) -> Result<(), SourceError> {
+    let mut own: HashMap<u32, Vec<usize>> = HashMap::new();
+    for (offset, column) in span.columns.iter().enumerate() {
+        own.entry(*column).or_default().push(offset);
+    }
+    for run in span.runs(data.first.row, data.last.row) {
+        let Some(part) = span.parts.get(run.part) else { continue };
+        let Some(entry) = workbook.sheets().iter().find(|s| s.name == part.sheet) else {
+            continue;
+        };
+        read_cells(workbook, entry, settings, &mut |cell| {
+            let row = cell.cell.row;
+            if (run.top..=run.bottom).contains(&row) {
+                if let Some(offsets) = own.get(&cell.cell.column) {
+                    let index = usize::try_from(run.first + (row - run.top) - data.first.row).unwrap_or(usize::MAX);
+                    if let Some(slots) = rows.get_mut(index) {
+                        for offset in offsets {
+                            if let Some(slot) = slots.get_mut(*offset) {
+                                *slot = Some(cell.clone());
+                            }
+                        }
+                    }
+                }
+            }
+            row <= run.bottom
+        })?;
+    }
+    Ok(())
+}
+
+fn inside(area: Area, row: u32, column: u32) -> bool {
+    (area.first.row..=area.last.row).contains(&row) && (area.first.column..=area.last.column).contains(&column)
+}
+
+/// A cell's value as `ooxml_numfmt::cell_text` takes it.
+pub(super) fn cell_value(cell: &TypedCell) -> Option<CellValue<'_>> {
+    Some(match (&cell.v, cell.t) {
+        (_, ValueType::Blank) | (CellData::Blank, _) => return None,
+        (CellData::Text(code), ValueType::Error) => CellValue::Error(code),
+        (_, ValueType::Date | ValueType::Time | ValueType::DateTime) => CellValue::Number(cell.serial?),
+        (CellData::Text(text), _) => CellValue::Text(text),
+        (CellData::Bool(b), _) => CellValue::Bool(*b),
+        #[allow(clippy::cast_precision_loss)]
+        (CellData::Integer(n), _) => CellValue::Number(*n as f64),
+        (CellData::Float(f), _) => CellValue::Number(*f),
+    })
+}

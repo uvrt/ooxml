@@ -66,12 +66,8 @@ fn every_frozen_workbook_opens_summarised_as_0_1_did_saves_byte_for_byte_and_clo
     assert_eq!(refused, 3);
 }
 
-/// The forms open_document refuses until their ports: redacted terms (e2a-2), cleaning rules
-/// (e2a-1b).
-const WAITING: [&str; 2] = [
-    "open_document of a workbook with redacted terms",
-    "open_document of a workbook whose declared tables clean their values",
-];
+/// The forms open_document refuses until their ports: redacted terms (e2a-2).
+const WAITING: [&str; 1] = ["open_document of a workbook with redacted terms"];
 
 #[test]
 fn every_frozen_configuration_opens_or_is_refused_as_0_1_did() {
@@ -246,7 +242,8 @@ fn a_sessions_own_declarations_and_policy_stand_in_for_the_formats() {
         ),
         policies: Vec::new(),
     };
-    assert_eq!(open(cleaned), Some(Some(WAITING[1].to_owned())));
+    // cleaned columns open, and are served cleaned (e2a-1b)
+    assert_eq!(open(cleaned), None);
     let written = SessionConfig {
         tables: None,
         policies: vec![policy(&json!({"cells": []})).unwrap()],

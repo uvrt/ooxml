@@ -288,6 +288,25 @@ pub(crate) fn report_facts(result: &mut ooxml_tools::ToolResult<Value>, written:
     }
 }
 
+/// What the sources a call read say in its reply (a workbook's values its declared rules
+/// cleaned: 0.1's `CleanedWarning`), after the tool's own warnings, each once in the order
+/// first met; a refused call says none. They come back with each source's rows.
+pub(crate) fn report_source_warnings(result: &mut ooxml_tools::ToolResult<Value>, values: &CallValues) {
+    if result.is_error() {
+        return;
+    }
+    let read = values
+        .sources
+        .rows
+        .iter()
+        .chain(values.one_values.iter().map(|o| &o.rows));
+    for warning in read.flat_map(|rows| &rows.warnings) {
+        if !result.warnings.contains(warning) {
+            result.warnings.push(warning.clone());
+        }
+    }
+}
+
 /// The argument paths a tool declares: sources, datasets, texts with references.
 struct Paths {
     sources: Vec<String>,
@@ -679,5 +698,45 @@ fn with_rows(address: &str, field: &str, error: ToolError, call: &CallSources<'_
     match replaced.and_then(WayOut::names) {
         Some(way_out) => error.with_way_out(way_out),
         None => error,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ooxml_tools::{Done, ToolResult};
+
+    fn rows(given: &str, warnings: &[&str]) -> SourceRows {
+        SourceRows {
+            given: given.into(),
+            address: given.into(),
+            columns: Vec::new(),
+            types: None,
+            rows: Vec::new(),
+            sources: None,
+            doc: None,
+            name: None,
+            version: None,
+            stale: false,
+            cache: None,
+            warnings: warnings.iter().map(|w| (*w).to_owned()).collect(),
+        }
+    }
+
+    #[test]
+    fn a_sources_warnings_follow_the_tools_own_each_once() {
+        let mut values = CallValues::default();
+        values.sources.rows.push(rows("t:a", &["CleanedWarning: t:a: 2 values were cleaned"]));
+        values.sources.rows.push(rows("t:b", &["CleanedWarning: t:a: 2 values were cleaned", "b"]));
+        let mut result: ToolResult<Value> = ToolResult::done(Done::new("done"));
+        result.warnings.push("the tool's own".into());
+        report_source_warnings(&mut result, &values);
+        assert_eq!(
+            result.warnings,
+            ["the tool's own", "CleanedWarning: t:a: 2 values were cleaned", "b"]
+        );
+        let mut refused: ToolResult<Value> = ToolResult::failed(ToolError::internal("no", "here"));
+        report_source_warnings(&mut refused, &values);
+        assert!(refused.warnings.is_empty());
     }
 }

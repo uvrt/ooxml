@@ -16,11 +16,17 @@
 //! The tables are one version's [`Regions`]: its Excel tables, the tables the application
 //! declares and the sheets it withholds.
 //!
-//! Must not: evaluate a formula, change the workbook, or read a defined name, a detected
-//! region (E2: `workbook-regions-wait-for-e2-2026-12-02`) or a declared table (e2a-1b).
+//! A declared table is read as 0.1 read one ([`grid`]): over several sheets, its hidden
+//! columns left out, a field derived from another reading that column's cells, and each
+//! column's rules applied ([`crate::clean`]): a value they changed is placed cleaned (a list
+//! as its items, one per line, typed `text`), counted, and said in [`SourceRows::warnings`].
+//!
+//! Must not: evaluate a formula, change the workbook, or read a defined name or a detected
+//! region (E2: `workbook-regions-wait-for-e2-2026-12-02`).
 
 mod error;
 mod external;
+mod grid;
 mod keys;
 mod merge;
 mod region;
@@ -37,11 +43,13 @@ pub use span::{Part, Run, Span};
 
 use crate::address::{Column, Row, TableAddress};
 use crate::book::Cache;
-use crate::cells::{read_cells, CellData, ReadSettings, TypedCell, ValueType};
+use crate::cells::{CellData, ReadSettings, TypedCell, ValueType};
+use crate::clean::{unmatched_warning, Cleaned};
 use crate::{Area, Workbook};
 use external::External;
+use grid::{cell_value, CleanedCell, Grid};
 use keys::{as_row, KeyFinder, KeyIndex};
-use ooxml_numfmt::{CellFormat, CellValue};
+use ooxml_numfmt::CellFormat;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
@@ -85,7 +93,40 @@ pub struct SourceRows {
     pub cache: Vec<(&'static str, usize)>,
     /// The formula values whose saved value Excel would not keep, if any were read.
     pub stale: Option<Stale>,
+    /// The values a declared column's rules changed (placed cleaned, a list as its items
+    /// joined by [`LIST_JOIN`]), if any were read.
+    pub cleaned: Option<Counted>,
+    /// Of those, the cells that hold a declared extract's label but no value its pattern
+    /// found (placed blank, [`crate::clean::UNMATCHED`]).
+    pub unmatched: Option<Counted>,
+    /// What a tool's result says of them, as 0.1's `CleanedWarning`s said it.
+    pub warnings: Vec<String>,
 }
+
+/// How many values, and the first [`FIRST_CELLS`] cells by address.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Counted {
+    /// How many.
+    pub count: usize,
+    /// The first cells.
+    pub cells: Vec<String>,
+}
+
+impl Counted {
+    fn add(&mut self, address: &str) {
+        self.count += 1;
+        if self.cells.len() < FIRST_CELLS {
+            self.cells.push(address.to_owned());
+        }
+    }
+
+    fn some(self) -> Option<Counted> {
+        (self.count > 0).then_some(self)
+    }
+}
+
+/// How a list's items are placed in one cell of a deck's or document's table: a line each.
+pub const LIST_JOIN: &str = "\n";
 
 /// Formula values whose saved value Excel would not keep: why (the first such cell's
 /// cache), the first cells and how many.
@@ -113,60 +154,25 @@ impl SourceRows {
     }
 }
 
-/// The data rows of a table, read in one pass of its sheet: a cell (or `None`) per column.
-struct Grid {
-    rows: Vec<Vec<Option<TypedCell>>>,
-}
-
-impl Grid {
-    fn read(workbook: &Workbook, region: &Region, settings: &ReadSettings) -> Result<Grid, SourceError> {
-        let Some(data) = region.data() else {
-            return Ok(Grid { rows: Vec::new() });
-        };
-        let width = usize::try_from(data.last.column - data.first.column + 1).unwrap_or(0);
-        let height = region.rows();
-        let mut rows: Vec<Vec<Option<TypedCell>>> = (0..height).map(|_| vec![None; width]).collect();
-        let Some(sheet) = workbook.sheets().iter().find(|s| s.name == region.sheet) else {
-            return Ok(Grid { rows });
-        };
-        read_cells(workbook, sheet, settings, &mut |cell| {
-            let go_on = cell_row_before(data, &cell);
-            if inside(data, cell.cell.row, cell.cell.column) {
-                let row = usize::try_from(cell.cell.row - data.first.row).unwrap_or(usize::MAX);
-                let column = usize::try_from(cell.cell.column - data.first.column).unwrap_or(usize::MAX);
-                if let Some(slot) = rows.get_mut(row).and_then(|r| r.get_mut(column)) {
-                    *slot = Some(cell);
-                }
-            }
-            go_on
-        })?;
-        Ok(Grid { rows })
-    }
-
-    fn cell(&self, position: usize, offset: usize) -> Option<&TypedCell> {
-        self.rows.get(position.checked_sub(1)?)?.get(offset)?.as_ref()
-    }
-}
-
-fn inside(area: Area, row: u32, column: u32) -> bool {
-    (area.first.row..=area.last.row).contains(&row) && (area.first.column..=area.last.column).contains(&column)
-}
-
-/// Whether the pass goes on: until a row past the data.
-fn cell_row_before(data: Area, cell: &TypedCell) -> bool {
-    cell.cell.row <= data.last.row
-}
-
-/// The table's key column, as 0.1 finds one when none is named: the one column whose
-/// every data cell is a key and no two the same.
+/// The table's key column: the one declared, else as 0.1 finds one when none is named: the
+/// one column whose every data cell is a key and no two the same.
 fn key_index(region: &Region, grid: &Grid) -> Result<KeyIndex, SourceError> {
+    if let Some(key) = &region.key {
+        let offset = region.column_index(key)?;
+        let keys = (1..=region.rows()).map(|p| grid.key(p, offset)).collect();
+        return Ok(KeyIndex::new(
+            region.columns.get(offset).cloned().unwrap_or_default(),
+            keys,
+        ));
+    }
     let mut finder = KeyFinder::new(region.columns.len());
-    for row in &grid.rows {
-        finder.add(row);
+    let width = region.columns.len();
+    for position in 1..=region.rows() {
+        finder.add((0..width).map(|offset| grid.key(position, offset)));
     }
     let candidates = finder.keys();
     if let [only] = candidates.as_slice() {
-        let keys = (1..=region.rows()).map(|p| key_text(grid.cell(p, *only))).collect();
+        let keys = (1..=region.rows()).map(|p| grid.key(p, *only)).collect();
         return Ok(KeyIndex::new(
             region.columns.get(*only).cloned().unwrap_or_default(),
             keys,
@@ -186,20 +192,6 @@ fn key_index(region: &Region, grid: &Grid) -> Result<KeyIndex, SourceError> {
         ),
         candidates.iter().filter_map(|i| region.columns.get(*i).cloned()).collect(),
     ))
-}
-
-/// A cell's value as `ooxml_numfmt::cell_text` takes it.
-fn cell_value(cell: &TypedCell) -> Option<CellValue<'_>> {
-    Some(match (&cell.v, cell.t) {
-        (_, ValueType::Blank) | (CellData::Blank, _) => return None,
-        (CellData::Text(code), ValueType::Error) => CellValue::Error(code),
-        (_, ValueType::Date | ValueType::Time | ValueType::DateTime) => CellValue::Number(cell.serial?),
-        (CellData::Text(text), _) => CellValue::Text(text),
-        (CellData::Bool(b), _) => CellValue::Bool(*b),
-        #[allow(clippy::cast_precision_loss)]
-        (CellData::Integer(n), _) => CellValue::Number(*n as f64),
-        (CellData::Float(f), _) => CellValue::Number(*f),
-    })
 }
 
 /// What reading a workbook's sources keeps for the next source read of the same workbook
@@ -301,9 +293,6 @@ pub fn read_cached(
     cache: &SourceCache,
 ) -> Result<SourceRows, SourceError> {
     let region = regions.find(workbook, address)?;
-    if let Some(refused) = regions::declared_not_served(region) {
-        return Err(refused);
-    }
     let mut read: Option<Arc<RegionCells>> = None;
     let load = |read: &mut Option<Arc<RegionCells>>| -> Result<Arc<RegionCells>, SourceError> {
         if let Some(found) = read {
@@ -347,7 +336,7 @@ pub fn read_cached(
         .iter()
         .map(|c| region.column_index(c))
         .collect::<Result<Vec<_>, _>>()?;
-    let empty = Grid { rows: Vec::new() };
+    let empty = Grid::empty();
     let read = if selected.positions.is_empty() {
         read
     } else {
@@ -374,6 +363,8 @@ struct Placing<'a> {
     cache: Vec<(&'static str, usize)>,
     stale: Option<Stale>,
     date1904: bool,
+    cleaned: Counted,
+    unmatched: Counted,
     /// Each format code met, read once: how it shows values, and its code as a source
     /// gives it (`None` for General).
     formats: HashMap<Option<Arc<str>>, (CellFormat, Option<String>)>,
@@ -391,6 +382,8 @@ impl<'a> Placing<'a> {
             cache: Vec::new(),
             stale: None,
             date1904: workbook.date1904(),
+            cleaned: Counted::default(),
+            unmatched: Counted::default(),
             formats: HashMap::new(),
         }
     }
@@ -440,7 +433,7 @@ impl<'a> Placing<'a> {
                 if let Some(cell) = cell {
                     self.formula(cell);
                 }
-                values.push(self.value(n, cell, settings));
+                values.push(self.value(n, cell, grid.cleaned(position, offset), settings));
                 place.push(self.source(position, offset, n, cell, data));
             }
             rows.push(values);
@@ -469,10 +462,22 @@ impl<'a> Placing<'a> {
             formats,
             cache: self.cache,
             stale: self.stale,
+            warnings: cleaned_warnings(&self.region.whole_text(), &self.cleaned, &self.unmatched),
+            cleaned: self.cleaned.some(),
+            unmatched: self.unmatched.some(),
         })
     }
 
-    fn value(&mut self, n: usize, cell: Option<&TypedCell>, settings: &ReadSettings) -> SourceValue {
+    fn value(
+        &mut self,
+        n: usize,
+        cell: Option<&TypedCell>,
+        cleaned: Option<&CleanedCell>,
+        settings: &ReadSettings,
+    ) -> SourceValue {
+        if let (Some(cleaned), Some(cell)) = (cleaned, cell) {
+            return self.cleaned_value(n, cell, cleaned);
+        }
         let Some(cell) = cell.filter(|c| c.t != ValueType::Blank) else {
             return SourceValue {
                 v: CellData::Blank,
@@ -509,6 +514,40 @@ impl<'a> Placing<'a> {
         }
     }
 
+    /// A value a declared column's rules changed, counted: its text, or a list's items one
+    /// per line, typed `text`; blank when nothing was left.
+    fn cleaned_value(&mut self, n: usize, cell: &TypedCell, cleaned: &CleanedCell) -> SourceValue {
+        if cleaned.changed {
+            self.cleaned.add(&cell.address);
+        }
+        if cleaned.changed && cleaned.unmatched {
+            self.unmatched.add(&cell.address);
+        }
+        let text = match &cleaned.value {
+            None => {
+                return SourceValue {
+                    v: CellData::Blank,
+                    t: ValueType::Blank,
+                    format: None,
+                    shown: None,
+                }
+            }
+            Some(Cleaned::Text(text)) => text.clone(),
+            Some(Cleaned::List(items)) => items.join(LIST_JOIN),
+        };
+        if let Some(seen) = self.seen.get_mut(n) {
+            if !seen.contains(&"text") {
+                seen.push("text");
+            }
+        }
+        SourceValue {
+            v: CellData::Text(text.clone()),
+            t: ValueType::Text,
+            format: None,
+            shown: Some(text),
+        }
+    }
+
     fn source(&self, position: usize, offset: usize, n: usize, cell: Option<&TypedCell>, data: Option<Area>) -> String {
         if let Some(index) = self.index {
             let key = index.keys.get(position - 1).cloned().flatten().unwrap_or_default();
@@ -521,8 +560,32 @@ impl<'a> Placing<'a> {
         let Some(data) = data else { return String::new() };
         let row = data.first.row + as_row(position) - 1;
         let column = self.region.area.first.column + as_row(offset);
+        if self.region.span.is_some() {
+            // A span's own cell, as its sheet's.
+            let cell = crate::Cell { row, column };
+            return self.region.located(Area {
+                first: cell,
+                last: cell,
+            });
+        }
         crate::address::format_cell(&sheet_written(&self.region.sheet), row, column)
     }
+}
+
+/// 0.1's warnings of values cleaned, and of extracts that found no value, in `whole`.
+fn cleaned_warnings(whole: &str, cleaned: &Counted, unmatched: &Counted) -> Vec<String> {
+    let mut out = Vec::new();
+    if cleaned.count > 0 {
+        out.push(format!(
+            "{whole}: {} values were cleaned by the table's declared rules, the first at {}; a list is placed as its items, one line each",
+            cleaned.count,
+            cleaned.cells.join(", ")
+        ));
+    }
+    if let Some(first) = unmatched.cells.first() {
+        out.push(format!("{whole}: {}", unmatched_warning(unmatched.count, first, None)));
+    }
+    out
 }
 
 /// A sheet's name as an address writes it.

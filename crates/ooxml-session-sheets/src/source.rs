@@ -6,18 +6,22 @@
 //! refusal as 0.1's `tool_error` made it (`REGION_CODES`, `NameNotFound`), and the two 0.1 did
 //! not have: saved values Excel would not keep (`stale-saved-values-refused-2026-12-02`) and
 //! a defined name, scoped name or detected region (`workbook-regions-wait-for-e2-2026-12-02`).
+//! A declared table's cleaned values come with 0.1's `{"cleaned": ...}` detail and its
+//! `CleanedWarning`s, which the call's reply carries after the tool's own warnings.
 //!
 //! Must not: recalculate a formula, or serve a saved value Excel would not keep.
 
 use crate::book::Book;
 use ooxml_sheets::address::{parse_address, Address};
 use ooxml_sheets::cells::{CellData, ReadSettings};
-use ooxml_sheets::source::{read_cached, SourceError, SourceErrorKind, SourceRows};
+use ooxml_sheets::clean::UNMATCHED;
+use ooxml_sheets::source::{read_cached, Counted, SourceError, SourceErrorKind, SourceRows};
 use ooxml_tools::datasets::{Cache, Dataset};
 use ooxml_tools::sources::Cell;
 use ooxml_tools::{Failure, Refusal, ToolError, WayOut};
 use ooxml_tools_sheets::refusal;
-use serde_json::Value;
+use serde_json::{json, Map, Value};
+use std::sync::Arc;
 
 /// Where a source's internal errors say they came from.
 const WHERE: &str = "session-sheets source";
@@ -135,6 +139,12 @@ fn cell(value: &CellData) -> Cell {
 /// The rows as a dataset.
 fn to_dataset(rows: SourceRows) -> Result<Dataset, ToolError> {
     let internal = |e: ooxml_tools::datasets::DatasetError| ToolError::internal(e.0, WHERE);
+    let detail = cleaned_detail(&rows);
+    let warnings = rows
+        .warnings
+        .iter()
+        .map(|w| format!("{CLEANED_WARNING}: {w}"))
+        .collect();
     let values = rows
         .rows
         .iter()
@@ -156,5 +166,27 @@ fn to_dataset(rows: SourceRows) -> Result<Dataset, ToolError> {
         .and_then(|d| d.with_types(rows.types.iter().map(|t| t.map(str::to_owned)).collect()))
         .and_then(|d| d.with_formats(rows.formats))
         .map_err(internal)?;
-    Ok(dataset.with_cache(Cache::new(&counts).map_err(internal)?))
+    let dataset = dataset
+        .with_cache(Cache::new(&counts).map_err(internal)?)
+        .with_warnings(warnings);
+    Ok(match detail {
+        Some(detail) => dataset.with_detail(Arc::new(detail)),
+        None => dataset,
+    })
+}
+
+/// The warning class 0.1's dispatcher named a cleaned table's warnings by.
+const CLEANED_WARNING: &str = "CleanedWarning";
+
+/// 0.1's `detail` of a dataset with cleaned values: `{"cleaned": Count}`, and
+/// `extract_unmatched` where an extract found no value; `None` when none was cleaned.
+fn cleaned_detail(rows: &SourceRows) -> Option<Value> {
+    let count = |c: &Counted| json!({"count": c.count, "first": c.cells});
+    let cleaned = rows.cleaned.as_ref()?;
+    let mut detail = Map::new();
+    detail.insert("cleaned".into(), count(cleaned));
+    if let Some(unmatched) = &rows.unmatched {
+        detail.insert(UNMATCHED.into(), count(unmatched));
+    }
+    Some(Value::Object(detail))
 }

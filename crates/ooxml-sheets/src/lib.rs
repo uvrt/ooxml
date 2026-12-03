@@ -24,6 +24,7 @@
 pub mod address;
 pub mod book;
 pub mod cells;
+pub mod clean;
 pub mod config;
 pub mod declare;
 mod error;

@@ -38,12 +38,20 @@ fn region(region: &Region) -> Value {
 /// What declaring `given` on `workbook` gives, in the dump's shape.
 #[must_use]
 pub fn declare(workbook: &Workbook, given: &Value) -> Value {
-    let parsed = match declarations(given) {
-        Ok(parsed) => parsed,
-        Err(e) => {
-            return json!({"error": "DeclarationError", "code": e.code, "path": e.path, "message": e.message, "valid_options": e.valid_options})
-        }
-    };
+    match declared(workbook, given) {
+        Ok(regions) => shown(&regions),
+        Err(refused) => refused,
+    }
+}
+
+/// The regions of `workbook` with `given` declared on it; the refusal in the dump's shape.
+///
+/// # Errors
+/// The declarations' refusal, as the dump writes it.
+pub fn declared(workbook: &Workbook, given: &Value) -> Result<Regions, Value> {
+    let parsed = declarations(given).map_err(|e| {
+        json!({"error": "DeclarationError", "code": e.code, "path": e.path, "message": e.message, "valid_options": e.valid_options})
+    })?;
     let tables: Vec<_> = parsed
         .iter()
         .filter_map(|d| {
@@ -64,13 +72,12 @@ pub fn declare(workbook: &Workbook, given: &Value) -> Value {
             }
         })
         .collect();
-    match declare_tables(workbook, &tables, &hidden, &ReadSettings::default()) {
-        Ok(regions) => shown(&regions),
-        Err(DeclareError::Refused(e)) => {
+    declare_tables(workbook, &tables, &hidden, &ReadSettings::default()).map_err(|error| match error {
+        DeclareError::Refused(e) => {
             json!({"error": "DeclarationError", "code": e.code, "path": e.path, "message": e.message, "valid_options": e.valid_options.iter().take(50).collect::<Vec<_>>()})
         }
-        Err(DeclareError::Unreadable(message)) => json!({"error": "Unreadable", "message": message}),
-    }
+        DeclareError::Unreadable(message) => json!({"error": "Unreadable", "message": message}),
+    })
 }
 
 fn shown(regions: &Regions) -> Value {

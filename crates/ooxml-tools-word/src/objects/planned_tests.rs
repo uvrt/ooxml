@@ -151,6 +151,7 @@ pub(super) fn source(rows: &[(&str, &str)]) -> SourceRows {
         version: None,
         stale: false,
         cache: None,
+        warnings: Vec::new(),
     }
 }
 
