@@ -415,7 +415,12 @@ fn next<'s>(reader: &'s mut Scan<'_>) -> Result<Token<'s>, XmlError> {
 }
 
 /// The row whose start was handed out last, up to and with its end: each `c` decoded.
-fn read_row(reader: &mut Scan<'_>, entry: &RowEntry, block: &mut RowBlock, cell: &mut CellRead) -> Result<(), XmlError> {
+fn read_row(
+    reader: &mut Scan<'_>,
+    entry: &RowEntry,
+    block: &mut RowBlock,
+    cell: &mut CellRead,
+) -> Result<(), XmlError> {
     let mut column = 0u32;
     loop {
         match next(reader)? {

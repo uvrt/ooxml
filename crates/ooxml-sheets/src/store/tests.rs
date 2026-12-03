@@ -48,15 +48,25 @@ fn a_cell_holds_its_last_children_for_0_1() {
         let cells: Vec<CellRef<'_>> = row.cells().collect();
         if row.index == 0 {
             assert!(row.entry.hidden());
-            assert_eq!(cells.len(), 2, "a `c` outside the row's own children is not one of its cells");
+            assert_eq!(
+                cells.len(),
+                2,
+                "a `c` outside the row's own children is not one of its cells"
+            );
             let (a, b) = (cells[0], cells[1]);
-            assert_eq!((a.column(), a.style(), a.kind(), a.v()), (1, 2, Kind::Number, Some("5")));
+            assert_eq!(
+                (a.column(), a.style(), a.kind(), a.v()),
+                (1, 2, Kind::Number, Some("5"))
+            );
             let f = a.formula().unwrap();
             assert_eq!(
                 (f.kind(), f.group(), f.reference(), f.text()),
                 (FormulaKind::Shared, Some("0"), None, Some("B3*2"))
             );
-            assert_eq!((b.kind(), b.v(), b.is(), b.formula().is_none()), (Kind::Inline, None, Some("y"), true));
+            assert_eq!(
+                (b.kind(), b.v(), b.is(), b.formula().is_none()),
+                (Kind::Inline, None, Some("y"), true)
+            );
             // ooxml-edit reads the first `v` and the first `is`
             assert_eq!((a.edit_value(), b.edit_value()), (Some("4"), Some("x")));
         } else {
@@ -86,11 +96,23 @@ fn ooxml_edit_reads_its_own_cells() {
     // 0.1: the `t` and the runs' `t` joined; the runs' own `t`; the strict `v`; ...
     assert_eq!(
         read,
-        [some("ab"), some("w"), some("9"), some(""), some("1"), some("2"), some("v"), some("3")]
+        [
+            some("ab"),
+            some("w"),
+            some("9"),
+            some(""),
+            some("1"),
+            some("2"),
+            some("v"),
+            some("3")
+        ]
     );
     // ooxml-edit: the runs' `t` alone; nested runs' `t` too; no transitional `v`; an empty
     // `v` is no value; an inline string with no `is` has none
-    assert_eq!(edit, [some("b"), some("nw"), None, None, some("1"), some("2"), None, some("3")]);
+    assert_eq!(
+        edit,
+        [some("b"), some("nw"), None, None, some("1"), some("2"), None, some("3")]
+    );
     s.rows_from(0, &mut |row| {
         let hidden: Vec<bool> = row.cells().map(|c| c.edit_hidden()).collect();
         if row.index == 0 {
@@ -128,11 +150,19 @@ fn cells_off_their_row_and_the_grid_are_placed_as_0_1_places_them() {
     // a row numbered off the grid is the one after the one before
     assert_eq!(
         placed,
-        [(5, 2, false), (2, 3, false), (2, 16_385, true), (2, 16_386, true), (3, 1, false)]
+        [
+            (5, 2, false),
+            (2, 3, false),
+            (2, 16_385, true),
+            (2, 16_386, true),
+            (3, 1, false)
+        ]
     );
     let decoded = s.decoded().unwrap();
     let mut at_five = Vec::new();
-    decoded.cells_at(5, &mut |row, c| at_five.push((row.entry.number(), c.v().map(str::to_owned))));
+    decoded.cells_at(5, &mut |row, c| {
+        at_five.push((row.entry.number(), c.v().map(str::to_owned)))
+    });
     assert_eq!(at_five, [(2, Some("1".to_owned()))]);
     assert_eq!(decoded.rows_between(1, 9), [2, 3, 5]);
 }
@@ -144,8 +174,12 @@ fn long_sheet(rows: u32) -> String {
     for r in 1..=rows {
         match r % 7 {
             0 => body.push_str(&format!(r#"<!-- {r} --><row r="{r}"><c r="A{r}"><v>{r}</v></c></row>"#)),
-            1 => body.push_str(&format!(r#"<x:row xmlns:x="{STRICT}" r="{r}"><x:c><x:v>{r}</x:v></x:c></x:row>"#)),
-            2 => body.push_str(&format!(r#"<other/><row><c r="B{r}" t="inlineStr"><is><t>t{r}</t></is></c></row>"#)),
+            1 => body.push_str(&format!(
+                r#"<x:row xmlns:x="{STRICT}" r="{r}"><x:c><x:v>{r}</x:v></x:c></x:row>"#
+            )),
+            2 => body.push_str(&format!(
+                r#"<other/><row><c r="B{r}" t="inlineStr"><is><t>t{r}</t></is></c></row>"#
+            )),
             _ => body.push_str(&format!("<row r=\"{r}\"><c><v>{r}</v></c><c><v>-{r}</v></c></row>\n")),
         }
     }
@@ -163,7 +197,14 @@ fn every_block_reads_on_from_its_mark() {
     for (number, (row, cells)) in (1..).zip(&all) {
         assert_eq!(*row, number);
         let text = number.to_string();
-        assert_eq!(cells[0].1.as_deref().or(cells[0].2.as_deref()).map(|v| v.trim_start_matches('t')), Some(&*text));
+        assert_eq!(
+            cells[0]
+                .1
+                .as_deref()
+                .or(cells[0].2.as_deref())
+                .map(|v| v.trim_start_matches('t')),
+            Some(&*text)
+        );
     }
     // a fresh store read from a later row reads what the whole read read there
     for from in [0, 1, 255, 256, 257, 700, rows as usize - 1] {

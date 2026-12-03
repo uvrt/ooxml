@@ -647,10 +647,7 @@ impl Pass<'_> {
         if f.kind() == FormulaKind::Array {
             let reference =
                 crate::address::column_letters(cell.cell.column).unwrap_or_default() + &cell.cell.row.to_string();
-            let written = f
-                .reference()
-                .filter(|r| !r.is_empty())
-                .map_or(reference, str::to_owned);
+            let written = f.reference().filter(|r| !r.is_empty()).map_or(reference, str::to_owned);
             formula.array = Some(match area_of(&written) {
                 Some(block) => block.reference().unwrap_or(written),
                 None => written,

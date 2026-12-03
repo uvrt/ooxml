@@ -568,9 +568,7 @@ fn fill_kinds(cells: &CellsAt<'_>, data: &mut [Vec<ValueType>], fills: &[Area], 
         let end = usize::try_from(merge.last.row - top).unwrap_or(0);
         for (offset, row) in data.iter_mut().enumerate().take(end + 1).skip(k + 1) {
             let at_row = top + u32::try_from(offset).unwrap_or(0);
-            let formula = cells
-                .cell(at_row, merge.first.column)
-                .is_some_and(|c| c.formula);
+            let formula = cells.cell(at_row, merge.first.column).is_some_and(|c| c.formula);
             if let Some(slot) = row.get_mut(column) {
                 if *slot == ValueType::Blank && !formula {
                     *slot = first;

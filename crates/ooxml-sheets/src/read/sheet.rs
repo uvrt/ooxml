@@ -34,10 +34,7 @@ pub(crate) enum Place {
 impl Walk {
     /// A walk read on inside `sheetData`, `depth` elements open.
     pub(crate) fn in_data(depth: usize) -> Walk {
-        Walk {
-            depth,
-            in_data: true,
-        }
+        Walk { depth, in_data: true }
     }
 
     /// A start tag, of SpreadsheetML's `sheetData` or `row` (`data`, `row`).

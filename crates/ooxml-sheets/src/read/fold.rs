@@ -36,4 +36,3 @@ pub(crate) fn fold(reader: &mut Pull<'_>, head: Arc<Head>) -> Result<Element, Xm
         message: "premature end of data",
     })
 }
-

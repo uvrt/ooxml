@@ -138,10 +138,13 @@ impl SheetStore {
     /// The block of rows `k`, decoded now unless decoded before.
     fn block(&self, k: usize) -> Result<Arc<RowBlock>, SheetsError> {
         let (Some(slot), Some(mark)) = (self.blocks.get(k), self.index.marks.get(k)) else {
-            return Err(xml_error(&self.part, XmlError::Syntax {
-                offset: 0,
-                message: "a block of rows past the sheet's",
-            }));
+            return Err(xml_error(
+                &self.part,
+                XmlError::Syntax {
+                    offset: 0,
+                    message: "a block of rows past the sheet's",
+                },
+            ));
         };
         slot.get_or_init(|| self.decode(k, mark).map(Arc::new)).clone()
     }
@@ -201,7 +204,11 @@ impl SheetStore {
         cell: Cell,
         read: impl FnOnce(CellRef<'_>) -> Result<T, SheetsError>,
     ) -> Result<Option<T>, SheetsError> {
-        let rows = self.edit_rows.get_or_init(|| self.number_edit_rows()).as_ref().map_err(Clone::clone)?;
+        let rows = self
+            .edit_rows
+            .get_or_init(|| self.number_edit_rows())
+            .as_ref()
+            .map_err(Clone::clone)?;
         let Some(&index) = rows.get(&i64::from(cell.row)) else {
             return Ok(None);
         };
@@ -257,7 +264,9 @@ impl SheetStore {
     /// # Errors
     /// A block's XML error.
     pub(crate) fn decoded(self: &Arc<Self>) -> Result<Decoded, SheetsError> {
-        let blocks = (0..self.blocks.len()).map(|k| self.block(k)).collect::<Result<_, _>>()?;
+        let blocks = (0..self.blocks.len())
+            .map(|k| self.block(k))
+            .collect::<Result<_, _>>()?;
         Ok(Decoded {
             store: Arc::clone(self),
             blocks,
@@ -297,7 +306,11 @@ impl Decoded {
                 // Rows in order of their numbers, and every cell in its own row: the row of
                 // that number holds them all.
                 let rows = &self.store.index.rows;
-                if let Some(view) = rows.binary_search_by_key(&row, RowEntry::number).ok().and_then(|i| self.row(i)) {
+                if let Some(view) = rows
+                    .binary_search_by_key(&row, RowEntry::number)
+                    .ok()
+                    .and_then(|i| self.row(i))
+                {
                     for cell in view.cells().filter(|c| !c.off_grid()) {
                         visit(view, cell);
                     }
@@ -305,7 +318,9 @@ impl Decoded {
             }
             Some(positions) => {
                 for (index, at) in positions.at.get(&row).into_iter().flatten() {
-                    if let (Some(view), Some(block)) = (self.row(*index as usize), self.blocks.get(*index as usize / BLOCK_ROWS)) {
+                    if let (Some(view), Some(block)) =
+                        (self.row(*index as usize), self.blocks.get(*index as usize / BLOCK_ROWS))
+                    {
                         visit(view, block.cell(*at));
                     }
                 }
@@ -346,9 +361,10 @@ impl Positions {
         let rows = &decoded.store.index.rows;
         let ordered = rows.windows(2).all(|w| matches!(w, [a, b] if a.number() < b.number()));
         let own_rows = || {
-            decoded
-                .rows()
-                .all(|row| row.cells().all(|c| c.off_grid() || c.row(row.entry) == row.entry.number()))
+            decoded.rows().all(|row| {
+                row.cells()
+                    .all(|c| c.off_grid() || c.row(row.entry) == row.entry.number())
+            })
         };
         if ordered && own_rows() {
             return None;
