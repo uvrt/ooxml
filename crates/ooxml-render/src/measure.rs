@@ -10,10 +10,10 @@
 
 use ooxml_fonts::substitutes::family_key;
 use ooxml_fonts::{
-    covers, fallback_script, office_metrics_for, office_own_face, script_advance, FallbackOrder, FallbackScript,
-    KerningSource, OfficeFace, ScriptAdvance, Slot,
+    covers, fallback_cluster, office_metrics_for, office_own_face, script_advance, Fallback, FallbackOrder,
+    FallbackScript, KerningSource, OfficeFace, ScriptAdvance, Slot,
 };
-use ooxml_text::script::is_cjk;
+use ooxml_text::script::{clusters, is_cjk};
 use ooxml_text::{DrawingMeasure, Faces};
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -127,17 +127,28 @@ impl TableMeasurer {
         }
     }
 
-    /// `ch`'s advance from the script pack, for a character of the fallback's blocks
-    /// (`ooxml_fonts::fallback`): the face of the character's slot (East Asian for Han and
-    /// Hangul, complex script for Arabic, Hebrew, Thai and Devanagari, else Latin) where it
-    /// has the character (`ooxml_fonts::covers`), its own advance; where the slot names no
-    /// face, or one that lacks the character, the advance in the face the application falls
-    /// back to. `None` (measured from the tables as without a fallback) where the slot's
-    /// face's coverage is unknown, the fallback is undecided or has no row for the script, or
-    /// the pack holds no advance for it.
-    fn fallback(&self, ch: char, bold: bool, faces: Faces<'_>) -> Option<ScriptAdvance> {
+    /// A cluster's advance (`ooxml_text::script::clusters`: a character, or an emoji
+    /// sequence) where the application's fallback (`ooxml_fonts::fallback`) answers for it:
+    /// - an emoji, whatever the run's faces, at the advance the fallback gives it (Segoe UI
+    ///   Emoji's, measured on Windows);
+    /// - a character of the other scripts at the advance of the face of its slot (East Asian
+    ///   for Han and Hangul, complex script for Arabic, Hebrew, Thai and Devanagari, else
+    ///   Latin) where that face has it (`ooxml_fonts::covers`), its own; where the slot names
+    ///   no face, or one that lacks it, the face the application falls back to (the script
+    ///   pack's advance).
+    ///
+    /// `None` (measured from the tables as without a fallback, character by character) where
+    /// the slot's face's coverage is unknown, the fallback has no row for the script or no
+    /// measured advance, or the pack holds no advance for it.
+    fn fallback(&self, cluster: &str, bold: bool, faces: Faces<'_>) -> Option<ScriptAdvance> {
         let order = self.glyph_fallback?;
-        let named = match fallback_script(ch)? {
+        let script = fallback_cluster(cluster)?;
+        let ch = cluster.chars().next()?;
+        let named = match script {
+            FallbackScript::Emoji | FallbackScript::EmojiSequence | FallbackScript::EmojiFlag => {
+                // Windows draws emoji in Segoe UI Emoji in every face (emoji-probe.json)
+                return measured(order.for_script(script, Slot::Stated)?);
+            }
             FallbackScript::Han | FallbackScript::Hangul => faces.east_asian,
             FallbackScript::Arabic | FallbackScript::Hebrew | FallbackScript::Thai | FallbackScript::Devanagari => {
                 faces.complex
@@ -152,7 +163,25 @@ impl TableMeasurer {
                 false => Slot::Stated,
             },
         };
-        script_advance(order.face(ch, slot)?, ch, bold)
+        match order.for_script(script, slot)? {
+            Fallback::Face(face) => script_advance(face, ch, bold),
+            other => measured(other),
+        }
+    }
+}
+
+/// The advance a fallback gives a cluster outright ([`Fallback::Measured`]); bold unmeasured,
+/// so as the upright's (the caller does not embolden it).
+fn measured(fallback: Fallback) -> Option<ScriptAdvance> {
+    match fallback {
+        Fallback::Measured {
+            advance, units_per_em, ..
+        } => Some(ScriptAdvance {
+            advance,
+            units_per_em,
+            bold_cut: true,
+        }),
+        Fallback::Face(_) | Fallback::Unmeasured(_) => None,
     }
 }
 
@@ -204,9 +233,9 @@ impl DrawingMeasure for TableMeasurer {
         };
         let mut total = 0.0;
         let mut previous: Option<(char, Option<&OfficeFace>)> = None;
-        for ch in text.chars() {
-            let cjk = is_cjk(ch);
-            if let Some(found) = self.fallback(ch, bold, faces) {
+        for cluster in clusters(text) {
+            if let Some(found) = self.fallback(cluster, bold, faces) {
+                let cjk = cluster.chars().next().is_some_and(is_cjk);
                 let w = f64::from(found.advance) / f64::from(found.units_per_em) * base;
                 total += match (bold && !found.bold_cut, cjk) {
                     (true, false) => w * BOLD_FACTOR,
@@ -216,42 +245,46 @@ impl DrawingMeasure for TableMeasurer {
                 previous = None;
                 continue;
             }
-            let face = Self::table_for(ch, run);
-            if let (Some(f), Some((prev, prev_face))) = (face, previous) {
-                if same(Some(f), prev_face) {
-                    total += self.kern_px(prev, ch, base, f, bold);
+            // without a fallback: character by character, from the tables
+            for ch in cluster.chars() {
+                let cjk = is_cjk(ch);
+                let face = Self::table_for(ch, run);
+                if let (Some(f), Some((prev, prev_face))) = (face, previous) {
+                    if same(Some(f), prev_face) {
+                        total += self.kern_px(prev, ch, base, f, bold);
+                    }
                 }
+                previous = Some((ch, face));
+                let width = match face {
+                    None => {
+                        let w = base * heuristic(ch);
+                        if bold && !cjk {
+                            w * BOLD_FACTOR
+                        } else {
+                            w
+                        }
+                    }
+                    Some(f) if bold && f.has_bold_widths() => {
+                        let w = advance(ch, base, f, true);
+                        if cjk && f.bold_is_indistinguishable() {
+                            w + synthetic
+                        } else {
+                            w
+                        }
+                    }
+                    Some(f) => {
+                        let w = advance(ch, base, f, false);
+                        if bold && !cjk {
+                            w * BOLD_FACTOR
+                        } else if bold {
+                            w + synthetic
+                        } else {
+                            w
+                        }
+                    }
+                };
+                total += width;
             }
-            previous = Some((ch, face));
-            let width = match face {
-                None => {
-                    let w = base * heuristic(ch);
-                    if bold && !cjk {
-                        w * BOLD_FACTOR
-                    } else {
-                        w
-                    }
-                }
-                Some(f) if bold && f.has_bold_widths() => {
-                    let w = advance(ch, base, f, true);
-                    if cjk && f.bold_is_indistinguishable() {
-                        w + synthetic
-                    } else {
-                        w
-                    }
-                }
-                Some(f) => {
-                    let w = advance(ch, base, f, false);
-                    if bold && !cjk {
-                        w * BOLD_FACTOR
-                    } else if bold {
-                        w + synthetic
-                    } else {
-                        w
-                    }
-                }
-            };
-            total += width;
         }
         total
     }
@@ -260,7 +293,10 @@ impl DrawingMeasure for TableMeasurer {
         let (Some(first), Some(second)) = (left.chars().last(), right.chars().next()) else {
             return 0.0;
         };
-        if self.fallback(first, bold, faces).is_some() || self.fallback(second, bold, faces).is_some() {
+        let (Some(last_cluster), Some(first_cluster)) = (clusters(left).last(), clusters(right).next()) else {
+            return 0.0;
+        };
+        if self.fallback(last_cluster, bold, faces).is_some() || self.fallback(first_cluster, bold, faces).is_some() {
             return 0.0;
         }
         let run = self.run_tables(faces);
@@ -305,7 +341,7 @@ mod tests {
     /// `powerpoint/observations/glyph-fallback.json`: a character the run's face lacks is
     /// measured in the face PowerPoint falls back to (`hmtx` from `faces-scripts.bin`): Thai
     /// in Angsana New with no complex-script face, Browallia New under one that lacks it; Han
-    /// in MS Gothic, one em. Cyrillic in Calibri, which has it, in Calibri's own advances (not
+    /// in Yu Gothic, one em. Cyrillic in Calibri, which has it, in Calibri's own advances (not
     /// Carlito's default width); Word's DrawingML text keeps no fallback.
     #[test]
     fn powerpoint_measures_a_missing_character_in_the_face_it_falls_back_to() {
@@ -337,5 +373,29 @@ mod tests {
         );
         assert_eq!(em(&without, "жщЯ", calibri), 934.0 / 2048.0);
         assert_eq!(TableMeasurer::for_rules(&WORD).glyph_fallback, None);
+    }
+
+    /// `powerpoint/observations/windows/emoji-probe.json` (fallback-follows-windows-2026-12-03):
+    /// an emoji in any face at Segoe UI Emoji's 1.375 em, a family joined by U+200D at
+    /// 1.25625 em, a flag at 0.975 em; ☀ with no U+FE0F as text, in Segoe UI Symbol; ж in a
+    /// face without Cyrillic in Aptos.
+    #[test]
+    fn powerpoint_measures_emoji_and_the_windows_faces_as_windows_draws_them() {
+        let powerpoint = TableMeasurer::for_rules(&POWERPOINT);
+        // one cluster's width, ems
+        let em = |measure: &TableMeasurer, text: &str, faces| measure.width(text, 1.0 / PX_PER_PT, false, faces);
+        let face = |latin| Faces {
+            latin: Some(latin),
+            ..Faces::default()
+        };
+        for latin in ["Calibri", "Arial", "Bauhaus 93"] {
+            assert_eq!(em(&powerpoint, "😀", face(latin)), 1.375);
+            assert_eq!(em(&powerpoint, "❤\u{FE0F}", face(latin)), 1.375);
+            assert_eq!(em(&powerpoint, "1\u{FE0F}\u{20E3}", face(latin)), 1.375);
+        }
+        assert_eq!(em(&powerpoint, "👨\u{200D}👩\u{200D}👧", face("Calibri")), 1.25625);
+        assert_eq!(em(&powerpoint, "🇳🇱", face("Calibri")), 0.975);
+        assert!((em(&powerpoint, "☀", face("Calibri")) - 0.84375).abs() < 0.002);
+        assert!((em(&powerpoint, "ж", face("Bauhaus 93")) - 0.725).abs() < 0.002);
     }
 }

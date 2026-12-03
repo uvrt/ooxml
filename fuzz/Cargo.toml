@@ -104,3 +104,10 @@ path = "fuzz_targets/mtx_decode.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "xml_scan"
+path = "fuzz_targets/xml_scan.rs"
+test = false
+doc = false
+bench = false

@@ -22,11 +22,11 @@ use crate::address::{MAX_COLUMN, MAX_ROW};
 use crate::book::{decode_xstring, format_language, on, Cache, FormatKind, NumberFormat, SheetEntry, Styles};
 use crate::items::{is_main, local};
 use crate::read::sheet::{read_sheet, Flow, RowForm, SheetItem};
-use crate::read::stream::{attribute, CellRead, RowCells};
+use crate::read::stream::{Attributes, CellView, RowCells};
 use crate::redact::Redaction;
 use crate::{Area, Cell, SheetsError, Workbook};
 use ooxml_xml::view::{py_float, py_int, py_space};
-use ooxml_xml::{Element, Head};
+use ooxml_xml::Element;
 use std::collections::HashMap;
 use std::fmt::Write as _;
 use std::sync::Arc;
@@ -447,7 +447,7 @@ impl Pass<'_> {
     }
 
     /// The typed value of the `c` element `node` at `row`, `column`.
-    fn value(&mut self, row: u32, column: u32, row_hidden: bool, node: &CellRead) -> TypedCell {
+    fn value(&mut self, row: u32, column: u32, row_hidden: bool, node: CellView<'_>) -> TypedCell {
         let hidden = self.sheet_hidden || row_hidden || self.column_hidden(column);
         let address = self.address(row, column);
         let mut cell = TypedCell {
@@ -463,16 +463,16 @@ impl Pass<'_> {
             formula: None,
         };
         let kind = node.attribute("t").filter(|t| !t.is_empty()).unwrap_or("n");
-        let v_text = node.v.as_deref();
-        if let Some((f, text)) = &node.f {
-            self.formula(&mut cell, f, text.as_deref());
+        let v_text = node.v();
+        if let Some((f, text)) = node.f() {
+            self.formula(&mut cell, &f, text);
         }
         let style = node.attribute("s");
         cell.format = self.format(style).1.clone();
         match kind {
             "s" => self.shared_string(&mut cell, v_text),
             "inlineStr" => {
-                if let Some(item) = &node.is {
+                if let Some(item) = node.is() {
                     self.text(&mut cell, decode_xstring(item));
                 } else if let Some(v) = v_text {
                     self.text(&mut cell, decode_xstring(v));
@@ -589,9 +589,9 @@ impl Pass<'_> {
         }
     }
 
-    /// A formula cell's formula, from its `f`'s start tag `f` and `text`.
-    fn formula(&mut self, cell: &mut TypedCell, f: &Head, text: Option<&str>) {
-        let kind = attribute(f, "t");
+    /// A formula cell's formula, from its `f`'s attributes `f` and `text`.
+    fn formula(&mut self, cell: &mut TypedCell, f: &Attributes<'_>, text: Option<&str>) {
+        let kind = f.attribute("t");
         let mut formula = Formula {
             text: None,
             shared_from: None,
@@ -601,7 +601,7 @@ impl Pass<'_> {
             withheld: None,
         };
         if kind == Some("shared") {
-            let group = attribute(f, "si");
+            let group = f.attribute("si");
             match (text, group) {
                 (Some(written), _) if !written.is_empty() => {
                     formula.text = Some(decode_xstring(written));
@@ -624,7 +624,8 @@ impl Pass<'_> {
         if kind == Some("array") {
             let reference =
                 crate::address::column_letters(cell.cell.column).unwrap_or_default() + &cell.cell.row.to_string();
-            let written = attribute(f, "ref")
+            let written = f
+                .attribute("ref")
                 .filter(|r| !r.is_empty())
                 .map_or(reference, str::to_owned);
             formula.array = Some(match area_of(&written) {

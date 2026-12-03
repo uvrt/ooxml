@@ -26,10 +26,11 @@ fn a_line_is_as_wide_as_ooxml_common_measures_it() {
     let slide = resolve_slide(&deck, entry).unwrap().unwrap();
     let fits = fit_slide(&fitting, &slide);
     // The title (28 pt bold, en-US, its East Asian face the theme's empty +mj-ea): its kana in
-    // the face PowerPoint falls back to, MS Gothic (`ooxml_fonts::fallback`), as 0.38 measures
-    // it with MS Gothic: 290.29166666666663 px; PowerPoint's line, 217.77 pt (290.36 px)
+    // the face Windows PowerPoint falls back to, Yu Gothic (`ooxml_fonts::fallback`,
+    // fallback-follows-windows-2026-12-03), in its bold cut: 289.625 px. The Mac falls back to
+    // MS Gothic, synthetically bold: 0.38's 290.2917 px, the Mac's line 217.77 pt (290.36 px)
     let title = &fits[0].layout.columns[0].lines[0];
-    assert!((title.width - 290.291_666_666_666_63).abs() < 1e-9, "{}", title.width);
+    assert!((title.width - 289.625).abs() < 1e-9, "{}", title.width);
     let subtitle = &fits[1].layout.columns[0].lines[0];
     assert!(
         (subtitle.width - 483.437_500_000_000_06).abs() < 1e-9,
