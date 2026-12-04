@@ -30,11 +30,12 @@ class DeckHosting:
         self.min_text_size = min_text_size
         self.assets = assets
 
-    def settings(self) -> dict[str, Any]:
+    def settings(self, font_dirs: Any) -> dict[str, Any]:
         """The application's settings of the deck format, as the Rust host takes them by
-        keyword."""
+        keyword, for the sessions' ``font_dirs``: the folders an SVG picture's PNG fallback is
+        drawn with (``deck_font_dirs``, :func:`deck_fonts`)."""
         minimum = None if self.min_text_size is None else json.dumps(self.min_text_size)
-        return {"deck_min_text_size": minimum, "assets": self.assets}
+        return {"deck_min_text_size": minimum, "assets": self.assets, "deck_font_dirs": deck_fonts(font_dirs)}
 
     def pages(self, font_dirs: Any, locale: Any) -> None:
         """Decks are not laid out by the host yet: none."""
@@ -56,6 +57,22 @@ class DeckHosting:
 
             names = (*names, FIND_ASSET)
         return names
+
+
+def deck_fonts(font_dirs: Any) -> tuple[list[str], bool]:
+    """The font folders an SVG picture's PNG fallback is drawn with, and whether the system's
+    fonts follow them, as pptx-agent 0.1's fallback (pptx2svg's ``svg_to_png``) drew it:
+    ``font_dirs`` (``None``: ``OOXML_FONT_DIRS``'s; ``[]``: none, the variable not read),
+    then the pptx2svg-fonts bundle where it is installed; the system's fonts only without
+    one."""
+    from ooxml_common.fonts import bundle_dir
+    from ooxml_common.fonts.office import user_font_dirs
+
+    folders = [str(path) for path in user_font_dirs(None if font_dirs is None else list(font_dirs))]
+    bundle = bundle_dir()
+    if bundle is not None:
+        folders.append(str(bundle))
+    return folders, bundle is None
 
 
 #: The format's host with the default settings.

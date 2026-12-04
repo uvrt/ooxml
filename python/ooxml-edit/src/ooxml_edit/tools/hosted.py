@@ -12,9 +12,10 @@ A format whose documents the Rust host holds says so with :attr:`~.session.Docum
 (a format library's): an object with
 
 - ``kind``: the kind of its documents;
-- ``settings() -> dict``: the application's settings of its format, as the core's ``Host``
-  takes them by keyword (each format's own names; ``assets``, the application's asset
-  catalogue, which one host holds for every format that offers it);
+- ``settings(font_dirs) -> dict``: the application's settings of its format, as the core's
+  ``Host`` takes them by keyword (each format's own names; ``assets``, the application's asset
+  catalogue, which one host holds for every format that offers it), for the font folders of
+  the host's sessions (the toolbox's, or a session's own; ``None``: ``OOXML_FONT_DIRS``);
 - ``pages(font_dirs, locale) -> PageSetup | None``: what documents are laid out with for
   font folders and a locale (the toolbox's, or a session's own); ``None`` for a format that
   lays out nothing yet;
@@ -265,13 +266,13 @@ class HostMakers:
                                 "documents; one format per kind")
         self.makers = list(makers)
 
-    def settings(self) -> dict[str, Any]:
-        """Every format's settings, by keyword; one asset catalogue for the formats that offer
-        it (``asset_kinds``)."""
+    def settings(self, font_dirs: Any) -> dict[str, Any]:
+        """Every format's settings for the sessions' ``font_dirs``, by keyword; one asset
+        catalogue for the formats that offer it (``asset_kinds``)."""
         merged: dict[str, Any] = {}
         offered: list[str] = []
         for maker in self.makers:
-            for key, value in maker.settings().items():
+            for key, value in maker.settings(font_dirs).items():
                 if key == "assets":
                     if value is None:
                         continue
@@ -287,10 +288,11 @@ class HostMakers:
         merged["kinds"] = [maker.kind for maker in self.makers]
         return merged
 
-    def make(self, settings: str, pages: Any) -> Any:
+    def make(self, settings: str, pages: Any, font_dirs: Any) -> Any:
         """The Rust host of a toolbox: ``settings`` (JSON text) as :func:`_settings` writes them,
-        its documents laid out with ``pages``, each format's own settings with it."""
-        return rust_host(settings, pages=pages, **self.settings())
+        its documents laid out with ``pages``, each format's own settings with it for its
+        sessions' ``font_dirs``."""
+        return rust_host(settings, pages=pages, **self.settings(font_dirs))
 
     def pages(self, font_dirs: Any, locale: Any) -> Any:
         """What the documents of the format that lays out are laid out with (``None``: no
@@ -370,7 +372,7 @@ class Hosting:
         with self._lock:
             found = self._hosts.get(key)
             if found is None:
-                found = self._hosts[key] = self.maker.make(settings, self.maker.pages(font_dirs, locale))
+                found = self._hosts[key] = self.maker.make(settings, self.maker.pages(font_dirs, locale), font_dirs)
             return found
 
     def session(self, **given: Any) -> "HostedSession":
