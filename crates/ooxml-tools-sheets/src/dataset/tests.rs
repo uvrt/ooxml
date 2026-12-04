@@ -142,6 +142,7 @@ fn a_derives_detail_gives_its_lists_and_filled_values() {
         date1904: true,
         lists: HashMap::from([((1, 0), vec![Cell::Text("a".into()), Cell::Text("b".into())])]),
         filled_from: HashMap::from([((2, 0), "Default".to_owned())]),
+        ..DerivedDetail::default()
     };
     let data = regions().with_detail(Arc::new(detail));
     let table = DatasetTable::new("by_region", &data);

@@ -35,7 +35,15 @@ fn run(arguments: Value) -> Result<(Value, Vec<(String, String)>), ToolError> {
     let deck = Deck::read(package.clone()).unwrap();
     let (args, _) = SetShape::accept(arguments, Some("pptx")).unwrap();
     let mut working = Working::new(deck, SeenIds::opened(package));
-    let out = SetShapeEdit { items: &args.items }.prepare(&mut working)?;
+    let edit = SetShapeEdit {
+        items: &args.items,
+        pictures: ooxml_tools_pictures::PictureInputs {
+            assets: None,
+            kept: None,
+            fonts: None,
+        },
+    };
+    let out = edit.prepare(&mut working)?;
     let parts = working
         .finish()
         .unwrap()

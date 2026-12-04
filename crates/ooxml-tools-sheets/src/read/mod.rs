@@ -31,6 +31,7 @@
 mod annotate;
 mod catalogue;
 mod dataset;
+mod derive;
 mod find;
 mod found;
 mod page;
@@ -44,6 +45,7 @@ mod withheld;
 
 pub(crate) use catalogue::describe as describe_workbook;
 pub(crate) use dataset::read_dataset;
+pub(crate) use derive::xlsx_derive;
 pub(crate) use find::find_text;
 pub(crate) use profile::xlsx_profile;
 pub(crate) use query::{query_dataset, xlsx_query};

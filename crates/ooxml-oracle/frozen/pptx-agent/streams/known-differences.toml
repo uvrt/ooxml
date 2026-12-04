@@ -258,3 +258,14 @@ tool = "ppt_add_picture"
 at = 8
 fields = ["result.error.valid_options", "result.error.valid_options[0]"]
 cause = "Phase 4 T3e-1 (ooxml-tools-slides add_picture): an SVG 0.1's library refuses names the argument to give again, image, as its option (rule 2's way out; 0.1 offered none)"
+
+# ppt_set_shape's refusal of an SVG picture's outline with a dash (T3e-2): 0.1 offered no options;
+# it names the outline's arguments an SVG picture takes, color and width (tool design rule 2's way out).
+[[difference]]
+rule = 1
+stream = "tests/test_recolor_measured"
+case = "test_recolor_measured::test_set_shape_line_is_a_graphics_outline_on_an_svg_and_a_border_on_a_bitmap#1"
+tool = "ppt_set_shape"
+at = 7
+fields = ["result.error.valid_options", "result.error.valid_options[0]", "result.error.valid_options[1]"]
+cause = "Phase 4 T3e-2 (ooxml-tools-slides set_shape recolour): an SVG picture's outline given a dash or arrowheads with a colour or width is refused with the arguments it takes, color and width, as its options (rule 2's way out; 0.1 offered none)"

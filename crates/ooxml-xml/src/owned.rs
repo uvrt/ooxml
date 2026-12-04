@@ -48,6 +48,15 @@ impl Child {
         self.kept.as_ref()
     }
 
+    /// Its name, where it is an element.
+    fn name(&self) -> Option<&crate::Name> {
+        match (&self.open, &self.kept) {
+            (Some(open), _) => Some(open.name()),
+            (None, Some(Node::Element(e))) => Some(e.name()),
+            _ => None,
+        }
+    }
+
     /// Its local name, where it is an element.
     fn local(&self) -> Option<&str> {
         match (&self.open, &self.kept) {
@@ -246,6 +255,45 @@ impl Owned {
         self.set_text("");
         self.children.insert(0, Child::kept(Node::Text(Atom::from(value))));
         self
+    }
+
+    /// How many children it has (elements, text, comments and processing instructions).
+    pub fn len(&self) -> usize {
+        self.children.len()
+    }
+
+    /// Whether it has no child.
+    pub fn is_empty(&self) -> bool {
+        self.children.is_empty()
+    }
+
+    /// The name of the child at `place`, where it is an element.
+    pub fn name_at(&self, place: usize) -> Option<&crate::Name> {
+        self.children.get(place).and_then(Child::name)
+    }
+
+    /// The place for a new first child that keeps the element's leading text first: the
+    /// place of its first child that is not text (its end where every child is text).
+    pub fn first_after_text(&self) -> usize {
+        self.children
+            .iter()
+            .position(|c| !matches!(c.node(), Some(Node::Text(_))))
+            .unwrap_or(self.children.len())
+    }
+
+    /// Take out the child at `place` together with the text right after it where that text
+    /// is only white space (the line it stood on goes with it); text that holds more stays.
+    /// Nothing where the child is not an element.
+    pub fn remove_with_space(&mut self, place: usize) {
+        if self.name_at(place).is_none() {
+            return;
+        }
+        if self.tail(place).trim().is_empty() {
+            while matches!(self.children.get(place + 1).and_then(Child::node), Some(Node::Text(_))) {
+                self.children.remove(place + 1);
+            }
+        }
+        self.remove(place);
     }
 
     /// The places of the element children, with their local names.

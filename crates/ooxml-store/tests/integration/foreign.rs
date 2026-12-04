@@ -8,7 +8,7 @@
 
 use crate::common;
 
-use common::{receive_widened, still, Adding, Cells, Change, Fail, Mix, Put, PLACED};
+use common::{receive_widened, still, Adding, Cells, Change, DrawsThenRefused, Fail, Mix, Put, LEDGER, PLACED};
 use ooxml_store::{Caller, DocModel, KeySet, Prepared, Received, Seq, StepInfo, Store, StoreConfig, StoreError, Txn};
 use std::cell::Cell;
 
@@ -289,6 +289,34 @@ fn a_step_taken_back_once_what_another_editors_commit_touches_grew_is_taken_back
     assert_eq!(
         (head.doc().get(PLACED), head.doc().get(2), head.doc().get(3)),
         (0, 20, 0)
+    );
+}
+
+#[test]
+fn a_step_is_taken_back_exactly_past_refused_calls_draws_and_keeps_them() {
+    // as above, with two refused calls between the last step and the receive: their draws,
+    // kept with no step, neither entangle the exact take-back of `one` nor are taken back
+    let store = fresh();
+    let base = store.snapshot().seq();
+    let one = put(&store, "a", &[(PLACED, 1)]);
+    let two = put(&store, "b", &[(2, 2)]);
+    let three = store.run(&Caller::named("c"), &Adding(3, 1)).unwrap().version.seq();
+    let w = Caller::named("w");
+    assert!(store.run(&w, &DrawsThenRefused(LEDGER)).is_err());
+    assert!(store.run(&w, &DrawsThenRefused(LEDGER + 1)).is_err());
+    assert_eq!(store.steps().len(), 3, "the refused calls made no step");
+    let received = receive_widened(&store, base, &[(2, 20)], PLACED).unwrap();
+    let back: Vec<Seq> = received.handed_back.iter().map(|h| h.step.step).collect();
+    assert_eq!(back, vec![two, three, one]);
+    let head = store.snapshot();
+    assert_eq!(
+        (head.doc().get(PLACED), head.doc().get(2), head.doc().get(3)),
+        (0, 20, 0)
+    );
+    assert_eq!(
+        (head.doc().get(LEDGER), head.doc().get(LEDGER + 1)),
+        (1, 1),
+        "the draws stay"
     );
 }
 
