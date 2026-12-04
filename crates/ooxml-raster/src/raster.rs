@@ -95,6 +95,21 @@ pub struct RasterOptions {
     pub background: Option<Rgba>,
     /// The texts whose faces are chosen with some files left out.
     pub withheld: Option<crate::Withheld>,
+    /// How pictures drawn much smaller than their pixels are sampled.
+    pub pictures: PictureScaling,
+}
+
+/// How a picture drawn smaller than its pixels is sampled.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum PictureScaling {
+    /// resvg samples the whole picture straight onto the drawing (resvg-py's pixels).
+    #[default]
+    Direct,
+    /// A held picture (`crate::HeldPictures`) drawn at least
+    /// [`crate::scaling::PICTURE_SCALING_2026_12_04`] times smaller than a halving of it is
+    /// halved by 2 x 2 box averages first, as often as that holds, and resvg draws the rest:
+    /// PowerPoint's drawing (decision picture-scaling-2026-12-04, [`crate::scaling`]).
+    Halved,
 }
 
 impl Default for RasterOptions {
@@ -103,6 +118,7 @@ impl Default for RasterOptions {
             fit: Fit::Original,
             background: None,
             withheld: None,
+            pictures: PictureScaling::Direct,
         }
     }
 }
@@ -244,6 +260,15 @@ pub(crate) fn rasterise_held(
     Ok(Raster { pixmap })
 }
 
+/// `held` as `options` draw it: its pictures halved where they ask for that
+/// ([`PictureScaling::Halved`]).
+pub(crate) fn prepared<'h>(held: &'h Held, options: &RasterOptions) -> std::borrow::Cow<'h, Held> {
+    match options.pictures {
+        PictureScaling::Direct => std::borrow::Cow::Borrowed(held),
+        PictureScaling::Halved => crate::scaling::halved(held, options.fit),
+    }
+}
+
 /// `svg` parsed as [`rasterise`] parses it, the pictures it names by reference read from
 /// `held`.
 pub(crate) fn parse(
@@ -330,6 +355,7 @@ mod tests {
         let options = RasterOptions {
             fit: Fit::Width(8),
             withheld: None,
+            pictures: PictureScaling::Direct,
             background: Some(Rgba {
                 red: 0,
                 green: 0,
@@ -371,8 +397,7 @@ mod tests {
         ));
         let zero = RasterOptions {
             fit: Fit::Zoom(0.0),
-            background: None,
-            withheld: None,
+            ..RasterOptions::default()
         };
         assert!(matches!(rasterise(SQUARE, &fonts, &zero), Err(RasterError::Size(_))));
     }

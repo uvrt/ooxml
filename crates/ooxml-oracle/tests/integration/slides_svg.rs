@@ -120,7 +120,9 @@ fn every_slide_painted_alike_is_marked_alike() {
 /// Drawn as PNG (the pptx2svg-fonts bundle read where it is, no system font), every slide
 /// that paints byte for byte as 0.3.10 painted it draws pixel for pixel as 0.3.10 drew it
 /// (`frozen/pptx2svg/png/`), its pixels compared decoded (a slide's PNG is compressed
-/// otherwise than 0.3.10's). An unoptimised build (resvg takes seconds a slide there) draws
+/// otherwise than 0.3.10's); or, where it halves a picture drawn much smaller than its pixels
+/// as PowerPoint does (decision picture-scaling-2026-12-04), draws as 0.3.10 drew it with its
+/// pictures sampled directly, as 0.3.10 sampled them. An unoptimised build (resvg takes seconds a slide there) draws
 /// the first three such slides only.
 #[test]
 fn every_slide_painted_alike_draws_alike() {
@@ -136,7 +138,12 @@ fn every_slide_painted_alike_draws_alike() {
         false,
     );
     assert!(raster.fonts().len() >= 26, "the bundle's faces are there");
-    let (mut alike, mut differ) = (0, Vec::new());
+    let direct = SlideRaster::folders(
+        &[oracle.join("../../python/pptx2svg/packages/pptx2svg-fonts/src/pptx2svg_fonts/files")],
+        false,
+    )
+    .sampling(ooxml_raster::PictureScaling::Direct);
+    let (mut alike, mut halved, mut differ) = (0, Vec::new(), Vec::new());
     for set in ["vrt", "corpus"] {
         let mut decks: Vec<_> = std::fs::read_dir(frozen.join("decks").join(set))
             .unwrap()
@@ -151,7 +158,7 @@ fn every_slide_painted_alike_draws_alike() {
             for (n, svg) in deck_svgs(&deck).unwrap().iter().enumerate() {
                 let file = format!("{set}/{stem}/slide-{:02}", n + 1);
                 let frozen_svg = std::fs::read_to_string(frozen.join("svg").join(format!("{file}.svg"))).unwrap();
-                if fingerprinted(svg) != fingerprinted(&frozen_svg) || alike + differ.len() >= most {
+                if fingerprinted(svg) != fingerprinted(&frozen_svg) || alike + halved.len() + differ.len() >= most {
                     continue;
                 }
                 let png = raster.png(svg, ooxml_raster::Fit::Original).unwrap();
@@ -173,13 +180,19 @@ fn every_slide_painted_alike_draws_alike() {
                 let want = std::fs::read(frozen.join("png").join(format!("{file}.png"))).unwrap();
                 if png_pixels(&png) == png_pixels(&want) {
                     alike += 1;
+                } else if png_pixels(&direct.png(svg, ooxml_raster::Fit::Original).unwrap()) == png_pixels(&want) {
+                    halved.push(file);
                 } else {
                     differ.push(file);
                 }
             }
         }
     }
-    eprintln!("slide png: {alike} alike, {} differ", differ.len());
+    eprintln!(
+        "slide png: {alike} alike, {} alike but for picture-scaling-2026-12-04 {halved:?}, {} differ",
+        halved.len(),
+        differ.len()
+    );
     assert!(alike > 0, "some slide paints byte for byte");
     assert!(differ.is_empty(), "drawn otherwise than 0.3.10 drew them: {differ:?}");
 }

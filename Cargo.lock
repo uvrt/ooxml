@@ -668,6 +668,7 @@ dependencies = [
  "ooxml-scene",
  "png",
  "resvg",
+ "svgtypes",
  "thiserror",
  "tiny-skia",
  "usvg",

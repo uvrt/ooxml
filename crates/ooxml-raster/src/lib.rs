@@ -21,7 +21,8 @@
 //! and slides; and, for a caller that draws many documents opening with the same members (a
 //! deck's background, master and layout shapes), those members' pixmap kept and drawn over
 //! ([`Backdrops`]), the same pixels; and the pictures a document names by reference rather
-//! than as `data:` URIs, held across drawings and handed to usvg as bytes ([`HeldPictures`]).
+//! than as `data:` URIs, held across drawings and handed to usvg as bytes ([`HeldPictures`]), those drawn much
+//! smaller than their pixels halved first where a caller asks ([`PictureScaling`], [`scaling`]).
 //!
 //! Must not: write SVG, or rewrite it beyond those passes' pictures and the held pictures' ids, choose a face itself (resvg's database does, as in
 //! Python; a text docx2svg's drawing plan draws without some files is chosen for in the set
@@ -38,6 +39,7 @@ pub mod inline;
 pub mod pictures;
 pub mod pixel;
 pub mod raster;
+pub mod scaling;
 pub mod srgb;
 pub mod withheld;
 
@@ -46,6 +48,6 @@ pub use error::RasterError;
 pub use fonts::{Families, FontLoader, FontSet};
 pub use pictures::{Held, HeldPictures, Prepared};
 pub use pixel::PixelSizedPictures;
-pub use raster::{rasterise, Fit, PngEncoding, Raster, RasterOptions, Rgba};
+pub use raster::{rasterise, Fit, PictureScaling, PngEncoding, Raster, RasterOptions, Rgba};
 pub use srgb::SrgbPictures;
 pub use withheld::Withheld;
