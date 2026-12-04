@@ -185,3 +185,35 @@ fn undo_by_scope_on_a_deck_waits_with_the_undo_without_it_as_the_way_out() {
         "{reply}"
     );
 }
+
+#[test]
+fn each_call_undo_and_redo_names_the_version_it_published_in_commit_order() {
+    let shape = |d: &str| json!({"doc": d, "slide": "s:256", "items": [{"preset": "rect", "box": {"x": 10, "y": 10, "w": 100, "h": 50}}]});
+    let s = session();
+    let d = s.open(Arc::from(DECK), DocKind::Pptx, "deck.pptx").unwrap().to_string();
+    let context = ooxml_session::CallContext::default();
+    let run = |name: &str, arguments: Value| {
+        let result = s.call(name, arguments, &context);
+        (result.version, result.app.commit)
+    };
+    let (one, a) = run("ppt_add_shape", shape(&d));
+    let (two, b) = run("ppt_add_shape", shape(&d));
+    let (undone, c) = run("undo", json!({"doc": d}));
+    let (redone, e) = run("undo", json!({"doc": d, "redo": true}));
+    // the state numbers repeat (an undo's is the state it returns to); the commits do not
+    assert_eq!((one, two, undone, redone), (Some(1), Some(2), Some(1), Some(2)));
+    let commits: Vec<u64> = [a, b, c, e].into_iter().map(Option::unwrap).collect();
+    assert!(commits.windows(2).all(|w| w[0] < w[1]), "{commits:?}");
+    assert_eq!(
+        commits[3],
+        s.snapshot(&ooxml_session::DocId::parse(&d).unwrap()).unwrap().version()
+    );
+    // a read publishes nothing; nor does a refusal
+    assert_eq!(run("describe", json!({"doc": d})).1, None);
+    assert_eq!(run("undo", json!({"doc": d, "redo": true})).1, None);
+    // nor does it reach the model
+    assert!(!call(&s, "ppt_add_shape", shape(&d))
+        .as_object()
+        .unwrap()
+        .contains_key("commit"));
+}

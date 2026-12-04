@@ -139,6 +139,10 @@ pub struct AppOnly {
     pub unchanged: bool,
     /// The files the call gives the application ([`Done::files`]).
     pub files: Vec<File>,
+    /// The version the call published, as the store numbers versions (its sequence
+    /// number: in commit order, where a plain undo's state number repeats an older one);
+    /// `None` where it published none. What a replay of calls in commit order follows.
+    pub commit: Option<u64>,
     /// What a call that panicked said (its reply is an `internal` failure), for the
     /// application's log; `None` for every call that did not.
     pub panic: Option<String>,

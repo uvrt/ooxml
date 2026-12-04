@@ -278,22 +278,42 @@ impl<D: DocModel> Store<D> {
             let tx = held.txn.take().ok_or(StoreError::TxnBusy)?;
             (tx, held.current.seq())
         };
+        // (its kept changes are among its changes: the commit publishes them; where it
+        // cannot, they are kept on their own, as a refused command's are)
+        let kept = tx.kept().to_vec();
         let done = self.commit_gated(caller, tx, Some(at), start);
+        let kept = match done {
+            Some(_) => Ok(None),
+            None => self.keep_gated(kept, true),
+        };
         self.release(owner);
+        kept?;
         done.ok_or(StoreError::HeldMoved)
     }
 
     /// Let `owner`'s held transaction go uncommitted, the gate open again; whether it held
-    /// one. Nothing it did is published (the ids it drew stay drawn).
+    /// one. Nothing it did is published but what it kept ([`Txn::keep`]: the ids it drew),
+    /// which is kept on the head ([`Store::keep`]), as a refused command's is. It is let go
+    /// on every path (a caller lets it go as it unwinds), so a keep the model refuses -- a
+    /// model's fault: a kept change writes only a ledger -- is not reported.
     pub fn drop_txn(&self, owner: TxnOwner) -> bool {
         // (one being opened is not: its opener closes the gate yet)
-        let holds = lock(&self.holder)
-            .as_ref()
-            .is_some_and(|held| held.owner == owner && !held.marks.is_empty());
-        if holds {
-            self.release(owner);
-        }
-        holds
+        let kept = {
+            let mut holder = lock(&self.holder);
+            match holder.as_mut() {
+                Some(held) if held.owner == owner && !held.marks.is_empty() => {
+                    Some(held.txn.as_mut().map(Txn::take_kept).unwrap_or_default())
+                }
+                _ => None,
+            }
+        };
+        let Some(kept) = kept else {
+            return false;
+        };
+        // behind the gate it still holds
+        let _ = self.keep_gated(kept, true);
+        self.release(owner);
+        true
     }
 
     /// The gate opened, undo and redo let through again, and the slot freed.

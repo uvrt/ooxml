@@ -208,6 +208,11 @@ impl<'s, D: DocModel> Txn<'s, D> {
         Ok(())
     }
 
+    /// What it kept ([`Txn::keep`]) so far.
+    pub(crate) fn kept(&self) -> &[D::Change] {
+        &self.kept
+    }
+
     /// What it kept ([`Txn::keep`]), taken out: what the store keeps where it is refused.
     pub(crate) fn take_kept(&mut self) -> Vec<D::Change> {
         std::mem::take(&mut self.kept)
