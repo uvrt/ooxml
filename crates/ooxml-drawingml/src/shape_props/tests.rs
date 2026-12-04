@@ -129,26 +129,39 @@ fn fill_and_outline_go_where_the_schema_wants_them() {
 }
 
 #[test]
-fn an_extent_changes_what_is_given_and_makes_what_is_inherited() {
-    let inherited = Transform {
-        x: 10,
-        y: 20,
-        cx: 30,
-        cy: 40,
-        ..Transform::default()
-    };
+fn a_gradient_is_written_as_0_1_writes_one() {
     let mut own = properties();
-    set_extent(&mut own, &a(), None, Some(99), &inherited);
+    let colour = |text: &str| parse(text, DECK_SCHEMES).unwrap();
+    let gradient = Gradient {
+        stops: vec![(0, colour("#112233")), (100_000, colour("accent2"))],
+        angle: 2_730_000,
+    };
+    set_fill(&mut own, &a(), &Fill::Gradient(gradient));
     let own = written(own);
     assert!(
-        own.contains(r#"<a:xfrm><a:off x="1" y="2"/><a:ext cx="3" cy="99"/></a:xfrm>"#),
+        own.ends_with(concat!(
+            r#"<a:gradFill rotWithShape="1"><a:gsLst><a:gs pos="0"><a:srgbClr val="112233"/></a:gs>"#,
+            r#"<a:gs pos="100000"><a:schemeClr val="accent2"/></a:gs></a:gsLst><a:lin ang="2730000" scaled="0"/>"#,
+            r#"</a:gradFill></p:spPr>"#
+        )),
         "{own}"
     );
-    let mut bare = Owned::named(Some("p"), "spPr", Some(P)).with(preset_geometry(&a(), "rect", &[]));
-    set_extent(&mut bare, &a(), Some(77), None, &inherited);
-    let bare = written(bare);
+}
+
+#[test]
+fn a_preset_replaces_the_geometry_and_adjustments_fill_in_the_preset_s() {
+    let mut own = properties();
+    assert!(!set_preset(&mut own, &a(), "rect"));
+    assert!(set_preset(&mut own, &a(), "roundRect"));
+    assert!(set_adjustments(&mut own, &a(), "roundRect", &[("adj".into(), 30_000)]).unwrap());
+    assert!(!set_adjustments(&mut own, &a(), "roundRect", &[("adj".into(), 30_000)]).unwrap());
+    let error = set_adjustments(&mut own, &a(), "roundRect", &[("adj9".into(), 1)]).unwrap_err();
+    assert_eq!(error.0, "roundRect has no adjustment 'adj9'; it has ['adj']");
+    let own = written(own);
     assert!(
-        bare.contains(r#"<p:spPr><a:xfrm><a:off x="10" y="20"/><a:ext cx="77" cy="40"/></a:xfrm><a:prstGeom"#),
-        "{bare}"
+        own.contains(
+            r#"<a:prstGeom prst="roundRect"><a:avLst><a:gd name="adj" fmla="val 30000"/></a:avLst></a:prstGeom>"#
+        ),
+        "{own}"
     );
 }

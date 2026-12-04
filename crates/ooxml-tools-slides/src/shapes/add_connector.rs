@@ -20,7 +20,8 @@ use ooxml_slides::new_shapes::{connector, connector_name, default_name, with_sha
 use ooxml_slides::Deck;
 use ooxml_tools::{Done, ErrorCode, Refusal, ToolError, ToolResult, WayOut};
 use serde_json::{json, Value};
-use sites::{Side, Sited};
+use sites::Side;
+pub(crate) use sites::Sited;
 use std::sync::Arc;
 
 /// `ppt_add_connector`.

@@ -9,6 +9,7 @@
 //!
 //! Must not: route a connector (`ooxml_drawingml::connectors`) or change the deck.
 
+use crate::shapes::frames::to_slide;
 use crate::text::Found;
 use ooxml_base::pyfmt::repr_str;
 use ooxml_drawingml::connectors::{axis, Bounds, End, Point};
@@ -51,10 +52,16 @@ impl Sited {
     /// The shape `found` of `deck`; `None` where the deck has it not.
     pub(crate) fn of(deck: &Deck, found: &Found) -> Option<Sited> {
         let path = deck.shape_index(&found.part).ok()?.find(&found.local)?.path.clone();
+        Sited::at(deck, found, &path)
+    }
+
+    /// The shape at index `path` of `found`'s part (whose address `found` gives); `None` where
+    /// the deck has it not.
+    pub(crate) fn at(deck: &Deck, found: &Found, path: &[usize]) -> Option<Sited> {
         let tree = deck.package().tree(&found.part).ok()??;
-        let element = shape_at(tree.root(), &path)?;
+        let element = shape_at(tree.root(), path)?;
         let context = SheetContext::new(deck, &found.part).ok()??;
-        let placement = context.placement(&path)?;
+        let placement = context.placement(path)?;
         let raw = child(element, nv_tag(element))
             .and_then(|nv| child(nv, "cNvPr"))
             .and_then(|c| attr(c, "id"))
@@ -260,27 +267,6 @@ fn local_sites(element: &Element, width: f64, height: f64) -> Vec<(f64, f64, f64
         return connection_sites("rect", width, height, &[]);
     }
     Vec::new()
-}
-
-/// A point of a member's parent space on the slide: through each enclosing group's child
-/// space onto its frame, innermost first, its flips and rotation not applied (0.1's
-/// `container_to_slide`).
-fn to_slide(placement: &Placement, (mut x, mut y): Point) -> Point {
-    for (frame, child_space) in placement.groups.iter().rev() {
-        let child_space = child_space.as_ref().unwrap_or(frame);
-        let sx = if child_space.width == 0.0 {
-            1.0
-        } else {
-            frame.width / child_space.width
-        };
-        let sy = if child_space.height == 0.0 {
-            1.0
-        } else {
-            frame.height / child_space.height
-        };
-        (x, y) = (frame.x + (x - child_space.x) * sx, frame.y + (y - child_space.y) * sy);
-    }
-    (x, y)
 }
 
 /// Every site of the shape on the slide (0.1's `shape_sites`).

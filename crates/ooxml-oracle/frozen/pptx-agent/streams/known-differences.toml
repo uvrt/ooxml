@@ -96,3 +96,13 @@ tool = "ppt_add_shape"
 at = 2
 fields = ["result.error.valid_options"]
 cause = "Phase 4 T2 D1 (#566, ooxml_colour::spec): a colour that is not one is refused by the one colour parser, Rust's, with colours that would do as its options (rule 2's way out); compared since Phase 4 T3a served ppt_add_shape's fill"
+
+# The colour refusal of ppt_set_shape's fill (T3b) lists colours that would do, as add_shape's.
+[[difference]]
+rule = 1
+stream = "tests/test_tools"
+case = "test_tools::test_office_theme_colour_names_are_read_as_scheme_colours#1"
+tool = "ppt_set_shape"
+at = 4
+fields = ["result.error.valid_options"]
+cause = "Phase 4 T2 D1 (#566, ooxml_colour::spec): a colour that is not one is refused by the one colour parser, Rust's, with colours that would do as its options (rule 2's way out); compared since Phase 4 T3b served ppt_set_shape"

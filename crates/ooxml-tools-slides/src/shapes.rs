@@ -1,8 +1,10 @@
 //! Owns: the shape tools pptx-agent 0.1 offers for decks (phase 4, T3): `ppt_add_shape`
-//! ([`add_shape`]), `ppt_add_connector` ([`add_connector`]), and what they share -- a box's
-//! points as EMU ([`emu`]), a fill and an outline argument read as
-//! `ooxml_drawingml::shape_props` writes them ([`fill_of`], [`outline_of`]), and a new or
-//! changed shape's `spPr` rewritten in an edit ([`change_properties`]).
+//! ([`add_shape`]), `ppt_add_connector` ([`add_connector`]), `ppt_set_shape`
+//! ([`set_shape`]), and what they share -- a box's points as EMU ([`emu`]), a fill and an
+//! outline argument read as `ooxml_drawingml::shape_props` writes them ([`fill_of`],
+//! [`outline_of`]), a new or changed shape's `spPr` rewritten in an edit
+//! ([`change_properties`]) or the shape itself ([`change_shape`]), where a shape is on its
+//! slide (`frames`), and what follows a change of its geometry (`glued`).
 //!
 //! Must not: write DrawingML itself (`shape_props`, `ooxml_slides::new_shapes`), lay out or
 //! draw, or commit (the call's editor does).
@@ -10,6 +12,9 @@
 pub mod add_connector;
 pub mod add_shape;
 mod fit;
+mod frames;
+mod glued;
+pub mod set_shape;
 
 use crate::args::{Arrowhead, Dash, Line};
 use crate::edit::Working;
@@ -23,6 +28,7 @@ use std::sync::Arc;
 
 pub use add_connector::add_connector;
 pub use add_shape::{add_shape, measure};
+pub use set_shape::set_shape;
 
 /// EMU per point.
 const EMU_PER_POINT: f64 = 12_700.0;
@@ -111,6 +117,42 @@ pub(crate) fn change_properties(
         working.put(part, tree.with_root(Arc::new(root)));
     }
     Ok(())
+}
+
+/// The shape `local` of `part` changed by `change`, which is handed it opened and a name in
+/// DrawingML's namespace as the shape spells it: stamped first (0.1's `_before_change`) and
+/// written only where the change changes it. What `change` returned; `None` where it gave
+/// nothing (it is run once more, on the stamped shape, where it changes the shape).
+///
+/// # Errors
+/// As [`Working::tree`].
+pub(crate) fn change_shape<R>(
+    working: &mut Working,
+    part: &str,
+    local_id: &str,
+    mut change: impl FnMut(&mut Owned, &Name) -> Option<R>,
+) -> Result<Option<R>, ToolError> {
+    let mut apply = |root: &ooxml_xml::Element, out: &mut Option<R>| {
+        with_shape(root, local_id, |shape| {
+            let a = glued::drawingml_like(shape);
+            let mut owned = Owned::open(shape);
+            *out = change(&mut owned, &a);
+            out.as_ref()?;
+            let new = owned.close();
+            (new != *shape).then_some(new)
+        })
+    };
+    let mut out = None;
+    let tree = working.tree(part)?;
+    if apply(tree.root(), &mut out).is_none() {
+        return Ok(out);
+    }
+    working.mutating(part, local_id)?;
+    let tree = working.tree(part)?;
+    if let Some(root) = apply(tree.root(), &mut out) {
+        working.put(part, tree.with_root(Arc::new(root)));
+    }
+    Ok(out)
 }
 
 /// A name in DrawingML's namespace as `properties`' children spell it (`a:`), else `a`.
