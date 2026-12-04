@@ -7,6 +7,7 @@
 use crate::book::Book;
 use ooxml_base::Cancel;
 use ooxml_sheets::cells::ReadSettings;
+use ooxml_sheets::config::WritePolicy;
 use ooxml_tools::{FormatCall, Limits, Run, ToolError, ToolResult};
 use ooxml_tools_sheets::{BookCall, Sheets};
 use serde_json::{Map, Value};
@@ -22,6 +23,10 @@ pub struct SheetsCall<'a> {
     pub limits: &'a Limits,
     /// The name the call gives it.
     pub name: &'a str,
+    /// Its own name, as it was opened.
+    pub file: &'a str,
+    /// The application's write policies on it.
+    pub policies: &'a [WritePolicy],
     /// The call's cancellation.
     pub cancel: &'a dyn Cancel,
 }
@@ -42,6 +47,8 @@ impl FormatCall for SheetsCall<'_> {
             limits: self.limits,
             noted: self.book.noted(),
             doc: self.name,
+            name: self.file,
+            policies: self.policies,
             tool,
             arguments,
         };

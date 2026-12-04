@@ -106,10 +106,10 @@ def _call(tool: Any, doc: str) -> dict[str, Any]:
     return arguments
 
 
-#: The tools a workbook is served by (xlsx_read since E2b-2, xlsx_profile since E2b-4: the
-#: frozen streams prove them).
+#: The tools a workbook is served by (xlsx_read since E2b-2, xlsx_profile since E2b-4, describe
+#: since E2b-5: the frozen streams prove them).
 SERVED = {"open_document", "close_document", "read_blob", "undo", "batch", "read_batch", "xlsx_read",
-          "xlsx_profile"}
+          "xlsx_profile", "describe"}
 
 
 @pytest.mark.parametrize("name", sorted(t.name for t in TOOLS if t.name not in SERVED))
@@ -211,3 +211,23 @@ def test_an_open_by_the_application_refused_is_the_tools_refusal():
         with pytest.raises(ToolError) as refused:
             session.open(path.read_bytes(), path.name)
         assert refused.value.details["code"] == "unknown_sheet"
+
+def test_a_declaration_or_policy_refused_raises_0_1s_class():
+    import xlsx_agent
+    from xlsx_agent.tools import DeclarationError, PolicyError
+
+    with pytest.raises(xlsx_agent.DeclarationError) as refused:
+        format(tables=[{"name": "checks", "sheets": "Area *", "header_row": 0, "first_row": 0}])
+    assert type(refused.value) is DeclarationError
+    assert isinstance(refused.value, ConfigurationError) and isinstance(refused.value, ValueError)
+    assert (refused.value.code, refused.value.path) == ("bad_rows", "tables[0].first_row")
+    assert str(refused.value) == refused.value.message == "declaration tables[0].first_row: a row number from 1"
+    made = DeclarationError("bad_rows", "tables[0].first_row", "a row number from 1")
+    assert str(made) == str(refused.value)
+    with Toolbox(TOOLS, formats=[FORMAT], groups=GROUPS, workers=0) as box:
+        session = box.session()
+        with pytest.raises(xlsx_agent.PolicyError) as refused:
+            policy(session, {"cels": []})
+        assert type(refused.value) is PolicyError and refused.value.code == "bad_policy"
+        assert refused.value.valid_options == ["cells"]
+        assert str(refused.value) == str(PolicyError(refused.value.path, str(refused.value).split(": ", 1)[1]))

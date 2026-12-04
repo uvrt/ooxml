@@ -53,7 +53,7 @@ pub use region::{Region, RegionKind, Selected, Shape};
 pub use regions::Regions;
 pub(crate) use regions::{covered, meet, named};
 pub use span::{Part, Run, Span};
-pub use table::{read_table, CleanedValue, TableCells};
+pub use table::{read_region, read_table, CleanedValue, TableCells};
 pub use validations::{ListSource, ValidationRule, ALLOWED_CAP};
 
 use crate::address::{Column, Row, TableAddress};

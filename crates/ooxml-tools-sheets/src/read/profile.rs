@@ -207,7 +207,7 @@ fn start(call: &BookCall<'_>, args: &XlsxProfile, target: &str, count: usize) ->
 }
 
 /// The profiles of `names` (the region's columns), in one pass over their data rows.
-fn profile(
+pub(super) fn profile(
     call: &BookCall<'_>,
     cells: &TableCells<'_>,
     names: &[String],

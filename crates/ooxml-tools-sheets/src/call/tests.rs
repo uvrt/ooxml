@@ -18,6 +18,8 @@ fn refuses_naming_the_tool_and_action_with_the_tools_served() {
         limits: &ooxml_tools::Limits::DEFAULT,
         noted: &crate::Noted::default(),
         doc: "d1",
+        name: "book.xlsx",
+        policies: &[],
         tool: "xlsx_manage_sheets",
         arguments: &arguments,
     };

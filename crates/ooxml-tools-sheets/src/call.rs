@@ -8,6 +8,7 @@
 //! Must not: change the workbook.
 
 use ooxml_sheets::cells::ReadSettings;
+use ooxml_sheets::config::WritePolicy;
 use ooxml_sheets::source::{Regions, SourceCache};
 use ooxml_sheets::Workbook;
 use ooxml_tools::{FormatTypes, Limits, ToolError, WayOut};
@@ -46,6 +47,11 @@ pub struct BookCall<'a> {
     pub noted: &'a Noted,
     /// The name the call gives the workbook (its reply names it so).
     pub doc: &'a str,
+    /// The workbook's own name, as it was opened (`describe` names it).
+    pub name: &'a str,
+    /// The application's write policies on it, each narrowing the ones before (none: the
+    /// session's role decides what is written).
+    pub policies: &'a [WritePolicy],
     /// The tool called.
     pub tool: &'a str,
     /// Its arguments, as the host took them.
