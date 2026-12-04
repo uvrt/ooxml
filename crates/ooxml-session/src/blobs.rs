@@ -257,6 +257,16 @@ pub fn check_image(data: &[u8], limits: &BlobLimits, name: &str) -> Result<Optio
     Ok(size)
 }
 
+/// Why a package is no readable ZIP archive, as the refusal says it: bytes that are no ZIP
+/// archive at all in 0.1's words ("File is not a zip file"); any other fault as this crate
+/// describes it (0.1 gave Python's `zipfile` text there: a departure).
+fn unreadable(error: &ooxml_zip::ZipError) -> String {
+    match error {
+        ooxml_zip::ZipError::NotZip => "File is not a zip file".to_owned(),
+        other => other.to_string(),
+    }
+}
+
 /// Refuse a ZIP package that is too large, has too many parts, or looks like a bomb. Reads
 /// only the central directory: the declared sizes are what the archive would expand to.
 ///
@@ -279,7 +289,7 @@ pub fn check_package(data: &Arc<[u8]>, limits: &BlobLimits, name: &str) -> Resul
         ratio_floor: u64::MAX,
     };
     let archive = ooxml_zip::Archive::read(Arc::clone(data), &open)
-        .map_err(|e| LimitError(format!("{label} is not a readable ZIP package: {e}")))?;
+        .map_err(|e| LimitError(format!("{label} is not a readable ZIP package: {}", unreadable(&e))))?;
     let entries = archive.entries();
     if entries.len() > limits.max_parts {
         return limit(format!(

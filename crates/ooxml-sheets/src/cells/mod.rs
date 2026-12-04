@@ -414,15 +414,44 @@ pub fn read_cells(
     settings: &ReadSettings,
     visit: &mut dyn FnMut(TypedCell) -> bool,
 ) -> Result<SheetFacts, SheetsError> {
+    read_cells_hiding(workbook, sheet, settings, visit).map(|(facts, _)| facts)
+}
+
+/// Which rows and columns of a sheet are hidden (its `row`s' and `col`s' `hidden`), as a
+/// pass read them.
+#[derive(Debug, Clone, Default)]
+pub struct Hiding {
+    rows: std::collections::HashSet<u32>,
+    columns: Vec<(u32, u32)>,
+}
+
+impl Hiding {
+    /// Whether `cell`'s row or column is hidden.
+    #[must_use]
+    pub fn hides(&self, cell: Cell) -> bool {
+        self.rows.contains(&cell.row) || self.columns.iter().any(|(a, b)| (*a..=*b).contains(&cell.column))
+    }
+}
+
+/// [`read_cells`], and which rows and columns the pass found hidden.
+///
+/// # Errors
+/// The sheet's, the shared strings' or the styles' XML error.
+pub fn read_cells_hiding(
+    workbook: &Workbook,
+    sheet: &SheetEntry,
+    settings: &ReadSettings,
+    visit: &mut dyn FnMut(TypedCell) -> bool,
+) -> Result<(SheetFacts, Hiding), SheetsError> {
     let Some(part) = sheet.part.clone() else {
-        return Ok(SheetFacts::default());
+        return Ok((SheetFacts::default(), Hiding::default()));
     };
     if !workbook.package().has_part(&part) {
-        return Ok(SheetFacts::default());
+        return Ok((SheetFacts::default(), Hiding::default()));
     }
     let mut pass = Pass::new(workbook, sheet, settings)?;
     let Some(store) = workbook.store(&part)? else {
-        return Ok(SheetFacts::default());
+        return Ok((SheetFacts::default(), Hiding::default()));
     };
     let mut facts = SheetFacts::default();
     // The root's other children are noted where the file has them among the rows.
@@ -443,7 +472,11 @@ pub fn read_cells(
             },
         });
     }
-    Ok(facts)
+    let hiding = Hiding {
+        rows: std::mem::take(&mut pass.hidden_rows),
+        columns: std::mem::take(&mut pass.hidden_columns),
+    };
+    Ok((facts, hiding))
 }
 
 /// The cells of an area of a sheet, read in one pass ([`read_area`]): each stored cell

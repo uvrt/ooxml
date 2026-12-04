@@ -13,6 +13,7 @@
 
 mod gather;
 
+pub(super) use self::gather::name_text;
 use self::gather::{gather, problem, Found, Gathered, Sampled, SAMPLE_ROWS};
 use super::size::size;
 use crate::call::BookCall;

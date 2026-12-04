@@ -8,5 +8,6 @@ mod budgets;
 mod calls;
 mod equality;
 mod intent_rules;
+mod python_errors;
 mod refusals;
 mod results;

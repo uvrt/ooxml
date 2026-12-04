@@ -563,7 +563,7 @@ fn picked(call: &BookCall<'_>, region: &Region, names: &[String]) -> Result<Vec<
 
 /// The rows at `positions` (from the first to the last) of `region`, in its own rows and
 /// columns: every column, or the one `column` names; `None` when there are none.
-fn selected_area(
+pub(super) fn selected_area(
     call: &BookCall<'_>,
     region: &Region,
     positions: &[usize],
@@ -790,7 +790,7 @@ fn at_target(error: &SourceError, tool: ToolError) -> ToolError {
 }
 
 /// Both ways to name `sheet`, as a result gives them.
-fn forms(sheet: &SheetEntry) -> Value {
+pub(super) fn forms(sheet: &SheetEntry) -> Value {
     let mut out = Map::new();
     out.insert("name".into(), Value::from(sheet.name.as_str()));
     if let Some(id) = sheet.id.filter(|i| *i >= 0) {

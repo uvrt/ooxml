@@ -16,6 +16,9 @@
 //! Must not: answer differently from Python: a pattern not certainly the same is refused,
 //! never approximated. Offsets are in characters (Python's `str` indices).
 
+#[rustfmt::skip]
+mod identifier;
+mod sre;
 mod template;
 mod translate;
 
@@ -29,11 +32,30 @@ use std::fmt;
 
 /// Why a pattern is not matched here.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Unsupported(pub String);
+pub struct Unsupported {
+    /// Why, in words.
+    pub why: String,
+    /// Where Python's `re.compile` refuses the pattern too (`re.error`), as 0.1 counts it:
+    /// `re.error.pos`, 0 where the error has none (a look-behind whose width varies);
+    /// `None` where Python compiles it, or where that is not told here (`\N{...}`, a
+    /// repeat count past `re`'s limit).
+    pub python_pos: Option<usize>,
+}
+
+impl Unsupported {
+    /// Refused for `why`, a pattern Python compiles (or not told).
+    #[must_use]
+    pub fn new(why: impl Into<String>) -> Unsupported {
+        Unsupported {
+            why: why.into(),
+            python_pos: None,
+        }
+    }
+}
 
 impl fmt::Display for Unsupported {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.0)
+        f.write_str(&self.why)
     }
 }
 
@@ -57,10 +79,29 @@ impl PyRegex {
     /// `re.IGNORECASE`).
     ///
     /// # Errors
-    /// [`Unsupported`], saying why: a pattern Python refuses, one whose meaning here would
-    /// differ, or one that can match the empty string.
+    /// [`Unsupported`], saying why: a pattern Python refuses (and where:
+    /// [`Unsupported::python_pos`]), one whose meaning here would differ, or one that can
+    /// match the empty string.
     pub fn new(pattern: &str, ignore_case: bool) -> Result<PyRegex, Unsupported> {
-        let (translated, groups, names) = translate_named(pattern)?;
+        // where Python refuses it, so does this, saying where (the translation's own reason
+        // kept, so a refusal reads as it did)
+        let python = match sre::python_error(pattern) {
+            sre::Verdict::Refuses(at) => Some(at.unwrap_or(0)),
+            sre::Verdict::Compiles | sre::Verdict::Unknown => None,
+        };
+        let translated = translate_named(pattern).map_err(|mut why| {
+            why.python_pos = python;
+            why
+        });
+        let (translated, groups, names) = match (translated, python) {
+            (Ok(_), Some(at)) => {
+                return Err(Unsupported {
+                    why: "Python refuses the pattern".to_owned(),
+                    python_pos: Some(at),
+                })
+            }
+            (found, _) => found?,
+        };
         let source = if ignore_case {
             format!("(?i){translated}")
         } else {
@@ -69,7 +110,7 @@ impl PyRegex {
         let regex = fancy_regex::RegexBuilder::new(&source)
             .backtrack_limit(BACKTRACK_LIMIT)
             .build()
-            .map_err(|e| Unsupported(format!("the pattern is not one this engine reads as Python does ({e})")))?;
+            .map_err(|e| Unsupported::new(format!("the pattern is not one this engine reads as Python does ({e})")))?;
         Ok(PyRegex { regex, groups, names })
     }
 
@@ -88,7 +129,7 @@ impl PyRegex {
         let mut chars = 0;
         let mut counted = 0;
         for found in self.regex.captures_iter(text) {
-            let found = found.map_err(|e| Unsupported(format!("the search gave up ({e})")))?;
+            let found = found.map_err(|e| Unsupported::new(format!("the search gave up ({e})")))?;
             let Some(whole) = found.get(0) else { continue };
             let start = chars + text.get(counted..whole.start()).map_or(0, |s| s.chars().count());
             let end = start + whole.as_str().chars().count();
@@ -117,7 +158,7 @@ impl PyRegex {
         let mut chars = 0;
         let mut counted = 0;
         for found in self.regex.find_iter(text) {
-            let found = found.map_err(|e| Unsupported(format!("the search gave up ({e})")))?;
+            let found = found.map_err(|e| Unsupported::new(format!("the search gave up ({e})")))?;
             let start = chars + text.get(counted..found.start()).map_or(0, |s| s.chars().count());
             let end = start + found.as_str().chars().count();
             out.push((start, end));

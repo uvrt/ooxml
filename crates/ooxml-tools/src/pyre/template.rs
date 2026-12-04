@@ -15,7 +15,7 @@ pub(super) enum Piece {
 }
 
 fn refuse(why: &str) -> Unsupported {
-    Unsupported(format!("bad replacement template: {why}"))
+    Unsupported::new(format!("bad replacement template: {why}"))
 }
 
 fn octal(c: Option<&char>) -> bool {

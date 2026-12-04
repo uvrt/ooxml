@@ -401,7 +401,7 @@ fn in_withheld(call: &BookCall<'_>, address: &str) -> bool {
 }
 
 /// `t:Prices`, or `t:Stock!Prices` for a name local to a sheet.
-fn name_text(name: &str, scope: Option<&str>) -> String {
+pub(in crate::read) fn name_text(name: &str, scope: Option<&str>) -> String {
     let base = TableBase::Named {
         name: name.to_owned(),
         scope: scope.map(|s| SheetRef::Name(s.to_owned())),
