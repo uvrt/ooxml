@@ -490,7 +490,7 @@ impl<'c> Found<'c> {
 
 /// The table's value at `position` and `offset`, cleaned where a rule changed it; blank at
 /// its place where the sheet stores no cell.
-fn table_value(
+pub(super) fn table_value(
     cells: &TableCells<'_>,
     position: usize,
     offset: usize,

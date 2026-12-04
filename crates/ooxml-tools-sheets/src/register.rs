@@ -40,6 +40,6 @@ pub fn register(r: &mut impl Registrar<Sheets>) {
     r.edit::<XlsxWriteTable>(waiting_edit);
     r.edit::<XlsxManageSheets>(waiting_edit);
     r.edit::<XlsxFormat>(waiting_edit);
-    r.read::<XlsxTrace>(waiting_read);
+    r.read::<XlsxTrace>(crate::read::xlsx_trace);
     r.read::<XlsxRecordValues>(waiting_read);
 }

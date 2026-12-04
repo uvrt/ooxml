@@ -31,6 +31,18 @@ pub struct CleanedValue<'a> {
     pub unmeasured: bool,
 }
 
+/// Each data row's key in a table's key column (0.1's `KeyIndex`), as [`TableCells::row_keys`]
+/// gives it.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct RowKeys {
+    /// The key column's name.
+    pub column: String,
+    /// Each data row's key, row 1 first (`None`: a blank or a value no key can be).
+    pub keys: Vec<Option<String>>,
+    /// Every data row has a key, and no two share one.
+    pub unique: bool,
+}
+
 /// A table's selected cells, read.
 pub struct TableCells<'r> {
     /// The table, name or region the address names.
@@ -126,6 +138,33 @@ impl TableCells<'_> {
             return None;
         }
         index.keys.get(position.checked_sub(1)?).cloned().flatten()
+    }
+
+    /// Each data row's key in the column called `column`, else in the table's key column
+    /// (its declared key, else the only column that can be one); none without data rows
+    /// read.
+    ///
+    /// # Errors
+    /// No such column; no key column (`no_key_column`, the columns that can be one its
+    /// options).
+    pub fn row_keys(&self, column: Option<&str>) -> Result<RowKeys, SourceError> {
+        let Some(cells) = &self.cells else {
+            return Ok(RowKeys::default());
+        };
+        let index = match column {
+            Some(name) => {
+                let mut keyed = self.region.as_ref().clone();
+                let offset = self.region.column_index(name)?;
+                keyed.key = self.region.columns.get(offset).cloned();
+                cells.key(&keyed)?
+            }
+            None => cells.key(&self.region)?,
+        };
+        Ok(RowKeys {
+            column: index.column.clone(),
+            keys: index.keys.clone(),
+            unique: index.unique(),
+        })
     }
 
     /// The shared formula groups the read of the table's rows passed (none for a table over
