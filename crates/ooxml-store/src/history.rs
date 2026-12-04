@@ -348,8 +348,11 @@ impl<D: DocModel> History<D> {
     /// Plan taking back step `at`, the newest step undo can reach, exactly: its "before"
     /// itself, where every version published since it is one of `ours` (later steps and the
     /// undos that took them back, newest first and none of an older step's, so the head holds
-    /// its "after"'s content though not that version itself). What a co-authoring refresh's take-back does where moving the step's
-    /// inverses past those cannot be placed ([`crate::Store::receive`]).
+    /// its "after"'s content though not that version itself) or wrote only what no step
+    /// takes back (a refused call's draws kept, which the publish carries onto the "before",
+    /// [`DocModel::carry`], as for any undo). What a co-authoring refresh's take-back does
+    /// where moving the step's inverses past those cannot be placed
+    /// ([`crate::Store::receive`]).
     pub(crate) fn plan_undo_exact(
         &self,
         at: Seq,
@@ -358,7 +361,7 @@ impl<D: DocModel> History<D> {
     ) -> Result<Planned<D>, Error<D>> {
         let index = self.undo.len().checked_sub(1).ok_or(StoreError::NothingToUndo)?;
         let step = self.undo.get(index).ok_or(StoreError::NothingToUndo)?;
-        let since = journal.seqs_since(step.after.seq());
+        let since = journal.seqs_since_taken_back(step.after.seq());
         let alone = step.after.seq() == at && since.is_some_and(|seqs| seqs.iter().all(|seq| ours.contains(seq)));
         if !alone {
             return Err(StoreError::Entangled {

@@ -7,7 +7,7 @@
 use crate::common::{Never, NoFonts, NoParts, Unlimited};
 use ooxml_base::context::Timestamp;
 use ooxml_base::{Clock, Context, Limits, Locale};
-use ooxml_session::{CallContext, Caller, DocId, DocKind, Session, SessionConfig, SessionError, Undone};
+use ooxml_session::{CallContext, Caller, DocId, DocKind, Session, SessionConfig, SessionError};
 use ooxml_session_word::prelude::*;
 use ooxml_session_word::{HeldId, RetiredBy};
 use ooxml_zip::{Method, NewEntry, Writer};
@@ -142,10 +142,9 @@ fn the_tracking_mode_is_kept_and_review_tools_edit() {
     assert_eq!(accepted["version"], json!(1));
     assert!(!body_of(&s, &d).contains("w:ins"));
     // the session's undo takes the accept back: the state opened, numbered 0 again
-    assert_eq!(
-        s.undo(&d, 1, &CallContext::default()).unwrap(),
-        Undone { count: 1, version: 0 }
-    );
+    let undone = s.undo(&d, 1, &CallContext::default()).unwrap();
+    assert_eq!((undone.count, undone.version), (1, 0));
+    assert!(undone.seq.is_some(), "the undo published a version");
     assert!(body_of(&s, &d).contains("w:ins"));
     let off = call(&s, "word_set_tracking", json!({"doc": "d1", "on": false}), &context);
     assert_eq!(off["data"]["tracking"], json!(false), "{off}");

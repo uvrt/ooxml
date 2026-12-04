@@ -37,6 +37,16 @@ pub struct StepBy<'a> {
     pub history: bool,
 }
 
+/// What a run of undos or redos did ([`StoredDoc::history`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Moved {
+    /// How many were done.
+    pub count: usize,
+    /// The version the last one published, `(seq, state number)`; `None` where none was
+    /// done.
+    pub last: Option<(u64, u64)>,
+}
+
 /// What holds a format's store of the model `D`, told as the store's versions are made.
 pub trait Holds<D: DocModel>: Send + Sync + 'static {
     /// The store.
@@ -161,8 +171,8 @@ impl<D: DocModel, H: Holds<D>> Stored<D, H> {
 
     /// Up to `steps` undos or redos as `caller` (`None`: the session's own); an error stops
     /// the run, and is the run's when nothing was done yet.
-    fn history_run(&self, steps: usize, caller: Option<&str>, direction: Direction) -> Result<usize, SessionError> {
-        let mut done = 0;
+    fn history_run(&self, steps: usize, caller: Option<&str>, direction: Direction) -> Result<Moved, SessionError> {
+        let (mut done, mut last) = (0, None);
         while done < steps {
             let outcome = match (direction, caller) {
                 (Direction::Undo, None) => plain(self.store().undo()),
@@ -173,6 +183,7 @@ impl<D: DocModel, H: Holds<D>> Stored<D, H> {
             match outcome {
                 Ok(Some(outcome)) => {
                     self.moved(&outcome.previous, &outcome.version, caller)?;
+                    last = Some((outcome.version.seq().0, outcome.version.number()));
                     done += 1;
                 }
                 Ok(None) => break,
@@ -180,7 +191,7 @@ impl<D: DocModel, H: Holds<D>> Stored<D, H> {
                 Err(_) => break,
             }
         }
-        Ok(done)
+        Ok(Moved { count: done, last })
     }
 
     /// Undo `caller`'s latest step when it is the document's latest; `None` when it has none.
@@ -351,12 +362,12 @@ pub trait StoredDoc: Send + Sync {
     fn arrived_step(&self, seq: u64, number: u64, owner: StepOwner);
 
     /// Up to `steps` undos or redos as `caller` (`None`: the session's own; a named caller,
-    /// its own): how many were done.
+    /// its own): how many were done, and the version the last one published.
     ///
     /// # Errors
     /// [`SessionError::Entangled`] or [`SessionError::RedoNotNext`] when nothing was done
     /// yet; the store's.
-    fn history(&self, steps: usize, caller: Option<&str>, direction: Direction) -> Result<usize, SessionError>;
+    fn history(&self, steps: usize, caller: Option<&str>, direction: Direction) -> Result<Moved, SessionError>;
 
     /// Open `owner`'s step group: the mark it opened at.
     ///
@@ -462,7 +473,7 @@ impl<D: DocModel, H: Holds<D>> StoredDoc for Stored<D, H> {
         self.owners.arrived(number, owner);
     }
 
-    fn history(&self, steps: usize, caller: Option<&str>, direction: Direction) -> Result<usize, SessionError> {
+    fn history(&self, steps: usize, caller: Option<&str>, direction: Direction) -> Result<Moved, SessionError> {
         self.history_run(steps, caller, direction)
     }
 

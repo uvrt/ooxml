@@ -6,7 +6,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
 
 use crate::common::still;
-use ooxml_store::{Caller, Command, DocModel, Error, KeySet, Store, StoreConfig, StoreError, Txn};
+use ooxml_store::{Caller, Command, DocModel, Error, KeySet, Store, StoreConfig, StoreError, Txn, TxnOwner};
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
@@ -255,4 +255,23 @@ fn a_transaction_keeps_only_a_ledgers_write() {
     let mut tx = store.begin(&());
     assert!(matches!(tx.keep(Change::Set(1)), Err(StoreError::NotLedger { .. })));
     assert!(tx.is_empty(), "nothing written");
+}
+
+#[test]
+fn a_held_transaction_dropped_keeps_what_its_commands_kept() {
+    let store = store();
+    let w = Caller::named("w");
+    let owner = TxnOwner::new(1);
+    store.open_txn(owner, &()).unwrap();
+    // a batch's ops in the held transaction: one makes, one draws and is rolled back
+    store.in_txn(owner, |tx| tx.run_op(&Make(1)).unwrap()).unwrap();
+    store
+        .in_txn(owner, |tx| assert!(tx.run_op(&DrawThenRefuse).is_err()))
+        .unwrap();
+    assert!(store.drop_txn(owner));
+    let head = store.snapshot();
+    assert_eq!((head.doc().value, head.number()), (0, 0), "nothing else published");
+    assert!(store.steps().is_empty());
+    assert_eq!(*head.doc().ledger, BTreeSet::from([1, 2]), "both draws kept");
+    assert_eq!(store.run(&w, &Make(5)).unwrap().out, 3);
 }

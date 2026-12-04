@@ -558,7 +558,7 @@ impl<D: DocModel> Store<D> {
     }
 
     /// [`Store::keep`]; `gated`: the caller holds the gate (a run behind it).
-    fn keep_gated(&self, changes: Vec<D::Change>, gated: bool) -> Result<Option<Snapshot<D>>, Error<D>> {
+    pub(crate) fn keep_gated(&self, changes: Vec<D::Change>, gated: bool) -> Result<Option<Snapshot<D>>, Error<D>> {
         if changes.is_empty() {
             return Ok(None);
         }

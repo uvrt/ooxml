@@ -240,6 +240,8 @@ impl Session {
                 // its step and who made it, unless it ran in a batch (whose close makes the step)
                 if !finished.batch {
                     document.stepped(finished.last.seq(), finished.last.number(), Some(name), context);
+                    // the version it published (in a batch, the batch's commit publishes)
+                    result.app.commit = Some(finished.last.seq());
                 }
                 Some(finished)
             });

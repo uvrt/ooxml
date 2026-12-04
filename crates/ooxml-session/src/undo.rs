@@ -79,6 +79,7 @@ impl Session {
                 let mut result = ToolResult::done(asked.done(undone));
                 result.warnings.extend(asked.fewer(undone));
                 result.version = Some(undone.version);
+                result.app.commit = undone.seq;
                 result
             }
             Ok(_) => ToolResult::failed(match (self.numbers(&id), self.document(&id)) {
