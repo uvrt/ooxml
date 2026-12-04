@@ -15,6 +15,13 @@ use ooxml_drawingml::source::{SpecCommand, SpecPath};
 use ooxml_drawingml::text::{Spacing, TabStop};
 use serde_json::Value as J;
 
+/// A frozen picture's bytes: its `image_data`, base64 as the reference wrote it.
+fn picture(v: &J) -> std::sync::Arc<[u8]> {
+    ooxml_render::image::base64_decode(&s(v, "image_data", ""))
+        .unwrap_or_default()
+        .into()
+}
+
 fn f(v: &J, key: &str, default: f64) -> f64 {
     v.get(key).and_then(J::as_f64).unwrap_or(default)
 }
@@ -146,7 +153,7 @@ pub fn fill(v: &J) -> Option<Fill> {
             rotate_with_shape: v.get("rotate_with_shape").and_then(J::as_bool),
         }),
         "ImageFill" => Fill::Image {
-            data: s(v, "image_data", ""),
+            data: picture(v),
             mime: s(v, "mime_type", ""),
             tile: obj(v, "tile").map(tile),
         },
@@ -290,7 +297,7 @@ fn bullet(v: &J) -> Bullet {
             start: v.get("start_at").and_then(J::as_i64).unwrap_or(1),
         },
         "BlipBullet" => Bullet::Picture {
-            data: s(v, "image_data", ""),
+            data: picture(v),
             mime: s(v, "mime_type", ""),
         },
         _ => Bullet::None,
@@ -525,7 +532,7 @@ pub fn element(v: &J) -> Option<Element> {
         })),
         "ImageElement" => Element::Image(Box::new(Image {
             transform: transform(obj(v, "transform")),
-            data: s(v, "image_data", ""),
+            data: picture(v),
             mime: s(v, "mime_type", ""),
             effects: obj(v, "effects").map(effects),
             blip_effects: obj(v, "blip_effects").map(blip),

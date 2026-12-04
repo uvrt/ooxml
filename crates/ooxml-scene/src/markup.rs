@@ -209,6 +209,14 @@ pub enum Value {
     Word(String),
     /// Text, escaped for an attribute.
     Text(String),
+    /// A picture: its bytes as a `data:` URI of its media type, in base64, written only as
+    /// the document is (the bytes are shared, never copied into the tree).
+    Data {
+        /// The media type.
+        mime: String,
+        /// The encoded picture.
+        bytes: std::sync::Arc<[u8]>,
+    },
 }
 
 /// An attribute.
@@ -375,6 +383,12 @@ fn write_value(out: &mut String, value: &Value) {
         }
         Value::Word(word) => out.push_str(word),
         Value::Text(text) => out.push_str(&escape(text, true)),
+        Value::Data { mime, bytes } => {
+            out.push_str("data:");
+            out.push_str(&escape(mime, true));
+            out.push_str(";base64,");
+            crate::base64::encode_into(bytes, out);
+        }
     }
 }
 

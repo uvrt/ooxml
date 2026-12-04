@@ -263,7 +263,7 @@ impl Lowering<'_> {
             .preferring_vector(part, image.svg.as_deref(), Some(&image.blip))?
             .drawable()?;
         media::supported(&media.mime).then(|| Fill::Image {
-            data: media.base64(),
+            data: media.data,
             mime: media.mime.clone(),
             tile: image.tile.as_ref().map(paint::tile),
         })
@@ -305,7 +305,7 @@ impl Lowering<'_> {
         };
         Some(Element::Image(Box::new(Image {
             transform: element.transform,
-            data: media.base64(),
+            data: media.data,
             mime: media.mime,
             effects: element.effects.as_ref().map(paint::effects),
             blip_effects: blip_effects.as_ref().map(paint::blip_effects),
@@ -346,7 +346,7 @@ impl Lowering<'_> {
         };
         Some(Element::Image(Box::new(Image {
             transform: element.transform,
-            data: media.base64(),
+            data: media.data,
             mime: media.mime,
             effects: None,
             blip_effects: None,

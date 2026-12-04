@@ -107,7 +107,13 @@ fn output_size(view: (f64, f64), width: Option<f64>, height: Option<f64>) -> (f6
 fn background(lowered: &Lowered, width: f64, height: f64, painter: &mut Painter<'_>) -> Element {
     if let Some(Fill::Image { data, mime, .. }) = &lowered.background {
         return Element::empty(Tag::Image)
-            .with("href", Value::Text(format!("data:{mime};base64,{data}")))
+            .with(
+                "href",
+                Value::Data {
+                    mime: mime.clone(),
+                    bytes: std::sync::Arc::clone(data),
+                },
+            )
             .num("width", width)
             .num("height", height)
             .word("preserveAspectRatio", "none");
