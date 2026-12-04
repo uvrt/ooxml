@@ -18,6 +18,9 @@ unicode-normalization.workspace = true
 regex.workspace = true
 ooxml-markdown.workspace = true
 regex-syntax.workspace = true
+num-bigint.workspace = true
+num-integer.workspace = true
+num-traits.workspace = true
 
 [lints]
 workspace = true
