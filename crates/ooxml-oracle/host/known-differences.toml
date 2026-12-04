@@ -1133,36 +1133,6 @@ cause = "Phase 4 S3b: follows a call refused as not supported in its case: it re
 decision = "workbook-tools-wait-for-e-lanes-2026-12-02"
 stream = "mixed/features/datasets"
 case = "features/datasets::recorded_values_and_a_table_synced#1"
-tool = "xlsx_record_values"
-at = 3
-fields = ["result"]
-note = "waits for E5 (xlsx_set_cells, xlsx_record_values)"
-cause = "Phase 4 S3b: refused as not supported (xlsx_record_values on a workbook); X1 and the E lanes restore the served answer"
-
-[[difference]]
-decision = "workbook-tools-wait-for-e-lanes-2026-12-02"
-stream = "mixed/features/datasets"
-case = "features/datasets::recorded_values_and_a_table_synced#1"
-tool = "xlsx_query"
-at = 4
-fields = ["result"]
-note = "waits for E5 (xlsx_set_cells, xlsx_record_values)"
-cause = "Phase 4 S3b: refused as not supported (xlsx_query on a dataset); X1 and the E lanes restore the served answer"
-
-[[difference]]
-decision = "workbook-tools-wait-for-e-lanes-2026-12-02"
-stream = "mixed/features/datasets"
-case = "features/datasets::recorded_values_and_a_table_synced#1"
-tool = "xlsx_derive"
-at = 5
-fields = ["result"]
-note = "waits for E5 (xlsx_set_cells, xlsx_record_values)"
-cause = "Phase 4 S3b: refused as not supported (xlsx_derive on a workbook); X1 and the E lanes restore the served answer"
-
-[[difference]]
-decision = "workbook-tools-wait-for-e-lanes-2026-12-02"
-stream = "mixed/features/datasets"
-case = "features/datasets::recorded_values_and_a_table_synced#1"
 tool = "xlsx_set_cells"
 at = 7
 fields = ["result"]

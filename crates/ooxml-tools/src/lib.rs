@@ -55,6 +55,7 @@ pub mod documents;
 mod error;
 mod handlers;
 mod intent;
+pub mod keys;
 mod limits;
 mod not_supported;
 pub mod paging;
