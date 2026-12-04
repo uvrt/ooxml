@@ -91,6 +91,29 @@ pub fn serial_day(day: i64, date1904: bool) -> Option<String> {
     Some(format!("{year:04}-{month:02}-{date:02}"))
 }
 
+/// The serial of `year-month-day` in the date system, [`serial_day`]'s inverse (xlsx-agent
+/// 0.1's `day_serial`: `1900-02-29` is the 1900 system's serial 60); `None` for a day no
+/// calendar has, or one outside the system.
+#[must_use]
+pub fn day_serial(year: i64, month: i64, day: i64, date1904: bool) -> Option<i64> {
+    if (year, month, day) == (1900, 2, 29) && !date1904 {
+        return Some(60);
+    }
+    if !is_real_day(year, month, day) {
+        return None;
+    }
+    let at = ordinal(year, u32::try_from(month).ok()?, u32::try_from(day).ok()?);
+    if date1904 {
+        let number = at - ordinal(1904, 1, 1);
+        return (0..=last_day(true)).contains(&number).then_some(number);
+    }
+    let mut number = at - ordinal(1899, 12, 31);
+    if number >= 60 {
+        number += 1;
+    }
+    (1..=last_day(false)).contains(&number).then_some(number)
+}
+
 /// A time of day in milliseconds, `hh:mm:ss`, with `.mmm` when there are milliseconds.
 fn clock(ms: i64) -> String {
     let (seconds, milli) = (ms.div_euclid(1000), ms.rem_euclid(1000));
@@ -147,6 +170,24 @@ pub fn serial_text(serial: f64, kind: FormatKind, date1904: bool, elapsed: bool)
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_day_serial_is_serial_day_s_inverse() {
+        assert_eq!(day_serial(1900, 1, 1, false), Some(1));
+        assert_eq!(day_serial(1900, 2, 29, false), Some(60));
+        assert_eq!(day_serial(1900, 3, 1, false), Some(61));
+        assert_eq!(day_serial(2026, 1, 5, false), Some(46027));
+        assert_eq!(day_serial(1904, 1, 1, true), Some(0));
+        assert_eq!(day_serial(1904, 2, 29, true), Some(59));
+        assert_eq!(day_serial(1899, 12, 31, false), None);
+        assert_eq!(day_serial(1900, 2, 29, true), None);
+        assert_eq!(day_serial(2026, 2, 30, false), None);
+        for day in [1, 59, 60, 61, 46_027, 2_958_465] {
+            let text = serial_day(day, false).unwrap_or_default();
+            let parts: Vec<i64> = text.split('-').filter_map(|p| p.parse().ok()).collect();
+            assert_eq!(day_serial(parts[0], parts[1], parts[2], false), Some(day), "{text}");
+        }
+    }
 
     #[test]
     fn serials_are_0_1_s_text() {
