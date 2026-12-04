@@ -1,7 +1,8 @@
 //! Owns: a PNG written as its pixels' fingerprint (ooxml-common's `tests/goldens.py`,
 //! `png_fingerprint` and `stable`): its size, depth, colour type, other chunks' tags, and the
 //! SHA-256 of its inflated image data -- the same whichever zlib deflated it -- and the
-//! SHA-256 that needs (FIPS 180-4).
+//! SHA-256 that needs (FIPS 180-4); and a PNG written as its decoded pixels ([`png_pixels`]),
+//! the same whichever filters and compression wrote it.
 //!
 //! Must not: be used by any library; it is a test instrument.
 
@@ -117,6 +118,16 @@ pub fn png_fingerprint(data: &[u8]) -> String {
         Err(_) => "undecodable".into(),
     };
     format!("{head}:{fingerprint}")
+}
+
+/// A PNG written as its decoded pixels: its size and the SHA-256 of its pixels as tiny-skia
+/// decodes them (8-bit RGBA, premultiplied, as resvg draws). Two PNGs of one drawing give the
+/// same value however each was filtered and compressed; `not-png` where it does not decode.
+pub fn png_pixels(data: &[u8]) -> String {
+    match tiny_skia::Pixmap::decode_png(data) {
+        Ok(pixmap) => format!("{}x{}:{}", pixmap.width(), pixmap.height(), sha256_hex(pixmap.data())),
+        Err(_) => format!("not-png:{}", short(&sha256_hex(data))),
+    }
 }
 
 /// `svg` with each embedded PNG written as [`png_fingerprint`].

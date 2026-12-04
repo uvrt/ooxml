@@ -18,7 +18,7 @@ use crate::SlideSvg;
 use ooxml_raster::inline::{inline_metafile_images, Metafile};
 use ooxml_raster::srgb::srgb_picture;
 use ooxml_raster::{
-    Backdrops, Families, Fit, FontLoader, FontSet, HeldPictures, PixelSizedPictures, Prepared, RasterError,
+    Backdrops, Families, Fit, FontLoader, FontSet, HeldPictures, PixelSizedPictures, PngEncoding, Prepared, RasterError,
     RasterOptions, SrgbPictures,
 };
 use std::borrow::Cow;
@@ -96,7 +96,8 @@ impl SlideRaster {
         &self.fonts
     }
 
-    /// A slide's SVG drawn as PNG at `fit`.
+    /// A slide's SVG drawn as PNG at `fit`, written with fast compression (0.3.10's pixels, not
+    /// its bytes: [`PngEncoding::Fast`]).
     ///
     /// # Errors
     /// The document cannot be read or drawn, or the PNG cannot be written.
@@ -108,7 +109,7 @@ impl SlideRaster {
             fit,
             ..RasterOptions::default()
         };
-        self.backdrops.rasterise(&svg, &self.fonts, &options)?.png()
+        self.backdrops.rasterise(&svg, &self.fonts, &options)?.png_as(PngEncoding::Fast)
     }
 
     /// A slide drawn as PNG at `fit`: [`SlideRaster::png`] of its SVG, the same pixels, the
@@ -131,7 +132,7 @@ impl SlideRaster {
             fit,
             ..RasterOptions::default()
         };
-        self.backdrops.rasterise_held(&held, &self.fonts, &options)?.png()
+        self.backdrops.rasterise_held(&held, &self.fonts, &options)?.png_as(PngEncoding::Fast)
     }
 }
 

@@ -119,12 +119,13 @@ fn every_slide_painted_alike_is_marked_alike() {
 
 /// Drawn as PNG (the pptx2svg-fonts bundle read where it is, no system font), every slide
 /// that paints byte for byte as 0.3.10 painted it draws pixel for pixel as 0.3.10 drew it
-/// (`frozen/pptx2svg/png/`). An unoptimised build (resvg takes seconds a slide there) draws
+/// (`frozen/pptx2svg/png/`), its pixels compared decoded (a slide's PNG is compressed
+/// otherwise than 0.3.10's). An unoptimised build (resvg takes seconds a slide there) draws
 /// the first three such slides only.
 #[test]
 fn every_slide_painted_alike_draws_alike() {
     let most = if cfg!(debug_assertions) { 3 } else { usize::MAX };
-    use ooxml_oracle::pixels::png_fingerprint;
+    use ooxml_oracle::pixels::png_pixels;
     use ooxml_oracle::slides_svg::{deck_svgs, fingerprinted};
     use ooxml_slides_render::SlideRaster;
 
@@ -168,7 +169,7 @@ fn every_slide_painted_alike_draws_alike() {
                     "{file} by reference"
                 );
                 let want = std::fs::read(frozen.join("png").join(format!("{file}.png"))).unwrap();
-                if png_fingerprint(&png) == png_fingerprint(&want) {
+                if png_pixels(&png) == png_pixels(&want) {
                     alike += 1;
                 } else {
                     differ.push(file);
