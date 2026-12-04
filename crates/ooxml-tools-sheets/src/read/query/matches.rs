@@ -74,7 +74,7 @@ pub(crate) struct SortBy<'a> {
 }
 
 /// How many, and the first addresses (0.1's `profile.Count`).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct Count {
     pub(crate) count: usize,
     pub(crate) first: Vec<String>,

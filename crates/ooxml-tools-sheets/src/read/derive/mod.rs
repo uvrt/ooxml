@@ -1,0 +1,491 @@
+//! Owns: `xlsx_derive` of a workbook's table, name or region (xlsx-agent 0.1.43's
+//! `tools/derive.py` over `derive.py`): figures computed here, never by the model -- counts,
+//! distinct counts, exact sums, means, medians, extremes, firsts and lasts, shares -- of the
+//! rows that meet `where`, grouped by `group_by`, sorted, cut to `top` and rounded half away
+//! from zero; kept in the session as dataset `d:<id>` ([`DerivedDetail`] holding what a later
+//! read or derive of it needs: its unrounded values, its date system); every value with its
+//! source cells, by key where the table has a key column, else as ranges; every cell left
+//! out counted by reason. The reply gives the result's counts and its first rows, paged as a
+//! dataset's read is, the rest for `xlsx_read` of the dataset.
+//!
+//! The arguments are [`plan`]'s, the passes [`pass`]'s, the result [`finish`]'s and the
+//! sources [`sources`]'s.
+//!
+//! Not yet (refused as not supported): a dataset as `from` and `coerce` (E3-3b2); `where`
+//! alone, `bins`, `pivot` and `pivot_values` (E3-3d); `join`, `fill` and `split` (E3-4).
+//!
+//! Must not: change the workbook; name a cell's value in an error or a summary.
+
+mod finish;
+mod pass;
+mod plan;
+mod sources;
+
+#[cfg(test)]
+mod tests;
+
+use super::dataset::{page_values, plain, SOURCES_SHOWN};
+use super::page::{fill, text_cut, MARGIN};
+use super::query::{listed, Count};
+use super::size::{cursor, size};
+use super::{address_error, read_error, Annotations, READ_ROWS, TEXT_SHOWN};
+use crate::args::XlsxDerive;
+use crate::call::{refusal, BookCall};
+use crate::dataset::{DatasetTable, DerivedDetail};
+use finish::{finish, Derived, Order};
+use ooxml_base::Cancel;
+use ooxml_sheets::address::{parse_address, Address, DATASET_PREFIX};
+use ooxml_sheets::cells::ValueType;
+use ooxml_sheets::clean::{unmatched_warning, UNMATCHED};
+use ooxml_sheets::source::{cut_sources, read_table, Region, TableCells};
+use ooxml_tools::datasets::{Dataset, DefinedFrom, Definition};
+use ooxml_tools::sources::Cell as DataCell;
+use ooxml_tools::{ArgEnum, Done, ToolError};
+use pass::{second_pass, type_pass, Read, Rows};
+use plan::{Arguments, Columns, DeriveError, MeasureArgs, Plan, Stop};
+use serde_json::{json, Map, Value};
+use sources::{source_names, Keyed, Sourcing};
+use std::sync::Arc;
+
+/// The measures whose value is one of its cells': shown as that column shows it.
+const STRAIGHT: [&str; 4] = ["min", "max", "first", "last"];
+
+/// A table's data rows, as a derive reads them.
+struct TableRows<'t, 'c> {
+    cells: &'t TableCells<'c>,
+    call: &'t BookCall<'c>,
+    /// The first data row's row (the table's own).
+    top: u32,
+}
+
+impl Columns for TableRows<'_, '_> {
+    fn names(&self) -> &[String] {
+        &self.cells.region.columns
+    }
+
+    fn index(&self, name: &str) -> Result<usize, ToolError> {
+        self.cells
+            .region
+            .column_index(name)
+            .map_err(|e| read_error(self.call, e))
+    }
+}
+
+impl Rows for TableRows<'_, '_> {
+    fn count(&self) -> usize {
+        self.cells.region.rows()
+    }
+
+    fn value(&self, position: usize, offset: usize) -> Result<Read, ToolError> {
+        let value = super::found::table_value(self.cells, position, offset, super::query::PLAIN, self.call)?;
+        let row = self.top + u32::try_from(position.saturating_sub(1)).unwrap_or(0);
+        Ok(Read {
+            json: value.json,
+            row,
+            cleaned: value.cleaned,
+            unmatched: value.unmatched,
+        })
+    }
+}
+
+/// The form of a derive not ported yet, if it is one.
+fn waiting(args: &XlsxDerive) -> Option<&'static str> {
+    if args.from_.starts_with(DATASET_PREFIX) {
+        return Some("from a dataset");
+    }
+    if args.join.is_some() || args.fill.is_some() || args.split.is_some() {
+        return Some("with join, fill or split");
+    }
+    if args.bins.is_some() || args.pivot.is_some() || args.pivot_values.is_some() {
+        return Some("with bins or a pivot");
+    }
+    if args.coerce.is_some() {
+        return Some("with coerce");
+    }
+    let alone =
+        args.where_.as_ref().is_some_and(|w| !w.is_empty()) && args.group_by.is_none() && args.measures.is_none();
+    alone.then_some("with where alone")
+}
+
+/// `xlsx_derive`'s handler (see the module's notes).
+///
+/// # Errors
+/// A form not ported yet; an address that is not a whole table or region; an argument the
+/// table's columns or types refuse; a limit passed; a dataset the session does not keep.
+pub(crate) fn xlsx_derive(args: &XlsxDerive, call: &BookCall<'_>, _: &dyn Cancel) -> Result<Done<Value>, ToolError> {
+    if let Some(form) = waiting(args) {
+        return Err(refusal(&format!("xlsx_derive {form} on a workbook")));
+    }
+    let asked = call.asked();
+    let address = match parse_address(&args.from_).map_err(address_error)? {
+        Address::Table(table) if table.selection().is_whole() => table,
+        Address::Table(_) => {
+            return Err(DeriveError::new(
+                "bad_source",
+                "from names a whole table, name or region, not a column or row of one",
+                "from",
+            )
+            .tool_error(asked))
+        }
+        _ => {
+            return Err(
+                DeriveError::new("bad_source", "from is a table, name or region (t:Products)", "from")
+                    .tool_error(asked),
+            )
+        }
+    };
+    let access = call.datasets.ok_or_else(|| super::no_datasets(call.tool))?;
+    let cells = read_table(call.book, call.regions, &address, None, (call.settings, call.sources))
+        .map_err(|e| read_error(call, e))?;
+    let region: &Region = &cells.region;
+    let rows = TableRows {
+        cells: &cells,
+        call,
+        top: region.data().map_or(0, |d| d.first.row),
+    };
+    let where_ = listed(asked, "where");
+    let measures: Option<Vec<MeasureArgs<'_>>> = args.measures.as_ref().map(|m| {
+        m.iter()
+            .map(|m| (m.fn_.as_str(), m.column.as_deref(), m.as_.as_deref()))
+            .collect()
+    });
+    let given = Arguments {
+        id: &args.id,
+        where_: &where_,
+        group_by: args.group_by.as_deref(),
+        measures,
+    };
+    let order = Order {
+        sort: args.sort.as_deref().unwrap_or_default(),
+        top: args.top,
+        round: args.round,
+    };
+    let date1904 = call.book.date1904();
+    let (plan, derived) =
+        derive(&rows, region, (&given, &order), date1904, || keyed(&cells)).map_err(|e| e.tool_error(asked))?;
+    let formats = formats(&cells, &plan, &derived);
+    let dataset = dataset(&derived, formats).map_err(|e| ToolError::internal(e.0, "tools-sheets derive"))?;
+    let dataset = Arc::new(dataset);
+    let definition = Definition {
+        id: args.id.clone(),
+        dataset: Arc::clone(&dataset),
+        from: DefinedFrom::Call,
+        origin: Some(derived.address.clone()),
+        also: Vec::new(),
+    };
+    let name = access.define(definition, "id")?;
+    Ok(result(call, &name, &derived, &DatasetTable::new(&args.id, &dataset)))
+}
+
+/// The plan of `given` over `rows` (the cells of `region`), its passes and its result: what
+/// a derive computes, before the dataset is kept. The key column is looked up only when a
+/// row was used.
+///
+/// # Errors
+/// An argument the columns or their types refuse; a limit passed; a cell that cannot be
+/// read.
+fn derive<R: Rows + Columns>(
+    rows: &R,
+    region: &Region,
+    (given, order): (&Arguments<'_>, &Order<'_>),
+    date1904: bool,
+    keyed: impl FnOnce() -> Option<Keyed>,
+) -> Result<(Plan, Derived), Stop> {
+    let mut plan = Plan::new(rows, given, date1904)?;
+    let (types, issues) = type_pass(rows, &plan.typed)?;
+    plan.check_types(&region.columns, types, &issues)?;
+    let state = second_pass(&plan, rows)?;
+    let keyed = if state.used > 0 { keyed() } else { None };
+    let sourcing = Sourcing { region, keyed };
+    let derived = finish(&plan, &state, &sourcing, order)?;
+    Ok((plan, derived))
+}
+
+/// The table's key column, when its every data row has a key no other row shares: what its
+/// sources are written by (0.1's `_keyed`).
+fn keyed(cells: &TableCells<'_>) -> Option<Keyed> {
+    let data = cells.region.data()?;
+    let found = cells.row_keys(None).ok()?;
+    found.unique.then(|| Keyed {
+        keys: found.keys,
+        first_row: data.first.row,
+        names: source_names(&cells.region),
+        column: found.column,
+    })
+}
+
+/// The number format each output column whose values come straight from a column's cells
+/// shows them in (0.1's `_formats` over `column_formats`): the one code all that column's
+/// numbers have, `None` for General or several; `None` for no such column.
+fn formats(cells: &TableCells<'_>, plan: &Plan, derived: &Derived) -> Option<Vec<Option<String>>> {
+    let mut straight: Vec<(String, usize)> = plan.group.clone();
+    for m in &plan.measures {
+        if let (true, Some(offset)) = (STRAIGHT.contains(&m.function), m.offset) {
+            straight.push((m.name.clone(), offset));
+        }
+    }
+    if straight.is_empty() {
+        return None;
+    }
+    let shown = |offset: usize| {
+        let mut codes: Vec<Option<String>> = Vec::new();
+        for position in 1..=cells.region.rows() {
+            let Some(cell) = cells.cell(position, offset) else {
+                continue;
+            };
+            if matches!(cell.t, ValueType::Number | ValueType::Percent) {
+                let code = cell
+                    .format
+                    .as_deref()
+                    .filter(|c| ooxml_base::pystr::casefold(c.trim()) != "general")
+                    .map(str::to_owned);
+                if !codes.contains(&code) {
+                    codes.push(code);
+                }
+            }
+        }
+        match codes.as_slice() {
+            [one] => one.clone(),
+            _ => None,
+        }
+    };
+    Some(
+        derived
+            .columns
+            .iter()
+            .map(|c| straight.iter().find(|(n, _)| n == c).and_then(|(_, o)| shown(*o)))
+            .collect(),
+    )
+}
+
+/// A result's value as a dataset holds it.
+fn data_cell(value: &Value) -> DataCell {
+    match value {
+        Value::Null => DataCell::Blank,
+        Value::Bool(b) => DataCell::Bool(*b),
+        Value::String(s) => DataCell::Text(s.clone()),
+        Value::Number(n) if n.is_f64() => DataCell::Float(n.as_f64().unwrap_or(0.0)),
+        Value::Number(n) => DataCell::Int(n.to_string()),
+        other => DataCell::Text(other.to_string()),
+    }
+}
+
+/// The result as a dataset (0.1's `as_dataset`): its rows as reported (rounded), each value's
+/// sources, the key columns, the types as labels, the caches read, the formats, and what a
+/// later read or derive of it needs as its detail.
+fn dataset(
+    derived: &Derived,
+    formats: Option<Vec<Option<String>>>,
+) -> Result<Dataset, ooxml_tools::datasets::DatasetError> {
+    let rows = derived.rows.iter().map(|r| r.iter().map(data_cell).collect()).collect();
+    let types = derived
+        .types
+        .iter()
+        .map(|t| Some(if *t == "list" { "text" } else { *t }.to_owned()))
+        .collect();
+    let detail = DerivedDetail {
+        date1904: derived.date1904,
+        unrounded: derived
+            .unrounded
+            .iter()
+            .map(|r| r.iter().map(data_cell).collect())
+            .collect(),
+        ..DerivedDetail::default()
+    };
+    let mut dataset = Dataset::new(derived.columns.clone(), rows)?
+        .with_sources(derived.sources.clone())?
+        .with_keys(derived.key_columns)?
+        .with_types(types)?
+        .with_cache(derived.cache.clone())
+        .with_detail(Arc::new(detail));
+    if let Some(formats) = formats {
+        dataset = dataset.with_formats(formats)?;
+    }
+    Ok(dataset)
+}
+
+fn counts(found: &[(String, Count)]) -> Value {
+    Value::Object(found.iter().map(|(k, c)| (k.clone(), c.json())).collect())
+}
+
+fn by_reason(found: &[(String, Vec<(&'static str, Count)>)]) -> Value {
+    Value::Object(
+        found
+            .iter()
+            .map(|(k, reasons)| {
+                let inner: Map<String, Value> = reasons.iter().map(|(r, c)| ((*r).to_owned(), c.json())).collect();
+                (k.clone(), Value::Object(inner))
+            })
+            .collect(),
+    )
+}
+
+/// The room a `cut` may take at its longest (0.1's `_CUT_ROOM`).
+fn cut_room() -> Value {
+    let first = format!("d:{}/#100000/{}", "x".repeat(40), "x".repeat(40));
+    json!({"rows": 1000, "cells": 10000, "chars": true,
+           "text": {"count": 100_000, "first": [first, first, first], "longest": 100_000,
+                    "call": {"target": format!("d:{}", "x".repeat(40)), "text_chars": 100_000}}})
+}
+
+/// What the result is and counted (0.1's `_derived_result` before the rows), and the
+/// warnings it gives.
+fn about(name: &str, derived: &Derived) -> (Map<String, Value>, Vec<String>) {
+    let mut data = Map::new();
+    data.insert("dataset".into(), Value::from(name));
+    data.insert("from".into(), Value::from(derived.address.as_str()));
+    data.insert(
+        "columns".into(),
+        derived.columns.iter().map(|c| Value::from(c.as_str())).collect(),
+    );
+    data.insert("key_columns".into(), Value::from(derived.key_columns));
+    let types: Map<String, Value> = derived
+        .columns
+        .iter()
+        .zip(&derived.types)
+        .map(|(c, t)| (c.clone(), Value::from(*t)))
+        .collect();
+    data.insert("types".into(), Value::Object(types));
+    let digits: Map<String, Value> = derived
+        .digits
+        .iter()
+        .map(|(n, d)| (n.clone(), Value::from(*d)))
+        .collect();
+    data.insert(
+        "rounding".into(),
+        json!({"rule": "half_away_from_zero", "digits": Value::Object(digits)}),
+    );
+    data.insert("matched".into(), Value::from(derived.matched));
+    data.insert("used".into(), Value::from(derived.used));
+    data.insert("groups".into(), Value::from(derived.groups));
+    if !derived.left_out.is_empty() {
+        data.insert("left_out".into(), by_reason(&derived.left_out));
+    }
+    if !derived.excluded.is_empty() {
+        data.insert("excluded".into(), by_reason(&derived.excluded));
+    }
+    for (key, found) in [
+        ("cleaned", &derived.cleaned),
+        ("not_compared", &derived.not_compared),
+        ("loosened", &derived.loosened),
+    ] {
+        if !found.is_empty() {
+            data.insert(key.into(), counts(found));
+        }
+    }
+    let mut warnings = derived.notes.clone();
+    if !derived.unmatched.is_empty() {
+        data.insert(UNMATCHED.into(), counts(&derived.unmatched));
+        for (column, c) in &derived.unmatched {
+            let first = c.first.first().map(String::as_str).unwrap_or_default();
+            warnings.push(unmatched_warning(c.count, first, Some(column)));
+        }
+    }
+    if derived.hidden.count > 0 {
+        data.insert("hidden".into(), derived.hidden.json());
+    }
+    if !derived.totals.is_empty() {
+        let totals: Map<String, Value> = derived
+            .totals
+            .iter()
+            .map(|(name, total)| {
+                let (shown, more) = cut_sources(&total.sources, SOURCES_SHOWN);
+                let mut out = Map::new();
+                out.insert("value".into(), total.value.clone());
+                out.insert("sources".into(), shown.into_iter().map(Value::from).collect());
+                out.insert("count".into(), Value::from(total.count));
+                if more > 0 {
+                    out.insert("more".into(), Value::from(more));
+                }
+                (name.clone(), Value::Object(out))
+            })
+            .collect();
+        data.insert("totals".into(), Value::Object(totals));
+    }
+    if let Some(cache) = &derived.cache {
+        data.insert("cache".into(), Value::Object(cache.to_json()));
+    }
+    (data, warnings)
+}
+
+/// The reply (0.1's `_derived_result`): what the result is and counted, and its first rows,
+/// each value with its first sources, within the reply's budget.
+fn result(call: &BookCall<'_>, name: &str, derived: &Derived, table: &DatasetTable<'_>) -> Done<Value> {
+    let (mut data, mut warnings) = about(name, derived);
+    let total = derived.rows.len();
+    let chars = call.limits.result_chars;
+    // what is about the dataset, not its rows, may take half the page at most
+    let mut cut = Map::new();
+    for key in ["pivot_unlisted", "pivot_columns", "types", "columns"] {
+        if size(&Value::Object(data.clone())) <= chars / 2 {
+            break;
+        }
+        if let Some(removed) = data.remove(key) {
+            let n = match &removed {
+                Value::Array(items) => items.len(),
+                Value::Object(map) => map.len(),
+                _ => 0,
+            };
+            cut.insert(key.into(), Value::from(n));
+        }
+    }
+    let rows_limit = call.limits.list_items.min(READ_ROWS);
+    let mut room = data.clone();
+    let mut cut_at_most = cut.clone();
+    if let Value::Object(longest) = cut_room() {
+        cut_at_most.extend(longest);
+    }
+    room.insert("cut".into(), Value::Object(cut_at_most));
+    room.insert("next".into(), json!({"target": name, "cursor": "x".repeat(24)}));
+    let big = |n: usize| isize::try_from(n).unwrap_or(isize::MAX);
+    let budget = big(chars) - big(MARGIN) - big(size(&Value::Object(room))) - 80;
+    let positions: Vec<usize> = (1..=total.min(rows_limit)).collect();
+    let offsets: Vec<usize> = (0..derived.columns.len()).collect();
+    let values = page_values(table, &positions, &offsets, Some(SOURCES_SHOWN));
+    let annotations = Annotations::default();
+    let filled = fill(values, (0, 0), budget, &plain(&annotations), Some(TEXT_SHOWN));
+    let stop = filled
+        .stop
+        .or_else(|| (total > filled.shown.len()).then_some((filled.shown.len(), 0)));
+    data.insert(
+        "rows".into(),
+        Value::Array(filled.shown.iter().cloned().map(Value::Array).collect()),
+    );
+    if let Some((row, column)) = stop {
+        cut.insert("rows".into(), Value::from(total.saturating_sub(row)));
+        if column > 0 {
+            cut.insert(
+                "cells".into(),
+                Value::from(derived.columns.len().saturating_sub(column)),
+            );
+        }
+        if filled.full {
+            cut.insert("chars".into(), Value::Bool(true));
+        }
+        data.insert(
+            "next".into(),
+            json!({"target": name, "sources": true, "cursor": cursor(name, row, column)}),
+        );
+    }
+    if !filled.cut_text.is_empty() {
+        let mut target = Map::new();
+        target.insert("target".into(), Value::from(name));
+        cut.insert(
+            "text".into(),
+            text_cut(&filled.cut_text, &filled.shown, &target, chars, &mut warnings),
+        );
+    }
+    if !cut.is_empty() {
+        data.insert("cut".into(), Value::Object(cut));
+    }
+    let mut summary = format!("Derived {name} from {}: {total} rows", derived.address);
+    if stop.is_some() {
+        summary.push_str(&format!("; more with xlsx_read {name}"));
+    }
+    let mut done = Done::new(summary);
+    done.datasets = vec![name.to_owned()];
+    done.data = Some(Value::Object(data));
+    done.total = Some(u64::try_from(total).unwrap_or(u64::MAX));
+    done.warnings = warnings;
+    done
+}
