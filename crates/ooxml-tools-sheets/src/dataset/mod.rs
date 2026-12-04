@@ -22,7 +22,7 @@ use ooxml_base::pyfmt::repr_str;
 use ooxml_base::pystr::casefold;
 use ooxml_sheets::address::{nearest, Column, DatasetAddress, Kind, Row, Selection};
 use ooxml_sheets::cells::{looks_like_date, ReadSettings};
-use ooxml_sheets::source::{cut_sources, shape, KeyIndex, NamesRows, SourceError};
+use ooxml_sheets::source::{cut_sources, merge_sources, shape, KeyIndex, NamesRows, SourceError};
 use ooxml_tools::datasets::Dataset;
 use ooxml_tools::sources::{Cell, Clock, Day};
 use serde_json::{Map, Value};
@@ -211,15 +211,47 @@ impl<'d> DatasetTable<'d> {
     /// The value at row `position` (from 1) and column `offset` (from 0), typed, with its
     /// first `sources` units when given.
     pub(crate) fn value(&self, position: usize, offset: usize, sources: Option<usize>) -> DatasetValue {
+        self.value_as(position, offset, sources, self.dataset.rows())
+    }
+
+    /// The value at row `position` and column `offset` as a derive measures it (0.1's
+    /// `value(measured=True)`): a derive's before rounding, so it is rounded once, at the end.
+    pub(crate) fn measured(&self, position: usize, offset: usize) -> DatasetValue {
+        let rows = match self.detail {
+            Some(d) if d.unrounded.len() == self.rows() => d.unrounded.as_slice(),
+            _ => self.dataset.rows(),
+        };
+        self.value_as(position, offset, None, rows)
+    }
+
+    /// Whether its type labels are a derive's (the type most of a column's values had), not
+    /// a caller's.
+    pub(crate) fn derived(&self) -> bool {
+        self.detail.is_some()
+    }
+
+    /// The cells behind the values of column `offset` in the rows `positions` (0.1's
+    /// `sources_of`): every source of each, merged as a derive writes them, each once.
+    pub(crate) fn sources_of(&self, offset: usize, positions: impl Iterator<Item = usize>) -> Vec<String> {
+        let Some(held) = self.dataset.sources() else {
+            return Vec::new();
+        };
+        let all: Vec<String> = positions
+            .filter_map(|p| held.get(p.wrapping_sub(1)).and_then(|r| r.get(offset)))
+            .flatten()
+            .cloned()
+            .collect();
+        merge_sources(all)
+    }
+
+    fn value_as(&self, position: usize, offset: usize, sources: Option<usize>, rows: &[Vec<Cell>]) -> DatasetValue {
         let label = self.labels.get(offset).copied().flatten();
         let derived = self.detail.is_some();
         let list = self.detail.and_then(|d| d.lists.get(&(position, offset)));
         let (v, t, issue) = match list {
             Some(items) => (items.iter().map(|c| typed(c, None, false).0).collect(), "list", None),
             None => {
-                let held = self
-                    .dataset
-                    .rows()
+                let held = rows
                     .get(position.wrapping_sub(1))
                     .and_then(|r| r.get(offset))
                     .unwrap_or(&Cell::Blank);

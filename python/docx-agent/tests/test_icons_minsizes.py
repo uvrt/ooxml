@@ -124,17 +124,18 @@ def test_what_cannot_be_tinted_or_read_is_refused(box):
         assert not refused.ok and said in refused.error.message, refused.to_json()
 
 
-def test_an_svg_that_cannot_be_read_is_refused_and_a_tint_says_the_call_without_it(box):
-    """R136: an SVG read as untrusted data (docx-agent 0.1's refusals), and a tint -- not
-    supported at this release -- refused with the same call without ``color`` as the way out."""
+def test_an_svg_that_cannot_be_read_is_refused_and_a_tint_on_it_too(box):
+    """R136: an SVG read as untrusted data (docx-agent 0.1's refusals), with a tint or without:
+    the tint is read first, then the SVG (docx-agent 0.1's order)."""
     session, d, first = _blank(box)
     for image, said in ((b'<!DOCTYPE svg><svg xmlns="http://www.w3.org/2000/svg"/>', "document type"),
                         (b'<svg xmlns="http://www.w3.org/2000/svg"><rect/></svg>', "states no size")):
-        refused = _picture(box, session, d, f"{first}@0", image, alt_text="x")
-        assert not refused.ok and said in refused.error.message, refused.to_json()
-    tinted = _picture(box, session, d, f"{first}@0", ICON, alt_text="x", color="accent2").to_json()["error"]
-    assert tinted["details"]["not_supported"] == "word_drawings insert_picture color (a tinted SVG)"
-    assert "color" not in tinted["try_call"]["arguments"] and tinted["field"] == "color"
+        for arguments in ({}, {"color": "accent2"}):
+            refused = _picture(box, session, d, f"{first}@0", image, alt_text="x", **arguments)
+            assert not refused.ok and said in refused.error.message, refused.to_json()
+    sizeless = b'<svg xmlns="http://www.w3.org/2000/svg"><rect/></svg>'
+    refused = _picture(box, session, d, f"{first}@0", sizeless, alt_text="x", color="nope")
+    assert not refused.ok and refused.error.field == "color" and "or RRGGBB" in refused.error.message
 
 
 # -- the catalogue ---------------------------------------------------------------------------------
@@ -180,9 +181,9 @@ def test_a_catalogue_is_a_folder_or_a_folder_catalogue(icons, tmp_path):
 
 
 def test_an_icon_from_the_catalogue_in_a_cell_and_floating(icons):
-    """R136, docx-agent 0.1's catalogue test without the tint: the definitions with a catalogue,
-    word_find_asset, an asset placed in a cell by the team's call as written (size_pt read as
-    width; its text for screen readers from its id), floating, and the refusals."""
+    """R136, docx-agent 0.1's catalogue test: the definitions with a catalogue, word_find_asset,
+    an asset placed in a cell by the team's call as written (size_pt read as width; its text for
+    screen readers from its id), tinted, floating, and the refusals."""
     with Toolbox(TOOLS, formats=[docx_format(assets=icons)], groups=GROUPS) as box:
         names = {d["name"]: d for d in box.definitions("anthropic", defer=False)}
         assert "asset" in names["word_drawings"]["input_schema"]["properties"] and "word_find_asset" in names
@@ -197,7 +198,8 @@ def test_an_icon_from_the_catalogue_in_a_cell_and_floating(icons):
                                                        "keywords": ["alert", "warning", "circle"]}]}
         assert found.summary == "1 asset(s): icon/alert-circle"
         result = box.dispatch(session, "word_drawings", {
-            "doc": d, "action": "insert_picture", "asset": "icon/alert-circle", "at": f"{table}/c1,0", "size_pt": 12})
+            "doc": d, "action": "insert_picture", "asset": "icon/alert-circle", "at": f"{table}/c1,0", "size_pt": 12,
+            "color": "accent2"})
         assert result.ok, result.error and result.error.to_json()
         assert _size(session, d, result.data["id"]) == (12.0, 12.0)
         root = word_docs.tree(word_docs.saved(session, d))
@@ -207,12 +209,16 @@ def test_an_icon_from_the_catalogue_in_a_cell_and_floating(icons):
             "doc": d, "action": "insert_picture", "asset": "icon/alert-circle", "at": f"{table}/c1,1",
             "width": 24, "wrap": "square", "align": "right", "alt_text": "Warning"})
         assert floating.ok, floating.to_json()
-        svgs = [k for k in _parts(session, d) if k.endswith(".svg")]
-        assert len(svgs) == 1, svgs
+        svgs = [v.decode() for k, v in _parts(session, d).items() if k.endswith(".svg")]
+        assert len(svgs) == 2 and sum("MsftOfcThm_Accent2_Fill_v2" in v for v in svgs) == 1, svgs
         refused = box.dispatch(session, "word_drawings", {"doc": d, "action": "insert_picture",
                                                           "at": f"{table}/c1,0", "asset": "icon/none"})
         assert not refused.ok and refused.error.field == "asset" and refused.error.code == "not_found"
         assert "find ids with word_find_asset" in refused.error.message
+        refused = box.dispatch(session, "word_drawings", {"doc": d, "action": "insert_picture",
+                                                          "at": f"{table}/c1,0", "asset": "icon/alert-circle",
+                                                          "color": "x"})
+        assert not refused.ok and refused.error.field == "color"
         assert word_docs.validation(box, session, d)["new"] == []
 
 

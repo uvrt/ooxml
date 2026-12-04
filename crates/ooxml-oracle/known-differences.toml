@@ -480,7 +480,7 @@ cause = "settle forms (deferred, objects O)"
 
 [[not_supported]]
 form = "word_drawings *"
-cause = "word_drawings: a tinted SVG (color; R136, main's ruling 2026-12-01: Phase 5, trigger: the team asks for tinted icons), pictures without blobs, a chart in a group (deferred, objects O)"
+cause = "word_drawings: pictures without blobs, a chart in a group (deferred, objects O)"
 
 [[not_supported]]
 form = "edit_chart*"

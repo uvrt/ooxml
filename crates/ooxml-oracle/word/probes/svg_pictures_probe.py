@@ -96,11 +96,9 @@ def ours() -> tuple[bytes, dict]:
         return word_docs.saved(session, d), said
 
 
-def colours(pdf: Path) -> dict[str, int]:
-    """Pure blue and pure red pixels of the PDF's first page (``sips``' PNG)."""
-    out = Path(tempfile.mkdtemp()) / "page.png"
-    subprocess.run(["sips", "-s", "format", "png", str(pdf), "--out", str(out)], capture_output=True, check=True)
-    data = out.read_bytes()
+def rgb_rows(data: bytes):
+    """A PNG's rows of ``(r, g, b)`` pixels (8-bit RGB or RGBA, not interlaced), decoded with the
+    standard library alone."""
     at, chunks, header = 8, b"", None
     while at < len(data):
         n = struct.unpack(">I", data[at:at + 4])[0]
@@ -110,7 +108,7 @@ def colours(pdf: Path) -> dict[str, int]:
         chunks += body if kind == b"IDAT" else b""
     width, height, _, colour_type = header
     bpp = {2: 3, 6: 4}[colour_type]
-    raw, stride, prev, counted, at = zlib.decompress(chunks), width * bpp, bytearray(width * bpp), {"blue": 0, "red": 0}, 0
+    raw, stride, prev, at = zlib.decompress(chunks), width * bpp, bytearray(width * bpp), 0
     for _ in range(height):
         kind, line = raw[at], bytearray(raw[at + 1:at + 1 + stride])
         at += 1 + stride
@@ -119,11 +117,19 @@ def colours(pdf: Path) -> dict[str, int]:
             p = a + b - c
             pick = a if abs(p - a) <= abs(p - b) and abs(p - a) <= abs(p - c) else b if abs(p - b) <= abs(p - c) else c
             line[x] = (line[x] + (0, a, b, (a + b) // 2, pick)[kind]) & 255
-        for x in range(0, stride, bpp):
-            r, g, blue = line[x:x + 3]
+        yield [tuple(line[x:x + 3]) for x in range(0, stride, bpp)]
+        prev = line
+
+
+def colours(pdf: Path) -> dict[str, int]:
+    """Pure blue and pure red pixels of the PDF's first page (``sips``' PNG)."""
+    out = Path(tempfile.mkdtemp()) / "page.png"
+    subprocess.run(["sips", "-s", "format", "png", str(pdf), "--out", str(out)], capture_output=True, check=True)
+    counted = {"blue": 0, "red": 0}
+    for row in rgb_rows(out.read_bytes()):
+        for r, g, blue in row:
             counted["blue"] += blue > 200 and r < 60 and g < 60
             counted["red"] += r > 240 and g < 20 and blue < 20
-        prev = line
     return counted
 
 

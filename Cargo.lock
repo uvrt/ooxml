@@ -981,6 +981,7 @@ dependencies = [
  "ooxml-word-pages",
  "ooxml-xml",
  "ooxml-zip",
+ "png",
  "serde_json",
 ]
 

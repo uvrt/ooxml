@@ -1,0 +1,846 @@
+{
+ "about": "docx-agent 0.1.147 (the gates' frozen reference, a512c90): word_drawings insert_picture with color on the made-up documents beside this file (themed.docx; plain.docx, the same without its theme)",
+ "cases": [
+  {
+   "arguments": {
+    "action": "insert_picture",
+    "alt_text": "Icon",
+    "at": "p:5FCB534E@6",
+    "color": "accent2",
+    "image": "b1",
+    "width": 12
+   },
+   "blob": "icon",
+   "input": "themed",
+   "parts": {
+    "[Content_Types].xml": {
+     "sha256": "fd40c37cae2216f49631aa9c22df349c40eafd5622600e8e936e3fdec3b855c5"
+    },
+    "word/_rels/document.xml.rels": {
+     "sha256": "7ec459d141ab278dbc1faf5b539331f0ddf697f4b81419e42815d0395af8cefc"
+    },
+    "word/document.xml": {
+     "sha256": "a82f9c9d12066f41ce0604212998b9d4dfafd3197bb3524da436afb0bb69b988"
+    },
+    "word/media/image1.png": {
+     "pixels": "cb20ec34c9b6153b763b5e3528656f3a21bb955352a8b3725bdf82cb370a16fd",
+     "sha256": "de4d9c765f65b94d669e9ba17f870c1616133ff1fc96d27c232f7c3279c68352",
+     "size": [
+      48,
+      48
+     ]
+    },
+    "word/media/image1.svg": {
+     "text": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\"><style>\n.MsftOfcThm_Accent2_Fill_v2 {\n fill:#E97132; \n}\n</style>\n<circle cx=\"12\" cy=\"12\" r=\"10\" class=\"MsftOfcThm_Accent2_Fill_v2\" stroke=\"none\" stroke-width=\"1\" stroke-linecap=\"butt\" stroke-linejoin=\"miter\" stroke-miterlimit=\"4\" fill=\"#E97132\" fill-opacity=\"1\"/><path d=\"M11 6h2v8h-2zM11 16h2v2h-2z\" class=\"MsftOfcThm_Accent2_Fill_v2\" stroke=\"none\" stroke-width=\"1\" stroke-linecap=\"butt\" stroke-linejoin=\"miter\" stroke-miterlimit=\"4\" fill=\"#E97132\" fill-opacity=\"1\"/></svg>"
+    }
+   },
+   "reply": {
+    "created": [
+     "d:1"
+    ],
+    "data": {
+     "id": "d:1",
+     "size": [
+      12.0,
+      12.0
+     ]
+    },
+    "error": null,
+    "ok": true,
+    "summary": "Inserted picture d:1",
+    "warnings": []
+   }
+  },
+  {
+   "arguments": {
+    "action": "insert_picture",
+    "alt_text": "Icon",
+    "at": "p:5FCB534E@6",
+    "color": "1f4e79",
+    "image": "b1"
+   },
+   "blob": "icon",
+   "input": "themed",
+   "parts": {
+    "[Content_Types].xml": {
+     "sha256": "fd40c37cae2216f49631aa9c22df349c40eafd5622600e8e936e3fdec3b855c5"
+    },
+    "word/_rels/document.xml.rels": {
+     "sha256": "7ec459d141ab278dbc1faf5b539331f0ddf697f4b81419e42815d0395af8cefc"
+    },
+    "word/document.xml": {
+     "sha256": "4b1ccc5a089d4f775d46f743a42bf12771c91a30eb58703bc62a8a6231278d3e"
+    },
+    "word/media/image1.png": {
+     "pixels": "2990cca8b95165a4919546c47d88cb142439e801dd92449ac7e012deab456cc4",
+     "sha256": "eaf5a10cef22c86c72cda7bbafccccf65107998a00e8ceb1dbb1e8b6c867677b",
+     "size": [
+      48,
+      48
+     ]
+    },
+    "word/media/image1.svg": {
+     "text": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"12\" r=\"10\" stroke=\"none\" stroke-width=\"1\" stroke-linecap=\"butt\" stroke-linejoin=\"miter\" stroke-miterlimit=\"4\" fill=\"#1F4E79\" fill-opacity=\"1\"/><path d=\"M11 6h2v8h-2zM11 16h2v2h-2z\" stroke=\"none\" stroke-width=\"1\" stroke-linecap=\"butt\" stroke-linejoin=\"miter\" stroke-miterlimit=\"4\" fill=\"#1F4E79\" fill-opacity=\"1\"/></svg>"
+    }
+   },
+   "reply": {
+    "created": [
+     "d:1"
+    ],
+    "data": {
+     "id": "d:1",
+     "size": [
+      18.0,
+      18.0
+     ]
+    },
+    "error": null,
+    "ok": true,
+    "summary": "Inserted picture d:1",
+    "warnings": []
+   }
+  },
+  {
+   "arguments": {
+    "action": "insert_picture",
+    "alt_text": "Icon",
+    "at": "p:5FCB534E@6",
+    "color": " #c00000 ",
+    "image": "b1"
+   },
+   "blob": "icon",
+   "input": "themed",
+   "parts": {
+    "[Content_Types].xml": {
+     "sha256": "fd40c37cae2216f49631aa9c22df349c40eafd5622600e8e936e3fdec3b855c5"
+    },
+    "word/_rels/document.xml.rels": {
+     "sha256": "7ec459d141ab278dbc1faf5b539331f0ddf697f4b81419e42815d0395af8cefc"
+    },
+    "word/document.xml": {
+     "sha256": "4b1ccc5a089d4f775d46f743a42bf12771c91a30eb58703bc62a8a6231278d3e"
+    },
+    "word/media/image1.png": {
+     "pixels": "20255eeefe76e073b3bba40fa33bb2a9a72ed93516ef4c90ad4c6c71c00a6904",
+     "sha256": "08441ec0be0251ea903fc22ff91fe382a7948be003921b6994c53cdd56f1db0d",
+     "size": [
+      48,
+      48
+     ]
+    },
+    "word/media/image1.svg": {
+     "text": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"12\" r=\"10\" stroke=\"none\" stroke-width=\"1\" stroke-linecap=\"butt\" stroke-linejoin=\"miter\" stroke-miterlimit=\"4\" fill=\"#C00000\" fill-opacity=\"1\"/><path d=\"M11 6h2v8h-2zM11 16h2v2h-2z\" stroke=\"none\" stroke-width=\"1\" stroke-linecap=\"butt\" stroke-linejoin=\"miter\" stroke-miterlimit=\"4\" fill=\"#C00000\" fill-opacity=\"1\"/></svg>"
+    }
+   },
+   "reply": {
+    "created": [
+     "d:1"
+    ],
+    "data": {
+     "id": "d:1",
+     "size": [
+      18.0,
+      18.0
+     ]
+    },
+    "error": null,
+    "ok": true,
+    "summary": "Inserted picture d:1",
+    "warnings": []
+   }
+  },
+  {
+   "arguments": {
+    "action": "insert_picture",
+    "alt_text": "Icon",
+    "at": "p:5FCB534E@6",
+    "color": "Text 1",
+    "image": "b1"
+   },
+   "blob": "icon",
+   "input": "themed",
+   "parts": {
+    "[Content_Types].xml": {
+     "sha256": "fd40c37cae2216f49631aa9c22df349c40eafd5622600e8e936e3fdec3b855c5"
+    },
+    "word/_rels/document.xml.rels": {
+     "sha256": "7ec459d141ab278dbc1faf5b539331f0ddf697f4b81419e42815d0395af8cefc"
+    },
+    "word/document.xml": {
+     "sha256": "4b1ccc5a089d4f775d46f743a42bf12771c91a30eb58703bc62a8a6231278d3e"
+    },
+    "word/media/image1.png": {
+     "pixels": "0eb214c1f8b809ffbdeea29d8279a634dad46f252f79082206b21e5c67dc5c78",
+     "sha256": "6b212416340a894fde5bfd275ae53eca54c8f7af940e6300bd74d797948f7434",
+     "size": [
+      48,
+      48
+     ]
+    },
+    "word/media/image1.svg": {
+     "text": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\"><style>\n.MsftOfcThm_Text1_Fill_v2 {\n fill:#000000; \n}\n</style>\n<circle cx=\"12\" cy=\"12\" r=\"10\" class=\"MsftOfcThm_Text1_Fill_v2\" stroke=\"none\" stroke-width=\"1\" stroke-linecap=\"butt\" stroke-linejoin=\"miter\" stroke-miterlimit=\"4\" fill=\"#000000\" fill-opacity=\"1\"/><path d=\"M11 6h2v8h-2zM11 16h2v2h-2z\" class=\"MsftOfcThm_Text1_Fill_v2\" stroke=\"none\" stroke-width=\"1\" stroke-linecap=\"butt\" stroke-linejoin=\"miter\" stroke-miterlimit=\"4\" fill=\"#000000\" fill-opacity=\"1\"/></svg>"
+    }
+   },
+   "reply": {
+    "created": [
+     "d:1"
+    ],
+    "data": {
+     "id": "d:1",
+     "size": [
+      18.0,
+      18.0
+     ]
+    },
+    "error": null,
+    "ok": true,
+    "summary": "Inserted picture d:1",
+    "warnings": []
+   }
+  },
+  {
+   "arguments": {
+    "action": "insert_picture",
+    "alt_text": "Icon",
+    "at": "p:5FCB534E@6",
+    "color": "tx2",
+    "image": "b1"
+   },
+   "blob": "icon",
+   "input": "themed",
+   "parts": {
+    "[Content_Types].xml": {
+     "sha256": "fd40c37cae2216f49631aa9c22df349c40eafd5622600e8e936e3fdec3b855c5"
+    },
+    "word/_rels/document.xml.rels": {
+     "sha256": "7ec459d141ab278dbc1faf5b539331f0ddf697f4b81419e42815d0395af8cefc"
+    },
+    "word/document.xml": {
+     "sha256": "4b1ccc5a089d4f775d46f743a42bf12771c91a30eb58703bc62a8a6231278d3e"
+    },
+    "word/media/image1.png": {
+     "pixels": "ecb2709aa924161c423a53a69df0e3c111d7e722c2a08db27bdb16e64566152a",
+     "sha256": "54ff240f5e03359b5699ae6f0872e5cfa4e992ff3f110319e7a6d2f127791150",
+     "size": [
+      48,
+      48
+     ]
+    },
+    "word/media/image1.svg": {
+     "text": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\"><style>\n.MsftOfcThm_Text2_Fill_v2 {\n fill:#0E2841; \n}\n</style>\n<circle cx=\"12\" cy=\"12\" r=\"10\" class=\"MsftOfcThm_Text2_Fill_v2\" stroke=\"none\" stroke-width=\"1\" stroke-linecap=\"butt\" stroke-linejoin=\"miter\" stroke-miterlimit=\"4\" fill=\"#0E2841\" fill-opacity=\"1\"/><path d=\"M11 6h2v8h-2zM11 16h2v2h-2z\" class=\"MsftOfcThm_Text2_Fill_v2\" stroke=\"none\" stroke-width=\"1\" stroke-linecap=\"butt\" stroke-linejoin=\"miter\" stroke-miterlimit=\"4\" fill=\"#0E2841\" fill-opacity=\"1\"/></svg>"
+    }
+   },
+   "reply": {
+    "created": [
+     "d:1"
+    ],
+    "data": {
+     "id": "d:1",
+     "size": [
+      18.0,
+      18.0
+     ]
+    },
+    "error": null,
+    "ok": true,
+    "summary": "Inserted picture d:1",
+    "warnings": []
+   }
+  },
+  {
+   "arguments": {
+    "action": "insert_picture",
+    "alt_text": "Icon",
+    "at": "p:5FCB534E@6",
+    "color": "background1",
+    "image": "b1"
+   },
+   "blob": "icon",
+   "input": "themed",
+   "parts": {
+    "[Content_Types].xml": {
+     "sha256": "fd40c37cae2216f49631aa9c22df349c40eafd5622600e8e936e3fdec3b855c5"
+    },
+    "word/_rels/document.xml.rels": {
+     "sha256": "7ec459d141ab278dbc1faf5b539331f0ddf697f4b81419e42815d0395af8cefc"
+    },
+    "word/document.xml": {
+     "sha256": "4b1ccc5a089d4f775d46f743a42bf12771c91a30eb58703bc62a8a6231278d3e"
+    },
+    "word/media/image1.png": {
+     "pixels": "3fe57c25417d9d6fde0ea7ef29f34fdacc59f2d9763b73b4606516135d7e7a55",
+     "sha256": "9b2b1f6930e8d77e33c69746e2a94ed8f4936072319f54b033f74cf253392fd6",
+     "size": [
+      48,
+      48
+     ]
+    },
+    "word/media/image1.svg": {
+     "text": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\"><style>\n.MsftOfcThm_Background1_Fill_v2 {\n fill:#FFFFFF; \n}\n</style>\n<circle cx=\"12\" cy=\"12\" r=\"10\" class=\"MsftOfcThm_Background1_Fill_v2\" stroke=\"none\" stroke-width=\"1\" stroke-linecap=\"butt\" stroke-linejoin=\"miter\" stroke-miterlimit=\"4\" fill=\"#FFFFFF\" fill-opacity=\"1\"/><path d=\"M11 6h2v8h-2zM11 16h2v2h-2z\" class=\"MsftOfcThm_Background1_Fill_v2\" stroke=\"none\" stroke-width=\"1\" stroke-linecap=\"butt\" stroke-linejoin=\"miter\" stroke-miterlimit=\"4\" fill=\"#FFFFFF\" fill-opacity=\"1\"/></svg>"
+    }
+   },
+   "reply": {
+    "created": [
+     "d:1"
+    ],
+    "data": {
+     "id": "d:1",
+     "size": [
+      18.0,
+      18.0
+     ]
+    },
+    "error": null,
+    "ok": true,
+    "summary": "Inserted picture d:1",
+    "warnings": []
+   }
+  },
+  {
+   "arguments": {
+    "action": "insert_picture",
+    "alt_text": "Icon",
+    "at": "p:5FCB534E@6",
+    "color": "dark2",
+    "image": "b1"
+   },
+   "blob": "icon",
+   "input": "themed",
+   "parts": {
+    "[Content_Types].xml": {
+     "sha256": "fd40c37cae2216f49631aa9c22df349c40eafd5622600e8e936e3fdec3b855c5"
+    },
+    "word/_rels/document.xml.rels": {
+     "sha256": "7ec459d141ab278dbc1faf5b539331f0ddf697f4b81419e42815d0395af8cefc"
+    },
+    "word/document.xml": {
+     "sha256": "4b1ccc5a089d4f775d46f743a42bf12771c91a30eb58703bc62a8a6231278d3e"
+    },
+    "word/media/image1.png": {
+     "pixels": "ecb2709aa924161c423a53a69df0e3c111d7e722c2a08db27bdb16e64566152a",
+     "sha256": "54ff240f5e03359b5699ae6f0872e5cfa4e992ff3f110319e7a6d2f127791150",
+     "size": [
+      48,
+      48
+     ]
+    },
+    "word/media/image1.svg": {
+     "text": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\"><style>\n.MsftOfcThm_MainDark2_Fill_v2 {\n fill:#0E2841; \n}\n</style>\n<circle cx=\"12\" cy=\"12\" r=\"10\" class=\"MsftOfcThm_MainDark2_Fill_v2\" stroke=\"none\" stroke-width=\"1\" stroke-linecap=\"butt\" stroke-linejoin=\"miter\" stroke-miterlimit=\"4\" fill=\"#0E2841\" fill-opacity=\"1\"/><path d=\"M11 6h2v8h-2zM11 16h2v2h-2z\" class=\"MsftOfcThm_MainDark2_Fill_v2\" stroke=\"none\" stroke-width=\"1\" stroke-linecap=\"butt\" stroke-linejoin=\"miter\" stroke-miterlimit=\"4\" fill=\"#0E2841\" fill-opacity=\"1\"/></svg>"
+    }
+   },
+   "reply": {
+    "created": [
+     "d:1"
+    ],
+    "data": {
+     "id": "d:1",
+     "size": [
+      18.0,
+      18.0
+     ]
+    },
+    "error": null,
+    "ok": true,
+    "summary": "Inserted picture d:1",
+    "warnings": []
+   }
+  },
+  {
+   "arguments": {
+    "action": "insert_picture",
+    "alt_text": "Icon",
+    "at": "p:5FCB534E@6",
+    "color": "hyperlink",
+    "image": "b1"
+   },
+   "blob": "icon",
+   "input": "themed",
+   "parts": {
+    "[Content_Types].xml": {
+     "sha256": "fd40c37cae2216f49631aa9c22df349c40eafd5622600e8e936e3fdec3b855c5"
+    },
+    "word/_rels/document.xml.rels": {
+     "sha256": "7ec459d141ab278dbc1faf5b539331f0ddf697f4b81419e42815d0395af8cefc"
+    },
+    "word/document.xml": {
+     "sha256": "4b1ccc5a089d4f775d46f743a42bf12771c91a30eb58703bc62a8a6231278d3e"
+    },
+    "word/media/image1.png": {
+     "pixels": "c95e342642c936e32a40d9eef40b147e77be046532621d71a96065a3fd41e3bd",
+     "sha256": "60fa22cd4bdcdf54c525965adacdbce64ca7d9aa4068a833ff950153d3634f69",
+     "size": [
+      48,
+      48
+     ]
+    },
+    "word/media/image1.svg": {
+     "text": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\"><style>\n.MsftOfcThm_Hyperlink_Fill_v2 {\n fill:#467886; \n}\n</style>\n<circle cx=\"12\" cy=\"12\" r=\"10\" class=\"MsftOfcThm_Hyperlink_Fill_v2\" stroke=\"none\" stroke-width=\"1\" stroke-linecap=\"butt\" stroke-linejoin=\"miter\" stroke-miterlimit=\"4\" fill=\"#467886\" fill-opacity=\"1\"/><path d=\"M11 6h2v8h-2zM11 16h2v2h-2z\" class=\"MsftOfcThm_Hyperlink_Fill_v2\" stroke=\"none\" stroke-width=\"1\" stroke-linecap=\"butt\" stroke-linejoin=\"miter\" stroke-miterlimit=\"4\" fill=\"#467886\" fill-opacity=\"1\"/></svg>"
+    }
+   },
+   "reply": {
+    "created": [
+     "d:1"
+    ],
+    "data": {
+     "id": "d:1",
+     "size": [
+      18.0,
+      18.0
+     ]
+    },
+    "error": null,
+    "ok": true,
+    "summary": "Inserted picture d:1",
+    "warnings": []
+   }
+  },
+  {
+   "arguments": {
+    "action": "insert_picture",
+    "alt_text": "Icon",
+    "at": "p:5FCB534E@6",
+    "color": "FollowedHyperlink",
+    "image": "b1"
+   },
+   "blob": "icon",
+   "input": "themed",
+   "parts": {
+    "[Content_Types].xml": {
+     "sha256": "fd40c37cae2216f49631aa9c22df349c40eafd5622600e8e936e3fdec3b855c5"
+    },
+    "word/_rels/document.xml.rels": {
+     "sha256": "7ec459d141ab278dbc1faf5b539331f0ddf697f4b81419e42815d0395af8cefc"
+    },
+    "word/document.xml": {
+     "sha256": "4b1ccc5a089d4f775d46f743a42bf12771c91a30eb58703bc62a8a6231278d3e"
+    },
+    "word/media/image1.png": {
+     "pixels": "78815c65df37465aef74395514e9ed8c2351c50baa318e2c513385ac579f7502",
+     "sha256": "001c88dc24abdfea8effdd57a3aed186a6bcaa3705946a40108b806085f9acb2",
+     "size": [
+      48,
+      48
+     ]
+    },
+    "word/media/image1.svg": {
+     "text": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\"><style>\n.MsftOfcThm_FollowedHyperlink_Fill_v2 {\n fill:#96607D; \n}\n</style>\n<circle cx=\"12\" cy=\"12\" r=\"10\" class=\"MsftOfcThm_FollowedHyperlink_Fill_v2\" stroke=\"none\" stroke-width=\"1\" stroke-linecap=\"butt\" stroke-linejoin=\"miter\" stroke-miterlimit=\"4\" fill=\"#96607D\" fill-opacity=\"1\"/><path d=\"M11 6h2v8h-2zM11 16h2v2h-2z\" class=\"MsftOfcThm_FollowedHyperlink_Fill_v2\" stroke=\"none\" stroke-width=\"1\" stroke-linecap=\"butt\" stroke-linejoin=\"miter\" stroke-miterlimit=\"4\" fill=\"#96607D\" fill-opacity=\"1\"/></svg>"
+    }
+   },
+   "reply": {
+    "created": [
+     "d:1"
+    ],
+    "data": {
+     "id": "d:1",
+     "size": [
+      18.0,
+      18.0
+     ]
+    },
+    "error": null,
+    "ok": true,
+    "summary": "Inserted picture d:1",
+    "warnings": []
+   }
+  },
+  {
+   "arguments": {
+    "action": "insert_picture",
+    "align": "right",
+    "alt_text": "Icon",
+    "at": "t:60D6847F/c1,0",
+    "color": "accent6",
+    "image": "b1",
+    "width": 12,
+    "wrap": "square"
+   },
+   "blob": "icon",
+   "input": "themed",
+   "parts": {
+    "[Content_Types].xml": {
+     "sha256": "fd40c37cae2216f49631aa9c22df349c40eafd5622600e8e936e3fdec3b855c5"
+    },
+    "word/_rels/document.xml.rels": {
+     "sha256": "7ec459d141ab278dbc1faf5b539331f0ddf697f4b81419e42815d0395af8cefc"
+    },
+    "word/document.xml": {
+     "sha256": "f5aec9ecb9d695cbae6429c71cedaf9109ab92640dd556e47b9111ec56f062f2"
+    },
+    "word/media/image1.png": {
+     "pixels": "69da51cd191e86cfa42cd4ee18ebf546783a3e67c18430d55c8906e4688a96eb",
+     "sha256": "12a1d47adce768f59394d873ac77cf580c8387ec9d22826457047864e1e3760d",
+     "size": [
+      48,
+      48
+     ]
+    },
+    "word/media/image1.svg": {
+     "text": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\"><style>\n.MsftOfcThm_Accent6_Fill_v2 {\n fill:#4EA72E; \n}\n</style>\n<circle cx=\"12\" cy=\"12\" r=\"10\" class=\"MsftOfcThm_Accent6_Fill_v2\" stroke=\"none\" stroke-width=\"1\" stroke-linecap=\"butt\" stroke-linejoin=\"miter\" stroke-miterlimit=\"4\" fill=\"#4EA72E\" fill-opacity=\"1\"/><path d=\"M11 6h2v8h-2zM11 16h2v2h-2z\" class=\"MsftOfcThm_Accent6_Fill_v2\" stroke=\"none\" stroke-width=\"1\" stroke-linecap=\"butt\" stroke-linejoin=\"miter\" stroke-miterlimit=\"4\" fill=\"#4EA72E\" fill-opacity=\"1\"/></svg>"
+    }
+   },
+   "reply": {
+    "created": [
+     "d:1"
+    ],
+    "data": {
+     "id": "d:1",
+     "size": [
+      12.0,
+      12.0
+     ]
+    },
+    "error": null,
+    "ok": true,
+    "summary": "Inserted picture d:1",
+    "warnings": []
+   }
+  },
+  {
+   "arguments": {
+    "action": "insert_picture",
+    "align": "center",
+    "alt_text": "Icon",
+    "at": "after:p:5FCB534E",
+    "color": "accent3",
+    "image": "b1"
+   },
+   "blob": "icon",
+   "input": "themed",
+   "parts": {
+    "[Content_Types].xml": {
+     "sha256": "fd40c37cae2216f49631aa9c22df349c40eafd5622600e8e936e3fdec3b855c5"
+    },
+    "word/_rels/document.xml.rels": {
+     "sha256": "7ec459d141ab278dbc1faf5b539331f0ddf697f4b81419e42815d0395af8cefc"
+    },
+    "word/document.xml": {
+     "sha256": "358aeae18bc23a4cbb4fbeb6b3f290ad381680617337fdfedc1b7eb2760e3fd7"
+    },
+    "word/media/image1.png": {
+     "pixels": "fd48e4c8622b70e8d55b04898c2edd55971e0a7283a48dc18e9d0cb22cc77263",
+     "sha256": "318eb6add74f9dc235b09ced3a1f06a88f686c43971d4a099f7ba0dbd8a320ce",
+     "size": [
+      48,
+      48
+     ]
+    },
+    "word/media/image1.svg": {
+     "text": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\"><style>\n.MsftOfcThm_Accent3_Fill_v2 {\n fill:#196B24; \n}\n</style>\n<circle cx=\"12\" cy=\"12\" r=\"10\" class=\"MsftOfcThm_Accent3_Fill_v2\" stroke=\"none\" stroke-width=\"1\" stroke-linecap=\"butt\" stroke-linejoin=\"miter\" stroke-miterlimit=\"4\" fill=\"#196B24\" fill-opacity=\"1\"/><path d=\"M11 6h2v8h-2zM11 16h2v2h-2z\" class=\"MsftOfcThm_Accent3_Fill_v2\" stroke=\"none\" stroke-width=\"1\" stroke-linecap=\"butt\" stroke-linejoin=\"miter\" stroke-miterlimit=\"4\" fill=\"#196B24\" fill-opacity=\"1\"/></svg>"
+    }
+   },
+   "reply": {
+    "created": [
+     "p:77B9C794",
+     "d:1"
+    ],
+    "data": {
+     "id": "d:1",
+     "paragraph": "p:77B9C794",
+     "size": [
+      18.0,
+      18.0
+     ]
+    },
+    "error": null,
+    "ok": true,
+    "summary": "Inserted picture d:1",
+    "warnings": []
+   }
+  },
+  {
+   "arguments": {
+    "action": "insert_picture",
+    "alt_text": "Icon",
+    "at": "p:5FCB534E@0",
+    "color": "accent1",
+    "image": "b1"
+   },
+   "blob": "sheet",
+   "input": "themed",
+   "parts": {
+    "[Content_Types].xml": {
+     "sha256": "fd40c37cae2216f49631aa9c22df349c40eafd5622600e8e936e3fdec3b855c5"
+    },
+    "word/_rels/document.xml.rels": {
+     "sha256": "7ec459d141ab278dbc1faf5b539331f0ddf697f4b81419e42815d0395af8cefc"
+    },
+    "word/document.xml": {
+     "sha256": "05572e2c0ea0adca3d31180f0f512160c3c62ca760d5def11dd73c0eea8664ca"
+    },
+    "word/media/image1.png": {
+     "pixels": "0e930882ced731abb910a49ddaadc0f2c5d516a90302714141fc9d76bf6c7a75",
+     "sha256": "2eb05322b2b7a9462c811a20ca2e3d0a7443c3d5f1a31a460ff6fd52cd013092",
+     "size": [
+      20,
+      20
+     ]
+    },
+    "word/media/image1.svg": {
+     "text": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 10 10\">\n  <style>\n.MsftOfcThm_Accent1_Fill_v2 {\n fill:#156082; \n}\n</style>\n<g><rect x=\"1\" y=\"1\" width=\"3\" height=\"3\" class=\"MsftOfcThm_Accent1_Fill_v2\" stroke=\"blue\" stroke-width=\"1\" stroke-linecap=\"round\" stroke-linejoin=\"miter\" stroke-miterlimit=\"4\" fill=\"#156082\" fill-opacity=\"1\"/><circle cx=\"7\" cy=\"7\" r=\"2\" class=\"MsftOfcThm_Accent1_Fill_v2\" stroke=\"#333\" stroke-width=\"1\" stroke-linejoin=\"miter\" stroke-miterlimit=\"4\" stroke-opacity=\"1\" fill=\"#156082\" fill-opacity=\"1\"/></g>\n</svg>"
+    }
+   },
+   "reply": {
+    "created": [
+     "d:1"
+    ],
+    "data": {
+     "id": "d:1",
+     "size": [
+      7.5,
+      7.5
+     ]
+    },
+    "error": null,
+    "ok": true,
+    "summary": "Inserted picture d:1",
+    "warnings": []
+   }
+  },
+  {
+   "arguments": {
+    "action": "insert_picture",
+    "alt_text": "Icon",
+    "at": "p:5FCB534E@0",
+    "color": "purple-ish",
+    "image": "b1"
+   },
+   "blob": "icon",
+   "input": "themed",
+   "reply": {
+    "created": null,
+    "data": null,
+    "error": {
+     "code": "invalid_arguments",
+     "field": "color",
+     "message": "color is a theme colour (accent1, accent2, accent3, accent4, accent5, accent6, background1, background2, dark1, dark2, followedHyperlink, hyperlink, light1, light2, text1, text2) or RRGGBB, not 'purple-ish'",
+     "valid_options": []
+    },
+    "ok": false,
+    "summary": null,
+    "warnings": null
+   }
+  },
+  {
+   "arguments": {
+    "action": "insert_picture",
+    "alt_text": "Icon",
+    "at": "p:5FCB534E@0",
+    "color": "12345",
+    "image": "b1"
+   },
+   "blob": "icon",
+   "input": "themed",
+   "reply": {
+    "created": null,
+    "data": null,
+    "error": {
+     "code": "invalid_arguments",
+     "field": "color",
+     "message": "color is a theme colour (accent1, accent2, accent3, accent4, accent5, accent6, background1, background2, dark1, dark2, followedHyperlink, hyperlink, light1, light2, text1, text2) or RRGGBB, not '12345'",
+     "valid_options": []
+    },
+    "ok": false,
+    "summary": null,
+    "warnings": null
+   }
+  },
+  {
+   "arguments": {
+    "action": "insert_picture",
+    "alt_text": "Icon",
+    "at": "p:5FCB534E@0",
+    "color": "accent1",
+    "image": "b1"
+   },
+   "blob": "nothing",
+   "input": "themed",
+   "reply": {
+    "created": null,
+    "data": null,
+    "error": {
+     "code": "refused",
+     "message": "the SVG has no shape to recolour (no path, basic shape, text or use element outside a clip path or mask)",
+     "valid_options": []
+    },
+    "ok": false,
+    "summary": null,
+    "warnings": null
+   }
+  },
+  {
+   "arguments": {
+    "action": "insert_picture",
+    "alt_text": "Icon",
+    "at": "p:5FCB534E@0",
+    "color": "accent1",
+    "image": "b1"
+   },
+   "blob": "sizeless",
+   "input": "themed",
+   "reply": {
+    "created": null,
+    "data": null,
+    "error": {
+     "code": "refused",
+     "message": "the SVG states no size (width, height or viewBox)",
+     "valid_options": []
+    },
+    "ok": false,
+    "summary": null,
+    "warnings": null
+   }
+  },
+  {
+   "arguments": {
+    "action": "insert_picture",
+    "alt_text": "Icon",
+    "at": "p:5FCB534E@0",
+    "color": "nope",
+    "image": "b1"
+   },
+   "blob": "sizeless",
+   "input": "themed",
+   "reply": {
+    "created": null,
+    "data": null,
+    "error": {
+     "code": "invalid_arguments",
+     "field": "color",
+     "message": "color is a theme colour (accent1, accent2, accent3, accent4, accent5, accent6, background1, background2, dark1, dark2, followedHyperlink, hyperlink, light1, light2, text1, text2) or RRGGBB, not 'nope'",
+     "valid_options": []
+    },
+    "ok": false,
+    "summary": null,
+    "warnings": null
+   }
+  },
+  {
+   "arguments": {
+    "action": "insert_picture",
+    "alt_text": "Icon",
+    "at": "p:5FCB534E@0",
+    "color": "accent1",
+    "image": "b1"
+   },
+   "blob": "bad_style",
+   "input": "themed",
+   "reply": {
+    "created": null,
+    "data": null,
+    "error": {
+     "code": "refused",
+     "message": "the SVG's style sheet has the selector 'rect:hover': only tags, classes, ids and descendant or child selectors can be carried over when a recolour replaces the style sheet; simplify the SVG's styles first",
+     "valid_options": []
+    },
+    "ok": false,
+    "summary": null,
+    "warnings": null
+   }
+  },
+  {
+   "arguments": {
+    "action": "insert_picture",
+    "alt_text": "Icon",
+    "at": "p:5FCB534E@0",
+    "color": "accent1",
+    "image": "b1"
+   },
+   "blob": "png",
+   "input": "themed",
+   "reply": {
+    "created": null,
+    "data": null,
+    "error": {
+     "code": "invalid_arguments",
+     "field": "color",
+     "message": "only an SVG picture can be tinted: this one is a bitmap; leave color out, or give an SVG",
+     "valid_options": []
+    },
+    "ok": false,
+    "summary": null,
+    "warnings": null
+   }
+  },
+  {
+   "arguments": {
+    "action": "insert_picture",
+    "alt_text": "Icon",
+    "at": "p:5FCB534E@0",
+    "color": "accent1",
+    "image": "b1"
+   },
+   "blob": "icon",
+   "input": "plain",
+   "reply": {
+    "created": null,
+    "data": null,
+    "error": {
+     "code": "invalid_arguments",
+     "field": "color",
+     "message": "the document's theme gives no value for 'accent1'",
+     "valid_options": []
+    },
+    "ok": false,
+    "summary": null,
+    "warnings": null
+   }
+  },
+  {
+   "arguments": {
+    "action": "insert_picture",
+    "alt_text": "Icon",
+    "at": "p:5FCB534E@0",
+    "color": "00B050",
+    "image": "b1"
+   },
+   "blob": "icon",
+   "input": "plain",
+   "parts": {
+    "[Content_Types].xml": {
+     "sha256": "aefd7e1ca4f3e9d8228443f604c1eb3c1e13c9230bf7eda2c763afb027cafdff"
+    },
+    "word/_rels/document.xml.rels": {
+     "sha256": "4f9e2559fa7ed0b44045bef87306141b052d8349e95013739350541341ee0974"
+    },
+    "word/document.xml": {
+     "sha256": "0a3bbe2b96c3eaf6d852b1e396c033475713ec07d96c575260ffb7b1e429d4f8"
+    },
+    "word/media/image1.png": {
+     "pixels": "fd27a70351061599734ae9c43e0510bf13d0979a9da159e99b38015fea62e158",
+     "sha256": "113ce6f7130e2d999065623db7d944bac5b68dc85d152fc13fb8216814e9ce46",
+     "size": [
+      48,
+      48
+     ]
+    },
+    "word/media/image1.svg": {
+     "text": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"12\" r=\"10\" stroke=\"none\" stroke-width=\"1\" stroke-linecap=\"butt\" stroke-linejoin=\"miter\" stroke-miterlimit=\"4\" fill=\"#00B050\" fill-opacity=\"1\"/><path d=\"M11 6h2v8h-2zM11 16h2v2h-2z\" stroke=\"none\" stroke-width=\"1\" stroke-linecap=\"butt\" stroke-linejoin=\"miter\" stroke-miterlimit=\"4\" fill=\"#00B050\" fill-opacity=\"1\"/></svg>"
+    }
+   },
+   "reply": {
+    "created": [
+     "d:1"
+    ],
+    "data": {
+     "id": "d:1",
+     "size": [
+      18.0,
+      18.0
+     ]
+    },
+    "error": null,
+    "ok": true,
+    "summary": "Inserted picture d:1",
+    "warnings": []
+   }
+  }
+ ],
+ "png": "iVBORw0KGgoAAAANSUhEUgAAACgAAAAUCAIAAABwJOjsAAAAGUlEQVR4nO3BMQEAAADCoPVPbQo/oAAAeBsJdAABQs/f3QAAAABJRU5ErkJggg==",
+ "svgs": {
+  "bad_style": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 4 4\"><style>rect:hover { fill: red }</style><rect width=\"4\" height=\"4\"/></svg>",
+  "icon": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"12\" r=\"10\" fill=\"#000000\"/><path fill=\"#FFFFFF\" d=\"M11 6h2v8h-2zM11 16h2v2h-2z\"/></svg>",
+  "nothing": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 4 4\"><clipPath><rect width=\"4\" height=\"4\"/></clipPath></svg>",
+  "sheet": "<?xml version=\"1.0\"?>\n<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 10 10\">\n  <style>.a { fill: red; stroke: blue } rect { stroke-width: 1 }</style>\n  <g><rect class=\"a\" x=\"1\" y=\"1\" width=\"3\" height=\"3\" style=\"stroke-linecap: round\"/><circle cx=\"7\" cy=\"7\" r=\"2\" fill=\"none\" stroke=\"#333\"/></g>\n</svg>",
+  "sizeless": "<svg xmlns=\"http://www.w3.org/2000/svg\"><rect width=\"4\" height=\"4\"/></svg>"
+ }
+}

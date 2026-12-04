@@ -85,9 +85,10 @@ impl Book {
         self.doc.package()
     }
 
-    /// The workbook at this version.
+    /// The workbook at this version, shared (what a dataset made from it may keep, to read
+    /// its cells' rich text when asked for).
     #[must_use]
-    pub fn workbook(&self) -> &Workbook {
+    pub fn workbook(&self) -> &Arc<Workbook> {
         &self.book
     }
 

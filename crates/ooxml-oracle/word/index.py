@@ -155,6 +155,10 @@ OBSERVATIONS: dict[str, dict] = {
         "readers": ["crates/ooxml-word-edit/tests/integration/foreign.rs",
                     "python/docx-agent/tests/test_icons_minsizes.py"],
     },
+    "svg-tint-word.json": {
+        "probe": "crates/ooxml-oracle/word/probes/svg_tint_probe.py",
+        "readers": ["crates/ooxml-tools-word/tests/integration/picture_tint.rs"],
+    },
     "strict-numbering-word.json": {
         "probe": "crates/ooxml-oracle/word/probes/strict_numbering_probe.py",
         "readers": ["crates/ooxml-word-model/src/numbering.rs",

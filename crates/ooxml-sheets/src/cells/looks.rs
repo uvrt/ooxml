@@ -1,10 +1,11 @@
 //! Owns: what text looks like, as xlsx-agent 0.1 flags it -- a number written out with the
 //! locale's separators ([`looks_like_number`]), a real calendar date ([`looks_like_date`]) --
-//! and whether a formula calls a volatile function ([`is_volatile`]).
+//! what such text reads as when a caller opts in to reading it ([`text_number`],
+//! [`text_date`]), and whether a formula calls a volatile function ([`is_volatile`]).
 //!
 //! Digits are Python's `\d` in a `str` pattern: any script's decimal digits.
 //!
-//! Must not: read a number or date out of text (the reads that coerce come later).
+//! Must not: read text as a number or date unasked (a reader flags it; a caller coerces).
 
 use super::serial::is_real_day;
 use ooxml_base::pystr::{decimal_value, is_decimal};
@@ -105,6 +106,58 @@ pub fn looks_like_number(text: &str, settings: &ReadSettings) -> bool {
     (1..=whole)
         .rev()
         .any(|n| rest_of_number(body.get(n..).unwrap_or_default(), decimal))
+}
+
+/// The number `text` writes out, when [`looks_like_number`] says it is one (0.1's
+/// `text_number`): the thousands separators dropped, the decimal separator read as a point,
+/// a trailing `%` dividing by 100 (`25%` is 0.25, the stored fraction), and the decimal read
+/// exactly and rounded once to the nearest double. `None` otherwise, and for a number past
+/// the largest double (0.1 raises `OverflowError` there).
+#[must_use]
+pub fn text_number(text: &str, settings: &ReadSettings) -> Option<f64> {
+    if !looks_like_number(text, settings) {
+        return None;
+    }
+    let stripped = text.trim_matches(py_space);
+    let (body, hundredths) = match stripped.strip_suffix('%') {
+        Some(body) => (body, true),
+        None => (stripped, false),
+    };
+    let locale = &settings.locale;
+    let mut plain = String::with_capacity(body.len() + 8);
+    for c in body.chars() {
+        if settings.grouping && c == locale.thousands_separator {
+            continue;
+        }
+        if c == locale.decimal_separator {
+            plain.push('.');
+        } else if let Some(d) = decimal_value(c).and_then(|d| char::from_digit(d, 10)) {
+            plain.push(d);
+        } else {
+            plain.push(c);
+        }
+    }
+    let x = if hundredths {
+        hundredth(&plain)?
+    } else {
+        plain.parse::<f64>().ok()?
+    };
+    x.is_finite().then_some(x)
+}
+
+/// A decimal's hundredth, read exactly and rounded once: its exponent made two less.
+fn hundredth(decimal: &str) -> Option<f64> {
+    let (mantissa, exponent) = match decimal.find(['e', 'E']) {
+        Some(at) => (decimal.get(..at)?, decimal.get(at + 1..)?),
+        None => (decimal, "0"),
+    };
+    let exponent: i64 = match exponent.parse::<i64>() {
+        Ok(e) => e,
+        // past i64: as far past either end of the doubles as matters
+        Err(_) if exponent.starts_with('-') => i64::MIN / 2,
+        Err(_) => i64::MAX / 2,
+    };
+    format!("{mantissa}e{}", exponent - 2).parse::<f64>().ok()
 }
 
 /// The value of a run of decimal digits.
@@ -322,6 +375,30 @@ mod tests {
         for no in ["", "1,23", "1.2.3", "e5", "1,234,56", "abc", "1e", "--1", "1234,567"] {
             assert!(!looks_like_number(no, &en), "{no}");
         }
+        for (text, x) in [
+            ("1,234.5", 1234.5),
+            (" -7 ", -7.0),
+            ("12%", 0.12),
+            ("0.1%", 0.001),
+            ("1e308%", 1e306),
+            ("2.5e-324", 5e-324),
+            ("1e-400", 0.0),
+            ("١٢٣", 123.0),
+            (".5", 0.5),
+        ] {
+            assert_eq!(text_number(text, &en), Some(x), "{text}");
+        }
+        assert_eq!(text_number("1e400", &en), None);
+        assert_eq!(text_number("1_0", &en), None);
+        let de = ReadSettings {
+            locale: ooxml_numfmt::Locale {
+                decimal_separator: ',',
+                thousands_separator: '.',
+                ..ooxml_numfmt::EN_US
+            },
+            ..ReadSettings::default()
+        };
+        assert_eq!(text_number("1.234,5", &de), Some(1234.5));
         assert!(looks_like_date("2026-01-05", &en) && looks_like_date("2026-01-05 10:30:00.5", &en));
         assert!(!looks_like_date("2026-02-30", &en) && !looks_like_date("05/01/2026", &en));
         assert!(

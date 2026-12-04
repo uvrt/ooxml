@@ -70,6 +70,19 @@ impl Workbook {
         })
     }
 
+    /// Whether a cell's text may have rich runs (0.1's `SharedStrings.maybe_rich`): the
+    /// shared-string table has a rich item, or there is no table (a cell's own inline text
+    /// may).
+    ///
+    /// # Errors
+    /// The shared-string table's XML error.
+    pub fn maybe_rich(&self) -> Result<bool, SheetsError> {
+        if self.related("sharedStrings")?.is_none() {
+            return Ok(true);
+        }
+        Ok(self.rich_strings()?.iter().any(Option::is_some))
+    }
+
     /// A text cell's runs as its Markdown is written from (0.1's `text_markdown` input): its
     /// rich runs, redacted as 0.1 redacts them (each run's text, or the whole text as one
     /// unmarked run where a term crosses runs); its text as one unmarked run otherwise

@@ -5,16 +5,18 @@
 // Tests may unwrap, panic and index (docs/architecture/README.md, section 2.5).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
 
-use super::derive;
 use super::finish::{Derived, Order};
 use super::pass::{Read, Rows};
 use super::plan::{Arguments, Columns, MeasureArgs, Stop};
-use super::sources::Keyed;
+use super::sources::Sourcing;
+use super::{derive, Reading};
 use crate::args::DeriveSort;
+use ooxml_sheets::cells::ReadSettings;
 use ooxml_sheets::source::{Region, RegionKind, Shape};
 use ooxml_sheets::{Area, Cell};
 use ooxml_tools::ToolError;
 use serde_json::{json, Map, Value};
+use std::borrow::Cow;
 
 /// Made-up rows of table Sales, its header in row 1 of sheet S from column A: each cell as a
 /// read gives it (`t`, `v`).
@@ -130,6 +132,7 @@ struct Call<'a> {
     sort: Vec<DeriveSort>,
     top: Option<i64>,
     round: Option<i64>,
+    coerce: Vec<&'static str>,
 }
 
 fn call<'a>(group_by: &[&str], measures: &[MeasureArgs<'a>]) -> Call<'a> {
@@ -140,6 +143,7 @@ fn call<'a>(group_by: &[&str], measures: &[MeasureArgs<'a>]) -> Call<'a> {
         sort: Vec::new(),
         top: None,
         round: None,
+        coerce: Vec::new(),
     }
 }
 
@@ -149,13 +153,24 @@ fn run(rows: &Made, c: &Call<'_>) -> Result<Derived, Stop> {
         where_: &c.where_,
         group_by: (!c.group_by.is_empty()).then_some(c.group_by.as_slice()),
         measures: (!c.measures.is_empty()).then(|| c.measures.clone()),
+        coerce: c.coerce.clone(),
     };
     let order = Order {
         sort: &c.sort,
         top: c.top,
         round: c.round,
     };
-    derive(rows, &rows.region, (&given, &order), (false, None), || None::<Keyed>).map(|(_, d)| d)
+    let reading = Reading {
+        date1904: false,
+        dataset: None,
+        settings: Cow::Owned(ReadSettings::default()),
+        local: None,
+    };
+    derive(rows, (&given, &order), &reading, |_| Sourcing::Table {
+        region: &rows.region,
+        keyed: None,
+    })
+    .map(|(_, d)| d)
 }
 
 fn refused(stop: Stop) -> (&'static str, &'static str, String) {
@@ -333,4 +348,41 @@ fn a_blank_columns_blanks_are_left_out_not_measured() {
     assert_eq!(d.sources[0][1], Vec::<String>::new());
     let (_, reasons) = &d.excluded[0];
     assert_eq!((reasons[0].0, reasons[0].1.count), ("blank", 2));
+}
+
+#[test]
+fn coerced_text_is_read_as_what_it_writes_out_and_counted() {
+    let text = |v: &str, issue: &str| json!({"t": "text", "v": v, "issue": issue});
+    let n = |v: f64| json!({"t": "number", "v": v});
+    let rows = made(
+        &["Day", "Amount"],
+        vec![
+            vec![text("2026-01-05", "date_as_text"), n(1.5)],
+            vec![
+                json!({"t": "date", "v": "2026-01-05", "serial": 46027.0}),
+                text("1,234.5", "number_as_text"),
+            ],
+            vec![
+                json!({"t": "date", "v": "2026-01-06", "serial": 46028.0}),
+                text("12%", "number_as_text"),
+            ],
+            vec![json!({"t": "date", "v": "2026-01-06", "serial": 46028.0}), n(2.0)],
+        ],
+    );
+    let measures = [("sum", Some("Amount"), None), ("max", Some("Amount"), None)];
+    // without coerce: the text is left out of the sum, counted by why
+    let plain = run(&rows, &call(&["Day"], &measures)).unwrap();
+    assert_eq!(plain.rows[0][1], json!(1.5));
+    assert!(plain.coerced.is_empty());
+    let mut c = call(&["Day"], &measures);
+    c.coerce = vec!["number_as_text", "date_as_text"];
+    let d = run(&rows, &c).unwrap();
+    // the ISO text groups with its day, shown as the date; the numbers are summed exactly
+    assert_eq!(d.rows.len(), 2);
+    assert_eq!(d.rows[0][0], json!("2026-01-05"));
+    assert_eq!(d.rows[0][1], json!(1236.0));
+    assert_eq!(d.rows[0][2], json!(1234.5));
+    assert_eq!(d.rows[1][1], json!(2.12));
+    let coerced: Vec<(&str, usize)> = d.coerced.iter().map(|(c, n)| (c.as_str(), n.count)).collect();
+    assert_eq!(coerced, [("sum Amount", 2), ("max Amount", 2), ("Day", 1)]);
 }

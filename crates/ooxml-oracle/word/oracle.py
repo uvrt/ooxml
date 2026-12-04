@@ -30,6 +30,10 @@ and ours would destroy one of its.  So (ROADMAP.md, "Word is one instance per ma
 * **Paths under the sandbox.**  Word may read and write the Office group container without
   a grant; documents are staged there.
 
+**Visual questions are answered from the screen** (:meth:`Session.capture_window`): a document
+opened and shown by a script, its window captured by ScreenCaptureKit (``../capture/``, shared
+with PowerPoint's oracle) while ``caffeinate -d -i -u`` keeps the display awake.
+
 The AppleScripts are in ``scripts/`` beside this module (``word_export_pdf.applescript``,
 whose third argument ``final`` exports Word's final view of a document with revisions or
 comments, and ``word_save_docx.applescript``; docx2svg's until lane svg-thin), or where
@@ -60,6 +64,8 @@ EXPORT_SCRIPT = Path(
     or Path(__file__).resolve().parent / "scripts" / "word_export_pdf.applescript"
 )
 SAVE_SCRIPT = EXPORT_SCRIPT.with_name("word_save_docx.applescript")
+#: Word's bundle id, whose windows :meth:`Session.capture_window` captures.
+BUNDLE_ID = "com.microsoft.Word"
 
 GROUP_CONTAINER = Path.home() / "Library" / "Group Containers" / "UBF8T346G9.Office"
 #: The machine-wide Word lock (ROADMAP.md, "One machine-wide lock").
@@ -105,6 +111,25 @@ def _used(path: Path) -> Path:
     """A cached answer, marked as just used (:func:`evict` keeps it longest)."""
     os.utime(path)
     return path
+
+
+def _window_capture():
+    """The shared window capture (``../capture/window_capture.py``), loaded under a name of its
+    own (both oracles load it)."""
+    import importlib.util
+    import sys
+
+    name = "office_window_capture"
+    if name not in sys.modules:
+        spec = importlib.util.spec_from_file_location(
+            name, Path(__file__).resolve().parents[1] / "capture" / "window_capture.py")
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[name] = module
+        spec.loader.exec_module(module)
+    return sys.modules[name]
+
+
+window_capture = _window_capture()
 
 
 class WordBusy(RuntimeError):
@@ -277,6 +302,44 @@ class Session:
         if out.exists():
             return Outcome(True, "done", _used(out))
         return self._run(["-e", script], data, out, name, digest, timeout, extra=list(args))
+
+    def capture_window(self, script: str, data: bytes, *, name: str, args: list[str] = (),
+                       timeout: int = 200) -> Outcome:
+        """The document ``data`` opened and shown by ``script`` -- an AppleScript run with
+        ``(input .docx, output file, *args)`` that leaves the document open and writes its
+        window's bounds in points, ``left|top|width|height``, to the output file -- and that
+        window captured on screen: a PNG of the bounds' size times the display's pointPixelScale.
+        Word is quit afterwards.
+
+        Cached by content (the document, the script, ``args`` and the capture tool's source): a
+        capture asked again is the kept PNG.  ``caffeinate -d -i -u`` runs for the whole of it."""
+        tool = window_capture.tool(ORACLE_DIR)
+        key = data + script.encode() + "\0".join(args).encode() + window_capture.SOURCE.read_bytes()
+        digest = hashlib.sha256(key).hexdigest()[:16]
+        kept = ORACLE_DIR / f"{name}-{digest}-window.png"
+        if kept.exists():
+            return Outcome(True, "done", _used(kept))
+        bounds = ORACLE_DIR / f"{name}-{digest}-bounds.txt"
+        bounds.unlink(missing_ok=True)
+        start = time.monotonic()
+        awake = subprocess.Popen(["caffeinate", "-d", "-i", "-u"])
+        try:
+            shown = self._run(["-e", script], data, bounds, name, digest, timeout, extra=list(args))
+            if not shown:
+                return shown
+            try:
+                width, height = bounds.read_text().strip().split("|")[2:4]
+            except ValueError:
+                return Outcome(False, "error", None, f"no window bounds: {bounds.read_text()!r}")
+            failed = window_capture.window(tool, BUNDLE_ID, width, height, f"{name}-{digest}-in", kept)
+            if failed is not None:
+                return Outcome(False, "error", None, failed)
+        finally:
+            awake.kill()
+            awake.wait()
+            bounds.unlink(missing_ok=True)
+            self.recover()
+        return Outcome(True, "done", kept, "", time.monotonic() - start)
 
     def _run(self, command: list[str], data: bytes | None, out: Path, name: str, digest: str,
              timeout: int, extra: list[str] = (), suffix: str = ".docx") -> Outcome:

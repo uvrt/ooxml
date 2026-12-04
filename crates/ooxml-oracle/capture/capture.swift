@@ -1,8 +1,10 @@
-// capture.swift -- PowerPoint for Mac's windows captured with ScreenCaptureKit, for the
-// PowerPoint oracle (oracle.py's Session.capture_window builds and runs it under its lock).
+// capture.swift -- an Office application's windows captured with ScreenCaptureKit, for the
+// PowerPoint and Word oracles (window_capture.py builds it; each oracle runs it under its own
+// lock: powerpoint/oracle.py's and word/oracle.py's Session.capture_window).
 //
-// usage: capture <out-prefix> <width-pt> <height-pt>
-//   For every PowerPoint window that has a title or is at least 200 x 200 pt, writes
+// usage: capture <out-prefix> <width-pt> <height-pt> <bundle-id>
+//   For every window of the application <bundle-id> (com.microsoft.Powerpoint,
+//   com.microsoft.Word) that has a title or is at least 200 x 200 pt, writes
 //   <out-prefix>-w<windowID>.png: the window at <width-pt> x <height-pt> points (its bounds as
 //   AppleScript gives them) times the display's pointPixelScale, and prints one line
 //   "RESULT {json}" for it. Exits 1 where ScreenCaptureKit lists no display (the display is
@@ -17,12 +19,12 @@ import ScreenCaptureKit
 import UniformTypeIdentifiers
 
 let args = CommandLine.arguments
-guard args.count == 4, let widthPt = Double(args[2]), let heightPt = Double(args[3]) else {
-    print("usage: capture <out-prefix> <width-pt> <height-pt>")
+guard args.count == 5, let widthPt = Double(args[2]), let heightPt = Double(args[3]) else {
+    print("usage: capture <out-prefix> <width-pt> <height-pt> <bundle-id>")
     exit(2)
 }
 let prefix = args[1]
-let bundleID = "com.microsoft.Powerpoint"
+let bundleID = args[4]
 
 DispatchQueue.global().asyncAfter(deadline: .now() + 60) {
     print("WATCHDOG: 60 s elapsed")
