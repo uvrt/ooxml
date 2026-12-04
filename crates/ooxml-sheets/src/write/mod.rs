@@ -401,7 +401,9 @@ impl WorkbookWriter {
             .filter(|part| package.has_part(part))
             .map(str::to_owned)
             .collect();
-        let other_cells = OTHER_CELLS.iter().any(|kind| rels.targets_of_type(kind).next().is_some());
+        let other_cells = OTHER_CELLS
+            .iter()
+            .any(|kind| rels.targets_of_type(kind).next().is_some());
         let items = strings.len();
         let scanned = parallel(&parts, |part| match package.read(part)? {
             Some(bytes) => shared::uses(part, &bytes, items),

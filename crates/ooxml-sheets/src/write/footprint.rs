@@ -545,7 +545,12 @@ fn compacted(part: &str, a: &Element, b: &Element) -> Vec<String> {
     {
         found.push(format!("{part}: its root changed"));
     }
-    let rest = |e: &Element| e.child_elements().filter(|k| !is_x(k, "si")).cloned().collect::<Vec<_>>();
+    let rest = |e: &Element| {
+        e.child_elements()
+            .filter(|k| !is_x(k, "si"))
+            .cloned()
+            .collect::<Vec<_>>()
+    };
     let (rx, ry) = (rest(a), rest(b));
     if rx.len() != ry.len() || !rx.iter().zip(&ry).all(|(p, q)| same(p, q)) {
         found.push(format!("{part}: changed beyond its items"));

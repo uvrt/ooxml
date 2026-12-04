@@ -49,7 +49,10 @@ fn a_row_put_in_moves_the_cells_below_and_grows_the_table() {
     assert!(sheet.contains(r#"<dimension ref="A2:B4"/><sheetData><row r="2" spans="1:2"><c r="A2" t="s"><v>0</v></c><c r="B2" s="3"><v>10</v></c></row><row r="3"><c r="A3" t="s"><v>2</v></c><c r="B3"><v>7</v></c></row><row r="4"><c r="A4" t="s"><v>1</v></c><c r="B4"><v>20</v></c></row></sheetData>"#), "{sheet}");
     assert!(table.contains(r#"ref="A1:B4"><autoFilter ref="A1:B4"/><tableColumns count="2"><tableColumn id="1" name=" "/><tableColumn id="2" name="North"/></tableColumns>"#), "{table}");
     // North, B1's, is no cell's any more
-    assert!(strings.contains(r#"count="3" uniqueCount="3"><si><t>Q1</t></si><si><t>Q2</t></si><si><t>Q9</t></si>"#), "{strings}");
+    assert!(
+        strings.contains(r#"count="3" uniqueCount="3"><si><t>Q1</t></si><si><t>Q2</t></si><si><t>Q9</t></si>"#),
+        "{strings}"
+    );
 }
 
 #[test]

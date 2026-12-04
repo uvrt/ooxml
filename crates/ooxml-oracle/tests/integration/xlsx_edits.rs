@@ -33,10 +33,10 @@ fn digests(package: &[u8]) -> Option<HashMap<String, String>> {
 }
 
 /// Whether every item of the package's shared-string table (`xl/sharedStrings.xml`) is used by
-/// a cell of a worksheet (`xl/worksheets/`).
-fn every_item_used(package: &[u8]) -> bool {
+/// a cell of a worksheet (`xl/worksheets/`); `None` for a package that cannot be read.
+fn every_item_used(package: &[u8]) -> Option<bool> {
     const SML: &str = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
-    let archive = ooxml_zip::Archive::read(std::sync::Arc::from(package), &ooxml_zip::Limits::default()).unwrap();
+    let archive = ooxml_zip::Archive::read(std::sync::Arc::from(package), &ooxml_zip::Limits::default()).ok()?;
     let mut items = 0usize;
     let mut used = std::collections::HashSet::new();
     for entry in archive.entries() {
@@ -44,7 +44,7 @@ fn every_item_used(package: &[u8]) -> bool {
         if name != "xl/sharedStrings.xml" && !name.starts_with("xl/worksheets/sheet") {
             continue;
         }
-        let tree = ooxml_xml::parse(&archive.read_entry(entry).unwrap(), &ooxml_xml::Limits::default()).unwrap();
+        let tree = ooxml_xml::parse(&archive.read_entry(entry).ok()?, &ooxml_xml::Limits::default()).ok()?;
         let mut stack = vec![std::sync::Arc::clone(tree.root())];
         while let Some(element) = stack.pop() {
             if element.name().is(Some(SML), "si") {
@@ -59,7 +59,7 @@ fn every_item_used(package: &[u8]) -> bool {
             stack.extend(element.child_elements().cloned());
         }
     }
-    (0..items).all(|i| used.contains(&i))
+    Some((0..items).all(|i| used.contains(&i)))
 }
 
 #[test]
@@ -107,7 +107,7 @@ fn every_repository_workbook_is_written_as_ooxml_edit_writes_it() {
             let compaction = differing
                 .iter()
                 .all(|n| n.as_str() == "xl/sharedStrings.xml" || n.starts_with("xl/worksheets/"))
-                && every_item_used(&saved);
+                && every_item_used(&saved) == Some(true);
             if !compaction {
                 found.push(format!("{file}: parts {differing:?} differ"));
             }

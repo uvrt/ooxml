@@ -115,7 +115,10 @@ fn cells_are_written_and_kept_in_step() {
     assert!(sheet.contains(r#"<row r="3" spans="1:1"><c r="A3" t="s"><v>0</v></c></row><row r="5"><c r="C5" s="3"><v>1e+16</v></c></row>"#), "{sheet}");
     let strings = part(&out, "xl/sharedStrings.xml");
     // North (B1's) and Q2 (A3's) are no cell's any more: dropped, South renumbered
-    assert!(strings.contains(r#"count="3" uniqueCount="2"><si><t>Q1</t></si><si><t>South</t></si></sst>"#), "{strings}");
+    assert!(
+        strings.contains(r#"count="3" uniqueCount="2"><si><t>Q1</t></si><si><t>South</t></si></sst>"#),
+        "{strings}"
+    );
     let table = part(&out, "xl/tables/table1.xml");
     assert!(
         table.contains(r#"<tableColumn id="1" name=" "/><tableColumn id="2" name="South"/>"#),

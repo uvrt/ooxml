@@ -91,7 +91,11 @@ fn cells(text: &PartText, mut each: impl FnMut(Option<Index>)) -> Result<bool, X
             };
             let after = reader.offset();
             match event {
-                Event::Start { sml, cell: is_cell, value: is_value } => {
+                Event::Start {
+                    sml,
+                    cell: is_cell,
+                    value: is_value,
+                } => {
                     depth += 1;
                     root.get_or_insert(sml);
                     if value.is_some() {
@@ -230,7 +234,9 @@ mod tests {
     const NS: &str = r#"xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main""#;
 
     fn sheet(cells: &str) -> String {
-        format!(r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet {NS}><sheetData><row r="1">{cells}</row></sheetData></worksheet>"#)
+        format!(
+            r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet {NS}><sheetData><row r="1">{cells}</row></sheetData></worksheet>"#
+        )
     }
 
     #[test]
@@ -239,7 +245,10 @@ mod tests {
             r#"<c r="A1" t="s"><v>2</v></c><c r="B1"><v>7</v></c><c r="C1" t="s"><v> 0 </v></c><c r="D1" t="str"><v>9</v></c>"#,
         );
         let uses = uses("s", part.as_bytes(), 3).unwrap();
-        assert_eq!((uses.cells, uses.used, uses.highest, uses.exact), (2, vec![true, false, true], Some(2), true));
+        assert_eq!(
+            (uses.cells, uses.used, uses.highest, uses.exact),
+            (2, vec![true, false, true], Some(2), true)
+        );
     }
 
     #[test]

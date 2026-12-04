@@ -21,7 +21,11 @@ const RELS: &str = r#"xmlns="http://schemas.openxmlformats.org/package/2006/rela
 const T: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 
 fn excel_saved() -> Vec<u8> {
-    std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/excel-saved-strings.xlsx")).unwrap()
+    std::fs::read(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/data/excel-saved-strings.xlsx"
+    ))
+    .unwrap()
 }
 
 fn at(reference: &str) -> Cell {
@@ -92,7 +96,10 @@ fn accepted(writes: &[(&str, &str, CellWrite)], gone: &[&str]) -> Vec<u8> {
     for (address, value) in &old {
         assert_eq!(new.get(address), Some(value), "{address}");
     }
-    assert_eq!(outside_footprint(&before, &after, Some(&written)).unwrap(), Vec::<String>::new());
+    assert_eq!(
+        outside_footprint(&before, &after, Some(&written)).unwrap(),
+        Vec::<String>::new()
+    );
     after
 }
 
@@ -220,7 +227,10 @@ fn items_no_cell_used_before_go_too_and_the_rest_stays_in_place() {
         String::from_utf8(two.to_vec()).unwrap(),
         format!("\u{feff}<worksheet {NS}><sheetData><row r=\"1\"><c r=\"A1\" t=\"s\"><v>0</v></c></row></sheetData></worksheet>")
     );
-    assert_eq!(outside_footprint(&before, &after, Some(&written)).unwrap(), Vec::<String>::new());
+    assert_eq!(
+        outside_footprint(&before, &after, Some(&written)).unwrap(),
+        Vec::<String>::new()
+    );
 }
 
 #[test]
@@ -228,7 +238,10 @@ fn cells_the_writer_does_not_renumber_keep_every_item() {
     let macros = r#"<Relationship Id="rId9" Type="http://schemas.microsoft.com/office/2006/relationships/xlMacrosheet" Target="macrosheets/sheet1.xml"/>"#;
     let (after, _) = written(&made_up(macros), &[("One", "A1", CellWrite::Number(2.0))]);
     let strings = part(&after, "xl/sharedStrings.xml");
-    assert!(strings.contains(r#"count="2" uniqueCount="4"><si><t>stale</t></si>"#), "{strings}");
+    assert!(
+        strings.contains(r#"count="2" uniqueCount="4"><si><t>stale</t></si>"#),
+        "{strings}"
+    );
 }
 
 #[test]

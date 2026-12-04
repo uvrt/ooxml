@@ -111,7 +111,9 @@ impl Strings {
         let mut children = Vec::with_capacity(self.root.children().len());
         let (mut index, mut next) = (0usize, 0usize);
         for node in self.root.children() {
-            let item = node.as_element().is_some_and(|e| e.name().is(Some(crate::SML_NS), "si"));
+            let item = node
+                .as_element()
+                .is_some_and(|e| e.name().is(Some(crate::SML_NS), "si"));
             if item {
                 let keep = kept(index);
                 index += 1;
