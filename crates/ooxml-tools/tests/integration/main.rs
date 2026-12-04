@@ -7,6 +7,7 @@ mod ported;
 mod budgets;
 mod calls;
 mod equality;
+mod floats;
 mod intent_rules;
 mod python_errors;
 mod refusals;

@@ -195,6 +195,24 @@ def test_a_workbook_tool_naming_no_document_has_its_dataset_checked_first(toolbo
     assert result.doc is None
 
 
+#: Floats whose shortest text a JSON reader without ``float_roundtrip`` reads one unit in the
+#: last place off (the first, from a dataset 0.1 derived), and some any reader reads right.
+SHORTEST = [0.09930555555555555, 0.30000000000000004, 123456.78901234567, 2.2250738585072014e-308, 0.1]
+
+
+def test_a_dataset_number_crosses_to_the_host_and_back_as_written(toolbox):
+    import math
+
+    from ooxml_edit.tools.datasets import Dataset, DatasetEntry
+
+    session = toolbox.session()
+    # each value, and the float just above it: kept as JSON text and read back, each exactly
+    rows = [(v,) for x in SHORTEST for v in (x, math.nextafter(x, math.inf))]
+    session.keep_datasets([DatasetEntry("floats", Dataset(("x",), tuple(rows)))])
+    read = toolbox.dispatch(session, "xlsx_read", {"target": "d:floats", "limit": 20})
+    assert [row[0]["v"] for row in read.data["rows"]] == [r[0] for r in rows]
+
+
 def test_a_file_the_format_refuses_names_the_toolboxs_kinds_only(toolbox):
     # (a kind the toolbox does not offer is no way out, as 0.1's toolbox of workbooks said)
     session = toolbox.session()
