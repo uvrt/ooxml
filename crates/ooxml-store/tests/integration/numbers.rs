@@ -288,10 +288,12 @@ fn a_take_out_numbers_each_state_between_later_steps_before_the_head() {
     let store = fresh();
     put(&store, "w", &[(1, 1)]);
     let other = put(&store, "w", &[(2, 2)]);
-    put(&store, "w", &[(3, 3)]);
-    put(&store, "w", &[(4, 4)]);
-    store.undo_step(other, &KeySet::new()).unwrap();
+    let third = put(&store, "w", &[(3, 3)]);
+    let fourth = put(&store, "w", &[(4, 4)]);
+    let out = store.undo_step(other, &KeySet::new()).unwrap();
     assert_eq!(state(&store), (6, [1, 0, 3, 4]));
+    let renumbered: Vec<(Seq, u64, u64)> = out.renumbered.iter().map(|r| (r.step, r.was, r.now)).collect();
+    assert_eq!(renumbered, vec![(third, 3, 5), (fourth, 4, 6)]);
     let numbers: Vec<(u64, u64)> = store.steps().iter().map(|s| (s.from_number, s.number)).collect();
     assert_eq!(numbers, vec![(0, 1), (1, 5), (5, 6)]);
     store.undo().unwrap();

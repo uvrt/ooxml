@@ -48,7 +48,7 @@ pub use clock::Clock;
 pub use command::{Batch, Command};
 pub use error::{CountersError, Error, StoreError};
 pub use held::{InTxn, Reverted, TxnMark, TxnOwner};
-pub use history::{HistoryOutcome, StepInfo};
+pub use history::{HistoryOutcome, Renumbered, StepInfo};
 pub use ids::{Counters, IdSeq};
 pub use keys::KeySet;
 pub use model::{DocModel, First};

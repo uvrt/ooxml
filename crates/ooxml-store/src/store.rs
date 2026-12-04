@@ -1107,7 +1107,7 @@ impl<D: DocModel> Store<D> {
                 }),
             "version {seq:?}'s change set is not what it changed"
         );
-        let garbage = books.history.record(
+        let (garbage, renumbered) = books.history.record(
             planned.target,
             Arc::clone(head),
             Arc::clone(&version),
@@ -1124,6 +1124,7 @@ impl<D: DocModel> Store<D> {
             previous: Arc::clone(head),
             step: planned.step,
             writes: planned.writes,
+            renumbered,
         };
         (outcome, garbage)
     }

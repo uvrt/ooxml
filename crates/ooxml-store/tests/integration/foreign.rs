@@ -322,6 +322,25 @@ fn a_step_is_taken_back_exactly_after_an_older_step_was_taken_out() {
 }
 
 #[test]
+fn a_take_back_from_under_later_steps_names_them_renumbered() {
+    // `one` touches what Ada changed, `two` and `three` do not: taken back from under them,
+    // they are renumbered as a scoped undo renumbers them, and the hand-back says so
+    let store = fresh();
+    let base = store.snapshot().seq();
+    let one = put(&store, "a", &[(2, 1)]);
+    let two = put(&store, "b", &[(5, 5)]);
+    let three = put(&store, "c", &[(6, 6)]);
+    let received = receive(&store, base, &[(2, 20)]).unwrap();
+    assert_eq!(received.handed_back.len(), 1);
+    let back = &received.handed_back[0];
+    assert_eq!(back.step.step, one);
+    let renumbered: Vec<(Seq, u64, u64)> = back.renumbered.iter().map(|r| (r.step, r.was, r.now)).collect();
+    assert_eq!(renumbered, vec![(two, 2, 4), (three, 3, 5)]);
+    let numbers: Vec<u64> = store.steps().iter().map(|s| s.number).collect();
+    assert_eq!(numbers, vec![4, 5, 6], "the later steps, then Ada's");
+}
+
+#[test]
 fn a_step_is_taken_back_exactly_past_refused_calls_draws_and_keeps_them() {
     // as above, with two refused calls between the last step and the receive: their draws,
     // kept with no step, neither entangle the exact take-back of `one` nor are taken back

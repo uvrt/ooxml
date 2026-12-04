@@ -100,6 +100,21 @@ pub struct HistoryOutcome<D: DocModel> {
     pub step: Seq,
     /// The keys it wrote.
     pub writes: KeySet<D::Key>,
+    /// The steps after the one a take-out took from under them, oldest first, each with
+    /// its state's number before and now (ooxml-edit's `ScopedStep.renumbered`); empty for
+    /// any other undo or redo.
+    pub renumbered: Vec<Renumbered>,
+}
+
+/// A step a take-out renumbered ([`HistoryOutcome::renumbered`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Renumbered {
+    /// The step, by the version it made when committed ([`StepInfo::step`]).
+    pub step: Seq,
+    /// The number of the state it made, before the take-out.
+    pub was: u64,
+    /// The number of that state now.
+    pub now: u64,
 }
 
 /// Which step a plan acts on.
@@ -556,11 +571,12 @@ impl<D: DocModel> History<D> {
         version: Snapshot<D>,
         changes: ChangeSet<D>,
         rewritten: Rewritten<D>,
-    ) -> Garbage<D> {
+    ) -> (Garbage<D>, Vec<Renumbered>) {
         let mut garbage = Garbage {
             _steps: Vec::new(),
             _versions: Vec::new(),
         };
+        let mut renumbered = Vec::new();
         match target {
             Target::Undo {
                 index,
@@ -573,6 +589,11 @@ impl<D: DocModel> History<D> {
                     for ((before, after, changes), later) in rewritten.into_iter().zip(self.undo.iter_mut().skip(index))
                     {
                         let after = after.unwrap_or_else(|| Arc::clone(&version));
+                        renumbered.push(Renumbered {
+                            step: later.made.seq(),
+                            was: later.after.number(),
+                            now: after.number(),
+                        });
                         garbage._versions.extend([
                             std::mem::replace(&mut later.before, before),
                             std::mem::replace(&mut later.after, after),
@@ -618,7 +639,7 @@ impl<D: DocModel> History<D> {
                 }
             }
         }
-        garbage
+        (garbage, renumbered)
     }
 }
 

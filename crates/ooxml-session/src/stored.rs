@@ -19,8 +19,8 @@ use crate::owners::{OwnUndo, Owners, StepOwner};
 use crate::SessionError;
 use ooxml_opc::Package;
 use ooxml_store::{
-    AttemptState, Caller, DocModel, Error, HistoryOutcome, InOp, LockTimes, OpTxn, Seq, Snapshot, Store, StoreError,
-    StoreStats, Txn, TxnMark, TxnOwner,
+    AttemptState, Caller, DocModel, Error, HandedBack, HistoryOutcome, InOp, LockTimes, OpTxn, Seq, Snapshot, Store,
+    StoreError, StoreStats, Txn, TxnMark, TxnOwner,
 };
 use ooxml_tools::Meanwhile;
 use std::marker::PhantomData;
@@ -125,19 +125,20 @@ impl<D: DocModel, H: Holds<D>> Stored<D, H> {
 
     /// Another editor's version came in (a co-authoring refresh): `previous` the head it
     /// was published after, `version` it, made by `editor`; and the undos that took back the
-    /// steps it touched first, each `(previous, version)`. The format told of each, and of
-    /// the numbers they keep.
+    /// steps it touched first. The format told of each, and of the numbers they keep and
+    /// the steps after them renumbered (their owners kept under the new numbers).
     ///
     /// # Errors
     /// The format's, when it cannot read the versions.
     pub fn arrived(
         &self,
-        undos: &[(Snapshot<D>, Snapshot<D>)],
+        undos: &[HandedBack<D>],
         made: Option<(&Snapshot<D>, &Snapshot<D>)>,
         editor: &str,
     ) -> Result<(), SessionError> {
-        for (previous, version) in undos {
-            self.moved(previous, version, None)?;
+        for undo in undos {
+            self.moved(&undo.previous, &undo.version, None)?;
+            self.renumbered(&undo.renumbered);
         }
         if let Some((previous, version)) = made {
             let by = StepBy {
@@ -169,6 +170,15 @@ impl<D: DocModel, H: Holds<D>> Stored<D, H> {
         Ok(())
     }
 
+    /// The steps a take-out renumbered: each one's version told its new number, its owner
+    /// kept under it.
+    fn renumbered(&self, renumbered: &[ooxml_store::Renumbered]) {
+        for step in renumbered {
+            self.held.numbered(step.step.0, step.now);
+        }
+        self.owners.renumbered(renumbered);
+    }
+
     /// Up to `steps` undos or redos as `caller` (`None`: the session's own); an error stops
     /// the run, and is the run's when nothing was done yet.
     fn history_run(&self, steps: usize, caller: Option<&str>, direction: Direction) -> Result<Moved, SessionError> {
@@ -183,6 +193,7 @@ impl<D: DocModel, H: Holds<D>> Stored<D, H> {
             match outcome {
                 Ok(Some(outcome)) => {
                     self.moved(&outcome.previous, &outcome.version, caller)?;
+                    self.renumbered(&outcome.renumbered);
                     last = Some((outcome.version.seq().0, outcome.version.number()));
                     done += 1;
                 }
