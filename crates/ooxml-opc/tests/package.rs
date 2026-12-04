@@ -392,3 +392,53 @@ fn an_untouched_entry_with_a_data_descriptor_is_copied_as_it_is() {
     assert_eq!(saved[..doc_at], bytes[..doc_at], "the other entries as read");
     assert_eq!(again.read_entry(&again.entries()[2]).unwrap(), DOC.as_bytes());
 }
+
+#[test]
+fn a_copy_shares_what_it_may_and_copies_the_rest_once() {
+    use ooxml_opc::write::{with_copy_sharing, with_relationship};
+    let bytes = |s: &str| -> Arc<[u8]> { Arc::from(s.as_bytes()) };
+    let chart = r#"<c:chartSpace xmlns:c="urn:c"/>"#;
+    let chart_rels = r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="urn:package" Target="../embeddings/book1.xlsx"/><Relationship Id="rId2" Type="urn:image" Target="../media/a.png"/></Relationships>"#;
+    let p = open(&made_up())
+        .with_bytes("word/charts/chart1.xml", bytes(chart))
+        .with_bytes("word/charts/_rels/chart1.xml.rels", bytes(chart_rels))
+        .with_bytes("word/embeddings/book1.xlsx", bytes("PK"));
+    let (p, chart_id) = with_relationship(&p, "word/document.xml", "urn:chart", "word/charts/chart1.xml").unwrap();
+    assert_eq!(chart_id, "rId4");
+    let shared = |r: &ooxml_opc::Relationship| r.rel_type == "urn:image";
+    let (p, copy) = with_copy_sharing(&p, "word/document.xml", &shared).unwrap();
+    assert_eq!(copy, "word/document1.xml");
+    assert!(p.has_part("word/charts/chart2.xml") && p.has_part("word/embeddings/book2.xlsx"));
+    assert_eq!(&*p.read("word/embeddings/book2.xlsx").unwrap().unwrap(), b"PK");
+    let targets = |part: &str| -> Vec<(String, String)> {
+        p.relationships(part)
+            .unwrap()
+            .iter()
+            .map(|r| (r.id.clone(), r.target.clone()))
+            .collect()
+    };
+    // the image shared, the link and a missing part kept, the chart re-pointed at its copy (a
+    // relationship with no id is no relationship)
+    assert_eq!(
+        targets("word/document1.xml"),
+        [
+            ("rId1".into(), "media/a.png".into()),
+            ("rId2".into(), "https://example.com/".into()),
+            ("rId3".into(), "../customXml/item1.xml".into()),
+            ("rId4".into(), "charts/chart2.xml".into()),
+        ]
+    );
+    assert_eq!(
+        targets("word/charts/chart2.xml"),
+        [
+            ("rId1".into(), "../embeddings/book2.xlsx".into()),
+            ("rId2".into(), "../media/a.png".into()),
+        ]
+    );
+    // the original keeps its own
+    assert_eq!(targets("word/document.xml").last().unwrap().1, "charts/chart1.xml");
+    let types = p.content_types().unwrap();
+    assert!(types
+        .of("word/document1.xml")
+        .is_some_and(|t| t.ends_with("document.main+xml")));
+}

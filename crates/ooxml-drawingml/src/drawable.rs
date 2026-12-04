@@ -10,6 +10,7 @@
 //! or know where an element came from.
 
 use crate::text::{Spacing, TabStop};
+use std::sync::Arc;
 
 /// A concrete colour: `#rrggbb` as written, and an opacity 0-1.
 #[derive(Debug, Clone, PartialEq)]
@@ -97,8 +98,8 @@ pub enum Fill {
     Gradient(GradientFill),
     /// A picture's data and media type, with its tiling.
     Image {
-        /// The data.
-        data: String,
+        /// The encoded picture, as its part holds it.
+        data: Arc<[u8]>,
         /// The media type.
         mime: String,
         /// The tiling.
@@ -328,8 +329,8 @@ pub enum Bullet {
     },
     /// A picture: its data and media type.
     Picture {
-        /// The image data.
-        data: String,
+        /// The encoded picture, as its part holds it (empty until it is read).
+        data: Arc<[u8]>,
         /// Its media type.
         mime: String,
     },
@@ -635,8 +636,8 @@ pub struct Connector {
 pub struct Image {
     /// Where it stands.
     pub transform: Transform,
-    /// The picture, base64.
-    pub data: String,
+    /// The encoded picture, as its part holds it.
+    pub data: Arc<[u8]>,
     /// Its media type.
     pub mime: String,
     /// Its effects.

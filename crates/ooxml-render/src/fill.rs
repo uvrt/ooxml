@@ -8,11 +8,12 @@
 //! Must not: draw the shape the paint goes on, or resolve a colour.
 
 use crate::context::Painter;
-use crate::image::{base64_decode, cell_rectangles, natural_size_pt, PATTERN_CELL_BITS, PATTERN_CELL_PT};
+use crate::image::{cell_rectangles, natural_size_pt, PATTERN_CELL_BITS, PATTERN_CELL_PT};
 use crate::rules::{Dashes, Gradients, PatternPhase};
 use crate::units::{emu_to_px_at, px_per_pt};
 use ooxml_drawingml::drawable::{ArrowEnd, Colour, Fill, GradientFill, GradientStop, ImageTile, Outline};
 use ooxml_scene::markup::{Attr, Element, Op, Sep, Tag, Value};
+use std::sync::Arc;
 
 /// A rectangle, px: `x, y, width, height`.
 pub type Box4 = (f64, f64, f64, f64);
@@ -357,14 +358,17 @@ fn rectangular_gradient(g: &GradientFill, stops: &[(f64, Colour)], painter: &mut
 }
 
 fn image_fill(
-    data: &str,
+    data: &Arc<[u8]>,
     mime: &str,
     tile: Option<&ImageTile>,
     painter: &mut Painter<'_>,
     bounds: Option<Box4>,
 ) -> String {
     let id = painter.new_id("imgfill");
-    let href = format!("data:{mime};base64,{data}");
+    let href = Value::Data {
+        mime: mime.to_owned(),
+        bytes: Arc::clone(data),
+    };
     if let Some(tile) = tile {
         if let Some(def) = tile_pattern(&id, &href, data, tile, bounds, &[], painter.dpi) {
             painter.add_def(def);
@@ -378,7 +382,7 @@ fn image_fill(
             .word("width", "1")
             .word("height", "1")
             .holding(vec![Element::empty(Tag::Image)
-                .with("href", Value::Text(href))
+                .with("href", href)
                 .word("width", "1")
                 .word("height", "1")
                 .word("preserveAspectRatio", "none")]),
@@ -391,14 +395,14 @@ fn image_fill(
 /// is unknown.
 pub fn tile_pattern(
     id: &str,
-    href: &str,
-    data: &str,
+    href: &Value,
+    data: &[u8],
     tile: &ImageTile,
     bounds: Option<Box4>,
     image_attrs: &[Attr],
     dpi: f64,
 ) -> Option<Element> {
-    let natural = natural_size_pt(&base64_decode(data)?)?;
+    let natural = natural_size_pt(data)?;
     let width = natural.0 * px_per_pt(dpi) * tile.sx;
     let height = natural.1 * px_per_pt(dpi) * tile.sy;
     if width <= 0.0 || height <= 0.0 {
@@ -427,7 +431,7 @@ pub fn tile_pattern(
         .into_iter()
         .map(|(ox, oy, sx, sy)| {
             let mut image = Element::empty(Tag::Image)
-                .with("href", Value::Text(href.to_owned()))
+                .with("href", href.clone())
                 .num("width", width)
                 .num("height", height)
                 .word("preserveAspectRatio", "none");

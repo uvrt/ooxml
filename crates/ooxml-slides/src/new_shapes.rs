@@ -11,7 +11,7 @@
 //! paragraph a new shape has, or decide a fill or outline (the tool's, through
 //! `ooxml_drawingml::shape_props`).
 
-use crate::ids::{ShapeIndex, CREATION_ID_URI, STAMP_URI};
+use crate::ids::{ShapeIndex, STAMP_URI};
 use crate::new_parts::{a, p, A};
 use crate::reshape::{replaced, shape_at};
 use crate::stamp::{STAMP_NAMESPACE, STAMP_PREFIX};
@@ -380,32 +380,11 @@ fn appended(container: &Element, shape: Element) -> Element {
 
 /// `shape` (a `p:sp`) as a copy of it is, under the id `id` (0.1's `duplicate` of one shape):
 /// its `p:cNvPr@id` that, its identity -- the tools' stamp, PowerPoint's `a16:creationId` --
-/// left behind, everything else kept; `None` where it has no `p:cNvPr`.
+/// left behind, everything else kept ([`crate::copies::renumbered`]); `None` where it has no
+/// `p:cNvPr`.
 #[must_use]
 pub fn copy_as(shape: &Element, id: u64) -> Option<Element> {
-    let mut owned = Owned::open(shape);
-    let properties = owned.child("nvSpPr")?.child("cNvPr")?;
-    properties.set_attr("id", &id.to_string());
-    if let Some(list) = properties.child("extLst") {
-        let identity: Vec<usize> = list
-            .elements()
-            .into_iter()
-            .filter(|(at, _)| {
-                list.read(*at)
-                    .is_some_and(|e| matches!(ooxml_xml::view::attr(&e, "uri"), Some(STAMP_URI | CREATION_ID_URI)))
-            })
-            .map(|(at, _)| at)
-            .collect();
-        for at in identity.into_iter().rev() {
-            list.remove(at);
-        }
-        if list.elements().is_empty() {
-            if let Some(at) = properties.place("extLst") {
-                properties.remove(at);
-            }
-        }
-    }
-    Some(owned.close())
+    (crate::copies::shape_count(shape) > 0).then(|| crate::copies::renumbered(shape, &[id]))
 }
 
 /// `parent` with its child `old` replaced by `new`.

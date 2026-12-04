@@ -121,6 +121,28 @@ fn raw_id<'t>(shape: &Shape<'t>) -> Option<&'t str> {
     info(shape).and_then(|i| attr(i, "id"))
 }
 
+/// The drawn grid of the table at `path` on the sheet `part` (its columns' widths and its rows'
+/// heights, as [`entries`] gives a table's drawn box: what `Placement::drawn_bounds` takes);
+/// `None` for any other shape. An edit's drawn boxes (`ppt_arrange`) read it.
+///
+/// # Errors
+/// The package's error for a part it cannot read.
+pub(crate) fn table_grid(
+    deck: &Deck,
+    part: &str,
+    path: &[usize],
+    clock: Clock,
+) -> Result<Option<(f64, f64)>, SlidesError> {
+    let sheet = Sheet::of(deck, part)?;
+    let mut shapes = Vec::new();
+    walk(sheet.members(), None, &mut shapes);
+    shapes.retain(|(s, _, _)| s.path == path && table_of(s).is_some());
+    if shapes.is_empty() {
+        return Ok(None);
+    }
+    Ok(grids(deck, part, &shapes, clock)?.remove(path))
+}
+
 /// Each table's drawn grid on a sheet, by its path: its columns' widths and its rows'
 /// heights, each grown to fit its text on a slide (`fit_tables`), as stored elsewhere.
 fn grids(

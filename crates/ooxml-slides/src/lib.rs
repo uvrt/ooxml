@@ -22,7 +22,8 @@
 //! did to a deck in its own addresses ([`touched`]); and the parts a deck gains as PowerPoint
 //! (and pptx-agent 0.1) writes them ([`new_parts`]: a notes page, with the notes master and its
 //! theme where the deck has none), the one home for new deck parts; and the shapes a deck gains as 0.1 writes them
-//! ([`new_shapes`]: an autoshape, a text box); and the records it keeps of
+//! ([`new_shapes`]: an autoshape, a text box), and a shape copied within its deck ([`copies`]:
+//! fresh ids, the parts it uses carried); and the records it keeps of
 //! where its values came from, in its shapes' tags parts ([`provenance`]: text facts, a
 //! table's source record).
 //!
@@ -31,6 +32,7 @@
 #![forbid(unsafe_code)]
 
 pub mod app;
+pub mod copies;
 mod deck;
 mod design;
 pub mod ids;
