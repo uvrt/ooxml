@@ -523,6 +523,7 @@ version = "0.1.0"
 dependencies = [
  "flate2",
  "fontdb",
+ "ooxml-drawingml",
  "ooxml-fonts",
  "resvg",
  "thiserror",

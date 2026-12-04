@@ -272,28 +272,45 @@ impl Lowering<'_> {
         })))
     }
 
-    /// An object (`p:oleObj`) drawn as its preview picture, where it has one that draws.
+    /// An object (`p:oleObj`) drawn as its preview picture, else as an empty frame (0.3.10's
+    /// `_empty_graphic_frame`).
     fn object(&self, element: &Resolved) -> Option<Element> {
         let Some(Node::Frame(frame)) = self.node(element) else {
             return None;
         };
         let (_, part) = self.sheet(element.layer)?;
-        let media = self.pictures.media(part, frame.fallback.as_deref()?)?.drawable()?;
-        media::supported(&media.mime).then(|| {
-            Element::Image(Box::new(Image {
+        let preview = frame
+            .fallback
+            .as_deref()
+            .and_then(|rel| self.pictures.media(part, rel))
+            .and_then(media::Media::drawable)
+            .filter(|m| media::supported(&m.mime));
+        let Some(media) = preview else {
+            return Some(Element::Shape(Box::new(Shape {
                 transform: element.transform,
-                data: media.base64(),
-                mime: media.mime.clone(),
-                effects: None,
-                blip_effects: None,
-                src_rect: None,
-                stretch: None,
-                tile: None,
-                geometry: None,
+                geometry: drawable::Geometry::default(),
+                fill: None,
                 outline: None,
+                text: None,
+                text_transform: None,
+                text_rect: None,
+                effects: None,
                 meta: self.meta(element, None),
-            }))
-        })
+            })));
+        };
+        Some(Element::Image(Box::new(Image {
+            transform: element.transform,
+            data: media.base64(),
+            mime: media.mime,
+            effects: None,
+            blip_effects: None,
+            src_rect: None,
+            stretch: None,
+            tile: None,
+            geometry: None,
+            outline: None,
+            meta: self.meta(element, None),
+        })))
     }
 }
 

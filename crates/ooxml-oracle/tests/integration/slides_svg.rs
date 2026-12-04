@@ -165,3 +165,31 @@ fn every_slide_painted_alike_draws_alike() {
     assert!(alike > 0, "some slide paints byte for byte");
     assert!(differ.is_empty(), "drawn otherwise than 0.3.10 drew them: {differ:?}");
 }
+
+/// The `alternate-choice` eraser admits two pictures at one path that differ only in which
+/// `mc:AlternateContent` member is drawn -- label, id, payload -- and nothing else: not a
+/// different frame, size or geometry, and not a unit with text.
+#[test]
+fn the_alternate_choice_eraser_erases_only_which_member() {
+    use ooxml_oracle::slides_svg::erase;
+    let picture = |label: &str, id: &str, at: &str, width: &str, href: &str| {
+        format!(
+            "<g role=\"img\" aria-label=\"{label}\" data-pptx-id=\"258.{id}\" data-pptx-path=\"3\" \
+             transform=\"translate({at})\"><image href=\"data:fingerprint;{href}\" x=\"0\" y=\"0\" \
+             width=\"{width}\" height=\"80\" preserveAspectRatio=\"none\"></image></g>"
+        )
+    };
+    let same = |a: &str, b: &str| erase("alternate-choice", a) == erase("alternate-choice", b);
+    let choice = picture("Choice vector", "210", "48, 202.667", "320", "image/svg+xml,2daf");
+    let fallback = picture("Fallback raster", "211", "48, 202.667", "320", "image/png,1x1:8:6:ab");
+    assert!(same(&choice, &fallback));
+    let moved = picture("Fallback raster", "211", "50, 202.667", "320", "image/png,1x1:8:6:ab");
+    assert!(!same(&choice, &moved), "a different frame");
+    let wider = picture("Fallback raster", "211", "48, 202.667", "330", "image/png,1x1:8:6:ab");
+    assert!(!same(&choice, &wider), "a different size");
+    let shaped = fallback.replace("<image ", "<path d=\"M0 0L1 1\"></path><image ");
+    assert!(!same(&choice, &shaped), "a different geometry");
+    let text =
+        |label: &str| format!("<g role=\"img\" aria-label=\"{label}\"><image href=\"a\"></image><text>x</text></g>");
+    assert!(!same(&text("A"), &text("B")), "a unit with text is not a picture");
+}
