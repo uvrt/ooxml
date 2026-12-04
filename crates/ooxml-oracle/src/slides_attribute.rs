@@ -69,6 +69,13 @@ fn bodies(text: &J) -> BTreeMap<String, J> {
     out
 }
 
+/// Decisions by `"slide N key"`.
+type Attributed = BTreeMap<String, BTreeSet<String>>;
+
+fn note(out: &mut Attributed, at: &str, decision: &str) {
+    out.entry(element_at(at)).or_default().insert(decision.to_owned());
+}
+
 /// The decisions each difference of `deck` from the frozen `python_models` and `python_texts`
 /// follows, by `"slide N key"`; a key no decision explains is left out.
 #[must_use]
@@ -78,57 +85,66 @@ pub fn attribute_deck(
     python_texts: Option<&J>,
     models_known: &[Known],
     texts_known: &[Known],
-) -> BTreeMap<String, BTreeSet<String>> {
-    let mut out: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
-    let mut note = |at: &str, decision: &str| {
-        out.entry(element_at(at)).or_default().insert(decision.to_owned());
-    };
+) -> Attributed {
+    let mut out = Attributed::new();
+    let orphans = python_models.map_or_else(BTreeSet::new, |py| attribute_models(deck, py, models_known, &mut out));
+    if let Some(py) = python_texts {
+        attribute_texts(deck, py, texts_known, &orphans, &mut out);
+    }
+    out
+}
+
+/// The model's differences attributed into `out`; the placeholders no layout placeholder
+/// matches, by `"slide N key"`.
+fn attribute_models(deck: &Deck, py: &J, known: &[Known], out: &mut Attributed) -> BTreeSet<String> {
     let mut orphans = BTreeSet::new();
-    if let (Some(py), Ok(rs)) = (python_models, model_json(deck)) {
-        let c = compare_models(py, &rs, models_known);
-        for (at, decision) in &c.known_at {
-            note(at, decision);
-        }
-        let mut fields: BTreeMap<String, Vec<String>> = BTreeMap::new();
-        for (field, at, ..) in &c.differences {
-            fields.entry(element_at(at)).or_default().push(field.clone());
-        }
-        let elements = rust_elements(&rs);
-        for (at, fields) in fields {
-            let faces = fields
-                .iter()
-                .all(|f| f.ends_with("font_family_ea") || f.ends_with("font_family_cs"));
-            let orphan = elements.get(&at).is_some_and(|e| {
-                e["placeholder"]
-                    .as_array()
-                    .is_some_and(|p| p.iter().any(|v| !v.is_null()))
-                    && e["chain"].get(0).is_none_or(J::is_null)
-            });
-            if faces {
-                note(&at, "R2b glyph-fallback");
-            } else if orphan {
-                note(&at, "orphan-placeholder-text-2026-12-02");
-                orphans.insert(at);
-            }
+    let Ok(rs) = model_json(deck) else {
+        return orphans;
+    };
+    let c = compare_models(py, &rs, known);
+    for (at, decision) in &c.known_at {
+        note(out, at, decision);
+    }
+    let mut fields: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    for (field, at, ..) in &c.differences {
+        fields.entry(element_at(at)).or_default().push(field.clone());
+    }
+    let elements = rust_elements(&rs);
+    for (at, fields) in fields {
+        let faces = fields
+            .iter()
+            .all(|f| f.ends_with("font_family_ea") || f.ends_with("font_family_cs"));
+        let orphan = elements.get(&at).is_some_and(|e| {
+            e.get("placeholder")
+                .and_then(J::as_array)
+                .is_some_and(|p| p.iter().any(|v| !v.is_null()))
+                && e.get("chain").and_then(|c| c.get(0)).is_none_or(J::is_null)
+        });
+        if faces {
+            note(out, &at, "R2b glyph-fallback");
+        } else if orphan {
+            note(out, &at, "orphan-placeholder-text-2026-12-02");
+            orphans.insert(at);
         }
     }
-    let Some(py) = python_texts else {
-        return out;
-    };
+    orphans
+}
+
+/// The text layout's differences attributed into `out`: an orphan placeholder's body to its
+/// decision, the rest by the smallest set of measuring rules whose undoing makes it equal.
+fn attribute_texts(deck: &Deck, py: &J, known: &[Known], orphans: &BTreeSet<String>, out: &mut Attributed) {
     let base = deck_measure(deck);
     let Ok(rs) = deck_json_with(deck, &base) else {
-        return out;
+        return;
     };
-    let c = compare_texts(py, &rs, texts_known);
+    let c = compare_texts(py, &rs, known);
     for (at, decision) in &c.known_at {
-        note(at, decision);
+        note(out, at, decision);
     }
     let python = bodies(py);
     let mut open: BTreeSet<String> = c.differences.iter().map(|(_, at, ..)| element_at(at)).collect();
-    for at in &open {
-        if orphans.contains(at) {
-            note(at, "orphan-placeholder-text-2026-12-02");
-        }
+    for at in open.intersection(orphans) {
+        note(out, at, "orphan-placeholder-text-2026-12-02");
     }
     open.retain(|at| !orphans.contains(at));
     // the smallest sets of rules undone first
@@ -139,21 +155,17 @@ pub fn attribute_deck(
             break;
         }
         let mut measure = base.clone();
+        let mut names = Vec::new();
         for (i, rule) in RULES.iter().enumerate() {
             if set & (1 << i) != 0 {
                 (rule.undo)(&mut measure);
+                names.push(rule.decision);
             }
         }
         let Ok(undone) = deck_json_with(deck, &measure) else {
             continue;
         };
         let undone = bodies(&undone);
-        let names: Vec<&str> = RULES
-            .iter()
-            .enumerate()
-            .filter(|(i, _)| set & (1 << i) != 0)
-            .map(|(_, r)| r.decision)
-            .collect();
         let equal: Vec<String> = open
             .iter()
             .filter(|at| {
@@ -165,12 +177,11 @@ pub fn attribute_deck(
             .collect();
         for at in equal {
             for name in &names {
-                note(&at, name);
+                note(out, &at, name);
             }
             open.remove(&at);
         }
     }
-    out
 }
 
 /// Two bodies compared as the text differential compares them.
@@ -208,7 +219,12 @@ impl LocalKnown {
         let entries: Vec<J> = serde_json::from_str(&text).map_err(|e| e.to_string())?;
         let mut out = LocalKnown::default();
         for e in entries {
-            let field = |k: &str| e[k].as_str().map(str::to_owned).ok_or(format!("{k} missing in {e}"));
+            let field = |k: &str| {
+                e.get(k)
+                    .and_then(J::as_str)
+                    .map(str::to_owned)
+                    .ok_or(format!("{k} missing in {e}"))
+            };
             out.decks
                 .entry(field("deck")?)
                 .or_default()
