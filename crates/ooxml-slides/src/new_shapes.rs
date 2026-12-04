@@ -2,15 +2,17 @@
 //! 0.1 writes them (its `authoring` module, measured in PowerPoint there): an autoshape styled
 //! by the theme as PowerPoint styles a new one ([`autoshape`]), a text box ([`text_box`]), each
 //! with its durable id stamped from the start; the name PowerPoint gives each
-//! ([`default_name`], [`shape_name`]); and a part's tree with a new shape last in its shape
-//! tree ([`with_shape_added`]).
+//! ([`default_name`], [`shape_name`]); a part's tree with a new shape last in its shape
+//! tree ([`with_shape_added`]), or beside one of its shapes ([`with_shape_beside`]); and a
+//! shape's copy under an id of its own ([`copy_as`]).
 //!
 //! Must not: draw an id (the edit hands one in, from the ledger), write text but the empty
 //! paragraph a new shape has, or decide a fill or outline (the tool's, through
 //! `ooxml_drawingml::shape_props`).
 
-use crate::ids::STAMP_URI;
+use crate::ids::{ShapeIndex, CREATION_ID_URI, STAMP_URI};
 use crate::new_parts::{a, p, A};
+use crate::reshape::{replaced, shape_at};
 use crate::stamp::STAMP_NAMESPACE;
 use ooxml_drawingml::shape_props::{preset_geometry, xfrm, Transform};
 use ooxml_xml::owned::Owned;
@@ -297,15 +299,64 @@ pub fn text_box(shape: &NewShape<'_>, autofit: Autofit) -> Element {
 pub fn with_shape_added(root: &Element, shape: Element) -> Option<Element> {
     let common = child(root, "cSld")?;
     let tree = child(common, "spTree")?;
-    let mut nodes = tree.children().to_vec();
+    let common_now = swapped(common, tree, appended(tree, shape));
+    Some(swapped(root, common, common_now))
+}
+
+/// `root` with `shape` last in the container (the shape tree, or a group) holding its shape
+/// `local`, before the container's `p:extLst` (0.1's `duplicate`: `append_in_order` into
+/// the original's parent); `None` where the part has no such shape.
+#[must_use]
+pub fn with_shape_beside(root: &Element, local: &str, shape: Element) -> Option<Element> {
+    let index = ShapeIndex::of_part(root);
+    let path = &index.find(local)?.path;
+    let (_, parent) = path.split_last()?;
+    if parent.is_empty() {
+        return with_shape_added(root, shape);
+    }
+    let group = shape_at(root, parent)?;
+    replaced(root, group, &appended(group, shape))
+}
+
+/// `container` with `shape` last among its children, before its `p:extLst`.
+fn appended(container: &Element, shape: Element) -> Element {
+    let mut nodes = container.children().to_vec();
     let at = nodes
         .iter()
         .position(|n| n.as_element().is_some_and(|e| local(e) == "extLst"))
         .unwrap_or(nodes.len());
     nodes.insert(at, Node::Element(Arc::new(shape)));
-    let tree_now = tree.with_children(Children::from_vec(nodes));
-    let common_now = swapped(common, tree, tree_now);
-    Some(swapped(root, common, common_now))
+    container.with_children(Children::from_vec(nodes))
+}
+
+/// `shape` (a `p:sp`) as a copy of it is, under the id `id` (0.1's `duplicate` of one shape):
+/// its `p:cNvPr@id` that, its identity -- the tools' stamp, PowerPoint's `a16:creationId` --
+/// left behind, everything else kept; `None` where it has no `p:cNvPr`.
+#[must_use]
+pub fn copy_as(shape: &Element, id: u64) -> Option<Element> {
+    let mut owned = Owned::open(shape);
+    let properties = owned.child("nvSpPr")?.child("cNvPr")?;
+    properties.set_attr("id", &id.to_string());
+    if let Some(list) = properties.child("extLst") {
+        let identity: Vec<usize> = list
+            .elements()
+            .into_iter()
+            .filter(|(at, _)| {
+                list.read(*at)
+                    .is_some_and(|e| matches!(ooxml_xml::view::attr(&e, "uri"), Some(STAMP_URI | CREATION_ID_URI)))
+            })
+            .map(|(at, _)| at)
+            .collect();
+        for at in identity.into_iter().rev() {
+            list.remove(at);
+        }
+        if list.elements().is_empty() {
+            if let Some(at) = properties.place("extLst") {
+                properties.remove(at);
+            }
+        }
+    }
+    Some(owned.close())
 }
 
 /// `parent` with its child `old` replaced by `new`.

@@ -127,3 +127,28 @@ fn fill_and_outline_go_where_the_schema_wants_them() {
     set_fill(&mut inherited, &a(), &Fill::Inherit);
     assert!(written(inherited).ends_with("</a:prstGeom></p:spPr>"));
 }
+
+#[test]
+fn an_extent_changes_what_is_given_and_makes_what_is_inherited() {
+    let inherited = Transform {
+        x: 10,
+        y: 20,
+        cx: 30,
+        cy: 40,
+        ..Transform::default()
+    };
+    let mut own = properties();
+    set_extent(&mut own, &a(), None, Some(99), &inherited);
+    let own = written(own);
+    assert!(
+        own.contains(r#"<a:xfrm><a:off x="1" y="2"/><a:ext cx="3" cy="99"/></a:xfrm>"#),
+        "{own}"
+    );
+    let mut bare = Owned::named(Some("p"), "spPr", Some(P)).with(preset_geometry(&a(), "rect", &[]));
+    set_extent(&mut bare, &a(), Some(77), None, &inherited);
+    let bare = written(bare);
+    assert!(
+        bare.contains(r#"<p:spPr><a:xfrm><a:off x="10" y="20"/><a:ext cx="77" cy="40"/></a:xfrm><a:prstGeom"#),
+        "{bare}"
+    );
+}

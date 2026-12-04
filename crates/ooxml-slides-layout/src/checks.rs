@@ -507,6 +507,7 @@ fn walk_empty(nodes: &[Node], at: &mut Vec<usize>, out: &mut Vec<EmptyPlaceholde
     }
 }
 
+pub mod lines;
 pub mod row_slack;
 
 #[cfg(test)]
