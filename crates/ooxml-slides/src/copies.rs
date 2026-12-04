@@ -1,0 +1,295 @@
+//! Owns: a shape copied within its deck as pptx-agent 0.1 duplicates one (`Shape.duplicate`):
+//! its subtree without the original's identity (`_strip_identity`: the tools' stamp and
+//! PowerPoint's `a16:creationId` of every shape in it), each of its shapes under a fresh id
+//! and each connector in it glued to a shape in it glued to that shape's copy
+//! (`renumber_copy`) -- [`renumbered`], for as many ids as [`shape_count`] says; and the
+//! relationships the copy uses carried to its part ([`with_relationships_carried`], 0.1's
+//! `_carry_relationships` within one package): a picture, media, a hyperlink or a slide link
+//! shared, a chart, a diagram or a tags part copied for the copy (with what it relates to,
+//! the shared kinds shared), through `ooxml_opc::write`'s one part copier.
+//!
+//! Must not: place the copy, draw its ids (the ledger's) or decide that a shape is copied.
+
+use crate::ids::{CREATION_ID_URI, STAMP_URI};
+use crate::new_parts::{R, REL};
+use crate::SlidesError;
+use ooxml_opc::write::{with_copy_sharing, with_external_relationship, with_relationship};
+use ooxml_opc::{Package, Relationship};
+use ooxml_xml::view::{attr, local};
+use ooxml_xml::{Attribute, Children, Element, Node};
+use std::collections::HashMap;
+use std::sync::Arc;
+
+/// The elements that are shapes (0.1's `_SHAPE_TAGS`).
+const SHAPE_TAGS: [&str; 6] = ["sp", "pic", "cxnSp", "grpSp", "graphicFrame", "contentPart"];
+
+/// What a copy relates to the same part as its original does (0.1's `SHARED_ON_DUPLICATE`).
+const SHARED: [&str; 13] = [
+    "slideLayout",
+    "slideMaster",
+    "notesMaster",
+    "slide",
+    "hyperlink",
+    "image",
+    "theme",
+    "font",
+    "audio",
+    "video",
+    "http://schemas.microsoft.com/office/2007/relationships/media",
+    "http://schemas.microsoft.com/office/2007/relationships/hdphoto",
+    "http://schemas.microsoft.com/office/2017/06/relationships/svgImage",
+];
+
+/// What a shape cannot carry (0.1's `_STRUCTURAL`).
+const STRUCTURAL: [&str; 5] = ["slideLayout", "slideMaster", "notesSlide", "notesMaster", "theme"];
+
+/// Whether `rel_type` is one of `kinds` (a short name of the Office relationships' namespace,
+/// or a whole type).
+fn is_one_of(rel_type: &str, kinds: &[&str]) -> bool {
+    kinds
+        .iter()
+        .any(|k| rel_type == *k || rel_type.strip_prefix(REL) == Some(*k))
+}
+
+/// Whether a copy shares the part `relationship` leads to.
+fn shared(relationship: &Relationship) -> bool {
+    is_one_of(&relationship.rel_type, &SHARED)
+}
+
+/// How many shapes `shape` holds, itself included: the ids [`renumbered`] takes.
+#[must_use]
+pub fn shape_count(shape: &Element) -> usize {
+    fn count(element: &Element, grandparent: Option<&str>, parent: Option<&str>) -> usize {
+        let own = usize::from(local(element) == "cNvPr" && grandparent.is_some_and(|g| SHAPE_TAGS.contains(&g)));
+        own + element
+            .child_elements()
+            .map(|c| count(c, parent, Some(local(element))))
+            .sum::<usize>()
+    }
+    count(shape, None, None)
+}
+
+/// `shape` as its copy is: every `p:cNvPr` in it without the original's identity, each shape's
+/// id the next of `ids` in document order, and each connector glue (`a:stCxn`, `a:endCxn`)
+/// naming a shape in it naming that shape's copy (0.1's `_strip_identity`, `renumber_copy`).
+#[must_use]
+pub fn renumbered(shape: &Element, ids: &[u64]) -> Element {
+    let mut fresh = ids.iter();
+    let mut mapping: HashMap<String, String> = HashMap::new();
+    let mut ancestors: Vec<String> = Vec::new();
+    let copy = rebuilt(shape, &mut ancestors, &mut |element, ancestors| {
+        if local(element) != "cNvPr" {
+            return None;
+        }
+        let mut new = without_identity(element);
+        let is_shape = ancestors
+            .len()
+            .checked_sub(2)
+            .and_then(|at| ancestors.get(at))
+            .is_some_and(|g| SHAPE_TAGS.contains(&g.as_str()));
+        if is_shape {
+            if let Some(number) = fresh.next() {
+                let number = number.to_string();
+                if let Some(old) = attr(&new, "id") {
+                    mapping.entry(old.to_owned()).or_insert_with(|| number.clone());
+                }
+                new = with_attribute(&new, "id", &number);
+            }
+        }
+        Some(new)
+    });
+    let mut ancestors = Vec::new();
+    rebuilt(&copy, &mut ancestors, &mut |element, _| {
+        if !matches!(local(element), "stCxn" | "endCxn") {
+            return None;
+        }
+        let new = mapping.get(attr(element, "id")?)?;
+        Some(with_attribute(element, "id", new))
+    })
+}
+
+/// `properties` (a `p:cNvPr`) without the tools' stamp and PowerPoint's creation id, and
+/// without its `a:extLst` where nothing else is left in it.
+fn without_identity(properties: &Element) -> Element {
+    let nodes: Vec<Node> = properties
+        .children()
+        .iter()
+        .filter_map(|node| {
+            let Some(list) = node.as_element().filter(|e| local(e) == "extLst") else {
+                return Some(node.clone());
+            };
+            let kept: Vec<Node> = list
+                .children()
+                .iter()
+                .filter(|n| {
+                    !n.as_element().is_some_and(|e| {
+                        local(e) == "ext" && matches!(attr(e, "uri"), Some(STAMP_URI | CREATION_ID_URI))
+                    })
+                })
+                .cloned()
+                .collect();
+            if kept.len() == list.children().len() {
+                return Some(node.clone());
+            }
+            kept.iter()
+                .any(|n| n.as_element().is_some())
+                .then(|| Node::Element(Arc::new(list.with_children(Children::from_vec(kept)))))
+        })
+        .collect();
+    properties.with_children(Children::from_vec(nodes))
+}
+
+/// `element` with its attribute `name` (no namespace) set to `value`.
+fn with_attribute(element: &Element, name: &str, value: &str) -> Element {
+    let mut attributes = element.attributes().to_vec();
+    match attributes
+        .iter_mut()
+        .find(|a| a.name.namespace().is_none() && a.name.local() == name)
+    {
+        Some(held) => held.value = value.into(),
+        None => attributes.push(Attribute {
+            name: Arc::new(ooxml_xml::QName::new(None, name, None)),
+            value: value.into(),
+        }),
+    }
+    Element::new(
+        Arc::clone(element.name()),
+        element.namespaces().to_vec(),
+        attributes,
+        element.children().to_vec(),
+    )
+}
+
+/// `element` with each element in it, itself first and then its children (document order),
+/// replaced by what `change` makes of it (handed the locals of its ancestors), kept where
+/// `change` makes nothing.
+fn rebuilt(
+    element: &Element,
+    ancestors: &mut Vec<String>,
+    change: &mut dyn FnMut(&Element, &[String]) -> Option<Element>,
+) -> Element {
+    let own = change(element, ancestors).unwrap_or_else(|| element.clone());
+    ancestors.push(local(&own).to_owned());
+    let nodes: Vec<Node> = own
+        .children()
+        .iter()
+        .map(|node| match node.as_element() {
+            Some(child) => Node::Element(Arc::new(rebuilt(child, ancestors, change))),
+            None => node.clone(),
+        })
+        .collect();
+    ancestors.pop();
+    own.with_children(Children::from_vec(nodes))
+}
+
+/// `package` with the relationships `shape` (a copy for the part `part`) uses carried to
+/// `part`, and the copy re-pointed at them (0.1's `_carry_relationships` within one deck):
+/// each relationship id named by an `r:` attribute or a diagram's `dsp:dataModelExt@relId`,
+/// once, made again -- an external one as one to the same address (one reused), a shared
+/// kind as one to the same part (one reused: the same id), any other as one to a copy of its
+/// part ([`with_copy_sharing`], the shared kinds shared).
+///
+/// # Errors
+/// [`SlidesError::Unwritable`] for a relationship `part` does not define or a shape cannot
+/// carry (a layout's, a master's, a notes page's or a theme's); the package's.
+pub fn with_relationships_carried(
+    package: &Package,
+    part: &str,
+    shape: &Element,
+) -> Result<(Package, Element), SlidesError> {
+    let held = package.relationships(part)?;
+    let mut out = package.clone();
+    let mut carried: HashMap<String, String> = HashMap::new();
+    let mut failed: Option<SlidesError> = None;
+    let mut ancestors = Vec::new();
+    let copy = rebuilt(shape, &mut ancestors, &mut |element, _| {
+        let names: Vec<(Option<&str>, String, String)> = element
+            .attributes()
+            .iter()
+            .filter(|a| {
+                (a.name.namespace() == Some(R) && !a.value.is_empty())
+                    || (local(element) == "dataModelExt" && a.name.namespace().is_none() && a.name.local() == "relId")
+            })
+            .map(|a| (a.name.namespace(), a.name.local().to_owned(), a.value.to_string()))
+            .collect();
+        if names.is_empty() || failed.is_some() {
+            return None;
+        }
+        let mut attributes = element.attributes().to_vec();
+        for (namespace, name, id) in names {
+            let new = match carried.get(&id) {
+                Some(new) => new.clone(),
+                None => match carry(&out, part, &held, &id) {
+                    Ok((with, new)) => {
+                        out = with;
+                        carried.insert(id.clone(), new.clone());
+                        new
+                    }
+                    Err(error) => {
+                        failed = Some(error);
+                        return None;
+                    }
+                },
+            };
+            if let Some(held) = attributes
+                .iter_mut()
+                .find(|a| a.name.namespace() == namespace && a.name.local() == name)
+            {
+                held.value = new.as_str().into();
+            }
+        }
+        Some(Element::new(
+            Arc::clone(element.name()),
+            element.namespaces().to_vec(),
+            attributes,
+            element.children().to_vec(),
+        ))
+    });
+    match failed {
+        Some(error) => Err(error),
+        None => Ok((out, copy)),
+    }
+}
+
+/// The relationship `id` of `part` (as it was: `held`) made again from `part` for a copy
+/// (0.1's `_carry` within one package), and the new id.
+fn carry(
+    package: &Package,
+    part: &str,
+    held: &ooxml_opc::Relationships,
+    id: &str,
+) -> Result<(Package, String), SlidesError> {
+    let Some(relationship) = held.iter().find(|r| r.id == id) else {
+        return Err(SlidesError::Unwritable(format!(
+            "the shapes use {id}, which {part} does not define"
+        )));
+    };
+    if relationship.external {
+        return Ok(with_external_relationship(
+            package,
+            part,
+            &relationship.rel_type,
+            &relationship.target,
+        )?);
+    }
+    if is_one_of(&relationship.rel_type, &STRUCTURAL) {
+        let kind = relationship.rel_type.rsplit('/').next().unwrap_or_default();
+        return Err(SlidesError::Unwritable(format!(
+            "a shape cannot carry a {kind} relationship"
+        )));
+    }
+    let Some(target) = relationship.target_part.as_deref() else {
+        return Err(SlidesError::Unwritable(format!(
+            "the shapes use {id}, which leads to no part"
+        )));
+    };
+    let (package, target) = if shared(relationship) {
+        (package.clone(), target.to_owned())
+    } else {
+        with_copy_sharing(package, target, &shared)?
+    };
+    Ok(with_relationship(&package, part, &relationship.rel_type, &target)?)
+}
+
+#[cfg(test)]
+mod tests;

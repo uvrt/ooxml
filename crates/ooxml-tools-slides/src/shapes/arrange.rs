@@ -1,23 +1,29 @@
 //! Owns: `ppt_arrange` (pptx-agent 0.1's): its targets resolved and its options checked
 //! against the action they are for, then the action -- the z-order ([`order`]: front, back,
-//! forward, backward), grouping ([`grouping`]: group, ungroup) and deleting ([`delete`]) --
-//! and its reply: the shapes it created, removed and changed, and a new group's ref.
-//!
-//! Duplicating, aligning, distributing and laying out in a grid or a flow wait for their
-//! port (T3c-2): refused as not supported.
+//! forward, backward), grouping ([`grouping`]: group, ungroup), duplicating ([`duplicate`]),
+//! deleting ([`delete`]), aligning and distributing ([`line_up`]), laying out in a grid or a
+//! flow ([`layout`]), on what the shapes draw ([`boxes`]) -- and its reply: the shapes it
+//! created, removed and changed, a new group's or copy's ref, and what lining up or laying
+//! out did.
 //!
 //! Must not: check the deck after the edit (the format's checks) or commit (its editor does).
 
+mod boxes;
 mod delete;
+mod duplicate;
 mod grouping;
+mod layout;
+mod line_up;
 mod order;
 
 use super::shape_at;
 use crate::args::{Arrange, ArrangeAction};
 use crate::call::DeckCall;
 use crate::edit::{DeckEdit, Working};
-use crate::text::{waiting_form, Found};
+use crate::shapes::emu;
+use crate::text::Found;
 use ooxml_slides::{LedgerKey, Sheet};
+use ooxml_slides_layout::fields::Clock;
 use ooxml_tools::{Done, Refusal, ToolError, ToolResult, WayOut};
 use serde_json::{json, Value};
 
@@ -27,7 +33,10 @@ pub fn arrange(args: &Arrange, call: &DeckCall<'_>) -> ToolResult<Value> {
         Ok(editor) => editor,
         Err(error) => return ToolResult::failed(error),
     };
-    let edited = match editor.run(&ArrangeEdit { args }) {
+    let edited = match editor.run(&ArrangeEdit {
+        args,
+        clock: call.clock(),
+    }) {
         Ok(edited) => edited,
         Err(error) => return ToolResult::failed(error),
     };
@@ -39,10 +48,15 @@ pub fn arrange(args: &Arrange, call: &DeckCall<'_>) -> ToolResult<Value> {
             .map(|a| a.iter().filter_map(Value::as_str).map(str::to_owned).collect())
             .unwrap_or_default()
     };
-    let mut done = Done::new(format!("{}: {} shape(s)", name(args.action), args.targets.len()));
+    let summary = edited.out.get("summary").and_then(Value::as_str).map_or_else(
+        || format!("{}: {} shape(s)", name(args.action), args.targets.len()),
+        str::to_owned,
+    );
+    let mut done = Done::new(summary);
     done.created = strings("created");
     done.removed = strings("removed");
     done.changed = strings("changed");
+    done.data = edited.out.get("data").filter(|d| !d.is_null()).cloned();
     if let (Some(name), Some(group)) = (args.ref_.as_ref().filter(|r| !r.is_empty()), done.created.first()) {
         done.refs = vec![(name.clone(), group.clone())];
     }
@@ -52,6 +66,8 @@ pub fn arrange(args: &Arrange, call: &DeckCall<'_>) -> ToolResult<Value> {
 /// The edit: the targets found, the options checked, the action taken.
 struct ArrangeEdit<'a> {
     args: &'a Arrange,
+    /// The call's clock (a table's rows drawn with their text).
+    clock: Clock,
 }
 
 impl DeckEdit for ArrangeEdit<'_> {
@@ -64,33 +80,78 @@ impl DeckEdit for ArrangeEdit<'_> {
             .map(|(i, target)| shape_at(working.deck(), target, &format!("targets[{i}]")))
             .collect::<Result<Vec<Found>, ToolError>>()?;
         owners_check(args)?;
-        let (mut created, mut removed, mut changed) = (Vec::new(), Vec::new(), Vec::new());
-        match args.action {
+        let mover = boxes::Mover { clock: self.clock };
+        let answer = match args.action {
             ArrangeAction::Front | ArrangeAction::Back | ArrangeAction::Forward | ArrangeAction::Backward => {
                 order::reorder(working, &shapes, args.action)?;
-                changed = shapes.iter().map(address).collect();
+                Answer {
+                    changed: shapes.iter().map(address).collect(),
+                    ..Answer::default()
+                }
             }
-            ArrangeAction::Group => created.push(grouping::group(working, &shapes)?),
+            ArrangeAction::Group => Answer {
+                created: vec![grouping::group(working, &shapes)?],
+                ..Answer::default()
+            },
             ArrangeAction::Ungroup => {
+                let mut answer = Answer::default();
                 for shape in &shapes {
-                    removed.push(address(shape));
-                    changed.extend(grouping::ungroup(working, shape)?);
+                    answer.removed.push(address(shape));
+                    answer.changed.extend(grouping::ungroup(working, shape)?);
+                }
+                answer
+            }
+            ArrangeAction::Duplicate => {
+                let offset = (emu(args.dx.unwrap_or(0.0)), emu(args.dy.unwrap_or(0.0)));
+                let mut created = Vec::new();
+                for shape in &shapes {
+                    created.push(address(&duplicate::duplicate(working, shape, offset)?));
+                }
+                if args.ref_.as_ref().is_some_and(|r| !r.is_empty()) && created.len() != 1 {
+                    return Err(ToolError::refusal(
+                        Refusal::InvalidArguments,
+                        "a ref names one new shape; duplicate one target to name its copy",
+                        WayOut::names(args.targets.iter().map(|t| format!("targets [{t}]")))
+                            .unwrap_or_else(|| WayOut::one(Value::from("targets"))),
+                    )
+                    .at("ref"));
+                }
+                Answer {
+                    created,
+                    ..Answer::default()
                 }
             }
             ArrangeAction::Delete => {
+                let mut answer = Answer::default();
                 for (i, shape) in shapes.iter().enumerate() {
                     delete::delete(working, shape, i)?;
-                    removed.push(address(shape));
+                    answer.removed.push(address(shape));
                 }
+                answer
             }
-            action @ (ArrangeAction::Duplicate
-            | ArrangeAction::Align
-            | ArrangeAction::Distribute
-            | ArrangeAction::Grid
-            | ArrangeAction::Flow) => return Err(waiting_form("ppt_arrange", name(action))),
-        }
-        Ok(json!({ "created": created, "removed": removed, "changed": changed }))
+            ArrangeAction::Align => line_up::align(working, &mover, args, &shapes)?,
+            ArrangeAction::Distribute => line_up::distribute(working, &mover, args, &shapes)?,
+            ArrangeAction::Grid | ArrangeAction::Flow => layout::lay_out(working, &mover, args, &shapes)?,
+        };
+        Ok(json!({
+            "created": answer.created,
+            "removed": answer.removed,
+            "changed": answer.changed,
+            "summary": answer.summary,
+            "data": answer.data,
+        }))
     }
+}
+
+/// What an action did: the shapes it created, removed and changed, and, where it words its
+/// own, its summary and data.
+#[derive(Default)]
+struct Answer {
+    created: Vec<String>,
+    removed: Vec<String>,
+    changed: Vec<String>,
+    summary: Option<String>,
+    data: Option<Value>,
 }
 
 /// An option given for another action refused, as 0.1 checks them in turn: `edge is for

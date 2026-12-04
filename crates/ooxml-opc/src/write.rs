@@ -3,15 +3,18 @@
 //! ([`with_override`], `add_part(override=True)`) and a relationship to a part
 //! ([`with_relationship`], `add_relationship`: one of that type to that part reused, else the
 //! next free `rIdN`), each new element indented like its siblings (`_match_tail`); a part
-//! copied beside itself ([`with_copy`], `copy_part` with every target shared).
+//! copied beside itself, the parts it relates to shared or copied in turn
+//! ([`with_copy_sharing`], `copy_part`; [`with_copy`] shares every one).
 //!
 //! Must not: know a format's parts or decide which part a document needs.
 
 use crate::content_types::{CONTENT_TYPES_NS, CONTENT_TYPES_PART};
 use crate::name::{directory, normalize, rels_for};
 use crate::rels::RELS_NS;
-use crate::{OpcError, Package};
+use crate::{OpcError, Package, PartVersion, Relationship};
+use ooxml_xml::owned::Owned;
 use ooxml_xml::{Atom, Attribute, Element, NamespaceDecl, Node, QName, Tree};
+use std::collections::HashMap;
 use std::sync::Arc;
 
 /// `template` with `{n}` the lowest number from 1 that names no part of `package`.
@@ -46,28 +49,93 @@ pub fn numbered_template(path: &str) -> String {
 }
 
 /// `package` with a copy of the part `source` beside it, named by [`numbered_template`] with
-/// the lowest free number, and the copy's name: its content (an XML part as its tree, to be
-/// changed), its `Override` where the source has one, and its relationships part as it is
+/// the lowest free number, and the copy's name: its content (a part written as a tree as
+/// that tree, any other as its bytes), its `Override` where the source has one, and its relationships part as it is
 /// (ooxml-edit's `copy_part` with every target shared: the copy is in the source's
 /// directory, so each relative target still reaches the same part).
 ///
 /// # Errors
 /// [`OpcError::NoPart`] when the package has no part `source`; when a part is not XML.
 pub fn with_copy(package: &Package, source: &str) -> Result<(Package, String), OpcError> {
-    let source = normalize(source);
-    let new = unused_name(package, &numbered_template(&source));
-    let mut out = match (package.tree(&source)?, package.read(&source)?) {
-        (Some(tree), _) => package.with_new_tree(&new, tree),
-        (None, Some(bytes)) => package.with_bytes(&new, bytes),
-        (None, None) => return Err(OpcError::NoPart(source)),
+    with_copy_sharing(package, source, &|_| true)
+}
+
+/// `package` with a copy of the part `source` beside it, as [`with_copy`] makes one, and the
+/// copy's name; each part it relates to that `share` does not let the copy share (and the
+/// package has) copied in turn, the same way, once (ooxml-edit's `copy_part`): the copy's
+/// relationship to it re-pointed at that copy, its id kept, so the copied XML needs no
+/// rewriting. An external relationship is kept as it is.
+///
+/// # Errors
+/// [`OpcError::NoPart`] when the package has no part `source`; when a part is not XML.
+pub fn with_copy_sharing(
+    package: &Package,
+    source: &str,
+    share: &dyn Fn(&Relationship) -> bool,
+) -> Result<(Package, String), OpcError> {
+    copied(package, &normalize(source), share, &mut HashMap::new())
+}
+
+/// [`with_copy_sharing`] of `source`, `mapping` the parts copied so far (source -> copy).
+fn copied(
+    package: &Package,
+    source: &str,
+    share: &dyn Fn(&Relationship) -> bool,
+    mapping: &mut HashMap<String, String>,
+) -> Result<(Package, String), OpcError> {
+    let new = unused_name(package, &numbered_template(source));
+    mapping.insert(source.to_owned(), new.clone());
+    let mut out = match package.part(source) {
+        Some(PartVersion::Tree(_) | PartVersion::Unwritten(_)) => match package.tree(source)? {
+            Some(tree) => package.with_new_tree(&new, tree),
+            None => return Err(OpcError::NoPart(source.to_owned())),
+        },
+        Some(_) => match package.read(source)? {
+            Some(bytes) => package.with_bytes(&new, bytes),
+            None => return Err(OpcError::NoPart(source.to_owned())),
+        },
+        None => return Err(OpcError::NoPart(source.to_owned())),
     };
-    if let Some(content_type) = overridden(package, &source)? {
+    if let Some(content_type) = overridden(package, source)? {
         out = with_override(&out, &new, &content_type)?;
     }
-    if let Some(rels) = package.read(&rels_for(&source))? {
-        out = out.with_bytes(&rels_for(&new), rels);
+    let rels = rels_for(source);
+    let Some(bytes) = package.read(&rels)? else {
+        return Ok((out, new));
+    };
+    let mut targets: Vec<(String, String)> = Vec::new();
+    for relationship in package.relationships(source)?.iter() {
+        let Some(target) = relationship.target_part.as_ref().filter(|_| !relationship.external) else {
+            continue;
+        };
+        let target = match mapping.get(target) {
+            Some(copy) => copy.clone(),
+            None if share(relationship) || !out.has_part(target) => continue,
+            None => {
+                let (with_target, copy) = copied(&out, target, share, mapping)?;
+                out = with_target;
+                copy
+            }
+        };
+        targets.push((relationship.id.clone(), relative_to(&target, directory(&new))));
     }
-    Ok((out, new))
+    let copy_rels = rels_for(&new);
+    if targets.is_empty() {
+        return Ok((out.with_bytes(&copy_rels, bytes), new));
+    }
+    let Some(tree) = package.tree(&rels)? else {
+        return Err(OpcError::NoPart(rels));
+    };
+    let mut root = Owned::open(tree.root());
+    for (at, _) in root.elements() {
+        let Some(node) = root.at(at) else { continue };
+        let id = node.attr("Id").map(str::to_owned);
+        if let Some((_, target)) = targets.iter().find(|(held, _)| Some(held) == id.as_ref()) {
+            node.set_attr("Target", target);
+        }
+    }
+    let tree = tree.with_root(Arc::new(root.close()));
+    Ok((out.with_new_tree(&copy_rels, tree), new))
 }
 
 /// The content type an `Override` gives `part`, where one does.
