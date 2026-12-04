@@ -1,24 +1,41 @@
 //! Drawing every slide of a deck (`ooxml-slides-render`), timed: for each deck given, cold --
 //! the package opened, read as a deck, its faces read and every slide drawn, from nothing --
 //! then warm -- every slide drawn again over the same deck and faces -- `--repeat N` times (5
-//! by default). Prints each deck's slides and SVG bytes and the medians per slide in
-//! milliseconds.
+//! by default). With `--png BUNDLE` each slide is drawn as PNG too (`SlideRaster`, the font
+//! bundle's folder): cold with the bundle's faces read from nothing, warm over the same faces.
+//! Prints each deck's slides and SVG bytes and the medians per slide in milliseconds.
 
 use ooxml_opc::{Limits, Package};
 use ooxml_oracle::slides_text::CLOCK;
+use ooxml_raster::Fit;
 use ooxml_slides::Deck;
-use ooxml_slides_render::{render_slide, RenderOptions, SlideFonts};
+use ooxml_slides_render::{render_slide, RenderOptions, SlideFonts, SlideRaster};
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Instant;
 
-fn draw_all(deck: &Deck, fonts: &SlideFonts, options: &RenderOptions) -> Result<usize, String> {
-    let mut bytes = 0;
+/// Every slide drawn: SVG bytes, and the milliseconds spent on SVG and on PNG.
+fn draw_all(
+    deck: &Deck,
+    fonts: &SlideFonts,
+    options: &RenderOptions,
+    raster: Option<&SlideRaster>,
+) -> Result<(usize, f64, f64), String> {
+    let (mut bytes, mut svg_ms, mut png_ms) = (0, 0.0, 0.0);
     for entry in deck.slides() {
-        if let Some(svg) = render_slide(deck, entry, fonts, options).map_err(|e| e.to_string())? {
+        let start = Instant::now();
+        let drawn = render_slide(deck, entry, fonts, options).map_err(|e| e.to_string())?;
+        svg_ms += start.elapsed().as_secs_f64() * 1000.0;
+        if let Some(svg) = drawn {
             bytes += svg.svg.len();
+            if let Some(raster) = raster {
+                let start = Instant::now();
+                raster.png(&svg.svg, Fit::Original).map_err(|e| e.to_string())?;
+                png_ms += start.elapsed().as_secs_f64() * 1000.0;
+            }
         }
     }
-    Ok(bytes)
+    Ok((bytes, svg_ms, png_ms))
 }
 
 fn median(mut times: Vec<f64>) -> f64 {
@@ -26,47 +43,71 @@ fn median(mut times: Vec<f64>) -> f64 {
     times.get(times.len() / 2).copied().unwrap_or(f64::NAN)
 }
 
-fn bench(bytes: &Arc<[u8]>, repeat: usize) -> Result<(usize, usize, f64, f64), String> {
+/// Per slide, medians: SVG cold and warm, PNG cold and warm.
+struct Timing {
+    slides: usize,
+    bytes: usize,
+    svg: (f64, f64),
+    png: Option<(f64, f64)>,
+}
+
+fn bench(bytes: &Arc<[u8]>, repeat: usize, bundle: Option<&Path>) -> Result<Timing, String> {
     let options = RenderOptions::at(CLOCK);
-    let (mut cold, mut warm, mut slides, mut size) = (Vec::new(), Vec::new(), 0, 0);
+    let mut times: [Vec<f64>; 4] = Default::default();
+    let (mut slides, mut size) = (0, 0);
     for _ in 0..repeat.max(1) {
         let start = Instant::now();
         let package = Package::open(Arc::clone(bytes), &Limits::default()).map_err(|e| e.to_string())?;
         let deck = Deck::read(package).map_err(|e| e.to_string())?;
         let fonts = SlideFonts::of_deck(&deck);
-        size = draw_all(&deck, &fonts, &options)?;
-        cold.push(start.elapsed().as_secs_f64() * 1000.0);
+        let opened = start.elapsed().as_secs_f64() * 1000.0;
         let start = Instant::now();
-        draw_all(&deck, &fonts, &options)?;
-        warm.push(start.elapsed().as_secs_f64() * 1000.0);
+        let raster = bundle.map(SlideRaster::bundle);
+        let faces = start.elapsed().as_secs_f64() * 1000.0;
+        let (bytes, svg, png) = draw_all(&deck, &fonts, &options, raster.as_ref())?;
+        size = bytes;
+        let (_, svg_warm, png_warm) = draw_all(&deck, &fonts, &options, raster.as_ref())?;
+        for (list, value) in times.iter_mut().zip([opened + svg, svg_warm, faces + png, png_warm]) {
+            list.push(value);
+        }
         slides = deck.slides().len();
     }
     #[allow(clippy::cast_precision_loss)]
     let per = slides.max(1) as f64;
-    Ok((slides, size, median(cold) / per, median(warm) / per))
+    let [svg_cold, svg_warm, png_cold, png_warm] = times.map(|t| median(t) / per);
+    Ok(Timing {
+        slides,
+        bytes: size,
+        svg: (svg_cold, svg_warm),
+        png: bundle.map(|_| (png_cold, png_warm)),
+    })
 }
 
 pub fn main(args: Vec<String>) {
-    let repeat: usize = args
-        .iter()
-        .position(|a| a == "--repeat")
-        .and_then(|i| args.get(i + 1))
-        .and_then(|n| n.parse().ok())
-        .unwrap_or(5);
-    let mut after_repeat = false;
+    let value = |flag: &str| args.iter().position(|a| a == flag).and_then(|i| args.get(i + 1));
+    let repeat: usize = value("--repeat").and_then(|n| n.parse().ok()).unwrap_or(5);
+    let bundle = value("--png").map(PathBuf::from);
+    let mut after_flag = false;
     for path in &args {
-        let skip = path.starts_with("--") || after_repeat;
-        after_repeat = path == "--repeat";
+        let skip = path.starts_with("--") || after_flag;
+        after_flag = path == "--repeat" || path == "--png";
         if skip {
             continue;
         }
         let result = std::fs::read(path)
             .map_err(|e| e.to_string())
-            .and_then(|b| bench(&Arc::from(b), repeat));
+            .and_then(|b| bench(&Arc::from(b), repeat, bundle.as_deref()));
         match result {
-            Ok((slides, size, cold, warm)) => println!(
-                "{path}: {slides} slides, {size} SVG bytes: per slide cold {cold:.2} ms, warm {warm:.2} ms (medians of {repeat})"
-            ),
+            Ok(t) => {
+                let png = t
+                    .png
+                    .map(|(cold, warm)| format!("; PNG cold {cold:.2} ms, warm {warm:.2} ms"))
+                    .unwrap_or_default();
+                println!(
+                    "{path}: {} slides, {} SVG bytes: per slide SVG cold {:.2} ms, warm {:.2} ms{png} (medians of {repeat})",
+                    t.slides, t.bytes, t.svg.0, t.svg.1
+                );
+            }
             Err(e) => println!("{path}: {e}"),
         }
     }

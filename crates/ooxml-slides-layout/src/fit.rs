@@ -168,23 +168,17 @@ fn part_of(entry: &SlideEntry, layer: Layer) -> Option<&str> {
 }
 
 impl Fitting<'_> {
-    /// The picture `rel` names in `part` as a bullet draws it -- its bytes in base64 and its
-    /// media type -- where it is there and drawable.
-    fn picture(&self, part: &str, rel: &str) -> Option<drawable::Bullet> {
+    /// The media type of the picture `rel` names in `part`, where it is there and drawable.
+    fn picture(&self, part: &str, rel: &str) -> Option<String> {
         let package = self.deck.package();
         let target = package.relationships(part).ok()?.get(rel)?.target_part.clone()?;
-        let bytes = package.read(&target).ok()??;
+        package.read(&target).ok()??;
         let stated = package
             .content_types()
             .ok()
             .and_then(|t| t.of(&target).map(str::to_owned));
         let mime = stated.unwrap_or_else(|| "image/png".into());
-        if !PICTURE_TYPES.contains(&mime.as_str()) {
-            return None;
-        }
-        let mut data = String::new();
-        ooxml_scene::base64::encode_into(&bytes, &mut data);
-        Some(drawable::Bullet::Picture { data, mime })
+        PICTURE_TYPES.contains(&mime.as_str()).then_some(mime)
     }
 
     fn paragraph(&self, p: &ResolvedParagraph, part: Option<&str>) -> Paragraph {
@@ -195,7 +189,11 @@ impl Fitting<'_> {
         };
         let mut properties = p.properties.clone();
         if let Some((rel, owner)) = &p.picture_bullet {
-            properties.bullet = owner.as_deref().or(part).and_then(|at| self.picture(at, rel));
+            let mime = owner.as_deref().or(part).and_then(|at| self.picture(at, rel));
+            properties.bullet = mime.map(|mime| drawable::Bullet::Picture {
+                data: String::new(),
+                mime,
+            });
         }
         Paragraph {
             runs: p
