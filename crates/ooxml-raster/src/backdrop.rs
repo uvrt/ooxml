@@ -14,7 +14,8 @@
 //! rest without it), or change the SVG handed out.
 
 use crate::fonts::FontSet;
-use crate::raster::{canvas, draw, parse, Fit, Raster, RasterOptions, Rgba};
+use crate::pictures::Held;
+use crate::raster::{canvas, draw, parse, rasterise_held, Fit, Raster, RasterOptions, Rgba};
 use crate::RasterError;
 use resvg::tiny_skia::Pixmap;
 use std::collections::{BTreeMap, BTreeSet};
@@ -177,8 +178,28 @@ impl Backdrops {
     /// # Errors
     /// As [`crate::rasterise`].
     pub fn rasterise(&self, svg: &str, fonts: &FontSet, options: &RasterOptions) -> Result<Raster, RasterError> {
+        self.rasterise_inner(svg, None, fonts, options)
+    }
+
+    /// [`Backdrops::rasterise`] for a document naming its pictures by held id: `held`'s
+    /// (the ids name the same picture in every drawing, so a member's markup is its
+    /// pictures' signature too).
+    ///
+    /// # Errors
+    /// As [`crate::rasterise`].
+    pub fn rasterise_held(&self, held: &Held, fonts: &FontSet, options: &RasterOptions) -> Result<Raster, RasterError> {
+        self.rasterise_inner(&held.svg, Some(held), fonts, options)
+    }
+
+    fn rasterise_inner(
+        &self,
+        svg: &str,
+        pictures: Option<&Held>,
+        fonts: &FontSet,
+        options: &RasterOptions,
+    ) -> Result<Raster, RasterError> {
         let Some(parts) = parts(svg).filter(|p| !p.signatures.is_empty()) else {
-            return crate::rasterise(svg, fonts, options);
+            return rasterise_held(svg, pictures, fonts, options);
         };
         let key = |count: usize| Key {
             root: parts.root.to_owned(),
@@ -212,10 +233,10 @@ impl Backdrops {
         let count = shared.max(from).min(parts.signatures.len());
         if count == 0 {
             // nothing shared yet: drawn whole, its members kept in mind for the next
-            return crate::rasterise(svg, fonts, options);
+            return rasterise_held(svg, pictures, fonts, options);
         }
         let backdrop = if count > from {
-            let tree = parse(&parts.only(from..count), fonts, options)?;
+            let tree = parse(&parts.only(from..count), pictures, fonts, options)?;
             let mut pixmap = match &held {
                 Some((_, pixmap)) => (**pixmap).clone(),
                 None => canvas(&tree, options)?,
@@ -225,10 +246,10 @@ impl Backdrops {
         } else {
             held.map(|(_, pixmap)| pixmap).ok_or(RasterError::Size("no backdrop"))?
         };
-        let tree = parse(&parts.without(count), fonts, options)?;
+        let tree = parse(&parts.without(count), pictures, fonts, options)?;
         let size = options.fit.size(tree.size().to_int_size());
         if size.map(|s| (s.width(), s.height())) != Some((backdrop.width(), backdrop.height())) {
-            return crate::rasterise(svg, fonts, options);
+            return rasterise_held(svg, pictures, fonts, options);
         }
         let mut pixmap = (*backdrop).clone();
         draw(&tree, options, &mut pixmap);

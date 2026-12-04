@@ -13,6 +13,7 @@
 //! Must not: write or change the SVG, or keep anything between drawings.
 
 use crate::fonts::FontSet;
+use crate::pictures::Held;
 use crate::RasterError;
 use resvg::tiny_skia::{IntSize, Pixmap, Transform};
 use usvg::{roxmltree, ImageRendering, ShapeRendering, TextRendering};
@@ -137,7 +138,11 @@ impl Raster {
     }
 }
 
-fn usvg_options(fonts: &FontSet, options: &RasterOptions) -> Result<usvg::Options<'static>, RasterError> {
+fn usvg_options<'a>(
+    fonts: &FontSet,
+    options: &RasterOptions,
+    held: Option<&'a Held>,
+) -> Result<usvg::Options<'a>, RasterError> {
     let fit = options.fit;
     let database = fonts.database();
     let font_resolver = options
@@ -154,11 +159,25 @@ fn usvg_options(fonts: &FontSet, options: &RasterOptions) -> Result<usvg::Option
         text_rendering: TextRendering::OptimizeLegibility,
         image_rendering: ImageRendering::OptimizeQuality,
         default_size: fit.default_size()?,
-        image_href_resolver: usvg::ImageHrefResolver::default(),
+        image_href_resolver: held.map_or_else(usvg::ImageHrefResolver::default, resolver),
         font_resolver,
         fontdb: database,
         style_sheet: Some(String::new()),
     })
+}
+
+/// usvg's resolver, a picture `held` names (`ooxml-picture:N`) read as the same bytes in a
+/// `data:` URI are.
+fn resolver(held: &Held) -> usvg::ImageHrefResolver<'_> {
+    let data = usvg::ImageHrefResolver::default_data_resolver();
+    let string = usvg::ImageHrefResolver::default_string_resolver();
+    usvg::ImageHrefResolver {
+        resolve_data: usvg::ImageHrefResolver::default_data_resolver(),
+        resolve_string: Box::new(move |href, opts| match held.get(href) {
+            Some((mime, bytes)) => data(&mime, bytes, opts),
+            None => string(href, opts),
+        }),
+    }
 }
 
 /// `svg` drawn with `fonts` as `options` ask: resvg-py's `svg_to_bytes`, pixel for pixel,
@@ -167,21 +186,38 @@ fn usvg_options(fonts: &FontSet, options: &RasterOptions) -> Result<usvg::Option
 /// # Errors
 /// The document is not XML, usvg cannot read it, or the size is zero.
 pub fn rasterise(svg: &str, fonts: &FontSet, options: &RasterOptions) -> Result<Raster, RasterError> {
-    let tree = parse(svg, fonts, options)?;
+    rasterise_held(svg, None, fonts, options)
+}
+
+/// [`rasterise`], the pictures `svg` names by reference read from `held`.
+pub(crate) fn rasterise_held(
+    svg: &str,
+    held: Option<&Held>,
+    fonts: &FontSet,
+    options: &RasterOptions,
+) -> Result<Raster, RasterError> {
+    let tree = parse(svg, held, fonts, options)?;
     let mut pixmap = canvas(&tree, options)?;
     draw(&tree, options, &mut pixmap);
     Ok(Raster { pixmap })
 }
 
-/// `svg` parsed as [`rasterise`] parses it.
-pub(crate) fn parse(svg: &str, fonts: &FontSet, options: &RasterOptions) -> Result<usvg::Tree, RasterError> {
+/// `svg` parsed as [`rasterise`] parses it, the pictures it names by reference read from
+/// `held`.
+pub(crate) fn parse(
+    svg: &str,
+    held: Option<&Held>,
+    fonts: &FontSet,
+    options: &RasterOptions,
+) -> Result<usvg::Tree, RasterError> {
     let parsing = roxmltree::ParsingOptions {
         allow_dtd: true,
         ..roxmltree::ParsingOptions::default()
     };
     let document =
         roxmltree::Document::parse_with_options(svg.trim(), parsing).map_err(|e| RasterError::Xml(e.to_string()))?;
-    usvg::Tree::from_xmltree(&document, &usvg_options(fonts, options)?).map_err(|e| RasterError::Svg(e.to_string()))
+    usvg::Tree::from_xmltree(&document, &usvg_options(fonts, options, held)?)
+        .map_err(|e| RasterError::Svg(e.to_string()))
 }
 
 /// The pixmap `tree` is drawn on at `options`' size, filled with its background.
