@@ -117,11 +117,18 @@ fn every_tool_not_ported_is_refused_not_supported_and_changes_nothing() {
     let mut asked = 0;
     for export in exports() {
         let name = export["name"].as_str().unwrap();
-        // xlsx_read (E2b-2), xlsx_profile (E2b-4), describe (E2b-5), find_text (E2b-6) and
-        // xlsx_trace (E2b-7) are ported: the frozen streams prove it.
+        // xlsx_read (E2b-2), xlsx_profile (E2b-4), describe (E2b-5), find_text (E2b-6),
+        // xlsx_trace (E2b-7) and xlsx_query (E3-1) are ported: the frozen streams prove it.
         if matches!(
             name,
-            "undo" | "read_batch" | "xlsx_read" | "xlsx_profile" | "describe" | "find_text" | "xlsx_trace"
+            "undo"
+                | "read_batch"
+                | "xlsx_read"
+                | "xlsx_profile"
+                | "describe"
+                | "find_text"
+                | "xlsx_trace"
+                | "xlsx_query"
         ) {
             continue;
         }
@@ -134,7 +141,7 @@ fn every_tool_not_ported_is_refused_not_supported_and_changes_nothing() {
         );
         asked += 1;
     }
-    assert_eq!(asked, 10);
+    assert_eq!(asked, 9);
     assert_eq!(s.snapshot(&d).unwrap().number(), 0);
     let undone = call(&s, "undo", json!({"doc": d.to_string()}));
     assert_eq!(undone["ok"], json!(false), "{undone}");

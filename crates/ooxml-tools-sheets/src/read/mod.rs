@@ -35,6 +35,7 @@ mod find;
 mod found;
 mod page;
 mod profile;
+mod query;
 mod rules;
 mod size;
 mod tally;
@@ -44,6 +45,7 @@ mod withheld;
 pub(crate) use catalogue::describe as describe_workbook;
 pub(crate) use find::find_text;
 pub(crate) use profile::xlsx_profile;
+pub(crate) use query::xlsx_query;
 pub(crate) use trace::xlsx_trace;
 
 use crate::args::XlsxRead;
