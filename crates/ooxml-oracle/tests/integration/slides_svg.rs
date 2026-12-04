@@ -177,6 +177,14 @@ fn every_slide_painted_alike_draws_alike() {
                     png,
                     "{file} by reference"
                 );
+                let noted = raster
+                    .drawn(&drawn, deck.package(), ooxml_raster::Fit::Original)
+                    .unwrap();
+                assert_eq!(
+                    (&noted.png, noted.notes.len()),
+                    (&png, 0),
+                    "{file} drawn with its notes"
+                );
                 let want = std::fs::read(frozen.join("png").join(format!("{file}.png"))).unwrap();
                 if png_pixels(&png) == png_pixels(&want) {
                     alike += 1;
@@ -195,6 +203,64 @@ fn every_slide_painted_alike_draws_alike() {
     );
     assert!(alike > 0, "some slide paints byte for byte");
     assert!(differ.is_empty(), "drawn otherwise than 0.3.10 drew them: {differ:?}");
+}
+
+/// A picture its decode budgets refuse (a PNG whose header says 70,000 pixels across, and no
+/// pixels behind it) is left out of the slide's drawing without being decoded, and the slide
+/// says so, naming every media part holding those bytes; the rest of the slide draws.
+#[test]
+fn a_picture_over_its_budgets_is_noted_by_its_parts() {
+    use ooxml_slides_render::SlideRaster;
+
+    let oracle = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let frozen = oracle.join("frozen/pptx2svg");
+    let raster = SlideRaster::folders(
+        &[oracle.join("../../python/pptx2svg/packages/pptx2svg-fonts/src/pptx2svg_fonts/files")],
+        false,
+    );
+    let mut bomb = b"\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR".to_vec();
+    bomb.extend_from_slice(&70_000u32.to_be_bytes());
+    bomb.extend_from_slice(&10u32.to_be_bytes());
+    bomb.extend_from_slice(&[8, 6, 0, 0, 0, 0, 0, 0, 0]);
+    let options = ooxml_slides_render::RenderOptions {
+        pictures_by_reference: true,
+        ..ooxml_slides_render::RenderOptions::at(ooxml_oracle::slides_text::CLOCK)
+    };
+    let mut decks: Vec<_> = std::fs::read_dir(frozen.join("decks/vrt"))
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .collect();
+    decks.sort();
+    for path in decks {
+        let bytes = std::fs::read(&path).unwrap();
+        let package = ooxml_opc::Package::open(std::sync::Arc::from(bytes), &ooxml_opc::Limits::default()).unwrap();
+        let pngs: Vec<String> = package
+            .part_names()
+            .into_iter()
+            .filter(|n| n.contains("/media/") && n.ends_with(".png"))
+            .collect();
+        let Some(first) = pngs.first() else { continue };
+        let swapped = package.with_bytes(first, std::sync::Arc::from(bomb.clone()));
+        let deck = ooxml_slides::Deck::read(swapped).unwrap();
+        let fonts = ooxml_slides_render::SlideFonts::of_deck(&deck);
+        for slide in deck.slides() {
+            let Some(svg) = ooxml_slides_render::render_slide(&deck, slide, &fonts, &options).unwrap() else {
+                continue;
+            };
+            let drawn = raster.drawn(&svg, deck.package(), ooxml_raster::Fit::Original).unwrap();
+            let Some(said) = drawn.notes.first() else { continue };
+            assert_eq!(said.parts, vec![first.clone()], "{}", path.display());
+            assert_eq!(
+                said.note.outcome,
+                ooxml_raster::Outcome::Refused(ooxml_raster::Refusal::Side)
+            );
+            assert_eq!((said.note.width, said.note.height), (70_000, 10));
+            assert!(said.note.message.contains("70,000"), "{}", said.note.message);
+            assert!(!drawn.png.is_empty());
+            return;
+        }
+    }
+    panic!("no frozen deck draws a PNG picture");
 }
 
 /// The `alternate-choice` eraser admits two pictures at one path that differ only in which

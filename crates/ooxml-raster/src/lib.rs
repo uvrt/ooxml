@@ -31,6 +31,7 @@
 #![forbid(unsafe_code)]
 
 pub mod backdrop;
+pub mod budget;
 mod data_uri;
 mod error;
 pub mod fonts;
@@ -39,11 +40,13 @@ pub mod inline;
 pub mod pictures;
 pub mod pixel;
 pub mod raster;
+mod reduce;
 pub mod scaling;
 pub mod srgb;
 pub mod withheld;
 
 pub use backdrop::Backdrops;
+pub use budget::{parts_of, picture_digest, Outcome, PictureNote, Refusal, BUDGETS};
 pub use error::RasterError;
 pub use fonts::{Families, FontLoader, FontSet};
 pub use pictures::{Held, HeldPictures, Prepared};

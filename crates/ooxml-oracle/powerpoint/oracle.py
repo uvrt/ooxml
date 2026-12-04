@@ -227,6 +227,24 @@ class Session:
     """PowerPoint work under the lock.  Every method stages its input in :data:`STAGING` and
     keeps its answer in :data:`ORACLE_DIR`."""
 
+    def launch(self, locale: str, language: str) -> None:
+        """PowerPoint started now, in the background, with ``locale`` and ``language`` as its
+        region and language for this run only (``-AppleLocale``, ``-AppleLanguages``: the
+        argument domain, nothing written to the machine's or PowerPoint's settings), as the
+        Excel oracle's ``launch``; the work after it talks to that PowerPoint.  Only before any
+        work: the session began with no PowerPoint running.  A kept answer is not keyed by the
+        locale, so name the work for it."""
+        if running():
+            raise PowerPointBusy("PowerPoint is running: it cannot be started in another locale")
+        subprocess.run(["open", "-g", "-a", str(POWERPOINT_APP), "--args", "-AppleLocale", locale,
+                        "-AppleLanguages", f"({language})"], check=True, timeout=30)
+        deadline = time.monotonic() + 60
+        while not running():
+            if time.monotonic() > deadline:
+                raise PowerPointBusy("PowerPoint did not start")
+            time.sleep(0.5)
+        time.sleep(8)  # done launching before the first AppleEvent
+
     def export_pdf(self, data: bytes, *, name: str = "deck", timeout: int = 150) -> Outcome:
         """PowerPoint's PDF of the deck ``data``; cached by content."""
         digest = hashlib.sha256(data).hexdigest()[:16]

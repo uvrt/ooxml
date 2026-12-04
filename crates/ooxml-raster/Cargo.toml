@@ -20,6 +20,9 @@ ooxml-drawingml.workspace = true
 ooxml-scene.workspace = true
 flate2.workspace = true
 zune-jpeg.workspace = true
+imagesize.workspace = true
+jpeg-decoder.workspace = true
+image-webp.workspace = true
 
 [lints]
 workspace = true

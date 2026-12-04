@@ -10,8 +10,8 @@
 //!
 //! Must not: halve a picture drawn inside a `pattern`, `mask`, `clipPath`, `filter`,
 //! `marker`, `symbol` or `defs`, or a nested `svg` (its drawn size is not read here; it stays
-//! drawn directly), decode a picture but a PNG or JPEG, or change anything but the `href` of
-//! a picture it halves.
+//! drawn directly), decode a picture but a PNG or JPEG (or a WebP over its decode budget,
+//! [`crate::budget`]), or change anything but the `href` of a picture it halves.
 
 use crate::pictures::Held;
 use crate::raster::Fit;
@@ -69,15 +69,39 @@ impl Levels {
 
     /// `data` halved `level` times, as its pixels; `None` where it cannot be decoded.
     pub(crate) fn level(&self, data: &[u8], level: u8) -> Option<Arc<DecodedImage>> {
+        self.reduced(data, level, 0, 0)
+    }
+
+    /// `data` halved `level` times, the first `first` of them in a reduced decode
+    /// ([`crate::reduce`], its decoded planes within `most_bytes`) and the rest by halving (a
+    /// picture's `first` is fixed by its size, so a level is one picture's whatever asks);
+    /// `None` where it cannot be decoded.
+    pub(crate) fn reduced(&self, data: &[u8], level: u8, first: u8, most_bytes: usize) -> Option<Arc<DecodedImage>> {
         let mut made = self.made.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some(pixels) = made.get(&level) {
             return Some(Arc::clone(pixels));
         }
-        let mut pixmap = decode(data)?;
-        for _ in 0..level {
-            pixmap = halve(&pixmap)?;
-        }
-        let pixels = Arc::new(straight_8_bit(pixmap)?);
+        let pixels = if first == 0 {
+            let mut pixmap = decode(data)?;
+            for _ in 0..level {
+                pixmap = halve(&pixmap)?;
+            }
+            straight_8_bit(pixmap)?
+        } else {
+            let start = if kind(data)? {
+                crate::reduce::png(data, first)?
+            } else {
+                crate::reduce::jpeg(data, first, most_bytes)?
+            };
+            let (w, h) = (start.width(), start.height());
+            let mut pixmap = Pixmap::from_vec(start.data().to_vec(), IntSize::from_wh(w, h)?)?;
+            for _ in first..level {
+                pixmap = halve(&pixmap)?;
+            }
+            let (w, h) = (pixmap.width(), pixmap.height());
+            DecodedImage::new(w, h, pixmap.take())?
+        };
+        let pixels = Arc::new(pixels);
         made.insert(level, Arc::clone(&pixels));
         Some(pixels)
     }
@@ -111,6 +135,9 @@ fn header_size(data: &[u8]) -> Option<(u32, u32)> {
 /// `data` decoded as resvg decodes it (`resvg::image`, 0.48.1): a PNG by tiny-skia, a JPEG by
 /// zune-jpeg as RGBA.
 fn decode(data: &[u8]) -> Option<Pixmap> {
+    if data.get(..4) == Some(b"RIFF") && data.get(8..12) == Some(b"WEBP") {
+        return webp(data);
+    }
     if kind(data)? {
         Pixmap::decode_png(data).ok()
     } else {
@@ -126,6 +153,35 @@ fn decode(data: &[u8]) -> Option<Pixmap> {
         let info = decoder.info()?;
         Pixmap::from_vec(pixels, IntSize::from_wh(u32::from(info.width), u32::from(info.height))?)
     }
+}
+
+/// A WebP decoded whole, premultiplied as resvg premultiplies a decoded picture (only for one
+/// over its decode budget, [`crate::budget`], to be halved: resvg decodes the rest itself).
+fn webp(data: &[u8]) -> Option<Pixmap> {
+    let mut decoder = image_webp::WebPDecoder::new(std::io::Cursor::new(data)).ok()?;
+    let (width, height) = decoder.dimensions();
+    let alpha = decoder.has_alpha();
+    let mut pixels = vec![0; decoder.output_buffer_size()?];
+    decoder.read_image(&mut pixels).ok()?;
+    let rgba: Vec<u8> = if alpha {
+        pixels
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .flat_map(|&[r, g, b, a]| {
+                let p = resvg::tiny_skia::ColorU8::from_rgba(r, g, b, a).premultiply();
+                [p.red(), p.green(), p.blue(), p.alpha()]
+            })
+            .collect()
+    } else {
+        pixels
+            .as_chunks::<3>()
+            .0
+            .iter()
+            .flat_map(|&[r, g, b]| [r, g, b, 255])
+            .collect()
+    };
+    Pixmap::from_vec(rgba, IntSize::from_wh(width, height)?)
 }
 
 /// `pixmap` halved: each pixel the rounded mean of the 2 x 2 block it covers, premultiplied
@@ -359,9 +415,12 @@ mod tests {
             crate::scaling::halved(&held, Fit::Width(2000)),
             Cow::Borrowed(_)
         ));
-        let Some(crate::pictures::HeldImage::Decoded(level)) = halved.get("ooxml-picture:1.2") else {
-            panic!("the level's pixels")
-        };
+        let image = halved.get("ooxml-picture:1.2").unwrap_or_else(|| panic!("the picture"));
+        assert_eq!(image.level, 2);
+        let level = image
+            .levels
+            .level(image.data, image.level)
+            .unwrap_or_else(|| panic!("the level"));
         assert_eq!((level.width(), level.height()), (16, 16));
     }
 

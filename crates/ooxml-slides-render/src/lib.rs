@@ -32,4 +32,4 @@ pub mod png;
 
 pub use document::{render_slide, Drawn, RenderOptions, SlideParts, SlideSvg};
 pub use fonts::SlideFonts;
-pub use png::SlideRaster;
+pub use png::{SlidePictureNote, SlidePng, SlideRaster};

@@ -13,6 +13,7 @@
 //! document's `defs` (a member drawn alone must draw as it does in the document, and the
 //! rest without it), or change the SVG handed out.
 
+use crate::budget::{Charges, Ledger};
 use crate::fonts::FontSet;
 use crate::pictures::Held;
 use crate::raster::{canvas, draw, parse, prepared, rasterise_held, Fit, Raster, RasterOptions, Rgba};
@@ -37,9 +38,18 @@ struct Key {
 
 #[derive(Debug, Default)]
 struct State {
-    kept: Vec<(Key, Arc<Pixmap>)>,
+    kept: Vec<(Key, Arc<Kept>)>,
     /// The signatures of the leading members the last document drawn could share.
     last: Vec<String>,
+}
+
+/// A run of leading members drawn: its pixmap, and the charges its pictures made against the
+/// drawing's decode budgets ([`crate::budget`]), which the rest of a document drawn on it goes on
+/// from (the notes and pixels a document drawn whole would have charged by then).
+#[derive(Debug)]
+struct Kept {
+    pixmap: Pixmap,
+    charges: Charges,
 }
 
 /// The pixmaps a run of documents' shared leading members were drawn on, the last few kept
@@ -238,28 +248,37 @@ impl Backdrops {
             return rasterise_held(svg, pictures, fonts, options);
         }
         let backdrop = if count > from {
-            let tree = parse(&parts.only(from..count), pictures, fonts, options)?;
+            // its pictures charged after those of the backdrop it is drawn on, as drawn whole
+            let ledger = Ledger::from(held.as_ref().map(|(_, kept)| kept.charges.clone()).unwrap_or_default());
+            let tree = parse(&parts.only(from..count), pictures, &ledger, fonts, options)?;
             let mut pixmap = match &held {
-                Some((_, pixmap)) => (**pixmap).clone(),
+                Some((_, kept)) => kept.pixmap.clone(),
                 None => canvas(&tree, options)?,
             };
             draw(&tree, options, &mut pixmap);
-            self.keep(key(count), pixmap)
+            self.keep(
+                key(count),
+                Kept {
+                    pixmap,
+                    charges: ledger.charges(),
+                },
+            )
         } else {
-            held.map(|(_, pixmap)| pixmap).ok_or(RasterError::Size("no backdrop"))?
+            held.map(|(_, kept)| kept).ok_or(RasterError::Size("no backdrop"))?
         };
-        let tree = parse(&parts.without(count), pictures, fonts, options)?;
+        let ledger = Ledger::from(backdrop.charges.clone());
+        let tree = parse(&parts.without(count), pictures, &ledger, fonts, options)?;
         let size = options.fit.size(tree.size().to_int_size());
-        if size.map(|s| (s.width(), s.height())) != Some((backdrop.width(), backdrop.height())) {
+        if size.map(|s| (s.width(), s.height())) != Some((backdrop.pixmap.width(), backdrop.pixmap.height())) {
             return rasterise_held(svg, pictures, fonts, options);
         }
-        let mut pixmap = (*backdrop).clone();
+        let mut pixmap = backdrop.pixmap.clone();
         draw(&tree, options, &mut pixmap);
-        Ok(Raster::of(pixmap))
+        Ok(Raster::of(pixmap, ledger.charges()))
     }
 
-    fn keep(&self, key: Key, pixmap: Pixmap) -> Arc<Pixmap> {
-        let pixmap = Arc::new(pixmap);
+    fn keep(&self, key: Key, kept: Kept) -> Arc<Kept> {
+        let pixmap = Arc::new(kept);
         let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
         if state.kept.len() >= KEPT {
             state.kept.remove(0);

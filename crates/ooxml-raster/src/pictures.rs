@@ -65,6 +65,9 @@ impl Prepared {
 pub(crate) struct Picture {
     pub(crate) prepared: Prepared,
     pub(crate) levels: Levels,
+    /// The bytes it was held as, before its preparation: what a note names it by
+    /// ([`crate::budget::picture_digest`]).
+    pub(crate) source: Arc<[u8]>,
 }
 
 impl Picture {
@@ -134,6 +137,7 @@ impl HeldPictures {
                         picture: Arc::new(Picture {
                             prepared: prepare(mime, bytes),
                             levels: Levels::default(),
+                            source: Arc::clone(bytes),
                         }),
                     }
                 }
@@ -196,33 +200,37 @@ impl HeldPictures {
     }
 }
 
-/// What a held picture's `href` hands usvg.
-pub(crate) enum HeldImage {
-    /// Its media type as usvg reads it, and its bytes.
-    Encoded(String, Arc<Vec<u8>>),
-    /// A level's pixels ([`crate::scaling`]).
-    Decoded(Arc<usvg::DecodedImage>),
+/// A held picture as an `href` names it.
+pub(crate) struct HeldImage<'h> {
+    /// Its media type as usvg reads it.
+    pub mime: String,
+    /// Its bytes.
+    pub data: &'h Arc<Vec<u8>>,
+    /// The halvings its `href` asks for ([`crate::scaling`]).
+    pub level: u8,
+    /// Its levels.
+    pub levels: &'h Levels,
+    /// The bytes it was held as ([`Picture::source`]).
+    pub source: &'h [u8],
 }
 
 impl Held {
     /// The picture `href` names (`ooxml-picture:N`, or `ooxml-picture:N.L` for its level
-    /// halved `L` times): its media type as usvg reads it and its bytes, or a level's pixels.
-    pub(crate) fn get(&self, href: &str) -> Option<HeldImage> {
+    /// halved `L` times).
+    pub(crate) fn get(&self, href: &str) -> Option<HeldImage<'_>> {
         let name = href.strip_prefix(PICTURE_SCHEME)?;
         let (id, level) = match name.split_once('.') {
             Some((id, level)) => (id, level.parse::<u8>().ok()?),
             None => (name, 0),
         };
         let picture = self.pictures.get(&id.parse::<u64>().ok()?)?;
-        if level > 0 {
-            if let Some(pixels) = picture.levels.level(&picture.prepared.data, level) {
-                return Some(HeldImage::Decoded(pixels));
-            }
-        }
-        Some(HeldImage::Encoded(
-            picture.prepared.usvg_mime(),
-            Arc::clone(&picture.prepared.data),
-        ))
+        Some(HeldImage {
+            mime: picture.prepared.usvg_mime(),
+            data: &picture.prepared.data,
+            level,
+            levels: &picture.levels,
+            source: &picture.source,
+        })
     }
 
     /// The document with every metafile picture written inline, held or a `data:` URI
@@ -294,10 +302,7 @@ mod tests {
             r#"<image href="ooxml-picture:2"/><image href="ooxml-picture:1"/>"#
         );
         assert_eq!(
-            b.get("ooxml-picture:1").and_then(|image| match image {
-                HeldImage::Encoded(m, d) => Some((m, d.to_vec())),
-                HeldImage::Decoded(_) => None,
-            }),
+            b.get("ooxml-picture:1").map(|image| (image.mime, image.data.to_vec())),
             Some(("image/png".into(), b"one".to_vec()))
         );
     }
