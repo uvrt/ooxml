@@ -5,7 +5,7 @@
 use ooxml_tools::ToolArgs;
 
 /// `xlsx_read`'s arguments.
-#[derive(ToolArgs, Debug, Clone, PartialEq)]
+#[derive(ToolArgs, Debug, Clone, PartialEq, Default)]
 #[tool(
     name = "xlsx_read",
     description = include_str!("read.md"),
