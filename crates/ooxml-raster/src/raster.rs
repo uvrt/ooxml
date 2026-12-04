@@ -13,7 +13,7 @@
 //! Must not: write or change the SVG, or keep anything between drawings.
 
 use crate::fonts::FontSet;
-use crate::pictures::Held;
+use crate::pictures::{Held, HeldImage};
 use crate::RasterError;
 use resvg::tiny_skia::{IntSize, Pixmap, Transform};
 use usvg::{roxmltree, ImageRendering, ShapeRendering, TextRendering};
@@ -232,7 +232,8 @@ fn resolver(held: &Held) -> usvg::ImageHrefResolver<'_> {
     usvg::ImageHrefResolver {
         resolve_data: usvg::ImageHrefResolver::default_data_resolver(),
         resolve_string: Box::new(move |href, opts| match held.get(href) {
-            Some((mime, bytes)) => data(&mime, bytes, opts),
+            Some(HeldImage::Encoded(mime, bytes)) => data(&mime, bytes, opts),
+            Some(HeldImage::Decoded(pixels)) => Some(usvg::ImageKind::Decoded(pixels)),
             None => string(href, opts),
         }),
     }
