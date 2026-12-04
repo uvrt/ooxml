@@ -12,7 +12,7 @@
 //! states one (the caller passes it).
 
 use crate::read::theme::Theme;
-use crate::source::{EffectList, Fill, GradientKind, ImageFill, LineEnd, Outline};
+use crate::source::{BlipEffects, EffectList, Fill, GradientKind, ImageFill, LineEnd, Outline};
 use ooxml_colour::{ColourContext, ColourError, ColourMap, ColourRules, ResolvedColour, SourceColour, UnroundedColour};
 
 /// A line's width where it states none: 0.75 pt, in EMU.
@@ -258,4 +258,40 @@ pub fn effects(
     }
     out.soft_edge = stated.soft_edge;
     Ok((out != ResolvedEffects::default()).then_some(out))
+}
+
+/// A picture's effects with their colours resolved: `a:blip`'s children.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct ResolvedBlipEffects {
+    /// `a:grayscl`.
+    pub grayscale: bool,
+    /// `a:biLevel`'s threshold, 0-1.
+    pub bi_level: Option<f64>,
+    /// `a:blur`: radius in EMU, and whether it grows.
+    pub blur: Option<(f64, bool)>,
+    /// `a:lum`: brightness and contrast.
+    pub luminance: Option<(f64, f64)>,
+    /// `a:duotone`'s two colours, where both resolve.
+    pub duotone: Option<(ResolvedColour, ResolvedColour)>,
+    /// `a:clrChange`: from, to, where both resolve.
+    pub colour_change: Option<(ResolvedColour, ResolvedColour)>,
+    /// `a:alphaModFix`'s opacity.
+    pub alpha: Option<f64>,
+}
+
+/// `stated` under `context` (pptx2svg 0.3.10's `_resolve_blip_effects`): a pair of colours
+/// stands where both resolve, without a reference's `phClr`.
+#[must_use]
+pub fn blip_effects(context: &ColourContext, stated: &BlipEffects) -> ResolvedBlipEffects {
+    let one = |c: &SourceColour| colour(context, c, None).ok().flatten();
+    let pair = |p: &Option<(SourceColour, SourceColour)>| p.as_ref().and_then(|(a, b)| Some((one(a)?, one(b)?)));
+    ResolvedBlipEffects {
+        grayscale: stated.grayscale,
+        bi_level: stated.bi_level,
+        blur: stated.blur,
+        luminance: stated.luminance,
+        duotone: pair(&stated.duotone),
+        colour_change: pair(&stated.colour_change),
+        alpha: stated.alpha,
+    }
 }

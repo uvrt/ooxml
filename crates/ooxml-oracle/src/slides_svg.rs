@@ -3,7 +3,8 @@
 //! clock), and compared with pptx2svg 0.3.10's SVG of it, element by element.
 //!
 //! A slide's two documents are equal when their bytes are, after each embedded picture is
-//! written as its fingerprint ([`fingerprinted`]: a PNG's pixels, any other payload's bytes).
+//! written as its fingerprint ([`fingerprinted`]: a PNG's pixels, an SVG's text with its own
+//! pictures fingerprinted, any other payload's bytes).
 //! Where they are not, each is cut into units, compared one by one:
 //! - `document`: the root's attributes;
 //! - `background`: the first member when it is the background's `rect` or `image`;
@@ -28,7 +29,6 @@
 use crate::slides_attribute::LocalKnown;
 use crate::slides_model::{compare_deck as compare_models, deck_json as model_json, Known};
 use crate::slides_text::{compare_deck as compare_texts, deck_json as text_json, CLOCK};
-use ooxml_drawingml::resolve::Resolved;
 use ooxml_fonts::fallback::{fallback_script, FallbackScript};
 use ooxml_slides::Deck;
 use ooxml_slides_layout::{resolve_slide, Element, Kind, Layer};
@@ -120,7 +120,10 @@ pub fn fingerprinted(svg: &str) -> String {
                 let mark = if mime == "image/png" {
                     crate::pixels::png_fingerprint(&bytes)
                 } else {
-                    crate::pixels::sha256_hex(&bytes).chars().take(16).collect()
+                    crate::pixels::sha256_hex(&nested(mime, bytes))
+                        .chars()
+                        .take(16)
+                        .collect()
                 };
                 out.push_str(&format!("data:fingerprint;{mime},{mark}"));
                 rest = remainder;
@@ -133,6 +136,18 @@ pub fn fingerprinted(svg: &str) -> String {
     }
     out.push_str(rest);
     out
+}
+
+/// An SVG picture with its own pictures fingerprinted (a metafile drawing's bitmaps by their
+/// pixels, whichever zlib deflated them); any other payload as it is.
+fn nested(mime: &str, bytes: Vec<u8>) -> Vec<u8> {
+    if mime != "image/svg+xml" || !bytes.windows(7).any(|w| w == b"base64,") {
+        return bytes;
+    }
+    match String::from_utf8(bytes) {
+        Ok(text) => fingerprinted(&text).into_bytes(),
+        Err(e) => e.into_bytes(),
+    }
 }
 
 /// One unit of a slide's document: its key and canonical form.
@@ -152,7 +167,7 @@ pub struct SvgKnown {
 }
 
 /// The erasers [`SvgKnown`] may name.
-pub const ERASERS: &[&str] = &["east-asian-fallback"];
+pub const ERASERS: &[&str] = &["east-asian-fallback", "alternate-choice"];
 
 impl SvgKnown {
     /// The entries of an `svg-known.json`.
@@ -203,6 +218,8 @@ struct Patterns {
     x: regex::Regex,
     slant: regex::Regex,
     bold: regex::Regex,
+    label: regex::Regex,
+    href: regex::Regex,
 }
 
 fn patterns() -> &'static Patterns {
@@ -216,6 +233,8 @@ fn patterns() -> &'static Patterns {
             x: re(r#"(<tspan|<text) x="[^"]*""#),
             slant: re(r"translate\((-?)[0-9.]+,"),
             bold: re(r#" (font-weight="bold"|stroke="[^"]*"|stroke-width="[^"]*")"#),
+            label: re(r#"( aria-label=| data-pptx-id=)"[^"]*""#),
+            href: re(r#"(<image href=)"[^"]*""#),
         }
     })
 }
@@ -247,6 +266,10 @@ fn unplaced(element: &str) -> String {
 ///   positions and emboldening (a bold cut's `font-weight`, a synthetic `stroke`) left out:
 ///   the face, its advances and its bold are what the decision changes; the text, sizes,
 ///   colours and lines stay compared.
+/// - `alternate-choice`: a unit that is one picture (a `g` holding one `image` and no text)
+///   written without its label, its `data-pptx-id` and its picture's payload: which
+///   `mc:AlternateContent` member is drawn is what the decision changes; the frame, size,
+///   geometry and the rest stay compared. Any other unit as it is.
 #[must_use]
 pub fn erase(name: &str, unit: &str) -> String {
     let p = patterns();
@@ -260,8 +283,21 @@ pub fn erase(name: &str, unit: &str) -> String {
                 p.bold.replace_all(&unplaced(&e), "").into_owned()
             },
         ),
+        "alternate-choice" => one_picture(unit),
         _ => unit.to_owned(),
     }
+}
+
+/// `unit` without its label, id and picture payload, where it is one picture (the
+/// `alternate-choice` eraser).
+fn one_picture(unit: &str) -> String {
+    let p = patterns();
+    let is_one = unit.starts_with("<g ") && unit.matches("<image ").count() == 1 && !unit.contains("<text");
+    if !is_one {
+        return unit.to_owned();
+    }
+    let unit = p.label.replace_all(unit, "${1}\"\"");
+    p.href.replace(&unit, "${1}\"\"").into_owned()
 }
 
 /// Whether `python` and `rust` differ only in where spans of a text element that draws a
@@ -444,20 +480,15 @@ pub fn units(svg: &str) -> Result<Units, String> {
 fn waiting(deck: &Deck) -> Vec<BTreeMap<String, &'static str>> {
     fn reason(e: &Element) -> Option<&'static str> {
         match &e.kind {
-            Kind::Picture { .. } => Some("picture"),
             Kind::Table(_) => Some("table"),
-            Kind::Frame(what) => Some(match what.as_str() {
-                "chart" | "chartex" => "chart",
-                "diagram" => "diagram",
-                _ => "graphic frame",
-            }),
+            Kind::Frame(what) => match what.as_str() {
+                "chart" | "chartex" => Some("chart"),
+                "diagram" => Some("diagram"),
+                "ole" => None,
+                _ => Some("graphic frame"),
+            },
             Kind::Group { children, .. } => children.iter().find_map(reason),
-            Kind::Shape(look) => look
-                .fill
-                .as_ref()
-                .is_some_and(|p| matches!(p.fill, Resolved::Image(_)))
-                .then_some("picture fill"),
-            Kind::Connector { .. } => None,
+            Kind::Picture { .. } | Kind::Shape(_) | Kind::Connector { .. } => None,
         }
     }
     let layer = |l: Layer| match l {
@@ -471,13 +502,6 @@ fn waiting(deck: &Deck) -> Vec<BTreeMap<String, &'static str>> {
         .map(|entry| {
             let mut out = BTreeMap::new();
             if let Ok(Some(slide)) = resolve_slide(deck, entry) {
-                if slide
-                    .background
-                    .as_ref()
-                    .is_some_and(|p| matches!(p.fill, Resolved::Image(_)))
-                {
-                    out.insert("background".to_owned(), "picture fill");
-                }
                 for e in &slide.elements {
                     if let Some(why) = reason(e) {
                         let path: Vec<String> = e.path.iter().map(ToString::to_string).collect();

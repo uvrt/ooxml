@@ -1,7 +1,7 @@
 //! Owns: a page's PNG as docx2svg's `svg_to_png` draws it with resvg -- the faces handed
 //! over ([`PageRaster`]: the files and folders, the system's fonts or not, the face the
 //! generic `sans-serif` names, read once), a metafile picture's SVG written inline on the
-//! way in ([`inline`]), the faces a text loses to a face of another family under one name
+//! way in (`ooxml_raster::inline`), the faces a text loses to a face of another family under one name
 //! found again without the rival's files (docx2svg's drawing plan, its passes drawn as one:
 //! `ooxml_fonts::plan`), and the drawing itself (`ooxml-raster`); a document's raster made
 //! from one with the system's fonts and folders, handed the faces its pages draw
@@ -10,7 +10,6 @@
 //! Must not: lay out or paint (the page's SVG is given), or change the SVG handed out.
 
 pub mod faces;
-pub mod inline;
 pub mod sized;
 
 use ooxml_fonts::plan::{text_queries, DrawingPlan, FacePool};
@@ -165,7 +164,7 @@ impl PageRaster {
     /// # Errors
     /// The SVG cannot be read or drawn at that size.
     pub fn png(&self, svg: &str, fit: Fit, background: Option<Rgba>) -> Result<Vec<u8>, RasterError> {
-        let svg = inline::inline_metafile_images(svg);
+        let svg = ooxml_raster::inline::inline_metafile_images(svg);
         let withheld = self.withheld(&svg);
         let options = RasterOptions {
             fit,

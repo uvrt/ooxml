@@ -1,14 +1,19 @@
 //! Owns: a slide's PNG as pptx2svg 0.3.10 draws it with resvg ([`SlideRaster`]): the faces it
 //! is handed -- the pptx2svg-fonts bundle's files read where they are installed, in order of
 //! file name, no system font, the generic families pointed at the bundle (ooxml-common's
-//! `GENERIC_FAMILY_DEFAULTS`) -- read once for a deck or a process, its pictures converted to
-//! sRGB through the profile they carry on the way in (`ooxml_raster::SrgbPictures`), and the
-//! drawing itself (`ooxml-raster`).
+//! `GENERIC_FAMILY_DEFAULTS`) -- read once for a deck or a process; the passes its SVG takes on
+//! the way in, in 0.3.10's order: pictures converted to sRGB through the profile they carry
+//! (`ooxml_raster::SrgbPictures`), metafile pictures written inline (`ooxml_raster::inline`),
+//! SVG pictures sized in pixels (`ooxml_raster::PixelSizedPictures`); and the drawing itself
+//! (`ooxml-raster`).
 //!
 //! Must not: paint (the slide's SVG is given), change the SVG handed out, or read a system
 //! font: a slide draws the same on every host.
 
-use ooxml_raster::{rasterise, Families, Fit, FontLoader, FontSet, RasterError, RasterOptions, SrgbPictures};
+use ooxml_raster::{
+    inline::inline_metafile_images, rasterise, Families, Fit, FontLoader, FontSet, PixelSizedPictures, RasterError,
+    RasterOptions, SrgbPictures,
+};
 use std::path::{Path, PathBuf};
 
 /// The faces the generic families name: ooxml-common's `GENERIC_FAMILY_DEFAULTS`, the
@@ -51,7 +56,8 @@ fn font_files(folder: &Path) -> Vec<PathBuf> {
 #[derive(Debug)]
 pub struct SlideRaster {
     fonts: FontSet,
-    pictures: SrgbPictures,
+    srgb: SrgbPictures,
+    sized: PixelSizedPictures,
 }
 
 impl SlideRaster {
@@ -66,7 +72,8 @@ impl SlideRaster {
         }
         SlideRaster {
             fonts: loader.build(),
-            pictures: SrgbPictures::default(),
+            srgb: SrgbPictures::default(),
+            sized: PixelSizedPictures::default(),
         }
     }
 
@@ -81,7 +88,9 @@ impl SlideRaster {
     /// # Errors
     /// The document cannot be read or drawn, or the PNG cannot be written.
     pub fn png(&self, svg: &str, fit: Fit) -> Result<Vec<u8>, RasterError> {
-        let svg = self.pictures.convert(svg);
+        let svg = self.srgb.convert(svg);
+        let svg = inline_metafile_images(&svg);
+        let svg = self.sized.convert(&svg);
         let options = RasterOptions {
             fit,
             ..RasterOptions::default()

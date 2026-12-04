@@ -26,7 +26,7 @@ use crate::text_chain::Holder;
 use ooxml_colour::{effective_colour_map, ColourContext, SourceColour, UnroundedColour, POWERPOINT};
 use ooxml_drawingml::drawable::Transform;
 use ooxml_drawingml::read::theme::Theme;
-use ooxml_drawingml::resolve::{self, Resolved, ResolvedEffects, ResolvedOutline};
+use ooxml_drawingml::resolve::{self, Resolved, ResolvedBlipEffects, ResolvedEffects, ResolvedOutline};
 use ooxml_drawingml::source::{EffectList, Fill, Geometry, Outline, ShapeStyle, StyleRef, Xfrm};
 use ooxml_drawingml::text::{ListStyle, TextBody};
 use ooxml_drawingml::tree::{self, Node, NodeInfo, Shape, TextRect};
@@ -110,12 +110,15 @@ pub enum Kind {
         /// The outline.
         outline: Option<ResolvedOutline>,
     },
-    /// A picture: its own geometry and outline (the picture itself is the painter's).
+    /// A picture: its own geometry, outline and picture effects (the picture itself is the
+    /// painter's).
     Picture {
         /// The geometry, where stated.
         geometry: Option<Geometry>,
         /// The outline.
         outline: Option<ResolvedOutline>,
+        /// `a:blip`'s effects, their colours resolved.
+        blip_effects: Option<ResolvedBlipEffects>,
     },
     /// A group: its children's space and its members.
     Group {
@@ -440,6 +443,7 @@ impl<'d> SheetContext<'d> {
                         Kind::Picture {
                             geometry: p.geometry.clone(),
                             outline: p.outline.as_ref().and_then(|o| self.outline(o, None)),
+                            blip_effects: p.blip_effects.as_ref().map(|b| resolve::blip_effects(&self.colours, b)),
                         },
                     )
                 }

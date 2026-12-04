@@ -320,9 +320,10 @@ def png_fingerprint(data: bytes) -> str:
 
 def fingerprinted(svg: str) -> str:
     """``svg`` with every embedded ``data:`` payload written as a fingerprint
-    (``data:fingerprint;<mime>,<print>``): a PNG's pixels (:func:`png_fingerprint`), any other
-    payload's bytes (the start of their SHA-256).  The Rust compare does the same to both sides,
-    so a decks folder kept outside the repository holds no pictures."""
+    (``data:fingerprint;<mime>,<print>``): a PNG's pixels (:func:`png_fingerprint`), an SVG's
+    text with its own pictures fingerprinted (a metafile drawing's bitmaps by their pixels), any
+    other payload's bytes (the start of their SHA-256).  The Rust compare does the same to both
+    sides, so a decks folder kept outside the repository holds no pictures."""
     import base64
     import re
 
@@ -332,7 +333,15 @@ def fingerprinted(svg: str) -> str:
             data = base64.b64decode(payload)
         except ValueError:
             return match.group(0)
-        mark = png_fingerprint(data) if mime == "image/png" else hashlib.sha256(data).hexdigest()[:16]
+        if mime == "image/png":
+            mark = png_fingerprint(data)
+        else:
+            if mime == "image/svg+xml" and b"base64," in data:
+                try:
+                    data = fingerprinted(data.decode("utf-8")).encode("utf-8")
+                except UnicodeDecodeError:
+                    pass
+            mark = hashlib.sha256(data).hexdigest()[:16]
         return f"data:fingerprint;{mime},{mark}"
 
     return re.sub(r"data:([\w.+/-]+);base64,([A-Za-z0-9+/=]+)", replace, svg)

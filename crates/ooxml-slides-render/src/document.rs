@@ -1,8 +1,8 @@
 //! Owns: one slide's SVG document, as pptx2svg 0.3.10's `render/svg.py` writes it
 //! (`render_slide_to_svg`): the slide's size in pixels as its `viewBox`, its output size (one
 //! of width and height given, the other follows the slide's proportions), the resources its
-//! elements reference in one `defs`, its background -- the stated fill over the whole slide,
-//! else PowerPoint's implicit white -- and its elements, each painted by `ooxml-render` under
+//! elements reference in one `defs`, its background -- the stated fill over the whole slide (a
+//! picture stretched over it), else PowerPoint's implicit white -- and its elements, each painted by `ooxml-render` under
 //! PowerPoint's rules with a fresh painting pass per slide, so ids stay stable and resources
 //! scoped to their document. SVG 1.1 with presentation attributes only.
 //!
@@ -10,7 +10,7 @@
 
 use crate::fonts::SlideFonts;
 use crate::lower::{lower_slide, Lowered};
-use ooxml_drawingml::drawable::{Element as DrawableElement, Meta};
+use ooxml_drawingml::drawable::{Element as DrawableElement, Fill, Meta};
 use ooxml_drawingml::units::emu_to_px;
 use ooxml_render::fill::fill_attrs;
 use ooxml_render::{render_element, Painter, POWERPOINT};
@@ -102,8 +102,16 @@ fn output_size(view: (f64, f64), width: Option<f64>, height: Option<f64>) -> (f6
     }
 }
 
-/// The background: the slide's fill over its whole size, else white.
+/// The background: the slide's fill over its whole size, else white; a picture stretched over
+/// it as an `<image>`, its tiling not read (0.3.10's `_render_background`).
 fn background(lowered: &Lowered, width: f64, height: f64, painter: &mut Painter<'_>) -> Element {
+    if let Some(Fill::Image { data, mime, .. }) = &lowered.background {
+        return Element::empty(Tag::Image)
+            .with("href", Value::Text(format!("data:{mime};base64,{data}")))
+            .num("width", width)
+            .num("height", height)
+            .word("preserveAspectRatio", "none");
+    }
     let mut rect = Element::empty(Tag::Rect).num("width", width).num("height", height);
     match &lowered.background {
         Some(fill) => {

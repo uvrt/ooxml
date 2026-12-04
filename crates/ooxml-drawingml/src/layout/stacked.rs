@@ -4,8 +4,10 @@
 //! descender at its size, its first baseline 7/6 of the ascender below the cell's top; a
 //! paragraph's characters wrapped into lines down the box's height by the text engine's
 //! DrawingML rule set (a space a cell, a space past the edge hanging and kept in its line), each
-//! line a column as wide as its widest cell, the columns left to right from the left inset; a
-//! paragraph's mark takes a cell below its last line, except the body's last paragraph's.
+//! line a column as wide as its widest cell, the columns left to right, placed across the box by
+//! the body's anchor (`text-wordartvert-anchors.json`: `t` from the left inset, `ctr` centred,
+//! `b` against the right inset); a paragraph's mark takes a cell below its last line, except the
+//! body's last paragraph's.
 //!
 //! Must not: draw, or measure a glyph's width (a stacked character takes its cell, whatever
 //! its width).
@@ -140,6 +142,20 @@ fn wrapped_lines(runs: &[DrawRun<'_>], available: f64, m: &dyn DrawingMeasure) -
     out
 }
 
+/// The columns placed across the box by `anchor`, `room` the width they leave
+/// (text-wordartvert-anchors.json): `t` at the left inset, `ctr` centred, `b` against the
+/// right inset.
+fn place_across(lines: &mut [StackedLine], anchor: &str, room: f64) {
+    let shift = match anchor {
+        "ctr" => room / 2.0,
+        "b" => room,
+        _ => return,
+    };
+    for line in lines {
+        line.x += shift;
+    }
+}
+
 /// `body` stacked in the box `d` (px), its sizes multiplied by `scale`.
 pub fn stack(body: &TextBody, d: Dims, scale: f64, m: &dyn DrawingMeasure) -> Stacked {
     let default = default_font_size(&body.paragraphs);
@@ -207,11 +223,17 @@ pub fn stack(body: &TextBody, d: Dims, scale: f64, m: &dyn DrawingMeasure) -> St
             x += width;
         }
     }
+    let text_width = x - d.left;
+    place_across(
+        &mut lines,
+        &body.properties.anchor,
+        d.width - d.left - d.right - text_width,
+    );
     Stacked {
         dims: d,
         lines,
         text_height: tallest,
-        text_width: x - d.left,
+        text_width,
     }
 }
 
@@ -294,5 +316,29 @@ mod tests {
         let two = stack(&body(&["Ab", "Cd"]), d, 1.0, &Calibri);
         let heights: Vec<f64> = two.lines.iter().map(|l| pt(l.height)).collect();
         assert_eq!(heights, [76.9, 51.27]);
+    }
+
+    /// The anchor places the columns across the box: the shifts PowerPoint draws
+    /// (text-wordartvert-anchors.json: one column 19.98 and 39.97 pt right of `t`'s for `ctr`
+    /// and `b`, two columns 7.17 pt for `ctr`).
+    #[test]
+    fn the_anchor_places_the_columns_across_the_box() {
+        let d = Dims {
+            width: 80.0 / 0.75,
+            height: 300.0 / 0.75,
+            left: 9.6,
+            right: 9.6,
+            top: 4.8,
+            bottom: 4.8,
+        };
+        let anchored = |texts: &[&str], anchor: &str| {
+            let mut b = body(texts);
+            b.properties.anchor = anchor.into();
+            stack(&b, d, 1.0, &Calibri).lines[0].x - d.left
+        };
+        assert_eq!(anchored(&["AAAA"], "t"), 0.0);
+        assert_eq!(pt(anchored(&["AAAA"], "ctr")), 19.98);
+        assert_eq!(pt(anchored(&["AAAA"], "b")), 39.97);
+        assert_eq!(pt(anchored(&["AA", "BB"], "ctr")), 7.17);
     }
 }
