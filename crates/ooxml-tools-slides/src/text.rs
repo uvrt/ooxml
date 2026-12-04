@@ -45,7 +45,7 @@ pub mod format_text;
 pub(crate) mod holder;
 mod links;
 pub mod replace_text;
-mod spec;
+pub(crate) mod spec;
 mod steps;
 
 /// Up to this many items, a call returns each target's own fit; beyond it (and in a batch)
@@ -112,6 +112,18 @@ pub fn set_text(args: &SetText, call: &DeckCall<'_>) -> ToolResult<Value> {
     ToolResult::done(done)
 }
 
+/// Whether text to write holds a slide's number by reference (0.1's `{{slide:s:262}}`), which
+/// waits for its port: written as given, it would be the reference's own text.
+pub(crate) fn names_a_slide_number(text: Option<&str>, paragraphs: Option<&[Paragraph]>) -> bool {
+    const SLIDE_NUMBER: &str = "{{slide:";
+    text.is_some_and(|t| t.contains(SLIDE_NUMBER))
+        || paragraphs
+            .into_iter()
+            .flatten()
+            .flat_map(|p| &p.runs)
+            .any(|r| r.text.contains(SLIDE_NUMBER))
+}
+
 /// The refusal of a form of `ppt_set_text` not ported yet.
 fn waiting(form: &str) -> ToolError {
     waiting_form("ppt_set_text", form)
@@ -128,6 +140,9 @@ pub(crate) fn waiting_form(tool: &str, form: &str) -> ToolError {
 fn item(call: &DeckCall<'_>, given: &SetTextItem, index: usize, warnings: &mut Vec<String>) -> Result<Item, ToolError> {
     let field = &format!("items[{index}]");
     let (text, paragraphs) = given_text(given, field, warnings)?;
+    if names_a_slide_number(text.as_deref(), paragraphs.as_deref()) {
+        return Err(waiting("with a slide number by reference ({{slide:...}})"));
+    }
     let target = given.target.clone();
     let (head, steps) = target
         .split_once('/')
@@ -282,16 +297,35 @@ fn whole_text_only(call: &DeckCall<'_>, index: usize, target: &str, holder: &str
     .at(format!("items[{index}].target"))
 }
 
-/// The item's `text` and `paragraphs` as they are written: an empty one beside the other says
-/// nothing, both saying the same are paragraphs, both saying different things or neither is
-/// refused (0.1's `given_text`).
+/// The item's `text` and `paragraphs` as they are written ([`one_text`]); neither is refused.
 fn given_text(
     given: &SetTextItem,
     field: &str,
     warnings: &mut Vec<String>,
 ) -> Result<(Option<String>, Option<Vec<Paragraph>>), ToolError> {
-    let mut text = given.text.clone();
-    let mut paragraphs = given.paragraphs.clone();
+    let (text, paragraphs) = one_text(given.text.as_deref(), given.paragraphs.as_deref(), field, warnings)?;
+    if text.is_none() && paragraphs.is_none() {
+        return Err(ToolError::refusal(
+            Refusal::InvalidArguments,
+            "give text or paragraphs",
+            WayOut::names(["text", "paragraphs"]).unwrap_or_else(|| WayOut::one(Value::from("text"))),
+        )
+        .at(format!("{field}.text")));
+    }
+    Ok((text, paragraphs))
+}
+
+/// An item's `text` and `paragraphs` as they are written: an empty one beside the other says
+/// nothing, both saying the same are paragraphs (a warning says so), both saying different
+/// things are refused (0.1's `given_text` and `one_text`).
+pub(crate) fn one_text(
+    text: Option<&str>,
+    paragraphs: Option<&[Paragraph]>,
+    field: &str,
+    warnings: &mut Vec<String>,
+) -> Result<(Option<String>, Option<Vec<Paragraph>>), ToolError> {
+    let mut text = text.map(str::to_owned);
+    let mut paragraphs = paragraphs.map(<[Paragraph]>::to_vec);
     // an empty one beside the other says nothing (0.1's `given_text`)
     if text.is_some() && paragraphs.is_some() {
         if paragraphs.as_ref().is_some_and(Vec::is_empty) {
@@ -322,14 +356,6 @@ fn given_text(
             "{field}: text and paragraphs say the same; paragraphs used -- give one of them"
         ));
         text = None;
-    }
-    if text.is_none() && paragraphs.is_none() {
-        return Err(ToolError::refusal(
-            Refusal::InvalidArguments,
-            "give text or paragraphs",
-            WayOut::names(["text", "paragraphs"]).unwrap_or_else(|| WayOut::one(Value::from("text"))),
-        )
-        .at(format!("{field}.text")));
     }
     Ok((text, paragraphs))
 }

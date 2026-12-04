@@ -54,6 +54,13 @@ pub enum StoreError<K: Ord + Debug, E: std::error::Error + 'static> {
         /// The version asked for.
         seq: Seq,
     },
+    /// What [`crate::Store::keep`] was given writes keys a step takes back: only an id
+    /// ledger's draws (keys [`crate::DocModel::kept`]) are kept without a step.
+    #[error("not a ledger's write alone: {keys:?}")]
+    NotLedger {
+        /// The keys a step takes back.
+        keys: KeySet<K>,
+    },
     /// The step asked for is no longer the one undo or redo would take next: another
     /// commit, undo or redo came first ([`crate::Store::undo_newest`]).
     #[error("the step that made version {step} is not the next to take any more")]

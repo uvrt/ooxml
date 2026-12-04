@@ -55,6 +55,7 @@ import hashlib
 import io
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -654,6 +655,25 @@ def _touches(difference: dict | None, kind: Any, prefix: str) -> bool:
                for path in difference["paths"])
 
 
+#: The fields of a call's answer that count the session's own history, not the call's: the
+#: version it answers (0.1 never numbers a version twice, an undone one included) and the ids
+#: of the shapes it made (0.1 never draws an id twice, an undone or refused call's included).
+#: A call taken up after a waiting answer runs in a new session holding the package as it was
+#: (:func:`_taken_up`), which has neither history: where these alone differ it is *waiting*
+#: (taken up), never equal; any other difference is a difference.
+SESSION_NUMBERS = tuple(re.compile(pattern) for pattern in (
+    r"result\.version",
+    r"result\.created\[\d+\]",
+    r"result\.app\.touched\[\d+\]\.(?:created|shapes)\[\d+\]",
+))
+
+
+def _session_numbers_only(difference: dict | None) -> bool:
+    """Whether ``difference`` (one ``call`` event's) is in :data:`SESSION_NUMBERS` alone."""
+    paths = (difference or {}).get("paths") or []
+    return bool(paths) and all(any(p.fullmatch(path) for p in SESSION_NUMBERS) for path in paths)
+
+
 def classify(expected: list[dict], replayed: list[dict], left: list[dict], found: list[dict]) -> list[dict]:
     """Each answer of a case's expected events classed (:data:`CLASSES`): ``{"at", "tool",
     "class"}``.  ``found`` are the differences (host_goldens.differences), ``left`` those no
@@ -669,7 +689,7 @@ def classify(expected: list[dict], replayed: list[dict], left: list[dict], found
         mine = _answers(have) if have else []
         for index, (tool, _answer, prefix) in enumerate(_answers(event)):  # _answer: the reference's
             answer = mine[index][1] if index < len(mine) else None
-            cascade = False
+            cascade = taken = False
             if waiting(answer):
                 kind = "waiting"
                 after = True
@@ -679,13 +699,18 @@ def classify(expected: list[dict], replayed: list[dict], left: list[dict], found
                 # state), after a waiting answer: what the refused call would have made (a ref, a
                 # step to undo, the parts it changed) is not in the state it is taken up from
                 kind, cascade = "waiting", True
+            elif after and event.get("event") == "call" and _session_numbers_only(left_at.get(at)):
+                # taken up from the state the reference began it in, without the session's
+                # history: only the numbers that history gives differ (SESSION_NUMBERS)
+                kind, taken = "waiting", True
             elif _touches(left_at.get(at), event.get("event"), prefix):
                 kind = "different"
             elif _touches(by_at.get(at), event.get("event"), prefix):
                 kind = "known"
             else:
                 kind = "equal"
-            out.append({"at": at, "tool": tool, "class": kind, **({"after": True} if cascade else {})})
+            out.append({"at": at, "tool": tool, "class": kind, **({"after": True} if cascade else {}),
+                        **({"taken_up": True} if taken else {})})
     return out
 
 
@@ -719,8 +744,10 @@ def report(rows: dict[str, list[dict]]) -> dict:
             tools.setdefault(row["tool"], Counter())[row["class"]] += 1
     total = Counter(row["class"] for found in rows.values() for row in found)
     after = sum(1 for found in rows.values() for row in found if row.get("after"))
+    taken = sum(1 for found in rows.values() for row in found if row.get("taken_up"))
     return {"streams": streams, "tools": {tool: dict(tools[tool]) for tool in sorted(tools)},
-            "total": {name: total.get(name, 0) for name in CLASSES}, "waiting_after": after}
+            "total": {name: total.get(name, 0) for name in CLASSES}, "waiting_after": after,
+            "waiting_taken_up": taken}
 
 
 def table(found: dict, key: str) -> str:
@@ -856,7 +883,8 @@ def main(argv: list[str] | None = None) -> int:
     total = found["total"]
     print(f"{args.package}: " + ", ".join(f"{total[c]} {c}" for c in CLASSES) +
           f" over {len(found['streams'])} stream(s); {found['waiting_after']} of the waiting refused after a "
-          "waiting call in their case")
+          f"waiting call in their case, {found['waiting_taken_up']} taken up after one differing only in the "
+          "session's version or new ids")
     values = values_root(args.package) / "values.jsonl"
     if values.exists():
         tools = Counter(json.loads(line)["tool"] for line in values.read_text(encoding="utf-8").splitlines() if line)

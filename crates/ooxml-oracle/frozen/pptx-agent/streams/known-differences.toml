@@ -46,3 +46,53 @@ tool = "ppt_format_text"
 at = 8
 fields = ["result.error.try_call"]
 cause = "Phase 4 T2 B1b (ooxml-tools-slides format_text): a refusal that offered no options carries the call made again on the shape itself (rule 2's way out; one acceptance, Rust's)"
+
+# Refusals by the host's acceptance, compared once T3a served ppt_add_shape (the call before them,
+# or the call itself): one that offered no options carries the call that would be made again
+# (tool design rule 2's way out; one acceptance, Rust's), as find_text's and format_text's above.
+[[difference]]
+rule = 1
+stream = "tests/test_saved_zip_layout"
+case = "test_saved_zip_layout::test_one_shape_changes_its_slide_and_what_a_save_derives#1"
+tool = "ppt_read_slides"
+at = 3
+fields = ["result.error.try_call"]
+cause = "Phase 3 D1 (ooxml-host, decision D4): a missing required argument (detail) is refused by Rust's acceptance with the call made again as its way out (rule 2); compared since Phase 4 T3a served ppt_add_shape, the call before it"
+
+[[difference]]
+rule = 1
+stream = "tests/test_tools"
+case = "test_tools::test_arrange_grid_refusals#1"
+tool = "ppt_arrange"
+at = 4
+fields = ["result.error.try_call"]
+cause = "Phase 3 D1 (ooxml-host, decision D4): a value under its minimum (columns 0) is refused by Rust's acceptance with the call made again at the minimum as its way out (rule 2); compared since Phase 4 T3a served ppt_add_shape, which made the shapes it names"
+
+[[difference]]
+rule = 1
+stream = "tests/test_tools"
+case = "test_tools::test_a_ref_name_that_is_none_is_refused_with_one_that_would_do#1"
+tool = "ppt_add_shape"
+at = 2
+fields = ["result.error.try_call", "result.doc", "result.version"]
+cause = "Phase 3 D1 (ooxml-host, decision D4): a ref that is no ref name is refused by Rust's acceptance before the document is read (no doc or version in the answer), with the call made again under a name that would do as its way out (rule 2); compared since Phase 4 T3a served ppt_add_shape"
+
+[[difference]]
+rule = 1
+stream = "tests/test_tools"
+case = "test_tools::test_a_folded_ref_that_names_another_shape_is_refused#1"
+tool = "ppt_add_shape"
+at = 3
+fields = ["result.error.try_call"]
+cause = "Phase 3 D1 (ooxml-host, decision D4): a folded ref that names another shape is refused by the host with the call made again under the folded name as its way out (rule 2); compared since Phase 4 T3a served ppt_add_shape"
+
+# A colour that is not one is refused by the one colour parser (ooxml_colour::spec, T2 D1 #566)
+# with three colours that would do as its options (rule 2's way out); 0.1 offered none.
+[[difference]]
+rule = 1
+stream = "tests/test_tool_errors"
+case = "test_tool_errors::test_the_librarys_argument_errors_keep_their_codes#1"
+tool = "ppt_add_shape"
+at = 2
+fields = ["result.error.valid_options"]
+cause = "Phase 4 T2 D1 (#566, ooxml_colour::spec): a colour that is not one is refused by the one colour parser, Rust's, with colours that would do as its options (rule 2's way out); compared since Phase 4 T3a served ppt_add_shape's fill"

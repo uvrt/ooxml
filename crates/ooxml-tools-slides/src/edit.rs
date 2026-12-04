@@ -319,6 +319,13 @@ impl Working {
         })
     }
 
+    /// What it drew, where it is refused: no step keeps its writes, but an id it drew stays
+    /// drawn (0.1: an id a rolled back call handed out stays taken).
+    #[must_use]
+    pub fn into_drawn(self) -> Seen {
+        self.drawn
+    }
+
     /// `seen` drawn: kept for the edit's later draws and its commit.
     fn drew(&mut self, seen: &Seen) {
         self.seen.add(seen);

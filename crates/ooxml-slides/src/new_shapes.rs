@@ -1,0 +1,386 @@
+//! Owns: the shapes a deck edit adds to a slide, a layout or a master, written as pptx-agent
+//! 0.1 writes them (its `authoring` module, measured in PowerPoint there): an autoshape styled
+//! by the theme as PowerPoint styles a new one ([`autoshape`]), a text box ([`text_box`]), each
+//! with its durable id stamped from the start; the name PowerPoint gives each
+//! ([`default_name`], [`shape_name`]); and a part's tree with a new shape last in its shape
+//! tree ([`with_shape_added`]).
+//!
+//! Must not: draw an id (the edit hands one in, from the ledger), write text but the empty
+//! paragraph a new shape has, or decide a fill or outline (the tool's, through
+//! `ooxml_drawingml::shape_props`).
+
+use crate::ids::STAMP_URI;
+use crate::new_parts::{a, p, A};
+use crate::stamp::STAMP_NAMESPACE;
+use ooxml_drawingml::shape_props::{preset_geometry, xfrm, Transform};
+use ooxml_xml::owned::Owned;
+use ooxml_xml::view::{child, local};
+use ooxml_xml::{Children, Element, Name, Node, QName};
+use std::sync::Arc;
+
+/// The name PowerPoint gives a shape of a preset its gallery does not offer.
+pub const GENERIC_NAME: &str = "Shape";
+/// The name PowerPoint gives a text box.
+pub const TEXT_BOX_NAME: &str = "TextBox";
+/// The prefix 0.1 declares its stamp's namespace with on a shape it makes.
+const STAMP_PREFIX: &str = "pa";
+
+/// Each preset's English name in PowerPoint (its `strman_f401` table, as 0.1 has it); a
+/// preset without one is [`GENERIC_NAME`].
+const SHAPE_NAMES: &[(&str, &str)] = &[
+    ("line", "Straight Connector"),
+    ("triangle", "Isosceles Triangle"),
+    ("rtTriangle", "Right Triangle"),
+    ("rect", "Rectangle"),
+    ("diamond", "Diamond"),
+    ("parallelogram", "Parallelogram"),
+    ("trapezoid", "Trapezoid"),
+    ("pentagon", "Regular Pentagon"),
+    ("hexagon", "Hexagon"),
+    ("heptagon", "Heptagon"),
+    ("octagon", "Octagon"),
+    ("decagon", "Decagon"),
+    ("dodecagon", "Dodecagon"),
+    ("star4", "4-Point Star"),
+    ("star5", "5-Point Star"),
+    ("star6", "6-Point Star"),
+    ("star7", "7-Point Star"),
+    ("star8", "8-Point Star"),
+    ("star10", "10-Point Star"),
+    ("star12", "12-Point Star"),
+    ("star16", "16-Point Star"),
+    ("star24", "24-Point Star"),
+    ("star32", "32-Point Star"),
+    ("roundRect", "Rounded Rectangle"),
+    ("round1Rect", "Round Single Corner Rectangle"),
+    ("round2SameRect", "Round Same Side Corner Rectangle"),
+    ("round2DiagRect", "Round Diagonal Corner Rectangle"),
+    ("snipRoundRect", "Snip and Round Single Corner Rectangle"),
+    ("snip1Rect", "Snip Single Corner Rectangle"),
+    ("snip2SameRect", "Snip Same Side Corner Rectangle"),
+    ("snip2DiagRect", "Snip Diagonal Corner Rectangle"),
+    ("plaque", "Plaque"),
+    ("ellipse", "Oval"),
+    ("teardrop", "Teardrop"),
+    ("homePlate", "Pentagon"),
+    ("chevron", "Chevron"),
+    ("pie", "Pie"),
+    ("blockArc", "Block Arc"),
+    ("donut", "Donut"),
+    ("noSmoking", "\"No\" Symbol"),
+    ("rightArrow", "Right Arrow"),
+    ("leftArrow", "Left Arrow"),
+    ("upArrow", "Up Arrow"),
+    ("downArrow", "Down Arrow"),
+    ("stripedRightArrow", "Striped Right Arrow"),
+    ("notchedRightArrow", "Notched Right Arrow"),
+    ("bentUpArrow", "Bent-Up Arrow"),
+    ("leftRightArrow", "Left-Right Arrow"),
+    ("upDownArrow", "Up-Down Arrow"),
+    ("leftUpArrow", "Left-Up Arrow"),
+    ("leftRightUpArrow", "Left-Right-Up Arrow"),
+    ("quadArrow", "Quad Arrow"),
+    ("leftArrowCallout", "Left Arrow Callout"),
+    ("rightArrowCallout", "Right Arrow Callout"),
+    ("upArrowCallout", "Up Arrow Callout"),
+    ("downArrowCallout", "Down Arrow Callout"),
+    ("leftRightArrowCallout", "Left-Right Arrow Callout"),
+    ("upDownArrowCallout", "Up-Down Arrow Callout"),
+    ("quadArrowCallout", "Quad Arrow Callout"),
+    ("bentArrow", "Bent Arrow"),
+    ("uturnArrow", "U-Turn Arrow"),
+    ("circularArrow", "Circular Arrow"),
+    ("curvedRightArrow", "Curved Right Arrow"),
+    ("curvedLeftArrow", "Curved Left Arrow"),
+    ("curvedUpArrow", "Curved Up Arrow"),
+    ("curvedDownArrow", "Curved Down Arrow"),
+    ("cube", "Cube"),
+    ("can", "Can"),
+    ("lightningBolt", "Lightning Bolt"),
+    ("heart", "Heart"),
+    ("sun", "Sun"),
+    ("moon", "Moon"),
+    ("smileyFace", "Smiley Face"),
+    ("irregularSeal1", "Explosion 1"),
+    ("irregularSeal2", "Explosion 2"),
+    ("foldedCorner", "Folded Corner"),
+    ("bevel", "Bevel"),
+    ("frame", "Frame"),
+    ("halfFrame", "Half Frame"),
+    ("corner", "L-Shape"),
+    ("diagStripe", "Diagonal Stripe"),
+    ("chord", "Chord"),
+    ("arc", "Arc"),
+    ("leftBracket", "Left Bracket"),
+    ("rightBracket", "Right Bracket"),
+    ("leftBrace", "Left Brace"),
+    ("rightBrace", "Right Brace"),
+    ("bracketPair", "Double Bracket"),
+    ("bracePair", "Double Brace"),
+    ("straightConnector1", "Straight Arrow Connector"),
+    ("bentConnector2", "Elbow Connector"),
+    ("bentConnector3", "Elbow Connector"),
+    ("bentConnector4", "Elbow Connector"),
+    ("bentConnector5", "Elbow Connector"),
+    ("curvedConnector2", "Curved Connector"),
+    ("curvedConnector3", "Curved Connector"),
+    ("curvedConnector4", "Curved Connector"),
+    ("curvedConnector5", "Curved Connector"),
+    ("callout1", "Line Callout 1 (No Border)"),
+    ("callout2", "Line Callout 2 (No Border)"),
+    ("callout3", "Line Callout 3 (No Border)"),
+    ("accentCallout1", "Line Callout 1 (Accent Bar)"),
+    ("accentCallout2", "Line Callout 2 (Accent Bar)"),
+    ("accentCallout3", "Line Callout 3 (Accent Bar)"),
+    ("borderCallout1", "Line Callout 1"),
+    ("borderCallout2", "Line Callout 2"),
+    ("borderCallout3", "Line Callout 3"),
+    ("accentBorderCallout1", "Line Callout 1 (Border and Accent Bar)"),
+    ("accentBorderCallout2", "Line Callout 2 (Border and Accent Bar)"),
+    ("accentBorderCallout3", "Line Callout 3 (Border and Accent Bar)"),
+    ("wedgeRectCallout", "Rectangular Callout"),
+    ("wedgeRoundRectCallout", "Rounded Rectangular Callout"),
+    ("wedgeEllipseCallout", "Oval Callout"),
+    ("cloudCallout", "Cloud Callout"),
+    ("cloud", "Cloud"),
+    ("ribbon", "Down Ribbon"),
+    ("ribbon2", "Up Ribbon"),
+    ("ellipseRibbon", "Curved Down Ribbon"),
+    ("ellipseRibbon2", "Curved Up Ribbon"),
+    ("verticalScroll", "Vertical Scroll"),
+    ("horizontalScroll", "Horizontal Scroll"),
+    ("wave", "Wave"),
+    ("doubleWave", "Double Wave"),
+    ("plus", "Cross"),
+    ("flowChartProcess", "Flowchart: Process"),
+    ("flowChartDecision", "Flowchart: Decision"),
+    ("flowChartInputOutput", "Flowchart: Data"),
+    ("flowChartPredefinedProcess", "Flowchart: Predefined Process"),
+    ("flowChartInternalStorage", "Flowchart: Internal Storage"),
+    ("flowChartDocument", "Flowchart: Document"),
+    ("flowChartMultidocument", "Flowchart: Multidocument"),
+    ("flowChartTerminator", "Flowchart: Terminator"),
+    ("flowChartPreparation", "Flowchart: Preparation"),
+    ("flowChartManualInput", "Flowchart: Manual Input"),
+    ("flowChartManualOperation", "Flowchart: Manual Operation"),
+    ("flowChartConnector", "Flowchart: Connector"),
+    ("flowChartPunchedCard", "Flowchart: Card"),
+    ("flowChartPunchedTape", "Flowchart: Punched Tape"),
+    ("flowChartSummingJunction", "Flowchart: Summing Junction"),
+    ("flowChartOr", "Flowchart: Or"),
+    ("flowChartCollate", "Flowchart: Collate"),
+    ("flowChartSort", "Flowchart: Sort"),
+    ("flowChartExtract", "Flowchart: Extract"),
+    ("flowChartMerge", "Flowchart: Merge"),
+    ("flowChartOnlineStorage", "Flowchart: Stored Data"),
+    ("flowChartMagneticTape", "Flowchart: Sequential Access Storage"),
+    ("flowChartMagneticDisk", "Flowchart: Magnetic Disk"),
+    ("flowChartMagneticDrum", "Flowchart: Direct Access Storage"),
+    ("flowChartDisplay", "Flowchart: Display"),
+    ("flowChartDelay", "Flowchart: Delay"),
+    ("flowChartAlternateProcess", "Flowchart: Alternate Process"),
+    ("flowChartOffpageConnector", "Flowchart: Off-page Connector"),
+    ("actionButtonBlank", "Action Button: Custom"),
+    ("actionButtonHome", "Action Button: Home"),
+    ("actionButtonHelp", "Action Button: Help"),
+    ("actionButtonInformation", "Action Button: Information"),
+    ("actionButtonForwardNext", "Action Button: Forward or Next"),
+    ("actionButtonBackPrevious", "Action Button: Back or Previous"),
+    ("actionButtonEnd", "Action Button: End"),
+    ("actionButtonBeginning", "Action Button: Beginning"),
+    ("actionButtonReturn", "Action Button: Return"),
+    ("actionButtonDocument", "Action Button: Document"),
+    ("actionButtonSound", "Action Button: Sound"),
+    ("actionButtonMovie", "Action Button: Movie"),
+    ("mathPlus", "Plus"),
+    ("mathMinus", "Minus"),
+    ("mathMultiply", "Multiply"),
+    ("mathDivide", "Division"),
+    ("mathEqual", "Equal"),
+    ("mathNotEqual", "Not Equal"),
+];
+
+/// The name PowerPoint gives a new shape of `preset`.
+#[must_use]
+pub fn shape_name(preset: &str) -> &'static str {
+    SHAPE_NAMES
+        .iter()
+        .find(|(name, _)| *name == preset)
+        .map_or(GENERIC_NAME, |(_, english)| english)
+}
+
+/// `"Rectangle 2"` for a shape whose `cNvPr@id` is 3: PowerPoint numbers one below.
+#[must_use]
+pub fn default_name(base: &str, id: u64) -> String {
+    format!("{base} {}", id.saturating_sub(1))
+}
+
+/// A new text box's autofit (`a:bodyPr`'s child).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Autofit {
+    /// The text may overflow (`a:noAutofit`).
+    None,
+    /// The text shrinks on overflow (`a:normAutofit`).
+    Normal,
+    /// The box is resized to its text (`a:spAutoFit`).
+    Shape,
+}
+
+impl Autofit {
+    fn tag(self) -> &'static str {
+        match self {
+            Autofit::None => "noAutofit",
+            Autofit::Normal => "normAutofit",
+            Autofit::Shape => "spAutoFit",
+        }
+    }
+}
+
+/// What a new shape is: its id (its local id too, stamped), its name, its frame and the
+/// language of its text.
+#[derive(Debug, Clone, Copy)]
+pub struct NewShape<'a> {
+    /// Its `cNvPr@id`, from the ledger.
+    pub id: u64,
+    /// Its name.
+    pub name: &'a str,
+    /// Its place and size.
+    pub frame: Transform,
+    /// The language its text takes (`a:endParaRPr@lang`).
+    pub language: &'a str,
+}
+
+/// A new autoshape of `preset` with its `a:avLst` `adjustments` (0.1's `autoshape`): styled
+/// by the theme as PowerPoint styles one (an `accent1` fill, its outline shaded 15%, its text
+/// in the minor font in `lt1`), its text anchored in the middle and centred.
+#[must_use]
+pub fn autoshape(shape: &NewShape<'_>, preset: &str, adjustments: &[(String, i64)]) -> Element {
+    let properties = p("spPr")
+        .with(xfrm(&a_name(), &a_name(), "xfrm", &shape.frame))
+        .with(preset_geometry(&a_name(), preset, adjustments));
+    p("sp")
+        .with(non_visual(shape, false))
+        .with(properties)
+        .with(style())
+        .with(text_body(
+            &[("rtlCol", "0"), ("anchor", "ctr")],
+            None,
+            shape.language,
+            true,
+        ))
+        .close()
+}
+
+/// A new text box (0.1's `text_box`): no fill, no outline, wrapping on, anchored at the top
+/// and aligned left, with `autofit`.
+#[must_use]
+pub fn text_box(shape: &NewShape<'_>, autofit: Autofit) -> Element {
+    let properties = p("spPr")
+        .with(xfrm(&a_name(), &a_name(), "xfrm", &shape.frame))
+        .with(preset_geometry(&a_name(), "rect", &[]))
+        .with(a("noFill"));
+    p("sp")
+        .with(non_visual(shape, true))
+        .with(properties)
+        .with(text_body(
+            &[("vert", "horz"), ("wrap", "square"), ("rtlCol", "0")],
+            Some(autofit),
+            shape.language,
+            false,
+        ))
+        .close()
+}
+
+/// `root` (a slide's, layout's or master's part) with `shape` last in its shape tree, before
+/// the tree's `p:extLst` (0.1's `append_in_order`); `None` where it has no shape tree.
+#[must_use]
+pub fn with_shape_added(root: &Element, shape: Element) -> Option<Element> {
+    let common = child(root, "cSld")?;
+    let tree = child(common, "spTree")?;
+    let mut nodes = tree.children().to_vec();
+    let at = nodes
+        .iter()
+        .position(|n| n.as_element().is_some_and(|e| local(e) == "extLst"))
+        .unwrap_or(nodes.len());
+    nodes.insert(at, Node::Element(Arc::new(shape)));
+    let tree_now = tree.with_children(Children::from_vec(nodes));
+    let common_now = swapped(common, tree, tree_now);
+    Some(swapped(root, common, common_now))
+}
+
+/// `parent` with its child `old` replaced by `new`.
+fn swapped(parent: &Element, old: &Element, new: Element) -> Element {
+    let mut new = Some(new);
+    let nodes = parent
+        .children()
+        .iter()
+        .map(|n| match n.as_element() {
+            Some(e) if std::ptr::eq(&**e, old) => new.take().map_or_else(|| n.clone(), |e| Node::Element(Arc::new(e))),
+            _ => n.clone(),
+        })
+        .collect();
+    parent.with_children(Children::from_vec(nodes))
+}
+
+/// `p:nvSpPr` with the shape's stamped `p:cNvPr` (0.1's `_stamped_cnv_pr`).
+fn non_visual(shape: &NewShape<'_>, text_box: bool) -> Owned {
+    let id = shape.id.to_string();
+    let stamp = Owned::named(Some(STAMP_PREFIX), "id", Some(STAMP_NAMESPACE))
+        .declaring(STAMP_PREFIX, STAMP_NAMESPACE)
+        .with_attr("val", &id);
+    let properties = p("cNvPr")
+        .with_attr("id", &id)
+        .with_attr("name", shape.name)
+        .with(a("extLst").with(a("ext").with_attr("uri", STAMP_URI).with(stamp)));
+    let kind = if text_box {
+        p("cNvSpPr").with_attr("txBox", "1")
+    } else {
+        p("cNvSpPr")
+    };
+    p("nvSpPr").with(properties).with(kind).with(p("nvPr"))
+}
+
+/// An autoshape's `p:style` (0.1's `_style`).
+fn style() -> Owned {
+    let scheme = |tag: &str, idx: &str, shade: Option<&str>| {
+        let mut colour = a("schemeClr").with_attr("val", "accent1");
+        if let Some(shade) = shade {
+            colour.push(a("shade").with_attr("val", shade));
+        }
+        a(tag).with_attr("idx", idx).with(colour)
+    };
+    p("style")
+        .with(scheme("lnRef", "2", Some("15000")))
+        .with(scheme("fillRef", "1", None))
+        .with(scheme("effectRef", "0", None))
+        .with(
+            a("fontRef")
+                .with_attr("idx", "minor")
+                .with(a("schemeClr").with_attr("val", "lt1")),
+        )
+}
+
+/// A new shape's text body: one empty paragraph (0.1's `_text_body`).
+fn text_body(attributes: &[(&str, &str)], autofit: Option<Autofit>, language: &str, centred: bool) -> Owned {
+    let mut properties = a("bodyPr");
+    for (name, value) in attributes {
+        properties.set_attr(name, value);
+    }
+    if let Some(autofit) = autofit {
+        properties.push(a(autofit.tag()));
+    }
+    let mut paragraph = a("p");
+    if centred {
+        paragraph.push(a("pPr").with_attr("algn", "ctr"));
+    }
+    paragraph.push(a("endParaRPr").with_attr("lang", language));
+    p("txBody").with(properties).with(a("lstStyle")).with(paragraph)
+}
+
+/// A name in DrawingML's namespace with the `a` prefix.
+fn a_name() -> Name {
+    Arc::new(QName::new(Some("a"), "a", Some(A)))
+}
+
+#[cfg(test)]
+mod tests;

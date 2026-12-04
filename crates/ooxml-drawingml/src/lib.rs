@@ -19,6 +19,8 @@
 //!   and broken by its DrawingML rule set ([`layout`]; phase 4, R2), in pixels
 //!   ([`units`]).
 //! - a text body's runs, paragraphs and frame formatted ([`text_format`]; T2);
+//! - a shape's properties written: its transform, preset geometry and adjustments, fill and
+//!   outline ([`shape_props`]; T3);
 //! - a text body's text rewritten with its formatting kept character by character, for a
 //!   chart title and a slide shape alike ([`text_edit`]).
 //!
@@ -37,6 +39,7 @@ pub mod presets;
 mod pyfmt;
 pub mod read;
 pub mod resolve;
+pub mod shape_props;
 pub mod source;
 pub mod svg_picture;
 pub mod table_style_names;
