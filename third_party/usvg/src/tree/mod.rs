@@ -1501,7 +1501,9 @@ impl DecodedImage {
     /// `data` as `width` x `height` premultiplied RGBA pixels, or `None` when a side is zero or
     /// `data` is not four bytes a pixel.
     pub fn new(width: u32, height: u32, data: Vec<u8>) -> Option<Self> {
-        let len = (width as usize).checked_mul(height as usize)?.checked_mul(4)?;
+        let len = (width as usize)
+            .checked_mul(height as usize)?
+            .checked_mul(4)?;
         (width > 0 && height > 0 && data.len() == len).then_some(DecodedImage {
             width,
             height,

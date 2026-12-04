@@ -219,7 +219,10 @@ impl Held {
                 return Some(HeldImage::Decoded(pixels));
             }
         }
-        Some(HeldImage::Encoded(picture.prepared.usvg_mime(), Arc::clone(&picture.prepared.data)))
+        Some(HeldImage::Encoded(
+            picture.prepared.usvg_mime(),
+            Arc::clone(&picture.prepared.data),
+        ))
     }
 
     /// The document with every metafile picture written inline, held or a `data:` URI
