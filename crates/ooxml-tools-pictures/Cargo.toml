@@ -1,0 +1,17 @@
+[package]
+name = "ooxml-tools-pictures"
+version = "0.1.0"
+description = "What a tool placing a picture reads, for every format: an image blob, the application's asset catalogue, an SVG checked as untrusted data and its PNG fallback drawn"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+ooxml-base.workspace = true
+ooxml-tools.workspace = true
+ooxml-drawingml.workspace = true
+ooxml-raster.workspace = true
+
+[lints]
+workspace = true

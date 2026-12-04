@@ -149,6 +149,8 @@ fn measured(arguments: &Value) -> Result<Value, ToolError> {
         editor: None,
         batch: false,
         written: &[],
+        blobs: None,
+        pictures: ooxml_tools_pictures::PictureInputs::default(),
     };
     let (args, _) = AddShape::accept(arguments.clone(), Some("pptx")).unwrap();
     let done = measure(&args, &call, &Never)?;

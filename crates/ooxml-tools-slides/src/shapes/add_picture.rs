@@ -1,0 +1,592 @@
+//! Owns: `ppt_add_picture` (pptx-agent 0.1's): an image blob or a catalogue asset inserted
+//! on a slide, a layout or a master (its box, else its native size at the content area's top
+//! left: 0.1's `Slide.add_picture`), shown in a picture in place of its image (`target`,
+//! 0.1's `Shape.replace_image`: its frame, height or width kept, the rest following the new
+//! image from `anchor`), or filling an empty picture placeholder (0.1's
+//! `Shape.insert_picture`: cropped to its box); an SVG kept as one, with its PNG fallback
+//! drawn at the placed size and 300 dpi (`ooxml_tools_pictures::fallback`, the faces the host
+//! hands over), as 0.1 draws it; the DrawingML and the media as `ooxml_slides::pictures`
+//! writes them.
+//!
+//! Must not: write DrawingML or a package part itself, read the machine's fonts, check the
+//! deck after the edit or commit (the call's editor does).
+
+use super::frames::{transform_of, whole};
+use super::moving::followed;
+use super::set_shape::kind_name;
+use super::{change_shape, emu, shape_at};
+use crate::args::{AddPicture, AddPictureAnchor, AddPictureKeep};
+use crate::call::DeckCall;
+use crate::edit::{DeckEdit, Working};
+use crate::place::{host_at, Host};
+use crate::read::describe::{content_area, slide_content_area};
+use crate::read::sheet::box_pt;
+use crate::shapes::fit::resolved_frame;
+use crate::text::Found;
+use crate::FIND_ASSET;
+use ooxml_drawingml::picture_header::image_pixel_size;
+use ooxml_drawingml::shape_props::Transform;
+use ooxml_drawingml::svg_picture::{self, looks_like_svg};
+use ooxml_drawingml::transform::{set_extent, set_offset};
+use ooxml_slides::new_shapes::with_shape_added;
+use ooxml_slides::pictures::{
+    crop, filling, has_blip, media_kind, picture, picture_name, reimaged, with_image_relationship, with_media,
+    with_svg_media, NewPicture,
+};
+use ooxml_slides::reshape::with_shape;
+use ooxml_slides::{Deck, LedgerKey, ShapeIndex, Sheet};
+use ooxml_tools::{Done, Refusal, ToolError, ToolResult, TryCall, WayOut};
+use ooxml_tools_pictures::{fallback, fallback_pixels, image_blob, PictureInputs};
+use ooxml_xml::view::{child, local};
+use ooxml_xml::Element;
+use serde_json::{json, Map, Value};
+use std::sync::Arc;
+
+/// Where its internal errors say they came from.
+const WHERE: &str = "tools-slides:add_picture";
+/// The resolution an SVG's fallback is drawn at, at its placed size (0.1's `fallback_dpi`).
+const FALLBACK_DPI: f64 = 300.0;
+/// EMU per inch.
+const EMU_PER_INCH: f64 = 914_400.0;
+/// EMU per pixel at 96 dpi.
+const EMU_PER_PIXEL: i64 = 9_525;
+/// The formats 0.1 stores, as its refusal of any other names them.
+const FORMATS: &str = "bmp, gif, jpeg, jpg, png, tif, tiff";
+
+/// `ppt_add_picture`.
+pub fn add_picture(args: &AddPicture, call: &DeckCall<'_>) -> ToolResult<Value> {
+    let retry = TryCall {
+        tool: call.tool.to_owned(),
+        arguments: call.arguments.clone(),
+        fill: vec!["image".to_owned()],
+    };
+    let image = match source(args, call, &retry) {
+        Ok(image) => image,
+        Err(error) => return ToolResult::failed(error),
+    };
+    let editor = match call.editor() {
+        Ok(editor) => editor,
+        Err(error) => return ToolResult::failed(error),
+    };
+    let edit = PictureEdit {
+        args,
+        image: &image,
+        pictures: call.pictures,
+    };
+    let edited = match editor.run(&edit) {
+        Ok(edited) => edited,
+        Err(error) => return ToolResult::failed(error),
+    };
+    let text = |key: &str| {
+        edited
+            .out
+            .get(key)
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_owned()
+    };
+    let address = text("address");
+    let mut done = Done::new(format!("{} picture {address}", text("verb")));
+    if args.target.is_some() {
+        done.changed = vec![address.clone()];
+    } else {
+        done.created = vec![address.clone()];
+    }
+    if let Some(name) = args.ref_.clone().filter(|r| !r.is_empty()) {
+        done.refs = vec![(name, address)];
+    }
+    done.data = edited.out.get("data").cloned();
+    ToolResult::done(done)
+}
+
+/// The bytes a call places, an SVG read as untrusted data.
+struct Image {
+    /// The bytes given.
+    data: Arc<[u8]>,
+    /// For an SVG, its own size in pixels at 96 dpi (`None`: it states none), or why it is
+    /// not one 0.1 places; `None` for a bitmap.
+    svg: Option<Result<Option<(f64, f64)>, String>>,
+}
+
+impl Image {
+    /// Whether it is an SVG.
+    fn is_svg(&self) -> bool {
+        self.svg.is_some()
+    }
+
+    /// For an SVG, its own size (`Some(None)`: it states none); `None` for a bitmap.
+    ///
+    /// # Errors
+    /// The SVG's refusal (0.1 parses it as it places it: after the slide's and the target's).
+    fn svg_size(&self) -> Result<Option<Option<(f64, f64)>>, ToolError> {
+        match &self.svg {
+            None => Ok(None),
+            Some(Ok(native)) => Ok(Some(*native)),
+            Some(Err(message)) => Err(library(message.clone(), "image")),
+        }
+    }
+}
+
+/// The bytes of the asset or the image blob the call names (0.1 reads them first), an SVG
+/// among them read as untrusted data.
+fn source(args: &AddPicture, call: &DeckCall<'_>, retry: &TryCall) -> Result<Image, ToolError> {
+    let data = match args.asset.as_deref() {
+        Some(asset) => {
+            let Some(assets) = call.pictures.assets else {
+                let what = "ppt_add_picture asset without the application's catalogue";
+                return Err(ToolError::not_supported(what, WayOut::call(retry.clone())).at("asset"));
+            };
+            assets.fetch(asset, "asset", FIND_ASSET)?.data
+        }
+        None => {
+            let Some(blobs) = call.blobs else {
+                let what = "ppt_add_picture without the session's blobs";
+                return Err(ToolError::not_supported(what, WayOut::call(retry.clone())).at("image"));
+            };
+            image_blob(blobs, args.image.as_deref().unwrap_or_default(), retry)?
+        }
+    };
+    let svg = looks_like_svg(&data).then(|| svg_picture::read(&data).map_err(|e| e.0));
+    Ok(Image { data, svg })
+}
+
+/// A refusal of 0.1's library (`ArgumentError`, `invalid_arguments` with no field): its words,
+/// and the argument to look at.
+fn library(message: impl Into<String>, option: &str) -> ToolError {
+    ToolError::refusal(Refusal::InvalidArguments, message, WayOut::one(Value::from(option)))
+}
+
+/// The edit: the picture inserted, its image replaced or the placeholder filled.
+struct PictureEdit<'a> {
+    args: &'a AddPicture,
+    image: &'a Image,
+    pictures: PictureInputs<'a>,
+}
+
+/// What a placed picture was made of: its id, its element, the bytes shown.
+struct Placed {
+    id: u64,
+    element: Element,
+}
+
+impl DeckEdit for PictureEdit<'_> {
+    fn prepare(&self, working: &mut Working) -> Result<Value, ToolError> {
+        let (address, verb, found) = match (self.args.slide.as_deref(), self.args.target.as_deref()) {
+            (Some(slide), _) => self.insert(working, slide)?,
+            (None, Some(target)) => self.on_target(working, target)?,
+            (None, None) => return Err(ToolError::internal("neither slide nor target", WHERE)),
+        };
+        let data = reply_data(working, &found, &address)?;
+        Ok(json!({ "address": address, "verb": verb, "data": data }))
+    }
+}
+
+impl PictureEdit<'_> {
+    /// A new picture on the slide, layout or master `slide` names (0.1's `add_picture`).
+    fn insert(&self, working: &mut Working, slide: &str) -> Result<(String, &'static str, Found), ToolError> {
+        let host = host_at(working.deck(), slide, "slide")?;
+        let (offset, size) = match &self.args.box_ {
+            Some(b) => ((emu(b.x), emu(b.y)), Some((emu(b.w), emu(b.h)))),
+            None => {
+                let (left, top, _, _) = host_area(working.deck(), &host)?;
+                ((left, top), None)
+            }
+        };
+        let placed = self.placed(working, &host, offset, size)?;
+        let tree = working.tree(&host.part)?;
+        let root = with_shape_added(tree.root(), placed.element)
+            .ok_or_else(|| ToolError::internal(format!("{} has no shape tree", host.part), WHERE))?;
+        working.put(&host.part, tree.with_root(Arc::new(root)));
+        let local = placed.id.to_string();
+        let found = Found {
+            part: host.part.clone(),
+            sheet: host.sheet.clone(),
+            local: local.clone(),
+        };
+        Ok((host.address(&local), "Inserted", found))
+    }
+
+    /// The picture `target` names shown the image, or the empty picture placeholder it names
+    /// filled with it.
+    fn on_target(&self, working: &mut Working, target: &str) -> Result<(String, &'static str, Found), ToolError> {
+        let found = shape_at(working.deck(), target, "target")?;
+        let element = found
+            .element(working.deck())
+            .ok_or_else(|| ToolError::internal(format!("{target} went missing"), WHERE))?;
+        let kind = local(&element);
+        if kind == "sp" && placeholder_type(&element) == Some("pic") {
+            return self.fill(working, &found, &element);
+        }
+        if kind != "pic" {
+            let message = format!("{target} is a {}, not a picture", kind_name(kind));
+            return Err(
+                ToolError::refusal(Refusal::InvalidArguments, message, WayOut::one(Value::from("slide"))).at("target"),
+            );
+        }
+        self.replace(working, &found, &element)?;
+        Ok((
+            format!("{}.{}", found.sheet, found.local),
+            "Replaced the image of",
+            found,
+        ))
+    }
+
+    /// The picture 0.1's `add_picture` makes on `host` at `offset`, `size` EMU or its own
+    /// size: an SVG's fallback drawn, the image and an SVG stored and related, its id drawn.
+    fn placed(
+        &self,
+        working: &mut Working,
+        host: &Host,
+        (x, y): (i64, i64),
+        size: Option<(i64, i64)>,
+    ) -> Result<Placed, ToolError> {
+        let (png, size) = match self.image.svg_size()? {
+            Some(native) => {
+                let size = match (size, native) {
+                    (Some(size), _) => size,
+                    (None, Some((w, h))) => (natural(w), natural(h)),
+                    (None, None) => {
+                        return Err(library(
+                            "the SVG states no size (width, height or viewBox): pass width and height",
+                            "box",
+                        ))
+                    }
+                };
+                (self.drawn(size)?, Some(size))
+            }
+            None => (Arc::clone(&self.image.data), size),
+        };
+        let (cx, cy) = match size {
+            Some(size) => size,
+            None => match image_pixel_size(&png).filter(|(w, h)| *w > 0 && *h > 0) {
+                Some((w, h)) => (i64::from(w) * EMU_PER_PIXEL, i64::from(h) * EMU_PER_PIXEL),
+                None => return Err(library("cannot read this image's size; pass width and height", "box")),
+            },
+        };
+        let (embed, svg) = self.stored(working, &host.part, &png)?;
+        let id = working
+            .new_shape_ids(&host.key, &host.part, 1)?
+            .first()
+            .copied()
+            .ok_or_else(|| ToolError::internal("the ledger drew no id", WHERE))?;
+        let name = picture_name(id, svg.is_some());
+        let element = picture(&NewPicture {
+            id,
+            name: &name,
+            description: None,
+            frame: Transform {
+                x,
+                y,
+                cx,
+                cy,
+                ..Transform::default()
+            },
+            embed: &embed,
+            svg: svg.as_deref(),
+        });
+        Ok(Placed { id, element })
+    }
+
+    /// `png` (the image shown) stored and related from `part`, then the SVG where it is one:
+    /// their relationships (0.1's order: the image's first).
+    fn stored(
+        &self,
+        working: &mut Working,
+        part: &str,
+        png: &Arc<[u8]>,
+    ) -> Result<(String, Option<String>), ToolError> {
+        let Some(kind) = media_kind(png) else {
+            return Err(library(
+                format!("unsupported image format; expected one of {FORMATS}"),
+                "image",
+            ));
+        };
+        let internal = |e: ooxml_opc::OpcError| ToolError::internal(e.to_string(), WHERE);
+        let package = working.package_now()?;
+        let (package, media) = with_media(&package, png, kind).map_err(internal)?;
+        let (mut package, embed) = with_image_relationship(&package, part, &media).map_err(internal)?;
+        let mut svg = None;
+        if self.image.is_svg() {
+            let (stored, media) = with_svg_media(&package, &self.image.data).map_err(internal)?;
+            let (related, rel) = with_image_relationship(&stored, part, &media).map_err(internal)?;
+            package = related;
+            svg = Some(rel);
+        }
+        working.adopt(&package)?;
+        Ok((embed, svg))
+    }
+
+    /// The SVG's PNG fallback for a frame of `size` EMU, at [`FALLBACK_DPI`] (0.1's
+    /// `svgpicture.rasterise`).
+    fn drawn(&self, (cx, cy): (i64, i64)) -> Result<Arc<[u8]>, ToolError> {
+        #[allow(clippy::cast_precision_loss, reason = "EMU are far below 2^52")]
+        let pixels = fallback_pixels(
+            (
+                cx as f64 * FALLBACK_DPI / EMU_PER_INCH,
+                cy as f64 * FALLBACK_DPI / EMU_PER_INCH,
+            ),
+            1.0,
+        );
+        fallback(&self.image.data, pixels, &self.pictures).map_err(|m| library(m, "image"))
+    }
+
+    /// The empty picture placeholder `found` (`element`) filled with the picture (0.1's
+    /// `insert_picture`): on a slide only, empty, with a box to fill.
+    fn fill(
+        &self,
+        working: &mut Working,
+        found: &Found,
+        element: &Element,
+    ) -> Result<(String, &'static str, Found), ToolError> {
+        let address = format!("{}.{}", found.sheet, found.local);
+        let Sheet::Slide(slide) = found.sheet else {
+            let kind = if matches!(found.sheet, Sheet::Master(_)) {
+                "master"
+            } else {
+                "layout"
+            };
+            return Err(library(
+                format!("{address} is on a {kind}; fill the placeholder on a slide made on it"),
+                "target",
+            ));
+        };
+        if holds_text(element) {
+            return Err(library(
+                format!("{address} holds text; a picture placeholder takes a picture only when empty"),
+                "target",
+            ));
+        }
+        let Some(frame) = resolved_frame(working.deck(), &found.part, &found.local) else {
+            return Err(library(
+                format!("{address} has no box to fill, its own or its layout's"),
+                "target",
+            ));
+        };
+        let host = Host {
+            part: found.part.clone(),
+            sheet: found.sheet.clone(),
+            key: LedgerKey::Slide(slide),
+        };
+        let placed = self.placed(working, &host, (frame.x, frame.y), Some((frame.cx, frame.cy)))?;
+        let cut = crop((frame.cx, frame.cy), image_pixel_size(&self.image.data));
+        let tree = working.tree(&found.part)?;
+        let index = ShapeIndex::of_part(tree.root());
+        let path = index
+            .find(&found.local)
+            .map(|e| e.path.clone())
+            .ok_or_else(|| ToolError::internal(format!("{address} went missing"), WHERE))?;
+        let root = filling(tree.root(), &path, &placed.element, cut.as_ref())
+            .ok_or_else(|| ToolError::internal(format!("{address} went missing"), WHERE))?;
+        working.put(&found.part, tree.with_root(Arc::new(root)));
+        let id = child(element, "nvSpPr")
+            .and_then(|nv| child(nv, "cNvPr"))
+            .and_then(|c| c.attribute(None, "id"))
+            .map_or_else(|| placed.id.to_string(), str::to_owned);
+        let filled = Found {
+            part: found.part.clone(),
+            sheet: found.sheet.clone(),
+            local: id.clone(),
+        };
+        Ok((format!("{}.{id}", found.sheet), "Filled placeholder with", filled))
+    }
+
+    /// The picture `found` (`element`) shown the image (0.1's `replace_image`): its frame kept,
+    /// or its height or width with the rest following the image from the anchor, or none.
+    fn replace(&self, working: &mut Working, found: &Found, element: &Element) -> Result<(), ToolError> {
+        let address = format!("{}.{}", found.sheet, found.local);
+        if !has_blip(element) {
+            return Err(library(
+                format!("{address}: a picture has no image to replace"),
+                "target",
+            ));
+        }
+        let svg = self.image.svg_size()?;
+        let pixels: Option<(f64, f64)> = match svg {
+            Some(native) => native,
+            None => image_pixel_size(&self.image.data).map(|(w, h)| (f64::from(w), f64::from(h))),
+        };
+        let bounds = resolved_frame(working.deck(), &found.part, &found.local);
+        let keep = self.args.keep.unwrap_or(AddPictureKeep::Frame);
+        let frame = if keep == AddPictureKeep::Frame {
+            None
+        } else {
+            let Some((pw, ph)) = pixels.filter(|(w, h)| *w != 0.0 && *h != 0.0) else {
+                return Err(library(
+                    "cannot read this image's size; keep='frame' needs none",
+                    "keep",
+                ));
+            };
+            let Some(b) = bounds else {
+                return Err(library(format!("{address}: the picture has no frame to keep"), "keep"));
+            };
+            Some(kept_frame(
+                &b,
+                (pw, ph),
+                keep,
+                self.args.anchor.unwrap_or(AddPictureAnchor::TopLeft),
+            ))
+        };
+        let png = match svg {
+            Some(_) => {
+                let size = match (&frame, &bounds) {
+                    (Some(f), _) => (f.cx, f.cy),
+                    (None, Some(b)) => (b.cx, b.cy),
+                    (None, None) => {
+                        return Err(library(
+                            format!("{address}: the picture has no size to draw the SVG at"),
+                            "target",
+                        ))
+                    }
+                };
+                self.drawn(size)?
+            }
+            None => Arc::clone(&self.image.data),
+        };
+        working.mutating(&found.part, &found.local)?;
+        let (embed, svg) = self.stored(working, &found.part, &png)?;
+        let tree = working.tree(&found.part)?;
+        if let Some(root) = with_shape(tree.root(), &found.local, |pic| reimaged(pic, &embed, svg.as_deref())) {
+            working.put(&found.part, tree.with_root(Arc::new(root)));
+        }
+        if let Some(frame) = frame {
+            let inherited = bounds.unwrap_or_default();
+            change_shape(working, &found.part, &found.local, |shape, a| {
+                set_offset(transform_of(shape, a)?, a, Some(frame.x), Some(frame.y), &inherited);
+                Some(())
+            })?;
+            followed(working, found, true)?;
+            change_shape(working, &found.part, &found.local, |shape, a| {
+                set_extent(transform_of(shape, a)?, a, Some(frame.cx), Some(frame.cy), &inherited);
+                Some(())
+            })?;
+            followed(working, found, true)?;
+        }
+        Ok(())
+    }
+}
+
+/// A picture's new frame for an image of `pixels` (0.1's `replace_image`): its height or its
+/// width kept and the other in the image's proportions, or neither (the image at 96 dpi); the
+/// frame's point `anchor` staying put. Rounded half to even, as 0.1 rounds.
+#[allow(clippy::cast_precision_loss, reason = "EMU are far below 2^52")]
+fn kept_frame(bounds: &Transform, (pw, ph): (f64, f64), keep: AddPictureKeep, anchor: AddPictureAnchor) -> Transform {
+    let round = super::frames::whole;
+    let (width, height) = (bounds.cx as f64, bounds.cy as f64);
+    let (new_w, new_h) = match keep {
+        AddPictureKeep::Height => (round(height * pw / ph), bounds.cy),
+        AddPictureKeep::Width => (bounds.cx, round(width * ph / pw)),
+        _ => (round(pw * EMU_PER_INCH / 96.0), round(ph * EMU_PER_INCH / 96.0)),
+    };
+    let (fx, fy) = anchor_point(anchor);
+    Transform {
+        x: round(bounds.x as f64 + (width - new_w as f64) * fx),
+        y: round(bounds.y as f64 + (height - new_h as f64) * fy),
+        cx: new_w,
+        cy: new_h,
+        ..Transform::default()
+    }
+}
+
+/// Where in the frame an anchor is, as fractions of its width and height (0.1's `_ANCHORS`).
+fn anchor_point(anchor: AddPictureAnchor) -> (f64, f64) {
+    match anchor {
+        AddPictureAnchor::TopLeft => (0.0, 0.0),
+        AddPictureAnchor::Top => (0.5, 0.0),
+        AddPictureAnchor::TopRight => (1.0, 0.0),
+        AddPictureAnchor::Left => (0.0, 0.5),
+        AddPictureAnchor::Center => (0.5, 0.5),
+        AddPictureAnchor::Right => (1.0, 0.5),
+        AddPictureAnchor::BottomLeft => (0.0, 1.0),
+        AddPictureAnchor::Bottom => (0.5, 1.0),
+        AddPictureAnchor::BottomRight => (1.0, 1.0),
+    }
+}
+
+/// An SVG's own size in pixels as EMU (0.1's `size_emu`: `round(native * 914400 / 96)`).
+fn natural(pixels: f64) -> i64 {
+    super::frames::whole(pixels * EMU_PER_INCH / 96.0)
+}
+
+/// The content area of `host` (0.1's `content_area`): a slide's from its layout; a layout's
+/// or a master's has no layout to read (0.1's `layout` is `None` there).
+fn host_area(deck: &Deck, host: &Host) -> Result<(i64, i64, i64, i64), ToolError> {
+    match deck.slides().iter().find(|e| e.part == host.part) {
+        Some(entry) => slide_content_area(deck, entry).map_err(|e| ToolError::internal(e.to_string(), WHERE)),
+        None => Ok(content_area(deck.size(), &[], &[])),
+    }
+}
+
+/// A shape's placeholder type (`p:nvSpPr/p:nvPr/p:ph@type`).
+fn placeholder_type(shape: &Element) -> Option<&str> {
+    child(shape, "nvSpPr")
+        .and_then(|nv| child(nv, "nvPr"))
+        .and_then(|nv| child(nv, "ph"))
+        .and_then(|ph| ph.attribute(None, "type"))
+}
+
+/// Whether a shape holds text other than white space (0.1's `(self.text or "").strip()`).
+fn holds_text(shape: &Element) -> bool {
+    fn any_text(element: &Element) -> bool {
+        (local(element) == "t" && !ooxml_xml::view::text(element).trim().is_empty())
+            || element.child_elements().any(|c| any_text(c))
+    }
+    child(shape, "txBody").is_some_and(any_text)
+}
+
+/// The reply's data for the picture `found` as the edit has left it (`address`): its box,
+/// its image's own size in pixels (an SVG's, rounded), whether it is an SVG.
+fn reply_data(working: &Working, found: &Found, address: &str) -> Result<Value, ToolError> {
+    let deck = working.deck_now()?;
+    let frame = resolved_frame(&deck, &found.part, &found.local).map(|t| (t.x, t.y, t.cx, t.cy));
+    let element = found
+        .element(&deck)
+        .ok_or_else(|| ToolError::internal(format!("{address} went missing"), WHERE))?;
+    let blip = child(&element, "blipFill").and_then(|f| child(f, "blip"));
+    let embed = |e: &Element| {
+        e.attributes()
+            .iter()
+            .find(|a| a.name.local() == "embed" && a.name.namespace() == Some(R))
+            .map(|a| a.value.to_string())
+    };
+    let svg_blip = blip.and_then(|b| {
+        child(b, "extLst")?
+            .child_elements()
+            .filter(|ext| ext.attribute(None, "uri") == Some(svg_picture::SVG_BLIP_EXT_URI))
+            .find_map(|ext| {
+                ext.child_elements()
+                    .find(|e| e.name().is(Some(svg_picture::ASVG_NS), "svgBlip"))
+            })
+    });
+    let package = deck.package();
+    let relationships = package
+        .relationships(&found.part)
+        .map_err(|e| ToolError::internal(e.to_string(), WHERE))?;
+    let bytes = |id: Option<String>| -> Option<Arc<[u8]>> {
+        let part = relationships.get(&id?)?.target_part.clone()?;
+        package.read(&part).ok().flatten()
+    };
+    let (native, svg) = match svg_blip.and_then(|s| bytes(embed(s))) {
+        Some(svg) => {
+            let native = svg_picture::read(&svg).ok().flatten();
+            (native.map_or(Value::Null, |(w, h)| json!([whole(w), whole(h)])), true)
+        }
+        None => {
+            let size = blip.and_then(|b| bytes(embed(b))).and_then(|b| image_pixel_size(&b));
+            (size.map_or(Value::Null, |(w, h)| json!([w, h])), false)
+        }
+    };
+    let mut data = Map::new();
+    data.insert("address".into(), Value::from(address));
+    data.insert("box".into(), box_pt(frame));
+    data.insert("native_px".into(), native);
+    if svg {
+        data.insert("svg".into(), Value::Bool(true));
+    }
+    Ok(Value::Object(data))
+}
+
+/// Relationships' namespace.
+const R: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+
+#[cfg(test)]
+mod tests;

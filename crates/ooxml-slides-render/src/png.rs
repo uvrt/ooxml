@@ -6,16 +6,24 @@
 //! (`ooxml_raster::SrgbPictures`), metafile pictures written inline (`ooxml_raster::inline`),
 //! SVG pictures sized in pixels (`ooxml_raster::PixelSizedPictures`); and the drawing itself
 //! (`ooxml-raster`), the leading members slides share (their background picture, master and
-//! layout shapes) drawn once and drawn over (`ooxml_raster::Backdrops`).
+//! layout shapes) drawn once and drawn over (`ooxml_raster::Backdrops`). A slide drawn with
+//! its pictures by reference ([`SlideRaster::png_slide`]) has them held across slides and
+//! renders (`ooxml_raster::HeldPictures`), each put through the same passes once, as its
+//! bytes, and handed to resvg as bytes: no base64 is written or read.
 //!
 //! Must not: paint (the slide's SVG is given), change the SVG handed out, or read a system
 //! font: a slide draws the same on every host.
 
+use crate::SlideSvg;
+use ooxml_raster::inline::{inline_metafile_images, Metafile};
+use ooxml_raster::srgb::srgb_picture;
 use ooxml_raster::{
-    inline::inline_metafile_images, Backdrops, Families, Fit, FontLoader, FontSet, PixelSizedPictures, RasterError,
+    Backdrops, Families, Fit, FontLoader, FontSet, HeldPictures, PixelSizedPictures, Prepared, RasterError,
     RasterOptions, SrgbPictures,
 };
+use std::borrow::Cow;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 /// The faces the generic families name: ooxml-common's `GENERIC_FAMILY_DEFAULTS`, the
 /// bundle's own.
@@ -60,6 +68,7 @@ pub struct SlideRaster {
     srgb: SrgbPictures,
     sized: PixelSizedPictures,
     backdrops: Backdrops,
+    pictures: HeldPictures,
 }
 
 impl SlideRaster {
@@ -77,6 +86,7 @@ impl SlideRaster {
             srgb: SrgbPictures::default(),
             sized: PixelSizedPictures::default(),
             backdrops: Backdrops::default(),
+            pictures: HeldPictures::default(),
         }
     }
 
@@ -99,5 +109,52 @@ impl SlideRaster {
             ..RasterOptions::default()
         };
         self.backdrops.rasterise(&svg, &self.fonts, &options)?.png()
+    }
+
+    /// A slide drawn as PNG at `fit`: [`SlideRaster::png`] of its SVG, the same pixels, the
+    /// pictures it names by reference (drawn with
+    /// [`crate::RenderOptions::pictures_by_reference`]) read from its own list.
+    ///
+    /// # Errors
+    /// As [`SlideRaster::png`].
+    pub fn png_slide(&self, slide: &SlideSvg, fit: Fit) -> Result<Vec<u8>, RasterError> {
+        let mut held = self.pictures.hold(&slide.svg, &slide.pictures, prepared);
+        // the pictures still written as `data:` URIs (a metafile's own) take the passes too
+        if let Cow::Owned(svg) = self.srgb.convert(&held.svg) {
+            held.svg = svg;
+        }
+        held.inline_metafiles();
+        if let Cow::Owned(svg) = self.sized.convert(&held.svg) {
+            held.svg = svg;
+        }
+        let options = RasterOptions {
+            fit,
+            ..RasterOptions::default()
+        };
+        self.backdrops.rasterise_held(&held, &self.fonts, &options)?.png()
+    }
+}
+
+/// A picture of `mime` put through [`SlideRaster::png`]'s passes as its bytes: a PNG or
+/// JPEG converted to sRGB, an SVG's metafile parts read and its root sized in pixels.
+fn prepared(mime: &str, bytes: &[u8]) -> Prepared {
+    let plain = |mime: &str, data: Vec<u8>| Prepared {
+        mime: mime.to_owned(),
+        data: Arc::new(data),
+        metafile: None,
+    };
+    match mime {
+        "image/png" | "image/jpeg" | "image/jpg" => match srgb_picture(bytes) {
+            Some(png) => plain("image/png", png),
+            None => plain(mime, bytes.to_vec()),
+        },
+        "image/svg+xml" => Prepared {
+            metafile: Metafile::of(bytes),
+            ..plain(
+                mime,
+                ooxml_drawingml::svg_picture::with_pixel_size(bytes).unwrap_or_else(|| bytes.to_vec()),
+            )
+        },
+        _ => plain(mime, bytes.to_vec()),
     }
 }

@@ -152,6 +152,21 @@ fn every_slide_painted_alike_draws_alike() {
                     continue;
                 }
                 let png = raster.png(svg, ooxml_raster::Fit::Original).unwrap();
+                let by_reference = ooxml_slides_render::RenderOptions {
+                    pictures_by_reference: true,
+                    ..ooxml_slides_render::RenderOptions::at(ooxml_oracle::slides_text::CLOCK)
+                };
+                let slide = deck.slides().get(n).unwrap();
+                let fonts = ooxml_slides_render::SlideFonts::of_deck(&deck);
+                let drawn = ooxml_slides_render::render_slide(&deck, slide, &fonts, &by_reference)
+                    .unwrap()
+                    .unwrap();
+                assert!(!drawn.svg.contains(";base64,"), "{file}: a picture written in base64");
+                assert_eq!(
+                    raster.png_slide(&drawn, ooxml_raster::Fit::Original).unwrap(),
+                    png,
+                    "{file} by reference"
+                );
                 let want = std::fs::read(frozen.join("png").join(format!("{file}.png"))).unwrap();
                 if png_fingerprint(&png) == png_fingerprint(&want) {
                     alike += 1;

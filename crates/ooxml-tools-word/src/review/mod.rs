@@ -62,7 +62,7 @@ pub struct Editing<'a> {
     pub blobs: Option<&'a dyn crate::Blobs>,
     /// What a call placing a picture reads beside the blobs (`word_drawings`' assets and
     /// SVG fallbacks); empty: none.
-    pub pictures: crate::PictureInputs<'a>,
+    pub pictures: ooxml_tools_pictures::PictureInputs<'a>,
     /// The values the host wrote into the call's arguments for references (`{{d:...}}`),
     /// which the call keeps on the paragraphs they went into; empty: none.
     pub written: &'a [crate::Written],
@@ -114,7 +114,7 @@ impl<'a> Editing<'a> {
             layout_limit: None,
             others: crate::Others::default(),
             blobs: None,
-            pictures: crate::PictureInputs::default(),
+            pictures: ooxml_tools_pictures::PictureInputs::default(),
             written: &[],
             rows_written: None,
             made_by: None,
@@ -188,7 +188,7 @@ impl<'a> Editing<'a> {
 
     /// What a call placing a picture reads beside the blobs, where the host hands it.
     #[must_use]
-    pub fn with_pictures(mut self, pictures: crate::PictureInputs<'a>) -> Self {
+    pub fn with_pictures(mut self, pictures: ooxml_tools_pictures::PictureInputs<'a>) -> Self {
         self.pictures = pictures;
         self
     }

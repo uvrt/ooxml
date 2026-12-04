@@ -433,7 +433,7 @@ impl<'m> Writer<'m> {
         };
         let natural = match &found.svg {
             Some(svg) => svg.size,
-            None => crate::drawings::natural_size(&found.image)?,
+            None => ooxml_drawingml::picture_header::natural_size(&found.image).map_err(crate::drawings::refused)?,
         };
         #[allow(clippy::cast_precision_loss)]
         let limit = self.text_width(sink)? as f64 / 20.0;

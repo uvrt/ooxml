@@ -41,6 +41,7 @@ mod writer;
 use crate::policy::RevisionPolicy;
 use crate::sink::EditSink;
 use crate::{EditError, Result, WordDoc};
+use ooxml_drawingml::picture_header::{image_format, natural_size};
 use ooxml_store::{Command, Txn};
 use ooxml_word_model::markdown::model::{Block, Inline};
 pub use ooxml_word_model::markdown::stylemap::WriteMap;
@@ -199,19 +200,11 @@ impl InsertMarkdown {
         let Some(found) = self.options.pictures.0.get(src) else {
             return Err(EditError::Unsupported("a picture in Markdown".to_owned()));
         };
-        let checked = crate::drawings::image_format(&found.image).and_then(|_| match &found.svg {
+        let checked = image_format(&found.image).and_then(|_| match &found.svg {
             Some(svg) => Ok(svg.size),
-            None => crate::drawings::natural_size(&found.image),
+            None => natural_size(&found.image),
         });
-        checked.map_err(|error| EditError::Refused(format!("![{alt}]({src}): {}", refusal_text(&error))))
-    }
-}
-
-/// A refusal's text without its kind.
-fn refusal_text(error: &EditError) -> String {
-    match error {
-        EditError::Refused(message) => message.clone(),
-        other => other.to_string(),
+        checked.map_err(|error| EditError::Refused(format!("![{alt}]({src}): {}", error.0)))
     }
 }
 

@@ -1,6 +1,6 @@
 //! Owns: the shape tools pptx-agent 0.1 offers for decks (phase 4, T3): `ppt_add_shape`
 //! ([`add_shape`]), `ppt_add_connector` ([`add_connector`]), `ppt_set_shape`
-//! ([`set_shape`]), `ppt_arrange` ([`arrange`]), and what they share -- a box's points as EMU ([`emu`]), a fill and an
+//! ([`set_shape`]), `ppt_arrange` ([`arrange`]), `ppt_add_picture` ([`add_picture`]), and what they share -- a box's points as EMU ([`emu`]), a fill and an
 //! outline argument read as `ooxml_drawingml::shape_props` writes them ([`fill_of`],
 //! [`outline_of`]), a new or changed shape's `spPr` rewritten in an edit
 //! ([`change_properties`]) or the shape itself ([`change_shape`]), where a shape is on its
@@ -11,6 +11,7 @@
 //! draw, or commit (the call's editor does).
 
 pub mod add_connector;
+pub mod add_picture;
 pub mod add_shape;
 pub mod arrange;
 mod fit;
@@ -30,6 +31,7 @@ use ooxml_xml::Name;
 use std::sync::Arc;
 
 pub use add_connector::add_connector;
+pub use add_picture::add_picture;
 pub use add_shape::{add_shape, measure};
 pub use arrange::arrange;
 pub use set_shape::set_shape;

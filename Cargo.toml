@@ -26,6 +26,7 @@ members = [
     "crates/ooxml-tools",
     "crates/ooxml-tools-chart",
     "crates/ooxml-tools-shared",
+    "crates/ooxml-tools-pictures",
     "crates/ooxml-slides",
     "crates/ooxml-slides-layout",
     "crates/ooxml-slides-render",
@@ -92,6 +93,7 @@ ooxml-scene = { path = "crates/ooxml-scene" }
 ooxml-metafile = { path = "crates/ooxml-metafile" }
 ooxml-render = { path = "crates/ooxml-render" }
 ooxml-tools-shared = { path = "crates/ooxml-tools-shared" }
+ooxml-tools-pictures = { path = "crates/ooxml-tools-pictures" }
 ooxml-tools-slides = { path = "crates/ooxml-tools-slides" }
 ooxml-slides = { path = "crates/ooxml-slides" }
 ooxml-slides-layout = { path = "crates/ooxml-slides-layout" }

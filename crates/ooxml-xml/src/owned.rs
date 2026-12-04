@@ -165,6 +165,12 @@ impl Owned {
             .retain(|a| !(a.name.namespace().is_none() && a.name.local() == name));
     }
 
+    /// Take out the attribute `local` of `namespace`, where it is there (as lxml pops one).
+    pub fn remove_ns_attr(&mut self, namespace: &str, local: &str) {
+        self.attributes
+            .retain(|a| !(a.name.namespace() == Some(namespace) && a.name.local() == local));
+    }
+
     /// `self` with the attribute set (for building).
     pub fn with_attr(mut self, name: &str, value: &str) -> Owned {
         self.set_attr(name, value);

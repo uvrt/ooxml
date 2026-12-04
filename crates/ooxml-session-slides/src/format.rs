@@ -310,6 +310,12 @@ impl FormatDoc for SlidesDoc {
             date: run.date,
             batch: run.txn.is_some(),
             written: &run.context.values.written,
+            blobs: run.context.blobs.as_deref(),
+            pictures: ooxml_tools_pictures::PictureInputs {
+                assets: run.context.assets.as_deref(),
+                kept: run.context.kept.as_deref(),
+                fonts: None,
+            },
         };
         let mut effects = OpEffects::default();
         let mut env = CallEnv {
