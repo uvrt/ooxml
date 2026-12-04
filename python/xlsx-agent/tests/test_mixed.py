@@ -51,8 +51,9 @@ def test_a_workbook_and_a_document_share_one_host(toolbox):
     session, doc, workbook = _both(toolbox)
     assert (doc, workbook) == ("d1", "d2")
     assert [session.documents[d].kind for d in session.documents] == ["docx", "xlsx"]
-    refused = toolbox.dispatch(session, "describe", {"doc": workbook})
-    assert refused.error.details["not_supported"] == "describe on a workbook"
+    described = toolbox.dispatch(session, "describe", {"doc": workbook})
+    assert described.ok, described.error
+    assert described.data["kind"] == "xlsx"
 
 
 def test_a_words_rows_come_from_a_workbooks_table(toolbox):
