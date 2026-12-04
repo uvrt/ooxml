@@ -279,6 +279,7 @@ fn merge_body(inherited: Option<BodyProperties>, local: Option<&BodyProperties>)
         inset_top,
         inset_bottom,
         anchor,
+        anchor_centre,
         wrap,
         autofit,
         font_scale,
@@ -310,6 +311,7 @@ fn body_properties(stated: Option<&BodyProperties>) -> drawable::BodyProperties 
     };
     drawable::BodyProperties {
         anchor: p.anchor.clone().filter(|a| !a.is_empty()).unwrap_or(default.anchor),
+        anchor_centre: p.anchor_centre.unwrap_or(default.anchor_centre),
         margin_left: p.inset_left.unwrap_or(default.margin_left),
         margin_right: p.inset_right.unwrap_or(default.margin_right),
         margin_top: p.inset_top.unwrap_or(default.margin_top),

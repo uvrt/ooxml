@@ -271,6 +271,26 @@ CASES = {
                     ("E two ctr", "ctr", "", para("AA") + para("BB")), ("F two b", "b", "", para("AA") + para("BB")),
                     ("G ctr anchorCtr", "ctr", ' anchorCtr="1"', para("AAAA"))])),
     ),
+    "anchorctr-horizontal": (
+        "anchorCtr on horizontal text. Eight boxes 200 x 200 pt (x 20 + 235 k, y 40 / 290), noAutofit, 18 pt, "
+        "two left-aligned paragraphs 'Short' and 'A longer line' unless said: A anchor t; B t anchorCtr; C ctr "
+        "anchorCtr; D b anchorCtr; E t anchorCtr wrap none; F t anchorCtr, both paragraphs centred; G t anchorCtr, "
+        "one paragraph long enough to wrap; H t anchorCtr vert.",
+        "".join(box(2 + k, name, 20 + 235 * (k % 4), 40 + 250 * (k // 4), 200, 200,
+                    f'<a:bodyPr wrap="{wrap}" anchor="{anchor}"{extra}><a:noAutofit/></a:bodyPr>', paras)
+                for k, (name, anchor, wrap, extra, paras) in enumerate([
+                    ("A t", "t", "square", "", para("Short") + para("A longer line")),
+                    ("B t anchorCtr", "t", "square", ' anchorCtr="1"', para("Short") + para("A longer line")),
+                    ("C ctr anchorCtr", "ctr", "square", ' anchorCtr="1"', para("Short") + para("A longer line")),
+                    ("D b anchorCtr", "b", "square", ' anchorCtr="1"', para("Short") + para("A longer line")),
+                    ("E none anchorCtr", "t", "none", ' anchorCtr="1"', para("Short") + para("A longer line")),
+                    ("F centred anchorCtr", "t", "square", ' anchorCtr="1"',
+                     para("Short", ppr='<a:pPr algn="ctr"/>') + para("A longer line", ppr='<a:pPr algn="ctr"/>')),
+                    ("G wraps anchorCtr", "t", "square", ' anchorCtr="1"',
+                     para("A paragraph long enough to wrap over several lines in the box")),
+                    ("H vert anchorCtr", "t", "square", ' anchorCtr="1" vert="vert"',
+                     para("Short") + para("A longer line"))])),
+    ),
     "pitch": (
         "P6, the line pitch of a face by whether the Mac has it. Six boxes 210 x 230 pt (x 20 + 230 k, y 40 / "
         "300), noAutofit, three 28 pt paragraphs 'Pitch line N' (no spacing) in: A Inter (not installed), B Inter "

@@ -153,7 +153,8 @@ ALLOWED_RULES = frozenset({1})
 #: ruled by main, 2026-12-02 -- a slide placeholder inherits from the first layout placeholder of its
 #: idx, and a line that states no width is 0.75 pt: crates/ooxml-oracle/powerpoint/observations/;
 #: an mc:AlternateContent choice is taken only where PowerPoint understands what it requires
-#: (observations/alternate-content.json) -- main's R3b-1 ruling, 2026-12-04;
+#: (observations/alternate-content.json) -- main's R3b-1 ruling, 2026-12-04; anchorCtr moves the lines
+#: across the box as a block (observations/text-anchorctr-horizontal.json) -- main's ruling, 2026-12-04;
 #: a workbook's saved formula values Excel recalculates on open are refused, never served --
 #: main's X1 ruling, 2026-12-02, docs/architecture/README.md).  src/host_replay.rs's DECISIONS
 #: is the same set (its test reads this one).
@@ -168,7 +169,8 @@ ALLOWED_DECISIONS = frozenset({"structured-problems-2026-11-25", "optimistic-bat
                                "embedded-not-on-host-2026-12-02", "missing-face-calibri-2026-12-02",
                                "stale-saved-values-refused-2026-12-02",
                                "fallback-follows-windows-2026-12-03",
-                               "alternate-content-requires-2026-12-03"})
+                               "alternate-content-requires-2026-12-03",
+                               "anchor-centre-2026-12-04"})
 #: Repository folders whose files an input may name instead of a copy in host/inputs.
 REPOSITORY_INPUTS = (ORACLE / "fixtures", ORACLE / "corpus", ORACLE / "cases" / "inputs",
                      DOCX_AGENT / "tests" / "goldens")

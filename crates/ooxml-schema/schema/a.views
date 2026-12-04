@@ -298,12 +298,13 @@ view TextBody * | `p:txBody`, `a:txBody`, `c:rich`, `c:txPr`: body properties, a
   child list_style ListStyle lstStyle
   children paragraphs Paragraph p
   order = TEXT_BODY
-view BodyProperties bodyPr a | `a:bodyPr`: insets in EMU, anchoring, wrapping, autofit, columns, rotation.
+view BodyProperties bodyPr a | `a:bodyPr`: insets in EMU, anchoring (and centring), wrapping, autofit, columns, rotation.
   attr inset_left num lIns
   attr inset_right num rIns
   attr inset_top num tIns
   attr inset_bottom num bIns
   attr anchor str anchor
+  attr anchor_centre str anchorCtr
   attr wrap str wrap
   attr vert str vert
   attr columns num numCol

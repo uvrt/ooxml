@@ -117,6 +117,8 @@ pub struct DrawingRules {
     pub tabs: TabAdvance,
     /// Whether punctuation may hang past a line's edge (`hangingPunct`, by the run's language).
     pub hanging_punctuation: bool,
+    /// Whether `anchorCtr` centres the text across the box as a block.
+    pub anchor_centre: bool,
 }
 
 /// How text in a family no source has a table for (not embedded, not on the host, not in
@@ -195,6 +197,7 @@ impl DrawingRules {
             word_breaks: self.word_breaks,
             tabs: self.tabs,
             hanging_punctuation: self.hanging_punctuation,
+            anchor_centre: self.anchor_centre,
         }
     }
 }
@@ -255,6 +258,11 @@ pub const POWERPOINT: DrawingRules = DrawingRules {
     // Measured (observations/hanging-punct.json): with `hangingPunct` on (its default), closing
     // punctuation hangs past the edge by the run's language (Korean, Chinese, Japanese).
     hanging_punctuation: true,
+    // Measured (observations/text-anchorctr-horizontal.json, text-wordartvert-anchors.json):
+    // with `anchorCtr` the lines are laid out as without it, then moved as a block as wide as
+    // the widest line to the middle of the inset box across the lines (along them for
+    // vertical text: the box is turned); a stacked body's columns to its middle top to bottom.
+    anchor_centre: true,
 };
 
 /// Word, as docx2svg measured it.
@@ -295,4 +303,6 @@ pub const WORD: DrawingRules = DrawingRules {
     tabs: TabAdvance::Glyph,
     // Unmeasured for Word's DrawingML text: kept as today (nothing hangs).
     hanging_punctuation: false,
+    // Unmeasured in Word: `anchorCtr` read but not honoured, as today (byte-equality).
+    anchor_centre: false,
 };

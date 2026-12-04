@@ -330,6 +330,7 @@ fn body_properties(v: Option<&J>) -> BodyProperties {
     let Some(v) = v else { return d };
     BodyProperties {
         anchor: s(v, "anchor", &d.anchor),
+        anchor_centre: b(v, "anchor_center"),
         margin_left: f(v, "margin_left", d.margin_left),
         margin_right: f(v, "margin_right", d.margin_right),
         margin_top: f(v, "margin_top", d.margin_top),
