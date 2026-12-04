@@ -1,0 +1,106 @@
+//! Owns: the shape tools pptx-agent 0.1 offers for decks (phase 4, T3): `ppt_add_shape`
+//! ([`add_shape`]), and what they share -- a box's points as EMU ([`emu`]), a fill and an
+//! outline argument read as `ooxml_drawingml::shape_props` writes them ([`fill_of`],
+//! [`outline_of`]), and a new or changed shape's `spPr` rewritten in an edit
+//! ([`change_properties`]).
+//!
+//! Must not: write DrawingML itself (`shape_props`, `ooxml_slides::new_shapes`), lay out or
+//! draw, or commit (the call's editor does).
+
+pub mod add_shape;
+
+use crate::args::{Arrowhead, Dash, Line};
+use crate::edit::Working;
+use crate::text::spec::{colour_refusal, deck_colour};
+use ooxml_drawingml::shape_props::{Fill, Outline, OutlineColour};
+use ooxml_slides::reshape::with_shape;
+use ooxml_tools::{ArgEnum, ToolError};
+use ooxml_xml::owned::Owned;
+use ooxml_xml::Name;
+use std::sync::Arc;
+
+pub use add_shape::{add_shape, measure};
+
+/// EMU per point.
+const EMU_PER_POINT: f64 = 12_700.0;
+/// DrawingML's namespace.
+const DRAWINGML: &str = "http://schemas.openxmlformats.org/drawingml/2006/main";
+
+/// Points as EMU, a whole number (0.1's `emu`: Python's `round`, half to even).
+#[allow(clippy::cast_possible_truncation)]
+pub(crate) fn emu(points: f64) -> i64 {
+    (points * EMU_PER_POINT).round_ties_even() as i64
+}
+
+/// A fill argument (0.1's `fill_element`): `none` (any case, spaced) no fill, else a colour.
+///
+/// # Errors
+/// A colour that is not one, as 0.1 refuses it.
+pub(crate) fn fill_of(given: &str) -> Result<Fill, ToolError> {
+    if given.trim().eq_ignore_ascii_case("none") {
+        return Ok(Fill::None);
+    }
+    deck_colour(given).map(Fill::Solid).map_err(colour_refusal)
+}
+
+/// A line argument as the outline it changes (0.1's `apply_line`): `color` `none` hides it,
+/// `width` in points, `start` and `end` the arrowheads where it begins and ends.
+///
+/// # Errors
+/// A colour that is not one, as 0.1 refuses it.
+pub(crate) fn outline_of(line: &Line) -> Result<Outline, ToolError> {
+    let colour = match line.color.as_deref() {
+        None => None,
+        Some(given) if given.trim().eq_ignore_ascii_case("none") => Some(OutlineColour::Hidden),
+        Some(given) => Some(OutlineColour::Solid(deck_colour(given).map_err(colour_refusal)?)),
+    };
+    Ok(Outline {
+        colour,
+        width: line.width.map(emu),
+        dash: line.dash.map(|d: Dash| d.as_str().to_owned()),
+        head: line.start.map(|a: Arrowhead| a.as_str().to_owned()),
+        tail: line.end.map(|a: Arrowhead| a.as_str().to_owned()),
+    })
+}
+
+/// Whether a line argument changes nothing (0.1 skips an empty one: `if item.get("line")`).
+pub(crate) fn says_nothing(line: &Line) -> bool {
+    line.color.is_none() && line.width.is_none() && line.dash.is_none() && line.start.is_none() && line.end.is_none()
+}
+
+/// The shape `local` of `part` with its `spPr` changed by `change`, which is handed a name in
+/// DrawingML's namespace as the part spells it; nothing where the shape has no `spPr`.
+///
+/// # Errors
+/// As [`Working::tree`].
+pub(crate) fn change_properties(
+    working: &mut Working,
+    part: &str,
+    local_id: &str,
+    change: impl FnOnce(&mut Owned, &Name),
+) -> Result<(), ToolError> {
+    working.mutating(part, local_id)?;
+    let tree = working.tree(part)?;
+    let root = with_shape(tree.root(), local_id, |shape| {
+        let mut owned = Owned::open(shape);
+        let properties = owned.child("spPr")?;
+        let a = drawingml_name(properties);
+        change(properties, &a);
+        Some(owned.close())
+    });
+    if let Some(root) = root {
+        working.put(part, tree.with_root(Arc::new(root)));
+    }
+    Ok(())
+}
+
+/// A name in DrawingML's namespace as `properties`' children spell it (`a:`), else `a`.
+fn drawingml_name(properties: &Owned) -> Name {
+    properties
+        .elements()
+        .into_iter()
+        .filter_map(|(at, _)| properties.read(at))
+        .map(|e| e.name().clone())
+        .find(|n| n.namespace() == Some(DRAWINGML))
+        .unwrap_or_else(|| Arc::new(ooxml_xml::QName::new(Some("a"), "xfrm", Some(DRAWINGML))))
+}

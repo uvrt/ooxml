@@ -1,12 +1,12 @@
 //! Many writers on one deck at once equal their serial order (phase 4, S2): each writer calls
-//! deck tools and undoes and redoes its own steps, seeded; every version the session commits is
+//! deck tools, seeded (not undo or redo: a plain undo's version takes back an older number, so
+//! the numbers the calls answer no longer give the commit order the replay follows); every version the session commits is
 //! made again by replaying the committed calls one at a time in commit order, and each version's
 //! id ledger -- the slides' `sldId`s and each slide's shape ids (`cNvPr/@id`), and the ids the
 //! session has seen since the deck was opened (its `DeckDoc`'s ledger) -- must equal the
-//! serial replay's at the same version. With every deck tool refused as not supported, a run
-//! commits no version yet: it holds the refusals changing nothing under concurrency, and the
-//! history's undo and redo of nothing. As tools are ported their calls commit, and the same
-//! harness compares them.
+//! serial replay's at the same version. The ported tools' calls commit (since T3a: ppt_add_shape
+//! with the smallest arguments it takes); the rest are refused, committing nothing, and the
+//! same harness compares each tool's commits as it is ported.
 
 use crate::common::{call_as, minimal, session, DECK};
 use ooxml_opc::Package;
@@ -31,16 +31,9 @@ impl Rng {
     }
 }
 
-/// What a writer did that committed a version.
+/// What a writer did that committed a version: a tool call, by name with its arguments.
 #[derive(Debug, Clone)]
-enum Op {
-    /// A tool call, by name with its arguments.
-    Call(String, Value),
-    /// An undo of the writer's latest step.
-    Undo,
-    /// A redo of the writer's latest undone step.
-    Redo,
-}
+struct Op(String, Value);
 
 /// A deck's id ledger at one version: each slide's `sldId` in order with the shape ids of its
 /// part, and the ids seen since the deck was opened.
@@ -96,32 +89,21 @@ fn context(writer: &str) -> CallContext {
     }
 }
 
-/// One op of `writer` on `doc`: the version it committed, if it committed one.
-fn run(session: &Session, doc: &DocId, writer: &str, op: &Op) -> Option<u64> {
-    let before = session.snapshot(doc).unwrap().number();
-    let context = context(writer);
-    let made = match op {
-        Op::Call(name, arguments) => {
-            let reply = call_as(session, name, arguments.clone(), &context);
-            if reply["ok"] != Value::Bool(true) {
-                // every refusal changes nothing (a not-supported one says what it refused)
-                assert_eq!(session.snapshot(doc).unwrap().number(), before, "{name}: {reply}");
-                return None;
-            }
-            reply["version"].as_u64()
-        }
-        Op::Undo => session
-            .undo(doc, 1, &context)
-            .ok()
-            .filter(|u| u.count > 0)
-            .map(|u| u.version),
-        Op::Redo => session
-            .redo(doc, 1, &context)
-            .ok()
-            .filter(|u| u.count > 0)
-            .map(|u| u.version),
-    };
-    made.filter(|&version| version != before)
+/// One op of `writer`: the version it committed, if it committed one.
+fn run(session: &Session, writer: &str, op: &Op) -> Option<u64> {
+    let Op(name, arguments) = op;
+    let reply = call_as(session, name, arguments.clone(), &context(writer));
+    // a call that changed something says what (a read, a refusal or a call that changed
+    // nothing commits no version: one that did would put the serial replay's numbers out of
+    // step with the commit order, which the replay checks); its version is the one it made,
+    // where a read's is the head's, which another writer may have moved meanwhile
+    let changed = ["created", "changed", "removed"]
+        .iter()
+        .any(|key| reply[*key].as_array().is_some_and(|said| !said.is_empty()));
+    if reply["ok"] != Value::Bool(true) || !changed {
+        return None;
+    }
+    reply["version"].as_u64()
 }
 
 /// `writers` writers of `per_writer` ops each on one deck at once; each committed version's
@@ -134,21 +116,15 @@ fn writers_run(seed: u64, writers: usize, per_writer: usize) -> usize {
     std::thread::scope(|scope| {
         let handles: Vec<_> = (0..writers)
             .map(|w| {
-                let (shared, doc, calls) = (&shared, &doc, &calls);
+                let (shared, calls) = (&shared, &calls);
                 scope.spawn(move || {
                     let mut rng = Rng(seed ^ (w as u64 + 1).wrapping_mul(0x9E37_79B9));
                     let name = format!("writer {w}");
                     let mut out = Vec::new();
                     for _ in 0..per_writer {
-                        let op = match rng.below(6) {
-                            4 => Op::Undo,
-                            5 => Op::Redo,
-                            _ => {
-                                let (tool, arguments) = &calls[rng.below(calls.len())];
-                                Op::Call(tool.clone(), arguments.clone())
-                            }
-                        };
-                        if let Some(version) = run(shared, doc, &name, &op) {
+                        let (tool, arguments) = &calls[rng.below(calls.len())];
+                        let op = Op(tool.clone(), arguments.clone());
+                        if let Some(version) = run(shared, &name, &op) {
                             out.push((version, name.clone(), op));
                         }
                     }
@@ -164,7 +140,7 @@ fn writers_run(seed: u64, writers: usize, per_writer: usize) -> usize {
     let serial = session();
     let replayed = serial.open(Arc::from(DECK), DocKind::Pptx, "deck.pptx").unwrap();
     for (version, writer, op) in &records {
-        let made = run(&serial, &replayed, writer, op);
+        let made = run(&serial, writer, op);
         assert_eq!(made, Some(*version), "seed {seed}: commit order ({op:?})");
         // the concurrent run's version of that number (kept in the history's window) against
         // the serial replay's head
@@ -188,9 +164,9 @@ fn writers_run(seed: u64, writers: usize, per_writer: usize) -> usize {
 #[test]
 fn writers_on_one_deck_equal_their_serial_order() {
     for seed in [31u64, 32] {
-        let committed = writers_run(seed, 4, 8);
-        // nothing commits while every deck tool is refused
-        assert_eq!(committed, 0, "seed {seed}");
+        // (the ported tools' calls commit where a writer draws them; each commit's ledger is
+        // compared with the serial replay's in the run)
+        writers_run(seed, 4, 8);
     }
 }
 
