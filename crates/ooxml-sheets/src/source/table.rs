@@ -143,6 +143,35 @@ impl TableCells<'_> {
     }
 }
 
+/// Every data row of `region` (one found already: a table, name, declared table or
+/// detected region), its cells read with `settings` (kept in `cache`, this version's), as
+/// [`read_table`] reads the whole of it.
+///
+/// # Errors
+/// The workbook's parts unreadable.
+pub fn read_region<'r>(
+    workbook: &Workbook,
+    region: &'r Region,
+    (settings, cache): (&ReadSettings, &SourceCache),
+) -> Result<TableCells<'r>, SourceError> {
+    let positions: Vec<usize> = (1..=region.rows()).collect();
+    let cells = if positions.is_empty() {
+        None
+    } else {
+        Some(cache.cells(workbook, region, settings)?)
+    };
+    Ok(TableCells {
+        region: Cow::Borrowed(region),
+        selected: Selected {
+            address: region.whole_text(),
+            kind: "table",
+            column: None,
+            positions,
+        },
+        cells,
+    })
+}
+
 /// The table `address` names among `regions` (this version of `workbook`'s), what it
 /// selects -- a whole table, a column, rows by position, range or key, or one value -- and
 /// its data cells read with `settings` (kept in `cache`, this version's). `key` names the

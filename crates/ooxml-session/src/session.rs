@@ -243,6 +243,7 @@ impl Session {
             store: self.config.store,
             context: &self.context,
             settings: &self.settings,
+            locale: self.config.locale.as_ref(),
         }
     }
 

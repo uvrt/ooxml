@@ -654,6 +654,23 @@ def _touches(difference: dict | None, kind: Any, prefix: str) -> bool:
                for path in difference["paths"])
 
 
+#: What an answer gives of the session's own state, which a refused call would have added to:
+#: ``describe``'s datasets.
+SESSION_MADE = ("data.datasets", "data.more_datasets")
+
+
+def _only_made(difference: dict | None, kind: Any, prefix: str) -> bool:
+    """Whether every path of ``difference`` about the answer at ``prefix`` is in what the
+    session made (:data:`SESSION_MADE`): after a waiting answer, what it would have made (a
+    dataset) is not in the state the call is taken up from."""
+    if difference is None:
+        return False
+    head = prefix + "." if kind == "calls" else ""
+    paths = [p for p in difference["paths"] if not head or p.startswith(head)]
+    made = tuple(f"{head}result.{name}" for name in SESSION_MADE)
+    return bool(paths) and all(p.startswith(made) for p in paths)
+
+
 def classify(expected: list[dict], replayed: list[dict], left: list[dict], found: list[dict]) -> list[dict]:
     """Each answer of a case's expected events classed (:data:`CLASSES`): ``{"at", "tool",
     "class"}``.  ``found`` are the differences (host_goldens.differences), ``left`` those no
@@ -673,7 +690,8 @@ def classify(expected: list[dict], replayed: list[dict], left: list[dict], found
             if waiting(answer):
                 kind = "waiting"
                 after = True
-            elif after and (refused(answer, _answer) or event.get("event") in APP_EVENTS) \
+            elif after and (refused(answer, _answer) or event.get("event") in APP_EVENTS
+                            or _only_made(left_at.get(at), event.get("event"), prefix)) \
                     and _touches(left_at.get(at), event.get("event"), prefix):
                 # a refusal, or the application's own read of the documents (a save, the final
                 # state), after a waiting answer: what the refused call would have made (a ref, a

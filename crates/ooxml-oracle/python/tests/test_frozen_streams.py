@@ -182,6 +182,21 @@ def test_a_batch_op_refused_after_a_waiting_call_is_waiting_where_the_reference_
     assert rows[1].get("after")
 
 
+def test_what_the_session_made_after_a_waiting_call_is_waiting_any_other_difference_different() -> None:
+    expected = [{"at": 0, "event": "open"}, {"at": 1, "event": "call", "tool": "xlsx_derive"},
+                {"at": 2, "event": "call", "tool": "describe", "result": {"ok": True}}]
+    replayed = [{"at": 0}, {"at": 1, "event": "call", "result": {"ok": False, "error": {"details": {"not_supported": "x"}}}},
+                {"at": 2, "event": "call", "result": {"ok": True}}]
+    made = [{"at": 2, "event": "call", "paths": ["result.data.datasets[0].id", "result.data.datasets[0].rows"]}]
+    rows = frozen_streams.classify(expected, replayed, made, made)
+    assert [r["class"] for r in rows] == ["waiting", "waiting"] and rows[1].get("after")
+    other = [{"at": 2, "event": "call", "paths": ["result.data.datasets[0].id", "result.data.regions[0].rows"]}]
+    assert [r["class"] for r in frozen_streams.classify(expected, replayed, other, other)] == ["waiting", "different"]
+    # no waiting call before it: different
+    alone = [expected[0], expected[2]]
+    assert [r["class"] for r in frozen_streams.classify(alone, [replayed[0], replayed[2]], made, made)] == ["different"]
+
+
 def test_a_batch_op_refused_compares_without_a_waiting_call_or_where_the_reference_refused_it_too() -> None:
     assert not frozen_streams.waiting(_batch(None, {"code": "not_found"}))
     assert frozen_streams.refused(_batch(None, {"code": "not_found"}), _batch(None, None))

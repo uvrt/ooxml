@@ -27,7 +27,8 @@ The application's configuration -- never a model's, so it costs no definition to
 to the host, which checks its form as 0.1 did: the reader's settings and the tables declared on
 every workbook (:func:`format`), a session's own declared tables (:func:`declare`) and its
 write policy (:func:`policy`, :func:`narrow`).  A refusal is a :class:`ConfigurationError`
-naming its ``code`` and ``path``.  Until their ports a workbook is not opened while declared
+naming its ``code`` and ``path``: a declaration's a :class:`DeclarationError` and a write
+policy's a :class:`PolicyError`, as 0.1 raised them.  Until their ports a workbook is not opened while declared
 tables or a write policy apply to it (refused as not supported).
 """
 
@@ -36,7 +37,7 @@ from __future__ import annotations
 import dataclasses
 import json
 import weakref
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from typing import Any
 
 from ooxml_edit.tools import CORE, ToolGroup, offered_by, shared
@@ -112,6 +113,45 @@ class ConfigurationError(ValueError):
         self.valid_options = list(valid_options)
 
 
+class DeclarationError(ConfigurationError):
+    """A declaration of tables refused (0.1's ``xlsx_agent.DeclarationError``, its class and
+    signature): ``code`` says why (``bad_declaration``, ``bad_rows``, ``unknown_sheet``...),
+    ``path`` where in the declarations (``tables[0].fields[2].header``), ``valid_options``
+    what would do instead; the message is ``declaration <path>: <why>``."""
+
+    def __init__(self, code: str, path: str, message: str, *,
+                 valid_options: "Sequence[str]" = ()) -> None:
+        text = f"declaration {path}: {message}" if path else f"declaration: {message}"
+        super().__init__(text, code, path, list(valid_options))
+
+
+class PolicyError(ConfigurationError):
+    """A write policy refused (0.1's ``xlsx_agent.edit.policy.PolicyError``, its class and
+    signature): ``code`` ``bad_policy``, ``path`` the entry (``cells[2]``,
+    ``tables[0].columns[1]``), ``valid_options`` what would do; the message is
+    ``write policy <path>: <why>``."""
+
+    def __init__(self, path: str, message: str, *, valid_options: "Sequence[str]" = ()) -> None:
+        text = f"write policy {path}: {message}" if path else f"write policy: {message}"
+        super().__init__(text, "bad_policy", path, list(valid_options)[:50])
+
+
+def _refusal(message: str, code: str, path: str, valid_options: "list[str]") -> ConfigurationError:
+    """The host's refusal of the configuration as 0.1 raised it: a declaration's as a
+    :class:`DeclarationError`, a write policy's as a :class:`PolicyError` (each known by its
+    message's opening words), any other as a :class:`ConfigurationError`."""
+    for words in ("declaration", "write policy"):
+        head = f"{words} {path}: " if path else f"{words}: "
+        if not message.startswith(head):
+            continue
+        why = message[len(head):]
+        if words == "declaration":
+            return DeclarationError(code, path, why, valid_options=valid_options)
+        if code == "bad_policy":
+            return PolicyError(path, why, valid_options=valid_options)
+    return ConfigurationError(message, code, path, valid_options)
+
+
 def _checked(settings: Mapping[str, Any], *, session: bool = False) -> None:
     """``settings`` checked for their form by the host; :class:`ConfigurationError` otherwise."""
     from ooxml_edit.tools.hosted import check_settings
@@ -120,7 +160,7 @@ def _checked(settings: Mapping[str, Any], *, session: bool = False) -> None:
         check_settings("check_workbook_settings", settings, session=session)
     except ValueError as error:
         if len(error.args) == 4:
-            raise ConfigurationError(*error.args) from None
+            raise _refusal(*error.args) from None
         raise
 
 
@@ -155,7 +195,7 @@ def _configure(session: Any, settings: dict[str, Any]) -> None:
         own.rust.set_workbook_settings(json.dumps(settings))
     except ValueError as error:
         if len(error.args) == 4:
-            raise ConfigurationError(*error.args) from None
+            raise _refusal(*error.args) from None
         raise
     _SESSIONS[own] = settings
 
@@ -204,4 +244,4 @@ def narrow(session: Any, config: Any) -> None:
 
 
 __all__ = ["CORE_TOOLS", "FORMAT", "GROUPS", "KIND", "PROMPT", "STRICT_FIRST", "TOOLS", "TOOL_HINTS",
-           "ConfigurationError", "declare", "detect", "format", "narrow", "policy"]
+           "ConfigurationError", "DeclarationError", "PolicyError", "declare", "detect", "format", "narrow", "policy"]

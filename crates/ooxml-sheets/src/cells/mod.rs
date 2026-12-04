@@ -230,6 +230,8 @@ pub struct SheetFacts {
     pub hyperlinks: Vec<Hyperlink>,
     /// The data-validation rules, standard and `x14`, in the file's order.
     pub validations: Vec<Validation>,
+    /// Its `sheetProtection` turns protection on (`sheet`).
+    pub protected: bool,
 }
 
 /// One data-validation rule as the sheet writes it (ECMA-376 Part 1, §18.3.1.32
@@ -744,6 +746,9 @@ impl Pass<'_> {
                 facts.dimension = element.attribute(None, "ref").map(str::to_owned);
             }
             "dataValidations" | "extLst" => validations_in(element, &mut facts.validations),
+            "sheetProtection" if is_main(element, "sheetProtection") => {
+                facts.protected = on(element.attribute(None, "sheet"));
+            }
             _ => {}
         }
     }

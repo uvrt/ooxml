@@ -187,6 +187,10 @@ pub struct OpenEnv<'a> {
     pub context: &'a Context,
     /// The application's settings of each kind in the session ([`FormatSettings`]).
     pub settings: &'a FormatSettings,
+    /// The locale the host set for the session ([`crate::SessionConfig::locale`]); `None`:
+    /// it set none. A workbook is read in it as it joins the session (xlsx-agent 0.1's
+    /// `configure`).
+    pub locale: Option<&'a Locale>,
 }
 
 /// What the application set for a kind of document in one session -- a format's own

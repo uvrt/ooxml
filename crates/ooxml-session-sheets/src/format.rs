@@ -121,10 +121,11 @@ impl Format for SheetsFormat {
         let redaction =
             redaction(declared).map_err(|e| SessionError::Refused(ToolError::internal(e.message, WHERE)))?;
         let book = Book::new(package, redaction).map_err(SessionError::format)?;
+        // Read in the session's locale, as 0.1 read a workbook joining a session.
         let settings = ReadSettings {
             grouping: self.config.reader.grouping,
             local_dates: self.config.reader.local_dates,
-            ..ReadSettings::default()
+            locale: env.locale.cloned().unwrap_or_else(|| ReadSettings::default().locale),
         };
         let book = if declared.is_empty() {
             book
@@ -267,6 +268,8 @@ impl FormatDoc for SheetsDoc {
             settings: &self.settings,
             limits: &run.context.limits,
             name: run.named,
+            file: run.doc.name(),
+            policies: &self.policies,
             cancel: run.cancel,
         };
         let mut effects = OpEffects::default();
