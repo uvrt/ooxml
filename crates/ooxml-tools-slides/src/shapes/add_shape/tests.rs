@@ -36,6 +36,7 @@ fn run_on(arguments: Value, part: &str) -> Result<(Value, String), ToolError> {
         items: &args.items,
         written: &[],
         language: "en-US",
+        clock: crate::call::clock_at("2026-01-05T09:00:00Z"),
     };
     let out = edit.prepare(&mut working)?;
     let trees = working.finish().unwrap().trees();
@@ -117,4 +118,116 @@ fn a_slide_is_named_as_0_1_reads_it() {
         host_at(&deck, "L99", "slide").unwrap_err().message(),
         "no layout or master 'L99'"
     );
+}
+
+/// 0.1.27's measure form and `fit_height` on plan.pptx: each case's arguments, and its reply's
+/// summary, data and warnings with the slide part it left, or its refusal (recorded by
+/// ph4-t2/t3/ref/ref_measure.py).
+const MEASURED: &str = include_str!("measure-0.1.json");
+
+struct Never;
+impl ooxml_base::Cancel for Never {
+    fn is_cancelled(&self) -> bool {
+        false
+    }
+}
+
+/// `arguments` measured on plan.pptx: the reply's summary, data and warnings, or the refusal.
+fn measured(arguments: &Value) -> Result<Value, ToolError> {
+    let deck = Deck::read(package()).unwrap();
+    let map = arguments.as_object().unwrap().clone();
+    let limits = ooxml_tools::Limits::default();
+    let call = DeckCall {
+        deck: &deck,
+        doc: "d1",
+        tool: "ppt_add_shape",
+        arguments: &map,
+        baseline: &[],
+        language: "en-US",
+        limits: &limits,
+        date: "2026-01-05T09:00:00Z",
+        editor: None,
+        batch: false,
+        written: &[],
+    };
+    let (args, _) = AddShape::accept(arguments.clone(), Some("pptx")).unwrap();
+    let done = measure(&args, &call, &Never)?;
+    Ok(json!({"summary": done.summary, "data": done.data, "warnings": done.warnings}))
+}
+
+/// `arguments` added with `fit_height` on plan.pptx: the heights and slide 256's part as
+/// written, or the refusal.
+fn fitted(arguments: &Value) -> Result<(Value, String), ToolError> {
+    let package = package();
+    let deck = Deck::read(package.clone()).unwrap();
+    let (args, _) = AddShape::accept(arguments.clone(), Some("pptx")).unwrap();
+    let host = host_at(&deck, &args.slide, "slide")?;
+    let mut working = Working::new(deck, SeenIds::opened(package));
+    let edit = AddShapeEdit {
+        host: &host,
+        items: &args.items,
+        written: &[],
+        language: "en-US",
+        clock: crate::call::clock_at("2026-01-05T09:00:00Z"),
+    };
+    let out = edit.prepare(&mut working)?;
+    let trees = working.finish().unwrap().trees();
+    let tree = &trees.iter().find(|(name, _)| name == SLIDE).unwrap().1;
+    Ok((out["heights"].clone(), String::from_utf8(tree.write()).unwrap()))
+}
+
+#[test]
+fn text_is_measured_and_fitted_as_0_1_measures_it() {
+    let cases: Vec<Value> = serde_json::from_str(MEASURED).unwrap();
+    let mut wrong = Vec::new();
+    for case in cases {
+        let name = case["case"].as_str().unwrap();
+        let arguments = &case["arguments"];
+        if arguments["measure"] == json!(true) {
+            match (measured(arguments), case.get("error")) {
+                (Ok(reply), None) => {
+                    let expected =
+                        json!({"summary": case["summary"], "data": case["data"], "warnings": case["warnings"]});
+                    if reply != expected {
+                        wrong.push(format!("{name}: {reply}\n  0.1: {expected}"));
+                    }
+                }
+                (Err(error), Some(refused)) => {
+                    if error.message() != refused["message"].as_str().unwrap()
+                        || error.field() != refused["field"].as_str()
+                    {
+                        wrong.push(format!(
+                            "{name}: {} at {:?}\n  0.1: {refused}",
+                            error.message(),
+                            error.field()
+                        ));
+                    }
+                }
+                (got, _) => wrong.push(format!("{name}: {got:?}\n  0.1: {case}")),
+            }
+            continue;
+        }
+        match (fitted(arguments), case.get("error")) {
+            (Ok((heights, written)), None) => {
+                let expected = case["data"]["heights"].clone();
+                if heights != expected {
+                    wrong.push(format!("{name}: {heights}\n  0.1: {expected}"));
+                }
+                if name != "fit_no_text" && added(&written) != added(case["slide"].as_str().unwrap()) {
+                    wrong.push(format!(
+                        "{name}: shapes\n{}\n  0.1:\n{}",
+                        added(&written),
+                        added(case["slide"].as_str().unwrap())
+                    ));
+                }
+            }
+            (Err(error), Some(refused)) => {
+                if error.message() != refused["message"].as_str().unwrap() {
+                    wrong.push(format!("{name}: {}\n  0.1: {refused}", error.message()));
+                }
+            }
+            (got, _) => wrong.push(format!("{name}: {got:?}\n  0.1: {case}")),
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }

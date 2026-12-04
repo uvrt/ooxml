@@ -3,7 +3,9 @@
 //! its id the lowest free one the ledger gives, its name PowerPoint's, its stamp in place),
 //! then its text written as `ppt_set_text` writes it (plain text, or a text spec and a frame;
 //! the values written by reference kept on it), its fill and its outline; each named by its
-//! `ref`. The measuring form and `fit_height` wait for their port.
+//! `ref`; with `fit_height`, grown or shrunk to the least height its text fits at
+//! ([`super::fit`]). The measuring form ([`measure`]) builds the same shapes on a scratch
+//! edit and says what their text needs.
 //!
 //! Must not: check the deck after the edit (the format's checks) or commit (its editor does).
 
@@ -12,18 +14,21 @@ use crate::args::{AddShape, AddShapeItem, AddShapePreset};
 use crate::call::DeckCall;
 use crate::edit::{DeckEdit, Working};
 use crate::place::{host_at, Host};
+use crate::read::sheet::pt;
+use crate::shapes::fit::{converged_height, not_a_slide, Fitted};
 use crate::text::facts::{placed, Spot};
 use crate::text::holder::Place;
 use crate::text::spec::{write_spec, Spec};
 use crate::text::{names_a_slide_number, one_text, waiting_form, write_text, Found};
 use ooxml_base::pyfmt::repr_str;
-use ooxml_base::Cancel;
 use ooxml_drawingml::shape_props::{adjustment_values, is_preset, preset_names, set_fill, set_outline, Transform};
 use ooxml_slides::new_parts::default_language;
 use ooxml_slides::new_shapes::{autoshape, default_name, shape_name, text_box, Autofit, NewShape, TEXT_BOX_NAME};
+use ooxml_slides::Sheet;
+use ooxml_slides_layout::fields::Clock;
 use ooxml_tools::written::Written;
 use ooxml_tools::{ArgEnum, Done, Refusal, ToolError, ToolResult, WayOut};
-use serde_json::{json, Value};
+use serde_json::{json, Map, Value};
 use std::sync::Arc;
 
 /// `ppt_add_shape`.
@@ -35,9 +40,6 @@ pub fn add_shape(args: &AddShape, call: &DeckCall<'_>) -> ToolResult<Value> {
     };
     if args.items.is_empty() {
         return ToolResult::nothing_given("added", "items");
-    }
-    if args.items.iter().any(|i| i.fit_height == Some(true)) {
-        return ToolResult::failed(waiting_form("ppt_add_shape", "fit_height"));
     }
     if args
         .items
@@ -59,6 +61,7 @@ pub fn add_shape(args: &AddShape, call: &DeckCall<'_>) -> ToolResult<Value> {
         items: &args.items,
         written: call.written,
         language: &language,
+        clock: call.clock(),
     };
     let edited = match editor.run(&edit) {
         Ok(edited) => edited,
@@ -82,15 +85,12 @@ pub fn add_shape(args: &AddShape, call: &DeckCall<'_>) -> ToolResult<Value> {
         .collect();
     done.created = created;
     done.warnings = strings("warnings");
+    done.data = edited
+        .out
+        .get("heights")
+        .filter(|h| h.as_object().is_some_and(|h| !h.is_empty()))
+        .map(|h| json!({ "heights": h }));
     ToolResult::done(done)
-}
-
-/// `ppt_add_shape` with `measure`: waiting for its port.
-///
-/// # Errors
-/// The not-supported refusal.
-pub fn measure(_: &AddShape, _: &DeckCall<'_>, _: &dyn Cancel) -> Result<Done<Value>, ToolError> {
-    Err(waiting_form("ppt_add_shape", "measure"))
 }
 
 /// The edit: each item made, in order.
@@ -100,29 +100,36 @@ struct AddShapeEdit<'a> {
     written: &'a [Written],
     /// The language new text takes.
     language: &'a str,
+    /// The moment a date field shows, which fitting a height measures with.
+    clock: Clock,
 }
 
 impl DeckEdit for AddShapeEdit<'_> {
     fn prepare(&self, working: &mut Working) -> Result<Value, ToolError> {
         let mut created = Vec::new();
         let mut warnings = Vec::new();
+        let mut heights = Map::new();
         for (index, item) in self.items.iter().enumerate() {
             let field = format!("items[{index}]");
-            created.push(self.add(working, item, &field, &mut warnings)?);
+            let (address, height) = self.add(working, item, &field, &mut warnings)?;
+            if let Some(height) = height {
+                heights.insert(address.clone(), json!({ "h": pt(height) }));
+            }
+            created.push(address);
         }
-        Ok(json!({"created": created, "warnings": warnings}))
+        Ok(json!({"created": created, "warnings": warnings, "heights": heights}))
     }
 }
 
 impl AddShapeEdit<'_> {
-    /// One item made; its address.
+    /// One item made: its address, and with `fit_height` the height its text fits at.
     fn add(
         &self,
         working: &mut Working,
         item: &AddShapeItem,
         field: &str,
         warnings: &mut Vec<String>,
-    ) -> Result<String, ToolError> {
+    ) -> Result<(String, Option<i64>), ToolError> {
         let (text, paragraphs) = one_text(item.text.as_deref(), item.paragraphs.as_deref(), field, warnings)?;
         let preset = preset_of(item)?;
         let frame = Transform {
@@ -176,11 +183,26 @@ impl AddShapeEdit<'_> {
                 set_outline(properties, a, &outline);
             })?;
         }
-        Ok(host.address(&local))
+        let address = host.address(&local);
+        if item.fit_height != Some(true) {
+            return Ok((address, None));
+        }
+        if !matches!(host.sheet, Sheet::Slide(_)) {
+            return Err(not_a_slide(&host.sheet));
+        }
+        let shape = Fitted {
+            part: &host.part,
+            local: &local,
+            address: &address,
+            inherited: frame,
+            clock: self.clock,
+        };
+        let height = converged_height(working, &shape, frame.cy)?;
+        Ok((address, Some(height)))
     }
 
-    /// A new shape's text written as `ppt_set_text` writes it: plain text, or a text spec and
-    /// a frame; the values written by reference kept on it.
+    /// A new shape's text written as `ppt_set_text` writes it ([`write_item_text`]), the
+    /// values written by reference kept on it.
     fn write_new_text(
         &self,
         working: &mut Working,
@@ -190,17 +212,32 @@ impl AddShapeEdit<'_> {
         paragraphs: Option<&[crate::args::Paragraph]>,
         field: &str,
     ) -> Result<(), ToolError> {
-        let spec = Spec::of(paragraphs, item.frame.as_ref())?;
-        let value = if paragraphs.is_some() {
-            spec.text()
-        } else {
-            text.unwrap_or_default()
-        };
-        write_text(working, found, &value)?;
-        write_spec(working, Place::Shape { found, cells: &[] }, &spec)?;
+        write_item_text(working, found, item, text, paragraphs)?;
         let placed = placed(self.written, field, paragraphs);
         Spot::of(found, None).written(working, Some(""), &placed)
     }
+}
+
+/// An item's text written into its shape as `ppt_set_text` writes it: plain text, or a text
+/// spec; and its frame.
+///
+/// # Errors
+/// As [`write_text`] and [`write_spec`].
+fn write_item_text(
+    working: &mut Working,
+    found: &Found,
+    item: &AddShapeItem,
+    text: Option<String>,
+    paragraphs: Option<&[crate::args::Paragraph]>,
+) -> Result<(), ToolError> {
+    let spec = Spec::of(paragraphs, item.frame.as_ref())?;
+    let value = if paragraphs.is_some() {
+        spec.text()
+    } else {
+        text.unwrap_or_default()
+    };
+    write_text(working, found, &value)?;
+    write_spec(working, Place::Shape { found, cells: &[] }, &spec)
 }
 
 /// A new item's shape: a text box (which takes no adjustments), or an autoshape of `preset`
@@ -273,6 +310,10 @@ fn preset_of(item: &AddShapeItem) -> Result<&str, ToolError> {
 fn round_half_even(value: f64) -> i64 {
     value.round_ties_even() as i64
 }
+
+mod measure;
+
+pub use measure::measure;
 
 #[cfg(test)]
 mod tests;

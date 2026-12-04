@@ -366,13 +366,13 @@ pub(crate) fn notes_slide(deck: &Deck, head: &str, named: &str, field: &str) -> 
     let id: Option<u32> = head.parse().ok();
     match id.filter(|id| deck.slide(*id).is_some()) {
         Some(id) => Ok(id),
-        None => Err(missing_slide(deck, head, named, field)),
+        None => Err(missing_slide(deck, head, named, &format!("{field}.target"))),
     }
 }
 
 /// `named`'s slide `id` is not in the deck: `not_found` listing the slides, with the slide at
 /// that position where `id` looks like one.
-fn missing_slide(deck: &Deck, id: &str, named: &str, field: &str) -> ToolError {
+fn missing_slide(deck: &Deck, id: &str, named: &str, target: &str) -> ToolError {
     let ids: Vec<u32> = deck.slides().iter().map(|s| s.id).collect();
     let mut message = format!("no slide with id {id} (the slide ids are {})", py_list(&ids));
     if let Some(at) = id.parse::<usize>().ok().and_then(|n| ids.get(n)) {
@@ -381,8 +381,7 @@ fn missing_slide(deck: &Deck, id: &str, named: &str, field: &str) -> ToolError {
         ));
     }
     let way_out = WayOut::names(slide_options(deck)).unwrap_or_else(|| WayOut::one(Value::from("describe")));
-    ToolError::refusal(Refusal::NotFound, format!("{}: {message}", repr_str(named)), way_out)
-        .at(format!("{field}.target"))
+    ToolError::refusal(Refusal::NotFound, format!("{}: {message}", repr_str(named)), way_out).at(target)
 }
 
 /// An element standing in for a shape that is not there.
@@ -446,17 +445,27 @@ pub(crate) fn resolve(deck: &Deck, address: &str, field: &str) -> Result<Found, 
 /// The shape `head` names, where `head` is the shape's part of the address `named` (`256.3`
 /// of `256.3/cell1,2`): a refusal names the whole address, as 0.1's does.
 pub(crate) fn resolve_shape_of(deck: &Deck, head: &str, named: &str, field: &str) -> Result<Found, ToolError> {
+    shape_named(deck, head, named, &format!("{field}.target"))
+}
+
+/// The shape `address` names, a refusal at the argument `at` (`items[0].like`).
+pub(crate) fn resolve_at(deck: &Deck, address: &str, at: &str) -> Result<Found, ToolError> {
+    shape_named(deck, address, address, at)
+}
+
+/// The shape `head` names (of the address `named`), a refusal at the argument `target`.
+fn shape_named(deck: &Deck, head: &str, named: &str, target: &str) -> Result<Found, ToolError> {
     let address = head;
-    let target = format!("{field}.target");
+    let target = target.to_owned();
     let not_found = |message: String, options: Vec<String>| {
         let way_out = WayOut::names(options).unwrap_or_else(|| WayOut::one(Value::from("describe")));
         ToolError::refusal(Refusal::NotFound, format!("{}: {message}", repr_str(named)), way_out).at(target.clone())
     };
-    let parsed = ShapeId::parse(address).map_err(|message| not_found(message, slide_options(deck)))?;
+    let parsed = ShapeId::parse(address).map_err(|message| not_found(message, shapes_near(deck, address)))?;
     let (part, label) = match &parsed.sheet {
         Sheet::Slide(id) => match deck.slide(*id) {
             Some(entry) => (entry.part.clone(), id.to_string()),
-            None => return Err(missing_slide(deck, &id.to_string(), named, field)),
+            None => return Err(missing_slide(deck, &id.to_string(), named, &target)),
         },
         sheet => match deck.template(sheet).ok().flatten() {
             Some(template) => (template.part, sheet.to_string()),
@@ -485,6 +494,15 @@ pub(crate) fn resolve_shape_of(deck: &Deck, head: &str, named: &str, field: &str
         sheet: parsed.sheet,
         local: parsed.local,
     })
+}
+
+/// The shapes on the slide an address that cannot be read starts with (0.1's
+/// `_shapes_near`): its slide's, else the slides.
+fn shapes_near(deck: &Deck, address: &str) -> Vec<String> {
+    match crate::checks::slide_id_of(address).and_then(|id| deck.slide(id)) {
+        Some(entry) => shape_options(deck, &entry.part, &entry.id.to_string()),
+        None => slide_options(deck),
+    }
 }
 
 /// Python's repr of a list of numbers.

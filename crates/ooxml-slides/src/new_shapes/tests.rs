@@ -77,3 +77,36 @@ fn a_new_shape_goes_before_the_trees_extensions() {
     assert!(text.contains("</p:sp><p:extLst/></p:spTree>"), "{text}");
     assert!(text.contains("<a:spAutoFit/>"));
 }
+
+const GROUPED: &str = concat!(
+    r#"<p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" "#,
+    r#"xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><p:cSld><p:spTree>"#,
+    r#"<p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>"#,
+    r#"<p:grpSp><p:nvGrpSpPr><p:cNvPr id="2" name="G"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>"#,
+    r#"<p:sp><p:nvSpPr><p:cNvPr id="3" name="A"><a:extLst>"#,
+    r#"<a:ext uri="{FF2B5EF4-FFF2-40B4-BE49-F238E27FC236}"><a16:creationId xmlns:a16="x" id="{1}"/></a:ext>"#,
+    r#"</a:extLst></p:cNvPr><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr/></p:sp>"#,
+    r#"</p:grpSp><p:sp><p:nvSpPr><p:cNvPr id="4" name="B"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr/></p:sp>"#,
+    r#"</p:spTree></p:cSld></p:sld>"#
+);
+
+#[test]
+fn a_copy_goes_beside_its_shape_under_an_id_of_its_own() {
+    let root = ooxml_xml::parse(GROUPED.as_bytes(), &ooxml_xml::Limits::default()).unwrap();
+    let root = root.root();
+    let index = ShapeIndex::of_part(root);
+    let source = shape_at(root, &index.find("c1").unwrap().path).unwrap();
+    let copy = copy_as(source, 9).unwrap();
+    let text = String::from_utf8(copy.write()).unwrap();
+    assert!(text.contains(r#"<p:cNvPr id="9" name="A"/>"#), "{text}");
+    let beside = String::from_utf8(with_shape_beside(root, "c1", copy).unwrap().write()).unwrap();
+    // inside the group, after the original
+    let group_end = beside.find("</p:grpSp>").unwrap();
+    assert!(beside.find(r#"id="9""#).unwrap() < group_end, "{beside}");
+    let top = with_shape_beside(root, "4", copy_as(source, 10).unwrap()).unwrap();
+    let top = String::from_utf8(top.write()).unwrap();
+    assert!(
+        top.find(r#"id="10""#).unwrap() > top.find("</p:grpSp>").unwrap(),
+        "{top}"
+    );
+}
