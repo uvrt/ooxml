@@ -8,6 +8,7 @@
 //! ([`CallDatasets::source`], `d:x/#9:#16`); and staleness: a source's version against its
 //! head now ([`Heads`]), frozen when its document closes, said on every use
 //! ([`stale_warning`]). A kept entry as JSON, for the application's own host (`json`).
+//! What a call's handler reads and defines while it runs ([`CallDatasetAccess`]).
 //!
 //! A dataset is session state, not document content: undo never removes one, defining one
 //! is not an undo step, and a reading call may define one. It is never refreshed: when its
@@ -27,7 +28,10 @@ use serde_json::{Map, Value};
 use std::collections::HashMap;
 use std::sync::Arc;
 
+mod access;
 mod json;
+
+pub use access::{CallDatasetAccess, OpenSource};
 
 /// The version each open document is at now: `None` for one that is not open.
 pub trait Heads {

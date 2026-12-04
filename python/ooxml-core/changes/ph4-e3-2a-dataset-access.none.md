@@ -1,0 +1,1 @@
+A tool's handler reads and defines the session's datasets while it runs (`DatasetAccess` on the call's context), kept only when the call or batch succeeds, a later op of a batch reading what an earlier one defined; a workbook call naming no document gets the datasets it names checked first. No tool uses it yet.

@@ -201,21 +201,45 @@ impl HostSession {
     }
 
     /// A call of a format's tool that names no document (a workbook tool reading a dataset):
-    /// its format's answer ([`ooxml_session::Format::without_document`]), else an internal
-    /// error.
-    fn without_document(&self, entry: &Entry, arguments: &Map<String, Value>) -> ToolResult<Value> {
+    /// the datasets it names checked and handed to it, its format's answer
+    /// ([`ooxml_session::Format::without_document`]), else an internal error; what it
+    /// defined kept when it succeeds.
+    fn without_document(
+        &self,
+        entry: &Entry,
+        arguments: Map<String, Value>,
+        caller: Option<&Map<String, Value>>,
+        going: &Going,
+        retry: &TryCall,
+    ) -> ToolResult<Value> {
+        let mut datasets = CallDatasets::new();
+        let with = match self.with_values(entry, None, arguments, retry, &mut datasets) {
+            Ok(with) => with,
+            Err(refused) => return ToolResult::failed(refused.error),
+        };
+        let mut context = self.context(caller, going.date.as_deref());
+        let arguments = with.hand(&mut context);
+        let access = self.hand_datasets(&mut datasets, None, &mut context, retry);
         let answered = self
             .host
             .formats
             .iter()
             .filter(|f| entry.kinds.contains(&f.kind()))
-            .find_map(|f| f.without_document(entry.name(), arguments));
-        answered.unwrap_or_else(|| {
+            .find_map(|f| f.without_document(entry.name(), &arguments, &context));
+        Self::datasets_back(access, &mut context, &mut datasets);
+        let mut result = answered.unwrap_or_else(|| {
             ToolResult::failed(ToolError::internal(
                 format!("{} names no document", entry.name()),
                 "host:documents",
             ))
-        })
+        });
+        if !result.is_error() {
+            match self.finish_datasets(datasets) {
+                Ok(mut stale) => result.warnings.append(&mut stale),
+                Err(error) => return ToolResult::failed(error),
+            }
+        }
+        result
     }
 
     /// Steps 4 to 11 of a call of a format's tool, its arguments taken as meant.
@@ -230,7 +254,7 @@ impl HostSession {
         // 4. the document, and the rules of its kind
         going.docs = ooxml_tools::documents::named(&entry.spec.documents, &arguments);
         let Some(doc) = going.docs.first().cloned() else {
-            return self.without_document(entry, &arguments);
+            return self.without_document(entry, arguments, caller, going, retry);
         };
         let kind = DocId::parse(&doc).and_then(|id| self.session.kind_of(&id).ok());
         let mut ignored = entry.spec.ignored_for(kind.map(|k| k.as_str()), &mut arguments);
@@ -278,7 +302,7 @@ impl HostSession {
         let mut context = self.context(caller, going.date.as_deref());
         self.pin(going, &mut context);
         let arguments = with.hand(&mut context);
-        let (mut result, made) = self.handler(entry, &doc, arguments, &context, retry);
+        let (mut result, made) = self.handler(entry, &doc, arguments, &mut context, &mut datasets, retry);
         crate::values::report_facts(&mut result, &context.values.written);
         crate::values::report_source_warnings(&mut result, &context.values);
         if let Some(made) = &made {
@@ -320,8 +344,24 @@ impl HostSession {
     }
 
     /// Step 9: the handler, run by the document's format on the version the call reads, with
-    /// what the host does around it (check's numbers).
+    /// what the host does around it (check's numbers), the call's `datasets` handed to it
+    /// and back.
     fn handler(
+        &self,
+        entry: &Entry,
+        doc: &str,
+        arguments: Map<String, Value>,
+        context: &mut CallContext,
+        datasets: &mut CallDatasets,
+        retry: &TryCall,
+    ) -> (ToolResult<Value>, Option<ooxml_session::CallMade>) {
+        let access = self.hand_datasets(datasets, Some(doc), context, retry);
+        let ran = self.run_handler(entry, doc, arguments, context, retry);
+        Self::datasets_back(access, context, datasets);
+        ran
+    }
+
+    fn run_handler(
         &self,
         entry: &Entry,
         doc: &str,
@@ -356,7 +396,7 @@ impl HostSession {
         served: bool,
     ) -> Result<(WithValues, bool), Box<ToolResult<Value>>> {
         let other = |held: &[String]| held.iter().any(|h| h != doc);
-        match self.with_values(entry, doc, arguments, retry, datasets) {
+        match self.with_values(entry, Some(doc), arguments, retry, datasets) {
             Ok(found) => {
                 let served = served && !other(&found.held);
                 Ok((found, served))

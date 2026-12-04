@@ -41,6 +41,7 @@ pub struct Toy;
 pub struct ToyVersion<'a> {
     pub package: &'a Package,
     pub values: &'a ooxml_tools::written::CallValues,
+    pub datasets: Option<&'a dyn ooxml_tools::datasets::DatasetAccess>,
 }
 
 /// What a toy editing tool edits through: a part written as one step.
@@ -132,6 +133,59 @@ fn toy_fill(args: &ToyFill, version: &ToyVersion<'_>, _cancel: &dyn Cancel) -> R
         "refused": values.sources.refused.iter().map(|r| json!({"given": r.given, "field": r.field, "message": r.message})).collect::<Vec<_>>(),
         "one": values.one_values.iter().map(|v| json!({"field": v.field, "shown": v.shown, "row": v.row, "column": v.column})).collect::<Vec<_>>(),
     }));
+    Ok(done)
+}
+
+/// `toy_dataset_access`'s arguments: a dataset read, one defined, or both.
+#[derive(ToolArgs, Debug, Clone, PartialEq, Eq)]
+#[tool(name = "toy_dataset_access", description = "Read a dataset, define one.")]
+pub struct ToyData {
+    /// Document id.
+    pub doc: String,
+    /// A dataset to read (and derive from).
+    #[arg(rename = "from", datasets)]
+    pub source: Option<String>,
+    /// A dataset to define: one row, the part `a`'s text.
+    pub id: Option<String>,
+    /// Whether the call fails after defining.
+    pub fail: Option<bool>,
+}
+
+/// `toy_dataset_access`: the dataset `from` names as the call sees it; `id` defined (from `from`,
+/// else from the document); refused after defining where `fail`.
+fn toy_data(args: &ToyData, version: &ToyVersion<'_>, _cancel: &dyn Cancel) -> Result<Done<Value>, ToolError> {
+    use ooxml_tools::datasets::{DefinedFrom, Definition};
+    let access = version
+        .datasets
+        .ok_or_else(|| ToolError::internal("no datasets handed", "toy"))?;
+    let mut done = Done::new("Data");
+    let mut data = Map::new();
+    if let Some(from) = &args.source {
+        let named = access.dataset(from, Some("from"))?;
+        data.insert(
+            "read".into(),
+            json!({"id": named.id, "doc": named.doc, "version": named.version, "stale": named.stale,
+                   "rows": named.dataset.rows().len(), "origin": named.origin}),
+        );
+    }
+    if let Some(id) = &args.id {
+        let text = version.package.read("toy/a.xml").ok().flatten().unwrap_or_default();
+        let text = String::from_utf8_lossy(&text).into_owned();
+        let dataset = ooxml_tools::datasets::Dataset::new(
+            vec!["text".into()],
+            vec![vec![ooxml_tools::sources::Cell::Text(text)]],
+        )
+        .unwrap();
+        let mut definition = Definition::new(id, Arc::new(dataset));
+        if let Some(from) = &args.source {
+            definition.from = DefinedFrom::Dataset(from.clone());
+        }
+        data.insert("defined".into(), Value::from(access.define(definition, "id")?));
+    }
+    if args.fail == Some(true) {
+        return Err(ToolError::refusal(Refusal::Refused, "made to fail", WayOut::one(json!(false))).at("fail"));
+    }
+    done.data = Some(Value::Object(data));
     Ok(done)
 }
 
@@ -306,6 +360,7 @@ impl Format for ToyFormat {
         Registrar::<Toy>::edit::<ToyNotes>(&mut r, toy_notes);
         Registrar::<Toy>::read::<ToySave>(&mut r, toy_save);
         Registrar::<Toy>::read::<ToyFill>(&mut r, toy_fill);
+        Registrar::<Toy>::read::<ToyData>(&mut r, toy_data);
         Registrar::<Toy>::read::<ToyDescribe>(&mut r, toy_describe);
         Registrar::<Toy>::read::<ToyCheck>(&mut r, toy_check);
     }
@@ -505,6 +560,7 @@ impl FormatCall for ToyCall<'_> {
                 let version = ToyVersion {
                     package: self.run.doc.package(),
                     values: &self.run.context.values,
+                    datasets: self.run.context.datasets.as_deref(),
                 };
                 match read(&version, self.run.cancel) {
                     Ok(done) => ToolResult::done(done),
