@@ -15,7 +15,7 @@ use crate::session::HostSession;
 use ooxml_base::pyfmt::repr_str;
 use ooxml_session::blobs::check_package;
 use ooxml_session::outputs::Output;
-use ooxml_session::{CallContext, DocId, DocKind, Format, SessionError};
+use ooxml_session::{CallContext, Direction, DocId, DocKind, Format, SessionError};
 use ooxml_tools::ToolError;
 use serde_json::{Map, Value};
 use std::sync::Arc;
@@ -177,28 +177,30 @@ impl HostSession {
     }
 
     /// The application's undo (`redo`: redo) of up to `steps` calls on `doc` (with a caller,
-    /// its own): how many it took back; the refs those it took back defined go with them.
-    /// Nothing to take is 0.
+    /// its own; with `scope`, within it: [`ooxml_session::Session::history_in`]): how many it
+    /// took back; the refs those it took back defined go with them. Nothing to take is 0.
     ///
     /// # Errors
     /// [`SessionError::NotOpen`]; [`SessionError::Entangled`] when the caller's latest call
-    /// is not the document's latest change.
+    /// is not the document's latest change; a scope's refusals.
     pub fn history(
         &self,
         doc: &DocId,
         steps: usize,
         redo: bool,
+        scope: Option<&str>,
         caller: Option<&Map<String, Value>>,
     ) -> Result<usize, SessionError> {
         let context: CallContext = self.context(caller.filter(|c| !c.is_empty()), None);
-        let done = if redo {
-            self.session.redo(doc, steps, &context)?
-        } else {
-            self.session.undo(doc, steps, &context)?
+        let direction = if redo { Direction::Redo } else { Direction::Undo };
+        let done = match scope {
+            Some(scope) => self.session.history_in(doc, steps, scope, &context, direction)?,
+            None if redo => self.session.redo(doc, steps, &context)?,
+            None => self.session.undo(doc, steps, &context)?,
         };
         if done.count > 0 {
             if let Some(table) = self.stores().refs.get_mut(&doc.to_string()) {
-                table.restore(done.version);
+                crate::pipeline::follow_refs(table, done.version, &done.scoped, !redo);
             }
         }
         Ok(done.count)

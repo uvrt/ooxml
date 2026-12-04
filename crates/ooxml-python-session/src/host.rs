@@ -652,13 +652,15 @@ impl PyHostSession {
     }
 
     /// The application's undo (`redo`: redo) of up to `steps` calls on `doc`, with a caller
-    /// (`context`, JSON text) its own: `(how many it took back, None)`, or `(None, the
-    /// refusal's JSON text)` -- `entangled` when the caller's latest call is not the
-    /// document's latest change.
+    /// (`context`, JSON text) its own, with `scope` within it (a deck's slide): `(how many
+    /// it took back, None)`, or `(None, the refusal's JSON text)` -- `entangled` when the
+    /// caller's latest call is not the document's latest change, or a scope's latest change
+    /// cannot be taken back alone; `invalid_arguments` for a scope on a document that undoes
+    /// document-wide only.
     ///
     /// # Errors
     /// `KeyError` for a document not open.
-    #[pyo3(signature = (doc, steps = 1, *, redo = false, context = None))]
+    #[pyo3(signature = (doc, steps = 1, *, redo = false, context = None, scope = None))]
     fn history(
         &self,
         py: Python<'_>,
@@ -666,11 +668,12 @@ impl PyHostSession {
         steps: usize,
         redo: bool,
         context: Option<&str>,
+        scope: Option<&str>,
     ) -> PyResult<(Option<usize>, Option<String>)> {
         let id = self.doc(doc)?;
         let caller = object_of(context, "context")?;
         let session = &self.inner;
-        match py.detach(|| session.history(&id, steps, redo, Some(&caller))) {
+        match py.detach(|| session.history(&id, steps, redo, scope, Some(&caller))) {
             Ok(count) => Ok((Some(count), None)),
             Err(ooxml_session::SessionError::NotOpen { .. }) => {
                 Err(PyKeyError::new_err(format!("no open document {doc:?}")))

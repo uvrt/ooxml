@@ -32,6 +32,7 @@ pub mod read;
 mod register;
 pub mod shapes;
 pub mod text;
+pub mod undo_scope;
 
 pub use call::{clock_at, not_supported, DeckCall, Slides, SERVED};
 pub use edit::{DeckEdit, DeckEditor, Edited, Working};
