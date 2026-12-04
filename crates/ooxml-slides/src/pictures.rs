@@ -285,7 +285,9 @@ pub fn rewritten_own(
 /// Whether an element of `root` other than `holder`'s `r:embed` has an attribute naming one
 /// of `ids`.
 fn shows_elsewhere(root: &Element, holder: &Element, ids: &[&str]) -> bool {
-    root.attributes().iter().any(|a| ids.contains(&&*a.value) && !is_holder_embed(root, holder, a))
+    root.attributes()
+        .iter()
+        .any(|a| ids.contains(&&*a.value) && !is_holder_embed(root, holder, a))
         || root.child_elements().any(|c| shows_elsewhere(c, holder, ids))
 }
 
@@ -315,7 +317,12 @@ fn pointed(element: &Element, holder: &Element, ids: &[&str], copy: &str) -> Ele
             other => other.clone(),
         })
         .collect();
-    Element::new(element.name().clone(), element.namespaces().to_vec(), attributes, children)
+    Element::new(
+        element.name().clone(),
+        element.namespaces().to_vec(),
+        attributes,
+        children,
+    )
 }
 
 /// `root` with the picture `local`'s blip (or, where `svg`, its SVG blip) showing the

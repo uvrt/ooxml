@@ -10,8 +10,8 @@
 //! Must not: draw the SVG itself (`ooxml_tools_pictures::fallback` does), or change the
 //! picture's XML but its blip's relationships and its stamp.
 
-use super::super::fit::resolved_frame;
 use super::super::emu;
+use super::super::fit::resolved_frame;
 use crate::edit::Working;
 use crate::text::spec::{colour_refusal, deck_colour};
 use crate::text::Found;
@@ -100,7 +100,9 @@ pub(super) fn recoloured(
     let tree = working.tree(&found.part)?;
     let vector = vector_of(working, found, &tree)?;
     let Some(frame) = resolved_frame(working.deck(), &found.part, &found.local) else {
-        return Err(refused(format!("{address}: the picture has no size to draw the SVG at")));
+        return Err(refused(format!(
+            "{address}: the picture has no size to draw the SVG at"
+        )));
     };
     let deck = working.deck_now()?;
     let context = SheetContext::new(&deck, &found.part)
@@ -217,7 +219,9 @@ fn vector_of(working: &Working, found: &Found, tree: &Tree) -> Result<Arc<[u8]>,
         .and_then(|(_, svg)| svg)
         .and_then(|svg| svg.attribute(Some(R), "embed"))
         .ok_or_else(|| internal(format!("{}.{} shows no SVG", found.sheet, found.local)))?;
-    let rels = package.relationships(&found.part).map_err(|e| internal(e.to_string()))?;
+    let rels = package
+        .relationships(&found.part)
+        .map_err(|e| internal(e.to_string()))?;
     let part = rels
         .get(id)
         .and_then(|r| r.target_part.clone())
@@ -245,8 +249,16 @@ fn write(working: &mut Working, found: &Found, holder: Holder, data: &Arc<[u8]>)
         Holder::Image => (blip, "image/png", "ppt/media/image{n}.png"),
     };
     let package = working.package_now()?;
-    let rewritten = rewritten_own(&package, &found.part, tree.root(), element, data, content_type, template)
-        .map_err(internal)?;
+    let rewritten = rewritten_own(
+        &package,
+        &found.part,
+        tree.root(),
+        element,
+        data,
+        content_type,
+        template,
+    )
+    .map_err(internal)?;
     if let Some(Rewritten { package, root }) = rewritten {
         working.adopt(&package)?;
         if let Some(root) = root {

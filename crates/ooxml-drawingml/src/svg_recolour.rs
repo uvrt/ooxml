@@ -571,7 +571,11 @@ impl Walk<'_> {
         }
         let fill_opacity = stated(element, ancestors, "fill-opacity");
         let own_fill = element.attr("fill").map(str::to_owned);
-        for name in ["class"].iter().chain(STROKE.iter()).chain(["fill", "fill-opacity"].iter()) {
+        for name in ["class"]
+            .iter()
+            .chain(STROKE.iter())
+            .chain(["fill", "fill-opacity"].iter())
+        {
             element.remove_attr(name);
         }
         if !classes.is_empty() {
@@ -593,8 +597,14 @@ impl Walk<'_> {
         } else {
             element.set_attr("stroke-linecap", value("stroke-linecap").as_deref().unwrap_or("butt"));
         }
-        element.set_attr("stroke-linejoin", value("stroke-linejoin").as_deref().unwrap_or("miter"));
-        element.set_attr("stroke-miterlimit", value("stroke-miterlimit").as_deref().unwrap_or("4"));
+        element.set_attr(
+            "stroke-linejoin",
+            value("stroke-linejoin").as_deref().unwrap_or("miter"),
+        );
+        element.set_attr(
+            "stroke-miterlimit",
+            value("stroke-miterlimit").as_deref().unwrap_or("4"),
+        );
         let stroke_opacity = given.stroke.as_ref().map_or(1.0, |s| s.opacity);
         if new_stroke.is_some() && (own_stroke || (stroke_opacity - 1.0).abs() > 0.0) {
             element.set_attr("stroke-opacity", &number(stroke_opacity)); // E3

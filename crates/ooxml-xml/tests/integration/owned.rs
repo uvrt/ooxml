@@ -12,7 +12,9 @@ fn root(xml: &str) -> Element {
 
 /// `element` written, without a declaration.
 fn written(element: Element) -> String {
-    let tree = parse(b"<x/>", &Limits::default()).unwrap().with_root(std::sync::Arc::new(element));
+    let tree = parse(b"<x/>", &Limits::default())
+        .unwrap()
+        .with_root(std::sync::Arc::new(element));
     let xml = String::from_utf8(tree.write()).unwrap();
     xml[xml.find("<r").unwrap()..].trim_end().to_owned()
 }

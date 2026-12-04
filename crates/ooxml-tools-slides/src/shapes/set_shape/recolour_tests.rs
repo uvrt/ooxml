@@ -92,13 +92,21 @@ fn an_svg_picture_is_recoloured_as_0_1_recolours_it() {
                                 Some(hunks) => patched(&package, part, hunks),
                                 None => wanted["whole"].as_str().unwrap().to_owned(),
                             };
-                            assert_eq!(one_stamp_prefix(body(&ours)), one_stamp_prefix(&theirs), "{name} {part}");
+                            assert_eq!(
+                                one_stamp_prefix(body(&ours)),
+                                one_stamp_prefix(&theirs),
+                                "{name} {part}"
+                            );
                         }
                         Content::Bytes(bytes) if part.ends_with(".png") => {
                             assert_eq!(&pixels(bytes), wanted, "{name} {part}");
                         }
                         Content::Bytes(bytes) => {
-                            assert_eq!(std::str::from_utf8(bytes).unwrap(), wanted["whole"].as_str().unwrap(), "{name} {part}");
+                            assert_eq!(
+                                std::str::from_utf8(bytes).unwrap(),
+                                wanted["whole"].as_str().unwrap(),
+                                "{name} {part}"
+                            );
                         }
                         Content::Removed => assert!(wanted.is_null(), "{name}: {part} removed"),
                     }
