@@ -9,6 +9,7 @@
 use super::super::query::filter::{test_of, Given, Test};
 use super::super::query::{Count, QueryError, TYPES};
 use crate::call::Asked;
+use ooxml_base::pyfmt::repr_str;
 use ooxml_tools::{Failure, Refusal, ToolError, TryCall, WayOut};
 use serde_json::{Map, Value};
 
@@ -254,6 +255,11 @@ pub(super) struct Plan {
     /// Each typed column's type, once known.
     pub(super) types: Vec<(usize, &'static str)>,
     pub(super) date1904: bool,
+    /// What text the caller opts in to reading as numbers or dates (`number_as_text`,
+    /// `date_as_text`).
+    pub(super) coerce: Vec<&'static str>,
+    /// Derived from a dataset: whether its type labels are a derive's (`None`: a table).
+    pub(super) dataset: Option<bool>,
 }
 
 /// A measure as the tool's call gives it: its function, column and name.
@@ -265,14 +271,21 @@ pub(super) struct Arguments<'a> {
     pub(super) where_: &'a [Map<String, Value>],
     pub(super) group_by: Option<&'a [String]>,
     pub(super) measures: Option<Vec<MeasureArgs<'a>>>,
+    pub(super) coerce: Vec<&'static str>,
 }
 
 impl Plan {
-    /// The plan of `given` over `columns` (0.1's `_Plan.__init__`, without bins and pivots).
+    /// The plan of `given` over `columns` (0.1's `_Plan.__init__`, without bins and pivots):
+    /// a table's, or a dataset's (`dataset`: whether its labels are a derive's), its dates
+    /// from 1904 or not.
     ///
     /// # Errors
     /// An id of the wrong shape; a filter, group or measure refused; a column there is not.
-    pub(super) fn new(columns: &dyn Columns, given: &Arguments<'_>, date1904: bool) -> Result<Plan, Stop> {
+    pub(super) fn new(
+        columns: &dyn Columns,
+        given: &Arguments<'_>,
+        (date1904, dataset): (bool, Option<bool>),
+    ) -> Result<Plan, Stop> {
         if !ooxml_sheets::address::is_dataset_id(given.id) {
             return Err(DeriveError::new(
                 "bad_source",
@@ -350,6 +363,8 @@ impl Plan {
             typed,
             types: Vec::new(),
             date1904,
+            coerce: given.coerce.clone(),
+            dataset,
         })
     }
 
@@ -428,7 +443,7 @@ impl Plan {
                 format!("is not what {} takes ({})", m.function, allowed.join(", "))
             };
             let found = issues.iter().find(|(o, _)| *o == offset).map(|(_, f)| f.as_slice());
-            let (hint, issue) = stored_as_text(m.function, t, found.unwrap_or_default());
+            let (hint, issue) = self.stored_as_text(m.function, t, found.unwrap_or_default(), column);
             return Err(DeriveError::new(
                 "wrong_type",
                 format!(
@@ -445,39 +460,68 @@ impl Plan {
     }
 }
 
-/// What a refusal of `function` on a `t` column adds when the column's text holds dates or
-/// numbers (0.1's `_stored_as_text`, for a table's column without `coerce`): the words, and
-/// the issue with its cells.
-fn stored_as_text(function: &str, t: &str, found: &[(&'static str, Count)]) -> (String, Option<(&'static str, Count)>) {
-    if t != "text" {
-        return (String::new(), None);
-    }
-    for issue in ["date_as_text", "local_date_text", "number_as_text"] {
-        let wants: &[&str] = if issue == "number_as_text" {
-            &["number"]
-        } else {
-            &MOMENTS
-        };
-        let Some((_, cells)) = found.iter().find(|(i, _)| *i == issue) else {
-            continue;
-        };
-        if !types_of(function).iter().any(|t| wants.contains(t)) {
-            continue;
+impl Plan {
+    /// What a refusal of `function` on a `t` column adds when the column's text holds dates
+    /// or numbers (0.1's `_stored_as_text`): the words, and the issue with its cells; a
+    /// caller's dataset's ISO dates may be labelled instead, and the words say how; a
+    /// `coerce` that read none of the column's values says so.
+    fn stored_as_text(
+        &self,
+        function: &str,
+        t: &str,
+        found: &[(&'static str, Count)],
+        column: &str,
+    ) -> (String, Option<(&'static str, Count)>) {
+        if t != "text" {
+            return (String::new(), None);
         }
-        let first = cells.first.first().cloned().unwrap_or_default();
-        let what = if issue == "number_as_text" { "numbers" } else { "dates" };
-        let mut words = format!(
-            ". {} of its values are {what} stored as text ({issue}, first {first})",
-            cells.count
-        );
-        if issue == "local_date_text" {
-            words.push_str("; they are read as dates only when the workbook is opened with local_dates");
-        } else {
-            words.push_str(&format!(": coerce [\"{issue}\"] reads them as {what}"));
+        let takes = |issue: &str| {
+            let wants: &[&str] = if issue == "number_as_text" {
+                &["number"]
+            } else {
+                &MOMENTS
+            };
+            types_of(function).iter().any(|t| wants.contains(t))
+        };
+        for issue in ["date_as_text", "local_date_text", "number_as_text"] {
+            let Some((_, cells)) = found.iter().find(|(i, _)| *i == issue) else {
+                continue;
+            };
+            if !takes(issue) {
+                continue;
+            }
+            let first = cells.first.first().cloned().unwrap_or_default();
+            let what = if issue == "number_as_text" { "numbers" } else { "dates" };
+            let mut words = format!(
+                ". {} of its values are {what} stored as text ({issue}, first {first})",
+                cells.count
+            );
+            let coerced = self.coerce.contains(&issue);
+            if issue == "local_date_text" {
+                words.push_str("; they are read as dates only when the workbook is opened with local_dates");
+            } else if coerced {
+                words.push_str(&format!(", too few to make it a {} column", &what[..what.len() - 1]));
+            } else {
+                words.push_str(&format!(": coerce [\"{issue}\"] reads them as {what}"));
+            }
+            if self.dataset == Some(false) && issue == "date_as_text" && !coerced {
+                words.push_str(&format!(
+                    ", as labelling the dataset's column does (Dataset.from_records(..., types={{{}: \"date\"}}))",
+                    repr_str(column)
+                ));
+            }
+            return (words, Some((issue, cells.clone())));
         }
-        return (words, Some((issue, cells.clone())));
+        for (issue, what) in [("date_as_text", "a date"), ("number_as_text", "a number")] {
+            if self.coerce.contains(&issue) && takes(issue) {
+                return (
+                    format!(". coerce [\"{issue}\"] did not apply: none of its values reads as {what}"),
+                    None,
+                );
+            }
+        }
+        (String::new(), None)
     }
-    (String::new(), None)
 }
 
 /// A name as compared case aside.

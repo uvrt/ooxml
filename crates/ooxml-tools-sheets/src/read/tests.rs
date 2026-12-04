@@ -37,7 +37,7 @@ fn number(column: u32, value: f64) -> NewCell {
 }
 
 /// A made-up log: a header and `rows` rows of a key, a count and a note `note` long.
-fn log(rows: u32, note: usize) -> Workbook {
+fn log(rows: u32, note: usize) -> Arc<Workbook> {
     let mut cells = vec![(1, vec![text(1, "Ref"), text(2, "Count"), text(3, "Note")])];
     for n in 1..=rows {
         cells.push((
@@ -55,7 +55,7 @@ fn log(rows: u32, note: usize) -> Workbook {
         dimension: format!("A1:C{}", rows + 1),
         formats: Vec::new(),
     };
-    Workbook::open(Arc::from(book.write().unwrap()), &ooxml_base::Limits::default()).unwrap()
+    Arc::new(Workbook::open(Arc::from(book.write().unwrap()), &ooxml_base::Limits::default()).unwrap())
 }
 
 fn args(target: &str) -> XlsxRead {
@@ -80,7 +80,7 @@ fn args(target: &str) -> XlsxRead {
     }
 }
 
-fn read(book: &Workbook, given: &XlsxRead, arguments: Value) -> Result<Done<Value>, ToolError> {
+fn read(book: &Arc<Workbook>, given: &XlsxRead, arguments: Value) -> Result<Done<Value>, ToolError> {
     let regions = Regions::of(book).unwrap();
     let sources = SourceCache::default();
     let settings = ReadSettings::default();
