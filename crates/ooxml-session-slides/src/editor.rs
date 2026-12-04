@@ -1,7 +1,8 @@
 //! Owns: a deck's edits as one call runs them ([`CallEditor`], the call's
 //! [`ooxml_tools_slides::DeckEditor`]): each edit worked out on the head and committed
 //! through the deck's store as one step ([`DeckChange`]s: the parts it wrote, and the ids it
-//! drew, which the ledger keeps), prepared again where another commit came first -- or, in a
+//! drew, which the ledger keeps, the edit or its batch refused too: `Txn::keep`), prepared
+//! again where another commit came first -- or, in a
 //! host's batch, run as one op of the batch's transaction on the version the ops before it
 //! left, published with the batch's one commit; and the versions the call made ([`Made`]),
 //! kept for the call as soon as each is made, which the format's `finish` reads.
@@ -169,7 +170,17 @@ impl Command<DeckDoc> for Commit<'_> {
         let deck = Deck::read_with(doc.package().clone(), Arc::clone(self.models))
             .map_err(|e| Refused::Tool(ToolError::internal(e.to_string(), WHERE)))?;
         let mut working = Working::new(deck, doc.seen().clone());
-        let out = self.edit.prepare(&mut working).map_err(Refused::Tool)?;
+        let out = match self.edit.prepare(&mut working) {
+            Ok(out) => out,
+            Err(error) => {
+                // an id it drew stays drawn, though the edit is refused (0.1's contract)
+                let drawn = working.into_drawn();
+                if !drawn.is_empty() {
+                    tx.keep(DeckChange::Seen(drawn))?;
+                }
+                return Err(Refused::Tool(error));
+            }
+        };
         let writes = working.finish().map_err(Refused::Tool)?;
         for part in writes.reads.parts {
             tx.read(DeckKey::Part(part));
@@ -195,7 +206,8 @@ impl Command<DeckDoc> for Commit<'_> {
             tx.write(DeckChange::Part(change))?;
         }
         if !writes.drawn.is_empty() {
-            tx.write(DeckChange::Seen(writes.drawn))?;
+            // kept should the call's batch be refused: an id drawn is never drawn again
+            tx.keep(DeckChange::Seen(writes.drawn))?;
         }
         Ok(out)
     }

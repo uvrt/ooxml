@@ -36,6 +36,8 @@ pub struct Txn<'s, D: DocModel> {
     ops: u64,
     /// Whether the op that ended last refused ([`Txn::take_back`]).
     refused: bool,
+    /// Its changes no refusal takes back ([`Txn::keep`]), in order.
+    kept: Vec<D::Change>,
 }
 
 /// The id allocator a transaction draws from: the store's, borrowed by a run, or shared by
@@ -57,7 +59,8 @@ impl Ids<'_> {
 /// A point in a transaction to return to (a batch's failed op returns to the one taken
 /// before it). Reads and reads by condition recorded after it are kept -- a refused op's
 /// outcome depends on them as an applied one's does -- and so are the ids drawn after it: a
-/// conflict on them only redoes the work, and an id is never given twice.
+/// conflict on them only redoes the work, and an id is never given twice; so are the changes
+/// it keeps ([`Txn::keep`]).
 pub struct Savepoint<D: DocModel> {
     work: D,
     writes: KeySet<D::Key>,
@@ -67,6 +70,8 @@ pub struct Savepoint<D: DocModel> {
     changes: usize,
     /// How many ops the transaction had run at this point.
     ops: u64,
+    /// How many changes it had kept at this point.
+    kept: usize,
 }
 
 impl<D: DocModel> Clone for Savepoint<D> {
@@ -79,6 +84,7 @@ impl<D: DocModel> Clone for Savepoint<D> {
             created: self.created.clone(),
             changes: self.changes,
             ops: self.ops,
+            kept: self.kept,
         }
     }
 }
@@ -110,6 +116,7 @@ impl<'s, D: DocModel> Txn<'s, D> {
             gated: false,
             ops: 0,
             refused: false,
+            kept: Vec::new(),
         }
     }
 
@@ -180,6 +187,32 @@ impl<'s, D: DocModel> Txn<'s, D> {
         Ok(())
     }
 
+    /// Apply `change`, which writes only what no step takes back ([`DocModel::kept`]: an id
+    /// ledger's draws), as [`Txn::write`] does, and keep it whatever happens to the rest: a
+    /// rollback past it ([`Txn::rollback`]: a refused op of a batch) applies it again, and
+    /// where the transaction is refused the store keeps it on the head ([`crate::Store::keep`]),
+    /// so an id it drew is never drawn again.
+    ///
+    /// # Errors
+    /// [`StoreError::NotLedger`] where it writes a key a step takes back (nothing written);
+    /// the model's, where it cannot be applied.
+    pub fn keep(&mut self, change: D::Change) -> Result<(), Error<D>> {
+        let mut written = KeySet::new();
+        D::written(&change, &mut written);
+        let taken_back = written.without_where(D::kept);
+        if !taken_back.is_empty() {
+            return Err(StoreError::NotLedger { keys: taken_back });
+        }
+        self.write(change.clone())?;
+        self.kept.push(change);
+        Ok(())
+    }
+
+    /// What it kept ([`Txn::keep`]), taken out: what the store keeps where it is refused.
+    pub(crate) fn take_kept(&mut self) -> Vec<D::Change> {
+        std::mem::take(&mut self.kept)
+    }
+
     /// The next position of id sequence `seq`, never given before (also when this
     /// transaction is redone or fails: the position is then left unused).
     pub fn allocate(&mut self, seq: IdSeq) -> Result<u64, Error<D>> {
@@ -241,10 +274,12 @@ impl<'s, D: DocModel> Txn<'s, D> {
             created: self.created.clone(),
             changes: self.changes.len(),
             ops: self.ops,
+            kept: self.kept.len(),
         }
     }
 
-    /// Return to `point`: the changes after it are dropped (what was read after it is kept).
+    /// Return to `point`: the changes after it are dropped (what was read after it is kept),
+    /// but for those it keeps ([`Txn::keep`]), applied again.
     pub fn rollback(&mut self, point: Savepoint<D>) {
         self.work = point.work;
         self.writes = point.writes;
@@ -252,6 +287,13 @@ impl<'s, D: DocModel> Txn<'s, D> {
         self.unmerged = point.unmerged;
         self.created = point.created;
         self.changes.truncate(point.changes);
+        let again = self.kept.split_off(point.kept);
+        for change in again {
+            // (applied once already, on content it does not read: it applies again)
+            if self.write(change.clone()).is_ok() {
+                self.kept.push(change);
+            }
+        }
     }
 
     /// Run `command` as one op of several in this transaction (a batch's op, an edit a

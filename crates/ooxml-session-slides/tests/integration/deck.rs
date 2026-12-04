@@ -143,3 +143,24 @@ fn the_checks_lay_date_fields_out_at_the_call_date_not_the_session_clock() {
     assert_ne!(late, epoch, "{late:?}");
     assert_eq!(at(Some("2025-12-31T23:00:00Z")), late);
 }
+
+#[test]
+fn an_id_a_refused_call_drew_stays_drawn_with_no_new_version() {
+    let shape = |fill: &str, d: &str| json!({"doc": d, "slide": "s:256", "items": [{"preset": "rect", "box": {"x": 10, "y": 10, "w": 100, "h": 50}, "fill": fill}]});
+    let s = session();
+    let d = s.open(Arc::from(DECK), DocKind::Pptx, "deck.pptx").unwrap().to_string();
+    let first = call(&s, "ppt_add_shape", shape("accent1", &d));
+    let undone = call(&s, "undo", json!({"doc": d}));
+    assert_eq!(undone["ok"], json!(true), "{undone}");
+    let refused = call(&s, "ppt_add_shape", shape("notacolour", &d));
+    assert_eq!(refused["ok"], json!(false), "{refused}");
+    assert_eq!(refused["version"], json!(0), "{refused}");
+    let again = call(&s, "ppt_add_shape", shape("accent1", &d));
+    assert_eq!(again["version"], json!(2), "{again}");
+    let id = |reply: &Value| {
+        let address = reply["created"][0].as_str().unwrap().to_owned();
+        address.rsplit('.').next().unwrap().parse::<u64>().unwrap()
+    };
+    // the undone shape's id and the refused call's both stay drawn
+    assert_eq!(id(&again), id(&first) + 2, "{first} {again}");
+}
