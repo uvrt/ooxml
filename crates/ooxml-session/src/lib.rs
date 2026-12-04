@@ -78,5 +78,5 @@ pub use refresh::{FormatRefreshed, HandedBackStep, RefreshAsk, Refreshed, TakenB
 pub use refs::{CallRefs, RefMap, RefOwner, RefTable, RefsMark, Resolved, ScopedStep};
 pub use registry::{KindRegistrar, Registry};
 pub use session::{Opened, Session, SessionConfig, SessionStats};
-pub use stored::{Holds, StepBy, Stored, StoredDoc};
-pub use undo::{Undo, UNDO};
+pub use stored::{Holds, Moved, StepBy, Stored, StoredDoc, UndoScopes};
+pub use undo::{ScopedUndo, Undo, UNDO};

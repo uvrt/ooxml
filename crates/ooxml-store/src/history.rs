@@ -122,12 +122,15 @@ pub struct Renumbered {
 pub(crate) enum Target {
     /// `undo[index]`; `linear` for plain undo (its redo is dropped by the next commit);
     /// `exact` when the new content is the step's "before" itself; `plain` for plain undo
-    /// taken past another editor's commit (scoped, but kept for plain redo).
+    /// taken past another editor's commit (scoped, but kept for plain redo); `take_out` for
+    /// a step taken out from under the later ones ([`History::plan_take_out`]), which drops
+    /// plain redo as a commit does (ooxml-edit's `_take_out`).
     Undo {
         index: usize,
         linear: bool,
         exact: bool,
         plain: bool,
+        take_out: bool,
     },
     /// `redo[index]` when `linear`, else `undone[index]`.
     Redo { index: usize, linear: bool },
@@ -282,15 +285,21 @@ impl<D: DocModel> History<D> {
             self.undone
                 .extend(self.redo.drain(..).map(|undone| Undone { plain: true, ..undone }));
         } else {
-            garbage.take_redo(&mut self.redo);
-            let (plain, kept): (VecDeque<_>, VecDeque<_>) = self.undone.drain(..).partition(|u| u.plain);
-            self.undone = kept;
-            for gone in plain {
-                garbage._versions.extend([gone.result, gone.on]);
-                garbage._steps.push(gone.step);
-            }
+            self.drop_plain_redo(&mut garbage);
         }
         garbage
+    }
+
+    /// Plain redo's steps, and those kept for it past another editor's commit, dropped (a
+    /// commit of this session's, or a take-out).
+    fn drop_plain_redo(&mut self, garbage: &mut Garbage<D>) {
+        garbage.take_redo(&mut self.redo);
+        let (plain, kept): (VecDeque<_>, VecDeque<_>) = self.undone.drain(..).partition(|u| u.plain);
+        self.undone = kept;
+        for gone in plain {
+            garbage._versions.extend([gone.result, gone.on]);
+            garbage._steps.push(gone.step);
+        }
     }
 
     /// The newest step undo can reach that this session made (none of another editor's).
@@ -384,6 +393,7 @@ impl<D: DocModel> History<D> {
                 linear,
                 exact,
                 plain,
+                take_out: false,
             },
             step: step.made.seq(),
             number: (linear && exact).then(|| step.before.number()),
@@ -393,6 +403,38 @@ impl<D: DocModel> History<D> {
             from: (!rewrite.is_empty()).then(|| Arc::clone(&step.before)),
             rewrite,
         })
+    }
+
+    /// Plan a scoped undo of step `at` ([`crate::Store::undo_step`]): as [`History::plan_undo`],
+    /// the newest step taken out exactly bringing back its "before"'s number, as the state
+    /// after a step taken out always does (a co-authoring take-back, planned as
+    /// [`History::plan_undo`] plans it, makes a new state).
+    pub(crate) fn plan_take_out(
+        &self,
+        at: Seq,
+        shared: &KeySet<D::Key>,
+        head: &Snapshot<D>,
+        journal: &Journal<D>,
+    ) -> Result<Planned<D>, Error<D>> {
+        let mut planned = self.plan_undo(Some(at), shared, head, journal)?;
+        if let Target::Undo {
+            index,
+            exact,
+            ref mut take_out,
+            ..
+        } = planned.target
+        {
+            *take_out = true;
+            if exact && index + 1 == self.undo.len() {
+                planned.number = self.undo.get(index).map(|step| step.before.number());
+            }
+        }
+        Ok(planned)
+    }
+
+    /// The steps scoped undo took back, oldest taken back first.
+    pub(crate) fn taken_out(&self) -> Vec<StepInfo<D::Key>> {
+        self.undone.iter().map(|undone| info(&undone.step)).collect()
     }
 
     /// The steps after `undo[index]` as its take-out leaves them, oldest first
@@ -475,6 +517,7 @@ impl<D: DocModel> History<D> {
                 linear: false,
                 exact: false,
                 plain: false,
+                take_out: false,
             },
             step: at,
             number: None,
@@ -583,7 +626,11 @@ impl<D: DocModel> History<D> {
                 linear,
                 exact,
                 plain,
+                take_out,
             } => {
+                if take_out {
+                    self.drop_plain_redo(&mut garbage);
+                }
                 if let Some(step) = self.undo.remove(index) {
                     // the later steps, now at `index`, without it
                     for ((before, after, changes), later) in rewritten.into_iter().zip(self.undo.iter_mut().skip(index))

@@ -55,6 +55,7 @@ pub mod documents;
 mod error;
 mod handlers;
 mod intent;
+pub mod keys;
 mod limits;
 mod not_supported;
 pub mod paging;
@@ -89,7 +90,7 @@ pub use ooxml_base::pyfmt::PyNumber;
 pub use ooxml_tools_derive::{ArgEnum, ToolArgs};
 pub use places::{PlaceKind, Places, NAMES as PLACE_NAMES};
 pub use result::{
-    compact, python_dumps, AppOnly, Done, File, Outcome, ReplyData, Timing, ToolResult, MAX_RESULT_CHARS,
+    compact, python_dumps, AppOnly, Done, File, Outcome, ReplyData, ScopedStep, Timing, ToolResult, MAX_RESULT_CHARS,
 };
 pub use spec::{Alias, Flags, Holding, ToolSpec};
 pub use types::{ArgEnum, ArgError, ArgType, IntOrStr, NumOrStr, ReadsWhen, ToolArgs};

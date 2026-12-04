@@ -47,6 +47,8 @@ pub(crate) fn to_py(error: &SessionError) -> PyErr {
         SessionError::Format(_) | SessionError::Refused(_) => PyValueError::new_err(message),
         SessionError::Entangled { .. }
         | SessionError::RedoNotNext { .. }
+        | SessionError::WholeDocument { .. }
+        | SessionError::ScopeEntangled { .. }
         | SessionError::NewProblems { .. }
         | SessionError::ChangedMeanwhile { .. }
         | SessionError::NoRefresh(_) => PyValueError::new_err(message),

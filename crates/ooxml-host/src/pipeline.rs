@@ -23,7 +23,7 @@ use ooxml_session::{CallContext, CallRefs, DocId, RefOwner};
 use ooxml_store::Caller;
 use ooxml_tools::blobs::BlobList;
 use ooxml_tools::roles::RoleSet;
-use ooxml_tools::{Holding, OpEffects, Outcome, PlaceKind, ToolError, ToolResult, TryCall};
+use ooxml_tools::{Holding, OpEffects, Outcome, PlaceKind, ScopedStep, ToolError, ToolResult, TryCall};
 use serde_json::{Map, Value};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::Arc;
@@ -164,11 +164,6 @@ impl HostSession {
             Some(Own::Batch | Own::ReadBatch) => ops_read(arguments),
             _ => arguments,
         };
-        if matches!(entry.own, Some(Own::Undo)) {
-            if let Some(error) = self.session.waiting_undo_scope(&arguments) {
-                return ToolResult::failed(error);
-            }
-        }
         let accepted = match entry.spec.accept(arguments) {
             Ok(accepted) => accepted,
             Err(error) => return ToolResult::failed(self.reworded(entry, retry, error, roles)),
@@ -730,10 +725,11 @@ impl HostSession {
         let context = self.context(caller, going.date.as_deref());
         let id = going.docs.first().and_then(|d| DocId::parse(d));
         let before = id.as_ref().and_then(|id| self.session.snapshot(id).ok());
+        let undone = !arguments.get("redo").and_then(Value::as_bool).unwrap_or(false);
         let mut result = self.session.call(&going.tool, Value::Object(arguments), &context);
         if let (false, Some(doc), Some(version)) = (result.is_error(), going.docs.first(), result.version) {
             if let Some(table) = self.stores().refs.get_mut(doc) {
-                table.restore(version);
+                follow_refs(table, version, &result.app.scoped, undone);
             }
             let after = id.as_ref().and_then(|id| self.session.snapshot(id).ok());
             let format = id.as_ref().and_then(|id| self.session.format_doc(id).ok());
@@ -810,6 +806,18 @@ fn timing(
 }
 
 /// A batch's arguments with each op held to what is read of it: its `tool` and `arguments`.
+/// A document's refs after an undo or redo that brought it to state `version`: those of the
+/// state it returns to, or, by scope, each step's names gone (`undone`) or back
+/// (ooxml-edit's `restore_refs` and `scoped_refs`).
+pub(crate) fn follow_refs(table: &mut ooxml_session::RefTable, version: u64, scoped: &[ScopedStep], undone: bool) {
+    if scoped.is_empty() {
+        table.restore(version);
+    }
+    for step in scoped {
+        table.scoped(step, undone);
+    }
+}
+
 fn ops_read(mut arguments: Value) -> Value {
     if let Some(Value::Array(ops)) = arguments.get_mut("ops") {
         for op in ops.iter_mut() {

@@ -438,11 +438,11 @@ fn the_applications_undo_takes_back_the_refs_of_what_it_undoes() {
         "toy_set",
         json!({"doc": "d1", "target": "a", "text": "x", "ref": "intro"}),
     );
-    assert_eq!(s.history(&id("d1"), 1, false, None).unwrap(), 1);
+    assert_eq!(s.history(&id("d1"), 1, false, None, None).unwrap(), 1);
     let read = call(&s, "toy_read", json!({"doc": "d1", "target": "$intro"}));
     assert_eq!(read["error"]["code"], "not_found", "{read}");
-    assert_eq!(s.history(&id("d1"), 1, true, None).unwrap(), 1);
+    assert_eq!(s.history(&id("d1"), 1, true, None, None).unwrap(), 1);
     let read = call(&s, "toy_read", json!({"doc": "d1", "target": "$intro"}));
     assert_eq!(read["ok"], true, "{read}");
-    assert_eq!(s.history(&id("d1"), 3, true, None).unwrap(), 0);
+    assert_eq!(s.history(&id("d1"), 3, true, None, None).unwrap(), 0);
 }

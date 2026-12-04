@@ -1,7 +1,8 @@
 //! Owns: the shapes a deck edit adds to a slide, a layout or a master, written as pptx-agent
 //! 0.1 writes them (its `authoring` module, measured in PowerPoint there): an autoshape styled
 //! by the theme as PowerPoint styles a new one ([`autoshape`]), a text box ([`text_box`]), a
-//! connector, its ends glued to shapes' sites where they are ([`connector`]), each with its
+//! connector, its ends glued to shapes' sites where they are ([`connector`]), a table in a
+//! graphic frame, its columns and rows sharing the frame evenly ([`table`]), each with its
 //! durable id stamped from the start; the name PowerPoint gives each
 //! ([`default_name`], [`shape_name`]); a part's tree with a new shape last in its shape
 //! tree ([`with_shape_added`]), or beside one of its shapes ([`with_shape_beside`]); and a
@@ -314,6 +315,7 @@ pub fn autoshape(shape: &NewShape<'_>, preset: &str, adjustments: &[(String, i64
         .with(properties)
         .with(style(Style::SHAPE))
         .with(text_body(
+            p("txBody"),
             &[("rtlCol", "0"), ("anchor", "ctr")],
             None,
             shape.language,
@@ -334,12 +336,95 @@ pub fn text_box(shape: &NewShape<'_>, autofit: Autofit) -> Element {
         .with(non_visual(shape, true))
         .with(properties)
         .with(text_body(
+            p("txBody"),
             &[("vert", "horz"), ("wrap", "square"), ("rtlCol", "0")],
             Some(autofit),
             shape.language,
             false,
         ))
         .close()
+}
+
+/// PowerPoint's own default table style, Medium Style 2 - Accent 1: a new deck's `def`, and
+/// the style a new table takes when none is named (0.1's `DEFAULT_TABLE_STYLE`).
+pub const DEFAULT_TABLE_STYLE: &str = "{5C22544A-7EE6-4342-B048-85BDC9FD1C3A}";
+/// The name PowerPoint gives a table's frame.
+pub const TABLE_NAME: &str = "Table";
+/// The `a:ext@uri` of a table column's `a16:colId`.
+pub const COLUMN_ID_URI: &str = "{9D8B030D-6E8A-4147-A177-3AD203B41FA5}";
+/// The `a:ext@uri` of a table row's `a16:rowId`.
+pub const ROW_ID_URI: &str = "{0D108BD9-81ED-4DB2-BD59-A6C34878D82A}";
+/// The namespace of `a16:colId` and `a16:rowId`.
+pub const A16: &str = "http://schemas.microsoft.com/office/drawing/2014/main";
+/// The first number a new table's rows and columns are given (`a16:rowId`, `a16:colId`): the
+/// row and column edits number on from the largest (0.1's).
+pub const FIRST_GRID_ID: u64 = 10_001;
+
+/// A new `rows` x `columns` table in a graphic frame (0.1's `authoring.table`): its columns
+/// and rows sharing the frame evenly ([`even`]), each column and row numbered from
+/// [`FIRST_GRID_ID`], each cell an empty paragraph in `language` with an empty `a:tcPr`; a
+/// header row and banded rows (`firstRow`, `bandRow`), as PowerPoint inserts one, and the
+/// style `style` (a GUID).
+#[must_use]
+pub fn table(shape: &NewShape<'_>, rows: usize, columns: usize, style: &str) -> Element {
+    let mut properties = a("tblPr").with_attr("firstRow", "1").with_attr("bandRow", "1");
+    if !style.is_empty() {
+        properties.push(a("tableStyleId").with_text(style));
+    }
+    let mut grid = a("tblGrid");
+    for (index, width) in even(shape.frame.cx, columns).into_iter().enumerate() {
+        grid.push(grid_id(
+            a("gridCol").with_attr("w", &width.to_string()),
+            COLUMN_ID_URI,
+            "colId",
+            FIRST_GRID_ID + index as u64,
+        ));
+    }
+    let mut tbl = a("tbl").with(properties).with(grid);
+    for (index, height) in even(shape.frame.cy, rows).into_iter().enumerate() {
+        let mut row = a("tr").with_attr("h", &height.to_string());
+        for _ in 0..columns {
+            let body = text_body(a("txBody"), &[], None, shape.language, false);
+            row.push(a("tc").with(body).with(a("tcPr")));
+        }
+        tbl.push(grid_id(row, ROW_ID_URI, "rowId", FIRST_GRID_ID + index as u64));
+    }
+    let data = a("graphicData")
+        .with_attr("uri", "http://schemas.openxmlformats.org/drawingml/2006/table")
+        .with(tbl);
+    let locks = p("cNvGraphicFramePr").with(a("graphicFrameLocks").with_attr("noGrp", "1"));
+    let non_visual = p("nvGraphicFramePr")
+        .with(stamped(shape.id, shape.name))
+        .with(locks)
+        .with(p("nvPr"));
+    p("graphicFrame")
+        .with(non_visual)
+        .with(xfrm(&p_name(), &a_name(), "xfrm", &shape.frame))
+        .with(a("graphic").with(data))
+        .close()
+}
+
+/// `count` sizes adding up to exactly `total`, as even as whole EMU allow (0.1's `_even`:
+/// each boundary rounded half to even).
+#[must_use]
+pub fn even(total: i64, count: usize) -> Vec<i64> {
+    #[allow(
+        clippy::cast_precision_loss,
+        clippy::cast_possible_truncation,
+        reason = "EMU and counts far below 2^52, as 0.1's floats"
+    )]
+    let boundary = |i: usize| (i as f64 * total as f64 / count as f64).round_ties_even() as i64;
+    (0..count).map(|i| boundary(i + 1) - boundary(i)).collect()
+}
+
+/// `parent` with its `a:extLst` holding `a16:<tag>` numbered `value` under `uri` (0.1's
+/// `_ext_id`).
+#[must_use]
+pub fn grid_id(parent: Owned, uri: &str, tag: &str, value: u64) -> Owned {
+    let id = Owned::named(Some("a16"), tag, Some(A16))
+        .declaring("a16", A16)
+        .with_attr("val", &value.to_string());
+    parent.with(a("extLst").with(a("ext").with_attr("uri", uri).with(id)))
 }
 
 /// `root` (a slide's, layout's or master's part) with `shape` last in its shape tree, before
@@ -470,8 +555,15 @@ fn style(style: Style) -> Owned {
         )
 }
 
-/// A new shape's text body: one empty paragraph (0.1's `_text_body`).
-fn text_body(attributes: &[(&str, &str)], autofit: Option<Autofit>, language: &str, centred: bool) -> Owned {
+/// A new shape's text body `body` (`p:txBody`, or a table cell's `a:txBody`): one empty
+/// paragraph (0.1's `_text_body`).
+fn text_body(
+    body: Owned,
+    attributes: &[(&str, &str)],
+    autofit: Option<Autofit>,
+    language: &str,
+    centred: bool,
+) -> Owned {
     let mut properties = a("bodyPr");
     for (name, value) in attributes {
         properties.set_attr(name, value);
@@ -484,7 +576,12 @@ fn text_body(attributes: &[(&str, &str)], autofit: Option<Autofit>, language: &s
         paragraph.push(a("pPr").with_attr("algn", "ctr"));
     }
     paragraph.push(a("endParaRPr").with_attr("lang", language));
-    p("txBody").with(properties).with(a("lstStyle")).with(paragraph)
+    body.with(properties).with(a("lstStyle")).with(paragraph)
+}
+
+/// A name in PresentationML's namespace with the `p` prefix.
+fn p_name() -> Name {
+    Arc::new(QName::new(Some("p"), "p", Some(crate::new_parts::P)))
 }
 
 /// A name in DrawingML's namespace with the `a` prefix.

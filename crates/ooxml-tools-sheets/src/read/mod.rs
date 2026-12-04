@@ -37,6 +37,7 @@ mod found;
 mod page;
 mod profile;
 mod query;
+mod record;
 mod rules;
 mod size;
 mod tally;
@@ -49,6 +50,7 @@ pub(crate) use derive::{derive_alone, xlsx_derive};
 pub(crate) use find::find_text;
 pub(crate) use profile::xlsx_profile;
 pub(crate) use query::{query_dataset, xlsx_query};
+pub(crate) use record::xlsx_record_values;
 pub(crate) use trace::xlsx_trace;
 
 use crate::args::XlsxRead;

@@ -1108,9 +1108,7 @@ impl Replayer {
             };
             return (outcome, false);
         }
-        if event.get("scope").is_some_and(|s| !s.is_null()) {
-            return (Outcome::Waiting(Waits::Settings, true), true);
-        }
+        let scope = event.get("scope").and_then(Value::as_str);
         let steps = event
             .get("steps")
             .and_then(Value::as_u64)
@@ -1120,7 +1118,7 @@ impl Replayer {
             .get("view")
             .and_then(|v| v.get("context"))
             .and_then(Value::as_object);
-        let have = match session.history(&doc, steps, kind == "redo", caller) {
+        let have = match session.history(&doc, steps, kind == "redo", scope, caller) {
             Ok(count) => (Some(Value::from(count)), None),
             Err(error) => (None, Some(error.to_string())),
         };

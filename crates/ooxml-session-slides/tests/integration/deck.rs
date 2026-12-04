@@ -54,6 +54,7 @@ fn every_tool_not_served_is_refused_not_supported_and_changes_nothing() {
                 | "ppt_set_shape"
                 | "ppt_arrange"
                 | "ppt_add_picture"
+                | "ppt_add_table"
         ) {
             continue;
         }
@@ -66,7 +67,7 @@ fn every_tool_not_served_is_refused_not_supported_and_changes_nothing() {
         );
         asked += 1;
     }
-    assert_eq!(asked, 17);
+    assert_eq!(asked, 16);
     assert_eq!(s.snapshot(&d).unwrap().number(), 0);
     let undone = call(&s, "undo", json!({"doc": d.to_string()}));
     assert_eq!(undone["ok"], json!(false), "{undone}");
@@ -170,18 +171,49 @@ fn an_id_a_refused_call_drew_stays_drawn_with_no_new_version() {
 }
 
 #[test]
-fn undo_by_scope_on_a_deck_waits_with_the_undo_without_it_as_the_way_out() {
+fn undo_by_scope_takes_a_slides_changes_from_under_the_others_numbered_as_0_1() {
+    // pptx-agent 0.1's frozen test_undo_by_slide_leaves_the_other_slides_changes: 256, 257,
+    // 256; the 257 change taken out (a new state), then 256's two (back to 0), then 257's
+    // brought back (a new state)
+    let shape = |d: &str, slide: &str| json!({"doc": d, "slide": slide, "items": [{"preset": "rect", "box": {"x": 10, "y": 10, "w": 100, "h": 50}}]});
     let s = session();
-    let d = s.open(Arc::from(DECK), DocKind::Pptx, "deck.pptx").unwrap().to_string();
-    let reply = call(&s, "undo", json!({"doc": d, "scope": "s:256", "steps": 2}));
+    let deck: &[u8] = include_bytes!("../../../ooxml-slides/tests/fixtures/notes-by-pptx-agent-0.1.pptx");
+    let d = s.open(Arc::from(deck), DocKind::Pptx, "deck.pptx").unwrap().to_string();
+    for slide in ["s:256", "s:257", "s:256"] {
+        let reply = call(&s, "ppt_add_shape", shape(&d, slide));
+        assert_eq!(reply["ok"], json!(true), "{reply}");
+    }
+    let reply = call(&s, "undo", json!({"doc": d, "scope": "257"}));
     assert_eq!(
-        reply["error"]["details"]["not_supported"],
-        json!("undo by scope on a deck"),
+        (&reply["version"], &reply["summary"], &reply["data"]),
+        (
+            &json!(4),
+            &json!(format!("Undid 1 step(s) of 257 of {d}")),
+            &json!({"scope": "257", "steps": 1, "version": 4})
+        ),
+        "{reply}"
+    );
+    let reply = call(&s, "undo", json!({"doc": d, "scope": "s:256", "steps": 2}));
+    assert_eq!(reply["version"], json!(0), "{reply}");
+    let reply = call(&s, "undo", json!({"doc": d, "scope": "257", "redo": true}));
+    assert_eq!(
+        (&reply["version"], &reply["summary"]),
+        (&json!(5), &json!(format!("Redid 1 step(s) of 257 of {d}"))),
+        "{reply}"
+    );
+    let reply = call(&s, "undo", json!({"doc": d, "scope": "s:999"}));
+    assert_eq!(
+        (
+            &reply["error"]["code"],
+            &reply["error"]["field"],
+            &reply["error"]["message"]
+        ),
+        (&json!("not_found"), &json!("scope"), &json!("no slide '999'")),
         "{reply}"
     );
     assert_eq!(
-        reply["error"]["try_call"]["arguments"],
-        json!({"doc": d, "steps": 2}),
+        reply["error"]["valid_options"],
+        json!(["s:256", "s:257", "s:258"]),
         "{reply}"
     );
 }

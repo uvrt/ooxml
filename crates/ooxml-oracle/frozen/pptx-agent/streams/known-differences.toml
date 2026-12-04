@@ -269,3 +269,35 @@ tool = "ppt_set_shape"
 at = 7
 fields = ["result.error.valid_options", "result.error.valid_options[0]", "result.error.valid_options[1]"]
 cause = "Phase 4 T3e-2 (ooxml-tools-slides set_shape recolour): an SVG picture's outline given a dash or arrowheads with a colour or width is refused with the arguments it takes, color and width, as its options (rule 2's way out; 0.1 offered none)"
+
+# ppt_add_table's fill_box with continue or measure is refused as 0.1 refuses it, carrying the call
+# made again without fill_box (tool design rule 2's way out; 0.1 offered none). T4a.
+[[difference]]
+rule = 1
+stream = "tests/test_table_heights"
+case = "test_table_heights::test_fill_box_is_for_one_table#1"
+tool = "ppt_add_table"
+at = 2
+fields = ["result.error.try_call"]
+cause = "Phase 4 T4a (ooxml-tools-slides tables::add_table): fill_box with continue is refused in 0.1's words, carrying the call made again without fill_box (rule 2's way out; 0.1 offered none)"
+
+[[difference]]
+rule = 1
+stream = "tests/test_table_heights"
+case = "test_table_heights::test_fill_box_is_for_one_table#1"
+tool = "ppt_add_table"
+at = 3
+fields = ["result.error.try_call"]
+cause = "Phase 4 T4a (ooxml-tools-slides tables::add_table): fill_box with measure is refused in 0.1's words, carrying the call made again without fill_box (rule 2's way out; 0.1 offered none)"
+
+# A table row or column ppt_format_text cannot find is refused naming the shapes on its slide as
+# options, as format_text's other not_found refusals (T2 B1b); 0.1 offered none. Compared since T4a
+# served ppt_add_table, the call before it.
+[[difference]]
+rule = 1
+stream = "tests/test_tools"
+case = "test_tools::test_format_text_on_a_table_formats_every_cell_or_a_row_or_column#1"
+tool = "ppt_format_text"
+at = 6
+fields = ["result.error.valid_options", "result.error.valid_options[0]", "result.error.valid_options[1]"]
+cause = "Phase 4 T2 B1b (ooxml-tools-slides format_text): a table's row or column not found is refused with the shapes on its slide as options (rule 2's way out; 0.1 offered none); compared since Phase 4 T4a served ppt_add_table"

@@ -1013,11 +1013,20 @@ impl<D: DocModel> Store<D> {
     }
 
     /// Scoped undo: take back the step that made version `step`, wherever it is in the
-    /// history, leaving the later steps in place. Refused as
-    /// [`crate::StoreError::Entangled`], changing nothing, when a later step read or wrote
-    /// a key it wrote, or when it wrote a key of `shared` (keys every scope depends on).
+    /// history, leaving the later steps in place, as if it had never been made (ooxml-edit's
+    /// `_take_out`: the state after it keeps its "before"'s number -- the head's, when it is
+    /// the newest and the head still its "after" -- and the later ones get new numbers).
+    /// Refused as [`crate::StoreError::Entangled`], changing nothing, when a later step read
+    /// or wrote a key it wrote, or when it wrote a key of `shared` (keys every scope depends
+    /// on).
     pub fn undo_step(&self, step: Seq, shared: &KeySet<D::Key>) -> Result<HistoryOutcome<D>, Error<D>> {
-        self.history_op(|history, head, journal| history.plan_undo(Some(step), shared, head, journal))
+        self.history_op(|history, head, journal| history.plan_take_out(step, shared, head, journal))
+    }
+
+    /// The steps scoped undo took back that [`Store::redo_step`] can bring back, oldest
+    /// taken back first.
+    pub fn taken_out(&self) -> Vec<StepInfo<D::Key>> {
+        self.lock_state().history.taken_out()
     }
 
     /// Bring back the step that made version `step`, taken back by an undo, as a new

@@ -110,3 +110,57 @@ fn a_copy_goes_beside_its_shape_under_an_id_of_its_own() {
         "{top}"
     );
 }
+
+/// 0.1.27's `authoring.table` (2 rows, 3 columns, 3000001 x 1000000 EMU), recorded by
+/// ph4-t2/t4/ref/authoring_table.py: the columns' and rows' even shares, each numbered from
+/// 10001, a header row and banded rows.
+#[test]
+fn a_new_table_is_written_as_0_1_writes_one() {
+    let shape = NewShape {
+        id: 5,
+        name: "Table 4",
+        frame: Transform {
+            x: 100,
+            y: 200,
+            cx: 3_000_001,
+            cy: 1_000_000,
+            ..Transform::default()
+        },
+        language: "en-US",
+    };
+    let root = with_shape_added(&slide(), table(&shape, 2, 3, DEFAULT_TABLE_STYLE)).unwrap();
+    let text = String::from_utf8(root.write()).unwrap();
+    let start = text.rfind("<p:graphicFrame>").unwrap();
+    let end = text.find("</p:spTree>").unwrap();
+    let column = |w: &str, id: &str| {
+        format!(
+            r#"<a:gridCol w="{w}"><a:extLst><a:ext uri="{{9D8B030D-6E8A-4147-A177-3AD203B41FA5}}"><a16:colId xmlns:a16="http://schemas.microsoft.com/office/drawing/2014/main" val="{id}"/></a:ext></a:extLst></a:gridCol>"#
+        )
+    };
+    let cell =
+        r#"<a:tc><a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:endParaRPr lang="en-US"/></a:p></a:txBody><a:tcPr/></a:tc>"#;
+    let row = |id: &str| {
+        format!(
+            r#"<a:tr h="500000">{cell}{cell}{cell}<a:extLst><a:ext uri="{{0D108BD9-81ED-4DB2-BD59-A6C34878D82A}}"><a16:rowId xmlns:a16="http://schemas.microsoft.com/office/drawing/2014/main" val="{id}"/></a:ext></a:extLst></a:tr>"#
+        )
+    };
+    let expected = [
+        r#"<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="5" name="Table 4"><a:extLst><a:ext uri="{4D9F3A21-7C6B-4E52-9E1A-PPTXAGENTID01}"><pa:id xmlns:pa="https://github.com/uvrt/pptx-agent/2026/ids" val="5"/></a:ext></a:extLst></p:cNvPr>"#.to_owned(),
+        r#"<p:cNvGraphicFramePr><a:graphicFrameLocks noGrp="1"/></p:cNvGraphicFramePr><p:nvPr/></p:nvGraphicFramePr>"#.to_owned(),
+        r#"<p:xfrm><a:off x="100" y="200"/><a:ext cx="3000001" cy="1000000"/></p:xfrm>"#.to_owned(),
+        r#"<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/table"><a:tbl>"#.to_owned(),
+        r#"<a:tblPr firstRow="1" bandRow="1"><a:tableStyleId>{5C22544A-7EE6-4342-B048-85BDC9FD1C3A}</a:tableStyleId></a:tblPr>"#.to_owned(),
+        format!("<a:tblGrid>{}{}{}</a:tblGrid>", column("1000000", "10001"), column("1000001", "10002"), column("1000000", "10003")),
+        row("10001"),
+        row("10002"),
+        "</a:tbl></a:graphicData></a:graphic></p:graphicFrame>".to_owned(),
+    ]
+    .concat();
+    assert_eq!(&text[start..end], expected);
+}
+
+#[test]
+fn even_shares_round_each_boundary_half_to_even_as_0_1() {
+    assert_eq!(even(3_000_001, 3), [1_000_000, 1_000_001, 1_000_000]);
+    assert_eq!(even(7, 4), [2, 2, 1, 2]);
+}
