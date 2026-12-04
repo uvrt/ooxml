@@ -68,6 +68,11 @@ impl Bytes<'_> {
         options.get(usize::from(self.byte()) % options.len().max(1)).copied().unwrap_or("")
     }
 
+    /// One of `options`' pictures, as its part holds it.
+    fn picture(&mut self, options: &[&[u8]]) -> std::sync::Arc<[u8]> {
+        options.get(usize::from(self.byte()) % options.len().max(1)).copied().unwrap_or_default().into()
+    }
+
     fn number(&mut self) -> f64 {
         match self.byte() % 8 {
             0 => f64::NAN,
@@ -133,7 +138,7 @@ fn fill(b: &mut Bytes<'_>) -> Option<Fill> {
         }),
         4 => Fill::Pattern { preset: b.pick(&["pct5", "horz", "nope", "trellis"]).into(), foreground: b.colour(), background: b.colour() },
         _ => Fill::Image {
-            data: b.pick(&["iVBORw0KGgo=", "", "!!", "R0lGODlhAQABAAAAACw="]).into(),
+            data: b.picture(&[b"\x89PNG\r\n\x1a\n", b"", b"!!", b"GIF89a\x01\x00\x01\x00\x00\x00\x00,"]),
             mime: "image/png".into(),
             tile: Some(ImageTile { tx: b.number(), ty: 0.0, sx: b.number(), sy: 0.5, flip: b.pick(&["x", "xy", "none"]).into(), align: b.pick(&["ctr", "br", "tl"]).into() }),
         },
@@ -182,7 +187,7 @@ fn body(b: &mut Bytes<'_>) -> TextBody {
             let bullet = match b.byte() % 5 {
                 0 => Some(Bullet::Char(b.text())),
                 1 => Some(Bullet::AutoNumber { scheme: b.pick(&["romanLcPeriod", "alphaUcParenR", "x"]).into(), start: i64::from(b.byte()) - 100 }),
-                2 => Some(Bullet::Picture { data: "AA==".into(), mime: "image/png".into() }),
+                2 => Some(Bullet::Picture { data: std::sync::Arc::from(&b"\0"[..]), mime: "image/png".into() }),
                 3 => Some(Bullet::None),
                 _ => None,
             };
@@ -240,7 +245,7 @@ fn element(b: &mut Bytes<'_>, depth: u8) -> Element {
         0 => Element::Connector(Box::new(Connector { transform: transform(b), geometry: geometry(b), outline: outline(b), effects: effects(b), ..Connector::default() })),
         1 => Element::Image(Box::new(Image {
             transform: transform(b),
-            data: b.pick(&["iVBORw0KGgo=", "/9j/4AAQ", "Qk0=", "x"]).into(),
+            data: b.picture(&[b"\x89PNG\r\n\x1a\n", b"\xff\xd8\xff\xe0\x00\x10", b"BM", b"x"]),
             mime: "image/png".into(),
             effects: effects(b),
             blip_effects: Some(BlipEffects { grayscale: true, bi_level: Some(b.number()), lum: Some((b.number(), 0.1)), duotone: Some((b.colour(), b.colour())), clr_change: Some((b.colour(), b.colour())), alpha: Some(0.5), blur: Some((b.number(), true)) }),
