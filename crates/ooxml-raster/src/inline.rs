@@ -1,7 +1,8 @@
-//! Owns: the way in of a page's SVG to its rasteriser that docx2svg's `svg_to_png` takes --
+//! Owns: the way in of a drawing's SVG to its rasteriser that docx2svg's and pptx2svg's
+//! `svg_to_png` take --
 //! a picture of a metafile drawn as SVG (its root marked `data-ooxml-metafile`) written
 //! inline, as a nested `<svg>`, instead of as an `<image>` of an SVG, so its text is drawn
-//! with the page's fonts (resvg draws no text in an SVG it reads through `<image>`); the
+//! with the drawing's fonts (resvg draws no text in an SVG it reads through `<image>`); the
 //! `<image>`'s own attributes but its box move to a group round it. ooxml-common's
 //! `inline_metafile_images`, character for character.
 //!
@@ -154,7 +155,7 @@ fn inline_parts(encoded: &str) -> Option<(Option<String>, String)> {
     if encoded.len() > HEAD && !drawn_here(encoded.get(..HEAD)?) {
         return None;
     }
-    let data = ooxml_render::image::base64_decode(encoded)?;
+    let data = crate::data_uri::decode_base64(encoded)?;
     let (root_at, root_end) = root(&data)?;
     let root_tag = data.get(root_at..root_end)?;
     let trimmed = trim_end(&data);
@@ -169,7 +170,7 @@ fn inline_parts(encoded: &str) -> Option<(Option<String>, String)> {
 
 /// Whether a payload starting `head` may be a metafile picture (`_drawn_here`).
 fn drawn_here(head: &str) -> bool {
-    let Some(data) = ooxml_render::image::base64_decode(head) else {
+    let Some(data) = crate::data_uri::decode_base64(head) else {
         return false;
     };
     match root(&data) {

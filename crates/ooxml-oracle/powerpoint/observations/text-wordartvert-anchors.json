@@ -1,0 +1,545 @@
+{
+ "_about": "wordartvert-anchors: P4 probe 2, wordArtVert stacked, anchored. Seven boxes 80 x 300 pt (x 10 + 88 k, y 40), noAutofit, wordArtVert, 18 pt: A 'AAAA' anchor t; B 'AAAA' ctr; C 'AAAA' b; D two paragraphs 'AA' and 'BB' t; E the same ctr; F the same b; G 'AAAA' ctr with anchorCtr. 'model': the object model's answer per shape (points; frame, auto size, first character's size, text bounds, per line its bounds, size and text). 'pdf': each text show of PowerPoint's PDF export (size: Tf times the text matrix; x, y: its origin from the page's top left, points); 'pdf_text': the page's text by line, as pdfium extracts it; 'pdf_faces': the fonts the PDF names. 'screen' (--capture): ink inside each frame at 100 % zoom, device pixels at 2 a point. Regenerate with crates/ooxml-oracle/powerpoint/probes/text_probe.py.",
+ "powerpoint": "16.106",
+ "date": "2026-12-04",
+ "model": [
+  {
+   "name": "A t",
+   "left": 10.0,
+   "top": 40.0,
+   "width": 80.0,
+   "height": 300.0,
+   "auto_size": "ppAutoSizeNone",
+   "size": 18.0,
+   "text_left": 17.200000762939,
+   "text_top": 43.599998474121,
+   "text_width": 25.635040283203,
+   "text_height": 128.175033569336,
+   "lines": [
+    {
+     "index": 1.0,
+     "left": 17.200000762939,
+     "top": 43.599998474121,
+     "width": 25.635040283203,
+     "height": 102.545036315918,
+     "size": 18.0,
+     "text": "AAAA"
+    }
+   ]
+  },
+  {
+   "name": "B ctr",
+   "left": 98.0,
+   "top": 40.0,
+   "width": 80.0,
+   "height": 300.0,
+   "auto_size": "ppAutoSizeNone",
+   "size": 18.0,
+   "text_left": 125.182479858398,
+   "text_top": 43.599998474121,
+   "text_width": 25.635040283203,
+   "text_height": 128.175033569336,
+   "lines": [
+    {
+     "index": 1.0,
+     "left": 125.182479858398,
+     "top": 43.599998474121,
+     "width": 25.635040283203,
+     "height": 102.545036315918,
+     "size": 18.0,
+     "text": "AAAA"
+    }
+   ]
+  },
+  {
+   "name": "C b",
+   "left": 186.0,
+   "top": 40.0,
+   "width": 80.0,
+   "height": 300.0,
+   "auto_size": "ppAutoSizeNone",
+   "size": 18.0,
+   "text_left": 233.164962768555,
+   "text_top": 43.599998474121,
+   "text_width": 25.635040283203,
+   "text_height": 128.175033569336,
+   "lines": [
+    {
+     "index": 1.0,
+     "left": 233.164962768555,
+     "top": 43.599998474121,
+     "width": 25.635040283203,
+     "height": 102.545036315918,
+     "size": 18.0,
+     "text": "AAAA"
+    }
+   ]
+  },
+  {
+   "name": "D two t",
+   "left": 274.0,
+   "top": 40.0,
+   "width": 80.0,
+   "height": 300.0,
+   "auto_size": "ppAutoSizeNone",
+   "size": 18.0,
+   "text_left": 281.200012207031,
+   "text_top": 43.599998474121,
+   "text_width": 51.270000457764,
+   "text_height": 76.90503692627,
+   "lines": [
+    {
+     "index": 1.0,
+     "left": 281.200012207031,
+     "top": 43.599998474121,
+     "width": 25.635040283203,
+     "height": 76.90503692627,
+     "size": 18.0,
+     "text": "AA"
+    },
+    {
+     "index": 2.0,
+     "left": 306.835052490234,
+     "top": 43.599998474121,
+     "width": 25.634960174561,
+     "height": 51.275039672852,
+     "size": 18.0,
+     "text": "BB"
+    }
+   ]
+  },
+  {
+   "name": "E two ctr",
+   "left": 362.0,
+   "top": 40.0,
+   "width": 80.0,
+   "height": 300.0,
+   "auto_size": "ppAutoSizeNone",
+   "size": 18.0,
+   "text_left": 376.364990234375,
+   "text_top": 43.599998474121,
+   "text_width": 51.270000457764,
+   "text_height": 76.90503692627,
+   "lines": [
+    {
+     "index": 1.0,
+     "left": 376.364990234375,
+     "top": 43.599998474121,
+     "width": 25.635040283203,
+     "height": 76.90503692627,
+     "size": 18.0,
+     "text": "AA"
+    },
+    {
+     "index": 2.0,
+     "left": 402.000030517578,
+     "top": 43.599998474121,
+     "width": 25.634960174561,
+     "height": 51.275039672852,
+     "size": 18.0,
+     "text": "BB"
+    }
+   ]
+  },
+  {
+   "name": "F two b",
+   "left": 450.0,
+   "top": 40.0,
+   "width": 80.0,
+   "height": 300.0,
+   "auto_size": "ppAutoSizeNone",
+   "size": 18.0,
+   "text_left": 471.549987792969,
+   "text_top": 43.599998474121,
+   "text_width": 51.25,
+   "text_height": 76.875038146973,
+   "lines": [
+    {
+     "index": 1.0,
+     "left": 471.549987792969,
+     "top": 43.599998474121,
+     "width": 25.625040054321,
+     "height": 76.875038146973,
+     "size": 18.0,
+     "text": "AA"
+    },
+    {
+     "index": 2.0,
+     "left": 497.175048828125,
+     "top": 43.599998474121,
+     "width": 25.624959945679,
+     "height": 51.255039215088,
+     "size": 18.0,
+     "text": "BB"
+    }
+   ]
+  },
+  {
+   "name": "G ctr anchorCtr",
+   "left": 538.0,
+   "top": 40.0,
+   "width": 80.0,
+   "height": 300.0,
+   "auto_size": "ppAutoSizeNone",
+   "size": 18.0,
+   "text_left": 565.1875,
+   "text_top": 138.75,
+   "text_width": 25.625040054321,
+   "text_height": 128.125045776367,
+   "lines": [
+    {
+     "index": 1.0,
+     "left": 565.1875,
+     "top": 138.75,
+     "width": 25.625040054321,
+     "height": 102.505043029785,
+     "size": 18.0,
+     "text": "AAAA"
+    }
+   ]
+  }
+ ],
+ "pdf": [
+  {
+   "size": 18.0,
+   "x": 25.2,
+   "y": 63.6
+  },
+  {
+   "size": 18.0,
+   "x": 25.2,
+   "y": 89.28
+  },
+  {
+   "size": 18.0,
+   "x": 25.2,
+   "y": 114.96
+  },
+  {
+   "size": 18.0,
+   "x": 25.2,
+   "y": 140.4
+  },
+  {
+   "size": 18.0,
+   "x": 133.188,
+   "y": 63.6
+  },
+  {
+   "size": 18.0,
+   "x": 133.188,
+   "y": 89.28
+  },
+  {
+   "size": 18.0,
+   "x": 133.188,
+   "y": 114.96
+  },
+  {
+   "size": 18.0,
+   "x": 133.188,
+   "y": 140.4
+  },
+  {
+   "size": 18.0,
+   "x": 241.175,
+   "y": 63.6
+  },
+  {
+   "size": 18.0,
+   "x": 241.175,
+   "y": 89.28
+  },
+  {
+   "size": 18.0,
+   "x": 241.175,
+   "y": 114.96
+  },
+  {
+   "size": 18.0,
+   "x": 241.175,
+   "y": 140.4
+  },
+  {
+   "size": 18.0,
+   "x": 289.2,
+   "y": 63.6
+  },
+  {
+   "size": 18.0,
+   "x": 289.2,
+   "y": 89.28
+  },
+  {
+   "size": 18.0,
+   "x": 315.2,
+   "y": 63.6
+  },
+  {
+   "size": 18.0,
+   "x": 315.2,
+   "y": 89.28
+  },
+  {
+   "size": 18.0,
+   "x": 384.375,
+   "y": 63.6
+  },
+  {
+   "size": 18.0,
+   "x": 384.375,
+   "y": 89.28
+  },
+  {
+   "size": 18.0,
+   "x": 410.375,
+   "y": 63.6
+  },
+  {
+   "size": 18.0,
+   "x": 410.375,
+   "y": 89.28
+  },
+  {
+   "size": 18.0,
+   "x": 479.55,
+   "y": 63.6
+  },
+  {
+   "size": 18.0,
+   "x": 479.55,
+   "y": 89.28
+  },
+  {
+   "size": 18.0,
+   "x": 505.55,
+   "y": 63.6
+  },
+  {
+   "size": 18.0,
+   "x": 505.55,
+   "y": 89.28
+  },
+  {
+   "size": 18.0,
+   "x": 573.188,
+   "y": 158.64
+  },
+  {
+   "size": 18.0,
+   "x": 573.188,
+   "y": 184.32
+  },
+  {
+   "size": 18.0,
+   "x": 573.188,
+   "y": 210.0
+  },
+  {
+   "size": 18.0,
+   "x": 573.188,
+   "y": 235.68
+  }
+ ],
+ "pdf_text": [
+  "AAAA",
+  "AAAA",
+  "AAAA",
+  "AA",
+  "BB",
+  "AA",
+  "BB",
+  "AA",
+  "BB",
+  "AAAA"
+ ],
+ "pdf_faces": [
+  "ArialMT",
+  "Calibri",
+  "Calibri-Bold",
+  "MS-Gothic",
+  "MS-Mincho"
+ ],
+ "screen": [
+  {
+   "name": "A t",
+   "rows": [
+    24,
+    200
+   ],
+   "columns": [
+    29,
+    48
+   ],
+   "row_runs": [
+    [
+     24,
+     46
+    ],
+    [
+     75,
+     97
+    ],
+    [
+     127,
+     149
+    ],
+    [
+     178,
+     200
+    ]
+   ]
+  },
+  {
+   "name": "B ctr",
+   "rows": [
+    24,
+    200
+   ],
+   "columns": [
+    69,
+    88
+   ],
+   "row_runs": [
+    [
+     24,
+     46
+    ],
+    [
+     75,
+     97
+    ],
+    [
+     127,
+     149
+    ],
+    [
+     178,
+     200
+    ]
+   ]
+  },
+  {
+   "name": "C b",
+   "rows": [
+    24,
+    200
+   ],
+   "columns": [
+    109,
+    128
+   ],
+   "row_runs": [
+    [
+     24,
+     46
+    ],
+    [
+     75,
+     97
+    ],
+    [
+     127,
+     149
+    ],
+    [
+     178,
+     200
+    ]
+   ]
+  },
+  {
+   "name": "D two t",
+   "rows": [
+    24,
+    97
+   ],
+   "columns": [
+    29,
+    98
+   ],
+   "row_runs": [
+    [
+     24,
+     46
+    ],
+    [
+     75,
+     97
+    ]
+   ]
+  },
+  {
+   "name": "E two ctr",
+   "rows": [
+    24,
+    97
+   ],
+   "columns": [
+    43,
+    112
+   ],
+   "row_runs": [
+    [
+     24,
+     46
+    ],
+    [
+     75,
+     97
+    ]
+   ]
+  },
+  {
+   "name": "F two b",
+   "rows": [
+    24,
+    97
+   ],
+   "columns": [
+    58,
+    127
+   ],
+   "row_runs": [
+    [
+     24,
+     46
+    ],
+    [
+     75,
+     97
+    ]
+   ]
+  },
+  {
+   "name": "G ctr anchorCtr",
+   "rows": [
+    215,
+    390
+   ],
+   "columns": [
+    69,
+    88
+   ],
+   "row_runs": [
+    [
+     215,
+     237
+    ],
+    [
+     266,
+     288
+    ],
+    [
+     317,
+     339
+    ],
+    [
+     368,
+     390
+    ]
+   ]
+  }
+ ],
+ "screen_png": "text-wordartvert-anchors-48ddabb4d9e3e656-window.png"
+}

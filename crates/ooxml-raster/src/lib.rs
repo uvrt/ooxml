@@ -14,25 +14,31 @@
 //! files, folders and system fonts resvg-py is handed and shared by every drawing after),
 //! the size a drawing is drawn at ([`Fit`]), the options resvg-py 0.5 parses with
 //! ([`RasterOptions`]), and the drawing itself ([`rasterise`], [`Raster`]), pixel for pixel
-//! resvg-py's `svg_to_bytes`; and, for a caller that asks, a drawing's pictures converted to
-//! sRGB through the ICC profile they carry on the way in ([`SrgbPictures`], [`icc`]), as
-//! pptx2svg 0.3.10 hands resvg its slides.
+//! resvg-py's `svg_to_bytes`; and the passes a drawing's SVG takes on its way in, each for a
+//! caller that asks: a metafile picture written inline ([`inline`]), pictures converted to
+//! sRGB through the ICC profile they carry ([`SrgbPictures`], [`icc`]), SVG pictures sized in
+//! pixels ([`PixelSizedPictures`]) -- as docx2svg and pptx2svg 0.3.10 hand resvg their pages
+//! and slides.
 //!
-//! Must not: write SVG, or rewrite it beyond the pictures a caller asks converted, choose a face itself (resvg's database does, as in
+//! Must not: write SVG, or rewrite it beyond those passes' pictures, choose a face itself (resvg's database does, as in
 //! Python; a text docx2svg's drawing plan draws without some files is chosen for in the set
 //! less those, [`Withheld`]), hold state between drawings beyond the [`FontSet`] its caller keeps, or depend
 //! on an interpreter lock: every value here is `Send + Sync`.
 #![forbid(unsafe_code)]
 
+mod data_uri;
 mod error;
 pub mod fonts;
 pub mod icc;
+pub mod inline;
+pub mod pixel;
 pub mod raster;
 pub mod srgb;
 pub mod withheld;
 
 pub use error::RasterError;
 pub use fonts::{Families, FontLoader, FontSet};
+pub use pixel::PixelSizedPictures;
 pub use raster::{rasterise, Fit, Raster, RasterOptions, Rgba};
 pub use srgb::SrgbPictures;
 pub use withheld::Withheld;

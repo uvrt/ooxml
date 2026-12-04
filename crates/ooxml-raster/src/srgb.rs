@@ -13,84 +13,30 @@
 //! Must not: change a picture it cannot convert, or the drawing's markup otherwise; be used
 //! by a caller that wants pictures drawn as resvg reads them (Word's pages are drawn so).
 
+use crate::data_uri::{decode_base64, encode_base64, rewrite, Kept};
 use crate::icc::{embedded_profile, RgbProfile, ToSrgb};
 use std::borrow::Cow;
-use std::collections::HashMap;
 use std::io::{Read, Write};
-use std::sync::Mutex;
 
-/// How many converted pictures are kept (a deck repeats its pictures across slides).
-const KEPT: usize = 64;
-
-/// Pictures converted to sRGB, the conversions of the last [`KEPT`] kept.
+/// Pictures converted to sRGB, the conversions of the last 64 kept.
 #[derive(Debug, Default)]
 pub struct SrgbPictures {
-    /// By the picture's base64 text: its converted base64 text, `None` where it is kept as is.
-    kept: Mutex<HashMap<String, Option<String>>>,
+    kept: Kept,
 }
 
 impl SrgbPictures {
     /// `svg` with every embedded picture that carries a non-sRGB matrix/TRC profile replaced
     /// by the same picture converted to sRGB; `svg` itself where none does.
     pub fn convert<'s>(&self, svg: &'s str) -> Cow<'s, str> {
-        if !svg.contains("base64,") {
-            return Cow::Borrowed(svg);
-        }
-        let mut out = String::new();
-        let mut copied = 0;
-        let mut from = 0;
-        while let Some(found) = svg.get(from..).and_then(|rest| rest.find("data:image/")) {
-            let start = from + found;
-            let after = start + "data:image/".len();
-            let Some(rest) = svg.get(after..) else { break };
-            let Some(kind) = ["png;base64,", "jpeg;base64,", "jpg;base64,"]
-                .into_iter()
-                .find(|k| rest.starts_with(k))
-            else {
-                from = after;
-                continue;
-            };
-            let text_start = after + kind.len();
-            let tail = svg.get(text_start..).unwrap_or_default();
-            let length = tail
-                .bytes()
-                .take_while(|b| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'/' | b'='))
-                .count();
-            from = text_start + length;
-            if length == 0 {
-                continue;
-            }
-            let encoded = tail.get(..length).unwrap_or_default();
-            if let Some(converted) = self.converted(encoded) {
-                out.push_str(svg.get(copied..start).unwrap_or_default());
-                out.push_str("data:image/png;base64,");
-                out.push_str(&converted);
-                copied = from;
-            }
-        }
-        if copied == 0 {
-            return Cow::Borrowed(svg);
-        }
-        out.push_str(svg.get(copied..).unwrap_or_default());
-        Cow::Owned(out)
-    }
-
-    fn converted(&self, encoded: &str) -> Option<String> {
-        if let Some(found) = self.kept.lock().ok().and_then(|kept| kept.get(encoded).cloned()) {
-            return found;
-        }
-        let made = decode_base64(encoded).and_then(|data| srgb_picture(&data)).map(|png| {
-            let mut text = String::new();
-            encode_base64(&png, &mut text);
-            text
-        });
-        if let Ok(mut kept) = self.kept.lock() {
-            if kept.len() >= KEPT {
-                kept.clear();
-            }
-            kept.insert(encoded.to_owned(), made.clone());
-        }
-        made
+        rewrite(svg, &["png;base64,", "jpeg;base64,", "jpg;base64,"], |encoded| {
+            self.kept
+                .get_or_make(encoded, || {
+                    decode_base64(encoded)
+                        .and_then(|data| srgb_picture(&data))
+                        .map(|png| encode_base64(&png))
+                })
+                .map(|text| format!("data:image/png;base64,{text}"))
+        })
     }
 }
 
@@ -284,41 +230,6 @@ fn chunk(out: &mut Vec<u8>, tag: &[u8], body: &[u8]) {
     out.extend(crc.sum().to_be_bytes());
 }
 
-const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-
-fn encode_base64(bytes: &[u8], out: &mut String) {
-    for chunk in bytes.chunks(3) {
-        let b = |i: usize| u32::from(chunk.get(i).copied().unwrap_or(0));
-        let n = (b(0) << 16) | (b(1) << 8) | b(2);
-        for (i, shift) in [18, 12, 6, 0].into_iter().enumerate() {
-            if i <= chunk.len() {
-                out.push(char::from(
-                    ALPHABET.get(((n >> shift) & 63) as usize).copied().unwrap_or(b'A'),
-                ));
-            } else {
-                out.push('=');
-            }
-        }
-    }
-}
-
-fn decode_base64(text: &str) -> Option<Vec<u8>> {
-    let mut out = Vec::with_capacity(text.len() / 4 * 3);
-    let (mut acc, mut bits) = (0u32, 0u32);
-    for c in text.bytes().filter(|b| *b != b'=') {
-        let value = u32::try_from(ALPHABET.iter().position(|a| *a == c)?).ok()?;
-        acc = (acc << 6) | value;
-        bits += 6;
-        if bits >= 8 {
-            bits -= 8;
-            #[allow(clippy::cast_possible_truncation)]
-            out.push((acc >> bits) as u8);
-            acc &= (1 << bits) - 1;
-        }
-    }
-    Some(out)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -355,8 +266,7 @@ mod tests {
     #[test]
     fn a_tagged_picture_is_converted_and_the_rest_kept() {
         let png = tagged_png([[0, 255, 0], [128, 128, 128]], &profile(ADOBE, 563.0 / 256.0));
-        let mut text = String::new();
-        encode_base64(&png, &mut text);
+        let text = encode_base64(&png);
         assert_eq!(decode_base64(&text).as_deref(), Some(png.as_slice()));
         let svg = format!(
             "<svg><image href=\"data:image/png;base64,{text}\"/><image href=\"data:image/png;base64,AAAA\"/></svg>"

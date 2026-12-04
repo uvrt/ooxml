@@ -259,6 +259,18 @@ CASES = {
                     ("G Arial", para("AAAA").replace('typeface="Calibri"', 'typeface="Arial"')),
                     ("H mixed", para("A日A日", lang="ja-JP"))])),
     ),
+    "wordartvert-anchors": (
+        "P4 probe 2, wordArtVert stacked, anchored. Seven boxes 80 x 300 pt (x 10 + 88 k, y 40), noAutofit, "
+        "wordArtVert, 18 pt: A 'AAAA' anchor t; B 'AAAA' ctr; C 'AAAA' b; D two paragraphs 'AA' and 'BB' t; E the "
+        "same ctr; F the same b; G 'AAAA' ctr with anchorCtr.",
+        "".join(box(2 + k, name, 10 + 88 * k, 40, 80, 300,
+                    body(f'vert="wordArtVert" anchor="{anchor}"{extra}', "<a:noAutofit/>"), paras)
+                for k, (name, anchor, extra, paras) in enumerate([
+                    ("A t", "t", "", para("AAAA")), ("B ctr", "ctr", "", para("AAAA")),
+                    ("C b", "b", "", para("AAAA")), ("D two t", "t", "", para("AA") + para("BB")),
+                    ("E two ctr", "ctr", "", para("AA") + para("BB")), ("F two b", "b", "", para("AA") + para("BB")),
+                    ("G ctr anchorCtr", "ctr", ' anchorCtr="1"', para("AAAA"))])),
+    ),
     "pitch": (
         "P6, the line pitch of a face by whether the Mac has it. Six boxes 210 x 230 pt (x 20 + 230 k, y 40 / "
         "300), noAutofit, three 28 pt paragraphs 'Pitch line N' (no spacing) in: A Inter (not installed), B Inter "
