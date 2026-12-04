@@ -99,11 +99,17 @@ pub trait Format: Send + Sync + 'static {
     /// blob finds its format so).
     fn detect(&self, bytes: &[u8], name: &str) -> bool;
 
-    /// A call of its tool `tool` that names no document (`xlsx_read` of a dataset, `d:...`):
+    /// A call of its tool `tool` that names no document (`xlsx_read` of a dataset, `d:...`),
+    /// run with `context` (the datasets it reads and defines: [`CallContext::datasets`]):
     /// its reply, where the format answers one; `None` (the default) where its tools always
     /// name their document.
-    fn without_document(&self, tool: &str, arguments: &Map<String, Value>) -> Option<ToolResult<Value>> {
-        let _ = (tool, arguments);
+    fn without_document(
+        &self,
+        tool: &str,
+        arguments: &Map<String, Value>,
+        context: &CallContext,
+    ) -> Option<ToolResult<Value>> {
+        let _ = (tool, arguments, context);
         None
     }
 

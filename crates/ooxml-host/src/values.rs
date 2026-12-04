@@ -17,7 +17,7 @@
 
 use crate::catalogue::Entry;
 use crate::session::HostSession;
-use ooxml_session::datasets::{CallDatasets, DatasetStore};
+use ooxml_session::datasets::{CallDatasetAccess, CallDatasets, DatasetStore, DocMeta, OpenSource};
 use ooxml_session::facts::{expand_arguments, known_prefixes, one_value, qualify_text, walk_texts, FactEnv};
 use ooxml_session::sources::{offered, CallSources, FormatMerge, FormatOpen, FormatSources, SourceHost};
 use ooxml_session::{AnyVersion, CallContext, DocId, Format, FormatDoc};
@@ -87,7 +87,8 @@ impl Refused {
 }
 
 impl HostSession {
-    /// Steps 6 to 8 for a call of `entry` on `doc` with `arguments` (refs resolved): its
+    /// Steps 6 to 8 for a call of `entry` on `doc` (`None`: a call naming no document) with
+    /// `arguments` (refs resolved): its
     /// sources qualified, its datasets checked, its references written, what its format
     /// reads of its sources resolved; what it names noted in `datasets`.
     ///
@@ -96,7 +97,7 @@ impl HostSession {
     pub(crate) fn with_values(
         &self,
         entry: &Entry,
-        doc: &str,
+        doc: Option<&str>,
         arguments: Map<String, Value>,
         retry: &TryCall,
         datasets: &mut CallDatasets,
@@ -132,7 +133,7 @@ impl HostSession {
                 heads: &heads,
                 tool: entry.name(),
                 arguments: &given,
-                primary: Some(doc),
+                primary: doc,
                 held: &[],
                 retry,
                 own: None,
@@ -152,7 +153,7 @@ impl HostSession {
             heads: &heads,
             tool: entry.name(),
             arguments: &given,
-            primary: Some(doc),
+            primary: doc,
             held: &held,
             retry,
             own: None,
@@ -240,6 +241,55 @@ impl HostSession {
         let opens = self.opens();
         let heads = |d: &str| opens.iter().find(|o| o.handle == d).map(|o| o.at.number());
         datasets.finish(&mut self.stores().datasets, &heads)
+    }
+
+    /// `datasets` (what the call, or its batch so far, defined and named) handed to the
+    /// call's handler in `context`, read against the session's datasets and open documents
+    /// now; `doc`: the call's own document, where it names one. Taken back by
+    /// [`HostSession::datasets_back`] when the handler returns.
+    pub(crate) fn hand_datasets(
+        &self,
+        datasets: &mut CallDatasets,
+        doc: Option<&str>,
+        context: &mut CallContext,
+        retry: &TryCall,
+    ) -> Arc<CallDatasetAccess> {
+        let open: Vec<OpenSource> = self
+            .session
+            .documents()
+            .into_iter()
+            .filter_map(|id| self.session.snapshot(&id).ok())
+            .map(|opened| OpenSource {
+                meta: DocMeta {
+                    doc: opened.id().to_string(),
+                    kind: opened.kind(),
+                    name: opened.name().to_owned(),
+                },
+                head: opened.any().number(),
+            })
+            .collect();
+        let store: DatasetStore = self.stores().datasets.clone();
+        let defined_at = context.date.clone().unwrap_or_else(|| self.session.date());
+        let access = Arc::new(CallDatasetAccess::new(
+            std::mem::take(datasets),
+            store,
+            open,
+            doc,
+            &defined_at,
+            retry,
+        ));
+        context.datasets = Some(Arc::clone(&access) as Arc<dyn ooxml_tools::datasets::DatasetAccess>);
+        access
+    }
+
+    /// What the call's handler defined and named, back from `context` into `datasets`.
+    pub(crate) fn datasets_back(
+        access: Arc<CallDatasetAccess>,
+        context: &mut CallContext,
+        datasets: &mut CallDatasets,
+    ) {
+        context.datasets = None;
+        *datasets = CallDatasetAccess::into_call(access);
     }
 
     /// The open documents, each at its head.

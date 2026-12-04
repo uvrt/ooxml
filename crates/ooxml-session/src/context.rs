@@ -90,6 +90,9 @@ pub struct CallContext {
     /// call's arguments for references (`{{d:...}}`), and the rows of the sources the call
     /// names (or its refusals of them); empty: none.
     pub values: ooxml_tools::written::CallValues,
+    /// The session's datasets as the call reads and defines them while it runs (`d:...`):
+    /// what it defines is kept only when it succeeds; `None`: the host hands none.
+    pub datasets: Option<Arc<dyn ooxml_tools::datasets::DatasetAccess>>,
     /// What the host hands the call for its document's format beside the rest (a Word
     /// call's layout: `ooxml-session-word`'s `WordHost`), read by that format alone;
     /// `None`: nothing.

@@ -185,12 +185,14 @@ def test_a_workbook_with_declared_tables_a_redaction_or_a_policy_opens():
     ("xlsx_read", {"target": "d:by_region"}),
     ("xlsx_query", {"table": "d:by_region"}),
 ])
-def test_a_workbook_tool_naming_no_document_is_refused_not_supported(toolbox, name, arguments):
-    # (a dataset read alone, as 0.1 read one: the format answers the call, Format::without_document)
+def test_a_workbook_tool_naming_no_document_has_its_dataset_checked_first(toolbox, name, arguments):
+    # (a dataset read alone, as 0.1 read one: the host checks the dataset it names, then the
+    # format answers the call, Format::without_document; an unknown one is not found, no document named)
     result = toolbox.dispatch(toolbox.session(), name, arguments)
     assert not result.ok
-    assert result.error.code == "refused", result.error
-    assert result.error.details["not_supported"] == f"{name} on a dataset"
+    assert result.error.code == "not_found", result.error
+    assert result.error.message == "no dataset d:by_region"
+    assert result.doc is None
 
 
 def test_a_file_the_format_refuses_names_the_toolboxs_kinds_only(toolbox):

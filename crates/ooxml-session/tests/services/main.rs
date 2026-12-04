@@ -2,6 +2,7 @@
 //! -- as one test program, on a made-up format (`TestFormat`): ooxml-edit's generic host
 //! tests ported (design section 7, item 4). New service tests go in a module here.
 
+mod dataset_access;
 mod datasets;
 mod facts;
 mod refs;
