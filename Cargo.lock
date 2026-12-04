@@ -769,6 +769,9 @@ dependencies = [
 name = "ooxml-sheets"
 version = "0.1.0"
 dependencies = [
+ "num-bigint",
+ "num-integer",
+ "num-traits",
  "ooxml-base",
  "ooxml-markdown",
  "ooxml-numfmt",
