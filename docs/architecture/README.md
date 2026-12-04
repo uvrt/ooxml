@@ -240,7 +240,7 @@ What each crate owns, the outline of its API, and what it must not do:
   - Owns: the DrawingML painter -- drawables (a chart's, a slide's, a document's) lowered onto the scene under Word's or PowerPoint's drawing rules as data, text laid out by `ooxml-drawingml` and measured through `ooxml-fonts` (lane P3c; `ooxml-drawingml` and `ooxml-scene` share a layer, so the lowering sits above both) -- and the pieces a page painter calls directly (lane P3d): fills, outlines and effects at the page's dpi, an element's place on its page (`ShapeFrame`), Word's drawn arrowheads, a geometry as path data with its ends and cuts, symbol faces drawn as Unicode; the scene's typed SVG writer with stable ids and exact numbers; outline text.
   - Must not: re-parse SVG.
 - **`ooxml-raster`** (lane P3d; beside `ooxml-render`, layer 2)
-  - Owns: PNG -- the typed writer's SVG drawn by resvg and tiny-skia in process, with a font database built once from the files, folders and system fonts resvg-py is handed (`FontSet`, each handed file's bytes read once and held) and shared by every drawing after; the passes a caller's SVG takes on the way in, shared by both formats: embedded pictures converted to sRGB through their ICC profile (`SrgbPictures`), metafile pictures written inline so their text draws (`inline`, Word's and slides' PNGs), SVG pictures sized in pixels (`PixelSizedPictures`), in pptx2svg 0.3.10's order for slides.
+  - Owns: PNG -- the typed writer's SVG drawn by resvg and tiny-skia in process, with a font database built once from the files, folders and system fonts resvg-py is handed (`FontSet`, each handed file's bytes read once and held) and shared by every drawing after; the passes a caller's SVG takes on the way in, shared by both formats: embedded pictures converted to sRGB through their ICC profile (`SrgbPictures`), metafile pictures written inline so their text draws (`inline`, Word's and slides' PNGs), SVG pictures sized in pixels (`PixelSizedPictures`), in pptx2svg 0.3.10's order for slides; for many documents opening with one picture (a deck's background), that picture drawn once and its pixmap drawn over, the same pixels (`Backdrops`).
   - Must not: write SVG, or rewrite it beyond those passes' pictures; the SVG it is given is the one handed out (decision 11).
   - Re-parses SVG in memory: the one exception to `ooxml-render`'s rule (decision 11).
 - **`ooxml-word`**
@@ -1061,7 +1061,7 @@ The user's answers to §14's questions (2026-11-16):
 5. **Provider adapters** stay in Python, reading specs exported from Rust.
 6. **`touched`** may come from change sets once equal on every transcript and stress seed; differences are shown first.
 7. **New Rust dependencies** approved: resvg, usvg, fontdb, the fontations crates, harfrust, a B-tree rope (or imbl),
-   arc-swap, rayon, thiserror, tracing, PyO3, flate2 with zlib-rs.
+   arc-swap, thiserror, tracing, PyO3, flate2 with zlib-rs.
 8. **Cooperative cancellation** instead of killing worker processes.
 9. **The seven distribution names** stay, each pinning `ooxml-core` exactly.
 10. **The Word layout moves to Rust as the priority (2026-11-16).** After production's large tracked report, the
