@@ -9,11 +9,12 @@
 //! the document's history, which no tool handler is handed.
 //!
 //! Must not: take a scope (a Word body is one scope every change shares: the definition has
-//! none), or run inside a batch.
+//! none; a deck's undo by scope waits for its port, refused as not supported), or run
+//! inside a batch.
 
 use crate::history::{Direction, NumberedStep, Numbers};
 use crate::owners::Owners;
-use crate::{CallContext, Session, SessionError, Undone};
+use crate::{CallContext, DocId, DocKind, Session, SessionError, Undone};
 use ooxml_tools::{Accepted, Done, Failure, Refusal, ToolArgs, ToolError, ToolResult, TryCall, WayOut};
 use serde_json::{json, Map, Value};
 
@@ -46,6 +47,9 @@ impl Session {
     /// `undo`: its arguments taken as meant and validated, then the document's history
     /// moved and the reply worded.
     pub(crate) fn call_undo(&self, arguments: Value, context: &CallContext) -> ToolResult<Value> {
+        if let Some(error) = self.waiting_undo_scope(&arguments) {
+            return Self::undo_reply(ToolResult::failed(error));
+        }
         let spec = self.registry().undo_spec();
         let accepted = spec.accept(arguments).and_then(|Accepted { arguments, notes }| {
             let (named, opened) = self.document_of(spec, &arguments, None)?;
@@ -95,6 +99,28 @@ impl Session {
         warnings.append(&mut result.warnings);
         result.warnings = warnings;
         Self::undo_reply(result)
+    }
+
+    /// A deck's undo by scope (0.1's: a slide's own steps), which waits for its port:
+    /// refused as not supported, the undo without it as the way out; asked before the
+    /// arguments are accepted (a host accepts them first). Elsewhere a scope is an argument
+    /// the definition does not take (refused as it is accepted).
+    #[must_use]
+    pub fn waiting_undo_scope(&self, arguments: &Value) -> Option<ToolError> {
+        let given = arguments.as_object()?;
+        given.get("scope")?;
+        let id = DocId::parse(given.get("doc")?.as_str()?)?;
+        if self.kind_of(&id).ok()? != DocKind::Pptx {
+            return None;
+        }
+        let mut without = given.clone();
+        without.remove("scope");
+        let retry = TryCall {
+            tool: UNDO.to_owned(),
+            arguments: without,
+            fill: Vec::new(),
+        };
+        Some(ToolError::not_supported("undo by scope on a deck", WayOut::call(retry)))
     }
 
     fn undo_reply(mut result: ToolResult<Value>) -> ToolResult<Value> {

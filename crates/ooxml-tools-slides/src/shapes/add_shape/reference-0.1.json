@@ -1,0 +1,315 @@
+[
+ {
+  "case": "styled",
+  "arguments": {
+   "doc": "d1",
+   "slide": "s:256",
+   "items": [
+    {
+     "preset": "roundRect",
+     "box": {
+      "x": 40,
+      "y": 160,
+      "w": 200,
+      "h": 60
+     },
+     "text": "Go",
+     "fill": "accent2",
+     "adjustments": [
+      {
+       "name": "adj",
+       "value": 30000
+      }
+     ],
+     "line": {
+      "color": "FF0000",
+      "width": 2.5,
+      "dash": "dash",
+      "start": "oval",
+      "end": "triangle"
+     }
+    }
+   ]
+  },
+  "shape": "<p:sp><p:nvSpPr><p:cNvPr id=\"3\" name=\"Rounded Rectangle 2\"><a:extLst><a:ext uri=\"{4D9F3A21-7C6B-4E52-9E1A-PPTXAGENTID01}\"><pa:id xmlns:pa=\"https://github.com/uvrt/pptx-agent/2026/ids\" val=\"3\"/></a:ext></a:extLst></p:cNvPr><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x=\"508000\" y=\"2032000\"/><a:ext cx=\"2540000\" cy=\"762000\"/></a:xfrm><a:prstGeom prst=\"roundRect\"><a:avLst><a:gd name=\"adj\" fmla=\"val 30000\"/></a:avLst></a:prstGeom><a:solidFill><a:schemeClr val=\"accent2\"/></a:solidFill><a:ln w=\"31750\"><a:solidFill><a:srgbClr val=\"FF0000\"/></a:solidFill><a:prstDash val=\"dash\"/><a:headEnd type=\"oval\"/><a:tailEnd type=\"triangle\"/></a:ln></p:spPr><p:style><a:lnRef idx=\"2\"><a:schemeClr val=\"accent1\"><a:shade val=\"15000\"/></a:schemeClr></a:lnRef><a:fillRef idx=\"1\"><a:schemeClr val=\"accent1\"/></a:fillRef><a:effectRef idx=\"0\"><a:schemeClr val=\"accent1\"/></a:effectRef><a:fontRef idx=\"minor\"><a:schemeClr val=\"lt1\"/></a:fontRef></p:style><p:txBody><a:bodyPr rtlCol=\"0\" anchor=\"ctr\"/><a:lstStyle/><a:p><a:pPr algn=\"ctr\"/><a:r><a:rPr lang=\"en-US\"/><a:t>Go</a:t></a:r><a:endParaRPr lang=\"en-US\"/></a:p></p:txBody></p:sp>",
+  "warnings": []
+ },
+ {
+  "case": "textbox_fill",
+  "arguments": {
+   "doc": "d1",
+   "slide": "s:256",
+   "items": [
+    {
+     "preset": "textbox",
+     "box": {
+      "x": 40,
+      "y": 160,
+      "w": 200,
+      "h": 60
+     },
+     "text": "x",
+     "fill": "Accent 1 lumMod=60% lumOff=40%",
+     "line": {
+      "color": "tx1",
+      "width": 1
+     }
+    }
+   ]
+  },
+  "shape": "<p:sp><p:nvSpPr><p:cNvPr id=\"3\" name=\"TextBox 2\"><a:extLst><a:ext uri=\"{4D9F3A21-7C6B-4E52-9E1A-PPTXAGENTID01}\"><pa:id xmlns:pa=\"https://github.com/uvrt/pptx-agent/2026/ids\" val=\"3\"/></a:ext></a:extLst></p:cNvPr><p:cNvSpPr txBox=\"1\"/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x=\"508000\" y=\"2032000\"/><a:ext cx=\"2540000\" cy=\"762000\"/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom><a:solidFill><a:schemeClr val=\"accent1\"><a:lumMod val=\"60000\"/><a:lumOff val=\"40000\"/></a:schemeClr></a:solidFill><a:ln w=\"12700\"><a:solidFill><a:schemeClr val=\"tx1\"/></a:solidFill></a:ln></p:spPr><p:txBody><a:bodyPr vert=\"horz\" wrap=\"square\" rtlCol=\"0\"><a:noAutofit/></a:bodyPr><a:lstStyle/><a:p><a:r><a:rPr lang=\"en-US\"/><a:t>x</a:t></a:r><a:endParaRPr lang=\"en-US\"/></a:p></p:txBody></p:sp>",
+  "warnings": []
+ },
+ {
+  "case": "paragraphs",
+  "arguments": {
+   "doc": "d1",
+   "slide": "s:256",
+   "items": [
+    {
+     "preset": "rect",
+     "box": {
+      "x": 40,
+      "y": 160,
+      "w": 200,
+      "h": 60
+     },
+     "paragraphs": [
+      {
+       "runs": [
+        {
+         "text": "Big",
+         "bold": true,
+         "size": 24
+        }
+       ],
+       "align": "left"
+      },
+      {
+       "runs": [
+        {
+         "text": "small"
+        }
+       ],
+       "bullet": "bullet"
+      }
+     ],
+     "frame": {
+      "anchor": "top",
+      "insets": {
+       "left": 4,
+       "top": 4,
+       "right": 4,
+       "bottom": 4
+      },
+      "autofit": "shape"
+     }
+    }
+   ]
+  },
+  "shape": "<p:sp><p:nvSpPr><p:cNvPr id=\"3\" name=\"Rectangle 2\"><a:extLst><a:ext uri=\"{4D9F3A21-7C6B-4E52-9E1A-PPTXAGENTID01}\"><pa:id xmlns:pa=\"https://github.com/uvrt/pptx-agent/2026/ids\" val=\"3\"/></a:ext></a:extLst></p:cNvPr><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x=\"508000\" y=\"2032000\"/><a:ext cx=\"2540000\" cy=\"762000\"/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></p:spPr><p:style><a:lnRef idx=\"2\"><a:schemeClr val=\"accent1\"><a:shade val=\"15000\"/></a:schemeClr></a:lnRef><a:fillRef idx=\"1\"><a:schemeClr val=\"accent1\"/></a:fillRef><a:effectRef idx=\"0\"><a:schemeClr val=\"accent1\"/></a:effectRef><a:fontRef idx=\"minor\"><a:schemeClr val=\"lt1\"/></a:fontRef></p:style><p:txBody><a:bodyPr rtlCol=\"0\" anchor=\"t\" lIns=\"50800\" tIns=\"50800\" rIns=\"50800\" bIns=\"50800\"><a:spAutoFit/></a:bodyPr><a:lstStyle/><a:p><a:pPr algn=\"l\"/><a:r><a:rPr lang=\"en-US\" b=\"1\" sz=\"2400\"/><a:t>Big</a:t></a:r><a:endParaRPr lang=\"en-US\"/></a:p><a:p><a:pPr algn=\"ctr\" marL=\"285750\" indent=\"-285750\"><a:buChar char=\"•\"/></a:pPr><a:r><a:rPr lang=\"en-US\"/><a:t>small</a:t></a:r><a:endParaRPr lang=\"en-US\"/></a:p></p:txBody></p:sp>",
+  "warnings": []
+ },
+ {
+  "case": "text_frame",
+  "arguments": {
+   "doc": "d1",
+   "slide": "s:256",
+   "items": [
+    {
+     "preset": "textbox",
+     "box": {
+      "x": 40,
+      "y": 160,
+      "w": 200,
+      "h": 60
+     },
+     "text": "Hi",
+     "frame": {
+      "wrap": false
+     }
+    }
+   ]
+  },
+  "shape": "<p:sp><p:nvSpPr><p:cNvPr id=\"3\" name=\"TextBox 2\"><a:extLst><a:ext uri=\"{4D9F3A21-7C6B-4E52-9E1A-PPTXAGENTID01}\"><pa:id xmlns:pa=\"https://github.com/uvrt/pptx-agent/2026/ids\" val=\"3\"/></a:ext></a:extLst></p:cNvPr><p:cNvSpPr txBox=\"1\"/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x=\"508000\" y=\"2032000\"/><a:ext cx=\"2540000\" cy=\"762000\"/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom><a:noFill/></p:spPr><p:txBody><a:bodyPr vert=\"horz\" wrap=\"none\" rtlCol=\"0\"><a:noAutofit/></a:bodyPr><a:lstStyle/><a:p><a:r><a:rPr lang=\"en-US\"/><a:t>Hi</a:t></a:r><a:endParaRPr lang=\"en-US\"/></a:p></p:txBody></p:sp>",
+  "warnings": []
+ },
+ {
+  "case": "textbox",
+  "arguments": {
+   "doc": "d1",
+   "slide": "s:256",
+   "items": [
+    {
+     "preset": "textbox",
+     "box": {
+      "x": 40,
+      "y": 160,
+      "w": 200,
+      "h": 60
+     },
+     "text": "Two\nlines\u000bbreak"
+    }
+   ]
+  },
+  "shape": "<p:sp><p:nvSpPr><p:cNvPr id=\"3\" name=\"TextBox 2\"><a:extLst><a:ext uri=\"{4D9F3A21-7C6B-4E52-9E1A-PPTXAGENTID01}\"><pa:id xmlns:pa=\"https://github.com/uvrt/pptx-agent/2026/ids\" val=\"3\"/></a:ext></a:extLst></p:cNvPr><p:cNvSpPr txBox=\"1\"/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x=\"508000\" y=\"2032000\"/><a:ext cx=\"2540000\" cy=\"762000\"/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom><a:noFill/></p:spPr><p:txBody><a:bodyPr vert=\"horz\" wrap=\"square\" rtlCol=\"0\"><a:noAutofit/></a:bodyPr><a:lstStyle/><a:p><a:r><a:rPr lang=\"en-US\"/><a:t>Two</a:t></a:r><a:endParaRPr lang=\"en-US\"/></a:p><a:p><a:r><a:rPr lang=\"en-US\"/><a:t>lines</a:t></a:r><a:br><a:rPr lang=\"en-US\"/></a:br><a:r><a:rPr lang=\"en-US\"/><a:t>break</a:t></a:r><a:endParaRPr lang=\"en-US\"/></a:p></p:txBody></p:sp>",
+  "warnings": []
+ },
+ {
+  "case": "other_star",
+  "arguments": {
+   "doc": "d1",
+   "slide": "s:256",
+   "items": [
+    {
+     "preset": "other",
+     "preset_name": "star5",
+     "box": {
+      "x": 40,
+      "y": 160,
+      "w": 200,
+      "h": 60
+     },
+     "adjustments": [
+      {
+       "name": "adj",
+       "value": 20000
+      }
+     ]
+    }
+   ]
+  },
+  "shape": "<p:sp><p:nvSpPr><p:cNvPr id=\"3\" name=\"5-Point Star 2\"><a:extLst><a:ext uri=\"{4D9F3A21-7C6B-4E52-9E1A-PPTXAGENTID01}\"><pa:id xmlns:pa=\"https://github.com/uvrt/pptx-agent/2026/ids\" val=\"3\"/></a:ext></a:extLst></p:cNvPr><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x=\"508000\" y=\"2032000\"/><a:ext cx=\"2540000\" cy=\"762000\"/></a:xfrm><a:prstGeom prst=\"star5\"><a:avLst><a:gd name=\"adj\" fmla=\"val 20000\"/><a:gd name=\"hf\" fmla=\"val 105146\"/><a:gd name=\"vf\" fmla=\"val 110557\"/></a:avLst></a:prstGeom></p:spPr><p:style><a:lnRef idx=\"2\"><a:schemeClr val=\"accent1\"><a:shade val=\"15000\"/></a:schemeClr></a:lnRef><a:fillRef idx=\"1\"><a:schemeClr val=\"accent1\"/></a:fillRef><a:effectRef idx=\"0\"><a:schemeClr val=\"accent1\"/></a:effectRef><a:fontRef idx=\"minor\"><a:schemeClr val=\"lt1\"/></a:fontRef></p:style><p:txBody><a:bodyPr rtlCol=\"0\" anchor=\"ctr\"/><a:lstStyle/><a:p><a:pPr algn=\"ctr\"/><a:endParaRPr lang=\"en-US\"/></a:p></p:txBody></p:sp>",
+  "warnings": []
+ },
+ {
+  "case": "frac_box",
+  "arguments": {
+   "doc": "d1",
+   "slide": "s:256",
+   "items": [
+    {
+     "preset": "rect",
+     "box": {
+      "x": 10.123,
+      "y": 20.5,
+      "w": 33.333,
+      "h": 0.004
+     }
+    }
+   ]
+  },
+  "shape": "<p:sp><p:nvSpPr><p:cNvPr id=\"3\" name=\"Rectangle 2\"><a:extLst><a:ext uri=\"{4D9F3A21-7C6B-4E52-9E1A-PPTXAGENTID01}\"><pa:id xmlns:pa=\"https://github.com/uvrt/pptx-agent/2026/ids\" val=\"3\"/></a:ext></a:extLst></p:cNvPr><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x=\"128562\" y=\"260350\"/><a:ext cx=\"423329\" cy=\"51\"/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></p:spPr><p:style><a:lnRef idx=\"2\"><a:schemeClr val=\"accent1\"><a:shade val=\"15000\"/></a:schemeClr></a:lnRef><a:fillRef idx=\"1\"><a:schemeClr val=\"accent1\"/></a:fillRef><a:effectRef idx=\"0\"><a:schemeClr val=\"accent1\"/></a:effectRef><a:fontRef idx=\"minor\"><a:schemeClr val=\"lt1\"/></a:fontRef></p:style><p:txBody><a:bodyPr rtlCol=\"0\" anchor=\"ctr\"/><a:lstStyle/><a:p><a:pPr algn=\"ctr\"/><a:endParaRPr lang=\"en-US\"/></a:p></p:txBody></p:sp>",
+  "warnings": []
+ },
+ {
+  "case": "both_texts_same",
+  "arguments": {
+   "doc": "d1",
+   "slide": "s:256",
+   "items": [
+    {
+     "preset": "rect",
+     "box": {
+      "x": 40,
+      "y": 160,
+      "w": 200,
+      "h": 60
+     },
+     "text": "a",
+     "paragraphs": [
+      {
+       "runs": [
+        {
+         "text": "a"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  "shape": "<p:sp><p:nvSpPr><p:cNvPr id=\"3\" name=\"Rectangle 2\"><a:extLst><a:ext uri=\"{4D9F3A21-7C6B-4E52-9E1A-PPTXAGENTID01}\"><pa:id xmlns:pa=\"https://github.com/uvrt/pptx-agent/2026/ids\" val=\"3\"/></a:ext></a:extLst></p:cNvPr><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x=\"508000\" y=\"2032000\"/><a:ext cx=\"2540000\" cy=\"762000\"/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></p:spPr><p:style><a:lnRef idx=\"2\"><a:schemeClr val=\"accent1\"><a:shade val=\"15000\"/></a:schemeClr></a:lnRef><a:fillRef idx=\"1\"><a:schemeClr val=\"accent1\"/></a:fillRef><a:effectRef idx=\"0\"><a:schemeClr val=\"accent1\"/></a:effectRef><a:fontRef idx=\"minor\"><a:schemeClr val=\"lt1\"/></a:fontRef></p:style><p:txBody><a:bodyPr rtlCol=\"0\" anchor=\"ctr\"/><a:lstStyle/><a:p><a:pPr algn=\"ctr\"/><a:r><a:rPr lang=\"en-US\"/><a:t>a</a:t></a:r><a:endParaRPr lang=\"en-US\"/></a:p></p:txBody></p:sp>",
+  "warnings": [
+   "items[0]: text and paragraphs say the same; paragraphs used -- give one of them"
+  ]
+ },
+ {
+  "case": "empty_text",
+  "arguments": {
+   "doc": "d1",
+   "slide": "s:256",
+   "items": [
+    {
+     "preset": "rect",
+     "box": {
+      "x": 40,
+      "y": 160,
+      "w": 200,
+      "h": 60
+     },
+     "text": ""
+    }
+   ]
+  },
+  "shape": "<p:sp><p:nvSpPr><p:cNvPr id=\"3\" name=\"Rectangle 2\"><a:extLst><a:ext uri=\"{4D9F3A21-7C6B-4E52-9E1A-PPTXAGENTID01}\"><pa:id xmlns:pa=\"https://github.com/uvrt/pptx-agent/2026/ids\" val=\"3\"/></a:ext></a:extLst></p:cNvPr><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x=\"508000\" y=\"2032000\"/><a:ext cx=\"2540000\" cy=\"762000\"/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></p:spPr><p:style><a:lnRef idx=\"2\"><a:schemeClr val=\"accent1\"><a:shade val=\"15000\"/></a:schemeClr></a:lnRef><a:fillRef idx=\"1\"><a:schemeClr val=\"accent1\"/></a:fillRef><a:effectRef idx=\"0\"><a:schemeClr val=\"accent1\"/></a:effectRef><a:fontRef idx=\"minor\"><a:schemeClr val=\"lt1\"/></a:fontRef></p:style><p:txBody><a:bodyPr rtlCol=\"0\" anchor=\"ctr\"/><a:lstStyle/><a:p><a:pPr algn=\"ctr\"/><a:endParaRPr lang=\"en-US\"/></a:p></p:txBody></p:sp>",
+  "warnings": []
+ },
+ {
+  "case": "named_ref",
+  "arguments": {
+   "doc": "d1",
+   "slide": "s:256",
+   "items": [
+    {
+     "preset": "chevron",
+     "box": {
+      "x": 40,
+      "y": 160,
+      "w": 200,
+      "h": 60
+     },
+     "name": "Step one",
+     "ref": "step1",
+     "text": "One"
+    },
+    {
+     "preset": "homePlate",
+     "box": {
+      "x": 40,
+      "y": 160,
+      "w": 200,
+      "h": 60
+     },
+     "ref": "step2"
+    }
+   ]
+  },
+  "shape": "<p:sp><p:nvSpPr><p:cNvPr id=\"3\" name=\"Step one\"><a:extLst><a:ext uri=\"{4D9F3A21-7C6B-4E52-9E1A-PPTXAGENTID01}\"><pa:id xmlns:pa=\"https://github.com/uvrt/pptx-agent/2026/ids\" val=\"3\"/></a:ext></a:extLst></p:cNvPr><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x=\"508000\" y=\"2032000\"/><a:ext cx=\"2540000\" cy=\"762000\"/></a:xfrm><a:prstGeom prst=\"chevron\"><a:avLst/></a:prstGeom></p:spPr><p:style><a:lnRef idx=\"2\"><a:schemeClr val=\"accent1\"><a:shade val=\"15000\"/></a:schemeClr></a:lnRef><a:fillRef idx=\"1\"><a:schemeClr val=\"accent1\"/></a:fillRef><a:effectRef idx=\"0\"><a:schemeClr val=\"accent1\"/></a:effectRef><a:fontRef idx=\"minor\"><a:schemeClr val=\"lt1\"/></a:fontRef></p:style><p:txBody><a:bodyPr rtlCol=\"0\" anchor=\"ctr\"/><a:lstStyle/><a:p><a:pPr algn=\"ctr\"/><a:r><a:rPr lang=\"en-US\"/><a:t>One</a:t></a:r><a:endParaRPr lang=\"en-US\"/></a:p></p:txBody></p:sp><p:sp><p:nvSpPr><p:cNvPr id=\"4\" name=\"Pentagon 3\"><a:extLst><a:ext uri=\"{4D9F3A21-7C6B-4E52-9E1A-PPTXAGENTID01}\"><pa:id xmlns:pa=\"https://github.com/uvrt/pptx-agent/2026/ids\" val=\"4\"/></a:ext></a:extLst></p:cNvPr><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x=\"508000\" y=\"2032000\"/><a:ext cx=\"2540000\" cy=\"762000\"/></a:xfrm><a:prstGeom prst=\"homePlate\"><a:avLst/></a:prstGeom></p:spPr><p:style><a:lnRef idx=\"2\"><a:schemeClr val=\"accent1\"><a:shade val=\"15000\"/></a:schemeClr></a:lnRef><a:fillRef idx=\"1\"><a:schemeClr val=\"accent1\"/></a:fillRef><a:effectRef idx=\"0\"><a:schemeClr val=\"accent1\"/></a:effectRef><a:fontRef idx=\"minor\"><a:schemeClr val=\"lt1\"/></a:fontRef></p:style><p:txBody><a:bodyPr rtlCol=\"0\" anchor=\"ctr\"/><a:lstStyle/><a:p><a:pPr algn=\"ctr\"/><a:endParaRPr lang=\"en-US\"/></a:p></p:txBody></p:sp>",
+  "warnings": []
+ },
+ {
+  "case": "none",
+  "arguments": {
+   "doc": "d1",
+   "slide": "s:256",
+   "items": [
+    {
+     "preset": "ellipse",
+     "box": {
+      "x": 40,
+      "y": 160,
+      "w": 200,
+      "h": 60
+     },
+     "fill": "none",
+     "line": {
+      "color": "none"
+     }
+    }
+   ]
+  },
+  "shape": "<p:sp><p:nvSpPr><p:cNvPr id=\"3\" name=\"Oval 2\"><a:extLst><a:ext uri=\"{4D9F3A21-7C6B-4E52-9E1A-PPTXAGENTID01}\"><pa:id xmlns:pa=\"https://github.com/uvrt/pptx-agent/2026/ids\" val=\"3\"/></a:ext></a:extLst></p:cNvPr><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x=\"508000\" y=\"2032000\"/><a:ext cx=\"2540000\" cy=\"762000\"/></a:xfrm><a:prstGeom prst=\"ellipse\"><a:avLst/></a:prstGeom><a:noFill/><a:ln><a:noFill/></a:ln></p:spPr><p:style><a:lnRef idx=\"2\"><a:schemeClr val=\"accent1\"><a:shade val=\"15000\"/></a:schemeClr></a:lnRef><a:fillRef idx=\"1\"><a:schemeClr val=\"accent1\"/></a:fillRef><a:effectRef idx=\"0\"><a:schemeClr val=\"accent1\"/></a:effectRef><a:fontRef idx=\"minor\"><a:schemeClr val=\"lt1\"/></a:fontRef></p:style><p:txBody><a:bodyPr rtlCol=\"0\" anchor=\"ctr\"/><a:lstStyle/><a:p><a:pPr algn=\"ctr\"/><a:endParaRPr lang=\"en-US\"/></a:p></p:txBody></p:sp>",
+  "warnings": []
+ }
+]

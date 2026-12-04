@@ -543,6 +543,51 @@ impl<D: DocModel> Store<D> {
         Some(self.committed(done, (), 1, true, start))
     }
 
+    /// Keep `changes`, which write only what no step takes back ([`DocModel::kept`]: an id
+    /// ledger's draws), on the head: what a refused command drew stays drawn, as an undo
+    /// keeps every id given (design sections 4 and 9). Published as a version with the
+    /// head's number, so a caller sees no new version, and no step: undo and redo do not see
+    /// it, and a transaction that read what it writes is prepared again, as after any commit.
+    /// `None` where there is nothing to keep.
+    ///
+    /// # Errors
+    /// [`StoreError::NotLedger`] where a change writes a key a step takes back (nothing kept);
+    /// the model's, where a change cannot be applied.
+    pub fn keep(&self, changes: Vec<D::Change>) -> Result<Option<Snapshot<D>>, Error<D>> {
+        self.keep_gated(changes, false)
+    }
+
+    /// [`Store::keep`]; `gated`: the caller holds the gate (a run behind it).
+    fn keep_gated(&self, changes: Vec<D::Change>, gated: bool) -> Result<Option<Snapshot<D>>, Error<D>> {
+        if changes.is_empty() {
+            return Ok(None);
+        }
+        let mut writes = KeySet::new();
+        let mut merges = KeySet::new();
+        for change in &changes {
+            D::written(change, &mut writes);
+            D::merged(change, &mut merges);
+        }
+        let taken_back = writes.without_where(D::kept);
+        if !taken_back.is_empty() {
+            return Err(StoreError::NotLedger { keys: taken_back });
+        }
+        let mut queue = Queue {
+            store: self,
+            queued: false,
+        };
+        let mut state = self.lock_ungated(gated, &mut queue);
+        let head = self.head.load();
+        let doc = replay(head.doc(), &changes).map_err(StoreError::Model)?;
+        doc.settle();
+        let seq = self.ids.next_seq();
+        let version = Arc::new(head.succeed(seq, head.number(), doc, &writes));
+        self.head.store(Arc::clone(&version));
+        self.journal(&mut state, seq, ChangeSet::made(changes.into()), (writes, merges), None);
+        queue.leave(&mut state);
+        Ok(Some(version))
+    }
+
     /// The counters to save beside the bytes of `at`.
     pub fn counters(&self, at: &Snapshot<D>) -> Counters {
         Counters {
@@ -665,7 +710,7 @@ impl<D: DocModel> Store<D> {
         while attempts < self.config.optimistic_tries {
             attempts += 1;
             let mut tx = begin(self.snapshot());
-            let out = prepare(&mut tx)?;
+            let out = self.prepared(&mut tx, &prepare, false)?;
             let whole = tx.reads().keys().is_none();
             match self.try_commit(caller, tx.into_parts(), false, None) {
                 Ok(done) => return Ok(self.committed(done, out, attempts, false, start)),
@@ -691,7 +736,7 @@ impl<D: DocModel> Store<D> {
         loop {
             attempts += 1;
             let mut tx = begin(self.snapshot()).behind_gate();
-            let out = prepare(&mut tx)?;
+            let out = self.prepared(&mut tx, &prepare, true)?;
             match self.try_commit(caller, tx.into_parts(), true, None) {
                 Ok(mut done) => {
                     done.waited += closing;
@@ -706,6 +751,24 @@ impl<D: DocModel> Store<D> {
                 Err(Conflict { foreign: None }) => {}
             }
             self.counts.conflict();
+        }
+    }
+
+    /// `prepare` run on `tx`; where it refuses, what `tx` kept ([`Txn::keep`]) is kept on the
+    /// head ([`Store::keep`]) before the refusal is returned. `gated`: the caller holds the
+    /// gate.
+    fn prepared<'t, O, E: From<Error<D>>>(
+        &self,
+        tx: &mut Txn<'t, D>,
+        prepare: &impl Fn(&mut Txn<'t, D>) -> Result<O, E>,
+        gated: bool,
+    ) -> Result<O, E> {
+        match prepare(tx) {
+            Ok(out) => Ok(out),
+            Err(refused) => {
+                self.keep_gated(tx.take_kept(), gated)?;
+                Err(refused)
+            }
         }
     }
 

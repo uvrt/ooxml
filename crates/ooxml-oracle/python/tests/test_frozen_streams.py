@@ -189,7 +189,7 @@ def test_what_the_session_made_after_a_waiting_call_is_waiting_any_other_differe
                 {"at": 2, "event": "call", "result": {"ok": True}}]
     made = [{"at": 2, "event": "call", "paths": ["result.data.datasets[0].id", "result.data.datasets[0].rows"]}]
     rows = frozen_streams.classify(expected, replayed, made, made)
-    assert [r["class"] for r in rows] == ["waiting", "waiting"] and rows[1].get("after")
+    assert [r["class"] for r in rows] == ["waiting", "waiting"] and rows[1].get("taken_up")
     other = [{"at": 2, "event": "call", "paths": ["result.data.datasets[0].id", "result.data.regions[0].rows"]}]
     assert [r["class"] for r in frozen_streams.classify(expected, replayed, other, other)] == ["waiting", "different"]
     # no waiting call before it: different
@@ -208,6 +208,29 @@ def test_a_batch_op_refused_compares_without_a_waiting_call_or_where_the_referen
     replayed = [{"at": 0}, {"at": 1, "event": "call", "result": _batch(None, {"code": "not_found"})}]
     left = [{"at": 1, "event": "call", "paths": ["result.data.ops[1].error.code"]}]
     assert [r["class"] for r in frozen_streams.classify(expected, replayed, left, left)] == ["different"]
+
+
+def test_a_call_taken_up_differing_only_in_the_session_s_numbers_is_waiting_never_equal() -> None:
+    made = {"ok": True, "version": 2, "created": ["256.4"], "app": {"touched": [{"created": ["256.4"]}]}}
+    expected = [{"at": 0, "event": "open"}, {"at": 1, "event": "call", "tool": "ppt_add_slide"},
+                {"at": 2, "event": "call", "tool": "ppt_add_shape", "result": made},
+                {"at": 3, "event": "call", "tool": "ppt_add_shape", "result": made}]
+    refused = {"ok": False, "error": {"details": {"not_supported": "x"}}}
+    replayed = [{"at": 0}, {"at": 1, "event": "call", "result": refused},
+                {"at": 2, "event": "call", "result": made}, {"at": 3, "event": "call", "result": made}]
+    numbers = ["result.version", "result.created[0]", "result.app.touched[0].created[0]"]
+    left = [{"at": 2, "event": "call", "paths": numbers},
+            # one more difference beside the numbers: a difference
+            {"at": 3, "event": "call", "paths": [*numbers, "result.summary"]}]
+    rows = frozen_streams.classify(expected, replayed, left, left)
+    assert [r["class"] for r in rows] == ["waiting", "waiting", "different"]
+    assert rows[1].get("taken_up") and not rows[2].get("taken_up")
+    assert frozen_streams.report({"tests/test_x": rows})["waiting_taken_up"] == 1
+    # no waiting call before it in the case: not taken up, a difference
+    assert [r["class"] for r in frozen_streams.classify(expected[:1] + expected[2:3], replayed[:1] + replayed[2:3],
+                                                         left[:1], left[:1])] == ["different"]
+    # a list grown or shrunk is not a number: a difference
+    assert not frozen_streams._session_numbers_only({"paths": ["result.created"]})
 
 
 # -- the frozen streams on disk ----------------------------------------------------------------

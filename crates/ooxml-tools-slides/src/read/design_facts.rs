@@ -10,11 +10,12 @@
 
 use crate::args::{DesignFacts, DesignFactsInclude};
 use crate::call::DeckCall;
+use crate::place::slide_at;
 use crate::read::compact::drawn_runs;
 use crate::read::describe::slide_content_area;
 use crate::read::geometry::{body_of, colour_text, hex, own_line, stated_text};
 use crate::read::sheet::{Member, Shape, Sheet};
-use ooxml_base::pyfmt::{repr_str, round2};
+use ooxml_base::pyfmt::round2;
 use ooxml_base::Cancel;
 use ooxml_colour::{ColourContext, SourceColour};
 use ooxml_drawingml::read::colour::colour_node;
@@ -30,7 +31,7 @@ use ooxml_slides_layout::items::Rect;
 use ooxml_slides_layout::{
     measured_items, resolve_slide, Element as Resolution, FillSource, Fitting, ItemKind, Kind, SheetContext,
 };
-use ooxml_tools::{Done, Refusal, ToolError, WayOut};
+use ooxml_tools::{Done, ToolError};
 use ooxml_xml::view::{attr, child, children, local};
 use ooxml_xml::Element;
 use serde_json::{json, Map, Value};
@@ -43,7 +44,7 @@ use std::collections::HashMap;
 /// read.
 pub fn design_facts(args: &DesignFacts, call: &DeckCall<'_>, _: &dyn Cancel) -> Result<Done<Value>, ToolError> {
     let deck = call.deck;
-    let entry = slide_at(deck, &args.slide)?;
+    let entry = slide_at(deck, &args.slide, "slide")?;
     let internal = |e: SlidesError| ToolError::internal(e.to_string(), "ppt_design_facts");
     let area = match &args.region {
         Some(r) => {
@@ -81,31 +82,6 @@ pub fn design_facts(args: &DesignFacts, call: &DeckCall<'_>, _: &dyn Cancel) -> 
 /// Points as EMU, a whole number (0.1's `emu`).
 fn emu(points: f64) -> f64 {
     (points * EMU_PER_POINT).round_ties_even()
-}
-
-/// The slide `address` names (`s:256`, or the bare `256`), as 0.1's `slide`.
-fn slide_at<'d>(deck: &'d Deck, address: &str) -> Result<&'d SlideEntry, ToolError> {
-    let text = address.trim();
-    let head = text.strip_prefix("s:").unwrap_or(text).trim();
-    let wanted = (!head.is_empty() && head.bytes().all(|b| b.is_ascii_digit()))
-        .then(|| head.parse::<u64>().ok())
-        .flatten();
-    if let Some(entry) = wanted.and_then(|w| deck.slides().iter().find(|s| u64::from(s.id) == w)) {
-        return Ok(entry);
-    }
-    let ids: Vec<u32> = deck.slides().iter().map(|s| s.id).collect();
-    let mut message = format!("no slide {}", repr_str(address));
-    let position = (!text.is_empty() && text.bytes().all(|b| b.is_ascii_digit()))
-        .then(|| text.parse::<usize>().ok())
-        .flatten();
-    if let Some(id) = position.and_then(|n| n.checked_sub(1)).and_then(|k| ids.get(k)) {
-        message = format!(
-            "no slide id {text} (a bare number here is an id, s:{text}); slide {text} is s:{id}: write 's:{id}'"
-        );
-    }
-    let options = ids.iter().take(50).map(|id| Value::from(format!("s:{id}"))).collect();
-    let way_out = WayOut::options(options).unwrap_or_else(|| WayOut::one(Value::from("describe")));
-    Err(ToolError::refusal(Refusal::NotFound, message, way_out).at("slide"))
 }
 
 fn kinds(include: Option<&[DesignFactsInclude]>) -> Kinds {
