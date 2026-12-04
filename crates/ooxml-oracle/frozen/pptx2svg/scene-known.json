@@ -13,5 +13,5 @@
   "observation": "crates/ooxml-oracle/powerpoint/observations/text-wordartvert.json",
   "case": "handmade-text-powerpoint",
   "golden": "crates/ooxml-oracle/tests/data/scene-known/handmade-text-powerpoint.svg",
-  "cause": "the wordArtVert body: PowerPoint stacks its characters upright, each centred in its column, the lines left to right; 0.3.10 drew the body turned a quarter"}
+  "cause": "the wordArtVert body: PowerPoint stacks its characters upright, each centred in its column, the lines left to right, the columns centred across the box for its ctr anchor (text-wordartvert-anchors.json); 0.3.10 drew the body turned a quarter"}
 ]
