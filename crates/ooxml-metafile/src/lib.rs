@@ -27,6 +27,7 @@ mod geom;
 mod player;
 mod plus;
 mod png;
+pub mod preview;
 mod pymath;
 mod wmf;
 
