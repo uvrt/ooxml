@@ -8,6 +8,7 @@
 use super::index::TraceIndex;
 use serde_json::{Map, Value};
 use std::collections::HashSet;
+use std::sync::Arc;
 
 /// The most links one traced row lists; the rest are counted.
 const MAX_LINKS: usize = 200;
@@ -88,7 +89,7 @@ impl Links {
 /// Traces the rows of one workbook version.
 pub(super) struct Tracer {
     pub(super) depth: usize,
-    pub(super) index: TraceIndex,
+    pub(super) index: Arc<TraceIndex>,
     /// Every row's values the traces name, by address.
     pub(super) values: Map<String, Value>,
 }

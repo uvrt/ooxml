@@ -484,3 +484,57 @@ fn a_write_policy_lets_its_cells_and_table_columns_be_written_and_refuses_what_i
         "write policy tables[0].new_rows: t:Sales has no capacity to take new rows: declare one (capacity)"
     );
 }
+
+/// What a reader builds over a whole version is kept once per type: a repeat gets the same
+/// value without making it again, another type its own, and a failure is not kept.
+#[test]
+fn a_version_keeps_one_of_each_type_made_once() {
+    use ooxml_sheets::source::SourceCache;
+    use std::cell::Cell;
+
+    #[derive(Debug, PartialEq)]
+    struct Index(u32);
+    #[derive(Debug, PartialEq)]
+    struct Other(&'static str);
+
+    let cache = SourceCache::default();
+    let made = Cell::new(0);
+    let failed: Result<Arc<Index>, &str> = cache.kept(|| Err("unreadable"));
+    assert_eq!(failed, Err("unreadable"));
+    let make = || {
+        made.set(made.get() + 1);
+        Ok::<_, &str>(Index(7))
+    };
+    let first = cache.kept(make).unwrap_or_else(|e| panic!("{e}"));
+    let again = cache.kept(make).unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(made.get(), 1);
+    assert!(Arc::ptr_eq(&first, &again));
+    let other = cache
+        .kept(|| Ok::<_, &str>(Other("rows")))
+        .unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(*other, Other("rows"));
+    assert_eq!(
+        *cache.kept(|| Ok::<_, &str>(Index(8))).unwrap_or_else(|e| panic!("{e}")),
+        Index(7)
+    );
+}
+
+/// Readers on several threads share what one of them made.
+#[test]
+fn a_kept_value_is_shared_across_threads() {
+    use ooxml_sheets::source::SourceCache;
+
+    let cache = SourceCache::default();
+    let all: Vec<Arc<u64>> = std::thread::scope(|scope| {
+        let handles: Vec<_> = (0..4)
+            .map(|_| scope.spawn(|| cache.kept(|| Ok::<_, ()>(42_u64))))
+            .collect();
+        handles
+            .into_iter()
+            .filter_map(|h| h.join().ok().and_then(Result::ok))
+            .collect()
+    });
+    assert_eq!(all.len(), 4);
+    let kept = cache.kept(|| Ok::<_, ()>(0_u64)).unwrap_or_else(|()| panic!("kept"));
+    assert!(all.iter().all(|a| Arc::ptr_eq(a, &kept)));
+}

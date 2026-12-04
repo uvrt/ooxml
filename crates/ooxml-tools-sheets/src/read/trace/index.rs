@@ -2,7 +2,7 @@
 //! 0.1.43's `trace.TraceIndex`): each Excel table's and declared table's data rows read as a
 //! read gives them, each row named by key where its table's key column has every key unique,
 //! else by position, the keys looked for in text ([`super::finder`]), and which rows hold and
-//! which name each key.
+//! which name each key; built once a version, kept with its sources ([`TraceIndex::of`]).
 //!
 //! Must not: trace a row.
 
@@ -16,6 +16,7 @@ use ooxml_sheets::source::{is_dotted_key, read_region, Region, RowKeys, SourceEr
 use ooxml_tools::ToolError;
 use serde_json::{Map, Value};
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 /// The most keys looked for in text; past it, the first ones (in table order) only.
 const MAX_KEYS: usize = 20_000;
@@ -51,11 +52,17 @@ pub(super) struct TraceIndex {
 }
 
 impl TraceIndex {
-    /// The index of `call`'s workbook.
+    /// The index of `call`'s workbook version: built once a version and kept with its
+    /// sources (0.1 kept one per workbook state), so a repeat call reads it as it is.
     ///
     /// # Errors
     /// A part that cannot be read.
-    pub(super) fn of(call: &BookCall<'_>) -> Result<TraceIndex, ToolError> {
+    pub(super) fn of(call: &BookCall<'_>) -> Result<Arc<TraceIndex>, ToolError> {
+        call.sources.kept(|| TraceIndex::build(call))
+    }
+
+    /// The index of `call`'s workbook, built now.
+    fn build(call: &BookCall<'_>) -> Result<TraceIndex, ToolError> {
         let mut index = TraceIndex::default();
         let mut dotted: HashSet<String> = HashSet::new();
         let regions: Vec<&Region> = call.regions.tables().chain(call.regions.declared()).collect();

@@ -66,6 +66,7 @@ pub(crate) use external::External;
 use grid::{cell_value, CleanedCell, Grid};
 use keys::{as_row, KeyFinder, KeyIndex};
 use ooxml_numfmt::CellFormat;
+use std::any::{Any, TypeId};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -219,7 +220,8 @@ fn key_candidates(region: &Region, grid: &Grid) -> Vec<usize> {
 /// What reading a workbook's sources keeps for the next source read of the same workbook
 /// (one version of it) with the same settings: each table's data cells, read in one pass of
 /// its sheet, and its key column, found once. A session keeps one per version it serves
-/// sources from; [`read_source`] makes a fresh one.
+/// sources from; [`read_source`] makes a fresh one. A reader built over the whole version (a
+/// tool's index of every table row) is kept here too, one of each type ([`SourceCache::kept`]).
 #[derive(Default)]
 pub struct SourceCache {
     regions: Mutex<HashMap<RegionKey, Arc<RegionCells>>>,
@@ -230,6 +232,8 @@ pub struct SourceCache {
     detected: Mutex<HashMap<(String, Cell), Detected>>,
     /// Whether each formula judged reaches a cell hidden from the model.
     reach: Mutex<HashMap<reaching::Judged, bool>>,
+    /// What a reader built over the whole version, one of each type ([`SourceCache::kept`]).
+    kept: Mutex<HashMap<TypeId, Arc<dyn Any + Send + Sync>>>,
 }
 
 /// A region's cells by its sheet, data rows and filled merged areas.
@@ -242,9 +246,11 @@ impl std::fmt::Debug for SourceCache {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let held = self.regions.lock().unwrap_or_else(PoisonError::into_inner).len();
         let sheets = self.sheets.lock().unwrap_or_else(PoisonError::into_inner).len();
+        let kept = self.kept.lock().unwrap_or_else(PoisonError::into_inner).len();
         f.debug_struct("SourceCache")
             .field("regions", &held)
             .field("sheets", &sheets)
+            .field("kept", &kept)
             .finish_non_exhaustive()
     }
 }
@@ -292,6 +298,38 @@ impl SourceCache {
             self.held().insert(key, Arc::clone(&read));
         }
         Ok(read)
+    }
+
+    /// The `T` this version keeps, made by `make` now unless kept: what a reader builds over
+    /// the whole version with the cache's settings (`xlsx_trace`'s index of every table row),
+    /// made once a version. A failure is not kept: the next call makes it again. Two callers
+    /// making it at once both make it, and the first kept is the one every later call gets.
+    ///
+    /// # Errors
+    /// What `make` returns.
+    pub fn kept<T, E>(&self, make: impl FnOnce() -> Result<T, E>) -> Result<Arc<T>, E>
+    where
+        T: Any + Send + Sync,
+    {
+        let held = |s: &Self| {
+            s.kept
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .get(&TypeId::of::<T>())
+                .cloned()
+        };
+        if let Some(found) = held(self).and_then(|a| a.downcast::<T>().ok()) {
+            return Ok(found);
+        }
+        let made = Arc::new(make()?);
+        let kept = Arc::clone(
+            self.kept
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .entry(TypeId::of::<T>())
+                .or_insert_with(|| Arc::clone(&made) as Arc<dyn Any + Send + Sync>),
+        );
+        Ok(kept.downcast::<T>().unwrap_or(made))
     }
 
     fn held(&self) -> std::sync::MutexGuard<'_, HashMap<RegionKey, Arc<RegionCells>>> {
