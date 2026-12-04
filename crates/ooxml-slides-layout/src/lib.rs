@@ -40,5 +40,5 @@ pub use fit::{fit_bodies_and_tables, fit_slide, fit_slide_bodies, fit_tables, Fi
 pub use items::{measured_items, Item, ItemKind};
 pub use resolve::{
     resolve_shape, resolve_slide, Element, FillSource, Kind, Layer, Paint, ResolvedSlide, ShapeLook, SheetContext,
-    SlideContext, TableCellLook, TableLook, TableRowLook,
+    SlideContext, TableBorderLook, TableCellLook, TableLook, TableRowLook,
 };

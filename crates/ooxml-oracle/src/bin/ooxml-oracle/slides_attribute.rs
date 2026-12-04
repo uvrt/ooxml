@@ -1,11 +1,13 @@
 //! A corpus's differences from pptx2svg 0.3.10 attributed to the decisions Rust follows
-//! (`ooxml_oracle::slides_attribute`): `slides-attribute MODELS TEXTS DECKS --out FILE`, with
-//! MODELS and TEXTS the corpus's frozen models and text layouts (`<name>.json` for each
-//! `DECKS/<name>.pptx`). Writes FILE, kept with the corpus outside the repository, for the
+//! (`ooxml_oracle::slides_attribute`): `slides-attribute MODELS TEXTS DECKS --out FILE
+//! [--svgs SVGS]`, with MODELS and TEXTS the corpus's frozen models and text layouts
+//! (`<name>.json` for each `DECKS/<name>.pptx`) and SVGS its frozen drawings
+//! (`<name>/slide-NN.svg`), by which its tables are attributed. Writes FILE, kept with the corpus outside the repository, for the
 //! differentials' `--known-local FILE`, and prints the entries counted by decision.
 
-use ooxml_oracle::slides_attribute::{attribute_deck, LocalKnown};
+use ooxml_oracle::slides_attribute::{attribute_deck, attribute_tables, LocalKnown};
 use ooxml_oracle::slides_model::Known;
+use ooxml_oracle::slides_svg::{fingerprinted, SvgKnown};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -35,17 +37,42 @@ fn decks(root: &Path, dir: &Path, out: &mut Vec<String>) {
     }
 }
 
+fn painting() -> Vec<SvgKnown> {
+    let path = format!("{}/frozen/pptx2svg/svg-known.json", env!("CARGO_MANIFEST_DIR"));
+    std::fs::read_to_string(&path)
+        .map_err(|e| e.to_string())
+        .and_then(|t| SvgKnown::read(&t))
+        .unwrap_or_else(|e| {
+            eprintln!("{path}: {e}");
+            std::process::exit(2);
+        })
+}
+
+/// A deck's frozen slides, fingerprinted, in order.
+fn frozen_svgs(folder: &Path) -> Vec<String> {
+    (1..)
+        .map_while(|n| std::fs::read_to_string(folder.join(format!("slide-{n:02}.svg"))).ok())
+        .map(|t| fingerprinted(&t))
+        .collect()
+}
+
 fn read_json(path: &Path) -> Option<serde_json::Value> {
     serde_json::from_str(&std::fs::read_to_string(path).ok()?).ok()
 }
 
 pub fn main(args: Vec<String>) {
     let (Some(models), Some(texts), Some(root)) = (args.first(), args.get(1), args.get(2)) else {
-        eprintln!("usage: slides-attribute MODELS TEXTS DECKS --out FILE");
+        eprintln!("usage: slides-attribute MODELS TEXTS DECKS --out FILE [--svgs SVGS]");
         std::process::exit(2);
     };
+    let svgs = args
+        .iter()
+        .position(|a| a == "--svgs")
+        .and_then(|i| args.get(i + 1))
+        .map(PathBuf::from);
+    let painting = svgs.as_ref().map(|_| painting()).unwrap_or_default();
     let Some(out) = args.iter().position(|a| a == "--out").and_then(|i| args.get(i + 1)) else {
-        eprintln!("usage: slides-attribute MODELS TEXTS DECKS --out FILE");
+        eprintln!("usage: slides-attribute MODELS TEXTS DECKS --out FILE [--svgs SVGS]");
         std::process::exit(2);
     };
     let (models_known, texts_known) = (known("models-known.json"), known("text-known.json"));
@@ -65,7 +92,13 @@ pub fn main(args: Vec<String>) {
         };
         let model = read_json(&models.join(format!("{name}.json")));
         let text = read_json(&texts.join(format!("{name}.json")));
-        let found = attribute_deck(&deck, model.as_ref(), text.as_ref(), &models_known, &texts_known);
+        let mut found = attribute_deck(&deck, model.as_ref(), text.as_ref(), &models_known, &texts_known);
+        if let Some(svgs) = &svgs {
+            let python = frozen_svgs(&svgs.join(&name));
+            if !python.is_empty() {
+                attribute_tables(&deck, &python, &painting, &mut found);
+            }
+        }
         if !found.is_empty() {
             local.decks.insert(name, found);
         }

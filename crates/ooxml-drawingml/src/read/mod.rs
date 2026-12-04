@@ -1,8 +1,8 @@
 //! Owns: reading DrawingML from a part's tree into this crate's source model, equal to
 //! ooxml-common's readers (`drawingml/read.py`, `read_text.py`, `read_tree.py`): colours
 //! ([`colour`]), fills, lines and effects ([`fill`]), transforms and geometry
-//! ([`geometry`]), the theme and colour maps ([`theme`]), text bodies ([`text`]) and shape
-//! trees ([`tree`]). Elements are found by local name through `ooxml_schema::a`'s views;
+//! ([`geometry`]), table styles ([`table_style`], as pptx2svg 0.3.10's `parse/parts.py`),
+//! the theme and colour maps ([`theme`]), text bodies ([`text`]) and shape trees ([`tree`]). Elements are found by local name through `ooxml_schema::a`'s views;
 //! values are taken as the Python readers take them (this module's helpers say how).
 //!
 //! Must not: resolve anything (`crate::resolve`), or know which application wrote the part.
@@ -10,6 +10,7 @@
 pub mod colour;
 pub mod fill;
 pub mod geometry;
+pub mod table_style;
 pub mod text;
 pub mod theme;
 pub mod tree;

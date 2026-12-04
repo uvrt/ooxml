@@ -16,11 +16,12 @@
 
 use crate::deck::{Deck, SlidesError};
 use ooxml_colour::{effective_colour_map, ColourMap, SourceColour, POWERPOINT};
-use ooxml_drawingml::table_style_names::{builtin_name, BUILTIN};
+use ooxml_drawingml::table_styles::{builtin_name, TableStyles, BUILTIN};
 use ooxml_opc::Package;
 use ooxml_xml::view::{attr, child, elements, local};
 use ooxml_xml::Element;
 use std::collections::{BTreeMap, HashSet};
+use std::sync::Arc;
 
 /// The theme's twelve slots, then the colour map's own names, in the order 0.1 lists them.
 pub const COLOUR_NAMES: [&str; 16] = [
@@ -160,6 +161,22 @@ impl Deck {
             }
         }
         Ok(counts)
+    }
+
+    /// The deck's `ppt/tableStyles.xml` read (its default style's id and its own styles), from
+    /// the presentation's first table styles relationship; `None` where it has none.
+    ///
+    /// # Errors
+    /// The package's error for a part it cannot read.
+    pub fn table_style_list(&self) -> Result<Option<Arc<TableStyles>>, SlidesError> {
+        let package = self.package();
+        let Some(part) = related(package, self.presentation(), REL_TABLE_STYLES)?
+            .into_iter()
+            .next()
+        else {
+            return Ok(None);
+        };
+        Ok(self.models().table_styles(package, &part)?)
     }
 
     /// The deck's default table style and its own styles, by name (0.1's `table_styles`).
