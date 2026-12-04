@@ -38,11 +38,13 @@ mod profile;
 mod rules;
 mod size;
 mod tally;
+mod trace;
 mod withheld;
 
 pub(crate) use catalogue::describe as describe_workbook;
 pub(crate) use find::find_text;
 pub(crate) use profile::xlsx_profile;
+pub(crate) use trace::xlsx_trace;
 
 use crate::args::XlsxRead;
 use crate::call::{refusal, BookCall};
@@ -64,7 +66,7 @@ const READ_ROWS: usize = 500;
 /// Text longer than this, in a read of more than one cell, is cut, with its length.
 const TEXT_SHOWN: usize = 2000;
 /// The fewest characters a page may be held to: room for the envelope and one cell.
-const MIN_CHARS: usize = 1000;
+pub(super) const MIN_CHARS: usize = 1000;
 
 /// `xlsx_read`'s handler (see the module's notes).
 ///
@@ -113,7 +115,7 @@ struct Held {
 /// (`t:Items/I-17`), else by position (`t:Items/#17`), several rows as a row range
 /// (`t:Items/#12:#20`); `None` for any other target, or when no one table's data rows hold
 /// every cell.
-fn held(call: &BookCall<'_>, address: &Address) -> Option<(String, TableAddress)> {
+pub(super) fn held(call: &BookCall<'_>, address: &Address) -> Option<(String, TableAddress)> {
     let Address::Range(range) = address else { return None };
     if range.span() != Span::Cells {
         return None;

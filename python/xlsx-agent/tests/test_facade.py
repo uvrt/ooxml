@@ -107,9 +107,9 @@ def _call(tool: Any, doc: str) -> dict[str, Any]:
 
 
 #: The tools a workbook is served by (xlsx_read since E2b-2, xlsx_profile since E2b-4, describe
-#: since E2b-5: the frozen streams prove them).
+#: since E2b-5, find_text since E2b-6, xlsx_trace since E2b-7: the frozen streams prove them).
 SERVED = {"open_document", "close_document", "read_blob", "undo", "batch", "read_batch", "xlsx_read",
-          "xlsx_profile", "describe", "find_text"}
+          "xlsx_profile", "describe", "find_text", "xlsx_trace"}
 
 
 @pytest.mark.parametrize("name", sorted(t.name for t in TOOLS if t.name not in SERVED))
