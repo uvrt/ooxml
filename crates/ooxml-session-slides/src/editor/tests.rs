@@ -114,7 +114,7 @@ fn an_edit_is_one_step_its_shape_stamped_and_its_draws_kept_through_undo() {
 }
 
 #[test]
-fn a_second_edit_of_the_call_goes_on_from_the_first_and_a_refusal_keeps_nothing() {
+fn a_second_edit_of_the_call_goes_on_from_the_first_and_a_refusal_keeps_only_its_draws() {
     let stored = stored();
     let (models, caller, made) = (models(), Caller::named("w"), Mutex::new(None));
     let opened = stored.head();
@@ -128,14 +128,15 @@ fn a_second_edit_of_the_call_goes_on_from_the_first_and_a_refusal_keeps_nothing(
     assert_eq!(made.last.seq(), stored.head().seq());
     assert_eq!(
         made.last.doc().seen().added().shapes[&LedgerKey::Slide(256)].len(),
-        8,
-        "1 to 8"
+        9,
+        "1 to 9"
     );
     assert!(made.first.seq() < made.last.seq());
-    // the refused edit's draw was in no reply: the next edit was handed it
+    // the refused edit's draw stays drawn (0.1: an id a refused call drew stays taken), with
+    // no step: the next edit was handed the id after it
     assert_eq!(stored.store().listed().steps.len(), 2, "two steps");
     let ids = made.last.doc().seen().added().shapes[&LedgerKey::Slide(256)].clone();
-    assert!(ids.contains(&7) && ids.contains(&8) && !ids.contains(&9));
+    assert!(ids.contains(&7) && ids.contains(&8) && ids.contains(&9));
 }
 
 #[test]
