@@ -502,6 +502,7 @@ dependencies = [
  "ooxml-schema",
  "ooxml-text",
  "ooxml-xml",
+ "serde_json",
  "thiserror",
 ]
 

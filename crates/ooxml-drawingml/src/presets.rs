@@ -1,7 +1,10 @@
 //! Owns: every ECMA-376 preset geometry as data -- its adjustments with their defaults, its
 //! guides in evaluation order, its paths as written and its text rectangle -- read once
 //! from `data/presets.tsv`, which `data/generate.py` writes from ooxml-common's tables (one
-//! source: the specification's `presetShapeDefinitions.xml`, compiled and pinned there).
+//! source: the specification's `presetShapeDefinitions.xml`, compiled and pinned there) --
+//! and its connection sites (`a:cxnLst`), from `data/sites.tsv`, which
+//! `data/generate_sites.py` writes from pptx-agent 0.1's table of the same source; a site's
+//! place for a shape's size and adjustments ([`connection_sites`]).
 //!
 //! Must not: evaluate or draw a preset (the guides evaluate with [`crate::guides`]; drawing
 //! is phase P3c's), or hold a preset written by hand.
@@ -23,6 +26,9 @@ pub struct Preset {
     pub paths: Vec<SpecPath>,
     /// `a:rect`: `l`, `t`, `r`, `b` as guide names or literals.
     pub text_rect: [String; 4],
+    /// `a:cxnLst`: each connection site's angle, `x` and `y` as guide names or literals, in
+    /// `idx` order.
+    pub sites: Vec<[String; 3]>,
 }
 
 struct Table {
@@ -37,6 +43,7 @@ fn start(fields: &[&str]) -> Option<Preset> {
         adjustments: Vec::new(),
         guides: Vec::new(),
         paths: Vec::new(),
+        sites: Vec::new(),
         text_rect: [field(2)?, field(3)?, field(4)?, field(5)?],
     })
 }
@@ -91,7 +98,22 @@ fn table() -> &'static Table {
             // and the crate's tests count every preset.
             let _ = record(&mut presets, &fields);
         }
-        let by_name = presets.iter().enumerate().map(|(i, p)| (p.name.clone(), i)).collect();
+        let by_name: HashMap<String, usize> = presets.iter().enumerate().map(|(i, p)| (p.name.clone(), i)).collect();
+        let mut at = None;
+        for line in include_str!("../data/sites.tsv").lines() {
+            let fields: Vec<&str> = line.split('\t').collect();
+            match fields.as_slice() {
+                ["preset", name] => at = by_name.get(*name).copied(),
+                ["cxn", angle, x, y] => {
+                    if let Some(preset) = at.and_then(|i| presets.get_mut(i)) {
+                        preset
+                            .sites
+                            .push([(*angle).to_owned(), (*x).to_owned(), (*y).to_owned()]);
+                    }
+                }
+                _ => {}
+            }
+        }
         Table { presets, by_name }
     })
 }
@@ -107,6 +129,54 @@ pub fn preset(name: &str) -> Option<&'static Preset> {
     table.by_name.get(name).and_then(|i| table.presets.get(*i))
 }
 
+/// Each connection site of the preset `name` in a `width` x `height` box with the
+/// adjustments `given` (the rest at their defaults): `(angle, x, y)`, the angle a connector
+/// leaves it at (1/60000 degree, clockwise from +x) and its place from the box's top-left
+/// corner, before the shape's flips and rotation, in `idx` order (0.1's
+/// `connection_sites`). Empty for a preset without sites, or none of that name.
+#[must_use]
+pub fn connection_sites(name: &str, width: f64, height: f64, given: &[(String, f64)]) -> Vec<(f64, f64, f64)> {
+    let Some(preset) = preset(name).filter(|p| !p.sites.is_empty()) else {
+        return Vec::new();
+    };
+    let adjustments: Vec<(String, String)> = preset
+        .adjustments
+        .iter()
+        .map(|(adjustment, default)| {
+            let value = given
+                .iter()
+                .find(|(n, _)| n == adjustment)
+                .map_or(*default, |(_, v)| *v);
+            (adjustment.clone(), format!("val {value}"))
+        })
+        .collect();
+    let variables = crate::guides::evaluate_guides(&[&adjustments, &preset.guides], width, height, true);
+    let value = |token: &str| crate::guides::resolve_value(token, &variables);
+    preset
+        .sites
+        .iter()
+        .map(|[angle, x, y]| (value(angle), value(x), value(y)))
+        .collect()
+}
+
+/// Each connection site of a custom geometry in a `width` x `height` box (0.1's
+/// `_custom_sites`): its `guides` (`a:avLst`, then `a:gdLst`: name and formula) evaluated in
+/// order, then each site's angle, `x` and `y` (guide names or literals) read from them.
+#[must_use]
+pub fn custom_sites(
+    guides: &[(String, String)],
+    sites: &[[String; 3]],
+    width: f64,
+    height: f64,
+) -> Vec<(f64, f64, f64)> {
+    let variables = crate::guides::evaluate_guides(&[guides], width, height, true);
+    let value = |token: &str| crate::guides::resolve_value(token, &variables);
+    sites
+        .iter()
+        .map(|[angle, x, y]| (value(angle), value(x), value(y)))
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -118,5 +188,49 @@ mod tests {
         assert_eq!(rect.adjustments, [("adj".to_owned(), 16667.0)]);
         assert!(!rect.paths.is_empty() && rect.paths.iter().all(|p| !p.commands.is_empty()));
         assert!(preset("noSuchPreset").is_none());
+    }
+
+    #[test]
+    fn sites_are_placed_by_their_guides() {
+        assert_eq!(presets().iter().filter(|p| !p.sites.is_empty()).count(), 174);
+        let rect = connection_sites("rect", 200.0, 100.0, &[]);
+        assert_eq!(
+            rect,
+            [
+                (16_200_000.0, 100.0, 0.0),
+                (10_800_000.0, 0.0, 50.0),
+                (5_400_000.0, 100.0, 100.0),
+                (0.0, 200.0, 50.0)
+            ]
+        );
+        let corner = |given: &[(String, f64)]| connection_sites("roundRect", 200.0, 100.0, given);
+        assert_eq!(corner(&[]), corner(&[("adj".into(), 16667.0)]));
+        assert!(connection_sites("bentConnector3", 1.0, 1.0, &[]).is_empty());
+    }
+
+    /// pptx-agent 0.1.27's sites of every preset at made-up sizes and adjustments (recorded
+    /// by ph4-t2/t3d/ref/ref_sites.py), to the last bit.
+    #[test]
+    #[allow(clippy::unwrap_used, clippy::float_cmp)]
+    fn sites_are_0_1s() {
+        let cases: Vec<serde_json::Value> = serde_json::from_str(include_str!("../data/sites-0.1.json")).unwrap();
+        assert_eq!(cases.len(), 174 * 3);
+        for case in cases {
+            let name = case["preset"].as_str().unwrap();
+            let given: Vec<(String, f64)> = case["given"]
+                .as_object()
+                .unwrap()
+                .iter()
+                .map(|(n, v)| (n.clone(), v.as_f64().unwrap()))
+                .collect();
+            let sites = connection_sites(name, case["w"].as_f64().unwrap(), case["h"].as_f64().unwrap(), &given);
+            let expected: Vec<(f64, f64, f64)> = case["sites"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|s| (s[0].as_f64().unwrap(), s[1].as_f64().unwrap(), s[2].as_f64().unwrap()))
+                .collect();
+            assert_eq!(sites, expected, "{name} {}", case["given"]);
+        }
     }
 }
