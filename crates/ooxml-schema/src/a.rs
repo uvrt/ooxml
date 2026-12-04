@@ -2796,7 +2796,7 @@ impl<'a> TextBody<'a> {
     }
 }
 
-/// `a:bodyPr`: insets in EMU, anchoring, wrapping, autofit, columns, rotation.
+/// `a:bodyPr`: insets in EMU, anchoring (and centring), wrapping, autofit, columns, rotation.
 #[derive(Debug, Clone, Copy)]
 pub struct BodyProperties<'a>(&'a Element);
 
@@ -2842,6 +2842,11 @@ impl<'a> BodyProperties<'a> {
     /// `@anchor` (str).
     pub fn anchor(self) -> Option<&'a str> {
         xmlread::attr(self.0, "anchor")
+    }
+
+    /// `@anchorCtr` (str).
+    pub fn anchor_centre(self) -> Option<&'a str> {
+        xmlread::attr(self.0, "anchorCtr")
     }
 
     /// `@wrap` (str).

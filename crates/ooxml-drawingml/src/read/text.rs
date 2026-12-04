@@ -59,6 +59,7 @@ pub fn body_properties(body: Option<a::BodyProperties<'_>>) -> Option<BodyProper
         inset_top: body.inset_top(),
         inset_bottom: body.inset_bottom(),
         anchor: anchor.map(str::to_owned),
+        anchor_centre: body.anchor_centre().map(|v| is_true(Some(v))),
         wrap: body
             .wrap()
             .filter(|w| matches!(*w, "square" | "none"))

@@ -192,6 +192,8 @@ pub struct BodyProperties {
     pub inset_bottom: Option<f64>,
     /// `t`, `ctr` or `b` (`just` and `dist` read as `t`).
     pub anchor: Option<String>,
+    /// `anchorCtr`: the text centred across the box as a block.
+    pub anchor_centre: Option<bool>,
     /// `square` or `none`.
     pub wrap: Option<String>,
     /// The autofit stated.

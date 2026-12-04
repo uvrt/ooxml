@@ -243,7 +243,7 @@ fn draw_line(layout: &TextLayout<'_>, column: &Column, line: &LaidLine, painter:
     let context = LineContext {
         x: line.x,
         anchor,
-        origin: column.dims.left,
+        origin: column.dims.left + column.offset,
         stops: &props.tab_stops,
         default_tab: layout.body.properties.default_tab_size,
         tab_hang: line.tab_hang,

@@ -142,6 +142,18 @@ fn wrapped_lines(runs: &[DrawRun<'_>], available: f64, m: &dyn DrawingMeasure) -
     out
 }
 
+/// `stack` moved down its box to the middle of its insets (`anchorCtr`,
+/// text-wordartvert-anchors.json: the tallest column centred top to bottom).
+pub fn centre_down(stack: &mut Stacked) {
+    let d = stack.dims;
+    let shift = (d.height - d.top - d.bottom - stack.text_height) / 2.0;
+    for line in &mut stack.lines {
+        for glyph in &mut line.glyphs {
+            glyph.baseline += shift;
+        }
+    }
+}
+
 /// The columns placed across the box by `anchor`, `room` the width they leave
 /// (text-wordartvert-anchors.json): `t` at the left inset, `ctr` centred, `b` against the
 /// right inset.
@@ -340,5 +352,25 @@ mod tests {
         assert_eq!(pt(anchored(&["AAAA"], "ctr")), 19.98);
         assert_eq!(pt(anchored(&["AAAA"], "b")), 39.97);
         assert_eq!(pt(anchored(&["AA", "BB"], "ctr")), 7.17);
+    }
+
+    /// `anchorCtr` centres the stack top to bottom: "AAAA" (102.54 pt) in a 300 pt box with
+    /// insets 3.6 pt moves 95.13 pt down, as PowerPoint draws box G
+    /// (text-wordartvert-anchors.json: 138.75 against 43.6).
+    #[test]
+    fn anchor_ctr_centres_the_stack_down() {
+        let d = Dims {
+            width: 80.0 / 0.75,
+            height: 300.0 / 0.75,
+            left: 9.6,
+            right: 9.6,
+            top: 4.8,
+            bottom: 4.8,
+        };
+        let plain = stack(&body(&["AAAA"]), d, 1.0, &Calibri);
+        let mut centred = plain.clone();
+        centre_down(&mut centred);
+        let moved = centred.lines[0].glyphs[0].baseline - plain.lines[0].glyphs[0].baseline;
+        assert_eq!(pt(moved), 95.13);
     }
 }

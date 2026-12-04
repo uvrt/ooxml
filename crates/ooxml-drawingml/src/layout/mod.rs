@@ -122,6 +122,8 @@ pub struct LayoutRules {
     pub tabs: TabAdvance,
     /// Whether punctuation may hang past a line's edge (`hangingPunct`, by the run's language).
     pub hanging_punctuation: bool,
+    /// Whether `anchorCtr` centres the text across the box as a block.
+    pub anchor_centre: bool,
 }
 
 /// A line's advance from the baseline before it, as written: `0` on the first line, else
@@ -308,6 +310,9 @@ pub struct Column {
     pub lines: Vec<LaidLine>,
     /// Its picture bullets, in order.
     pub pictures: Vec<PictureBullet>,
+    /// How far its lines were moved across the box as a block, px (`anchorCtr`; 0 without):
+    /// what its tab stops, measured from the box's left inset, move by with them.
+    pub offset: f64,
 }
 
 /// A text body laid out in its frame.
@@ -356,7 +361,10 @@ pub fn lay_out<'b>(
         None => Cow::Borrowed(text),
     };
     let size = (emu_to_px(frame.extent_width), emu_to_px(frame.extent_height));
-    let columns = columns(&body, size, rules, m);
+    let mut columns = columns(&body, size, rules, m);
+    if rules.anchor_centre && body.properties.anchor_centre {
+        columns.iter_mut().for_each(centre_across);
+    }
     let stacked = (rules.word_art_vert == WordArtVert::Stacked
         && body.properties.vert == "wordArtVert"
         && has_text(&body.paragraphs))
@@ -370,7 +378,11 @@ pub fn lay_out<'b>(
             top: emu_to_px(p.margin_top),
             bottom: emu_to_px(p.margin_bottom),
         };
-        stacked::stack(&body, d, p.font_scale, m)
+        let mut stack = stacked::stack(&body, d, p.font_scale, m);
+        if rules.anchor_centre && p.anchor_centre {
+            stacked::centre_down(&mut stack);
+        }
+        stack
     });
     TextLayout {
         body,
@@ -378,6 +390,42 @@ pub fn lay_out<'b>(
         columns,
         stacked,
     }
+}
+
+/// `column` moved across its box as a block as wide as its widest line, to the middle of its
+/// insets (`anchorCtr`, observations/text-anchorctr-horizontal.json): each line's alignment
+/// within the block kept, the box itself unchanged ([`Column::offset`] says how far).
+fn centre_across(column: &mut Column) {
+    let edges = column.lines.iter().filter(|l| l.width > 0.0).map(|l| {
+        let left = match l.anchor {
+            Anchor::Start => l.x,
+            Anchor::Middle => l.x - l.width / 2.0,
+            Anchor::End => l.x - l.width,
+        };
+        (left, left + l.width)
+    });
+    let (left, right) = edges.fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), (l, r)| {
+        (a.min(l), b.max(r))
+    });
+    if !left.is_finite() {
+        return;
+    }
+    let d = column.dims;
+    let shift = d.left + (d.width - d.left - d.right - (right - left)) / 2.0 - left;
+    for line in &mut column.lines {
+        line.x += shift;
+        line.tab_hang = line.tab_hang.map(|t| t + shift);
+        if let LineContent::Text {
+            bullet: Some(bullet), ..
+        } = &mut line.content
+        {
+            bullet.x += shift;
+        }
+    }
+    for picture in &mut column.pictures {
+        picture.x += shift;
+    }
+    column.offset += shift;
 }
 
 fn columns(body: &TextBody, size: (f64, f64), rules: LayoutRules, m: &dyn DrawingMeasure) -> Vec<Column> {
@@ -591,6 +639,7 @@ impl Placing<'_> {
             text_height: height,
             lines: placed,
             pictures,
+            offset: 0.0,
         }
     }
 }
@@ -670,6 +719,7 @@ fn column(
         text_height: total,
         lines: flow.lines,
         pictures: flow.pictures,
+        offset: 0.0,
     })
 }
 
@@ -1056,6 +1106,7 @@ mod column_tests {
         word_breaks: WordBreaks::AfterDashes,
         tabs: TabAdvance::Stops,
         hanging_punctuation: true,
+        anchor_centre: true,
     };
 
     /// `items` one-line paragraphs in `columns` columns `gap` EMU apart, in a box four lines
@@ -1209,5 +1260,57 @@ mod column_tests {
         let width = (inner - 48.0) / 2.0;
         let round = |v: f64| (v * 100.0).round() / 100.0;
         assert_eq!(x, [round(left), round(left + width + 48.0)]);
+    }
+
+    /// `anchorCtr` moves the lines across a 200 pt box (insets 7.2 pt) as a block as wide as
+    /// the widest line, each line's alignment kept within it: left-aligned "Short" and "A
+    /// longer line" (45 and 117 pt at 9 pt a character) both start 41.5 pt in, as PowerPoint
+    /// draws them (text-anchorctr-horizontal.json, box B: 7.2 + (185.6 - widest) / 2); centred
+    /// lines stay where they were; rules that do not honour it leave the lines alone.
+    #[test]
+    fn anchor_ctr_centres_the_lines_as_a_block() {
+        let lines = |algn: Option<&str>, centre: bool, rules: LayoutRules| -> Vec<f64> {
+            let paragraph = |text: &str| Paragraph {
+                runs: vec![TextRun {
+                    text: text.into(),
+                    properties: RunProperties {
+                        font_size: Some(18.0),
+                        ..RunProperties::default()
+                    },
+                }],
+                properties: crate::drawable::ParagraphProperties {
+                    alignment: algn.map(str::to_owned),
+                    ..Default::default()
+                },
+                ..Paragraph::default()
+            };
+            let body = TextBody {
+                paragraphs: vec![paragraph("Short"), paragraph("A longer line")],
+                properties: BodyProperties {
+                    anchor_centre: centre,
+                    auto_fit: "noAutofit".into(),
+                    ..BodyProperties::default()
+                },
+            };
+            let frame = Transform {
+                extent_width: 200.0 * 12700.0,
+                extent_height: 200.0 * 12700.0,
+                ..Transform::default()
+            };
+            let layout = lay_out(&body, &frame, rules, &Even);
+            layout.columns[0]
+                .lines
+                .iter()
+                .map(|l| (l.x * 0.75 * 100.0).round() / 100.0)
+                .collect()
+        };
+        assert_eq!(lines(None, false, RULES), [7.2, 7.2]);
+        assert_eq!(lines(None, true, RULES), [41.5, 41.5]);
+        assert_eq!(lines(Some("ctr"), true, RULES), lines(Some("ctr"), false, RULES));
+        let unhonoured = LayoutRules {
+            anchor_centre: false,
+            ..RULES
+        };
+        assert_eq!(lines(None, true, unhonoured), [7.2, 7.2]);
     }
 }
