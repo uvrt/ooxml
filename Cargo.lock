@@ -804,6 +804,7 @@ dependencies = [
  "ooxml-fonts",
  "ooxml-opc",
  "ooxml-render",
+ "ooxml-scene",
  "ooxml-slides",
  "ooxml-text",
 ]

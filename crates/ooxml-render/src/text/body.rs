@@ -1,7 +1,8 @@
 //! Owns: a text body drawn in its frame (ooxml-common's `textbody.render_text_body`): the
 //! frame unscaled out of an enclosing group and shrunk to its geometry's text rectangle,
 //! laid out (`ooxml_drawingml::layout`), and drawn -- each column's lines as spans, its
-//! highlights, sheared italics and picture bullets, turned for vertical text and
+//! highlights, sheared italics and picture bullets, turned for vertical text (a stacked
+//! `wordArtVert` body's characters each upright in its column) and
 //! `bodyPr@rot` -- and `spAutoFit`'s height in the caller's space.
 //!
 //! Must not: lay text out, or draw the shape the text belongs to.
@@ -13,6 +14,7 @@ use crate::geometry::{text_area, TextGeometry};
 use crate::rules::DrawingRules;
 use crate::units::{emu_to_px, px_to_emu};
 use ooxml_drawingml::drawable::{BodyProperties, RunProperties, TextBody, Transform};
+use ooxml_drawingml::layout::stacked::Stacked;
 use ooxml_drawingml::layout::{lay_out, sp_autofit_needed, vertical, Column, LaidLine, LineContent, TextLayout};
 use ooxml_scene::markup::{Element, Op, Sep, Tag, Value};
 
@@ -101,11 +103,14 @@ pub fn render_text_body(
     let (frame, undo) = unscaled(transform, painter.group_scale);
     let (frame, left, top) = area(frame, geometry, outline_width, &painter.rules);
     let layout = lay_out(text, &frame, painter.rules.layout(), painter.measurer);
-    let mut rendered: Vec<Element> = layout
-        .columns
-        .iter()
-        .flat_map(|column| render_column(&layout, column, painter))
-        .collect();
+    let mut rendered: Vec<Element> = match &layout.stacked {
+        Some(stacked) => render_stacked(&layout, stacked, painter),
+        None => layout
+            .columns
+            .iter()
+            .flat_map(|column| render_column(&layout, column, painter))
+            .collect(),
+    };
     if !rendered.is_empty() && (left != 0.0 || top != 0.0) {
         rendered = vec![group(vec![translate(emu_to_px(left), emu_to_px(top))], rendered)];
     }
@@ -149,6 +154,59 @@ fn render_column(layout: &TextLayout<'_>, column: &Column, painter: &Painter<'_>
     }));
     let (width, height) = layout.frame;
     turned(out, &layout.body.properties, width, height)
+}
+
+/// A stacked `wordArtVert` body drawn (`wordartvert-stacked-2026-12-02`): each character
+/// upright on its baseline, centred in its line's column, turned only by `bodyPr@rot`.
+fn render_stacked(layout: &TextLayout<'_>, stacked: &Stacked, painter: &Painter<'_>) -> Vec<Element> {
+    let mut out = Vec::new();
+    let body = &layout.body.properties;
+    for line in &stacked.lines {
+        let Some(paragraph) = layout.paragraph(line.paragraph) else {
+            continue;
+        };
+        for glyph in &line.glyphs {
+            if glyph.text.trim().is_empty() {
+                continue;
+            }
+            let Some(run) = paragraph.runs.get(glyph.run) else {
+                continue;
+            };
+            // the size the layout stacked it at, its scale applied
+            let properties = RunProperties {
+                font_size: Some(glyph.size),
+                ..run.properties.clone()
+            };
+            let context = LineContext {
+                x: line.x + line.width / 2.0,
+                anchor: "middle",
+                origin: stacked.dims.left,
+                stops: &[],
+                default_tab: body.default_tab_size,
+                tab_hang: None,
+                default_size: glyph.size,
+                scale: 1.0,
+                baseline: 0.0,
+            };
+            let segment = Segment {
+                text: glyph.text.clone(),
+                properties: &properties,
+            };
+            let mut obliques = Vec::new();
+            let spans = render_line(&[segment], None, &context, painter, &mut obliques);
+            if !spans.is_empty() {
+                out.push(
+                    Element::open(Tag::Text)
+                        .num("y", glyph.baseline)
+                        .word("xml:space", "preserve")
+                        .holding(spans),
+                );
+            }
+            out.extend(obliques.iter().map(|o| o.element(glyph.baseline)));
+        }
+    }
+    let (width, height) = layout.frame;
+    rotated(out, body, width, height)
 }
 
 type Drawn<'o> = (&'o mut Vec<Element>, &'o mut Vec<Highlight>, &'o mut Vec<Oblique>);
@@ -211,6 +269,11 @@ fn turned(mut out: Vec<Element>, body: &BodyProperties, width: f64, height: f64)
     } else if body.vert == "vert270" {
         out = vec![group(vec![translate(0.0, height), Op::Rotate(-90.0)], out)];
     }
+    rotated(out, body, width, height)
+}
+
+/// `out` turned by `bodyPr@rot` about the frame's centre.
+fn rotated(mut out: Vec<Element>, body: &BodyProperties, width: f64, height: f64) -> Vec<Element> {
     if body.rotation != 0.0 {
         out = vec![group(
             vec![Op::RotateAbout(

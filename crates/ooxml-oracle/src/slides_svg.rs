@@ -453,14 +453,10 @@ fn waiting(deck: &Deck) -> Vec<BTreeMap<String, &'static str>> {
             }),
             Kind::Group { children, .. } => children.iter().find_map(reason),
             Kind::Shape(look) => {
-                if look.fill.as_ref().is_some_and(|p| matches!(p.fill, Resolved::Image(_))) {
-                    return Some("picture fill");
-                }
-                let bullets = look
-                    .text
+                look.fill
                     .as_ref()
-                    .is_some_and(|t| t.paragraphs.iter().any(|p| p.picture_bullet.is_some()));
-                bullets.then_some("picture bullet")
+                    .is_some_and(|p| matches!(p.fill, Resolved::Image(_)))
+                    .then_some("picture fill")
             }
             Kind::Connector { .. } => None,
         }
