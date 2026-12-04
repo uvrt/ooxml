@@ -509,9 +509,14 @@ fn a_version_keeps_one_of_each_type_made_once() {
     let again = cache.kept(make).unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(made.get(), 1);
     assert!(Arc::ptr_eq(&first, &again));
-    let other = cache.kept(|| Ok::<_, &str>(Other("rows"))).unwrap_or_else(|e| panic!("{e}"));
+    let other = cache
+        .kept(|| Ok::<_, &str>(Other("rows")))
+        .unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(*other, Other("rows"));
-    assert_eq!(*cache.kept(|| Ok::<_, &str>(Index(8))).unwrap_or_else(|e| panic!("{e}")), Index(7));
+    assert_eq!(
+        *cache.kept(|| Ok::<_, &str>(Index(8))).unwrap_or_else(|e| panic!("{e}")),
+        Index(7)
+    );
 }
 
 /// Readers on several threads share what one of them made.
