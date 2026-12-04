@@ -1,0 +1,553 @@
+{
+ "_about": "anchorctr-horizontal: anchorCtr on horizontal text. Eight boxes 200 x 200 pt (x 20 + 235 k, y 40 / 290), noAutofit, 18 pt, two left-aligned paragraphs 'Short' and 'A longer line' unless said: A anchor t; B t anchorCtr; C ctr anchorCtr; D b anchorCtr; E t anchorCtr wrap none; F t anchorCtr, both paragraphs centred; G t anchorCtr, one paragraph long enough to wrap; H t anchorCtr vert. 'model': the object model's answer per shape (points; frame, auto size, first character's size, text bounds, per line its bounds, size and text). 'pdf': each text show of PowerPoint's PDF export (size: Tf times the text matrix; x, y: its origin from the page's top left, points); 'pdf_text': the page's text by line, as pdfium extracts it; 'pdf_faces': the fonts the PDF names. 'screen' (--capture): ink inside each frame at 100 % zoom, device pixels at 2 a point. Regenerate with crates/ooxml-oracle/powerpoint/probes/text_probe.py.",
+ "powerpoint": "16.106",
+ "date": "2026-12-04",
+ "model": [
+  {
+   "name": "A t",
+   "left": 20.0,
+   "top": 40.0,
+   "width": 200.0,
+   "height": 200.0,
+   "auto_size": "ppAutoSizeNone",
+   "size": 18.0,
+   "text_left": 27.200000762939,
+   "text_top": 43.599998474121,
+   "text_width": 96.225036621094,
+   "text_height": 43.200000762939,
+   "lines": [
+    {
+     "index": 1.0,
+     "left": 27.200000762939,
+     "top": 43.599998474121,
+     "width": 43.625038146973,
+     "height": 21.60000038147,
+     "size": 18.0,
+     "text": "Short"
+    },
+    {
+     "index": 2.0,
+     "left": 27.200000762939,
+     "top": 65.199996948242,
+     "width": 92.105041503906,
+     "height": 21.60000038147,
+     "size": 18.0,
+     "text": "A longer line"
+    }
+   ]
+  },
+  {
+   "name": "B t anchorCtr",
+   "left": 255.0,
+   "top": 40.0,
+   "width": 200.0,
+   "height": 200.0,
+   "auto_size": "ppAutoSizeNone",
+   "size": 18.0,
+   "text_left": 308.950012207031,
+   "text_top": 43.599998474121,
+   "text_width": 96.225036621094,
+   "text_height": 43.200000762939,
+   "lines": [
+    {
+     "index": 1.0,
+     "left": 308.950012207031,
+     "top": 43.599998474121,
+     "width": 43.625038146973,
+     "height": 21.60000038147,
+     "size": 18.0,
+     "text": "Short"
+    },
+    {
+     "index": 2.0,
+     "left": 308.950012207031,
+     "top": 65.199996948242,
+     "width": 92.105041503906,
+     "height": 21.60000038147,
+     "size": 18.0,
+     "text": "A longer line"
+    }
+   ]
+  },
+  {
+   "name": "C ctr anchorCtr",
+   "left": 490.0,
+   "top": 40.0,
+   "width": 200.0,
+   "height": 200.0,
+   "auto_size": "ppAutoSizeNone",
+   "size": 18.0,
+   "text_left": 543.950012207031,
+   "text_top": 118.400001525879,
+   "text_width": 96.225036621094,
+   "text_height": 43.200000762939,
+   "lines": [
+    {
+     "index": 1.0,
+     "left": 543.950012207031,
+     "top": 118.400001525879,
+     "width": 43.625038146973,
+     "height": 21.60000038147,
+     "size": 18.0,
+     "text": "Short"
+    },
+    {
+     "index": 2.0,
+     "left": 543.950012207031,
+     "top": 140.0,
+     "width": 92.105041503906,
+     "height": 21.60000038147,
+     "size": 18.0,
+     "text": "A longer line"
+    }
+   ]
+  },
+  {
+   "name": "D b anchorCtr",
+   "left": 725.0,
+   "top": 40.0,
+   "width": 200.0,
+   "height": 200.0,
+   "auto_size": "ppAutoSizeNone",
+   "size": 18.0,
+   "text_left": 778.950012207031,
+   "text_top": 193.199996948242,
+   "text_width": 96.225036621094,
+   "text_height": 43.200000762939,
+   "lines": [
+    {
+     "index": 1.0,
+     "left": 778.950012207031,
+     "top": 193.199996948242,
+     "width": 43.625038146973,
+     "height": 21.60000038147,
+     "size": 18.0,
+     "text": "Short"
+    },
+    {
+     "index": 2.0,
+     "left": 778.950012207031,
+     "top": 214.800003051758,
+     "width": 92.105041503906,
+     "height": 21.60000038147,
+     "size": 18.0,
+     "text": "A longer line"
+    }
+   ]
+  },
+  {
+   "name": "E none anchorCtr",
+   "left": 20.0,
+   "top": 290.0,
+   "width": 200.0,
+   "height": 200.0,
+   "auto_size": "ppAutoSizeNone",
+   "size": 18.0,
+   "text_left": 73.949996948242,
+   "text_top": 293.600006103516,
+   "text_width": 96.225036621094,
+   "text_height": 43.200000762939,
+   "lines": [
+    {
+     "index": 1.0,
+     "left": 73.949996948242,
+     "top": 293.600006103516,
+     "width": 43.625038146973,
+     "height": 21.60000038147,
+     "size": 18.0,
+     "text": "Short"
+    },
+    {
+     "index": 2.0,
+     "left": 73.949996948242,
+     "top": 315.200012207031,
+     "width": 92.105041503906,
+     "height": 21.60000038147,
+     "size": 18.0,
+     "text": "A longer line"
+    }
+   ]
+  },
+  {
+   "name": "F centred anchorCtr",
+   "left": 255.0,
+   "top": 290.0,
+   "width": 200.0,
+   "height": 200.0,
+   "auto_size": "ppAutoSizeNone",
+   "size": 18.0,
+   "text_left": 308.950012207031,
+   "text_top": 293.600006103516,
+   "text_width": 96.225036621094,
+   "text_height": 43.200000762939,
+   "lines": [
+    {
+     "index": 1.0,
+     "left": 335.25,
+     "top": 293.600006103516,
+     "width": 43.625038146973,
+     "height": 21.60000038147,
+     "size": 18.0,
+     "text": "Short"
+    },
+    {
+     "index": 2.0,
+     "left": 308.950012207031,
+     "top": 315.200012207031,
+     "width": 92.105041503906,
+     "height": 21.60000038147,
+     "size": 18.0,
+     "text": "A longer line"
+    }
+   ]
+  },
+  {
+   "name": "G wraps anchorCtr",
+   "left": 490.0,
+   "top": 290.0,
+   "width": 200.0,
+   "height": 200.0,
+   "auto_size": "ppAutoSizeNone",
+   "size": 18.0,
+   "text_left": 497.744995117188,
+   "text_top": 293.600006103516,
+   "text_width": 188.635040283203,
+   "text_height": 64.800003051758,
+   "lines": [
+    {
+     "index": 1.0,
+     "left": 497.744995117188,
+     "top": 293.600006103516,
+     "width": 188.635040283203,
+     "height": 21.60000038147,
+     "size": 18.0,
+     "text": "A paragraph long enough "
+    },
+    {
+     "index": 2.0,
+     "left": 497.744995117188,
+     "top": 315.200012207031,
+     "width": 152.815032958984,
+     "height": 21.60000038147,
+     "size": 18.0,
+     "text": "to wrap over several "
+    },
+    {
+     "index": 3.0,
+     "left": 497.744995117188,
+     "top": 336.799987792969,
+     "width": 110.65503692627,
+     "height": 21.60000038147,
+     "size": 18.0,
+     "text": "lines in the box"
+    }
+   ]
+  },
+  {
+   "name": "H vert anchorCtr",
+   "left": 725.0,
+   "top": 290.0,
+   "width": 200.0,
+   "height": 200.0,
+   "auto_size": "ppAutoSizeNone",
+   "size": 18.0,
+   "text_left": 874.599975585938,
+   "text_top": 343.950012207031,
+   "text_width": 43.200000762939,
+   "text_height": 96.225036621094,
+   "lines": [
+    {
+     "index": 1.0,
+     "left": 896.200012207031,
+     "top": 343.950012207031,
+     "width": 21.60000038147,
+     "height": 43.625038146973,
+     "size": 18.0,
+     "text": "Short"
+    },
+    {
+     "index": 2.0,
+     "left": 874.599975585938,
+     "top": 343.950012207031,
+     "width": 21.60000038147,
+     "height": 92.105041503906,
+     "size": 18.0,
+     "text": "A longer line"
+    }
+   ]
+  }
+ ],
+ "pdf": [
+  {
+   "size": 18.0,
+   "x": 27.2,
+   "y": 60.48
+  },
+  {
+   "size": 18.0,
+   "x": 27.2,
+   "y": 81.6
+  },
+  {
+   "size": 18.0,
+   "x": 308.95,
+   "y": 60.48
+  },
+  {
+   "size": 18.0,
+   "x": 308.95,
+   "y": 81.6
+  },
+  {
+   "size": 18.0,
+   "x": 543.95,
+   "y": 135.36
+  },
+  {
+   "size": 18.0,
+   "x": 543.95,
+   "y": 156.48
+  },
+  {
+   "size": 18.0,
+   "x": 778.95,
+   "y": 210.24
+  },
+  {
+   "size": 18.0,
+   "x": 778.95,
+   "y": 231.12
+  },
+  {
+   "size": 18.0,
+   "x": 73.95,
+   "y": 310.56
+  },
+  {
+   "size": 18.0,
+   "x": 73.95,
+   "y": 331.68
+  },
+  {
+   "size": 18.0,
+   "x": 335.25,
+   "y": 310.56
+  },
+  {
+   "size": 18.0,
+   "x": 308.95,
+   "y": 331.68
+  },
+  {
+   "size": 18.0,
+   "x": 497.745,
+   "y": 310.56
+  },
+  {
+   "size": 18.0,
+   "x": 497.745,
+   "y": 331.68
+  },
+  {
+   "size": 18.0,
+   "x": 497.745,
+   "y": 353.52
+  },
+  {
+   "size": 18.0,
+   "x": 900.8,
+   "y": 343.92
+  },
+  {
+   "size": 18.0,
+   "x": 879.8,
+   "y": 343.92
+  }
+ ],
+ "pdf_text": [
+  "Short",
+  "A longer line",
+  "Short",
+  "A longer line",
+  "Short",
+  "A longer line",
+  "Short",
+  "A longer line",
+  "Short",
+  "A longer line",
+  "Short",
+  "A longer line",
+  "A paragraph long enough ",
+  "to wrap over several ",
+  "lines in the box",
+  "A longer line",
+  "Short"
+ ],
+ "pdf_faces": [
+  "ArialMT",
+  "Calibri",
+  "Calibri-Bold",
+  "MS-Gothic",
+  "MS-Mincho"
+ ],
+ "screen": [
+  {
+   "name": "A t",
+   "rows": [
+    16,
+    88
+   ],
+   "columns": [
+    11,
+    192
+   ],
+   "row_runs": [
+    [
+     16,
+     40
+    ],
+    [
+     58,
+     88
+    ]
+   ]
+  },
+  {
+   "name": "B t anchorCtr",
+   "rows": [
+    16,
+    88
+   ],
+   "columns": [
+    104,
+    286
+   ],
+   "row_runs": [
+    [
+     16,
+     40
+    ],
+    [
+     58,
+     88
+    ]
+   ]
+  },
+  {
+   "name": "C ctr anchorCtr",
+   "rows": [
+    166,
+    238
+   ],
+   "columns": [
+    104,
+    286
+   ],
+   "row_runs": [
+    [
+     166,
+     190
+    ],
+    [
+     208,
+     238
+    ]
+   ]
+  },
+  {
+   "name": "D b anchorCtr",
+   "rows": [
+    315,
+    387
+   ],
+   "columns": [
+    104,
+    202
+   ],
+   "row_runs": [
+    [
+     315,
+     339
+    ],
+    [
+     357,
+     387
+    ]
+   ]
+  },
+  {
+   "name": "E none anchorCtr",
+   "rows": [
+    16,
+    88
+   ],
+   "columns": [
+    104,
+    286
+   ],
+   "row_runs": [
+    [
+     16,
+     40
+    ],
+    [
+     58,
+     88
+    ]
+   ]
+  },
+  {
+   "name": "F centred anchorCtr",
+   "rows": [
+    16,
+    88
+   ],
+   "columns": [
+    104,
+    286
+   ],
+   "row_runs": [
+    [
+     16,
+     40
+    ],
+    [
+     58,
+     88
+    ]
+   ]
+  },
+  {
+   "name": "G wraps anchorCtr",
+   "rows": [
+    16,
+    126
+   ],
+   "columns": [
+    12,
+    378
+   ],
+   "row_runs": [
+    [
+     16,
+     46
+    ],
+    [
+     58,
+     88
+    ],
+    [
+     102,
+     126
+    ]
+   ]
+  },
+  {
+   "name": "H vert anchorCtr",
+   "rows": null,
+   "columns": null,
+   "row_runs": []
+  }
+ ],
+ "screen_png": "text-anchorctr-horizontal-9c1fa30509fd3bba-window.png"
+}

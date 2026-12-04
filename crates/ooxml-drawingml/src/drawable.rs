@@ -415,6 +415,8 @@ pub struct Paragraph {
 pub struct BodyProperties {
     /// `t`, `ctr` or `b`.
     pub anchor: String,
+    /// `anchorCtr`: the text centred across the box as a block (where the rules honour it).
+    pub anchor_centre: bool,
     /// Left inset, EMU.
     pub margin_left: f64,
     /// Right inset.
@@ -447,6 +449,7 @@ impl Default for BodyProperties {
     fn default() -> Self {
         BodyProperties {
             anchor: "t".into(),
+            anchor_centre: false,
             margin_left: 91_440.0,
             margin_right: 91_440.0,
             margin_top: 45_720.0,
