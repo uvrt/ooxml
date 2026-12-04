@@ -30,6 +30,7 @@
 //! Must not: change the workbook; give cell content in a summary or an error.
 
 mod annotate;
+mod catalogue;
 mod found;
 mod page;
 mod profile;
@@ -38,6 +39,7 @@ mod size;
 mod tally;
 mod withheld;
 
+pub(crate) use catalogue::describe as describe_workbook;
 pub(crate) use profile::xlsx_profile;
 
 use crate::args::XlsxRead;

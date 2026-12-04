@@ -9,7 +9,7 @@
 
 use super::{CellData, Pass, SheetFacts, ValueType};
 use crate::store::{CellRef, Decoded, RowView};
-use crate::Area;
+use crate::{Area, Cell};
 use std::cell::RefCell;
 
 /// A cell's value and type, read by its place.
@@ -28,6 +28,8 @@ pub(crate) struct CellsAt<'w> {
     /// The sheet's cells and the pass that types them; `None` for a sheet with no part.
     read: Option<(Decoded, RefCell<Pass<'w>>)>,
     facts: SheetFacts,
+    /// The cells hidden from the model, read blank.
+    hidden: Vec<Area>,
 }
 
 impl<'w> CellsAt<'w> {
@@ -35,6 +37,7 @@ impl<'w> CellsAt<'w> {
         CellsAt {
             read: Some((cells, RefCell::new(pass))),
             facts,
+            hidden: Vec::new(),
         }
     }
 
@@ -43,7 +46,15 @@ impl<'w> CellsAt<'w> {
         CellsAt {
             read: None,
             facts: SheetFacts::default(),
+            hidden: Vec::new(),
         }
+    }
+
+    /// These cells with those in `hidden` (hidden from the model) read blank, as 0.1's
+    /// `Workbook.read` reads them: what detection sees.
+    pub(crate) fn hiding(mut self, hidden: Vec<Area>) -> Self {
+        self.hidden = hidden;
+        self
     }
 
     /// Hand `visit` each cell 0.1's reading places at `row`, with its row.
@@ -63,8 +74,12 @@ impl<'w> CellsAt<'w> {
         &self.facts.merges
     }
 
-    /// The cell at `row` and `column`, typed, when the sheet stores it (the later of two).
+    /// The cell at `row` and `column`, typed, when the sheet stores it (the later of two) and
+    /// it is not hidden from the model.
     pub(crate) fn cell(&self, row: u32, column: u32) -> Option<CellValue> {
+        if self.hidden.iter().any(|a| a.contains(Cell { row, column })) {
+            return None;
+        }
         let (cells, pass) = self.read.as_ref()?;
         let mut found: Option<(RowView<'_>, CellRef<'_>)> = None;
         cells.cells_at(row, &mut |view, cell| {

@@ -27,7 +27,7 @@ fn waiting_edit<T>(_: &T, call: &BookCall<'_>) -> ToolResult<Value> {
 /// Every workbook tool, in the order xlsx-agent offers them (the session's own --
 /// `open_document`, `undo`, `batch`, `read_batch`... -- are the host's).
 pub fn register(r: &mut impl Registrar<Sheets>) {
-    r.read::<Describe>(waiting_read);
+    r.read::<Describe>(crate::read::describe_workbook);
     r.read::<FindText>(waiting_read);
     r.read::<SaveDocument>(waiting_read);
     r.read::<XlsxRead>(crate::read::xlsx_read);

@@ -1,0 +1,1671 @@
+[
+ {
+  "case": "fit_rect",
+  "arguments": {
+   "doc": "d1",
+   "slide": "s:256",
+   "items": [
+    {
+     "preset": "rect",
+     "box": {
+      "x": 40,
+      "y": 160,
+      "w": 200,
+      "h": 60
+     },
+     "text": "Interviews, data audit, stakeholder map and a first look at the spend cube",
+     "fit_height": true
+    }
+   ]
+  },
+  "data": {
+   "heights": {
+    "256.3": {
+     "h": 93.6
+    }
+   }
+  },
+  "summary": "Added 1 shape(s) to s:256",
+  "warnings": [],
+  "slide": "<?xml version='1.0' encoding='UTF-8' standalone='yes'?>\n<p:sld xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:p=\"http://schemas.openxmlformats.org/presentationml/2006/main\"><p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id=\"1\" name=\"\"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"0\" cy=\"0\"/><a:chOff x=\"0\" y=\"0\"/><a:chExt cx=\"0\" cy=\"0\"/></a:xfrm></p:grpSpPr><p:sp><p:nvSpPr><p:cNvPr id=\"2\" name=\"Title 1\"><a:extLst><a:ext uri=\"{4D9F3A21-7C6B-4E52-9E1A-PPTXAGENTID01}\"><ns0:id xmlns:ns0=\"https://github.com/uvrt/pptx-agent/2026/ids\" val=\"2\"/></a:ext></a:extLst></p:cNvPr><p:cNvSpPr><a:spLocks noGrp=\"1\"/></p:cNvSpPr><p:nvPr><p:ph type=\"title\"/></p:nvPr></p:nvSpPr><p:spPr/><p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang=\"en-US\"/><a:t>Plan</a:t></a:r><a:endParaRPr lang=\"en-US\"/></a:p></p:txBody></p:sp><p:sp><p:nvSpPr><p:cNvPr id=\"3\" name=\"Rectangle 2\"><a:extLst><a:ext uri=\"{4D9F3A21-7C6B-4E52-9E1A-PPTXAGENTID01}\"><pa:id xmlns:pa=\"https://github.com/uvrt/pptx-agent/2026/ids\" val=\"3\"/></a:ext></a:extLst></p:cNvPr><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x=\"508000\" y=\"2032000\"/><a:ext cx=\"2540000\" cy=\"1188720\"/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></p:spPr><p:style><a:lnRef idx=\"2\"><a:schemeClr val=\"accent1\"><a:shade val=\"15000\"/></a:schemeClr></a:lnRef><a:fillRef idx=\"1\"><a:schemeClr val=\"accent1\"/></a:fillRef><a:effectRef idx=\"0\"><a:schemeClr val=\"accent1\"/></a:effectRef><a:fontRef idx=\"minor\"><a:schemeClr val=\"lt1\"/></a:fontRef></p:style><p:txBody><a:bodyPr rtlCol=\"0\" anchor=\"ctr\"/><a:lstStyle/><a:p><a:pPr algn=\"ctr\"/><a:r><a:rPr lang=\"en-US\"/><a:t>Interviews, data audit, stakeholder map and a first look at the spend cube</a:t></a:r><a:endParaRPr lang=\"en-US\"/></a:p></p:txBody></p:sp></p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>"
+ },
+ {
+  "case": "measure_rect",
+  "arguments": {
+   "doc": "d1",
+   "slide": "s:256",
+   "items": [
+    {
+     "preset": "rect",
+     "box": {
+      "x": 40,
+      "y": 160,
+      "w": 180,
+      "h": 0
+     },
+     "paragraphs": [
+      {
+       "align": "center",
+       "runs": [
+        {
+         "bold": true,
+         "size": 16,
+         "text": "Discover"
+        }
+       ]
+      },
+      {
+       "bullet": "bullet",
+       "level": 1,
+       "runs": [
+        {
+         "text": "Interviews, data audit, stakeholder map"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "measure": true
+  },
+  "data": {
+   "measured": [
+    {
+     "lines": [
+      "Discover",
+      "Interviews, data",
+      "audit, stakeholder",
+      "map"
+     ],
+     "paragraph_lines": [
+      1,
+      3
+     ],
+     "text_height": 91.2,
+     "box_height": 91.2,
+     "widest": 140.52,
+     "insets": [
+      7.2,
+      3.6,
+      7.2,
+      3.6
+     ],
+     "margin_to_wrap": 2.58
+    }
+   ]
+  },
+  "summary": "Measured 1 item(s), nothing added; box heights 91.2 pt",
+  "warnings": []
+ },
+ {
+  "case": "fit_textbox",
+  "arguments": {
+   "doc": "d1",
+   "slide": "s:256",
+   "items": [
+    {
+     "preset": "textbox",
+     "box": {
+      "x": 40,
+      "y": 160,
+      "w": 200,
+      "h": 60
+     },
+     "text": "Interviews, data audit, stakeholder map and a first look at the spend cube",
+     "fit_height": true
+    }
+   ]
+  },
+  "data": {
+   "heights": {
+    "256.3": {
+     "h": 93.6
+    }
+   }
+  },
+  "summary": "Added 1 shape(s) to s:256",
+  "warnings": [],
+  "slide": "<?xml version='1.0' encoding='UTF-8' standalone='yes'?>\n<p:sld xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:p=\"http://schemas.openxmlformats.org/presentationml/2006/main\"><p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id=\"1\" name=\"\"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"0\" cy=\"0\"/><a:chOff x=\"0\" y=\"0\"/><a:chExt cx=\"0\" cy=\"0\"/></a:xfrm></p:grpSpPr><p:sp><p:nvSpPr><p:cNvPr id=\"2\" name=\"Title 1\"><a:extLst><a:ext uri=\"{4D9F3A21-7C6B-4E52-9E1A-PPTXAGENTID01}\"><ns0:id xmlns:ns0=\"https://github.com/uvrt/pptx-agent/2026/ids\" val=\"2\"/></a:ext></a:extLst></p:cNvPr><p:cNvSpPr><a:spLocks noGrp=\"1\"/></p:cNvSpPr><p:nvPr><p:ph type=\"title\"/></p:nvPr></p:nvSpPr><p:spPr/><p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang=\"en-US\"/><a:t>Plan</a:t></a:r><a:endParaRPr lang=\"en-US\"/></a:p></p:txBody></p:sp><p:sp><p:nvSpPr><p:cNvPr id=\"3\" name=\"TextBox 2\"><a:extLst><a:ext uri=\"{4D9F3A21-7C6B-4E52-9E1A-PPTXAGENTID01}\"><pa:id xmlns:pa=\"https://github.com/uvrt/pptx-agent/2026/ids\" val=\"3\"/></a:ext></a:extLst></p:cNvPr><p:cNvSpPr txBox=\"1\"/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x=\"508000\" y=\"2032000\"/><a:ext cx=\"2540000\" cy=\"1188720\"/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom><a:noFill/></p:spPr><p:txBody><a:bodyPr vert=\"horz\" wrap=\"square\" rtlCol=\"0\"><a:noAutofit/></a:bodyPr><a:lstStyle/><a:p><a:r><a:rPr lang=\"en-US\"/><a:t>Interviews, data audit, stakeholder map and a first look at the spend cube</a:t></a:r><a:endParaRPr lang=\"en-US\"/></a:p></p:txBody></p:sp></p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>"
+ },
+ {
+  "case": "measure_textbox",
+  "arguments": {
+   "doc": "d1",
+   "slide": "s:256",
+   "items": [
+    {
+     "preset": "textbox",
+     "box": {
+      "x": 40,
+      "y": 160,
+      "w": 180,
+      "h": 0
+     },
+     "paragraphs": [
+      {
+       "align": "center",
+       "runs": [
+        {
+         "bold": true,
+         "size": 16,
+         "text": "Discover"
+        }
+       ]
+      },
+      {
+       "bullet": "bullet",
+       "level": 1,
+       "runs": [
+        {
+         "text": "Interviews, data audit, stakeholder map"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "measure": true
+  },
+  "data": {
+   "measured": [
+    {
+     "lines": [
+      "Discover",
+      "Interviews, data",
+      "audit, stakeholder",
+      "map"
+     ],
+     "paragraph_lines": [
+      1,
+      3
+     ],
+     "text_height": 91.2,
+     "box_height": 91.2,
+     "widest": 140.52,
+     "insets": [
+      7.2,
+      3.6,
+      7.2,
+      3.6
+     ],
+     "margin_to_wrap": 2.58
+    }
+   ]
+  },
+  "summary": "Measured 1 item(s), nothing added; box heights 91.2 pt",
+  "warnings": []
+ },
+ {
+  "case": "fit_ellipse",
+  "arguments": {
+   "doc": "d1",
+   "slide": "s:256",
+   "items": [
+    {
+     "preset": "ellipse",
+     "box": {
+      "x": 40,
+      "y": 160,
+      "w": 200,
+      "h": 60
+     },
+     "text": "Interviews, data audit, stakeholder map and a first look at the spend cube",
+     "fit_height": true
+    }
+   ]
+  },
+  "data": {
+   "heights": {
+    "256.3": {
+     "h": 193.46
+    }
+   }
+  },
+  "summary": "Added 1 shape(s) to s:256",
+  "warnings": [],
+  "slide": "<?xml version='1.0' encoding='UTF-8' standalone='yes'?>\n<p:sld xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:p=\"http://schemas.openxmlformats.org/presentationml/2006/main\"><p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id=\"1\" name=\"\"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"0\" cy=\"0\"/><a:chOff x=\"0\" y=\"0\"/><a:chExt cx=\"0\" cy=\"0\"/></a:xfrm></p:grpSpPr><p:sp><p:nvSpPr><p:cNvPr id=\"2\" name=\"Title 1\"><a:extLst><a:ext uri=\"{4D9F3A21-7C6B-4E52-9E1A-PPTXAGENTID01}\"><ns0:id xmlns:ns0=\"https://github.com/uvrt/pptx-agent/2026/ids\" val=\"2\"/></a:ext></a:extLst></p:cNvPr><p:cNvSpPr><a:spLocks noGrp=\"1\"/></p:cNvSpPr><p:nvPr><p:ph type=\"title\"/></p:nvPr></p:nvSpPr><p:spPr/><p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang=\"en-US\"/><a:t>Plan</a:t></a:r><a:endParaRPr lang=\"en-US\"/></a:p></p:txBody></p:sp><p:sp><p:nvSpPr><p:cNvPr id=\"3\" name=\"Oval 2\"><a:extLst><a:ext uri=\"{4D9F3A21-7C6B-4E52-9E1A-PPTXAGENTID01}\"><pa:id xmlns:pa=\"https://github.com/uvrt/pptx-agent/2026/ids\" val=\"3\"/></a:ext></a:extLst></p:cNvPr><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x=\"508000\" y=\"2032000\"/><a:ext cx=\"2540000\" cy=\"2457000\"/></a:xfrm><a:prstGeom prst=\"ellipse\"><a:avLst/></a:prstGeom></p:spPr><p:style><a:lnRef idx=\"2\"><a:schemeClr val=\"accent1\"><a:shade val=\"15000\"/></a:schemeClr></a:lnRef><a:fillRef idx=\"1\"><a:schemeClr val=\"accent1\"/></a:fillRef><a:effectRef idx=\"0\"><a:schemeClr val=\"accent1\"/></a:effectRef><a:fontRef idx=\"minor\"><a:schemeClr val=\"lt1\"/></a:fontRef></p:style><p:txBody><a:bodyPr rtlCol=\"0\" anchor=\"ctr\"/><a:lstStyle/><a:p><a:pPr algn=\"ctr\"/><a:r><a:rPr lang=\"en-US\"/><a:t>Interviews, data audit, stakeholder map and a first look at the spend cube</a:t></a:r><a:endParaRPr lang=\"en-US\"/></a:p></p:txBody></p:sp></p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>"
+ },
+ {
+  "case": "measure_ellipse",
+  "arguments": {
+   "doc": "d1",
+   "slide": "s:256",
+   "items": [
+    {
+     "preset": "ellipse",
+     "box": {
+      "x": 40,
+      "y": 160,
+      "w": 180,
+      "h": 0
+     },
+     "paragraphs": [
+      {
+       "align": "center",
+       "runs": [
+        {
+         "bold": true,
+         "size": 16,
+         "text": "Discover"
+        }
+       ]
+      },
+      {
+       "bullet": "bullet",
+       "level": 1,
+       "runs": [
+        {
+         "text": "Interviews, data audit, stakeholder map"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "measure": true
+  },
+  "data": {
+   "measured": [
+    {
+     "lines": [
+      "Discover",
+      "Interviews,",
+      "data audit,",
+      "stakeholder",
+      "map"
+     ],
+     "paragraph_lines": [
+      1,
+      4
+     ],
+     "text_height": 112.8,
+     "box_height": 159.52,
+     "widest": 91.9,
+     "insets": [
+      7.2,
+      3.6,
+      7.2,
+      3.6
+     ],
+     "margin_to_wrap": -1.52,
+     "near_wrap": true
+    }
+   ]
+  },
+  "summary": "Measured 1 item(s), nothing added; box heights 159.52 pt",
+  "warnings": []
+ },
+ {
+  "case": "fit_chevron",
+  "arguments": {
+   "doc": "d1",
+   "slide": "s:256",
+   "items": [
+    {
+     "preset": "chevron",
+     "box": {
+      "x": 40,
+      "y": 160,
+      "w": 200,
+      "h": 60
+     },
+     "text": "Interviews, data audit, stakeholder map and a first look at the spend cube",
+     "fit_height": true
+    }
+   ]
+  },
+  "data": {
+   "heights": {
+    "256.3": {
+     "h": 200.08
+    }
+   }
+  },
+  "summary": "Added 1 shape(s) to s:256",
+  "warnings": [],
+  "slide": "<?xml version='1.0' encoding='UTF-8' standalone='yes'?>\n<p:sld xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:p=\"http://schemas.openxmlformats.org/presentationml/2006/main\"><p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id=\"1\" name=\"\"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"0\" cy=\"0\"/><a:chOff x=\"0\" y=\"0\"/><a:chExt cx=\"0\" cy=\"0\"/></a:xfrm></p:grpSpPr><p:sp><p:nvSpPr><p:cNvPr id=\"2\" name=\"Title 1\"><a:extLst><a:ext uri=\"{4D9F3A21-7C6B-4E52-9E1A-PPTXAGENTID01}\"><ns0:id xmlns:ns0=\"https://github.com/uvrt/pptx-agent/2026/ids\" val=\"2\"/></a:ext></a:extLst></p:cNvPr><p:cNvSpPr><a:spLocks noGrp=\"1\"/></p:cNvSpPr><p:nvPr><p:ph type=\"title\"/></p:nvPr></p:nvSpPr><p:spPr/><p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang=\"en-US\"/><a:t>Plan</a:t></a:r><a:endParaRPr lang=\"en-US\"/></a:p></p:txBody></p:sp><p:sp><p:nvSpPr><p:cNvPr id=\"3\" name=\"Chevron 2\"><a:extLst><a:ext uri=\"{4D9F3A21-7C6B-4E52-9E1A-PPTXAGENTID01}\"><pa:id xmlns:pa=\"https://github.com/uvrt/pptx-agent/2026/ids\" val=\"3\"/></a:ext></a:extLst></p:cNvPr><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x=\"508000\" y=\"2032000\"/><a:ext cx=\"2540000\" cy=\"2541031\"/></a:xfrm><a:prstGeom prst=\"chevron\"><a:avLst/></a:prstGeom></p:spPr><p:style><a:lnRef idx=\"2\"><a:schemeClr val=\"accent1\"><a:shade val=\"15000\"/></a:schemeClr></a:lnRef><a:fillRef idx=\"1\"><a:schemeClr val=\"accent1\"/></a:fillRef><a:effectRef idx=\"0\"><a:schemeClr val=\"accent1\"/></a:effectRef><a:fontRef idx=\"minor\"><a:schemeClr val=\"lt1\"/></a:fontRef></p:style><p:txBody><a:bodyPr rtlCol=\"0\" anchor=\"ctr\"/><a:lstStyle/><a:p><a:pPr algn=\"ctr\"/><a:r><a:rPr lang=\"en-US\"/><a:t>Interviews, data audit, stakeholder map and a first look at the spend cube</a:t></a:r><a:endParaRPr lang=\"en-US\"/></a:p></p:txBody></p:sp></p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>"
+ },
+ {
+  "case": "measure_chevron",
+  "arguments": {
+   "doc": "d1",
+   "slide": "s:256",
+   "items": [
+    {
+     "preset": "chevron",
+     "box": {
+      "x": 40,
+      "y": 160,
+      "w": 180,
+      "h": 0
+     },
+     "paragraphs": [
+      {
+       "align": "center",
+       "runs": [
+        {
+         "bold": true,
+         "size": 16,
+         "text": "Discover"
+        }
+       ]
+      },
+      {
+       "bullet": "bullet",
+       "level": 1,
+       "runs": [
+        {
+         "text": "Interviews, data audit, stakeholder map"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "measure": true
+  },
+  "data": {
+   "measured": [
+    {
+     "lines": [
+      "Discover",
+      "Interviews, data",
+      "audit, stakeholder",
+      "map"
+     ],
+     "paragraph_lines": [
+      1,
+      3
+     ],
+     "text_height": 91.2,
+     "box_height": 180.0,
+     "widest": 140.52,
+     "insets": [
+      7.2,
+      3.6,
+      7.2,
+      3.6
+     ],
+     "margin_to_wrap": 2.58
+    }
+   ]
+  },
+  "summary": "Measured 1 item(s), nothing added; box heights 180.0 pt",
+  "warnings": []
+ },
+ {
+  "case": "fit_roundRect",
+  "arguments": {
+   "doc": "d1",
+   "slide": "s:256",
+   "items": [
+    {
+     "preset": "roundRect",
+     "box": {
+      "x": 40,
+      "y": 160,
+      "w": 200,
+      "h": 60
+     },
+     "text": "Interviews, data audit, stakeholder map and a first look at the spend cube",
+     "fit_height": true
+    }
+   ]
+  },
+  "data": {
+   "heights": {
+    "256.3": {
+     "h": 103.73
+    }
+   }
+  },
+  "summary": "Added 1 shape(s) to s:256",
+  "warnings": [],
+  "slide": "<?xml version='1.0' encoding='UTF-8' standalone='yes'?>\n<p:sld xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:p=\"http://schemas.openxmlformats.org/presentationml/2006/main\"><p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id=\"1\" name=\"\"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"0\" cy=\"0\"/><a:chOff x=\"0\" y=\"0\"/><a:chExt cx=\"0\" cy=\"0\"/></a:xfrm></p:grpSpPr><p:sp><p:nvSpPr><p:cNvPr id=\"2\" name=\"Title 1\"><a:extLst><a:ext uri=\"{4D9F3A21-7C6B-4E52-9E1A-PPTXAGENTID01}\"><ns0:id xmlns:ns0=\"https://github.com/uvrt/pptx-agent/2026/ids\" val=\"2\"/></a:ext></a:extLst></p:cNvPr><p:cNvSpPr><a:spLocks noGrp=\"1\"/></p:cNvSpPr><p:nvPr><p:ph type=\"title\"/></p:nvPr></p:nvSpPr><p:spPr/><p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang=\"en-US\"/><a:t>Plan</a:t></a:r><a:endParaRPr lang=\"en-US\"/></a:p></p:txBody></p:sp><p:sp><p:nvSpPr><p:cNvPr id=\"3\" name=\"Rounded Rectangle 2\"><a:extLst><a:ext uri=\"{4D9F3A21-7C6B-4E52-9E1A-PPTXAGENTID01}\"><pa:id xmlns:pa=\"https://github.com/uvrt/pptx-agent/2026/ids\" val=\"3\"/></a:ext></a:extLst></p:cNvPr><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x=\"508000\" y=\"2032000\"/><a:ext cx=\"2540000\" cy=\"1317335\"/></a:xfrm><a:prstGeom prst=\"roundRect\"><a:avLst/></a:prstGeom></p:spPr><p:style><a:lnRef idx=\"2\"><a:schemeClr val=\"accent1\"><a:shade val=\"15000\"/></a:schemeClr></a:lnRef><a:fillRef idx=\"1\"><a:schemeClr val=\"accent1\"/></a:fillRef><a:effectRef idx=\"0\"><a:schemeClr val=\"accent1\"/></a:effectRef><a:fontRef idx=\"minor\"><a:schemeClr val=\"lt1\"/></a:fontRef></p:style><p:txBody><a:bodyPr rtlCol=\"0\" anchor=\"ctr\"/><a:lstStyle/><a:p><a:pPr algn=\"ctr\"/><a:r><a:rPr lang=\"en-US\"/><a:t>Interviews, data audit, stakeholder map and a first look at the spend cube</a:t></a:r><a:endParaRPr lang=\"en-US\"/></a:p></p:txBody></p:sp></p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>"
+ },
+ {
+  "case": "measure_roundRect",
+  "arguments": {
+   "doc": "d1",
+   "slide": "s:256",
+   "items": [
+    {
+     "preset": "roundRect",
+     "box": {
+      "x": 40,
+      "y": 160,
+      "w": 180,
+      "h": 0
+     },
+     "paragraphs": [
+      {
+       "align": "center",
+       "runs": [
+        {
+         "bold": true,
+         "size": 16,
+         "text": "Discover"
+        }
+       ]
+      },
+      {
+       "bullet": "bullet",
+       "level": 1,
+       "runs": [
+        {
+         "text": "Interviews, data audit, stakeholder map"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "measure": true
+  },
+  "data": {
+   "measured": [
+    {
+     "lines": [
+      "Discover",
+      "Interviews, data",
+      "audit,",
+      "stakeholder map"
+     ],
+     "paragraph_lines": [
+      1,
+      3
+     ],
+     "text_height": 91.2,
+     "box_height": 101.07,
+     "widest": 130.57,
+     "insets": [
+      7.2,
+      3.6,
+      7.2,
+      3.6
+     ],
+     "margin_to_wrap": 2.66
+    }
+   ]
+  },
+  "summary": "Measured 1 item(s), nothing added; box heights 101.07 pt",
+  "warnings": []
+ },
+ {
+  "case": "fit_diamond",
+  "arguments": {
+   "doc": "d1",
+   "slide": "s:256",
+   "items": [
+    {
+     "preset": "diamond",
+     "box": {
+      "x": 40,
+      "y": 160,
+      "w": 200,
+      "h": 60
+     },
+     "text": "Interviews, data audit, stakeholder map and a first look at the spend cube",
+     "fit_height": true
+    }
+   ]
+  },
+  "data": {
+   "heights": {
+    "256.3": {
+     "h": 360.0
+    }
+   }
+  },
+  "summary": "Added 1 shape(s) to s:256",
+  "warnings": [],
+  "slide": "<?xml version='1.0' encoding='UTF-8' standalone='yes'?>\n<p:sld xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:p=\"http://schemas.openxmlformats.org/presentationml/2006/main\"><p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id=\"1\" name=\"\"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"0\" cy=\"0\"/><a:chOff x=\"0\" y=\"0\"/><a:chExt cx=\"0\" cy=\"0\"/></a:xfrm></p:grpSpPr><p:sp><p:nvSpPr><p:cNvPr id=\"2\" name=\"Title 1\"><a:extLst><a:ext uri=\"{4D9F3A21-7C6B-4E52-9E1A-PPTXAGENTID01}\"><ns0:id xmlns:ns0=\"https://github.com/uvrt/pptx-agent/2026/ids\" val=\"2\"/></a:ext></a:extLst></p:cNvPr><p:cNvSpPr><a:spLocks noGrp=\"1\"/></p:cNvSpPr><p:nvPr><p:ph type=\"title\"/></p:nvPr></p:nvSpPr><p:spPr/><p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang=\"en-US\"/><a:t>Plan</a:t></a:r><a:endParaRPr lang=\"en-US\"/></a:p></p:txBody></p:sp><p:sp><p:nvSpPr><p:cNvPr id=\"3\" name=\"Diamond 2\"><a:extLst><a:ext uri=\"{4D9F3A21-7C6B-4E52-9E1A-PPTXAGENTID01}\"><pa:id xmlns:pa=\"https://github.com/uvrt/pptx-agent/2026/ids\" val=\"3\"/></a:ext></a:extLst></p:cNvPr><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x=\"508000\" y=\"2032000\"/><a:ext cx=\"2540000\" cy=\"4572000\"/></a:xfrm><a:prstGeom prst=\"diamond\"><a:avLst/></a:prstGeom></p:spPr><p:style><a:lnRef idx=\"2\"><a:schemeClr val=\"accent1\"><a:shade val=\"15000\"/></a:schemeClr></a:lnRef><a:fillRef idx=\"1\"><a:schemeClr val=\"accent1\"/></a:fillRef><a:effectRef idx=\"0\"><a:schemeClr val=\"accent1\"/></a:effectRef><a:fontRef idx=\"minor\"><a:schemeClr val=\"lt1\"/></a:fontRef></p:style><p:txBody><a:bodyPr rtlCol=\"0\" anchor=\"ctr\"/><a:lstStyle/><a:p><a:pPr algn=\"ctr\"/><a:r><a:rPr lang=\"en-US\"/><a:t>Interviews, data audit, stakeholder map and a first look at the spend cube</a:t></a:r><a:endParaRPr lang=\"en-US\"/></a:p></p:txBody></p:sp></p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>"
+ },
+ {
+  "case": "measure_diamond",
+  "arguments": {
+   "doc": "d1",
+   "slide": "s:256",
+   "items": [
+    {
+     "preset": "diamond",
+     "box": {
+      "x": 40,
+      "y": 160,
+      "w": 180,
+      "h": 0
+     },
+     "paragraphs": [
+      {
+       "align": "center",
+       "runs": [
+        {
+         "bold": true,
+         "size": 16,
+         "text": "Discover"
+        }
+       ]
+      },
+      {
+       "bullet": "bullet",
+       "level": 1,
+       "runs": [
+        {
+         "text": "Interviews, data audit, stakeholder map"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "measure": true
+  },
+  "data": {
+   "measured": [
+    {
+     "lines": [
+      "Discover",
+      "Intervi",
+      "ews,",
+      "data",
+      "audit,",
+      "stakeholder",
+      "map"
+     ],
+     "paragraph_lines": [
+      1,
+      6
+     ],
+     "text_height": 156.0,
+     "box_height": 312.0,
+     "widest": 91.9,
+     "insets": [
+      7.2,
+      3.6,
+      7.2,
+      3.6
+     ],
+     "margin_to_wrap": -38.8,
+     "near_wrap": true
+    }
+   ]
+  },
+  "summary": "Measured 1 item(s), nothing added; box heights 312.0 pt",
+  "warnings": []
+ },
+ {
+  "case": "fit_homePlate",
+  "arguments": {
+   "doc": "d1",
+   "slide": "s:256",
+   "items": [
+    {
+     "preset": "homePlate",
+     "box": {
+      "x": 40,
+      "y": 160,
+      "w": 200,
+      "h": 60
+     },
+     "text": "Interviews, data audit, stakeholder map and a first look at the spend cube",
+     "fit_height": true
+    }
+   ]
+  },
+  "data": {
+   "heights": {
+    "256.3": {
+     "h": 93.6
+    }
+   }
+  },
+  "summary": "Added 1 shape(s) to s:256",
+  "warnings": [],
+  "slide": "<?xml version='1.0' encoding='UTF-8' standalone='yes'?>\n<p:sld xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:p=\"http://schemas.openxmlformats.org/presentationml/2006/main\"><p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id=\"1\" name=\"\"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"0\" cy=\"0\"/><a:chOff x=\"0\" y=\"0\"/><a:chExt cx=\"0\" cy=\"0\"/></a:xfrm></p:grpSpPr><p:sp><p:nvSpPr><p:cNvPr id=\"2\" name=\"Title 1\"><a:extLst><a:ext uri=\"{4D9F3A21-7C6B-4E52-9E1A-PPTXAGENTID01}\"><ns0:id xmlns:ns0=\"https://github.com/uvrt/pptx-agent/2026/ids\" val=\"2\"/></a:ext></a:extLst></p:cNvPr><p:cNvSpPr><a:spLocks noGrp=\"1\"/></p:cNvSpPr><p:nvPr><p:ph type=\"title\"/></p:nvPr></p:nvSpPr><p:spPr/><p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang=\"en-US\"/><a:t>Plan</a:t></a:r><a:endParaRPr lang=\"en-US\"/></a:p></p:txBody></p:sp><p:sp><p:nvSpPr><p:cNvPr id=\"3\" name=\"Pentagon 2\"><a:extLst><a:ext uri=\"{4D9F3A21-7C6B-4E52-9E1A-PPTXAGENTID01}\"><pa:id xmlns:pa=\"https://github.com/uvrt/pptx-agent/2026/ids\" val=\"3\"/></a:ext></a:extLst></p:cNvPr><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x=\"508000\" y=\"2032000\"/><a:ext cx=\"2540000\" cy=\"1188720\"/></a:xfrm><a:prstGeom prst=\"homePlate\"><a:avLst/></a:prstGeom></p:spPr><p:style><a:lnRef idx=\"2\"><a:schemeClr val=\"accent1\"><a:shade val=\"15000\"/></a:schemeClr></a:lnRef><a:fillRef idx=\"1\"><a:schemeClr val=\"accent1\"/></a:fillRef><a:effectRef idx=\"0\"><a:schemeClr val=\"accent1\"/></a:effectRef><a:fontRef idx=\"minor\"><a:schemeClr val=\"lt1\"/></a:fontRef></p:style><p:txBody><a:bodyPr rtlCol=\"0\" anchor=\"ctr\"/><a:lstStyle/><a:p><a:pPr algn=\"ctr\"/><a:r><a:rPr lang=\"en-US\"/><a:t>Interviews, data audit, stakeholder map and a first look at the spend cube</a:t></a:r><a:endParaRPr lang=\"en-US\"/></a:p></p:txBody></p:sp></p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>"
+ },
+ {
+  "case": "measure_homePlate",
+  "arguments": {
+   "doc": "d1",
+   "slide": "s:256",
+   "items": [
+    {
+     "preset": "homePlate",
+     "box": {
+      "x": 40,
+      "y": 160,
+      "w": 180,
+      "h": 0
+     },
+     "paragraphs": [
+      {
+       "align": "center",
+       "runs": [
+        {
+         "bold": true,
+         "size": 16,
+         "text": "Discover"
+        }
+       ]
+      },
+      {
+       "bullet": "bullet",
+       "level": 1,
+       "runs": [
+        {
+         "text": "Interviews, data audit, stakeholder map"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "measure": true
+  },
+  "data": {
+   "measured": [
+    {
+     "lines": [
+      "Discover",
+      "Interviews,",
+      "data audit,",
+      "stakeholder",
+      "map"
+     ],
+     "paragraph_lines": [
+      1,
+      4
+     ],
+     "text_height": 112.8,
+     "box_height": 112.8,
+     "widest": 91.9,
+     "insets": [
+      7.2,
+      3.6,
+      7.2,
+      3.6
+     ],
+     "margin_to_wrap": 23.0
+    }
+   ]
+  },
+  "summary": "Measured 1 item(s), nothing added; box heights 112.8 pt",
+  "warnings": []
+ },
+ {
+  "case": "fit_other_cloud",
+  "arguments": {
+   "doc": "d1",
+   "slide": "s:256",
+   "items": [
+    {
+     "preset": "other",
+     "preset_name": "cloud",
+     "box": {
+      "x": 40,
+      "y": 160,
+      "w": 200,
+      "h": 60
+     },
+     "text": "Interviews, data audit, stakeholder map and a first look at the spend cube",
+     "fit_height": true
+    }
+   ]
+  },
+  "data": {
+   "heights": {
+    "256.3": {
+     "h": 209.94
+    }
+   }
+  },
+  "summary": "Added 1 shape(s) to s:256",
+  "warnings": [],
+  "slide": "<?xml version='1.0' encoding='UTF-8' standalone='yes'?>\n<p:sld xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:p=\"http://schemas.openxmlformats.org/presentationml/2006/main\"><p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id=\"1\" name=\"\"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"0\" cy=\"0\"/><a:chOff x=\"0\" y=\"0\"/><a:chExt cx=\"0\" cy=\"0\"/></a:xfrm></p:grpSpPr><p:sp><p:nvSpPr><p:cNvPr id=\"2\" name=\"Title 1\"><a:extLst><a:ext uri=\"{4D9F3A21-7C6B-4E52-9E1A-PPTXAGENTID01}\"><ns0:id xmlns:ns0=\"https://github.com/uvrt/pptx-agent/2026/ids\" val=\"2\"/></a:ext></a:extLst></p:cNvPr><p:cNvSpPr><a:spLocks noGrp=\"1\"/></p:cNvSpPr><p:nvPr><p:ph type=\"title\"/></p:nvPr></p:nvSpPr><p:spPr/><p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang=\"en-US\"/><a:t>Plan</a:t></a:r><a:endParaRPr lang=\"en-US\"/></a:p></p:txBody></p:sp><p:sp><p:nvSpPr><p:cNvPr id=\"3\" name=\"Cloud 2\"><a:extLst><a:ext uri=\"{4D9F3A21-7C6B-4E52-9E1A-PPTXAGENTID01}\"><pa:id xmlns:pa=\"https://github.com/uvrt/pptx-agent/2026/ids\" val=\"3\"/></a:ext></a:extLst></p:cNvPr><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x=\"508000\" y=\"2032000\"/><a:ext cx=\"2540000\" cy=\"2666215\"/></a:xfrm><a:prstGeom prst=\"cloud\"><a:avLst/></a:prstGeom></p:spPr><p:style><a:lnRef idx=\"2\"><a:schemeClr val=\"accent1\"><a:shade val=\"15000\"/></a:schemeClr></a:lnRef><a:fillRef idx=\"1\"><a:schemeClr val=\"accent1\"/></a:fillRef><a:effectRef idx=\"0\"><a:schemeClr val=\"accent1\"/></a:effectRef><a:fontRef idx=\"minor\"><a:schemeClr val=\"lt1\"/></a:fontRef></p:style><p:txBody><a:bodyPr rtlCol=\"0\" anchor=\"ctr\"/><a:lstStyle/><a:p><a:pPr algn=\"ctr\"/><a:r><a:rPr lang=\"en-US\"/><a:t>Interviews, data audit, stakeholder map and a first look at the spend cube</a:t></a:r><a:endParaRPr lang=\"en-US\"/></a:p></p:txBody></p:sp></p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>"
+ },
+ {
+  "case": "fit_tall_shrinks",
+  "arguments": {
+   "doc": "d1",
+   "slide": "s:256",
+   "items": [
+    {
+     "preset": "rect",
+     "box": {
+      "x": 40,
+      "y": 160,
+      "w": 200,
+      "h": 400
+     },
+     "text": "Short",
+     "fit_height": true
+    }
+   ]
+  },
+  "data": {
+   "heights": {
+    "256.3": {
+     "h": 28.8
+    }
+   }
+  },
+  "summary": "Added 1 shape(s) to s:256",
+  "warnings": [],
+  "slide": "<?xml version='1.0' encoding='UTF-8' standalone='yes'?>\n<p:sld xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:p=\"http://schemas.openxmlformats.org/presentationml/2006/main\"><p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id=\"1\" name=\"\"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"0\" cy=\"0\"/><a:chOff x=\"0\" y=\"0\"/><a:chExt cx=\"0\" cy=\"0\"/></a:xfrm></p:grpSpPr><p:sp><p:nvSpPr><p:cNvPr id=\"2\" name=\"Title 1\"><a:extLst><a:ext uri=\"{4D9F3A21-7C6B-4E52-9E1A-PPTXAGENTID01}\"><ns0:id xmlns:ns0=\"https://github.com/uvrt/pptx-agent/2026/ids\" val=\"2\"/></a:ext></a:extLst></p:cNvPr><p:cNvSpPr><a:spLocks noGrp=\"1\"/></p:cNvSpPr><p:nvPr><p:ph type=\"title\"/></p:nvPr></p:nvSpPr><p:spPr/><p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang=\"en-US\"/><a:t>Plan</a:t></a:r><a:endParaRPr lang=\"en-US\"/></a:p></p:txBody></p:sp><p:sp><p:nvSpPr><p:cNvPr id=\"3\" name=\"Rectangle 2\"><a:extLst><a:ext uri=\"{4D9F3A21-7C6B-4E52-9E1A-PPTXAGENTID01}\"><pa:id xmlns:pa=\"https://github.com/uvrt/pptx-agent/2026/ids\" val=\"3\"/></a:ext></a:extLst></p:cNvPr><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x=\"508000\" y=\"2032000\"/><a:ext cx=\"2540000\" cy=\"365760\"/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></p:spPr><p:style><a:lnRef idx=\"2\"><a:schemeClr val=\"accent1\"><a:shade val=\"15000\"/></a:schemeClr></a:lnRef><a:fillRef idx=\"1\"><a:schemeClr val=\"accent1\"/></a:fillRef><a:effectRef idx=\"0\"><a:schemeClr val=\"accent1\"/></a:effectRef><a:fontRef idx=\"minor\"><a:schemeClr val=\"lt1\"/></a:fontRef></p:style><p:txBody><a:bodyPr rtlCol=\"0\" anchor=\"ctr\"/><a:lstStyle/><a:p><a:pPr algn=\"ctr\"/><a:r><a:rPr lang=\"en-US\"/><a:t>Short</a:t></a:r><a:endParaRPr lang=\"en-US\"/></a:p></p:txBody></p:sp></p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>"
+ },
+ {
+  "case": "fit_no_text",
+  "arguments": {
+   "doc": "d1",
+   "slide": "s:256",
+   "items": [
+    {
+     "preset": "rect",
+     "box": {
+      "x": 40,
+      "y": 160,
+      "w": 200,
+      "h": 100
+     },
+     "fit_height": true
+    }
+   ]
+  },
+  "data": {
+   "heights": {
+    "256.3": {
+     "h": 100.0
+    }
+   }
+  },
+  "summary": "Added 1 shape(s) to s:256",
+  "warnings": [],
+  "slide": "<?xml version='1.0' encoding='UTF-8' standalone='yes'?>\n<p:sld xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:p=\"http://schemas.openxmlformats.org/presentationml/2006/main\"><p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id=\"1\" name=\"\"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"0\" cy=\"0\"/><a:chOff x=\"0\" y=\"0\"/><a:chExt cx=\"0\" cy=\"0\"/></a:xfrm></p:grpSpPr><p:sp><p:nvSpPr><p:cNvPr id=\"2\" name=\"Title 1\"><a:extLst><a:ext uri=\"{4D9F3A21-7C6B-4E52-9E1A-PPTXAGENTID01}\"><ns0:id xmlns:ns0=\"https://github.com/uvrt/pptx-agent/2026/ids\" val=\"2\"/></a:ext></a:extLst></p:cNvPr><p:cNvSpPr><a:spLocks noGrp=\"1\"/></p:cNvSpPr><p:nvPr><p:ph type=\"title\"/></p:nvPr></p:nvSpPr><p:spPr/><p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang=\"en-US\"/><a:t>Plan</a:t></a:r><a:endParaRPr lang=\"en-US\"/></a:p></p:txBody></p:sp><p:sp><p:nvSpPr><p:cNvPr id=\"3\" name=\"Rectangle 2\"><a:extLst><a:ext uri=\"{4D9F3A21-7C6B-4E52-9E1A-PPTXAGENTID01}\"><pa:id xmlns:pa=\"https://github.com/uvrt/pptx-agent/2026/ids\" val=\"3\"/></a:ext></a:extLst></p:cNvPr><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x=\"508000\" y=\"2032000\"/><a:ext cx=\"2540000\" cy=\"4960\"/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></p:spPr><p:style><a:lnRef idx=\"2\"><a:schemeClr val=\"accent1\"><a:shade val=\"15000\"/></a:schemeClr></a:lnRef><a:fillRef idx=\"1\"><a:schemeClr val=\"accent1\"/></a:fillRef><a:effectRef idx=\"0\"><a:schemeClr val=\"accent1\"/></a:effectRef><a:fontRef idx=\"minor\"><a:schemeClr val=\"lt1\"/></a:fontRef></p:style><p:txBody><a:bodyPr rtlCol=\"0\" anchor=\"ctr\"/><a:lstStyle/><a:p><a:pPr algn=\"ctr\"/><a:endParaRPr lang=\"en-US\"/></a:p></p:txBody></p:sp></p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>",
+  "departure": "0.1 halved a shape whose text needs nothing to under half a point; it keeps its height"
+ },
+ {
+  "case": "fit_frame",
+  "arguments": {
+   "doc": "d1",
+   "slide": "s:256",
+   "items": [
+    {
+     "preset": "rect",
+     "box": {
+      "x": 40,
+      "y": 160,
+      "w": 200,
+      "h": 60
+     },
+     "text": "Interviews, data audit, stakeholder map and a first look at the spend cube",
+     "frame": {
+      "insets": {
+       "left": 2,
+       "top": 10,
+       "right": 2,
+       "bottom": 10
+      }
+     },
+     "fit_height": true
+    }
+   ]
+  },
+  "data": {
+   "heights": {
+    "256.3": {
+     "h": 106.4
+    }
+   }
+  },
+  "summary": "Added 1 shape(s) to s:256",
+  "warnings": [],
+  "slide": "<?xml version='1.0' encoding='UTF-8' standalone='yes'?>\n<p:sld xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:p=\"http://schemas.openxmlformats.org/presentationml/2006/main\"><p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id=\"1\" name=\"\"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"0\" cy=\"0\"/><a:chOff x=\"0\" y=\"0\"/><a:chExt cx=\"0\" cy=\"0\"/></a:xfrm></p:grpSpPr><p:sp><p:nvSpPr><p:cNvPr id=\"2\" name=\"Title 1\"><a:extLst><a:ext uri=\"{4D9F3A21-7C6B-4E52-9E1A-PPTXAGENTID01}\"><ns0:id xmlns:ns0=\"https://github.com/uvrt/pptx-agent/2026/ids\" val=\"2\"/></a:ext></a:extLst></p:cNvPr><p:cNvSpPr><a:spLocks noGrp=\"1\"/></p:cNvSpPr><p:nvPr><p:ph type=\"title\"/></p:nvPr></p:nvSpPr><p:spPr/><p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang=\"en-US\"/><a:t>Plan</a:t></a:r><a:endParaRPr lang=\"en-US\"/></a:p></p:txBody></p:sp><p:sp><p:nvSpPr><p:cNvPr id=\"3\" name=\"Rectangle 2\"><a:extLst><a:ext uri=\"{4D9F3A21-7C6B-4E52-9E1A-PPTXAGENTID01}\"><pa:id xmlns:pa=\"https://github.com/uvrt/pptx-agent/2026/ids\" val=\"3\"/></a:ext></a:extLst></p:cNvPr><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x=\"508000\" y=\"2032000\"/><a:ext cx=\"2540000\" cy=\"1351280\"/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></p:spPr><p:style><a:lnRef idx=\"2\"><a:schemeClr val=\"accent1\"><a:shade val=\"15000\"/></a:schemeClr></a:lnRef><a:fillRef idx=\"1\"><a:schemeClr val=\"accent1\"/></a:fillRef><a:effectRef idx=\"0\"><a:schemeClr val=\"accent1\"/></a:effectRef><a:fontRef idx=\"minor\"><a:schemeClr val=\"lt1\"/></a:fontRef></p:style><p:txBody><a:bodyPr rtlCol=\"0\" anchor=\"ctr\" lIns=\"25400\" tIns=\"127000\" rIns=\"25400\" bIns=\"127000\"/><a:lstStyle/><a:p><a:pPr algn=\"ctr\"/><a:r><a:rPr lang=\"en-US\"/><a:t>Interviews, data audit, stakeholder map and a first look at the spend cube</a:t></a:r><a:endParaRPr lang=\"en-US\"/></a:p></p:txBody></p:sp></p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>"
+ },
+ {
+  "case": "fit_two",
+  "arguments": {
+   "doc": "d1",
+   "slide": "s:256",
+   "items": [
+    {
+     "preset": "rect",
+     "box": {
+      "x": 40,
+      "y": 160,
+      "w": 200,
+      "h": 60
+     },
+     "text": "Interviews, data audit, stakeholder map and a first look at the spend cube",
+     "fit_height": true
+    },
+    {
+     "preset": "rect",
+     "box": {
+      "x": 40,
+      "y": 160,
+      "w": 200,
+      "h": 60
+     },
+     "text": "a"
+    },
+    {
+     "preset": "ellipse",
+     "box": {
+      "x": 40,
+      "y": 160,
+      "w": 100,
+      "h": 10
+     },
+     "text": "b\nc",
+     "fit_height": true
+    }
+   ]
+  },
+  "data": {
+   "heights": {
+    "256.3": {
+     "h": 93.6
+    },
+    "256.5": {
+     "h": 71.28
+    }
+   }
+  },
+  "summary": "Added 3 shape(s) to s:256",
+  "warnings": [],
+  "slide": "<?xml version='1.0' encoding='UTF-8' standalone='yes'?>\n<p:sld xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:p=\"http://schemas.openxmlformats.org/presentationml/2006/main\"><p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id=\"1\" name=\"\"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"0\" cy=\"0\"/><a:chOff x=\"0\" y=\"0\"/><a:chExt cx=\"0\" cy=\"0\"/></a:xfrm></p:grpSpPr><p:sp><p:nvSpPr><p:cNvPr id=\"2\" name=\"Title 1\"><a:extLst><a:ext uri=\"{4D9F3A21-7C6B-4E52-9E1A-PPTXAGENTID01}\"><ns0:id xmlns:ns0=\"https://github.com/uvrt/pptx-agent/2026/ids\" val=\"2\"/></a:ext></a:extLst></p:cNvPr><p:cNvSpPr><a:spLocks noGrp=\"1\"/></p:cNvSpPr><p:nvPr><p:ph type=\"title\"/></p:nvPr></p:nvSpPr><p:spPr/><p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang=\"en-US\"/><a:t>Plan</a:t></a:r><a:endParaRPr lang=\"en-US\"/></a:p></p:txBody></p:sp><p:sp><p:nvSpPr><p:cNvPr id=\"3\" name=\"Rectangle 2\"><a:extLst><a:ext uri=\"{4D9F3A21-7C6B-4E52-9E1A-PPTXAGENTID01}\"><pa:id xmlns:pa=\"https://github.com/uvrt/pptx-agent/2026/ids\" val=\"3\"/></a:ext></a:extLst></p:cNvPr><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x=\"508000\" y=\"2032000\"/><a:ext cx=\"2540000\" cy=\"1188720\"/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></p:spPr><p:style><a:lnRef idx=\"2\"><a:schemeClr val=\"accent1\"><a:shade val=\"15000\"/></a:schemeClr></a:lnRef><a:fillRef idx=\"1\"><a:schemeClr val=\"accent1\"/></a:fillRef><a:effectRef idx=\"0\"><a:schemeClr val=\"accent1\"/></a:effectRef><a:fontRef idx=\"minor\"><a:schemeClr val=\"lt1\"/></a:fontRef></p:style><p:txBody><a:bodyPr rtlCol=\"0\" anchor=\"ctr\"/><a:lstStyle/><a:p><a:pPr algn=\"ctr\"/><a:r><a:rPr lang=\"en-US\"/><a:t>Interviews, data audit, stakeholder map and a first look at the spend cube</a:t></a:r><a:endParaRPr lang=\"en-US\"/></a:p></p:txBody></p:sp><p:sp><p:nvSpPr><p:cNvPr id=\"4\" name=\"Rectangle 3\"><a:extLst><a:ext uri=\"{4D9F3A21-7C6B-4E52-9E1A-PPTXAGENTID01}\"><pa:id xmlns:pa=\"https://github.com/uvrt/pptx-agent/2026/ids\" val=\"4\"/></a:ext></a:extLst></p:cNvPr><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x=\"508000\" y=\"2032000\"/><a:ext cx=\"2540000\" cy=\"762000\"/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></p:spPr><p:style><a:lnRef idx=\"2\"><a:schemeClr val=\"accent1\"><a:shade val=\"15000\"/></a:schemeClr></a:lnRef><a:fillRef idx=\"1\"><a:schemeClr val=\"accent1\"/></a:fillRef><a:effectRef idx=\"0\"><a:schemeClr val=\"accent1\"/></a:effectRef><a:fontRef idx=\"minor\"><a:schemeClr val=\"lt1\"/></a:fontRef></p:style><p:txBody><a:bodyPr rtlCol=\"0\" anchor=\"ctr\"/><a:lstStyle/><a:p><a:pPr algn=\"ctr\"/><a:r><a:rPr lang=\"en-US\"/><a:t>a</a:t></a:r><a:endParaRPr lang=\"en-US\"/></a:p></p:txBody></p:sp><p:sp><p:nvSpPr><p:cNvPr id=\"5\" name=\"Oval 4\"><a:extLst><a:ext uri=\"{4D9F3A21-7C6B-4E52-9E1A-PPTXAGENTID01}\"><pa:id xmlns:pa=\"https://github.com/uvrt/pptx-agent/2026/ids\" val=\"5\"/></a:ext></a:extLst></p:cNvPr><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x=\"508000\" y=\"2032000\"/><a:ext cx=\"1270000\" cy=\"905210\"/></a:xfrm><a:prstGeom prst=\"ellipse\"><a:avLst/></a:prstGeom></p:spPr><p:style><a:lnRef idx=\"2\"><a:schemeClr val=\"accent1\"><a:shade val=\"15000\"/></a:schemeClr></a:lnRef><a:fillRef idx=\"1\"><a:schemeClr val=\"accent1\"/></a:fillRef><a:effectRef idx=\"0\"><a:schemeClr val=\"accent1\"/></a:effectRef><a:fontRef idx=\"minor\"><a:schemeClr val=\"lt1\"/></a:fontRef></p:style><p:txBody><a:bodyPr rtlCol=\"0\" anchor=\"ctr\"/><a:lstStyle/><a:p><a:pPr algn=\"ctr\"/><a:r><a:rPr lang=\"en-US\"/><a:t>b</a:t></a:r><a:endParaRPr lang=\"en-US\"/></a:p><a:p><a:pPr algn=\"ctr\"/><a:r><a:rPr lang=\"en-US\"/><a:t>c</a:t></a:r><a:endParaRPr lang=\"en-US\"/></a:p></p:txBody></p:sp></p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>"
+ },
+ {
+  "case": "fit_paras",
+  "arguments": {
+   "doc": "d1",
+   "slide": "s:256",
+   "items": [
+    {
+     "preset": "roundRect",
+     "box": {
+      "x": 40,
+      "y": 160,
+      "w": 150,
+      "h": 20
+     },
+     "paragraphs": [
+      {
+       "align": "center",
+       "runs": [
+        {
+         "bold": true,
+         "size": 16,
+         "text": "Discover"
+        }
+       ]
+      },
+      {
+       "bullet": "bullet",
+       "level": 1,
+       "runs": [
+        {
+         "text": "Interviews, data audit, stakeholder map"
+        }
+       ]
+      }
+     ],
+     "fit_height": true,
+     "fill": "accent2"
+    }
+   ]
+  },
+  "data": {
+   "heights": {
+    "256.3": {
+     "h": 125.0
+    }
+   }
+  },
+  "summary": "Added 1 shape(s) to s:256",
+  "warnings": [],
+  "slide": "<?xml version='1.0' encoding='UTF-8' standalone='yes'?>\n<p:sld xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:p=\"http://schemas.openxmlformats.org/presentationml/2006/main\"><p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id=\"1\" name=\"\"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"0\" cy=\"0\"/><a:chOff x=\"0\" y=\"0\"/><a:chExt cx=\"0\" cy=\"0\"/></a:xfrm></p:grpSpPr><p:sp><p:nvSpPr><p:cNvPr id=\"2\" name=\"Title 1\"><a:extLst><a:ext uri=\"{4D9F3A21-7C6B-4E52-9E1A-PPTXAGENTID01}\"><ns0:id xmlns:ns0=\"https://github.com/uvrt/pptx-agent/2026/ids\" val=\"2\"/></a:ext></a:extLst></p:cNvPr><p:cNvSpPr><a:spLocks noGrp=\"1\"/></p:cNvSpPr><p:nvPr><p:ph type=\"title\"/></p:nvPr></p:nvSpPr><p:spPr/><p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang=\"en-US\"/><a:t>Plan</a:t></a:r><a:endParaRPr lang=\"en-US\"/></a:p></p:txBody></p:sp><p:sp><p:nvSpPr><p:cNvPr id=\"3\" name=\"Rounded Rectangle 2\"><a:extLst><a:ext uri=\"{4D9F3A21-7C6B-4E52-9E1A-PPTXAGENTID01}\"><pa:id xmlns:pa=\"https://github.com/uvrt/pptx-agent/2026/ids\" val=\"3\"/></a:ext></a:extLst></p:cNvPr><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x=\"508000\" y=\"2032000\"/><a:ext cx=\"1905000\" cy=\"1587557\"/></a:xfrm><a:prstGeom prst=\"roundRect\"><a:avLst/></a:prstGeom><a:solidFill><a:schemeClr val=\"accent2\"/></a:solidFill></p:spPr><p:style><a:lnRef idx=\"2\"><a:schemeClr val=\"accent1\"><a:shade val=\"15000\"/></a:schemeClr></a:lnRef><a:fillRef idx=\"1\"><a:schemeClr val=\"accent1\"/></a:fillRef><a:effectRef idx=\"0\"><a:schemeClr val=\"accent1\"/></a:effectRef><a:fontRef idx=\"minor\"><a:schemeClr val=\"lt1\"/></a:fontRef></p:style><p:txBody><a:bodyPr rtlCol=\"0\" anchor=\"ctr\"/><a:lstStyle/><a:p><a:pPr algn=\"ctr\"/><a:r><a:rPr lang=\"en-US\" b=\"1\" sz=\"1600\"/><a:t>Discover</a:t></a:r><a:endParaRPr lang=\"en-US\"/></a:p><a:p><a:pPr algn=\"ctr\" lvl=\"1\" marL=\"285750\" indent=\"-285750\"><a:buChar char=\"•\"/></a:pPr><a:r><a:rPr lang=\"en-US\"/><a:t>Interviews, data audit, stakeholder map</a:t></a:r><a:endParaRPr lang=\"en-US\"/></a:p></p:txBody></p:sp></p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>"
+ },
+ {
+  "case": "fit_layout",
+  "arguments": {
+   "doc": "d1",
+   "slide": "L1",
+   "items": [
+    {
+     "preset": "rect",
+     "box": {
+      "x": 40,
+      "y": 160,
+      "w": 200,
+      "h": 60
+     },
+     "text": "Interviews, data audit, stakeholder map and a first look at the spend cube",
+     "fit_height": true
+    }
+   ]
+  },
+  "error": {
+   "code": "invalid_arguments",
+   "message": "L1 is a layout, not a slide: it has no position in the slide list",
+   "field": null
+  }
+ },
+ {
+  "case": "fit_narrow",
+  "arguments": {
+   "doc": "d1",
+   "slide": "s:256",
+   "items": [
+    {
+     "preset": "rect",
+     "box": {
+      "x": 40,
+      "y": 160,
+      "w": 30,
+      "h": 20
+     },
+     "text": "Antidisestablishmentarianism words",
+     "fit_height": true
+    }
+   ]
+  },
+  "data": {
+   "heights": {
+    "256.3": {
+     "h": 547.2
+    }
+   }
+  },
+  "summary": "Added 1 shape(s) to s:256",
+  "warnings": [],
+  "slide": "<?xml version='1.0' encoding='UTF-8' standalone='yes'?>\n<p:sld xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:p=\"http://schemas.openxmlformats.org/presentationml/2006/main\"><p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id=\"1\" name=\"\"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"0\" cy=\"0\"/><a:chOff x=\"0\" y=\"0\"/><a:chExt cx=\"0\" cy=\"0\"/></a:xfrm></p:grpSpPr><p:sp><p:nvSpPr><p:cNvPr id=\"2\" name=\"Title 1\"><a:extLst><a:ext uri=\"{4D9F3A21-7C6B-4E52-9E1A-PPTXAGENTID01}\"><ns0:id xmlns:ns0=\"https://github.com/uvrt/pptx-agent/2026/ids\" val=\"2\"/></a:ext></a:extLst></p:cNvPr><p:cNvSpPr><a:spLocks noGrp=\"1\"/></p:cNvSpPr><p:nvPr><p:ph type=\"title\"/></p:nvPr></p:nvSpPr><p:spPr/><p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang=\"en-US\"/><a:t>Plan</a:t></a:r><a:endParaRPr lang=\"en-US\"/></a:p></p:txBody></p:sp><p:sp><p:nvSpPr><p:cNvPr id=\"3\" name=\"Rectangle 2\"><a:extLst><a:ext uri=\"{4D9F3A21-7C6B-4E52-9E1A-PPTXAGENTID01}\"><pa:id xmlns:pa=\"https://github.com/uvrt/pptx-agent/2026/ids\" val=\"3\"/></a:ext></a:extLst></p:cNvPr><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x=\"508000\" y=\"2032000\"/><a:ext cx=\"381000\" cy=\"6949440\"/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></p:spPr><p:style><a:lnRef idx=\"2\"><a:schemeClr val=\"accent1\"><a:shade val=\"15000\"/></a:schemeClr></a:lnRef><a:fillRef idx=\"1\"><a:schemeClr val=\"accent1\"/></a:fillRef><a:effectRef idx=\"0\"><a:schemeClr val=\"accent1\"/></a:effectRef><a:fontRef idx=\"minor\"><a:schemeClr val=\"lt1\"/></a:fontRef></p:style><p:txBody><a:bodyPr rtlCol=\"0\" anchor=\"ctr\"/><a:lstStyle/><a:p><a:pPr algn=\"ctr\"/><a:r><a:rPr lang=\"en-US\"/><a:t>Antidisestablishmentarianism words</a:t></a:r><a:endParaRPr lang=\"en-US\"/></a:p></p:txBody></p:sp></p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>"
+ },
+ {
+  "case": "measure_plain",
+  "arguments": {
+   "doc": "d1",
+   "slide": "s:256",
+   "items": [
+    {
+     "preset": "rect",
+     "box": {
+      "x": 40,
+      "y": 160,
+      "w": 200,
+      "h": 30
+     },
+     "text": "One\nTwo\nThree\nFour"
+    },
+    {
+     "preset": "rect",
+     "box": {
+      "x": 40,
+      "y": 160,
+      "w": 200,
+      "h": 300
+     },
+     "text": "Short"
+    }
+   ],
+   "measure": true
+  },
+  "data": {
+   "measured": [
+    {
+     "lines": [
+      "One",
+      "Two",
+      "Three",
+      "Four"
+     ],
+     "paragraph_lines": [
+      1,
+      1,
+      1,
+      1
+     ],
+     "text_height": 93.6,
+     "box_height": 93.6,
+     "widest": 43.28,
+     "insets": [
+      7.2,
+      3.6,
+      7.2,
+      3.6
+     ],
+     "margin_to_wrap": 142.32,
+     "fits": false
+    },
+    {
+     "lines": [
+      "Short"
+     ],
+     "paragraph_lines": [
+      1
+     ],
+     "text_height": 28.8,
+     "box_height": 28.8,
+     "widest": 41.88,
+     "insets": [
+      7.2,
+      3.6,
+      7.2,
+      3.6
+     ],
+     "margin_to_wrap": 143.72,
+     "fits": true
+    }
+   ]
+  },
+  "summary": "Measured 2 item(s), nothing added; box heights 93.6, 28.8 pt",
+  "warnings": []
+ },
+ {
+  "case": "measure_like_title",
+  "arguments": {
+   "doc": "d1",
+   "slide": "s:256",
+   "items": [
+    {
+     "preset": "rect",
+     "box": {
+      "x": 40,
+      "y": 160,
+      "w": 300,
+      "h": 0
+     },
+     "like": "256.2",
+     "text": "Interviews, data audit, stakeholder map and a first look at the spend cube"
+    }
+   ],
+   "measure": true
+  },
+  "data": {
+   "measured": [
+    {
+     "lines": [
+      "Interviews, data",
+      "audit,",
+      "stakeholder",
+      "map and a first",
+      "look at the",
+      "spend cube"
+     ],
+     "paragraph_lines": [
+      6
+     ],
+     "text_height": 292.32,
+     "box_height": 292.32,
+     "widest": 280.78,
+     "insets": [
+      7.2,
+      3.6,
+      7.2,
+      3.6
+     ],
+     "margin_to_wrap": 4.82
+    }
+   ]
+  },
+  "summary": "Measured 1 item(s), nothing added; box heights 292.32 pt",
+  "warnings": []
+ },
+ {
+  "case": "measure_like_other_slide",
+  "arguments": {
+   "doc": "d1",
+   "slide": "s:258",
+   "items": [
+    {
+     "preset": "textbox",
+     "box": {
+      "x": 40,
+      "y": 160,
+      "w": 200,
+      "h": 0
+     },
+     "like": "257.2",
+     "text": "a"
+    }
+   ],
+   "measure": true
+  },
+  "data": {
+   "measured": [
+    {
+     "lines": [
+      "a"
+     ],
+     "paragraph_lines": [
+      1
+     ],
+     "text_height": 54.72,
+     "box_height": 54.72,
+     "widest": 21.53,
+     "insets": [
+      7.2,
+      3.6,
+      7.2,
+      3.6
+     ],
+     "margin_to_wrap": 164.07
+    }
+   ]
+  },
+  "summary": "Measured 1 item(s), nothing added; box heights 54.72 pt",
+  "warnings": []
+ },
+ {
+  "case": "measure_frame",
+  "arguments": {
+   "doc": "d1",
+   "slide": "s:256",
+   "items": [
+    {
+     "preset": "rect",
+     "box": {
+      "x": 40,
+      "y": 160,
+      "w": 200,
+      "h": 0
+     },
+     "text": "Interviews, data audit, stakeholder map and a first look at the spend cube",
+     "frame": {
+      "insets": {
+       "left": 4,
+       "top": 2,
+       "right": 4,
+       "bottom": 2
+      },
+      "wrap": false
+     }
+    }
+   ],
+   "measure": true
+  },
+  "data": {
+   "measured": [
+    {
+     "lines": [
+      "Interviews, data audit, stakeholder map and a first look at the spend cube"
+     ],
+     "paragraph_lines": [
+      1
+     ],
+     "text_height": 25.6,
+     "box_height": 25.6,
+     "widest": 565.43,
+     "insets": [
+      4.0,
+      2.0,
+      4.0,
+      2.0
+     ]
+    }
+   ]
+  },
+  "summary": "Measured 1 item(s), nothing added; box heights 25.6 pt",
+  "warnings": []
+ },
+ {
+  "case": "measure_vbreak",
+  "arguments": {
+   "doc": "d1",
+   "slide": "s:256",
+   "items": [
+    {
+     "preset": "textbox",
+     "box": {
+      "x": 40,
+      "y": 160,
+      "w": 200,
+      "h": 0
+     },
+     "text": "Two\nlines\u000bbreak  end   "
+    }
+   ],
+   "measure": true
+  },
+  "data": {
+   "measured": [
+    {
+     "lines": [
+      "Two",
+      "lines",
+      "break  end"
+     ],
+     "paragraph_lines": [
+      1,
+      2
+     ],
+     "text_height": 72.0,
+     "box_height": 72.0,
+     "widest": 80.49,
+     "insets": [
+      7.2,
+      3.6,
+      7.2,
+      3.6
+     ],
+     "margin_to_wrap": 105.11
+    }
+   ]
+  },
+  "summary": "Measured 1 item(s), nothing added; box heights 72.0 pt",
+  "warnings": []
+ },
+ {
+  "case": "measure_near",
+  "arguments": {
+   "doc": "d1",
+   "slide": "s:256",
+   "items": [
+    {
+     "preset": "rect",
+     "box": {
+      "x": 40,
+      "y": 160,
+      "w": 104,
+      "h": 0
+     },
+     "paragraphs": [
+      {
+       "align": "center",
+       "runs": [
+        {
+         "size": 14,
+         "text": "Credit check"
+        }
+       ]
+      }
+     ],
+     "preset_name": "x"
+    }
+   ],
+   "measure": true
+  },
+  "data": {
+   "measured": [
+    {
+     "lines": [
+      "Credit check"
+     ],
+     "paragraph_lines": [
+      1
+     ],
+     "text_height": 24.0,
+     "box_height": 24.0,
+     "widest": 76.73,
+     "insets": [
+      7.2,
+      3.6,
+      7.2,
+      3.6
+     ],
+     "margin_to_wrap": 12.87
+    }
+   ]
+  },
+  "summary": "Measured 1 item(s), nothing added; box heights 24.0 pt",
+  "warnings": []
+ },
+ {
+  "case": "measure_like_layout",
+  "arguments": {
+   "doc": "d1",
+   "slide": "s:256",
+   "items": [
+    {
+     "preset": "rect",
+     "box": {
+      "x": 40,
+      "y": 160,
+      "w": 200,
+      "h": 0
+     },
+     "text": "x",
+     "like": "L1.2"
+    }
+   ],
+   "measure": true
+  },
+  "error": {
+   "code": "invalid_arguments",
+   "message": "L1 is a layout, not a slide: it has no position in the slide list",
+   "field": null
+  }
+ },
+ {
+  "case": "fit_master",
+  "arguments": {
+   "doc": "d1",
+   "slide": "M0",
+   "items": [
+    {
+     "preset": "rect",
+     "box": {
+      "x": 40,
+      "y": 160,
+      "w": 200,
+      "h": 60
+     },
+     "text": "x",
+     "fit_height": true
+    }
+   ]
+  },
+  "error": {
+   "code": "invalid_arguments",
+   "message": "M0 is a master, not a slide: it has no position in the slide list",
+   "field": null
+  }
+ },
+ {
+  "case": "measure_like_group_kind",
+  "arguments": {
+   "doc": "d1",
+   "slide": "s:256",
+   "items": [
+    {
+     "preset": "rect",
+     "box": {
+      "x": 40,
+      "y": 160,
+      "w": 200,
+      "h": 0
+     },
+     "text": "x",
+     "like": "256.2/p0"
+    }
+   ],
+   "measure": true
+  },
+  "error": {
+   "code": "invalid_arguments",
+   "message": "like is an autoshape or text box (kind 'shape') to measure in",
+   "field": null
+  }
+ },
+ {
+  "case": "measure_layout",
+  "arguments": {
+   "doc": "d1",
+   "slide": "L1",
+   "items": [
+    {
+     "preset": "rect",
+     "box": {
+      "x": 40,
+      "y": 160,
+      "w": 200,
+      "h": 0
+     },
+     "text": "x"
+    }
+   ],
+   "measure": true
+  },
+  "error": {
+   "code": "invalid_arguments",
+   "message": "a slide is a Slide, an sldId or 's:<sldId>', not 'L1'",
+   "field": null
+  }
+ },
+ {
+  "case": "measure_no_text",
+  "arguments": {
+   "doc": "d1",
+   "slide": "s:256",
+   "items": [
+    {
+     "preset": "rect",
+     "box": {
+      "x": 40,
+      "y": 160,
+      "w": 200,
+      "h": 0
+     }
+    }
+   ],
+   "measure": true
+  },
+  "error": {
+   "code": "invalid_arguments",
+   "message": "measuring needs text or paragraphs",
+   "field": "items[0].text"
+  }
+ },
+ {
+  "case": "measure_zero_w",
+  "arguments": {
+   "doc": "d1",
+   "slide": "s:256",
+   "items": [
+    {
+     "preset": "rect",
+     "box": {
+      "x": 40,
+      "y": 160,
+      "w": 0,
+      "h": 0
+     },
+     "text": "x"
+    }
+   ],
+   "measure": true
+  },
+  "error": {
+   "code": "invalid_arguments",
+   "message": "measuring needs a width over 0",
+   "field": "items[0].box.w"
+  }
+ },
+ {
+  "case": "measure_bad_like",
+  "arguments": {
+   "doc": "d1",
+   "slide": "s:256",
+   "items": [
+    {
+     "preset": "rect",
+     "box": {
+      "x": 40,
+      "y": 160,
+      "w": 200,
+      "h": 0
+     },
+     "text": "x",
+     "like": "256.99"
+    }
+   ],
+   "measure": true
+  },
+  "error": {
+   "code": "not_found",
+   "message": "'256.99': no shape 256.99 on slide 256",
+   "field": "items[0].like"
+  }
+ },
+ {
+  "case": "measure_like_pic",
+  "arguments": {
+   "doc": "d1",
+   "slide": "s:256",
+   "items": [
+    {
+     "preset": "rect",
+     "box": {
+      "x": 40,
+      "y": 160,
+      "w": 200,
+      "h": 0
+     },
+     "text": "x",
+     "like": "256"
+    }
+   ],
+   "measure": true
+  },
+  "error": {
+   "code": "not_found",
+   "message": "'256': malformed shape id '256'; expected '<sldId>.<shape>'",
+   "field": "items[0].like"
+  }
+ },
+ {
+  "case": "measure_bad_preset",
+  "arguments": {
+   "doc": "d1",
+   "slide": "s:256",
+   "items": [
+    {
+     "preset": "other",
+     "box": {
+      "x": 40,
+      "y": 160,
+      "w": 200,
+      "h": 0
+     },
+     "text": "x"
+    }
+   ],
+   "measure": true
+  },
+  "error": {
+   "code": "invalid_arguments",
+   "message": "preset_name None is not a preset geometry",
+   "field": "preset_name"
+  }
+ },
+ {
+  "case": "measure_empty_para",
+  "arguments": {
+   "doc": "d1",
+   "slide": "s:256",
+   "items": [
+    {
+     "preset": "rect",
+     "box": {
+      "x": 40,
+      "y": 160,
+      "w": 200,
+      "h": 0
+     },
+     "paragraphs": [
+      {
+       "runs": [
+        {
+         "text": "a"
+        }
+       ]
+      },
+      {
+       "runs": []
+      },
+      {
+       "runs": [
+        {
+         "text": "b",
+         "size": 30
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "measure": true
+  },
+  "data": {
+   "measured": [
+    {
+     "lines": [
+      "a",
+      "",
+      "b"
+     ],
+     "paragraph_lines": [
+      1,
+      0,
+      1
+     ],
+     "text_height": 86.4,
+     "box_height": 86.4,
+     "widest": 16.83,
+     "insets": [
+      7.2,
+      3.6,
+      7.2,
+      3.6
+     ],
+     "margin_to_wrap": 168.77
+    }
+   ]
+  },
+  "summary": "Measured 1 item(s), nothing added; box heights 86.4 pt",
+  "warnings": []
+ },
+ {
+  "case": "measure_spacing",
+  "arguments": {
+   "doc": "d1",
+   "slide": "s:256",
+   "items": [
+    {
+     "preset": "rect",
+     "box": {
+      "x": 40,
+      "y": 160,
+      "w": 200,
+      "h": 0
+     },
+     "paragraphs": [
+      {
+       "runs": [
+        {
+         "text": "a"
+        }
+       ],
+       "space_after": 12
+      },
+      {
+       "runs": [
+        {
+         "text": "b"
+        }
+       ],
+       "line_spacing": 1.5
+      }
+     ]
+    }
+   ],
+   "measure": true
+  },
+  "data": {
+   "measured": [
+    {
+     "lines": [
+      "a",
+      "b"
+     ],
+     "paragraph_lines": [
+      1,
+      1
+     ],
+     "text_height": 73.2,
+     "box_height": 73.2,
+     "widest": 10.1,
+     "insets": [
+      7.2,
+      3.6,
+      7.2,
+      3.6
+     ],
+     "margin_to_wrap": 175.5
+    }
+   ]
+  },
+  "summary": "Measured 1 item(s), nothing added; box heights 73.2 pt",
+  "warnings": []
+ }
+]

@@ -657,14 +657,16 @@ def _touches(difference: dict | None, kind: Any, prefix: str) -> bool:
 
 #: The fields of a call's answer that count the session's own history, not the call's: the
 #: version it answers (0.1 never numbers a version twice, an undone one included) and the ids
-#: of the shapes it made (0.1 never draws an id twice, an undone or refused call's included).
-#: A call taken up after a waiting answer runs in a new session holding the package as it was
+#: of the shapes it made (0.1 never draws an id twice, an undone or refused call's included);
+#: and the datasets the session holds (``describe``'s: a waiting call's would-be dataset, as
+#: ``xlsx_derive``'s, is not there). A call taken up after a waiting answer runs in a new session holding the package as it was
 #: (:func:`_taken_up`), which has neither history: where these alone differ it is *waiting*
 #: (taken up), never equal; any other difference is a difference.
 SESSION_NUMBERS = tuple(re.compile(pattern) for pattern in (
     r"result\.version",
     r"result\.created\[\d+\]",
     r"result\.app\.touched\[\d+\]\.(?:created|shapes)\[\d+\]",
+    r"result\.data\.(?:more_)?datasets(?:\[\d+\].*)?",
 ))
 
 
@@ -884,7 +886,7 @@ def main(argv: list[str] | None = None) -> int:
     print(f"{args.package}: " + ", ".join(f"{total[c]} {c}" for c in CLASSES) +
           f" over {len(found['streams'])} stream(s); {found['waiting_after']} of the waiting refused after a "
           f"waiting call in their case, {found['waiting_taken_up']} taken up after one differing only in the "
-          "session's version or new ids")
+          "session's version, new ids or datasets")
     values = values_root(args.package) / "values.jsonl"
     if values.exists():
         tools = Counter(json.loads(line)["tool"] for line in values.read_text(encoding="utf-8").splitlines() if line)

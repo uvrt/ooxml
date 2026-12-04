@@ -317,6 +317,41 @@ impl Workbook {
             .is_some_and(|p| on(p.attribute(None, "date1904")))
     }
 
+    /// Whether the workbook's structure or windows are locked (`workbookProtection`
+    /// `lockStructure` or `lockWindows`).
+    pub fn protected(&self) -> bool {
+        self.root()
+            .child_elements()
+            .find(|e| is_main(e, "workbookProtection"))
+            .is_some_and(|p| on(p.attribute(None, "lockStructure")) || on(p.attribute(None, "lockWindows")))
+    }
+
+    /// Whether a sheet that holds no cells (a chart sheet, a dialog sheet) is protected: its
+    /// part's `sheetProtection` turns it on (`content` for a chart sheet, else `sheet`). A
+    /// sheet of cells says so in its facts ([`crate::cells::SheetFacts::protected`]).
+    ///
+    /// # Errors
+    /// The part's XML error.
+    pub fn protected_without_cells(&self, sheet: &SheetEntry) -> Result<bool, SheetsError> {
+        let Some(part) = sheet.part.as_deref() else {
+            return Ok(false);
+        };
+        let Some(tree) = self.package.tree(part)? else {
+            return Ok(false);
+        };
+        let attribute = if sheet.kind.as_deref() == Some("chartsheet") {
+            "content"
+        } else {
+            "sheet"
+        };
+        let protected = tree
+            .root()
+            .child_elements()
+            .find(|e| is_main(e, "sheetProtection"))
+            .is_some_and(|p| on(p.attribute(None, attribute)));
+        Ok(protected)
+    }
+
     /// The calculation properties as written.
     pub fn calculation(&self) -> &Calculation {
         &self.calculation

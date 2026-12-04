@@ -1,6 +1,6 @@
 //! Owns: a shape's properties (`spPr`) written as pptx-agent 0.1 writes them (its
 //! `authoring` and `fill` modules; one home for every format's shapes): the transform
-//! ([`xfrm`]), the preset geometry with its adjustments ([`preset_geometry`], every value in
+//! ([`xfrm`]; its size changed: [`set_extent`]), the preset geometry with its adjustments ([`preset_geometry`], every value in
 //! the preset's order once any is set: [`adjustment_values`]), the fill ([`set_fill`]) and the
 //! outline ([`set_outline`]), each put where the schema wants it in the properties element.
 //! Each DrawingML element is named like `a`, a name in DrawingML's namespace with the prefix
@@ -69,6 +69,27 @@ pub fn xfrm(like: &Name, a: &Name, tag: &str, transform: &Transform) -> Owned {
             .with_attr("cx", &transform.cx.to_string())
             .with_attr("cy", &transform.cy.to_string()),
     )
+}
+
+/// `properties` (a shape's `spPr`) with its extent's `cx` and `cy` where given (0.1's
+/// `_set_extent`): a transform it has none of is made, its extent and offset from
+/// `inherited` (what the shape is drawn with: a placeholder's, along its chain) where not
+/// given.
+pub fn set_extent(properties: &mut Owned, a: &Name, cx: Option<i64>, cy: Option<i64>, inherited: &Transform) {
+    let transform = properties.sub(a, "xfrm", Some(schema::SHAPE_PROPERTIES));
+    let extent = transform.sub(a, "ext", Some(schema::XFRM));
+    for (name, given, from) in [("cx", cx, inherited.cx), ("cy", cy, inherited.cy)] {
+        if let Some(value) = given {
+            extent.set_attr(name, &value.to_string());
+        } else if extent.attr(name).is_none() {
+            extent.set_attr(name, &from.to_string());
+        }
+    }
+    if transform.place("off").is_none() {
+        let offset = transform.sub(a, "off", Some(schema::XFRM));
+        offset.set_attr("x", &inherited.x.to_string());
+        offset.set_attr("y", &inherited.y.to_string());
+    }
 }
 
 /// `a:prstGeom` of `preset` with its `a:avLst` holding `adjustments` (0.1's `_geometry`).

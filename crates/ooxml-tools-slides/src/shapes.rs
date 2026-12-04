@@ -8,6 +8,7 @@
 //! draw, or commit (the call's editor does).
 
 pub mod add_shape;
+mod fit;
 
 use crate::args::{Arrowhead, Dash, Line};
 use crate::edit::Working;

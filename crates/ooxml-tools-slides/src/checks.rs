@@ -15,13 +15,14 @@ use crate::read::sheet::Sheet;
 use ooxml_base::pyfmt::g;
 use ooxml_base::pyfmt::round2;
 use ooxml_slides::{Deck, SlideEntry, EMU_PER_POINT};
+use ooxml_slides_layout::checks::lines::LaidLines;
 use ooxml_slides_layout::checks::row_slack::RowSlack;
 use ooxml_slides_layout::checks::{empty_placeholders, slide_report, Autofit, FitFacts, Problem, SlideReport};
 use ooxml_slides_layout::faces::deck_measure;
 use ooxml_slides_layout::fields::Clock;
 use ooxml_slides_layout::layout_facts::{layout_facts, LayoutFact};
 use ooxml_slides_layout::measured_items;
-use ooxml_slides_layout::{resolve_slide, Fitting, SheetContext};
+use ooxml_slides_layout::{resolve_slide, Fitting, ResolvedSlide, SheetContext};
 use ooxml_tools::problems::Validation;
 use serde_json::{Map, Value};
 use std::collections::HashMap;
@@ -209,6 +210,29 @@ fn measure(deck: &Deck, entry: &SlideEntry, asked: &Asked<'_>) -> Option<Measure
 /// whether it holds text or not (0.1's `_fit_of`); `None` for anything else.
 #[must_use]
 pub fn shape_fit(deck: &Deck, address: &str, clock: Clock) -> Option<FitFacts> {
+    measured_shape(deck, address, clock, |fitting, slide, context, path| {
+        ooxml_slides_layout::checks::shape_fit(fitting, slide, context, path)
+    })
+}
+
+/// The fit and the lines of the text of the shape `address` names on a slide, laid out as
+/// PowerPoint draws it (0.1's `_lay_out`); `None` for anything else, or a shape with no
+/// body laid out.
+#[must_use]
+pub fn shape_lines(deck: &Deck, address: &str, clock: Clock) -> Option<(FitFacts, LaidLines)> {
+    measured_shape(deck, address, clock, |fitting, slide, _, path| {
+        ooxml_slides_layout::checks::lines::shape_lines(fitting, slide, path)
+    })
+}
+
+/// What `measure` makes of the shape `address` names on a slide: the slide resolved and
+/// fitted, and the shape's index path.
+fn measured_shape<T>(
+    deck: &Deck,
+    address: &str,
+    clock: Clock,
+    measure: impl FnOnce(&Fitting<'_>, &ResolvedSlide, &SheetContext<'_>, &[usize]) -> Option<T>,
+) -> Option<T> {
     let entry = deck.slide(slide_id_of(address)?)?;
     if address.contains('/') || !address.contains('.') {
         return None;
@@ -226,9 +250,9 @@ pub fn shape_fit(deck: &Deck, address: &str, clock: Clock) -> Option<FitFacts> {
         .path;
     let slide = resolve_slide(deck, entry).ok()??;
     let context = SheetContext::new(deck, &entry.part).ok()??;
-    let measure = deck_measure(deck);
-    let fitting = Fitting::new(deck, entry, clock, &measure);
-    ooxml_slides_layout::checks::shape_fit(&fitting, &slide, &context, &path)
+    let fonts = deck_measure(deck);
+    let fitting = Fitting::new(deck, entry, clock, &fonts);
+    measure(&fitting, &slide, &context, &path)
 }
 
 /// The checks after a call that touched `touched` (the addresses it changed or made: a
