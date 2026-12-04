@@ -136,22 +136,22 @@ fn halve(pixmap: &Pixmap) -> Option<Pixmap> {
     let mut out = vec![0u8; hw * hh * 4];
     for (rows, line) in pixmap.data().chunks(2 * stride).zip(out.chunks_exact_mut(hw * 4)) {
         let (top, bottom) = rows.split_at(stride.min(rows.len()));
-        let tall = if bottom.is_empty() { 1 } else { 2 };
-        // pairs of pixels across, the bottom row's beside the top's (the top's again where
-        // there is none, counted once)
-        let below = if bottom.is_empty() { top } else { bottom };
-        for ((upper, lower), pixel) in top.chunks(8).zip(below.chunks(8)).zip(line.as_chunks_mut::<4>().0) {
-            let wide = upper.len() / 4;
-            let count = (wide * tall) as u16;
-            for (k, value) in pixel.iter_mut().enumerate() {
-                let mut total = 0u16;
-                for x in 0..wide {
-                    total += u16::from(upper.get(4 * x + k).copied().unwrap_or(0));
-                    if tall == 2 {
-                        total += u16::from(lower.get(4 * x + k).copied().unwrap_or(0));
-                    }
-                }
-                *value = ((total + count / 2) / count) as u8;
+        // an odd last row is averaged with itself: the same mean as over its pixels alone
+        let bottom = if bottom.is_empty() { top } else { bottom };
+        let (top_pairs, top_last) = top.as_chunks::<8>();
+        let (bottom_pairs, bottom_last) = bottom.as_chunks::<8>();
+        let pixels = line.as_chunks_mut::<4>().0;
+        for ((t, b), pixel) in top_pairs.iter().zip(bottom_pairs).zip(pixels.iter_mut()) {
+            let (t0, t1) = t.split_at(4);
+            let (b0, b1) = b.split_at(4);
+            for ((((value, a), c), d), e) in pixel.iter_mut().zip(t0).zip(t1).zip(b0).zip(b1) {
+                *value = ((u16::from(*a) + u16::from(*c) + u16::from(*d) + u16::from(*e) + 2) / 4) as u8;
+            }
+        }
+        // an odd last column: its two pixels (or one, twice)
+        if let Some(pixel) = pixels.get_mut(top_pairs.len()).filter(|_| !top_last.is_empty()) {
+            for ((value, a), b) in pixel.iter_mut().zip(top_last).zip(bottom_last) {
+                *value = (u16::from(*a) + u16::from(*b)).div_ceil(2) as u8;
             }
         }
     }
@@ -367,6 +367,40 @@ mod tests {
         assert_eq!(mime, "image/png");
         let read = Pixmap::decode_png(&level).unwrap_or_else(|e| panic!("{e}"));
         assert_eq!((read.width(), read.height()), (16, 16));
+    }
+
+    /// The halving is the rounded mean over each block's pixels, odd sizes included, against a
+    /// plain reading of that rule.
+    #[test]
+    fn a_halving_is_the_block_mean_at_every_size() {
+        let mut state = 0x2545_f491_u32;
+        for (w, h) in [(1, 1), (2, 1), (1, 2), (3, 3), (5, 2), (8, 7), (13, 9)] {
+            let mut pixmap = Pixmap::new(w, h).unwrap_or_else(|| panic!("a pixmap"));
+            for value in pixmap.data_mut() {
+                state ^= state << 13;
+                state ^= state >> 17;
+                state ^= state << 5;
+                *value = state.to_le_bytes()[0];
+            }
+            let (w, h) = (w as usize, h as usize);
+            let data = pixmap.data();
+            let mut want = Vec::new();
+            for y in (0..h).step_by(2) {
+                for x in (0..w).step_by(2) {
+                    let block: Vec<usize> = [(x, y), (x + 1, y), (x, y + 1), (x + 1, y + 1)]
+                        .into_iter()
+                        .filter(|&(i, j)| i < w && j < h)
+                        .map(|(i, j)| (j * w + i) * 4)
+                        .collect();
+                    for k in 0..4 {
+                        let total: usize = block.iter().map(|at| usize::from(data[at + k])).sum();
+                        want.push(((total + block.len() / 2) / block.len()) as u8);
+                    }
+                }
+            }
+            let half = halve(&pixmap).unwrap_or_else(|| panic!("halved"));
+            assert_eq!(half.data(), &want[..], "{w} x {h}");
+        }
     }
 
     /// A level is the PNG of the halved pixels, read back alike.
