@@ -1,0 +1,472 @@
+{
+ "_about": "What Excel for Mac writes in xl/sharedStrings.xml on save (lane fix-sst): a made-up workbook (sheets Data and More) whose table, count=99 uniqueCount=99, holds 15 items: 0 'Unused first', 5 a rich 'Unused rich' and 9 a phonetic '仮名' used by no cell; 1 and 7 both 'Alpha'; 3 rich text; 4 '漢字' with a phonetic run; 6 used on both sheets; 14 with xml:space; Data!C2 an inline string; Data!A1 uses item 2 before A2 uses item 1. Also a list data validation and a defined name. Each case: saved as opened ('resave'), Data!A1 cleared, Data!A7 written over, Data!B1:B3 cleared in one step. Recorded: the items and their texts in the order Excel wrote them, the sst open tag (count, uniqueCount), every cell's type/index/text, and which parts still hold a text no cell holds. Regenerate with caffeinate -d -i -u python3 crates/ooxml-oracle/excel/probes/shared_strings_probe.py.",
+ "excel": "16.106",
+ "outside_cells": "Nothing outside worksheet cells refers to a shared-string index: by ECMA-376 a pivot cache keeps its own sharedItems, a comment, a data validation list, a defined name, an external link's cache and a chart's strCache hold their text themselves; in the 318 repository and BetterOffice workbooks scanned (2026-12-04), no part but a worksheet holds a t=\"s\" cell (macro sheets and shared-workbook revision logs can: none in the corpus). Here the list validation and the defined name were left as they were and Excel added no item for them.",
+ "input_items": [
+  "<si><t>Unused first</t></si>",
+  "<si><t>Alpha</t></si>",
+  "<si><t>Beta unique</t></si>",
+  "<si><r><rPr><b/><sz val=\"11\"/><rFont val=\"Calibri\"/></rPr><t>Bold</t></r><r><t xml:space=\"preserve\"> tail</t></r></si>",
+  "<si><t>漢字</t><rPh sb=\"0\" eb=\"2\"><t>カンジ</t></rPh><phoneticPr fontId=\"0\" type=\"noConversion\"/></si>",
+  "<si><r><rPr><i/><sz val=\"11\"/><rFont val=\"Calibri\"/></rPr><t>Unused rich</t></r></si>",
+  "<si><t>Shared</t></si>",
+  "<si><t>Alpha</t></si>",
+  "<si><t>More only</t></si>",
+  "<si><t>仮名</t><rPh sb=\"0\" eb=\"2\"><t>カメイ</t></rPh><phoneticPr fontId=\"0\" type=\"noConversion\"/></si>",
+  "<si><t>Overwrite me</t></si>",
+  "<si><t>Range one</t></si>",
+  "<si><t>Range two</t></si>",
+  "<si><t>Range three</t></si>",
+  "<si><t xml:space=\"preserve\">  padded </t></si>"
+ ],
+ "resave": {
+  "steps": null,
+  "outcome": "ok",
+  "detail": "",
+  "saved": {
+   "sst_open_tag": "<sst xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" count=\"14\" uniqueCount=\"13\">",
+   "items": [
+    "<si><t>Alpha</t></si>",
+    "<si><t>Beta unique</t></si>",
+    "<si><r><rPr><b/><sz val=\"11\"/><rFont val=\"Calibri\"/></rPr><t>Bold</t></r><r><rPr><sz val=\"12\"/><color theme=\"1\"/><rFont val=\"Aptos Narrow\"/><family val=\"2\"/><scheme val=\"minor\"/></rPr><t xml:space=\"preserve\"> tail</t></r></si>",
+    "<si><t>漢字</t><rPh sb=\"0\" eb=\"2\"><t>カンジ</t></rPh><phoneticPr fontId=\"0\" type=\"noConversion\"/></si>",
+    "<si><t>Shared</t></si>",
+    "<si><t>Alpha</t></si>",
+    "<si><t>More only</t></si>",
+    "<si><t>Overwrite me</t></si>",
+    "<si><t>Range one</t></si>",
+    "<si><t>Range two</t></si>",
+    "<si><t>Range three</t></si>",
+    "<si><t xml:space=\"preserve\">  padded </t></si>",
+    "<si><t>Inline text</t></si>"
+   ],
+   "texts": [
+    "Alpha",
+    "Beta unique",
+    "Bold tail",
+    "漢字",
+    "Shared",
+    "Alpha",
+    "More only",
+    "Overwrite me",
+    "Range one",
+    "Range two",
+    "Range three",
+    "  padded ",
+    "Inline text"
+   ],
+   "cells": {
+    "Data!A1": {
+     "t": "s",
+     "v": "1",
+     "text": "Beta unique"
+    },
+    "Data!B1": {
+     "t": "s",
+     "v": "8",
+     "text": "Range one"
+    },
+    "Data!C1": {
+     "t": null,
+     "v": "5"
+    },
+    "Data!A2": {
+     "t": "s",
+     "v": "0",
+     "text": "Alpha"
+    },
+    "Data!B2": {
+     "t": "s",
+     "v": "9",
+     "text": "Range two"
+    },
+    "Data!C2": {
+     "t": "s",
+     "v": "12",
+     "text": "Inline text"
+    },
+    "Data!A3": {
+     "t": "s",
+     "v": "2",
+     "text": "Bold tail"
+    },
+    "Data!B3": {
+     "t": "s",
+     "v": "10",
+     "text": "Range three"
+    },
+    "Data!A4": {
+     "t": "s",
+     "v": "3",
+     "text": "漢字"
+    },
+    "Data!A5": {
+     "t": "s",
+     "v": "4",
+     "text": "Shared"
+    },
+    "Data!A6": {
+     "t": "s",
+     "v": "5",
+     "text": "Alpha"
+    },
+    "Data!A7": {
+     "t": "s",
+     "v": "7",
+     "text": "Overwrite me"
+    },
+    "Data!A8": {
+     "t": "s",
+     "v": "11",
+     "text": "  padded "
+    },
+    "More!A1": {
+     "t": "s",
+     "v": "4",
+     "text": "Shared"
+    },
+    "More!A2": {
+     "t": "s",
+     "v": "6",
+     "text": "More only"
+    }
+   },
+   "gone_texts_found_in": {
+    "Unused first": [],
+    "Unused rich": [],
+    "仮名": []
+   }
+  }
+ },
+ "clear_unique": {
+  "steps": [
+   "clear|Data|A1"
+  ],
+  "outcome": "ok",
+  "detail": "",
+  "saved": {
+   "sst_open_tag": "<sst xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" count=\"13\" uniqueCount=\"12\">",
+   "items": [
+    "<si><t>Alpha</t></si>",
+    "<si><r><rPr><b/><sz val=\"11\"/><rFont val=\"Calibri\"/><family val=\"2\"/></rPr><t>Bold</t></r><r><rPr><sz val=\"12\"/><color theme=\"1\"/><rFont val=\"Aptos Narrow\"/><family val=\"2\"/><scheme val=\"minor\"/></rPr><t xml:space=\"preserve\"> tail</t></r></si>",
+    "<si><t>漢字</t><rPh sb=\"0\" eb=\"2\"><t>カンジ</t></rPh><phoneticPr fontId=\"0\" type=\"noConversion\"/></si>",
+    "<si><t>Shared</t></si>",
+    "<si><t>Alpha</t></si>",
+    "<si><t>More only</t></si>",
+    "<si><t>Overwrite me</t></si>",
+    "<si><t>Range one</t></si>",
+    "<si><t>Range two</t></si>",
+    "<si><t>Range three</t></si>",
+    "<si><t xml:space=\"preserve\">  padded </t></si>",
+    "<si><t>Inline text</t></si>"
+   ],
+   "texts": [
+    "Alpha",
+    "Bold tail",
+    "漢字",
+    "Shared",
+    "Alpha",
+    "More only",
+    "Overwrite me",
+    "Range one",
+    "Range two",
+    "Range three",
+    "  padded ",
+    "Inline text"
+   ],
+   "cells": {
+    "Data!B1": {
+     "t": "s",
+     "v": "7",
+     "text": "Range one"
+    },
+    "Data!C1": {
+     "t": null,
+     "v": "5"
+    },
+    "Data!A2": {
+     "t": "s",
+     "v": "0",
+     "text": "Alpha"
+    },
+    "Data!B2": {
+     "t": "s",
+     "v": "8",
+     "text": "Range two"
+    },
+    "Data!C2": {
+     "t": "s",
+     "v": "11",
+     "text": "Inline text"
+    },
+    "Data!A3": {
+     "t": "s",
+     "v": "1",
+     "text": "Bold tail"
+    },
+    "Data!B3": {
+     "t": "s",
+     "v": "9",
+     "text": "Range three"
+    },
+    "Data!A4": {
+     "t": "s",
+     "v": "2",
+     "text": "漢字"
+    },
+    "Data!A5": {
+     "t": "s",
+     "v": "3",
+     "text": "Shared"
+    },
+    "Data!A6": {
+     "t": "s",
+     "v": "4",
+     "text": "Alpha"
+    },
+    "Data!A7": {
+     "t": "s",
+     "v": "6",
+     "text": "Overwrite me"
+    },
+    "Data!A8": {
+     "t": "s",
+     "v": "10",
+     "text": "  padded "
+    },
+    "More!A1": {
+     "t": "s",
+     "v": "3",
+     "text": "Shared"
+    },
+    "More!A2": {
+     "t": "s",
+     "v": "5",
+     "text": "More only"
+    }
+   },
+   "gone_texts_found_in": {
+    "Beta unique": []
+   }
+  }
+ },
+ "overwrite": {
+  "steps": [
+   "text|Data|A7|Fresh text"
+  ],
+  "outcome": "ok",
+  "detail": "",
+  "saved": {
+   "sst_open_tag": "<sst xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" count=\"14\" uniqueCount=\"13\">",
+   "items": [
+    "<si><t>Alpha</t></si>",
+    "<si><t>Beta unique</t></si>",
+    "<si><r><rPr><b/><sz val=\"11\"/><rFont val=\"Calibri\"/><family val=\"2\"/></rPr><t>Bold</t></r><r><rPr><sz val=\"12\"/><color theme=\"1\"/><rFont val=\"Aptos Narrow\"/><family val=\"2\"/><scheme val=\"minor\"/></rPr><t xml:space=\"preserve\"> tail</t></r></si>",
+    "<si><t>漢字</t><rPh sb=\"0\" eb=\"2\"><t>カンジ</t></rPh><phoneticPr fontId=\"0\" type=\"noConversion\"/></si>",
+    "<si><t>Shared</t></si>",
+    "<si><t>Alpha</t></si>",
+    "<si><t>More only</t></si>",
+    "<si><t>Range one</t></si>",
+    "<si><t>Range two</t></si>",
+    "<si><t>Range three</t></si>",
+    "<si><t xml:space=\"preserve\">  padded </t></si>",
+    "<si><t>Inline text</t></si>",
+    "<si><t>Fresh text</t></si>"
+   ],
+   "texts": [
+    "Alpha",
+    "Beta unique",
+    "Bold tail",
+    "漢字",
+    "Shared",
+    "Alpha",
+    "More only",
+    "Range one",
+    "Range two",
+    "Range three",
+    "  padded ",
+    "Inline text",
+    "Fresh text"
+   ],
+   "cells": {
+    "Data!A1": {
+     "t": "s",
+     "v": "1",
+     "text": "Beta unique"
+    },
+    "Data!B1": {
+     "t": "s",
+     "v": "7",
+     "text": "Range one"
+    },
+    "Data!C1": {
+     "t": null,
+     "v": "5"
+    },
+    "Data!A2": {
+     "t": "s",
+     "v": "0",
+     "text": "Alpha"
+    },
+    "Data!B2": {
+     "t": "s",
+     "v": "8",
+     "text": "Range two"
+    },
+    "Data!C2": {
+     "t": "s",
+     "v": "11",
+     "text": "Inline text"
+    },
+    "Data!A3": {
+     "t": "s",
+     "v": "2",
+     "text": "Bold tail"
+    },
+    "Data!B3": {
+     "t": "s",
+     "v": "9",
+     "text": "Range three"
+    },
+    "Data!A4": {
+     "t": "s",
+     "v": "3",
+     "text": "漢字"
+    },
+    "Data!A5": {
+     "t": "s",
+     "v": "4",
+     "text": "Shared"
+    },
+    "Data!A6": {
+     "t": "s",
+     "v": "5",
+     "text": "Alpha"
+    },
+    "Data!A7": {
+     "t": "s",
+     "v": "12",
+     "text": "Fresh text"
+    },
+    "Data!A8": {
+     "t": "s",
+     "v": "10",
+     "text": "  padded "
+    },
+    "More!A1": {
+     "t": "s",
+     "v": "4",
+     "text": "Shared"
+    },
+    "More!A2": {
+     "t": "s",
+     "v": "6",
+     "text": "More only"
+    }
+   },
+   "gone_texts_found_in": {
+    "Overwrite me": []
+   }
+  }
+ },
+ "clear_range": {
+  "steps": [
+   "clear|Data|B1:B3"
+  ],
+  "outcome": "ok",
+  "detail": "",
+  "saved": {
+   "sst_open_tag": "<sst xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" count=\"11\" uniqueCount=\"10\">",
+   "items": [
+    "<si><t>Alpha</t></si>",
+    "<si><t>Beta unique</t></si>",
+    "<si><r><rPr><b/><sz val=\"11\"/><rFont val=\"Calibri\"/><family val=\"2\"/></rPr><t>Bold</t></r><r><rPr><sz val=\"12\"/><color theme=\"1\"/><rFont val=\"Aptos Narrow\"/><family val=\"2\"/><scheme val=\"minor\"/></rPr><t xml:space=\"preserve\"> tail</t></r></si>",
+    "<si><t>漢字</t><rPh sb=\"0\" eb=\"2\"><t>カンジ</t></rPh><phoneticPr fontId=\"0\" type=\"noConversion\"/></si>",
+    "<si><t>Shared</t></si>",
+    "<si><t>Alpha</t></si>",
+    "<si><t>More only</t></si>",
+    "<si><t>Overwrite me</t></si>",
+    "<si><t xml:space=\"preserve\">  padded </t></si>",
+    "<si><t>Inline text</t></si>"
+   ],
+   "texts": [
+    "Alpha",
+    "Beta unique",
+    "Bold tail",
+    "漢字",
+    "Shared",
+    "Alpha",
+    "More only",
+    "Overwrite me",
+    "  padded ",
+    "Inline text"
+   ],
+   "cells": {
+    "Data!A1": {
+     "t": "s",
+     "v": "1",
+     "text": "Beta unique"
+    },
+    "Data!C1": {
+     "t": null,
+     "v": "5"
+    },
+    "Data!A2": {
+     "t": "s",
+     "v": "0",
+     "text": "Alpha"
+    },
+    "Data!C2": {
+     "t": "s",
+     "v": "9",
+     "text": "Inline text"
+    },
+    "Data!A3": {
+     "t": "s",
+     "v": "2",
+     "text": "Bold tail"
+    },
+    "Data!A4": {
+     "t": "s",
+     "v": "3",
+     "text": "漢字"
+    },
+    "Data!A5": {
+     "t": "s",
+     "v": "4",
+     "text": "Shared"
+    },
+    "Data!A6": {
+     "t": "s",
+     "v": "5",
+     "text": "Alpha"
+    },
+    "Data!A7": {
+     "t": "s",
+     "v": "7",
+     "text": "Overwrite me"
+    },
+    "Data!A8": {
+     "t": "s",
+     "v": "8",
+     "text": "  padded "
+    },
+    "More!A1": {
+     "t": "s",
+     "v": "4",
+     "text": "Shared"
+    },
+    "More!A2": {
+     "t": "s",
+     "v": "6",
+     "text": "More only"
+    }
+   },
+   "gone_texts_found_in": {
+    "Range one": [],
+    "Range two": [],
+    "Range three": []
+   }
+  }
+ }
+}

@@ -2,7 +2,9 @@
 //! `Workbook.finish` write it (worked out with `ooxml_edit.sheets.workbook` on the same
 //! parts, 2026-11-21): a number over a number, a text as a new shared string and as one
 //! there already, a blank that empties a cell and its row, a new row and cell in order, the
-//! table's column named after its header, the counts and the dimension.
+//! table's column named after its header, the counts and the dimension; and the shared
+//! strings no cell uses any more dropped on save, as Excel drops them (lane fix-sst), where
+//! ooxml-edit keeps them.
 
 use ooxml_opc::{Limits, Package};
 use ooxml_sheets::{Cell, SheetsError, WorkbookWriter, Write};
@@ -106,13 +108,17 @@ fn cells_are_written_and_kept_in_step() {
     let sheet = part(&out, "xl/worksheets/sheet1.xml");
     assert!(sheet.contains(r#"<dimension ref="A1:C5"/>"#), "{sheet}");
     assert!(
-        sheet.contains(r#"<row r="1" spans="1:2"><c r="B1" t="s"><v>3</v></c></row>"#),
+        sheet.contains(r#"<row r="1" spans="1:2"><c r="B1" t="s"><v>1</v></c></row>"#),
         "{sheet}"
     );
     assert!(sheet.contains(r#"<c r="B2" s="3"><v>11.5</v></c>"#), "{sheet}");
     assert!(sheet.contains(r#"<row r="3" spans="1:1"><c r="A3" t="s"><v>0</v></c></row><row r="5"><c r="C5" s="3"><v>1e+16</v></c></row>"#), "{sheet}");
     let strings = part(&out, "xl/sharedStrings.xml");
-    assert!(strings.contains(r#"count="3" uniqueCount="4"><si><t>Q1</t></si><si><t>North</t></si><si><t>Q2</t></si><si><t>South</t></si></sst>"#), "{strings}");
+    // North (B1's) and Q2 (A3's) are no cell's any more: dropped, South renumbered
+    assert!(
+        strings.contains(r#"count="3" uniqueCount="2"><si><t>Q1</t></si><si><t>South</t></si></sst>"#),
+        "{strings}"
+    );
     let table = part(&out, "xl/tables/table1.xml");
     assert!(
         table.contains(r#"<tableColumn id="1" name=" "/><tableColumn id="2" name="South"/>"#),

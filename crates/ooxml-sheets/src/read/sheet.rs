@@ -1,12 +1,8 @@
 //! Owns: where a start tag of a sheet part is, as its root's children and `sheetData`'s rows
 //! are walked ([`Walk`]: a row, another child of the root, something else in `sheetData`),
-//! for the readers that scan a sheet part (`store`'s reading on); and the count
-//! of a part's shared-string cells ([`shared_string_cells`]).
+//! for the readers that scan a sheet part (`store`'s reading on).
 //!
 //! Must not: hold a row, or say what a row's cells hold.
-
-use crate::SheetsError;
-use ooxml_xml::{scan, Limits, Token, XmlError};
 
 /// Where a start tag of a sheet part is, as its root's children and `sheetData`'s rows are
 /// walked.
@@ -65,29 +61,4 @@ impl Walk {
         }
         self.depth = self.depth.saturating_sub(1);
     }
-}
-
-/// How many cells of the sheet part `bytes` (SpreadsheetML's transitional `c`, at any depth)
-/// hold a shared string (`t="s"`): counted from the start tags alone, scanned.
-///
-/// # Errors
-/// The part's XML error.
-pub(crate) fn shared_string_cells(part: &str, bytes: &[u8], limits: &Limits) -> Result<usize, SheetsError> {
-    scan(bytes, limits, |reader| {
-        let mut count = 0usize;
-        while let Some(token) = reader.next()? {
-            if let Token::Start(tag) = token {
-                if tag.is(Some(crate::SML_NS), "c") && tag.attribute(None, "t") == Some("s") {
-                    count += 1;
-                }
-            }
-        }
-        Ok(count)
-    })
-    .map_err(|error: XmlError| {
-        SheetsError::Package(ooxml_opc::OpcError::Xml {
-            part: part.to_owned(),
-            error,
-        })
-    })
 }
