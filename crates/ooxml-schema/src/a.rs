@@ -4580,3 +4580,442 @@ impl<'a> TableCellProperties<'a> {
         xmlread::insert_ordered(self.0, Self::ORDER, child)
     }
 }
+
+/// `a:tblStyleLst` (`ppt/tableStyles.xml`): the default style and the deck's own.
+#[derive(Debug, Clone, Copy)]
+pub struct TableStyleList<'a>(&'a Element);
+
+impl<'a> TableStyleList<'a> {
+    /// The local name this view reads.
+    pub const LOCAL: &'static str = "tblStyleLst";
+
+    /// `element` as this view, if its local name is `tblStyleLst`.
+    pub fn of(element: &'a Element) -> Option<Self> {
+        (element.name().local() == Self::LOCAL).then_some(Self(element))
+    }
+
+    /// `element` read as this view, whatever its name.
+    pub fn new(element: &'a Element) -> Self {
+        Self(element)
+    }
+
+    /// The element.
+    pub fn element(self) -> &'a Element {
+        self.0
+    }
+
+    /// `@def` (str).
+    pub fn default_id(self) -> Option<&'a str> {
+        xmlread::attr(self.0, "def")
+    }
+
+    /// Every `tblStyle` child, in order.
+    pub fn styles(self) -> impl Iterator<Item = TableStyle<'a>> {
+        xmlread::children(self.0, "tblStyle").map(TableStyle::new)
+    }
+}
+
+/// `a:tblStyle`: an id, a name, a background and its conditional regions.
+#[derive(Debug, Clone, Copy)]
+pub struct TableStyle<'a>(&'a Element);
+
+impl<'a> TableStyle<'a> {
+    /// The local name this view reads.
+    pub const LOCAL: &'static str = "tblStyle";
+
+    /// `element` as this view, if its local name is `tblStyle`.
+    pub fn of(element: &'a Element) -> Option<Self> {
+        (element.name().local() == Self::LOCAL).then_some(Self(element))
+    }
+
+    /// `element` read as this view, whatever its name.
+    pub fn new(element: &'a Element) -> Self {
+        Self(element)
+    }
+
+    /// The element.
+    pub fn element(self) -> &'a Element {
+        self.0
+    }
+
+    /// `@styleId` (str).
+    pub fn id(self) -> Option<&'a str> {
+        xmlread::attr(self.0, "styleId")
+    }
+
+    /// `@styleName` (str).
+    pub fn name(self) -> Option<&'a str> {
+        xmlread::attr(self.0, "styleName")
+    }
+
+    /// The first `tblBg` child.
+    pub fn background(self) -> Option<TableBackground<'a>> {
+        xmlread::child(self.0, "tblBg").map(TableBackground::new)
+    }
+
+    /// The first `wholeTbl` child.
+    pub fn whole_table(self) -> Option<TableRegion<'a>> {
+        xmlread::child(self.0, "wholeTbl").map(TableRegion::new)
+    }
+
+    /// The first `band1H` child.
+    pub fn band1_h(self) -> Option<TableRegion<'a>> {
+        xmlread::child(self.0, "band1H").map(TableRegion::new)
+    }
+
+    /// The first `band2H` child.
+    pub fn band2_h(self) -> Option<TableRegion<'a>> {
+        xmlread::child(self.0, "band2H").map(TableRegion::new)
+    }
+
+    /// The first `band1V` child.
+    pub fn band1_v(self) -> Option<TableRegion<'a>> {
+        xmlread::child(self.0, "band1V").map(TableRegion::new)
+    }
+
+    /// The first `band2V` child.
+    pub fn band2_v(self) -> Option<TableRegion<'a>> {
+        xmlread::child(self.0, "band2V").map(TableRegion::new)
+    }
+
+    /// The first `lastCol` child.
+    pub fn last_col(self) -> Option<TableRegion<'a>> {
+        xmlread::child(self.0, "lastCol").map(TableRegion::new)
+    }
+
+    /// The first `firstCol` child.
+    pub fn first_col(self) -> Option<TableRegion<'a>> {
+        xmlread::child(self.0, "firstCol").map(TableRegion::new)
+    }
+
+    /// The first `lastRow` child.
+    pub fn last_row(self) -> Option<TableRegion<'a>> {
+        xmlread::child(self.0, "lastRow").map(TableRegion::new)
+    }
+
+    /// The first `firstRow` child.
+    pub fn first_row(self) -> Option<TableRegion<'a>> {
+        xmlread::child(self.0, "firstRow").map(TableRegion::new)
+    }
+
+    /// The first `seCell` child.
+    pub fn se_cell(self) -> Option<TableRegion<'a>> {
+        xmlread::child(self.0, "seCell").map(TableRegion::new)
+    }
+
+    /// The first `swCell` child.
+    pub fn sw_cell(self) -> Option<TableRegion<'a>> {
+        xmlread::child(self.0, "swCell").map(TableRegion::new)
+    }
+
+    /// The first `neCell` child.
+    pub fn ne_cell(self) -> Option<TableRegion<'a>> {
+        xmlread::child(self.0, "neCell").map(TableRegion::new)
+    }
+
+    /// The first `nwCell` child.
+    pub fn nw_cell(self) -> Option<TableRegion<'a>> {
+        xmlread::child(self.0, "nwCell").map(TableRegion::new)
+    }
+}
+
+/// `a:tblBg`: a fill or a theme fill style, and effects or a theme effect style.
+#[derive(Debug, Clone, Copy)]
+pub struct TableBackground<'a>(&'a Element);
+
+impl<'a> TableBackground<'a> {
+    /// The local name this view reads.
+    pub const LOCAL: &'static str = "tblBg";
+
+    /// `element` as this view, if its local name is `tblBg`.
+    pub fn of(element: &'a Element) -> Option<Self> {
+        (element.name().local() == Self::LOCAL).then_some(Self(element))
+    }
+
+    /// `element` read as this view, whatever its name.
+    pub fn new(element: &'a Element) -> Self {
+        Self(element)
+    }
+
+    /// The element.
+    pub fn element(self) -> &'a Element {
+        self.0
+    }
+
+    /// The first `fill` child.
+    pub fn fill(self) -> Option<Any<'a>> {
+        xmlread::child(self.0, "fill").map(Any::new)
+    }
+
+    /// The first `fillRef` child.
+    pub fn fill_ref(self) -> Option<StyleRef<'a>> {
+        xmlread::child(self.0, "fillRef").map(StyleRef::new)
+    }
+
+    /// The first `effect` child.
+    pub fn effect(self) -> Option<TableEffect<'a>> {
+        xmlread::child(self.0, "effect").map(TableEffect::new)
+    }
+
+    /// The first `effectRef` child.
+    pub fn effect_ref(self) -> Option<StyleRef<'a>> {
+        xmlread::child(self.0, "effectRef").map(StyleRef::new)
+    }
+}
+
+/// `a:tblBg/a:effect`: an effect list.
+#[derive(Debug, Clone, Copy)]
+pub struct TableEffect<'a>(&'a Element);
+
+impl<'a> TableEffect<'a> {
+    /// The local name this view reads.
+    pub const LOCAL: &'static str = "effect";
+
+    /// `element` as this view, if its local name is `effect`.
+    pub fn of(element: &'a Element) -> Option<Self> {
+        (element.name().local() == Self::LOCAL).then_some(Self(element))
+    }
+
+    /// `element` read as this view, whatever its name.
+    pub fn new(element: &'a Element) -> Self {
+        Self(element)
+    }
+
+    /// The element.
+    pub fn element(self) -> &'a Element {
+        self.0
+    }
+
+    /// The first `effectLst` child.
+    pub fn list(self) -> Option<EffectList<'a>> {
+        xmlread::child(self.0, "effectLst").map(EffectList::new)
+    }
+}
+
+/// A table style's region (`a:wholeTbl`, `a:band1H`, `a:firstRow`...): its text and its cells.
+#[derive(Debug, Clone, Copy)]
+pub struct TableRegion<'a>(&'a Element);
+
+impl<'a> TableRegion<'a> {
+    /// `element` read as this view, whatever its name.
+    pub fn new(element: &'a Element) -> Self {
+        Self(element)
+    }
+
+    /// The element.
+    pub fn element(self) -> &'a Element {
+        self.0
+    }
+
+    /// The first `tcTxStyle` child.
+    pub fn text(self) -> Option<TableTextStyle<'a>> {
+        xmlread::child(self.0, "tcTxStyle").map(TableTextStyle::new)
+    }
+
+    /// The first `tcStyle` child.
+    pub fn cell(self) -> Option<TableCellStyle<'a>> {
+        xmlread::child(self.0, "tcStyle").map(TableCellStyle::new)
+    }
+}
+
+/// `a:tcTxStyle`: bold and italic (`on`, `off`, `def`), a face or a theme face, a colour.
+#[derive(Debug, Clone, Copy)]
+pub struct TableTextStyle<'a>(&'a Element);
+
+impl<'a> TableTextStyle<'a> {
+    /// The local name this view reads.
+    pub const LOCAL: &'static str = "tcTxStyle";
+
+    /// `element` as this view, if its local name is `tcTxStyle`.
+    pub fn of(element: &'a Element) -> Option<Self> {
+        (element.name().local() == Self::LOCAL).then_some(Self(element))
+    }
+
+    /// `element` read as this view, whatever its name.
+    pub fn new(element: &'a Element) -> Self {
+        Self(element)
+    }
+
+    /// The element.
+    pub fn element(self) -> &'a Element {
+        self.0
+    }
+
+    /// `@b` (str).
+    pub fn bold(self) -> Option<&'a str> {
+        xmlread::attr(self.0, "b")
+    }
+
+    /// `@i` (str).
+    pub fn italic(self) -> Option<&'a str> {
+        xmlread::attr(self.0, "i")
+    }
+
+    /// The first `font` child.
+    pub fn font(self) -> Option<TableFont<'a>> {
+        xmlread::child(self.0, "font").map(TableFont::new)
+    }
+
+    /// The first `fontRef` child.
+    pub fn font_ref(self) -> Option<StyleRef<'a>> {
+        xmlread::child(self.0, "fontRef").map(StyleRef::new)
+    }
+}
+
+/// `a:tcTxStyle/a:font`: typefaces by script.
+#[derive(Debug, Clone, Copy)]
+pub struct TableFont<'a>(&'a Element);
+
+impl<'a> TableFont<'a> {
+    /// The local name this view reads.
+    pub const LOCAL: &'static str = "font";
+
+    /// `element` as this view, if its local name is `font`.
+    pub fn of(element: &'a Element) -> Option<Self> {
+        (element.name().local() == Self::LOCAL).then_some(Self(element))
+    }
+
+    /// `element` read as this view, whatever its name.
+    pub fn new(element: &'a Element) -> Self {
+        Self(element)
+    }
+
+    /// The element.
+    pub fn element(self) -> &'a Element {
+        self.0
+    }
+
+    /// The first `latin` child.
+    pub fn latin(self) -> Option<TextFont<'a>> {
+        xmlread::child(self.0, "latin").map(TextFont::new)
+    }
+
+    /// The first `ea` child.
+    pub fn east_asian(self) -> Option<TextFont<'a>> {
+        xmlread::child(self.0, "ea").map(TextFont::new)
+    }
+
+    /// The first `cs` child.
+    pub fn complex(self) -> Option<TextFont<'a>> {
+        xmlread::child(self.0, "cs").map(TextFont::new)
+    }
+}
+
+/// `a:tcStyle`: borders, and a fill or a theme fill style.
+#[derive(Debug, Clone, Copy)]
+pub struct TableCellStyle<'a>(&'a Element);
+
+impl<'a> TableCellStyle<'a> {
+    /// The local name this view reads.
+    pub const LOCAL: &'static str = "tcStyle";
+
+    /// `element` as this view, if its local name is `tcStyle`.
+    pub fn of(element: &'a Element) -> Option<Self> {
+        (element.name().local() == Self::LOCAL).then_some(Self(element))
+    }
+
+    /// `element` read as this view, whatever its name.
+    pub fn new(element: &'a Element) -> Self {
+        Self(element)
+    }
+
+    /// The element.
+    pub fn element(self) -> &'a Element {
+        self.0
+    }
+
+    /// The first `tcBdr` child.
+    pub fn borders(self) -> Option<TableBorders<'a>> {
+        xmlread::child(self.0, "tcBdr").map(TableBorders::new)
+    }
+
+    /// The first `fill` child.
+    pub fn fill(self) -> Option<Any<'a>> {
+        xmlread::child(self.0, "fill").map(Any::new)
+    }
+
+    /// The first `fillRef` child.
+    pub fn fill_ref(self) -> Option<StyleRef<'a>> {
+        xmlread::child(self.0, "fillRef").map(StyleRef::new)
+    }
+}
+
+/// `a:tcBdr`: a region's edges and the lines inside it.
+#[derive(Debug, Clone, Copy)]
+pub struct TableBorders<'a>(&'a Element);
+
+impl<'a> TableBorders<'a> {
+    /// The local name this view reads.
+    pub const LOCAL: &'static str = "tcBdr";
+
+    /// `element` as this view, if its local name is `tcBdr`.
+    pub fn of(element: &'a Element) -> Option<Self> {
+        (element.name().local() == Self::LOCAL).then_some(Self(element))
+    }
+
+    /// `element` read as this view, whatever its name.
+    pub fn new(element: &'a Element) -> Self {
+        Self(element)
+    }
+
+    /// The element.
+    pub fn element(self) -> &'a Element {
+        self.0
+    }
+
+    /// The first `left` child.
+    pub fn left(self) -> Option<TableBorder<'a>> {
+        xmlread::child(self.0, "left").map(TableBorder::new)
+    }
+
+    /// The first `right` child.
+    pub fn right(self) -> Option<TableBorder<'a>> {
+        xmlread::child(self.0, "right").map(TableBorder::new)
+    }
+
+    /// The first `top` child.
+    pub fn top(self) -> Option<TableBorder<'a>> {
+        xmlread::child(self.0, "top").map(TableBorder::new)
+    }
+
+    /// The first `bottom` child.
+    pub fn bottom(self) -> Option<TableBorder<'a>> {
+        xmlread::child(self.0, "bottom").map(TableBorder::new)
+    }
+
+    /// The first `insideH` child.
+    pub fn inside_h(self) -> Option<TableBorder<'a>> {
+        xmlread::child(self.0, "insideH").map(TableBorder::new)
+    }
+
+    /// The first `insideV` child.
+    pub fn inside_v(self) -> Option<TableBorder<'a>> {
+        xmlread::child(self.0, "insideV").map(TableBorder::new)
+    }
+}
+
+/// One `a:tcBdr` edge: a line, or a theme line style.
+#[derive(Debug, Clone, Copy)]
+pub struct TableBorder<'a>(&'a Element);
+
+impl<'a> TableBorder<'a> {
+    /// `element` read as this view, whatever its name.
+    pub fn new(element: &'a Element) -> Self {
+        Self(element)
+    }
+
+    /// The element.
+    pub fn element(self) -> &'a Element {
+        self.0
+    }
+
+    /// The first `ln` child.
+    pub fn line(self) -> Option<Ln<'a>> {
+        xmlread::child(self.0, "ln").map(Ln::new)
+    }
+
+    /// The first `lnRef` child.
+    pub fn line_ref(self) -> Option<StyleRef<'a>> {
+        xmlread::child(self.0, "lnRef").map(StyleRef::new)
+    }
+}

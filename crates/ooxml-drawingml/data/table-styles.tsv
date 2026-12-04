@@ -1,0 +1,502 @@
+# PowerPoint's built-in table styles as PowerPoint 16 draws them, measured (ooxml-drawingml's table_styles module says how).
+# Written 2026-12-04 from pptx2svg 0.3.10's catalogue (reference 2441c66d); a re-measurement edits this file. Tab separated:
+# style GUID; region name fill text bold borders (a colour is slot or slot/transform, - none; bold 1 or 0;
+# borders side=points:colour, comma separated, - none); themed GUID family accent; family name a:tblStyle's children.
+style	{2D5ABB26-0587-4C30-8999-92F81FD0307C}
+region	wholeTbl	-	dk1	0	-
+style	{5940675A-B579-460E-94D1-54222C63F5DA}
+region	wholeTbl	-	dk1	0	left=1.0:dk1,right=1.0:dk1,top=1.0:dk1,bottom=1.0:dk1,insideH=1.0:dk1,insideV=1.0:dk1
+style	{9D7B26C5-4107-4FEC-AEDC-1716B250A1EF}
+region	wholeTbl	-	dk1	0	top=1.0:dk1,bottom=1.0:dk1
+region	band1V	dk1/alpha20	-	0	-
+region	band1H	dk1/alpha20	-	0	-
+region	lastCol	-	-	1	-
+region	firstCol	-	-	1	-
+region	lastRow	-	-	1	top=1.0:dk1
+region	firstRow	-	-	1	bottom=1.0:dk1
+style	{3B4B98B0-60AC-42C2-AFA5-B58CD77FA1E5}
+region	wholeTbl	-	dk1	0	top=1.0:accent1,bottom=1.0:accent1
+region	band1V	accent1/alpha20	-	0	-
+region	band1H	accent1/alpha20	-	0	-
+region	lastCol	-	-	1	-
+region	firstCol	-	-	1	-
+region	lastRow	-	-	1	top=1.0:accent1
+region	firstRow	-	-	1	bottom=1.0:accent1
+style	{0E3FDE45-AF77-4B5C-9715-49D594BDF05E}
+region	wholeTbl	-	dk1	0	top=1.0:accent2,bottom=1.0:accent2
+region	band1V	accent2/alpha20	-	0	-
+region	band1H	accent2/alpha20	-	0	-
+region	lastCol	-	-	1	-
+region	firstCol	-	-	1	-
+region	lastRow	-	-	1	top=1.0:accent2
+region	firstRow	-	-	1	bottom=1.0:accent2
+style	{C083E6E3-FA7D-4D7B-A595-EF9225AFEA82}
+region	wholeTbl	-	dk1	0	top=1.0:accent3,bottom=1.0:accent3
+region	band1V	accent3/alpha20	-	0	-
+region	band1H	accent3/alpha20	-	0	-
+region	lastCol	-	-	1	-
+region	firstCol	-	-	1	-
+region	lastRow	-	-	1	top=1.0:accent3
+region	firstRow	-	-	1	bottom=1.0:accent3
+style	{D27102A9-8310-4765-A935-A1911B00CA55}
+region	wholeTbl	-	dk1	0	top=1.0:accent4,bottom=1.0:accent4
+region	band1V	accent4/alpha20	-	0	-
+region	band1H	accent4/alpha20	-	0	-
+region	lastCol	-	-	1	-
+region	firstCol	-	-	1	-
+region	lastRow	-	-	1	top=1.0:accent4
+region	firstRow	-	-	1	bottom=1.0:accent4
+style	{5FD0F851-EC5A-4D38-B0AD-8093EC10F338}
+region	wholeTbl	-	dk1	0	top=1.0:accent5,bottom=1.0:accent5
+region	band1V	accent5/alpha20	-	0	-
+region	band1H	accent5/alpha20	-	0	-
+region	lastCol	-	-	1	-
+region	firstCol	-	-	1	-
+region	lastRow	-	-	1	top=1.0:accent5
+region	firstRow	-	-	1	bottom=1.0:accent5
+style	{68D230F3-CF80-4859-8CE7-A43EE81993B5}
+region	wholeTbl	-	dk1	0	top=1.0:accent6,bottom=1.0:accent6
+region	band1V	accent6/alpha20	-	0	-
+region	band1H	accent6/alpha20	-	0	-
+region	lastCol	-	-	1	-
+region	firstCol	-	-	1	-
+region	lastRow	-	-	1	top=1.0:accent6
+region	firstRow	-	-	1	bottom=1.0:accent6
+style	{7E9639D4-E3E2-4D34-9284-5A2195B3D0D7}
+region	wholeTbl	-	dk1	0	left=1.0:dk1,right=1.0:dk1,top=1.0:dk1,bottom=1.0:dk1
+region	band1V	-	-	0	left=1.0:dk1,right=1.0:dk1
+region	band1H	-	-	0	top=1.0:dk1,bottom=1.0:dk1
+region	lastCol	-	-	1	-
+region	firstCol	-	-	1	-
+region	lastRow	-	-	1	top=3.0:dk1
+region	firstRow	dk1	lt1	1	-
+style	{69012ECD-51FC-41F1-AA8D-1B2483CD663E}
+region	wholeTbl	-	dk1	0	left=1.0:accent1,right=1.0:accent1,top=1.0:accent1,bottom=1.0:accent1
+region	band1V	-	-	0	left=1.0:accent1,right=1.0:accent1
+region	band1H	-	-	0	top=1.0:accent1,bottom=1.0:accent1
+region	lastCol	-	-	1	-
+region	firstCol	-	-	1	-
+region	lastRow	-	-	1	top=3.0:accent1
+region	firstRow	accent1	lt1	1	-
+style	{72833802-FEF1-4C79-8D5D-14CF1EAF98D9}
+region	wholeTbl	-	dk1	0	left=1.0:accent2,right=1.0:accent2,top=1.0:accent2,bottom=1.0:accent2
+region	band1V	-	-	0	left=1.0:accent2,right=1.0:accent2
+region	band1H	-	-	0	top=1.0:accent2,bottom=1.0:accent2
+region	lastCol	-	-	1	-
+region	firstCol	-	-	1	-
+region	lastRow	-	-	1	top=3.0:accent2
+region	firstRow	accent2	lt1	1	-
+style	{F2DE63D5-997A-4646-A377-4702673A728D}
+region	wholeTbl	-	dk1	0	left=1.0:accent3,right=1.0:accent3,top=1.0:accent3,bottom=1.0:accent3
+region	band1V	-	-	0	left=1.0:accent3,right=1.0:accent3
+region	band1H	-	-	0	top=1.0:accent3,bottom=1.0:accent3
+region	lastCol	-	-	1	-
+region	firstCol	-	-	1	-
+region	lastRow	-	-	1	top=3.0:accent3
+region	firstRow	accent3	lt1	1	-
+style	{17292A2E-F333-43FB-9621-5CBBE7FDCDCB}
+region	wholeTbl	-	dk1	0	left=1.0:accent4,right=1.0:accent4,top=1.0:accent4,bottom=1.0:accent4
+region	band1V	-	-	0	left=1.0:accent4,right=1.0:accent4
+region	band1H	-	-	0	top=1.0:accent4,bottom=1.0:accent4
+region	lastCol	-	-	1	-
+region	firstCol	-	-	1	-
+region	lastRow	-	-	1	top=3.0:accent4
+region	firstRow	accent4	lt1	1	-
+style	{5A111915-BE36-4E01-A7E5-04B1672EAD32}
+region	wholeTbl	-	dk1	0	left=1.0:accent5,right=1.0:accent5,top=1.0:accent5,bottom=1.0:accent5
+region	band1V	-	-	0	left=1.0:accent5,right=1.0:accent5
+region	band1H	-	-	0	top=1.0:accent5,bottom=1.0:accent5
+region	lastCol	-	-	1	-
+region	firstCol	-	-	1	-
+region	lastRow	-	-	1	top=3.0:accent5
+region	firstRow	accent5	lt1	1	-
+style	{912C8C85-51F0-491E-9774-3900AFEF0FD7}
+region	wholeTbl	-	dk1	0	left=1.0:accent6,right=1.0:accent6,top=1.0:accent6,bottom=1.0:accent6
+region	band1V	-	-	0	left=1.0:accent6,right=1.0:accent6
+region	band1H	-	-	0	top=1.0:accent6,bottom=1.0:accent6
+region	lastCol	-	-	1	-
+region	firstCol	-	-	1	-
+region	lastRow	-	-	1	top=3.0:accent6
+region	firstRow	accent6	lt1	1	-
+style	{616DA210-FB5B-4158-B5E0-FEB733F419BA}
+region	wholeTbl	-	dk1	0	left=1.0:dk1,right=1.0:dk1,top=1.0:dk1,bottom=1.0:dk1,insideH=1.0:dk1,insideV=1.0:dk1
+region	band1V	dk1/alpha20	-	0	-
+region	band1H	dk1/alpha20	-	0	-
+region	lastCol	-	-	1	-
+region	firstCol	-	-	1	-
+region	lastRow	-	-	1	top=3.0:dk1
+region	firstRow	-	-	1	bottom=2.0:dk1
+style	{BC89EF96-8CEA-46FF-86C4-4CE0E7609802}
+region	wholeTbl	-	dk1	0	left=1.0:accent1,right=1.0:accent1,top=1.0:accent1,bottom=1.0:accent1,insideH=1.0:accent1,insideV=1.0:accent1
+region	band1V	accent1/alpha20	-	0	-
+region	band1H	accent1/alpha20	-	0	-
+region	lastCol	-	-	1	-
+region	firstCol	-	-	1	-
+region	lastRow	-	-	1	top=3.0:accent1
+region	firstRow	-	-	1	bottom=2.0:accent1
+style	{5DA37D80-6434-44D0-A028-1B22A696006F}
+region	wholeTbl	-	dk1	0	left=1.0:accent2,right=1.0:accent2,top=1.0:accent2,bottom=1.0:accent2,insideH=1.0:accent2,insideV=1.0:accent2
+region	band1V	accent2/alpha20	-	0	-
+region	band1H	accent2/alpha20	-	0	-
+region	lastCol	-	-	1	-
+region	firstCol	-	-	1	-
+region	lastRow	-	-	1	top=3.0:accent2
+region	firstRow	-	-	1	bottom=2.0:accent2
+style	{8799B23B-EC83-4686-B30A-512413B5E67A}
+region	wholeTbl	-	dk1	0	left=1.0:accent3,right=1.0:accent3,top=1.0:accent3,bottom=1.0:accent3,insideH=1.0:accent3,insideV=1.0:accent3
+region	band1V	accent3/alpha20	-	0	-
+region	band1H	accent3/alpha20	-	0	-
+region	lastCol	-	-	1	-
+region	firstCol	-	-	1	-
+region	lastRow	-	-	1	top=3.0:accent3
+region	firstRow	-	-	1	bottom=2.0:accent3
+style	{ED083AE6-46FA-4A59-8FB0-9F97EB10719F}
+region	wholeTbl	-	dk1	0	left=1.0:accent4,right=1.0:accent4,top=1.0:accent4,bottom=1.0:accent4,insideH=1.0:accent4,insideV=1.0:accent4
+region	band1V	accent4/alpha20	-	0	-
+region	band1H	accent4/alpha20	-	0	-
+region	lastCol	-	-	1	-
+region	firstCol	-	-	1	-
+region	lastRow	-	-	1	top=3.0:accent4
+region	firstRow	-	-	1	bottom=2.0:accent4
+style	{BDBED569-4797-4DF1-A0F4-6AAB3CD982D8}
+region	wholeTbl	-	dk1	0	left=1.0:accent5,right=1.0:accent5,top=1.0:accent5,bottom=1.0:accent5,insideH=1.0:accent5,insideV=1.0:accent5
+region	band1V	accent5/alpha20	-	0	-
+region	band1H	accent5/alpha20	-	0	-
+region	lastCol	-	-	1	-
+region	firstCol	-	-	1	-
+region	lastRow	-	-	1	top=3.0:accent5
+region	firstRow	-	-	1	bottom=2.0:accent5
+style	{E8B1032C-EA38-4F05-BA0D-38AFFFC7BED3}
+region	wholeTbl	-	dk1	0	left=1.0:accent6,right=1.0:accent6,top=1.0:accent6,bottom=1.0:accent6,insideH=1.0:accent6,insideV=1.0:accent6
+region	band1V	accent6/alpha20	-	0	-
+region	band1H	accent6/alpha20	-	0	-
+region	lastCol	-	-	1	-
+region	firstCol	-	-	1	-
+region	lastRow	-	-	1	top=3.0:accent6
+region	firstRow	-	-	1	bottom=2.0:accent6
+style	{793D81CF-94F2-401A-BA57-92F5A7B2D0C5}
+region	wholeTbl	lt1	dk1	0	left=1.0:dk1,right=1.0:dk1,top=1.0:dk1,bottom=1.0:dk1,insideH=1.0:dk1
+region	band1V	dk1/tint20	-	0	-
+region	band1H	dk1/tint20	-	0	-
+region	lastCol	-	-	1	-
+region	firstCol	-	-	1	-
+region	lastRow	-	-	1	top=3.0:dk1
+region	firstRow	dk1	lt1	1	-
+style	{B301B821-A1FF-4177-AEE7-76D212191A09}
+region	wholeTbl	lt1	dk1	0	left=1.0:accent1,right=1.0:accent1,top=1.0:accent1,bottom=1.0:accent1,insideH=1.0:accent1
+region	band1V	accent1/tint20	-	0	-
+region	band1H	accent1/tint20	-	0	-
+region	lastCol	-	-	1	-
+region	firstCol	-	-	1	-
+region	lastRow	-	-	1	top=3.0:accent1
+region	firstRow	accent1	lt1	1	-
+style	{9DCAF9ED-07DC-4A11-8D7F-57B35C25682E}
+region	wholeTbl	lt1	dk1	0	left=1.0:accent2,right=1.0:accent2,top=1.0:accent2,bottom=1.0:accent2,insideH=1.0:accent2
+region	band1V	accent2/tint20	-	0	-
+region	band1H	accent2/tint20	-	0	-
+region	lastCol	-	-	1	-
+region	firstCol	-	-	1	-
+region	lastRow	-	-	1	top=3.0:accent2
+region	firstRow	accent2	lt1	1	-
+style	{1FECB4D8-DB02-4DC6-A0A2-4F2EBAE1DC90}
+region	wholeTbl	lt1	dk1	0	left=1.0:accent3,right=1.0:accent3,top=1.0:accent3,bottom=1.0:accent3,insideH=1.0:accent3
+region	band1V	accent3/tint20	-	0	-
+region	band1H	accent3/tint20	-	0	-
+region	lastCol	-	-	1	-
+region	firstCol	-	-	1	-
+region	lastRow	-	-	1	top=3.0:accent3
+region	firstRow	accent3	lt1	1	-
+style	{1E171933-4619-4E11-9A3F-F7608DF75F80}
+region	wholeTbl	lt1	dk1	0	left=1.0:accent4,right=1.0:accent4,top=1.0:accent4,bottom=1.0:accent4,insideH=1.0:accent4
+region	band1V	accent4/tint20	-	0	-
+region	band1H	accent4/tint20	-	0	-
+region	lastCol	-	-	1	-
+region	firstCol	-	-	1	-
+region	lastRow	-	-	1	top=3.0:accent4
+region	firstRow	accent4	lt1	1	-
+style	{FABFCF23-3B69-468F-B69F-88F6DE6A72F2}
+region	wholeTbl	lt1	dk1	0	left=1.0:accent5,right=1.0:accent5,top=1.0:accent5,bottom=1.0:accent5,insideH=1.0:accent5
+region	band1V	accent5/tint20	-	0	-
+region	band1H	accent5/tint20	-	0	-
+region	lastCol	-	-	1	-
+region	firstCol	-	-	1	-
+region	lastRow	-	-	1	top=3.0:accent5
+region	firstRow	accent5	lt1	1	-
+style	{10A1B5D5-9B99-4C35-A422-299274C87663}
+region	wholeTbl	lt1	dk1	0	left=1.0:accent6,right=1.0:accent6,top=1.0:accent6,bottom=1.0:accent6,insideH=1.0:accent6
+region	band1V	accent6/tint20	-	0	-
+region	band1H	accent6/tint20	-	0	-
+region	lastCol	-	-	1	-
+region	firstCol	-	-	1	-
+region	lastRow	-	-	1	top=3.0:accent6
+region	firstRow	accent6	lt1	1	-
+style	{073A0DAA-6AF3-43AB-8588-CEC1D06C72B9}
+region	wholeTbl	dk1/tint20	dk1	0	left=1.0:lt1,right=1.0:lt1,top=1.0:lt1,bottom=1.0:lt1,insideH=1.0:lt1,insideV=1.0:lt1
+region	band1V	dk1/tint40	-	0	-
+region	band1H	dk1/tint40	-	0	-
+region	lastCol	dk1	lt1	1	-
+region	firstCol	dk1	lt1	1	-
+region	lastRow	dk1	lt1	1	top=3.0:lt1
+region	firstRow	dk1	lt1	1	bottom=3.0:lt1
+style	{5C22544A-7EE6-4342-B048-85BDC9FD1C3A}
+region	wholeTbl	accent1/tint20	dk1	0	left=1.0:lt1,right=1.0:lt1,top=1.0:lt1,bottom=1.0:lt1,insideH=1.0:lt1,insideV=1.0:lt1
+region	band1V	accent1/tint40	-	0	-
+region	band1H	accent1/tint40	-	0	-
+region	lastCol	accent1	lt1	1	-
+region	firstCol	accent1	lt1	1	-
+region	lastRow	accent1	lt1	1	top=3.0:lt1
+region	firstRow	accent1	lt1	1	bottom=3.0:lt1
+style	{21E4AEA4-8DFA-4A89-87EB-49C32662AFE0}
+region	wholeTbl	accent2/tint20	dk1	0	left=1.0:lt1,right=1.0:lt1,top=1.0:lt1,bottom=1.0:lt1,insideH=1.0:lt1,insideV=1.0:lt1
+region	band1V	accent2/tint40	-	0	-
+region	band1H	accent2/tint40	-	0	-
+region	lastCol	accent2	lt1	1	-
+region	firstCol	accent2	lt1	1	-
+region	lastRow	accent2	lt1	1	top=3.0:lt1
+region	firstRow	accent2	lt1	1	bottom=3.0:lt1
+style	{F5AB1C69-6EDB-4FF4-983F-18BD219EF322}
+region	wholeTbl	accent3/tint20	dk1	0	left=1.0:lt1,right=1.0:lt1,top=1.0:lt1,bottom=1.0:lt1,insideH=1.0:lt1,insideV=1.0:lt1
+region	band1V	accent3/tint40	-	0	-
+region	band1H	accent3/tint40	-	0	-
+region	lastCol	accent3	lt1	1	-
+region	firstCol	accent3	lt1	1	-
+region	lastRow	accent3	lt1	1	top=3.0:lt1
+region	firstRow	accent3	lt1	1	bottom=3.0:lt1
+style	{00A15C55-8517-42AA-B614-E9B94910E393}
+region	wholeTbl	accent4/tint20	dk1	0	left=1.0:lt1,right=1.0:lt1,top=1.0:lt1,bottom=1.0:lt1,insideH=1.0:lt1,insideV=1.0:lt1
+region	band1V	accent4/tint40	-	0	-
+region	band1H	accent4/tint40	-	0	-
+region	lastCol	accent4	lt1	1	-
+region	firstCol	accent4	lt1	1	-
+region	lastRow	accent4	lt1	1	top=3.0:lt1
+region	firstRow	accent4	lt1	1	bottom=3.0:lt1
+style	{7DF18680-E054-41AD-8BC1-D1AEF772440D}
+region	wholeTbl	accent5/tint20	dk1	0	left=1.0:lt1,right=1.0:lt1,top=1.0:lt1,bottom=1.0:lt1,insideH=1.0:lt1,insideV=1.0:lt1
+region	band1V	accent5/tint40	-	0	-
+region	band1H	accent5/tint40	-	0	-
+region	lastCol	accent5	lt1	1	-
+region	firstCol	accent5	lt1	1	-
+region	lastRow	accent5	lt1	1	top=3.0:lt1
+region	firstRow	accent5	lt1	1	bottom=3.0:lt1
+style	{93296810-A885-4BE3-A3E7-6D5BEEA58F35}
+region	wholeTbl	accent6/tint20	dk1	0	left=1.0:lt1,right=1.0:lt1,top=1.0:lt1,bottom=1.0:lt1,insideH=1.0:lt1,insideV=1.0:lt1
+region	band1V	accent6/tint40	-	0	-
+region	band1H	accent6/tint40	-	0	-
+region	lastCol	accent6	lt1	1	-
+region	firstCol	accent6	lt1	1	-
+region	lastRow	accent6	lt1	1	top=3.0:lt1
+region	firstRow	accent6	lt1	1	bottom=3.0:lt1
+style	{8EC20E35-A176-4012-BC5E-935CFFF8708E}
+region	wholeTbl	lt1	dk1	0	top=2.0:dk1,bottom=2.0:dk1
+region	band1V	dk1/tint20	-	0	-
+region	band1H	dk1/tint20	-	0	-
+region	lastCol	dk1	lt1	1	-
+region	firstCol	dk1	lt1	1	-
+region	lastRow	-	-	1	top=3.0:dk1
+region	firstRow	dk1	lt1	1	-
+style	{6E25E649-3F16-4E02-A733-19D2CDBF48F0}
+region	wholeTbl	lt1	dk1	0	top=2.0:dk1,bottom=2.0:dk1
+region	band1V	dk1/tint20	-	0	-
+region	band1H	dk1/tint20	-	0	-
+region	lastCol	accent1	lt1	1	-
+region	firstCol	accent1	lt1	1	-
+region	lastRow	-	-	1	top=3.0:dk1
+region	firstRow	accent1	lt1	1	bottom=2.0:dk1
+style	{85BE263C-DBD7-4A20-BB59-AAB30ACAA65A}
+region	wholeTbl	lt1	dk1	0	top=2.0:dk1,bottom=2.0:dk1
+region	band1V	dk1/tint20	-	0	-
+region	band1H	dk1/tint20	-	0	-
+region	lastCol	accent2	lt1	1	-
+region	firstCol	accent2	lt1	1	-
+region	lastRow	-	-	1	top=3.0:dk1
+region	firstRow	accent2	lt1	1	bottom=2.0:dk1
+style	{EB344D84-9AFB-497E-A393-DC336BA19D2E}
+region	wholeTbl	lt1	dk1	0	top=2.0:dk1,bottom=2.0:dk1
+region	band1V	dk1/tint20	-	0	-
+region	band1H	dk1/tint20	-	0	-
+region	lastCol	accent3	lt1	1	-
+region	firstCol	accent3	lt1	1	-
+region	lastRow	-	-	1	top=3.0:dk1
+region	firstRow	accent3	lt1	1	bottom=2.0:dk1
+style	{EB9631B5-78F2-41C9-869B-9F39066F8104}
+region	wholeTbl	lt1	dk1	0	top=2.0:dk1,bottom=2.0:dk1
+region	band1V	dk1/tint20	-	0	-
+region	band1H	dk1/tint20	-	0	-
+region	lastCol	accent4	lt1	1	-
+region	firstCol	accent4	lt1	1	-
+region	lastRow	-	-	1	top=3.0:dk1
+region	firstRow	accent4	lt1	1	bottom=2.0:dk1
+style	{74C1A8A3-306A-4EB7-A6B1-4F7E0EB9C5D6}
+region	wholeTbl	lt1	dk1	0	top=2.0:dk1,bottom=2.0:dk1
+region	band1V	dk1/tint20	-	0	-
+region	band1H	dk1/tint20	-	0	-
+region	lastCol	accent5	lt1	1	-
+region	firstCol	accent5	lt1	1	-
+region	lastRow	-	-	1	top=3.0:dk1
+region	firstRow	accent5	lt1	1	bottom=2.0:dk1
+style	{2A488322-F2BA-4B5B-9748-0D474271808F}
+region	wholeTbl	lt1	dk1	0	top=2.0:dk1,bottom=2.0:dk1
+region	band1V	dk1/tint20	-	0	-
+region	band1H	dk1/tint20	-	0	-
+region	lastCol	accent6	lt1	1	-
+region	firstCol	accent6	lt1	1	-
+region	lastRow	-	-	1	top=3.0:dk1
+region	firstRow	accent6	lt1	1	bottom=2.0:dk1
+style	{D7AC3CCA-C797-4891-BE02-D94E43425B78}
+region	wholeTbl	dk1/tint20	dk1	0	left=1.0:dk1/alpha80,right=1.0:dk1,top=1.0:dk1,bottom=1.0:dk1,insideH=1.0:dk1,insideV=1.0:dk1
+region	band1V	dk1/tint40	-	0	-
+region	band1H	dk1/tint40	-	0	-
+region	lastCol	-	-	1	-
+region	firstCol	-	-	1	-
+region	lastRow	-	-	1	top=2.0:dk1
+region	firstRow	-	-	1	-
+style	{69CF1AB2-1976-4502-BF36-3FF5EA218861}
+region	wholeTbl	accent1/tint20	dk1	0	left=1.0:accent1,right=1.0:accent1,top=1.0:accent1,bottom=1.0:accent1,insideH=1.0:accent1,insideV=1.0:accent1
+region	band1V	accent1/tint40	-	0	-
+region	band1H	accent1/tint40	-	0	-
+region	lastCol	-	-	1	-
+region	firstCol	-	-	1	-
+region	lastRow	-	-	1	top=2.0:accent1
+region	firstRow	-	-	1	-
+style	{8A107856-5554-42FB-B03E-39F5DBC370BA}
+region	wholeTbl	accent2/tint20	dk1	0	left=1.0:accent2,right=1.0:accent2,top=1.0:accent2,bottom=1.0:accent2,insideH=1.0:accent2,insideV=1.0:accent2
+region	band1V	accent2/tint40	-	0	-
+region	band1H	accent2/tint40	-	0	-
+region	lastCol	-	-	1	-
+region	firstCol	-	-	1	-
+region	lastRow	-	-	1	top=2.0:accent2
+region	firstRow	-	-	1	-
+style	{0505E3EF-67EA-436B-97B2-0124C06EBD24}
+region	wholeTbl	accent3/tint20	dk1	0	left=1.0:accent3,right=1.0:accent3,top=1.0:accent3,bottom=1.0:accent3,insideH=1.0:accent3,insideV=1.0:accent3
+region	band1V	accent3/tint40	-	0	-
+region	band1H	accent3/tint40	-	0	-
+region	lastCol	-	-	1	-
+region	firstCol	-	-	1	-
+region	lastRow	-	-	1	top=2.0:accent3
+region	firstRow	-	-	1	-
+style	{C4B1156A-380E-4F78-BDF5-A606A8083BF9}
+region	wholeTbl	accent4/tint20	dk1	0	left=1.0:accent4,right=1.0:accent4,top=1.0:accent4,bottom=1.0:accent4,insideH=1.0:accent4,insideV=1.0:accent4
+region	band1V	accent4/tint40	-	0	-
+region	band1H	accent4/tint40	-	0	-
+region	lastCol	-	-	1	-
+region	firstCol	-	-	1	-
+region	lastRow	-	-	1	top=2.0:accent4
+region	firstRow	-	-	1	-
+style	{22838BEF-8BB2-4498-84A7-C5851F593DF1}
+region	wholeTbl	accent5/tint20	dk1	0	left=1.0:accent5,right=1.0:accent5,top=1.0:accent5,bottom=1.0:accent5,insideH=1.0:accent5,insideV=1.0:accent5
+region	band1V	accent5/tint40	-	0	-
+region	band1H	accent5/tint40	-	0	-
+region	lastCol	-	-	1	-
+region	firstCol	-	-	1	-
+region	lastRow	-	-	1	top=2.0:accent5
+region	firstRow	-	-	1	-
+style	{16D9F66E-5EB9-4882-86FB-DCBF35E3C3E4}
+region	wholeTbl	accent6/tint20	dk1	0	left=1.0:accent6,right=1.0:accent6,top=1.0:accent6,bottom=1.0:accent6,insideH=1.0:accent6,insideV=1.0:accent6
+region	band1V	accent6/tint40	-	0	-
+region	band1H	accent6/tint40	-	0	-
+region	lastCol	-	-	1	-
+region	firstCol	-	-	1	-
+region	lastRow	-	-	1	top=2.0:accent6
+region	firstRow	-	-	1	-
+style	{E8034E78-7F5D-4C2E-B375-FC64B27BC917}
+region	wholeTbl	dk1/tint20	dk1/tint20	0	-
+region	band1V	dk1/tint40	-	0	-
+region	band1H	dk1/tint40	-	0	-
+region	lastCol	accent3/tint95	lt1	1	left=2.0:lt1
+region	firstCol	accent3/tint95	lt1	1	right=2.0:lt1
+region	lastRow	accent3/tint95	lt1	1	top=2.0:lt1
+region	firstRow	dk1	lt1	1	bottom=2.0:lt1
+style	{125E5076-3810-47DD-B79F-674D7AD40C01}
+region	wholeTbl	accent1	lt1	0	-
+region	band1V	accent1/shade60	-	0	-
+region	band1H	accent1/shade60	-	0	-
+region	lastCol	accent1/shade60	-	1	left=2.0:lt1
+region	firstCol	accent1/shade60	-	1	right=2.0:lt1
+region	lastRow	accent1/shade40	-	1	top=2.0:lt1
+region	firstRow	dk1	-	1	bottom=2.0:lt1
+style	{37CE84F3-28C3-443E-9E96-99CF82512B78}
+region	wholeTbl	accent2	lt1	0	-
+region	band1V	accent2/shade60	-	0	-
+region	band1H	accent2/shade60	-	0	-
+region	lastCol	accent2/shade60	-	1	left=2.0:lt1
+region	firstCol	accent2/shade60	-	1	right=2.0:lt1
+region	lastRow	accent2/shade40	-	1	top=2.0:lt1
+region	firstRow	dk1	-	1	bottom=2.0:lt1
+style	{D03447BB-5D67-496B-8E87-E561075AD55C}
+region	wholeTbl	accent3	lt1	0	-
+region	band1V	accent3/shade60	-	0	-
+region	band1H	accent3/shade60	-	0	-
+region	lastCol	accent3/shade60	-	1	left=2.0:lt1
+region	firstCol	accent3/shade60	-	1	right=2.0:lt1
+region	lastRow	accent3/shade40	-	1	top=2.0:lt1
+region	firstRow	dk1	-	1	bottom=2.0:lt1
+style	{E929F9F4-4A8F-4326-A1B4-22849713DDAB}
+region	wholeTbl	accent4	lt1	0	-
+region	band1V	accent4/shade60	-	0	-
+region	band1H	accent4/shade60	-	0	-
+region	lastCol	accent4/shade60	-	1	left=2.0:lt1
+region	firstCol	accent4/shade60	-	1	right=2.0:lt1
+region	lastRow	accent4/shade40	-	1	top=2.0:lt1
+region	firstRow	dk1	-	1	bottom=2.0:lt1
+style	{8FD4443E-F989-4FC4-A0C8-D5A2AF1F390B}
+region	wholeTbl	accent5	lt1	0	-
+region	band1V	accent5/shade60	-	0	-
+region	band1H	accent5/shade60	-	0	-
+region	lastCol	accent5/shade60	-	1	left=2.0:lt1
+region	firstCol	accent5/shade60	-	1	right=2.0:lt1
+region	lastRow	accent5/shade40	-	1	top=2.0:lt1
+region	firstRow	dk1	-	1	bottom=2.0:lt1
+style	{AF606853-7671-496A-8E4F-DF71F8EC918B}
+region	wholeTbl	accent6	lt1	0	-
+region	band1V	accent6/shade60	-	0	-
+region	band1H	accent6/shade60	-	0	-
+region	lastCol	accent6/shade60	-	1	left=2.0:lt1
+region	firstCol	accent6/shade60	-	1	right=2.0:lt1
+region	lastRow	accent6/shade40	-	1	top=2.0:lt1
+region	firstRow	dk1	-	1	bottom=2.0:lt1
+style	{5202B0CA-FC54-4496-8BCA-5EF66A818D29}
+region	wholeTbl	dk1/tint20	dk1	0	-
+region	band1V	dk1/tint40	-	0	-
+region	band1H	dk1/tint40	-	0	-
+region	lastCol	-	-	1	-
+region	firstCol	-	-	1	-
+region	lastRow	-	-	1	top=3.0:dk1
+region	firstRow	dk1	lt1	1	-
+style	{0660B408-B3CF-4A94-85FC-2B1E0A45F4A2}
+region	wholeTbl	accent1/tint20	dk1	0	-
+region	band1V	accent1/tint40	-	0	-
+region	band1H	accent1/tint40	-	0	-
+region	lastCol	-	-	1	-
+region	firstCol	-	-	1	-
+region	lastRow	-	-	1	top=3.0:dk1
+region	firstRow	accent2	lt1	1	-
+style	{91EBBBCC-DAD2-459C-BE2E-F6DE35CF9A28}
+region	wholeTbl	accent3/tint20	dk1	0	-
+region	band1V	accent3/tint40	-	0	-
+region	band1H	accent3/tint40	-	0	-
+region	lastCol	-	-	1	-
+region	firstCol	-	-	1	-
+region	lastRow	-	-	1	top=3.0:dk1
+region	firstRow	accent4	lt1	1	-
+style	{46F890A9-2807-4EBB-B81D-B2AA78EC7F39}
+region	wholeTbl	accent5/tint20	dk1	0	-
+region	band1V	accent5/tint40	-	0	-
+region	band1H	accent5/tint40	-	0	-
+region	lastCol	-	-	1	-
+region	firstCol	-	-	1	-
+region	lastRow	-	-	1	top=3.0:dk1
+region	firstRow	accent6	lt1	1	-
+themed	{3C2FFA5D-87B4-456A-9821-1D502468CF0F}	Themed Style 1	accent1
+themed	{284E427A-3D55-4303-BF80-6455036E1DE7}	Themed Style 1	accent2
+themed	{69C7853C-536D-4A76-A0AE-DD22124D55A5}	Themed Style 1	accent3
+themed	{775DCB02-9BB8-47FD-8907-85C794F793BA}	Themed Style 1	accent4
+themed	{35758FB7-9AC5-4552-8A53-C91805E547FA}	Themed Style 1	accent5
+themed	{08FB837D-C827-4EFA-A057-4D05807E0F7C}	Themed Style 1	accent6
+themed	{D113A9D2-9D6B-4929-AA2D-F23B5EE8CBE7}	Themed Style 2	accent1
+themed	{18603FDC-E32A-4AB5-989C-0864C3EAD2B8}	Themed Style 2	accent2
+themed	{306799F8-075E-4A3A-A7F6-7FBC6576F1A4}	Themed Style 2	accent3
+themed	{E269D01E-BC32-4049-B463-5C60D7B0CCD2}	Themed Style 2	accent4
+themed	{327F97BB-C833-4FB7-BDE5-3F7075034690}	Themed Style 2	accent5
+themed	{638B1855-1B75-4FBE-930C-398BA8C253C6}	Themed Style 2	accent6
+family	Themed Style 1	<a:tblBg><a:fillRef idx="2"><a:schemeClr val="{accent}"/></a:fillRef><a:effectRef idx="1"><a:schemeClr val="{accent}"/></a:effectRef></a:tblBg><a:wholeTbl><a:tcTxStyle><a:fontRef idx="minor"/><a:schemeClr val="dk1"/></a:tcTxStyle><a:tcStyle><a:tcBdr><a:left><a:lnRef idx="1"><a:schemeClr val="{accent}"/></a:lnRef></a:left><a:right><a:lnRef idx="1"><a:schemeClr val="{accent}"/></a:lnRef></a:right><a:top><a:lnRef idx="1"><a:schemeClr val="{accent}"/></a:lnRef></a:top><a:bottom><a:lnRef idx="1"><a:schemeClr val="{accent}"/></a:lnRef></a:bottom><a:insideH><a:lnRef idx="1"><a:schemeClr val="{accent}"/></a:lnRef></a:insideH><a:insideV><a:lnRef idx="1"><a:schemeClr val="{accent}"/></a:lnRef></a:insideV></a:tcBdr></a:tcStyle></a:wholeTbl><a:band1H><a:tcStyle><a:fill><a:solidFill><a:schemeClr val="{accent}"><a:alpha val="40000"/></a:schemeClr></a:solidFill></a:fill></a:tcStyle></a:band1H><a:band1V><a:tcStyle><a:fill><a:solidFill><a:schemeClr val="{accent}"><a:alpha val="40000"/></a:schemeClr></a:solidFill></a:fill></a:tcStyle></a:band1V><a:lastCol><a:tcTxStyle b="on"/><a:tcStyle><a:tcBdr><a:left><a:lnRef idx="2"><a:schemeClr val="{accent}"/></a:lnRef></a:left></a:tcBdr></a:tcStyle></a:lastCol><a:firstCol><a:tcTxStyle b="on"/><a:tcStyle><a:tcBdr><a:right><a:lnRef idx="2"><a:schemeClr val="{accent}"/></a:lnRef></a:right></a:tcBdr></a:tcStyle></a:firstCol><a:lastRow><a:tcTxStyle b="on"/><a:tcStyle><a:tcBdr><a:top><a:lnRef idx="2"><a:schemeClr val="{accent}"/></a:lnRef></a:top><a:bottom><a:lnRef idx="2"><a:schemeClr val="{accent}"/></a:lnRef></a:bottom><a:insideV><a:ln><a:noFill/></a:ln></a:insideV></a:tcBdr><a:fill><a:noFill/></a:fill></a:tcStyle></a:lastRow><a:firstRow><a:tcTxStyle b="on"><a:schemeClr val="lt1"/></a:tcTxStyle><a:tcStyle><a:tcBdr><a:bottom><a:lnRef idx="2"><a:schemeClr val="lt1"/></a:lnRef></a:bottom><a:insideV><a:ln><a:noFill/></a:ln></a:insideV></a:tcBdr><a:fill><a:solidFill><a:schemeClr val="{accent}"/></a:solidFill></a:fill></a:tcStyle></a:firstRow>
+family	Themed Style 2	<a:tblBg><a:fillRef idx="3"><a:schemeClr val="{accent}"/></a:fillRef><a:effectRef idx="3"><a:schemeClr val="{accent}"/></a:effectRef></a:tblBg><a:wholeTbl><a:tcTxStyle><a:fontRef idx="minor"/><a:schemeClr val="lt1"/></a:tcTxStyle><a:tcStyle><a:tcBdr><a:left><a:lnRef idx="1"><a:schemeClr val="{accent}"><a:tint val="50000"/></a:schemeClr></a:lnRef></a:left><a:right><a:lnRef idx="1"><a:schemeClr val="{accent}"><a:tint val="50000"/></a:schemeClr></a:lnRef></a:right><a:top><a:lnRef idx="1"><a:schemeClr val="{accent}"><a:tint val="50000"/></a:schemeClr></a:lnRef></a:top><a:bottom><a:lnRef idx="1"><a:schemeClr val="{accent}"><a:tint val="50000"/></a:schemeClr></a:lnRef></a:bottom></a:tcBdr></a:tcStyle></a:wholeTbl><a:band1H><a:tcStyle><a:fill><a:solidFill><a:schemeClr val="lt1"><a:alpha val="20000"/></a:schemeClr></a:solidFill></a:fill></a:tcStyle></a:band1H><a:band1V><a:tcStyle><a:fill><a:solidFill><a:schemeClr val="lt1"><a:alpha val="20000"/></a:schemeClr></a:solidFill></a:fill></a:tcStyle></a:band1V><a:lastCol><a:tcTxStyle b="on"/><a:tcStyle><a:tcBdr><a:left><a:lnRef idx="2"><a:schemeClr val="lt1"/></a:lnRef></a:left></a:tcBdr></a:tcStyle></a:lastCol><a:firstCol><a:tcTxStyle b="on"/><a:tcStyle><a:tcBdr><a:right><a:lnRef idx="2"><a:schemeClr val="lt1"/></a:lnRef></a:right></a:tcBdr></a:tcStyle></a:firstCol><a:lastRow><a:tcTxStyle b="on"/><a:tcStyle><a:tcBdr><a:top><a:lnRef idx="2"><a:schemeClr val="lt1"/></a:lnRef></a:top></a:tcBdr><a:fill><a:noFill/></a:fill></a:tcStyle></a:lastRow><a:firstRow><a:tcTxStyle b="on"/><a:tcStyle><a:tcBdr><a:bottom><a:lnRef idx="3"><a:schemeClr val="lt1"/></a:lnRef></a:bottom></a:tcBdr><a:fill><a:noFill/></a:fill></a:tcStyle></a:firstRow><a:neCell><a:tcStyle><a:tcBdr><a:bottom><a:ln><a:noFill/></a:ln></a:bottom></a:tcBdr></a:tcStyle></a:neCell><a:seCell><a:tcStyle><a:tcBdr><a:left><a:ln><a:noFill/></a:ln></a:left><a:top><a:ln><a:noFill/></a:ln></a:top></a:tcBdr></a:tcStyle></a:seCell><a:swCell><a:tcStyle><a:tcBdr><a:right><a:ln><a:noFill/></a:ln></a:right><a:top><a:ln><a:noFill/></a:ln></a:top></a:tcBdr></a:tcStyle></a:swCell>

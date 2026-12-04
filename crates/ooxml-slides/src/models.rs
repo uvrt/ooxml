@@ -9,7 +9,9 @@
 use crate::ids::ShapeIndex;
 use crate::model::{self, LayoutPart, MasterPart, NotesPart, Read, SlidePart};
 use ooxml_derive::{CacheBudget, Memo, Weigh};
+use ooxml_drawingml::read::table_style;
 use ooxml_drawingml::read::theme::{self, Theme};
+use ooxml_drawingml::table_styles::TableStyles;
 use ooxml_opc::{OpcError, Package, PartIdentity};
 use ooxml_xml::Element;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -174,6 +176,19 @@ impl PartModels {
             |root| Read::Theme(Arc::new(theme::theme(root))),
             |r| match r {
                 Read::Theme(t) => Some(Arc::clone(t)),
+                _ => None,
+            },
+        )
+    }
+
+    /// Table styles part `name` (`a:tblStyleLst`).
+    pub(crate) fn table_styles(&self, package: &Package, name: &str) -> Result<Option<Arc<TableStyles>>, OpcError> {
+        self.get(
+            package,
+            name,
+            |root| Read::TableStyles(Arc::new(table_style::style_list(root))),
+            |r| match r {
+                Read::TableStyles(t) => Some(Arc::clone(t)),
                 _ => None,
             },
         )

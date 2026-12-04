@@ -13,6 +13,9 @@
 //! A dataset is format-neutral and immutable: the tool layer stores it and hands it on,
 //! and reads its sources, its detail and its formats never.
 //!
+//! What a call reads and defines of the session's datasets while it runs is
+//! [`DatasetAccess`]'s.
+//!
 //! Must not: keep datasets, say whether one is stale (the session's store does), or
 //! resolve a source.
 
@@ -799,7 +802,10 @@ fn labels(types: Option<Labels>, columns: &[String]) -> Result<Option<Vec<Option
     Ok(Some(labels))
 }
 
+mod access;
 mod json;
+
+pub use access::{DatasetAccess, DefinedFrom, Definition, NamedDataset};
 
 #[cfg(test)]
 mod tests;

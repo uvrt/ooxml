@@ -2,6 +2,7 @@
 //! tests (aliases, roles, hints, dispatch, retry keys, batches, check's numbers) ported to the Rust host.
 
 mod batch;
+mod datasets;
 mod dispatch;
 mod lookup;
 mod numbers;

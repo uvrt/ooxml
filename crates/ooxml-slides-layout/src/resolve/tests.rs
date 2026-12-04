@@ -224,3 +224,56 @@ fn a_picture_filled_level_stands_where_a_colour_would() {
         Some(Source::Layer(TextLayer::MasterText(MasterStyle::Title), 0))
     );
 }
+
+#[test]
+fn a_table_is_resolved_through_its_built_in_style() {
+    // "Medium Style 2 - Accent 1" with a header row and banded rows; the header's own fill
+    let deck = deck(FIXTURE, None);
+    let slide = resolve_slide(&deck, &deck.slides()[0]).unwrap().unwrap();
+    let look = slide
+        .elements
+        .iter()
+        .find_map(|e| match &e.kind {
+            Kind::Table(look) => Some(look),
+            _ => None,
+        })
+        .unwrap();
+    let solid = |p: Option<&Paint>| match p.map(|p| &p.fill) {
+        Some(Resolved::Solid(c)) => c.hex(),
+        other => panic!("not solid: {other:?}"),
+    };
+    let (header, body) = (&look.rows[0].cells[0], &look.rows[1].cells[0]);
+    assert_eq!(
+        solid(header.fill.as_ref()),
+        "#dbeafe",
+        "the cell's own fill over its style's"
+    );
+    assert_eq!(solid(body.fill.as_ref()), "#cfd5ea", "band1H: accent1 at tint 40 %");
+    let run = |cell: &TableCellLook| cell.text.as_ref().unwrap().paragraphs[0].runs[0].clone();
+    let (h, b) = (run(header), run(body));
+    assert!(h.properties.bold && !b.properties.bold, "firstRow's tcTxStyle is bold");
+    assert_eq!(
+        h.properties.colour.map(|c| c.hex.to_lowercase()),
+        Some("#ffffff".into())
+    );
+    assert_eq!(
+        b.properties.colour.map(|c| c.hex.to_lowercase()),
+        Some("#000000".into())
+    );
+    let width = |o: Option<&ResolvedOutline>| o.map(|o| o.width);
+    assert_eq!(
+        width(header.borders.bottom.as_ref()),
+        Some(38_100.0),
+        "firstRow's 3 pt bottom"
+    );
+    assert_eq!(
+        width(body.borders.top.as_ref()),
+        Some(38_100.0),
+        "the shared edge is the higher region's"
+    );
+    assert_eq!(
+        width(body.borders.left.as_ref()),
+        Some(12_700.0),
+        "wholeTbl's 1 pt outline"
+    );
+}

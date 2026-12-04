@@ -46,7 +46,7 @@ pub mod shape_props;
 pub mod source;
 pub mod svg_picture;
 pub mod table_grid;
-pub mod table_style_names;
+pub mod table_styles;
 pub mod text;
 pub mod text_edit;
 pub mod text_format;

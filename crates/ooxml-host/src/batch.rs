@@ -919,13 +919,14 @@ impl Run<'_> {
             .map_err(|error| Failed { error, own: false })?;
         // 6.-8. its sources, the datasets it names, its references (as the call alone)
         let valued = host
-            .with_values(entry, doc, with.arguments, retry, datasets)
+            .with_values(entry, Some(doc), with.arguments, retry, datasets)
             .map_err(|refused| Failed {
                 error: refused.error,
                 own: false,
             })?;
         let mut context = host.context(self.caller, self.date.as_deref());
         let arguments = valued.hand(&mut context);
+        let access = host.hand_datasets(datasets, Some(doc).filter(|d| !d.is_empty()), &mut context, retry);
         let txn = txn.filter(|_| self.batched.iter().any(|d| d == doc));
         let id = DocId::parse(doc);
         if let (Some(txn), Some(id)) = (txn, &id) {
@@ -960,6 +961,7 @@ impl Run<'_> {
             retry,
             (edit, alone, |ran: &mut InBatch| &mut ran.result),
         );
+        HostSession::datasets_back(access, &mut context, datasets);
         crate::values::report_facts(&mut run.result, &context.values.written);
         crate::values::report_source_warnings(&mut run.result, &context.values);
         // what the host adds to the tool's reply (check's validation), of the version it read

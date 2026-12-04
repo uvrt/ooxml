@@ -13,8 +13,8 @@ use crate::call::SheetsCall;
 use ooxml_opc::Package;
 use ooxml_session::problems::Problem;
 use ooxml_session::{
-    AnyVersion, DocKind, Finished, Format, FormatDoc, FormatRun, NewDocument, OpenEnv, Registry, SessionError,
-    StoreClock, Stored, StoredDoc,
+    AnyVersion, CallContext, DocKind, Finished, Format, FormatDoc, FormatRun, NewDocument, OpenEnv, Registry,
+    SessionError, StoreClock, Stored, StoredDoc,
 };
 use ooxml_sheets::book::{refused_words, Refusal as FileRefusal};
 use ooxml_sheets::cells::ReadSettings;
@@ -178,7 +178,12 @@ impl Format for SheetsFormat {
 
     /// A workbook tool reading a dataset alone (`xlsx_read` of `d:...`, no `doc`): refused not
     /// supported until its port, nothing read.
-    fn without_document(&self, tool: &str, _arguments: &Map<String, Value>) -> Option<ToolResult<Value>> {
+    fn without_document(
+        &self,
+        tool: &str,
+        _arguments: &Map<String, Value>,
+        _context: &CallContext,
+    ) -> Option<ToolResult<Value>> {
         Some(ToolResult::failed(refusal(&format!("{tool} on a dataset"))))
     }
 
