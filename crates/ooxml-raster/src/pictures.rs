@@ -196,10 +196,18 @@ impl HeldPictures {
     }
 }
 
+/// What a held picture's `href` hands usvg.
+pub(crate) enum HeldImage {
+    /// Its media type as usvg reads it, and its bytes.
+    Encoded(String, Arc<Vec<u8>>),
+    /// A level's pixels ([`crate::scaling`]).
+    Decoded(Arc<usvg::DecodedImage>),
+}
+
 impl Held {
     /// The picture `href` names (`ooxml-picture:N`, or `ooxml-picture:N.L` for its level
-    /// halved `L` times): its media type as usvg reads it and its bytes.
-    pub(crate) fn get(&self, href: &str) -> Option<(String, Arc<Vec<u8>>)> {
+    /// halved `L` times): its media type as usvg reads it and its bytes, or a level's pixels.
+    pub(crate) fn get(&self, href: &str) -> Option<HeldImage> {
         let name = href.strip_prefix(PICTURE_SCHEME)?;
         let (id, level) = match name.split_once('.') {
             Some((id, level)) => (id, level.parse::<u8>().ok()?),
@@ -207,11 +215,14 @@ impl Held {
         };
         let picture = self.pictures.get(&id.parse::<u64>().ok()?)?;
         if level > 0 {
-            if let Some(png) = picture.levels.level(&picture.prepared.data, level) {
-                return Some(("image/png".to_owned(), png));
+            if let Some(pixels) = picture.levels.level(&picture.prepared.data, level) {
+                return Some(HeldImage::Decoded(pixels));
             }
         }
-        Some((picture.prepared.usvg_mime(), Arc::clone(&picture.prepared.data)))
+        Some(HeldImage::Encoded(
+            picture.prepared.usvg_mime(),
+            Arc::clone(&picture.prepared.data),
+        ))
     }
 
     /// The document with every metafile picture written inline, held or a `data:` URI
@@ -283,7 +294,10 @@ mod tests {
             r#"<image href="ooxml-picture:2"/><image href="ooxml-picture:1"/>"#
         );
         assert_eq!(
-            b.get("ooxml-picture:1").map(|(m, d)| (m, d.to_vec())),
+            b.get("ooxml-picture:1").and_then(|image| match image {
+                HeldImage::Encoded(m, d) => Some((m, d.to_vec())),
+                HeldImage::Decoded(_) => None,
+            }),
             Some(("image/png".into(), b"one".to_vec()))
         );
     }

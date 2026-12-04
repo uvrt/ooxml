@@ -1,0 +1,35 @@
+# usvg and resvg 0.48.1, patched
+
+`usvg/` and `resvg/` are usvg 0.48.1 and resvg 0.48.1 as published on crates.io, the workspace's
+dependencies by path (so ooxml-core's sdist carries them), with the changes below. Everything else
+is the published crate: each `Cargo.toml` is the published (normalised) manifest less its examples
+and dev-dependencies, resvg's naming `../usvg` by path, and each `src/` is the published source
+(cargo's packaging files `.cargo_vcs_info.json` and `.cargo-ok` dropped: maturin's sdist refuses
+them). `rustfmt.toml` keeps upstream's formatting (rustfmt's defaults), as `cargo fmt --all`
+reaches path dependencies. Nothing is sent upstream (user decision, 2026-12-04). Every changed
+place says "patched in for ooxml".
+
+## Changes
+
+### Decoded pixels as an image (Phase 4 R3, picture work queue item 2)
+
+A picture ooxml-raster has already decoded (a slide picture's halved level) is handed to resvg as
+its pixels instead of as a PNG to decode again.
+
+- `usvg/src/tree/mod.rs`: `ImageKind::Decoded(Arc<DecodedImage>)`; `DecodedImage` holds
+  premultiplied RGBA8 pixels (`new`, `width`, `height`, `data`). Its size is its pixels'.
+- `usvg/src/writer.rs`: a decoded image is not written (usvg encodes no raster format).
+- `resvg/src/image.rs`: `render_raster` draws a decoded image's pixels as they are, borrowed
+  (`PixmapRef::from_bytes`); every other kind is decoded as before.
+
+## Re-applying on an upgrade
+
+1. Copy each new published crate (`~/.cargo/registry/src/*/usvg-<version>/`, `resvg-<version>/`)
+   over its folder, and drop its `examples/`, `docs/`, the `[[example]]` entries and the
+   dev-dependencies and `.cargo_vcs_info.json`/`.cargo-ok`; give resvg's `usvg` dependency `path = "../usvg"`, and the root
+   `Cargo.toml`'s `resvg` and `usvg` the new version. Keep the two versions equal.
+2. Re-apply each change above by hand: `grep -rn "patched in for ooxml"` in this folder's last
+   version lists the places.
+3. Run `cargo test -p resvg -p usvg -p ooxml-raster` and the PNG digests of the BetterOffice corpus
+   and the frozen decks before and after (`slides-render-bench`): they must be equal.
+4. If upstream takes an equivalent change, drop the patch, and the folder once nothing is left.

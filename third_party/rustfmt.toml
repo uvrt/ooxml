@@ -1,0 +1,2 @@
+# The vendored crates keep their upstream formatting (rustfmt defaults), not the workspace's
+# `max_width = 120` (third_party/PATCHES.md).
