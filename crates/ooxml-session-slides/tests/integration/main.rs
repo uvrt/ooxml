@@ -7,6 +7,7 @@
 
 mod common;
 mod deck;
+mod fallback_fonts;
 mod links;
 mod markdown;
 mod steps;

@@ -15,6 +15,7 @@ ooxml-tools.workspace = true
 ooxml-tools-pictures.workspace = true
 ooxml-tools-slides.workspace = true
 ooxml-slides.workspace = true
+ooxml-slides-render.workspace = true
 ooxml-derive.workspace = true
 ooxml-session.workspace = true
 serde_json.workspace = true
@@ -24,3 +25,4 @@ workspace = true
 
 [dev-dependencies]
 ooxml-xml.workspace = true
+tiny-skia.workspace = true

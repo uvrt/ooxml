@@ -54,6 +54,11 @@ impl Cancel for Never {
 }
 
 pub fn session() -> Session {
+    session_of(SlidesFormat::default())
+}
+
+/// A session of decks in `format`.
+pub fn session_of(format: SlidesFormat) -> Session {
     let context = Context {
         fonts: Arc::new(NoFonts),
         parts: Arc::new(NoParts),
@@ -63,7 +68,7 @@ pub fn session() -> Session {
         limits: Limits::default(),
         locale: Locale::default(),
     };
-    let formats: Vec<Arc<dyn Format>> = vec![Arc::new(SlidesFormat::default())];
+    let formats: Vec<Arc<dyn Format>> = vec![Arc::new(format)];
     Session::new(SessionConfig::default(), context, formats)
 }
 

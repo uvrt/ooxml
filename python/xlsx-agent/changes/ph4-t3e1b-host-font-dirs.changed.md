@@ -1,0 +1,1 @@
+- The format's host settings take the font folders of the host's sessions (`settings(font_dirs)`, as ooxml-edit's hosted formats now call them); this format does not read them.
