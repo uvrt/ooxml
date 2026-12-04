@@ -886,7 +886,7 @@ def main(argv: list[str] | None = None) -> int:
     print(f"{args.package}: " + ", ".join(f"{total[c]} {c}" for c in CLASSES) +
           f" over {len(found['streams'])} stream(s); {found['waiting_after']} of the waiting refused after a "
           f"waiting call in their case, {found['waiting_taken_up']} taken up after one differing only in the "
-          "session's version or new ids")
+          "session's version, new ids or datasets")
     values = values_root(args.package) / "values.jsonl"
     if values.exists():
         tools = Counter(json.loads(line)["tool"] for line in values.read_text(encoding="utf-8").splitlines() if line)
