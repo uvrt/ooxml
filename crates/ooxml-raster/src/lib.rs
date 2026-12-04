@@ -18,8 +18,9 @@
 //! caller that asks: a metafile picture written inline ([`inline`]), pictures converted to
 //! sRGB through the ICC profile they carry ([`SrgbPictures`], [`icc`]), SVG pictures sized in
 //! pixels ([`PixelSizedPictures`]) -- as docx2svg and pptx2svg 0.3.10 hand resvg their pages
-//! and slides; and, for a caller that draws many documents opening with one picture (a deck's
-//! background), that picture's pixmap kept and drawn over ([`Backdrops`]), the same pixels.
+//! and slides; and, for a caller that draws many documents opening with the same members (a
+//! deck's background, master and layout shapes), those members' pixmap kept and drawn over
+//! ([`Backdrops`]), the same pixels.
 //!
 //! Must not: write SVG, or rewrite it beyond those passes' pictures, choose a face itself (resvg's database does, as in
 //! Python; a text docx2svg's drawing plan draws without some files is chosen for in the set

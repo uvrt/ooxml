@@ -5,8 +5,8 @@
 //! the way in, in 0.3.10's order: pictures converted to sRGB through the profile they carry
 //! (`ooxml_raster::SrgbPictures`), metafile pictures written inline (`ooxml_raster::inline`),
 //! SVG pictures sized in pixels (`ooxml_raster::PixelSizedPictures`); and the drawing itself
-//! (`ooxml-raster`), a background picture shared by slides scaled once and drawn over
-//! (`ooxml_raster::Backdrops`).
+//! (`ooxml-raster`), the leading members slides share (their background picture, master and
+//! layout shapes) drawn once and drawn over (`ooxml_raster::Backdrops`).
 //!
 //! Must not: paint (the slide's SVG is given), change the SVG handed out, or read a system
 //! font: a slide draws the same on every host.
