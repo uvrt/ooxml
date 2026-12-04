@@ -8,20 +8,22 @@
 //! over its frame, the SVG behind the blip's extension); a picture shown another image
 //! ([`reimaged`]: the blip's image and SVG replaced, its crop dropped); and an empty picture
 //! placeholder filled ([`filling`]: the picture taking the placeholder's `p:ph`, id, name and
-//! place, cropped to its box by [`crop`]).
+//! place, cropped to its box by [`crop`]); a picture's media rewritten in place where only
+//! its sheet shows it ([`rewritten_own`], 0.1's `_rewrite_own`) or pointed at a part of its own
+//! ([`with_embed`]).
 //!
 //! Must not: draw an SVG's fallback (the tool hands it in), draw an id (the ledger's), decide
 //! a frame, or release a relationship (the edit settles its parts).
 
 use crate::new_parts::{a, p, A, R};
-use crate::reshape::{replaced, shape_at};
+use crate::reshape::{replaced, shape_at, with_shape};
 use ooxml_drawingml::shape_props::{preset_geometry, xfrm, Transform};
 use ooxml_drawingml::svg_picture::{ASVG_NS, SVG_BLIP_EXT_URI, SVG_CONTENT_TYPE};
 use ooxml_opc::write::{part_with_bytes, unused_name, with_declared, with_relationship};
 use ooxml_opc::{OpcError, Package};
 use ooxml_xml::owned::Owned;
 use ooxml_xml::view::child;
-use ooxml_xml::{Element, Name, QName};
+use ooxml_xml::{Element, Name, Node, QName};
 use std::sync::Arc;
 
 /// The relationship type of a picture (an SVG's too, as PowerPoint writes it).
@@ -218,6 +220,129 @@ pub fn reimaged(pic: &Element, embed: &str, svg: Option<&str>) -> Option<Element
         fill.remove(at);
     }
     Some(owned.close())
+}
+
+/// What [`rewritten_own`] made: the package, and the part's root where other elements on it
+/// were pointed at a copy of the original.
+#[derive(Debug, Clone)]
+pub struct Rewritten {
+    /// The package with the part rewritten (and the copy stored and related).
+    pub package: Package,
+    /// The source part's root with its other references retargeted at the copy, where
+    /// there were any.
+    pub root: Option<Element>,
+}
+
+/// `data` written over the part the `r:embed` of `holder` (an element of `root`, the part
+/// `source`'s) names, as 0.1's `_rewrite_own` does: only where that part has `content_type`
+/// and only `source` relates to it. Any other element of `root` that shows it is given a copy
+/// of the original (named by `template`, related as an image), as PowerPoint splits a shared
+/// picture; the relationships they leave behind are the edit's to release. `None` where it
+/// does not rewrite (the caller then gives the picture a part of its own).
+///
+/// # Errors
+/// When a part cannot be read, or the content types or relationships are not XML.
+pub fn rewritten_own(
+    package: &Package,
+    source: &str,
+    root: &Element,
+    holder: &Element,
+    data: &Arc<[u8]>,
+    content_type: &str,
+    template: &str,
+) -> Result<Option<Rewritten>, OpcError> {
+    let Some(id) = holder.attribute(Some(R), "embed") else {
+        return Ok(None);
+    };
+    let rels = package.relationships(source)?;
+    let Some(part) = rels.get(id).and_then(|r| r.target_part.clone()) else {
+        return Ok(None);
+    };
+    if !package.has_part(&part) || package.content_types()?.of(&part) != Some(content_type) {
+        return Ok(None);
+    }
+    let sources = ooxml_opc::release::relationship_sources(package, &part);
+    if sources.iter().any(|(from, _)| from != source) {
+        return Ok(None);
+    }
+    let ids: Vec<&str> = sources.iter().map(|(_, id)| id.as_str()).collect();
+    let mut package = package.clone();
+    let mut retargeted = None;
+    if shows_elsewhere(root, holder, &ids) {
+        let original = package.read(&part)?.unwrap_or_else(|| Arc::from(Vec::new()));
+        let copy = unused_name(&package, template);
+        let stored = with_declared(&package.with_bytes(&copy, original), &copy, content_type)?;
+        let (related, copy_id) = with_image_relationship(&stored, source, &copy)?;
+        package = related;
+        retargeted = Some(pointed(root, holder, &ids, &copy_id));
+    }
+    Ok(Some(Rewritten {
+        package: package.with_bytes(&part, Arc::clone(data)),
+        root: retargeted,
+    }))
+}
+
+/// Whether an element of `root` other than `holder`'s `r:embed` has an attribute naming one
+/// of `ids`.
+fn shows_elsewhere(root: &Element, holder: &Element, ids: &[&str]) -> bool {
+    root.attributes().iter().any(|a| ids.contains(&&*a.value) && !is_holder_embed(root, holder, a))
+        || root.child_elements().any(|c| shows_elsewhere(c, holder, ids))
+}
+
+fn is_holder_embed(element: &Element, holder: &Element, attribute: &ooxml_xml::Attribute) -> bool {
+    std::ptr::eq(element, holder) && attribute.name.namespace() == Some(R) && attribute.name.local() == "embed"
+}
+
+/// `element` with every attribute naming one of `ids` -- but `holder`'s `r:embed` -- naming
+/// `copy` instead.
+fn pointed(element: &Element, holder: &Element, ids: &[&str], copy: &str) -> Element {
+    let attributes = element
+        .attributes()
+        .iter()
+        .map(|a| {
+            let mut a = a.clone();
+            if ids.contains(&&*a.value) && !is_holder_embed(element, holder, &a) {
+                a.value = copy.into();
+            }
+            a
+        })
+        .collect();
+    let children = element
+        .children()
+        .iter()
+        .map(|node| match node {
+            Node::Element(child) => Node::Element(Arc::new(pointed(child, holder, ids, copy))),
+            other => other.clone(),
+        })
+        .collect();
+    Element::new(element.name().clone(), element.namespaces().to_vec(), attributes, children)
+}
+
+/// `root` with the picture `local`'s blip (or, where `svg`, its SVG blip) showing the
+/// relationship `id`; `None` where there is no such picture or blip.
+#[must_use]
+pub fn with_embed(root: &Element, local: &str, svg: bool, id: &str) -> Option<Element> {
+    with_shape(root, local, |pic| {
+        let mut owned = Owned::open(pic);
+        let blip = owned.child("blipFill")?.child("blip")?;
+        if svg {
+            let list = blip.child("extLst")?;
+            let at = list
+                .elements()
+                .into_iter()
+                .find(|(at, name)| {
+                    name == "ext"
+                        && list
+                            .read(*at)
+                            .is_some_and(|e| e.attribute(None, "uri") == Some(SVG_BLIP_EXT_URI))
+                })?
+                .0;
+            list.at(at)?.child("svgBlip")?.set_ns_attr(("r", R), "embed", id);
+        } else {
+            blip.set_ns_attr(("r", R), "embed", id);
+        }
+        Some(owned.close())
+    })
 }
 
 /// Whether `pic` has a blip (0.1's `_blip`: an image to replace).

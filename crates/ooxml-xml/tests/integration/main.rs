@@ -3,4 +3,5 @@
 //! again after every change; docs/architecture/README.md, section 12).
 
 mod contract;
+mod owned;
 mod patches;
