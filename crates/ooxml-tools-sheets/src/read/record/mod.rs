@@ -26,6 +26,8 @@ mod tests;
 
 pub(crate) use engine::RecordedDetail;
 
+use super::found::table_value;
+use super::query::PLAIN;
 use super::{address_error, read_error};
 use crate::args::{RecordValuesType, XlsxRecordValues};
 use crate::call::{Asked, BookCall};
@@ -150,7 +152,9 @@ fn table_of<'c>(
         read_cached(call.book, call.regions, &selection, call.settings, None, call.sources)
             .map_err(|e: SourceError| read_error(call, e))
     };
+    let cache = cache_of(call, cells, [&key_name, &source_name])?;
     Ok(Table {
+        cache,
         region: cells.region.as_ref(),
         key_rows: column_rows(&key_name)?,
         source_rows: column_rows(&source_name)?,
@@ -158,6 +162,43 @@ fn table_of<'c>(
         source_name,
         keys,
     })
+}
+
+/// The formula cells of `columns` by cache status, as a read gives each (0.1's `_cache` of
+/// the key and source columns' datasets: a saved value Excel recalculates on open, because
+/// another application saved it last, `cached_unverified`), and those referring to another
+/// workbook (`external`), in the order first met.
+///
+/// # Errors
+/// A cell that cannot be read.
+fn cache_of(
+    call: &BookCall<'_>,
+    cells: &TableCells<'_>,
+    columns: [&str; 2],
+) -> Result<Vec<(&'static str, i64)>, ToolError> {
+    let mut out: Vec<(&'static str, i64)> = Vec::new();
+    let mut add = |status: &'static str| match out.iter_mut().find(|(s, _)| *s == status) {
+        Some((_, n)) => *n += 1,
+        None => out.push((status, 1)),
+    };
+    for name in columns {
+        let offset = cells.region.column_index(name).map_err(|e| read_error(call, e))?;
+        for position in 1..=cells.region.rows() {
+            let value = table_value(cells, position, offset, PLAIN, call)?;
+            let Some(status) = value.json.get("cache").and_then(Value::as_str) else {
+                continue;
+            };
+            add(match status {
+                "cached_unverified" => "cached_unverified",
+                "invalidated" => "invalidated",
+                _ => "absent",
+            });
+            if value.json.get("external").and_then(Value::as_bool) == Some(true) {
+                add("external");
+            }
+        }
+    }
+    Ok(out)
 }
 
 /// What a reply names: the call's workbook, the dataset's address, the table and its

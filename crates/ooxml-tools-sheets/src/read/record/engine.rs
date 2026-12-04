@@ -113,6 +113,9 @@ pub(super) struct Table<'a> {
     pub(super) keys: Vec<Option<String>>,
     pub(super) key_rows: SourceRows,
     pub(super) source_rows: SourceRows,
+    /// The formula cells of the key and source columns, by cache status as a read gives it
+    /// (the key column's first), in the order first met.
+    pub(super) cache: Vec<(&'static str, i64)>,
 }
 
 /// What [`record_values`] kept.
@@ -805,7 +808,7 @@ fn kept(
         rows,
         sources,
         types: vec![key_type, Some(kind.to_owned()), Some("text".to_owned())],
-        cache: cache_of(&[&table.key_rows, &table.source_rows]),
+        cache: table.cache.clone(),
         not_recorded,
         no_key,
         counts: counts.0,
@@ -833,21 +836,6 @@ impl Counts {
             }
         }
     }
-}
-
-/// The formula cells `read` were read from, by cache status, in the order first met.
-fn cache_of(read: &[&SourceRows]) -> Vec<(&'static str, i64)> {
-    let mut cache: Vec<(&'static str, i64)> = Vec::new();
-    for source in read {
-        for (status, n) in &source.cache {
-            let n = i64::try_from(*n).unwrap_or(i64::MAX);
-            match cache.iter_mut().find(|(s, _)| s == status) {
-                Some((_, c)) => *c += n,
-                None => cache.push((status, n)),
-            }
-        }
-    }
-    cache
 }
 
 /// What each kind of problem is called in a refusal's message.

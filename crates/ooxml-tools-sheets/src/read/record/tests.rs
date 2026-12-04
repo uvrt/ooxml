@@ -107,6 +107,7 @@ fn shelf(region: &Region) -> Table<'_> {
         keys: keys.iter().map(|k| k.map(str::to_owned)).collect(),
         key_rows: column('A', &keys),
         source_rows: column('B', &notes),
+        cache: Vec::new(),
     }
 }
 
