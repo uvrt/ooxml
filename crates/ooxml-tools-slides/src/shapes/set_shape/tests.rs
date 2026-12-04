@@ -1,6 +1,7 @@
 #![allow(clippy::unwrap_used, clippy::indexing_slicing)]
 
 use super::*;
+use crate::shapes::one_stamp_prefix;
 use ooxml_opc::{Limits, Package};
 use ooxml_slides::{Deck, SeenIds};
 use ooxml_tools::ToolArgs;
@@ -78,7 +79,8 @@ fn shapes_are_changed_as_0_1_changes_them() {
                             format!("{}{middle}{}", &base[..start], &base[base.len() - end..])
                         },
                     );
-                    let (ours, theirs) = (body(xml), wanted.as_str());
+                    let (ours, theirs) = (one_stamp_prefix(body(xml)), one_stamp_prefix(&wanted));
+                    let (ours, theirs) = (ours.as_str(), theirs.as_str());
                     if ours != theirs {
                         let at = ours.bytes().zip(theirs.bytes()).position(|(a, b)| a != b).unwrap_or(0);
                         let from = at.saturating_sub(300);

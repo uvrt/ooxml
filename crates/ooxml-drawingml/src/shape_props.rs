@@ -3,7 +3,8 @@
 //! ([`xfrm`]; changed: `crate::transform`), the preset geometry with its adjustments
 //! ([`preset_geometry`], every value in the preset's order once any is set:
 //! [`adjustment_values`]; changed: [`set_preset`], [`set_adjustments`]), the fill
-//! ([`set_fill`]: none, a colour or a gradient) and the outline ([`set_outline`]), each put
+//! ([`set_fill`]: none, a colour or a gradient; [`put_fill`]: one another shape states, read
+//! by [`fill_of`]) and the outline ([`set_outline`]), each put
 //! where the schema wants it in the properties element.
 //! Each DrawingML element is named like `a`, a name in DrawingML's namespace with the prefix
 //! the document gives it (the caller's).
@@ -18,7 +19,8 @@ use ooxml_base::pyfmt::repr_str;
 use ooxml_colour::spec::ColourSpec;
 use ooxml_schema::orders::local as schema;
 use ooxml_xml::owned::Owned;
-use ooxml_xml::Name;
+use ooxml_xml::{Element, Name};
+use std::sync::Arc;
 
 /// The members of a shape's fill choice (`EG_FillProperties`).
 const FILLS: [&str; 6] = ["noFill", "solidFill", "gradFill", "blipFill", "pattFill", "grpFill"];
@@ -179,6 +181,20 @@ pub fn set_fill(properties: &mut Owned, a: &Name, fill: &Fill) {
         Fill::Gradient(gradient) => Some(gradient_fill(a, gradient)),
     };
     replace_choice(properties, &FILLS, new, schema::SHAPE_PROPERTIES);
+}
+
+/// The fill `properties` (a shape's `spPr`, a group's `grpSpPr`) states, whichever it is.
+#[must_use]
+pub fn fill_of(properties: &Element) -> Option<&Arc<Element>> {
+    properties
+        .child_elements()
+        .find(|c| FILLS.contains(&ooxml_xml::view::local(c)))
+}
+
+/// `properties` with `fill` (an element of the fill choice, as another shape states it) in
+/// place of whichever fill it had (0.1's `write_fill` of an element it copied).
+pub fn put_fill(properties: &mut Owned, fill: Owned) {
+    replace_choice(properties, &FILLS, Some(fill), schema::SHAPE_PROPERTIES);
 }
 
 /// An outline's colour as a shape is given one.

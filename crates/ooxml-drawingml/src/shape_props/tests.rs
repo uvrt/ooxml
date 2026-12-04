@@ -165,3 +165,29 @@ fn a_preset_replaces_the_geometry_and_adjustments_fill_in_the_preset_s() {
         "{own}"
     );
 }
+
+#[test]
+fn a_fill_another_shape_states_replaces_the_one_there() {
+    let group = ooxml_xml::parse(
+        br#"<p:grpSpPr xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:xfrm/><a:solidFill><a:schemeClr val="accent2"/></a:solidFill></p:grpSpPr>"#,
+        &ooxml_xml::Limits::default(),
+    )
+    .unwrap();
+    let member = ooxml_xml::parse(
+        br#"<p:spPr xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:xfrm/><a:prstGeom prst="rect"/><a:grpFill/><a:ln/></p:spPr>"#,
+        &ooxml_xml::Limits::default(),
+    )
+    .unwrap();
+    let fill = fill_of(group.root()).unwrap();
+    assert_eq!(ooxml_xml::view::local(fill), "solidFill");
+    let mut owned = Owned::open(member.root());
+    put_fill(&mut owned, Owned::open(fill));
+    let written = String::from_utf8(member.with_root(Arc::new(owned.close())).write()).unwrap();
+    assert!(
+        written.ends_with(
+            r#"<a:prstGeom prst="rect"/><a:solidFill><a:schemeClr val="accent2"/></a:solidFill><a:ln/></p:spPr>"#
+        ),
+        "{written}"
+    );
+    assert!(fill_of(member.root()).is_some_and(|f| ooxml_xml::view::local(f) == "grpFill"));
+}

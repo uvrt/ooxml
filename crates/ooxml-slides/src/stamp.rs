@@ -1,7 +1,7 @@
 //! Owns: freezing a shape's local id on its first mutation (main's ruling 2026-12-02, "deck
 //! identity": shapes are stamped on their first mutation, never on open) -- pptx-agent 0.1's
-//! `write_stamp`: `p:cNvPr/a:extLst/a:ext[@uri]/pa:id/@val`, written as 0.1 wrote it (lxml's
-//! `ns0` prefix declared on the stamp where the part declares none for pptx-agent's
+//! `write_stamp`: `p:cNvPr/a:extLst/a:ext[@uri]/pa:id/@val`, as 0.1 wrote it (its prefix
+//! [`STAMP_PREFIX`], declared on the stamp, where the part declares none for pptx-agent's
 //! namespace), so that the id the shape had when it was first changed is the id it keeps
 //! however its part is reordered or renumbered after.
 //!
@@ -18,8 +18,11 @@ use std::sync::Arc;
 pub const STAMP_NAMESPACE: &str = "https://github.com/uvrt/pptx-agent/2026/ids";
 /// DrawingML's namespace, which `a:extLst` and `a:ext` are in.
 const DRAWINGML: &str = "http://schemas.openxmlformats.org/drawingml/2006/main";
-/// The prefix lxml gives a namespace no ancestor declares (0.1's stamps carry it).
-const UNDECLARED_PREFIX: &str = "ns0";
+/// The prefix a stamp declares for pptx-agent's namespace where the part declares none (a
+/// new shape's too): one fixed prefix. 0.1's lxml made one up (`ns0`, `ns1`, ... counted per
+/// document it held); a prefix means nothing to a reader, so that is not copied (main
+/// 2026-12-04).
+pub const STAMP_PREFIX: &str = "pa";
 
 /// The shapes holding `p:cNvPr`, with the element that holds it.
 const HOLDERS: [(&str, &str); 5] = [
@@ -62,8 +65,7 @@ fn stamp_on(root: &Element, properties: &Element, value: &str) -> Element {
             vec![declaration(a_prefix, DRAWINGML)]
         }
     };
-    let (pa_prefix, pa_declared) =
-        prefix_of(root, STAMP_NAMESPACE).map_or((Some(UNDECLARED_PREFIX), false), |p| (p, true));
+    let (pa_prefix, pa_declared) = prefix_of(root, STAMP_NAMESPACE).map_or((Some(STAMP_PREFIX), false), |p| (p, true));
     let id = Element::new(
         Arc::new(QName::new(pa_prefix, "id", Some(STAMP_NAMESPACE))),
         if pa_declared {

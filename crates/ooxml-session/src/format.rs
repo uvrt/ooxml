@@ -430,7 +430,7 @@ pub trait FormatDoc: Send + Sync + 'static {
     /// The checks a changing call's reply carries (`checks`: the validation delta, the
     /// pages it reflowed, the facts of what it touched) of the version `at` it left, `made`
     /// what the format said of the call ([`Finished::format`]) and `touched` the ids its
-    /// reply says it changed or created (what a deck checks, 0.1's `call.touch`: a call that
+    /// reply says it changed, created or removed (what a deck checks, 0.1's `call.touch`: a call that
     /// changed nothing still names them), `context` the call's (its date: the moment a
     /// check lays a date field out at, one for the whole call); `None` where the format
     /// checks nothing (by default).
