@@ -32,6 +32,10 @@ pub struct SlidesCall<'a> {
     pub batch: bool,
     /// The values the host wrote into its arguments for references.
     pub written: &'a [ooxml_tools::written::Written],
+    /// The session's blobs, where the host hands them over.
+    pub blobs: Option<&'a dyn ooxml_tools::blobs::Blobs>,
+    /// What a call placing a picture reads beside the blobs.
+    pub pictures: ooxml_tools_pictures::PictureInputs<'a>,
 }
 
 impl FormatCall for SlidesCall<'_> {
@@ -54,6 +58,8 @@ impl FormatCall for SlidesCall<'_> {
             editor: Some(self.editor),
             batch: self.batch,
             written: self.written,
+            blobs: self.blobs,
+            pictures: self.pictures,
         };
         match run {
             Run::Read(read) => match read(&call, self.cancel) {

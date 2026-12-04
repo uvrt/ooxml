@@ -32,6 +32,8 @@ fn find(arguments: Value) -> Value {
         editor: None,
         batch: false,
         written: &[],
+        blobs: None,
+        pictures: ooxml_tools_pictures::PictureInputs::default(),
     };
     let (args, _) = FindText::accept(arguments, Some("pptx")).unwrap();
     match find_text(&args, &call, &Never) {

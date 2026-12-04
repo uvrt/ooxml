@@ -4,7 +4,9 @@
 //! ([`with_relationship`], `add_relationship`: one of that type to that part reused, else the
 //! next free `rIdN`), each new element indented like its siblings (`_match_tail`); a part
 //! copied beside itself, the parts it relates to shared or copied in turn
-//! ([`with_copy_sharing`], `copy_part`; [`with_copy`] shares every one).
+//! ([`with_copy_sharing`], `copy_part`; [`with_copy`] shares every one); a new part's type
+//! declared as `add_part` declares one ([`with_declared`]: a `Default` for a new extension);
+//! and a part holding given bytes ([`part_with_bytes`], `find_part_with_bytes`).
 //!
 //! Must not: know a format's parts or decide which part a document needs.
 
@@ -187,6 +189,106 @@ pub fn with_override(package: &Package, part: &str, content_type: &str) -> Resul
     )
 }
 
+/// `package` with `part` declared of `content_type` as ooxml-edit's `add_part` declares a
+/// new part's type: nothing where its extension's `Default` gives that type (a stale
+/// `Override` for the name removed); the name's first `Override` given the type where it has
+/// one (any other removed); a `Default` after the last one for an extension that has none;
+/// else an `Override` at the end. Each new element indented like its siblings.
+///
+/// # Errors
+/// When the package has no `[Content_Types].xml`, or it is not XML.
+pub fn with_declared(package: &Package, part: &str, content_type: &str) -> Result<Package, OpcError> {
+    let part = normalize(part);
+    let Some(tree) = package.tree(CONTENT_TYPES_PART)? else {
+        return Err(OpcError::NoPart(CONTENT_TYPES_PART.to_owned()));
+    };
+    let root = tree.root();
+    // `path.rsplit(".", 1)[-1].lower() if "." in path else ""`
+    let extension = part.rsplit_once('.').map_or(String::new(), |(_, e)| e.to_lowercase());
+    let is = |e: &Element, local: &str| e.name().is(Some(CONTENT_TYPES_NS), local);
+    let named = |e: &Element| is(e, "Override") && normalize(e.attribute(None, "PartName").unwrap_or_default()) == part;
+    let of_extension = |e: &Element| {
+        is(e, "Default") && e.attribute(None, "Extension").unwrap_or_default().to_lowercase() == extension
+    };
+    // `_default_type` reads the first `Default` of the extension; `content_type` the last
+    let first_default = root.child_elements().find(|e| of_extension(e));
+    let overrides: Vec<usize> = root
+        .children()
+        .iter()
+        .enumerate()
+        .filter(|(_, n)| n.as_element().is_some_and(|e| named(e)))
+        .map(|(i, _)| i)
+        .collect();
+    if first_default.and_then(|e| e.attribute(None, "ContentType")) == Some(content_type) {
+        if overrides.is_empty() {
+            return Ok(package.clone());
+        }
+        let root = removed(root, &overrides);
+        return package.with_tree(CONTENT_TYPES_PART, tree.with_root(Arc::new(root)));
+    }
+    if package.content_types()?.of(&part) == Some(content_type) {
+        return Ok(package.clone());
+    }
+    let root = if let Some((&first, rest)) = overrides.split_first() {
+        let mut nodes: Vec<Node> = root.children().to_vec();
+        if let Some(Node::Element(e)) = nodes.get(first) {
+            let mut changed = Owned::open(e);
+            changed.set_attr("ContentType", content_type);
+            if let Some(slot) = nodes.get_mut(first) {
+                *slot = Node::Element(Arc::new(changed.close()));
+            }
+        }
+        removed(&root.with_children(ooxml_xml::Children::from_vec(nodes)), rest)
+    } else if !extension.is_empty() && first_default.is_none() {
+        let node = element(
+            root,
+            "Default",
+            CONTENT_TYPES_NS,
+            &[("Extension", &extension), ("ContentType", content_type)],
+        );
+        let last = root
+            .children()
+            .iter()
+            .enumerate()
+            .filter(|(_, n)| n.as_element().is_some_and(|e| is(e, "Default")))
+            .map(|(i, _)| i)
+            .last();
+        match last {
+            Some(at) => inserted_after(root, at, node),
+            None => inserted_first(root, node),
+        }
+    } else {
+        let node = element(
+            root,
+            "Override",
+            CONTENT_TYPES_NS,
+            &[("PartName", &format!("/{part}")), ("ContentType", content_type)],
+        );
+        appended(root, node)
+    };
+    package.with_tree(CONTENT_TYPES_PART, tree.with_root(Arc::new(root)))
+}
+
+/// ooxml-edit's `find_part_with_bytes`: the first part below `folder` (archive order) holding
+/// exactly `data`; a part held as a tree (written by an edit) is not one (sizes are compared
+/// before any bytes are read).
+///
+/// # Errors
+/// When a part cannot be read.
+pub fn part_with_bytes(package: &Package, data: &[u8], folder: &str) -> Result<Option<String>, OpcError> {
+    let prefix = format!("{}/", normalize(folder).trim_end_matches('/'));
+    let size = u64::try_from(data.len()).ok();
+    for name in package.part_names() {
+        if !name.starts_with(&prefix) || package.size(&name) != size {
+            continue;
+        }
+        if package.read(&name)?.is_some_and(|bytes| *bytes == *data) {
+            return Ok(Some(name));
+        }
+    }
+    Ok(None)
+}
+
 /// `package` with a relationship of `rel_type` from `source` to the part `target`, and its
 /// id: one of that type to that part reused; else a new one ([`added_relationship`]).
 ///
@@ -353,6 +455,95 @@ fn appended(parent: &Element, child: Element) -> Element {
     parent.with_children(ooxml_xml::Children::from_vec(nodes))
 }
 
+/// The text nodes after the element at `at`: its tail.
+fn tail_after(nodes: &[Node], at: usize) -> String {
+    nodes
+        .iter()
+        .skip(at + 1)
+        .map_while(|n| match n {
+            Node::Text(text) => Some(text.to_string()),
+            _ => None,
+        })
+        .collect()
+}
+
+/// `parent` with `child` after the element at `at` (lxml's `addnext`, which leaves that
+/// element's tail before the new one), then indented like it (ooxml-edit's `_match_tail`
+/// for a child that is not the last: it takes the previous one's white-space tail).
+fn inserted_after(parent: &Element, at: usize, child: Element) -> Element {
+    let mut nodes: Vec<Node> = parent.children().to_vec();
+    let tail = tail_after(&nodes, at);
+    let end = at
+        + 1
+        + nodes
+            .iter()
+            .skip(at + 1)
+            .take_while(|n| matches!(n, Node::Text(_)))
+            .count();
+    let mut added = vec![Node::Element(Arc::new(child))];
+    let last = !nodes.iter().skip(end).any(|n| n.as_element().is_some());
+    if !tail.is_empty() && tail.trim().is_empty() {
+        if last {
+            // the new element is the last: as `appended` indents one
+            return appended(
+                parent,
+                match added.pop() {
+                    Some(Node::Element(e)) => Arc::unwrap_or_clone(e),
+                    _ => return parent.clone(),
+                },
+            );
+        }
+        added.push(Node::Text(Atom::from(tail.as_str())));
+    }
+    nodes.splice(end..end, added);
+    parent.with_children(ooxml_xml::Children::from_vec(nodes))
+}
+
+/// `parent` with `child` first (lxml's `insert(0, ...)`: no indentation of its own).
+fn inserted_first(parent: &Element, child: Element) -> Element {
+    let mut nodes: Vec<Node> = parent.children().to_vec();
+    let at = nodes
+        .iter()
+        .position(|n| n.as_element().is_some())
+        .unwrap_or(nodes.len());
+    nodes.insert(at, Node::Element(Arc::new(child)));
+    parent.with_children(ooxml_xml::Children::from_vec(nodes))
+}
+
+/// `parent` without the elements at `at` (ooxml-edit's `_remove_keeping_layout`: the last
+/// child's tail, the parent's closing indentation, handed to the one before; an element's own
+/// tail gone with it).
+fn removed(parent: &Element, at: &[usize]) -> Element {
+    let mut nodes: Vec<Node> = parent.children().to_vec();
+    for &index in at.iter().rev() {
+        let tail = tail_after(&nodes, index);
+        let end = index
+            + 1
+            + nodes
+                .iter()
+                .skip(index + 1)
+                .take_while(|n| matches!(n, Node::Text(_)))
+                .count();
+        let last = !nodes.iter().skip(end).any(|n| n.as_element().is_some());
+        let previous = nodes.iter().take(index).rposition(|n| n.as_element().is_some());
+        nodes.drain(index..end);
+        if let (true, Some(before)) = (last, previous) {
+            let after = before + 1;
+            let stop = after
+                + nodes
+                    .iter()
+                    .skip(after)
+                    .take_while(|n| matches!(n, Node::Text(_)))
+                    .count();
+            nodes.splice(
+                after..stop,
+                (!tail.is_empty()).then(|| Node::Text(Atom::from(tail.as_str()))),
+            );
+        }
+    }
+    parent.with_children(ooxml_xml::Children::from_vec(nodes))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -403,5 +594,73 @@ mod tests {
         let out = appended(&parent, child);
         let written = String::from_utf8(out.write()).unwrap_or_default();
         assert_eq!(written, "<root>\n  <a/>\n  <b/>\n  <c/>\n</root>");
+    }
+
+    /// A package of `types` and a PNG and a GIF under `ppt/media`.
+    #[allow(clippy::unwrap_used)]
+    fn media(types: &str) -> Package {
+        use ooxml_zip::{Method, NewEntry, Writer};
+        let mut w = Writer::new();
+        for (name, data) in [
+            ("[Content_Types].xml", types.as_bytes()),
+            ("ppt/media/image1.png", b"\x89PNG one".as_slice()),
+            ("ppt/media/image2.gif", b"GIF89a two".as_slice()),
+        ] {
+            let entry = NewEntry {
+                name: name.into(),
+                method: Method::Deflated,
+                dos_time: 0,
+                dos_date: 0x21,
+                external_attr: 0,
+                create_system: 0,
+            };
+            w.add(&entry, data).unwrap();
+        }
+        Package::open(Arc::from(w.finish(b"").unwrap()), &crate::Limits::default()).unwrap()
+    }
+
+    /// The content types as written.
+    #[allow(clippy::unwrap_used)]
+    fn types(package: &Package) -> String {
+        let written = String::from_utf8(package.tree(CONTENT_TYPES_PART).unwrap().unwrap().write()).unwrap();
+        written[written.find("<Types").unwrap()..].to_owned()
+    }
+
+    const NS: &str = "http://schemas.openxmlformats.org/package/2006/content-types";
+
+    #[test]
+    #[allow(clippy::unwrap_used)]
+    fn a_type_is_declared_as_ooxml_edit_declares_it() {
+        let deck = media(&format!(
+            "<Types xmlns=\"{NS}\">\n  <Default Extension=\"png\" ContentType=\"image/png\"/>\n  <Override PartName=\"/x.xml\" ContentType=\"a/b\"/>\n</Types>"
+        ));
+        // the extension's Default says it already: nothing
+        let same = with_declared(&deck, "ppt/media/image9.png", "image/png").unwrap();
+        assert_eq!(types(&same), types(&deck));
+        // a new extension: a Default after the last one, indented like it
+        let svg = with_declared(&deck, "ppt/media/image1.svg", "image/svg+xml").unwrap();
+        assert_eq!(
+            types(&svg),
+            format!("<Types xmlns=\"{NS}\">\n  <Default Extension=\"png\" ContentType=\"image/png\"/>\n  <Default Extension=\"svg\" ContentType=\"image/svg+xml\"/>\n  <Override PartName=\"/x.xml\" ContentType=\"a/b\"/>\n</Types>")
+        );
+        // an extension whose Default says otherwise: an Override, last
+        let other = with_declared(&deck, "ppt/media/odd.png", "image/x-odd").unwrap();
+        assert!(types(&other)
+            .ends_with("<Override PartName=\"/ppt/media/odd.png\" ContentType=\"image/x-odd\"/>\n</Types>"));
+        // a part's Override changed in place
+        let changed = with_declared(&deck, "x.xml", "c/d").unwrap();
+        assert!(types(&changed).contains("<Override PartName=\"/x.xml\" ContentType=\"c/d\"/>"));
+    }
+
+    #[test]
+    #[allow(clippy::unwrap_used)]
+    fn a_part_is_found_by_its_bytes_below_a_folder() {
+        let deck = media(&format!("<Types xmlns=\"{NS}\"/>"));
+        assert_eq!(
+            part_with_bytes(&deck, b"GIF89a two", "ppt/media").unwrap().as_deref(),
+            Some("ppt/media/image2.gif")
+        );
+        assert_eq!(part_with_bytes(&deck, b"GIF89a two", "ppt/slides").unwrap(), None);
+        assert_eq!(part_with_bytes(&deck, b"GIF89a tw", "ppt/media").unwrap(), None);
     }
 }

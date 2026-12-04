@@ -31,6 +31,8 @@ fn read(arguments: Value) -> Value {
         editor: None,
         batch: false,
         written: &[],
+        blobs: None,
+        pictures: ooxml_tools_pictures::PictureInputs::default(),
     };
     let (args, _) = ReadSlides::accept(arguments, Some("pptx")).unwrap();
     match read_slides(&args, &call, &Never) {

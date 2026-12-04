@@ -31,6 +31,8 @@ fn a_deck_is_described_as_0_1_describes_it() {
         editor: None,
         batch: false,
         written: &[],
+        blobs: None,
+        pictures: ooxml_tools_pictures::PictureInputs::default(),
     };
     let done = describe(&Describe { doc: "d1".into() }, &call, &Never).unwrap();
     assert_eq!(done.summary, "1 slide(s), 1 layout(s)");

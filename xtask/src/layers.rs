@@ -82,6 +82,9 @@ pub const MAP: &[(&str, Place)] = &[
     // The shared tools' definitions (describe, find_text, check...), one schema for every
     // format, no handlers (phase 4, S1): each format's tools register over them.
     ("ooxml-tools-shared", Place::Layer(4, 2)),
+    // What a tool placing a picture reads, for every format: a blob or asset's bytes, an
+    // SVG's PNG fallback (phase 4, T3e-1).
+    ("ooxml-tools-pictures", Place::Layer(4, 2)),
     // Each format's tools above the tools the formats share; each implements the chart
     // tools' hosts.
     ("ooxml-tools-word", Place::Layer(4, 3)),
