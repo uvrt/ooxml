@@ -10,8 +10,9 @@
 //!
 //! Must not: draw an id (the deck's commands do, from [`SeenIds`]) or read a part's content.
 
+use crate::undo_scope::SlideScopes;
 use ooxml_opc::Package;
-use ooxml_session::{Holds, ModelError, PackageDoc, PartChange};
+use ooxml_session::{Holds, ModelError, PackageDoc, PartChange, UndoScopes};
 use ooxml_slides::{LedgerKey, Seen, SeenIds};
 use ooxml_store::{DocModel, KeySet, Store};
 
@@ -143,6 +144,10 @@ impl Holds<DeckDoc> for Store<DeckDoc> {
 
     fn package(doc: &DeckDoc) -> &Package {
         doc.package()
+    }
+
+    fn undo_scopes(&self) -> Option<&dyn UndoScopes<DeckDoc>> {
+        Some(&SlideScopes)
     }
 }
 

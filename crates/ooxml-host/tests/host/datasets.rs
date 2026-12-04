@@ -87,7 +87,10 @@ fn a_dataset_goes_stale_when_its_source_changes_and_is_current_again_when_that_i
         "said stale: {reply}"
     );
     // undo takes the change back, never the dataset
-    assert_eq!(s.history(&DocId::parse("d1").unwrap(), 1, false, None).unwrap(), 1);
+    assert_eq!(
+        s.history(&DocId::parse("d1").unwrap(), 1, false, None, None).unwrap(),
+        1
+    );
     let reply = read(&s, "d:notes");
     assert_eq!(reply["data"]["read"]["stale"], false, "{reply}");
     assert_eq!(reply["data"]["read"]["version"], 0, "{reply}");

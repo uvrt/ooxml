@@ -104,6 +104,12 @@ impl Registry {
         &self.batch
     }
 
+    /// `undo` takes a scope ([`crate::ScopedUndo`]): a format whose documents undo by scope
+    /// registers it (a deck's slide); without one, `undo` is docx-agent's, document-wide.
+    pub fn undo_by_scope(&mut self) {
+        self.undo = crate::ScopedUndo::spec();
+    }
+
     /// `undo`'s definition.
     #[must_use]
     pub fn undo_spec(&self) -> &ToolSpec {

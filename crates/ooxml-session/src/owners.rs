@@ -149,6 +149,12 @@ impl Owners {
         kept.own_undos.iter().rev().find(|u| &*u.caller == caller).cloned()
     }
 
+    /// `caller`'s latest own undo that `wanted` takes, if any.
+    pub(crate) fn latest_undo_where(&self, caller: &str, wanted: impl Fn(&OwnUndo) -> bool) -> Option<OwnUndo> {
+        let undos: Vec<OwnUndo> = self.kept().own_undos.clone();
+        undos.into_iter().rev().find(|u| &*u.caller == caller && wanted(u))
+    }
+
     /// `undo` brought back, or gone with the redo it waited on.
     pub(crate) fn forget(&self, undo: &OwnUndo) {
         let mut kept = self.kept();

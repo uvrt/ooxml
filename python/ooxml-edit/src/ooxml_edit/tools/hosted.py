@@ -757,12 +757,9 @@ class HostedSession(Session):
 
     def _rust_history(self, doc_id: str, steps: int, scope: str | None, redo: bool,
                       caller: Mapping[str, Any] | None) -> int:
-        if scope is not None:
-            kind = self.kind_of(doc_id)
-            raise ToolError("invalid_arguments", f"{doc_id} ({kind}) undoes document-wide only: leave scope out",
-                            field="scope")
         count, error = self.rust.history(self._named(doc_id), steps, redo=redo,
-                                         context=json.dumps(dict(caller), default=str) if caller else None)
+                                         context=json.dumps(dict(caller), default=str) if caller else None,
+                                         scope=scope)
         if error is not None:
             raise tool_error(error)
         return count
