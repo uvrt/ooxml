@@ -1,9 +1,12 @@
 //! Owns: the shared-string table as a writer keeps it (ooxml-edit's `Workbook._string_table`,
 //! `add_shared_string`, and `finish`'s counts): each item's text, the first index of each
-//! plain (run-less) text, a new text appended as `<si><t>` before the table's `extLst`, and
-//! `count` / `uniqueCount` brought up to date where the table states them.
+//! plain (run-less) text, a new text appended as `<si><t>` before the table's `extLst`,
+//! `count` / `uniqueCount` brought up to date where the table states them, and, when a
+//! workbook written is saved, the items no cell uses any more dropped as Excel drops them
+//! ([`Strings::compact`]: the others kept as they are, rich text and phonetic runs with them,
+//! in their order; excel/observations/shared-strings-excel.json).
 //!
-//! Must not: write rich text, or drop an item (an index a cell holds stays valid).
+//! Must not: write rich text, or drop an item a cell uses.
 
 use super::nodes::{element, insert_child, places, text_element, with_attr};
 use crate::items::{child, item_text};
@@ -88,6 +91,57 @@ impl Strings {
         self.plain.insert(text.to_owned(), index);
         self.changed = true;
         index
+    }
+
+    /// How many items the table holds.
+    pub(crate) fn len(&self) -> usize {
+        self.texts.len()
+    }
+
+    /// The table without the items `used` says no cell uses (`used[i]` for item `i`; an item
+    /// past its end counts as unused), the others kept in their order with their content, and
+    /// the table's other children (`extLst`) where they were; each old index's new one (`None`
+    /// for an item dropped). `None` when every item is used: nothing changes.
+    pub(crate) fn compact(&mut self, used: &[bool]) -> Option<Vec<Option<usize>>> {
+        let kept = |i: usize| used.get(i).copied().unwrap_or(false);
+        if (0..self.texts.len()).all(kept) {
+            return None;
+        }
+        let mut map = Vec::with_capacity(self.texts.len());
+        let mut children = Vec::with_capacity(self.root.children().len());
+        let (mut index, mut next) = (0usize, 0usize);
+        for node in self.root.children() {
+            let item = node.as_element().is_some_and(|e| e.name().is(Some(crate::SML_NS), "si"));
+            if item {
+                let keep = kept(index);
+                index += 1;
+                if !keep {
+                    map.push(None);
+                    continue;
+                }
+                map.push(Some(next));
+                next += 1;
+            }
+            children.push(node.clone());
+        }
+        let (texts, rich) = std::mem::take(&mut self.texts)
+            .into_iter()
+            .zip(std::mem::take(&mut self.rich))
+            .zip(&map)
+            .filter(|(_, new)| new.is_some())
+            .map(|(pair, _)| pair)
+            .unzip();
+        self.texts = texts;
+        self.rich = rich;
+        self.plain = HashMap::new();
+        for (i, (text, rich)) in self.texts.iter().zip(&self.rich).enumerate() {
+            if !rich {
+                self.plain.entry(text.clone()).or_insert(i);
+            }
+        }
+        self.root = Arc::new(self.root.with_children(children.into_iter().collect()));
+        self.changed = true;
+        Some(map)
     }
 
     /// `count` (the cells using a shared string, `uses`) and `uniqueCount` (the items) where

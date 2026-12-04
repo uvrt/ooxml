@@ -2,9 +2,10 @@
 //! `sheets/workbook.py` writes the cells a chart edit changes (`Worksheet.set_value`, then
 //! `sync_tables`, then `Workbook.finish`): a number, a text (a shared string, or inline in
 //! a workbook without a table) or nothing put in a cell found by its sheet's name; the
-//! sheet's tables named after their headers again; and at the end the shared strings'
-//! counts and each written sheet's `dimension` brought up to date, the package saved with
-//! only the parts that changed written again. And [`NewBook`]: a one-sheet workbook written
+//! sheet's tables named after their headers again; and at the end each written sheet's
+//! `dimension` brought up to date and the shared strings saved as Excel saves them (the items
+//! no cell uses dropped, every sheet's indices renumbered, the counts brought up to date), the
+//! package saved with only the parts that changed written again. And [`NewBook`]: a one-sheet workbook written
 //! from nothing (a new chart's).
 //!
 //! At the model level (lane ph4-e1, E1b), ooxml-edit's `Worksheet.write`: text, numbers,
@@ -20,6 +21,7 @@ mod calc;
 mod footprint;
 mod new_book;
 mod nodes;
+mod shared;
 mod sheet;
 mod strings;
 mod table_shift;
@@ -332,9 +334,11 @@ impl WorkbookWriter {
         Ok(())
     }
 
-    /// The workbook's bytes with what was written (`None` where nothing changed): the shared
-    /// strings' `count` and `uniqueCount` and each written sheet's `dimension` first brought
-    /// up to date (`Workbook.finish`).
+    /// The workbook's bytes with what was written (`None` where nothing changed): each written
+    /// sheet's `dimension` brought up to date, and the shared strings as Excel saves them
+    /// (`Workbook.finish`, then what Excel does on save): the items no cell uses any more
+    /// dropped, every sheet's indices renumbered, `count` and `uniqueCount` brought up to date
+    /// ([`WorkbookWriter::shared_strings`]).
     ///
     /// # Errors
     /// A part's XML error, or the package's when it is saved.
@@ -346,19 +350,18 @@ impl WorkbookWriter {
         }
         let mut package = self.package.clone();
         let mut changed = false;
+        for sheet in self.sheets.values().flatten().filter(|s| s.changed) {
+            package = with_root(&package, &sheet.part, &sheet.root)?;
+            changed = true;
+        }
         if let Some(mut strings) = self.strings.take() {
             if strings.changed || any_sheet {
-                let uses = self.string_uses()?;
-                strings.recount(uses);
+                package = self.shared_strings(package, &mut strings)?;
             }
             if strings.changed {
                 package = with_root(&package, &strings.part, &strings.root)?;
                 changed = true;
             }
-        }
-        for sheet in self.sheets.values().flatten().filter(|s| s.changed) {
-            package = with_root(&package, &sheet.part, &sheet.root)?;
-            changed = true;
         }
         for (part, root) in &self.tables {
             package = with_root(&package, part, root)?;
@@ -381,55 +384,105 @@ impl WorkbookWriter {
         Ok(Some(package.save()?))
     }
 
-    /// The cells of every worksheet that hold a shared string (`t="s"`): a written sheet's
-    /// counted in its tree, an untouched one's from its bytes (its tree never built), the
-    /// untouched sheets counted side by side.
-    fn string_uses(&self) -> Result<usize, SheetsError> {
-        let mut total = 0;
-        let mut untouched: Vec<String> = Vec::new();
-        for part in self.package.relationships(&self.main)?.targets_of_type(REL_WORKSHEET) {
-            if !self.package.has_part(part) {
-                continue;
-            }
-            match self.sheets.values().flatten().find(|s| s.part == part) {
-                Some(sheet) => {
-                    total += descendants(&sheet.root, "c")
-                        .into_iter()
-                        .filter(|c| c.attribute(None, "t") == Some("s"))
-                        .count();
+    /// `package` (the written sheets in it) with the shared strings as Excel saves them
+    /// (excel/observations/shared-strings-excel.json): the items no cell of any worksheet
+    /// uses dropped, the others kept as they are in their order ([`Strings::compact`]), each
+    /// worksheet whose indices change renumbered in place, written or not, and `count` (the
+    /// cells holding a shared string) and `uniqueCount` brought up to date. Every sheet is
+    /// scanned ([`shared::uses`]), its tree never built, the sheets side by side.
+    ///
+    /// The items are only recounted, none dropped, where an index could be misread: a cell
+    /// whose index is not one item's, a sheet that is not a transitional worksheet in UTF-8,
+    /// or cells this does not renumber (macro sheets, shared-workbook revisions).
+    fn shared_strings(&self, package: Package, strings: &mut Strings) -> Result<Package, SheetsError> {
+        let rels = package.relationships(&self.main)?;
+        let parts: Vec<String> = rels
+            .targets_of_type(REL_WORKSHEET)
+            .filter(|part| package.has_part(part))
+            .map(str::to_owned)
+            .collect();
+        let other_cells = OTHER_CELLS.iter().any(|kind| rels.targets_of_type(kind).next().is_some());
+        let items = strings.len();
+        let scanned = parallel(&parts, |part| match package.read(part)? {
+            Some(bytes) => shared::uses(part, &bytes, items),
+            None => Ok(shared::Uses::default()),
+        })?;
+        let cells = scanned.iter().map(|u| u.cells).sum();
+        let exact = !other_cells && scanned.iter().all(|u| u.exact);
+        let map = if exact {
+            let mut used = vec![false; items];
+            for uses in &scanned {
+                for (all, one) in used.iter_mut().zip(&uses.used) {
+                    *all |= *one;
                 }
-                None => untouched.push(part.to_owned()),
             }
-        }
-        let count = |part: &String| -> Result<usize, SheetsError> {
-            match self.package.read(part)? {
-                Some(bytes) => crate::read::sheet::shared_string_cells(part, &bytes, &ooxml_xml::Limits::default()),
-                None => Ok(0),
-            }
+            strings.compact(&used)
+        } else {
+            None
         };
-        let workers = std::thread::available_parallelism()
-            .map_or(1, std::num::NonZeroUsize::get)
-            .min(untouched.len())
-            .max(1);
-        let size = untouched.len().div_ceil(workers).max(1);
-        let counted: Vec<Result<usize, SheetsError>> = std::thread::scope(|scope| {
-            let handles: Vec<_> = untouched
-                .chunks(size)
-                .map(|chunk| scope.spawn(move || chunk.iter().map(count).sum::<Result<usize, SheetsError>>()))
-                .collect();
-            handles
-                .into_iter()
-                .map(|h| {
-                    h.join()
-                        .unwrap_or_else(|_| Err(SheetsError::Unsupported("a sheet's count failed".to_owned())))
-                })
-                .collect()
-        });
-        for found in counted {
-            total += found?;
+        strings.recount(cells);
+        let Some(map) = map else {
+            return Ok(package);
+        };
+        // the sheets holding an index at or past the first item dropped
+        let first = map.iter().position(Option::is_none).unwrap_or(items);
+        let moved: Vec<String> = parts
+            .iter()
+            .zip(&scanned)
+            .filter(|(_, uses)| uses.highest.is_some_and(|h| h >= first))
+            .map(|(part, _)| part.clone())
+            .collect();
+        let renumbered = parallel(&moved, |part| match package.read(part)? {
+            Some(bytes) => shared::renumbered(part, &bytes, &map),
+            None => Ok(None),
+        })?;
+        let mut package = package;
+        for (part, bytes) in moved.iter().zip(renumbered) {
+            if let Some(bytes) = bytes {
+                package = package.with_bytes(part, Arc::from(bytes));
+            }
         }
-        Ok(total)
+        Ok(package)
     }
+}
+
+/// The relationships from a workbook to parts whose cells may hold a shared string's index
+/// that the writer does not renumber.
+const OTHER_CELLS: [&str; 3] = [
+    "http://schemas.microsoft.com/office/2006/relationships/xlMacrosheet",
+    "http://schemas.microsoft.com/office/2006/relationships/xlIntlMacrosheet",
+    "http://schemas.openxmlformats.org/officeDocument/2006/relationships/revisionHeaders",
+];
+
+/// `each` of `items`, the items split among the machine's threads; their results in order.
+fn parallel<T: Send>(
+    items: &[String],
+    each: impl Fn(&String) -> Result<T, SheetsError> + Sync,
+) -> Result<Vec<T>, SheetsError> {
+    let workers = std::thread::available_parallelism()
+        .map_or(1, std::num::NonZeroUsize::get)
+        .min(items.len())
+        .max(1);
+    let size = items.len().div_ceil(workers).max(1);
+    let each = &each;
+    let chunks: Vec<Result<Vec<T>, SheetsError>> = std::thread::scope(|scope| {
+        let handles: Vec<_> = items
+            .chunks(size)
+            .map(|chunk| scope.spawn(move || chunk.iter().map(each).collect::<Result<Vec<T>, SheetsError>>()))
+            .collect();
+        handles
+            .into_iter()
+            .map(|h| {
+                h.join()
+                    .unwrap_or_else(|_| Err(SheetsError::Unsupported("a sheet's scan failed".to_owned())))
+            })
+            .collect()
+    });
+    let mut out = Vec::with_capacity(items.len());
+    for chunk in chunks {
+        out.extend(chunk?);
+    }
+    Ok(out)
 }
 
 /// `package` with `part`'s root replaced by `root` (its prolog kept).

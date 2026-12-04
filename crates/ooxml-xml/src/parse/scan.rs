@@ -410,6 +410,14 @@ impl<'a> Scan<'a> {
         }
     }
 
+    /// Where the scan stands in the text, in bytes: just past the last token handed out --
+    /// past a start tag's `>` (an empty element's `/>`), a text's last character (the `<` of
+    /// the markup after it), an end tag's `>`. For a reader that rewrites a part's text in
+    /// place, a token's span is the offsets before and after it.
+    pub fn offset(&self) -> usize {
+        self.core.i
+    }
+
     /// Where the scan stands, to read on from later ([`resume`]); `None` where reading on
     /// would not be the same: before the root's start, after its end, or right after an empty
     /// element's start (its end is due) or a text whose entity reference is due.
@@ -1091,5 +1099,43 @@ mod tests {
         .unwrap();
         assert_eq!((mark.offset(), mark.depth()), (input.find("<a>").unwrap() + 3, 1));
         assert!(resume(&other, &XmlLimits::default(), &mark, |_| Ok(())).is_err());
+    }
+
+    #[test]
+    fn a_token_spans_the_offsets_around_it() {
+        let input = "<a><v>12</v><v><![CDATA[3]]>&#52;</v><e/></a>";
+        let text = PartText::decode(input.as_bytes()).unwrap();
+        let spans = scan_text(&text, &XmlLimits::default(), |reader| {
+            let mut spans = Vec::new();
+            let mut before = reader.offset();
+            while let Some(token) = reader.next()? {
+                let kind = match token {
+                    Token::Start(tag) => tag.name().local().to_owned(),
+                    Token::Text(t) => format!("'{t}'"),
+                    Token::End => "/".to_owned(),
+                    _ => "?".to_owned(),
+                };
+                spans.push((kind, &input[before..reader.offset()]));
+                before = reader.offset();
+            }
+            Ok(spans)
+        })
+        .unwrap();
+        let spans: Vec<(&str, &str)> = spans.iter().map(|(k, s)| (k.as_str(), *s)).collect();
+        assert_eq!(
+            spans,
+            [
+                ("a", "<a>"),
+                ("v", "<v>"),
+                ("'12'", "12"),
+                ("/", "</v>"),
+                ("v", "<v>"),
+                ("'34'", "<![CDATA[3]]>&#52;"),
+                ("/", "</v>"),
+                ("e", "<e/>"),
+                ("/", ""),
+                ("/", "</a>"),
+            ]
+        );
     }
 }
