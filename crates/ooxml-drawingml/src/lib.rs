@@ -12,7 +12,8 @@
 //! - a SmartArt diagram's data model as an editor shows it: its nodes and their summary
 //!   ([`diagram`]);
 //! - an SVG picture as Office stores one: the blip's SVG extension, the SVG read as untrusted
-//!   data and its own size, restated in pixels for a rasteriser ([`svg_picture`]);
+//!   data and its own size, restated in pixels for a rasteriser ([`svg_picture`]), and
+//!   recoloured as PowerPoint's Graphics Fill and Outline recolour it ([`svg_recolour`]);
 //! - a raster picture's pixels and density from its header ([`picture_header`]).
 //!
 //! - a text body laid out in its frame, as data, measured through the text engine's port
@@ -45,6 +46,7 @@ pub mod resolve;
 pub mod shape_props;
 pub mod source;
 pub mod svg_picture;
+pub mod svg_recolour;
 pub mod table_grid;
 pub mod table_styles;
 pub mod text;

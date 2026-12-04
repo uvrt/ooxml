@@ -5,8 +5,8 @@
 //! fitted again and every connector glued to it routed again ([`super::glued`]). The reply
 //! names each shape changed and its box on the slide.
 //!
-//! An SVG picture's fill and line colour (PowerPoint's Graphics Fill and Outline) wait for
-//! the picture port (T3e): refused as not supported.
+//! An SVG picture's fill and line colour are PowerPoint's Graphics Fill and Outline: the
+//! picture recoloured ([`recolour`]).
 //!
 //! Must not: check the deck after the edit (the format's checks) or commit (its editor does).
 
@@ -19,7 +19,7 @@ use crate::edit::{DeckEdit, Working};
 use crate::read::sheet::{box_pt, pt};
 use crate::shapes::fit::inherited_frame;
 use crate::text::spec::{colour_refusal, deck_colour};
-use crate::text::{waiting_form, Found};
+use crate::text::Found;
 use ooxml_drawingml::shape_props::{
     is_preset, preset_names, set_adjustments, set_fill, set_outline, set_preset, Fill, Gradient, Transform,
 };
@@ -27,10 +27,13 @@ use ooxml_drawingml::table_grid::Axis;
 use ooxml_drawingml::transform::{ensure_frame, rotation_of, set_flip, set_rotation};
 use ooxml_slides::reshape::shape_at as element_at;
 use ooxml_tools::{Done, Refusal, ToolError, ToolResult, WayOut};
+use ooxml_tools_pictures::PictureInputs;
 use ooxml_xml::owned::Owned;
 use ooxml_xml::view::{attr, child, local};
 use ooxml_xml::{Element, Name};
 use serde_json::{json, Map, Value};
+
+mod recolour;
 
 /// How many changed shapes the reply gives the box of.
 const BOXES: usize = 20;
@@ -44,7 +47,11 @@ pub fn set_shape(args: &SetShape, call: &DeckCall<'_>) -> ToolResult<Value> {
         Ok(editor) => editor,
         Err(error) => return ToolResult::failed(error),
     };
-    let edited = match editor.run(&SetShapeEdit { items: &args.items }) {
+    let edit = SetShapeEdit {
+        items: &args.items,
+        pictures: call.pictures,
+    };
+    let edited = match editor.run(&edit) {
         Ok(edited) => edited,
         Err(error) => return ToolResult::failed(error),
     };
@@ -67,6 +74,8 @@ pub fn set_shape(args: &SetShape, call: &DeckCall<'_>) -> ToolResult<Value> {
 /// The edit: each item's changes, in order.
 struct SetShapeEdit<'a> {
     items: &'a [SetShapeItem],
+    /// What an SVG picture's fallback is drawn with when it is recoloured.
+    pictures: PictureInputs<'a>,
 }
 
 impl DeckEdit for SetShapeEdit<'_> {
@@ -81,6 +90,7 @@ impl DeckEdit for SetShapeEdit<'_> {
                 field: &field,
                 address: format!("{}.{}", found.sheet, found.local),
                 found: &found,
+                pictures: &self.pictures,
             }
             .apply(working, &mut warnings)?;
             changed.push(format!("{}.{}", found.sheet, found.local));
@@ -102,6 +112,7 @@ struct Item<'a> {
     field: &'a str,
     address: String,
     found: &'a Found,
+    pictures: &'a PictureInputs<'a>,
 }
 
 /// What a change did to the shape's geometry, which decides what follows it (a move or a
@@ -187,8 +198,8 @@ impl Item<'_> {
             )
             .at(format!("{}.gradient", self.field)));
         }
-        self.graphic(working)?;
-        if let Some(fill) = &item.fill {
+        let graphic = self.graphic(working)?;
+        if let Some(fill) = item.fill.as_ref().filter(|_| graphic.fill.is_none()) {
             let fill = if fill == "inherit" {
                 Fill::Inherit
             } else {
@@ -200,7 +211,12 @@ impl Item<'_> {
             let gradient = gradient_of(gradient)?;
             self.filled(working, kind, &Fill::Gradient(gradient))?;
         }
-        if let Some(line) = item.line.as_ref().filter(|l| !says_nothing(l)) {
+        if graphic.any() {
+            recolour::recoloured(working, self.found, self.field, &graphic, self.pictures)?;
+        }
+        // (an SVG picture's border takes a line of only a dash or arrowheads, as before)
+        let bordered = graphic.line.is_none() && graphic.line_width.is_none();
+        if let Some(line) = item.line.as_ref().filter(|l| bordered && !says_nothing(l)) {
             if !matches!(kind, "sp" | "pic" | "cxnSp") {
                 return Err(ToolError::refusal(
                     Refusal::InvalidArguments,
@@ -354,25 +370,23 @@ impl Item<'_> {
         .map(|_| ())
     }
 
-    /// An SVG picture's fill or line colour (Graphics Fill and Outline, 0.1's `_graphic`):
-    /// refused where it also gives a dash or arrowheads (0.1's words), else as not supported
-    /// until the picture port.
-    fn graphic(&self, working: &mut Working) -> Result<(), ToolError> {
+    /// What of the item's fill and line recolours an SVG picture (Graphics Fill and Outline,
+    /// 0.1's `_graphic`): nothing for any other shape; refused where a colour or weight comes
+    /// with a dash or arrowheads (0.1's words).
+    fn graphic(&self, working: &mut Working) -> Result<recolour::Graphic, ToolError> {
         let tree = working.tree(&self.found.part)?;
         if !self.element(tree.root()).is_some_and(is_svg_picture) {
-            return Ok(());
+            return Ok(recolour::Graphic::default());
         }
         let item = self.item;
-        let fill = item
-            .fill
-            .as_deref()
-            .is_some_and(|f| !matches!(f.trim().to_ascii_lowercase().as_str(), "none" | "inherit"));
         let line = item.line.as_ref();
-        let colour = line
-            .and_then(|l| l.color.as_deref())
-            .is_some_and(|c| !c.trim().eq_ignore_ascii_case("none"));
-        let width = line.is_some_and(|l| l.width.is_some());
-        if (colour || width) && line.is_some_and(|l| l.dash.is_some() || l.start.is_some() || l.end.is_some()) {
+        let graphic = recolour::Graphic::of(
+            item.fill.as_deref(),
+            line.and_then(|l| l.color.as_deref()),
+            line.and_then(|l| l.width),
+        );
+        let outlined = graphic.line.is_some() || graphic.line_width.is_some();
+        if outlined && line.is_some_and(|l| l.dash.is_some() || l.start.is_some() || l.end.is_some()) {
             return Err(ToolError::refusal(
                 Refusal::InvalidArguments,
                 "an SVG picture's outline takes color and width only (its shapes' strokes); give dash or arrowheads \
@@ -381,13 +395,7 @@ impl Item<'_> {
             )
             .at(format!("{}.line", self.field)));
         }
-        if fill || colour || width {
-            return Err(waiting_form(
-                "ppt_set_shape",
-                "recolouring an SVG picture (fill or line)",
-            ));
-        }
-        Ok(())
+        Ok(graphic)
     }
 
     /// The shape's element kind (`sp`, `pic`, `cxnSp`, `grpSp`, `graphicFrame`).
