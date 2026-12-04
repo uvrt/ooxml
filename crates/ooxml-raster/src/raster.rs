@@ -134,8 +134,50 @@ impl Raster {
     /// # Errors
     /// The encoder fails.
     pub fn png(&self) -> Result<Vec<u8>, RasterError> {
-        self.pixmap.encode_png().map_err(|e| RasterError::Png(e.to_string()))
+        self.png_as(PngEncoding::Small)
     }
+
+    /// The drawing as PNG, written as `encoding` says: the same pixels either way.
+    ///
+    /// # Errors
+    /// The encoder fails.
+    pub fn png_as(&self, encoding: PngEncoding) -> Result<Vec<u8>, RasterError> {
+        let error = |e: png::EncodingError| RasterError::Png(e.to_string());
+        match encoding {
+            PngEncoding::Small => self.pixmap.encode_png().map_err(error),
+            PngEncoding::Fast => {
+                // tiny-skia's own writing (its colour demultiplied, 8-bit RGBA), compressed fast
+                let demultiplied = self.pixmap.clone().take_demultiplied();
+                let mut out = Vec::new();
+                let mut encoder = png::Encoder::new(&mut out, self.width(), self.height());
+                encoder.set_color(png::ColorType::Rgba);
+                encoder.set_depth(png::BitDepth::Eight);
+                encoder.set_deflate_compression(png::DeflateCompression::Level(FAST_LEVEL));
+                encoder.set_filter(png::Filter::Adaptive);
+                let mut writer = encoder.write_header().map_err(error)?;
+                writer.write_image_data(&demultiplied).map_err(error)?;
+                writer.finish().map_err(error)?;
+                Ok(out)
+            }
+        }
+    }
+}
+
+/// The zlib level [`PngEncoding::Fast`] writes at. Measured on 236 BetterOffice slides at
+/// 1280 px wide: level 2 writes in 6.7 ms a slide where tiny-skia's default level takes
+/// 19.3 ms, for files 9 % larger; fdeflate's fastest (3.2 ms) makes them 87 % larger.
+const FAST_LEVEL: u8 = 2;
+
+/// How a drawing's PNG is written. The pixels are the same either way; only the
+/// compression differs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PngEncoding {
+    /// tiny-skia's encoder, as resvg-py writes it: zlib at its default level, the bytes
+    /// docx2svg's and pptx2svg 0.3.10's PNGs are.
+    Small,
+    /// zlib at a low level ([`FAST_LEVEL`]), rows filtered adaptively: about three times
+    /// quicker to write, a slightly larger file.
+    Fast,
 }
 
 fn usvg_options<'a>(
@@ -268,6 +310,19 @@ mod tests {
         assert_eq!(&raster.premultiplied()[..4], &[255, 0, 0, 255]);
         assert_eq!(&raster.premultiplied()[8..12], &[0, 0, 0, 0]);
         assert!(raster.png().unwrap().starts_with(b"\x89PNG"));
+    }
+
+    #[test]
+    fn both_encodings_hold_the_same_pixels() {
+        let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" width="9" height="5"><rect width="6" height="4" fill="#3080c0" fill-opacity="0.4"/><circle cx="6" cy="3" r="2" fill="#e02020"/></svg>"##;
+        let raster = rasterise(svg, &FontSet::empty(), &RasterOptions::default()).unwrap();
+        let decoded = |png: Vec<u8>| {
+            let pixmap = Pixmap::decode_png(&png).unwrap();
+            (pixmap.width(), pixmap.height(), pixmap.data().to_vec())
+        };
+        let small = decoded(raster.png_as(PngEncoding::Small).unwrap());
+        assert_eq!(small, decoded(raster.png_as(PngEncoding::Fast).unwrap()));
+        assert_eq!(raster.png().unwrap(), raster.png_as(PngEncoding::Small).unwrap());
     }
 
     #[test]

@@ -527,6 +527,7 @@ dependencies = [
  "ooxml-drawingml",
  "ooxml-fonts",
  "ooxml-scene",
+ "png",
  "resvg",
  "thiserror",
  "tiny-skia",

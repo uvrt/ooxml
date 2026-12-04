@@ -7,7 +7,8 @@
 //! `svg` root in the SVG namespace -- and its own size ([`read`], [`check`]); and the SVG with that
 //! size restated in pixels for a rasteriser ([`with_pixel_size`]).
 //!
-//! Must not: draw the SVG (a rasteriser does), write a document's parts, or recolour.
+//! Must not: draw the SVG (a rasteriser does), write a document's parts, or recolour
+//! (`svg_recolour` does).
 
 use ooxml_xml::{Element, Node};
 
@@ -83,6 +84,14 @@ pub fn check(data: &[u8]) -> Result<(f64, f64), SvgError> {
 /// More than [`SVG_LIMIT`] bytes, a document type or entity, XML that is not well-formed, or
 /// a root that is not `svg` in the SVG namespace.
 pub fn read(data: &[u8]) -> Result<Option<(f64, f64)>, SvgError> {
+    Ok(native_size(parse_svg(data)?.root()))
+}
+
+/// `data` parsed as an SVG, as untrusted data.
+///
+/// # Errors
+/// As [`read`].
+pub fn parse_svg(data: &[u8]) -> Result<ooxml_xml::Tree, SvgError> {
     let refused = |m: String| Err(SvgError(m));
     if data.len() > SVG_LIMIT {
         return refused(format!("the SVG is {} bytes; the limit is {SVG_LIMIT}", data.len()));
@@ -112,7 +121,7 @@ pub fn read(data: &[u8]) -> Result<Option<(f64, f64)>, SvgError> {
             ooxml_base::pyfmt::repr_str(&tag)
         ));
     }
-    Ok(native_size(root))
+    Ok(tree)
 }
 
 /// The number at the start of `text` (`[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?`, a `-` only
@@ -171,6 +180,12 @@ fn view_box(value: Option<&str>) -> Option<[f64; 4]> {
         .collect::<Option<_>>()?;
     let box_: [f64; 4] = numbers.try_into().ok()?;
     (box_[2] > 0.0 && box_[3] > 0.0).then_some(box_)
+}
+
+/// A `viewBox`'s width and height, where it states four numbers with a positive width and
+/// height.
+pub(crate) fn view_box_size(value: Option<&str>) -> Option<(f64, f64)> {
+    view_box(value).map(|b| (b[2], b[3]))
 }
 
 /// `text` split at runs of spaces and commas as Python's `re.split(r"[\s,]+", text)` splits
