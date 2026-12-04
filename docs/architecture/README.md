@@ -1061,7 +1061,7 @@ The user's answers to §14's questions (2026-11-16):
 5. **Provider adapters** stay in Python, reading specs exported from Rust.
 6. **`touched`** may come from change sets once equal on every transcript and stress seed; differences are shown first.
 7. **New Rust dependencies** approved: resvg, usvg, fontdb, the fontations crates, harfrust, a B-tree rope (or imbl),
-   arc-swap, rayon, thiserror, tracing, PyO3, flate2 with zlib-rs.
+   arc-swap, thiserror, tracing, PyO3, flate2 with zlib-rs.
 8. **Cooperative cancellation** instead of killing worker processes.
 9. **The seven distribution names** stay, each pinning `ooxml-core` exactly.
 10. **The Word layout moves to Rust as the priority (2026-11-16).** After production's large tracked report, the
