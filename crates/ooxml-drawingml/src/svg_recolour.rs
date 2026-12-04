@@ -528,6 +528,33 @@ impl Walk<'_> {
         Ok(())
     }
 
+    /// The classes a painted element keeps and is given: its own that a kept rule names (a
+    /// stroke class dropped where it is given a new stroke), then the fill's and the
+    /// stroke's theme classes, the stroke's last; each noted as used.
+    fn classes(&mut self, element: &Owned, new_stroke: bool, new_class: Option<String>) -> Vec<String> {
+        let kept = |c: &str| self.kept.iter().any(|(k, _)| k == c);
+        let mut classes: Vec<String> = element
+            .attr("class")
+            .unwrap_or_default()
+            .split_whitespace()
+            .filter(|c| kept(c) && !(new_stroke && c.ends_with("_Stroke_v2")))
+            .map(str::to_owned)
+            .collect();
+        let fill_class = self.given.fill.as_ref().and_then(|f| f.class.clone());
+        for added in [fill_class, new_class].into_iter().flatten() {
+            if !classes.contains(&added) {
+                classes.push(added);
+            }
+        }
+        classes.sort_by_key(|c| c.ends_with("_Stroke_v2"));
+        for class in &classes {
+            if !self.used.contains(class) {
+                self.used.push(class.clone());
+            }
+        }
+        classes
+    }
+
     /// A painted element filled and stroked (ooxml-edit's loop over `painted`).
     fn paint(&mut self, element: &mut Owned, own_stroke: bool, ancestors: &[Visited]) {
         let given = self.given;
@@ -549,26 +576,7 @@ impl Walk<'_> {
             new_stroke = Some(given.default_stroke.0.clone());
             new_class = given.default_stroke.1.clone();
         }
-        let kept = |c: &str| self.kept.iter().any(|(k, _)| k == c);
-        let mut classes: Vec<String> = element
-            .attr("class")
-            .unwrap_or_default()
-            .split_whitespace()
-            .filter(|c| kept(c) && !(new_stroke.is_some() && c.ends_with("_Stroke_v2")))
-            .map(str::to_owned)
-            .collect();
-        let fill_class = given.fill.as_ref().and_then(|f| f.class.clone());
-        for added in [fill_class, new_class].into_iter().flatten() {
-            if !classes.contains(&added) {
-                classes.push(added);
-            }
-        }
-        classes.sort_by_key(|c| c.ends_with("_Stroke_v2"));
-        for class in &classes {
-            if !self.used.contains(class) {
-                self.used.push(class.clone());
-            }
-        }
+        let classes = self.classes(element, new_stroke.is_some(), new_class);
         let fill_opacity = stated(element, ancestors, "fill-opacity");
         let own_fill = element.attr("fill").map(str::to_owned);
         for name in ["class"]
