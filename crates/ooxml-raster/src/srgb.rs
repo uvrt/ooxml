@@ -79,13 +79,11 @@ impl SrgbPictures {
         if let Some(found) = self.kept.lock().ok().and_then(|kept| kept.get(encoded).cloned()) {
             return found;
         }
-        let made = decode_base64(encoded)
-            .and_then(|data| srgb_picture(&data))
-            .map(|png| {
-                let mut text = String::new();
-                encode_base64(&png, &mut text);
-                text
-            });
+        let made = decode_base64(encoded).and_then(|data| srgb_picture(&data)).map(|png| {
+            let mut text = String::new();
+            encode_base64(&png, &mut text);
+            text
+        });
         if let Ok(mut kept) = self.kept.lock() {
             if kept.len() >= KEPT {
                 kept.clear();
@@ -127,7 +125,12 @@ fn jpeg(data: &[u8], to: &ToSrgb) -> Option<Vec<u8>> {
     if decoder.output_colorspace()? != ColorSpace::RGB {
         return None;
     }
-    encode_png(u32::try_from(width).ok()?, u32::try_from(height).ok()?, &to.convert_pixels(&pixels, 3), 3)
+    encode_png(
+        u32::try_from(width).ok()?,
+        u32::try_from(height).ok()?,
+        &to.convert_pixels(&pixels, 3),
+        3,
+    )
 }
 
 /// A PNG's chunks, `(tag, body)`, in order.
@@ -142,7 +145,10 @@ fn chunks(data: &[u8]) -> Vec<(&[u8], &[u8])> {
         else {
             break;
         };
-        let (Some(tag), body) = (data.get(at + 4..at + 8), data.get(at + 8..(at + 8 + length).min(data.len()))) else {
+        let (Some(tag), body) = (
+            data.get(at + 4..at + 8),
+            data.get(at + 8..(at + 8 + length).min(data.len())),
+        ) else {
             break;
         };
         out.push((tag, body.unwrap_or_default()));
@@ -153,8 +159,16 @@ fn chunks(data: &[u8]) -> Vec<(&[u8], &[u8])> {
 
 fn png(data: &[u8], to: &ToSrgb) -> Option<Vec<u8>> {
     let all = chunks(data);
-    let header = all.iter().find(|(t, b)| *t == b"IHDR" && b.len() >= 13).map(|(_, b)| *b)?;
-    let word = |at: usize| header.get(at..at + 4).and_then(|b| <[u8; 4]>::try_from(b).ok()).map(u32::from_be_bytes);
+    let header = all
+        .iter()
+        .find(|(t, b)| *t == b"IHDR" && b.len() >= 13)
+        .map(|(_, b)| *b)?;
+    let word = |at: usize| {
+        header
+            .get(at..at + 4)
+            .and_then(|b| <[u8; 4]>::try_from(b).ok())
+            .map(u32::from_be_bytes)
+    };
     let (width, height) = (word(0)?, word(4)?);
     let (depth, colour, interlace) = (*header.get(8)?, *header.get(9)?, *header.get(12)?);
     if colour == 3 {
@@ -278,7 +292,9 @@ fn encode_base64(bytes: &[u8], out: &mut String) {
         let n = (b(0) << 16) | (b(1) << 8) | b(2);
         for (i, shift) in [18, 12, 6, 0].into_iter().enumerate() {
             if i <= chunk.len() {
-                out.push(char::from(ALPHABET.get(((n >> shift) & 63) as usize).copied().unwrap_or(b'A')));
+                out.push(char::from(
+                    ALPHABET.get(((n >> shift) & 63) as usize).copied().unwrap_or(b'A'),
+                ));
             } else {
                 out.push('=');
             }
@@ -315,7 +331,15 @@ mod tests {
         let mut iccp = b"test\0\0".to_vec();
         iccp.extend(z.finish().unwrap_or_default());
         let [a, b] = pixels;
-        let row = [1, a[0], a[1], a[2], b[0].wrapping_sub(a[0]), b[1].wrapping_sub(a[1]), b[2].wrapping_sub(a[2])];
+        let row = [
+            1,
+            a[0],
+            a[1],
+            a[2],
+            b[0].wrapping_sub(a[0]),
+            b[1].wrapping_sub(a[1]),
+            b[2].wrapping_sub(a[2]),
+        ];
         let mut z = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::new(6));
         z.write_all(&row).unwrap_or_default();
         let mut out = b"\x89PNG\r\n\x1a\n".to_vec();
@@ -334,7 +358,9 @@ mod tests {
         let mut text = String::new();
         encode_base64(&png, &mut text);
         assert_eq!(decode_base64(&text).as_deref(), Some(png.as_slice()));
-        let svg = format!("<svg><image href=\"data:image/png;base64,{text}\"/><image href=\"data:image/png;base64,AAAA\"/></svg>");
+        let svg = format!(
+            "<svg><image href=\"data:image/png;base64,{text}\"/><image href=\"data:image/png;base64,AAAA\"/></svg>"
+        );
         let pictures = SrgbPictures::default();
         let out = pictures.convert(&svg);
         assert_ne!(out, svg);
@@ -344,9 +370,15 @@ mod tests {
         let converted = decode_base64(out.get(start..end).unwrap_or_default()).unwrap_or_default();
         assert!(embedded_profile(&converted).is_none(), "untagged");
         let all = chunks(&converted);
-        let idat: Vec<u8> = all.iter().filter(|(t, _)| *t == b"IDAT").flat_map(|(_, b)| b.to_vec()).collect();
+        let idat: Vec<u8> = all
+            .iter()
+            .filter(|(t, _)| *t == b"IDAT")
+            .flat_map(|(_, b)| b.to_vec())
+            .collect();
         let mut raw = Vec::new();
-        flate2::read::ZlibDecoder::new(idat.as_slice()).read_to_end(&mut raw).unwrap_or_default();
+        flate2::read::ZlibDecoder::new(idat.as_slice())
+            .read_to_end(&mut raw)
+            .unwrap_or_default();
         let to = ToSrgb::new(&RgbProfile::parse(&profile(ADOBE, 563.0 / 256.0)).unwrap_or_else(|| panic!("profile")));
         let mut want = vec![0];
         want.extend(to.convert([0, 255, 0]));

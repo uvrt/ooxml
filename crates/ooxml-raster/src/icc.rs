@@ -264,10 +264,12 @@ fn invert(m: &[[f64; 3]; 3]) -> [[f64; 3]; 3] {
 fn multiply(left: &[[f64; 3]; 3], right: &[[f64; 3]; 3]) -> [[f64; 3]; 3] {
     let [r0, r1, r2] = right;
     // each cell summed in order, as Python's sum() adds them
-    left.map(|[a, b, c]| [0, 1, 2].map(|column| {
-        let pick = |row: &[f64; 3]| row.get(column).copied().unwrap_or(0.0);
-        0.0 + a * pick(r0) + b * pick(r1) + c * pick(r2)
-    }))
+    left.map(|[a, b, c]| {
+        [0, 1, 2].map(|column| {
+            let pick = |row: &[f64; 3]| row.get(column).copied().unwrap_or(0.0);
+            0.0 + a * pick(r0) + b * pick(r1) + c * pick(r2)
+        })
+    })
 }
 
 /// 8-bit RGB through a profile to 8-bit sRGB, exactly.
@@ -291,7 +293,11 @@ impl ToSrgb {
                 *slot = curve.apply(value);
             }
         }
-        #[allow(clippy::cast_precision_loss, clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        #[allow(
+            clippy::cast_precision_loss,
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss
+        )]
         let encode = (0..=ENCODE_STEPS)
             .map(|step| (srgb_encode(step as f64 / ENCODE_STEPS as f64) * 255.0).round_ties_even() as u8)
             .collect();
@@ -311,7 +317,11 @@ impl ToSrgb {
             } else if value >= 1.0 {
                 255
             } else {
-                #[allow(clippy::cast_precision_loss, clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+                #[allow(
+                    clippy::cast_precision_loss,
+                    clippy::cast_possible_truncation,
+                    clippy::cast_sign_loss
+                )]
                 let step = (value * ENCODE_STEPS as f64 + 0.5) as usize;
                 self.encode.get(step).copied().unwrap_or(255)
             }

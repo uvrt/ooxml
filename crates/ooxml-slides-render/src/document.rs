@@ -10,16 +10,16 @@
 
 use crate::fonts::SlideFonts;
 use crate::lower::{lower_slide, Lowered};
+use ooxml_drawingml::drawable::{Element as DrawableElement, Meta};
 use ooxml_drawingml::units::emu_to_px;
 use ooxml_render::fill::fill_attrs;
 use ooxml_render::{render_element, Painter, POWERPOINT};
 use ooxml_scene::drawing_num;
-use ooxml_drawingml::drawable::{Element as DrawableElement, Meta};
 use ooxml_scene::markup::{Attr, Child, Element, Tag, Value};
-use std::collections::BTreeSet;
 use ooxml_slides::{Deck, SlideEntry, SlidesError};
 use ooxml_slides_layout::fields::Clock;
 use ooxml_slides_layout::{resolve_slide, Fitting};
+use std::collections::BTreeSet;
 
 /// What a render is asked for.
 #[derive(Debug, Clone, PartialEq)]
@@ -172,7 +172,13 @@ pub fn render_slide(
             id: meta.element_id.clone(),
             path: meta.element_path.clone(),
             markup: markup.to_svg(),
-            defs: painter.defs.get(before..).unwrap_or_default().iter().map(Element::to_svg).collect(),
+            defs: painter
+                .defs
+                .get(before..)
+                .unwrap_or_default()
+                .iter()
+                .map(Element::to_svg)
+                .collect(),
         });
     }
 

@@ -452,12 +452,11 @@ fn waiting(deck: &Deck) -> Vec<BTreeMap<String, &'static str>> {
                 _ => "graphic frame",
             }),
             Kind::Group { children, .. } => children.iter().find_map(reason),
-            Kind::Shape(look) => {
-                look.fill
-                    .as_ref()
-                    .is_some_and(|p| matches!(p.fill, Resolved::Image(_)))
-                    .then_some("picture fill")
-            }
+            Kind::Shape(look) => look
+                .fill
+                .as_ref()
+                .is_some_and(|p| matches!(p.fill, Resolved::Image(_)))
+                .then_some("picture fill"),
             Kind::Connector { .. } => None,
         }
     }

@@ -99,7 +99,9 @@ pub fn attribute_deck(
                 .iter()
                 .all(|f| f.ends_with("font_family_ea") || f.ends_with("font_family_cs"));
             let orphan = elements.get(&at).is_some_and(|e| {
-                e["placeholder"].as_array().is_some_and(|p| p.iter().any(|v| !v.is_null()))
+                e["placeholder"]
+                    .as_array()
+                    .is_some_and(|p| p.iter().any(|v| !v.is_null()))
                     && e["chain"].get(0).is_none_or(J::is_null)
             });
             if faces {
@@ -154,7 +156,11 @@ pub fn attribute_deck(
             .collect();
         let equal: Vec<String> = open
             .iter()
-            .filter(|at| python.get(*at).is_some_and(|p| undone.get(*at).is_some_and(|r| same_body(p, r))))
+            .filter(|at| {
+                python
+                    .get(*at)
+                    .is_some_and(|p| undone.get(*at).is_some_and(|r| same_body(p, r)))
+            })
             .cloned()
             .collect();
         for at in equal {
@@ -260,7 +266,10 @@ pub fn admit_local(
 /// be read.
 #[must_use]
 pub fn local_from_args(args: &[String]) -> Option<LocalKnown> {
-    let path = args.iter().position(|a| a == "--known-local").and_then(|i| args.get(i + 1))?;
+    let path = args
+        .iter()
+        .position(|a| a == "--known-local")
+        .and_then(|i| args.get(i + 1))?;
     Some(LocalKnown::read(Path::new(path)).unwrap_or_else(|e| {
         eprintln!("{e}");
         std::process::exit(2);

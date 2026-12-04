@@ -89,10 +89,12 @@ fn every_slide_painted_alike_is_marked_alike() {
         for path in decks {
             let stem = path.file_stem().unwrap().to_string_lossy().into_owned();
             let bytes = std::fs::read(&path).unwrap();
-            let package =
-                ooxml_opc::Package::open(std::sync::Arc::from(bytes), &ooxml_opc::Limits::default()).unwrap();
+            let package = ooxml_opc::Package::open(std::sync::Arc::from(bytes), &ooxml_opc::Limits::default()).unwrap();
             let deck = ooxml_slides::Deck::read(package).unwrap();
-            let (plain, marked) = (deck_svgs(&deck).unwrap(), deck_svgs_with(&deck, &marked_options).unwrap());
+            let (plain, marked) = (
+                deck_svgs(&deck).unwrap(),
+                deck_svgs_with(&deck, &marked_options).unwrap(),
+            );
             for (n, (plain, marked)) in plain.iter().zip(&marked).enumerate() {
                 let file = format!("{set}/{stem}/slide-{:02}.svg", n + 1);
                 let read = |kind: &str| fingerprinted(&std::fs::read_to_string(frozen.join(kind).join(&file)).unwrap());
@@ -109,7 +111,10 @@ fn every_slide_painted_alike_is_marked_alike() {
     }
     eprintln!("marked slides: {alike} alike, {} differ", differ.len());
     assert!(alike > 0, "some slide paints byte for byte");
-    assert!(differ.is_empty(), "marked otherwise than 0.3.10 marked them: {differ:?}");
+    assert!(
+        differ.is_empty(),
+        "marked otherwise than 0.3.10 marked them: {differ:?}"
+    );
 }
 
 /// Drawn as PNG (the pptx2svg-fonts bundle read where it is, no system font), every slide
@@ -125,7 +130,8 @@ fn every_slide_painted_alike_draws_alike() {
 
     let oracle = Path::new(env!("CARGO_MANIFEST_DIR"));
     let frozen = oracle.join("frozen/pptx2svg");
-    let raster = SlideRaster::bundle(&oracle.join("../../python/pptx2svg/packages/pptx2svg-fonts/src/pptx2svg_fonts/files"));
+    let raster =
+        SlideRaster::bundle(&oracle.join("../../python/pptx2svg/packages/pptx2svg-fonts/src/pptx2svg_fonts/files"));
     assert!(raster.fonts().len() >= 26, "the bundle's faces are there");
     let (mut alike, mut differ) = (0, Vec::new());
     for set in ["vrt", "corpus"] {
@@ -137,8 +143,7 @@ fn every_slide_painted_alike_draws_alike() {
         for path in decks {
             let stem = path.file_stem().unwrap().to_string_lossy().into_owned();
             let bytes = std::fs::read(&path).unwrap();
-            let package =
-                ooxml_opc::Package::open(std::sync::Arc::from(bytes), &ooxml_opc::Limits::default()).unwrap();
+            let package = ooxml_opc::Package::open(std::sync::Arc::from(bytes), &ooxml_opc::Limits::default()).unwrap();
             let deck = ooxml_slides::Deck::read(package).unwrap();
             for (n, svg) in deck_svgs(&deck).unwrap().iter().enumerate() {
                 let file = format!("{set}/{stem}/slide-{:02}", n + 1);

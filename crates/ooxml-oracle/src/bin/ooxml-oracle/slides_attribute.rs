@@ -54,11 +54,15 @@ pub fn main(args: Vec<String>) {
     decks(&root, &root, &mut names);
     let mut local = LocalKnown::default();
     for name in names {
-        let Ok(bytes) = std::fs::read(root.join(format!("{name}.pptx"))) else { continue };
+        let Ok(bytes) = std::fs::read(root.join(format!("{name}.pptx"))) else {
+            continue;
+        };
         let Ok(package) = ooxml_opc::Package::open(Arc::from(bytes), &ooxml_opc::Limits::default()) else {
             continue;
         };
-        let Ok(deck) = ooxml_slides::Deck::read(package) else { continue };
+        let Ok(deck) = ooxml_slides::Deck::read(package) else {
+            continue;
+        };
         let model = read_json(&models.join(format!("{name}.json")));
         let text = read_json(&texts.join(format!("{name}.json")));
         let found = attribute_deck(&deck, model.as_ref(), text.as_ref(), &models_known, &texts_known);
