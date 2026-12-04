@@ -4,7 +4,7 @@ use std::sync::Arc;
 #[test]
 fn refuses_naming_the_tool_and_action_with_the_tools_served() {
     let bytes: &[u8] = include_bytes!("../../../ooxml-sheets/src/write/golden/chart_column.xlsx");
-    let book = Workbook::open(Arc::from(bytes), &ooxml_base::Limits::default()).unwrap();
+    let book = Arc::new(Workbook::open(Arc::from(bytes), &ooxml_base::Limits::default()).unwrap());
     let mut arguments = Map::new();
     arguments.insert("action".into(), Value::from("rename"));
     let regions = ooxml_sheets::source::Regions::of(&book).unwrap();
