@@ -142,6 +142,20 @@ fn wrapped_lines(runs: &[DrawRun<'_>], available: f64, m: &dyn DrawingMeasure) -
     out
 }
 
+/// The columns placed across the box by `anchor`, `room` the width they leave
+/// (text-wordartvert-anchors.json): `t` at the left inset, `ctr` centred, `b` against the
+/// right inset.
+fn place_across(lines: &mut [StackedLine], anchor: &str, room: f64) {
+    let shift = match anchor {
+        "ctr" => room / 2.0,
+        "b" => room,
+        _ => return,
+    };
+    for line in lines {
+        line.x += shift;
+    }
+}
+
 /// `body` stacked in the box `d` (px), its sizes multiplied by `scale`.
 pub fn stack(body: &TextBody, d: Dims, scale: f64, m: &dyn DrawingMeasure) -> Stacked {
     let default = default_font_size(&body.paragraphs);
@@ -210,19 +224,11 @@ pub fn stack(body: &TextBody, d: Dims, scale: f64, m: &dyn DrawingMeasure) -> St
         }
     }
     let text_width = x - d.left;
-    // the anchor places the columns across the box (text-wordartvert-anchors.json): `t` at
-    // its left inset, `ctr` centred, `b` against its right inset
-    let room = d.width - d.left - d.right - text_width;
-    let shift = match body.properties.anchor.as_str() {
-        "ctr" => room / 2.0,
-        "b" => room,
-        _ => 0.0,
-    };
-    if shift != 0.0 {
-        for line in &mut lines {
-            line.x += shift;
-        }
-    }
+    place_across(
+        &mut lines,
+        &body.properties.anchor,
+        d.width - d.left - d.right - text_width,
+    );
     Stacked {
         dims: d,
         lines,

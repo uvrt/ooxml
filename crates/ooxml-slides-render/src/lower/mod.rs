@@ -8,28 +8,35 @@
 //! - a shape's frame, geometry (a custom geometry's text rectangle with it), fill, outline,
 //!   effects and text, fields evaluated (`Fitting::drawable`); a connector's frame, geometry,
 //!   outline and effects; a group's frame, child space and members;
-//! - the background's fill.
+//! - a picture's frame, picture (its SVG original preferred, a metafile drawn: [`media`]),
+//!   effects, picture effects, crop, stretch, tiling, geometry and outline, or the grey box
+//!   0.3.10 draws for a metafile with nothing drawable; an object's preview picture;
+//! - each fill, a picture fill's picture loaded (a type 0.3.10 cannot embed drawn as no fill),
+//!   and the background's fill.
 //!
-//! Must not: resolve (the slide arrives resolved), lay out or paint. Pictures, picture fills
-//! and bullets, tables and graphic frames are R3b's and R3c's: not lowered yet.
+//! Must not: resolve (the slide arrives resolved), lay out or paint. Tables and the other
+//! graphic frames are R3b's and R3c's: not lowered yet.
 
 pub mod faces;
 pub mod media;
 pub mod paint;
 
-use ooxml_drawingml::drawable::{self, Connector, Element, Fill, Group, Hyperlink, Meta, Shape, TextRect};
-use ooxml_drawingml::source::{Geometry, GeometrySpec};
+use ooxml_drawingml::drawable::{
+    self, Colour, Connector, Element, Fill, Group, Hyperlink, Image, Meta, Shape, TextRect,
+};
+use ooxml_drawingml::resolve::Resolved as ResolvedFill;
+use ooxml_drawingml::source::{Geometry, GeometrySpec, ImageFill};
 use ooxml_drawingml::tree::Node;
 use ooxml_slides::model::{LayoutPart, MasterPart, SlidePart};
 use ooxml_slides::{Deck, SlideEntry, SlidesError};
-use ooxml_slides_layout::resolve::{Element as Resolved, Kind, Layer, ResolvedSlide, ShapeLook};
+use ooxml_slides_layout::resolve::{Element as Resolved, Kind, Layer, Paint, ResolvedSlide, ShapeLook};
 use ooxml_slides_layout::Fitting;
 use std::sync::Arc;
 
 /// A slide lowered: its background's fill and its elements, in drawing order.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Lowered {
-    /// The background's fill, where any part states one (a picture fill: `None` for now).
+    /// The background's fill, where any part states one.
     pub background: Option<Fill>,
     /// The elements.
     pub elements: Vec<Element>,
@@ -48,6 +55,7 @@ struct Lowering<'a> {
     entry: &'a SlideEntry,
     fitting: &'a Fitting<'a>,
     sheets: Sheets,
+    pictures: media::Pictures<'a>,
 }
 
 /// `slide`, slide `entry` of `deck` resolved, lowered, its text fitted by `fitting`.
@@ -77,9 +85,10 @@ pub fn lower_slide(
             layout,
             master,
         },
+        pictures: media::Pictures::new(deck),
     };
     Ok(Lowered {
-        background: slide.background.as_ref().and_then(|p| paint::fill(&p.fill)),
+        background: slide.background.as_ref().and_then(|p| lowering.fill(p)),
         elements: slide.elements.iter().filter_map(|e| lowering.element(e)).collect(),
     })
 }
@@ -158,12 +167,12 @@ impl Lowering<'_> {
                 Element::Shape(Box::new(Shape {
                     transform: element.transform,
                     geometry: paint::geometry(&look.geometry),
-                    fill: look.fill.as_ref().and_then(|p| paint::fill(&p.fill)),
+                    fill: look.fill.as_ref().and_then(|p| self.fill(p)),
                     outline: look.outline.as_ref().map(paint::outline),
                     text: look.text.as_ref().map(|t| {
                         let mut body = self.fitting.drawable(t, element.layer);
                         let part = self.sheet(element.layer).map(|(_, part)| part);
-                        media::picture_bullets(self.deck, t, part, &mut body);
+                        self.pictures.picture_bullets(t, part, &mut body);
                         faces::name_east_asian_faces(&mut body);
                         body
                     }),
@@ -186,7 +195,104 @@ impl Lowering<'_> {
                 children: children.iter().filter_map(|c| self.element(c)).collect(),
                 meta: self.meta(element, None),
             })),
-            Kind::Picture { .. } | Kind::Table(_) | Kind::Frame(_) => return None,
+            Kind::Picture { .. } => return self.picture(element),
+            Kind::Frame(what) if what == "ole" => return self.object(element),
+            Kind::Table(_) | Kind::Frame(_) => return None,
+        })
+    }
+
+    /// A fill, a picture fill's picture loaded in the part it is read in.
+    fn fill(&self, paint: &Paint) -> Option<Fill> {
+        match &paint.fill {
+            ResolvedFill::Image(image) => self.image_fill(image, &paint.part),
+            other => paint::fill(other),
+        }
+    }
+
+    /// A picture fill: none where its picture does not read, or is of a type 0.3.10 cannot
+    /// embed (`image/jpg` among them), or a metafile with nothing drawable.
+    fn image_fill(&self, image: &ImageFill, part: &str) -> Option<Fill> {
+        let media = self
+            .pictures
+            .preferring_vector(part, image.svg.as_deref(), Some(&image.blip))?
+            .drawable()?;
+        media::supported(&media.mime).then(|| Fill::Image {
+            data: media.base64(),
+            mime: media.mime.clone(),
+            tile: image.tile.as_ref().map(paint::tile),
+        })
+    }
+
+    /// A picture: none where its picture does not read; a grey box for a metafile with
+    /// nothing drawable.
+    fn picture(&self, element: &Resolved) -> Option<Element> {
+        let (
+            Some(Node::Picture(p)),
+            Kind::Picture {
+                geometry,
+                outline,
+                blip_effects,
+            },
+        ) = (self.node(element), &element.kind)
+        else {
+            return None;
+        };
+        let (_, part) = self.sheet(element.layer)?;
+        let media = self
+            .pictures
+            .preferring_vector(part, p.svg.as_deref(), p.blip.as_deref())?;
+        let Some(media) = media.drawable() else {
+            return Some(Element::Shape(Box::new(Shape {
+                transform: element.transform,
+                geometry: drawable::Geometry::default(),
+                fill: Some(Fill::Solid(Colour {
+                    hex: "#e0e0e0".into(),
+                    alpha: 1.0,
+                })),
+                outline: None,
+                text: None,
+                text_transform: None,
+                text_rect: None,
+                effects: None,
+                meta: self.meta(element, None),
+            })));
+        };
+        Some(Element::Image(Box::new(Image {
+            transform: element.transform,
+            data: media.base64(),
+            mime: media.mime,
+            effects: element.effects.as_ref().map(paint::effects),
+            blip_effects: blip_effects.as_ref().map(paint::blip_effects),
+            src_rect: p.src_rect.map(paint::insets),
+            stretch: p.stretch.map(paint::insets),
+            tile: p.tile.as_ref().map(paint::tile),
+            geometry: geometry.as_ref().map(paint::geometry),
+            outline: outline.as_ref().map(paint::outline),
+            meta: self.meta(element, p.hyperlink.as_deref()),
+        })))
+    }
+
+    /// An object (`p:oleObj`) drawn as its preview picture, where it has one that draws.
+    fn object(&self, element: &Resolved) -> Option<Element> {
+        let Some(Node::Frame(frame)) = self.node(element) else {
+            return None;
+        };
+        let (_, part) = self.sheet(element.layer)?;
+        let media = self.pictures.media(part, frame.fallback.as_deref()?)?.drawable()?;
+        media::supported(&media.mime).then(|| {
+            Element::Image(Box::new(Image {
+                transform: element.transform,
+                data: media.base64(),
+                mime: media.mime.clone(),
+                effects: None,
+                blip_effects: None,
+                src_rect: None,
+                stretch: None,
+                tile: None,
+                geometry: None,
+                outline: None,
+                meta: self.meta(element, None),
+            }))
         })
     }
 }

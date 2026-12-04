@@ -444,20 +444,15 @@ pub fn units(svg: &str) -> Result<Units, String> {
 fn waiting(deck: &Deck) -> Vec<BTreeMap<String, &'static str>> {
     fn reason(e: &Element) -> Option<&'static str> {
         match &e.kind {
-            Kind::Picture { .. } => Some("picture"),
             Kind::Table(_) => Some("table"),
-            Kind::Frame(what) => Some(match what.as_str() {
-                "chart" | "chartex" => "chart",
-                "diagram" => "diagram",
-                _ => "graphic frame",
-            }),
+            Kind::Frame(what) => match what.as_str() {
+                "chart" | "chartex" => Some("chart"),
+                "diagram" => Some("diagram"),
+                "ole" => None,
+                _ => Some("graphic frame"),
+            },
             Kind::Group { children, .. } => children.iter().find_map(reason),
-            Kind::Shape(look) => look
-                .fill
-                .as_ref()
-                .is_some_and(|p| matches!(p.fill, Resolved::Image(_)))
-                .then_some("picture fill"),
-            Kind::Connector { .. } => None,
+            Kind::Picture { .. } | Kind::Shape(_) | Kind::Connector { .. } => None,
         }
     }
     let layer = |l: Layer| match l {
@@ -471,13 +466,6 @@ fn waiting(deck: &Deck) -> Vec<BTreeMap<String, &'static str>> {
         .map(|entry| {
             let mut out = BTreeMap::new();
             if let Ok(Some(slide)) = resolve_slide(deck, entry) {
-                if slide
-                    .background
-                    .as_ref()
-                    .is_some_and(|p| matches!(p.fill, Resolved::Image(_)))
-                {
-                    out.insert("background".to_owned(), "picture fill");
-                }
                 for e in &slide.elements {
                     if let Some(why) = reason(e) {
                         let path: Vec<String> = e.path.iter().map(ToString::to_string).collect();
