@@ -32,9 +32,13 @@
 mod annotate;
 mod found;
 mod page;
+mod profile;
 mod rules;
 mod size;
+mod tally;
 mod withheld;
+
+pub(crate) use profile::xlsx_profile;
 
 use crate::args::XlsxRead;
 use crate::call::{refusal, BookCall};
@@ -490,7 +494,7 @@ fn again(call: &BookCall<'_>, code: Refusal, message: &str, field: &str) -> Tool
 
 /// An address that does not parse, as 0.1's `tool_error` gave it: its corrected form or the
 /// forms the place takes, and where it is wrong.
-fn address_error(error: InvalidAddress) -> ToolError {
+pub(super) fn address_error(error: InvalidAddress) -> ToolError {
     let options: Vec<Value> = error.valid_options.iter().map(|o| Value::from(o.as_str())).collect();
     let way_out = WayOut::options(options).unwrap_or_else(|| WayOut::one(Value::from("describe")));
     let out = ToolError::refusal(Refusal::InvalidArguments, error.message, way_out);

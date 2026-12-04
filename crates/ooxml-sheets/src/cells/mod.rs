@@ -17,7 +17,7 @@ mod serial;
 
 pub(crate) use at::CellsAt;
 
-pub use looks::{is_volatile, looks_like_date, looks_like_number, ReadSettings};
+pub use looks::{is_volatile, looks_like_date, looks_like_number, text_date, ReadSettings};
 pub use serial::{is_real_day, serial_day, serial_text};
 
 use crate::address::names::{cell_parts, column_number, number};

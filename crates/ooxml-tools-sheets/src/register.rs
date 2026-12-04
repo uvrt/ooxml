@@ -31,7 +31,7 @@ pub fn register(r: &mut impl Registrar<Sheets>) {
     r.read::<FindText>(waiting_read);
     r.read::<SaveDocument>(waiting_read);
     r.read::<XlsxRead>(crate::read::xlsx_read);
-    r.read::<XlsxProfile>(waiting_read);
+    r.read::<XlsxProfile>(crate::read::xlsx_profile);
     r.read::<XlsxQuery>(waiting_read);
     r.read::<XlsxDerive>(waiting_read);
     r.read::<XlsxCompare>(waiting_read);

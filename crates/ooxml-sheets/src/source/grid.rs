@@ -9,10 +9,10 @@
 //! rules).
 
 use super::{key_text, Region, SourceError, Span};
-use crate::cells::{read_area, read_cells, CellData, ReadSettings, SharedGroups, TypedCell, ValueType};
+use crate::cells::{read_area, CellData, ReadSettings, SharedGroups, TypedCell, ValueType};
 use crate::clean::{Cleaned, Rules};
 use crate::config::CleanOn;
-use crate::{Area, Workbook};
+use crate::{Area, Cell, Workbook};
 use ooxml_numfmt::{CellFormat, CellValue};
 use std::collections::HashMap;
 
@@ -193,7 +193,9 @@ fn read_rectangle(
 }
 
 /// The cells of a span's own data rows `data`, sheet by sheet: each own column its sheet
-/// column's cell (a derived field's the column it reads); a hidden column read by none.
+/// column's cell (a derived field's the column it reads), a cell the sheet does not store
+/// blank and hidden where its sheet, row or column is (as [`read_rectangle`] gives it); a
+/// hidden column read by none.
 fn read_span(
     workbook: &Workbook,
     span: &Span,
@@ -205,27 +207,36 @@ fn read_span(
     for (offset, column) in span.columns.iter().enumerate() {
         own.entry(*column).or_default().push(offset);
     }
+    let (Some(left), Some(right)) = (own.keys().min().copied(), own.keys().max().copied()) else {
+        return Ok(());
+    };
     for run in span.runs(data.first.row, data.last.row) {
         let Some(part) = span.parts.get(run.part) else { continue };
         let Some(entry) = workbook.sheets().iter().find(|s| s.name == part.sheet) else {
             continue;
         };
-        read_cells(workbook, entry, settings, &mut |cell| {
-            let row = cell.cell.row;
-            if (run.top..=run.bottom).contains(&row) {
-                if let Some(offsets) = own.get(&cell.cell.column) {
-                    let index = usize::try_from(run.first + (row - run.top) - data.first.row).unwrap_or(usize::MAX);
-                    if let Some(slots) = rows.get_mut(index) {
-                        for offset in offsets {
-                            if let Some(slot) = slots.get_mut(*offset) {
-                                *slot = Some(cell.clone());
-                            }
-                        }
+        let area = Area {
+            first: Cell {
+                row: run.top,
+                column: left,
+            },
+            last: Cell {
+                row: run.bottom,
+                column: right,
+            },
+        };
+        let read = read_area(workbook, entry, area, settings)?;
+        for (cells, row) in read.hidden_filled().into_iter().zip(run.top..) {
+            let index = usize::try_from(run.first + (row - run.top) - data.first.row).unwrap_or(usize::MAX);
+            let Some(slots) = rows.get_mut(index) else { continue };
+            for cell in cells.into_iter().flatten() {
+                for offset in own.get(&cell.cell.column).into_iter().flatten() {
+                    if let Some(slot) = slots.get_mut(*offset) {
+                        *slot = Some(cell.clone());
                     }
                 }
             }
-            row <= run.bottom
-        })?;
+        }
     }
     Ok(())
 }

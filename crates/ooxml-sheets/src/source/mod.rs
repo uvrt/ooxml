@@ -27,6 +27,7 @@
 //!
 //! Must not: evaluate a formula, or change the workbook.
 
+mod allowed;
 mod detect;
 mod error;
 mod external;
@@ -42,6 +43,7 @@ mod span;
 mod table;
 mod validations;
 
+pub use allowed::AllowedList;
 pub use detect::{Block, KEY_VALUE_COLUMNS};
 pub use error::{SourceError, SourceErrorKind};
 pub use keys::{is_dotted_key, key_text};

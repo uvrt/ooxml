@@ -267,23 +267,8 @@ impl Inspect<'_> {
     /// `out` resolved, with the values of `area` on `sheet` (none without a sheet).
     fn values(&self, mut out: ListSource, place: Option<(&SheetEntry, Area)>) -> Result<ListSource, SourceError> {
         out.resolved = true;
-        if let Some((sheet, area)) = place.filter(|(s, _)| s.holds_cells()) {
-            let used = self.cache.facts(self.workbook, sheet, self.settings)?.used;
-            if let Some(read) = used.and_then(|u| intersect(area, u)) {
-                let cells = read_area(self.workbook, sheet, read, self.settings)?;
-                'rows: for row in &cells.rows {
-                    for cell in row.iter().flatten() {
-                        if cell.t == ValueType::Blank {
-                            continue;
-                        }
-                        if out.values.len() >= ALLOWED_CAP {
-                            out.cut = true;
-                            break 'rows;
-                        }
-                        out.values.push(cell.v.clone());
-                    }
-                }
-            }
+        if let Some((sheet, area)) = place {
+            (out.values, out.cut) = list_values(self.workbook, self.cache, self.settings, sheet, area)?;
         }
         out.count = Some(out.values.len());
         Ok(out)
@@ -418,6 +403,39 @@ impl Inspect<'_> {
     }
 }
 
+/// The values of `area` on `sheet`, in reading order, blanks aside: at most
+/// [`ALLOWED_CAP`], and whether there were more (none on a sheet that holds no cells).
+///
+/// # Errors
+/// The sheet's XML error.
+pub(super) fn list_values(
+    workbook: &Workbook,
+    cache: &SourceCache,
+    settings: &ReadSettings,
+    sheet: &SheetEntry,
+    area: Area,
+) -> Result<(Vec<CellData>, bool), SourceError> {
+    let mut values = Vec::new();
+    if !sheet.holds_cells() {
+        return Ok((values, false));
+    }
+    let used = cache.facts(workbook, sheet, settings)?.used;
+    let Some(read) = used.and_then(|u| intersect(area, u)) else {
+        return Ok((values, false));
+    };
+    let cells = read_area(workbook, sheet, read, settings)?;
+    for cell in cells.rows.iter().flatten().flatten() {
+        if cell.t == ValueType::Blank {
+            continue;
+        }
+        if values.len() >= ALLOWED_CAP {
+            return Ok((values, true));
+        }
+        values.push(cell.v.clone());
+    }
+    Ok((values, false))
+}
+
 /// A formula that is not one reference, name, literal or table column: `indirect`,
 /// `offset`, `external` or `formula`, with the references and names it uses.
 fn dynamic(found: &[Token]) -> ListSource {
@@ -453,14 +471,14 @@ fn dynamic(found: &[Token]) -> ListSource {
 }
 
 /// A string literal's text (`""` a quote inside); `None` when it is not one.
-fn literal(text: &str) -> Option<String> {
+pub(super) fn literal(text: &str) -> Option<String> {
     let inner = text.strip_prefix('"')?.strip_suffix('"')?;
     Some(inner.replace("\"\"", "\""))
 }
 
 /// Each sheet's name, folded, to its name; a sheet whose name a redaction changed by its
 /// stored name too (0.1's `sheet_names`).
-fn sheet_names(sheets: &[SheetEntry]) -> HashMap<String, &str> {
+pub(super) fn sheet_names(sheets: &[SheetEntry]) -> HashMap<String, &str> {
     let mut out: HashMap<String, &str> = HashMap::new();
     for sheet in sheets {
         out.insert(casefold(&sheet.name), &sheet.name);
