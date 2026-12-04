@@ -3,8 +3,11 @@
 `usvg/` and `resvg/` are usvg 0.48.1 and resvg 0.48.1 as published on crates.io, the workspace's
 dependencies by path (so ooxml-core's sdist carries them), with the changes below. Everything else
 is the published crate: each `Cargo.toml` is the published (normalised) manifest less its examples
-and dev-dependencies, resvg's naming `../usvg` by path, and each `src/` is the published source. Nothing is sent upstream (user decision,
-2026-12-04). Every changed place says "patched in for ooxml".
+and dev-dependencies, resvg's naming `../usvg` by path, and each `src/` is the published source
+(cargo's packaging files `.cargo_vcs_info.json` and `.cargo-ok` dropped: maturin's sdist refuses
+them). `rustfmt.toml` keeps upstream's formatting (rustfmt's defaults), as `cargo fmt --all`
+reaches path dependencies. Nothing is sent upstream (user decision, 2026-12-04). Every changed
+place says "patched in for ooxml".
 
 ## Changes
 
@@ -23,7 +26,7 @@ its pixels instead of as a PNG to decode again.
 
 1. Copy each new published crate (`~/.cargo/registry/src/*/usvg-<version>/`, `resvg-<version>/`)
    over its folder, and drop its `examples/`, `docs/`, the `[[example]]` entries and the
-   dev-dependencies; give resvg's `usvg` dependency `path = "../usvg"`, and the root
+   dev-dependencies and `.cargo_vcs_info.json`/`.cargo-ok`; give resvg's `usvg` dependency `path = "../usvg"`, and the root
    `Cargo.toml`'s `resvg` and `usvg` the new version. Keep the two versions equal.
 2. Re-apply each change above by hand: `grep -rn "patched in for ooxml"` in this folder's last
    version lists the places.
