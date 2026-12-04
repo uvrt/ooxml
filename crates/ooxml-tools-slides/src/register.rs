@@ -42,7 +42,7 @@ pub fn register(r: &mut impl Registrar<Slides>) {
     r.edit::<SetShape>(waiting_edit);
     r.edit::<FormatText>(crate::text::format_text::format_text);
     r.reading_edit::<AddShape>(crate::shapes::measure, crate::shapes::add_shape);
-    r.edit::<AddConnector>(waiting_edit);
+    r.edit::<AddConnector>(crate::shapes::add_connector);
     r.edit::<Arrange>(waiting_edit);
     r.edit::<AddPicture>(waiting_edit);
     r.reading_edit::<AddTable>(waiting_read, waiting_edit);

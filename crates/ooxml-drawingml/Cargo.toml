@@ -15,5 +15,9 @@ ooxml-colour.workspace = true
 ooxml-text.workspace = true
 thiserror.workspace = true
 
+[dev-dependencies]
+# float_roundtrip: the reference values are read to the last bit
+serde_json = { workspace = true, features = ["float_roundtrip"] }
+
 [lints]
 workspace = true

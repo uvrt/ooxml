@@ -1,7 +1,8 @@
 //! Owns: the shapes a deck edit adds to a slide, a layout or a master, written as pptx-agent
 //! 0.1 writes them (its `authoring` module, measured in PowerPoint there): an autoshape styled
-//! by the theme as PowerPoint styles a new one ([`autoshape`]), a text box ([`text_box`]), each
-//! with its durable id stamped from the start; the name PowerPoint gives each
+//! by the theme as PowerPoint styles a new one ([`autoshape`]), a text box ([`text_box`]), a
+//! connector, its ends glued to shapes' sites where they are ([`connector`]), each with its
+//! durable id stamped from the start; the name PowerPoint gives each
 //! ([`default_name`], [`shape_name`]); a part's tree with a new shape last in its shape
 //! tree ([`with_shape_added`]), or beside one of its shapes ([`with_shape_beside`]); and a
 //! shape's copy under an id of its own ([`copy_as`]).
@@ -14,6 +15,7 @@ use crate::ids::{ShapeIndex, CREATION_ID_URI, STAMP_URI};
 use crate::new_parts::{a, p, A};
 use crate::reshape::{replaced, shape_at};
 use crate::stamp::STAMP_NAMESPACE;
+use ooxml_drawingml::connectors::{Frame, Kind};
 use ooxml_drawingml::shape_props::{preset_geometry, xfrm, Transform};
 use ooxml_xml::owned::Owned;
 use ooxml_xml::view::{child, local};
@@ -202,6 +204,16 @@ const SHAPE_NAMES: &[(&str, &str)] = &[
     ("mathNotEqual", "Not Equal"),
 ];
 
+/// The name PowerPoint gives a new connector of `kind` (0.1's `_CONNECTOR_NAMES`).
+#[must_use]
+pub fn connector_name(kind: Kind) -> &'static str {
+    match kind {
+        Kind::Straight => "Straight Arrow Connector",
+        Kind::Elbow => "Elbow Connector",
+        Kind::Curved => "Curved Connector",
+    }
+}
+
 /// The name PowerPoint gives a new shape of `preset`.
 #[must_use]
 pub fn shape_name(preset: &str) -> &'static str {
@@ -252,6 +264,45 @@ pub struct NewShape<'a> {
     pub language: &'a str,
 }
 
+/// Where a connector's end is glued: the `cNvPr@id` of the shape it is on and the index of
+/// the site.
+pub type Glued<'a> = (&'a str, usize);
+
+/// A new connector (0.1's `connector` and `_write_connections`): `frame` its transform,
+/// preset and adjustments; `start` and `end` written as `a:stCxn` and `a:endCxn` (with
+/// `a:cxnSpLocks` before them) where glued; styled by the theme as PowerPoint styles a line
+/// (the outline `accent1`, the font `tx1`).
+#[must_use]
+pub fn connector(id: u64, name: &str, frame: &Frame, start: Option<Glued<'_>>, end: Option<Glued<'_>>) -> Element {
+    let transform = Transform {
+        x: frame.x,
+        y: frame.y,
+        cx: frame.cx,
+        cy: frame.cy,
+        rot: frame.rot,
+        flip_h: frame.flip_h,
+        flip_v: frame.flip_v,
+    };
+    let properties = p("spPr")
+        .with(xfrm(&a_name(), &a_name(), "xfrm", &transform))
+        .with(preset_geometry(&a_name(), &frame.preset, &frame.adjustments));
+    let mut glue = p("cNvCxnSpPr");
+    if start.is_some() || end.is_some() {
+        glue.push(a("cxnSpLocks"));
+    }
+    for (tag, glued) in [("stCxn", start), ("endCxn", end)] {
+        if let Some((raw, site)) = glued {
+            glue.push(a(tag).with_attr("id", raw).with_attr("idx", &site.to_string()));
+        }
+    }
+    let non_visual = p("nvCxnSpPr").with(stamped(id, name)).with(glue).with(p("nvPr"));
+    p("cxnSp")
+        .with(non_visual)
+        .with(properties)
+        .with(style(Style::LINE))
+        .close()
+}
+
 /// A new autoshape of `preset` with its `a:avLst` `adjustments` (0.1's `autoshape`): styled
 /// by the theme as PowerPoint styles one (an `accent1` fill, its outline shaded 15%, its text
 /// in the minor font in `lt1`), its text anchored in the middle and centred.
@@ -263,7 +314,7 @@ pub fn autoshape(shape: &NewShape<'_>, preset: &str, adjustments: &[(String, i64
     p("sp")
         .with(non_visual(shape, false))
         .with(properties)
-        .with(style())
+        .with(style(Style::SHAPE))
         .with(text_body(
             &[("rtlCol", "0"), ("anchor", "ctr")],
             None,
@@ -373,16 +424,21 @@ fn swapped(parent: &Element, old: &Element, new: Element) -> Element {
     parent.with_children(Children::from_vec(nodes))
 }
 
-/// `p:nvSpPr` with the shape's stamped `p:cNvPr` (0.1's `_stamped_cnv_pr`).
-fn non_visual(shape: &NewShape<'_>, text_box: bool) -> Owned {
-    let id = shape.id.to_string();
+/// A new shape's `p:cNvPr`, its id stamped (0.1's `_stamped_cnv_pr`).
+fn stamped(id: u64, name: &str) -> Owned {
+    let id = id.to_string();
     let stamp = Owned::named(Some(STAMP_PREFIX), "id", Some(STAMP_NAMESPACE))
         .declaring(STAMP_PREFIX, STAMP_NAMESPACE)
         .with_attr("val", &id);
-    let properties = p("cNvPr")
+    p("cNvPr")
         .with_attr("id", &id)
-        .with_attr("name", shape.name)
-        .with(a("extLst").with(a("ext").with_attr("uri", STAMP_URI).with(stamp)));
+        .with_attr("name", name)
+        .with(a("extLst").with(a("ext").with_attr("uri", STAMP_URI).with(stamp)))
+}
+
+/// `p:nvSpPr` with the shape's stamped `p:cNvPr`.
+fn non_visual(shape: &NewShape<'_>, text_box: bool) -> Owned {
+    let properties = stamped(shape.id, shape.name);
     let kind = if text_box {
         p("cNvSpPr").with_attr("txBox", "1")
     } else {
@@ -391,8 +447,34 @@ fn non_visual(shape: &NewShape<'_>, text_box: bool) -> Owned {
     p("nvSpPr").with(properties).with(kind).with(p("nvPr"))
 }
 
-/// An autoshape's `p:style` (0.1's `_style`).
-fn style() -> Owned {
+/// A new shape's theme references (0.1's `_style` arguments): the line's index and shade,
+/// the fill's and the effect's index, the font's colour.
+struct Style {
+    line: (&'static str, Option<&'static str>),
+    fill: &'static str,
+    effect: &'static str,
+    font: &'static str,
+}
+
+impl Style {
+    /// An autoshape's.
+    const SHAPE: Style = Style {
+        line: ("2", Some("15000")),
+        fill: "1",
+        effect: "0",
+        font: "lt1",
+    };
+    /// A connector's.
+    const LINE: Style = Style {
+        line: ("2", None),
+        fill: "0",
+        effect: "1",
+        font: "tx1",
+    };
+}
+
+/// A new shape's `p:style` (0.1's `_style`), every reference in `accent1`.
+fn style(style: Style) -> Owned {
     let scheme = |tag: &str, idx: &str, shade: Option<&str>| {
         let mut colour = a("schemeClr").with_attr("val", "accent1");
         if let Some(shade) = shade {
@@ -401,13 +483,13 @@ fn style() -> Owned {
         a(tag).with_attr("idx", idx).with(colour)
     };
     p("style")
-        .with(scheme("lnRef", "2", Some("15000")))
-        .with(scheme("fillRef", "1", None))
-        .with(scheme("effectRef", "0", None))
+        .with(scheme("lnRef", style.line.0, style.line.1))
+        .with(scheme("fillRef", style.fill, None))
+        .with(scheme("effectRef", style.effect, None))
         .with(
             a("fontRef")
                 .with_attr("idx", "minor")
-                .with(a("schemeClr").with_attr("val", "lt1")),
+                .with(a("schemeClr").with_attr("val", style.font)),
         )
 }
 
