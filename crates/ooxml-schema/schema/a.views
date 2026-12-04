@@ -500,3 +500,59 @@ view TableCellProperties tcPr a | `a:tcPr`: margins in EMU, anchoring, borders a
   child border_top Ln lnT
   child border_bottom Ln lnB
   order = TABLE_CELL_PROPERTIES
+
+# -- table styles ----------------------------------------------------------------------------
+
+view TableStyleList tblStyleLst | `a:tblStyleLst` (`ppt/tableStyles.xml`): the default style and the deck's own.
+  attr default_id str def
+  children styles TableStyle tblStyle
+view TableStyle tblStyle | `a:tblStyle`: an id, a name, a background and its conditional regions.
+  attr id str styleId
+  attr name str styleName
+  child background TableBackground tblBg
+  child whole_table TableRegion wholeTbl
+  child band1_h TableRegion band1H
+  child band2_h TableRegion band2H
+  child band1_v TableRegion band1V
+  child band2_v TableRegion band2V
+  child last_col TableRegion lastCol
+  child first_col TableRegion firstCol
+  child last_row TableRegion lastRow
+  child first_row TableRegion firstRow
+  child se_cell TableRegion seCell
+  child sw_cell TableRegion swCell
+  child ne_cell TableRegion neCell
+  child nw_cell TableRegion nwCell
+view TableBackground tblBg | `a:tblBg`: a fill or a theme fill style, and effects or a theme effect style.
+  child fill Any fill
+  child fill_ref StyleRef fillRef
+  child effect TableEffect effect
+  child effect_ref StyleRef effectRef
+view TableEffect effect | `a:tblBg/a:effect`: an effect list.
+  child list EffectList effectLst
+view TableRegion * | A table style's region (`a:wholeTbl`, `a:band1H`, `a:firstRow`...): its text and its cells.
+  child text TableTextStyle tcTxStyle
+  child cell TableCellStyle tcStyle
+view TableTextStyle tcTxStyle | `a:tcTxStyle`: bold and italic (`on`, `off`, `def`), a face or a theme face, a colour.
+  attr bold str b
+  attr italic str i
+  child font TableFont font
+  child font_ref StyleRef fontRef
+view TableFont font | `a:tcTxStyle/a:font`: typefaces by script.
+  child latin TextFont latin
+  child east_asian TextFont ea
+  child complex TextFont cs
+view TableCellStyle tcStyle | `a:tcStyle`: borders, and a fill or a theme fill style.
+  child borders TableBorders tcBdr
+  child fill Any fill
+  child fill_ref StyleRef fillRef
+view TableBorders tcBdr | `a:tcBdr`: a region's edges and the lines inside it.
+  child left TableBorder left
+  child right TableBorder right
+  child top TableBorder top
+  child bottom TableBorder bottom
+  child inside_h TableBorder insideH
+  child inside_v TableBorder insideV
+view TableBorder * | One `a:tcBdr` edge: a line, or a theme line style.
+  child line Ln ln
+  child line_ref StyleRef lnRef

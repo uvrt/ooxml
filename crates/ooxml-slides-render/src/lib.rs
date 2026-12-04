@@ -21,9 +21,8 @@
 //! (`ooxml_drawingml::layout`, through the painter), paint (`ooxml-render`), or keep anything
 //! between renders but the faces and converted pictures a caller holds ([`SlideRaster`]). Every value is `Send + Sync`; nothing depends on an interpreter lock.
 //!
-//! Not drawn yet (the render track's next steps, R3b and R3c): tables, charts, SmartArt, other
-//! graphic frames and template views. A slide's member of those kinds is
-//! left out of its document.
+//! Not drawn yet (the render track's next step, R3c): charts, SmartArt, other graphic frames
+//! and template views. A slide's member of those kinds is left out of its document.
 #![forbid(unsafe_code)]
 
 pub mod document;

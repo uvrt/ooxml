@@ -20,8 +20,7 @@
 //! one inside it) differs from 0.3.10's only as a registered decision admits
 //! (`slides_model`'s and `slides_text`'s comparisons), or where the drawing differs as a
 //! painting decision admits ([`SvgKnown`], `frozen/pptx2svg/svg-known.json`); waiting, where its member is of a kind
-//! the painter does not draw yet (a picture, a picture fill or bullet, a table, a graphic
-//! frame); below, where its member's model or text layout already differs from 0.3.10's with
+//! the painter does not draw yet (a chart, a diagram, another graphic frame); below, where its member's model or text layout already differs from 0.3.10's with
 //! no decision admitting it (R1's or R2's difference, not the painter's); or different.
 //!
 //! Must not: be used by any library; it is a test instrument.
@@ -151,7 +150,8 @@ fn nested(mime: &str, bytes: Vec<u8>) -> Vec<u8> {
 }
 
 /// One unit of a slide's document: its key and canonical form.
-type Units = BTreeMap<String, String>;
+/// A slide's units by member key.
+pub type Units = BTreeMap<String, String>;
 
 /// A painting difference a decision admits (`frozen/pptx2svg/svg-known.json`): the decision,
 /// its observation, and the eraser ([`erase`]) that writes both sides of a unit without the
@@ -476,11 +476,50 @@ pub fn units(svg: &str) -> Result<Units, String> {
     Ok(out)
 }
 
+/// Whether `python`'s unit and `rust`'s are equal, or differ only as a painting decision
+/// admits.
+#[must_use]
+pub fn same_unit(painting: &[SvgKnown], python: &str, rust: &str) -> bool {
+    python == rust || erased_equal(painting, python, rust).is_some()
+}
+
+/// The keys of each slide's members of `deck` that are or hold a table.
+#[must_use]
+pub fn table_keys(deck: &Deck) -> Vec<BTreeSet<String>> {
+    fn holds(e: &Element) -> bool {
+        match &e.kind {
+            Kind::Table(_) => true,
+            Kind::Group { children, .. } => children.iter().any(holds),
+            _ => false,
+        }
+    }
+    deck.slides()
+        .iter()
+        .map(|entry| {
+            let Ok(Some(slide)) = resolve_slide(deck, entry) else {
+                return BTreeSet::new();
+            };
+            slide.elements.iter().filter(|e| holds(e)).map(unit_key).collect()
+        })
+        .collect()
+}
+
+/// The unit key of a slide's member: its layer and index path (`slide/3`).
+fn unit_key(e: &Element) -> String {
+    let layer = match e.layer {
+        Layer::Master => "master",
+        Layer::Layout => "layout",
+        Layer::Slide => "slide",
+        Layer::Notes => "notes",
+    };
+    let path: Vec<String> = e.path.iter().map(ToString::to_string).collect();
+    format!("{layer}/{}", path.join("-"))
+}
+
 /// Why a member is not drawn by the painter yet, by its key, for the slides of `deck`.
 fn waiting(deck: &Deck) -> Vec<BTreeMap<String, &'static str>> {
     fn reason(e: &Element) -> Option<&'static str> {
         match &e.kind {
-            Kind::Table(_) => Some("table"),
             Kind::Frame(what) => match what.as_str() {
                 "chart" | "chartex" => Some("chart"),
                 "diagram" => Some("diagram"),
@@ -488,15 +527,9 @@ fn waiting(deck: &Deck) -> Vec<BTreeMap<String, &'static str>> {
                 _ => Some("graphic frame"),
             },
             Kind::Group { children, .. } => children.iter().find_map(reason),
-            Kind::Picture { .. } | Kind::Shape(_) | Kind::Connector { .. } => None,
+            Kind::Picture { .. } | Kind::Shape(_) | Kind::Connector { .. } | Kind::Table(_) => None,
         }
     }
-    let layer = |l: Layer| match l {
-        Layer::Master => "master",
-        Layer::Layout => "layout",
-        Layer::Slide => "slide",
-        Layer::Notes => "notes",
-    };
     deck.slides()
         .iter()
         .map(|entry| {
@@ -504,8 +537,7 @@ fn waiting(deck: &Deck) -> Vec<BTreeMap<String, &'static str>> {
             if let Ok(Some(slide)) = resolve_slide(deck, entry) {
                 for e in &slide.elements {
                     if let Some(why) = reason(e) {
-                        let path: Vec<String> = e.path.iter().map(ToString::to_string).collect();
-                        out.insert(format!("{}/{}", layer(e.layer), path.join("-")), why);
+                        out.insert(unit_key(e), why);
                     }
                 }
             }
@@ -720,6 +752,21 @@ fn known_at(
             add(c.known_at);
             add(unadmitted(c.differences, "text"));
         }
+    }
+    // a table's cells' text is compared by its drawing alone: the local file lists the
+    // decisions a table unit follows (`slides_attribute::attribute_tables`)
+    if let Some((l, name)) = local {
+        let tables = table_keys(deck);
+        let listed = l.decks.get(name).into_iter().flatten();
+        add(listed
+            .filter(|(at, _)| {
+                let mut words = at.split(' ').skip(1);
+                let (n, key) = (words.next().and_then(|n| n.parse::<usize>().ok()), words.next());
+                n.zip(key)
+                    .is_some_and(|(n, key)| tables.get(n.wrapping_sub(1)).is_some_and(|t| t.contains(key)))
+            })
+            .flat_map(|(at, decisions)| decisions.iter().map(|d| (at.clone(), format!("local: {d}"))))
+            .collect());
     }
     out
 }

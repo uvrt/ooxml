@@ -8,6 +8,7 @@
 //! - each shape's placeholder chain ([`crate::placeholder`]), and along it its frame,
 //!   geometry, fill and outline (each the nearest stated, read in the part that states it),
 //!   its effects, and its text through [`crate::text`];
+//! - a table through its style ([`table`]);
 //! - its theme references (`fillRef`, `lnRef` merged with the shape's own line attribute by
 //!   attribute, `effectRef`) with the reference's colour as `phClr`;
 //! - the background: the slide's, else its layout's, else its master's;
@@ -29,7 +30,7 @@ use ooxml_drawingml::read::theme::Theme;
 use ooxml_drawingml::resolve::{self, Resolved, ResolvedBlipEffects, ResolvedEffects, ResolvedOutline};
 use ooxml_drawingml::source::{EffectList, Fill, Geometry, Outline, ShapeStyle, StyleRef, Xfrm};
 use ooxml_drawingml::text::{ListStyle, TextBody};
-use ooxml_drawingml::tree::{self, Node, NodeInfo, Shape, TextRect};
+use ooxml_drawingml::tree::{Node, NodeInfo, Shape, TextRect};
 use ooxml_slides::model::{Background, LayoutPart, MasterPart, NotesPart, SlidePart};
 use ooxml_slides::{Deck, PartKind, SlideEntry, SlidesError};
 use std::sync::Arc;
@@ -127,7 +128,7 @@ pub enum Kind {
         /// The members shown.
         children: Vec<Element>,
     },
-    /// A table: its grid and its cells' text (their fills and borders are the painter's).
+    /// A table: its grid, its cells' text, fills and edges, and its style's background.
     Table(Box<TableLook>),
     /// A graphic frame: a chart, a diagram, an object (`what` as the reader names it).
     Frame(String),
@@ -170,7 +171,7 @@ pub struct ResolvedSlide {
 /// The layout's and the master's placeholder bodies a body inherits from, each with its part.
 type PlaceholderBodies<'b> = (Option<(&'b TextBody, &'b str)>, Option<(&'b TextBody, &'b str)>);
 
-/// A table as the layout reads it.
+/// A table resolved through its style ([`table`]).
 #[derive(Debug, Clone, PartialEq)]
 pub struct TableLook {
     /// Its columns' widths, EMU.
@@ -179,6 +180,10 @@ pub struct TableLook {
     pub rows: Vec<TableRowLook>,
     /// `a:tblPr@firstRow`: its first row is a header.
     pub first_row: bool,
+    /// Its style's background fill (`a:tblBg`), drawn under the cells.
+    pub background: Option<Paint>,
+    /// Its style's background effects.
+    pub effects: Option<ResolvedEffects>,
 }
 
 /// A table row.
@@ -190,11 +195,29 @@ pub struct TableRowLook {
     pub cells: Vec<TableCellLook>,
 }
 
+/// A table cell's edges, each its own line or its style's.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct TableBorderLook {
+    /// Top.
+    pub top: Option<ResolvedOutline>,
+    /// Bottom.
+    pub bottom: Option<ResolvedOutline>,
+    /// Left.
+    pub left: Option<ResolvedOutline>,
+    /// Right.
+    pub right: Option<ResolvedOutline>,
+}
+
 /// A table cell.
 #[derive(Debug, Clone, PartialEq)]
 pub struct TableCellLook {
-    /// Its text, through the cell's chain, with the cell's margins and anchor (`a:tcPr`).
+    /// Its text, through the cell's chain (its table style's `a:tcTxStyle` among it), with
+    /// the cell's margins and anchor (`a:tcPr`).
     pub text: Option<ResolvedBody>,
+    /// Its fill: its own, else its style's.
+    pub fill: Option<Paint>,
+    /// Its edges.
+    pub borders: TableBorderLook,
     /// Columns spanned.
     pub grid_span: i64,
     /// Rows spanned.
@@ -633,49 +656,6 @@ impl<'d> SheetContext<'d> {
         as_shape(placeholder::master_of(ph, master).and_then(|i| master.get(i)))
     }
 
-    /// A table's grid and its cells' text (pptx2svg's `_resolve_table_cell`). The table
-    /// style's `a:tcTxStyle` is not read yet: a cell's text is resolved as in an unstyled
-    /// table.
-    fn table(&self, table: &tree::Table, part: &str) -> TableLook {
-        let cell = |c: &tree::TableCell| TableCellLook {
-            text: c.text.as_ref().map(|body| {
-                let mut text = self.held_text(body, Holder::TableCell, None, (None, None), None, part);
-                let p = &mut text.properties;
-                // a cell's margins and anchor are its `a:tcPr`'s, not its body's
-                for (value, slot) in [
-                    (c.margin_left, &mut p.margin_left),
-                    (c.margin_right, &mut p.margin_right),
-                    (c.margin_top, &mut p.margin_top),
-                    (c.margin_bottom, &mut p.margin_bottom),
-                ] {
-                    if let Some(v) = value {
-                        *slot = v;
-                    }
-                }
-                if let Some(anchor) = &c.anchor {
-                    p.anchor.clone_from(anchor);
-                }
-                text
-            }),
-            grid_span: c.grid_span,
-            row_span: c.row_span,
-            h_merge: c.h_merge,
-            v_merge: c.v_merge,
-        };
-        TableLook {
-            columns: table.columns.clone(),
-            rows: table
-                .rows
-                .iter()
-                .map(|r| TableRowLook {
-                    height: r.height,
-                    cells: r.cells.iter().map(cell).collect(),
-                })
-                .collect(),
-            first_row: table.regions.first_row,
-        }
-    }
-
     /// A body's text through its chain.
     fn text(
         &self,
@@ -859,12 +839,16 @@ impl<'d> SheetContext<'d> {
         resolve::effects(&self.colours, effects?, reference).ok().flatten()
     }
 
-    /// A shape's own effects, else those its `effectRef` names (1-based; 0 none).
+    /// A shape's own effects, else those its `effectRef` names.
     fn shape_effects(&self, own: Option<&EffectList>, style: Option<&ShapeStyle>) -> Option<ResolvedEffects> {
         if own.is_some() {
             return self.effects(own, None);
         }
-        let reference = style?.effect.as_ref()?;
+        self.effect_reference(style?.effect.as_ref()?)
+    }
+
+    /// `a:effectRef`: the theme's effect style `idx` (1-based; 0 none).
+    fn effect_reference(&self, reference: &StyleRef) -> Option<ResolvedEffects> {
         let (theme, _) = self.theme.as_ref()?;
         let index = usize::try_from(reference.idx.checked_sub(1)?).ok()?;
         let stated = theme.formats.effect_styles.get(index)?.as_ref();
@@ -1051,6 +1035,7 @@ fn transform_of(xfrm: Option<&Xfrm>) -> Transform {
 }
 
 pub mod geometry;
+mod table;
 
 #[cfg(test)]
 mod tests;
