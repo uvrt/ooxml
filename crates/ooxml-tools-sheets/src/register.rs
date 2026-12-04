@@ -28,7 +28,7 @@ fn waiting_edit<T>(_: &T, call: &BookCall<'_>) -> ToolResult<Value> {
 /// `open_document`, `undo`, `batch`, `read_batch`... -- are the host's).
 pub fn register(r: &mut impl Registrar<Sheets>) {
     r.read::<Describe>(crate::read::describe_workbook);
-    r.read::<FindText>(waiting_read);
+    r.read::<FindText>(crate::read::find_text);
     r.read::<SaveDocument>(waiting_read);
     r.read::<XlsxRead>(crate::read::xlsx_read);
     r.read::<XlsxProfile>(crate::read::xlsx_profile);

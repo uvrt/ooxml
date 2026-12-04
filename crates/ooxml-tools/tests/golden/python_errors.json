@@ -1,0 +1,16077 @@
+[
+{
+"pattern": "(?P<b\\x41}{3,1}{",
+"pos": 4
+},
+{
+"pattern": "(?P",
+"pos": 3
+},
+{
+"pattern": "(?<={3,1}\\u12{(?!(?-i:\\A",
+"pos": 5
+},
+{
+"pattern": "\\u12",
+"pos": 0
+},
+{
+"pattern": ",(?(\\u12{2}(?-\\U0001F600",
+"pos": 4
+},
+{
+"pattern": "b\\N{(?P<1>(?!\\07",
+"pos": 4
+},
+{
+"pattern": "a(?<!",
+"pos": 1
+},
+{
+"pattern": "^[^(?P<n>",
+"pos": 1
+},
+{
+"pattern": "(?<",
+"pos": 3
+},
+{
+"pattern": "{,2}}é.(?<(?(",
+"pos": 0
+},
+{
+"pattern": "\\U00110000{,2}",
+"pos": 0
+},
+{
+"pattern": "(?=*|b(?-",
+"pos": 3
+},
+{
+"pattern": "-#\\q?+(?:(?-i:",
+"pos": 2
+},
+{
+"pattern": "(?(0)(?P<[^",
+"pos": 3
+},
+{
+"pattern": "a+\\x41{2}(?P=n)\\A{2}",
+"pos": 13
+},
+{
+"pattern": "(?au):",
+"pos": 4
+},
+{
+"pattern": "(?t:",
+"pos": 3
+},
+{
+"pattern": ">\\x41(?a)(?x)(?i)",
+"pos": 5
+},
+{
+"pattern": "((?x)#(?\\sx{99999999999}",
+"pos": 1
+},
+{
+"pattern": "(?>(?-i:(?<=(?>(?P=n)?1",
+"pos": 19
+},
+{
+"pattern": "+{3,1}\\1",
+"pos": 0
+},
+{
+"pattern": "(?<=(?<*?",
+"pos": 5
+},
+{
+"pattern": "$*?]{2}",
+"pos": 1
+},
+{
+"pattern": "\\2",
+"pos": 1
+},
+{
+"pattern": "(?P=n)",
+"pos": 4
+},
+{
+"pattern": "\\Z\\s\\\\-",
+"pos": null
+},
+{
+"pattern": "(?i-i:(?i),(?t:(?x)>(?<=",
+"pos": 5
+},
+{
+"pattern": "\\U0001F600z-a\\x41\\400",
+"pos": 17
+},
+{
+"pattern": "\\2\\8(?t:",
+"pos": 1
+},
+{
+"pattern": "\\12z-a\\x4,(?P<n>(?i)",
+"pos": 1
+},
+{
+"pattern": "\\2(?i)(?m:",
+"pos": 1
+},
+{
+"pattern": "b\\b-)(?i-i:\\s(?a)",
+"pos": 4
+},
+{
+"pattern": "(?-i:(?m:",
+"pos": 5
+},
+{
+"pattern": "\\q(?au)",
+"pos": 0
+},
+{
+"pattern": "(?P=m)",
+"pos": 4
+},
+{
+"pattern": "{1,}(?P<n>(?<=\\x41{1,},\\1",
+"pos": 0
+},
+{
+"pattern": "\\Zb\\U00110000\\N{{1,3}(?i)[^",
+"pos": 3
+},
+{
+"pattern": "! +\\12\\b",
+"pos": 4
+},
+{
+"pattern": "(?P<n>(?>1(?-(?P]",
+"pos": 13
+},
+{
+"pattern": "\n(?z):*\\w",
+"pos": 2
+},
+{
+"pattern": "_x{99999999999}.\\U0001F600\\qz-a(?:",
+"pos": null,
+"other": true
+},
+{
+"pattern": "(?x)(?\\wé,(?>",
+"pos": 5
+},
+{
+"pattern": "(?t:=#",
+"pos": 3
+},
+{
+"pattern": ".",
+"pos": null
+},
+{
+"pattern": "(?-*\\A\\x41[(?x){",
+"pos": 3
+},
+{
+"pattern": "(?<!(?<(?au)",
+"pos": 5
+},
+{
+"pattern": "(?a)",
+"pos": null
+},
+{
+"pattern": "(?<!\\U0001F600(?<!(?P=m)",
+"pos": 22
+},
+{
+"pattern": "++_(?=(?:",
+"pos": 0
+},
+{
+"pattern": "(?z) ",
+"pos": 1
+},
+{
+"pattern": "$- #}",
+"pos": null
+},
+{
+"pattern": "z-a\\s-ax{99999999999}[\\x41",
+"pos": null,
+"other": true
+},
+{
+"pattern": "$\\N{(?z)(?i\\N{",
+"pos": 4
+},
+{
+"pattern": "\\d-z\\1a-z(?L)",
+"pos": 5
+},
+{
+"pattern": "\\x41(?a) \\b-",
+"pos": 4
+},
+{
+"pattern": "}\\07\\07",
+"pos": null
+},
+{
+"pattern": "\n(?=\\x4(?<(?(?-(?(",
+"pos": 4
+},
+{
+"pattern": "1\\u12\\u12^ ",
+"pos": 1
+},
+{
+"pattern": "?(?(n)",
+"pos": 0
+},
+{
+"pattern": "(?P=n)(?i",
+"pos": 4
+},
+{
+"pattern": "(?m:{1,}|(\\Z",
+"pos": 4
+},
+{
+"pattern": "\\x4}|\\d_++",
+"pos": 0
+},
+{
+"pattern": "\n\\N{(?(1)",
+"pos": 4
+},
+{
+"pattern": "x{99999999999}!:,",
+"pos": null,
+"other": true
+},
+{
+"pattern": "(?a)#\\u00e9",
+"pos": null
+},
+{
+"pattern": "\\q\n",
+"pos": 0
+},
+{
+"pattern": "\\](?i-i:.(?i\\-",
+"pos": 7
+},
+{
+"pattern": "(?-\\w\\b(?i)",
+"pos": 3
+},
+{
+"pattern": "1} ",
+"pos": null
+},
+{
+"pattern": "(?<!{1,}(?L)",
+"pos": 4
+},
+{
+"pattern": "\\u00e9\\w_",
+"pos": null
+},
+{
+"pattern": "{",
+"pos": null
+},
+{
+"pattern": "(?(0)(?au)[^}+\\07z-a",
+"pos": 3
+},
+{
+"pattern": "(?P<|++[{",
+"pos": 4
+},
+{
+"pattern": ",(?(0)(?P=n)(?i){1,3}",
+"pos": 4
+},
+{
+"pattern": "]",
+"pos": null
+},
+{
+"pattern": "{:",
+"pos": null
+},
+{
+"pattern": "(?:(?((?(1)\\q\\0",
+"pos": 6
+},
+{
+"pattern": "(?m:(?!\n",
+"pos": 4
+},
+{
+"pattern": "(?z) \\400",
+"pos": 1
+},
+{
+"pattern": "\\q(?t:(?#(?z){",
+"pos": 0
+},
+{
+"pattern": "_\\1[z-a",
+"pos": 2
+},
+{
+"pattern": "\\1é[|\\b\\0",
+"pos": 1
+},
+{
+"pattern": "](?<!",
+"pos": 1
+},
+{
+"pattern": "\\s\\u00e9{1,}(?<=(?P<1>]z-a",
+"pos": 20
+},
+{
+"pattern": "\\2\\400\\",
+"pos": 1
+},
+{
+"pattern": "\\x41}(?x)(?=",
+"pos": 5
+},
+{
+"pattern": "*?\\B (?i\\Z",
+"pos": 0
+},
+{
+"pattern": "(?>\\U00110000",
+"pos": 3
+},
+{
+"pattern": "{\\400",
+"pos": 1
+},
+{
+"pattern": "(?:\\8>b",
+"pos": 4
+},
+{
+"pattern": "++(?t:)\\Z !",
+"pos": 0
+},
+{
+"pattern": "(?i)\\0(?<=",
+"pos": 6
+},
+{
+"pattern": "\\07\\u00e9(?m:",
+"pos": 9
+},
+{
+"pattern": "((?P<n>=!(?i(?x)(?au)",
+"pos": 12
+},
+{
+"pattern": "\\s",
+"pos": null
+},
+{
+"pattern": "(?i-i:(?i-i:\\400\\-",
+"pos": 5
+},
+{
+"pattern": "(?(n)(?=(?i)",
+"pos": 3
+},
+{
+"pattern": "\\A\\8>",
+"pos": 3
+},
+{
+"pattern": ":",
+"pos": null
+},
+{
+"pattern": "$=",
+"pos": null
+},
+{
+"pattern": "\\d-z(?L)[^\\w\\x4(?P<n>",
+"pos": 7
+},
+{
+"pattern": "\\400(?P<1>\\U00110000(?((?(0)!",
+"pos": 0
+},
+{
+"pattern": "= (?!(?=",
+"pos": 5
+},
+{
+"pattern": "_",
+"pos": null
+},
+{
+"pattern": "#)\\07",
+"pos": 1
+},
+{
+"pattern": "(?-(?z)*(?a)^",
+"pos": 3
+},
+{
+"pattern": "(?P(?:(?=]",
+"pos": 1
+},
+{
+"pattern": "\n((?a)[(?z)\\(?=",
+"pos": 2
+},
+{
+"pattern": "{2}\\12",
+"pos": 0
+},
+{
+"pattern": "}\\400\\x4\\q(?=*?z-a",
+"pos": 1
+},
+{
+"pattern": "a(?P=m)z-a(?x)(?",
+"pos": 5
+},
+{
+"pattern": "(?(n)^(?x)a(?P<1>\\8(?L)",
+"pos": 3
+},
+{
+"pattern": "(?m:=)",
+"pos": null
+},
+{
+"pattern": "\n",
+"pos": null
+},
+{
+"pattern": "(?((?-1",
+"pos": 3
+},
+{
+"pattern": "\\U00110000\\B(?P(?L)",
+"pos": 0
+},
+{
+"pattern": ")",
+"pos": 0
+},
+{
+"pattern": "\\2\\d(?<!",
+"pos": 1
+},
+{
+"pattern": "(?(0){,(?t:b",
+"pos": 3
+},
+{
+"pattern": "\\x41[$é",
+"pos": 4
+},
+{
+"pattern": "#(?-",
+"pos": 4
+},
+{
+"pattern": "(?P<n>(?!!{1,3}_\\x4(?=",
+"pos": 16
+},
+{
+"pattern": "\\N{\\q\\B.",
+"pos": 3
+},
+{
+"pattern": "++(?(1)){\\1(?:",
+"pos": 0
+},
+{
+"pattern": "(?i\\8",
+"pos": 3
+},
+{
+"pattern": "*$*\\x4>(?P",
+"pos": 0
+},
+{
+"pattern": "a-z(?-{3,1}\\s(?=",
+"pos": 6
+},
+{
+"pattern": "(?<(?<=(?i}(?(n)(?-",
+"pos": 1
+},
+{
+"pattern": "[^\\x41",
+"pos": 0
+},
+{
+"pattern": ">{1,}",
+"pos": null
+},
+{
+"pattern": "1.(?#\\u00e9\\12",
+"pos": 2
+},
+{
+"pattern": "(?#\\1a(?i\\x4",
+"pos": 0
+},
+{
+"pattern": "(?!++\\dz-a((?<=",
+"pos": 3
+},
+{
+"pattern": "++a\\s",
+"pos": 0
+},
+{
+"pattern": "(?m:\\q\\w",
+"pos": 4
+},
+{
+"pattern": "\\Z",
+"pos": null
+},
+{
+"pattern": "\\Z\\q",
+"pos": 2
+},
+{
+"pattern": "\\(?i)(?P=m)(?({\\8(?P=m)",
+"pos": 4
+},
+{
+"pattern": "(?>",
+"pos": 0
+},
+{
+"pattern": "\\Z\\U00110000\\U00110000[^$=",
+"pos": 2
+},
+{
+"pattern": "\\1\\N{(?:{1,3}{",
+"pos": 1
+},
+{
+"pattern": "{,2}\\b\\U0001F600",
+"pos": 0
+},
+{
+"pattern": "(?-(?au)",
+"pos": 3
+},
+{
+"pattern": "\\8b[^(?<![^",
+"pos": 1
+},
+{
+"pattern": "\\x4(?=(?z)(?(0)(?i-i:*?\\U0001F600",
+"pos": 0
+},
+{
+"pattern": "(?P<n>\\U00110000(?-(?(1)(?(",
+"pos": 6
+},
+{
+"pattern": "^*",
+"pos": 1
+},
+{
+"pattern": "z-aa-z\\b]{,2}",
+"pos": null
+},
+{
+"pattern": "a-z",
+"pos": null
+},
+{
+"pattern": "(?m:# |^",
+"pos": 0
+},
+{
+"pattern": "{2}|",
+"pos": 0
+},
+{
+"pattern": "(?<x{99999999999}={3,1}",
+"pos": 1
+},
+{
+"pattern": "\\u00e9",
+"pos": null
+},
+{
+"pattern": "1(?au)*?}(?z)",
+"pos": 5
+},
+{
+"pattern": " \\s\\U0001F600!",
+"pos": null
+},
+{
+"pattern": "(?:",
+"pos": 0
+},
+{
+"pattern": "\\d\\U00110000(?z)\\d-z(?-\\-.",
+"pos": 2
+},
+{
+"pattern": "-]\\N{(?a)",
+"pos": 5
+},
+{
+"pattern": "{2}\\A[^\\U00110000",
+"pos": 0
+},
+{
+"pattern": "\\0_\\d-z\\x41^\\x41",
+"pos": null
+},
+{
+"pattern": "1\\u12!:\\q",
+"pos": 1
+},
+{
+"pattern": "$\\8(?(1)",
+"pos": 2
+},
+{
+"pattern": "](?P<1>\\d-z(?=\\-x{99999999999}(?-i:",
+"pos": 5
+},
+{
+"pattern": "\n?:\\x41]=",
+"pos": null
+},
+{
+"pattern": "(?au)é[^\\B\\u12\\x4",
+"pos": 4
+},
+{
+"pattern": "1\n(?P<",
+"pos": 6
+},
+{
+"pattern": "[{2}(?z)=\\B\\A",
+"pos": 9
+},
+{
+"pattern": ".\\0*?",
+"pos": null
+},
+{
+"pattern": "(?#)(?x)\\B(?-1",
+"pos": 13
+},
+{
+"pattern": "(?(1)(",
+"pos": 5
+},
+{
+"pattern": "(?(0)(?<!\\d",
+"pos": 3
+},
+{
+"pattern": "1(?-i:[(?P<1>\\N{#",
+"pos": 16
+},
+{
+"pattern": "a\\U0001F600{1,}(?:{,2}\\s\\x41",
+"pos": 18
+},
+{
+"pattern": "-\\d-z\\2(?i)\\u00e9",
+"pos": 6
+},
+{
+"pattern": "a-z(?i",
+"pos": 6
+},
+{
+"pattern": "\\w\\x41\\x4!a-z(?P=m)",
+"pos": 6
+},
+{
+"pattern": "(?\\Z(?<!(?#(?-(?a)",
+"pos": 1
+},
+{
+"pattern": "{^{1,}\\U00110000",
+"pos": 2
+},
+{
+"pattern": "a-z{1,}\\u12^\\U00110000^",
+"pos": 7
+},
+{
+"pattern": "\\A\\07{1,}(?<\\2",
+"pos": 10
+},
+{
+"pattern": "(?=(?x)\\12\\U00110000{2}",
+"pos": 3
+},
+{
+"pattern": "-z-a>{,2}\\x41\\d-z",
+"pos": null
+},
+{
+"pattern": "(?(0)(?(0)(?<=",
+"pos": 3
+},
+{
+"pattern": "*?",
+"pos": 0
+},
+{
+"pattern": "\\N{(?P<n>](?(0){",
+"pos": 3
+},
+{
+"pattern": "\\N{(?a),",
+"pos": 3
+},
+{
+"pattern": "\\400[^(?P=n)\\B{1,3}",
+"pos": 0
+},
+{
+"pattern": "((?P<1>+(?<",
+"pos": 5
+},
+{
+"pattern": "\\x4*?\\b\n(?P<1>\\w\\Z",
+"pos": 0
+},
+{
+"pattern": "a\\2(?:(?x)}\\12\\A",
+"pos": 2
+},
+{
+"pattern": "a-z(?<(?((?#^>",
+"pos": 4
+},
+{
+"pattern": "(?i-i:(?-i:{\\07(?x)^",
+"pos": 5
+},
+{
+"pattern": "?^",
+"pos": 0
+},
+{
+"pattern": "(?(n){1,3}-\\1",
+"pos": 3
+},
+{
+"pattern": "[z-a\\2\\s",
+"pos": 1
+},
+{
+"pattern": "(?P=m)(?<!\\s>",
+"pos": 4
+},
+{
+"pattern": "(?<:\\Z\\N{",
+"pos": 1
+},
+{
+"pattern": "(?<-,\\u12(?(0)[^",
+"pos": 1
+},
+{
+"pattern": "\\Z\\0(?P<n>[",
+"pos": 10
+},
+{
+"pattern": "(?m:",
+"pos": 0
+},
+{
+"pattern": "(?a)\\x41(?:",
+"pos": 8
+},
+{
+"pattern": "(?(0)(?#\\B,",
+"pos": 3
+},
+{
+"pattern": "(?P<n>\\A{,2}",
+"pos": 8
+},
+{
+"pattern": "[\\s(?L)\\x4",
+"pos": 7
+},
+{
+"pattern": ")>(?i-i:",
+"pos": 0
+},
+{
+"pattern": "*",
+"pos": 0
+},
+{
+"pattern": "\\x4_(?(n)\\0(?P=m)(?<!\\12",
+"pos": 0
+},
+{
+"pattern": "(?(",
+"pos": 3
+},
+{
+"pattern": "(?==_(?m:(?(n)(?z)",
+"pos": 12
+},
+{
+"pattern": "(,(?:",
+"pos": 2
+},
+{
+"pattern": "{3,1}!(?P=$",
+"pos": 1
+},
+{
+"pattern": "\\A:\\07\\s(?P<n>",
+"pos": 8
+},
+{
+"pattern": " .+]",
+"pos": null
+},
+{
+"pattern": "\\b(?<!a\\U0001F600",
+"pos": 2
+},
+{
+"pattern": "\\400*?(?au)\\w\\",
+"pos": 0
+},
+{
+"pattern": "\\w.\\-(?m:(?i",
+"pos": 12
+},
+{
+"pattern": "?",
+"pos": 0
+},
+{
+"pattern": "b[{1,}\\x41[^a",
+"pos": 1
+},
+{
+"pattern": "\\N{(?P",
+"pos": 3
+},
+{
+"pattern": "(?a)!",
+"pos": null
+},
+{
+"pattern": "\\b\\07\\U00110000(?",
+"pos": 5
+},
+{
+"pattern": "?(?m:\\(?i",
+"pos": 0
+},
+{
+"pattern": "\\U0001F600{",
+"pos": null
+},
+{
+"pattern": "\\u12(?((?\\400[^",
+"pos": 0
+},
+{
+"pattern": "(?-i:{1,3}",
+"pos": 5
+},
+{
+"pattern": "{,2}(?!}(?i-i:(?>[^",
+"pos": 0
+},
+{
+"pattern": "(?#(?z)[{1,}^\\b",
+"pos": 7
+},
+{
+"pattern": "(?P=m)^",
+"pos": 4
+},
+{
+"pattern": "(?-{,2})|\\d-z",
+"pos": 3
+},
+{
+"pattern": "\\d+[\\400\\N{(?P<n>(?(",
+"pos": 4
+},
+{
+"pattern": "){,2}",
+"pos": 0
+},
+{
+"pattern": "(?P<n>(?(0) (?P<n>(?<=\\w(?i",
+"pos": 9
+},
+{
+"pattern": "(?(0)\\07#(?P=n)(?x)",
+"pos": 3
+},
+{
+"pattern": "(?<=a:\\x41(?P=m)",
+"pos": 14
+},
+{
+"pattern": "(?<=(?-",
+"pos": 7
+},
+{
+"pattern": "\\x4x{99999999999}(?(1){2}(?z){1,3}é",
+"pos": 0
+},
+{
+"pattern": "\\w\\400(?([^",
+"pos": 2
+},
+{
+"pattern": "]\\8)\\sé{2}",
+"pos": 2
+},
+{
+"pattern": "#",
+"pos": null
+},
+{
+"pattern": "(?P=m).:\n\\2]\\07",
+"pos": 4
+},
+{
+"pattern": "(?x)\\400*?(?P<^\\U00110000",
+"pos": 4
+},
+{
+"pattern": ".(?P<(?(1)\\07\\-](?L)",
+"pos": 5
+},
+{
+"pattern": "{3,1}({2}",
+"pos": 1
+},
+{
+"pattern": "{1,}(?i",
+"pos": 0
+},
+{
+"pattern": "(?(?(",
+"pos": 3
+},
+{
+"pattern": "(?\\q_",
+"pos": 1
+},
+{
+"pattern": ",{3,1}(?L)(?P<n>{1,3}](?P<",
+"pos": 2
+},
+{
+"pattern": "(?(1){1,}#+",
+"pos": 5
+},
+{
+"pattern": "{2}(?i)(?<\\-(?-i:(?-i:-",
+"pos": 0
+},
+{
+"pattern": "\\-++",
+"pos": null
+},
+{
+"pattern": "(?-(?P<n>",
+"pos": 3
+},
+{
+"pattern": "(?=(?<",
+"pos": 6
+},
+{
+"pattern": "(?(1)(?i)",
+"pos": 5
+},
+{
+"pattern": "(?i-i:\\Aa-z?.\\x41(?-",
+"pos": 5
+},
+{
+"pattern": "+\\d(?P<1>(?<!b",
+"pos": 0
+},
+{
+"pattern": ")(?m:",
+"pos": 0
+},
+{
+"pattern": "{1,}:^{,2}",
+"pos": 0
+},
+{
+"pattern": "\\U00110000",
+"pos": 0
+},
+{
+"pattern": "b",
+"pos": null
+},
+{
+"pattern": ">1(?>(?P<{1,}",
+"pos": 9
+},
+{
+"pattern": "*?(?i",
+"pos": 0
+},
+{
+"pattern": " ",
+"pos": null
+},
+{
+"pattern": "(?P(?P{3,1}",
+"pos": 1
+},
+{
+"pattern": "\n(?-i:(?P{]\\12",
+"pos": 7
+},
+{
+"pattern": "(?t:(?t:(?-(?<(?P<1>",
+"pos": 3
+},
+{
+"pattern": "(?P=n)(?P",
+"pos": 4
+},
+{
+"pattern": "(?P=m)\\q\\u00e9\\x41(?t:",
+"pos": 4
+},
+{
+"pattern": "[(?",
+"pos": 0
+},
+{
+"pattern": ".z-a\\N{\\d}a",
+"pos": 4
+},
+{
+"pattern": "\\07\\12",
+"pos": 4
+},
+{
+"pattern": "(?-i:{\\d)\\N{(?z)",
+"pos": 12
+},
+{
+"pattern": "(?P=m)(?<=(?>)\\w*",
+"pos": 4
+},
+{
+"pattern": "?x{99999999999}\né\\x4++",
+"pos": 0
+},
+{
+"pattern": "(?P<(?P=n)\\12",
+"pos": 4
+},
+{
+"pattern": "+(?L)(?#(?i)(?t:",
+"pos": 0
+},
+{
+"pattern": "(?L)\\b",
+"pos": 3
+},
+{
+"pattern": "(?t:bx{99999999999}",
+"pos": 3
+},
+{
+"pattern": "\\sa>\\1|(?>]",
+"pos": 5
+},
+{
+"pattern": "(?m:(?m:{3,1}",
+"pos": 9
+},
+{
+"pattern": "(?P=n)(?-i:(?=(?P",
+"pos": 4
+},
+{
+"pattern": "*?(?#(#",
+"pos": 0
+},
+{
+"pattern": "\\u12(?={1,3}(?P=m)\\1(?(a-z",
+"pos": 0
+},
+{
+"pattern": "(?:\\A",
+"pos": 0
+},
+{
+"pattern": "?{,2}",
+"pos": 0
+},
+{
+"pattern": "\\0\\U00110000",
+"pos": 2
+},
+{
+"pattern": "(?<\\400\\0{,2}",
+"pos": 1
+},
+{
+"pattern": "(?-i:(?(n)",
+"pos": 8
+},
+{
+"pattern": "\\0",
+"pos": null
+},
+{
+"pattern": "(?<!(?x)\\07(?-",
+"pos": 4
+},
+{
+"pattern": "(?t:(?P=n).\\u00e9",
+"pos": 3
+},
+{
+"pattern": "\\400\\d-z_\\0]",
+"pos": 0
+},
+{
+"pattern": "b\\x41(?>(?P<\\u00e9\\12",
+"pos": 12
+},
+{
+"pattern": "(?P<n>",
+"pos": 0
+},
+{
+"pattern": "x{99999999999}\n\n\\s|(?-i:\\B",
+"pos": null,
+"other": true
+},
+{
+"pattern": "(?P=n)\\u00e9(?L)*?",
+"pos": 4
+},
+{
+"pattern": "\\d{,2}](?P=n)",
+"pos": 11
+},
+{
+"pattern": "\\q{3,1}-",
+"pos": 0
+},
+{
+"pattern": "(?(n) (?-\\x41[](?(1)",
+"pos": 3
+},
+{
+"pattern": "(?P(?<?",
+"pos": 1
+},
+{
+"pattern": "-",
+"pos": null
+},
+{
+"pattern": "1(?>\\0\\d-z\\q(?P<1>(?x)",
+"pos": 10
+},
+{
+"pattern": "(?#",
+"pos": 0
+},
+{
+"pattern": "(?i)",
+"pos": null
+},
+{
+"pattern": "\\u00e9!(?i)(?P<n>\\q(?>[^",
+"pos": 7
+},
+{
+"pattern": "é!",
+"pos": null
+},
+{
+"pattern": "(?>\\d|",
+"pos": 0
+},
+{
+"pattern": "\\N{(?-i:(?-i:\\-\\0{!",
+"pos": 3
+},
+{
+"pattern": "\\8\\400(?P<n>{3,1}(?m:\\U00110000",
+"pos": 1
+},
+{
+"pattern": "]|",
+"pos": null
+},
+{
+"pattern": "(?(,*?",
+"pos": 3
+},
+{
+"pattern": "(?L)",
+"pos": 3
+},
+{
+"pattern": "-{3,1}[^\\N{(?P",
+"pos": 2
+},
+{
+"pattern": "\n\\q{3,1}",
+"pos": 1
+},
+{
+"pattern": "(?#\\",
+"pos": 3
+},
+{
+"pattern": "]>(?P(?t:(?i)\\400x{99999999999}",
+"pos": 3
+},
+{
+"pattern": ">*?\\u12(?x)(?((?(",
+"pos": 3
+},
+{
+"pattern": "(?au)",
+"pos": 4
+},
+{
+"pattern": "(?\\(?m:+\\8)",
+"pos": 1
+},
+{
+"pattern": "[?(?:{_",
+"pos": 0
+},
+{
+"pattern": "(?P=m){1,3}{,2}(?z)\\s",
+"pos": 4
+},
+{
+"pattern": "(?(1)",
+"pos": 0
+},
+{
+"pattern": "\\d-z",
+"pos": null
+},
+{
+"pattern": "(?m:a(?i)++b",
+"pos": 5
+},
+{
+"pattern": "|b.",
+"pos": null
+},
+{
+"pattern": "\n\\w[a-z",
+"pos": 3
+},
+{
+"pattern": "(?:\\d",
+"pos": 0
+},
+{
+"pattern": "+{2}*+=$a-z",
+"pos": 0
+},
+{
+"pattern": "++(?t:(?=",
+"pos": 0
+},
+{
+"pattern": "\\2(",
+"pos": 1
+},
+{
+"pattern": "\\q(?au)\\0\\\\b(?(1)",
+"pos": 0
+},
+{
+"pattern": "(?au)\\d-z{2}(?:(?!\\q(?i)",
+"pos": 4
+},
+{
+"pattern": "}\\A",
+"pos": null
+},
+{
+"pattern": "\\B[^=\\U0001F600(?P=m)(?P=m)",
+"pos": 2
+},
+{
+"pattern": "(?<.a(?x)1",
+"pos": 1
+},
+{
+"pattern": "*(?z)(?-i:(?=(?(0)",
+"pos": 0
+},
+{
+"pattern": "(?-i:",
+"pos": 0
+},
+{
+"pattern": "(?i)\\d(?<={2}\\N{z-a",
+"pos": 10
+},
+{
+"pattern": "\\A\\w?_\\N{^\\u00e9",
+"pos": 9
+},
+{
+"pattern": "#{,2}#(?m:{1,3}\\8 ",
+"pos": 10
+},
+{
+"pattern": "\\d(?i(?i-i:a!(?L)",
+"pos": 5
+},
+{
+"pattern": "[{1,}é{,2}\\u12",
+"pos": 10
+},
+{
+"pattern": "(?:\\x4}",
+"pos": 3
+},
+{
+"pattern": "*\\U00110000(",
+"pos": 0
+},
+{
+"pattern": "\\u121",
+"pos": 0
+},
+{
+"pattern": "1",
+"pos": null
+},
+{
+"pattern": "\\[^1\\0\\d-z\\U00110000",
+"pos": 10
+},
+{
+"pattern": "(x{99999999999}\\2\\2(?z)\\U00110000\n",
+"pos": null,
+"other": true
+},
+{
+"pattern": "(",
+"pos": 0
+},
+{
+"pattern": "[(?:.((?t:",
+"pos": 0
+},
+{
+"pattern": "a-zé(?au)é,\\x41 ",
+"pos": 8
+},
+{
+"pattern": "->(?#(?(\\x4(?>(?t:",
+"pos": 2
+},
+{
+"pattern": "(?=z-a(?m:",
+"pos": 6
+},
+{
+"pattern": "\\q^\\x4",
+"pos": 0
+},
+{
+"pattern": "\\u12\\0(?z)\\Zb?",
+"pos": 0
+},
+{
+"pattern": "(?i(?i\\2(?P=m)",
+"pos": 3
+},
+{
+"pattern": ")(?L)",
+"pos": 0
+},
+{
+"pattern": "(?-\\x41",
+"pos": 3
+},
+{
+"pattern": "(?!\\-\\u00e9(?t:*(?x)",
+"pos": 14
+},
+{
+"pattern": "z-a),_\\B\\s\\u00e9",
+"pos": 3
+},
+{
+"pattern": "\\8(?i-i:![^",
+"pos": 1
+},
+{
+"pattern": "[\\u00e9\\N{",
+"pos": 10
+},
+{
+"pattern": "[^!(?z)(?au)\\q(?=",
+"pos": 12
+},
+{
+"pattern": "(?=^^\\w(?i-i:][^",
+"pos": 12
+},
+{
+"pattern": "(?<=a-z(?={3,1}(?(n)",
+"pos": 11
+},
+{
+"pattern": "(?P#(?<",
+"pos": 1
+},
+{
+"pattern": "(?>(?<=(?<",
+"pos": 10
+},
+{
+"pattern": "(?z)(?!(?m:(?i)(?-i:(?<!",
+"pos": 1
+},
+{
+"pattern": "(?P<1>",
+"pos": 4
+},
+{
+"pattern": "[^(?(1)!>",
+"pos": 0
+},
+{
+"pattern": "\\d{1,3}",
+"pos": null
+},
+{
+"pattern": "*?(?t:\\Z\\12",
+"pos": 0
+},
+{
+"pattern": "((?P=n)(?<\\12",
+"pos": 5
+},
+{
+"pattern": "(?!\\s\\1\\2(?=*(?(0)",
+"pos": 6
+},
+{
+"pattern": "(?:(?#",
+"pos": 3
+},
+{
+"pattern": "1{1,}(?(\\0\\0",
+"pos": 8
+},
+{
+"pattern": ":\\-(?#(?(0)(?z)b",
+"pos": 12
+},
+{
+"pattern": "(?<=(?x)\\8(?P=n)\\A(?m:(?i)",
+"pos": 4
+},
+{
+"pattern": "-\\x41#",
+"pos": null
+},
+{
+"pattern": "\\8(?#)a-z(?P<n>(?(1)",
+"pos": 1
+},
+{
+"pattern": "{1,3}{,2}",
+"pos": 0
+},
+{
+"pattern": "\\u00e9(?:(?-i:{2}#\\07[",
+"pos": 14
+},
+{
+"pattern": "\\2(?P<n>{1,3}(?(n)\\x41!\\U00110000",
+"pos": 1
+},
+{
+"pattern": "(?(1)\\s",
+"pos": 0
+},
+{
+"pattern": "(?!",
+"pos": 0
+},
+{
+"pattern": "(?z)]=(?P=n)",
+"pos": 1
+},
+{
+"pattern": "(?(\\b(?(n){3,1}?(?(",
+"pos": 3
+},
+{
+"pattern": "(?<=(?(1)",
+"pos": 9
+},
+{
+"pattern": "(?>(?(n)",
+"pos": 6
+},
+{
+"pattern": "(?P<1>x{99999999999}(?=[\\x4",
+"pos": 4
+},
+{
+"pattern": "{,2}(?<=",
+"pos": 0
+},
+{
+"pattern": "(?>]",
+"pos": 0
+},
+{
+"pattern": "-{1,} \\(?z)(?P",
+"pos": 10
+},
+{
+"pattern": ")x{99999999999}",
+"pos": 0
+},
+{
+"pattern": "b(?-|",
+"pos": 4
+},
+{
+"pattern": "\\U00110000(?!^{2}",
+"pos": 0
+},
+{
+"pattern": ")(?P<1>_(?<!(?<=\\d-z",
+"pos": 0
+},
+{
+"pattern": "(?>{1,3}\\b\\s",
+"pos": 3
+},
+{
+"pattern": "\\12",
+"pos": 1
+},
+{
+"pattern": "[^(?P<1>\\Z(?",
+"pos": 8
+},
+{
+"pattern": "*{2}}(?t:\\B",
+"pos": 0
+},
+{
+"pattern": "\\07",
+"pos": null
+},
+{
+"pattern": "\\Ab",
+"pos": null
+},
+{
+"pattern": "(?au)(?>a-z(?-\\Z",
+"pos": 4
+},
+{
+"pattern": "{{1,3}\\d\\2(?(\\2{3,1}",
+"pos": 9
+},
+{
+"pattern": "\\U00110000(?<!\\u12$\\B:",
+"pos": 0
+},
+{
+"pattern": "(?<=[\\w|\\u12",
+"pos": 8
+},
+{
+"pattern": "++(?i-i:\\(?L)\\N{(?i-i:",
+"pos": 0
+},
+{
+"pattern": "{1,3}(?t:\\12\\U00110000(?(0)\\2(?m:",
+"pos": 0
+},
+{
+"pattern": "!1(?<!\\A",
+"pos": 2
+},
+{
+"pattern": ">\\b(?#\\N{\\2\n",
+"pos": 3
+},
+{
+"pattern": "a(?i-i:a-z",
+"pos": 6
+},
+{
+"pattern": "\\x4\\400\\d(?i",
+"pos": 0
+},
+{
+"pattern": "(?<\\u00e9#]\n[",
+"pos": 1
+},
+{
+"pattern": "(?",
+"pos": 2
+},
+{
+"pattern": "\\Z\\B_",
+"pos": null
+},
+{
+"pattern": "\\400\\q(?",
+"pos": 0
+},
+{
+"pattern": "{1,3}",
+"pos": 0
+},
+{
+"pattern": "{3,1}",
+"pos": 1
+},
+{
+"pattern": "?\\400{1,3}",
+"pos": 0
+},
+{
+"pattern": "\\1+*",
+"pos": 1
+},
+{
+"pattern": "b(?<=(?-i:é",
+"pos": 5
+},
+{
+"pattern": "\\A(?((?< ",
+"pos": 5
+},
+{
+"pattern": "(?L)(?(1)a",
+"pos": 3
+},
+{
+"pattern": "\\U0001F600",
+"pos": null
+},
+{
+"pattern": "\\w(?(0)(?i)(?a)",
+"pos": 5
+},
+{
+"pattern": "\\N{\\x4}{3,1}",
+"pos": 0
+},
+{
+"pattern": "\\B#(?<=(?i\\b",
+"pos": 10
+},
+{
+"pattern": "=^+",
+"pos": 2
+},
+{
+"pattern": "(?P\\Z\\d(?x)(?P<n>",
+"pos": 1
+},
+{
+"pattern": " (?-i:\\x4\\A\\U0001F600",
+"pos": 6
+},
+{
+"pattern": "(?-$\n",
+"pos": 3
+},
+{
+"pattern": "(?=(?-(?(n)a",
+"pos": 6
+},
+{
+"pattern": "1[>?_(?m:",
+"pos": 1
+},
+{
+"pattern": "\\8\\U0001F600\\u00e9(?m:[^",
+"pos": 1
+},
+{
+"pattern": "!{3,1}!\\u00e9(?P=m)",
+"pos": 2
+},
+{
+"pattern": "\\s{3,1}(?(1)\\d",
+"pos": 3
+},
+{
+"pattern": "#{,2}\\d\na ",
+"pos": null
+},
+{
+"pattern": "*(?-i:(?(0){1,3}\n)",
+"pos": 0
+},
+{
+"pattern": "(?P<1>=",
+"pos": 4
+},
+{
+"pattern": "\\d\\-\\w",
+"pos": null
+},
+{
+"pattern": "(?\\u00e9(?$\\0(?-{1,3}",
+"pos": 1
+},
+{
+"pattern": "(?]\\0x{99999999999}(\\q{1,}",
+"pos": 1
+},
+{
+"pattern": "(?P<n>(?(n)1",
+"pos": 6
+},
+{
+"pattern": "1-",
+"pos": null
+},
+{
+"pattern": "(?z)\\d,(?P<n>(?<|]",
+"pos": 1
+},
+{
+"pattern": "(?a)\\8+(?(0)(?#(?(n)",
+"pos": 5
+},
+{
+"pattern": "{,2}z-a(?<=\\1${",
+"pos": 0
+},
+{
+"pattern": "(?z)][[++(?<=(?(n)",
+"pos": 1
+},
+{
+"pattern": "a-z(?z)",
+"pos": 4
+},
+{
+"pattern": "\\d-za(?(\\x41",
+"pos": 8
+},
+{
+"pattern": "\\(?P<{2}(?#",
+"pos": 8
+},
+{
+"pattern": "(?:(?(0)",
+"pos": 6
+},
+{
+"pattern": "\\8\\Z\\U00110000",
+"pos": 1
+},
+{
+"pattern": "1(?-i:é*\\N{\\2\\A",
+"pos": 11
+},
+{
+"pattern": "(?(?au)\\d-z",
+"pos": 3
+},
+{
+"pattern": "]\\A",
+"pos": null
+},
+{
+"pattern": "\n\\d-z",
+"pos": null
+},
+{
+"pattern": "1]\\U00110000(?#\\d++",
+"pos": 2
+},
+{
+"pattern": "^\\u00e9\\b",
+"pos": null
+},
+{
+"pattern": "b(?t:\\Aa",
+"pos": 4
+},
+{
+"pattern": "(?L)(?P(?i)",
+"pos": 3
+},
+{
+"pattern": ".(?L)(?P<n>",
+"pos": 4
+},
+{
+"pattern": "|b",
+"pos": null
+},
+{
+"pattern": "![^\\{1,3}(?i-i:\\1^",
+"pos": 1
+},
+{
+"pattern": "(?au)\\d-z(?L)^?",
+"pos": 4
+},
+{
+"pattern": "\\8(?P<\\8(?-i:(?i-i:>\\q",
+"pos": 1
+},
+{
+"pattern": "\\U00110000.:)",
+"pos": 0
+},
+{
+"pattern": "\\N{\\0b",
+"pos": 3
+},
+{
+"pattern": "!(\\2",
+"pos": 3
+},
+{
+"pattern": "+\\w",
+"pos": 0
+},
+{
+"pattern": "\\12\\U0001F600",
+"pos": 1
+},
+{
+"pattern": "\n(?<(?(1)\\d",
+"pos": 2
+},
+{
+"pattern": "\\q\\u12-b(?i-i:(?P",
+"pos": 0
+},
+{
+"pattern": "a\\B\\U00110000(?a)",
+"pos": 3
+},
+{
+"pattern": "!_\\?{,2}(?#(?P=m)",
+"pos": null
+},
+{
+"pattern": "(?x)(?t:(?m:\\U00110000a-z\\d(?(1)",
+"pos": 7
+},
+{
+"pattern": "x{99999999999}(?i\\0?(?P<1>++",
+"pos": null,
+"other": true
+},
+{
+"pattern": "(?=",
+"pos": 0
+},
+{
+"pattern": "{2}|(?au) (?au)",
+"pos": 0
+},
+{
+"pattern": "(?:\\q]",
+"pos": 3
+},
+{
+"pattern": "!(?x)a-z\\U00110000",
+"pos": 1
+},
+{
+"pattern": "\\d",
+"pos": null
+},
+{
+"pattern": "|\\-\\12(?(1)(?z)\\U00110000+",
+"pos": 4
+},
+{
+"pattern": ")(?((?<=#x{99999999999}",
+"pos": 0
+},
+{
+"pattern": "*?\\0\\-]\\x41(?z)\\2",
+"pos": 0
+},
+{
+"pattern": "(?<=(?!(?(n):",
+"pos": 10
+},
+{
+"pattern": "\\b\\d-z(?(0)\\b(?P=m)(?=]",
+"pos": 9
+},
+{
+"pattern": "++(?i",
+"pos": 0
+},
+{
+"pattern": "(?t:\\q(?<=a-z,",
+"pos": 3
+},
+{
+"pattern": "{\\b",
+"pos": null
+},
+{
+"pattern": "\\u00e9[)",
+"pos": 6
+},
+{
+"pattern": "\\B(?au)([^\\d-z(?i)",
+"pos": 6
+},
+{
+"pattern": "(?<!*\\x41]\\0",
+"pos": 4
+},
+{
+"pattern": "(?P<1>=*(?:",
+"pos": 4
+},
+{
+"pattern": "[^\\Zé)(?=\\d\\",
+"pos": 2
+},
+{
+"pattern": "=\n(?P(?!\\400){1,}",
+"pos": 3
+},
+{
+"pattern": "(?:(?z)|*?(?!",
+"pos": 4
+},
+{
+"pattern": "\\07(?i)",
+"pos": 3
+},
+{
+"pattern": "?\\u12(?P(?:{1,3}(?t:",
+"pos": 0
+},
+{
+"pattern": ">",
+"pos": null
+},
+{
+"pattern": "(?P<n>[^{3,1}++a.",
+"pos": 6
+},
+{
+"pattern": "(?=a\\400\\N{\\w\\400",
+"pos": 4
+},
+{
+"pattern": "(?-i:\\400(?P<(?L)",
+"pos": 5
+},
+{
+"pattern": "$a-z\\w\\x41\\Z",
+"pos": null
+},
+{
+"pattern": "x{99999999999}",
+"pos": null,
+"other": true
+},
+{
+"pattern": "z-a ",
+"pos": null
+},
+{
+"pattern": "{*?(?(1){2}",
+"pos": 8
+},
+{
+"pattern": "(?i)\\x4\\12x{99999999999}\\07",
+"pos": 4
+},
+{
+"pattern": "\\b[^\n\\u12",
+"pos": 5
+},
+{
+"pattern": "\\x4(?P<n>(?P=n)(?x)\\x41",
+"pos": 0
+},
+{
+"pattern": "(?>(?i-i:",
+"pos": 8
+},
+{
+"pattern": "\\x41\\B\\N{(?++*",
+"pos": 9
+},
+{
+"pattern": "(?P=n)\\071\\x4",
+"pos": 4
+},
+{
+"pattern": "\\-*(?Pa(?(1)\\0!",
+"pos": 4
+},
+{
+"pattern": "a-z#(?P?*?>",
+"pos": 5
+},
+{
+"pattern": "(?<!}[^b[^]]",
+"pos": 0
+},
+{
+"pattern": "1#{1,3}\\-\\d(?P=m)",
+"pos": 15
+},
+{
+"pattern": "\\u12?",
+"pos": 0
+},
+{
+"pattern": "}\\-aa-z(?:",
+"pos": 7
+},
+{
+"pattern": "(?i) \\u12(?P<\\400a\\s",
+"pos": 5
+},
+{
+"pattern": "(?t:(?P<n>\\400é",
+"pos": 3
+},
+{
+"pattern": "(?L)é(?x)",
+"pos": 3
+},
+{
+"pattern": "(?#(?-\n\\d(?-i:",
+"pos": 0
+},
+{
+"pattern": "(?:\\x41",
+"pos": 0
+},
+{
+"pattern": "(?P=m)(?#\\07",
+"pos": 4
+},
+{
+"pattern": "\\d-z(?t:",
+"pos": 7
+},
+{
+"pattern": "(?i)!",
+"pos": null
+},
+{
+"pattern": "\\b[^^",
+"pos": 2
+},
+{
+"pattern": ")^\\d-z1",
+"pos": 0
+},
+{
+"pattern": "-(?<",
+"pos": 4
+},
+{
+"pattern": "(?<={2}",
+"pos": 4
+},
+{
+"pattern": "\\07}-",
+"pos": null
+},
+{
+"pattern": "\\d-z{(?au)\\x4{,2}(?:",
+"pos": 9
+},
+{
+"pattern": "\\N{",
+"pos": 3
+},
+{
+"pattern": "\\U0001F600x{99999999999}>",
+"pos": null,
+"other": true
+},
+{
+"pattern": "#\\Z(?=(?:_(?-i:",
+"pos": 10
+},
+{
+"pattern": "\\400!(?i)(?P<1>\\x4",
+"pos": 0
+},
+{
+"pattern": "*?\\Z",
+"pos": 0
+},
+{
+"pattern": ")é\\B",
+"pos": 0
+},
+{
+"pattern": "^\\d-z",
+"pos": null
+},
+{
+"pattern": "[^((?-i:?[(?(1)\\1",
+"pos": 0
+},
+{
+"pattern": "!\\b(?>\\12(?L){1,},",
+"pos": 7
+},
+{
+"pattern": ",.(?m:{(?(1)",
+"pos": 7
+},
+{
+"pattern": "[^",
+"pos": 0
+},
+{
+"pattern": ":\\d-z(?(0)(?(1)(?(1)|(?au)",
+"pos": 8
+},
+{
+"pattern": "(?<!(?L)*{2}b",
+"pos": 7
+},
+{
+"pattern": "\\q(?P<{1,3}(?a)(?<{3,1}(?P=m)",
+"pos": 0
+},
+{
+"pattern": "_\\-(?(\\w_(",
+"pos": 6
+},
+{
+"pattern": "{1,3}(?(0)[(?P",
+"pos": 0
+},
+{
+"pattern": "(?-",
+"pos": 3
+},
+{
+"pattern": "(?au)x{99999999999}]>\\u00e9",
+"pos": 4
+},
+{
+"pattern": "\\x4",
+"pos": 0
+},
+{
+"pattern": "\\u12>*}\\U0001F600z-a",
+"pos": 0
+},
+{
+"pattern": "(?a)(?P<n>\\400(?i-i:",
+"pos": 10
+},
+{
+"pattern": "(?P=m)(?-i:(?-i:\\(?<",
+"pos": 4
+},
+{
+"pattern": "(?z)é((?(,\\0(?#",
+"pos": 1
+},
+{
+"pattern": "]\\0(?P=n)\\07\\12\\A",
+"pos": 7
+},
+{
+"pattern": "|[\\qx{99999999999}z-a\\12",
+"pos": 2
+},
+{
+"pattern": "{1,}",
+"pos": 0
+},
+{
+"pattern": "((?(n)\\u00e9\\x41",
+"pos": 4
+},
+{
+"pattern": "(?i\\12!",
+"pos": 3
+},
+{
+"pattern": "\\Z\\B",
+"pos": null
+},
+{
+"pattern": "(?x)\\",
+"pos": 4
+},
+{
+"pattern": "(?<=!\\Z\\A",
+"pos": 0
+},
+{
+"pattern": "?b*{,2}(?P<1>{3,1}",
+"pos": 0
+},
+{
+"pattern": "(?L)\\2](?<",
+"pos": 3
+},
+{
+"pattern": "\\Z|",
+"pos": null
+},
+{
+"pattern": "b(?<",
+"pos": 4
+},
+{
+"pattern": "(?(n)(?-i:\\U00110000(?!\\b{,2}x{99999999999}",
+"pos": 3
+},
+{
+"pattern": "\\u12__.x{99999999999}=\\B",
+"pos": 0
+},
+{
+"pattern": "(?=\\x41\\u00e9+=(",
+"pos": 15
+},
+{
+"pattern": "z-a]\\s(?(\\U00110000!",
+"pos": 9
+},
+{
+"pattern": "a#",
+"pos": null
+},
+{
+"pattern": "\\u00e9\\x41 [^\\N{(?<=",
+"pos": 16
+},
+{
+"pattern": " \\q(?:(?P<].",
+"pos": 1
+},
+{
+"pattern": "\\w>a(?(1)\\B++",
+"pos": 11
+},
+{
+"pattern": "(?=\\d-z",
+"pos": 0
+},
+{
+"pattern": "\\\\d-z(?a)\\12++",
+"pos": 5
+},
+{
+"pattern": ".>1x{99999999999}\\A",
+"pos": null,
+"other": true
+},
+{
+"pattern": "\\07(?L)(?",
+"pos": 6
+},
+{
+"pattern": "(?<=a-z(?<!*?+(?L)",
+"pos": 11
+},
+{
+"pattern": "(?-i:?(?m:{,2}]=(",
+"pos": 5
+},
+{
+"pattern": "(?i(?<=\\400++(?P<1>\\07\\w",
+"pos": 3
+},
+{
+"pattern": "(?(n)*?",
+"pos": 3
+},
+{
+"pattern": "\\u12x{99999999999}\\1é",
+"pos": 0
+},
+{
+"pattern": "\\Zé(?i-i:]",
+"pos": 8
+},
+{
+"pattern": "(?P=m)(?m:(?i-i:é\\x41",
+"pos": 4
+},
+{
+"pattern": ")(?P<n>\\d-z\\d-z\\07",
+"pos": 0
+},
+{
+"pattern": "(?a)(?<\\u12",
+"pos": 5
+},
+{
+"pattern": ".!{1,3}",
+"pos": null
+},
+{
+"pattern": "\\0)1",
+"pos": 2
+},
+{
+"pattern": "(?P<n>[1(?-",
+"pos": 6
+},
+{
+"pattern": "=\\u00e9(?P=n)",
+"pos": 11
+},
+{
+"pattern": "(\\u00e9(?>\\u12(?P",
+"pos": 10
+},
+{
+"pattern": "(?<=\\N{\\8\\b{1,3}",
+"pos": 4
+},
+{
+"pattern": "\\u12{2}\\w\\2(?m:[^",
+"pos": 0
+},
+{
+"pattern": "a",
+"pos": null
+},
+{
+"pattern": "{1,3}\\N{-]",
+"pos": 0
+},
+{
+"pattern": "a-z(?P<n>\\q",
+"pos": 9
+},
+{
+"pattern": "(?>(?P<*?",
+"pos": 7
+},
+{
+"pattern": "]{1,3}{2}{,2}+!",
+"pos": 6
+},
+{
+"pattern": "^\\(?-i:(?i)(?t:(?P",
+"pos": 7
+},
+{
+"pattern": "\\B(?P<",
+"pos": 6
+},
+{
+"pattern": "(?P=n)1",
+"pos": 4
+},
+{
+"pattern": "(?<!\\u12",
+"pos": 4
+},
+{
+"pattern": "(?<!\\q(?i)",
+"pos": 4
+},
+{
+"pattern": "{\\s\\12(?au)++",
+"pos": 4
+},
+{
+"pattern": "(?<=z-a",
+"pos": 0
+},
+{
+"pattern": "\\bz-a(?a)[\\x4",
+"pos": 5
+},
+{
+"pattern": "{*[^(?P<1>\\B",
+"pos": 10
+},
+{
+"pattern": "\\2++(?t:-",
+"pos": 1
+},
+{
+"pattern": ".x{99999999999}\\0(?au)\\400[(?-i:",
+"pos": null,
+"other": true
+},
+{
+"pattern": "(?t:$\\0é",
+"pos": 3
+},
+{
+"pattern": "\\d(?=(?#!(?P",
+"pos": 5
+},
+{
+"pattern": "\\Ax{99999999999}",
+"pos": null,
+"other": true
+},
+{
+"pattern": "\\0^{1,3}",
+"pos": 3
+},
+{
+"pattern": "1a-z(?-\\u12}\\U0001F600a",
+"pos": 7
+},
+{
+"pattern": "](?!$,",
+"pos": 1
+},
+{
+"pattern": "\\u00e9\\bb(?--(?P<(?:",
+"pos": 12
+},
+{
+"pattern": "\\A(?m:\\b++\\0",
+"pos": 8
+},
+{
+"pattern": "x{99999999999}(?=\\q{2}",
+"pos": null,
+"other": true
+},
+{
+"pattern": "\\w(?m:\\Z(?(0)",
+"pos": 11
+},
+{
+"pattern": "\\400(?(0)\\U0001F600^",
+"pos": 0
+},
+{
+"pattern": "\\w\\u12[",
+"pos": 2
+},
+{
+"pattern": "\\b {",
+"pos": null
+},
+{
+"pattern": "^) \\d\\x{99999999999}",
+"pos": 1
+},
+{
+"pattern": "\\1\\0(?i-i:(?=\\u12é(?#",
+"pos": 1
+},
+{
+"pattern": "^(?z)=(?-\\u00e9\\Zx{99999999999}",
+"pos": 2
+},
+{
+"pattern": " a)*(?(n)\\q",
+"pos": 2
+},
+{
+"pattern": "\\U00110000{(?:\\++",
+"pos": 0
+},
+{
+"pattern": "\\1!(?x)",
+"pos": 1
+},
+{
+"pattern": "(?<=x{99999999999}\\B(?-+a(?i)",
+"pos": null,
+"other": true
+},
+{
+"pattern": "é",
+"pos": null
+},
+{
+"pattern": "\\u00e9\\u12(?P<n>(?t:{,2}",
+"pos": 6
+},
+{
+"pattern": "(?z).\\w",
+"pos": 1
+},
+{
+"pattern": "1(?-i:a-z\\2]",
+"pos": 10
+},
+{
+"pattern": "\\w:",
+"pos": null
+},
+{
+"pattern": "\\1(?-i:",
+"pos": 1
+},
+{
+"pattern": "^(?#(?(\\A",
+"pos": 1
+},
+{
+"pattern": "(?=(?x)(?(",
+"pos": 3
+},
+{
+"pattern": "\\->,x{99999999999}}",
+"pos": null,
+"other": true
+},
+{
+"pattern": "\\u12\\w[^_\\u00e9:\\d-z",
+"pos": 0
+},
+{
+"pattern": "[^x{99999999999}(?!\\U00110000",
+"pos": 19
+},
+{
+"pattern": "(?<={\\w\\07\\8\\s",
+"pos": 11
+},
+{
+"pattern": "(?>(?<(?P",
+"pos": 4
+},
+{
+"pattern": "?[^\\12\\d-z,(?-i:.",
+"pos": 0
+},
+{
+"pattern": ":(?i(?P",
+"pos": 4
+},
+{
+"pattern": "(?i)\\A\\",
+"pos": 6
+},
+{
+"pattern": "b}",
+"pos": null
+},
+{
+"pattern": "\\d(?P<((?m:*?(?P\\q",
+"pos": 6
+},
+{
+"pattern": "?\\x41\\q\\x41",
+"pos": 0
+},
+{
+"pattern": "((?(0)(?-++(?<!",
+"pos": 4
+},
+{
+"pattern": "+(?<=(?t:+](?=\\x4",
+"pos": 0
+},
+{
+"pattern": "(?L)>(?i)\\d",
+"pos": 3
+},
+{
+"pattern": "(?i)(?P={1,}(?(1)\n\\N{",
+"pos": 8
+},
+{
+"pattern": "]b",
+"pos": null
+},
+{
+"pattern": "1(?P=m)(?P=n)\n",
+"pos": 5
+},
+{
+"pattern": "(?(0)(?a)(?P<1>\\1z-a\\Z",
+"pos": 3
+},
+{
+"pattern": "(?t:\\s\n(?P<-",
+"pos": 3
+},
+{
+"pattern": "(?i-i:,(?L)",
+"pos": 5
+},
+{
+"pattern": "\\B((?=\\12,",
+"pos": 7
+},
+{
+"pattern": "(?a)\\400(?i-i:(?:(?P=n)\\12\\d-z",
+"pos": 4
+},
+{
+"pattern": "(?a)\\1{3,1}(?(0)(?x)",
+"pos": 5
+},
+{
+"pattern": "(?=é{3,1}\\07",
+"pos": 5
+},
+{
+"pattern": "++",
+"pos": 0
+},
+{
+"pattern": "^^\\2\\A",
+"pos": 3
+},
+{
+"pattern": "z-a\\w(?((?t:{",
+"pos": 8
+},
+{
+"pattern": ")>\n{3,1}=\\x4",
+"pos": 0
+},
+{
+"pattern": ":{2}\\-(?-i:",
+"pos": 6
+},
+{
+"pattern": "-{,2}(?P_(?t:\\Z",
+"pos": 6
+},
+{
+"pattern": "!)",
+"pos": 1
+},
+{
+"pattern": "(?(0)(?<!{,2}",
+"pos": 3
+},
+{
+"pattern": "{2}\\x41",
+"pos": 0
+},
+{
+"pattern": "(?P=m){,2}(?P(?i).(?<=(?(0)",
+"pos": 4
+},
+{
+"pattern": "{,2}_",
+"pos": 0
+},
+{
+"pattern": "\\u12_\\N{{1,3}\\x41\\!",
+"pos": 0
+},
+{
+"pattern": "(?<a-z",
+"pos": 1
+},
+{
+"pattern": "\\U0001F600\\U00110000(?m:",
+"pos": 10
+},
+{
+"pattern": "|++a-z^*?",
+"pos": 1
+},
+{
+"pattern": "(?i)(?(0)+\\u12\\N{",
+"pos": 7
+},
+{
+"pattern": "+\\8\\x4",
+"pos": 0
+},
+{
+"pattern": "\\,^$(?#",
+"pos": 4
+},
+{
+"pattern": ">]\\A[_.",
+"pos": 4
+},
+{
+"pattern": "((?P=m))",
+"pos": 5
+},
+{
+"pattern": "a-z\\u12\\1\\1:\\x41",
+"pos": 3
+},
+{
+"pattern": "\\Z(?P=m)*(?i)",
+"pos": 6
+},
+{
+"pattern": "|\\u00e9(\\400\\2(?:\\d",
+"pos": 8
+},
+{
+"pattern": "(?m:=$(?x)(?a)",
+"pos": 6
+},
+{
+"pattern": "(?z)",
+"pos": 1
+},
+{
+"pattern": "!\\U0001F600((?P=m)\\d(?(",
+"pos": 16
+},
+{
+"pattern": "\\U00110000[^(?P(?-i:\\Z]\\0",
+"pos": 0
+},
+{
+"pattern": "$",
+"pos": null
+},
+{
+"pattern": "(?z)?\\x41",
+"pos": 1
+},
+{
+"pattern": "(?x)(?P<n>\n(?<=\\400\\1_",
+"pos": 15
+},
+{
+"pattern": "{,2}?(?P=n)",
+"pos": 0
+},
+{
+"pattern": "+\\x41\\d\\w,",
+"pos": 0
+},
+{
+"pattern": "a-z\\u00e9\\s\\u12$|",
+"pos": 11
+},
+{
+"pattern": "(?(1)\\d!a-z",
+"pos": 0
+},
+{
+"pattern": "(?<!-(?P(?i(?P(?<!",
+"pos": 6
+},
+{
+"pattern": "^(?P<n>(?m:(?au)++",
+"pos": 15
+},
+{
+"pattern": "{1,3}é{2}}\\x41(?#{3,1}",
+"pos": 0
+},
+{
+"pattern": "}_",
+"pos": null
+},
+{
+"pattern": "-]\\07(?L)",
+"pos": 8
+},
+{
+"pattern": "-?\n",
+"pos": null
+},
+{
+"pattern": "(?m:}\\d-z(?\\u12(?i-i:",
+"pos": 10
+},
+{
+"pattern": "{\\Za-z",
+"pos": null
+},
+{
+"pattern": "\\-(?P<{,2}(?m:",
+"pos": 6
+},
+{
+"pattern": "{3,1}(?-\\A",
+"pos": 1
+},
+{
+"pattern": "(?P<n>a-z\\400(",
+"pos": 9
+},
+{
+"pattern": "(?<=",
+"pos": 0
+},
+{
+"pattern": "\\-() (?au)",
+"pos": 9
+},
+{
+"pattern": ",\\8b{1,}(?i",
+"pos": 2
+},
+{
+"pattern": "\\2[\\w",
+"pos": 1
+},
+{
+"pattern": "(?P<1>[",
+"pos": 4
+},
+{
+"pattern": "(?i)(?P<1>\\x4",
+"pos": 8
+},
+{
+"pattern": "}\\x4b\\x4(?<=",
+"pos": 5
+},
+{
+"pattern": "(?<!-\\d}(?#{1,3}",
+"pos": 8
+},
+{
+"pattern": "*?(?au)",
+"pos": 0
+},
+{
+"pattern": "(?(0)}(?z)",
+"pos": 3
+},
+{
+"pattern": "\\s[\\B\\d-z(?-i:*",
+"pos": 3
+},
+{
+"pattern": "\\w$[\\07(?P<1>]",
+"pos": null
+},
+{
+"pattern": "*?\\d\\u00e9\\12",
+"pos": 0
+},
+{
+"pattern": "(?<=*?,\\u12(?<=)(?au)",
+"pos": 4
+},
+{
+"pattern": "!?(?P=m)(?i-i:(?<=>\\8",
+"pos": 6
+},
+{
+"pattern": "\\12\\b_! \\w",
+"pos": 1
+},
+{
+"pattern": "\\u12a(?P<1>\\wb(?>",
+"pos": 0
+},
+{
+"pattern": "(?(.|a",
+"pos": 3
+},
+{
+"pattern": "z-a[^\\u12\\8(?(n)",
+"pos": 5
+},
+{
+"pattern": "+\\w(?(1)[^[{",
+"pos": 0
+},
+{
+"pattern": "(?<![\\N{[^)*?{,2}",
+"pos": 5
+},
+{
+"pattern": "_(?((?i(?(1)\\1(?<![^",
+"pos": 4
+},
+{
+"pattern": "{,2}{(?P<1>\\(?P<\\1",
+"pos": 0
+},
+{
+"pattern": ")*",
+"pos": 0
+},
+{
+"pattern": "\\Z(?-i:(?z)*?\\u12",
+"pos": 8
+},
+{
+"pattern": ",{2}(?i-i:{,2}(?m:(?i-i:\\x41",
+"pos": 9
+},
+{
+"pattern": "(?((?i)a-z+(?x)*",
+"pos": 3
+},
+{
+"pattern": "\n*(?i-i:a-z\\d-z",
+"pos": 7
+},
+{
+"pattern": ".\\N{(?i)",
+"pos": 4
+},
+{
+"pattern": "{(?P<:{1,}(?(0)",
+"pos": 5
+},
+{
+"pattern": "é{,2}",
+"pos": null
+},
+{
+"pattern": "(?x){,2}(?i-i:{(?(\\07",
+"pos": 4
+},
+{
+"pattern": "{2}\\u00e9a\\U00110000(?!\\A{2}",
+"pos": 0
+},
+{
+"pattern": "(?P=n)\n(?(?P<1>",
+"pos": 4
+},
+{
+"pattern": "\\12ba-za-z\\1(?P=m)(?i)",
+"pos": 1
+},
+{
+"pattern": "(?!\\B(?(n)(?i(?#\\q",
+"pos": 8
+},
+{
+"pattern": "$[z-a#(?P<1>\\N{",
+"pos": 2
+},
+{
+"pattern": "\\w(?z),b",
+"pos": 3
+},
+{
+"pattern": "(?i{1,3}(?",
+"pos": 3
+},
+{
+"pattern": "(?:(?<\\w[(?({2}(?=",
+"pos": 4
+},
+{
+"pattern": ":$_",
+"pos": null
+},
+{
+"pattern": "(?i)(?P=m)",
+"pos": 8
+},
+{
+"pattern": "{,2}\\b(?(?-a(?(\\12",
+"pos": 0
+},
+{
+"pattern": "\\b\\U00110000++",
+"pos": 2
+},
+{
+"pattern": "{1,3}[(?!(?P=n)({1,}(?#",
+"pos": 0
+},
+{
+"pattern": "(?(1)$",
+"pos": 0
+},
+{
+"pattern": "\\0(?a)\\Aa\\0(?<=\\2",
+"pos": 2
+},
+{
+"pattern": "(?P=m)-",
+"pos": 4
+},
+{
+"pattern": "(?=\\u00e9(?L)(",
+"pos": 12
+},
+{
+"pattern": "]\n(?P<\\d(?i)(?au)",
+"pos": 6
+},
+{
+"pattern": "++(?t:.\\q",
+"pos": 0
+},
+{
+"pattern": "(?-i:++\\d-z\\U0001F600(?(é",
+"pos": 5
+},
+{
+"pattern": "(?L)(?L)",
+"pos": 3
+},
+{
+"pattern": "\\d-z(?>\\07",
+"pos": 4
+},
+{
+"pattern": "(?i)(?-i:(?>(?<(?t:(?=",
+"pos": 13
+},
+{
+"pattern": "\\B{2}(?au)b",
+"pos": 2
+},
+{
+"pattern": "}z-a\\Z\\U00110000",
+"pos": 6
+},
+{
+"pattern": "(?P<++(?(0)(?x)[",
+"pos": 4
+},
+{
+"pattern": "(?:\\x41\\b",
+"pos": 0
+},
+{
+"pattern": "](?t:(?(n)(?#",
+"pos": 4
+},
+{
+"pattern": "(?i 1",
+"pos": 3
+},
+{
+"pattern": "\\0?\\2](?-i:",
+"pos": 4
+},
+{
+"pattern": "(?<\\400\\s\\w",
+"pos": 1
+},
+{
+"pattern": "(?m:+{,2}}",
+"pos": 4
+},
+{
+"pattern": "\\07(?=(?(n)(\\s(?P=n)[^",
+"pos": 9
+},
+{
+"pattern": ")#\\!",
+"pos": 0
+},
+{
+"pattern": "(?P<(?i-i:\\x41{,2}\\u00e9",
+"pos": 4
+},
+{
+"pattern": "^",
+"pos": null
+},
+{
+"pattern": "!(?(0)\\12",
+"pos": 4
+},
+{
+"pattern": "(?((?i(?au)\\A{1,}\\12",
+"pos": 3
+},
+{
+"pattern": "{3,1}b(?t:]+",
+"pos": 1
+},
+{
+"pattern": "?\\1{2}(?<=(?(1)(?(",
+"pos": 0
+},
+{
+"pattern": "{,2}(?P|",
+"pos": 0
+},
+{
+"pattern": "{3,1}\\u00e9",
+"pos": 1
+},
+{
+"pattern": "(?P=n)]\\8(?(0)",
+"pos": 4
+},
+{
+"pattern": "\\u00e9\\N{",
+"pos": 9
+},
+{
+"pattern": "{1,3}{,2}\\x41(?-",
+"pos": 0
+},
+{
+"pattern": "{2}",
+"pos": 0
+},
+{
+"pattern": "[|\\d",
+"pos": 0
+},
+{
+"pattern": "(?(n)*\\d-z{1,3}",
+"pos": 3
+},
+{
+"pattern": "{1,3}|\\d",
+"pos": 0
+},
+{
+"pattern": "(?P<1>(?au)\\12(?->(?z)",
+"pos": 4
+},
+{
+"pattern": "\\07^_\\1#",
+"pos": 6
+},
+{
+"pattern": "(?<=\\u12^\\Z(\\d-z",
+"pos": 4
+},
+{
+"pattern": "\\q>é(?m:\\d",
+"pos": 0
+},
+{
+"pattern": "(?=(?m:\\B",
+"pos": 3
+},
+{
+"pattern": "-(?t:\\d(?-(?t:(?(1)",
+"pos": 4
+},
+{
+"pattern": "\\8\\x4\\s",
+"pos": 1
+},
+{
+"pattern": "[{3,1}\\-(?(?i-i:{1,3}(?-",
+"pos": 0
+},
+{
+"pattern": "\\B\\s,(?P(?!",
+"pos": 6
+},
+{
+"pattern": "$(?t:(?<\\s{*?\\u12",
+"pos": 4
+},
+{
+"pattern": "\\07{1,}(?(0){,2}:{(?i-i:",
+"pos": 10
+},
+{
+"pattern": "\\0(?-\\Ax{99999999999}+\\d",
+"pos": 5
+},
+{
+"pattern": "\\1++{,2}\\N{\\12|[^",
+"pos": 1
+},
+{
+"pattern": "\\x4\\q(?t:(?-\\A\\2]",
+"pos": 0
+},
+{
+"pattern": "++\\b(-{,2}",
+"pos": 0
+},
+{
+"pattern": "?\\2\\x41(?z)(?au)[^(?P<1>",
+"pos": 0
+},
+{
+"pattern": "\n(?P<(?P<n>",
+"pos": 5
+},
+{
+"pattern": "[^\\Z(?t:(?i)>",
+"pos": 2
+},
+{
+"pattern": "\\12\\\\8(?",
+"pos": 1
+},
+{
+"pattern": " 1\\s",
+"pos": null
+},
+{
+"pattern": "\\u12(?(n)$(?#",
+"pos": 0
+},
+{
+"pattern": "\\07\\q(?-b(?P=n)",
+"pos": 3
+},
+{
+"pattern": "\\B^$\\2\\2",
+"pos": 5
+},
+{
+"pattern": "\\07>](?#\\B^",
+"pos": 5
+},
+{
+"pattern": "(?a)\\x41a-z",
+"pos": null
+},
+{
+"pattern": "1\\q]\\A(?-?",
+"pos": 1
+},
+{
+"pattern": "(\\2",
+"pos": 2
+},
+{
+"pattern": "\\-(?x)\\d:\\u12(?L)(?P=n)",
+"pos": 2
+},
+{
+"pattern": "#\\u00e9++_\\x4(?x)",
+"pos": 10
+},
+{
+"pattern": "(?(1){2}(?=",
+"pos": 5
+},
+{
+"pattern": "(?i-i:=",
+"pos": 5
+},
+{
+"pattern": "(?P,é(?(1",
+"pos": 1
+},
+{
+"pattern": "\\x4[\\u12(?<\\U0001F600",
+"pos": 0
+},
+{
+"pattern": "\\U0001F600(?L)\\d\\\\U00110000",
+"pos": 13
+},
+{
+"pattern": "(?(1)>(?!",
+"pos": 6
+},
+{
+"pattern": "(?P<\\-  (?L)",
+"pos": 4
+},
+{
+"pattern": "b(?i)",
+"pos": 1
+},
+{
+"pattern": "*#",
+"pos": 0
+},
+{
+"pattern": "}",
+"pos": null
+},
+{
+"pattern": "*++",
+"pos": 0
+},
+{
+"pattern": "\\d-z*?é(?(0)[{1,3}(?au)",
+"pos": 10
+},
+{
+"pattern": "(?#(?:\\b\\0",
+"pos": 0
+},
+{
+"pattern": "a*\\07(?<{1,3})(?P=m)",
+"pos": 6
+},
+{
+"pattern": "^é.]",
+"pos": null
+},
+{
+"pattern": "++\\B++.z-a",
+"pos": 0
+},
+{
+"pattern": "\\^(?:(?#\\Z\\x41[^",
+"pos": 5
+},
+{
+"pattern": "_\\8a(| ",
+"pos": 2
+},
+{
+"pattern": "\\B",
+"pos": null
+},
+{
+"pattern": "}\\u00e9!$(?<=\\u00e9",
+"pos": 9
+},
+{
+"pattern": "(?=#\\Z(?(0)(?P<\\b\\12",
+"pos": 9
+},
+{
+"pattern": "_(?L)",
+"pos": 4
+},
+{
+"pattern": "-\\x41x{99999999999}",
+"pos": null,
+"other": true
+},
+{
+"pattern": "#{3,1}\\B",
+"pos": 2
+},
+{
+"pattern": "}(?=",
+"pos": 1
+},
+{
+"pattern": "(?P=n)=",
+"pos": 4
+},
+{
+"pattern": "\\u12#b",
+"pos": 0
+},
+{
+"pattern": "(?i-i:",
+"pos": 5
+},
+{
+"pattern": "(?m:(?(",
+"pos": 7
+},
+{
+"pattern": "(?:(?P=n).\\d-z",
+"pos": 7
+},
+{
+"pattern": "{,2}(?P<(?-i:\\d-z(?L)",
+"pos": 0
+},
+{
+"pattern": "(?au)(x{99999999999}{1,3}",
+"pos": 4
+},
+{
+"pattern": "=(?i-i:>\\Z^\\1",
+"pos": 6
+},
+{
+"pattern": "\\s(?-\\w\\400:\\w",
+"pos": 5
+},
+{
+"pattern": "(?z)(?(?P<n> \\U00110000\\d-z",
+"pos": 1
+},
+{
+"pattern": "\\U00110000{3,1}\\x41(?(\\N{\\x4\\A",
+"pos": 0
+},
+{
+"pattern": "{z-a\n\\=(?P<n>(?i)",
+"pos": 13
+},
+{
+"pattern": "(?L)(?P<\\07{1,3}\\07(?<b",
+"pos": 3
+},
+{
+"pattern": "é(?a)",
+"pos": 1
+},
+{
+"pattern": "(?i(?(0){2}",
+"pos": 3
+},
+{
+"pattern": "-{1,3}(?i-i:[b(?x)\\u00e9",
+"pos": 11
+},
+{
+"pattern": "{2}(?a)(?(1))[(?P=",
+"pos": 0
+},
+{
+"pattern": "\\x41_(?-i:(?<",
+"pos": 13
+},
+{
+"pattern": ">(?<\\U00110000\\400\\12)z-a",
+"pos": 2
+},
+{
+"pattern": "(?m:a\\0{.}",
+"pos": 0
+},
+{
+"pattern": "{b.(?au){{2}\\q",
+"pos": 7
+},
+{
+"pattern": "\\Z(?-i:(?x)(?\\u00e9",
+"pos": 7
+},
+{
+"pattern": "z-a|\\x4(?i",
+"pos": 4
+},
+{
+"pattern": "{,2}{1,}(?-",
+"pos": 0
+},
+{
+"pattern": "(?-i:(?i=\\B\\w",
+"pos": 8
+},
+{
+"pattern": "=(?i)(\\07(?a)+++",
+"pos": 1
+},
+{
+"pattern": "\\s\\Z((?i\\2\n\\1",
+"pos": 8
+},
+{
+"pattern": "(?i)x{99999999999}",
+"pos": null,
+"other": true
+},
+{
+"pattern": "!\\-_",
+"pos": null
+},
+{
+"pattern": "(?<!",
+"pos": 0
+},
+{
+"pattern": "\\0\\N{\\8",
+"pos": 5
+},
+{
+"pattern": "+{3,1}",
+"pos": 0
+},
+{
+"pattern": "x{99999999999}(?P<\\8(?i)",
+"pos": null,
+"other": true
+},
+{
+"pattern": "!(?-i:=:",
+"pos": 1
+},
+{
+"pattern": "(?!\\s{,2}",
+"pos": 0
+},
+{
+"pattern": ".(?P=m)\\x4(?(1)(?P<",
+"pos": 5
+},
+{
+"pattern": "\\1\n\\Z\\A++(?P=m)",
+"pos": 1
+},
+{
+"pattern": ",{3,1}",
+"pos": 2
+},
+{
+"pattern": "(?<=\\1(?(n)\\x41(?#]\\-",
+"pos": 5
+},
+{
+"pattern": "\\s \\Az-a\\-",
+"pos": null
+},
+{
+"pattern": "(?-\\07(?au)(?P=m)",
+"pos": 3
+},
+{
+"pattern": " \\U00110000(,",
+"pos": 1
+},
+{
+"pattern": "(?\\1\\u12",
+"pos": 1
+},
+{
+"pattern": "(?#,é",
+"pos": 0
+},
+{
+"pattern": "{1,3}(?P=n)\\400\\w\\u00e9x{99999999999}",
+"pos": 0
+},
+{
+"pattern": "\\12(?#a*?{,2}(?P=n)(?=",
+"pos": 1
+},
+{
+"pattern": "(?au)(?<!",
+"pos": 4
+},
+{
+"pattern": "\\-*?+",
+"pos": 4
+},
+{
+"pattern": "\\B?(?(n)(?P=m){1,}(?P=n)",
+"pos": 2
+},
+{
+"pattern": "(?P<\\x4*(?i(?>$(?L)",
+"pos": 4
+},
+{
+"pattern": "|++\\U0001F600\\U00110000\\N{\\w(?au)",
+"pos": 1
+},
+{
+"pattern": "(?>\\07\\w(?L)",
+"pos": 11
+},
+{
+"pattern": "(?t:$(?:",
+"pos": 3
+},
+{
+"pattern": "\\-\\12",
+"pos": 3
+},
+{
+"pattern": "\\q$(?<!x{99999999999}(?<",
+"pos": 0
+},
+{
+"pattern": "\\A*?",
+"pos": 2
+},
+{
+"pattern": "(?i-i:(?P<n>\\400|(?(n)",
+"pos": 5
+},
+{
+"pattern": "\\d(?a)\\d-z{3,1}",
+"pos": 2
+},
+{
+"pattern": "\\Z\\0{1,3}!\\A\\-",
+"pos": null
+},
+{
+"pattern": "\\s]>(?i(?<_\\d",
+"pos": 7
+},
+{
+"pattern": "(?P<1>\\1a(?x)z-a(\\1",
+"pos": 4
+},
+{
+"pattern": "(?au)\\N{(?>(?(n)]\\07",
+"pos": 4
+},
+{
+"pattern": "a-z\\U0001F600\\-1=",
+"pos": null
+},
+{
+"pattern": "{,2}\\B!",
+"pos": 0
+},
+{
+"pattern": "(?a){2}",
+"pos": 4
+},
+{
+"pattern": "z-a",
+"pos": null
+},
+{
+"pattern": "(?:\\Z{é\\d",
+"pos": 0
+},
+{
+"pattern": "|){1,}",
+"pos": 1
+},
+{
+"pattern": "\\x41\\d-z++(?P=n){1,3}(?au)(?(0)",
+"pos": 14
+},
+{
+"pattern": "\\N{b\\0(?t:(?>",
+"pos": 3
+},
+{
+"pattern": "(?i-i:\\0\\w\\0(?-(?(",
+"pos": 5
+},
+{
+"pattern": "{b(?au)\\sx{99999999999}(?z)",
+"pos": 6
+},
+{
+"pattern": "(?x)1\\s##{2}(?(n)",
+"pos": null
+},
+{
+"pattern": "z-a\\s(?t:",
+"pos": 8
+},
+{
+"pattern": "|1\n",
+"pos": null
+},
+{
+"pattern": "*?(?=\\400",
+"pos": 0
+},
+{
+"pattern": "\n(?P=m)|",
+"pos": 5
+},
+{
+"pattern": "\\Z(?P<\n{,2}",
+"pos": 6
+},
+{
+"pattern": "*(?i(?P)",
+"pos": 0
+},
+{
+"pattern": "{2}#{\n\\0",
+"pos": 0
+},
+{
+"pattern": "a-z(?P<n>(?<!",
+"pos": 9
+},
+{
+"pattern": "(?i=\n(?:(?:(?(1)",
+"pos": 3
+},
+{
+"pattern": "(?-*?(?-i:{3,1}|x{99999999999}",
+"pos": 3
+},
+{
+"pattern": "[^-\\d]",
+"pos": null
+},
+{
+"pattern": "é\\d\\2",
+"pos": 4
+},
+{
+"pattern": "\n\\b(?=+\\s",
+"pos": 6
+},
+{
+"pattern": "\nz-a(?(1)(?(1)(?=",
+"pos": 14
+},
+{
+"pattern": "{,2} \\07x{99999999999}\\1,",
+"pos": 0
+},
+{
+"pattern": "{1,}{3,1}",
+"pos": 0
+},
+{
+"pattern": "\\12z-a(?au)",
+"pos": 1
+},
+{
+"pattern": "z-a\n\\12\\-\\B\\b",
+"pos": 5
+},
+{
+"pattern": ">\\^{1,}(?#(?t:",
+"pos": 7
+},
+{
+"pattern": "(?<(?(0)(?au)",
+"pos": 1
+},
+{
+"pattern": "{1,}(?<\\x4\\A",
+"pos": 0
+},
+{
+"pattern": "(?i^]",
+"pos": 3
+},
+{
+"pattern": "{1,3}_?$(?<![",
+"pos": 0
+},
+{
+"pattern": "(?z)|",
+"pos": 1
+},
+{
+"pattern": "{3,1}\\B\\u12(?(n)_{",
+"pos": 1
+},
+{
+"pattern": "\\8}",
+"pos": 1
+},
+{
+"pattern": "}(?P<n>#(?P<1>",
+"pos": 12
+},
+{
+"pattern": ">{2}+(?![",
+"pos": 8
+},
+{
+"pattern": "(?i(?(1)-",
+"pos": 3
+},
+{
+"pattern": "\\w\\400\\x41\\8\\0\\2",
+"pos": 2
+},
+{
+"pattern": "\\400${(?i-i:(?!\\u00e9",
+"pos": 0
+},
+{
+"pattern": "{1,3}a-z\\w(?a)(?P<n>\\U0001F600#",
+"pos": 0
+},
+{
+"pattern": "(?!(?#(?P<n>)(?<=(?au)",
+"pos": 21
+},
+{
+"pattern": "\\Z!#{1,}\\-",
+"pos": null
+},
+{
+"pattern": "(?i)|+{1,3}b(?!_",
+"pos": 5
+},
+{
+"pattern": "{1,}(?!(?m:(?:",
+"pos": 0
+},
+{
+"pattern": "(?P<1>{#(?<(?P<(?P",
+"pos": 4
+},
+{
+"pattern": "\\u12(?:*?",
+"pos": 0
+},
+{
+"pattern": "\\1^(?P(?i)",
+"pos": 1
+},
+{
+"pattern": "=(?(0)}",
+"pos": 4
+},
+{
+"pattern": "(?x) >]\\0(?P",
+"pos": 12
+},
+{
+"pattern": "\\,",
+"pos": null
+},
+{
+"pattern": ":a-z]",
+"pos": null
+},
+{
+"pattern": "\\07é]",
+"pos": null
+},
+{
+"pattern": "\\d-z#(?<=",
+"pos": 5
+},
+{
+"pattern": "\\x41",
+"pos": null
+},
+{
+"pattern": "(?P<{3,1}\\B(?-i:",
+"pos": 4
+},
+{
+"pattern": "(?>(\\U00110000(?(0)++",
+"pos": 4
+},
+{
+"pattern": "(?(n)(?P<1>\\-\\x41",
+"pos": 3
+},
+{
+"pattern": "(?(n)*\\u00e9",
+"pos": 3
+},
+{
+"pattern": "(?(n){1,3}(?:",
+"pos": 3
+},
+{
+"pattern": "\\0\\1}",
+"pos": 3
+},
+{
+"pattern": "](?#++\\07\\1",
+"pos": 1
+},
+{
+"pattern": "_\\1*z-a,",
+"pos": 2
+},
+{
+"pattern": "\\s1[^\\x4\\q(?au)",
+"pos": 5
+},
+{
+"pattern": "(?i)\n",
+"pos": null
+},
+{
+"pattern": "\\A(?z)",
+"pos": 3
+},
+{
+"pattern": "-^",
+"pos": null
+},
+{
+"pattern": "(?m::(?(n)x{99999999999}(?>",
+"pos": 8
+},
+{
+"pattern": "\\07{,2}(?!a-z",
+"pos": 7
+},
+{
+"pattern": ")|(?P<(?(0)*?\\w\\s",
+"pos": 0
+},
+{
+"pattern": "a\\s(?<!(?<!(",
+"pos": 11
+},
+{
+"pattern": "[^\\x4\\d-z(?>",
+"pos": 2
+},
+{
+"pattern": "\\!\\12(?#\\U0001F600{1,}",
+"pos": 3
+},
+{
+"pattern": "\\u121\n#",
+"pos": 0
+},
+{
+"pattern": "\\-[(?-i:(?a)=\\U0001F600",
+"pos": 2
+},
+{
+"pattern": ",",
+"pos": null
+},
+{
+"pattern": "(?(1)(?P<(?i\\N{(?(1)(?P<1>(?>",
+"pos": 9
+},
+{
+"pattern": "\\b\\w",
+"pos": null
+},
+{
+"pattern": "](?#(?au)\\U0001F600$++ ",
+"pos": 20
+},
+{
+"pattern": "x{99999999999}(?P(?(\\12",
+"pos": null,
+"other": true
+},
+{
+"pattern": "\\(?i)\\u00e9(?\\8++",
+"pos": 4
+},
+{
+"pattern": "(?<!(?<!",
+"pos": 4
+},
+{
+"pattern": "(?m:[(?>\\q:",
+"pos": 8
+},
+{
+"pattern": "\\400{1,3}\\N{",
+"pos": 0
+},
+{
+"pattern": "(?<!\\U00110000:=",
+"pos": 4
+},
+{
+"pattern": "\\2*(?(1)\\2",
+"pos": 1
+},
+{
+"pattern": "(?-i:b{1,3}(?P<n>(?x)",
+"pos": 17
+},
+{
+"pattern": "](?(?P<1>",
+"pos": 4
+},
+{
+"pattern": "(?L)\\N{\\w#",
+"pos": 3
+},
+{
+"pattern": "?(?<",
+"pos": 0
+},
+{
+"pattern": "+1",
+"pos": 0
+},
+{
+"pattern": "(?-(?<!(?>(?#",
+"pos": 3
+},
+{
+"pattern": "{1,}(?P=m)$",
+"pos": 0
+},
+{
+"pattern": "\\-\\u00e9(a(?a)",
+"pos": 10
+},
+{
+"pattern": "\\q\\8[^",
+"pos": 0
+},
+{
+"pattern": "(?<=\\U0001F600",
+"pos": 0
+},
+{
+"pattern": " \\u00e9a-z(?-i:(?\\b",
+"pos": 16
+},
+{
+"pattern": "}(?(n) .x{99999999999}(?-i:",
+"pos": 4
+},
+{
+"pattern": "\\d\\Z",
+"pos": null
+},
+{
+"pattern": "\\N{é=(?(0)(?<!(?x)(?t:",
+"pos": 3
+},
+{
+"pattern": "(?(1)(?a)(?z)",
+"pos": 5
+},
+{
+"pattern": "(?x)(?L)(?z)",
+"pos": 7
+},
+{
+"pattern": "(?x)(?(n)\\12(?(0){3,1}\\x41",
+"pos": 7
+},
+{
+"pattern": "(?t:(?(1)(?i)\\x41(?(n)",
+"pos": 3
+},
+{
+"pattern": "\\1!{1,3}\\12(?P<",
+"pos": 1
+},
+{
+"pattern": "é\\u00e9-\\8\\(?!)",
+"pos": 9
+},
+{
+"pattern": ")\\N{\\U0001F600",
+"pos": 0
+},
+{
+"pattern": "}\\N{)\\07(?-i:*?",
+"pos": 4
+},
+{
+"pattern": "{1,3}(?<",
+"pos": 0
+},
+{
+"pattern": "_(?z)(?P=m)|(?(0)(?i(?-i:",
+"pos": 2
+},
+{
+"pattern": "(?P<a-zz-a(?>",
+"pos": 4
+},
+{
+"pattern": "(?P<n>{3,1}\\1\\U0001F600_\\w",
+"pos": 7
+},
+{
+"pattern": "(?>}",
+"pos": 0
+},
+{
+"pattern": "-\\w\\N{a",
+"pos": 6
+},
+{
+"pattern": ",{,2}(?!(?P<n>",
+"pos": 8
+},
+{
+"pattern": "*\\2#{\n\\x41",
+"pos": 0
+},
+{
+"pattern": "\\u00e9(?i1\\0\\w\\B(?i-i:",
+"pos": 9
+},
+{
+"pattern": "?\\07{2}|",
+"pos": 0
+},
+{
+"pattern": "(?x)(?(0)",
+"pos": 7
+},
+{
+"pattern": "\\A\\N{:\\s(?#\\x41",
+"pos": 5
+},
+{
+"pattern": "(?#$_?(?<",
+"pos": 0
+},
+{
+"pattern": "\\s{3,1}bz-a(?P=m)*",
+"pos": 3
+},
+{
+"pattern": "}{,2}\\N{-x{99999999999}(?(1)",
+"pos": 5
+},
+{
+"pattern": "{,2}",
+"pos": 0
+},
+{
+"pattern": "({2}*(?<!\\8?(?P<",
+"pos": 1
+},
+{
+"pattern": "{1,}(?(n)(?#,(?=",
+"pos": 0
+},
+{
+"pattern": "(?P<1>(?(?a)(?!(?({1,}",
+"pos": 4
+},
+{
+"pattern": "\\400{1,3}",
+"pos": 0
+},
+{
+"pattern": "\\8=(?(n)(?",
+"pos": 1
+},
+{
+"pattern": "\\12#]",
+"pos": 1
+},
+{
+"pattern": "\\0\\2.++",
+"pos": 3
+},
+{
+"pattern": "(?#(?t:\\1[^\\\\x41[",
+"pos": 0
+},
+{
+"pattern": "(?<!(?P\\B?(?({,2}a",
+"pos": 5
+},
+{
+"pattern": "(?i(?i-i:!(?((?=",
+"pos": 3
+},
+{
+"pattern": "(?P<(?m:",
+"pos": 4
+},
+{
+"pattern": "\\B\\{3,1}(?P<n>",
+"pos": 8
+},
+{
+"pattern": "(?!(?#b}]-",
+"pos": 3
+},
+{
+"pattern": "\\A){3,1}\\d-z\\U0001F600",
+"pos": 2
+},
+{
+"pattern": "(?<!a",
+"pos": 0
+},
+{
+"pattern": "(?<=\\x41(?-#\\1\\(?!",
+"pos": 11
+},
+{
+"pattern": "\\N{(?!",
+"pos": 3
+},
+{
+"pattern": "{2}(?x)}(?>",
+"pos": 0
+},
+{
+"pattern": "1\\x41é(?x)",
+"pos": 6
+},
+{
+"pattern": ".++{2}*?b(?P{,2}",
+"pos": 3
+},
+{
+"pattern": "(?<!, (?P=m)a",
+"pos": 10
+},
+{
+"pattern": "(?<=1",
+"pos": 0
+},
+{
+"pattern": "\\U0001F600\\(?:{1,}\\s",
+"pos": null
+},
+{
+"pattern": "{2}!\\U00110000(?",
+"pos": 0
+},
+{
+"pattern": ">(?<=\\b\\d-z1\\0{1,3}",
+"pos": 1
+},
+{
+"pattern": "(?((?(0) \\q(?P<1>z-a\\2",
+"pos": 3
+},
+{
+"pattern": "(?t:(?-(?:\\w(?<(?(0)-",
+"pos": 3
+},
+{
+"pattern": "(?P=n)\\d",
+"pos": 4
+},
+{
+"pattern": "(?m:(?P<n>(?i",
+"pos": 13
+},
+{
+"pattern": "#(?<[^\\d?}:",
+"pos": 2
+},
+{
+"pattern": "(?a)(?=",
+"pos": 4
+},
+{
+"pattern": "\\A]\\u12(?\\x41",
+"pos": 3
+},
+{
+"pattern": ".(?z)\\s",
+"pos": 2
+},
+{
+"pattern": "é(?#,(?(n)(?L).^",
+"pos": 13
+},
+{
+"pattern": "(?!a-z(?P\\x4\\07 ",
+"pos": 7
+},
+{
+"pattern": " (?t:=\\07^+_",
+"pos": 4
+},
+{
+"pattern": "(?i){2}\\12",
+"pos": 4
+},
+{
+"pattern": "{2}\\Z\\2(?-(?(1)",
+"pos": 0
+},
+{
+"pattern": "\\B\\B{",
+"pos": null
+},
+{
+"pattern": "\\u00e9${1,}[^{3,1}",
+"pos": 7
+},
+{
+"pattern": "(?P=n)(?P<1>(?P<1>(?<!",
+"pos": 4
+},
+{
+"pattern": "(?(0)\\d-z\\1\\07",
+"pos": 3
+},
+{
+"pattern": "\\\\0(?P=m)]a",
+"pos": 7
+},
+{
+"pattern": "|z-a\\07",
+"pos": null
+},
+{
+"pattern": "(?(n)\\",
+"pos": 5
+},
+{
+"pattern": "(?m:(?=>",
+"pos": 4
+},
+{
+"pattern": "\\8\\N{(?i)\\1(",
+"pos": 1
+},
+{
+"pattern": "\\400",
+"pos": 0
+},
+{
+"pattern": "[^(?=-\\Z(?P=n)$",
+"pos": 6
+},
+{
+"pattern": "-_ ",
+"pos": null
+},
+{
+"pattern": "](?P<1>",
+"pos": 5
+},
+{
+"pattern": "\\N{[^|(?#{1,3}",
+"pos": 0
+},
+{
+"pattern": "=",
+"pos": null
+},
+{
+"pattern": " \\Z{1,}",
+"pos": 3
+},
+{
+"pattern": "\\U00110000\\-|",
+"pos": 0
+},
+{
+"pattern": ":\\400_(?#=(?a)(?<!",
+"pos": 1
+},
+{
+"pattern": "(?P<\\u12(?P=m)\\8}^(?(0)",
+"pos": 4
+},
+{
+"pattern": "(?!:\\Z",
+"pos": 0
+},
+{
+"pattern": "(?:(?t:?^{3,1}+(?P",
+"pos": 6
+},
+{
+"pattern": "\\1\\07,,",
+"pos": 1
+},
+{
+"pattern": "\\d-z^\\d-z$\\d{\\400",
+"pos": 13
+},
+{
+"pattern": "_\\s",
+"pos": null
+},
+{
+"pattern": "(?(?z)(?=>z-a",
+"pos": 3
+},
+{
+"pattern": ".-,",
+"pos": null
+},
+{
+"pattern": "++{3,1}\\U0001F600**?(?>",
+"pos": 0
+},
+{
+"pattern": "(?P=m),{1,3}\\x41",
+"pos": 4
+},
+{
+"pattern": "*a(?:]",
+"pos": 0
+},
+{
+"pattern": "\\8b",
+"pos": 1
+},
+{
+"pattern": "{1,3}\\ba-z:",
+"pos": 0
+},
+{
+"pattern": "{,2}\\s)++*",
+"pos": 0
+},
+{
+"pattern": " \\0\\0(?P<n>",
+"pos": 5
+},
+{
+"pattern": "\\2(?a)(?P<1>(?i(?P<1>|\\B",
+"pos": 1
+},
+{
+"pattern": "(?#(?P=n)\\q\\s(?P=m)\\-\\N{",
+"pos": 9
+},
+{
+"pattern": "a(?(n)(?(0)!(?-",
+"pos": 4
+},
+{
+"pattern": "\\s(?\\b\\12{3,1}\\Z\\b",
+"pos": 3
+},
+{
+"pattern": "{3,1}\\0\\x41x{99999999999}(?<",
+"pos": 1
+},
+{
+"pattern": "\\u00e9(?!\\8\\u12={2}",
+"pos": 10
+},
+{
+"pattern": "(?(n)",
+"pos": 3
+},
+{
+"pattern": "\\-\\x41\\400\\u00e9>\\12\\U00110000",
+"pos": 6
+},
+{
+"pattern": "\\N{\\1#>",
+"pos": 3
+},
+{
+"pattern": "(?L)(?P(?m:(?P<1>\\A\\U0001F600",
+"pos": 3
+},
+{
+"pattern": "(?<={1,}+\\d",
+"pos": 4
+},
+{
+"pattern": "\\400(?i)",
+"pos": 0
+},
+{
+"pattern": "(?i-i:\\N{é\\d-z\\2_",
+"pos": 5
+},
+{
+"pattern": "(?<!++\\1",
+"pos": 4
+},
+{
+"pattern": "\\b\\12\\d-z{2}(?i-i:",
+"pos": 3
+},
+{
+"pattern": "\\U0001F600(?(0)\\w",
+"pos": 13
+},
+{
+"pattern": "z-a\\0",
+"pos": null
+},
+{
+"pattern": "\\0\\x41(?x)\\x4",
+"pos": 6
+},
+{
+"pattern": "(?=[\\Z",
+"pos": 4
+},
+{
+"pattern": "!].",
+"pos": null
+},
+{
+"pattern": "\\12(?-i:+(?i-i:",
+"pos": 1
+},
+{
+"pattern": "\\N{z-a#!(?P=m)",
+"pos": 3
+},
+{
+"pattern": "!\n",
+"pos": null
+},
+{
+"pattern": "\\2:!",
+"pos": 1
+},
+{
+"pattern": "\\Z (?(n)(?-i:(?P<1>",
+"pos": 6
+},
+{
+"pattern": "(?(0)\\N{(?a):(?i.",
+"pos": 3
+},
+{
+"pattern": "(?i-i:(?(?>}(?L)(?<=\\d",
+"pos": 5
+},
+{
+"pattern": "(?(1)(?=\\x4(?(n)",
+"pos": 8
+},
+{
+"pattern": "{2}>\\u12#",
+"pos": 0
+},
+{
+"pattern": "*\\U00110000(?P=m)a-z{",
+"pos": 0
+},
+{
+"pattern": "(?-#\\b\\B\\N{\\w\\-",
+"pos": 3
+},
+{
+"pattern": "-{,2}\\\\b",
+"pos": null
+},
+{
+"pattern": "(\\-\\A\\b{3,1}",
+"pos": 8
+},
+{
+"pattern": ".(?(n)(?<",
+"pos": 4
+},
+{
+"pattern": "\\0*\\B(?P=m)(?!a-z",
+"pos": 9
+},
+{
+"pattern": "\\u12x{99999999999}(?<!]#",
+"pos": 0
+},
+{
+"pattern": "\\x41(?=(?a)",
+"pos": 7
+},
+{
+"pattern": ":*?\\d-z",
+"pos": null
+},
+{
+"pattern": "(?P<\\d",
+"pos": 4
+},
+{
+"pattern": "(?P<1>z-a!(?i{1,3}",
+"pos": 4
+},
+{
+"pattern": "(?P<1>++((?P<n>",
+"pos": 4
+},
+{
+"pattern": "{,2}\\s\\2\\N{(?t:{3,1}}",
+"pos": 0
+},
+{
+"pattern": "$(",
+"pos": 1
+},
+{
+"pattern": "\\A",
+"pos": null
+},
+{
+"pattern": "{1,}\n*?{,2}",
+"pos": 0
+},
+{
+"pattern": "(?i(?<!",
+"pos": 3
+},
+{
+"pattern": "(?i)++a-z,",
+"pos": 4
+},
+{
+"pattern": "\\u00e9?(?L)\\N{1(?!",
+"pos": 10
+},
+{
+"pattern": "}\\0|_",
+"pos": null
+},
+{
+"pattern": "{3,1}(?(0)(?P<n>(?(1)",
+"pos": 1
+},
+{
+"pattern": "(?(n)(?(0)(?i-i:\\u00e9\\d-z\\s(?i)",
+"pos": 3
+},
+{
+"pattern": "(?(n)x{99999999999}(?>(?({",
+"pos": 3
+},
+{
+"pattern": "*\\12b(?P=m)\\A",
+"pos": 0
+},
+{
+"pattern": "(?i)(?a)",
+"pos": null
+},
+{
+"pattern": ":(?t:(?!",
+"pos": 4
+},
+{
+"pattern": "(?P=m)x{99999999999}#(?#(?!\\2",
+"pos": 4
+},
+{
+"pattern": "{3,1}(?!(?a)[^(?<",
+"pos": 1
+},
+{
+"pattern": "?(?au)?\\u00e9(?(n)(?<=\\b",
+"pos": 0
+},
+{
+"pattern": "(?P{,2}(?P=n)a#",
+"pos": 1
+},
+{
+"pattern": "(?<(?P=m)(?P<n>\\u00e9",
+"pos": 1
+},
+{
+"pattern": "\\1{,2}(?(\\8{1,3}?",
+"pos": 1
+},
+{
+"pattern": "[\\u12:",
+"pos": 1
+},
+{
+"pattern": "(?m:_(?P<x{99999999999}",
+"pos": 9
+},
+{
+"pattern": "\\12\\Z(?i)",
+"pos": 1
+},
+{
+"pattern": "(?<\\8(?t:a-z(?*?(?P=m)",
+"pos": 1
+},
+{
+"pattern": "\\q^#]\n?[",
+"pos": 0
+},
+{
+"pattern": "(?(^>",
+"pos": 3
+},
+{
+"pattern": "{,2}(?<\\07[",
+"pos": 0
+},
+{
+"pattern": "\\1\\d(?P<\\d\\Z(?(1)(?-",
+"pos": 1
+},
+{
+"pattern": "}(?P=m){1,}",
+"pos": 5
+},
+{
+"pattern": "(?P=m).\\U00110000*(?(1),\\400",
+"pos": 4
+},
+{
+"pattern": ">\\400(?-i:(?i*?_",
+"pos": 1
+},
+{
+"pattern": "\\B(?P\\2(?(1)!",
+"pos": 3
+},
+{
+"pattern": "(?<+\\2(",
+"pos": 1
+},
+{
+"pattern": "++{1,3}\\u00e9=(?>1",
+"pos": 0
+},
+{
+"pattern": "z-a\\8\\N{(?(0)",
+"pos": 4
+},
+{
+"pattern": "+=(?t:\\s(?P<1",
+"pos": 0
+},
+{
+"pattern": "\\x41(?x)}\\8\\x41",
+"pos": 4
+},
+{
+"pattern": "(?{*?++(?i)",
+"pos": 1
+},
+{
+"pattern": "\n\\8(?-i:+",
+"pos": 2
+},
+{
+"pattern": "\\-(?P=m)^(?i",
+"pos": 6
+},
+{
+"pattern": "a-z{3,1}",
+"pos": 4
+},
+{
+"pattern": "\\s(?![(?t:(?(0)[\\u00e9",
+"pos": 5
+},
+{
+"pattern": "(?#\\Z?z-a(?P<n>\\U00110000a",
+"pos": 0
+},
+{
+"pattern": "(?>_#(?i-i:",
+"pos": 10
+},
+{
+"pattern": "(?<(?<!{1,3}z-a",
+"pos": 1
+},
+{
+"pattern": "z-a\\b\\1{1,}\\Z(?a)",
+"pos": 6
+},
+{
+"pattern": "+(?:",
+"pos": 0
+},
+{
+"pattern": "(?m:(?!\\07",
+"pos": 4
+},
+{
+"pattern": "(?<!\\x4a\\U00110000b{3,1}(",
+"pos": 8
+},
+{
+"pattern": "\\(?P<n>\\s(?x)-(?#",
+"pos": 9
+},
+{
+"pattern": "!\\dé\\u12",
+"pos": 4
+},
+{
+"pattern": "\\bb(?((?>",
+"pos": 6
+},
+{
+"pattern": "):]!\\400",
+"pos": 0
+},
+{
+"pattern": "\\q\\u12",
+"pos": 0
+},
+{
+"pattern": ":\n",
+"pos": null
+},
+{
+"pattern": "{(?#++\\U0001F600(?P<n>",
+"pos": 1
+},
+{
+"pattern": "++(?<=\\07",
+"pos": 0
+},
+{
+"pattern": "\\0\\U00110000(?<?{3,1}.",
+"pos": 2
+},
+{
+"pattern": "(?P=m):*z-a\\u12",
+"pos": 4
+},
+{
+"pattern": ",(?>^(?a)(?P{1,}",
+"pos": 5
+},
+{
+"pattern": "1$)$(?[^(?>",
+"pos": 2
+},
+{
+"pattern": ",(?#^(?a)",
+"pos": null
+},
+{
+"pattern": "\\8(?m:\\b\\u12\\2{,2}",
+"pos": 1
+},
+{
+"pattern": "\\u12(?P=n)$++ |",
+"pos": 0
+},
+{
+"pattern": "\\da-z",
+"pos": null
+},
+{
+"pattern": "a-z(?m:?1.+",
+"pos": 7
+},
+{
+"pattern": "(?P<n>\\U00110000>",
+"pos": 6
+},
+{
+"pattern": "\\N{(?:_",
+"pos": 3
+},
+{
+"pattern": "(?\\x4(?(1)(?(}(?z)(?P",
+"pos": 1
+},
+{
+"pattern": "|\\N{\\2$(?<=",
+"pos": 4
+},
+{
+"pattern": "\\U0001F600(?<=\\B",
+"pos": 10
+},
+{
+"pattern": "\\Z(?P<.(?-i:z-a",
+"pos": 6
+},
+{
+"pattern": "\\2(?P<1>\né\\d-z",
+"pos": 1
+},
+{
+"pattern": "(?!\\B){",
+"pos": null
+},
+{
+"pattern": "(?P(?<\\0(?a)z-a(?i) ",
+"pos": 1
+},
+{
+"pattern": "\\q#\\400{2}",
+"pos": 0
+},
+{
+"pattern": "(?a)\\8\\07z-a",
+"pos": 5
+},
+{
+"pattern": "*\\d-z\\U0001F600\\d-z\\\\u12 ",
+"pos": 0
+},
+{
+"pattern": "(?au)#)",
+"pos": 4
+},
+{
+"pattern": "x{99999999999}(?x)++:\\U0001F600(?m:\\N{",
+"pos": null,
+"other": true
+},
+{
+"pattern": "\\Z(?x)(?(0)+",
+"pos": 2
+},
+{
+"pattern": "(?P=m)1\\d-za-z(?P",
+"pos": 4
+},
+{
+"pattern": "(?-\\400*a-\\d\\b",
+"pos": 3
+},
+{
+"pattern": ".(?(n)(?<!](?z)",
+"pos": 4
+},
+{
+"pattern": "\\x4(?P<n>(?(n)",
+"pos": 0
+},
+{
+"pattern": "(?P=n)*(?(1)(?t:",
+"pos": 4
+},
+{
+"pattern": "\\N{={1,}(?i)\\U00110000+*",
+"pos": 0
+},
+{
+"pattern": "[{1,3}",
+"pos": 0
+},
+{
+"pattern": "(?P<n>a-z",
+"pos": 0
+},
+{
+"pattern": "1\na{2}(?P<n>\\b\\B",
+"pos": 6
+},
+{
+"pattern": " (?(0)(?=[^(?<!",
+"pos": 4
+},
+{
+"pattern": "\\8[^?:\\u00e9(?i)",
+"pos": 1
+},
+{
+"pattern": "(?t:\\A(?i!\\B",
+"pos": 3
+},
+{
+"pattern": "#(?(n)]",
+"pos": 4
+},
+{
+"pattern": "(?<!\\8\\q\\{3,1}(?P<",
+"pos": 5
+},
+{
+"pattern": ">(?P<]\\w\\N{\\12",
+"pos": 5
+},
+{
+"pattern": "{2}(?P<>{",
+"pos": 0
+},
+{
+"pattern": "++(?P=m)(?P<1>(?i-i:",
+"pos": 0
+},
+{
+"pattern": "(?!{,2}",
+"pos": 3
+},
+{
+"pattern": "\\q\\U00110000(?i-i::#",
+"pos": 0
+},
+{
+"pattern": "\\B(?P=m)(?P<++\\",
+"pos": 6
+},
+{
+"pattern": "((?-$!(?(1)#(?P<1>",
+"pos": 4
+},
+{
+"pattern": "!1.",
+"pos": null
+},
+{
+"pattern": "](?<=[\\x41\\d-z",
+"pos": 10
+},
+{
+"pattern": "\\",
+"pos": 0
+},
+{
+"pattern": "\\Bb\\400{1,3}",
+"pos": 3
+},
+{
+"pattern": ".(?(z-a\\0(?(?(0)(?m:",
+"pos": 4
+},
+{
+"pattern": "{,2}\\1",
+"pos": 0
+},
+{
+"pattern": "(?<(?(n)(?P",
+"pos": 1
+},
+{
+"pattern": "\\2]\\A#(?au)",
+"pos": 1
+},
+{
+"pattern": "b\\Z\\b(?<!",
+"pos": 5
+},
+{
+"pattern": "?((?x)\\q(?P<1>\\u12",
+"pos": 0
+},
+{
+"pattern": "(?P<(?P(?Pa{1,3}",
+"pos": 4
+},
+{
+"pattern": "(?<=(?P=m)\\U0001F600_\\d-z,",
+"pos": 8
+},
+{
+"pattern": "(?i)\\A\\d-z\\8>",
+"pos": 11
+},
+{
+"pattern": "(?z)\\12(?i)",
+"pos": 1
+},
+{
+"pattern": "\\8(?L)",
+"pos": 1
+},
+{
+"pattern": "(?x)",
+"pos": null
+},
+{
+"pattern": "(?P<n>>(?#a",
+"pos": 7
+},
+{
+"pattern": "(?i(?.)b",
+"pos": 3
+},
+{
+"pattern": "(?t:(?P<n>z-a\\b\\12(?i,",
+"pos": 3
+},
+{
+"pattern": "(?t:1\\N{(?i-i:(?(1)(?L)\\w",
+"pos": 3
+},
+{
+"pattern": "\\N{(?:\\400",
+"pos": 3
+},
+{
+"pattern": "{,2}(?",
+"pos": 0
+},
+{
+"pattern": ",(?<\\d.",
+"pos": 2
+},
+{
+"pattern": "\\{3,1}(?z)\\B\\d",
+"pos": 7
+},
+{
+"pattern": "\\-b(?-i:)",
+"pos": null
+},
+{
+"pattern": "!+[^\\q]\\w(?(1)",
+"pos": 4
+},
+{
+"pattern": "\\-(?i)\\12?",
+"pos": 2
+},
+{
+"pattern": "(?(n)(?m:*(?(1",
+"pos": 3
+},
+{
+"pattern": "\\b\\u12(?i)\\u12",
+"pos": 2
+},
+{
+"pattern": "(?-(?<x{99999999999}\\d-z>",
+"pos": 3
+},
+{
+"pattern": "(?t:\\2\\0(?(0)",
+"pos": 3
+},
+{
+"pattern": "(?>\\u00e9(?(",
+"pos": 12
+},
+{
+"pattern": "(?<=(?P\\x41\\d-z",
+"pos": 5
+},
+{
+"pattern": "{{2}(?#\\x41]",
+"pos": 4
+},
+{
+"pattern": "(?P<1>(?<=z-a!{1,}(?x)",
+"pos": 4
+},
+{
+"pattern": "{3,1}|\\q\\U0001F600a-z",
+"pos": 1
+},
+{
+"pattern": ")\\d\\",
+"pos": 0
+},
+{
+"pattern": "\\0\\x41(?<=",
+"pos": 6
+},
+{
+"pattern": "(?z)(?<=(?>",
+"pos": 1
+},
+{
+"pattern": "(?=\\Z(?P=m)(?:\\s(?<a",
+"pos": 9
+},
+{
+"pattern": "\\400\\0(?-i:x{99999999999}",
+"pos": 0
+},
+{
+"pattern": "\\U00110000\\B(?P<n>{1,3}(?(0)",
+"pos": 0
+},
+{
+"pattern": "1\\d-z(?(1){1,}*?(?i\\8",
+"pos": 10
+},
+{
+"pattern": "(?(0)\\s",
+"pos": 3
+},
+{
+"pattern": "a-z(?t:+",
+"pos": 6
+},
+{
+"pattern": "(?:\\1(?i[\\-",
+"pos": 4
+},
+{
+"pattern": "(?=$\\U0001F600(?t:",
+"pos": 17
+},
+{
+"pattern": "x{99999999999}\\Zb(?t:(?<!",
+"pos": null,
+"other": true
+},
+{
+"pattern": "{,2}\\U00110000}",
+"pos": 0
+},
+{
+"pattern": "\\x{99999999999}(?(\\400",
+"pos": 0
+},
+{
+"pattern": "{1,}\\-=}\\Z(?!(?<!",
+"pos": 0
+},
+{
+"pattern": "(z-az-a)aa",
+"pos": null
+},
+{
+"pattern": "(?-$\\U00110000(?(1)",
+"pos": 3
+},
+{
+"pattern": "(?-\\B(?x)",
+"pos": 3
+},
+{
+"pattern": "(?i-i::(?=[?(",
+"pos": 5
+},
+{
+"pattern": "\\ba(?(0)",
+"pos": 6
+},
+{
+"pattern": "(?#(?L)\\s\\x4(?L)",
+"pos": 9
+},
+{
+"pattern": "(?P=m)}\\\\N{\\q",
+"pos": 4
+},
+{
+"pattern": "\\w_é",
+"pos": null
+},
+{
+"pattern": "(?>\\N{>(?!\\N{(?<!",
+"pos": 6
+},
+{
+"pattern": "\\w\\b$$",
+"pos": null
+},
+{
+"pattern": "|++\n",
+"pos": 1
+},
+{
+"pattern": "(?#[^",
+"pos": 0
+},
+{
+"pattern": "#{2}.(?<=(?!\\Z",
+"pos": 9
+},
+{
+"pattern": "{,2}:-",
+"pos": 0
+},
+{
+"pattern": "{2}[{1,},#(?(?z)",
+"pos": 0
+},
+{
+"pattern": "(?t:(?<(?<!?",
+"pos": 3
+},
+{
+"pattern": "{1,3}(?>é(?L)",
+"pos": 0
+},
+{
+"pattern": "\\w^(?#:(?P=n)[^*?",
+"pos": 13
+},
+{
+"pattern": "[\\u00e9#\\Z",
+"pos": 8
+},
+{
+"pattern": "\\x41\\U0001F600",
+"pos": null
+},
+{
+"pattern": "\\07(?P<1>",
+"pos": 7
+},
+{
+"pattern": "\\400(?i-i:(?i?",
+"pos": 0
+},
+{
+"pattern": "\\U0001F600\\s\\U00110000#",
+"pos": 12
+},
+{
+"pattern": ",\\w(?m:a{1,}_\\U0001F600",
+"pos": 3
+},
+{
+"pattern": "}\\d-z(?L)\\d*?",
+"pos": 8
+},
+{
+"pattern": "(?P=m)=\\U00110000",
+"pos": 4
+},
+{
+"pattern": "-\\b)(?au)\\B*{,2}",
+"pos": 3
+},
+{
+"pattern": "-\\N{\\12\\w(?<(?\\x41",
+"pos": 4
+},
+{
+"pattern": "(?P<1>\\1(?#\\0",
+"pos": 4
+},
+{
+"pattern": "(\\8(?i-i:)1=",
+"pos": 2
+},
+{
+"pattern": "[^(?!(?(n)(?t:(?i)",
+"pos": 0
+},
+{
+"pattern": "(?x)\\07b(?-(?P<n>_",
+"pos": 11
+},
+{
+"pattern": "\\U00110000{2}(",
+"pos": 0
+},
+{
+"pattern": "\\sa_\\w",
+"pos": null
+},
+{
+"pattern": "\\d\\x41?(?z)(?<{,2}\\q",
+"pos": 8
+},
+{
+"pattern": "(?P<\\B}(?P<n>",
+"pos": 4
+},
+{
+"pattern": "\\x41\\A",
+"pos": null
+},
+{
+"pattern": "{(?i-i:(?P<{3,1}>(?P=n)\\x4",
+"pos": 6
+},
+{
+"pattern": "z-a\\x4(?t:\\A\\0\\-",
+"pos": 3
+},
+{
+"pattern": "(?-i:\\12(?!\\2\\U00110000_",
+"pos": 6
+},
+{
+"pattern": "(?z)\\U00110000",
+"pos": 1
+},
+{
+"pattern": "\\s{,2}\\q-]",
+"pos": 6
+},
+{
+"pattern": "(?x){3,1}.\\d\\U00110000(?i-i:",
+"pos": 5
+},
+{
+"pattern": "\\A(?<!\\x41-*?\\d",
+"pos": 2
+},
+{
+"pattern": "(?t:,",
+"pos": 3
+},
+{
+"pattern": "\\8\\q(?i)\\B",
+"pos": 1
+},
+{
+"pattern": "_\\x4[{3,1}}(?>(?i)",
+"pos": 1
+},
+{
+"pattern": "\\U00110000\\x41",
+"pos": 0
+},
+{
+"pattern": "(?z)\\N{-(?<![^!(?L)",
+"pos": 1
+},
+{
+"pattern": "\\U00110000(?(0)",
+"pos": 0
+},
+{
+"pattern": "\\N{(?P<",
+"pos": 3
+},
+{
+"pattern": "*\\0\\w)\\w(?au)(?i-i:",
+"pos": 0
+},
+{
+"pattern": "]\\N{\\2>\\x41",
+"pos": 4
+},
+{
+"pattern": "\\07\\d-z\\12(?:\\x4",
+"pos": 8
+},
+{
+"pattern": ">\\d-z\\b(?P",
+"pos": 10
+},
+{
+"pattern": "#++",
+"pos": null
+},
+{
+"pattern": "(?(?t:{1,3}$|\\x4",
+"pos": 3
+},
+{
+"pattern": "a-z!\\07\\",
+"pos": 7
+},
+{
+"pattern": "(?t:\\u00e9",
+"pos": 3
+},
+{
+"pattern": "\n\\U00110000+(?(",
+"pos": 1
+},
+{
+"pattern": "(?x)\\w",
+"pos": null
+},
+{
+"pattern": "\\N{\\w\\w*\\-(?-\\Z",
+"pos": 3
+},
+{
+"pattern": "]\\U0001F600\\B",
+"pos": null
+},
+{
+"pattern": "\\N{$(?m:{,2}(?#\\0",
+"pos": 0
+},
+{
+"pattern": "\\b",
+"pos": null
+},
+{
+"pattern": "(?au)\\0",
+"pos": 4
+},
+{
+"pattern": "ba(?-\\x41 \\b!",
+"pos": 5
+},
+{
+"pattern": "(?<:\\d^\\400(?-:",
+"pos": 1
+},
+{
+"pattern": "\\8}(?-i:",
+"pos": 1
+},
+{
+"pattern": "(?<!(?P=n)\\0\\2\\07",
+"pos": 8
+},
+{
+"pattern": "(?-i:(?m:(?<=\\d-z\\A\\s.",
+"pos": 9
+},
+{
+"pattern": "1(?<(?P<(?P=m)(?!é",
+"pos": 2
+},
+{
+"pattern": "++\\d-z(?au)",
+"pos": 0
+},
+{
+"pattern": "\\q(?<(?=(?au)(?-i: ",
+"pos": 0
+},
+{
+"pattern": "[x{99999999999}(?!(?#-",
+"pos": 0
+},
+{
+"pattern": "(?(0)_(?(\\d(?P<",
+"pos": 3
+},
+{
+"pattern": "\\8(?i),",
+"pos": 1
+},
+{
+"pattern": "\\-(?P=n)\\b\\u12",
+"pos": 6
+},
+{
+"pattern": "\\8",
+"pos": 1
+},
+{
+"pattern": "{,2}\\B[",
+"pos": 0
+},
+{
+"pattern": "b(?(1)(?P=m)",
+"pos": 10
+},
+{
+"pattern": "(?au)\\2++\\B?(?P",
+"pos": 4
+},
+{
+"pattern": "?-",
+"pos": 0
+},
+{
+"pattern": "\\B\\-\\8",
+"pos": 5
+},
+{
+"pattern": "x{99999999999}(?i](?P<\\B!(?>",
+"pos": null,
+"other": true
+},
+{
+"pattern": "(?P=m)#",
+"pos": 4
+},
+{
+"pattern": "\\u00e9{",
+"pos": null
+},
+{
+"pattern": "(!{3,1}\\8\\x4",
+"pos": 3
+},
+{
+"pattern": "\n\\8(?=(?=",
+"pos": 2
+},
+{
+"pattern": "(?P<1>(?P(?>",
+"pos": 4
+},
+{
+"pattern": "!(?<(?t:\\07\\U00110000",
+"pos": 2
+},
+{
+"pattern": "|[\\u00e9(?i\\s\\07",
+"pos": 1
+},
+{
+"pattern": "(?L)](\n\\u12*",
+"pos": 3
+},
+{
+"pattern": "(?z)\\q({(?i-i:\\12",
+"pos": 1
+},
+{
+"pattern": "\\B\\2\\1\\-(?P",
+"pos": 3
+},
+{
+"pattern": "\\400\\b\\u00e9{2}(?i\\Z",
+"pos": 0
+},
+{
+"pattern": "z-a,\\B$\\x41",
+"pos": null
+},
+{
+"pattern": ",{\\Z(?P<1>{",
+"pos": 8
+},
+{
+"pattern": "\\2(?P<\\b",
+"pos": 1
+},
+{
+"pattern": "(?=! ",
+"pos": 0
+},
+{
+"pattern": ",{1,}{1,}\\d-zé",
+"pos": 5
+},
+{
+"pattern": "\n(?z)",
+"pos": 2
+},
+{
+"pattern": "bé*?",
+"pos": null
+},
+{
+"pattern": "]\\x4\\B(?<=(?m:\\q{2}",
+"pos": 1
+},
+{
+"pattern": "\\8\\U0001F600\\d(?!\\1{1,3}{3,1}",
+"pos": 1
+},
+{
+"pattern": "\\400(?i",
+"pos": 0
+},
+{
+"pattern": "++(?(n)\\q",
+"pos": 0
+},
+{
+"pattern": "{2}(?i*(?i\\07(?:$",
+"pos": 0
+},
+{
+"pattern": ">##",
+"pos": null
+},
+{
+"pattern": "!",
+"pos": null
+},
+{
+"pattern": "(?>(?P=m)\\u12(?au)\\-",
+"pos": 7
+},
+{
+"pattern": "(?=(?i-i:",
+"pos": 8
+},
+{
+"pattern": "+\\1(?:++\\u12(?P=n)",
+"pos": 0
+},
+{
+"pattern": "(?P{1,}(?-(?(1)",
+"pos": 1
+},
+{
+"pattern": "x{99999999999}(?(1)\\B=(?m:\\U0001F600",
+"pos": null,
+"other": true
+},
+{
+"pattern": "\\b(?i(?P(?!a",
+"pos": 5
+},
+{
+"pattern": "(?i-i:\\x41(?(?m:",
+"pos": 5
+},
+{
+"pattern": "\\A>(?P\\U0001F600}*?!",
+"pos": 4
+},
+{
+"pattern": "\\U0001F600\\07#\\8",
+"pos": 15
+},
+{
+"pattern": " \\w(?z)(?P<",
+"pos": 4
+},
+{
+"pattern": "*\\0(?t:",
+"pos": 0
+},
+{
+"pattern": "(?P=m)\\0(?:\\x4(?x)a-z*?",
+"pos": 4
+},
+{
+"pattern": "(?m:,é(?(n)(?((\\400",
+"pos": 9
+},
+{
+"pattern": "](?m:}\\Z",
+"pos": 1
+},
+{
+"pattern": "{3,1}#:",
+"pos": 1
+},
+{
+"pattern": "(?<\\8*?",
+"pos": 1
+},
+{
+"pattern": ")\\0(?\\u00e9",
+"pos": 0
+},
+{
+"pattern": "\\(?:b",
+"pos": null
+},
+{
+"pattern": "\\400(?P<1>_\\s$",
+"pos": 0
+},
+{
+"pattern": "(?(1)+{3,1}(?(",
+"pos": 5
+},
+{
+"pattern": "(?i)*",
+"pos": 4
+},
+{
+"pattern": ">\\Z\\N{ b",
+"pos": 6
+},
+{
+"pattern": "\\w\\A(?>[",
+"pos": 7
+},
+{
+"pattern": "(?>(?L)\\w\\0\\u12(?i_",
+"pos": 6
+},
+{
+"pattern": "\\8(?a)\\x4\\-\\U0001F600{1,}(?-",
+"pos": 1
+},
+{
+"pattern": "(?L),(?P=n)",
+"pos": 3
+},
+{
+"pattern": "(?i(?(1)_",
+"pos": 3
+},
+{
+"pattern": "\\A\\\\Z\n",
+"pos": null
+},
+{
+"pattern": "?(?<(?z)",
+"pos": 0
+},
+{
+"pattern": "]\\1\\s",
+"pos": 2
+},
+{
+"pattern": "\\1z-a\\U0001F600(?(1){2}(?P=n)(?-",
+"pos": 1
+},
+{
+"pattern": "{2}(?((?((?P<",
+"pos": 0
+},
+{
+"pattern": "(?P=n)(?z)\\d-z",
+"pos": 4
+},
+{
+"pattern": "(?<!{,2}{1,}\\U00110000",
+"pos": 4
+},
+{
+"pattern": "\\b{1,3}+^",
+"pos": 2
+},
+{
+"pattern": "(?t:(\\U00110000",
+"pos": 3
+},
+{
+"pattern": "\\1(?P",
+"pos": 1
+},
+{
+"pattern": "(?>\\N{{1,3}>(?x)",
+"pos": 3
+},
+{
+"pattern": "?{,2}(?P=m)\\U0001F600(?<={1,}",
+"pos": 0
+},
+{
+"pattern": "{2}(?x)*?(?(0)",
+"pos": 0
+},
+{
+"pattern": "a{,2}(?m:(?(?(n)",
+"pos": 12
+},
+{
+"pattern": "\\\\s(?P<n>\\q(?-",
+"pos": 9
+},
+{
+"pattern": "(?i-i:++",
+"pos": 5
+},
+{
+"pattern": "{\\q(?z)(?!*",
+"pos": 1
+},
+{
+"pattern": "\\0.(?i|",
+"pos": 6
+},
+{
+"pattern": "(?>(?:(?P=m)(?P=m)(?#(?L)",
+"pos": 10
+},
+{
+"pattern": ")[(?P<(é",
+"pos": 0
+},
+{
+"pattern": "\\N{\\u12\\u00e9a?(?P=m)(?=",
+"pos": 3
+},
+{
+"pattern": "\nb(?a)*?a-z[{,2}",
+"pos": 2
+},
+{
+"pattern": "(?i):1(?:(?i-i:{,2}",
+"pos": 14
+},
+{
+"pattern": "(?<=\\-\\U0001F600(?((?z)\\w\\12",
+"pos": 19
+},
+{
+"pattern": "(?L)[^\\1\\-{2}(?t:",
+"pos": 3
+},
+{
+"pattern": "{1,3}{1,3}\\A\\B\\d",
+"pos": 0
+},
+{
+"pattern": "(?i)\\d_x{99999999999}\\-\\12",
+"pos": null,
+"other": true
+},
+{
+"pattern": "([^(?-i:}a-z",
+"pos": 1
+},
+{
+"pattern": "a(?i-i:(?P<n>1",
+"pos": 6
+},
+{
+"pattern": "(?i",
+"pos": 3
+},
+{
+"pattern": "*^(?<!.\\s",
+"pos": 0
+},
+{
+"pattern": "[((?z)++\\d(?<!",
+"pos": 0
+},
+{
+"pattern": "\\s\\\\b\\u12",
+"pos": 5
+},
+{
+"pattern": "(?P(?P<",
+"pos": 1
+},
+{
+"pattern": "a-z\\Z(?i-i:(?t:",
+"pos": 10
+},
+{
+"pattern": ":\\0^(?m:{3,1}\\-(",
+"pos": 9
+},
+{
+"pattern": "_\\1(?-i:",
+"pos": 2
+},
+{
+"pattern": "\\1++",
+"pos": 1
+},
+{
+"pattern": "(?<!\\u12\\x4(?#",
+"pos": 4
+},
+{
+"pattern": "\\d-z(?i)(?)(?a){3,1},",
+"pos": 4
+},
+{
+"pattern": ":\\2\\u12\\1",
+"pos": 2
+},
+{
+"pattern": "*?(?:(?z)",
+"pos": 0
+},
+{
+"pattern": "{,2}1",
+"pos": 0
+},
+{
+"pattern": "\\N{$^(?i-i:",
+"pos": 3
+},
+{
+"pattern": "(?(?(?ix{99999999999}(?P(?P<1>",
+"pos": 3
+},
+{
+"pattern": "(?P=n)-,",
+"pos": 4
+},
+{
+"pattern": ":.{3,1}(?P<1>",
+"pos": 3
+},
+{
+"pattern": "{,2}(?=",
+"pos": 0
+},
+{
+"pattern": "z-a](?(1)\\s",
+"pos": 4
+},
+{
+"pattern": "\\0={1,}z-a[\\1(?(",
+"pos": 10
+},
+{
+"pattern": "\\A^}(?(n){",
+"pos": 7
+},
+{
+"pattern": "_{2}!",
+"pos": null
+},
+{
+"pattern": "-(?(0)",
+"pos": 4
+},
+{
+"pattern": "(?i-i:(?!(?![\\07++\\-",
+"pos": 5
+},
+{
+"pattern": "[\n(,++",
+"pos": 0
+},
+{
+"pattern": "(?:{1,}(?<$, ",
+"pos": 3
+},
+{
+"pattern": "(?x)\\d-z",
+"pos": null
+},
+{
+"pattern": "(?>(?#\\b(?:(?m:*?{",
+"pos": 3
+},
+{
+"pattern": "(?i++*)\\8",
+"pos": 3
+},
+{
+"pattern": "!((?L)",
+"pos": 5
+},
+{
+"pattern": "(?i):\\07",
+"pos": null
+},
+{
+"pattern": "(?!\\x41\\q\\07\\400++[",
+"pos": 7
+},
+{
+"pattern": "{1,3}(?i-i:[^\\0a-za",
+"pos": 0
+},
+{
+"pattern": "|(?<!*?\\U00110000\\x4",
+"pos": 5
+},
+{
+"pattern": "\\1}a-z",
+"pos": 1
+},
+{
+"pattern": "(?<(?<!{1,3}*\\s",
+"pos": 1
+},
+{
+"pattern": "(?#\\U00110000(?-",
+"pos": 0
+},
+{
+"pattern": "(?-i:(?i)(?!\\q\\8",
+"pos": 5
+},
+{
+"pattern": "\\12:{,2}}\\q",
+"pos": 1
+},
+{
+"pattern": "\\d-z{1,}\\07[^]",
+"pos": 11
+},
+{
+"pattern": "(\\\\12]^(?t:(?P=m)",
+"pos": 10
+},
+{
+"pattern": "\\b\\1\\0",
+"pos": 3
+},
+{
+"pattern": "*?éx{99999999999}x{99999999999})",
+"pos": 0
+},
+{
+"pattern": "],#\\U00110000x{99999999999}1)",
+"pos": 3
+},
+{
+"pattern": "(?(0)\n(?a)(?t:(?t:\\0é",
+"pos": 3
+},
+{
+"pattern": "a\\N{",
+"pos": 4
+},
+{
+"pattern": "bb.=a-z",
+"pos": null
+},
+{
+"pattern": "-(?i)\\12\\8(?P<n>(?au)",
+"pos": 1
+},
+{
+"pattern": "\\-(?P=n)\\d-z\\x41(?(",
+"pos": 6
+},
+{
+"pattern": "\\s\\A(?<=}",
+"pos": 4
+},
+{
+"pattern": "{1,} \\07",
+"pos": 0
+},
+{
+"pattern": "(?i-i:(?P=n)[(?P=n)$1}",
+"pos": 5
+},
+{
+"pattern": "\\d-z:.(?:",
+"pos": 6
+},
+{
+"pattern": "(?#(?a)(?#\\N{",
+"pos": 7
+},
+{
+"pattern": "+(?P=n)]#",
+"pos": 0
+},
+{
+"pattern": "(?x)\\Ax{99999999999}é\\8{",
+"pos": null,
+"other": true
+},
+{
+"pattern": "\\U0001F600(?P=n)=(?=b.",
+"pos": 14
+},
+{
+"pattern": "\\x4(?x)(?(n)(?z)\\\\A",
+"pos": 0
+},
+{
+"pattern": "\\u12{3,1}",
+"pos": 0
+},
+{
+"pattern": "|:\\2](?au)[^",
+"pos": 3
+},
+{
+"pattern": "(?a)\\d",
+"pos": null
+},
+{
+"pattern": "(?i-i:\\07a-zb\\b",
+"pos": 5
+},
+{
+"pattern": "\\q\\q(?i",
+"pos": 0
+},
+{
+"pattern": "]\\d-z(?P=m)(?:(?<!",
+"pos": 9
+},
+{
+"pattern": "(?m:(?t:\\Z\\8\\b(?-i:",
+"pos": 7
+},
+{
+"pattern": "\\8.",
+"pos": 1
+},
+{
+"pattern": "\\w{1,}{2}[\\w",
+"pos": 6
+},
+{
+"pattern": "1(?P<n>=\\-(?P=n)\\",
+"pos": 16
+},
+{
+"pattern": "^(\\s}",
+"pos": 1
+},
+{
+"pattern": "(?i)\\A*?!(?(1)(?i\\07",
+"pos": 6
+},
+{
+"pattern": "\\071",
+"pos": null
+},
+{
+"pattern": "(?P<(?(?z)(?P=m)é",
+"pos": 4
+},
+{
+"pattern": "\n\\q",
+"pos": 1
+},
+{
+"pattern": "(?P=m)(?=x{99999999999}(?:\\d\\U00110000",
+"pos": 4
+},
+{
+"pattern": "++\\b\\x4(?P",
+"pos": 0
+},
+{
+"pattern": "?}é[^\\b",
+"pos": 0
+},
+{
+"pattern": "b\\x4(?a),",
+"pos": 1
+},
+{
+"pattern": ":(?-",
+"pos": 4
+},
+{
+"pattern": "\\A{(?:?",
+"pos": 6
+},
+{
+"pattern": "(?P<{1,3}(?i-i:",
+"pos": 4
+},
+{
+"pattern": "_z-a\\N{(?P<\\N{{2}",
+"pos": 4
+},
+{
+"pattern": "(?L)\\0\\N{. -",
+"pos": 3
+},
+{
+"pattern": "#\\-(?(0)",
+"pos": 6
+},
+{
+"pattern": "\\(?\\U00110000(?-i:|",
+"pos": 3
+},
+{
+"pattern": "\\A\\x4\\2^}",
+"pos": 2
+},
+{
+"pattern": "*?\\U00110000\\u00e9{1,}",
+"pos": 0
+},
+{
+"pattern": "(?(0)#[\\qx{99999999999}",
+"pos": 3
+},
+{
+"pattern": "(?t:(?P=m)(?=(?(1)",
+"pos": 3
+},
+{
+"pattern": "_:b(?P=n)",
+"pos": 7
+},
+{
+"pattern": "*{,2}a|",
+"pos": 0
+},
+{
+"pattern": "*?{,2}]{2}x{99999999999}-\\Z",
+"pos": 0
+},
+{
+"pattern": "z-a{1,3}",
+"pos": null
+},
+{
+"pattern": "(?>[^\\b",
+"pos": 3
+},
+{
+"pattern": "(?i](?i\\21(?(\\400",
+"pos": 3
+},
+{
+"pattern": "(?<(?t:a-z",
+"pos": 1
+},
+{
+"pattern": "\\A(?(1)",
+"pos": 2
+},
+{
+"pattern": "(\\u12x{99999999999}",
+"pos": 1
+},
+{
+"pattern": "(?i(?L)\\12 (?P=n)",
+"pos": 3
+},
+{
+"pattern": "(?-i:[\\s(?:\\0",
+"pos": 5
+},
+{
+"pattern": "[\\w{,2}.=\\s:",
+"pos": 0
+},
+{
+"pattern": "{,2}x{99999999999}\\x41\\bb]",
+"pos": 0
+},
+{
+"pattern": "(?((?i-i:",
+"pos": 3
+},
+{
+"pattern": "{,2}.x{99999999999}(?P<n>bx{99999999999}(?-",
+"pos": 0
+},
+{
+"pattern": "+",
+"pos": 0
+},
+{
+"pattern": "(?a)1[\\u12{1,}",
+"pos": 6
+},
+{
+"pattern": "(?(1)(?(1)\\1",
+"pos": 11
+},
+{
+"pattern": "(\\8)(?",
+"pos": 2
+},
+{
+"pattern": "(?x)(?z)",
+"pos": 5
+},
+{
+"pattern": "a-z(?P=m)(?P=n)a(?i-i:(?#(?t:",
+"pos": 7
+},
+{
+"pattern": ">(?-\\x4\\d-z\\8",
+"pos": 4
+},
+{
+"pattern": "x{99999999999}\\u12(?i-i:(?>][\\400",
+"pos": null,
+"other": true
+},
+{
+"pattern": "}{1,}.]\\-\\x4{1,}",
+"pos": 9
+},
+{
+"pattern": "é(?:}\\A(?-|",
+"pos": 10
+},
+{
+"pattern": "][^(?(n)",
+"pos": 1
+},
+{
+"pattern": "=é",
+"pos": null
+},
+{
+"pattern": "\\x4*?a(?P<1>",
+"pos": 0
+},
+{
+"pattern": "](?i\\8{1,}",
+"pos": 4
+},
+{
+"pattern": "\\s\\400\\0(?L)-\\U00110000?",
+"pos": 2
+},
+{
+"pattern": "\\-(?P\n",
+"pos": 3
+},
+{
+"pattern": "!a",
+"pos": null
+},
+{
+"pattern": "(?i-i:\\B-(?(n)(?i\\u12]",
+"pos": 5
+},
+{
+"pattern": "\\400\\N{[](?>|(?m:",
+"pos": 0
+},
+{
+"pattern": "_\\U0001F600(?!]-(?(0)",
+"pos": 19
+},
+{
+"pattern": "\\Z=(?P<1>(?Pz-a,",
+"pos": 7
+},
+{
+"pattern": "\\sa:",
+"pos": null
+},
+{
+"pattern": ">\\2\\x41 [^(?\\07",
+"pos": 2
+},
+{
+"pattern": "(:\\d(?-",
+"pos": 7
+},
+{
+"pattern": "\\0\\A(?(0)",
+"pos": 7
+},
+{
+"pattern": "{2}*?\n((?P]",
+"pos": 0
+},
+{
+"pattern": "x{99999999999}*((?(1){1,3}",
+"pos": null,
+"other": true
+},
+{
+"pattern": "a>^\\u00e9\\x4",
+"pos": 9
+},
+{
+"pattern": "\\07(?<=x{99999999999}",
+"pos": null,
+"other": true
+},
+{
+"pattern": "$(?=>\\U0001F6001{1,3}x{99999999999}",
+"pos": null,
+"other": true
+},
+{
+"pattern": "]\\0__",
+"pos": null
+},
+{
+"pattern": "x{99999999999}1*?",
+"pos": null,
+"other": true
+},
+{
+"pattern": "é\\d-z\\8(?!(?m:(?!",
+"pos": 6
+},
+{
+"pattern": "\\u00e9(?:(?x)",
+"pos": 9
+},
+{
+"pattern": "\\12(?L)}(?i-i:",
+"pos": 1
+},
+{
+"pattern": "\na\\0,\\N{",
+"pos": 8
+},
+{
+"pattern": "\n(?{1,3}x{99999999999}\\N{",
+"pos": 2
+},
+{
+"pattern": "=b",
+"pos": null
+},
+{
+"pattern": "!(?au)(?=(?i)\\q(?P<a",
+"pos": 5
+},
+{
+"pattern": "^1{1,3}| ",
+"pos": null
+},
+{
+"pattern": "\\07(?a)(?P=n)\\d(?m:>",
+"pos": 3
+},
+{
+"pattern": "\\12:",
+"pos": 1
+},
+{
+"pattern": "(?P<n>(?x)(?i-i:(?P<n>",
+"pos": 6
+},
+{
+"pattern": "z-a[^x{99999999999}",
+"pos": 3
+},
+{
+"pattern": "(?a)>\\N{(?#(?L)",
+"pos": 8
+},
+{
+"pattern": "\\U0001F600\\u12*?(?:",
+"pos": 10
+},
+{
+"pattern": "{,2}(?i)",
+"pos": 0
+},
+{
+"pattern": "(?x)#",
+"pos": null
+},
+{
+"pattern": "a(?(0)=(?(n).",
+"pos": 4
+},
+{
+"pattern": "_\\1\\400\\d-z(?i)\\1",
+"pos": 2
+},
+{
+"pattern": "++(?<{,2}(?t:(?-i:",
+"pos": 0
+},
+{
+"pattern": "*{3,1}b\n\n(?=}",
+"pos": 0
+},
+{
+"pattern": "]$x{99999999999}\\2{,2}\n(?z)",
+"pos": null,
+"other": true
+},
+{
+"pattern": "[^]",
+"pos": 0
+},
+{
+"pattern": "(?<(?-i:(?x)(?L)",
+"pos": 1
+},
+{
+"pattern": "(?>(?:\\A(?P<1>}",
+"pos": 12
+},
+{
+"pattern": "(?P<n>:",
+"pos": 0
+},
+{
+"pattern": "b_\\x4",
+"pos": 2
+},
+{
+"pattern": "\\N{ {\\u00e9",
+"pos": 3
+},
+{
+"pattern": "{1,}*?(?i(?a):>(?<=",
+"pos": 0
+},
+{
+"pattern": "\\07)++\\x4(?#",
+"pos": 3
+},
+{
+"pattern": "=!\\0",
+"pos": null
+},
+{
+"pattern": "\\A#",
+"pos": null
+},
+{
+"pattern": "\\8a,",
+"pos": 1
+},
+{
+"pattern": "(?P=m)\\0\\1(?a)\n\\",
+"pos": 4
+},
+{
+"pattern": "[^\\8\\",
+"pos": 4
+},
+{
+"pattern": "\\q\\Z\\8(?a){,2}",
+"pos": 0
+},
+{
+"pattern": "(?x)(?P=m)aa-z*",
+"pos": 8
+},
+{
+"pattern": "]]a-z\\d>.,",
+"pos": null
+},
+{
+"pattern": "(?(n)(?i},",
+"pos": 3
+},
+{
+"pattern": "|\\07{1,}(?<=(?<!(?<(?(1)",
+"pos": 17
+},
+{
+"pattern": "(?<=(?i",
+"pos": 7
+},
+{
+"pattern": "(?<\\x4\\U00110000^[\\d-z{1,}",
+"pos": 1
+},
+{
+"pattern": "\\--|(?z)",
+"pos": 5
+},
+{
+"pattern": "(?z)[^[",
+"pos": 1
+},
+{
+"pattern": "^\\B{2}\\x41a(?>",
+"pos": 3
+},
+{
+"pattern": "{)(?P<\\12=",
+"pos": 1
+},
+{
+"pattern": "\\07(?<(?#",
+"pos": 4
+},
+{
+"pattern": "\\400{1,}^\\x41(?L) \\d-z",
+"pos": 0
+},
+{
+"pattern": "\\Z>(?(n)(?P=n)\\07{)",
+"pos": 6
+},
+{
+"pattern": "\\u00e9_\\A(?<!b+(?P",
+"pos": 18
+},
+{
+"pattern": "\\x4\\0_(?>",
+"pos": 0
+},
+{
+"pattern": "(?P<\\d-z{1,3}",
+"pos": 4
+},
+{
+"pattern": "(?t:}]{1,}(?=\\U0001F600",
+"pos": 3
+},
+{
+"pattern": "(?-_",
+"pos": 3
+},
+{
+"pattern": "(?x)(?i",
+"pos": 7
+},
+{
+"pattern": "(?L)(?<!",
+"pos": 3
+},
+{
+"pattern": "(?P=m)(?i)++",
+"pos": 4
+},
+{
+"pattern": "é(?>\\x4",
+"pos": 4
+},
+{
+"pattern": "+(?:(?i)",
+"pos": 0
+},
+{
+"pattern": "x{99999999999}(?P<n>{3,1}",
+"pos": null,
+"other": true
+},
+{
+"pattern": "[^é\\x4(?m:(?(0)",
+"pos": 3
+},
+{
+"pattern": "{,2}(?=\\q",
+"pos": 0
+},
+{
+"pattern": "{2}\\8",
+"pos": 0
+},
+{
+"pattern": "]\n",
+"pos": null
+},
+{
+"pattern": "(?au)(?(?<!?\\1\\12(?P=m)",
+"pos": 4
+},
+{
+"pattern": "(?-?=(?i)(?au)\\U0001F600",
+"pos": 3
+},
+{
+"pattern": "\\N{!(?(n)\\B\\w_",
+"pos": 3
+},
+{
+"pattern": "\\4001\n\\(?au)",
+"pos": 0
+},
+{
+"pattern": "!+!",
+"pos": null
+},
+{
+"pattern": "\\u12(?au)(?<=(?P<.",
+"pos": 0
+},
+{
+"pattern": "{1,3}\\q!\\12",
+"pos": 0
+},
+{
+"pattern": "(?L){2}(?(",
+"pos": 3
+},
+{
+"pattern": "b++",
+"pos": null
+},
+{
+"pattern": "\\d-z\\b*?b()",
+"pos": 6
+},
+{
+"pattern": "]\\q(?a)(?(?={,2}",
+"pos": 1
+},
+{
+"pattern": "\\d-z\\400(?:(?i-i:(?P=m)z-a{1,3}",
+"pos": 4
+},
+{
+"pattern": "\\d)((?#(?P=m)",
+"pos": 2
+},
+{
+"pattern": "\\u00e9}(?t:",
+"pos": 10
+},
+{
+"pattern": "\\07\\8[^{1,3}",
+"pos": 4
+},
+{
+"pattern": "(?:\\Z\\N{(?=\\N{(?:}",
+"pos": 5
+},
+{
+"pattern": "|",
+"pos": null
+},
+{
+"pattern": "(?(n)$+(?P=n)\\-!",
+"pos": 3
+},
+{
+"pattern": "*?é",
+"pos": 0
+},
+{
+"pattern": "_\\U00110000(?(1)*\\N{(?P(?P=n)",
+"pos": 1
+},
+{
+"pattern": ">{2}",
+"pos": null
+},
+{
+"pattern": "!(?P\\w!{,2}(?(?P",
+"pos": 2
+},
+{
+"pattern": "_,(?P<n>",
+"pos": 2
+},
+{
+"pattern": "(?=(?P<1>(?(0)!",
+"pos": 7
+},
+{
+"pattern": "(?#(?(?P=n)(?(0)",
+"pos": 14
+},
+{
+"pattern": "z-a\\U0001F600*?",
+"pos": null
+},
+{
+"pattern": "](?m:",
+"pos": 1
+},
+{
+"pattern": ":\\U0001F600\n",
+"pos": null
+},
+{
+"pattern": "(?(n)(?<=-(?",
+"pos": 3
+},
+{
+"pattern": "\\12]^(?(0)z-a(?i)",
+"pos": 1
+},
+{
+"pattern": "(?P<n>(?x)*-(?L)",
+"pos": 6
+},
+{
+"pattern": "(?i-i:\\x41\\1(?-}\\x4",
+"pos": 5
+},
+{
+"pattern": "\\A\\d(?P(?P=n)(?#",
+"pos": 5
+},
+{
+"pattern": "[^(?-i:(?x)\\400(?P<",
+"pos": 11
+},
+{
+"pattern": "(?P=m)(?<!z-a(|(?P<}",
+"pos": 4
+},
+{
+"pattern": "\\2_{1,}\\s(?i)",
+"pos": 1
+},
+{
+"pattern": "(?#\\8\\w(?au)$\\12",
+"pos": 14
+},
+{
+"pattern": "ba-z",
+"pos": null
+},
+{
+"pattern": "\\400(?i-i:",
+"pos": 0
+},
+{
+"pattern": "^)",
+"pos": 1
+},
+{
+"pattern": "((?P<n>(?P<a-z,]",
+"pos": 11
+},
+{
+"pattern": "\\1>-(?<!\\d-z(?z)",
+"pos": 1
+},
+{
+"pattern": "(?a)>(?P<n>(?(1)(?au)(?P<1>",
+"pos": 20
+},
+{
+"pattern": "\\q",
+"pos": 0
+},
+{
+"pattern": "\\x41)(?P<n>(?i)*?*?",
+"pos": 4
+},
+{
+"pattern": "a|\\b\\A",
+"pos": null
+},
+{
+"pattern": "(?(1)[,++(?>",
+"pos": 5
+},
+{
+"pattern": "++\\q \\x4",
+"pos": 0
+},
+{
+"pattern": "-[^\\2(?i-i:{(?<=$",
+"pos": 1
+},
+{
+"pattern": "(?{(?L)(?i",
+"pos": 1
+},
+{
+"pattern": "].",
+"pos": null
+},
+{
+"pattern": "\\d\\u12(?P<#(?i",
+"pos": 2
+},
+{
+"pattern": "{(?#(?(0){,2}\\Z",
+"pos": null
+},
+{
+"pattern": "(?:$(?P<n>(?P\\u12",
+"pos": 11
+},
+{
+"pattern": "\\1",
+"pos": 1
+},
+{
+"pattern": "(?L)(?>\\x4(?(0)(?-i::",
+"pos": 3
+},
+{
+"pattern": "(?z)_*{1,3}(?:",
+"pos": 1
+},
+{
+"pattern": "*_\\-(?(?i)\\-(?<!",
+"pos": 0
+},
+{
+"pattern": "][^\\s1\\u00e9(?-i:",
+"pos": 1
+},
+{
+"pattern": "(?i\\u00e9,\\8(?P=n)",
+"pos": 3
+},
+{
+"pattern": "+#](?L)(?au)(?{1,3}",
+"pos": 0
+},
+{
+"pattern": "{3,1}(?t:(?L)",
+"pos": 1
+},
+{
+"pattern": "{3,1}?{2}(?P=n)(",
+"pos": 1
+},
+{
+"pattern": "(?#(?i-i:{1,3}>](?-i:",
+"pos": 0
+},
+{
+"pattern": "#{2}++(?m:\\Z",
+"pos": 5
+},
+{
+"pattern": "=(?-\\0",
+"pos": 4
+},
+{
+"pattern": "(?(0)(?P<n>",
+"pos": 3
+},
+{
+"pattern": "\\U00110000](?x){1,}(?t:(?z)[^",
+"pos": 0
+},
+{
+"pattern": " (?ix{99999999999}1",
+"pos": 5
+},
+{
+"pattern": "(?P=n)*:{3,1}=z-a",
+"pos": 4
+},
+{
+"pattern": "(?>\\A(?:1(?#",
+"pos": 9
+},
+{
+"pattern": "_(?au)(?i)\\u12{,2}(?m:",
+"pos": 5
+},
+{
+"pattern": "(?m:,x{99999999999}\\u00e9(?t:*?(?>",
+"pos": null,
+"other": true
+},
+{
+"pattern": "{1,}\\q\n",
+"pos": 0
+},
+{
+"pattern": "\\d1|",
+"pos": null
+},
+{
+"pattern": "\\w(?<=+\\N{|\\U00110000",
+"pos": 6
+},
+{
+"pattern": "\\1(?<=a\\2",
+"pos": 1
+},
+{
+"pattern": "](?z)$(?(n){é[^",
+"pos": 2
+},
+{
+"pattern": "(?z)[^",
+"pos": 1
+},
+{
+"pattern": "\\U00110000$",
+"pos": 0
+},
+{
+"pattern": "(?<!(?i-i:++:",
+"pos": 9
+},
+{
+"pattern": "(?(n)\\12[",
+"pos": 3
+},
+{
+"pattern": "b(?#]z-a",
+"pos": 1
+},
+{
+"pattern": "x{99999999999}\nb(?#*",
+"pos": null,
+"other": true
+},
+{
+"pattern": "(?!b\\s=(?=((?(",
+"pos": 14
+},
+{
+"pattern": "((?au)(?P*(?<\\\\8",
+"pos": 5
+},
+{
+"pattern": "\\1(?P=n)\\q(?z)a\\b=",
+"pos": 1
+},
+{
+"pattern": "\\b(?z){1,}\\d",
+"pos": 3
+},
+{
+"pattern": "(?<!é(?P<",
+"pos": 9
+},
+{
+"pattern": "(?P?(?au){++\\b\\07",
+"pos": 1
+},
+{
+"pattern": "[^(?<{3,1}z-a\\x41\\U00110000a-z",
+"pos": 10
+},
+{
+"pattern": "(?#{1](?i-i:\\q\\d-z",
+"pos": 0
+},
+{
+"pattern": "}(?P=n)+(?(",
+"pos": 5
+},
+{
+"pattern": "(?(0)\\x41",
+"pos": 3
+},
+{
+"pattern": "\\x4(?!-\\d-z\\400",
+"pos": 0
+},
+{
+"pattern": "*?\\400\\400\\w(?P<(?:",
+"pos": 0
+},
+{
+"pattern": "(?((?<=[^\\",
+"pos": 9
+},
+{
+"pattern": "]{1,3}a-z",
+"pos": null
+},
+{
+"pattern": ".\\d-z(?(,",
+"pos": 8
+},
+{
+"pattern": "+[",
+"pos": 0
+},
+{
+"pattern": "\\0(?<!(?x))\\8\\x4(?(",
+"pos": 6
+},
+{
+"pattern": "\\s\\x4(?(n)",
+"pos": 2
+},
+{
+"pattern": "(?i-i:(?z)",
+"pos": 5
+},
+{
+"pattern": "{1,3}(?i-i:\\400",
+"pos": 0
+},
+{
+"pattern": "{1,3}\\2 ?\\-",
+"pos": 0
+},
+{
+"pattern": "(?#$(?(n)\\8)(?i)",
+"pos": 10
+},
+{
+"pattern": "1\\0\\2",
+"pos": 4
+},
+{
+"pattern": "(?(]\\U00110000(?i)(?(n)\\u00e9\\U00110000",
+"pos": 3
+},
+{
+"pattern": "\\w\\x41#a-z(?<!^\\U00110000",
+"pos": 15
+},
+{
+"pattern": "\\B)$(?:(?x)(?<",
+"pos": 2
+},
+{
+"pattern": "\\N{{1,3}{1,}?(?P<{",
+"pos": 0
+},
+{
+"pattern": "*?(?P(?<{1,}\\-",
+"pos": 0
+},
+{
+"pattern": "!\n^\\U00110000$\\\\d-z",
+"pos": 3
+},
+{
+"pattern": "(?<=(?<=[^",
+"pos": 8
+},
+{
+"pattern": "\\-",
+"pos": null
+},
+{
+"pattern": "a-z(?t:\\0",
+"pos": 6
+},
+{
+"pattern": "1}a(?i)",
+"pos": 3
+},
+{
+"pattern": "(?(0)!(?i) \\A\\0",
+"pos": 3
+},
+{
+"pattern": "\\s\\u12",
+"pos": 2
+},
+{
+"pattern": "é|",
+"pos": null
+},
+{
+"pattern": "b[.\\07\\x4",
+"pos": 6
+},
+{
+"pattern": "-=(?!",
+"pos": 2
+},
+{
+"pattern": "(?i\\U0001F600\\400.(?<={2}\\",
+"pos": 3
+},
+{
+"pattern": "|{1,3}(?(",
+"pos": 1
+},
+{
+"pattern": "\\-(?au)!\\12(?P<n>)(?>",
+"pos": 6
+},
+{
+"pattern": "*?(?i.(?(1)\\B",
+"pos": 0
+},
+{
+"pattern": "(?-i:\\2x{99999999999}",
+"pos": 6
+},
+{
+"pattern": "\\u12{_\\q\\d-z\\2(?z)",
+"pos": 0
+},
+{
+"pattern": "(?>(?>",
+"pos": 3
+},
+{
+"pattern": "\\x41b",
+"pos": null
+},
+{
+"pattern": "é(?é(?(",
+"pos": 2
+},
+{
+"pattern": "](?<!(?(",
+"pos": 8
+},
+{
+"pattern": "\\u00e9=(?:[\\2\\x41,",
+"pos": 10
+},
+{
+"pattern": "\\q,(?P<n>\\[^{",
+"pos": 0
+},
+{
+"pattern": "\\x4(?P<[(?(n)))",
+"pos": 0
+},
+{
+"pattern": "\\b(?a)(?au)",
+"pos": 2
+},
+{
+"pattern": "\\07\\2{1{3,1}z-a}",
+"pos": 4
+},
+{
+"pattern": "(?<=\\\\d-z(?(n)",
+"pos": 12
+},
+{
+"pattern": "\\x4_\\8 \\12\\",
+"pos": 0
+},
+{
+"pattern": "(?<++!",
+"pos": 1
+},
+{
+"pattern": "a-z\\b",
+"pos": null
+},
+{
+"pattern": "\\d](?(n)",
+"pos": 6
+},
+{
+"pattern": "[(?L)(?L)",
+"pos": 0
+},
+{
+"pattern": "\\B_",
+"pos": null
+},
+{
+"pattern": "((?<!?{1,}(?P<1>\\b",
+"pos": 5
+},
+{
+"pattern": " 1=,b(?-i:a",
+"pos": 5
+},
+{
+"pattern": "=(?(1)\\u12",
+"pos": 6
+},
+{
+"pattern": "(?(n)a-zz-a}a-z.(?:",
+"pos": 3
+},
+{
+"pattern": "(?P<n>\\B| (?t:(?P",
+"pos": 13
+},
+{
+"pattern": "\\1{(?L)",
+"pos": 1
+},
+{
+"pattern": "$\\A",
+"pos": null
+},
+{
+"pattern": "\\b>",
+"pos": null
+},
+{
+"pattern": "(?i)z-a\\8(?L)",
+"pos": 8
+},
+{
+"pattern": "\\d(\\12]\\07(?P=n)(?#",
+"pos": 4
+},
+{
+"pattern": "(?m:{1,}\\d-z{2}(?(0)\\q(?!",
+"pos": 4
+},
+{
+"pattern": "\\U00110000a ",
+"pos": 0
+},
+{
+"pattern": "\\Z(?(0){3,1}",
+"pos": 5
+},
+{
+"pattern": "[^\\d",
+"pos": 0
+},
+{
+"pattern": "x{99999999999}(?i-i:x{99999999999}++",
+"pos": null,
+"other": true
+},
+{
+"pattern": "(?a)x{99999999999}",
+"pos": null,
+"other": true
+},
+{
+"pattern": "+(?-i:\\q?\n",
+"pos": 0
+},
+{
+"pattern": "(]\\s\\qx{99999999999}",
+"pos": 4
+},
+{
+"pattern": "\\x4(?x)(?P<1>",
+"pos": 0
+},
+{
+"pattern": ")|\\Z",
+"pos": 0
+},
+{
+"pattern": "\\400(?<!#\\x4(?(1)",
+"pos": 0
+},
+{
+"pattern": "\\0*?{(?((?P",
+"pos": 8
+},
+{
+"pattern": "${3,1}|(?!\\U0001F600",
+"pos": 2
+},
+{
+"pattern": "(?z){3,1}(?x)",
+"pos": 1
+},
+{
+"pattern": "(?a)\\d-z(?!(?((?P=m)(?!",
+"pos": 14
+},
+{
+"pattern": "(?P=n)(?-\\u00e9(?<=(?=)",
+"pos": 4
+},
+{
+"pattern": "\\w",
+"pos": null
+},
+{
+"pattern": "\\0$(?(n),",
+"pos": 6
+},
+{
+"pattern": "\\u00e9{(?-\\x41",
+"pos": 10
+},
+{
+"pattern": "\\07{,2}((?<\\U00110000{1,}",
+"pos": 9
+},
+{
+"pattern": "(?P<(?=,\\07",
+"pos": 4
+},
+{
+"pattern": "(?((?<({2} =",
+"pos": 3
+},
+{
+"pattern": "(?<=(?(x{99999999999}*?(?=*?",
+"pos": 7
+},
+{
+"pattern": "=\\-\\d",
+"pos": null
+},
+{
+"pattern": "z-a(?m:>",
+"pos": 3
+},
+{
+"pattern": "(?(:(?(1)",
+"pos": 3
+},
+{
+"pattern": "b,",
+"pos": null
+},
+{
+"pattern": "(?P<1>\\12\\1! ",
+"pos": 4
+},
+{
+"pattern": "\\s\\w(?P<1>(?(n)!",
+"pos": 8
+},
+{
+"pattern": "(?=é\\A(?-",
+"pos": 9
+},
+{
+"pattern": "**?|={1,3}(?L)(?-i:",
+"pos": 0
+},
+{
+"pattern": "[^[^(?m:(?#_]",
+"pos": null
+},
+{
+"pattern": "{1,3}\\N{\\u00e9",
+"pos": 0
+},
+{
+"pattern": "(?-\\u00e9(?P=n)é(?\\{2}",
+"pos": 3
+},
+{
+"pattern": "(?:[^(?P=m)\\U0001F600\\u12\\A(?<!",
+"pos": 21
+},
+{
+"pattern": "\\x41(?x)",
+"pos": 4
+},
+{
+"pattern": "\\-(?!(?P< -=",
+"pos": 9
+},
+{
+"pattern": "(?=\\u12(?i)[^",
+"pos": 3
+},
+{
+"pattern": "{1,3}>|[",
+"pos": 0
+},
+{
+"pattern": "|\\u12",
+"pos": 1
+},
+{
+"pattern": "(?P<1>\\d=++(?(x{99999999999}",
+"pos": 4
+},
+{
+"pattern": "(?\\x4\\u12]\\w)",
+"pos": 1
+},
+{
+"pattern": "(?!a\\b(?z)",
+"pos": 7
+},
+{
+"pattern": "\\A(?((?>",
+"pos": 5
+},
+{
+"pattern": "{3,1}>",
+"pos": 1
+},
+{
+"pattern": "(?-x{99999999999}\\U0001F600(?-i:",
+"pos": 4
+},
+{
+"pattern": "(?={2}(a-z",
+"pos": 3
+},
+{
+"pattern": ">(?(\n{,2}",
+"pos": 4
+},
+{
+"pattern": "{{,2}_1(?(0)\\x4(?(n)",
+"pos": 10
+},
+{
+"pattern": "(?L)+*{2}{1,3}}*?",
+"pos": 3
+},
+{
+"pattern": "a1,",
+"pos": null
+},
+{
+"pattern": "\\w\\w(?a)(?i\\U00110000(?>}",
+"pos": 4
+},
+{
+"pattern": "(?#$(?:(?#\\u12",
+"pos": 0
+},
+{
+"pattern": "(?<=(?:](\\u12(?P<n>(?#",
+"pos": 9
+},
+{
+"pattern": "*?\\}\\w{,2}(?<=",
+"pos": 0
+},
+{
+"pattern": "\\x41(?x)(?P\\-(?au)>(",
+"pos": 4
+},
+{
+"pattern": "(?>\\w\\-1!(?(n)",
+"pos": 12
+},
+{
+"pattern": ",[>\\d-z(?<!\\Bb",
+"pos": 3
+},
+{
+"pattern": "[^\\A[\\q",
+"pos": 2
+},
+{
+"pattern": "{1,3}:1{)\\x41\\Z",
+"pos": 0
+},
+{
+"pattern": "(?#{1,3}{2}(?<=(?(1)é",
+"pos": null
+},
+{
+"pattern": "{,2}[^]\\0\\0",
+"pos": 0
+},
+{
+"pattern": "(?i(?au)(?(",
+"pos": 3
+},
+{
+"pattern": "(?=(?(1){1,}#\\d{1,}",
+"pos": 8
+},
+{
+"pattern": "(?P<n>| \\1",
+"pos": 8
+},
+{
+"pattern": "\\U0001F600\\8\\x411\\A",
+"pos": 11
+},
+{
+"pattern": "{1,}\\w(?t:{1,3}",
+"pos": 0
+},
+{
+"pattern": "{\\U0001F600\\A(?#{1,3}\\B(?z)",
+"pos": null
+},
+{
+"pattern": "a-zb*?(?P<n>(?au)\\8(?i-i:",
+"pos": 16
+},
+{
+"pattern": "\\w(?P(?i)\\U0001F600",
+"pos": 3
+},
+{
+"pattern": "?(?|\\07(",
+"pos": 0
+},
+{
+"pattern": "z-aa\\-",
+"pos": null
+},
+{
+"pattern": "}\\u12z-a{3,1}-|#",
+"pos": 1
+},
+{
+"pattern": ":\\d[(?<!(?t:\\2",
+"pos": 3
+},
+{
+"pattern": "(?P<1>(?P?(?<!\n",
+"pos": 4
+},
+{
+"pattern": "a{{1,}",
+"pos": null
+},
+{
+"pattern": "!(?t:{",
+"pos": 4
+},
+{
+"pattern": "(?i-i:>(?(n)^",
+"pos": 5
+},
+{
+"pattern": "(?(1)(?#\\d-z\\N{(?(?<!?",
+"pos": 5
+},
+{
+"pattern": "#a-z$- ",
+"pos": null
+},
+{
+"pattern": "(?P<n>_(?-i:$\\U0001F600\\N{b",
+"pos": 26
+},
+{
+"pattern": ",(?>\\x4",
+"pos": 4
+},
+{
+"pattern": "(?x)\\400(?t:\\u12:",
+"pos": 4
+},
+{
+"pattern": "((?!(?i-i:",
+"pos": 9
+},
+{
+"pattern": "[^(?=\n[^(?au)x{99999999999}",
+"pos": 0
+},
+{
+"pattern": "(?<={2}\\2\\Z++\\x41?",
+"pos": 4
+},
+{
+"pattern": "(?L)\\-\\8",
+"pos": 3
+},
+{
+"pattern": "\\u00e9-}[{",
+"pos": 8
+},
+{
+"pattern": "\\0\\2\\u00e9(?:(?>(?",
+"pos": 3
+},
+{
+"pattern": "{2}z-aa(?(n)\\s",
+"pos": 0
+},
+{
+"pattern": "\\u12(?<\\b-(?P<n>{,2}",
+"pos": 0
+},
+{
+"pattern": "(?au)(?au)\\d-z(?x)\\8\\Z(?P<",
+"pos": 4
+},
+{
+"pattern": "_:(?P<1>(?P<(?P=m)(?au)",
+"pos": 6
+},
+{
+"pattern": "(?-\\b_$",
+"pos": 3
+},
+{
+"pattern": "1(?<",
+"pos": 4
+},
+{
+"pattern": "a\\d(?-(?(1)(?P<n>",
+"pos": 6
+},
+{
+"pattern": "(\\N{",
+"pos": 4
+},
+{
+"pattern": "b]",
+"pos": null
+},
+{
+"pattern": "\\0\\b{,2}",
+"pos": 4
+},
+{
+"pattern": "(?P<1>1",
+"pos": 4
+},
+{
+"pattern": "{2}_",
+"pos": 0
+},
+{
+"pattern": "(?-\\07a-z",
+"pos": 3
+},
+{
+"pattern": "[^*?)",
+"pos": 0
+},
+{
+"pattern": "\\sb\\8\\Z}",
+"pos": 4
+},
+{
+"pattern": "]{2}z-a#",
+"pos": null
+},
+{
+"pattern": "(?((?(1),(?L){1,3}-(?<",
+"pos": 3
+},
+{
+"pattern": "\\x41(?(0)a}{3,1}",
+"pos": 7
+},
+{
+"pattern": "(?(1)\n",
+"pos": 0
+},
+{
+"pattern": "a-z{3,1}(?<!\\N{\\q\\",
+"pos": 4
+},
+{
+"pattern": "{2}{\\u12(?(0)(?a)(?P<1>",
+"pos": 0
+},
+{
+"pattern": "\\N{ \\8{\\N{",
+"pos": 3
+},
+{
+"pattern": "(?-i:a\\wa-z[(?P<1>",
+"pos": 11
+},
+{
+"pattern": ">a(?t:. (?i-i:",
+"pos": 5
+},
+{
+"pattern": "((?-=](?a)\\x4\\d-z",
+"pos": 4
+},
+{
+"pattern": "(?>\\A{3,1}(?i\\0",
+"pos": 6
+},
+{
+"pattern": "(?-i:(?x)a-[^:",
+"pos": 5
+},
+{
+"pattern": "(?(1)\\Z(?P<n>{_",
+"pos": 7
+},
+{
+"pattern": "[^\n{,2}",
+"pos": 0
+},
+{
+"pattern": "\\d-z(?P=n)?",
+"pos": 8
+},
+{
+"pattern": "(?P=m)\\1(?a)\\u00e9(?t:\\u12",
+"pos": 4
+},
+{
+"pattern": "^}(?a)(?a)>",
+"pos": 2
+},
+{
+"pattern": "\\d-z{2}*{3,1}a",
+"pos": 7
+},
+{
+"pattern": "\\B(?P=n)\\ba-zx{99999999999}(?P<n>(?i)",
+"pos": 6
+},
+{
+"pattern": "\\07}(?z)(?<!\\8",
+"pos": 5
+},
+{
+"pattern": "\\400,\\d-z\\1\\d(?-i:",
+"pos": 0
+},
+{
+"pattern": "(?(1)\\s,",
+"pos": 0
+},
+{
+"pattern": "(?i-i:?\\w(?i)(?P<\\x4(?(1)",
+"pos": 5
+},
+{
+"pattern": "=(?=",
+"pos": 1
+},
+{
+"pattern": "x{99999999999}}",
+"pos": null,
+"other": true
+},
+{
+"pattern": "(?={2}\\d-z\\d",
+"pos": 3
+},
+{
+"pattern": "1\\400#",
+"pos": 1
+},
+{
+"pattern": "(?>(?<=(?<!",
+"pos": 7
+},
+{
+"pattern": "(?-(?(1))",
+"pos": 3
+},
+{
+"pattern": "(?#}#\\d-z\\x4",
+"pos": 0
+},
+{
+"pattern": "(?P<1>(?a)",
+"pos": 4
+},
+{
+"pattern": "^!(?au)(?i",
+"pos": 6
+},
+{
+"pattern": "\\B{3,1}a\\B(?(n)",
+"pos": 3
+},
+{
+"pattern": "*?{3,1}\\b\\q",
+"pos": 0
+},
+{
+"pattern": "^(?-",
+"pos": 4
+},
+{
+"pattern": "\\x4\\1*{1,3}-",
+"pos": 0
+},
+{
+"pattern": "\\2\\07(?(",
+"pos": 1
+},
+{
+"pattern": "(?P?(?i-i:\\-,{1,3}(?P<n>",
+"pos": 1
+},
+{
+"pattern": "(?<!(?i\\8(?(=(?au)\\w",
+"pos": 7
+},
+{
+"pattern": "{3,1}?",
+"pos": 1
+},
+{
+"pattern": "(?-i: \\U00110000 (?:",
+"pos": 6
+},
+{
+"pattern": "\\A|\\-(?m:(?a)\\b",
+"pos": 9
+},
+{
+"pattern": "](?(n)",
+"pos": 4
+},
+{
+"pattern": "]1(?(1)\\w\\q =",
+"pos": 9
+},
+{
+"pattern": "\\u00e9|(?P=n)",
+"pos": 11
+},
+{
+"pattern": " \\b{1,}\\2",
+"pos": 3
+},
+{
+"pattern": "\\s\\1\\b(?-i:\\U0001F600\\x4\\b",
+"pos": 3
+},
+{
+"pattern": "++(?!{,2}(?au)\\U00110000(?L)\\N{",
+"pos": 0
+},
+{
+"pattern": "(?i)\\bb(?\\B}",
+"pos": 8
+},
+{
+"pattern": "(?a)\\\\A>(?t:(?z)-",
+"pos": 11
+},
+{
+"pattern": "(?au))=",
+"pos": 4
+},
+{
+"pattern": "é|z-a",
+"pos": null
+},
+{
+"pattern": "(?(n)\\12[^(?P=n)\\q[\\N{",
+"pos": 3
+},
+{
+"pattern": "(?=(?<!\\x41{1,}(?(\\2\\x4",
+"pos": 18
+},
+{
+"pattern": "(?>\\b\\Z:(?au)^",
+"pos": 12
+},
+{
+"pattern": "$\\4001(?(0)(?(1)",
+"pos": 1
+},
+{
+"pattern": "(?P=m)\\s ",
+"pos": 4
+},
+{
+"pattern": "\\B#$1,{\\U00110000",
+"pos": 7
+},
+{
+"pattern": "(?<!(?(",
+"pos": 7
+},
+{
+"pattern": "(?(n){1,}\\Z(?<",
+"pos": 3
+},
+{
+"pattern": "(?:*?",
+"pos": 3
+},
+{
+"pattern": "(?i-i:\\07(?x){+",
+"pos": 5
+},
+{
+"pattern": "a-z,(?i)\\b!(?#",
+"pos": 4
+},
+{
+"pattern": "}(?i-i:\\12{2}!é",
+"pos": 6
+},
+{
+"pattern": "(?x)\\x4(?(n)\\b",
+"pos": 4
+},
+{
+"pattern": "(?P<++|\\\\d-z(?i-i:",
+"pos": 4
+},
+{
+"pattern": ":?(?L)}(?(1)",
+"pos": 5
+},
+{
+"pattern": "(?=(?",
+"pos": 5
+},
+{
+"pattern": "(?P=m)=\\07(?=",
+"pos": 4
+},
+{
+"pattern": "z-a(?P<n>>",
+"pos": 3
+},
+{
+"pattern": " (?(n){1,}(?(n)\\-\\s\\2",
+"pos": 4
+},
+{
+"pattern": "(?a)^",
+"pos": null
+},
+{
+"pattern": "(?P=m)(?i++{\\Z",
+"pos": 4
+},
+{
+"pattern": "(?P<1>(?1(?P=m)\\400",
+"pos": 4
+},
+{
+"pattern": "(?<]\\400(?",
+"pos": 1
+},
+{
+"pattern": "(?i?(?P<(?t:(?P=n)\\",
+"pos": 3
+},
+{
+"pattern": "\\u00e9b\\x41(?.:",
+"pos": 12
+},
+{
+"pattern": "(?P1{3,1}^_|!",
+"pos": 1
+},
+{
+"pattern": "\\N{(?>]1",
+"pos": 3
+},
+{
+"pattern": "(?z)z-a,a-z]^",
+"pos": 1
+},
+{
+"pattern": "(?L)\\U0001F600][^{1,3}",
+"pos": 3
+},
+{
+"pattern": "\\N{(?z)",
+"pos": 3
+},
+{
+"pattern": "(?(0)\\b{1,}",
+"pos": 3
+},
+{
+"pattern": "(?(0)",
+"pos": 3
+},
+{
+"pattern": "\\U0001F600(?=\\d(?i)(?P=m)",
+"pos": 15
+},
+{
+"pattern": "(?P=n){2}z-a",
+"pos": 4
+},
+{
+"pattern": "{?{]*?(",
+"pos": 6
+},
+{
+"pattern": "(?i#",
+"pos": 3
+},
+{
+"pattern": "\\--)(?(1)",
+"pos": 3
+},
+{
+"pattern": "(?#(?a)1?(?(",
+"pos": 12
+},
+{
+"pattern": "?{1,3}(?x)#é",
+"pos": 0
+},
+{
+"pattern": "(?(0):x{99999999999}{,2}(?-\\-\\0",
+"pos": 3
+},
+{
+"pattern": "(?-i:\\8{3,1}\\u12++\\q\\0",
+"pos": 6
+},
+{
+"pattern": "\\x41.(?au)(?#",
+"pos": 9
+},
+{
+"pattern": "a-z(?a)x{99999999999}\\d\\8{1,}]",
+"pos": 3
+},
+{
+"pattern": "(?-{1,3}(?i)(?(1)",
+"pos": 3
+},
+{
+"pattern": "(?<=(?t:*][^(?<\\07",
+"pos": 7
+},
+{
+"pattern": "\\b(?a)(?au)\\B+\\d\\x4",
+"pos": 2
+},
+{
+"pattern": "(?#(?i-i:(?-",
+"pos": 0
+},
+{
+"pattern": "\\A(?x)\\B(?!{x{99999999999}",
+"pos": 2
+},
+{
+"pattern": "+\\s:#}",
+"pos": 0
+},
+{
+"pattern": "\\0\\400(?i",
+"pos": 2
+},
+{
+"pattern": "++(?P=m)\\d-z(?P=n)\\N{x{99999999999}",
+"pos": 0
+},
+{
+"pattern": ",\\N{(?(0)(?(0)\\B",
+"pos": 4
+},
+{
+"pattern": "*(?P<",
+"pos": 0
+},
+{
+"pattern": "(?#a-z(?P<",
+"pos": 0
+},
+{
+"pattern": "(?(0))(?P=n)(?(1)",
+"pos": 3
+},
+{
+"pattern": "+{2}\\A+(?!\\",
+"pos": 0
+},
+{
+"pattern": "(?m:(?i-i:",
+"pos": 9
+},
+{
+"pattern": "\\-(?i)(?",
+"pos": 2
+},
+{
+"pattern": "[^(?i-i:x{99999999999}(?P(?<=#(?P=n)",
+"pos": 0
+},
+{
+"pattern": "}(?L)\\x4[\\x41(?(n)",
+"pos": 4
+},
+{
+"pattern": "(?=,(?x)(?=*!",
+"pos": 4
+},
+{
+"pattern": "\\A+",
+"pos": 2
+},
+{
+"pattern": "\\-(?(0)\\w*?",
+"pos": 5
+},
+{
+"pattern": "1(?(a\\q\\-[",
+"pos": 4
+},
+{
+"pattern": "(?x)z-az-a}[^(?i{1,3}",
+"pos": 11
+},
+{
+"pattern": "}(?x)",
+"pos": 1
+},
+{
+"pattern": "?=(?m:x{99999999999}(?(n).",
+"pos": 0
+},
+{
+"pattern": "{1,}>#(?<(?z)",
+"pos": 0
+},
+{
+"pattern": "(?P=n){3,1}\\12(?i",
+"pos": 4
+},
+{
+"pattern": "*?(?(n)\\B\\2",
+"pos": 0
+},
+{
+"pattern": "\\B)\\u12)(?=[:",
+"pos": 2
+},
+{
+"pattern": "+++",
+"pos": 0
+},
+{
+"pattern": "(?!\\b-.(?i)",
+"pos": 7
+},
+{
+"pattern": "{\\N{(?P<1>\\U0001F600\\q}\\d-z",
+"pos": 1
+},
+{
+"pattern": "(?i):b\\2\\x41\\d-z(?<!",
+"pos": 7
+},
+{
+"pattern": "\\w\\x4(?(0)",
+"pos": 2
+},
+{
+"pattern": "(?(0)(?P\\q.\\0",
+"pos": 3
+},
+{
+"pattern": "{1,3}-\\db\\U00110000",
+"pos": 0
+},
+{
+"pattern": "(?((?<{1,},",
+"pos": 3
+},
+{
+"pattern": "x{99999999999}\\x4}(?<!(?<(?i-i:",
+"pos": null,
+"other": true
+},
+{
+"pattern": "+(?>\\0\\x4>",
+"pos": 0
+},
+{
+"pattern": "(?au),(?i{3,1}",
+"pos": 4
+},
+{
+"pattern": "(?P<1>(?a)(?=((?i\\x4",
+"pos": 4
+},
+{
+"pattern": "(?=(?:^]",
+"pos": 3
+},
+{
+"pattern": "{3,1}[\\-,é\\1",
+"pos": 1
+},
+{
+"pattern": "\\x41(?-\\",
+"pos": 7
+},
+{
+"pattern": "\\B(?i",
+"pos": 5
+},
+{
+"pattern": "\\s.(?au)\\07",
+"pos": 7
+},
+{
+"pattern": "\\u00e9(?#",
+"pos": 6
+},
+{
+"pattern": "(?L)\\-(?-i:é",
+"pos": 3
+},
+{
+"pattern": "\\-(?\\Z(?\\N{\\B ",
+"pos": 3
+},
+{
+"pattern": "(?P<1>(?<!{2}\\w",
+"pos": 4
+},
+{
+"pattern": "#(?-i:",
+"pos": 1
+},
+{
+"pattern": "(?#(?P=n)-",
+"pos": null
+},
+{
+"pattern": " \\d(?a){3,1}(?P<1>_",
+"pos": 3
+},
+{
+"pattern": "{2}\\1(?i]\\0",
+"pos": 0
+},
+{
+"pattern": "(?m:(?(0)(?P<1>",
+"pos": 7
+},
+{
+"pattern": "\\A(?i)*?_(?i)",
+"pos": 2
+},
+{
+"pattern": ")1",
+"pos": 0
+},
+{
+"pattern": "a(?i)(?P<n>\\07[^",
+"pos": 1
+},
+{
+"pattern": ".^",
+"pos": null
+},
+{
+"pattern": "{1,}a-z(?>(?(",
+"pos": 0
+},
+{
+"pattern": "++#*",
+"pos": 0
+},
+{
+"pattern": "(?=^]={,2}(?\\x4",
+"pos": 11
+},
+{
+"pattern": "\\s(?i-i:",
+"pos": 7
+},
+{
+"pattern": "\\8(?(1)",
+"pos": 1
+},
+{
+"pattern": "{1,3}(",
+"pos": 0
+},
+{
+"pattern": "?a\\A",
+"pos": 0
+},
+{
+"pattern": "#(?<!:(?<!{3,1}",
+"pos": 11
+},
+{
+"pattern": "!(?<=\\2 {1,}(?P<1>\\s",
+"pos": 6
+},
+{
+"pattern": "\\d-za_(?-i:",
+"pos": 6
+},
+{
+"pattern": "(?t:(?a)(?-\\8 ",
+"pos": 3
+},
+{
+"pattern": "][^\\U0001F600\\U00110000(?(1)] ",
+"pos": 13
+},
+{
+"pattern": "z-a(?a)\\q \\07 |",
+"pos": 3
+},
+{
+"pattern": "\\400](?L)[(?(n)\\x4(?",
+"pos": 0
+},
+{
+"pattern": "\\8(",
+"pos": 1
+},
+{
+"pattern": "\\0\\\\d-z(?z)(?(n)(?P[",
+"pos": 8
+},
+{
+"pattern": ":[^a-z^!(?x)",
+"pos": 1
+},
+{
+"pattern": "\\U0001F600(?P<\\B(?P=n)_(?m:",
+"pos": 14
+},
+{
+"pattern": "{2}\\b}\\b\\x41(?P=m)b",
+"pos": 0
+},
+{
+"pattern": "(?<{2}(?x)",
+"pos": 1
+},
+{
+"pattern": "(?-(?P=m)z-a\\u00e9",
+"pos": 3
+},
+{
+"pattern": "{2}:^(?au)",
+"pos": 0
+},
+{
+"pattern": "\\s(?(n)\n_",
+"pos": 5
+},
+{
+"pattern": "|\\400a-z{1,3}:(?P<",
+"pos": 1
+},
+{
+"pattern": "\\qaa-z(",
+"pos": 0
+},
+{
+"pattern": "(?z)(?>",
+"pos": 1
+},
+{
+"pattern": "\\B\\x4",
+"pos": 2
+},
+{
+"pattern": "\\bx{99999999999}",
+"pos": null,
+"other": true
+},
+{
+"pattern": "!(?i)\\s_(?:",
+"pos": 1
+},
+{
+"pattern": "(?z)(?(n)(?<(?P\\A\\x41(?>",
+"pos": 1
+},
+{
+"pattern": "{1,}\\400(?P<:",
+"pos": 0
+},
+{
+"pattern": "a(?i-i:(?\\x4\\d\\1",
+"pos": 6
+},
+{
+"pattern": "\\s\\u00e9(?!",
+"pos": 8
+},
+{
+"pattern": "++(?au)\\x41é",
+"pos": 0
+},
+{
+"pattern": "(?P=n)\\-\\U0001F600",
+"pos": 4
+},
+{
+"pattern": "!(?=#(?:]é1",
+"pos": 5
+},
+{
+"pattern": "\\2,\\12(?!(?<!",
+"pos": 1
+},
+{
+"pattern": "(?a\\dx{99999999999}(?:",
+"pos": 3
+},
+{
+"pattern": "b\\d-z(?a)",
+"pos": 5
+},
+{
+"pattern": "|)z-a?(?x)\\U00110000",
+"pos": 1
+},
+{
+"pattern": "\\u12(?i}(?P=m)",
+"pos": 0
+},
+{
+"pattern": "(?<=:\\+\\400)",
+"pos": 7
+},
+{
+"pattern": "{\\Z",
+"pos": null
+},
+{
+"pattern": "(?au)(?P<1>\\x4\\U0001F600?=",
+"pos": 4
+},
+{
+"pattern": "(?P<n>(?L){1,}b\\U00110000=",
+"pos": 9
+},
+{
+"pattern": "\\u00e9+(?#{2}{,2},",
+"pos": 7
+},
+{
+"pattern": "(?<1\\0_\\1\n(?=",
+"pos": 1
+},
+{
+"pattern": "\\A(?P=n)",
+"pos": 6
+},
+{
+"pattern": "(?=(?P",
+"pos": 6
+},
+{
+"pattern": "\\x41{1,}",
+"pos": null
+},
+{
+"pattern": "[^](?#",
+"pos": 0
+},
+{
+"pattern": "\\8a\\U00110000\\d-z^",
+"pos": 1
+},
+{
+"pattern": "(?<!\\U00110000(\\d-z(?<!",
+"pos": 4
+},
+{
+"pattern": "(?.\\q(?m:é\\s",
+"pos": 1
+},
+{
+"pattern": "\\1(?#{,2}\\8",
+"pos": 1
+},
+{
+"pattern": "(?(0)\\[^\\B,\\U0001F600",
+"pos": 3
+},
+{
+"pattern": "[(?>(?P=n)\\U00110000\\-(?:",
+"pos": 10
+},
+{
+"pattern": "\\u00e9(?=\\b:{,2}\\U0001F600^",
+"pos": 6
+},
+{
+"pattern": "\\12(?(0)}\\12{2}$",
+"pos": 1
+},
+{
+"pattern": ":+(?-|)\\07",
+"pos": 5
+},
+{
+"pattern": "{,2}\\w",
+"pos": 0
+},
+{
+"pattern": "(?x)\\B++!)-(?<!",
+"pos": 6
+},
+{
+"pattern": "\\400(?a)\\A(?!(?:|",
+"pos": 0
+},
+{
+"pattern": "(?(n)^\\s(?",
+"pos": 3
+},
+{
+"pattern": "\\8{,2}\\U00110000\\B",
+"pos": 1
+},
+{
+"pattern": "(?:(?(n)",
+"pos": 6
+},
+{
+"pattern": "\\B(?i-i:(?P<1>z-a(?(n)",
+"pos": 7
+},
+{
+"pattern": "1é]é{,2}",
+"pos": null
+},
+{
+"pattern": "a-z{1,}",
+"pos": null
+},
+{
+"pattern": "(?x):(?P<n>!",
+"pos": 5
+},
+{
+"pattern": "\\d-z\\400(?(n)\\b",
+"pos": 4
+},
+{
+"pattern": "(?P<1>\\B*?",
+"pos": 4
+},
+{
+"pattern": "\\07)(?au)[\\d-z(?>\\x4",
+"pos": 3
+},
+{
+"pattern": "\\d-z?",
+"pos": null
+},
+{
+"pattern": "\\8\\1:\\8(?P<1>(?<=(?i)",
+"pos": 1
+},
+{
+"pattern": "\\0]}\\(?-(?#\\8",
+"pos": 8
+},
+{
+"pattern": "(?>{2}(?:(?z)* {1,3}",
+"pos": 3
+},
+{
+"pattern": "\\Z(?P=m)\\u12(?P=n)\\-\\A\\U0001F600",
+"pos": 6
+},
+{
+"pattern": ">\\s[^",
+"pos": 3
+},
+{
+"pattern": "|]?(?a)(?é",
+"pos": 3
+},
+{
+"pattern": "\\q\\Z",
+"pos": 0
+},
+{
+"pattern": "\\1(?<!(?#*(?(0)",
+"pos": 1
+},
+{
+"pattern": " (?-i:",
+"pos": 1
+},
+{
+"pattern": "(?-\\w",
+"pos": 3
+},
+{
+"pattern": "{1,}#\\u00e9\\u00e9\\q{1,}(?a)",
+"pos": 0
+},
+{
+"pattern": "\\d-zz-a((?P",
+"pos": 11
+},
+{
+"pattern": "(?($(?iz-a",
+"pos": 3
+},
+{
+"pattern": "\\8\\u12]\\1(?#",
+"pos": 1
+},
+{
+"pattern": "{\\q(?P<n>\\s(?<",
+"pos": 1
+},
+{
+"pattern": "(?>(?!a^(?i(?a)[^",
+"pos": 11
+},
+{
+"pattern": "(?=^{,2}",
+"pos": 4
+},
+{
+"pattern": "\\u00e9_(?P<{1,3}(?#",
+"pos": 11
+},
+{
+"pattern": "(?<!(?t:(?-i:(?P<\\400",
+"pos": 7
+},
+{
+"pattern": " \\07(?z)(?(1)(?P<",
+"pos": 5
+},
+{
+"pattern": "\\U0001F600-a",
+"pos": null
+},
+{
+"pattern": "](?#\\8(?z)",
+"pos": null
+},
+{
+"pattern": "(?P=m)(?!(?i",
+"pos": 4
+},
+{
+"pattern": "a(?<=(?i(?#(?#\\w",
+"pos": 8
+},
+{
+"pattern": "{3,1}|",
+"pos": 1
+},
+{
+"pattern": ">{3,1}}",
+"pos": 2
+},
+{
+"pattern": "\\U00110000>(?(0){1,3}",
+"pos": 0
+},
+{
+"pattern": "!\\1",
+"pos": 2
+},
+{
+"pattern": "{1,3}+*(?i)>",
+"pos": 0
+},
+{
+"pattern": "(?i)(?(n)1\\x4",
+"pos": 7
+},
+{
+"pattern": "? (?P<1>+(?-",
+"pos": 0
+},
+{
+"pattern": "\\U0001F600(?>",
+"pos": 10
+},
+{
+"pattern": "(?\\81",
+"pos": 1
+},
+{
+"pattern": "(?i-i:(?-i:(?x)",
+"pos": 5
+},
+{
+"pattern": "#(?P",
+"pos": 4
+},
+{
+"pattern": "\\400{3,1}(?P(?(0)\\s",
+"pos": 0
+},
+{
+"pattern": "\\U00110000(?i){2}\\8(?P",
+"pos": 0
+},
+{
+"pattern": "(?P<{1,}",
+"pos": 4
+},
+{
+"pattern": ":>",
+"pos": null
+},
+{
+"pattern": "(?(\\-(?i\\baa-z",
+"pos": 3
+},
+{
+"pattern": "\\Zz-a: ",
+"pos": null
+},
+{
+"pattern": "(?P<",
+"pos": 4
+},
+{
+"pattern": "\\x41{2}(?P<",
+"pos": 11
+},
+{
+"pattern": "($\\u00e9{1,3},\\U001100001",
+"pos": 14
+},
+{
+"pattern": "\\A(?(0)#",
+"pos": 5
+},
+{
+"pattern": "(?<[^{2}a",
+"pos": 1
+},
+{
+"pattern": "(?>(?>(?(1)",
+"pos": 6
+},
+{
+"pattern": "=*?",
+"pos": null
+},
+{
+"pattern": "(?P(?L)\\q\\d{2}(?P=m)",
+"pos": 1
+},
+{
+"pattern": "#(?i\n(?L)(?P=m)(?a)(?P=m)",
+"pos": 4
+},
+{
+"pattern": "\\u00e9^\\x4(?>a",
+"pos": 7
+},
+{
+"pattern": "(?i)(?i-i:\\0\\w1$",
+"pos": 9
+},
+{
+"pattern": "{1,3}\\B",
+"pos": 0
+},
+{
+"pattern": "\\wx{99999999999})(?i)(?(0)(?P<1>",
+"pos": null,
+"other": true
+},
+{
+"pattern": "{1,}(?P=m)é",
+"pos": 0
+},
+{
+"pattern": "(?i)*?\\U00110000(?P<(?",
+"pos": 4
+},
+{
+"pattern": "^(?>(?-(?(n)?\\U00110000",
+"pos": 7
+},
+{
+"pattern": "(?P:(?-i:\\12",
+"pos": 1
+},
+{
+"pattern": "|\\s^(?-{,2}$(?=",
+"pos": 7
+},
+{
+"pattern": "(?au)\\B\\q(?((?t:\\q",
+"pos": 4
+},
+{
+"pattern": "a[",
+"pos": 1
+},
+{
+"pattern": "\\1{1,}",
+"pos": 1
+},
+{
+"pattern": "\\12\\d{1,3}(?P<\\s",
+"pos": 1
+},
+{
+"pattern": "[^(?t:{,2}(?i",
+"pos": 0
+},
+{
+"pattern": "{,2}*",
+"pos": 0
+},
+{
+"pattern": "[{,2}",
+"pos": 0
+},
+{
+"pattern": "[^(?(n)",
+"pos": 0
+},
+{
+"pattern": "\\u00e9{3,1}|.$",
+"pos": 7
+},
+{
+"pattern": "\\d(?au)(?<(?-i:\\N{",
+"pos": 6
+},
+{
+"pattern": "(?-\\d",
+"pos": 3
+},
+{
+"pattern": "\\u12(?i)\\u121(?P<",
+"pos": 0
+},
+{
+"pattern": "(?(0)(?(n)",
+"pos": 3
+},
+{
+"pattern": "(?!](?:{\\A:++",
+"pos": 4
+},
+{
+"pattern": "\\s1(?P<1>",
+"pos": 7
+},
+{
+"pattern": "(?:\\u00e9\\07\\(?-",
+"pos": 0
+},
+{
+"pattern": "(?au)\\-(?-i:b\\u12(?-i:",
+"pos": 4
+},
+{
+"pattern": "(?<(?P<n>\\1(?(",
+"pos": 1
+},
+{
+"pattern": "\\U00110000*\\d-z",
+"pos": 0
+},
+{
+"pattern": "(?P=n)(?",
+"pos": 4
+},
+{
+"pattern": "(?i)(?P<*?#\n(?P=m)_",
+"pos": 8
+},
+{
+"pattern": "}:",
+"pos": null
+},
+{
+"pattern": "\\d-z$_(?((?<\\A",
+"pos": 9
+},
+{
+"pattern": "(?i\\A",
+"pos": 3
+},
+{
+"pattern": ">(?L)\\N{(?x)",
+"pos": 4
+},
+{
+"pattern": "{1,3}((?(0)\\x4}",
+"pos": 0
+},
+{
+"pattern": "\\400\\(?(1)(?a)\\12_\\w",
+"pos": 0
+},
+{
+"pattern": "a\\U00110000a-z\\2\\d(",
+"pos": 1
+},
+{
+"pattern": "(?t:(?#(?m:{\\da-",
+"pos": 3
+},
+{
+"pattern": "\na\\d_(?>)",
+"pos": null
+},
+{
+"pattern": ")\\w(?-i:#.]",
+"pos": 0
+},
+{
+"pattern": "a-z(??[^",
+"pos": 4
+},
+{
+"pattern": "(?={2}(?-",
+"pos": 3
+},
+{
+"pattern": "\\s=(?i)(?(*\\(?!",
+"pos": 3
+},
+{
+"pattern": "\\s{1,3}",
+"pos": null
+},
+{
+"pattern": "é\\07",
+"pos": null
+},
+{
+"pattern": "\\B=(?(n)){2}\\q",
+"pos": 6
+},
+{
+"pattern": "(\\N{\\N{\\N{(?#\\x41\\",
+"pos": 17
+},
+{
+"pattern": "(?P=n)(?au)\\U0001F600\\s(?au)",
+"pos": 4
+},
+{
+"pattern": "{2}(?",
+"pos": 0
+},
+{
+"pattern": "\\N{{3,1}{2}z-a(?L)\\q(?au)",
+"pos": 0
+},
+{
+"pattern": "{3,1})!(?a)(?((?m:{,2}",
+"pos": 1
+},
+{
+"pattern": "1((?L)",
+"pos": 5
+},
+{
+"pattern": "$1\\12(?(?<=a",
+"pos": 3
+},
+{
+"pattern": "(?>(?:",
+"pos": 3
+},
+{
+"pattern": "(?P<n>\\A",
+"pos": 0
+},
+{
+"pattern": "|(?<=(?P<n>(?=",
+"pos": 11
+},
+{
+"pattern": "(?m:+",
+"pos": 4
+},
+{
+"pattern": "\\B\\U0001F600",
+"pos": null
+},
+{
+"pattern": "(?a),(?>\\s(?i",
+"pos": 13
+},
+{
+"pattern": "\\U0001F600(?-[*",
+"pos": 13
+},
+{
+"pattern": "\\q\\q(?P=n)}\\2[",
+"pos": 0
+},
+{
+"pattern": " (?L)\\12\\U00110000(?(1)\\Z|",
+"pos": 4
+},
+{
+"pattern": "(?P<(?P=n)",
+"pos": 4
+},
+{
+"pattern": "(?P<(?>(?L)\\d-z-\\U0001F600\\x4",
+"pos": 4
+},
+{
+"pattern": "{1,3}(?P=n)(?P=n)++=(?",
+"pos": 0
+},
+{
+"pattern": "\\U0001F600b+\\Z(?m:-",
+"pos": 14
+},
+{
+"pattern": "\\b{,2}\\d{(?a)(?<(?-",
+"pos": 2
+},
+{
+"pattern": "\\x41\\u12\\12(?x)=(?z)!",
+"pos": 4
+},
+{
+"pattern": "(?a)++1\\12",
+"pos": 4
+},
+{
+"pattern": "{2})\\u00e9",
+"pos": 0
+},
+{
+"pattern": ".(?P=n)(?m:(?#\\N{\\Z",
+"pos": 5
+},
+{
+"pattern": "(?(n)\\2!$",
+"pos": 3
+},
+{
+"pattern": "^(?i-i:(?<=",
+"pos": 6
+},
+{
+"pattern": "(?i-i:.",
+"pos": 5
+},
+{
+"pattern": "(?-\\07",
+"pos": 3
+},
+{
+"pattern": "}\\07",
+"pos": null
+},
+{
+"pattern": "b$",
+"pos": null
+},
+{
+"pattern": "(?i)z-a\\sa(?P=n):",
+"pos": 14
+},
+{
+"pattern": "++.é^(?-\\0(?#",
+"pos": 0
+},
+{
+"pattern": "(?i-i:(?(0)(?P(?é ",
+"pos": 5
+},
+{
+"pattern": "#(?i_\\0\\B*[^",
+"pos": 4
+},
+{
+"pattern": "\\d\\400",
+"pos": 2
+},
+{
+"pattern": "{1,3}\\07{,2}\\u12x{99999999999}*(?",
+"pos": 0
+},
+{
+"pattern": "(?((?!\\U00110000",
+"pos": 3
+},
+{
+"pattern": "++\\12",
+"pos": 0
+},
+{
+"pattern": "\\q\\d?\\2",
+"pos": 0
+},
+{
+"pattern": "\\q\\07\\x41(?i^{",
+"pos": 0
+},
+{
+"pattern": "(?(x{99999999999}{3,1}(?au)\\2",
+"pos": 3
+},
+{
+"pattern": "{,2}{{1,}x{99999999999}\\A",
+"pos": 0
+},
+{
+"pattern": "(?z)\\2",
+"pos": 1
+},
+{
+"pattern": "{1,3}\\1:\\0",
+"pos": 0
+},
+{
+"pattern": "(?(n)z-a{3,1}(?!\\400(?<!(?(",
+"pos": 3
+},
+{
+"pattern": "\\B=?\\u12\\1é$",
+"pos": 4
+},
+{
+"pattern": "\\s(?-i:\\d-z(?P(?-i:\\B-",
+"pos": 12
+},
+{
+"pattern": "{1,}\\-\n\\d\\q[",
+"pos": 0
+},
+{
+"pattern": "a\\w(?!)",
+"pos": null
+},
+{
+"pattern": "\\x4\\N{!\\07",
+"pos": 0
+},
+{
+"pattern": "](?(0){1,3}z-a!(?x)\\400",
+"pos": 4
+},
+{
+"pattern": "a-z\\-(?=(?:(?i\\d(?P<n>",
+"pos": 14
+},
+{
+"pattern": "\\U0001F600(?:[=]{1,3}",
+"pos": 10
+},
+{
+"pattern": "\\x4(?i-i:1",
+"pos": 0
+},
+{
+"pattern": "(?(n)\\Z=]",
+"pos": 3
+},
+{
+"pattern": "(?:\\B(?<{2}(?i\\07.",
+"pos": 6
+},
+{
+"pattern": "{,2}{2}\\400)",
+"pos": 0
+},
+{
+"pattern": "?(?m:\\12|\\Z*?a",
+"pos": 0
+},
+{
+"pattern": "](?i(?Pé",
+"pos": 4
+},
+{
+"pattern": "{3,1}(?P=n)[",
+"pos": 1
+},
+{
+"pattern": "#\\x4(?>(?(\\8\\d\\x41",
+"pos": 1
+},
+{
+"pattern": "(?P<(?i-i:",
+"pos": 4
+},
+{
+"pattern": "+a-z(?i-i:]",
+"pos": 0
+},
+{
+"pattern": "(?a)#1",
+"pos": null
+},
+{
+"pattern": "(?P=m)(?(1)(?#,[^(?:",
+"pos": 4
+},
+{
+"pattern": "#(?P<1>{2}++(?au)",
+"pos": 5
+},
+{
+"pattern": "]z-a(?(1):",
+"pos": 4
+},
+{
+"pattern": "\\2\\-",
+"pos": 1
+},
+{
+"pattern": "(?:\\400",
+"pos": 3
+},
+{
+"pattern": "_(?i|(?x{99999999999}\\8",
+"pos": 4
+},
+{
+"pattern": "\n{1,3}",
+"pos": null
+},
+{
+"pattern": "#\\dé",
+"pos": null
+},
+{
+"pattern": "}_-",
+"pos": null
+},
+{
+"pattern": "(?i\\B(?<!\\b",
+"pos": 3
+},
+{
+"pattern": "\\u00e9\\0(?(n)(?P(?P<",
+"pos": 11
+},
+{
+"pattern": "$é{1,3},",
+"pos": null
+},
+{
+"pattern": ")(?>(?-i:z-a(?<(?t:(?>",
+"pos": 0
+},
+{
+"pattern": "(?t:,][^",
+"pos": 3
+},
+{
+"pattern": "(?P<n>|\\U00110000",
+"pos": 7
+},
+{
+"pattern": "{,2}[^",
+"pos": 0
+},
+{
+"pattern": "\\Z=",
+"pos": null
+},
+{
+"pattern": "=]:[\\u12",
+"pos": 4
+},
+{
+"pattern": "_(?#(?>",
+"pos": 1
+},
+{
+"pattern": "(?i-i:{,2}\\d-z(?(n)$+",
+"pos": 5
+},
+{
+"pattern": "1]\\N{",
+"pos": 5
+},
+{
+"pattern": "\\0(?=\\2\\N{\\8(?>\\2",
+"pos": 6
+},
+{
+"pattern": "{2}\\w(?P)\\q.(?-",
+"pos": 0
+},
+{
+"pattern": "\\12\\Z(?:*",
+"pos": 1
+},
+{
+"pattern": "\\N{(?-,\\400\\07(?i)_",
+"pos": 3
+},
+{
+"pattern": "\\U00110000\\400#",
+"pos": 0
+},
+{
+"pattern": ">)|a-z(?a)",
+"pos": 1
+},
+{
+"pattern": "\\d-z_\\s(?P=m)\\N{",
+"pos": 11
+},
+{
+"pattern": "\n(?m:\\A\\12",
+"pos": 8
+},
+{
+"pattern": ">](?t:",
+"pos": 5
+},
+{
+"pattern": "x{99999999999}$",
+"pos": null,
+"other": true
+},
+{
+"pattern": "(?({3,1}\\12(?(0)\\s",
+"pos": 3
+},
+{
+"pattern": "(\\U0001F600(?-])\\b(?>",
+"pos": 14
+},
+{
+"pattern": "\\07\\U0001F600(?P<\\U00110000[\n$",
+"pos": 17
+},
+{
+"pattern": "\n{,2}(?m:?(?",
+"pos": 9
+},
+{
+"pattern": "\\12{1,3}",
+"pos": 1
+},
+{
+"pattern": "-(?i-i:b",
+"pos": 6
+},
+{
+"pattern": "[^\\8][(?P=m)\\d",
+"pos": 2
+},
+{
+"pattern": "(?=(?-$\\q,(?x)",
+"pos": 6
+},
+{
+"pattern": "\\b1[^>{1,3}!",
+"pos": 3
+},
+{
+"pattern": "(?>b\\12(?z)z-a",
+"pos": 5
+},
+{
+"pattern": ".\\q\\d-z",
+"pos": 1
+},
+{
+"pattern": "(?au)(?a)",
+"pos": 4
+},
+{
+"pattern": "(?t:(?P<(?(n)b1",
+"pos": 3
+},
+{
+"pattern": "a-z[\\x41\\0(?(",
+"pos": 3
+},
+{
+"pattern": "]\\x41",
+"pos": null
+},
+{
+"pattern": "\\A++(?P<n>\\Z(?(1)",
+"pos": 2
+},
+{
+"pattern": ":\\N{(?<=\\b\\07(?P",
+"pos": 4
+},
+{
+"pattern": "(?:\\\\u12}(?(1)(?<(?L)",
+"pos": 15
+},
+{
+"pattern": "(?P<{1,}\\b(?t:\\q\\q.",
+"pos": 4
+},
+{
+"pattern": "(?-a+++",
+"pos": 4
+},
+{
+"pattern": "](?i)]\\x4",
+"pos": 1
+},
+{
+"pattern": "}\\d-z,!",
+"pos": null
+},
+{
+"pattern": "\\B{,2}\\400\\b\\B",
+"pos": 2
+},
+{
+"pattern": "{3,1}>(?(n)*?.",
+"pos": 1
+},
+{
+"pattern": "(?>,\\b(?m:\\2",
+"pos": 11
+},
+{
+"pattern": "++\\1]?=",
+"pos": 0
+},
+{
+"pattern": "\\U0001F600(?t:",
+"pos": 13
+},
+{
+"pattern": "(?P=m)(?i",
+"pos": 4
+},
+{
+"pattern": "\\Z\\8(?>",
+"pos": 3
+},
+{
+"pattern": "\\w\\07",
+"pos": null
+},
+{
+"pattern": "\\(?<=",
+"pos": null
+},
+{
+"pattern": "\\400{3,1}?(?P=n)\\u12(?>{,2}",
+"pos": 0
+},
+{
+"pattern": "{1,}|\\B(?P=n)+(?!",
+"pos": 0
+},
+{
+"pattern": "\\s=",
+"pos": null
+},
+{
+"pattern": "|(?i-i:",
+"pos": 6
+},
+{
+"pattern": "[z-a",
+"pos": 1
+},
+{
+"pattern": "(?P<1>(?(0)\\u12{3,1}{2}",
+"pos": 4
+},
+{
+"pattern": "\\d-z(?(?i-i:\\b(?m:\\400(?z)",
+"pos": 7
+},
+{
+"pattern": "(?:$x{99999999999}(?^\\",
+"pos": null,
+"other": true
+},
+{
+"pattern": "\\A{,2}(?(n)(?:](?P<1>(?=",
+"pos": 2
+},
+{
+"pattern": "(?z){2}!.!",
+"pos": 1
+},
+{
+"pattern": "(?i(?t:z-a|\\U00110000\\b",
+"pos": 3
+},
+{
+"pattern": "(?(1)(?x)[\\u00e9|(?au)",
+"pos": 5
+},
+{
+"pattern": "\\x41(?<=(?(1)x{99999999999}1\\Z\\u12",
+"pos": 13
+},
+{
+"pattern": "*?(?P<n>z-a(?(\\b(?i),",
+"pos": 0
+},
+{
+"pattern": "(?P=m)(?<\\0\\8\\q1",
+"pos": 4
+},
+{
+"pattern": "z-az-a(?-\\u00e9\\N{++\\Z",
+"pos": 9
+},
+{
+"pattern": "=\\d-z\\0\\x4#\n",
+"pos": 7
+},
+{
+"pattern": "\\A\\x411",
+"pos": null
+},
+{
+"pattern": "\\2\\x41",
+"pos": 1
+},
+{
+"pattern": "(?(?P=n)",
+"pos": 3
+},
+{
+"pattern": "*(?(0){2}\\x4\\x4\\u00e9",
+"pos": 0
+},
+{
+"pattern": "\\2(?(1)$",
+"pos": 1
+},
+{
+"pattern": "\\07.b(?t:",
+"pos": 8
+},
+{
+"pattern": "\\d-z++",
+"pos": null
+},
+{
+"pattern": "(?i*?\\12(?P<1>)#",
+"pos": 3
+},
+{
+"pattern": "\\Z(\\d\\A\\0a\\U0001F600",
+"pos": 2
+},
+{
+"pattern": "\\d:(?-i:+(?!(?P",
+"pos": 8
+},
+{
+"pattern": "x{99999999999}(?x))(?<\\N{?",
+"pos": null,
+"other": true
+},
+{
+"pattern": "(?i-i:+\n(?(",
+"pos": 5
+},
+{
+"pattern": "_#",
+"pos": null
+},
+{
+"pattern": "*\\2\\d]$(?P(?-i:",
+"pos": 0
+},
+{
+"pattern": ")(?P=n)(?}",
+"pos": 0
+},
+{
+"pattern": "(?x)((?x)\\",
+"pos": 9
+},
+{
+"pattern": "(?-(?-i:\\w(?(n)!",
+"pos": 3
+},
+{
+"pattern": "\\u00e9\n(?:z-a(?L)\\B{1,3}",
+"pos": 16
+},
+{
+"pattern": "(?a)(?a){3,1}\\1{2}*?",
+"pos": 9
+},
+{
+"pattern": "(?L)\\u12\\07^",
+"pos": 3
+},
+{
+"pattern": "\\-_(?au) \\400\\d-z",
+"pos": 7
+},
+{
+"pattern": "{1,3}\\N{(?x)",
+"pos": 0
+},
+{
+"pattern": ",]\\2.(?(=",
+"pos": 3
+},
+{
+"pattern": "\\Z\n(?(\\Z(?P",
+"pos": 6
+},
+{
+"pattern": "(?=(?(0)(?(1)",
+"pos": 6
+},
+{
+"pattern": "{,2}(?>",
+"pos": 0
+},
+{
+"pattern": "\\q(?=(?z)(?P",
+"pos": 0
+},
+{
+"pattern": "(?(0)\\0{)",
+"pos": 3
+},
+{
+"pattern": "(?au)(?>}(?<!\\Bz-a\\2",
+"pos": 4
+},
+{
+"pattern": "\\Z(?i(?",
+"pos": 5
+},
+{
+"pattern": "#(?P=m)?\\s",
+"pos": 5
+},
+{
+"pattern": "(?i).{,2}x{99999999999}",
+"pos": null,
+"other": true
+},
+{
+"pattern": "\\U0001F600\\2(?z)$\\d-z(?(?P=m)",
+"pos": 11
+},
+{
+"pattern": "(?(n)\\-(?i-i:",
+"pos": 3
+},
+{
+"pattern": "${2}é(?au)",
+"pos": 1
+},
+{
+"pattern": "(?a)z-a{3,1}(?P<1>\\u12[",
+"pos": 8
+},
+{
+"pattern": "\\-(?m:\\1(?i",
+"pos": 7
+},
+{
+"pattern": "(?_\\0b\\07",
+"pos": 1
+},
+{
+"pattern": "{3,1}.(?t:=\\-\\u00e9(?a)",
+"pos": 1
+},
+{
+"pattern": "(?i){3,1}\\1\\U0001F600*",
+"pos": 5
+},
+{
+"pattern": "=,",
+"pos": null
+},
+{
+"pattern": "\\8\\2",
+"pos": 1
+},
+{
+"pattern": "\\d-z(?P(?-i:{,2}#",
+"pos": 5
+},
+{
+"pattern": "(?t:(?<!\\07\\07\\-#",
+"pos": 3
+},
+{
+"pattern": "\\400*?\\w",
+"pos": 0
+},
+{
+"pattern": "\\N{é?(?P<n>",
+"pos": 3
+},
+{
+"pattern": "\\0\\07.",
+"pos": null
+},
+{
+"pattern": "(?x)\n(?P=m)*?+",
+"pos": 9
+},
+{
+"pattern": "b*^\\2{3,1}",
+"pos": 4
+},
+{
+"pattern": "{3,1}\\\\B{(?=",
+"pos": 1
+},
+{
+"pattern": "(?P=n).\\B\\u12}{,2}^",
+"pos": 4
+},
+{
+"pattern": "^(?#\\A\\A!b",
+"pos": 1
+},
+{
+"pattern": "(?<!(?i-i:)",
+"pos": 9
+},
+{
+"pattern": "\\0\\B",
+"pos": null
+},
+{
+"pattern": "?(?P=n)\\x411",
+"pos": 0
+},
+{
+"pattern": "(?P<n>*?a^",
+"pos": 6
+},
+{
+"pattern": "{_\\u00e9(?au){1,}",
+"pos": 12
+},
+{
+"pattern": "(?i)(?-(?-|(?i-i:*?\\u00e9",
+"pos": 7
+},
+{
+"pattern": "a-z(?i]\\d-z{2}\\07",
+"pos": 6
+},
+{
+"pattern": "\\1(?<",
+"pos": 1
+},
+{
+"pattern": "{\\q,?(?au)",
+"pos": 1
+},
+{
+"pattern": "(?P(?x)$",
+"pos": 1
+},
+{
+"pattern": "(?=*",
+"pos": 3
+},
+{
+"pattern": "(?au)(?P<1>]\\8#",
+"pos": 4
+},
+{
+"pattern": ",\\u12",
+"pos": 1
+},
+{
+"pattern": "(?L)\n\\s\\07]",
+"pos": 3
+},
+{
+"pattern": "{3,1}\\-(?(n){1,3},",
+"pos": 1
+},
+{
+"pattern": "(?P<1>(?:{3,1}(?P<{",
+"pos": 4
+},
+{
+"pattern": "+]",
+"pos": 0
+},
+{
+"pattern": "(?<=a#",
+"pos": 0
+},
+{
+"pattern": "[(?m:é[^(?-",
+"pos": 0
+},
+{
+"pattern": "\\Z\na++",
+"pos": null
+},
+{
+"pattern": "\\2{3,1}^\\A\\2",
+"pos": 1
+},
+{
+"pattern": "(?L)?(?>*?}\\x41",
+"pos": 3
+},
+{
+"pattern": "(?!{3,1}\\8\\-\\0(?(1)#",
+"pos": 4
+},
+{
+"pattern": "x{99999999999}\\(?z)+}",
+"pos": null,
+"other": true
+},
+{
+"pattern": "(?)\\12(?!_(?#",
+"pos": 1
+},
+{
+"pattern": "(?!(?(n)1",
+"pos": 6
+},
+{
+"pattern": "]\\2",
+"pos": 2
+},
+{
+"pattern": ".\\s",
+"pos": null
+},
+{
+"pattern": "z-a\\u12(?=^\\U0001F600",
+"pos": 3
+},
+{
+"pattern": "(?:,é\\u00e9(?z)",
+"pos": 12
+},
+{
+"pattern": "\\U0001F600(?x)(?P=n)\\d\\-\\N{a-z",
+"pos": 10
+},
+{
+"pattern": "{1,3}]}(?(1)\\d1?",
+"pos": 0
+},
+{
+"pattern": "\\A(?<=",
+"pos": 2
+},
+{
+"pattern": "^(?i)",
+"pos": 1
+},
+{
+"pattern": "$(?-i:$(?(0)#",
+"pos": 10
+},
+{
+"pattern": "{\\s.\\-(?L)",
+"pos": 9
+},
+{
+"pattern": "+\\2(?#\\w(?-z-a\\12",
+"pos": 0
+},
+{
+"pattern": "-\\d\\d\\-\\8:z-a",
+"pos": 8
+},
+{
+"pattern": "(?L)(?(1)(?P<1>\\12",
+"pos": 3
+},
+{
+"pattern": "((?-{1,}a \n(?z)",
+"pos": 4
+},
+{
+"pattern": "#:(?!.\\07\\A",
+"pos": 2
+},
+{
+"pattern": "(?P=m)(?-(?au){,2}(?(\\0",
+"pos": 4
+},
+{
+"pattern": "{3,1},\n:\\-\\",
+"pos": 1
+},
+{
+"pattern": "\\A(?=(?P=n)\\w}[",
+"pos": 9
+},
+{
+"pattern": "]\\u00e9{1,}{1,}(?(n)\\2",
+"pos": 11
+},
+{
+"pattern": "z-a(?i(?<!(?>(?i-i:\\U0001F600",
+"pos": 6
+},
+{
+"pattern": "+x{99999999999}\\x41+\\07",
+"pos": 0
+},
+{
+"pattern": "\\s(?<(?a)\\da(?a)",
+"pos": 3
+},
+{
+"pattern": "\\U00110000(?>",
+"pos": 0
+},
+{
+"pattern": "(?m:\\u00e9\\2_(?P<n>{,2}",
+"pos": 11
+},
+{
+"pattern": "]\\",
+"pos": 1
+},
+{
+"pattern": "(?a)z-a(?au)\\07",
+"pos": 11
+},
+{
+"pattern": "\\-[(?i(?-a++",
+"pos": 2
+},
+{
+"pattern": "(?(n){3,1}\\(?(0)(?<!(?P<1>",
+"pos": 3
+},
+{
+"pattern": "(?t:#(?\n",
+"pos": 3
+},
+{
+"pattern": ":\\x41\\q (?:(?-i:",
+"pos": 5
+},
+{
+"pattern": "\\w$\\u12\n",
+"pos": 3
+},
+{
+"pattern": "(?i-i:\\-{#",
+"pos": 5
+},
+{
+"pattern": "\\Aa-z(?!*?*(?(n)\n",
+"pos": 8
+},
+{
+"pattern": "\\1\\s(?P<_(",
+"pos": 1
+},
+{
+"pattern": "b ",
+"pos": null
+},
+{
+"pattern": ":_(?i-i:[\\d1\\U00110000",
+"pos": 7
+},
+{
+"pattern": "^(?a)(?!\\d-zx{99999999999}(?P<1>1",
+"pos": 1
+},
+{
+"pattern": "(?P<1>(?t:\\s]|",
+"pos": 4
+},
+{
+"pattern": "z-a(?<(?t:",
+"pos": 4
+},
+{
+"pattern": "\\s]#(?i(?<!",
+"pos": 7
+},
+{
+"pattern": "(?(0)+][",
+"pos": 3
+},
+{
+"pattern": "\\B(?i(?((?P=n)",
+"pos": 5
+},
+{
+"pattern": "(?(0)\\x4\\1\\A",
+"pos": 3
+},
+{
+"pattern": "é\\8](?#(?a)\\q",
+"pos": 2
+},
+{
+"pattern": "(?#(?m:\\s",
+"pos": 0
+},
+{
+"pattern": "(?P<1>(?(0)a-z",
+"pos": 4
+},
+{
+"pattern": "\\A1:\\0]]\\2",
+"pos": 9
+},
+{
+"pattern": "\\x4\\Z\\s(?P<1>",
+"pos": 0
+},
+{
+"pattern": "(?P<n>:{,2}",
+"pos": 0
+},
+{
+"pattern": "(?-\\-(?<\\U0001F600(?((?=",
+"pos": 3
+},
+{
+"pattern": "a(?(1)\\A{,2}\\1(?P<(?(n)",
+"pos": 8
+},
+{
+"pattern": ":(?a){3,1}(?P<1>{,2}(?P=n)",
+"pos": 1
+},
+{
+"pattern": "(?!:++{1,}(?\\w{3,1}",
+"pos": 6
+},
+{
+"pattern": "(?>(?a)\\12*b",
+"pos": 3
+},
+{
+"pattern": "-$(?a)",
+"pos": 2
+},
+{
+"pattern": "(?P<1>(?#\\x4\n|(?x)",
+"pos": 4
+},
+{
+"pattern": "{(?z)_\\12]((?-i:",
+"pos": 2
+},
+{
+"pattern": "(b[(?i-i:\\d\\b#",
+"pos": 2
+},
+{
+"pattern": "(\\d-z(?!(?P<n>*\\d-zé",
+"pos": 14
+},
+{
+"pattern": "(?i-i:\\2(?(?P<1>$\\s\\U00110000",
+"pos": 5
+},
+{
+"pattern": "(?Pé^\\A(?i)!",
+"pos": 1
+},
+{
+"pattern": "b\\d(?P<n>(?a)",
+"pos": 9
+},
+{
+"pattern": ">(?z){2}\\d-zz-a",
+"pos": 2
+},
+{
+"pattern": "(?(0)\\8(?m:\\N{(?<=",
+"pos": 3
+},
+{
+"pattern": "\\u00e9\\07(?P",
+"pos": 12
+},
+{
+"pattern": " (?z)#(?a)(?m::_",
+"pos": 2
+},
+{
+"pattern": "|(?L)\\b1.(?i",
+"pos": 4
+},
+{
+"pattern": "\\u00e9\\u12[\\x41[^\\0",
+"pos": 6
+},
+{
+"pattern": "}\\x4",
+"pos": 1
+},
+{
+"pattern": ",(?-i:",
+"pos": 1
+},
+{
+"pattern": "(?([^?\\Z\\b(?<=",
+"pos": 3
+},
+{
+"pattern": "(?#\\A:a\\07",
+"pos": 0
+},
+{
+"pattern": "\\x41{1,3}*?[\\A",
+"pos": 9
+},
+{
+"pattern": "(?=\\U0001F600\\400>^>",
+"pos": 13
+},
+{
+"pattern": "(?<(?t:",
+"pos": 1
+},
+{
+"pattern": "(?P(?P\\07!]\\U0001F600(?>",
+"pos": 1
+},
+{
+"pattern": "\\é(?(0)(?x)[",
+"pos": 5
+},
+{
+"pattern": "(?P=m)(?z)-",
+"pos": 4
+},
+{
+"pattern": "(?P<\\u00e9",
+"pos": 4
+},
+{
+"pattern": "(?<!(?!(?P<1>^(?m:x{99999999999}",
+"pos": 11
+},
+{
+"pattern": "x{99999999999}\\x4",
+"pos": null,
+"other": true
+},
+{
+"pattern": "(?(0)(?:",
+"pos": 3
+},
+{
+"pattern": "\\u12(?P{,2}",
+"pos": 0
+},
+{
+"pattern": "(?-i:\\d(?<\\w\\-_",
+"pos": 8
+},
+{
+"pattern": "{(?-i:",
+"pos": 1
+},
+{
+"pattern": "\\d-z(?P=n)",
+"pos": 8
+},
+{
+"pattern": "(?<-(?:(?:",
+"pos": 1
+},
+{
+"pattern": "\\8{",
+"pos": 1
+},
+{
+"pattern": "\\x4{3,1}",
+"pos": 0
+},
+{
+"pattern": "*?.\\w",
+"pos": 0
+},
+{
+"pattern": "\\U00110000\\(?-*?",
+"pos": 0
+},
+{
+"pattern": "\\x41((?(0)\\2(\\B",
+"pos": 8
+},
+{
+"pattern": "(?-(?(n)(?ix{99999999999}*z-a,",
+"pos": 3
+},
+{
+"pattern": "{1,3}\\0_-\\U0001F600(?!",
+"pos": 0
+},
+{
+"pattern": "\\400\\2\\400",
+"pos": 0
+},
+{
+"pattern": "(?(]\\w",
+"pos": 3
+},
+{
+"pattern": "{,2}(?=(?:)(?:",
+"pos": 0
+},
+{
+"pattern": " \\2\\8",
+"pos": 2
+},
+{
+"pattern": "b.(?P",
+"pos": 5
+},
+{
+"pattern": "é{2}\\-\\400\\u00e9(?>(?au)",
+"pos": 6
+},
+{
+"pattern": "é(?P(?-i:}(?i\n",
+"pos": 2
+},
+{
+"pattern": "(?-i:(?P<+^\\U00110000\\x4",
+"pos": 9
+},
+{
+"pattern": "(?(1)++{2}\\x41\\07",
+"pos": 5
+},
+{
+"pattern": "\\U0001F600]\\Z",
+"pos": null
+},
+{
+"pattern": "^!{3,1}\\N{(?(0)(?-\\B",
+"pos": 3
+},
+{
+"pattern": "(?i-i:(?P=m){1,}\\0{2}(?(1)",
+"pos": 5
+},
+{
+"pattern": "(?t:\\u00e9}{1,3}",
+"pos": 3
+},
+{
+"pattern": "(?P<1>\\12",
+"pos": 4
+},
+{
+"pattern": "(?-i:-#",
+"pos": 0
+},
+{
+"pattern": "\\N{(?(",
+"pos": 3
+},
+{
+"pattern": "a-z\\N{(?P<1>a-z++",
+"pos": 6
+},
+{
+"pattern": "\\d-z:\\B\\x41",
+"pos": null
+},
+{
+"pattern": "\\u00e9^",
+"pos": null
+},
+{
+"pattern": "(?i(?(0)",
+"pos": 3
+},
+{
+"pattern": "(?i-i:#\\Z",
+"pos": 5
+},
+{
+"pattern": "*?[{,2}\\x4(?m:(?-i:\\u00e9",
+"pos": 0
+},
+{
+"pattern": "\\0\\w(?<(?t:(?-i:a_",
+"pos": 5
+},
+{
+"pattern": "|{1,}",
+"pos": 1
+},
+{
+"pattern": "\\U00110000\\u00e9\\400",
+"pos": 0
+},
+{
+"pattern": "\\-\\A(?z)++(?-b\\2",
+"pos": 5
+},
+{
+"pattern": "\\400(?z)\\8z-a\\N{",
+"pos": 0
+},
+{
+"pattern": "\\U00110000(?t:\\B]{,2}1?",
+"pos": 0
+},
+{
+"pattern": "\\N{\\Z>z-a{1,}",
+"pos": 0
+},
+{
+"pattern": "(?P<1>\\12(?m:\\s\\-(?(1)",
+"pos": 4
+},
+{
+"pattern": "é (?z)[^(?P=m)",
+"pos": 3
+},
+{
+"pattern": "(?-x{99999999999}\\Zx{99999999999}1(?#",
+"pos": 4
+},
+{
+"pattern": "\\Z(?z)[^-(?P=m)(?>",
+"pos": 3
+},
+{
+"pattern": "\\u00e9#(?(n)\\12(?<=",
+"pos": 10
+},
+{
+"pattern": "\\s(?i)(?",
+"pos": 2
+},
+{
+"pattern": "\\-[^}\n",
+"pos": 2
+},
+{
+"pattern": "x{99999999999}\\x41(?(0)\n++",
+"pos": null,
+"other": true
+},
+{
+"pattern": "{1,3}(?i(?<(?=(?<\\400",
+"pos": 0
+},
+{
+"pattern": "(?P=n)1(?x)=\\12x{99999999999}b",
+"pos": 4
+},
+{
+"pattern": "(?(1)(?L)",
+"pos": 8
+},
+{
+"pattern": "++>\\N{\\A(?t:",
+"pos": 0
+},
+{
+"pattern": "{1,3}(?au)(?(n)+(?i(?\\Z",
+"pos": 0
+},
+{
+"pattern": "(?P=n)(?t:(?t:",
+"pos": 4
+},
+{
+"pattern": "\\q(?L)\\x41{2}(?a)a",
+"pos": 0
+},
+{
+"pattern": "+#\\d(?i\\s",
+"pos": 0
+},
+{
+"pattern": "(?i-i:\\07^",
+"pos": 5
+},
+{
+"pattern": "(?(1)(?<=(?-",
+"pos": 12
+},
+{
+"pattern": ":a(?(",
+"pos": 5
+},
+{
+"pattern": "(?i)!\\d>",
+"pos": null
+},
+{
+"pattern": "(?=_*\n",
+"pos": 0
+},
+{
+"pattern": "\\U0001F600(?!",
+"pos": 10
+},
+{
+"pattern": "x{99999999999}{1,}\\x41(?i-i:\\q(?>\\d",
+"pos": null,
+"other": true
+},
+{
+"pattern": "\\u12{1,3})",
+"pos": 0
+},
+{
+"pattern": "*}){2}}]\\B",
+"pos": 0
+},
+{
+"pattern": "(?P<1> ",
+"pos": 4
+},
+{
+"pattern": "*_é(?(",
+"pos": 0
+},
+{
+"pattern": "(?=(?m:\\0\\1\\8(?(1)",
+"pos": 10
+},
+{
+"pattern": "(?#\\2{1,}=(?(1)\\8",
+"pos": 16
+},
+{
+"pattern": "1a-z(?m:",
+"pos": 4
+},
+{
+"pattern": "|*?_1(?x)",
+"pos": 1
+},
+{
+"pattern": "\\qz-a",
+"pos": 0
+},
+{
+"pattern": "\\12(?i)(?(n)\\U0001F600\\400",
+"pos": 1
+},
+{
+"pattern": "{1,3}a-z",
+"pos": 0
+},
+{
+"pattern": "(?P![^(?(\n ",
+"pos": 1
+},
+{
+"pattern": "\\s?\\u12\\s\\2",
+"pos": 3
+},
+{
+"pattern": "(-]\\w\\q,",
+"pos": 5
+},
+{
+"pattern": "{2}(?i",
+"pos": 0
+},
+{
+"pattern": "(?au)(?P=n)(?x)a-z",
+"pos": 4
+},
+{
+"pattern": "(?-i:(?P<1>]\\d\\400é",
+"pos": 9
+},
+{
+"pattern": "\\1{3,1}",
+"pos": 1
+},
+{
+"pattern": "\\N{++(?a)|(?>\\q",
+"pos": 3
+},
+{
+"pattern": "{2}(?:(?t:é\\d-z(?(1)(?<",
+"pos": 0
+},
+{
+"pattern": "(?<=\\b",
+"pos": 0
+},
+{
+"pattern": "(?<(?",
+"pos": 1
+},
+{
+"pattern": " a",
+"pos": null
+},
+{
+"pattern": "*?(?P=m)(?t:a-z\\12(?au)(?<=",
+"pos": 0
+},
+{
+"pattern": "(?<\\2 =",
+"pos": 1
+},
+{
+"pattern": "(?.\\w\\400{2}(?i-i:\\",
+"pos": 1
+},
+{
+"pattern": "(?t:(?a)!",
+"pos": 3
+},
+{
+"pattern": "\\x41(?i(?\\U0001F600(?P.\\N{",
+"pos": 7
+},
+{
+"pattern": "\\Z]\\u00e9,{1,}(?L)",
+"pos": 17
+},
+{
+"pattern": "a{{}!\\U0001F600",
+"pos": null
+},
+{
+"pattern": "(\\-\\x4x{99999999999}",
+"pos": 3
+},
+{
+"pattern": "(?P=m)->(?P=m)a-z\\d-z",
+"pos": 4
+},
+{
+"pattern": "(?-i:(?P=n)\\U00110000\\u12(?P<1>(?(",
+"pos": 9
+},
+{
+"pattern": "bz-a\\U00110000\\b{2}",
+"pos": 4
+},
+{
+"pattern": "]$\\B*?",
+"pos": 4
+},
+{
+"pattern": "]:(?>(-\\07",
+"pos": 5
+},
+{
+"pattern": "(?P<1>(?P=n)]",
+"pos": 4
+},
+{
+"pattern": "(?P<n>]{1,3}(?au)(?m:\\400",
+"pos": 16
+},
+{
+"pattern": "$(?:+",
+"pos": 4
+},
+{
+"pattern": "\\B\\A(?(0)>\\\\u12{1,3}",
+"pos": 7
+},
+{
+"pattern": "\\u00e9=(?P<",
+"pos": 11
+},
+{
+"pattern": "(?<=\\12^",
+"pos": 5
+},
+{
+"pattern": "\\u12=(?P<1>\\x41(?(1)\\B1",
+"pos": 0
+},
+{
+"pattern": "\\0a",
+"pos": null
+},
+{
+"pattern": "{1,}}(?P=n)\\400",
+"pos": 0
+},
+{
+"pattern": "{1,}(?P<1>{1,}",
+"pos": 0
+},
+{
+"pattern": "{1,3}\\q(?z)(?<(?(1)",
+"pos": 0
+},
+{
+"pattern": ":{(?i",
+"pos": 5
+},
+{
+"pattern": "\\Z:(?<=1",
+"pos": 3
+},
+{
+"pattern": "\\U0001F600(?<!(?z){,2}(?au)]\\-",
+"pos": 15
+},
+{
+"pattern": "(?<=(?a)\\?\\s",
+"pos": 4
+},
+{
+"pattern": "(?(0){(?x)(?<!\\U0001F600(?==",
+"pos": 3
+},
+{
+"pattern": "|\\u12!(?(n)](?x)",
+"pos": 1
+},
+{
+"pattern": "(?<={(?=z-a{1,3}",
+"pos": 5
+},
+{
+"pattern": "\\0>",
+"pos": null
+},
+{
+"pattern": "\\Z(?#",
+"pos": 2
+},
+{
+"pattern": "(?i)(?L)(?i-i:(?(n)(?<=\\u00e9",
+"pos": 7
+},
+{
+"pattern": "{3,1}$(?={1,}*?#(?(1)",
+"pos": 1
+},
+{
+"pattern": "(?-:{1,3}(?<",
+"pos": 3
+},
+{
+"pattern": "(?!{3,1}*?{(?<++\\b",
+"pos": 4
+},
+{
+"pattern": "(?x) \\N{(?P\\d(?t:\\2",
+"pos": 8
+},
+{
+"pattern": "_(?(1)(?P<1>=",
+"pos": 10
+},
+{
+"pattern": "\\B(?i)",
+"pos": 2
+},
+{
+"pattern": "a\\400((?(1)",
+"pos": 1
+},
+{
+"pattern": "\n:",
+"pos": null
+},
+{
+"pattern": "(?z),",
+"pos": 1
+},
+{
+"pattern": "(?x)(?P<:(?P{2}(?P<n>\\07",
+"pos": 8
+},
+{
+"pattern": "{\\-(?(n)(?L)(?-i:",
+"pos": 6
+},
+{
+"pattern": ":*?#(z-a",
+"pos": 4
+},
+{
+"pattern": "++(?(1)(?<!z-a",
+"pos": 0
+},
+{
+"pattern": "*?(?i(?au)(?>+!",
+"pos": 0
+},
+{
+"pattern": "\\B(?!.(?i-i:(?a)\\8",
+"pos": 11
+},
+{
+"pattern": "(?i)(?P=m)(?x)",
+"pos": 8
+},
+{
+"pattern": "(?:{1,3}\\q=(?au)\\B",
+"pos": 3
+},
+{
+"pattern": "{2} ",
+"pos": 0
+},
+{
+"pattern": "(?L)*?",
+"pos": 3
+},
+{
+"pattern": "(?t:a-z",
+"pos": 3
+},
+{
+"pattern": "1\\N{\\Z",
+"pos": 4
+},
+{
+"pattern": "\\2(?P<?**(?P=m)(?z)",
+"pos": 1
+},
+{
+"pattern": "\\0\\-+(?(?P<1>\\0",
+"pos": 8
+},
+{
+"pattern": "(?<={,2}",
+"pos": 4
+},
+{
+"pattern": "\\A\\A",
+"pos": null
+},
+{
+"pattern": "(?(0)*?",
+"pos": 3
+},
+{
+"pattern": "\\q1",
+"pos": 0
+},
+{
+"pattern": "\\x4(?(0)\\x41|(?x)(?!\\12",
+"pos": 0
+},
+{
+"pattern": "^+](?<(?P=n)",
+"pos": 1
+},
+{
+"pattern": "?\n-(?i\\{1,}",
+"pos": 0
+},
+{
+"pattern": "(?z)\\x41(?i-i:>",
+"pos": 1
+},
+{
+"pattern": "](?-(?(0)",
+"pos": 4
+},
+{
+"pattern": "(?z)!(?(1)(?P<1>(?#",
+"pos": 1
+},
+{
+"pattern": "}(?(0)",
+"pos": 4
+},
+{
+"pattern": "]\\d?>{",
+"pos": null
+},
+{
+"pattern": "é>\\q(?<!(?(?>",
+"pos": 2
+},
+{
+"pattern": "\\B(?>\n1(?#\\x41",
+"pos": 7
+},
+{
+"pattern": "(?!\\0",
+"pos": 0
+},
+{
+"pattern": ")(?x)(?P=n)\\1",
+"pos": 0
+},
+{
+"pattern": "(?z)(?P<=z-a(?t:",
+"pos": 1
+},
+{
+"pattern": "\\B\\A$[={2}",
+"pos": 5
+},
+{
+"pattern": "a-z(?(1)(?P=m)++é(?m:",
+"pos": 12
+},
+{
+"pattern": "(?:\\b",
+"pos": 0
+},
+{
+"pattern": "\\u12(?(0)",
+"pos": 0
+},
+{
+"pattern": "\\x41\\U0001F600{3,1}|\\s",
+"pos": 15
+},
+{
+"pattern": "(?!\\07\\a-z",
+"pos": 0
+},
+{
+"pattern": "[\\w\\A(?(n){(?m:",
+"pos": 3
+},
+{
+"pattern": "](?z)\\A",
+"pos": 2
+},
+{
+"pattern": "]\\0|\\*?=",
+"pos": null
+},
+{
+"pattern": "{2}(?!.\\q\\-\\12_",
+"pos": 0
+},
+{
+"pattern": "\\b_",
+"pos": null
+},
+{
+"pattern": "(?t:{3,1}{1,3}\\u12,$",
+"pos": 3
+},
+{
+"pattern": "\\Z(?#(?-(?<!\\A{3,1}++",
+"pos": 2
+},
+{
+"pattern": "(?z)(?P=m)(?-i:(?P",
+"pos": 1
+},
+{
+"pattern": "\\u12\\N{\\-(?i)(?:",
+"pos": 0
+},
+{
+"pattern": ":\\d-z(?P=n)",
+"pos": 9
+},
+{
+"pattern": "*?(?a),\\x41\\07(?-",
+"pos": 0
+},
+{
+"pattern": "\\1(?L)",
+"pos": 1
+},
+{
+"pattern": "(?P<*?\\u00e9",
+"pos": 4
+},
+{
+"pattern": "!(?-(?(",
+"pos": 4
+},
+{
+"pattern": "\\8(?:z-a]",
+"pos": 1
+},
+{
+"pattern": "]\\B(?i-i:(?(",
+"pos": 8
+},
+{
+"pattern": "$,(?i)]|(?-i:[^",
+"pos": 2
+},
+{
+"pattern": "\\2>\\U00110000({,2}1",
+"pos": 1
+},
+{
+"pattern": "->\\x41(?i)",
+"pos": 6
+},
+{
+"pattern": "(?<=(?t:(?P<x{99999999999}*?\\Z,",
+"pos": 7
+},
+{
+"pattern": "\\0(?#(?<!(?P<\n(?",
+"pos": 2
+},
+{
+"pattern": "\\x41\\w(?-",
+"pos": 9
+},
+{
+"pattern": "(?!*(?-_(?:\\12#",
+"pos": 3
+},
+{
+"pattern": "(?P(?P#(?(n)",
+"pos": 1
+},
+{
+"pattern": "[^é\\b\\(?i)",
+"pos": 0
+},
+{
+"pattern": "b(?<=:",
+"pos": 1
+},
+{
+"pattern": "+\\s(?#(?-i:\\q",
+"pos": 0
+},
+{
+"pattern": "\\Z(?!",
+"pos": 2
+},
+{
+"pattern": "\\u00e9z-a\\u00e9",
+"pos": null
+},
+{
+"pattern": "a++",
+"pos": null
+},
+{
+"pattern": "\\x41{1,3}(?<!(?i)(?P<1>z-a\\A",
+"pos": 13
+},
+{
+"pattern": "(?=x{99999999999}(?P=n)",
+"pos": null,
+"other": true
+},
+{
+"pattern": "(?P<(?P<n>\\q(?au):(?x)",
+"pos": 4
+},
+{
+"pattern": "(?-(?i)(?-i:)",
+"pos": 3
+},
+{
+"pattern": "(?L)\\u12(?(n)(?L)(?au)}",
+"pos": 3
+},
+{
+"pattern": ":x{99999999999}\\w\\8",
+"pos": null,
+"other": true
+},
+{
+"pattern": "z-a\\8]*?\\q#)",
+"pos": 4
+},
+{
+"pattern": "(?:(?z)\\12\\d",
+"pos": 4
+},
+{
+"pattern": "({,2}",
+"pos": 1
+},
+{
+"pattern": "(?t:\\A>((?(\\A",
+"pos": 3
+},
+{
+"pattern": "\\x41(?<=\\-",
+"pos": 4
+},
+{
+"pattern": "]\\d(?:}",
+"pos": 3
+},
+{
+"pattern": "\\400(?(0)",
+"pos": 0
+},
+{
+"pattern": "\\0$\\12\\u12{,2}\\07(?<=",
+"pos": 4
+},
+{
+"pattern": "z-aa(?L)\\w\\U00110000(",
+"pos": 7
+},
+{
+"pattern": "(?P=m)\\s?(?((?P<(?-i:(?(0)",
+"pos": 4
+},
+{
+"pattern": "(?P<n>(?P=m),",
+"pos": 10
+},
+{
+"pattern": ")(?P\\Z",
+"pos": 0
+},
+{
+"pattern": "\\U0001F600(?:\\b",
+"pos": 10
+},
+{
+"pattern": "*?:{,2}+b\\q",
+"pos": 0
+},
+{
+"pattern": "(?i]|(?t:x{99999999999}\\-$",
+"pos": 3
+},
+{
+"pattern": "\\400\\8\\12(?#(?i",
+"pos": 0
+},
+{
+"pattern": "b?\\N{*?",
+"pos": 5
+},
+{
+"pattern": "[.{(?=",
+"pos": 0
+},
+{
+"pattern": "(?au)b(?i-i:=\\w\\w(?:",
+"pos": 4
+},
+{
+"pattern": "[+\n:+a-z",
+"pos": 0
+},
+{
+"pattern": "[^z-a*?\\b(?L)(?P<",
+"pos": 2
+},
+{
+"pattern": "(?i-i:(?P<1>(?P<1>(?(1)(?(=(?<",
+"pos": 5
+},
+{
+"pattern": "\\w\\x4\\(?P<",
+"pos": 2
+},
+{
+"pattern": "(?au)(?>(?L)",
+"pos": 4
+},
+{
+"pattern": "(?P<n>(?t:{1,}\\U0001F600|",
+"pos": 9
+},
+{
+"pattern": "(?i-i:\\s(?<=?]\\Z\\U0001F600",
+"pos": 5
+},
+{
+"pattern": "(?L)(?>(?#",
+"pos": 3
+},
+{
+"pattern": "\\x{99999999999}(?(0){",
+"pos": 0
+},
+{
+"pattern": "(?>\\q(?(\\Z(?",
+"pos": 3
+},
+{
+"pattern": "\\s^(?a)",
+"pos": 3
+},
+{
+"pattern": "(?<!](?!#(?P(?=(?i)",
+"pos": 10
+},
+{
+"pattern": "\\B(?(}",
+"pos": 5
+},
+{
+"pattern": "z-a(?P<1>(?<!_\\8(?i",
+"pos": 7
+},
+{
+"pattern": "(?P<1>^(?i-i:",
+"pos": 4
+},
+{
+"pattern": "(?i)\\B\\x4{1,}(?P<n>.1",
+"pos": 6
+},
+{
+"pattern": "(?#(?t:\\w]\\x41",
+"pos": 0
+},
+{
+"pattern": "\\400(?x)]",
+"pos": 0
+},
+{
+"pattern": ",\\12\\U00110000a-z=b",
+"pos": 2
+},
+{
+"pattern": "(?P<(?x)=(?i)(?P<",
+"pos": 4
+},
+{
+"pattern": "(?((?<!\\s(?>)",
+"pos": 3
+},
+{
+"pattern": "++\\q\\b\\B(?#",
+"pos": 0
+},
+{
+"pattern": "!\\N{a|",
+"pos": 4
+},
+{
+"pattern": "\\400+(?<=x{99999999999}",
+"pos": 0
+},
+{
+"pattern": "(?z)\\w{2}(?i)\\Z(?m:(?<!",
+"pos": 1
+},
+{
+"pattern": "(?P=n)-",
+"pos": 4
+},
+{
+"pattern": "\\2\\b|(?:*\\d-z",
+"pos": 1
+},
+{
+"pattern": "a(?(n)",
+"pos": 4
+},
+{
+"pattern": "(?z)\\(?>(?P=m)(?i",
+"pos": 1
+},
+{
+"pattern": "\\w*?(?(",
+"pos": 7
+},
+{
+"pattern": ".)\\(?P(?P<n>\\s",
+"pos": 1
+},
+{
+"pattern": "++](?L)(?|(?au)\\w",
+"pos": 0
+},
+{
+"pattern": "(?(\\0(?z)a-z|",
+"pos": 3
+},
+{
+"pattern": "{1,}{2}(?-i:",
+"pos": 0
+},
+{
+"pattern": "_\\2\\",
+"pos": 3
+},
+{
+"pattern": "\\+\\Z(?(n)(?a)[^",
+"pos": 7
+},
+{
+"pattern": ".{3,1}(?=\\w>",
+"pos": 2
+},
+{
+"pattern": "?*++\\u12\\8(?t: ",
+"pos": 0
+},
+{
+"pattern": "_?\\d",
+"pos": null
+},
+{
+"pattern": "|\\U00110000{3,1}(?L)",
+"pos": 1
+},
+{
+"pattern": "\\-{(?=(?<=",
+"pos": 6
+},
+{
+"pattern": "(?i-i:#\\x4a\n ",
+"pos": 5
+},
+{
+"pattern": "|\\w^(?i-i:\\U0001F600",
+"pos": 9
+},
+{
+"pattern": "\\U00110000\\121\\N{z-a(?=[",
+"pos": 0
+},
+{
+"pattern": "(?(n)(?i",
+"pos": 3
+},
+{
+"pattern": "(?<!(?-(?P<1>a(?-é",
+"pos": 7
+},
+{
+"pattern": "++(?i)\\A(?P<n>a-z",
+"pos": 0
+},
+{
+"pattern": "(?({,2}$(?P<[^",
+"pos": 3
+},
+{
+"pattern": "{1,}z-a#(?i){++",
+"pos": 0
+},
+{
+"pattern": "\\x41(?(1)(?P=m)(?!",
+"pos": 13
+},
+{
+"pattern": "?#*",
+"pos": 0
+},
+{
+"pattern": "(?(1)\\8]",
+"pos": 6
+},
+{
+"pattern": "(?x)(?<=+",
+"pos": 8
+},
+{
+"pattern": "(?m:](({,2}(?(0)|",
+"pos": 7
+},
+{
+"pattern": "z-a(?P(?-(?P=m)?1",
+"pos": 4
+},
+{
+"pattern": "\\x41(?P<-][\\d-z",
+"pos": 8
+},
+{
+"pattern": "(?au) [\\x4",
+"pos": 4
+},
+{
+"pattern": "(?<\\0{2}(?=(?=\\2(?<",
+"pos": 1
+},
+{
+"pattern": "\\u12=(?<=\\U0001F600",
+"pos": 0
+},
+{
+"pattern": "(?P<1>\\8",
+"pos": 4
+},
+{
+"pattern": "* \\x41(?m:(?i-i:",
+"pos": 0
+},
+{
+"pattern": " ={,2}\\d-z*{",
+"pos": null
+},
+{
+"pattern": "(?{1,3}\\U00110000\\07(?(1)(?<(?<!",
+"pos": 1
+},
+{
+"pattern": "{3,1}|((?au){(?-",
+"pos": 1
+},
+{
+"pattern": "(?m:(?<\\w(?-\\12",
+"pos": 5
+},
+{
+"pattern": "(?P<b(?!?",
+"pos": 4
+},
+{
+"pattern": "(?(1)}\\u00e9\\Z{3,1}(?<",
+"pos": 15
+},
+{
+"pattern": "(?(0)]++_(?P=m)\\b",
+"pos": 3
+},
+{
+"pattern": "{,2}(?i-i:_x{99999999999}",
+"pos": 0
+},
+{
+"pattern": "\\u12\\\\B\\x4\\w",
+"pos": 0
+},
+{
+"pattern": "(?-\\1",
+"pos": 3
+},
+{
+"pattern": "\\d\\1",
+"pos": 3
+},
+{
+"pattern": "\\2,",
+"pos": 1
+},
+{
+"pattern": "(?(1){3,1}\\U0001F600 ",
+"pos": 6
+},
+{
+"pattern": "{1,}\\{1,3}-(?P<n> ",
+"pos": 0
+},
+{
+"pattern": "x{99999999999}(?t:\\07(?!{1,3}\\x41z-a",
+"pos": null,
+"other": true
+},
+{
+"pattern": ")_\\s\\400\\12{1,3}",
+"pos": 0
+},
+{
+"pattern": "(?P=m)\\400\\-{1,}\\u00e9\\U00110000",
+"pos": 4
+},
+{
+"pattern": "(?<=(?a)(^(?(1)(?P=n)",
+"pos": 4
+},
+{
+"pattern": "{1,}a",
+"pos": 0
+},
+{
+"pattern": "(?m:a-z.",
+"pos": 0
+},
+{
+"pattern": "(?-i:](?i-i:",
+"pos": 11
+},
+{
+"pattern": "\\A(?i)$",
+"pos": 2
+},
+{
+"pattern": "(?=\\b(?i){3,1}(?P<1>(?au)",
+"pos": 5
+},
+{
+"pattern": "\n*\\b",
+"pos": null
+},
+{
+"pattern": "(?x)^\\1",
+"pos": 6
+},
+{
+"pattern": "\\07(?x)a-z(?L)$|\\w",
+"pos": 3
+},
+{
+"pattern": "(?a(?z)>z-a\\2(?<=",
+"pos": 3
+},
+{
+"pattern": ">\\400*a",
+"pos": 1
+},
+{
+"pattern": "-(?-\\-#(?au)(?P<n>\\-",
+"pos": 4
+},
+{
+"pattern": "(?L)\\q",
+"pos": 3
+},
+{
+"pattern": "|\\U00110000",
+"pos": 1
+},
+{
+"pattern": "*\\N{*",
+"pos": 0
+},
+{
+"pattern": "(?<(?=b[z-a(",
+"pos": 1
+},
+{
+"pattern": "(?P=n)(?#",
+"pos": 4
+},
+{
+"pattern": "}{,2}\\-",
+"pos": null
+},
+{
+"pattern": ">\\U0001F600",
+"pos": null
+},
+{
+"pattern": "\\-[^#*(?m:^x{99999999999}",
+"pos": 2
+},
+{
+"pattern": "(?#(?<!b(?<!+",
+"pos": 0
+},
+{
+"pattern": "\\12\\N{(?P<\\x41b",
+"pos": 1
+},
+{
+"pattern": "(?a)z-a(?L)(?i){3,1}",
+"pos": 10
+},
+{
+"pattern": "(?=-(?:\\b{3,1}",
+"pos": 10
+},
+{
+"pattern": "\\b!,\\Z{2}\\2\\400",
+"pos": 6
+},
+{
+"pattern": "++\\d-z?]\\x41=",
+"pos": 0
+},
+{
+"pattern": "[{1,}:\\Z{2}(?(\\d",
+"pos": 6
+},
+{
+"pattern": "(?i-i:(?P=n)",
+"pos": 5
+},
+{
+"pattern": "\\u00e9(?i",
+"pos": 9
+},
+{
+"pattern": "(?::(?!",
+"pos": 4
+},
+{
+"pattern": "{1,3}(?P=n)(?(n)(?(n)",
+"pos": 0
+},
+{
+"pattern": "}(?#a-z\\x4{1,}",
+"pos": 1
+},
+{
+"pattern": "]\\N{{",
+"pos": 4
+},
+{
+"pattern": "z-a,(?t:",
+"pos": 7
+},
+{
+"pattern": "\\400 ,",
+"pos": 0
+},
+{
+"pattern": "\\B(?<=\\b(?<\\b.",
+"pos": 9
+},
+{
+"pattern": "{1,}_,?(?a)\\07\\q",
+"pos": 0
+},
+{
+"pattern": "(?:]\\1(?P=n)\\_(?i",
+"pos": 5
+},
+{
+"pattern": "\\x4(?i)?(?P=m)\\U0001F600",
+"pos": 0
+},
+{
+"pattern": "\\07?\\d-z{.",
+"pos": null
+},
+{
+"pattern": " ++",
+"pos": null
+},
+{
+"pattern": "\\B\\Z(?!.(?i){1,}{,2}",
+"pos": 8
+},
+{
+"pattern": "(?<{,2}a-z(?m:",
+"pos": 1
+},
+{
+"pattern": "(?<a(?L)",
+"pos": 1
+},
+{
+"pattern": "{(?m:x{99999999999}\n\\--(?!",
+"pos": null,
+"other": true
+},
+{
+"pattern": "(?i(?!\\U0001F600)=(?i)",
+"pos": 3
+},
+{
+"pattern": "é(?P<n>",
+"pos": 1
+},
+{
+"pattern": "(?!\\q\\U0001F600{3,1}(?-!)",
+"pos": 3
+},
+{
+"pattern": "|\\x4\\12=",
+"pos": 1
+},
+{
+"pattern": "$(?(n)",
+"pos": 4
+},
+{
+"pattern": "\\q ",
+"pos": 0
+},
+{
+"pattern": "(?au)\\8\\U0001F600",
+"pos": 4
+},
+{
+"pattern": "(?P=m)(?",
+"pos": 4
+},
+{
+"pattern": "|,",
+"pos": null
+},
+{
+"pattern": "[(?P=n)(?i-i:\\0\\400|(?P<",
+"pos": 15
+},
+{
+"pattern": "(?x)(?(1)(?:",
+"pos": 9
+},
+{
+"pattern": "(?([(?P<(?(?L)",
+"pos": 3
+},
+{
+"pattern": "\\400(?=",
+"pos": 0
+},
+{
+"pattern": "(?(\\U00110000(?(1)\\u12\\U0001F600\\x41\\12",
+"pos": 3
+},
+{
+"pattern": "\\07\\07",
+"pos": null
+},
+{
+"pattern": "\n\\x41(?:(?L)\\U00110000",
+"pos": 11
+},
+{
+"pattern": "\\q)](?a)",
+"pos": 0
+},
+{
+"pattern": "(?(0)1(?m:(?L)",
+"pos": 3
+},
+{
+"pattern": "\\2(?a)a-z(?(1)*?(?m:{2}",
+"pos": 1
+},
+{
+"pattern": "a-z\\B(?a)",
+"pos": 5
+},
+{
+"pattern": "{(?(?P=m)(?={1,3}\\u12=",
+"pos": 4
+},
+{
+"pattern": "[",
+"pos": 0
+},
+{
+"pattern": "é\n(?i(?#*(?:",
+"pos": 5
+},
+{
+"pattern": "(?(*)\\Z\\U0001F600#",
+"pos": 3
+},
+{
+"pattern": "(?P<n>(?i\\B",
+"pos": 9
+},
+{
+"pattern": "\\q(?x)(?P=m)(?(0)$(?P\\w",
+"pos": 0
+},
+{
+"pattern": "*(?=(?<(?(n)",
+"pos": 0
+},
+{
+"pattern": "(?(0)(?i-i:",
+"pos": 3
+},
+{
+"pattern": "?=\\2\\2",
+"pos": 0
+},
+{
+"pattern": ",\\d\\B++!(?P1",
+"pos": 5
+},
+{
+"pattern": "-\\A(?<!",
+"pos": 3
+},
+{
+"pattern": "((?L)\\b\\A(?-i:(?<=*",
+"pos": 4
+},
+{
+"pattern": "(?au)\\12\\07.(?>",
+"pos": 4
+},
+{
+"pattern": "\\400(?:>[.!(?i)",
+"pos": 0
+},
+{
+"pattern": "(?au)1^*(?=[^",
+"pos": 4
+},
+{
+"pattern": "\n(?(n)z-ax{99999999999}",
+"pos": 4
+},
+{
+"pattern": "(?<=(?(",
+"pos": 7
+},
+{
+"pattern": "(?<)}(?=",
+"pos": 1
+},
+{
+"pattern": "(?#=\\A\\b\\x4)\\U0001F600",
+"pos": null
+},
+{
+"pattern": ")\\400\\b\\U00110000 (",
+"pos": 0
+},
+{
+"pattern": "é(?L):(?<\\d-z(",
+"pos": 4
+},
+{
+"pattern": "{2}(?!",
+"pos": 0
+},
+{
+"pattern": "(?P=n)[^{1,}(?(n){",
+"pos": 4
+},
+{
+"pattern": "(?!.\\x4{3,1}(?x)\\q",
+"pos": 4
+},
+{
+"pattern": "\\u00e9{,2}(?t:\\2\\1(?a)",
+"pos": 13
+},
+{
+"pattern": ",(?(1))>",
+"pos": 4
+},
+{
+"pattern": "{1,}(?>",
+"pos": 0
+},
+{
+"pattern": ">[*",
+"pos": 1
+},
+{
+"pattern": "(?z){(?P=m)(?<!++>\\x4",
+"pos": 1
+},
+{
+"pattern": "\\1(?P<(?P<n>(?<=",
+"pos": 1
+},
+{
+"pattern": "\\s:(?Pz-a[^-",
+"pos": 4
+},
+{
+"pattern": "#(?i\\2\\8",
+"pos": 4
+},
+{
+"pattern": "\\s(?(0)(?!_]",
+"pos": 5
+},
+{
+"pattern": "{,2}(?a)\\-(",
+"pos": 0
+},
+{
+"pattern": "\\x41(?P=m)(?P<1>\\s1",
+"pos": 8
+},
+{
+"pattern": "\\q(*?(?P(?!",
+"pos": 0
+},
+{
+"pattern": "++\\x4(?P=m)#](?(",
+"pos": 0
+},
+{
+"pattern": "\\[{2}(?z)*?\\12",
+"pos": 6
+},
+{
+"pattern": "(?a)\n(?<=\\b",
+"pos": 5
+},
+{
+"pattern": "a-z(?=",
+"pos": 3
+},
+{
+"pattern": "{3,1}\\U00110000",
+"pos": 1
+},
+{
+"pattern": "(?P<](?<!\\(?(0)-",
+"pos": 4
+},
+{
+"pattern": ")(?!(?au)\\u12]\\q",
+"pos": 0
+},
+{
+"pattern": "{*\\07(-",
+"pos": 5
+},
+{
+"pattern": "\\0(?L)+{1,}(?P<!(?i",
+"pos": 5
+},
+{
+"pattern": "- (?P=m)",
+"pos": 6
+},
+{
+"pattern": ":(?L)",
+"pos": 4
+},
+{
+"pattern": ".(?a)(?:$(?>\\U00110000_",
+"pos": 1
+},
+{
+"pattern": "\\2\\d-z=(?z)",
+"pos": 1
+},
+{
+"pattern": "*(?(0)++(?=}\\q",
+"pos": 0
+},
+{
+"pattern": "\\A(?z)\\0",
+"pos": 3
+},
+{
+"pattern": "(?m:\\u00e9",
+"pos": 0
+},
+{
+"pattern": "1*?\\s(?(\\8\\",
+"pos": 10
+},
+{
+"pattern": "a(?>(?-(?P<n>{2}{,2}(?P=n)",
+"pos": 7
+},
+{
+"pattern": "\\(?P<n>(?(n)z-aa-z\\-",
+"pos": 10
+},
+{
+"pattern": "(?-i:(?(",
+"pos": 8
+},
+{
+"pattern": "^(?#(?(1)(?L)}(?(",
+"pos": 12
+},
+{
+"pattern": "(?=(?<!,(?<=\\07x{99999999999}",
+"pos": null,
+"other": true
+},
+{
+"pattern": "#\\-|#",
+"pos": null
+},
+{
+"pattern": "?\\U00110000\\A\\Z\\b!(?x)",
+"pos": 0
+},
+{
+"pattern": "!(?P<1>",
+"pos": 5
+},
+{
+"pattern": "\\U0001F600(?i{1,3}",
+"pos": 13
+},
+{
+"pattern": "(?L)(?x)\\B{1,3}",
+"pos": 3
+},
+{
+"pattern": ":(?t:(?P",
+"pos": 4
+},
+{
+"pattern": ",\\12\\U0001F600(?a)(?m:a-z\\",
+"pos": 2
+},
+{
+"pattern": "(?x) *?(?m:\\Z(?!",
+"pos": 5
+},
+{
+"pattern": "\\b\\B",
+"pos": null
+},
+{
+"pattern": ")^(?#(?>",
+"pos": 0
+},
+{
+"pattern": ">]a",
+"pos": null
+},
+{
+"pattern": "\\1,)++",
+"pos": 1
+},
+{
+"pattern": "\\w(?P<1>+(?P",
+"pos": 6
+},
+{
+"pattern": "z-a\\400(?i++(?P=n)",
+"pos": 3
+},
+{
+"pattern": "a(?P<(?z)\\Z",
+"pos": 5
+},
+{
+"pattern": "|\n",
+"pos": null
+},
+{
+"pattern": ",#(?x)\\2:{1,}(?#",
+"pos": 2
+},
+{
+"pattern": "(?P<1>++\\0(?-",
+"pos": 4
+},
+{
+"pattern": "(?x)(?P=n)++1",
+"pos": 8
+},
+{
+"pattern": "\\U00110000(?P=n)#(?-i:++",
+"pos": 0
+},
+{
+"pattern": "{1,}((?(\\1\\x41(?P<",
+"pos": 0
+},
+{
+"pattern": "*{,2}|é\\0",
+"pos": 0
+},
+{
+"pattern": "\\Z(?<(?i)",
+"pos": 3
+},
+{
+"pattern": "\\N{{1,3}\\w(?P<n>(?P=n)",
+"pos": 0
+},
+{
+"pattern": "-\\U00110000",
+"pos": 1
+},
+{
+"pattern": "\\N{\n(?P<n>\\2",
+"pos": 3
+},
+{
+"pattern": "é\\s^\\N{-(?P<1>",
+"pos": 7
+},
+{
+"pattern": "\\N{[^",
+"pos": 3
+},
+{
+"pattern": "{1,3}\\12(?(?<(?=é",
+"pos": 0
+},
+{
+"pattern": "(?m::",
+"pos": 0
+},
+{
+"pattern": "?(?au)}(?>.",
+"pos": 0
+},
+{
+"pattern": "]\\b(?={2}(?=(?(n)",
+"pos": 6
+},
+{
+"pattern": "(?!(?<=\\w{1,3}(?P=m)",
+"pos": 18
+},
+{
+"pattern": "\\d-z|:|(?-",
+"pos": 10
+},
+{
+"pattern": "(?(z-a\\07",
+"pos": 3
+},
+{
+"pattern": "(?L)]\\07(?P<n>(?<!(?P=m)\\u00e9",
+"pos": 3
+},
+{
+"pattern": "(?L)\\w(?t:(?i)",
+"pos": 3
+},
+{
+"pattern": "\\07\\d-z",
+"pos": null
+},
+{
+"pattern": "(?z){2}((?a){1,}",
+"pos": 1
+},
+{
+"pattern": "(?m:^",
+"pos": 0
+},
+{
+"pattern": "(?<!(?t:(?>\\N{(?i#(?au)",
+"pos": 7
+},
+{
+"pattern": "\\B](?-i:",
+"pos": 3
+},
+{
+"pattern": "?(?^{1,}",
+"pos": 0
+},
+{
+"pattern": "_\\N{(?a)é",
+"pos": 4
+},
+{
+"pattern": "{\\w(?P<n>",
+"pos": 3
+},
+{
+"pattern": "b(?L)",
+"pos": 4
+},
+{
+"pattern": "\\w(?-i:,(?i)(?x)\\B",
+"pos": 8
+},
+{
+"pattern": "a\\w*?a-z\\N{",
+"pos": 11
+},
+{
+"pattern": "(?<=>++\\",
+"pos": 7
+},
+{
+"pattern": "#\\B(?L)(?z)}(?!:",
+"pos": 6
+},
+{
+"pattern": "(?((?#",
+"pos": 3
+},
+{
+"pattern": "éa-z",
+"pos": null
+},
+{
+"pattern": "](?P<n>",
+"pos": 1
+},
+{
+"pattern": "+\\1|{é(?m:(?x)",
+"pos": 0
+},
+{
+"pattern": "a(?P=n)\\B\\x4",
+"pos": 5
+},
+{
+"pattern": " >",
+"pos": null
+},
+{
+"pattern": "}-\\U0001F600\\d(?z)",
+"pos": 15
+},
+{
+"pattern": "\\0\n}\\w(b\\",
+"pos": 8
+},
+{
+"pattern": "(?t:\\N{\n(?(0)\\A(?-i:",
+"pos": 3
+},
+{
+"pattern": "{2}\\\\u12",
+"pos": 0
+},
+{
+"pattern": "(?z)\\u12\\U00110000$\\Z\\12",
+"pos": 1
+},
+{
+"pattern": "b(?(n)\\B(?<[$(?t:",
+"pos": 4
+},
+{
+"pattern": "\\2(?z)\\0x{99999999999}](?au)",
+"pos": 1
+},
+{
+"pattern": "_\\x4|(?i",
+"pos": 1
+},
+{
+"pattern": "{1,3})",
+"pos": 0
+},
+{
+"pattern": "\\N{*?{2}(?au)",
+"pos": 0
+},
+{
+"pattern": "!(?(1)(?<(?P(?=(?(n)",
+"pos": 7
+},
+{
+"pattern": "\\U0001F600(?z)(?i)",
+"pos": 11
+},
+{
+"pattern": "(?(0)[^(?P(?(é",
+"pos": 3
+},
+{
+"pattern": "\\[(?P<1>(#",
+"pos": 6
+},
+{
+"pattern": "(?-(?P=m)(?-i:",
+"pos": 3
+},
+{
+"pattern": "(?i-i:(?-i: ",
+"pos": 5
+},
+{
+"pattern": "\\0\\07(?L)\\w(?-",
+"pos": 8
+},
+{
+"pattern": "\\12{\\A(?<={2}{,2}(?(n)",
+"pos": 1
+},
+{
+"pattern": "(?a)>{2}",
+"pos": null
+},
+{
+"pattern": "\\u12[#(?au)_\\07",
+"pos": 0
+},
+{
+"pattern": "))[^\\d-z(?t:-+",
+"pos": 0
+},
+{
+"pattern": "(?#\\12(?P<n>1_{,2}\\Z",
+"pos": 0
+},
+{
+"pattern": "\\07\\w\\U00110000",
+"pos": 5
+},
+{
+"pattern": "\\d-z\\U00110000-\\w*?(?a)",
+"pos": 4
+},
+{
+"pattern": "(?(0)\\b\\2a\n(?i)\\u00e9",
+"pos": 3
+},
+{
+"pattern": "\\d\\1\\u12",
+"pos": 3
+},
+{
+"pattern": "\\0{,2}a",
+"pos": null
+},
+{
+"pattern": "{,2}\\u12\\N{\\->(?P(?P=m)",
+"pos": 0
+},
+{
+"pattern": "\\A\\u00e9\\d{2}(?P=n)\\Z",
+"pos": 17
+},
+{
+"pattern": "=!",
+"pos": null
+},
+{
+"pattern": "\\\\Ba(?i)\\x4",
+"pos": 4
+},
+{
+"pattern": "[_{,2}(?i)(?a)",
+"pos": 0
+},
+{
+"pattern": "\\400(?(\\A\\12",
+"pos": 0
+},
+{
+"pattern": "(?a-zb",
+"pos": 4
+},
+{
+"pattern": "(?t:\\q\\u00e9",
+"pos": 3
+},
+{
+"pattern": "1\\8:|\\d-z1(?>",
+"pos": 2
+},
+{
+"pattern": "\\b(?#\\12\\12",
+"pos": 2
+},
+{
+"pattern": "\\1_(?<\\07-(?z)é",
+"pos": 1
+},
+{
+"pattern": "\\s\\d\\07",
+"pos": null
+},
+{
+"pattern": "(?P<\\Z(?",
+"pos": 4
+},
+{
+"pattern": "(?m:\\u00e9\\u00e9(?t:(?(\\A",
+"pos": 19
+},
+{
+"pattern": "\\],",
+"pos": null
+},
+{
+"pattern": "(?!(?!+",
+"pos": 6
+},
+{
+"pattern": "\\0:",
+"pos": null
+},
+{
+"pattern": "\\0a-z(?P<1(?P=m)",
+"pos": 9
+},
+{
+"pattern": "(?au)[^\\12\n",
+"pos": 4
+},
+{
+"pattern": "é(?P1?",
+"pos": 2
+},
+{
+"pattern": "*.",
+"pos": 0
+},
+{
+"pattern": "\\b\\12]",
+"pos": 3
+},
+{
+"pattern": "(?Pz-a(?-i:",
+"pos": 1
+},
+{
+"pattern": "(?(n)(?P<1>",
+"pos": 3
+},
+{
+"pattern": "\n+(?=(?P<1>++",
+"pos": 9
+},
+{
+"pattern": "(?P<(?P<n>(?z)",
+"pos": 4
+},
+{
+"pattern": "(?!)\\Z(?!(?L)",
+"pos": 12
+},
+{
+"pattern": "[^(?i]",
+"pos": null
+},
+{
+"pattern": "\\d-z(?(n)((?i)(?<=",
+"pos": 7
+},
+{
+"pattern": ",-a-z](?ib(?-",
+"pos": 9
+},
+{
+"pattern": "(?(0)(?>\\w(?L)",
+"pos": 3
+},
+{
+"pattern": "{1,3}(?\\07>*?a",
+"pos": 0
+},
+{
+"pattern": "-^{1,}{1,}(?z)1",
+"pos": 2
+},
+{
+"pattern": "(?t:\\1\\400*?(?a)a(?a)",
+"pos": 3
+},
+{
+"pattern": "(?<-+{",
+"pos": 1
+},
+{
+"pattern": "\\d-z\\x41\\u12\\w",
+"pos": 8
+},
+{
+"pattern": ".\\12",
+"pos": 2
+},
+{
+"pattern": "\\U00110000=[^=(?:)\\U0001F600",
+"pos": 0
+},
+{
+"pattern": "(?#\\U0001F600(?i)(?!\\1",
+"pos": 21
+},
+{
+"pattern": "(?i-i:](?(",
+"pos": 5
+},
+{
+"pattern": "ba-z\\-(?<(?(n)1=",
+"pos": 7
+},
+{
+"pattern": "]*",
+"pos": null
+},
+{
+"pattern": "\\b(?<!",
+"pos": 2
+},
+{
+"pattern": ">\\\\-\\0",
+"pos": null
+},
+{
+"pattern": "(?(n)\\B",
+"pos": 3
+},
+{
+"pattern": "\\x4\\b(?!",
+"pos": 0
+},
+{
+"pattern": "\\07(?<!${1,}",
+"pos": 8
+},
+{
+"pattern": "\\d\n \\d-z(?P=n)\\x41",
+"pos": 12
+},
+{
+"pattern": "(?<!+",
+"pos": 4
+},
+{
+"pattern": "-{,2}\\x41(?a)\\d-z(?(",
+"pos": 9
+},
+{
+"pattern": "\nx{99999999999}",
+"pos": null,
+"other": true
+},
+{
+"pattern": ">.",
+"pos": null
+},
+{
+"pattern": "\\x4^(?(0)b(?t:a",
+"pos": 0
+},
+{
+"pattern": "!.(?((?P=n)",
+"pos": 5
+},
+{
+"pattern": "]\\q(?-=++(?>",
+"pos": 1
+},
+{
+"pattern": "(?P<1>|z-a\\12",
+"pos": 4
+},
+{
+"pattern": "{3,1}(?m:],\\400",
+"pos": 1
+},
+{
+"pattern": "{2}\\w",
+"pos": 0
+},
+{
+"pattern": "\\Z>(?P=m)x{99999999999}{",
+"pos": 7
+},
+{
+"pattern": "(?#\n(?\\A*!",
+"pos": 0
+},
+{
+"pattern": "].\\1#_",
+"pos": 3
+},
+{
+"pattern": "\\400>",
+"pos": 0
+},
+{
+"pattern": "]*?!(?i-i:",
+"pos": 9
+},
+{
+"pattern": ":((?P<1>",
+"pos": 6
+},
+{
+"pattern": "[(?:(?P<1>a-z(?m:{1,}{1,}",
+"pos": 0
+},
+{
+"pattern": "\\q\\2b(?(",
+"pos": 0
+},
+{
+"pattern": "\\d-z\\u00e9*?\\8(?<=a-z",
+"pos": 13
+},
+{
+"pattern": "(?>(?<!\\-(?P=n)(?#(?P=m)",
+"pos": 13
+},
+{
+"pattern": "(?P<1>(?P<1>b",
+"pos": 4
+},
+{
+"pattern": "(?P<1>(?P<n>",
+"pos": 4
+},
+{
+"pattern": "\\B\\x4(?t:!,",
+"pos": 2
+},
+{
+"pattern": "\\u00e9(?<=",
+"pos": 6
+},
+{
+"pattern": "(?x)x{99999999999}\\1(?P",
+"pos": null,
+"other": true
+},
+{
+"pattern": "(?L)(?=\n|(?i)(?!$",
+"pos": 3
+},
+{
+"pattern": "b\\1\\Z\\u00e9\\400\\",
+"pos": 2
+},
+{
+"pattern": "(?!.",
+"pos": 0
+},
+{
+"pattern": "1\\s(?z)x{99999999999}\\x4(?:",
+"pos": 4
+},
+{
+"pattern": "|a(?>(?:\\w",
+"pos": 5
+},
+{
+"pattern": "]\\1(?P=m)",
+"pos": 2
+},
+{
+"pattern": "(?P(?>(?=\\u00e9(?m:(?< ",
+"pos": 1
+},
+{
+"pattern": "é(?P=n)(?P",
+"pos": 5
+},
+{
+"pattern": "++a-z(?<=a(?>(?m:é",
+"pos": 0
+},
+{
+"pattern": "(?:(?i-i:",
+"pos": 8
+},
+{
+"pattern": "(?:!*?(?:$",
+"pos": 6
+},
+{
+"pattern": "(?-i:(?P<n>{3,1}\\2{,2}(?(0)\\s",
+"pos": 12
+},
+{
+"pattern": "].(?m:",
+"pos": 2
+},
+{
+"pattern": "*=\\u00e9(?<!",
+"pos": 0
+},
+{
+"pattern": "|(?i-i:]\\2",
+"pos": 6
+},
+{
+"pattern": "(?(0)^",
+"pos": 3
+},
+{
+"pattern": "\\1(?]{1,3}\\w",
+"pos": 1
+},
+{
+"pattern": "(?(n)\\U00110000\\-(?(n))",
+"pos": 3
+},
+{
+"pattern": "\\q(?z)\\-",
+"pos": 0
+},
+{
+"pattern": "\\u00e9(?-i:",
+"pos": 6
+},
+{
+"pattern": "(?P=n)\\d-z ]\\d-z{2}(?P=n)",
+"pos": 4
+},
+{
+"pattern": "(?-\\A>(?x),\\s",
+"pos": 3
+},
+{
+"pattern": "\\x41{++",
+"pos": null
+},
+{
+"pattern": "(?=[^\\-{1,}",
+"pos": 3
+},
+{
+"pattern": "{1,3}(?(*?)é(?<",
+"pos": 0
+},
+{
+"pattern": "{,2}(?(n)(?P[^x{99999999999}",
+"pos": 0
+},
+{
+"pattern": "(?P<1>(?a)]\\u12x{99999999999}\\1",
+"pos": 4
+},
+{
+"pattern": "(?<!a-z(?-\\1a(?(n)",
+"pos": 10
+},
+{
+"pattern": "\\s(?P(?(0)",
+"pos": 3
+},
+{
+"pattern": "\\d-z+",
+"pos": null
+},
+{
+"pattern": "(?>\\s(?P=m)\\12(?L)}|",
+"pos": 9
+},
+{
+"pattern": "(?a){,2}1.(?i)(?(\\q",
+"pos": 4
+},
+{
+"pattern": ")(?x)x{99999999999}\\Z(?P<1>",
+"pos": 0
+},
+{
+"pattern": "(?i\\w(?P<n>>(?<! a-z",
+"pos": 3
+},
+{
+"pattern": "[^(?<!(?i-i:\\400(?x)(?P=m)",
+"pos": 12
+},
+{
+"pattern": "\\2}",
+"pos": 1
+},
+{
+"pattern": "(?<=ax{99999999999}",
+"pos": null,
+"other": true
+},
+{
+"pattern": "\\U00110000\\1\\B{3,1}}\\U00110000",
+"pos": 0
+},
+{
+"pattern": "\\u12{,2}]",
+"pos": 0
+},
+{
+"pattern": "(?P=n)(?-\\x41",
+"pos": 4
+},
+{
+"pattern": ":1*?",
+"pos": null
+},
+{
+"pattern": "\\8,z-a\\400:(?au)\\8",
+"pos": 1
+},
+{
+"pattern": "*!\\b(?(?-i:",
+"pos": 0
+},
+{
+"pattern": "{1,}|\\s(?P<1>(?P<(?-{",
+"pos": 0
+},
+{
+"pattern": "}(?au)a-z++]=\\07",
+"pos": 5
+},
+{
+"pattern": "|1:\\0z-a",
+"pos": null
+},
+{
+"pattern": "*(?P\\Z(?i)(?P=m)\\d",
+"pos": 0
+},
+{
+"pattern": "$1++\\q(?z)\\q|",
+"pos": 4
+},
+{
+"pattern": "\\07(?x)(?P{\\B(?(n)\\Z",
+"pos": 3
+},
+{
+"pattern": "|(?z)é",
+"pos": 2
+},
+{
+"pattern": "\\s(?P",
+"pos": 5
+},
+{
+"pattern": "{1,}.",
+"pos": 0
+},
+{
+"pattern": ">(?P=n)z-a",
+"pos": 5
+},
+{
+"pattern": "\\N{\\8]1é\\-(",
+"pos": 3
+},
+{
+"pattern": "(?P<n>] $ ++",
+"pos": 0
+},
+{
+"pattern": "\\12\\Z",
+"pos": 1
+},
+{
+"pattern": "{:\\07\\12{,2}",
+"pos": 6
+},
+{
+"pattern": "+(>(?m:[(?P<1>\\B",
+"pos": 0
+},
+{
+"pattern": "(?m:\\d-z(?!(?(n)(?i",
+"pos": 14
+},
+{
+"pattern": "}{\\s{,2}{3,1}{3,1}",
+"pos": 9
+},
+{
+"pattern": "(?m:a-z|",
+"pos": 0
+},
+{
+"pattern": "(?P<++",
+"pos": 4
+},
+{
+"pattern": "}(?P<\\U0001F600\\1},",
+"pos": 5
+},
+{
+"pattern": "{1,}{2}(?a)(?",
+"pos": 0
+},
+{
+"pattern": "x{99999999999}\\07(?x)z-a{,2}(?(n)(?P",
+"pos": null,
+"other": true
+},
+{
+"pattern": "\\u00e9(?m:",
+"pos": 6
+},
+{
+"pattern": "(?m:(?((?i)\\U00110000(?P\\d(?x)",
+"pos": 7
+},
+{
+"pattern": "(?(n)(?>",
+"pos": 3
+},
+{
+"pattern": "=\\N{=",
+"pos": 4
+},
+{
+"pattern": "(?=(?(0)(?P<",
+"pos": 6
+},
+{
+"pattern": "\\8(?a)(?-i:(?!(?<",
+"pos": 1
+},
+{
+"pattern": "\\d-z\\2(?<(?P<1>.*1",
+"pos": 5
+},
+{
+"pattern": ":{,2}\\A(?P<-}",
+"pos": 11
+},
+{
+"pattern": "\\w\\8",
+"pos": 3
+},
+{
+"pattern": "++(?a)\\q\\2",
+"pos": 0
+},
+{
+"pattern": "\\d-z(?<?\\N{[(?x)",
+"pos": 5
+},
+{
+"pattern": "\\12(?i-i:(?!",
+"pos": 1
+},
+{
+"pattern": "!{1,}1{,2}(?z)",
+"pos": 11
+},
+{
+"pattern": "++{2}++a*?(?(",
+"pos": 0
+},
+{
+"pattern": "(?>{1,3}x{99999999999}",
+"pos": 3
+},
+{
+"pattern": "|!\\07",
+"pos": null
+},
+{
+"pattern": "(?P<(?i){2}(?z)(?t:\\A(?P=m)",
+"pos": 4
+},
+{
+"pattern": "\\07a?\\-\\U00110000(?(0)(?m:",
+"pos": 7
+},
+{
+"pattern": "\\1(?(0)\\U0001F600\\8:(?<!{,2}",
+"pos": 1
+},
+{
+"pattern": "\\400\\u00e9",
+"pos": 0
+},
+{
+"pattern": "\\d-z(?(0)",
+"pos": 7
+},
+{
+"pattern": "\\1*(?P<]",
+"pos": 1
+},
+{
+"pattern": "[\\u12(?<",
+"pos": 1
+},
+{
+"pattern": "(?P(?P<1>",
+"pos": 1
+},
+{
+"pattern": "\\dx{99999999999}\\A(?-i:*(?t:",
+"pos": null,
+"other": true
+},
+{
+"pattern": "\\-^(?au)(?<=\\N{a(?au)",
+"pos": 7
+},
+{
+"pattern": "\\Z=(?a|(?P<n>(?P<",
+"pos": 6
+},
+{
+"pattern": "\\2$(?a)(?a)",
+"pos": 1
+},
+{
+"pattern": "\n(?P=m)\\0",
+"pos": 5
+},
+{
+"pattern": "z-a(?<=\\0\\1",
+"pos": 10
+},
+{
+"pattern": "$a(?!(?(1)",
+"pos": 5
+},
+{
+"pattern": "\\8(?#",
+"pos": 1
+},
+{
+"pattern": "1(?>\\$\\d-z",
+"pos": 1
+},
+{
+"pattern": "](?z))](?!(?L)",
+"pos": 2
+},
+{
+"pattern": "(?i!\\12",
+"pos": 3
+},
+{
+"pattern": "(?P<\\0#(?P<b",
+"pos": 4
+},
+{
+"pattern": "{1,3}(?au)\\d-z\\s(?<!",
+"pos": 0
+},
+{
+"pattern": "\na(?:(?",
+"pos": 7
+},
+{
+"pattern": "\\A\\x4z-a{1,}\\s{,2}",
+"pos": 2
+},
+{
+"pattern": "*|",
+"pos": 0
+},
+{
+"pattern": "\\x41(?P<1>(?x)",
+"pos": 8
+},
+{
+"pattern": "\\U0001F600\\07\\d-z",
+"pos": null
+},
+{
+"pattern": "{x{99999999999}(?P=m)",
+"pos": null,
+"other": true
+},
+{
+"pattern": "(?((?!(?-[^(?<",
+"pos": 3
+},
+{
+"pattern": "(?(0)(?<=(?:\\b\\x4",
+"pos": 3
+},
+{
+"pattern": "(?P=n)(?au)\\s\\d-z\\400(?!\\U0001F600",
+"pos": 4
+},
+{
+"pattern": "1(?<!\\1(?au)1",
+"pos": 6
+},
+{
+"pattern": "\\\\d-z(?<=(?i-i:[^",
+"pos": 14
+},
+{
+"pattern": "\\8(?<=?(?au)b",
+"pos": 1
+},
+{
+"pattern": "^\\07é(?(n){",
+"pos": 8
+},
+{
+"pattern": "\\0\\400\\U00110000\\2_a-z",
+"pos": 2
+},
+{
+"pattern": "é(?au)",
+"pos": 5
+},
+{
+"pattern": "(?=(?i",
+"pos": 6
+},
+{
+"pattern": "(?-(?a)}\\d^",
+"pos": 3
+},
+{
+"pattern": "(?<!(?:_(?x)",
+"pos": 8
+},
+{
+"pattern": "(?!\\d-z",
+"pos": 0
+},
+{
+"pattern": "(?P=n){\\d-z\\N{",
+"pos": 4
+},
+{
+"pattern": "(?L) ",
+"pos": 3
+},
+{
+"pattern": "\\- (?P<]\\07\\u00e9=",
+"pos": 7
+},
+{
+"pattern": "\\x41\\400(?#(?i\\1",
+"pos": 4
+},
+{
+"pattern": "x{99999999999}\\w{3,1}(?P=m)x{99999999999}:-",
+"pos": null,
+"other": true
+},
+{
+"pattern": ",\\Z(?i)a(?(",
+"pos": 3
+},
+{
+"pattern": "((?-i:\\0(?x)\\(?<!$",
+"pos": 8
+},
+{
+"pattern": "[-](?>",
+"pos": 3
+},
+{
+"pattern": "!+{1,3}",
+"pos": 2
+},
+{
+"pattern": ":z-a(?P<",
+"pos": 8
+},
+{
+"pattern": "(?L)#?|(?!",
+"pos": 3
+},
+{
+"pattern": ">+(?-",
+"pos": 5
+},
+{
+"pattern": "{1,3}(?i-i:\\0\\d(?-i:(?<=",
+"pos": 0
+},
+{
+"pattern": "é(?x)\\07(?(",
+"pos": 1
+},
+{
+"pattern": "\\07\\u00e9\\(?P<(?L)",
+"pos": 17
+},
+{
+"pattern": "(?i)(?z){(?(^",
+"pos": 5
+},
+{
+"pattern": ":a(?#\\-(?P<n>",
+"pos": 2
+},
+{
+"pattern": "\\12\\d-z\\u12",
+"pos": 1
+},
+{
+"pattern": "\\u12x{99999999999}",
+"pos": 0
+},
+{
+"pattern": "(?i(?>!(?#",
+"pos": 3
+},
+{
+"pattern": "z-a(?!|]\n",
+"pos": 3
+},
+{
+"pattern": "(?z){b",
+"pos": 1
+},
+{
+"pattern": "=(?(1)\\x4:{1,}",
+"pos": 6
+},
+{
+"pattern": "(?<!_\\",
+"pos": 5
+},
+{
+"pattern": "$[(?L)(?i)\\U0001F600]{1,}",
+"pos": null
+},
+{
+"pattern": "(?L)x{99999999999}\\1\\2",
+"pos": 3
+},
+{
+"pattern": "(?P<n>z-a\\0a-z\\x4,(?<!",
+"pos": 14
+},
+{
+"pattern": "(?i)(?(n)",
+"pos": 7
+},
+{
+"pattern": "(?(0)-(?-.(?<![*",
+"pos": 3
+},
+{
+"pattern": "(\\U00110000\\U0001F600(?\\N{(?:",
+"pos": 1
+},
+{
+"pattern": "\\d-z\\A(?P",
+"pos": 9
+},
+{
+"pattern": "\\x4(?i)[^",
+"pos": 0
+},
+{
+"pattern": "(?\\U0001F600\\12(?P<n>\\u12{",
+"pos": 1
+},
+{
+"pattern": "\\x41*",
+"pos": null
+},
+{
+"pattern": "1{,2}\\-(?<!\\U00110000",
+"pos": 11
+},
+{
+"pattern": "]\\8]",
+"pos": 2
+},
+{
+"pattern": "\\d-z[^+\\12",
+"pos": 4
+},
+{
+"pattern": "(?<=(?z)(?P<n>{3,1}{2}\\07",
+"pos": 5
+},
+{
+"pattern": ",(?m:",
+"pos": 1
+},
+{
+"pattern": "\\d$",
+"pos": null
+},
+{
+"pattern": "\\{\\d-z\\12\\1,",
+"pos": 7
+},
+{
+"pattern": "(?([^\\(?P=m)a-z(?(1)",
+"pos": 3
+},
+{
+"pattern": ")\\-é\\0",
+"pos": 0
+},
+{
+"pattern": "[\\b(?(\\u12[^(?(",
+"pos": 6
+},
+{
+"pattern": "|(?P=m)",
+"pos": 5
+},
+{
+"pattern": "\\8b\\1",
+"pos": 1
+},
+{
+"pattern": "^++(?m:}(?!\\x4(?m:",
+"pos": 1
+},
+{
+"pattern": "++|(?P=m)\\12++",
+"pos": 0
+},
+{
+"pattern": "\\s(?P=m)\\2\\d",
+"pos": 6
+},
+{
+"pattern": "é>1\\8",
+"pos": 4
+},
+{
+"pattern": "(?t:\\b",
+"pos": 3
+},
+{
+"pattern": "(?au)\\8",
+"pos": 4
+},
+{
+"pattern": "(?<!\\-(?:(?L)",
+"pos": 12
+},
+{
+"pattern": "\\s(?x)\\x4\\07x{99999999999}{1,}",
+"pos": 2
+},
+{
+"pattern": "(?=}\\b=",
+"pos": 0
+},
+{
+"pattern": "1\\U00110000",
+"pos": 1
+},
+{
+"pattern": "(?m:(?a)({3,1}(?(1)(?<!",
+"pos": 4
+},
+{
+"pattern": "{1,}(?<!(?#\\N{\\s\\-(?<!",
+"pos": 0
+},
+{
+"pattern": "\\d-z\\u00e9[^\\d-z(?P=n)!{1,3}",
+"pos": 12
+},
+{
+"pattern": "(?L)(?i-i:#(?(n){3,1}(?i)",
+"pos": 3
+},
+{
+"pattern": "\\-*",
+"pos": null
+},
+{
+"pattern": "{3,1}\\w\\2*{1,3}^a-z",
+"pos": 1
+},
+{
+"pattern": "(?(n)_*\\07",
+"pos": 3
+},
+{
+"pattern": "(?i-i:_\\B\\07(?au)(?P<",
+"pos": 5
+},
+{
+"pattern": "\\q?",
+"pos": 0
+},
+{
+"pattern": "(?x)\\x4",
+"pos": 4
+},
+{
+"pattern": "(?a)x{99999999999}(?P=n)\\A(?<",
+"pos": null,
+"other": true
+},
+{
+"pattern": "\\07(?ia-z\\w{1,}\\d-z",
+"pos": 8
+},
+{
+"pattern": ":(?i-i: (?(n)\\Z\\U0001F600=",
+"pos": 6
+},
+{
+"pattern": "+#(?i-i:)(?<",
+"pos": 0
+},
+{
+"pattern": "^a{,2}",
+"pos": null
+},
+{
+"pattern": "],\\12",
+"pos": 3
+},
+{
+"pattern": "\\b(?P=m)!",
+"pos": 6
+},
+{
+"pattern": "(?#=\n",
+"pos": 0
+},
+{
+"pattern": "a-z\\q",
+"pos": 3
+},
+{
+"pattern": "?{\\12",
+"pos": 0
+},
+{
+"pattern": "(?z),(?<!(?(n)",
+"pos": 1
+},
+{
+"pattern": "\\x41x{99999999999}\\1\\\\12(?<",
+"pos": null,
+"other": true
+},
+{
+"pattern": "(?>(?i-i:+]\\x4(?x)",
+"pos": 8
+},
+{
+"pattern": "{1,3}(?a)",
+"pos": 0
+},
+{
+"pattern": "(?P<n>{,2}|",
+"pos": 6
+},
+{
+"pattern": "b(?:z-a\\d]",
+"pos": 1
+},
+{
+"pattern": "[\\x41a|\\U00110000",
+"pos": 7
+},
+{
+"pattern": ".(?a)(?<!z-a(?:\\12",
+"pos": 1
+},
+{
+"pattern": "(?a)(?#\\07(?=",
+"pos": 4
+},
+{
+"pattern": "(?->é\\q(?:*?\\x4",
+"pos": 3
+},
+{
+"pattern": "+(?au)(?(n){3,1}",
+"pos": 0
+},
+{
+"pattern": "{.(?au)(?i)(?z)",
+"pos": 6
+},
+{
+"pattern": "{1,}} (?au)",
+"pos": 0
+},
+{
+"pattern": "]\\8(?<!\\x41$(?au)",
+"pos": 2
+},
+{
+"pattern": "[^\\U00110000\\0_!>>",
+"pos": 2
+},
+{
+"pattern": ">-\\12(?P=m)",
+"pos": 3
+},
+{
+"pattern": "(?(1)\\s:](?(n)(?P=m)",
+"pos": 12
+},
+{
+"pattern": "(?<!(?(0)",
+"pos": 7
+},
+{
+"pattern": "\n^",
+"pos": null
+},
+{
+"pattern": "\\U00110000]",
+"pos": 0
+},
+{
+"pattern": "(?(0)\\u12(?-+",
+"pos": 3
+},
+{
+"pattern": "-(?iz-a$\\U00110000",
+"pos": 4
+},
+{
+"pattern": "\\u12{1,3}\\x4(?<(?i{,2}",
+"pos": 0
+},
+{
+"pattern": "(?P=m)(?P<n>(?-i:\\b|(?au)++",
+"pos": 4
+},
+{
+"pattern": "x{99999999999}((?-\\0",
+"pos": null,
+"other": true
+},
+{
+"pattern": "(?:?(?#(?P=m)",
+"pos": 3
+},
+{
+"pattern": "(?P=m)\\400${,2}.1\\q",
+"pos": 4
+},
+{
+"pattern": "{2}\\w{1,}:#{,2}",
+"pos": 0
+},
+{
+"pattern": "(?P<1>\\b]{}]",
+"pos": 4
+},
+{
+"pattern": "\\b(?>=",
+"pos": 2
+},
+{
+"pattern": "(?(0)(?t:(?(1)\\x4*\\q(?(",
+"pos": 3
+},
+{
+"pattern": "[\\x4}(?!\\q",
+"pos": 1
+},
+{
+"pattern": "(?P=n)!(?(?i-i:{3,1}z-a",
+"pos": 4
+},
+{
+"pattern": "]\\s)\\Z*?^",
+"pos": 3
+},
+{
+"pattern": "-++{1,3}a(?(0)",
+"pos": 3
+},
+{
+"pattern": "[^1{,2}",
+"pos": 0
+},
+{
+"pattern": "(?i-i:(?t:\\u12(?L)\\2\\d-z{1,}",
+"pos": 5
+},
+{
+"pattern": "\n,",
+"pos": null
+},
+{
+"pattern": "}\n+(?-i:](?-(?!",
+"pos": 12
+},
+{
+"pattern": "(?P<\\Z|)",
+"pos": 4
+},
+{
+"pattern": "(?au)(?P$1(?z)(?-i:",
+"pos": 4
+},
+{
+"pattern": "#)(?au)",
+"pos": 1
+},
+{
+"pattern": "=(?>\\\\N{!++\\x4",
+"pos": 11
+},
+{
+"pattern": "\\b*?é\\1\\u12(\\N{",
+"pos": 2
+},
+{
+"pattern": "[^(?:1",
+"pos": 0
+},
+{
+"pattern": "(?m:(?-\\N{",
+"pos": 7
+},
+{
+"pattern": "{1,}|(?P<1>*\\w",
+"pos": 0
+},
+{
+"pattern": "*?(?(n)++(?m:{3,1}[",
+"pos": 0
+},
+{
+"pattern": "(?x)^",
+"pos": null
+},
+{
+"pattern": "?]>(?(0)",
+"pos": 0
+},
+{
+"pattern": "\\d\\b",
+"pos": null
+},
+{
+"pattern": "(?!(?P<",
+"pos": 7
+},
+{
+"pattern": "_!{",
+"pos": null
+},
+{
+"pattern": " ++(?L):*?",
+"pos": 6
+},
+{
+"pattern": "\\U00110000,(?:={1,}(?((?m:",
+"pos": 0
+},
+{
+"pattern": "(?P(?<={1,}(?i-i:",
+"pos": 1
+},
+{
+"pattern": ":\\A)|",
+"pos": 3
+},
+{
+"pattern": "(?=(",
+"pos": 3
+},
+{
+"pattern": "(?i-i:\\-]\\U0001F600",
+"pos": 5
+},
+{
+"pattern": "(?-(?(0)(?P<1>,(?\\x41\\q",
+"pos": 3
+},
+{
+"pattern": "{,2}(?(:(?m:\\1",
+"pos": 0
+},
+{
+"pattern": "\\8}(?P<n>",
+"pos": 1
+},
+{
+"pattern": "(?-, $",
+"pos": 3
+},
+{
+"pattern": "\\A\\1{(?<(?(0)(?(1)(?P<n>",
+"pos": 3
+},
+{
+"pattern": "\\1a\\u12\\d-z(?i)",
+"pos": 1
+},
+{
+"pattern": ">é",
+"pos": null
+},
+{
+"pattern": "{3,1}a\\12\\-",
+"pos": 1
+},
+{
+"pattern": "]++[^\\U0001F600[",
+"pos": 3
+},
+{
+"pattern": "))\\u00e9(?(n)\\s(?P=n)\\b",
+"pos": 0
+},
+{
+"pattern": "{\\U0001F600>(?<=(?=(?m:(?>",
+"pos": 23
+},
+{
+"pattern": "(?>-\\1*",
+"pos": 5
+},
+{
+"pattern": "(?<}=(?>-+",
+"pos": 1
+},
+{
+"pattern": " (?au)\\U00110000",
+"pos": 5
+},
+{
+"pattern": "\\1(?P=m)\\B\\1(?(0))(?i-i:",
+"pos": 1
+},
+{
+"pattern": "(?\\12(?L)\\x4\\U0001F600[\\U0001F600",
+"pos": 1
+},
+{
+"pattern": "(?P=n){3,1}(?L)\\U0001F600\\B(?i))",
+"pos": 4
+},
+{
+"pattern": "{1,3}(?P=n)",
+"pos": 0
+},
+{
+"pattern": "+\\wa-z\\d",
+"pos": 0
+},
+{
+"pattern": "(?(n)é((?i-i:\\b",
+"pos": 3
+},
+{
+"pattern": "|(?P<1>(?au)(?a)](?(n)a",
+"pos": 5
+},
+{
+"pattern": "ba-z]\\0++{1,3} ",
+"pos": 9
+},
+{
+"pattern": "^{2}(?i)\\\\-{3,1}",
+"pos": 1
+},
+{
+"pattern": "$(?(?(n){3,1}:)",
+"pos": 4
+},
+{
+"pattern": "!](?",
+"pos": 4
+},
+{
+"pattern": "(?:>a-z",
+"pos": 0
+},
+{
+"pattern": "#^(?<[[^[",
+"pos": 3
+},
+{
+"pattern": "{(?a)(?x)(?i)",
+"pos": 1
+},
+{
+"pattern": ",(?m:{1,3}(?a)",
+"pos": 5
+},
+{
+"pattern": ">(?au)(?(0))",
+"pos": 5
+},
+{
+"pattern": "(?P=m)(?-$\\B(?(1)",
+"pos": 4
+},
+{
+"pattern": "(?L)(?i)(\\12",
+"pos": 3
+},
+{
+"pattern": "\\B(?ix{99999999999}\\s]{1,}",
+"pos": 6
+},
+{
+"pattern": "!(:(?(1):",
+"pos": 3
+},
+{
+"pattern": "#\\0(?P<é",
+"pos": 7
+},
+{
+"pattern": "(?x),,(?x)",
+"pos": 6
+},
+{
+"pattern": "(?>\\d(?P(?i{\\B\\Z",
+"pos": 6
+},
+{
+"pattern": "]{1,}{,2}\\8\\u12=",
+"pos": 5
+},
+{
+"pattern": "=\\w(?P1",
+"pos": 4
+},
+{
+"pattern": ")\\u12|",
+"pos": 0
+},
+{
+"pattern": "(?a)(?P(?m:\\1}z-a",
+"pos": 5
+},
+{
+"pattern": "(?L)[{,2}\\Z(?P<1>{(?=",
+"pos": 3
+},
+{
+"pattern": "{a(?-",
+"pos": 5
+},
+{
+"pattern": "(?a)(?>(?(0)(?L)^",
+"pos": 10
+},
+{
+"pattern": "*((?<!+\n",
+"pos": 0
+},
+{
+"pattern": "\\\\u00e9\\q_\\2",
+"pos": 7
+},
+{
+"pattern": "[^(?=](?P=n)\\8{,2}",
+"pos": 10
+},
+{
+"pattern": "(?<=(?au).",
+"pos": 8
+},
+{
+"pattern": "(?-\\q=\\B(?P=n)",
+"pos": 3
+},
+{
+"pattern": "(?=._\\d-z}]",
+"pos": 0
+},
+{
+"pattern": "a((?-i:",
+"pos": 2
+},
+{
+"pattern": "(?<(?=(?>\\0(?au)(?L)",
+"pos": 1
+},
+{
+"pattern": "x{99999999999}(?<(?a)(?=(?t:",
+"pos": null,
+"other": true
+},
+{
+"pattern": "(?x))(?:[$(?=",
+"pos": 4
+},
+{
+"pattern": "+(?<!|\\b",
+"pos": 0
+},
+{
+"pattern": "*|\\u00e9a-z*?\\0^",
+"pos": 0
+},
+{
+"pattern": "a{1,3}\\B.(?(]",
+"pos": 12
+},
+{
+"pattern": "a-z |(?>(?P=m)\\A]",
+"pos": 12
+},
+{
+"pattern": "|\\0",
+"pos": null
+},
+{
+"pattern": "\\u12\\0\\07",
+"pos": 0
+},
+{
+"pattern": "=\n(?!(?<=",
+"pos": 5
+},
+{
+"pattern": "[^\\x41(?:\\2*?",
+"pos": 0
+},
+{
+"pattern": "(?:(?P<n>\\B*>\\u12",
+"pos": 11
+},
+{
+"pattern": "\\U00110000(?a)\\0\\q\\U0001F600",
+"pos": 0
+},
+{
+"pattern": "(?(0)\\d\\A)\\b(?t:\\0",
+"pos": 3
+},
+{
+"pattern": "(?!]a-z{,2}",
+"pos": 0
+},
+{
+"pattern": "++\\B\\400{,2}(",
+"pos": 0
+},
+{
+"pattern": "\\1z-a\\s(?(0)",
+"pos": 1
+},
+{
+"pattern": "|(?i)\\d_ (?(",
+"pos": 1
+},
+{
+"pattern": "(?P<}[^*#",
+"pos": 4
+},
+{
+"pattern": "z-a{1,}(?P=m)(?((?(0)(?P=m)",
+"pos": 11
+},
+{
+"pattern": "{(?(0)",
+"pos": 4
+},
+{
+"pattern": "]\\d-z(?<=\\b",
+"pos": 5
+},
+{
+"pattern": "\\12(?#{2}{,2}?(?(n)",
+"pos": 1
+},
+{
+"pattern": "(?a)_\\Z(?(1)",
+"pos": 7
+},
+{
+"pattern": "$+",
+"pos": 1
+},
+{
+"pattern": "(?<!(?(1)",
+"pos": 9
+},
+{
+"pattern": "(?x)(?t:(?P=m)(?<!(?a)\\U0001F600\\U0001F600",
+"pos": 7
+},
+{
+"pattern": "[^(?<!{1,}",
+"pos": 0
+},
+{
+"pattern": "(?au)(?-i:\\2?",
+"pos": 4
+},
+{
+"pattern": "é{2}-{2}(?>]",
+"pos": 8
+},
+{
+"pattern": "{1,}\\2#\\-",
+"pos": 0
+},
+{
+"pattern": "(?>(?=(?i-i:a-z(?t::",
+"pos": 11
+},
+{
+"pattern": "(?=é]\n(?P=n){,2}",
+"pos": 10
+},
+{
+"pattern": "(?P<1>\\8(?P",
+"pos": 4
+},
+{
+"pattern": "\\x41(?>}{",
+"pos": 4
+},
+{
+"pattern": "\\1\\s",
+"pos": 1
+},
+{
+"pattern": "(?i=",
+"pos": 3
+},
+{
+"pattern": "{(?i),(?t:{3,1}",
+"pos": 1
+},
+{
+"pattern": "\\8\n(?x)\\B}!",
+"pos": 1
+},
+{
+"pattern": "(?!|{3,1}(?!\\N{",
+"pos": 5
+},
+{
+"pattern": "(?-](?(]",
+"pos": 3
+},
+{
+"pattern": "\\1\\A\\u12",
+"pos": 1
+},
+{
+"pattern": "^(?t:(?>\\1(.x{99999999999}",
+"pos": 4
+},
+{
+"pattern": "(?m:é(?-(?i)",
+"pos": 8
+},
+{
+"pattern": "(?:\\Z",
+"pos": 0
+},
+{
+"pattern": ":\\q\n(?t:",
+"pos": 1
+},
+{
+"pattern": "(?(^",
+"pos": 3
+},
+{
+"pattern": "(?P=m)(?P<{1,}(?x)(?:[",
+"pos": 4
+},
+{
+"pattern": "(?x)\\d-z(?(n)",
+"pos": 11
+},
+{
+"pattern": "\\d]{1,3}$\\12",
+"pos": 10
+},
+{
+"pattern": ",(?!\n{3,1}\\U0001F600$",
+"pos": 6
+},
+{
+"pattern": "?}(?>{",
+"pos": 0
+},
+{
+"pattern": "{.",
+"pos": null
+},
+{
+"pattern": "](?(1)",
+"pos": 1
+},
+{
+"pattern": "\\07(?#é\\w(?m:{1,}",
+"pos": 3
+},
+{
+"pattern": "$\\0?{2}x{99999999999}(?t:(?(n)",
+"pos": 4
+},
+{
+"pattern": "(?x))(?>](?x)",
+"pos": 4
+},
+{
+"pattern": "(?(0)a-z*",
+"pos": 3
+},
+{
+"pattern": "(??\\N{1",
+"pos": 1
+},
+{
+"pattern": "(?<!\\U0001F600\\U0001F600=\\w",
+"pos": 0
+},
+{
+"pattern": "\\w*{,2}\\u12(?=",
+"pos": 3
+},
+{
+"pattern": "\\1-^(?<!",
+"pos": 1
+},
+{
+"pattern": "^#(?P=n)",
+"pos": 6
+},
+{
+"pattern": ".(?L)(?=",
+"pos": 4
+},
+{
+"pattern": "(?a)?\\w^\\d(?(n)\\w",
+"pos": 4
+},
+{
+"pattern": "#a\\-[^\\N{}>",
+"pos": 9
+},
+{
+"pattern": "\\0(?P=m)(?(n)\\d-z{,2}\\{2}",
+"pos": 6
+},
+{
+"pattern": "(?<!}\\12(?(n)",
+"pos": 6
+},
+{
+"pattern": "(?(0)#[^z-a\\x4\\d(?(n)",
+"pos": 3
+},
+{
+"pattern": "(?P=n)\\b\\u00e9",
+"pos": 4
+},
+{
+"pattern": "{,2}(?P<\\u00e9\\B.(?m:",
+"pos": 0
+},
+{
+"pattern": "((?P=m)",
+"pos": 5
+},
+{
+"pattern": "\\0\\x41(?<!?(?m:",
+"pos": 10
+},
+{
+"pattern": "]\\Z(?P=m)(?P<1>\n(?<!:",
+"pos": 7
+},
+{
+"pattern": "$(?#++-(?i$",
+"pos": 1
+},
+{
+"pattern": "(?-{1,3}",
+"pos": 3
+},
+{
+"pattern": "(?(n)(?P<1> ",
+"pos": 3
+},
+{
+"pattern": "(?P<n>(?i-i:\\12\\07\\U0001F600(?i-i:",
+"pos": 11
+},
+{
+"pattern": "\\s\\s(?P<+",
+"pos": 8
+},
+{
+"pattern": "(?au)[^\n(?z)",
+"pos": 4
+},
+{
+"pattern": "(?i){{3,1}",
+"pos": 6
+},
+{
+"pattern": "\\U00110000\\U0001F600*^(?L)",
+"pos": 0
+},
+{
+"pattern": "}(?-\\w(?#",
+"pos": 4
+},
+{
+"pattern": "(?P(?au)",
+"pos": 1
+},
+{
+"pattern": "a*?\\q(?P\\400(?(n)",
+"pos": 3
+},
+{
+"pattern": "\\b\\s+\\2\\400(?P<1>z-a",
+"pos": 6
+},
+{
+"pattern": "\\d\\u00e9(?au)b",
+"pos": 12
+},
+{
+"pattern": "(?-\\w(?P<n>",
+"pos": 3
+},
+{
+"pattern": "(?#(?P<\\w\\U0001F600\\u00e9-",
+"pos": 0
+},
+{
+"pattern": "{2}1\\8,",
+"pos": 0
+},
+{
+"pattern": "\\w\\N{(?P<{$",
+"pos": 5
+},
+{
+"pattern": "\\U00110000_\\0(?<=.",
+"pos": 0
+},
+{
+"pattern": "\\d-z{,2}_](?au)",
+"pos": 14
+},
+{
+"pattern": "\\2\\07(?P<1>\\u12",
+"pos": 1
+},
+{
+"pattern": ".{,2}",
+"pos": null
+},
+{
+"pattern": "(?i-i:{1,}(?P\\s\\1",
+"pos": 5
+},
+{
+"pattern": "$\\U00110000(?L)",
+"pos": 1
+},
+{
+"pattern": "(?>\\s{3,1})(?(n)(?(0)\\q",
+"pos": 6
+},
+{
+"pattern": "_(?-{,2}(?-i:\\s(?i-i:",
+"pos": 4
+},
+{
+"pattern": "a-z(?(1)((?P<|",
+"pos": 13
+},
+{
+"pattern": "{\\2?",
+"pos": 2
+},
+{
+"pattern": "+(?-i:{",
+"pos": 0
+},
+{
+"pattern": "(?P<^(?>]",
+"pos": 4
+},
+{
+"pattern": "(?<!,)\\U0001F600\\2\\-\\s",
+"pos": 17
+},
+{
+"pattern": ",\\b(?L)|\\U00110000(?-i:",
+"pos": 6
+},
+{
+"pattern": "\\400(?P=n)(?t:(?>é(?P=m)",
+"pos": 0
+},
+{
+"pattern": "!$(?P=n)(?m:\\U0001F600\\x41",
+"pos": 6
+},
+{
+"pattern": "(?(n)(?i-i:",
+"pos": 3
+},
+{
+"pattern": "\\400\\07\\A",
+"pos": 0
+},
+{
+"pattern": "a-z\\B(?!",
+"pos": 5
+},
+{
+"pattern": "(?=(?a)",
+"pos": 3
+},
+{
+"pattern": "(?<=>++\\0{3,1}(?<",
+"pos": 10
+},
+{
+"pattern": "\\Z(?-](?<!\\x4*(?<",
+"pos": 5
+},
+{
+"pattern": "-(?P\\ba-z(?(0)",
+"pos": 2
+},
+{
+"pattern": "(?=\\2*",
+"pos": 4
+},
+{
+"pattern": ".(?i-i:(?<\\0\\s",
+"pos": 6
+},
+{
+"pattern": "\\(?P<1>(?<",
+"pos": 10
+},
+{
+"pattern": "+(?P=m)(?au)",
+"pos": 0
+},
+{
+"pattern": ")(?i-i:",
+"pos": 0
+},
+{
+"pattern": "\n*?{3,1}\\x41x{99999999999}\\x4",
+"pos": 4
+},
+{
+"pattern": "x{99999999999}(?=(?P",
+"pos": null,
+"other": true
+},
+{
+"pattern": ",(?=(.++\\s",
+"pos": 4
+},
+{
+"pattern": "](?i)(?ia",
+"pos": 1
+},
+{
+"pattern": "-(?(_-",
+"pos": 4
+},
+{
+"pattern": "\\\\x41{2}a",
+"pos": null
+},
+{
+"pattern": "\\U00110000\\x41]\\s",
+"pos": 0
+},
+{
+"pattern": "\\12b_\\B,",
+"pos": 1
+},
+{
+"pattern": "[[(?i)#(?au)\\u12",
+"pos": 12
+},
+{
+"pattern": "\\x41\\d\\q",
+"pos": 6
+},
+{
+"pattern": "(?#\\A\\q|(?-\\u00e9\\A",
+"pos": 0
+},
+{
+"pattern": "\\b(?(1)]>(?x)",
+"pos": 9
+},
+{
+"pattern": "\\[(?=(?x)",
+"pos": 5
+},
+{
+"pattern": "(?#\\-+\\d-z",
+"pos": 0
+},
+{
+"pattern": "(?#{,2}(?i-i:?-",
+"pos": 0
+},
+{
+"pattern": "*\\1-{1,3}>1x{99999999999}",
+"pos": 0
+},
+{
+"pattern": "\\07(?P<n>",
+"pos": 3
+},
+{
+"pattern": "_(?P=n)(?-i:(?>#++(?!",
+"pos": 5
+},
+{
+"pattern": "\\2(?>|",
+"pos": 1
+},
+{
+"pattern": "(?(0)\\U0001F600*(?=(?P<",
+"pos": 3
+},
+{
+"pattern": "\\w(?P<\\2\\U0001F600\\11\n",
+"pos": 6
+},
+{
+"pattern": "(?t:(?P<n>\\Z[^\\s",
+"pos": 3
+},
+{
+"pattern": "1*(?i-i:(?(1)",
+"pos": 7
+},
+{
+"pattern": "(?(n)(?<!$(?au)(?(",
+"pos": 3
+},
+{
+"pattern": " *(?au)a-z(?i-i:",
+"pos": 6
+},
+{
+"pattern": "\\400(\\A[>(?i\\s",
+"pos": 0
+},
+{
+"pattern": "(?z)\\A",
+"pos": 1
+},
+{
+"pattern": "\\x4x{99999999999}\\B\\q",
+"pos": 0
+},
+{
+"pattern": "++++(?=(?i",
+"pos": 0
+},
+{
+"pattern": "(?i)\\N{(?(0){1,}",
+"pos": 4
+},
+{
+"pattern": "(?<\\u12",
+"pos": 1
+},
+{
+"pattern": "(?P<1>(?(n)^\\0",
+"pos": 4
+},
+{
+"pattern": "\\N{\\-(?P<(?(n)(?i-i:\\x4",
+"pos": 3
+},
+{
+"pattern": "(?z)*?\\",
+"pos": 1
+},
+{
+"pattern": "\\b(?(1)",
+"pos": 2
+},
+{
+"pattern": "(?-(?au)(?x)é(?<=(?<[",
+"pos": 3
+},
+{
+"pattern": "(?P<n>\\12(?>(?<",
+"pos": 7
+},
+{
+"pattern": "\\x41\\A(?P=m)",
+"pos": 10
+},
+{
+"pattern": "_\\u12?\\s",
+"pos": 1
+},
+{
+"pattern": ".\\w{1,}(?-i:[(?",
+"pos": 12
+},
+{
+"pattern": "{,2}){2}",
+"pos": 0
+},
+{
+"pattern": "(?#(?au)x{99999999999}(?>\\x4",
+"pos": null,
+"other": true
+},
+{
+"pattern": "(?(0)$+}\\07",
+"pos": 3
+},
+{
+"pattern": "\\d-z#(?<=^[^a-z",
+"pos": 10
+},
+{
+"pattern": "!\\Z\\x4(?P=m)(?-i:",
+"pos": 3
+},
+{
+"pattern": ":(?=*(?>\\1?",
+"pos": 4
+},
+{
+"pattern": "b\\u00e9(?m:(?<=",
+"pos": 11
+},
+{
+"pattern": "\\U00110000\\07",
+"pos": 0
+},
+{
+"pattern": "$\\q,\n",
+"pos": 1
+},
+{
+"pattern": "\\u12 (?P<1>_",
+"pos": 0
+},
+{
+"pattern": "(?i\n+*?",
+"pos": 3
+},
+{
+"pattern": "(?(?i){1,}[^\\d-z ",
+"pos": 3
+},
+{
+"pattern": "(?P<n>,(?<!{1,}[{\\12",
+"pos": 11
+},
+{
+"pattern": "(?x){3,1}}]\\1",
+"pos": 5
+},
+{
+"pattern": "]\\8",
+"pos": 2
+},
+{
+"pattern": "(?a)(?!\\x4,]",
+"pos": 7
+},
+{
+"pattern": "\\x4(?-i:(?P=m){1,3}\\d-z",
+"pos": 0
+},
+{
+"pattern": "\\U00110000{1,3}z-a",
+"pos": 0
+},
+{
+"pattern": "](?a)(?!\\[^",
+"pos": 1
+},
+{
+"pattern": "?(?>",
+"pos": 0
+},
+{
+"pattern": "|(?(n)\\x4",
+"pos": 4
+},
+{
+"pattern": "(?P=m)\nz-a\\u12(?t:",
+"pos": 4
+},
+{
+"pattern": "(?!\\U00110000",
+"pos": 3
+},
+{
+"pattern": "(?(0)\\(?z)",
+"pos": 3
+},
+{
+"pattern": "++(?i)|[*(?P=n)",
+"pos": 0
+},
+{
+"pattern": "[\\N{\\1",
+"pos": 4
+},
+{
+"pattern": "*b++{3,1}",
+"pos": 0
+},
+{
+"pattern": "]z-a\\07](?#\\x4",
+"pos": 8
+},
+{
+"pattern": "++\\U0001F600(?<!{,2}",
+"pos": 0
+},
+{
+"pattern": "(?P<n>*\\400++(?P<1>é",
+"pos": 6
+},
+{
+"pattern": "(?-i:$.\\u00e9a",
+"pos": 0
+},
+{
+"pattern": "1\\N{a#\\u00e9(?t:",
+"pos": 4
+},
+{
+"pattern": "-\\A(?P<]",
+"pos": 7
+},
+{
+"pattern": "(?t:^(?P=m)(?-(?au){2}",
+"pos": 3
+},
+{
+"pattern": "\\B\\A).",
+"pos": 4
+},
+{
+"pattern": "*?$",
+"pos": 0
+},
+{
+"pattern": "^\\w(?P<(?P++\\x41",
+"pos": 7
+},
+{
+"pattern": "b!*:(?(n)z-a",
+"pos": 7
+},
+{
+"pattern": "^\\-(?#\\q\\8\n\\U00110000",
+"pos": 3
+},
+{
+"pattern": "!{2}",
+"pos": null
+},
+{
+"pattern": "\\0\\07\\N{\\x41",
+"pos": 8
+},
+{
+"pattern": "+\\U0001F600",
+"pos": 0
+},
+{
+"pattern": "\n\\1,",
+"pos": 2
+},
+{
+"pattern": "^(?<!",
+"pos": 1
+},
+{
+"pattern": ".\n\\B(?>(?t:",
+"pos": 10
+},
+{
+"pattern": "b\\u00e9(?++*?(?-i:",
+"pos": 8
+},
+{
+"pattern": "(?P<n>é(?i)aa-z\\400",
+"pos": 7
+},
+{
+"pattern": "é(?P<](?-i:",
+"pos": 5
+},
+{
+"pattern": "](?P\\x4(?z),\\Z!",
+"pos": 2
+},
+{
+"pattern": "$$(?i)\\400\n}\\A",
+"pos": 2
+},
+{
+"pattern": "_(?!(?P<n>(?P=m)\\1",
+"pos": 14
+},
+{
+"pattern": ",(?<!(?((?L)\\d(?(\\-",
+"pos": 8
+},
+{
+"pattern": "# (?P(?m:\\d\\07$",
+"pos": 3
+},
+{
+"pattern": "}(?x)|{(?P=n){3,1}",
+"pos": 1
+},
+{
+"pattern": "(?<=a-zb",
+"pos": 0
+},
+{
+"pattern": "\\2\\bé(?!{1,3}",
+"pos": 1
+},
+{
+"pattern": "z-a|)\\07](?=",
+"pos": 4
+},
+{
+"pattern": "(?P<n>\\U0001F600",
+"pos": 0
+},
+{
+"pattern": "{1,}(?i-i:",
+"pos": 0
+},
+{
+"pattern": "\\N{(?(n)\\w\\N{\\u12",
+"pos": 3
+},
+{
+"pattern": "{2}\\",
+"pos": 3
+},
+{
+"pattern": "z-a{1,3} \\B\\0\\u00e9",
+"pos": null
+},
+{
+"pattern": ":(?P=m)",
+"pos": 5
+},
+{
+"pattern": "(?>]=(?<\\d(?",
+"pos": 6
+},
+{
+"pattern": "\\N{]\\400(?(n)\\x41(?t:",
+"pos": 3
+},
+{
+"pattern": "(?t:{1,}",
+"pos": 3
+},
+{
+"pattern": "\\2(?(0)\\",
+"pos": 1
+},
+{
+"pattern": "\\2\\s\\d-z\\u00e9(?<=",
+"pos": 1
+},
+{
+"pattern": "\\N{\\u00e9\\400",
+"pos": 3
+},
+{
+"pattern": "^ b (?t:",
+"pos": 7
+},
+{
+"pattern": "(?P<n>(?i-i:",
+"pos": 11
+},
+{
+"pattern": "[^(?>(?P<",
+"pos": 0
+},
+{
+"pattern": "(?i)(?P<n>{(?P<1(?<",
+"pos": 15
+},
+{
+"pattern": "(?i)(?-i:(?au)(?>{(?<=*?",
+"pos": 13
+},
+{
+"pattern": "(?(n)\\d(?!\\1-(?(1)(?i-i:",
+"pos": 3
+},
+{
+"pattern": ".\\B",
+"pos": null
+},
+{
+"pattern": "z-a(?P<",
+"pos": 7
+},
+{
+"pattern": "(?#{1,}>",
+"pos": 0
+},
+{
+"pattern": "]a{,2}\\07\\d-za",
+"pos": null
+},
+{
+"pattern": "(?m:(?x)(?-i:{3,1}++",
+"pos": 4
+},
+{
+"pattern": "\\U00110000*\\12(?au)\\A(?==",
+"pos": 0
+},
+{
+"pattern": "\\12(?<=(?x)\\d-z(?a)=",
+"pos": 1
+},
+{
+"pattern": "*\\d-z]|(?au)\\400",
+"pos": 0
+},
+{
+"pattern": "\\B(?(?P,",
+"pos": 5
+},
+{
+"pattern": "(?t:(?-\\B|",
+"pos": 3
+},
+{
+"pattern": "(?P<1>(?-(?i-i:",
+"pos": 4
+},
+{
+"pattern": "(?=a\\s-(?L),a-z",
+"pos": 10
+},
+{
+"pattern": "\\400(?(1){2}\\q",
+"pos": 0
+},
+{
+"pattern": "(?([{3,1}>\\d-z(?!",
+"pos": 3
+},
+{
+"pattern": ",x{99999999999}(?P<1>(?!(?L)\\[",
+"pos": null,
+"other": true
+},
+{
+"pattern": "(?((?P=n):{2}",
+"pos": 3
+},
+{
+"pattern": "x{99999999999}(?(",
+"pos": null,
+"other": true
+},
+{
+"pattern": "(?P<n> \\w \\-",
+"pos": 0
+},
+{
+"pattern": "(?a)(?P=n)\\",
+"pos": 10
+},
+{
+"pattern": "[^(?>(?<!\\q\\07(?*?",
+"pos": 9
+},
+{
+"pattern": "\\8\\sé,(?<(?i-i:",
+"pos": 1
+},
+{
+"pattern": "\n\\u00e9",
+"pos": null
+},
+{
+"pattern": "[>(?au)",
+"pos": 0
+},
+{
+"pattern": "\\-(?=\\400x{99999999999}(?x){]",
+"pos": 5
+},
+{
+"pattern": "(?x)\\400(?a)(?i\\U0001F600",
+"pos": 4
+},
+{
+"pattern": "=*#(?!(?x)",
+"pos": 6
+},
+{
+"pattern": "\\u12]>",
+"pos": 0
+},
+{
+"pattern": "(?z)?{1,3}(?#",
+"pos": 1
+},
+{
+"pattern": "\\u00e9*(?>",
+"pos": 7
+},
+{
+"pattern": "=(?i(?>(?:",
+"pos": 4
+},
+{
+"pattern": "\\2\\qz-a",
+"pos": 1
+},
+{
+"pattern": "_#z-a=(?#(?a)",
+"pos": null
+},
+{
+"pattern": ">\\U00110000^\\d",
+"pos": 1
+},
+{
+"pattern": " (?(0)\\-(?:_",
+"pos": 4
+},
+{
+"pattern": "(?#*\\x4(?=\\8",
+"pos": 0
+},
+{
+"pattern": "(?z)(?<{3,1}(?<_^",
+"pos": 1
+},
+{
+"pattern": "\\B(?((?P=n)(?<(?-",
+"pos": 5
+},
+{
+"pattern": "(?>$",
+"pos": 0
+},
+{
+"pattern": "](?t:(?z)(?au)\\12",
+"pos": 4
+},
+{
+"pattern": "(\\d",
+"pos": 0
+},
+{
+"pattern": "(?z)\\Zaa(?:",
+"pos": 1
+},
+{
+"pattern": "a(?:(?i-i:",
+"pos": 9
+},
+{
+"pattern": "\\x41(?<!1$\\1(?<(?m:",
+"pos": 11
+},
+{
+"pattern": "(?>-(?#\\x4](?t:",
+"pos": 4
+},
+{
+"pattern": "{3,1}(?m:\\s (?<\\x41\\2",
+"pos": 1
+},
+{
+"pattern": "\\w(?(n)(?i-i:(?(1)",
+"pos": 5
+},
+{
+"pattern": "(?P<n>\\N{\\Z(?-i:",
+"pos": 9
+},
+{
+"pattern": "(?-\\d-z",
+"pos": 3
+},
+{
+"pattern": "\\x4\\x41",
+"pos": 0
+},
+{
+"pattern": "a(?(1)|",
+"pos": 1
+},
+{
+"pattern": "\\u12(?m:",
+"pos": 0
+},
+{
+"pattern": "\n{,2}#\\07a-z\\u00e9",
+"pos": null
+},
+{
+"pattern": "\\x4\\B${3,1}*?",
+"pos": 0
+},
+{
+"pattern": "[*(?<(?<!",
+"pos": 0
+},
+{
+"pattern": "{{",
+"pos": null
+},
+{
+"pattern": "\\12\n)",
+"pos": 1
+},
+{
+"pattern": "z-a\\q",
+"pos": 3
+},
+{
+"pattern": "(?P=m)(?P=n)(?>(?-i:(?au)\\0",
+"pos": 4
+},
+{
+"pattern": "{1,}a!\\B(?-i:(?(?(0)",
+"pos": 0
+},
+{
+"pattern": ".(?-(?m:a{a-z(?P",
+"pos": 4
+},
+{
+"pattern": "^{1,3}(?i)\\b\\u00e9",
+"pos": 1
+},
+{
+"pattern": ":b,{,2}",
+"pos": null
+},
+{
+"pattern": "é}(?i-i:a-z",
+"pos": 7
+},
+{
+"pattern": "\\-=\\d(?t:",
+"pos": 8
+},
+{
+"pattern": "(?<1",
+"pos": 1
+},
+{
+"pattern": ".(?i)]a-z",
+"pos": 1
+},
+{
+"pattern": "(?-(?au)[^\\B\\U00110000(?t:",
+"pos": 3
+},
+{
+"pattern": "=(?(1)(?<=(?P<n>(?P=m)",
+"pos": 20
+},
+{
+"pattern": "(?<\\d",
+"pos": 1
+},
+{
+"pattern": "\\s(?au)\\w\\0{,2}1",
+"pos": 6
+},
+{
+"pattern": "\\d-zz-a(?!(?L)",
+"pos": 13
+},
+{
+"pattern": ">\\x41",
+"pos": null
+},
+{
+"pattern": "(?<=\\A",
+"pos": 0
+},
+{
+"pattern": "é(?((?x)(?(1)>(?au)^",
+"pos": 4
+},
+{
+"pattern": "\\0}*",
+"pos": null
+},
+{
+"pattern": "\\w(?P<n>\\U0001F600",
+"pos": 2
+},
+{
+"pattern": "(?-|(?:",
+"pos": 3
+},
+{
+"pattern": "#a-z(?:> é",
+"pos": 4
+},
+{
+"pattern": "^\\s\\s(?>",
+"pos": 5
+},
+{
+"pattern": "(?i\\1(?>",
+"pos": 3
+},
+{
+"pattern": "x{99999999999}\\u00e9\\",
+"pos": null,
+"other": true
+},
+{
+"pattern": "\\B\\s\\0(?-=:",
+"pos": 9
+},
+{
+"pattern": "}(?z)\\x4",
+"pos": 2
+},
+{
+"pattern": "a-z{[^=(?P<1>=",
+"pos": 4
+},
+{
+"pattern": "=x{99999999999}z-az-a](?-",
+"pos": null,
+"other": true
+},
+{
+"pattern": "a-z(?P=m)",
+"pos": 7
+},
+{
+"pattern": "\\1{1,}(?#(?-i:",
+"pos": 1
+},
+{
+"pattern": "(?i{3,1}\\q\\12(?<!(?z){3,1}",
+"pos": 3
+},
+{
+"pattern": "az-a\\Z\\s(?=\\x4\\b",
+"pos": 11
+},
+{
+"pattern": "\\2\\07!x{99999999999}",
+"pos": 1
+},
+{
+"pattern": "\\Z(?i-i:(?a)\\sé.x{99999999999}",
+"pos": 7
+},
+{
+"pattern": "\\12\\q",
+"pos": 1
+},
+{
+"pattern": "(?i-i:(?au)|(?P=n){2}>z-a",
+"pos": 5
+},
+{
+"pattern": "{(?m:{1,3}(?- ",
+"pos": 5
+},
+{
+"pattern": "b(?P<n>\\u12",
+"pos": 7
+},
+{
+"pattern": "(?t:[",
+"pos": 3
+},
+{
+"pattern": " {1,3}",
+"pos": null
+},
+{
+"pattern": "](?L)++.\\sé+",
+"pos": 4
+},
+{
+"pattern": "\\-(?\\400\\N{?}{1,3}",
+"pos": 3
+},
+{
+"pattern": "\\U00110000(?au)(?(0)(?x)(?#(?t:\\d",
+"pos": 0
+},
+{
+"pattern": "(?>|",
+"pos": 0
+},
+{
+"pattern": "(?i-i:.(",
+"pos": 5
+},
+{
+"pattern": "(?P\\d\\1",
+"pos": 1
+},
+{
+"pattern": "(?z)(?(1)(?>",
+"pos": 1
+},
+{
+"pattern": "(?<!(?i#(?<=(?>é{",
+"pos": 7
+},
+{
+"pattern": "\\d-za-zz-a{2}:",
+"pos": null
+},
+{
+"pattern": "a-z(?i(?P",
+"pos": 6
+},
+{
+"pattern": "\\Z[(?z)[^\\2",
+"pos": 2
+},
+{
+"pattern": "=(?P<n>{,2}a-z",
+"pos": 7
+},
+{
+"pattern": "(?<!++\\(?(1)\\b",
+"pos": 4
+},
+{
+"pattern": "(?P=n)(?<\\U00110000(?P<n>{1,3}",
+"pos": 4
+},
+{
+"pattern": "(?i-i:(?:(?!1{,2}\\8\\x41",
+"pos": 5
+},
+{
+"pattern": "*(?<{_|(?-",
+"pos": 0
+},
+{
+"pattern": "{3,1}++a-z{1,}",
+"pos": 1
+},
+{
+"pattern": "(?(\\u12",
+"pos": 3
+},
+{
+"pattern": "](?<.(?P<!",
+"pos": 2
+},
+{
+"pattern": "\\1\\U00110000(?a)(?m:",
+"pos": 1
+},
+{
+"pattern": "\\2(?\\1",
+"pos": 1
+},
+{
+"pattern": "\\N{:(?(n)x{99999999999}(?P<n>\\12(?!",
+"pos": 0
+},
+{
+"pattern": "{,2}\\1{,2}|\\u12",
+"pos": 0
+},
+{
+"pattern": "(?m:\\q*?",
+"pos": 4
+},
+{
+"pattern": "\\u00e9 \\N{\\1! \\s",
+"pos": 10
+},
+{
+"pattern": "\\12(?P=n){2}(?!\\1(?>+",
+"pos": 1
+},
+{
+"pattern": "(?P<n>\\12(?!\\b\n(?#",
+"pos": 7
+},
+{
+"pattern": "(?>|\\x41\\u12",
+"pos": 8
+},
+{
+"pattern": "(?i-i:>!{",
+"pos": 5
+},
+{
+"pattern": "(?P=m).(?-i:\\400\\B\\12",
+"pos": 4
+},
+{
+"pattern": "x{99999999999}\\1z-a(?i(?#(?<x{99999999999}",
+"pos": null,
+"other": true
+},
+{
+"pattern": "(?!\\1(",
+"pos": 4
+},
+{
+"pattern": " .+a-z\\U00110000\\1",
+"pos": 6
+},
+{
+"pattern": "*?[^\\s\\s\\q]",
+"pos": 0
+},
+{
+"pattern": "\\u00e9}{1,}",
+"pos": null
+},
+{
+"pattern": "\n(?<=\\d}",
+"pos": 1
+},
+{
+"pattern": "|\\Z(?:(?(1)(?i-i:",
+"pos": 16
+},
+{
+"pattern": "(?a)\\N{\\400 (?i-i:",
+"pos": 7
+},
+{
+"pattern": "\\Z?\\B\\d\\Z-",
+"pos": 2
+},
+{
+"pattern": "*?)(?<!\\07",
+"pos": 0
+},
+{
+"pattern": "(?!?",
+"pos": 3
+},
+{
+"pattern": "(?(n)*(?<!\\8(?t:",
+"pos": 3
+},
+{
+"pattern": "\\\\u00e9\\x41",
+"pos": null
+},
+{
+"pattern": "(?P=m)-\\u00e9\\Z",
+"pos": 4
+},
+{
+"pattern": "\\qa-z*?\\0!",
+"pos": 0
+},
+{
+"pattern": "x{99999999999}z-a",
+"pos": null,
+"other": true
+},
+{
+"pattern": "|{1,3}}(?P<",
+"pos": 1
+},
+{
+"pattern": "{1,}^{a(?au)\\b}",
+"pos": 0
+},
+{
+"pattern": "(?i)*(?L)(?t:\\\\0\\400",
+"pos": 4
+},
+{
+"pattern": "{1,}(?<\\d]a-z(?:",
+"pos": 0
+},
+{
+"pattern": "(}",
+"pos": 0
+},
+{
+"pattern": "{,2}a\\u12(?P<1>\\=",
+"pos": 0
+},
+{
+"pattern": "(?P<{1,3}(?<=*(?au)(?(",
+"pos": 4
+},
+{
+"pattern": "(?P<1>! ",
+"pos": 4
+},
+{
+"pattern": "*?(?t:b",
+"pos": 0
+},
+{
+"pattern": "(?P<(?#\\u12?\\B>(?i",
+"pos": 4
+},
+{
+"pattern": "^\\wa-za-z\\b{2}\\07",
+"pos": 11
+},
+{
+"pattern": "*?\\u00e9é\\N{(?<\\u00e9",
+"pos": 0
+},
+{
+"pattern": "\\d-z\\B\\q=\\s_",
+"pos": 6
+},
+{
+"pattern": "(?-(?-i:\\u00e9(?=\\w:\\x4",
+"pos": 3
+},
+{
+"pattern": "[^(?(1)",
+"pos": 0
+},
+{
+"pattern": "\\d-z(?(0)\\b]\\1",
+"pos": 7
+},
+{
+"pattern": "](?i)(?P=n)\\-{",
+"pos": 1
+},
+{
+"pattern": "\\A\\B(?(n){,2}>,",
+"pos": 7
+},
+{
+"pattern": "{2}(?-",
+"pos": 0
+},
+{
+"pattern": "\\-}(?au)*?",
+"pos": 7
+},
+{
+"pattern": "\\8(?#\\B(?P=m){1,3}\\2",
+"pos": 1
+},
+{
+"pattern": ",(x{99999999999}z-aé{,2}",
+"pos": null,
+"other": true
+},
+{
+"pattern": ")?^.(?>(?z)\\u12",
+"pos": 0
+},
+{
+"pattern": "[(?<!\\d-z{2}(?P(?z).",
+"pos": 5
+},
+{
+"pattern": "{1,3}a",
+"pos": 0
+},
+{
+"pattern": "(?i(?:]._\\8(?a)",
+"pos": 3
+},
+{
+"pattern": "](?z)}{1,3}",
+"pos": 2
+},
+{
+"pattern": ",(?<=(?x)",
+"pos": 5
+},
+{
+"pattern": "]\\1(?(1)",
+"pos": 2
+},
+{
+"pattern": "[*?[(?i)(?L)",
+"pos": 0
+},
+{
+"pattern": "=]b^",
+"pos": null
+},
+{
+"pattern": "{2}\\Z",
+"pos": 0
+},
+{
+"pattern": ",(?:\\N{(?!",
+"pos": 7
+},
+{
+"pattern": "#(?-i:z-a(?<!++\\b{",
+"pos": 13
+},
+{
+"pattern": "(?t:\\N{[^_(?(n)(?t:\\u12",
+"pos": 3
+},
+{
+"pattern": "\\Az-a(?<=(?![(?i-i:\\1",
+"pos": 12
+},
+{
+"pattern": "\\2(?<=(?(?P",
+"pos": 1
+},
+{
+"pattern": "\\*",
+"pos": null
+},
+{
+"pattern": "(?=[b(?(0)",
+"pos": 3
+},
+{
+"pattern": "\\s{,2}\\d-z(?:z-a\\8",
+"pos": 17
+},
+{
+"pattern": "bb\n(?-i:\\d\\A_",
+"pos": 3
+},
+{
+"pattern": "\\400\\s(?-:(?:",
+"pos": 0
+},
+{
+"pattern": "\\x41\\0x{99999999999}",
+"pos": null,
+"other": true
+},
+{
+"pattern": "}\\--\\x41-(?i-i:\\",
+"pos": 15
+},
+{
+"pattern": "\\2x{99999999999}",
+"pos": 1
+},
+{
+"pattern": "{,2}*?",
+"pos": 0
+},
+{
+"pattern": "^(?P=n).(?a)(?(n)\\N{*",
+"pos": 5
+},
+{
+"pattern": "\\w) b(?P=m)",
+"pos": 2
+},
+{
+"pattern": "(?i))\\Ba(?i)(?<=",
+"pos": 4
+},
+{
+"pattern": "(?i(?P<",
+"pos": 3
+},
+{
+"pattern": "\\b\\\\d(?-",
+"pos": 8
+},
+{
+"pattern": "(?i)^",
+"pos": null
+},
+{
+"pattern": "{3,1}(?>}(?>",
+"pos": 1
+},
+{
+"pattern": "\\d-z\\2(?$",
+"pos": 5
+},
+{
+"pattern": "{,2}\\u00e9",
+"pos": 0
+},
+{
+"pattern": "(?x){2}(?P=m)1$>",
+"pos": 4
+},
+{
+"pattern": "(?x)\\N{",
+"pos": 7
+},
+{
+"pattern": "(?z)a{3,1}.",
+"pos": 1
+},
+{
+"pattern": "-\\\\x41(?a)*\\8",
+"pos": 6
+},
+{
+"pattern": "(?(0)(?P<1>{2}(?<=\\2",
+"pos": 3
+},
+{
+"pattern": "*\\N{1x{99999999999}[^(?=\\Z",
+"pos": 0
+},
+{
+"pattern": "{2}a(?P<1>{3,1}\\B",
+"pos": 0
+},
+{
+"pattern": "\\A\\2",
+"pos": 3
+},
+{
+"pattern": "(?m:(?(\\d(?:\\u12(?>",
+"pos": 7
+},
+{
+"pattern": "\\B\\400\\u00e9(?<",
+"pos": 2
+},
+{
+"pattern": "\\Z)\\x41\\x41(?x)(?i(?i-i:",
+"pos": 2
+},
+{
+"pattern": " b\\-(?(0)\\1\\s-",
+"pos": 7
+},
+{
+"pattern": "{1,}+{2}",
+"pos": 0
+},
+{
+"pattern": ",.\\sa-z",
+"pos": null
+},
+{
+"pattern": "{,2}{1,3}*?(?P(?-{",
+"pos": 0
+},
+{
+"pattern": "\\x411(?<",
+"pos": 8
+},
+{
+"pattern": "{3,1}{,2}{\n\\u00e9",
+"pos": 1
+},
+{
+"pattern": "(?-((?<!",
+"pos": 3
+},
+{
+"pattern": "*\\b(?#",
+"pos": 0
+},
+{
+"pattern": "\\u00e9(?i-i:\\s\\b]",
+"pos": 11
+},
+{
+"pattern": ",-\\400(?(0)",
+"pos": 2
+},
+{
+"pattern": "\\w(?=(?P<n>\\u12b]++",
+"pos": 11
+},
+{
+"pattern": "(?P<n>\\B\\400\\1\\U00110000",
+"pos": 8
+},
+{
+"pattern": "++:(?a)\\N{",
+"pos": 0
+},
+{
+"pattern": "\\-+\\x41\\w(?=",
+"pos": 9
+},
+{
+"pattern": "é(?(1){3,1}-(?i-i:(?i{",
+"pos": 7
+},
+{
+"pattern": "(?P<1>!,-?(?L)",
+"pos": 4
+},
+{
+"pattern": "-\\N{\\u00e9^",
+"pos": 4
+},
+{
+"pattern": "(?P<n>\\N{(?:(?a){1,}^",
+"pos": 6
+},
+{
+"pattern": "{1,}(?P(?(",
+"pos": 0
+},
+{
+"pattern": "=(?m:[^(?(.",
+"pos": 5
+},
+{
+"pattern": "\\1\\N{\\b\\u00e9}",
+"pos": 1
+},
+{
+"pattern": "\\w(?<!++++(?L)",
+"pos": 6
+},
+{
+"pattern": "++(?P=m)(?<!(?(0)",
+"pos": 0
+},
+{
+"pattern": "\\U0001F600(?x)\\x41{1,3}",
+"pos": 10
+},
+{
+"pattern": "(?P<1>\\07\\B\\-(?P<1>(?P=n)",
+"pos": 4
+},
+{
+"pattern": "(?(1)\\b\\w{1,}(?i)",
+"pos": 13
+},
+{
+"pattern": "(?P\\B\\b\\B{3,1}\\U0001F600\\d",
+"pos": 1
+},
+{
+"pattern": ")\\A(?t::*\\s(?m:",
+"pos": 0
+},
+{
+"pattern": "(?(0)(?<](?i1#",
+"pos": 3
+},
+{
+"pattern": "(?L)a-z \\u00e9(?L)\\",
+"pos": 3
+},
+{
+"pattern": "\\(?# \\400",
+"pos": 5
+},
+{
+"pattern": "{\\-(?P=n)(?i",
+"pos": 7
+},
+{
+"pattern": "(?P=m)_",
+"pos": 4
+},
+{
+"pattern": "?*(?+",
+"pos": 0
+},
+{
+"pattern": "\\s!{,2}(?a)=",
+"pos": 7
+},
+{
+"pattern": "(?P<b]^*?",
+"pos": 4
+},
+{
+"pattern": "\\12(?P=m).?\\U0001F600(\\U0001F600",
+"pos": 1
+},
+{
+"pattern": "\\d-z(?i)(?(",
+"pos": 4
+},
+{
+"pattern": "\\1](?-",
+"pos": 1
+},
+{
+"pattern": "(?()",
+"pos": 3
+},
+{
+"pattern": "[-(?P",
+"pos": 0
+},
+{
+"pattern": ">)",
+"pos": 1
+},
+{
+"pattern": "(?t:)\\x4x{99999999999}",
+"pos": 3
+},
+{
+"pattern": "\\u12{(?i{3,1}(?i\\Z1",
+"pos": 0
+},
+{
+"pattern": "(?P=n)(?P=m)?",
+"pos": 4
+},
+{
+"pattern": "béb\\u12\\Z.",
+"pos": 3
+},
+{
+"pattern": "^!\\Z(?(0)*?]",
+"pos": 7
+},
+{
+"pattern": "é?b\\u00e9\\U0001F600",
+"pos": null
+},
+{
+"pattern": "\\u12\\A",
+"pos": 0
+},
+{
+"pattern": "(?L)(?x)-,(?P<n>",
+"pos": 3
+},
+{
+"pattern": "(?a){,2}\\d(?P<{1,}",
+"pos": 4
+},
+{
+"pattern": "\\B$>,]",
+"pos": null
+},
+{
+"pattern": "(?#(?>(?i-i:(?:(?(?P=n)[^",
+"pos": 23
+},
+{
+"pattern": "{1,3}(?>\\1{1,}{2}\\d(?(1)",
+"pos": 0
+},
+{
+"pattern": "_(?x) \\s(?Px{99999999999}",
+"pos": 1
+},
+{
+"pattern": "(?(?-(?>{1,}\\u12(?m:",
+"pos": 3
+},
+{
+"pattern": "\n(?t:\\2",
+"pos": 4
+},
+{
+"pattern": "=|",
+"pos": null
+},
+{
+"pattern": "?{\\0,\\Z {3,1}",
+"pos": 0
+},
+{
+"pattern": "(?P<\\U0001F600,(?-i:>",
+"pos": 4
+},
+{
+"pattern": "(?P<(?m:(?##(?P<1>[",
+"pos": 4
+},
+{
+"pattern": "\\1(?P](?t:z-a{3,1}[^",
+"pos": 1
+},
+{
+"pattern": "\\x41(?#\\12\\-{1,3}\n",
+"pos": 4
+},
+{
+"pattern": "\\(?au)(?P<[z-a(?#(?i)",
+"pos": 5
+},
+{
+"pattern": "{(?(1)(?t:\\q\\8",
+"pos": 9
+},
+{
+"pattern": "\\U00110000(?<=",
+"pos": 0
+},
+{
+"pattern": "(?z)(?-\\B_^",
+"pos": 1
+},
+{
+"pattern": "a|(?!*\n\\U0001F600\\400",
+"pos": 5
+},
+{
+"pattern": "{,2}(?(n)\\u12\\2[^(?P<1",
+"pos": 0
+},
+{
+"pattern": " )\\07",
+"pos": 1
+},
+{
+"pattern": "]*?(?i-i:\\-,",
+"pos": 8
+},
+{
+"pattern": "$\\d-z=(?au)(?<(?P<1>",
+"pos": 10
+},
+{
+"pattern": "{,2}(?P<1>",
+"pos": 0
+},
+{
+"pattern": "(?(\\12(?a)\\07*(?(n)\\Z",
+"pos": 3
+},
+{
+"pattern": "\\07(?:b",
+"pos": 3
+},
+{
+"pattern": "!(?L)(?i-i:",
+"pos": 4
+},
+{
+"pattern": "\\0\\w(?P=n)\\Z{1,}(?:\n",
+"pos": 8
+},
+{
+"pattern": "++*{\\400-",
+"pos": 0
+},
+{
+"pattern": "^{1,3}{1,}):",
+"pos": 1
+},
+{
+"pattern": "(?t:z-a\\N{}",
+"pos": 3
+},
+{
+"pattern": "(?-]",
+"pos": 3
+},
+{
+"pattern": "++{]+",
+"pos": 0
+},
+{
+"pattern": "\\8=",
+"pos": 1
+},
+{
+"pattern": "{1,}!*?x{99999999999}(?(0)",
+"pos": 0
+},
+{
+"pattern": "\\U0001F600 \\x4",
+"pos": 11
+},
+{
+"pattern": "bx{99999999999}\\d1",
+"pos": null,
+"other": true
+},
+{
+"pattern": "(?m:(?i)\\-\\400(?=(?(0)",
+"pos": 4
+},
+{
+"pattern": "!(?<!|(?au)(?<=",
+"pos": 10
+},
+{
+"pattern": "}\\8(?-\n(?!",
+"pos": 2
+},
+{
+"pattern": "\\U0001F600\\b{(?",
+"pos": 15
+},
+{
+"pattern": "?(?i-i:\\x41(?a)",
+"pos": 0
+},
+{
+"pattern": "\\s\\s",
+"pos": null
+},
+{
+"pattern": "\\8$\\w(?-i:= (?:",
+"pos": 1
+},
+{
+"pattern": "*${,2}\\u00e9",
+"pos": 0
+},
+{
+"pattern": " (?P!",
+"pos": 2
+},
+{
+"pattern": "(?(n)\\400{,2}!(?!(?L)|",
+"pos": 3
+},
+{
+"pattern": "\\400(?-i:\\b{2}",
+"pos": 0
+},
+{
+"pattern": "(?P\\x4(?P=n)\\x41(?P(?t:\\N{",
+"pos": 1
+},
+{
+"pattern": "(?()\\w",
+"pos": 3
+},
+{
+"pattern": "^-(?P(?!é",
+"pos": 3
+},
+{
+"pattern": "{1,3}}\\d",
+"pos": 0
+},
+{
+"pattern": "{.]b",
+"pos": null
+},
+{
+"pattern": "\\u12\\07(?P<",
+"pos": 0
+},
+{
+"pattern": "(?(1)z-a-(?t:(?au)",
+"pos": 12
+},
+{
+"pattern": "\\sx{99999999999}(?P<n>*",
+"pos": null,
+"other": true
+},
+{
+"pattern": "(?P=m)(?x)\\U0001F600\\2",
+"pos": 4
+},
+{
+"pattern": "*\\A(?!",
+"pos": 0
+},
+{
+"pattern": "(?P<n>{1,}\\Z(?P<n>\\u12",
+"pos": 6
+},
+{
+"pattern": "(?:\\07\\U0001F600",
+"pos": 0
+},
+{
+"pattern": "\\2é",
+"pos": 1
+},
+{
+"pattern": "*(?=.",
+"pos": 0
+},
+{
+"pattern": "\\((?##a-z*?(?P=m)",
+"pos": null
+},
+{
+"pattern": "\\400#",
+"pos": 0
+},
+{
+"pattern": "(?<!\\b{3,1}++(?z)é(?t:",
+"pos": 7
+},
+{
+"pattern": ")|_(?<=(?z)\\0",
+"pos": 0
+},
+{
+"pattern": "\\B$(?P<\\N{x{99999999999}!",
+"pos": 7
+},
+{
+"pattern": "{2}[^a-z\\u12a!",
+"pos": 0
+},
+{
+"pattern": "(?#\\12",
+"pos": 0
+},
+{
+"pattern": "?=(?m:",
+"pos": 0
+},
+{
+"pattern": "{,2}=\\u12(?((?i)}",
+"pos": 0
+},
+{
+"pattern": "(?a)z-a\\u12",
+"pos": 7
+},
+{
+"pattern": "+\\b:(?<\\07\\A",
+"pos": 0
+},
+{
+"pattern": "(?>(?z)\\-{1,3}",
+"pos": 4
+}
+]

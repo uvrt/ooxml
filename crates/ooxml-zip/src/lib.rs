@@ -98,7 +98,7 @@ mod tests {
         ));
         assert!(matches!(
             Archive::read(Arc::from(&b"not a zip"[..]), &Limits::default()),
-            Err(ZipError::Malformed(_))
+            Err(ZipError::NotZip)
         ));
         // a flipped byte in the data: the CRC-32 check refuses it
         let mut damaged = archive(&[("a.bin", b"0123456789", Method::Stored)]);

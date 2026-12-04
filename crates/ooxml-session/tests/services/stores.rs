@@ -162,6 +162,12 @@ fn a_zip_bomb_is_refused_before_opening() {
         check_package(&parts, &limits, "many.pptx").unwrap_err().0,
         "many.pptx has 4 parts; at most 3"
     );
+    // bytes that are no ZIP archive at all: 0.1's words
+    let text: Arc<[u8]> = Arc::from(&b"plain text"[..]);
+    assert_eq!(
+        check_package(&text, &BlobLimits::default(), "a.xlsx").unwrap_err().0,
+        "a.xlsx is not a readable ZIP package: File is not a zip file"
+    );
     let broken: Arc<[u8]> = Arc::from(&b"PK\x03\x04 not a zip"[..]);
     let error = check_package(&broken, &BlobLimits::default(), "").unwrap_err();
     assert!(

@@ -6,6 +6,10 @@ use thiserror::Error;
 /// What went wrong reading or writing an archive.
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
 pub enum ZipError {
+    /// No end of central directory record: the bytes are no ZIP archive at all (an empty
+    /// file, another format), as against one laid out wrongly ([`ZipError::Malformed`]).
+    #[error("not a valid ZIP archive: no end of central directory record")]
+    NotZip,
     /// The bytes are not a ZIP archive as the specification lays one out.
     #[error("not a valid ZIP archive: {0}")]
     Malformed(String),

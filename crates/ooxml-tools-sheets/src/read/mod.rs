@@ -31,6 +31,7 @@
 
 mod annotate;
 mod catalogue;
+mod find;
 mod found;
 mod page;
 mod profile;
@@ -40,6 +41,7 @@ mod tally;
 mod withheld;
 
 pub(crate) use catalogue::describe as describe_workbook;
+pub(crate) use find::find_text;
 pub(crate) use profile::xlsx_profile;
 
 use crate::args::XlsxRead;
@@ -471,7 +473,7 @@ fn start(
 }
 
 /// The way out of a cursor refused: the call for the first page.
-fn first_page(call: &BookCall<'_>) -> WayOut {
+pub(super) fn first_page(call: &BookCall<'_>) -> WayOut {
     let mut arguments = call.arguments.clone();
     arguments.remove("cursor");
     WayOut::call(TryCall {
@@ -483,7 +485,7 @@ fn first_page(call: &BookCall<'_>) -> WayOut {
 
 /// A refusal where 0.1 offered no options: its way out the call made again without
 /// `field` (tool design rule 2).
-fn again(call: &BookCall<'_>, code: Refusal, message: &str, field: &str) -> ToolError {
+pub(super) fn again(call: &BookCall<'_>, code: Refusal, message: &str, field: &str) -> ToolError {
     let mut arguments = call.arguments.clone();
     arguments.remove(field);
     let way_out = WayOut::call(TryCall {

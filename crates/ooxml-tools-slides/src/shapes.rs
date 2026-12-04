@@ -1,12 +1,13 @@
 //! Owns: the shape tools pptx-agent 0.1 offers for decks (phase 4, T3): `ppt_add_shape`
-//! ([`add_shape`]), and what they share -- a box's points as EMU ([`emu`]), a fill and an
-//! outline argument read as `ooxml_drawingml::shape_props` writes them ([`fill_of`],
-//! [`outline_of`]), and a new or changed shape's `spPr` rewritten in an edit
-//! ([`change_properties`]).
+//! ([`add_shape`]), `ppt_add_connector` ([`add_connector`]), and what they share -- a box's
+//! points as EMU ([`emu`]), a fill and an outline argument read as
+//! `ooxml_drawingml::shape_props` writes them ([`fill_of`], [`outline_of`]), and a new or
+//! changed shape's `spPr` rewritten in an edit ([`change_properties`]).
 //!
 //! Must not: write DrawingML itself (`shape_props`, `ooxml_slides::new_shapes`), lay out or
 //! draw, or commit (the call's editor does).
 
+pub mod add_connector;
 pub mod add_shape;
 mod fit;
 
@@ -20,6 +21,7 @@ use ooxml_xml::owned::Owned;
 use ooxml_xml::Name;
 use std::sync::Arc;
 
+pub use add_connector::add_connector;
 pub use add_shape::{add_shape, measure};
 
 /// EMU per point.
@@ -61,6 +63,22 @@ pub(crate) fn outline_of(line: &Line) -> Result<Outline, ToolError> {
         dash: line.dash.map(|d: Dash| d.as_str().to_owned()),
         head: line.start.map(|a: Arrowhead| a.as_str().to_owned()),
         tail: line.end.map(|a: Arrowhead| a.as_str().to_owned()),
+    })
+}
+
+/// The shape `address` names (0.1's `shape`): a refusal at the argument `at`, `not_found`
+/// saying "no shape" and listing the shapes near.
+///
+/// # Errors
+/// As [`crate::text::resolve_at`].
+pub(crate) fn shape_at(deck: &ooxml_slides::Deck, address: &str, at: &str) -> Result<crate::text::Found, ToolError> {
+    crate::text::resolve_at(deck, address, at).map_err(|error| {
+        if error.code() == ooxml_tools::ErrorCode::Refusal(ooxml_tools::Refusal::NotFound) {
+            let message = format!("no shape {}", error.message());
+            error.with_message(message)
+        } else {
+            error
+        }
     })
 }
 

@@ -52,7 +52,7 @@ pub fn translate_named(pattern: &str) -> Result<(String, usize, HashMap<String, 
 }
 
 fn refuse(why: &str) -> Unsupported {
-    Unsupported(why.to_owned())
+    Unsupported::new(why)
 }
 
 struct Parser {
@@ -601,7 +601,7 @@ fn braces(chars: &[char]) -> Option<(usize, Option<usize>, usize)> {
 fn check_flags(flags: &str) -> Result<(), Unsupported> {
     match flags.chars().find(|f| !matches!(f, 'i' | 'm' | 's')) {
         None => Ok(()),
-        Some(f) => Err(Unsupported(format!(
+        Some(f) => Err(Unsupported::new(format!(
             "the flag {f} is not read here (only i, m and s are)"
         ))),
     }

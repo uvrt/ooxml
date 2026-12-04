@@ -321,7 +321,7 @@ fn end_of_directory(bytes: &[u8]) -> Result<Directory, ZipError> {
     let at = (floor..=bytes.len().saturating_sub(22))
         .rev()
         .find(|&i| bytes.get(i..i + 4) == Some(&END_SIG.to_le_bytes()[..]))
-        .ok_or_else(|| malformed("no end of central directory record"))?;
+        .ok_or(ZipError::NotZip)?;
     let mut f = Fields::new(bytes, at + 4);
     let (disk, dir_disk) = (f.u16()?, f.u16()?);
     let (_count_here, count) = (f.u16()?, f.u16()?);
