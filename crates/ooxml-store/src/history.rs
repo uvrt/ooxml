@@ -4,11 +4,15 @@
 //! published since ([`Journal::rebase`]), so a step can be taken back while later steps
 //! moved its content.
 //!
+//! A step taken out from under later ones leaves those later steps as if it had never been
+//! made (ooxml-edit's `_take_out`): their changes moved past its inverses, their versions
+//! without it, the newest one's "after" the version the take-out published -- so undoing
+//! them next is exact again, and brings back states numbered as the tool layer numbers them.
+//!
 //! Must not: publish or lock; [`crate::Store`] runs these plans in its critical section.
-//! Undo and redo make new versions with new numbers; they never restore an old number.
 
 use crate::changeset::{inverses, ChangeSet};
-use crate::journal::Journal;
+use crate::journal::{exchange, Journal};
 use crate::{DocModel, Error, KeySet, Seq, Snapshot, StoreError};
 use std::collections::VecDeque;
 use std::sync::Arc;
@@ -16,9 +20,17 @@ use std::sync::Arc;
 /// One committed step: the versions around it and what it read, wrote and changed.
 #[derive(Clone)]
 pub(crate) struct Step<D: DocModel> {
+    /// The state it was made on, and the one it made, as the history holds them now: a step
+    /// before it taken out rewrites both ([`History::record`]).
     pub(crate) before: Snapshot<D>,
     pub(crate) after: Snapshot<D>,
+    /// What makes `after` from `before`.
     pub(crate) changes: ChangeSet<D>,
+    /// The version it made as published, whose number names the step, and its changes'
+    /// inverses as made on that version: what an undo moves past the versions published
+    /// since ([`Journal::rebase`]), which a take-out of an earlier step leaves as they were.
+    pub(crate) made: Snapshot<D>,
+    pub(crate) inverses: ChangeSet<D>,
     pub(crate) reads: KeySet<D::Key>,
     pub(crate) writes: KeySet<D::Key>,
     /// The keys it wrote only as merges, made where the change is applied
@@ -106,6 +118,21 @@ pub(crate) enum Target {
     Redo { index: usize, linear: bool },
 }
 
+/// A step after one a take-out takes from under it, without that one
+/// ([`History::rewritten`]): its "before" content where it is not the "after" of the step
+/// before it (what no step takes back moved between: [`DocModel::carry`]), its "after"
+/// content but for the newest (the version the take-out publishes), and its changes from
+/// the one to the other.
+pub(crate) struct Rewrite<D: DocModel> {
+    pub(crate) before: Option<D>,
+    pub(crate) after: Option<D>,
+    pub(crate) changes: ChangeSet<D>,
+    pub(crate) writes: KeySet<D::Key>,
+}
+
+/// [`Rewrite`]s made versions: what [`History::record`] puts in the later steps.
+pub(crate) type Rewritten<D> = Vec<(Snapshot<D>, Option<Snapshot<D>>, ChangeSet<D>)>;
+
 /// An undo or redo worked out against the head, ready to publish.
 pub(crate) struct Planned<D: DocModel> {
     pub(crate) target: Target,
@@ -117,6 +144,10 @@ pub(crate) struct Planned<D: DocModel> {
     /// The change set that makes `doc` from the head.
     pub(crate) changes: ChangeSet<D>,
     pub(crate) writes: KeySet<D::Key>,
+    /// A take-out's later steps, oldest first, and the state the first is now made on (the
+    /// step's own "before"); empty otherwise.
+    pub(crate) rewrite: Vec<Rewrite<D>>,
+    pub(crate) from: Option<Snapshot<D>>,
 }
 
 /// What a critical section took out of the history; dropped after the lock is released,
@@ -196,7 +227,7 @@ impl<D: DocModel> History<D> {
         }
         self.undo
             .iter()
-            .flat_map(|step| [&step.before, &step.after])
+            .flat_map(|step| [&step.before, &step.after, &step.made])
             .find(|version| version.seq() == seq)
             .cloned()
     }
@@ -207,13 +238,13 @@ impl<D: DocModel> History<D> {
             .iter()
             .rev()
             .find(|step| step.caller.as_deref() == Some(caller))
-            .map(|step| step.after.seq())
+            .map(|step| step.made.seq())
     }
 
     /// Whether the newest step undo can reach made version `step`.
     pub(crate) fn newest_is(&self, step: Seq) -> Result<(), Error<D>> {
         match self.undo.back() {
-            Some(newest) if newest.after.seq() == step => Ok(()),
+            Some(newest) if newest.made.seq() == step => Ok(()),
             _ => Err(StoreError::NotNext { step }),
         }
     }
@@ -221,7 +252,7 @@ impl<D: DocModel> History<D> {
     /// Whether the step plain redo brings back next made version `step`.
     pub(crate) fn next_redo_is(&self, step: Seq) -> Result<(), Error<D>> {
         match self.redo.last() {
-            Some(next) if next.step.after.seq() == step => Ok(()),
+            Some(next) if next.step.made.seq() == step => Ok(()),
             _ => Err(StoreError::NotNext { step }),
         }
     }
@@ -264,7 +295,7 @@ impl<D: DocModel> History<D> {
     /// The oldest version a plan may still move a change set from: the journal keeps what
     /// was published after it.
     pub(crate) fn oldest_reach(&self) -> Option<Seq> {
-        let steps = self.undo.iter().map(|step| step.after.seq());
+        let steps = self.undo.iter().map(|step| step.made.seq());
         let undone = self.redo.iter().chain(self.undone.iter()).map(|u| u.result.seq());
         steps.chain(undone).min()
     }
@@ -285,13 +316,13 @@ impl<D: DocModel> History<D> {
             Some(seq) => self
                 .undo
                 .iter()
-                .position(|step| step.after.seq() == seq)
+                .position(|step| step.made.seq() == seq)
                 .ok_or(StoreError::UnknownStep { step: seq })?,
         };
         let step = self.undo.get(index).ok_or(StoreError::NothingToUndo)?;
         if step.foreign {
             return Err(StoreError::ForeignChange {
-                step: step.after.seq(),
+                step: step.made.seq(),
                 editor: step.caller.clone().unwrap_or_else(|| Arc::from("another editor")),
                 overlap: step.writes.clone(),
             });
@@ -314,7 +345,7 @@ impl<D: DocModel> History<D> {
             if later.foreign && !with.is_empty() {
                 // another editor's change is in the way: no undo takes it back
                 return Err(StoreError::ForeignChange {
-                    step: later.after.seq(),
+                    step: later.made.seq(),
                     editor: later.caller.clone().unwrap_or_else(|| Arc::from("another editor")),
                     overlap: with,
                 });
@@ -324,25 +355,79 @@ impl<D: DocModel> History<D> {
         let overlap = without_kept::<D>(overlap);
         if !overlap.is_empty() {
             return Err(StoreError::Entangled {
-                step: step.after.seq(),
+                step: step.made.seq(),
                 overlap,
             });
         }
         let exact = same(head, &step.after);
         let (doc, changes, writes) = revert(step, head, journal)?;
+        let linear = at.is_none() && !plain;
+        let rewrite = if linear { Vec::new() } else { self.rewritten(index)? };
         Ok(Planned {
             target: Target::Undo {
                 index,
-                linear: at.is_none() && !plain,
+                linear,
                 exact,
                 plain,
             },
-            step: step.after.seq(),
-            number: (at.is_none() && !plain && exact).then(|| step.before.number()),
+            step: step.made.seq(),
+            number: (linear && exact).then(|| step.before.number()),
             doc,
             changes,
             writes,
+            from: (!rewrite.is_empty()).then(|| Arc::clone(&step.before)),
+            rewrite,
         })
+    }
+
+    /// The steps after `undo[index]` as its take-out leaves them, oldest first
+    /// ([`Rewrite`]): each one's changes moved past the step's inverses (and those past
+    /// them, as a take-out moves them past what was published since, [`exchange`]), each
+    /// state's content the state's without the step.
+    ///
+    /// # Errors
+    /// [`StoreError::Entangled`] where a later step's changes cannot be moved past the
+    /// inverses (the take-out's own move past them would have failed first).
+    fn rewritten(&self, index: usize) -> Result<Vec<Rewrite<D>>, Error<D>> {
+        let Some(step) = self.undo.get(index) else {
+            return Ok(Vec::new());
+        };
+        let entangled = || StoreError::Entangled {
+            step: step.made.seq(),
+            overlap: step.writes.clone(),
+        };
+        let undoes = ChangeSet::inverse_of(step.before.doc().clone(), step.changes.clone());
+        let mut inverses = undoes.changes().ok_or_else(entangled)?.to_vec();
+        let later = self.undo.len().saturating_sub(index + 1);
+        let mut rewrite = Vec::with_capacity(later);
+        let (mut was, mut now) = (&step.after, step.before.doc().clone());
+        for (k, next) in self.undo.iter().skip(index + 1).enumerate() {
+            let before = (!Arc::ptr_eq(&next.before, was)).then(|| {
+                let mut doc = now.clone();
+                doc.carry(next.before.doc());
+                doc
+            });
+            let mut on = before.clone().unwrap_or(now);
+            let made = next.changes.changes().ok_or_else(entangled)?;
+            let mut changes = Vec::with_capacity(made.len());
+            for change in made.iter() {
+                changes.push(exchange::<D>(&mut inverses, change, true).ok_or_else(entangled)?);
+            }
+            on.begin();
+            for change in &changes {
+                on.apply(change).map_err(|_| entangled())?;
+            }
+            on.settle();
+            let newest = k + 1 == later;
+            rewrite.push(Rewrite {
+                before,
+                after: (!newest).then(|| on.clone()),
+                changes: ChangeSet::made(changes.into()),
+                writes: next.writes.clone(),
+            });
+            (was, now) = (&next.after, on);
+        }
+        Ok(rewrite)
     }
 
     /// Plan taking back step `at`, the newest step undo can reach, exactly: its "before"
@@ -362,7 +447,7 @@ impl<D: DocModel> History<D> {
         let index = self.undo.len().checked_sub(1).ok_or(StoreError::NothingToUndo)?;
         let step = self.undo.get(index).ok_or(StoreError::NothingToUndo)?;
         let since = journal.seqs_since_taken_back(step.after.seq());
-        let alone = step.after.seq() == at && since.is_some_and(|seqs| seqs.iter().all(|seq| ours.contains(seq)));
+        let alone = step.made.seq() == at && since.is_some_and(|seqs| seqs.iter().all(|seq| ours.contains(seq)));
         if !alone {
             return Err(StoreError::Entangled {
                 step: at,
@@ -381,6 +466,8 @@ impl<D: DocModel> History<D> {
             doc: step.before.doc().clone(),
             changes: ChangeSet::inverse_of(step.before.doc().clone(), step.changes.clone()),
             writes: step.writes.clone(),
+            rewrite: Vec::new(),
+            from: None,
         })
     }
 
@@ -403,7 +490,7 @@ impl<D: DocModel> History<D> {
             ),
             None => (self.redo.len() - 1, true),
             Some(seq) => {
-                let made = |undone: &Undone<D>| undone.step.after.seq() == seq;
+                let made = |undone: &Undone<D>| undone.step.made.seq() == seq;
                 match self.undone.iter().position(made) {
                     Some(index) => (index, false),
                     None => (
@@ -442,7 +529,7 @@ impl<D: DocModel> History<D> {
         };
         if !overlap.is_empty() {
             return Err(StoreError::Entangled {
-                step: step.after.seq(),
+                step: step.made.seq(),
                 overlap,
             });
         }
@@ -450,11 +537,13 @@ impl<D: DocModel> History<D> {
         let number = (linear && same(head, &undone.result)).then(|| step.after.number());
         Ok(Planned {
             target: Target::Redo { index, linear },
-            step: step.after.seq(),
+            step: step.made.seq(),
             number,
             doc,
             changes,
             writes: step.writes.clone(),
+            rewrite: Vec::new(),
+            from: None,
         })
     }
 
@@ -466,6 +555,7 @@ impl<D: DocModel> History<D> {
         head: Snapshot<D>,
         version: Snapshot<D>,
         changes: ChangeSet<D>,
+        rewritten: Rewritten<D>,
     ) -> Garbage<D> {
         let mut garbage = Garbage {
             _steps: Vec::new(),
@@ -479,6 +569,16 @@ impl<D: DocModel> History<D> {
                 plain,
             } => {
                 if let Some(step) = self.undo.remove(index) {
+                    // the later steps, now at `index`, without it
+                    for ((before, after, changes), later) in rewritten.into_iter().zip(self.undo.iter_mut().skip(index))
+                    {
+                        let after = after.unwrap_or_else(|| Arc::clone(&version));
+                        garbage._versions.extend([
+                            std::mem::replace(&mut later.before, before),
+                            std::mem::replace(&mut later.after, after),
+                        ]);
+                        later.changes = changes;
+                    }
                     let undone = Undone {
                         step,
                         on: head,
@@ -507,6 +607,8 @@ impl<D: DocModel> History<D> {
                 if let Some(Undone { step, result, on, .. }) = undone {
                     garbage._versions.extend([result, on]);
                     let redone = Step {
+                        inverses: ChangeSet::inverse_of(head.doc().clone(), changes.clone()),
+                        made: Arc::clone(&version),
                         before: head,
                         after: version,
                         changes,
@@ -522,7 +624,7 @@ impl<D: DocModel> History<D> {
 
 fn info<D: DocModel>(step: &Step<D>) -> StepInfo<D::Key> {
     StepInfo {
-        step: step.after.seq(),
+        step: step.made.seq(),
         from: step.before.seq(),
         number: step.after.number(),
         from_number: step.before.number(),
@@ -618,15 +720,15 @@ fn revert<D: DocModel>(step: &Step<D>, head: &Snapshot<D>, journal: &Journal<D>)
         let changes = ChangeSet::inverse_of(step.before.doc().clone(), step.changes.clone());
         return Ok((step.before.doc().clone(), changes, writes));
     }
-    let made = step.changes.changes().ok_or(StoreError::Entangled {
-        step: step.after.seq(),
+    let inverses = step.inverses.changes().ok_or(StoreError::Entangled {
+        step: step.made.seq(),
         overlap: KeySet::Everything,
     })?;
-    let inverses = inverses(step.before.doc(), &made)?;
-    for inverse in &inverses {
+    for inverse in inverses.iter() {
         D::written(inverse, &mut writes);
     }
-    let (doc, changes) = moved(step.after.seq(), step.after.seq(), inverses, head, journal, &writes)?;
+    let seq = step.made.seq();
+    let (doc, changes) = moved(seq, seq, inverses.to_vec(), head, journal, &writes)?;
     Ok((doc, ChangeSet::made(changes.into()), writes))
 }
 
@@ -641,7 +743,7 @@ fn reapply<D: DocModel>(
     if undone.exact && same(head, &undone.result) {
         return Ok((undone.step.after.doc().clone(), undone.step.changes.clone()));
     }
-    let step = undone.step.after.seq();
+    let step = undone.step.made.seq();
     let made = undone.changes.changes().ok_or(StoreError::Entangled {
         step,
         overlap: KeySet::Everything,

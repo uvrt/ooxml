@@ -293,6 +293,35 @@ fn a_step_taken_back_once_what_another_editors_commit_touches_grew_is_taken_back
 }
 
 #[test]
+fn a_step_is_taken_back_exactly_after_an_older_step_was_taken_out() {
+    // as above, after a scoped undo took out a step between `one` and `two`: the steps after
+    // it, rewritten without it, are taken back as before, `one` exactly, and it stays out
+    let store = fresh();
+    let base = store.snapshot().seq();
+    let one = put(&store, "a", &[(PLACED, 1)]);
+    let zero = put(&store, "z", &[(9, 9)]);
+    let two = put(&store, "b", &[(2, 2)]);
+    let three = store.run(&Caller::named("c"), &Adding(3, 1)).unwrap().version.seq();
+    store.undo_step(zero, &KeySet::new()).unwrap();
+    let steps: Vec<Seq> = store.steps().iter().map(|s| s.step).collect();
+    assert_eq!(steps, vec![one, two, three], "the later steps keep their names");
+    let received = receive_widened(&store, base, &[(2, 20)], PLACED).unwrap();
+    let back: Vec<Seq> = received.handed_back.iter().map(|h| h.step.step).collect();
+    assert_eq!(back, vec![two, three, one]);
+    let head = store.snapshot();
+    assert_eq!(
+        (
+            head.doc().get(PLACED),
+            head.doc().get(2),
+            head.doc().get(3),
+            head.doc().get(9)
+        ),
+        (0, 20, 0, 0)
+    );
+    stamps_cover_changes(&received, &head);
+}
+
+#[test]
 fn a_step_is_taken_back_exactly_past_refused_calls_draws_and_keeps_them() {
     // as above, with two refused calls between the last step and the receive: their draws,
     // kept with no step, neither entangle the exact take-back of `one` nor are taken back

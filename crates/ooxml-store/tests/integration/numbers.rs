@@ -8,7 +8,7 @@
 use crate::common;
 
 use common::{still, Cells, Put, Rng};
-use ooxml_store::{Caller, Command, Store, StoreConfig, StoreError, TxnOwner};
+use ooxml_store::{Caller, Command, KeySet, Seq, Store, StoreConfig, StoreError, TxnOwner};
 
 fn fresh() -> Store<Cells> {
     Store::new(Cells::default(), StoreConfig::default(), still())
@@ -246,4 +246,77 @@ fn a_reopened_store_goes_on_with_the_numbers_given() {
         store.continue_numbers(0, 9),
         Err(ooxml_store::CountersError::AlreadyNumbered)
     ));
+}
+
+/// A step of `who`'s that puts `cells`; the version it made.
+fn put(store: &Store<Cells>, who: &str, cells: &[(u32, i64)]) -> Seq {
+    store
+        .run(&Caller::named(who), &Put(cells.to_vec()))
+        .unwrap()
+        .version
+        .seq()
+}
+
+/// The head's number and cells 1 to 4.
+fn state(store: &Store<Cells>) -> (u64, [i64; 4]) {
+    let head = store.snapshot();
+    (head.number(), [1, 2, 3, 4].map(|cell| head.doc().get(cell)))
+}
+
+#[test]
+fn a_take_out_numbers_the_later_states_as_the_tool_layer_does() {
+    // ooxml-edit's frozen deck stream: slide 256, slide 257, slide 256; the 257 change taken
+    // out leaves the later step made on the first one's state (1) and the head a new state
+    // (4); undoing on is exact (1, 0), and bringing it back a new state (5)
+    let store = fresh();
+    put(&store, "w", &[(1, 1)]);
+    let other = put(&store, "w", &[(2, 2)]);
+    put(&store, "w", &[(3, 3)]);
+    store.undo_step(other, &KeySet::new()).unwrap();
+    assert_eq!(state(&store), (4, [1, 0, 3, 0]));
+    store.undo().unwrap();
+    assert_eq!(state(&store), (1, [1, 0, 0, 0]));
+    store.undo().unwrap();
+    assert_eq!(state(&store), (0, [0, 0, 0, 0]));
+    store.redo_step(other).unwrap();
+    assert_eq!(state(&store), (5, [0, 2, 0, 0]));
+}
+
+#[test]
+fn a_take_out_numbers_each_state_between_later_steps_before_the_head() {
+    // states between later steps that never were get new numbers in order, the head the last
+    let store = fresh();
+    put(&store, "w", &[(1, 1)]);
+    let other = put(&store, "w", &[(2, 2)]);
+    put(&store, "w", &[(3, 3)]);
+    put(&store, "w", &[(4, 4)]);
+    store.undo_step(other, &KeySet::new()).unwrap();
+    assert_eq!(state(&store), (6, [1, 0, 3, 4]));
+    let numbers: Vec<(u64, u64)> = store.steps().iter().map(|s| (s.from_number, s.number)).collect();
+    assert_eq!(numbers, vec![(0, 1), (1, 5), (5, 6)]);
+    store.undo().unwrap();
+    assert_eq!(state(&store), (5, [1, 0, 3, 0]));
+    store.undo().unwrap();
+    assert_eq!(state(&store), (1, [1, 0, 0, 0]));
+}
+
+#[test]
+fn plain_undo_and_redo_after_a_take_out_bring_back_its_states() {
+    let store = fresh();
+    put(&store, "w", &[(1, 1)]);
+    let other = put(&store, "w", &[(2, 2)]);
+    put(&store, "w", &[(3, 3)]);
+    store.undo_step(other, &KeySet::new()).unwrap();
+    store.undo().unwrap();
+    assert_eq!(state(&store), (1, [1, 0, 0, 0]));
+    store.redo().unwrap();
+    assert_eq!(state(&store), (4, [1, 0, 3, 0]));
+    // a take-out of the newest step leaves no later ones: a new state, as before
+    let newest = store.steps().last().unwrap().step;
+    store.undo_step(newest, &KeySet::new()).unwrap();
+    assert_eq!(state(&store), (5, [1, 0, 0, 0]));
+    store.redo_step(newest).unwrap();
+    assert_eq!(state(&store), (6, [1, 0, 3, 0]));
+    store.undo().unwrap();
+    assert_eq!(state(&store), (5, [1, 0, 0, 0]));
 }

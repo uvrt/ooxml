@@ -27,7 +27,7 @@
 //! inside it; wait for the gate while holding it.
 
 use crate::changeset::ChangeSet;
-use crate::history::{Garbage, History, Planned, Step};
+use crate::history::{Garbage, History, Planned, Rewrite, Rewritten, Step};
 use crate::ids::IdAllocator;
 use crate::journal::{Journal, Since};
 use crate::stats::Counts;
@@ -944,6 +944,8 @@ impl<D: DocModel> Store<D> {
         let foreign = body.caller.foreign_name();
         let merges = body.merges.clone();
         let step = Step {
+            inverses: ChangeSet::inverse_of(before.doc().clone(), changes.clone()),
+            made: Arc::clone(&version),
             before,
             after: Arc::clone(&version),
             changes: changes.clone(),
@@ -1089,6 +1091,7 @@ impl<D: DocModel> Store<D> {
         let seq = self.ids.next_seq();
         planned.doc.carry(head.doc());
         planned.doc.settle();
+        let rewritten = self.rewritten(books, planned.from.take(), std::mem::take(&mut planned.rewrite));
         let number = planned.number.unwrap_or_else(|| {
             *books.numbered += 1;
             *books.numbered
@@ -1104,9 +1107,13 @@ impl<D: DocModel> Store<D> {
                 }),
             "version {seq:?}'s change set is not what it changed"
         );
-        let garbage = books
-            .history
-            .record(planned.target, Arc::clone(head), Arc::clone(&version), changes.clone());
+        let garbage = books.history.record(
+            planned.target,
+            Arc::clone(head),
+            Arc::clone(&version),
+            changes.clone(),
+            rewritten,
+        );
         books
             .journal
             .push(seq, changes, (planned.writes.clone(), KeySet::new()), None);
@@ -1119,6 +1126,38 @@ impl<D: DocModel> Store<D> {
             writes: planned.writes,
         };
         (outcome, garbage)
+    }
+}
+
+impl<D: DocModel> Store<D> {
+    /// A take-out's later steps made versions, from `from` (the step's own "before"), oldest
+    /// first: a state between two of them a new one, numbered before the version the take-out
+    /// publishes (as ooxml-edit numbers the states it rewrites); a "before" that differs from
+    /// the "after" before it only in what no step takes back at that one's number.
+    fn rewritten(&self, books: &mut Books<'_, D>, from: Option<Snapshot<D>>, rewrite: Vec<Rewrite<D>>) -> Rewritten<D> {
+        let Some(mut previous) = from else {
+            return Vec::new();
+        };
+        let mut made = Vec::with_capacity(rewrite.len());
+        for Rewrite {
+            before,
+            after,
+            changes,
+            writes,
+        } in rewrite
+        {
+            let before = match before {
+                Some(doc) => Arc::new(previous.succeed(self.ids.next_seq(), previous.number(), doc, &KeySet::new())),
+                None => previous,
+            };
+            let after = after.map(|doc| {
+                *books.numbered += 1;
+                Arc::new(before.succeed(self.ids.next_seq(), *books.numbered, doc, &writes))
+            });
+            previous = after.clone().unwrap_or_else(|| Arc::clone(&before));
+            made.push((before, after, changes));
+        }
+        made
     }
 }
 
