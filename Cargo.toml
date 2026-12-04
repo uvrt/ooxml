@@ -129,6 +129,9 @@ tiny-skia = { version = "=0.12.0", default-features = false, features = ["std", 
 # The JPEG decoder resvg links (its `raster-images`), for a picture converted to sRGB before it
 # is rasterised (ooxml-raster `srgb`): no other crate, the same features.
 zune-jpeg = "=0.5.15"
+# The PNG encoder tiny-skia links (its `png-format`), for a slide's PNG written with fast
+# compression (ooxml-raster `PngEncoding::Fast`): no other crate, the same version.
+png = "=0.18.1"
 
 # The architecture's standards (docs/architecture/README.md, section 2), for every crate that
 # says `[lints] workspace = true` -- the new crates; the prototype crates (core, word, python)
