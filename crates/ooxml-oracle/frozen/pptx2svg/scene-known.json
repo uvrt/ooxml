@@ -8,5 +8,10 @@
   "observation": "crates/ooxml-oracle/powerpoint/observations/text-pitch.json",
   "case": "handmade-text-powerpoint",
   "golden": "crates/ooxml-oracle/tests/data/scene-known/handmade-text-powerpoint.svg",
-  "cause": "the bold run in 'No Such Face', a family PowerPoint does not have, measured as Calibri as PowerPoint draws it, so ' italic' fits on its line; 0.3.10 measured it by its heuristic and wrapped"}
+  "cause": "the bold run in 'No Such Face', a family PowerPoint does not have, measured as Calibri as PowerPoint draws it, so ' italic' fits on its line; 0.3.10 measured it by its heuristic and wrapped"},
+ {"decision": "wordartvert-stacked-2026-12-02",
+  "observation": "crates/ooxml-oracle/powerpoint/observations/text-wordartvert.json",
+  "case": "handmade-text-powerpoint",
+  "golden": "crates/ooxml-oracle/tests/data/scene-known/handmade-text-powerpoint.svg",
+  "cause": "the wordArtVert body: PowerPoint stacks its characters upright, each centred in its column, the lines left to right; 0.3.10 drew the body turned a quarter"}
 ]

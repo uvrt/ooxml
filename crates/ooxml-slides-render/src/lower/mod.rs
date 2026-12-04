@@ -14,6 +14,7 @@
 //! and bullets, tables and graphic frames are R3b's and R3c's: not lowered yet.
 
 pub mod faces;
+pub mod media;
 pub mod paint;
 
 use ooxml_drawingml::drawable::{self, Connector, Element, Fill, Group, Hyperlink, Meta, Shape, TextRect};
@@ -161,6 +162,8 @@ impl Lowering<'_> {
                     outline: look.outline.as_ref().map(paint::outline),
                     text: look.text.as_ref().map(|t| {
                         let mut body = self.fitting.drawable(t, element.layer);
+                        let part = self.sheet(element.layer).map(|(_, part)| part);
+                        media::picture_bullets(self.deck, t, part, &mut body);
                         faces::name_east_asian_faces(&mut body);
                         body
                     }),

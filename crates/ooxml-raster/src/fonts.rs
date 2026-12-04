@@ -182,21 +182,59 @@ impl FontLoader {
         self
     }
 
-    /// Every face of the file at `path`, read where it is.
+    /// Every face of the file at `path`, its bytes read once and held by the set
+    /// ([`fontdb::Source::SharedFile`]: resvg reads a face's data each time it shapes a chunk,
+    /// which for a file it maps afresh).
     ///
     /// # Errors
-    /// The file cannot be opened.
+    /// The file cannot be read.
     pub fn file(&mut self, path: &Path) -> std::io::Result<&mut FontLoader> {
-        self.database.load_font_file(path)?;
+        let data = std::fs::read(path)?;
+        self.database
+            .load_font_source(fontdb::Source::SharedFile(path.to_path_buf(), Arc::new(data)));
         Ok(self)
     }
 
     /// Every face of every font file under `folder`, walked by fontdb in the order the
-    /// operating system lists each folder (resvg-py's order); what cannot be read is left
-    /// out.
+    /// operating system lists each folder (resvg-py's order), each file's bytes read once and
+    /// held by the set (as [`file`](Self::file) holds them); what cannot be read is left out.
     pub fn folder(&mut self, folder: &Path) -> &mut FontLoader {
+        let before = self.database.len();
         self.database.load_fonts_dir(folder);
+        self.share_from(before);
         self
+    }
+
+    /// The faces from position `from` on that fontdb loaded by path given their file's bytes,
+    /// read once per file: the database rebuilt in the same order (a face's place decides
+    /// which of two alike faces draws). A file that can no longer be read keeps its path.
+    fn share_from(&mut self, from: usize) {
+        let needs = self
+            .database
+            .faces()
+            .skip(from)
+            .any(|f| matches!(f.source, fontdb::Source::File(_)));
+        if !needs {
+            return;
+        }
+        let mut read: std::collections::HashMap<std::path::PathBuf, Option<fontdb::Source>> =
+            std::collections::HashMap::new();
+        let mut rebuilt = fontdb::Database::new();
+        for (at, face) in self.database.faces().enumerate() {
+            let mut face = face.clone();
+            if let (true, fontdb::Source::File(path)) = (at >= from, &face.source) {
+                let shared = read.entry(path.clone()).or_insert_with(|| {
+                    std::fs::read(path)
+                        .ok()
+                        .map(|data| fontdb::Source::SharedFile(path.clone(), Arc::new(data)))
+                });
+                if let Some(source) = shared {
+                    face.source = source.clone();
+                }
+            }
+            rebuilt.push_face_info(face);
+        }
+        self.database = rebuilt;
     }
 
     /// Every face of a font file's bytes: an embedded face, de-obfuscated.

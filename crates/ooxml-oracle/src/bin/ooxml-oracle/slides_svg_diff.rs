@@ -1,5 +1,5 @@
 //! The slide painter against pptx2svg 0.3.10 over any folder of decks (a corpus kept outside
-//! the repository): `slides-svg-diff SVGS DECKS [--models DIR] [--texts DIR] [--show N] [--write OUT]`, with SVGS written by
+//! the repository): `slides-svg-diff SVGS DECKS [--models DIR] [--texts DIR] [--show N] [--write OUT] [--known-local FILE]`, with SVGS written by
 //! `python/frozen_renders.py svgs --decks DECKS --out SVGS`. Prints the totals, the units
 //! admitted as known differences and those waiting for a kind the painter does not draw yet,
 //! the decks not compared, and the first N differences. `--models` and `--texts` name the
@@ -23,7 +23,7 @@ fn known(name: &str) -> Vec<Known> {
 
 pub fn main(args: Vec<String>) {
     let (Some(svgs), Some(decks)) = (args.first(), args.get(1)) else {
-        eprintln!("usage: slides-svg-diff SVGS DECKS [--models DIR] [--texts DIR] [--show N] [--write OUT]");
+        eprintln!("usage: slides-svg-diff SVGS DECKS [--models DIR] [--texts DIR] [--show N] [--write OUT] [--known-local FILE]");
         std::process::exit(2);
     };
     let flag = |name: &str| args.iter().position(|a| a == name).and_then(|i| args.get(i + 1));
@@ -46,6 +46,7 @@ pub fn main(args: Vec<String>) {
         m.as_ref().map(|(f, k)| Frozen { folder: f, known: k }),
         t.as_ref().map(|(f, k)| Frozen { folder: f, known: k }),
         &painting,
+        ooxml_oracle::slides_attribute::local_from_args(&args).as_ref(),
         out.as_deref(),
     );
     let (slides, slides_equal, units, equal, different) = summary.totals();

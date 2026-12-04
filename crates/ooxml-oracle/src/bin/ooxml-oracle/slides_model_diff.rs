@@ -1,5 +1,5 @@
 //! The slide resolver against pptx2svg 0.3.10's resolved model over any folder of decks
-//! (a corpus kept outside the repository): `slides-model-diff MODELS DECKS [--show N]`, with
+//! (a corpus kept outside the repository): `slides-model-diff MODELS DECKS [--show N] [--known-local FILE]`, with
 //! MODELS written by `python/frozen_models.py write --decks DECKS --out MODELS`. Prints the
 //! totals, the elements admitted by each decision (`frozen/pptx2svg/models-known.json`), the
 //! differences counted by field and per deck, and the first N differences.
@@ -9,7 +9,7 @@ use std::path::PathBuf;
 
 pub fn main(args: Vec<String>) {
     let (Some(models), Some(decks)) = (args.first(), args.get(1)) else {
-        eprintln!("usage: slides-model-diff MODELS DECKS [--show N]");
+        eprintln!("usage: slides-model-diff MODELS DECKS [--show N] [--known-local FILE]");
         std::process::exit(2);
     };
     let show: usize = args
@@ -26,7 +26,12 @@ pub fn main(args: Vec<String>) {
             eprintln!("{known_path}: {e}");
             std::process::exit(2);
         });
-    let summary = compare_tree(&PathBuf::from(models), &PathBuf::from(decks), &known);
+    let mut summary = compare_tree(&PathBuf::from(models), &PathBuf::from(decks), &known);
+    if let Some(local) = ooxml_oracle::slides_attribute::local_from_args(&args) {
+        for (name, c) in &mut summary.decks {
+            ooxml_oracle::slides_attribute::admit_local(&local, name, &mut c.differences, &mut c.known);
+        }
+    }
     let (slides, compared, equal) = summary.totals();
     println!(
         "{} decks, {slides} slides, {compared} elements compared, {equal} equal; {} decks not compared",

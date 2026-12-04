@@ -42,6 +42,7 @@ fn every_frozen_slide_paints_as_pptx2svg_painted_it() {
         }),
         &painting,
         None,
+        None,
     );
     let (slides, slides_equal, units, equal, different) = summary.totals();
     eprintln!(
@@ -62,4 +63,105 @@ fn every_frozen_slide_paints_as_pptx2svg_painted_it() {
         .take(5)
         .collect();
     assert!(shown.is_empty(), "units that differ from 0.3.10's: {shown:#?}");
+}
+
+/// Marked for an editor (`edit_marks`), every slide that paints byte for byte as 0.3.10 painted
+/// it also paints byte for byte as 0.3.10 marked it (`frozen/pptx2svg/svg-marks/`): each
+/// member's resources scoped to it, its source layer beside its id, the size in points.
+#[test]
+fn every_slide_painted_alike_is_marked_alike() {
+    use ooxml_oracle::slides_svg::{deck_svgs, deck_svgs_with, fingerprinted};
+    use ooxml_oracle::slides_text::CLOCK;
+    use ooxml_slides_render::RenderOptions;
+
+    let frozen = Path::new(env!("CARGO_MANIFEST_DIR")).join("frozen/pptx2svg");
+    let marked_options = RenderOptions {
+        edit_marks: true,
+        ..RenderOptions::at(CLOCK)
+    };
+    let (mut alike, mut differ) = (0, Vec::new());
+    for set in ["vrt", "corpus"] {
+        let mut decks: Vec<_> = std::fs::read_dir(frozen.join("decks").join(set))
+            .unwrap()
+            .map(|e| e.unwrap().path())
+            .collect();
+        decks.sort();
+        for path in decks {
+            let stem = path.file_stem().unwrap().to_string_lossy().into_owned();
+            let bytes = std::fs::read(&path).unwrap();
+            let package = ooxml_opc::Package::open(std::sync::Arc::from(bytes), &ooxml_opc::Limits::default()).unwrap();
+            let deck = ooxml_slides::Deck::read(package).unwrap();
+            let (plain, marked) = (
+                deck_svgs(&deck).unwrap(),
+                deck_svgs_with(&deck, &marked_options).unwrap(),
+            );
+            for (n, (plain, marked)) in plain.iter().zip(&marked).enumerate() {
+                let file = format!("{set}/{stem}/slide-{:02}.svg", n + 1);
+                let read = |kind: &str| fingerprinted(&std::fs::read_to_string(frozen.join(kind).join(&file)).unwrap());
+                if fingerprinted(plain) != read("svg") {
+                    continue;
+                }
+                if fingerprinted(marked) == read("svg-marks") {
+                    alike += 1;
+                } else {
+                    differ.push(file);
+                }
+            }
+        }
+    }
+    eprintln!("marked slides: {alike} alike, {} differ", differ.len());
+    assert!(alike > 0, "some slide paints byte for byte");
+    assert!(
+        differ.is_empty(),
+        "marked otherwise than 0.3.10 marked them: {differ:?}"
+    );
+}
+
+/// Drawn as PNG (the pptx2svg-fonts bundle read where it is, no system font), every slide
+/// that paints byte for byte as 0.3.10 painted it draws pixel for pixel as 0.3.10 drew it
+/// (`frozen/pptx2svg/png/`). An unoptimised build (resvg takes seconds a slide there) draws
+/// the first three such slides only.
+#[test]
+fn every_slide_painted_alike_draws_alike() {
+    let most = if cfg!(debug_assertions) { 3 } else { usize::MAX };
+    use ooxml_oracle::pixels::png_fingerprint;
+    use ooxml_oracle::slides_svg::{deck_svgs, fingerprinted};
+    use ooxml_slides_render::SlideRaster;
+
+    let oracle = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let frozen = oracle.join("frozen/pptx2svg");
+    let raster =
+        SlideRaster::bundle(&oracle.join("../../python/pptx2svg/packages/pptx2svg-fonts/src/pptx2svg_fonts/files"));
+    assert!(raster.fonts().len() >= 26, "the bundle's faces are there");
+    let (mut alike, mut differ) = (0, Vec::new());
+    for set in ["vrt", "corpus"] {
+        let mut decks: Vec<_> = std::fs::read_dir(frozen.join("decks").join(set))
+            .unwrap()
+            .map(|e| e.unwrap().path())
+            .collect();
+        decks.sort();
+        for path in decks {
+            let stem = path.file_stem().unwrap().to_string_lossy().into_owned();
+            let bytes = std::fs::read(&path).unwrap();
+            let package = ooxml_opc::Package::open(std::sync::Arc::from(bytes), &ooxml_opc::Limits::default()).unwrap();
+            let deck = ooxml_slides::Deck::read(package).unwrap();
+            for (n, svg) in deck_svgs(&deck).unwrap().iter().enumerate() {
+                let file = format!("{set}/{stem}/slide-{:02}", n + 1);
+                let frozen_svg = std::fs::read_to_string(frozen.join("svg").join(format!("{file}.svg"))).unwrap();
+                if fingerprinted(svg) != fingerprinted(&frozen_svg) || alike + differ.len() >= most {
+                    continue;
+                }
+                let png = raster.png(svg, ooxml_raster::Fit::Original).unwrap();
+                let want = std::fs::read(frozen.join("png").join(format!("{file}.png"))).unwrap();
+                if png_fingerprint(&png) == png_fingerprint(&want) {
+                    alike += 1;
+                } else {
+                    differ.push(file);
+                }
+            }
+        }
+    }
+    eprintln!("slide png: {alike} alike, {} differ", differ.len());
+    assert!(alike > 0, "some slide paints byte for byte");
+    assert!(differ.is_empty(), "drawn otherwise than 0.3.10 drew them: {differ:?}");
 }

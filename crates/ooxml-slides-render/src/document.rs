@@ -10,14 +10,16 @@
 
 use crate::fonts::SlideFonts;
 use crate::lower::{lower_slide, Lowered};
+use ooxml_drawingml::drawable::{Element as DrawableElement, Meta};
 use ooxml_drawingml::units::emu_to_px;
 use ooxml_render::fill::fill_attrs;
 use ooxml_render::{render_element, Painter, POWERPOINT};
 use ooxml_scene::drawing_num;
-use ooxml_scene::markup::{Element, Tag};
+use ooxml_scene::markup::{Attr, Child, Element, Tag, Value};
 use ooxml_slides::{Deck, SlideEntry, SlidesError};
 use ooxml_slides_layout::fields::Clock;
 use ooxml_slides_layout::{resolve_slide, Fitting};
+use std::collections::BTreeSet;
 
 /// What a render is asked for.
 #[derive(Debug, Clone, PartialEq)]
@@ -32,6 +34,10 @@ pub struct RenderOptions {
     pub language: Option<String>,
     /// Draw a hyperlink as an `a` element around what it covers.
     pub hyperlinks: bool,
+    /// Mark the document for an editor (0.3.10's `edit_marks`): each member's resources
+    /// scoped to it, its source layer (`data-pptx-source`) beside its id, and the slide's size
+    /// in points on the root.
+    pub edit_marks: bool,
 }
 
 impl RenderOptions {
@@ -44,6 +50,7 @@ impl RenderOptions {
             now,
             language: None,
             hyperlinks: true,
+            edit_marks: false,
         }
     }
 }
@@ -53,6 +60,34 @@ impl RenderOptions {
 pub struct SlideSvg {
     /// The document.
     pub svg: String,
+    /// The document by part, for a caller that keeps a slide's members apart (a live view
+    /// redrawing one shape): `svg` is `root`, `<defs>` with every member's resources where any,
+    /// the background and the members, then `</svg>`.
+    pub parts: SlideParts,
+}
+
+/// A slide document's parts ([`SlideSvg::parts`]).
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct SlideParts {
+    /// The root's start tag.
+    pub root: String,
+    /// The background, and the resources it references.
+    pub background: Drawn,
+    /// Each member of the slide, its layout and its master, in drawing order.
+    pub elements: Vec<Drawn>,
+}
+
+/// One member drawn: its markup and the resources (`defs` children) its drawing added.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Drawn {
+    /// `data-pptx-id`, where the member has one.
+    pub id: Option<String>,
+    /// `data-pptx-path`, where the member has one.
+    pub path: Option<String>,
+    /// The markup.
+    pub markup: String,
+    /// The resources it references, each a `defs` child.
+    pub defs: Vec<String>,
 }
 
 /// The output size: the asked sizes, one following the slide's proportions where only the
@@ -106,31 +141,143 @@ pub fn render_slide(
 
     let mut painter = Painter::new(POWERPOINT, &fonts.measure);
     painter.hyperlinks = options.hyperlinks;
+    painter.edit_marks = options.edit_marks;
     painter.mapped_symbol_faces = fonts.absent_symbol_faces(&lowered.elements);
-    let mut body = vec![background(&lowered, view_width, view_height, &mut painter)];
-    body.extend(lowered.elements.iter().map(|e| render_element(e, &mut painter)));
+    let marks = options.edit_marks;
+    let mut parts = SlideParts::default();
+    // marked for an editor, each member mints its resources' ids under a scope of its own,
+    // so they do not depend on what is drawn before it
+    if marks {
+        painter.scope_ids("bg-");
+    }
+    let drawn = background(&lowered, view_width, view_height, &mut painter);
+    parts.background = Drawn {
+        markup: drawn.to_svg(),
+        defs: painter.defs.iter().map(Element::to_svg).collect(),
+        ..Drawn::default()
+    };
+    let mut scopes = BTreeSet::new();
+    for element in &lowered.elements {
+        let meta = meta(element);
+        if marks {
+            let scope = id_scope(meta.element_id.as_deref(), meta.element_path.as_deref(), &mut scopes);
+            painter.scope_ids(&scope);
+        }
+        let before = painter.defs.len();
+        let mut markup = render_element(element, &mut painter);
+        if marks {
+            mark_sources(&mut markup);
+        }
+        parts.elements.push(Drawn {
+            id: meta.element_id.clone(),
+            path: meta.element_path.clone(),
+            markup: markup.to_svg(),
+            defs: painter
+                .defs
+                .get(before..)
+                .unwrap_or_default()
+                .iter()
+                .map(Element::to_svg)
+                .collect(),
+        });
+    }
 
-    let mut svg = String::new();
-    svg.push_str("<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" ");
-    svg.push_str(&format!(
-        "viewBox=\"0 0 {} {}\" width=\"{}\" height=\"{}\">",
+    // the slide's size in points, for an editor that works in them
+    let size = if marks {
+        #[allow(clippy::cast_precision_loss)]
+        let (w, h) = (cx as f64 / 12_700.0, cy as f64 / 12_700.0);
+        format!("data-pptx-size=\"{}x{}\" ", drawing_num(w), drawing_num(h))
+    } else {
+        String::new()
+    };
+    parts.root = format!(
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" {size}viewBox=\"0 0 {} {}\" width=\"{}\" height=\"{}\">",
         drawing_num(view_width),
         drawing_num(view_height),
         drawing_num(out_width),
         drawing_num(out_height)
-    ));
-    if !painter.defs.is_empty() {
-        svg.push_str("<defs>");
-        for def in &painter.defs {
-            svg.push_str(&def.to_svg());
+    );
+    Ok(Some(SlideSvg {
+        svg: parts.document(),
+        parts,
+    }))
+}
+
+impl SlideParts {
+    /// The document the parts make.
+    #[must_use]
+    pub fn document(&self) -> String {
+        let members = std::iter::once(&self.background).chain(&self.elements);
+        let defs: String = members.clone().flat_map(|d| &d.defs).map(String::as_str).collect();
+        let mut svg = self.root.clone();
+        if !defs.is_empty() {
+            svg.push_str("<defs>");
+            svg.push_str(&defs);
+            svg.push_str("</defs>");
         }
-        svg.push_str("</defs>");
+        for drawn in members {
+            svg.push_str(&drawn.markup);
+        }
+        svg.push_str("</svg>");
+        svg
     }
-    for element in &body {
-        svg.push_str(&element.to_svg());
+}
+
+/// What addresses a drawable.
+fn meta(element: &DrawableElement) -> &Meta {
+    match element {
+        DrawableElement::Shape(e) => &e.meta,
+        DrawableElement::Connector(e) => &e.meta,
+        DrawableElement::Image(e) => &e.meta,
+        DrawableElement::Table(e) => &e.meta,
+        DrawableElement::Group(e) => &e.meta,
     }
-    svg.push_str("</svg>");
-    Ok(Some(SlideSvg { svg }))
+}
+
+/// The id scope of a top-level member (0.3.10's `liveview.id_scope`): `s` and its id, any
+/// character an id may not hold made `_`, else `p` and its path; a scope already used gets
+/// `_2`, `_3`... (`cNvPr@id` is not unique in every deck).
+fn id_scope(id: Option<&str>, path: Option<&str>, used: &mut BTreeSet<String>) -> String {
+    let base = match id.filter(|i| !i.is_empty()) {
+        Some(id) => format!("s{id}"),
+        None => format!("p{}", path.filter(|p| !p.is_empty()).unwrap_or("x")),
+    };
+    let base: String = base
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() || c == '_' { c } else { '_' })
+        .collect();
+    let (mut scope, mut count) = (base.clone(), 1);
+    while used.contains(&scope) {
+        count += 1;
+        scope = format!("{base}_{count}");
+    }
+    used.insert(scope.clone());
+    format!("{scope}-")
+}
+
+/// `data-pptx-source` after every `data-pptx-id` in `element`: `layout` for a layout's member
+/// (`lay:`), `master` for a master's (`mst:`), `slide` for the rest (0.3.10's
+/// `liveview.mark_sources`).
+fn mark_sources(element: &mut Element) {
+    if let Some((at, id)) = element.attrs.iter().enumerate().find(|(_, a)| a.name == "data-pptx-id") {
+        let source = match &id.value {
+            Value::Text(id) if id.starts_with("lay:") => "layout",
+            Value::Text(id) if id.starts_with("mst:") => "master",
+            _ => "slide",
+        };
+        element.attrs.insert(
+            at + 1,
+            Attr {
+                name: "data-pptx-source",
+                value: Value::Text(source.to_owned()),
+            },
+        );
+    }
+    for child in element.children.iter_mut().flatten() {
+        if let Child::Element(e) = child {
+            mark_sources(e);
+        }
+    }
 }
 
 #[cfg(test)]

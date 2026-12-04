@@ -9,11 +9,15 @@
 //!   (`data-pptx-id`, `data-pptx-path`, alternative text, hyperlink);
 //! - the faces a render measures and draws with ([`fonts`]);
 //! - one slide's SVG document ([`document`]): its background, its elements painted by
-//!   `ooxml-render` under PowerPoint's rules, its resources, its size.
+//!   `ooxml-render` under PowerPoint's rules, its resources, its size; marked for an editor
+//!   where asked, and by part (each member's markup and resources) for a caller that keeps
+//!   them apart;
+//! - one slide's PNG ([`png`]): the font bundle's faces, pictures converted to sRGB, drawn by
+//!   `ooxml-raster`.
 //!
 //! Must not: resolve inheritance (`ooxml-slides-layout` does), lay text out
 //! (`ooxml_drawingml::layout`, through the painter), paint (`ooxml-render`), or keep anything
-//! between renders. Every value is `Send + Sync`; nothing depends on an interpreter lock.
+//! between renders but the faces and converted pictures a caller holds ([`SlideRaster`]). Every value is `Send + Sync`; nothing depends on an interpreter lock.
 //!
 //! Not drawn yet (the render track's next steps, R3b and R3c): pictures and picture fills,
 //! tables, charts, SmartArt, objects and template views. A slide's member of those kinds is
@@ -23,6 +27,8 @@
 pub mod document;
 pub mod fonts;
 pub mod lower;
+pub mod png;
 
-pub use document::{render_slide, RenderOptions, SlideSvg};
+pub use document::{render_slide, Drawn, RenderOptions, SlideParts, SlideSvg};
 pub use fonts::SlideFonts;
+pub use png::SlideRaster;

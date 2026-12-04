@@ -521,12 +521,14 @@ dependencies = [
 name = "ooxml-raster"
 version = "0.1.0"
 dependencies = [
+ "flate2",
  "fontdb",
  "ooxml-fonts",
  "resvg",
  "thiserror",
  "tiny-skia",
  "usvg",
+ "zune-jpeg",
 ]
 
 [[package]]

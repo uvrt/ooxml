@@ -1,5 +1,5 @@
 //! The slide text layout against pptx2svg 0.3.10's over any folder of decks (a corpus kept
-//! outside the repository): `slides-text-diff TEXTS DECKS [--show N]`, with TEXTS written by
+//! outside the repository): `slides-text-diff TEXTS DECKS [--show N] [--known-local FILE]`, with TEXTS written by
 //! `python/frozen_text.py write --decks DECKS --out TEXTS`. Prints the totals, the bodies
 //! admitted by each decision (`frozen/pptx2svg/text-known.json`), the differences counted by
 //! field and per deck, and the first N differences. `--write OUT` also writes Rust's layout of
@@ -39,7 +39,7 @@ fn write_rust(decks: &Path, out: &Path) {
 
 pub fn main(args: Vec<String>) {
     let (Some(texts), Some(decks)) = (args.first(), args.get(1)) else {
-        eprintln!("usage: slides-text-diff TEXTS DECKS [--show N] [--write OUT]");
+        eprintln!("usage: slides-text-diff TEXTS DECKS [--show N] [--known-local FILE] [--write OUT]");
         std::process::exit(2);
     };
     let show: usize = args
@@ -59,7 +59,12 @@ pub fn main(args: Vec<String>) {
     if let Some(out) = args.iter().position(|a| a == "--write").and_then(|i| args.get(i + 1)) {
         write_rust(&PathBuf::from(decks), &PathBuf::from(out));
     }
-    let summary = compare_tree(&PathBuf::from(texts), &PathBuf::from(decks), &known);
+    let mut summary = compare_tree(&PathBuf::from(texts), &PathBuf::from(decks), &known);
+    if let Some(local) = ooxml_oracle::slides_attribute::local_from_args(&args) {
+        for (name, c) in &mut summary.decks {
+            ooxml_oracle::slides_attribute::admit_local(&local, name, &mut c.differences, &mut c.known);
+        }
+    }
     let (slides, compared, equal, lines) = summary.totals();
     println!(
         "{} decks, {slides} slides, {compared} text bodies ({lines} lines) compared, {equal} equal; {} decks not compared",
