@@ -529,6 +529,7 @@ dependencies = [
  "ooxml-scene",
  "png",
  "resvg",
+ "svgtypes",
  "thiserror",
  "tiny-skia",
  "usvg",
@@ -887,9 +888,9 @@ dependencies = [
 
 [[package]]
 name = "svgtypes"
-version = "0.16.2"
+version = "0.16.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9f12b12995e3638c70618c1facb1ce65302f6a6f706b675f07c58a5d7391120e"
+checksum = "695b5790b3131dafa99b3bbfd25a216edb3d216dad9ca208d4657bfb8f2abc3d"
 dependencies = [
  "kurbo",
  "siphasher",

@@ -17,7 +17,7 @@ use ooxml_base::pyfmt::repr_str;
 use ooxml_sheets::book::FormatKind;
 use ooxml_sheets::cells::serial_text;
 use ooxml_sheets::exact::{round_half_away, Ratio};
-use ooxml_tools::datasets::Cache;
+use ooxml_tools::datasets::{Cache, CACHE_EXTERNAL, CACHE_STATUSES};
 use serde_json::Value;
 use std::cmp::Ordering;
 
@@ -45,12 +45,16 @@ pub(super) struct Derived {
     pub(super) rows: Vec<Vec<Value>>,
     pub(super) unrounded: Vec<Vec<Value>>,
     pub(super) sources: Vec<Vec<Vec<String>>>,
+    /// Per row, per column, the one cell a value came from, where it came from one: its row
+    /// (a table's own, a dataset's position) and column (from 0).
+    pub(super) single: Vec<Vec<Option<(u32, usize)>>>,
     pub(super) digits: Vec<(String, i32)>,
     pub(super) matched: usize,
     pub(super) used: usize,
     pub(super) groups: usize,
     pub(super) left_out: Vec<(String, Vec<(&'static str, Count)>)>,
     pub(super) excluded: Vec<(String, Vec<(&'static str, Count)>)>,
+    pub(super) coerced: Vec<(String, Count)>,
     pub(super) cleaned: Vec<(String, Count)>,
     pub(super) unmatched: Vec<(String, Count)>,
     pub(super) not_compared: Vec<(String, Count)>,
@@ -70,11 +74,12 @@ pub(super) struct Order<'a> {
     pub(super) round: Option<i64>,
 }
 
-/// One result row as built: its values, sort keys and sources.
+/// One result row as built: its values, sort keys, sources and single cells.
 struct Built {
     values: Vec<Value>,
     keys: Vec<Option<SortKey>>,
     sources: Vec<Vec<String>>,
+    single: Vec<Option<(u32, usize)>>,
 }
 
 /// The output type of `m` (0.1's `_output_type`).
@@ -96,8 +101,7 @@ pub(super) fn finish(
     sourcing: &Sourcing<'_>,
     order: &Order<'_>,
 ) -> Result<Derived, DeriveError> {
-    let region = sourcing.region;
-    let names = &region.columns;
+    let names = sourcing.names();
     let key_columns = plan.group.len();
     let columns: Vec<String> = plan
         .group
@@ -132,6 +136,7 @@ pub(super) fn finish(
     limits(built.len(), columns.len())?;
     let unrounded: Vec<Vec<Value>> = built.iter().map(|b| b.values.clone()).collect();
     let rows = rounded(&unrounded, &columns, &digits);
+    let single = built.iter().map(|b| b.single.clone()).collect();
     let name_of = |o: usize| names.get(o).cloned().unwrap_or_default();
     let by_offset = |found: &[(usize, Count)]| {
         let mut out: Vec<(usize, Count)> = found.to_vec();
@@ -139,11 +144,12 @@ pub(super) fn finish(
         out.into_iter().map(|(o, c)| (name_of(o), c)).collect::<Vec<_>>()
     };
     Ok(Derived {
-        address: region.whole_text(),
+        address: sourcing.address(),
         columns,
         key_columns,
         types,
         sources: built.into_iter().map(|b| b.sources).collect(),
+        single,
         rows,
         unrounded,
         digits,
@@ -156,6 +162,7 @@ pub(super) fn finish(
             .map(|(c, found)| (c.clone(), in_order(found)))
             .collect(),
         excluded: excluded(plan, state),
+        coerced: coerced(plan, state),
         cleaned: by_offset(&state.cleaned),
         unmatched: by_offset(&state.unmatched),
         not_compared: state.not_compared.clone(),
@@ -163,8 +170,8 @@ pub(super) fn finish(
         notes: notes(plan),
         hidden: state.hidden.clone(),
         totals: totals(plan, state, sourcing),
-        source_key: sourcing.keyed.as_ref().map(|k| k.column.clone()),
-        cache: Cache::new(&state.cache).ok().flatten(),
+        source_key: sourcing.source_key(),
+        cache: cache(&state.cache, sourcing),
         date1904: plan.date1904,
     })
 }
@@ -200,6 +207,7 @@ fn row_of(plan: &Plan, state: &State, sourcing: &Sourcing<'_>, parts: &GroupKey,
         values: Vec::with_capacity(width),
         keys: Vec::with_capacity(width),
         sources: Vec::with_capacity(width),
+        single: Vec::with_capacity(width),
     };
     for (k, (_, offset)) in plan.group.iter().enumerate() {
         let shown = group.shown.get(k).cloned().unwrap_or(Value::Null);
@@ -216,6 +224,7 @@ fn row_of(plan: &Plan, state: &State, sourcing: &Sourcing<'_>, parts: &GroupKey,
         }));
         row.values.push(shown);
         row.sources.push(sourcing.sources(*offset, &group.runs));
+        row.single.push(group.runs.single(group.count).map(|r| (r, *offset)));
     }
     let none = Runs::default();
     for m in &plan.measures {
@@ -223,15 +232,16 @@ fn row_of(plan: &Plan, state: &State, sourcing: &Sourcing<'_>, parts: &GroupKey,
         row.values.push(value);
         row.keys.push(key);
         let offset = m.offset.unwrap_or(plan.row_offset);
-        let runs = match m.offset {
-            None => &group.runs,
+        let (runs, count) = match m.offset {
+            None => (&group.runs, group.count),
             Some(o) => group
                 .accs
                 .iter()
                 .find(|(x, _)| *x == o)
-                .map_or(&none, |(_, acc)| &acc.runs),
+                .map_or((&none, 0), |(_, acc)| (&acc.runs, acc.count)),
         };
         row.sources.push(sourcing.sources(offset, runs));
+        row.single.push(runs.single(count).map(|r| (r, offset)));
     }
     row
 }
@@ -282,6 +292,45 @@ fn excluded(plan: &Plan, state: &State) -> Vec<(String, Vec<(&'static str, Count
         }
     }
     excluded
+}
+
+/// The cells read as numbers or dates: per measure (by name), then per group column (0.1's
+/// order).
+fn coerced(plan: &Plan, state: &State) -> Vec<(String, Count)> {
+    let mut coerced: Vec<(String, Count)> = Vec::new();
+    for m in &plan.measures {
+        let Some(o) = m.offset else { continue };
+        if let Some((_, found)) = state.coerced.iter().find(|(x, _)| *x == o) {
+            coerced.push((m.name.clone(), found.clone()));
+        }
+    }
+    for (column, o) in &plan.group {
+        if let Some((_, found)) = state.coerced_groups.iter().find(|(x, _)| x == o) {
+            coerced.push((column.clone(), found.clone()));
+        }
+    }
+    coerced
+}
+
+/// The formula caches the values came from (0.1's `_cache`): those read, and a dataset's own
+/// when derived from one.
+fn cache(counted: &[(&'static str, i64)], sourcing: &Sourcing<'_>) -> Option<Cache> {
+    let mut total: Vec<(&str, i64)> = counted.to_vec();
+    if let Sourcing::Dataset(table) = sourcing {
+        if let Some(own) = table.dataset.cache() {
+            for status in CACHE_STATUSES.iter().copied().chain([CACHE_EXTERNAL]) {
+                let n = i64::try_from(own.count(status)).unwrap_or(i64::MAX);
+                if n == 0 {
+                    continue;
+                }
+                match total.iter_mut().find(|(k, _)| *k == status) {
+                    Some((_, c)) => *c += n,
+                    None => total.push((status, n)),
+                }
+            }
+        }
+    }
+    Cache::new(&total).ok().flatten()
 }
 
 /// What each `share` is a fraction of.

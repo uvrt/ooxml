@@ -15,6 +15,7 @@ use ooxml_tools::datasets::DatasetAccess;
 use ooxml_tools::{FormatTypes, Limits, ToolError, WayOut};
 use serde_json::{Map, Value};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 
 /// The tools a workbook is served by today, besides the session's history (`undo`): what a
 /// not-supported refusal names as the way out.
@@ -33,8 +34,9 @@ impl FormatTypes for Sheets {
 /// One call on a workbook, as its handler is handed it.
 #[derive(Clone, Copy)]
 pub struct BookCall<'a> {
-    /// The workbook at the version the call reads.
-    pub book: &'a Workbook,
+    /// The workbook at the version the call reads, shared (a dataset the call makes may keep
+    /// it, to read its cells' rich text when asked for).
+    pub book: &'a Arc<Workbook>,
     /// Its regions at that version: its Excel tables, the tables the application declared
     /// and the sheets it withholds.
     pub regions: &'a Regions,

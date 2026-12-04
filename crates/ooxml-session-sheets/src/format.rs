@@ -176,7 +176,7 @@ impl Format for SheetsFormat {
         Err(ToolError::not_supported("new_document of a workbook", way_out))
     }
 
-    /// A workbook tool reading a dataset alone (`xlsx_read` or `xlsx_query` of `d:...`, no
+    /// A workbook tool reading a dataset alone (`xlsx_read`, `xlsx_query` or `xlsx_derive` of `d:...`, no
     /// `doc`), answered without a workbook; any other refused not supported, nothing read.
     fn without_document(
         &self,

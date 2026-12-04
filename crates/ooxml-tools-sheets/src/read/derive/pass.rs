@@ -1,19 +1,23 @@
 //! Owns: a derive's two passes over its rows (xlsx-agent 0.1.43's `derive._type_pass`,
-//! `_second_pass`, `_use`, `_reason`, `_group_key`, `_Acc`, `_Group` and `_State`): the first
-//! counts each read column's types (its type the majority's) and the text cells that read as
-//! another type, so every refusal comes before anything is computed; the second filters the
-//! rows, groups them by their cells (by type and value), and keeps per group what each
-//! measure needs -- an exact sum as partials, extremes, ends, the numbers of a median, the
-//! keys of a distinct count, the rows as runs -- with every cell left out counted by reason.
+//! `_coerced_type`, `_second_pass`, `_use`, `_shown`, `_reason`, `_group_key`, `_Acc`,
+//! `_Group` and `_State`): the first counts each read column's types (its type the
+//! majority's, a text cell the caller coerces counted as what it reads as) and the text cells
+//! that read as another type, so every refusal comes before anything is computed; the second
+//! filters the rows, groups them by their cells (by type and value; a coerced cell by what it
+//! reads as), and keeps per group what each measure needs -- an exact sum as partials,
+//! extremes, ends, the numbers of a median, the keys of a distinct count, the rows as runs --
+//! with every cell left out counted by reason, and every cell coerced counted.
 //!
 //! Must not: shape a result or name a cell's value in an error.
 
-use super::super::query::filter::{key, Key, LOOSENED};
+use super::super::query::filter::{iso_key, key, Key, LOOSENED};
 use super::super::query::{Count, Seen, FIRST, TYPES};
 use super::plan::{fold, ordered, DeriveError, Keeps, Plan, Stop, MOMENTS, NUMBERS};
 use super::sources::Runs;
-use ooxml_sheets::cells::{looks_like_date, ReadSettings};
+use ooxml_sheets::book::FormatKind;
+use ooxml_sheets::cells::{looks_like_date, serial_text, text_date, text_number, ReadSettings};
 use ooxml_sheets::exact::Partials;
+use ooxml_sheets::exact::Ratio;
 use ooxml_tools::ToolError;
 use serde_json::{Map, Value};
 use std::collections::{HashMap, HashSet};
@@ -24,6 +28,7 @@ pub(super) const MAX_GROUPS: usize = 10_000;
 const MAX_RUNS: usize = 1_000_000;
 /// The most numbers (medians) and keys (distinct counts) held, over every value.
 const MAX_KEPT: usize = 1_000_000;
+const MS_PER_DAY: i64 = 86_400_000;
 
 /// One cell as a pass reads it: what a read gives of it (`a`, `v`, `t`, `issue`, `serial`,
 /// `cache`, `hidden`...), its row (the table's own), and whether a declared rule changed it
@@ -53,7 +58,7 @@ impl Read {
         self.json.get("a").and_then(Value::as_str).unwrap_or_default()
     }
 
-    fn issue(&self) -> Option<&str> {
+    pub(super) fn issue(&self) -> Option<&str> {
         self.json.get("issue").and_then(Value::as_str)
     }
 
@@ -71,6 +76,47 @@ pub(super) trait Rows {
     /// # Errors
     /// A part that cannot be read.
     fn value(&self, position: usize, offset: usize) -> Result<Read, ToolError>;
+}
+
+/// What text a pass reads as numbers or dates (0.1's `coerce` with the workbook's locale):
+/// the kinds the caller opts in to (`number_as_text`, `date_as_text`), how numbers are read,
+/// and how dates are (in the locale's day order too).
+pub(super) struct Coercing<'p> {
+    pub(super) kinds: &'p [&'static str],
+    numbers: &'p ReadSettings,
+    dates: ReadSettings,
+}
+
+impl<'p> Coercing<'p> {
+    /// The kinds `kinds`, text read under `settings`.
+    pub(super) fn new(kinds: &'p [&'static str], settings: &'p ReadSettings) -> Coercing<'p> {
+        Coercing {
+            kinds,
+            numbers: settings,
+            dates: ReadSettings {
+                local_dates: true,
+                ..settings.clone()
+            },
+        }
+    }
+
+    /// Whether `value` is text of a kind the caller opts in to reading.
+    fn opted(&self, value: &Read) -> bool {
+        value.issue().is_some_and(|i| self.kinds.contains(&i))
+    }
+
+    /// The type a text cell with `issue` reads as, coerced (0.1's `_coerced_type`): `text`
+    /// when it does not.
+    fn coerced_type(&self, value: &Read, issue: &str) -> &'static str {
+        if issue == "number_as_text" {
+            return "number";
+        }
+        match value.v().as_str().and_then(|text| text_date(text, &self.dates)) {
+            Some(shown) if shown.contains('T') => "datetime",
+            Some(_) => "date",
+            None => "text",
+        }
+    }
 }
 
 /// A count with its first addresses.
@@ -103,9 +149,10 @@ fn entry<'e, K: PartialEq + Clone, V>(entries: &'e mut Vec<(K, V)>, key: &K, mak
 }
 
 /// Each typed column's type, the majority's (0.1's `majority_type`), and per column its text
-/// cells that read as another type, by issue (0.1's `_type_pass`, without `coerce`):
-/// `local_date_text` for a date in the locale's day order that the workbook was opened not
-/// to read, where `local` is the reading that would (`None`: no such reading).
+/// cells that read as another type, by issue (0.1's `_type_pass`): `local_date_text` for a
+/// date in the locale's day order that the workbook was opened not to read, where `local` is
+/// the reading that would (`None`: no such reading). A cell the caller coerces counts as
+/// the type it reads as.
 ///
 /// # Errors
 /// A part that cannot be read.
@@ -114,6 +161,7 @@ pub(super) fn type_pass(
     rows: &dyn Rows,
     offsets: &[usize],
     local: Option<&ReadSettings>,
+    coercing: &Coercing<'_>,
 ) -> Result<(Vec<(usize, &'static str)>, Vec<(usize, Vec<(&'static str, Count)>)>), ToolError> {
     let mut counts: Vec<[usize; 10]> = vec![[0; 10]; offsets.len()];
     let mut issues: Vec<Vec<(&'static str, Count)>> = vec![Vec::new(); offsets.len()];
@@ -121,7 +169,7 @@ pub(super) fn type_pass(
         for position in 1..=rows.count() {
             for (i, offset) in offsets.iter().enumerate() {
                 let value = rows.value(position, *offset)?;
-                let t = value.t();
+                let mut t = value.t();
                 if t == "blank" {
                     continue;
                 }
@@ -137,6 +185,9 @@ pub(super) fn type_pass(
                     };
                     if let (Some(issue), Some(found)) = (issue, issues.get_mut(i)) {
                         counted(entry(found, &issue, new_count), value.a());
+                    }
+                    if let Some(issue) = issue.filter(|i| coercing.kinds.contains(i)) {
+                        t = coercing.coerced_type(&value, issue);
                     }
                 }
                 if let (Some(tally), Some(at)) = (counts.get_mut(i), TYPES.iter().position(|x| *x == t)) {
@@ -192,7 +243,7 @@ fn number_bits(x: f64) -> u64 {
     }
 }
 
-/// What a cell counts as in a column of type `t` (0.1's `_use`, without `coerce`).
+/// What a cell counts as in a column of type `t` (0.1's `_use`).
 #[derive(Debug, Clone, PartialEq)]
 pub(super) enum Used {
     Number(f64),
@@ -335,6 +386,10 @@ pub(super) struct State {
     kept: usize,
     pub(super) left_out: Vec<(String, Vec<(&'static str, Count)>)>,
     pub(super) excluded: Vec<(usize, Vec<(&'static str, Count)>)>,
+    /// Per measured column, its text cells read as numbers or dates.
+    pub(super) coerced: Vec<(usize, Count)>,
+    /// Per group column, its text cells grouped as what they read as.
+    pub(super) coerced_groups: Vec<(usize, Count)>,
     pub(super) cleaned: Vec<(usize, Count)>,
     pub(super) unmatched: Vec<(usize, Count)>,
     pub(super) not_compared: Vec<(String, Count)>,
@@ -383,10 +438,22 @@ fn group_part(value: &Read, date1904: bool) -> (&'static str, Part) {
     (t, part)
 }
 
-/// What `value` counts as in a column of type `t`; `None` when it is left out.
-fn usable(value: &Read, t: &str, date1904: bool) -> Option<Used> {
+/// What `value` counts as in a column of type `t`: a number, a moment's key, the value
+/// itself; text the caller coerces as what it reads as (a number in a `number` column, a
+/// date in a `date` or `datetime` one); `None` when it is left out.
+fn usable(value: &Read, t: &str, date1904: bool, coercing: &Coercing<'_>) -> Option<Used> {
     if value.t() != t {
-        return None;
+        if !coercing.opted(value) {
+            return None;
+        }
+        let text = value.v().as_str()?;
+        return match (t, value.issue()) {
+            ("number", Some("number_as_text")) => text_number(text, coercing.numbers).map(Used::Number),
+            ("date" | "datetime", Some("date_as_text")) => text_date(text, &coercing.dates)
+                .and_then(|shown| iso_key(&shown, t, date1904))
+                .map(Used::Moment),
+            _ => None,
+        };
     }
     if NUMBERS.contains(&t) {
         return value.v().as_f64().map(Used::Number);
@@ -399,6 +466,33 @@ fn usable(value: &Read, t: &str, date1904: bool) -> Option<Used> {
     }
     // a blank column's blanks are no values (0.1's `_use` gives `None`)
     (!value.v().is_null()).then(|| Used::Value(value.v().clone()))
+}
+
+/// A cell's value as a measure or group gives it (0.1's `_shown`): its own, or a coerced
+/// one's as read (a number; a date as ISO 8601).
+fn shown(value: &Read, used: &Used, t: &str, date1904: bool) -> Value {
+    if value.t() == t {
+        return value.v().clone();
+    }
+    match used {
+        Used::Number(x) => Value::from(*x),
+        Used::Moment(m) => {
+            let serial = if t == "date" {
+                #[allow(clippy::cast_precision_loss)] // a day's serial is well under 2^53
+                let day = *m as f64;
+                day
+            } else {
+                Ratio::of(*m, MS_PER_DAY).map_or(f64::NAN, |r| r.to_f64())
+            };
+            let kind = match t {
+                "date" => FormatKind::Date,
+                "time" => FormatKind::Time,
+                _ => FormatKind::DateTime,
+            };
+            serial_text(serial, kind, date1904, false).map_or(Value::Null, Value::from)
+        }
+        Used::Value(v) => v.clone(),
+    }
 }
 
 /// Why `value` is left out of a measure of a `t` column (0.1's `_reason`).
@@ -419,12 +513,12 @@ fn reason(value: &Read, t: &str) -> &'static str {
     }
 }
 
-/// The second pass (0.1's `_second_pass`, without bins, pivots or `coerce`).
+/// The second pass (0.1's `_second_pass`, without bins or pivots).
 ///
 /// # Errors
 /// A limit passed; a part that cannot be read.
-pub(super) fn second_pass(plan: &Plan, rows: &dyn Rows) -> Result<State, Stop> {
-    let mut pass = Pass::new(plan);
+pub(super) fn second_pass(plan: &Plan, rows: &dyn Rows, coercing: &Coercing<'_>) -> Result<State, Stop> {
+    let mut pass = Pass::new(plan, coercing);
     let read = plan.read();
     for position in 1..=rows.count() {
         let mut cells: Vec<(usize, Read)> = Vec::with_capacity(read.len());
@@ -440,6 +534,7 @@ pub(super) fn second_pass(plan: &Plan, rows: &dyn Rows) -> Result<State, Stop> {
 /// loose tests that loosen.
 struct Pass<'p> {
     plan: &'p Plan,
+    coercing: &'p Coercing<'p>,
     state: State,
     shares: Vec<usize>,
     loose: Vec<usize>,
@@ -453,7 +548,7 @@ fn cell(cells: &Cells, offset: usize) -> Option<&Read> {
 }
 
 impl<'p> Pass<'p> {
-    fn new(plan: &'p Plan) -> Pass<'p> {
+    fn new(plan: &'p Plan, coercing: &'p Coercing<'p>) -> Pass<'p> {
         let mut state = State::default();
         let shares: Vec<usize> = plan
             .measures
@@ -481,6 +576,7 @@ impl<'p> Pass<'p> {
         }
         Pass {
             plan,
+            coercing,
             state,
             shares,
             loose,
@@ -580,7 +676,21 @@ impl<'p> Pass<'p> {
                 self.state.leave(column, why, value);
                 return None;
             }
-            parts.push((group_part(value, self.plan.date1904), value.v().clone()));
+            let (t, date1904) = (self.plan.type_of(*o), self.plan.date1904);
+            if value.t() != t && self.coercing.opted(value) {
+                // a coerced column's text is grouped as what it reads as: its date's day
+                let part = match usable(value, t, date1904, self.coercing) {
+                    Some(Used::Number(x)) => Some((Part::Number(number_bits(x)), Used::Number(x))),
+                    Some(Used::Moment(m)) => Some((Part::Moment(Some(m)), Used::Moment(m))),
+                    _ => None,
+                };
+                if let Some((part, used)) = part {
+                    counted(entry(&mut self.state.coerced_groups, o, new_count), value.a());
+                    parts.push(((t, part), shown(value, &used, t, date1904)));
+                    continue;
+                }
+            }
+            parts.push((group_part(value, date1904), value.v().clone()));
         }
         Some(parts)
     }
@@ -613,13 +723,14 @@ impl<'p> Pass<'p> {
 
     /// The row's cells measured in group `at` (sheet row `number`).
     fn measure(&mut self, at: usize, number: u32, cells: &Cells) -> Result<(), Stop> {
-        let (plan, shares) = (self.plan, &self.shares);
+        let (plan, shares, coercing) = (self.plan, &self.shares, self.coercing);
         let mut added = 0;
         let mut kept = 0;
         {
             let State {
                 groups,
                 excluded,
+                coerced,
                 totals,
                 ..
             } = &mut self.state;
@@ -632,16 +743,19 @@ impl<'p> Pass<'p> {
             for (o, acc) in &mut group.accs {
                 let Some(value) = cell(cells, *o) else { continue };
                 let t = plan.type_of(*o);
-                let Some(used) = usable(value, t, plan.date1904) else {
+                let Some(used) = usable(value, t, plan.date1904, coercing) else {
                     let why = reason(value, t);
                     *entry(&mut acc.excluded, &why, || 0) += 1;
                     let reasons = entry(excluded, o, Vec::new);
                     counted(entry(reasons, &why, new_count), value.a());
                     continue;
                 };
+                if value.t() != t {
+                    counted(entry(coerced, o, new_count), value.a());
+                }
                 added += acc.runs.add(number);
                 acc.count += 1;
-                kept += add(acc, &used, value, t);
+                kept += add(acc, &used, value, (t, plan.date1904));
                 if shares.contains(o) {
                     if let Some((_, (partials, runs, n))) = totals.iter_mut().find(|(x, _)| x == o) {
                         partials.add(used.float());
@@ -667,13 +781,13 @@ impl<'p> Pass<'p> {
 
 /// Adds a used value to `acc` (0.1's second pass, per measured cell); how many values it now
 /// keeps more (a median's number, a new distinct key).
-fn add(acc: &mut Acc, used: &Used, value: &Read, t: &str) -> usize {
+fn add(acc: &mut Acc, used: &Used, value: &Read, (t, date1904): (&str, bool)) -> usize {
     let mut kept = 0;
     if let Some(partials) = &mut acc.partials {
         partials.add(used.float());
     }
     if acc.keeps.extremes || acc.keeps.ends {
-        let shown = value.v().clone();
+        let shown = shown(value, used, t, date1904);
         if acc.keeps.extremes {
             if acc.low.as_ref().is_none_or(|(low, _)| used.less(low)) {
                 acc.low = Some((used.clone(), shown.clone()));

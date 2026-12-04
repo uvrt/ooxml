@@ -108,3 +108,54 @@ def test_a_word_with_no_document_is_in_use(monkeypatch, tmp_path):
         with oracle.session():
             pass
     assert quit_calls == []
+
+
+def test_a_capture_is_kept_by_content_and_quits_word_after(monkeypatch, tmp_path):
+    """A capture shows the document by its script, keeps the PNG of Word's window titled as the
+    staged document, and quits Word; asked again, it is the kept one."""
+    from pathlib import Path
+
+    monkeypatch.setattr(oracle, "available", lambda: True)
+    monkeypatch.setattr(oracle, "word_running", lambda: False)
+    monkeypatch.setattr(oracle, "ORACLE_DIR", tmp_path)
+    monkeypatch.setattr(oracle, "LOCK", tmp_path / "word-oracle.lock")
+    monkeypatch.setattr(oracle, "evict", lambda: None)
+    monkeypatch.setattr(oracle.window_capture, "tool", lambda _folder: Path("/capture"))
+    calls = []
+    monkeypatch.setattr(oracle.Session, "recover", lambda self: calls.append("recover"))
+
+    class Awake:
+        def kill(self):
+            calls.append("woke")
+
+        def wait(self):
+            return 0
+
+    monkeypatch.setattr(oracle.subprocess, "Popen", lambda command: calls.append(command[0]) or Awake())
+
+    def run(command, **_kwargs):
+        calls.append(command[0])
+
+        class Done:
+            returncode, stdout, stderr = 0, "", ""
+        if command[0] == "osascript":
+            Path(command[-1]).write_text("40|60|900|700")
+        else:
+            prefix, width, height, bundle = command[1:]
+            assert (width, height, bundle) == ("900", "700", "com.microsoft.Word")
+            ours = Path(f"{prefix}-w7.png")
+            ours.write_bytes(b"PNG ours")
+            Path(f"{prefix}-w8.png").write_bytes(b"PNG other")
+            title = next(tmp_path.glob("*-bounds.txt")).name.replace("-bounds.txt", "-in")
+            Done.stdout = (f'RESULT {{"ok": true, "path": "{ours}", "title": "{title}.docx"}}\n'
+                           f'RESULT {{"ok": true, "path": "{prefix}-w8.png", "title": "Document1"}}\n')
+        return Done()
+
+    monkeypatch.setattr(oracle.subprocess, "run", run)
+    with oracle.session() as word:
+        first = word.capture_window("on run argv\nend run", b"PK doc", name="probe")
+        again = word.capture_window("on run argv\nend run", b"PK doc", name="probe")
+    assert first.ok and again.ok and first.path == again.path
+    assert first.path.read_bytes() == b"PNG ours"
+    assert calls == ["caffeinate", "osascript", "/capture", "woke", "recover", "recover"]
+    assert sorted(p.name for p in tmp_path.iterdir()) == [first.path.name, "word-oracle.lock"]

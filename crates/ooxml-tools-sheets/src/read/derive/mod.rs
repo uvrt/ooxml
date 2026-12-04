@@ -1,22 +1,25 @@
-//! Owns: `xlsx_derive` of a workbook's table, name or region (xlsx-agent 0.1.43's
-//! `tools/derive.py` over `derive.py`): figures computed here, never by the model -- counts,
+//! Owns: `xlsx_derive` of a workbook's table, name or region, or of a dataset (xlsx-agent
+//! 0.1.43's `tools/derive.py` over `derive.py`): figures computed here, never by the model -- counts,
 //! distinct counts, exact sums, means, medians, extremes, firsts and lasts, shares -- of the
 //! rows that meet `where`, grouped by `group_by`, sorted, cut to `top` and rounded half away
 //! from zero; kept in the session as dataset `d:<id>` ([`DerivedDetail`] holding what a later
 //! read or derive of it needs: its unrounded values, its date system); every value with its
-//! source cells, by key where the table has a key column, else as ranges; every cell left
-//! out counted by reason. The reply gives the result's counts and its first rows, paged as a
-//! dataset's read is, the rest for `xlsx_read` of the dataset.
+//! source cells, by key where the table has a key column, else as ranges (from a dataset, the
+//! cells its values came from); every cell left out counted by reason, every cell `coerce`
+//! read as a number or date counted. The reply gives the result's counts and its first rows,
+//! paged as a dataset's read is, the rest for `xlsx_read` of the dataset.
 //!
-//! The arguments are [`plan`]'s, the passes [`pass`]'s, the result [`finish`]'s and the
-//! sources [`sources`]'s.
+//! The arguments are [`plan`]'s, the passes [`pass`]'s, the result [`finish`]'s, the
+//! sources [`sources`]'s and a dataset's rows [`of_dataset`]'s.
 //!
-//! Not yet (refused as not supported): a dataset as `from` and `coerce` (E3-3b2); `where`
-//! alone, `bins`, `pivot` and `pivot_values` (E3-3d); `join`, `fill` and `split` (E3-4).
+//! Not yet (refused as not supported): `where` alone, `bins`, `pivot` and `pivot_values`
+//! (E3-3d); `join`, `fill` and `split` (E3-4).
 //!
 //! Must not: change the workbook; name a cell's value in an error or a summary.
 
+mod fields;
 mod finish;
+mod of_dataset;
 mod pass;
 mod plan;
 mod sources;
@@ -30,21 +33,23 @@ use super::query::{listed, Count};
 use super::size::{cursor, size};
 use super::{address_error, read_error, Annotations, READ_ROWS, TEXT_SHOWN};
 use crate::args::XlsxDerive;
-use crate::call::{refusal, BookCall};
+use crate::call::{refusal, Asked, BookCall};
 use crate::dataset::{DatasetTable, DerivedDetail};
 use finish::{finish, Derived, Order};
+use of_dataset::derive_dataset;
 use ooxml_base::Cancel;
 use ooxml_sheets::address::{parse_address, Address, DATASET_PREFIX};
 use ooxml_sheets::cells::{ReadSettings, ValueType};
 use ooxml_sheets::clean::{unmatched_warning, UNMATCHED};
 use ooxml_sheets::source::{cut_sources, read_table, Region, TableCells};
-use ooxml_tools::datasets::{Dataset, DefinedFrom, Definition};
+use ooxml_tools::datasets::{Dataset, DatasetAccess, DefinedFrom, Definition, Markdown};
 use ooxml_tools::sources::Cell as DataCell;
 use ooxml_tools::{ArgEnum, Done, ToolError};
-use pass::{second_pass, type_pass, Read, Rows};
+use pass::{second_pass, type_pass, Coercing, Read, Rows};
 use plan::{Arguments, Columns, DeriveError, MeasureArgs, Plan, Stop};
 use serde_json::{json, Map, Value};
 use sources::{source_names, Keyed, Sourcing};
+use std::borrow::Cow;
 use std::sync::Arc;
 
 /// The measures whose value is one of its cells': shown as that column shows it.
@@ -90,17 +95,11 @@ impl Rows for TableRows<'_, '_> {
 
 /// The form of a derive not ported yet, if it is one.
 fn waiting(args: &XlsxDerive) -> Option<&'static str> {
-    if args.from_.starts_with(DATASET_PREFIX) {
-        return Some("from a dataset");
-    }
     if args.join.is_some() || args.fill.is_some() || args.split.is_some() {
         return Some("with join, fill or split");
     }
     if args.bins.is_some() || args.pivot.is_some() || args.pivot_values.is_some() {
         return Some("with bins or a pivot");
-    }
-    if args.coerce.is_some() {
-        return Some("with coerce");
     }
     let alone =
         args.where_.as_ref().is_some_and(|w| !w.is_empty()) && args.group_by.is_none() && args.measures.is_none();
@@ -117,6 +116,10 @@ pub(crate) fn xlsx_derive(args: &XlsxDerive, call: &BookCall<'_>, _: &dyn Cancel
         return Err(refusal(&format!("xlsx_derive {form} on a workbook")));
     }
     let asked = call.asked();
+    if args.from_.starts_with(DATASET_PREFIX) {
+        let access = call.datasets.ok_or_else(|| super::no_datasets(call.tool))?;
+        return derive_dataset(args, asked, access);
+    }
     let address = match parse_address(&args.from_).map_err(address_error)? {
         Address::Table(table) if table.selection().is_whole() => table,
         Address::Table(_) => {
@@ -144,30 +147,21 @@ pub(crate) fn xlsx_derive(args: &XlsxDerive, call: &BookCall<'_>, _: &dyn Cancel
         top: region.data().map_or(0, |d| d.first.row),
     };
     let where_ = listed(asked, "where");
-    let measures: Option<Vec<MeasureArgs<'_>>> = args.measures.as_ref().map(|m| {
-        m.iter()
-            .map(|m| (m.fn_.as_str(), m.column.as_deref(), m.as_.as_deref()))
-            .collect()
-    });
-    let given = Arguments {
-        id: &args.id,
-        where_: &where_,
-        group_by: args.group_by.as_deref(),
-        measures,
+    let (given, order) = arguments(args, &where_);
+    let reading = Reading {
+        date1904: call.book.date1904(),
+        dataset: None,
+        settings: Cow::Borrowed(call.settings),
+        local: local_reading(call.settings),
     };
-    let order = Order {
-        sort: args.sort.as_deref().unwrap_or_default(),
-        top: args.top,
-        round: args.round,
-    };
-    let date1904 = call.book.date1904();
-    let local = local_reading(call.settings);
-    let (plan, derived) = derive(&rows, region, (&given, &order), (date1904, local.as_ref()), || {
-        keyed(&cells)
+    let (plan, derived) = derive(&rows, (&given, &order), &reading, |used| Sourcing::Table {
+        region,
+        keyed: if used { keyed(&cells) } else { None },
     })
     .map_err(|e| e.tool_error(asked))?;
-    let formats = formats(&cells, &plan, &derived);
-    let dataset = dataset(&derived, formats).map_err(|e| ToolError::internal(e.0, "tools-sheets derive"))?;
+    let formats = formats(&plan, &derived, |offset| column_format(&cells, offset));
+    let markdown = fields::from_table(&derived, &cells, rows.top, call.book);
+    let dataset = dataset(&derived, formats, markdown).map_err(|e| ToolError::internal(e.0, "tools-sheets derive"))?;
     let dataset = Arc::new(dataset);
     let definition = Definition {
         id: args.id.clone(),
@@ -177,29 +171,83 @@ pub(crate) fn xlsx_derive(args: &XlsxDerive, call: &BookCall<'_>, _: &dyn Cancel
         also: Vec::new(),
     };
     let name = access.define(definition, "id")?;
-    Ok(result(call, &name, &derived, &DatasetTable::new(&args.id, &dataset)))
+    Ok(result(asked, &name, &derived, &DatasetTable::new(&args.id, &dataset)))
 }
 
-/// The plan of `given` over `rows` (the cells of `region`), its passes and its result: what
-/// a derive computes, before the dataset is kept. The key column is looked up only when a
-/// row was used.
+/// `xlsx_derive` with no workbook named: of a dataset (`from: "d:..."`), which needs none.
+///
+/// # Errors
+/// As [`xlsx_derive`]'s of a dataset.
+pub(crate) fn derive_alone(
+    args: &XlsxDerive,
+    asked: Asked<'_>,
+    access: &dyn DatasetAccess,
+) -> Result<Done<Value>, ToolError> {
+    if let Some(form) = waiting(args) {
+        return Err(refusal(&format!("xlsx_derive {form} on a dataset")));
+    }
+    derive_dataset(args, asked, access)
+}
+
+/// The engine's arguments and order from the tool's (`where_` as the host took it).
+fn arguments<'a>(args: &'a XlsxDerive, where_: &'a [Map<String, Value>]) -> (Arguments<'a>, Order<'a>) {
+    let measures: Option<Vec<MeasureArgs<'_>>> = args.measures.as_ref().map(|m| {
+        m.iter()
+            .map(|m| (m.fn_.as_str(), m.column.as_deref(), m.as_.as_deref()))
+            .collect()
+    });
+    let mut coerce: Vec<&'static str> = Vec::new();
+    for kind in args.coerce.iter().flatten() {
+        let kind = kind.as_str();
+        if !coerce.contains(&kind) {
+            coerce.push(kind);
+        }
+    }
+    let given = Arguments {
+        id: &args.id,
+        where_,
+        group_by: args.group_by.as_deref(),
+        measures,
+        coerce,
+    };
+    let order = Order {
+        sort: args.sort.as_deref().unwrap_or_default(),
+        top: args.top,
+        round: args.round,
+    };
+    (given, order)
+}
+
+/// How a derive's rows are read: dates from 1904 or not; derived from a dataset (whether its
+/// labels are a derive's) or a table; the reader's settings, and the reading under which a
+/// text cell in the locale's day order is a date, where the workbook was opened not to read
+/// such dates.
+struct Reading<'s> {
+    date1904: bool,
+    dataset: Option<bool>,
+    settings: Cow<'s, ReadSettings>,
+    local: Option<ReadSettings>,
+}
+
+/// The plan of `given` over `rows`, its passes and its result: what a derive computes, before
+/// the dataset is kept. `sourcing` is told whether a row was used (a table's key column is
+/// looked up only then).
 ///
 /// # Errors
 /// An argument the columns or their types refuse; a limit passed; a cell that cannot be
 /// read.
-fn derive<R: Rows + Columns>(
+fn derive<'r, R: Rows + Columns>(
     rows: &R,
-    region: &Region,
     (given, order): (&Arguments<'_>, &Order<'_>),
-    (date1904, local): (bool, Option<&ReadSettings>),
-    keyed: impl FnOnce() -> Option<Keyed>,
+    reading: &Reading<'_>,
+    sourcing: impl FnOnce(bool) -> Sourcing<'r>,
 ) -> Result<(Plan, Derived), Stop> {
-    let mut plan = Plan::new(rows, given, date1904)?;
-    let (types, issues) = type_pass(rows, &plan.typed, local)?;
-    plan.check_types(&region.columns, types, &issues)?;
-    let state = second_pass(&plan, rows)?;
-    let keyed = if state.used > 0 { keyed() } else { None };
-    let sourcing = Sourcing { region, keyed };
+    let mut plan = Plan::new(rows, given, (reading.date1904, reading.dataset))?;
+    let coercing = Coercing::new(&given.coerce, &reading.settings);
+    let (types, issues) = type_pass(rows, &plan.typed, reading.local.as_ref(), &coercing)?;
+    plan.check_types(rows.names(), types, &issues)?;
+    let state = second_pass(&plan, rows, &coercing)?;
+    let sourcing = sourcing(state.used > 0);
     let derived = finish(&plan, &state, &sourcing, order)?;
     Ok((plan, derived))
 }
@@ -229,9 +277,9 @@ fn keyed(cells: &TableCells<'_>) -> Option<Keyed> {
 }
 
 /// The number format each output column whose values come straight from a column's cells
-/// shows them in (0.1's `_formats` over `column_formats`): the one code all that column's
-/// numbers have, `None` for General or several; `None` for no such column.
-fn formats(cells: &TableCells<'_>, plan: &Plan, derived: &Derived) -> Option<Vec<Option<String>>> {
+/// shows them in (0.1's `_formats` over `column_formats`): `shown`'s of that column (by its
+/// offset); `None` for no such column.
+fn formats(plan: &Plan, derived: &Derived, shown: impl Fn(usize) -> Option<String>) -> Option<Vec<Option<String>>> {
     let mut straight: Vec<(String, usize)> = plan.group.clone();
     for m in &plan.measures {
         if let (true, Some(offset)) = (STRAIGHT.contains(&m.function), m.offset) {
@@ -241,28 +289,6 @@ fn formats(cells: &TableCells<'_>, plan: &Plan, derived: &Derived) -> Option<Vec
     if straight.is_empty() {
         return None;
     }
-    let shown = |offset: usize| {
-        let mut codes: Vec<Option<String>> = Vec::new();
-        for position in 1..=cells.region.rows() {
-            let Some(cell) = cells.cell(position, offset) else {
-                continue;
-            };
-            if matches!(cell.t, ValueType::Number | ValueType::Percent) {
-                let code = cell
-                    .format
-                    .as_deref()
-                    .filter(|c| ooxml_base::pystr::casefold(c.trim()) != "general")
-                    .map(str::to_owned);
-                if !codes.contains(&code) {
-                    codes.push(code);
-                }
-            }
-        }
-        match codes.as_slice() {
-            [one] => one.clone(),
-            _ => None,
-        }
-    };
     Some(
         derived
             .columns
@@ -270,6 +296,31 @@ fn formats(cells: &TableCells<'_>, plan: &Plan, derived: &Derived) -> Option<Vec
             .map(|c| straight.iter().find(|(n, _)| n == c).and_then(|(_, o)| shown(*o)))
             .collect(),
     )
+}
+
+/// The number format a table's column shows its numbers in (0.1's `column_formats` of a
+/// table): the one code all its numbers have, `None` for General or several.
+fn column_format(cells: &TableCells<'_>, offset: usize) -> Option<String> {
+    let mut codes: Vec<Option<String>> = Vec::new();
+    for position in 1..=cells.region.rows() {
+        let Some(cell) = cells.cell(position, offset) else {
+            continue;
+        };
+        if matches!(cell.t, ValueType::Number | ValueType::Percent) {
+            let code = cell
+                .format
+                .as_deref()
+                .filter(|c| ooxml_base::pystr::casefold(c.trim()) != "general")
+                .map(str::to_owned);
+            if !codes.contains(&code) {
+                codes.push(code);
+            }
+        }
+    }
+    match codes.as_slice() {
+        [one] => one.clone(),
+        _ => None,
+    }
 }
 
 /// A result's value as a dataset holds it.
@@ -285,11 +336,12 @@ fn data_cell(value: &Value) -> DataCell {
 }
 
 /// The result as a dataset (0.1's `as_dataset`): its rows as reported (rounded), each value's
-/// sources, the key columns, the types as labels, the caches read, the formats, and what a
-/// later read or derive of it needs as its detail.
+/// sources, the key columns, the types as labels, the caches read, the formats, its text
+/// values' Markdown, and what a later read or derive of it needs as its detail.
 fn dataset(
     derived: &Derived,
     formats: Option<Vec<Option<String>>>,
+    markdown: Option<Markdown>,
 ) -> Result<Dataset, ooxml_tools::datasets::DatasetError> {
     let rows = derived.rows.iter().map(|r| r.iter().map(data_cell).collect()).collect();
     let types = derived
@@ -314,6 +366,9 @@ fn dataset(
         .with_detail(Arc::new(detail));
     if let Some(formats) = formats {
         dataset = dataset.with_formats(formats)?;
+    }
+    if let Some(markdown) = markdown {
+        dataset = dataset.with_markdown(markdown)?;
     }
     Ok(dataset)
 }
@@ -379,6 +434,7 @@ fn about(name: &str, derived: &Derived) -> (Map<String, Value>, Vec<String>) {
         data.insert("excluded".into(), by_reason(&derived.excluded));
     }
     for (key, found) in [
+        ("coerced", &derived.coerced),
         ("cleaned", &derived.cleaned),
         ("not_compared", &derived.not_compared),
         ("loosened", &derived.loosened),
@@ -424,10 +480,10 @@ fn about(name: &str, derived: &Derived) -> (Map<String, Value>, Vec<String>) {
 
 /// The reply (0.1's `_derived_result`): what the result is and counted, and its first rows,
 /// each value with its first sources, within the reply's budget.
-fn result(call: &BookCall<'_>, name: &str, derived: &Derived, table: &DatasetTable<'_>) -> Done<Value> {
+fn result(asked: Asked<'_>, name: &str, derived: &Derived, table: &DatasetTable<'_>) -> Done<Value> {
     let (mut data, mut warnings) = about(name, derived);
     let total = derived.rows.len();
-    let chars = call.limits.result_chars;
+    let chars = asked.limits.result_chars;
     // what is about the dataset, not its rows, may take half the page at most
     let mut cut = Map::new();
     for key in ["pivot_unlisted", "pivot_columns", "types", "columns"] {
@@ -443,7 +499,7 @@ fn result(call: &BookCall<'_>, name: &str, derived: &Derived, table: &DatasetTab
             cut.insert(key.into(), Value::from(n));
         }
     }
-    let rows_limit = call.limits.list_items.min(READ_ROWS);
+    let rows_limit = asked.limits.list_items.min(READ_ROWS);
     let mut room = data.clone();
     let mut cut_at_most = cut.clone();
     if let Value::Object(longest) = cut_room() {

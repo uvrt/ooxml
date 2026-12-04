@@ -17,7 +17,7 @@ use ooxml_fonts::FontStore;
 pub use ooxml_raster::{Fit, Rgba};
 
 use faces::{RasterFaces, RasterFile};
-use ooxml_raster::{rasterise, Families, FontLoader, FontSet, RasterError, RasterOptions, Withheld};
+use ooxml_raster::{rasterise, Families, FontLoader, FontSet, PictureScaling, RasterError, RasterOptions, Withheld};
 use std::path::Path;
 use std::sync::Arc;
 
@@ -170,6 +170,7 @@ impl PageRaster {
             fit,
             background,
             withheld,
+            pictures: PictureScaling::Direct,
         };
         rasterise(&svg, &self.fonts, &options)?.png()
     }

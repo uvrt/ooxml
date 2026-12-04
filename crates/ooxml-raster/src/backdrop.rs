@@ -15,7 +15,7 @@
 
 use crate::fonts::FontSet;
 use crate::pictures::Held;
-use crate::raster::{canvas, draw, parse, rasterise_held, Fit, Raster, RasterOptions, Rgba};
+use crate::raster::{canvas, draw, parse, prepared, rasterise_held, Fit, Raster, RasterOptions, Rgba};
 use crate::RasterError;
 use resvg::tiny_skia::Pixmap;
 use std::collections::{BTreeMap, BTreeSet};
@@ -183,12 +183,14 @@ impl Backdrops {
 
     /// [`Backdrops::rasterise`] for a document naming its pictures by held id: `held`'s
     /// (the ids name the same picture in every drawing, so a member's markup is its
-    /// pictures' signature too).
+    /// pictures' signature too), halved first where `options` ask for that
+    /// ([`crate::PictureScaling::Halved`]; a level's name is its signature too).
     ///
     /// # Errors
     /// As [`crate::rasterise`].
     pub fn rasterise_held(&self, held: &Held, fonts: &FontSet, options: &RasterOptions) -> Result<Raster, RasterError> {
-        self.rasterise_inner(&held.svg, Some(held), fonts, options)
+        let held = prepared(held, options);
+        self.rasterise_inner(&held.svg, Some(&held), fonts, options)
     }
 
     fn rasterise_inner(

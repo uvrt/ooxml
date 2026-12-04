@@ -24,7 +24,7 @@ pub use found::{occurrences, range_text, Occurrence};
 pub use keeps::{body_blocks, keep_writes, kept_blocks, kept_package};
 pub(crate) use like::take;
 pub use like::{differs, ParagraphLook, NOT_TAKEN, PARTS};
-pub use values::{check, theme_color_name, Property, Setting, Value};
+pub use values::{check, theme_color_name, tint_of, Property, Setting, Tint, Value};
 pub(crate) use values::{properties_of, set_child, write_paragraph, write_run};
 
 use crate::lists::paragraphs_of;

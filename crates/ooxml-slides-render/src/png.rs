@@ -6,25 +6,33 @@
 //! (`ooxml_raster::SrgbPictures`), metafile pictures written inline (`ooxml_raster::inline`),
 //! SVG pictures sized in pixels (`ooxml_raster::PixelSizedPictures`); and the drawing itself
 //! (`ooxml-raster`), the leading members slides share (their background picture, master and
-//! layout shapes) drawn once and drawn over (`ooxml_raster::Backdrops`). A slide drawn with
-//! its pictures by reference ([`SlideRaster::png_slide`]) has them held across slides and
-//! renders (`ooxml_raster::HeldPictures`), each put through the same passes once, as its
-//! bytes, and handed to resvg as bytes: no base64 is written or read.
+//! layout shapes) drawn once and drawn over (`ooxml_raster::Backdrops`). A slide's pictures
+//! are held across slides and renders (`ooxml_raster::HeldPictures`), each put through the
+//! same passes once, as its bytes, and handed to resvg as bytes: no base64 is read where the
+//! slide names them by reference ([`SlideRaster::png_slide`]). A picture drawn much smaller
+//! than its pixels is halved first, as PowerPoint draws it ([`PICTURES`]).
 //!
 //! Must not: paint (the slide's SVG is given), change the SVG handed out, or read a system
 //! font unless told to (a host with no font bundle): with the bundle, a slide draws the same
 //! on every host.
 
 use crate::SlideSvg;
-use ooxml_raster::inline::{inline_metafile_images, Metafile};
+use ooxml_raster::inline::Metafile;
 use ooxml_raster::srgb::srgb_picture;
 use ooxml_raster::{
-    Backdrops, Families, Fit, FontLoader, FontSet, HeldPictures, PixelSizedPictures, PngEncoding, Prepared,
-    RasterError, RasterOptions, SrgbPictures,
+    Backdrops, Families, Fit, FontLoader, FontSet, Held, HeldPictures, PictureScaling, PixelSizedPictures, PngEncoding,
+    Prepared, RasterError, RasterOptions, SrgbPictures,
 };
 use std::borrow::Cow;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+
+/// How a slide's pictures are sampled: PowerPoint's rule, a picture drawn much smaller than
+/// its pixels halved by 2 x 2 box averages first (decision picture-scaling-2026-12-04,
+/// `ooxml_raster::scaling`; pptx2svg 0.3.10 drew them directly). It lives here, not in
+/// `ooxml_render::POWERPOINT`, because the drawing rules cannot see the raster crate beside
+/// them. A picture drawn inside a pattern, mask, clip or filter stays drawn directly.
+pub const PICTURES: PictureScaling = PictureScaling::Halved;
 
 /// The faces the generic families name: ooxml-common's `GENERIC_FAMILY_DEFAULTS`, the
 /// bundle's own.
@@ -70,6 +78,7 @@ pub struct SlideRaster {
     sized: PixelSizedPictures,
     backdrops: Backdrops,
     pictures: HeldPictures,
+    scaling: PictureScaling,
 }
 
 impl SlideRaster {
@@ -98,7 +107,17 @@ impl SlideRaster {
             sized: PixelSizedPictures::default(),
             backdrops: Backdrops::default(),
             pictures: HeldPictures::default(),
+            scaling: PICTURES,
         }
+    }
+
+    /// The same, its pictures sampled as `scaling` says instead of as PowerPoint does
+    /// ([`PICTURES`]): `PictureScaling::Direct` draws them as pptx2svg 0.3.10 drew them, which
+    /// the frozen reference is compared with.
+    #[must_use]
+    pub fn sampling(mut self, scaling: PictureScaling) -> SlideRaster {
+        self.scaling = scaling;
+        self
     }
 
     /// The faces it draws with.
@@ -108,21 +127,14 @@ impl SlideRaster {
     }
 
     /// A slide's SVG drawn as PNG at `fit`, written with fast compression (0.3.10's pixels, not
-    /// its bytes: [`PngEncoding::Fast`]).
+    /// its bytes: [`PngEncoding::Fast`]), its pictures halved as PowerPoint draws them
+    /// ([`PICTURES`]): [`SlideRaster::png_slide`], each picture written as a `data:` URI held
+    /// as if named by reference.
     ///
     /// # Errors
     /// The document cannot be read or drawn, or the PNG cannot be written.
     pub fn png(&self, svg: &str, fit: Fit) -> Result<Vec<u8>, RasterError> {
-        let svg = self.srgb.convert(svg);
-        let svg = inline_metafile_images(&svg);
-        let svg = self.sized.convert(&svg);
-        let options = RasterOptions {
-            fit,
-            ..RasterOptions::default()
-        };
-        self.backdrops
-            .rasterise(&svg, &self.fonts, &options)?
-            .png_as(PngEncoding::Fast)
+        self.png_held(self.pictures.hold_written(svg, prepared), fit)
     }
 
     /// A slide drawn as PNG at `fit`: [`SlideRaster::png`] of its SVG, the same pixels, the
@@ -132,7 +144,11 @@ impl SlideRaster {
     /// # Errors
     /// As [`SlideRaster::png`].
     pub fn png_slide(&self, slide: &SlideSvg, fit: Fit) -> Result<Vec<u8>, RasterError> {
-        let mut held = self.pictures.hold(&slide.svg, &slide.pictures, prepared);
+        self.png_held(self.pictures.hold(&slide.svg, &slide.pictures, prepared), fit)
+    }
+
+    /// A slide with its pictures held drawn as PNG at `fit`.
+    fn png_held(&self, mut held: Held, fit: Fit) -> Result<Vec<u8>, RasterError> {
         // the pictures still written as `data:` URIs (a metafile's own) take the passes too
         if let Cow::Owned(svg) = self.srgb.convert(&held.svg) {
             held.svg = svg;
@@ -143,6 +159,7 @@ impl SlideRaster {
         }
         let options = RasterOptions {
             fit,
+            pictures: self.scaling,
             ..RasterOptions::default()
         };
         self.backdrops

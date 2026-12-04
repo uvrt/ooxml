@@ -1,0 +1,387 @@
+//! Owns: pictures drawn much smaller than their pixels, halved before resvg draws them
+//! ([`crate::PictureScaling::Halved`]): each `<image>` naming a held picture
+//! (`ooxml-picture:N`) has its drawn size in device pixels read from the document (its
+//! `width` and `height`, the `transform`s above it, the root's `viewBox` and the fit), and
+//! where the picture stays at least [`PICTURE_SCALING_2026_12_04`] times that size after a
+//! halving, it names the picture's level halved as often as that holds (`ooxml-picture:N.L`)
+//! instead ([`halved`]); the levels themselves, made by 2 x 2 box averages of the picture as
+//! resvg decodes it and kept with the picture ([`Levels`]).
+//!
+//! Must not: halve a picture drawn inside a `pattern`, `mask`, `clipPath`, `filter`,
+//! `marker`, `symbol` or `defs`, or a nested `svg` (its drawn size is not read here; it stays
+//! drawn directly), decode a picture but a PNG or JPEG, or change anything but the `href` of
+//! a picture it halves.
+
+use crate::pictures::Held;
+use crate::raster::Fit;
+use resvg::tiny_skia::{IntSize, Pixmap, Transform};
+use std::borrow::Cow;
+use std::collections::BTreeMap;
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
+use usvg::roxmltree;
+
+/// Decision picture-scaling-2026-12-04 (`crates/ooxml-oracle/powerpoint/observations/
+/// picture-scaling.json`): PowerPoint draws a picture much smaller than its pixels as if it
+/// were area-averaged first. Halving by 2 x 2 box averages while the picture stays at least
+/// this many times its drawn size after a halving, resvg drawing the rest, is within a
+/// quarter level of the closest threshold at every ratio measured (8x to 1.5x down, zone
+/// plate, line art, photo-like, grey-scale filtered).
+pub const PICTURE_SCALING_2026_12_04: f64 = 1.5;
+
+/// The halvings at most (a picture 65,536 times its drawn size).
+const MOST: u8 = 16;
+
+/// The halvings a picture of `source` pixels drawn at `drawn` device pixels takes.
+#[must_use]
+pub fn halvings(source: (u32, u32), drawn: (f64, f64)) -> u8 {
+    let keep = PICTURE_SCALING_2026_12_04;
+    let (mut w, mut h) = source;
+    let mut count = 0;
+    while count < MOST && f64::from(w) / 2.0 >= keep * drawn.0 && f64::from(h) / 2.0 >= keep * drawn.1 {
+        w = w.div_ceil(2);
+        h = h.div_ceil(2);
+        count += 1;
+    }
+    count
+}
+
+/// A picture's halved levels, made when first asked for and kept (`Send + Sync`).
+#[derive(Debug, Default)]
+pub(crate) struct Levels {
+    /// Its pixel size from its header; `None` where it is not a PNG or JPEG resvg decodes.
+    size: OnceLock<Option<(u32, u32)>>,
+    /// Each level made, as an uncompressed PNG, by its halvings.
+    made: Mutex<BTreeMap<u8, Arc<Vec<u8>>>>,
+}
+
+impl Levels {
+    /// The bytes its levels hold.
+    pub(crate) fn size(&self) -> usize {
+        let made = self.made.lock().unwrap_or_else(PoisonError::into_inner);
+        made.values().map(|png| png.len()).sum()
+    }
+
+    /// The pixel size of `data`, a PNG's or JPEG's, read from its header once.
+    pub(crate) fn pixels(&self, data: &[u8]) -> Option<(u32, u32)> {
+        *self.size.get_or_init(|| header_size(data))
+    }
+
+    /// `data` halved `level` times, as a PNG; `None` where it cannot be decoded.
+    pub(crate) fn level(&self, data: &[u8], level: u8) -> Option<Arc<Vec<u8>>> {
+        let mut made = self.made.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(png) = made.get(&level) {
+            return Some(Arc::clone(png));
+        }
+        let mut pixmap = decode(data)?;
+        for _ in 0..level {
+            pixmap = halve(&pixmap)?;
+        }
+        let png = Arc::new(stored_png(pixmap)?);
+        made.insert(level, Arc::clone(&png));
+        Some(png)
+    }
+}
+
+/// Whether `data` is a PNG, and else whether a JPEG.
+fn kind(data: &[u8]) -> Option<bool> {
+    if data.starts_with(b"\x89PNG\r\n\x1a\n") {
+        Some(true)
+    } else if data.starts_with(&[0xff, 0xd8, 0xff]) {
+        Some(false)
+    } else {
+        None
+    }
+}
+
+/// A PNG's or JPEG's pixel size, from its header.
+fn header_size(data: &[u8]) -> Option<(u32, u32)> {
+    if kind(data)? {
+        let info = png::Decoder::new(std::io::Cursor::new(data)).read_info().ok()?;
+        let (w, h) = info.info().size();
+        Some((w, h))
+    } else {
+        let mut decoder = zune_jpeg::JpegDecoder::new(std::io::Cursor::new(data));
+        decoder.decode_headers().ok()?;
+        let info = decoder.info()?;
+        Some((u32::from(info.width), u32::from(info.height)))
+    }
+}
+
+/// `data` decoded as resvg decodes it (`resvg::image`, 0.48.1): a PNG by tiny-skia, a JPEG by
+/// zune-jpeg as RGBA.
+fn decode(data: &[u8]) -> Option<Pixmap> {
+    if kind(data)? {
+        Pixmap::decode_png(data).ok()
+    } else {
+        use zune_jpeg::zune_core::colorspace::ColorSpace;
+        use zune_jpeg::zune_core::options::DecoderOptions;
+        let options = DecoderOptions::default().jpeg_set_out_colorspace(ColorSpace::RGBA);
+        let mut decoder = zune_jpeg::JpegDecoder::new_with_options(std::io::Cursor::new(data), options);
+        decoder.decode_headers().ok()?;
+        if decoder.output_colorspace()? != ColorSpace::RGBA {
+            return None;
+        }
+        let pixels = decoder.decode().ok()?;
+        let info = decoder.info()?;
+        Pixmap::from_vec(pixels, IntSize::from_wh(u32::from(info.width), u32::from(info.height))?)
+    }
+}
+
+/// `pixmap` halved: each pixel the rounded mean of the 2 x 2 block it covers, premultiplied
+/// (an odd last row or column over the pixels there are, as Pillow's `reduce` makes it).
+fn halve(pixmap: &Pixmap) -> Option<Pixmap> {
+    let (w, h) = (pixmap.width() as usize, pixmap.height() as usize);
+    let (hw, hh) = (w.div_ceil(2), h.div_ceil(2));
+    let stride = w * 4;
+    let mut out = vec![0u8; hw * hh * 4];
+    for (rows, line) in pixmap.data().chunks(2 * stride).zip(out.chunks_exact_mut(hw * 4)) {
+        let (top, bottom) = rows.split_at(stride.min(rows.len()));
+        let tall = if bottom.is_empty() { 1 } else { 2 };
+        // pairs of pixels across, the bottom row's beside the top's (the top's again where
+        // there is none, counted once)
+        let below = if bottom.is_empty() { top } else { bottom };
+        for ((upper, lower), pixel) in top.chunks(8).zip(below.chunks(8)).zip(line.as_chunks_mut::<4>().0) {
+            let wide = upper.len() / 4;
+            let count = (wide * tall) as u16;
+            for (k, value) in pixel.iter_mut().enumerate() {
+                let mut total = 0u16;
+                for x in 0..wide {
+                    total += u16::from(upper.get(4 * x + k).copied().unwrap_or(0));
+                    if tall == 2 {
+                        total += u16::from(lower.get(4 * x + k).copied().unwrap_or(0));
+                    }
+                }
+                *value = ((total + count / 2) / count) as u8;
+            }
+        }
+    }
+    Pixmap::from_vec(out, IntSize::from_wh(u32::try_from(hw).ok()?, u32::try_from(hh).ok()?)?)
+}
+
+/// `pixmap` as a PNG stored without compression (8-bit RGBA, tiny-skia's colour
+/// demultiplied): written and read again quickly.
+fn stored_png(pixmap: Pixmap) -> Option<Vec<u8>> {
+    let (w, h) = (pixmap.width(), pixmap.height());
+    let demultiplied = pixmap.take_demultiplied();
+    let mut out = Vec::new();
+    let mut encoder = png::Encoder::new(&mut out, w, h);
+    encoder.set_color(png::ColorType::Rgba);
+    encoder.set_depth(png::BitDepth::Eight);
+    encoder.set_deflate_compression(png::DeflateCompression::NoCompression);
+    let mut writer = encoder.write_header().ok()?;
+    writer.write_image_data(&demultiplied).ok()?;
+    writer.finish().ok()?;
+    Some(out)
+}
+
+/// Elements whose `<image>`s are not drawn where they stand, or not at a size read here.
+const APART: &[&str] = &[
+    "pattern", "mask", "clipPath", "filter", "marker", "symbol", "defs", "svg",
+];
+
+/// A length as usvg reads a root's `width`: a number, in `px` or none.
+fn length(text: &str) -> Option<f64> {
+    let text = text.trim();
+    let number = text.strip_suffix("px").unwrap_or(text).trim();
+    number.parse::<f64>().ok().filter(|n| n.is_finite() && *n > 0.0)
+}
+
+/// `held` with each picture drawn at least [`PICTURE_SCALING_2026_12_04`] times smaller than a
+/// halving of it named by its level halved as often as that holds, drawn at `fit`; `held`
+/// itself where none is.
+pub(crate) fn halved(held: &Held, fit: Fit) -> Cow<'_, Held> {
+    match renamed(held, fit) {
+        Some(svg) => Cow::Owned(Held {
+            svg,
+            pictures: held.pictures.clone(),
+        }),
+        None => Cow::Borrowed(held),
+    }
+}
+
+/// The document's text with the halved pictures renamed; `None` where none is.
+fn renamed(held: &Held, fit: Fit) -> Option<String> {
+    use ooxml_scene::markup::PICTURE_SCHEME;
+    if !held.svg.contains(PICTURE_SCHEME) {
+        return None;
+    }
+    let parsing = roxmltree::ParsingOptions {
+        allow_dtd: true,
+        ..roxmltree::ParsingOptions::default()
+    };
+    let document = roxmltree::Document::parse_with_options(&held.svg, parsing).ok()?;
+    let root = document.root_element();
+    let (width, height) = (length(root.attribute("width")?)?, length(root.attribute("height")?)?);
+    // the fit's scale (usvg's tree size, rounded as `to_int_size` rounds it)
+    let size = IntSize::from_wh(width.round().max(1.0) as u32, height.round().max(1.0) as u32)?;
+    let drawn = fit.size(size)?;
+    let mut base = Transform::from_scale(
+        drawn.width() as f32 / size.width() as f32,
+        drawn.height() as f32 / size.height() as f32,
+    );
+    if let Some(view) = root
+        .attribute("viewBox")
+        .and_then(|v| v.parse::<svgtypes::ViewBox>().ok())
+        .filter(|v| v.w > 0.0 && v.h > 0.0)
+    {
+        // usvg's default xMidYMid meet: one scale, the smaller
+        let scale = (width / view.w).min(height / view.h) as f32;
+        base = base.pre_scale(scale, scale);
+    }
+    let mut renames: Vec<(std::ops::Range<usize>, String)> = Vec::new();
+    for image in root.descendants().filter(|n| n.has_tag_name("image")) {
+        let Some(href) = image
+            .attributes()
+            .find(|a| a.name() == "href" && a.value().starts_with(PICTURE_SCHEME))
+        else {
+            continue;
+        };
+        let Ok(id) = href
+            .value()
+            .get(PICTURE_SCHEME.len()..)
+            .unwrap_or_default()
+            .parse::<u64>()
+        else {
+            continue;
+        };
+        let Some(picture) = held.pictures.get(&id) else {
+            continue;
+        };
+        let Some(source) = picture.levels.pixels(&picture.prepared.data) else {
+            continue;
+        };
+        let Some(ctm) = placed(image, root, base) else { continue };
+        let (Some(w), Some(h)) = (
+            image.attribute("width").and_then(length),
+            image.attribute("height").and_then(length),
+        ) else {
+            continue;
+        };
+        let device = (w * f64::from(ctm.sx.hypot(ctm.ky)), h * f64::from(ctm.kx.hypot(ctm.sy)));
+        let level = halvings(source, device);
+        if level > 0 {
+            renames.push((href.range_value(), format!("{PICTURE_SCHEME}{id}.{level}")));
+        }
+    }
+    if renames.is_empty() {
+        return None;
+    }
+    let mut out = String::with_capacity(held.svg.len() + renames.len() * 2);
+    let mut at = 0;
+    for (range, name) in renames {
+        out.push_str(held.svg.get(at..range.start)?);
+        out.push_str(&name);
+        at = range.end;
+    }
+    out.push_str(held.svg.get(at..)?);
+    Some(out)
+}
+
+/// `image`'s transform to device pixels: `base` (the root's), then each element's from the
+/// root down to it; `None` where an element above it draws it apart or a transform cannot
+/// be read.
+fn placed(image: roxmltree::Node<'_, '_>, root: roxmltree::Node<'_, '_>, base: Transform) -> Option<Transform> {
+    let mut chain = Vec::new();
+    for node in image.ancestors().filter(roxmltree::Node::is_element) {
+        if node == root {
+            break;
+        }
+        if node != image && APART.contains(&node.tag_name().name()) {
+            return None;
+        }
+        chain.push(node);
+    }
+    let mut ctm = base;
+    for node in chain.into_iter().rev() {
+        if let Some(text) = node.attribute("transform") {
+            let t = text.parse::<svgtypes::Transform>().ok()?;
+            ctm = ctm.pre_concat(Transform::from_row(
+                t.a as f32, t.b as f32, t.c as f32, t.d as f32, t.e as f32, t.f as f32,
+            ));
+        }
+    }
+    Some(ctm)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The probe's frames: halved while the picture stays at least 1.5 times the drawn size.
+    #[test]
+    fn halvings_follow_the_decision() {
+        assert_eq!(halvings((2400, 2400), (300.0, 300.0)), 2); // 8x: 1200, 600, then 300 < 450
+        assert_eq!(halvings((2400, 2400), (600.0, 600.0)), 1); // 4x
+        assert_eq!(halvings((1200, 1200), (400.0, 400.0)), 1); // 3x
+        assert_eq!(halvings((400, 400), (200.0, 200.0)), 0); // 2x
+        assert_eq!(halvings((300, 300), (200.0, 200.0)), 0); // 1.5x
+        assert_eq!(halvings((40, 40), (200.0, 200.0)), 0); // up
+        assert_eq!(halvings((4000, 100), (100.0, 100.0)), 0); // one side too small
+    }
+
+    /// A 2 x 2 block averages, rounded; an odd edge averages the pixels it has.
+    #[test]
+    fn a_halving_averages_blocks() {
+        let mut pixmap = Pixmap::new(3, 2).unwrap_or_else(|| panic!("a pixmap"));
+        let data = pixmap.data_mut();
+        for (k, px) in data.chunks_mut(4).enumerate() {
+            let v = [10u8, 20, 30, 41, 50, 61][k];
+            px.copy_from_slice(&[v, v, v, 255]);
+        }
+        let half = halve(&pixmap).unwrap_or_else(|| panic!("halved"));
+        assert_eq!((half.width(), half.height()), (2, 1));
+        // (10 + 20 + 41 + 50) / 4 = 30.25; (30 + 61) / 2 = 45.5
+        assert_eq!(&half.data()[..4], &[30, 30, 30, 255]);
+        assert_eq!(&half.data()[4..8], &[46, 46, 46, 255]);
+    }
+
+    /// A picture's drawn size is read through the transforms above it, the root's view box and
+    /// the fit; one inside a pattern stays drawn directly.
+    #[test]
+    fn a_picture_is_halved_for_its_drawn_size() {
+        let mut pixmap = Pixmap::new(64, 64).unwrap_or_else(|| panic!("a pixmap"));
+        pixmap.fill(resvg::tiny_skia::Color::from_rgba8(10, 20, 30, 255));
+        let png = pixmap.encode_png().unwrap_or_else(|e| panic!("{e}"));
+        let refs = ooxml_scene::markup::PictureRefs {
+            pictures: vec![("image/png".into(), Arc::from(&png[..]))],
+        };
+        let svg = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 100" width="100" height="50"><g transform="translate(5 5) scale(0.5)"><image href="ooxml-picture:0" width="16" height="16"/></g><defs><pattern id="p"><image href="ooxml-picture:0" width="1" height="1"/></pattern></defs><image href="ooxml-picture:0" width="200" height="200"/></svg>"#;
+        let held = crate::HeldPictures::default().hold(svg, &refs, |mime, bytes| crate::Prepared {
+            mime: mime.to_owned(),
+            data: Arc::new(bytes.to_vec()),
+            metafile: None,
+        });
+        // 16 x 0.5 x 0.5 (view box) x 2 (fit) = 8 device px: 64 -> 32 -> 16 (16 / 2 < 12)
+        let halved = halved(&held, Fit::Width(200));
+        assert_eq!(
+            halved.svg,
+            svg.replacen("ooxml-picture:0", "ooxml-picture:1.2", 1)
+                .replace("ooxml-picture:0", "ooxml-picture:1")
+        );
+        assert!(matches!(halved, Cow::Owned(_)));
+        assert!(matches!(
+            crate::scaling::halved(&held, Fit::Width(2000)),
+            Cow::Borrowed(_)
+        ));
+        let (mime, level) = halved.get("ooxml-picture:1.2").unwrap_or_else(|| panic!("the level"));
+        assert_eq!(mime, "image/png");
+        let read = Pixmap::decode_png(&level).unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!((read.width(), read.height()), (16, 16));
+    }
+
+    /// A level is the PNG of the halved pixels, read back alike.
+    #[test]
+    fn a_level_reads_back_as_its_pixels() {
+        let mut pixmap = Pixmap::new(8, 6).unwrap_or_else(|| panic!("a pixmap"));
+        pixmap.fill(resvg::tiny_skia::Color::from_rgba8(200, 100, 50, 255));
+        let png = pixmap.encode_png().unwrap_or_else(|e| panic!("{e}"));
+        let levels = Levels::default();
+        assert_eq!(levels.pixels(&png), Some((8, 6)));
+        let two = levels.level(&png, 2).unwrap_or_else(|| panic!("a level"));
+        let read = Pixmap::decode_png(&two).unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!((read.width(), read.height()), (2, 2));
+        assert_eq!(&read.data()[..4], &[200, 100, 50, 255]);
+        assert!(levels.size() >= two.len());
+        assert_eq!(Levels::default().pixels(b"GIF89a"), None);
+    }
+}
