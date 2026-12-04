@@ -4,7 +4,8 @@
 //! by default). With `--png BUNDLE` each slide is drawn as PNG too (`SlideRaster`, the font
 //! bundle's folder), from the slide drawn again with its pictures by reference (that drawing
 //! not timed): cold with the bundle's faces read from nothing, warm over the same faces.
-//! Prints each deck's slides and SVG bytes, the medians per slide in milliseconds, and with
+//! PNGs are drawn at the slide's own size, or `--width N` pixels wide (the slide budget is
+//! measured at 1280). Prints each deck's slides and SVG bytes, the medians per slide in milliseconds, and with
 //! `--png` a digest of every slide's PNG (one value to compare two builds' pixels by).
 
 use ooxml_opc::{Limits, Package};
@@ -24,6 +25,7 @@ fn draw_all(
     fonts: &SlideFonts,
     options: &RenderOptions,
     raster: Option<&SlideRaster>,
+    fit: Fit,
 ) -> Result<(usize, f64, f64, String), String> {
     let (mut bytes, mut svg_ms, mut png_ms, mut digests) = (0, 0.0, 0.0, String::new());
     for entry in deck.slides() {
@@ -41,7 +43,7 @@ fn draw_all(
                     .map_err(|e| e.to_string())?
                     .ok_or("a slide drawn once is drawn again")?;
                 let start = Instant::now();
-                let png = raster.png_slide(&slide, Fit::Original).map_err(|e| e.to_string())?;
+                let png = raster.png_slide(&slide, fit).map_err(|e| e.to_string())?;
                 png_ms += start.elapsed().as_secs_f64() * 1000.0;
                 digests.push_str(&sha256_hex(&png));
             }
@@ -65,7 +67,7 @@ struct Timing {
     digest: String,
 }
 
-fn bench(bytes: &Arc<[u8]>, repeat: usize, bundle: Option<&Path>) -> Result<Timing, String> {
+fn bench(bytes: &Arc<[u8]>, repeat: usize, bundle: Option<&Path>, fit: Fit) -> Result<Timing, String> {
     let options = RenderOptions::at(CLOCK);
     let mut times: [Vec<f64>; 4] = Default::default();
     let (mut slides, mut size, mut digest) = (0, 0, String::new());
@@ -78,9 +80,9 @@ fn bench(bytes: &Arc<[u8]>, repeat: usize, bundle: Option<&Path>) -> Result<Timi
         let start = Instant::now();
         let raster = bundle.map(SlideRaster::bundle);
         let faces = start.elapsed().as_secs_f64() * 1000.0;
-        let (bytes, svg, png, _) = draw_all(&deck, &fonts, &options, raster.as_ref())?;
+        let (bytes, svg, png, _) = draw_all(&deck, &fonts, &options, raster.as_ref(), fit)?;
         size = bytes;
-        let (_, svg_warm, png_warm, digests) = draw_all(&deck, &fonts, &options, raster.as_ref())?;
+        let (_, svg_warm, png_warm, digests) = draw_all(&deck, &fonts, &options, raster.as_ref(), fit)?;
         digest = sha256_hex(digests.as_bytes()).chars().take(16).collect();
         for (list, value) in times.iter_mut().zip([opened + svg, svg_warm, faces + png, png_warm]) {
             list.push(value);
@@ -103,16 +105,19 @@ pub fn main(args: Vec<String>) {
     let value = |flag: &str| args.iter().position(|a| a == flag).and_then(|i| args.get(i + 1));
     let repeat: usize = value("--repeat").and_then(|n| n.parse().ok()).unwrap_or(5);
     let bundle = value("--png").map(PathBuf::from);
+    let fit = value("--width")
+        .and_then(|n| n.parse().ok())
+        .map_or(Fit::Original, Fit::Width);
     let mut after_flag = false;
     for path in &args {
         let skip = path.starts_with("--") || after_flag;
-        after_flag = path == "--repeat" || path == "--png";
+        after_flag = path == "--repeat" || path == "--png" || path == "--width";
         if skip {
             continue;
         }
         let result = std::fs::read(path)
             .map_err(|e| e.to_string())
-            .and_then(|b| bench(&Arc::from(b), repeat, bundle.as_deref()));
+            .and_then(|b| bench(&Arc::from(b), repeat, bundle.as_deref(), fit));
         match result {
             Ok(t) => {
                 let png = t
