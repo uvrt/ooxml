@@ -15,7 +15,7 @@
 //! may be a cell's).
 
 mod dataset;
-mod filter;
+pub(super) mod filter;
 mod matches;
 
 pub(crate) use dataset::query_dataset;
@@ -27,6 +27,7 @@ use super::size::{cursor, size};
 use super::{address_error, given, no_datasets, read_error, Annotations, READ_ROWS, TEXT_SHOWN};
 use crate::args::XlsxQuery;
 use crate::call::{Asked, BookCall};
+pub(super) use matches::Count;
 use matches::{matches, Filter, Matches, Rows, SortBy, Typed};
 use ooxml_base::Cancel;
 use ooxml_sheets::address::{parse_address, Address, DATASET_PREFIX};
@@ -176,7 +177,7 @@ struct TableRows<'t, 'c> {
     call: &'t BookCall<'c>,
 }
 
-const PLAIN: Shown = Shown {
+pub(super) const PLAIN: Shown = Shown {
     formats: false,
     markdown: false,
 };
@@ -239,7 +240,7 @@ impl Kept {
 }
 
 /// The call's filters as given, nulls dropped (what a cursor's query is keyed by).
-fn listed(call: Asked<'_>, name: &str) -> Vec<Map<String, Value>> {
+pub(super) fn listed(call: Asked<'_>, name: &str) -> Vec<Map<String, Value>> {
     call.arguments
         .get(name)
         .and_then(Value::as_array)

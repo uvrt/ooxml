@@ -42,6 +42,10 @@ pub const BAD: u32 = u32::MAX;
 /// places not, as a story's patches whose places moved); another change is moved past them.
 pub const PLACED: u32 = 1_000_000;
 
+/// The first of the cells that no step takes back ([`DocModel::kept`]: an id ledger's, as
+/// a refused call's draws are kept); undo and redo carry them ([`DocModel::carry`]).
+pub const LEDGER: u32 = 900_000;
+
 fn placed(change: &Change) -> bool {
     matches!(change, Change::Set(cell, _) | Change::Add(cell, _) if (PLACED..BAD).contains(cell))
 }
@@ -126,6 +130,17 @@ impl DocModel for Cells {
             into.insert(*cell);
         }
     }
+
+    fn kept(key: &u32) -> bool {
+        (LEDGER..PLACED).contains(key)
+    }
+
+    fn carry(&mut self, head: &Cells) {
+        let ledger: Vec<(u32, i64)> = head.0.range(LEDGER..PLACED).map(|(k, v)| (*k, *v)).collect();
+        if !ledger.is_empty() {
+            Arc::make_mut(&mut self.0).extend(ledger);
+        }
+    }
 }
 
 /// Add `value` to `cell` as one step by `who`: a merge where it lands.
@@ -185,6 +200,25 @@ pub enum Fail {
 impl From<Error<Cells>> for Fail {
     fn from(error: Error<Cells>) -> Self {
         Fail::Store(error)
+    }
+}
+
+/// A call that draws ledger cell `.0` (kept, [`Txn::keep`]), writes a cell, then is
+/// refused: its draw stays, nothing else does.
+pub struct DrawsThenRefused(pub u32);
+
+impl Command<Cells> for DrawsThenRefused {
+    type Out = ();
+    type Error = Fail;
+
+    fn validate(&self, _doc: &Cells) -> Result<(), Fail> {
+        Ok(())
+    }
+
+    fn prepare(&self, tx: &mut Txn<'_, Cells>) -> Result<(), Fail> {
+        tx.keep(Change::Set(self.0, Some(1)))?;
+        tx.write(Change::Set(1, Some(99)))?;
+        Err(Fail::Refused)
     }
 }
 

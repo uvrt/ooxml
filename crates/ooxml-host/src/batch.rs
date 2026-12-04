@@ -285,11 +285,15 @@ impl HostSession {
         published: &BTreeMap<String, Published>,
     ) -> ToolResult<Value> {
         match primary.and_then(|doc| published.get(doc)) {
-            Some(at) => ToolResult {
-                doc: primary.map(str::to_owned),
-                version: Some(at.version.number()),
-                ..result
-            },
+            Some(at) => {
+                let mut result = ToolResult {
+                    doc: primary.map(str::to_owned),
+                    version: Some(at.version.number()),
+                    ..result
+                };
+                result.app.commit = at.previous.is_some().then(|| at.version.seq());
+                result
+            }
             None => self.at_primary(result, primary),
         }
     }

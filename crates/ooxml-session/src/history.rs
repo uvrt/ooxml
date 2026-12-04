@@ -23,6 +23,10 @@ pub struct Undone {
     pub count: usize,
     /// The state number of the document's head after it ([`Opened::number`]).
     pub version: u64,
+    /// The version the last undo or redo published (the store's sequence number: commits
+    /// in order, where a plain undo's state number repeats an older one); `None` where none
+    /// was done.
+    pub seq: Option<u64>,
 }
 
 /// One step of a document's history in the tool layer's state numbers.
@@ -124,10 +128,13 @@ impl Session {
         direction: Direction,
     ) -> Result<Undone, SessionError> {
         let document = self.document(id)?;
-        let count = document.stored().history(steps, context.caller.name(), direction)?;
+        let moved = document.stored().history(steps, context.caller.name(), direction)?;
         Ok(Undone {
-            count,
-            version: document.head().number(),
+            count: moved.count,
+            version: moved
+                .last
+                .map_or_else(|| document.head().number(), |(_, number)| number),
+            seq: moved.last.map(|(seq, _)| seq),
         })
     }
 }

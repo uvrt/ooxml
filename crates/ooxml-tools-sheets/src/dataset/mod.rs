@@ -10,7 +10,7 @@
 //!
 //! What a derive keeps beside its dataset and the table reads ([`DerivedDetail`]): whether
 //! its labels are a derive's (the type most values had), dates from 1904, the lists a join
-//! put in a cell and the values a fill gave.
+//! put in a cell, the values a fill gave and the values before rounding.
 //!
 //! Must not: keep datasets, read a workbook, or say whether a dataset is stale (the
 //! session's store does).
@@ -45,6 +45,9 @@ pub(crate) struct DerivedDetail {
     pub(crate) lists: HashMap<(usize, usize), Vec<Cell>>,
     /// The values a fill gave, by row (from 1) and column (from 0): the column each came from.
     pub(crate) filled_from: HashMap<(usize, usize), String>,
+    /// The values as computed, before rounding, by row (from 0) and column: what a derive
+    /// from the dataset measures, so a value is rounded once, at the end (none: its rows).
+    pub(crate) unrounded: Vec<Vec<Cell>>,
 }
 
 /// One value of a dataset, typed as a cell's would be, with its `d:` address.

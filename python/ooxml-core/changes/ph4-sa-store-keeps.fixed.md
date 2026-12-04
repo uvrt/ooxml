@@ -1,0 +1,1 @@
+- An atomic batch that is refused keeps the ids its ops drew, as a refused call does, so an id is never given twice. A co-authoring refresh takes a step back exactly even when refused calls' draws came after it.
