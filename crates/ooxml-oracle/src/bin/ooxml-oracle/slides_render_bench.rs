@@ -2,7 +2,8 @@
 //! the package opened, read as a deck, its faces read and every slide drawn, from nothing --
 //! then warm -- every slide drawn again over the same deck and faces -- `--repeat N` times (5
 //! by default). With `--png BUNDLE` each slide is drawn as PNG too (`SlideRaster`, the font
-//! bundle's folder): cold with the bundle's faces read from nothing, warm over the same faces.
+//! bundle's folder), from the slide drawn again with its pictures by reference (that drawing
+//! not timed): cold with the bundle's faces read from nothing, warm over the same faces.
 //! Prints each deck's slides and SVG bytes, the medians per slide in milliseconds, and with
 //! `--png` a digest of every slide's PNG (one value to compare two builds' pixels by).
 
@@ -32,8 +33,15 @@ fn draw_all(
         if let Some(svg) = drawn {
             bytes += svg.svg.len();
             if let Some(raster) = raster {
+                let by_reference = RenderOptions {
+                    pictures_by_reference: true,
+                    ..options.clone()
+                };
+                let slide = render_slide(deck, entry, fonts, &by_reference)
+                    .map_err(|e| e.to_string())?
+                    .ok_or("a slide drawn once is drawn again")?;
                 let start = Instant::now();
-                let png = raster.png(&svg.svg, Fit::Original).map_err(|e| e.to_string())?;
+                let png = raster.png_slide(&slide, Fit::Original).map_err(|e| e.to_string())?;
                 png_ms += start.elapsed().as_secs_f64() * 1000.0;
                 digests.push_str(&sha256_hex(&png));
             }

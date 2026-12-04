@@ -4,10 +4,13 @@
 //! inline, as a nested `<svg>`, instead of as an `<image>` of an SVG, so its text is drawn
 //! with the drawing's fonts (resvg draws no text in an SVG it reads through `<image>`); the
 //! `<image>`'s own attributes but its box move to a group round it. ooxml-common's
-//! `inline_metafile_images`, character for character.
+//! `inline_metafile_images`, character for character; and the same for a picture a
+//! document names by reference ([`crate::pictures`]), its parts read from its bytes
+//! ([`Metafile`]).
 //!
 //! Must not: change the SVG handed out (only the copy drawn), or touch another picture.
 
+use ooxml_scene::markup::PICTURE_SCHEME;
 use std::borrow::Cow;
 
 /// The marker a metafile picture's root carries.
@@ -22,11 +25,30 @@ fn word(c: char) -> bool {
     c.is_alphanumeric() || c == '_'
 }
 
+/// A picture an `<image>`'s `href` names: a `data:image/svg+xml;base64,` payload, or the
+/// id of a picture held beside the document (`ooxml-picture:N`, [`crate::pictures`]).
+pub(crate) enum Href<'s> {
+    /// The base64 payload.
+    Data(&'s str),
+    /// The picture's id.
+    Reference(u64),
+}
+
 /// `svg` with every metafile picture written inline.
 pub fn inline_metafile_images(svg: &str) -> Cow<'_, str> {
     if !svg.contains(MARKER) && !svg.contains(DATA) {
         return Cow::Borrowed(svg);
     }
+    inline_with(svg, |href| match href {
+        Href::Data(payload) => inline_parts(payload),
+        Href::Reference(_) => None,
+    })
+}
+
+/// `svg` with every `<image>` whose `href` names a picture (a `data:image/svg+xml` payload,
+/// or a picture handed beside it) that `parts` gives a metafile's `(viewBox, content)` for
+/// written inline.
+pub(crate) fn inline_with(svg: &str, parts: impl Fn(Href<'_>) -> Option<(Option<String>, String)>) -> Cow<'_, str> {
     let mut out = String::with_capacity(svg.len());
     let mut done = 0;
     let mut from = 0;
@@ -49,7 +71,7 @@ pub fn inline_metafile_images(svg: &str) -> Cow<'_, str> {
         let Some((before, payload, rest)) = split_href(inner) else {
             continue;
         };
-        let Some(written) = inline_parts(payload).map(|(view_box, content)| {
+        let Some(written) = parts(payload).map(|(view_box, content)| {
             let mut pairs = attributes(&format!("{before} {rest}"));
             let mut boxed = Vec::new();
             for name in ["x", "y", "width", "height"] {
@@ -82,8 +104,9 @@ pub fn inline_metafile_images(svg: &str) -> Cow<'_, str> {
 }
 
 /// The tag's text before `href="data:image/svg+xml;base64,`, the payload, and the text
-/// after its closing quote: the first such `href` (a whole word) followed by a payload.
-fn split_href(tag: &str) -> Option<(&str, &str, &str)> {
+/// after its closing quote: the first such `href` (a whole word) followed by a payload; else
+/// the first `href="ooxml-picture:N"` and its place.
+fn split_href(tag: &str) -> Option<(&str, Href<'_>, &str)> {
     let needle = format!("href=\"{DATA}");
     let mut from = 0;
     while let Some(found) = tag.get(from..).and_then(|t| t.find(&needle)) {
@@ -101,7 +124,30 @@ fn split_href(tag: &str) -> Option<(&str, &str, &str)> {
         if length == 0 || rest.as_bytes().get(length) != Some(&b'"') {
             continue;
         }
-        return Some((tag.get(..at)?, rest.get(..length)?, rest.get(length + 1..)?));
+        return Some((tag.get(..at)?, Href::Data(rest.get(..length)?), rest.get(length + 1..)?));
+    }
+    split_reference(tag)
+}
+
+/// [`split_href`] for a picture handed beside the document.
+fn split_reference(tag: &str) -> Option<(&str, Href<'_>, &str)> {
+    let needle = format!("href=\"{PICTURE_SCHEME}");
+    let mut from = 0;
+    while let Some(found) = tag.get(from..).and_then(|t| t.find(&needle)) {
+        let at = from + found;
+        from = at + 1;
+        if tag.get(..at).and_then(|t| t.chars().last()).is_some_and(word) {
+            continue;
+        }
+        let rest = tag.get(at + needle.len()..)?;
+        let length = rest.bytes().take_while(u8::is_ascii_digit).count();
+        let Some(place) = rest.get(..length).and_then(|n| n.parse::<u64>().ok()) else {
+            continue;
+        };
+        if rest.as_bytes().get(length) != Some(&b'"') {
+            continue;
+        }
+        return Some((tag.get(..at)?, Href::Reference(place), rest.get(length + 1..)?));
     }
     None
 }
@@ -148,17 +194,61 @@ fn attributes(text: &str) -> Vec<(String, String)> {
 
 /// A metafile picture's `(viewBox, the content inside its root)` from its base64
 /// payload; `None` for any other picture.
-fn inline_parts(encoded: &str) -> Option<(Option<String>, String)> {
+pub(crate) fn inline_parts(encoded: &str) -> Option<(Option<String>, String)> {
     if encoded.len() > LIMIT {
         return None;
     }
-    if encoded.len() > HEAD && !drawn_here(encoded.get(..HEAD)?) {
+    if encoded.len() > HEAD && !drawn_here(&crate::data_uri::decode_base64(encoded.get(..HEAD)?)?) {
         return None;
     }
-    let data = crate::data_uri::decode_base64(encoded)?;
-    let (root_at, root_end) = root(&data)?;
+    parts_of(&crate::data_uri::decode_base64(encoded)?)
+}
+
+/// A metafile picture written inline: its root's `viewBox` and what its root holds.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Metafile {
+    view_box: Option<String>,
+    content: String,
+}
+
+impl Metafile {
+    /// The metafile picture `data` is, decided as for those bytes written in base64
+    /// ([`inline_metafile_images`]); `None` for any other picture.
+    #[must_use]
+    pub fn of(data: &[u8]) -> Option<Metafile> {
+        metafile_parts(data).map(|(view_box, content)| Metafile { view_box, content })
+    }
+
+    /// `(viewBox, content)`.
+    pub(crate) fn parts(&self) -> (Option<String>, String) {
+        (self.view_box.clone(), self.content.clone())
+    }
+
+    /// The bytes it holds.
+    pub(crate) fn size(&self) -> usize {
+        self.content.len() + self.view_box.as_ref().map_or(0, String::len)
+    }
+}
+
+/// [`inline_parts`] of a picture's bytes, decided as for those bytes in base64: a
+/// metafile picture's `(viewBox, content)`; `None` for any other picture.
+fn metafile_parts(data: &[u8]) -> Option<(Option<String>, String)> {
+    let encoded = data.len().div_ceil(3) * 4;
+    if encoded > LIMIT {
+        return None;
+    }
+    // the payload's first HEAD characters are its first HEAD / 4 * 3 bytes
+    if encoded > HEAD && !drawn_here(data.get(..HEAD / 4 * 3)?) {
+        return None;
+    }
+    parts_of(data)
+}
+
+/// A metafile picture's `(viewBox, content)` from its bytes; `None` for any other.
+fn parts_of(data: &[u8]) -> Option<(Option<String>, String)> {
+    let (root_at, root_end) = root(data)?;
     let root_tag = data.get(root_at..root_end)?;
-    let trimmed = trim_end(&data);
+    let trimmed = trim_end(data);
     if root_at > 64 || !contains(root_tag, MARKER.as_bytes()) || !trimmed.ends_with(b"</svg>") {
         return None;
     }
@@ -168,13 +258,11 @@ fn inline_parts(encoded: &str) -> Option<(Option<String>, String)> {
     Some((view_box, content))
 }
 
-/// Whether a payload starting `head` may be a metafile picture (`_drawn_here`).
-fn drawn_here(head: &str) -> bool {
-    let Some(data) = crate::data_uri::decode_base64(head) else {
-        return false;
-    };
-    match root(&data) {
-        None => contains(&data, b"<svg"),
+/// Whether a payload whose first bytes are `data` may be a metafile picture
+/// (`_drawn_here`).
+fn drawn_here(data: &[u8]) -> bool {
+    match root(data) {
+        None => contains(data, b"<svg"),
         Some((at, end)) => at <= 64 && data.get(at..end).is_some_and(|t| contains(t, MARKER.as_bytes())),
     }
 }

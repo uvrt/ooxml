@@ -2,7 +2,9 @@
 //! ([`Tag`]: groups, links, shapes, text with its spans, images, and the paint servers,
 //! markers, clips and filters a drawing references), each attribute a name with a typed
 //! value ([`Value`]: numbers, lists, points, transforms, path data, colours, references)
-//! kept in the order its producer gave it -- and the writer that writes one as SVG text.
+//! kept in the order its producer gave it -- and the writer that writes one as SVG text,
+//! its pictures as `data:` URIs, or, for a rasteriser that holds the bytes, as references
+//! into a list of them ([`PictureRefs`], [`Element::to_svg_referencing`]).
 //!
 //! The order is kept because the reference output (ooxml-common's string-built SVG) fixes
 //! it, and a byte-for-byte equal writer must reproduce it; SVG gives it no meaning. Every
@@ -325,17 +327,62 @@ impl Element {
         write_element(&mut out, self);
         out
     }
+
+    /// The element as SVG text for a rasteriser that is handed `pictures` with it: each
+    /// picture written as `ooxml-picture:N`, its bytes named in `pictures` (once however
+    /// often it is drawn), instead of as a `data:` URI.
+    pub fn to_svg_referencing(&self, pictures: &mut PictureRefs) -> String {
+        let mut out = String::new();
+        write(&mut out, self, &mut Some(pictures));
+        out
+    }
+}
+
+/// What a picture is written as in a document whose pictures are handed over beside it.
+pub const PICTURE_SCHEME: &str = "ooxml-picture:";
+
+/// The pictures a document written by [`Element::to_svg_referencing`] names, by their place
+/// in the list.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct PictureRefs {
+    /// Each picture's media type and bytes, in the order first named.
+    pub pictures: Vec<(String, std::sync::Arc<[u8]>)>,
+}
+
+impl PictureRefs {
+    /// The place of `bytes` of `mime` in the list, named there if it is not yet (the same
+    /// bytes shared, not compared).
+    fn name(&mut self, mime: &str, bytes: &std::sync::Arc<[u8]>) -> usize {
+        let found = self
+            .pictures
+            .iter()
+            .position(|(m, b)| m == mime && std::sync::Arc::ptr_eq(b, bytes));
+        found.unwrap_or_else(|| {
+            self.pictures.push((mime.to_owned(), std::sync::Arc::clone(bytes)));
+            self.pictures.len() - 1
+        })
+    }
 }
 
 /// `element` as SVG, appended to `out`.
 pub fn write_element(out: &mut String, element: &Element) {
+    write(out, element, &mut None);
+}
+
+fn write(out: &mut String, element: &Element, pictures: &mut Option<&mut PictureRefs>) {
     out.push('<');
     out.push_str(element.tag.name());
     for attr in &element.attrs {
         out.push(' ');
         out.push_str(attr.name);
         out.push_str("=\"");
-        write_value(out, &attr.value);
+        match (&attr.value, pictures.as_deref_mut()) {
+            (Value::Data { mime, bytes }, Some(pictures)) => {
+                out.push_str(PICTURE_SCHEME);
+                out.push_str(&pictures.name(mime, bytes).to_string());
+            }
+            (value, _) => write_value(out, value),
+        }
         out.push('"');
     }
     match &element.children {
@@ -344,7 +391,7 @@ pub fn write_element(out: &mut String, element: &Element) {
             out.push('>');
             for child in children {
                 match child {
-                    Child::Element(e) => write_element(out, e),
+                    Child::Element(e) => write(out, e, pictures),
                     Child::Text(t) => out.push_str(&escape(t, false)),
                 }
             }

@@ -15,7 +15,7 @@ use ooxml_drawingml::units::emu_to_px;
 use ooxml_render::fill::fill_attrs;
 use ooxml_render::{render_element, Painter, POWERPOINT};
 use ooxml_scene::drawing_num;
-use ooxml_scene::markup::{Attr, Child, Element, Tag, Value};
+use ooxml_scene::markup::{Attr, Child, Element, PictureRefs, Tag, Value};
 use ooxml_slides::{Deck, SlideEntry, SlidesError};
 use ooxml_slides_layout::fields::Clock;
 use ooxml_slides_layout::{resolve_slide, Fitting};
@@ -38,6 +38,10 @@ pub struct RenderOptions {
     /// scoped to it, its source layer (`data-pptx-source`) beside its id, and the slide's size
     /// in points on the root.
     pub edit_marks: bool,
+    /// Write each picture as a reference into [`SlideSvg::pictures`] instead of as a `data:`
+    /// URI: the document is for a rasteriser handed the pictures beside it
+    /// ([`crate::SlideRaster::png_slide`]), never for anyone who reads SVG.
+    pub pictures_by_reference: bool,
 }
 
 impl RenderOptions {
@@ -51,6 +55,7 @@ impl RenderOptions {
             language: None,
             hyperlinks: true,
             edit_marks: false,
+            pictures_by_reference: false,
         }
     }
 }
@@ -64,6 +69,9 @@ pub struct SlideSvg {
     /// redrawing one shape): `svg` is `root`, `<defs>` with every member's resources where any,
     /// the background and the members, then `</svg>`.
     pub parts: SlideParts,
+    /// The pictures the document names by reference, where it was asked to
+    /// ([`RenderOptions::pictures_by_reference`]); else empty.
+    pub pictures: PictureRefs,
 }
 
 /// A slide document's parts ([`SlideSvg::parts`]).
@@ -164,10 +172,19 @@ pub fn render_slide(
     if marks {
         painter.scope_ids("bg-");
     }
+    let mut pictures = PictureRefs::default();
+    let by_reference = options.pictures_by_reference;
+    let mut write = |element: &Element| {
+        if by_reference {
+            element.to_svg_referencing(&mut pictures)
+        } else {
+            element.to_svg()
+        }
+    };
     let drawn = background(&lowered, view_width, view_height, &mut painter);
     parts.background = Drawn {
-        markup: drawn.to_svg(),
-        defs: painter.defs.iter().map(Element::to_svg).collect(),
+        markup: write(&drawn),
+        defs: painter.defs.iter().map(&mut write).collect(),
         ..Drawn::default()
     };
     let mut scopes = BTreeSet::new();
@@ -185,13 +202,13 @@ pub fn render_slide(
         parts.elements.push(Drawn {
             id: meta.element_id.clone(),
             path: meta.element_path.clone(),
-            markup: markup.to_svg(),
+            markup: write(&markup),
             defs: painter
                 .defs
                 .get(before..)
                 .unwrap_or_default()
                 .iter()
-                .map(Element::to_svg)
+                .map(&mut write)
                 .collect(),
         });
     }
@@ -214,6 +231,7 @@ pub fn render_slide(
     Ok(Some(SlideSvg {
         svg: parts.document(),
         parts,
+        pictures,
     }))
 }
 
