@@ -12,7 +12,8 @@
 //! bytes, and handed to resvg as bytes: no base64 is written or read.
 //!
 //! Must not: paint (the slide's SVG is given), change the SVG handed out, or read a system
-//! font: a slide draws the same on every host.
+//! font unless told to (a host with no font bundle): with the bundle, a slide draws the same
+//! on every host.
 
 use crate::SlideSvg;
 use ooxml_raster::inline::{inline_metafile_images, Metafile};
@@ -72,12 +73,22 @@ pub struct SlideRaster {
 }
 
 impl SlideRaster {
-    /// The faces of the font bundle at `folder` (pptx2svg-fonts' files, read where they
-    /// are), and nothing else.
+    /// The faces of the font files under each of `folders`, in their order (each folder's
+    /// files in order of file name: the pptx2svg-fonts bundle's read where they are), and
+    /// nothing else unless `system`. pptx2svg 0.3.10's `svg_to_png` with a bundle: the
+    /// generic families pointed at the bundle, no system font. Without one (`system`): the
+    /// system's fonts loaded first, as resvg-py loads them, and resvg-py's own generic
+    /// families.
     #[must_use]
-    pub fn bundle(folder: &Path) -> SlideRaster {
-        let mut loader = FontLoader::new(bundle_families());
-        for file in font_files(folder) {
+    pub fn folders(folders: &[PathBuf], system: bool) -> SlideRaster {
+        let mut loader = if system {
+            let mut loader = FontLoader::new(Families::platform_default());
+            loader.system();
+            loader
+        } else {
+            FontLoader::new(bundle_families())
+        };
+        for file in folders.iter().flat_map(|folder| font_files(folder)) {
             // a file that cannot be read is left out, as resvg-py leaves it out
             let _ = loader.file(&file);
         }

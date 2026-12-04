@@ -96,24 +96,29 @@ pub(crate) fn stored_height(working: &mut Working, found: &Found) -> Result<Opti
 /// along its chain where it states none); all zero where it cannot be resolved.
 #[must_use]
 pub(crate) fn inherited_frame(deck: &Deck, part: &str, local: &str) -> Transform {
+    resolved_frame(deck, part, local).unwrap_or_default()
+}
+
+/// The frame the shape `local` of `part` is drawn with in its parent's space, EMU, as
+/// resolved (a placeholder's along its chain where it states none: 0.1's `bounds`); `None`
+/// where it cannot be resolved.
+#[must_use]
+pub(crate) fn resolved_frame(deck: &Deck, part: &str, local: &str) -> Option<Transform> {
     let whole = |value: f64| -> i64 {
         #[allow(clippy::cast_possible_truncation, reason = "a frame's EMU fit an i64")]
         let rounded = value.round_ties_even() as i64;
         rounded
     };
-    let resolved = || -> Option<Transform> {
-        let path = deck.shape_index(part).ok()?.find(local)?.path.clone();
-        let context = SheetContext::new(deck, part).ok()??;
-        let t = context.shape(&path)?.transform;
-        Some(Transform {
-            x: whole(t.offset_x),
-            y: whole(t.offset_y),
-            cx: whole(t.extent_width),
-            cy: whole(t.extent_height),
-            ..Transform::default()
-        })
-    };
-    resolved().unwrap_or_default()
+    let path = deck.shape_index(part).ok()?.find(local)?.path.clone();
+    let context = SheetContext::new(deck, part).ok()??;
+    let t = context.shape(&path)?.transform;
+    Some(Transform {
+        x: whole(t.offset_x),
+        y: whole(t.offset_y),
+        cx: whole(t.extent_width),
+        cy: whole(t.extent_height),
+        ..Transform::default()
+    })
 }
 
 /// 0.1's refusal of measuring on a layout or a master: it has no slide to be measured on.

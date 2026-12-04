@@ -477,7 +477,7 @@ fn nv_tag(kind: &str) -> &'static str {
 }
 
 /// The kind 0.1 names a shape element.
-fn kind_name(kind: &str) -> &'static str {
+pub(crate) fn kind_name(kind: &str) -> &'static str {
     match kind {
         "sp" => "shape",
         "pic" => "picture",

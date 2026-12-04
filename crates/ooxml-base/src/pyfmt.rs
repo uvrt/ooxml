@@ -63,7 +63,9 @@ fn printable(c: char) -> bool {
     )
 }
 
-/// Python's `repr` of a float.
+/// Python's `repr` of a float: the shortest digits that read back as the same float and,
+/// of those, the nearest to it, ties to even (`860439047531113.25` is `860439047531113.2`;
+/// Rust's `{:e}` breaks such ties upward).
 #[must_use]
 pub fn repr_float(value: f64) -> String {
     if value.is_nan() {
@@ -72,13 +74,9 @@ pub fn repr_float(value: f64) -> String {
     if value.is_infinite() {
         return if value > 0.0 { "inf" } else { "-inf" }.into();
     }
-    // `{:e}` is the shortest form that reads back as the same float, as Python's repr.
-    let scientific = format!("{value:e}");
-    let (mantissa, exponent) = scientific.split_once('e').unwrap_or((&scientific, "0"));
-    let exponent: i32 = exponent.parse().unwrap_or(0);
-    let negative = mantissa.starts_with('-');
-    let digits: String = mantissa.chars().filter(char::is_ascii_digit).collect();
-    let sign = if negative { "-" } else { "" };
+    let mut buffer = zmij::Buffer::new();
+    let (digits, exponent) = shortest(buffer.format_finite(value));
+    let sign = if value.is_sign_negative() { "-" } else { "" };
     if (-4..16).contains(&exponent) {
         let point = exponent + 1;
         let fixed = fixed_digits(&digits, point);
@@ -92,6 +90,25 @@ pub fn repr_float(value: f64) -> String {
     };
     let exp_sign = if exponent < 0 { '-' } else { '+' };
     format!("{sign}{head}{fraction}e{exp_sign}{:02}", exponent.abs())
+}
+
+/// A formatted float's significant digits (no leading or trailing zeros; `0` for zero) and
+/// the exponent of the first: `-0.00125` is (`125`, -3), `1.5e16` (`15`, 16).
+fn shortest(text: &str) -> (String, i32) {
+    let text = text.trim_start_matches('-');
+    let (mantissa, exponent) = text.split_once(['e', 'E']).unwrap_or((text, "0"));
+    let exponent: i32 = exponent.parse().unwrap_or(0);
+    let (whole, fraction) = mantissa.split_once('.').unwrap_or((mantissa, ""));
+    let all = format!("{whole}{fraction}");
+    let significant = all.trim_start_matches('0');
+    let leading = all.len() - significant.len();
+    let digits = significant.trim_end_matches('0');
+    if digits.is_empty() {
+        return ("0".into(), 0);
+    }
+    let whole_len = i32::try_from(whole.len()).unwrap_or(0);
+    let leading = i32::try_from(leading).unwrap_or(0);
+    (digits.into(), exponent + whole_len - 1 - leading)
 }
 
 /// Python's `{:g}` for the values a width or a length in points takes: a whole number as
@@ -259,6 +276,59 @@ mod tests {
         assert_eq!(repr_float(1e-5), "1e-05");
         assert_eq!(repr_float(1e16), "1e+16");
         assert_eq!(repr_float(-1.5), "-1.5");
+        assert_eq!(repr_float(0.0), "0.0");
+        assert_eq!(repr_float(-0.0), "-0.0");
+        assert_eq!(repr_float(1e-4), "0.0001");
+        assert_eq!(repr_float(123_456_789_012_345.6), "123456789012345.6");
+        assert_eq!(repr_float(1.5e16), "1.5e+16");
+        assert_eq!(repr_float(5e-324), "5e-324");
+        assert_eq!(repr_float(f64::MAX), "1.7976931348623157e+308");
+    }
+
+    #[test]
+    fn a_tie_between_two_shortest_takes_the_even_digit() {
+        // both read back as the same double, equally near it: Python takes the even one
+        // (860439047531113.25, -1425502010969177.25 and 26363981746409.3125, by their bits)
+        for (bits, repr) in [
+            (0x4308_7484_9e3b_534a_u64, "860439047531113.2"),
+            (0xc314_41f2_33f6_3165, "-1425502010969177.2"),
+            (0x42b7_fa57_c450_e950, "26363981746409.312"),
+        ] {
+            assert_eq!(repr_float(f64::from_bits(bits)), repr);
+        }
+    }
+
+    /// `<bits> <repr>` per line, CPython's (tests/data/repr/sweep.py).
+    fn sweep(text: &str) {
+        let mut wrong = Vec::new();
+        for line in text.lines() {
+            let (hex, want) = line.split_once(' ').expect("bits and repr");
+            let value = f64::from_bits(u64::from_str_radix(hex, 16).expect("hex bits"));
+            let got = repr_float(value);
+            if got != want {
+                wrong.push(format!("{want} -> {got}"));
+            }
+        }
+        assert!(
+            wrong.is_empty(),
+            "{} differ: {:?}",
+            wrong.len(),
+            &wrong[..wrong.len().min(5)]
+        );
+    }
+
+    #[test]
+    fn floats_read_as_cpython_writes_them() {
+        sweep(include_str!("../tests/data/repr/repr.txt"));
+    }
+
+    /// The large run: `OOXML_REPR_SWEEP=<sweep.py's output> cargo test -p ooxml-base --lib
+    /// generated_sweep -- --ignored`.
+    #[test]
+    #[ignore = "a local run over a generated file"]
+    fn floats_of_a_generated_sweep_read_as_cpython_writes_them() {
+        let path = std::env::var("OOXML_REPR_SWEEP").expect("OOXML_REPR_SWEEP names the sweep");
+        sweep(&std::fs::read_to_string(path).expect("the sweep"));
     }
 
     #[test]

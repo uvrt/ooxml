@@ -131,8 +131,10 @@ fn every_slide_painted_alike_draws_alike() {
 
     let oracle = Path::new(env!("CARGO_MANIFEST_DIR"));
     let frozen = oracle.join("frozen/pptx2svg");
-    let raster =
-        SlideRaster::bundle(&oracle.join("../../python/pptx2svg/packages/pptx2svg-fonts/src/pptx2svg_fonts/files"));
+    let raster = SlideRaster::folders(
+        &[oracle.join("../../python/pptx2svg/packages/pptx2svg-fonts/src/pptx2svg_fonts/files")],
+        false,
+    );
     assert!(raster.fonts().len() >= 26, "the bundle's faces are there");
     let (mut alike, mut differ) = (0, Vec::new());
     for set in ["vrt", "corpus"] {

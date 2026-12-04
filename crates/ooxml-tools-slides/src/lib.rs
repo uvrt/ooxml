@@ -12,7 +12,8 @@
 //! Also owns a deck edit as a handler makes one ([`edit`]: what it writes on the version it
 //! runs on, the shapes it stamps on their first mutation and the ids it draws), which the
 //! session's format commits; the editing tools ported ([`text`]: `ppt_set_text`, and the shared
-//! `replace_text`'s deck handler); the shape tools ported ([`shapes`]: `ppt_add_shape`); and the
+//! `replace_text`'s deck handler); the shape tools ported ([`shapes`]: `ppt_add_shape`,
+//! `ppt_add_picture`...); and the
 //! checks every changing deck call's reply carries ([`checks`]).
 //!
 //! Must not: lay out or draw, or change a deck but through the editor a call is handed (the

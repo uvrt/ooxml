@@ -458,6 +458,7 @@ dependencies = [
  "num-rational",
  "num-traits",
  "thiserror",
+ "zmij",
 ]
 
 [[package]]
@@ -640,6 +641,7 @@ dependencies = [
  "ooxml-session-sheets",
  "ooxml-session-slides",
  "ooxml-session-word",
+ "ooxml-slides-render",
  "ooxml-store",
  "ooxml-tools",
  "ooxml-tools-sheets",
@@ -735,11 +737,14 @@ dependencies = [
  "ooxml-opc",
  "ooxml-session",
  "ooxml-slides",
+ "ooxml-slides-render",
  "ooxml-store",
  "ooxml-tools",
+ "ooxml-tools-pictures",
  "ooxml-tools-slides",
  "ooxml-xml",
  "serde_json",
+ "tiny-skia",
 ]
 
 [[package]]
@@ -755,6 +760,7 @@ dependencies = [
  "ooxml-session",
  "ooxml-store",
  "ooxml-tools",
+ "ooxml-tools-pictures",
  "ooxml-tools-word",
  "ooxml-word-edit",
  "ooxml-word-layout",
@@ -770,6 +776,9 @@ dependencies = [
 name = "ooxml-sheets"
 version = "0.1.0"
 dependencies = [
+ "num-bigint",
+ "num-integer",
+ "num-traits",
  "ooxml-base",
  "ooxml-markdown",
  "ooxml-numfmt",
@@ -895,6 +904,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "ooxml-tools-pictures"
+version = "0.1.0"
+dependencies = [
+ "ooxml-base",
+ "ooxml-drawingml",
+ "ooxml-raster",
+ "ooxml-tools",
+]
+
+[[package]]
 name = "ooxml-tools-shared"
 version = "0.1.0"
 dependencies = [
@@ -930,9 +949,11 @@ dependencies = [
  "ooxml-slides-layout",
  "ooxml-tools",
  "ooxml-tools-chart",
+ "ooxml-tools-pictures",
  "ooxml-tools-shared",
  "ooxml-xml",
  "serde_json",
+ "tiny-skia",
 ]
 
 [[package]]
@@ -951,6 +972,7 @@ dependencies = [
  "ooxml-store",
  "ooxml-tools",
  "ooxml-tools-chart",
+ "ooxml-tools-pictures",
  "ooxml-tools-shared",
  "ooxml-word-edit",
  "ooxml-word-layout",

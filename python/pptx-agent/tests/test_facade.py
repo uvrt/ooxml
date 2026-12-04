@@ -99,7 +99,7 @@ def _call(tool: Any, doc: str) -> dict[str, Any]:
 #: The tools a deck is served by.
 SERVED = {"open_document", "close_document", "read_blob", "undo", "batch", "read_batch", "describe", "ppt_read_slides", "find_text",
           "replace_text", "ppt_design_facts", "ppt_set_text", "ppt_format_text", "ppt_add_shape",
-          "ppt_add_connector", "ppt_set_shape", "ppt_arrange"}
+          "ppt_add_connector", "ppt_set_shape", "ppt_arrange", "ppt_add_picture"}
 
 
 @pytest.mark.parametrize("name", sorted(t.name for t in TOOLS if t.name not in SERVED | {"new_document"}))
@@ -117,7 +117,8 @@ def test_every_deck_tool_is_refused_not_supported_changing_nothing(toolbox, name
     assert result.error.valid_options == ["open_document", "close_document", "read_blob", "undo", "find_text",
                                            "replace_text", "describe", "ppt_read_slides", "ppt_design_facts",
                                            "ppt_set_text", "ppt_format_text", "ppt_add_shape",
-                                           "ppt_add_connector", "ppt_set_shape", "ppt_arrange"]
+                                           "ppt_add_connector", "ppt_set_shape", "ppt_arrange",
+                                           "ppt_add_picture"]
     assert session.save(doc).data == before
 
 
@@ -146,7 +147,8 @@ def test_deck_format_takes_the_settings_and_a_catalogue_adds_its_tools(tmp_path)
         assert found.data["assets"] == []
         doc = session.open(DECK.read_bytes(), DECK.name)
         refused = box.dispatch(session, "ppt_add_picture", {"doc": doc, "slide": "s:256", "asset": "a"})
-        assert refused.error.details["not_supported"] == "ppt_add_picture on a deck"
+        assert refused.error.code == "not_found", refused.error
+        assert refused.error.field == "asset"
 
 
 def test_a_check_of_numbers_on_a_deck_is_refused_not_supported(toolbox):
@@ -156,3 +158,45 @@ def test_a_check_of_numbers_on_a_deck_is_refused_not_supported(toolbox):
     result = toolbox.dispatch(session, "check", {"doc": doc, "include": ["numbers"]})
     assert result.error.code == "refused", result.error
     assert result.error.details["not_supported"] == "check numbers on a deck"
+
+
+def test_an_svg_fallback_is_drawn_with_the_folders_0_1_drew_it_with(monkeypatch, tmp_path):
+    # 0.1's svg_to_png: the session's font_dirs, else OOXML_FONT_DIRS ([] reads neither), then
+    # the bundle where it is installed; the system's fonts only without one.
+    from ooxml_common import fonts
+
+    from pptx_agent.tools import hosting
+
+    bundle = tmp_path / "bundle"
+    bundle.mkdir()
+    monkeypatch.setenv("OOXML_FONT_DIRS", "/env/fonts")
+    monkeypatch.setattr(fonts, "bundle_dir", lambda: bundle)
+    assert hosting.deck_fonts(None) == (["/env/fonts", str(bundle)], False)
+    assert hosting.deck_fonts(("/app/fonts",)) == (["/app/fonts", str(bundle)], False)
+    assert hosting.deck_fonts(()) == ([str(bundle)], False)
+    monkeypatch.setattr(fonts, "bundle_dir", lambda: None)
+    assert hosting.deck_fonts(None) == (["/env/fonts"], True)
+    assert hosting.deck_fonts(("/app/fonts",)) == (["/app/fonts"], True)
+    assert hosting.deck_fonts(()) == ([], True)
+
+
+def test_a_sessions_font_folders_reach_an_svg_fallback(monkeypatch):
+    # (a face only the probe folder has draws its line: the session's font_dirs reached the host)
+    monkeypatch.delenv("OOXML_FONT_DIRS", raising=False)
+    probe = ROOT / "crates" / "ooxml-oracle" / "frozen" / "pptx-agent" / "streams" / "inputs"
+    svg = (b'<svg xmlns="http://www.w3.org/2000/svg" width="200" height="40">'
+           b'<text x="4" y="30" font-family="Fontdirs Probe Mono" font-size="22">Probe</text></svg>')
+
+    def fallback(font_dirs: Any) -> bytes:
+        with Toolbox(TOOLS, formats=[FORMAT], groups=GROUPS, workers=0, font_dirs=font_dirs) as box:
+            session = box.session()
+            doc = session.open(DECK.read_bytes(), DECK.name)
+            session.add_blob(svg, "probe.svg", mime="image/svg+xml")
+            result = box.dispatch(session, "ppt_add_picture", {"doc": doc, "image": "b1", "slide": "s:256"})
+            assert result.ok, result.error
+            before = _parts(DECK.read_bytes())
+            after = _parts(session.save(doc).data)
+            (png,) = [data for name, data in after.items() if name.endswith(".png") and name not in before]
+            return png
+
+    assert fallback([str(probe)]) != fallback([])

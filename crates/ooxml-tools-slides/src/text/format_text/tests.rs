@@ -35,6 +35,8 @@ fn call<'a>(deck: &'a Deck, arguments: &'a Map<String, Value>) -> DeckCall<'a> {
         editor: None,
         batch: false,
         written: &[],
+        blobs: None,
+        pictures: ooxml_tools_pictures::PictureInputs::default(),
     }
 }
 

@@ -13,6 +13,7 @@
 use super::page::ReadValue;
 use ooxml_sheets::book::FormatKind;
 use ooxml_sheets::cells::{serial_text, text_date, ReadSettings};
+use ooxml_sheets::exact::Partials;
 use ooxml_xml::view::py_space;
 use serde_json::{Map, Value};
 use std::collections::hash_map::DefaultHasher;
@@ -129,7 +130,7 @@ fn less(a: &Order, b: &Order) -> bool {
 /// Min, max and the exact sum of one type's values.
 #[derive(Debug, Default)]
 struct Measure {
-    partials: Vec<f64>,
+    partials: Partials,
     count: usize,
     low: Option<(Order, Value)>,
     high: Option<(Order, Value)>,
@@ -158,7 +159,7 @@ impl Measure {
             v.as_f64()
         };
         if let Some(number) = number {
-            add_partial(&mut self.partials, number);
+            self.partials.add(number);
         }
         let key = match number {
             Some(n) => Order::Number(n),
@@ -178,7 +179,7 @@ impl Measure {
             return (Value::Null, Value::Null, Value::Null);
         };
         #[allow(clippy::cast_precision_loss)]
-        let mean = fsum(&self.partials) / self.count as f64;
+        let mean = self.partials.sum() / self.count as f64;
         let kind = match t {
             "date" => FormatKind::Date,
             "time" => FormatKind::Time,
@@ -198,58 +199,6 @@ impl Measure {
         let shown = serial_text(mean, kind, date1904, self.elapsed).map_or(Value::Null, Value::from);
         (low.clone(), high.clone(), shown)
     }
-}
-
-/// Shewchuk's exact running sum, one value at a time (what `math.fsum` keeps).
-fn add_partial(partials: &mut Vec<f64>, value: f64) {
-    let mut x = value;
-    let mut kept = Vec::with_capacity(partials.len() + 1);
-    for y in partials.iter().copied() {
-        let (big, small) = if x.abs() < y.abs() { (y, x) } else { (x, y) };
-        let hi = big + small;
-        let lo = small - (hi - big);
-        if lo != 0.0 {
-            kept.push(lo);
-        }
-        x = hi;
-    }
-    kept.push(x);
-    *partials = kept;
-}
-
-/// The correctly rounded sum of `values` (CPython's `math.fsum`).
-fn fsum(values: &[f64]) -> f64 {
-    let mut partials: Vec<f64> = Vec::new();
-    for value in values {
-        add_partial(&mut partials, *value);
-    }
-    // from the greatest partial down, until the sum is no longer exact
-    let mut rest = partials.iter().rev().copied();
-    let Some(mut hi) = rest.next() else {
-        return 0.0;
-    };
-    let mut lo = 0.0;
-    let mut next: Option<f64> = None;
-    while let Some(y) = rest.next() {
-        let x = hi;
-        hi = x + y;
-        lo = y - (hi - x);
-        if lo != 0.0 {
-            next = rest.next();
-            break;
-        }
-    }
-    // round half to even where the partials below make the halfway case lean one way
-    if let Some(below) = next {
-        if (lo < 0.0 && below < 0.0) || (lo > 0.0 && below > 0.0) {
-            let y = lo * 2.0;
-            let x = hi + y;
-            if y == x - hi {
-                hi = x;
-            }
-        }
-    }
-    hi
 }
 
 /// The median and the greatest of a histogram of lengths; `None` for none.
@@ -617,9 +566,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn sums_and_medians_as_python_gives_them() {
-        assert_eq!(fsum(&[0.1; 10]), 1.0);
-        assert_eq!(fsum(&[1e100, 1.0, -1e100, 1e-100]), 1.0);
+    fn medians_as_python_gives_them() {
         let lengths: HashMap<usize, usize> = [(3, 1), (4, 1)].into_iter().collect();
         assert_eq!(median(&lengths), Some((Value::from(3.5), 4)));
         let lengths: HashMap<usize, usize> = [(3, 2), (9, 1)].into_iter().collect();

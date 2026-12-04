@@ -10,6 +10,7 @@ publish.workspace = true
 [dependencies]
 ooxml-base.workspace = true
 ooxml-tools.workspace = true
+ooxml-tools-pictures.workspace = true
 ooxml-tools-shared.workspace = true
 ooxml-tools-chart.workspace = true
 ooxml-slides.workspace = true
@@ -27,3 +28,4 @@ serde_json.workspace = true
 workspace = true
 
 [dev-dependencies]
+tiny-skia.workspace = true

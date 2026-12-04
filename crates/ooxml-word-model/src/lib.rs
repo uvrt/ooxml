@@ -34,7 +34,6 @@ pub mod docx;
 mod error;
 pub mod fieldtext;
 pub mod ids;
-pub mod imagemeta;
 pub mod labels;
 pub mod markdown;
 pub mod mc;

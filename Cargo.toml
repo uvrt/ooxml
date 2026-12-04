@@ -26,6 +26,7 @@ members = [
     "crates/ooxml-tools",
     "crates/ooxml-tools-chart",
     "crates/ooxml-tools-shared",
+    "crates/ooxml-tools-pictures",
     "crates/ooxml-slides",
     "crates/ooxml-slides-layout",
     "crates/ooxml-slides-render",
@@ -61,6 +62,9 @@ serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
 num-rational = { version = "0.4", default-features = false, features = ["std"] }
 num-integer = "0.1"
 num-traits = "0.2"
+num-bigint = { version = "0.4.8", default-features = false, features = ["std"] }
+# Python's float repr (ooxml-base pyfmt): the formatter serde_json already builds (DEPENDENCIES.md).
+zmij = "1.0.23"
 pyo3 = "0.30"
 thiserror = "2"
 flate2 = { version = "1", default-features = false, features = ["zlib-rs"] }
@@ -89,6 +93,7 @@ ooxml-scene = { path = "crates/ooxml-scene" }
 ooxml-metafile = { path = "crates/ooxml-metafile" }
 ooxml-render = { path = "crates/ooxml-render" }
 ooxml-tools-shared = { path = "crates/ooxml-tools-shared" }
+ooxml-tools-pictures = { path = "crates/ooxml-tools-pictures" }
 ooxml-tools-slides = { path = "crates/ooxml-tools-slides" }
 ooxml-slides = { path = "crates/ooxml-slides" }
 ooxml-slides-layout = { path = "crates/ooxml-slides-layout" }

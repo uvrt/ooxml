@@ -4,7 +4,7 @@
 //! ([`SVG_BLIP_EXT_URI`], `asvg:svgBlip`, [`ASVG_NS`]) as a part of its own
 //! ([`SVG_CONTENT_TYPE`]); whether bytes are meant as an SVG ([`looks_like_svg`]); an SVG
 //! read as untrusted data -- no document type, no entity, at most [`SVG_LIMIT`] bytes, an
-//! `svg` root in the SVG namespace -- and its own size ([`check`]); and the SVG with that
+//! `svg` root in the SVG namespace -- and its own size ([`read`], [`check`]); and the SVG with that
 //! size restated in pixels for a rasteriser ([`with_pixel_size`]).
 //!
 //! Must not: draw the SVG (a rasteriser does), write a document's parts, or recolour.
@@ -71,9 +71,18 @@ fn has_entity(element: &Element) -> bool {
 /// `data` read as an SVG: its own size in pixels at 96 dpi ([`native_size`]).
 ///
 /// # Errors
-/// More than [`SVG_LIMIT`] bytes, a document type or entity, XML that is not well-formed, a
-/// root that is not `svg` in the SVG namespace, or no size stated.
+/// As [`read`]; no size stated.
 pub fn check(data: &[u8]) -> Result<(f64, f64), SvgError> {
+    read(data)?.ok_or_else(|| SvgError("the SVG states no size (width, height or viewBox)".to_owned()))
+}
+
+/// `data` read as an SVG as untrusted data: its own size in pixels at 96 dpi
+/// ([`native_size`]), `None` where it states none.
+///
+/// # Errors
+/// More than [`SVG_LIMIT`] bytes, a document type or entity, XML that is not well-formed, or
+/// a root that is not `svg` in the SVG namespace.
+pub fn read(data: &[u8]) -> Result<Option<(f64, f64)>, SvgError> {
     let refused = |m: String| Err(SvgError(m));
     if data.len() > SVG_LIMIT {
         return refused(format!("the SVG is {} bytes; the limit is {SVG_LIMIT}", data.len()));
@@ -103,7 +112,7 @@ pub fn check(data: &[u8]) -> Result<(f64, f64), SvgError> {
             ooxml_base::pyfmt::repr_str(&tag)
         ));
     }
-    native_size(root).ok_or_else(|| SvgError("the SVG states no size (width, height or viewBox)".to_owned()))
+    Ok(native_size(root))
 }
 
 /// The number at the start of `text` (`[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?`, a `-` only
