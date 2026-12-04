@@ -155,7 +155,7 @@ fn run(rows: &Made, c: &Call<'_>) -> Result<Derived, Stop> {
         top: c.top,
         round: c.round,
     };
-    derive(rows, &rows.region, (&given, &order), false, || None::<Keyed>).map(|(_, d)| d)
+    derive(rows, &rows.region, (&given, &order), (false, None), || None::<Keyed>).map(|(_, d)| d)
 }
 
 fn refused(stop: Stop) -> (&'static str, &'static str, String) {
@@ -319,4 +319,18 @@ fn too_many_rows_is_a_limit_with_top_as_the_way_out() {
     let mut c = call(&["K"], &[("count", None, None)]);
     c.top = Some(10);
     assert_eq!(run(&rows, &c).unwrap().rows.len(), 10);
+}
+
+#[test]
+fn a_blank_columns_blanks_are_left_out_not_measured() {
+    let rows = made(&["K", "V"], vec![vec![s("a"), blank()], vec![s("a"), blank()]]);
+    let d = run(
+        &rows,
+        &call(&["K"], &[("distinct", Some("V"), None), ("last", Some("V"), None)]),
+    )
+    .unwrap();
+    assert_eq!(d.rows, [vec![json!("a"), json!(0), Value::Null]]);
+    assert_eq!(d.sources[0][1], Vec::<String>::new());
+    let (_, reasons) = &d.excluded[0];
+    assert_eq!((reasons[0].0, reasons[0].1.count), ("blank", 2));
 }

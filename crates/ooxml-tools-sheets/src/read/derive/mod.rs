@@ -35,7 +35,7 @@ use crate::dataset::{DatasetTable, DerivedDetail};
 use finish::{finish, Derived, Order};
 use ooxml_base::Cancel;
 use ooxml_sheets::address::{parse_address, Address, DATASET_PREFIX};
-use ooxml_sheets::cells::ValueType;
+use ooxml_sheets::cells::{ReadSettings, ValueType};
 use ooxml_sheets::clean::{unmatched_warning, UNMATCHED};
 use ooxml_sheets::source::{cut_sources, read_table, Region, TableCells};
 use ooxml_tools::datasets::{Dataset, DefinedFrom, Definition};
@@ -161,8 +161,11 @@ pub(crate) fn xlsx_derive(args: &XlsxDerive, call: &BookCall<'_>, _: &dyn Cancel
         round: args.round,
     };
     let date1904 = call.book.date1904();
-    let (plan, derived) =
-        derive(&rows, region, (&given, &order), date1904, || keyed(&cells)).map_err(|e| e.tool_error(asked))?;
+    let local = local_reading(call.settings);
+    let (plan, derived) = derive(&rows, region, (&given, &order), (date1904, local.as_ref()), || {
+        keyed(&cells)
+    })
+    .map_err(|e| e.tool_error(asked))?;
     let formats = formats(&cells, &plan, &derived);
     let dataset = dataset(&derived, formats).map_err(|e| ToolError::internal(e.0, "tools-sheets derive"))?;
     let dataset = Arc::new(dataset);
@@ -188,17 +191,28 @@ fn derive<R: Rows + Columns>(
     rows: &R,
     region: &Region,
     (given, order): (&Arguments<'_>, &Order<'_>),
-    date1904: bool,
+    (date1904, local): (bool, Option<&ReadSettings>),
     keyed: impl FnOnce() -> Option<Keyed>,
 ) -> Result<(Plan, Derived), Stop> {
     let mut plan = Plan::new(rows, given, date1904)?;
-    let (types, issues) = type_pass(rows, &plan.typed)?;
+    let (types, issues) = type_pass(rows, &plan.typed, local)?;
     plan.check_types(&region.columns, types, &issues)?;
     let state = second_pass(&plan, rows)?;
     let keyed = if state.used > 0 { keyed() } else { None };
     let sourcing = Sourcing { region, keyed };
     let derived = finish(&plan, &state, &sourcing, order)?;
     Ok((plan, derived))
+}
+
+/// The reading under which a text cell in the locale's day order is a date, when the
+/// workbook was opened not to read such dates (0.1: without `local_dates`, in a locale with a
+/// day order): what tells a text column's `local_date_text` cells.
+fn local_reading(settings: &ReadSettings) -> Option<ReadSettings> {
+    let ordered = matches!(settings.locale.date_order.as_ref(), "dmy" | "mdy" | "ymd");
+    (!settings.local_dates && ordered).then(|| ReadSettings {
+        local_dates: true,
+        ..settings.clone()
+    })
 }
 
 /// The table's key column, when its every data row has a key no other row shares: what its

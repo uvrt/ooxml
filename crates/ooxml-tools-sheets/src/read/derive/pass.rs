@@ -12,6 +12,7 @@ use super::super::query::filter::{key, Key, LOOSENED};
 use super::super::query::{Count, Seen, FIRST, TYPES};
 use super::plan::{fold, ordered, DeriveError, Keeps, Plan, Stop, MOMENTS, NUMBERS};
 use super::sources::Runs;
+use ooxml_sheets::cells::{looks_like_date, ReadSettings};
 use ooxml_sheets::exact::Partials;
 use ooxml_tools::ToolError;
 use serde_json::{Map, Value};
@@ -102,7 +103,9 @@ fn entry<'e, K: PartialEq + Clone, V>(entries: &'e mut Vec<(K, V)>, key: &K, mak
 }
 
 /// Each typed column's type, the majority's (0.1's `majority_type`), and per column its text
-/// cells that read as another type, by issue (0.1's `_type_pass`, without `coerce`).
+/// cells that read as another type, by issue (0.1's `_type_pass`, without `coerce`):
+/// `local_date_text` for a date in the locale's day order that the workbook was opened not
+/// to read, where `local` is the reading that would (`None`: no such reading).
 ///
 /// # Errors
 /// A part that cannot be read.
@@ -110,6 +113,7 @@ fn entry<'e, K: PartialEq + Clone, V>(entries: &'e mut Vec<(K, V)>, key: &K, mak
 pub(super) fn type_pass(
     rows: &dyn Rows,
     offsets: &[usize],
+    local: Option<&ReadSettings>,
 ) -> Result<(Vec<(usize, &'static str)>, Vec<(usize, Vec<(&'static str, Count)>)>), ToolError> {
     let mut counts: Vec<[usize; 10]> = vec![[0; 10]; offsets.len()];
     let mut issues: Vec<Vec<(&'static str, Count)>> = vec![Vec::new(); offsets.len()];
@@ -122,15 +126,17 @@ pub(super) fn type_pass(
                     continue;
                 }
                 if t == "text" {
-                    if let Some(issue @ ("number_as_text" | "date_as_text")) = value.issue() {
-                        let issue: &'static str = if issue == "number_as_text" {
-                            "number_as_text"
-                        } else {
-                            "date_as_text"
-                        };
-                        if let Some(found) = issues.get_mut(i) {
-                            counted(entry(found, &issue, new_count), value.a());
-                        }
+                    let issue: Option<&'static str> = match value.issue() {
+                        Some("number_as_text") => Some("number_as_text"),
+                        Some("date_as_text") => Some("date_as_text"),
+                        Some(_) => None,
+                        None => local
+                            .zip(value.v().as_str())
+                            .is_some_and(|(settings, text)| looks_like_date(text, settings))
+                            .then_some("local_date_text"),
+                    };
+                    if let (Some(issue), Some(found)) = (issue, issues.get_mut(i)) {
+                        counted(entry(found, &issue, new_count), value.a());
                     }
                 }
                 if let (Some(tally), Some(at)) = (counts.get_mut(i), TYPES.iter().position(|x| *x == t)) {
@@ -391,7 +397,8 @@ fn usable(value: &Read, t: &str, date1904: bool) -> Option<Used> {
             _ => None,
         };
     }
-    Some(Used::Value(value.v().clone()))
+    // a blank column's blanks are no values (0.1's `_use` gives `None`)
+    (!value.v().is_null()).then(|| Used::Value(value.v().clone()))
 }
 
 /// Why `value` is left out of a measure of a `t` column (0.1's `_reason`).
