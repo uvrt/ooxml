@@ -4,7 +4,8 @@
 //! outline argument read as `ooxml_drawingml::shape_props` writes them ([`fill_of`],
 //! [`outline_of`]), a new or changed shape's `spPr` rewritten in an edit
 //! ([`change_properties`]) or the shape itself ([`change_shape`]), where a shape is on its
-//! slide (`frames`), and what follows a change of its geometry (`glued`).
+//! slide (`frames`), a shape moved and sized as 0.1 moves and sizes one (`moving`), and what
+//! follows a change of its geometry (`glued`).
 //!
 //! Must not: write DrawingML itself (`shape_props`, `ooxml_slides::new_shapes`), lay out or
 //! draw, or commit (the call's editor does).
@@ -15,6 +16,7 @@ pub mod arrange;
 mod fit;
 mod frames;
 mod glued;
+mod moving;
 pub mod set_shape;
 
 use crate::args::{Arrowhead, Dash, Line};

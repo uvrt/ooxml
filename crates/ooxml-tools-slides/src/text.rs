@@ -395,6 +395,7 @@ static EMPTY: std::sync::LazyLock<Arc<Element>> = std::sync::LazyLock::new(|| {
 });
 
 /// A shape found: its sheet's part and key, and its local id.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Found {
     pub part: String,
     pub sheet: Sheet,
