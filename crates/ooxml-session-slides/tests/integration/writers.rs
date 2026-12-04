@@ -1,14 +1,16 @@
 //! Many writers on one deck at once equal their serial order (phase 4, S2): each writer calls
-//! deck tools, seeded (not undo or redo: a plain undo's version takes back an older number, so
-//! the numbers the calls answer no longer give the commit order the replay follows); every version the session commits is
-//! made again by replaying the committed calls one at a time in commit order, and each version's
+//! deck tools, seeded, and its own undo and redo (a writer's undo takes its latest step out
+//! from under the others'); every call that commits is kept by the store's commit number
+//! (`app.commit`: an undo's state number may repeat an older one, or a take-out renumber the
+//! later ones), and made again by replaying the committed calls one at a time in that order,
+//! each answering the same version, and each version the history still numbers so has its
 //! id ledger -- the slides' `sldId`s and each slide's shape ids (`cNvPr/@id`), and the ids the
 //! session has seen since the deck was opened (its `DeckDoc`'s ledger) -- must equal the
 //! serial replay's at the same version. The ported tools' calls commit (since T3a: ppt_add_shape
 //! with the smallest arguments it takes); the rest are refused, committing nothing, and the
 //! same harness compares each tool's commits as it is ported.
 
-use crate::common::{call_as, minimal, session, DECK};
+use crate::common::{minimal, session, DECK};
 use ooxml_opc::Package;
 use ooxml_session::{AnyVersion, CallContext, Caller, DocId, DocKind, Session};
 use ooxml_session_slides::{exports, DeckDoc};
@@ -73,13 +75,17 @@ fn shape_ids(element: &Element, out: &mut Vec<String>) {
 
 /// The calls a writer draws from: every deck tool with the smallest arguments it takes.
 fn calls(doc: &DocId) -> Vec<(String, Value)> {
-    exports(false)
+    let mut calls: Vec<(String, Value)> = exports(false)
         .iter()
         .filter_map(|export| {
             let name = export["name"].as_str()?;
             (!matches!(name, "undo" | "read_batch")).then(|| (name.to_owned(), minimal(export, &doc.to_string())))
         })
-        .collect()
+        .collect();
+    // the writer's own undo and redo
+    calls.push(("undo".into(), serde_json::json!({"doc": doc.to_string()})));
+    calls.push(("undo".into(), serde_json::json!({"doc": doc.to_string(), "redo": true})));
+    calls
 }
 
 fn context(writer: &str) -> CallContext {
@@ -89,10 +95,13 @@ fn context(writer: &str) -> CallContext {
     }
 }
 
-/// One op of `writer`: the version it committed, if it committed one.
-fn run(session: &Session, writer: &str, op: &Op) -> Option<u64> {
+/// One op of `writer`: the store's commit number and the version it committed, if it
+/// committed one.
+fn run(session: &Session, writer: &str, op: &Op) -> Option<(u64, u64)> {
     let Op(name, arguments) = op;
-    let reply = call_as(session, name, arguments.clone(), &context(writer));
+    let result = session.call(name, arguments.clone(), &context(writer));
+    let commit = result.app.commit;
+    let reply = Value::Object(result.to_json());
     // a call that changed something says what (a read, a refusal or a call that changed
     // nothing commits no version: one that did would put the serial replay's numbers out of
     // step with the commit order, which the replay checks); its version is the one it made,
@@ -103,7 +112,7 @@ fn run(session: &Session, writer: &str, op: &Op) -> Option<u64> {
     if reply["ok"] != Value::Bool(true) || !changed {
         return None;
     }
-    reply["version"].as_u64()
+    Some((commit?, reply["version"].as_u64()?))
 }
 
 /// `writers` writers of `per_writer` ops each on one deck at once; each committed version's
@@ -112,7 +121,7 @@ fn writers_run(seed: u64, writers: usize, per_writer: usize) -> usize {
     let shared = session();
     let doc = shared.open(Arc::from(DECK), DocKind::Pptx, "deck.pptx").unwrap();
     let calls = calls(&doc);
-    let mut records: Vec<(u64, String, Op)> = Vec::new();
+    let mut records: Vec<((u64, u64), String, Op)> = Vec::new();
     std::thread::scope(|scope| {
         let handles: Vec<_> = (0..writers)
             .map(|w| {
@@ -124,8 +133,8 @@ fn writers_run(seed: u64, writers: usize, per_writer: usize) -> usize {
                     for _ in 0..per_writer {
                         let (tool, arguments) = &calls[rng.below(calls.len())];
                         let op = Op(tool.clone(), arguments.clone());
-                        if let Some(version) = run(shared, &name, &op) {
-                            out.push((version, name.clone(), op));
+                        if let Some(made) = run(shared, &name, &op) {
+                            out.push((made, name.clone(), op));
                         }
                     }
                     out
@@ -139,15 +148,28 @@ fn writers_run(seed: u64, writers: usize, per_writer: usize) -> usize {
     records.sort_by_key(|r| r.0);
     let serial = session();
     let replayed = serial.open(Arc::from(DECK), DocKind::Pptx, "deck.pptx").unwrap();
-    for (version, writer, op) in &records {
-        let made = run(&serial, writer, op);
-        assert_eq!(made, Some(*version), "seed {seed}: commit order ({op:?})");
-        // the concurrent run's version of that number (kept in the history's window) against
+    for (at, (made, writer, op)) in records.iter().enumerate() {
+        assert_eq!(
+            run(&serial, writer, op),
+            Some(*made),
+            "seed {seed}: commit order ({op:?})"
+        );
+        // the concurrent run's version of that number, where the history still numbers one so
+        // (a later take-out renumbers the states after the step it takes) and no later call
+        // published that number again (an undo's state carries the ids drawn since), against
         // the serial replay's head
-        let theirs = shared
-            .numbered(&doc, *version)
-            .unwrap()
-            .expect("a committed version in the window");
+        let version = made.1;
+        if records
+            .get(at + 1..)
+            .unwrap_or_default()
+            .iter()
+            .any(|later| later.0 .1 == version)
+        {
+            continue;
+        }
+        let Some(theirs) = shared.numbered(&doc, version).unwrap() else {
+            continue;
+        };
         let mine = serial.snapshot(&replayed).unwrap();
         assert_eq!(
             ledger(mine.any()),

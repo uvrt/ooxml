@@ -199,7 +199,7 @@ fn redo_of_a_scoped_undo_is_refused_when_its_keys_changed_since() {
 }
 
 /// The oracle for scoped and plain undo and redo: the remaining steps' changes applied in
-/// the order they were (re)applied.
+/// the order they were (re)applied; a commit or a take-out drops plain redo.
 #[test]
 fn random_scoped_and_plain_undo_and_redo_equal_the_remaining_steps() {
     type Steps = Vec<(Seq, Vec<(u32, i64)>)>;
@@ -228,11 +228,11 @@ fn random_scoped_and_plain_undo_and_redo_equal_the_remaining_steps() {
                 }
                 2 if !active.is_empty() => {
                     let k = rng.below(active.len() as u64) as usize;
-                    refused(
-                        store
-                            .undo_step(active[k].0, &KeySet::new())
-                            .map(|_| undone.push(active.remove(k))),
-                    );
+                    // (a take-out drops plain redo, as a commit does)
+                    refused(store.undo_step(active[k].0, &KeySet::new()).map(|_| {
+                        undone.push(active.remove(k));
+                        plain.clear();
+                    }));
                 }
                 3 => {
                     let k = rng.below(1 + undone.len() as u64 + plain.len() as u64) as usize;

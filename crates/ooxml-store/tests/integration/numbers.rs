@@ -313,12 +313,36 @@ fn plain_undo_and_redo_after_a_take_out_bring_back_its_states() {
     assert_eq!(state(&store), (1, [1, 0, 0, 0]));
     store.redo().unwrap();
     assert_eq!(state(&store), (4, [1, 0, 3, 0]));
-    // a take-out of the newest step leaves no later ones: a new state, as before
+    // a take-out of the newest step, the head still its "after", brings back its "before"'s
+    // number (ooxml-edit's frozen deck stream: slide 256's latest change undone by scope);
+    // bringing it back is a new state
     let newest = store.steps().last().unwrap().step;
     store.undo_step(newest, &KeySet::new()).unwrap();
-    assert_eq!(state(&store), (5, [1, 0, 0, 0]));
+    assert_eq!(state(&store), (1, [1, 0, 0, 0]));
+    assert_eq!(store.taken_out().last().unwrap().step, newest);
     store.redo_step(newest).unwrap();
-    assert_eq!(state(&store), (6, [1, 0, 3, 0]));
+    assert_eq!(state(&store), (5, [1, 0, 3, 0]));
+    // (the older take-out stays the one taken out)
+    assert!(store.taken_out().iter().all(|s| s.step != newest));
+    assert_eq!(store.taken_out().len(), 1);
     store.undo().unwrap();
-    assert_eq!(state(&store), (5, [1, 0, 0, 0]));
+    assert_eq!(state(&store), (1, [1, 0, 0, 0]));
+}
+
+#[test]
+fn a_take_out_drops_plain_redo_as_a_change_does() {
+    // ooxml-edit 0.1's `_take_out` clears the redo history, as after any change
+    let store = fresh();
+    let first = put(&store, "w", &[(1, 1)]);
+    put(&store, "w", &[(2, 2)]);
+    put(&store, "w", &[(3, 3)]);
+    store.undo().unwrap();
+    assert_eq!(store.redoable().len(), 1);
+    store.undo_step(first, &KeySet::new()).unwrap();
+    assert_eq!(state(&store), (4, [0, 2, 0, 0]));
+    assert!(store.redoable().is_empty());
+    assert!(store.redo().is_err() || state(&store) == (4, [0, 2, 0, 0]));
+    // the step taken out comes back by itself
+    store.redo_step(first).unwrap();
+    assert_eq!(state(&store), (5, [1, 2, 0, 0]));
 }

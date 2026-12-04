@@ -1,13 +1,14 @@
 //! Many writers on one workbook at once equal their serial order (phase 4, S3, as S2's decks):
-//! each writer calls workbook tools and undoes and redoes its own steps, seeded; every version the
-//! session commits is made again by replaying the committed calls one at a time in commit order,
-//! and each version's id ledger -- the sheets' `sheetId`s, names and parts, and every table's
+//! each writer calls workbook tools and undoes and redoes its own steps, seeded; every call that
+//! commits is kept by the store's commit number (`app.commit`, an undo's `seq`: a plain undo's
+//! state number repeats an older one) and made again by replaying the committed calls one at a
+//! time in that order, each answering the same version, and each version's id ledger -- the sheets' `sheetId`s, names and parts, and every table's
 //! `id` -- must equal the serial replay's at the same version. With every workbook tool refused as
 //! not supported, a run commits no version yet: it holds the refusals changing nothing under
 //! concurrency, and the history's undo and redo of nothing. As tools are ported their calls
 //! commit, and the same harness compares them.
 
-use crate::common::{call_as, minimal, session};
+use crate::common::{minimal, session};
 use crate::frozen::opened;
 use ooxml_opc::Package;
 use ooxml_session::{CallContext, Caller, DocId, DocKind, Session};
@@ -84,32 +85,35 @@ fn context(writer: &str) -> CallContext {
     }
 }
 
-/// One op of `writer` on `doc`: the version it committed, if it committed one.
-fn run(session: &Session, doc: &DocId, writer: &str, op: &Op) -> Option<u64> {
-    let before = session.snapshot(doc).unwrap().number();
+/// One op of `writer` on `doc`: the store's commit number and the version it committed, if it
+/// committed one.
+fn run(session: &Session, doc: &DocId, writer: &str, op: &Op) -> Option<(u64, u64)> {
+    let before = session.snapshot(doc).unwrap().version();
     let context = context(writer);
     let made = match op {
         Op::Call(name, arguments) => {
-            let reply = call_as(session, name, arguments.clone(), &context);
+            let result = session.call(name, arguments.clone(), &context);
+            let commit = result.app.commit;
+            let reply = Value::Object(result.to_json());
             if reply["ok"] != Value::Bool(true) {
                 // every refusal changes nothing (a not-supported one says what it refused)
-                assert_eq!(session.snapshot(doc).unwrap().number(), before, "{name}: {reply}");
+                assert_eq!(session.snapshot(doc).unwrap().version(), before, "{name}: {reply}");
                 return None;
             }
-            reply["version"].as_u64()
+            commit.zip(reply["version"].as_u64())
         }
         Op::Undo => session
             .undo(doc, 1, &context)
             .ok()
             .filter(|u| u.count > 0)
-            .map(|u| u.version),
+            .and_then(|u| u.seq.zip(Some(u.version))),
         Op::Redo => session
             .redo(doc, 1, &context)
             .ok()
             .filter(|u| u.count > 0)
-            .map(|u| u.version),
+            .and_then(|u| u.seq.zip(Some(u.version))),
     };
-    made.filter(|&version| version != before)
+    made.filter(|&(commit, _)| commit != before)
 }
 
 /// `writers` writers of `per_writer` ops each on one workbook at once; each committed version's
@@ -119,7 +123,7 @@ fn writers_run(seed: u64, writers: usize, per_writer: usize) -> usize {
     let shared = session();
     let doc = shared.open(Arc::from(bytes.as_slice()), DocKind::Xlsx, &name).unwrap();
     let calls = calls(&doc);
-    let mut records: Vec<(u64, String, Op)> = Vec::new();
+    let mut records: Vec<((u64, u64), String, Op)> = Vec::new();
     std::thread::scope(|scope| {
         let handles: Vec<_> = (0..writers)
             .map(|w| {
@@ -137,8 +141,8 @@ fn writers_run(seed: u64, writers: usize, per_writer: usize) -> usize {
                                 Op::Call(tool.clone(), arguments.clone())
                             }
                         };
-                        if let Some(version) = run(shared, doc, &name, &op) {
-                            out.push((version, name.clone(), op));
+                        if let Some(made) = run(shared, doc, &name, &op) {
+                            out.push((made, name.clone(), op));
                         }
                     }
                     out
@@ -152,15 +156,27 @@ fn writers_run(seed: u64, writers: usize, per_writer: usize) -> usize {
     records.sort_by_key(|r| r.0);
     let serial = session();
     let replayed = serial.open(Arc::from(bytes.as_slice()), DocKind::Xlsx, &name).unwrap();
-    for (version, writer, op) in &records {
-        let made = run(&serial, &replayed, writer, op);
-        assert_eq!(made, Some(*version), "seed {seed}: commit order ({op:?})");
-        // the concurrent run's version of that number (kept in the history's window) against
-        // the serial replay's head
-        let theirs = shared
-            .numbered(&doc, *version)
-            .unwrap()
-            .expect("a committed version in the window");
+    for (at, (made, writer, op)) in records.iter().enumerate() {
+        assert_eq!(
+            run(&serial, &replayed, writer, op),
+            Some(*made),
+            "seed {seed}: commit order ({op:?})"
+        );
+        // the concurrent run's version of that number, where the history still numbers one so
+        // (a take-out renumbers the states after the step it takes) and no later call published
+        // that number again (a plain undo's), against the serial replay's head
+        let version = made.1;
+        if records
+            .get(at + 1..)
+            .unwrap_or_default()
+            .iter()
+            .any(|later| later.0 .1 == version)
+        {
+            continue;
+        }
+        let Some(theirs) = shared.numbered(&doc, version).unwrap() else {
+            continue;
+        };
         let mine = serial.snapshot(&replayed).unwrap();
         assert_eq!(
             ledger(mine.package()),

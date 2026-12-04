@@ -17,6 +17,7 @@ mod call;
 mod editor;
 mod format;
 mod model;
+mod undo_scope;
 
 pub use call::SlidesCall;
 pub use format::{SlidesDoc, SlidesFormat};

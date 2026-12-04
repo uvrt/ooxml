@@ -94,6 +94,30 @@ pub enum SessionError {
     /// (a workbook while the application's declared tables apply, until their port).
     #[error("{}", .0.message())]
     Refused(ToolError),
+    /// An undo or redo by scope on a document whose format undoes document-wide only.
+    #[error("{doc} ({}) undoes document-wide only: leave scope out", kind.as_str())]
+    WholeDocument {
+        /// The document's id.
+        doc: String,
+        /// Its kind.
+        kind: crate::DocKind,
+    },
+    /// The latest change in an undo's scope (or, `undone`, its latest scoped undo) cannot be
+    /// taken back (brought back) alone: it changed `parts`, of which `shared` are parts every
+    /// scope shares (`by_all`) or later changes outside the scope changed too.
+    #[error("{}", scope_entangled(scope, shared, *by_all, *undone))]
+    ScopeEntangled {
+        /// The scope as given.
+        scope: String,
+        /// The parts the change changed.
+        parts: Vec<String>,
+        /// The parts in the way.
+        shared: Vec<String>,
+        /// Whether those are parts every scope shares (else: later changes' too).
+        by_all: bool,
+        /// A redo's: the change was undone by scope.
+        undone: bool,
+    },
     /// The document's format takes no other editor's versions.
     #[error("another editor's version of a {} document", .0.as_str())]
     NoRefresh(crate::DocKind),
@@ -140,8 +164,39 @@ impl SessionError {
                 WayOut::one(serde_json::Value::from("docx")),
             ),
             SessionError::Refused(error) => error.clone(),
+            SessionError::WholeDocument { .. } => ToolError::refusal(
+                Refusal::InvalidArguments,
+                self.to_string(),
+                WayOut::one(serde_json::Value::from("undo without scope")),
+            )
+            .at("scope"),
+            SessionError::ScopeEntangled { parts, shared, .. } => {
+                ToolError::failure(Failure::Entangled, self.to_string())
+                    .at("scope")
+                    .with_detail("parts", serde_json::json!(parts))
+                    .with_detail("shared", serde_json::json!(shared))
+            }
             other => ToolError::internal(other.to_string(), "session"),
         }
+    }
+}
+
+/// A scope's latest change (`undone`: its latest scoped undo) that cannot be taken back
+/// (brought back) alone, in today's words (ooxml-edit's `_scoped`): it changed `shared`,
+/// parts every page shows (`by_all`), or shares parts with later changes outside it.
+fn scope_entangled(scope: &str, shared: &[String], by_all: bool, undone: bool) -> String {
+    if by_all {
+        format!(
+            "the latest change to {scope} also changed {}, which other pages show too: undo without scope (it \
+             reverts the latest changes, whoever made them), or change it back",
+            shared.join(", ")
+        )
+    } else {
+        let undone = if undone { "undone " } else { "" };
+        format!(
+            "the latest {undone}change to {scope} shares parts with later changes outside it: undo without scope \
+             (it reverts the latest changes, whoever made them), or leave it"
+        )
     }
 }
 

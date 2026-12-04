@@ -16,13 +16,14 @@ use crate::format::AnyVersion;
 use crate::history::{numbers_of, Direction, Numbers};
 use crate::model::PackageDoc;
 use crate::owners::{OwnUndo, Owners, StepOwner};
+use crate::refs::ScopedStep;
 use crate::SessionError;
 use ooxml_opc::Package;
 use ooxml_store::{
-    AttemptState, Caller, DocModel, Error, HandedBack, HistoryOutcome, InOp, LockTimes, OpTxn, Seq, Snapshot, Store,
-    StoreError, StoreStats, Txn, TxnMark, TxnOwner,
+    AttemptState, Caller, DocModel, Error, HandedBack, HistoryOutcome, InOp, KeySet, LockTimes, OpTxn, Seq, Snapshot,
+    StepInfo, Store, StoreError, StoreStats, Txn, TxnMark, TxnOwner,
 };
-use ooxml_tools::Meanwhile;
+use ooxml_tools::{Meanwhile, ToolError};
 use std::marker::PhantomData;
 use std::sync::Arc;
 
@@ -38,13 +39,72 @@ pub struct StepBy<'a> {
 }
 
 /// What a run of undos or redos did ([`StoredDoc::history`]).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Moved {
     /// How many were done.
     pub count: usize,
     /// The version the last one published, `(seq, state number)`; `None` where none was
     /// done.
     pub last: Option<(u64, u64)>,
+    /// A run by scope: each step it took back (or brought back) in states
+    /// ([`ScopedStep`]), in order; empty for any other run.
+    pub scoped: Vec<ScopedStep>,
+}
+
+/// A format whose undo takes a scope (ooxml-edit's `undo_scope` and `undo_shared`: a deck's
+/// slide): what a scope names, what every scope shares, and the names a reply gives keys.
+pub trait UndoScopes<D: DocModel>: Send + Sync {
+    /// The keys `scope` names on `at`: a scoped undo takes back the latest step that wrote
+    /// one, a scoped redo brings back the latest such step a scoped undo took back.
+    ///
+    /// # Errors
+    /// The format's refusal of the scope (no such page), at `scope`.
+    fn keys(&self, at: &D, scope: &str) -> Result<KeySet<D::Key>, ToolError>;
+
+    /// The keys every scope shares on `at` (a template every page is drawn from): a step
+    /// that wrote one is no one scope's to take back.
+    fn shared(&self, at: &D) -> KeySet<D::Key>;
+
+    /// `key`'s name as a reply names it (a part's name); `None` for one it does not name.
+    fn name(&self, key: &D::Key) -> Option<String>;
+}
+
+/// An undo's scope, as the format reads it ([`UndoScopes`]).
+struct Scope<'s, D: DocModel> {
+    /// The scope as given.
+    text: &'s str,
+    scopes: &'s dyn UndoScopes<D>,
+    keys: KeySet<D::Key>,
+    shared: KeySet<D::Key>,
+}
+
+impl<D: DocModel> Scope<'_, D> {
+    /// `keys`' names, sorted.
+    fn names(&self, keys: &KeySet<D::Key>) -> Vec<String> {
+        let mut names: Vec<String> = keys
+            .keys()
+            .map(|keys| keys.iter().filter_map(|key| self.scopes.name(key)).collect())
+            .unwrap_or_default();
+        names.sort();
+        names.dedup();
+        names
+    }
+
+    /// `step` cannot be taken back (`undone`: brought back) alone: `overlap` is in the way.
+    fn entangled(&self, step: &StepInfo<D::Key>, overlap: &KeySet<D::Key>, by_all: bool, undone: bool) -> SessionError {
+        let parts = self.names(&step.writes);
+        let shared = match overlap {
+            KeySet::Everything => parts.clone(),
+            keys => self.names(keys),
+        };
+        SessionError::ScopeEntangled {
+            scope: self.text.to_owned(),
+            parts,
+            shared,
+            by_all,
+            undone,
+        }
+    }
 }
 
 /// What holds a format's store of the model `D`, told as the store's versions are made.
@@ -69,6 +129,11 @@ pub trait Holds<D: DocModel>: Send + Sync + 'static {
     /// The version `seq` ended a step whose state is numbered `number`. Nothing by default.
     fn numbered(&self, seq: u64, number: u64) {
         let _ = (seq, number);
+    }
+
+    /// The format's undo scopes; `None` (the default) where it undoes document-wide only.
+    fn undo_scopes(&self) -> Option<&dyn UndoScopes<D>> {
+        None
     }
 }
 
@@ -179,22 +244,62 @@ impl<D: DocModel, H: Holds<D>> Stored<D, H> {
         self.owners.renumbered(renumbered);
     }
 
-    /// Up to `steps` undos or redos as `caller` (`None`: the session's own); an error stops
+    /// `scope` as the format reads it on the head.
+    ///
+    /// # Errors
+    /// The format's refusal of the scope; an internal error where the format has no scopes
+    /// (which the session refuses before: [`StoredDoc::scoped_undo`]).
+    fn scope<'s>(&'s self, scope: &'s str) -> Result<Scope<'s, D>, SessionError> {
+        let scopes = self.held.undo_scopes().ok_or_else(|| {
+            SessionError::Refused(ToolError::internal(
+                "a scope where the format has none",
+                "session:stored",
+            ))
+        })?;
+        let head = self.store().snapshot();
+        let keys = scopes.keys(head.doc(), scope).map_err(SessionError::Refused)?;
+        Ok(Scope {
+            text: scope,
+            scopes,
+            shared: scopes.shared(head.doc()),
+            keys,
+        })
+    }
+
+    /// Up to `steps` undos or redos as `caller` (`None`: the session's own), within `scope`
+    /// where one is given (ooxml-edit's `_scoped`, or a caller's own in it); an error stops
     /// the run, and is the run's when nothing was done yet.
-    fn history_run(&self, steps: usize, caller: Option<&str>, direction: Direction) -> Result<Moved, SessionError> {
-        let (mut done, mut last) = (0, None);
+    fn history_run(
+        &self,
+        steps: usize,
+        caller: Option<&str>,
+        direction: Direction,
+        scope: Option<&str>,
+    ) -> Result<Moved, SessionError> {
+        let scope = scope.map(|scope| self.scope(scope)).transpose()?;
+        let (mut done, mut last, mut scoped) = (0, None, Vec::new());
         while done < steps {
-            let outcome = match (direction, caller) {
-                (Direction::Undo, None) => plain(self.store().undo()),
-                (Direction::Redo, None) => plain(self.store().redo()),
-                (Direction::Undo, Some(caller)) => self.own_undo(caller),
-                (Direction::Redo, Some(caller)) => self.own_redo(caller),
+            let outcome = match (direction, caller, &scope) {
+                (_, None, Some(scope)) => self.scoped(scope, direction),
+                (Direction::Undo, None, None) => plain(self.store().undo()),
+                (Direction::Redo, None, None) => plain(self.store().redo()),
+                (Direction::Undo, Some(caller), scope) => self.own_undo(caller, scope.as_ref()),
+                (Direction::Redo, Some(caller), scope) => self.own_redo(caller, scope.as_ref()),
             };
             match outcome {
-                Ok(Some(outcome)) => {
+                Ok(Some((outcome, step))) => {
                     self.moved(&outcome.previous, &outcome.version, caller)?;
                     self.renumbered(&outcome.renumbered);
-                    last = Some((outcome.version.seq().0, outcome.version.number()));
+                    let version = outcome.version.number();
+                    if let (Some(step), Some(_)) = (step, &scope) {
+                        scoped.push(ScopedStep {
+                            before: step.from_number,
+                            after: step.number,
+                            version,
+                            renumbered: outcome.renumbered.iter().map(|r| (r.was, r.now)).collect(),
+                        });
+                    }
+                    last = Some((outcome.version.seq().0, version));
                     done += 1;
                 }
                 Ok(None) => break,
@@ -202,23 +307,62 @@ impl<D: DocModel, H: Holds<D>> Stored<D, H> {
                 Err(_) => break,
             }
         }
-        Ok(Moved { count: done, last })
+        Ok(Moved {
+            count: done,
+            last,
+            scoped,
+        })
     }
 
-    /// Undo `caller`'s latest step when it is the document's latest; `None` when it has none.
-    fn own_undo(&self, caller: &str) -> Result<Option<HistoryOutcome<D>>, SessionError> {
+    /// One undo or redo by `scope` (ooxml-edit's `History.undo_in` and `redo_in`): the latest
+    /// step that wrote a key of it taken out from under the later ones, or the latest such
+    /// step a scoped undo took back brought back; with that step. `None` when there is none.
+    fn scoped(&self, scope: &Scope<'_, D>, direction: Direction) -> Taken<D> {
         let store = self.store();
+        let undone = direction == Direction::Redo;
+        let listed = if undone { store.taken_out() } else { store.steps() };
+        let Some(step) = listed.into_iter().rev().find(|s| s.writes.intersects(&scope.keys)) else {
+            return Ok(None);
+        };
+        if !undone {
+            let common = step.writes.intersection(&scope.shared);
+            if !common.is_empty() {
+                return Err(scope.entangled(&step, &common, true, false));
+            }
+        }
+        let outcome = if undone {
+            store.redo_step(step.step)
+        } else {
+            store.undo_step(step.step, &scope.shared)
+        };
+        match outcome {
+            Ok(outcome) => Ok(Some((outcome, Some(step)))),
+            Err(StoreError::Entangled { overlap, .. }) => Err(scope.entangled(&step, &overlap, false, undone)),
+            Err(error) => Err(crate::store_error::<D>(error, Meanwhile::History)),
+        }
+    }
+
+    /// Undo `caller`'s latest step (in `scope`, where given) when it is the document's
+    /// latest, or, past later steps, where only other editors' follow it or the format has
+    /// undo scopes (taken out from under them, as a scoped undo: ooxml-edit's `OwnUndoing`);
+    /// `None` when it has none.
+    fn own_undo(&self, caller: &str, scope: Option<&Scope<'_, D>>) -> Taken<D> {
+        let store = self.store();
+        let scopes = self.held.undo_scopes();
         loop {
             let steps = store.steps();
-            let Some(index) = steps.iter().rposition(|s| s.caller.as_deref() == Some(caller)) else {
+            let mine = |s: &StepInfo<D::Key>| {
+                s.caller.as_deref() == Some(caller) && scope.is_none_or(|scope| s.writes.intersects(&scope.keys))
+            };
+            let Some(index) = steps.iter().rposition(mine) else {
                 return Ok(None);
             };
             let (Some(step), later) = (steps.get(index), steps.get(index + 1..).unwrap_or_default()) else {
                 return Ok(None);
             };
-            // past another editor's later steps only (never taken back): scoped, refused
-            // where entangled with one of them
-            let scoped = !later.is_empty() && later.iter().all(|s| s.foreign);
+            // past another editor's later steps (never taken back), or any later steps where
+            // the format has scopes: taken out, refused where entangled with one of them
+            let scoped = !later.is_empty() && (scopes.is_some() || later.iter().all(|s| s.foreign));
             if !later.is_empty() && !scoped {
                 return Err(SessionError::Entangled {
                     step: step.number,
@@ -226,7 +370,8 @@ impl<D: DocModel, H: Holds<D>> Stored<D, H> {
                 });
             }
             let undone = if scoped {
-                store.undo_step(step.step, &ooxml_store::KeySet::new())
+                let shared = scopes.map(|s| s.shared(store.snapshot().doc())).unwrap_or_default();
+                store.undo_step(step.step, &shared)
             } else {
                 store.undo_newest(step.step)
             };
@@ -238,21 +383,36 @@ impl<D: DocModel, H: Holds<D>> Stored<D, H> {
                         seq: step.step.0,
                         scoped,
                     });
-                    return Ok(Some(outcome));
+                    return Ok(Some((outcome, Some(step.clone()))));
                 }
                 // another commit came first: it is the later change now
                 Err(StoreError::NotNext { .. }) => {}
+                // a later step of this session's is tied to it
+                Err(StoreError::Entangled { .. }) if later.iter().any(|s| !s.foreign) => {
+                    return Err(SessionError::Entangled {
+                        step: step.number,
+                        later: later.iter().map(|s| s.number).collect(),
+                    });
+                }
                 Err(error) => return Err(crate::store_error::<D>(error, Meanwhile::History)),
             }
         }
     }
 
-    /// Redo `caller`'s latest own undo when it is the next redo brings back; `None` when it
-    /// has none (an own undo whose redo went is let go).
-    fn own_redo(&self, caller: &str) -> Result<Option<HistoryOutcome<D>>, SessionError> {
+    /// Redo `caller`'s latest own undo (of a step in `scope`, where given) when it is the
+    /// next redo brings back; `None` when it has none (an own undo whose redo went is let go).
+    fn own_redo(&self, caller: &str, scope: Option<&Scope<'_, D>>) -> Taken<D> {
         let store = self.store();
         loop {
-            let Some(undo) = self.owners.latest_undo(caller) else {
+            let in_scope = |undo: &OwnUndo| {
+                scope.is_none_or(|scope| {
+                    let listed = store.taken_out().into_iter().chain(store.redoable());
+                    listed
+                        .filter(|s| s.step.0 == undo.seq)
+                        .any(|s| s.writes.intersects(&scope.keys))
+                })
+            };
+            let Some(undo) = self.owners.latest_undo_where(caller, in_scope) else {
                 return Ok(None);
             };
             if undo.scoped {
@@ -261,7 +421,7 @@ impl<D: DocModel, H: Holds<D>> Stored<D, H> {
                 return match store.redo_step(Seq(undo.seq)) {
                     Ok(outcome) => {
                         self.owners.forget(&undo);
-                        Ok(Some(outcome))
+                        Ok(Some((outcome, None)))
                     }
                     Err(StoreError::UnknownStep { .. }) => {
                         self.owners.forget(&undo);
@@ -281,7 +441,7 @@ impl<D: DocModel, H: Holds<D>> Stored<D, H> {
             match store.redo_next(Seq(undo.seq)) {
                 Ok(outcome) => {
                     self.owners.forget(&undo);
-                    return Ok(Some(outcome));
+                    return Ok(Some((outcome, None)));
                 }
                 // another undo or redo came first: look again
                 Err(StoreError::NotNext { .. }) => {}
@@ -327,10 +487,14 @@ fn prepare_batch<D: DocModel>(tx: &mut Txn<'static, D>, ops: &dyn BatchOps) -> R
     Ok(())
 }
 
+/// What one undo or redo of a run did, with the step it took back where it names one;
+/// `None` when there was none to take.
+type Taken<D> = Result<Option<(HistoryOutcome<D>, Option<StepInfo<<D as DocModel>::Key>>)>, SessionError>;
+
 /// A plain undo's or redo's outcome; `None` when there was none to take.
-fn plain<D: DocModel>(outcome: Result<HistoryOutcome<D>, Error<D>>) -> Result<Option<HistoryOutcome<D>>, SessionError> {
+fn plain<D: DocModel>(outcome: Result<HistoryOutcome<D>, Error<D>>) -> Taken<D> {
     match outcome {
-        Ok(outcome) => Ok(Some(outcome)),
+        Ok(outcome) => Ok(Some((outcome, None))),
         Err(StoreError::NothingToUndo | StoreError::NothingToRedo) => Ok(None),
         Err(error) => Err(crate::store_error::<D>(error, Meanwhile::History)),
     }
@@ -372,13 +536,25 @@ pub trait StoredDoc: Send + Sync {
     /// no redo).
     fn arrived_step(&self, seq: u64, number: u64, owner: StepOwner);
 
+    /// Whether the format undoes by scope ([`Holds::undo_scopes`]).
+    fn scoped_undo(&self) -> bool;
+
     /// Up to `steps` undos or redos as `caller` (`None`: the session's own; a named caller,
-    /// its own): how many were done, and the version the last one published.
+    /// its own), within `scope` where one is given (the format's [`UndoScopes`]): how many
+    /// were done, and the version the last one published.
     ///
     /// # Errors
-    /// [`SessionError::Entangled`] or [`SessionError::RedoNotNext`] when nothing was done
-    /// yet; the store's.
-    fn history(&self, steps: usize, caller: Option<&str>, direction: Direction) -> Result<Moved, SessionError>;
+    /// [`SessionError::Entangled`], [`SessionError::RedoNotNext`] or
+    /// [`SessionError::ScopeEntangled`] when nothing was done yet; the format's refusal of
+    /// the scope (one where the format has none: the session asks [`StoredDoc::scoped_undo`]
+    /// first); the store's.
+    fn history(
+        &self,
+        steps: usize,
+        caller: Option<&str>,
+        direction: Direction,
+        scope: Option<&str>,
+    ) -> Result<Moved, SessionError>;
 
     /// Open `owner`'s step group: the mark it opened at.
     ///
@@ -484,8 +660,18 @@ impl<D: DocModel, H: Holds<D>> StoredDoc for Stored<D, H> {
         self.owners.arrived(number, owner);
     }
 
-    fn history(&self, steps: usize, caller: Option<&str>, direction: Direction) -> Result<Moved, SessionError> {
-        self.history_run(steps, caller, direction)
+    fn scoped_undo(&self) -> bool {
+        self.held.undo_scopes().is_some()
+    }
+
+    fn history(
+        &self,
+        steps: usize,
+        caller: Option<&str>,
+        direction: Direction,
+        scope: Option<&str>,
+    ) -> Result<Moved, SessionError> {
+        self.history_run(steps, caller, direction, scope)
     }
 
     fn open_group(&self, owner: TxnOwner) -> Result<TxnMark, SessionError> {

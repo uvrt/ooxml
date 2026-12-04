@@ -8,13 +8,17 @@
 //! other way when that one would work. The session runs it itself: it moves
 //! the document's history, which no tool handler is handed.
 //!
-//! Must not: take a scope (a Word body is one scope every change shares: the definition has
-//! none; a deck's undo by scope waits for its port, refused as not supported), or run
-//! inside a batch.
+//! With `scope` (a deck's: the definition gives it for decks only), the latest changes to
+//! it alone ([`crate::Session::history_in`], ooxml-edit's `_scoped`), refused in today's words
+//! where the latest is entangled -- with parts every page shows, or with later changes
+//! outside it -- and as invalid where the document's format undoes document-wide only (a Word
+//! body is one scope every change shares).
+//!
+//! Must not: run inside a batch.
 
 use crate::history::{Direction, NumberedStep, Numbers};
 use crate::owners::Owners;
-use crate::{CallContext, DocId, DocKind, Session, SessionError, Undone};
+use crate::{CallContext, Session, SessionError, Undone};
 use ooxml_tools::{Accepted, Done, Failure, Refusal, ToolArgs, ToolError, ToolResult, TryCall, WayOut};
 use serde_json::{json, Map, Value};
 
@@ -37,6 +41,29 @@ pub struct Undo {
     pub redo: Option<bool>,
 }
 
+/// `undo`'s arguments where a format of the session undoes by scope
+/// ([`crate::Registry::undo_by_scope`]): [`Undo`]'s and the scope, for those formats' kinds.
+#[derive(ToolArgs, Debug, Clone, PartialEq)]
+#[tool(
+    name = "undo",
+    description = include_str!("undo.md"),
+    role = "edit",
+    mutates = false,
+    batchable = false
+)]
+pub struct ScopedUndo {
+    /// Document id.
+    pub doc: String,
+    /// Steps, 1-50. Default 1.
+    #[arg(minimum = 1, maximum = 50)]
+    pub steps: Option<i64>,
+    /// Redo instead. Default false.
+    pub redo: Option<bool>,
+    /// A slide's (256) changes only. Default: the latest, anywhere.
+    #[arg(kinds("pptx"))]
+    pub scope: Option<String>,
+}
+
 /// The tool's name.
 pub const UNDO: &str = "undo";
 
@@ -47,9 +74,6 @@ impl Session {
     /// `undo`: its arguments taken as meant and validated, then the document's history
     /// moved and the reply worded.
     pub(crate) fn call_undo(&self, arguments: Value, context: &CallContext) -> ToolResult<Value> {
-        if let Some(error) = self.waiting_undo_scope(&arguments) {
-            return Self::undo_reply(ToolResult::failed(error));
-        }
         let spec = self.registry().undo_spec();
         let accepted = spec.accept(arguments).and_then(|Accepted { arguments, notes }| {
             let (named, opened) = self.document_of(spec, &arguments, None)?;
@@ -65,21 +89,25 @@ impl Session {
         } else {
             Direction::Undo
         };
+        let scope = arguments.get("scope").and_then(Value::as_str);
         let asked = Asked {
             doc: &named,
             caller: context.caller.name(),
+            scope,
             steps,
             direction,
         };
         let id = opened.id().clone();
         // (at most 50: the definition's bound)
-        let moved = self.history(&id, usize::try_from(steps).unwrap_or(usize::MAX), context, direction);
+        let count = usize::try_from(steps).unwrap_or(usize::MAX);
+        let moved = self.history_scoped(&id, count, context, direction, scope);
         let mut result = match moved {
             Ok(undone) if undone.count > 0 => {
-                let mut result = ToolResult::done(asked.done(undone));
-                result.warnings.extend(asked.fewer(undone));
+                let mut result = ToolResult::done(asked.done(&undone));
+                result.warnings.extend(asked.fewer(&undone));
                 result.version = Some(undone.version);
                 result.app.commit = undone.seq;
+                result.app.scoped = undone.scoped;
                 result
             }
             Ok(_) => ToolResult::failed(match (self.numbers(&id), self.document(&id)) {
@@ -102,28 +130,6 @@ impl Session {
         Self::undo_reply(result)
     }
 
-    /// A deck's undo by scope (0.1's: a slide's own steps), which waits for its port:
-    /// refused as not supported, the undo without it as the way out; asked before the
-    /// arguments are accepted (a host accepts them first). Elsewhere a scope is an argument
-    /// the definition does not take (refused as it is accepted).
-    #[must_use]
-    pub fn waiting_undo_scope(&self, arguments: &Value) -> Option<ToolError> {
-        let given = arguments.as_object()?;
-        given.get("scope")?;
-        let id = DocId::parse(given.get("doc")?.as_str()?)?;
-        if self.kind_of(&id).ok()? != DocKind::Pptx {
-            return None;
-        }
-        let mut without = given.clone();
-        without.remove("scope");
-        let retry = TryCall {
-            tool: UNDO.to_owned(),
-            arguments: without,
-            fill: Vec::new(),
-        };
-        Some(ToolError::not_supported("undo by scope on a deck", WayOut::call(retry)))
-    }
-
     fn undo_reply(mut result: ToolResult<Value>) -> ToolResult<Value> {
         result.app.tool = UNDO.to_owned();
         result
@@ -136,6 +142,8 @@ struct Asked<'a> {
     doc: &'a str,
     /// The caller's key (`None`: the session's own undo).
     caller: Option<&'a str>,
+    /// The scope given.
+    scope: Option<&'a str>,
     steps: u64,
     direction: Direction,
 }
@@ -149,15 +157,19 @@ impl Asked<'_> {
     }
 
     /// `undone` steps taken: what was done, and how many of those asked for.
-    fn done(&self, undone: Undone) -> Done<Value> {
+    fn done(&self, undone: &Undone) -> Done<Value> {
         let verb = match self.direction {
             Direction::Undo => "Undid",
             Direction::Redo => "Redid",
         };
         let own = if self.caller.is_some() { " of your own" } else { "" };
-        let mut done = Done::new(format!("{verb} {}{own} step(s) of {}", undone.count, self.doc));
+        let of = self.scope.map(|scope| format!(" of {scope}")).unwrap_or_default();
+        let mut done = Done::new(format!("{verb} {}{own} step(s){of} of {}", undone.count, self.doc));
         done.changed.push(self.doc.to_owned());
         let mut data = Map::new();
+        if let Some(scope) = self.scope {
+            data.insert("scope".into(), Value::from(scope));
+        }
         data.insert("steps".into(), Value::from(undone.count));
         data.insert("version".into(), Value::from(undone.version));
         if self.caller.is_some() {
@@ -168,7 +180,7 @@ impl Asked<'_> {
     }
 
     /// A caller's own undo or redo that took fewer steps than asked: why.
-    fn fewer(&self, undone: Undone) -> Option<String> {
+    fn fewer(&self, undone: &Undone) -> Option<String> {
         let count = u64::try_from(undone.count).unwrap_or(u64::MAX);
         (self.caller.is_some() && count < self.steps).then(|| {
             format!(
@@ -274,6 +286,21 @@ impl Asked<'_> {
                     self.doc
                 ),
             ),
+            SessionError::WholeDocument { .. } => {
+                let mut arguments = Map::new();
+                arguments.insert("doc".into(), Value::from(self.doc));
+                arguments.insert("steps".into(), Value::from(self.steps));
+                if self.direction == Direction::Redo {
+                    arguments.insert("redo".into(), Value::Bool(true));
+                }
+                let retry = TryCall {
+                    tool: UNDO.to_owned(),
+                    arguments,
+                    fill: Vec::new(),
+                };
+                // (the undo without it as the way out)
+                error.to_tool_error().with_way_out(WayOut::call(retry))
+            }
             other => other.to_tool_error(),
         }
     }

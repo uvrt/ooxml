@@ -120,20 +120,7 @@ impl<'a> FromIterator<(&'a str, &'a str)> for RefMap {
     }
 }
 
-/// What a scoped undo or redo did to a document's states (ooxml-edit's `ScopedStep`): the
-/// states the step went from and to when it was made, the state the document is in now,
-/// and, for an undo, each rewritten state's old number and its new one, in order.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ScopedStep {
-    /// The state the step was made on.
-    pub before: u64,
-    /// The state it made.
-    pub after: u64,
-    /// The document's state now.
-    pub version: u64,
-    /// Each later state's old number and its new one (an undo's).
-    pub renumbered: Vec<(u64, u64)>,
-}
+pub use ooxml_tools::ScopedStep;
 
 /// One document's refs: as they are now, as each state had them, and who defined each.
 #[derive(Debug, Clone, Default)]
