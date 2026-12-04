@@ -5,6 +5,10 @@
 //! part it wrote: the tinted SVG as text, the other parts by their bytes' digest, the PNG
 //! fallback by its size and decoded pixels (the same resvg draws both; the PNG encoders
 //! differ, so its bytes are not compared).
+//!
+//! What Word makes of a tinted SVG: `crates/ooxml-oracle/word/observations/svg-tint-word.json`
+//! (`word/probes/svg_tint_probe.py`): Word draws the recoloured SVG, not its fallback, and keeps
+//! the theme colour's class on a save.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
 
 use crate::common::{Never, Still, Unlimited};
@@ -24,6 +28,7 @@ use std::sync::Arc;
 const REFERENCE: &str = include_str!("../golden/picture_tint/reference-0.1.json");
 const THEMED: &[u8] = include_bytes!("../golden/picture_tint/themed.docx");
 const PLAIN: &[u8] = include_bytes!("../golden/picture_tint/plain.docx");
+const WORD: &str = include_str!("../../../ooxml-oracle/word/observations/svg-tint-word.json");
 
 fn hex(digest: &[u8]) -> String {
     digest.iter().map(|b| format!("{b:02x}")).collect()
@@ -181,4 +186,22 @@ fn a_tinted_svg_is_what_docx_agent_0_1_wrote() {
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// Word's screen (svg-tint-word.json): the tinted icons drawn in their tints, the untinted one
+/// as given, none of the fallbacks (solid red in the second document) drawn, and the class kept
+/// on Word's save: the SVG is what Word shows, so a tint is in the SVG.
+#[test]
+fn word_draws_the_tinted_svg_not_its_fallback() {
+    let word: Value = serde_json::from_str(WORD).unwrap();
+    for shown in ["tinted", "red_fallbacks"] {
+        let colours = &word[shown]["colours"];
+        assert_eq!(word[shown]["outcome"], "done", "{shown}");
+        for drawn in ["accent2", "00B050", "as given (blue)"] {
+            assert!(colours[drawn]["pixels"].as_u64().unwrap() > 1000, "{shown} {drawn}");
+        }
+        assert_eq!(colours["red"]["pixels"], 0, "{shown}");
+    }
+    assert_eq!(word["resaved"]["accent2_class_kept"], true);
+    assert_eq!(word["resaved"]["rgb_kept"], true);
 }
