@@ -116,7 +116,7 @@ impl Pattern {
         match args.regex {
             Some(true) => PyRegex::new(&args.find, false)
                 .map(Pattern::Regex)
-                .map_err(|why| regex_refusal(args, &why.0, "regex")),
+                .map_err(|why| regex_refusal(args, &why.why, "regex")),
             _ => Ok(Pattern::Literal(args.find.chars().collect())),
         }
     }
@@ -132,7 +132,7 @@ impl Pattern {
     fn matches(&self, args: &ReplaceText, text: &str) -> Result<Vec<(usize, usize)>, ToolError> {
         Ok(match self {
             Pattern::Literal(needle) => literal_matches(&text.chars().collect::<Vec<_>>(), needle),
-            Pattern::Regex(regex) => regex.find(text).map_err(|why| regex_refusal(args, &why.0, "regex"))?,
+            Pattern::Regex(regex) => regex.find(text).map_err(|why| regex_refusal(args, &why.why, "regex"))?,
         })
     }
 
@@ -144,7 +144,7 @@ impl Pattern {
             Pattern::Regex(regex) => {
                 let found = regex
                     .find_expanded(text, &args.replace)
-                    .map_err(|why| regex_refusal(args, &why.0, "replace"))?;
+                    .map_err(|why| regex_refusal(args, &why.why, "replace"))?;
                 let chars: Vec<char> = text.chars().collect();
                 let mut out = String::new();
                 let mut at = 0;

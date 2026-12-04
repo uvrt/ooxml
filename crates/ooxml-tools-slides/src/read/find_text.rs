@@ -37,7 +37,7 @@ pub fn find_text(args: &FindText, call: &DeckCall<'_>, _: &dyn Cancel) -> Result
     }
     let deck = call.deck;
     let pattern = match args.regex {
-        Some(true) => Some(PyRegex::new(&args.text, false).map_err(|why| regex_refusal(args, &why.0))?),
+        Some(true) => Some(PyRegex::new(&args.text, false).map_err(|why| regex_refusal(args, &why.why))?),
         _ => None,
     };
     let (scope, named) = match args.stories {
@@ -64,7 +64,7 @@ pub fn find_text(args: &FindText, call: &DeckCall<'_>, _: &dyn Cancel) -> Result
     for block in &blocks {
         let text: Vec<char> = block.text.chars().collect();
         let found = match &pattern {
-            Some(regex) => regex.find(&block.text).map_err(|why| regex_refusal(args, &why.0))?,
+            Some(regex) => regex.find(&block.text).map_err(|why| regex_refusal(args, &why.why))?,
             None => literal_matches(&text, &needle),
         };
         for (start, end) in found.into_iter().filter(|(s, e)| e > s) {

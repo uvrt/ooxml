@@ -159,11 +159,11 @@ fn pattern_of(args: &ReplaceText) -> Result<Arc<dyn Pattern>, ToolError> {
             Literal::new(&args.find, true, false, &args.replace).map_err(|e| edit_refusal(e, "", find_call(args)))?;
         return Ok(Arc::new(literal));
     }
-    let regex = PyRegex::new(&args.find, false).map_err(|why| regex_refusal(args, "find", &why.0))?;
+    let regex = PyRegex::new(&args.find, false).map_err(|why| regex_refusal(args, "find", &why.why))?;
     // the template read once, whatever the text holds (no pattern here matches "")
     regex
         .find_expanded("", &args.replace)
-        .map_err(|why| regex_refusal(args, "replace", &why.0))?;
+        .map_err(|why| regex_refusal(args, "replace", &why.why))?;
     Ok(Arc::new(PythonPattern {
         regex,
         template: args.replace.clone(),
@@ -180,7 +180,7 @@ struct PythonPattern {
 
 impl Pattern for PythonPattern {
     fn matches(&self, text: &str) -> Result<Vec<(usize, usize, String)>, String> {
-        self.regex.find_expanded(text, &self.template).map_err(|why| why.0)
+        self.regex.find_expanded(text, &self.template).map_err(|why| why.why)
     }
 }
 

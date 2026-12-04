@@ -1,0 +1,1 @@
+- A file that is not a ZIP archive at all is refused as "File is not a zip file", in 0.1's words.
