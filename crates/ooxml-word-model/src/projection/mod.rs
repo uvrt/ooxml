@@ -615,7 +615,9 @@ fn picture_bullets(
             .filter(|r| !r.external)
             .and_then(|r| r.target_part.clone());
         let pixels = match image.filter(|i| package.has_part(i)) {
-            Some(image) => package.read(&image)?.and_then(|bytes| crate::imagemeta::pixels(&bytes)),
+            Some(image) => package
+                .read(&image)?
+                .and_then(|bytes| ooxml_drawingml::picture_header::image_pixel_size(&bytes)),
             None => None,
         };
         out.insert(

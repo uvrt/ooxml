@@ -1,7 +1,8 @@
 //! Owns: what a deck's tool is handed ([`DeckCall`]: the deck at the version the call reads,
 //! the name the call gives it, the tool and its arguments as the host took them, the call's
-//! date and the clock its fields read from it ([`DeckCall::clock`]), and for an editing
-//! call the deck's editor its edits run through ([`DeckCall::editor`])), the
+//! date and the clock its fields read from it ([`DeckCall::clock`]), for an editing
+//! call the deck's editor its edits run through ([`DeckCall::editor`]), and the session's
+//! blobs and what a picture is placed with), the
 //! format's types ([`Slides`]), and the refusal of a tool or form not ported yet
 //! ([`not_supported`], decision D1's shape).
 //!
@@ -18,7 +19,7 @@ use std::fmt;
 
 /// The tools a deck is served by today, besides the session's history (`undo`): what a
 /// not-supported refusal names as the way out.
-pub const SERVED: [&str; 15] = [
+pub const SERVED: [&str; 16] = [
     "open_document",
     "close_document",
     "read_blob",
@@ -34,6 +35,7 @@ pub const SERVED: [&str; 15] = [
     "ppt_add_connector",
     "ppt_set_shape",
     "ppt_arrange",
+    "ppt_add_picture",
 ];
 
 /// The deck format's types: a tool reads, and edits through, one [`DeckCall`].
@@ -73,6 +75,11 @@ pub struct DeckCall<'a> {
     pub batch: bool,
     /// The values the host wrote into its arguments for references (`{{d:...}}`).
     pub written: &'a [Written],
+    /// The session's blobs, where the host hands them over (`ppt_add_picture`'s `image`).
+    pub blobs: Option<&'a dyn ooxml_tools::blobs::Blobs>,
+    /// What a call placing a picture reads beside the blobs: the application's asset
+    /// catalogue, the bytes the session keeps, the faces an SVG's fallback is drawn with.
+    pub pictures: ooxml_tools_pictures::PictureInputs<'a>,
 }
 
 impl fmt::Debug for DeckCall<'_> {

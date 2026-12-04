@@ -197,7 +197,7 @@ fn from_blob(args: &WordInsertMarkdown, editing: &Editing<'_>) -> Result<Option<
         return Ok(None);
     };
     let call = try_call(args);
-    let found = crate::blobs::blob(blobs, handle, &call)?;
+    let found = ooxml_tools_pictures::blob(blobs, handle, &call)?;
     let text = String::from_utf8(found.data.to_vec()).map_err(|_| {
         ToolError::refusal(
             Refusal::InvalidArguments,

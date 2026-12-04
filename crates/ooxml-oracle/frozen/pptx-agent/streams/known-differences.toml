@@ -237,3 +237,24 @@ tool = "ppt_arrange"
 at = 12
 fields = ["result.error.valid_options", "result.error.valid_options[0]"]
 cause = "Phase 4 T3c-2 (ooxml-tools-slides arrange::boxes): targets on more than one slide are refused with those on the first slide as options (rule 2's way out; 0.1 offered none)"
+
+# ppt_add_picture's refusals that offered no options (T3e-1): an asset the catalogue lacks
+# carries the search for it (the session's catalogue, as Word's word_drawings asset), and an SVG
+# 0.1's library refuses names the argument to give again (tool design rule 2's way out).
+[[difference]]
+rule = 1
+stream = "tests/test_recolor_and_assets"
+case = "test_recolor_and_assets::test_a_catalogue_is_searched_and_its_assets_placed_by_id#1"
+tool = "ppt_add_picture"
+at = 7
+fields = ["result.error.try_call.arguments.query", "result.error.try_call.tool"]
+cause = "Phase 4 T3e-1 (ooxml-tools-slides add_picture over ooxml-session's catalogue): an asset id the catalogue lacks is refused with the search for it as the call to make (rule 2's way out; 0.1 offered none), as Word's asset refusal"
+
+[[difference]]
+rule = 1
+stream = "tests/test_svg_pictures"
+case = "test_svg_pictures::test_ppt_add_picture_takes_an_svg_blob_to_insert_and_to_replace#1"
+tool = "ppt_add_picture"
+at = 8
+fields = ["result.error.valid_options", "result.error.valid_options[0]"]
+cause = "Phase 4 T3e-1 (ooxml-tools-slides add_picture): an SVG 0.1's library refuses names the argument to give again, image, as its option (rule 2's way out; 0.1 offered none)"

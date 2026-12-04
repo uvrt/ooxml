@@ -6,7 +6,7 @@
 //! a media part (one holding the same bytes reused); its size the natural one (pixels at
 //! the density the file states, else 96 to the inch) or a width keeping the aspect ratio.
 //! Tracked, the run is an insertion. And what a caller checks before: the picture's format
-//! and size ([`picture_size`]).
+//! and size ([`picture_size`]; the header read by `ooxml_drawingml::picture_header`).
 //!
 //! An SVG picture ([`SvgOriginal`]) is stored as Word stores one it inserts (measured, Word
 //! for Mac; docx-agent's round 17 P6, M1): the blip is its PNG fallback, the SVG a part of its
@@ -23,17 +23,15 @@ use crate::sink::{EditSink, TextWrite};
 use crate::work::scope_above;
 use crate::{EditError, Result, WordDoc};
 use ooxml_base::Limits;
+use ooxml_drawingml::picture_header::{image_format, natural_size, PictureRefused};
 use ooxml_drawingml::svg_picture::{ASVG_NS, SVG_BLIP_EXT_URI};
 use ooxml_store::{Command, Txn};
-use ooxml_word_model::imagemeta::{pixels_and_density, states_density};
 use std::sync::Arc;
 
 /// DrawingML's pictures.
 const PIC: &str = "http://schemas.openxmlformats.org/drawingml/2006/picture";
 /// Relationships.
 const R: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
-/// Word's density for a picture that states none (pixels per inch).
-const DEFAULT_DPI: f64 = 96.0;
 
 /// An inline picture inserted at a position.
 #[derive(Debug, Clone)]
@@ -61,54 +59,6 @@ pub struct SvgOriginal {
     pub size: (f64, f64),
 }
 
-/// A picture's extension and content type by its signature (docx-agent's `image_format`).
-///
-/// # Errors
-/// A refusal for any other format.
-pub fn image_format(data: &[u8]) -> Result<(&'static str, &'static str)> {
-    const FORMATS: [(&[u8], &str, &str); 5] = [
-        (b"\x89PNG\r\n\x1a\n", "png", "image/png"),
-        (b"\xff\xd8", "jpeg", "image/jpeg"),
-        (b"GIF87a", "gif", "image/gif"),
-        (b"GIF89a", "gif", "image/gif"),
-        (b"BM", "bmp", "image/bmp"),
-    ];
-    FORMATS
-        .iter()
-        .find(|(signature, _, _)| data.starts_with(signature))
-        .map(|(_, extension, kind)| (*extension, *kind))
-        .ok_or_else(|| EditError::Refused("not a PNG, JPEG, GIF or BMP picture".to_owned()))
-}
-
-/// A picture's natural size in points (docx-agent's `natural_size`): its pixels at the
-/// density it states in whole dots an inch (as Word takes a density in pixels per metre),
-/// else at 96 dpi.
-///
-/// # Errors
-/// A refusal when its size cannot be read.
-pub fn natural_size(data: &[u8]) -> Result<(f64, f64)> {
-    let unread = || EditError::Refused("the picture's size cannot be read".to_owned());
-    let (width, height, mut dx, mut dy) = pixels_and_density(data).ok_or_else(unread)?;
-    if width == 0 || height == 0 {
-        return Err(unread());
-    }
-    if !states_density(data) {
-        (dx, dy) = (DEFAULT_DPI, DEFAULT_DPI);
-    }
-    let whole = |d: f64| {
-        let d = d.round_ties_even();
-        if d == 0.0 {
-            DEFAULT_DPI
-        } else {
-            d
-        }
-    };
-    Ok((
-        f64::from(width) * 72.0 / whole(dx),
-        f64::from(height) * 72.0 / whole(dy),
-    ))
-}
-
 /// The size a picture of `data` takes with `width` (docx-agent's `_fit`): its natural size,
 /// or the width with the height keeping the aspect ratio; refused for a format other than
 /// PNG, JPEG, GIF or BMP or a size that cannot be read.
@@ -116,8 +66,13 @@ pub fn natural_size(data: &[u8]) -> Result<(f64, f64)> {
 /// # Errors
 /// As [`image_format`] and [`natural_size`].
 pub fn picture_size(data: &[u8], width: Option<f64>) -> Result<(f64, f64)> {
-    image_format(data)?;
-    Ok(fitted(natural_size(data)?, width))
+    image_format(data).map_err(refused)?;
+    Ok(fitted(natural_size(data).map_err(refused)?, width))
+}
+
+/// A picture header's refusal as an edit's.
+pub(crate) fn refused(error: PictureRefused) -> EditError {
+    EditError::Refused(error.0)
 }
 
 /// `natural` with `width`, the height keeping the aspect ratio (docx-agent's `_fit`).
@@ -189,7 +144,7 @@ impl Picture<'_> {
         name: impl Fn(u64) -> String,
         scope: &mut Vec<ooxml_xml::NamespaceDecl>,
     ) -> Result<(u64, Arc<ooxml_xml::Element>)> {
-        let format = image_format(self.image)?;
+        let format = image_format(self.image).map_err(refused)?;
         let rid = sink.media(part, self.image, format)?;
         let number = sink.draw_drawings(1)?.first().copied().unwrap_or(1);
         let ids = sink.draw(&format!("{part}\0picture"), 2)?;
@@ -302,7 +257,7 @@ impl InsertPicture {
     fn size(&self) -> Result<(f64, f64)> {
         match &self.svg {
             Some(svg) => {
-                image_format(&self.image)?;
+                image_format(&self.image).map_err(refused)?;
                 Ok(fitted(svg.size, self.width))
             }
             None => picture_size(&self.image, self.width),
@@ -404,11 +359,5 @@ mod tests {
         assert!(is_cell("t@body/0/c12,3"));
         assert!(!is_cell("p:1A2B3C4D@0"));
         assert!(!is_cell("t:1A2B3C4D/c0"));
-    }
-
-    #[test]
-    fn other_formats_refused() {
-        assert!(image_format(b"<svg/>").is_err());
-        assert_eq!(image_format(b"GIF89a....").ok(), Some(("gif", "image/gif")));
     }
 }

@@ -1,0 +1,348 @@
+//! Owns: a deck's pictures as pptx-agent 0.1 writes them (its `Slide.add_picture`,
+//! `Shape.replace_image` and `Shape.insert_picture`): an image stored once under `ppt/media`
+//! ([`with_media`]: a part holding the same bytes, of the same type, reused, else
+//! `imageN.<ext>` with its type declared as `add_part` declares one), an SVG beside it
+//! ([`with_svg_media`]), the image's format by its signature ([`media_kind`],
+//! `sniff_image_extension`); a new `p:pic` ([`picture`]: "Picture N" with its aspect locked, or
+//! for an SVG "Graphic N" unlocked as PowerPoint names an inserted SVG, its blip stretched
+//! over its frame, the SVG behind the blip's extension); a picture shown another image
+//! ([`reimaged`]: the blip's image and SVG replaced, its crop dropped); and an empty picture
+//! placeholder filled ([`filling`]: the picture taking the placeholder's `p:ph`, id, name and
+//! place, cropped to its box by [`crop`]).
+//!
+//! Must not: draw an SVG's fallback (the tool hands it in), draw an id (the ledger's), decide
+//! a frame, or release a relationship (the edit settles its parts).
+
+use crate::new_parts::{a, p, A, R};
+use crate::reshape::{replaced, shape_at};
+use ooxml_drawingml::shape_props::{preset_geometry, xfrm, Transform};
+use ooxml_drawingml::svg_picture::{ASVG_NS, SVG_BLIP_EXT_URI, SVG_CONTENT_TYPE};
+use ooxml_opc::write::{part_with_bytes, unused_name, with_declared, with_relationship};
+use ooxml_opc::{OpcError, Package};
+use ooxml_xml::owned::Owned;
+use ooxml_xml::view::child;
+use ooxml_xml::{Element, Name, QName};
+use std::sync::Arc;
+
+/// The relationship type of a picture (an SVG's too, as PowerPoint writes it).
+pub const REL_IMAGE: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/image";
+/// Where a deck keeps its pictures.
+const MEDIA: &str = "ppt/media";
+
+/// An image's extension and content type by its signature (0.1's `sniff_image_extension`
+/// and `IMAGE_CONTENT_TYPES`): PNG, JPEG, GIF, BMP or TIFF; `None` for any other.
+#[must_use]
+pub fn media_kind(data: &[u8]) -> Option<(&'static str, &'static str)> {
+    const KINDS: [(&[u8], &str, &str); 7] = [
+        (b"\x89PNG\r\n\x1a\n", "png", "image/png"),
+        (b"\xff\xd8\xff", "jpeg", "image/jpeg"),
+        (b"GIF87a", "gif", "image/gif"),
+        (b"GIF89a", "gif", "image/gif"),
+        (b"BM", "bmp", "image/bmp"),
+        (b"II*\x00", "tiff", "image/tiff"),
+        (b"MM\x00*", "tiff", "image/tiff"),
+    ];
+    KINDS
+        .iter()
+        .find(|(signature, _, _)| data.starts_with(signature))
+        .map(|(_, extension, kind)| (*extension, *kind))
+}
+
+/// `package` with `data` stored under `ppt/media` as 0.1's `add_image` stores it: a part
+/// there holding the same bytes, of `kind`'s type, reused; else `imageN.<ext>`, the lowest
+/// number free for that name, its type declared. The package and the part's name.
+///
+/// # Errors
+/// When a part cannot be read, or the content types are not XML.
+pub fn with_media(
+    package: &Package,
+    data: &Arc<[u8]>,
+    (extension, content_type): (&str, &str),
+) -> Result<(Package, String), OpcError> {
+    stored(package, data, extension, content_type)
+}
+
+/// `package` with the SVG `data` stored under `ppt/media` as 0.1's `svgpicture.store` stores
+/// it: a part there holding the same bytes, of the SVG type, reused; else `imageN.svg`.
+///
+/// # Errors
+/// As [`with_media`].
+pub fn with_svg_media(package: &Package, data: &Arc<[u8]>) -> Result<(Package, String), OpcError> {
+    stored(package, data, "svg", SVG_CONTENT_TYPE)
+}
+
+fn stored(
+    package: &Package,
+    data: &Arc<[u8]>,
+    extension: &str,
+    content_type: &str,
+) -> Result<(Package, String), OpcError> {
+    if let Some(found) = part_with_bytes(package, data, MEDIA)? {
+        if package.content_types()?.of(&found) == Some(content_type) {
+            return Ok((package.clone(), found));
+        }
+    }
+    let name = unused_name(package, &format!("{MEDIA}/image{{n}}.{extension}"));
+    let made = with_declared(&package.with_bytes(&name, Arc::clone(data)), &name, content_type)?;
+    Ok((made, name))
+}
+
+/// `package` with an image relationship from `source` to `media` (one already there
+/// reused) and its id.
+///
+/// # Errors
+/// When the relationships part is not XML.
+pub fn with_image_relationship(package: &Package, source: &str, media: &str) -> Result<(Package, String), OpcError> {
+    with_relationship(package, source, REL_IMAGE, media)
+}
+
+/// What a new picture is.
+#[derive(Debug, Clone, Copy)]
+pub struct NewPicture<'a> {
+    /// Its `cNvPr@id`, from the ledger.
+    pub id: u64,
+    /// Its name ([`picture_name`] where the call gives none).
+    pub name: &'a str,
+    /// Its text for screen readers (`descr`).
+    pub description: Option<&'a str>,
+    /// Its place and size.
+    pub frame: Transform,
+    /// The relationship of the image it shows (an SVG's PNG fallback).
+    pub embed: &'a str,
+    /// The relationship of the SVG it is, where it is one.
+    pub svg: Option<&'a str>,
+}
+
+/// The name PowerPoint gives a new picture whose `cNvPr@id` is `id`: "Picture N", an SVG
+/// "Graphic N" (N one below the id).
+#[must_use]
+pub fn picture_name(id: u64, svg: bool) -> String {
+    format!("{} {}", if svg { "Graphic" } else { "Picture" }, id.saturating_sub(1))
+}
+
+/// A new picture (0.1's `add_picture`): no stamp (0.1 writes none on a picture it adds); its
+/// aspect locked, unless it is an SVG (PowerPoint leaves an inserted SVG's unlocked); its blip
+/// stretched over the frame; a rectangle.
+#[must_use]
+pub fn picture(new: &NewPicture<'_>) -> Element {
+    let mut properties = p("cNvPr")
+        .with_attr("id", &new.id.to_string())
+        .with_attr("name", new.name);
+    if let Some(description) = new.description.filter(|d| !d.is_empty()) {
+        properties.set_attr("descr", description);
+    }
+    let locks = if new.svg.is_some() {
+        a("picLocks")
+    } else {
+        a("picLocks").with_attr("noChangeAspect", "1")
+    };
+    let non_visual = p("nvPicPr")
+        .with(properties)
+        .with(p("cNvPicPr").with(locks))
+        .with(p("nvPr"));
+    let mut blip = a("blip").with_ns_attr(("r", R), "embed", new.embed);
+    if let Some(svg) = new.svg {
+        attach_svg(&mut blip, svg);
+    }
+    let fill = p("blipFill").with(blip).with(a("stretch").with(a("fillRect")));
+    let a_name: Name = Arc::new(QName::new(Some("a"), "a", Some(A)));
+    let shape_properties = p("spPr")
+        .with(xfrm(&a_name, &a_name, "xfrm", &new.frame))
+        .with(preset_geometry(&a_name, "rect", &[]));
+    p("pic").with(non_visual).with(fill).with(shape_properties).close()
+}
+
+/// The blip's SVG extension pointed at `rel` (0.1's `attach`): the `asvg:svgBlip` there given
+/// it, else one written as PowerPoint writes it (`xmlns:asvg` on the `svgBlip`) in a new
+/// extension, last in the blip's `a:extLst` (made where it has none).
+fn attach_svg(blip: &mut Owned, rel: &str) {
+    let a_name = blip.name().clone();
+    if let Some(list) = blip.child("extLst") {
+        for (place, _) in list.elements() {
+            let Some(ext) = list.at(place) else { continue };
+            if ext.attr("uri") != Some(SVG_BLIP_EXT_URI) {
+                continue;
+            }
+            let held = ext
+                .elements()
+                .into_iter()
+                .find(|(at, _)| ext.read(*at).is_some_and(|e| e.name().is(Some(ASVG_NS), "svgBlip")));
+            if let Some(found) = held.and_then(|(at, _)| ext.at(at)) {
+                found.set_ns_attr(("r", R), "embed", rel);
+                return;
+            }
+        }
+    }
+    let svg_blip = Owned::named(Some("asvg"), "svgBlip", Some(ASVG_NS))
+        .declaring("asvg", ASVG_NS)
+        .with_ns_attr(("r", R), "embed", rel);
+    let ext = Owned::like(&a_name, "ext")
+        .with_attr("uri", SVG_BLIP_EXT_URI)
+        .with(svg_blip);
+    blip.child_or_insert("extLst", None, || Owned::like(&a_name, "extLst"))
+        .push(ext);
+}
+
+/// The blip's SVG extension removed, and an `a:extLst` it leaves empty (0.1's `drop`).
+fn drop_svg(blip: &mut Owned) {
+    let Some(at) = blip.place("extLst") else { return };
+    let Some(list) = blip.at(at) else { return };
+    for (place, _) in list.elements().into_iter().rev() {
+        if list
+            .read(place)
+            .is_some_and(|e| e.attribute(None, "uri") == Some(SVG_BLIP_EXT_URI))
+        {
+            list.remove(place);
+        }
+    }
+    if list.elements().is_empty() {
+        blip.remove(at);
+    }
+}
+
+/// The picture `pic` showing the image `embed` and, where `svg` names one, that SVG (0.1's
+/// `replace_image`): the blip's `r:embed` that, its `r:link` gone, its SVG extension dropped
+/// and attached again for an SVG, the crop (`a:srcRect`) dropped; `None` where it has no blip.
+#[must_use]
+pub fn reimaged(pic: &Element, embed: &str, svg: Option<&str>) -> Option<Element> {
+    let mut owned = Owned::open(pic);
+    let fill = owned.child("blipFill")?;
+    let blip = fill.child("blip")?;
+    blip.set_ns_attr(("r", R), "embed", embed);
+    blip.remove_ns_attr(R, "link");
+    drop_svg(blip);
+    if let Some(svg) = svg {
+        attach_svg(blip, svg);
+    }
+    if let Some(at) = fill.place("srcRect") {
+        fill.remove(at);
+    }
+    Some(owned.close())
+}
+
+/// Whether `pic` has a blip (0.1's `_blip`: an image to replace).
+#[must_use]
+pub fn has_blip(pic: &Element) -> bool {
+    child(pic, "blipFill").and_then(|f| child(f, "blip")).is_some()
+}
+
+/// The crop that fills a box `(width, height)` with an image of `pixels`, centred (0.1's
+/// outline `_crop`, a picture placeholder's way): `a:srcRect`'s `l` and `r` (a wider image),
+/// or `t` and `b`; none where either is unknown or they share their proportions.
+#[must_use]
+pub fn crop((width, height): (i64, i64), pixels: Option<(u32, u32)>) -> Option<[(&'static str, String); 2]> {
+    let (w, h) = pixels.filter(|(w, h)| *w > 0 && *h > 0)?;
+    if width == 0 || height == 0 {
+        return None;
+    }
+    #[allow(clippy::cast_precision_loss)]
+    let (image, frame) = (f64::from(w) / f64::from(h), width as f64 / height as f64);
+    if (image - frame).abs() < 1e-6 {
+        return None;
+    }
+    #[allow(clippy::cast_possible_truncation)]
+    let cut = |share: f64| ((1.0 - share) * 100_000.0 / 2.0).round_ties_even() as i64;
+    Some(if image > frame {
+        let cut = cut(frame / image).to_string();
+        [("l", cut.clone()), ("r", cut)]
+    } else {
+        let cut = cut(image / frame).to_string();
+        [("t", cut.clone()), ("b", cut)]
+    })
+}
+
+/// `root` (a slide's part) with the empty picture placeholder at `path` (a `p:sp`) replaced
+/// by `pic` (0.1's `insert_picture`): `pic` cropped to its box by `crop` (an `a:srcRect`
+/// before its stretch), taking the placeholder's `p:ph` (its type and idx, first in its
+/// `p:nvPr`), its picture locks `noGrp` and `noChangeAspect` (0.1's `_adopt_placeholder`), and
+/// the placeholder's `cNvPr@id` and `name`, in its place; `None` where `path` names no shape.
+#[must_use]
+pub fn filling(
+    root: &Element,
+    path: &[usize],
+    pic: &Element,
+    crop: Option<&[(&'static str, String); 2]>,
+) -> Option<Element> {
+    let old = shape_at(root, path)?;
+    let old_properties = child(old, "nvSpPr").and_then(|nv| child(nv, "cNvPr"));
+    let ph = child(old, "nvSpPr")
+        .and_then(|nv| child(nv, "nvPr"))
+        .and_then(|nv| child(nv, "ph"));
+    let mut owned = Owned::open(pic);
+    if let Some(crop) = crop {
+        let fill = owned.child("blipFill")?;
+        let a_name = fill.read_child("blip").map(|b| b.name().clone())?;
+        let mut rect = Owned::like(&a_name, "srcRect");
+        for (side, value) in crop {
+            rect.set_attr(side, value);
+        }
+        if let Some(at) = fill.place("stretch") {
+            fill.insert(at, rect);
+        }
+    }
+    let non_visual = owned.child("nvPicPr")?;
+    let like = non_visual.name().clone();
+    let mut adopted = Owned::like(&like, "ph");
+    if let Some(ph) = ph {
+        if let Some(kind) = ph.attribute(None, "type") {
+            adopted.set_attr("type", kind);
+        }
+        // 0.1 keeps an idx only where it is a number (`int(idx)`, written back as `str`)
+        let idx = ph
+            .attribute(None, "idx")
+            .filter(|i| !i.is_empty() && i.bytes().all(|b| b.is_ascii_digit()))
+            .and_then(|i| i.parse::<u64>().ok());
+        if let Some(idx) = idx {
+            adopted.set_attr("idx", &idx.to_string());
+        }
+    }
+    non_visual.child("nvPr")?.insert(0, adopted);
+    if let Some(locks) = non_visual.child("cNvPicPr").and_then(|c| c.child("picLocks")) {
+        // 0.1 clears the locks first
+        *locks = Owned::like(&locks.name().clone(), "picLocks")
+            .with_attr("noGrp", "1")
+            .with_attr("noChangeAspect", "1");
+    }
+    if let (Some(old), Some(properties)) = (old_properties, non_visual.child("cNvPr")) {
+        for name in ["id", "name"] {
+            if let Some(value) = old.attribute(None, name) {
+                properties.set_attr(name, value);
+            }
+        }
+    }
+    replaced(root, old, &owned.close())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_image_is_known_by_its_signature() {
+        assert_eq!(media_kind(b"\x89PNG\r\n\x1a\nrest"), Some(("png", "image/png")));
+        assert_eq!(media_kind(b"\xff\xd8\xff\xe0"), Some(("jpeg", "image/jpeg")));
+        assert_eq!(media_kind(b"MM\x00*"), Some(("tiff", "image/tiff")));
+        assert_eq!(media_kind(b"<svg"), None);
+    }
+
+    #[test]
+    fn a_placeholder_crops_the_image_to_its_box() {
+        // a tall image in a wide box: top and bottom cut, as 0.1's `_crop`
+        assert_eq!(
+            crop((6_172_200, 4_873_625), Some((20, 60))),
+            Some([("t", "36840".to_owned()), ("b", "36840".to_owned())])
+        );
+        assert_eq!(
+            crop((100, 100), Some((64, 32))),
+            Some([("l", "25000".to_owned()), ("r", "25000".to_owned())])
+        );
+        assert_eq!(crop((100, 50), Some((64, 32))), None);
+        assert_eq!(crop((100, 50), None), None);
+    }
+
+    #[test]
+    fn a_new_picture_is_named_by_its_kind() {
+        assert_eq!(picture_name(6, false), "Picture 5");
+        assert_eq!(picture_name(6, true), "Graphic 5");
+    }
+}

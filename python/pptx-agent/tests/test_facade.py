@@ -99,7 +99,7 @@ def _call(tool: Any, doc: str) -> dict[str, Any]:
 #: The tools a deck is served by.
 SERVED = {"open_document", "close_document", "read_blob", "undo", "batch", "read_batch", "describe", "ppt_read_slides", "find_text",
           "replace_text", "ppt_design_facts", "ppt_set_text", "ppt_format_text", "ppt_add_shape",
-          "ppt_add_connector", "ppt_set_shape", "ppt_arrange"}
+          "ppt_add_connector", "ppt_set_shape", "ppt_arrange", "ppt_add_picture"}
 
 
 @pytest.mark.parametrize("name", sorted(t.name for t in TOOLS if t.name not in SERVED | {"new_document"}))
@@ -117,7 +117,8 @@ def test_every_deck_tool_is_refused_not_supported_changing_nothing(toolbox, name
     assert result.error.valid_options == ["open_document", "close_document", "read_blob", "undo", "find_text",
                                            "replace_text", "describe", "ppt_read_slides", "ppt_design_facts",
                                            "ppt_set_text", "ppt_format_text", "ppt_add_shape",
-                                           "ppt_add_connector", "ppt_set_shape", "ppt_arrange"]
+                                           "ppt_add_connector", "ppt_set_shape", "ppt_arrange",
+                                           "ppt_add_picture"]
     assert session.save(doc).data == before
 
 
@@ -146,7 +147,8 @@ def test_deck_format_takes_the_settings_and_a_catalogue_adds_its_tools(tmp_path)
         assert found.data["assets"] == []
         doc = session.open(DECK.read_bytes(), DECK.name)
         refused = box.dispatch(session, "ppt_add_picture", {"doc": doc, "slide": "s:256", "asset": "a"})
-        assert refused.error.details["not_supported"] == "ppt_add_picture on a deck"
+        assert refused.error.code == "not_found", refused.error
+        assert refused.error.field == "asset"
 
 
 def test_a_check_of_numbers_on_a_deck_is_refused_not_supported(toolbox):

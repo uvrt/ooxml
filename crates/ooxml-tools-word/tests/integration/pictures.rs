@@ -13,9 +13,9 @@ use ooxml_store::{Caller, StoreConfig};
 use ooxml_tools::assets::{Asset, Assets, Fetched};
 use ooxml_tools::blobs::Kept;
 use ooxml_tools::{Refusal, ToolArgs, ToolError, ToolResult, TryCall, WayOut};
+use ooxml_tools_pictures::PictureInputs;
 use ooxml_tools_word::{
-    word_drawings, word_insert_markdown, Blob, BlobList, CallEditor, Editing, PictureInputs, WordDrawings,
-    WordInsertMarkdown,
+    word_drawings, word_insert_markdown, Blob, BlobList, CallEditor, Editing, WordDrawings, WordInsertMarkdown,
 };
 use ooxml_word_edit::Editor;
 use ooxml_word_model::WordPackage;

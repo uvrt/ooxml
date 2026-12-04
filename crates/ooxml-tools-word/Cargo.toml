@@ -22,6 +22,7 @@ ooxml-numfmt.workspace = true
 ooxml-fonts.workspace = true
 ooxml-scene.workspace = true
 ooxml-raster.workspace = true
+ooxml-tools-pictures.workspace = true
 ooxml-drawingml.workspace = true
 ooxml-store.workspace = true
 ooxml-chart.workspace = true
