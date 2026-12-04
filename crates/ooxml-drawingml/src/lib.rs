@@ -30,6 +30,7 @@
 //! interpreter lock.
 #![forbid(unsafe_code)]
 
+pub mod connectors;
 pub mod diagram;
 pub mod drawable;
 pub mod guides;
