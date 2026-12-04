@@ -29,7 +29,8 @@ pub(super) struct Source {
     /// Whether the bytes given are an SVG.
     pub is_svg: bool,
     /// An SVG's original and size, or why it is refused; `None`: a bitmap, or an SVG with a
-    /// `color` (refused by the call).
+    /// `color` (tinted in the call's transaction, where the document's theme is read:
+    /// `data` is then the SVG given).
     pub svg: Option<Result<SvgOriginal, ToolError>>,
 }
 

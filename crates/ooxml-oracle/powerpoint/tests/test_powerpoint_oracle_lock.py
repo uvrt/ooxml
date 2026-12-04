@@ -129,8 +129,8 @@ def test_a_capture_is_kept_by_content_and_opens_the_deck_until_kept(sandbox, mon
             Path(command[-1]).write_text("40|60|1100|760")
             Done.stdout = ""
         else:
-            prefix, width, height = command[1:]
-            assert (width, height) == ("1100", "760")
+            prefix, width, height, bundle = command[1:]
+            assert (width, height, bundle) == ("1100", "760", "com.microsoft.Powerpoint")
             ours = Path(f"{prefix}-w7.png")
             ours.write_bytes(b"PNG ours")
             Path(f"{prefix}-w8.png").write_bytes(b"PNG other")

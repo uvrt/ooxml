@@ -50,9 +50,7 @@ READER: dict[str, str | None] = {
     "* into an empty container": None,
     "a block of * without an id": None,
     "ranges sharing a paragraph with a range across paragraphs": None,
-    "word_drawings *":
-        "`word_drawings` `insert_picture` of an SVG with `color` (a tinted icon): the same call without `color` "
-        "inserts it untinted",
+    "word_drawings *": None,  # served: a tinted SVG (lane word-tint); a chart in a group not reached yet
     "edit_chart*":
         "`edit_chart` with values from a dataset or table (`from`)",
     "* the layout cannot lay out":

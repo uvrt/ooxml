@@ -1,0 +1,88 @@
+{
+ "_about": "lane word-tint: a tinted SVG picture (word_drawings insert_picture color) as Word shows it",
+ "colours": {
+  "00B050": "00B050",
+  "accent2": "E97132",
+  "as given (blue)": "0000FF",
+  "red": "FF0000"
+ },
+ "icon": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"12\" r=\"10\" fill=\"#0000FF\"/></svg>",
+ "red_fallbacks": {
+  "colours": {
+   "00B050": {
+    "mean": "50A965",
+    "pixels": 12360
+   },
+   "accent2": {
+    "mean": "DC7C4A",
+    "pixels": 12723
+   },
+   "as given (blue)": {
+    "mean": "0121F5",
+    "pixels": 11320
+   },
+   "red": {
+    "mean": null,
+    "pixels": 0
+   }
+  },
+  "detail": "",
+  "outcome": "done"
+ },
+ "resaved": {
+  "accent2_class_kept": true,
+  "outcome": "done",
+  "rgb_kept": true,
+  "svg_parts": 3
+ },
+ "said": {
+  "00B050": {
+   "id": "d:2",
+   "paragraph": "p:12972045",
+   "size": [
+    72.0,
+    72.0
+   ]
+  },
+  "accent2": {
+   "id": "d:1",
+   "paragraph": "p:3B212964",
+   "size": [
+    72.0,
+    72.0
+   ]
+  },
+  "as given": {
+   "id": "d:3",
+   "paragraph": "p:4B50F4CD",
+   "size": [
+    72.0,
+    72.0
+   ]
+  }
+ },
+ "saturated": 80,
+ "tinted": {
+  "colours": {
+   "00B050": {
+    "mean": "50A965",
+    "pixels": 12360
+   },
+   "accent2": {
+    "mean": "DC7C4A",
+    "pixels": 12723
+   },
+   "as given (blue)": {
+    "mean": "0121F5",
+    "pixels": 11320
+   },
+   "red": {
+    "mean": null,
+    "pixels": 0
+   }
+  },
+  "detail": "",
+  "outcome": "done"
+ },
+ "word": "16.106"
+}

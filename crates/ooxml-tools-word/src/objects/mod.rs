@@ -25,6 +25,7 @@ mod format_table_args;
 mod graphics;
 mod made_by;
 pub(crate) mod picture_source;
+mod picture_tint;
 #[cfg(test)]
 mod planned_tests;
 mod rows_written;

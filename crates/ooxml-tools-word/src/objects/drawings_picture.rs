@@ -5,14 +5,15 @@
 //! of its own for `after:`/`before:` a block (aligned when the picture stays in the line),
 //! the picture inserted in the line -- an SVG with its PNG fallback -- and floated when
 //! `wrap` is given, `ref` naming it, and the reply (its id and size, the paragraph made). A
-//! tint (`color` on an SVG) is not supported yet; a call when the host hands over no blobs
-//! is left to the host.
+//! tint (`color` on an SVG) recolours it ([`super::picture_tint`]); a call when the host
+//! hands over no blobs is left to the host.
 //!
 //! Must not: change the document but through one transaction of its commands, or change it
 //! at all before every check the call can fail on has passed.
 
 use super::drawings_args::{WordDrawings, Wrap};
 use super::picture_source::{source, Source};
+use super::picture_tint::{tint, tinted};
 use crate::planned::run_planned;
 use crate::review::{edit_refusal, needed, Editing};
 use crate::structure::common::{outcome, policy, refused, Outcome};
@@ -131,11 +132,14 @@ fn checked(
         let message = "only an SVG picture can be tinted: this one is a bitmap; leave color out, or give an SVG";
         return Err(invalid(message, "color", WayOut::call(list.clone())));
     }
-    if args.color.is_some() {
-        return Err(untinted(editing, list));
-    }
-    let svg = source.svg.transpose()?;
-    let data = source.data;
+    let (data, svg) = match args.color.as_deref() {
+        Some(color) => {
+            let fill = tint(tx, color, list)?;
+            let (original, png) = tinted(&source.data, fill, editing, list)?;
+            (png, Some(original))
+        }
+        None => (source.data, source.svg.transpose()?),
+    };
     let size = match &svg {
         Some(svg) => fitted(svg.size, args.width),
         None => picture_size(&data, args.width).map_err(|error| edit_refusal(error, "", list.clone()))?,
@@ -150,17 +154,6 @@ fn checked(
         float,
         size,
     })
-}
-
-/// A tinted SVG, not supported yet: the same call without `color` is the way out (the call
-/// as the host took it; listing the drawings where the host hands over no arguments).
-fn untinted(editing: &Editing<'_>, list: &TryCall) -> ToolError {
-    let mut call = list.clone();
-    if let Some(arguments) = editing.arguments {
-        call.arguments = arguments.clone();
-        call.arguments.remove("color");
-    }
-    ToolError::not_supported("word_drawings insert_picture color (a tinted SVG)", WayOut::call(call)).at("color")
 }
 
 /// `insert_picture`: the picture's bytes read first, then every check, then the paragraph

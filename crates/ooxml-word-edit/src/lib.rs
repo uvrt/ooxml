@@ -157,8 +157,8 @@ pub use fields::{
 pub use follow::{CopyFollowed, FollowSample, Followed};
 pub use format::{
     body_blocks, check as check_formatting, differs, keep_writes, keeps_blocks, kept_blocks, kept_package, known_style,
-    occurrences, range_text, theme_color_name, FormatEdit, FormatPlan, FormatStep, Formatted, Like, LikeDone,
-    Occurrence, ParagraphLook, Property, Setting, Value, KEEPS_BLOCKS, NOT_TAKEN, PARTS,
+    occurrences, range_text, theme_color_name, tint_of, FormatEdit, FormatPlan, FormatStep, Formatted, Like, LikeDone,
+    Occurrence, ParagraphLook, Property, Setting, Tint, Value, KEEPS_BLOCKS, NOT_TAKEN, PARTS,
 };
 pub use from_template::NewFromTemplate;
 pub use ids_delta::{ids_delta, ids_delta_of, IdsDelta};
@@ -175,7 +175,9 @@ pub use notes::{DeleteNote, EditNote, InsertNote, MoveNote, NoteEdited, NoteKind
 pub use ooxml_base::difflib::ratio as text_ratio;
 pub use paragraph_style::{SetParagraphStyle, StyleSet};
 pub use paragraphs::{InsertParagraph, ParagraphInserted};
-pub use planning::{anchor_in, last_block_in, read_matching, read_pattern, read_ranges, read_scope, section_in};
+pub use planning::{
+    anchor_in, last_block_in, read_matching, read_pattern, read_ranges, read_scope, section_in, theme_colour_in,
+};
 pub use policy::{RevisionPolicy, Tracking};
 pub use pool::{EarlierIds, Ids, IdsChange, Sequences};
 pub use provenance::{KeepText, TextKeep};

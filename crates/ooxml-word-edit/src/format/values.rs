@@ -198,6 +198,35 @@ pub fn theme_color_name(value: &str) -> Option<&'static str> {
     THEME_ALIASES.iter().find(|(a, _)| *a == folded).map(|(_, n)| *n)
 }
 
+/// A picture's tint as docx-agent's `_tint` reads `color`: a theme colour (Word's name for
+/// it, [`theme_color_name`]) or `RRGGBB` (a leading `#` and surrounding spaces taken off).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Tint {
+    /// A theme colour, by Word's name for it (`accent2`, `text1`).
+    Theme(&'static str),
+    /// `RRGGBB`, upper-cased.
+    Rgb(String),
+}
+
+/// `color` read as a picture's tint (docx-agent's `_tint`).
+///
+/// # Errors
+/// Neither a theme colour nor `RRGGBB`, with docx-agent's message.
+pub fn tint_of(color: &str) -> Result<Tint> {
+    if let Some(name) = theme_color_name(color) {
+        return Ok(Tint::Theme(name));
+    }
+    let text = color.trim().trim_start_matches('#');
+    if hex(text) {
+        return Ok(Tint::Rgb(text.to_uppercase()));
+    }
+    Err(refused(format!(
+        "color is a theme colour ({}) or RRGGBB, not {}",
+        sorted(&THEME_COLORS),
+        ooxml_base::pyfmt::repr_str(color)
+    )))
+}
+
 fn sorted(names: &[&str]) -> String {
     let mut names = names.to_vec();
     names.sort_unstable();
