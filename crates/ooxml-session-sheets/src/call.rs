@@ -8,6 +8,7 @@ use crate::book::Book;
 use ooxml_base::Cancel;
 use ooxml_sheets::cells::ReadSettings;
 use ooxml_sheets::config::WritePolicy;
+use ooxml_tools::datasets::DatasetAccess;
 use ooxml_tools::{FormatCall, Limits, Run, ToolError, ToolResult};
 use ooxml_tools_sheets::{BookCall, Sheets};
 use serde_json::{Map, Value};
@@ -29,6 +30,8 @@ pub struct SheetsCall<'a> {
     pub policies: &'a [WritePolicy],
     /// The call's cancellation.
     pub cancel: &'a dyn Cancel,
+    /// The session's datasets as the call reads them.
+    pub datasets: Option<&'a dyn DatasetAccess>,
 }
 
 impl FormatCall for SheetsCall<'_> {
@@ -51,6 +54,7 @@ impl FormatCall for SheetsCall<'_> {
             policies: self.policies,
             tool,
             arguments,
+            datasets: self.datasets,
         };
         match run {
             Run::Read(read) => match read(&call, self.cancel) {

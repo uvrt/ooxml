@@ -8,7 +8,7 @@
 //! Must not: read the cells: a caller hands each data row in.
 
 use super::error::SourceError;
-use super::region::{shape, Region};
+use super::region::{shape, NamesRows};
 use crate::address::Row;
 use crate::cells::{CellData, TypedCell, ValueType};
 use ooxml_base::difflib::close::close_matches;
@@ -142,20 +142,22 @@ impl KeyFinder {
     }
 }
 
-/// A region's key column, read once: each data row's key by position (`None` for a cell
-/// that is no key), and the keys rows share, with their positions.
-pub(crate) struct KeyIndex {
+/// A region's (or a dataset's) key column, read once: each data row's key by position
+/// (`None` for a cell that is no key), and the keys rows share, with their positions.
+pub struct KeyIndex {
     /// The key column's name.
-    pub(crate) column: String,
+    pub column: String,
     /// Each data row's key, row 1 first.
-    pub(crate) keys: Vec<Option<String>>,
+    pub keys: Vec<Option<String>>,
     first: HashMap<String, usize>,
     order: Vec<String>,
     duplicates: HashMap<String, Vec<usize>>,
 }
 
 impl KeyIndex {
-    pub(crate) fn new(column: String, keys: Vec<Option<String>>) -> KeyIndex {
+    /// The index of `column`'s `keys`, row 1 first.
+    #[must_use]
+    pub fn new(column: String, keys: Vec<Option<String>>) -> KeyIndex {
         let mut first: HashMap<String, usize> = HashMap::new();
         let mut order = Vec::new();
         let mut duplicates: HashMap<String, Vec<usize>> = HashMap::new();
@@ -186,14 +188,18 @@ impl KeyIndex {
 
     /// The position of the row whose key is `wanted`; `k_th` its place in a key set, for the
     /// message.
-    pub(crate) fn find(&self, region: &Region, wanted: &str, k_th: Option<usize>) -> Result<usize, SourceError> {
+    ///
+    /// # Errors
+    /// `duplicate_key` (the rows by position) when two rows have it; `not_found` with the
+    /// rows whose key is like it when none does.
+    pub fn find(&self, region: &dyn NamesRows, wanted: &str, k_th: Option<usize>) -> Result<usize, SourceError> {
         let whole = region.whole_text();
         let which = k_th.map_or_else(|| "that key".to_owned(), |n| format!("key {n} of the set"));
         if let Some(found) = self.duplicates.get(wanted) {
             let options = found
                 .iter()
                 .take(LISTED)
-                .map(|p| region.at(Some(Row::Position(as_row(*p))), None))
+                .map(|p| region.row_text(Row::Position(as_row(*p))))
                 .collect();
             return Err(SourceError::region(
                 "duplicate_key",
@@ -227,7 +233,7 @@ impl KeyIndex {
                 shape(region, self.keys.len())
             ),
             near.iter()
-                .map(|p| region.at(Some(Row::Position(as_row(*p))), None))
+                .map(|p| region.row_text(Row::Position(as_row(*p))))
                 .collect(),
         ))
     }

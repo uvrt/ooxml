@@ -22,6 +22,7 @@ fn refuses_naming_the_tool_and_action_with_the_tools_served() {
         policies: &[],
         tool: "xlsx_manage_sheets",
         arguments: &arguments,
+        datasets: None,
     };
     let json = not_supported(&call).to_json();
     assert_eq!(json["code"], "refused");
@@ -38,6 +39,7 @@ fn refuses_naming_the_tool_and_action_with_the_tools_served() {
     let plain = BookCall {
         tool: "xlsx_read",
         arguments: &none,
+        datasets: None,
         ..call
     };
     assert_eq!(

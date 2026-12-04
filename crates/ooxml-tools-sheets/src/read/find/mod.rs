@@ -38,11 +38,11 @@ const MARGIN: usize = 400;
 pub(crate) fn find_text(args: &FindText, call: &BookCall<'_>, _: &dyn Cancel) -> Result<Done<Value>, ToolError> {
     if args.slides.is_some() {
         let message = "slides is for decks; a workbook takes range (a sheet, range or table)";
-        return Err(again(call, Refusal::InvalidArguments, message, "slides"));
+        return Err(again(call.asked(), Refusal::InvalidArguments, message, "slides"));
     }
     if args.stories.is_some() {
         let message = "stories is for decks and documents; a workbook takes range (a sheet, range or table)";
-        return Err(again(call, Refusal::InvalidArguments, message, "stories"));
+        return Err(again(call.asked(), Refusal::InvalidArguments, message, "stories"));
     }
     if args.text.is_empty() {
         return Err(ToolError::refusal(Refusal::InvalidArguments, "text is empty", describe(call)).at("text"));
@@ -66,8 +66,9 @@ pub(crate) fn find_text(args: &FindText, call: &BookCall<'_>, _: &dyn Cancel) ->
     let start = match args.cursor.as_deref().filter(|c| !c.is_empty()) {
         None => 0,
         Some(given) => {
-            let refused =
-                |message: &str| ToolError::refusal(Refusal::InvalidArguments, message, first_page(call)).at("cursor");
+            let refused = |message: &str| {
+                ToolError::refusal(Refusal::InvalidArguments, message, first_page(call.asked())).at("cursor")
+            };
             match parse_cursor(given, &key) {
                 Err(BadCursor::Form) | Ok((_, 1..)) => return Err(refused("cursor is not one this tool gave")),
                 Err(BadCursor::Other) => {
@@ -88,7 +89,7 @@ pub(crate) fn find_text(args: &FindText, call: &BookCall<'_>, _: &dyn Cancel) ->
     let page = page(call, &found, start);
     if start > 0 && start >= found.len() {
         let message = "cursor is past the end of the matches";
-        return Err(ToolError::refusal(Refusal::InvalidArguments, message, first_page(call)).at("cursor"));
+        return Err(ToolError::refusal(Refusal::InvalidArguments, message, first_page(call.asked())).at("cursor"));
     }
     let total = found.len();
     let mut counts = Map::new();
@@ -138,7 +139,7 @@ fn compiled(args: &FindText, call: &BookCall<'_>) -> Result<PyRegex, ToolError> 
 fn regex_refusal(call: &BookCall<'_>, why: &str) -> ToolError {
     let message =
         format!("regex: this pattern is not matched here as Python matches it ({why}); find the text as it is written");
-    again(call, Refusal::Refused, &message, "regex")
+    again(call.asked(), Refusal::Refused, &message, "regex")
 }
 
 /// Where `needle` occurs in `text`, left to right and not overlapping, as `re.finditer`

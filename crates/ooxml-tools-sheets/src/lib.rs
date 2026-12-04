@@ -13,16 +13,19 @@
 //! Must not: change a workbook: a refused call changes nothing.
 #![forbid(unsafe_code)]
 
+mod alone;
 pub mod args;
 mod call;
 pub mod config;
+mod dataset;
 mod hints;
 mod markdown;
 mod read;
 mod refusals;
 mod register;
 
-pub use call::{not_supported, refusal, BookCall, Noted, Sheets, SERVED};
+pub use alone::without_workbook;
+pub use call::{not_supported, refusal, Asked, BookCall, Noted, Sheets, SERVED};
 pub use hints::TOOL_HINTS;
 pub use refusals::{source_error, source_error_or, RESAVE};
 pub use register::register;

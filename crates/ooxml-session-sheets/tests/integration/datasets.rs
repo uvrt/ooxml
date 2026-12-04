@@ -1,0 +1,114 @@
+//! A dataset read and queried with no workbook (`Format::without_document`), as 0.1 answered:
+//! its values with their `d:` addresses, a row by key, a query's filter; a call naming no
+//! dataset left to the host. Every name and figure is made up.
+
+use ooxml_session::{CallContext, Format};
+use ooxml_session_sheets::SheetsFormat;
+use ooxml_tools::datasets::{Dataset, DatasetAccess, Definition, NamedDataset};
+use ooxml_tools::sources::Cell;
+use ooxml_tools::{Refusal, ToolError, WayOut};
+use serde_json::{json, Value};
+use std::sync::Arc;
+
+/// One dataset, `d:by_region`, kept by no document.
+struct Kept(Arc<Dataset>);
+
+impl DatasetAccess for Kept {
+    fn dataset(&self, address: &str, field: Option<&str>) -> Result<NamedDataset, ToolError> {
+        let id = address.trim_start_matches("d:").split('/').next().unwrap_or_default();
+        if id != "by_region" {
+            let error = ToolError::refusal(
+                Refusal::NotFound,
+                format!("no dataset d:{id}"),
+                WayOut::one(json!("d:by_region")),
+            );
+            return Err(match field {
+                Some(field) => error.at(field),
+                None => error,
+            });
+        }
+        Ok(NamedDataset {
+            id: id.to_owned(),
+            dataset: Arc::clone(&self.0),
+            doc: None,
+            version: None,
+            origin: Some("t:Sales".into()),
+            defined_at: Some("2026-01-05T09:00:00Z".into()),
+            closed: false,
+            stale: false,
+        })
+    }
+
+    fn define(&self, _: Definition, _: &str) -> Result<String, ToolError> {
+        unreachable!("a read defines nothing")
+    }
+}
+
+fn context() -> CallContext {
+    let dataset = Dataset::new(
+        vec!["Region".into(), "total".into()],
+        vec![
+            vec![Cell::Text("North".into()), Cell::Float(3.5)],
+            vec![Cell::Text("South".into()), Cell::Float(1.25)],
+        ],
+    )
+    .unwrap()
+    .with_keys(1)
+    .unwrap();
+    CallContext {
+        datasets: Some(Arc::new(Kept(Arc::new(dataset)))),
+        ..CallContext::default()
+    }
+}
+
+fn answer(tool: &str, arguments: Value) -> Option<Value> {
+    let Value::Object(arguments) = arguments else {
+        panic!("arguments are an object")
+    };
+    SheetsFormat::default()
+        .without_document(tool, &arguments, &context())
+        .map(|reply| Value::Object(reply.to_json()))
+}
+
+#[test]
+fn a_dataset_is_read_with_no_workbook_its_values_addressed() {
+    let reply = answer("xlsx_read", json!({"target": "d:by_region"})).unwrap();
+    assert_eq!(reply["ok"], json!(true), "{reply}");
+    assert_eq!(reply["summary"], json!("d:by_region: rows 1-2 of 2"));
+    assert_eq!(
+        reply["data"]["dataset"],
+        json!({"id": "d:by_region", "doc": null, "stale": false})
+    );
+    assert_eq!(reply["data"]["columns"], json!(["Region", "total"]));
+    assert_eq!(
+        reply["data"]["rows"][1][1],
+        json!({"a": "d:by_region/#2/total", "v": 1.25, "t": "number"})
+    );
+    let by_key = answer("xlsx_read", json!({"target": "d:by_region/South/total"})).unwrap();
+    assert_eq!(by_key["data"]["target"], json!("d:by_region/#2/total"), "{by_key}");
+}
+
+#[test]
+fn a_dataset_is_queried_with_no_workbook() {
+    let reply = answer(
+        "xlsx_query",
+        json!({"table": "d:by_region", "where": [{"column": "total", "op": "gte", "value": "2"}]}),
+    )
+    .unwrap();
+    assert_eq!(
+        reply["summary"],
+        json!("d:by_region: matching rows 1-1 of 1 (of 2)"),
+        "{reply}"
+    );
+    assert_eq!(reply["data"]["rows"][0][0]["v"], json!("North"));
+    let part = answer("xlsx_query", json!({"table": "d:by_region/#1"})).unwrap();
+    assert_eq!(part["error"]["code"], json!("invalid_arguments"), "{part}");
+}
+
+#[test]
+fn a_call_naming_no_dataset_is_left_to_the_host() {
+    let unknown = answer("xlsx_read", json!({"target": "d:by_month"})).unwrap();
+    assert_eq!(unknown["error"]["message"], json!("no dataset d:by_month"), "{unknown}");
+    let other = answer("xlsx_trace", json!({"target": "d:by_region"})).unwrap();
+    assert_eq!(other["ok"], json!(false), "{other}");
+}

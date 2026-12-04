@@ -24,13 +24,13 @@
 //! areas over the rows given, beside the array blocks; with `validations`, the first page
 //! gives the data-validation rules over the whole target ([`rules`]).
 //!
-//! Not ported yet, refused as not supported (their own PRs): a dataset (`d:`, with
-//! `xlsx_derive`) and Markdown.
+//! A dataset (`d:`) is read as a table is, no workbook needed ([`dataset`]).
 //!
 //! Must not: change the workbook; give cell content in a summary or an error.
 
 mod annotate;
 mod catalogue;
+mod dataset;
 mod find;
 mod found;
 mod page;
@@ -43,13 +43,14 @@ mod trace;
 mod withheld;
 
 pub(crate) use catalogue::describe as describe_workbook;
+pub(crate) use dataset::read_dataset;
 pub(crate) use find::find_text;
 pub(crate) use profile::xlsx_profile;
-pub(crate) use query::xlsx_query;
+pub(crate) use query::{query_dataset, xlsx_query};
 pub(crate) use trace::xlsx_trace;
 
 use crate::args::XlsxRead;
-use crate::call::{refusal, BookCall};
+use crate::call::{Asked, BookCall};
 use crate::refusals::source_error_or;
 use annotate::Annotations;
 use found::Found;
@@ -77,11 +78,12 @@ pub(super) const MIN_CHARS: usize = 1000;
 /// target gave, and the forms not ported yet (not supported).
 pub(crate) fn xlsx_read(args: &XlsxRead, call: &BookCall<'_>, _: &dyn Cancel) -> Result<Done<Value>, ToolError> {
     if args.target.starts_with(ooxml_sheets::address::DATASET_PREFIX) {
-        return Err(refusal("xlsx_read of a dataset"));
+        let access = call.datasets.ok_or_else(|| no_datasets(call.tool))?;
+        return read_dataset(args, call.asked(), access);
     }
     if args.sources == Some(true) {
         return Err(again(
-            call,
+            call.asked(),
             Refusal::InvalidArguments,
             "sources works on a dataset (d:) only, where each value lists the cells it came from; a t: or cell read gives each cell its own address (a), its source: read it without sources",
             "sources",
@@ -173,7 +175,7 @@ fn read(
         return Ok(done);
     }
     let page = Page::read(call, args, found, at.0, rows_limit)?;
-    let arguments = given(call);
+    let arguments = given(call.asked());
     let mut room = data.clone();
     let merges = args.merges == Some(true);
     room.extend(found.extras(call, &page.areas, merges)?);
@@ -233,8 +235,9 @@ fn read(
 }
 
 /// The call's arguments given (none null): what `cut.text.call` repeats.
-fn given(call: &BookCall<'_>) -> Map<String, Value> {
-    call.arguments
+fn given(asked: Asked<'_>) -> Map<String, Value> {
+    asked
+        .arguments
         .iter()
         .filter(|(_, v)| !v.is_null())
         .map(|(k, v)| (k.clone(), v.clone()))
@@ -462,7 +465,7 @@ fn start(
         return Ok((0, 0));
     };
     let refused =
-        |message: String| ToolError::refusal(Refusal::InvalidArguments, message, first_page(call)).at("cursor");
+        |message: String| ToolError::refusal(Refusal::InvalidArguments, message, first_page(call.asked())).at("cursor");
     match parse_cursor(given, &found.token) {
         Err(BadCursor::Form) => Err(refused("cursor is not one this tool gave".into())),
         Err(BadCursor::Other) => Err(refused(format!(
@@ -476,12 +479,20 @@ fn start(
     }
 }
 
+/// A dataset named where the host handed the call none: an internal fault of the host.
+pub(crate) fn no_datasets(tool: &str) -> ToolError {
+    ToolError::internal(
+        format!("{tool} names a dataset, and the host handed the call none"),
+        "tools-sheets:datasets",
+    )
+}
+
 /// The way out of a cursor refused: the call for the first page.
-pub(super) fn first_page(call: &BookCall<'_>) -> WayOut {
-    let mut arguments = call.arguments.clone();
+pub(super) fn first_page(asked: Asked<'_>) -> WayOut {
+    let mut arguments = asked.arguments.clone();
     arguments.remove("cursor");
     WayOut::call(TryCall {
-        tool: call.tool.to_owned(),
+        tool: asked.tool.to_owned(),
         arguments,
         fill: Vec::new(),
     })
@@ -489,11 +500,11 @@ pub(super) fn first_page(call: &BookCall<'_>) -> WayOut {
 
 /// A refusal where 0.1 offered no options: its way out the call made again without
 /// `field` (tool design rule 2).
-pub(super) fn again(call: &BookCall<'_>, code: Refusal, message: &str, field: &str) -> ToolError {
-    let mut arguments = call.arguments.clone();
+pub(super) fn again(asked: Asked<'_>, code: Refusal, message: &str, field: &str) -> ToolError {
+    let mut arguments = asked.arguments.clone();
     arguments.remove(field);
     let way_out = WayOut::call(TryCall {
-        tool: call.tool.to_owned(),
+        tool: asked.tool.to_owned(),
         arguments,
         fill: Vec::new(),
     });

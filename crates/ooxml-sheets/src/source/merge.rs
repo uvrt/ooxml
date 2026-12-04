@@ -1,6 +1,9 @@
 //! Owns: source addresses written compactly ([`merge_sources`]), as xlsx-agent 0.1's
 //! `dataset.merge_sources` wrote them: how a deck's or document's result names the cells a
-//! workbook table's values came from.
+//! workbook table's values came from; and sources as units, a range or one key of a key set
+//! ([`source_units`], [`join_units`], [`cut_sources`]: 0.1's `source_units`, `join_units`,
+//! `cut_sources`), what a result shows the first of and a read of one value's sources pages
+//! through.
 //!
 //! Must not: read a workbook: it rewrites addresses only.
 
@@ -126,4 +129,69 @@ pub fn merge_sources(sources: Vec<String>) -> Vec<String> {
     out.extend(keyed.into_iter().map(|(column, keys)| by_keys(&column, keys)));
     out.extend(other);
     out
+}
+
+/// One source unit: a range (or any other source) as it is, or one key of a table column's
+/// key set, with that column's address (`t:Sales[Amount]`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SourceUnit {
+    /// The table column a key belongs to; `None` for a source taken whole.
+    pub column: Option<TableAddress>,
+    /// The key, or the source's text.
+    pub text: String,
+}
+
+/// `sources` as units: a key set's keys one by one, any other source whole.
+#[must_use]
+pub fn source_units(sources: &[String]) -> Vec<SourceUnit> {
+    let mut out = Vec::new();
+    for text in sources {
+        match part(text) {
+            Some(Part::Keyed(column, keys)) => out.extend(keys.into_iter().map(|key| SourceUnit {
+                column: Some(column.clone()),
+                text: key,
+            })),
+            _ => out.push(SourceUnit {
+                column: None,
+                text: text.clone(),
+            }),
+        }
+    }
+    out
+}
+
+/// Units as sources again: a run of keys of one column as one key set.
+#[must_use]
+pub fn join_units(units: &[SourceUnit]) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut run: Option<(&TableAddress, Vec<String>)> = None;
+    for unit in units {
+        if let (Some(column), Some((current, keys))) = (&unit.column, run.as_mut()) {
+            if *current == column {
+                keys.push(unit.text.clone());
+                continue;
+            }
+        }
+        if let Some((current, keys)) = run.take() {
+            out.push(by_keys(current, keys));
+        }
+        match &unit.column {
+            Some(column) => run = Some((column, vec![unit.text.clone()])),
+            None => out.push(unit.text.clone()),
+        }
+    }
+    if let Some((current, keys)) = run {
+        out.push(by_keys(current, keys));
+    }
+    out
+}
+
+/// The first `shown` units of `sources` as sources, and how many units are left.
+#[must_use]
+pub fn cut_sources(sources: &[String], shown: usize) -> (Vec<String>, usize) {
+    let units = source_units(sources);
+    if units.len() <= shown {
+        return (sources.to_vec(), 0);
+    }
+    (join_units(units.get(..shown).unwrap_or_default()), units.len() - shown)
 }
