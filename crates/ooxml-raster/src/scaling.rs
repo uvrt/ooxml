@@ -5,7 +5,8 @@
 //! where the picture stays at least [`PICTURE_SCALING_2026_12_04`] times that size after a
 //! halving, it names the picture's level halved as often as that holds (`ooxml-picture:N.L`)
 //! instead ([`halved`]); the levels themselves, made by 2 x 2 box averages of the picture as
-//! resvg decodes it and kept with the picture ([`Levels`]).
+//! resvg decodes it, kept with the picture as decoded pixels and handed to resvg as they are
+//! (`usvg::ImageKind::Decoded`, third_party/PATCHES.md) ([`Levels`]).
 //!
 //! Must not: halve a picture drawn inside a `pattern`, `mask`, `clipPath`, `filter`,
 //! `marker`, `symbol` or `defs`, or a nested `svg` (its drawn size is not read here; it stays
@@ -18,7 +19,7 @@ use resvg::tiny_skia::{IntSize, Pixmap, Transform};
 use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
-use usvg::roxmltree;
+use usvg::{roxmltree, DecodedImage};
 
 /// Decision picture-scaling-2026-12-04 (`crates/ooxml-oracle/powerpoint/observations/
 /// picture-scaling.json`): PowerPoint draws a picture much smaller than its pixels as if it
@@ -50,15 +51,15 @@ pub fn halvings(source: (u32, u32), drawn: (f64, f64)) -> u8 {
 pub(crate) struct Levels {
     /// Its pixel size from its header; `None` where it is not a PNG or JPEG resvg decodes.
     size: OnceLock<Option<(u32, u32)>>,
-    /// Each level made, as an uncompressed PNG, by its halvings.
-    made: Mutex<BTreeMap<u8, Arc<Vec<u8>>>>,
+    /// Each level made, as its pixels, by its halvings.
+    made: Mutex<BTreeMap<u8, Arc<DecodedImage>>>,
 }
 
 impl Levels {
     /// The bytes its levels hold.
     pub(crate) fn size(&self) -> usize {
         let made = self.made.lock().unwrap_or_else(PoisonError::into_inner);
-        made.values().map(|png| png.len()).sum()
+        made.values().map(|level| level.data().len()).sum()
     }
 
     /// The pixel size of `data`, a PNG's or JPEG's, read from its header once.
@@ -66,19 +67,19 @@ impl Levels {
         *self.size.get_or_init(|| header_size(data))
     }
 
-    /// `data` halved `level` times, as a PNG; `None` where it cannot be decoded.
-    pub(crate) fn level(&self, data: &[u8], level: u8) -> Option<Arc<Vec<u8>>> {
+    /// `data` halved `level` times, as its pixels; `None` where it cannot be decoded.
+    pub(crate) fn level(&self, data: &[u8], level: u8) -> Option<Arc<DecodedImage>> {
         let mut made = self.made.lock().unwrap_or_else(PoisonError::into_inner);
-        if let Some(png) = made.get(&level) {
-            return Some(Arc::clone(png));
+        if let Some(pixels) = made.get(&level) {
+            return Some(Arc::clone(pixels));
         }
         let mut pixmap = decode(data)?;
         for _ in 0..level {
             pixmap = halve(&pixmap)?;
         }
-        let png = Arc::new(stored_png(pixmap)?);
-        made.insert(level, Arc::clone(&png));
-        Some(png)
+        let pixels = Arc::new(straight_8_bit(pixmap)?);
+        made.insert(level, Arc::clone(&pixels));
+        Some(pixels)
     }
 }
 
@@ -158,20 +159,15 @@ fn halve(pixmap: &Pixmap) -> Option<Pixmap> {
     Pixmap::from_vec(out, IntSize::from_wh(u32::try_from(hw).ok()?, u32::try_from(hh).ok()?)?)
 }
 
-/// `pixmap` as a PNG stored without compression (8-bit RGBA, tiny-skia's colour
-/// demultiplied): written and read again quickly.
-fn stored_png(pixmap: Pixmap) -> Option<Vec<u8>> {
+/// `pixmap`'s pixels as a decoded 8-bit picture with straight alpha holds them, premultiplied
+/// again as resvg premultiplies a decoded PNG (tiny-skia's `demultiply`, then `premultiply`): a
+/// level is a picture like any other, its colour where alpha is partial rounded to 8 bits.
+fn straight_8_bit(mut pixmap: Pixmap) -> Option<DecodedImage> {
+    for pixel in pixmap.pixels_mut() {
+        *pixel = pixel.demultiply().premultiply();
+    }
     let (w, h) = (pixmap.width(), pixmap.height());
-    let demultiplied = pixmap.take_demultiplied();
-    let mut out = Vec::new();
-    let mut encoder = png::Encoder::new(&mut out, w, h);
-    encoder.set_color(png::ColorType::Rgba);
-    encoder.set_depth(png::BitDepth::Eight);
-    encoder.set_deflate_compression(png::DeflateCompression::NoCompression);
-    let mut writer = encoder.write_header().ok()?;
-    writer.write_image_data(&demultiplied).ok()?;
-    writer.finish().ok()?;
-    Some(out)
+    DecodedImage::new(w, h, pixmap.take())
 }
 
 /// Elements whose `<image>`s are not drawn where they stand, or not at a size read here.
@@ -363,10 +359,10 @@ mod tests {
             crate::scaling::halved(&held, Fit::Width(2000)),
             Cow::Borrowed(_)
         ));
-        let (mime, level) = halved.get("ooxml-picture:1.2").unwrap_or_else(|| panic!("the level"));
-        assert_eq!(mime, "image/png");
-        let read = Pixmap::decode_png(&level).unwrap_or_else(|e| panic!("{e}"));
-        assert_eq!((read.width(), read.height()), (16, 16));
+        let Some(crate::pictures::HeldImage::Decoded(level)) = halved.get("ooxml-picture:1.2") else {
+            panic!("the level's pixels")
+        };
+        assert_eq!((level.width(), level.height()), (16, 16));
     }
 
     /// The halving is the rounded mean over each block's pixels, odd sizes included, against a
@@ -403,7 +399,36 @@ mod tests {
         }
     }
 
-    /// A level is the PNG of the halved pixels, read back alike.
+    /// A level's pixels are those its PNG gave when stored as straight 8-bit RGBA and decoded
+    /// as resvg decodes a PNG, translucent ones included.
+    #[test]
+    fn a_level_is_its_pixels_as_a_decoded_png_holds_them() {
+        let mut pixmap = Pixmap::new(16, 16).unwrap_or_else(|| panic!("a pixmap"));
+        let mut state = 0x9e37_79b9_u32;
+        for pixel in pixmap.pixels_mut() {
+            state ^= state << 13;
+            state ^= state >> 17;
+            state ^= state << 5;
+            let [r, g, b, a] = state.to_le_bytes();
+            *pixel = resvg::tiny_skia::ColorU8::from_rgba(r, g, b, a).premultiply();
+        }
+        let png = {
+            let straight = pixmap.clone().take_demultiplied();
+            let mut out = Vec::new();
+            let mut encoder = png::Encoder::new(&mut out, 16, 16);
+            encoder.set_color(png::ColorType::Rgba);
+            encoder.set_depth(png::BitDepth::Eight);
+            let mut writer = encoder.write_header().unwrap_or_else(|e| panic!("{e}"));
+            writer.write_image_data(&straight).unwrap_or_else(|e| panic!("{e}"));
+            writer.finish().unwrap_or_else(|e| panic!("{e}"));
+            out
+        };
+        let read = Pixmap::decode_png(&png).unwrap_or_else(|e| panic!("{e}"));
+        let level = straight_8_bit(pixmap).unwrap_or_else(|| panic!("pixels"));
+        assert_eq!(level.data(), read.data());
+    }
+
+    /// A level is the halved pixels, kept.
     #[test]
     fn a_level_reads_back_as_its_pixels() {
         let mut pixmap = Pixmap::new(8, 6).unwrap_or_else(|| panic!("a pixmap"));
@@ -412,10 +437,9 @@ mod tests {
         let levels = Levels::default();
         assert_eq!(levels.pixels(&png), Some((8, 6)));
         let two = levels.level(&png, 2).unwrap_or_else(|| panic!("a level"));
-        let read = Pixmap::decode_png(&two).unwrap_or_else(|e| panic!("{e}"));
-        assert_eq!((read.width(), read.height()), (2, 2));
-        assert_eq!(&read.data()[..4], &[200, 100, 50, 255]);
-        assert!(levels.size() >= two.len());
+        assert_eq!((two.width(), two.height()), (2, 2));
+        assert_eq!(&two.data()[..4], &[200, 100, 50, 255]);
+        assert_eq!(levels.size(), two.data().len());
         assert_eq!(Levels::default().pixels(b"GIF89a"), None);
     }
 }

@@ -90,8 +90,9 @@ INSTEAD = "Instead:"
 NOTES = ("CHANGELOG.md", "ROADMAP.md", "CONTRIBUTING.md")
 
 #: The workspace's own files: a change to one rebuilds every crate (and fuzz/, whose crates
-#: inherit the workspace's dependencies).
-RUST_WORKSPACE = ("Cargo.toml", "Cargo.lock", ".cargo/")
+#: inherit the workspace's dependencies).  third_party/ holds the patched crates the workspace
+#: depends on by path in place of the published ones (third_party/PATCHES.md).
+RUST_WORKSPACE = ("Cargo.toml", "Cargo.lock", ".cargo/", "third_party/")
 
 #: What the Python module ooxml-core (the package MODULE) is built from: the workspace's files,
 #: python/ooxml-core (its tests aside) and the source of crates/python and every crate it depends
