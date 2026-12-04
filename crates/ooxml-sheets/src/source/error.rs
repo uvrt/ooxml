@@ -51,7 +51,9 @@ pub struct SourceError {
 }
 
 impl SourceError {
-    pub(crate) fn not_found(what: &'static str, message: String, valid_options: Vec<String>) -> SourceError {
+    /// Nothing has the name (0.1's `NameNotFound`): a `table`, `column` or `key`.
+    #[must_use]
+    pub fn not_found(what: &'static str, message: String, valid_options: Vec<String>) -> SourceError {
         SourceError {
             kind: SourceErrorKind::NotFound { what },
             message,
@@ -69,7 +71,9 @@ impl SourceError {
         }
     }
 
-    pub(crate) fn region(code: &'static str, message: String, valid_options: Vec<String>) -> SourceError {
+    /// A region (or dataset) that cannot give what is asked (0.1's `RegionError`), by its code.
+    #[must_use]
+    pub fn region(code: &'static str, message: String, valid_options: Vec<String>) -> SourceError {
         SourceError {
             kind: SourceErrorKind::Region(code),
             message,

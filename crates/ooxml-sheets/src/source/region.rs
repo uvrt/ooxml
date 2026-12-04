@@ -310,24 +310,41 @@ impl Region {
     }
 }
 
-/// A refusal's way out by position: how many data rows the table has, and the addresses
-/// that name them.
-pub(crate) fn shape(region: &Region, rows: usize) -> String {
-    let whole = region.whole_text();
+/// What a keyed lookup's refusal names its rows by: a table's (or region's) or a dataset's
+/// whole address, and one of its rows by position or a run of them.
+pub trait NamesRows {
+    /// The whole address (`t:Sales`, `d:by_region`).
+    fn whole_text(&self) -> String;
+    /// The address with `row` selected (`t:Sales/#2`, `d:by_region/#1:#9`).
+    fn row_text(&self, row: Row) -> String;
+}
+
+impl NamesRows for Region {
+    fn whole_text(&self) -> String {
+        Region::whole_text(self)
+    }
+
+    fn row_text(&self, row: Row) -> String {
+        self.at(Some(row), None)
+    }
+}
+
+/// A refusal's way out by position: how many data rows `whole` has, and the addresses that
+/// name them (`t:Std/#1` to `t:Std/#12`, `t:Std/#1:#12`; 0.1's `_shape`).
+#[must_use]
+pub fn shape(whole: &dyn NamesRows, rows: usize) -> String {
+    let text = whole.whole_text();
     match rows {
-        0 => format!("; {whole} has no data rows"),
-        1 => format!("; {whole} has 1 data row: {}", region.at(Some(Row::Position(1)), None)),
+        0 => format!("; {text} has no data rows"),
+        1 => format!("; {text} has 1 data row: {}", whole.row_text(Row::Position(1))),
         _ => format!(
-            "; {whole} has {rows} data rows: {} to {} ({})",
-            region.at(Some(Row::Position(1)), None),
-            region.at(Some(Row::Position(as_row(rows))), None),
-            region.at(
-                Some(Row::Range {
-                    first: 1,
-                    last: Some(as_row(rows))
-                }),
-                None
-            )
+            "; {text} has {rows} data rows: {} to {} ({})",
+            whole.row_text(Row::Position(1)),
+            whole.row_text(Row::Position(as_row(rows))),
+            whole.row_text(Row::Range {
+                first: 1,
+                last: Some(as_row(rows))
+            })
         ),
     }
 }

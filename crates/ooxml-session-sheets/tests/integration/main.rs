@@ -8,5 +8,6 @@
 
 mod book;
 mod common;
+mod datasets;
 mod frozen;
 mod writers;
