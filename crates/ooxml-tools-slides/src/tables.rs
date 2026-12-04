@@ -1,5 +1,5 @@
 //! Owns: the table tools (pptx-agent 0.1's `tools/tables.py`): `ppt_add_table` and its
-//! measure form ([`add_table`], [`measure_table`]); what they share -- a style a call names
+//! measure form ([`add_table`], [`measure_table`]), `ppt_edit_table` ([`edit_table`]); what they share -- a style a call names
 //! found in the deck ([`style_id`]), a table as the reply reads it ([`table_json`]), the
 //! size limits ([`MAX_ROWS`], [`MAX_COLUMNS`], [`MAX_CELLS`]), and a placed table's rows
 //! set to their text's height ([`fit_rows`]).
@@ -8,9 +8,11 @@
 //! or know a table's XML beyond `ooxml_slides::table` and `ooxml_slides::new_shapes`.
 
 mod add_table;
+mod edit_table;
 mod measure;
 
 pub use add_table::add_table;
+pub use edit_table::edit_table;
 pub use measure::measure_table;
 
 use crate::checks::table_text_heights;

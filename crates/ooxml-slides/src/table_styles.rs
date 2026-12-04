@@ -107,6 +107,21 @@ impl Deck {
         Ok(out)
     }
 
+    /// The style a new table takes where none is named: the one `ppt/tableStyles.xml`'s
+    /// `def` names, where the deck or PowerPoint has it, as PowerPoint gives a new table
+    /// (measured 2026-12-04, `table-insert.json`); `None` where it names none (PowerPoint's
+    /// own default then, Medium Style 2 - Accent 1).
+    ///
+    /// # Errors
+    /// As [`Deck::table_style_entries`].
+    pub fn default_table_style(&self) -> Result<Option<String>, SlidesError> {
+        Ok(self
+            .table_style_entries()?
+            .into_iter()
+            .find(|e| e.default)
+            .map(|e| e.id))
+    }
+
     /// The style `id` names (0.1's `describe`): the deck's or PowerPoint's entry; `None` for
     /// an id neither has (PowerPoint draws such a table with no style).
     ///

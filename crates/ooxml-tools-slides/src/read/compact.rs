@@ -129,7 +129,13 @@ fn row(
 
 /// 0.1's kind: `shape`, `picture`, `connector`, `group` or `graphic_frame`.
 fn kind_of(shape: &Shape<'_>) -> &'static str {
-    match shape.kind() {
+    kind_word(shape.kind())
+}
+
+/// 0.1's kind of a shape element named `local`: `shape`, `picture`, `connector`, `group` or
+/// `graphic_frame`.
+pub(crate) fn kind_word(local: &str) -> &'static str {
+    match local {
         "sp" => "shape",
         "pic" => "picture",
         "cxnSp" => "connector",
