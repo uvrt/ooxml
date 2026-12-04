@@ -21,7 +21,8 @@
 //! part's tree with one shape replaced ([`reshape`]), what a deck edit rebuilds a part with; and what a change
 //! did to a deck in its own addresses ([`touched`]); and the parts a deck gains as PowerPoint
 //! (and pptx-agent 0.1) writes them ([`new_parts`]: a notes page, with the notes master and its
-//! theme where the deck has none), the one home for new deck parts; and the records it keeps of
+//! theme where the deck has none), the one home for new deck parts; and the shapes a deck gains as 0.1 writes them
+//! ([`new_shapes`]: an autoshape, a text box); and the records it keeps of
 //! where its values came from, in its shapes' tags parts ([`provenance`]: text facts, a
 //! table's source record).
 //!
@@ -37,6 +38,7 @@ mod ledger;
 pub mod model;
 mod models;
 pub mod new_parts;
+pub mod new_shapes;
 pub mod provenance;
 pub mod reshape;
 pub mod stamp;

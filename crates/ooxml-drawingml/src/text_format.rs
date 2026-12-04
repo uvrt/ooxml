@@ -309,7 +309,7 @@ fn paragraph_properties(paragraph: &mut Owned) -> &mut Owned {
 
 /// The members of `choices` taken out of `parent`, and `new` put in where the schema wants it
 /// (ooxml-edit's `replace_choice`).
-fn replace_choice(parent: &mut Owned, choices: &[&str], new: Option<Owned>, order: Order) {
+pub(crate) fn replace_choice(parent: &mut Owned, choices: &[&str], new: Option<Owned>, order: Order) {
     while let Some(at) = parent
         .elements()
         .into_iter()
