@@ -15,6 +15,7 @@ tiny-skia.workspace = true
 thiserror.workspace = true
 ooxml-fonts.workspace = true
 ooxml-drawingml.workspace = true
+ooxml-scene.workspace = true
 flate2.workspace = true
 zune-jpeg.workspace = true
 
