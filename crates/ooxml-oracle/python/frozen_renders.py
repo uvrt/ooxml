@@ -6,7 +6,8 @@ corpus the tool suites use (``python/pptx-agent/tests/fixtures``, its generated 
 is copied to ``frozen/pptx2svg/decks/<set>/`` and rendered by the frozen reference
 (frozen_reference.py) into ``frozen/pptx2svg/svg/<set>/<deck>/slide-NN.svg`` and, rasterised as
 pptx2svg rasterises (resvg, the pptx2svg-fonts bundle and no system face),
-``.../png/<set>/<deck>/slide-NN.png``.  A
+``.../png/<set>/<deck>/slide-NN.png``, and marked for an editor (``edit_marks``) into
+``.../svg-marks/<set>/<deck>/slide-NN.svg``.  A
 deck in both sets is kept once, in the first (``vrt``).  ``frozen/pptx2svg/renders.json`` lists
 each deck's digest and slide count and the rasteriser's version.
 
@@ -15,6 +16,7 @@ frozen streams pin a run (frozen_streams.pin_slide_faces: Office's and the syste
 so the renders are the same on this Mac and on a Linux runner.
 
     python frozen_renders.py write    # in the reference's environment, at the frozen commit
+    python frozen_renders.py write-marks   # the marked SVGs alone (svg-marks/), the rest untouched
     python frozen_renders.py check    # every render again, byte for byte (the gates' frozen job)
     python frozen_renders.py svgs --decks DIR --out OUT   # any decks' SVGs, pictures fingerprinted
 """
@@ -89,6 +91,33 @@ def render(deck: Path) -> tuple[list[str], list[bytes]]:
         deck, options, skip_system_fonts=True, font_files=bundle_files())
 
 
+def render_marked(deck: Path) -> list[str]:
+    """A deck's SVGs marked for an editor (``ConvertOptions.edit_marks``), pinned as
+    :func:`render` pins them: each shape's definitions scoped to it, its source layer beside its
+    id, the slide's size in points on the root."""
+    from pptx2svg import ConvertOptions, convert_pptx_to_svg
+
+    return convert_pptx_to_svg(deck, ConvertOptions(now=CLOCK, host_fonts=False, edit_marks=True))
+
+
+def write_marks() -> int:
+    """Every frozen deck's marked SVGs (:func:`render_marked`) written into
+    ``frozen/pptx2svg/svg-marks/<set>/<deck>/slide-NN.svg``, the other renders untouched."""
+    frozen_reference.check()
+    frozen_streams.pin_slide_faces()
+    shutil.rmtree(FROZEN / "svg-marks", ignore_errors=True)
+    listing = json.loads((FROZEN / "renders.json").read_text(encoding="utf-8"))
+    for key in sorted(listing["decks"]):
+        name, file = key.split("/", 1)
+        svgs = render_marked(FROZEN / "decks" / name / file)
+        for number, svg in enumerate(svgs, 1):
+            path = FROZEN / "svg-marks" / name / Path(file).stem / f"slide-{number:02d}.svg"
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(svg.encode("utf-8"))
+        print(f"{key}: {len(svgs)} marked slide(s)")
+    return 0
+
+
 def bundle_files() -> list[str]:
     """The pptx2svg-fonts bundle's font files, sorted by name: handed to the rasteriser as
     ``font_files`` so that it loads them in this order.
@@ -119,7 +148,7 @@ def write() -> int:
     """Every deck copied and rendered into :data:`FROZEN` (what was there before replaced)."""
     frozen_reference.check()
     frozen_streams.pin_slide_faces()
-    for folder in ("decks", "svg", "png"):
+    for folder in ("decks", "svg", "png", "svg-marks"):
         shutil.rmtree(FROZEN / folder, ignore_errors=True)
     listing: dict = {"rasteriser": _rasteriser(), "clock": CLOCK.isoformat(), "decks": {}}
     for name, decks in collect(FROZEN / "decks").items():
@@ -130,6 +159,10 @@ def write() -> int:
                     path = FROZEN / kind / name / deck.stem / f"slide-{number:02d}.{kind}"
                     path.parent.mkdir(parents=True, exist_ok=True)
                     path.write_bytes(data)
+            for number, svg in enumerate(render_marked(deck), 1):
+                path = FROZEN / "svg-marks" / name / deck.stem / f"slide-{number:02d}.svg"
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(svg.encode("utf-8"))
             listing["decks"][f"{name}/{deck.name}"] = {"sha256": _sha(deck.read_bytes()), "slides": len(svgs)}
             print(f"{name}/{deck.name}: {len(svgs)} slide(s)")
     (FROZEN / "renders.json").write_text(json.dumps(listing, indent=1, sort_keys=True) + "\n", encoding="utf-8")
@@ -228,12 +261,15 @@ def check(out: Path | None = None) -> int:
             print(f"{key}: {len(svgs)} slide(s), frozen {entry['slides']}")
             differ += 1
             continue
-        for number, (svg, png) in enumerate(zip(svgs, pngs, strict=True), 1):
+        marked = render_marked(deck)
+        for number, (svg, png, mark) in enumerate(zip(svgs, pngs, marked, strict=True), 1):
             slides += 1
             stem = Path(name) / Path(file).stem / f"slide-{number:02d}"
-            kinds = [("svg", svg.encode("utf-8"))] + ([("png", png)] if compare_png else [])
+            kinds = [("svg", svg.encode("utf-8")), ("svg-marks", mark.encode("utf-8"))] + \
+                ([("png", png)] if compare_png else [])
             for kind, data in kinds:
-                frozen = (FROZEN / kind / stem).with_suffix(f".{kind}").read_bytes()
+                suffix = ".svg" if kind == "svg-marks" else f".{kind}"
+                frozen = (FROZEN / kind / stem).with_suffix(suffix).read_bytes()
                 if frozen != data:
                     pixels = pixel_difference(frozen, data) if kind == "png" else None
                     entry_known = known.get((key, number, kind))
@@ -244,7 +280,7 @@ def check(out: Path | None = None) -> int:
                     print(f"{key} slide {number}: the {kind} differs" + (f": {pixels}" if pixels else ""))
                     differ += 1
                     if out is not None:
-                        made = (out / kind / stem).with_suffix(f".{kind}")
+                        made = (out / kind / stem).with_suffix(suffix)
                         made.parent.mkdir(parents=True, exist_ok=True)
                         made.write_bytes(data)
     print(f"pptx2svg renders: {slides} slide(s) of {len(listing['decks'])} deck(s); {differ} difference(s), "
@@ -329,7 +365,7 @@ def svgs(decks: Path, out: Path) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("command", choices=("write", "check", "svgs"))
+    parser.add_argument("command", choices=("write", "write-marks", "check", "svgs"))
     parser.add_argument("--out", type=Path, help="check: write each render that differs here; svgs: where to write")
     parser.add_argument("--decks", type=Path, help="svgs: every .pptx below this folder")
     args = parser.parse_args(argv)
@@ -337,6 +373,8 @@ def main(argv: list[str] | None = None) -> int:
         if args.decks is None or args.out is None:
             parser.error("svgs needs --decks and --out")
         return svgs(args.decks, args.out)
+    if args.command == "write-marks":
+        return write_marks()
     return write() if args.command == "write" else check(args.out)
 
 

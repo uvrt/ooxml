@@ -25,6 +25,7 @@
 //!
 //! Must not: be used by any library; it is a test instrument.
 
+use crate::slides_attribute::LocalKnown;
 use crate::slides_model::{compare_deck as compare_models, deck_json as model_json, Known};
 use crate::slides_text::{compare_deck as compare_texts, deck_json as text_json, CLOCK};
 use ooxml_drawingml::resolve::Resolved;
@@ -44,12 +45,19 @@ use std::sync::Arc;
 /// # Errors
 /// The package's error for a part it cannot read.
 pub fn deck_svgs(deck: &Deck) -> Result<Vec<String>, ooxml_slides::SlidesError> {
+    deck_svgs_with(deck, &RenderOptions::at(CLOCK))
+}
+
+/// [`deck_svgs`] drawn with `options` (marked for an editor, say).
+///
+/// # Errors
+/// The package's error for a part it cannot read.
+pub fn deck_svgs_with(deck: &Deck, options: &RenderOptions) -> Result<Vec<String>, ooxml_slides::SlidesError> {
     let fonts = SlideFonts::of_deck(deck);
-    let options = RenderOptions::at(CLOCK);
     deck.slides()
         .iter()
         .map(|entry| {
-            Ok(render_slide(deck, entry, &fonts, &options)?
+            Ok(render_slide(deck, entry, &fonts, options)?
                 .map(|s| s.svg)
                 .unwrap_or_default())
         })
@@ -602,7 +610,12 @@ pub fn compare_slides(
             } else if let Some(why) = waits.get(key.as_str()) {
                 *out.waiting.entry((*why).to_owned()).or_default() += 1;
             } else if let Some(decisions) = known_for(known, number, key) {
-                let names: Vec<&str> = decisions.iter().map(String::as_str).collect();
+                // a decision the repository's lists admit is not counted again from a local file
+                let names: Vec<&str> = decisions
+                    .iter()
+                    .map(String::as_str)
+                    .filter(|d| d.strip_prefix("local: ").is_none_or(|own| !decisions.contains(own)))
+                    .collect();
                 let into = if names.first().is_some_and(|n| BELOW.contains(n)) {
                     &mut out.below
                 } else {
@@ -645,7 +658,12 @@ pub struct Frozen<'a> {
 
 /// The members of `deck` whose model or text layout differs from the frozen `models` and
 /// `texts` (where given) only as their decisions admit.
-fn known_at(deck: &Deck, models: Option<(&J, &[Known])>, texts: Option<(&J, &[Known])>) -> KnownAt {
+fn known_at(
+    deck: &Deck,
+    models: Option<(&J, &[Known])>,
+    texts: Option<(&J, &[Known])>,
+    local: Option<(&LocalKnown, &str)>,
+) -> KnownAt {
     let mut out = KnownAt::new();
     let mut add = |pairs: Vec<(String, String)>| {
         for (at, decision) in pairs {
@@ -659,11 +677,16 @@ fn known_at(deck: &Deck, models: Option<(&J, &[Known])>, texts: Option<(&J, &[Kn
             }
         }
     };
+    // an unadmitted difference a local file lists follows its decisions there
     let unadmitted = |differences: Vec<(String, String, J, J)>, what: &str| {
-        differences
-            .into_iter()
-            .map(|(_, at, ..)| (at, what.to_owned()))
-            .collect::<Vec<_>>()
+        let mut out = Vec::new();
+        for (_, at, ..) in differences {
+            match local.and_then(|(l, name)| l.get(name, &at)) {
+                Some(decisions) => out.extend(decisions.iter().map(|d| (at.clone(), format!("local: {d}")))),
+                None => out.push((at, what.to_owned())),
+            }
+        }
+        out
     };
     if let Some((py, known)) = models {
         if let Ok(rs) = model_json(deck) {
@@ -780,6 +803,7 @@ pub fn compare_tree(
     models: Option<Frozen<'_>>,
     texts: Option<Frozen<'_>>,
     painting: &[SvgKnown],
+    local: Option<&LocalKnown>,
     out: Option<&Path>,
 ) -> Summary {
     let mut folders = Vec::new();
@@ -839,6 +863,7 @@ pub fn compare_tree(
             &deck,
             model.as_ref().zip(models.map(|f| f.known)),
             text.as_ref().zip(texts.map(|f| f.known)),
+            local.map(|l| (l, name.as_str())),
         );
         summary
             .decks

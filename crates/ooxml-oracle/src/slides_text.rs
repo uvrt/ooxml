@@ -144,13 +144,21 @@ fn path_key(layer: Layer, path: &[usize]) -> String {
 /// # Errors
 /// The package's error for a part it cannot read.
 pub fn deck_json(deck: &Deck) -> Result<J, ooxml_slides::SlidesError> {
+    deck_json_with(deck, &deck_measure(deck))
+}
+
+/// [`deck_json`] with the text measured by `measure` (the slide-svg attribution lays a deck
+/// out with one measuring rule undone at a time).
+///
+/// # Errors
+/// The package's error for a part it cannot read.
+pub fn deck_json_with(deck: &Deck, measure: &TableMeasurer) -> Result<J, ooxml_slides::SlidesError> {
     let mut slides = Vec::new();
-    let measure = deck_measure(deck);
     for entry in deck.slides() {
         let Some(slide) = resolve_slide(deck, entry)? else {
             continue;
         };
-        let fitting = Fitting::new(deck, entry, CLOCK, &measure);
+        let fitting = Fitting::new(deck, entry, CLOCK, measure);
         let (fits, tables) = fit_bodies_and_tables(&fitting, &slide);
         let mut bodies = Map::new();
         for fit in fits {
