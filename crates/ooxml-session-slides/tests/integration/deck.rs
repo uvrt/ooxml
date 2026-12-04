@@ -164,3 +164,20 @@ fn an_id_a_refused_call_drew_stays_drawn_with_no_new_version() {
     // the undone shape's id and the refused call's both stay drawn
     assert_eq!(id(&again), id(&first) + 2, "{first} {again}");
 }
+
+#[test]
+fn undo_by_scope_on_a_deck_waits_with_the_undo_without_it_as_the_way_out() {
+    let s = session();
+    let d = s.open(Arc::from(DECK), DocKind::Pptx, "deck.pptx").unwrap().to_string();
+    let reply = call(&s, "undo", json!({"doc": d, "scope": "s:256", "steps": 2}));
+    assert_eq!(
+        reply["error"]["details"]["not_supported"],
+        json!("undo by scope on a deck"),
+        "{reply}"
+    );
+    assert_eq!(
+        reply["error"]["try_call"]["arguments"],
+        json!({"doc": d, "steps": 2}),
+        "{reply}"
+    );
+}

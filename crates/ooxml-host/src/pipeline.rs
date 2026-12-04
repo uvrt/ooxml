@@ -164,6 +164,11 @@ impl HostSession {
             Some(Own::Batch | Own::ReadBatch) => ops_read(arguments),
             _ => arguments,
         };
+        if matches!(entry.own, Some(Own::Undo)) {
+            if let Some(error) = self.session.waiting_undo_scope(&arguments) {
+                return ToolResult::failed(error);
+            }
+        }
         let accepted = match entry.spec.accept(arguments) {
             Ok(accepted) => accepted,
             Err(error) => return ToolResult::failed(self.reworded(entry, retry, error, roles)),
