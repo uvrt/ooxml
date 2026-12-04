@@ -23,9 +23,9 @@ const TITLE: &str =
 fn a_first_mutation_stamps_the_id_as_pptx_agent_wrote_it() {
     let tree = slide(TITLE);
     let out = written(stamped(tree.root(), "2").unwrap());
-    // the frozen pptx-agent 0.1.27 states' own bytes for a stamped title
+    // 0.1.27's bytes for a stamped title, but for the prefix (0.1's lxml made up `ns0`)
     assert!(
-        out.contains(r#"<p:cNvPr id="2" name="Title 1"><a:extLst><a:ext uri="{4D9F3A21-7C6B-4E52-9E1A-PPTXAGENTID01}"><ns0:id xmlns:ns0="https://github.com/uvrt/pptx-agent/2026/ids" val="2"/></a:ext></a:extLst></p:cNvPr>"#),
+        out.contains(r#"<p:cNvPr id="2" name="Title 1"><a:extLst><a:ext uri="{4D9F3A21-7C6B-4E52-9E1A-PPTXAGENTID01}"><pa:id xmlns:pa="https://github.com/uvrt/pptx-agent/2026/ids" val="2"/></a:ext></a:extLst></p:cNvPr>"#),
         "{out}"
     );
     // stamped once: a second mutation keeps it as it is
@@ -44,7 +44,7 @@ fn a_repeated_id_is_frozen_with_its_path_and_other_extensions_are_kept() {
     let tree = slide(&shapes);
     let out = written(stamped(tree.root(), "3#0").unwrap());
     assert!(
-        out.contains(r#"<a:ext uri="{X}"><a:keep/></a:ext><a:ext uri="{4D9F3A21-7C6B-4E52-9E1A-PPTXAGENTID01}"><ns0:id xmlns:ns0="https://github.com/uvrt/pptx-agent/2026/ids" val="3#0"/></a:ext>"#),
+        out.contains(r#"<a:ext uri="{X}"><a:keep/></a:ext><a:ext uri="{4D9F3A21-7C6B-4E52-9E1A-PPTXAGENTID01}"><pa:id xmlns:pa="https://github.com/uvrt/pptx-agent/2026/ids" val="3#0"/></a:ext>"#),
         "{out}"
     );
     // the other shape is untouched, and both keep their addresses

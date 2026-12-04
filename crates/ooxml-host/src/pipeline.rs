@@ -622,7 +622,7 @@ impl HostSession {
     }
 
     /// The checks a changing call's reply carries, its format's of the version it left
-    /// (else of the head) and of the ids the reply says it changed or created, the tool's
+    /// (else of the head) and of the ids the reply says it changed, created or removed, the tool's
     /// own checks kept over them, at the call's `context` (its one date).
     fn checks(
         &self,
@@ -636,7 +636,15 @@ impl HostSession {
             return;
         };
         let touched: Vec<String> = match &result.outcome {
-            Outcome::Done(done) => done.changed.iter().chain(&done.created).cloned().collect(),
+            // what it removed was on a sheet it touched too (0.1's `call.touch` of a deleted
+            // shape's slide): a format reads what is still there
+            Outcome::Done(done) => done
+                .changed
+                .iter()
+                .chain(&done.created)
+                .chain(&done.removed)
+                .cloned()
+                .collect(),
             Outcome::Failed(_) => Vec::new(),
         };
         let found = match made {

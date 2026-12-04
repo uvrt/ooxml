@@ -1,4 +1,5 @@
-//! Owns: a part's tree with one of its shapes changed ([`with_shape`]): the shape found by its
+//! Owns: a part's tree with one of its shapes changed ([`with_shape`]), or the element holding
+//! it ([`with_parent`]: the shape tree, a group, an `mc:Choice`): the shape found by its
 //! local id through the shape tree as the resolver reads it (an `mc:AlternateContent`
 //! holding a member is one member), and the part's root rebuilt around its replacement,
 //! every other node shared.
@@ -36,6 +37,36 @@ pub fn with_shape(root: &Element, local: &str, change: impl FnOnce(&Element) -> 
     let shape = shape_at(root, &index.find(local)?.path)?;
     let new = change(shape)?;
     replaced(root, shape, &new)
+}
+
+/// `root` with the element directly holding its shape `local` replaced by what `change` makes
+/// of it, handed that element and the place of the shape among its children; `None` where
+/// the part has no such shape, or `change` makes nothing.
+pub fn with_parent(
+    root: &Element,
+    local: &str,
+    change: impl FnOnce(&Element, usize) -> Option<Element>,
+) -> Option<Element> {
+    let index = ShapeIndex::of_part(root);
+    let shape = shape_at(root, &index.find(local)?.path)?;
+    let parent = parent_of(root, shape)?;
+    let place = parent
+        .children()
+        .iter()
+        .position(|n| n.as_element().is_some_and(|e| std::ptr::eq(&**e, shape)))?;
+    let new = change(parent, place)?;
+    replaced(root, parent, &new)
+}
+
+/// The element directly holding `target` (this very node) below `element`.
+fn parent_of<'a>(element: &'a Element, target: &Element) -> Option<&'a Element> {
+    element.child_elements().find_map(|child| {
+        if std::ptr::eq(&**child, target) {
+            Some(element)
+        } else {
+            parent_of(child, target)
+        }
+    })
 }
 
 /// `element` with its descendant `target` (this very node) replaced by `with`; `None` where

@@ -14,7 +14,7 @@
 use crate::ids::{ShapeIndex, CREATION_ID_URI, STAMP_URI};
 use crate::new_parts::{a, p, A};
 use crate::reshape::{replaced, shape_at};
-use crate::stamp::STAMP_NAMESPACE;
+use crate::stamp::{STAMP_NAMESPACE, STAMP_PREFIX};
 use ooxml_drawingml::connectors::{Frame, Kind};
 use ooxml_drawingml::shape_props::{preset_geometry, xfrm, Transform};
 use ooxml_xml::owned::Owned;
@@ -26,8 +26,6 @@ use std::sync::Arc;
 pub const GENERIC_NAME: &str = "Shape";
 /// The name PowerPoint gives a text box.
 pub const TEXT_BOX_NAME: &str = "TextBox";
-/// The prefix 0.1 declares its stamp's namespace with on a shape it makes.
-const STAMP_PREFIX: &str = "pa";
 
 /// Each preset's English name in PowerPoint (its `strman_f401` table, as 0.1 has it); a
 /// preset without one is [`GENERIC_NAME`].

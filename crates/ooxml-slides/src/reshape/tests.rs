@@ -47,3 +47,26 @@ fn a_shape_the_part_lacks_or_a_change_that_makes_nothing_is_none() {
     assert!(with_shape(&root, "999", |s| Some(s.clone())).is_none());
     assert!(with_shape(&root, "2", |_| None).is_none());
 }
+
+#[test]
+fn the_element_holding_a_shape_is_changed_with_its_place() {
+    let root = slide_root();
+    let tree = child(child(&root, "cSld").unwrap(), "spTree").unwrap();
+    let before = tree.child_elements().count();
+    let changed = with_parent(&root, "2", |parent, place| {
+        assert_eq!(local(parent), "spTree");
+        let held = parent.children().get(place).unwrap().as_element().unwrap();
+        assert_eq!(
+            attr(child(child(held, "nvSpPr").unwrap(), "cNvPr").unwrap(), "id"),
+            Some("2")
+        );
+        let mut nodes = parent.children().to_vec();
+        nodes.remove(place);
+        Some(parent.with_children(ooxml_xml::Children::from_vec(nodes)))
+    })
+    .unwrap();
+    let tree = child(child(&changed, "cSld").unwrap(), "spTree").unwrap();
+    assert_eq!(tree.child_elements().count(), before - 1);
+    assert!(ShapeIndex::of_part(&changed).find("2").is_none());
+    assert!(with_parent(&root, "999", |_, _| None).is_none());
+}
