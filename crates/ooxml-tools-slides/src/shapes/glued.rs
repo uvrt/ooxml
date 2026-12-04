@@ -210,7 +210,7 @@ fn count_ids(root: &Element, raw: &str) -> usize {
 }
 
 /// A connector's glued ends (`a:stCxn`, `a:endCxn`): the `cNvPr@id` and site each names.
-fn ends(connector: &Element) -> [Option<(String, usize)>; 2] {
+pub(crate) fn ends(connector: &Element) -> [Option<(String, usize)>; 2] {
     let properties = child(connector, "nvCxnSpPr").and_then(|nv| child(nv, "cNvCxnSpPr"));
     let end = |tag: &str| {
         let node = properties.and_then(|p| child(p, tag))?;
@@ -223,7 +223,7 @@ fn ends(connector: &Element) -> [Option<(String, usize)>; 2] {
 
 /// Every `cNvPr@id` within `shape`, itself and, for a group, its members (0.1's
 /// `raw_ids_within`).
-fn raw_ids_within(shape: &Element) -> BTreeSet<String> {
+pub(crate) fn raw_ids_within(shape: &Element) -> BTreeSet<String> {
     fn walk(element: &Element, out: &mut BTreeSet<String>) {
         if local(element) == "cNvPr" {
             if let Some(id) = attr(element, "id").filter(|i| !i.is_empty()) {

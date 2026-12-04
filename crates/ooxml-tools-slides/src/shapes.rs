@@ -1,6 +1,6 @@
 //! Owns: the shape tools pptx-agent 0.1 offers for decks (phase 4, T3): `ppt_add_shape`
 //! ([`add_shape`]), `ppt_add_connector` ([`add_connector`]), `ppt_set_shape`
-//! ([`set_shape`]), and what they share -- a box's points as EMU ([`emu`]), a fill and an
+//! ([`set_shape`]), `ppt_arrange` ([`arrange`]), and what they share -- a box's points as EMU ([`emu`]), a fill and an
 //! outline argument read as `ooxml_drawingml::shape_props` writes them ([`fill_of`],
 //! [`outline_of`]), a new or changed shape's `spPr` rewritten in an edit
 //! ([`change_properties`]) or the shape itself ([`change_shape`]), where a shape is on its
@@ -11,6 +11,7 @@
 
 pub mod add_connector;
 pub mod add_shape;
+pub mod arrange;
 mod fit;
 mod frames;
 mod glued;
@@ -28,6 +29,7 @@ use std::sync::Arc;
 
 pub use add_connector::add_connector;
 pub use add_shape::{add_shape, measure};
+pub use arrange::arrange;
 pub use set_shape::set_shape;
 
 /// EMU per point.
@@ -164,4 +166,32 @@ fn drawingml_name(properties: &Owned) -> Name {
         .map(|e| e.name().clone())
         .find(|n| n.namespace() == Some(DRAWINGML))
         .unwrap_or_else(|| Arc::new(ooxml_xml::QName::new(Some("a"), "xfrm", Some(DRAWINGML))))
+}
+
+/// `xml` with every stamp spelled with the one prefix the stamps write (`pa`): a comparison
+/// with 0.1's bytes, whose lxml made prefixes up (`ns0`, `ns1`, ...), is of the namespace, not
+/// the prefix (main 2026-12-04).
+#[cfg(test)]
+pub(crate) fn one_stamp_prefix(xml: &str) -> String {
+    const NAMESPACE: &str = "https://github.com/uvrt/pptx-agent/2026/ids";
+    let mut out = String::with_capacity(xml.len());
+    let mut rest = xml;
+    while let Some(at) = rest.find('<') {
+        out.push_str(&rest[..at]);
+        rest = &rest[at..];
+        let tag_end = rest.find(['>', ' ', '/']).unwrap_or(rest.len());
+        let name = &rest[1..tag_end];
+        if let Some(prefix) = name.strip_suffix(":id").filter(|p| !p.is_empty() && !p.contains('/')) {
+            let declared = format!(r#"<{prefix}:id xmlns:{prefix}="{NAMESPACE}""#);
+            if rest.starts_with(&declared) {
+                out.push_str(&format!(r#"<pa:id xmlns:pa="{NAMESPACE}""#));
+                rest = &rest[declared.len()..];
+                continue;
+            }
+        }
+        out.push('<');
+        rest = &rest[1..];
+    }
+    out.push_str(rest);
+    out
 }

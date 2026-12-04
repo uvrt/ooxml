@@ -106,3 +106,14 @@ tool = "ppt_set_shape"
 at = 4
 fields = ["result.error.valid_options"]
 cause = "Phase 4 T2 D1 (#566, ooxml_colour::spec): a colour that is not one is refused by the one colour parser, Rust's, with colours that would do as its options (rule 2's way out); compared since Phase 4 T3b served ppt_set_shape"
+
+# A layout placeholder something inherits from is refused at the target (T3c-1), naming the
+# placeholders that inherit as the way out (0.1 named no field and offered none).
+[[difference]]
+rule = 1
+stream = "tests/test_masters"
+case = "test_masters::test_set_text_and_set_shape_take_layout_and_master_addresses#1"
+tool = "ppt_arrange"
+at = 4
+fields = ["result.error.field", "result.error.valid_options", "result.error.valid_options[0]", "result.error.valid_options[1]"]
+cause = "Phase 4 T3c-1 (ooxml-tools-slides arrange::delete): a placeholder something inherits from is refused at targets[i], the placeholders that inherit from it its options (rule 2's way out; 0.1 named no field and offered none)"
