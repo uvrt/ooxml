@@ -12,7 +12,11 @@
 //!   follows the theme's per-script faces (R2b's glyph fallback); a placeholder no layout
 //!   placeholder matches follows orphan-placeholder-text-2026-12-02, and so does its body;
 //! - what the repository's known differences already admit (line-default-width-2026-12-02
-//!   and the rest), under their own decisions.
+//!   and the rest), under their own decisions;
+//! - a table, whose cells' text the text layout compares by row heights alone, by its
+//!   drawing ([`attribute_tables`]): the slide drawn again with the same rules undone, its
+//!   runs' fallback faces (the font stack after the first face, R2b's glyph fallback) set
+//!   aside where that is what remains.
 //!
 //! The result is a list of `{deck, at, decision}` entries ([`LocalKnown`]) the differentials
 //! read with `--known-local FILE`, so that what they count as below the painter, or as
@@ -21,9 +25,11 @@
 //! Must not: be used by any library, or write anything into the repository.
 
 use crate::slides_model::{compare_deck as compare_models, deck_json as model_json, Known};
-use crate::slides_text::{compare_deck as compare_texts, deck_json_with, deck_measure};
+use crate::slides_svg::{fingerprinted, same_unit, table_keys, units, SvgKnown};
+use crate::slides_text::{compare_deck as compare_texts, deck_json_with, deck_measure, CLOCK};
 use ooxml_render::{BoldWithoutCut, MissingFace, NamedCuts, TableMeasurer};
 use ooxml_slides::Deck;
+use ooxml_slides_render::{render_slide, RenderOptions, SlideFonts};
 use serde_json::{json, Value as J};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -182,6 +188,99 @@ fn attribute_texts(deck: &Deck, py: &J, known: &[Known], orphans: &BTreeSet<Stri
             open.remove(&at);
         }
     }
+}
+
+/// The table units of `deck` whose drawing differs from 0.3.10's (`python`, each slide's SVG
+/// fingerprinted) attributed into `out`, as `"slide N key"`: the smallest set of measuring
+/// rules whose undoing makes the unit equal, with R2b's glyph fallback where the units are
+/// equal only with each run's font stack cut to its first face. A unit nothing explains is
+/// left out.
+pub fn attribute_tables(deck: &Deck, python: &[String], painting: &[SvgKnown], out: &mut Attributed) {
+    let tables = table_keys(deck);
+    let python: Vec<_> = python.iter().map(|svg| units(svg).unwrap_or_default()).collect();
+    let base = SlideFonts::of_deck(deck);
+    let drawn = |fonts: &SlideFonts| -> Vec<crate::slides_svg::Units> {
+        deck.slides()
+            .iter()
+            .map(|entry| {
+                render_slide(deck, entry, fonts, &RenderOptions::at(CLOCK))
+                    .ok()
+                    .flatten()
+                    .and_then(|s| units(&fingerprinted(&s.svg)).ok())
+                    .unwrap_or_default()
+            })
+            .collect()
+    };
+    let rust = drawn(&base);
+    let mut open: BTreeSet<(usize, String)> = BTreeSet::new();
+    for (index, keys) in tables.iter().enumerate() {
+        for key in keys {
+            let (p, r) = (
+                python.get(index).and_then(|u| u.get(key)),
+                rust.get(index).and_then(|u| u.get(key)),
+            );
+            if let (Some(p), Some(r)) = (p, r) {
+                if !same_unit(painting, p, r) {
+                    open.insert((index, key.clone()));
+                }
+            }
+        }
+    }
+    // no rule undone first, then the smallest sets
+    let mut sets: Vec<u32> = (0..(1u32 << RULES.len())).collect();
+    sets.sort_by_key(|s| s.count_ones());
+    for set in sets {
+        if open.is_empty() {
+            break;
+        }
+        let mut fonts = base.clone();
+        let mut names = Vec::new();
+        for (i, rule) in RULES.iter().enumerate() {
+            if set & (1 << i) != 0 {
+                (rule.undo)(&mut fonts.measure);
+                names.push(rule.decision);
+            }
+        }
+        let undone = if set == 0 { rust.clone() } else { drawn(&fonts) };
+        let settled: Vec<(usize, String, bool)> = open
+            .iter()
+            .filter_map(|(index, key)| {
+                let p = python.get(*index)?.get(key)?;
+                let r = undone.get(*index)?.get(key)?;
+                if set != 0 && same_unit(painting, p, r) {
+                    Some((*index, key.clone(), false))
+                } else {
+                    same_unit(painting, &first_faces(p), &first_faces(r)).then(|| (*index, key.clone(), true))
+                }
+            })
+            .collect();
+        for (index, key, faces) in settled {
+            let at = format!("slide {} {key}", index + 1);
+            for name in &names {
+                note(out, &at, name);
+            }
+            if faces {
+                note(out, &at, "R2b glyph-fallback");
+            }
+            open.remove(&(index, key));
+        }
+    }
+}
+
+/// `unit` with each `font-family` cut to its first face.
+fn first_faces(unit: &str) -> String {
+    let mut out = String::with_capacity(unit.len());
+    let mut rest = unit;
+    while let Some(at) = rest.find("font-family=\"") {
+        let (head, tail) = rest.split_at(at + 13);
+        out.push_str(head);
+        let end = tail.find('"').unwrap_or(tail.len());
+        let value = &tail[..end];
+        out.push_str(value.split(", ").next().unwrap_or(value));
+        rest = &tail[end..];
+    }
+    out.push_str(rest);
+    out
 }
 
 /// Two bodies compared as the text differential compares them.

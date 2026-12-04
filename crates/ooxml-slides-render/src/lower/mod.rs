@@ -11,25 +11,30 @@
 //! - a picture's frame, picture (its SVG original preferred, a metafile drawn: [`media`]),
 //!   effects, picture effects, crop, stretch, tiling, geometry and outline, or the grey box
 //!   0.3.10 draws for a metafile with nothing drawable; an object's preview picture;
+//! - a table's frame, grid, each cell's text, fill and edges, and its style's background and
+//!   effects;
 //! - each fill, a picture fill's picture loaded (a type 0.3.10 cannot embed drawn as no fill),
 //!   and the background's fill.
 //!
-//! Must not: resolve (the slide arrives resolved), lay out or paint. Tables and the other
-//! graphic frames are R3b's and R3c's: not lowered yet.
+//! Must not: resolve (the slide arrives resolved), lay out or paint. Charts, diagrams and
+//! the other graphic frames but objects are R3c's: not lowered yet.
 
 pub mod faces;
 pub mod media;
 pub mod paint;
 
 use ooxml_drawingml::drawable::{
-    self, Colour, Connector, Element, Fill, Group, Hyperlink, Image, Meta, Shape, TextRect,
+    self, CellBorders, Colour, Connector, Element, Fill, Group, Hyperlink, Image, Meta, Shape, Table, TableCell,
+    TableRow, TextRect,
 };
 use ooxml_drawingml::resolve::Resolved as ResolvedFill;
 use ooxml_drawingml::source::{Geometry, GeometrySpec, ImageFill};
 use ooxml_drawingml::tree::Node;
 use ooxml_slides::model::{LayoutPart, MasterPart, SlidePart};
 use ooxml_slides::{Deck, SlideEntry, SlidesError};
-use ooxml_slides_layout::resolve::{Element as Resolved, Kind, Layer, Paint, ResolvedSlide, ShapeLook};
+use ooxml_slides_layout::resolve::{
+    Element as Resolved, Kind, Layer, Paint, ResolvedSlide, ShapeLook, TableCellLook, TableLook,
+};
 use ooxml_slides_layout::Fitting;
 use std::sync::Arc;
 
@@ -197,8 +202,49 @@ impl Lowering<'_> {
             })),
             Kind::Picture { .. } => return self.picture(element),
             Kind::Frame(what) if what == "ole" => return self.object(element),
-            Kind::Table(_) | Kind::Frame(_) => return None,
+            Kind::Table(look) => Element::Table(Box::new(self.table(element, look))),
+            Kind::Frame(_) => return None,
         })
+    }
+
+    /// A table: its grid, each cell's text (laid out as a shape's is, its picture bullets
+    /// loaded), fill and edges, and its style's background.
+    fn table(&self, element: &Resolved, look: &TableLook) -> Table {
+        let part = self.sheet(element.layer).map(|(_, part)| part);
+        let cell = |c: &TableCellLook| TableCell {
+            text: c.text.as_ref().map(|t| {
+                let mut body = self.fitting.drawable(t, element.layer);
+                self.pictures.picture_bullets(t, part, &mut body);
+                faces::name_east_asian_faces(&mut body);
+                body
+            }),
+            fill: c.fill.as_ref().and_then(|p| self.fill(p)),
+            borders: Some(CellBorders {
+                top: c.borders.top.as_ref().map(paint::outline),
+                bottom: c.borders.bottom.as_ref().map(paint::outline),
+                left: c.borders.left.as_ref().map(paint::outline),
+                right: c.borders.right.as_ref().map(paint::outline),
+            }),
+            grid_span: c.grid_span,
+            row_span: c.row_span,
+            h_merge: c.h_merge,
+            v_merge: c.v_merge,
+        };
+        Table {
+            transform: element.transform,
+            rows: look
+                .rows
+                .iter()
+                .map(|r| TableRow {
+                    height: r.height,
+                    cells: r.cells.iter().map(cell).collect(),
+                })
+                .collect(),
+            columns: look.columns.clone(),
+            background: look.background.as_ref().and_then(|p| self.fill(p)),
+            effects: look.effects.as_ref().map(paint::effects),
+            meta: self.meta(element, None),
+        }
     }
 
     /// A fill, a picture fill's picture loaded in the part it is read in.

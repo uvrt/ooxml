@@ -2,8 +2,7 @@
 //! `a:tableStyleId` names each by, and the name PowerPoint's Table Design gallery gives it.
 //! PowerPoint writes no definition of a built-in style into a deck (measured 2026-12-02:
 //! crates/ooxml-oracle/powerpoint/observations/table-style-names.json), so a reader names one
-//! from here. The styles' regions move here too, beside these names, when the render track
-//! ports them.
+//! from here; what each draws is the catalogue beside it (`super`).
 //!
 //! Where it comes from (decision `table-style-names-2026-12-02`): ooxml-common's
 //! `BUILTIN_TABLE_STYLES` (pptx-agent 0.1.27's names), whose GUIDs were measured from
@@ -15,7 +14,7 @@
 //! crates/ooxml-oracle/powerpoint/probes/table_style_names_probe.py and its observations).
 //! A name reported wrong is checked then, in the Table Design gallery by GUI scripting.
 //!
-//! Must not: hold a style's regions apart from its name (one home), or a deck's own styles.
+//! Must not: hold a style's regions (`super`'s catalogue), or a deck's own styles.
 
 /// Each built-in style's GUID (as PowerPoint writes it) and name, in the gallery's families'
 /// order.
