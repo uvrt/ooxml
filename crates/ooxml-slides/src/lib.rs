@@ -47,6 +47,8 @@ pub mod pictures;
 pub mod provenance;
 pub mod reshape;
 pub mod stamp;
+pub mod table;
+pub mod table_styles;
 mod templates;
 pub mod touched;
 pub mod validate;

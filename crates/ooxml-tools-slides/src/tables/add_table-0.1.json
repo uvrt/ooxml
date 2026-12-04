@@ -1,0 +1,1325 @@
+[
+ {
+  "case": "plain",
+  "arguments": {
+   "doc": "d1",
+   "slide": "s:256",
+   "box": {
+    "x": 40,
+    "y": 160,
+    "w": 400,
+    "h": 90
+   },
+   "rows": 2,
+   "columns": 3
+  },
+  "ok": true,
+  "summary": "Added a 2x3 table 256.3: it takes 57.6 pt of the 90 pt box, each row its text's height (header row 28.8 pt); fill_box: true shares the rest among the body rows",
+  "data": {
+   "address": "256.3",
+   "rows": 2,
+   "columns": 3,
+   "style": "Medium Style 2 - Accent 1",
+   "flags": [
+    "first_row",
+    "banded_rows"
+   ],
+   "heights": [
+    28.8,
+    28.8
+   ],
+   "column_labels": [
+    "",
+    "",
+    ""
+   ],
+   "row_labels": [
+    "",
+    ""
+   ],
+   "cells": [
+    [
+     "",
+     "",
+     ""
+    ],
+    [
+     "",
+     "",
+     ""
+    ]
+   ]
+  },
+  "created": [
+   "256.3"
+  ],
+  "warnings": [],
+  "frame": "<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id=\"3\" name=\"Table 2\"><a:extLst><a:ext uri=\"{4D9F3A21-7C6B-4E52-9E1A-PPTXAGENTID01}\"><pa:id xmlns:pa=\"https://github.com/uvrt/pptx-agent/2026/ids\" val=\"3\"/></a:ext></a:extLst></p:cNvPr><p:cNvGraphicFramePr><a:graphicFrameLocks noGrp=\"1\"/></p:cNvGraphicFramePr><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x=\"508000\" y=\"2032000\"/><a:ext cx=\"5080000\" cy=\"731520\"/></p:xfrm><a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/table\"><a:tbl><a:tblPr firstRow=\"1\" bandRow=\"1\"><a:tableStyleId>{5C22544A-7EE6-4342-B048-85BDC9FD1C3A}</a:tableStyleId></a:tblPr><a:tblGrid><a:gridCol w=\"1693333\"><a:extLst><a:ext uri=\"{9D8B030D-6E8A-4147-A177-3AD203B41FA5}\"><a16:colId xmlns:a16=\"http://schemas.microsoft.com/office/drawing/2014/main\" val=\"10001\"/></a:ext></a:extLst></a:gridCol><a:gridCol w=\"1693334\"><a:extLst><a:ext uri=\"{9D8B030D-6E8A-4147-A177-3AD203B41FA5}\"><a16:colId xmlns:a16=\"http://schemas.microsoft.com/office/drawing/2014/main\" val=\"10002\"/></a:ext></a:extLst></a:gridCol><a:gridCol w=\"1693333\"><a:extLst><a:ext uri=\"{9D8B030D-6E8A-4147-A177-3AD203B41FA5}\"><a16:colId xmlns:a16=\"http://schemas.microsoft.com/office/drawing/2014/main\" val=\"10003\"/></a:ext></a:extLst></a:gridCol></a:tblGrid><a:tr h=\"365760\"><a:tc><a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:endParaRPr lang=\"en-US\"/></a:p></a:txBody><a:tcPr/></a:tc><a:tc><a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:endParaRPr lang=\"en-US\"/></a:p></a:txBody><a:tcPr/></a:tc><a:tc><a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:endParaRPr lang=\"en-US\"/></a:p></a:txBody><a:tcPr/></a:tc><a:extLst><a:ext uri=\"{0D108BD9-81ED-4DB2-BD59-A6C34878D82A}\"><a16:rowId xmlns:a16=\"http://schemas.microsoft.com/office/drawing/2014/main\" val=\"10001\"/></a:ext></a:extLst></a:tr><a:tr h=\"365760\"><a:tc><a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:endParaRPr lang=\"en-US\"/></a:p></a:txBody><a:tcPr/></a:tc><a:tc><a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:endParaRPr lang=\"en-US\"/></a:p></a:txBody><a:tcPr/></a:tc><a:tc><a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:endParaRPr lang=\"en-US\"/></a:p></a:txBody><a:tcPr/></a:tc><a:extLst><a:ext uri=\"{0D108BD9-81ED-4DB2-BD59-A6C34878D82A}\"><a16:rowId xmlns:a16=\"http://schemas.microsoft.com/office/drawing/2014/main\" val=\"10002\"/></a:ext></a:extLst></a:tr></a:tbl></a:graphicData></a:graphic></p:graphicFrame>"
+ },
+ {
+  "case": "data_longer",
+  "arguments": {
+   "doc": "d1",
+   "slide": "s:256",
+   "box": {
+    "x": 40,
+    "y": 160,
+    "w": 400,
+    "h": 90
+   },
+   "rows": 2,
+   "columns": 2,
+   "data": [
+    [
+     "a",
+     "b",
+     "c"
+    ],
+    [
+     "d",
+     "e\nf"
+    ],
+    [
+     "g",
+     "h"
+    ]
+   ]
+  },
+  "ok": true,
+  "summary": "Added a 2x2 table 256.3: it takes 79.2 pt of the 90 pt box, each row its text's height (header row 28.8 pt); fill_box: true shares the rest among the body rows",
+  "data": {
+   "address": "256.3",
+   "rows": 2,
+   "columns": 2,
+   "style": "Medium Style 2 - Accent 1",
+   "flags": [
+    "first_row",
+    "banded_rows"
+   ],
+   "heights": [
+    28.8,
+    50.4
+   ],
+   "column_labels": [
+    "a",
+    "b"
+   ],
+   "row_labels": [
+    "a",
+    "d"
+   ],
+   "cells": [
+    [
+     "a",
+     "b"
+    ],
+    [
+     "d",
+     "e\nf"
+    ]
+   ]
+  },
+  "created": [
+   "256.3"
+  ],
+  "warnings": [],
+  "frame": "<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id=\"3\" name=\"Table 2\"><a:extLst><a:ext uri=\"{4D9F3A21-7C6B-4E52-9E1A-PPTXAGENTID01}\"><pa:id xmlns:pa=\"https://github.com/uvrt/pptx-agent/2026/ids\" val=\"3\"/></a:ext></a:extLst></p:cNvPr><p:cNvGraphicFramePr><a:graphicFrameLocks noGrp=\"1\"/></p:cNvGraphicFramePr><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x=\"508000\" y=\"2032000\"/><a:ext cx=\"5080000\" cy=\"1005840\"/></p:xfrm><a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/table\"><a:tbl><a:tblPr firstRow=\"1\" bandRow=\"1\"><a:tableStyleId>{5C22544A-7EE6-4342-B048-85BDC9FD1C3A}</a:tableStyleId></a:tblPr><a:tblGrid><a:gridCol w=\"2540000\"><a:extLst><a:ext uri=\"{9D8B030D-6E8A-4147-A177-3AD203B41FA5}\"><a16:colId xmlns:a16=\"http://schemas.microsoft.com/office/drawing/2014/main\" val=\"10001\"/></a:ext></a:extLst></a:gridCol><a:gridCol w=\"2540000\"><a:extLst><a:ext uri=\"{9D8B030D-6E8A-4147-A177-3AD203B41FA5}\"><a16:colId xmlns:a16=\"http://schemas.microsoft.com/office/drawing/2014/main\" val=\"10002\"/></a:ext></a:extLst></a:gridCol></a:tblGrid><a:tr h=\"365760\"><a:tc><a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang=\"en-US\"/><a:t>a</a:t></a:r><a:endParaRPr lang=\"en-US\"/></a:p></a:txBody><a:tcPr/></a:tc><a:tc><a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang=\"en-US\"/><a:t>b</a:t></a:r><a:endParaRPr lang=\"en-US\"/></a:p></a:txBody><a:tcPr/></a:tc><a:extLst><a:ext uri=\"{0D108BD9-81ED-4DB2-BD59-A6C34878D82A}\"><a16:rowId xmlns:a16=\"http://schemas.microsoft.com/office/drawing/2014/main\" val=\"10001\"/></a:ext></a:extLst></a:tr><a:tr h=\"640080\"><a:tc><a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang=\"en-US\"/><a:t>d</a:t></a:r><a:endParaRPr lang=\"en-US\"/></a:p></a:txBody><a:tcPr/></a:tc><a:tc><a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang=\"en-US\"/><a:t>e</a:t></a:r><a:endParaRPr lang=\"en-US\"/></a:p><a:p><a:r><a:rPr lang=\"en-US\"/><a:t>f</a:t></a:r><a:endParaRPr lang=\"en-US\"/></a:p></a:txBody><a:tcPr/></a:tc><a:extLst><a:ext uri=\"{0D108BD9-81ED-4DB2-BD59-A6C34878D82A}\"><a16:rowId xmlns:a16=\"http://schemas.microsoft.com/office/drawing/2014/main\" val=\"10002\"/></a:ext></a:extLst></a:tr></a:tbl></a:graphicData></a:graphic></p:graphicFrame>"
+ },
+ {
+  "case": "widths_size",
+  "arguments": {
+   "doc": "d1",
+   "slide": "s:256",
+   "box": {
+    "x": 40,
+    "y": 160,
+    "w": 400,
+    "h": 90
+   },
+   "rows": 3,
+   "columns": 2,
+   "data": [
+    [
+     "Item",
+     "Due"
+    ],
+    [
+     "One",
+     "Mon"
+    ]
+   ],
+   "widths": [
+    80.5,
+    200
+   ],
+   "size": 11.5
+  },
+  "ok": true,
+  "summary": "Added a 3x2 table 256.3: it takes 63 pt of the 90 pt box, each row its text's height (header row 21.0 pt); fill_box: true shares the rest among the body rows",
+  "data": {
+   "address": "256.3",
+   "rows": 3,
+   "columns": 2,
+   "style": "Medium Style 2 - Accent 1",
+   "flags": [
+    "first_row",
+    "banded_rows"
+   ],
+   "heights": [
+    21.0,
+    21.0,
+    21.0
+   ],
+   "column_labels": [
+    "Item",
+    "Due"
+   ],
+   "row_labels": [
+    "Item",
+    "One",
+    ""
+   ],
+   "cells": [
+    [
+     "Item",
+     "Due"
+    ],
+    [
+     "One",
+     "Mon"
+    ],
+    [
+     "",
+     ""
+    ]
+   ]
+  },
+  "created": [
+   "256.3"
+  ],
+  "warnings": [],
+  "frame": "<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id=\"3\" name=\"Table 2\"><a:extLst><a:ext uri=\"{4D9F3A21-7C6B-4E52-9E1A-PPTXAGENTID01}\"><pa:id xmlns:pa=\"https://github.com/uvrt/pptx-agent/2026/ids\" val=\"3\"/></a:ext></a:extLst></p:cNvPr><p:cNvGraphicFramePr><a:graphicFrameLocks noGrp=\"1\"/></p:cNvGraphicFramePr><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x=\"508000\" y=\"2032000\"/><a:ext cx=\"3562350\" cy=\"800100\"/></p:xfrm><a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/table\"><a:tbl><a:tblPr firstRow=\"1\" bandRow=\"1\"><a:tableStyleId>{5C22544A-7EE6-4342-B048-85BDC9FD1C3A}</a:tableStyleId></a:tblPr><a:tblGrid><a:gridCol w=\"1022350\"><a:extLst><a:ext uri=\"{9D8B030D-6E8A-4147-A177-3AD203B41FA5}\"><a16:colId xmlns:a16=\"http://schemas.microsoft.com/office/drawing/2014/main\" val=\"10001\"/></a:ext></a:extLst></a:gridCol><a:gridCol w=\"2540000\"><a:extLst><a:ext uri=\"{9D8B030D-6E8A-4147-A177-3AD203B41FA5}\"><a16:colId xmlns:a16=\"http://schemas.microsoft.com/office/drawing/2014/main\" val=\"10002\"/></a:ext></a:extLst></a:gridCol></a:tblGrid><a:tr h=\"266700\"><a:tc><a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang=\"en-US\" sz=\"1150\"/><a:t>Item</a:t></a:r><a:endParaRPr lang=\"en-US\" sz=\"1150\"/></a:p></a:txBody><a:tcPr/></a:tc><a:tc><a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang=\"en-US\" sz=\"1150\"/><a:t>Due</a:t></a:r><a:endParaRPr lang=\"en-US\" sz=\"1150\"/></a:p></a:txBody><a:tcPr/></a:tc><a:extLst><a:ext uri=\"{0D108BD9-81ED-4DB2-BD59-A6C34878D82A}\"><a16:rowId xmlns:a16=\"http://schemas.microsoft.com/office/drawing/2014/main\" val=\"10001\"/></a:ext></a:extLst></a:tr><a:tr h=\"266700\"><a:tc><a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang=\"en-US\" sz=\"1150\"/><a:t>One</a:t></a:r><a:endParaRPr lang=\"en-US\" sz=\"1150\"/></a:p></a:txBody><a:tcPr/></a:tc><a:tc><a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang=\"en-US\" sz=\"1150\"/><a:t>Mon</a:t></a:r><a:endParaRPr lang=\"en-US\" sz=\"1150\"/></a:p></a:txBody><a:tcPr/></a:tc><a:extLst><a:ext uri=\"{0D108BD9-81ED-4DB2-BD59-A6C34878D82A}\"><a16:rowId xmlns:a16=\"http://schemas.microsoft.com/office/drawing/2014/main\" val=\"10002\"/></a:ext></a:extLst></a:tr><a:tr h=\"266700\"><a:tc><a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:endParaRPr lang=\"en-US\" sz=\"1150\"/></a:p></a:txBody><a:tcPr/></a:tc><a:tc><a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:endParaRPr lang=\"en-US\" sz=\"1150\"/></a:p></a:txBody><a:tcPr/></a:tc><a:extLst><a:ext uri=\"{0D108BD9-81ED-4DB2-BD59-A6C34878D82A}\"><a16:rowId xmlns:a16=\"http://schemas.microsoft.com/office/drawing/2014/main\" val=\"10003\"/></a:ext></a:extLst></a:tr></a:tbl></a:graphicData></a:graphic></p:graphicFrame>"
+ },
+ {
+  "case": "guid_style",
+  "arguments": {
+   "doc": "d1",
+   "slide": "s:256",
+   "box": {
+    "x": 40,
+    "y": 160,
+    "w": 400,
+    "h": 90
+   },
+   "rows": 2,
+   "columns": 2,
+   "style": "{5940675a-b579-460e-94d1-54222c63f5da}"
+  },
+  "ok": true,
+  "summary": "Added a 2x2 table 256.3: it takes 57.6 pt of the 90 pt box, each row its text's height (header row 28.8 pt); fill_box: true shares the rest among the body rows",
+  "data": {
+   "address": "256.3",
+   "rows": 2,
+   "columns": 2,
+   "style": "No Style, Table Grid",
+   "flags": [
+    "first_row",
+    "banded_rows"
+   ],
+   "heights": [
+    28.8,
+    28.8
+   ],
+   "column_labels": [
+    "",
+    ""
+   ],
+   "row_labels": [
+    "",
+    ""
+   ],
+   "cells": [
+    [
+     "",
+     ""
+    ],
+    [
+     "",
+     ""
+    ]
+   ]
+  },
+  "created": [
+   "256.3"
+  ],
+  "warnings": [],
+  "frame": "<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id=\"3\" name=\"Table 2\"><a:extLst><a:ext uri=\"{4D9F3A21-7C6B-4E52-9E1A-PPTXAGENTID01}\"><pa:id xmlns:pa=\"https://github.com/uvrt/pptx-agent/2026/ids\" val=\"3\"/></a:ext></a:extLst></p:cNvPr><p:cNvGraphicFramePr><a:graphicFrameLocks noGrp=\"1\"/></p:cNvGraphicFramePr><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x=\"508000\" y=\"2032000\"/><a:ext cx=\"5080000\" cy=\"731520\"/></p:xfrm><a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/table\"><a:tbl><a:tblPr firstRow=\"1\" bandRow=\"1\"><a:tableStyleId>{5940675A-B579-460E-94D1-54222C63F5DA}</a:tableStyleId></a:tblPr><a:tblGrid><a:gridCol w=\"2540000\"><a:extLst><a:ext uri=\"{9D8B030D-6E8A-4147-A177-3AD203B41FA5}\"><a16:colId xmlns:a16=\"http://schemas.microsoft.com/office/drawing/2014/main\" val=\"10001\"/></a:ext></a:extLst></a:gridCol><a:gridCol w=\"2540000\"><a:extLst><a:ext uri=\"{9D8B030D-6E8A-4147-A177-3AD203B41FA5}\"><a16:colId xmlns:a16=\"http://schemas.microsoft.com/office/drawing/2014/main\" val=\"10002\"/></a:ext></a:extLst></a:gridCol></a:tblGrid><a:tr h=\"365760\"><a:tc><a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:endParaRPr lang=\"en-US\"/></a:p></a:txBody><a:tcPr/></a:tc><a:tc><a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:endParaRPr lang=\"en-US\"/></a:p></a:txBody><a:tcPr/></a:tc><a:extLst><a:ext uri=\"{0D108BD9-81ED-4DB2-BD59-A6C34878D82A}\"><a16:rowId xmlns:a16=\"http://schemas.microsoft.com/office/drawing/2014/main\" val=\"10001\"/></a:ext></a:extLst></a:tr><a:tr h=\"365760\"><a:tc><a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:endParaRPr lang=\"en-US\"/></a:p></a:txBody><a:tcPr/></a:tc><a:tc><a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:endParaRPr lang=\"en-US\"/></a:p></a:txBody><a:tcPr/></a:tc><a:extLst><a:ext uri=\"{0D108BD9-81ED-4DB2-BD59-A6C34878D82A}\"><a16:rowId xmlns:a16=\"http://schemas.microsoft.com/office/drawing/2014/main\" val=\"10002\"/></a:ext></a:extLst></a:tr></a:tbl></a:graphicData></a:graphic></p:graphicFrame>"
+ },
+ {
+  "case": "dash_name",
+  "arguments": {
+   "doc": "d1",
+   "slide": "s:256",
+   "box": {
+    "x": 40,
+    "y": 160,
+    "w": 400,
+    "h": 90
+   },
+   "rows": 2,
+   "columns": 2,
+   "style": "light style 1 – accent 2"
+  },
+  "ok": true,
+  "summary": "Added a 2x2 table 256.3: it takes 57.6 pt of the 90 pt box, each row its text's height (header row 28.8 pt); fill_box: true shares the rest among the body rows",
+  "data": {
+   "address": "256.3",
+   "rows": 2,
+   "columns": 2,
+   "style": "Light Style 1 - Accent 2",
+   "flags": [
+    "first_row",
+    "banded_rows"
+   ],
+   "heights": [
+    28.8,
+    28.8
+   ],
+   "column_labels": [
+    "",
+    ""
+   ],
+   "row_labels": [
+    "",
+    ""
+   ],
+   "cells": [
+    [
+     "",
+     ""
+    ],
+    [
+     "",
+     ""
+    ]
+   ]
+  },
+  "created": [
+   "256.3"
+  ],
+  "warnings": [],
+  "frame": "<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id=\"3\" name=\"Table 2\"><a:extLst><a:ext uri=\"{4D9F3A21-7C6B-4E52-9E1A-PPTXAGENTID01}\"><pa:id xmlns:pa=\"https://github.com/uvrt/pptx-agent/2026/ids\" val=\"3\"/></a:ext></a:extLst></p:cNvPr><p:cNvGraphicFramePr><a:graphicFrameLocks noGrp=\"1\"/></p:cNvGraphicFramePr><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x=\"508000\" y=\"2032000\"/><a:ext cx=\"5080000\" cy=\"731520\"/></p:xfrm><a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/table\"><a:tbl><a:tblPr firstRow=\"1\" bandRow=\"1\"><a:tableStyleId>{0E3FDE45-AF77-4B5C-9715-49D594BDF05E}</a:tableStyleId></a:tblPr><a:tblGrid><a:gridCol w=\"2540000\"><a:extLst><a:ext uri=\"{9D8B030D-6E8A-4147-A177-3AD203B41FA5}\"><a16:colId xmlns:a16=\"http://schemas.microsoft.com/office/drawing/2014/main\" val=\"10001\"/></a:ext></a:extLst></a:gridCol><a:gridCol w=\"2540000\"><a:extLst><a:ext uri=\"{9D8B030D-6E8A-4147-A177-3AD203B41FA5}\"><a16:colId xmlns:a16=\"http://schemas.microsoft.com/office/drawing/2014/main\" val=\"10002\"/></a:ext></a:extLst></a:gridCol></a:tblGrid><a:tr h=\"365760\"><a:tc><a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:endParaRPr lang=\"en-US\"/></a:p></a:txBody><a:tcPr/></a:tc><a:tc><a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:endParaRPr lang=\"en-US\"/></a:p></a:txBody><a:tcPr/></a:tc><a:extLst><a:ext uri=\"{0D108BD9-81ED-4DB2-BD59-A6C34878D82A}\"><a16:rowId xmlns:a16=\"http://schemas.microsoft.com/office/drawing/2014/main\" val=\"10001\"/></a:ext></a:extLst></a:tr><a:tr h=\"365760\"><a:tc><a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:endParaRPr lang=\"en-US\"/></a:p></a:txBody><a:tcPr/></a:tc><a:tc><a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:endParaRPr lang=\"en-US\"/></a:p></a:txBody><a:tcPr/></a:tc><a:extLst><a:ext uri=\"{0D108BD9-81ED-4DB2-BD59-A6C34878D82A}\"><a16:rowId xmlns:a16=\"http://schemas.microsoft.com/office/drawing/2014/main\" val=\"10002\"/></a:ext></a:extLst></a:tr></a:tbl></a:graphicData></a:graphic></p:graphicFrame>"
+ },
+ {
+  "case": "fill_box",
+  "arguments": {
+   "doc": "d1",
+   "slide": "s:256",
+   "box": {
+    "x": 40,
+    "y": 160,
+    "w": 400,
+    "h": 90
+   },
+   "rows": 4,
+   "columns": 2,
+   "data": [
+    [
+     "H",
+     "x"
+    ],
+    [
+     "a",
+     "b"
+    ]
+   ],
+   "fill_box": true
+  },
+  "ok": true,
+  "summary": "Added a 4x2 table 256.3: it takes 115.2 pt, 25.2 pt past the 90 pt box, each row its text's height; continue: true goes on over the next slides",
+  "data": {
+   "address": "256.3",
+   "rows": 4,
+   "columns": 2,
+   "style": "Medium Style 2 - Accent 1",
+   "flags": [
+    "first_row",
+    "banded_rows"
+   ],
+   "heights": [
+    28.8,
+    28.8,
+    28.8,
+    28.8
+   ],
+   "column_labels": [
+    "H",
+    "x"
+   ],
+   "row_labels": [
+    "H",
+    "a",
+    "",
+    ""
+   ],
+   "cells": [
+    [
+     "H",
+     "x"
+    ],
+    [
+     "a",
+     "b"
+    ],
+    [
+     "",
+     ""
+    ],
+    [
+     "",
+     ""
+    ]
+   ]
+  },
+  "created": [
+   "256.3"
+  ],
+  "warnings": [],
+  "frame": "<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id=\"3\" name=\"Table 2\"><a:extLst><a:ext uri=\"{4D9F3A21-7C6B-4E52-9E1A-PPTXAGENTID01}\"><pa:id xmlns:pa=\"https://github.com/uvrt/pptx-agent/2026/ids\" val=\"3\"/></a:ext></a:extLst></p:cNvPr><p:cNvGraphicFramePr><a:graphicFrameLocks noGrp=\"1\"/></p:cNvGraphicFramePr><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x=\"508000\" y=\"2032000\"/><a:ext cx=\"5080000\" cy=\"1463040\"/></p:xfrm><a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/table\"><a:tbl><a:tblPr firstRow=\"1\" bandRow=\"1\"><a:tableStyleId>{5C22544A-7EE6-4342-B048-85BDC9FD1C3A}</a:tableStyleId></a:tblPr><a:tblGrid><a:gridCol w=\"2540000\"><a:extLst><a:ext uri=\"{9D8B030D-6E8A-4147-A177-3AD203B41FA5}\"><a16:colId xmlns:a16=\"http://schemas.microsoft.com/office/drawing/2014/main\" val=\"10001\"/></a:ext></a:extLst></a:gridCol><a:gridCol w=\"2540000\"><a:extLst><a:ext uri=\"{9D8B030D-6E8A-4147-A177-3AD203B41FA5}\"><a16:colId xmlns:a16=\"http://schemas.microsoft.com/office/drawing/2014/main\" val=\"10002\"/></a:ext></a:extLst></a:gridCol></a:tblGrid><a:tr h=\"365760\"><a:tc><a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang=\"en-US\"/><a:t>H</a:t></a:r><a:endParaRPr lang=\"en-US\"/></a:p></a:txBody><a:tcPr/></a:tc><a:tc><a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang=\"en-US\"/><a:t>x</a:t></a:r><a:endParaRPr lang=\"en-US\"/></a:p></a:txBody><a:tcPr/></a:tc><a:extLst><a:ext uri=\"{0D108BD9-81ED-4DB2-BD59-A6C34878D82A}\"><a16:rowId xmlns:a16=\"http://schemas.microsoft.com/office/drawing/2014/main\" val=\"10001\"/></a:ext></a:extLst></a:tr><a:tr h=\"365760\"><a:tc><a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang=\"en-US\"/><a:t>a</a:t></a:r><a:endParaRPr lang=\"en-US\"/></a:p></a:txBody><a:tcPr/></a:tc><a:tc><a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang=\"en-US\"/><a:t>b</a:t></a:r><a:endParaRPr lang=\"en-US\"/></a:p></a:txBody><a:tcPr/></a:tc><a:extLst><a:ext uri=\"{0D108BD9-81ED-4DB2-BD59-A6C34878D82A}\"><a16:rowId xmlns:a16=\"http://schemas.microsoft.com/office/drawing/2014/main\" val=\"10002\"/></a:ext></a:extLst></a:tr><a:tr h=\"365760\"><a:tc><a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:endParaRPr lang=\"en-US\"/></a:p></a:txBody><a:tcPr/></a:tc><a:tc><a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:endParaRPr lang=\"en-US\"/></a:p></a:txBody><a:tcPr/></a:tc><a:extLst><a:ext uri=\"{0D108BD9-81ED-4DB2-BD59-A6C34878D82A}\"><a16:rowId xmlns:a16=\"http://schemas.microsoft.com/office/drawing/2014/main\" val=\"10003\"/></a:ext></a:extLst></a:tr><a:tr h=\"365760\"><a:tc><a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:endParaRPr lang=\"en-US\"/></a:p></a:txBody><a:tcPr/></a:tc><a:tc><a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:endParaRPr lang=\"en-US\"/></a:p></a:txBody><a:tcPr/></a:tc><a:extLst><a:ext uri=\"{0D108BD9-81ED-4DB2-BD59-A6C34878D82A}\"><a16:rowId xmlns:a16=\"http://schemas.microsoft.com/office/drawing/2014/main\" val=\"10004\"/></a:ext></a:extLst></a:tr></a:tbl></a:graphicData></a:graphic></p:graphicFrame>"
+ },
+ {
+  "case": "fill_one_row",
+  "arguments": {
+   "doc": "d1",
+   "slide": "s:256",
+   "box": {
+    "x": 40,
+    "y": 160,
+    "w": 400,
+    "h": 90
+   },
+   "rows": 1,
+   "columns": 2,
+   "fill_box": true
+  },
+  "ok": true,
+  "summary": "Added a 1x2 table 256.3: its body rows share the 90 pt box",
+  "data": {
+   "address": "256.3",
+   "rows": 1,
+   "columns": 2,
+   "style": "Medium Style 2 - Accent 1",
+   "flags": [
+    "first_row",
+    "banded_rows"
+   ],
+   "heights": [
+    90.0
+   ],
+   "column_labels": [
+    "",
+    ""
+   ],
+   "row_labels": [
+    ""
+   ],
+   "cells": [
+    [
+     "",
+     ""
+    ]
+   ]
+  },
+  "created": [
+   "256.3"
+  ],
+  "warnings": [],
+  "frame": "<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id=\"3\" name=\"Table 2\"><a:extLst><a:ext uri=\"{4D9F3A21-7C6B-4E52-9E1A-PPTXAGENTID01}\"><pa:id xmlns:pa=\"https://github.com/uvrt/pptx-agent/2026/ids\" val=\"3\"/></a:ext></a:extLst></p:cNvPr><p:cNvGraphicFramePr><a:graphicFrameLocks noGrp=\"1\"/></p:cNvGraphicFramePr><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x=\"508000\" y=\"2032000\"/><a:ext cx=\"5080000\" cy=\"1143000\"/></p:xfrm><a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/table\"><a:tbl><a:tblPr firstRow=\"1\" bandRow=\"1\"><a:tableStyleId>{5C22544A-7EE6-4342-B048-85BDC9FD1C3A}</a:tableStyleId></a:tblPr><a:tblGrid><a:gridCol w=\"2540000\"><a:extLst><a:ext uri=\"{9D8B030D-6E8A-4147-A177-3AD203B41FA5}\"><a16:colId xmlns:a16=\"http://schemas.microsoft.com/office/drawing/2014/main\" val=\"10001\"/></a:ext></a:extLst></a:gridCol><a:gridCol w=\"2540000\"><a:extLst><a:ext uri=\"{9D8B030D-6E8A-4147-A177-3AD203B41FA5}\"><a16:colId xmlns:a16=\"http://schemas.microsoft.com/office/drawing/2014/main\" val=\"10002\"/></a:ext></a:extLst></a:gridCol></a:tblGrid><a:tr h=\"1143000\"><a:tc><a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:endParaRPr lang=\"en-US\"/></a:p></a:txBody><a:tcPr/></a:tc><a:tc><a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:endParaRPr lang=\"en-US\"/></a:p></a:txBody><a:tcPr/></a:tc><a:extLst><a:ext uri=\"{0D108BD9-81ED-4DB2-BD59-A6C34878D82A}\"><a16:rowId xmlns:a16=\"http://schemas.microsoft.com/office/drawing/2014/main\" val=\"10001\"/></a:ext></a:extLst></a:tr></a:tbl></a:graphicData></a:graphic></p:graphicFrame>"
+ },
+ {
+  "case": "no_height",
+  "arguments": {
+   "doc": "d1",
+   "slide": "s:256",
+   "box": {
+    "x": 40,
+    "y": 40,
+    "w": 300,
+    "h": 0
+   },
+   "rows": 3,
+   "columns": 2,
+   "data": [
+    [
+     "a"
+    ],
+    [
+     "b"
+    ],
+    [
+     "c"
+    ]
+   ]
+  },
+  "ok": true,
+  "summary": "Added a 3x2 table 256.3: it takes 86.4 pt, each row its text's height (header row 28.8 pt)",
+  "data": {
+   "address": "256.3",
+   "rows": 3,
+   "columns": 2,
+   "style": "Medium Style 2 - Accent 1",
+   "flags": [
+    "first_row",
+    "banded_rows"
+   ],
+   "heights": [
+    28.8,
+    28.8,
+    28.8
+   ],
+   "column_labels": [
+    "a",
+    ""
+   ],
+   "row_labels": [
+    "a",
+    "b",
+    "c"
+   ],
+   "cells": [
+    [
+     "a",
+     ""
+    ],
+    [
+     "b",
+     ""
+    ],
+    [
+     "c",
+     ""
+    ]
+   ]
+  },
+  "created": [
+   "256.3"
+  ],
+  "warnings": [],
+  "frame": "<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id=\"3\" name=\"Table 2\"><a:extLst><a:ext uri=\"{4D9F3A21-7C6B-4E52-9E1A-PPTXAGENTID01}\"><pa:id xmlns:pa=\"https://github.com/uvrt/pptx-agent/2026/ids\" val=\"3\"/></a:ext></a:extLst></p:cNvPr><p:cNvGraphicFramePr><a:graphicFrameLocks noGrp=\"1\"/></p:cNvGraphicFramePr><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x=\"508000\" y=\"508000\"/><a:ext cx=\"3810000\" cy=\"1097280\"/></p:xfrm><a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/table\"><a:tbl><a:tblPr firstRow=\"1\" bandRow=\"1\"><a:tableStyleId>{5C22544A-7EE6-4342-B048-85BDC9FD1C3A}</a:tableStyleId></a:tblPr><a:tblGrid><a:gridCol w=\"1905000\"><a:extLst><a:ext uri=\"{9D8B030D-6E8A-4147-A177-3AD203B41FA5}\"><a16:colId xmlns:a16=\"http://schemas.microsoft.com/office/drawing/2014/main\" val=\"10001\"/></a:ext></a:extLst></a:gridCol><a:gridCol w=\"1905000\"><a:extLst><a:ext uri=\"{9D8B030D-6E8A-4147-A177-3AD203B41FA5}\"><a16:colId xmlns:a16=\"http://schemas.microsoft.com/office/drawing/2014/main\" val=\"10002\"/></a:ext></a:extLst></a:gridCol></a:tblGrid><a:tr h=\"365760\"><a:tc><a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang=\"en-US\"/><a:t>a</a:t></a:r><a:endParaRPr lang=\"en-US\"/></a:p></a:txBody><a:tcPr/></a:tc><a:tc><a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:endParaRPr lang=\"en-US\"/></a:p></a:txBody><a:tcPr/></a:tc><a:extLst><a:ext uri=\"{0D108BD9-81ED-4DB2-BD59-A6C34878D82A}\"><a16:rowId xmlns:a16=\"http://schemas.microsoft.com/office/drawing/2014/main\" val=\"10001\"/></a:ext></a:extLst></a:tr><a:tr h=\"365760\"><a:tc><a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang=\"en-US\"/><a:t>b</a:t></a:r><a:endParaRPr lang=\"en-US\"/></a:p></a:txBody><a:tcPr/></a:tc><a:tc><a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:endParaRPr lang=\"en-US\"/></a:p></a:txBody><a:tcPr/></a:tc><a:extLst><a:ext uri=\"{0D108BD9-81ED-4DB2-BD59-A6C34878D82A}\"><a16:rowId xmlns:a16=\"http://schemas.microsoft.com/office/drawing/2014/main\" val=\"10002\"/></a:ext></a:extLst></a:tr><a:tr h=\"365760\"><a:tc><a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang=\"en-US\"/><a:t>c</a:t></a:r><a:endParaRPr lang=\"en-US\"/></a:p></a:txBody><a:tcPr/></a:tc><a:tc><a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:endParaRPr lang=\"en-US\"/></a:p></a:txBody><a:tcPr/></a:tc><a:extLst><a:ext uri=\"{0D108BD9-81ED-4DB2-BD59-A6C34878D82A}\"><a16:rowId xmlns:a16=\"http://schemas.microsoft.com/office/drawing/2014/main\" val=\"10003\"/></a:ext></a:extLst></a:tr></a:tbl></a:graphicData></a:graphic></p:graphicFrame>"
+ },
+ {
+  "case": "too_tall",
+  "arguments": {
+   "doc": "d1",
+   "slide": "s:256",
+   "box": {
+    "x": 40,
+    "y": 40,
+    "w": 300,
+    "h": 50
+   },
+   "rows": 12,
+   "columns": 2,
+   "data": [
+    [
+     "r0",
+     "x"
+    ],
+    [
+     "r1",
+     "x"
+    ],
+    [
+     "r2",
+     "x"
+    ],
+    [
+     "r3",
+     "x"
+    ],
+    [
+     "r4",
+     "x"
+    ],
+    [
+     "r5",
+     "x"
+    ],
+    [
+     "r6",
+     "x"
+    ],
+    [
+     "r7",
+     "x"
+    ],
+    [
+     "r8",
+     "x"
+    ],
+    [
+     "r9",
+     "x"
+    ],
+    [
+     "r10",
+     "x"
+    ],
+    [
+     "r11",
+     "x"
+    ]
+   ]
+  },
+  "ok": true,
+  "summary": "Added a 12x2 table 256.3: it takes 345.6 pt, 295.6 pt past the 50 pt box, each row its text's height; continue: true goes on over the next slides",
+  "data": {
+   "address": "256.3",
+   "rows": 12,
+   "columns": 2,
+   "style": "Medium Style 2 - Accent 1",
+   "flags": [
+    "first_row",
+    "banded_rows"
+   ],
+   "heights": [
+    28.8,
+    28.8,
+    28.8,
+    28.8,
+    28.8,
+    28.8,
+    28.8,
+    28.8,
+    28.8,
+    28.8,
+    28.8,
+    28.8
+   ],
+   "column_labels": [
+    "r0",
+    "x"
+   ],
+   "row_labels": [
+    "r0",
+    "r1",
+    "r2",
+    "r3",
+    "r4",
+    "r5",
+    "r6",
+    "r7",
+    "r8",
+    "r9",
+    "r10",
+    "r11"
+   ],
+   "cells": [
+    [
+     "r0",
+     "x"
+    ],
+    [
+     "r1",
+     "x"
+    ],
+    [
+     "r2",
+     "x"
+    ],
+    [
+     "r3",
+     "x"
+    ],
+    [
+     "r4",
+     "x"
+    ],
+    [
+     "r5",
+     "x"
+    ],
+    [
+     "r6",
+     "x"
+    ],
+    [
+     "r7",
+     "x"
+    ],
+    [
+     "r8",
+     "x"
+    ],
+    [
+     "r9",
+     "x"
+    ],
+    [
+     "r10",
+     "x"
+    ],
+    [
+     "r11",
+     "x"
+    ]
+   ]
+  },
+  "created": [
+   "256.3"
+  ],
+  "warnings": [],
+  "frame": "<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id=\"3\" name=\"Table 2\"><a:extLst><a:ext uri=\"{4D9F3A21-7C6B-4E52-9E1A-PPTXAGENTID01}\"><pa:id xmlns:pa=\"https://github.com/uvrt/pptx-agent/2026/ids\" val=\"3\"/></a:ext></a:extLst></p:cNvPr><p:cNvGraphicFramePr><a:graphicFrameLocks noGrp=\"1\"/></p:cNvGraphicFramePr><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x=\"508000\" y=\"508000\"/><a:ext cx=\"3810000\" cy=\"4389120\"/></p:xfrm><a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/table\"><a:tbl><a:tblPr firstRow=\"1\" bandRow=\"1\"><a:tableStyleId>{5C22544A-7EE6-4342-B048-85BDC9FD1C3A}</a:tableStyleId></a:tblPr><a:tblGrid><a:gridCol w=\"1905000\"><a:extLst><a:ext uri=\"{9D8B030D-6E8A-4147-A177-3AD203B41FA5}\"><a16:colId xmlns:a16=\"http://schemas.microsoft.com/office/drawing/2014/main\" val=\"10001\"/></a:ext></a:extLst></a:gridCol><a:gridCol w=\"1905000\"><a:extLst><a:ext uri=\"{9D8B030D-6E8A-4147-A177-3AD203B41FA5}\"><a16:colId xmlns:a16=\"http://schemas.microsoft.com/office/drawing/2014/main\" val=\"10002\"/></a:ext></a:extLst></a:gridCol></a:tblGrid><a:tr h=\"365760\"><a:tc><a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang=\"en-US\"/><a:t>r0</a:t></a:r><a:endParaRPr lang=\"en-US\"/></a:p></a:txBody><a:tcPr/></a:tc><a:tc><a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang=\"en-US\"/><a:t>x</a:t></a:r><a:endParaRPr lang=\"en-US\"/></a:p></a:txBody><a:tcPr/></a:tc><a:extLst><a:ext uri=\"{0D108BD9-81ED-4DB2-BD59-A6C34878D82A}\"><a16:rowId xmlns:a16=\"http://schemas.microsoft.com/office/drawing/2014/main\" val=\"10001\"/></a:ext></a:extLst></a:tr><a:tr h=\"365760\"><a:tc><a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang=\"en-US\"/><a:t>r1</a:t></a:r><a:endParaRPr lang=\"en-US\"/></a:p></a:txBody><a:tcPr/></a:tc><a:tc><a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang=\"en-US\"/><a:t>x</a:t></a:r><a:endParaRPr lang=\"en-US\"/></a:p></a:txBody><a:tcPr/></a:tc><a:extLst><a:ext uri=\"{0D108BD9-81ED-4DB2-BD59-A6C34878D82A}\"><a16:rowId xmlns:a16=\"http://schemas.microsoft.com/office/drawing/2014/main\" val=\"10002\"/></a:ext></a:extLst></a:tr><a:tr h=\"365760\"><a:tc><a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang=\"en-US\"/><a:t>r2</a:t></a:r><a:endParaRPr lang=\"en-US\"/></a:p></a:txBody><a:tcPr/></a:tc><a:tc><a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang=\"en-US\"/><a:t>x</a:t></a:r><a:endParaRPr lang=\"en-US\"/></a:p></a:txBody><a:tcPr/></a:tc><a:extLst><a:ext uri=\"{0D108BD9-81ED-4DB2-BD59-A6C34878D82A}\"><a16:rowId xmlns:a16=\"http://schemas.microsoft.com/office/drawing/2014/main\" val=\"10003\"/></a:ext></a:extLst></a:tr><a:tr h=\"365760\"><a:tc><a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang=\"en-US\"/><a:t>r3</a:t></a:r><a:endParaRPr lang=\"en-US\"/></a:p></a:txBody><a:tcPr/></a:tc><a:tc><a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang=\"en-US\"/><a:t>x</a:t></a:r><a:endParaRPr lang=\"en-US\"/></a:p></a:txBody><a:tcPr/></a:tc><a:extLst><a:ext uri=\"{0D108BD9-81ED-4DB2-BD59-A6C34878D82A}\"><a16:rowId xmlns:a16=\"http://schemas.microsoft.com/office/drawing/2014/main\" val=\"10004\"/></a:ext></a:extLst></a:tr><a:tr h=\"365760\"><a:tc><a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang=\"en-US\"/><a:t>r4</a:t></a:r><a:endParaRPr lang=\"en-US\"/></a:p></a:txBody><a:tcPr/></a:tc><a:tc><a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang=\"en-US\"/><a:t>x</a:t></a:r><a:endParaRPr lang=\"en-US\"/></a:p></a:txBody><a:tcPr/></a:tc><a:extLst><a:ext uri=\"{0D108BD9-81ED-4DB2-BD59-A6C34878D82A}\"><a16:rowId xmlns:a16=\"http://schemas.microsoft.com/office/drawing/2014/main\" val=\"10005\"/></a:ext></a:extLst></a:tr><a:tr h=\"365760\"><a:tc><a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang=\"en-US\"/><a:t>r5</a:t></a:r><a:endParaRPr lang=\"en-US\"/></a:p></a:txBody><a:tcPr/></a:tc><a:tc><a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang=\"en-US\"/><a:t>x</a:t></a:r><a:endParaRPr lang=\"en-US\"/></a:p></a:txBody><a:tcPr/></a:tc><a:extLst><a:ext uri=\"{0D108BD9-81ED-4DB2-BD59-A6C34878D82A}\"><a16:rowId xmlns:a16=\"http://schemas.microsoft.com/office/drawing/2014/main\" val=\"10006\"/></a:ext></a:extLst></a:tr><a:tr h=\"365760\"><a:tc><a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang=\"en-US\"/><a:t>r6</a:t></a:r><a:endParaRPr lang=\"en-US\"/></a:p></a:txBody><a:tcPr/></a:tc><a:tc><a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang=\"en-US\"/><a:t>x</a:t></a:r><a:endParaRPr lang=\"en-US\"/></a:p></a:txBody><a:tcPr/></a:tc><a:extLst><a:ext uri=\"{0D108BD9-81ED-4DB2-BD59-A6C34878D82A}\"><a16:rowId xmlns:a16=\"http://schemas.microsoft.com/office/drawing/2014/main\" val=\"10007\"/></a:ext></a:extLst></a:tr><a:tr h=\"365760\"><a:tc><a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang=\"en-US\"/><a:t>r7</a:t></a:r><a:endParaRPr lang=\"en-US\"/></a:p></a:txBody><a:tcPr/></a:tc><a:tc><a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang=\"en-US\"/><a:t>x</a:t></a:r><a:endParaRPr lang=\"en-US\"/></a:p></a:txBody><a:tcPr/></a:tc><a:extLst><a:ext uri=\"{0D108BD9-81ED-4DB2-BD59-A6C34878D82A}\"><a16:rowId xmlns:a16=\"http://schemas.microsoft.com/office/drawing/2014/main\" val=\"10008\"/></a:ext></a:extLst></a:tr><a:tr h=\"365760\"><a:tc><a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang=\"en-US\"/><a:t>r8</a:t></a:r><a:endParaRPr lang=\"en-US\"/></a:p></a:txBody><a:tcPr/></a:tc><a:tc><a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang=\"en-US\"/><a:t>x</a:t></a:r><a:endParaRPr lang=\"en-US\"/></a:p></a:txBody><a:tcPr/></a:tc><a:extLst><a:ext uri=\"{0D108BD9-81ED-4DB2-BD59-A6C34878D82A}\"><a16:rowId xmlns:a16=\"http://schemas.microsoft.com/office/drawing/2014/main\" val=\"10009\"/></a:ext></a:extLst></a:tr><a:tr h=\"365760\"><a:tc><a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang=\"en-US\"/><a:t>r9</a:t></a:r><a:endParaRPr lang=\"en-US\"/></a:p></a:txBody><a:tcPr/></a:tc><a:tc><a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang=\"en-US\"/><a:t>x</a:t></a:r><a:endParaRPr lang=\"en-US\"/></a:p></a:txBody><a:tcPr/></a:tc><a:extLst><a:ext uri=\"{0D108BD9-81ED-4DB2-BD59-A6C34878D82A}\"><a16:rowId xmlns:a16=\"http://schemas.microsoft.com/office/drawing/2014/main\" val=\"10010\"/></a:ext></a:extLst></a:tr><a:tr h=\"365760\"><a:tc><a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang=\"en-US\"/><a:t>r10</a:t></a:r><a:endParaRPr lang=\"en-US\"/></a:p></a:txBody><a:tcPr/></a:tc><a:tc><a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang=\"en-US\"/><a:t>x</a:t></a:r><a:endParaRPr lang=\"en-US\"/></a:p></a:txBody><a:tcPr/></a:tc><a:extLst><a:ext uri=\"{0D108BD9-81ED-4DB2-BD59-A6C34878D82A}\"><a16:rowId xmlns:a16=\"http://schemas.microsoft.com/office/drawing/2014/main\" val=\"10011\"/></a:ext></a:extLst></a:tr><a:tr h=\"365760\"><a:tc><a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang=\"en-US\"/><a:t>r11</a:t></a:r><a:endParaRPr lang=\"en-US\"/></a:p></a:txBody><a:tcPr/></a:tc><a:tc><a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang=\"en-US\"/><a:t>x</a:t></a:r><a:endParaRPr lang=\"en-US\"/></a:p></a:txBody><a:tcPr/></a:tc><a:extLst><a:ext uri=\"{0D108BD9-81ED-4DB2-BD59-A6C34878D82A}\"><a16:rowId xmlns:a16=\"http://schemas.microsoft.com/office/drawing/2014/main\" val=\"10012\"/></a:ext></a:extLst></a:tr></a:tbl></a:graphicData></a:graphic></p:graphicFrame>"
+ },
+ {
+  "case": "on_layout",
+  "arguments": {
+   "doc": "d1",
+   "slide": "L1",
+   "box": {
+    "x": 40,
+    "y": 160,
+    "w": 400,
+    "h": 90
+   },
+   "rows": 2,
+   "columns": 2,
+   "data": [
+    [
+     "a",
+     "b"
+    ]
+   ]
+  },
+  "ok": false,
+  "error": {
+   "code": "invalid_arguments",
+   "message": "L1 is a layout, not a slide: it has no position in the slide list",
+   "valid_options": []
+  }
+ },
+ {
+  "case": "on_master",
+  "arguments": {
+   "doc": "d1",
+   "slide": "M0",
+   "box": {
+    "x": 40,
+    "y": 160,
+    "w": 400,
+    "h": 90
+   },
+   "rows": 2,
+   "columns": 2
+  },
+  "ok": false,
+  "error": {
+   "code": "invalid_arguments",
+   "message": "M0 is a master, not a slide: it has no position in the slide list",
+   "valid_options": []
+  }
+ },
+ {
+  "case": "named",
+  "arguments": {
+   "doc": "d1",
+   "slide": "s:256",
+   "box": {
+    "x": 40,
+    "y": 160,
+    "w": 400,
+    "h": 90
+   },
+   "rows": 1,
+   "columns": 1,
+   "name": "Totals",
+   "ref": "tot"
+  },
+  "ok": true,
+  "summary": "Added a 1x1 table 256.3: it takes 28.8 pt of the 90 pt box, each row its text's height; fill_box: true shares the rest among the body rows",
+  "data": {
+   "address": "256.3",
+   "rows": 1,
+   "columns": 1,
+   "style": "Medium Style 2 - Accent 1",
+   "flags": [
+    "first_row",
+    "banded_rows"
+   ],
+   "heights": [
+    28.8
+   ],
+   "column_labels": [
+    ""
+   ],
+   "row_labels": [
+    ""
+   ],
+   "cells": [
+    [
+     ""
+    ]
+   ]
+  },
+  "created": [
+   "256.3"
+  ],
+  "warnings": [],
+  "frame": "<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id=\"3\" name=\"Totals\"><a:extLst><a:ext uri=\"{4D9F3A21-7C6B-4E52-9E1A-PPTXAGENTID01}\"><pa:id xmlns:pa=\"https://github.com/uvrt/pptx-agent/2026/ids\" val=\"3\"/></a:ext></a:extLst></p:cNvPr><p:cNvGraphicFramePr><a:graphicFrameLocks noGrp=\"1\"/></p:cNvGraphicFramePr><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x=\"508000\" y=\"2032000\"/><a:ext cx=\"5080000\" cy=\"365760\"/></p:xfrm><a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/table\"><a:tbl><a:tblPr firstRow=\"1\" bandRow=\"1\"><a:tableStyleId>{5C22544A-7EE6-4342-B048-85BDC9FD1C3A}</a:tableStyleId></a:tblPr><a:tblGrid><a:gridCol w=\"5080000\"><a:extLst><a:ext uri=\"{9D8B030D-6E8A-4147-A177-3AD203B41FA5}\"><a16:colId xmlns:a16=\"http://schemas.microsoft.com/office/drawing/2014/main\" val=\"10001\"/></a:ext></a:extLst></a:gridCol></a:tblGrid><a:tr h=\"365760\"><a:tc><a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:endParaRPr lang=\"en-US\"/></a:p></a:txBody><a:tcPr/></a:tc><a:extLst><a:ext uri=\"{0D108BD9-81ED-4DB2-BD59-A6C34878D82A}\"><a16:rowId xmlns:a16=\"http://schemas.microsoft.com/office/drawing/2014/main\" val=\"10001\"/></a:ext></a:extLst></a:tr></a:tbl></a:graphicData></a:graphic></p:graphicFrame>"
+ },
+ {
+  "case": "unnamed",
+  "arguments": {
+   "doc": "d1",
+   "slide": "s:256",
+   "box": {
+    "x": 40,
+    "y": 160,
+    "w": 400,
+    "h": 90
+   },
+   "rows": 1,
+   "columns": 1,
+   "name": ""
+  },
+  "ok": true,
+  "summary": "Added a 1x1 table 256.3: it takes 28.8 pt of the 90 pt box, each row its text's height; fill_box: true shares the rest among the body rows",
+  "data": {
+   "address": "256.3",
+   "rows": 1,
+   "columns": 1,
+   "style": "Medium Style 2 - Accent 1",
+   "flags": [
+    "first_row",
+    "banded_rows"
+   ],
+   "heights": [
+    28.8
+   ],
+   "column_labels": [
+    ""
+   ],
+   "row_labels": [
+    ""
+   ],
+   "cells": [
+    [
+     ""
+    ]
+   ]
+  },
+  "created": [
+   "256.3"
+  ],
+  "warnings": [],
+  "frame": "<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id=\"3\" name=\"Table 2\"><a:extLst><a:ext uri=\"{4D9F3A21-7C6B-4E52-9E1A-PPTXAGENTID01}\"><pa:id xmlns:pa=\"https://github.com/uvrt/pptx-agent/2026/ids\" val=\"3\"/></a:ext></a:extLst></p:cNvPr><p:cNvGraphicFramePr><a:graphicFrameLocks noGrp=\"1\"/></p:cNvGraphicFramePr><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x=\"508000\" y=\"2032000\"/><a:ext cx=\"5080000\" cy=\"365760\"/></p:xfrm><a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/table\"><a:tbl><a:tblPr firstRow=\"1\" bandRow=\"1\"><a:tableStyleId>{5C22544A-7EE6-4342-B048-85BDC9FD1C3A}</a:tableStyleId></a:tblPr><a:tblGrid><a:gridCol w=\"5080000\"><a:extLst><a:ext uri=\"{9D8B030D-6E8A-4147-A177-3AD203B41FA5}\"><a16:colId xmlns:a16=\"http://schemas.microsoft.com/office/drawing/2014/main\" val=\"10001\"/></a:ext></a:extLst></a:gridCol></a:tblGrid><a:tr h=\"365760\"><a:tc><a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:endParaRPr lang=\"en-US\"/></a:p></a:txBody><a:tcPr/></a:tc><a:extLst><a:ext uri=\"{0D108BD9-81ED-4DB2-BD59-A6C34878D82A}\"><a16:rowId xmlns:a16=\"http://schemas.microsoft.com/office/drawing/2014/main\" val=\"10001\"/></a:ext></a:extLst></a:tr></a:tbl></a:graphicData></a:graphic></p:graphicFrame>"
+ },
+ {
+  "case": "measure",
+  "arguments": {
+   "doc": "d1",
+   "slide": "s:256",
+   "box": {
+    "x": 40,
+    "y": 160,
+    "w": 400,
+    "h": 90
+   },
+   "rows": 3,
+   "columns": 2,
+   "measure": true,
+   "data": [
+    [
+     "Head",
+     "x"
+    ],
+    [
+     "a b c d e f g h i j k l m n o p",
+     "y"
+    ],
+    [
+     "z",
+     "w"
+    ]
+   ]
+  },
+  "ok": true,
+  "summary": "Measured a 3x2 table, nothing added: 108.0 pt tall; 2 page(s) of 90.0 pt with the header repeated: rows 1-1, 2-2",
+  "data": {
+   "heights": [
+    28.8,
+    50.4,
+    28.8
+   ],
+   "height": 108.0,
+   "page_height": 90.0,
+   "fits": false,
+   "header": 28.8,
+   "pages": [
+    {
+     "rows": "1-1",
+     "h": 79.2
+    },
+    {
+     "rows": "2-2",
+     "h": 57.6
+    }
+   ]
+  },
+  "created": [],
+  "warnings": []
+ },
+ {
+  "case": "measure_pages",
+  "arguments": {
+   "doc": "d1",
+   "slide": "s:256",
+   "box": {
+    "x": 40,
+    "y": 40,
+    "w": 300,
+    "h": 100
+   },
+   "rows": 9,
+   "columns": 2,
+   "measure": true,
+   "size": 20,
+   "data": [
+    [
+     "r0",
+     "x"
+    ],
+    [
+     "r1",
+     "x"
+    ],
+    [
+     "r2",
+     "x"
+    ],
+    [
+     "r3",
+     "x"
+    ],
+    [
+     "r4",
+     "x"
+    ],
+    [
+     "r5",
+     "x"
+    ],
+    [
+     "r6",
+     "x"
+    ],
+    [
+     "r7",
+     "x"
+    ],
+    [
+     "r8",
+     "x"
+    ]
+   ]
+  },
+  "ok": true,
+  "summary": "Measured a 9x2 table, nothing added: 280.8 pt tall; 4 page(s) of 100.0 pt with the header repeated: rows 1-2, 3-4, 5-6, 7-8",
+  "data": {
+   "heights": [
+    31.2,
+    31.2,
+    31.2,
+    31.2,
+    31.2,
+    31.2,
+    31.2,
+    31.2,
+    31.2
+   ],
+   "height": 280.8,
+   "page_height": 100.0,
+   "fits": false,
+   "header": 31.2,
+   "pages": [
+    {
+     "rows": "1-2",
+     "h": 93.6
+    },
+    {
+     "rows": "3-4",
+     "h": 93.6
+    },
+    {
+     "rows": "5-6",
+     "h": 93.6
+    },
+    {
+     "rows": "7-8",
+     "h": 93.6
+    }
+   ]
+  },
+  "created": [],
+  "warnings": []
+ },
+ {
+  "case": "measure_area",
+  "arguments": {
+   "doc": "d1",
+   "slide": "s:256",
+   "box": {
+    "x": 40,
+    "y": 40,
+    "w": 300,
+    "h": 0
+   },
+   "rows": 4,
+   "columns": 2,
+   "measure": true
+  },
+  "ok": true,
+  "summary": "Measured a 4x2 table, nothing added: 115.2 pt tall; it fits",
+  "data": {
+   "heights": [
+    28.8,
+    28.8,
+    28.8,
+    28.8
+   ],
+   "height": 115.2,
+   "page_height": 367.27,
+   "fits": true,
+   "header": 28.8,
+   "pages": [
+    {
+     "rows": "1-3",
+     "h": 115.2
+    }
+   ]
+  },
+  "created": [],
+  "warnings": []
+ },
+ {
+  "case": "measure_widths",
+  "arguments": {
+   "doc": "d1",
+   "slide": "s:256",
+   "box": {
+    "x": 40,
+    "y": 40,
+    "w": 0,
+    "h": 200
+   },
+   "rows": 2,
+   "columns": 2,
+   "measure": true,
+   "widths": [
+    30,
+    40
+   ],
+   "data": [
+    [
+     "long words here",
+     "x"
+    ]
+   ]
+  },
+  "ok": true,
+  "summary": "Measured a 2x2 table, nothing added: 230.4 pt tall; 1 page(s) of 200.0 pt with the header repeated: rows 1-1",
+  "data": {
+   "heights": [
+    201.6,
+    28.8
+   ],
+   "height": 230.4,
+   "page_height": 200.0,
+   "fits": false,
+   "header": 201.6,
+   "pages": [
+    {
+     "rows": "1-1",
+     "h": 230.4
+    }
+   ],
+   "too_tall": [
+    1
+   ]
+  },
+  "created": [],
+  "warnings": []
+ },
+ {
+  "case": "measure_no_width",
+  "arguments": {
+   "doc": "d1",
+   "slide": "s:256",
+   "box": {
+    "x": 40,
+    "y": 40,
+    "w": 0,
+    "h": 200
+   },
+   "rows": 2,
+   "columns": 2,
+   "measure": true
+  },
+  "ok": false,
+  "error": {
+   "code": "invalid_arguments",
+   "message": "measuring needs a width over 0, or widths",
+   "field": "box.w",
+   "valid_options": []
+  }
+ },
+ {
+  "case": "measure_layout",
+  "arguments": {
+   "doc": "d1",
+   "slide": "L1",
+   "box": {
+    "x": 40,
+    "y": 160,
+    "w": 400,
+    "h": 90
+   },
+   "rows": 2,
+   "columns": 2,
+   "measure": true
+  },
+  "ok": true,
+  "summary": "Measured a 2x2 table, nothing added: 57.6 pt tall; it fits",
+  "data": {
+   "heights": [
+    28.8,
+    28.8
+   ],
+   "height": 57.6,
+   "page_height": 90.0,
+   "fits": true,
+   "header": 28.8,
+   "pages": [
+    {
+     "rows": "1-1",
+     "h": 57.6
+    }
+   ]
+  },
+  "created": [],
+  "warnings": []
+ },
+ {
+  "case": "measure_layout_no_h",
+  "arguments": {
+   "doc": "d1",
+   "slide": "L1",
+   "box": {
+    "x": 40,
+    "y": 40,
+    "w": 300,
+    "h": 0
+   },
+   "rows": 2,
+   "columns": 2,
+   "measure": true
+  },
+  "ok": false,
+  "error": {
+   "code": "invalid_arguments",
+   "message": "a layout has no content area: give the page height as h",
+   "field": "box.h",
+   "valid_options": []
+  }
+ },
+ {
+  "case": "limit",
+  "arguments": {
+   "doc": "d1",
+   "slide": "s:256",
+   "box": {
+    "x": 40,
+    "y": 160,
+    "w": 400,
+    "h": 90
+   },
+   "rows": 200,
+   "columns": 26
+  },
+  "ok": false,
+  "error": {
+   "code": "limit",
+   "message": "200x26 is 5,200 cells; a table takes at most 5,000",
+   "field": "rows",
+   "valid_options": []
+  }
+ },
+ {
+  "case": "widths_count",
+  "arguments": {
+   "doc": "d1",
+   "slide": "s:256",
+   "box": {
+    "x": 40,
+    "y": 160,
+    "w": 400,
+    "h": 90
+   },
+   "rows": 2,
+   "columns": 2,
+   "widths": [
+    10
+   ]
+  },
+  "ok": false,
+  "error": {
+   "code": "invalid_arguments",
+   "message": "1 widths for 2 columns",
+   "field": "widths",
+   "valid_options": []
+  }
+ },
+ {
+  "case": "header_alone",
+  "arguments": {
+   "doc": "d1",
+   "slide": "s:256",
+   "box": {
+    "x": 40,
+    "y": 160,
+    "w": 400,
+    "h": 90
+   },
+   "rows": 2,
+   "columns": 2,
+   "header": [
+    "a",
+    "b"
+   ]
+  },
+  "ok": false,
+  "error": {
+   "code": "invalid_arguments",
+   "message": "header is for from; give from too",
+   "field": "header",
+   "valid_options": []
+  }
+ },
+ {
+  "case": "no_rows",
+  "arguments": {
+   "doc": "d1",
+   "slide": "s:256",
+   "box": {
+    "x": 40,
+    "y": 160,
+    "w": 400,
+    "h": 90
+   },
+   "columns": 2
+  },
+  "ok": false,
+  "error": {
+   "code": "invalid_arguments",
+   "message": "give rows, or from",
+   "field": "rows",
+   "valid_options": []
+  }
+ },
+ {
+  "case": "blank_style",
+  "arguments": {
+   "doc": "d1",
+   "slide": "s:256",
+   "box": {
+    "x": 40,
+    "y": 160,
+    "w": 400,
+    "h": 90
+   },
+   "rows": 1,
+   "columns": 1,
+   "style": "  "
+  },
+  "ok": false,
+  "error": {
+   "code": "not_found",
+   "message": "a table style is a name or a {GUID}, not '  '",
+   "field": "style",
+   "valid_options": []
+  }
+ },
+ {
+  "case": "unknown_guid",
+  "arguments": {
+   "doc": "d1",
+   "slide": "s:256",
+   "box": {
+    "x": 40,
+    "y": 160,
+    "w": 400,
+    "h": 90
+   },
+   "rows": 1,
+   "columns": 1,
+   "style": "{00000000-0000-0000-0000-000000000000}"
+  },
+  "ok": false,
+  "error": {
+   "code": "not_found",
+   "message": "no table style {00000000-0000-0000-0000-000000000000} in this deck or built into PowerPoint (PowerPoint would draw the table with no style); deck.table_styles lists them",
+   "field": "style",
+   "valid_options": []
+  }
+ },
+ {
+  "case": "bad_slide",
+  "arguments": {
+   "doc": "d1",
+   "slide": "s:999",
+   "box": {
+    "x": 40,
+    "y": 160,
+    "w": 400,
+    "h": 90
+   },
+   "rows": 1,
+   "columns": 1
+  },
+  "ok": false,
+  "error": {
+   "code": "not_found",
+   "message": "no slide 's:999'",
+   "field": "slide",
+   "valid_options": [
+    "s:256",
+    "s:257",
+    "s:258"
+   ]
+  }
+ },
+ {
+  "case": "fill_continue",
+  "arguments": {
+   "doc": "d1",
+   "slide": "s:256",
+   "box": {
+    "x": 40,
+    "y": 160,
+    "w": 400,
+    "h": 90
+   },
+   "rows": 2,
+   "columns": 2,
+   "fill_box": true,
+   "continue": true
+  },
+  "ok": false,
+  "error": {
+   "code": "invalid_arguments",
+   "message": "fill_box shares one box among one table's body rows: leave it out with continue",
+   "field": "fill_box",
+   "valid_options": []
+  }
+ }
+]

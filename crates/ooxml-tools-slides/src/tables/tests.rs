@@ -1,0 +1,182 @@
+#![allow(clippy::unwrap_used)]
+
+use super::add_table::{data_cell, number, taken, thousands};
+use super::measure::paginate;
+
+#[test]
+fn a_summary_says_the_height_taken_in_0_1s_words() {
+    let row = 365_760; // 28.8 pt
+    assert_eq!(
+        taken(&[row, row], true, 80 * 12_700, false),
+        ": it takes 57.6 pt of the 80 pt box, each row its text's height (header row 28.8 pt); fill_box: true \
+         shares the rest among the body rows"
+    );
+    assert_eq!(
+        taken(&[row], true, 0, false),
+        ": it takes 28.8 pt, each row its text's height"
+    );
+    assert_eq!(
+        taken(&[row * 5], false, 120 * 12_700, false),
+        ": it takes 144 pt, 24 pt past the 120 pt box, each row its text's height; continue: true goes on over \
+         the next slides"
+    );
+    assert_eq!(
+        taken(&[243_840, 1_000_000], true, 1_243_840, true),
+        ": its body rows share the 97.94 pt box (header row 19.2 pt)"
+    );
+    // a whole header row is still a float, as 0.1's pt() prints it
+    assert_eq!(
+        taken(&[254_000, 254_000], true, 0, false),
+        ": it takes 40 pt, each row its text's height (header row 20.0 pt)"
+    );
+}
+
+#[test]
+fn numbers_and_counts_print_as_python_prints_them() {
+    assert_eq!(number(57.6), "57.6");
+    assert_eq!(number(144.0), "144");
+    assert_eq!(thousands(5000), "5,000");
+    assert_eq!(thousands(10_201), "10,201");
+    assert_eq!(thousands(999), "999");
+    assert_eq!(data_cell("data[12][3]"), Some((12, 3)));
+    assert_eq!(data_cell("data[1]"), None);
+    assert_eq!(data_cell("items[0].text"), None);
+}
+
+#[test]
+fn pages_fill_in_order_under_the_repeated_header() {
+    // 0.1's docstring: thirty rows of 365760 EMU on pages of 4351338
+    let pages = paginate(&[365_760; 30], 4_351_338, 1);
+    assert_eq!(pages.first(), Some(&(1..11)));
+    assert_eq!(pages.last(), Some(&(21..30)));
+    // a row too tall gets a page of its own; a table with no body has no pages
+    assert_eq!(
+        paginate(&[100_000, 50_000, 900_000, 50_000], 500_000, 1),
+        vec![1..2, 2..3, 3..4]
+    );
+    assert!(paginate(&[100], 500, 1).is_empty());
+}
+
+mod reference {
+    use crate::args::AddTable;
+    use crate::call::DeckCall;
+    use crate::recorder::Recorder;
+    use crate::shapes::one_stamp_prefix;
+    use crate::tables::{add_table, measure_table};
+    use ooxml_opc::{Limits, Package};
+    use ooxml_slides::Deck;
+    use ooxml_tools::{Outcome, ToolArgs, ToolError};
+    use serde_json::{json, Value};
+    use std::sync::Arc;
+
+    /// test_touched's plan.pptx (three slides).
+    const PLAN: &[u8] = include_bytes!(
+        "../../../ooxml-oracle/frozen/pptx-agent/streams/inputs/aa8aa647de22876e9fe30eb3a01e1f8aec11d3d0c8fd84ee63904fed85b1fa04.pptx"
+    );
+    /// 0.1.27's `ppt_add_table` on plan.pptx (ph4-t2/t4/ref/ref_add_table.py): each case's
+    /// arguments, its reply (summary, data, created, warnings) or refusal, and the frame it
+    /// added to slide 256 as written.
+    const REFERENCE: &str = include_str!("add_table-0.1.json");
+    const SLIDE: &str = "ppt/slides/slide1.xml";
+
+    struct Never;
+    impl ooxml_base::Cancel for Never {
+        fn is_cancelled(&self) -> bool {
+            false
+        }
+    }
+
+    /// The cases that wait for a later step: a table on a layout or master (T5 measures one
+    /// on a slide built on it; 0.1 refuses the add by accident, measures with a slide).
+    const WAITING: [&str; 4] = ["on_layout", "on_master", "measure_layout", "fill_continue"];
+
+    /// `arguments` run through the handler: the reply (or refusal) and slide 256's frame added.
+    fn run(arguments: &Value) -> (Result<Value, ToolError>, Option<String>) {
+        let package = Package::open(Arc::from(PLAN), &Limits::default()).unwrap();
+        let deck = Deck::read(package.clone()).unwrap();
+        let recorder = Recorder::new(package);
+        let given = arguments.as_object().unwrap().clone();
+        let limits = ooxml_tools::Limits::default();
+        let call = DeckCall {
+            deck: &deck,
+            doc: "d1",
+            tool: "ppt_add_table",
+            arguments: &given,
+            baseline: &[],
+            language: "en-US",
+            limits: &limits,
+            date: "2026-01-05T09:00:00Z",
+            editor: Some(&recorder),
+            batch: false,
+            written: &[],
+            blobs: None,
+            pictures: ooxml_tools_pictures::PictureInputs {
+                assets: None,
+                kept: None,
+                fonts: None,
+            },
+        };
+        let reply = AddTable::accept(arguments.clone(), Some("pptx")).and_then(|(args, _)| {
+            if args.measure == Some(true) {
+                return measure_table(&args, &call, &Never).map(|done| {
+                    json!({"summary": done.summary, "data": done.data, "created": done.created, "warnings": done.warnings})
+                });
+            }
+            let result = add_table(&args, &call);
+            match result.outcome {
+                Outcome::Done(done) => Ok(json!({
+                    "summary": done.summary,
+                    "data": done.data,
+                    "created": done.created,
+                    "warnings": result.warnings,
+                })),
+                Outcome::Failed(error) => Err(error),
+            }
+        });
+        let frame = recorder
+            .parts()
+            .into_iter()
+            .find(|(name, _)| name == SLIDE)
+            .and_then(|(_, bytes)| {
+                let text = String::from_utf8(bytes?).unwrap();
+                let from = text.find("<p:graphicFrame>")?;
+                Some(one_stamp_prefix(&text[from..text.find("</p:spTree>")?]))
+            });
+        (reply, frame)
+    }
+
+    #[test]
+    fn tables_are_added_and_measured_as_0_1_adds_and_measures_them() {
+        let cases: Vec<Value> = serde_json::from_str(REFERENCE).unwrap();
+        for case in cases {
+            let name = case["case"].as_str().unwrap();
+            let (reply, frame) = run(&case["arguments"]);
+            if WAITING.contains(&name) {
+                let error = reply.unwrap_err();
+                if name != "fill_continue" {
+                    assert!(
+                        error.details().contains_key("not_supported"),
+                        "{name}: {}",
+                        error.message()
+                    );
+                    continue;
+                }
+                assert_eq!(error.message(), case["error"]["message"].as_str().unwrap(), "{name}");
+                continue;
+            }
+            if case["ok"] == json!(false) {
+                let error = reply.unwrap_err();
+                assert_eq!(error.message(), case["error"]["message"].as_str().unwrap(), "{name}");
+                assert_eq!(error.code().as_str(), case["error"]["code"].as_str().unwrap(), "{name}");
+                assert_eq!(error.field(), case["error"]["field"].as_str(), "{name}");
+                continue;
+            }
+            let reply = reply.unwrap_or_else(|e| panic!("{name}: {}", e.message()));
+            assert_eq!(reply["summary"], case["summary"], "{name}");
+            assert_eq!(reply["data"], case["data"], "{name}");
+            if let Some(expected) = case["frame"].as_str() {
+                assert_eq!(frame.as_deref(), Some(one_stamp_prefix(expected).as_str()), "{name}");
+            }
+        }
+    }
+}
