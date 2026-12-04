@@ -253,8 +253,8 @@ fn id_scope(id: Option<&str>, path: Option<&str>, used: &mut BTreeSet<String>) -
 /// (`lay:`), `master` for a master's (`mst:`), `slide` for the rest (0.3.10's
 /// `liveview.mark_sources`).
 fn mark_sources(element: &mut Element) {
-    if let Some(at) = element.attrs.iter().position(|a| a.name == "data-pptx-id") {
-        let source = match &element.attrs[at].value {
+    if let Some((at, id)) = element.attrs.iter().enumerate().find(|(_, a)| a.name == "data-pptx-id") {
+        let source = match &id.value {
             Value::Text(id) if id.starts_with("lay:") => "layout",
             Value::Text(id) if id.starts_with("mst:") => "master",
             _ => "slide",

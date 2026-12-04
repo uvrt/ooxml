@@ -122,6 +122,9 @@ resvg = { version = "=0.48.1", default-features = false, features = ["text", "sy
 usvg = { version = "=0.48.1", default-features = false, features = ["text", "system-fonts", "memmap-fonts"] }
 fontdb = { version = "=0.24.0", default-features = false, features = ["std", "fs", "memmap", "fontconfig"] }
 tiny-skia = { version = "=0.12.0", default-features = false, features = ["std", "simd", "png-format"] }
+# The JPEG decoder resvg links (its `raster-images`), for a picture converted to sRGB before it
+# is rasterised (ooxml-raster `srgb`): no other crate, the same features.
+zune-jpeg = "=0.5.15"
 
 # The architecture's standards (docs/architecture/README.md, section 2), for every crate that
 # says `[lints] workspace = true` -- the new crates; the prototype crates (core, word, python)

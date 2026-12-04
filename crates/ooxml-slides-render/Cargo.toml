@@ -12,6 +12,7 @@ ooxml-opc.workspace = true
 ooxml-fonts.workspace = true
 ooxml-drawingml.workspace = true
 ooxml-render.workspace = true
+ooxml-raster.workspace = true
 ooxml-scene.workspace = true
 ooxml-slides.workspace = true
 ooxml-slides-layout.workspace = true
