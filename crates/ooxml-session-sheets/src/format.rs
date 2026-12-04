@@ -176,15 +176,16 @@ impl Format for SheetsFormat {
         Err(ToolError::not_supported("new_document of a workbook", way_out))
     }
 
-    /// A workbook tool reading a dataset alone (`xlsx_read` of `d:...`, no `doc`): refused not
-    /// supported until its port, nothing read.
+    /// A workbook tool reading a dataset alone (`xlsx_read` or `xlsx_query` of `d:...`, no
+    /// `doc`), answered without a workbook; any other refused not supported, nothing read.
     fn without_document(
         &self,
         tool: &str,
-        _arguments: &Map<String, Value>,
-        _context: &CallContext,
+        arguments: &Map<String, Value>,
+        context: &CallContext,
     ) -> Option<ToolResult<Value>> {
-        Some(ToolResult::failed(refusal(&format!("{tool} on a dataset"))))
+        ooxml_tools_sheets::without_workbook(tool, arguments, context.datasets.as_deref(), &context.limits)
+            .or_else(|| Some(ToolResult::failed(refusal(&format!("{tool} on a dataset")))))
     }
 
     fn as_any(&self) -> &dyn Any {
@@ -276,6 +277,7 @@ impl FormatDoc for SheetsDoc {
             file: run.doc.name(),
             policies: &self.policies,
             cancel: run.cancel,
+            datasets: run.context.datasets.as_deref(),
         };
         let mut effects = OpEffects::default();
         let mut env = CallEnv {

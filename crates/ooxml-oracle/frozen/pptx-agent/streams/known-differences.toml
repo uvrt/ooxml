@@ -117,3 +117,123 @@ tool = "ppt_arrange"
 at = 4
 fields = ["result.error.field", "result.error.valid_options", "result.error.valid_options[0]", "result.error.valid_options[1]"]
 cause = "Phase 4 T3c-1 (ooxml-tools-slides arrange::delete): a placeholder something inherits from is refused at targets[i], the placeholders that inherit from it its options (rule 2's way out; 0.1 named no field and offered none)"
+
+# ppt_arrange's refusals that offered no options name a way out (tool design rule 2; one acceptance,
+# Rust's): an option for another action, the actions it is for; too few shapes to distribute, gap;
+# a grid or flow that does not fit, what to change; targets on two slides, those on the first (T3c-2).
+[[difference]]
+rule = 1
+stream = "tests/test_tool_errors"
+case = "test_tool_errors::test_the_librarys_argument_errors_keep_their_codes#1"
+tool = "ppt_arrange"
+at = 5
+fields = ["result.error.valid_options", "result.error.valid_options[0]"]
+cause = "Phase 4 T3c-2 (ooxml-tools-slides arrange::boxes, line_up): 0.1's library refusal (too few shapes to distribute) names the option that lets it run, gap (rule 2's way out; 0.1 offered none)"
+
+[[difference]]
+rule = 1
+stream = "tests/test_tools"
+case = "test_tools::test_arrange_aligns_and_distributes_in_one_undo_step_each#1"
+tool = "ppt_arrange"
+at = 11
+fields = ["result.error.valid_options", "result.error.valid_options[0]", "result.error.valid_options[1]", "result.error.valid_options[2]"]
+cause = "Phase 4 T3c-2 (ooxml-tools-slides arrange): an option given for another action is refused with the actions it is for as its options (rule 2's way out; 0.1 offered none)"
+
+[[difference]]
+rule = 1
+stream = "tests/test_tools"
+case = "test_tools::test_arrange_aligns_and_distributes_in_one_undo_step_each#1"
+tool = "ppt_arrange"
+at = 12
+fields = ["result.error.valid_options", "result.error.valid_options[0]"]
+cause = "Phase 4 T3c-2 (ooxml-tools-slides arrange): an option given for another action is refused with the actions it is for as its options (rule 2's way out; 0.1 offered none)"
+
+[[difference]]
+rule = 1
+stream = "tests/test_tools"
+case = "test_tools::test_arrange_aligns_and_distributes_in_one_undo_step_each#1"
+tool = "ppt_arrange"
+at = 13
+fields = ["result.error.valid_options", "result.error.valid_options[0]"]
+cause = "Phase 4 T3c-2 (ooxml-tools-slides arrange::boxes, line_up): 0.1's library refusal (too few shapes to distribute) names the option that lets it run, gap (rule 2's way out; 0.1 offered none)"
+
+[[difference]]
+rule = 1
+stream = "tests/test_tools"
+case = "test_tools::test_arrange_flow_wraps_shapes_at_their_size#1"
+tool = "ppt_arrange"
+at = 5
+fields = ["result.error.valid_options", "result.error.valid_options[0]", "result.error.valid_options[1]", "result.error.valid_options[2]"]
+cause = "Phase 4 T3c-2 (ooxml-tools-slides arrange::layout): a grid or flow that does not fit is refused with what to change, box, gap and columns (rule 2's way out; 0.1 offered none)"
+
+[[difference]]
+rule = 1
+stream = "tests/test_tools"
+case = "test_tools::test_arrange_grid_refusals#1"
+tool = "ppt_arrange"
+at = 5
+fields = ["result.error.valid_options", "result.error.valid_options[0]", "result.error.valid_options[1]", "result.error.valid_options[2]"]
+cause = "Phase 4 T3c-2 (ooxml-tools-slides arrange::layout): a grid or flow that does not fit is refused with what to change, box, gap and columns (rule 2's way out; 0.1 offered none)"
+
+[[difference]]
+rule = 1
+stream = "tests/test_tools"
+case = "test_tools::test_arrange_grid_refusals#1"
+tool = "ppt_arrange"
+at = 6
+fields = ["result.error.valid_options", "result.error.valid_options[0]", "result.error.valid_options[1]", "result.error.valid_options[2]"]
+cause = "Phase 4 T3c-2 (ooxml-tools-slides arrange::layout): a grid or flow that does not fit is refused with what to change, box, gap and columns (rule 2's way out; 0.1 offered none)"
+
+[[difference]]
+rule = 1
+stream = "tests/test_tools"
+case = "test_tools::test_arrange_grid_refusals#1"
+tool = "ppt_arrange"
+at = 7
+fields = ["result.error.valid_options", "result.error.valid_options[0]", "result.error.valid_options[1]", "result.error.valid_options[2]"]
+cause = "Phase 4 T3c-2 (ooxml-tools-slides arrange::boxes, line_up): 0.1's library refusal (too few shapes to distribute) names the option that lets it run, gap (rule 2's way out; 0.1 offered none)"
+
+[[difference]]
+rule = 1
+stream = "tests/test_tools"
+case = "test_tools::test_arrange_grid_refusals#1"
+tool = "ppt_arrange"
+at = 8
+fields = ["result.error.valid_options", "result.error.valid_options[0]"]
+cause = "Phase 4 T3c-2 (ooxml-tools-slides arrange): an option given for another action is refused with the actions it is for as its options (rule 2's way out; 0.1 offered none)"
+
+[[difference]]
+rule = 1
+stream = "tests/test_tools"
+case = "test_tools::test_arrange_grid_refusals#1"
+tool = "ppt_arrange"
+at = 9
+fields = ["result.error.valid_options", "result.error.valid_options[0]", "result.error.valid_options[1]"]
+cause = "Phase 4 T3c-2 (ooxml-tools-slides arrange): an option given for another action is refused with the actions it is for as its options (rule 2's way out; 0.1 offered none)"
+
+[[difference]]
+rule = 1
+stream = "tests/test_tools"
+case = "test_tools::test_arrange_grid_refusals#1"
+tool = "ppt_arrange"
+at = 10
+fields = ["result.error.valid_options", "result.error.valid_options[0]", "result.error.valid_options[1]"]
+cause = "Phase 4 T3c-2 (ooxml-tools-slides arrange): an option given for another action is refused with the actions it is for as its options (rule 2's way out; 0.1 offered none)"
+
+[[difference]]
+rule = 1
+stream = "tests/test_tools"
+case = "test_tools::test_arrange_grid_refusals#1"
+tool = "ppt_arrange"
+at = 11
+fields = ["result.error.valid_options", "result.error.valid_options[0]", "result.error.valid_options[1]"]
+cause = "Phase 4 T3c-2 (ooxml-tools-slides arrange): an option given for another action is refused with the actions it is for as its options (rule 2's way out; 0.1 offered none)"
+
+[[difference]]
+rule = 1
+stream = "tests/test_tools"
+case = "test_tools::test_arrange_grid_refusals#1"
+tool = "ppt_arrange"
+at = 12
+fields = ["result.error.valid_options", "result.error.valid_options[0]"]
+cause = "Phase 4 T3c-2 (ooxml-tools-slides arrange::boxes): targets on more than one slide are refused with those on the first slide as options (rule 2's way out; 0.1 offered none)"

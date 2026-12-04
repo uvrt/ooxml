@@ -10,8 +10,8 @@
 //!
 //! Must not: check the deck after the edit (the format's checks) or commit (its editor does).
 
-use super::frames::{parent_scale, slide_bounds, transform_of};
-use super::glued::{refit_groups, reroute};
+use super::frames::{slide_bounds, transform_of};
+use super::moving;
 use super::{emu, fill_of, outline_of, says_nothing, shape_at};
 use crate::args::{SetShape, SetShapeGradient, SetShapeItem};
 use crate::call::DeckCall;
@@ -23,11 +23,9 @@ use crate::text::{waiting_form, Found};
 use ooxml_drawingml::shape_props::{
     is_preset, preset_names, set_adjustments, set_fill, set_outline, set_preset, Fill, Gradient, Transform,
 };
-use ooxml_drawingml::table_grid::{rescale, Axis};
-use ooxml_drawingml::transform::{ensure_frame, rotation_of, set_extent, set_flip, set_offset, set_rotation};
+use ooxml_drawingml::table_grid::Axis;
+use ooxml_drawingml::transform::{ensure_frame, rotation_of, set_flip, set_rotation};
 use ooxml_slides::reshape::shape_at as element_at;
-use ooxml_slides_layout::resolve::geometry::Placement;
-use ooxml_slides_layout::SheetContext;
 use ooxml_tools::{Done, Refusal, ToolError, ToolResult, WayOut};
 use ooxml_xml::owned::Owned;
 use ooxml_xml::view::{attr, child, local};
@@ -91,7 +89,7 @@ impl DeckEdit for SetShapeEdit<'_> {
         let mut boxes = Map::new();
         for address in changed.iter().take(BOXES) {
             let found = shape_at(&deck, address, "items")?;
-            let bounds = placement(&deck, &found).as_ref().and_then(slide_bounds);
+            let bounds = moving::placement(&deck, &found).as_ref().and_then(slide_bounds);
             boxes.insert(address.clone(), box_pt(bounds));
         }
         Ok(json!({ "changed": changed, "warnings": warnings, "boxes": boxes }))
@@ -106,12 +104,11 @@ struct Item<'a> {
     found: &'a Found,
 }
 
-/// What a change did to the shape's geometry, which decides what follows it.
+/// What a change did to the shape's geometry, which decides what follows it (a move or a
+/// size is followed as it is made: `super::moving`).
 #[derive(Default)]
 struct Followed {
-    /// Its frame moved or was sized: its groups are fitted again.
-    framed: bool,
-    /// Its frame, turn, flips or geometry changed: its connectors are routed again.
+    /// Its turn, flips or geometry changed: its connectors are routed again.
     reroute: bool,
 }
 
@@ -121,12 +118,8 @@ impl Item<'_> {
         let kind = self.kind(working)?;
         let followed = self.geometry(working, kind, warnings)?;
         self.look(working, kind)?;
-        let path = self.path(working)?;
-        if followed.framed {
-            refit_groups(working, &self.found.part, &path)?;
-        }
-        if followed.framed || followed.reroute {
-            reroute(working, &self.found.part, &self.found.sheet, &path)?;
+        if followed.reroute {
+            moving::followed(working, self.found, false)?;
         }
         Ok(())
     }
@@ -137,16 +130,13 @@ impl Item<'_> {
         let mut followed = Followed::default();
         let inherited = inherited_frame(working.deck(), &self.found.part, &self.found.local);
         if item.x.is_some() || item.y.is_some() {
-            followed.framed |= self.moved(working, &inherited)?;
+            self.moved(working, &inherited)?;
         }
         if let Some(w) = item.w {
-            self.sized(working, Some(emu(w)), None, &inherited)?;
-            self.table(working, Axis::Columns, emu(w))?;
-            followed.framed = true;
+            moving::sized(working, self.found, Axis::Columns, emu(w), &inherited)?;
         }
         if let Some(h) = item.h {
-            self.sized(working, None, Some(emu(h)), &inherited)?;
-            if let Some((before, after)) = self.table(working, Axis::Rows, emu(h))? {
+            if let Some((before, after)) = moving::sized(working, self.found, Axis::Rows, emu(h), &inherited)? {
                 warnings.push(format!(
                     "{} is a table: h rescaled its rows in proportion, the header row {} -> {} pt; a row stays at \
                      least its text's height, and ppt_edit_table set_heights sets rows",
@@ -155,7 +145,6 @@ impl Item<'_> {
                     pt(after)
                 ));
             }
-            followed.framed = true;
         }
         if let Some(degrees) = item.rotation {
             let rot = rotation_of(degrees);
@@ -243,7 +232,7 @@ impl Item<'_> {
     /// A shape with no frame known (`refused`, at `x`).
     fn moved(&self, working: &mut Working, inherited: &Transform) -> Result<bool, ToolError> {
         let deck = working.deck_now()?;
-        let placement = placement(&deck, self.found);
+        let placement = moving::placement(&deck, self.found);
         let Some(((left, top, _, _), placement)) = placement.as_ref().and_then(|p| Some((slide_bounds(p)?, p))) else {
             return Err(ToolError::refusal(
                 Refusal::Refused,
@@ -257,52 +246,8 @@ impl Item<'_> {
         if dx == 0 && dy == 0 {
             return Ok(false);
         }
-        let (sx, sy) = parent_scale(placement);
-        #[allow(clippy::cast_precision_loss, reason = "EMU are far below 2^52")]
-        let (dx, dy) = (
-            super::frames::whole(dx as f64 / sx),
-            super::frames::whole(dy as f64 / sy),
-        );
-        let frame = placement.frame.as_ref();
-        let own = |pick: fn(&ooxml_drawingml::source::Xfrm) -> f64| frame.map_or(0, |f| super::frames::whole(pick(f)));
-        let (x, y) = (own(|f| f.x) + dx, own(|f| f.y) + dy);
-        self.change(working, |shape, a| {
-            set_offset(transform_of(shape, a)?, a, Some(x), Some(y), inherited);
-            Some(())
-        })?;
+        moving::move_by(working, self.found, placement, (dx, dy), inherited)?;
         Ok(true)
-    }
-
-    /// Sized to `cx` or `cy` (0.1's `width` and `height` setters).
-    fn sized(
-        &self,
-        working: &mut Working,
-        cx: Option<i64>,
-        cy: Option<i64>,
-        inherited: &Transform,
-    ) -> Result<(), ToolError> {
-        self.change(working, |shape, a| {
-            set_extent(transform_of(shape, a)?, a, cx, cy, inherited);
-            Some(())
-        })
-        .map(|_| ())
-    }
-
-    /// A table's columns or rows rescaled to fill `total` (0.1's `_rescale_table`): its
-    /// header row's height before and after where its rows changed.
-    fn table(&self, working: &mut Working, axis: Axis, total: i64) -> Result<Option<(i64, i64)>, ToolError> {
-        let mut rows = None;
-        self.change(working, |shape, _| {
-            let graphic = shape.child("graphic")?;
-            let data = graphic.child("graphicData")?;
-            let table = data.child("tbl")?;
-            let (before, after) = rescale(table, axis, total)?;
-            if before != after {
-                rows = before.first().copied().zip(after.first().copied());
-            }
-            Some(())
-        })?;
-        Ok(rows.filter(|_| axis == Axis::Rows))
     }
 
     /// The preset geometry `name` given to the shape (0.1's `preset` setter): whether it
@@ -477,16 +422,6 @@ impl Item<'_> {
         element_at(root, &index.find(&self.found.local)?.path)
     }
 
-    /// The shape's index path, as the edit has left its part.
-    fn path(&self, working: &mut Working) -> Result<Vec<usize>, ToolError> {
-        let tree = working.tree(&self.found.part)?;
-        let index = ooxml_slides::ShapeIndex::of_part(tree.root());
-        index
-            .find(&self.found.local)
-            .map(|e| e.path.clone())
-            .ok_or_else(|| ToolError::internal(format!("{} went missing", self.address), "tools-slides:set_shape"))
-    }
-
     /// The shape changed by `change`, stamped first where it changes (0.1's
     /// `_before_change`): what `change` returned, `None` where it changed nothing.
     fn change<R>(
@@ -520,12 +455,6 @@ fn gradient_of(given: &SetShapeGradient) -> Result<Gradient, ToolError> {
         stops,
         angle: rotation_of(given.angle.unwrap_or(90.0)),
     })
-}
-
-/// Where the shape `found` of `deck` is placed; `None` where the deck has it not.
-fn placement(deck: &ooxml_slides::Deck, found: &Found) -> Option<Placement> {
-    let path = deck.shape_index(&found.part).ok()?.find(&found.local)?.path.clone();
-    SheetContext::new(deck, &found.part).ok()??.placement(&path)
 }
 
 /// Whether `shape` is a picture of an SVG image (a blip with Office's SVG extension).

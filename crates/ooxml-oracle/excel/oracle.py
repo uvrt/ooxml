@@ -89,6 +89,8 @@ STRUCTURE_SCRIPT = SCRIPT.with_name("excel_structure.applescript")
 FILTER_SCRIPT = SCRIPT.with_name("excel_filter.applescript")
 #: The script that reads what cells show before saving (Phase 4 E1: saved values).
 VALUES_SCRIPT = SCRIPT.with_name("excel_values.applescript")
+#: The script that clears cells and writes text into them before saving (shared strings).
+WRITE_SCRIPT = SCRIPT.with_name("excel_write.applescript")
 
 GROUP_CONTAINER = Path.home() / "Library" / "Group Containers" / "UBF8T346G9.Office"
 #: The machine-wide Excel lock.

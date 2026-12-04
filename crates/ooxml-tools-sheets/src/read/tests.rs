@@ -97,6 +97,7 @@ fn read(book: &Workbook, given: &XlsxRead, arguments: Value) -> Result<Done<Valu
         policies: &[],
         tool: "xlsx_read",
         arguments: &arguments,
+        datasets: None,
     };
     xlsx_read(given, &call, &Never)
 }

@@ -11,6 +11,7 @@ use ooxml_sheets::cells::ReadSettings;
 use ooxml_sheets::config::WritePolicy;
 use ooxml_sheets::source::{Regions, SourceCache};
 use ooxml_sheets::Workbook;
+use ooxml_tools::datasets::DatasetAccess;
 use ooxml_tools::{FormatTypes, Limits, ToolError, WayOut};
 use serde_json::{Map, Value};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -30,7 +31,7 @@ impl FormatTypes for Sheets {
 }
 
 /// One call on a workbook, as its handler is handed it.
-#[derive(Debug, Clone, Copy)]
+#[derive(Clone, Copy)]
 pub struct BookCall<'a> {
     /// The workbook at the version the call reads.
     pub book: &'a Workbook,
@@ -56,6 +57,32 @@ pub struct BookCall<'a> {
     pub tool: &'a str,
     /// Its arguments, as the host took them.
     pub arguments: &'a Map<String, Value>,
+    /// The session's datasets as the call reads them (`d:...`); `None`: the host hands none.
+    pub datasets: Option<&'a dyn DatasetAccess>,
+}
+
+impl<'a> BookCall<'a> {
+    /// The call as asked, apart from its workbook.
+    #[must_use]
+    pub fn asked(&self) -> Asked<'a> {
+        Asked {
+            tool: self.tool,
+            arguments: self.arguments,
+            limits: self.limits,
+        }
+    }
+}
+
+/// A call as asked, apart from any workbook: the tool, its arguments and the host's limits on
+/// the reply (what a refusal's way out and a page's budget are made of).
+#[derive(Debug, Clone, Copy)]
+pub struct Asked<'a> {
+    /// The tool called.
+    pub tool: &'a str,
+    /// Its arguments, as the host took them.
+    pub arguments: &'a Map<String, Value>,
+    /// The host's limits on the reply.
+    pub limits: &'a Limits,
 }
 
 /// What a workbook's session has said once, as 0.1 kept it on the workbook: a note the

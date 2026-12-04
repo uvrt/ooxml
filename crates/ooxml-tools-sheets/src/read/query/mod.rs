@@ -9,20 +9,24 @@
 //!
 //! The filters, types and sort are [`filter`]'s and [`matches`]'s.
 //!
-//! Not ported yet, refused as not supported (their own PR): a dataset (`d:`).
+//! A dataset (`d:`) is queried as a table is, no workbook needed ([`dataset`]).
 //!
 //! Must not: change the workbook; give a filter's value in a summary or an error (a value
 //! may be a cell's).
 
+mod dataset;
 mod filter;
 mod matches;
 
+pub(crate) use dataset::query_dataset;
+
+use super::dataset::start_at;
 use super::found::{forms, table_value};
-use super::page::{counted, cut_room, fill, text_cut, Filled, Giving, Shown, MARGIN};
-use super::size::{cursor, parse_cursor, size, BadCursor};
-use super::{address_error, first_page, given, read_error, Annotations, READ_ROWS, TEXT_SHOWN};
+use super::page::{counted, cut_room, fill, text_cut, Filled, Giving, ReadValue, Shown, MARGIN};
+use super::size::{cursor, size};
+use super::{address_error, given, no_datasets, read_error, Annotations, READ_ROWS, TEXT_SHOWN};
 use crate::args::XlsxQuery;
-use crate::call::{refusal, BookCall};
+use crate::call::{Asked, BookCall};
 use matches::{matches, Filter, Matches, Rows, SortBy, Typed};
 use ooxml_base::Cancel;
 use ooxml_sheets::address::{parse_address, Address, DATASET_PREFIX};
@@ -112,7 +116,7 @@ impl QueryError {
     /// As a tool error (0.1's `tool_error` of a `QueryError`): `wrong_type` refused, the
     /// rest invalid arguments, the library's code, column and column type in `details`;
     /// where 0.1 offered no options, the way out is the call made again without the field.
-    pub(crate) fn tool_error(self, call: &BookCall<'_>) -> ToolError {
+    pub(crate) fn tool_error(self, call: Asked<'_>) -> ToolError {
         let fault = *self.0;
         let code = if fault.code == "wrong_type" {
             Refusal::Refused
@@ -158,7 +162,7 @@ pub(crate) enum Refused {
 }
 
 impl Refused {
-    fn tool_error(self, call: &BookCall<'_>) -> ToolError {
+    fn tool_error(self, call: Asked<'_>) -> ToolError {
         match self {
             Refused::Query(error) => error.tool_error(call),
             Refused::Tool(error) => error,
@@ -235,7 +239,7 @@ impl Kept {
 }
 
 /// The call's filters as given, nulls dropped (what a cursor's query is keyed by).
-fn listed(call: &BookCall<'_>, name: &str) -> Vec<Map<String, Value>> {
+fn listed(call: Asked<'_>, name: &str) -> Vec<Map<String, Value>> {
     call.arguments
         .get(name)
         .and_then(Value::as_array)
@@ -317,7 +321,8 @@ fn dumps(value: &Value, out: &mut String) {
 /// another query; a dataset, not supported yet.
 pub(crate) fn xlsx_query(args: &XlsxQuery, call: &BookCall<'_>, _: &dyn Cancel) -> Result<Done<Value>, ToolError> {
     if args.table.starts_with(DATASET_PREFIX) {
-        return Err(refusal("xlsx_query of a dataset"));
+        let access = call.datasets.ok_or_else(|| no_datasets(call.tool))?;
+        return query_dataset(args, call.asked(), access);
     }
     let address = match parse_address(&args.table).map_err(address_error)? {
         Address::Table(table) if table.selection().is_whole() => table,
@@ -335,7 +340,7 @@ pub(crate) fn xlsx_query(args: &XlsxQuery, call: &BookCall<'_>, _: &dyn Cancel) 
     let region = &cells.region;
     let label = region.whole_text();
     let names = selected(call, region, args.columns.as_deref())?;
-    let (where_, sort) = (listed(call, "where"), listed(call, "sort"));
+    let (where_, sort) = (listed(call.asked(), "where"), listed(call.asked(), "sort"));
     let mut key = String::new();
     dumps(
         &serde_json::json!([label, region.whereabouts(), region.columns, names, where_, sort]),
@@ -346,18 +351,18 @@ pub(crate) fn xlsx_query(args: &XlsxQuery, call: &BookCall<'_>, _: &dyn Cancel) 
     let found = match kept.get(&key) {
         Some(found) => found,
         None => {
-            let found = Arc::new(matches(&rows, &filters(&where_), &sorts(&sort)).map_err(|e| e.tool_error(call))?);
+            let found =
+                Arc::new(matches(&rows, &filters(&where_), &sorts(&sort)).map_err(|e| e.tool_error(call.asked()))?);
             kept.keep(key.clone(), Arc::clone(&found));
             found
         }
     };
-    let at = start(
-        call,
+    let at = start_at(
+        call.asked(),
         args.cursor.as_deref(),
         &key,
-        found.rows.len(),
-        names.len(),
-        &label,
+        (found.rows.len(), names.len()),
+        Some(&label),
     )?;
     let query = Query {
         label,
@@ -376,7 +381,36 @@ pub(crate) fn xlsx_query(args: &XlsxQuery, call: &BookCall<'_>, _: &dyn Cancel) 
         done.warnings = warnings;
         return Ok(done);
     }
-    paged(call, args, &cells, (&query, &found), (data, names_cut, warnings))
+    let offsets: Vec<usize> = query
+        .names
+        .iter()
+        .filter_map(|n| cells.region.column_index(n).ok())
+        .collect();
+    let values = |page: &[usize]| table_values(&cells, page, &offsets, call);
+    paged(
+        call.asked(),
+        args,
+        &values,
+        (&query, &found),
+        (data, names_cut, warnings),
+    )
+}
+
+/// A page's rows of a table, the columns at `offsets` of each.
+fn table_values(
+    cells: &TableCells<'_>,
+    page: &[usize],
+    offsets: &[usize],
+    call: &BookCall<'_>,
+) -> Result<Vec<Vec<ReadValue>>, ToolError> {
+    page.iter()
+        .map(|p| {
+            offsets
+                .iter()
+                .map(|o| table_value(cells, *p, *o, PLAIN, call))
+                .collect()
+        })
+        .collect()
 }
 
 /// What a query asked for, as its pages need it.
@@ -444,11 +478,14 @@ fn head(call: &BookCall<'_>, cells: &TableCells<'_>, query: &Query, found: &Matc
     (data, names_cut)
 }
 
+/// The values of a page's rows (their positions), the query's columns of each.
+pub(crate) type PageValues<'v> = dyn Fn(&[usize]) -> Result<Vec<Vec<ReadValue>>, ToolError> + 'v;
+
 /// A page of the matching rows from the query's start, within the reply's budget.
 fn paged(
-    call: &BookCall<'_>,
+    call: Asked<'_>,
     args: &XlsxQuery,
-    cells: &TableCells<'_>,
+    values: &PageValues<'_>,
     (query, found): (&Query, &Matches),
     (mut data, names_cut, mut warnings): (Map<String, Value>, usize, Vec<String>),
 ) -> Result<Done<Value>, ToolError> {
@@ -466,19 +503,7 @@ fn paged(
         - big(summary(&query.label, 1, total, total, query.count, true)
             .chars()
             .count());
-    let offsets: Vec<usize> = query
-        .names
-        .iter()
-        .filter_map(|n| cells.region.column_index(n).ok())
-        .collect();
-    let mut read = Vec::with_capacity(page.len());
-    for position in &page {
-        let mut row = Vec::with_capacity(offsets.len());
-        for offset in &offsets {
-            row.push(table_value(cells, *position, *offset, PLAIN, call)?);
-        }
-        read.push(row);
-    }
+    let read = values(&page)?;
     let annotations = Annotations::default();
     let giving = Giving {
         withheld: &[],
@@ -560,32 +585,6 @@ fn cut_of(
         cut.insert("column_names".into(), Value::from(names_cut));
     }
     ((!cut.is_empty()).then_some(Value::Object(cut)), next_cursor)
-}
-
-/// Where the page starts: the cursor's position, refused unless this query gave it.
-fn start(
-    call: &BookCall<'_>,
-    given: Option<&str>,
-    key: &str,
-    rows: usize,
-    width: usize,
-    label: &str,
-) -> Result<(usize, usize), ToolError> {
-    let Some(given) = given.filter(|c| !c.is_empty()) else {
-        return Ok((0, 0));
-    };
-    let refused =
-        |message: String| ToolError::refusal(Refusal::InvalidArguments, message, first_page(call)).at("cursor");
-    match parse_cursor(given, key) {
-        Err(BadCursor::Form) => Err(refused("cursor is not one this tool gave".into())),
-        Err(BadCursor::Other) => Err(refused(format!(
-            "cursor belongs to another query than this one of {label}"
-        ))),
-        Ok((row, column)) if row >= rows || column >= width.max(1) => {
-            Err(refused("cursor is past the end of the target".into()))
-        }
-        Ok(at) => Ok(at),
-    }
 }
 
 /// For a query that matches no row: how many rows its text filters would match with

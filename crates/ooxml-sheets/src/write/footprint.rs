@@ -5,7 +5,10 @@
 //! * the cells written: each cell's element; a row made for a cell (`r` and `spans` only), and
 //!   a row left empty, removed;
 //! * the sheet's bookkeeping: a row's `spans` and the `dimension`'s `ref`;
-//! * shared strings: items appended at the end, and the root's `count` and `uniqueCount`;
+//! * shared strings: items appended at the end, items dropped (the others kept in their
+//!   order: the table compacted as Excel saves it), and the root's `count` and `uniqueCount`;
+//!   every shared-string cell is compared by the content of the item it names, so an item
+//!   a cell not written uses cannot change, whatever its index;
 //! * styles: number formats and cell formats appended (a `numFmts` made for the first), and
 //!   their `count`;
 //! * calculation: the calculation chain removed with its relationship and its content-type
@@ -279,6 +282,13 @@ pub fn outside_footprint(
         Some(main) => related(&old, main, &format!("{REL}styles"))?,
         None => BTreeSet::new(),
     };
+    let items = match strings.iter().next() {
+        Some(part) => Some(Items {
+            old: string_items(part, old.get(part))?,
+            new: string_items(part, new.get(part))?,
+        }),
+        None => None,
+    };
     let known = Known {
         main,
         sheets,
@@ -286,6 +296,7 @@ pub fn outside_footprint(
         chains,
         strings,
         styles,
+        items,
         removed: removed.into_iter().cloned().collect(),
     };
     for (part, a_bytes) in &old {
@@ -305,7 +316,27 @@ struct Known {
     chains: BTreeSet<String>,
     strings: BTreeSet<String>,
     styles: BTreeSet<String>,
+    /// The shared-string items before and after, to compare a shared-string cell by content.
+    items: Option<Items>,
     removed: BTreeSet<String>,
+}
+
+/// The items of a shared-string table, before and after.
+struct Items {
+    old: Vec<Arc<Element>>,
+    new: Vec<Arc<Element>>,
+}
+
+/// The items of the shared-string table `part` (`bytes`: none for a part not there).
+fn string_items(part: &str, bytes: Option<&Vec<u8>>) -> Result<Vec<Arc<Element>>, SheetsError> {
+    Ok(match bytes {
+        Some(bytes) => tree(part, bytes)?
+            .child_elements()
+            .filter(|k| is_x(k, "si"))
+            .cloned()
+            .collect(),
+        None => Vec::new(),
+    })
 }
 
 /// The differences in a part whose bytes changed that the footprint does not allow.
@@ -320,9 +351,9 @@ fn changed_part(known: &Known, part: &str, a_bytes: &[u8], b_bytes: &[u8]) -> Re
             .allowed
             .as_ref()
             .map(|all| all.get(part).cloned().unwrap_or_default());
-        sheet(part, &a, &b, allowed.as_ref())
+        sheet(part, &a, &b, allowed.as_ref(), known.items.as_ref())
     } else if known.strings.contains(part) {
-        appended(part, &a, &b, &[("", "si")], &["count", "uniqueCount"], None)
+        compacted(part, &a, &b)
     } else if known.styles.contains(part) {
         appended(
             part,
@@ -353,7 +384,13 @@ fn changed_part(known: &Known, part: &str, a_bytes: &[u8], b_bytes: &[u8]) -> Re
     })
 }
 
-fn sheet(part: &str, a: &Element, b: &Element, allowed: Option<&BTreeSet<(u64, u64)>>) -> Vec<String> {
+fn sheet(
+    part: &str,
+    a: &Element,
+    b: &Element,
+    allowed: Option<&BTreeSet<(u64, u64)>>,
+    items: Option<&Items>,
+) -> Vec<String> {
     let mut found = same_root(part, a, b);
     let (xs, ys) = (kids(a), kids(b));
     if xs.iter().map(|k| name_key(k)).ne(ys.iter().map(|k| name_key(k))) {
@@ -369,7 +406,7 @@ fn sheet(part: &str, a: &Element, b: &Element, allowed: Option<&BTreeSet<(u64, u
                 found.push(format!("{part}: dimension changed beyond its ref"));
             }
         } else if is_x(x, "sheetData") {
-            found.extend(rows(part, x, y, allowed));
+            found.extend(rows(part, x, y, allowed, items));
         } else if !same(x, y) {
             found.push(format!("{part}: {} changed", x.name().local()));
         }
@@ -405,7 +442,13 @@ fn row_cells(row: &Element) -> BTreeMap<u64, Arc<Element>> {
     out
 }
 
-fn rows(part: &str, a: &Element, b: &Element, allowed: Option<&BTreeSet<(u64, u64)>>) -> Vec<String> {
+fn rows(
+    part: &str,
+    a: &Element,
+    b: &Element,
+    allowed: Option<&BTreeSet<(u64, u64)>>,
+    items: Option<&Items>,
+) -> Vec<String> {
     let mut found = Vec::new();
     let (ra, rb) = (numbered(a), numbered(b));
     let numbers: BTreeSet<u64> = ra.keys().chain(rb.keys()).copied().collect();
@@ -444,7 +487,11 @@ fn rows(part: &str, a: &Element, b: &Element, allowed: Option<&BTreeSet<(u64, u6
         let columns: BTreeSet<u64> = cx.keys().chain(cy.keys()).copied().collect();
         for column in columns {
             if let (Some(p), Some(q)) = (cx.get(&column), cy.get(&column)) {
-                if same(p, q) {
+                let kept = match items {
+                    Some(items) if shared_cell(p) && shared_cell(q) => same_string(p, q, items),
+                    _ => same(p, q),
+                };
+                if kept {
                     continue;
                 }
             }
@@ -455,6 +502,58 @@ fn rows(part: &str, a: &Element, b: &Element, allowed: Option<&BTreeSet<(u64, u6
                 ));
             }
         }
+    }
+    found
+}
+
+/// Whether `c` is a shared-string cell.
+fn shared_cell(c: &Element) -> bool {
+    c.attribute(None, "t") == Some("s")
+}
+
+/// Whether two shared-string cells hold the same item, their indices aside: the same
+/// attributes and content, and each `v`'s index naming items of the same content.
+fn same_string(p: &Element, q: &Element, items: &Items) -> bool {
+    if attrs_without(p, &[]) != attrs_without(q, &[]) {
+        return false;
+    }
+    let (xs, ys) = (kids(p), kids(q));
+    let item = |v: &Element, list: &[Arc<Element>]| -> Option<Arc<Element>> {
+        let index: usize = v.text_content().trim().parse().ok()?;
+        list.get(index).cloned()
+    };
+    xs.len() == ys.len()
+        && xs.iter().zip(&ys).all(|(x, y)| {
+            if is_x(x, "v") && is_x(y, "v") {
+                match (item(x, &items.old), item(y, &items.new)) {
+                    (Some(i), Some(j)) => same(&i, &j),
+                    _ => same(x, y),
+                }
+            } else {
+                same(x, y)
+            }
+        })
+}
+
+/// A shared-string table whose only changes are items dropped (the others kept in their
+/// order), items appended, and the root's `count` and `uniqueCount`.
+fn compacted(part: &str, a: &Element, b: &Element) -> Vec<String> {
+    let mut found = Vec::new();
+    if name_key(a) != name_key(b)
+        || a.head().namespaces != b.head().namespaces
+        || attrs_without(a, &["count", "uniqueCount"]) != attrs_without(b, &["count", "uniqueCount"])
+    {
+        found.push(format!("{part}: its root changed"));
+    }
+    let rest = |e: &Element| {
+        e.child_elements()
+            .filter(|k| !is_x(k, "si"))
+            .cloned()
+            .collect::<Vec<_>>()
+    };
+    let (rx, ry) = (rest(a), rest(b));
+    if rx.len() != ry.len() || !rx.iter().zip(&ry).all(|(p, q)| same(p, q)) {
+        found.push(format!("{part}: changed beyond its items"));
     }
     found
 }

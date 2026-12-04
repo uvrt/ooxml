@@ -2,7 +2,9 @@
 //! `Worksheet` changes it when a chart's data grows or shrinks -- `move`, `clear`,
 //! `set_value` with `style_from`, `shift_tables` and `sync_tables`, then `Workbook.finish`
 //! (worked out with `ooxml_edit.sheets.workbook` on the same parts, 2026-11-21) -- and a
-//! chart formula given a new area, spelled as ooxml-edit's `SheetRange.with_area` spells it.
+//! chart formula given a new area, spelled as ooxml-edit's `SheetRange.with_area` spells it;
+//! the shared strings no cell uses any more dropped on save, as Excel drops them (lane
+//! fix-sst), where ooxml-edit keeps them.
 
 use super::write::{at, package_with, part};
 use ooxml_opc::Limits;
@@ -44,9 +46,13 @@ fn a_row_put_in_moves_the_cells_below_and_grows_the_table() {
     book.clear("Sheet1", at("B1")).unwrap();
     book.sync_tables("Sheet1").unwrap();
     let (sheet, table, strings) = parts(book);
-    assert!(sheet.contains(r#"<dimension ref="A2:B4"/><sheetData><row r="2" spans="1:2"><c r="A2" t="s"><v>0</v></c><c r="B2" s="3"><v>10</v></c></row><row r="3"><c r="A3" t="s"><v>3</v></c><c r="B3"><v>7</v></c></row><row r="4"><c r="A4" t="s"><v>2</v></c><c r="B4"><v>20</v></c></row></sheetData>"#), "{sheet}");
+    assert!(sheet.contains(r#"<dimension ref="A2:B4"/><sheetData><row r="2" spans="1:2"><c r="A2" t="s"><v>0</v></c><c r="B2" s="3"><v>10</v></c></row><row r="3"><c r="A3" t="s"><v>2</v></c><c r="B3"><v>7</v></c></row><row r="4"><c r="A4" t="s"><v>1</v></c><c r="B4"><v>20</v></c></row></sheetData>"#), "{sheet}");
     assert!(table.contains(r#"ref="A1:B4"><autoFilter ref="A1:B4"/><tableColumns count="2"><tableColumn id="1" name=" "/><tableColumn id="2" name="North"/></tableColumns>"#), "{table}");
-    assert!(strings.contains(r#"count="3" uniqueCount="4">"#), "{strings}");
+    // North, B1's, is no cell's any more
+    assert!(
+        strings.contains(r#"count="3" uniqueCount="3"><si><t>Q1</t></si><si><t>Q2</t></si><si><t>Q9</t></si>"#),
+        "{strings}"
+    );
 }
 
 #[test]
@@ -73,9 +79,9 @@ fn a_column_taken_out_shrinks_the_table() {
     book.shift_tables("Sheet1", shift(Axis::Column, 2, -1, (1, 3))).unwrap();
     book.sync_tables("Sheet1").unwrap();
     let (sheet, table, strings) = parts(book);
-    assert!(sheet.contains(r#"<dimension ref="A2:A3"/><sheetData><row r="2" spans="1:1"><c r="A2" t="s"><v>0</v></c></row><row r="3" spans="1:1"><c r="A3" t="s"><v>2</v></c></row></sheetData>"#), "{sheet}");
+    assert!(sheet.contains(r#"<dimension ref="A2:A3"/><sheetData><row r="2" spans="1:1"><c r="A2" t="s"><v>0</v></c></row><row r="3" spans="1:1"><c r="A3" t="s"><v>1</v></c></row></sheetData>"#), "{sheet}");
     assert!(table.contains(r#"ref="A1:A3"><autoFilter ref="A1:A3"/><tableColumns count="1"><tableColumn id="1" name=" "/></tableColumns>"#), "{table}");
-    assert!(strings.contains(r#"count="2" uniqueCount="3">"#), "{strings}");
+    assert!(strings.contains(r#"count="2" uniqueCount="2">"#), "{strings}");
 }
 
 #[test]
@@ -91,7 +97,7 @@ fn a_row_taken_out_moves_the_cells_below_back() {
     assert!(book.is_empty("Sheet1", at("A3")).unwrap());
     assert!(!book.is_empty("Sheet1", at("A2")).unwrap());
     let (sheet, table, _) = parts(book);
-    assert!(sheet.contains(r#"<dimension ref="A1:B2"/><sheetData><row r="1" spans="1:2"><c r="B1" t="s"><v>1</v></c></row><row r="2"><c r="A2" t="s"><v>2</v></c><c r="B2"><v>20</v></c></row></sheetData>"#), "{sheet}");
+    assert!(sheet.contains(r#"<dimension ref="A1:B2"/><sheetData><row r="1" spans="1:2"><c r="B1" t="s"><v>0</v></c></row><row r="2"><c r="A2" t="s"><v>1</v></c><c r="B2"><v>20</v></c></row></sheetData>"#), "{sheet}");
     assert!(table.contains(r#"ref="A1:B2"><autoFilter ref="A1:B2"/>"#), "{table}");
 }
 
