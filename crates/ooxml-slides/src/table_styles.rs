@@ -1,0 +1,202 @@
+//! Owns: the table styles a deck offers by name and id, as pptx-agent 0.1's `tablestyles`
+//! lists them ([`Deck::table_style_entries`]: the deck's own `ppt/tableStyles.xml` styles
+//! first, then PowerPoint's built-in ones it does not define, its `def` marked); a style id
+//! named back ([`Deck::table_style_of`]); and a style a call gives, by id or name, found
+//! ([`Deck::find_table_style`]: case, runs of spaces and the dash's kind not mattering, the
+//! deck's own style winning over a built-in of the same name).
+//!
+//! Must not: draw a style (`ooxml_drawingml::table_styles`' catalogue), word a refusal (the
+//! tool's), or change a part.
+
+use crate::deck::{Deck, SlidesError};
+use ooxml_drawingml::table_styles::{builtin_name, BUILTIN};
+use ooxml_xml::view::{attr, elements, local};
+use std::collections::HashSet;
+
+const REL_TABLE_STYLES: &str = "/tableStyles";
+
+/// How the built-in names go, for a reader who wants one without the list of 74 (0.1's
+/// `BUILTIN_NAMES`).
+pub const BUILTIN_NAMES: &str = "No Style, No Grid; No Style, Table Grid; Themed Style 1|2 - Accent 1-6; \
+     Light Style 1|2|3, Medium Style 1|2|3|4 and Dark Style 1, each plain or - Accent 1-6; Dark Style 2, \
+     plain or - Accent 1/Accent 2, 3/4, 5/6";
+
+/// One table style a deck offers.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TableStyleEntry {
+    /// Its GUID, as the deck (or PowerPoint) writes it.
+    pub id: String,
+    /// Its name: `styleName`, or a built-in style's; empty where it has none.
+    pub name: String,
+    /// Whether PowerPoint has it built in.
+    pub builtin: bool,
+    /// Whether it is the deck's default (`def`), the style PowerPoint gives a new table.
+    pub default: bool,
+}
+
+/// Why a style a call gives is not one the deck offers.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TableStyleMissing {
+    /// Nothing but white space.
+    Blank,
+    /// A GUID neither the deck nor PowerPoint has.
+    Id(String),
+    /// A name no style has.
+    Name {
+        /// The name, as given (trimmed).
+        given: String,
+        /// The deck's own styles' names, in order.
+        own: Vec<String>,
+    },
+}
+
+impl Deck {
+    /// Every table style the deck offers (0.1's `table_styles`): the deck's own, in order (an
+    /// id met again left out), then each built-in style it does not define.
+    ///
+    /// # Errors
+    /// The package's error for a part it cannot read.
+    pub fn table_style_entries(&self) -> Result<Vec<TableStyleEntry>, SlidesError> {
+        let package = self.package();
+        let part = package
+            .relationships(self.presentation())?
+            .iter()
+            .filter(|r| !r.external && r.rel_type.ends_with(REL_TABLE_STYLES))
+            .find_map(|r| r.target_part.clone());
+        let tree = match &part {
+            Some(part) => package.tree(part)?,
+            None => None,
+        };
+        let root = tree.as_ref().map(ooxml_xml::Tree::root);
+        let default = root.and_then(|r| attr(r, "def")).filter(|d| !d.is_empty());
+        let is_default = |id: &str| default.is_some_and(|d| d.eq_ignore_ascii_case(id));
+        let mut seen = HashSet::new();
+        let mut out = Vec::new();
+        for style in root
+            .into_iter()
+            .flat_map(|r| elements(r).filter(|e| local(e) == "tblStyle"))
+        {
+            let Some(id) = attr(style, "styleId").filter(|i| !i.is_empty()) else {
+                continue;
+            };
+            if !seen.insert(id.to_uppercase()) {
+                continue;
+            }
+            let builtin = builtin_name(id);
+            let name = attr(style, "styleName")
+                .filter(|n| !n.is_empty())
+                .or(builtin)
+                .unwrap_or("");
+            out.push(TableStyleEntry {
+                id: id.to_owned(),
+                name: name.to_owned(),
+                builtin: builtin.is_some(),
+                default: is_default(id),
+            });
+        }
+        for (id, name) in BUILTIN {
+            if !seen.contains(&id.to_uppercase()) {
+                out.push(TableStyleEntry {
+                    id: id.to_owned(),
+                    name: name.to_owned(),
+                    builtin: true,
+                    default: is_default(id),
+                });
+            }
+        }
+        Ok(out)
+    }
+
+    /// The style `id` names (0.1's `describe`): the deck's or PowerPoint's entry; `None` for
+    /// an id neither has (PowerPoint draws such a table with no style).
+    ///
+    /// # Errors
+    /// As [`Deck::table_style_entries`].
+    pub fn table_style_of(&self, id: &str) -> Result<Option<TableStyleEntry>, SlidesError> {
+        Ok(self
+            .table_style_entries()?
+            .into_iter()
+            .find(|e| e.id.eq_ignore_ascii_case(id)))
+    }
+
+    /// The id of the style `style` names (0.1's `resolve`): a GUID the deck or PowerPoint has,
+    /// or a name (case, runs of spaces and the dash's kind not mattering; the deck's own style
+    /// first).
+    ///
+    /// # Errors
+    /// As [`Deck::table_style_entries`]; the inner error says why `style` names none.
+    pub fn find_table_style(&self, style: &str) -> Result<Result<String, TableStyleMissing>, SlidesError> {
+        let text = style.trim();
+        if text.is_empty() {
+            return Ok(Err(TableStyleMissing::Blank));
+        }
+        let styles = self.table_style_entries()?;
+        if is_guid(text) {
+            return Ok(styles
+                .into_iter()
+                .find(|e| e.id.eq_ignore_ascii_case(text))
+                .map(|e| e.id)
+                .ok_or_else(|| TableStyleMissing::Id(text.to_owned())));
+        }
+        let key = name_key(text);
+        if let Some(found) = styles.iter().find(|e| !e.name.is_empty() && name_key(&e.name) == key) {
+            return Ok(Ok(found.id.clone()));
+        }
+        let own = styles
+            .into_iter()
+            .filter(|e| !e.builtin && !e.name.is_empty())
+            .map(|e| e.name)
+            .collect();
+        Ok(Err(TableStyleMissing::Name {
+            given: text.to_owned(),
+            own,
+        }))
+    }
+}
+
+/// Whether `text` is a whole `{GUID}` (0.1's `GUID.fullmatch`).
+fn is_guid(text: &str) -> bool {
+    let Some(inner) = text.strip_prefix('{').and_then(|t| t.strip_suffix('}')) else {
+        return false;
+    };
+    let groups: Vec<&str> = inner.split('-').collect();
+    groups.len() == 5
+        && groups
+            .iter()
+            .zip([8, 4, 4, 4, 12])
+            .all(|(g, n)| g.len() == n && g.chars().all(|c| c.is_ascii_hexdigit()))
+}
+
+/// A style name as compared (0.1's `_name_key`): a dash of any kind with the spaces around
+/// it one ` - `, runs of white space one space, case folded.
+fn name_key(name: &str) -> String {
+    let mut dashed = String::new();
+    let chars: Vec<char> = name.trim().chars().collect();
+    let mut i = 0;
+    while let Some(&c) = chars.get(i) {
+        if c.is_whitespace() || matches!(c, '-' | '\u{2013}' | '\u{2014}') {
+            // a run of spaces, with at most one dash among them, around which the spaces go
+            let start = i;
+            while chars.get(i).is_some_and(|c| c.is_whitespace()) {
+                i += 1;
+            }
+            if chars.get(i).is_some_and(|c| matches!(c, '-' | '\u{2013}' | '\u{2014}')) {
+                i += 1;
+                while chars.get(i).is_some_and(|c| c.is_whitespace()) {
+                    i += 1;
+                }
+                dashed.push_str(" - ");
+            } else {
+                dashed.extend(chars.get(start..i).unwrap_or_default());
+            }
+            continue;
+        }
+        dashed.push(c);
+        i += 1;
+    }
+    let spaced = dashed.split_whitespace().collect::<Vec<_>>().join(" ");
+    ooxml_base::pystr::casefold(&spaced)
+}
+
+#[cfg(test)]
+mod tests;

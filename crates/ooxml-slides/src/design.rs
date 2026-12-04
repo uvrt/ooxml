@@ -16,11 +16,11 @@
 
 use crate::deck::{Deck, SlidesError};
 use ooxml_colour::{effective_colour_map, ColourMap, SourceColour, POWERPOINT};
-use ooxml_drawingml::table_styles::{builtin_name, TableStyles, BUILTIN};
+use ooxml_drawingml::table_styles::TableStyles;
 use ooxml_opc::Package;
 use ooxml_xml::view::{attr, child, elements, local};
 use ooxml_xml::Element;
-use std::collections::{BTreeMap, HashSet};
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 /// The theme's twelve slots, then the colour map's own names, in the order 0.1 lists them.
@@ -181,44 +181,16 @@ impl Deck {
 
     /// The deck's default table style and its own styles, by name (0.1's `table_styles`).
     fn table_styles(&self) -> Result<(Option<String>, Vec<String>), SlidesError> {
-        let package = self.package();
-        let part = related(package, self.presentation(), REL_TABLE_STYLES)?
-            .into_iter()
-            .next();
-        let tree = match &part {
-            Some(part) => package.tree(part)?,
-            None => None,
+        let styles = self.table_style_entries()?;
+        let shown = |e: &crate::table_styles::TableStyleEntry| {
+            if e.name.is_empty() {
+                e.id.clone()
+            } else {
+                e.name.clone()
+            }
         };
-        let root = tree.as_ref().map(ooxml_xml::Tree::root);
-        let default = root.and_then(|r| attr(r, "def")).filter(|d| !d.is_empty());
-        let mut seen = HashSet::new();
-        // (id, name, built in), the deck's first, then the built-in styles it does not define
-        let mut styles: Vec<(String, String, bool)> = Vec::new();
-        for style in root
-            .into_iter()
-            .flat_map(|r| elements(r).filter(|e| local(e) == "tblStyle"))
-        {
-            let Some(id) = attr(style, "styleId").filter(|i| !i.is_empty()) else {
-                continue;
-            };
-            if !seen.insert(id.to_uppercase()) {
-                continue;
-            }
-            let builtin = builtin_name(id);
-            let name = attr(style, "styleName")
-                .filter(|n| !n.is_empty())
-                .or(builtin)
-                .unwrap_or("");
-            styles.push((id.to_owned(), name.to_owned(), builtin.is_some()));
-        }
-        for (id, name) in BUILTIN {
-            if !seen.contains(&id.to_uppercase()) {
-                styles.push((id.to_owned(), name.to_owned(), true));
-            }
-        }
-        let shown = |(id, name, _): &(String, String, bool)| if name.is_empty() { id.clone() } else { name.clone() };
-        let default_style = default.and_then(|d| styles.iter().find(|(id, ..)| id.eq_ignore_ascii_case(d)).map(shown));
-        let own = styles.iter().filter(|(.., builtin)| !builtin).map(shown).collect();
+        let default_style = styles.iter().find(|e| e.default).map(shown);
+        let own = styles.iter().filter(|e| !e.builtin).map(shown).collect();
         Ok((default_style, own))
     }
 

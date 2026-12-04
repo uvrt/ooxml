@@ -1,0 +1,440 @@
+//! Owns: `ppt_add_table` without `from` (pptx-agent 0.1's): the call's fields checked in 0.1's
+//! order ([`given`]); the table built as 0.1's `build_table` builds it ([`build`]: a new
+//! frame, `ooxml_slides::new_shapes::table`, its id the lowest free one the ledger gives,
+//! `data`'s text written cell by cell as `ppt_set_text` writes a cell, each column `widths`
+//! wide with the frame grown by it, every cell's text `size`) -- the one way to build, for the
+//! add and for measuring, so what is measured is what is placed; then its rows set to their
+//! text's height ([`super::fit_rows`]: `fill_box` shares the box among the body rows), the
+//! values written by reference kept on their cells, and a summary of the height it takes.
+//!
+//! `from` (T4c) and `continue` (which adds slides: T5's `ppt_add_slide`) wait for their
+//! ports, refused as not supported; so do a slide's number by reference in `data` (T5), and a
+//! table on a layout or master ([`on_a_template`]: measured on a slide built on it, T5).
+//!
+//! Must not: check the deck after the edit (the format's checks) or commit (its editor does).
+
+use super::{fit_rows, grow_frame_width, style_id, table_in, table_json, with_table, MAX_CELLS};
+use crate::args::AddTable;
+use crate::call::DeckCall;
+use crate::edit::{DeckEdit, Working};
+use crate::place::{host_at, Host};
+use crate::shapes::{change_shape, emu};
+use crate::text::facts::Spot;
+use crate::text::{waiting_form, write_cell_text, Found};
+use ooxml_base::pyfmt::{repr_float, round2};
+use ooxml_drawingml::shape_props::Transform;
+use ooxml_slides::new_parts::default_language;
+use ooxml_slides::new_shapes::{default_name, table, with_shape_added, NewShape, DEFAULT_TABLE_STYLE, TABLE_NAME};
+use ooxml_slides::table::{self as model, table_of};
+use ooxml_slides::{Sheet, EMU_PER_POINT};
+use ooxml_slides_layout::fields::Clock;
+use ooxml_tools::written::Written;
+use ooxml_tools::{Done, Failure, Refusal, ToolError, ToolResult, TryCall, WayOut};
+use serde_json::{json, Map, Value};
+use std::collections::BTreeMap;
+use std::sync::Arc;
+
+/// Where this module's internal errors say they came from.
+const WHERE: &str = "tools-slides:add_table";
+
+/// A table to build, as the call gives it and 0.1 reads it.
+#[derive(Debug, Clone)]
+pub(super) struct Spec {
+    /// Where it goes.
+    pub host: Host,
+    /// Its rows and columns.
+    pub rows: usize,
+    pub columns: usize,
+    /// Its frame, EMU.
+    pub frame: Transform,
+    /// Its cells' text, row by row (cut to the table).
+    pub data: Vec<Vec<String>>,
+    /// The style's id it names; `None`: PowerPoint's default.
+    pub style: Option<String>,
+    /// Every cell's text size, hundredths of a point.
+    pub size: Option<u32>,
+    /// Each column's width, EMU.
+    pub widths: Option<Vec<i64>>,
+    /// Its frame's name, where the call gives one.
+    pub name: Option<String>,
+}
+
+/// The call's fields checked in 0.1's order, up to the measure and continue forms.
+///
+/// # Errors
+/// 0.1's refusals; `from`, and a slide's number by reference, as not supported yet.
+pub(super) fn given(args: &AddTable, call: &DeckCall<'_>) -> Result<Spec, ToolError> {
+    forms(args, call)?;
+    let data = args.data.clone().unwrap_or_default();
+    let (Some(rows), Some(columns)) = (args.rows, args.columns) else {
+        let field = if args.rows.is_none() { "rows" } else { "columns" };
+        return Err(ToolError::refusal(
+            Refusal::InvalidArguments,
+            format!("give {field}, or from"),
+            WayOut::names([field, "from"]).unwrap_or_else(|| WayOut::one(Value::from(field))),
+        )
+        .at(field));
+    };
+    sized(args, call, data, rows, columns)
+}
+
+/// The forms checked before the table's size, in 0.1's order: `fill_box` with `continue` or
+/// `measure`; a slide's number by reference and `from` (not supported yet); `from`'s own
+/// options without it.
+///
+/// # Errors
+/// As [`given`].
+fn forms(args: &AddTable, call: &DeckCall<'_>) -> Result<(), ToolError> {
+    let measure = args.measure == Some(true);
+    let more = args.continue_ == Some(true);
+    if args.fill_box == Some(true) && (more || measure) {
+        let other = if more { "continue" } else { "measure" };
+        return Err(ToolError::refusal(
+            Refusal::InvalidArguments,
+            format!("fill_box shares one box among one table's body rows: leave it out with {other}"),
+            WayOut::call(again_without(call, "fill_box")),
+        )
+        .at("fill_box"));
+    }
+    if args
+        .data
+        .iter()
+        .flatten()
+        .flatten()
+        .any(|text| text.contains("{{slide:"))
+    {
+        return Err(waiting_form(
+            "ppt_add_table",
+            "with a slide number by reference ({{slide:...}})",
+        ));
+    }
+    if args.from_.is_some() {
+        return Err(waiting_form("ppt_add_table", "from a source"));
+    }
+    for (name, given) in [
+        ("from_columns", args.from_columns.is_some()),
+        ("header", args.header.is_some()),
+        ("date_format", args.date_format.is_some()),
+    ] {
+        if given {
+            return Err(ToolError::refusal(
+                Refusal::InvalidArguments,
+                format!("{name} is for from; give from too"),
+                WayOut::call(again_without(call, name)),
+            )
+            .at(name));
+        }
+    }
+    Ok(())
+}
+
+/// The rest of the call checked in 0.1's order, `rows` by `columns` given: the size limit,
+/// `widths`, the slide, the style.
+///
+/// # Errors
+/// As [`given`].
+fn sized(
+    args: &AddTable,
+    call: &DeckCall<'_>,
+    data: Vec<Vec<String>>,
+    rows: i64,
+    columns: i64,
+) -> Result<Spec, ToolError> {
+    if rows * columns > MAX_CELLS {
+        return Err(ToolError::failure(
+            Failure::Limit,
+            format!(
+                "{rows}x{columns} is {} cells; a table takes at most {}",
+                thousands(rows * columns),
+                thousands(MAX_CELLS)
+            ),
+        )
+        .at("rows"));
+    }
+    let (rows, columns) = (
+        usize::try_from(rows).unwrap_or(0),
+        usize::try_from(columns).unwrap_or(0),
+    );
+    if let Some(widths) = args.widths.as_ref().filter(|w| w.len() != columns) {
+        return Err(ToolError::refusal(
+            Refusal::InvalidArguments,
+            format!("{} widths for {columns} columns", widths.len()),
+            WayOut::call(again_without(call, "widths")),
+        )
+        .at("widths"));
+    }
+    let host = host_at(call.deck, &args.slide, "slide")?;
+    let frame = Transform {
+        x: emu(args.box_.x),
+        y: emu(args.box_.y),
+        cx: emu(args.box_.w),
+        cy: emu(args.box_.h),
+        ..Transform::default()
+    };
+    let style = style_id(call.deck, args.style.as_deref())?;
+    #[allow(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "a size of 1 to 400 points"
+    )]
+    let size = args.size.map(|s| (s * 100.0).round_ties_even() as u32);
+    Ok(Spec {
+        host,
+        rows,
+        columns,
+        frame,
+        data,
+        style,
+        size,
+        widths: args.widths.as_ref().map(|w| w.iter().map(|v| emu(*v)).collect()),
+        name: args.name.clone().filter(|n| !n.is_empty()),
+    })
+}
+
+/// `ppt_add_table`.
+pub fn add_table(args: &AddTable, call: &DeckCall<'_>) -> ToolResult<Value> {
+    let spec = match given(args, call) {
+        Ok(spec) => spec,
+        Err(error) => return ToolResult::failed(error),
+    };
+    if args.continue_ == Some(true) {
+        let mut error = waiting_form("ppt_add_table", "with continue (which adds slides)");
+        error = error.with_way_out(WayOut::call(again_without(call, "continue")));
+        return ToolResult::failed(error);
+    }
+    if !matches!(spec.host.sheet, Sheet::Slide(_)) {
+        return ToolResult::failed(on_a_template(&spec.host));
+    }
+    let editor = match call.editor() {
+        Ok(editor) => editor,
+        Err(error) => return ToolResult::failed(error),
+    };
+    let language = default_language(call.deck.package(), call.deck.presentation(), Some(call.language));
+    let edit = AddTableEdit {
+        spec: &spec,
+        fill: args.fill_box == Some(true),
+        written: call.written,
+        language: &language,
+        clock: call.clock(),
+    };
+    let edited = match editor.run(&edit) {
+        Ok(edited) => edited,
+        Err(error) => return ToolResult::failed(error),
+    };
+    let address = edited
+        .out
+        .get("address")
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_owned();
+    let heights: Vec<i64> = edited
+        .out
+        .get("heights")
+        .and_then(Value::as_array)
+        .map(|h| h.iter().filter_map(Value::as_i64).collect())
+        .unwrap_or_default();
+    let header = edited.out.get("first_row").and_then(Value::as_bool) == Some(true);
+    let taken = taken(&heights, header, spec.frame.cy, edit.fill);
+    let mut done = Done::new(format!("Added a {}x{} table {address}{taken}", spec.rows, spec.columns));
+    done.created = vec![address.clone()];
+    if let Some(name) = args.ref_.clone().filter(|r| !r.is_empty()) {
+        done.refs = vec![(name, address)];
+    }
+    done.data = edited.out.get("table").cloned();
+    ToolResult::done(done)
+}
+
+/// The edit: the table built, its rows fitted.
+struct AddTableEdit<'a> {
+    spec: &'a Spec,
+    fill: bool,
+    written: &'a [Written],
+    language: &'a str,
+    clock: Clock,
+}
+
+impl DeckEdit for AddTableEdit<'_> {
+    fn prepare(&self, working: &mut Working) -> Result<Value, ToolError> {
+        let spec = self.spec;
+        let found = build(working, spec, self.language)?;
+        keep_data_facts(working, &found, self.written)?;
+        let height = (spec.frame.cy != 0).then_some(spec.frame.cy);
+        let heights = fit_rows(working, &spec.host, &found.local, height, self.fill, self.clock)?;
+        let address = spec.host.address(&found.local);
+        let frame = table_in(working, &found.part, &found.local)?;
+        let table = table_of(&frame).ok_or_else(|| ToolError::internal("the new frame holds no table", WHERE))?;
+        Ok(json!({
+            "address": address,
+            "heights": heights,
+            "first_row": model::flags(table).on("first_row"),
+            "table": table_json(working.deck(), &address, table)?,
+        }))
+    }
+}
+
+/// The table `spec` built on its host (0.1's `build_table`): the frame added last in the
+/// host's shape tree, its cells' text written, its columns' widths and its text size set. The
+/// new frame.
+///
+/// # Errors
+/// As [`Working::tree`]; a host with no shape tree, as an internal error.
+pub(super) fn build(working: &mut Working, spec: &Spec, language: &str) -> Result<Found, ToolError> {
+    let host = &spec.host;
+    let id = working
+        .new_shape_ids(&host.key, &host.part, 1)?
+        .first()
+        .copied()
+        .ok_or_else(|| ToolError::internal("the ledger drew no id", WHERE))?;
+    let name = spec.name.clone().unwrap_or_else(|| default_name(TABLE_NAME, id));
+    let shape = NewShape {
+        id,
+        name: &name,
+        frame: spec.frame,
+        language,
+    };
+    let style = spec.style.as_deref().unwrap_or(DEFAULT_TABLE_STYLE);
+    let element = table(&shape, spec.rows, spec.columns, style);
+    let tree = working.tree(&host.part)?;
+    let root = with_shape_added(tree.root(), element)
+        .ok_or_else(|| ToolError::internal(format!("{} has no shape tree", host.part), WHERE))?;
+    working.put(&host.part, tree.with_root(Arc::new(root)));
+    let found = Found {
+        part: host.part.clone(),
+        sheet: host.sheet.clone(),
+        local: id.to_string(),
+    };
+    for (row, values) in spec.data.iter().take(spec.rows).enumerate() {
+        for (column, text) in values.iter().take(spec.columns).enumerate() {
+            if !text.is_empty() {
+                write_cell_text(working, &found, (row, column), text)?;
+            }
+        }
+    }
+    if spec.widths.is_some() || spec.size.is_some() {
+        change_shape(working, &found.part, &found.local, |frame, _| {
+            let mut grown = 0;
+            with_table(frame, |t| {
+                for (column, width) in spec.widths.iter().flatten().enumerate() {
+                    grown += model::set_column_width(t, column, *width).unwrap_or(0);
+                }
+                if let Some(size) = spec.size {
+                    model::set_text_size(t, size);
+                }
+            });
+            grow_frame_width(frame, grown);
+            Some(())
+        })?;
+    }
+    Ok(found)
+}
+
+/// The values `data` wrote by reference (`data[1][0]`) kept on the new table's cells (0.1's
+/// `_keep_data_facts`).
+///
+/// # Errors
+/// As [`Spot::written`].
+fn keep_data_facts(working: &mut Working, found: &Found, written: &[Written]) -> Result<(), ToolError> {
+    let mut by_cell: BTreeMap<(usize, usize), Vec<(usize, &Written)>> = BTreeMap::new();
+    for fact in written {
+        if let Some(cell) = data_cell(&fact.field) {
+            by_cell.entry(cell).or_default().push((fact.start, fact));
+        }
+    }
+    for (cell, placed) in by_cell {
+        Spot::of(found, Some(cell)).written(working, Some(""), &placed)?;
+    }
+    Ok(())
+}
+
+/// `data[R][C]` read: `(R, C)`.
+pub(super) fn data_cell(field: &str) -> Option<(usize, usize)> {
+    let rest = field.strip_prefix("data[")?.strip_suffix(']')?;
+    let (row, column) = rest.split_once("][")?;
+    let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
+    (digits(row) && digits(column)).then(|| Some((row.parse().ok()?, column.parse().ok()?)))?
+}
+
+/// What the summary says of the height a new table takes (0.1's `_fit_rows`' words): its rows
+/// `heights` (EMU, as stored), the box's height `box_h` (EMU; 0: none) and whether its body
+/// rows share the box.
+pub(super) fn taken(heights: &[i64], header: bool, box_h: i64, fill: bool) -> String {
+    let points = |emu: i64| {
+        #[allow(clippy::cast_precision_loss, reason = "a deck's EMU are far below 2^52")]
+        round2(emu as f64 / EMU_PER_POINT)
+    };
+    let taken = points(heights.iter().sum());
+    let room = points(box_h);
+    let header = match heights.first() {
+        Some(first) if heights.len() > 1 && header => format!(" (header row {} pt)", repr_float(points(*first))),
+        _ => String::new(),
+    };
+    if box_h == 0 {
+        return format!(": it takes {} pt, each row its text's height{header}", number(taken));
+    }
+    if taken > room + 0.01 {
+        return format!(
+            ": it takes {} pt, {} pt past the {} pt box, each row its text's height; continue: true goes on over \
+             the next slides",
+            number(taken),
+            number(round2(taken - room)),
+            number(room)
+        );
+    }
+    if fill && taken > 0.0 {
+        return format!(": its body rows share the {} pt box{header}", number(room));
+    }
+    format!(
+        ": it takes {} pt of the {} pt box, each row its text's height{header}; fill_box: true shares the rest \
+         among the body rows",
+        number(taken),
+        number(room)
+    )
+}
+
+/// A number of points as 0.1's `_number` prints it: whole as an integer, else as a float.
+pub(super) fn number(value: f64) -> String {
+    if value.fract() == 0.0 && value.abs() < 1e15 {
+        format!("{value:.0}")
+    } else {
+        repr_float(value)
+    }
+}
+
+/// `value` with thousands separated by commas (Python's `{:,}`).
+pub(super) fn thousands(value: i64) -> String {
+    let digits = value.unsigned_abs().to_string();
+    let mut out = String::new();
+    for (i, c) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i).is_multiple_of(3) {
+            out.push(',');
+        }
+        out.push(c);
+    }
+    if value < 0 {
+        out.insert(0, '-');
+    }
+    out
+}
+
+/// The refusal of a table on a layout or master, which waits for T5: 0.1 measures one on a
+/// slide built on it (`ppt_add_slide`'s), and its add refuses one by accident (its row fitting
+/// asks the host's position in the slide list).
+pub(super) fn on_a_template(host: &Host) -> ToolError {
+    let kind = if matches!(host.sheet, Sheet::Layout(_)) {
+        "layout"
+    } else {
+        "master"
+    };
+    waiting_form("ppt_add_table", &format!("on a {kind}"))
+}
+
+/// The call made again without `field`: the way out of a refusal of it.
+pub(super) fn again_without(call: &DeckCall<'_>, field: &str) -> TryCall {
+    let mut arguments: Map<String, Value> = call.arguments.clone();
+    arguments.remove(field);
+    TryCall {
+        tool: call.tool.to_owned(),
+        arguments,
+        fill: Vec::new(),
+    }
+}

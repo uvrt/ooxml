@@ -225,6 +225,24 @@ pub fn shape_lines(deck: &Deck, address: &str, clock: Clock) -> Option<(FitFacts
     })
 }
 
+/// Each row's height the text of the table `address` names needs, EMU, its stored height (a
+/// minimum) left out (0.1's `row_text_heights`: the rows laid out at height 0, each rounded
+/// half to even); `None` where it is no table on a slide.
+#[must_use]
+pub fn table_text_heights(deck: &Deck, address: &str, clock: Clock) -> Option<Vec<i64>> {
+    measured_shape(deck, address, clock, |fitting, slide, _, path| {
+        let (_, tables) = ooxml_slides_layout::fit::fit_bodies_and_tables_with_text(fitting, slide);
+        let fit = tables.into_iter().find(|t| t.path == path)?;
+        #[allow(clippy::cast_possible_truncation, reason = "a row's EMU are far below 2^53")]
+        Some(
+            fit.text_heights?
+                .iter()
+                .map(|h| (h.round_ties_even() as i64).max(0))
+                .collect(),
+        )
+    })
+}
+
 /// What `measure` makes of the shape `address` names on a slide: the slide resolved and
 /// fitted, and the shape's index path.
 fn measured_shape<T>(

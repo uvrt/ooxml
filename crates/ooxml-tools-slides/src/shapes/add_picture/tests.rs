@@ -1,15 +1,13 @@
 #![allow(clippy::unwrap_used, clippy::indexing_slicing)]
 
 use super::*;
-use crate::edit::{Content, DeckEditor, Edited};
+use crate::recorder::{Parts, Recorder};
 use crate::shapes::one_stamp_prefix;
 use ooxml_opc::{Limits, Package};
-use ooxml_slides::SeenIds;
 use ooxml_tools::assets::{Asset, Assets, Fetched};
 use ooxml_tools::blobs::{Blob, BlobList};
 use ooxml_tools::{Outcome, ToolArgs};
 use serde_json::Map;
-use std::sync::Mutex;
 
 /// A deck made by 0.1 (ph4-t2/t3e/ref/build.py): on slide 256 a PNG picture (256.2), an SVG
 /// picture (256.3), a rectangle (256.4) and a picture sharing 256.2's image (256.5); on
@@ -84,38 +82,6 @@ impl Assets for Icons {
     }
 }
 
-/// An editor running each edit on the deck as opened, keeping the parts it wrote.
-struct Recorder {
-    package: Package,
-    parts: Mutex<Vec<(String, Option<Vec<u8>>)>>,
-}
-
-impl DeckEditor for Recorder {
-    fn run(&self, edit: &dyn DeckEdit) -> Result<Edited, ToolError> {
-        let deck = Deck::read(self.package.clone()).unwrap();
-        let mut working = Working::new(deck, SeenIds::opened(self.package.clone()));
-        let out = edit.prepare(&mut working)?;
-        let parts = working
-            .finish()?
-            .parts
-            .into_iter()
-            .map(|(name, content)| {
-                let bytes = match content {
-                    Content::Tree(tree) => Some(tree.write()),
-                    Content::Bytes(bytes) => Some(bytes.to_vec()),
-                    Content::Removed => None,
-                };
-                (name, bytes)
-            })
-            .collect();
-        *self.parts.lock().unwrap() = parts;
-        Ok(Edited { out, changed: true })
-    }
-}
-
-/// What a case wrote: each part, `None` where it removed it.
-type Parts = Vec<(String, Option<Vec<u8>>)>;
-
 /// `case` run on the deck: its reply (or refusal) and the parts it wrote.
 fn run(case: &Value, images: &Map<String, Value>) -> (Result<Value, ToolError>, Parts) {
     let package = Package::open(Arc::from(DECK), &Limits::default()).unwrap();
@@ -130,10 +96,7 @@ fn run(case: &Value, images: &Map<String, Value>) -> (Result<Value, ToolError>, 
         });
     }
     let icons = Icons(images["ICONS"].as_object().unwrap().clone());
-    let recorder = Recorder {
-        package,
-        parts: Mutex::new(Vec::new()),
-    };
+    let recorder = Recorder::new(package);
     let arguments = case["arguments"].as_object().unwrap().clone();
     let limits = ooxml_tools::Limits::default();
     let call = DeckCall {
@@ -169,7 +132,7 @@ fn run(case: &Value, images: &Map<String, Value>) -> (Result<Value, ToolError>, 
             Outcome::Failed(error) => Err(error),
         }
     });
-    let parts = recorder.parts.lock().unwrap().clone();
+    let parts = recorder.parts();
     (reply, parts)
 }
 
