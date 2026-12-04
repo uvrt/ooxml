@@ -62,6 +62,7 @@ serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
 num-rational = { version = "0.4", default-features = false, features = ["std"] }
 num-integer = "0.1"
 num-traits = "0.2"
+num-bigint = { version = "0.4.8", default-features = false, features = ["std"] }
 # Python's float repr (ooxml-base pyfmt): the formatter serde_json already builds (DEPENDENCIES.md).
 zmij = "1.0.23"
 pyo3 = "0.30"

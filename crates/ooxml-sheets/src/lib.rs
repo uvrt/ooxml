@@ -9,6 +9,9 @@
 //! its date system ([`Workbook`]); a sheet's cells read by position ([`Worksheet`],
 //! [`Value`]).
 //!
+//! Exact arithmetic over a workbook's doubles, as xlsx-agent 0.1's derive does it: sums held
+//! exactly, rationals rounded once, `round` half away from zero on the repr ([`exact`]).
+//!
 //! The rows a `t:` address names, as a document's or deck's `from` takes them, saved values
 //! only where Excel keeps them ([`source`]).
 //!
@@ -28,6 +31,7 @@ pub mod clean;
 pub mod config;
 pub mod declare;
 mod error;
+pub mod exact;
 pub mod formula;
 mod items;
 pub mod policy;
