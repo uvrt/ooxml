@@ -20,7 +20,9 @@
 //!   ([`units`]).
 //! - a text body's runs, paragraphs and frame formatted ([`text_format`]; T2);
 //! - a shape's properties written: its transform, preset geometry and adjustments, fill and
-//!   outline ([`shape_props`]; T3);
+//!   outline ([`shape_props`]; T3); its transform changed: moved, sized, turned, flipped, a
+//!   group fitted to its members, a connector's routed frame put on it ([`transform`]); a
+//!   table's columns and rows fitted to its frame ([`table_grid`]);
 //! - a text body's text rewritten with its formatting kept character by character, for a
 //!   chart title and a slide shape alike ([`text_edit`]).
 //!
@@ -43,10 +45,12 @@ pub mod resolve;
 pub mod shape_props;
 pub mod source;
 pub mod svg_picture;
+pub mod table_grid;
 pub mod table_style_names;
 pub mod text;
 pub mod text_edit;
 pub mod text_format;
+pub mod transform;
 pub mod tree;
 pub mod units;
 

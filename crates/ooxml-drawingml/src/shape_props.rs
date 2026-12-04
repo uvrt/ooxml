@@ -1,8 +1,10 @@
 //! Owns: a shape's properties (`spPr`) written as pptx-agent 0.1 writes them (its
 //! `authoring` and `fill` modules; one home for every format's shapes): the transform
-//! ([`xfrm`]; its size changed: [`set_extent`]), the preset geometry with its adjustments ([`preset_geometry`], every value in
-//! the preset's order once any is set: [`adjustment_values`]), the fill ([`set_fill`]) and the
-//! outline ([`set_outline`]), each put where the schema wants it in the properties element.
+//! ([`xfrm`]; changed: `crate::transform`), the preset geometry with its adjustments
+//! ([`preset_geometry`], every value in the preset's order once any is set:
+//! [`adjustment_values`]; changed: [`set_preset`], [`set_adjustments`]), the fill
+//! ([`set_fill`]: none, a colour or a gradient) and the outline ([`set_outline`]), each put
+//! where the schema wants it in the properties element.
 //! Each DrawingML element is named like `a`, a name in DrawingML's namespace with the prefix
 //! the document gives it (the caller's).
 //!
@@ -69,27 +71,6 @@ pub fn xfrm(like: &Name, a: &Name, tag: &str, transform: &Transform) -> Owned {
             .with_attr("cx", &transform.cx.to_string())
             .with_attr("cy", &transform.cy.to_string()),
     )
-}
-
-/// `properties` (a shape's `spPr`) with its extent's `cx` and `cy` where given (0.1's
-/// `_set_extent`): a transform it has none of is made, its extent and offset from
-/// `inherited` (what the shape is drawn with: a placeholder's, along its chain) where not
-/// given.
-pub fn set_extent(properties: &mut Owned, a: &Name, cx: Option<i64>, cy: Option<i64>, inherited: &Transform) {
-    let transform = properties.sub(a, "xfrm", Some(schema::SHAPE_PROPERTIES));
-    let extent = transform.sub(a, "ext", Some(schema::XFRM));
-    for (name, given, from) in [("cx", cx, inherited.cx), ("cy", cy, inherited.cy)] {
-        if let Some(value) = given {
-            extent.set_attr(name, &value.to_string());
-        } else if extent.attr(name).is_none() {
-            extent.set_attr(name, &from.to_string());
-        }
-    }
-    if transform.place("off").is_none() {
-        let offset = transform.sub(a, "off", Some(schema::XFRM));
-        offset.set_attr("x", &inherited.x.to_string());
-        offset.set_attr("y", &inherited.y.to_string());
-    }
 }
 
 /// `a:prstGeom` of `preset` with its `a:avLst` holding `adjustments` (0.1's `_geometry`).
@@ -174,6 +155,18 @@ pub enum Fill {
     None,
     /// One colour (`a:solidFill`).
     Solid(ColourSpec),
+    /// A linear gradient (`a:gradFill`).
+    Gradient(Gradient),
+}
+
+/// A linear gradient as 0.1 writes one (`gradient_fill`): its stops, each a position in
+/// thousandths of a percent and a colour, and its angle in 60,000ths of a degree.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Gradient {
+    /// Each stop: its position (0-100,000) and colour.
+    pub stops: Vec<(i64, ColourSpec)>,
+    /// Its angle (`a:lin@ang`), within one turn.
+    pub angle: i64,
 }
 
 /// `properties` (a shape's `spPr`) with `fill` in place of whichever fill it had (0.1's
@@ -183,6 +176,7 @@ pub fn set_fill(properties: &mut Owned, a: &Name, fill: &Fill) {
         Fill::Inherit => None,
         Fill::None => Some(Owned::like(a, "noFill")),
         Fill::Solid(colour) => Some(solid_fill(a, colour)),
+        Fill::Gradient(gradient) => Some(gradient_fill(a, gradient)),
     };
     replace_choice(properties, &FILLS, new, schema::SHAPE_PROPERTIES);
 }
@@ -246,6 +240,124 @@ pub fn set_outline(properties: &mut Owned, a: &Name, outline: &Outline) {
             );
         }
     }
+}
+
+/// `a:gradFill` of `gradient` (0.1's `gradient_fill`: turned with the shape, linear, not
+/// scaled).
+fn gradient_fill(a: &Name, gradient: &Gradient) -> Owned {
+    let mut stops = Owned::like(a, "gsLst");
+    for (position, colour) in &gradient.stops {
+        stops.push(
+            Owned::like(a, "gs")
+                .with_attr("pos", &position.to_string())
+                .with(crate::text_format::colour_element(a, colour)),
+        );
+    }
+    Owned::like(a, "gradFill")
+        .with_attr("rotWithShape", "1")
+        .with(stops)
+        .with(
+            Owned::like(a, "lin")
+                .with_attr("ang", &gradient.angle.to_string())
+                .with_attr("scaled", "0"),
+        )
+}
+
+/// `properties` (a shape's `spPr`) given the preset geometry `name` in place of its own
+/// (0.1's `preset` setter): an empty adjustment list, the old one's adjustments gone. Nothing
+/// where it already has that preset: whether it changed.
+pub fn set_preset(properties: &mut Owned, a: &Name, name: &str) -> bool {
+    let current = properties
+        .read_child("prstGeom")
+        .and_then(|g| ooxml_xml::view::attr(&g, "prst").map(str::to_owned));
+    if current.as_deref() == Some(name) {
+        return false;
+    }
+    replace_choice(
+        properties,
+        &["custGeom", "prstGeom"],
+        Some(preset_geometry(a, name, &[])),
+        schema::SHAPE_PROPERTIES,
+    );
+    true
+}
+
+/// `properties` (a shape's `spPr`, of the preset geometry `preset`) with the adjustments
+/// `given` set over those it states (0.1's `Adjustments.set`): every adjustment of the preset
+/// written, in its order, its default where neither says. Nothing where that is what it
+/// states already: whether it changed.
+///
+/// # Errors
+/// A name the preset does not have, in 0.1's words.
+pub fn set_adjustments(
+    properties: &mut Owned,
+    a: &Name,
+    preset: &str,
+    given: &[(String, i64)],
+) -> Result<bool, UnknownAdjustment> {
+    let defaults: &[(String, f64)] = crate::presets::preset(preset).map_or(&[], |p| p.adjustments.as_slice());
+    if let Some((name, _)) = given.iter().find(|(n, _)| !defaults.iter().any(|(d, _)| d == n)) {
+        let names: Vec<&str> = defaults.iter().map(|(n, _)| n.as_str()).collect();
+        return Err(UnknownAdjustment(format!(
+            "{preset} has no adjustment {}; it has {}",
+            repr_str(name),
+            py_list(names.into_iter())
+        )));
+    }
+    let geometry = properties.read_child("prstGeom");
+    let written: Vec<(String, Option<i64>)> = geometry
+        .as_deref()
+        .and_then(|g| ooxml_xml::view::child(g, "avLst"))
+        .map(|list| {
+            ooxml_xml::view::children(list, "gd")
+                .map(|gd| {
+                    let name = ooxml_xml::view::attr(gd, "name").unwrap_or_default().to_owned();
+                    (name, literal(ooxml_xml::view::attr(gd, "fmla").unwrap_or_default()))
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    // what it states, then what is given, the last of a name winning (0.1's dicts)
+    let mut wanted: Vec<(String, i64)> = Vec::new();
+    for (name, value) in written
+        .iter()
+        .filter_map(|(n, v)| Some((n.clone(), (*v)?)))
+        .chain(given.iter().cloned())
+    {
+        match wanted.iter_mut().find(|(n, _)| *n == name) {
+            Some(held) => held.1 = value,
+            None => wanted.push((name, value)),
+        }
+    }
+    let values = adjustment_values(preset, &wanted)?;
+    let as_written: Vec<(String, Option<i64>)> = values.iter().map(|(n, v)| (n.clone(), Some(*v))).collect();
+    if written == as_written {
+        return Ok(false);
+    }
+    let fresh = preset_geometry(a, preset, &values);
+    if let (Some(at), Some(list)) = (properties.place("prstGeom"), fresh.read_child("avLst")) {
+        if let Some(geometry) = properties.at(at) {
+            match geometry.place("avLst") {
+                Some(old) => {
+                    geometry.remove(old);
+                    geometry.insert(old, Owned::open(&list));
+                }
+                None => geometry.push(Owned::open(&list)),
+            }
+        }
+    }
+    Ok(true)
+}
+
+/// A literal adjustment's value (0.1's `_literal`: `val` and a whole number).
+fn literal(formula: &str) -> Option<i64> {
+    let rest = formula.trim().strip_prefix("val")?;
+    if !rest.starts_with(char::is_whitespace) {
+        return None;
+    }
+    let number = rest.trim();
+    let digits = number.strip_prefix('-').unwrap_or(number);
+    (!digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit())).then(|| number.parse().ok())?
 }
 
 /// `a:solidFill` of `colour`.

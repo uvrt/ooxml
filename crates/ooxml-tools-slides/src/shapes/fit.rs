@@ -10,7 +10,8 @@ use super::change_properties;
 use crate::checks::shape_lines;
 use crate::edit::Working;
 use crate::text::Found;
-use ooxml_drawingml::shape_props::{set_extent, Transform};
+use ooxml_drawingml::shape_props::Transform;
+use ooxml_drawingml::transform::{of_properties, set_extent};
 use ooxml_slides::reshape::shape_at;
 use ooxml_slides::{Deck, ShapeIndex, Sheet};
 use ooxml_slides_layout::checks::lines::LaidLines;
@@ -68,7 +69,7 @@ pub(crate) fn set_width(
     inherited: &Transform,
 ) -> Result<(), ToolError> {
     change_properties(working, part, local, |properties, a| {
-        set_extent(properties, a, Some(width), None, inherited);
+        set_extent(of_properties(properties, a), a, Some(width), None, inherited);
     })
 }
 
@@ -136,7 +137,7 @@ pub(crate) fn not_a_slide(sheet: &Sheet) -> ToolError {
 /// As [`change_properties`].
 pub(crate) fn set_height(working: &mut Working, shape: &Fitted<'_>, height: i64) -> Result<(), ToolError> {
     change_properties(working, shape.part, shape.local, |properties, a| {
-        set_extent(properties, a, None, Some(height), &shape.inherited);
+        set_extent(of_properties(properties, a), a, None, Some(height), &shape.inherited);
     })
 }
 
