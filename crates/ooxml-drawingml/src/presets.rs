@@ -209,12 +209,32 @@ mod tests {
     }
 
     /// pptx-agent 0.1.27's sites of every preset at made-up sizes and adjustments (recorded
-    /// by ph4-t2/t3d/ref/ref_sites.py), to the last bit.
+    /// by ph4-t2/t3d/ref/ref_sites.py on macOS), at the precision a deck is written in: whole
+    /// EMU, rounded half to even as a connector's frame is.
+    ///
+    /// Not to the last bit: the guides' `sin`, `cos`, `tan` and `at2` are the platform's
+    /// libm, as 0.1's `math` functions are, and glibc and macOS differ in the last bit
+    /// (`chord` gives 1638934.9999999998 on Linux, 1638935.0 on macOS). Rust and 0.1 call the
+    /// same libm on each platform, so each writes what 0.1 writes there. A value that lies
+    /// within a few units in the last place of a half EMU can round either way by platform
+    /// (two of the 1,566 here, `blockArc`'s and `circularArrow`'s); those are held to a
+    /// millionth of an EMU instead, and counted, so a new one shows.
     #[test]
     #[allow(clippy::unwrap_used, clippy::float_cmp)]
     fn sites_are_0_1s() {
+        /// Python's `round` to a whole number: half to even.
+        fn emu(value: f64) -> f64 {
+            value.round_ties_even()
+        }
+        /// Whether `value` is not a half EMU exactly but within a millionth of one: rounding
+        /// it depends on the platform's last bit.
+        fn on_the_edge(value: f64) -> bool {
+            let off = (value - value.floor() - 0.5).abs();
+            off != 0.0 && off < 1e-6
+        }
         let cases: Vec<serde_json::Value> = serde_json::from_str(include_str!("../data/sites-0.1.json")).unwrap();
         assert_eq!(cases.len(), 174 * 3);
+        let mut edges = 0;
         for case in cases {
             let name = case["preset"].as_str().unwrap();
             let given: Vec<(String, f64)> = case["given"]
@@ -224,13 +244,20 @@ mod tests {
                 .map(|(n, v)| (n.clone(), v.as_f64().unwrap()))
                 .collect();
             let sites = connection_sites(name, case["w"].as_f64().unwrap(), case["h"].as_f64().unwrap(), &given);
-            let expected: Vec<(f64, f64, f64)> = case["sites"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .map(|s| (s[0].as_f64().unwrap(), s[1].as_f64().unwrap(), s[2].as_f64().unwrap()))
-                .collect();
-            assert_eq!(sites, expected, "{name} {}", case["given"]);
+            let expected = case["sites"].as_array().unwrap();
+            assert_eq!(sites.len(), expected.len(), "{name}");
+            for (ours, theirs) in sites.iter().zip(expected) {
+                for (a, b) in [ours.0, ours.1, ours.2].into_iter().zip(theirs.as_array().unwrap()) {
+                    let b = b.as_f64().unwrap();
+                    if on_the_edge(b) {
+                        edges += 1;
+                        assert!((a - b).abs() < 1e-6, "{name} {}: {a} against {b}", case["given"]);
+                    } else {
+                        assert_eq!(emu(a), emu(b), "{name} {}: {a} against {b}", case["given"]);
+                    }
+                }
+            }
         }
+        assert_eq!(edges, 2);
     }
 }
