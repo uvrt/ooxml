@@ -16,14 +16,6 @@ fields = ["result.error.field"]
 cause = "Phase 3 D1 (ooxml-host, decision D4): a document named in an argument other than doc (xlsx_compare's b) that is not open is refused at that argument, as Rust's acceptance names it"
 
 [[difference]]
-rule = 1
-tool = "xlsx_read"
-stream = "tests/test_read_tools"
-case = "test_read_tools::test_read_errors_use_the_tool_error_mapping[dataset]#1"
-fields = ["result.doc", "result.version"]
-cause = "Phase 3 D1 (ooxml-host, decision D4): a dataset a call names is checked before its document is read, so its refusal names no document or version, as Word's calls' do"
-
-[[difference]]
 decision = "stale-saved-values-refused-2026-12-02"
 stream = "tests/test_sources_deck"
 case = "test_sources_deck::test_a_deck_table_from_edited_formula_cells_is_placed_stale_with_its_caches#1"

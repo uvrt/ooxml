@@ -282,10 +282,11 @@ impl HostSession {
         going.notes.append(&mut notes);
         // 6.-8. its sources, the datasets it names, its references
         let mut datasets = CallDatasets::new();
-        let (with, served) = match self.values_of(entry, &doc, arguments, retry, &mut datasets, served) {
-            Ok(found) => found,
-            Err(refused) => return *refused,
-        };
+        let (with, served) =
+            match self.values_of(entry, &doc, arguments, retry, &mut datasets, (served, named_by_format)) {
+                Ok(found) => found,
+                Err(refused) => return *refused,
+            };
         // a retry key's repeat
         let key = (changing && entry.spec.flags.retry_key)
             .then(|| with.arguments.get("key").and_then(Value::as_str).map(str::to_owned))
@@ -379,8 +380,10 @@ impl HostSession {
 
     /// Steps 6 to 8 ([`HostSession::with_values`]), and whether the call is still one
     /// today's host serves beside the others (`served`: not where it reads another
-    /// document); a refusal as the call's reply -- naming its document where it is not
-    /// served, none where it came before the documents were held.
+    /// document); a refusal as the call's reply -- naming its document at its head where its
+    /// format's refusals name it (`named_by_format`: a dataset it names that is not there,
+    /// as xlsx-agent's and pptx-agent's 0.1 replies did), else where it is not served, none
+    /// where it came before the documents were held (docx-agent 0.1's).
     fn values_of(
         &self,
         entry: &Entry,
@@ -388,7 +391,7 @@ impl HostSession {
         arguments: Map<String, Value>,
         retry: &TryCall,
         datasets: &mut CallDatasets,
-        served: bool,
+        (served, named_by_format): (bool, bool),
     ) -> Result<(WithValues, bool), Box<ToolResult<Value>>> {
         let other = |held: &[String]| held.iter().any(|h| h != doc);
         match self.with_values(entry, Some(doc), arguments, retry, datasets) {
@@ -397,7 +400,7 @@ impl HostSession {
                 Ok((found, served))
             }
             Err(refused) => {
-                let named = !refused.before && !(served && !other(&refused.held));
+                let named = named_by_format || (!refused.before && !(served && !other(&refused.held)));
                 Err(Box::new(self.refused_at(refused.error, named.then_some(doc))))
             }
         }
