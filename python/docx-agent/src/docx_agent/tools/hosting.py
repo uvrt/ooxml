@@ -48,10 +48,10 @@ class WordHosting:
         self.typography = bool(typography)
         self.assets = assets
 
-    def settings(self) -> dict[str, Any]:
+    def settings(self, font_dirs: Any) -> dict[str, Any]:
         """The application's settings of the Word format, as the Rust host takes them by keyword
         (:class:`ooxml_edit.tools.hosted.HostMakers` makes the toolbox's one host with every
-        hosted format's)."""
+        hosted format's); ``font_dirs`` reach Word through :meth:`pages`."""
         minimum = None if self.min_text_size is None else json.dumps(self.min_text_size)
         return {"min_text_size": minimum, "typography": self.typography, "assets": self.assets}
 

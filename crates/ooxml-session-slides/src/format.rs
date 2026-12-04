@@ -21,6 +21,7 @@ use ooxml_session::{
 };
 use ooxml_slides::touched::{Entry, SheetKind};
 use ooxml_slides::{is_deck, Deck, PartModels, EMU_PER_POINT};
+use ooxml_slides_render::SlideRaster;
 use ooxml_store::{Caller, Store};
 use ooxml_tools::problems::Validation;
 use ooxml_tools::roles::HostFacts;
@@ -44,6 +45,10 @@ pub struct SlidesFormat {
     /// read with [`ooxml_tools_slides::text_minimums`]; never a tool argument): what the
     /// checks of the ported tools report text below. Empty: no minimum.
     pub min_text_size: ooxml_tools_slides::TextMinimums,
+    /// What the host draws with ([`SlideRaster`], built once from the font folders it is
+    /// handed): the faces an SVG picture's PNG fallback is drawn with. `None`: none (an
+    /// SVG's text is then not drawn in its fallback).
+    pub raster: Option<Arc<SlideRaster>>,
 }
 
 impl Format for SlidesFormat {
@@ -92,6 +97,7 @@ impl Format for SlidesFormat {
             baseline,
             opened: package,
             min_text_size: self.min_text_size.clone(),
+            raster: self.raster.clone(),
         }))
     }
 
@@ -135,6 +141,8 @@ pub struct SlidesDoc {
     /// The application's minimum text size by kind, as its format was made with: what the
     /// checks list `small_text` against.
     min_text_size: ooxml_tools_slides::TextMinimums,
+    /// The host's raster, as its format was made with: the faces of an SVG's fallback.
+    raster: Option<Arc<SlideRaster>>,
 }
 
 impl SlidesDoc {
@@ -314,7 +322,7 @@ impl FormatDoc for SlidesDoc {
             pictures: ooxml_tools_pictures::PictureInputs {
                 assets: run.context.assets.as_deref(),
                 kept: run.context.kept.as_deref(),
-                fonts: None,
+                fonts: self.raster.as_deref().map(SlideRaster::fonts),
             },
         };
         let mut effects = OpEffects::default();

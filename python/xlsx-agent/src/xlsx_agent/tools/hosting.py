@@ -30,9 +30,9 @@ class WorkbookHosting:
     def __init__(self, settings: "dict[str, Any] | None" = None) -> None:
         self.workbook = settings
 
-    def settings(self) -> dict[str, Any]:
+    def settings(self, font_dirs: Any) -> dict[str, Any]:
         """The application's settings of the workbook format, as the Rust host takes them by
-        keyword."""
+        keyword (workbooks draw nothing: ``font_dirs`` are not read)."""
         return {"workbook": None if self.workbook is None else json.dumps(self.workbook)}
 
     def pages(self, font_dirs: Any, locale: Any) -> None:

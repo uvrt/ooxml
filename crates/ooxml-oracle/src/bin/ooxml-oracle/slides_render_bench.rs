@@ -78,7 +78,7 @@ fn bench(bytes: &Arc<[u8]>, repeat: usize, bundle: Option<&Path>, fit: Fit) -> R
         let fonts = SlideFonts::of_deck(&deck);
         let opened = start.elapsed().as_secs_f64() * 1000.0;
         let start = Instant::now();
-        let raster = bundle.map(SlideRaster::bundle);
+        let raster = bundle.map(|folder| SlideRaster::folders(&[folder.to_path_buf()], false));
         let faces = start.elapsed().as_secs_f64() * 1000.0;
         let (bytes, svg, png, _) = draw_all(&deck, &fonts, &options, raster.as_ref(), fit)?;
         size = bytes;

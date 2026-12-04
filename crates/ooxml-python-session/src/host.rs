@@ -22,6 +22,7 @@ use ooxml_session_sheets::SheetsFormat;
 use ooxml_session_slides::SlidesFormat;
 use ooxml_session_word::prelude::*;
 use ooxml_session_word::WordFormat;
+use ooxml_slides_render::SlideRaster;
 use ooxml_store::StoreConfig;
 use ooxml_tools::compact;
 use ooxml_tools::roles::RoleSet;
@@ -29,7 +30,8 @@ use pyo3::exceptions::{PyKeyError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::{PyBytes, PyDict};
 use serde_json::{Map, Value};
-use std::sync::Arc;
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex, PoisonError};
 
 pyo3::create_exception!(
     ooxml_core,
@@ -69,15 +71,37 @@ fn object_of(text: Option<&str>, what: &str) -> PyResult<Map<String, Value>> {
 }
 
 /// The deck format with the application's settings of it: whether it offers the asset
-/// catalogue, and its minimum text size (`deck_min_text_size`, JSON text).
-fn deck_format(assets: bool, min_text_size: Option<&str>) -> PyResult<SlidesFormat> {
+/// catalogue, its minimum text size (`deck_min_text_size`, JSON text), and what it draws
+/// with (`raster`).
+fn deck_format(assets: bool, min_text_size: Option<&str>, raster: Option<Arc<SlideRaster>>) -> PyResult<SlidesFormat> {
     let min_text_size = match min_text_size {
         Some(text) => {
             ooxml_tools_slides::text_minimums(&json_of(text, "deck_min_text_size")?).map_err(PyValueError::new_err)?
         }
         None => ooxml_tools_slides::TextMinimums::new(),
     };
-    Ok(SlidesFormat { assets, min_text_size })
+    Ok(SlidesFormat {
+        assets,
+        min_text_size,
+        raster,
+    })
+}
+
+/// The decks' font folders and whether the system's fonts follow them (`deck_font_dirs`).
+type DeckFonts = (Vec<PathBuf>, bool);
+
+/// What decks draw with for `fonts` ([`SlideRaster::folders`]): read once per process for
+/// each set of folders, as every host of a toolbox (one per session's font folders) draws
+/// with the same faces.
+fn deck_raster(fonts: DeckFonts) -> Arc<SlideRaster> {
+    static READ: Mutex<Vec<(DeckFonts, Arc<SlideRaster>)>> = Mutex::new(Vec::new());
+    let mut read = READ.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some((_, raster)) = read.iter().find(|(given, _)| *given == fonts) {
+        return Arc::clone(raster);
+    }
+    let raster = Arc::new(SlideRaster::folders(&fonts.0, fonts.1));
+    read.push((fonts, Arc::clone(&raster)));
+    raster
 }
 
 /// The host's formats: each of `owned` (every format Rust holds) where the toolbox offers its
@@ -163,6 +187,7 @@ impl PyHost {
         assets = None,
         asset_kinds = None,
         deck_min_text_size = None,
+        deck_font_dirs = None,
         workbook = None,
         kinds = None
     ))]
@@ -176,6 +201,7 @@ impl PyHost {
         assets: Option<(String, Option<String>)>,
         asset_kinds: Option<Vec<String>>,
         deck_min_text_size: Option<&str>,
+        deck_font_dirs: Option<(Vec<PathBuf>, bool)>,
         workbook: Option<&str>,
         kinds: Option<Vec<String>>,
     ) -> PyResult<Self> {
@@ -230,7 +256,8 @@ impl PyHost {
             as_given: !typography,
             assets: offers(DocKind::Docx),
         };
-        let deck = deck_format(offers(DocKind::Pptx), deck_min_text_size)?;
+        let raster = deck_font_dirs.map(|fonts| py.detach(|| deck_raster(fonts)));
+        let deck = deck_format(offers(DocKind::Pptx), deck_min_text_size, raster)?;
         let book = workbook_format(workbook)?;
         let formats = host_formats(vec![Arc::new(word), Arc::new(deck), Arc::new(book)], kinds.as_deref());
         Ok(Self {
