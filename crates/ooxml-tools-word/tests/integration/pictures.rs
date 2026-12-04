@@ -1,6 +1,7 @@
 //! `word_drawings insert_picture`'s R136 forms on docx-agent's chart fixture: an SVG stored as
-//! Word stores one (its PNG fallback twice its size, kept once per SVG by the session), a tint
-//! refused as not supported with the call without it (rule 2); a picture
+//! Word stores one (its PNG fallback twice its size, kept once per SVG by the session), a
+//! tinted one stored tinted with a fallback of its own (`picture_tint` compares it with
+//! docx-agent 0.1); a picture
 //! from the application's catalogue by its id (its text for screen readers from the id) and
 //! each refusal of one; `ref` naming what an insert made. Their equality with docx-agent 0.1
 //! is the objects gate's (SVG, `ref`) and docx-agent's tests (the catalogue).
@@ -152,18 +153,26 @@ fn an_svg_is_stored_with_its_fallback_drawn_once() {
 }
 
 #[test]
-fn a_tinted_svg_is_refused_with_the_call_without_its_tint() {
+fn a_tinted_svg_is_stored_tinted_with_a_fallback_of_its_own() {
     let tinted = json!({"action": "insert_picture", "image": "b1", "at": "p@body/0@0", "alt_text": "x",
                         "color": "accent2"});
-    let (results, _, _) = calls(&[tinted], false);
-    let error = &reply(&results[0])["error"];
+    let plain = json!({"action": "insert_picture", "image": "b1", "at": "p@body/0@0", "alt_text": "y"});
+    let (results, package, kept) = calls(&[tinted.clone(), plain, tinted], false);
+    assert!(results.iter().all(|r| reply(r)["ok"] == true), "{}", reply(&results[0]));
+    assert_eq!(kept, 2, "one fallback for the tinted SVG, one for the SVG as given");
+    let svgs: Vec<String> = package
+        .part_names()
+        .into_iter()
+        .filter(|n| n.starts_with("word/media/") && n.ends_with(".svg"))
+        .map(|n| text(&package, &n))
+        .collect();
+    assert_eq!(svgs.len(), 2, "the tinted SVG's part shared by both tinted pictures");
     assert_eq!(
-        error["details"]["not_supported"],
-        "word_drawings insert_picture color (a tinted SVG)"
+        svgs.iter()
+            .filter(|s| s.contains("class=\"MsftOfcThm_Accent2_Fill_v2\""))
+            .count(),
+        1
     );
-    assert_eq!(error["field"], "color");
-    assert!(error["try_call"]["arguments"].get("color").is_none(), "{error}");
-    assert_eq!(error["try_call"]["arguments"]["image"], "b1");
 }
 
 #[test]

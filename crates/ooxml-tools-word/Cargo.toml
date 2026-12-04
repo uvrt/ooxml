@@ -31,6 +31,7 @@ serde_json.workspace = true
 
 [dev-dependencies]
 ooxml-derive.workspace = true
+png.workspace = true
 
 [lints]
 workspace = true

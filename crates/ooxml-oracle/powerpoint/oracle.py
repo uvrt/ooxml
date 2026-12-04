@@ -23,7 +23,7 @@ force-quits PowerPoint.  This is the one driver, with Word's discipline (``word/
 
 * **Visual questions are answered from the screen** (:meth:`Session.capture_window`): a deck
   opened and shown by a script, its window captured by ScreenCaptureKit
-  (``capture/capture.swift``, built once per source) while ``caffeinate -d -i -u`` keeps the
+  (``../capture/capture.swift``, shared with Word's oracle, built once per source) while ``caffeinate -d -i -u`` keeps the
   display awake -- with the display asleep ScreenCaptureKit lists no display; a locked screen
   with the display awake works (measured 2026-12-02).  A PDF answers geometry only where it
   agrees with the screen.
@@ -37,12 +37,9 @@ from __future__ import annotations
 
 import contextlib
 import hashlib
-import json
 import os
-import shutil
 import signal
 import subprocess
-import tempfile
 import threading
 import time
 from dataclasses import dataclass
@@ -56,8 +53,8 @@ except ImportError:  # Windows: there is no PowerPoint oracle there (it drives P
 
 POWERPOINT_APP = Path("/Applications/Microsoft PowerPoint.app")
 EXPORT_SCRIPT = Path(__file__).resolve().parent / "scripts" / "powerpoint_export_pdf.applescript"
-#: The ScreenCaptureKit window capture's source (:meth:`Session.capture_window`).
-CAPTURE_SOURCE = Path(__file__).resolve().parent / "capture" / "capture.swift"
+#: PowerPoint's bundle id, whose windows :meth:`Session.capture_window` captures.
+BUNDLE_ID = "com.microsoft.Powerpoint"
 GROUP_CONTAINER = Path.home() / "Library" / "Group Containers" / "UBF8T346G9.Office"
 #: The machine-wide PowerPoint lock.
 LOCK = GROUP_CONTAINER / "powerpoint-oracle.lock"
@@ -146,18 +143,30 @@ class Outcome:
         return self.ok
 
 
+def _window_capture():
+    """The shared window capture (``../capture/window_capture.py``), loaded under a name of its
+    own (both oracles load it)."""
+    import importlib.util
+    import sys
+
+    name = "office_window_capture"
+    if name not in sys.modules:
+        spec = importlib.util.spec_from_file_location(
+            name, Path(__file__).resolve().parents[1] / "capture" / "window_capture.py")
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[name] = module
+        spec.loader.exec_module(module)
+    return sys.modules[name]
+
+
+window_capture = _window_capture()
+#: The ScreenCaptureKit window capture's source (:meth:`Session.capture_window`).
+CAPTURE_SOURCE = window_capture.SOURCE
+
+
 def capture_tool() -> Path:
-    """The capture tool built from :data:`CAPTURE_SOURCE` by ``swiftc``, kept in
-    :data:`ORACLE_DIR` under the source's SHA-256 (built once per source)."""
-    source = CAPTURE_SOURCE.read_bytes()
-    tool = ORACLE_DIR / f"capture-{hashlib.sha256(source).hexdigest()[:16]}"
-    if not tool.exists():
-        ORACLE_DIR.mkdir(parents=True, exist_ok=True)
-        building = tool.with_suffix(".building")
-        subprocess.run(["swiftc", "-O", str(CAPTURE_SOURCE), "-o", str(building)], check=True,
-                       capture_output=True, timeout=600)
-        os.replace(building, tool)
-    return tool
+    """The capture tool, kept in :data:`ORACLE_DIR` (built once per source)."""
+    return window_capture.tool(ORACLE_DIR)
 
 
 def available() -> bool:
@@ -269,22 +278,9 @@ class Session:
                 width, height = shown.path.read_text().strip().split("|")[2:4]
             except ValueError:
                 return Outcome(False, "error", None, f"no window bounds: {shown.path.read_text()!r}")
-            with tempfile.TemporaryDirectory(prefix="ppt-capture-") as shots:
-                prefix = Path(shots) / "window"
-                try:
-                    taken = subprocess.run([str(tool), str(prefix), width, height], capture_output=True,
-                                           text=True, timeout=90)
-                except subprocess.TimeoutExpired:
-                    return Outcome(False, "error", None, "the capture did not return within 90 s")
-                staged = f"{PREFIX}{name}-{digest}-in"
-                found = [json.loads(line[len("RESULT "):]) for line in taken.stdout.splitlines()
-                         if line.startswith("RESULT ")]
-                ours = [w for w in found if w.get("ok") and staged in w.get("title", "")]
-                if len(ours) != 1:
-                    return Outcome(False, "error", None,
-                                   f"expected one window titled {staged}, found {found}: "
-                                   f"{taken.stdout[-1000:]}{taken.stderr[-500:]}")
-                shutil.move(ours[0]["path"], kept)
+            failed = window_capture.window(tool, BUNDLE_ID, width, height, f"{PREFIX}{name}-{digest}-in", kept)
+            if failed is not None:
+                return Outcome(False, "error", None, failed)
         finally:
             awake.kill()
             awake.wait()

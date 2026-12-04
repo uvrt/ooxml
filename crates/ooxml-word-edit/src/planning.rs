@@ -3,7 +3,8 @@
 //! ([`anchor_in`], as [`crate::anchor`] finds it), the reads of a find the caller made on the
 //! transaction's version itself ([`read_matching`], [`read_pattern`], [`read_ranges`]), what a
 //! find's scope holds ([`read_scope`]), a heading's section ([`section_in`]) and
-//! the body's last block ([`last_block_in`], what `end` is after). A commit meanwhile that
+//! the body's last block ([`last_block_in`], what `end` is after) and a theme colour's value
+//! ([`theme_colour_in`]). A commit meanwhile that
 //! changes what was read is a conflict, and the plan is made again where the edit is
 //! prepared again -- never applied as worked out on the version before that commit.
 //!
@@ -11,6 +12,7 @@
 
 use crate::doc::{Key, WordDoc};
 use crate::find::{HoldsMatch, Literal, Pattern};
+use crate::format::ThemeColours;
 use crate::text_range::{anchor_range, range_id};
 use crate::Result;
 use ooxml_store::Txn;
@@ -156,4 +158,20 @@ fn read_paragraphs<'a>(tx: &mut Txn<'_, WordDoc>, docx: &Docx, ranges: impl Into
             }
         }
     }
+}
+
+/// The value of the theme colour `name` (one of Word's `w:themeColor` names, as
+/// [`crate::theme_color_name`] gives it) on the transaction's version, as docx-agent's
+/// `_theme_color` reads it: `RRGGBB` upper-cased, or `None` where the theme gives none. The
+/// theme and settings parts read are recorded in `tx`.
+///
+/// # Errors
+/// When the main part's relationships, the theme or the settings cannot be read.
+pub fn theme_colour_in(tx: &mut Txn<'_, WordDoc>, name: &str) -> Result<Option<String>> {
+    let docx = tx.doc().docx()?;
+    let (theme, settings) = ThemeColours::parts(tx.doc(), &docx)?;
+    for part in theme.iter().chain(settings.iter()) {
+        tx.read(Key::part(part.as_str()));
+    }
+    Ok(ThemeColours::read(tx.doc(), &docx)?.value(name))
 }

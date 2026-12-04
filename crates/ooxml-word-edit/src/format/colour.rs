@@ -32,21 +32,31 @@ impl ThemeColours {
     /// # Errors
     /// When a part is not XML.
     pub(crate) fn read(doc: &WordDoc, docx: &Docx) -> Result<ThemeColours> {
-        let package = doc.package();
+        let (theme, settings) = ThemeColours::parts(doc, docx)?;
         let mut out = ThemeColours::default();
-        if let Some(part) = related_parts(package, &docx.main, REL_THEME)?.first() {
-            if let Some(tree) = doc.tree(part)? {
+        if let Some(part) = theme {
+            if let Some(tree) = doc.tree(&part)? {
                 out.scheme = element_child(tree.root(), A, "themeElements")
                     .and_then(|e| element_child(e, A, "clrScheme"))
                     .cloned();
             }
         }
-        if let Some(part) = related(package, &docx.main, REL_SETTINGS)? {
+        if let Some(part) = settings {
             if let Some(tree) = doc.tree(&part)? {
                 out.mapping = element_child(tree.root(), W, "clrSchemeMapping").cloned();
             }
         }
         Ok(out)
+    }
+
+    /// The parts [`ThemeColours::read`] reads: the main part's theme and its settings.
+    ///
+    /// # Errors
+    /// When the main part's relationships cannot be read.
+    pub(crate) fn parts(doc: &WordDoc, docx: &Docx) -> Result<(Option<String>, Option<String>)> {
+        let package = doc.package();
+        let theme = related_parts(package, &docx.main, REL_THEME)?.into_iter().next();
+        Ok((theme, related(package, &docx.main, REL_SETTINGS)?))
     }
 
     /// The value of the theme colour `name` (one of Word's names), if the theme gives one.

@@ -25,12 +25,6 @@ DEFERRED: dict[str, str] = {
         "word_insert_markdown like",
     "test_table_regions_r58.py::test_like_takes_a_table_and_paragraphs_together":
         "word_insert_markdown like",
-    "test_icons_minsizes.py::test_a_tint_is_a_theme_colour_with_its_class_or_a_hex_colour":
-        "word_drawings insert_picture color (a tinted SVG)",
-    "test_icons_minsizes.py::test_what_cannot_be_tinted_or_read_is_refused":
-        "word_drawings insert_picture color (a tinted SVG)",
-    "test_icons_minsizes.py::test_an_icon_in_a_cell_tinted_and_floating":
-        "word_drawings insert_picture color (a tinted SVG)",
     "test_icons_minsizes.py::test_writers_and_check_report_text_below_its_kinds_minimum":
         "check: min_text_size by kind",
     "test_retired_ids.py::test_a_deleted_drawing_s_number_is_not_given_to_the_next":
