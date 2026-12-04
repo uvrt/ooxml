@@ -1,0 +1,128 @@
+//! Owns: resolution's values made drawable -- a fill, an outline, effects, a frame and a
+//! geometry, as pptx2svg 0.3.10's `resolve/view.py` hands them to the painter (`_resolve_fill`,
+//! `_resolve_outline`, `_resolve_effects`, `_resolve_transform`, `_resolve_geometry`): a
+//! gradient carries its stops, angle, kind and centre and nothing else 0.3.10's model holds no
+//! field for (its path, focus, scaling and turning with the shape).
+//!
+//! Must not: resolve a colour (resolution has), or load a picture: a picture fill is the
+//! painter's next step (R3b) and is drawn as nothing until then.
+
+use ooxml_drawingml::drawable::{
+    self, ArrowEnd, Colour, Effects, Fill, Geometry, Glow, GradientFill, GradientStop, InnerShadow, OuterShadow,
+    Outline,
+};
+use ooxml_drawingml::resolve::{Resolved, ResolvedEffects, ResolvedOutline};
+use ooxml_drawingml::source::{self, GradientKind, LineEnd};
+
+/// A resolved fill as the painter takes it; `None` for a picture fill (not drawn yet).
+#[must_use]
+pub fn fill(resolved: &Resolved) -> Option<Fill> {
+    Some(match resolved {
+        Resolved::None => Fill::None,
+        Resolved::Solid(c) => Fill::Solid(Colour::from(*c)),
+        Resolved::Gradient(g) => Fill::Gradient(GradientFill {
+            stops: g
+                .stops
+                .iter()
+                .map(|s| GradientStop {
+                    position: s.position,
+                    colour: Colour::from(s.colour),
+                })
+                .collect(),
+            angle: g.angle,
+            gradient_type: match g.kind {
+                GradientKind::Linear => "linear",
+                GradientKind::Radial => "radial",
+            }
+            .to_owned(),
+            center_x: g.centre.map(|(x, _)| x),
+            center_y: g.centre.map(|(_, y)| y),
+            path: None,
+            focus: None,
+            scaled: None,
+            rotate_with_shape: None,
+        }),
+        Resolved::Pattern {
+            preset,
+            foreground,
+            background,
+        } => Fill::Pattern {
+            preset: preset.clone(),
+            foreground: Colour::from(*foreground),
+            background: Colour::from(*background),
+        },
+        Resolved::Image(_) => return None,
+    })
+}
+
+fn arrow(end: &LineEnd) -> ArrowEnd {
+    ArrowEnd {
+        kind: end.kind.clone(),
+        width: end.width.clone(),
+        length: end.length.clone(),
+    }
+}
+
+/// A resolved outline as the painter takes it (its fill solid or a gradient, as resolution
+/// keeps it).
+#[must_use]
+pub fn outline(resolved: &ResolvedOutline) -> Outline {
+    Outline {
+        width: resolved.width,
+        fill: resolved.fill.as_ref().and_then(fill),
+        dash_style: resolved.dash.clone(),
+        custom_dash: resolved.custom_dash.clone(),
+        line_cap: resolved.cap.clone(),
+        line_join: resolved.join.clone(),
+        head_end: resolved.head.as_ref().map(arrow),
+        tail_end: resolved.tail.as_ref().map(arrow),
+        compound: resolved.compound.clone(),
+    }
+}
+
+/// Resolved effects as the painter takes them.
+#[must_use]
+pub fn effects(resolved: &ResolvedEffects) -> Effects {
+    Effects {
+        outer_shadow: resolved.outer_shadow.as_ref().map(|s| OuterShadow {
+            blur_radius: s.blur,
+            distance: s.distance,
+            direction: s.direction,
+            colour: Colour::from(s.colour),
+            alignment: s.align.clone(),
+            rotate_with_shape: s.rotate_with_shape,
+        }),
+        inner_shadow: resolved.inner_shadow.as_ref().map(|s| InnerShadow {
+            blur_radius: s.blur,
+            distance: s.distance,
+            direction: s.direction,
+            colour: Colour::from(s.colour),
+        }),
+        glow: resolved.glow.as_ref().map(|(radius, c)| Glow {
+            radius: *radius,
+            colour: Colour::from(*c),
+        }),
+        soft_edge: resolved.soft_edge,
+    }
+}
+
+/// A geometry as the painter takes it.
+#[must_use]
+pub fn geometry(geometry: &source::Geometry) -> Geometry {
+    match geometry {
+        source::Geometry::Preset { name, adjust } => Geometry::Preset {
+            name: name.clone(),
+            adjust: adjust.clone(),
+        },
+        source::Geometry::Custom(paths) => Geometry::Custom(
+            paths
+                .iter()
+                .map(|p| drawable::CustomPath {
+                    width: p.width,
+                    height: p.height,
+                    commands: p.commands.clone(),
+                })
+                .collect(),
+        ),
+    }
+}

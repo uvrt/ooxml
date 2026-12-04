@@ -1,0 +1,20 @@
+[package]
+name = "ooxml-slides-render"
+version = "0.1.0"
+description = "A deck's slides painted: each resolved slide lowered to drawable elements, painted by the DrawingML painter under PowerPoint's rules, and written as one SVG document"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+ooxml-opc.workspace = true
+ooxml-fonts.workspace = true
+ooxml-drawingml.workspace = true
+ooxml-render.workspace = true
+ooxml-scene.workspace = true
+ooxml-slides.workspace = true
+ooxml-slides-layout.workspace = true
+
+[lints]
+workspace = true

@@ -15,7 +15,9 @@ mod metafile_diff;
 mod paint_bench;
 mod raster_diff;
 mod slides_model_diff;
+mod slides_render_bench;
 mod slides_resolve_bench;
+mod slides_svg_diff;
 mod slides_text_diff;
 mod word_bench;
 mod word_edits;
@@ -50,7 +52,9 @@ const COMMANDS: &[(&str, Entry)] = &[
     ("paint-bench", Entry::Plain(paint_bench::main)),
     ("raster-diff", Entry::Plain(raster_diff::main)),
     ("slides-model-diff", Entry::Plain(slides_model_diff::main)),
+    ("slides-render-bench", Entry::Plain(slides_render_bench::main)),
     ("slides-resolve-bench", Entry::Plain(slides_resolve_bench::main)),
+    ("slides-svg-diff", Entry::Plain(slides_svg_diff::main)),
     ("slides-text-diff", Entry::Plain(slides_text_diff::main)),
     ("word-bench", Entry::Coded(word_bench::main)),
     ("word-edits", Entry::Coded(word_edits::main)),

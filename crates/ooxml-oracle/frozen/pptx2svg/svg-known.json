@@ -1,0 +1,6 @@
+[
+ {"decision": "fallback-follows-windows-2026-12-03",
+  "observation": "crates/ooxml-oracle/powerpoint/observations/windows/emoji-probe.json",
+  "erase": "east-asian-fallback",
+  "cause": "Japanese a run's faces cannot draw: PowerPoint on Windows falls back to Yu Gothic (its bold cut, no synthetic stroke) where the run names no East Asian face, and the Mac's MS Gothic under a named face that lacks it; 0.3.10 drew the Mac's MS Gothic or MS Mincho by the Latin face's PANOSE, emboldened with a stroke. The face's advances move the spans of the lines it is on."}
+]

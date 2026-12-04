@@ -179,7 +179,7 @@ L5  ooxml-session (sessions, documents, refs, datasets, blobs, outputs, schedule
 L4  ooxml-tools (contract: specs, strict-schema derive, validation, results, refusals, budgets, batch)
     ooxml-tools-chart  (chart tools over a format's GraphicHost / GraphicWriter)
     ooxml-tools-word   ooxml-tools-slides   ooxml-tools-sheets   (tool handlers = commands)
-L3  ooxml-word  ooxml-word-layout   ooxml-slides  ooxml-slides-layout   ooxml-sheets
+L3  ooxml-word  ooxml-word-layout   ooxml-slides  ooxml-slides-layout  ooxml-slides-render   ooxml-sheets
 L2  ooxml-drawingml  ooxml-chart  ooxml-metafile  ooxml-scene  ooxml-render (SVG writer)  ooxml-raster (PNG via resvg)
 L1  ooxml-opc  ooxml-schema (generated shared views: rels, mc, a:, c:)  ooxml-text  ooxml-fonts
     ooxml-colour (theme, transforms)  ooxml-numfmt (formats, dates, locales)  ooxml-markdown  ooxml-provenance (records' text)
@@ -251,6 +251,9 @@ What each crate owns, the outline of its API, and what it must not do:
   - Must not: edit.
 - **`ooxml-slides`, `ooxml-slides-layout`**
   - Own: the deck model, one master/layout/slide inheritance resolver used by both render and edit, slide commands, fit and overflow facts.
+- **`ooxml-slides-render`**
+  - Owns: a resolved slide lowered to drawable elements, painted by `ooxml-render` under PowerPoint's rules and written as one SVG document per slide; the faces a render measures and draws with.
+  - Must not: resolve inheritance, lay text out or paint (the crates below do), or rasterise.
 - **`ooxml-sheets`**
   - Owns: the workbook model, a streaming pull reader, shared strings and styles, one A1 and formula tokenizer, regions, derive and query.
   - Must not: evaluate formulas.

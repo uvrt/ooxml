@@ -240,6 +240,22 @@ impl FallbackOrder {
             Fallback::Measured { face, .. } | Fallback::Unmeasured(face) => Some(face),
         }
     }
+
+    /// The face `ch` is drawn in where the run names `named` for the character's slot (`None`:
+    /// it names none): that face where it has `ch` ([`covers`]), else the face the application
+    /// falls back to -- the face the measurer measures `ch` in, so a drawing names it.
+    /// `None` where `named`'s coverage is unknown or the table has no row for the script.
+    #[must_use]
+    pub fn drawn_face<'a>(&self, ch: char, named: Option<&'a str>) -> Option<&'a str> {
+        let slot = match named {
+            None => Slot::Empty,
+            Some(face) => match covers(face, ch)? {
+                true => return Some(face),
+                false => Slot::Stated,
+            },
+        };
+        self.face(ch, slot)
+    }
 }
 
 const fn row(script: FallbackScript, slot: Option<Slot>, face: &'static str, source: Probe) -> FallbackRow {
@@ -475,6 +491,16 @@ pub struct ScriptAdvance {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The face a character is drawn in: the named face where it has the character, else the
+    /// fallback by whether a face was named.
+    #[test]
+    fn a_character_is_drawn_in_the_face_that_has_it() {
+        assert_eq!(POWERPOINT.drawn_face('あ', None), Some("Yu Gothic"));
+        assert_eq!(POWERPOINT.drawn_face('あ', Some("Calibri")), Some("MS Gothic"));
+        assert_eq!(POWERPOINT.drawn_face('あ', Some("MS Mincho")), Some("MS Mincho"));
+        assert_eq!(POWERPOINT.drawn_face('あ', Some("No Such Face")), None);
+    }
 
     /// PowerPoint: Windows' faces where Windows and the Mac differ (Yu Gothic, Aptos, Segoe UI
     /// Emoji; fallback-follows-windows-2026-12-03); Word: the Mac's.

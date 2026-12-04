@@ -54,6 +54,7 @@ pub mod review_tools;
 pub mod scene_data;
 pub mod slides_faces;
 pub mod slides_model;
+pub mod slides_svg;
 pub mod slides_text;
 pub mod structure_tools;
 pub mod xlsx_declare;
