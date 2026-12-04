@@ -29,13 +29,8 @@ pub(crate) fn refreshed(word: &Word, asked: &RefreshAsk<'_>) -> Result<FormatRef
             EditError::Package(error) => SessionError::Package(error),
             other => SessionError::format(other),
         })?;
-    let undos: Vec<_> = arrived
-        .handed_back
-        .iter()
-        .map(|h| (h.previous.clone(), h.version.clone()))
-        .collect();
     let made = arrived.previous.as_ref().map(|previous| (previous, &arrived.version));
-    word.stored.arrived(&undos, made, asked.editor)?;
+    word.stored.arrived(&arrived.handed_back, made, asked.editor)?;
     let handed_back = arrived
         .handed_back
         .iter()

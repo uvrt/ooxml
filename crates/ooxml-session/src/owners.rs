@@ -122,6 +122,17 @@ impl Owners {
         self.kept().by_number.insert(number, owner);
     }
 
+    /// A take-out renumbered the steps after the one it took out (`renumber_owners`): each
+    /// keeps its owner under its new number.
+    pub(crate) fn renumbered(&self, renumbered: &[ooxml_store::Renumbered]) {
+        let mut kept = self.kept();
+        for step in renumbered {
+            if let Some(owner) = kept.by_number.get(&step.was).cloned() {
+                kept.by_number.insert(step.now, owner);
+            }
+        }
+    }
+
     /// Who made the step numbered `number`, if a tool did.
     pub(crate) fn of(&self, number: u64) -> Option<StepOwner> {
         self.kept().by_number.get(&number).cloned()
@@ -182,6 +193,21 @@ mod tests {
             Value::Object(own.to_json()),
             serde_json::json!({"tool": "word_delete", "context": {}})
         );
+    }
+
+    #[test]
+    fn a_renumbered_step_keeps_its_owner_under_its_new_number() {
+        let owners = Owners::default();
+        owners.stepped(3, Some(StepOwner::of("t", &context(Some("a"), None))), Vec::new);
+        let step = |was, now| ooxml_store::Renumbered {
+            step: ooxml_store::Seq(was),
+            was,
+            now,
+        };
+        owners.renumbered(&[step(3, 5), step(4, 6)]);
+        assert_eq!(owners.of(5).map(|o| o.describe()), owners.of(3).map(|o| o.describe()));
+        assert!(owners.of(5).is_some());
+        assert!(owners.of(6).is_none(), "a step no tool made has no owner");
     }
 
     #[test]

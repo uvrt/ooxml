@@ -1,0 +1,1 @@
+- Undoing a step from under later ones (a slide's change, or your own change past someone else's) now leaves the later steps as if it had never been made, as 0.1 did: undoing them next brings back the states they were made on, with those states' numbers, instead of new ones.

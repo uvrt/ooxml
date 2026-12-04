@@ -39,6 +39,9 @@ pub struct HandedBack<D: DocModel> {
     pub previous: Snapshot<D>,
     /// The version the undo made.
     pub version: Snapshot<D>,
+    /// The steps after it the undo renumbered, taking it from under them
+    /// ([`crate::HistoryOutcome::renumbered`]); the step's own number is the one it had.
+    pub renumbered: Vec<crate::Renumbered>,
 }
 
 /// What a preparation of another editor's commit made ([`Store::receive`]).
@@ -210,6 +213,7 @@ impl<D: DocModel> Store<D> {
                 step,
                 previous: undone.previous,
                 version: undone.version,
+                renumbered: undone.renumbered,
             });
         }
         Ok(())

@@ -98,20 +98,29 @@ impl<D: DocModel> Since<D> {
     pub(crate) fn rebase(&self, mut changes: Vec<D::Change>) -> Option<Vec<D::Change>> {
         for entry in &self.0 {
             for past in entry.1.changes()?.iter() {
-                let mut past = past.clone();
-                let last = changes.len().saturating_sub(1);
-                for (i, change) in changes.iter_mut().enumerate() {
-                    let moved = D::rebase(change, &past, First::Past).ok()?;
-                    if i < last {
-                        // where the next change was made: after this one
-                        past = D::rebase(&past, change, First::Change).ok()?;
-                    }
-                    *change = moved;
-                }
+                exchange::<D>(&mut changes, past, false)?;
             }
         }
         Some(changes)
     }
+}
+
+/// Move `changes` past `past`, both made on one version, `past` applied first (in place);
+/// with `whole`, also `past` moved past `changes`, as it applies after them (else `past`
+/// moved only as far as the last of them was made). `None` where one cannot be moved past
+/// the other.
+pub(crate) fn exchange<D: DocModel>(changes: &mut [D::Change], past: &D::Change, whole: bool) -> Option<D::Change> {
+    let mut past = past.clone();
+    let last = changes.len().saturating_sub(1);
+    for (i, change) in changes.iter_mut().enumerate() {
+        let moved = D::rebase(change, &past, First::Past).ok()?;
+        if whole || i < last {
+            // where the next change was made: after this one
+            past = D::rebase(&past, change, First::Change).ok()?;
+        }
+        *change = moved;
+    }
+    Some(past)
 }
 
 impl<D: DocModel> Journal<D> {
