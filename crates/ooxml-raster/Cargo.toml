@@ -13,6 +13,7 @@ usvg.workspace = true
 fontdb.workspace = true
 tiny-skia.workspace = true
 png.workspace = true
+svgtypes.workspace = true
 thiserror.workspace = true
 ooxml-fonts.workspace = true
 ooxml-drawingml.workspace = true

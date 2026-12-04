@@ -6,13 +6,16 @@
 //! document's text names the same picture the same way in every drawing (what
 //! [`crate::Backdrops`] keeps a pixmap by); the document with those ids and the pictures
 //! they name ([`Held`]), which usvg is handed through its `href` resolver
-//! ([`crate::raster`]), with no base64 written or read.
+//! ([`crate::raster`]), with no base64 written or read; and, for a drawing that halves its
+//! pictures ([`crate::PictureScaling::Halved`]), each picture's halved levels, made once and
+//! kept with it ([`crate::scaling`]), named `ooxml-picture:N.L` (`L` halvings).
 //!
 //! Must not: decide how a picture is prepared (its caller's passes do), decode a picture
-//! (usvg does, as for a `data:` URI), or keep more than [`HELD_BYTES`] of pictures and
-//! [`HELD`] pictures beyond the ones a drawing uses.
+//! except to halve it (usvg does, as for a `data:` URI), or keep more than [`HELD_BYTES`] of
+//! pictures and their levels and [`HELD`] pictures beyond the ones a drawing uses.
 
 use crate::inline::{inline_with, Href, Metafile};
+use crate::scaling::Levels;
 use ooxml_scene::markup::{PictureRefs, PICTURE_SCHEME};
 use std::borrow::Cow;
 use std::collections::BTreeMap;
@@ -57,13 +60,27 @@ impl Prepared {
     }
 }
 
+/// A picture prepared, and the halved levels made of it.
+#[derive(Debug)]
+pub(crate) struct Picture {
+    pub(crate) prepared: Prepared,
+    pub(crate) levels: Levels,
+}
+
+impl Picture {
+    /// The bytes it holds, its levels' included.
+    fn size(&self) -> usize {
+        self.prepared.size() + self.levels.size()
+    }
+}
+
 /// One picture held.
 #[derive(Debug)]
 struct Entry {
     id: u64,
     mime: String,
     bytes: Arc<[u8]>,
-    prepared: Arc<Prepared>,
+    picture: Arc<Picture>,
 }
 
 #[derive(Debug, Default)]
@@ -75,7 +92,7 @@ struct Store {
 
 impl Store {
     fn bytes(&self) -> usize {
-        self.held.iter().map(|e| e.bytes.len() + e.prepared.size()).sum()
+        self.held.iter().map(|e| e.bytes.len() + e.picture.size()).sum()
     }
 }
 
@@ -90,7 +107,7 @@ pub struct HeldPictures {
 pub struct Held {
     /// The document.
     pub svg: String,
-    pictures: BTreeMap<u64, Arc<Prepared>>,
+    pub(crate) pictures: BTreeMap<u64, Arc<Picture>>,
 }
 
 impl HeldPictures {
@@ -114,12 +131,15 @@ impl HeldPictures {
                         id: store.next,
                         mime: mime.clone(),
                         bytes: Arc::clone(bytes),
-                        prepared: Arc::new(prepare(mime, bytes)),
+                        picture: Arc::new(Picture {
+                            prepared: prepare(mime, bytes),
+                            levels: Levels::default(),
+                        }),
                     }
                 }
             };
             ids.push(entry.id);
-            pictures.insert(entry.id, Arc::clone(&entry.prepared));
+            pictures.insert(entry.id, Arc::clone(&entry.picture));
             store.held.push(entry);
         }
         // the ones this drawing uses are its own to keep while it draws
@@ -134,13 +154,64 @@ impl HeldPictures {
     }
 }
 
+impl HeldPictures {
+    /// [`HeldPictures::hold`] for a document that writes its pictures as `data:` URIs: each
+    /// `href` holding a base64 `data:image/...` named by reference instead, as
+    /// [`ooxml_scene::markup::Element::to_svg_referencing`] would have named it.
+    pub fn hold_written(&self, svg: &str, prepare: impl Fn(&str, &[u8]) -> Prepared) -> Held {
+        let mut refs = PictureRefs::default();
+        let mut out = String::with_capacity(svg.len().min(1 << 16));
+        let mut rest = svg;
+        while let Some(at) = rest.find("href=") {
+            let (before, after) = rest.split_at(at + "href=".len());
+            out.push_str(before);
+            rest = after;
+            let Some(quote) = rest.chars().next().filter(|q| matches!(q, '"' | '\'')) else {
+                continue;
+            };
+            let value = &rest[1..];
+            let Some(end) = value.find(quote) else { continue };
+            let lifted = value[..end]
+                .strip_prefix("data:")
+                .and_then(|uri| uri.split_once(";base64,"))
+                .filter(|(mime, _)| mime.starts_with("image/"))
+                .and_then(|(mime, text)| Some((mime, crate::data_uri::decode_base64(text)?)));
+            let Some((mime, bytes)) = lifted else { continue };
+            let place = refs
+                .pictures
+                .iter()
+                .position(|(m, b)| m == mime && b[..] == bytes[..])
+                .unwrap_or_else(|| {
+                    refs.pictures.push((mime.to_owned(), Arc::from(bytes)));
+                    refs.pictures.len() - 1
+                });
+            out.push(quote);
+            out.push_str(PICTURE_SCHEME);
+            out.push_str(&place.to_string());
+            out.push(quote);
+            rest = &value[end + 1..];
+        }
+        out.push_str(rest);
+        self.hold(&out, &refs, prepare)
+    }
+}
+
 impl Held {
-    /// The picture `href` names (`ooxml-picture:N`): its media type as usvg reads it and its
-    /// bytes.
+    /// The picture `href` names (`ooxml-picture:N`, or `ooxml-picture:N.L` for its level
+    /// halved `L` times): its media type as usvg reads it and its bytes.
     pub(crate) fn get(&self, href: &str) -> Option<(String, Arc<Vec<u8>>)> {
-        let id = href.strip_prefix(PICTURE_SCHEME)?.parse::<u64>().ok()?;
-        let prepared = self.pictures.get(&id)?;
-        Some((prepared.usvg_mime(), Arc::clone(&prepared.data)))
+        let name = href.strip_prefix(PICTURE_SCHEME)?;
+        let (id, level) = match name.split_once('.') {
+            Some((id, level)) => (id, level.parse::<u8>().ok()?),
+            None => (name, 0),
+        };
+        let picture = self.pictures.get(&id.parse::<u64>().ok()?)?;
+        if level > 0 {
+            if let Some(png) = picture.levels.level(&picture.prepared.data, level) {
+                return Some(("image/png".to_owned(), png));
+            }
+        }
+        Some((picture.prepared.usvg_mime(), Arc::clone(&picture.prepared.data)))
     }
 
     /// The document with every metafile picture written inline, held or a `data:` URI
@@ -148,7 +219,7 @@ impl Held {
     pub fn inline_metafiles(&mut self) {
         let inlined = inline_with(&self.svg, |href| match href {
             Href::Data(payload) => crate::inline::inline_parts(payload),
-            Href::Reference(id) => self.pictures.get(&id)?.metafile.as_ref().map(Metafile::parts),
+            Href::Reference(id) => self.pictures.get(&id)?.prepared.metafile.as_ref().map(Metafile::parts),
         });
         if let Cow::Owned(svg) = inlined {
             self.svg = svg;
@@ -233,6 +304,25 @@ mod tests {
             pictures: vec![("image/png".into(), Arc::from(&b"0"[..]))],
         };
         assert!(seen.insert(held.hold("ooxml-picture:0", &refs, plain).svg));
+    }
+
+    /// Pictures written as `data:` URIs are held as the same pictures named by reference.
+    #[test]
+    fn written_pictures_are_held_by_reference() {
+        let held = HeldPictures::default();
+        let one = crate::data_uri::encode_base64(b"one");
+        let svg = format!(
+            r#"<image href="data:image/png;base64,{one}"/><image href='data:image/png;base64,{one}'/><a href="x"/>"#
+        );
+        let written = held.hold_written(&svg, plain);
+        assert_eq!(
+            written.svg,
+            r#"<image href="ooxml-picture:1"/><image href='ooxml-picture:1'/><a href="x"/>"#
+        );
+        let refs = PictureRefs {
+            pictures: vec![("image/png".into(), Arc::from(&b"one"[..]))],
+        };
+        assert_eq!(held.hold("ooxml-picture:0", &refs, plain).svg, "ooxml-picture:1");
     }
 
     /// usvg reads a media type's essence in lower case.
