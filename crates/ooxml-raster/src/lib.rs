@@ -18,7 +18,8 @@
 //! caller that asks: a metafile picture written inline ([`inline`]), pictures converted to
 //! sRGB through the ICC profile they carry ([`SrgbPictures`], [`icc`]), SVG pictures sized in
 //! pixels ([`PixelSizedPictures`]) -- as docx2svg and pptx2svg 0.3.10 hand resvg their pages
-//! and slides.
+//! and slides; and, for a caller that draws many documents opening with one picture (a deck's
+//! background), that picture's pixmap kept and drawn over ([`Backdrops`]), the same pixels.
 //!
 //! Must not: write SVG, or rewrite it beyond those passes' pictures, choose a face itself (resvg's database does, as in
 //! Python; a text docx2svg's drawing plan draws without some files is chosen for in the set
@@ -26,6 +27,7 @@
 //! on an interpreter lock: every value here is `Send + Sync`.
 #![forbid(unsafe_code)]
 
+pub mod backdrop;
 mod data_uri;
 mod error;
 pub mod fonts;
@@ -36,6 +38,7 @@ pub mod raster;
 pub mod srgb;
 pub mod withheld;
 
+pub use backdrop::Backdrops;
 pub use error::RasterError;
 pub use fonts::{Families, FontLoader, FontSet};
 pub use pixel::PixelSizedPictures;

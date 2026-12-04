@@ -46,7 +46,7 @@ pub enum Fit {
 }
 
 impl Fit {
-    fn size(self, size: IntSize) -> Option<IntSize> {
+    pub(crate) fn size(self, size: IntSize) -> Option<IntSize> {
         match self {
             Fit::Original => Some(size),
             Fit::Width(w) => size.scale_to_width(w),
@@ -167,16 +167,29 @@ fn usvg_options(fonts: &FontSet, options: &RasterOptions) -> Result<usvg::Option
 /// # Errors
 /// The document is not XML, usvg cannot read it, or the size is zero.
 pub fn rasterise(svg: &str, fonts: &FontSet, options: &RasterOptions) -> Result<Raster, RasterError> {
+    let tree = parse(svg, fonts, options)?;
+    let mut pixmap = canvas(&tree, options)?;
+    draw(&tree, options, &mut pixmap);
+    Ok(Raster { pixmap })
+}
+
+/// `svg` parsed as [`rasterise`] parses it.
+pub(crate) fn parse(svg: &str, fonts: &FontSet, options: &RasterOptions) -> Result<usvg::Tree, RasterError> {
     let parsing = roxmltree::ParsingOptions {
         allow_dtd: true,
         ..roxmltree::ParsingOptions::default()
     };
     let document =
         roxmltree::Document::parse_with_options(svg.trim(), parsing).map_err(|e| RasterError::Xml(e.to_string()))?;
-    let tree = usvg::Tree::from_xmltree(&document, &usvg_options(fonts, options)?)
-        .map_err(|e| RasterError::Svg(e.to_string()))?;
-    let size = tree.size().to_int_size();
-    let drawn = options.fit.size(size).ok_or(RasterError::Size("cannot scale"))?;
+    usvg::Tree::from_xmltree(&document, &usvg_options(fonts, options)?).map_err(|e| RasterError::Svg(e.to_string()))
+}
+
+/// The pixmap `tree` is drawn on at `options`' size, filled with its background.
+pub(crate) fn canvas(tree: &usvg::Tree, options: &RasterOptions) -> Result<Pixmap, RasterError> {
+    let drawn = options
+        .fit
+        .size(tree.size().to_int_size())
+        .ok_or(RasterError::Size("cannot scale"))?;
     let mut pixmap = Pixmap::new(drawn.width(), drawn.height()).ok_or(RasterError::Size("no pixmap"))?;
     if let Some(Rgba {
         red,
@@ -187,8 +200,23 @@ pub fn rasterise(svg: &str, fonts: &FontSet, options: &RasterOptions) -> Result<
     {
         pixmap.fill(resvg::tiny_skia::Color::from_rgba8(red, green, blue, alpha));
     }
-    resvg::render(&tree, options.fit.transform(size), &mut pixmap.as_mut());
-    Ok(Raster { pixmap })
+    Ok(pixmap)
+}
+
+/// `tree` drawn onto `pixmap` at `options`' size, over what it holds.
+pub(crate) fn draw(tree: &usvg::Tree, options: &RasterOptions, pixmap: &mut Pixmap) {
+    resvg::render(
+        tree,
+        options.fit.transform(tree.size().to_int_size()),
+        &mut pixmap.as_mut(),
+    );
+}
+
+impl Raster {
+    /// The pixels of `pixmap`.
+    pub(crate) fn of(pixmap: Pixmap) -> Raster {
+        Raster { pixmap }
+    }
 }
 
 #[cfg(test)]

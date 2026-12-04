@@ -3,9 +3,11 @@
 //! then warm -- every slide drawn again over the same deck and faces -- `--repeat N` times (5
 //! by default). With `--png BUNDLE` each slide is drawn as PNG too (`SlideRaster`, the font
 //! bundle's folder): cold with the bundle's faces read from nothing, warm over the same faces.
-//! Prints each deck's slides and SVG bytes and the medians per slide in milliseconds.
+//! Prints each deck's slides and SVG bytes, the medians per slide in milliseconds, and with
+//! `--png` a digest of every slide's PNG (one value to compare two builds' pixels by).
 
 use ooxml_opc::{Limits, Package};
+use ooxml_oracle::pixels::sha256_hex;
 use ooxml_oracle::slides_text::CLOCK;
 use ooxml_raster::Fit;
 use ooxml_slides::Deck;
@@ -14,14 +16,15 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Instant;
 
-/// Every slide drawn: SVG bytes, and the milliseconds spent on SVG and on PNG.
+/// Every slide drawn: SVG bytes, the milliseconds spent on SVG and on PNG, and the
+/// slides' PNGs' digests run together.
 fn draw_all(
     deck: &Deck,
     fonts: &SlideFonts,
     options: &RenderOptions,
     raster: Option<&SlideRaster>,
-) -> Result<(usize, f64, f64), String> {
-    let (mut bytes, mut svg_ms, mut png_ms) = (0, 0.0, 0.0);
+) -> Result<(usize, f64, f64, String), String> {
+    let (mut bytes, mut svg_ms, mut png_ms, mut digests) = (0, 0.0, 0.0, String::new());
     for entry in deck.slides() {
         let start = Instant::now();
         let drawn = render_slide(deck, entry, fonts, options).map_err(|e| e.to_string())?;
@@ -30,12 +33,13 @@ fn draw_all(
             bytes += svg.svg.len();
             if let Some(raster) = raster {
                 let start = Instant::now();
-                raster.png(&svg.svg, Fit::Original).map_err(|e| e.to_string())?;
+                let png = raster.png(&svg.svg, Fit::Original).map_err(|e| e.to_string())?;
                 png_ms += start.elapsed().as_secs_f64() * 1000.0;
+                digests.push_str(&sha256_hex(&png));
             }
         }
     }
-    Ok((bytes, svg_ms, png_ms))
+    Ok((bytes, svg_ms, png_ms, digests))
 }
 
 fn median(mut times: Vec<f64>) -> f64 {
@@ -49,12 +53,14 @@ struct Timing {
     bytes: usize,
     svg: (f64, f64),
     png: Option<(f64, f64)>,
+    /// The start of the digest of every slide's PNG (`-` without PNG).
+    digest: String,
 }
 
 fn bench(bytes: &Arc<[u8]>, repeat: usize, bundle: Option<&Path>) -> Result<Timing, String> {
     let options = RenderOptions::at(CLOCK);
     let mut times: [Vec<f64>; 4] = Default::default();
-    let (mut slides, mut size) = (0, 0);
+    let (mut slides, mut size, mut digest) = (0, 0, String::new());
     for _ in 0..repeat.max(1) {
         let start = Instant::now();
         let package = Package::open(Arc::clone(bytes), &Limits::default()).map_err(|e| e.to_string())?;
@@ -64,9 +70,10 @@ fn bench(bytes: &Arc<[u8]>, repeat: usize, bundle: Option<&Path>) -> Result<Timi
         let start = Instant::now();
         let raster = bundle.map(SlideRaster::bundle);
         let faces = start.elapsed().as_secs_f64() * 1000.0;
-        let (bytes, svg, png) = draw_all(&deck, &fonts, &options, raster.as_ref())?;
+        let (bytes, svg, png, _) = draw_all(&deck, &fonts, &options, raster.as_ref())?;
         size = bytes;
-        let (_, svg_warm, png_warm) = draw_all(&deck, &fonts, &options, raster.as_ref())?;
+        let (_, svg_warm, png_warm, digests) = draw_all(&deck, &fonts, &options, raster.as_ref())?;
+        digest = sha256_hex(digests.as_bytes()).chars().take(16).collect();
         for (list, value) in times.iter_mut().zip([opened + svg, svg_warm, faces + png, png_warm]) {
             list.push(value);
         }
@@ -80,6 +87,7 @@ fn bench(bytes: &Arc<[u8]>, repeat: usize, bundle: Option<&Path>) -> Result<Timi
         bytes: size,
         svg: (svg_cold, svg_warm),
         png: bundle.map(|_| (png_cold, png_warm)),
+        digest,
     })
 }
 
@@ -101,7 +109,7 @@ pub fn main(args: Vec<String>) {
             Ok(t) => {
                 let png = t
                     .png
-                    .map(|(cold, warm)| format!("; PNG cold {cold:.2} ms, warm {warm:.2} ms"))
+                    .map(|(cold, warm)| format!("; PNG cold {cold:.2} ms, warm {warm:.2} ms, digest {}", t.digest))
                     .unwrap_or_default();
                 println!(
                     "{path}: {} slides, {} SVG bytes: per slide SVG cold {:.2} ms, warm {:.2} ms{png} (medians of {repeat})",

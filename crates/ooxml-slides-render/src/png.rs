@@ -5,13 +5,14 @@
 //! the way in, in 0.3.10's order: pictures converted to sRGB through the profile they carry
 //! (`ooxml_raster::SrgbPictures`), metafile pictures written inline (`ooxml_raster::inline`),
 //! SVG pictures sized in pixels (`ooxml_raster::PixelSizedPictures`); and the drawing itself
-//! (`ooxml-raster`).
+//! (`ooxml-raster`), a background picture shared by slides scaled once and drawn over
+//! (`ooxml_raster::Backdrops`).
 //!
 //! Must not: paint (the slide's SVG is given), change the SVG handed out, or read a system
 //! font: a slide draws the same on every host.
 
 use ooxml_raster::{
-    inline::inline_metafile_images, rasterise, Families, Fit, FontLoader, FontSet, PixelSizedPictures, RasterError,
+    inline::inline_metafile_images, Backdrops, Families, Fit, FontLoader, FontSet, PixelSizedPictures, RasterError,
     RasterOptions, SrgbPictures,
 };
 use std::path::{Path, PathBuf};
@@ -58,6 +59,7 @@ pub struct SlideRaster {
     fonts: FontSet,
     srgb: SrgbPictures,
     sized: PixelSizedPictures,
+    backdrops: Backdrops,
 }
 
 impl SlideRaster {
@@ -74,6 +76,7 @@ impl SlideRaster {
             fonts: loader.build(),
             srgb: SrgbPictures::default(),
             sized: PixelSizedPictures::default(),
+            backdrops: Backdrops::default(),
         }
     }
 
@@ -95,6 +98,6 @@ impl SlideRaster {
             fit,
             ..RasterOptions::default()
         };
-        rasterise(&svg, &self.fonts, &options)?.png()
+        self.backdrops.rasterise(&svg, &self.fonts, &options)?.png()
     }
 }
