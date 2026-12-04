@@ -802,6 +802,7 @@ impl Run<'_> {
                 return ran;
             }
             if let Some(error) = &planned.refused {
+                refs_failed(&mut attempt, index, planned);
                 fail(
                     &mut attempt,
                     index,
@@ -830,7 +831,9 @@ impl Run<'_> {
             let error = id
                 .and_then(|id| host.session.snapshot(&id).err())
                 .map_or_else(|| not_open(&doc), |e| e.to_tool_error().at("doc"));
-            fail(&mut self.lock(), index, planned, Failed { error, own: false });
+            let mut attempt = self.lock();
+            refs_failed(&mut attempt, index, planned);
+            fail(&mut attempt, index, planned, Failed { error, own: false });
             return OpRan::Failed;
         }
         let mut refs = self
@@ -1098,6 +1101,15 @@ fn outcome(index: usize, tool: &str, done: &Done<Value>) -> Map<String, Value> {
         entry.insert("data".into(), done.data.clone().unwrap_or(Value::Null));
     }
     entry
+}
+
+/// Op `index` failed before it ran (refused as it was planned, or its document not open):
+/// the refs its arguments ask for are its, for a later op's `$name` to say so, as an op that
+/// ran and failed does.
+fn refs_failed(attempt: &mut Attempt, index: usize, planned: &Planned) {
+    if let Some(refs) = attempt.refs.as_mut() {
+        refs.failed(index, &planned.raw);
+    }
 }
 
 /// Op `index` failed with `failed`: its outcome the error, in brief.

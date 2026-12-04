@@ -90,6 +90,25 @@ fn a_failed_op_is_skipped_and_an_atomic_batch_refused_whole() {
 }
 
 #[test]
+fn a_ref_an_op_refused_as_planned_was_to_make_is_said_so_by_the_op_that_asks_for_it() {
+    // (the read before the batch's last change runs in it, its refs the batch's)
+    let s = session();
+    let ops = json!([
+        {"tool": "toy_set", "arguments": {"doc": "d1", "target": "a", "text": 1, "ref": "lost"}},
+        {"tool": "toy_read", "arguments": {"doc": "d1", "target": "$lost"}},
+        {"tool": "toy_set", "arguments": {"doc": "d1", "target": "b", "text": "two"}},
+    ]);
+    let reply = call(&s, "batch", json!({"ops": ops}));
+    assert_eq!(reply["data"]["failed"], json!([0, 1]), "{reply}");
+    let error = &reply["data"]["ops"][1]["error"];
+    assert_eq!(
+        error["message"], "$lost was to be made by ops[0], which failed: fix that op and resend both",
+        "{reply}"
+    );
+    assert_eq!(error["details"]["op"], 0);
+}
+
+#[test]
 fn a_batch_that_conflicts_k_times_leaves_what_one_that_never_did_leaves() {
     let calm = session();
     let alone = call(&calm, "batch", ops());
