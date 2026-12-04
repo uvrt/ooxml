@@ -17,6 +17,7 @@ use ooxml_drawingml::drawable::{CellBorders, Connector, Geometry, Image, Outline
 use ooxml_drawingml::layout::table::row_heights;
 use ooxml_drawingml::layout::Autofit;
 use ooxml_scene::markup::{Attr, Element, Op, Sep, Tag, Value};
+use std::sync::Arc;
 
 /// Translate, then turn about the centre, then flip: PowerPoint's order.
 pub fn placement(t: &Transform) -> Vec<Op> {
@@ -234,9 +235,9 @@ fn image_bounds(image: &Image, w: f64, h: f64) -> Option<(f64, f64, f64, f64)> {
     Some(bounds)
 }
 
-fn picture(href: &str, x: f64, y: f64, w: f64, h: f64, blip: Option<&Attr>) -> Element {
+fn picture(href: &Value, x: f64, y: f64, w: f64, h: f64, blip: Option<&Attr>) -> Element {
     let mut e = Element::empty(Tag::Image)
-        .with("href", Value::Text(href.to_owned()))
+        .with("href", href.clone())
         .num("x", x)
         .num("y", y)
         .num("width", w)
@@ -250,7 +251,7 @@ fn picture(href: &str, x: f64, y: f64, w: f64, h: f64, blip: Option<&Attr>) -> E
 /// `None` where the picture is not tiled or its size is unknown.
 fn tiled(
     image: &Image,
-    href: &str,
+    href: &Value,
     (w, h): (f64, f64),
     blip: Option<&Attr>,
     painter: &mut Painter<'_>,
@@ -272,7 +273,10 @@ fn tiled(
 pub fn render_image(image: &Image, painter: &mut Painter<'_>) -> Element {
     let t = &image.transform;
     let (w, h) = (emu_to_px(t.extent_width), emu_to_px(t.extent_height));
-    let href = format!("data:{};base64,{}", image.mime, image.data);
+    let href = Value::Data {
+        mime: image.mime.clone(),
+        bytes: Arc::clone(&image.data),
+    };
     let bounds = if turned(t, painter) {
         None
     } else {

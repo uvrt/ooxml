@@ -28,7 +28,13 @@ pub(super) fn picture_element(picture: &PictureBullet, props: &ParagraphProperti
             .num("width", picture.size)
             .num("height", picture.size)
             .word("preserveAspectRatio", "xMidYMid meet")
-            .with("xlink:href", Value::Text(format!("data:{mime};base64,{data}"))),
+            .with(
+                "xlink:href",
+                Value::Data {
+                    mime: mime.clone(),
+                    bytes: std::sync::Arc::clone(data),
+                },
+            ),
     )
 }
 

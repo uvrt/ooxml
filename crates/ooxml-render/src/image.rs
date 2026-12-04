@@ -1,8 +1,9 @@
-//! Owns: what the painter reads of a picture -- its bytes from base64 (strict, as Python's
-//! `b64decode(validate=True)`), and its natural size in points from its pixels and stated
+//! Owns: what the painter reads of a picture -- its natural size in points from its pixels and stated
 //! density (ooxml-common's `imagemeta.natural_size_pt`; the header is read by
 //! `ooxml_drawingml::picture_header`) -- and an
-//! `a:pattFill` preset's measured cell as rectangles (`pattern.cell_rectangles`).
+//! `a:pattFill` preset's measured cell as rectangles (`pattern.cell_rectangles`); and, for a
+//! reader of written SVG, a `data:` URI's bytes from base64 (strict, as Python's
+//! `b64decode(validate=True)`).
 //!
 //! Must not: decode pixels, or guess a size for a format it does not read.
 

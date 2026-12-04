@@ -69,14 +69,6 @@ pub struct Media {
 }
 
 impl Media {
-    /// Its bytes in base64.
-    #[must_use]
-    pub fn base64(&self) -> String {
-        let mut out = String::with_capacity(ooxml_scene::base64::encoded_len(self.data.len()));
-        ooxml_scene::base64::encode_into(&self.data, &mut out);
-        out
-    }
-
     /// Whether it is a metafile.
     #[must_use]
     pub fn is_metafile(&self) -> bool {
@@ -161,7 +153,7 @@ impl<'d> Pictures<'d> {
                 continue;
             };
             if let Some(media) = owner.as_deref().or(part).and_then(|at| self.media(at, rel)) {
-                *data = media.base64();
+                *data = media.data;
             }
         }
     }

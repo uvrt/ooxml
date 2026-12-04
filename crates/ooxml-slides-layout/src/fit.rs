@@ -191,7 +191,7 @@ impl Fitting<'_> {
         if let Some((rel, owner)) = &p.picture_bullet {
             let mime = owner.as_deref().or(part).and_then(|at| self.picture(at, rel));
             properties.bullet = mime.map(|mime| drawable::Bullet::Picture {
-                data: String::new(),
+                data: std::sync::Arc::default(),
                 mime,
             });
         }
