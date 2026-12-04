@@ -143,7 +143,7 @@ imagesize = "=0.15.0"
 # A JPEG over its decode budget decoded at 1/2 to 1/8 size by its scaled IDCT (ooxml-raster
 # `reduce`, decision picture-budgets-2026-12-04); every other JPEG goes through zune-jpeg as
 # resvg decodes it. Default features off (no rayon).
-jpeg-decoder = { version = "0.3", default-features = false }
+jpeg-decoder = { version = "=0.3.2", default-features = false }
 # a WebP over its decode budget decoded whole to be halved (budget.rs): resvg's own, pinned as it links it
 image-webp = "=0.2.4"
 
