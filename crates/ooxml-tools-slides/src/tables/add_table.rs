@@ -259,7 +259,15 @@ impl DeckEdit for AddTableEdit<'_> {
         let found = build(working, spec, self.language)?;
         keep_data_facts(working, &found, self.written)?;
         let height = (spec.frame.cy != 0).then_some(spec.frame.cy);
-        let heights = fit_rows(working, &spec.host, &found.local, height, self.fill, self.clock)?;
+        let address = spec.host.address(&found.local);
+        let heights = fit_rows(
+            working,
+            (&spec.host.part, &address),
+            &found.local,
+            height,
+            self.fill,
+            self.clock,
+        )?;
         let address = spec.host.address(&found.local);
         let frame = table_in(working, &found.part, &found.local)?;
         let table = table_of(&frame).ok_or_else(|| ToolError::internal("the new frame holds no table", WHERE))?;

@@ -7,24 +7,33 @@
 //! frame kept in step with the grid (a row's height as drawn, through the layout; a column's
 //! width), and the table as the reply reads it.
 //!
-//! `from` (T4c) and the sizing, formatting and style actions (T4b-2) wait for their ports,
-//! refused as not supported; so does a slide's number by reference in a cell's text (T5).
+//! Its look and sizes too: `set_widths` and `set_heights` (each column or row given its size,
+//! the frame following), `fit_rows` (rows set to their text's height, the rows changed
+//! listed), `format_cells` (fill and borders, `ooxml_slides::table::format`), `set_style` and
+//! `set_flags`.
+//!
+//! `from` (T4c) waits for its port, refused as not supported; so does a slide's number by
+//! reference in a cell's text (T5), and `fit_rows` on a layout's or master's table.
 //!
 //! Must not: check the deck after the edit (the format's checks) or commit (its editor does).
 
 use super::add_table::again_without;
-use super::{set_frame_extent, table_in, table_json, with_table};
-use crate::args::{EditTable, EditTableAction, EditTableCells};
+use super::{set_frame_extent, style_id, table_in, table_json, with_table};
+use crate::args::{EditTable, EditTableAction, EditTableCells, EditTableSide};
 use crate::call::DeckCall;
 use crate::checks::table_text_heights;
 use crate::edit::{DeckEdit, Working};
 use crate::read::compact::kind_word;
-use crate::shapes::{change_shape, shape_at};
+use crate::read::sheet::pt;
+use crate::shapes::{change_shape, emu, fill_of, shape_at};
 use crate::text::facts::{placed, Spot};
+use crate::text::spec::{colour_refusal, deck_colour};
 use crate::text::{names_a_slide_number, shape_options, waiting_form, write_cell_text, Found};
-use ooxml_base::pyfmt::repr_str;
+use ooxml_base::pyfmt::{g, repr_str};
+use ooxml_drawingml::shape_props::{Outline, OutlineColour};
 use ooxml_slides::provenance::tags::{FACTS_TAG, PROVENANCE_TAG};
 use ooxml_slides::provenance::{after_cells, after_column_delete, after_column_insert, after_rows, cells_moved, Moved};
+use ooxml_slides::table::format::{self, Border, Side};
 use ooxml_slides::table::structure::{self, StructureError};
 use ooxml_slides::table::{self as model, table_of, Region};
 use ooxml_slides::Sheet;
@@ -32,6 +41,7 @@ use ooxml_slides_layout::fields::Clock;
 use ooxml_tools::fold::loose;
 use ooxml_tools::written::Written;
 use ooxml_tools::{ArgEnum, Done, Failure, Refusal, ToolError, ToolResult, WayOut};
+use ooxml_xml::owned::Owned;
 use ooxml_xml::view::{local, py_flat};
 use serde_json::{json, Map, Value};
 
@@ -62,7 +72,12 @@ pub fn edit_table(args: &EditTable, call: &DeckCall<'_>) -> ToolResult<Value> {
         Err(error) => return ToolResult::failed(error),
     };
     let address = address(&found);
-    let mut done = Done::new(format!("{} on table {address}", args.action.as_str()));
+    let summary = edited
+        .out
+        .get("summary")
+        .and_then(Value::as_str)
+        .map_or_else(|| format!("{} on table {address}", args.action.as_str()), str::to_owned);
+    let mut done = Done::new(summary);
     done.changed = edited
         .out
         .get("changed")
@@ -105,8 +120,8 @@ fn found_table(call: &DeckCall<'_>, target: &str) -> Result<Found, ToolError> {
 }
 
 /// The forms checked before the action, in 0.1's order: `from` (with another action, or
-/// beside `cells`; else waiting for T4c), `from`'s own options without it; then the actions
-/// still waiting, and a slide's number by reference.
+/// beside `cells`; else waiting for T4c), `from`'s own options without it; then a slide's
+/// number by reference.
 ///
 /// # Errors
 /// As 0.1 refuses them; the waiting forms as not supported.
@@ -144,13 +159,6 @@ fn forms(args: &EditTable, call: &DeckCall<'_>) -> Result<(), ToolError> {
             )
             .at(name));
         }
-    }
-    use EditTableAction as A;
-    if matches!(
-        action,
-        A::SetWidths | A::SetHeights | A::FitRows | A::FormatCells | A::SetStyle | A::SetFlags
-    ) {
-        return Err(waiting_form("ppt_edit_table", action.as_str()));
     }
     if args
         .cells
@@ -199,7 +207,13 @@ impl DeckEdit for EditTableEdit<'_> {
         let frame = Spot::of(found, None);
         let record = frame.record(working, PROVENANCE_TAG)?;
         let mut changed = vec![Value::from(address.clone())];
-        let Acted { after, moved, gone } = self.act(working, record.as_ref(), &address, &mut changed)?;
+        let Acted {
+            after,
+            moved,
+            gone,
+            summary,
+            extra,
+        } = self.act(working, record.as_ref(), &address, &mut changed)?;
         if after != record {
             frame.store(working, PROVENANCE_TAG, after.as_ref())?;
         }
@@ -211,9 +225,17 @@ impl DeckEdit for EditTableEdit<'_> {
         }
         let element = table_in(working, &found.part, &found.local)?;
         let table = table_of(&element).ok_or_else(|| ToolError::internal("the frame holds no table", WHERE))?;
+        let mut data = table_json(working.deck(), &address, table)?;
+        if let (Some(data), Some(extra)) = (data.as_object_mut(), extra) {
+            if extra.get("unchanged") == Some(&Value::Bool(true)) {
+                changed.clear();
+            }
+            data.extend(extra.into_iter().filter(|(k, _)| k != "unchanged"));
+        }
         Ok(json!({
             "changed": changed,
-            "table": table_json(working.deck(), &address, table)?,
+            "summary": summary,
+            "table": data,
         }))
     }
 }
@@ -224,11 +246,27 @@ struct Acted {
     after: Option<Map<String, Value>>,
     moved: Option<Moved>,
     gone: Vec<(usize, usize)>,
+    /// The reply's summary where it is not "{action} on table {address}".
+    summary: Option<String>,
+    /// What the reply's data says besides the table (`fit_rows`'s); `unchanged` empties
+    /// `changed`.
+    extra: Option<Map<String, Value>>,
 }
 
 impl Acted {
     fn new(after: Option<Map<String, Value>>, moved: Option<Moved>, gone: Vec<(usize, usize)>) -> Self {
-        Self { after, moved, gone }
+        Self {
+            after,
+            moved,
+            gone,
+            summary: None,
+            extra: None,
+        }
+    }
+
+    /// An action that leaves the records as they are.
+    fn kept(record: Option<&Map<String, Value>>) -> Self {
+        Self::new(record.cloned(), None, Vec::new())
     }
 }
 
@@ -294,13 +332,297 @@ impl EditTableEdit<'_> {
                 self.structure(working, |table| structure::split(table, &address, row, column))?;
                 Acted::new(record.cloned(), None, Vec::new())
             }
-            _ => {
-                return Err(ToolError::internal(
-                    "an action waiting for its port came through",
-                    WHERE,
-                ))
-            }
+            _ => self.look(working, record, &address)?,
         })
+    }
+
+    /// The sizing, format, style and flag actions: the table's look and sizes, its cells as
+    /// they were.
+    fn look(
+        &self,
+        working: &mut Working,
+        record: Option<&Map<String, Value>>,
+        address: &str,
+    ) -> Result<Acted, ToolError> {
+        Ok(match self.args.action {
+            EditTableAction::SetWidths => {
+                let sizes = need(self.args.action, "sizes", self.args.sizes.as_ref())?;
+                let count = self.table_size(working)?.1;
+                let pairs = sized(sizes, self.args.columns.as_deref(), count, "column")?;
+                let grown = self.change_table(working, |table| {
+                    pairs
+                        .iter()
+                        .filter_map(|(column, value)| model::set_column_width(table, *column, emu(*value)))
+                        .sum::<i64>()
+                })?;
+                self.grow_frame(working, grown)?;
+                Acted::kept(record)
+            }
+            EditTableAction::SetHeights => {
+                let sizes = need(self.args.action, "sizes", self.args.sizes.as_ref())?;
+                let count = self.table_size(working)?.0;
+                let pairs: Vec<(usize, i64)> = sized(sizes, self.args.rows.as_deref(), count, "row")?
+                    .into_iter()
+                    .map(|(row, value)| (row, emu(value)))
+                    .collect();
+                self.change_table(working, |table| model::set_row_heights(table, &pairs))?;
+                self.frame_to_rows(working)?;
+                Acted::kept(record)
+            }
+            EditTableAction::FitRows => self.fit_rows(working, record, address)?,
+            EditTableAction::FormatCells => {
+                self.format_cells(working)?;
+                Acted::kept(record)
+            }
+            EditTableAction::SetStyle => {
+                let style = need(self.args.action, "style", self.args.style.as_ref())?;
+                let id = style_id(working.deck(), Some(style))?.unwrap_or_default();
+                self.change_table(working, |table| format::set_style_id(table, &id))?;
+                Acted::kept(record)
+            }
+            EditTableAction::SetFlags => {
+                let flags = need(self.args.action, "flags", self.args.flags.as_ref())?;
+                let changes: Vec<(&str, bool)> = [
+                    ("first_row", flags.first_row),
+                    ("last_row", flags.last_row),
+                    ("first_column", flags.first_column),
+                    ("last_column", flags.last_column),
+                    ("banded_rows", flags.banded_rows),
+                    ("banded_columns", flags.banded_columns),
+                ]
+                .into_iter()
+                .filter_map(|(name, value)| value.map(|v| (name, v)))
+                .collect();
+                if changes.is_empty() {
+                    let names = model::FLAGS.iter().map(|(name, _)| (*name).to_owned());
+                    return Err(ToolError::refusal(
+                        Refusal::InvalidArguments,
+                        "set_flags needs a flag",
+                        WayOut::names(names).unwrap_or_else(|| WayOut::one(Value::from("first_row"))),
+                    )
+                    .at("flags"));
+                }
+                self.change_table(working, |table| format::set_flags(table, &changes))?;
+                Acted::kept(record)
+            }
+            _ => return Err(ToolError::internal("a cell or structure action came to look", WHERE)),
+        })
+    }
+
+    /// The table's rows and columns, as the edit has left it.
+    fn table_size(&self, working: &mut Working) -> Result<(usize, usize), ToolError> {
+        let element = table_in(working, &self.found.part, &self.found.local)?;
+        let table = table_of(&element).ok_or_else(|| ToolError::internal("the frame holds no table", WHERE))?;
+        Ok((model::rows(table).count(), model::grid_columns(table).count()))
+    }
+
+    /// The table changed by `change` (stamped first, written where it changes): its answer.
+    /// `change` may run twice, so it must not consume what it is given.
+    fn change_table<R>(&self, working: &mut Working, mut change: impl FnMut(&mut Owned) -> R) -> Result<R, ToolError> {
+        let mut answer = None;
+        // run on the frame as read, then again on it stamped: the last answer is the edit's
+        change_shape(working, &self.found.part, &self.found.local, |frame, _| {
+            with_table(frame, |table| answer = Some(change(table)));
+            Some(())
+        })?;
+        answer.ok_or_else(|| ToolError::internal("the frame holds no table", WHERE))
+    }
+
+    /// `format_cells` (0.1's `_format_cells`): the rows and columns checked, then each cell
+    /// given the fill and the borders.
+    fn format_cells(&self, working: &mut Working) -> Result<(), ToolError> {
+        let args = self.args;
+        let borders = args.borders.as_deref().unwrap_or_default();
+        if args.fill.is_none() && borders.is_empty() {
+            return Err(ToolError::refusal(
+                Refusal::InvalidArguments,
+                "format_cells needs fill or borders",
+                WayOut::names(["fill".to_owned(), "borders".to_owned()])
+                    .unwrap_or_else(|| WayOut::one(Value::from("fill"))),
+            )
+            .at("fill"));
+        }
+        let (rows, columns) = self.table_size(working)?;
+        let row_list: Vec<usize> = args
+            .rows
+            .as_ref()
+            .map_or_else(|| (0..rows).collect(), |r| r.iter().map(|v| index(*v)).collect());
+        let column_list: Vec<usize> = args
+            .columns
+            .as_ref()
+            .map_or_else(|| (0..columns).collect(), |c| c.iter().map(|v| index(*v)).collect());
+        if let Some(row) = row_list.iter().find(|r| **r >= rows) {
+            return Err(ToolError::refusal(
+                Refusal::NotFound,
+                format!("no row {row}"),
+                WayOut::one(json!({"rows": rows})),
+            )
+            .at("rows"));
+        }
+        if let Some(column) = column_list.iter().find(|c| **c >= columns) {
+            return Err(ToolError::refusal(
+                Refusal::NotFound,
+                format!("no column {column}"),
+                WayOut::one(json!({"columns": columns})),
+            )
+            .at("columns"));
+        }
+        let fill = args.fill.as_deref().map(fill_of).transpose()?;
+        let mut lines = Vec::with_capacity(borders.len());
+        for border in borders {
+            let colour = match border.color.as_deref() {
+                Some(given) => Some(OutlineColour::Solid(deck_colour(given).map_err(colour_refusal)?)),
+                None => None,
+            };
+            let line = Outline {
+                colour,
+                width: Some(emu(border.width)),
+                ..Outline::default()
+            };
+            let sides: &[Side] = match border.side {
+                EditTableSide::All => &[Side::Top, Side::Bottom, Side::Left, Side::Right],
+                EditTableSide::Top => &[Side::Top],
+                EditTableSide::Bottom => &[Side::Bottom],
+                EditTableSide::Left => &[Side::Left],
+                EditTableSide::Right => &[Side::Right],
+            };
+            lines.extend(sides.iter().map(|side| Border {
+                side: *side,
+                line: line.clone(),
+            }));
+        }
+        let cells: Vec<(usize, usize)> = row_list
+            .iter()
+            .flat_map(|row| column_list.iter().map(move |column| (*row, *column)))
+            .collect();
+        self.change_table(working, |table| {
+            format::format_cells(table, &cells, fill.as_ref(), &lines)
+        })
+    }
+
+    /// `fit_rows` on the rows `chosen`: each set to its text's height, the frame to the rows'
+    /// sum as drawn -- a chosen row its text's height, any other the taller of its stored and
+    /// its text's (`before`, the stored heights).
+    fn fit_named(
+        &self,
+        working: &mut Working,
+        address: &str,
+        chosen: &[usize],
+        before: &[i64],
+    ) -> Result<(), ToolError> {
+        let found = self.found;
+        let measured = table_text_heights(&working.deck_now()?, address, self.clock)
+            .filter(|h| h.len() == before.len())
+            .unwrap_or_else(|| vec![0; before.len()]);
+        let drawn: i64 = measured
+            .iter()
+            .zip(before)
+            .enumerate()
+            .map(|(k, (text, stored))| {
+                if chosen.contains(&k) {
+                    *text
+                } else {
+                    (*stored).max(*text)
+                }
+            })
+            .sum();
+        let heights: Vec<(usize, i64)> = measured
+            .iter()
+            .enumerate()
+            .filter(|(k, _)| chosen.contains(k))
+            .map(|(k, text)| (k, *text))
+            .collect();
+        change_shape(working, &found.part, &found.local, |shape, _| {
+            with_table(shape, |table| model::set_row_heights(table, &heights));
+            set_frame_extent(shape, None, Some(drawn));
+            Some(())
+        })?;
+        Ok(())
+    }
+
+    /// `fit_rows` (0.1's `_fit_rows_action`): each row named (every row by default) set to
+    /// its text's height, the frame to the rows' sum as drawn; the rows changed listed with
+    /// their heights before and after (points), and the frame's; no change where every row
+    /// already fits.
+    fn fit_rows(
+        &self,
+        working: &mut Working,
+        record: Option<&Map<String, Value>>,
+        address: &str,
+    ) -> Result<Acted, ToolError> {
+        let found = self.found;
+        let (count, _) = self.table_size(working)?;
+        let rows: Option<Vec<usize>> = match &self.args.rows {
+            Some(rows) => {
+                if let Some(row) = rows.iter().map(|r| index(*r)).find(|r| *r >= count) {
+                    return Err(ToolError::refusal(
+                        Refusal::NotFound,
+                        format!(
+                            "no row {row}; the table has {count} (rows 0-{})",
+                            count.saturating_sub(1)
+                        ),
+                        WayOut::one(json!({"rows": count})),
+                    )
+                    .at("rows"));
+                }
+                // [] as strict mode fills it: every row
+                (!rows.is_empty()).then(|| rows.iter().map(|r| index(*r)).collect())
+            }
+            None => None,
+        };
+        if !matches!(found.sheet, Sheet::Slide(_)) {
+            return Err(waiting_form(
+                "ppt_edit_table",
+                "fit_rows on a layout's or master's table",
+            ));
+        }
+        let element = table_in(working, &found.part, &found.local)?;
+        let before = table_of(&element).map(model::row_heights).unwrap_or_default();
+        let extent_before = frame_height(&element);
+        match &rows {
+            None => {
+                super::fit_rows(working, (&found.part, address), &found.local, None, false, self.clock)?;
+            }
+            Some(chosen) => self.fit_named(working, address, chosen, &before)?,
+        }
+        let element = table_in(working, &found.part, &found.local)?;
+        let after = table_of(&element).map(model::row_heights).unwrap_or_default();
+        let moved: Vec<Value> = before
+            .iter()
+            .zip(&after)
+            .enumerate()
+            .filter(|(_, (old, new))| old != new)
+            .map(|(k, (old, new))| json!({"row": k, "from": pt(*old), "to": pt(*new)}))
+            .collect();
+        let height = (pt(extent_before), pt(frame_height(&element)));
+        let mut extra = Map::new();
+        extra.insert(
+            "fit".into(),
+            Value::from(moved.iter().take(FIT_LISTED).cloned().collect::<Vec<_>>()),
+        );
+        if moved.len() > FIT_LISTED {
+            extra.insert("rows_left_out".into(), Value::from(moved.len() - FIT_LISTED));
+        }
+        extra.insert("frame_h".into(), json!({"from": height.0, "to": height.1}));
+        let points = |v: &Value| g(v.as_f64().unwrap_or(0.0));
+        let summary = if moved.is_empty() && height.0 == height.1 {
+            extra.insert("unchanged".into(), Value::Bool(true));
+            format!(
+                "fit_rows on table {address}: no change, every row {}already fits its text",
+                if rows.is_some() { "named " } else { "" }
+            )
+        } else {
+            format!(
+                "fit_rows on table {address}: {} row(s) set to their text's height; frame {} -> {} pt",
+                moved.len(),
+                points(&height.0),
+                points(&height.1)
+            )
+        };
+        let mut acted = Acted::kept(record);
+        acted.summary = Some(summary);
+        acted.extra = Some(extra);
+        Ok(acted)
     }
 
     /// The table's structure changed by `change`: its answer, or its refusal in 0.1's code.
@@ -538,6 +860,61 @@ fn newer_characters() -> ToolError {
         "ppt_edit_table",
         "with a label holding characters newer than Unicode 15.0",
     )
+}
+
+/// At most this many rows listed in a `fit_rows` reply; `rows_left_out` counts the rest.
+const FIT_LISTED: usize = 40;
+
+/// A frame's stored height (`p:xfrm/a:ext@cy`), EMU; 0 where it states none.
+fn frame_height(frame: &ooxml_xml::Element) -> i64 {
+    ooxml_xml::view::child(frame, "xfrm")
+        .and_then(|x| ooxml_xml::view::child(x, "ext"))
+        .and_then(|e| ooxml_xml::view::attr(e, "cy"))
+        .and_then(ooxml_xml::view::py_int)
+        .unwrap_or(0)
+}
+
+/// `set_widths`/`set_heights`' sizes each with its column or row (0.1's `_sized`): one per
+/// `chosen` (`columns`/`rows`), else one for each of the table's `count`.
+///
+/// # Errors
+/// 0.1's: a position past the table, one listed twice, the sizes not one per position.
+fn sized(values: &[f64], chosen: Option<&[i64]>, count: usize, what: &str) -> Result<Vec<(usize, f64)>, ToolError> {
+    let field = format!("{what}s");
+    if let Some(chosen) = chosen {
+        if let Some(value) = chosen.iter().map(|v| index(*v)).find(|v| *v >= count) {
+            return Err(ToolError::refusal(
+                Refusal::NotFound,
+                format!("no {what} {value}; the table has {count}"),
+                WayOut::one(json!({ field.as_str(): count })),
+            )
+            .at(field));
+        }
+        let unique: std::collections::BTreeSet<i64> = chosen.iter().copied().collect();
+        if unique.len() != chosen.len() {
+            return Err(ToolError::refusal(
+                Refusal::InvalidArguments,
+                format!("a {what} is listed twice"),
+                WayOut::one(json!({ field.as_str(): unique.into_iter().collect::<Vec<_>>() })),
+            )
+            .at(field));
+        }
+    }
+    let order: Vec<usize> = chosen.map_or_else(|| (0..count).collect(), |c| c.iter().map(|v| index(*v)).collect());
+    if values.len() != order.len() {
+        let hint = if chosen.is_some() {
+            String::new()
+        } else {
+            format!("; or list the {what}s in {field}")
+        };
+        return Err(ToolError::refusal(
+            Refusal::InvalidArguments,
+            format!("{} sizes for {} {what}s{hint}", values.len(), order.len()),
+            WayOut::one(json!({ "sizes": order.len() })),
+        )
+        .at("sizes"));
+    }
+    Ok(order.into_iter().zip(values.iter().copied()).collect())
 }
 
 /// The way out of a position past the table: its size.

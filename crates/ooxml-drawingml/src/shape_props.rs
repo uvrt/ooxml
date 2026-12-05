@@ -174,13 +174,19 @@ pub struct Gradient {
 /// `properties` (a shape's `spPr`) with `fill` in place of whichever fill it had (0.1's
 /// `write_fill`).
 pub fn set_fill(properties: &mut Owned, a: &Name, fill: &Fill) {
+    set_fill_in(properties, a, fill, schema::SHAPE_PROPERTIES);
+}
+
+/// `container` (whose children come in `order`: a shape's `spPr`, a table cell's `a:tcPr`)
+/// with `fill` in place of whichever fill it had (0.1's `write_fill`).
+pub fn set_fill_in(container: &mut Owned, a: &Name, fill: &Fill, order: ooxml_schema::orders::Steps) {
     let new = match fill {
         Fill::Inherit => None,
         Fill::None => Some(Owned::like(a, "noFill")),
         Fill::Solid(colour) => Some(solid_fill(a, colour)),
         Fill::Gradient(gradient) => Some(gradient_fill(a, gradient)),
     };
-    replace_choice(properties, &FILLS, new, schema::SHAPE_PROPERTIES);
+    replace_choice(container, &FILLS, new, order);
 }
 
 /// The fill `properties` (a shape's `spPr`, a group's `grpSpPr`) states, whichever it is.
@@ -225,7 +231,14 @@ pub struct Outline {
 /// none (0.1's `LineFormat` setters, in `apply_line`'s order: colour, width, dash, then the
 /// arrowheads).
 pub fn set_outline(properties: &mut Owned, a: &Name, outline: &Outline) {
-    let line = properties.sub(a, "ln", Some(schema::SHAPE_PROPERTIES));
+    set_line(properties, a, "ln", schema::SHAPE_PROPERTIES, outline);
+}
+
+/// `container` (whose children come in `order`) with its line `tag` changed by `outline`,
+/// made where it has none: a shape's `a:ln` ([`set_outline`]), a table cell's border
+/// (`a:lnL`, `a:lnR`, `a:lnT`, `a:lnB` of its `a:tcPr`).
+pub fn set_line(container: &mut Owned, a: &Name, tag: &str, order: ooxml_schema::orders::Steps, outline: &Outline) {
+    let line = container.sub(a, tag, Some(order));
     match &outline.colour {
         Some(OutlineColour::Hidden) => {
             replace_choice(line, &LINE_FILLS, Some(Owned::like(a, "noFill")), schema::LINE);
