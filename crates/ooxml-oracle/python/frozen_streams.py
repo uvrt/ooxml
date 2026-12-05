@@ -789,7 +789,8 @@ def replay(package: str, patterns: list[str], actual: ReplayCase | None = None) 
             classed = classify(expected, replayed, left, found)
             rows.setdefault(name, []).extend(classed)
             different = {row["at"] for row in classed if row["class"] == "different"}
-            unexplained.extend({"stream": name, "case": case, **d} for d in left if d["at"] in different)
+            unexplained.extend({"stream": name, "case": case, **{k: v for k, v in d.items() if k != "strings"}}
+                               for d in left if d["at"] in different)
     return report(rows), unexplained
 
 

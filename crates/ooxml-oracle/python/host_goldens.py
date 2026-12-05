@@ -1381,7 +1381,7 @@ def differences(recorded: list[dict], replayed: list[dict]) -> list[dict]:
         out.append({"at": want.get("at", have.get("at")), "event": want.get("event", have.get("event")),
                     "tool": want.get("tool"), "arguments": want.get("arguments"), "paths": paths,
                     "want": {p: a.get(p) for p in paths[:5]}, "have": {p: b.get(p) for p in paths[:5]},
-                    # every string leaf, for an entry's `masked` (unlisted); not reported
+                    # every string leaf, for an entry's `masked` (unlisted); reports leave it out
                     "strings": {p: (a.get(p), b.get(p)) for p in paths
                                 if isinstance(a.get(p), str) and isinstance(b.get(p), str)}})
     return out
@@ -1441,8 +1441,7 @@ def unlisted(stream: str, case: str, found: list[dict], entries: list[dict]) -> 
                 used.add(index)
                 paths = [p for p in paths if p not in admitted]
         if paths:
-            said = {key: value for key, value in difference.items() if key != "strings"}
-            left.append({**said, "paths": paths})
+            left.append({**difference, "paths": paths})
     return left, used
 
 

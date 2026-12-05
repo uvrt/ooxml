@@ -189,7 +189,7 @@ def test_a_masked_known_difference_admits_only_what_its_pattern_takes_out():
     assert left == [] and used == {0}
     more = [{**want[0], "result": {"summary": "Saved a (pptx, 1,240 bytes); still in the deck: 1 overflows"}}]
     left, _ = host_goldens.unlisted("s", "c", host_goldens.differences(want, more), [entry])
-    assert [d["paths"] for d in left] == [["result.summary"]] and "strings" not in left[0]
+    assert [d["paths"] for d in left] == [["result.summary"]]
 
 
 def test_a_known_differences_case_is_exact_and_a_glob_only_where_it_says_so():
