@@ -1198,3 +1198,13 @@ at = 13
 fields = ["result"]
 note = "waits for E5 (xlsx_set_cells, xlsx_record_values)"
 cause = "Phase 4 S3b: refused as not supported (t:Sales from a workbook); X1 and the E lanes restore the served answer"
+
+# ppt_add_table's measure form with from refuses a box with no width offering a width
+# (tool design rule 2's way out; 0.1 offered none), as without from (T4a). Phase 4 T4c.
+[[difference]]
+rule = 1
+stream = "frozen/pptx-agent/values"
+case_glob = "*test_measure_table.py::test_measuring_refusals"
+tool = "ppt_add_table"
+fields = ["result.error.valid_options"]
+cause = "Phase 4 T4c (ooxml-tools-slides tables::measure): measuring with no width is refused in 0.1's words, offering a width (rule 2's way out; 0.1 offered none)"

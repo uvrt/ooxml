@@ -1,7 +1,8 @@
 #![allow(clippy::unwrap_used)]
 
-use super::add_table::{data_cell, number, taken, thousands};
+use super::add_table::{data_cell, number, taken};
 use super::measure::paginate;
+use ooxml_tools::sources::thousands;
 
 #[test]
 fn a_summary_says_the_height_taken_in_0_1s_words() {
@@ -119,6 +120,7 @@ mod reference {
                 kept: None,
                 fonts: None,
             },
+            sources: crate::call::DeckSources::NONE,
         };
         let reply = AddTable::accept(arguments.clone(), Some("pptx")).and_then(|(args, _)| {
             if args.measure == Some(true) {

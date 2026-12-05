@@ -1,17 +1,20 @@
 //! Owns: what a deck's tool is handed ([`DeckCall`]: the deck at the version the call reads,
 //! the name the call gives it, the tool and its arguments as the host took them, the call's
 //! date and the clock its fields read from it ([`DeckCall::clock`]), for an editing
-//! call the deck's editor its edits run through ([`DeckCall::editor`]), and the session's
-//! blobs and what a picture is placed with), the
+//! call the deck's editor its edits run through ([`DeckCall::editor`]), the session's
+//! blobs and what a picture is placed with, and the rows of the sources it names
+//! ([`DeckSources`])), the
 //! format's types ([`Slides`]), and the refusal of a tool or form not ported yet
 //! ([`not_supported`], decision D1's shape).
 //!
 //! Must not: change the deck but through its editor.
 
 use crate::edit::DeckEditor;
+use ooxml_numfmt::Locale;
 use ooxml_slides::Deck;
 use ooxml_slides_layout::fields::Clock;
 use ooxml_tools::problems::Problem;
+use ooxml_tools::sources::{SourceMerge, SourceRefused, SourceRows, Sources, Unmerged};
 use ooxml_tools::written::Written;
 use ooxml_tools::{FormatTypes, ToolError, WayOut};
 use serde_json::{Map, Value};
@@ -82,6 +85,55 @@ pub struct DeckCall<'a> {
     /// What a call placing a picture reads beside the blobs: the application's asset
     /// catalogue, the bytes the session keeps, the faces an SVG's fallback is drawn with.
     pub pictures: ooxml_tools_pictures::PictureInputs<'a>,
+    /// The rows of the sources the call names (`from`), as the host resolved them.
+    pub sources: DeckSources<'a>,
+}
+
+/// The rows of the sources a call names, as the host resolved them before the call (a
+/// dataset `d:`, another open document's table `t:` -- a workbook's saved values among them),
+/// with how a run of their addresses is written and the locale their values are written in.
+#[derive(Clone, Copy)]
+pub struct DeckSources<'a> {
+    /// The rows of each source resolved, and the host's refusals.
+    pub rows: &'a Sources,
+    /// How a run of the sources' addresses is written (each by its document's format);
+    /// `None`: as they are.
+    pub merge: Option<&'a dyn SourceMerge>,
+    /// The locale the call reads under (the call's, else the session's); `None`: en-US.
+    pub locale: Option<&'a Locale>,
+}
+
+/// No sources: a call naming none, or made outside a host.
+static NO_SOURCES: Sources = Sources {
+    rows: Vec::new(),
+    refused: Vec::new(),
+};
+
+impl DeckSources<'_> {
+    /// No sources.
+    pub const NONE: DeckSources<'static> = DeckSources {
+        rows: &NO_SOURCES,
+        merge: None,
+        locale: None,
+    };
+
+    /// The rows the host resolved `given` to (the call's `from` as it gives it).
+    #[must_use]
+    pub fn named(&self, given: &str) -> Option<&SourceRows> {
+        self.rows.rows.iter().find(|r| r.given == given)
+    }
+
+    /// The host's refusal of `given` (the call's `from`), where it refused it.
+    #[must_use]
+    pub fn refused(&self, given: &str) -> Option<&SourceRefused> {
+        self.rows.refused.iter().find(|r| r.field.is_none() && r.given == given)
+    }
+
+    /// How a run of the sources' addresses is written.
+    #[must_use]
+    pub fn merge(&self) -> &dyn SourceMerge {
+        self.merge.unwrap_or(&Unmerged)
+    }
 }
 
 impl fmt::Debug for DeckCall<'_> {

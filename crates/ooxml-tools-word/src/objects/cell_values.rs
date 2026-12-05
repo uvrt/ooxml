@@ -178,8 +178,8 @@ fn cell_value<'e>(
             })
     });
     Err(match refused {
-        Some(refused) => crate::sources::value_refusal(&refused, retry),
-        None => crate::sources::no_rows(source, &field, retry),
+        Some(refused) => refused.refusal(retry),
+        None => ooxml_tools::sources::no_rows(source, &field, retry),
     })
 }
 

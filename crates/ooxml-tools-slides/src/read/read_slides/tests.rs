@@ -33,6 +33,7 @@ fn read(arguments: Value) -> Value {
         written: &[],
         blobs: None,
         pictures: ooxml_tools_pictures::PictureInputs::default(),
+        sources: crate::call::DeckSources::NONE,
     };
     let (args, _) = ReadSlides::accept(arguments, Some("pptx")).unwrap();
     match read_slides(&args, &call, &Never) {

@@ -51,7 +51,6 @@ pub use format_table::{kept_together_said, word_format_table};
 pub use format_table_args::{Across, BorderStyle, HeightRule, Look, Scope, Vertical, WidthOf, WordFormatTable};
 pub use made_by::{MadeBy, Shape as TableShape};
 pub use rows_written::RowsWritten;
-pub(crate) use set_from::record as placed_record;
 pub(crate) use table_view::table_view;
 pub(crate) use table_view::{read_look, LOOK_NAMES};
 

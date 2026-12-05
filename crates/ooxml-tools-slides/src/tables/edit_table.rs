@@ -12,12 +12,15 @@
 //! listed), `format_cells` (fill and borders, `ooxml_slides::table::format`), `set_style` and
 //! `set_flags`.
 //!
-//! `from` (T4c) waits for its port, refused as not supported; so does a slide's number by
-//! reference in a cell's text (T5), and `fit_rows` on a layout's or master's table.
+//! `set_cells` from a source too (`from`, `super::from`): the block written from a row, the
+//! table's record that of the block. A slide's number by reference in a cell's text (T5),
+//! and `fit_rows` on a layout's or master's table, wait for their ports, refused as not
+//! supported.
 //!
 //! Must not: check the deck after the edit (the format's checks) or commit (its editor does).
 
 use super::add_table::again_without;
+use super::from::{again, block, fits, Block};
 use super::{set_frame_extent, style_id, table_in, table_json, with_table};
 use crate::args::{EditTable, EditTableAction, EditTableCells, EditTableSide};
 use crate::call::DeckCall;
@@ -40,7 +43,7 @@ use ooxml_slides::Sheet;
 use ooxml_slides_layout::fields::Clock;
 use ooxml_tools::fold::loose;
 use ooxml_tools::written::Written;
-use ooxml_tools::{ArgEnum, Done, Failure, Refusal, ToolError, ToolResult, WayOut};
+use ooxml_tools::{ArgEnum, Done, Failure, Refusal, ToolError, ToolResult, TryCall, WayOut};
 use ooxml_xml::owned::Owned;
 use ooxml_xml::view::{local, py_flat};
 use serde_json::{json, Map, Value};
@@ -57,6 +60,18 @@ pub fn edit_table(args: &EditTable, call: &DeckCall<'_>) -> ToolResult<Value> {
     if let Err(error) = forms(args, call) {
         return ToolResult::failed(error);
     }
+    let picked = (
+        args.from_columns.as_deref(),
+        args.header.as_deref(),
+        args.date_format.as_deref(),
+    );
+    let from = match args.from_.as_deref() {
+        Some(given) => match block(call, given, picked, args.index.map_or(0, index)) {
+            Ok(block) => Some(block),
+            Err(error) => return ToolResult::failed(error),
+        },
+        None => None,
+    };
     let editor = match call.editor() {
         Ok(editor) => editor,
         Err(error) => return ToolResult::failed(error),
@@ -66,6 +81,8 @@ pub fn edit_table(args: &EditTable, call: &DeckCall<'_>) -> ToolResult<Value> {
         written: call.written,
         found: &found,
         clock: call.clock(),
+        from: from.as_ref(),
+        retry: again(call),
     };
     let edited = match editor.run(&edit) {
         Ok(edited) => edited,
@@ -85,6 +102,12 @@ pub fn edit_table(args: &EditTable, call: &DeckCall<'_>) -> ToolResult<Value> {
         .map(|c| c.iter().filter_map(Value::as_str).map(str::to_owned).collect())
         .unwrap_or_default();
     done.data = edited.out.get("table").cloned();
+    done.warnings = edited
+        .out
+        .get("warnings")
+        .and_then(Value::as_array)
+        .map(|w| w.iter().filter_map(Value::as_str).map(str::to_owned).collect())
+        .unwrap_or_default();
     ToolResult::done(done)
 }
 
@@ -120,8 +143,7 @@ fn found_table(call: &DeckCall<'_>, target: &str) -> Result<Found, ToolError> {
 }
 
 /// The forms checked before the action, in 0.1's order: `from` (with another action, or
-/// beside `cells`; else waiting for T4c), `from`'s own options without it; then a slide's
-/// number by reference.
+/// beside `cells`), `from`'s own options without it; then a slide's number by reference.
 ///
 /// # Errors
 /// As 0.1 refuses them; the waiting forms as not supported.
@@ -144,7 +166,7 @@ fn forms(args: &EditTable, call: &DeckCall<'_>) -> Result<(), ToolError> {
             )
             .at("cells"));
         }
-        return Err(waiting_form("ppt_edit_table", "set_cells from a source"));
+        return Ok(());
     }
     for (name, given) in [
         ("from_columns", args.from_columns.is_some()),
@@ -198,6 +220,10 @@ struct EditTableEdit<'a> {
     written: &'a [Written],
     found: &'a Found,
     clock: Clock,
+    /// The cells' text from a source (`set_cells` with `from`).
+    from: Option<&'a Block>,
+    /// The call made again: the way out of a block too big for the table.
+    retry: TryCall,
 }
 
 impl DeckEdit for EditTableEdit<'_> {
@@ -213,6 +239,7 @@ impl DeckEdit for EditTableEdit<'_> {
             gone,
             summary,
             extra,
+            warnings,
         } = self.act(working, record.as_ref(), &address, &mut changed)?;
         if after != record {
             frame.store(working, PROVENANCE_TAG, after.as_ref())?;
@@ -236,6 +263,7 @@ impl DeckEdit for EditTableEdit<'_> {
             "changed": changed,
             "summary": summary,
             "table": data,
+            "warnings": warnings,
         }))
     }
 }
@@ -251,6 +279,8 @@ struct Acted {
     /// What the reply's data says besides the table (`fit_rows`'s); `unchanged` empties
     /// `changed`.
     extra: Option<Map<String, Value>>,
+    /// The reply's warnings.
+    warnings: Vec<String>,
 }
 
 impl Acted {
@@ -261,6 +291,7 @@ impl Acted {
             gone,
             summary: None,
             extra: None,
+            warnings: Vec::new(),
         }
     }
 
@@ -281,6 +312,7 @@ impl EditTableEdit<'_> {
     ) -> Result<Acted, ToolError> {
         let address = address.to_owned();
         Ok(match self.args.action {
+            EditTableAction::SetCells if self.from.is_some() => self.set_from(working, &address, changed)?,
             EditTableAction::SetCells => {
                 let cells = need(self.args.action, "cells", self.args.cells.as_ref())?;
                 let written = self.set_cells(working, cells, changed)?;
@@ -673,6 +705,52 @@ impl EditTableEdit<'_> {
             Some(())
         })?;
         Ok(())
+    }
+
+    /// `set_cells` from a source (0.1's `_set_from`): the block written from row `index`
+    /// (default 0), column 0, each cell's text replaced, the values those cells held by
+    /// reference gone; where the table is larger, a warning that its other cells keep their
+    /// text; the table's record that of the block.
+    fn set_from(&self, working: &mut Working, address: &str, changed: &mut Vec<Value>) -> Result<Acted, ToolError> {
+        let found = self.found;
+        let block = self
+            .from
+            .ok_or_else(|| ToolError::internal("set_from without a source", WHERE))?;
+        let (rows, columns) = self.table_size(working)?;
+        let top = self.args.index.map_or(0, index);
+        if top >= rows {
+            return Err(ToolError::refusal(
+                Refusal::NotFound,
+                format!("no row {top}; the table has {rows}"),
+                WayOut::one(json!({"rows": rows})),
+            )
+            .at("index"));
+        }
+        let room = format!("the table has {} from row {top}", rows - top);
+        fits(block, (rows - top, columns), Some(&room), &self.retry)?;
+        let mut written = Vec::new();
+        for (k, values) in block.texts()?.iter().enumerate() {
+            for (column, text) in values.iter().enumerate() {
+                let row = top + k;
+                write_cell_text(working, found, (row, column), text)?;
+                changed.push(Value::from(format!("{address}/cell{row},{column}")));
+                written.push((row, column));
+            }
+        }
+        let (need_rows, need_columns) = block.size;
+        let mut acted = Acted::new(Some(block.record.clone()), Some(Moved::None), written);
+        if top + need_rows < rows || need_columns < columns {
+            acted.warnings.push(format!(
+                "from filled rows {top}-{}, columns 0-{} of a {rows}x{columns} table; the other cells keep their text",
+                top + need_rows - 1,
+                need_columns.saturating_sub(1)
+            ));
+        }
+        acted.summary = Some(format!("set_cells on table {address} from {}", block.address));
+        let mut extra = Map::new();
+        extra.insert("from".into(), Value::Object(block.said.clone()));
+        acted.extra = Some(extra);
+        Ok(acted)
     }
 
     /// `set_cells`: each cell found (by position or label, against the table as the cells
