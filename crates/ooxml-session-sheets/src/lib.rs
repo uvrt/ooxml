@@ -17,6 +17,7 @@ mod book;
 mod call;
 mod format;
 mod source;
+mod undo_scope;
 
 pub use book::{Book, BookError};
 pub use call::SheetsCall;
