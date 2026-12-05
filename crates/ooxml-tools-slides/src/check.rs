@@ -286,7 +286,9 @@ pub(crate) fn stopped(cancel: &dyn Cancel, tool: &str) -> Result<(), ToolError> 
     cancel.check().map_err(|error| match error {
         ooxml_base::BaseError::Cancelled => ToolError::failure(
             ooxml_tools::Failure::Timeout,
-            format!("{tool} stopped before it finished (the call was cancelled or ran past its deadline); nothing changed"),
+            format!(
+                "{tool} stopped before it finished (the call was cancelled or ran past its deadline); nothing changed"
+            ),
         ),
         other => ToolError::internal(other.to_string(), &format!("{tool}:cancel")),
     })

@@ -79,7 +79,12 @@ fn save(deck: &Deck, arguments: Value) -> (Value, Option<File>) {
 
 fn main_type(bytes: &[u8]) -> String {
     let deck = Deck::read(Package::open(Arc::from(bytes), &Limits::default()).unwrap()).unwrap();
-    deck.package().content_types().unwrap().of(deck.presentation()).unwrap().to_owned()
+    deck.package()
+        .content_types()
+        .unwrap()
+        .of(deck.presentation())
+        .unwrap()
+        .to_owned()
 }
 
 #[test]
@@ -105,7 +110,10 @@ fn an_outline_is_every_slide_as_ppt_read_slides_reads_it() {
     let slides: Vec<_> = deck.slides().iter().collect();
     assert_eq!(text, outline(&deck, &slides).unwrap());
     assert!(text.starts_with("<!-- s:"), "{text}");
-    assert!(reply["summary"].as_str().unwrap().starts_with("Saved out.md (outline, "));
+    assert!(reply["summary"]
+        .as_str()
+        .unwrap()
+        .starts_with("Saved out.md (outline, "));
 }
 
 #[test]
@@ -120,7 +128,10 @@ fn what_is_left_in_the_deck_is_listed_and_counted() {
         "{summary}"
     );
     // a deck with nothing left says nothing more
-    let (fine, _) = save(&with_first_slide(&text_box(2, 3_000_000, 1)), json!({"doc": "d1", "name": "a.pptx", "format": "pptx"}));
+    let (fine, _) = save(
+        &with_first_slide(&text_box(2, 3_000_000, 1)),
+        json!({"doc": "d1", "name": "a.pptx", "format": "pptx"}),
+    );
     assert!(fine["data"].get("unresolved").is_none(), "{fine}");
 }
 
@@ -131,7 +142,10 @@ fn another_kinds_format_and_clean_are_refused_with_the_way_out() {
     assert_eq!(refused["message"], "a deck saves as pptx, potx or outline, not docx");
     assert_eq!(refused["field"], "format");
     assert_eq!(refused["valid_options"], json!(["pptx", "potx", "outline"]));
-    let (clean, _) = save(&deck, json!({"doc": "d1", "name": "a.pptx", "format": "pptx", "clean": true}));
+    let (clean, _) = save(
+        &deck,
+        json!({"doc": "d1", "name": "a.pptx", "format": "pptx", "clean": true}),
+    );
     assert_eq!(
         clean["message"],
         "clean is for documents (docx, dotx); this file is saved as it is: leave clean out"
@@ -151,7 +165,10 @@ fn a_deck_holding_slide_numbers_by_reference_waits_for_their_port() {
     let package = Package::open(Arc::from(SAMPLE), &Limits::default())
         .unwrap()
         .with_bytes("ppt/tags/tag1.xml", Arc::from(tags.into_bytes()));
-    let (refused, file) = save(&Deck::read(package).unwrap(), json!({"doc": "d1", "name": "a.pptx", "format": "pptx"}));
+    let (refused, file) = save(
+        &Deck::read(package).unwrap(),
+        json!({"doc": "d1", "name": "a.pptx", "format": "pptx"}),
+    );
     assert_eq!(
         refused["details"]["not_supported"],
         "save_document of a deck holding slide numbers written by reference"

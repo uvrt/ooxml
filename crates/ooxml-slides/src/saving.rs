@@ -63,7 +63,12 @@ mod tests {
     }
 
     fn main_of(package: &Package, deck: &Deck) -> String {
-        package.content_types().unwrap().of(deck.presentation()).unwrap().to_owned()
+        package
+            .content_types()
+            .unwrap()
+            .of(deck.presentation())
+            .unwrap()
+            .to_owned()
     }
 
     #[test]
@@ -78,7 +83,10 @@ mod tests {
         let template = saved_as(&opened, &opened, true).unwrap();
         assert_eq!(main_of(&template, &opened), main_type(false, true));
         let back = deck(template);
-        assert_eq!(main_of(&saved_as(&back, &opened, false).unwrap(), &back), main_type(false, false));
+        assert_eq!(
+            main_of(&saved_as(&back, &opened, false).unwrap(), &back),
+            main_type(false, false)
+        );
     }
 
     #[test]

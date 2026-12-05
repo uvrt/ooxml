@@ -714,11 +714,13 @@ mod tests {
             types(&changed),
             format!("<Types xmlns=\"{NS}\">\n  <Default Extension=\"xml\" ContentType=\"application/xml\"/>\n  <Override PartName=\"/x.xml\" ContentType=\"c/d\"/>\n</Types>")
         );
-        assert_eq!(types(&with_retyped(&changed, "/x.xml", "c/d").unwrap()), types(&changed));
+        assert_eq!(
+            types(&with_retyped(&changed, "/x.xml", "c/d").unwrap()),
+            types(&changed)
+        );
         // a part with no Override gets one at the end, though the Default would say the type
         let added = with_retyped(&deck, "y.xml", "application/xml").unwrap();
-        assert!(types(&added)
-            .ends_with("<Override PartName=\"/y.xml\" ContentType=\"application/xml\"/>\n</Types>"));
+        assert!(types(&added).ends_with("<Override PartName=\"/y.xml\" ContentType=\"application/xml\"/>\n</Types>"));
     }
 
     #[test]

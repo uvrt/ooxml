@@ -69,7 +69,9 @@ pub fn save_document(args: &SaveDocument, call: &DeckCall<'_>, cancel: &dyn Canc
     }
     let deck = call.deck;
     if holds_slide_references(deck) {
-        return Err(waiting("save_document of a deck holding slide numbers written by reference"));
+        return Err(waiting(
+            "save_document of a deck holding slide numbers written by reference",
+        ));
     }
     let internal = |e: &dyn std::fmt::Display| ToolError::internal(e.to_string(), "save_document");
     let bytes = match args.format {
@@ -98,7 +100,10 @@ pub fn save_document(args: &SaveDocument, call: &DeckCall<'_>, cancel: &dyn Canc
                 Some(format!("{} {}", listed.len(), kind.replace('_', " ")))
             })
             .collect();
-        summary.push_str(&format!("; still in the deck: {} (unresolved, listed)", counts.join(", ")));
+        summary.push_str(&format!(
+            "; still in the deck: {} (unresolved, listed)",
+            counts.join(", ")
+        ));
         data.insert("unresolved".into(), Value::Object(left));
     }
     let mut done = Done::new(summary);
@@ -122,7 +127,10 @@ fn unresolved(call: &DeckCall<'_>) -> Map<String, Value> {
         let Some(entries) = found.get(kind).and_then(Value::as_array).filter(|e| !e.is_empty()) else {
             continue;
         };
-        left.insert(kind.into(), Value::from(entries.iter().take(LISTED).cloned().collect::<Vec<_>>()));
+        left.insert(
+            kind.into(),
+            Value::from(entries.iter().take(LISTED).cloned().collect::<Vec<_>>()),
+        );
         if entries.len() > LISTED {
             left.insert(format!("{kind}_total"), Value::from(entries.len()));
         }
