@@ -29,6 +29,27 @@ pub fn translate(pattern: &str) -> Result<String, Unsupported> {
 /// # Errors
 /// As [`translate`].
 pub fn translate_named(pattern: &str) -> Result<(String, usize, HashMap<String, usize>), Unsupported> {
+    let (parser, shortest) = parsed(pattern)?;
+    if shortest == 0 {
+        return Err(refuse(
+            "the pattern can match nothing (empty), and Python's matches after an empty one may differ",
+        ));
+    }
+    Ok((parser.out, parser.groups, parser.names))
+}
+
+/// `pattern` written in `fancy-regex`'s syntax, meaning what Python's `re` means by it, for a
+/// match of a whole text (`re.fullmatch`), where a pattern that can match the empty string
+/// means what it does in Python.
+///
+/// # Errors
+/// [`Unsupported`] with why: Python refuses it, or its meaning would differ.
+pub fn translate_whole(pattern: &str) -> Result<String, Unsupported> {
+    parsed(pattern).map(|(parser, _)| parser.out)
+}
+
+/// `pattern` read, and its shortest match.
+fn parsed(pattern: &str) -> Result<(Parser, usize), Unsupported> {
     let mut parser = Parser {
         chars: pattern.chars().collect(),
         at: 0,
@@ -43,12 +64,7 @@ pub fn translate_named(pattern: &str) -> Result<(String, usize, HashMap<String, 
     if parser.at < parser.chars.len() {
         return Err(refuse("unbalanced parenthesis"));
     }
-    if shortest == 0 {
-        return Err(refuse(
-            "the pattern can match nothing (empty), and Python's matches after an empty one may differ",
-        ));
-    }
-    Ok((parser.out, parser.groups, parser.names))
+    Ok((parser, shortest))
 }
 
 fn refuse(why: &str) -> Unsupported {

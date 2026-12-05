@@ -24,6 +24,8 @@ pub struct SheetsCall<'a> {
     pub limits: &'a Limits,
     /// The name the call gives it.
     pub name: &'a str,
+    /// The number of its state the call reads (the reply's `version`).
+    pub version: u64,
     /// Its own name, as it was opened.
     pub file: &'a str,
     /// The application's write policies on it.
@@ -50,6 +52,7 @@ impl FormatCall for SheetsCall<'_> {
             limits: self.limits,
             noted: self.book.noted(),
             doc: self.name,
+            version: self.version,
             name: self.file,
             policies: self.policies,
             tool,

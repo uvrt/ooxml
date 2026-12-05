@@ -93,6 +93,7 @@ fn read(book: &Arc<Workbook>, given: &XlsxRead, arguments: Value) -> Result<Done
         limits: &Limits::DEFAULT,
         noted: &crate::Noted::default(),
         doc: "d1",
+        version: 0,
         name: "book.xlsx",
         policies: &[],
         tool: "xlsx_read",

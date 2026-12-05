@@ -50,6 +50,9 @@ pub struct BookCall<'a> {
     pub noted: &'a Noted,
     /// The name the call gives the workbook (its reply names it so).
     pub doc: &'a str,
+    /// The number of the workbook's state the call reads (its reply's `version`): what a
+    /// cursor of a check of it belongs to.
+    pub version: u64,
     /// The workbook's own name, as it was opened (`describe` names it).
     pub name: &'a str,
     /// The application's write policies on it, each narrowing the ones before (none: the

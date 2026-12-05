@@ -274,6 +274,7 @@ impl FormatDoc for SheetsDoc {
             settings: &self.settings,
             limits: &run.context.limits,
             name: run.named,
+            version: run.doc.number(),
             file: run.doc.name(),
             policies: &self.policies,
             cancel: run.cancel,

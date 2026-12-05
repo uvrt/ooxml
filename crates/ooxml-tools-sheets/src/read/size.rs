@@ -55,6 +55,37 @@ fn crc32(data: &[u8]) -> u32 {
     !crc
 }
 
+/// JSON as `json.dumps(value, ensure_ascii=False, sort_keys=True)` writes it.
+pub(crate) fn dumps(value: &Value, out: &mut String) {
+    match value {
+        Value::Array(items) => {
+            out.push('[');
+            for (i, item) in items.iter().enumerate() {
+                if i > 0 {
+                    out.push_str(", ");
+                }
+                dumps(item, out);
+            }
+            out.push(']');
+        }
+        Value::Object(map) => {
+            let mut keys: Vec<&String> = map.keys().collect();
+            keys.sort();
+            out.push('{');
+            for (i, k) in keys.into_iter().enumerate() {
+                if i > 0 {
+                    out.push_str(", ");
+                }
+                out.push_str(&Value::from(k.as_str()).to_string());
+                out.push_str(": ");
+                dumps(map.get(k).unwrap_or(&Value::Null), out);
+            }
+            out.push('}');
+        }
+        other => out.push_str(&other.to_string()),
+    }
+}
+
 /// A page's start, opaque to the model: a position and the target it belongs to.
 pub(crate) fn cursor(token: &str, row: usize, column: usize) -> String {
     format!("{row}.{column}.{:08x}", crc32(token.as_bytes()))

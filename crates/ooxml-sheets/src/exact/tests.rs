@@ -1,4 +1,4 @@
-use super::{median, round_half_away, Partials, Ratio};
+use super::{median, on_step, round_half_away, Partials, Ratio};
 use ooxml_base::pyfmt::repr_float;
 use serde_json::Value;
 use std::path::Path;
@@ -144,4 +144,21 @@ fn rounding_is_half_away_from_zero_on_the_repr() {
     assert_eq!(round_half_away(5.0, -1), 10.0);
     assert_eq!(round_half_away(1.5e16, -16), 2e16);
     assert!(round_half_away(f64::INFINITY, 2).is_infinite());
+}
+
+#[test]
+fn steps_are_counted_on_the_decimals_python_shows() {
+    let r = |x: f64| Ratio::of_repr(x).unwrap_or_else(Ratio::zero);
+    // 0.3 is 0.1 plus two steps of 0.1 as decimals, though not as doubles
+    assert!(on_step(&r(0.3), &r(0.1), &r(0.1)));
+    assert!(on_step(&r(4.5), &r(1.0), &r(0.5)));
+    assert!(!on_step(&r(4.25), &r(1.0), &r(0.5)));
+    assert!(on_step(&Ratio::whole(7), &Ratio::zero(), &r(1.0)));
+    assert!(on_step(&r(-2.5), &r(0.0), &r(0.5)));
+    assert!(on_step(&r(1e-7), &r(0.0), &r(1e-7)));
+    assert!(on_step(&r(1e22), &r(0.0), &r(0.5)));
+    assert!(!on_step(&r(1.0), &r(0.0), &Ratio::zero()));
+    assert_eq!(Ratio::of_repr(0.1), Ratio::of(1, 10));
+    assert_eq!(Ratio::of_repr(1.5e16), Ratio::of(15_000_000_000_000_000, 1));
+    assert_eq!(Ratio::of_repr(f64::NAN), None);
 }

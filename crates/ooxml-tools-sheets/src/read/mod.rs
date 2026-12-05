@@ -26,6 +26,8 @@
 //!
 //! A dataset (`d:`) is read as a table is, no workbook needed ([`dataset`]).
 //!
+//! A workbook is checked against a schema by [`validate`].
+//!
 //! Must not: change the workbook; give cell content in a summary or an error.
 
 mod annotate;
@@ -42,6 +44,7 @@ mod rules;
 mod size;
 mod tally;
 mod trace;
+mod validate;
 mod withheld;
 
 pub(crate) use catalogue::describe as describe_workbook;
@@ -52,6 +55,7 @@ pub(crate) use profile::xlsx_profile;
 pub(crate) use query::{query_dataset, xlsx_query};
 pub(crate) use record::xlsx_record_values;
 pub(crate) use trace::xlsx_trace;
+pub(crate) use validate::xlsx_validate_data;
 
 use crate::args::XlsxRead;
 use crate::call::{Asked, BookCall};

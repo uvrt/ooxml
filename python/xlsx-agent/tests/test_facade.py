@@ -111,7 +111,7 @@ def _call(tool: Any, doc: str) -> dict[str, Any]:
 #: since E3-3b, xlsx_record_values since E3-3c: the frozen streams prove them).
 SERVED = {"open_document", "close_document", "read_blob", "undo", "batch", "read_batch", "xlsx_read",
           "xlsx_profile", "describe", "find_text", "xlsx_trace", "xlsx_query", "xlsx_derive",
-          "xlsx_record_values"}
+          "xlsx_record_values", "xlsx_validate_data"}
 
 
 @pytest.mark.parametrize("name", sorted(t.name for t in TOOLS if t.name not in SERVED))
