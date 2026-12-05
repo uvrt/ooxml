@@ -18,6 +18,7 @@ mod read;
 mod write;
 
 pub use error::ZipError;
+pub use inflate::crc32;
 pub use ooxml_base::ZipLimits as Limits;
 pub use read::{Archive, Entry, EntryMeta, Method};
 pub use write::{NewEntry, Writer};

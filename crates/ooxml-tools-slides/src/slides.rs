@@ -1,0 +1,601 @@
+//! Owns: the slide tools pptx-agent 0.1 offers for decks (phase 4, T5; its `tools/slides.py`):
+//! `ppt_add_slide` ([`add_slide`]: a slide from a layout named as describe names it, at a
+//! position, with its title, its body's lines by level and its notes written, and the footers
+//! Header & Footer gives a new slide), and `ppt_manage_slides`' `duplicate`, `move`, `delete`
+//! and `find_by_title` ([`manage_slides`]), each with 0.1's reply (the slide, its position,
+//! its placeholders and content area; the slide order) and its refusals (a position out of
+//! range that is a slide's id says which slide that is). The slide list itself changes
+//! through `ooxml_slides::slide_list`, and new slide ids come from the deck's ledger.
+//!
+//! Must not: write slide XML (`ooxml_slides::new_parts::slide`) or the list's
+//! (`ooxml_slides::slide_list`), or change the deck but through the call's editor.
+
+use crate::args::{AddSlide, ManageSlides, ManageSlidesAction};
+use crate::call::{not_supported, DeckCall};
+use crate::edit::{DeckEdit, Working};
+use crate::read::describe::slide_content_area;
+use crate::read::sheet::box_pt;
+use crate::shapes::frames::slide_bounds;
+use crate::shapes::moving::placement;
+use crate::text::{facts::body_text, write_notes, write_text, Found};
+use ooxml_base::pyfmt::repr_str;
+use ooxml_slides::new_parts::{default_language, slide as new_slide};
+use ooxml_slides::{reshape, slide_list, Deck, LedgerKey, ShapeIndex, Sheet, SlideEntry};
+use ooxml_tools::{Done, Refusal, ToolError, ToolResult, TryCall, WayOut};
+use ooxml_xml::owned::Owned;
+use ooxml_xml::view::{attr, child, elements, local};
+use ooxml_xml::Tree;
+use serde_json::{json, Map, Value};
+use std::sync::Arc;
+
+/// Where this module's internal errors say they came from.
+const WHERE: &str = "tools-slides:slides";
+/// A slide's content type.
+const CT_SLIDE: &str = "application/vnd.openxmlformats-officedocument.presentationml.slide+xml";
+/// A slide's relationship to its layout.
+const REL_LAYOUT: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout";
+/// A placeholder index above this one was added to the layout: the reply says which.
+const LAYOUT_ADDED_IDX: i64 = 12;
+
+/// `ppt_add_slide`: a new slide from a layout.
+#[must_use]
+pub fn add_slide(args: &AddSlide, call: &DeckCall<'_>) -> ToolResult<Value> {
+    match added(args, call) {
+        Ok(done) => ToolResult::done(done),
+        Err(error) => ToolResult::failed(error),
+    }
+}
+
+fn added(args: &AddSlide, call: &DeckCall<'_>) -> Result<Done<Value>, ToolError> {
+    let deck = call.deck;
+    let layout = layout_named(deck, &args.layout)?;
+    let index = position(call, args.at, "at")?;
+    let language = default_language(deck.package(), deck.presentation(), Some(call.language));
+    let edit = AddSlideEdit {
+        args,
+        layout: &layout,
+        index,
+        language: &language,
+    };
+    let edited = call.editor()?.run(&edit)?;
+    let id = edited.out.get("slide").and_then(Value::as_u64).unwrap_or_default();
+    let address = format!("s:{id}");
+    let mut done = Done::new(format!("Added slide {address} ({})", args.layout));
+    if let Some(name) = args.ref_.clone().filter(|r| !r.is_empty()) {
+        done.refs.push((name, address.clone()));
+    }
+    done.created.push(address.clone());
+    let mut data = edited.out;
+    if let Some(data) = data.as_object_mut() {
+        data.insert("slide".into(), Value::from(address));
+    }
+    done.data = Some(data);
+    Ok(done)
+}
+
+/// The layout `name` names, as 0.1's `deck.layout` finds one: by its name, its part or its
+/// key (`L2`), the first in describe's order; its part and name.
+///
+/// # Errors
+/// `not_found` listing the layouts' names.
+fn layout_named(deck: &Deck, name: &str) -> Result<(String, String), ToolError> {
+    let layouts = deck.layouts().map_err(|e| ToolError::internal(e.to_string(), WHERE))?;
+    if let Some(found) = layouts
+        .iter()
+        .find(|t| name == t.name || name == t.part || name == t.key.to_string())
+    {
+        return Ok((found.part.clone(), found.name.clone()));
+    }
+    let names = layouts.iter().take(50).map(|t| t.name.clone());
+    let way_out = WayOut::names(names).unwrap_or_else(|| WayOut::one(Value::from("describe")));
+    Err(ToolError::refusal(Refusal::NotFound, format!("no layout {}", repr_str(name)), way_out).at("layout"))
+}
+
+/// The 0-based position `at` (from 1, up to one past the last) names; `None` for last (0.1's
+/// `_position`).
+///
+/// # Errors
+/// `invalid_arguments` at `field` for one out of range, saying which slide it is where it is
+/// a slide's id.
+fn position(call: &DeckCall<'_>, at: Option<i64>, field: &str) -> Result<Option<usize>, ToolError> {
+    let Some(at) = at else { return Ok(None) };
+    let count = call.deck.slides().len();
+    match usize::try_from(at) {
+        Ok(n) if (1..=count + 1).contains(&n) => Ok(Some(n - 1)),
+        _ => Err(out_of_range(call, at, count + 1, field)),
+    }
+}
+
+/// 0.1's refusal of a position out of `1..=last`, with its `id_hint`; the way out is the
+/// call made again at the position the number is a slide's id of, else at `last` (rule 2).
+fn out_of_range(call: &DeckCall<'_>, at: i64, last: usize, field: &str) -> ToolError {
+    let named = call.deck.slides().iter().position(|s| i64::from(s.id) == at);
+    let hint = named
+        .map(|k| format!("; slide id {at} is slide {}: write 's:{at}' or {}", k + 1, k + 1))
+        .unwrap_or_default();
+    let mut arguments = call.arguments.clone();
+    arguments.insert(field.to_owned(), Value::from(named.map_or(last, |k| k + 1)));
+    let retry = TryCall {
+        tool: call.tool.to_owned(),
+        arguments,
+        fill: Vec::new(),
+    };
+    ToolError::refusal(
+        Refusal::InvalidArguments,
+        format!("position {at}; from 1 to {last}{hint}"),
+        WayOut::call(retry),
+    )
+    .at(field)
+}
+
+/// The slide order, as replies give it.
+fn order(deck: &Deck) -> Value {
+    Value::from(deck.slides().iter().map(|s| format!("s:{}", s.id)).collect::<Vec<_>>())
+}
+
+/// One `ppt_add_slide` call's edit.
+struct AddSlideEdit<'a> {
+    args: &'a AddSlide,
+    /// The layout's part and name.
+    layout: &'a (String, String),
+    index: Option<usize>,
+    language: &'a str,
+}
+
+impl DeckEdit for AddSlideEdit<'_> {
+    fn prepare(&self, working: &mut Working) -> Result<Value, ToolError> {
+        let internal = |e: &dyn std::fmt::Display| ToolError::internal(e.to_string(), WHERE);
+        let (layout_part, layout_name) = self.layout;
+        let layout = working.tree(layout_part)?;
+        let slide = new_slide::from_layout(layout.root(), self.language)
+            .ok_or_else(|| internal(&format!("{layout_part} has no shape tree")))?;
+        let package = working.package_now()?;
+        let part = ooxml_opc::write::unused_name(&package, "ppt/slides/slide{n}.xml");
+        let package = package.with_new_tree(&part, Tree::from_root(Arc::new(slide)));
+        let package = ooxml_opc::write::with_override(&package, &part, CT_SLIDE).map_err(|e| internal(&e))?;
+        let (package, _) =
+            ooxml_opc::write::with_relationship(&package, &part, REL_LAYOUT, layout_part).map_err(|e| internal(&e))?;
+        working.adopt(&package)?;
+        let id = working
+            .new_slide_id()?
+            .ok_or_else(|| internal(&"every slide id from 256 to 2147483647 is taken"))?;
+        let presentation = working.deck().presentation().to_owned();
+        let package = working.package_now()?;
+        let package =
+            slide_list::with_listed(&package, &presentation, &part, id, self.index).map_err(|e| internal(&e))?;
+        working.adopt(&package)?;
+        add_footers(working, &part, id, layout_part)?;
+        let shapes = top_placeholders(&working.tree(&part)?);
+        let found = |local: &str| Found {
+            part: part.clone(),
+            sheet: Sheet::Slide(id),
+            local: local.to_owned(),
+        };
+        if let Some(title) = &self.args.title {
+            let Some((local, _)) = shapes
+                .iter()
+                .find(|(_, kind)| matches!(kind.as_deref(), Some("title" | "ctrTitle")))
+            else {
+                return Err(no_placeholder(layout_name, "title"));
+            };
+            write_text(working, &found(local), title)?;
+        }
+        if let Some(body) = &self.args.body {
+            let Some((local, _)) = shapes
+                .iter()
+                .find(|(_, kind)| matches!(kind.as_deref(), None | Some("body" | "obj")))
+            else {
+                return Err(no_placeholder(layout_name, "body"));
+            };
+            let lines = body_lines(body);
+            let text: Vec<&str> = lines.iter().map(|(t, _)| t.as_str()).collect();
+            write_text(working, &found(local), &text.join("\n"))?;
+            leveled(working, &found(local), &lines)?;
+        }
+        // 0.1 writes notes given text: none for an empty one
+        if let Some(notes) = self.args.notes.as_deref().filter(|n| !n.is_empty()) {
+            write_notes(working, id, notes, self.language)?;
+        }
+        let deck = working.deck_now()?;
+        let entry = deck
+            .slide(id)
+            .ok_or_else(|| internal(&format!("slide {id} went missing")))?;
+        let n = deck.slides().iter().position(|s| s.id == id).unwrap_or_default() + 1;
+        Ok(json!({
+            "content_area": box_pt(slide_content_area(&deck, entry).ok()),
+            "n": n,
+            "placeholders": placeholders_json(&deck, entry)?,
+            "slide": id,
+        }))
+    }
+}
+
+/// 0.1's refusal of a title or body for a layout without that placeholder.
+fn no_placeholder(layout: &str, kind: &str) -> ToolError {
+    ToolError::refusal(
+        Refusal::InvalidArguments,
+        format!("layout {} has no {kind} placeholder", repr_str(layout)),
+        WayOut::one(Value::from("describe")),
+    )
+    .at(kind)
+}
+
+/// The slide's top-level placeholders, in order: each shape's local id and its type (`None`
+/// where it states none).
+fn top_placeholders(tree: &Tree) -> Vec<(String, Option<String>)> {
+    let Some(shapes) = child(tree.root(), "cSld").and_then(|c| child(c, "spTree")) else {
+        return Vec::new();
+    };
+    elements(shapes)
+        .filter_map(|shape| {
+            let nv = elements(shape).find(|e| local(e).starts_with("nv"))?;
+            let id = child(nv, "cNvPr").and_then(|c| attr(c, "id"))?;
+            let ph = child(nv, "nvPr").and_then(|n| child(n, "ph"))?;
+            Some((id.to_owned(), attr(ph, "type").map(str::to_owned)))
+        })
+        .collect()
+}
+
+/// The footers a slide made with New Slide gets once Header & Footer was applied to all,
+/// added to the slide `id`'s part (0.1's `footers_for_new_slide`).
+fn add_footers(working: &mut Working, part: &str, id: u32, layout_part: &str) -> Result<(), ToolError> {
+    let deck = working.deck_now()?;
+    let Some(master_part) = deck.master_of(layout_part).map(str::to_owned) else {
+        return Ok(());
+    };
+    let master = working.tree(&master_part)?;
+    let layout = working.tree(layout_part)?;
+    let presentation = working.tree(deck.presentation())?;
+    let slide = working.tree(part)?;
+    let Some(slide_tree) = child(slide.root(), "cSld").and_then(|c| child(c, "spTree")) else {
+        return Ok(());
+    };
+    let number = deck.slides().iter().position(|s| s.id == id).unwrap_or_default() + 1;
+    let wanted = new_slide::footers(
+        master.root(),
+        layout.root(),
+        presentation.root(),
+        slide_tree,
+        number,
+        &mut (0..),
+    )
+    .len();
+    if wanted == 0 {
+        return Ok(());
+    }
+    let ids = working.new_shape_ids(&LedgerKey::Slide(id), part, wanted)?;
+    let made = new_slide::footers(
+        master.root(),
+        layout.root(),
+        presentation.root(),
+        slide_tree,
+        number,
+        &mut ids.into_iter(),
+    );
+    let mut root = Owned::open(slide.root());
+    if let Some(tree) = root.child("cSld").and_then(|c| c.child("spTree")) {
+        for shape in made {
+            let at = tree.place("extLst").unwrap_or(usize::MAX);
+            tree.insert(at, Owned::open(&shape));
+        }
+    }
+    working.put(part, slide.with_root(Arc::new(root.close())));
+    Ok(())
+}
+
+/// `body`'s lines as (text, level): a leading `- ` or `* ` dropped, two spaces of indent
+/// before it one level, at most 8 (0.1's `_body_lines`).
+fn body_lines(body: &str) -> Vec<(String, usize)> {
+    body.split('\n')
+        .map(|raw| {
+            let stripped = raw.trim_start_matches(' ');
+            let level = (raw.len() - stripped.len()) / 2;
+            let text = stripped
+                .strip_prefix("- ")
+                .or_else(|| stripped.strip_prefix("* "))
+                .unwrap_or(stripped);
+            (text.to_owned(), level.min(8))
+        })
+        .collect()
+}
+
+/// The shape `found`'s paragraphs given the levels of `lines` (0.1's `paragraph.level`: a
+/// level above 0 written as `a:pPr@lvl`).
+fn leveled(working: &mut Working, found: &Found, lines: &[(String, usize)]) -> Result<(), ToolError> {
+    if lines.iter().all(|(_, level)| *level == 0) {
+        return Ok(());
+    }
+    working.change_shape(&found.part, &found.local, |shape| {
+        let mut owned = Owned::open(shape);
+        let body = owned.child("txBody")?;
+        for ((_, level), at) in lines.iter().zip(body.places("p")) {
+            if *level == 0 {
+                continue;
+            }
+            let paragraph = body.at(at)?;
+            let properties = paragraph.child_or_insert("pPr", Some(ooxml_schema::orders::local::PARAGRAPH), || {
+                Owned::named(Some("a"), "pPr", Some(DRAWINGML))
+            });
+            properties.set_attr("lvl", &level.to_string());
+        }
+        Some((owned.close(), ()))
+    })?;
+    Ok(())
+}
+
+/// DrawingML's namespace.
+const DRAWINGML: &str = "http://schemas.openxmlformats.org/drawingml/2006/main";
+
+/// The new slide's placeholders as 0.1's reply lists them: id, type (`content` where it
+/// states none), box; and index and name for one the layout added (index above 12).
+fn placeholders_json(deck: &Deck, entry: &SlideEntry) -> Result<Value, ToolError> {
+    let internal = |e: &dyn std::fmt::Display| ToolError::internal(e.to_string(), WHERE);
+    let tree = deck
+        .package()
+        .tree(&entry.part)
+        .map_err(|e| internal(&e))?
+        .ok_or_else(|| internal(&format!("{} is not XML", entry.part)))?;
+    let index = ShapeIndex::of_part(tree.root());
+    let mut out = Vec::new();
+    for indexed in index.shapes().iter().filter(|s| s.path.len() == 1) {
+        let Some(shape) = reshape::shape_at(tree.root(), &indexed.path) else {
+            continue;
+        };
+        let Some(nv) = elements(shape).find(|e| local(e).starts_with("nv")) else {
+            continue;
+        };
+        let Some(ph) = child(nv, "nvPr").and_then(|n| child(n, "ph")) else {
+            continue;
+        };
+        let found = Found {
+            part: entry.part.clone(),
+            sheet: Sheet::Slide(entry.id),
+            local: indexed.local.clone(),
+        };
+        let frame = placement(deck, &found).as_ref().and_then(slide_bounds);
+        let mut item = Map::new();
+        item.insert("id".into(), Value::from(format!("{}.{}", entry.id, indexed.local)));
+        item.insert("type".into(), Value::from(attr(ph, "type").unwrap_or("content")));
+        item.insert("box".into(), box_pt(frame));
+        let idx = attr(ph, "idx").and_then(|i| i.parse::<i64>().ok()).unwrap_or(0);
+        if idx > LAYOUT_ADDED_IDX {
+            item.insert("idx".into(), Value::from(idx));
+            let name = child(nv, "cNvPr").and_then(|c| attr(c, "name")).unwrap_or_default();
+            item.insert("name".into(), Value::from(name));
+        }
+        out.push(Value::Object(item));
+    }
+    Ok(Value::Array(out))
+}
+
+/// `ppt_manage_slides`: `duplicate`, `move`, `delete` and `find_by_title`; the other actions
+/// refused as not supported yet.
+#[must_use]
+pub fn manage_slides(args: &ManageSlides, call: &DeckCall<'_>) -> ToolResult<Value> {
+    match managed(args, call) {
+        Ok(done) => ToolResult::done(done),
+        Err(error) => ToolResult::failed(error),
+    }
+}
+
+fn managed(args: &ManageSlides, call: &DeckCall<'_>) -> Result<Done<Value>, ToolError> {
+    let deck = call.deck;
+    let action = args.action;
+    if action == ManageSlidesAction::FindByTitle {
+        return find_by_title(args, deck);
+    }
+    if !matches!(
+        action,
+        ManageSlidesAction::Duplicate | ManageSlidesAction::Move | ManageSlidesAction::Delete
+    ) {
+        return Err(not_supported(call));
+    }
+    let Some(slide) = args.slide.as_deref() else {
+        let name = ooxml_tools::ArgEnum::as_str(action);
+        return Err(ToolError::refusal(
+            Refusal::InvalidArguments,
+            format!("{name} needs slide"),
+            WayOut::names(deck.slides().iter().map(|s| format!("s:{}", s.id)))
+                .unwrap_or_else(|| WayOut::one(Value::from("describe"))),
+        )
+        .at("slide"));
+    };
+    let target = crate::place::slide_at(deck, slide, "slide")?.clone();
+    let address = format!("s:{}", target.id);
+    let at = deck.slides().iter().position(|s| s.id == target.id).unwrap_or_default();
+    match action {
+        ManageSlidesAction::Duplicate => duplicated(args, call, &target, &address, at),
+        ManageSlidesAction::Move => {
+            let Some(to) = args.to else {
+                return Err(ToolError::refusal(
+                    Refusal::InvalidArguments,
+                    "move needs to",
+                    WayOut::one(Value::from(1)),
+                )
+                .at("to"));
+            };
+            let count = deck.slides().len();
+            let index = match usize::try_from(to) {
+                Ok(n) if (1..=count).contains(&n) => n - 1,
+                _ => return Err(out_of_range(call, to, count, "to")),
+            };
+            let edit = SlideListEdit {
+                change: Change::Move { id: target.id, index },
+            };
+            let edited = call.editor()?.run(&edit)?;
+            let mut done = Done::new(format!("Moved {address} to {to}"));
+            done.changed.push(address);
+            done.data = Some(json!({"order": edited.out.get("order").cloned()}));
+            Ok(done)
+        }
+        _ => {
+            let edit = SlideListEdit {
+                change: Change::Delete { id: target.id },
+            };
+            let edited = call.editor()?.run(&edit)?;
+            let mut done = Done::new(format!("Deleted {address}"));
+            done.removed.push(address);
+            done.data = Some(json!({"order": edited.out.get("order").cloned()}));
+            Ok(done)
+        }
+    }
+}
+
+/// `ppt_manage_slides duplicate`: a copy of `target` (at position `at`, from 0) after it, or
+/// at `to`, with its notes replaced where `notes` is given.
+fn duplicated(
+    args: &ManageSlides,
+    call: &DeckCall<'_>,
+    target: &SlideEntry,
+    address: &str,
+    at: usize,
+) -> Result<Done<Value>, ToolError> {
+    let deck = call.deck;
+    let index = position(call, args.to, "to")?.unwrap_or(at + 1);
+    let edit = SlideListEdit {
+        change: Change::Duplicate {
+            part: &target.part,
+            index,
+            notes: args.notes.as_deref(),
+            language: &default_language(deck.package(), deck.presentation(), Some(call.language)),
+        },
+    };
+    let edited = call.editor()?.run(&edit)?;
+    let copy = format!(
+        "s:{}",
+        edited.out.get("slide").and_then(Value::as_u64).unwrap_or_default()
+    );
+    let mut done = Done::new(format!("Duplicated {address} as {copy}"));
+    if let Some(name) = args.ref_.clone().filter(|r| !r.is_empty()) {
+        done.refs.push((name, copy.clone()));
+    }
+    done.created.push(copy.clone());
+    done.data = Some(json!({"slide": copy, "order": edited.out.get("order").cloned()}));
+    Ok(done)
+}
+
+/// `find_by_title`: the one slide whose title is `title` (0.1's `slide_titled`).
+fn find_by_title(args: &ManageSlides, deck: &Deck) -> Result<Done<Value>, ToolError> {
+    let Some(title) = args.title.as_deref() else {
+        return Err(ToolError::refusal(
+            Refusal::InvalidArguments,
+            "find_by_title needs title",
+            WayOut::one(Value::from("describe")),
+        )
+        .at("title"));
+    };
+    let titles: Vec<String> = deck.slides().iter().map(|s| slide_title(deck, s)).collect();
+    let shown = |k: usize| {
+        deck.slides()
+            .get(k)
+            .map(|s| format!("<Slide {} {}>", s.id, s.part))
+            .unwrap_or_default()
+    };
+    let k = crate::labels::find_label(title, &titles, "title", "slide titles", &shown, "ppt_manage_slides")?;
+    let entry = deck
+        .slides()
+        .get(k)
+        .ok_or_else(|| ToolError::internal("a title found no slide", WHERE))?;
+    let mut done = Done::new(format!("{} is s:{}", repr_str(title), entry.id));
+    done.data = Some(json!({"slide": format!("s:{}", entry.id), "n": k + 1, "order": order(deck)}));
+    Ok(done)
+}
+
+/// A slide's title (0.1's `Slide.title`): its first title placeholder's text as written;
+/// empty where it has none.
+fn slide_title(deck: &Deck, entry: &SlideEntry) -> String {
+    let Ok(Some(tree)) = deck.package().tree(&entry.part) else {
+        return String::new();
+    };
+    let Some(shapes) = child(tree.root(), "cSld").and_then(|c| child(c, "spTree")) else {
+        return String::new();
+    };
+    let title = elements(shapes)
+        .find(|shape| {
+            elements(shape)
+                .find(|e| local(e).starts_with("nv"))
+                .and_then(|nv| child(nv, "nvPr"))
+                .and_then(|n| child(n, "ph"))
+                .is_some_and(|ph| matches!(attr(ph, "type"), Some("title" | "ctrTitle")))
+        })
+        .map(|shape| body_text(child(shape, "txBody")))
+        .unwrap_or_default();
+    title
+}
+
+/// A change of the slide list.
+enum Change<'a> {
+    Duplicate {
+        part: &'a str,
+        index: usize,
+        notes: Option<&'a str>,
+        language: &'a str,
+    },
+    Move {
+        id: u32,
+        index: usize,
+    },
+    Delete {
+        id: u32,
+    },
+}
+
+/// One `ppt_manage_slides` call's edit of the slide list; its reply's slide and order.
+struct SlideListEdit<'a> {
+    change: Change<'a>,
+}
+
+impl DeckEdit for SlideListEdit<'_> {
+    fn prepare(&self, working: &mut Working) -> Result<Value, ToolError> {
+        let internal = |e: &dyn std::fmt::Display| ToolError::internal(e.to_string(), WHERE);
+        let presentation = working.deck().presentation().to_owned();
+        let mut made = None;
+        match &self.change {
+            Change::Duplicate {
+                part,
+                index,
+                notes,
+                language,
+            } => {
+                let id = working
+                    .new_slide_id()?
+                    .ok_or_else(|| internal(&"every slide id from 256 to 2147483647 is taken"))?;
+                let package = working.package_now()?;
+                let (package, copy) = slide_list::with_copied(&package, &presentation, part, id, Some(*index))
+                    .map_err(|e| internal(&e))?;
+                // empty notes empty the copy's notes page; they make none where it has none (0.1)
+                let has_notes = ooxml_slides::new_parts::notes::notes_part(&package, &copy).is_some();
+                working.adopt(&package)?;
+                if let Some(notes) = notes.filter(|n| !n.is_empty() || has_notes) {
+                    write_notes(working, id, notes, language)?;
+                }
+                made = Some(id);
+            }
+            Change::Move { id, index } => {
+                let at = working.deck().slides().iter().position(|s| s.id == *id);
+                if at != Some(*index) {
+                    let package = working.package_now()?;
+                    let package =
+                        slide_list::with_moved(&package, &presentation, *id, *index).map_err(|e| internal(&e))?;
+                    working.adopt(&package)?;
+                }
+            }
+            Change::Delete { id } => {
+                let package = working.package_now()?;
+                let package = slide_list::with_removed(&package, &presentation, *id).map_err(|e| {
+                    ToolError::refusal(
+                        Refusal::InvalidArguments,
+                        e.to_string(),
+                        WayOut::one(Value::from("describe")),
+                    )
+                })?;
+                working.adopt(&package)?;
+            }
+        }
+        let deck = working.deck_now()?;
+        Ok(json!({"slide": made, "order": order(&deck)}))
+    }
+}
+
+#[cfg(test)]
+mod tests;

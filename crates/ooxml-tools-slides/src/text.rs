@@ -158,12 +158,14 @@ fn item(call: &DeckCall<'_>, given: &SetTextItem, index: usize, warnings: &mut V
         .into_iter()
         .map(|(at, w)| (at, w.clone()))
         .collect();
-    if steps == Some("notes") && head.chars().all(|c| c.is_ascii_digit()) && !head.is_empty() {
-        let slide = notes_slide(call.deck, head, &target, field)?;
+    // a slide's notes, by its id with or without `s:` (`$agenda/notes` with a ref to `s:258`)
+    let slide_head = head.strip_prefix("s:").unwrap_or(head);
+    if steps == Some("notes") && slide_head.chars().all(|c| c.is_ascii_digit()) && !slide_head.is_empty() {
+        let slide = notes_slide(call.deck, slide_head, &target, field)?;
         let spec = spec?;
         return Ok(Item {
             field: field.to_owned(),
-            shape: head.to_owned(),
+            shape: slide_head.to_owned(),
             cell: None,
             notes: Some(slide),
             text: text.unwrap_or_default(),

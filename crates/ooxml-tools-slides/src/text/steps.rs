@@ -105,6 +105,7 @@ pub(crate) fn notes_steps(call: &DeckCall<'_>, target: &str, field: &str) -> Opt
     } else {
         steps.strip_prefix("notes/")?
     };
+    let head = head.strip_prefix("s:").unwrap_or(head);
     if head.is_empty() || !head.chars().all(|c| c.is_ascii_digit()) {
         return None;
     }
