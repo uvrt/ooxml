@@ -9,14 +9,13 @@
 //! as its own exceptions' texts, so the caller leaves such a read to the host.
 
 use ooxml_chart::data::{series_references, Reference};
+use ooxml_chart::edit::create::WORKBOOK_RELATIONSHIP;
 use ooxml_opc::{Limits, Package};
 use ooxml_sheets::{parse_formula, Cell, SheetRange, Value as CellValue, Workbook};
 use ooxml_xml::view::{attr_ns, child};
 use ooxml_xml::Element;
 use serde_json::{json, Map, Value};
 
-/// A package relationship: an embedded package (a workbook).
-const REL_PACKAGE: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/package";
 /// The relationships namespace of a part's `r:id`.
 const NS_R: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 /// At most this many cells read from one range: past it the read is left to the host.
@@ -53,7 +52,7 @@ pub(crate) fn workbook_part(
         )));
     }
     Ok(match rel.target_part.as_deref() {
-        Some(part) if rel.rel_type == REL_PACKAGE && package.has_part(part) => Ok(part.to_owned()),
+        Some(part) if rel.rel_type == WORKBOOK_RELATIONSHIP && package.has_part(part) => Ok(part.to_owned()),
         _ => Err("its data is embedded as an OLE object, not as a workbook".to_owned()),
     })
 }

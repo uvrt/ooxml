@@ -223,6 +223,17 @@ impl Working {
         self.write(part, Content::Tree(tree));
     }
 
+    /// `part` holds `bytes` from now on (an embedded package, kept as it is).
+    pub fn put_bytes(&mut self, part: &str, bytes: Arc<[u8]>) {
+        self.write(part, Content::Bytes(bytes));
+    }
+
+    /// The edit read `part` beside the trees it asked for (an embedded workbook): its commit
+    /// depends on it.
+    pub fn depends_on(&mut self, part: &str) {
+        self.reads.parts.insert(normalize(part));
+    }
+
     /// `part` holds `content` from now on.
     fn write(&mut self, part: &str, content: Content) {
         let part = normalize(part);

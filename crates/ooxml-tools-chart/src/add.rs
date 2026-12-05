@@ -18,7 +18,7 @@ use crate::host::{FinishGraphic, GraphicWriter, NewGraphic};
 use crate::keeper::{not_supported as chart_not_supported, refused as data_refused, sheets_error};
 use crate::read::chart_json;
 use crate::style::{add_scale, colour_given, text_look, ChartStyleEdit, StyleAction};
-use crate::{EditChart, ScaleArg, Warnings};
+use crate::{ChartWords, EditChart, ScaleArg, Warnings};
 use ooxml_chart::data::chart_data;
 use ooxml_chart::edit::create::NewChart;
 use ooxml_chart::edit::{GraphicEdit, GraphicError, GraphicParts, SeriesFormat};
@@ -27,9 +27,6 @@ use ooxml_tools::{ArgEnum, ToolError, ToolResult};
 use ooxml_xml::Tree;
 use serde_json::{json, Value};
 use std::sync::Arc;
-
-/// Word's value labels' size (`WORD_LOOK.data_labels`, hundredths of a point).
-const WORD_LABEL_SIZE: u32 = 900;
 
 /// A new chart's part and workbook, from its data.
 #[derive(Debug, Clone)]
@@ -49,6 +46,7 @@ impl NewGraphic for NewParts {
 struct Finishing {
     finish: Finish,
     lang: String,
+    words: ChartWords,
 }
 
 /// One of `finish_add`'s steps, in its order: the scale, the gridlines, then the look.
@@ -104,7 +102,7 @@ impl Finishing {
                 show: true,
                 series: None,
                 number_format: None,
-                size: Some(WORD_LABEL_SIZE),
+                size: Some(self.words.look.data_labels),
                 lang: self.lang.clone(),
             }),
             Look::Series { series, key, colour } => {
@@ -148,9 +146,10 @@ impl FinishGraphic for Finishing {
     ) -> Option<Result<ChartEdit, GraphicError>> {
         let step = self.steps().get(done).copied()?;
         let address = frame.to_owned();
+        let words = self.words;
         Some(self.planned(step, package, chart, frame).map(|edit| match edit {
-            Edit::Style(action) => ChartEdit::Style(ChartStyleEdit { address, action }),
-            Edit::Data(action) => ChartEdit::Data(ChartDataEdit { address, action }),
+            Edit::Style(action) => ChartEdit::Style(ChartStyleEdit { address, action, words }),
+            Edit::Data(action) => ChartEdit::Data(ChartDataEdit { address, action, words }),
         }))
     }
 }
@@ -183,25 +182,24 @@ impl GraphicEdit for ChartEdit {
 pub(crate) fn add(args: &EditChart, writer: &impl GraphicWriter) -> Result<ToolResult<Value>, ToolError> {
     let lang = writer.language()?;
     let read = read_call(args);
-    let plan = add_plan(args, lang.clone(), &read)?;
+    let words = writer.words();
+    let plan = add_plan(args, lang.clone(), &read, &words)?;
     let finishing = Finishing {
         finish: plan.finish,
         lang,
+        words,
     };
-    let inserted = writer.insert(&args.target, &read, &NewParts(plan.chart), plan.size, &finishing)?;
+    let inserted = writer.insert(&args.target, &read, &NewParts(plan.chart), plan.place, &finishing)?;
     let id = inserted.frame;
     let mut data = match inserted.root.map(|root| (chart_data(&root), root)) {
-        Some((Ok(read), root)) => chart_json(&id, &root, &read),
+        Some((Ok(read), root)) => chart_json(&id, words.key, &root, &read),
         _ => serde_json::Map::new(),
     };
     if let Some(paragraph) = &inserted.block {
         data.insert("paragraph".into(), json!(paragraph));
     }
     let kind = args.chart_type.map_or("", ArgEnum::as_str);
-    let summary = format!(
-        "Inserted a {kind} chart {id} in {}",
-        inserted.block.as_deref().unwrap_or(&args.target)
-    );
+    let summary = (words.summaries.added)(kind, &id, inserted.block.as_deref().unwrap_or(&args.target));
     let mut result = inserted.result;
     if let ooxml_tools::Outcome::Done(done) = &mut result.outcome {
         done.summary = summary;

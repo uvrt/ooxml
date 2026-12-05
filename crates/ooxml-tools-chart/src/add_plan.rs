@@ -11,7 +11,8 @@
 //! axis, the text's look): `add` does, on the new chart.
 
 use crate::{ChartAxis, ChartPosition, ChartType, EditChart, Gridlines, ScaleArg, SeriesType, StyleArg, TextPart};
-use ooxml_chart::edit::create::{Labels, Legend, NewChart, NewKind, NewSeries, WORD_LOOK};
+use crate::{ChartWords, Placed, Placement};
+use ooxml_chart::edit::create::{Labels, Legend, NewChart, NewKind, NewSeries};
 use ooxml_chart::edit::{chart_colour, DataError};
 use ooxml_sheets::{column_letters, NewBook, NewCell, NewValue};
 use ooxml_tools::{ArgEnum, Failure, Refusal, ToolError, TryCall, WayOut};
@@ -63,8 +64,8 @@ pub(super) struct Finish {
 pub(super) struct AddPlan {
     /// The chart.
     pub(super) chart: NewChart,
-    /// Its size in points.
-    pub(super) size: (f64, f64),
+    /// Where it goes.
+    pub(super) place: Placed,
     /// What follows it.
     pub(super) finish: Finish,
 }
@@ -84,10 +85,13 @@ fn data_error(message: &str, read: &TryCall) -> ToolError {
 ///
 /// # Errors
 /// The first refusal.
-pub(super) fn add_plan(args: &EditChart, lang: String, read: &TryCall) -> Result<AddPlan, ToolError> {
-    if args.frame.is_some() {
-        return Err(invalid("box is for decks; in a document give width", "box", read));
-    }
+pub(super) fn add_plan(
+    args: &EditChart,
+    lang: String,
+    read: &TryCall,
+    words: &ChartWords,
+) -> Result<AddPlan, ToolError> {
+    other_placement(args, words.placement, read)?;
     let Some(kind) = args.chart_type else {
         return Err(invalid(
             format!("add needs chart_type: one of {CHART_TYPES}"),
@@ -99,6 +103,7 @@ pub(super) fn add_plan(args: &EditChart, lang: String, read: &TryCall) -> Result
         let message = "add needs data: each series as {name, values}, one value per category";
         return Err(invalid(message, "data", read));
     };
+    let place = placed(args, words.placement, read)?;
     let labels = labels(args, kind, read)?;
     let count = match &labels {
         Labels::Text(t) => t.len(),
@@ -135,13 +140,12 @@ pub(super) fn add_plan(args: &EditChart, lang: String, read: &TryCall) -> Result
         title: args.text.clone(),
         legend,
         number_format: args.number_format.clone(),
-        look: WORD_LOOK,
+        look: words.look,
         lang,
         reversed,
         gridlines: args.gridlines != Some(Gridlines::None),
     };
     chart.check().map_err(|e| data_error(&e.0, read))?;
-    let size = args.width.map_or(CHART_SIZE, |w| (w, w * CHART_SIZE.1 / CHART_SIZE.0));
     let minor = match args.gridlines {
         Some(Gridlines::Minor) => Some((false, true)),
         Some(Gridlines::Both) => Some((true, true)),
@@ -154,13 +158,50 @@ pub(super) fn add_plan(args: &EditChart, lang: String, read: &TryCall) -> Result
     };
     Ok(AddPlan {
         chart,
-        size,
+        place,
         finish: Finish {
             scale,
             axis: args.axis,
             gridlines: minor.map(|(major, minor)| (axis, major, minor)),
             look,
         },
+    })
+}
+
+/// The other format's placement refused: a box in a document, a width on a slide.
+///
+/// # Errors
+/// `invalid_arguments` at the argument given.
+fn other_placement(args: &EditChart, placement: Placement, read: &TryCall) -> Result<(), ToolError> {
+    match placement {
+        Placement::Inline if args.frame.is_some() => {
+            Err(invalid("box is for decks; in a document give width", "box", read))
+        }
+        Placement::Boxed if args.width.is_some() => {
+            Err(invalid("width is for documents; on a slide give box", "width", read))
+        }
+        _ => Ok(()),
+    }
+}
+
+/// Where the new chart goes: inline at `width` (else the default size), or in the `box`
+/// a boxed placement needs.
+///
+/// # Errors
+/// `invalid_arguments` at `box` where a boxed placement has none.
+fn placed(args: &EditChart, placement: Placement, read: &TryCall) -> Result<Placed, ToolError> {
+    Ok(match (placement, args.frame) {
+        (Placement::Inline, _) => Placed {
+            origin: None,
+            size: args.width.map_or(CHART_SIZE, |w| (w, w * CHART_SIZE.1 / CHART_SIZE.0)),
+        },
+        (Placement::Boxed, Some(frame)) => Placed {
+            origin: Some((frame.x, frame.y)),
+            size: (frame.w, frame.h),
+        },
+        (Placement::Boxed, None) => {
+            return Err(invalid("add needs box: the frame as {x, y, w, h} in pt", "box", read));
+        }
     })
 }
 
@@ -404,6 +445,7 @@ fn cell(column: u32, value: NewValue, style: usize) -> NewCell {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use ooxml_chart::edit::create::WORD_LOOK;
 
     #[test]
     fn workbook_laid_out_as_chart_workbook() {

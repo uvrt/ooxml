@@ -21,6 +21,9 @@ use crate::sink::{EditSink, TextWrite};
 use crate::work::{scope_above, Id, Work};
 use crate::{EditError, Result, WordDoc};
 use ooxml_base::Limits;
+use ooxml_chart::edit::create::{
+    new_part_names, CHART_CONTENT_TYPE, CHART_RELATIONSHIP, WORKBOOK_CONTENT_TYPE, WORKBOOK_RELATIONSHIP,
+};
 use ooxml_opc::name::rels_for;
 use ooxml_store::{Command, Txn};
 use ooxml_word_model::address::resolve::refuse_inside_table;
@@ -33,15 +36,6 @@ use std::sync::Arc;
 const C: &str = "http://schemas.openxmlformats.org/drawingml/2006/chart";
 /// Relationships.
 const R: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
-/// A story's relationship to its chart.
-const REL_CHART: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart";
-/// A chart's relationship to its embedded workbook.
-const REL_PACKAGE: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/package";
-/// A chart part's content type.
-const CT_CHART: &str = "application/vnd.openxmlformats-officedocument.drawingml.chart+xml";
-/// An embedded workbook's.
-const CT_XLSX: &str = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
-
 /// What a new chart is made of, made by its caller (who knows charts).
 pub trait ChartParts {
     /// The chart part's tree, for the part `part` (the seed of its ids) whose relationship
@@ -73,23 +67,6 @@ pub struct ChartInserted {
     pub drawing: DrawingEdited,
     /// The chart's part.
     pub part: ooxml_opc::PartName,
-}
-
-/// Where a story keeps its charts (ooxml-edit's `_charts_folder`).
-fn charts_folder(part: &str) -> String {
-    let part = part.trim_matches('/');
-    match part.split_once('/') {
-        Some((top, _)) => format!("{top}/charts"),
-        None => "charts".to_owned(),
-    }
-}
-
-/// `template` with `{n}` the lowest number from 1 no part has (`unused_part_name`).
-fn unused(package: &ooxml_opc::Package, template: &str) -> String {
-    (1u32..)
-        .map(|n| template.replace("{n}", &n.to_string()))
-        .find(|name| !package.has_part(name))
-        .unwrap_or_default()
 }
 
 /// The style a paragraph after `at` takes: `Normal` where `at` is a paragraph whose
@@ -138,32 +115,24 @@ impl<P: ChartParts> InsertChart<P> {
     /// `add_chart`, in its order); the chart part's name and the story's relationship id.
     fn add_parts(&self, sink: &mut EditSink<'_, '_>, part: &str) -> Result<(String, String)> {
         let package = sink.doc().package().clone();
-        let folder = charts_folder(part);
-        let chart = unused(&package, &format!("{folder}/chart{{n}}.xml"));
-        let above = folder.rsplit_once('/').map_or("", |(top, _)| top);
-        let embeddings = if above.is_empty() {
-            "embeddings".to_owned()
-        } else {
-            format!("{above}/embeddings")
-        };
-        let book = unused(&package, &format!("{embeddings}/Microsoft_Excel_Worksheet{{n}}.xlsx"));
+        let (chart, book) = new_part_names(&package, part);
         // the names chosen stay free only while no other edit takes them
         sink.read(Key::part(chart.as_str()));
         sink.read(Key::part(book.as_str()));
-        let (related, workbook_rel) = crate::new_part::add_internal(&package, &chart, &book, REL_PACKAGE)?;
+        let (related, workbook_rel) = crate::new_part::add_internal(&package, &chart, &book, WORKBOOK_RELATIONSHIP)?;
         let (tree, bytes) = self.chart.parts(&chart, &workbook_rel)?;
         sink.put_bytes(&book, bytes)?;
-        if let Some(made) = crate::new_part::declare_type(sink.doc().package(), &book, CT_XLSX)? {
+        if let Some(made) = crate::new_part::declare_type(sink.doc().package(), &book, WORKBOOK_CONTENT_TYPE)? {
             put_from(sink, &made, ooxml_opc::CONTENT_TYPES_PART)?;
         }
         sink.put(&chart, tree)?;
-        if let Some(made) = crate::new_part::declare_type_override(sink.doc().package(), &chart, CT_CHART)? {
+        if let Some(made) = crate::new_part::declare_type_override(sink.doc().package(), &chart, CHART_CONTENT_TYPE)? {
             put_from(sink, &made, ooxml_opc::CONTENT_TYPES_PART)?;
         }
         if let Some(made) = related {
             put_from(sink, &made, &rels_for(&chart))?;
         }
-        let (made, rid) = crate::new_part::add_internal(sink.doc().package(), part, &chart, REL_CHART)?;
+        let (made, rid) = crate::new_part::add_internal(sink.doc().package(), part, &chart, CHART_RELATIONSHIP)?;
         if let Some(made) = made {
             put_from(sink, &made, &rels_for(part))?;
         }
@@ -325,13 +294,6 @@ impl<P: ChartParts> Command<WordDoc> for InsertChart<P> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn charts_kept_beside_the_story() {
-        assert_eq!(charts_folder("word/document.xml"), "word/charts");
-        assert_eq!(charts_folder("/word/header1.xml"), "word/charts");
-        assert_eq!(charts_folder("document.xml"), "charts");
-    }
 
     #[test]
     fn sizes_bounded() {

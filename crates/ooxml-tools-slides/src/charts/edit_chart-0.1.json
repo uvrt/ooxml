@@ -1,0 +1,7331 @@
+[
+ {
+  "case": "column",
+  "steps": [
+   {
+    "doc": "d1",
+    "action": "add",
+    "target": "s:256",
+    "box": {
+     "x": 40,
+     "y": 100,
+     "w": 400,
+     "h": 250
+    },
+    "chart_type": "column",
+    "categories": [
+     "Q1",
+     "Q2",
+     "Q3"
+    ],
+    "data": [
+     {
+      "name": "North",
+      "values": [
+       1,
+       2.5,
+       3
+      ]
+     },
+     {
+      "name": "South",
+      "values": [
+       4,
+       null,
+       6
+      ]
+     }
+    ],
+    "ref": "c"
+   }
+  ],
+  "replies": [
+   {
+    "ok": true,
+    "doc": "d1",
+    "summary": "Added a column chart 256.3",
+    "changed": [],
+    "created": [
+     "256.3"
+    ],
+    "removed": [],
+    "renamed": {},
+    "warnings": [],
+    "data": {
+     "address": "256.3",
+     "type": "bar",
+     "title": null,
+     "categories": [
+      "Q1",
+      "Q2",
+      "Q3"
+     ],
+     "series": [
+      {
+       "name": "North",
+       "values": [
+        1,
+        2.5,
+        3
+       ]
+      },
+      {
+       "name": "South",
+       "values": [
+        4,
+        null,
+        6
+       ]
+      }
+     ],
+     "legend": true,
+     "number_formats": {
+      "values": "General",
+      "data_labels": null,
+      "value_axis": "General"
+     },
+     "gap_width": 219,
+     "blanks": "gap",
+     "blank_points": {
+      "South": "1 blank point (category 1)"
+     }
+    },
+    "refs": {
+     "c": "256.3"
+    }
+   }
+  ],
+  "parts": {
+   "names": [
+    "ppt/embeddings/Microsoft_Excel_Worksheet1.xlsx",
+    "ppt/charts/chart1.xml",
+    "ppt/charts/_rels/chart1.xml.rels"
+   ],
+   "ppt/slides/slide1.xml": "<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id=\"3\" name=\"Chart 2\"><a:extLst><a:ext uri=\"{4D9F3A21-7C6B-4E52-9E1A-PPTXAGENTID01}\"><pa:id xmlns:pa=\"https://github.com/uvrt/pptx-agent/2026/ids\" val=\"3\"/></a:ext></a:extLst></p:cNvPr><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x=\"508000\" y=\"1270000\"/><a:ext cx=\"5080000\" cy=\"3175000\"/></p:xfrm><a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/chart\"><c:chart xmlns:c=\"http://schemas.openxmlformats.org/drawingml/2006/chart\" r:id=\"rId2\"/></a:graphicData></a:graphic></p:graphicFrame>",
+   "ppt/slides/_rels/slide1.xml.rels": [
+    [
+     "rId1",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout",
+     "../slideLayouts/slideLayout6.xml"
+    ],
+    [
+     "rId2",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart",
+     "../charts/chart1.xml"
+    ]
+   ],
+   "ppt/slides/_rels/slide2.xml.rels": [
+    [
+     "rId1",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout",
+     "../slideLayouts/slideLayout2.xml"
+    ]
+   ],
+   "ppt/charts/chart1.xml": {
+    "sha256": "c68eae2f19a571435ba8201db4e8c7ca1e312d0c74c5b919e166db545aecee2f",
+    "len": 6521
+   },
+   "ppt/charts/_rels/chart1.xml.rels": [
+    [
+     "rId1",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/package",
+     "../embeddings/Microsoft_Excel_Worksheet1.xlsx"
+    ]
+   ],
+   "[Content_Types].xml": [
+    "<Default Extension=\"xlsx\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet\"/>",
+    "<Override PartName=\"/ppt/charts/chart1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.drawingml.chart+xml\"/>"
+   ],
+   "ppt/embeddings/Microsoft_Excel_Worksheet1.xlsx": {
+    "B1": "North",
+    "C1": "South",
+    "A2": "Q1",
+    "B2": "1",
+    "C2": "4",
+    "A3": "Q2",
+    "B3": "2.5",
+    "A4": "Q3",
+    "B4": "3",
+    "C4": "6"
+   }
+  }
+ },
+ {
+  "case": "stacked_column",
+  "steps": [
+   {
+    "doc": "d1",
+    "action": "add",
+    "target": "s:256",
+    "box": {
+     "x": 40,
+     "y": 100,
+     "w": 400,
+     "h": 250
+    },
+    "chart_type": "stacked_column",
+    "categories": [
+     "Q1",
+     "Q2",
+     "Q3"
+    ],
+    "data": [
+     {
+      "name": "North",
+      "values": [
+       1,
+       2.5,
+       3
+      ]
+     },
+     {
+      "name": "South",
+      "values": [
+       4,
+       null,
+       6
+      ]
+     }
+    ],
+    "ref": "c"
+   }
+  ],
+  "replies": [
+   {
+    "ok": true,
+    "doc": "d1",
+    "summary": "Added a stacked_column chart 256.3",
+    "changed": [],
+    "created": [
+     "256.3"
+    ],
+    "removed": [],
+    "renamed": {},
+    "warnings": [],
+    "data": {
+     "address": "256.3",
+     "type": "bar",
+     "title": null,
+     "categories": [
+      "Q1",
+      "Q2",
+      "Q3"
+     ],
+     "series": [
+      {
+       "name": "North",
+       "values": [
+        1,
+        2.5,
+        3
+       ]
+      },
+      {
+       "name": "South",
+       "values": [
+        4,
+        null,
+        6
+       ]
+      }
+     ],
+     "legend": true,
+     "number_formats": {
+      "values": "General",
+      "data_labels": null,
+      "value_axis": "General"
+     },
+     "gap_width": 150,
+     "blanks": "gap",
+     "blank_points": {
+      "South": "1 blank point (category 1)"
+     }
+    },
+    "refs": {
+     "c": "256.3"
+    }
+   }
+  ],
+  "parts": {
+   "names": [
+    "ppt/embeddings/Microsoft_Excel_Worksheet1.xlsx",
+    "ppt/charts/chart1.xml",
+    "ppt/charts/_rels/chart1.xml.rels"
+   ],
+   "ppt/slides/slide1.xml": "<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id=\"3\" name=\"Chart 2\"><a:extLst><a:ext uri=\"{4D9F3A21-7C6B-4E52-9E1A-PPTXAGENTID01}\"><pa:id xmlns:pa=\"https://github.com/uvrt/pptx-agent/2026/ids\" val=\"3\"/></a:ext></a:extLst></p:cNvPr><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x=\"508000\" y=\"1270000\"/><a:ext cx=\"5080000\" cy=\"3175000\"/></p:xfrm><a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/chart\"><c:chart xmlns:c=\"http://schemas.openxmlformats.org/drawingml/2006/chart\" r:id=\"rId2\"/></a:graphicData></a:graphic></p:graphicFrame>",
+   "ppt/slides/_rels/slide1.xml.rels": [
+    [
+     "rId1",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout",
+     "../slideLayouts/slideLayout6.xml"
+    ],
+    [
+     "rId2",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart",
+     "../charts/chart1.xml"
+    ]
+   ],
+   "ppt/slides/_rels/slide2.xml.rels": [
+    [
+     "rId1",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout",
+     "../slideLayouts/slideLayout2.xml"
+    ]
+   ],
+   "ppt/charts/chart1.xml": {
+    "sha256": "4e1840f2beaa3e0b91dc9fdc7ea76ed121ba8c251fa93087142502116d3d515a",
+    "len": 6516
+   },
+   "ppt/charts/_rels/chart1.xml.rels": [
+    [
+     "rId1",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/package",
+     "../embeddings/Microsoft_Excel_Worksheet1.xlsx"
+    ]
+   ],
+   "[Content_Types].xml": [
+    "<Default Extension=\"xlsx\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet\"/>",
+    "<Override PartName=\"/ppt/charts/chart1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.drawingml.chart+xml\"/>"
+   ],
+   "ppt/embeddings/Microsoft_Excel_Worksheet1.xlsx": {
+    "B1": "North",
+    "C1": "South",
+    "A2": "Q1",
+    "B2": "1",
+    "C2": "4",
+    "A3": "Q2",
+    "B3": "2.5",
+    "A4": "Q3",
+    "B4": "3",
+    "C4": "6"
+   }
+  }
+ },
+ {
+  "case": "bar",
+  "steps": [
+   {
+    "doc": "d1",
+    "action": "add",
+    "target": "s:256",
+    "box": {
+     "x": 40,
+     "y": 100,
+     "w": 400,
+     "h": 250
+    },
+    "chart_type": "bar",
+    "categories": [
+     "Q1",
+     "Q2",
+     "Q3"
+    ],
+    "data": [
+     {
+      "name": "North",
+      "values": [
+       1,
+       2.5,
+       3
+      ]
+     },
+     {
+      "name": "South",
+      "values": [
+       4,
+       null,
+       6
+      ]
+     }
+    ],
+    "ref": "c"
+   }
+  ],
+  "replies": [
+   {
+    "ok": true,
+    "doc": "d1",
+    "summary": "Added a bar chart 256.3",
+    "changed": [],
+    "created": [
+     "256.3"
+    ],
+    "removed": [],
+    "renamed": {},
+    "warnings": [],
+    "data": {
+     "address": "256.3",
+     "type": "bar",
+     "title": null,
+     "categories": [
+      "Q1",
+      "Q2",
+      "Q3"
+     ],
+     "series": [
+      {
+       "name": "North",
+       "values": [
+        1,
+        2.5,
+        3
+       ]
+      },
+      {
+       "name": "South",
+       "values": [
+        4,
+        null,
+        6
+       ]
+      }
+     ],
+     "legend": true,
+     "number_formats": {
+      "values": "General",
+      "data_labels": null,
+      "value_axis": "General"
+     },
+     "gap_width": 182,
+     "blanks": "gap",
+     "blank_points": {
+      "South": "1 blank point (category 1)"
+     }
+    },
+    "refs": {
+     "c": "256.3"
+    }
+   }
+  ],
+  "parts": {
+   "names": [
+    "ppt/embeddings/Microsoft_Excel_Worksheet1.xlsx",
+    "ppt/charts/chart1.xml",
+    "ppt/charts/_rels/chart1.xml.rels"
+   ],
+   "ppt/slides/slide1.xml": "<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id=\"3\" name=\"Chart 2\"><a:extLst><a:ext uri=\"{4D9F3A21-7C6B-4E52-9E1A-PPTXAGENTID01}\"><pa:id xmlns:pa=\"https://github.com/uvrt/pptx-agent/2026/ids\" val=\"3\"/></a:ext></a:extLst></p:cNvPr><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x=\"508000\" y=\"1270000\"/><a:ext cx=\"5080000\" cy=\"3175000\"/></p:xfrm><a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/chart\"><c:chart xmlns:c=\"http://schemas.openxmlformats.org/drawingml/2006/chart\" r:id=\"rId2\"/></a:graphicData></a:graphic></p:graphicFrame>",
+   "ppt/slides/_rels/slide1.xml.rels": [
+    [
+     "rId1",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout",
+     "../slideLayouts/slideLayout6.xml"
+    ],
+    [
+     "rId2",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart",
+     "../charts/chart1.xml"
+    ]
+   ],
+   "ppt/slides/_rels/slide2.xml.rels": [
+    [
+     "rId1",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout",
+     "../slideLayouts/slideLayout2.xml"
+    ]
+   ],
+   "ppt/charts/chart1.xml": {
+    "sha256": "90abfdfcddd85d1a7693be655b6ab61372873ded55d3e746014e23d1c028271d",
+    "len": 6493
+   },
+   "ppt/charts/_rels/chart1.xml.rels": [
+    [
+     "rId1",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/package",
+     "../embeddings/Microsoft_Excel_Worksheet1.xlsx"
+    ]
+   ],
+   "[Content_Types].xml": [
+    "<Default Extension=\"xlsx\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet\"/>",
+    "<Override PartName=\"/ppt/charts/chart1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.drawingml.chart+xml\"/>"
+   ],
+   "ppt/embeddings/Microsoft_Excel_Worksheet1.xlsx": {
+    "B1": "North",
+    "C1": "South",
+    "A2": "Q1",
+    "B2": "1",
+    "C2": "4",
+    "A3": "Q2",
+    "B3": "2.5",
+    "A4": "Q3",
+    "B4": "3",
+    "C4": "6"
+   }
+  }
+ },
+ {
+  "case": "stacked_bar",
+  "steps": [
+   {
+    "doc": "d1",
+    "action": "add",
+    "target": "s:256",
+    "box": {
+     "x": 40,
+     "y": 100,
+     "w": 400,
+     "h": 250
+    },
+    "chart_type": "stacked_bar",
+    "categories": [
+     "Q1",
+     "Q2",
+     "Q3"
+    ],
+    "data": [
+     {
+      "name": "North",
+      "values": [
+       1,
+       2.5,
+       3
+      ]
+     },
+     {
+      "name": "South",
+      "values": [
+       4,
+       null,
+       6
+      ]
+     }
+    ],
+    "ref": "c"
+   }
+  ],
+  "replies": [
+   {
+    "ok": true,
+    "doc": "d1",
+    "summary": "Added a stacked_bar chart 256.3",
+    "changed": [],
+    "created": [
+     "256.3"
+    ],
+    "removed": [],
+    "renamed": {},
+    "warnings": [],
+    "data": {
+     "address": "256.3",
+     "type": "bar",
+     "title": null,
+     "categories": [
+      "Q1",
+      "Q2",
+      "Q3"
+     ],
+     "series": [
+      {
+       "name": "North",
+       "values": [
+        1,
+        2.5,
+        3
+       ]
+      },
+      {
+       "name": "South",
+       "values": [
+        4,
+        null,
+        6
+       ]
+      }
+     ],
+     "legend": true,
+     "number_formats": {
+      "values": "General",
+      "data_labels": null,
+      "value_axis": "General"
+     },
+     "gap_width": 150,
+     "blanks": "gap",
+     "blank_points": {
+      "South": "1 blank point (category 1)"
+     }
+    },
+    "refs": {
+     "c": "256.3"
+    }
+   }
+  ],
+  "parts": {
+   "names": [
+    "ppt/embeddings/Microsoft_Excel_Worksheet1.xlsx",
+    "ppt/charts/chart1.xml",
+    "ppt/charts/_rels/chart1.xml.rels"
+   ],
+   "ppt/slides/slide1.xml": "<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id=\"3\" name=\"Chart 2\"><a:extLst><a:ext uri=\"{4D9F3A21-7C6B-4E52-9E1A-PPTXAGENTID01}\"><pa:id xmlns:pa=\"https://github.com/uvrt/pptx-agent/2026/ids\" val=\"3\"/></a:ext></a:extLst></p:cNvPr><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x=\"508000\" y=\"1270000\"/><a:ext cx=\"5080000\" cy=\"3175000\"/></p:xfrm><a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/chart\"><c:chart xmlns:c=\"http://schemas.openxmlformats.org/drawingml/2006/chart\" r:id=\"rId2\"/></a:graphicData></a:graphic></p:graphicFrame>",
+   "ppt/slides/_rels/slide1.xml.rels": [
+    [
+     "rId1",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout",
+     "../slideLayouts/slideLayout6.xml"
+    ],
+    [
+     "rId2",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart",
+     "../charts/chart1.xml"
+    ]
+   ],
+   "ppt/slides/_rels/slide2.xml.rels": [
+    [
+     "rId1",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout",
+     "../slideLayouts/slideLayout2.xml"
+    ]
+   ],
+   "ppt/charts/chart1.xml": {
+    "sha256": "59299b15ebb1ccf69a5e2196508d06586d4460b1f6dfac9d119440804bdca307",
+    "len": 6519
+   },
+   "ppt/charts/_rels/chart1.xml.rels": [
+    [
+     "rId1",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/package",
+     "../embeddings/Microsoft_Excel_Worksheet1.xlsx"
+    ]
+   ],
+   "[Content_Types].xml": [
+    "<Default Extension=\"xlsx\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet\"/>",
+    "<Override PartName=\"/ppt/charts/chart1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.drawingml.chart+xml\"/>"
+   ],
+   "ppt/embeddings/Microsoft_Excel_Worksheet1.xlsx": {
+    "B1": "North",
+    "C1": "South",
+    "A2": "Q1",
+    "B2": "1",
+    "C2": "4",
+    "A3": "Q2",
+    "B3": "2.5",
+    "A4": "Q3",
+    "B4": "3",
+    "C4": "6"
+   }
+  }
+ },
+ {
+  "case": "line",
+  "steps": [
+   {
+    "doc": "d1",
+    "action": "add",
+    "target": "s:256",
+    "box": {
+     "x": 40,
+     "y": 100,
+     "w": 400,
+     "h": 250
+    },
+    "chart_type": "line",
+    "categories": [
+     "Q1",
+     "Q2",
+     "Q3"
+    ],
+    "data": [
+     {
+      "name": "North",
+      "values": [
+       1,
+       2.5,
+       3
+      ]
+     },
+     {
+      "name": "South",
+      "values": [
+       4,
+       null,
+       6
+      ]
+     }
+    ],
+    "ref": "c"
+   }
+  ],
+  "replies": [
+   {
+    "ok": true,
+    "doc": "d1",
+    "summary": "Added a line chart 256.3",
+    "changed": [],
+    "created": [
+     "256.3"
+    ],
+    "removed": [],
+    "renamed": {},
+    "warnings": [],
+    "data": {
+     "address": "256.3",
+     "type": "line",
+     "title": null,
+     "categories": [
+      "Q1",
+      "Q2",
+      "Q3"
+     ],
+     "series": [
+      {
+       "name": "North",
+       "values": [
+        1,
+        2.5,
+        3
+       ]
+      },
+      {
+       "name": "South",
+       "values": [
+        4,
+        null,
+        6
+       ]
+      }
+     ],
+     "legend": true,
+     "number_formats": {
+      "values": "General",
+      "data_labels": null,
+      "value_axis": "General"
+     },
+     "blanks": "gap",
+     "blank_points": {
+      "South": "1 blank point (category 1)"
+     }
+    },
+    "refs": {
+     "c": "256.3"
+    }
+   }
+  ],
+  "parts": {
+   "names": [
+    "ppt/embeddings/Microsoft_Excel_Worksheet1.xlsx",
+    "ppt/charts/chart1.xml",
+    "ppt/charts/_rels/chart1.xml.rels"
+   ],
+   "ppt/slides/slide1.xml": "<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id=\"3\" name=\"Chart 2\"><a:extLst><a:ext uri=\"{4D9F3A21-7C6B-4E52-9E1A-PPTXAGENTID01}\"><pa:id xmlns:pa=\"https://github.com/uvrt/pptx-agent/2026/ids\" val=\"3\"/></a:ext></a:extLst></p:cNvPr><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x=\"508000\" y=\"1270000\"/><a:ext cx=\"5080000\" cy=\"3175000\"/></p:xfrm><a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/chart\"><c:chart xmlns:c=\"http://schemas.openxmlformats.org/drawingml/2006/chart\" r:id=\"rId2\"/></a:graphicData></a:graphic></p:graphicFrame>",
+   "ppt/slides/_rels/slide1.xml.rels": [
+    [
+     "rId1",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout",
+     "../slideLayouts/slideLayout6.xml"
+    ],
+    [
+     "rId2",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart",
+     "../charts/chart1.xml"
+    ]
+   ],
+   "ppt/slides/_rels/slide2.xml.rels": [
+    [
+     "rId1",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout",
+     "../slideLayouts/slideLayout2.xml"
+    ]
+   ],
+   "ppt/charts/chart1.xml": {
+    "sha256": "c3a3f46ab168b7b54c2c63bad2e97c84b69d381e20e3ef8722599341f82abe6c",
+    "len": 6576
+   },
+   "ppt/charts/_rels/chart1.xml.rels": [
+    [
+     "rId1",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/package",
+     "../embeddings/Microsoft_Excel_Worksheet1.xlsx"
+    ]
+   ],
+   "[Content_Types].xml": [
+    "<Default Extension=\"xlsx\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet\"/>",
+    "<Override PartName=\"/ppt/charts/chart1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.drawingml.chart+xml\"/>"
+   ],
+   "ppt/embeddings/Microsoft_Excel_Worksheet1.xlsx": {
+    "B1": "North",
+    "C1": "South",
+    "A2": "Q1",
+    "B2": "1",
+    "C2": "4",
+    "A3": "Q2",
+    "B3": "2.5",
+    "A4": "Q3",
+    "B4": "3",
+    "C4": "6"
+   }
+  }
+ },
+ {
+  "case": "pie",
+  "steps": [
+   {
+    "doc": "d1",
+    "action": "add",
+    "target": "s:256",
+    "box": {
+     "x": 40,
+     "y": 100,
+     "w": 400,
+     "h": 250
+    },
+    "chart_type": "pie",
+    "categories": [
+     "Q1",
+     "Q2",
+     "Q3"
+    ],
+    "data": [
+     {
+      "name": "North",
+      "values": [
+       1,
+       2.5,
+       3
+      ]
+     }
+    ],
+    "ref": "c"
+   }
+  ],
+  "replies": [
+   {
+    "ok": true,
+    "doc": "d1",
+    "summary": "Added a pie chart 256.3",
+    "changed": [],
+    "created": [
+     "256.3"
+    ],
+    "removed": [],
+    "renamed": {},
+    "warnings": [],
+    "data": {
+     "address": "256.3",
+     "type": "pie",
+     "title": null,
+     "categories": [
+      "Q1",
+      "Q2",
+      "Q3"
+     ],
+     "series": [
+      {
+       "name": "North",
+       "values": [
+        1,
+        2.5,
+        3
+       ]
+      }
+     ],
+     "legend": true,
+     "number_formats": {
+      "values": "General",
+      "data_labels": null,
+      "value_axis": null
+     }
+    },
+    "refs": {
+     "c": "256.3"
+    }
+   }
+  ],
+  "parts": {
+   "names": [
+    "ppt/embeddings/Microsoft_Excel_Worksheet1.xlsx",
+    "ppt/charts/chart1.xml",
+    "ppt/charts/_rels/chart1.xml.rels"
+   ],
+   "ppt/slides/slide1.xml": "<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id=\"3\" name=\"Chart 2\"><a:extLst><a:ext uri=\"{4D9F3A21-7C6B-4E52-9E1A-PPTXAGENTID01}\"><pa:id xmlns:pa=\"https://github.com/uvrt/pptx-agent/2026/ids\" val=\"3\"/></a:ext></a:extLst></p:cNvPr><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x=\"508000\" y=\"1270000\"/><a:ext cx=\"5080000\" cy=\"3175000\"/></p:xfrm><a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/chart\"><c:chart xmlns:c=\"http://schemas.openxmlformats.org/drawingml/2006/chart\" r:id=\"rId2\"/></a:graphicData></a:graphic></p:graphicFrame>",
+   "ppt/slides/_rels/slide1.xml.rels": [
+    [
+     "rId1",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout",
+     "../slideLayouts/slideLayout6.xml"
+    ],
+    [
+     "rId2",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart",
+     "../charts/chart1.xml"
+    ]
+   ],
+   "ppt/slides/_rels/slide2.xml.rels": [
+    [
+     "rId1",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout",
+     "../slideLayouts/slideLayout2.xml"
+    ]
+   ],
+   "ppt/charts/chart1.xml": {
+    "sha256": "a33414583e00b0e7e93fbb0f7ca0e5f1f2b6f7aeb2b29fd9d14c5c8395aab93e",
+    "len": 3697
+   },
+   "ppt/charts/_rels/chart1.xml.rels": [
+    [
+     "rId1",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/package",
+     "../embeddings/Microsoft_Excel_Worksheet1.xlsx"
+    ]
+   ],
+   "[Content_Types].xml": [
+    "<Default Extension=\"xlsx\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet\"/>",
+    "<Override PartName=\"/ppt/charts/chart1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.drawingml.chart+xml\"/>"
+   ],
+   "ppt/embeddings/Microsoft_Excel_Worksheet1.xlsx": {
+    "B1": "North",
+    "A2": "Q1",
+    "B2": "1",
+    "A3": "Q2",
+    "B3": "2.5",
+    "A4": "Q3",
+    "B4": "3"
+   }
+  }
+ },
+ {
+  "case": "scatter",
+  "steps": [
+   {
+    "doc": "d1",
+    "action": "add",
+    "target": "s:256",
+    "box": {
+     "x": 40,
+     "y": 100,
+     "w": 400,
+     "h": 250
+    },
+    "chart_type": "scatter",
+    "data": [
+     {
+      "name": "North",
+      "values": [
+       1,
+       2.5,
+       3
+      ]
+     },
+     {
+      "name": "South",
+      "values": [
+       4,
+       null,
+       6
+      ]
+     }
+    ],
+    "ref": "c",
+    "values": [
+     1,
+     2,
+     4
+    ]
+   }
+  ],
+  "replies": [
+   {
+    "ok": true,
+    "doc": "d1",
+    "summary": "Added a scatter chart 256.3",
+    "changed": [],
+    "created": [
+     "256.3"
+    ],
+    "removed": [],
+    "renamed": {},
+    "warnings": [],
+    "data": {
+     "address": "256.3",
+     "type": "scatter",
+     "title": null,
+     "categories": [
+      1,
+      2,
+      4
+     ],
+     "series": [
+      {
+       "name": "North",
+       "values": [
+        1,
+        2.5,
+        3
+       ]
+      },
+      {
+       "name": "South",
+       "values": [
+        4,
+        null,
+        6
+       ]
+      }
+     ],
+     "legend": true,
+     "number_formats": {
+      "values": "General",
+      "data_labels": null,
+      "value_axis": "General"
+     },
+     "blanks": "gap",
+     "blank_points": {
+      "South": "1 blank point (category 1)"
+     }
+    },
+    "refs": {
+     "c": "256.3"
+    }
+   }
+  ],
+  "parts": {
+   "names": [
+    "ppt/embeddings/Microsoft_Excel_Worksheet1.xlsx",
+    "ppt/charts/chart1.xml",
+    "ppt/charts/_rels/chart1.xml.rels"
+   ],
+   "ppt/slides/slide1.xml": "<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id=\"3\" name=\"Chart 2\"><a:extLst><a:ext uri=\"{4D9F3A21-7C6B-4E52-9E1A-PPTXAGENTID01}\"><pa:id xmlns:pa=\"https://github.com/uvrt/pptx-agent/2026/ids\" val=\"3\"/></a:ext></a:extLst></p:cNvPr><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x=\"508000\" y=\"1270000\"/><a:ext cx=\"5080000\" cy=\"3175000\"/></p:xfrm><a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/chart\"><c:chart xmlns:c=\"http://schemas.openxmlformats.org/drawingml/2006/chart\" r:id=\"rId2\"/></a:graphicData></a:graphic></p:graphicFrame>",
+   "ppt/slides/_rels/slide1.xml.rels": [
+    [
+     "rId1",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout",
+     "../slideLayouts/slideLayout6.xml"
+    ],
+    [
+     "rId2",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart",
+     "../charts/chart1.xml"
+    ]
+   ],
+   "ppt/slides/_rels/slide2.xml.rels": [
+    [
+     "rId1",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout",
+     "../slideLayouts/slideLayout2.xml"
+    ]
+   ],
+   "ppt/charts/chart1.xml": {
+    "sha256": "39a796196b860ee8c9f20ad03c2f6df97c168a55dfa20b47664ca6b2a4c477f4",
+    "len": 7253
+   },
+   "ppt/charts/_rels/chart1.xml.rels": [
+    [
+     "rId1",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/package",
+     "../embeddings/Microsoft_Excel_Worksheet1.xlsx"
+    ]
+   ],
+   "[Content_Types].xml": [
+    "<Default Extension=\"xlsx\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet\"/>",
+    "<Override PartName=\"/ppt/charts/chart1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.drawingml.chart+xml\"/>"
+   ],
+   "ppt/embeddings/Microsoft_Excel_Worksheet1.xlsx": {
+    "B1": "North",
+    "C1": "South",
+    "A2": "1",
+    "B2": "1",
+    "C2": "4",
+    "A3": "2",
+    "B3": "2.5",
+    "A4": "4",
+    "B4": "3",
+    "C4": "6"
+   }
+  }
+ },
+ {
+  "case": "bubble",
+  "steps": [
+   {
+    "doc": "d1",
+    "action": "add",
+    "target": "s:256",
+    "box": {
+     "x": 40,
+     "y": 100,
+     "w": 400,
+     "h": 250
+    },
+    "chart_type": "bubble",
+    "data": [
+     {
+      "name": "B",
+      "values": [
+       3,
+       4,
+       5
+      ],
+      "size": [
+       1,
+       2,
+       3
+      ]
+     }
+    ],
+    "ref": "c",
+    "values": [
+     1,
+     2,
+     4
+    ]
+   }
+  ],
+  "replies": [
+   {
+    "ok": true,
+    "doc": "d1",
+    "summary": "Added a bubble chart 256.3",
+    "changed": [],
+    "created": [
+     "256.3"
+    ],
+    "removed": [],
+    "renamed": {},
+    "warnings": [],
+    "data": {
+     "address": "256.3",
+     "type": "bubble",
+     "title": null,
+     "categories": [
+      1,
+      2,
+      4
+     ],
+     "series": [
+      {
+       "name": "B",
+       "values": [
+        3,
+        4,
+        5
+       ]
+      }
+     ],
+     "legend": true,
+     "number_formats": {
+      "values": "General",
+      "data_labels": null,
+      "value_axis": "General"
+     }
+    },
+    "refs": {
+     "c": "256.3"
+    }
+   }
+  ],
+  "parts": {
+   "names": [
+    "ppt/embeddings/Microsoft_Excel_Worksheet1.xlsx",
+    "ppt/charts/chart1.xml",
+    "ppt/charts/_rels/chart1.xml.rels"
+   ],
+   "ppt/slides/slide1.xml": "<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id=\"3\" name=\"Chart 2\"><a:extLst><a:ext uri=\"{4D9F3A21-7C6B-4E52-9E1A-PPTXAGENTID01}\"><pa:id xmlns:pa=\"https://github.com/uvrt/pptx-agent/2026/ids\" val=\"3\"/></a:ext></a:extLst></p:cNvPr><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x=\"508000\" y=\"1270000\"/><a:ext cx=\"5080000\" cy=\"3175000\"/></p:xfrm><a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/chart\"><c:chart xmlns:c=\"http://schemas.openxmlformats.org/drawingml/2006/chart\" r:id=\"rId2\"/></a:graphicData></a:graphic></p:graphicFrame>",
+   "ppt/slides/_rels/slide1.xml.rels": [
+    [
+     "rId1",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout",
+     "../slideLayouts/slideLayout6.xml"
+    ],
+    [
+     "rId2",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart",
+     "../charts/chart1.xml"
+    ]
+   ],
+   "ppt/slides/_rels/slide2.xml.rels": [
+    [
+     "rId1",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout",
+     "../slideLayouts/slideLayout2.xml"
+    ]
+   ],
+   "ppt/charts/chart1.xml": {
+    "sha256": "4de8abb16b11ae6dc90f1bbc214eb850cb9de08c10dad69559131a4f7ecaaa82",
+    "len": 6203
+   },
+   "ppt/charts/_rels/chart1.xml.rels": [
+    [
+     "rId1",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/package",
+     "../embeddings/Microsoft_Excel_Worksheet1.xlsx"
+    ]
+   ],
+   "[Content_Types].xml": [
+    "<Default Extension=\"xlsx\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet\"/>",
+    "<Override PartName=\"/ppt/charts/chart1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.drawingml.chart+xml\"/>"
+   ],
+   "ppt/embeddings/Microsoft_Excel_Worksheet1.xlsx": {
+    "B1": "B",
+    "C1": "Size",
+    "A2": "1",
+    "B2": "3",
+    "C2": "1",
+    "A3": "2",
+    "B3": "4",
+    "C3": "2",
+    "A4": "4",
+    "B4": "5",
+    "C4": "3"
+   }
+  }
+ },
+ {
+  "case": "radar",
+  "steps": [
+   {
+    "doc": "d1",
+    "action": "add",
+    "target": "s:256",
+    "box": {
+     "x": 40,
+     "y": 100,
+     "w": 400,
+     "h": 250
+    },
+    "chart_type": "radar",
+    "categories": [
+     "Q1",
+     "Q2",
+     "Q3"
+    ],
+    "data": [
+     {
+      "name": "North",
+      "values": [
+       1,
+       2.5,
+       3
+      ]
+     },
+     {
+      "name": "South",
+      "values": [
+       4,
+       null,
+       6
+      ]
+     }
+    ],
+    "ref": "c"
+   }
+  ],
+  "replies": [
+   {
+    "ok": true,
+    "doc": "d1",
+    "summary": "Added a radar chart 256.3",
+    "changed": [],
+    "created": [
+     "256.3"
+    ],
+    "removed": [],
+    "renamed": {},
+    "warnings": [],
+    "data": {
+     "address": "256.3",
+     "type": "radar",
+     "title": null,
+     "categories": [
+      "Q1",
+      "Q2",
+      "Q3"
+     ],
+     "series": [
+      {
+       "name": "North",
+       "values": [
+        1,
+        2.5,
+        3
+       ]
+      },
+      {
+       "name": "South",
+       "values": [
+        4,
+        null,
+        6
+       ]
+      }
+     ],
+     "legend": true,
+     "number_formats": {
+      "values": "General",
+      "data_labels": null,
+      "value_axis": "General"
+     },
+     "blanks": "gap",
+     "blank_points": {
+      "South": "1 blank point (category 1)"
+     }
+    },
+    "refs": {
+     "c": "256.3"
+    }
+   }
+  ],
+  "parts": {
+   "names": [
+    "ppt/embeddings/Microsoft_Excel_Worksheet1.xlsx",
+    "ppt/charts/chart1.xml",
+    "ppt/charts/_rels/chart1.xml.rels"
+   ],
+   "ppt/slides/slide1.xml": "<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id=\"3\" name=\"Chart 2\"><a:extLst><a:ext uri=\"{4D9F3A21-7C6B-4E52-9E1A-PPTXAGENTID01}\"><pa:id xmlns:pa=\"https://github.com/uvrt/pptx-agent/2026/ids\" val=\"3\"/></a:ext></a:extLst></p:cNvPr><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x=\"508000\" y=\"1270000\"/><a:ext cx=\"5080000\" cy=\"3175000\"/></p:xfrm><a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/chart\"><c:chart xmlns:c=\"http://schemas.openxmlformats.org/drawingml/2006/chart\" r:id=\"rId2\"/></a:graphicData></a:graphic></p:graphicFrame>",
+   "ppt/slides/_rels/slide1.xml.rels": [
+    [
+     "rId1",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout",
+     "../slideLayouts/slideLayout6.xml"
+    ],
+    [
+     "rId2",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart",
+     "../charts/chart1.xml"
+    ]
+   ],
+   "ppt/slides/_rels/slide2.xml.rels": [
+    [
+     "rId1",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout",
+     "../slideLayouts/slideLayout2.xml"
+    ]
+   ],
+   "ppt/charts/chart1.xml": {
+    "sha256": "950dc1a245019cbe325f9598c3a94b5f65ac4e7c3816c6d5f419cabb10465df1",
+    "len": 6518
+   },
+   "ppt/charts/_rels/chart1.xml.rels": [
+    [
+     "rId1",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/package",
+     "../embeddings/Microsoft_Excel_Worksheet1.xlsx"
+    ]
+   ],
+   "[Content_Types].xml": [
+    "<Default Extension=\"xlsx\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet\"/>",
+    "<Override PartName=\"/ppt/charts/chart1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.drawingml.chart+xml\"/>"
+   ],
+   "ppt/embeddings/Microsoft_Excel_Worksheet1.xlsx": {
+    "B1": "North",
+    "C1": "South",
+    "A2": "Q1",
+    "B2": "1",
+    "C2": "4",
+    "A3": "Q2",
+    "B3": "2.5",
+    "A4": "Q3",
+    "B4": "3",
+    "C4": "6"
+   }
+  }
+ },
+ {
+  "case": "radar_filled",
+  "steps": [
+   {
+    "doc": "d1",
+    "action": "add",
+    "target": "s:256",
+    "box": {
+     "x": 40,
+     "y": 100,
+     "w": 400,
+     "h": 250
+    },
+    "chart_type": "radar_filled",
+    "categories": [
+     "Q1",
+     "Q2",
+     "Q3"
+    ],
+    "data": [
+     {
+      "name": "North",
+      "values": [
+       1,
+       2.5,
+       3
+      ]
+     },
+     {
+      "name": "South",
+      "values": [
+       4,
+       null,
+       6
+      ]
+     }
+    ],
+    "ref": "c"
+   }
+  ],
+  "replies": [
+   {
+    "ok": true,
+    "doc": "d1",
+    "summary": "Added a radar_filled chart 256.3",
+    "changed": [],
+    "created": [
+     "256.3"
+    ],
+    "removed": [],
+    "renamed": {},
+    "warnings": [],
+    "data": {
+     "address": "256.3",
+     "type": "radar",
+     "title": null,
+     "categories": [
+      "Q1",
+      "Q2",
+      "Q3"
+     ],
+     "series": [
+      {
+       "name": "North",
+       "values": [
+        1,
+        2.5,
+        3
+       ]
+      },
+      {
+       "name": "South",
+       "values": [
+        4,
+        null,
+        6
+       ]
+      }
+     ],
+     "legend": true,
+     "number_formats": {
+      "values": "General",
+      "data_labels": null,
+      "value_axis": "General"
+     },
+     "blanks": "gap",
+     "blank_points": {
+      "South": "1 blank point (category 1)"
+     }
+    },
+    "refs": {
+     "c": "256.3"
+    }
+   }
+  ],
+  "parts": {
+   "names": [
+    "ppt/embeddings/Microsoft_Excel_Worksheet1.xlsx",
+    "ppt/charts/chart1.xml",
+    "ppt/charts/_rels/chart1.xml.rels"
+   ],
+   "ppt/slides/slide1.xml": "<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id=\"3\" name=\"Chart 2\"><a:extLst><a:ext uri=\"{4D9F3A21-7C6B-4E52-9E1A-PPTXAGENTID01}\"><pa:id xmlns:pa=\"https://github.com/uvrt/pptx-agent/2026/ids\" val=\"3\"/></a:ext></a:extLst></p:cNvPr><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x=\"508000\" y=\"1270000\"/><a:ext cx=\"5080000\" cy=\"3175000\"/></p:xfrm><a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/chart\"><c:chart xmlns:c=\"http://schemas.openxmlformats.org/drawingml/2006/chart\" r:id=\"rId2\"/></a:graphicData></a:graphic></p:graphicFrame>",
+   "ppt/slides/_rels/slide1.xml.rels": [
+    [
+     "rId1",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout",
+     "../slideLayouts/slideLayout6.xml"
+    ],
+    [
+     "rId2",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart",
+     "../charts/chart1.xml"
+    ]
+   ],
+   "ppt/slides/_rels/slide2.xml.rels": [
+    [
+     "rId1",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout",
+     "../slideLayouts/slideLayout2.xml"
+    ]
+   ],
+   "ppt/charts/chart1.xml": {
+    "sha256": "1956047f78ad1ccb72583102285eac417380c75aea6a4b86136b8f6854745c52",
+    "len": 6397
+   },
+   "ppt/charts/_rels/chart1.xml.rels": [
+    [
+     "rId1",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/package",
+     "../embeddings/Microsoft_Excel_Worksheet1.xlsx"
+    ]
+   ],
+   "[Content_Types].xml": [
+    "<Default Extension=\"xlsx\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet\"/>",
+    "<Override PartName=\"/ppt/charts/chart1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.drawingml.chart+xml\"/>"
+   ],
+   "ppt/embeddings/Microsoft_Excel_Worksheet1.xlsx": {
+    "B1": "North",
+    "C1": "South",
+    "A2": "Q1",
+    "B2": "1",
+    "C2": "4",
+    "A3": "Q2",
+    "B3": "2.5",
+    "A4": "Q3",
+    "B4": "3",
+    "C4": "6"
+   }
+  }
+ },
+ {
+  "case": "dot",
+  "steps": [
+   {
+    "doc": "d1",
+    "action": "add",
+    "target": "s:256",
+    "box": {
+     "x": 40,
+     "y": 100,
+     "w": 400,
+     "h": 250
+    },
+    "chart_type": "dot",
+    "categories": [
+     "Q1",
+     "Q2",
+     "Q3"
+    ],
+    "data": [
+     {
+      "name": "North",
+      "values": [
+       1,
+       2.5,
+       3
+      ]
+     },
+     {
+      "name": "South",
+      "values": [
+       4,
+       null,
+       6
+      ]
+     }
+    ],
+    "ref": "c"
+   }
+  ],
+  "replies": [
+   {
+    "ok": true,
+    "doc": "d1",
+    "summary": "Added a dot chart 256.3",
+    "changed": [],
+    "created": [
+     "256.3"
+    ],
+    "removed": [],
+    "renamed": {},
+    "warnings": [],
+    "data": {
+     "address": "256.3",
+     "type": "dot",
+     "title": null,
+     "categories": [
+      "Q1",
+      "Q2",
+      "Q3"
+     ],
+     "series": [
+      {
+       "name": "North",
+       "values": [
+        1,
+        2.5,
+        3
+       ]
+      },
+      {
+       "name": "South",
+       "values": [
+        4,
+        null,
+        6
+       ]
+      }
+     ],
+     "legend": true,
+     "number_formats": {
+      "values": "General",
+      "data_labels": null,
+      "value_axis": "General"
+     },
+     "blanks": "gap",
+     "blank_points": {
+      "South": "1 blank point (category 1)"
+     }
+    },
+    "refs": {
+     "c": "256.3"
+    }
+   }
+  ],
+  "parts": {
+   "names": [
+    "ppt/embeddings/Microsoft_Excel_Worksheet1.xlsx",
+    "ppt/charts/chart1.xml",
+    "ppt/charts/_rels/chart1.xml.rels"
+   ],
+   "ppt/slides/slide1.xml": "<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id=\"3\" name=\"Chart 2\"><a:extLst><a:ext uri=\"{4D9F3A21-7C6B-4E52-9E1A-PPTXAGENTID01}\"><pa:id xmlns:pa=\"https://github.com/uvrt/pptx-agent/2026/ids\" val=\"3\"/></a:ext></a:extLst></p:cNvPr><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x=\"508000\" y=\"1270000\"/><a:ext cx=\"5080000\" cy=\"3175000\"/></p:xfrm><a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/chart\"><c:chart xmlns:c=\"http://schemas.openxmlformats.org/drawingml/2006/chart\" r:id=\"rId2\"/></a:graphicData></a:graphic></p:graphicFrame>",
+   "ppt/slides/_rels/slide1.xml.rels": [
+    [
+     "rId1",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout",
+     "../slideLayouts/slideLayout6.xml"
+    ],
+    [
+     "rId2",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart",
+     "../charts/chart1.xml"
+    ]
+   ],
+   "ppt/slides/_rels/slide2.xml.rels": [
+    [
+     "rId1",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout",
+     "../slideLayouts/slideLayout2.xml"
+    ]
+   ],
+   "ppt/charts/chart1.xml": {
+    "sha256": "33b8bed6980bcb7cbaaa000ab4aaa3db1eeaf1c238aa612530d419e631b2b921",
+    "len": 6871
+   },
+   "ppt/charts/_rels/chart1.xml.rels": [
+    [
+     "rId1",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/package",
+     "../embeddings/Microsoft_Excel_Worksheet1.xlsx"
+    ]
+   ],
+   "[Content_Types].xml": [
+    "<Default Extension=\"xlsx\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet\"/>",
+    "<Override PartName=\"/ppt/charts/chart1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.drawingml.chart+xml\"/>"
+   ],
+   "ppt/embeddings/Microsoft_Excel_Worksheet1.xlsx": {
+    "B1": "North",
+    "C1": "South",
+    "A2": "Q1",
+    "B2": "1",
+    "C2": "4",
+    "A3": "Q2",
+    "B3": "2.5",
+    "A4": "Q3",
+    "B4": "3",
+    "C4": "6"
+   }
+  }
+ },
+ {
+  "case": "titled",
+  "steps": [
+   {
+    "doc": "d1",
+    "action": "add",
+    "target": "s:256",
+    "box": {
+     "x": 40,
+     "y": 100,
+     "w": 400,
+     "h": 250
+    },
+    "chart_type": "column",
+    "categories": [
+     "Q1",
+     "Q2",
+     "Q3"
+    ],
+    "data": [
+     {
+      "name": "North",
+      "values": [
+       1,
+       2.5,
+       3
+      ]
+     },
+     {
+      "name": "South",
+      "values": [
+       4,
+       null,
+       6
+      ]
+     }
+    ],
+    "ref": "c",
+    "text": "Revenue",
+    "number_format": "#,##0.0",
+    "position": "top"
+   }
+  ],
+  "replies": [
+   {
+    "ok": true,
+    "doc": "d1",
+    "summary": "Added a column chart 256.3",
+    "changed": [],
+    "created": [
+     "256.3"
+    ],
+    "removed": [],
+    "renamed": {},
+    "warnings": [],
+    "data": {
+     "address": "256.3",
+     "type": "bar",
+     "title": "Revenue",
+     "categories": [
+      "Q1",
+      "Q2",
+      "Q3"
+     ],
+     "series": [
+      {
+       "name": "North",
+       "values": [
+        1,
+        2.5,
+        3
+       ]
+      },
+      {
+       "name": "South",
+       "values": [
+        4,
+        null,
+        6
+       ]
+      }
+     ],
+     "legend": true,
+     "number_formats": {
+      "values": "#,##0.0",
+      "data_labels": null,
+      "value_axis": "#,##0.0"
+     },
+     "gap_width": 219,
+     "blanks": "gap",
+     "blank_points": {
+      "South": "1 blank point (category 1)"
+     }
+    },
+    "refs": {
+     "c": "256.3"
+    }
+   }
+  ],
+  "parts": {
+   "names": [
+    "ppt/embeddings/Microsoft_Excel_Worksheet1.xlsx",
+    "ppt/charts/chart1.xml",
+    "ppt/charts/_rels/chart1.xml.rels"
+   ],
+   "ppt/slides/slide1.xml": "<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id=\"3\" name=\"Chart 2\"><a:extLst><a:ext uri=\"{4D9F3A21-7C6B-4E52-9E1A-PPTXAGENTID01}\"><pa:id xmlns:pa=\"https://github.com/uvrt/pptx-agent/2026/ids\" val=\"3\"/></a:ext></a:extLst></p:cNvPr><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x=\"508000\" y=\"1270000\"/><a:ext cx=\"5080000\" cy=\"3175000\"/></p:xfrm><a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/chart\"><c:chart xmlns:c=\"http://schemas.openxmlformats.org/drawingml/2006/chart\" r:id=\"rId2\"/></a:graphicData></a:graphic></p:graphicFrame>",
+   "ppt/slides/_rels/slide1.xml.rels": [
+    [
+     "rId1",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout",
+     "../slideLayouts/slideLayout6.xml"
+    ],
+    [
+     "rId2",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart",
+     "../charts/chart1.xml"
+    ]
+   ],
+   "ppt/slides/_rels/slide2.xml.rels": [
+    [
+     "rId1",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout",
+     "../slideLayouts/slideLayout2.xml"
+    ]
+   ],
+   "ppt/charts/chart1.xml": {
+    "sha256": "7a826b3e9b5ec70d253335c3f3cf8febe440712268a67635bd4cc023891a771d",
+    "len": 7673
+   },
+   "ppt/charts/_rels/chart1.xml.rels": [
+    [
+     "rId1",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/package",
+     "../embeddings/Microsoft_Excel_Worksheet1.xlsx"
+    ]
+   ],
+   "[Content_Types].xml": [
+    "<Default Extension=\"xlsx\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet\"/>",
+    "<Override PartName=\"/ppt/charts/chart1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.drawingml.chart+xml\"/>"
+   ],
+   "ppt/embeddings/Microsoft_Excel_Worksheet1.xlsx": {
+    "B1": "North",
+    "C1": "South",
+    "A2": "Q1",
+    "B2": "1",
+    "C2": "4",
+    "A3": "Q2",
+    "B3": "2.5",
+    "A4": "Q3",
+    "B4": "3",
+    "C4": "6"
+   }
+  }
+ },
+ {
+  "case": "no_legend",
+  "steps": [
+   {
+    "doc": "d1",
+    "action": "add",
+    "target": "s:256",
+    "box": {
+     "x": 40,
+     "y": 100,
+     "w": 400,
+     "h": 250
+    },
+    "chart_type": "column",
+    "categories": [
+     "Q1",
+     "Q2",
+     "Q3"
+    ],
+    "data": [
+     {
+      "name": "North",
+      "values": [
+       1,
+       2.5,
+       3
+      ]
+     },
+     {
+      "name": "South",
+      "values": [
+       4,
+       null,
+       6
+      ]
+     }
+    ],
+    "ref": "c",
+    "position": "none",
+    "gridlines": "none"
+   }
+  ],
+  "replies": [
+   {
+    "ok": true,
+    "doc": "d1",
+    "summary": "Added a column chart 256.3",
+    "changed": [],
+    "created": [
+     "256.3"
+    ],
+    "removed": [],
+    "renamed": {},
+    "warnings": [],
+    "data": {
+     "address": "256.3",
+     "type": "bar",
+     "title": null,
+     "categories": [
+      "Q1",
+      "Q2",
+      "Q3"
+     ],
+     "series": [
+      {
+       "name": "North",
+       "values": [
+        1,
+        2.5,
+        3
+       ]
+      },
+      {
+       "name": "South",
+       "values": [
+        4,
+        null,
+        6
+       ]
+      }
+     ],
+     "legend": false,
+     "number_formats": {
+      "values": "General",
+      "data_labels": null,
+      "value_axis": "General"
+     },
+     "gap_width": 219,
+     "blanks": "gap",
+     "blank_points": {
+      "South": "1 blank point (category 1)"
+     }
+    },
+    "refs": {
+     "c": "256.3"
+    }
+   }
+  ],
+  "parts": {
+   "names": [
+    "ppt/embeddings/Microsoft_Excel_Worksheet1.xlsx",
+    "ppt/charts/chart1.xml",
+    "ppt/charts/_rels/chart1.xml.rels"
+   ],
+   "ppt/slides/slide1.xml": "<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id=\"3\" name=\"Chart 2\"><a:extLst><a:ext uri=\"{4D9F3A21-7C6B-4E52-9E1A-PPTXAGENTID01}\"><pa:id xmlns:pa=\"https://github.com/uvrt/pptx-agent/2026/ids\" val=\"3\"/></a:ext></a:extLst></p:cNvPr><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x=\"508000\" y=\"1270000\"/><a:ext cx=\"5080000\" cy=\"3175000\"/></p:xfrm><a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/chart\"><c:chart xmlns:c=\"http://schemas.openxmlformats.org/drawingml/2006/chart\" r:id=\"rId2\"/></a:graphicData></a:graphic></p:graphicFrame>",
+   "ppt/slides/_rels/slide1.xml.rels": [
+    [
+     "rId1",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout",
+     "../slideLayouts/slideLayout6.xml"
+    ],
+    [
+     "rId2",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart",
+     "../charts/chart1.xml"
+    ]
+   ],
+   "ppt/slides/_rels/slide2.xml.rels": [
+    [
+     "rId1",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout",
+     "../slideLayouts/slideLayout2.xml"
+    ]
+   ],
+   "ppt/charts/chart1.xml": {
+    "sha256": "903730b4eaf86a17f8d20216d94fbc21e709e736a7735e0c6951e1f40b5afd7a",
+    "len": 5665
+   },
+   "ppt/charts/_rels/chart1.xml.rels": [
+    [
+     "rId1",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/package",
+     "../embeddings/Microsoft_Excel_Worksheet1.xlsx"
+    ]
+   ],
+   "[Content_Types].xml": [
+    "<Default Extension=\"xlsx\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet\"/>",
+    "<Override PartName=\"/ppt/charts/chart1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.drawingml.chart+xml\"/>"
+   ],
+   "ppt/embeddings/Microsoft_Excel_Worksheet1.xlsx": {
+    "B1": "North",
+    "C1": "South",
+    "A2": "Q1",
+    "B2": "1",
+    "C2": "4",
+    "A3": "Q2",
+    "B3": "2.5",
+    "A4": "Q3",
+    "B4": "3",
+    "C4": "6"
+   }
+  }
+ },
+ {
+  "case": "looks",
+  "steps": [
+   {
+    "doc": "d1",
+    "action": "add",
+    "target": "s:256",
+    "box": {
+     "x": 40,
+     "y": 100,
+     "w": 400,
+     "h": 250
+    },
+    "chart_type": "column",
+    "categories": [
+     "Q1",
+     "Q2",
+     "Q3"
+    ],
+    "data": [
+     {
+      "name": "North",
+      "values": [
+       1,
+       2.5,
+       3
+      ]
+     },
+     {
+      "name": "South",
+      "values": [
+       4,
+       null,
+       6
+      ]
+     }
+    ],
+    "ref": "c",
+    "colors": [
+     "accent2",
+     "FF0000"
+    ],
+    "data_labels": true,
+    "style": {
+     "font": "Arial",
+     "size": 14,
+     "bold": true
+    },
+    "part": "title",
+    "text": "T"
+   }
+  ],
+  "replies": [
+   {
+    "ok": true,
+    "doc": "d1",
+    "summary": "Added a column chart 256.3",
+    "changed": [],
+    "created": [
+     "256.3"
+    ],
+    "removed": [],
+    "renamed": {},
+    "warnings": [],
+    "data": {
+     "address": "256.3",
+     "type": "bar",
+     "title": "T",
+     "categories": [
+      "Q1",
+      "Q2",
+      "Q3"
+     ],
+     "series": [
+      {
+       "name": "North",
+       "values": [
+        1,
+        2.5,
+        3
+       ]
+      },
+      {
+       "name": "South",
+       "values": [
+        4,
+        null,
+        6
+       ]
+      }
+     ],
+     "legend": true,
+     "number_formats": {
+      "values": "General",
+      "data_labels": "General",
+      "value_axis": "General"
+     },
+     "gap_width": 219,
+     "blanks": "gap",
+     "blank_points": {
+      "South": "1 blank point (category 1)"
+     }
+    },
+    "refs": {
+     "c": "256.3"
+    }
+   }
+  ],
+  "parts": {
+   "names": [
+    "ppt/embeddings/Microsoft_Excel_Worksheet1.xlsx",
+    "ppt/charts/chart1.xml",
+    "ppt/charts/_rels/chart1.xml.rels"
+   ],
+   "ppt/slides/slide1.xml": "<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id=\"3\" name=\"Chart 2\"><a:extLst><a:ext uri=\"{4D9F3A21-7C6B-4E52-9E1A-PPTXAGENTID01}\"><pa:id xmlns:pa=\"https://github.com/uvrt/pptx-agent/2026/ids\" val=\"3\"/></a:ext></a:extLst></p:cNvPr><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x=\"508000\" y=\"1270000\"/><a:ext cx=\"5080000\" cy=\"3175000\"/></p:xfrm><a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/chart\"><c:chart xmlns:c=\"http://schemas.openxmlformats.org/drawingml/2006/chart\" r:id=\"rId2\"/></a:graphicData></a:graphic></p:graphicFrame>",
+   "ppt/slides/_rels/slide1.xml.rels": [
+    [
+     "rId1",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout",
+     "../slideLayouts/slideLayout6.xml"
+    ],
+    [
+     "rId2",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart",
+     "../charts/chart1.xml"
+    ]
+   ],
+   "ppt/slides/_rels/slide2.xml.rels": [
+    [
+     "rId1",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout",
+     "../slideLayouts/slideLayout2.xml"
+    ]
+   ],
+   "ppt/charts/chart1.xml": {
+    "sha256": "24da7da1003f1f38c5ab8a16e3cd3888449a9ec8f6c9db9c0980df2d354e9864",
+    "len": 9197
+   },
+   "ppt/charts/_rels/chart1.xml.rels": [
+    [
+     "rId1",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/package",
+     "../embeddings/Microsoft_Excel_Worksheet1.xlsx"
+    ]
+   ],
+   "[Content_Types].xml": [
+    "<Default Extension=\"xlsx\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet\"/>",
+    "<Override PartName=\"/ppt/charts/chart1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.drawingml.chart+xml\"/>"
+   ],
+   "ppt/embeddings/Microsoft_Excel_Worksheet1.xlsx": {
+    "B1": "North",
+    "C1": "South",
+    "A2": "Q1",
+    "B2": "1",
+    "C2": "4",
+    "A3": "Q2",
+    "B3": "2.5",
+    "A4": "Q3",
+    "B4": "3",
+    "C4": "6"
+   }
+  }
+ },
+ {
+  "case": "scaled",
+  "steps": [
+   {
+    "doc": "d1",
+    "action": "add",
+    "target": "s:256",
+    "box": {
+     "x": 40,
+     "y": 100,
+     "w": 400,
+     "h": 250
+    },
+    "chart_type": "column",
+    "categories": [
+     "Q1",
+     "Q2",
+     "Q3"
+    ],
+    "data": [
+     {
+      "name": "North",
+      "values": [
+       1,
+       2.5,
+       3
+      ]
+     },
+     {
+      "name": "South",
+      "values": [
+       4,
+       null,
+       6
+      ]
+     }
+    ],
+    "ref": "c",
+    "scale": {
+     "min": 0,
+     "max": 10,
+     "major_unit": 2
+    },
+    "axis": "value",
+    "gridlines": "both"
+   }
+  ],
+  "replies": [
+   {
+    "ok": true,
+    "doc": "d1",
+    "summary": "Added a column chart 256.3",
+    "changed": [],
+    "created": [
+     "256.3"
+    ],
+    "removed": [],
+    "renamed": {},
+    "warnings": [],
+    "data": {
+     "address": "256.3",
+     "type": "bar",
+     "title": null,
+     "categories": [
+      "Q1",
+      "Q2",
+      "Q3"
+     ],
+     "series": [
+      {
+       "name": "North",
+       "values": [
+        1,
+        2.5,
+        3
+       ]
+      },
+      {
+       "name": "South",
+       "values": [
+        4,
+        null,
+        6
+       ]
+      }
+     ],
+     "legend": true,
+     "number_formats": {
+      "values": "General",
+      "data_labels": null,
+      "value_axis": "General"
+     },
+     "gap_width": 219,
+     "blanks": "gap",
+     "blank_points": {
+      "South": "1 blank point (category 1)"
+     }
+    },
+    "refs": {
+     "c": "256.3"
+    }
+   }
+  ],
+  "parts": {
+   "names": [
+    "ppt/embeddings/Microsoft_Excel_Worksheet1.xlsx",
+    "ppt/charts/chart1.xml",
+    "ppt/charts/_rels/chart1.xml.rels"
+   ],
+   "ppt/slides/slide1.xml": "<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id=\"3\" name=\"Chart 2\"><a:extLst><a:ext uri=\"{4D9F3A21-7C6B-4E52-9E1A-PPTXAGENTID01}\"><pa:id xmlns:pa=\"https://github.com/uvrt/pptx-agent/2026/ids\" val=\"3\"/></a:ext></a:extLst></p:cNvPr><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x=\"508000\" y=\"1270000\"/><a:ext cx=\"5080000\" cy=\"3175000\"/></p:xfrm><a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/chart\"><c:chart xmlns:c=\"http://schemas.openxmlformats.org/drawingml/2006/chart\" r:id=\"rId2\"/></a:graphicData></a:graphic></p:graphicFrame>",
+   "ppt/slides/_rels/slide1.xml.rels": [
+    [
+     "rId1",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout",
+     "../slideLayouts/slideLayout6.xml"
+    ],
+    [
+     "rId2",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart",
+     "../charts/chart1.xml"
+    ]
+   ],
+   "ppt/slides/_rels/slide2.xml.rels": [
+    [
+     "rId1",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout",
+     "../slideLayouts/slideLayout2.xml"
+    ]
+   ],
+   "ppt/charts/chart1.xml": {
+    "sha256": "49706fc019965146acd53283805b01d84e194b2cc1fb6b7ba06c7990615c6f42",
+    "len": 6818
+   },
+   "ppt/charts/_rels/chart1.xml.rels": [
+    [
+     "rId1",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/package",
+     "../embeddings/Microsoft_Excel_Worksheet1.xlsx"
+    ]
+   ],
+   "[Content_Types].xml": [
+    "<Default Extension=\"xlsx\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet\"/>",
+    "<Override PartName=\"/ppt/charts/chart1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.drawingml.chart+xml\"/>"
+   ],
+   "ppt/embeddings/Microsoft_Excel_Worksheet1.xlsx": {
+    "B1": "North",
+    "C1": "South",
+    "A2": "Q1",
+    "B2": "1",
+    "C2": "4",
+    "A3": "Q2",
+    "B3": "2.5",
+    "A4": "Q3",
+    "B4": "3",
+    "C4": "6"
+   }
+  }
+ },
+ {
+  "case": "reversed",
+  "steps": [
+   {
+    "doc": "d1",
+    "action": "add",
+    "target": "s:256",
+    "box": {
+     "x": 40,
+     "y": 100,
+     "w": 400,
+     "h": 250
+    },
+    "chart_type": "bar",
+    "categories": [
+     "Q1",
+     "Q2",
+     "Q3"
+    ],
+    "data": [
+     {
+      "name": "North",
+      "values": [
+       1,
+       2.5,
+       3
+      ]
+     },
+     {
+      "name": "South",
+      "values": [
+       4,
+       null,
+       6
+      ]
+     }
+    ],
+    "ref": "c",
+    "scale": {
+     "reverse": true
+    },
+    "axis": "category"
+   }
+  ],
+  "replies": [
+   {
+    "ok": true,
+    "doc": "d1",
+    "summary": "Added a bar chart 256.3",
+    "changed": [],
+    "created": [
+     "256.3"
+    ],
+    "removed": [],
+    "renamed": {},
+    "warnings": [],
+    "data": {
+     "address": "256.3",
+     "type": "bar",
+     "title": null,
+     "categories": [
+      "Q1",
+      "Q2",
+      "Q3"
+     ],
+     "series": [
+      {
+       "name": "North",
+       "values": [
+        1,
+        2.5,
+        3
+       ]
+      },
+      {
+       "name": "South",
+       "values": [
+        4,
+        null,
+        6
+       ]
+      }
+     ],
+     "legend": true,
+     "number_formats": {
+      "values": "General",
+      "data_labels": null,
+      "value_axis": "General"
+     },
+     "gap_width": 182,
+     "blanks": "gap",
+     "blank_points": {
+      "South": "1 blank point (category 1)"
+     }
+    },
+    "refs": {
+     "c": "256.3"
+    }
+   }
+  ],
+  "parts": {
+   "names": [
+    "ppt/embeddings/Microsoft_Excel_Worksheet1.xlsx",
+    "ppt/charts/chart1.xml",
+    "ppt/charts/_rels/chart1.xml.rels"
+   ],
+   "ppt/slides/slide1.xml": "<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id=\"3\" name=\"Chart 2\"><a:extLst><a:ext uri=\"{4D9F3A21-7C6B-4E52-9E1A-PPTXAGENTID01}\"><pa:id xmlns:pa=\"https://github.com/uvrt/pptx-agent/2026/ids\" val=\"3\"/></a:ext></a:extLst></p:cNvPr><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x=\"508000\" y=\"1270000\"/><a:ext cx=\"5080000\" cy=\"3175000\"/></p:xfrm><a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/chart\"><c:chart xmlns:c=\"http://schemas.openxmlformats.org/drawingml/2006/chart\" r:id=\"rId2\"/></a:graphicData></a:graphic></p:graphicFrame>",
+   "ppt/slides/_rels/slide1.xml.rels": [
+    [
+     "rId1",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout",
+     "../slideLayouts/slideLayout6.xml"
+    ],
+    [
+     "rId2",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart",
+     "../charts/chart1.xml"
+    ]
+   ],
+   "ppt/slides/_rels/slide2.xml.rels": [
+    [
+     "rId1",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout",
+     "../slideLayouts/slideLayout2.xml"
+    ]
+   ],
+   "ppt/charts/chart1.xml": {
+    "sha256": "fdf27db9eb87b24a2027954c17085d9de2bcb6d468af93df684cf9c232916a6d",
+    "len": 6488
+   },
+   "ppt/charts/_rels/chart1.xml.rels": [
+    [
+     "rId1",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/package",
+     "../embeddings/Microsoft_Excel_Worksheet1.xlsx"
+    ]
+   ],
+   "[Content_Types].xml": [
+    "<Default Extension=\"xlsx\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet\"/>",
+    "<Override PartName=\"/ppt/charts/chart1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.drawingml.chart+xml\"/>"
+   ],
+   "ppt/embeddings/Microsoft_Excel_Worksheet1.xlsx": {
+    "B1": "North",
+    "C1": "South",
+    "A2": "Q1",
+    "B2": "1",
+    "C2": "4",
+    "A3": "Q2",
+    "B3": "2.5",
+    "A4": "Q3",
+    "B4": "3",
+    "C4": "6"
+   }
+  }
+ },
+ {
+  "case": "combo",
+  "steps": [
+   {
+    "doc": "d1",
+    "action": "add",
+    "target": "s:256",
+    "box": {
+     "x": 40,
+     "y": 100,
+     "w": 400,
+     "h": 250
+    },
+    "chart_type": "column",
+    "categories": [
+     "Q1",
+     "Q2",
+     "Q3"
+    ],
+    "data": [
+     {
+      "name": "A",
+      "values": [
+       1,
+       2,
+       3
+      ]
+     },
+     {
+      "name": "T",
+      "values": [
+       2,
+       2,
+       2
+      ],
+      "type": "line"
+     }
+    ],
+    "ref": "c"
+   }
+  ],
+  "replies": [
+   {
+    "ok": true,
+    "doc": "d1",
+    "summary": "Added a column chart 256.3",
+    "changed": [],
+    "created": [
+     "256.3"
+    ],
+    "removed": [],
+    "renamed": {},
+    "warnings": [],
+    "data": {
+     "address": "256.3",
+     "type": "bar",
+     "title": null,
+     "categories": [
+      "Q1",
+      "Q2",
+      "Q3"
+     ],
+     "series": [
+      {
+       "name": "A",
+       "values": [
+        1,
+        2,
+        3
+       ]
+      },
+      {
+       "name": "T",
+       "values": [
+        2,
+        2,
+        2
+       ]
+      }
+     ],
+     "legend": true,
+     "number_formats": {
+      "values": "General",
+      "data_labels": null,
+      "value_axis": "General"
+     },
+     "gap_width": 150
+    },
+    "refs": {
+     "c": "256.3"
+    }
+   }
+  ],
+  "parts": {
+   "names": [
+    "ppt/embeddings/Microsoft_Excel_Worksheet1.xlsx",
+    "ppt/charts/chart1.xml",
+    "ppt/charts/_rels/chart1.xml.rels"
+   ],
+   "ppt/slides/slide1.xml": "<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id=\"3\" name=\"Chart 2\"><a:extLst><a:ext uri=\"{4D9F3A21-7C6B-4E52-9E1A-PPTXAGENTID01}\"><pa:id xmlns:pa=\"https://github.com/uvrt/pptx-agent/2026/ids\" val=\"3\"/></a:ext></a:extLst></p:cNvPr><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x=\"508000\" y=\"1270000\"/><a:ext cx=\"5080000\" cy=\"3175000\"/></p:xfrm><a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/chart\"><c:chart xmlns:c=\"http://schemas.openxmlformats.org/drawingml/2006/chart\" r:id=\"rId2\"/></a:graphicData></a:graphic></p:graphicFrame>",
+   "ppt/slides/_rels/slide1.xml.rels": [
+    [
+     "rId1",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout",
+     "../slideLayouts/slideLayout6.xml"
+    ],
+    [
+     "rId2",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart",
+     "../charts/chart1.xml"
+    ]
+   ],
+   "ppt/slides/_rels/slide2.xml.rels": [
+    [
+     "rId1",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout",
+     "../slideLayouts/slideLayout2.xml"
+    ]
+   ],
+   "ppt/charts/chart1.xml": {
+    "sha256": "5310255eecbf87549be9f00be5a8edf657680dbaf4862b4226673af7868c743e",
+    "len": 6850
+   },
+   "ppt/charts/_rels/chart1.xml.rels": [
+    [
+     "rId1",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/package",
+     "../embeddings/Microsoft_Excel_Worksheet1.xlsx"
+    ]
+   ],
+   "[Content_Types].xml": [
+    "<Default Extension=\"xlsx\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet\"/>",
+    "<Override PartName=\"/ppt/charts/chart1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.drawingml.chart+xml\"/>"
+   ],
+   "ppt/embeddings/Microsoft_Excel_Worksheet1.xlsx": {
+    "B1": "A",
+    "C1": "T",
+    "A2": "Q1",
+    "B2": "1",
+    "C2": "2",
+    "A3": "Q2",
+    "B3": "2",
+    "C3": "2",
+    "A4": "Q3",
+    "B4": "3",
+    "C4": "2"
+   }
+  }
+ },
+ {
+  "case": "second",
+  "steps": [
+   {
+    "doc": "d1",
+    "action": "add",
+    "target": "s:256",
+    "box": {
+     "x": 40,
+     "y": 100,
+     "w": 400,
+     "h": 250
+    },
+    "chart_type": "column",
+    "categories": [
+     "Q1",
+     "Q2",
+     "Q3"
+    ],
+    "data": [
+     {
+      "name": "North",
+      "values": [
+       1,
+       2.5,
+       3
+      ]
+     },
+     {
+      "name": "South",
+      "values": [
+       4,
+       null,
+       6
+      ]
+     }
+    ],
+    "ref": "c"
+   },
+   {
+    "doc": "d1",
+    "action": "add",
+    "target": "s:256",
+    "box": {
+     "x": 450,
+     "y": 100,
+     "w": 200,
+     "h": 150
+    },
+    "chart_type": "column",
+    "categories": [
+     "Q1",
+     "Q2",
+     "Q3"
+    ],
+    "data": [
+     {
+      "name": "North",
+      "values": [
+       1,
+       2.5,
+       3
+      ]
+     },
+     {
+      "name": "South",
+      "values": [
+       4,
+       null,
+       6
+      ]
+     }
+    ],
+    "ref": "d"
+   }
+  ],
+  "replies": [
+   {
+    "ok": true,
+    "doc": "d1",
+    "summary": "Added a column chart 256.3",
+    "changed": [],
+    "created": [
+     "256.3"
+    ],
+    "removed": [],
+    "renamed": {},
+    "warnings": [],
+    "data": {
+     "address": "256.3",
+     "type": "bar",
+     "title": null,
+     "categories": [
+      "Q1",
+      "Q2",
+      "Q3"
+     ],
+     "series": [
+      {
+       "name": "North",
+       "values": [
+        1,
+        2.5,
+        3
+       ]
+      },
+      {
+       "name": "South",
+       "values": [
+        4,
+        null,
+        6
+       ]
+      }
+     ],
+     "legend": true,
+     "number_formats": {
+      "values": "General",
+      "data_labels": null,
+      "value_axis": "General"
+     },
+     "gap_width": 219,
+     "blanks": "gap",
+     "blank_points": {
+      "South": "1 blank point (category 1)"
+     }
+    },
+    "refs": {
+     "c": "256.3"
+    }
+   },
+   {
+    "ok": true,
+    "doc": "d1",
+    "summary": "Added a column chart 256.4",
+    "changed": [],
+    "created": [
+     "256.4"
+    ],
+    "removed": [],
+    "renamed": {},
+    "warnings": [],
+    "data": {
+     "address": "256.4",
+     "type": "bar",
+     "title": null,
+     "categories": [
+      "Q1",
+      "Q2",
+      "Q3"
+     ],
+     "series": [
+      {
+       "name": "North",
+       "values": [
+        1,
+        2.5,
+        3
+       ]
+      },
+      {
+       "name": "South",
+       "values": [
+        4,
+        null,
+        6
+       ]
+      }
+     ],
+     "legend": true,
+     "number_formats": {
+      "values": "General",
+      "data_labels": null,
+      "value_axis": "General"
+     },
+     "gap_width": 219,
+     "blanks": "gap",
+     "blank_points": {
+      "South": "1 blank point (category 1)"
+     }
+    },
+    "refs": {
+     "d": "256.4"
+    }
+   }
+  ],
+  "parts": {
+   "names": [
+    "ppt/embeddings/Microsoft_Excel_Worksheet1.xlsx",
+    "ppt/charts/chart1.xml",
+    "ppt/charts/_rels/chart1.xml.rels",
+    "ppt/embeddings/Microsoft_Excel_Worksheet2.xlsx",
+    "ppt/charts/chart2.xml",
+    "ppt/charts/_rels/chart2.xml.rels"
+   ],
+   "ppt/slides/slide1.xml": "<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id=\"3\" name=\"Chart 2\"><a:extLst><a:ext uri=\"{4D9F3A21-7C6B-4E52-9E1A-PPTXAGENTID01}\"><pa:id xmlns:pa=\"https://github.com/uvrt/pptx-agent/2026/ids\" val=\"3\"/></a:ext></a:extLst></p:cNvPr><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x=\"508000\" y=\"1270000\"/><a:ext cx=\"5080000\" cy=\"3175000\"/></p:xfrm><a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/chart\"><c:chart xmlns:c=\"http://schemas.openxmlformats.org/drawingml/2006/chart\" r:id=\"rId2\"/></a:graphicData></a:graphic></p:graphicFrame><p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id=\"4\" name=\"Chart 3\"><a:extLst><a:ext uri=\"{4D9F3A21-7C6B-4E52-9E1A-PPTXAGENTID01}\"><pa:id xmlns:pa=\"https://github.com/uvrt/pptx-agent/2026/ids\" val=\"4\"/></a:ext></a:extLst></p:cNvPr><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x=\"5715000\" y=\"1270000\"/><a:ext cx=\"2540000\" cy=\"1905000\"/></p:xfrm><a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/chart\"><c:chart xmlns:c=\"http://schemas.openxmlformats.org/drawingml/2006/chart\" r:id=\"rId3\"/></a:graphicData></a:graphic></p:graphicFrame>",
+   "ppt/slides/_rels/slide1.xml.rels": [
+    [
+     "rId1",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout",
+     "../slideLayouts/slideLayout6.xml"
+    ],
+    [
+     "rId2",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart",
+     "../charts/chart1.xml"
+    ],
+    [
+     "rId3",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart",
+     "../charts/chart2.xml"
+    ]
+   ],
+   "ppt/slides/_rels/slide2.xml.rels": [
+    [
+     "rId1",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout",
+     "../slideLayouts/slideLayout2.xml"
+    ]
+   ],
+   "ppt/charts/chart1.xml": {
+    "sha256": "c68eae2f19a571435ba8201db4e8c7ca1e312d0c74c5b919e166db545aecee2f",
+    "len": 6521
+   },
+   "ppt/charts/_rels/chart1.xml.rels": [
+    [
+     "rId1",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/package",
+     "../embeddings/Microsoft_Excel_Worksheet1.xlsx"
+    ]
+   ],
+   "ppt/charts/chart2.xml": {
+    "sha256": "120997eb54e5ec683bf07abde020a147e4552875c124396a04abcdf8e7d52531",
+    "len": 6521
+   },
+   "[Content_Types].xml": [
+    "<Default Extension=\"xlsx\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet\"/>",
+    "<Override PartName=\"/ppt/charts/chart1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.drawingml.chart+xml\"/>",
+    "<Override PartName=\"/ppt/charts/chart2.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.drawingml.chart+xml\"/>"
+   ],
+   "ppt/embeddings/Microsoft_Excel_Worksheet1.xlsx": {
+    "B1": "North",
+    "C1": "South",
+    "A2": "Q1",
+    "B2": "1",
+    "C2": "4",
+    "A3": "Q2",
+    "B3": "2.5",
+    "A4": "Q3",
+    "B4": "3",
+    "C4": "6"
+   },
+   "ppt/embeddings/Microsoft_Excel_Worksheet2.xlsx": {
+    "B1": "North",
+    "C1": "South",
+    "A2": "Q1",
+    "B2": "1",
+    "C2": "4",
+    "A3": "Q2",
+    "B3": "2.5",
+    "A4": "Q3",
+    "B4": "3",
+    "C4": "6"
+   }
+  }
+ },
+ {
+  "case": "on_slide_2",
+  "steps": [
+   {
+    "doc": "d1",
+    "action": "add",
+    "target": "s:257",
+    "box": {
+     "x": 40,
+     "y": 100,
+     "w": 400,
+     "h": 250
+    },
+    "chart_type": "column",
+    "categories": [
+     "Q1",
+     "Q2",
+     "Q3"
+    ],
+    "data": [
+     {
+      "name": "North",
+      "values": [
+       1,
+       2.5,
+       3
+      ]
+     },
+     {
+      "name": "South",
+      "values": [
+       4,
+       null,
+       6
+      ]
+     }
+    ],
+    "ref": "c"
+   }
+  ],
+  "replies": [
+   {
+    "ok": true,
+    "doc": "d1",
+    "summary": "Added a column chart 257.4",
+    "changed": [],
+    "created": [
+     "257.4"
+    ],
+    "removed": [],
+    "renamed": {},
+    "warnings": [],
+    "data": {
+     "address": "257.4",
+     "type": "bar",
+     "title": null,
+     "categories": [
+      "Q1",
+      "Q2",
+      "Q3"
+     ],
+     "series": [
+      {
+       "name": "North",
+       "values": [
+        1,
+        2.5,
+        3
+       ]
+      },
+      {
+       "name": "South",
+       "values": [
+        4,
+        null,
+        6
+       ]
+      }
+     ],
+     "legend": true,
+     "number_formats": {
+      "values": "General",
+      "data_labels": null,
+      "value_axis": "General"
+     },
+     "gap_width": 219,
+     "blanks": "gap",
+     "blank_points": {
+      "South": "1 blank point (category 1)"
+     }
+    },
+    "refs": {
+     "c": "257.4"
+    }
+   }
+  ],
+  "parts": {
+   "names": [
+    "ppt/embeddings/Microsoft_Excel_Worksheet1.xlsx",
+    "ppt/charts/chart1.xml",
+    "ppt/charts/_rels/chart1.xml.rels"
+   ],
+   "ppt/slides/_rels/slide1.xml.rels": [
+    [
+     "rId1",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout",
+     "../slideLayouts/slideLayout6.xml"
+    ]
+   ],
+   "ppt/slides/slide2.xml": "<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id=\"4\" name=\"Chart 3\"><a:extLst><a:ext uri=\"{4D9F3A21-7C6B-4E52-9E1A-PPTXAGENTID01}\"><pa:id xmlns:pa=\"https://github.com/uvrt/pptx-agent/2026/ids\" val=\"4\"/></a:ext></a:extLst></p:cNvPr><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x=\"508000\" y=\"1270000\"/><a:ext cx=\"5080000\" cy=\"3175000\"/></p:xfrm><a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/chart\"><c:chart xmlns:c=\"http://schemas.openxmlformats.org/drawingml/2006/chart\" r:id=\"rId2\"/></a:graphicData></a:graphic></p:graphicFrame>",
+   "ppt/slides/_rels/slide2.xml.rels": [
+    [
+     "rId1",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout",
+     "../slideLayouts/slideLayout2.xml"
+    ],
+    [
+     "rId2",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart",
+     "../charts/chart1.xml"
+    ]
+   ],
+   "ppt/charts/chart1.xml": {
+    "sha256": "c68eae2f19a571435ba8201db4e8c7ca1e312d0c74c5b919e166db545aecee2f",
+    "len": 6521
+   },
+   "ppt/charts/_rels/chart1.xml.rels": [
+    [
+     "rId1",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/package",
+     "../embeddings/Microsoft_Excel_Worksheet1.xlsx"
+    ]
+   ],
+   "[Content_Types].xml": [
+    "<Default Extension=\"xlsx\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet\"/>",
+    "<Override PartName=\"/ppt/charts/chart1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.drawingml.chart+xml\"/>"
+   ],
+   "ppt/embeddings/Microsoft_Excel_Worksheet1.xlsx": {
+    "B1": "North",
+    "C1": "South",
+    "A2": "Q1",
+    "B2": "1",
+    "C2": "4",
+    "A3": "Q2",
+    "B3": "2.5",
+    "A4": "Q3",
+    "B4": "3",
+    "C4": "6"
+   }
+  }
+ },
+ {
+  "case": "width",
+  "steps": [
+   {
+    "doc": "d1",
+    "action": "add",
+    "target": "s:256",
+    "box": {
+     "x": 40,
+     "y": 100,
+     "w": 400,
+     "h": 250
+    },
+    "chart_type": "column",
+    "categories": [
+     "Q1",
+     "Q2",
+     "Q3"
+    ],
+    "data": [
+     {
+      "name": "North",
+      "values": [
+       1,
+       2.5,
+       3
+      ]
+     },
+     {
+      "name": "South",
+      "values": [
+       4,
+       null,
+       6
+      ]
+     }
+    ],
+    "ref": "c",
+    "width": 300
+   }
+  ],
+  "replies": [
+   {
+    "ok": false,
+    "doc": "d1",
+    "error": {
+     "code": "invalid_arguments",
+     "message": "width is for documents; on a slide give box",
+     "field": "width",
+     "valid_options": []
+    }
+   }
+  ],
+  "parts": {
+   "names": [],
+   "ppt/slides/_rels/slide1.xml.rels": [
+    [
+     "rId1",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout",
+     "../slideLayouts/slideLayout6.xml"
+    ]
+   ],
+   "ppt/slides/_rels/slide2.xml.rels": [
+    [
+     "rId1",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout",
+     "../slideLayouts/slideLayout2.xml"
+    ]
+   ],
+   "[Content_Types].xml": []
+  }
+ },
+ {
+  "case": "no_box",
+  "steps": [
+   {
+    "doc": "d1",
+    "action": "add",
+    "target": "s:256",
+    "chart_type": "column",
+    "categories": [
+     "Q1",
+     "Q2",
+     "Q3"
+    ],
+    "data": [
+     {
+      "name": "North",
+      "values": [
+       1,
+       2.5,
+       3
+      ]
+     },
+     {
+      "name": "South",
+      "values": [
+       4,
+       null,
+       6
+      ]
+     }
+    ],
+    "ref": "c"
+   }
+  ],
+  "replies": [
+   {
+    "ok": false,
+    "doc": "d1",
+    "error": {
+     "code": "invalid_arguments",
+     "message": "add needs box: the frame as {x, y, w, h} in pt",
+     "field": "box",
+     "valid_options": []
+    }
+   }
+  ],
+  "parts": {
+   "names": [],
+   "ppt/slides/_rels/slide1.xml.rels": [
+    [
+     "rId1",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout",
+     "../slideLayouts/slideLayout6.xml"
+    ]
+   ],
+   "ppt/slides/_rels/slide2.xml.rels": [
+    [
+     "rId1",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout",
+     "../slideLayouts/slideLayout2.xml"
+    ]
+   ],
+   "[Content_Types].xml": []
+  }
+ },
+ {
+  "case": "negative",
+  "steps": [
+   {
+    "doc": "d1",
+    "action": "add",
+    "target": "s:256",
+    "box": {
+     "x": 0,
+     "y": 0,
+     "w": -5,
+     "h": 10
+    },
+    "chart_type": "column",
+    "categories": [
+     "Q1",
+     "Q2",
+     "Q3"
+    ],
+    "data": [
+     {
+      "name": "North",
+      "values": [
+       1,
+       2.5,
+       3
+      ]
+     },
+     {
+      "name": "South",
+      "values": [
+       4,
+       null,
+       6
+      ]
+     }
+    ],
+    "ref": "c"
+   }
+  ],
+  "replies": [
+   {
+    "ok": false,
+    "doc": "d1",
+    "error": {
+     "code": "invalid_arguments",
+     "message": "a shape's width and height cannot be negative",
+     "valid_options": []
+    }
+   }
+  ],
+  "parts": {
+   "names": [],
+   "ppt/slides/_rels/slide1.xml.rels": [
+    [
+     "rId1",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout",
+     "../slideLayouts/slideLayout6.xml"
+    ]
+   ],
+   "ppt/slides/_rels/slide2.xml.rels": [
+    [
+     "rId1",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout",
+     "../slideLayouts/slideLayout2.xml"
+    ]
+   ],
+   "[Content_Types].xml": []
+  }
+ },
+ {
+  "case": "bad_slide",
+  "steps": [
+   {
+    "doc": "d1",
+    "action": "add",
+    "target": "s:999",
+    "box": {
+     "x": 40,
+     "y": 100,
+     "w": 400,
+     "h": 250
+    },
+    "chart_type": "column",
+    "categories": [
+     "Q1",
+     "Q2",
+     "Q3"
+    ],
+    "data": [
+     {
+      "name": "North",
+      "values": [
+       1,
+       2.5,
+       3
+      ]
+     },
+     {
+      "name": "South",
+      "values": [
+       4,
+       null,
+       6
+      ]
+     }
+    ],
+    "ref": "c"
+   }
+  ],
+  "replies": [
+   {
+    "ok": false,
+    "doc": "d1",
+    "error": {
+     "code": "not_found",
+     "message": "no slide 's:999'",
+     "field": "target",
+     "valid_options": [
+      "s:256",
+      "s:257",
+      "s:258"
+     ]
+    }
+   }
+  ],
+  "parts": {
+   "names": [],
+   "ppt/slides/_rels/slide1.xml.rels": [
+    [
+     "rId1",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout",
+     "../slideLayouts/slideLayout6.xml"
+    ]
+   ],
+   "ppt/slides/_rels/slide2.xml.rels": [
+    [
+     "rId1",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout",
+     "../slideLayouts/slideLayout2.xml"
+    ]
+   ],
+   "[Content_Types].xml": []
+  }
+ },
+ {
+  "case": "layout",
+  "steps": [
+   {
+    "doc": "d1",
+    "action": "add",
+    "target": "L1",
+    "box": {
+     "x": 40,
+     "y": 100,
+     "w": 400,
+     "h": 250
+    },
+    "chart_type": "column",
+    "categories": [
+     "Q1",
+     "Q2",
+     "Q3"
+    ],
+    "data": [
+     {
+      "name": "North",
+      "values": [
+       1,
+       2.5,
+       3
+      ]
+     },
+     {
+      "name": "South",
+      "values": [
+       4,
+       null,
+       6
+      ]
+     }
+    ],
+    "ref": "c"
+   }
+  ],
+  "replies": [
+   {
+    "ok": false,
+    "doc": "d1",
+    "error": {
+     "code": "not_found",
+     "message": "no slide 'L1'",
+     "field": "target",
+     "valid_options": [
+      "s:256",
+      "s:257",
+      "s:258"
+     ]
+    }
+   }
+  ],
+  "parts": {
+   "names": [],
+   "ppt/slides/_rels/slide1.xml.rels": [
+    [
+     "rId1",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout",
+     "../slideLayouts/slideLayout6.xml"
+    ]
+   ],
+   "ppt/slides/_rels/slide2.xml.rels": [
+    [
+     "rId1",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout",
+     "../slideLayouts/slideLayout2.xml"
+    ]
+   ],
+   "[Content_Types].xml": []
+  }
+ },
+ {
+  "case": "set_values",
+  "steps": [
+   {
+    "doc": "d1",
+    "action": "add",
+    "target": "s:256",
+    "box": {
+     "x": 40,
+     "y": 100,
+     "w": 400,
+     "h": 250
+    },
+    "chart_type": "column",
+    "categories": [
+     "Q1",
+     "Q2",
+     "Q3"
+    ],
+    "data": [
+     {
+      "name": "North",
+      "values": [
+       1,
+       2.5,
+       3
+      ]
+     },
+     {
+      "name": "South",
+      "values": [
+       4,
+       null,
+       6
+      ]
+     }
+    ],
+    "ref": "c"
+   },
+   {
+    "doc": "d1",
+    "action": "set_values",
+    "target": "$c",
+    "series": "South",
+    "values": [
+     7,
+     8,
+     9
+    ]
+   }
+  ],
+  "replies": [
+   {
+    "ok": true,
+    "doc": "d1",
+    "summary": "Added a column chart 256.3",
+    "changed": [],
+    "created": [
+     "256.3"
+    ],
+    "removed": [],
+    "renamed": {},
+    "warnings": [],
+    "data": {
+     "address": "256.3",
+     "type": "bar",
+     "title": null,
+     "categories": [
+      "Q1",
+      "Q2",
+      "Q3"
+     ],
+     "series": [
+      {
+       "name": "North",
+       "values": [
+        1,
+        2.5,
+        3
+       ]
+      },
+      {
+       "name": "South",
+       "values": [
+        4,
+        null,
+        6
+       ]
+      }
+     ],
+     "legend": true,
+     "number_formats": {
+      "values": "General",
+      "data_labels": null,
+      "value_axis": "General"
+     },
+     "gap_width": 219,
+     "blanks": "gap",
+     "blank_points": {
+      "South": "1 blank point (category 1)"
+     }
+    },
+    "refs": {
+     "c": "256.3"
+    }
+   },
+   {
+    "ok": true,
+    "doc": "d1",
+    "summary": "set_values on chart 256.3",
+    "changed": [
+     "256.3"
+    ],
+    "created": [],
+    "removed": [],
+    "renamed": {},
+    "warnings": [],
+    "data": {
+     "address": "256.3",
+     "type": "bar",
+     "title": null,
+     "categories": [
+      "Q1",
+      "Q2",
+      "Q3"
+     ],
+     "series": [
+      {
+       "name": "North",
+       "values": [
+        1,
+        2.5,
+        3
+       ]
+      },
+      {
+       "name": "South",
+       "values": [
+        7,
+        8,
+        9
+       ]
+      }
+     ],
+     "legend": true,
+     "number_formats": {
+      "values": "General",
+      "data_labels": null,
+      "value_axis": "General"
+     },
+     "gap_width": 219
+    }
+   }
+  ],
+  "parts": {
+   "names": [
+    "ppt/embeddings/Microsoft_Excel_Worksheet1.xlsx",
+    "ppt/charts/chart1.xml",
+    "ppt/charts/_rels/chart1.xml.rels"
+   ],
+   "ppt/slides/slide1.xml": "<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id=\"3\" name=\"Chart 2\"><a:extLst><a:ext uri=\"{4D9F3A21-7C6B-4E52-9E1A-PPTXAGENTID01}\"><pa:id xmlns:pa=\"https://github.com/uvrt/pptx-agent/2026/ids\" val=\"3\"/></a:ext></a:extLst></p:cNvPr><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x=\"508000\" y=\"1270000\"/><a:ext cx=\"5080000\" cy=\"3175000\"/></p:xfrm><a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/chart\"><c:chart xmlns:c=\"http://schemas.openxmlformats.org/drawingml/2006/chart\" r:id=\"rId2\"/></a:graphicData></a:graphic></p:graphicFrame>",
+   "ppt/slides/_rels/slide1.xml.rels": [
+    [
+     "rId1",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout",
+     "../slideLayouts/slideLayout6.xml"
+    ],
+    [
+     "rId2",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart",
+     "../charts/chart1.xml"
+    ]
+   ],
+   "ppt/slides/_rels/slide2.xml.rels": [
+    [
+     "rId1",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout",
+     "../slideLayouts/slideLayout2.xml"
+    ]
+   ],
+   "ppt/charts/chart1.xml": {
+    "sha256": "ef52e6efd133d3f1e0da5a689a6a306cf87a825cfdc2029e6ac5eee2514e0cfb",
+    "len": 6554
+   },
+   "ppt/charts/_rels/chart1.xml.rels": [
+    [
+     "rId1",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/package",
+     "../embeddings/Microsoft_Excel_Worksheet1.xlsx"
+    ]
+   ],
+   "[Content_Types].xml": [
+    "<Default Extension=\"xlsx\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet\"/>",
+    "<Override PartName=\"/ppt/charts/chart1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.drawingml.chart+xml\"/>"
+   ],
+   "ppt/embeddings/Microsoft_Excel_Worksheet1.xlsx": {
+    "B1": "North",
+    "C1": "South",
+    "A2": "Q1",
+    "B2": "1",
+    "C2": "7",
+    "A3": "Q2",
+    "B3": "2.5",
+    "C3": "8",
+    "A4": "Q3",
+    "B4": "3",
+    "C4": "9"
+   }
+  }
+ },
+ {
+  "case": "set_value",
+  "steps": [
+   {
+    "doc": "d1",
+    "action": "add",
+    "target": "s:256",
+    "box": {
+     "x": 40,
+     "y": 100,
+     "w": 400,
+     "h": 250
+    },
+    "chart_type": "column",
+    "categories": [
+     "Q1",
+     "Q2",
+     "Q3"
+    ],
+    "data": [
+     {
+      "name": "North",
+      "values": [
+       1,
+       2.5,
+       3
+      ]
+     },
+     {
+      "name": "South",
+      "values": [
+       4,
+       null,
+       6
+      ]
+     }
+    ],
+    "ref": "c"
+   },
+   {
+    "doc": "d1",
+    "action": "set_value",
+    "target": "$c",
+    "series": "0",
+    "category": "Q2",
+    "value": 42
+   }
+  ],
+  "replies": [
+   {
+    "ok": true,
+    "doc": "d1",
+    "summary": "Added a column chart 256.3",
+    "changed": [],
+    "created": [
+     "256.3"
+    ],
+    "removed": [],
+    "renamed": {},
+    "warnings": [],
+    "data": {
+     "address": "256.3",
+     "type": "bar",
+     "title": null,
+     "categories": [
+      "Q1",
+      "Q2",
+      "Q3"
+     ],
+     "series": [
+      {
+       "name": "North",
+       "values": [
+        1,
+        2.5,
+        3
+       ]
+      },
+      {
+       "name": "South",
+       "values": [
+        4,
+        null,
+        6
+       ]
+      }
+     ],
+     "legend": true,
+     "number_formats": {
+      "values": "General",
+      "data_labels": null,
+      "value_axis": "General"
+     },
+     "gap_width": 219,
+     "blanks": "gap",
+     "blank_points": {
+      "South": "1 blank point (category 1)"
+     }
+    },
+    "refs": {
+     "c": "256.3"
+    }
+   },
+   {
+    "ok": true,
+    "doc": "d1",
+    "summary": "set_value on chart 256.3",
+    "changed": [
+     "256.3"
+    ],
+    "created": [],
+    "removed": [],
+    "renamed": {},
+    "warnings": [],
+    "data": {
+     "address": "256.3",
+     "type": "bar",
+     "title": null,
+     "categories": [
+      "Q1",
+      "Q2",
+      "Q3"
+     ],
+     "series": [
+      {
+       "name": "North",
+       "values": [
+        1,
+        42,
+        3
+       ]
+      },
+      {
+       "name": "South",
+       "values": [
+        4,
+        null,
+        6
+       ]
+      }
+     ],
+     "legend": true,
+     "number_formats": {
+      "values": "General",
+      "data_labels": null,
+      "value_axis": "General"
+     },
+     "gap_width": 219,
+     "blanks": "gap",
+     "blank_points": {
+      "South": "1 blank point (category 1)"
+     }
+    }
+   }
+  ],
+  "parts": {
+   "names": [
+    "ppt/embeddings/Microsoft_Excel_Worksheet1.xlsx",
+    "ppt/charts/chart1.xml",
+    "ppt/charts/_rels/chart1.xml.rels"
+   ],
+   "ppt/slides/slide1.xml": "<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id=\"3\" name=\"Chart 2\"><a:extLst><a:ext uri=\"{4D9F3A21-7C6B-4E52-9E1A-PPTXAGENTID01}\"><pa:id xmlns:pa=\"https://github.com/uvrt/pptx-agent/2026/ids\" val=\"3\"/></a:ext></a:extLst></p:cNvPr><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x=\"508000\" y=\"1270000\"/><a:ext cx=\"5080000\" cy=\"3175000\"/></p:xfrm><a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/chart\"><c:chart xmlns:c=\"http://schemas.openxmlformats.org/drawingml/2006/chart\" r:id=\"rId2\"/></a:graphicData></a:graphic></p:graphicFrame>",
+   "ppt/slides/_rels/slide1.xml.rels": [
+    [
+     "rId1",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout",
+     "../slideLayouts/slideLayout6.xml"
+    ],
+    [
+     "rId2",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart",
+     "../charts/chart1.xml"
+    ]
+   ],
+   "ppt/slides/_rels/slide2.xml.rels": [
+    [
+     "rId1",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout",
+     "../slideLayouts/slideLayout2.xml"
+    ]
+   ],
+   "ppt/charts/chart1.xml": {
+    "sha256": "2377b56ffc964700d235958c4fb3ef32b608d7d554927fe226389298c453c09f",
+    "len": 6520
+   },
+   "ppt/charts/_rels/chart1.xml.rels": [
+    [
+     "rId1",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/package",
+     "../embeddings/Microsoft_Excel_Worksheet1.xlsx"
+    ]
+   ],
+   "[Content_Types].xml": [
+    "<Default Extension=\"xlsx\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet\"/>",
+    "<Override PartName=\"/ppt/charts/chart1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.drawingml.chart+xml\"/>"
+   ],
+   "ppt/embeddings/Microsoft_Excel_Worksheet1.xlsx": {
+    "B1": "North",
+    "C1": "South",
+    "A2": "Q1",
+    "B2": "1",
+    "C2": "4",
+    "A3": "Q2",
+    "B3": "42",
+    "A4": "Q3",
+    "B4": "3",
+    "C4": "6"
+   }
+  }
+ },
+ {
+  "case": "rename",
+  "steps": [
+   {
+    "doc": "d1",
+    "action": "add",
+    "target": "s:256",
+    "box": {
+     "x": 40,
+     "y": 100,
+     "w": 400,
+     "h": 250
+    },
+    "chart_type": "column",
+    "categories": [
+     "Q1",
+     "Q2",
+     "Q3"
+    ],
+    "data": [
+     {
+      "name": "North",
+      "values": [
+       1,
+       2.5,
+       3
+      ]
+     },
+     {
+      "name": "South",
+      "values": [
+       4,
+       null,
+       6
+      ]
+     }
+    ],
+    "ref": "c"
+   },
+   {
+    "doc": "d1",
+    "action": "rename_series",
+    "target": "$c",
+    "series": "North",
+    "text": "N"
+   },
+   {
+    "doc": "d1",
+    "action": "rename_category",
+    "target": "$c",
+    "category": "0",
+    "text": "First"
+   }
+  ],
+  "replies": [
+   {
+    "ok": true,
+    "doc": "d1",
+    "summary": "Added a column chart 256.3",
+    "changed": [],
+    "created": [
+     "256.3"
+    ],
+    "removed": [],
+    "renamed": {},
+    "warnings": [],
+    "data": {
+     "address": "256.3",
+     "type": "bar",
+     "title": null,
+     "categories": [
+      "Q1",
+      "Q2",
+      "Q3"
+     ],
+     "series": [
+      {
+       "name": "North",
+       "values": [
+        1,
+        2.5,
+        3
+       ]
+      },
+      {
+       "name": "South",
+       "values": [
+        4,
+        null,
+        6
+       ]
+      }
+     ],
+     "legend": true,
+     "number_formats": {
+      "values": "General",
+      "data_labels": null,
+      "value_axis": "General"
+     },
+     "gap_width": 219,
+     "blanks": "gap",
+     "blank_points": {
+      "South": "1 blank point (category 1)"
+     }
+    },
+    "refs": {
+     "c": "256.3"
+    }
+   },
+   {
+    "ok": true,
+    "doc": "d1",
+    "summary": "rename_series on chart 256.3",
+    "changed": [
+     "256.3"
+    ],
+    "created": [],
+    "removed": [],
+    "renamed": {},
+    "warnings": [],
+    "data": {
+     "address": "256.3",
+     "type": "bar",
+     "title": null,
+     "categories": [
+      "Q1",
+      "Q2",
+      "Q3"
+     ],
+     "series": [
+      {
+       "name": "N",
+       "values": [
+        1,
+        2.5,
+        3
+       ]
+      },
+      {
+       "name": "South",
+       "values": [
+        4,
+        null,
+        6
+       ]
+      }
+     ],
+     "legend": true,
+     "number_formats": {
+      "values": "General",
+      "data_labels": null,
+      "value_axis": "General"
+     },
+     "gap_width": 219,
+     "blanks": "gap",
+     "blank_points": {
+      "South": "1 blank point (category 1)"
+     }
+    }
+   },
+   {
+    "ok": true,
+    "doc": "d1",
+    "summary": "rename_category on chart 256.3",
+    "changed": [
+     "256.3"
+    ],
+    "created": [],
+    "removed": [],
+    "renamed": {},
+    "warnings": [],
+    "data": {
+     "address": "256.3",
+     "type": "bar",
+     "title": null,
+     "categories": [
+      "First",
+      "Q2",
+      "Q3"
+     ],
+     "series": [
+      {
+       "name": "N",
+       "values": [
+        1,
+        2.5,
+        3
+       ]
+      },
+      {
+       "name": "South",
+       "values": [
+        4,
+        null,
+        6
+       ]
+      }
+     ],
+     "legend": true,
+     "number_formats": {
+      "values": "General",
+      "data_labels": null,
+      "value_axis": "General"
+     },
+     "gap_width": 219,
+     "blanks": "gap",
+     "blank_points": {
+      "South": "1 blank point (category 1)"
+     }
+    }
+   }
+  ],
+  "parts": {
+   "names": [
+    "ppt/embeddings/Microsoft_Excel_Worksheet1.xlsx",
+    "ppt/charts/chart1.xml",
+    "ppt/charts/_rels/chart1.xml.rels"
+   ],
+   "ppt/slides/slide1.xml": "<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id=\"3\" name=\"Chart 2\"><a:extLst><a:ext uri=\"{4D9F3A21-7C6B-4E52-9E1A-PPTXAGENTID01}\"><pa:id xmlns:pa=\"https://github.com/uvrt/pptx-agent/2026/ids\" val=\"3\"/></a:ext></a:extLst></p:cNvPr><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x=\"508000\" y=\"1270000\"/><a:ext cx=\"5080000\" cy=\"3175000\"/></p:xfrm><a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/chart\"><c:chart xmlns:c=\"http://schemas.openxmlformats.org/drawingml/2006/chart\" r:id=\"rId2\"/></a:graphicData></a:graphic></p:graphicFrame>",
+   "ppt/slides/_rels/slide1.xml.rels": [
+    [
+     "rId1",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout",
+     "../slideLayouts/slideLayout6.xml"
+    ],
+    [
+     "rId2",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart",
+     "../charts/chart1.xml"
+    ]
+   ],
+   "ppt/slides/_rels/slide2.xml.rels": [
+    [
+     "rId1",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout",
+     "../slideLayouts/slideLayout2.xml"
+    ]
+   ],
+   "ppt/charts/chart1.xml": {
+    "sha256": "040597e079cd0db662d1f028e11d160aaea995df710b387e019d5bf0e1f77c3e",
+    "len": 6523
+   },
+   "ppt/charts/_rels/chart1.xml.rels": [
+    [
+     "rId1",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/package",
+     "../embeddings/Microsoft_Excel_Worksheet1.xlsx"
+    ]
+   ],
+   "[Content_Types].xml": [
+    "<Default Extension=\"xlsx\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet\"/>",
+    "<Override PartName=\"/ppt/charts/chart1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.drawingml.chart+xml\"/>"
+   ],
+   "ppt/embeddings/Microsoft_Excel_Worksheet1.xlsx": {
+    "B1": "N",
+    "C1": "South",
+    "A2": "First",
+    "B2": "1",
+    "C2": "4",
+    "A3": "Q2",
+    "B3": "2.5",
+    "A4": "Q3",
+    "B4": "3",
+    "C4": "6"
+   }
+  }
+ },
+ {
+  "case": "categories",
+  "steps": [
+   {
+    "doc": "d1",
+    "action": "add",
+    "target": "s:256",
+    "box": {
+     "x": 40,
+     "y": 100,
+     "w": 400,
+     "h": 250
+    },
+    "chart_type": "column",
+    "categories": [
+     "Q1",
+     "Q2",
+     "Q3"
+    ],
+    "data": [
+     {
+      "name": "North",
+      "values": [
+       1,
+       2.5,
+       3
+      ]
+     },
+     {
+      "name": "South",
+      "values": [
+       4,
+       null,
+       6
+      ]
+     }
+    ],
+    "ref": "c"
+   },
+   {
+    "doc": "d1",
+    "action": "add_category",
+    "target": "$c",
+    "text": "Q4",
+    "values": [
+     5,
+     6
+    ]
+   },
+   {
+    "doc": "d1",
+    "action": "remove_category",
+    "target": "$c",
+    "category": "Q1"
+   }
+  ],
+  "replies": [
+   {
+    "ok": true,
+    "doc": "d1",
+    "summary": "Added a column chart 256.3",
+    "changed": [],
+    "created": [
+     "256.3"
+    ],
+    "removed": [],
+    "renamed": {},
+    "warnings": [],
+    "data": {
+     "address": "256.3",
+     "type": "bar",
+     "title": null,
+     "categories": [
+      "Q1",
+      "Q2",
+      "Q3"
+     ],
+     "series": [
+      {
+       "name": "North",
+       "values": [
+        1,
+        2.5,
+        3
+       ]
+      },
+      {
+       "name": "South",
+       "values": [
+        4,
+        null,
+        6
+       ]
+      }
+     ],
+     "legend": true,
+     "number_formats": {
+      "values": "General",
+      "data_labels": null,
+      "value_axis": "General"
+     },
+     "gap_width": 219,
+     "blanks": "gap",
+     "blank_points": {
+      "South": "1 blank point (category 1)"
+     }
+    },
+    "refs": {
+     "c": "256.3"
+    }
+   },
+   {
+    "ok": true,
+    "doc": "d1",
+    "summary": "add_category on chart 256.3",
+    "changed": [
+     "256.3"
+    ],
+    "created": [],
+    "removed": [],
+    "renamed": {},
+    "warnings": [],
+    "data": {
+     "address": "256.3",
+     "type": "bar",
+     "title": null,
+     "categories": [
+      "Q1",
+      "Q2",
+      "Q3",
+      "Q4"
+     ],
+     "series": [
+      {
+       "name": "North",
+       "values": [
+        1,
+        2.5,
+        3,
+        5
+       ]
+      },
+      {
+       "name": "South",
+       "values": [
+        4,
+        null,
+        6,
+        6
+       ]
+      }
+     ],
+     "legend": true,
+     "number_formats": {
+      "values": "General",
+      "data_labels": null,
+      "value_axis": "General"
+     },
+     "gap_width": 219,
+     "blanks": "gap",
+     "blank_points": {
+      "South": "1 blank point (category 1)"
+     }
+    }
+   },
+   {
+    "ok": true,
+    "doc": "d1",
+    "summary": "remove_category on chart 256.3",
+    "changed": [
+     "256.3"
+    ],
+    "created": [],
+    "removed": [],
+    "renamed": {},
+    "warnings": [],
+    "data": {
+     "address": "256.3",
+     "type": "bar",
+     "title": null,
+     "categories": [
+      "Q2",
+      "Q3",
+      "Q4"
+     ],
+     "series": [
+      {
+       "name": "North",
+       "values": [
+        2.5,
+        3,
+        5
+       ]
+      },
+      {
+       "name": "South",
+       "values": [
+        null,
+        6,
+        6
+       ]
+      }
+     ],
+     "legend": true,
+     "number_formats": {
+      "values": "General",
+      "data_labels": null,
+      "value_axis": "General"
+     },
+     "gap_width": 219,
+     "blanks": "gap",
+     "blank_points": {
+      "South": "1 blank point (category 0)"
+     }
+    }
+   }
+  ],
+  "parts": {
+   "names": [
+    "ppt/embeddings/Microsoft_Excel_Worksheet1.xlsx",
+    "ppt/charts/chart1.xml",
+    "ppt/charts/_rels/chart1.xml.rels"
+   ],
+   "ppt/slides/slide1.xml": "<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id=\"3\" name=\"Chart 2\"><a:extLst><a:ext uri=\"{4D9F3A21-7C6B-4E52-9E1A-PPTXAGENTID01}\"><pa:id xmlns:pa=\"https://github.com/uvrt/pptx-agent/2026/ids\" val=\"3\"/></a:ext></a:extLst></p:cNvPr><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x=\"508000\" y=\"1270000\"/><a:ext cx=\"5080000\" cy=\"3175000\"/></p:xfrm><a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/chart\"><c:chart xmlns:c=\"http://schemas.openxmlformats.org/drawingml/2006/chart\" r:id=\"rId2\"/></a:graphicData></a:graphic></p:graphicFrame>",
+   "ppt/slides/_rels/slide1.xml.rels": [
+    [
+     "rId1",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout",
+     "../slideLayouts/slideLayout6.xml"
+    ],
+    [
+     "rId2",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart",
+     "../charts/chart1.xml"
+    ]
+   ],
+   "ppt/slides/_rels/slide2.xml.rels": [
+    [
+     "rId1",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout",
+     "../slideLayouts/slideLayout2.xml"
+    ]
+   ],
+   "ppt/charts/chart1.xml": {
+    "sha256": "199454d93f1fd1c30e72be9b63bdfec9b09daafcbf80ad7529f8762c0e2237a8",
+    "len": 6521
+   },
+   "ppt/charts/_rels/chart1.xml.rels": [
+    [
+     "rId1",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/package",
+     "../embeddings/Microsoft_Excel_Worksheet1.xlsx"
+    ]
+   ],
+   "[Content_Types].xml": [
+    "<Default Extension=\"xlsx\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet\"/>",
+    "<Override PartName=\"/ppt/charts/chart1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.drawingml.chart+xml\"/>"
+   ],
+   "ppt/embeddings/Microsoft_Excel_Worksheet1.xlsx": {
+    "B1": "North",
+    "C1": "South",
+    "A2": "Q2",
+    "B2": "2.5",
+    "A3": "Q3",
+    "B3": "3",
+    "C3": "6",
+    "A4": "Q4",
+    "B4": "5",
+    "C4": "6"
+   }
+  }
+ },
+ {
+  "case": "series",
+  "steps": [
+   {
+    "doc": "d1",
+    "action": "add",
+    "target": "s:256",
+    "box": {
+     "x": 40,
+     "y": 100,
+     "w": 400,
+     "h": 250
+    },
+    "chart_type": "column",
+    "categories": [
+     "Q1",
+     "Q2",
+     "Q3"
+    ],
+    "data": [
+     {
+      "name": "North",
+      "values": [
+       1,
+       2.5,
+       3
+      ]
+     },
+     {
+      "name": "South",
+      "values": [
+       4,
+       null,
+       6
+      ]
+     }
+    ],
+    "ref": "c"
+   },
+   {
+    "doc": "d1",
+    "action": "add_series",
+    "target": "$c",
+    "text": "West",
+    "values": [
+     1,
+     1,
+     1
+    ]
+   },
+   {
+    "doc": "d1",
+    "action": "remove_series",
+    "target": "$c",
+    "series": "North"
+   }
+  ],
+  "replies": [
+   {
+    "ok": true,
+    "doc": "d1",
+    "summary": "Added a column chart 256.3",
+    "changed": [],
+    "created": [
+     "256.3"
+    ],
+    "removed": [],
+    "renamed": {},
+    "warnings": [],
+    "data": {
+     "address": "256.3",
+     "type": "bar",
+     "title": null,
+     "categories": [
+      "Q1",
+      "Q2",
+      "Q3"
+     ],
+     "series": [
+      {
+       "name": "North",
+       "values": [
+        1,
+        2.5,
+        3
+       ]
+      },
+      {
+       "name": "South",
+       "values": [
+        4,
+        null,
+        6
+       ]
+      }
+     ],
+     "legend": true,
+     "number_formats": {
+      "values": "General",
+      "data_labels": null,
+      "value_axis": "General"
+     },
+     "gap_width": 219,
+     "blanks": "gap",
+     "blank_points": {
+      "South": "1 blank point (category 1)"
+     }
+    },
+    "refs": {
+     "c": "256.3"
+    }
+   },
+   {
+    "ok": true,
+    "doc": "d1",
+    "summary": "add_series on chart 256.3",
+    "changed": [
+     "256.3"
+    ],
+    "created": [],
+    "removed": [],
+    "renamed": {},
+    "warnings": [],
+    "data": {
+     "address": "256.3",
+     "type": "bar",
+     "title": null,
+     "categories": [
+      "Q1",
+      "Q2",
+      "Q3"
+     ],
+     "series": [
+      {
+       "name": "North",
+       "values": [
+        1,
+        2.5,
+        3
+       ]
+      },
+      {
+       "name": "South",
+       "values": [
+        4,
+        null,
+        6
+       ]
+      },
+      {
+       "name": "West",
+       "values": [
+        1,
+        1,
+        1
+       ]
+      }
+     ],
+     "legend": true,
+     "number_formats": {
+      "values": "General",
+      "data_labels": null,
+      "value_axis": "General"
+     },
+     "gap_width": 219,
+     "blanks": "gap",
+     "blank_points": {
+      "South": "1 blank point (category 1)"
+     }
+    }
+   },
+   {
+    "ok": true,
+    "doc": "d1",
+    "summary": "remove_series on chart 256.3",
+    "changed": [
+     "256.3"
+    ],
+    "created": [],
+    "removed": [],
+    "renamed": {},
+    "warnings": [],
+    "data": {
+     "address": "256.3",
+     "type": "bar",
+     "title": null,
+     "categories": [
+      "Q1",
+      "Q2",
+      "Q3"
+     ],
+     "series": [
+      {
+       "name": "South",
+       "values": [
+        4,
+        null,
+        6
+       ]
+      },
+      {
+       "name": "West",
+       "values": [
+        1,
+        1,
+        1
+       ]
+      }
+     ],
+     "legend": true,
+     "number_formats": {
+      "values": "General",
+      "data_labels": null,
+      "value_axis": "General"
+     },
+     "gap_width": 219,
+     "blanks": "gap",
+     "blank_points": {
+      "South": "1 blank point (category 1)"
+     }
+    }
+   }
+  ],
+  "parts": {
+   "names": [
+    "ppt/embeddings/Microsoft_Excel_Worksheet1.xlsx",
+    "ppt/charts/chart1.xml",
+    "ppt/charts/_rels/chart1.xml.rels"
+   ],
+   "ppt/slides/slide1.xml": "<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id=\"3\" name=\"Chart 2\"><a:extLst><a:ext uri=\"{4D9F3A21-7C6B-4E52-9E1A-PPTXAGENTID01}\"><pa:id xmlns:pa=\"https://github.com/uvrt/pptx-agent/2026/ids\" val=\"3\"/></a:ext></a:extLst></p:cNvPr><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x=\"508000\" y=\"1270000\"/><a:ext cx=\"5080000\" cy=\"3175000\"/></p:xfrm><a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/chart\"><c:chart xmlns:c=\"http://schemas.openxmlformats.org/drawingml/2006/chart\" r:id=\"rId2\"/></a:graphicData></a:graphic></p:graphicFrame>",
+   "ppt/slides/_rels/slide1.xml.rels": [
+    [
+     "rId1",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout",
+     "../slideLayouts/slideLayout6.xml"
+    ],
+    [
+     "rId2",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart",
+     "../charts/chart1.xml"
+    ]
+   ],
+   "ppt/slides/_rels/slide2.xml.rels": [
+    [
+     "rId1",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout",
+     "../slideLayouts/slideLayout2.xml"
+    ]
+   ],
+   "ppt/charts/chart1.xml": {
+    "sha256": "e0f2f8282f4754181a90dee3162598c07462d68f074d1e84e6265292eab4c182",
+    "len": 6408
+   },
+   "ppt/charts/_rels/chart1.xml.rels": [
+    [
+     "rId1",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/package",
+     "../embeddings/Microsoft_Excel_Worksheet1.xlsx"
+    ]
+   ],
+   "[Content_Types].xml": [
+    "<Default Extension=\"xlsx\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet\"/>",
+    "<Override PartName=\"/ppt/charts/chart1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.drawingml.chart+xml\"/>"
+   ],
+   "ppt/embeddings/Microsoft_Excel_Worksheet1.xlsx": {
+    "B1": "South",
+    "C1": "West",
+    "A2": "Q1",
+    "B2": "4",
+    "C2": "1",
+    "A3": "Q2",
+    "C3": "1",
+    "A4": "Q3",
+    "B4": "6",
+    "C4": "1"
+   }
+  }
+ },
+ {
+  "case": "titles",
+  "steps": [
+   {
+    "doc": "d1",
+    "action": "add",
+    "target": "s:256",
+    "box": {
+     "x": 40,
+     "y": 100,
+     "w": 400,
+     "h": 250
+    },
+    "chart_type": "column",
+    "categories": [
+     "Q1",
+     "Q2",
+     "Q3"
+    ],
+    "data": [
+     {
+      "name": "North",
+      "values": [
+       1,
+       2.5,
+       3
+      ]
+     },
+     {
+      "name": "South",
+      "values": [
+       4,
+       null,
+       6
+      ]
+     }
+    ],
+    "ref": "c"
+   },
+   {
+    "doc": "d1",
+    "action": "set_title",
+    "target": "$c",
+    "text": "Sales"
+   },
+   {
+    "doc": "d1",
+    "action": "set_axis_title",
+    "target": "$c",
+    "axis": "value",
+    "text": "EUR"
+   },
+   {
+    "doc": "d1",
+    "action": "set_title",
+    "target": "$c"
+   }
+  ],
+  "replies": [
+   {
+    "ok": true,
+    "doc": "d1",
+    "summary": "Added a column chart 256.3",
+    "changed": [],
+    "created": [
+     "256.3"
+    ],
+    "removed": [],
+    "renamed": {},
+    "warnings": [],
+    "data": {
+     "address": "256.3",
+     "type": "bar",
+     "title": null,
+     "categories": [
+      "Q1",
+      "Q2",
+      "Q3"
+     ],
+     "series": [
+      {
+       "name": "North",
+       "values": [
+        1,
+        2.5,
+        3
+       ]
+      },
+      {
+       "name": "South",
+       "values": [
+        4,
+        null,
+        6
+       ]
+      }
+     ],
+     "legend": true,
+     "number_formats": {
+      "values": "General",
+      "data_labels": null,
+      "value_axis": "General"
+     },
+     "gap_width": 219,
+     "blanks": "gap",
+     "blank_points": {
+      "South": "1 blank point (category 1)"
+     }
+    },
+    "refs": {
+     "c": "256.3"
+    }
+   },
+   {
+    "ok": true,
+    "doc": "d1",
+    "summary": "set_title on chart 256.3",
+    "changed": [
+     "256.3"
+    ],
+    "created": [],
+    "removed": [],
+    "renamed": {},
+    "warnings": [],
+    "data": {
+     "address": "256.3",
+     "type": "bar",
+     "title": "Sales",
+     "categories": [
+      "Q1",
+      "Q2",
+      "Q3"
+     ],
+     "series": [
+      {
+       "name": "North",
+       "values": [
+        1,
+        2.5,
+        3
+       ]
+      },
+      {
+       "name": "South",
+       "values": [
+        4,
+        null,
+        6
+       ]
+      }
+     ],
+     "legend": true,
+     "number_formats": {
+      "values": "General",
+      "data_labels": null,
+      "value_axis": "General"
+     },
+     "gap_width": 219,
+     "blanks": "gap",
+     "blank_points": {
+      "South": "1 blank point (category 1)"
+     }
+    }
+   },
+   {
+    "ok": true,
+    "doc": "d1",
+    "summary": "set_axis_title on chart 256.3",
+    "changed": [
+     "256.3"
+    ],
+    "created": [],
+    "removed": [],
+    "renamed": {},
+    "warnings": [],
+    "data": {
+     "address": "256.3",
+     "type": "bar",
+     "title": "Sales",
+     "categories": [
+      "Q1",
+      "Q2",
+      "Q3"
+     ],
+     "series": [
+      {
+       "name": "North",
+       "values": [
+        1,
+        2.5,
+        3
+       ]
+      },
+      {
+       "name": "South",
+       "values": [
+        4,
+        null,
+        6
+       ]
+      }
+     ],
+     "legend": true,
+     "number_formats": {
+      "values": "General",
+      "data_labels": null,
+      "value_axis": "General"
+     },
+     "gap_width": 219,
+     "blanks": "gap",
+     "blank_points": {
+      "South": "1 blank point (category 1)"
+     }
+    }
+   },
+   {
+    "ok": true,
+    "doc": "d1",
+    "summary": "set_title on chart 256.3",
+    "changed": [
+     "256.3"
+    ],
+    "created": [],
+    "removed": [],
+    "renamed": {},
+    "warnings": [],
+    "data": {
+     "address": "256.3",
+     "type": "bar",
+     "title": null,
+     "categories": [
+      "Q1",
+      "Q2",
+      "Q3"
+     ],
+     "series": [
+      {
+       "name": "North",
+       "values": [
+        1,
+        2.5,
+        3
+       ]
+      },
+      {
+       "name": "South",
+       "values": [
+        4,
+        null,
+        6
+       ]
+      }
+     ],
+     "legend": true,
+     "number_formats": {
+      "values": "General",
+      "data_labels": null,
+      "value_axis": "General"
+     },
+     "gap_width": 219,
+     "blanks": "gap",
+     "blank_points": {
+      "South": "1 blank point (category 1)"
+     }
+    }
+   }
+  ],
+  "parts": {
+   "names": [
+    "ppt/embeddings/Microsoft_Excel_Worksheet1.xlsx",
+    "ppt/charts/chart1.xml",
+    "ppt/charts/_rels/chart1.xml.rels"
+   ],
+   "ppt/slides/slide1.xml": "<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id=\"3\" name=\"Chart 2\"><a:extLst><a:ext uri=\"{4D9F3A21-7C6B-4E52-9E1A-PPTXAGENTID01}\"><pa:id xmlns:pa=\"https://github.com/uvrt/pptx-agent/2026/ids\" val=\"3\"/></a:ext></a:extLst></p:cNvPr><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x=\"508000\" y=\"1270000\"/><a:ext cx=\"5080000\" cy=\"3175000\"/></p:xfrm><a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/chart\"><c:chart xmlns:c=\"http://schemas.openxmlformats.org/drawingml/2006/chart\" r:id=\"rId2\"/></a:graphicData></a:graphic></p:graphicFrame>",
+   "ppt/slides/_rels/slide1.xml.rels": [
+    [
+     "rId1",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout",
+     "../slideLayouts/slideLayout6.xml"
+    ],
+    [
+     "rId2",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart",
+     "../charts/chart1.xml"
+    ]
+   ],
+   "ppt/slides/_rels/slide2.xml.rels": [
+    [
+     "rId1",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout",
+     "../slideLayouts/slideLayout2.xml"
+    ]
+   ],
+   "ppt/charts/chart1.xml": {
+    "sha256": "739b2bcd47372691b737e010aa01a111297aa95f2022392e8737238b93a3098d",
+    "len": 7118
+   },
+   "ppt/charts/_rels/chart1.xml.rels": [
+    [
+     "rId1",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/package",
+     "../embeddings/Microsoft_Excel_Worksheet1.xlsx"
+    ]
+   ],
+   "[Content_Types].xml": [
+    "<Default Extension=\"xlsx\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet\"/>",
+    "<Override PartName=\"/ppt/charts/chart1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.drawingml.chart+xml\"/>"
+   ],
+   "ppt/embeddings/Microsoft_Excel_Worksheet1.xlsx": {
+    "B1": "North",
+    "C1": "South",
+    "A2": "Q1",
+    "B2": "1",
+    "C2": "4",
+    "A3": "Q2",
+    "B3": "2.5",
+    "A4": "Q3",
+    "B4": "3",
+    "C4": "6"
+   }
+  }
+ },
+ {
+  "case": "legend",
+  "steps": [
+   {
+    "doc": "d1",
+    "action": "add",
+    "target": "s:256",
+    "box": {
+     "x": 40,
+     "y": 100,
+     "w": 400,
+     "h": 250
+    },
+    "chart_type": "column",
+    "categories": [
+     "Q1",
+     "Q2",
+     "Q3"
+    ],
+    "data": [
+     {
+      "name": "North",
+      "values": [
+       1,
+       2.5,
+       3
+      ]
+     },
+     {
+      "name": "South",
+      "values": [
+       4,
+       null,
+       6
+      ]
+     }
+    ],
+    "ref": "c"
+   },
+   {
+    "doc": "d1",
+    "action": "set_legend",
+    "target": "$c",
+    "position": "left"
+   }
+  ],
+  "replies": [
+   {
+    "ok": true,
+    "doc": "d1",
+    "summary": "Added a column chart 256.3",
+    "changed": [],
+    "created": [
+     "256.3"
+    ],
+    "removed": [],
+    "renamed": {},
+    "warnings": [],
+    "data": {
+     "address": "256.3",
+     "type": "bar",
+     "title": null,
+     "categories": [
+      "Q1",
+      "Q2",
+      "Q3"
+     ],
+     "series": [
+      {
+       "name": "North",
+       "values": [
+        1,
+        2.5,
+        3
+       ]
+      },
+      {
+       "name": "South",
+       "values": [
+        4,
+        null,
+        6
+       ]
+      }
+     ],
+     "legend": true,
+     "number_formats": {
+      "values": "General",
+      "data_labels": null,
+      "value_axis": "General"
+     },
+     "gap_width": 219,
+     "blanks": "gap",
+     "blank_points": {
+      "South": "1 blank point (category 1)"
+     }
+    },
+    "refs": {
+     "c": "256.3"
+    }
+   },
+   {
+    "ok": true,
+    "doc": "d1",
+    "summary": "set_legend on chart 256.3",
+    "changed": [
+     "256.3"
+    ],
+    "created": [],
+    "removed": [],
+    "renamed": {},
+    "warnings": [],
+    "data": {
+     "address": "256.3",
+     "type": "bar",
+     "title": null,
+     "categories": [
+      "Q1",
+      "Q2",
+      "Q3"
+     ],
+     "series": [
+      {
+       "name": "North",
+       "values": [
+        1,
+        2.5,
+        3
+       ]
+      },
+      {
+       "name": "South",
+       "values": [
+        4,
+        null,
+        6
+       ]
+      }
+     ],
+     "legend": true,
+     "number_formats": {
+      "values": "General",
+      "data_labels": null,
+      "value_axis": "General"
+     },
+     "gap_width": 219,
+     "blanks": "gap",
+     "blank_points": {
+      "South": "1 blank point (category 1)"
+     }
+    }
+   }
+  ],
+  "parts": {
+   "names": [
+    "ppt/embeddings/Microsoft_Excel_Worksheet1.xlsx",
+    "ppt/charts/chart1.xml",
+    "ppt/charts/_rels/chart1.xml.rels"
+   ],
+   "ppt/slides/slide1.xml": "<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id=\"3\" name=\"Chart 2\"><a:extLst><a:ext uri=\"{4D9F3A21-7C6B-4E52-9E1A-PPTXAGENTID01}\"><pa:id xmlns:pa=\"https://github.com/uvrt/pptx-agent/2026/ids\" val=\"3\"/></a:ext></a:extLst></p:cNvPr><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x=\"508000\" y=\"1270000\"/><a:ext cx=\"5080000\" cy=\"3175000\"/></p:xfrm><a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/chart\"><c:chart xmlns:c=\"http://schemas.openxmlformats.org/drawingml/2006/chart\" r:id=\"rId2\"/></a:graphicData></a:graphic></p:graphicFrame>",
+   "ppt/slides/_rels/slide1.xml.rels": [
+    [
+     "rId1",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout",
+     "../slideLayouts/slideLayout6.xml"
+    ],
+    [
+     "rId2",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart",
+     "../charts/chart1.xml"
+    ]
+   ],
+   "ppt/slides/_rels/slide2.xml.rels": [
+    [
+     "rId1",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout",
+     "../slideLayouts/slideLayout2.xml"
+    ]
+   ],
+   "ppt/charts/chart1.xml": {
+    "sha256": "c68eae2f19a571435ba8201db4e8c7ca1e312d0c74c5b919e166db545aecee2f",
+    "len": 6521
+   },
+   "ppt/charts/_rels/chart1.xml.rels": [
+    [
+     "rId1",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/package",
+     "../embeddings/Microsoft_Excel_Worksheet1.xlsx"
+    ]
+   ],
+   "[Content_Types].xml": [
+    "<Default Extension=\"xlsx\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet\"/>",
+    "<Override PartName=\"/ppt/charts/chart1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.drawingml.chart+xml\"/>"
+   ],
+   "ppt/embeddings/Microsoft_Excel_Worksheet1.xlsx": {
+    "B1": "North",
+    "C1": "South",
+    "A2": "Q1",
+    "B2": "1",
+    "C2": "4",
+    "A3": "Q2",
+    "B3": "2.5",
+    "A4": "Q3",
+    "B4": "3",
+    "C4": "6"
+   }
+  }
+ },
+ {
+  "case": "labels",
+  "steps": [
+   {
+    "doc": "d1",
+    "action": "add",
+    "target": "s:256",
+    "box": {
+     "x": 40,
+     "y": 100,
+     "w": 400,
+     "h": 250
+    },
+    "chart_type": "column",
+    "categories": [
+     "Q1",
+     "Q2",
+     "Q3"
+    ],
+    "data": [
+     {
+      "name": "North",
+      "values": [
+       1,
+       2.5,
+       3
+      ]
+     },
+     {
+      "name": "South",
+      "values": [
+       4,
+       null,
+       6
+      ]
+     }
+    ],
+    "ref": "c"
+   },
+   {
+    "doc": "d1",
+    "action": "show_data_labels",
+    "target": "$c",
+    "number_format": "0.0"
+   },
+   {
+    "doc": "d1",
+    "action": "hide_data_labels",
+    "target": "$c",
+    "series": "0"
+   }
+  ],
+  "replies": [
+   {
+    "ok": true,
+    "doc": "d1",
+    "summary": "Added a column chart 256.3",
+    "changed": [],
+    "created": [
+     "256.3"
+    ],
+    "removed": [],
+    "renamed": {},
+    "warnings": [],
+    "data": {
+     "address": "256.3",
+     "type": "bar",
+     "title": null,
+     "categories": [
+      "Q1",
+      "Q2",
+      "Q3"
+     ],
+     "series": [
+      {
+       "name": "North",
+       "values": [
+        1,
+        2.5,
+        3
+       ]
+      },
+      {
+       "name": "South",
+       "values": [
+        4,
+        null,
+        6
+       ]
+      }
+     ],
+     "legend": true,
+     "number_formats": {
+      "values": "General",
+      "data_labels": null,
+      "value_axis": "General"
+     },
+     "gap_width": 219,
+     "blanks": "gap",
+     "blank_points": {
+      "South": "1 blank point (category 1)"
+     }
+    },
+    "refs": {
+     "c": "256.3"
+    }
+   },
+   {
+    "ok": true,
+    "doc": "d1",
+    "summary": "show_data_labels on chart 256.3",
+    "changed": [
+     "256.3"
+    ],
+    "created": [],
+    "removed": [],
+    "renamed": {},
+    "warnings": [],
+    "data": {
+     "address": "256.3",
+     "type": "bar",
+     "title": null,
+     "categories": [
+      "Q1",
+      "Q2",
+      "Q3"
+     ],
+     "series": [
+      {
+       "name": "North",
+       "values": [
+        1,
+        2.5,
+        3
+       ]
+      },
+      {
+       "name": "South",
+       "values": [
+        4,
+        null,
+        6
+       ]
+      }
+     ],
+     "legend": true,
+     "number_formats": {
+      "values": "General",
+      "data_labels": "0.0",
+      "value_axis": "General"
+     },
+     "gap_width": 219,
+     "blanks": "gap",
+     "blank_points": {
+      "South": "1 blank point (category 1)"
+     }
+    }
+   },
+   {
+    "ok": true,
+    "doc": "d1",
+    "summary": "hide_data_labels on chart 256.3",
+    "changed": [
+     "256.3"
+    ],
+    "created": [],
+    "removed": [],
+    "renamed": {},
+    "warnings": [],
+    "data": {
+     "address": "256.3",
+     "type": "bar",
+     "title": null,
+     "categories": [
+      "Q1",
+      "Q2",
+      "Q3"
+     ],
+     "series": [
+      {
+       "name": "North",
+       "values": [
+        1,
+        2.5,
+        3
+       ]
+      },
+      {
+       "name": "South",
+       "values": [
+        4,
+        null,
+        6
+       ]
+      }
+     ],
+     "legend": true,
+     "number_formats": {
+      "values": "General",
+      "data_labels": "0.0",
+      "value_axis": "General"
+     },
+     "gap_width": 219,
+     "blanks": "gap",
+     "blank_points": {
+      "South": "1 blank point (category 1)"
+     }
+    }
+   }
+  ],
+  "parts": {
+   "names": [
+    "ppt/embeddings/Microsoft_Excel_Worksheet1.xlsx",
+    "ppt/charts/chart1.xml",
+    "ppt/charts/_rels/chart1.xml.rels"
+   ],
+   "ppt/slides/slide1.xml": "<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id=\"3\" name=\"Chart 2\"><a:extLst><a:ext uri=\"{4D9F3A21-7C6B-4E52-9E1A-PPTXAGENTID01}\"><pa:id xmlns:pa=\"https://github.com/uvrt/pptx-agent/2026/ids\" val=\"3\"/></a:ext></a:extLst></p:cNvPr><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x=\"508000\" y=\"1270000\"/><a:ext cx=\"5080000\" cy=\"3175000\"/></p:xfrm><a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/chart\"><c:chart xmlns:c=\"http://schemas.openxmlformats.org/drawingml/2006/chart\" r:id=\"rId2\"/></a:graphicData></a:graphic></p:graphicFrame>",
+   "ppt/slides/_rels/slide1.xml.rels": [
+    [
+     "rId1",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout",
+     "../slideLayouts/slideLayout6.xml"
+    ],
+    [
+     "rId2",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart",
+     "../charts/chart1.xml"
+    ]
+   ],
+   "ppt/slides/_rels/slide2.xml.rels": [
+    [
+     "rId1",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout",
+     "../slideLayouts/slideLayout2.xml"
+    ]
+   ],
+   "ppt/charts/chart1.xml": {
+    "sha256": "5bd47292506bbbd13c2056b4334e9145a8d65a159de1d318a8e1083eba93ccff",
+    "len": 7280
+   },
+   "ppt/charts/_rels/chart1.xml.rels": [
+    [
+     "rId1",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/package",
+     "../embeddings/Microsoft_Excel_Worksheet1.xlsx"
+    ]
+   ],
+   "[Content_Types].xml": [
+    "<Default Extension=\"xlsx\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet\"/>",
+    "<Override PartName=\"/ppt/charts/chart1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.drawingml.chart+xml\"/>"
+   ],
+   "ppt/embeddings/Microsoft_Excel_Worksheet1.xlsx": {
+    "B1": "North",
+    "C1": "South",
+    "A2": "Q1",
+    "B2": "1",
+    "C2": "4",
+    "A3": "Q2",
+    "B3": "2.5",
+    "A4": "Q3",
+    "B4": "3",
+    "C4": "6"
+   }
+  }
+ },
+ {
+  "case": "gap",
+  "steps": [
+   {
+    "doc": "d1",
+    "action": "add",
+    "target": "s:256",
+    "box": {
+     "x": 40,
+     "y": 100,
+     "w": 400,
+     "h": 250
+    },
+    "chart_type": "column",
+    "categories": [
+     "Q1",
+     "Q2",
+     "Q3"
+    ],
+    "data": [
+     {
+      "name": "North",
+      "values": [
+       1,
+       2.5,
+       3
+      ]
+     },
+     {
+      "name": "South",
+      "values": [
+       4,
+       null,
+       6
+      ]
+     }
+    ],
+    "ref": "c"
+   },
+   {
+    "doc": "d1",
+    "action": "set_gap_width",
+    "target": "$c",
+    "value": 80
+   }
+  ],
+  "replies": [
+   {
+    "ok": true,
+    "doc": "d1",
+    "summary": "Added a column chart 256.3",
+    "changed": [],
+    "created": [
+     "256.3"
+    ],
+    "removed": [],
+    "renamed": {},
+    "warnings": [],
+    "data": {
+     "address": "256.3",
+     "type": "bar",
+     "title": null,
+     "categories": [
+      "Q1",
+      "Q2",
+      "Q3"
+     ],
+     "series": [
+      {
+       "name": "North",
+       "values": [
+        1,
+        2.5,
+        3
+       ]
+      },
+      {
+       "name": "South",
+       "values": [
+        4,
+        null,
+        6
+       ]
+      }
+     ],
+     "legend": true,
+     "number_formats": {
+      "values": "General",
+      "data_labels": null,
+      "value_axis": "General"
+     },
+     "gap_width": 219,
+     "blanks": "gap",
+     "blank_points": {
+      "South": "1 blank point (category 1)"
+     }
+    },
+    "refs": {
+     "c": "256.3"
+    }
+   },
+   {
+    "ok": true,
+    "doc": "d1",
+    "summary": "set_gap_width on chart 256.3",
+    "changed": [
+     "256.3"
+    ],
+    "created": [],
+    "removed": [],
+    "renamed": {},
+    "warnings": [],
+    "data": {
+     "address": "256.3",
+     "type": "bar",
+     "title": null,
+     "categories": [
+      "Q1",
+      "Q2",
+      "Q3"
+     ],
+     "series": [
+      {
+       "name": "North",
+       "values": [
+        1,
+        2.5,
+        3
+       ]
+      },
+      {
+       "name": "South",
+       "values": [
+        4,
+        null,
+        6
+       ]
+      }
+     ],
+     "legend": true,
+     "number_formats": {
+      "values": "General",
+      "data_labels": null,
+      "value_axis": "General"
+     },
+     "gap_width": 80,
+     "blanks": "gap",
+     "blank_points": {
+      "South": "1 blank point (category 1)"
+     }
+    }
+   }
+  ],
+  "parts": {
+   "names": [
+    "ppt/embeddings/Microsoft_Excel_Worksheet1.xlsx",
+    "ppt/charts/chart1.xml",
+    "ppt/charts/_rels/chart1.xml.rels"
+   ],
+   "ppt/slides/slide1.xml": "<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id=\"3\" name=\"Chart 2\"><a:extLst><a:ext uri=\"{4D9F3A21-7C6B-4E52-9E1A-PPTXAGENTID01}\"><pa:id xmlns:pa=\"https://github.com/uvrt/pptx-agent/2026/ids\" val=\"3\"/></a:ext></a:extLst></p:cNvPr><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x=\"508000\" y=\"1270000\"/><a:ext cx=\"5080000\" cy=\"3175000\"/></p:xfrm><a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/chart\"><c:chart xmlns:c=\"http://schemas.openxmlformats.org/drawingml/2006/chart\" r:id=\"rId2\"/></a:graphicData></a:graphic></p:graphicFrame>",
+   "ppt/slides/_rels/slide1.xml.rels": [
+    [
+     "rId1",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout",
+     "../slideLayouts/slideLayout6.xml"
+    ],
+    [
+     "rId2",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart",
+     "../charts/chart1.xml"
+    ]
+   ],
+   "ppt/slides/_rels/slide2.xml.rels": [
+    [
+     "rId1",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout",
+     "../slideLayouts/slideLayout2.xml"
+    ]
+   ],
+   "ppt/charts/chart1.xml": {
+    "sha256": "fc26932f9c56f2eb781967c23d81c366e9422b759023d1561edd791783cf83b5",
+    "len": 6520
+   },
+   "ppt/charts/_rels/chart1.xml.rels": [
+    [
+     "rId1",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/package",
+     "../embeddings/Microsoft_Excel_Worksheet1.xlsx"
+    ]
+   ],
+   "[Content_Types].xml": [
+    "<Default Extension=\"xlsx\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet\"/>",
+    "<Override PartName=\"/ppt/charts/chart1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.drawingml.chart+xml\"/>"
+   ],
+   "ppt/embeddings/Microsoft_Excel_Worksheet1.xlsx": {
+    "B1": "North",
+    "C1": "South",
+    "A2": "Q1",
+    "B2": "1",
+    "C2": "4",
+    "A3": "Q2",
+    "B3": "2.5",
+    "A4": "Q3",
+    "B4": "3",
+    "C4": "6"
+   }
+  }
+ },
+ {
+  "case": "styles",
+  "steps": [
+   {
+    "doc": "d1",
+    "action": "add",
+    "target": "s:256",
+    "box": {
+     "x": 40,
+     "y": 100,
+     "w": 400,
+     "h": 250
+    },
+    "chart_type": "column",
+    "categories": [
+     "Q1",
+     "Q2",
+     "Q3"
+    ],
+    "data": [
+     {
+      "name": "North",
+      "values": [
+       1,
+       2.5,
+       3
+      ]
+     },
+     {
+      "name": "South",
+      "values": [
+       4,
+       null,
+       6
+      ]
+     }
+    ],
+    "ref": "c"
+   },
+   {
+    "doc": "d1",
+    "action": "format_series",
+    "target": "$c",
+    "series": "1",
+    "style": {
+     "fill": "accent4",
+     "line": "000000"
+    }
+   },
+   {
+    "doc": "d1",
+    "action": "format_point",
+    "target": "$c",
+    "series": "0",
+    "category": "1",
+    "style": {
+     "fill": "FF00FF"
+    }
+   }
+  ],
+  "replies": [
+   {
+    "ok": true,
+    "doc": "d1",
+    "summary": "Added a column chart 256.3",
+    "changed": [],
+    "created": [
+     "256.3"
+    ],
+    "removed": [],
+    "renamed": {},
+    "warnings": [],
+    "data": {
+     "address": "256.3",
+     "type": "bar",
+     "title": null,
+     "categories": [
+      "Q1",
+      "Q2",
+      "Q3"
+     ],
+     "series": [
+      {
+       "name": "North",
+       "values": [
+        1,
+        2.5,
+        3
+       ]
+      },
+      {
+       "name": "South",
+       "values": [
+        4,
+        null,
+        6
+       ]
+      }
+     ],
+     "legend": true,
+     "number_formats": {
+      "values": "General",
+      "data_labels": null,
+      "value_axis": "General"
+     },
+     "gap_width": 219,
+     "blanks": "gap",
+     "blank_points": {
+      "South": "1 blank point (category 1)"
+     }
+    },
+    "refs": {
+     "c": "256.3"
+    }
+   },
+   {
+    "ok": true,
+    "doc": "d1",
+    "summary": "format_series on chart 256.3",
+    "changed": [
+     "256.3"
+    ],
+    "created": [],
+    "removed": [],
+    "renamed": {},
+    "warnings": [],
+    "data": {
+     "address": "256.3",
+     "type": "bar",
+     "title": null,
+     "categories": [
+      "Q1",
+      "Q2",
+      "Q3"
+     ],
+     "series": [
+      {
+       "name": "North",
+       "values": [
+        1,
+        2.5,
+        3
+       ]
+      },
+      {
+       "name": "South",
+       "values": [
+        4,
+        null,
+        6
+       ]
+      }
+     ],
+     "legend": true,
+     "number_formats": {
+      "values": "General",
+      "data_labels": null,
+      "value_axis": "General"
+     },
+     "gap_width": 219,
+     "blanks": "gap",
+     "blank_points": {
+      "South": "1 blank point (category 1)"
+     },
+     "types": [
+      "bar"
+     ],
+     "scales": {
+      "category": {
+       "number_format": null,
+       "reverse": false,
+       "major_gridlines": false,
+       "minor_gridlines": false
+      },
+      "value": {
+       "minimum": null,
+       "maximum": null,
+       "major_unit": null,
+       "minor_unit": null,
+       "number_format": null,
+       "reverse": false,
+       "major_gridlines": true,
+       "minor_gridlines": false
+      }
+     },
+     "series_format": {
+      "North": {
+       "fill": "accent1",
+       "line": null
+      },
+      "South": {
+       "fill": "accent4",
+       "line": "000000"
+      }
+     }
+    }
+   },
+   {
+    "ok": true,
+    "doc": "d1",
+    "summary": "format_point on chart 256.3",
+    "changed": [
+     "256.3"
+    ],
+    "created": [],
+    "removed": [],
+    "renamed": {},
+    "warnings": [],
+    "data": {
+     "address": "256.3",
+     "type": "bar",
+     "title": null,
+     "categories": [
+      "Q1",
+      "Q2",
+      "Q3"
+     ],
+     "series": [
+      {
+       "name": "North",
+       "values": [
+        1,
+        2.5,
+        3
+       ]
+      },
+      {
+       "name": "South",
+       "values": [
+        4,
+        null,
+        6
+       ]
+      }
+     ],
+     "legend": true,
+     "number_formats": {
+      "values": "General",
+      "data_labels": null,
+      "value_axis": "General"
+     },
+     "gap_width": 219,
+     "blanks": "gap",
+     "blank_points": {
+      "South": "1 blank point (category 1)"
+     },
+     "types": [
+      "bar"
+     ],
+     "scales": {
+      "category": {
+       "number_format": null,
+       "reverse": false,
+       "major_gridlines": false,
+       "minor_gridlines": false
+      },
+      "value": {
+       "minimum": null,
+       "maximum": null,
+       "major_unit": null,
+       "minor_unit": null,
+       "number_format": null,
+       "reverse": false,
+       "major_gridlines": true,
+       "minor_gridlines": false
+      }
+     },
+     "series_format": {
+      "North": {
+       "fill": "accent1",
+       "line": null,
+       "points": {
+        "1": {
+         "fill": "FF00FF",
+         "line": null
+        }
+       }
+      },
+      "South": {
+       "fill": "accent4",
+       "line": "000000"
+      }
+     }
+    }
+   }
+  ],
+  "parts": {
+   "names": [
+    "ppt/embeddings/Microsoft_Excel_Worksheet1.xlsx",
+    "ppt/charts/chart1.xml",
+    "ppt/charts/_rels/chart1.xml.rels"
+   ],
+   "ppt/slides/slide1.xml": "<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id=\"3\" name=\"Chart 2\"><a:extLst><a:ext uri=\"{4D9F3A21-7C6B-4E52-9E1A-PPTXAGENTID01}\"><pa:id xmlns:pa=\"https://github.com/uvrt/pptx-agent/2026/ids\" val=\"3\"/></a:ext></a:extLst></p:cNvPr><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x=\"508000\" y=\"1270000\"/><a:ext cx=\"5080000\" cy=\"3175000\"/></p:xfrm><a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/chart\"><c:chart xmlns:c=\"http://schemas.openxmlformats.org/drawingml/2006/chart\" r:id=\"rId2\"/></a:graphicData></a:graphic></p:graphicFrame>",
+   "ppt/slides/_rels/slide1.xml.rels": [
+    [
+     "rId1",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout",
+     "../slideLayouts/slideLayout6.xml"
+    ],
+    [
+     "rId2",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart",
+     "../charts/chart1.xml"
+    ]
+   ],
+   "ppt/slides/_rels/slide2.xml.rels": [
+    [
+     "rId1",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout",
+     "../slideLayouts/slideLayout2.xml"
+    ]
+   ],
+   "ppt/charts/chart1.xml": {
+    "sha256": "2680f010ed1762886eaef7080abe2971c07d9c5faf1dd8c645f253f547d2183b",
+    "len": 6750
+   },
+   "ppt/charts/_rels/chart1.xml.rels": [
+    [
+     "rId1",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/package",
+     "../embeddings/Microsoft_Excel_Worksheet1.xlsx"
+    ]
+   ],
+   "[Content_Types].xml": [
+    "<Default Extension=\"xlsx\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet\"/>",
+    "<Override PartName=\"/ppt/charts/chart1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.drawingml.chart+xml\"/>"
+   ],
+   "ppt/embeddings/Microsoft_Excel_Worksheet1.xlsx": {
+    "B1": "North",
+    "C1": "South",
+    "A2": "Q1",
+    "B2": "1",
+    "C2": "4",
+    "A3": "Q2",
+    "B3": "2.5",
+    "A4": "Q3",
+    "B4": "3",
+    "C4": "6"
+   }
+  }
+ },
+ {
+  "case": "text_style",
+  "steps": [
+   {
+    "doc": "d1",
+    "action": "add",
+    "target": "s:256",
+    "box": {
+     "x": 40,
+     "y": 100,
+     "w": 400,
+     "h": 250
+    },
+    "chart_type": "column",
+    "categories": [
+     "Q1",
+     "Q2",
+     "Q3"
+    ],
+    "data": [
+     {
+      "name": "North",
+      "values": [
+       1,
+       2.5,
+       3
+      ]
+     },
+     {
+      "name": "South",
+      "values": [
+       4,
+       null,
+       6
+      ]
+     }
+    ],
+    "ref": "c",
+    "text": "T"
+   },
+   {
+    "doc": "d1",
+    "action": "set_text_style",
+    "target": "$c",
+    "part": "legend",
+    "style": {
+     "size": 10,
+     "color": "dk2"
+    }
+   }
+  ],
+  "replies": [
+   {
+    "ok": true,
+    "doc": "d1",
+    "summary": "Added a column chart 256.3",
+    "changed": [],
+    "created": [
+     "256.3"
+    ],
+    "removed": [],
+    "renamed": {},
+    "warnings": [],
+    "data": {
+     "address": "256.3",
+     "type": "bar",
+     "title": "T",
+     "categories": [
+      "Q1",
+      "Q2",
+      "Q3"
+     ],
+     "series": [
+      {
+       "name": "North",
+       "values": [
+        1,
+        2.5,
+        3
+       ]
+      },
+      {
+       "name": "South",
+       "values": [
+        4,
+        null,
+        6
+       ]
+      }
+     ],
+     "legend": true,
+     "number_formats": {
+      "values": "General",
+      "data_labels": null,
+      "value_axis": "General"
+     },
+     "gap_width": 219,
+     "blanks": "gap",
+     "blank_points": {
+      "South": "1 blank point (category 1)"
+     }
+    },
+    "refs": {
+     "c": "256.3"
+    }
+   },
+   {
+    "ok": true,
+    "doc": "d1",
+    "summary": "set_text_style on chart 256.3",
+    "changed": [
+     "256.3"
+    ],
+    "created": [],
+    "removed": [],
+    "renamed": {},
+    "warnings": [],
+    "data": {
+     "address": "256.3",
+     "type": "bar",
+     "title": "T",
+     "categories": [
+      "Q1",
+      "Q2",
+      "Q3"
+     ],
+     "series": [
+      {
+       "name": "North",
+       "values": [
+        1,
+        2.5,
+        3
+       ]
+      },
+      {
+       "name": "South",
+       "values": [
+        4,
+        null,
+        6
+       ]
+      }
+     ],
+     "legend": true,
+     "number_formats": {
+      "values": "General",
+      "data_labels": null,
+      "value_axis": "General"
+     },
+     "gap_width": 219,
+     "blanks": "gap",
+     "blank_points": {
+      "South": "1 blank point (category 1)"
+     },
+     "types": [
+      "bar"
+     ],
+     "scales": {
+      "category": {
+       "number_format": null,
+       "reverse": false,
+       "major_gridlines": false,
+       "minor_gridlines": false
+      },
+      "value": {
+       "minimum": null,
+       "maximum": null,
+       "major_unit": null,
+       "minor_unit": null,
+       "number_format": null,
+       "reverse": false,
+       "major_gridlines": true,
+       "minor_gridlines": false
+      }
+     },
+     "series_format": {
+      "North": {
+       "fill": "accent1",
+       "line": null
+      },
+      "South": {
+       "fill": "accent2",
+       "line": null
+      }
+     }
+    }
+   }
+  ],
+  "parts": {
+   "names": [
+    "ppt/embeddings/Microsoft_Excel_Worksheet1.xlsx",
+    "ppt/charts/chart1.xml",
+    "ppt/charts/_rels/chart1.xml.rels"
+   ],
+   "ppt/slides/slide1.xml": "<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id=\"3\" name=\"Chart 2\"><a:extLst><a:ext uri=\"{4D9F3A21-7C6B-4E52-9E1A-PPTXAGENTID01}\"><pa:id xmlns:pa=\"https://github.com/uvrt/pptx-agent/2026/ids\" val=\"3\"/></a:ext></a:extLst></p:cNvPr><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x=\"508000\" y=\"1270000\"/><a:ext cx=\"5080000\" cy=\"3175000\"/></p:xfrm><a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/chart\"><c:chart xmlns:c=\"http://schemas.openxmlformats.org/drawingml/2006/chart\" r:id=\"rId2\"/></a:graphicData></a:graphic></p:graphicFrame>",
+   "ppt/slides/_rels/slide1.xml.rels": [
+    [
+     "rId1",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout",
+     "../slideLayouts/slideLayout6.xml"
+    ],
+    [
+     "rId2",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart",
+     "../charts/chart1.xml"
+    ]
+   ],
+   "ppt/slides/_rels/slide2.xml.rels": [
+    [
+     "rId1",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout",
+     "../slideLayouts/slideLayout2.xml"
+    ]
+   ],
+   "ppt/charts/chart1.xml": {
+    "sha256": "9adaf57c70eb3ae7bc9b5cc38089c28b98a1981e9dd6738f241b6c9288db7313",
+    "len": 7608
+   },
+   "ppt/charts/_rels/chart1.xml.rels": [
+    [
+     "rId1",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/package",
+     "../embeddings/Microsoft_Excel_Worksheet1.xlsx"
+    ]
+   ],
+   "[Content_Types].xml": [
+    "<Default Extension=\"xlsx\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet\"/>",
+    "<Override PartName=\"/ppt/charts/chart1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.drawingml.chart+xml\"/>"
+   ],
+   "ppt/embeddings/Microsoft_Excel_Worksheet1.xlsx": {
+    "B1": "North",
+    "C1": "South",
+    "A2": "Q1",
+    "B2": "1",
+    "C2": "4",
+    "A3": "Q2",
+    "B3": "2.5",
+    "A4": "Q3",
+    "B4": "3",
+    "C4": "6"
+   }
+  }
+ },
+ {
+  "case": "scale",
+  "steps": [
+   {
+    "doc": "d1",
+    "action": "add",
+    "target": "s:256",
+    "box": {
+     "x": 40,
+     "y": 100,
+     "w": 400,
+     "h": 250
+    },
+    "chart_type": "column",
+    "categories": [
+     "Q1",
+     "Q2",
+     "Q3"
+    ],
+    "data": [
+     {
+      "name": "North",
+      "values": [
+       1,
+       2.5,
+       3
+      ]
+     },
+     {
+      "name": "South",
+      "values": [
+       4,
+       null,
+       6
+      ]
+     }
+    ],
+    "ref": "c"
+   },
+   {
+    "doc": "d1",
+    "action": "set_axis_scale",
+    "target": "$c",
+    "axis": "value",
+    "scale": {
+     "min": 0,
+     "max": 8
+    }
+   },
+   {
+    "doc": "d1",
+    "action": "set_gridlines",
+    "target": "$c",
+    "axis": "value",
+    "gridlines": "none"
+   }
+  ],
+  "replies": [
+   {
+    "ok": true,
+    "doc": "d1",
+    "summary": "Added a column chart 256.3",
+    "changed": [],
+    "created": [
+     "256.3"
+    ],
+    "removed": [],
+    "renamed": {},
+    "warnings": [],
+    "data": {
+     "address": "256.3",
+     "type": "bar",
+     "title": null,
+     "categories": [
+      "Q1",
+      "Q2",
+      "Q3"
+     ],
+     "series": [
+      {
+       "name": "North",
+       "values": [
+        1,
+        2.5,
+        3
+       ]
+      },
+      {
+       "name": "South",
+       "values": [
+        4,
+        null,
+        6
+       ]
+      }
+     ],
+     "legend": true,
+     "number_formats": {
+      "values": "General",
+      "data_labels": null,
+      "value_axis": "General"
+     },
+     "gap_width": 219,
+     "blanks": "gap",
+     "blank_points": {
+      "South": "1 blank point (category 1)"
+     }
+    },
+    "refs": {
+     "c": "256.3"
+    }
+   },
+   {
+    "ok": true,
+    "doc": "d1",
+    "summary": "set_axis_scale on chart 256.3",
+    "changed": [
+     "256.3"
+    ],
+    "created": [],
+    "removed": [],
+    "renamed": {},
+    "warnings": [],
+    "data": {
+     "address": "256.3",
+     "type": "bar",
+     "title": null,
+     "categories": [
+      "Q1",
+      "Q2",
+      "Q3"
+     ],
+     "series": [
+      {
+       "name": "North",
+       "values": [
+        1,
+        2.5,
+        3
+       ]
+      },
+      {
+       "name": "South",
+       "values": [
+        4,
+        null,
+        6
+       ]
+      }
+     ],
+     "legend": true,
+     "number_formats": {
+      "values": "General",
+      "data_labels": null,
+      "value_axis": "General"
+     },
+     "gap_width": 219,
+     "blanks": "gap",
+     "blank_points": {
+      "South": "1 blank point (category 1)"
+     },
+     "types": [
+      "bar"
+     ],
+     "scales": {
+      "category": {
+       "number_format": null,
+       "reverse": false,
+       "major_gridlines": false,
+       "minor_gridlines": false
+      },
+      "value": {
+       "minimum": 0,
+       "maximum": 8,
+       "major_unit": null,
+       "minor_unit": null,
+       "number_format": null,
+       "reverse": false,
+       "major_gridlines": true,
+       "minor_gridlines": false
+      }
+     },
+     "series_format": {
+      "North": {
+       "fill": "accent1",
+       "line": null
+      },
+      "South": {
+       "fill": "accent2",
+       "line": null
+      }
+     }
+    }
+   },
+   {
+    "ok": true,
+    "doc": "d1",
+    "summary": "set_gridlines on chart 256.3",
+    "changed": [
+     "256.3"
+    ],
+    "created": [],
+    "removed": [],
+    "renamed": {},
+    "warnings": [],
+    "data": {
+     "address": "256.3",
+     "type": "bar",
+     "title": null,
+     "categories": [
+      "Q1",
+      "Q2",
+      "Q3"
+     ],
+     "series": [
+      {
+       "name": "North",
+       "values": [
+        1,
+        2.5,
+        3
+       ]
+      },
+      {
+       "name": "South",
+       "values": [
+        4,
+        null,
+        6
+       ]
+      }
+     ],
+     "legend": true,
+     "number_formats": {
+      "values": "General",
+      "data_labels": null,
+      "value_axis": "General"
+     },
+     "gap_width": 219,
+     "blanks": "gap",
+     "blank_points": {
+      "South": "1 blank point (category 1)"
+     },
+     "types": [
+      "bar"
+     ],
+     "scales": {
+      "category": {
+       "number_format": null,
+       "reverse": false,
+       "major_gridlines": false,
+       "minor_gridlines": false
+      },
+      "value": {
+       "minimum": 0,
+       "maximum": 8,
+       "major_unit": null,
+       "minor_unit": null,
+       "number_format": null,
+       "reverse": false,
+       "major_gridlines": false,
+       "minor_gridlines": false
+      }
+     },
+     "series_format": {
+      "North": {
+       "fill": "accent1",
+       "line": null
+      },
+      "South": {
+       "fill": "accent2",
+       "line": null
+      }
+     }
+    }
+   }
+  ],
+  "parts": {
+   "names": [
+    "ppt/embeddings/Microsoft_Excel_Worksheet1.xlsx",
+    "ppt/charts/chart1.xml",
+    "ppt/charts/_rels/chart1.xml.rels"
+   ],
+   "ppt/slides/slide1.xml": "<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id=\"3\" name=\"Chart 2\"><a:extLst><a:ext uri=\"{4D9F3A21-7C6B-4E52-9E1A-PPTXAGENTID01}\"><pa:id xmlns:pa=\"https://github.com/uvrt/pptx-agent/2026/ids\" val=\"3\"/></a:ext></a:extLst></p:cNvPr><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x=\"508000\" y=\"1270000\"/><a:ext cx=\"5080000\" cy=\"3175000\"/></p:xfrm><a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/chart\"><c:chart xmlns:c=\"http://schemas.openxmlformats.org/drawingml/2006/chart\" r:id=\"rId2\"/></a:graphicData></a:graphic></p:graphicFrame>",
+   "ppt/slides/_rels/slide1.xml.rels": [
+    [
+     "rId1",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout",
+     "../slideLayouts/slideLayout6.xml"
+    ],
+    [
+     "rId2",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart",
+     "../charts/chart1.xml"
+    ]
+   ],
+   "ppt/slides/_rels/slide2.xml.rels": [
+    [
+     "rId1",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout",
+     "../slideLayouts/slideLayout2.xml"
+    ]
+   ],
+   "ppt/charts/chart1.xml": {
+    "sha256": "330dc04e993990c8a938347ca63e0b55869c2a73a7ac3da15f47ba857ccf131c",
+    "len": 6310
+   },
+   "ppt/charts/_rels/chart1.xml.rels": [
+    [
+     "rId1",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/package",
+     "../embeddings/Microsoft_Excel_Worksheet1.xlsx"
+    ]
+   ],
+   "[Content_Types].xml": [
+    "<Default Extension=\"xlsx\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet\"/>",
+    "<Override PartName=\"/ppt/charts/chart1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.drawingml.chart+xml\"/>"
+   ],
+   "ppt/embeddings/Microsoft_Excel_Worksheet1.xlsx": {
+    "B1": "North",
+    "C1": "South",
+    "A2": "Q1",
+    "B2": "1",
+    "C2": "4",
+    "A3": "Q2",
+    "B3": "2.5",
+    "A4": "Q3",
+    "B4": "3",
+    "C4": "6"
+   }
+  }
+ },
+ {
+  "case": "series_type",
+  "steps": [
+   {
+    "doc": "d1",
+    "action": "add",
+    "target": "s:256",
+    "box": {
+     "x": 40,
+     "y": 100,
+     "w": 400,
+     "h": 250
+    },
+    "chart_type": "column",
+    "categories": [
+     "Q1",
+     "Q2",
+     "Q3"
+    ],
+    "data": [
+     {
+      "name": "North",
+      "values": [
+       1,
+       2.5,
+       3
+      ]
+     },
+     {
+      "name": "South",
+      "values": [
+       4,
+       null,
+       6
+      ]
+     }
+    ],
+    "ref": "c"
+   },
+   {
+    "doc": "d1",
+    "action": "set_series_type",
+    "target": "$c",
+    "series": "1",
+    "chart_type": "line",
+    "secondary": true
+   }
+  ],
+  "replies": [
+   {
+    "ok": true,
+    "doc": "d1",
+    "summary": "Added a column chart 256.3",
+    "changed": [],
+    "created": [
+     "256.3"
+    ],
+    "removed": [],
+    "renamed": {},
+    "warnings": [],
+    "data": {
+     "address": "256.3",
+     "type": "bar",
+     "title": null,
+     "categories": [
+      "Q1",
+      "Q2",
+      "Q3"
+     ],
+     "series": [
+      {
+       "name": "North",
+       "values": [
+        1,
+        2.5,
+        3
+       ]
+      },
+      {
+       "name": "South",
+       "values": [
+        4,
+        null,
+        6
+       ]
+      }
+     ],
+     "legend": true,
+     "number_formats": {
+      "values": "General",
+      "data_labels": null,
+      "value_axis": "General"
+     },
+     "gap_width": 219,
+     "blanks": "gap",
+     "blank_points": {
+      "South": "1 blank point (category 1)"
+     }
+    },
+    "refs": {
+     "c": "256.3"
+    }
+   },
+   {
+    "ok": true,
+    "doc": "d1",
+    "summary": "set_series_type on chart 256.3",
+    "changed": [
+     "256.3"
+    ],
+    "created": [],
+    "removed": [],
+    "renamed": {},
+    "warnings": [],
+    "data": {
+     "address": "256.3",
+     "type": "bar",
+     "title": null,
+     "categories": [
+      "Q1",
+      "Q2",
+      "Q3"
+     ],
+     "series": [
+      {
+       "name": "North",
+       "values": [
+        1,
+        2.5,
+        3
+       ]
+      },
+      {
+       "name": "South",
+       "values": [
+        4,
+        null,
+        6
+       ]
+      }
+     ],
+     "legend": true,
+     "number_formats": {
+      "values": "General",
+      "data_labels": null,
+      "value_axis": "General"
+     },
+     "gap_width": 219,
+     "blanks": "gap",
+     "blank_points": {
+      "South": "1 blank point (category 1)"
+     },
+     "types": [
+      "bar",
+      "line"
+     ],
+     "scales": {
+      "category": {
+       "number_format": null,
+       "reverse": false,
+       "major_gridlines": false,
+       "minor_gridlines": false
+      },
+      "value": {
+       "minimum": null,
+       "maximum": null,
+       "major_unit": null,
+       "minor_unit": null,
+       "number_format": null,
+       "reverse": false,
+       "major_gridlines": true,
+       "minor_gridlines": false
+      }
+     },
+     "series_format": {
+      "North": {
+       "fill": "accent1",
+       "line": null
+      },
+      "South": {
+       "line": "accent2",
+       "line_width": 2.25,
+       "marker": "none"
+      }
+     }
+    }
+   }
+  ],
+  "parts": {
+   "names": [
+    "ppt/embeddings/Microsoft_Excel_Worksheet1.xlsx",
+    "ppt/charts/chart1.xml",
+    "ppt/charts/_rels/chart1.xml.rels"
+   ],
+   "ppt/slides/slide1.xml": "<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id=\"3\" name=\"Chart 2\"><a:extLst><a:ext uri=\"{4D9F3A21-7C6B-4E52-9E1A-PPTXAGENTID01}\"><pa:id xmlns:pa=\"https://github.com/uvrt/pptx-agent/2026/ids\" val=\"3\"/></a:ext></a:extLst></p:cNvPr><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x=\"508000\" y=\"1270000\"/><a:ext cx=\"5080000\" cy=\"3175000\"/></p:xfrm><a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/chart\"><c:chart xmlns:c=\"http://schemas.openxmlformats.org/drawingml/2006/chart\" r:id=\"rId2\"/></a:graphicData></a:graphic></p:graphicFrame>",
+   "ppt/slides/_rels/slide1.xml.rels": [
+    [
+     "rId1",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout",
+     "../slideLayouts/slideLayout6.xml"
+    ],
+    [
+     "rId2",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart",
+     "../charts/chart1.xml"
+    ]
+   ],
+   "ppt/slides/_rels/slide2.xml.rels": [
+    [
+     "rId1",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout",
+     "../slideLayouts/slideLayout2.xml"
+    ]
+   ],
+   "ppt/charts/chart1.xml": {
+    "sha256": "41ea2367f9242e6620031acc62bf43354856b40315379480cb524cecb5738245",
+    "len": 8192
+   },
+   "ppt/charts/_rels/chart1.xml.rels": [
+    [
+     "rId1",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/package",
+     "../embeddings/Microsoft_Excel_Worksheet1.xlsx"
+    ]
+   ],
+   "[Content_Types].xml": [
+    "<Default Extension=\"xlsx\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet\"/>",
+    "<Override PartName=\"/ppt/charts/chart1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.drawingml.chart+xml\"/>"
+   ],
+   "ppt/embeddings/Microsoft_Excel_Worksheet1.xlsx": {
+    "B1": "North",
+    "C1": "South",
+    "A2": "Q1",
+    "B2": "1",
+    "C2": "4",
+    "A3": "Q2",
+    "B3": "2.5",
+    "A4": "Q3",
+    "B4": "3",
+    "C4": "6"
+   }
+  }
+ },
+ {
+  "case": "point_labels",
+  "steps": [
+   {
+    "doc": "d1",
+    "action": "add",
+    "target": "s:256",
+    "box": {
+     "x": 40,
+     "y": 100,
+     "w": 400,
+     "h": 250
+    },
+    "chart_type": "column",
+    "categories": [
+     "Q1",
+     "Q2",
+     "Q3"
+    ],
+    "data": [
+     {
+      "name": "North",
+      "values": [
+       1,
+       2.5,
+       3
+      ]
+     },
+     {
+      "name": "South",
+      "values": [
+       4,
+       null,
+       6
+      ]
+     }
+    ],
+    "ref": "c"
+   },
+   {
+    "doc": "d1",
+    "action": "set_point_labels",
+    "target": "$c",
+    "series": "0",
+    "labels": [
+     "a",
+     "b",
+     "c"
+    ],
+    "position": "outside_end",
+    "cells": true
+   }
+  ],
+  "replies": [
+   {
+    "ok": true,
+    "doc": "d1",
+    "summary": "Added a column chart 256.3",
+    "changed": [],
+    "created": [
+     "256.3"
+    ],
+    "removed": [],
+    "renamed": {},
+    "warnings": [],
+    "data": {
+     "address": "256.3",
+     "type": "bar",
+     "title": null,
+     "categories": [
+      "Q1",
+      "Q2",
+      "Q3"
+     ],
+     "series": [
+      {
+       "name": "North",
+       "values": [
+        1,
+        2.5,
+        3
+       ]
+      },
+      {
+       "name": "South",
+       "values": [
+        4,
+        null,
+        6
+       ]
+      }
+     ],
+     "legend": true,
+     "number_formats": {
+      "values": "General",
+      "data_labels": null,
+      "value_axis": "General"
+     },
+     "gap_width": 219,
+     "blanks": "gap",
+     "blank_points": {
+      "South": "1 blank point (category 1)"
+     }
+    },
+    "refs": {
+     "c": "256.3"
+    }
+   },
+   {
+    "ok": true,
+    "doc": "d1",
+    "summary": "set_point_labels on chart 256.3",
+    "changed": [
+     "256.3"
+    ],
+    "created": [],
+    "removed": [],
+    "renamed": {},
+    "warnings": [],
+    "data": {
+     "address": "256.3",
+     "type": "bar",
+     "title": null,
+     "categories": [
+      "Q1",
+      "Q2",
+      "Q3"
+     ],
+     "series": [
+      {
+       "name": "North",
+       "values": [
+        1,
+        2.5,
+        3
+       ]
+      },
+      {
+       "name": "South",
+       "values": [
+        4,
+        null,
+        6
+       ]
+      }
+     ],
+     "legend": true,
+     "number_formats": {
+      "values": "General",
+      "data_labels": null,
+      "value_axis": "General"
+     },
+     "gap_width": 219,
+     "blanks": "gap",
+     "blank_points": {
+      "South": "1 blank point (category 1)"
+     },
+     "types": [
+      "bar"
+     ],
+     "scales": {
+      "category": {
+       "number_format": null,
+       "reverse": false,
+       "major_gridlines": false,
+       "minor_gridlines": false
+      },
+      "value": {
+       "minimum": null,
+       "maximum": null,
+       "major_unit": null,
+       "minor_unit": null,
+       "number_format": null,
+       "reverse": false,
+       "major_gridlines": true,
+       "minor_gridlines": false
+      }
+     },
+     "series_format": {
+      "North": {
+       "fill": "accent1",
+       "line": null
+      },
+      "South": {
+       "fill": "accent2",
+       "line": null
+      }
+     },
+     "point_labels": {
+      "North": [
+       "a",
+       "b",
+       "c"
+      ]
+     }
+    }
+   }
+  ],
+  "parts": {
+   "names": [
+    "ppt/embeddings/Microsoft_Excel_Worksheet1.xlsx",
+    "ppt/charts/chart1.xml",
+    "ppt/charts/_rels/chart1.xml.rels"
+   ],
+   "ppt/slides/slide1.xml": "<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id=\"3\" name=\"Chart 2\"><a:extLst><a:ext uri=\"{4D9F3A21-7C6B-4E52-9E1A-PPTXAGENTID01}\"><pa:id xmlns:pa=\"https://github.com/uvrt/pptx-agent/2026/ids\" val=\"3\"/></a:ext></a:extLst></p:cNvPr><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x=\"508000\" y=\"1270000\"/><a:ext cx=\"5080000\" cy=\"3175000\"/></p:xfrm><a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/chart\"><c:chart xmlns:c=\"http://schemas.openxmlformats.org/drawingml/2006/chart\" r:id=\"rId2\"/></a:graphicData></a:graphic></p:graphicFrame>",
+   "ppt/slides/_rels/slide1.xml.rels": [
+    [
+     "rId1",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout",
+     "../slideLayouts/slideLayout6.xml"
+    ],
+    [
+     "rId2",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart",
+     "../charts/chart1.xml"
+    ]
+   ],
+   "ppt/slides/_rels/slide2.xml.rels": [
+    [
+     "rId1",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout",
+     "../slideLayouts/slideLayout2.xml"
+    ]
+   ],
+   "ppt/charts/chart1.xml": {
+    "sha256": "e32e4bc793c578980c4a4f18232fcd8215bbeae5d6baa9765584575a22893da2",
+    "len": 11160
+   },
+   "ppt/charts/_rels/chart1.xml.rels": [
+    [
+     "rId1",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/package",
+     "../embeddings/Microsoft_Excel_Worksheet1.xlsx"
+    ]
+   ],
+   "[Content_Types].xml": [
+    "<Default Extension=\"xlsx\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet\"/>",
+    "<Override PartName=\"/ppt/charts/chart1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.drawingml.chart+xml\"/>"
+   ],
+   "ppt/embeddings/Microsoft_Excel_Worksheet1.xlsx": {
+    "B1": "North",
+    "C1": "South",
+    "D1": "Labels",
+    "A2": "Q1",
+    "B2": "1",
+    "C2": "4",
+    "D2": "a",
+    "A3": "Q2",
+    "B3": "2.5",
+    "D3": "b",
+    "A4": "Q3",
+    "B4": "3",
+    "C4": "6",
+    "D4": "c"
+   }
+  }
+ },
+ {
+  "case": "read",
+  "steps": [
+   {
+    "doc": "d1",
+    "action": "add",
+    "target": "s:256",
+    "box": {
+     "x": 40,
+     "y": 100,
+     "w": 400,
+     "h": 250
+    },
+    "chart_type": "column",
+    "categories": [
+     "Q1",
+     "Q2",
+     "Q3"
+    ],
+    "data": [
+     {
+      "name": "North",
+      "values": [
+       1,
+       2.5,
+       3
+      ]
+     },
+     {
+      "name": "South",
+      "values": [
+       4,
+       null,
+       6
+      ]
+     }
+    ],
+    "ref": "c"
+   },
+   {
+    "doc": "d1",
+    "action": "read",
+    "target": "$c"
+   }
+  ],
+  "replies": [
+   {
+    "ok": true,
+    "doc": "d1",
+    "summary": "Added a column chart 256.3",
+    "changed": [],
+    "created": [
+     "256.3"
+    ],
+    "removed": [],
+    "renamed": {},
+    "warnings": [],
+    "data": {
+     "address": "256.3",
+     "type": "bar",
+     "title": null,
+     "categories": [
+      "Q1",
+      "Q2",
+      "Q3"
+     ],
+     "series": [
+      {
+       "name": "North",
+       "values": [
+        1,
+        2.5,
+        3
+       ]
+      },
+      {
+       "name": "South",
+       "values": [
+        4,
+        null,
+        6
+       ]
+      }
+     ],
+     "legend": true,
+     "number_formats": {
+      "values": "General",
+      "data_labels": null,
+      "value_axis": "General"
+     },
+     "gap_width": 219,
+     "blanks": "gap",
+     "blank_points": {
+      "South": "1 blank point (category 1)"
+     }
+    },
+    "refs": {
+     "c": "256.3"
+    }
+   },
+   {
+    "ok": true,
+    "doc": "d1",
+    "summary": "Chart 256.3: 2 series, 3 categories",
+    "changed": [],
+    "created": [],
+    "removed": [],
+    "renamed": {},
+    "warnings": [],
+    "data": {
+     "address": "256.3",
+     "type": "bar",
+     "title": null,
+     "categories": [
+      "Q1",
+      "Q2",
+      "Q3"
+     ],
+     "series": [
+      {
+       "name": "North",
+       "values": [
+        1,
+        2.5,
+        3
+       ]
+      },
+      {
+       "name": "South",
+       "values": [
+        4,
+        null,
+        6
+       ]
+      }
+     ],
+     "legend": true,
+     "number_formats": {
+      "values": "General",
+      "data_labels": null,
+      "value_axis": "General"
+     },
+     "gap_width": 219,
+     "blanks": "gap",
+     "blank_points": {
+      "South": "1 blank point (category 1)"
+     },
+     "axes": {
+      "category": null,
+      "value": null
+     },
+     "types": [
+      "bar"
+     ],
+     "scales": {
+      "category": {
+       "number_format": null,
+       "reverse": false,
+       "major_gridlines": false,
+       "minor_gridlines": false
+      },
+      "value": {
+       "minimum": null,
+       "maximum": null,
+       "major_unit": null,
+       "minor_unit": null,
+       "number_format": null,
+       "reverse": false,
+       "major_gridlines": true,
+       "minor_gridlines": false
+      }
+     },
+     "series_format": {
+      "North": {
+       "fill": "accent1",
+       "line": null
+      },
+      "South": {
+       "fill": "accent2",
+       "line": null
+      }
+     },
+     "workbook": {
+      "sheet": "Sheet1",
+      "categories": [
+       "Q1",
+       "Q2",
+       "Q3"
+      ],
+      "series": [
+       {
+        "name": "North",
+        "values": [
+         1,
+         2.5,
+         3
+        ]
+       },
+       {
+        "name": "South",
+        "values": [
+         4,
+         null,
+         6
+        ]
+       }
+      ]
+     }
+    }
+   }
+  ],
+  "parts": {
+   "names": [
+    "ppt/embeddings/Microsoft_Excel_Worksheet1.xlsx",
+    "ppt/charts/chart1.xml",
+    "ppt/charts/_rels/chart1.xml.rels"
+   ],
+   "ppt/slides/slide1.xml": "<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id=\"3\" name=\"Chart 2\"><a:extLst><a:ext uri=\"{4D9F3A21-7C6B-4E52-9E1A-PPTXAGENTID01}\"><pa:id xmlns:pa=\"https://github.com/uvrt/pptx-agent/2026/ids\" val=\"3\"/></a:ext></a:extLst></p:cNvPr><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x=\"508000\" y=\"1270000\"/><a:ext cx=\"5080000\" cy=\"3175000\"/></p:xfrm><a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/chart\"><c:chart xmlns:c=\"http://schemas.openxmlformats.org/drawingml/2006/chart\" r:id=\"rId2\"/></a:graphicData></a:graphic></p:graphicFrame>",
+   "ppt/slides/_rels/slide1.xml.rels": [
+    [
+     "rId1",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout",
+     "../slideLayouts/slideLayout6.xml"
+    ],
+    [
+     "rId2",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart",
+     "../charts/chart1.xml"
+    ]
+   ],
+   "ppt/slides/_rels/slide2.xml.rels": [
+    [
+     "rId1",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout",
+     "../slideLayouts/slideLayout2.xml"
+    ]
+   ],
+   "ppt/charts/chart1.xml": {
+    "sha256": "c68eae2f19a571435ba8201db4e8c7ca1e312d0c74c5b919e166db545aecee2f",
+    "len": 6521
+   },
+   "ppt/charts/_rels/chart1.xml.rels": [
+    [
+     "rId1",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/package",
+     "../embeddings/Microsoft_Excel_Worksheet1.xlsx"
+    ]
+   ],
+   "[Content_Types].xml": [
+    "<Default Extension=\"xlsx\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet\"/>",
+    "<Override PartName=\"/ppt/charts/chart1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.drawingml.chart+xml\"/>"
+   ],
+   "ppt/embeddings/Microsoft_Excel_Worksheet1.xlsx": {
+    "B1": "North",
+    "C1": "South",
+    "A2": "Q1",
+    "B2": "1",
+    "C2": "4",
+    "A3": "Q2",
+    "B3": "2.5",
+    "A4": "Q3",
+    "B4": "3",
+    "C4": "6"
+   }
+  }
+ },
+ {
+  "case": "not_chart",
+  "steps": [
+   {
+    "doc": "d1",
+    "action": "read",
+    "target": "256.2"
+   }
+  ],
+  "replies": [
+   {
+    "ok": false,
+    "doc": "d1",
+    "error": {
+     "code": "invalid_arguments",
+     "message": "256.2 is a shape, not a chart",
+     "field": "target",
+     "valid_options": []
+    }
+   }
+  ],
+  "parts": {
+   "names": [],
+   "ppt/slides/_rels/slide1.xml.rels": [
+    [
+     "rId1",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout",
+     "../slideLayouts/slideLayout6.xml"
+    ]
+   ],
+   "ppt/slides/_rels/slide2.xml.rels": [
+    [
+     "rId1",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout",
+     "../slideLayouts/slideLayout2.xml"
+    ]
+   ],
+   "[Content_Types].xml": []
+  }
+ },
+ {
+  "case": "no_shape",
+  "steps": [
+   {
+    "doc": "d1",
+    "action": "set_title",
+    "target": "256.99",
+    "text": "x"
+   }
+  ],
+  "replies": [
+   {
+    "ok": false,
+    "doc": "d1",
+    "error": {
+     "code": "not_found",
+     "message": "no shape '256.99': no shape 256.99 on slide 256",
+     "field": "target",
+     "valid_options": [
+      "256.2 (shape: Title 1)"
+     ]
+    }
+   }
+  ],
+  "parts": {
+   "names": [],
+   "ppt/slides/_rels/slide1.xml.rels": [
+    [
+     "rId1",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout",
+     "../slideLayouts/slideLayout6.xml"
+    ]
+   ],
+   "ppt/slides/_rels/slide2.xml.rels": [
+    [
+     "rId1",
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout",
+     "../slideLayouts/slideLayout2.xml"
+    ]
+   ],
+   "[Content_Types].xml": []
+  }
+ }
+]

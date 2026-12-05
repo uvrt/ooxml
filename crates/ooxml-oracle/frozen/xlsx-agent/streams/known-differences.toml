@@ -30,3 +30,42 @@ case = "test_record_values::test_add_after_a_recorded_key_changed_in_the_workboo
 at = 4
 fields = ["result"]
 cause = "Phase 4 E3-3c: xlsx_record_values with add is taken up after xlsx_set_cells (waiting for E5) in a new session holding the edited package but not d:grade, so it records a new dataset (with the add warning) where 0.1, adding to d:grade, refused add_stale; E5 restores the answer"
+
+# A deck chart read after edit_chart set_values from, which waits for Phase 4 T6c: no source record
+# yet, so no data.from. Exact entries, removed by T6c with their decision.
+
+[[difference]]
+decision = "deck-chart-from-waits-for-t6c-2026-12-05"
+stream = "tests/test_sources_deck"
+case = "test_sources_deck::test_a_sheets_date_column_reads_as_python_dates_do[None-en-US]#1"
+tool = "edit_chart"
+at = 7
+fields = ["result.data.from"]
+cause = "Phase 4 T6a (#635): edit_chart is served on decks, but set_values from (the step before) waits for T6c, so the chart has no source record and the read gives no data.from where 0.1's did; T6c serves from and removes this entry and its decision"
+
+[[difference]]
+decision = "deck-chart-from-waits-for-t6c-2026-12-05"
+stream = "tests/test_sources_deck"
+case = "test_sources_deck::test_a_sheets_date_column_reads_as_python_dates_do[None-en-US]#1"
+tool = "edit_chart"
+at = 9
+fields = ["result.data.from"]
+cause = "Phase 4 T6a (#635): edit_chart is served on decks, but set_values from (the step before) waits for T6c, so the chart has no source record and the read gives no data.from where 0.1's did; T6c serves from and removes this entry and its decision"
+
+[[difference]]
+decision = "deck-chart-from-waits-for-t6c-2026-12-05"
+stream = "tests/test_sources_deck"
+case = "test_sources_deck::test_a_sheets_date_column_reads_as_python_dates_do[locale1-nl-BE]#1"
+tool = "edit_chart"
+at = 7
+fields = ["result.data.from"]
+cause = "Phase 4 T6a (#635): edit_chart is served on decks, but set_values from (the step before) waits for T6c, so the chart has no source record and the read gives no data.from where 0.1's did; T6c serves from and removes this entry and its decision"
+
+[[difference]]
+decision = "deck-chart-from-waits-for-t6c-2026-12-05"
+stream = "tests/test_sources_deck"
+case = "test_sources_deck::test_a_sheets_date_column_reads_as_python_dates_do[locale1-nl-BE]#1"
+tool = "edit_chart"
+at = 9
+fields = ["result.data.from"]
+cause = "Phase 4 T6a (#635): edit_chart is served on decks, but set_values from (the step before) waits for T6c, so the chart has no source record and the read gives no data.from where 0.1's did; T6c serves from and removes this entry and its decision"

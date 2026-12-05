@@ -19,11 +19,13 @@ use crate::structure::common::{call, outcome, policy, Outcome};
 use crate::{Editing, Version};
 use ooxml_base::pyfmt::repr_str;
 use ooxml_base::Cancel;
+use ooxml_chart::edit::create::WORD_LOOK;
 use ooxml_chart::edit::GraphicEdit;
 use ooxml_store::{Command, Txn};
 use ooxml_tools::{Refusal, ToolError, TryCall, WayOut};
 use ooxml_tools_chart::{
-    FinishGraphic, Found, Graphic, GraphicHost, GraphicWriter, Inserted, NewGraphic, NoChart, Warnings, Written,
+    ChartWords, FinishGraphic, Found, Graphic, GraphicHost, GraphicWriter, Inserted, NewGraphic, NoChart, Placed,
+    Placement, Summaries, Warnings, WorkbookShape, Written,
 };
 use ooxml_word_edit::{ChartInserted, ChartParts, EditError, EditGraphic, InsertChart, Key, RevisionPolicy, WordDoc};
 use ooxml_word_model::address::Address;
@@ -33,6 +35,22 @@ use ooxml_word_model::docx::Docx;
 use ooxml_xml::Tree;
 use serde_json::json;
 use std::sync::Arc;
+
+/// Word's words for its charts (docx-agent's chart host): Word's measured look, its Edit
+/// Data, the package a "document", a chart by its `id`, and docx-agent's summaries.
+pub(super) const WORD_CHARTS: ChartWords = ChartWords {
+    look: WORD_LOOK,
+    application: "Word",
+    document: "document",
+    key: "id",
+    workbook: WorkbookShape::Referenced,
+    placement: Placement::Inline,
+    summaries: Summaries {
+        read: |id, _, _| format!("Read {id}"),
+        changed: |action, id| format!("{action} on {id}"),
+        added: |kind, id, place| format!("Inserted a {kind} chart {id} in {place}"),
+    },
+};
 
 /// The charts of the version a read pins, for the call on the document `doc`.
 pub(super) struct VersionGraphics<'a, 'v> {
@@ -54,6 +72,10 @@ impl GraphicHost for VersionGraphics<'_, '_> {
         }
         Ok(found)
     }
+
+    fn words(&self) -> ChartWords {
+        WORD_CHARTS
+    }
 }
 
 /// The charts the call's editor changes, for the call on the document `doc`.
@@ -69,7 +91,7 @@ impl GraphicWriter for WordGraphics<'_, '_> {
         &self,
         address: &str,
         read: &TryCall,
-        plan: &dyn Fn(&Found, &str) -> Result<E, ToolError>,
+        plan: &(dyn Fn(&Found, &str) -> Result<E, ToolError> + Sync),
     ) -> Result<Written, ToolError> {
         let planned = |tx: &mut Txn<'_, WordDoc>| self.planned(tx, address, plan);
         let (edited, version) = match run_planned(self.editing, planned)? {
@@ -90,15 +112,15 @@ impl GraphicWriter for WordGraphics<'_, '_> {
         &self,
         at: &str,
         read: &TryCall,
-        graphic: &dyn NewGraphic,
-        size: (f64, f64),
-        finish: &dyn FinishGraphic,
+        graphic: &(dyn NewGraphic + Sync),
+        place: Placed,
+        finish: &(dyn FinishGraphic + Sync),
     ) -> Result<Inserted, ToolError> {
         let command = InsertFinished {
             insert: InsertChart {
                 at: Address::parse(at),
                 chart: Parts(graphic),
-                size,
+                size: place.size,
                 policy: policy(self.editing),
             },
             finish,
@@ -140,6 +162,10 @@ impl GraphicWriter for WordGraphics<'_, '_> {
             .docx()
             .map(|docx| chart_language(&docx, self.editing))
             .map_err(|e| ToolError::internal(e.to_string(), "word:model"))
+    }
+
+    fn words(&self) -> ChartWords {
+        WORD_CHARTS
     }
 }
 

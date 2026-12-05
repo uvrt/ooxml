@@ -15,9 +15,9 @@ use crate::host::{Found, GraphicHost, GraphicWriter};
 use crate::names::{category_names, position, series_names, Stop};
 use crate::read::{chart_json, chart_read_json, style_json};
 use crate::style::ChartStyleEdit;
-use crate::{style, ChartAction, ChartAxis, ChartPosition, EditChart, Warnings};
+use crate::{style, ChartAction, ChartAxis, ChartPosition, ChartWords, EditChart, Warnings};
 use ooxml_chart::data::{chart_data, ChartData};
-use ooxml_chart::edit::GraphicEdit;
+use ooxml_chart::edit::{GraphicEdit, GraphicError};
 use ooxml_tools::{ArgEnum, Done, Refusal, ToolError, ToolResult, TryCall, WayOut};
 use ooxml_xml::Element;
 use serde_json::{json, Map, Value};
@@ -29,13 +29,15 @@ use std::sync::Arc;
 /// The host's refusal of the target (`not_found`, `refused`, `timeout`); a chart the model
 /// cannot read refused as not supported yet.
 pub fn edit_chart_read(args: &EditChart, host: &impl GraphicHost) -> Result<Done<Value>, ToolError> {
-    let summary = format!("Read {}", args.target);
     let graphic = match host.find(&args.target)? {
         Ok(found) => found,
         Err(why) => return Err(not_supported(args, &why.said("read"))),
     };
-    match chart_read_json(&args.target, &graphic.package, &graphic.chart, &graphic.root) {
+    let words = host.words();
+    match chart_read_json(&graphic.frame, &graphic.package, &graphic.chart, &graphic.root, &words) {
         Ok(data) => {
+            let count = |key: &str| data.get(key).and_then(Value::as_array).map_or(0, Vec::len);
+            let summary = (words.summaries.read)(&graphic.frame, count("series"), count("categories"));
             let mut done = Done::new(summary);
             done.data = Some(data);
             Ok(done)
@@ -51,7 +53,6 @@ pub fn edit_chart_read(args: &EditChart, host: &impl GraphicHost) -> Result<Done
 #[must_use]
 pub fn edit_chart(args: &EditChart, writer: &impl GraphicWriter) -> ToolResult<Value> {
     let action = args.action.as_str();
-    let summary = format!("{action} on {}", args.target);
     if args.action == ChartAction::Read {
         return ToolResult::failed(not_supported(args, &format!("edit_chart {action}")));
     }
@@ -62,16 +63,18 @@ pub fn edit_chart(args: &EditChart, writer: &impl GraphicWriter) -> ToolResult<V
     let ran = if args.action == ChartAction::Add {
         crate::add::add(args, writer)
     } else if STYLE_ACTIONS.contains(&args.action) {
-        style_action(args, writer, summary)
+        style_action(args, writer)
     } else {
         let read = read_call(args);
+        let words = writer.words();
         let edit = |data: &ChartData, _: &Element, lang: &str| {
-            planned(args, data, &read, lang).map(|action| ChartDataEdit {
+            planned(args, data, &read, lang, &words).map(|action| ChartDataEdit {
                 address: args.target.clone(),
                 action,
+                words,
             })
         };
-        changed(args, writer, summary, false, &edit)
+        changed(args, writer, false, &edit)
     };
     match ran {
         Ok(result) => result,
@@ -92,7 +95,7 @@ pub(crate) const STYLE_ACTIONS: [ChartAction; 7] = [
 
 /// The call that reads the chart: every refusal's way out.
 #[must_use]
-pub(crate) fn read_call(args: &EditChart) -> TryCall {
+pub fn read_call(args: &EditChart) -> TryCall {
     let arguments: Map<String, Value> = [
         ("doc".to_owned(), json!(args.doc)),
         ("target".to_owned(), json!(args.target)),
@@ -111,43 +114,46 @@ pub(crate) fn read_call(args: &EditChart) -> TryCall {
 ///
 /// # Errors
 /// As [`changed`].
-pub(crate) fn style_action(
-    args: &EditChart,
-    writer: &impl GraphicWriter,
-    summary: String,
-) -> Result<ToolResult<Value>, ToolError> {
+pub(crate) fn style_action(args: &EditChart, writer: &impl GraphicWriter) -> Result<ToolResult<Value>, ToolError> {
     let read = read_call(args);
+    let words = writer.words();
     let edit = |data: &ChartData, root: &Element, lang: &str| {
         style::planned(args, data, root, &read, lang.to_owned()).map(|action| ChartStyleEdit {
             address: args.target.clone(),
             action,
+            words,
         })
     };
-    changed(args, writer, summary, true, &edit)
+    changed(args, writer, true, &edit)
 }
 
 /// A data or style action (`style`: one of [`STYLE_ACTIONS`]): the chart found and read
 /// where the edit is applied, `edit` working it out from its data, its root and the
 /// language new text is written in, as one edit; the reply the chart as the version made
-/// holds it (with its look, for a style action).
+/// holds it (with its look, for a style action), named by the frame's address there and
+/// summed up in the format's words.
 ///
 /// # Errors
 /// The writer's refusal of the target, the plan's or the edit's.
 pub(crate) fn changed<E: GraphicEdit<Out = Warnings>>(
     args: &EditChart,
     writer: &impl GraphicWriter,
-    summary: String,
     style: bool,
-    edit: &dyn Fn(&ChartData, &Element, &str) -> Result<E, Stop>,
+    edit: &(dyn Fn(&ChartData, &Element, &str) -> Result<E, Stop> + Sync),
 ) -> Result<ToolResult<Value>, ToolError> {
     let read = read_call(args);
     // the series and categories are named as indices in the edit's transaction, on the
     // version it is applied to: a series added or removed meanwhile is a conflict, and the
     // names are resolved again
     let written = writer.write(&args.target, &read, &planner(args, edit))?;
+    let words = writer.words();
+    let id = written
+        .after
+        .as_ref()
+        .map_or(args.target.as_str(), |g| g.frame.as_str());
     let data = match chart_data_of(&written.after, args.action.as_str()) {
         Ok((data, root)) => {
-            let mut out = chart_json(&args.target, &root, &data);
+            let mut out = chart_json(id, words.key, &root, &data);
             // (the look's point labels unreadable: no data, as for a chart the model cannot read)
             if style && style_json(&root, &data, &mut out).is_err() {
                 Value::Null
@@ -157,8 +163,8 @@ pub(crate) fn changed<E: GraphicEdit<Out = Warnings>>(
         }
         Err(_) => Value::Null,
     };
-    let mut out = Done::new(summary);
-    out.changed.push(args.target.clone());
+    let mut out = Done::new((words.summaries.changed)(args.action.as_str(), id));
+    out.changed.push(id.to_owned());
     out.data = Some(data);
     let mut result = ToolResult::done(out);
     result.warnings = written.warnings;
@@ -171,8 +177,8 @@ pub(crate) fn changed<E: GraphicEdit<Out = Warnings>>(
 /// refused as not supported yet.
 pub fn planner<'a, E>(
     args: &'a EditChart,
-    edit: &'a dyn Fn(&ChartData, &Element, &str) -> Result<E, Stop>,
-) -> impl Fn(&Found, &str) -> Result<E, ToolError> + 'a {
+    edit: &'a (dyn Fn(&ChartData, &Element, &str) -> Result<E, Stop> + Sync),
+) -> impl Fn(&Found, &str) -> Result<E, ToolError> + Sync + 'a {
     move |found: &Found, lang: &str| {
         let (data, root) = match chart_data_of(found, args.action.as_str()) {
             Ok(data) => data,
@@ -203,14 +209,16 @@ pub(crate) fn not_supported(args: &EditChart, what: &str) -> ToolError {
     ToolError::not_supported(what, WayOut::call(read_call(args)))
 }
 
-/// Word's look for value labels: their size (`WORD_LOOK.data_labels`, hundredths of a point).
-const WORD_LABEL_SIZE: u32 = 900;
-/// Word's look for titles: a chart's and an axis' (`WORD_LOOK.title`, `.axis_title`).
-const WORD_TITLE_SIZES: (u32, u32) = (1400, 1000);
-
 /// The action with its series and category resolved (`apply_data_action`, in its order:
-/// the series, the category, then what the action needs).
-pub fn planned(args: &EditChart, data: &ChartData, read: &TryCall, lang: &str) -> Result<DataAction, Stop> {
+/// the series, the category, then what the action needs); new text at the sizes of the
+/// format's look (`words`).
+pub fn planned(
+    args: &EditChart,
+    data: &ChartData,
+    read: &TryCall,
+    lang: &str,
+    words: &ChartWords,
+) -> Result<DataAction, Stop> {
     let action = args.action.as_str();
     let named = |names: Vec<String>, which: Option<&String>, what: &str, hint: &str| {
         position(&names, which, (what, action, hint), read)
@@ -259,7 +267,7 @@ pub fn planned(args: &EditChart, data: &ChartData, read: &TryCall, lang: &str) -
             want("text", args.text.is_some(), "the new label")?;
             DataAction::RenameCategory { category, text: text() }
         }
-        _ => shape_action(args, data, read, lang, &series, &category, &want)?,
+        _ => shape_action(args, data, read, (lang, words), &series, &category, &want)?,
     })
 }
 
@@ -269,7 +277,7 @@ fn shape_action(
     args: &EditChart,
     data: &ChartData,
     read: &TryCall,
-    lang: &str,
+    (lang, words): (&str, &ChartWords),
     series: &dyn Fn() -> Result<usize, Stop>,
     category: &dyn Fn() -> Result<usize, Stop>,
     want: &dyn Fn(&str, bool, &str) -> Result<(), Stop>,
@@ -302,20 +310,20 @@ fn shape_action(
                 show,
                 series,
                 number_format: args.number_format.clone(),
-                size: Some(WORD_LABEL_SIZE),
+                size: Some(words.look.data_labels),
                 lang: lang.to_owned(),
             }
         }
         ChartAction::SetTitle => DataAction::Title {
             axis: None,
             text: args.text.clone(),
-            sizes: WORD_TITLE_SIZES,
+            sizes: (words.look.title, words.look.axis_title),
             lang: lang.to_owned(),
         },
         ChartAction::SetAxisTitle => DataAction::Title {
             axis: Some(axis_of(args, data, read, want)?),
             text: args.text.clone(),
-            sizes: WORD_TITLE_SIZES,
+            sizes: (words.look.title, words.look.axis_title),
             lang: lang.to_owned(),
         },
         _ => {
@@ -386,4 +394,21 @@ fn legend_position(given: Option<ChartPosition>, read: &TryCall) -> Result<Optio
             return Err(Stop::Refused(refusal.at("position")));
         }
     })
+}
+
+/// A chart edit's refusal (`ooxml_chart::edit`'s) as the chart tools word it, for a host
+/// whose own edits have no refusal of their own to word it as: an argument the edit cannot
+/// take `invalid_arguments` at no field, a form not ported `not_supported`, each reading the
+/// chart as the way out; a part missing or unreadable internal.
+#[must_use]
+pub fn graphic_refusal(error: GraphicError, read: &TryCall) -> ToolError {
+    match error {
+        GraphicError::Argument(message) => {
+            ToolError::refusal(Refusal::InvalidArguments, message, WayOut::call(read.clone()))
+        }
+        GraphicError::Unsupported(what) => ToolError::not_supported(&what, WayOut::call(read.clone())),
+        GraphicError::NoPart(_) | GraphicError::Package(_) => {
+            ToolError::internal(error.to_string(), "tools-chart:edit_chart")
+        }
+    }
 }

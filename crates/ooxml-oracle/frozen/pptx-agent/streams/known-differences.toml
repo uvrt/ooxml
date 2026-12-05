@@ -368,3 +368,421 @@ tool = "ppt_edit_table"
 at = 6
 fields = ["result.error.valid_options", "result.error.valid_options[0].sizes"]
 cause = "Phase 4 T4b-2 (ooxml-tools-slides tables::edit_table): sizes not one per row or column are refused in 0.1's words, offering the count wanted (rule 2's way out; 0.1 offered none)"
+
+# edit_chart on a deck (Phase 4 T6a): a refusal that offered no options carries the call that reads
+# the chart (or the call made again) as its way out (tool design rule 2; one acceptance, Rust's), as the
+# Word chart tools' refusals do; 0.1 offered none.
+
+[[difference]]
+rule = 1
+stream = "tests/test_chart_cases"
+case = "test_chart_cases::test_a_chart_case[add_category's label is not category]#1"
+tool = "edit_chart"
+at = 3
+fields = ["result.error.try_call"]
+cause = "Phase 4 T6a (ooxml-tools-chart over ooxml-tools-slides charts): a refusal that offered no options carries the call that reads the chart, or the call made again, as its way out (rule 2; one acceptance, Rust's), as the Word chart tools' do"
+
+[[difference]]
+rule = 1
+stream = "tests/test_chart_cases"
+case = "test_chart_cases::test_a_chart_case[add_series needs its name]#1"
+tool = "edit_chart"
+at = 3
+fields = ["result.error.try_call"]
+cause = "Phase 4 T6a (ooxml-tools-chart over ooxml-tools-slides charts): a refusal that offered no options carries the call that reads the chart, or the call made again, as its way out (rule 2; one acceptance, Rust's), as the Word chart tools' do"
+
+[[difference]]
+rule = 1
+stream = "tests/test_chart_cases"
+case = "test_chart_cases::test_a_chart_case[hide_data_labels takes number_format as show does, and refuses it]#1"
+tool = "edit_chart"
+at = 4
+fields = ["result.error.try_call"]
+cause = "Phase 4 T6a (ooxml-tools-chart over ooxml-tools-slides charts): a refusal that offered no options carries the call that reads the chart, or the call made again, as its way out (rule 2; one acceptance, Rust's), as the Word chart tools' do"
+
+[[difference]]
+rule = 1
+stream = "tests/test_chart_cases"
+case = "test_chart_cases::test_a_chart_case[set_axis_title needs axis]#1"
+tool = "edit_chart"
+at = 3
+fields = ["result.error.try_call"]
+cause = "Phase 4 T6a (ooxml-tools-chart over ooxml-tools-slides charts): a refusal that offered no options carries the call that reads the chart, or the call made again, as its way out (rule 2; one acceptance, Rust's), as the Word chart tools' do"
+
+[[difference]]
+rule = 1
+stream = "tests/test_chart_cases"
+case = "test_chart_cases::test_a_chart_case[set_gap_width is a whole percentage]#1"
+tool = "edit_chart"
+at = 3
+fields = ["result.error.try_call"]
+cause = "Phase 4 T6a (ooxml-tools-chart over ooxml-tools-slides charts): a refusal that offered no options carries the call that reads the chart, or the call made again, as its way out (rule 2; one acceptance, Rust's), as the Word chart tools' do"
+
+[[difference]]
+rule = 1
+stream = "tests/test_chart_cases"
+case = "test_chart_cases::test_a_chart_case[set_legend refuses a label position]#1"
+tool = "edit_chart"
+at = 3
+fields = ["result.error.try_call"]
+cause = "Phase 4 T6a (ooxml-tools-chart over ooxml-tools-slides charts): a refusal that offered no options carries the call that reads the chart, or the call made again, as its way out (rule 2; one acceptance, Rust's), as the Word chart tools' do"
+
+[[difference]]
+rule = 1
+stream = "tests/test_chart_cases"
+case = "test_chart_cases::test_a_chart_case[set_value needs value]#1"
+tool = "edit_chart"
+at = 3
+fields = ["result.error.try_call"]
+cause = "Phase 4 T6a (ooxml-tools-chart over ooxml-tools-slides charts): a refusal that offered no options carries the call that reads the chart, or the call made again, as its way out (rule 2; one acceptance, Rust's), as the Word chart tools' do"
+
+[[difference]]
+rule = 1
+stream = "tests/test_chart_cases"
+case = "test_chart_cases::test_a_chart_case[set_values needs values]#1"
+tool = "edit_chart"
+at = 3
+fields = ["result.error.try_call"]
+cause = "Phase 4 T6a (ooxml-tools-chart over ooxml-tools-slides charts): a refusal that offered no options carries the call that reads the chart, or the call made again, as its way out (rule 2; one acceptance, Rust's), as the Word chart tools' do"
+
+[[difference]]
+rule = 1
+stream = "tests/test_chart_create"
+case = "test_chart_create::test_a_gap_width_on_a_line_chart_is_refused#1"
+tool = "edit_chart"
+at = 3
+fields = ["result.error.try_call"]
+cause = "Phase 4 T6a (ooxml-tools-chart over ooxml-tools-slides charts): a refusal that offered no options carries the call that reads the chart, or the call made again, as its way out (rule 2; one acceptance, Rust's), as the Word chart tools' do"
+
+[[difference]]
+rule = 1
+stream = "tests/test_chart_create"
+case = "test_chart_create::test_add_refuses_a_look_it_cannot_give_and_adds_nothing[look0-3 colours for 2 series]#1"
+tool = "edit_chart"
+at = 2
+fields = ["result.error.try_call"]
+cause = "Phase 4 T6a (ooxml-tools-chart over ooxml-tools-slides charts): a refusal that offered no options carries the call that reads the chart, or the call made again, as its way out (rule 2; one acceptance, Rust's), as the Word chart tools' do"
+
+[[difference]]
+rule = 1
+stream = "tests/test_chart_create"
+case = "test_chart_create::test_add_refuses_a_look_it_cannot_give_and_adds_nothing[look1-colour]#1"
+tool = "edit_chart"
+at = 2
+fields = ["result.error.try_call"]
+cause = "Phase 4 T6a (ooxml-tools-chart over ooxml-tools-slides charts): a refusal that offered no options carries the call that reads the chart, or the call made again, as its way out (rule 2; one acceptance, Rust's), as the Word chart tools' do"
+
+[[difference]]
+rule = 1
+stream = "tests/test_chart_create"
+case = "test_chart_create::test_add_refuses_a_look_it_cannot_give_and_adds_nothing[look2-colour series with colors]#1"
+tool = "edit_chart"
+at = 2
+fields = ["result.error.try_call"]
+cause = "Phase 4 T6a (ooxml-tools-chart over ooxml-tools-slides charts): a refusal that offered no options carries the call that reads the chart, or the call made again, as its way out (rule 2; one acceptance, Rust's), as the Word chart tools' do"
+
+[[difference]]
+rule = 1
+stream = "tests/test_chart_create"
+case = "test_chart_create::test_add_refuses_a_look_it_cannot_give_and_adds_nothing[look3-give style too]#1"
+tool = "edit_chart"
+at = 2
+fields = ["result.error.try_call"]
+cause = "Phase 4 T6a (ooxml-tools-chart over ooxml-tools-slides charts): a refusal that offered no options carries the call that reads the chart, or the call made again, as its way out (rule 2; one acceptance, Rust's), as the Word chart tools' do"
+
+[[difference]]
+rule = 1
+stream = "tests/test_chart_create"
+case = "test_chart_create::test_edit_chart_add_names_what_is_missing[change0-box]#1"
+tool = "edit_chart"
+at = 2
+fields = ["result.error.try_call"]
+cause = "Phase 4 T6a (ooxml-tools-chart over ooxml-tools-slides charts): a refusal that offered no options carries the call that reads the chart, or the call made again, as its way out (rule 2; one acceptance, Rust's), as the Word chart tools' do"
+
+[[difference]]
+rule = 1
+stream = "tests/test_chart_create"
+case = "test_chart_create::test_edit_chart_add_names_what_is_missing[change1-width]#1"
+tool = "edit_chart"
+at = 2
+fields = ["result.error.try_call"]
+cause = "Phase 4 T6a (ooxml-tools-chart over ooxml-tools-slides charts): a refusal that offered no options carries the call that reads the chart, or the call made again, as its way out (rule 2; one acceptance, Rust's), as the Word chart tools' do"
+
+[[difference]]
+rule = 1
+stream = "tests/test_chart_create"
+case = "test_chart_create::test_edit_chart_add_names_what_is_missing[change2-categories]#1"
+tool = "edit_chart"
+at = 2
+fields = ["result.error.try_call"]
+cause = "Phase 4 T6a (ooxml-tools-chart over ooxml-tools-slides charts): a refusal that offered no options carries the call that reads the chart, or the call made again, as its way out (rule 2; one acceptance, Rust's), as the Word chart tools' do"
+
+[[difference]]
+rule = 1
+stream = "tests/test_chart_create"
+case = "test_chart_create::test_edit_chart_add_names_what_is_missing[change3-values]#1"
+tool = "edit_chart"
+at = 2
+fields = ["result.error.try_call"]
+cause = "Phase 4 T6a (ooxml-tools-chart over ooxml-tools-slides charts): a refusal that offered no options carries the call that reads the chart, or the call made again, as its way out (rule 2; one acceptance, Rust's), as the Word chart tools' do"
+
+[[difference]]
+rule = 1
+stream = "tests/test_chart_style"
+case = "test_chart_style::test_a_label_position_is_not_a_legend_position#1"
+tool = "edit_chart"
+at = 2
+fields = ["result.error.try_call"]
+cause = "Phase 4 T6a (ooxml-tools-chart over ooxml-tools-slides charts): a refusal that offered no options carries the call that reads the chart, or the call made again, as its way out (rule 2; one acceptance, Rust's), as the Word chart tools' do"
+
+[[difference]]
+rule = 1
+stream = "tests/test_chart_style"
+case = "test_chart_style::test_a_scale_two_axes_could_take_is_refused_and_nothing_is_made#1"
+tool = "edit_chart"
+at = 2
+fields = ["result.error.try_call"]
+cause = "Phase 4 T6a (ooxml-tools-chart over ooxml-tools-slides charts): a refusal that offered no options carries the call that reads the chart, or the call made again, as its way out (rule 2; one acceptance, Rust's), as the Word chart tools' do"
+
+[[difference]]
+rule = 1
+stream = "tests/test_chart_style"
+case = "test_chart_style::test_a_series_name_wins_over_a_position[names0-1-0]#1"
+tool = "edit_chart"
+at = 4
+fields = ["result.error.try_call"]
+cause = "Phase 4 T6a (ooxml-tools-chart over ooxml-tools-slides charts): a refusal that offered no options carries the call that reads the chart, or the call made again, as its way out (rule 2; one acceptance, Rust's), as the Word chart tools' do"
+
+[[difference]]
+rule = 1
+stream = "tests/test_chart_style"
+case = "test_chart_style::test_a_series_name_wins_over_a_position[names0-1-0]#1"
+tool = "edit_chart"
+at = 5
+fields = ["result.error.try_call"]
+cause = "Phase 4 T6a (ooxml-tools-chart over ooxml-tools-slides charts): a refusal that offered no options carries the call that reads the chart, or the call made again, as its way out (rule 2; one acceptance, Rust's), as the Word chart tools' do"
+
+[[difference]]
+rule = 1
+stream = "tests/test_chart_style"
+case = "test_chart_style::test_a_series_name_wins_over_a_position[names1-1-1]#1"
+tool = "edit_chart"
+at = 4
+fields = ["result.error.try_call"]
+cause = "Phase 4 T6a (ooxml-tools-chart over ooxml-tools-slides charts): a refusal that offered no options carries the call that reads the chart, or the call made again, as its way out (rule 2; one acceptance, Rust's), as the Word chart tools' do"
+
+[[difference]]
+rule = 1
+stream = "tests/test_chart_style"
+case = "test_chart_style::test_a_series_name_wins_over_a_position[names1-1-1]#1"
+tool = "edit_chart"
+at = 5
+fields = ["result.error.try_call"]
+cause = "Phase 4 T6a (ooxml-tools-chart over ooxml-tools-slides charts): a refusal that offered no options carries the call that reads the chart, or the call made again, as its way out (rule 2; one acceptance, Rust's), as the Word chart tools' do"
+
+[[difference]]
+rule = 1
+stream = "tests/test_chart_style"
+case = "test_chart_style::test_a_series_name_wins_over_a_position[names2-1-1]#1"
+tool = "edit_chart"
+at = 4
+fields = ["result.error.try_call"]
+cause = "Phase 4 T6a (ooxml-tools-chart over ooxml-tools-slides charts): a refusal that offered no options carries the call that reads the chart, or the call made again, as its way out (rule 2; one acceptance, Rust's), as the Word chart tools' do"
+
+[[difference]]
+rule = 1
+stream = "tests/test_chart_style"
+case = "test_chart_style::test_a_series_name_wins_over_a_position[names2-1-1]#1"
+tool = "edit_chart"
+at = 5
+fields = ["result.error.try_call"]
+cause = "Phase 4 T6a (ooxml-tools-chart over ooxml-tools-slides charts): a refusal that offered no options carries the call that reads the chart, or the call made again, as its way out (rule 2; one acceptance, Rust's), as the Word chart tools' do"
+
+[[difference]]
+rule = 1
+stream = "tests/test_chart_style"
+case = "test_chart_style::test_edit_chart_refuses_what_cannot_be_written[arguments0-horizontal bars]#1"
+tool = "edit_chart"
+at = 3
+fields = ["result.error.try_call"]
+cause = "Phase 4 T6a (ooxml-tools-chart over ooxml-tools-slides charts): a refusal that offered no options carries the call that reads the chart, or the call made again, as its way out (rule 2; one acceptance, Rust's), as the Word chart tools' do"
+
+[[difference]]
+rule = 1
+stream = "tests/test_chart_style"
+case = "test_chart_style::test_edit_chart_refuses_what_cannot_be_written[arguments1-not for]#1"
+tool = "edit_chart"
+at = 3
+fields = ["result.error.try_call"]
+cause = "Phase 4 T6a (ooxml-tools-chart over ooxml-tools-slides charts): a refusal that offered no options carries the call that reads the chart, or the call made again, as its way out (rule 2; one acceptance, Rust's), as the Word chart tools' do"
+
+[[difference]]
+rule = 1
+stream = "tests/test_chart_style"
+case = "test_chart_style::test_edit_chart_refuses_what_cannot_be_written[arguments10-needs values: one number per category (3)]#1"
+tool = "edit_chart"
+at = 3
+fields = ["result.error.try_call"]
+cause = "Phase 4 T6a (ooxml-tools-chart over ooxml-tools-slides charts): a refusal that offered no options carries the call that reads the chart, or the call made again, as its way out (rule 2; one acceptance, Rust's), as the Word chart tools' do"
+
+[[difference]]
+rule = 1
+stream = "tests/test_chart_style"
+case = "test_chart_style::test_edit_chart_refuses_what_cannot_be_written[arguments11-set_axis_title needs axis: category or value]#1"
+tool = "edit_chart"
+at = 3
+fields = ["result.error.try_call"]
+cause = "Phase 4 T6a (ooxml-tools-chart over ooxml-tools-slides charts): a refusal that offered no options carries the call that reads the chart, or the call made again, as its way out (rule 2; one acceptance, Rust's), as the Word chart tools' do"
+
+[[difference]]
+rule = 1
+stream = "tests/test_chart_style"
+case = "test_chart_style::test_edit_chart_refuses_what_cannot_be_written[arguments12-format_point needs category: 'A', 'B' or 'C']#1"
+tool = "edit_chart"
+at = 3
+fields = ["result.error.try_call"]
+cause = "Phase 4 T6a (ooxml-tools-chart over ooxml-tools-slides charts): a refusal that offered no options carries the call that reads the chart, or the call made again, as its way out (rule 2; one acceptance, Rust's), as the Word chart tools' do"
+
+[[difference]]
+rule = 1
+stream = "tests/test_chart_style"
+case = "test_chart_style::test_edit_chart_refuses_what_cannot_be_written[arguments2-neither]#1"
+tool = "edit_chart"
+at = 3
+fields = ["result.error.try_call"]
+cause = "Phase 4 T6a (ooxml-tools-chart over ooxml-tools-slides charts): a refusal that offered no options carries the call that reads the chart, or the call made again, as its way out (rule 2; one acceptance, Rust's), as the Word chart tools' do"
+
+[[difference]]
+rule = 1
+stream = "tests/test_chart_style"
+case = "test_chart_style::test_edit_chart_refuses_what_cannot_be_written[arguments3-no numeric]#1"
+tool = "edit_chart"
+at = 3
+fields = ["result.error.try_call"]
+cause = "Phase 4 T6a (ooxml-tools-chart over ooxml-tools-slides charts): a refusal that offered no options carries the call that reads the chart, or the call made again, as its way out (rule 2; one acceptance, Rust's), as the Word chart tools' do"
+
+[[difference]]
+rule = 1
+stream = "tests/test_chart_style"
+case = "test_chart_style::test_edit_chart_refuses_what_cannot_be_written[arguments4-center, inside_end]#1"
+tool = "edit_chart"
+at = 3
+fields = ["result.error.try_call"]
+cause = "Phase 4 T6a (ooxml-tools-chart over ooxml-tools-slides charts): a refusal that offered no options carries the call that reads the chart, or the call made again, as its way out (rule 2; one acceptance, Rust's), as the Word chart tools' do"
+
+[[difference]]
+rule = 1
+stream = "tests/test_chart_style"
+case = "test_chart_style::test_edit_chart_refuses_what_cannot_be_written[arguments5-needs axis: category or value]#1"
+tool = "edit_chart"
+at = 3
+fields = ["result.error.try_call"]
+cause = "Phase 4 T6a (ooxml-tools-chart over ooxml-tools-slides charts): a refusal that offered no options carries the call that reads the chart, or the call made again, as its way out (rule 2; one acceptance, Rust's), as the Word chart tools' do"
+
+[[difference]]
+rule = 1
+stream = "tests/test_chart_style"
+case = "test_chart_style::test_edit_chart_refuses_what_cannot_be_written[arguments6-needs axis: category or value]#1"
+tool = "edit_chart"
+at = 3
+fields = ["result.error.try_call"]
+cause = "Phase 4 T6a (ooxml-tools-chart over ooxml-tools-slides charts): a refusal that offered no options carries the call that reads the chart, or the call made again, as its way out (rule 2; one acceptance, Rust's), as the Word chart tools' do"
+
+[[difference]]
+rule = 1
+stream = "tests/test_chart_style"
+case = "test_chart_style::test_edit_chart_refuses_what_cannot_be_written[arguments7-set_value needs category: 'A', 'B' or 'C' (or a number from 0 to 2)]#1"
+tool = "edit_chart"
+at = 3
+fields = ["result.error.try_call"]
+cause = "Phase 4 T6a (ooxml-tools-chart over ooxml-tools-slides charts): a refusal that offered no options carries the call that reads the chart, or the call made again, as its way out (rule 2; one acceptance, Rust's), as the Word chart tools' do"
+
+[[difference]]
+rule = 1
+stream = "tests/test_chart_style"
+case = "test_chart_style::test_edit_chart_refuses_what_cannot_be_written[arguments8-rename_series needs series: 'Score' (or 0)]#1"
+tool = "edit_chart"
+at = 3
+fields = ["result.error.try_call"]
+cause = "Phase 4 T6a (ooxml-tools-chart over ooxml-tools-slides charts): a refusal that offered no options carries the call that reads the chart, or the call made again, as its way out (rule 2; one acceptance, Rust's), as the Word chart tools' do"
+
+[[difference]]
+rule = 1
+stream = "tests/test_chart_style"
+case = "test_chart_style::test_edit_chart_refuses_what_cannot_be_written[arguments9-rename_series needs text: the new name]#1"
+tool = "edit_chart"
+at = 3
+fields = ["result.error.try_call"]
+cause = "Phase 4 T6a (ooxml-tools-chart over ooxml-tools-slides charts): a refusal that offered no options carries the call that reads the chart, or the call made again, as its way out (rule 2; one acceptance, Rust's), as the Word chart tools' do"
+
+[[difference]]
+rule = 1
+stream = "tests/test_chart_style"
+case = "test_chart_style::test_what_add_needs_is_named[arguments0-add needs chart_type: one of column, stacked_column]#1"
+tool = "edit_chart"
+at = 2
+fields = ["result.error.try_call"]
+cause = "Phase 4 T6a (ooxml-tools-chart over ooxml-tools-slides charts): a refusal that offered no options carries the call that reads the chart, or the call made again, as its way out (rule 2; one acceptance, Rust's), as the Word chart tools' do"
+
+[[difference]]
+rule = 1
+stream = "tests/test_chart_style"
+case = "test_chart_style::test_what_add_needs_is_named[arguments1-add needs data: each series]#1"
+tool = "edit_chart"
+at = 2
+fields = ["result.error.try_call"]
+cause = "Phase 4 T6a (ooxml-tools-chart over ooxml-tools-slides charts): a refusal that offered no options carries the call that reads the chart, or the call made again, as its way out (rule 2; one acceptance, Rust's), as the Word chart tools' do"
+
+[[difference]]
+rule = 1
+stream = "tests/test_chart_style"
+case = "test_chart_style::test_what_add_needs_is_named[arguments2-add needs box: the frame as {x, y, w, h} in pt]#1"
+tool = "edit_chart"
+at = 2
+fields = ["result.error.try_call"]
+cause = "Phase 4 T6a (ooxml-tools-chart over ooxml-tools-slides charts): a refusal that offered no options carries the call that reads the chart, or the call made again, as its way out (rule 2; one acceptance, Rust's), as the Word chart tools' do"
+
+[[difference]]
+rule = 1
+stream = "tests/test_chart_style"
+case = "test_chart_style::test_what_add_needs_is_named[arguments3-add needs categories: the category labels]#1"
+tool = "edit_chart"
+at = 2
+fields = ["result.error.try_call"]
+cause = "Phase 4 T6a (ooxml-tools-chart over ooxml-tools-slides charts): a refusal that offered no options carries the call that reads the chart, or the call made again, as its way out (rule 2; one acceptance, Rust's), as the Word chart tools' do"
+
+[[difference]]
+rule = 1
+stream = "tests/test_tool_errors"
+case = "test_tool_errors::test_a_charts_refusal_is_invalid_arguments#1"
+tool = "edit_chart"
+at = 3
+fields = ["result.error.try_call"]
+cause = "Phase 4 T6a (ooxml-tools-chart over ooxml-tools-slides charts): a refusal that offered no options carries the call that reads the chart, or the call made again, as its way out (rule 2; one acceptance, Rust's), as the Word chart tools' do"
+
+[[difference]]
+rule = 1
+stream = "tests/test_tool_errors"
+case = "test_tool_errors::test_a_charts_refusal_is_invalid_arguments#1"
+tool = "edit_chart"
+at = 4
+fields = ["result.error.try_call"]
+cause = "Phase 4 T6a (ooxml-tools-chart over ooxml-tools-slides charts): a refusal that offered no options carries the call that reads the chart, or the call made again, as its way out (rule 2; one acceptance, Rust's), as the Word chart tools' do"
+
+[[difference]]
+rule = 1
+stream = "tests/test_tools"
+case = "test_tools::test_a_ref_name_that_is_none_is_refused_with_one_that_would_do#1"
+tool = "edit_chart"
+at = 3
+fields = ["result.error.try_call", "result.doc", "result.version"]
+cause = "Phase 3 D1 (ooxml-host, decision D4): a ref that is no ref name is refused by Rust's acceptance before the document is read (no doc or version in the answer), with the call made again under a name that would do as its way out (rule 2); compared since Phase 4 T6a served edit_chart"
+
+[[difference]]
+rule = 1
+stream = "tests/test_tools_roles"
+case = "test_tools_roles::test_a_writer_s_change_in_a_read_batch_is_sent_to_batch#1"
+tool = "read_batch"
+at = 2
+fields = ["result.data.ops[1].error.valid_options"]
+cause = "Phase 4 T6a (ooxml-tools-slides charts): a shape that is not a chart, on a slide with no chart, is refused in 0.1's words offering describe, as the deck tools' other refusals of a shape (rule 2's way out; 0.1 offered none)"

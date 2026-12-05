@@ -9,7 +9,7 @@
 //! chart tools word themselves.
 
 use crate::add::ChartEdit;
-use crate::Warnings;
+use crate::{ChartWords, Placed, Warnings};
 use ooxml_chart::edit::{GraphicEdit, GraphicError};
 use ooxml_opc::Package;
 use ooxml_tools::{ToolError, ToolResult, TryCall};
@@ -72,6 +72,9 @@ pub trait GraphicHost {
     /// that is not a chart (each with the call that lists the frames), `timeout` when the
     /// call is cancelled.
     fn find(&self, address: &str) -> Result<Found, ToolError>;
+
+    /// The format's words for its charts.
+    fn words(&self) -> ChartWords;
 }
 
 /// What a [`GraphicWriter`] applied: its warnings (the host's first, then the edit's), and
@@ -142,10 +145,10 @@ pub trait GraphicWriter {
         &self,
         address: &str,
         read: &TryCall,
-        plan: &dyn Fn(&Found, &str) -> Result<E, ToolError>,
+        plan: &(dyn Fn(&Found, &str) -> Result<E, ToolError> + Sync),
     ) -> Result<Written, ToolError>;
 
-    /// A new graphic of `size` (points) placed where `at` says, its parts `graphic`'s, and
+    /// A new graphic placed where `at` and `place` say, its parts `graphic`'s, and
     /// `finish`'s edits applied to it, all in one edit.
     ///
     /// # Errors
@@ -155,9 +158,9 @@ pub trait GraphicWriter {
         &self,
         at: &str,
         read: &TryCall,
-        graphic: &dyn NewGraphic,
-        size: (f64, f64),
-        finish: &dyn FinishGraphic,
+        graphic: &(dyn NewGraphic + Sync),
+        place: Placed,
+        finish: &(dyn FinishGraphic + Sync),
     ) -> Result<Inserted, ToolError>;
 
     /// The language new chart text is written in, on the version the call's editor holds.
@@ -165,4 +168,7 @@ pub trait GraphicWriter {
     /// # Errors
     /// The host's, where the version cannot be read.
     fn language(&self) -> Result<String, ToolError>;
+
+    /// The format's words for its charts.
+    fn words(&self) -> ChartWords;
 }

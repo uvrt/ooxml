@@ -2,18 +2,24 @@
 //! checked as `chart_data` and `check_options` check it ([`NewChart::check`]: each refusal in
 //! its words and order), its chart part (`c:chartSpace`, [`NewChart::chart_space`]: the look
 //! Office gives a new chart of each kind in the document's theme, measured there) and the
-//! workbook columns its data goes in ([`NewChart::data_columns`]).
+//! workbook columns its data goes in ([`NewChart::data_columns`]); and the names of the parts
+//! it goes in, with their content and relationship types ([`new_part_names`]).
 //!
 //! The data's layout is Office's: categories in column A from row 2, each series' name in
 //! row 1 and its values below it (a bubble chart's sizes in the next column), every
 //! series' formulas pointing there, so the caches and the cells are equal from the start.
 //!
-//! Must not: know a document format (the frame around the chart, the parts it goes in, the
+//! Must not: know a document format (the frame around the chart, writing its parts, the
 //! workbook's bytes are the caller's), or take dates as categories (ooxml-edit's
 //! `DateCategory`: a later step).
 
 mod parts;
+mod placed;
 mod space;
+
+pub use placed::{
+    new_part_names, CHART_CONTENT_TYPE, CHART_RELATIONSHIP, WORKBOOK_CONTENT_TYPE, WORKBOOK_RELATIONSHIP,
+};
 
 use super::DataError;
 
@@ -176,24 +182,34 @@ impl Legend {
 pub struct ChartLook {
     /// The chart's title.
     pub title: u32,
+    /// An axis title.
+    pub axis_title: u32,
     /// Axis tick labels and the legend.
     pub labels: u32,
+    /// Value labels.
+    pub data_labels: u32,
     /// The chart area: the background colour and a light border.
     pub framed: bool,
 }
 
-/// Word's new chart (`WORD_LOOK`, measured): a 14 pt title, 9 pt labels, a framed area.
+/// Word's new chart (`WORD_LOOK`, measured): a 14 pt title, 10 pt axis titles, 9 pt labels,
+/// legend and value labels, a framed area.
 pub const WORD_LOOK: ChartLook = ChartLook {
     title: 1400,
+    axis_title: 1000,
     labels: 900,
+    data_labels: 900,
     framed: true,
 };
 
 /// PowerPoint's new chart (`POWERPOINT_LOOK`, ooxml-edit's, measured on PowerPoint's new
-/// chart): an 18.62 pt title, 11.97 pt labels, an area neither filled nor outlined.
+/// chart): an 18.62 pt title, 13.3 pt axis titles, 11.97 pt labels, legend and value labels,
+/// an area neither filled nor outlined.
 pub const POWERPOINT_LOOK: ChartLook = ChartLook {
     title: 1862,
+    axis_title: 1330,
     labels: 1197,
+    data_labels: 1197,
     framed: false,
 };
 

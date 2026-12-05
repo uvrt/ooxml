@@ -25,6 +25,7 @@ mod names;
 mod read;
 mod record;
 mod style;
+mod words;
 mod workbook;
 
 pub use add::ChartEdit;
@@ -34,10 +35,11 @@ pub use args::{
     ScaleKey, SeriesArg, SeriesType, StyleArg, TextPart,
 };
 pub use data::{ChartDataEdit, DataAction};
-pub use edit_chart::{edit_chart, edit_chart_read, planned, planner};
+pub use edit_chart::{edit_chart, edit_chart_read, graphic_refusal, planned, planner, read_call};
 pub use host::{FinishGraphic, Found, Graphic, GraphicHost, GraphicWriter, Inserted, NewGraphic, NoChart, Written};
 pub use names::{category_names, series_names, Stop};
 pub use style::ChartStyleEdit;
+pub use words::{ChartWords, Placed, Placement, Summaries, WorkbookShape};
 
 /// What a chart edit says beside its result, one line each.
 pub type Warnings = Vec<String>;
