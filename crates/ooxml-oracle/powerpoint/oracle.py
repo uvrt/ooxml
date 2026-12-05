@@ -231,17 +231,6 @@ end run
 """
 
 
-#: The repository's root (this module is ``crates/ooxml-oracle/powerpoint/oracle.py``).
-REPO_ROOT = Path(__file__).resolve().parents[3]
-
-
-def recorded(detail: str | None, limit: int | None = None) -> str:
-    """An outcome's detail as an observation records it: a path in the repository relative to
-    its root, any other path under the home folder (:data:`STAGING`, say) from ``~``, cut to
-    ``limit`` characters where one is given.  No machine's paths or account name are kept."""
-    text = (detail or "").replace(f"{REPO_ROOT}/", "").replace(str(Path.home()), "~")
-    return text if limit is None else text[:limit]
-
 def screen_locked() -> bool:
     """Whether the console session's screen is locked (``CGSSessionScreenIsLocked``): System
     Events then sees no window of PowerPoint's, so the steps through the user interface
@@ -273,24 +262,27 @@ class Outcome:
     def __bool__(self) -> bool:
         return self.ok
 
+    def __post_init__(self) -> None:
+        # The one way a detail is kept: without this machine's paths (``../shared/machine_paths.py``).
+        self.detail = machine_paths.cleaned(self.detail)
 
-def _window_capture():
-    """The shared window capture (``../capture/window_capture.py``), loaded under a name of its
-    own (both oracles load it)."""
+
+def _shared(name: str, relative: str):
+    """A module the Office oracles share (``../<relative>``), loaded under ``name``, a name of
+    its own (the oracles are not a package)."""
     import importlib.util
     import sys
 
-    name = "office_window_capture"
     if name not in sys.modules:
-        spec = importlib.util.spec_from_file_location(
-            name, Path(__file__).resolve().parents[1] / "capture" / "window_capture.py")
+        spec = importlib.util.spec_from_file_location(name, Path(__file__).resolve().parents[1] / relative)
         module = importlib.util.module_from_spec(spec)
         sys.modules[name] = module
         spec.loader.exec_module(module)
     return sys.modules[name]
 
 
-window_capture = _window_capture()
+window_capture = _shared("office_window_capture", "capture/window_capture.py")
+machine_paths = _shared("office_machine_paths", "shared/machine_paths.py")
 #: The ScreenCaptureKit window capture's source (:meth:`Session.capture_window`).
 CAPTURE_SOURCE = window_capture.SOURCE
 

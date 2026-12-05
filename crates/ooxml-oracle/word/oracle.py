@@ -113,23 +113,22 @@ def _used(path: Path) -> Path:
     return path
 
 
-def _window_capture():
-    """The shared window capture (``../capture/window_capture.py``), loaded under a name of its
-    own (both oracles load it)."""
+def _shared(name: str, relative: str):
+    """A module the Office oracles share (``../<relative>``), loaded under ``name``, a name of
+    its own (the oracles are not a package)."""
     import importlib.util
     import sys
 
-    name = "office_window_capture"
     if name not in sys.modules:
-        spec = importlib.util.spec_from_file_location(
-            name, Path(__file__).resolve().parents[1] / "capture" / "window_capture.py")
+        spec = importlib.util.spec_from_file_location(name, Path(__file__).resolve().parents[1] / relative)
         module = importlib.util.module_from_spec(spec)
         sys.modules[name] = module
         spec.loader.exec_module(module)
     return sys.modules[name]
 
 
-window_capture = _window_capture()
+window_capture = _shared("office_window_capture", "capture/window_capture.py")
+machine_paths = _shared("office_machine_paths", "shared/machine_paths.py")
 
 
 class WordBusy(RuntimeError):
@@ -267,6 +266,10 @@ class Outcome:
 
     def __bool__(self) -> bool:
         return self.ok
+
+    def __post_init__(self) -> None:
+        # The one way a detail is kept: without this machine's paths (``../shared/machine_paths.py``).
+        self.detail = machine_paths.cleaned(self.detail)
 
 
 class Session:

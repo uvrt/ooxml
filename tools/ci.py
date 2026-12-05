@@ -76,7 +76,8 @@ BINDINGS = "ooxml-core bindings"
 ORACLE_TESTS = "ooxml-oracle tests"
 ORACLE_TEST_PREFIXES = ("crates/ooxml-oracle/python/", "crates/ooxml-oracle/word/", "crates/ooxml-oracle/pytest.ini",
                         "crates/ooxml-oracle/reference.toml", "crates/ooxml-oracle/host/",
-                        "crates/ooxml-oracle/powerpoint/", "crates/ooxml-oracle/frozen/")
+                        "crates/ooxml-oracle/powerpoint/", "crates/ooxml-oracle/frozen/",
+                        "crates/ooxml-oracle/shared/", "crates/ooxml-oracle/capture/")
 #: The host goldens (crates/ooxml-oracle/python/host_goldens.py): the oracle's tests replay their
 #: docx streams, xlsx-agent's suite their mixed ones (a workbook beside a document), so a change to
 #: them or to what records and replays them selects xlsx-agent's legs too.
@@ -85,8 +86,8 @@ HOST_GOLDENS_PREFIXES = ("crates/ooxml-oracle/host/", "crates/ooxml-oracle/pytho
                          "crates/ooxml-oracle/python/host_features.py")
 
 #: The Excel oracle's driver (Phase 4 F0: moved out of xlsx-agent's tests; the E lanes measure with it):
-#: a change to it is xlsx-agent's.
-EXCEL_ORACLE_PREFIX = "crates/ooxml-oracle/excel/"
+#: a change to it, or to what it shares with the other Office oracles, is xlsx-agent's.
+EXCEL_ORACLE_PREFIXES = ("crates/ooxml-oracle/excel/", "crates/ooxml-oracle/shared/")
 
 #: The Rust core's crates behind a facade package's tools: a change to their code (a module
 #: input, not their own tests) selects that package's suite on a pull request, beside the
@@ -300,7 +301,7 @@ def _units(path: str) -> set[str]:
         units.add(ORACLE_TESTS)
     if path.startswith(HOST_GOLDENS_PREFIXES):
         units.add(HOST_GOLDENS)
-    if path.startswith(EXCEL_ORACLE_PREFIX):
+    if path.startswith(EXCEL_ORACLE_PREFIXES):
         units.add("xlsx-agent")
     parts = path.split("/")
     if len(parts) > 2 and parts[0] == "python" and parts[1] in PACKAGES and not is_notes(path):
