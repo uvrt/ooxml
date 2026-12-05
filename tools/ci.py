@@ -346,7 +346,7 @@ MODEL_CRATES = ("ooxml-oracle", "ooxml-base", "ooxml-xml", "ooxml-zip", "ooxml-o
                      "ooxml-tools-pictures",
                       "ooxml-raster", "ooxml-style-names", "ooxml-provenance", "ooxml-word-pages", "ooxml-session", "ooxml-session-word", "ooxml-host", "ooxml-store",
                       "ooxml-word-edit", "ooxml-markdown", "ooxml-sheets", "ooxml-slides", "ooxml-slides-layout", "ooxml-slides-render",
-                      "ooxml-tools-slides", "ooxml-session-slides", "ooxml-tools-sheets")
+                      "ooxml-tools-slides", "ooxml-session-slides", "ooxml-tools-sheets", "ooxml-session-sheets")
 
 
 #: rust.yml's jobs that run on a pull request only when it changes their own paths (or

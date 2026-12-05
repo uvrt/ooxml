@@ -187,7 +187,11 @@ fn a_workbook_excel_would_recalculate_is_refused_and_changes_nothing() {
     let s = session(r#"<calcPr calcId="191029" fullCalcOnLoad="1"/>"#);
     let reply = add(&s);
     assert_eq!(reply["ok"], json!(false), "{reply:#}");
-    assert_eq!(reply["error"]["details"]["code"], json!("stale_saved_values"), "{reply:#}");
+    assert_eq!(
+        reply["error"]["details"]["code"],
+        json!("stale_saved_values"),
+        "{reply:#}"
+    );
     let message = reply["error"]["message"].as_str().unwrap();
     assert!(message.contains("open and save the workbook in Excel"), "{message}");
     assert_eq!(reply["version"], json!(0), "{reply:#}");
