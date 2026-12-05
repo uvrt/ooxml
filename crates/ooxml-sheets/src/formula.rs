@@ -4,7 +4,13 @@
 //! structured references, error literals, numbers, function names and defined names
 //! ([`tokens`]). Joining every token's text gives the text back.
 //!
+//! Two formulas compared, and a formula moved, are [`same`]'s.
+//!
 //! Must not: evaluate anything, or give a formula's text in a message.
+
+mod same;
+
+pub use same::{normalise, shift, ShiftError};
 
 use crate::address::names::column_number;
 use crate::address::{MAX_COLUMN, MAX_ROW};

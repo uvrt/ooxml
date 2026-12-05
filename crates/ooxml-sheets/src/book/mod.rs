@@ -393,6 +393,26 @@ impl Workbook {
         })
     }
 
+    /// The shared strings as stored, before any redaction (which could make two texts one):
+    /// what two workbooks compared cell by cell compare. Read again when redacted.
+    ///
+    /// # Errors
+    /// The table's XML error.
+    pub fn strings_as_stored(&self) -> Result<Arc<SharedStrings>, SheetsError> {
+        if self.redaction.is_none() {
+            return self.strings();
+        }
+        let Some(part) = self.related("sharedStrings")? else {
+            return Ok(Arc::new(SharedStrings::default()));
+        };
+        let bytes = self.package.read(&part)?.unwrap_or_else(|| Arc::from(&[][..]));
+        let items = read_item_texts(&part, &bytes, &self.xml_limits)?
+            .iter()
+            .map(|text| decode_xstring(text))
+            .collect();
+        Ok(Arc::new(SharedStrings::from_items(items)))
+    }
+
     /// The number formats, read once, in `language` (a [`format_language`] tag, or `None`).
     ///
     /// # Errors

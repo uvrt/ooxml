@@ -59,7 +59,16 @@ pub(crate) enum FormulaKind {
     Shared,
     /// `array`.
     Array,
+    /// `dataTable`.
+    DataTable,
 }
+
+/// A data table's `r1`, `r2`, `dt2D`, `dtr`, `del1` and `del2` ([`FormulaRef::table`]).
+pub(crate) const TABLE_ATTRIBUTES: [&str; 6] = ["r1", "r2", "dt2D", "dtr", "del1", "del2"];
+/// Between a data table's attributes as kept: no XML text holds it.
+const TABLE_SEPARATOR: char = '\u{0}';
+/// A data table's attribute not given, as kept: no XML text holds it.
+const TABLE_ABSENT: &str = "\u{1}";
 
 /// A text kept in a block's formula texts: its start and length; `NONE` for none.
 #[derive(Debug, Clone, Copy)]
@@ -94,12 +103,14 @@ impl Slot {
     }
 }
 
-/// A cell's last `f` (0.1 reads the last): its kind, `si`, `ref` and text (when not empty).
+/// A cell's last `f` (0.1 reads the last): its kind, `si`, `ref`, a data table's attributes
+/// and text (when not empty).
 #[derive(Debug, Clone, Copy)]
 struct RawFormula {
     kind: FormulaKind,
     group: Slot,
     reference: Slot,
+    table: Slot,
     text: Slot,
 }
 
@@ -382,6 +393,16 @@ impl<'b> FormulaRef<'b> {
     pub(crate) fn text(&self) -> Option<&'b str> {
         self.raw.text.get(self.texts)
     }
+
+    /// A data table's attributes, in [`TABLE_ATTRIBUTES`] order (`None`: not given); empty
+    /// for another kind.
+    pub(crate) fn table(&self) -> Vec<Option<&'b str>> {
+        self.raw.table.get(self.texts).map_or_else(Vec::new, |kept| {
+            kept.split(TABLE_SEPARATOR)
+                .map(|value| (value != TABLE_ABSENT).then_some(value))
+                .collect()
+        })
+    }
 }
 
 /// What a block held before a row was read into it: kept to take the row back out when its
@@ -580,12 +601,13 @@ impl Text {
     }
 }
 
-/// A cell's `f` as read: its `t`, `si`, `ref` and text.
+/// A cell's `f` as read: its `t`, `si`, `ref`, a data table's attributes and text.
 #[derive(Default)]
 struct FormulaRead {
     kind: Text,
     group: Text,
     reference: Text,
+    table: Text,
     text: String,
 }
 
@@ -595,6 +617,7 @@ impl FormulaRead {
         let kind = match self.kind.get() {
             Some("shared") => FormulaKind::Shared,
             Some("array") => FormulaKind::Array,
+            Some("dataTable") => FormulaKind::DataTable,
             _ => FormulaKind::Normal,
         };
         let texts = &mut block.formula_text;
@@ -602,6 +625,7 @@ impl FormulaRead {
             kind,
             group: Slot::keep(texts, self.group.get()),
             reference: Slot::keep(texts, self.reference.get()),
+            table: Slot::keep(texts, self.table.get()),
             text: Slot::keep(texts, Some(self.text.as_str()).filter(|t| !t.is_empty())),
         };
         block.formulas.push(raw);
@@ -650,6 +674,15 @@ impl CellRead {
                     f.kind.put(tag.attribute(None, "t"));
                     f.group.put(tag.attribute(None, "si"));
                     f.reference.put(tag.attribute(None, "ref"));
+                    if tag.attribute(None, "t") == Some("dataTable") {
+                        let kept: Vec<&str> = TABLE_ATTRIBUTES
+                            .iter()
+                            .map(|name| tag.attribute(None, name).unwrap_or(TABLE_ABSENT))
+                            .collect();
+                        f.table.put(Some(&kept.join(&TABLE_SEPARATOR.to_string())));
+                    } else {
+                        f.table.put(None);
+                    }
                     f.text.clear();
                     lead(reader, &mut f.text)?;
                     self.has_f = true;
