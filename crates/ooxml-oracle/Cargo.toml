@@ -47,6 +47,7 @@ flate2.workspace = true
 
 [dev-dependencies]
 ooxml-session-slides.workspace = true
+ooxml-session-sheets.workspace = true
 ooxml-tools-slides.workspace = true
 
 [lints]

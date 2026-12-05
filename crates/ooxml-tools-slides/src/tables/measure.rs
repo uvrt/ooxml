@@ -82,13 +82,18 @@ pub fn measure_table(args: &AddTable, call: &DeckCall<'_>, _: &dyn Cancel) -> Re
     let address = spec.host.address(&found.local);
     let heights =
         table_text_heights(&working.deck_now()?, &address, call.clock()).unwrap_or_else(|| vec![0; spec.rows]);
-    Ok(measured(&heights, page_height, spec.rows, spec.columns))
+    Ok(measured(
+        &heights,
+        page_height,
+        (spec.rows, spec.columns),
+        usize::from(spec.header()),
+    ))
 }
 
 /// The reply of a table `rows` by `columns` whose rows are `heights` EMU tall, split into pages
-/// of `page_height` EMU under its one header row (0.1's `measure_table` and its summary).
-fn measured(heights: &[i64], page_height: i64, rows: usize, columns: usize) -> Done<Value> {
-    let header_rows = 1;
+/// of `page_height` EMU under its `header_rows` header rows (one, or none for a source's rows
+/// placed without a header; 0.1's `measure_table` and its summary).
+fn measured(heights: &[i64], page_height: i64, (rows, columns): (usize, usize), header_rows: usize) -> Done<Value> {
     let pages = paginate(heights, page_height, header_rows);
     let header: i64 = heights.iter().take(header_rows).sum();
     let height: i64 = heights.iter().sum();
@@ -104,7 +109,13 @@ fn measured(heights: &[i64], page_height: i64, rows: usize, columns: usize) -> D
     data.insert("height".into(), pt(height));
     data.insert("page_height".into(), pt(page_height));
     data.insert("fits".into(), Value::from(fits));
-    data.insert("header".into(), heights.first().map_or(Value::Null, |h| pt(*h)));
+    data.insert(
+        "header".into(),
+        heights
+            .first()
+            .filter(|_| header_rows > 0)
+            .map_or(Value::Null, |h| pt(*h)),
+    );
     data.insert("pages".into(), Value::from(listed));
     let too_tall: Vec<usize> = (header_rows..heights.len())
         .filter(|row| heights.get(*row).is_some_and(|h| header + h > page_height + TOLERANCE))
@@ -124,9 +135,14 @@ fn measured(heights: &[i64], page_height: i64, rows: usize, columns: usize) -> D
             "it fits".to_owned()
         } else {
             format!(
-                "{} page(s) of {} pt with the header repeated: rows {}",
+                "{} page(s) of {} pt{}: rows {}",
                 pages.len(),
                 shown(page_height),
+                if header_rows > 0 {
+                    " with the header repeated"
+                } else {
+                    ""
+                },
                 spread.join(", ")
             )
         }

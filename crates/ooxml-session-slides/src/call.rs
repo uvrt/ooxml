@@ -36,6 +36,8 @@ pub struct SlidesCall<'a> {
     pub blobs: Option<&'a dyn ooxml_tools::blobs::Blobs>,
     /// What a call placing a picture reads beside the blobs.
     pub pictures: ooxml_tools_pictures::PictureInputs<'a>,
+    /// The rows of the sources the call names, as the host resolved them.
+    pub sources: ooxml_tools_slides::DeckSources<'a>,
 }
 
 impl FormatCall for SlidesCall<'_> {
@@ -60,6 +62,7 @@ impl FormatCall for SlidesCall<'_> {
             written: self.written,
             blobs: self.blobs,
             pictures: self.pictures,
+            sources: self.sources,
         };
         match run {
             Run::Read(read) => match read(&call, self.cancel) {

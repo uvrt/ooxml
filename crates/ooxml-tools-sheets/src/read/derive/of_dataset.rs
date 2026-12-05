@@ -15,7 +15,7 @@ use super::finish::Derived;
 use super::pass::{Read, Rows};
 use super::plan::{Columns, Plan};
 use super::rows::{filtered, RowsTable};
-use super::{arguments, dataset, derive, formats, result, Reading};
+use super::{arguments, dataset, derive, formats, result, unmade, Reading};
 use crate::args::XlsxDerive;
 use crate::call::Asked;
 use crate::dataset::DatasetTable;
@@ -119,7 +119,7 @@ pub(crate) fn derive_dataset(
             super::sources::Sourcing::Dataset(&table)
         })
         .map_err(|e| e.tool_error(asked))?;
-        let made = kept(&table, &plan, &derived, &named.entry.dataset)?;
+        let made = kept((&table, asked), &plan, &derived, &named.entry.dataset)?;
         (derived, made)
     };
     let definition = Definition {
@@ -134,9 +134,10 @@ pub(crate) fn derive_dataset(
 }
 
 /// The result as the dataset kept: its formats the source dataset's of the columns its
-/// values come straight from, its Markdown the source's of the values from one of its own.
+/// values come straight from, its Markdown the source's of the values from one of its own;
+/// `asked`: the call, for a refusal's way out.
 fn kept(
-    table: &DatasetTable<'_>,
+    (table, asked): (&DatasetTable<'_>, Asked<'_>),
     plan: &Plan,
     derived: &Derived,
     source: &Arc<Dataset>,
@@ -147,5 +148,5 @@ fn kept(
     });
     dataset(derived, formats, super::fields::from_dataset(derived, source))
         .map(Arc::new)
-        .map_err(|e| ToolError::internal(e.0, "tools-sheets derive"))
+        .map_err(|e| unmade(asked, e))
 }

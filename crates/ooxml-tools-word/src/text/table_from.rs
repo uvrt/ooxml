@@ -12,10 +12,11 @@
 //! ([`InsertTable`]).
 
 use super::insert_markdown::WordInsertMarkdown;
-use crate::objects::{placed_record, table_json};
+use crate::objects::table_json;
 use crate::review::{edit_refusal, Editing};
-use crate::sources::{fits, placed, SourceRows, MAX_COLUMNS, MAX_ROWS};
+use crate::sources::{block_lines, fits, placed, SourceRows, MAX_COLUMNS, MAX_ROWS};
 use crate::structure::common::{name_blocks, outcome, Outcome};
+use ooxml_provenance::placement_record;
 use ooxml_tools::{ArgEnum, Refusal, ToolError, ToolResult, TryCall, WayOut};
 use ooxml_word_edit::{InsertTable, WriteMap};
 use ooxml_word_model::address::Place;
@@ -43,7 +44,7 @@ pub(super) fn table_from(
         retry,
     )?;
     fits(&block, MAX_ROWS, MAX_COLUMNS, None, retry)?;
-    let cells = block.lines(retry)?;
+    let cells = block_lines(&block, retry)?;
     let (height, width) = block.size();
     let provenance = block.provenance(0, editing.others.merge());
     let pairs: Vec<(String, Option<String>)> = args
@@ -61,7 +62,7 @@ pub(super) fn table_from(
         headed: !block.header.is_empty(),
         at: Place::parse(&args.at),
         style_map,
-        record: Some(placed_record(&provenance, rows.name.as_deref())),
+        record: Some(placement_record(&provenance, rows.name.as_deref())),
         policy: editing.policy(),
     };
     let edited = match editing.editor.run(editing.caller, &command) {

@@ -325,6 +325,11 @@ impl FormatDoc for SlidesDoc {
                 kept: run.context.kept.as_deref(),
                 fonts: self.raster.as_deref().map(SlideRaster::fonts),
             },
+            sources: ooxml_tools_slides::DeckSources {
+                rows: &run.context.values.sources,
+                merge: run.context.sources_merge.as_deref().map(|m| m as _),
+                locale: run.locale,
+            },
         };
         let mut effects = OpEffects::default();
         let mut env = CallEnv {

@@ -147,3 +147,16 @@ fn provenance_writes_a_run_of_sources_as_the_merge_does_each_once_first() {
     rows.sources = Some(vec![vec![Vec::new()]; 3]);
     assert_eq!(rows.provenance(0, &[0, 1, 2], &Joined)["sources"], json!([]));
 }
+
+#[test]
+fn row_ranges_are_written_as_ooxml_edit_writes_them() {
+    assert_eq!(first_rows("t:sales", 9).as_deref(), Some("t:sales/#1:#9"));
+    assert_eq!(
+        first_rows("d:by_region/#10:", 5).as_deref(),
+        Some("d:by_region/#10:#14")
+    );
+    assert_eq!(first_rows("d2/t:sales", 1).as_deref(), Some("d2/t:sales/#1"));
+    assert_eq!(first_rows("d:x/#2:#40", 3).as_deref(), Some("d:x/#2:#4"));
+    assert_eq!(first_rows("d:x/a", 3), None);
+    assert_eq!(first_rows("d:x", 0), None);
+}

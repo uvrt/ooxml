@@ -41,7 +41,7 @@ pub(super) fn field_from(
             .refused_source(source)
             .filter(|_| !source.starts_with("d:"))
     }) {
-        return Err(crate::sources::value_refusal(refused, retry));
+        return Err(refused.refusal(retry));
     }
     let (Some(value), Some(written)) = (
         editing.others.one_value("from"),

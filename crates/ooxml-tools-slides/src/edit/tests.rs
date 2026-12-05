@@ -64,3 +64,73 @@ fn a_part_the_deck_lacks_is_refused() {
     assert!(working.tree("ppt/slides/slide9.xml").is_err());
     assert!(working.mutating("ppt/slides/slide9.xml", "2").is_err());
 }
+
+/// The shape `local` of the slide as `working` has it, written.
+fn shape_xml(working: &mut Working, local: &str) -> String {
+    let tree = working.tree(SLIDE).unwrap();
+    let index = ShapeIndex::of_part(tree.root());
+    let path = index.find(local).unwrap().path.clone();
+    let shape = ooxml_slides::reshape::shape_at(tree.root(), &path).unwrap();
+    String::from_utf8(shape.write()).unwrap()
+}
+
+#[test]
+fn a_change_runs_once_on_the_stamped_shape_and_is_written_with_its_stamp() {
+    let mut working = working();
+    // a one-shot change: it consumes what it is handed, so it can run only once
+    let name = String::from("Renamed once");
+    let mut runs = 0;
+    let answer = crate::shapes::change_shape(&mut working, SLIDE, "2", |shape, _| {
+        runs += 1;
+        let holder = shape.elements().into_iter().next().map(|(at, _)| at)?;
+        let properties = shape.at(holder)?.child("cNvPr")?;
+        properties.set_attr("name", &name);
+        Some(name)
+    })
+    .unwrap();
+    assert_eq!(runs, 1);
+    assert_eq!(answer.as_deref(), Some("Renamed once"));
+    let xml = shape_xml(&mut working, "2");
+    assert!(xml.contains(r#"name="Renamed once""#), "{xml}");
+    let writes = working.finish().unwrap();
+    let trees = writes.trees();
+    assert_eq!(trees.len(), 1);
+    assert_eq!(
+        stamp_of(&trees[0].1, "2").as_deref(),
+        Some("2"),
+        "stamped with the change"
+    );
+}
+
+#[test]
+fn a_change_that_changes_nothing_writes_nothing_not_even_the_stamp() {
+    let mut working = working();
+    let mut runs = 0;
+    let answer = crate::shapes::change_shape(&mut working, SLIDE, "2", |_, _| {
+        runs += 1;
+        Some("unchanged")
+    })
+    .unwrap();
+    assert_eq!((runs, answer), (1, Some("unchanged")));
+    let refused = crate::shapes::change_shape(&mut working, SLIDE, "2", |_, _| None::<()>).unwrap();
+    assert_eq!(refused, None);
+    let writes = working.finish().unwrap();
+    assert!(writes.parts.is_empty(), "no stamp without a change");
+}
+
+#[test]
+fn a_shape_already_stamped_is_changed_without_a_second_stamp() {
+    let mut working = working();
+    working.mutating(SLIDE, "2").unwrap();
+    let stamped = shape_xml(&mut working, "2");
+    crate::shapes::change_shape(&mut working, SLIDE, "2", |shape, _| {
+        let holder = shape.elements().into_iter().next().map(|(at, _)| at)?;
+        shape.at(holder)?.child("cNvPr")?.set_attr("descr", "said");
+        Some(())
+    })
+    .unwrap();
+    let changed = shape_xml(&mut working, "2");
+    assert_eq!(changed.matches(r#" val="2"/></a:ext>"#).count(), 1, "{changed}");
+    assert_eq!(stamped.matches(r#" val="2"/></a:ext>"#).count(), 1);
+    assert!(changed.contains(r#"descr="said""#));
+}

@@ -138,6 +138,23 @@ def excel_pids() -> set[int]:
     return {int(pid) for pid in found.stdout.split()}
 
 
+def _shared(name: str, relative: str):
+    """A module the Office oracles share (``../<relative>``), loaded under ``name``, a name of
+    its own (the oracles are not a package)."""
+    import importlib.util
+    import sys
+
+    if name not in sys.modules:
+        spec = importlib.util.spec_from_file_location(name, Path(__file__).resolve().parents[1] / relative)
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[name] = module
+        spec.loader.exec_module(module)
+    return sys.modules[name]
+
+
+machine_paths = _shared("office_machine_paths", "shared/machine_paths.py")
+
+
 @dataclass
 class Outcome:
     """What Excel made of a workbook, one of :data:`OUTCOMES`:
@@ -165,6 +182,10 @@ class Outcome:
     @property
     def ok(self) -> bool:
         return self.outcome == "ok"
+
+    def __post_init__(self) -> None:
+        # The one way a detail is kept: without this machine's paths (``../shared/machine_paths.py``).
+        self.detail = machine_paths.cleaned(self.detail)
 
 
 # -- what the file says, before and after Excel ---------------------------------------------------

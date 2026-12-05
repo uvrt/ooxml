@@ -430,12 +430,12 @@ impl Item<'_> {
         element_at(root, &index.find(&self.found.local)?.path)
     }
 
-    /// The shape changed by `change`, stamped first where it changes (0.1's
-    /// `_before_change`): what `change` returned, `None` where it changed nothing.
+    /// The shape changed by `change`, run once, stamped where it changes (0.1's
+    /// `_before_change`): what `change` returned, `None` where it gave nothing.
     fn change<R>(
         &self,
         working: &mut Working,
-        change: impl FnMut(&mut Owned, &Name) -> Option<R>,
+        change: impl FnOnce(&mut Owned, &Name) -> Option<R>,
     ) -> Result<Option<R>, ToolError> {
         super::change_shape(working, &self.found.part, &self.found.local, change)
     }

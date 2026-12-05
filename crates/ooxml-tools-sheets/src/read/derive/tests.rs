@@ -134,6 +134,8 @@ struct Call<'a> {
     round: Option<i64>,
     coerce: Vec<&'static str>,
     bins: Option<(&'a str, Vec<String>)>,
+    pivot: Option<&'a str>,
+    pivot_values: Option<Vec<String>>,
 }
 
 fn call<'a>(group_by: &[&str], measures: &[MeasureArgs<'a>]) -> Call<'a> {
@@ -146,6 +148,8 @@ fn call<'a>(group_by: &[&str], measures: &[MeasureArgs<'a>]) -> Call<'a> {
         round: None,
         coerce: Vec::new(),
         bins: None,
+        pivot: None,
+        pivot_values: None,
     }
 }
 
@@ -156,6 +160,7 @@ fn run(rows: &Made, c: &Call<'_>) -> Result<Derived, Stop> {
         group_by: (!c.group_by.is_empty()).then_some(c.group_by.as_slice()),
         measures: (!c.measures.is_empty()).then(|| c.measures.clone()),
         bins: c.bins.as_ref().map(|(column, edges)| (*column, edges.as_slice(), None)),
+        pivot: (c.pivot, c.pivot_values.as_deref()),
         coerce: c.coerce.clone(),
     };
     let order = Order {
@@ -427,6 +432,7 @@ fn kept(made: &Made, c: &Call<'_>) -> Result<Derived, Stop> {
         group_by: None,
         measures: None,
         bins: None,
+        pivot: (None, None),
         coerce: c.coerce.clone(),
     };
     let order = Order {
@@ -643,4 +649,191 @@ fn bins_refuse_edges_that_do_not_increase_or_are_not_of_the_type() {
     assert_eq!(code, "bad_bins");
     let (code, _, _) = refused(run(&rows, &binned(&[], "Amount", &["1"])).unwrap_err());
     assert_eq!(code, "bad_bins");
+}
+
+fn pivoted<'a>(group_by: &[&str], pivot: &'a str, measures: &[MeasureArgs<'a>], values: Option<&[&str]>) -> Call<'a> {
+    let mut c = call(group_by, measures);
+    c.pivot = Some(pivot);
+    c.pivot_values = values.map(|v| v.iter().map(|x| (*x).to_owned()).collect());
+    c
+}
+
+/// Kind, region and amount: kinds a, b, c; region North twice in kind c only.
+fn kinds() -> Made {
+    let rows = [
+        ("a", "East", 1.0),
+        ("b", "South", 2.0),
+        ("a", "South", 0.25),
+        ("c", "North", 4.0),
+        ("a", "East", 2.0),
+        ("c", "North", 1.0),
+    ];
+    made(
+        &["Kind", "Region", "Amount"],
+        rows.iter().map(|(k, r, a)| vec![s(k), s(r), n(*a)]).collect(),
+    )
+}
+
+#[test]
+fn a_pivot_spreads_each_measure_over_the_values_in_the_order_met() {
+    let rows = kinds();
+    let d = run(&rows, &pivoted(&["Kind"], "Region", &[], None)).unwrap();
+    assert_eq!(d.columns, ["Kind", "East", "South", "North"]);
+    assert_eq!(d.types, ["text", "number", "number", "number"]);
+    assert_eq!(d.key_columns, 1);
+    assert_eq!(d.rows[0], [json!("a"), json!(2), json!(1), json!(0)]);
+    assert_eq!(d.rows[2], [json!("c"), json!(0), json!(0), json!(2)]);
+    // a count's sources are its cell's own rows (in the first group column); the key's, every
+    // row of the group
+    assert_eq!(d.sources[0][1], ["S!A2", "S!A6"]);
+    assert_eq!(d.sources[0][0], ["S!A2", "S!A4", "S!A6"]);
+    assert!(d.sources[0][3].is_empty());
+    assert_eq!(d.pivot_columns[2].0, "North");
+    assert_eq!(d.pivot_columns[2].1.measure, "count");
+
+    let measures = [("count", None, None), ("sum", Some("Amount"), Some("total"))];
+    let mut c = pivoted(&[], "Region", &measures, None);
+    c.round = Some(0);
+    let d = run(&rows, &c).unwrap();
+    assert_eq!(
+        d.columns,
+        [
+            "East count",
+            "East total",
+            "South count",
+            "South total",
+            "North count",
+            "North total"
+        ]
+    );
+    assert_eq!(d.rows[0][3], json!(2.0));
+    assert_eq!(d.unrounded[0][3], json!(2.25));
+    // the digits are the measure's, by its name; each of its columns is rounded alike
+    assert_eq!(d.digits, [("total".to_owned(), 0)]);
+}
+
+#[test]
+fn listed_pivot_values_fix_the_columns_and_name_what_was_not_listed() {
+    let rows = kinds();
+    let measures = [("count", None, None), ("sum", Some("Amount"), None)];
+    let d = run(
+        &rows,
+        &pivoted(&["Kind"], "Region", &measures, Some(&["South", "West", ""])),
+    )
+    .unwrap();
+    assert_eq!(
+        d.columns,
+        [
+            "Kind",
+            "South count",
+            "South sum Amount",
+            "West count",
+            "West sum Amount",
+            "(blank) count",
+            "(blank) sum Amount"
+        ]
+    );
+    // a value without rows has count 0 and no other value; a group of unlisted rows only is a row
+    assert_eq!(d.rows[1][3..5], [json!(0), Value::Null]);
+    assert_eq!(
+        d.rows[2],
+        [
+            json!("c"),
+            json!(0),
+            Value::Null,
+            json!(0),
+            Value::Null,
+            json!(0),
+            Value::Null
+        ]
+    );
+    assert_eq!((d.matched, d.used, d.groups), (6, 2, 3));
+    assert_eq!(d.left_out[0].0, "Region");
+    assert_eq!(d.left_out[0].1[0].0, "not_listed");
+    assert_eq!(d.left_out[0].1[0].1.count, 4);
+    let unlisted: Vec<(&str, usize)> = d.pivot_unlisted.iter().map(|u| (u.name.as_str(), u.rows)).collect();
+    assert_eq!(unlisted, [("East", 2), ("North", 2)]);
+}
+
+#[test]
+fn pivot_columns_named_alike_get_their_type_the_blank_cells_never() {
+    let rows = made(
+        &["P"],
+        vec![
+            vec![s("1")],
+            vec![n(1.0)],
+            vec![s("(blank)")],
+            vec![blank()],
+            vec![s("")],
+            vec![json!({"t": "bool", "v": true})],
+            vec![s("1 (text)")],
+        ],
+    );
+    let d = run(&rows, &pivoted(&[], "P", &[], None)).unwrap();
+    assert_eq!(
+        d.columns,
+        [
+            "1",
+            "1 (number)",
+            "(blank) (text)",
+            "(blank)",
+            "(empty text)",
+            "true",
+            "1 (text)"
+        ]
+    );
+    let d = run(&rows, &pivoted(&[], "P", &[], Some(&["(blank)", "", "1 (text)", "1"]))).unwrap();
+    assert_eq!(d.columns, ["(blank) (text)", "(blank)", "1 (text)", "1"]);
+}
+
+#[test]
+fn a_pivot_refuses_a_grouped_column_repeated_or_mistyped_values_and_too_many() {
+    let rows = kinds();
+    let refusal = |c: &Call<'_>| refused(run(&rows, c).unwrap_err());
+    assert_eq!(
+        refusal(&pivoted(&["Kind"], "kind", &[], None)),
+        (
+            "bad_pivot",
+            "pivot",
+            "Kind is grouped already; a pivot column is another".to_owned()
+        )
+    );
+    let mut c = call(&["Kind"], &[]);
+    c.pivot_values = Some(vec!["a".into()]);
+    assert_eq!(refusal(&c).0, "bad_pivot");
+    assert_eq!(
+        refusal(&pivoted(&[], "Amount", &[], Some(&["1", "1.0"]))),
+        (
+            "bad_pivot",
+            "pivot_values",
+            "pivot_values[1] repeats pivot_values[0] (as its number column reads them): list each value once"
+                .to_owned()
+        )
+    );
+    let (code, field, message) = refusal(&pivoted(&[], "Amount", &[], Some(&["", "x"])));
+    assert_eq!((code, field), ("wrong_type", "pivot_values"));
+    assert!(
+        message.starts_with("pivot_values[1] is not a number: Amount is a number column"),
+        "{message}"
+    );
+    let many: Vec<String> = (0..101).map(|i| i.to_string()).collect();
+    let many: Vec<&str> = many.iter().map(String::as_str).collect();
+    assert_eq!(refusal(&pivoted(&[], "Amount", &[], Some(&many))).0, "bad_pivot");
+    let measures = [("count", None, Some("n")), ("sum", Some("Amount"), Some("N"))];
+    assert_eq!(refusal(&pivoted(&[], "Region", &measures, None)).0, "duplicate_name");
+    let mut c = pivoted(&["Kind"], "Region", &[], None);
+    c.sort = vec![DeriveSort {
+        column: "Amount".into(),
+        desc: None,
+    }];
+    let (code, _, message) = refusal(&c);
+    assert_eq!(code, "bad_sort");
+    assert!(
+        message.contains("one of Kind, count or a pivot's (see pivot_columns)"),
+        "{message}"
+    );
+
+    let wide = made(&["V"], (0..101).map(|i| vec![n(f64::from(i))]).collect());
+    let (code, field, _) = refused(run(&wide, &pivoted(&[], "V", &[], None)).unwrap_err());
+    assert_eq!((code, field), ("too_many_columns", "pivot"));
 }
