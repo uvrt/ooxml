@@ -421,6 +421,7 @@ fn rows_of(made: &Made) -> super::rows::RowsTable {
         keys: 0,
         date1904: false,
         formats: vec![None; width],
+        marks: std::collections::HashMap::new(),
     }
 }
 

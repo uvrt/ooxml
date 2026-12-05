@@ -20,6 +20,7 @@ use super::finish::{notes, sorted, Built, Derived, Order};
 use super::of_dataset::measured;
 use super::pass::{counted, group_part, type_pass, typed_key, Coercing, Pass, Read, Rows, SortKey, State};
 use super::plan::{fold, Arguments, Columns, DeriveError, Plan, Stop};
+use super::stages::Staged;
 use super::{keyed, Reading};
 use crate::call::BookCall;
 use crate::dataset::DatasetTable;
@@ -29,6 +30,7 @@ use ooxml_sheets::source::{merge_sources, TableCells};
 use ooxml_tools::datasets::Cache;
 use ooxml_tools::ToolError;
 use serde_json::Value;
+use std::collections::HashMap;
 
 /// The most values (rows times columns) a rows table holds.
 pub(super) const MAX_HELD: usize = 1_000_000;
@@ -57,13 +59,18 @@ pub(super) struct RowsTable {
     /// Each column's number format (0.1's `column_formats`): a table's one code for all its
     /// numbers, a dataset's own.
     pub(super) formats: Vec<Option<String>>,
+    /// The values a fill gave, by position (from 1) and offset: the column each came from.
+    pub(super) marks: HashMap<(usize, usize), String>,
 }
 
-/// What made a rows table's rows (0.1's wording in `_join`): `where` alone, or a join.
+/// What made a rows table's rows (0.1's wording in `_join`): `where` alone, a join, a split
+/// or a fill.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Kept {
     Where,
     Join,
+    Split,
+    Fill,
 }
 
 impl Kept {
@@ -72,6 +79,8 @@ impl Kept {
         match self {
             Kept::Where => "where",
             Kept::Join => "a join",
+            Kept::Split => "a split",
+            Kept::Fill => "a fill",
         }
     }
 
@@ -79,7 +88,7 @@ impl Kept {
     fn counted(self) -> &'static str {
         match self {
             Kept::Where => "; or count them: measures [{fn: count}]",
-            Kept::Join => "",
+            Kept::Join | Kept::Split | Kept::Fill => "",
         }
     }
 }
@@ -153,6 +162,7 @@ impl RowsTable {
             keys: usize::from(first_is_key),
             date1904: call.book.date1904(),
             formats: (0..width).map(|o| super::column_format(cells, o)).collect(),
+            marks: HashMap::new(),
         })
     }
 
@@ -178,6 +188,7 @@ impl RowsTable {
             formats: (0..width)
                 .map(|o| formats.and_then(|f| f.get(o)).cloned().flatten())
                 .collect(),
+            marks: HashMap::new(),
         }
     }
 
@@ -225,7 +236,7 @@ impl<C> Rows for Over<'_, C> {
 }
 
 /// A list item as Python's `str` writes it (0.1's list sort key).
-fn item_text(item: &Value) -> String {
+pub(super) fn item_text(item: &Value) -> String {
     match item {
         Value::String(s) => s.clone(),
         Value::Bool(true) => "True".into(),
@@ -309,6 +320,7 @@ pub(super) fn filtered<C: Columns>(
         out.into_iter().map(|(o, c)| (name_of(o), c)).collect::<Vec<_>>()
     };
     let unrounded: Vec<Vec<Value>> = built.iter().map(|b| b.values.clone()).collect();
+    let filled_from = marked(table, &built);
     Ok(Derived {
         address: table.address.clone(),
         columns: table.columns.clone(),
@@ -337,8 +349,29 @@ pub(super) fn filtered<C: Columns>(
         source_key: None,
         cache: Cache::new(&state.cache).ok().flatten(),
         date1904: plan.date1904,
-        joined: None,
+        staged: Staged {
+            filled_from,
+            ..Staged::default()
+        },
     })
+}
+
+/// The fill marks of the rows `built`, by row (from 1) and column: each value's, by the
+/// position it was read at.
+fn marked(table: &RowsTable, built: &[Built]) -> HashMap<(usize, usize), String> {
+    let mut out = HashMap::new();
+    if table.marks.is_empty() {
+        return out;
+    }
+    for (i, row) in built.iter().enumerate() {
+        for (o, single) in row.single.iter().enumerate() {
+            let mark = single.and_then(|(p, _)| table.marks.get(&(p as usize, o)));
+            if let Some(mark) = mark {
+                out.insert((i + 1, o), mark.clone());
+            }
+        }
+    }
+    out
 }
 
 /// The rows that pass, each built with its sort keys, sources and single cells; what the
