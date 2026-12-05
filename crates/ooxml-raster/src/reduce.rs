@@ -138,9 +138,10 @@ pub(crate) fn jpeg(data: &[u8], k: u8, most_bytes: usize) -> Option<DecodedImage
                 blocks.row(row.as_chunks::<3>().0.iter().map(|&[r, g, b]| [r, g, b, 255]))
             }
             jpeg_decoder::PixelFormat::CMYK32 => blocks.row(row.as_chunks::<4>().0.iter().map(|&[c, m, y, k]| {
-                // jpeg-decoder hands Adobe's inverted CMYK: each ink times the key
-                let ink = |v: u8| u8::try_from(u16::from(v) * u16::from(k) / 255).unwrap_or(u8::MAX);
-                [ink(c), ink(m), ink(y), 255]
+                // jpeg-decoder hands the inks themselves (Adobe's inverted storage undone): each
+                // channel is what its ink and the key leave of white
+                let channel = |v: u8| u8::try_from(u16::from(255 - v) * u16::from(255 - k) / 255).unwrap_or(u8::MAX);
+                [channel(c), channel(m), channel(y), 255]
             })),
         }
     }
@@ -151,6 +152,22 @@ pub(crate) fn jpeg(data: &[u8], k: u8, most_bytes: usize) -> Option<DecodedImage
 mod tests {
     use super::*;
     use resvg::tiny_skia::Pixmap;
+
+    /// A CMYK JPEG (Adobe's, as Photoshop and Pillow write it) halved by its scaled IDCT is its
+    /// colours: a blue ink block (C 243, M 106, Y 15, K 0) beside a white one, as Pillow reads them.
+    #[test]
+    fn a_cmyk_jpeg_level_is_its_colours() {
+        let data = include_bytes!("../tests/data/cmyk-blue-white.jpg");
+        let image = jpeg(data, 1, usize::MAX).unwrap_or_else(|| panic!("a level"));
+        assert_eq!((image.width(), image.height()), (16, 8));
+        let pixel = |x: usize, y: usize| {
+            let at = (y * 16 + x) * 4;
+            <[u8; 4]>::try_from(&image.data()[at..at + 4]).unwrap_or_else(|e| panic!("{e}"))
+        };
+        let near = |got: [u8; 4], want: [u8; 4]| got.iter().zip(want).all(|(g, w)| g.abs_diff(w) <= 3);
+        assert!(near(pixel(3, 4), [12, 149, 240, 255]), "{:?}", pixel(3, 4));
+        assert!(near(pixel(12, 4), [255, 255, 255, 255]), "{:?}", pixel(12, 4));
+    }
 
     fn encoded(width: u32, height: u32, colour: png::ColorType, pixels: &[u8]) -> Vec<u8> {
         let mut out = Vec::new();
