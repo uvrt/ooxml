@@ -1,6 +1,5 @@
 #![allow(clippy::unwrap_used)]
 
-use super::find_label;
 use crate::args::EditTable;
 use crate::call::DeckCall;
 use crate::recorder::Recorder;
@@ -219,4 +218,9 @@ fn labels_match_strictly_then_loosely() {
         error.message(),
         "t: 'Dup' names 2 rows (0, 1); give the position instead, or make the labels unique"
     );
+}
+
+/// The labels' finder as `ppt_edit_table` calls it.
+fn find_label(label: &str, texts: &[String], what: &str, place: &str) -> Result<usize, ooxml_tools::ToolError> {
+    crate::labels::find_label(label, texts, what, place, &|k| k.to_string(), "ppt_edit_table")
 }
