@@ -14,11 +14,13 @@
 mod at;
 mod looks;
 mod serial;
+mod stored;
 
 pub(crate) use at::CellsAt;
 
 pub use looks::{is_volatile, looks_like_date, looks_like_number, text_date, text_number, ReadSettings};
 pub use serial::{day_serial, is_real_day, serial_day, serial_text};
+pub use stored::{stored_cells, Stored, StoredCell, StoredValue};
 
 use crate::address::names::{cell_parts, column_number, number};
 use crate::address::{MAX_COLUMN, MAX_ROW};
