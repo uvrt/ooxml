@@ -522,14 +522,16 @@ impl<'d> SheetContext<'d> {
                 }
             }
             Node::Table(t) => plain(t.xfrm.as_ref(), Kind::Table(Box::new(self.table(t, part)))),
-            Node::Frame(f) => {
-                let kind = match self.diagram(f, path, part, layer) {
-                    Some(look) => Kind::Diagram(Box::new(look)),
-                    None => Kind::Frame(f.what.clone()),
-                };
-                plain(f.xfrm.as_ref(), kind)
-            }
+            Node::Frame(f) => plain(f.xfrm.as_ref(), self.frame(f, path, part, layer)),
         })
+    }
+
+    /// What a graphic frame is: a diagram drawn from its cached drawing, else the frame.
+    fn frame(&self, frame: &Frame, path: &[usize], part: &str, layer: Layer) -> Kind {
+        match self.diagram(frame, path, part, layer) {
+            Some(look) => Kind::Diagram(Box::new(look)),
+            None => Kind::Frame(frame.what.clone()),
+        }
     }
 
     /// A diagram frame's cached drawing resolved; `None` for another frame, or where the
