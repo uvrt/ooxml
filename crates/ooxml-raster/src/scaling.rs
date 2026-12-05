@@ -67,11 +67,6 @@ impl Levels {
         *self.size.get_or_init(|| header_size(data))
     }
 
-    /// `data` halved `level` times, as its pixels; `None` where it cannot be decoded.
-    pub(crate) fn level(&self, data: &[u8], level: u8) -> Option<Arc<DecodedImage>> {
-        self.reduced(data, level, 0, 0)
-    }
-
     /// `data` halved `level` times, the first `first` of them in a reduced decode
     /// ([`crate::reduce`], its decoded planes within `most_bytes`) and the rest by halving (a
     /// picture's `first` is fixed by its size, so a level is one picture's whatever asks);
@@ -426,7 +421,7 @@ mod tests {
         assert_eq!(image.level, 2);
         let level = image
             .levels
-            .level(image.data, image.level)
+            .reduced(image.data, image.level, 0, 0)
             .unwrap_or_else(|| panic!("the level"));
         assert_eq!((level.width(), level.height()), (16, 16));
     }
@@ -502,7 +497,7 @@ mod tests {
         let png = pixmap.encode_png().unwrap_or_else(|e| panic!("{e}"));
         let levels = Levels::default();
         assert_eq!(levels.pixels(&png), Some((8, 6)));
-        let two = levels.level(&png, 2).unwrap_or_else(|| panic!("a level"));
+        let two = levels.reduced(&png, 2, 0, 0).unwrap_or_else(|| panic!("a level"));
         assert_eq!((two.width(), two.height()), (2, 2));
         assert_eq!(&two.data()[..4], &[200, 100, 50, 255]);
         assert_eq!(levels.size(), two.data().len());

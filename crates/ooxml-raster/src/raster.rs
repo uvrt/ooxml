@@ -257,6 +257,89 @@ fn resolver<'a>(held: Option<&'a Held>, ledger: &'a Ledger) -> usvg::ImageHrefRe
     }
 }
 
+/// Where a picture of `header` drawn whole and halved `level` times is decoded here rather
+/// than by resvg, the halvings its reduced decode takes first (its level then made by
+/// [`Levels::reduced`]); `None` where resvg decodes its bytes. A held picture is decoded here
+/// at every level, its pixels kept with it from drawing to drawing; a CMYK or YCCK JPEG at
+/// every level too, resvg's own decode drawing one nearly transparent (decision
+/// cmyk-jpeg-2026-12-05, observations/cmyk-jpeg.json); a JPEG's level by its scaled IDCT, as
+/// close to PowerPoint as box halvings (decision jpeg-idct-levels-2026-12-05,
+/// observations/jpeg-scaling.json).
+fn decoded_here(header: &Header, level: u8, held: bool) -> Option<u8> {
+    let inks = matches!(header.format, Format::Jpeg { inks: true, .. });
+    (level > 0 || inks || held).then_some(if matches!(header.format, Format::Jpeg { .. }) {
+        level
+    } else {
+        0
+    })
+}
+
+/// The levels of `held`'s pictures that `svg` names, made before usvg asks for them, several
+/// at once ([`AHEAD`] threads at most): each as [`admitted`] would make it, judged in the
+/// order `svg` names them against what `ledger` has left, so a drawing makes no more than its
+/// budgets allow; usvg then finds each made ([`Levels::reduced`] keeps them).
+fn made_ahead(svg: &str, held: &Held, ledger: &Ledger) {
+    let scratch = ledger.scratch();
+    let most = usize::try_from(ledger.budgets().picture_pixels * PIXEL_BYTES).unwrap_or(usize::MAX);
+    let mut seen = std::collections::HashSet::new();
+    let mut work = Vec::new();
+    for href in held_hrefs(svg) {
+        let Some(image) = held.get(href) else { continue };
+        let Some(header) = Header::read(image.data) else {
+            continue;
+        };
+        let (level, first) = match scratch.judge(&header, image.level) {
+            Verdict::Whole => match decoded_here(&header, image.level, true) {
+                Some(first) => (image.level, first),
+                None => {
+                    scratch.charge(header.pixels(), None);
+                    continue;
+                }
+            },
+            Verdict::Reduced { halvings, first } => (halvings, first),
+            Verdict::Refused(_) => continue,
+        };
+        let (w, h) = crate::budget::reduced_size(header.width, header.height, level);
+        scratch.charge(u64::from(w) * u64::from(h), None);
+        if seen.insert((std::ptr::from_ref(image.levels), level)) {
+            work.push((image.levels, image.data, level, first));
+        }
+    }
+    let threads = std::thread::available_parallelism()
+        .map_or(1, usize::from)
+        .min(AHEAD)
+        .min(work.len());
+    if threads < 2 {
+        return;
+    }
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    std::thread::scope(|scope| {
+        for _ in 0..threads {
+            scope.spawn(|| {
+                while let Some(&(levels, data, level, first)) =
+                    work.get(next.fetch_add(1, std::sync::atomic::Ordering::Relaxed))
+                {
+                    let _ = levels.reduced(data, level, first, most);
+                }
+            });
+        }
+    });
+}
+
+/// The threads [`made_ahead`] makes a drawing's levels on, at most.
+const AHEAD: usize = 4;
+
+/// The `href`s naming a held picture (`ooxml-picture:N` or `ooxml-picture:N.L`) in `svg`, in
+/// the order it names them.
+fn held_hrefs(svg: &str) -> impl Iterator<Item = &str> {
+    svg.match_indices(ooxml_scene::markup::PICTURE_SCHEME)
+        .filter_map(move |(at, _)| {
+            let rest = &svg[at..];
+            let end = rest.find(['"', '\'', ')', ' '])?;
+            Some(&rest[..end])
+        })
+}
+
 /// What usvg is handed for the picture `data` of `mime` (held as `source`, which a note names
 /// it by) its drawing asks for halved `level` times (its `levels` where it is held), as its
 /// budgets allow ([`crate::budget`]): `encoded`
@@ -277,22 +360,13 @@ fn admitted(
     };
     let pixels = |image: &usvg::DecodedImage| u64::from(image.width()) * u64::from(image.height());
     let unheld = Levels::default();
+    let held = levels.is_some();
     let levels = levels.unwrap_or(&unheld);
+    let most = usize::try_from(ledger.budgets().picture_pixels * PIXEL_BYTES).unwrap_or(usize::MAX);
     match ledger.judge(&header, level) {
         Verdict::Whole => {
-            // a CMYK or YCCK JPEG is decoded here at every level: resvg's own decode draws one
-            // nearly transparent (decision cmyk-jpeg-2026-12-05, observations/cmyk-jpeg.json)
-            let inks = matches!(header.format, Format::Jpeg { inks: true, .. });
-            if level > 0 || inks {
-                // a JPEG's level by its scaled IDCT, as close to PowerPoint as box halvings
-                // (decision jpeg-idct-levels-2026-12-05, observations/jpeg-scaling.json)
-                let made = if matches!(header.format, Format::Jpeg { .. }) {
-                    let most = usize::try_from(ledger.budgets().picture_pixels * PIXEL_BYTES).unwrap_or(usize::MAX);
-                    levels.reduced(data, level, level, most)
-                } else {
-                    levels.level(data, level)
-                };
-                if let Some(image) = made {
+            if let Some(first) = decoded_here(&header, level, held) {
+                if let Some(image) = levels.reduced(data, level, first, most) {
                     ledger.charge(pixels(&image), None);
                     return Some(usvg::ImageKind::Decoded(image));
                 }
@@ -301,7 +375,6 @@ fn admitted(
             encoded()
         }
         Verdict::Reduced { halvings, first } => {
-            let most = usize::try_from(ledger.budgets().picture_pixels * PIXEL_BYTES).unwrap_or(usize::MAX);
             let started = Instant::now();
             let made = levels.reduced(data, halvings, first, most);
             let noted = |outcome| Noted {
@@ -387,6 +460,9 @@ pub(crate) fn parse(
     };
     let document =
         roxmltree::Document::parse_with_options(svg.trim(), parsing).map_err(|e| RasterError::Xml(e.to_string()))?;
+    if let Some(held) = held {
+        made_ahead(svg, held, ledger);
+    }
     usvg::Tree::from_xmltree(&document, &usvg_options(fonts, options, held, ledger)?)
         .map_err(|e| RasterError::Svg(e.to_string()))
 }
@@ -603,18 +679,78 @@ mod tests {
         // the cyan patch (second in the top row)
         let at = (32 * 256 + 96) * 4;
         assert_eq!(&image.data()[at..at + 4], &[0, 255, 255, 255]);
-        // and an RGB JPEG drawn whole is still resvg's to decode
+        // and an RGB JPEG drawn whole and not held (a `data:` URI) is still resvg's to decode
         let rgb = Arc::new(BASELINE.to_vec());
-        let encoded = admitted(
-            "image/jpeg",
-            &rgb,
-            BASELINE,
-            0,
-            Some(&Levels::default()),
-            &ledger,
-            || None,
-        );
+        let encoded = admitted("image/jpeg", &rgb, BASELINE, 0, None, &ledger, || None);
         assert!(encoded.is_none());
+    }
+
+    /// A drawing's held pictures are made before usvg asks for them, each level once, and
+    /// only as many as its budget allows: here two pictures, one at two levels.
+    #[test]
+    fn a_drawings_levels_are_made_ahead_within_its_budget() {
+        let png = |shade: u8| {
+            let mut pixmap = Pixmap::new(64, 64).unwrap_or_else(|| panic!("a pixmap"));
+            pixmap.fill(resvg::tiny_skia::Color::from_rgba8(shade, 20, 30, 255));
+            pixmap.encode_png().unwrap_or_else(|e| panic!("{e}"))
+        };
+        let refs = ooxml_scene::markup::PictureRefs {
+            pictures: vec![
+                ("image/png".into(), Arc::from(&png(10)[..])),
+                ("image/png".into(), Arc::from(&png(90)[..])),
+            ],
+        };
+        let svg = r#"<svg xmlns="http://www.w3.org/2000/svg"><image href="ooxml-picture:0"/><image href="ooxml-picture:1"/></svg>"#;
+        let hold = || {
+            crate::HeldPictures::default().hold(svg, &refs, |mime, bytes| crate::Prepared {
+                mime: mime.to_owned(),
+                data: Arc::new(bytes.to_vec()),
+                metafile: None,
+            })
+        };
+        let sizes = |held: &Held| -> Vec<usize> {
+            ["ooxml-picture:1", "ooxml-picture:2"]
+                .iter()
+                .map(|href| held.get(href).map_or(0, |image| image.levels.size()))
+                .collect()
+        };
+        // the second picture whole and halved once
+        let held = hold();
+        let named = held.svg.replacen(
+            "\"ooxml-picture:2\"",
+            "\"ooxml-picture:2.1\"/><image href=\"ooxml-picture:2\"",
+            1,
+        );
+        assert_eq!(
+            held_hrefs(&named).collect::<Vec<_>>(),
+            ["ooxml-picture:1", "ooxml-picture:2.1", "ooxml-picture:2"]
+        );
+        made_ahead(&named, &held, &Ledger::default());
+        assert_eq!(sizes(&held), [64 * 64 * 4, (64 * 64 + 32 * 32) * 4]);
+        // a drawing whose budget takes one picture makes one ahead
+        let held = hold();
+        let budgets = Budgets {
+            drawing_pixels: 64 * 64,
+            ..crate::budget::BUDGETS
+        };
+        made_ahead(&held.svg, &held, &Ledger::against(budgets));
+        assert!(sizes(&held).iter().sum::<usize>() <= 64 * 64 * 4, "{:?}", sizes(&held));
+    }
+
+    /// A held picture drawn whole is decoded here, its pixels kept with it: drawn again, it is
+    /// the same pixels, not decoded again.
+    #[test]
+    fn a_held_picture_drawn_whole_is_kept_decoded() {
+        let data = Arc::new(BASELINE.to_vec());
+        let levels = Levels::default();
+        let ledger = Ledger::from(Charges::default());
+        let draw = || match admitted("image/jpeg", &data, BASELINE, 0, Some(&levels), &ledger, || None) {
+            Some(usvg::ImageKind::Decoded(image)) => image,
+            _ => panic!("decoded here"),
+        };
+        let (first, again) = (draw(), draw());
+        assert!(Arc::ptr_eq(&first, &again));
+        assert_eq!(levels.size(), first.data().len());
     }
 
     #[test]
