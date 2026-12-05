@@ -156,7 +156,9 @@ ALLOWED_RULES = frozenset({1})
 #: (observations/alternate-content.json) -- main's R3b-1 ruling, 2026-12-04; anchorCtr moves the lines
 #: across the box as a block (observations/text-anchorctr-horizontal.json) -- main's ruling, 2026-12-04;
 #: a workbook's saved formula values Excel recalculates on open are refused, never served --
-#: main's X1 ruling, 2026-12-02, docs/architecture/README.md).  src/host_replay.rs's DECISIONS
+#: main's X1 ruling, 2026-12-02, docs/architecture/README.md; touched is judged against each op's own
+#: version; 0.1 judged earlier ops against the batch's final package -- main's T6d ruling, 2026-12-05).
+#: src/host_replay.rs's DECISIONS
 #: is the same set (its test reads this one).
 ALLOWED_DECISIONS = frozenset({"structured-problems-2026-11-25", "optimistic-batches-2026-11-25",
                                "limits-in-details-2026-11-25", "stamp-on-open-2026-11-26",
@@ -170,7 +172,8 @@ ALLOWED_DECISIONS = frozenset({"structured-problems-2026-11-25", "optimistic-bat
                                "stale-saved-values-refused-2026-12-02",
                                "fallback-follows-windows-2026-12-03",
                                "alternate-content-requires-2026-12-03",
-                               "anchor-centre-2026-12-04"})
+                               "anchor-centre-2026-12-04",
+                               "touched-per-op-version-2026-12-05"})
 #: Repository folders whose files an input may name instead of a copy in host/inputs.
 REPOSITORY_INPUTS = (ORACLE / "fixtures", ORACLE / "corpus", ORACLE / "cases" / "inputs",
                      DOCX_AGENT / "tests" / "goldens")
