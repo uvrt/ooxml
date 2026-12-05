@@ -18,6 +18,9 @@ const DECK: &[u8] = include_bytes!("edit-in.pptx");
 /// 0.1.27's `ppt_edit_table` structure actions on it (ph4-t2/t4b1/ref/ref_edit_table.py): each
 /// case's arguments, its reply or refusal, and its target frame as written.
 const REFERENCE: &str = include_str!("edit_table-0.1.json");
+/// 0.1.27's sizing, format, style and flag actions on it (ph4-t2/t4b1/ref/ref_edit_table2.py):
+/// each case's steps before it, its arguments, its reply or refusal, and its frame as written.
+const REFERENCE_LOOK: &str = include_str!("edit_table2-0.1.json");
 const SLIDE: &str = "ppt/slides/slide1.xml";
 
 /// The cases the host answers before the tool: a `from` source it cannot find.
@@ -26,8 +29,15 @@ const HOST: [&str; 2] = ["from_other_action", "from_and_cells"];
 /// `arguments` run through the handler: the reply (or refusal) and the target frame written.
 fn run(arguments: &Value) -> (Result<Value, ToolError>, Option<String>) {
     let package = Package::open(Arc::from(DECK), &Limits::default()).unwrap();
+    run_on(&package, arguments).0
+}
+
+/// `arguments` run through the handler on `package`: the reply (or refusal), the target
+/// frame written, and the package as the edit left it.
+fn run_on(package: &Package, arguments: &Value) -> ((Result<Value, ToolError>, Option<String>), Package) {
+    let package = package.clone();
     let deck = Deck::read(package.clone()).unwrap();
-    let recorder = Recorder::new(package);
+    let recorder = Recorder::new(package.clone());
     let given = arguments.as_object().unwrap().clone();
     let limits = ooxml_tools::Limits::default();
     let call = DeckCall {
@@ -76,7 +86,13 @@ fn run(arguments: &Value) -> (Result<Value, ToolError>, Option<String>) {
         .unwrap_or_else(|| deck.package().read(SLIDE).unwrap().unwrap().to_vec());
     let text = String::from_utf8(slide).unwrap();
     let frame = frame_of(&text, local).map(one_stamp_prefix);
-    (reply, frame)
+    let mut after = package;
+    for (name, bytes) in recorder.parts() {
+        if let Some(bytes) = bytes {
+            after = after.with_bytes(&name, Arc::from(bytes));
+        }
+    }
+    ((reply, frame), after)
 }
 
 /// The graphic frame `local` of a slide's XML.
@@ -123,19 +139,45 @@ fn tables_are_edited_as_0_1_edits_them() {
 }
 
 #[test]
-fn the_actions_still_waiting_are_not_supported() {
-    for action in [
-        "set_widths",
-        "set_heights",
-        "fit_rows",
-        "format_cells",
-        "set_style",
-        "set_flags",
-    ] {
-        let (reply, _) = run(&json!({"doc": "d1", "target": "256.3", "action": action}));
-        let error = reply.unwrap_err();
-        assert!(error.details().contains_key("not_supported"), "{action}");
+fn tables_are_sized_formatted_and_styled_as_0_1_does_it() {
+    let cases: Vec<Value> = serde_json::from_str(REFERENCE_LOOK).unwrap();
+    for case in cases {
+        let name = case["case"].as_str().unwrap();
+        let mut package = Package::open(Arc::from(DECK), &Limits::default()).unwrap();
+        for step in case["before"].as_array().unwrap() {
+            let ((reply, _), after) = run_on(&package, step);
+            reply.unwrap_or_else(|e| panic!("{name}: a step before: {}", e.message()));
+            package = after;
+        }
+        let ((reply, frame), _) = run_on(&package, &case["arguments"]);
+        let expected = &case["reply"];
+        if expected["ok"] == json!(false) {
+            let error = reply.err().unwrap_or_else(|| panic!("{name}: no refusal"));
+            assert_eq!(
+                error.message(),
+                expected["error"]["message"].as_str().unwrap(),
+                "{name}"
+            );
+            assert_eq!(
+                error.code().as_str(),
+                expected["error"]["code"].as_str().unwrap(),
+                "{name}"
+            );
+            assert_eq!(error.field(), expected["error"]["field"].as_str(), "{name}");
+            continue;
+        }
+        let reply = reply.unwrap_or_else(|e| panic!("{name}: {}", e.message()));
+        assert_eq!(reply["summary"], expected["summary"], "{name}");
+        assert_eq!(reply["changed"], expected["changed"], "{name}");
+        assert_eq!(reply["data"], expected["data"], "{name}");
+        if let Some(written) = case["frame"].as_str() {
+            assert_eq!(frame.as_deref(), Some(one_stamp_prefix(written).as_str()), "{name}");
+        }
     }
+}
+
+#[test]
+fn a_slide_number_by_reference_is_not_supported() {
     let (reply, _) = run(&json!({"doc": "d1", "target": "256.3", "action": "set_cells",
                                  "cells": [{"row": 0, "col": 0, "text": "{{slide:s:256}}"}]}));
     assert!(reply.unwrap_err().details().contains_key("not_supported"));
