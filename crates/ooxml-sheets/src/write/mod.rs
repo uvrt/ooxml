@@ -29,7 +29,7 @@ mod tables;
 
 pub use footprint::outside_footprint;
 pub use new_book::{NewBook, NewCell, NewValue};
-pub use sheet::{Cached, CellWrite, SharedGroup, MAX_TEXT};
+pub use sheet::{Cached, CellContent, CellWrite, SharedGroup, MAX_TEXT};
 pub use table_shift::{Axis, Shift};
 
 use crate::items::descendants;
@@ -80,7 +80,15 @@ impl WorkbookWriter {
     /// # Errors
     /// The package's errors, [`SheetsError::NotAWorkbook`], or a part's XML error.
     pub fn open(bytes: Arc<[u8]>, limits: &Limits) -> Result<WorkbookWriter, SheetsError> {
-        let package = Package::open(bytes, limits)?;
+        WorkbookWriter::of(Package::open(bytes, limits)?)
+    }
+
+    /// The workbook `package` holds, opened for writing (a session's version, no bytes
+    /// read again).
+    ///
+    /// # Errors
+    /// [`SheetsError::NotAWorkbook`], or a part's XML error.
+    pub fn of(package: Package) -> Result<WorkbookWriter, SheetsError> {
         let rels = package.relationships("")?;
         let main = rels
             .targets_of_type(REL_OFFICE_DOCUMENT)
@@ -214,6 +222,34 @@ impl WorkbookWriter {
         written
     }
 
+    /// What `cell` of the sheet `name` holds now ([`CellContent`]).
+    ///
+    /// # Errors
+    /// [`SheetsError::NoSheet`]; a cell that cannot be read.
+    pub fn content(&mut self, name: &str, cell: Cell) -> Result<CellContent, SheetsError> {
+        let strings = self.strings.take();
+        let found = self.opened(name).and_then(|sheet| sheet.content(cell, strings.as_ref()));
+        self.strings = strings;
+        found
+    }
+
+    /// The format of `cell` of the sheet `name`: its own, or with `inherited` for a cell with
+    /// none its row's or column's (what a value typed there takes).
+    ///
+    /// # Errors
+    /// [`SheetsError::NoSheet`]; a cell that cannot be read.
+    pub fn style(&mut self, name: &str, cell: Cell, inherited: bool) -> Result<u32, SheetsError> {
+        self.opened(name)?.style(cell, inherited)
+    }
+
+    /// Whether row `row` of the sheet `name` has a height of its own (`customHeight`).
+    ///
+    /// # Errors
+    /// [`SheetsError::NoSheet`].
+    pub fn custom_height(&mut self, name: &str, row: u32) -> Result<bool, SheetsError> {
+        Ok(self.opened(name)?.custom_height(row))
+    }
+
     /// Give `cell` of the sheet `name` the format `style`, its value untouched; whether
     /// anything changed (`set_style`).
     ///
@@ -342,7 +378,18 @@ impl WorkbookWriter {
     ///
     /// # Errors
     /// A part's XML error, or the package's when it is saved.
-    pub fn finish(mut self) -> Result<Option<Vec<u8>>, SheetsError> {
+    pub fn finish(self) -> Result<Option<Vec<u8>>, SheetsError> {
+        Ok(match self.finish_package()? {
+            Some(package) => Some(package.save()?),
+            None => None,
+        })
+    }
+
+    /// [`WorkbookWriter::finish`]'s package, not saved: `None` where nothing changed.
+    ///
+    /// # Errors
+    /// A part's XML error.
+    pub fn finish_package(mut self) -> Result<Option<Package>, SheetsError> {
         let written: Vec<&mut SheetEdit> = self.sheets.values_mut().flatten().filter(|s| s.changed).collect();
         let any_sheet = !written.is_empty();
         for sheet in written {
@@ -378,10 +425,7 @@ impl WorkbookWriter {
                 changed = true;
             }
         }
-        if !changed {
-            return Ok(None);
-        }
-        Ok(Some(package.save()?))
+        Ok(changed.then_some(package))
     }
 
     /// `package` (the written sheets in it) with the shared strings as Excel saves them
