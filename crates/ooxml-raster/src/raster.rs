@@ -319,7 +319,7 @@ fn made_ahead(svg: &str, held: &Held, ledger: &Ledger) {
                 while let Some(&(levels, data, level, first)) =
                     work.get(next.fetch_add(1, std::sync::atomic::Ordering::Relaxed))
                 {
-                    let _ = levels.reduced(data, level, first, most);
+                    levels.made_ahead(data, level, first, most);
                 }
             });
         }
@@ -375,16 +375,18 @@ fn admitted(
             encoded()
         }
         Verdict::Reduced { halvings, first } => {
+            // the time its reduced decode took, wherever it was made ([`Levels::timed`])
             let started = Instant::now();
-            let made = levels.reduced(data, halvings, first, most);
+            let made = levels.timed(data, halvings, first, most);
+            let took = made.as_ref().map_or_else(|| started.elapsed(), |&(_, took)| took);
             let noted = |outcome| Noted {
                 mime,
                 source,
                 header: &header,
                 outcome,
-                took: started.elapsed(),
+                took,
             };
-            match made {
+            match made.map(|(image, _)| image) {
                 Some(image) => {
                     let outcome = Outcome::Reduced {
                         width: image.width(),
