@@ -17,6 +17,7 @@ Needs Pillow, NumPy and pypdfium2 in the Python running it.
 
 from __future__ import annotations
 
+import importlib.util
 import io
 import json
 import sys
@@ -29,10 +30,16 @@ import probe_paths  # noqa: E402
 
 import oracle  # noqa: E402
 
-sys.path.insert(0, str(probe_paths.ORACLE / "powerpoint" / "probes"))
-from exif_pictures import corners, expected, jpeg, verdict  # noqa: E402
 
-import numpy as np  # noqa: E402
+def exif_pictures():
+    """PowerPoint's probe's pictures (``powerpoint/probes/exif_pictures.py``), loaded by its path
+    when the probe runs: PowerPoint's probes stay off this folder's import path (their names
+    would shadow Word's), and importing this probe needs neither NumPy nor Pillow."""
+    path = probe_paths.ORACLE / "powerpoint" / "probes" / "exif_pictures.py"
+    spec = importlib.util.spec_from_file_location("powerpoint_exif_pictures", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
 OBSERVATIONS = probe_paths.OBSERVATIONS / "exif-orientation-word.json"
 DECISION = "exif-orientation-2026-12-05"
@@ -85,13 +92,15 @@ def document() -> bytes:
         z.writestr("_rels/.rels", root)
         z.writestr("word/document.xml", body)
         z.writestr("word/_rels/document.xml.rels", rels)
+        pictures = exif_pictures()
         for n in range(1, 9):
-            z.writestr(f"word/media/orientation{n}.jpeg", jpeg(n))
+            z.writestr(f"word/media/orientation{n}.jpeg", pictures.jpeg(n))
     return out.getvalue()
 
 
-def pictures(pdf: Path) -> list[np.ndarray]:
+def cut_pictures(pdf: Path) -> list:
     """Each image the PDF's first page draws, in reading order, cut from the page drawn at 2 x."""
+    import numpy as np
     import pypdfium2 as pdfium
     import pypdfium2.raw as raw
 
@@ -113,12 +122,13 @@ def main() -> int:
     if not pdf:
         print(pdf.outcome, pdf.detail)
         return 1
-    cut = pictures(pdf.path)
+    cut = cut_pictures(pdf.path)
+    pictures = exif_pictures()
     rows = {}
     for n, image in zip(range(1, 9), cut):
-        wants = expected(n)
-        seen = corners(image)
-        rows[str(n)] = {"expected": wants, "pdf": seen, "pdf_reads": verdict(seen, wants),
+        wants = pictures.expected(n)
+        seen = pictures.corners(image)
+        rows[str(n)] = {"expected": wants, "pdf": seen, "pdf_reads": pictures.verdict(seen, wants),
                         "drawn_px": [image.shape[1], image.shape[0]]}
         print(n, rows[str(n)])
     reads = {r["pdf_reads"] for r in rows.values() if r["expected"]["applied"] != r["expected"]["ignored"]}
