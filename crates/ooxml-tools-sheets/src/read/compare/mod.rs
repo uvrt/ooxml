@@ -8,14 +8,15 @@
 //! comparison, made once and kept with `a`'s version for its next pages.
 //!
 //! With `cells`, every cell by address too ([`cells`]): its counts and ranges on the first
-//! page and, with `formula_text`, each changed formula as a difference. Until its structure
-//! diff is ported (Phase 4 E4b-2b), `cells` is refused as not supported: a reply is whole.
+//! page and, with `formula_text`, each structural change and changed formula as a
+//! difference.
 //!
 //! Must not: change a workbook; give a key or value in a summary or error.
 
 mod cells;
 mod diff;
 mod moved;
+mod structure;
 #[cfg(test)]
 mod tests;
 
@@ -25,7 +26,7 @@ use super::page::MARGIN;
 use super::size::{cursor, dumps, size};
 use super::{address_error, again, TEXT_SHOWN};
 use crate::args::XlsxCompare;
-use crate::call::{refusal, BookCall};
+use crate::call::BookCall;
 use diff::{Diff, TableDiff};
 use ooxml_base::Cancel;
 use ooxml_sheets::address::{parse_address, Address};
@@ -130,10 +131,6 @@ fn checked<'a>(args: &XlsxCompare, call: &BookCall<'a>) -> Result<(BookCall<'a>,
             "formula_text lists the formulas of the cell compare: give cells too",
             "formula_text",
         ));
-    }
-    // The cell compare by address is served whole, with its structure diff (E4b-2b).
-    if cells {
-        return Err(refusal("xlsx_compare cells on a workbook"));
     }
     let pairs = match (tables, &args.table_b) {
         ([], _) => None,
@@ -381,6 +378,7 @@ enum Item<'d> {
     Row(&'d str, &'d diff::RowChange),
     Cell(&'d str, &'d diff::CellChange),
     Formula(&'d cells::CellEdit),
+    Structure(&'d structure::StructureChange),
 }
 
 /// The differences in order: sheets, tables in one workbook only, then each table's columns,
@@ -403,6 +401,11 @@ fn items(diff: &Diff) -> Vec<Item<'_>> {
         out.extend(table.changed.iter().map(|c| Item::Cell(at, c)));
     }
     if let Some(cells) = diff.cells.as_ref().filter(|c| c.formula_text) {
+        let with_text = cells
+            .structure
+            .iter()
+            .filter(|c| !c.a.is_empty() || !c.b.is_empty() || c.withheld);
+        out.extend(with_text.map(Item::Structure));
         let with_text = cells
             .edits
             .iter()
@@ -532,6 +535,7 @@ impl Item<'_> {
                 }
             }
             Item::Formula(edit) => cut += shaped_formula(&mut out, edit, cap),
+            Item::Structure(change) => cut += shaped_structure(&mut out, change, cap),
         }
         (Value::Object(out), cut)
     }
@@ -554,6 +558,32 @@ fn shaped_formula(out: &mut Map<String, Value>, edit: &cells::CellEdit, cap: usi
             out.insert(format!("{side}_length"), Value::from(text.chars().count()));
         }
         cut += n;
+    }
+    cut
+}
+
+/// A structural change with its formulas: its kind, where, and each side's formulas, each cut
+/// at `cap` characters; how many were cut.
+fn shaped_structure(out: &mut Map<String, Value>, change: &structure::StructureChange, cap: usize) -> usize {
+    out.insert("structure".into(), Value::from(change.kind.as_str()));
+    out.insert("at".into(), Value::from(change.address()));
+    if change.withheld {
+        out.insert("withheld".into(), Value::Bool(true));
+    }
+    let mut cut = 0;
+    for (side, texts) in [("a", &change.a), ("b", &change.b)] {
+        if texts.is_empty() {
+            continue;
+        }
+        let shown: Vec<Value> = texts
+            .iter()
+            .map(|t| {
+                let (kept, n) = cut_text(t, cap);
+                cut += n;
+                Value::from(kept)
+            })
+            .collect();
+        out.insert(side.into(), Value::Array(shown));
     }
     cut
 }
