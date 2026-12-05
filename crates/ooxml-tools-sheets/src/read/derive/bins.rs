@@ -167,7 +167,7 @@ impl Bins {
 }
 
 /// An edge as its bin's interval writes it (0.1's `_edge_text`).
-fn edge_text(edge: &Used, t: &str, date1904: bool) -> String {
+pub(super) fn edge_text(edge: &Used, t: &str, date1904: bool) -> String {
     let serial = match edge {
         Used::Number(x) => return number_text(*x),
         #[allow(clippy::cast_precision_loss)] // a day's serial is well under 2^53
