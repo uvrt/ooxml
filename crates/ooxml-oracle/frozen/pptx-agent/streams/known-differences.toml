@@ -1141,3 +1141,23 @@ tool = "batch"
 at = 3
 fields = ["result.app.touched_by_op"]
 cause = "Phase 4 T5a (ooxml-slides touched): touched is judged against each op's own version; 0.1 judged op 0 against the batch's final package, where the deleted slide's part name was a duplicate's again"
+
+# stamp-prefix-fixed-2026-12-04, as CS1b's above: once save is served, the slides T5a's tools made or
+# copied in p3 and p6 are compared whole; traced (T5a): equal to 0.1's but for their stamps' prefixes.
+[[difference]]
+decision = "stamp-prefix-fixed-2026-12-04"
+stream = "tests/test_golden"
+case = "test_golden::test_a_golden_transcript_replays_to_a_passing_check[p3]#1"
+tool = "save_document"
+at = 9
+fields = ["outputs[0].parts.ppt/slides/slide3.xml", "outputs[0].parts.ppt/slides/slide5.xml"]
+cause = "Phase 4 T5a: slide3.xml (edited) and slide5.xml (duplicated) differ from 0.1's only in their stamps' prefixes (pa where 0.1's lxml numbered them)"
+
+[[difference]]
+decision = "stamp-prefix-fixed-2026-12-04"
+stream = "tests/test_golden"
+case = "test_golden::test_a_golden_transcript_replays_to_a_passing_check[p6]#1"
+tool = "save_document"
+at = 7
+fields = ["outputs[0].parts.ppt/slides/slide10.xml", "outputs[0].parts.ppt/slides/slide2.xml", "outputs[0].parts.ppt/slides/slide8.xml"]
+cause = "Phase 4 T5a: slide10.xml (added), slide2.xml (edited) and slide8.xml (duplicated) differ from 0.1's only in their stamps' prefixes (pa where 0.1's lxml numbered them)"
