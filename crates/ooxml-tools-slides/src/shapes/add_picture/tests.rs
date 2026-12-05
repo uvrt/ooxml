@@ -118,6 +118,7 @@ fn run(case: &Value, images: &Map<String, Value>) -> (Result<Value, ToolError>, 
             fonts: None,
         },
         sources: crate::call::DeckSources::NONE,
+        checking: crate::call::DeckChecking::NONE,
     };
     let reply = AddPicture::accept(case["arguments"].clone(), Some("pptx")).and_then(|(args, _)| {
         let result = add_picture(&args, &call);

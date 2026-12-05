@@ -23,11 +23,11 @@ use ooxml_sheets::policy::{Allowed, PolicyError};
 use ooxml_sheets::source::Regions;
 use ooxml_store::Store;
 use ooxml_tools::datasets::Dataset;
-use ooxml_tools::{CallEnv, OpEffects, Refusal, Tool, ToolError, ToolResult, WayOut};
+use ooxml_tools::{CallEnv, OpEffects, Tool, ToolError, ToolResult, WayOut};
 use ooxml_tools_sheets::config::{
-    redaction, ConfigError, Declared, FormatConfig, HiddenSheets, SessionConfig, TableSpec, WritePolicy,
+    redaction, Declared, FormatConfig, HiddenSheets, SessionConfig, TableSpec, WritePolicy,
 };
-use ooxml_tools_sheets::{refusal, OtherBook, OtherDoc, SERVED};
+use ooxml_tools_sheets::{config_refused, refusal, OtherBook, OtherDoc, SERVED};
 use serde_json::{Map, Value};
 use std::any::Any;
 use std::sync::Arc;
@@ -374,15 +374,4 @@ fn declare(book: &Book, declared: &[Declared], settings: &ReadSettings) -> Resul
         DeclareError::Refused(refused) => SessionError::Refused(config_refused(&refused)),
         DeclareError::Unreadable(message) => SessionError::Refused(ToolError::internal(message, WHERE)),
     })
-}
-
-/// A declaration or write policy refused at open, as 0.1's `tool_error` made it: `refused`,
-/// with its code and path as details. Its way out is the configuration's options, or its
-/// path, which the application fixes (rule 2: a refusal always carries one).
-fn config_refused(error: &ConfigError) -> ToolError {
-    let options: Vec<Value> = error.valid_options.iter().map(|o| Value::from(o.as_str())).collect();
-    let way_out = WayOut::options(options).unwrap_or_else(|| WayOut::one(Value::from(error.path.as_str())));
-    ToolError::refusal(Refusal::Refused, error.message.clone(), way_out)
-        .with_detail("code", Value::from(error.code.as_str()))
-        .with_detail("path", Value::from(error.path.as_str()))
 }

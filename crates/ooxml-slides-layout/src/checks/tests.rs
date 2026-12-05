@@ -64,7 +64,7 @@ fn item(path: usize, order: usize, bounds: Rect) -> Item {
 fn two_texts_that_overlap_collide_once_unless_one_sits_on_an_opaque_shape() {
     let a = item(0, 0, (0.0, 0.0, 200_000.0, 200_000.0));
     let b = item(1, 1, (100_000.0, 100_000.0, 300_000.0, 300_000.0));
-    let found = collisions(&[a.clone(), b.clone()]);
+    let found = collisions(&[a.clone(), b.clone()], false);
     assert_eq!(
         found,
         [Problem::Overlap {
@@ -80,7 +80,30 @@ fn two_texts_that_overlap_collide_once_unless_one_sits_on_an_opaque_shape() {
         bounds: (0.0, 0.0, 400_000.0, 400_000.0),
         ..a
     };
-    assert!(collisions(&[banner, b]).is_empty());
+    assert!(collisions(&[banner, b], false).is_empty());
+}
+
+#[test]
+fn with_boxes_two_text_boxes_whose_boxes_overlap_where_their_text_does_not_collide() {
+    // side by side labels: the text keeps apart, the frames run into each other
+    let a = Item {
+        region: Some((0.0, 0.0, 100_000.0, 100_000.0)),
+        ..item(0, 0, (0.0, 0.0, 300_000.0, 100_000.0))
+    };
+    let b = Item {
+        region: Some((350_000.0, 0.0, 400_000.0, 100_000.0)),
+        ..item(1, 1, (200_000.0, 0.0, 400_000.0, 100_000.0))
+    };
+    assert!(collisions(&[a.clone(), b.clone()], false).is_empty());
+    assert_eq!(
+        collisions(&[a, b], true),
+        [Problem::Overlap {
+            detail: Overlap::Box,
+            shape: vec![1],
+            other: vec![0],
+            amount: 10_000_000_000,
+        }]
+    );
 }
 
 #[test]
@@ -105,7 +128,7 @@ fn a_shape_over_a_placeholder_holding_text_and_a_line_through_text_are_reported(
         route: Some(vec![(50_000.0, -10_000.0), (50_000.0, 300_000.0)]),
         ..item(2, 2, (50_000.0, -10_000.0, 50_000.0, 300_000.0))
     };
-    let found = collisions(&[title, picture, line]);
+    let found = collisions(&[title, picture, line], false);
     assert_eq!(found.len(), 2, "{found:?}");
     assert!(
         matches!(&found[0], Problem::Overlap { detail: Overlap::Placeholder, shape, other, .. }

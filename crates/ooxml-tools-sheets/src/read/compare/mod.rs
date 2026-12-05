@@ -7,11 +7,13 @@
 //! fit, `cut` saying what a page left out, `next_cursor` the next page of the same
 //! comparison, made once and kept with `a`'s version for its next pages.
 //!
-//! The cell compare by address (`cells`) waits for its port (Phase 4 E4b-2): refused as not
-//! supported.
+//! With `cells`, every cell by address too ([`cells`]): its counts and ranges on the first
+//! page and, with `formula_text`, each changed formula as a difference. Until its structure
+//! diff is ported (Phase 4 E4b-2b), `cells` is refused as not supported: a reply is whole.
 //!
 //! Must not: change a workbook; give a key or value in a summary or error.
 
+mod cells;
 mod diff;
 mod moved;
 #[cfg(test)]
@@ -75,6 +77,7 @@ pub(crate) fn xlsx_compare(args: &XlsxCompare, call: &BookCall<'_>, _: &dyn Canc
                 pairs,
                 key: args.key.as_deref(),
                 columns: args.columns.as_deref(),
+                cells: cells.then_some(args.formula_text == Some(true)),
             };
             let found = Arc::new(diff::compare(call, &new, &asked_diff)?);
             kept.keep(ident.clone(), Arc::clone(&found));
@@ -128,6 +131,7 @@ fn checked<'a>(args: &XlsxCompare, call: &BookCall<'a>) -> Result<(BookCall<'a>,
             "formula_text",
         ));
     }
+    // The cell compare by address is served whole, with its structure diff (E4b-2b).
     if cells {
         return Err(refusal("xlsx_compare cells on a workbook"));
     }
@@ -181,6 +185,9 @@ fn page(
     };
     data.insert("tables".into(), shown.into_iter().map(Value::Object).collect());
     data.insert("totals".into(), counts(&totals));
+    if let Some(cells) = diff.cells.as_ref().filter(|_| start == 0) {
+        data.insert("cells".into(), cells.json());
+    }
     data.insert("differences".into(), Value::Array(Vec::new()));
     let mut room = data.clone();
     room.insert(
@@ -337,7 +344,13 @@ fn summary(
     (first, last, total): (usize, usize, usize),
     more: bool,
 ) -> String {
-    let text = format!("{a} and {b}: {} tables compared", diff.tables.len());
+    let mut text = format!("{a} and {b}: {} tables compared", diff.tables.len());
+    if let Some(cells) = &diff.cells {
+        text += &format!(", cells of {} sheets", cells.sheets.len());
+        if let Some(outside) = cells.outside_count() {
+            text += &format!(" ({outside} outside the write policy)");
+        }
+    }
     if totals.is_empty() {
         return text + "; no differences";
     }
@@ -367,10 +380,12 @@ enum Item<'d> {
     Unkeyed(&'d str, &'static str, &'d diff::Unkeyed),
     Row(&'d str, &'d diff::RowChange),
     Cell(&'d str, &'d diff::CellChange),
+    Formula(&'d cells::CellEdit),
 }
 
 /// The differences in order: sheets, tables in one workbook only, then each table's columns,
-/// shared keys, rows without a key, rows added and removed, and cells changed.
+/// shared keys, rows without a key, rows added and removed, and cells changed; with the
+/// formulas' text, each cell of the cell compare that has one.
 fn items(diff: &Diff) -> Vec<Item<'_>> {
     let mut out: Vec<Item<'_>> = diff.sheets.iter().map(Item::Sheet).collect();
     out.extend(diff.tables_added.iter().map(|t| Item::TableAdded(t)));
@@ -386,6 +401,13 @@ fn items(diff: &Diff) -> Vec<Item<'_>> {
         }
         out.extend(table.added.iter().chain(&table.removed).map(|r| Item::Row(at, r)));
         out.extend(table.changed.iter().map(|c| Item::Cell(at, c)));
+    }
+    if let Some(cells) = diff.cells.as_ref().filter(|c| c.formula_text) {
+        let with_text = cells
+            .edits
+            .iter()
+            .filter(|e| e.a.is_some() || e.b.is_some() || e.withheld);
+        out.extend(with_text.map(Item::Formula));
     }
     out
 }
@@ -509,9 +531,31 @@ impl Item<'_> {
                     cut += n;
                 }
             }
+            Item::Formula(edit) => cut += shaped_formula(&mut out, edit, cap),
         }
         (Value::Object(out), cut)
     }
+}
+
+/// A cell of the cell compare with its formulas: its kind, address, and each side's formula
+/// cut at `cap` characters with its length; how many were cut.
+fn shaped_formula(out: &mut Map<String, Value>, edit: &cells::CellEdit, cap: usize) -> usize {
+    out.insert("formula".into(), Value::from(edit.kind));
+    out.insert("at".into(), Value::from(edit.address()));
+    if edit.withheld {
+        out.insert("withheld".into(), Value::Bool(true));
+    }
+    let mut cut = 0;
+    for (side, text) in [("a", &edit.a), ("b", &edit.b)] {
+        let Some(text) = text else { continue };
+        let (shown, n) = cut_text(text, cap);
+        out.insert(side.into(), Value::from(shown));
+        if n > 0 {
+            out.insert(format!("{side}_length"), Value::from(text.chars().count()));
+        }
+        cut += n;
+    }
+    cut
 }
 
 /// A shared key's difference: the key cut at `cap` characters with its length, and each

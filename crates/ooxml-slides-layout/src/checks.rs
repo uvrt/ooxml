@@ -103,6 +103,9 @@ pub enum Overlap {
     /// A line or connector crosses another shape's text area; the amount is its length
     /// inside, EMU.
     Line,
+    /// Two text boxes' boxes overlap though their text does not (asked for with `boxes`);
+    /// the amount is the area, EMU².
+    Box,
 }
 
 impl Overlap {
@@ -113,6 +116,7 @@ impl Overlap {
             Overlap::Placeholder => "placeholder",
             Overlap::Text => "text",
             Overlap::Line => "line",
+            Overlap::Box => "box",
         }
     }
 }
@@ -306,6 +310,20 @@ pub fn slide_report(
     sheet: &SheetContext<'_>,
     size: (f64, f64),
 ) -> SlideReport {
+    slide_report_with(fitting, slide, sheet, size, false)
+}
+
+/// [`slide_report`], with `boxes` also the text boxes whose boxes overlap though their
+/// text does not ([`Overlap::Box`], 0.1's `slide_report(boxes=True)`: labels set side by
+/// side whose frames run into each other).
+#[must_use]
+pub fn slide_report_with(
+    fitting: &Fitting<'_>,
+    slide: &ResolvedSlide,
+    sheet: &SheetContext<'_>,
+    size: (f64, f64),
+    boxes: bool,
+) -> SlideReport {
     let (texts, tables) = fit_bodies_and_tables_with_text(fitting, slide);
     let items = items_of(fitting, slide, sheet, &texts, &tables);
     let mut fits = Vec::new();
@@ -325,7 +343,7 @@ pub fn slide_report(
             fit: fit.clone(),
         })
         .collect();
-    problems.extend(collisions(&items));
+    problems.extend(collisions(&items, boxes));
     for item in &items {
         let (x0, y0, x1, y1) = item.bounds;
         let past = (-x0).max(-y0).max(x1 - size.0).max(y1 - size.1);
@@ -392,8 +410,9 @@ fn holds_something(item: &Item) -> bool {
     item.kind != ItemKind::Shape || item.text
 }
 
-/// The slide's collisions (0.1's `_collisions`), each pair once.
-fn collisions(items: &[Item]) -> Vec<Problem> {
+/// The slide's collisions (0.1's `_collisions`), each pair once; with `boxes`, the text
+/// boxes whose boxes overlap though their text does not too.
+fn collisions(items: &[Item], boxes: bool) -> Vec<Problem> {
     let mut out = Vec::new();
     let mut reported: Vec<(Vec<usize>, Vec<usize>)> = Vec::new();
     let mut report = |detail: Overlap, shape: &Item, other: &Item, amount: f64, out: &mut Vec<Problem>| {
@@ -440,6 +459,18 @@ fn collisions(items: &[Item]) -> Vec<Problem> {
             let (dx, dy) = intersection(a, b);
             if dx > CROSSING && dy > CROSSING && !layered(first, second) {
                 report(Overlap::Text, second, first, dx * dy, &mut out);
+            }
+        }
+    }
+    // Two text boxes whose boxes overlap though their text does not: labels set side by
+    // side whose frames run into each other.
+    if boxes {
+        for (index, first) in texts.iter().enumerate() {
+            for second in texts.iter().skip(index + 1) {
+                let (dx, dy) = intersection(first.bounds, second.bounds);
+                if dx > CROSSING && dy > CROSSING && !layered(first, second) {
+                    report(Overlap::Box, second, first, dx * dy, &mut out);
+                }
             }
         }
     }

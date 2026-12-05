@@ -54,6 +54,7 @@ fn step(package: &Package, arguments: &Value) -> (Result<Value, ToolError>, Pack
             fonts: None,
         },
         sources: crate::call::DeckSources::NONE,
+        checking: crate::call::DeckChecking::NONE,
     };
     let reply = EditChart::accept(arguments.clone(), Some("pptx")).and_then(|(args, _)| {
         if args.action == ChartAction::Read {

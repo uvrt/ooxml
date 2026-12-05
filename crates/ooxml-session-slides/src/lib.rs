@@ -14,6 +14,7 @@
 #![forbid(unsafe_code)]
 
 mod call;
+mod check_memo;
 mod editor;
 mod format;
 mod model;

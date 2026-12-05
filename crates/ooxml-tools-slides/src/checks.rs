@@ -17,7 +17,7 @@ use ooxml_base::pyfmt::round2;
 use ooxml_slides::{Deck, SlideEntry, EMU_PER_POINT};
 use ooxml_slides_layout::checks::lines::LaidLines;
 use ooxml_slides_layout::checks::row_slack::RowSlack;
-use ooxml_slides_layout::checks::{empty_placeholders, slide_report, Autofit, FitFacts, Problem, SlideReport};
+use ooxml_slides_layout::checks::{empty_placeholders, slide_report_with, Autofit, FitFacts, Problem, SlideReport};
 use ooxml_slides_layout::faces::deck_measure;
 use ooxml_slides_layout::fields::Clock;
 use ooxml_slides_layout::layout_facts::{layout_facts, LayoutFact};
@@ -140,12 +140,36 @@ struct Measured {
 }
 
 /// What the checks ask of each slide: the call's date, the application's minimum text
-/// sizes, the addresses the call touched and how many layout facts are still wanted.
+/// sizes, the addresses the call touched, how many layout facts are still wanted, and
+/// whether text boxes whose boxes overlap are collisions too.
 struct Asked<'a> {
     clock: Clock,
     minimums: &'a TextMinimums,
     touched: &'a [String],
     layout_limit: usize,
+    boxes: bool,
+}
+
+/// What a `check` asks of [`facts`]: the fit facts (`fit`), the collisions (`collisions`),
+/// and with them the text boxes whose boxes overlap though their text does not (`boxes`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Wanted {
+    /// Overflows, off-slide shapes, near wraps, allowances, empty placeholders, small text,
+    /// chart title fonts, row slack and size overrides.
+    pub fit: bool,
+    /// Collisions.
+    pub collisions: bool,
+    /// Text boxes whose boxes overlap, among the collisions.
+    pub boxes: bool,
+}
+
+impl Wanted {
+    /// What a changing call's checks report: fit and collisions, no boxes.
+    pub const CHECKS: Wanted = Wanted {
+        fit: true,
+        collisions: true,
+        boxes: false,
+    };
 }
 
 fn measure(deck: &Deck, entry: &SlideEntry, asked: &Asked<'_>) -> Option<Measured> {
@@ -154,7 +178,7 @@ fn measure(deck: &Deck, entry: &SlideEntry, asked: &Asked<'_>) -> Option<Measure
     let measure = deck_measure(deck);
     let fitting = Fitting::new(deck, entry, asked.clock, &measure);
     let (width, height) = deck.size();
-    let mut report = slide_report(&fitting, &slide, &context, (width as f64, height as f64));
+    let mut report = slide_report_with(&fitting, &slide, &context, (width as f64, height as f64), asked.boxes);
     let slack = std::mem::take(&mut report.row_slack);
     let empty = empty_placeholders(&context);
     let sheet = Sheet::of(deck, &entry.part).ok()?;
@@ -204,6 +228,22 @@ fn measure(deck: &Deck, entry: &SlideEntry, asked: &Asked<'_>) -> Option<Measure
         overrides,
         layout,
     })
+}
+
+/// The fit of each shape holding text on the slide `entry`, by its index path, as PowerPoint
+/// draws it (0.1's `slide_report`'s fits); none where the slide cannot be resolved.
+#[must_use]
+pub fn slide_fits(deck: &Deck, entry: &SlideEntry, clock: Clock) -> Vec<(Vec<usize>, FitFacts)> {
+    let (Ok(Some(slide)), Ok(Some(context))) = (resolve_slide(deck, entry), SheetContext::new(deck, &entry.part))
+    else {
+        return Vec::new();
+    };
+    let measure = deck_measure(deck);
+    let fitting = Fitting::new(deck, entry, clock, &measure);
+    let (width, height) = deck.size();
+    #[allow(clippy::cast_precision_loss, reason = "a deck's EMU are far below 2^52")]
+    let size = (width as f64, height as f64);
+    slide_report_with(&fitting, &slide, &context, size, false).fits
 }
 
 /// The fit of the shape `address` names on a slide (`256.5`), as PowerPoint draws it,
@@ -327,6 +367,7 @@ pub fn deck_checks(
             minimums,
             touched,
             layout_limit: wanted,
+            boxes: false,
         };
         if let Some(measured) = measure(deck, entry, &asked) {
             facts.add(&measured);
@@ -334,7 +375,7 @@ pub fn deck_checks(
         }
     }
     facts.minimums = minimums.clone();
-    facts.into(&mut out);
+    facts.into(&mut out, Wanted::CHECKS);
     let mut listed = Vec::new();
     let mut order: Vec<u32> = Vec::new();
     for id in touched
@@ -363,6 +404,32 @@ pub fn deck_checks(
         out.insert("layout".into(), Value::from(listed));
     }
     out.insert("validate".into(), validate.to_json());
+    out
+}
+
+/// The fit and collision facts of the slides `ids` (those the deck still has), in their
+/// order, as `check` lists what `wanted` asks (0.1's `facts`); date fields laid out at
+/// `clock`, text below `minimums` listed.
+#[must_use]
+pub fn facts(deck: &Deck, ids: &[u32], clock: Clock, minimums: &TextMinimums, wanted: Wanted) -> Map<String, Value> {
+    let asked = Asked {
+        clock,
+        minimums,
+        touched: &[],
+        layout_limit: 0,
+        boxes: wanted.boxes,
+    };
+    let mut facts = Facts {
+        minimums: minimums.clone(),
+        ..Facts::default()
+    };
+    for entry in ids.iter().filter_map(|id| deck.slide(*id)) {
+        if let Some(measured) = measure(deck, entry, &asked) {
+            facts.add(&measured);
+        }
+    }
+    let mut out = Map::new();
+    facts.into(&mut out, wanted);
     out
 }
 
@@ -469,7 +536,18 @@ impl Facts {
         }
     }
 
-    fn into(self, out: &mut Map<String, Value>) {
+    /// The facts `wanted` asks for, as the reply lists them.
+    fn into(mut self, out: &mut Map<String, Value>, wanted: Wanted) {
+        let collisions = std::mem::take(&mut self.collisions);
+        if wanted.fit {
+            self.fit_into(out);
+        }
+        if wanted.collisions {
+            out.insert("collisions".into(), Value::Array(collisions));
+        }
+    }
+
+    fn fit_into(self, out: &mut Map<String, Value>) {
         out.insert("overflows".into(), Value::Array(self.overflows));
         out.insert("off_slide".into(), Value::Array(self.off_slide));
         if !self.near_wrap.is_empty() {
@@ -509,7 +587,6 @@ impl Facts {
             out.insert("overrides".into(), Value::from(size_overrides_json(&self.overrides)));
             out.insert("overrides_note".into(), Value::from(OVERRIDES_NOTE));
         }
-        out.insert("collisions".into(), Value::Array(self.collisions));
     }
 }
 

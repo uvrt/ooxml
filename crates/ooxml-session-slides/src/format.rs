@@ -9,6 +9,7 @@
 //! refused call changes nothing.
 
 use crate::call::SlidesCall;
+use crate::check_memo::CheckMemos;
 use crate::editor::{CallEditor, Made};
 use crate::model::DeckDoc;
 use ooxml_base::pyfmt::round2;
@@ -29,7 +30,6 @@ use ooxml_tools::{CallEnv, OpEffects, Tool, ToolError, ToolResult, WayOut};
 use ooxml_tools_slides::{clock_at, DeckEdit, DeckEditor, Edited, FIND_ASSET, SERVED};
 use serde_json::{Map, Value};
 use std::any::Any;
-use std::collections::HashSet;
 use std::sync::{Arc, Mutex, PoisonError};
 
 /// Where a deck's internal errors say they came from.
@@ -86,6 +86,7 @@ impl Format for SlidesFormat {
 
     fn open(&self, package: Package, env: &OpenEnv<'_>) -> Result<Arc<dyn FormatDoc>, SessionError> {
         let models = Arc::new(PartModels::new(Arc::new(Budget(Arc::clone(&env.context.budget)))));
+        let checks = CheckMemos::new(Arc::new(Budget(Arc::clone(&env.context.budget))));
         let deck = Deck::read_with(package.clone(), Arc::clone(&models)).map_err(SessionError::format)?;
         let baseline = ooxml_slides::validate::check(&deck)
             .iter()
@@ -99,6 +100,7 @@ impl Format for SlidesFormat {
             opened: package,
             min_text_size: self.min_text_size.clone(),
             raster: self.raster.clone(),
+            checks,
         }))
     }
 
@@ -144,6 +146,8 @@ pub struct SlidesDoc {
     min_text_size: ooxml_tools_slides::TextMinimums,
     /// The host's raster, as its format was made with: the faces of an SVG's fallback.
     raster: Option<Arc<SlideRaster>>,
+    /// The facts `check` found of the newest version it was asked of.
+    checks: CheckMemos,
 }
 
 impl SlidesDoc {
@@ -181,17 +185,7 @@ impl SlidesDoc {
     /// `deck`'s problems against those it opened with (0.1's `validate_delta`: the save
     /// gate's comparison).
     fn validation_of(&self, deck: &Deck) -> Validation {
-        let now: Vec<Problem> = ooxml_slides::validate::check(deck)
-            .iter()
-            .map(ooxml_tools_slides::problems::problem)
-            .collect();
-        let before: HashSet<&Problem> = self.baseline.iter().collect();
-        let after: HashSet<&Problem> = now.iter().collect();
-        Validation {
-            new: now.iter().filter(|p| !before.contains(p)).cloned().collect(),
-            fixed: self.baseline.iter().filter(|p| !after.contains(p)).cloned().collect(),
-            baseline: self.baseline.len(),
-        }
+        ooxml_tools_slides::problems::validation(deck, &self.baseline).1
     }
 
     /// The checks of `deck` after a call that touched `touched` (one home for every deck
@@ -301,6 +295,7 @@ impl FormatDoc for SlidesDoc {
             Ok(deck) => deck,
             Err(error) => return ToolResult::failed(ToolError::internal(error.to_string(), WHERE)),
         };
+        let memo = self.checks.at(run.doc.any().seq());
         let editor = CallEditor {
             store: self.stored.store(),
             models: &self.models,
@@ -329,6 +324,10 @@ impl FormatDoc for SlidesDoc {
                 rows: &run.context.values.sources,
                 merge: run.context.sources_merge.as_deref().map(|m| m as _),
                 locale: run.locale,
+            },
+            checking: ooxml_tools_slides::DeckChecking {
+                minimums: &self.min_text_size,
+                memo: Some(&memo),
             },
         };
         let mut effects = OpEffects::default();
