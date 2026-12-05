@@ -14,6 +14,7 @@ sys.path.insert(0, str(SUITE))
 
 import answers  # noqa: E402
 import compare  # noqa: E402
+import observed  # noqa: E402
 
 
 # -- fields: compared by keyword only -----------------------------------------------------------
@@ -26,12 +27,20 @@ def test_a_clock_field_is_compared_by_its_keyword():
 
 def test_a_user_field_is_compared_by_its_keyword():
     for keyword in ("AUTHOR", "USERNAME", "USERINITIALS"):
-        assert compare.fields([[keyword, "Someone"]], [[keyword, "Evert Koks"]]) == []
+        assert compare.fields([[keyword, "Someone"]], [[keyword, "Another Person"]]) == []
+
+
+def test_the_observation_keeps_no_users_name_for_a_user_field():
+    updated = [["PAGE", "1"], ["AUTHOR", "Another Person"], ["USERINITIALS", "AP"], ["TITLE", "Someone"]]
+    kept = observed.anonymous(updated)
+    assert kept == [["PAGE", "1"], ["AUTHOR", "{AUTHOR}"], ["USERINITIALS", "{USERINITIALS}"], ["TITLE", "Someone"]]
+    assert observed.anonymous(kept) == kept
+    assert compare.fields(updated, kept) == []
 
 
 def test_other_fields_are_still_compared_by_their_results():
     assert compare.fields([["PAGE", "1"]], [["PAGE", "2"]])
-    assert compare.fields([["TITLE", "Someone"]], [["TITLE", "Evert Koks"]])
+    assert compare.fields([["TITLE", "Someone"]], [["TITLE", "Another Person"]])
     assert compare.fields([["NUMPAGES", "3"]], [["NUMPAGES", "4"]])
 
 

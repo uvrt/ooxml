@@ -12,6 +12,8 @@ import json
 from pathlib import Path
 from typing import Any
 
+from compare import USER_FIELDS
+
 PATH = Path(__file__).resolve().parents[1] / "observations" / "suite-word.json"
 NOTES = {
     "_about": "Word's answers about the tools' outputs (crates/ooxml-oracle/word/suite, pytest -m word): "
@@ -19,7 +21,8 @@ NOTES = {
               "(opens), what its re-save keeps (kept: paraIds, texts, revisions, comments), the final "
               "view of its Accept All and Reject All (accept, reject: word_read's Markdown, ids left "
               "out), its PDF of the accepted output (pages: count and each page's text) and its field "
-              "results after its own update (fields).  Authors and dates are the suite's own.",
+              "results after its own update (fields: a user field's result, the user Word runs as, kept "
+              "as {KEYWORD}).  Authors and dates are the suite's own.",
     "source": "crates/ooxml-oracle/word/suite/test_word_suite.py",
 }
 
@@ -28,6 +31,14 @@ def load() -> dict[str, Any]:
     if PATH.exists():
         return json.loads(PATH.read_text(encoding="utf-8"))
     return dict(NOTES)
+
+
+def anonymous(fields: list[list[str]]) -> list[list[str]]:
+    """Word's field results after its own update as the observation keeps them: the result of a
+    user field (``compare.USER_FIELDS``: the user Word runs as, the machine's account) written as
+    ``{KEYWORD}``, so no one's name is kept.  The suite compares these fields by keyword only."""
+    return [[keyword, "{%s}" % keyword] if keyword in USER_FIELDS else [keyword, result]
+            for keyword, result in fields]
 
 
 class Store:
@@ -50,6 +61,8 @@ class Store:
         return current
 
     def record(self, case: str, output: str, key: str, value: Any) -> None:
+        if key == "fields":
+            value = anonymous(value)
         entry = self.entry(case, output)
         if entry.get(key) != value:
             entry[key] = value

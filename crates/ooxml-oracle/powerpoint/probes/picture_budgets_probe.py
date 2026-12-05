@@ -223,17 +223,6 @@ def pdf_page(path: Path) -> np.ndarray:
     return np.asarray(page.render(scale=1).to_pil().convert("RGB"))
 
 
-#: The repository's root (``crates/ooxml-oracle/powerpoint/probes`` is four folders down).
-ROOT = HERE.parents[3]
-
-
-def told(detail: str | None) -> str:
-    """An outcome's detail as recorded: paths in the repository relative to its root, any other
-    path under the home folder from ``~``, cut to 300 characters (no machine's paths kept)."""
-    text = (detail or "").replace(f"{ROOT}/", "").replace(str(Path.home()), "~")
-    return text[:300]
-
-
 def run(case: str, locale: str | None) -> dict:
     data = media(case)
     pptx = deck(case, data)
@@ -245,11 +234,11 @@ def run(case: str, locale: str | None) -> dict:
             ppt.launch(locale, locale.replace("_", "-"))
         shot = ppt.capture_window(tp.SHOW, pptx, name=f"picture-budgets-{tag}", timeout=120)
         row["shown"] = {"outcome": shot.outcome, "seconds": round(shot.seconds or 0, 1),
-                        "detail": told(shot.detail)}
+                        "detail": oracle.recorded(shot.detail, 300)}
         pdf = ppt.export_pdf(pptx, name=f"picture-budgets-{tag}", timeout=120) if shot else None
         if pdf is not None:
             row["pdf"] = {"outcome": pdf.outcome, "seconds": round(pdf.seconds or 0, 1),
-                          "detail": told(pdf.detail)}
+                          "detail": oracle.recorded(pdf.detail, 300)}
     row["seconds"] = round(time.monotonic() - started, 1)
     row["peak_rss_mib"] = round(memory.peak_kib / 1024)
     if shot:
