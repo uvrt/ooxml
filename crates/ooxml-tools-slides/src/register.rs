@@ -47,9 +47,9 @@ pub fn register(r: &mut impl Registrar<Slides>) {
     r.edit::<AddPicture>(crate::shapes::add_picture);
     r.reading_edit::<AddTable>(crate::tables::measure_table, crate::tables::add_table);
     r.edit::<EditTable>(crate::tables::edit_table);
-    r.edit::<AddSlide>(waiting_edit);
+    r.edit::<AddSlide>(crate::slides::add_slide);
     r.edit::<DraftSlides>(waiting_edit);
-    r.edit::<ManageSlides>(waiting_edit);
+    r.edit::<ManageSlides>(crate::slides::manage_slides);
     r.edit::<SetTheme>(waiting_edit);
     r.edit::<EditMaster>(waiting_edit);
     r.edit::<FollowSample>(waiting_edit);

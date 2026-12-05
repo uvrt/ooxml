@@ -987,3 +987,177 @@ tool = "save_document"
 at = 12
 fields = ["outputs[0].parts.ppt/media/image1.png", "outputs[0].parts.ppt/media/image2.png", "outputs[0].parts.ppt/media/image3.png", "outputs[0].parts.ppt/media/image4.png"]
 cause = "Phase 4 CS1b: the four PNG fallbacks of the transcript's SVG pictures are pixel-equal to 0.1's; their encoder bytes differ"
+
+# deck-move-checks-moved-slide-2026-12-05 (main, T5a): a move changes the moved slide's position and
+# number, so its fit can change through slide-number fields: the moved slide is checked. 0.1 checked
+# only slides whose parts changed, and a move changes the slide list alone.
+[[difference]]
+decision = "deck-move-checks-moved-slide-2026-12-05"
+stream = "tests/test_slide_numbers"
+case = "test_slide_numbers::test_a_deleted_target_keeps_its_last_number_and_is_listed#1"
+tool = "ppt_manage_slides"
+at = 4
+fields = ["result.checks.slides"]
+cause = "Phase 4 T5a (ooxml-tools-slides slides): a move changes the moved slide's position and number, so the moved slide is checked; 0.1 checked only slides whose parts changed"
+
+[[difference]]
+decision = "deck-move-checks-moved-slide-2026-12-05"
+stream = "tests/test_slide_numbers"
+case = "test_slide_numbers::test_an_edited_number_is_left_alone#1"
+tool = "ppt_manage_slides"
+at = 4
+fields = ["result.checks.slides"]
+cause = "Phase 4 T5a (ooxml-tools-slides slides): a move changes the moved slide's position and number, so the moved slide is checked; 0.1 checked only slides whose parts changed"
+
+[[difference]]
+decision = "deck-move-checks-moved-slide-2026-12-05"
+stream = "tests/test_tools"
+case = "test_tools::test_slides_notes_and_theme#1"
+tool = "ppt_manage_slides"
+at = 4
+fields = ["result.checks.slides"]
+cause = "Phase 4 T5a (ooxml-tools-slides slides): a move changes the moved slide's position and number, so the moved slide is checked; 0.1 checked only slides whose parts changed"
+
+[[difference]]
+decision = "deck-move-checks-moved-slide-2026-12-05"
+stream = "tests/test_touched"
+case = "test_touched::test_slides_made_moved_and_deleted#1"
+tool = "ppt_manage_slides"
+at = 3
+fields = ["result.checks.empty_placeholders", "result.checks.empty_placeholders_note", "result.checks.slides"]
+cause = "Phase 4 T5a (ooxml-tools-slides slides): a move changes the moved slide's position and number, so the moved slide is checked; 0.1 checked only slides whose parts changed"
+
+# deck-slide-refs-wait-for-t5b-2026-12-05: slide numbers and {{slide:}} references are kept current by
+# T5b; until then a slide added, moved, duplicated or deleted leaves them as they were. T5b removes these.
+[[difference]]
+decision = "deck-slide-refs-wait-for-t5b-2026-12-05"
+stream = "tests/test_slide_numbers"
+case = "test_slide_numbers::test_adding_a_slide_before_it_renumbers_and_the_checks_say_so#1"
+tool = "ppt_add_slide"
+at = 3
+fields = ["result.app.changed_parts", "result.app.touched", "result.checks.slide_numbers"]
+cause = "Phase 4 T5a (ooxml-tools-slides slides): slide numbers and {{slide:}} references kept current wait for T5b, which renumbers the facts (their parts, touched entries and checks.slide_numbers)"
+
+[[difference]]
+decision = "deck-slide-refs-wait-for-t5b-2026-12-05"
+stream = "tests/test_slide_numbers"
+case = "test_slide_numbers::test_moving_and_undoing_take_the_number_along#1"
+tool = "ppt_manage_slides"
+at = 3
+fields = ["result.app.changed_parts", "result.app.touched", "result.checks.slide_numbers", "result.checks.slides"]
+cause = "Phase 4 T5a (ooxml-tools-slides slides): slide numbers and {{slide:}} references kept current wait for T5b, which renumbers the facts (their parts, touched entries and checks.slide_numbers); and the moved slide is checked (deck-move-checks-moved-slide-2026-12-05)"
+
+[[difference]]
+decision = "deck-slide-refs-wait-for-t5b-2026-12-05"
+stream = "tests/test_slide_numbers"
+case = "test_slide_numbers::test_deleting_a_slide_before_it_and_duplicating_renumber#1"
+tool = "ppt_manage_slides"
+at = 3
+fields = ["result.app.changed_parts", "result.app.touched", "result.checks.slide_numbers"]
+cause = "Phase 4 T5a (ooxml-tools-slides slides): slide numbers and {{slide:}} references kept current wait for T5b, which renumbers the facts (their parts, touched entries and checks.slide_numbers)"
+
+[[difference]]
+decision = "deck-slide-refs-wait-for-t5b-2026-12-05"
+stream = "tests/test_slide_numbers"
+case = "test_slide_numbers::test_deleting_a_slide_before_it_and_duplicating_renumber#1"
+tool = "ppt_manage_slides"
+at = 4
+fields = ["result.app.changed_parts", "result.app.touched", "result.checks.slide_numbers"]
+cause = "Phase 4 T5a (ooxml-tools-slides slides): slide numbers and {{slide:}} references kept current wait for T5b, which renumbers the facts (their parts, touched entries and checks.slide_numbers)"
+
+[[difference]]
+decision = "deck-slide-refs-wait-for-t5b-2026-12-05"
+stream = "tests/test_slide_numbers"
+case = "test_slide_numbers::test_deleting_a_slide_before_it_and_duplicating_renumber#1"
+tool = "ppt_manage_slides"
+at = 5
+fields = ["result.app.changed_parts", "result.app.touched", "result.checks.slide_numbers", "result.checks.slides"]
+cause = "Phase 4 T5a (ooxml-tools-slides slides): slide numbers and {{slide:}} references kept current wait for T5b, which renumbers the facts (their parts, touched entries and checks.slide_numbers); and the moved slide is checked (deck-move-checks-moved-slide-2026-12-05)"
+
+[[difference]]
+decision = "deck-slide-refs-wait-for-t5b-2026-12-05"
+stream = "tests/test_slide_numbers"
+case = "test_slide_numbers::test_a_hidden_slide_keeps_counting#1"
+tool = "ppt_manage_slides"
+at = 3
+fields = ["result.app.changed_parts", "result.app.touched", "result.checks.slide_numbers", "result.checks.slides"]
+cause = "Phase 4 T5a (ooxml-tools-slides slides): slide numbers and {{slide:}} references kept current wait for T5b, which renumbers the facts (their parts, touched entries and checks.slide_numbers); and the moved slide is checked (deck-move-checks-moved-slide-2026-12-05)"
+
+[[difference]]
+decision = "deck-slide-refs-wait-for-t5b-2026-12-05"
+stream = "tests/test_slide_numbers"
+case = "test_slide_numbers::test_a_deleted_target_keeps_its_last_number_and_is_listed#1"
+tool = "ppt_manage_slides"
+at = 3
+fields = ["result.app.changed_parts", "result.app.touched", "result.checks.slide_numbers"]
+cause = "Phase 4 T5a (ooxml-tools-slides slides): slide numbers and {{slide:}} references kept current wait for T5b, which renumbers the facts (their parts, touched entries and checks.slide_numbers)"
+
+[[difference]]
+decision = "deck-slide-refs-wait-for-t5b-2026-12-05"
+stream = "tests/test_slide_numbers"
+case = "test_slide_numbers::test_a_longer_number_moves_the_facts_after_it_and_keeps_formatting#1"
+tool = "ppt_add_slide"
+at = 3
+fields = ["result.app.changed_parts", "result.app.touched", "result.checks.slide_numbers"]
+cause = "Phase 4 T5a (ooxml-tools-slides slides): slide numbers and {{slide:}} references kept current wait for T5b, which renumbers the facts (their parts, touched entries and checks.slide_numbers)"
+
+[[difference]]
+decision = "deck-slide-refs-wait-for-t5b-2026-12-05"
+stream = "tests/test_slide_numbers"
+case = "test_slide_numbers::test_a_table_cell_keeps_its_number_current#1"
+tool = "ppt_manage_slides"
+at = 3
+fields = ["result.app.changed_parts", "result.app.touched", "result.checks.slide_numbers", "result.checks.slides"]
+cause = "Phase 4 T5a (ooxml-tools-slides slides): slide numbers and {{slide:}} references kept current wait for T5b, which renumbers the facts (their parts, touched entries and checks.slide_numbers); and the moved slide is checked (deck-move-checks-moved-slide-2026-12-05)"
+
+# A position out of range carries the call made again with the position the slide id has (tool design
+# rule 2's way out; one acceptance, Rust's); 0.1 offered the slide ids, which it still lists.
+[[difference]]
+rule = 1
+stream = "tests/test_tools"
+case = "test_tools::test_a_position_given_a_slide_id_says_which_position_that_is#1"
+tool = "ppt_manage_slides"
+at = 2
+fields = ["result.error.try_call"]
+cause = "Phase 4 T5a (ooxml-tools-slides slides): a position that is a slide id carries the call made again with that slide's position (rule 2's way out; one acceptance, Rust's)"
+
+[[difference]]
+rule = 1
+stream = "tests/test_tools"
+case = "test_tools::test_a_position_given_a_slide_id_says_which_position_that_is#1"
+tool = "ppt_add_slide"
+at = 3
+fields = ["result.error.try_call"]
+cause = "Phase 4 T5a (ooxml-tools-slides slides): a position that is a slide id carries the call made again with that slide's position (rule 2's way out; one acceptance, Rust's)"
+
+# touched-per-op-version-2026-12-05, as p11's above: in p6's batch op 0 deletes s:263 (ppt/slides/slide8.xml)
+# and op 3's duplicate is written to slide8.xml again; 0.1 judged op 0 against the batch's final package,
+# where that part is a new slide's, and said deck 'slide' for it.
+[[difference]]
+decision = "touched-per-op-version-2026-12-05"
+stream = "tests/test_golden"
+case = "test_golden::test_a_golden_transcript_replays_to_a_passing_check[p6]#1"
+tool = "batch"
+at = 3
+fields = ["result.app.touched_by_op"]
+cause = "Phase 4 T5a (ooxml-slides touched): touched is judged against each op's own version; 0.1 judged op 0 against the batch's final package, where the deleted slide's part name was a duplicate's again"
+
+# stamp-prefix-fixed-2026-12-04, as CS1b's above: once save is served, the slides T5a's tools made or
+# copied in p3 and p6 are compared whole; traced (T5a): equal to 0.1's but for their stamps' prefixes.
+[[difference]]
+decision = "stamp-prefix-fixed-2026-12-04"
+stream = "tests/test_golden"
+case = "test_golden::test_a_golden_transcript_replays_to_a_passing_check[p3]#1"
+tool = "save_document"
+at = 9
+fields = ["outputs[0].parts.ppt/slides/slide3.xml", "outputs[0].parts.ppt/slides/slide5.xml"]
+cause = "Phase 4 T5a: slide3.xml (edited) and slide5.xml (duplicated) differ from 0.1's only in their stamps' prefixes (pa where 0.1's lxml numbered them)"
+
+[[difference]]
+decision = "stamp-prefix-fixed-2026-12-04"
+stream = "tests/test_golden"
+case = "test_golden::test_a_golden_transcript_replays_to_a_passing_check[p6]#1"
+tool = "save_document"
+at = 7
+fields = ["outputs[0].parts.ppt/slides/slide10.xml", "outputs[0].parts.ppt/slides/slide2.xml", "outputs[0].parts.ppt/slides/slide8.xml"]
+cause = "Phase 4 T5a: slide10.xml (added), slide2.xml (edited) and slide8.xml (duplicated) differ from 0.1's only in their stamps' prefixes (pa where 0.1's lxml numbered them)"

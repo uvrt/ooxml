@@ -47,6 +47,7 @@ pub mod pictures;
 pub mod provenance;
 pub mod reshape;
 pub mod saving;
+pub mod slide_list;
 pub mod stamp;
 pub mod table;
 pub mod table_styles;
