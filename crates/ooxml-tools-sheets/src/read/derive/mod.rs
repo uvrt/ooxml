@@ -13,19 +13,20 @@
 //! sources [`sources`]'s and a dataset's rows [`of_dataset`]'s. `where` alone keeps the rows
 //! that pass, every column ([`rows`]).
 //!
-//! `join` adds another table's or dataset's columns to each row first ([`join`]): the
-//! pipeline then reads the joined rows, or, with nothing grouped or measured, the result is
-//! those rows. The dataset made also read the joined side: it goes stale with it.
+//! `join` adds another table's or dataset's columns to each row first ([`join`]), `fill`
+//! then gives blank cells another column's value of the same row ([`fill`]) and `split`
+//! makes a column's text a row per part ([`split`]), in that order ([`stages`]): the
+//! pipeline then reads those rows, or, with nothing grouped or measured, the result is the
+//! rows. The dataset made also read the joined side: it goes stale with it.
 //!
 //! `bins` group by ranges of a column ([`bins`]); `pivot` spreads the measures over a
 //! column's values, or over those `pivot_values` lists ([`pivot`]).
-//!
-//! Not yet (refused as not supported): `fill` and `split` (E3-4).
 //!
 //! Must not: change the workbook; name a cell's value in an error or a summary.
 
 mod bins;
 mod fields;
+mod fill;
 mod finish;
 mod join;
 mod of_dataset;
@@ -34,6 +35,8 @@ mod pivot;
 mod plan;
 mod rows;
 mod sources;
+mod split;
+mod stages;
 
 #[cfg(test)]
 mod tests;
@@ -44,10 +47,10 @@ use super::query::{listed, Count};
 use super::size::{cursor, size};
 use super::{address_error, read_error, Annotations, READ_ROWS, TEXT_SHOWN};
 use crate::args::XlsxDerive;
-use crate::call::{refusal, Asked, BookCall};
+use crate::call::{Asked, BookCall};
 use crate::dataset::{DatasetTable, DerivedDetail};
 use finish::{finish, Derived, Order, Pivoted};
-use join::{joined, JoinedColumns, Side};
+use join::{JoinedColumns, Side};
 use of_dataset::derive_dataset;
 use ooxml_base::Cancel;
 use ooxml_sheets::address::{parse_address, Address, Kind, DATASET_PREFIX};
@@ -105,14 +108,6 @@ impl Rows for TableRows<'_, '_> {
             unmatched: value.unmatched,
         })
     }
-}
-
-/// The form of a derive not ported yet, if it is one.
-fn waiting(args: &XlsxDerive) -> Option<&'static str> {
-    if args.fill.is_some() || args.split.is_some() {
-        return Some("with fill or split");
-    }
-    None
 }
 
 /// Whether a derive groups or measures: else its result is rows (`where` alone, or a join).
@@ -192,24 +187,21 @@ fn join_table<'c>(call: &BookCall<'c>, from: &str) -> Result<TableCells<'c>, Sto
 /// A derive's result, the number formats of its columns, and its values' Markdown.
 type Made = (Derived, Option<Vec<Option<String>>>, Option<Markdown>);
 
-/// A derive of `left`'s rows joined with `right`'s (0.1's `_join` with a join): the pipeline
-/// over the joined rows, or, nothing grouped or measured, those rows; their formats; and the
-/// Markdown of their values, from `call`'s workbook where one was read.
+/// A derive of `left`'s rows staged (0.1's `_join` with a join, fill or split): joined with
+/// `right`'s, filled and split ([`stages`]); the pipeline over those rows, or, nothing grouped
+/// or measured, the rows; their formats; and the Markdown of their values, from `call`'s
+/// workbook where one was read (whose settings a fill reads text under).
 ///
 /// # Errors
-/// As [`joined`]'s, then as a derive's or [`filtered`]'s.
-fn derive_joined(
+/// As [`stages::staged`]'s, then as a derive's or [`filtered`]'s.
+fn derive_staged(
     args: &XlsxDerive,
-    (left, right): (&Side<'_, '_>, &Side<'_, '_>),
+    (left, right): (&Side<'_, '_>, Option<&Side<'_, '_>>),
     (given, order): (&Arguments<'_>, &Order<'_>),
     reading: Reading<'_>,
     call: Option<&BookCall<'_>>,
 ) -> Result<Made, Stop> {
-    let join = args
-        .join
-        .as_ref()
-        .ok_or_else(|| ToolError::internal("no join", "tools-sheets derive"))?;
-    let (table, made) = joined(left, right, join)?;
+    let (table, staged) = stages::staged(args, left, right, call.map(|c| c.settings))?;
     let reading = Reading {
         date1904: table.date1904,
         dataset: Some(true),
@@ -225,10 +217,11 @@ fn derive_joined(
         let formats = formats(&plan, &derived, |offset| table.formats.get(offset).cloned().flatten());
         (derived, formats)
     } else {
-        let derived = filtered(&columns, &table, (given, order), &reading, Kept::Join)?;
+        let derived = filtered(&columns, &table, (given, order), &reading, staged.kept())?;
         (derived, Some(table.formats.clone()))
     };
-    derived.joined = Some(made);
+    let filled_from = std::mem::take(&mut derived.staged.filled_from);
+    derived.staged = stages::Staged { filled_from, ..staged };
     let markdown = fields::from_joined(&derived, &table, call);
     Ok((derived, formats, markdown))
 }
@@ -250,9 +243,6 @@ fn alone(args: &XlsxDerive) -> bool {
 /// A form not ported yet; an address that is not a whole table or region; an argument the
 /// table's columns or types refuse; a limit passed; a dataset the session does not keep.
 pub(crate) fn xlsx_derive(args: &XlsxDerive, call: &BookCall<'_>, _: &dyn Cancel) -> Result<Done<Value>, ToolError> {
-    if let Some(form) = waiting(args) {
-        return Err(refusal(&format!("xlsx_derive {form} on a workbook")));
-    }
     let asked = call.asked();
     let right = join_dataset(args, asked, call.datasets)?;
     if args.from_.starts_with(DATASET_PREFIX) {
@@ -294,12 +284,12 @@ pub(crate) fn xlsx_derive(args: &XlsxDerive, call: &BookCall<'_>, _: &dyn Cancel
         local: local_reading(call.settings),
     };
     let mut also = Vec::new();
-    let (derived, formats, markdown) = if args.join.is_some() {
+    let (derived, formats, markdown) = if stages::wanted(args) {
         let left = Side::Table { cells: &cells, call };
         if let Some(named) = &right {
             also.push(DefinedFrom::Dataset(named.entry.address()));
         }
-        table_joined(args, (&left, right.as_ref()), (&given, &order), reading, call).map_err(|e| e.tool_error(asked))?
+        table_staged(args, (&left, right.as_ref()), (&given, &order), reading, call).map_err(|e| e.tool_error(asked))?
     } else if alone(args) {
         to_filter(region.rows(), region.columns.len()).map_err(|e| e.tool_error(asked))?;
         let kept = RowsTable::of_table(&cells, call)?;
@@ -330,12 +320,12 @@ pub(crate) fn xlsx_derive(args: &XlsxDerive, call: &BookCall<'_>, _: &dyn Cancel
     Ok(result(asked, &name, &derived, &DatasetTable::new(&args.id, &dataset)))
 }
 
-/// A derive of a table's rows (`left`) joined with the dataset `right` names, or else the
-/// table the join's `from` names in `call`'s workbook.
+/// A derive of a table's rows (`left`) staged: joined with the dataset `right` names, or else
+/// the table the join's `from` names in `call`'s workbook, if there is a join.
 ///
 /// # Errors
-/// As [`join_table`]'s and [`derive_joined`]'s.
-fn table_joined(
+/// As [`join_table`]'s and [`derive_staged`]'s.
+fn table_staged(
     args: &XlsxDerive,
     (left, right): (&Side<'_, '_>, Option<&Named>),
     (given, order): (&Arguments<'_>, &Order<'_>),
@@ -348,12 +338,14 @@ fn table_joined(
             table: &table,
             asked: call.asked(),
         };
-        return derive_joined(args, (left, &right), (given, order), reading, Some(call));
+        return derive_staged(args, (left, Some(&right)), (given, order), reading, Some(call));
     }
-    let from = args.join.as_ref().map_or("", |j| j.from_.as_str());
-    let other = join_table(call, from)?;
+    let Some(join) = &args.join else {
+        return derive_staged(args, (left, None), (given, order), reading, Some(call));
+    };
+    let other = join_table(call, &join.from_)?;
     let right = Side::Table { cells: &other, call };
-    derive_joined(args, (left, &right), (given, order), reading, Some(call))
+    derive_staged(args, (left, Some(&right)), (given, order), reading, Some(call))
 }
 
 /// `xlsx_derive` with no workbook named: of a dataset (`from: "d:..."`), which needs none.
@@ -365,9 +357,6 @@ pub(crate) fn derive_alone(
     asked: Asked<'_>,
     access: &dyn DatasetAccess,
 ) -> Result<Done<Value>, ToolError> {
-    if let Some(form) = waiting(args) {
-        return Err(refusal(&format!("xlsx_derive {form} on a dataset")));
-    }
     let right = join_dataset(args, asked, Some(access))?;
     derive_dataset(args, asked, access, (None, right.as_ref()))
 }
@@ -562,7 +551,7 @@ fn dataset(
             .map(|r| r.iter().map(data_cell).collect())
             .collect(),
         lists,
-        ..DerivedDetail::default()
+        filled_from: derived.staged.filled_from.clone(),
     };
     let mut dataset = Dataset::new(derived.columns.clone(), rows)?
         .with_sources(derived.sources.clone())?
@@ -716,9 +705,7 @@ fn about(name: &str, derived: &Derived) -> (Map<String, Value>, Vec<String>) {
     if let Some(cache) = &derived.cache {
         data.insert("cache".into(), Value::Object(cache.to_json()));
     }
-    if let Some(joined) = &derived.joined {
-        data.insert("joined".into(), joined.json());
-    }
+    derived.staged.reply(&mut data);
     (data, warnings)
 }
 

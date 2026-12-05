@@ -19,7 +19,7 @@ use super::plan::Arguments;
 use super::plan::{Columns, Plan};
 use super::rows::{filtered, to_filter, Kept, RowsTable};
 use super::{
-    arguments, dataset, derive, derive_joined, formats, join_table, local_reading, result, unmade, Made, Reading,
+    arguments, dataset, derive, derive_staged, formats, join_table, local_reading, result, unmade, Made, Reading,
 };
 use crate::args::XlsxDerive;
 use crate::call::{Asked, BookCall};
@@ -115,9 +115,9 @@ pub(crate) fn derive_dataset(
     };
     let rows = DatasetRows { table: &table, asked };
     let mut also = Vec::new();
-    let (derived, made) = if args.join.is_some() {
+    let (derived, made) = if super::stages::wanted(args) {
         let left = Side::Dataset { table: &table, asked };
-        let (derived, formats, markdown) = dataset_joined(
+        let (derived, formats, markdown) = dataset_staged(
             args,
             (&left, &named, right),
             (&given, &order),
@@ -154,13 +154,13 @@ pub(crate) fn derive_dataset(
     Ok(result(asked, &name, &derived, &DatasetTable::new(&args.id, &made)))
 }
 
-/// A derive of a dataset's rows (`left`, `named`) joined with the dataset `right`, or else
+/// A derive of a dataset's rows (`left`, `named`) staged: joined with the dataset `right`, or else
 /// with the table the join's `from` names in `call`'s workbook, read under its settings; each
 /// other source read added to `also`.
 ///
 /// # Errors
-/// A join with a table and no workbook; as [`join_table`]'s and [`derive_joined`]'s.
-fn dataset_joined(
+/// A join with a table and no workbook; as [`join_table`]'s and [`derive_staged`]'s.
+fn dataset_staged(
     args: &XlsxDerive,
     (left, named, right): (&Side<'_, '_>, &Named, Option<&Named>),
     (given, order): (&Arguments<'_>, &Order<'_>),
@@ -175,8 +175,12 @@ fn dataset_joined(
         also.push(DefinedFrom::Dataset(other.entry.address()));
         let table = other.table();
         let right = Side::Dataset { table: &table, asked };
-        return derive_joined(args, (left, &right), (given, order), reading, None).map_err(|e| e.tool_error(asked));
+        return derive_staged(args, (left, Some(&right)), (given, order), reading, None)
+            .map_err(|e| e.tool_error(asked));
     }
+    let Some(join) = &args.join else {
+        return derive_staged(args, (left, None), (given, order), reading, None).map_err(|e| e.tool_error(asked));
+    };
     let call = call.ok_or_else(|| no_doc(asked, named))?;
     also.push(DefinedFrom::Doc(call.doc.to_owned()));
     // a joined table is read in its workbook, under its settings
@@ -185,11 +189,10 @@ fn dataset_joined(
         local: local_reading(call.settings),
         ..reading
     };
-    let from = args.join.as_ref().map_or("", |j| j.from_.as_str());
-    join_table(call, from)
+    join_table(call, &join.from_)
         .and_then(|other| {
             let right = Side::Table { cells: &other, call };
-            derive_joined(args, (left, &right), (given, order), reading, Some(call))
+            derive_staged(args, (left, Some(&right)), (given, order), reading, Some(call))
         })
         .map_err(|e| e.tool_error(asked))
 }
