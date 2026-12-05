@@ -8,13 +8,14 @@
 //!
 //! Must not: change the document but through the sync's one command.
 
-use super::set_from::{record as placement_record, Timing};
+use super::set_from::Timing;
 use super::table_sync::{Compared, Layout, Plan, Taken, LISTED};
 use super::table_sync_keys::{Matched, Slot};
 use super::table_view::TableView;
 use crate::originals::Watch;
 use crate::review::Editing;
 use crate::structure::common::{outcome, Outcome};
+use ooxml_provenance::placement_record;
 use ooxml_store::{Command, Snapshot, Txn};
 use ooxml_tools::{Done as Reply, ToolResult, TryCall};
 use ooxml_word_edit::{

@@ -23,6 +23,7 @@ fn refuses_naming_the_tool_and_action_with_the_tools_served() {
         written: &[],
         blobs: None,
         pictures: ooxml_tools_pictures::PictureInputs::default(),
+        sources: crate::call::DeckSources::NONE,
     };
     let json = not_supported(&call).to_json();
     assert_eq!(json["code"], "refused");

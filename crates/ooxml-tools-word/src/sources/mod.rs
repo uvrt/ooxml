@@ -1,9 +1,9 @@
 //! Owns: what Word's tools read of a call's sources beyond the values themselves (those --
-//! [`SourceRows`], [`Cell`], [`label`], [`date_pattern`] -- are `ooxml-tools`' since phase 3
-//! C1): table keys compared loosely ([`loose_key`], [`natural`]), rows placed in a table
-//! ([`placed`]), and the refusals of a source as Word's tools word them: with the hint of a
-//! drawing's id given for a dataset ([`refused_source`]), a value refused at its argument
-//! ([`value_refusal`]), a source handed no rows ([`no_rows`]); the rows a `from` names, as the
+//! [`SourceRows`], [`Cell`], `label`, `date_pattern` -- are `ooxml-tools`' since phase 3 C1,
+//! and so, since phase 4 T4c, are rows placed as a table's text, [`placed`]): table keys
+//! compared loosely ([`loose_key`], [`natural`]), the placed rows' cells as Word's lines and
+//! Word's limits ([`block_lines`], [`fits`]), and the refusals of a source as Word's tools word them: with the hint of a
+//! drawing's id given for a dataset ([`refused_source`]); the rows a `from` names, as the
 //! host handed them over ([`rows_named`]).
 //!
 //! Must not: resolve a source (the host's datasets and other documents do), or read the
@@ -13,12 +13,11 @@ mod keys;
 mod placed;
 
 pub(crate) use keys::{loose_key, natural, Run};
-pub(crate) use ooxml_tools::sources::{date_pattern, label, what, DatePattern};
+pub(crate) use ooxml_tools::sources::{first_rows, no_rows, placed, thousands, Placed};
 pub use ooxml_tools::sources::{Cell, Clock, Day, SourceRefused, SourceRows, Sources};
-pub(crate) use placed::{first_rows, fits, placed, thousands, Placed, MAX_COLUMNS, MAX_ROWS};
+pub(crate) use placed::{block_lines, fits, MAX_COLUMNS, MAX_ROWS};
 
-use ooxml_base::pyfmt::repr_str;
-use ooxml_tools::{ErrorCode, Refusal, ToolError, TryCall, WayOut};
+use ooxml_tools::{Refusal, ToolError, TryCall, WayOut};
 
 /// The refusal of a source the host refused, as the dispatcher words it: with the hint of a
 /// drawing's id given for a dataset (the docx format's `source_hint`).
@@ -62,25 +61,6 @@ fn drawing_hint(given: &str, docx: Option<&ooxml_word_model::docx::Docx>) -> Opt
     Some(format!(
         "{given} {what}, not a dataset: a source is a dataset d:<id>, its id starting with a letter, or a table t:<name>"
     ))
-}
-
-/// The host's refusal of one value a reference names ([`SourceRefused::field`]), as it
-/// worded it, at its argument.
-pub(crate) fn value_refusal(refused: &SourceRefused, retry: &TryCall) -> ToolError {
-    let field = refused.field.clone().unwrap_or_else(|| "from".to_owned());
-    let error = match refused.code {
-        ErrorCode::Refusal(code) => ToolError::refusal(
-            code,
-            refused.message.clone(),
-            WayOut::names(refused.options.iter().cloned()).unwrap_or_else(|| WayOut::call(retry.clone())),
-        ),
-        ErrorCode::Failure(code) => ToolError::failure(code, refused.message.clone()),
-    };
-    refused
-        .details
-        .iter()
-        .fold(error, |error, (key, value)| error.with_detail(key, value.clone()))
-        .at(field)
 }
 
 /// The rows a `from` names (`given`), as the host resolved them before the call (its
@@ -140,19 +120,6 @@ pub(crate) fn names_one_value(given: &str) -> bool {
         None => digits(run),
     });
     !rows
-}
-
-/// The refusal of a source the host handed no rows for: a dataset as ooxml-edit's
-/// session refuses an unknown one, anything else as a source naming nothing.
-pub(crate) fn no_rows(given: &str, field: &str, retry: &TryCall) -> ToolError {
-    let message = if given.starts_with("d:") {
-        let id = given.trim_start_matches("d:");
-        let id = id.split(['/', '[']).next().unwrap_or(id);
-        format!("no dataset d:{id}")
-    } else {
-        format!("no rows for {}", repr_str(given))
-    };
-    ToolError::refusal(Refusal::NotFound, message, WayOut::call(retry.clone())).at(field)
 }
 
 #[cfg(test)]

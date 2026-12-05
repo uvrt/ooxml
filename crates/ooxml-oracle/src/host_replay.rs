@@ -38,6 +38,8 @@ pub enum Waits {
     D2,
     /// A host setting the replay does not make yet (limits, a toolbox's own settings).
     Settings,
+    /// A form of a tool refused as not supported yet (a deck's tool waiting for its port).
+    Port,
 }
 
 impl Waits {
@@ -48,6 +50,7 @@ impl Waits {
             Waits::D3 => "D3 (session tools)",
             Waits::D2 => "D2 (batch)",
             Waits::Settings => "settings",
+            Waits::Port => "port (not supported yet)",
         }
     }
 }
@@ -442,6 +445,15 @@ fn frozen_formats(case: &Value) -> Vec<Arc<dyn ooxml_session::Format>> {
     formats
 }
 
+/// The kind of a frozen answer's document, by its name: a deck (`.pptx`), else Word's.
+fn document_kind(name: &str) -> DocKind {
+    if name.to_ascii_lowercase().ends_with(".pptx") {
+        DocKind::Pptx
+    } else {
+        DocKind::Docx
+    }
+}
+
 /// The kind a frozen answer's made-up format stands for: its own name where the session
 /// has the kind, a grid's as a workbook's, anything else's as a deck's.
 fn frozen_kind(kind: &str) -> DocKind {
@@ -619,6 +631,9 @@ pub struct Replayer {
     fonts: Arc<FontSetup>,
     raster: Arc<PageRaster>,
     known: Vec<Known>,
+    /// The formats a frozen answer's session has besides Word's and the made-up ones (a
+    /// deck's, for pptx-agent's frozen values).
+    formats: Vec<Arc<dyn ooxml_session::Format>>,
 }
 
 /// One case's events and how each replayed.
@@ -649,6 +664,7 @@ impl Replayer {
             host,
             fonts,
             raster,
+            formats: Vec::new(),
         })
     }
 
@@ -822,6 +838,24 @@ impl Replayer {
         self.frozen_in("frozen/values", case)
     }
 
+    /// The replayer reading a frozen answer's inputs (`$HOST/...`) from `folder`, its
+    /// session given `formats` besides Word's: a package's frozen values'
+    /// (`frozen/pptx-agent/values` and a deck's format), whose inputs are kept beside them.
+    #[must_use]
+    pub fn for_package(mut self, folder: PathBuf, formats: Vec<Arc<dyn ooxml_session::Format>>) -> Replayer {
+        self.host = folder;
+        self.formats = formats;
+        self
+    }
+
+    /// A package's frozen answer (`frozen/<package>/values/values.jsonl`, the same freezer's)
+    /// made again as [`Replayer::frozen`] makes one, its known differences those of
+    /// `stream` (`frozen/pptx-agent/values`): a deck's call on a deck's session.
+    #[must_use]
+    pub fn frozen_of(&self, stream: &str, case: &Value) -> Outcome {
+        self.frozen_in(stream, case)
+    }
+
     /// [`Replayer::frozen`] of a case of the frozen answers `stream` (the known differences'
     /// stream it is matched as), the session's rules for numbers made where it froze them.
     pub(crate) fn frozen_in(&self, stream: &str, case: &Value) -> Outcome {
@@ -836,7 +870,10 @@ impl Replayer {
         }
         let head = serde_json::json!({"session": given});
         let others = case["others"].as_array().cloned().unwrap_or_default();
-        let formats = frozen_formats(case);
+        let document = &case["document"];
+        let kind = document_kind(document.get("name").and_then(Value::as_str).unwrap_or_default());
+        let mut formats = frozen_formats(case);
+        formats.extend(self.formats.iter().cloned());
         let Ok(session) = self.session_with(&head, formats) else {
             return Outcome::Waiting(Waits::Settings, false);
         };
@@ -852,13 +889,12 @@ impl Replayer {
         if let Err(why) = self.open_others(&session, &others) {
             return Outcome::Different(vec!["others".into()], Value::Array(others), Value::from(why));
         }
-        let document = &case["document"];
         let arguments = case.get("arguments").cloned().unwrap_or(Value::Null);
         let doc = arguments.get("doc").and_then(Value::as_str).unwrap_or("d1");
         let Some(bytes) = document.get("input").and_then(|i| self.input(i)) else {
             return Outcome::Different(vec!["document.input".into()], document.clone(), Value::Null);
         };
-        if let Err(why) = self.open_frozen(&session, case, doc, bytes) {
+        if let Err(why) = self.open_frozen(&session, case, (doc, kind), bytes) {
             return Outcome::Different(vec!["document".into()], document.clone(), Value::from(why));
         }
         let entries: Option<Vec<_>> = case["datasets"]
@@ -877,6 +913,10 @@ impl Replayer {
         let Ok(result) = session.call(tool, arguments.clone(), &CallAs::default()) else {
             return Outcome::Waiting(Waits::Settings, false);
         };
+        let refused = result.to_json();
+        if refused.get("error").and_then(|e| e.get("code")).and_then(Value::as_str) == Some("not_supported") {
+            return Outcome::Waiting(Waits::Port, false);
+        }
         // (its test as the case a known difference names)
         let mut case = case.clone();
         let test = case.get("test").cloned();
@@ -897,7 +937,13 @@ impl Replayer {
     /// was when first opened (`original_removed`) -- opened as it was first opened and brought to
     /// the version the call read as one step, numbered as the Python host numbered it (the
     /// ids drawn in between are not drawn again); its tracking set as the test set it.
-    fn open_frozen(&self, session: &HostSession, case: &Value, doc: &str, now: Arc<[u8]>) -> Result<(), String> {
+    fn open_frozen(
+        &self,
+        session: &HostSession,
+        case: &Value,
+        (doc, kind): (&str, DocKind),
+        now: Arc<[u8]>,
+    ) -> Result<(), String> {
         let document = &case["document"];
         let name = document.get("name").and_then(Value::as_str).unwrap_or("document.docx");
         let reads_first = case.pointer("/arguments/remove") == Some(&Value::Bool(true));
@@ -914,7 +960,7 @@ impl Replayer {
             None => document.get("state").and_then(Value::as_str),
         };
         let how = Opening {
-            kind: Some(DocKind::Docx),
+            kind: Some(kind),
             source: Some("app"),
             doc_id: Some(doc),
             state,

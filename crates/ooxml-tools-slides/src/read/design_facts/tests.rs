@@ -35,6 +35,7 @@ fn facts(arguments: Value) -> Value {
         written: &[],
         blobs: None,
         pictures: ooxml_tools_pictures::PictureInputs::default(),
+        sources: crate::call::DeckSources::NONE,
     };
     let (args, _) = DesignFacts::accept(arguments, Some("pptx")).unwrap();
     match design_facts(&args, &call, &Never) {

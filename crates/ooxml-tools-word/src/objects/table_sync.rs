@@ -24,7 +24,7 @@ use super::table_sync_said::{record, reply, said, unchanged, Deleted, Done, Kept
 use super::table_view::{AcceptedView, TableView};
 use crate::planned::Planned;
 use crate::review::Editing;
-use crate::sources::{placed, SourceRows};
+use crate::sources::{block_lines, placed, SourceRows};
 use crate::structure::common::{policy, refused};
 use ooxml_base::pyfmt::repr_str;
 use ooxml_store::Txn;
@@ -382,8 +382,7 @@ fn read<'r>(
     let locale = editing.locale.cloned().unwrap_or_default();
     let date_format = args.date_format.as_deref();
     let block = placed(rows, Some(&names), Some(&[]), date_format, &locale, retry)?;
-    let texts: Vec<Vec<String>> = block
-        .lines(retry)?
+    let texts: Vec<Vec<String>> = block_lines(&block, retry)?
         .into_iter()
         .map(|line| line.into_iter().map(|lines| lines.join("\u{b}")).collect())
         .collect();
