@@ -76,6 +76,18 @@ fn compare(
     arguments: Value,
     limits: &Limits,
 ) -> Result<Done<Value>, ToolError> {
+    let (args, _) = XlsxCompare::accept(arguments.clone(), Some("xlsx")).unwrap();
+    with_call(a, b, arguments, limits, |call| xlsx_compare(&args, call, &Never))
+}
+
+/// `then` handed the call on `a` (`d1`) with `b` (`d2`, a docx without it) as its other.
+fn with_call<T>(
+    a: &Arc<Workbook>,
+    b: Option<&Arc<Workbook>>,
+    arguments: Value,
+    limits: &Limits,
+    then: impl FnOnce(&BookCall<'_>) -> T,
+) -> T {
     let (regions_a, sources_a) = (Regions::of(a).unwrap(), SourceCache::default());
     let settings = ReadSettings::default();
     let noted = Noted::default();
@@ -92,7 +104,6 @@ fn compare(
             name: "b.xlsx",
         }),
     }];
-    let (args, _) = XlsxCompare::accept(arguments.clone(), Some("xlsx")).unwrap();
     let arguments: Map<String, Value> = arguments.as_object().cloned().unwrap();
     let call = BookCall {
         book: a,
@@ -110,7 +121,7 @@ fn compare(
         datasets: None,
         others: &others,
     };
-    xlsx_compare(&args, &call, &Never)
+    then(&call)
 }
 
 fn args(extra: Value) -> Value {
@@ -215,6 +226,20 @@ fn a_refusal_names_the_way_out() {
     assert_eq!(
         refused.details()["not_supported"],
         json!("xlsx_compare cells on a workbook")
+    );
+}
+
+#[test]
+fn cells_are_compared_by_address() {
+    let (a, b) = (older(), newer());
+    let found = with_call(&a, Some(&b), json!({}), &Limits::DEFAULT, |call| {
+        super::cells::compare_cells(call, &call.named("d2").unwrap(), false, 0).unwrap()
+    });
+    assert_eq!(found.sheets, vec!["Stock".to_owned()]);
+    assert_eq!(
+        found.json(),
+        json!({"sheets": 1, "counts": {"value_changed": 5},
+               "cells": {"value_changed": {"Stock": ["C2:C3", "A4:C4"]}}})
     );
 }
 

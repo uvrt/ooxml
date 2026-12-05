@@ -3,12 +3,14 @@
 //! place ([`ColumnChange`]), rows by key -- a key two rows of one workbook share reported and
 //! never paired ([`DuplicateKey`]), rows without a key counted ([`Unkeyed`]) -- and the cells
 //! of paired rows by type, then value ([`CellChange`]), each row named for a reader by its
-//! label column's text.
+//! label column's text. With `cells`, every cell by address too ([`super::cells`]); tables
+//! then only when named.
 //!
 //! Must not: change a workbook; give a key or value in an error.
 
 use super::super::found::{pass_value, pass_window};
 use super::super::read_error;
+use super::cells::{compare_cells, CellsDiff};
 use crate::call::BookCall;
 use crate::dataset::key_text_of;
 use ooxml_base::pyfmt::repr_str;
@@ -122,18 +124,20 @@ impl TableDiff {
     }
 }
 
-/// Two workbooks compared (0.1's `Diff`, without its cells).
+/// Two workbooks compared (0.1's `Diff`).
 #[derive(Debug)]
 pub(super) struct Diff {
     pub(super) sheets: Vec<SheetChange>,
     pub(super) tables: Vec<TableDiff>,
     pub(super) tables_added: Vec<String>,
     pub(super) tables_removed: Vec<String>,
+    /// Every cell by address, when asked.
+    pub(super) cells: Option<CellsDiff>,
 }
 
 impl Diff {
-    /// Every change counted by kind over every table, zeros left out, each kind where it is
-    /// first met.
+    /// Every change counted by kind over every table and, with `cells`, every cell's by kind,
+    /// zeros left out, each kind where it is first met.
     pub(super) fn totals(&self) -> Vec<(&'static str, usize)> {
         let mut out = vec![
             ("sheets", self.sheets.len()),
@@ -147,6 +151,9 @@ impl Diff {
                 }
             }
         }
+        if let Some(cells) = &self.cells {
+            out.extend(cells.counts(cells.edits.iter()));
+        }
         out.retain(|(_, n)| *n > 0);
         out
     }
@@ -159,11 +166,14 @@ pub(super) struct Asked<'q> {
     pub(super) pairs: Option<Vec<(String, String)>>,
     pub(super) key: Option<&'q str>,
     pub(super) columns: Option<&'q [String]>,
+    /// The cell compare by address (`None`: not asked), with the formulas' text or not.
+    pub(super) cells: Option<bool>,
 }
 
 /// `a` (the older workbook) against `b` (the newer), as `asked` says (0.1's `compare`).
 pub(super) fn compare(a: &BookCall<'_>, b: &BookCall<'_>, asked: &Asked<'_>) -> Result<Diff, ToolError> {
     let (pairs, tables_added, tables_removed) = match &asked.pairs {
+        None if asked.cells.is_some() => (Vec::new(), Vec::new(), Vec::new()),
         None => every_pair(a, b),
         Some(named) => {
             let mut pairs = Vec::new();
@@ -177,11 +187,17 @@ pub(super) fn compare(a: &BookCall<'_>, b: &BookCall<'_>, asked: &Asked<'_>) -> 
     for (old, new) in &pairs {
         tables.push(table((a, old), (b, new), asked)?);
     }
+    let sheets = sheets(a, b);
+    let cells = match asked.cells {
+        Some(formula_text) => Some(compare_cells(a, b, formula_text, sheets.len())?),
+        None => None,
+    };
     Ok(Diff {
-        sheets: sheets(a, b),
+        sheets,
         tables,
         tables_added,
         tables_removed,
+        cells,
     })
 }
 
