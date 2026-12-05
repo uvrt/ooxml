@@ -116,9 +116,9 @@ pub(crate) fn png(data: &[u8], k: u8) -> Option<DecodedImage> {
 /// A CMYK pixel's sRGB, opaque: what its inks and key leave of white, (255 - ink)(255 - key)/255,
 /// no profile. jpeg-decoder hands every CMYK JPEG's samples as inks, inverting them whether or
 /// not Adobe's marker says they are stored inverted, and converts YCCK to them: as Office reads
-/// them (observations/cmyk-jpeg.json). Office draws them through a CMYK profile: the platform's
-/// default, or one embedded; this plain conversion stands in until Windows PowerPoint's default
-/// is measured (decision cmyk-jpeg-2026-12-05).
+/// them (observations/cmyk-jpeg.json, word/observations/cmyk-jpeg-word.json). Office draws them
+/// through a CMYK profile: the platform's default, or one embedded; this plain conversion stands
+/// in until Windows PowerPoint's default is measured (decision cmyk-jpeg-2026-12-05).
 pub(crate) fn inks_to_srgb(c: u8, m: u8, y: u8, k: u8) -> [u8; 4] {
     let channel = |v: u8| u8::try_from(u16::from(255 - v) * u16::from(255 - k) / 255).unwrap_or(u8::MAX);
     [channel(c), channel(m), channel(y), 255]

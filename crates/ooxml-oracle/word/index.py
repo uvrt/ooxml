@@ -196,6 +196,10 @@ OBSERVATIONS: dict[str, dict] = {
         "readers": ["crates/ooxml-oracle/word/tests/test_suite_recorded.py"],
         "unread": {},
     },
+    "cmyk-jpeg-word.json": {
+        "probe": "crates/ooxml-oracle/word/probes/cmyk_jpeg_probe.py",
+        "readers": ["crates/ooxml-raster/src/reduce.rs"],
+    },
     "tracking-word.json": {
         "probe": "crates/ooxml-oracle/word/probes/tracking_probe.py",
         "readers": ["python/docx-agent/tests/test_own_insertions.py"],

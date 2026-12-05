@@ -15,12 +15,12 @@ Needs Pillow, NumPy and pypdfium2 in the Python running it.
 
 from __future__ import annotations
 
+import importlib.util
 import io
 import json
 import re
 import sys
 import zipfile
-import zlib
 from datetime import date
 from pathlib import Path
 
@@ -29,14 +29,27 @@ import probe_paths  # noqa: E402
 
 import oracle  # noqa: E402
 
-sys.path.append(str(probe_paths.ORACLE / "powerpoint" / "probes"))  # after this folder: its exif probe is Word's
-import cmyk_pictures as cp  # noqa: E402
-from exif_orientation_probe import W_NS, pictures  # noqa: E402
-
 OBSERVATIONS = probe_paths.OBSERVATIONS / "cmyk-jpeg-word.json"
 DECISION = "cmyk-jpeg-2026-12-05"
 EMU = 12700
 W, H = 160, 80
+
+W_NS = ('xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" '
+        'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" '
+        'xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" '
+        'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" '
+        'xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"')
+
+
+def cmyk_pictures():
+    """PowerPoint's probe's pictures (``powerpoint/probes/cmyk_pictures.py``), loaded by its path
+    when the probe runs: PowerPoint's probes stay off this folder's import path (their names
+    would shadow Word's), and importing this probe needs neither NumPy nor Pillow."""
+    path = probe_paths.ORACLE / "powerpoint" / "probes" / "cmyk_pictures.py"
+    spec = importlib.util.spec_from_file_location("powerpoint_cmyk_pictures", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
 
 def flipped(ink):
@@ -44,7 +57,9 @@ def flipped(ink):
     return tuple(round(v * k / 255) for v in (c, m, y))
 
 
-CANDIDATES = {"naive": cp.naive, "profiled": cp.profiled, "embedded": cp.embedded, "flipped": flipped}
+def candidates(cp) -> dict:
+    """The conversions a drawn patch is told apart by."""
+    return {"naive": cp.naive, "profiled": cp.profiled, "embedded": cp.embedded, "flipped": flipped}
 
 
 def inline(n: int, variant: str) -> str:
@@ -59,6 +74,7 @@ def inline(n: int, variant: str) -> str:
 
 
 def document() -> bytes:
+    cp = cmyk_pictures()
     v = cp.VARIANTS
     paragraphs = "".join(f"<w:p>{inline(n + 1, v[n])}<w:r><w:t xml:space=\"preserve\"> </w:t></w:r>"
                          f"{inline(n + 2, v[n + 1])}</w:p>" for n in (0, 2))
@@ -92,6 +108,24 @@ def document() -> bytes:
     return out.getvalue()
 
 
+def cut_pictures(pdf: Path) -> list:
+    """Each image the PDF's first page draws, in reading order, cut from the page drawn at 2 x."""
+    import numpy as np
+    import pypdfium2 as pdfium
+    import pypdfium2.raw as raw
+
+    page = pdfium.PdfDocument(str(pdf))[0]
+    drawn = np.asarray(page.render(scale=2).to_pil().convert("RGB"))
+    height = page.get_height()
+    boxes = []
+    for obj in page.get_objects():
+        if obj.type == raw.FPDF_PAGEOBJ_IMAGE:
+            left, bottom, right, top = obj.get_bounds()
+            boxes.append((round(height - top), round(left), round(height - bottom), round(right)))
+    boxes.sort()
+    return [drawn[2 * t:2 * b, 2 * l:2 * r] for t, l, b, r in boxes]
+
+
 def images(pdf: Path) -> list[dict]:
     """Each image XObject's dictionary entries that say how its samples are read."""
     data = pdf.read_bytes()
@@ -110,18 +144,20 @@ def main() -> int:
     if not pdf:
         print(pdf.outcome, pdf.detail)
         return 1
-    cut = pictures(pdf.path)
+    cp = cmyk_pictures()
+    kinds = candidates(cp)
+    cut = cut_pictures(pdf.path)
     objects = images(pdf.path)
     rows = {}
     for variant, image in zip(cp.VARIANTS, cut):
         seen = cp.read(image)
         patches = []
         for ink, colour in zip(cp.INKS, seen):
-            wants = {name: f(ink) for name, f in CANDIDATES.items()}
+            wants = {name: f(ink) for name, f in kinds.items()}
             best = cp.nearest(colour, wants)
             gap = round(sum((a - b) ** 2 for a, b in zip(colour, wants[best])) ** 0.5, 1)
             patches.append({"ink": list(ink), "pdf": colour, "reads": best, "distance": gap})
-        telling = [j for j, ink in enumerate(cp.INKS) if len({f(ink) for f in CANDIDATES.values()}) == len(CANDIDATES)]
+        telling = [j for j, ink in enumerate(cp.INKS) if len({f(ink) for f in kinds.values()}) == len(kinds)]
         rows[variant] = {"reads": sorted({patches[j]["reads"] for j in telling}), "patches": patches}
         print(variant, rows[variant]["reads"], [(p["pdf"], p["reads"], p["distance"]) for p in patches])
     print(objects)
