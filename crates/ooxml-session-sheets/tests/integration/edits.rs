@@ -12,7 +12,11 @@ const BOOK: &[u8] = include_bytes!(
 );
 
 fn write(s: &ooxml_session::Session, doc: &str, address: &str, number: i64) {
-    let done = call(s, "xlsx_set_cells", json!({"doc": doc, "cells": [{"address": address, "number": number}]}));
+    let done = call(
+        s,
+        "xlsx_set_cells",
+        json!({"doc": doc, "cells": [{"address": address, "number": number}]}),
+    );
     assert_eq!(done["ok"], json!(true), "{done}");
 }
 
@@ -46,17 +50,20 @@ fn set_cells_edits_are_undone_and_redone_in_order() {
 fn a_sheets_changes_are_undone_from_under_a_later_change_to_another_sheet() {
     let s = session();
     let d = s.open(Arc::from(BOOK), DocKind::Xlsx, "book.xlsx").unwrap().to_string();
-    let empty = shown(&s, &d, "Stock!K2");
+    let empty = shown(&s, &d, "Stock!K3");
+    // the first write invalidates the calculation (the workbook part, the chain): shared
     write(&s, &d, "Stock!K2", 2);
-    write(&s, &d, "Totals!K2", 3);
+    let two = shown(&s, &d, "Stock!K2");
+    write(&s, &d, "Stock!K3", 3);
+    write(&s, &d, "Totals!K2", 4);
     let totals = shown(&s, &d, "Totals!K2");
     let undone = call(&s, "undo", json!({"doc": d, "scope": "Stock"}));
     assert_eq!(undone["ok"], json!(true), "{undone}");
-    assert_eq!(shown(&s, &d, "Stock!K2"), empty);
-    assert_eq!(shown(&s, &d, "Totals!K2"), totals);
-    // nothing of Stock's left to take: refused, nothing changed
+    assert_eq!(shown(&s, &d, "Stock!K3"), empty);
+    assert_eq!((shown(&s, &d, "Stock!K2"), shown(&s, &d, "Totals!K2")), (two, totals.clone()));
+    // Stock's next latest change also changed the parts every sheet shares: entangled
     let again = call(&s, "undo", json!({"doc": d, "scope": "Stock"}));
-    assert_eq!(again["ok"], json!(false), "{again}");
+    assert_eq!(again["error"]["code"], json!("entangled"), "{again}");
     assert_eq!(shown(&s, &d, "Totals!K2"), totals);
     let unknown = call(&s, "undo", json!({"doc": d, "scope": "Nope"}));
     assert_eq!(unknown["ok"], json!(false), "{unknown}");
@@ -72,4 +79,32 @@ fn undo_takes_a_sheet_scope_described_for_workbooks() {
         scope.schema.description.as_deref(),
         Some("A sheet's (Sales) changes only. Default: the latest, anywhere.")
     );
+}
+
+/// A sheet Stock whose Excel table's header row is row 1.
+const TABLE_BOOK: &[u8] = include_bytes!("../../../ooxml-oracle/frozen/xlsx-agent/streams/inputs/026bcf8aac56258c170a1153b46297f22da9d8ecf02421e211d27bee5890b701.xlsx");
+
+#[test]
+fn a_tables_header_is_refused_with_the_read_of_it_as_way_out_and_nothing_changes() {
+    // 0.1's guard (cells.py _guards): a header's text is its column's name, which no
+    // set_cells write renames; a tool that renames a table column is a Phase 5+ candidate
+    let s = session();
+    let id = s.open(Arc::from(TABLE_BOOK), DocKind::Xlsx, "table.xlsx").unwrap();
+    let d = id.to_string();
+    let before = shown(&s, &d, "Stock!A1");
+    let done = call(
+        &s,
+        "xlsx_set_cells",
+        json!({"doc": d, "cells": [{"address": "Stock!A1", "text": "Renamed"}]}),
+    );
+    assert_eq!(done["ok"], json!(false), "{done}");
+    assert_eq!(done["error"]["details"]["code"], json!("table_header"), "{done}");
+    assert_eq!(done["error"]["try_call"]["tool"], json!("xlsx_read"), "{done}");
+    assert_eq!(
+        done["error"]["try_call"]["arguments"]["target"],
+        json!("Stock!A1"),
+        "{done}"
+    );
+    assert_eq!(shown(&s, &d, "Stock!A1"), before);
+    assert_eq!(s.snapshot(&id).unwrap().number(), 0);
 }

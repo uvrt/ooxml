@@ -135,7 +135,12 @@ impl Refusals {
             code,
             detail.clone(),
             &same,
-            &self.found.iter().take(MAX_LISTED).map(|(c, a, _)| (*c, a.as_str())).collect::<Vec<_>>(),
+            &self
+                .found
+                .iter()
+                .take(MAX_LISTED)
+                .map(|(c, a, _)| (*c, a.as_str()))
+                .collect::<Vec<_>>(),
             others,
             &self.held,
             way_out(code, first),

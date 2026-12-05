@@ -135,7 +135,13 @@ fn py_float(text: &str) -> Option<f64> {
 
 /// A rule's bound as a number: a number written, or one cell holding a number and no
 /// formula (0.1's `_bound`); `None` for anything else.
-fn bound(book: &Workbook, regions: &Regions, settings: &ReadSettings, rule: &ValidationRule, formula: Option<&str>) -> Option<f64> {
+fn bound(
+    book: &Workbook,
+    regions: &Regions,
+    settings: &ReadSettings,
+    rule: &ValidationRule,
+    formula: Option<&str>,
+) -> Option<f64> {
     let text = formula.unwrap_or_default().trim_matches(py_space);
     let text = text.strip_prefix('=').unwrap_or(text).trim_matches(py_space);
     if text.is_empty() {

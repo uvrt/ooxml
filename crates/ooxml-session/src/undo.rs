@@ -80,8 +80,10 @@ impl ScopedUndo {
             scope.intent.kinds = scopes.iter().map(|(kind, _)| kind.as_str().to_owned()).collect();
             // (one kind's description is the field's own: none listed, as a deck's export has it)
             if scopes.len() > 1 {
-                scope.intent.kind_descriptions =
-                    scopes.iter().map(|(kind, what)| (kind.as_str().to_owned(), worded(what))).collect();
+                scope.intent.kind_descriptions = scopes
+                    .iter()
+                    .map(|(kind, what)| (kind.as_str().to_owned(), worded(what)))
+                    .collect();
             }
         }
         spec
@@ -405,8 +407,14 @@ mod tests {
         assert_eq!(
             scope.intent.kind_descriptions,
             vec![
-                ("pptx".to_owned(), "A slide's (256) changes only. Default: the latest, anywhere.".to_owned()),
-                ("xlsx".to_owned(), "A sheet's (Sales) changes only. Default: the latest, anywhere.".to_owned()),
+                (
+                    "pptx".to_owned(),
+                    "A slide's (256) changes only. Default: the latest, anywhere.".to_owned()
+                ),
+                (
+                    "xlsx".to_owned(),
+                    "A sheet's (Sales) changes only. Default: the latest, anywhere.".to_owned()
+                ),
             ]
         );
     }

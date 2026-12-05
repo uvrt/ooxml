@@ -99,7 +99,9 @@ fn run(args: &XlsxSetCells, call: &BookCall<'_>) -> Result<ToolResult<Value>, To
     }
     if !call.policies.is_empty() || !call.regions.declared().is_empty() {
         // the host's write policy and declared tables' capacity rows: E5-1c
-        return Err(refusal("xlsx_set_cells under declared tables or a write policy on a workbook"));
+        return Err(refusal(
+            "xlsx_set_cells under declared tables or a write policy on a workbook",
+        ));
     }
     let raw = call.arguments.get("cells").and_then(Value::as_array);
     let mut items = Vec::with_capacity(args.cells.len());
@@ -130,7 +132,11 @@ fn run(args: &XlsxSetCells, call: &BookCall<'_>) -> Result<ToolResult<Value>, To
         done.warnings.push(format!(
             "{} cell(s) now hold a value their data validation does not allow (invalid): written as asked; \
              Excel marks such cells only when asked to circle invalid data",
-            invalid.len() + data.get("invalid_cut").and_then(Value::as_u64).map_or(0, |n| n as usize)
+            invalid.len()
+                + data
+                    .get("invalid_cut")
+                    .and_then(Value::as_u64)
+                    .map_or(0, |n| n as usize)
         ));
     }
     if edited.changed {
@@ -145,7 +151,7 @@ fn thousands(n: usize) -> String {
     let digits = n.to_string();
     let mut out = String::new();
     for (i, c) in digits.chars().enumerate() {
-        if i > 0 && (digits.len() - i) % 3 == 0 {
+        if i > 0 && (digits.len() - i).is_multiple_of(3) {
             out.push(',');
         }
         out.push(c);
@@ -180,7 +186,11 @@ fn item_of(item: &SetCellsCells, index: usize, raw: Option<&Value>) -> Result<It
     let [name] = given.as_slice() else {
         return Err(ToolError::refusal(
             Refusal::InvalidArguments,
-            format!("give exactly one of {} ({} given)", VALUE_FIELDS.join(", "), given.len()),
+            format!(
+                "give exactly one of {} ({} given)",
+                VALUE_FIELDS.join(", "),
+                given.len()
+            ),
             WayOut::names(VALUE_FIELDS).unwrap_or_else(|| WayOut::one(Value::from("text"))),
         )
         .at(format!("cells[{index}]")));
@@ -290,58 +300,14 @@ struct SetCells<'a> {
 
 impl BookEdit for SetCells<'_> {
     fn prepare(&self, head: &Head<'_>) -> Result<Prepared, ToolError> {
-        if let Some(revision) = self.revision {
-            if u64::try_from(revision).ok() != Some(head.version) {
-                return Err(edit_error(
-                    "revision",
-                    Some(format!(
-                        "the call was made for version {revision}; the workbook is at version {}: read what \
-                         changed, then write again",
-                        head.version
-                    )),
-                    &[],
-                    &[],
-                    0,
-                    &[],
-                    read_again(self.doc, "describe"),
-                ));
-            }
-        }
+        self.check_revision(head)?;
         let mut writer = WorkbookWriter::for_edit(head.package.clone()).map_err(internal)?;
         let mut refusals = Refusals::default();
         let planned = self.plan(head, &mut writer, &mut refusals)?;
         if let Some(error) = refusals.error(|code, first| self.way_out(code, first)) {
             return Err(error);
         }
-        let mut changed = 0usize;
-        let mut released = Vec::new();
-        let mut written_by_sheet: BTreeMap<&str, Vec<Cell>> = BTreeMap::new();
-        for write in &planned {
-            written_by_sheet.entry(&write.sheet).or_default().push(write.cell);
-        }
-        for write in &planned {
-            if write.release {
-                let cells = written_by_sheet.get(write.sheet.as_str()).cloned().unwrap_or_default();
-                let moved = writer
-                    .release_shared(&write.sheet, write.cell, &translate, &cells)
-                    .map_err(internal)?;
-                if !moved.is_empty() {
-                    released.push(write.label.clone());
-                }
-            }
-            if writer
-                .write(&write.sheet, write.cell, &stored(&write.value), write.style)
-                .map_err(internal)?
-            {
-                changed += 1;
-            }
-        }
-        if changed > 0 {
-            writer.invalidate_calculation();
-            for sheet in written_by_sheet.keys() {
-                writer.sync_tables(sheet).map_err(internal)?;
-            }
-        }
+        let (changed, released) = write_all(&mut writer, &planned)?;
         let package = if changed > 0 {
             writer.finish_package().map_err(internal)?
         } else {
@@ -363,7 +329,15 @@ impl BookEdit for SetCells<'_> {
             .filter(|w| matches!(&w.value, Given::Text(t) | Given::Formula(t) if needs_xstring(t)))
             .map(|w| w.label.clone())
             .collect();
-        let out = self.reply(&planned, changed, &released, &invalid, &unchecked, &escaped, calculation);
+        let out = self.reply(
+            &planned,
+            changed,
+            &released,
+            &invalid,
+            &unchecked,
+            &escaped,
+            calculation,
+        );
         let mut reads: BTreeSet<String> = planned.iter().map(|w| w.part.clone()).collect();
         reads.insert(head.book.part().to_owned());
         Ok(Prepared {
@@ -371,6 +345,65 @@ impl BookEdit for SetCells<'_> {
             package: package.filter(|p: &Package| !p.same_parts(head.package)),
             reads: reads.into_iter().collect(),
         })
+    }
+}
+
+/// The planned writes made (shared formula groups whose master is written handed on first);
+/// how many changed a cell, and the masters released.
+fn write_all(writer: &mut WorkbookWriter, planned: &[Planned]) -> Result<(usize, Vec<String>), ToolError> {
+    let mut changed = 0usize;
+    let mut released = Vec::new();
+    let mut written_by_sheet: BTreeMap<&str, Vec<Cell>> = BTreeMap::new();
+    for write in planned {
+        written_by_sheet.entry(&write.sheet).or_default().push(write.cell);
+    }
+    for write in planned {
+        if write.release {
+            let cells = written_by_sheet.get(write.sheet.as_str()).cloned().unwrap_or_default();
+            let moved = writer
+                .release_shared(&write.sheet, write.cell, &translate, &cells)
+                .map_err(internal)?;
+            if !moved.is_empty() {
+                released.push(write.label.clone());
+            }
+        }
+        if writer
+            .write(&write.sheet, write.cell, &stored(&write.value), write.style)
+            .map_err(internal)?
+        {
+            changed += 1;
+        }
+    }
+    if changed > 0 {
+        writer.invalidate_calculation();
+        for sheet in written_by_sheet.keys() {
+            writer.sync_tables(sheet).map_err(internal)?;
+        }
+    }
+    Ok((changed, released))
+}
+
+impl SetCells<'_> {
+    /// The call's `revision`, where given, met by the head; else 0.1's `revision` refusal.
+    fn check_revision(&self, head: &Head<'_>) -> Result<(), ToolError> {
+        if let Some(revision) = self.revision {
+            if u64::try_from(revision).ok() != Some(head.version) {
+                return Err(edit_error(
+                    "revision",
+                    Some(format!(
+                        "the call was made for version {revision}; the workbook is at version {}: read what \
+                         changed, then write again",
+                        head.version
+                    )),
+                    &[],
+                    &[],
+                    0,
+                    &[],
+                    read_again(self.doc, "describe"),
+                ));
+            }
+        }
+        Ok(())
     }
 }
 
@@ -387,31 +420,13 @@ impl SetCells<'_> {
         let mut facts: HashMap<String, Facts> = HashMap::new();
         let mut masters: Vec<(usize, ooxml_sheets::write::SharedGroup)> = Vec::new();
         for item in &self.items {
-            let shown: String = item.address.trim_matches(py_space).chars().take(80).collect();
-            let parsed = parse_address(&item.address);
-            let Ok(Address::Range(range)) = parsed else {
-                if parsed.is_err() {
-                    refusals.add("bad_address", &shown, None);
-                } else {
-                    refusals.add("bad_address", &shown, Some(CELL_FORMS.into()));
-                }
+            let Some((sheet, cell, label)) = target(head, &item.address, refusals) else {
                 continue;
             };
-            let Some(cell) = range.cell().filter(|_| range.kind() == Kind::Cell) else {
-                refusals.add("bad_address", &shown, Some(CELL_FORMS.into()));
-                continue;
-            };
-            let Ok(sheet) = head.regions.sheet_of(head.book, range.sheet()) else {
-                refusals.add("bad_address", &shown, Some("no such sheet".into()));
-                continue;
-            };
-            let label = format_cell(
-                &quote_sheet(&sheet.name).unwrap_or_else(|_| sheet.name.clone()),
-                cell.row,
-                cell.column,
-            );
-            let (Some(part), true) = (sheet.part.clone(), sheet.kind.as_deref().unwrap_or("worksheet") == "worksheet")
-            else {
+            let (Some(part), true) = (
+                sheet.part.clone(),
+                sheet.kind.as_deref().unwrap_or("worksheet") == "worksheet",
+            ) else {
                 refusals.add("not_a_worksheet", &label, None);
                 continue;
             };
@@ -472,10 +487,50 @@ impl SetCells<'_> {
             }
             out.push(write);
         }
-        for (at, group) in masters {
-            let Some(write) = out.get(at) else { continue };
-            let written: BTreeSet<Cell> = out.iter().filter(|w| w.part == write.part).map(|w| w.cell).collect();
-            let moved = group.members.iter().filter(|m| !written.contains(m)).try_for_each(|member| {
+        shifted_masters(&out, masters, refusals);
+        Ok(out)
+    }
+}
+
+/// The sheet, cell and label `address` names; `None`, its refusal noted, where it names none.
+fn target<'h>(head: &Head<'h>, address: &str, refusals: &mut Refusals) -> Option<(&'h SheetEntry, Cell, String)> {
+    let shown: String = address.trim_matches(py_space).chars().take(80).collect();
+    let parsed = parse_address(address);
+    let Ok(Address::Range(range)) = parsed else {
+        if parsed.is_err() {
+            refusals.add("bad_address", &shown, None);
+        } else {
+            refusals.add("bad_address", &shown, Some(CELL_FORMS.into()));
+        }
+        return None;
+    };
+    let Some(cell) = range.cell().filter(|_| range.kind() == Kind::Cell) else {
+        refusals.add("bad_address", &shown, Some(CELL_FORMS.into()));
+        return None;
+    };
+    let Ok(sheet) = head.regions.sheet_of(head.book, range.sheet()) else {
+        refusals.add("bad_address", &shown, Some("no such sheet".into()));
+        return None;
+    };
+    let label = format_cell(
+        &quote_sheet(&sheet.name).unwrap_or_else(|_| sheet.name.clone()),
+        cell.row,
+        cell.column,
+    );
+    Some((sheet, cell, label))
+}
+
+/// Each written master of a shared formula group whose formula cannot be moved to the
+/// group's other cells refused (`shared_formula`).
+fn shifted_masters(out: &[Planned], masters: Vec<(usize, ooxml_sheets::write::SharedGroup)>, refusals: &mut Refusals) {
+    for (at, group) in masters {
+        let Some(write) = out.get(at) else { continue };
+        let written: BTreeSet<Cell> = out.iter().filter(|w| w.part == write.part).map(|w| w.cell).collect();
+        let moved = group
+            .members
+            .iter()
+            .filter(|m| !written.contains(m))
+            .try_for_each(|member| {
                 shift(
                     &group.text,
                     i64::from(member.row) - i64::from(write.cell.row),
@@ -483,14 +538,13 @@ impl SetCells<'_> {
                 )
                 .map(drop)
             });
-            if let Err(error) = moved {
-                let _ = error;
-                refusals.add("shared_formula", &write.label, Some(SHIFT_REFUSED.into()));
-            }
+        if moved.is_err() {
+            refusals.add("shared_formula", &write.label, Some(SHIFT_REFUSED.into()));
         }
-        Ok(out)
     }
+}
 
+impl SetCells<'_> {
     /// A refusal's way out: the same call writing over formulas, or the read of the first
     /// cell refused.
     fn way_out(&self, code: &str, first: &str) -> WayOut {
@@ -585,7 +639,12 @@ impl Facts {
             .filter_map(|t| {
                 let area = t.area?;
                 let rows = u32::try_from(t.header_rows).ok()?;
-                Some((area.first.row, area.first.row + rows - 1, area.first.column, area.last.column))
+                Some((
+                    area.first.row,
+                    area.first.row + rows - 1,
+                    area.first.column,
+                    area.last.column,
+                ))
             })
             .collect();
         Ok(Facts {
@@ -618,7 +677,11 @@ fn value_of(given: &Given, label: &str, refusals: &mut Refusals) -> Option<Given
         Given::Text(text) => {
             let length = text.chars().count();
             if length > MAX_TEXT {
-                refusals.add("text_too_long", label, Some(format!("{} characters", thousands(length))));
+                refusals.add(
+                    "text_too_long",
+                    label,
+                    Some(format!("{} characters", thousands(length))),
+                );
                 return None;
             }
             if needs_xstring(text) {
@@ -695,11 +758,9 @@ fn guards(facts: &Facts, content: &CellContent, write: &mut Planned, refusals: &
         );
         return false;
     }
-    if facts
-        .headers
-        .iter()
-        .any(|(top, bottom, left, right)| (*top..=*bottom).contains(&cell.row) && (*left..=*right).contains(&cell.column))
-    {
+    if facts.headers.iter().any(|(top, bottom, left, right)| {
+        (*top..=*bottom).contains(&cell.row) && (*left..=*right).contains(&cell.column)
+    }) {
         refusals.add("table_header", &label, None);
         return false;
     }
@@ -708,7 +769,8 @@ fn guards(facts: &Facts, content: &CellContent, write: &mut Planned, refusals: &
             refusals.add("formula_cell", &label, None);
             return false;
         }
-        if content.formula_type.as_deref() == Some("shared") && content.formula.as_deref().is_some_and(|f| !f.is_empty())
+        if content.formula_type.as_deref() == Some("shared")
+            && content.formula.as_deref().is_some_and(|f| !f.is_empty())
         {
             write.release = true;
         }
@@ -749,7 +811,12 @@ fn iso_serial(text: &str, date1904: bool) -> Option<f64> {
     if b.len() != 10 || b.get(4) != Some(&b'-') || b.get(7) != Some(&b'-') {
         return None;
     }
-    let part = |r: std::ops::Range<usize>| text.get(r).filter(|p| p.bytes().all(|c| c.is_ascii_digit()))?.parse().ok();
+    let part = |r: std::ops::Range<usize>| {
+        text.get(r)
+            .filter(|p| p.bytes().all(|c| c.is_ascii_digit()))?
+            .parse()
+            .ok()
+    };
     let (y, m, d): (i64, i64, i64) = (part(0..4)?, part(5..7)?, part(8..10)?);
     if !is_real_day(y, m, d) {
         return None;
@@ -797,7 +864,11 @@ fn validated(head: &Head<'_>, planned: &[Planned]) -> (Vec<String>, Vec<String>)
     let mut memo = Bounds::new();
     for write in planned {
         if !rules.contains_key(&write.part) {
-            let sheet = head.book.sheets().iter().find(|s| s.part.as_deref() == Some(&write.part));
+            let sheet = head
+                .book
+                .sheets()
+                .iter()
+                .find(|s| s.part.as_deref() == Some(&write.part));
             let found = match sheet {
                 Some(sheet) => head.regions.validations(head.book, head.sources, head.settings, sheet),
                 None => Ok(Vec::new()),
@@ -819,7 +890,15 @@ fn validated(head: &Head<'_>, planned: &[Planned]) -> (Vec<String>, Vec<String>)
             Given::Number(n) => Checked::Number(*n),
             Given::Bool(b) => Checked::Bool(*b),
         };
-        match check(head.book, head.regions, head.settings, rules, write.cell, &value, &mut memo) {
+        match check(
+            head.book,
+            head.regions,
+            head.settings,
+            rules,
+            write.cell,
+            &value,
+            &mut memo,
+        ) {
             Some(Found::Invalid) => invalid.push(write.label.clone()),
             Some(Found::Unchecked) => unchecked.push(write.label.clone()),
             None => {}
