@@ -39,6 +39,8 @@ pub struct Registry {
     batch: ToolSpec,
     /// `undo`'s definition: the session runs it over the documents' histories.
     undo: ToolSpec,
+    /// The kinds whose formats undo by scope, each with what one of its scopes is.
+    scoped: Vec<(DocKind, String)>,
 }
 
 impl Default for Registry {
@@ -47,6 +49,7 @@ impl Default for Registry {
             tools: Vec::new(),
             batch: crate::ReadBatch::spec(),
             undo: crate::Undo::spec(),
+            scoped: Vec::new(),
         }
     }
 }
@@ -104,10 +107,14 @@ impl Registry {
         &self.batch
     }
 
-    /// `undo` takes a scope ([`crate::ScopedUndo`]): a format whose documents undo by scope
-    /// registers it (a deck's slide); without one, `undo` is docx-agent's, document-wide.
-    pub fn undo_by_scope(&mut self) {
-        self.undo = crate::ScopedUndo::spec();
+    /// `undo` takes a scope for documents of `kind` ([`crate::ScopedUndo`]), `what` one of its
+    /// scopes is (`slide's (256)`, `sheet's (Sales)`): a format whose documents undo by scope
+    /// registers it; without one, `undo` is docx-agent's, document-wide.
+    pub fn undo_by_scope(&mut self, kind: DocKind, what: &str) {
+        if !self.scoped.iter().any(|(k, _)| *k == kind) {
+            self.scoped.push((kind, what.to_owned()));
+        }
+        self.undo = crate::ScopedUndo::spec_for(&self.scoped);
     }
 
     /// `undo`'s definition.

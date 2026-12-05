@@ -92,6 +92,8 @@ impl Format for SheetsFormat {
 
     fn register(&self, tools: &mut Registry) {
         ooxml_tools_sheets::register(&mut tools.registrar(self.kind()));
+        // a sheet's changes alone (`undo`'s scope: the book's SheetScopes)
+        tools.undo_by_scope(self.kind(), "sheet's (Sales)");
     }
 
     fn tool_hints(&self) -> Vec<(String, String)> {
