@@ -40,6 +40,8 @@ pub struct SlidesCall<'a> {
     pub sources: ooxml_tools_slides::DeckSources<'a>,
     /// What a check reads beside the deck.
     pub checking: ooxml_tools_slides::DeckChecking<'a>,
+    /// The deck as the session opened it, where the call saves it.
+    pub opened: Option<&'a ooxml_slides::Deck>,
 }
 
 impl FormatCall for SlidesCall<'_> {
@@ -66,6 +68,7 @@ impl FormatCall for SlidesCall<'_> {
             pictures: self.pictures,
             sources: self.sources,
             checking: self.checking,
+            opened: self.opened,
         };
         match run {
             Run::Read(read) => match read(&call, self.cancel) {

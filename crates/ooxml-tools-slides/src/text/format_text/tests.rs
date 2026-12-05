@@ -39,6 +39,7 @@ fn call<'a>(deck: &'a Deck, arguments: &'a Map<String, Value>) -> DeckCall<'a> {
         pictures: ooxml_tools_pictures::PictureInputs::default(),
         sources: crate::call::DeckSources::NONE,
         checking: crate::call::DeckChecking::NONE,
+        opened: None,
     }
 }
 

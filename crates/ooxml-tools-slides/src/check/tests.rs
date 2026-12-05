@@ -91,6 +91,7 @@ fn run(deck: &Deck, arguments: Value, memo: Option<&dyn crate::CheckMemo>, batch
             memo,
             ..DeckChecking::NONE
         },
+        opened: None,
     };
     let (args, _) = Check::accept(arguments, Some("pptx")).unwrap();
     match check(&args, &call, &Never) {
