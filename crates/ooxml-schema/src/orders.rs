@@ -329,6 +329,12 @@ pub mod local {
     /// `p:sp`.
     pub const SHAPE: Steps = &[&["nvSpPr"], &["spPr"], &["style"], &["txBody"], &["extLst"]];
 
+    /// `dgm:pt`.
+    pub const DIAGRAM_POINT: Steps = &[&["prSet"], &["spPr"], &["t"], &["extLst"]];
+
+    /// `dgm:dataModel`.
+    pub const DATA_MODEL: Steps = &[&["ptLst"], &["cxnLst"], &["bg"], &["whole"], &["extLst"]];
+
     /// `p:presentation`.
     pub const PRESENTATION: Steps = &[&["sldMasterIdLst"], &["notesMasterIdLst"], &["handoutMasterIdLst"], &["sldIdLst"], &["sldSz"], &["notesSz"], &["smartTags"], &["embeddedFontLst"], &["custShowLst"], &["photoAlbum"], &["custDataLst"], &["kinsoku"], &["defaultTextStyle"], &["modifyVerifier"], &["extLst"]];
 

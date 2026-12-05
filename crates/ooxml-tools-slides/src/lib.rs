@@ -13,7 +13,8 @@
 //! runs on, the shapes it stamps on their first mutation and the ids it draws), which the
 //! session's format commits; the editing tools ported ([`text`]: `ppt_set_text`, and the shared
 //! `replace_text`'s deck handler); the shape tools ported ([`shapes`]: `ppt_add_shape`,
-//! `ppt_add_picture`...); the table tools ported ([`tables`]: `ppt_add_table`); and the
+//! `ppt_add_picture`...); the table tools ported ([`tables`]: `ppt_add_table`); SmartArt's
+//! ([`smartart`]: `edit_smartart`); and the
 //! checks every changing deck call's reply carries ([`checks`]).
 //!
 //! Must not: lay out or draw, or change a deck but through the editor a call is handed (the
@@ -34,6 +35,7 @@ pub mod read;
 mod recorder;
 mod register;
 pub mod shapes;
+pub mod smartart;
 pub mod tables;
 pub mod text;
 pub mod undo_scope;

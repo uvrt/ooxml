@@ -22,7 +22,7 @@ use std::fmt;
 
 /// The tools a deck is served by today, besides the session's history (`undo`): what a
 /// not-supported refusal names as the way out.
-pub const SERVED: [&str; 19] = [
+pub const SERVED: [&str; 20] = [
     "open_document",
     "close_document",
     "read_blob",
@@ -42,6 +42,7 @@ pub const SERVED: [&str; 19] = [
     "ppt_add_table",
     "ppt_edit_table",
     "edit_chart",
+    "edit_smartart",
 ];
 
 /// The deck format's types: a tool reads, and edits through, one [`DeckCall`].
