@@ -1115,8 +1115,9 @@ The user's answers to §14's questions (2026-11-16):
     `check` rows held as exact entries under `deck-measure-font-dirs-pending-2026-12-05`, which lane ph4-cs's CS1c
     fixes and removes. A deck's save says its file's size as the Rust zip writer makes it, not Python's zipfile
     (`saved-size-from-rust-zip-2026-12-05`: the frozen streams' entry masks the size alone, the parts compared by
-    their hashes); four saves whose parts, written by earlier edits, differ from 0.1's are held as exact entries
-    under `deck-save-exposes-part-differences-pending-2026-12-05` while each is traced to its cause.
+    their hashes). Saves compare whole parts, and four differ from 0.1's harmlessly: a stamp's prefix, fixed `pa`
+    where 0.1's lxml numbered them (`stamp-prefix-fixed-2026-12-04`), and PNG fallbacks rasterised from SVG,
+    pixel-equal to 0.1's with other encoder bytes (`png-encoder-bytes-equal-pixels-2026-12-05`).
 17. **A workbook source serves only saved values Excel keeps (2026-12-02).** Values are never recalculated here.
     Measured through the Excel oracle (`crates/ooxml-oracle/excel/observations/saved-values-excel.json`), Excel
     keeps a formula's saved value on open unless the workbook asks for a full calculation, calculates manually, or

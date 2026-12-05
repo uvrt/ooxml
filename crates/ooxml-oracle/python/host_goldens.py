@@ -176,7 +176,8 @@ ALLOWED_DECISIONS = frozenset({"structured-problems-2026-11-25", "optimistic-bat
                                "touched-per-op-version-2026-12-05",
                                "deck-measure-font-dirs-pending-2026-12-05",
                                "saved-size-from-rust-zip-2026-12-05",
-                               "deck-save-exposes-part-differences-pending-2026-12-05"})
+                               "stamp-prefix-fixed-2026-12-04",
+                               "png-encoder-bytes-equal-pixels-2026-12-05"})
 #: Repository folders whose files an input may name instead of a copy in host/inputs.
 REPOSITORY_INPUTS = (ORACLE / "fixtures", ORACLE / "corpus", ORACLE / "cases" / "inputs",
                      DOCX_AGENT / "tests" / "goldens")
