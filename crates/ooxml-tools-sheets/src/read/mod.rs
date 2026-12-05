@@ -32,6 +32,7 @@
 
 mod annotate;
 mod catalogue;
+mod compare;
 mod dataset;
 mod derive;
 mod find;
@@ -49,6 +50,7 @@ mod validate;
 mod withheld;
 
 pub(crate) use catalogue::describe as describe_workbook;
+pub(crate) use compare::xlsx_compare;
 pub(crate) use dataset::read_dataset;
 pub(crate) use derive::{derive_alone, xlsx_derive};
 pub(crate) use find::find_text;
