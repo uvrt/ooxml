@@ -537,6 +537,50 @@ mod tests {
             .all(|p| *p == [0, 0, 0, 0]));
     }
 
+    /// A JPEG's EXIF orientation is not applied: PowerPoint and Word draw its stored pixels
+    /// (decision exif-orientation-2026-12-05; `observations/exif-orientation.json`,
+    /// `word/observations/exif-orientation-word.json`), whole or at a halving level. The
+    /// picture's quadrants are red, green, blue and yellow as stored; its EXIF says turn 90°.
+    #[test]
+    fn a_jpeg_draws_its_stored_pixels_whatever_its_exif_orientation() {
+        const TURNED: &[u8] = include_bytes!("../tests/data/quadrants-exif6.jpg");
+        let quadrants = |pixels: &[u8], width: usize, height: usize| -> Vec<[u8; 3]> {
+            [(1, 1), (3, 1), (1, 3), (3, 3)]
+                .iter()
+                .map(|&(x, y)| {
+                    let at = 4 * (y * height / 4 * width + x * width / 4);
+                    let p = pixels.get(at..at + 3).unwrap_or_default();
+                    [p[0], p[1], p[2]]
+                })
+                .collect()
+        };
+        let is = |rgb: [u8; 3], want: [u8; 3]| rgb.iter().zip(want).all(|(a, b)| a.abs_diff(b) < 40);
+        let stored = [[220, 30, 30], [30, 180, 30], [30, 30, 220], [230, 210, 20]];
+        let encoded = crate::data_uri::encode_base64(TURNED);
+        let svg = format!(
+            r#"<svg xmlns="http://www.w3.org/2000/svg" width="240" height="160"><image width="240" height="160" preserveAspectRatio="none" href="data:image/jpeg;base64,{encoded}"/></svg>"#
+        );
+        let whole = rasterise(&svg, &FontSet::empty(), &RasterOptions::default()).unwrap_or_else(|e| panic!("{e}"));
+        let seen = quadrants(whole.premultiplied(), 240, 160);
+        assert!(seen.iter().zip(stored).all(|(a, b)| is(*a, b)), "{seen:?}");
+        let data = Arc::new(TURNED.to_vec());
+        let ledger = Ledger::from(Charges::default());
+        let Some(usvg::ImageKind::Decoded(level)) = admitted(
+            "image/jpeg",
+            &data,
+            TURNED,
+            1,
+            Some(&Levels::default()),
+            &ledger,
+            || None,
+        ) else {
+            panic!("a decoded level");
+        };
+        assert_eq!((level.width(), level.height()), (120, 80));
+        let seen = quadrants(level.data(), 120, 80);
+        assert!(seen.iter().zip(stored).all(|(a, b)| is(*a, b)), "{seen:?}");
+    }
+
     /// A JPEG drawn at a halving level is decoded at that level by its scaled IDCT (decision
     /// jpeg-idct-levels-2026-12-05), not decoded whole and halved; a PNG still halves its whole
     /// decode. A level is made one way whatever asks for it.
