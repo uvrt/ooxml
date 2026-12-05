@@ -3,13 +3,15 @@
 //! date and the clock its fields read from it ([`DeckCall::clock`]), for an editing
 //! call the deck's editor its edits run through ([`DeckCall::editor`]), the session's
 //! blobs and what a picture is placed with, and the rows of the sources it names
-//! ([`DeckSources`])), the
+//! ([`DeckSources`]), and what a check reads beside the deck ([`DeckChecking`]: the
+//! application's minimum text sizes, the deck's memo of checks)), the
 //! format's types ([`Slides`]), and the refusal of a tool or form not ported yet
 //! ([`not_supported`], decision D1's shape).
 //!
 //! Must not: change the deck but through its editor.
 
 use crate::edit::DeckEditor;
+use crate::minimum::TextMinimums;
 use ooxml_numfmt::Locale;
 use ooxml_slides::Deck;
 use ooxml_slides_layout::fields::Clock;
@@ -18,17 +20,20 @@ use ooxml_tools::sources::{SourceMerge, SourceRefused, SourceRows, Sources, Unme
 use ooxml_tools::written::Written;
 use ooxml_tools::{FormatTypes, ToolError, WayOut};
 use serde_json::{Map, Value};
+use std::collections::BTreeMap;
 use std::fmt;
+use std::sync::Arc;
 
 /// The tools a deck is served by today, besides the session's history (`undo`): what a
 /// not-supported refusal names as the way out.
-pub const SERVED: [&str; 22] = [
+pub const SERVED: [&str; 23] = [
     "open_document",
     "close_document",
     "read_blob",
     "undo",
     "find_text",
     "replace_text",
+    "check",
     "describe",
     "ppt_read_slides",
     "ppt_design_facts",
@@ -91,6 +96,42 @@ pub struct DeckCall<'a> {
     pub pictures: ooxml_tools_pictures::PictureInputs<'a>,
     /// The rows of the sources the call names (`from`), as the host resolved them.
     pub sources: DeckSources<'a>,
+    /// What a check reads beside the deck.
+    pub checking: DeckChecking<'a>,
+}
+
+/// What a check reads beside the deck: the application's minimum text sizes, and the
+/// deck's memo of the checks made of the version the call reads.
+#[derive(Clone, Copy)]
+pub struct DeckChecking<'a> {
+    /// The application's minimum text size by kind of text (`deck_format(min_text_size=...)`):
+    /// what `small_text` lists text below. Empty: no minimum.
+    pub minimums: &'a TextMinimums,
+    /// The facts a check found of this version, kept by what it asked; `None`: none kept (a
+    /// call made outside a session).
+    pub memo: Option<&'a dyn CheckMemo>,
+}
+
+/// No minimum text size.
+static NO_MINIMUMS: TextMinimums = BTreeMap::new();
+
+impl DeckChecking<'_> {
+    /// No minimums, no memo.
+    pub const NONE: DeckChecking<'static> = DeckChecking {
+        minimums: &NO_MINIMUMS,
+        memo: None,
+    };
+}
+
+/// The facts the checks of one version of a deck found, kept by what each asked (0.1's
+/// `entry.check_cache`): a check asked again of the same version is answered from here. A
+/// memo answers only for the version it is handed for, so an edit's version is never
+/// answered with the facts of the one before.
+pub trait CheckMemo: Sync {
+    /// The facts kept under `key`, if any.
+    fn get(&self, key: &str) -> Option<Arc<Map<String, Value>>>;
+    /// Keep `facts` under `key`.
+    fn put(&self, key: String, facts: Arc<Map<String, Value>>);
 }
 
 /// The rows of the sources a call names, as the host resolved them before the call (a

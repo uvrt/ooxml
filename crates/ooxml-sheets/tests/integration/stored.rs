@@ -4,7 +4,7 @@
 //! trip, its data table's `f` kept byte for byte.
 
 use ooxml_opc::{Limits, Package};
-use ooxml_sheets::cells::{read_cells, stored_cells, ReadSettings, Stored, StoredValue};
+use ooxml_sheets::cells::{read_cells, stored_sheet, ReadSettings, Stored, StoredValue};
 use ooxml_sheets::write::{CellWrite, WorkbookWriter};
 use ooxml_sheets::{Cell, Workbook};
 use ooxml_zip::{Method, NewEntry, Writer};
@@ -56,7 +56,7 @@ fn with_data_table() -> Vec<u8> {
 #[test]
 fn cells_are_read_as_stored() {
     let book = Workbook::open(Arc::from(with_data_table()), &Limits::default()).unwrap();
-    let cells = stored_cells(&book, &book.sheets()[0]).unwrap();
+    let cells = stored_sheet(&book, &book.sheets()[0]).unwrap().cells;
     let opt = |s: &str| Some(s.to_owned());
     assert_eq!(
         cells[&(2, 2)].formula,

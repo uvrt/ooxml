@@ -3,12 +3,13 @@
 //! its formula as the file stores it ([`Stored`]: a shared group's member by its group's text
 //! and its place in the group, an array's or data table's other cells as the block's) and its
 //! value untyped ([`StoredValue`]: text, whichever form stores it, as stored before any
-//! redaction).
+//! redaction); and the sheet's structure the same pass meets ([`SheetStructure`]).
 //!
 //! Must not: type a value by its format, evaluate a formula, or give a cell's content in a
 //! message.
 
 use super::area_of;
+use super::structure::SheetStructure;
 use crate::book::{decode_xstring, SharedStrings, SheetEntry};
 use crate::store::{CellRef, FormulaKind, FormulaRef, Item, Kind};
 use crate::{Area, SheetsError, Workbook};
@@ -80,23 +81,39 @@ pub struct StoredCell {
     pub value: Option<StoredValue>,
 }
 
-/// Every cell of `sheet` that holds a value or a formula, by its row and column (see the
-/// module's notes); empty for a sheet without a part.
+/// A sheet as stored: every cell that holds a value or a formula, by its row and column, and
+/// what the same pass met of its structure.
+#[derive(Debug, Clone, Default)]
+pub struct StoredSheet {
+    /// The cells.
+    pub cells: BTreeMap<(u32, u32), StoredCell>,
+    /// Its merges, data validations and conditional formats.
+    pub structure: SheetStructure,
+}
+
+/// `sheet` as stored (see the module's notes); empty for a sheet without a part.
 ///
 /// # Errors
 /// The sheet's or the shared strings' XML error.
-pub fn stored_cells(workbook: &Workbook, sheet: &SheetEntry) -> Result<BTreeMap<(u32, u32), StoredCell>, SheetsError> {
-    let mut out = BTreeMap::new();
+pub fn stored_sheet(workbook: &Workbook, sheet: &SheetEntry) -> Result<StoredSheet, SheetsError> {
+    let mut found = StoredSheet::default();
     let Some(part) = sheet.part.as_deref() else {
-        return Ok(out);
+        return Ok(found);
     };
     let Some(store) = workbook.store(part)? else {
-        return Ok(out);
+        return Ok(found);
     };
     let strings = workbook.strings_as_stored()?;
     let mut forms = Forms::default();
-    store.items_from(0, false, &mut |item| {
-        let Item::Row(view) = item else { return true };
+    let (out, structure) = (&mut found.cells, &mut found.structure);
+    store.items_from(0, true, &mut |item| {
+        let view = match item {
+            Item::Row(view) => view,
+            Item::Other(element) => {
+                structure.note(element);
+                return true;
+            }
+        };
         for node in view.cells() {
             if node.off_grid() {
                 continue;
@@ -139,7 +156,7 @@ pub fn stored_cells(workbook: &Workbook, sheet: &SheetEntry) -> Result<BTreeMap<
             }
         }
     }
-    Ok(out)
+    Ok(found)
 }
 
 /// What a pass meets of the formulas that reach beyond their cell.
