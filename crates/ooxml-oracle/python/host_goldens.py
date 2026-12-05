@@ -174,7 +174,9 @@ ALLOWED_DECISIONS = frozenset({"structured-problems-2026-11-25", "optimistic-bat
                                "alternate-content-requires-2026-12-03",
                                "anchor-centre-2026-12-04",
                                "touched-per-op-version-2026-12-05",
-                               "deck-measure-font-dirs-pending-2026-12-05"})
+                               "deck-measure-font-dirs-pending-2026-12-05",
+                               "saved-size-from-rust-zip-2026-12-05",
+                               "deck-save-exposes-part-differences-pending-2026-12-05"})
 #: Repository folders whose files an input may name instead of a copy in host/inputs.
 REPOSITORY_INPUTS = (ORACLE / "fixtures", ORACLE / "corpus", ORACLE / "cases" / "inputs",
                      DOCX_AGENT / "tests" / "goldens")
@@ -1377,7 +1379,10 @@ def differences(recorded: list[dict], replayed: list[dict]) -> list[dict]:
         paths = sorted(path for path in set(a) | set(b) if a.get(path, KeyError) != b.get(path, KeyError))
         out.append({"at": want.get("at", have.get("at")), "event": want.get("event", have.get("event")),
                     "tool": want.get("tool"), "arguments": want.get("arguments"), "paths": paths,
-                    "want": {p: a.get(p) for p in paths[:5]}, "have": {p: b.get(p) for p in paths[:5]}})
+                    "want": {p: a.get(p) for p in paths[:5]}, "have": {p: b.get(p) for p in paths[:5]},
+                    # every string leaf, for an entry's `masked` (unlisted); not reported
+                    "strings": {p: (a.get(p), b.get(p)) for p in paths
+                                if isinstance(a.get(p), str) and isinstance(b.get(p), str)}})
     return out
 
 
@@ -1429,12 +1434,27 @@ def unlisted(stream: str, case: str, found: list[dict], entries: list[dict]) -> 
             if "arguments" in entry and not _subset(difference.get("arguments"), entry["arguments"]):
                 continue
             admitted = [p for p in paths if any(_under(q, f) for q in (p, _op_own(p)) for f in entry["fields"])]
+            if "masked" in entry:
+                admitted = [p for p in admitted if _equal_masked(difference, p, entry["masked"])]
             if admitted:
                 used.add(index)
                 paths = [p for p in paths if p not in admitted]
         if paths:
-            left.append({**difference, "paths": paths})
+            said = {key: value for key, value in difference.items() if key != "strings"}
+            left.append({**said, "paths": paths})
     return left, used
+
+
+def _equal_masked(difference: dict, path: str, masked: str) -> bool:
+    """Whether the recorded and replayed strings at ``path`` are equal with each match of the
+    regular expression ``masked`` (an entry's ``masked``) taken out: the entry admits that
+    part of a field alone, the rest still compared. A value the difference does not carry,
+    or that is not a string, is not admitted."""
+    found = difference.get("strings", {}).get(path)
+    if found is None:
+        return False
+    a, b = found
+    return re.sub(masked, "", a) == re.sub(masked, "", b)
 
 
 def _under(path: str, field: str) -> bool:
