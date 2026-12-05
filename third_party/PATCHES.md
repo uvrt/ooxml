@@ -22,6 +22,22 @@ its pixels instead of as a PNG to decode again.
 - `resvg/src/image.rs`: `render_raster` draws a decoded image's pixels as they are, borrowed
   (`PixmapRef::from_bytes`); every other kind is decoded as before.
 
+### Alpha-only blurs (Phase 4 R3, fix E)
+
+A blur whose colour channels are all zero (`in="SourceAlpha"`), or whose colour is not read
+afterwards (a drop shadow's flood reads the blurred alpha only), blurs only its alpha channel.
+The pixels are the same: each channel blurs on its own, zeros blur to zeros, and the flood
+overwrites the colour.
+
+- `resvg/src/filter/box_blur.rs`: the box blur's passes are generic over a `Channels` trait (an
+  RGBA pixel, or one channel), the arithmetic per channel unchanged; `apply_alpha` blurs the
+  alpha channel alone, copied out as a plane.
+- `resvg/src/filter/iir_blur.rs`: `apply_alpha` runs channel 3 only.
+- `resvg/src/filter/mod.rs`: `apply_blur` takes `apply_alpha` when every colour channel is zero;
+  `apply_drop_shadow`'s blur and flood are `flooded_shadow`, which blurs the alpha only. Tests:
+  the alpha of both blurs equal (box and IIR, several sigmas), colourless images equal pixel for
+  pixel, and drop shadows equal under varying flood colours and opacities.
+
 ## Re-applying on an upgrade
 
 1. Copy each new published crate (`~/.cargo/registry/src/*/usvg-<version>/`, `resvg-<version>/`)

@@ -20,16 +20,132 @@ const STEPS: usize = 5;
 /// # Allocations
 ///
 /// This method will allocate a copy of the `src` image as a back buffer.
-pub fn apply(sigma_x: f64, sigma_y: f64, mut src: ImageRefMut) {
+pub fn apply(sigma_x: f64, sigma_y: f64, src: ImageRefMut) {
+    let (width, height) = (src.width as usize, src.height as usize);
+    blur(sigma_x, sigma_y, width, height, src.data);
+}
+
+/// Applies a box blur to the alpha channel only, leaving the colour channels as they are
+/// (patched in for ooxml: see third_party/PATCHES.md).
+///
+/// The same alpha as [`apply`] gives, for a fraction of the work: for an image whose colour
+/// channels are all zero (`SourceAlpha`), or whose colour is not read after the blur.
+///
+/// # Allocations
+///
+/// This method will allocate the alpha channel twice.
+pub fn apply_alpha(sigma_x: f64, sigma_y: f64, src: ImageRefMut) {
+    let (width, height) = (src.width as usize, src.height as usize);
+    let mut alpha: Vec<u8> = src.data.iter().map(|p| p.a).collect();
+    blur(sigma_x, sigma_y, width, height, &mut alpha);
+    for (p, a) in src.data.iter_mut().zip(alpha) {
+        p.a = a;
+    }
+}
+
+/// The pixels a blur averages: an RGBA pixel, or one channel.
+// The passes are generic over the channels they blur (patched in for ooxml: see PATCHES.md).
+trait Channels: Copy + Default {
+    /// A running sum of pixels.
+    type Sum: Copy;
+
+    /// `n` times `p`.
+    fn times(n: isize, p: Self) -> Self::Sum;
+    /// `sum` plus `p`.
+    fn add(sum: &mut Self::Sum, p: Self);
+    /// `sum` plus `other`.
+    fn add_sum(sum: &mut Self::Sum, other: Self::Sum);
+    /// `sum` plus `a` less `b`.
+    fn add_difference(sum: &mut Self::Sum, a: Self, b: Self);
+    /// `sum` times `iarr`, rounded.
+    fn scaled(sum: Self::Sum, iarr: f32) -> Self;
+}
+
+impl Channels for RGBA8 {
+    type Sum = [isize; 4];
+
+    #[inline]
+    fn times(n: isize, p: Self) -> Self::Sum {
+        [
+            n * p.r as isize,
+            n * p.g as isize,
+            n * p.b as isize,
+            n * p.a as isize,
+        ]
+    }
+
+    #[inline]
+    fn add(sum: &mut Self::Sum, p: Self) {
+        sum[0] += p.r as isize;
+        sum[1] += p.g as isize;
+        sum[2] += p.b as isize;
+        sum[3] += p.a as isize;
+    }
+
+    #[inline]
+    fn add_sum(sum: &mut Self::Sum, other: Self::Sum) {
+        for (s, o) in sum.iter_mut().zip(other) {
+            *s += o;
+        }
+    }
+
+    #[inline]
+    fn add_difference(sum: &mut Self::Sum, a: Self, b: Self) {
+        sum[0] += sub(a.r, b.r);
+        sum[1] += sub(a.g, b.g);
+        sum[2] += sub(a.b, b.b);
+        sum[3] += sub(a.a, b.a);
+    }
+
+    #[inline]
+    fn scaled(sum: Self::Sum, iarr: f32) -> Self {
+        RGBA8 {
+            r: round(sum[0] as f32 * iarr) as u8,
+            g: round(sum[1] as f32 * iarr) as u8,
+            b: round(sum[2] as f32 * iarr) as u8,
+            a: round(sum[3] as f32 * iarr) as u8,
+        }
+    }
+}
+
+impl Channels for u8 {
+    type Sum = isize;
+
+    #[inline]
+    fn times(n: isize, p: Self) -> Self::Sum {
+        n * p as isize
+    }
+
+    #[inline]
+    fn add(sum: &mut Self::Sum, p: Self) {
+        *sum += p as isize;
+    }
+
+    #[inline]
+    fn add_sum(sum: &mut Self::Sum, other: Self::Sum) {
+        *sum += other;
+    }
+
+    #[inline]
+    fn add_difference(sum: &mut Self::Sum, a: Self, b: Self) {
+        *sum += sub(a, b);
+    }
+
+    #[inline]
+    fn scaled(sum: Self::Sum, iarr: f32) -> Self {
+        round(sum as f32 * iarr) as u8
+    }
+}
+
+fn blur<P: Channels>(sigma_x: f64, sigma_y: f64, width: usize, height: usize, data: &mut [P]) {
     let boxes_horz = create_box_gauss(sigma_x as f32);
     let boxes_vert = create_box_gauss(sigma_y as f32);
-    let mut backbuf = src.data.to_vec();
-    let mut backbuf = ImageRefMut::new(src.width, src.height, &mut backbuf);
+    let mut backbuf = data.to_vec();
 
     for (box_size_horz, box_size_vert) in boxes_horz.iter().zip(boxes_vert.iter()) {
         let radius_horz = ((box_size_horz - 1) / 2) as usize;
         let radius_vert = ((box_size_vert - 1) / 2) as usize;
-        box_blur_impl(radius_horz, radius_vert, &mut backbuf, &mut src);
+        box_blur_impl(radius_horz, radius_vert, width, height, &mut backbuf, data);
     }
 }
 
@@ -71,25 +187,30 @@ fn create_box_gauss(sigma: f32) -> [i32; STEPS] {
 }
 
 #[inline]
-fn box_blur_impl(
+fn box_blur_impl<P: Channels>(
     blur_radius_horz: usize,
     blur_radius_vert: usize,
-    backbuf: &mut ImageRefMut,
-    frontbuf: &mut ImageRefMut,
+    width: usize,
+    height: usize,
+    backbuf: &mut [P],
+    frontbuf: &mut [P],
 ) {
-    box_blur_vert(blur_radius_vert, frontbuf, backbuf);
-    box_blur_horz(blur_radius_horz, backbuf, frontbuf);
+    box_blur_vert(blur_radius_vert, width, height, frontbuf, backbuf);
+    box_blur_horz(blur_radius_horz, width, height, backbuf, frontbuf);
 }
 
 #[inline]
-fn box_blur_vert(blur_radius: usize, backbuf: &ImageRefMut, frontbuf: &mut ImageRefMut) {
+fn box_blur_vert<P: Channels>(
+    blur_radius: usize,
+    width: usize,
+    height: usize,
+    backbuf: &[P],
+    frontbuf: &mut [P],
+) {
     if blur_radius == 0 {
-        frontbuf.data.copy_from_slice(backbuf.data);
+        frontbuf.copy_from_slice(backbuf);
         return;
     }
-
-    let width = backbuf.width as usize;
-    let height = backbuf.height as usize;
 
     let iarr = 1.0 / (blur_radius + blur_radius + 1) as f32;
     let blur_radius_prev = blur_radius as isize - height as isize;
@@ -102,54 +223,37 @@ fn box_blur_vert(blur_radius: usize, backbuf: &ImageRefMut, frontbuf: &mut Image
         let mut li = ti;
         let mut ri = ti + blur_radius * width;
 
-        let fv = RGBA8::default();
-        let lv = RGBA8::default();
+        let fv = P::default();
+        let lv = P::default();
 
-        let mut val_r = blur_radius_next * (fv.r as isize);
-        let mut val_g = blur_radius_next * (fv.g as isize);
-        let mut val_b = blur_radius_next * (fv.b as isize);
-        let mut val_a = blur_radius_next * (fv.a as isize);
+        let mut val = P::times(blur_radius_next, fv);
 
         // Get the pixel at the specified index, or the first pixel of the column
         // if the index is beyond the top edge of the image
         let get_top = |i| {
-            if i < col_start { fv } else { backbuf.data[i] }
+            if i < col_start { fv } else { backbuf[i] }
         };
 
         // Get the pixel at the specified index, or the last pixel of the column
         // if the index is beyond the bottom edge of the image
         let get_bottom = |i| {
-            if i > col_end { lv } else { backbuf.data[i] }
+            if i > col_end { lv } else { backbuf[i] }
         };
 
         for j in 0..cmp::min(blur_radius, height) {
-            let bb = backbuf.data[ti + j * width];
-            val_r += bb.r as isize;
-            val_g += bb.g as isize;
-            val_b += bb.b as isize;
-            val_a += bb.a as isize;
+            P::add(&mut val, backbuf[ti + j * width]);
         }
         if blur_radius > height {
-            val_r += blur_radius_prev * (lv.r as isize);
-            val_g += blur_radius_prev * (lv.g as isize);
-            val_b += blur_radius_prev * (lv.b as isize);
-            val_a += blur_radius_prev * (lv.a as isize);
+            let before = P::times(blur_radius_prev, lv);
+            P::add_sum(&mut val, before);
         }
 
         for _ in 0..cmp::min(height, blur_radius + 1) {
             let bb = get_bottom(ri);
             ri += width;
-            val_r += sub(bb.r, fv.r);
-            val_g += sub(bb.g, fv.g);
-            val_b += sub(bb.b, fv.b);
-            val_a += sub(bb.a, fv.a);
+            P::add_difference(&mut val, bb, fv);
 
-            frontbuf.data[ti] = RGBA8 {
-                r: round(val_r as f32 * iarr) as u8,
-                g: round(val_g as f32 * iarr) as u8,
-                b: round(val_b as f32 * iarr) as u8,
-                a: round(val_a as f32 * iarr) as u8,
-            };
+            frontbuf[ti] = P::scaled(val, iarr);
             ti += width;
         }
 
@@ -159,22 +263,14 @@ fn box_blur_vert(blur_radius: usize, backbuf: &ImageRefMut, frontbuf: &mut Image
         }
 
         for _ in (blur_radius + 1)..(height - blur_radius) {
-            let bb1 = backbuf.data[ri];
+            let bb1 = backbuf[ri];
             ri += width;
-            let bb2 = backbuf.data[li];
+            let bb2 = backbuf[li];
             li += width;
 
-            val_r += sub(bb1.r, bb2.r);
-            val_g += sub(bb1.g, bb2.g);
-            val_b += sub(bb1.b, bb2.b);
-            val_a += sub(bb1.a, bb2.a);
+            P::add_difference(&mut val, bb1, bb2);
 
-            frontbuf.data[ti] = RGBA8 {
-                r: round(val_r as f32 * iarr) as u8,
-                g: round(val_g as f32 * iarr) as u8,
-                b: round(val_b as f32 * iarr) as u8,
-                a: round(val_a as f32 * iarr) as u8,
-            };
+            frontbuf[ti] = P::scaled(val, iarr);
             ti += width;
         }
 
@@ -182,31 +278,26 @@ fn box_blur_vert(blur_radius: usize, backbuf: &ImageRefMut, frontbuf: &mut Image
             let bb = get_top(li);
             li += width;
 
-            val_r += sub(lv.r, bb.r);
-            val_g += sub(lv.g, bb.g);
-            val_b += sub(lv.b, bb.b);
-            val_a += sub(lv.a, bb.a);
+            P::add_difference(&mut val, lv, bb);
 
-            frontbuf.data[ti] = RGBA8 {
-                r: round(val_r as f32 * iarr) as u8,
-                g: round(val_g as f32 * iarr) as u8,
-                b: round(val_b as f32 * iarr) as u8,
-                a: round(val_a as f32 * iarr) as u8,
-            };
+            frontbuf[ti] = P::scaled(val, iarr);
             ti += width;
         }
     }
 }
 
 #[inline]
-fn box_blur_horz(blur_radius: usize, backbuf: &ImageRefMut, frontbuf: &mut ImageRefMut) {
+fn box_blur_horz<P: Channels>(
+    blur_radius: usize,
+    width: usize,
+    height: usize,
+    backbuf: &[P],
+    frontbuf: &mut [P],
+) {
     if blur_radius == 0 {
-        frontbuf.data.copy_from_slice(backbuf.data);
+        frontbuf.copy_from_slice(backbuf);
         return;
     }
-
-    let width = backbuf.width as usize;
-    let height = backbuf.height as usize;
 
     let iarr = 1.0 / (blur_radius + blur_radius + 1) as f32;
     let blur_radius_prev = blur_radius as isize - width as isize;
@@ -219,55 +310,38 @@ fn box_blur_horz(blur_radius: usize, backbuf: &ImageRefMut, frontbuf: &mut Image
         let mut li = ti;
         let mut ri = ti + blur_radius;
 
-        let fv = RGBA8::default();
-        let lv = RGBA8::default();
+        let fv = P::default();
+        let lv = P::default();
 
-        let mut val_r = blur_radius_next * (fv.r as isize);
-        let mut val_g = blur_radius_next * (fv.g as isize);
-        let mut val_b = blur_radius_next * (fv.b as isize);
-        let mut val_a = blur_radius_next * (fv.a as isize);
+        let mut val = P::times(blur_radius_next, fv);
 
         // Get the pixel at the specified index, or the first pixel of the row
         // if the index is beyond the left edge of the image
         let get_left = |i| {
-            if i < row_start { fv } else { backbuf.data[i] }
+            if i < row_start { fv } else { backbuf[i] }
         };
 
         // Get the pixel at the specified index, or the last pixel of the row
         // if the index is beyond the right edge of the image
         let get_right = |i| {
-            if i > row_end { lv } else { backbuf.data[i] }
+            if i > row_end { lv } else { backbuf[i] }
         };
 
         for j in 0..cmp::min(blur_radius, width) {
-            let bb = backbuf.data[ti + j]; // VERTICAL: ti + j * width
-            val_r += bb.r as isize;
-            val_g += bb.g as isize;
-            val_b += bb.b as isize;
-            val_a += bb.a as isize;
+            P::add(&mut val, backbuf[ti + j]); // VERTICAL: ti + j * width
         }
         if blur_radius > width {
-            val_r += blur_radius_prev * (lv.r as isize);
-            val_g += blur_radius_prev * (lv.g as isize);
-            val_b += blur_radius_prev * (lv.b as isize);
-            val_a += blur_radius_prev * (lv.a as isize);
+            let before = P::times(blur_radius_prev, lv);
+            P::add_sum(&mut val, before);
         }
 
         // Process the left side where we need pixels from beyond the left edge
         for _ in 0..cmp::min(width, blur_radius + 1) {
             let bb = get_right(ri);
             ri += 1;
-            val_r += sub(bb.r, fv.r);
-            val_g += sub(bb.g, fv.g);
-            val_b += sub(bb.b, fv.b);
-            val_a += sub(bb.a, fv.a);
+            P::add_difference(&mut val, bb, fv);
 
-            frontbuf.data[ti] = RGBA8 {
-                r: round(val_r as f32 * iarr) as u8,
-                g: round(val_g as f32 * iarr) as u8,
-                b: round(val_b as f32 * iarr) as u8,
-                a: round(val_a as f32 * iarr) as u8,
-            };
+            frontbuf[ti] = P::scaled(val, iarr);
             ti += 1; // VERTICAL : ti += width, same with the other areas
         }
 
@@ -279,22 +353,14 @@ fn box_blur_horz(blur_radius: usize, backbuf: &ImageRefMut, frontbuf: &mut Image
         // Process the middle where we know we won't bump into borders
         // without the extra indirection of get_left/get_right. This is faster.
         for _ in (blur_radius + 1)..(width - blur_radius) {
-            let bb1 = backbuf.data[ri];
+            let bb1 = backbuf[ri];
             ri += 1;
-            let bb2 = backbuf.data[li];
+            let bb2 = backbuf[li];
             li += 1;
 
-            val_r += sub(bb1.r, bb2.r);
-            val_g += sub(bb1.g, bb2.g);
-            val_b += sub(bb1.b, bb2.b);
-            val_a += sub(bb1.a, bb2.a);
+            P::add_difference(&mut val, bb1, bb2);
 
-            frontbuf.data[ti] = RGBA8 {
-                r: round(val_r as f32 * iarr) as u8,
-                g: round(val_g as f32 * iarr) as u8,
-                b: round(val_b as f32 * iarr) as u8,
-                a: round(val_a as f32 * iarr) as u8,
-            };
+            frontbuf[ti] = P::scaled(val, iarr);
             ti += 1;
         }
 
@@ -303,17 +369,9 @@ fn box_blur_horz(blur_radius: usize, backbuf: &ImageRefMut, frontbuf: &mut Image
             let bb = get_left(li);
             li += 1;
 
-            val_r += sub(lv.r, bb.r);
-            val_g += sub(lv.g, bb.g);
-            val_b += sub(lv.b, bb.b);
-            val_a += sub(lv.a, bb.a);
+            P::add_difference(&mut val, lv, bb);
 
-            frontbuf.data[ti] = RGBA8 {
-                r: round(val_r as f32 * iarr) as u8,
-                g: round(val_g as f32 * iarr) as u8,
-                b: round(val_b as f32 * iarr) as u8,
-                a: round(val_a as f32 * iarr) as u8,
-            };
+            frontbuf[ti] = P::scaled(val, iarr);
             ti += 1;
         }
     }

@@ -8,13 +8,16 @@ variants in order. Word's PDF of it: each picture's image object (its colour spa
 whether the JPEG is carried as it is), and each patch's colour on the page drawn at 2 x against
 the candidate conversions. Writes ``crates/ooxml-oracle/word/observations/cmyk-jpeg-word.json``.
 
-    python crates/ooxml-oracle/word/probes/cmyk_jpeg_probe.py
+    python crates/ooxml-oracle/word/probes/cmyk_jpeg_probe.py --profile PATH
+
+``--profile``: the CMYK profile the adobe-icc variant embeds (such as Adobe's EuroscaleCoated.icc).
 
 Needs Pillow, NumPy and pypdfium2 in the Python running it.
 """
 
 from __future__ import annotations
 
+import functools
 import importlib.util
 import io
 import json
@@ -41,6 +44,7 @@ W_NS = ('xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" 
         'xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"')
 
 
+@functools.cache
 def cmyk_pictures():
     """PowerPoint's probe's pictures (``powerpoint/probes/cmyk_pictures.py``), loaded by its path
     when the probe runs: PowerPoint's probes stay off this folder's import path (their names
@@ -139,6 +143,12 @@ def images(pdf: Path) -> list[dict]:
 
 
 def main() -> int:
+    import argparse
+
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--profile", type=Path, required=True,
+                        help="the CMYK profile the adobe-icc variant embeds (such as Adobe's EuroscaleCoated.icc)")
+    cmyk_pictures().use_embedded(parser.parse_args().profile)
     with oracle.session() as word:
         pdf = word.export_pdf(document(), name="cmyk-jpeg")
     if not pdf:
