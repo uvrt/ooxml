@@ -40,11 +40,14 @@ pub fn translate_named(pattern: &str) -> Result<(String, usize, HashMap<String, 
 
 /// `pattern` written in `fancy-regex`'s syntax, meaning what Python's `re` means by it, for a
 /// match of a whole text (`re.fullmatch`), where a pattern that can match the empty string
-/// means what it does in Python.
+/// means what it does in Python. Only for [`super::PyFullMatch`]: a whole text is matched
+/// once, so an empty match cannot start a second one, and 0.1.43's callers of
+/// `re.fullmatch` (`xlsx_validate_data`'s `pattern`) take such patterns. Every search
+/// that goes on after a match keeps [`translate`]'s refusal.
 ///
 /// # Errors
 /// [`Unsupported`] with why: Python refuses it, or its meaning would differ.
-pub fn translate_whole(pattern: &str) -> Result<String, Unsupported> {
+pub(super) fn translate_whole(pattern: &str) -> Result<String, Unsupported> {
     parsed(pattern).map(|(parser, _)| parser.out)
 }
 

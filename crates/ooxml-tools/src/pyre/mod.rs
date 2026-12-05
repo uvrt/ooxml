@@ -25,7 +25,8 @@ mod translate;
 
 use template::Piece;
 
-pub use translate::{translate, translate_named, translate_whole};
+use translate::translate_whole;
+pub use translate::{translate, translate_named};
 
 use std::collections::HashMap;
 
@@ -245,6 +246,17 @@ mod tests {
         assert!(!whole("a.b", "a\nb"));
         assert_eq!(PyFullMatch::new("(").err().and_then(|e| e.python_pos), Some(0));
         assert!(PyFullMatch::new("(?x)a b").is_err());
+    }
+
+    #[test]
+    fn a_whole_match_that_would_backtrack_without_end_gives_up() {
+        // a back-reference sends the search to the backtracking engine, where nested
+        // repeats over 40 a's take far more than the million steps allowed
+        let regex = PyFullMatch::new(r"(a+)+\1b").unwrap();
+        let text = "a".repeat(40);
+        let error = regex.matches(&text).unwrap_err();
+        assert!(error.why.starts_with("the search gave up"), "{}", error.why);
+        assert!(regex.matches("aab").unwrap());
     }
 
     fn find(pattern: &str, text: &str) -> Vec<(usize, usize)> {
