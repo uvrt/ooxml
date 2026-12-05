@@ -94,7 +94,7 @@ pub(crate) fn loose_text(text: &str) -> String {
 }
 
 /// `text` without the white space Python's `str.strip` drops.
-fn strip(text: &str) -> &str {
+pub(crate) fn strip(text: &str) -> &str {
     text.trim_matches(is_space)
 }
 
@@ -396,7 +396,7 @@ impl Test {
 }
 
 /// Two keys equal as Python compares them.
-fn same(key: &Key, wanted: &Key) -> bool {
+pub(crate) fn same(key: &Key, wanted: &Key) -> bool {
     match (key, wanted) {
         (Key::Number(a), Key::Number(b)) => a == b,
         (Key::Moment(a), Key::Moment(b)) => a == b,
@@ -407,7 +407,7 @@ fn same(key: &Key, wanted: &Key) -> bool {
 }
 
 /// Two keys ordered, where they are of one ordered kind.
-fn ordered(key: &Key, wanted: &Key) -> Option<std::cmp::Ordering> {
+pub(crate) fn ordered(key: &Key, wanted: &Key) -> Option<std::cmp::Ordering> {
     match (key, wanted) {
         (Key::Number(a), Key::Number(b)) => a.partial_cmp(b),
         (Key::Moment(a), Key::Moment(b)) => Some(a.cmp(b)),

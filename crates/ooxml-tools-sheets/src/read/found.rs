@@ -13,7 +13,9 @@ use crate::args::XlsxRead;
 use crate::call::{refusal, BookCall};
 use crate::markdown::cell_markdown;
 use ooxml_base::pyfmt::repr_str;
-use ooxml_sheets::address::{format_range, Address, Column, RangeAddress, Row, Selection, Span, TableAddress};
+use ooxml_sheets::address::{
+    format_range, quote_sheet, Address, Column, RangeAddress, Row, Selection, Span, TableAddress,
+};
 use ooxml_sheets::book::SheetEntry;
 use ooxml_sheets::cells::{read_area, SharedGroups, TypedCell, ValueType};
 use ooxml_sheets::source::{read_table, Region, SourceError, SourceErrorKind, TableCells};
@@ -511,6 +513,56 @@ pub(super) fn table_value(
         ),
         None => ReadValue::blank(place),
     })
+}
+
+/// The value at `position` and `offset` of a pass over some of a table's columns (0.1's
+/// `Workbook._read` of their data rows alone): cleaned where a rule changed it, a shared
+/// formula knowing its group only when the group's first cell lies in `window`
+/// ([`pass_window`]); blank at its place where the sheet stores no cell.
+pub(super) fn pass_value(
+    call: &BookCall<'_>,
+    cells: &TableCells<'_>,
+    (position, offset): (usize, usize),
+    window: &[(String, Area)],
+) -> ReadValue {
+    match cells.cell(position, offset) {
+        Some(cell) => {
+            let place = cells
+                .place(position, offset)
+                .map_or_else(|| (String::new(), cell.cell), |(sheet, _)| (sheet, cell.cell));
+            ReadValue::of(cell, place, false, cells.cleaned(position, offset), call.settings, None).confined(window)
+        }
+        None => ReadValue::blank(
+            cells
+                .place(position, offset)
+                .unwrap_or_else(|| (String::new(), Cell { row: 1, column: 1 })),
+        ),
+    }
+}
+
+/// A pass's window: the data rows (`data`) of the columns from `left` to `right` (the
+/// region's own), as each sheet's written name and its cells.
+pub(super) fn pass_window(cells: &TableCells<'_>, data: Area, (left, right): (usize, usize)) -> Vec<(String, Area)> {
+    let at = |offset: usize| data.first.column + u32::try_from(offset).unwrap_or(0);
+    let own = Area {
+        first: Cell {
+            row: data.first.row,
+            column: at(left),
+        },
+        last: Cell {
+            row: data.last.row,
+            column: at(right),
+        },
+    };
+    let written = |sheet: &str| quote_sheet(sheet).unwrap_or_else(|_| sheet.to_owned());
+    match &cells.region.span {
+        None => vec![(written(&cells.region.sheet), own)],
+        Some(span) => span
+            .located(own)
+            .into_iter()
+            .map(|(sheet, area)| (written(sheet), area))
+            .collect(),
+    }
 }
 
 /// A text cell's Markdown (0.1's `Value.markdown`), when `shown` asks for it.

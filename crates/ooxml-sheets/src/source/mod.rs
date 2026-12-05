@@ -40,6 +40,7 @@ mod reaching;
 mod region;
 mod regions;
 mod span;
+mod spec;
 mod table;
 mod validations;
 
@@ -53,6 +54,7 @@ pub use region::{shape, NamesRows, Region, RegionKind, Selected, Shape};
 pub use regions::Regions;
 pub(crate) use regions::{covered, meet, named};
 pub use span::{Part, Run, Span};
+pub use spec::RegionSpec;
 pub use table::{read_region, read_table, CleanedValue, RowKeys, TableCells};
 pub use validations::{ListSource, ValidationRule, ALLOWED_CAP};
 

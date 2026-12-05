@@ -11,14 +11,15 @@
 //!
 //! Must not: give a validation's formula.
 
-use super::page::{data, ReadValue, MARGIN};
+use super::found::{pass_value, pass_window};
+use super::page::{data, MARGIN};
 use super::size::{cursor as cursor_of, parse_cursor, size, BadCursor};
 use super::tally::Tally;
 use super::{address_error, describe, read_error};
 use crate::args::XlsxProfile;
 use crate::call::BookCall;
 use ooxml_base::Cancel;
-use ooxml_sheets::address::{parse_address, quote_sheet, Address, Column, Kind};
+use ooxml_sheets::address::{parse_address, Address, Column, Kind};
 use ooxml_sheets::source::{read_table, AllowedList, Region, TableCells};
 use ooxml_sheets::{Area, Cell};
 use ooxml_tools::{Done, Refusal, ToolError, TryCall, WayOut};
@@ -219,30 +220,10 @@ pub(super) fn profile(
         .collect::<Result<_, _>>()?;
     let mut tallies: Vec<Tally<'_>> = names.iter().map(|_| Tally::new(call.settings)).collect();
     if let (Some(data), Some(left), Some(right)) = (region.data(), offsets.iter().min(), offsets.iter().max()) {
-        let window = window(cells, data, (*left, *right));
+        let window = pass_window(cells, data, (*left, *right));
         for position in 1..=region.rows() {
             for (tally, offset) in tallies.iter_mut().zip(&offsets) {
-                let value = match cells.cell(position, *offset) {
-                    Some(cell) => {
-                        let place = cells
-                            .place(position, *offset)
-                            .map_or_else(|| (String::new(), cell.cell), |(sheet, _)| (sheet, cell.cell));
-                        ReadValue::of(
-                            cell,
-                            place,
-                            false,
-                            cells.cleaned(position, *offset),
-                            call.settings,
-                            None,
-                        )
-                        .confined(&window)
-                    }
-                    None => ReadValue::blank(
-                        cells
-                            .place(position, *offset)
-                            .unwrap_or_else(|| (String::new(), Cell { row: 1, column: 1 })),
-                    ),
-                };
+                let value = pass_value(call, cells, (position, *offset), &window);
                 tally.add(&value);
             }
         }
@@ -310,31 +291,6 @@ fn column_stats(
         allowed.iter().map(list_json).collect(),
         call.book.date1904(),
     ))
-}
-
-/// The pass's window: the data rows of the columns from `left` to `right` (the region's
-/// own), as each sheet's written name and its cells.
-fn window(cells: &TableCells<'_>, data: Area, (left, right): (usize, usize)) -> Vec<(String, Area)> {
-    let at = |offset: usize| data.first.column + u32::try_from(offset).unwrap_or(0);
-    let own = Area {
-        first: Cell {
-            row: data.first.row,
-            column: at(left),
-        },
-        last: Cell {
-            row: data.last.row,
-            column: at(right),
-        },
-    };
-    let written = |sheet: &str| quote_sheet(sheet).unwrap_or_else(|_| sheet.to_owned());
-    match &cells.region.span {
-        None => vec![(written(&cells.region.sheet), own)],
-        Some(span) => span
-            .located(own)
-            .into_iter()
-            .map(|(sheet, area)| (written(sheet), area))
-            .collect(),
-    }
 }
 
 /// A validation list as a profile gives it (0.1's `AllowedList.as_dict`).

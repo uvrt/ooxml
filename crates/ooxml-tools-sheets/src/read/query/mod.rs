@@ -23,7 +23,7 @@ pub(crate) use dataset::query_dataset;
 use super::dataset::start_at;
 use super::found::{forms, table_value};
 use super::page::{counted, cut_room, fill, text_cut, Filled, Giving, ReadValue, Shown, MARGIN};
-use super::size::{cursor, size};
+use super::size::{cursor, dumps, size};
 use super::{address_error, given, no_datasets, read_error, Annotations, READ_ROWS, TEXT_SHOWN};
 use crate::args::XlsxQuery;
 use crate::call::{Asked, BookCall};
@@ -282,37 +282,6 @@ fn sorts(items: &[Map<String, Value>]) -> Vec<SortBy<'_>> {
             desc: item.get("desc").and_then(Value::as_bool).unwrap_or(false),
         })
         .collect()
-}
-
-/// JSON as `json.dumps(value, ensure_ascii=False, sort_keys=True)` writes it.
-fn dumps(value: &Value, out: &mut String) {
-    match value {
-        Value::Array(items) => {
-            out.push('[');
-            for (i, item) in items.iter().enumerate() {
-                if i > 0 {
-                    out.push_str(", ");
-                }
-                dumps(item, out);
-            }
-            out.push(']');
-        }
-        Value::Object(map) => {
-            let mut keys: Vec<&String> = map.keys().collect();
-            keys.sort();
-            out.push('{');
-            for (i, k) in keys.into_iter().enumerate() {
-                if i > 0 {
-                    out.push_str(", ");
-                }
-                out.push_str(&Value::from(k.as_str()).to_string());
-                out.push_str(": ");
-                dumps(map.get(k).unwrap_or(&Value::Null), out);
-            }
-            out.push('}');
-        }
-        other => out.push_str(&other.to_string()),
-    }
 }
 
 /// `xlsx_query`'s handler (see the module's notes).

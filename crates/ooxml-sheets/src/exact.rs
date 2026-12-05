@@ -6,7 +6,9 @@
 //!   median's midpoint, rounded once to the nearest double ([`Ratio::to_f64`], as
 //!   `float(Fraction)`), so no value rounds twice;
 //! - [`median`] of the values kept, and [`round_half_away`], `round` half away from zero on
-//!   the decimal Python's `repr` shows (`Decimal(repr(x))`), so 2.675 rounds to 2.68.
+//!   the decimal Python's `repr` shows (`Decimal(repr(x))`), so 2.675 rounds to 2.68;
+//! - a double as that decimal, exactly ([`Ratio::of_repr`]), and whether a value is a base
+//!   plus a whole number of steps ([`on_step`], 0.1's schema `step`).
 //!
 //! Must not: read a workbook or know a measure's name: callers decide what to sum and what
 //! to divide by.
@@ -128,6 +130,12 @@ pub struct Ratio {
     den: BigInt,
 }
 
+impl Default for Ratio {
+    fn default() -> Ratio {
+        Ratio::zero()
+    }
+}
+
 impl Ratio {
     /// Zero.
     #[must_use]
@@ -195,6 +203,55 @@ impl Ratio {
     #[must_use]
     pub fn is_zero(&self) -> bool {
         self.num.is_zero()
+    }
+
+    /// The decimal Python's `repr` shows for a finite double, exactly (`Decimal(repr(x))`:
+    /// 0.1 is one tenth, not the double nearest it); not finite: `None`.
+    #[must_use]
+    pub fn of_repr(x: f64) -> Option<Ratio> {
+        if !x.is_finite() {
+            return None;
+        }
+        let text = repr_float(x);
+        let (negative, body) = text.strip_prefix('-').map_or((false, text.as_str()), |b| (true, b));
+        let (mantissa, exponent) = body.split_once('e').unwrap_or((body, "0"));
+        let exponent: i64 = exponent.parse().ok()?;
+        let (whole, fraction) = mantissa.split_once('.').unwrap_or((mantissa, ""));
+        let mut num: BigInt = format!("{whole}{fraction}").parse().ok()?;
+        if negative {
+            num = -num;
+        }
+        let place = exponent - i64::try_from(fraction.len()).ok()?;
+        let ten = |n: i64| num_traits::pow(BigInt::from(10), usize::try_from(n.unsigned_abs()).unwrap_or(0));
+        Some(if place >= 0 {
+            Ratio {
+                num: num * ten(place),
+                den: BigInt::one(),
+            }
+        } else {
+            Ratio::reduced(num, ten(place))
+        })
+    }
+
+    /// A whole number, exactly.
+    #[must_use]
+    pub fn whole(n: i64) -> Ratio {
+        Ratio {
+            num: BigInt::from(n),
+            den: BigInt::one(),
+        }
+    }
+
+    /// Whether it is a whole number.
+    #[must_use]
+    pub fn is_whole(&self) -> bool {
+        self.den.is_one()
+    }
+
+    /// `self - other`.
+    #[must_use]
+    pub fn sub(&self, other: &Ratio) -> Ratio {
+        Ratio::reduced(&self.num * &other.den - &other.num * &self.den, &self.den * &other.den)
     }
 
     /// `self + other`.
@@ -277,6 +334,14 @@ fn scale(mut x: f64, mut e: i64) -> f64 {
         e -= step;
     }
     x
+}
+
+/// Whether `value` is `base` plus a whole number of `step`s (0.1's schema check
+/// `(value - base) % step == 0`, on the decimals): exact, where 0.1's 28-digit decimals
+/// round, or refuse a quotient past 28 digits. A `step` of 0 has no steps: `false`.
+#[must_use]
+pub fn on_step(value: &Ratio, base: &Ratio, step: &Ratio) -> bool {
+    value.sub(base).div(step).is_some_and(|steps| steps.is_whole())
 }
 
 /// The median of `values` (0.1's: of the values sorted, the middle one, or the exact

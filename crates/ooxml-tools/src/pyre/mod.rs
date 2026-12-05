@@ -1,7 +1,8 @@
 //! Python's regular expressions (`re`, on `str`) for the tools that take one (`find_text`'s
 //! `regex`): a pattern read as Python reads it, written in `fancy-regex`'s syntax with the
 //! same meaning ([`translate`]), and matched as `re.finditer` finds it, empty matches left
-//! out ([`PyRegex::find`]).
+//! out ([`PyRegex::find`]); or matched against a whole text as `re.fullmatch` matches it
+//! ([`PyFullMatch`]).
 //!
 //! Owns: which of Python's patterns are matched here -- every construct whose meaning is
 //! the same once written so: literals and escapes, `.`, classes (Python's `\w`, `\s`,
@@ -24,6 +25,7 @@ mod translate;
 
 use template::Piece;
 
+use translate::translate_whole;
 pub use translate::{translate, translate_named};
 
 use std::collections::HashMap;
@@ -169,9 +171,93 @@ impl PyRegex {
     }
 }
 
+/// A Python pattern compiled to match a whole text, as `re.fullmatch` does (a pattern that
+/// can match the empty string is taken: a whole text is matched once).
+#[derive(Debug, Clone)]
+pub struct PyFullMatch {
+    regex: fancy_regex::Regex,
+}
+
+impl PyFullMatch {
+    /// `pattern` compiled as Python's `re.compile(pattern)`, for [`PyFullMatch::matches`].
+    ///
+    /// # Errors
+    /// [`Unsupported`], saying why: a pattern Python refuses (and where:
+    /// [`Unsupported::python_pos`]), or one whose meaning here would differ.
+    pub fn new(pattern: &str) -> Result<PyFullMatch, Unsupported> {
+        let python = match sre::python_error(pattern) {
+            sre::Verdict::Refuses(at) => Some(at.unwrap_or(0)),
+            sre::Verdict::Compiles | sre::Verdict::Unknown => None,
+        };
+        let translated = match (translate_whole(pattern), python) {
+            (Ok(_), Some(at)) => {
+                return Err(Unsupported {
+                    why: "Python refuses the pattern".to_owned(),
+                    python_pos: Some(at),
+                })
+            }
+            (Err(mut why), at) => {
+                why.python_pos = at;
+                return Err(why);
+            }
+            (Ok(translated), None) => translated,
+        };
+        let regex = fancy_regex::RegexBuilder::new(&format!(r"\A(?:{translated})\z"))
+            .backtrack_limit(BACKTRACK_LIMIT)
+            .build()
+            .map_err(|e| Unsupported::new(format!("the pattern is not one this engine reads as Python does ({e})")))?;
+        Ok(PyFullMatch { regex })
+    }
+
+    /// Whether the pattern matches all of `text` (`re.fullmatch(pattern, text)`).
+    ///
+    /// # Errors
+    /// [`Unsupported`] where the search would take more than a million backtracking steps.
+    pub fn matches(&self, text: &str) -> Result<bool, Unsupported> {
+        self.regex
+            .is_match(text)
+            .map_err(|e| Unsupported::new(format!("the search gave up ({e})")))
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::PyRegex;
+    use super::{PyFullMatch, PyRegex};
+
+    fn whole(pattern: &str, text: &str) -> bool {
+        PyFullMatch::new(pattern)
+            .and_then(|r| r.matches(text))
+            .unwrap_or_else(|e| panic!("{pattern}: {e}"))
+    }
+
+    #[test]
+    fn whole_texts_match_as_python_s_fullmatch() {
+        assert!(whole(r"SKU-\d{4}", "SKU-0042"));
+        assert!(!whole(r"SKU-\d{4}", "SKU-00421"));
+        assert!(!whole(r"SKU-\d{4}", "xSKU-0042"));
+        assert!(whole("a|ab", "ab"));
+        assert!(whole("[a-z]*", ""));
+        assert!(whole("x?", "x"));
+        assert!(!whole("(?i)straße", "STRASSE"));
+        assert!(whole("(?i)straße", "STRAßE"));
+        assert!(whole("a$", "a"));
+        assert!(!whole("a$", "a\n"));
+        assert!(whole("(?s)a.b", "a\nb"));
+        assert!(!whole("a.b", "a\nb"));
+        assert_eq!(PyFullMatch::new("(").err().and_then(|e| e.python_pos), Some(0));
+        assert!(PyFullMatch::new("(?x)a b").is_err());
+    }
+
+    #[test]
+    fn a_whole_match_that_would_backtrack_without_end_gives_up() {
+        // a back-reference sends the search to the backtracking engine, where nested
+        // repeats over 40 a's take far more than the million steps allowed
+        let regex = PyFullMatch::new(r"(a+)+\1b").unwrap();
+        let text = "a".repeat(40);
+        let error = regex.matches(&text).unwrap_err();
+        assert!(error.why.starts_with("the search gave up"), "{}", error.why);
+        assert!(regex.matches("aab").unwrap());
+    }
 
     fn find(pattern: &str, text: &str) -> Vec<(usize, usize)> {
         PyRegex::new(pattern, false)

@@ -449,12 +449,18 @@ fn as_row(position: usize) -> u32 {
 
 /// A value as a key: its text, exactly, or a whole number's digits; `None` for anything else.
 pub(crate) fn key_text(value: &DatasetValue) -> Option<String> {
-    match (value.t, &value.v) {
+    key_text_of(value.t, &value.v)
+}
+
+/// A value of type `t` as a key (0.1's `key_text`): text, exactly (not empty), or a whole
+/// number's digits (`42` for 42 and 42.0, `0` for -0.0); `None` for anything else.
+pub(crate) fn key_text_of(t: &str, v: &Value) -> Option<String> {
+    match (t, v) {
         ("text", Value::String(text)) if !text.is_empty() => Some(text.clone()),
         ("number", Value::Number(n)) => match (n.as_i64(), n.as_u64(), n.as_f64()) {
             (Some(i), _, _) => Some(i.to_string()),
             (None, Some(u), _) => Some(u.to_string()),
-            (None, None, Some(f)) if f.is_finite() && f.fract() == 0.0 => Some(format!("{f:.0}")),
+            (None, None, Some(f)) if f.is_finite() && f.fract() == 0.0 => Some(format!("{:.0}", f + 0.0)),
             _ => None,
         },
         _ => None,

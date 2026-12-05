@@ -480,7 +480,7 @@ fn key_value_region(place: (String, Option<i64>), cell: Cell, pairs: u32, right:
 }
 
 /// A text cell's text; empty for any other.
-fn header_text(cells: &CellsAt<'_>, row: u32, column: u32) -> String {
+pub(super) fn header_text(cells: &CellsAt<'_>, row: u32, column: u32) -> String {
     match cells.cell(row, column) {
         Some(c) if c.t == ValueType::Text => match &c.v {
             CellData::Text(text) => text.clone(),
