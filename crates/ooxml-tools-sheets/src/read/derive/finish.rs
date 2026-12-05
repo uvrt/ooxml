@@ -9,6 +9,7 @@
 //! Must not: read a cell, or keep the result (the handler defines the dataset).
 
 use super::super::query::Count;
+use super::join::Joined;
 use super::pass::{text_key, typed_key, Acc, Cell, Group, GroupKey, Part, SortKey, State, MAX_GROUPS};
 use super::pivot::{Pivot, PivotColumn, PivotKey};
 use super::plan::{fold, DeriveError, Measure, Plan, MOMENTS, NUMBERS, REASONS};
@@ -89,6 +90,8 @@ pub(super) struct Derived {
     pub(super) source_key: Option<String>,
     pub(super) cache: Option<Cache>,
     pub(super) date1904: bool,
+    /// What a join did, when the rows were joined.
+    pub(super) joined: Option<Joined>,
 }
 
 /// What the result is cut and ordered by, as the tool gives it.
@@ -203,6 +206,7 @@ pub(super) fn finish(
         source_key: sourcing.source_key(),
         cache: cache(&state.cache, sourcing),
         date1904: plan.date1904,
+        joined: None,
     })
 }
 

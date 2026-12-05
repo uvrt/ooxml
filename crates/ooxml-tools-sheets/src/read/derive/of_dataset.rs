@@ -12,12 +12,17 @@
 use super::super::dataset::{dataset_error, Named};
 use super::super::query::listed;
 use super::finish::Derived;
+use super::finish::Order;
+use super::join::Side;
 use super::pass::{Read, Rows};
+use super::plan::Arguments;
 use super::plan::{Columns, Plan};
-use super::rows::{filtered, RowsTable};
-use super::{arguments, dataset, derive, formats, result, unmade, Reading};
+use super::rows::{filtered, to_filter, Kept, RowsTable};
+use super::{
+    arguments, dataset, derive, derive_joined, formats, join_table, local_reading, result, unmade, Made, Reading,
+};
 use crate::args::XlsxDerive;
-use crate::call::Asked;
+use crate::call::{Asked, BookCall};
 use crate::dataset::DatasetTable;
 use ooxml_sheets::address::Kind;
 use ooxml_sheets::cells::ReadSettings;
@@ -71,15 +76,17 @@ pub(super) fn measured(table: &DatasetTable<'_>, position: usize, offset: usize)
     }
 }
 
-/// `xlsx_derive` of the dataset `from` names (see the module's notes).
+/// `xlsx_derive` of the dataset `from` names (see the module's notes); `call` the workbook
+/// `doc` names, if any; `right` the dataset the join's `from` names, read already.
 ///
 /// # Errors
-/// No such dataset; an address naming part of one; an argument its columns or types refuse;
-/// a limit passed.
+/// No such dataset; an address naming part of one; a join with a table and no workbook; an
+/// argument its columns or types refuse; a limit passed.
 pub(crate) fn derive_dataset(
     args: &XlsxDerive,
     asked: Asked<'_>,
     access: &dyn DatasetAccess,
+    (call, right): (Option<&BookCall<'_>>, Option<&Named>),
 ) -> Result<Done<Value>, ToolError> {
     let named = Named::of(access, &args.from_, "from")?;
     let table = named.table();
@@ -107,9 +114,23 @@ pub(crate) fn derive_dataset(
         local: None,
     };
     let rows = DatasetRows { table: &table, asked };
-    let (derived, made) = if super::alone(args) {
-        let kept = RowsTable::of_dataset(&table).map_err(|e| e.tool_error(asked))?;
-        let derived = filtered(&rows, &kept, (&given, &order), &reading).map_err(|e| e.tool_error(asked))?;
+    let mut also = Vec::new();
+    let (derived, made) = if args.join.is_some() {
+        let left = Side::Dataset { table: &table, asked };
+        let (derived, formats, markdown) = dataset_joined(
+            args,
+            (&left, &named, right),
+            (&given, &order),
+            reading,
+            (call, &mut also),
+        )?;
+        let made = dataset(&derived, formats, markdown).map_err(|e| unmade(asked, e))?;
+        (derived, Arc::new(made))
+    } else if super::alone(args) {
+        to_filter(table.rows(), table.columns().len()).map_err(|e| e.tool_error(asked))?;
+        let kept = RowsTable::of_dataset(&table);
+        let derived =
+            filtered(&rows, &kept, (&given, &order), &reading, Kept::Where).map_err(|e| e.tool_error(asked))?;
         // a value's own cell is a dataset's, which names no Markdown (0.1)
         let made =
             dataset(&derived, Some(kept.formats), None).map_err(|e| ToolError::internal(e.0, "tools-sheets derive"))?;
@@ -127,10 +148,72 @@ pub(crate) fn derive_dataset(
         dataset: Arc::clone(&made),
         from: DefinedFrom::Dataset(whole),
         origin: None,
-        also: Vec::new(),
+        also,
     };
     let name = access.define(definition, "id")?;
     Ok(result(asked, &name, &derived, &DatasetTable::new(&args.id, &made)))
+}
+
+/// A derive of a dataset's rows (`left`, `named`) joined with the dataset `right`, or else
+/// with the table the join's `from` names in `call`'s workbook, read under its settings; each
+/// other source read added to `also`.
+///
+/// # Errors
+/// A join with a table and no workbook; as [`join_table`]'s and [`derive_joined`]'s.
+fn dataset_joined(
+    args: &XlsxDerive,
+    (left, named, right): (&Side<'_, '_>, &Named, Option<&Named>),
+    (given, order): (&Arguments<'_>, &Order<'_>),
+    reading: Reading<'_>,
+    (call, also): (Option<&BookCall<'_>>, &mut Vec<DefinedFrom>),
+) -> Result<Made, ToolError> {
+    let asked = match left {
+        Side::Dataset { asked, .. } => *asked,
+        Side::Table { call, .. } => call.asked(),
+    };
+    if let Some(other) = right {
+        also.push(DefinedFrom::Dataset(other.entry.address()));
+        let table = other.table();
+        let right = Side::Dataset { table: &table, asked };
+        return derive_joined(args, (left, &right), (given, order), reading, None).map_err(|e| e.tool_error(asked));
+    }
+    let call = call.ok_or_else(|| no_doc(asked, named))?;
+    also.push(DefinedFrom::Doc(call.doc.to_owned()));
+    // a joined table is read in its workbook, under its settings
+    let reading = Reading {
+        settings: Cow::Borrowed(call.settings),
+        local: local_reading(call.settings),
+        ..reading
+    };
+    let from = args.join.as_ref().map_or("", |j| j.from_.as_str());
+    join_table(call, from)
+        .and_then(|other| {
+            let right = Side::Table { cells: &other, call };
+            derive_joined(args, (left, &right), (given, order), reading, Some(call))
+        })
+        .map_err(|e| e.tool_error(asked))
+}
+
+/// The refusal of a join with a table and no workbook: the way out, the call with `doc` the
+/// dataset's own document (an example to replace when it has none).
+fn no_doc(asked: Asked<'_>, named: &Named) -> ToolError {
+    let mut arguments = asked.arguments.clone();
+    let doc = named.entry.doc.clone();
+    arguments.insert("doc".into(), Value::from(doc.as_deref().unwrap_or("d1")));
+    ToolError::refusal(
+        Refusal::InvalidArguments,
+        "join's from is a table (t:): give doc, the workbook it is in",
+        WayOut::call(TryCall {
+            tool: asked.tool.to_owned(),
+            arguments,
+            fill: if doc.is_some() {
+                Vec::new()
+            } else {
+                vec!["doc".to_owned()]
+            },
+        }),
+    )
+    .at("doc")
 }
 
 /// The result as the dataset kept: its formats the source dataset's of the columns its
