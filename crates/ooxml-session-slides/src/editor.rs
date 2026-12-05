@@ -39,6 +39,9 @@ pub(crate) struct Made {
     pub(crate) held: Duration,
     /// How long they waited for it and the deck's gate.
     pub(crate) waited: Duration,
+    /// The slide numbers by reference its edits kept current, as their net
+    /// (`ooxml_tools_slides::slide_refs::merged`).
+    pub(crate) renumbered: Vec<Value>,
 }
 
 /// A deck's editor for one call.
@@ -62,26 +65,28 @@ impl DeckEditor for CallEditor<'_> {
             Some(txn) => txn
                 .with::<DeckDoc, _>(|tx, current| {
                     let before = tx.len();
-                    let out = tx.run_op(&commit)?;
+                    let (out, renumbered) = tx.run_op(&commit)?;
                     if tx.len() == before {
                         return Ok((out, None));
                     }
                     let previous = Arc::clone(current);
                     *current = tx.version_here(&previous);
+                    let step = (previous, Arc::clone(current));
                     Ok((
                         out,
-                        Some(self.made(previous, Arc::clone(current), true, Duration::ZERO, Duration::ZERO)),
+                        Some(self.made(step, true, (Duration::ZERO, Duration::ZERO), renumbered)),
                     ))
                 })
                 .unwrap_or_else(|| Err(Refused::Store(Error::<DeckDoc>::NotHeld)))
                 .map_err(Refused::into_tool)?,
             None => {
                 let done = self.store.run(self.caller, &commit).map_err(Refused::into_tool)?;
+                let (out, renumbered) = done.out;
                 let made = done.previous.filter(|_| done.changed).map(|previous| {
-                    let timing = done.timing;
-                    self.made(previous, done.version, false, timing.held, timing.waited)
+                    let timing = (done.timing.held, done.timing.waited);
+                    self.made((previous, done.version), false, timing, renumbered)
                 });
-                (done.out, made)
+                (out, made)
             }
         };
         let changed = made.is_some();
@@ -93,14 +98,14 @@ impl DeckEditor for CallEditor<'_> {
 }
 
 impl CallEditor<'_> {
-    /// The call's versions with the edit that went from `previous` to `version` added.
+    /// The call's versions with the edit that went from `previous` to `version` added
+    /// (`renumbered`: the slide numbers by reference it kept current).
     fn made(
         &self,
-        previous: Snapshot<DeckDoc>,
-        version: Snapshot<DeckDoc>,
+        (previous, version): (Snapshot<DeckDoc>, Snapshot<DeckDoc>),
         batch: bool,
-        held: Duration,
-        waited: Duration,
+        (held, waited): (Duration, Duration),
+        renumbered: Vec<Value>,
     ) -> Made {
         let so_far = self
             .made
@@ -114,6 +119,7 @@ impl CallEditor<'_> {
                 last: version,
                 held: m.held + held,
                 waited: m.waited + waited,
+                renumbered: ooxml_tools_slides::slide_refs::merged(m.renumbered, renumbered),
                 ..m
             },
             None => Made {
@@ -123,6 +129,7 @@ impl CallEditor<'_> {
                 batch,
                 held,
                 waited,
+                renumbered,
             },
         }
     }
@@ -158,14 +165,15 @@ impl Refused {
 }
 
 impl Command<DeckDoc> for Commit<'_> {
-    type Out = Value;
+    /// The edit's out and the slide numbers by reference it kept current.
+    type Out = (Value, Vec<Value>);
     type Error = Refused;
 
     fn validate(&self, _doc: &DeckDoc) -> Result<(), Refused> {
         Ok(())
     }
 
-    fn prepare(&self, tx: &mut Txn<'_, DeckDoc>) -> Result<Value, Refused> {
+    fn prepare(&self, tx: &mut Txn<'_, DeckDoc>) -> Result<(Value, Vec<Value>), Refused> {
         let doc = tx.doc();
         let deck = Deck::read_with(doc.package().clone(), Arc::clone(self.models))
             .map_err(|e| Refused::Tool(ToolError::internal(e.to_string(), WHERE)))?;
@@ -209,7 +217,7 @@ impl Command<DeckDoc> for Commit<'_> {
             // kept should the call's batch be refused: an id drawn is never drawn again
             tx.keep(DeckChange::Seen(writes.drawn))?;
         }
-        Ok(out)
+        Ok((out, writes.renumbered))
     }
 }
 

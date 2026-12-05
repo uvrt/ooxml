@@ -10,9 +10,7 @@
 //! The host does `include: ["numbers"]`, `scale` and the whole-deck `validation`.
 //!
 //! Must not: change the deck. `spacing` and `contrast` are refused as not supported yet
-//! (their port is lane ph4-cs's CS2); so is a fit check of a deck holding slide numbers
-//! written by reference (decision `deck-slide-refs-wait-for-t5b-2026-12-05`: their
-//! `missing_slides` is T5b's).
+//! (their port is lane ph4-cs's CS2).
 
 mod empty_paragraphs;
 mod slide_facts;
@@ -46,16 +44,16 @@ const COUNTED: [&str; 6] = [
     "missing_slides",
 ];
 
-/// The decision that keeps a fit check of a deck holding slide numbers written by reference
-/// waiting for T5b, which ports their `missing_slides`.
+/// The decision that keeps a save of a deck holding slide numbers written by reference
+/// waiting for T5b-2, which renumbers them as the save does.
 pub const SLIDE_REFS_WAIT: &str = "deck-slide-refs-wait-for-t5b-2026-12-05";
 
 /// `check` on a deck.
 ///
 /// # Errors
 /// 0.1's refusals of a document's arguments (`invalid_arguments` at the field), of a slide
-/// the deck does not have (`not_found`); `not_supported` for `spacing`, `contrast` and a
-/// fit check of a deck holding slide numbers by reference; `timeout` when `cancel` asks to
+/// the deck does not have (`not_found`); `not_supported` for `spacing` and `contrast`;
+/// `timeout` when `cancel` asks to
 /// stop.
 pub fn check(args: &Check, call: &DeckCall<'_>, cancel: &dyn Cancel) -> Result<Done<Value>, ToolError> {
     refuse_document_arguments(args, call)?;
@@ -68,10 +66,6 @@ pub fn check(args: &Check, call: &DeckCall<'_>, cancel: &dyn Cancel) -> Result<D
         }
     }
     let wanted: Vec<CheckInclude> = args.include.clone().unwrap_or_else(|| DECK_FACTS.to_vec());
-    let has = |part: CheckInclude| wanted.contains(&part);
-    if has(CheckInclude::Fit) && holds_slide_references(call.deck) {
-        return Err(waiting("check of a deck holding slide numbers written by reference"));
-    }
     let mut notes = Vec::new();
     for part in &wanted {
         match part {

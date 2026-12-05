@@ -12,6 +12,7 @@
 
 use crate::minimum::{TextMinimums, TEXT_KINDS};
 use crate::read::sheet::Sheet;
+use crate::slide_refs::{missing_slides, LISTED_NUMBERS, MISSING_SLIDES_NOTE};
 use ooxml_base::pyfmt::g;
 use ooxml_base::pyfmt::round2;
 use ooxml_slides::{Deck, SlideEntry, EMU_PER_POINT};
@@ -315,14 +316,15 @@ fn measured_shape<T>(
 
 /// The checks after a call that touched `touched` (the addresses it changed or made: a
 /// slide's, a shape's, a layout's or a master's), on `deck` as it left it, with `validate`
-/// its validation delta (0.1's `checks`).
+/// its validation delta and `renumbered` the slide numbers by reference it kept current
+/// (`crate::slide_refs::merged`, at most [`LISTED_NUMBERS`] listed) -- 0.1's `checks`.
 #[must_use]
 pub fn deck_checks(
     deck: &Deck,
     touched: &[String],
     clock: Clock,
     minimums: &TextMinimums,
-    validate: &Validation,
+    (validate, renumbered): (&Validation, &[Value]),
 ) -> Map<String, Value> {
     let mut out = Map::new();
     let mut affects = Map::new();
@@ -375,6 +377,7 @@ pub fn deck_checks(
         }
     }
     facts.minimums = minimums.clone();
+    facts.gone = missing_slides(deck, &wanted);
     facts.into(&mut out, Wanted::CHECKS);
     let mut listed = Vec::new();
     let mut order: Vec<u32> = Vec::new();
@@ -403,6 +406,20 @@ pub fn deck_checks(
     if !listed.is_empty() {
         out.insert("layout".into(), Value::from(listed));
     }
+    with_last(out, validate, renumbered)
+}
+
+/// A call's checks `out` with their last entries: the slide numbers by reference it kept
+/// current (at most [`LISTED_NUMBERS`], with their total where there are more), then its
+/// validation delta.
+fn with_last(mut out: Map<String, Value>, validate: &Validation, renumbered: &[Value]) -> Map<String, Value> {
+    if !renumbered.is_empty() {
+        let kept: Vec<Value> = renumbered.iter().take(LISTED_NUMBERS).cloned().collect();
+        out.insert("slide_numbers".into(), Value::from(kept));
+        if renumbered.len() > LISTED_NUMBERS {
+            out.insert("slide_numbers_total".into(), Value::from(renumbered.len()));
+        }
+    }
     out.insert("validate".into(), validate.to_json());
     out
 }
@@ -427,6 +444,9 @@ pub fn facts(deck: &Deck, ids: &[u32], clock: Clock, minimums: &TextMinimums, wa
         if let Some(measured) = measure(deck, entry, &asked) {
             facts.add(&measured);
         }
+    }
+    if wanted.fit {
+        facts.gone = missing_slides(deck, ids);
     }
     let mut out = Map::new();
     facts.into(&mut out, wanted);
@@ -453,6 +473,8 @@ struct Facts {
     titles: Vec<Value>,
     slack: Vec<Value>,
     overrides: Vec<SizeOverride>,
+    /// The slide numbers written by reference whose slide is gone (`missing_slides`).
+    gone: Vec<Value>,
     minimums: TextMinimums,
 }
 
@@ -586,6 +608,10 @@ impl Facts {
         if !self.overrides.is_empty() {
             out.insert("overrides".into(), Value::from(size_overrides_json(&self.overrides)));
             out.insert("overrides_note".into(), Value::from(OVERRIDES_NOTE));
+        }
+        if !self.gone.is_empty() {
+            out.insert("missing_slides".into(), Value::Array(self.gone));
+            out.insert("missing_slides_note".into(), Value::from(MISSING_SLIDES_NOTE));
         }
     }
 }

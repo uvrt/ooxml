@@ -309,7 +309,7 @@ fn a_check_asked_again_of_the_version_is_answered_from_its_memo_but_not_in_a_bat
 }
 
 #[test]
-fn a_deck_holding_slide_numbers_by_reference_waits_for_their_port() {
+fn a_deck_holding_slide_numbers_by_reference_is_measured() {
     let tags = format!(
         r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><p:tagLst {NS}><p:tag name="UVRT_TEXT_FACTS" val="{{&quot;v&quot;:1,&quot;facts&quot;:[{{&quot;source&quot;:&quot;slide:s:257&quot;,&quot;slide&quot;:257,&quot;text&quot;:&quot;2&quot;,&quot;p&quot;:0,&quot;at&quot;:0}}]}}"/></p:tagLst>"#
     );
@@ -317,12 +317,8 @@ fn a_deck_holding_slide_numbers_by_reference_waits_for_their_port() {
         .unwrap()
         .with_bytes("ppt/tags/tag1.xml", Arc::from(tags.into_bytes()));
     let deck = Deck::read(package).unwrap();
-    let refused = check_of(&deck, json!({"doc": "d1"}));
-    assert_eq!(
-        refused["details"]["not_supported"],
-        "check of a deck holding slide numbers written by reference"
-    );
-    // collisions alone list no missing slides: measured
-    let collisions = check_of(&deck, json!({"doc": "d1", "include": ["collisions"]}));
-    assert!(collisions["data"]["collisions"].is_array(), "{collisions}");
+    let checked = check_of(&deck, json!({"doc": "d1"}));
+    assert!(checked["data"]["overflows"].is_array(), "{checked}");
+    // a tags part no shape relates to names no missing slide
+    assert!(checked["data"].get("missing_slides").is_none(), "{checked}");
 }

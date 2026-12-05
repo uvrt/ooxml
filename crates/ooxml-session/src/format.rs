@@ -39,6 +39,13 @@ pub trait Format: Send + Sync + 'static {
         Vec::new()
     }
 
+    /// The prefixes of the references its documents resolve in their own text (`slide:`, a
+    /// deck's slide number by reference: ooxml-edit's `DocumentFormat.own_facts`;
+    /// [`FormatDoc::own_fact`]); none by default.
+    fn own_prefixes(&self) -> Vec<String> {
+        Vec::new()
+    }
+
     /// A run of its documents' own addresses written compactly for a result (cells next to
     /// each other as one range: `merge_sources`); as they are by default.
     fn merge_sources(&self, sources: Vec<String>) -> Vec<String> {
@@ -318,6 +325,10 @@ impl<T> Holding for T {}
 /// [`FormatDoc::hold_for_batch`]'s hold, let go when dropped.
 pub type BatchHold<'a> = Box<dyn Holding + 'a>;
 
+/// A reference a document resolves itself ([`FormatDoc::own_fact`]): the text it writes and
+/// the fields its fact keeps, or the refusal of a name that names nothing.
+pub type OwnFact = Result<(String, Map<String, Value>), ToolError>;
+
 /// One open document as its format keeps it.
 pub trait FormatDoc: Send + Sync + 'static {
     /// Its versions and history: the head, numbered states, undo and redo, who made each
@@ -333,6 +344,19 @@ pub trait FormatDoc: Send + Sync + 'static {
     /// with the names there are).
     fn source(&self, at: &AnyVersion, address: &str) -> Option<Result<Dataset, ToolError>> {
         let _ = (at, address);
+        None
+    }
+
+    /// What the reference `prefix` + `name` written into a call's text writes in this
+    /// document (one of its format's [`Format::own_prefixes`]; `name` with its `$ref`
+    /// resolved) -- its text and the fields its record keeps -- read at the version the op
+    /// reads in a host's batch (`txn`), else at `at`; `None` where it takes no such
+    /// reference (by default).
+    ///
+    /// # Errors
+    /// The format's refusal of a name that names nothing.
+    fn own_fact(&self, at: &AnyVersion, txn: Option<&dyn OpTxn>, prefix: &str, name: &str) -> Option<OwnFact> {
+        let _ = (at, txn, prefix, name);
         None
     }
 
