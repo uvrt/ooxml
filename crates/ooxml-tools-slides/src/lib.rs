@@ -22,6 +22,7 @@
 
 pub mod args;
 mod call;
+pub mod charts;
 pub mod checks;
 pub mod edit;
 mod host_facts;

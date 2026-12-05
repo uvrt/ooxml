@@ -15,8 +15,8 @@
 use crate::block::{all_sources, Block};
 use crate::keeper::{not_supported, refused, Keeper};
 use crate::names::{category_names, choices, position, series_names, Stop};
-use crate::Warnings;
 use crate::{ChartAction, ChartAxis, ChartType, EditChart, Gridlines, ScaleArg, ScaleKey, StyleArg};
+use crate::{ChartWords, Warnings};
 use ooxml_chart::data::{axis_names, ChartData, Point};
 use ooxml_chart::edit::{
     chart_colour, text_size, ChartTree, DataError, PointLabels, ScaleChange, SeriesFormat, TextHost, TextLook, TextStop,
@@ -27,9 +27,6 @@ use ooxml_xml::view::{child, children};
 use ooxml_xml::Element;
 use std::sync::Arc;
 
-/// Word's look for text properties made new: axis labels' and the legend's, data labels'
-/// (`WORD_LOOK.labels`, `.data_labels`, hundredths of a point).
-const WORD_TEXT_SIZES: (u32, u32) = (900, 900);
 /// `format_series`' and `format_point`'s style keys (`_SERIES_STYLE`), and
 /// `set_text_style`'s (`_TEXT_STYLE`).
 const SERIES_STYLE: &str = "fill, line, line_width, dash, marker, marker_size, marker_fill";
@@ -111,6 +108,8 @@ pub struct ChartStyleEdit {
     pub(crate) address: String,
     /// The action.
     pub(crate) action: StyleAction,
+    /// The format's words (its look's text sizes, what the package is called).
+    pub(crate) words: ChartWords,
 }
 
 impl GraphicEdit for ChartStyleEdit {
@@ -151,8 +150,8 @@ impl GraphicEdit for ChartStyleEdit {
             StyleAction::PointLabels { .. } => keeper = self.point_labels(&mut chart, package, part)?,
             StyleAction::Text { part, look, lang } => {
                 let host = TextHost {
-                    labels: Some(WORD_TEXT_SIZES.0),
-                    data_labels: Some(WORD_TEXT_SIZES.1),
+                    labels: Some(self.words.look.labels),
+                    data_labels: Some(self.words.look.data_labels),
                     lang: Some(lang.as_str()),
                 };
                 chart
@@ -211,7 +210,7 @@ impl ChartStyleEdit {
         let mut keeper = None;
         let formula = match labels {
             Some(labels) if *cells => {
-                let mut workbook = Keeper::new(package, part);
+                let mut workbook = Keeper::new(package, part, self.words.document);
                 let formula = label_cells(chart, &mut workbook, address, *series, labels)?;
                 keeper = Some(workbook);
                 Some(formula)
@@ -222,7 +221,7 @@ impl ChartStyleEdit {
             labels: labels.as_deref(),
             position: code,
             cells: formula.as_deref(),
-            size: Some(WORD_TEXT_SIZES.1),
+            size: Some(self.words.look.data_labels),
             lang: Some(lang.as_str()),
             part,
         };

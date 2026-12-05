@@ -2,7 +2,8 @@
 //! 0.1 writes them (its `authoring` module, measured in PowerPoint there): an autoshape styled
 //! by the theme as PowerPoint styles a new one ([`autoshape`]), a text box ([`text_box`]), a
 //! connector, its ends glued to shapes' sites where they are ([`connector`]), a table in a
-//! graphic frame, its columns and rows sharing the frame evenly ([`table`]), each with its
+//! graphic frame, its columns and rows sharing the frame evenly ([`table`]), a chart's graphic
+//! frame ([`chart_frame`]), each with its
 //! durable id stamped from the start; the name PowerPoint gives each
 //! ([`default_name`], [`shape_name`]); a part's tree with a new shape last in its shape
 //! tree ([`with_shape_added`]), or beside one of its shapes ([`with_shape_beside`]); and a
@@ -13,7 +14,7 @@
 //! `ooxml_drawingml::shape_props`).
 
 use crate::ids::{ShapeIndex, STAMP_URI};
-use crate::new_parts::{a, p, A};
+use crate::new_parts::{a, p, A, R};
 use crate::reshape::{replaced, shape_at};
 use crate::stamp::{STAMP_NAMESPACE, STAMP_PREFIX};
 use ooxml_drawingml::connectors::{Frame, Kind};
@@ -402,6 +403,28 @@ pub fn table(shape: &NewShape<'_>, rows: usize, columns: usize, style: &str) -> 
         .with(non_visual)
         .with(xfrm(&p_name(), &a_name(), "xfrm", &shape.frame))
         .with(a("graphic").with(data))
+        .close()
+}
+
+/// The chart namespace (`c:`).
+const C: &str = "http://schemas.openxmlformats.org/drawingml/2006/chart";
+
+/// A new chart's graphic frame (0.1's `authoring.chart_frame`, as PowerPoint writes a chart it
+/// inserts: no frame locks, an empty `p:nvPr`), its `c:chart` naming the chart part by the
+/// relationship `rid`; it declares the `c` prefix (`r` is the slide root's).
+#[must_use]
+pub fn chart_frame(shape: &NewShape<'_>, rid: &str) -> Element {
+    let chart = Owned::named(Some("c"), "chart", Some(C))
+        .declaring("c", C)
+        .with_ns_attr(("r", R), "id", rid);
+    let non_visual = p("nvGraphicFramePr")
+        .with(stamped(shape.id, shape.name))
+        .with(p("cNvGraphicFramePr"))
+        .with(p("nvPr"));
+    p("graphicFrame")
+        .with(non_visual)
+        .with(xfrm(&p_name(), &a_name(), "xfrm", &shape.frame))
+        .with(a("graphic").with(a("graphicData").with_attr("uri", C).with(chart)))
         .close()
 }
 

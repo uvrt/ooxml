@@ -9,6 +9,7 @@
 //! reads are [`Unreadable`], left to the host).
 
 use crate::workbook::{workbook_values, Unreadable};
+use crate::{ChartWords, WorkbookShape};
 use ooxml_chart::data::{
     axis_names, axis_scale, blanks, chart_data, gap_width, is_dot, number_formats, point_labels, series_elements,
     series_look, ChartData, Look, Point, Said, Scale,
@@ -16,12 +17,10 @@ use ooxml_chart::data::{
 use ooxml_chart::data::{point_json, points_json};
 use ooxml_opc::Package;
 use ooxml_xml::Element;
-use serde_json::{Map, Value};
+use serde_json::{json, Map, Value};
 
-/// What docx-agent calls the package in a reason (`edit/charts.py`'s `DOCUMENT`).
-const DOCUMENT: &str = "document";
-
-/// `read`'s data for the chart `id`, whose part `chart_part` has the tree `root`.
+/// `read`'s data for the chart `id`, whose part `chart_part` has the tree `root`, in the
+/// format's `words`.
 ///
 /// # Errors
 /// [`Unreadable`] where ooxml-edit's read of the chart or its workbook fails.
@@ -30,10 +29,11 @@ pub(crate) fn chart_read_json(
     package: &Package,
     chart_part: &str,
     root: &Element,
+    words: &ChartWords,
 ) -> Result<Value, Unreadable> {
     let unreadable = Unreadable("edit_chart read: a chart whose data the model cannot read");
     let data = chart_data(root).map_err(|_| unreadable)?;
-    let mut out = chart_json(id, root, &data);
+    let mut out = chart_json(id, words.key, root, &data);
     if !out.contains_key("blanks") {
         out.insert("blanks".into(), Value::from(blanks(root)));
     }
@@ -44,14 +44,19 @@ pub(crate) fn chart_read_json(
         .collect();
     out.insert("axes".into(), Value::Object(axes));
     style_json(root, &data, &mut out).map_err(|_| unreadable)?;
-    out.insert("workbook".into(), workbook_values(package, chart_part, root, DOCUMENT)?);
+    let book = workbook_values(package, chart_part, root, words.document)?;
+    let book = match words.workbook {
+        WorkbookShape::Referenced => book,
+        WorkbookShape::Values => values_only(&book),
+    };
+    out.insert("workbook".into(), book);
     Ok(Value::Object(out))
 }
 
-/// ooxml-edit's `chart_json`, the chart by its `id`.
-pub(crate) fn chart_json(id: &str, root: &Element, data: &ChartData) -> Map<String, Value> {
+/// ooxml-edit's `chart_json`, the chart by its `id` under `key` (the format's).
+pub(crate) fn chart_json(id: &str, key: &str, root: &Element, data: &ChartData) -> Map<String, Value> {
     let mut out = Map::new();
-    out.insert("id".into(), Value::from(id));
+    out.insert(key.into(), Value::from(id));
     let kind = if is_dot(root) {
         Value::from("dot")
     } else {
@@ -246,6 +251,30 @@ fn look_json(look: &Look) -> Map<String, Value> {
             ((*key).to_owned(), value)
         })
         .collect()
+}
+
+/// What the workbook holds in the shape of the chart's own data (pptx-agent's
+/// `Chart.workbook_values`): the reader's `{"sheet", "categories", "series"}` without the
+/// cells' references; null where there is no workbook.
+fn values_only(book: &Value) -> Value {
+    if book.get("workbook").is_none_or(Value::is_null) {
+        return Value::Null;
+    }
+    let inner = |value: Option<&Value>, key: &str| value.and_then(|v| v.get(key)).cloned().unwrap_or(Value::Null);
+    let categories = match inner(book.get("categories"), "values") {
+        Value::Null => json!([]),
+        values => values,
+    };
+    let series: Vec<Value> = book
+        .get("series")
+        .and_then(Value::as_array)
+        .map(|all| {
+            all.iter()
+                .map(|s| json!({"name": inner(s.get("name"), "value"), "values": inner(s.get("values"), "values")}))
+                .collect()
+        })
+        .unwrap_or_default();
+    json!({"sheet": book.get("sheet").cloned().unwrap_or(Value::Null), "categories": categories, "series": series})
 }
 
 #[cfg(test)]

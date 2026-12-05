@@ -15,15 +15,12 @@
 use crate::block::{all_sources, Block};
 use crate::keeper::{not_supported, refused, Keeper};
 use crate::record::kept;
-use crate::Warnings;
+use crate::{ChartWords, Warnings};
 use ooxml_chart::data::Point;
 use ooxml_chart::edit::{ChartTree, DataError, LabelLook, PointValue, TitleEdit, TitleLook, Which};
 use ooxml_chart::edit::{GraphicEdit, GraphicError, GraphicParts, PartWrite};
 use ooxml_opc::Package;
 use std::sync::Arc;
-
-/// The application whose Edit Data a warning names (`edit/charts.py`'s `APPLICATION`).
-const APPLICATION: &str = "Word";
 
 /// A data action, its series and category resolved to positions.
 #[derive(Debug, Clone)]
@@ -126,6 +123,8 @@ pub struct ChartDataEdit {
     pub address: String,
     /// The action.
     pub action: DataAction,
+    /// The format's words (the application a warning names, what the package is called).
+    pub words: ChartWords,
 }
 
 impl GraphicEdit for ChartDataEdit {
@@ -135,7 +134,7 @@ impl GraphicEdit for ChartDataEdit {
         let tree = package.tree(part)?.ok_or_else(|| GraphicError::no_part(part))?;
         let mut edit = Edit {
             chart: ChartTree::new(Arc::clone(tree.root())),
-            keeper: Keeper::new(package, part),
+            keeper: Keeper::new(package, part, self.words.document),
             ran: false,
             changed: false,
         };
@@ -199,7 +198,8 @@ impl GraphicEdit for ChartDataEdit {
         let warnings = if edit.ran {
             warnings
                 .map(|why| {
-                    format!("ChartDataWarning: {part}: only the chart's cached data was changed, because {why}; {APPLICATION}'s Edit Data will show the old values")
+                    let application = self.words.application;
+                    format!("ChartDataWarning: {part}: only the chart's cached data was changed, because {why}; {application}'s Edit Data will show the old values")
                 })
                 .into_iter()
                 .collect()

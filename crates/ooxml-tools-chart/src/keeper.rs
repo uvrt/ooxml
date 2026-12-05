@@ -15,25 +15,25 @@ use ooxml_opc::{Limits, Package};
 use ooxml_sheets::{parse_formula, Cell, SheetRange, SheetsError, Shift, WorkbookWriter, Write};
 use std::sync::Arc;
 
-/// What docx-agent calls the package in a reason (`edit/charts.py`'s `DOCUMENT`).
-const DOCUMENT: &str = "document";
-
 /// The embedded workbook kept in step with the cache: opened when first written, or the
 /// reason the edit changed the cache only.
 pub(crate) struct Keeper<'p> {
     package: &'p Package,
     chart_part: &'p str,
+    document: &'static str,
     opened: bool,
     workbook: Option<(String, WorkbookWriter)>,
     cache_only: Option<String>,
 }
 
 impl<'p> Keeper<'p> {
-    /// The workbook of the chart `chart_part` in `package`, not opened yet.
-    pub(crate) fn new(package: &'p Package, chart_part: &'p str) -> Keeper<'p> {
+    /// The workbook of the chart `chart_part` in `package`, not opened yet (`document`: what
+    /// the format calls the package in a reason).
+    pub(crate) fn new(package: &'p Package, chart_part: &'p str, document: &'static str) -> Keeper<'p> {
         Keeper {
             package,
             chart_part,
+            document,
             opened: false,
             workbook: None,
             cache_only: None,
@@ -55,7 +55,7 @@ impl<'p> Keeper<'p> {
                 .package
                 .tree(self.chart_part)?
                 .ok_or_else(|| GraphicError::no_part(self.chart_part))?;
-            let found = workbook_part(self.package, self.chart_part, root.root(), DOCUMENT)
+            let found = workbook_part(self.package, self.chart_part, root.root(), self.document)
                 .map_err(|why| not_supported(why.0))?;
             match found {
                 Err(reason) => self.cache_only = Some(reason),
