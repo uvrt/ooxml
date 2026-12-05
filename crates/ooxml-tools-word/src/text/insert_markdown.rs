@@ -134,6 +134,7 @@ pub struct WordInsertMarkdown {
     #[arg(
         rename = "from",
         sources,
+        rows_or_one,
         refused_alias = "markdown_from",
         description = "Or rows of d:<id> or t:<table> as a table; one text field (d:<id>/#12/<col>) as Markdown."
     )]

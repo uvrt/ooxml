@@ -120,7 +120,7 @@ pub(crate) fn chart_json(id: &str, key: &str, root: &Element, data: &ChartData) 
 
 /// The categories a result lists (`chart_categories`): ISO dates for dates kept as serials
 /// (any other point as Python's `str`, a blank `"None"`), else the points as they are.
-fn categories(data: &ChartData) -> Value {
+pub(crate) fn categories(data: &ChartData) -> Value {
     let Some(dates) = &data.category_dates else {
         return points_json(&data.categories);
     };
@@ -139,11 +139,18 @@ fn series_key(name: Option<&Point>, index: usize) -> String {
     name.map_or_else(|| index.to_string(), Point::text)
 }
 
-/// Where a series' blank points are (`tools/sources.py`'s `blank_text`, from 0):
-/// `"1 blank point (category 2)"`, `"3 blank points (categories 4-5, 9)"`.
+/// Where a series' blank points are, by category from 0: `"1 blank point (category 2)"`,
+/// `"3 blank points (categories 4-5, 9)"`.
 fn blank_text(positions: &[usize]) -> String {
+    blank_runs(positions, ("category", "categories"), 0)
+}
+
+/// Where a series' blank points are (`tools/sources.py`'s `blank_text`): `positions`
+/// counted from `start`, consecutive ones as runs, in `(one, many)`'s words, never a value.
+pub(crate) fn blank_runs(positions: &[usize], (one, many): (&str, &str), start: usize) -> String {
+    let positions: Vec<usize> = positions.iter().map(|p| p + start).collect();
     let mut runs: Vec<(usize, usize)> = Vec::new();
-    for &position in positions {
+    for &position in &positions {
         match runs.last_mut() {
             Some((_, last)) if *last + 1 == position => *last = position,
             _ => runs.push((position, position)),
@@ -160,12 +167,8 @@ fn blank_text(positions: &[usize]) -> String {
         })
         .collect();
     let count = positions.len();
-    let (plural, one) = if count == 1 {
-        ("", "category")
-    } else {
-        ("s", "categories")
-    };
-    format!("{count} blank point{plural} ({one} {})", shown.join(", "))
+    let (plural, word) = if count == 1 { ("", one) } else { ("s", many) };
+    format!("{count} blank point{plural} ({word} {})", shown.join(", "))
 }
 
 /// ooxml-edit's `chart_style_json`: `types`, `scales`, and where any series sets them,

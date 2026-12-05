@@ -411,7 +411,9 @@ const C: &str = "http://schemas.openxmlformats.org/drawingml/2006/chart";
 
 /// A new chart's graphic frame (0.1's `authoring.chart_frame`, as PowerPoint writes a chart it
 /// inserts: no frame locks, an empty `p:nvPr`), its `c:chart` naming the chart part by the
-/// relationship `rid`; it declares the `c` prefix (`r` is the slide root's).
+/// relationship `rid`; it declares the `c` prefix (`r` is the slide root's: PowerPoint
+/// declares it on `c:chart` too, and adds chartStyle and colors parts, which draw the same
+/// without -- `ooxml-oracle/powerpoint/observations/chart-style-parts.json`).
 #[must_use]
 pub fn chart_frame(shape: &NewShape<'_>, rid: &str) -> Element {
     let chart = Owned::named(Some("c"), "chart", Some(C))

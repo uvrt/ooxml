@@ -591,30 +591,14 @@ fn apply_drop_shadow(
 
     let mut pixmap = tiny_skia::Pixmap::try_create(input.width(), input.height())?;
     let input_pixmap = input.into_color_space(cs)?.take()?;
-    let mut shadow_pixmap = input_pixmap.clone();
-
-    if let Some((std_dx, std_dy, use_box_blur)) =
-        resolve_std_dev(fe.std_dev_x().get(), fe.std_dev_y().get(), ts)
-    {
-        if use_box_blur {
-            box_blur::apply(std_dx, std_dy, shadow_pixmap.as_image_ref_mut());
-        } else {
-            iir_blur::apply(std_dx, std_dy, shadow_pixmap.as_image_ref_mut());
-        }
-    }
-
-    // flood
     let color = tiny_skia::Color::from_rgba8(
         fe.color().red,
         fe.color().green,
         fe.color().blue,
         fe.opacity().to_u8(),
     );
-    for p in shadow_pixmap.pixels_mut() {
-        let mut color = color;
-        color.apply_opacity(p.alpha() as f32 / 255.0);
-        *p = color.premultiply().to_color_u8();
-    }
+    let blur = resolve_std_dev(fe.std_dev_x().get(), fe.std_dev_y().get(), ts);
+    let mut shadow_pixmap = flooded_shadow(&input_pixmap, blur, color, true);
 
     match cs {
         usvg::filter::ColorInterpolation::SRGB => shadow_pixmap.into_srgb(),
@@ -642,6 +626,36 @@ fn apply_drop_shadow(
     Ok(Image::from_image(pixmap, cs))
 }
 
+/// The shadow of `input`: its alpha blurred as `blur` says, flooded with `color`. The flood
+/// reads the blurred alpha only, so with `alpha_only` the colour channels are not blurred
+/// (patched in for ooxml: see third_party/PATCHES.md).
+fn flooded_shadow(
+    input: &tiny_skia::Pixmap,
+    blur: Option<(f64, f64, bool)>,
+    color: tiny_skia::Color,
+    alpha_only: bool,
+) -> tiny_skia::Pixmap {
+    let mut shadow_pixmap = input.clone();
+    if let Some((std_dx, std_dy, use_box_blur)) = blur {
+        match (use_box_blur, alpha_only) {
+            (true, false) => box_blur::apply(std_dx, std_dy, shadow_pixmap.as_image_ref_mut()),
+            (true, true) => box_blur::apply_alpha(std_dx, std_dy, shadow_pixmap.as_image_ref_mut()),
+            (false, false) => iir_blur::apply(std_dx, std_dy, shadow_pixmap.as_image_ref_mut()),
+            (false, true) => {
+                iir_blur::apply_alpha(std_dx, std_dy, shadow_pixmap.as_image_ref_mut())
+            }
+        }
+    }
+
+    // flood
+    for p in shadow_pixmap.pixels_mut() {
+        let mut color = color;
+        color.apply_opacity(p.alpha() as f32 / 255.0);
+        *p = color.premultiply().to_color_u8();
+    }
+    shadow_pixmap
+}
+
 fn apply_blur(
     fe: &usvg::filter::GaussianBlur,
     cs: usvg::filter::ColorInterpolation,
@@ -656,10 +670,17 @@ fn apply_blur(
 
     let mut pixmap = input.into_color_space(cs)?.take()?;
 
-    if use_box_blur {
-        box_blur::apply(std_dx, std_dy, pixmap.as_image_ref_mut());
-    } else {
-        iir_blur::apply(std_dx, std_dy, pixmap.as_image_ref_mut());
+    // An image with no colour, such as `SourceAlpha`, blurs to no colour: only its alpha is
+    // blurred (patched in for ooxml: see third_party/PATCHES.md).
+    let alpha_only = pixmap
+        .pixels()
+        .iter()
+        .all(|p| p.red() == 0 && p.green() == 0 && p.blue() == 0);
+    match (use_box_blur, alpha_only) {
+        (true, false) => box_blur::apply(std_dx, std_dy, pixmap.as_image_ref_mut()),
+        (true, true) => box_blur::apply_alpha(std_dx, std_dy, pixmap.as_image_ref_mut()),
+        (false, false) => iir_blur::apply(std_dx, std_dy, pixmap.as_image_ref_mut()),
+        (false, true) => iir_blur::apply_alpha(std_dx, std_dy, pixmap.as_image_ref_mut()),
     }
 
     Ok(Image::from_image(pixmap, cs))
@@ -1144,4 +1165,105 @@ fn resolve_std_dev(std_dx: f32, std_dy: f32, ts: usvg::Transform) -> Option<(f64
 fn scale_coordinates(x: f32, y: f32, ts: usvg::Transform) -> Option<(f32, f32)> {
     let (sx, sy) = ts.get_scale();
     Some((x * sx, y * sy))
+}
+
+#[cfg(test)]
+mod tests {
+    // the alpha-only blurs' tests (patched in for ooxml: see third_party/PATCHES.md)
+    use super::*;
+
+    /// A premultiplied pixmap of colour and alpha that vary everywhere.
+    fn colourful(width: u32, height: u32) -> tiny_skia::Pixmap {
+        let mut pixmap = tiny_skia::Pixmap::new(width, height).unwrap();
+        let mut state = 0x9e37_79b9_u32;
+        for p in pixmap.data_mut().chunks_mut(4) {
+            state ^= state << 13;
+            state ^= state >> 17;
+            state ^= state << 5;
+            let [r, g, b, a] = state.to_le_bytes();
+            // a step of alpha with noise, so edges and flat runs both blur
+            let a = if a < 64 { 0 } else { a };
+            p.copy_from_slice(&[
+                (u16::from(r) * u16::from(a) / 255) as u8,
+                (u16::from(g) * u16::from(a) / 255) as u8,
+                (u16::from(b) * u16::from(a) / 255) as u8,
+                a,
+            ]);
+        }
+        pixmap
+    }
+
+    /// Blurring the alpha alone gives the alpha that blurring every channel gives, box and IIR.
+    #[test]
+    fn an_alpha_blur_is_the_full_blur_s_alpha() {
+        let input = colourful(37, 23);
+        for (sx, sy) in [
+            (0.6, 0.6),
+            (1.5, 0.3),
+            (2.0, 2.0),
+            (3.5, 7.0),
+            (12.0, 1.0),
+            (0.0, 4.0),
+        ] {
+            let (mut full, mut alpha) = (input.clone(), input.clone());
+            if sx >= 2.0 || sy >= 2.0 {
+                box_blur::apply(sx, sy, full.as_image_ref_mut());
+                box_blur::apply_alpha(sx, sy, alpha.as_image_ref_mut());
+            } else {
+                iir_blur::apply(sx, sy, full.as_image_ref_mut());
+                iir_blur::apply_alpha(sx, sy, alpha.as_image_ref_mut());
+            }
+            for (f, a) in full.pixels().iter().zip(alpha.pixels()) {
+                assert_eq!(f.alpha(), a.alpha(), "sigma {sx} {sy}");
+            }
+        }
+    }
+
+    /// An image with no colour blurs to the same pixels either way.
+    #[test]
+    fn a_colourless_blur_is_the_same_pixels() {
+        let mut input = colourful(41, 19);
+        for p in input.data_mut().chunks_mut(4) {
+            p[..3].fill(0);
+        }
+        for (sx, sy) in [(0.8, 1.2), (2.5, 2.5), (9.0, 3.0)] {
+            let (mut full, mut alpha) = (input.clone(), input.clone());
+            if sx >= 2.0 || sy >= 2.0 {
+                box_blur::apply(sx, sy, full.as_image_ref_mut());
+                box_blur::apply_alpha(sx, sy, alpha.as_image_ref_mut());
+            } else {
+                iir_blur::apply(sx, sy, full.as_image_ref_mut());
+                iir_blur::apply_alpha(sx, sy, alpha.as_image_ref_mut());
+            }
+            assert_eq!(full.data(), alpha.data(), "sigma {sx} {sy}");
+        }
+    }
+
+    /// A drop shadow's flood reads only the blurred alpha: with flood colours and opacities
+    /// that vary, the shadow is the same pixels whether the colour was blurred or not.
+    #[test]
+    fn a_drop_shadow_is_the_same_with_its_alpha_blurred_alone() {
+        let input = colourful(33, 29);
+        let floods = [
+            (0, 0, 0, 255),
+            (255, 255, 255, 255),
+            (200, 40, 90, 128),
+            (13, 250, 7, 1),
+            (90, 90, 255, 77),
+            (255, 0, 0, 0),
+        ];
+        for blur in [
+            None,
+            Some((0.7, 1.3, false)),
+            Some((2.0, 5.0, true)),
+            Some((6.0, 0.0, true)),
+        ] {
+            for (r, g, b, a) in floods {
+                let color = tiny_skia::Color::from_rgba8(r, g, b, a);
+                let full = flooded_shadow(&input, blur, color, false);
+                let alpha = flooded_shadow(&input, blur, color, true);
+                assert_eq!(full.data(), alpha.data(), "{blur:?} {:?}", (r, g, b, a));
+            }
+        }
+    }
 }

@@ -96,6 +96,82 @@ pub fn what(value: &Cell) -> String {
     }
 }
 
+/// What a chart's category or a date column's value is matched by as a moment (ooxml-edit's
+/// `tools/shared.py` `_key` with moments): the date, datetime or time it is or names --
+/// ISO 8601 text, or text as the locale writes one (`moment_of(..., written=True)`: `1/3/2026`
+/// in `dmy`, a time after a space) -- else, for a number, the 1900-system serial's
+/// (`dates.from_serial`), written in the locale's day order; `None` for anything else.
+#[must_use]
+pub fn moment_key(value: &Cell, locale: &Locale) -> Option<String> {
+    let found = match value {
+        Cell::Date(day) => Some(Moment::Date(*day)),
+        Cell::DateTime(day, clock) => Some(Moment::DateTime(*day, *clock)),
+        Cell::Time(clock) => Some(Moment::Time(*clock)),
+        Cell::Text(text) => moment_of(text).or_else(|| written_moment(text, locale)),
+        Cell::Int(digits) => digits.parse::<f64>().ok().and_then(serial_moment),
+        Cell::Float(number) => serial_moment(*number),
+        Cell::Blank | Cell::Bool(_) | Cell::Other(_) => None,
+    };
+    found.map(|moment| moment_text(moment, locale))
+}
+
+/// The moment text as the locale writes one names (`moment_of`'s `written`): day, month and
+/// four-digit year joined by `/` in the locale's order (`dmy`, `mdy`), a time of day after a
+/// space optional.
+fn written_moment(text: &str, locale: &Locale) -> Option<Moment> {
+    let order = locale.date_order.as_ref();
+    if !matches!(order, "dmy" | "mdy") {
+        return None;
+    }
+    let text = python_strip(text);
+    let (date, time) = match text.split_once(' ') {
+        Some((date, time)) => (date, Some(time)),
+        None => (text, None),
+    };
+    let parts: Vec<&str> = date.split('/').collect();
+    let [first, second, year] = parts.as_slice() else {
+        return None;
+    };
+    let digits = |t: &str, most: usize| (1..=most).contains(&t.len()) && t.bytes().all(|c| c.is_ascii_digit());
+    if !(digits(first, 2) && digits(second, 2) && year.len() == 4 && digits(year, 4)) {
+        return None;
+    }
+    let (first, second, year) = (first.parse().ok()?, second.parse().ok()?, year.parse().ok()?);
+    let (day, month) = if order == "dmy" {
+        (first, second)
+    } else {
+        (second, first)
+    };
+    let day = Day::new(year, month, day)?;
+    match time {
+        None => Some(Moment::Date(day)),
+        Some(time) => clock(time).map(|c| Moment::DateTime(day, c)),
+    }
+}
+
+/// The moment a 1900-system serial names (`dates.from_serial`): a date for a whole one, a
+/// datetime for one with a fraction; `None` before 61 (1 March 1900) or past year 9999.
+fn serial_moment(number: f64) -> Option<Moment> {
+    if !number.is_finite() || number < 61.0 {
+        return None;
+    }
+    #[allow(clippy::cast_possible_truncation)] // checked finite; days past 9999 are refused
+    let micros = (number * 86_400_000_000.0).round() as i64;
+    let (days, rest) = (micros.div_euclid(86_400_000_000), micros.rem_euclid(86_400_000_000));
+    let day = Day::of_serial(days).filter(|d| d.year <= 9999)?;
+    if rest == 0 {
+        return Some(Moment::Date(day));
+    }
+    let seconds = rest / 1_000_000;
+    let clock = Clock::new(
+        u32::try_from(seconds / 3600).ok()?,
+        u32::try_from(seconds / 60 % 60).ok()?,
+        u32::try_from(seconds % 60).ok()?,
+        u32::try_from(rest % 1_000_000).ok()?,
+    )?;
+    Some(Moment::DateTime(day, clock))
+}
+
 /// A moment as text in the locale's day order (`moment_text`): a date's day, month and
 /// four-digit year as digits joined by `/` (`mdy`, `dmy`), else ISO 8601; a time of day on
 /// the 24-hour clock, its seconds where it has any; a datetime the two, a space between.

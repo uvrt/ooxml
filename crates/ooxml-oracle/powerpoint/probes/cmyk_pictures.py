@@ -9,9 +9,10 @@ the variants differ only in what the file says about its samples:
 
 * ``adobe``: Adobe's APP14 (transform 0), the samples inverted (255 - ink), as Photoshop and
   Pillow write a CMYK JPEG;
-* ``adobe-icc``: the same, with Adobe's Euroscale Coated profile embedded (APP2 ``ICC_PROFILE``;
-  read from where Adobe's applications install it, not kept here), a CMYK profile that draws
-  visibly otherwise than macOS's Generic CMYK;
+* ``adobe-icc``: the same, with a CMYK profile embedded (APP2 ``ICC_PROFILE``), given by the
+  probe's ``--profile PATH`` (``use_embedded``) and never kept here: one that draws visibly
+  otherwise than macOS's Generic CMYK, such as Adobe's Euroscale Coated (installed with Adobe's
+  applications);
 * ``plain``: no APP14, the samples the inks themselves;
 * ``ycck``: Adobe's APP14 (transform 2): the Adobe-inverted samples' complements (the inks C, M,
   Y) taken as RGB and stored as YCbCr (JFIF's matrix), the key inverted, as libjpeg's
@@ -35,8 +36,20 @@ SIZE = (ACROSS * PATCH, DOWN * PATCH)
 VARIANTS = ("adobe", "adobe-icc", "plain", "ycck")
 #: macOS's default CMYK profile.
 PROFILE = Path("/System/Library/ColorSync/Profiles/Generic CMYK Profile.icc")
-#: The profile ``adobe-icc`` embeds.
-EMBEDDED = Path("/Library/Application Support/Adobe/Color/Profiles/EuroscaleCoated.icc")
+#: The profile ``adobe-icc`` embeds: the probe's ``--profile`` (``use_embedded``).
+EMBEDDED: Path | None = None
+
+
+def use_embedded(profile: Path) -> None:
+    """``profile`` is the CMYK profile ``adobe-icc`` embeds and ``embedded`` draws through."""
+    global EMBEDDED
+    EMBEDDED = profile
+
+
+def _embedded() -> Path:
+    if EMBEDDED is None:
+        raise SystemExit("the adobe-icc variant needs a CMYK profile to embed: --profile PATH")
+    return EMBEDDED
 
 # Annex K.3.1: the luminance DC table (categories 0 to 11)
 _DC_BITS = [0, 1, 5, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0]
@@ -141,7 +154,7 @@ def encode(variant: str, size: tuple[int, int], patch: int, across: int,
         transform = 2 if variant == "ycck" else 0
         head += _segment(0xFFEE, b"Adobe" + struct.pack(">HHHB", 100, 0, 0, transform))
     if variant == "adobe-icc":
-        profile = EMBEDDED.read_bytes()
+        profile = _embedded().read_bytes()
         chunks = [profile[i:i + 65000] for i in range(0, len(profile), 65000)]
         for n, chunk in enumerate(chunks, 1):
             head += _segment(0xFFE2, b"ICC_PROFILE\0" + bytes([n, len(chunks)]) + chunk)
@@ -191,7 +204,7 @@ def profiled(ink: tuple[int, int, int, int]) -> tuple[int, int, int]:
 
 def embedded(ink: tuple[int, int, int, int]) -> tuple[int, int, int]:
     """sRGB through the profile ``adobe-icc`` embeds."""
-    return through(EMBEDDED, ink)
+    return through(_embedded(), ink)
 
 
 def centres() -> list[tuple[float, float]]:

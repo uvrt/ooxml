@@ -71,6 +71,39 @@ impl DatePattern {
     }
 }
 
+impl DatePattern {
+    /// The pattern as a number format code, as Office stores one (ooxml-edit's
+    /// `dates.format_code`): the `[$-LCID]` of the locale's `language` first where it has
+    /// one ([`ooxml_numfmt::lcid_for`]), the tokens as they are, `/`, `-` and `.` as they
+    /// are, any other character after a backslash (`[$-413]d\\ mmmm\\ yyyy`), and quoted
+    /// text in quotes.
+    #[must_use]
+    pub fn code(&self, language: &str) -> String {
+        let mut out = ooxml_numfmt::lcid_for(language).map_or_else(String::new, |id| format!("[$-{id:X}]"));
+        for part in &self.parts {
+            match part {
+                Part::Token(token) => out.push_str(token),
+                Part::Literal(text) if text.is_empty() => {}
+                Part::Literal(text) if text.chars().count() > 1 || text.chars().all(char::is_alphabetic) => {
+                    if text.contains('"') {
+                        out.extend(text.chars().flat_map(|c| ['\\', c]));
+                    } else {
+                        out.push('"');
+                        out.push_str(text);
+                        out.push('"');
+                    }
+                }
+                Part::Literal(text) if matches!(text.as_str(), "/" | "-" | ".") => out.push_str(text),
+                Part::Literal(text) => {
+                    out.push('\\');
+                    out.push_str(text);
+                }
+            }
+        }
+        out
+    }
+}
+
 /// `pattern` checked as a date pattern for `locale` (`sources.date_pattern`): a pattern
 /// that is none, or a name token where the locale's names are not measured, refused as
 /// `invalid_arguments` at `field`, the tokens its options.

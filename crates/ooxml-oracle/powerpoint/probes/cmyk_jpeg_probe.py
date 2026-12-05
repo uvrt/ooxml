@@ -4,7 +4,7 @@ own decode (zune-jpeg to RGBA) gives a CMYK JPEG a broken alpha, so 0.3.x draws 
 transparent; the raster is to decode CMYK and YCCK JPEGs itself, as PowerPoint draws them.
 
 One slide (frozen ``sample.pptx``): the same eight patches of known inks (``cmyk_pictures.py``) as
-four JPEGs, Adobe's inverted CMYK, the same with Adobe's Euroscale Coated profile embedded, CMYK without
+four JPEGs, Adobe's inverted CMYK, the same with a CMYK profile embedded (``--profile``), CMYK without
 Adobe's marker, and YCCK, each 256 x 128 px in a 160 x 80 pt frame (all four in the window at 100 %); under them four rows of
 40 pt squares filled (sRGB) with each patch's candidate colour: ``naive`` (255 - ink)(255 - key),
 ``profiled`` (through macOS's Generic CMYK profile), ``embedded`` (through the embedded profile) and ``flipped`` (the samples read the other way
@@ -19,7 +19,7 @@ in sRGB with no window around it) is ``observations/cmyk-jpeg-windows.json``; it
 conversion, measured on a grid of inks (the grid deck, ``--windows-grid PNG``), is
 ``observations/cmyk-grid-windows.json``: the table the raster's default is to interpolate.
 
-    python crates/ooxml-oracle/powerpoint/probes/cmyk_jpeg_probe.py [--write DIR | --windows PNG | --windows-grid PNG]
+    python crates/ooxml-oracle/powerpoint/probes/cmyk_jpeg_probe.py --profile PATH [--write DIR | --windows PNG] | --windows-grid PNG
 
 Needs Pillow, NumPy in the Python running it.
 """
@@ -200,7 +200,13 @@ def main() -> int:
     parser.add_argument("--windows-grid", type=Path, help="read Windows PowerPoint's Slide.Export PNG of the "
                         "grid deck (3840 x 2160) and record observations/cmyk-grid-windows.json")
     parser.add_argument("--version", help="with --windows or --windows-grid: the Windows PowerPoint's version and build")
+    parser.add_argument("--profile", type=Path, help="the CMYK profile the adobe-icc variant embeds (such as Adobe's "
+                        "EuroscaleCoated.icc); needed by every run but --windows-grid")
     args = parser.parse_args()
+    if not args.windows_grid:
+        if not args.profile:
+            parser.error("--profile PATH is needed: the adobe-icc variant embeds it")
+        cp.use_embedded(args.profile)
     if args.write:
         (args.write / "cmyk-jpeg.pptx").write_bytes(deck())
         (args.write / "cmyk-grid.pptx").write_bytes(grid_deck())

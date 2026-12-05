@@ -19,6 +19,7 @@ mod args;
 mod block;
 mod data;
 mod edit_chart;
+mod from;
 mod host;
 mod keeper;
 mod names;
@@ -29,6 +30,7 @@ mod words;
 mod workbook;
 
 pub use add::ChartEdit;
+pub use from::Placing;
 
 pub use args::{
     Blanks, ChartAction, ChartAxis, ChartBox, ChartPosition, ChartType, Dash, EditChart, Gridlines, Marker, ScaleArg,

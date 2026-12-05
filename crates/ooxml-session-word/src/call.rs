@@ -113,7 +113,7 @@ pub struct Call<'a> {
     /// The rows of the sources the call names, as the host resolved them.
     pub(crate) sources: &'a ooxml_tools_word::Sources,
     /// How a run of those sources' addresses is written (the host's); `None`: as they are.
-    pub(crate) sources_merge: Option<&'a dyn ooxml_tools::sources::SourceMerge>,
+    pub(crate) sources_merge: Option<&'a (dyn ooxml_tools::sources::SourceMerge + Sync)>,
     /// Where each source naming one value finds it, as the host read it.
     pub(crate) one_values: &'a [ooxml_tools::written::OneValue],
     /// The tables of the other open documents the host read for the call.

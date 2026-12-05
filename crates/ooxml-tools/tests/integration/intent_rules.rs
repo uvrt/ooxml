@@ -334,3 +334,30 @@ fn calls_are_taken_on_many_threads_at_once() {
     let docs: Vec<String> = threads.into_iter().map(|t| t.join().unwrap()).collect();
     assert_eq!(docs.len(), 8);
 }
+
+/// A tool whose sources take rows, and one of them one value as well.
+#[derive(ToolArgs, Debug, PartialEq)]
+#[tool(name = "toy_sources", description = "Read sources.")]
+struct Sourced {
+    /// Document id.
+    doc: String,
+    /// Rows only.
+    #[arg(rename = "from", sources)]
+    rows: Option<String>,
+    /// Rows, or one value where rows are refused.
+    #[arg(sources, rows_or_one)]
+    field: Option<String>,
+}
+
+/// `rows_or_one` marks a source that may also name one value; the host reads every other
+/// source as rows only. The spec's export is unchanged by it (never sent).
+#[test]
+fn rows_or_one_marks_a_source_that_may_name_one_value() {
+    use ooxml_tools::Holding;
+    let spec = Sourced::spec();
+    assert_eq!(spec.paths(Holding::Sources), ["from", "field"]);
+    assert_eq!(spec.paths(Holding::RowsOrOne), ["field"]);
+    let export = spec.export(None);
+    assert_eq!(export["sources"], json!(["from", "field"]));
+    assert!(!export.to_string().contains("rows_or_one"));
+}
