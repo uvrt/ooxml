@@ -18,6 +18,7 @@ use crate::pictures::Held;
 use crate::scaling::Levels;
 use crate::RasterError;
 use resvg::tiny_skia::{IntSize, Pixmap, Transform};
+use std::borrow::Cow;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use usvg::{roxmltree, ImageRendering, ShapeRendering, TextRendering};
@@ -168,26 +169,39 @@ impl Raster {
             PngEncoding::Small => self.pixmap.encode_png().map_err(error),
             PngEncoding::Fast => {
                 // tiny-skia's own writing (its colour demultiplied, 8-bit RGBA), compressed fast
-                let demultiplied = self.pixmap.clone().take_demultiplied();
+                let straight = self.straight();
                 let mut out = Vec::new();
                 let mut encoder = png::Encoder::new(&mut out, self.width(), self.height());
                 encoder.set_color(png::ColorType::Rgba);
                 encoder.set_depth(png::BitDepth::Eight);
                 encoder.set_deflate_compression(png::DeflateCompression::Level(FAST_LEVEL));
-                encoder.set_filter(png::Filter::Adaptive);
+                encoder.set_filter(png::Filter::Up);
                 let mut writer = encoder.write_header().map_err(error)?;
-                writer.write_image_data(&demultiplied).map_err(error)?;
+                writer.write_image_data(&straight).map_err(error)?;
                 writer.finish().map_err(error)?;
                 Ok(out)
             }
         }
     }
+
+    /// The pixels with their colour not premultiplied, as a PNG holds them: the pixmap's own
+    /// bytes when every pixel is opaque (an opaque pixel demultiplies to itself, so nothing
+    /// is copied), else tiny-skia's demultiplied copy. The alpha decides, not what was drawn.
+    fn straight(&self) -> Cow<'_, [u8]> {
+        let data = self.pixmap.data();
+        if data.chunks_exact(4).all(|pixel| pixel[3] == u8::MAX) {
+            Cow::Borrowed(data)
+        } else {
+            Cow::Owned(self.pixmap.clone().take_demultiplied())
+        }
+    }
 }
 
-/// The zlib level [`PngEncoding::Fast`] writes at. Measured on 236 BetterOffice slides at
-/// 1280 px wide: level 2 writes in 6.7 ms a slide where tiny-skia's default level takes
-/// 19.3 ms, for files 9 % larger; fdeflate's fastest (3.2 ms) makes them 87 % larger.
-const FAST_LEVEL: u8 = 2;
+/// The zlib level [`PngEncoding::Fast`] writes at, its rows filtered by the row above
+/// (`Up`). Measured on 60 BetterOffice slides at 1280 px wide (CPU per slide): adaptive
+/// filtering at level 2 takes 16.2 ms for 129 KB; `Up` at level 1 takes 5.3 ms for 175 KB
+/// (36 % larger); fdeflate's fastest takes 2.3 ms but makes them 134 % larger.
+const FAST_LEVEL: u8 = 1;
 
 /// How a drawing's PNG is written. The pixels are the same either way; only the
 /// compression differs.
@@ -196,8 +210,8 @@ pub enum PngEncoding {
     /// tiny-skia's encoder, as resvg-py writes it: zlib at its default level, the bytes
     /// docx2svg's and pptx2svg 0.3.10's PNGs are.
     Small,
-    /// zlib at a low level ([`FAST_LEVEL`]), rows filtered adaptively: about three times
-    /// quicker to write, a slightly larger file.
+    /// zlib at a low level ([`FAST_LEVEL`]), each row filtered by the row above: about
+    /// three times quicker to write, a larger file.
     Fast,
 }
 
@@ -838,6 +852,19 @@ mod tests {
         let small = decoded(raster.png_as(PngEncoding::Small).unwrap());
         assert_eq!(small, decoded(raster.png_as(PngEncoding::Fast).unwrap()));
         assert_eq!(raster.png().unwrap(), raster.png_as(PngEncoding::Small).unwrap());
+        assert!(matches!(raster.straight(), Cow::Owned(_)));
+    }
+
+    #[test]
+    fn an_opaque_drawing_is_written_from_its_own_pixels() {
+        // a translucent picture over an opaque background: the drawing ends opaque
+        let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" width="9" height="5"><rect width="9" height="5" fill="#ffffff"/><rect width="6" height="4" fill="#3080c0" fill-opacity="0.4"/><circle cx="6" cy="3" r="2" fill="#e02020" opacity="0.7"/></svg>"##;
+        let raster = rasterise(svg, &FontSet::empty(), &RasterOptions::default()).unwrap();
+        assert!(matches!(raster.straight(), Cow::Borrowed(_)));
+        let decoded = |png: Vec<u8>| Pixmap::decode_png(&png).unwrap().data().to_vec();
+        let small = decoded(raster.png_as(PngEncoding::Small).unwrap());
+        assert_eq!(small, decoded(raster.png_as(PngEncoding::Fast).unwrap()));
+        assert_eq!(small, raster.premultiplied());
     }
 
     #[test]
