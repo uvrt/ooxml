@@ -14,13 +14,14 @@
 use crate::add_plan::{add_plan, workbook, Finish, Look};
 use crate::data::{ChartDataEdit, DataAction};
 use crate::edit_chart::read_call;
+use crate::from::Placing;
 use crate::host::{FinishGraphic, GraphicWriter, NewGraphic};
 use crate::keeper::{not_supported as chart_not_supported, refused as data_refused, sheets_error};
 use crate::read::chart_json;
 use crate::style::{add_scale, colour_given, text_look, ChartStyleEdit, StyleAction};
 use crate::{ChartWords, EditChart, ScaleArg, Warnings};
 use ooxml_chart::data::chart_data;
-use ooxml_chart::edit::create::NewChart;
+use ooxml_chart::edit::create::{Labels, NewChart};
 use ooxml_chart::edit::{GraphicEdit, GraphicError, GraphicParts, SeriesFormat};
 use ooxml_opc::Package;
 use ooxml_tools::{ArgEnum, ToolError, ToolResult};
@@ -47,20 +48,25 @@ struct Finishing {
     finish: Finish,
     lang: String,
     words: ChartWords,
+    /// The record of a placement from a source and how blank points draw, last.
+    placing: Placing,
 }
 
-/// One of `finish_add`'s steps, in its order: the scale, the gridlines, then the look.
+/// One of `finish_add`'s steps, in its order: the scale, the gridlines, then the look;
+/// after them the placement's record and the blanks (`_keep`, `_set_blanks`).
 #[derive(Clone, Copy)]
 enum Step<'a> {
     Scale(&'a ScaleArg),
     Gridlines(&'static str, bool, bool),
     Look(&'a Look),
+    Placing,
 }
 
 /// One of `finish_add`'s edits, planned on the chart as it stands.
 enum Edit {
     Style(StyleAction),
     Data(DataAction),
+    Placing(Placing),
 }
 
 impl Finishing {
@@ -71,10 +77,12 @@ impl Finishing {
             .finish
             .gridlines
             .map(|(a, major, minor)| Step::Gridlines(a, major, minor));
+        let placing = self.placing.any().then_some(Step::Placing);
         scale
             .into_iter()
             .chain(gridlines)
             .chain(self.finish.look.iter().map(Step::Look))
+            .chain(placing)
             .collect()
     }
 
@@ -96,6 +104,7 @@ impl Finishing {
                     .map_err(refuse);
             }
             Step::Look(look) => look,
+            Step::Placing => return Ok(Edit::Placing(self.placing.clone())),
         };
         Ok(match look {
             Look::DataLabels => Edit::Data(DataAction::DataLabels {
@@ -150,6 +159,7 @@ impl FinishGraphic for Finishing {
         Some(self.planned(step, package, chart, frame).map(|edit| match edit {
             Edit::Style(action) => ChartEdit::Style(ChartStyleEdit { address, action, words }),
             Edit::Data(action) => ChartEdit::Data(ChartDataEdit { address, action, words }),
+            Edit::Placing(placing) => ChartEdit::Placing(placing),
         }))
     }
 }
@@ -161,6 +171,8 @@ pub enum ChartEdit {
     Style(ChartStyleEdit),
     /// A data action's.
     Data(ChartDataEdit),
+    /// A placement's record and the blanks.
+    Placing(Placing),
 }
 
 impl GraphicEdit for ChartEdit {
@@ -170,24 +182,33 @@ impl GraphicEdit for ChartEdit {
         match self {
             ChartEdit::Style(edit) => edit.edit(package, part),
             ChartEdit::Data(edit) => edit.edit(package, part),
+            ChartEdit::Placing(edit) => edit.edit(package, part),
         }
     }
 }
 
 /// `add`: a new chart placed after the target (a document's: inline, in a paragraph of its
-/// own, or at a position in one), with the look its arguments give.
+/// own, or at a position in one), with the look its arguments give; `dates` its categories
+/// where a source gave them as dates, and `placing` (a placement's record, the blanks) last
+/// in the same step.
 ///
 /// # Errors
 /// The plan's refusal, the writer's, or the edit's.
-pub(crate) fn add(args: &EditChart, writer: &impl GraphicWriter) -> Result<ToolResult<Value>, ToolError> {
+pub(crate) fn add(
+    args: &EditChart,
+    writer: &impl GraphicWriter,
+    dates: Option<&Labels>,
+    placing: &Placing,
+) -> Result<ToolResult<Value>, ToolError> {
     let lang = writer.language()?;
     let read = read_call(args);
     let words = writer.words();
-    let plan = add_plan(args, lang.clone(), &read, &words)?;
+    let plan = add_plan(args, lang.clone(), &read, &words, dates)?;
     let finishing = Finishing {
         finish: plan.finish,
         lang,
         words,
+        placing: placing.clone(),
     };
     let inserted = writer.insert(&args.target, &read, &NewParts(plan.chart), plan.place, &finishing)?;
     let id = inserted.frame;

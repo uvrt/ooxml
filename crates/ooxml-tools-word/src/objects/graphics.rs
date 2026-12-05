@@ -22,6 +22,7 @@ use ooxml_base::Cancel;
 use ooxml_chart::edit::create::WORD_LOOK;
 use ooxml_chart::edit::GraphicEdit;
 use ooxml_store::{Command, Txn};
+use ooxml_tools::sources::{SourceMerge, SourceRows};
 use ooxml_tools::{Refusal, ToolError, TryCall, WayOut};
 use ooxml_tools_chart::{
     ChartWords, FinishGraphic, Found, Graphic, GraphicHost, GraphicWriter, Inserted, NewGraphic, NoChart, Placed,
@@ -166,6 +167,19 @@ impl GraphicWriter for WordGraphics<'_, '_> {
 
     fn words(&self) -> ChartWords {
         WORD_CHARTS
+    }
+
+    fn rows(&self, given: &str, retry: &TryCall) -> Result<&SourceRows, ToolError> {
+        crate::sources::rows_named(Some(given), self.editing, retry)?
+            .ok_or_else(|| ooxml_tools::sources::no_rows(given, "from", retry))
+    }
+
+    fn merge(&self) -> &(dyn SourceMerge + Sync) {
+        self.editing.others.merge()
+    }
+
+    fn locale(&self) -> ooxml_numfmt::Locale {
+        self.editing.locale.cloned().unwrap_or_default()
     }
 }
 

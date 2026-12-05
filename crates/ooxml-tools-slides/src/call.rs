@@ -99,7 +99,7 @@ pub struct DeckSources<'a> {
     pub rows: &'a Sources,
     /// How a run of the sources' addresses is written (each by its document's format);
     /// `None`: as they are.
-    pub merge: Option<&'a dyn SourceMerge>,
+    pub merge: Option<&'a (dyn SourceMerge + Sync)>,
     /// The locale the call reads under (the call's, else the session's); `None`: en-US.
     pub locale: Option<&'a Locale>,
 }
@@ -132,7 +132,7 @@ impl DeckSources<'_> {
 
     /// How a run of the sources' addresses is written.
     #[must_use]
-    pub fn merge(&self) -> &dyn SourceMerge {
+    pub fn merge(&self) -> &(dyn SourceMerge + Sync) {
         self.merge.unwrap_or(&Unmerged)
     }
 }

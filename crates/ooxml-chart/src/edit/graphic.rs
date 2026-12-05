@@ -47,6 +47,29 @@ pub struct GraphicParts<T> {
     pub out: T,
 }
 
+impl<T> GraphicParts<T> {
+    /// The tree writes that would save the bytes `package` holds for their part already
+    /// left out: an edit that changes nothing (`set_values` of the values a chart shows)
+    /// changes no part, as in 0.1, whose packages compared bytes. A tree built anew can
+    /// differ in structure from the stored one and still write the same bytes.
+    ///
+    /// # Errors
+    /// The package's, reading a part written.
+    pub fn without_unchanged(mut self, package: &Package) -> Result<Self, OpcError> {
+        let mut kept = Vec::with_capacity(self.writes.len());
+        for write in self.writes {
+            if let PartWrite::Tree(name, tree) = &write {
+                if package.tree(name)?.is_some_and(|stored| stored.write() == tree.write()) {
+                    continue;
+                }
+            }
+            kept.push(write);
+        }
+        self.writes = kept;
+        Ok(self)
+    }
+}
+
 /// A graphic edit refused: nothing is written. Each host words it as its tools word the
 /// same refusal of any other edit.
 #[derive(Debug, Clone, thiserror::Error)]

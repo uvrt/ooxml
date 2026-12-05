@@ -19,7 +19,7 @@ mod pattern;
 mod placed;
 mod qualify;
 
-pub use label::{date_value, label, what};
+pub use label::{date_value, label, moment_key, what};
 pub use pattern::{date_pattern, pattern_problem, DatePattern, TOKENS, TOKENS_TEXT};
 pub use placed::{first_rows, placed, thousands, Placed};
 pub use qualify::{doc_order, is_handle, qualified, qualify, Prefixes};
@@ -32,6 +32,9 @@ use serde_json::{Map, Value};
 fn casefold(text: &str) -> String {
     text.to_lowercase().replace('ß', "ss")
 }
+
+/// 1970-01-01's serial in the 1900 date system (its day 0 is 1899-12-30).
+const EPOCH_1900: i64 = 25_569;
 
 /// A calendar day.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -61,15 +64,50 @@ impl Day {
     /// Monday 0 to Sunday 6 (Python's `date.weekday()`).
     #[must_use]
     pub fn weekday(self) -> usize {
-        // days since 1970-01-01 (a Thursday), proleptic Gregorian
+        usize::try_from((self.days() + 3).rem_euclid(7)).unwrap_or(0)
+    }
+
+    /// Days since 1970-01-01 (a Thursday), proleptic Gregorian.
+    fn days(self) -> i64 {
         let y = i64::from(self.year) - i64::from(self.month <= 2);
         let era = y.div_euclid(400);
         let yoe = y - era * 400;
         let m = i64::from(self.month);
         let doy = (153 * (m + if m > 2 { -3 } else { 9 }) + 2) / 5 + i64::from(self.day) - 1;
         let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
-        let days = era * 146_097 + doe - 719_468;
-        usize::try_from((days + 3).rem_euclid(7)).unwrap_or(0)
+        era * 146_097 + doe - 719_468
+    }
+
+    /// The day's serial number in the 1900 date system (ooxml-edit's `dates.serial`), as
+    /// Office keeps a date cell; `None` before 1 March 1900 (serial 61), where that system
+    /// counts a 29 February 1900 that did not exist.
+    #[must_use]
+    pub fn serial(self) -> Option<i64> {
+        let serial = self.days() + EPOCH_1900;
+        (serial >= 61).then_some(serial)
+    }
+
+    /// The day a 1900-system serial names (from 61, 1 March 1900), where it is one.
+    #[must_use]
+    pub fn of_serial(serial: i64) -> Option<Day> {
+        if serial < 61 {
+            return None;
+        }
+        // civil from days since 1970-01-01
+        let z = serial - EPOCH_1900 + 719_468;
+        let era = z.div_euclid(146_097);
+        let doe = z - era * 146_097;
+        let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+        let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+        let mp = (5 * doy + 2) / 153;
+        let day = doy - (153 * mp + 2) / 5 + 1;
+        let month = if mp < 10 { mp + 3 } else { mp - 9 };
+        let year = yoe + era * 400 + i64::from(month <= 2);
+        Day::new(
+            i32::try_from(year).ok()?,
+            u32::try_from(month).ok()?,
+            u32::try_from(day).ok()?,
+        )
     }
 }
 

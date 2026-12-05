@@ -182,6 +182,32 @@ fn a_decks_table_from_a_workbook_places_its_saved_values() {
     assert!(warned.contains("the other cells keep their text"), "{again:#}");
 }
 
+/// A table's or a chart's `from` naming one value of the workbook is refused as rows, in the
+/// workbook's words: a deck takes rows there (pptx-agent 0.1 read them as rows only), never
+/// one value read instead (that is docx-agent's `word_insert_markdown`).
+#[test]
+fn a_decks_from_naming_one_value_is_refused_as_rows() {
+    let s = session(r#"<calcPr calcId="191029"/>"#);
+    let table = call(
+        &s,
+        "ppt_add_table",
+        json!({"doc": "d1", "slide": "s:256", "box": {"x": 40, "y": 100, "w": 400, "h": 250},
+               "from": "t:Sales/#1/Units"}),
+    );
+    let refusal = json!({"code": "invalid_arguments",
+        "message": "t:Sales/#1/Units is one value, not rows: name the table, a column or the rows",
+        "field": "from", "valid_options": ["t:Sales", "t:Sales[Units]"], "details": {"code": "not_rows"}});
+    assert_eq!(table["error"], refusal, "{table:#}");
+    let chart = call(
+        &s,
+        "edit_chart",
+        json!({"doc": "d1", "target": "s:256", "action": "add", "chart_type": "column",
+               "box": {"x": 40, "y": 100, "w": 400, "h": 250}, "from": "t:Sales/#1/Units"}),
+    );
+    assert_eq!(chart["error"], refusal, "{chart:#}");
+    assert_eq!(chart["version"], json!(0), "{chart:#}");
+}
+
 #[test]
 fn a_workbook_excel_would_recalculate_is_refused_and_changes_nothing() {
     let s = session(r#"<calcPr calcId="191029" fullCalcOnLoad="1"/>"#);
@@ -195,4 +221,88 @@ fn a_workbook_excel_would_recalculate_is_refused_and_changes_nothing() {
     let message = reply["error"]["message"].as_str().unwrap();
     assert!(message.contains("open and save the workbook in Excel"), "{message}");
     assert_eq!(reply["version"], json!(0), "{reply:#}");
+}
+
+/// A deck's chart from the workbook's table (T6c through X1): `add` takes the categories and
+/// a series from its saved values, the reply and a later read saying where they came from;
+/// `set_values` from the same rows matches them to the chart's categories by label; and a
+/// workbook Excel would recalculate is refused, changing nothing (0.1 placed its values,
+/// marked stale: `stale-saved-values-refused-2026-12-02`).
+#[test]
+fn a_decks_chart_from_a_workbook_places_its_saved_values() {
+    let s = session(r#"<calcPr calcId="191029"/>"#);
+    let reply = call(
+        &s,
+        "edit_chart",
+        json!({"doc": "d1", "target": "s:256", "action": "add", "chart_type": "column",
+               "box": {"x": 40, "y": 100, "w": 400, "h": 250}, "from": "t:Sales",
+               "columns": ["Region", "Revenue"]}),
+    );
+    assert_eq!(reply["ok"], json!(true), "{reply:#}");
+    let data = &reply["data"];
+    assert_eq!(data["categories"], json!(["North", "West"]), "{data:#}");
+    assert_eq!(data["series"][0]["values"], json!([1260, 157.5]), "{data:#}");
+    // as pptx-agent 0.1.27 with xlsx-agent 0.1.43 gives them (ph4-t2 t6c ref_x1.py)
+    let categories = json!({"column": "Region", "rows": "1-2", "sources": ["Data!A2:A3"]});
+    assert_eq!(
+        data["from"],
+        json!({"source": "d2/t:Sales", "doc": "d2", "version": 0, "cache": {"cached_unverified": 2},
+               "categories": categories,
+               "series": [{"name": "Revenue", "column": "Revenue", "rows": "1-2", "sources": ["Data!C2:C3"]}]}),
+        "{data:#}"
+    );
+    let frame = data["address"].as_str().unwrap().to_owned();
+    let read = call(
+        &s,
+        "edit_chart",
+        json!({"doc": "d1", "target": frame, "action": "read"}),
+    );
+    assert_eq!(
+        read["data"]["from"],
+        json!({"v": 1, "source": "t:Sales", "document": "sales.xlsx", "version": 0,
+               "cache": {"cached_unverified": 2}, "categories": categories,
+               "series": [{"name": "Revenue", "column": "Revenue", "rows": "1-2", "sources": ["Data!C2:C3"]}]}),
+        "{read:#}"
+    );
+    let again = call(
+        &s,
+        "edit_chart",
+        json!({"doc": "d1", "target": frame, "action": "set_values", "series": "Revenue",
+               "from": "t:Sales", "columns": ["Region", "Units"]}),
+    );
+    assert_eq!(again["ok"], json!(true), "{again:#}");
+    assert_eq!(again["data"]["series"][0]["values"], json!([120, 15]), "{again:#}");
+    assert_eq!(
+        again["data"]["from"]["series"],
+        json!([{"name": "Revenue", "column": "Units", "rows": "1-2", "sources": ["Data!B2:B3"]}]),
+        "{again:#}"
+    );
+
+    // the same rows again change nothing: no part, no new version (0.1 compared bytes)
+    let same = call(
+        &s,
+        "edit_chart",
+        json!({"doc": "d1", "target": frame, "action": "set_values", "series": "Revenue",
+               "from": "t:Sales", "columns": ["Region", "Units"]}),
+    );
+    assert_eq!(
+        (&same["ok"], &same["version"]),
+        (&json!(true), &again["version"]),
+        "{same:#}"
+    );
+
+    let stale = session(r#"<calcPr calcId="191029" fullCalcOnLoad="1"/>"#);
+    let refused = call(
+        &stale,
+        "edit_chart",
+        json!({"doc": "d1", "target": "s:256", "action": "add", "chart_type": "column",
+               "box": {"x": 40, "y": 100, "w": 400, "h": 250}, "from": "t:Sales",
+               "columns": ["Region", "Revenue"]}),
+    );
+    assert_eq!(
+        refused["error"]["details"]["code"],
+        json!("stale_saved_values"),
+        "{refused:#}"
+    );
+    assert_eq!(refused["version"], json!(0), "{refused:#}");
 }

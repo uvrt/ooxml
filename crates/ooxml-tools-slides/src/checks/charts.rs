@@ -7,7 +7,6 @@
 //!
 //! Must not: change the deck, or decide how a chart is drawn (`ooxml_chart::layout`).
 
-use crate::read::outline::{related, REL};
 use crate::read::sheet::Sheet;
 use ooxml_base::pyfmt::{g, round2};
 use ooxml_chart::edit::create::POWERPOINT_LOOK;
@@ -17,7 +16,6 @@ use ooxml_chart::model::{Chart, ChartText, DataLabels};
 use ooxml_chart::read::chart_space;
 use ooxml_drawingml::text::{ListStyle, TextBody};
 use ooxml_slides::Deck;
-use ooxml_xml::view::{attr, child};
 use ooxml_xml::Element;
 use serde_json::{json, Map, Value};
 
@@ -59,13 +57,7 @@ pub(super) fn charts(deck: &Deck, part: &str, slide: u32) -> Vec<(Vec<usize>, St
 
 /// The chart a graphic frame on `part` shows, read through ooxml-chart's model.
 fn chart_of(deck: &Deck, part: &str, frame: &Element) -> Option<Chart> {
-    let data = child(frame, "graphic").and_then(|g| child(g, "graphicData"))?;
-    if !attr(data, "uri").is_some_and(|uri| uri.ends_with("/chart")) {
-        return None;
-    }
-    let reference = data.child_elements().find(|e| ooxml_xml::view::local(e) == "chart")?;
-    let id = reference.attribute(Some(REL), "id");
-    let target = related(deck.package(), part, id)?;
+    let target = crate::charts::frame_chart_part(deck.package(), part, frame)?;
     let tree = deck.package().tree(&target).ok().flatten()?;
     chart_space(tree.root())
 }

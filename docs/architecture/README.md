@@ -1085,9 +1085,7 @@ The user's answers to §14's questions (2026-11-16):
     (S3) the values channel was gone, and a deck's or document's call that read a workbook's table was refused as
     not supported until X1 served a workbook's rows. X1 serves them (`ooxml_sheets::source`, read once per
     version), and its known differences are gone. The calls that still differ wait for a workbook tool's port:
-    `workbook-tools-wait-for-e-lanes-2026-12-02`, each entry naming its E lane. A deck chart's `read` after an
-    `edit_chart` `from`, which waits for Phase 4 T6c, lacks the source record that call writes:
-    `deck-chart-from-waits-for-t6c-2026-12-05`, four exact entries that T6c removes.
+    `workbook-tools-wait-for-e-lanes-2026-12-02`, each entry naming its E lane.
 14. **Where PowerPoint and pptx2svg 0.3.10 differ, the slides resolver follows PowerPoint (2026-12-02).** Measured
     through the PowerPoint oracle (`crates/ooxml-oracle/powerpoint/observations/`): a slide placeholder inherits from
     the first layout placeholder of its idx (`placeholder-first-idx-2026-12-02`), and a line that states no width is

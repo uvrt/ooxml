@@ -263,6 +263,11 @@ impl NewChart {
                 ser.push(make.c("cat").with(str_ref(make, &formula(1, 2, last), texts)));
                 ser.push(make.c("val").with(values));
             }
+            Labels::Dates { serials, code } => {
+                let serials: Vec<Option<f64>> = serials.iter().copied().map(Some).collect();
+                ser.push(make.c("cat").with(num_ref(make, &formula(1, 2, last), &serials, code)));
+                ser.push(make.c("val").with(values));
+            }
         }
         if plot == Plot::Bubble {
             let sizes = sizes.unwrap_or(column + 1);
@@ -390,17 +395,19 @@ impl NewChart {
             } else {
                 ("b", "l")
             };
+            // dates keep a text axis (`c:auto` 0): every category one band, shown in their code
+            let dates = self.labels.date_code();
             let labels = spec(
                 "catAx",
                 (first, second),
                 across,
                 (false, Some(15_000)),
-                "General",
+                dates.unwrap_or("General"),
                 self.reversed,
             );
             let mut category = self.axis(make, &labels);
             for (flag, setting) in [
-                ("auto", "1"),
+                ("auto", if dates.is_some() { "0" } else { "1" }),
                 ("lblAlgn", "ctr"),
                 ("lblOffset", "100"),
                 ("noMultiLvlLbl", "0"),

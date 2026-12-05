@@ -9,8 +9,6 @@ Must not: import pytest (a plain table).
 #: The deferred form each test meets first, by ``file::name[params]`` (or ``file::name``: each
 #: of its parameters).
 DEFERRED: dict[str, str] = {
-    "test_provenance.py::test_the_document_validates_renders_and_the_definitions_are_unchanged":
-        "edit_chart add from",
     "test_dataset_text.py::test_deleting_around_a_commented_table_keeps_the_document_whole[row after the row]":
         "word_edit_table delete_row of a row holding a note or comment reference",
     "test_merged_rows_r59.py::test_a_frame_copy_merges_its_body_down_as_the_text_says":
@@ -57,14 +55,6 @@ DEFERRED: dict[str, str] = {
         "a footnote in Markdown",
     "test_typography.py::test_every_writing_tool_spaces_what_it_writes":
         "a footnote in Markdown",
-    "test_provenance.py::test_a_chart_from_a_source_is_keyed_by_its_drawing_id":
-        "edit_chart add from",
-    "test_tables_from_data.py::test_a_chart_from_a_date_column_and_set_values_matched_either_way[None-en-US]":
-        "edit_chart add from",
-    "test_tables_from_data.py::test_a_chart_from_a_date_column_and_set_values_matched_either_way[locale1-nl-BE]":
-        "edit_chart add from",
-    "test_tables_from_data.py::test_a_charts_dates_are_kept_in_the_locales_code":
-        "edit_chart add from",
     "test_tools_word.py::test_find_and_replace_one_or_all_body_or_all_stories":
         "replace_text in the body only while other stories match",
     "test_served_records.py::test_served_reviews_follow_the_records_as_docx_agent_does[accept moving the only record]":

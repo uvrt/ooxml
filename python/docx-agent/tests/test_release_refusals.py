@@ -157,8 +157,6 @@ CASES = {
         (None, "word_insert_markdown", {"at": "end", "markdown": "x", "like": ["{t}"]}),
     ],
     "a footnote in Markdown": [(None, "word_insert_markdown", {"at": "end", "markdown": "a[^1]\n\n[^1]: n\n"})],
-    # (refused before the target is looked for: the document needs no chart)
-    "edit_chart*": [(None, "edit_chart", {"target": "d:1", "action": "set_values", "from": "d:scores"})],
     "a document without a settings part": [
         (_no_settings, "word_headers_footers", {"section": "s:1", "which": "header", "type": "even",
                                                 "text": "x", "action": "set"})],

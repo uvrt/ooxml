@@ -81,7 +81,9 @@ fn data_error(message: &str, read: &TryCall) -> ToolError {
     ToolError::refusal(Refusal::InvalidArguments, message, WayOut::call(read.clone()))
 }
 
-/// `add`'s arguments checked and read, in docx-agent's order; `lang` is the new text's.
+/// `add`'s arguments checked and read, in docx-agent's order; `lang` is the new text's;
+/// `dates` the categories as dates where a source gave them so (`DateCategory`), in place
+/// of the text `categories`.
 ///
 /// # Errors
 /// The first refusal.
@@ -90,6 +92,7 @@ pub(super) fn add_plan(
     lang: String,
     read: &TryCall,
     words: &ChartWords,
+    dates: Option<&Labels>,
 ) -> Result<AddPlan, ToolError> {
     other_placement(args, words.placement, read)?;
     let Some(kind) = args.chart_type else {
@@ -104,9 +107,13 @@ pub(super) fn add_plan(
         return Err(invalid(message, "data", read));
     };
     let place = placed(args, words.placement, read)?;
-    let labels = labels(args, kind, read)?;
+    let labels = match (labels(args, kind, read)?, dates) {
+        (Labels::Text(_), Some(dates)) => dates.clone(),
+        (labels, _) => labels,
+    };
     let count = match &labels {
         Labels::Text(t) => t.len(),
+        Labels::Dates { serials, .. } => serials.len(),
         Labels::Numbers(n) => n.len(),
     };
     let values = count.saturating_mul(data.len().max(1));
@@ -411,14 +418,17 @@ pub(super) fn workbook(chart: &NewChart) -> Result<NewBook, ooxml_sheets::Addres
     if !header.is_empty() {
         rows.push((1, header));
     }
-    let labels: Vec<NewValue> = match &chart.labels {
-        Labels::Text(t) => t.iter().cloned().map(NewValue::Text).collect(),
-        Labels::Numbers(n) => n.iter().copied().map(NewValue::Number).collect(),
+    // dates in their code, the format after the values' own
+    let date_style = value_style + 1;
+    let labels: Vec<(NewValue, usize)> = match &chart.labels {
+        Labels::Text(t) => t.iter().map(|t| (NewValue::Text(t.clone()), 0)).collect(),
+        Labels::Dates { serials, .. } => serials.iter().map(|s| (NewValue::Number(*s), date_style)).collect(),
+        Labels::Numbers(n) => n.iter().map(|n| (NewValue::Number(*n), 0)).collect(),
     };
     let mut row = 1u32;
-    for (index, label) in labels.into_iter().enumerate() {
+    for (index, (label, style)) in labels.into_iter().enumerate() {
         row += 1;
-        let mut cells = vec![cell(1, label, 0)];
+        let mut cells = vec![cell(1, label, style)];
         for (series, (column, sizes)) in chart.series.iter().zip(&columns) {
             if let Some(Some(value)) = series.values.get(index) {
                 cells.push(cell(*column, NewValue::Number(*value), value_style));
@@ -434,7 +444,11 @@ pub(super) fn workbook(chart: &NewChart) -> Result<NewBook, ooxml_sheets::Addres
         sheet: "Sheet1".to_owned(),
         rows,
         dimension: format!("A{first_row}:{}{row}", column_letters(last)?),
-        formats: custom.map(str::to_owned).into_iter().collect(),
+        formats: custom
+            .into_iter()
+            .chain(chart.labels.date_code())
+            .map(str::to_owned)
+            .collect(),
     })
 }
 

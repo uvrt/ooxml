@@ -20,6 +20,6 @@ pub mod number;
 
 pub use cell::{cell_text, CellFormat, CellValue};
 pub use code::{classify, is_date_code, sections, tokens, Classification, Kind, Token, TokenKind};
-pub use dates::{date_of_serial, format_serial, measured_names, Date, DateNames};
+pub use dates::{date_of_serial, format_serial, lcid_for, measured_names, Date, DateNames};
 pub use locale::{canonical_language, Locale, LocaleError, EN_US};
 pub use number::{format_number, shows_date};

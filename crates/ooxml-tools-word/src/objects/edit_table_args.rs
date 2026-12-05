@@ -66,6 +66,7 @@ pub struct CellArg {
     #[arg(
         rename = "from",
         sources,
+        rows_or_one,
         description = "Or one value: d:<id>/#12/<column>, :0.0 to round."
     )]
     pub from: Option<String>,

@@ -102,10 +102,8 @@ impl HostSession {
         retry: &TryCall,
         datasets: &mut CallDatasets,
     ) -> Result<WithValues, Refused> {
-        let sources = entry.spec.paths(Holding::Sources);
-        let named = entry.spec.paths(Holding::Datasets);
-        let facts = entry.spec.paths(Holding::Facts);
-        if sources.is_empty() && named.is_empty() && facts.is_empty() {
+        let paths = Paths::of(&entry.spec);
+        if paths.sources.is_empty() && paths.named.is_empty() && paths.facts.is_empty() {
             return Ok(WithValues {
                 arguments,
                 values: CallValues::default(),
@@ -123,7 +121,6 @@ impl HostSession {
         let row_prefixes = host_prefixes(&self.host.formats);
         let rows: Vec<&str> = row_prefixes.iter().map(String::as_str).collect();
         let known = known_prefixes(&rows, &[]);
-        let paths = Paths { sources, named, facts };
         // 6. the sources, qualified (their documents held), and the datasets named
         let qualified = {
             let call = CallSources {
@@ -360,8 +357,22 @@ pub(crate) fn report_source_warnings(result: &mut ooxml_tools::ToolResult<Value>
 /// The argument paths a tool declares: sources, datasets, texts with references.
 struct Paths {
     sources: Vec<String>,
+    /// The sources that may also name one value (`Holding::RowsOrOne`).
+    rows_or_one: Vec<String>,
     named: Vec<String>,
     facts: Vec<String>,
+}
+
+impl Paths {
+    /// The paths `spec` declares.
+    fn of(spec: &ooxml_tools::ToolSpec) -> Paths {
+        Paths {
+            sources: spec.paths(Holding::Sources),
+            rows_or_one: spec.paths(Holding::RowsOrOne),
+            named: spec.paths(Holding::Datasets),
+            facts: spec.paths(Holding::Facts),
+        }
+    }
 }
 
 /// Step 6: `arguments` with every address of a declared source (and of a reference in a
@@ -447,8 +458,9 @@ fn read_values(
         ..CallValues::default()
     };
     for path in &paths.sources {
+        let one = paths.rows_or_one.contains(path);
         walk(&expanded, path, &mut |value, field| {
-            read_source(value, field, call, env, store, &mut values)?;
+            read_source((value, one), field, call, env, store, &mut values)?;
             Ok(value.to_owned())
         })?;
     }
@@ -544,11 +556,13 @@ pub fn might_name_one_value(address: &str) -> bool {
 
 /// What the format reads of the source `value` at `field`: its rows (or the host's refusal
 /// of an unknown dataset); where it names one value -- or, being no dataset, has the parts
-/// of one and names no rows -- that value, or its refusal (docx-agent's `field_from`: a
-/// source that is no dataset is read as rows first, as one value only when rows refuse it,
-/// and refused as rows when both do).
+/// of one, names no rows and its argument takes one value (`rows_or_one`) -- that value, or
+/// its refusal (docx-agent's `field_from`: a source that is no dataset is read as rows
+/// first, as one value only when rows refuse it, and refused as rows when both do). Where
+/// the argument takes rows only, their refusal stands (pptx-agent's chart and table `from`,
+/// docx-agent's `edit_table` `from`: 0.1 read them as rows only).
 fn read_source(
-    value: &str,
+    (value, rows_or_one): (&str, bool),
     field: &str,
     call: &CallSources<'_>,
     env: &FactEnv<'_>,
@@ -572,7 +586,7 @@ fn read_source(
                 values.sources.refused.push(refused(value, None, &error));
                 return Ok(());
             }
-            Err(error) if !might_name_one_value(value) => return Err(error),
+            Err(error) if !rows_or_one || !might_name_one_value(value) => return Err(error),
             Err(error) => rows_refused = Some(error),
         }
     }

@@ -10,7 +10,7 @@
 //!
 //! Must not: find a frame or apply an edit (the host does).
 
-use crate::data::{ChartDataEdit, DataAction};
+use crate::data::DataAction;
 use crate::host::{Found, GraphicHost, GraphicWriter};
 use crate::names::{category_names, position, series_names, Stop};
 use crate::read::{chart_json, chart_read_json, style_json};
@@ -35,7 +35,16 @@ pub fn edit_chart_read(args: &EditChart, host: &impl GraphicHost) -> Result<Done
     };
     let words = host.words();
     match chart_read_json(&graphic.frame, &graphic.package, &graphic.chart, &graphic.root, &words) {
-        Ok(data) => {
+        Ok(mut data) => {
+            // the record the chart part keeps of where its values came from (`_read_record`)
+            if let (Some(found), Value::Object(map)) = (
+                ooxml_chart::edit::record_text(&graphic.root).and_then(ooxml_provenance::record),
+                &mut data,
+            ) {
+                if !map.contains_key("from") {
+                    map.insert("from".into(), Value::Object(found));
+                }
+            }
             let count = |key: &str| data.get(key).and_then(Value::as_array).map_or(0, Vec::len);
             let summary = (words.summaries.read)(&graphic.frame, count("series"), count("categories"));
             let mut done = Done::new(summary);
@@ -47,36 +56,16 @@ pub fn edit_chart_read(args: &EditChart, host: &impl GraphicHost) -> Result<Done
 }
 
 /// `edit_chart`'s actions that change the chart, through the host's writer: `add`
-/// (`add`), the style actions (`style`) and the data actions (`data`), each as one edit;
-/// `read`, and values given `from` a table (their provenance records: the host's, KeepText
-/// later), refused as not supported here.
+/// (`add`), the style actions (`style`) and the data actions (`data`), each as one edit,
+/// their values as the call gives them or `from` a source (`from`); `read` refused as not
+/// supported here.
 #[must_use]
 pub fn edit_chart(args: &EditChart, writer: &impl GraphicWriter) -> ToolResult<Value> {
     let action = args.action.as_str();
     if args.action == ChartAction::Read {
         return ToolResult::failed(not_supported(args, &format!("edit_chart {action}")));
     }
-    if args.from.is_some() || args.columns.is_some() || args.date_format.is_some() || args.blanks.is_some() {
-        // values from a table, with their provenance records: the host's (KeepText later)
-        return ToolResult::failed(not_supported(args, &format!("edit_chart {action} from")));
-    }
-    let ran = if args.action == ChartAction::Add {
-        crate::add::add(args, writer)
-    } else if STYLE_ACTIONS.contains(&args.action) {
-        style_action(args, writer)
-    } else {
-        let read = read_call(args);
-        let words = writer.words();
-        let edit = |data: &ChartData, _: &Element, lang: &str| {
-            planned(args, data, &read, lang, &words).map(|action| ChartDataEdit {
-                address: args.target.clone(),
-                action,
-                words,
-            })
-        };
-        changed(args, writer, false, &edit)
-    };
-    match ran {
+    match crate::from::edit_chart(args, writer) {
         Ok(result) => result,
         Err(error) => ToolResult::failed(error),
     }
