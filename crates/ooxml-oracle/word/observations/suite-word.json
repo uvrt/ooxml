@@ -1,5 +1,5 @@
 {
- "_about": "Word's answers about the tools' outputs (crates/ooxml-oracle/word/suite, pytest -m word): per case, the digest of the output asked about, whether Word opens and exports it (opens), what its re-save keeps (kept: paraIds, texts, revisions, comments), the final view of its Accept All and Reject All (accept, reject: word_read's Markdown, ids left out), its PDF of the accepted output (pages: count and each page's text) and its field results after its own update (fields).  Authors and dates are the suite's own.",
+ "_about": "Word's answers about the tools' outputs (crates/ooxml-oracle/word/suite, pytest -m word): per case, the digest of the output asked about, whether Word opens and exports it (opens), what its re-save keeps (kept: paraIds, texts, revisions, comments), the final view of its Accept All and Reject All (accept, reject: word_read's Markdown, ids left out), its PDF of the accepted output (pages: count and each page's text) and its field results after its own update (fields: a user field's result, the user Word runs as, kept as {KEYWORD}).  Authors and dates are the suite's own.",
  "source": "crates/ooxml-oracle/word/suite/test_word_suite.py",
  "word": "16.106",
  "e1/format": {
@@ -29340,7 +29340,7 @@
    ],
    [
     "AUTHOR",
-    "Evert Koks"
+    "{AUTHOR}"
    ],
    [
     "PAGE",
@@ -29565,7 +29565,7 @@
    ],
    [
     "AUTHOR",
-    "Evert Koks"
+    "{AUTHOR}"
    ],
    [
     "PAGE",
@@ -29780,7 +29780,7 @@
    ],
    [
     "AUTHOR",
-    "Evert Koks"
+    "{AUTHOR}"
    ],
    [
     "PAGE",
@@ -29995,7 +29995,7 @@
    ],
    [
     "AUTHOR",
-    "Evert Koks"
+    "{AUTHOR}"
    ],
    [
     "PAGE",
@@ -30194,7 +30194,7 @@
    ],
    [
     "AUTHOR",
-    "Evert Koks"
+    "{AUTHOR}"
    ],
    [
     "PAGE",

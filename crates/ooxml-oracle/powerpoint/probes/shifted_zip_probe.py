@@ -53,7 +53,7 @@ def main() -> None:
         for name, deck in (("sample", data), ("sample-shifted", broken)):
             outcome = session.save_as(deck, name=f"shifted-zip-{name}", timeout=90)
             runs.append({"deck": name, "opened": outcome.ok, "outcome": outcome.outcome,
-                         "detail": outcome.detail, "seconds": round(outcome.seconds, 1)})
+                         "detail": oracle.recorded(outcome.detail), "seconds": round(outcome.seconds, 1)})
     version = plistlib.loads(APP.read_bytes()).get("CFBundleShortVersionString")
     record = {
         "decision": "shifted-zip-refused-2026-12-02",
