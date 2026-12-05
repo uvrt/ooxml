@@ -150,4 +150,8 @@ impl ooxml_session::Holds<Book> for Store<Book> {
     fn package(doc: &Book) -> &Package {
         doc.package()
     }
+
+    fn undo_scopes(&self) -> Option<&dyn ooxml_session::UndoScopes<Book>> {
+        Some(&crate::undo_scope::SheetScopes)
+    }
 }
