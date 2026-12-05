@@ -152,7 +152,7 @@ impl Diff {
             }
         }
         if let Some(cells) = &self.cells {
-            out.extend(cells.counts(cells.edits.iter()));
+            out.extend(cells.totals());
         }
         out.retain(|(_, n)| *n > 0);
         out

@@ -222,11 +222,6 @@ fn a_refusal_names_the_way_out() {
         "xlsx_compare compares two workbooks; d2 is a docx document"
     );
     assert_eq!(refused.way_out().unwrap().valid_options(), &[json!("open_document")]);
-    let refused = compare(&a, Some(&b), args(json!({"cells": true})), &Limits::DEFAULT).unwrap_err();
-    assert_eq!(
-        refused.details()["not_supported"],
-        json!("xlsx_compare cells on a workbook")
-    );
 }
 
 #[test]
@@ -236,6 +231,7 @@ fn cells_are_compared_by_address() {
         super::cells::compare_cells(call, &call.named("d2").unwrap(), false, 0).unwrap()
     });
     assert_eq!(found.sheets, vec!["Stock".to_owned()]);
+    assert!(found.structure.is_empty());
     assert_eq!(
         found.json(),
         json!({"sheets": 1, "counts": {"value_changed": 5},
@@ -257,5 +253,22 @@ fn a_workbook_compared_with_itself_has_no_differences() {
     assert_eq!(
         done.summary,
         "d1 and d1: 1 tables compared; 1 duplicate key; differences 1-1 of 1"
+    );
+}
+
+#[test]
+fn the_tool_compares_cells_and_names_tables_only_when_asked() {
+    let (a, b) = (older(), newer());
+    let done = compare(
+        &a,
+        Some(&b),
+        json!({"a": "d1", "b": "d2", "cells": true}),
+        &Limits::DEFAULT,
+    )
+    .unwrap();
+    assert_eq!(done.data.unwrap()["tables"], json!([]));
+    assert_eq!(
+        done.summary,
+        "d1 and d2: 0 tables compared, cells of 1 sheets; 5 value changed"
     );
 }

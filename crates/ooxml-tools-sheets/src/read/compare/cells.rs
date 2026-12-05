@@ -6,19 +6,21 @@
 //! under the same formula. A cell hidden from the model is not compared. With `formula_text`,
 //! each side's formula, unless a redaction matches it or it reaches a hidden cell
 //! (`withheld`). Against `a`'s write policies, the changes they do not allow ([`CellsDiff`]'s
-//! `outside`). Listed bounded ([`CellsDiff::json`]): counts, each kind's cells as capped
-//! ranges.
+//! `outside`). Structural changes are listed apart ([`super::structure`]). Listed bounded
+//! ([`CellsDiff::json`]): counts, each kind's cells as capped ranges, the first structural
+//! changes.
 //!
 //! Must not: change a workbook; give a formula's text but on a change, when asked.
 
 use super::super::read_error;
+use super::structure::{names, sheet_structure, structure_counts, withheld, StructureChange};
 use crate::call::BookCall;
-use crate::ranges::{by_sheet, capped};
+use crate::ranges::{by_sheet, capped, MAX_RANGES};
 use crate::refusals::config_refused;
 use ooxml_base::pystr::casefold;
 use ooxml_sheets::address::format_cell;
 use ooxml_sheets::address::format_sheet;
-use ooxml_sheets::cells::{stored_cells, Stored, StoredCell};
+use ooxml_sheets::cells::{stored_sheet, Stored, StoredCell};
 use ooxml_sheets::formula::{normalise, shift};
 use ooxml_sheets::policy::{Allowed, PolicyError};
 use ooxml_sheets::source::SourceError;
@@ -75,6 +77,9 @@ pub(super) struct CellsDiff {
     pub(super) sheets_outside: usize,
     /// Whether the edits carry their formulas.
     pub(super) formula_text: bool,
+    /// The structural changes: names, then each sheet's merges, validations and conditional
+    /// formats.
+    pub(super) structure: Vec<StructureChange>,
 }
 
 impl CellsDiff {
@@ -99,6 +104,16 @@ impl CellsDiff {
         out.insert("sheets".into(), Value::from(self.sheets.len()));
         out.insert("counts".into(), counts_json(&self.counts(self.edits.iter())));
         by_kind(self, &self.edits.iter().collect::<Vec<_>>(), &mut out);
+        if !self.structure.is_empty() {
+            let mut shown = Map::new();
+            shown.insert("counts".into(), counts_json(&structure_counts(&self.structure)));
+            let changes = self.structure.iter().take(MAX_RANGES).map(StructureChange::json);
+            shown.insert("changes".into(), changes.collect());
+            if self.structure.len() > MAX_RANGES {
+                shown.insert("cut".into(), Value::from(self.structure.len() - MAX_RANGES));
+            }
+            out.insert("structure".into(), Value::Object(shown));
+        }
         if let Some(outside) = &self.outside {
             let mut shown = Map::new();
             shown.insert("count".into(), Value::from(outside.len()));
@@ -115,14 +130,26 @@ impl CellsDiff {
             if self.sheets_outside > 0 {
                 shown.insert("sheets".into(), Value::from(self.sheets_outside));
             }
+            if !self.structure.is_empty() {
+                shown.insert("structure".into(), Value::from(self.structure.len()));
+            }
             out.insert("outside".into(), Value::Object(shown));
         }
         Value::Object(out)
     }
 
-    /// How many changes are outside the policy, the sheets' changes with them.
+    /// How many changes are outside the policy, the sheets' and the structure's with them.
     pub(super) fn outside_count(&self) -> Option<usize> {
-        self.outside.as_ref().map(|o| o.len() + self.sheets_outside)
+        self.outside
+            .as_ref()
+            .map(|o| o.len() + self.structure.len() + self.sheets_outside)
+    }
+
+    /// Every cell change and structural change counted by kind (zeros left out).
+    pub(super) fn totals(&self) -> Vec<(&'static str, usize)> {
+        let mut out = self.counts(self.edits.iter());
+        out.extend(structure_counts(&self.structure));
+        out
     }
 }
 
@@ -184,6 +211,7 @@ pub(super) fn compare_cells(
         outside: None,
         sheets_outside: 0,
         formula_text,
+        structure: Vec::new(),
     };
     let mut parts: HashMap<String, String> = HashMap::new();
     for sheet in b.book.sheets().iter().filter(|s| holds_cells(b, s)) {
@@ -195,6 +223,9 @@ pub(super) fn compare_cells(
         parts.insert(name.clone(), other.part.clone().unwrap_or_default());
         compare_sheet((a, other), (b, sheet), &name, &mut diff)?;
     }
+    let mut structure = names(a, b, formula_text)?;
+    structure.append(&mut diff.structure);
+    diff.structure = structure;
     if let Some(allowed) = allowed {
         let outside = diff.edits.iter().enumerate().filter(|(_, e)| {
             let part = parts.get(&e.sheet).map_or("", String::as_str);
@@ -245,9 +276,16 @@ type Side<'s, 'c> = (&'s BookCall<'c>, &'s ooxml_sheets::book::SheetEntry);
 /// One sheet's cells compared, each change added to `diff` (0.1's `integrity._sheet`).
 fn compare_sheet(old: Side<'_, '_>, new: Side<'_, '_>, name: &str, diff: &mut CellsDiff) -> Result<(), ToolError> {
     let read = |(call, sheet): Side<'_, '_>| {
-        stored_cells(call.book, sheet).map_err(|e| read_error(call, SourceError::from(e)))
+        stored_sheet(call.book, sheet).map_err(|e| read_error(call, SourceError::from(e)))
     };
-    let (cells_a, cells_b) = (read(old)?, read(new)?);
+    let (sheet_a, sheet_b) = (read(old)?, read(new)?);
+    diff.structure.extend(sheet_structure(
+        (old.0, &old.1.name, &sheet_a.structure),
+        (new.0, &new.1.name, &sheet_b.structure),
+        name,
+        diff.formula_text,
+    ));
+    let (cells_a, cells_b) = (&sheet_a.cells, &sheet_b.cells);
     let hidden: Vec<_> = [old, new]
         .iter()
         .flat_map(|(call, sheet)| call.regions.withheld(&sheet.name))
@@ -281,15 +319,6 @@ fn compare_sheet(old: Side<'_, '_>, new: Side<'_, '_>, name: &str, diff: &mut Ce
         diff.edits.push(edit);
     }
     Ok(())
-}
-
-/// Whether a formula's `text` at `cell` of `sheet` is withheld: a redaction matches it, or it
-/// reaches a cell hidden from the model.
-fn withheld(call: &BookCall<'_>, sheet: &str, text: &str, cell: Cell) -> bool {
-    call.book.redaction().is_some_and(|r| r.holds(text))
-        || call
-            .regions
-            .formula_withheld(call.book, call.sources, text, sheet, cell, None)
 }
 
 /// How a cell changed, if it did (0.1's `integrity._kind`).
