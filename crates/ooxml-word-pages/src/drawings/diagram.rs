@@ -15,11 +15,11 @@ use super::shapes::to_f64;
 use super::write::{Primitive, PxBox};
 use ooxml_base::Q;
 use ooxml_colour::SourceColour;
+use ooxml_drawingml::diagram::drawing::{CachedDrawing, DrawingGap};
 use ooxml_drawingml::drawable::{
     self, Bullet, Colour, Connector, Element as Drawable, Geometry, Group, Paragraph, ParagraphProperties, Shape,
     TextBody, TextRect, TextRun, Transform,
 };
-use ooxml_drawingml::diagram::drawing::{CachedDrawing, DrawingGap};
 use ooxml_drawingml::read::tree::Compatibility;
 use ooxml_drawingml::source::{self, GeometrySpec, StyleRef, Xfrm};
 use ooxml_drawingml::text::{self as text, Autofit};
@@ -74,11 +74,7 @@ pub fn draw(
         fonts: fonts.into_iter(),
         said,
     };
-    let children: Vec<Drawable> = drawing
-        .shapes
-        .iter()
-        .filter_map(|node| reading.element(node))
-        .collect();
+    let children: Vec<Drawable> = drawing.shapes.iter().filter_map(|node| reading.element(node)).collect();
     if children.is_empty() {
         reading.said.push("diagram-no-cached-drawing".into());
         return None;

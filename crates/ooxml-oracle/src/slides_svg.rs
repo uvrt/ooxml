@@ -529,11 +529,7 @@ fn waiting(deck: &Deck) -> Vec<BTreeMap<String, &'static str>> {
                 _ => Some("graphic frame"),
             },
             Kind::Group { children, .. } => children.iter().find_map(reason),
-            Kind::Picture { .. }
-            | Kind::Shape(_)
-            | Kind::Connector { .. }
-            | Kind::Table(_)
-            | Kind::Diagram(_) => None,
+            Kind::Picture { .. } | Kind::Shape(_) | Kind::Connector { .. } | Kind::Table(_) | Kind::Diagram(_) => None,
         }
     }
     deck.slides()

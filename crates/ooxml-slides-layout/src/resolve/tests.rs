@@ -287,7 +287,11 @@ fn a_diagram_shows_its_cached_drawing_resolved_as_the_slide_s_shapes() {
     let deck = deck(SMARTART, None);
     let entry = &deck.slides()[0];
     let slide = resolve_slide(&deck, entry).unwrap().unwrap();
-    let frame = slide.elements.iter().find(|e| e.info.id.as_deref() == Some("3")).unwrap();
+    let frame = slide
+        .elements
+        .iter()
+        .find(|e| e.info.id.as_deref() == Some("3"))
+        .unwrap();
     let Kind::Diagram(look) = &frame.kind else {
         panic!("not drawn from its drawing: {:?}", frame.kind);
     };
@@ -301,14 +305,26 @@ fn a_diagram_shows_its_cached_drawing_resolved_as_the_slide_s_shapes() {
     let Some(Resolved::Solid(fill)) = shape.fill.as_ref().map(|p| &p.fill) else {
         panic!("a solid fill: {:?}", shape.fill);
     };
-    assert_eq!(fill.hex().to_lowercase(), "#4472c4", "accent1 through the slide's theme");
+    assert_eq!(
+        fill.hex().to_lowercase(),
+        "#4472c4",
+        "accent1 through the slide's theme"
+    );
     assert!(shape.text_transform.is_some(), "dsp:txXfrm places its text");
     let run = first_run(first);
-    assert_eq!(run.properties.colour.as_ref().map(|c| c.hex.to_lowercase()), Some("#ffffff".into()), "fontRef lt1");
+    assert_eq!(
+        run.properties.colour.as_ref().map(|c| c.hex.to_lowercase()),
+        Some("#ffffff".into()),
+        "fontRef lt1"
+    );
     // a drawing that does not read leaves the frame as it was
     let broken = deck_with_rels(SMARTART);
     let slide = resolve_slide(&broken, &broken.slides()[0]).unwrap().unwrap();
-    let frame = slide.elements.iter().find(|e| e.info.id.as_deref() == Some("3")).unwrap();
+    let frame = slide
+        .elements
+        .iter()
+        .find(|e| e.info.id.as_deref() == Some("3"))
+        .unwrap();
     assert_eq!(frame.kind, Kind::Frame("diagram".into()));
 }
 
@@ -316,6 +332,10 @@ fn a_diagram_shows_its_cached_drawing_resolved_as_the_slide_s_shapes() {
 fn deck_with_rels(bytes: &[u8]) -> Deck {
     deck(
         bytes,
-        Some(("ppt/slides/_rels/slide1.xml.rels", "../diagrams/data1.xml", "../diagrams/missing.xml")),
+        Some((
+            "ppt/slides/_rels/slide1.xml.rels",
+            "../diagrams/data1.xml",
+            "../diagrams/missing.xml",
+        )),
     )
 }

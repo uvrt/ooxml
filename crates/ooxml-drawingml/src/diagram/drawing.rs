@@ -14,9 +14,9 @@ use crate::read::tree::{shape_tree, Compatibility};
 use crate::tree::Node;
 use ooxml_opc::Package;
 use ooxml_schema::a;
-use ooxml_xml::Tree;
 use ooxml_xml::view::{attr, child, elements, local};
 use ooxml_xml::Element;
+use ooxml_xml::Tree;
 
 /// The relationship from a data model to its cached drawing, in Microsoft's and the
 /// transitional spelling.

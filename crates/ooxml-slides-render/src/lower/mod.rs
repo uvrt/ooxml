@@ -256,7 +256,9 @@ impl Lowering<'_> {
             }
             Kind::Picture { .. } => return self.picture(element, scope),
             Kind::Frame(what) if what == "ole" => return self.object(element, scope),
-            Kind::Frame(what) if what == "diagram" => return Some(empty_frame(self.meta(element, scope, None), element)),
+            Kind::Frame(what) if what == "diagram" => {
+                return Some(empty_frame(self.meta(element, scope, None), element))
+            }
             Kind::Table(look) => Element::Table(Box::new(self.table(element, scope, look))),
             Kind::Frame(_) => return None,
         })
