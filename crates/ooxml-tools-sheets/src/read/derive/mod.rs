@@ -13,10 +13,10 @@
 //! sources [`sources`]'s and a dataset's rows [`of_dataset`]'s. `where` alone keeps the rows
 //! that pass, every column ([`rows`]).
 //!
-//! `bins` group by ranges of a column ([`bins`]).
+//! `bins` group by ranges of a column ([`bins`]); `pivot` spreads the measures over a
+//! column's values, or over those `pivot_values` lists ([`pivot`]).
 //!
-//! Not yet (refused as not supported): `pivot` and `pivot_values` (E3-3d2b); `join`, `fill`
-//! and `split` (E3-4).
+//! Not yet (refused as not supported): `join`, `fill` and `split` (E3-4).
 //!
 //! Must not: change the workbook; name a cell's value in an error or a summary.
 
@@ -25,6 +25,7 @@ mod fields;
 mod finish;
 mod of_dataset;
 mod pass;
+mod pivot;
 mod plan;
 mod rows;
 mod sources;
@@ -40,16 +41,16 @@ use super::{address_error, read_error, Annotations, READ_ROWS, TEXT_SHOWN};
 use crate::args::XlsxDerive;
 use crate::call::{refusal, Asked, BookCall};
 use crate::dataset::{DatasetTable, DerivedDetail};
-use finish::{finish, Derived, Order};
+use finish::{finish, Derived, Order, Pivoted};
 use of_dataset::derive_dataset;
 use ooxml_base::Cancel;
 use ooxml_sheets::address::{parse_address, Address, DATASET_PREFIX};
 use ooxml_sheets::cells::{ReadSettings, ValueType};
 use ooxml_sheets::clean::{unmatched_warning, UNMATCHED};
 use ooxml_sheets::source::{cut_sources, read_table, Region, TableCells, LIST_JOIN};
-use ooxml_tools::datasets::{Dataset, DatasetAccess, DefinedFrom, Definition, Markdown};
+use ooxml_tools::datasets::{Dataset, DatasetAccess, DatasetError, DefinedFrom, Definition, Markdown};
 use ooxml_tools::sources::Cell as DataCell;
-use ooxml_tools::{ArgEnum, Done, ToolError};
+use ooxml_tools::{ArgEnum, Done, Refusal, ToolError, TryCall, WayOut};
 use pass::{second_pass, type_pass, Coercing, Read, Rows};
 use plan::{Arguments, Columns, DeriveError, MeasureArgs, Plan, Stop};
 use rows::{filtered, RowsTable};
@@ -104,9 +105,6 @@ impl Rows for TableRows<'_, '_> {
 fn waiting(args: &XlsxDerive) -> Option<&'static str> {
     if args.join.is_some() || args.fill.is_some() || args.split.is_some() {
         return Some("with join, fill or split");
-    }
-    if args.pivot.is_some() || args.pivot_values.is_some() {
-        return Some("with a pivot");
     }
     None
 }
@@ -185,7 +183,7 @@ pub(crate) fn xlsx_derive(args: &XlsxDerive, call: &BookCall<'_>, _: &dyn Cancel
         let markdown = fields::from_table(&derived, &cells, rows.top, call.book);
         (derived, formats, markdown)
     };
-    let dataset = dataset(&derived, formats, markdown).map_err(|e| ToolError::internal(e.0, "tools-sheets derive"))?;
+    let dataset = dataset(&derived, formats, markdown).map_err(|e| unmade(asked, e))?;
     let dataset = Arc::new(dataset);
     let definition = Definition {
         id: args.id.clone(),
@@ -236,6 +234,7 @@ fn arguments<'a>(args: &'a XlsxDerive, where_: &'a [Map<String, Value>]) -> (Arg
             .bins
             .as_ref()
             .map(|b| (b.column.as_str(), b.edges.as_slice(), b.as_.as_deref())),
+        pivot: (args.pivot.as_deref(), args.pivot_values.as_deref()),
         coerce,
     };
     let order = Order {
@@ -306,12 +305,19 @@ fn keyed(cells: &TableCells<'_>) -> Option<Keyed> {
 
 /// The number format each output column whose values come straight from a column's cells
 /// shows them in (0.1's `_formats` over `column_formats`): `shown`'s of that column (by its
-/// offset); `None` for no such column.
+/// offset), a pivot's column by its measure's; `None` for no such column.
 fn formats(plan: &Plan, derived: &Derived, shown: impl Fn(usize) -> Option<String>) -> Option<Vec<Option<String>>> {
     let mut straight: Vec<(String, usize)> = plan.group.clone();
-    for m in &plan.measures {
-        if let (true, Some(offset)) = (STRAIGHT.contains(&m.function), m.offset) {
-            straight.push((m.name.clone(), offset));
+    for name in &derived.columns {
+        let measure = match derived.pivot_columns.iter().find(|(c, _)| c == name) {
+            Some((_, pivoted)) => &pivoted.measure,
+            None => name,
+        };
+        let found = plan.measures.iter().find(|m| m.name == *measure);
+        if let Some((m, Some(offset))) = found.map(|m| (m, m.offset)) {
+            if STRAIGHT.contains(&m.function) {
+                straight.push((name.clone(), offset));
+            }
         }
     }
     if straight.is_empty() {
@@ -412,6 +418,24 @@ fn dataset(
     Ok(dataset)
 }
 
+/// A result no dataset holds, refused as 0.1 refused it (invalid arguments): a pivot met no
+/// value and nothing is grouped, so there is no column. The way out: the call without the
+/// pivot. Without one, no such result is made: an internal error.
+fn unmade(asked: Asked<'_>, error: DatasetError) -> ToolError {
+    if !asked.arguments.contains_key("pivot") {
+        return ToolError::internal(error.0, "tools-sheets derive");
+    }
+    let mut arguments = asked.arguments.clone();
+    arguments.remove("pivot");
+    arguments.remove("pivot_values");
+    let call = TryCall {
+        tool: asked.tool.to_owned(),
+        arguments,
+        fill: Vec::new(),
+    };
+    ToolError::refusal(Refusal::InvalidArguments, error.0, WayOut::call(call))
+}
+
 /// A list's item as its line (0.1's `_placed`): text as it is, a number as Excel writes it
 /// (`3`, not `3.0`).
 fn item_line(item: &Value) -> String {
@@ -509,6 +533,7 @@ fn about(name: &str, derived: &Derived) -> (Map<String, Value>, Vec<String>) {
     if derived.hidden.count > 0 {
         data.insert("hidden".into(), derived.hidden.json());
     }
+    pivots(&mut data, derived);
     if !derived.totals.is_empty() {
         let totals: Map<String, Value> = derived
             .totals
@@ -531,6 +556,26 @@ fn about(name: &str, derived: &Derived) -> (Map<String, Value>, Vec<String>) {
         data.insert("cache".into(), Value::Object(cache.to_json()));
     }
     (data, warnings)
+}
+
+/// A pivot's columns, each with its measure and value, and the values met but not listed.
+fn pivots(data: &mut Map<String, Value>, derived: &Derived) {
+    if !derived.pivot_columns.is_empty() {
+        let columns: Map<String, Value> = derived
+            .pivot_columns
+            .iter()
+            .map(|(name, Pivoted { measure, v, t })| (name.clone(), json!({"measure": measure, "v": v, "t": t})))
+            .collect();
+        data.insert("pivot_columns".into(), Value::Object(columns));
+    }
+    if !derived.pivot_unlisted.is_empty() {
+        let unlisted = derived
+            .pivot_unlisted
+            .iter()
+            .map(|u| json!({"name": u.name, "v": u.v, "t": u.t, "rows": u.rows}))
+            .collect();
+        data.insert("pivot_unlisted".into(), Value::Array(unlisted));
+    }
 }
 
 /// The reply (0.1's `_derived_result`): what the result is and counted, and its first rows,

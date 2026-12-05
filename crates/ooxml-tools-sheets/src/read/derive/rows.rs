@@ -257,7 +257,7 @@ pub(super) fn filtered<C: Columns>(
     plan.check_types(&table.columns, types, &issues)?;
     let (built, state, hidden) = passed(&plan, &coercing, table);
     let groups = built.len();
-    let mut built = sorted(built, order.sort, &table.columns, &[])?;
+    let mut built = sorted(built, order.sort, &table.columns, (&table.columns, &[]), false)?;
     if let Some(top) = order.top {
         built.truncate(usize::try_from(top).unwrap_or(0));
     }
@@ -293,6 +293,8 @@ pub(super) fn filtered<C: Columns>(
         notes: notes(&plan),
         hidden,
         totals: Vec::new(),
+        pivot_columns: Vec::new(),
+        pivot_unlisted: Vec::new(),
         source_key: None,
         cache: Cache::new(&state.cache).ok().flatten(),
         date1904: plan.date1904,

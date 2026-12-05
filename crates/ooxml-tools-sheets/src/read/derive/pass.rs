@@ -1,10 +1,10 @@
 //! Owns: a derive's two passes over its rows (xlsx-agent 0.1.43's `derive._type_pass`,
 //! `_coerced_type`, `_second_pass`, `_use`, `_shown`, `_reason`, `_group_key`, `_Acc`,
-//! `_Group` and `_State`): the first counts each read column's types (its type the
+//! `_Cell`, `_Group` and `_State`): the first counts each read column's types (its type the
 //! majority's, a text cell the caller coerces counted as what it reads as) and the text cells
 //! that read as another type, so every refusal comes before anything is computed; the second
 //! filters the rows, groups them by their cells (by type and value; a coerced cell by what it
-//! reads as), and keeps per group what each measure needs -- an exact sum as partials,
+//! reads as), and keeps per group, and per pivot value within it, what each measure needs -- an exact sum as partials,
 //! extremes, ends, the numbers of a median, the keys of a distinct count, the rows as runs --
 //! with every cell left out counted by reason, and every cell coerced counted.
 //!
@@ -13,6 +13,7 @@
 use super::super::query::filter::{iso_key, key, Key, LOOSENED};
 use super::super::query::{Count, Seen, FIRST, TYPES};
 use super::bins::Bins;
+use super::pivot::{Pivot, PivotKey, PivotValue, MAX_PIVOT_VALUES};
 use super::plan::{fold, ordered, DeriveError, Keeps, Plan, Stop, MOMENTS, NUMBERS};
 use super::sources::Runs;
 use ooxml_sheets::book::FormatKind;
@@ -238,7 +239,7 @@ pub(super) enum Part {
 pub(super) type GroupKey = Vec<(&'static str, Part)>;
 
 /// A number's bits, 0 and -0 alike (as Python's equality takes them).
-fn number_bits(x: f64) -> u64 {
+pub(super) fn number_bits(x: f64) -> u64 {
     if x == 0.0 {
         0
     } else {
@@ -386,15 +387,31 @@ impl Acc {
     }
 }
 
-/// A group's state (0.1's `_Group` with its one `_Cell`: no pivot here).
+/// A group's state for one pivot value, or the group's without a pivot (0.1's `_Cell`).
 #[derive(Debug, Clone)]
+pub(super) struct Cell {
+    pub(super) runs: Runs,
+    pub(super) count: usize,
+    /// The measured columns' states, in the plan's order.
+    pub(super) accs: Vec<(usize, Acc)>,
+}
+
+/// A group's state (0.1's `_Group`): its rows used, and its cells by pivot value (one, of no
+/// value, without a pivot).
+#[derive(Debug, Clone, Default)]
 pub(super) struct Group {
     /// Its key columns' values, as the first of its cells shows them.
     pub(super) shown: Vec<Value>,
     pub(super) runs: Runs,
     pub(super) count: usize,
-    /// The measured columns' states, in the plan's order.
-    pub(super) accs: Vec<(usize, Acc)>,
+    cells: Vec<(Option<PivotKey>, Cell)>,
+}
+
+impl Group {
+    /// Its cell of pivot value `key` (`None` without a pivot), where it has rows.
+    pub(super) fn cell(&self, key: Option<&PivotKey>) -> Option<&Cell> {
+        self.cells.iter().find(|(k, _)| k.as_ref() == key).map(|(_, c)| c)
+    }
 }
 
 /// What the second pass found (0.1's `_State`).
@@ -403,6 +420,10 @@ pub(super) struct State {
     /// The groups, in the order first met.
     pub(super) groups: Vec<(GroupKey, Group)>,
     index: HashMap<GroupKey, usize>,
+    /// The pivot values met, in that order (without `pivot_values`).
+    pub(super) pivots: Vec<PivotValue>,
+    /// The pivot values met but not listed, in that order, with their rows.
+    pub(super) unlisted: Vec<(PivotValue, usize)>,
     pub(super) matched: usize,
     pub(super) used: usize,
     runs: usize,
@@ -411,7 +432,7 @@ pub(super) struct State {
     pub(super) excluded: Vec<(usize, Vec<(&'static str, Count)>)>,
     /// Per measured column, its text cells read as numbers or dates.
     pub(super) coerced: Vec<(usize, Count)>,
-    /// Per group column, its text cells grouped as what they read as.
+    /// Per group or pivot column, its text cells grouped as what they read as.
     pub(super) coerced_groups: Vec<(usize, Count)>,
     pub(super) cleaned: Vec<(usize, Count)>,
     pub(super) unmatched: Vec<(usize, Count)>,
@@ -461,12 +482,29 @@ pub(super) fn group_part(value: &Read, date1904: bool) -> (&'static str, Part) {
             Some(Key::Moment(m)) => Some(m),
             _ => None,
         }),
-        "number" | "percent" => Part::Number(number_bits(value.v().as_f64().unwrap_or(0.0))),
-        "bool" => Part::Bool(value.v().as_bool().unwrap_or(false)),
-        "text" => Part::Text(value.v().as_str().unwrap_or_default().to_owned()),
-        _ => Part::Other(value.v().to_string()),
+        _ => value_part(t, value.v()),
     };
     (t, part)
+}
+
+/// A value of type `t` (neither blank nor a moment) as a key part: by its value.
+pub(super) fn value_part(t: &str, v: &Value) -> Part {
+    match t {
+        "number" | "percent" => Part::Number(number_bits(v.as_f64().unwrap_or(0.0))),
+        "bool" => Part::Bool(v.as_bool().unwrap_or(false)),
+        "text" => Part::Text(v.as_str().unwrap_or_default().to_owned()),
+        _ => Part::Other(v.to_string()),
+    }
+}
+
+/// Where a row's pivot value puts it (0.1's pivot part of `_second_pass`).
+enum Placed {
+    /// No pivot: the group's one cell.
+    Whole,
+    /// The cell of this pivot value.
+    Cell(PivotKey),
+    /// A value not listed: the row's group is kept, the row left out.
+    Unlisted,
 }
 
 /// What `value` counts as in a column of type `t`: a number, a moment's key, the value
@@ -544,7 +582,7 @@ fn reason(value: &Read, t: &str) -> &'static str {
     }
 }
 
-/// The second pass (0.1's `_second_pass`, without bins or pivots).
+/// The second pass (0.1's `_second_pass`).
 ///
 /// # Errors
 /// A limit passed; a part that cannot be read.
@@ -676,13 +714,30 @@ impl<'p> Pass<'p> {
             };
             parts.push((("bin", Part::Bin(index)), Value::Null));
         }
-        let number = cells.first().map_or(0, |(_, v)| v.row);
-        self.state.used += 1;
-        if let Some((_, value)) = cells.iter().find(|(_, v)| v.flag("hidden")) {
-            counted(&mut self.state.hidden, value.a());
+        let placed = match &self.plan.pivot {
+            None => Placed::Whole,
+            Some(pivot) => match self.placed(pivot, cells)? {
+                Some(placed) => placed,
+                None => return Ok(()),
+            },
+        };
+        let unlisted = matches!(placed, Placed::Unlisted);
+        if !unlisted {
+            self.state.used += 1;
+            if let Some((_, value)) = cells.iter().find(|(_, v)| v.flag("hidden")) {
+                counted(&mut self.state.hidden, value.a());
+            }
         }
         let at = self.group_at(parts)?;
-        self.measure(at, number, cells)
+        let key = match placed {
+            // the listed columns are fixed, and so are the groups: a group of unlisted
+            // values only is a row of empty cells (its rows left out, counted)
+            Placed::Unlisted => return Ok(()),
+            Placed::Whole => None,
+            Placed::Cell(key) => Some(key),
+        };
+        let number = cells.first().map_or(0, |(_, v)| v.row);
+        self.measure(at, key, number, cells)
     }
 
     /// The cells a declared rule changed, and the formula caches read: every row's.
@@ -749,32 +804,80 @@ impl<'p> Pass<'p> {
         let mut parts = Vec::with_capacity(self.plan.group.len());
         for (column, o) in &self.plan.group {
             let Some(value) = cell(cells, *o) else { continue };
-            if value.issue() == Some("no_cached_value") || value.t() == "list" {
-                let why = if value.t() == "list" {
-                    "wrong_type"
-                } else {
-                    "no_cached_value"
-                };
-                self.state.leave(column, why, value);
-                return None;
-            }
-            let (t, date1904) = (self.plan.type_of(*o), self.plan.date1904);
-            if value.t() != t && self.coercing.opted(value) {
-                // a coerced column's text is grouped as what it reads as: its date's day
-                let part = match usable(value, t, date1904, self.coercing) {
-                    Some(Used::Number(x)) => Some((Part::Number(number_bits(x)), Used::Number(x))),
-                    Some(Used::Moment(m)) => Some((Part::Moment(Some(m)), Used::Moment(m))),
-                    _ => None,
-                };
-                if let Some((part, used)) = part {
-                    counted(entry(&mut self.state.coerced_groups, o, new_count), value.a());
-                    parts.push(((t, part), shown(value, &used, t, date1904)));
-                    continue;
-                }
-            }
-            parts.push((group_part(value, date1904), value.v().clone()));
+            parts.push(self.keyed(column, *o, value)?);
         }
         Some(parts)
+    }
+
+    /// A group or pivot column's cell as a key part with the value shown; `None` for a row
+    /// left out (a cell without a cached value, or holding a list).
+    fn keyed(&mut self, column: &str, o: usize, value: &Read) -> Option<((&'static str, Part), Value)> {
+        if value.issue() == Some("no_cached_value") || value.t() == "list" {
+            let why = if value.t() == "list" {
+                "wrong_type"
+            } else {
+                "no_cached_value"
+            };
+            self.state.leave(column, why, value);
+            return None;
+        }
+        let (t, date1904) = (self.plan.type_of(o), self.plan.date1904);
+        if value.t() != t && self.coercing.opted(value) {
+            // a coerced column's text is grouped as what it reads as: its date's day
+            let part = match usable(value, t, date1904, self.coercing) {
+                Some(Used::Number(x)) => Some((Part::Number(number_bits(x)), Used::Number(x))),
+                Some(Used::Moment(m)) => Some((Part::Moment(Some(m)), Used::Moment(m))),
+                _ => None,
+            };
+            if let Some((part, used)) = part {
+                counted(entry(&mut self.state.coerced_groups, &o, new_count), value.a());
+                return Some(((t, part), shown(value, &used, t, date1904)));
+            }
+        }
+        Some((group_part(value, date1904), value.v().clone()))
+    }
+
+    /// Where the row's pivot value puts it: its cell, or (not listed) out, named in the
+    /// unlisted values; `None` for a row left out (as a group column's cell is).
+    ///
+    /// # Errors
+    /// More pivot values than columns are made for, without `pivot_values`.
+    fn placed(&mut self, pivot: &Pivot, cells: &Cells) -> Result<Option<Placed>, Stop> {
+        let Some(value) = cell(cells, pivot.offset) else {
+            return Ok(None);
+        };
+        let Some((key, v)) = self.keyed(&pivot.column, pivot.offset, value) else {
+            return Ok(None);
+        };
+        let state = &mut self.state;
+        if let Some(listed) = &pivot.listed {
+            if listed.iter().any(|p| p.key == key) {
+                return Ok(Some(Placed::Cell(key)));
+            }
+            state.leave(&pivot.column, "not_listed", value);
+            if let Some((_, rows)) = state.unlisted.iter_mut().find(|(p, _)| p.key == key) {
+                *rows += 1;
+            } else if state.unlisted.len() < MAX_PIVOT_VALUES {
+                state.unlisted.push((PivotValue { key, v }, 1));
+            }
+            return Ok(Some(Placed::Unlisted));
+        }
+        if !state.pivots.iter().any(|p| p.key == key) {
+            if state.pivots.len() >= MAX_PIVOT_VALUES {
+                return Err(DeriveError::new(
+                    "too_many_columns",
+                    format!(
+                        "{} holds more than {MAX_PIVOT_VALUES} values to pivot; filter the rows (where) or group by it instead",
+                        pivot.column
+                    ),
+                    "pivot",
+                )
+                .column(&pivot.column, None)
+                .into());
+            }
+            state.pivots.push(PivotValue { key: key.clone(), v });
+        }
+        Ok(Some(Placed::Cell(key)))
     }
 
     /// The bin of the row's cell in the bins' column (0.1's bins part of `_second_pass`);
@@ -814,17 +917,16 @@ impl<'p> Pass<'p> {
         }
         let group = Group {
             shown,
-            runs: Runs::default(),
-            count: 0,
-            accs: self.plan.measured.iter().map(|(o, k)| (*o, Acc::new(*k))).collect(),
+            ..Group::default()
         };
         state.groups.push((key.clone(), group));
         state.index.insert(key, state.groups.len() - 1);
         Ok(state.groups.len() - 1)
     }
 
-    /// The row's cells measured in group `at` (sheet row `number`).
-    fn measure(&mut self, at: usize, number: u32, cells: &Cells) -> Result<(), Stop> {
+    /// The row's cells measured in group `at`, in its cell of pivot value `key` (sheet row
+    /// `number`).
+    fn measure(&mut self, at: usize, key: Option<PivotKey>, number: u32, cells: &Cells) -> Result<(), Stop> {
         let (plan, shares, coercing) = (self.plan, &self.shares, self.coercing);
         let mut added = 0;
         let mut kept = 0;
@@ -839,10 +941,27 @@ impl<'p> Pass<'p> {
             let Some((_, group)) = groups.get_mut(at) else {
                 return Ok(());
             };
-            // the group's rows, and its one cell's (the same rows, counted as 0.1 counts them)
-            added += 2 * group.runs.add(number);
+            added += group.runs.add(number);
             group.count += 1;
-            for (o, acc) in &mut group.accs {
+            let at = match group.cells.iter().position(|(k, _)| *k == key) {
+                Some(at) => at,
+                None => {
+                    let accs = plan.measured.iter().map(|(o, k)| (*o, Acc::new(*k))).collect();
+                    let made = Cell {
+                        runs: Runs::default(),
+                        count: 0,
+                        accs,
+                    };
+                    group.cells.push((key, made));
+                    group.cells.len() - 1
+                }
+            };
+            let Some((_, cell_of)) = group.cells.get_mut(at) else {
+                return Ok(());
+            };
+            added += cell_of.runs.add(number);
+            cell_of.count += 1;
+            for (o, acc) in &mut cell_of.accs {
                 let Some(value) = cell(cells, *o) else { continue };
                 let t = plan.type_of(*o);
                 let Some(used) = usable(value, t, plan.date1904, coercing) else {

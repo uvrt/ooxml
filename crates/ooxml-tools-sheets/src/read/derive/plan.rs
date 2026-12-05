@@ -9,6 +9,7 @@
 use super::super::query::filter::{test_of, Given, Test};
 use super::super::query::{Count, QueryError, TYPES};
 use super::bins::{Bins, BinsArgs};
+use super::pivot::Pivot;
 use crate::call::Asked;
 use ooxml_base::pyfmt::repr_str;
 use ooxml_tools::{Failure, Refusal, ToolError, TryCall, WayOut};
@@ -249,6 +250,8 @@ pub(super) struct Plan {
     pub(super) measures: Vec<Measure>,
     /// The bins, if any.
     pub(super) bins: Option<Bins>,
+    /// The pivot, if any.
+    pub(super) pivot: Option<Pivot>,
     /// The column a row is counted in (a count or share of rows).
     pub(super) row_offset: usize,
     /// The measured columns, each once, in the order first measured, with what they keep.
@@ -275,16 +278,19 @@ pub(super) struct Arguments<'a> {
     pub(super) group_by: Option<&'a [String]>,
     pub(super) measures: Option<Vec<MeasureArgs<'a>>>,
     pub(super) bins: Option<BinsArgs<'a>>,
+    /// `pivot` and `pivot_values`.
+    pub(super) pivot: (Option<&'a str>, Option<&'a [String]>),
     pub(super) coerce: Vec<&'static str>,
 }
 
 impl Plan {
-    /// The plan of `given` over `columns` (0.1's `_Plan.__init__`, without pivots):
+    /// The plan of `given` over `columns` (0.1's `_Plan.__init__`):
     /// a table's, or a dataset's (`dataset`: whether its labels are a derive's), its dates
     /// from 1904 or not.
     ///
     /// # Errors
-    /// An id of the wrong shape; a filter, group or measure refused; a column there is not.
+    /// An id of the wrong shape; a filter, group, measure, bins or pivot refused; a column
+    /// there is not; output columns of the same name.
     pub(super) fn new(
         columns: &dyn Columns,
         given: &Arguments<'_>,
@@ -313,16 +319,14 @@ impl Plan {
         }
         let measures = measures(columns, given.measures.as_deref())?;
         let bins = given.bins.map(|b| Bins::new(columns, b, &group)).transpose()?;
-        let mut names: Vec<String> = group
+        let pivot = Pivot::new(columns, given.pivot, &group, bins.as_ref())?;
+        // a pivot's measures name no column of their own: its values' columns do
+        let names = group
             .iter()
-            .map(|(g, _)| fold(g))
-            .chain(bins.iter().map(|b| fold(&b.name)))
-            .chain(measures.iter().map(|m| fold(&m.name)))
-            .collect();
-        let all = names.len();
-        names.sort();
-        names.dedup();
-        if names.len() != all {
+            .map(|(g, _)| g.as_str())
+            .chain(bins.iter().map(|b| b.name.as_str()))
+            .chain(measures.iter().filter(|_| pivot.is_none()).map(|m| m.name.as_str()));
+        if !distinct(names) {
             return Err(DeriveError::new(
                 "duplicate_name",
                 "every output column needs its own name: give the measures (or bins) another as",
@@ -330,10 +334,14 @@ impl Plan {
             )
             .into());
         }
+        if pivot.is_some() && !distinct(measures.iter().map(|m| m.name.as_str())) {
+            return Err(DeriveError::new("duplicate_name", "every measure needs its own as", "measures").into());
+        }
         let row_offset = group
             .first()
             .map(|(_, o)| *o)
             .or(bins.as_ref().map(|b| b.offset))
+            .or(pivot.as_ref().map(|p| p.offset))
             .unwrap_or(0);
         let measured = measured(&measures);
         let mut typed: Vec<usize> = tests
@@ -342,6 +350,7 @@ impl Plan {
             .chain(measured.iter().map(|(o, _)| *o))
             .chain(group.iter().map(|(_, o)| *o))
             .chain(bins.iter().map(|b| b.offset))
+            .chain(pivot.iter().map(|p| p.offset))
             .collect();
         typed.sort_unstable();
         typed.dedup();
@@ -350,6 +359,7 @@ impl Plan {
             group,
             measures,
             bins,
+            pivot,
             row_offset,
             measured,
             typed,
@@ -382,7 +392,8 @@ impl Plan {
     /// `check_types`); `issues`: per column, its text cells that read as another type.
     ///
     /// # Errors
-    /// A filter, group column or measure its column's type does not take.
+    /// A filter, group or pivot column, listed pivot value, measure or bins its column's type
+    /// does not take.
     pub(super) fn check_types(
         &mut self,
         names: &[String],
@@ -394,7 +405,8 @@ impl Plan {
         for test in &self.tests {
             test.check(self.type_of(test.offset), self.date1904)?;
         }
-        for (column, offset) in &self.group {
+        let pivot = self.pivot.as_ref().map(|p| (&p.column, &p.offset, "pivot"));
+        for (column, offset, field) in self.group.iter().map(|(c, o)| (c, o, "group_by")).chain(pivot) {
             if self.type_of(*offset) == "list" {
                 let options: Vec<String> = self
                     .types
@@ -408,11 +420,19 @@ impl Plan {
                     format!(
                         "{column} holds lists (its declaration splits its text) and is not grouped by: count it, or filter it with eq, in or contains"
                     ),
-                    "group_by",
+                    field,
                 )
                 .column(column, Some("list"))
                 .options(options));
             }
+        }
+        if let Some(pivot) = &mut self.pivot {
+            let t = self
+                .types
+                .iter()
+                .find(|(o, _)| *o == pivot.offset)
+                .map_or("blank", |(_, t)| *t);
+            pivot.check(t, self.date1904)?;
         }
         for m in &self.measures {
             let (Some(offset), Some(column)) = (m.offset, m.column.as_deref()) else {
@@ -547,6 +567,15 @@ fn measured(measures: &[Measure]) -> Vec<(usize, Keeps)> {
         }
     }
     measured
+}
+
+/// Whether no two of `names` are the same, case aside.
+fn distinct<'n>(names: impl Iterator<Item = &'n str>) -> bool {
+    let mut folded: Vec<String> = names.map(fold).collect();
+    let all = folded.len();
+    folded.sort();
+    folded.dedup();
+    folded.len() == all
 }
 
 /// A name as compared case aside.
