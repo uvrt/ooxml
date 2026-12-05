@@ -49,7 +49,7 @@ pub(super) struct Spec {
     pub frame: Transform,
     /// Its cells' text, row by row (cut to the table).
     pub data: Vec<Vec<String>>,
-    /// The style's id it names; `None`: PowerPoint's default.
+    /// The style's id it names; `None`: the deck's default (its `def`), else PowerPoint's.
     pub style: Option<String>,
     /// Every cell's text size, hundredths of a point.
     pub size: Option<u32>,
@@ -292,7 +292,16 @@ pub(super) fn build(working: &mut Working, spec: &Spec, language: &str) -> Resul
         frame: spec.frame,
         language,
     };
-    let style = spec.style.as_deref().unwrap_or(DEFAULT_TABLE_STYLE);
+    // the deck's default, as PowerPoint gives a new table (decision table-style-def-2026-12-04)
+    let default = working
+        .deck()
+        .default_table_style()
+        .map_err(|e| ToolError::internal(e.to_string(), WHERE))?;
+    let style = spec
+        .style
+        .as_deref()
+        .or(default.as_deref())
+        .unwrap_or(DEFAULT_TABLE_STYLE);
     let element = table(&shape, spec.rows, spec.columns, style);
     let tree = working.tree(&host.part)?;
     let root = with_shape_added(tree.root(), element)

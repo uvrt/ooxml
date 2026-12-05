@@ -537,13 +537,7 @@ pub(crate) fn shape_options(deck: &Deck, part: &str, label: &str) -> Vec<String>
         .shapes()
         .iter()
         .filter_map(|s| {
-            let kind = match s.kind() {
-                "sp" => "shape",
-                "pic" => "picture",
-                "cxnSp" => "connector",
-                "grpSp" => "group",
-                _ => "graphic_frame",
-            };
+            let kind = crate::read::compact::kind_word(s.kind());
             let name = name_of(s.element).filter(|n| !n.is_empty());
             let local = s.local.as_deref()?;
             Some(match name {

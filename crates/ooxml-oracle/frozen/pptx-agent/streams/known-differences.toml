@@ -301,3 +301,32 @@ tool = "ppt_format_text"
 at = 6
 fields = ["result.error.valid_options", "result.error.valid_options[0]", "result.error.valid_options[1]"]
 cause = "Phase 4 T2 B1b (ooxml-tools-slides format_text): a table's row or column not found is refused with the shapes on its slide as options (rule 2's way out; 0.1 offered none); compared since Phase 4 T4a served ppt_add_table"
+
+# ppt_edit_table's set_cells refusals of a cell's position carry the arguments that place it, or
+# the table's size, as their options (tool design rule 2's way out; 0.1 offered none). T4b-1.
+[[difference]]
+rule = 1
+stream = "tests/test_tools"
+case = "test_tools::test_tables#1"
+tool = "ppt_edit_table"
+at = 6
+fields = ["result.error.valid_options", "result.error.valid_options[0]", "result.error.valid_options[1]"]
+cause = "Phase 4 T4b-1 (ooxml-tools-slides tables::edit_table): a cell given both row and row_label is refused in 0.1's words, offering row and row_label (rule 2's way out; 0.1 offered none)"
+
+[[difference]]
+rule = 1
+stream = "tests/test_tools"
+case = "test_tools::test_tables#1"
+tool = "ppt_edit_table"
+at = 7
+fields = ["result.error.valid_options", "result.error.valid_options[0]", "result.error.valid_options[1]"]
+cause = "Phase 4 T4b-1 (ooxml-tools-slides tables::edit_table): a cell given neither col nor col_label is refused in 0.1's words, offering col and col_label (rule 2's way out; 0.1 offered none)"
+
+[[difference]]
+rule = 1
+stream = "tests/test_tools"
+case = "test_tools::test_tables#1"
+tool = "ppt_edit_table"
+at = 8
+fields = ["result.error.valid_options", "result.error.valid_options[0].columns", "result.error.valid_options[0].rows"]
+cause = "Phase 4 T4b-1 (ooxml-tools-slides tables::edit_table): a cell outside the table is refused in 0.1's words, offering the table's rows and columns (rule 2's way out; 0.1 offered none)"

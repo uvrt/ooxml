@@ -1,5 +1,6 @@
-//! Owns: the loose comparison `edit_chart`'s `series` and `category` fall back on
-//! (ooxml-edit's `_loose`, `charts/actions.py`): NFKC, then Python's `str.casefold`, as
+//! Owns: the loose comparison a label lookup falls back on -- `edit_chart`'s `series` and
+//! `category` (ooxml-edit's `_loose`, `charts/actions.py`) and a deck table's row and column
+//! labels (pptx-agent 0.1's `labels._loose`), one rule: NFKC, then Python's `str.casefold`, as
 //! Python 3.12's `unicodedata` (Unicode 15.0) folds -- or no answer where this port's newer
 //! Unicode data could fold a character Unicode 15.0 had not assigned otherwise.
 //!
@@ -355,7 +356,7 @@ const NEWER: &[(char, char)] = &[
 
 /// `text` folded as `_loose` folds it (after whitespace is collapsed); `None` where a
 /// character newer than Unicode 15.0 could make the fold differ from Python's.
-pub(crate) fn loose(text: &str) -> Option<String> {
+pub fn loose(text: &str) -> Option<String> {
     let newer = |c: char| NEWER.iter().any(|&(low, high)| (low..=high).contains(&c));
     if text.chars().any(newer) {
         return None;

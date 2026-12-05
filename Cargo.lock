@@ -878,6 +878,7 @@ dependencies = [
  "ooxml-tools-derive",
  "serde_json",
  "thiserror",
+ "unicode-normalization",
 ]
 
 [[package]]
@@ -892,7 +893,6 @@ dependencies = [
  "ooxml-tools",
  "ooxml-xml",
  "serde_json",
- "unicode-normalization",
 ]
 
 [[package]]
