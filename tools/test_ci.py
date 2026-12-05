@@ -123,6 +123,10 @@ class PlanTest(unittest.TestCase):
         for path in ("crates/ooxml-oracle/host/mixed/features/datasets.jsonl",
                      "crates/ooxml-oracle/python/host_goldens.py", "crates/ooxml-oracle/python/host_features.py"):
             self.assertEqual(ci.affected([path]), ["docx-agent", "xlsx-agent"], path)
+        # what the Office oracles share: the window capture (PowerPoint, Word), the cleaning of
+        # every oracle's detail (Excel's too)
+        self.assertEqual(ci.affected(["crates/ooxml-oracle/capture/window_capture.py"]), ["docx-agent"])
+        self.assertEqual(ci.affected(["crates/ooxml-oracle/shared/machine_paths.py"]), ["docx-agent", "xlsx-agent"])
         self.assertEqual(ci.PACKAGES["docx-agent"]["also_tests"], "crates/ooxml-oracle")
         self.assertTrue((ci.ROOT / "crates" / "ooxml-oracle" / "pytest.ini").is_file())
 
