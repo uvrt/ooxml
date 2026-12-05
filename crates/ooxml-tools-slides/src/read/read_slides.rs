@@ -221,7 +221,8 @@ fn geometry(
     Ok(done)
 }
 
-fn read_error(error: ReadError) -> ToolError {
+/// A read's error as the reply says it (`save_document`'s outline says it the same).
+pub(crate) fn read_error(error: ReadError) -> ToolError {
     match error {
         ReadError::Deck(e) => ToolError::internal(e.to_string(), "ppt_read_slides"),
         ReadError::MissingChart(id) => ToolError::failure(Failure::Unit, format!("{id}: the chart's part is missing")),

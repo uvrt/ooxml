@@ -134,7 +134,7 @@ fn measure(
     if asked.fit || asked.collisions {
         data.extend(facts(deck, ids, call.clock(), call.checking.minimums, asked));
     }
-    stopped(cancel)?;
+    stopped(cancel, "check")?;
     if has(CheckInclude::Facts) || has(CheckInclude::Design) {
         let found = slide_facts(deck, ids, call.clock(), has(CheckInclude::Facts))
             .map_err(|e| ToolError::internal(e.to_string(), "check"))?;
@@ -238,7 +238,7 @@ fn refused(message: String, way_out: WayOut, field: &str) -> ToolError {
 }
 
 /// The call again without the argument `name`.
-fn without(call: &DeckCall<'_>, name: &str) -> TryCall {
+pub(crate) fn without(call: &DeckCall<'_>, name: &str) -> TryCall {
     let mut arguments = call.arguments.clone();
     arguments.remove(name);
     TryCall {
@@ -249,7 +249,7 @@ fn without(call: &DeckCall<'_>, name: &str) -> TryCall {
 }
 
 /// A form of `check` not ported yet: refused, the tools a deck is served by the way out.
-fn waiting(form: &str) -> ToolError {
+pub(crate) fn waiting(form: &str) -> ToolError {
     let way_out = WayOut::names(SERVED).unwrap_or_else(|| WayOut::one(Value::from(SERVED[0])));
     ToolError::not_supported(form, way_out)
 }
@@ -257,7 +257,7 @@ fn waiting(form: &str) -> ToolError {
 /// Whether a shape of the deck keeps a slide number written by reference: a text fact whose
 /// source is a slide (`{{slide:s:262}}`, 0.1's `slidenumbers`) in a tags part's `p:tag`. Decision
 /// [`SLIDE_REFS_WAIT`]: T5b ports their facts and removes this.
-fn holds_slide_references(deck: &Deck) -> bool {
+pub(crate) fn holds_slide_references(deck: &Deck) -> bool {
     let package = deck.package();
     package
         .part_names()
@@ -281,13 +281,14 @@ fn holds_slide_references(deck: &Deck) -> bool {
         })
 }
 
-fn stopped(cancel: &dyn Cancel) -> Result<(), ToolError> {
+/// `tool`'s refusal to go on where `cancel` asks it to stop.
+pub(crate) fn stopped(cancel: &dyn Cancel, tool: &str) -> Result<(), ToolError> {
     cancel.check().map_err(|error| match error {
         ooxml_base::BaseError::Cancelled => ToolError::failure(
             ooxml_tools::Failure::Timeout,
-            "check stopped before it finished (the call was cancelled or ran past its deadline); nothing changed",
+            format!("{tool} stopped before it finished (the call was cancelled or ran past its deadline); nothing changed"),
         ),
-        other => ToolError::internal(other.to_string(), "check:cancel"),
+        other => ToolError::internal(other.to_string(), &format!("{tool}:cancel")),
     })
 }
 

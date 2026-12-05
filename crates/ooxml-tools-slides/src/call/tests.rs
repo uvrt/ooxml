@@ -25,6 +25,7 @@ fn refuses_naming_the_tool_and_action_with_the_tools_served() {
         pictures: ooxml_tools_pictures::PictureInputs::default(),
         sources: crate::call::DeckSources::NONE,
         checking: crate::call::DeckChecking::NONE,
+        opened: None,
     };
     let json = not_supported(&call).to_json();
     assert_eq!(json["code"], "refused");

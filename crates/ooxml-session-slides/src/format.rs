@@ -296,6 +296,14 @@ impl FormatDoc for SlidesDoc {
             Err(error) => return ToolResult::failed(ToolError::internal(error.to_string(), WHERE)),
         };
         let memo = self.checks.at(run.doc.any().seq());
+        // read again only for a save: the deck as opened is what app.xml is brought up to date from
+        let opened = match tool.spec().name.as_str() {
+            "save_document" => match Deck::read_with(self.opened.clone(), Arc::clone(&self.models)) {
+                Ok(opened) => Some(opened),
+                Err(error) => return ToolResult::failed(ToolError::internal(error.to_string(), WHERE)),
+            },
+            _ => None,
+        };
         let editor = CallEditor {
             store: self.stored.store(),
             models: &self.models,
@@ -329,6 +337,7 @@ impl FormatDoc for SlidesDoc {
                 minimums: &self.min_text_size,
                 memo: Some(&memo),
             },
+            opened: opened.as_ref(),
         };
         let mut effects = OpEffects::default();
         let mut env = CallEnv {

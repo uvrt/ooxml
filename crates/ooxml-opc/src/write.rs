@@ -5,7 +5,8 @@
 //! next free `rIdN`), each new element indented like its siblings (`_match_tail`); a part
 //! copied beside itself, the parts it relates to shared or copied in turn
 //! ([`with_copy_sharing`], `copy_part`; [`with_copy`] shares every one); a new part's type
-//! declared as `add_part` declares one ([`with_declared`]: a `Default` for a new extension);
+//! declared as `add_part` declares one ([`with_declared`]: a `Default` for a new extension); a
+//! part retyped by its `Override` ([`with_retyped`], `content_types_with`);
 //! and a part holding given bytes ([`part_with_bytes`], `find_part_with_bytes`).
 //!
 //! Must not: know a format's parts or decide which part a document needs.
@@ -266,6 +267,55 @@ pub fn with_declared(package: &Package, part: &str, content_type: &str) -> Resul
         );
         appended(root, node)
     };
+    package.with_tree(CONTENT_TYPES_PART, tree.with_root(Arc::new(root)))
+}
+
+/// `package` with `part` retyped as `content_type` as ooxml-edit's `content_types_with` leaves
+/// the content types (`declare_content_type(..., override=True)`): the part's first
+/// `Override` given the type (any second one removed), else a new `Override` at the end --
+/// never a `Default`, which other parts share. Unchanged where its first `Override` names
+/// the type already.
+///
+/// # Errors
+/// When the package has no `[Content_Types].xml`, or it is not XML.
+pub fn with_retyped(package: &Package, part: &str, content_type: &str) -> Result<Package, OpcError> {
+    let part = normalize(part);
+    let Some(tree) = package.tree(CONTENT_TYPES_PART)? else {
+        return Err(OpcError::NoPart(CONTENT_TYPES_PART.to_owned()));
+    };
+    let root = tree.root();
+    let named = |e: &Element| {
+        e.name().is(Some(CONTENT_TYPES_NS), "Override")
+            && normalize(e.attribute(None, "PartName").unwrap_or_default()) == part
+    };
+    let overrides: Vec<usize> = root
+        .children()
+        .iter()
+        .enumerate()
+        .filter(|(_, n)| n.as_element().is_some_and(|e| named(e)))
+        .map(|(i, _)| i)
+        .collect();
+    let Some((&first, rest)) = overrides.split_first() else {
+        let node = element(
+            root,
+            "Override",
+            CONTENT_TYPES_NS,
+            &[("PartName", &format!("/{part}")), ("ContentType", content_type)],
+        );
+        return package.with_tree(CONTENT_TYPES_PART, tree.with_root(Arc::new(appended(root, node))));
+    };
+    let mut nodes: Vec<Node> = root.children().to_vec();
+    if let Some(Node::Element(e)) = nodes.get(first) {
+        if e.attribute(None, "ContentType") == Some(content_type) && rest.is_empty() {
+            return Ok(package.clone());
+        }
+        let mut changed = Owned::open(e);
+        changed.set_attr("ContentType", content_type);
+        if let Some(slot) = nodes.get_mut(first) {
+            *slot = Node::Element(Arc::new(changed.close()));
+        }
+    }
+    let root = removed(&root.with_children(ooxml_xml::Children::from_vec(nodes)), rest);
     package.with_tree(CONTENT_TYPES_PART, tree.with_root(Arc::new(root)))
 }
 
@@ -650,6 +700,25 @@ mod tests {
         // a part's Override changed in place
         let changed = with_declared(&deck, "x.xml", "c/d").unwrap();
         assert!(types(&changed).contains("<Override PartName=\"/x.xml\" ContentType=\"c/d\"/>"));
+    }
+
+    #[test]
+    #[allow(clippy::unwrap_used)]
+    fn a_part_is_retyped_by_its_first_override_and_never_by_a_default() {
+        let deck = media(&format!(
+            "<Types xmlns=\"{NS}\">\n  <Default Extension=\"xml\" ContentType=\"application/xml\"/>\n  <Override PartName=\"/x.xml\" ContentType=\"a/b\"/>\n  <Override PartName=\"/x.xml\" ContentType=\"a/c\"/>\n</Types>"
+        ));
+        // the first Override given the type, the second removed, the layout kept
+        let changed = with_retyped(&deck, "x.xml", "c/d").unwrap();
+        assert_eq!(
+            types(&changed),
+            format!("<Types xmlns=\"{NS}\">\n  <Default Extension=\"xml\" ContentType=\"application/xml\"/>\n  <Override PartName=\"/x.xml\" ContentType=\"c/d\"/>\n</Types>")
+        );
+        assert_eq!(types(&with_retyped(&changed, "/x.xml", "c/d").unwrap()), types(&changed));
+        // a part with no Override gets one at the end, though the Default would say the type
+        let added = with_retyped(&deck, "y.xml", "application/xml").unwrap();
+        assert!(types(&added)
+            .ends_with("<Override PartName=\"/y.xml\" ContentType=\"application/xml\"/>\n</Types>"));
     }
 
     #[test]

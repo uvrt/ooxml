@@ -32,6 +32,7 @@ mod minimum;
 mod place;
 pub mod problems;
 pub mod read;
+pub mod save_document;
 #[cfg(test)]
 mod recorder;
 mod register;

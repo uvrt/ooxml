@@ -1,0 +1,152 @@
+//! Owns: `save_document` on a deck (pptx-agent 0.1's `shared_tools.save_document`): the
+//! version written as a presentation (`pptx`) or a template (`potx`) -- `app.xml` brought up
+//! to date with what changed since the deck was opened, the main part's type as asked
+//! ([`ooxml_slides::saving::saved_as`]) -- or as its outline (`outline`: every slide, its
+//! notes, as `ppt_read_slides` reads one), given to the application as the reply's file,
+//! never to the model; with the fit, collision and empty-placeholder facts still in the deck
+//! listed (`unresolved`: what `check` would report, at most [`LISTED`] of each kind). Facts,
+//! not a refusal: the save has happened.
+//!
+//! The host runs the save gate, keeps the output and says it (`doc`, `name`, `format`,
+//! `validate`). A deck holding slide numbers written by reference, which 0.1 renumbered as it
+//! saved, is refused as not supported until T5b ports them
+//! ([`crate::check::SLIDE_REFS_WAIT`]).
+//!
+//! Must not: change the deck.
+
+use crate::call::DeckCall;
+use crate::check::{holds_slide_references, stopped, waiting, without};
+use crate::checks::{facts, Wanted};
+use crate::read::outline::outline;
+use crate::read::read_slides::read_error;
+use ooxml_base::Cancel;
+use ooxml_slides::saving::saved_as;
+use ooxml_tools::{Done, File, Refusal, ToolError, WayOut};
+pub use ooxml_tools_shared::{SaveDocument, SaveFormat};
+use serde_json::{Map, Value};
+
+/// The formats a deck saves as.
+const DECK_FORMATS: [&str; 3] = ["pptx", "potx", "outline"];
+
+/// The facts a save lists when any are left (0.1's `UNRESOLVED`), in this order.
+const UNRESOLVED: [&str; 7] = [
+    "overflows",
+    "collisions",
+    "off_slide",
+    "empty_placeholders",
+    "small_text",
+    "chart_title_font",
+    "missing_slides",
+];
+
+/// At most this many of each kind are listed (0.1's `UNRESOLVED_LISTED`).
+pub const LISTED: usize = 20;
+
+/// `save_document` on a deck: the file, its name and format, given to the application.
+///
+/// # Errors
+/// 0.1's refusals (`invalid_arguments` at `format` for another kind's format, at `clean`);
+/// `not_supported` for a deck holding slide numbers by reference; `internal` where the
+/// package cannot be read or written; `timeout` when `cancel` asks to stop.
+pub fn save_document(args: &SaveDocument, call: &DeckCall<'_>, cancel: &dyn Cancel) -> Result<Done<Value>, ToolError> {
+    let format = args.format.name();
+    if !DECK_FORMATS.contains(&format) {
+        let way_out = WayOut::names(DECK_FORMATS).unwrap_or_else(|| WayOut::one(Value::from("pptx")));
+        return Err(ToolError::refusal(
+            Refusal::InvalidArguments,
+            format!("a deck saves as pptx, potx or outline, not {format}"),
+            way_out,
+        )
+        .at("format"));
+    }
+    if args.clean.is_some() {
+        return Err(ToolError::refusal(
+            Refusal::InvalidArguments,
+            "clean is for documents (docx, dotx); this file is saved as it is: leave clean out",
+            WayOut::call(without(call, "clean")),
+        )
+        .at("clean"));
+    }
+    let deck = call.deck;
+    if holds_slide_references(deck) {
+        return Err(waiting("save_document of a deck holding slide numbers written by reference"));
+    }
+    let internal = |e: &dyn std::fmt::Display| ToolError::internal(e.to_string(), "save_document");
+    let bytes = match args.format {
+        SaveFormat::Outline => {
+            let slides: Vec<_> = deck.slides().iter().collect();
+            outline(deck, &slides).map_err(read_error)?.into_bytes()
+        }
+        _ => {
+            let opened = call.opened.unwrap_or(deck);
+            let template = args.format == SaveFormat::Potx;
+            saved_as(deck, opened, template)
+                .and_then(|package| package.save())
+                .map_err(|e| internal(&e))?
+        }
+    };
+    stopped(cancel, "save_document")?;
+    let left = unresolved(call);
+    let mut summary = format!("Saved {} ({format}, {} bytes)", args.name, grouped(bytes.len()));
+    let mut data = Map::new();
+    if !left.is_empty() {
+        let counts: Vec<String> = UNRESOLVED
+            .iter()
+            .filter_map(|kind| {
+                // the listed ones, as 0.1 counts them
+                let listed = left.get(*kind)?.as_array()?;
+                Some(format!("{} {}", listed.len(), kind.replace('_', " ")))
+            })
+            .collect();
+        summary.push_str(&format!("; still in the deck: {} (unresolved, listed)", counts.join(", ")));
+        data.insert("unresolved".into(), Value::Object(left));
+    }
+    let mut done = Done::new(summary);
+    done.data = Some(Value::Object(data));
+    done.files.push(File {
+        name: args.name.clone(),
+        format: format.to_owned(),
+        bytes,
+    });
+    Ok(done)
+}
+
+/// The facts still in the deck, every slide (0.1's `unresolved`): each kind's first
+/// [`LISTED`], its total beside it where there are more, and the chart title fonts' note.
+fn unresolved(call: &DeckCall<'_>) -> Map<String, Value> {
+    let deck = call.deck;
+    let ids: Vec<u32> = deck.slides().iter().map(|s| s.id).collect();
+    let found = facts(deck, &ids, call.clock(), call.checking.minimums, Wanted::CHECKS);
+    let mut left = Map::new();
+    for kind in UNRESOLVED {
+        let Some(entries) = found.get(kind).and_then(Value::as_array).filter(|e| !e.is_empty()) else {
+            continue;
+        };
+        left.insert(kind.into(), Value::from(entries.iter().take(LISTED).cloned().collect::<Vec<_>>()));
+        if entries.len() > LISTED {
+            left.insert(format!("{kind}_total"), Value::from(entries.len()));
+        }
+    }
+    if left.contains_key("chart_title_font") {
+        if let Some(note) = found.get("chart_title_font_note") {
+            left.insert("chart_title_font_note".into(), note.clone());
+        }
+    }
+    left
+}
+
+/// `n` with its thousands grouped by commas (Python's `f"{n:,}"`).
+fn grouped(n: usize) -> String {
+    let digits = n.to_string();
+    let mut out = String::new();
+    for (k, digit) in digits.chars().enumerate() {
+        if k > 0 && (digits.len() - k).is_multiple_of(3) {
+            out.push(',');
+        }
+        out.push(digit);
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests;
