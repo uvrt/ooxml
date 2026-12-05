@@ -58,6 +58,7 @@ fn run_on(package: &Package, arguments: &Value) -> ((Result<Value, ToolError>, O
             kept: None,
             fonts: None,
         },
+        sources: crate::call::DeckSources::NONE,
     };
     let reply = EditTable::accept(arguments.clone(), Some("pptx")).and_then(|(args, _)| {
         let result = edit_table(&args, &call);

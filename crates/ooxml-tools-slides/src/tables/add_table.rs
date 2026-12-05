@@ -1,18 +1,20 @@
-//! Owns: `ppt_add_table` without `from` (pptx-agent 0.1's): the call's fields checked in 0.1's
-//! order ([`given`]); the table built as 0.1's `build_table` builds it ([`build`]: a new
+//! Owns: `ppt_add_table` (pptx-agent 0.1's): the call's fields checked in 0.1's order
+//! ([`given`]; with `from`, its cells a source's rows, `super::from`); the table built as 0.1's `build_table` builds it ([`build`]: a new
 //! frame, `ooxml_slides::new_shapes::table`, its id the lowest free one the ledger gives,
 //! `data`'s text written cell by cell as `ppt_set_text` writes a cell, each column `widths`
 //! wide with the frame grown by it, every cell's text `size`) -- the one way to build, for the
 //! add and for measuring, so what is measured is what is placed; then its rows set to their
 //! text's height ([`super::fit_rows`]: `fill_box` shares the box among the body rows), the
-//! values written by reference kept on their cells, and a summary of the height it takes.
+//! values written by reference kept on their cells, the record of where a source's values
+//! came from kept on the frame (`UVRT_PROVENANCE`), and a summary of the height it takes.
 //!
-//! `from` (T4c) and `continue` (which adds slides: T5's `ppt_add_slide`) wait for their
-//! ports, refused as not supported; so do a slide's number by reference in `data` (T5), and a
+//! `continue` (which adds slides: T5's `ppt_add_slide`) waits for its port, refused as not
+//! supported with the call on one slide as its way out; so do a slide's number by reference in `data` (T5), and a
 //! table on a layout or master ([`on_a_template`]: measured on a slide built on it, T5).
 //!
 //! Must not: check the deck after the edit (the format's checks) or commit (its editor does).
 
+use super::from::{again, block, fits, table_limits, too_few_rows};
 use super::{fit_rows, grow_frame_width, style_id, table_in, table_json, with_table, MAX_CELLS};
 use crate::args::AddTable;
 use crate::call::DeckCall;
@@ -25,9 +27,11 @@ use ooxml_base::pyfmt::{repr_float, round2};
 use ooxml_drawingml::shape_props::Transform;
 use ooxml_slides::new_parts::default_language;
 use ooxml_slides::new_shapes::{default_name, table, with_shape_added, NewShape, DEFAULT_TABLE_STYLE, TABLE_NAME};
+use ooxml_slides::provenance::tags::PROVENANCE_TAG;
 use ooxml_slides::table::{self as model, table_of};
 use ooxml_slides::{Sheet, EMU_PER_POINT};
 use ooxml_slides_layout::fields::Clock;
+use ooxml_tools::sources::thousands;
 use ooxml_tools::written::Written;
 use ooxml_tools::{Done, Failure, Refusal, ToolError, ToolResult, TryCall, WayOut};
 use serde_json::{json, Map, Value};
@@ -57,14 +61,54 @@ pub(super) struct Spec {
     pub widths: Option<Vec<i64>>,
     /// Its frame's name, where the call gives one.
     pub name: Option<String>,
+    /// Where its cells' text came from, where it came from a source (`from`).
+    pub from: Option<FromSource>,
+}
+
+/// A table's cells from a source, as the add places them.
+#[derive(Debug, Clone)]
+pub(super) struct FromSource {
+    /// The source as resolved (`d2/t:tasks`), which the summary names.
+    pub address: String,
+    /// Whether the block has a header row.
+    pub header: bool,
+    /// The reply's `data.from`.
+    pub said: Map<String, Value>,
+    /// The record the frame keeps of it.
+    pub record: Map<String, Value>,
+}
+
+impl Spec {
+    /// Whether the table's first row is a header row (measured as one, repeated atop each
+    /// page): a block from a source without one has none.
+    pub fn header(&self) -> bool {
+        self.from.as_ref().is_none_or(|f| f.header)
+    }
 }
 
 /// The call's fields checked in 0.1's order, up to the measure and continue forms.
 ///
 /// # Errors
-/// 0.1's refusals; `from`, and a slide's number by reference, as not supported yet.
+/// 0.1's refusals; a slide's number by reference as not supported yet.
 pub(super) fn given(args: &AddTable, call: &DeckCall<'_>) -> Result<Spec, ToolError> {
     forms(args, call)?;
+    if let Some(source) = args.from_.as_deref() {
+        return from_source(args, call, source);
+    }
+    for (name, given) in [
+        ("from_columns", args.from_columns.is_some()),
+        ("header", args.header.is_some()),
+        ("date_format", args.date_format.is_some()),
+    ] {
+        if given {
+            return Err(ToolError::refusal(
+                Refusal::InvalidArguments,
+                format!("{name} is for from; give from too"),
+                WayOut::call(again_without(call, name)),
+            )
+            .at(name));
+        }
+    }
     let data = args.data.clone().unwrap_or_default();
     let (Some(rows), Some(columns)) = (args.rows, args.columns) else {
         let field = if args.rows.is_none() { "rows" } else { "columns" };
@@ -75,12 +119,92 @@ pub(super) fn given(args: &AddTable, call: &DeckCall<'_>) -> Result<Spec, ToolEr
         )
         .at(field));
     };
-    sized(args, call, data, rows, columns)
+    sized(args, call, data, rows, columns, None)
+}
+
+/// The call's fields checked with `from` (0.1's order): `data` beside it; the source's rows
+/// placed, within a table's limits; `rows` and `columns`, where given, at least the block's
+/// (and `rows` left out with `continue`); then the block's text, and the rest as without it.
+///
+/// # Errors
+/// 0.1's refusals, in its words.
+fn from_source(args: &AddTable, call: &DeckCall<'_>, source: &str) -> Result<Spec, ToolError> {
+    if args.data.is_some() {
+        return Err(ToolError::refusal(
+            Refusal::InvalidArguments,
+            "from replaces data: give one",
+            WayOut::call(again_without(call, "data")),
+        )
+        .at("data"));
+    }
+    let picked = (
+        args.from_columns.as_deref(),
+        args.header.as_deref(),
+        args.date_format.as_deref(),
+    );
+    let block = block(call, source, picked, 0)?;
+    let retry = again(call);
+    fits(&block, table_limits(), None, &retry)?;
+    let (need_rows, need_columns) = block.size;
+    let wide = |n: usize| i64::try_from(n).unwrap_or(i64::MAX);
+    if args.continue_ == Some(true) && args.rows.is_some_and(|r| r != wide(need_rows)) {
+        return Err(ToolError::refusal(
+            Refusal::InvalidArguments,
+            "continue places every row of from, on as many slides as they take: leave rows out",
+            WayOut::call(again_without(call, "rows")),
+        )
+        .at("rows"));
+    }
+    if let Some(rows) = args.rows.filter(|r| *r < wide(need_rows)) {
+        return Err(too_few_rows(&block, usize::try_from(rows).unwrap_or(0), &retry));
+    }
+    if let Some(columns) = args.columns.filter(|c| *c < wide(need_columns)) {
+        return Err(ToolError::refusal(
+            Refusal::InvalidArguments,
+            format!(
+                "columns is {columns}, but from needs {need_columns}: leave columns out to fit it, or pick fewer in \
+                 from_columns"
+            ),
+            WayOut::call(again_without(call, "columns")),
+        )
+        .at("columns"));
+    }
+    let rows = args.rows.unwrap_or(wide(need_rows));
+    let columns = args.columns.unwrap_or(wide(need_columns));
+    let data = block.texts()?.to_vec();
+    if rows * columns > MAX_CELLS {
+        return Err(too_many_cells(rows, columns, true));
+    }
+    let from = FromSource {
+        address: block.address,
+        header: block.header,
+        said: block.said,
+        record: block.record,
+    };
+    sized(args, call, data, rows, columns, Some(from))
+}
+
+/// The refusal of a table of more than [`MAX_CELLS`] cells (0.1's), at `rows`; at `from`,
+/// with how to place fewer, for one from a source.
+fn too_many_cells(rows: i64, columns: i64, from: bool) -> ToolError {
+    ToolError::failure(
+        Failure::Limit,
+        format!(
+            "{rows}x{columns} is {} cells; a table takes at most {}{}",
+            thousands(usize::try_from(rows * columns).unwrap_or(0)),
+            thousands(usize::try_from(MAX_CELLS).unwrap_or(0)),
+            if from {
+                ": filter the source or split it across tables"
+            } else {
+                ""
+            }
+        ),
+    )
+    .at(if from { "from" } else { "rows" })
 }
 
 /// The forms checked before the table's size, in 0.1's order: `fill_box` with `continue` or
-/// `measure`; a slide's number by reference and `from` (not supported yet); `from`'s own
-/// options without it.
+/// `measure`; a slide's number by reference (not supported yet).
 ///
 /// # Errors
 /// As [`given`].
@@ -108,23 +232,6 @@ fn forms(args: &AddTable, call: &DeckCall<'_>) -> Result<(), ToolError> {
             "with a slide number by reference ({{slide:...}})",
         ));
     }
-    if args.from_.is_some() {
-        return Err(waiting_form("ppt_add_table", "from a source"));
-    }
-    for (name, given) in [
-        ("from_columns", args.from_columns.is_some()),
-        ("header", args.header.is_some()),
-        ("date_format", args.date_format.is_some()),
-    ] {
-        if given {
-            return Err(ToolError::refusal(
-                Refusal::InvalidArguments,
-                format!("{name} is for from; give from too"),
-                WayOut::call(again_without(call, name)),
-            )
-            .at(name));
-        }
-    }
     Ok(())
 }
 
@@ -139,17 +246,10 @@ fn sized(
     data: Vec<Vec<String>>,
     rows: i64,
     columns: i64,
+    from: Option<FromSource>,
 ) -> Result<Spec, ToolError> {
     if rows * columns > MAX_CELLS {
-        return Err(ToolError::failure(
-            Failure::Limit,
-            format!(
-                "{rows}x{columns} is {} cells; a table takes at most {}",
-                thousands(rows * columns),
-                thousands(MAX_CELLS)
-            ),
-        )
-        .at("rows"));
+        return Err(too_many_cells(rows, columns, false));
     }
     let (rows, columns) = (
         usize::try_from(rows).unwrap_or(0),
@@ -188,6 +288,7 @@ fn sized(
         size,
         widths: args.widths.as_ref().map(|w| w.iter().map(|v| emu(*v)).collect()),
         name: args.name.clone().filter(|n| !n.is_empty()),
+        from,
     })
 }
 
@@ -235,16 +336,26 @@ pub fn add_table(args: &AddTable, call: &DeckCall<'_>) -> ToolResult<Value> {
         .unwrap_or_default();
     let header = edited.out.get("first_row").and_then(Value::as_bool) == Some(true);
     let taken = taken(&heights, header, spec.frame.cy, edit.fill);
-    let mut done = Done::new(format!("Added a {}x{} table {address}{taken}", spec.rows, spec.columns));
+    let from = spec
+        .from
+        .as_ref()
+        .map_or_else(String::new, |f| format!(" from {}", f.address));
+    let mut done = Done::new(format!(
+        "Added a {}x{} table {address}{from}{taken}",
+        spec.rows, spec.columns
+    ));
     done.created = vec![address.clone()];
     if let Some(name) = args.ref_.clone().filter(|r| !r.is_empty()) {
         done.refs = vec![(name, address)];
     }
     done.data = edited.out.get("table").cloned();
+    if let (Some(Value::Object(data)), Some(from)) = (done.data.as_mut(), spec.from.as_ref()) {
+        data.insert("from".into(), Value::Object(from.said.clone()));
+    }
     ToolResult::done(done)
 }
 
-/// The edit: the table built, its rows fitted.
+/// The edit: the table built, its rows fitted, where its cells came from kept.
 struct AddTableEdit<'a> {
     spec: &'a Spec,
     fill: bool,
@@ -268,6 +379,9 @@ impl DeckEdit for AddTableEdit<'_> {
             self.fill,
             self.clock,
         )?;
+        if let Some(from) = &spec.from {
+            Spot::of(&found, None).store(working, PROVENANCE_TAG, Some(&from.record))?;
+        }
         let address = spec.host.address(&found.local);
         let frame = table_in(working, &found.part, &found.local)?;
         let table = table_of(&frame).ok_or_else(|| ToolError::internal("the new frame holds no table", WHERE))?;
@@ -415,22 +529,6 @@ pub(super) fn number(value: f64) -> String {
     } else {
         repr_float(value)
     }
-}
-
-/// `value` with thousands separated by commas (Python's `{:,}`).
-pub(super) fn thousands(value: i64) -> String {
-    let digits = value.unsigned_abs().to_string();
-    let mut out = String::new();
-    for (i, c) in digits.chars().enumerate() {
-        if i > 0 && (digits.len() - i).is_multiple_of(3) {
-            out.push(',');
-        }
-        out.push(c);
-    }
-    if value < 0 {
-        out.insert(0, '-');
-    }
-    out
 }
 
 /// The refusal of a table on a layout or master, which waits for T5: 0.1 measures one on a

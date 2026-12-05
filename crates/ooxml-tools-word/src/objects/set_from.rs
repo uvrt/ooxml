@@ -15,8 +15,9 @@ use super::edit_table::table_json;
 use super::table_view::TableView;
 use crate::planned::Planned;
 use crate::review::Editing;
-use crate::sources::{first_rows, fits, placed, thousands, Placed, SourceRows, MAX_COLUMNS, MAX_ROWS};
+use crate::sources::{block_lines, first_rows, fits, placed, thousands, Placed, SourceRows, MAX_COLUMNS, MAX_ROWS};
 use crate::structure::common::{outcome, policy, refused, Outcome};
+use ooxml_provenance::placement_record;
 use ooxml_store::{Snapshot, Txn};
 use ooxml_tools::{ArgEnum, Refusal, ToolError, ToolResult, TryCall, WayOut};
 use ooxml_word_edit::{CellAxis, CellWrite, EditError, PlaceRows, PlacedRecord, RowsBeside, RowsPlaced, WordDoc};
@@ -164,7 +165,7 @@ pub(super) fn placing<'e>(
     timing.add("resolve", started);
     let started = Instant::now();
     let plan = plan(args, &view, &accepted.table, &block, retry)?;
-    let lines = block.lines(retry)?;
+    let lines = block_lines(&block, retry)?;
     timing.add("check", started);
     let placed_from = block.provenance(plan.top, editing.others.merge());
     let command = PlaceRows {
@@ -179,7 +180,7 @@ pub(super) fn placing<'e>(
             .collect(),
         writes: writes(&lines, &accepted.table, &plan),
         delete: Vec::new(),
-        record: PlacedRecord::Store(record(&placed_from, rows.name.as_deref())),
+        record: PlacedRecord::Store(placement_record(&placed_from, rows.name.as_deref())),
         policy: policy(editing),
     };
     tx.read(view.key());
@@ -391,30 +392,6 @@ fn notes(result: &mut ToolResult<Value>, shape: &Accepted, plan: &Plan) {
             need_columns - 1
         ));
     }
-}
-
-/// The record a document keeps of a placement (ooxml-edit's `provenance.record`): `data.from`
-/// without the session's document handle, its source without one, and the name of the
-/// document the values came from where there is one; keys whose value is `null` left out.
-pub(crate) fn record(placed: &Map<String, Value>, document: Option<&str>) -> Map<String, Value> {
-    let mut out = Map::new();
-    out.insert("v".into(), json!(1));
-    let source = placed.get("source").and_then(Value::as_str).unwrap_or_default();
-    let unqualified = source
-        .split_once('/')
-        .filter(|(d, _)| d.len() > 1 && d.starts_with('d') && d[1..].bytes().all(|c| c.is_ascii_digit()))
-        .map_or(source, |(_, rest)| rest);
-    out.insert("source".into(), json!(unqualified));
-    if let Some(name) = document.filter(|n| !n.is_empty()) {
-        out.insert("document".into(), json!(name));
-    }
-    for (key, value) in placed {
-        if matches!(key.as_str(), "source" | "document" | "v" | "doc") || value.is_null() {
-            continue;
-        }
-        out.insert(key.clone(), value.clone());
-    }
-    out
 }
 
 /// The table's grid as accepted (`_accepted_grid`, `_positioned`): a column a pending
