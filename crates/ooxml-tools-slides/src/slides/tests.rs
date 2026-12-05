@@ -121,6 +121,7 @@ fn step(package: &Package, tool: &str, arguments: &Value) -> (Result<Value, Tool
         },
         sources: crate::call::DeckSources::NONE,
         checking: crate::call::DeckChecking::NONE,
+        opened: None,
     };
     // the warnings accepting the arguments gave come first, as the host gives them
     let result: Result<(ToolResult<Value>, Vec<String>), ToolError> = match tool {
