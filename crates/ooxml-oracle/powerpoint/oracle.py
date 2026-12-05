@@ -231,6 +231,17 @@ end run
 """
 
 
+#: The repository's root (this module is ``crates/ooxml-oracle/powerpoint/oracle.py``).
+REPO_ROOT = Path(__file__).resolve().parents[3]
+
+
+def recorded(detail: str | None, limit: int | None = None) -> str:
+    """An outcome's detail as an observation records it: a path in the repository relative to
+    its root, any other path under the home folder (:data:`STAGING`, say) from ``~``, cut to
+    ``limit`` characters where one is given.  No machine's paths or account name are kept."""
+    text = (detail or "").replace(f"{REPO_ROOT}/", "").replace(str(Path.home()), "~")
+    return text if limit is None else text[:limit]
+
 def screen_locked() -> bool:
     """Whether the console session's screen is locked (``CGSSessionScreenIsLocked``): System
     Events then sees no window of PowerPoint's, so the steps through the user interface
