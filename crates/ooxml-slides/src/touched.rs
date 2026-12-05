@@ -7,7 +7,8 @@
 //!   `shapes`, with `created` and `removed`; a change outside every shape (the background, a
 //!   transition) is `whole`. A shape whose only change is its id stamp has not changed.
 //! - A part a shape draws from (a chart, its workbook, a picture) counts as a change to the
-//!   shape that refers to it, found through the relationships; a change to a slide's
+//!   shape that refers to it, found through the relationships (a SmartArt's cached drawing,
+//!   which its data model names, as one to its frame); a change to a slide's
 //!   relationships, as one to the shapes that use them.
 //! - Speaker notes and review comments are `notes` and `comments` on their slide's entry.
 //! - A new or deleted slide is the slide `created` (`removed`).
@@ -431,7 +432,11 @@ impl<'d> Touched<'d> {
             let Some(tree) = package.tree(owner).ok().flatten() else {
                 continue;
             };
-            let found = using(tree.root(), rid);
+            let mut found = using(tree.root(), rid);
+            if found.is_empty() {
+                // a SmartArt's cached drawing: named by its data model, not by the frame
+                found = drawing_users(package, owner, tree.root(), rid);
+            }
             if found.is_empty() {
                 continue;
             }
@@ -804,6 +809,31 @@ fn using(root: &Element, rid: &str) -> Vec<Option<String>> {
     let mut found = Vec::new();
     walk_using(root, rid, None, &by_element, &mut found);
     found
+}
+
+/// The SmartArt frames of `owner` (its tree `root`) whose data model names its cached
+/// drawing by `owner`'s relationship `rid` (`dsp:dataModelExt@relId`): the drawing is drawn
+/// for them, as the data model is.
+fn drawing_users(package: &Package, owner: &str, root: &Element, rid: &str) -> Vec<Option<String>> {
+    let Ok(relationships) = package.relationships(owner) else {
+        return Vec::new();
+    };
+    let names_drawing = |frame: &Element| {
+        let model = ooxml_xml::view::child(frame, "graphic")
+            .and_then(|g| ooxml_xml::view::child(g, "graphicData"))
+            .and_then(|d| ooxml_xml::view::child(d, "relIds"))
+            .and_then(|ids| ids.attribute(Some(RELATIONSHIPS[0]), "dm"))
+            .and_then(|dm| relationships.get(dm))
+            .and_then(|r| r.target_part.clone())
+            .and_then(|part| package.tree(&part).ok().flatten());
+        model.is_some_and(|m| ooxml_drawingml::diagram_edit::drawing_relationship(m.root()) == Some(rid))
+    };
+    ShapeIndex::of_part(root)
+        .shapes()
+        .iter()
+        .filter(|s| shape_at(root, &s.path).is_some_and(|e| local(e) == "graphicFrame" && names_drawing(e)))
+        .map(|s| Some(s.local.clone()))
+        .collect()
 }
 
 fn walk_using(

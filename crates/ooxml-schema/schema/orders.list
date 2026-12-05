@@ -182,6 +182,10 @@ local TABLE_CELL = a:tc
 local TABLE_CELL_PROPERTIES = a:tcPr
 local SHAPE = p:sp
 
+# SmartArt (ooxml-drawingml's diagram edits).
+local DIAGRAM_POINT = dgm:pt
+local DATA_MODEL = dgm:dataModel
+
 # PresentationML (ooxml-slides' new parts: notes, tags).
 local PRESENTATION = p:presentation
 local NON_VISUAL_PROPERTIES = p:nvPr
