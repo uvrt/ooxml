@@ -1,15 +1,16 @@
-//! Owns: a table's, name's, region's or dataset's rows as a derive with `where` alone keeps
-//! them (xlsx-agent 0.1.43's `join.rows_table`, `_read`, `_moved` and `_keyed`, and the
-//! where-alone branch of `derive._join`).
+//! Owns: a table's, name's, region's or dataset's rows as a derive with `where` alone or a
+//! join keeps them (xlsx-agent 0.1.43's `join.rows_table`, `_read`, `_moved` and `_keyed`,
+//! and the rows branch of `derive._join`).
 //!
 //! - [`RowsTable`]: every row and every column, read once and held (at most [`MAX_HELD`]
-//!   values), each value as read with its own cell's address, and its sources. A table's
-//!   value's source is its own cell, by key where every data row has a key no other row
-//!   shares; a dataset's value keeps its own sources. E3-4's join adds its columns to this
-//!   table.
+//!   values, checked by the caller before reading: [`to_filter`] for `where` alone), each
+//!   value as read with its own cell's address, and its sources. A table's value's source is
+//!   its own cell, by key where every data row has a key no other row shares; a dataset's
+//!   value keeps its own sources. A join adds its columns to this table ([`super::join`]).
 //! - [`filtered`]: the rows that pass `where`, every column, in the table's order, sorted
 //!   and cut to `top`, each value with its sources. `round` is refused: the values are
-//!   cells as stored. Their count is `measures [{fn: count}]`.
+//!   cells as stored. Their count is `measures [{fn: count}]` ([`Kept`] says what made the
+//!   rows, which the refusals name).
 //!
 //! Must not: change the workbook or the dataset read; name a cell's value in an error.
 
@@ -58,16 +59,49 @@ pub(super) struct RowsTable {
     pub(super) formats: Vec<Option<String>>,
 }
 
-/// The refusal of more than [`MAX_HELD`] values to hold.
-fn too_many(held: usize) -> Stop {
-    DeriveError::new(
+/// What made a rows table's rows (0.1's wording in `_join`): `where` alone, or a join.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Kept {
+    Where,
+    Join,
+}
+
+impl Kept {
+    /// What `round`'s refusal names.
+    fn what(self) -> &'static str {
+        match self {
+            Kept::Where => "where",
+            Kept::Join => "a join",
+        }
+    }
+
+    /// The other way out of too many rows: a count of them, for `where` alone.
+    fn counted(self) -> &'static str {
+        match self {
+            Kept::Where => "; or count them: measures [{fn: count}]",
+            Kept::Join => "",
+        }
+    }
+}
+
+/// `count` rows of `width` values to filter with `where` alone: refused past [`MAX_HELD`],
+/// before they are read.
+///
+/// # Errors
+/// More than [`MAX_HELD`] values.
+pub(super) fn to_filter(count: usize, width: usize) -> Result<(), Stop> {
+    let held = count.saturating_mul(width);
+    if held <= MAX_HELD {
+        return Ok(());
+    }
+    Err(DeriveError::new(
         "too_many_cells",
         format!(
             "{held} values to filter, more than {MAX_HELD}: filter a smaller table (a derived dataset), or count the matching rows (measures [{{fn: count}}])"
         ),
         "where",
     )
-    .into()
+    .into())
 }
 
 impl RowsTable {
@@ -76,15 +110,11 @@ impl RowsTable {
     /// has a unique key column.
     ///
     /// # Errors
-    /// More than [`MAX_HELD`] values; a part that cannot be read.
-    pub(super) fn of_table(cells: &TableCells<'_>, call: &BookCall<'_>) -> Result<RowsTable, Stop> {
+    /// A part that cannot be read.
+    pub(super) fn of_table(cells: &TableCells<'_>, call: &BookCall<'_>) -> Result<RowsTable, ToolError> {
         let region = &cells.region;
         let width = region.columns.len();
         let count = region.rows();
-        let held = count.saturating_mul(width);
-        if held > MAX_HELD {
-            return Err(too_many(held));
-        }
         let keyed = keyed(cells);
         let mut rows = Vec::with_capacity(count);
         let mut sources = Vec::with_capacity(count);
@@ -128,16 +158,9 @@ impl RowsTable {
 
     /// A dataset's rows (0.1's `rows_table` of a dataset): its values as a derive measures
     /// them, each with the sources the dataset holds for it.
-    ///
-    /// # Errors
-    /// More than [`MAX_HELD`] values.
-    pub(super) fn of_dataset(table: &DatasetTable<'_>) -> Result<RowsTable, Stop> {
+    pub(super) fn of_dataset(table: &DatasetTable<'_>) -> RowsTable {
         let width = table.columns().len();
         let count = table.rows();
-        let held = count.saturating_mul(width);
-        if held > MAX_HELD {
-            return Err(too_many(held));
-        }
         let rows = (1..=count)
             .map(|p| (0..width).map(|o| measured(table, p, o)).collect())
             .collect();
@@ -145,7 +168,7 @@ impl RowsTable {
             .map(|p| (0..width).map(|o| table.cell_sources(p, o)).collect())
             .collect();
         let formats = table.dataset.formats();
-        Ok(RowsTable {
+        RowsTable {
             columns: table.columns().to_vec(),
             rows,
             sources,
@@ -155,14 +178,25 @@ impl RowsTable {
             formats: (0..width)
                 .map(|o| formats.and_then(|f| f.get(o)).cloned().flatten())
                 .collect(),
-        })
+        }
+    }
+
+    /// The sources of column `offset` (from 0) in the rows at `positions` (from 1), merged
+    /// (0.1's `DatasetTable.sources_of` of a joined table).
+    pub(super) fn sources_of(&self, offset: usize, positions: impl Iterator<Item = usize>) -> Vec<String> {
+        let all: Vec<String> = positions
+            .filter_map(|p| self.sources.get(p.wrapping_sub(1)).and_then(|r| r.get(offset)))
+            .flatten()
+            .cloned()
+            .collect();
+        merge_sources(all)
     }
 }
 
 /// A rows table read with the columns of what it was read from (whose refusals name it).
-struct Over<'a, C> {
-    columns: &'a C,
-    table: &'a RowsTable,
+pub(super) struct Over<'a, C> {
+    pub(super) columns: &'a C,
+    pub(super) table: &'a RowsTable,
 }
 
 impl<C: Columns> Columns for Over<'_, C> {
@@ -229,9 +263,10 @@ fn sort_key(value: &Read, date1904: bool) -> Option<SortKey> {
     typed_key(t, Some(&part), value.v())
 }
 
-/// The rows of `table` that pass `where` (0.1's `_join` with `where` alone): every column, in
-/// the table's order, sorted and cut to `top`; each value its own, with its sources. `columns`
-/// is what the table was read from, whose refusals name it.
+/// The rows of `table` that pass `where` (0.1's `_join` without grouping or measures): every
+/// column, in the table's order, sorted and cut to `top`; each value its own, with its
+/// sources. `columns` is what the table was read from, whose refusals name it; `kept` what
+/// made its rows.
 ///
 /// # Errors
 /// `round` given; a filter or sort refused; more rows or values than a result holds.
@@ -240,11 +275,15 @@ pub(super) fn filtered<C: Columns>(
     table: &RowsTable,
     (given, order): (&Arguments<'_>, &Order<'_>),
     reading: &Reading<'_>,
+    kept: Kept,
 ) -> Result<Derived, Stop> {
     if order.round.is_some() {
         return Err(DeriveError::new(
             "bad_round",
-            "round rounds measures; where without group_by or measures gives its rows' cells as stored",
+            format!(
+                "round rounds measures; {} without group_by or measures gives its rows' cells as stored",
+                kept.what()
+            ),
             "round",
         )
         .into());
@@ -262,7 +301,7 @@ pub(super) fn filtered<C: Columns>(
         built.truncate(usize::try_from(top).unwrap_or(0));
     }
     let width = table.columns.len();
-    limits(built.len(), width)?;
+    limits(built.len(), width, kept)?;
     let name_of = |o: usize| table.columns.get(o).cloned().unwrap_or_default();
     let by_offset = |found: &[(usize, Count)]| {
         let mut out: Vec<(usize, Count)> = found.to_vec();
@@ -298,6 +337,7 @@ pub(super) fn filtered<C: Columns>(
         source_key: None,
         cache: Cache::new(&state.cache).ok().flatten(),
         date1904: plan.date1904,
+        joined: None,
     })
 }
 
@@ -335,24 +375,27 @@ fn passed(plan: &Plan, coercing: &Coercing<'_>, table: &RowsTable) -> (Vec<Built
     (built, pass.state(), hidden)
 }
 
-/// The limits on the rows kept and their values; a count of the rows is the other way out.
-fn limits(rows: usize, width: usize) -> Result<(), DeriveError> {
+/// The limits on the rows kept and their values; for `where` alone a count of the rows is
+/// the other way out, for a join fewer joined columns.
+fn limits(rows: usize, width: usize, kept: Kept) -> Result<(), DeriveError> {
+    let counted = kept.counted();
     if rows > MAX_ROWS {
         return Err(DeriveError::new(
             "too_many_rows",
-            format!(
-                "{rows} rows, more than {MAX_ROWS}; give top or filter the rows (where); or count them: measures [{{fn: count}}]"
-            ),
+            format!("{rows} rows, more than {MAX_ROWS}; give top or filter the rows (where){counted}"),
             "top",
         ));
     }
     let cells = rows * width;
     if cells > MAX_CELLS {
+        let other = if counted.is_empty() {
+            " or fewer joined columns"
+        } else {
+            counted
+        };
         return Err(DeriveError::new(
             "too_many_cells",
-            format!(
-                "{cells} values, more than {MAX_CELLS}; give top, filter the rows (where); or count them: measures [{{fn: count}}]"
-            ),
+            format!("{cells} values, more than {MAX_CELLS}; give top, filter the rows (where){other}"),
             "top",
         ));
     }

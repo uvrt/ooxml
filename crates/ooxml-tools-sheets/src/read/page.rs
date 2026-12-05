@@ -43,6 +43,9 @@ pub(crate) struct ReadValue {
     pub(crate) cleaned: bool,
     /// It holds a declared extract's label but no value the pattern found.
     pub(crate) unmatched: bool,
+    /// A list given whole, never cut: a dataset's (0.1 held it as a tuple, which its page's
+    /// cut, of text and lists, passed by).
+    pub(crate) whole: bool,
 }
 
 impl ReadValue {
@@ -145,6 +148,7 @@ impl ReadValue {
             formula_withheld: formula.is_some_and(|f| f.withheld.is_some()),
             cleaned: changed,
             unmatched,
+            whole: false,
         }
     }
 
@@ -162,6 +166,7 @@ impl ReadValue {
             formula_withheld: false,
             cleaned: false,
             unmatched: false,
+            whole: false,
         }
     }
 }
@@ -278,7 +283,7 @@ pub(crate) fn given(value: &ReadValue, giving: &Giving<'_>, cap: Option<usize>) 
                 out.insert("v".into(), Value::from(kept));
                 cut = true;
             }
-            Some(Value::Array(items)) => {
+            Some(Value::Array(items)) if !value.whole => {
                 let texts: Vec<&str> = items.iter().map(|i| i.as_str().unwrap_or_default()).collect();
                 let length: usize = texts.iter().map(|t| t.chars().count()).sum();
                 if length > cap {
