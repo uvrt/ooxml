@@ -26,7 +26,7 @@ mod register;
 pub mod undo_scope;
 
 pub use alone::without_workbook;
-pub use call::{not_supported, refusal, Asked, BookCall, Noted, Sheets, SERVED};
+pub use call::{not_supported, refusal, Asked, BookCall, Noted, OtherBook, OtherDoc, Sheets, SERVED};
 pub use hints::TOOL_HINTS;
 pub use refusals::{source_error, source_error_or, RESAVE};
 pub use register::register;

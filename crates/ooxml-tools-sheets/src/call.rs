@@ -1,7 +1,7 @@
 //! Owns: what a workbook's tool is handed ([`BookCall`]: the workbook at the version the call
 //! reads, with its regions, what reading it keeps and the settings it is read with; the name
 //! the call gives it, the tool and its arguments as the host took them, the host's limits on
-//! the reply), the
+//! the reply; the other workbooks it names, [`OtherDoc`]), the
 //! format's types ([`Sheets`]), and the refusal of a tool or form not ported yet
 //! ([`not_supported`], decision D1's shape).
 //!
@@ -64,9 +64,68 @@ pub struct BookCall<'a> {
     pub arguments: &'a Map<String, Value>,
     /// The session's datasets as the call reads them (`d:...`); `None`: the host hands none.
     pub datasets: Option<&'a dyn DatasetAccess>,
+    /// The other documents the call names (`xlsx_compare`'s `b`), at the versions it reads.
+    pub others: &'a [OtherDoc<'a>],
+}
+
+/// Another document a call names besides its own, at the version the call reads.
+#[derive(Clone, Copy)]
+pub struct OtherDoc<'a> {
+    /// The name the call gives it.
+    pub doc: &'a str,
+    /// Its kind (`xlsx`, `docx`, `pptx`).
+    pub kind: &'a str,
+    /// The workbook, for a workbook; `None` for another kind of document.
+    pub book: Option<OtherBook<'a>>,
+}
+
+/// Another workbook a call names: what its own call would be handed of it.
+#[derive(Clone, Copy)]
+pub struct OtherBook<'a> {
+    /// The workbook at the version the call reads.
+    pub book: &'a Arc<Workbook>,
+    /// Its regions at that version.
+    pub regions: &'a Regions,
+    /// What reading that version keeps.
+    pub sources: &'a SourceCache,
+    /// What its session has said once.
+    pub noted: &'a Noted,
+    /// The number of its state the call reads.
+    pub version: u64,
+    /// Its own name, as it was opened.
+    pub name: &'a str,
 }
 
 impl<'a> BookCall<'a> {
+    /// The document the call names `doc`, as a call on it: another workbook it names, read
+    /// with this call's settings, tool and arguments (no write policy, no datasets); `Err`
+    /// with the kind of a document that is no workbook; the call itself for any other name
+    /// (the session hands the call's own document once, however the call spells it).
+    ///
+    /// # Errors
+    /// The kind of a document the call names that is no workbook.
+    pub fn named(&self, doc: &str) -> Result<BookCall<'a>, &'a str> {
+        let Some(other) = self.others.iter().find(|o| o.doc == doc) else {
+            return Ok(*self);
+        };
+        match other.book {
+            Some(held) => Ok(BookCall {
+                book: held.book,
+                regions: held.regions,
+                sources: held.sources,
+                noted: held.noted,
+                doc: other.doc,
+                version: held.version,
+                name: held.name,
+                policies: &[],
+                datasets: None,
+                others: &[],
+                ..*self
+            }),
+            None => Err(other.kind),
+        }
+    }
+
     /// The call as asked, apart from its workbook.
     #[must_use]
     pub fn asked(&self) -> Asked<'a> {

@@ -1,6 +1,6 @@
 //! Owns: one tool call on a workbook as its handler runs it ([`SheetsCall`]: the workbook read
 //! at the version the call reads, with its regions and what reading it keeps; the settings it
-//! is read with, the host's limits, the name the call gives it).
+//! is read with, the host's limits, the name the call gives it; the other documents it names).
 //!
 //! Must not: change the workbook but through the session's store.
 
@@ -10,7 +10,7 @@ use ooxml_sheets::cells::ReadSettings;
 use ooxml_sheets::config::WritePolicy;
 use ooxml_tools::datasets::DatasetAccess;
 use ooxml_tools::{FormatCall, Limits, Run, ToolError, ToolResult};
-use ooxml_tools_sheets::{BookCall, Sheets};
+use ooxml_tools_sheets::{BookCall, OtherDoc, Sheets};
 use serde_json::{Map, Value};
 use std::any::Any;
 
@@ -34,6 +34,8 @@ pub struct SheetsCall<'a> {
     pub cancel: &'a dyn Cancel,
     /// The session's datasets as the call reads them.
     pub datasets: Option<&'a dyn DatasetAccess>,
+    /// The other documents the call names, at the versions it reads.
+    pub others: &'a [OtherDoc<'a>],
 }
 
 impl FormatCall for SheetsCall<'_> {
@@ -58,6 +60,7 @@ impl FormatCall for SheetsCall<'_> {
             tool,
             arguments,
             datasets: self.datasets,
+            others: self.others,
         };
         match run {
             Run::Read(read) => match read(&call, self.cancel) {
