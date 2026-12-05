@@ -786,3 +786,27 @@ tool = "read_batch"
 at = 2
 fields = ["result.data.ops[1].error.valid_options"]
 cause = "Phase 4 T6a (ooxml-tools-slides charts): a shape that is not a chart, on a slide with no chart, is refused in 0.1's words offering describe, as the deck tools' other refusals of a shape (rule 2's way out; 0.1 offered none)"
+
+# touched-per-op-version-2026-12-05: touched is judged against each op's own version; 0.1 judged
+# earlier ops against the batch's final package (Phase 4 T6d). In p11's batch, ops 0-2 patch the
+# SmartArt's cached drawing and op 3 drops it; 0.1 listed the drawing part as an orphan for ops 0-2,
+# the Rust host lists the change as one to its frame (256.3), which they already name.
+[[difference]]
+decision = "touched-per-op-version-2026-12-05"
+stream = "tests/test_golden"
+case = "test_golden::test_a_golden_transcript_replays_to_a_passing_check[p11]#1"
+tool = "batch"
+at = 4
+fields = ["result.app.touched_by_op"]
+cause = "Phase 4 T6d (ooxml-slides touched): touched is judged against each op's own version; 0.1 judged earlier ops against the batch's final package, where op 3 had dropped the drawing's relationship"
+
+# A refusal of edit_smartart's last remove_node carries the call that empties the node instead
+# (tool design rule 2's way out; one acceptance, Rust's), as find_text's and format_text's above.
+[[difference]]
+rule = 1
+stream = "tests/test_tool_errors"
+case = "test_tool_errors::test_a_shared_librarys_refusal_gets_the_code_it_gets_in_a_document#1"
+tool = "edit_smartart"
+at = 4
+fields = ["result.error.try_call"]
+cause = "Phase 4 T6d (ooxml-tools-slides smartart): removing the last node is refused with the set_text call that empties it as its way out (rule 2); 0.1 offered no way out"

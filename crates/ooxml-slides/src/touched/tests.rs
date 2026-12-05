@@ -106,3 +106,26 @@ fn a_relationships_part_belongs_to_its_part() {
     assert_eq!(owner_of_rels("ppt/slides/slide1.xml"), None);
     assert_eq!(kind_of("ppt/notesMasters/notesMaster1.xml"), "notesMaster");
 }
+
+/// test_chart_cases' smartart.pptx: a list on slide 256 (frame 256.3) with its cached drawing.
+const SMARTART: &[u8] = include_bytes!(
+    "../../../ooxml-oracle/frozen/pptx-agent/streams/inputs/e1258408478858ac17395b476a206a3b81bc83a2f77531076c4e5cd3a9009fe5.pptx"
+);
+
+#[test]
+fn a_smartart_drawing_changed_alone_is_a_change_to_its_frame() {
+    let before = Package::open(Arc::from(SMARTART), &Limits::default()).unwrap();
+    let after = changed(&before, "ppt/diagrams/drawing1.xml", |root| {
+        let mut nodes = root.children().to_vec();
+        nodes.push(Node::Text(ooxml_xml::Atom::from(" ")));
+        root.with_children(ooxml_xml::Children::from_vec(nodes))
+    });
+    let found = touched(&Deck::read(before).unwrap(), &Deck::read(after).unwrap());
+    let [Entry::Sheet { address, shapes, .. }] = found.as_slice() else {
+        panic!("{found:?}");
+    };
+    assert_eq!(
+        (address.as_str(), shapes.as_slice()),
+        ("s:256", &["256.3".to_owned()][..])
+    );
+}
