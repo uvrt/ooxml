@@ -60,7 +60,10 @@ fn a_sheets_changes_are_undone_from_under_a_later_change_to_another_sheet() {
     let undone = call(&s, "undo", json!({"doc": d, "scope": "Stock"}));
     assert_eq!(undone["ok"], json!(true), "{undone}");
     assert_eq!(shown(&s, &d, "Stock!K3"), empty);
-    assert_eq!((shown(&s, &d, "Stock!K2"), shown(&s, &d, "Totals!K2")), (two, totals.clone()));
+    assert_eq!(
+        (shown(&s, &d, "Stock!K2"), shown(&s, &d, "Totals!K2")),
+        (two, totals.clone())
+    );
     // Stock's next latest change also changed the parts every sheet shares: entangled
     let again = call(&s, "undo", json!({"doc": d, "scope": "Stock"}));
     assert_eq!(again["error"]["code"], json!("entangled"), "{again}");
