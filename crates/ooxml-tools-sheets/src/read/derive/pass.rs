@@ -12,6 +12,7 @@
 
 use super::super::query::filter::{iso_key, key, Key, LOOSENED};
 use super::super::query::{Count, Seen, FIRST, TYPES};
+use super::bins::Bins;
 use super::plan::{fold, ordered, DeriveError, Keeps, Plan, Stop, MOMENTS, NUMBERS};
 use super::sources::Runs;
 use ooxml_sheets::book::FormatKind;
@@ -229,6 +230,8 @@ pub(super) enum Part {
     Text(String),
     Bool(bool),
     Other(String),
+    /// The bin a row lies in (from 0).
+    Bin(usize),
 }
 
 /// A group's key: its parts, by type.
@@ -415,12 +418,20 @@ pub(super) struct State {
     pub(super) not_compared: Vec<(String, Count)>,
     pub(super) loosened: Vec<(String, Count)>,
     pub(super) hidden: Count,
+    /// The bins' text cells read as numbers or dates.
+    pub(super) coerced_bins: Count,
     /// Per share measure's column: its total's partials, rows and count.
     pub(super) totals: Vec<(usize, (Partials, Runs, usize))>,
     pub(super) cache: Vec<(&'static str, i64)>,
 }
 
 impl State {
+    /// The group of `key`, if one was met.
+    pub(super) fn group(&self, key: &GroupKey) -> Option<&Group> {
+        let at = self.index.get(key)?;
+        self.groups.get(*at).map(|(_, g)| g)
+    }
+
     fn runs(&mut self, n: usize) -> Result<(), DeriveError> {
         self.runs += n;
         if self.runs > MAX_RUNS {
@@ -656,9 +667,15 @@ impl<'p> Pass<'p> {
         if !self.filtered(cells) {
             return Ok(());
         }
-        let Some(parts) = self.parts(cells) else {
+        let Some(mut parts) = self.parts(cells) else {
             return Ok(());
         };
+        if let Some(bins) = &self.plan.bins {
+            let Some(index) = self.bin(bins, cells) else {
+                return Ok(());
+            };
+            parts.push((("bin", Part::Bin(index)), Value::Null));
+        }
         let number = cells.first().map_or(0, |(_, v)| v.row);
         self.state.used += 1;
         if let Some((_, value)) = cells.iter().find(|(_, v)| v.flag("hidden")) {
@@ -758,6 +775,24 @@ impl<'p> Pass<'p> {
             parts.push((group_part(value, date1904), value.v().clone()));
         }
         Some(parts)
+    }
+
+    /// The bin of the row's cell in the bins' column (0.1's bins part of `_second_pass`);
+    /// `None` for a row left out: a cell of no use, or outside every bin.
+    fn bin(&mut self, bins: &Bins, cells: &Cells) -> Option<usize> {
+        let value = cell(cells, bins.offset)?;
+        let (t, date1904) = (self.plan.type_of(bins.offset), self.plan.date1904);
+        let Some(used) = usable(value, t, date1904, self.coercing) else {
+            self.state.leave(&bins.column, reason(value, t), value);
+            return None;
+        };
+        let index = bins.index(&used);
+        if index.is_none() {
+            self.state.leave(&bins.column, "outside_bins", value);
+        } else if value.t() != t {
+            counted(&mut self.state.coerced_bins, value.a());
+        }
+        index
     }
 
     /// The group of `parts`, made when first met.
