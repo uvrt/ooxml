@@ -302,7 +302,13 @@ pub(crate) fn judge(header: &Header, level: u8, used: u64, budgets: &Budgets) ->
     } else if header.format == Format::Other {
         Verdict::Refused(Refusal::NoReducedDecode)
     } else {
-        let first = if header.format.streamed() { over } else { 0 };
+        // a JPEG's every level is made by its scaled decode (decision jpeg-idct-levels-2026-12-05);
+        // a PNG streams the halvings its budget needs, a whole decode none
+        let first = match header.format {
+            Format::Jpeg { .. } => halvings,
+            format if format.streamed() => over,
+            _ => 0,
+        };
         Verdict::Reduced { halvings, first }
     }
 }

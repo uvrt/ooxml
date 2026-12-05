@@ -12,7 +12,7 @@
 //!
 //! Must not: write or change the SVG, or keep anything between drawings.
 
-use crate::budget::{Charges, Header, Ledger, Noted, Outcome, PictureNote, Refusal, Verdict, PIXEL_BYTES};
+use crate::budget::{Charges, Format, Header, Ledger, Noted, Outcome, PictureNote, Refusal, Verdict, PIXEL_BYTES};
 use crate::fonts::FontSet;
 use crate::pictures::Held;
 use crate::scaling::Levels;
@@ -281,7 +281,15 @@ fn admitted(
     match ledger.judge(&header, level) {
         Verdict::Whole => {
             if level > 0 {
-                if let Some(image) = levels.level(data, level) {
+                // a JPEG's level by its scaled IDCT, as close to PowerPoint as box halvings
+                // (decision jpeg-idct-levels-2026-12-05, observations/jpeg-scaling.json)
+                let made = if matches!(header.format, Format::Jpeg { .. }) {
+                    let most = usize::try_from(ledger.budgets().picture_pixels * PIXEL_BYTES).unwrap_or(usize::MAX);
+                    levels.reduced(data, level, level, most)
+                } else {
+                    levels.level(data, level)
+                };
+                if let Some(image) = made {
                     ledger.charge(pixels(&image), None);
                     return Some(usvg::ImageKind::Decoded(image));
                 }
@@ -527,6 +535,40 @@ mod tests {
             .skip(8)
             .take(8)
             .all(|p| *p == [0, 0, 0, 0]));
+    }
+
+    /// A JPEG drawn at a halving level is decoded at that level by its scaled IDCT (decision
+    /// jpeg-idct-levels-2026-12-05), not decoded whole and halved; a PNG still halves its whole
+    /// decode. A level is made one way whatever asks for it.
+    #[test]
+    fn a_jpeg_level_is_its_scaled_decode() {
+        let data = Arc::new(BASELINE.to_vec());
+        let ledger = Ledger::from(Charges::default());
+        let levels = Levels::default();
+        let made = admitted("image/jpeg", &data, BASELINE, 1, Some(&levels), &ledger, || None);
+        let Some(usvg::ImageKind::Decoded(image)) = made else {
+            panic!("a decoded level");
+        };
+        let scaled = crate::reduce::jpeg(BASELINE, 1, usize::MAX).unwrap_or_else(|| panic!("scaled"));
+        assert_eq!((image.width(), image.height()), (20, 12));
+        assert_eq!(image.data(), scaled.data());
+        // asked again, as a budget's reduction, the same level
+        let again = levels
+            .reduced(&data, 1, 1, usize::MAX)
+            .unwrap_or_else(|| panic!("kept"));
+        assert!(Arc::ptr_eq(&image, &again));
+        assert_eq!(
+            crate::budget::judge(
+                &Header::read(BASELINE).unwrap_or_else(|| panic!("header")),
+                0,
+                0,
+                &Budgets {
+                    picture_pixels: 300,
+                    ..crate::BUDGETS
+                }
+            ),
+            Verdict::Reduced { halvings: 1, first: 1 }
+        );
     }
 
     /// A WebP over its budget is decoded whole within the ceiling and halved (it has no
