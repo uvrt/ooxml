@@ -19,6 +19,7 @@ use resvg::tiny_skia::{IntSize, Pixmap, Transform};
 use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
+use std::time::{Duration, Instant};
 use usvg::{roxmltree, DecodedImage};
 
 /// Decision picture-scaling-2026-12-04 (`crates/ooxml-oracle/powerpoint/observations/
@@ -51,15 +52,23 @@ pub fn halvings(source: (u32, u32), drawn: (f64, f64)) -> u8 {
 pub(crate) struct Levels {
     /// Its pixel size from its header; `None` where it is not a PNG or JPEG resvg decodes.
     size: OnceLock<Option<(u32, u32)>>,
-    /// Each level made, as its pixels, by its halvings.
-    made: Mutex<BTreeMap<u8, Arc<DecodedImage>>>,
+    /// Each level made, by its halvings.
+    made: Mutex<BTreeMap<u8, Made>>,
+}
+
+/// A level made: its pixels, and how long making it took where it was made ahead of the draw
+/// that first asks for it and that draw has not had it yet ([`Levels::made_ahead`]).
+#[derive(Debug)]
+struct Made {
+    pixels: Arc<DecodedImage>,
+    unreported: Option<Duration>,
 }
 
 impl Levels {
     /// The bytes its levels hold.
     pub(crate) fn size(&self) -> usize {
         let made = self.made.lock().unwrap_or_else(PoisonError::into_inner);
-        made.values().map(|level| level.data().len()).sum()
+        made.values().map(|level| level.pixels.data().len()).sum()
     }
 
     /// The pixel size of `data`, a PNG's or JPEG's, read from its header once.
@@ -67,44 +76,83 @@ impl Levels {
         *self.size.get_or_init(|| header_size(data))
     }
 
-    /// `data` halved `level` times, as its pixels; `None` where it cannot be decoded.
-    pub(crate) fn level(&self, data: &[u8], level: u8) -> Option<Arc<DecodedImage>> {
-        self.reduced(data, level, 0, 0)
-    }
-
     /// `data` halved `level` times, the first `first` of them in a reduced decode
     /// ([`crate::reduce`], its decoded planes within `most_bytes`) and the rest by halving (a
     /// picture's `first` is fixed by its size, so a level is one picture's whatever asks);
     /// `None` where it cannot be decoded.
     pub(crate) fn reduced(&self, data: &[u8], level: u8, first: u8, most_bytes: usize) -> Option<Arc<DecodedImage>> {
-        let mut made = self.made.lock().unwrap_or_else(PoisonError::into_inner);
-        if let Some(pixels) = made.get(&level) {
-            return Some(Arc::clone(pixels));
-        }
-        let pixels = if first == 0 {
-            let mut pixmap = decode(data)?;
-            for _ in 0..level {
-                pixmap = halve(&pixmap)?;
-            }
-            straight_8_bit(pixmap)?
-        } else {
-            let start = if kind(data)? {
-                crate::reduce::png(data, first)?
-            } else {
-                crate::reduce::jpeg(data, first, most_bytes)?
-            };
-            let (w, h) = (start.width(), start.height());
-            let mut pixmap = Pixmap::from_vec(start.data().to_vec(), IntSize::from_wh(w, h)?)?;
-            for _ in first..level {
-                pixmap = halve(&pixmap)?;
-            }
-            let (w, h) = (pixmap.width(), pixmap.height());
-            DecodedImage::new(w, h, pixmap.take())?
-        };
-        let pixels = Arc::new(pixels);
-        made.insert(level, Arc::clone(&pixels));
-        Some(pixels)
+        self.timed(data, level, first, most_bytes).map(|(pixels, _)| pixels)
     }
+
+    /// [`Levels::reduced`], with how long making it took for this ask: the time it took where
+    /// this ask made it, or where it was made ahead and this is the first ask since; else none
+    /// (it was kept), as a draw that made it itself would have found.
+    pub(crate) fn timed(
+        &self,
+        data: &[u8],
+        level: u8,
+        first: u8,
+        most_bytes: usize,
+    ) -> Option<(Arc<DecodedImage>, Duration)> {
+        let mut made = self.made.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(kept) = made.get_mut(&level) {
+            return Some((Arc::clone(&kept.pixels), kept.unreported.take().unwrap_or_default()));
+        }
+        let started = Instant::now();
+        let pixels = Arc::new(make(data, level, first, most_bytes)?);
+        let took = started.elapsed();
+        made.insert(
+            level,
+            Made {
+                pixels: Arc::clone(&pixels),
+                unreported: None,
+            },
+        );
+        Some((pixels, took))
+    }
+
+    /// [`Levels::reduced`] ahead of the draw that will ask for it, the time it takes kept for
+    /// that draw ([`Levels::timed`]).
+    pub(crate) fn made_ahead(&self, data: &[u8], level: u8, first: u8, most_bytes: usize) {
+        let mut made = self.made.lock().unwrap_or_else(PoisonError::into_inner);
+        if made.contains_key(&level) {
+            return;
+        }
+        let started = Instant::now();
+        if let Some(pixels) = make(data, level, first, most_bytes) {
+            let unreported = Some(started.elapsed());
+            made.insert(
+                level,
+                Made {
+                    pixels: Arc::new(pixels),
+                    unreported,
+                },
+            );
+        }
+    }
+}
+
+/// `data` halved `level` times, as [`Levels::reduced`] makes it.
+fn make(data: &[u8], level: u8, first: u8, most_bytes: usize) -> Option<DecodedImage> {
+    if first == 0 {
+        let mut pixmap = decode(data)?;
+        for _ in 0..level {
+            pixmap = halve(&pixmap)?;
+        }
+        return straight_8_bit(pixmap);
+    }
+    let start = if kind(data)? {
+        crate::reduce::png(data, first)?
+    } else {
+        crate::reduce::jpeg(data, first, most_bytes)?
+    };
+    let (w, h) = (start.width(), start.height());
+    let mut pixmap = Pixmap::from_vec(start.data().to_vec(), IntSize::from_wh(w, h)?)?;
+    for _ in first..level {
+        pixmap = halve(&pixmap)?;
+    }
+    let (w, h) = (pixmap.width(), pixmap.height());
+    DecodedImage::new(w, h, pixmap.take())
 }
 
 /// Whether `data` is a PNG, and else whether a JPEG.
@@ -426,7 +474,7 @@ mod tests {
         assert_eq!(image.level, 2);
         let level = image
             .levels
-            .level(image.data, image.level)
+            .reduced(image.data, image.level, 0, 0)
             .unwrap_or_else(|| panic!("the level"));
         assert_eq!((level.width(), level.height()), (16, 16));
     }
@@ -495,6 +543,22 @@ mod tests {
     }
 
     /// A level is the halved pixels, kept.
+    /// A level made ahead hands the time making it took to the first ask, as a draw that made
+    /// it would have measured, and none to the asks after (it was kept).
+    #[test]
+    fn a_level_made_ahead_reports_its_time_once() {
+        let mut pixmap = Pixmap::new(256, 256).unwrap_or_else(|| panic!("a pixmap"));
+        pixmap.fill(resvg::tiny_skia::Color::from_rgba8(10, 20, 30, 255));
+        let png = pixmap.encode_png().unwrap_or_else(|e| panic!("{e}"));
+        let levels = Levels::default();
+        levels.made_ahead(&png, 1, 0, 0);
+        let (first, took) = levels.timed(&png, 1, 0, 0).unwrap_or_else(|| panic!("made"));
+        let (again, none) = levels.timed(&png, 1, 0, 0).unwrap_or_else(|| panic!("kept"));
+        assert!(Arc::ptr_eq(&first, &again));
+        assert!(took > Duration::ZERO);
+        assert_eq!(none, Duration::ZERO);
+    }
+
     #[test]
     fn a_level_reads_back_as_its_pixels() {
         let mut pixmap = Pixmap::new(8, 6).unwrap_or_else(|| panic!("a pixmap"));
@@ -502,7 +566,7 @@ mod tests {
         let png = pixmap.encode_png().unwrap_or_else(|e| panic!("{e}"));
         let levels = Levels::default();
         assert_eq!(levels.pixels(&png), Some((8, 6)));
-        let two = levels.level(&png, 2).unwrap_or_else(|| panic!("a level"));
+        let two = levels.reduced(&png, 2, 0, 0).unwrap_or_else(|| panic!("a level"));
         assert_eq!((two.width(), two.height()), (2, 2));
         assert_eq!(&two.data()[..4], &[200, 100, 50, 255]);
         assert_eq!(levels.size(), two.data().len());

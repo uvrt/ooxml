@@ -6,6 +6,7 @@
 //!
 //! Must not: word a refusal (the library's message is the message).
 
+use ooxml_sheets::config::ConfigError;
 use ooxml_sheets::source::{SourceError, SourceErrorKind};
 use ooxml_tools::{Failure, Refusal, ToolError, WayOut};
 use serde_json::Value;
@@ -80,4 +81,15 @@ fn stale_reason(cache: ooxml_sheets::book::Cache) -> &'static str {
         ooxml_sheets::book::Cache::Stale(reason) => reason.as_str(),
         other => other.as_str(),
     }
+}
+
+/// A declaration or write policy refused, as 0.1's `tool_error` made it: `refused`,
+/// with its code and path as details. Its way out is the configuration's options, or its
+/// path, which the application fixes (rule 2: a refusal always carries one).
+pub fn config_refused(error: &ConfigError) -> ToolError {
+    let options: Vec<Value> = error.valid_options.iter().map(|o| Value::from(o.as_str())).collect();
+    let way_out = WayOut::options(options).unwrap_or_else(|| WayOut::one(Value::from(error.path.as_str())));
+    ToolError::refusal(Refusal::Refused, error.message.clone(), way_out)
+        .with_detail("code", Value::from(error.code.as_str()))
+        .with_detail("path", Value::from(error.path.as_str()))
 }

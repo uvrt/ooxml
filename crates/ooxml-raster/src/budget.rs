@@ -527,6 +527,15 @@ impl Ledger {
         }
     }
 
+    /// A ledger with its charges so far and its budgets, to judge ahead on without charging
+    /// it ([`crate::raster`]'s levels made ahead).
+    pub(crate) fn scratch(&self) -> Ledger {
+        Ledger {
+            charges: Mutex::new(self.charges()),
+            budgets: self.budgets,
+        }
+    }
+
     /// The budgets it charges against.
     pub(crate) fn budgets(&self) -> Budgets {
         self.budgets.unwrap_or(BUDGETS)

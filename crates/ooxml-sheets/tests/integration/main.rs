@@ -8,6 +8,7 @@ mod addresses;
 mod regions;
 mod scan_resume;
 mod source;
+mod stored;
 mod workbook;
 mod write;
 mod write_shape;
