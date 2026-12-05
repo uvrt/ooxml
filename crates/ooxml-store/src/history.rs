@@ -386,7 +386,11 @@ impl<D: DocModel> History<D> {
         let exact = same(head, &step.after);
         let (doc, changes, writes) = revert(step, head, journal)?;
         let linear = at.is_none() && !plain;
-        let rewrite = if linear { Vec::new() } else { self.rewritten(index)? };
+        let rewrite = if linear {
+            Vec::new()
+        } else {
+            self.rewritten(index, head)?
+        };
         Ok(Planned {
             target: Target::Undo {
                 index,
@@ -440,12 +444,17 @@ impl<D: DocModel> History<D> {
     /// The steps after `undo[index]` as its take-out leaves them, oldest first
     /// ([`Rewrite`]): each one's changes moved past the step's inverses (and those past
     /// them, as a take-out moves them past what was published since, [`exchange`]), each
-    /// state's content the state's without the step.
+    /// state's content the state's without the step. The changes are applied again from the
+    /// step's "before" with the head's ledger ([`DocModel::carry`]): what a model draws where
+    /// a change is applied (a Word textId) is drawn anew there, and from the document's ledger
+    /// every id drawn stays drawn, so none repeats an id the head holds (a later take-out
+    /// restoring such a state -- the newest step's "before", its "after" the head -- publishes
+    /// it as it is).
     ///
     /// # Errors
     /// [`StoreError::Entangled`] where a later step's changes cannot be moved past the
     /// inverses (the take-out's own move past them would have failed first).
-    fn rewritten(&self, index: usize) -> Result<Vec<Rewrite<D>>, Error<D>> {
+    fn rewritten(&self, index: usize, head: &Snapshot<D>) -> Result<Vec<Rewrite<D>>, Error<D>> {
         let Some(step) = self.undo.get(index) else {
             return Ok(Vec::new());
         };
@@ -457,7 +466,9 @@ impl<D: DocModel> History<D> {
         let mut inverses = undoes.changes().ok_or_else(entangled)?.to_vec();
         let later = self.undo.len().saturating_sub(index + 1);
         let mut rewrite = Vec::with_capacity(later);
-        let (mut was, mut now) = (&step.after, step.before.doc().clone());
+        let mut now = step.before.doc().clone();
+        now.carry(head.doc());
+        let mut was = &step.after;
         for (k, next) in self.undo.iter().skip(index + 1).enumerate() {
             let before = (!Arc::ptr_eq(&next.before, was)).then(|| {
                 let mut doc = now.clone();

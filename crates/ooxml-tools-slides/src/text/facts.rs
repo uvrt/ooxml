@@ -123,7 +123,7 @@ impl Spot {
 
     /// The record the tag `name` of the shape holds; `None` where it holds none (or an
     /// unreadable one, which is skipped as 0.1 skips it).
-    fn record(&self, working: &mut Working, name: &str) -> Result<Option<Map<String, Value>>, ToolError> {
+    pub(crate) fn record(&self, working: &mut Working, name: &str) -> Result<Option<Map<String, Value>>, ToolError> {
         working.tree(&self.part)?;
         let package = working.package_now()?;
         let held =
@@ -132,7 +132,12 @@ impl Spot {
     }
 
     /// The tag `name` of the shape holding `record` (`None`: dropped), in the edit.
-    fn store(&self, working: &mut Working, name: &str, record: Option<&Map<String, Value>>) -> Result<(), ToolError> {
+    pub(crate) fn store(
+        &self,
+        working: &mut Working,
+        name: &str,
+        record: Option<&Map<String, Value>>,
+    ) -> Result<(), ToolError> {
         working.mutating(&self.part, &self.local)?;
         let text = record.map(|r| ooxml_provenance::dumps(&Value::Object(r.clone())));
         let package = working.package_now()?;

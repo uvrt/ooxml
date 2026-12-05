@@ -1,6 +1,8 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-use super::{after_cells, facts_record, facts_written};
+use super::{
+    after_cells, after_column_delete, after_column_insert, after_rows, cells_moved, facts_record, facts_written, Moved,
+};
 use serde_json::{json, Map, Value};
 
 fn object(value: Value) -> Map<String, Value> {
@@ -74,4 +76,59 @@ fn a_written_cell_takes_its_column_out_of_the_table_record() {
     assert_eq!(after_cells(Some(&after), &[(0, 0)]), None);
     // a record the rules cannot read is dropped
     assert_eq!(after_cells(Some(&object(json!({"v": 1}))), &[(0, 0)]), None);
+}
+
+#[test]
+fn a_table_record_follows_rows_and_columns_put_in_and_taken_out() {
+    let record = object(json!({"v": 1, "header_row": 1, "first_row": 2, "columns": [
+        {"col": 0, "rows": "1-2"}, {"col": 2, "rows": "1-2"}
+    ]}));
+    // above the block, or at its top when put in: the block moves
+    let down = after_rows(Some(&record), 1, 1).unwrap();
+    assert_eq!(
+        (down["header_row"].clone(), down["first_row"].clone()),
+        (json!(2), json!(3))
+    );
+    let up = after_rows(Some(&record), 0, -1).unwrap();
+    assert_eq!(
+        (up["header_row"].clone(), up["first_row"].clone()),
+        (json!(0), json!(1))
+    );
+    // inside it: dropped; below it: kept
+    assert_eq!(after_rows(Some(&record), 2, 1), None);
+    assert_eq!(after_rows(Some(&record), 1, -1), None);
+    assert_eq!(after_rows(Some(&record), 4, 1), Some(record.clone()));
+    // columns: the entries at or right of an insert move right; a deleted one goes
+    let right = after_column_insert(Some(&record), 1).unwrap();
+    assert_eq!(
+        right["columns"],
+        json!([{"col": 0, "rows": "1-2"}, {"col": 3, "rows": "1-2"}])
+    );
+    let left = after_column_delete(Some(&record), 0).unwrap();
+    assert_eq!(left["columns"], json!([{"col": 1, "rows": "1-2"}]));
+    assert_eq!(after_column_delete(Some(&left), 1), None);
+}
+
+#[test]
+fn cell_facts_move_with_their_cells() {
+    let kept = object(json!({"v": 1, "facts": [
+        {"value": 1, "p": 0, "at": 0, "cell": [0, 0]},
+        {"value": 2, "p": 0, "at": 0, "cell": [2, 1]},
+        {"value": 3, "p": 0, "at": 0}
+    ], "labels": [{"text": "x", "cell": [1, 1]}]}));
+    let after = cells_moved(Some(&kept), Moved::RowIn(1), &[]).unwrap().unwrap();
+    assert_eq!(after["facts"][1]["cell"], json!([3, 1]));
+    assert_eq!(after["facts"][0]["cell"], json!([0, 0]));
+    assert_eq!(after["labels"][0]["cell"], json!([2, 1]));
+    let after = cells_moved(Some(&kept), Moved::RowOut(2), &[]).unwrap().unwrap();
+    assert_eq!(after["facts"].as_array().unwrap().len(), 2);
+    let after = cells_moved(Some(&kept), Moved::ColumnOut(0), &[]).unwrap().unwrap();
+    assert_eq!(after["facts"][0]["cell"], json!([2, 0]));
+    // cells written some other way: their facts go; nothing to follow: nothing stored
+    let after = cells_moved(Some(&kept), Moved::None, &[(0, 0), (1, 1)])
+        .unwrap()
+        .unwrap();
+    assert!(!after.contains_key("labels"));
+    assert_eq!(cells_moved(Some(&kept), Moved::RowIn(9), &[]), None);
+    assert_eq!(cells_moved(None, Moved::RowIn(0), &[]), None);
 }

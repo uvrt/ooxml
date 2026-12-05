@@ -8,8 +8,8 @@
 //!
 //! Must not: read a cell, or keep the result (the handler defines the dataset).
 
-use super::super::query::{Count, TYPES};
-use super::pass::{text_key, Acc, Group, GroupKey, Part, SortKey, State, Used};
+use super::super::query::Count;
+use super::pass::{text_key, typed_key, Acc, Group, GroupKey, SortKey, State};
 use super::plan::{fold, DeriveError, Measure, Plan, MOMENTS, NUMBERS, REASONS};
 use super::sources::{Runs, Sourcing};
 use crate::args::DeriveSort;
@@ -75,11 +75,11 @@ pub(super) struct Order<'a> {
 }
 
 /// One result row as built: its values, sort keys, sources and single cells.
-struct Built {
-    values: Vec<Value>,
-    keys: Vec<Option<SortKey>>,
-    sources: Vec<Vec<String>>,
-    single: Vec<Option<(u32, usize)>>,
+pub(super) struct Built {
+    pub(super) values: Vec<Value>,
+    pub(super) keys: Vec<Option<SortKey>>,
+    pub(super) sources: Vec<Vec<String>>,
+    pub(super) single: Vec<Option<(u32, usize)>>,
 }
 
 /// The output type of `m` (0.1's `_output_type`).
@@ -212,16 +212,7 @@ fn row_of(plan: &Plan, state: &State, sourcing: &Sourcing<'_>, parts: &GroupKey,
     for (k, (_, offset)) in plan.group.iter().enumerate() {
         let shown = group.shown.get(k).cloned().unwrap_or(Value::Null);
         let t = parts.get(k).map_or("blank", |(t, _)| *t);
-        row.keys.push((t != "blank").then(|| {
-            let at = TYPES.iter().position(|x| *x == t).unwrap_or(TYPES.len());
-            let key = match parts.get(k).map(|(_, p)| p) {
-                Some(Part::Moment(None)) => None,
-                #[allow(clippy::cast_precision_loss)] // a moment's key is a whole count of ms
-                Some(Part::Moment(Some(m))) => Some(Box::new(SortKey::Number(*m as f64))),
-                _ => Some(Box::new(text_key(&Used::Value(shown.clone()), t))),
-            };
-            SortKey::Typed(at, key)
-        }));
+        row.keys.push(typed_key(t, parts.get(k).map(|(_, p)| p), &shown));
         row.values.push(shown);
         row.sources.push(sourcing.sources(*offset, &group.runs));
         row.single.push(group.runs.single(group.count).map(|r| (r, *offset)));
@@ -366,7 +357,7 @@ fn totals(plan: &Plan, state: &State, sourcing: &Sourcing<'_>) -> Vec<(String, T
 }
 
 /// What the filters note (a loose test's reading, a date compared as text), once each.
-fn notes(plan: &Plan) -> Vec<String> {
+pub(super) fn notes(plan: &Plan) -> Vec<String> {
     let mut notes: Vec<String> = Vec::new();
     for test in &plan.tests {
         for note in test.notes(plan.type_of(test.offset)) {
@@ -509,7 +500,7 @@ fn median(values: &[f64]) -> Option<Ratio> {
 
 /// `built` sorted by `sort` (0.1's `_sorted`): values without a value last either way, ties
 /// in the groups' order; a name that is no output column refused, suggesting the one meant.
-fn sorted(
+pub(super) fn sorted(
     mut built: Vec<Built>,
     sort: &[DeriveSort],
     columns: &[String],

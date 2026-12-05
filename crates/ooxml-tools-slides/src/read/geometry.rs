@@ -609,13 +609,7 @@ pub(crate) fn colour_text(colour: &Element) -> String {
 }
 
 fn kind_of(shape: &Shape<'_>) -> &'static str {
-    match shape.kind() {
-        "sp" => "shape",
-        "pic" => "picture",
-        "cxnSp" => "connector",
-        "grpSp" => "group",
-        _ => "graphic_frame",
-    }
+    super::compact::kind_word(shape.kind())
 }
 
 fn xfrm_of<'t>(shape: &Shape<'t>) -> Option<&'t Element> {

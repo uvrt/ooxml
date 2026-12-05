@@ -1,8 +1,8 @@
 //! Owns: every table row of a workbook version with the keys its text names (xlsx-agent
 //! 0.1.43's `trace.TraceIndex`): each Excel table's and declared table's data rows read as a
 //! read gives them, each row named by key where its table's key column has every key unique,
-//! else by position, the keys looked for in text ([`super::finder`]), and which rows hold and
-//! which name each key; built once a version, kept with its sources ([`TraceIndex::of`]).
+//! else by position, the keys looked for in text ([`super::finder`]), which rows hold and
+//! which name each key, and the one row of a table named by key holding a key; built once a version, kept with its sources ([`TraceIndex::of`]).
 //!
 //! Must not: trace a row.
 
@@ -41,6 +41,8 @@ pub(super) struct TraceIndex {
     by_address: HashMap<String, usize>,
     /// (table, position) -> row.
     at: HashMap<(String, usize), usize>,
+    /// (table, key) -> row, for a key one row of a table named by key has.
+    keyed: HashMap<(String, String), usize>,
     /// Each key (in the order first held) and the rows holding it.
     holding: Vec<(String, Vec<usize>)>,
     holding_at: HashMap<String, usize>,
@@ -123,6 +125,15 @@ impl TraceIndex {
             formats: false,
             markdown: false,
         };
+        let mut held: HashMap<&str, usize> = HashMap::new();
+        for key in keys.iter().flat_map(|k| k.keys.iter().flatten()) {
+            *held.entry(key.as_str()).or_default() += 1;
+        }
+        let once: HashSet<String> = held
+            .into_iter()
+            .filter(|(_, n)| *n == 1)
+            .map(|(key, _)| key.to_owned())
+            .collect();
         for position in 1..=region.rows() {
             let key = keys.as_ref().and_then(|k| k.keys.get(position - 1).cloned().flatten());
             let by_key = named && keys.as_ref().is_some_and(|k| k.unique) && key.is_some();
@@ -145,6 +156,9 @@ impl TraceIndex {
             self.by_address.insert(address.clone(), at);
             self.at.insert((table.clone(), position), at);
             if let Some(key) = &key {
+                if named && once.contains(key) {
+                    self.keyed.insert((table.clone(), key.clone()), at);
+                }
                 match self.holding_at.get(key) {
                     Some(&i) => {
                         if let Some((_, rows)) = self.holding.get_mut(i) {
@@ -199,6 +213,14 @@ impl TraceIndex {
     pub(super) fn at(&self, table: &str, position: usize) -> Option<&IndexRow> {
         self.at
             .get(&(table.to_owned(), position))
+            .and_then(|&i| self.rows.get(i))
+    }
+
+    /// The row of the table whose address is `table` that holds `key`, where it is the only
+    /// one and the table's rows are named by key.
+    pub(super) fn keyed(&self, table: &str, key: &str) -> Option<&IndexRow> {
+        self.keyed
+            .get(&(table.to_owned(), key.to_owned()))
             .and_then(|&i| self.rows.get(i))
     }
 

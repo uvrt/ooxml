@@ -82,3 +82,80 @@ fn sizes_and_text_size_are_written_where_0_1_writes_them() {
         "{xml}"
     );
 }
+
+/// A pretty-printed 2 x 2 table (white space between its elements), with PowerPoint's ids.
+fn printed() -> Element {
+    let xml = format!(
+        concat!(
+            "<a:tbl {}>\n <a:tblGrid>\n  <a:gridCol w=\"100\"/>\n  <a:gridCol w=\"200\"/>\n </a:tblGrid>\n",
+            " <a:tr h=\"10\">\n  <a:tc><a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr b=\"1\"/><a:t>A</a:t></a:r>",
+            "</a:p><a:p><a:r><a:t>more</a:t></a:r></a:p></a:txBody><a:tcPr><a:solidFill/></a:tcPr></a:tc>\n",
+            "  <a:tc><a:txBody><a:bodyPr/><a:lstStyle/><a:p/></a:txBody></a:tc>\n",
+            "  <a:extLst><a:ext uri=\"x\"><a16:rowId xmlns:a16=\"http://schemas.microsoft.com/office/drawing/2014/main\" val=\"10007\"/></a:ext></a:extLst>\n",
+            " </a:tr>\n</a:tbl>"
+        ),
+        A
+    );
+    Element::clone(parse(xml.as_bytes(), &ooxml_xml::Limits::default()).unwrap().root())
+}
+
+#[test]
+fn a_row_put_in_is_the_row_above_emptied_with_a_fresh_id_and_its_tail() {
+    let mut owned = Owned::open(&printed());
+    assert_eq!(structure::insert_row(&mut owned, "256.3", None, None), Ok(1));
+    let xml = String::from_utf8(owned.close().write()).unwrap();
+    // the copy after the last row, white space as the rows had it
+    assert!(xml.contains("</a:tr>\n<a:tr h=\"10\">\n  <a:tc>"), "{xml}");
+    assert!(xml.ends_with("</a:tr>\n</a:tbl>"), "{xml}");
+    // emptied: its first paragraph, the end given the first run's properties; its fill kept
+    assert!(
+        xml.contains("<a:p><a:endParaRPr b=\"1\"/></a:p></a:txBody><a:tcPr><a:solidFill/></a:tcPr>"),
+        "{xml}"
+    );
+    assert!(xml.contains("val=\"10008\""), "{xml}");
+}
+
+#[test]
+fn structure_refusals_are_0_1s() {
+    let mut owned = Owned::open(&table());
+    assert_eq!(
+        structure::insert_row(&mut owned, "256.3", Some(3), None),
+        Err(structure::StructureError::Outside(
+            "256.3: cannot insert a row at 3".into()
+        ))
+    );
+    assert_eq!(
+        structure::delete_column(&mut owned, "256.3", 3),
+        Err(structure::StructureError::Outside(
+            "256.3: no column 3 in a 3-column table".into()
+        ))
+    );
+    assert_eq!(
+        structure::split(&mut owned, "256.3", 2, 0),
+        Err(structure::StructureError::Outside(
+            "256.3: no cell (2,0) in the 2x3 table".into()
+        ))
+    );
+    // a merge cutting through the header's
+    let cut = Region {
+        top: 0,
+        left: 1,
+        bottom: 1,
+        right: 2,
+    };
+    assert!(matches!(
+        structure::merge(&mut owned, "256.3", cut),
+        Err(structure::StructureError::Refused(_))
+    ));
+    // the merge around it is made: the texts moved into its first cell
+    let whole = Region {
+        top: 0,
+        left: 0,
+        bottom: 1,
+        right: 2,
+    };
+    assert_eq!(structure::merge(&mut owned, "256.3", whole), Ok(()));
+    let t = owned.close();
+    assert_eq!(cell_text(&t, 0, 0), "Head\nC\nRow\none\ntwo");
+    assert_eq!(regions(&t).len(), 1);
+}

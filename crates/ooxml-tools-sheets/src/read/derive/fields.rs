@@ -82,13 +82,35 @@ pub(super) fn from_table(
     if cells.region.span.is_some() {
         return None; // a declared table read as one: 0.1 names no cell
     }
+    from_cells(derived, cells, book, |row| {
+        Some(usize::try_from(row.checked_sub(top)?).ok()? + 1)
+    })
+}
+
+/// The Markdown of a rows table's values (a derive with `where` alone) from the table's
+/// `cells`, each value's one its own cell's, by its position (0.1 names that cell by its
+/// address: a declared table read as one too); `None` when no value may have any.
+pub(super) fn from_rows(derived: &Derived, cells: &TableCells<'_>, book: &Arc<Workbook>) -> Option<Markdown> {
+    from_cells(derived, cells, book, |position| usize::try_from(position).ok())
+}
+
+/// The Markdown of `derived`'s values from `cells`, each value's cell at the position
+/// `position_of` its row.
+fn from_cells(
+    derived: &Derived,
+    cells: &TableCells<'_>,
+    book: &Arc<Workbook>,
+    position_of: impl Fn(u32) -> Option<usize>,
+) -> Option<Markdown> {
     let mut rich: Option<bool> = None;
     let mut places = Vec::new();
     for (place, text, (row, offset)) in candidates(derived) {
         if !could_list(text) && !*rich.get_or_insert_with(|| book.maybe_rich().unwrap_or(false)) {
             continue;
         }
-        let position = usize::try_from(row.checked_sub(top)?).ok()? + 1;
+        let Some(position) = position_of(row) else {
+            continue;
+        };
         let Some(cell) = cells.cell(position, offset) else {
             continue;
         };

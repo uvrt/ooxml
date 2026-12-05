@@ -28,6 +28,19 @@ force-quits PowerPoint.  This is the one driver, with Word's discipline (``word/
   with the display awake works (measured 2026-12-02).  A PDF answers geometry only where it
   agrees with the screen.
 
+* **A locale per launch** (:meth:`Session.launch`): PowerPoint started by the session with
+  ``-AppleLocale`` and ``-AppleLanguages`` for that run only (the argument domain; nothing is
+  written to the machine's or PowerPoint's settings), as Excel's oracle does.  Without it, the
+  first script starts PowerPoint as the machine is set.
+* **Steps through the user interface** (:meth:`Session.insert_table`, :meth:`Session.insert_row`):
+  what a person does in PowerPoint, through System Events -- Insert > Table..., and the table
+  Layout tab's Insert Below and Insert Above.  They need the screen **unlocked** (and the
+  terminal's Accessibility permission): with the screen locked, System Events sees no window
+  of PowerPoint's, even with the display kept awake, so the dialog and the ribbon cannot be
+  reached (measured 2026-12-04).  :func:`screen_locked` says which; a step asked while locked
+  is ``rejected`` without starting.  PowerPoint's object model (AppleScript, ``run_script``)
+  works locked.
+
 The export script is ``scripts/powerpoint_export_pdf.applescript`` (pptx2svg's, as of
 v2026.12.01).  Opt-in tests drive it; the tests of the lock run anywhere on macOS, PowerPoint or
 not (``tests/test_powerpoint_oracle_lock.py``).
@@ -123,6 +136,113 @@ on run argv
   end timeout
 end run
 """
+
+
+#: Insert > Table... on slide 1 of the deck, its dialog confirmed as it opens (PowerPoint's
+#: default size), and the deck saved: what a person's new table is.  Needs an unlocked screen.
+INSERT_TABLE_SCRIPT = """
+on run argv
+  set inFile to POSIX file (item 1 of argv)
+  set outFile to POSIX file (item 2 of argv)
+  tell application "Microsoft PowerPoint"
+    activate
+    open inFile
+    delay 4
+    set p to active presentation
+    set countBefore to count of shapes of slide 1 of p
+  end tell
+  tell application "System Events"
+    tell process "Microsoft PowerPoint"
+      set frontmost to true
+      click menu item "Table..." of menu 1 of menu bar item "Insert" of menu bar 1
+      delay 2
+      try
+        click button "OK" of front window
+      on error
+        key code 36
+      end try
+      delay 2
+    end tell
+  end tell
+  tell application "Microsoft PowerPoint"
+    if (count of shapes of slide 1 of p) is not countBefore + 1 then error "Insert Table made no table"
+    save p in outFile as save as Open XML presentation
+    close p saving no
+  end tell
+end run
+"""
+
+#: The cursor put in a table cell (slide 1, shape ``item 3``, row ``item 4``, column ``item 5``,
+#: from 1), then the table Layout tab's button ``item 6`` (``Insert Below``, ``Insert Above``...)
+#: clicked, and the deck saved.  The tab and the button are found by their names in the
+#: window's contents.  Needs an unlocked screen.
+TABLE_LAYOUT_SCRIPT = """
+on clickNamed(w, roleName, wanted)
+  tell application "System Events"
+    repeat with e in (entire contents of w)
+      try
+        if role of e is roleName then
+          if (name of e is wanted) or (description of e is wanted) then
+            click e
+            return true
+          end if
+        end if
+      end try
+    end repeat
+  end tell
+  return false
+end clickNamed
+
+on run argv
+  set inFile to POSIX file (item 1 of argv)
+  set outFile to POSIX file (item 2 of argv)
+  set shapeIndex to (item 3 of argv) as integer
+  set rowIndex to (item 4 of argv) as integer
+  set columnIndex to (item 5 of argv) as integer
+  set buttonName to item 6 of argv
+  tell application "Microsoft PowerPoint"
+    activate
+    open inFile
+    delay 4
+    set p to active presentation
+    set t to table object of shape shapeIndex of slide 1 of p
+    set countBefore to count of rows of t
+    set c to get cell from t row rowIndex column columnIndex
+    select text range of text frame of shape of c
+  end tell
+  delay 1
+  tell application "System Events"
+    tell process "Microsoft PowerPoint"
+      set frontmost to true
+      set w to front window
+    end tell
+  end tell
+  if not my clickNamed(w, "AXRadioButton", "Layout") then error "no Layout tab"
+  delay 1
+  if not my clickNamed(w, "AXButton", buttonName) then error "no button " & buttonName
+  delay 2
+  tell application "Microsoft PowerPoint"
+    set t to table object of shape shapeIndex of slide 1 of p
+    if (count of rows of t) is countBefore then error buttonName & " added no row"
+    save p in outFile as save as Open XML presentation
+    close p saving no
+  end tell
+end run
+"""
+
+
+def screen_locked() -> bool:
+    """Whether the console session's screen is locked (``CGSSessionScreenIsLocked``): System
+    Events then sees no window of PowerPoint's, so the steps through the user interface
+    cannot run."""
+    try:
+        listed = subprocess.run(["ioreg", "-n", "Root", "-d1", "-a"], capture_output=True, timeout=30).stdout
+        import plistlib
+
+        users = plistlib.loads(listed).get("IOConsoleUsers") or []
+    except Exception:  # noqa: BLE001 - no answer: not known to be locked
+        return False
+    return any(user.get("CGSSessionScreenIsLocked") for user in users)
 
 
 class PowerPointBusy(RuntimeError):
@@ -227,13 +347,11 @@ class Session:
     """PowerPoint work under the lock.  Every method stages its input in :data:`STAGING` and
     keeps its answer in :data:`ORACLE_DIR`."""
 
-    def launch(self, locale: str, language: str) -> None:
+    def launch(self, locale: str = "en_US", language: str = "en-US") -> None:
         """PowerPoint started now, in the background, with ``locale`` and ``language`` as its
-        region and language for this run only (``-AppleLocale``, ``-AppleLanguages``: the
-        argument domain, nothing written to the machine's or PowerPoint's settings), as the
-        Excel oracle's ``launch``; the work after it talks to that PowerPoint.  Only before any
-        work: the session began with no PowerPoint running.  A kept answer is not keyed by the
-        locale, so name the work for it."""
+        region and language for this run only (``-AppleLocale``, ``-AppleLanguages``); the
+        work after it talks to that PowerPoint.  Only before any work: the session began with
+        no PowerPoint running."""
         if running():
             raise PowerPointBusy("PowerPoint is running: it cannot be started in another locale")
         subprocess.run(["open", "-g", "-a", str(POWERPOINT_APP), "--args", "-AppleLocale", locale,
@@ -243,7 +361,26 @@ class Session:
             if time.monotonic() > deadline:
                 raise PowerPointBusy("PowerPoint did not start")
             time.sleep(0.5)
-        time.sleep(8)  # done launching before the first AppleEvent
+        time.sleep(8)          # done launching before the first AppleEvent
+
+    def insert_table(self, data: bytes, *, name: str = "deck", timeout: int = 150) -> Outcome:
+        """The deck ``data`` with a table made on slide 1 as a person makes one (Insert >
+        Table..., its dialog's size), saved; cached by content.  Needs an unlocked screen:
+        ``rejected`` without starting where it is locked."""
+        if screen_locked():
+            return Outcome(False, "rejected", None, "the screen is locked: the user interface cannot be reached")
+        return self.run_script(INSERT_TABLE_SCRIPT, data, name=name, tag="inserted-table", timeout=timeout)
+
+    def insert_row(self, data: bytes, row: int, column: int, button: str = "Insert Below", *, shape: int = 1,
+                   name: str = "deck", timeout: int = 300) -> Outcome:
+        """The deck ``data`` with the table ``shape`` of slide 1 (from 1) given a row as a person
+        gives one: the cursor in its cell ``(row, column)`` (from 1), then the table Layout tab's
+        ``button`` (``Insert Below``, ``Insert Above``), saved; cached by content.  Needs an
+        unlocked screen: ``rejected`` without starting where it is locked."""
+        if screen_locked():
+            return Outcome(False, "rejected", None, "the screen is locked: the user interface cannot be reached")
+        return self.run_script(TABLE_LAYOUT_SCRIPT, data, name=name, tag="inserted-row",
+                               args=[str(shape), str(row), str(column), button], timeout=timeout)
 
     def export_pdf(self, data: bytes, *, name: str = "deck", timeout: int = 150) -> Outcome:
         """PowerPoint's PDF of the deck ``data``; cached by content."""
