@@ -1110,7 +1110,10 @@ The user's answers to §14's questions (2026-11-16):
     a typed condition on the embedded source (`EmbeddedWhen::NotOnHost`, `embedded-not-on-host-2026-12-02`,
     `font-embedded-vs-installed.json`). EOT and MicroType Express decoding and the measure tables built from a
     face at run time are in `ooxml-fonts` (`eot`, `mtx`, `measured`), each byte read bounds-checked, with a fuzz
-    target each; the render measure only takes the tables the order gives.
+    target each; the render measure only takes the tables the order gives. A deck's measuring (its checks' fit
+    facts) does not read the application's font folders yet (`font_dirs`, `OOXML_FONT_DIRS`): a defect, five frozen
+    `check` rows held as exact entries under `deck-measure-font-dirs-pending-2026-12-05`, which lane ph4-cs's CS1c
+    fixes and removes.
 17. **A workbook source serves only saved values Excel keeps (2026-12-02).** Values are never recalculated here.
     Measured through the Excel oracle (`crates/ooxml-oracle/excel/observations/saved-values-excel.json`), Excel
     keeps a formula's saved value on open unless the workbook asks for a full calculation, calculates manually, or

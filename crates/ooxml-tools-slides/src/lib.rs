@@ -24,6 +24,7 @@
 pub mod args;
 mod call;
 pub mod charts;
+pub mod check;
 pub mod checks;
 pub mod edit;
 mod host_facts;
@@ -40,7 +41,7 @@ pub mod tables;
 pub mod text;
 pub mod undo_scope;
 
-pub use call::{clock_at, not_supported, DeckCall, DeckSources, Slides, SERVED};
+pub use call::{clock_at, not_supported, CheckMemo, DeckCall, DeckChecking, DeckSources, Slides, SERVED};
 pub use edit::{DeckEdit, DeckEditor, Edited, Working};
 pub use host_facts::{host_facts, picture_with_assets, FIND_ASSET, TOOL_HINTS};
 pub use minimum::{text_minimums, TextMinimums, TEXT_KINDS};

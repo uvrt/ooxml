@@ -2,10 +2,15 @@
 //! problem `ooxml_slides::validate` finds, its detail the element it concerns and its words
 //! the message. A deck has no warnings: each is a problem.
 //!
+//! A version's problems against those the deck opened with ([`validation`]), one home for
+//! the checks, `check` and the save gate.
+//!
 //! Must not: find problems (`ooxml_slides::validate` does).
 
 use ooxml_slides::validate::PackageProblem;
-use ooxml_tools::problems::{Problem, Severity};
+use ooxml_slides::Deck;
+use ooxml_tools::problems::{Problem, Severity, Validation};
+use std::collections::HashSet;
 
 /// `found` in the session's shape.
 #[must_use]
@@ -17,4 +22,20 @@ pub fn problem(found: &PackageProblem) -> Problem {
         message: found.to_string(),
         severity: Severity::Problem,
     }
+}
+
+/// `deck`'s problems now (`ooxml_slides::validate`, 0.1's `validate.check()`), and those
+/// against `baseline`, the problems it opened with (0.1's `validate_delta`: the save gate's
+/// comparison).
+#[must_use]
+pub fn validation(deck: &Deck, baseline: &[Problem]) -> (Vec<Problem>, Validation) {
+    let now: Vec<Problem> = ooxml_slides::validate::check(deck).iter().map(problem).collect();
+    let before: HashSet<&Problem> = baseline.iter().collect();
+    let after: HashSet<&Problem> = now.iter().collect();
+    let delta = Validation {
+        new: now.iter().filter(|p| !before.contains(p)).cloned().collect(),
+        fixed: baseline.iter().filter(|p| !after.contains(p)).cloned().collect(),
+        baseline: baseline.len(),
+    };
+    (now, delta)
 }

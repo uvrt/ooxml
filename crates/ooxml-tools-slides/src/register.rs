@@ -34,7 +34,7 @@ pub fn register(r: &mut impl Registrar<Slides>) {
     r.read::<FindText>(crate::read::find_text::find_text);
     r.edit::<ReplaceText>(crate::text::replace_text::replace_text);
     r.read::<Render>(waiting_read);
-    r.read::<Check>(waiting_read);
+    r.read::<Check>(crate::check::check);
     r.edit::<SetProperties>(waiting_edit);
     r.read::<Describe>(crate::read::describe::describe);
     r.read::<ReadSlides>(crate::read::read_slides::read_slides);

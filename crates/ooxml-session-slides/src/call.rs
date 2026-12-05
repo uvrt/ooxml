@@ -38,6 +38,8 @@ pub struct SlidesCall<'a> {
     pub pictures: ooxml_tools_pictures::PictureInputs<'a>,
     /// The rows of the sources the call names, as the host resolved them.
     pub sources: ooxml_tools_slides::DeckSources<'a>,
+    /// What a check reads beside the deck.
+    pub checking: ooxml_tools_slides::DeckChecking<'a>,
 }
 
 impl FormatCall for SlidesCall<'_> {
@@ -63,6 +65,7 @@ impl FormatCall for SlidesCall<'_> {
             blobs: self.blobs,
             pictures: self.pictures,
             sources: self.sources,
+            checking: self.checking,
         };
         match run {
             Run::Read(read) => match read(&call, self.cancel) {

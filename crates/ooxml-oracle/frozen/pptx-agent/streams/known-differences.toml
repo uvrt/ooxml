@@ -810,3 +810,118 @@ tool = "edit_smartart"
 at = 4
 fields = ["result.error.try_call"]
 cause = "Phase 4 T6d (ooxml-tools-slides smartart): removing the last node is refused with the set_text call that empties it as its way out (rule 2); 0.1 offered no way out"
+
+# structured-problems-2026-11-25 on a deck's check (Phase 4 CS1a): validate's new, fixed and
+# problems say each problem as {code, part, element, message, severity}, as Word's check does.
+[[difference]]
+decision = "structured-problems-2026-11-25"
+tool = "check"
+fields = ["result.data.validate.new", "result.data.validate.fixed", "result.data.validate.problems"]
+cause = "Phase 4 CS1a (ooxml-tools-slides check): a deck's check's validate says each problem as {code, part, element, message, severity}, element the problem's detail and message 0.1's text, as Word's check (Phase 3 E1a)"
+
+# A refusal of a document's min_size or styles on a deck's check carries the call made again without
+# it (tool design rule 2's way out; one acceptance, Rust's), as find_text's above (CS1a).
+[[difference]]
+rule = 1
+stream = "tests/test_spacing"
+case = "test_spacing::test_a_decks_check_refuses_a_documents_layout_measures#1"
+tool = "check"
+at = 2
+fields = ["result.error.try_call"]
+cause = "Phase 4 CS1a (ooxml-tools-slides check): min_size on a deck is refused in 0.1's words with the call made again without it (rule 2's way out); 0.1 offered none"
+
+[[difference]]
+rule = 1
+stream = "tests/test_spacing"
+case = "test_spacing::test_a_decks_check_refuses_a_documents_layout_measures#1"
+tool = "check"
+at = 3
+fields = ["result.error.try_call"]
+cause = "Phase 4 CS1a (ooxml-tools-slides check): styles on a deck is refused in 0.1's words with the call made again without it (rule 2's way out); 0.1 offered none"
+
+[[difference]]
+rule = 1
+stream = "tests/test_tools"
+case = "test_tools::test_check_is_sent_without_a_documents_parameters_and_still_refuses_them#1"
+tool = "check"
+at = 3
+fields = ["result.error.try_call"]
+cause = "Phase 4 CS1a (ooxml-tools-slides check): min_size on a deck is refused in 0.1's words with the call made again without it (rule 2's way out); 0.1 offered none"
+
+[[difference]]
+rule = 1
+stream = "tests/test_tools"
+case = "test_tools::test_check_is_sent_without_a_documents_parameters_and_still_refuses_them#1"
+tool = "check"
+at = 4
+fields = ["result.error.try_call"]
+cause = "Phase 4 CS1a (ooxml-tools-slides check): styles on a deck is refused in 0.1's words with the call made again without it (rule 2's way out); 0.1 offered none"
+
+# A writer's change in a reader's read_batch is refused with the call to send to batch (rule 2's way
+# out), compared once check, the op before it, was served (CS1a).
+[[difference]]
+rule = 1
+stream = "tests/test_tools_roles"
+case = "test_tools_roles::test_a_reviewer_reads_many_slides_in_one_read_batch#1"
+tool = "read_batch"
+at = 3
+fields = ["result.data.ops[4].error.try_call"]
+cause = "Phase 4 CS1a: the host's refusal of a change in a read_batch carries the call to make it (rule 2's way out; one acceptance, Rust's); 0.1 offered none. Compared once check, the op before it, was served"
+
+# deck-measure-font-dirs-pending-2026-12-05 (temporary): a deck's measuring does not read the
+# application's font folders yet (font_dirs, OOXML_FONT_DIRS), so the probe face in the test's own
+# folder is not measured, and a missing face falls back differently. A defect, pending lane ph4-cs's
+# CS1c, which fixes it and removes these entries.
+[[difference]]
+decision = "deck-measure-font-dirs-pending-2026-12-05"
+stream = "tests/test_font_dirs"
+case = "test_font_dirs::test_the_toolbox_reaches_the_checks_and_the_worker#1"
+tool = "check"
+at = 2
+fields = ["result.data.near_wrap", "result.data.near_wrap_note"]
+cause = "Phase 4 CS1a (ooxml-tools-slides check), pending CS1c: no folder is given, and the face is missing: 0.1's fallback measured a line near its wrap; CS1c checks which face Windows PowerPoint falls back to"
+
+[[difference]]
+decision = "deck-measure-font-dirs-pending-2026-12-05"
+stream = "tests/test_font_dirs"
+case = "test_font_dirs::test_the_toolbox_reaches_the_checks_and_the_worker#2"
+tool = "check"
+at = 2
+fields = ["result.data.overflows", "result.summary"]
+cause = "Phase 4 CS1a (ooxml-tools-slides check), pending CS1c: the face is in the application's font folder, which a deck's measuring does not read yet: 0.1 measured it and the text overflows"
+
+[[difference]]
+decision = "deck-measure-font-dirs-pending-2026-12-05"
+stream = "tests/test_font_dirs"
+case = "test_font_dirs::test_in_process_rendering_sees_the_folder#1"
+tool = "check"
+at = 2
+fields = ["result.data.overflows", "result.summary"]
+cause = "Phase 4 CS1a (ooxml-tools-slides check), pending CS1c: the face is in the application's font folder, which a deck's measuring does not read yet: 0.1 measured it and the text overflows"
+
+[[difference]]
+decision = "deck-measure-font-dirs-pending-2026-12-05"
+stream = "tests/test_font_dirs"
+case = "test_font_dirs::test_the_worker_sees_the_folder_under[spawn]#1"
+tool = "check"
+at = 2
+fields = ["result.data.overflows", "result.summary"]
+cause = "Phase 4 CS1a (ooxml-tools-slides check), pending CS1c: the face is in the application's font folder, which a deck's measuring does not read yet: 0.1 measured it and the text overflows"
+
+[[difference]]
+decision = "deck-measure-font-dirs-pending-2026-12-05"
+stream = "tests/test_font_dirs"
+case = "test_font_dirs::test_the_worker_sees_the_folder_under[forkserver]#1"
+tool = "check"
+at = 2
+fields = ["result.data.overflows", "result.summary"]
+cause = "Phase 4 CS1a (ooxml-tools-slides check), pending CS1c: the face is in the application's font folder, which a deck's measuring does not read yet: 0.1 measured it and the text overflows"
+
+[[difference]]
+decision = "deck-measure-font-dirs-pending-2026-12-05"
+stream = "tests/test_font_dirs"
+case = "test_font_dirs::test_a_subprocess_worker_gets_the_folder_from_its_arguments#1"
+tool = "check"
+at = 2
+fields = ["result.data.near_wrap", "result.data.near_wrap_note"]
+cause = "Phase 4 CS1a (ooxml-tools-slides check), pending CS1c: no folder is given, and the face is missing: 0.1's fallback measured a line near its wrap; CS1c checks which face Windows PowerPoint falls back to"
