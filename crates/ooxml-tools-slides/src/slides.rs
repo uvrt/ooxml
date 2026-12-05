@@ -404,29 +404,7 @@ fn managed(args: &ManageSlides, call: &DeckCall<'_>) -> Result<Done<Value>, Tool
     let address = format!("s:{}", target.id);
     let at = deck.slides().iter().position(|s| s.id == target.id).unwrap_or_default();
     match action {
-        ManageSlidesAction::Duplicate => {
-            let index = position(call, args.to, "to")?.unwrap_or(at + 1);
-            let edit = SlideListEdit {
-                change: Change::Duplicate {
-                    part: &target.part,
-                    index,
-                    notes: args.notes.as_deref(),
-                    language: &default_language(deck.package(), deck.presentation(), Some(call.language)),
-                },
-            };
-            let edited = call.editor()?.run(&edit)?;
-            let copy = format!(
-                "s:{}",
-                edited.out.get("slide").and_then(Value::as_u64).unwrap_or_default()
-            );
-            let mut done = Done::new(format!("Duplicated {address} as {copy}"));
-            if let Some(name) = args.ref_.clone().filter(|r| !r.is_empty()) {
-                done.refs.push((name, copy.clone()));
-            }
-            done.created.push(copy.clone());
-            done.data = Some(json!({"slide": copy, "order": edited.out.get("order").cloned()}));
-            Ok(done)
-        }
+        ManageSlidesAction::Duplicate => duplicated(args, call, &target, &address, at),
         ManageSlidesAction::Move => {
             let Some(to) = args.to else {
                 return Err(ToolError::refusal(
@@ -461,6 +439,39 @@ fn managed(args: &ManageSlides, call: &DeckCall<'_>) -> Result<Done<Value>, Tool
             Ok(done)
         }
     }
+}
+
+/// `ppt_manage_slides duplicate`: a copy of `target` (at position `at`, from 0) after it, or
+/// at `to`, with its notes replaced where `notes` is given.
+fn duplicated(
+    args: &ManageSlides,
+    call: &DeckCall<'_>,
+    target: &SlideEntry,
+    address: &str,
+    at: usize,
+) -> Result<Done<Value>, ToolError> {
+    let deck = call.deck;
+    let index = position(call, args.to, "to")?.unwrap_or(at + 1);
+    let edit = SlideListEdit {
+        change: Change::Duplicate {
+            part: &target.part,
+            index,
+            notes: args.notes.as_deref(),
+            language: &default_language(deck.package(), deck.presentation(), Some(call.language)),
+        },
+    };
+    let edited = call.editor()?.run(&edit)?;
+    let copy = format!(
+        "s:{}",
+        edited.out.get("slide").and_then(Value::as_u64).unwrap_or_default()
+    );
+    let mut done = Done::new(format!("Duplicated {address} as {copy}"));
+    if let Some(name) = args.ref_.clone().filter(|r| !r.is_empty()) {
+        done.refs.push((name, copy.clone()));
+    }
+    done.created.push(copy.clone());
+    done.data = Some(json!({"slide": copy, "order": edited.out.get("order").cloned()}));
+    Ok(done)
 }
 
 /// `find_by_title`: the one slide whose title is `title` (0.1's `slide_titled`).
