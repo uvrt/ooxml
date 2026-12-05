@@ -229,7 +229,7 @@ What each crate owns, the outline of its API, and what it must not do:
 - **`ooxml-colour`, `ooxml-numfmt`, `ooxml-markdown`**
   - Own: theme colours and transforms; number formats, dates and locales; the Markdown dialect with ids.
 - **`ooxml-drawingml`**
-  - Owns: shapes, generated presets, fills, lines, effects, text bodies (model, inheritance, resolution, and layout as data: `layout`, through `ooxml-text`'s DrawingML rule set; phase 4, R2).
+  - Owns: shapes, generated presets, fills, lines, effects, text bodies (model, inheritance, resolution, and layout as data: `layout`, through `ooxml-text`'s DrawingML rule set; phase 4, R2); a SmartArt diagram's cached drawing found in a package and read as a shape tree, for every format's painter (`diagram::drawing`; R3c-4a).
   - Must not: write SVG.
 - **`ooxml-chart`**
   - Owns: the chart model and its layout to a scene. The 10.6k-line chart layout class splits into axis, legend, plot, label and 3-D modules.

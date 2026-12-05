@@ -382,6 +382,9 @@ fn element(e: &Element, out: &mut Map<String, J>) {
             "group".to_owned()
         }
         Kind::Table(_) => "table".to_owned(),
+        // 0.3.10's frozen model keeps a diagram's frame as its node's kind; its drawing's
+        // shapes are the painter's
+        Kind::Diagram(_) => "frame:diagram".to_owned(),
         Kind::Frame(what) => format!("frame:{what}"),
     };
     fields.insert("kind".into(), json!(kind));

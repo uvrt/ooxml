@@ -20,7 +20,7 @@
 //! one inside it) differs from 0.3.10's only as a registered decision admits
 //! (`slides_model`'s and `slides_text`'s comparisons), or where the drawing differs as a
 //! painting decision admits ([`SvgKnown`], `frozen/pptx2svg/svg-known.json`); waiting, where its member is of a kind
-//! the painter does not draw yet (a chart, a diagram, another graphic frame); below, where its member's model or text layout already differs from 0.3.10's with
+//! the painter does not draw yet (a chart, another graphic frame); below, where its member's model or text layout already differs from 0.3.10's with
 //! no decision admitting it (R1's or R2's difference, not the painter's); or different.
 //!
 //! Must not: be used by any library; it is a test instrument.
@@ -483,12 +483,15 @@ pub fn same_unit(painting: &[SvgKnown], python: &str, rust: &str) -> bool {
     python == rust || erased_equal(painting, python, rust).is_some()
 }
 
-/// The keys of each slide's members of `deck` that are or hold a table.
+/// The keys of each slide's members of `deck` that are or hold a table or a diagram: the
+/// members whose text the text differential does not lay out (a table's cells, compared there
+/// by row heights alone; a diagram's text boxes, which 0.3.10's text recorder leaves out), so
+/// only their drawing compares it.
 #[must_use]
-pub fn table_keys(deck: &Deck) -> Vec<BTreeSet<String>> {
+pub fn drawn_keys(deck: &Deck) -> Vec<BTreeSet<String>> {
     fn holds(e: &Element) -> bool {
         match &e.kind {
-            Kind::Table(_) => true,
+            Kind::Table(_) | Kind::Diagram(_) => true,
             Kind::Group { children, .. } => children.iter().any(holds),
             _ => false,
         }
@@ -522,12 +525,15 @@ fn waiting(deck: &Deck) -> Vec<BTreeMap<String, &'static str>> {
         match &e.kind {
             Kind::Frame(what) => match what.as_str() {
                 "chart" | "chartex" => Some("chart"),
-                "diagram" => Some("diagram"),
-                "ole" => None,
+                "diagram" | "ole" => None,
                 _ => Some("graphic frame"),
             },
             Kind::Group { children, .. } => children.iter().find_map(reason),
-            Kind::Picture { .. } | Kind::Shape(_) | Kind::Connector { .. } | Kind::Table(_) => None,
+            Kind::Picture { .. }
+            | Kind::Shape(_)
+            | Kind::Connector { .. }
+            | Kind::Table(_)
+            | Kind::Diagram(_) => None,
         }
     }
     deck.slides()
@@ -753,10 +759,10 @@ fn known_at(
             add(unadmitted(c.differences, "text"));
         }
     }
-    // a table's cells' text is compared by its drawing alone: the local file lists the
-    // decisions a table unit follows (`slides_attribute::attribute_tables`)
+    // a table's cells' text and a diagram's are compared by their drawing alone: the local
+    // file lists the decisions such a unit follows (`slides_attribute::attribute_drawn`)
     if let Some((l, name)) = local {
-        let tables = table_keys(deck);
+        let tables = drawn_keys(deck);
         let listed = l.decks.get(name).into_iter().flatten();
         add(listed
             .filter(|(at, _)| {

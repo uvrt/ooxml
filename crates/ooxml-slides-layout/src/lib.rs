@@ -39,6 +39,6 @@ pub mod text_chain;
 pub use fit::{fit_bodies_and_tables, fit_slide, fit_slide_bodies, fit_tables, Fitting, TableFit, TextFit};
 pub use items::{measured_items, Item, ItemKind};
 pub use resolve::{
-    resolve_shape, resolve_slide, Element, FillSource, Kind, Layer, Paint, ResolvedSlide, ShapeLook, SheetContext,
+    resolve_shape, resolve_slide, DiagramLook, Element, FillSource, Kind, Layer, Paint, ResolvedSlide, ShapeLook, SheetContext,
     SlideContext, TableBorderLook, TableCellLook, TableLook, TableRowLook,
 };

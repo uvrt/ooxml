@@ -444,6 +444,7 @@ version = "0.1.0"
 dependencies = [
  "ooxml-base",
  "ooxml-colour",
+ "ooxml-opc",
  "ooxml-schema",
  "ooxml-text",
  "ooxml-xml",
