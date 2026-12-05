@@ -234,11 +234,11 @@ def run(case: str, locale: str | None) -> dict:
             ppt.launch(locale, locale.replace("_", "-"))
         shot = ppt.capture_window(tp.SHOW, pptx, name=f"picture-budgets-{tag}", timeout=120)
         row["shown"] = {"outcome": shot.outcome, "seconds": round(shot.seconds or 0, 1),
-                        "detail": (shot.detail or "")[:300]}
+                        "detail": oracle.recorded(shot.detail, 300)}
         pdf = ppt.export_pdf(pptx, name=f"picture-budgets-{tag}", timeout=120) if shot else None
         if pdf is not None:
             row["pdf"] = {"outcome": pdf.outcome, "seconds": round(pdf.seconds or 0, 1),
-                          "detail": (pdf.detail or "")[:300]}
+                          "detail": oracle.recorded(pdf.detail, 300)}
     row["seconds"] = round(time.monotonic() - started, 1)
     row["peak_rss_mib"] = round(memory.peak_kib / 1024)
     if shot:

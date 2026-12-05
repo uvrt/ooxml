@@ -12,6 +12,7 @@
 
 use super::super::query::filter::{iso_key, key, Key, LOOSENED};
 use super::super::query::{Count, Seen, FIRST, TYPES};
+use super::bins::Bins;
 use super::plan::{fold, ordered, DeriveError, Keeps, Plan, Stop, MOMENTS, NUMBERS};
 use super::sources::Runs;
 use ooxml_sheets::book::FormatKind;
@@ -62,7 +63,7 @@ impl Read {
         self.json.get("issue").and_then(Value::as_str)
     }
 
-    fn flag(&self, name: &str) -> bool {
+    pub(super) fn flag(&self, name: &str) -> bool {
         self.json.get(name).and_then(Value::as_bool).unwrap_or(false)
     }
 }
@@ -229,6 +230,8 @@ pub(super) enum Part {
     Text(String),
     Bool(bool),
     Other(String),
+    /// The bin a row lies in (from 0).
+    Bin(usize),
 }
 
 /// A group's key: its parts, by type.
@@ -278,6 +281,8 @@ pub(super) enum SortKey {
     Bool(bool),
     /// A key column's value: its type's place first.
     Typed(usize, Option<Box<SortKey>>),
+    /// A list's items, each by its folded text, then as written.
+    Items(Vec<(String, String)>),
 }
 
 impl SortKey {
@@ -287,6 +292,7 @@ impl SortKey {
             (SortKey::Number(a), SortKey::Number(b)) => a.partial_cmp(b).unwrap_or(Ordering::Equal),
             (SortKey::Text(f, t), SortKey::Text(g, u)) => f.cmp(g).then_with(|| t.cmp(u)),
             (SortKey::Bool(a), SortKey::Bool(b)) => a.cmp(b),
+            (SortKey::Items(a), SortKey::Items(b)) => a.cmp(b),
             (SortKey::Typed(i, a), SortKey::Typed(j, b)) => i.cmp(j).then_with(|| match (a, b) {
                 (Some(a), Some(b)) => a.compare(b),
                 (None, Some(_)) => Ordering::Less,
@@ -310,6 +316,23 @@ pub(super) fn text_key(used: &Used, t: &str) -> SortKey {
         Used::Value(Value::Bool(b)) => SortKey::Bool(*b),
         Used::Value(v) => SortKey::Number(v.as_f64().unwrap_or(0.0)),
     }
+}
+
+/// A value's sort key as a key column's, or a rows table's, sorts (0.1's
+/// `(TYPES.index(t), _text_key(key, t))`): its type's place, then its key -- a moment's by its
+/// key (`None`: none), anything else by [`text_key`] of `shown`; `None` for a blank.
+pub(super) fn typed_key(t: &str, part: Option<&Part>, shown: &Value) -> Option<SortKey> {
+    if t == "blank" {
+        return None;
+    }
+    let at = TYPES.iter().position(|x| *x == t).unwrap_or(TYPES.len());
+    let key = match part {
+        Some(Part::Moment(None)) => None,
+        #[allow(clippy::cast_precision_loss)] // a moment's key is a whole count of ms
+        Some(Part::Moment(Some(m))) => Some(Box::new(SortKey::Number(*m as f64))),
+        _ => Some(Box::new(text_key(&Used::Value(shown.clone()), t))),
+    };
+    Some(SortKey::Typed(at, key))
 }
 
 /// A key for a distinct count: a number by its value, anything else as it is.
@@ -395,12 +418,20 @@ pub(super) struct State {
     pub(super) not_compared: Vec<(String, Count)>,
     pub(super) loosened: Vec<(String, Count)>,
     pub(super) hidden: Count,
+    /// The bins' text cells read as numbers or dates.
+    pub(super) coerced_bins: Count,
     /// Per share measure's column: its total's partials, rows and count.
     pub(super) totals: Vec<(usize, (Partials, Runs, usize))>,
     pub(super) cache: Vec<(&'static str, i64)>,
 }
 
 impl State {
+    /// The group of `key`, if one was met.
+    pub(super) fn group(&self, key: &GroupKey) -> Option<&Group> {
+        let at = self.index.get(key)?;
+        self.groups.get(*at).map(|(_, g)| g)
+    }
+
     fn runs(&mut self, n: usize) -> Result<(), DeriveError> {
         self.runs += n;
         if self.runs > MAX_RUNS {
@@ -422,7 +453,7 @@ impl State {
 }
 
 /// A cell as a group's key part (0.1's `_group_key`).
-fn group_part(value: &Read, date1904: bool) -> (&'static str, Part) {
+pub(super) fn group_part(value: &Read, date1904: bool) -> (&'static str, Part) {
     let t = TYPES.iter().copied().find(|x| *x == value.t()).unwrap_or("blank");
     let part = match t {
         "blank" => Part::Blank,
@@ -532,7 +563,7 @@ pub(super) fn second_pass(plan: &Plan, rows: &dyn Rows, coercing: &Coercing<'_>)
 
 /// The second pass under way: the plan, what it keeps, the share measures' columns and the
 /// loose tests that loosen.
-struct Pass<'p> {
+pub(super) struct Pass<'p> {
     plan: &'p Plan,
     coercing: &'p Coercing<'p>,
     state: State,
@@ -540,15 +571,45 @@ struct Pass<'p> {
     loose: Vec<usize>,
 }
 
-/// One row's cells, by column.
+/// One row's cells, by column: those a pass reads.
 type Cells = [(usize, Read)];
 
 fn cell(cells: &Cells, offset: usize) -> Option<&Read> {
     cells.iter().find(|(o, _)| *o == offset).map(|(_, v)| v)
 }
 
+/// A row's cells as a filter looks them up: some columns' (a pass's [`Cells`]), or every
+/// column's in order (a rows table's row).
+pub(super) trait RowCells {
+    /// The cell of column `offset`, where it was read.
+    fn at(&self, offset: usize) -> Option<&Read>;
+    /// Every cell read, with its column, in order.
+    fn each(&self) -> impl Iterator<Item = (usize, &Read)>;
+}
+
+impl RowCells for Cells {
+    fn at(&self, offset: usize) -> Option<&Read> {
+        cell(self, offset)
+    }
+
+    fn each(&self) -> impl Iterator<Item = (usize, &Read)> {
+        self.iter().map(|(o, v)| (*o, v))
+    }
+}
+
+impl RowCells for [Read] {
+    fn at(&self, offset: usize) -> Option<&Read> {
+        self.get(offset)
+    }
+
+    fn each(&self) -> impl Iterator<Item = (usize, &Read)> {
+        self.iter().enumerate()
+    }
+}
+
 impl<'p> Pass<'p> {
-    fn new(plan: &'p Plan, coercing: &'p Coercing<'p>) -> Pass<'p> {
+    /// A pass of `plan`, its text read as `coercing` opts in to.
+    pub(super) fn new(plan: &'p Plan, coercing: &'p Coercing<'p>) -> Pass<'p> {
         let mut state = State::default();
         let shares: Vec<usize> = plan
             .measures
@@ -583,17 +644,38 @@ impl<'p> Pass<'p> {
         }
     }
 
-    /// One row: counted, filtered, grouped and measured.
-    fn row(&mut self, cells: &Cells) -> Result<(), Stop> {
+    /// What the pass kept.
+    pub(super) fn state(self) -> State {
+        self.state
+    }
+
+    /// Whether a row meets the filters: its cells counted first (the cells a declared rule
+    /// changed, the formula caches read), then, when it passes, counted as matched and under
+    /// each column whose loose filter it passed only loosely.
+    pub(super) fn filtered<C: RowCells + ?Sized>(&mut self, cells: &C) -> bool {
         self.tally(cells);
         if !self.passes(cells) {
-            return Ok(());
+            return false;
         }
         self.state.matched += 1;
         self.loosened(cells);
-        let Some(parts) = self.parts(cells) else {
+        true
+    }
+
+    /// One row: counted, filtered, grouped and measured.
+    fn row(&mut self, cells: &Cells) -> Result<(), Stop> {
+        if !self.filtered(cells) {
+            return Ok(());
+        }
+        let Some(mut parts) = self.parts(cells) else {
             return Ok(());
         };
+        if let Some(bins) = &self.plan.bins {
+            let Some(index) = self.bin(bins, cells) else {
+                return Ok(());
+            };
+            parts.push((("bin", Part::Bin(index)), Value::Null));
+        }
         let number = cells.first().map_or(0, |(_, v)| v.row);
         self.state.used += 1;
         if let Some((_, value)) = cells.iter().find(|(_, v)| v.flag("hidden")) {
@@ -604,13 +686,13 @@ impl<'p> Pass<'p> {
     }
 
     /// The cells a declared rule changed, and the formula caches read: every row's.
-    fn tally(&mut self, cells: &Cells) {
+    fn tally<C: RowCells + ?Sized>(&mut self, cells: &C) {
         let state = &mut self.state;
-        for (o, value) in cells {
+        for (o, value) in cells.each() {
             if value.cleaned {
-                counted(entry(&mut state.cleaned, o, new_count), value.a());
+                counted(entry(&mut state.cleaned, &o, new_count), value.a());
                 if value.unmatched {
-                    counted(entry(&mut state.unmatched, o, new_count), value.a());
+                    counted(entry(&mut state.unmatched, &o, new_count), value.a());
                 }
             }
             if let Some(status) = value.json.get("cache").and_then(Value::as_str) {
@@ -629,10 +711,10 @@ impl<'p> Pass<'p> {
 
     /// Whether the row meets every filter; a cell of another type than its column's never
     /// passes, and is counted as not compared.
-    fn passes(&mut self, cells: &Cells) -> bool {
+    fn passes<C: RowCells + ?Sized>(&mut self, cells: &C) -> bool {
         let mut passed = true;
         for test in &self.plan.tests {
-            let Some(value) = cell(cells, test.offset) else {
+            let Some(value) = cells.at(test.offset) else {
                 continue;
             };
             let t = self.plan.type_of(test.offset);
@@ -647,11 +729,11 @@ impl<'p> Pass<'p> {
     }
 
     /// A matching row counted under each column whose loose filter it passed only loosely.
-    fn loosened(&mut self, cells: &Cells) {
+    fn loosened<C: RowCells + ?Sized>(&mut self, cells: &C) {
         let mut seen: Vec<&str> = Vec::new();
         for i in &self.loose {
             let Some(test) = self.plan.tests.get(*i) else { continue };
-            let Some(value) = cell(cells, test.offset) else {
+            let Some(value) = cells.at(test.offset) else {
                 continue;
             };
             if !seen.contains(&test.column.as_str()) && !test.exactly(&value.seen(), self.plan.date1904) {
@@ -693,6 +775,26 @@ impl<'p> Pass<'p> {
             parts.push((group_part(value, date1904), value.v().clone()));
         }
         Some(parts)
+    }
+
+    /// The bin of the row's cell in the bins' column (0.1's bins part of `_second_pass`);
+    /// `None` for a row left out: a cell of no use, or outside every bin.
+    fn bin(&mut self, bins: &Bins, cells: &Cells) -> Option<usize> {
+        let value = cell(cells, bins.offset)?;
+        let (t, date1904) = (self.plan.type_of(bins.offset), self.plan.date1904);
+        let Some(used) = usable(value, t, date1904, self.coercing) else {
+            self.state.leave(&bins.column, reason(value, t), value);
+            return None;
+        };
+        if value.t() != t {
+            // read as what it reads as: counted, inside the bins or not (0.1)
+            counted(&mut self.state.coerced_bins, value.a());
+        }
+        let index = bins.index(&used);
+        if index.is_none() {
+            self.state.leave(&bins.column, "outside_bins", value);
+        }
+        index
     }
 
     /// The group of `parts`, made when first met.

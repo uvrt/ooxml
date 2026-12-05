@@ -19,7 +19,6 @@ mod args;
 mod block;
 mod data;
 mod edit_chart;
-mod fold;
 mod host;
 mod keeper;
 mod names;

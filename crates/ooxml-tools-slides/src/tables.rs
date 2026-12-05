@@ -1,5 +1,5 @@
 //! Owns: the table tools (pptx-agent 0.1's `tools/tables.py`): `ppt_add_table` and its
-//! measure form ([`add_table`], [`measure_table`]); what they share -- a style a call names
+//! measure form ([`add_table`], [`measure_table`]), `ppt_edit_table` ([`edit_table`]); what they share -- a style a call names
 //! found in the deck ([`style_id`]), a table as the reply reads it ([`table_json`]), the
 //! size limits ([`MAX_ROWS`], [`MAX_COLUMNS`], [`MAX_CELLS`]), and a placed table's rows
 //! set to their text's height ([`fit_rows`]).
@@ -8,14 +8,15 @@
 //! or know a table's XML beyond `ooxml_slides::table` and `ooxml_slides::new_shapes`.
 
 mod add_table;
+mod edit_table;
 mod measure;
 
 pub use add_table::add_table;
+pub use edit_table::edit_table;
 pub use measure::measure_table;
 
 use crate::checks::table_text_heights;
 use crate::edit::Working;
-use crate::place::Host;
 use crate::read::sheet::pt;
 use crate::shapes::change_shape;
 use ooxml_slides::table::{self as model, table_of};
@@ -159,14 +160,14 @@ pub(crate) fn table_in(working: &mut Working, part: &str, local: &str) -> Result
 /// As [`Working::tree`].
 pub(crate) fn fit_rows(
     working: &mut Working,
-    host: &Host,
+    (part, address): (&str, &str),
     local: &str,
     height: Option<i64>,
     fill: bool,
     clock: Clock,
 ) -> Result<Vec<i64>, ToolError> {
-    let measured = table_text_heights(&working.deck_now()?, &host.address(local), clock);
-    let frame = table_in(working, &host.part, local)?;
+    let measured = table_text_heights(&working.deck_now()?, address, clock);
+    let frame = table_in(working, part, local)?;
     let count = table_of(&frame).map_or(0, |t| model::rows(t).count());
     let header = table_of(&frame).is_some_and(|t| model::flags(t).on("first_row")) && count > 1;
     let mut heights = measured.filter(|h| h.len() == count).unwrap_or_else(|| vec![0; count]);
@@ -181,7 +182,7 @@ pub(crate) fn fit_rows(
     }
     let total: i64 = heights.iter().sum();
     let rows: Vec<(usize, i64)> = heights.iter().copied().enumerate().collect();
-    change_shape(working, &host.part, local, |shape, _| {
+    change_shape(working, part, local, |shape, _| {
         with_table(shape, |table| model::set_row_heights(table, &rows));
         set_frame_extent(shape, None, Some(total));
         Some(())

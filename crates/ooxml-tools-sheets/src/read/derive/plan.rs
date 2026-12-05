@@ -8,6 +8,7 @@
 
 use super::super::query::filter::{test_of, Given, Test};
 use super::super::query::{Count, QueryError, TYPES};
+use super::bins::{Bins, BinsArgs};
 use crate::call::Asked;
 use ooxml_base::pyfmt::repr_str;
 use ooxml_tools::{Failure, Refusal, ToolError, TryCall, WayOut};
@@ -246,6 +247,8 @@ pub(super) struct Plan {
     /// The group columns, as the table spells them, and their offsets.
     pub(super) group: Vec<(String, usize)>,
     pub(super) measures: Vec<Measure>,
+    /// The bins, if any.
+    pub(super) bins: Option<Bins>,
     /// The column a row is counted in (a count or share of rows).
     pub(super) row_offset: usize,
     /// The measured columns, each once, in the order first measured, with what they keep.
@@ -271,11 +274,12 @@ pub(super) struct Arguments<'a> {
     pub(super) where_: &'a [Map<String, Value>],
     pub(super) group_by: Option<&'a [String]>,
     pub(super) measures: Option<Vec<MeasureArgs<'a>>>,
+    pub(super) bins: Option<BinsArgs<'a>>,
     pub(super) coerce: Vec<&'static str>,
 }
 
 impl Plan {
-    /// The plan of `given` over `columns` (0.1's `_Plan.__init__`, without bins and pivots):
+    /// The plan of `given` over `columns` (0.1's `_Plan.__init__`, without pivots):
     /// a table's, or a dataset's (`dataset`: whether its labels are a derive's), its dates
     /// from 1904 or not.
     ///
@@ -308,9 +312,11 @@ impl Plan {
             return Err(DeriveError::new("bad_group", "group_by names each column once", "group_by").into());
         }
         let measures = measures(columns, given.measures.as_deref())?;
+        let bins = given.bins.map(|b| Bins::new(columns, b, &group)).transpose()?;
         let mut names: Vec<String> = group
             .iter()
             .map(|(g, _)| fold(g))
+            .chain(bins.iter().map(|b| fold(&b.name)))
             .chain(measures.iter().map(|m| fold(&m.name)))
             .collect();
         let all = names.len();
@@ -324,33 +330,18 @@ impl Plan {
             )
             .into());
         }
-        let row_offset = group.first().map_or(0, |(_, o)| *o);
-        let mut measured: Vec<(usize, Keeps)> = Vec::new();
-        for m in &measures {
-            let Some(offset) = m.offset else { continue };
-            let at = match measured.iter().position(|(o, _)| *o == offset) {
-                Some(at) => at,
-                None => {
-                    measured.push((offset, Keeps::default()));
-                    measured.len() - 1
-                }
-            };
-            if let Some((_, keeps)) = measured.get_mut(at) {
-                match m.function {
-                    "sum" | "mean" | "share" => keeps.sum = true,
-                    "min" | "max" => keeps.extremes = true,
-                    "first" | "last" => keeps.ends = true,
-                    "median" => keeps.median = true,
-                    "distinct" => keeps.distinct = true,
-                    _ => {}
-                }
-            }
-        }
+        let row_offset = group
+            .first()
+            .map(|(_, o)| *o)
+            .or(bins.as_ref().map(|b| b.offset))
+            .unwrap_or(0);
+        let measured = measured(&measures);
         let mut typed: Vec<usize> = tests
             .iter()
             .map(|t| t.offset)
             .chain(measured.iter().map(|(o, _)| *o))
             .chain(group.iter().map(|(_, o)| *o))
+            .chain(bins.iter().map(|b| b.offset))
             .collect();
         typed.sort_unstable();
         typed.dedup();
@@ -358,6 +349,7 @@ impl Plan {
             tests,
             group,
             measures,
+            bins,
             row_offset,
             measured,
             typed,
@@ -456,6 +448,13 @@ impl Plan {
             .options(takes)
             .issue(issue));
         }
+        let (t, date1904) = match &self.bins {
+            Some(b) => (self.type_of(b.offset), self.date1904),
+            None => return Ok(()),
+        };
+        if let Some(bins) = &mut self.bins {
+            bins.check(t, date1904)?;
+        }
         Ok(())
     }
 }
@@ -522,6 +521,32 @@ impl Plan {
         }
         (String::new(), None)
     }
+}
+
+/// The measured columns, each once, in the order first measured, with what they keep.
+fn measured(measures: &[Measure]) -> Vec<(usize, Keeps)> {
+    let mut measured: Vec<(usize, Keeps)> = Vec::new();
+    for m in measures {
+        let Some(offset) = m.offset else { continue };
+        let at = match measured.iter().position(|(o, _)| *o == offset) {
+            Some(at) => at,
+            None => {
+                measured.push((offset, Keeps::default()));
+                measured.len() - 1
+            }
+        };
+        if let Some((_, keeps)) = measured.get_mut(at) {
+            match m.function {
+                "sum" | "mean" | "share" => keeps.sum = true,
+                "min" | "max" => keeps.extremes = true,
+                "first" | "last" => keeps.ends = true,
+                "median" => keeps.median = true,
+                "distinct" => keeps.distinct = true,
+                _ => {}
+            }
+        }
+    }
+    measured
 }
 
 /// A name as compared case aside.

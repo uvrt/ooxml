@@ -133,6 +133,7 @@ struct Call<'a> {
     top: Option<i64>,
     round: Option<i64>,
     coerce: Vec<&'static str>,
+    bins: Option<(&'a str, Vec<String>)>,
 }
 
 fn call<'a>(group_by: &[&str], measures: &[MeasureArgs<'a>]) -> Call<'a> {
@@ -144,6 +145,7 @@ fn call<'a>(group_by: &[&str], measures: &[MeasureArgs<'a>]) -> Call<'a> {
         top: None,
         round: None,
         coerce: Vec::new(),
+        bins: None,
     }
 }
 
@@ -153,6 +155,7 @@ fn run(rows: &Made, c: &Call<'_>) -> Result<Derived, Stop> {
         where_: &c.where_,
         group_by: (!c.group_by.is_empty()).then_some(c.group_by.as_slice()),
         measures: (!c.measures.is_empty()).then(|| c.measures.clone()),
+        bins: c.bins.as_ref().map(|(column, edges)| (*column, edges.as_slice(), None)),
         coerce: c.coerce.clone(),
     };
     let order = Order {
@@ -385,4 +388,259 @@ fn coerced_text_is_read_as_what_it_writes_out_and_counted() {
     assert_eq!(d.rows[1][1], json!(2.12));
     let coerced: Vec<(&str, usize)> = d.coerced.iter().map(|(c, n)| (c.as_str(), n.count)).collect();
     assert_eq!(coerced, [("sum Amount", 2), ("max Amount", 2), ("Day", 1)]);
+}
+
+/// `made`'s rows as a rows table: every value as read, its source its own cell.
+fn rows_of(made: &Made) -> super::rows::RowsTable {
+    let width = made.region.columns.len();
+    let rows: Vec<Vec<Read>> = (1..=made.rows.len())
+        .map(|p| {
+            (0..width)
+                .map(|o| {
+                    let mut read = made.value(p, o).unwrap();
+                    read.row = u32::try_from(p).unwrap();
+                    read
+                })
+                .collect()
+        })
+        .collect();
+    let sources = rows
+        .iter()
+        .map(|r| r.iter().map(|v| vec![v.a().to_owned()]).collect())
+        .collect();
+    super::rows::RowsTable {
+        columns: made.region.columns.clone(),
+        rows,
+        sources,
+        address: "t:Sales".into(),
+        keys: 0,
+        date1904: false,
+        formats: vec![None; width],
+    }
+}
+
+/// A derive with `where` alone of `made`.
+fn kept(made: &Made, c: &Call<'_>) -> Result<Derived, Stop> {
+    let given = Arguments {
+        id: "kept",
+        where_: &c.where_,
+        group_by: None,
+        measures: None,
+        bins: None,
+        coerce: c.coerce.clone(),
+    };
+    let order = Order {
+        sort: &c.sort,
+        top: c.top,
+        round: c.round,
+    };
+    let reading = Reading {
+        date1904: false,
+        dataset: None,
+        settings: Cow::Owned(ReadSettings::default()),
+        local: None,
+    };
+    super::rows::filtered(made, &rows_of(made), (&given, &order), &reading)
+}
+
+fn test(column: &str, op: &str, value: Option<&str>) -> Map<String, Value> {
+    let mut out = json!({"column": column, "op": op}).as_object().cloned().unwrap();
+    if let Some(v) = value {
+        out.insert("value".into(), Value::from(v));
+    }
+    out
+}
+
+#[test]
+fn where_alone_keeps_the_rows_that_pass_every_column_with_their_own_cells() {
+    let rows = made(
+        &["Region", "Amount"],
+        vec![
+            vec![s("North"), n(1.0)],
+            vec![s("South"), s("n/a")],
+            vec![s("North"), blank()],
+            vec![s("East"), n(4.0)],
+        ],
+    );
+    let mut c = call(&[], &[]);
+    c.where_ = vec![test("Amount", "gte", Some("0"))];
+    let d = kept(&rows, &c).unwrap();
+    assert_eq!(d.columns, ["Region", "Amount"]);
+    assert_eq!(
+        d.rows,
+        [vec![json!("North"), json!(1.0)], vec![json!("East"), json!(4.0)]]
+    );
+    assert_eq!(d.unrounded, d.rows);
+    assert_eq!(d.types, ["text", "number"]);
+    assert_eq!(d.sources[1], [vec!["S!A5".to_owned()], vec!["S!B5".to_owned()]]);
+    assert_eq!((d.matched, d.used, d.groups, d.key_columns), (2, 2, 2, 0));
+    // text in a number column is not compared, and counted
+    assert_eq!(d.not_compared[0].0, "Amount");
+    assert_eq!(d.not_compared[0].1.first, ["S!B3"]);
+    // nothing is rounded: the values are cells as stored
+    assert!(d.digits.is_empty());
+}
+
+#[test]
+fn where_alone_sorts_blanks_last_and_counts_groups_before_top() {
+    let rows = made(
+        &["Region", "Amount"],
+        vec![
+            vec![s("b"), n(2.0)],
+            vec![s("A"), blank()],
+            vec![s("c"), n(1.0)],
+            vec![s("a"), n(3.0)],
+        ],
+    );
+    let mut c = call(&[], &[]);
+    c.where_ = vec![test("Region", "not_blank", None)];
+    c.sort = vec![DeriveSort {
+        column: "amount".into(),
+        desc: Some(true),
+    }];
+    c.top = Some(3);
+    let d = kept(&rows, &c).unwrap();
+    let order: Vec<&Value> = d.rows.iter().map(|r| &r[0]).collect();
+    assert_eq!(order, [&json!("a"), &json!("b"), &json!("c")]);
+    assert_eq!(d.groups, 4);
+    // text sorts by its folded text first: "a" before "A" only as written
+    c.sort = vec![DeriveSort {
+        column: "Region".into(),
+        desc: None,
+    }];
+    c.top = None;
+    let d = kept(&rows, &c).unwrap();
+    let order: Vec<&Value> = d.rows.iter().map(|r| &r[0]).collect();
+    assert_eq!(order, [&json!("A"), &json!("a"), &json!("b"), &json!("c")]);
+}
+
+#[test]
+fn where_alone_refuses_round_first_and_a_sort_by_no_column_with_the_columns() {
+    let rows = sales();
+    let mut c = call(&[], &[]);
+    c.where_ = vec![test("Nope", "not_blank", None)];
+    c.round = Some(1);
+    let (code, field, message) = refused(kept(&rows, &c).unwrap_err());
+    assert_eq!((code, field), ("bad_round", "round"));
+    assert!(message.contains("rows' cells as stored"), "{message}");
+    c.round = None;
+    c.where_ = vec![test("Region", "not_blank", None)];
+    c.sort = vec![DeriveSort {
+        column: "Amont".into(),
+        desc: None,
+    }];
+    match kept(&rows, &c).unwrap_err() {
+        Stop::Derive(e) => {
+            assert_eq!(e.code, "bad_sort");
+            assert_eq!(e.options, ["Region", "Amount"]);
+            assert!(e.message.contains("did you mean 'Amount'?"), "{}", e.message);
+        }
+        Stop::Tool(e) => panic!("{e:?}"),
+    }
+}
+
+#[test]
+fn where_alone_past_a_result_s_rows_names_the_count_as_the_way_out() {
+    let rows = made(&["Amount"], (0..1001).map(|i| vec![n(f64::from(i))]).collect());
+    let mut c = call(&[], &[]);
+    c.where_ = vec![test("Amount", "gte", Some("0"))];
+    let (code, field, message) = refused(kept(&rows, &c).unwrap_err());
+    assert_eq!((code, field), ("too_many_rows", "top"));
+    assert!(message.ends_with("or count them: measures [{fn: count}]"), "{message}");
+    c.top = Some(1000);
+    assert_eq!(kept(&rows, &c).unwrap().rows.len(), 1000);
+}
+
+#[test]
+fn where_alone_keeps_a_list_as_its_items_one_per_line() {
+    let rows = made(
+        &["Ref", "Tags"],
+        vec![
+            vec![s("I-2"), json!({"t": "list", "v": ["b", "c"]})],
+            vec![s("I-1"), json!({"t": "list", "v": ["a", "z"]})],
+        ],
+    );
+    let mut c = call(&[], &[]);
+    c.where_ = vec![test("Ref", "not_blank", None)];
+    c.sort = vec![DeriveSort {
+        column: "Tags".into(),
+        desc: None,
+    }];
+    let d = kept(&rows, &c).unwrap();
+    assert_eq!(d.rows[0][0], json!("I-1"));
+    assert_eq!(d.types[1], "list");
+    let dataset = super::dataset(&d, None, None).unwrap();
+    assert_eq!(dataset.rows()[0][1], ooxml_tools::sources::Cell::Text("a\nz".into()));
+    let table = crate::dataset::DatasetTable::new("kept", &dataset);
+    assert_eq!(table.value(1, 1, None).t, "list");
+}
+
+fn binned<'a>(group_by: &[&str], column: &'a str, edges: &[&str]) -> Call<'a> {
+    let mut c = call(group_by, &[]);
+    c.bins = Some((column, edges.iter().map(|e| (*e).to_owned()).collect()));
+    c
+}
+
+#[test]
+fn bins_list_every_bin_of_every_group_the_last_closed() {
+    let rows = sales();
+    let d = run(&rows, &binned(&["Region"], "Amount", &["0", "1", "4"])).unwrap();
+    assert_eq!(d.columns, ["Region", "Amount", "count"]);
+    assert_eq!(d.types, ["text", "text", "number"]);
+    assert_eq!(d.key_columns, 2);
+    let rows_of: Vec<(Value, Value, Value)> = d
+        .rows
+        .iter()
+        .map(|r| (r[0].clone(), r[1].clone(), r[2].clone()))
+        .collect();
+    assert_eq!(
+        rows_of,
+        [
+            (json!("North"), json!("[0, 1)"), json!(3)),
+            (json!("North"), json!("[1, 4]"), json!(0)),
+            (json!("South"), json!("[0, 1)"), json!(1)),
+            (json!("South"), json!("[1, 4]"), json!(2)),
+            (json!("East"), json!("[0, 1)"), json!(0)),
+            (json!("East"), json!("[1, 4]"), json!(3)),
+        ]
+    );
+    // an empty bin names no cells; -2.5 lies outside every bin and is left out, counted
+    assert!(d.sources[1][1].is_empty() && d.sources[1][0].is_empty());
+    assert_eq!(d.left_out[0].0, "Amount");
+    assert_eq!(d.left_out[0].1[0].0, "outside_bins");
+    assert_eq!((d.matched, d.used, d.groups), (10, 9, 6));
+}
+
+#[test]
+fn bins_without_rows_or_groups_are_listed_once_and_edges_written_as_excel_writes_them() {
+    let rows = made(&["Amount"], vec![vec![n(0.5)], vec![n(2.0)]]);
+    let d = run(&rows, &binned(&[], "Amount", &["0.0", "1e0", "2.50"])).unwrap();
+    assert_eq!(
+        d.rows,
+        [vec![json!("[0, 1)"), json!(1)], vec![json!("[1, 2.5]"), json!(1)]]
+    );
+    let mut c = binned(&[], "Amount", &["0", "1"]);
+    c.where_ = vec![test("Amount", "gte", Some("10"))];
+    let d = run(&rows, &c).unwrap();
+    assert_eq!(d.rows, [vec![json!("[0, 1]"), json!(0)]]);
+}
+
+#[test]
+fn bins_refuse_edges_that_do_not_increase_or_are_not_of_the_type() {
+    let rows = sales();
+    let (code, field, message) = refused(run(&rows, &binned(&[], "Amount", &["1", "1"])).unwrap_err());
+    assert_eq!(
+        (code, field, message.as_str()),
+        ("bad_bins", "bins", "bins' edges are to increase strictly")
+    );
+    let (code, _, message) = refused(run(&rows, &binned(&[], "Amount", &["1", "x"])).unwrap_err());
+    assert_eq!(code, "wrong_type");
+    assert!(message.starts_with("Amount is a number column: each edge"), "{message}");
+    let (code, _, message) = refused(run(&rows, &binned(&[], "Region", &["1", "2"])).unwrap_err());
+    assert_eq!(code, "wrong_type");
+    assert!(message.contains("bins take a number, percent, date"), "{message}");
+    let (code, _, _) = refused(run(&rows, &binned(&["Amount"], "Amount", &["1", "2"])).unwrap_err());
+    assert_eq!(code, "bad_bins");
+    let (code, _, _) = refused(run(&rows, &binned(&[], "Amount", &["1"])).unwrap_err());
+    assert_eq!(code, "bad_bins");
 }

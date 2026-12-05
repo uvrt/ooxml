@@ -11,9 +11,9 @@
 //!
 //! Must not: change the chart.
 
-use crate::fold::loose;
 use ooxml_base::pyfmt::repr_str;
 use ooxml_chart::data::{ChartData, Point};
+use ooxml_tools::fold::loose;
 use ooxml_tools::{Failure, Refusal, ToolError, TryCall, WayOut};
 use ooxml_xml::view::py_flat;
 

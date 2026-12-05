@@ -346,7 +346,8 @@ pub fn text_box(shape: &NewShape<'_>, autofit: Autofit) -> Element {
 }
 
 /// PowerPoint's own default table style, Medium Style 2 - Accent 1: a new deck's `def`, and
-/// the style a new table takes when none is named (0.1's `DEFAULT_TABLE_STYLE`).
+/// the style a new table takes when none is named and the deck names no `def` (0.1's
+/// `DEFAULT_TABLE_STYLE`; `Deck::default_table_style` first).
 pub const DEFAULT_TABLE_STYLE: &str = "{5C22544A-7EE6-4342-B048-85BDC9FD1C3A}";
 /// The name PowerPoint gives a table's frame.
 pub const TABLE_NAME: &str = "Table";
