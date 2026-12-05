@@ -4,7 +4,7 @@
 //! reading its sources keeps, changed part by part as a package is ([`PartChange`]), keyed by
 //! part name.
 //!
-//! Must not: write a cell (the ports' changes are parts until E5).
+//! Must not: write a cell (the edits' changes are parts).
 
 use ooxml_opc::{OpcError, Package};
 use ooxml_session::{PackageDoc, PartChange};
@@ -13,25 +13,58 @@ use ooxml_sheets::source::{Regions, SourceCache};
 use ooxml_sheets::{SheetsError, Workbook};
 use ooxml_store::{DocModel, KeySet, Store};
 use ooxml_tools_sheets::Noted;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 /// A workbook at one version.
 #[derive(Debug, Clone)]
 pub struct Book {
     /// Its package, which the changes apply to.
     doc: PackageDoc,
-    /// The workbook read from it, giving every text with the application's terms redacted.
-    book: Arc<Workbook>,
     /// The terms the application redacts, kept for every version.
     redaction: Option<Arc<Redaction>>,
+    /// The regions of the version this one was changed from (or this one's, once read):
+    /// what this version's are renewed from.
+    regions_from: Arc<Regions>,
+    /// What is read from the package, once per version, on first use ([`Book::read`]): a
+    /// commit reads its version as it prepares it, so a package that is no workbook refuses
+    /// the commit.
+    read: OnceLock<Result<Read, SheetsError>>,
+    /// What its session has said once: every version's.
+    noted: Arc<Noted>,
+}
+
+/// What a version of a workbook reads from its package.
+#[derive(Debug, Clone)]
+pub struct Read {
+    /// The workbook read from it, giving every text with the application's terms redacted.
+    book: Arc<Workbook>,
     /// Its regions: the declared tables and withheld sheets the open's, the Excel tables
     /// this version's.
     regions: Arc<Regions>,
     /// What reading its sources keeps for the next (each table's cells, its key column):
     /// this version's, read with its session's settings.
     sources: Arc<SourceCache>,
-    /// What its session has said once: every version's.
-    noted: Arc<Noted>,
+}
+
+impl Read {
+    /// The workbook, shared (what a dataset made from it may keep, to read its cells' rich
+    /// text when asked for).
+    #[must_use]
+    pub fn workbook(&self) -> &Arc<Workbook> {
+        &self.book
+    }
+
+    /// The regions.
+    #[must_use]
+    pub fn regions(&self) -> &Regions {
+        &self.regions
+    }
+
+    /// What reading this version's sources keeps.
+    #[must_use]
+    pub fn sources(&self) -> &SourceCache {
+        &self.sources
+    }
 }
 
 /// Why a change could not be applied to a workbook.
@@ -57,45 +90,63 @@ impl Book {
         let regions = Arc::new(Regions::of(&book)?);
         Ok(Book {
             doc: PackageDoc::new(package),
-            book,
             redaction,
-            regions,
-            sources: Arc::default(),
+            regions_from: Arc::clone(&regions),
+            read: OnceLock::from(Ok(Read {
+                book,
+                regions,
+                sources: Arc::default(),
+            })),
             noted: Arc::default(),
         })
     }
 
     /// This version with `regions` (the application's tables declared on it) in place of
     /// its Excel tables alone.
-    #[must_use]
-    pub fn with_regions(mut self, regions: Regions) -> Book {
-        self.regions = Arc::new(regions);
-        self
+    ///
+    /// # Errors
+    /// The workbook's, where its package is no workbook.
+    pub fn with_regions(self, regions: Regions) -> Result<Book, SheetsError> {
+        let read = self.read()?.clone();
+        let regions = Arc::new(regions);
+        Ok(Book {
+            regions_from: Arc::clone(&regions),
+            read: OnceLock::from(Ok(Read { regions, ..read })),
+            ..self
+        })
     }
 
-    /// The regions at this version.
-    #[must_use]
-    pub fn regions(&self) -> &Regions {
-        &self.regions
+    /// What this version reads from its package: read once, the first time it is asked for.
+    ///
+    /// # Errors
+    /// [`SheetsError`] where the package is no workbook (a commit's refused as it prepares).
+    pub fn read(&self) -> Result<&Read, SheetsError> {
+        self.read
+            .get_or_init(|| {
+                let book = Arc::new(
+                    Workbook::from_package(self.doc.package().clone())?.with_redaction(self.redaction.clone()),
+                );
+                let regions = Arc::new(self.regions_from.renewed(&book)?);
+                Ok(Read {
+                    book,
+                    regions,
+                    sources: Arc::default(),
+                })
+            })
+            .as_ref()
+            .map_err(Clone::clone)
+    }
+
+    /// Whether this version's package was read already.
+    #[cfg(test)]
+    pub(crate) fn was_read(&self) -> bool {
+        self.read.get().is_some()
     }
 
     /// The package at this version.
     #[must_use]
     pub fn package(&self) -> &Package {
         self.doc.package()
-    }
-
-    /// The workbook at this version, shared (what a dataset made from it may keep, to read
-    /// its cells' rich text when asked for).
-    #[must_use]
-    pub fn workbook(&self) -> &Arc<Workbook> {
-        &self.book
-    }
-
-    /// What reading this version's sources keeps.
-    #[must_use]
-    pub fn sources(&self) -> &SourceCache {
-        &self.sources
     }
 
     /// What the workbook's session has said once.
@@ -118,12 +169,12 @@ impl DocModel for Book {
         self.doc
             .apply(change)
             .map_err(|ooxml_session::ModelError::Package(e)| e)?;
-        // E5 replaces this with change-level updates: the workbook is read again from the
-        // changed package (about 1.3 ms on the largest measured workbook), its memos lost.
-        self.book =
-            Arc::new(Workbook::from_package(self.doc.package().clone())?.with_redaction(self.redaction.clone()));
-        self.regions = Arc::new(self.regions.renewed(&self.book)?);
-        self.sources = Arc::default();
+        // read again on first use, once for the version a commit makes (its prepare reads
+        // it: Book::read), not once per part
+        if let Some(Ok(read)) = self.read.get() {
+            self.regions_from = Arc::clone(&read.regions);
+        }
+        self.read = OnceLock::new();
         Ok(())
     }
 

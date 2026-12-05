@@ -8,9 +8,10 @@
 //! Must not: change a workbook but through the store, or keep state a refused call left: a
 //! refused call changes nothing.
 
-use crate::book::Book;
+use crate::book::{Book, Read};
 use crate::call::SheetsCall;
 use ooxml_opc::Package;
+use ooxml_session::edit_seam::{CallCommit, Made};
 use ooxml_session::problems::Problem;
 use ooxml_session::{
     AnyVersion, CallContext, DocKind, Finished, Format, FormatDoc, FormatRun, NewDocument, OpenEnv, Registry,
@@ -131,13 +132,14 @@ impl Format for SheetsFormat {
             book
         } else {
             let regions = declare(&book, declared, &settings)?;
-            book.with_regions(regions)
+            book.with_regions(regions).map_err(SessionError::format)?
         };
         // The write policies are checked against the workbook as it joins the session (0.1's
         // `check_policy`): a sheet, table or column it does not have refuses the open.
         let policies = session.map(|s| s.policies.clone()).unwrap_or_default();
         if !policies.is_empty() {
-            Allowed::resolve(book.workbook(), (book.regions(), book.sources(), &settings), &policies).map_err(
+            let read = book.read().map_err(SessionError::format)?;
+            Allowed::resolve(read.workbook(), (read.regions(), read.sources(), &settings), &policies).map_err(
                 |error| {
                     SessionError::Refused(match error {
                         PolicyError::Refused(refused) => config_refused(&refused),
@@ -218,6 +220,12 @@ impl SheetsDoc {
             .map(|s| s.doc())
             .ok_or_else(|| SessionError::Format("not a workbook's version".into()))
     }
+
+    /// `at` as the workbook it is, and what it reads from its package.
+    fn read(at: &AnyVersion) -> Result<(&Book, &Read), SessionError> {
+        let book = Self::book(at)?;
+        Ok((book, book.read().map_err(SessionError::format)?))
+    }
 }
 
 impl FormatDoc for SheetsDoc {
@@ -250,7 +258,7 @@ impl FormatDoc for SheetsDoc {
     /// in the workbook's order, then every declared table (one that replaces an Excel table
     /// as the declared one): a check of numbers reads them.
     fn value_sources(&self, at: &AnyVersion) -> Option<Vec<String>> {
-        let regions = Self::book(at).ok()?.regions();
+        let regions = Self::read(at).ok()?.1.regions();
         Some(
             regions
                 .tables()
@@ -260,13 +268,20 @@ impl FormatDoc for SheetsDoc {
         )
     }
 
+    /// The workbook's bytes, its shared strings compacted as Excel saves them where the
+    /// session's edits changed them (decision `sst-compact-on-save-2026-12-05`): no saved
+    /// file carries a text an edit replaced; an untouched workbook saves byte for byte.
     fn save(&self, at: &AnyVersion, _checked: bool) -> Result<Vec<u8>, SessionError> {
-        Ok(at.package().save()?)
+        let package = at.package();
+        match ooxml_sheets::write::compact_on_save(package).map_err(SessionError::format)? {
+            Some(compacted) => Ok(compacted.save()?),
+            None => Ok(package.save()?),
+        }
     }
 
     fn run(&self, tool: &dyn Tool, run: &FormatRun<'_>) -> ToolResult<Value> {
-        let book = match Self::book(run.doc.any()) {
-            Ok(book) => book,
+        let (book, read) = match Self::read(run.doc.any()) {
+            Ok(both) => both,
             Err(error) => return ToolResult::failed(ToolError::internal(error.to_string(), WHERE)),
         };
         let others: Vec<OtherDoc<'_>> = run
@@ -275,18 +290,29 @@ impl FormatDoc for SheetsDoc {
             .map(|(doc, opened)| OtherDoc {
                 doc,
                 kind: opened.kind().as_str(),
-                book: Self::book(opened.any()).ok().map(|other| OtherBook {
-                    book: other.workbook(),
-                    regions: other.regions(),
-                    sources: other.sources(),
+                book: Self::read(opened.any()).ok().map(|(other, read)| OtherBook {
+                    book: read.workbook(),
+                    regions: read.regions(),
+                    sources: read.sources(),
                     noted: other.noted(),
                     version: opened.number(),
                     name: opened.name(),
                 }),
             })
             .collect();
+        let editor = crate::editor::CallEditor {
+            commit: CallCommit {
+                store: self.stored.store(),
+                caller: &run.context.caller,
+                txn: run.txn,
+                made: run.made,
+            },
+            settings: &self.settings,
+        };
         let call = SheetsCall {
             book,
+            read,
+            editor: Some(&editor),
             settings: &self.settings,
             limits: &run.context.limits,
             name: run.named,
@@ -308,8 +334,19 @@ impl FormatDoc for SheetsDoc {
         result
     }
 
-    fn finish(&self, _made: Box<dyn Any + Send>, _run: &FormatRun<'_>) -> Option<Finished> {
-        None
+    fn finish(&self, made: Box<dyn Any + Send>, _run: &FormatRun<'_>) -> Option<Finished> {
+        let made = *made.downcast::<Made<Book>>().ok()?;
+        Some(made.finished(Book::package))
+    }
+
+    /// What a call touched, as xlsx-agent 0.1.43 says it (`docformat.touched`): each sheet
+    /// whose part, or a part it draws from, changed, in the workbook's order; every other part
+    /// changed but the content types.
+    fn touched(&self, before: &AnyVersion, after: &AnyVersion, _made: Option<&(dyn Any + Send + Sync)>) -> Vec<Value> {
+        let Ok((_, read)) = Self::read(after) else {
+            return Vec::new();
+        };
+        crate::touched::touched(read.workbook(), before.package(), after.package())
     }
 
     fn baseline(&self) -> Vec<Problem> {
@@ -320,7 +357,7 @@ impl FormatDoc for SheetsDoc {
     /// sheets (none withheld from the model), hidden sheets where there are any, tables (the
     /// Excel tables the workbook shows and the declared ones), and what to call next.
     fn summary(&self, at: &AnyVersion) -> Option<Map<String, Value>> {
-        let held = Self::book(at).ok()?;
+        let (_, held) = Self::read(at).ok()?;
         let (book, regions) = (held.workbook(), held.regions());
         let sheets: Vec<_> = book
             .sheets()
@@ -370,7 +407,13 @@ fn declare(book: &Book, declared: &[Declared], settings: &ReadSettings) -> Resul
             _ => None,
         })
         .collect();
-    declare_tables(book.workbook(), &tables, &hidden, settings).map_err(|error| match error {
+    declare_tables(
+        book.read().map_err(SessionError::format)?.workbook(),
+        &tables,
+        &hidden,
+        settings,
+    )
+    .map_err(|error| match error {
         DeclareError::Refused(refused) => SessionError::Refused(config_refused(&refused)),
         DeclareError::Unreadable(message) => SessionError::Refused(ToolError::internal(message, WHERE)),
     })

@@ -15,8 +15,10 @@
 
 mod book;
 mod call;
+mod editor;
 mod format;
 mod source;
+mod touched;
 mod undo_scope;
 
 pub use book::{Book, BookError};
