@@ -23,6 +23,7 @@ mod markdown;
 mod read;
 mod refusals;
 mod register;
+pub mod undo_scope;
 
 pub use alone::without_workbook;
 pub use call::{not_supported, refusal, Asked, BookCall, Noted, Sheets, SERVED};

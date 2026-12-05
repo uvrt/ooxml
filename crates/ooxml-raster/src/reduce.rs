@@ -113,6 +113,17 @@ pub(crate) fn png(data: &[u8], k: u8) -> Option<DecodedImage> {
     blocks.finish()
 }
 
+/// A CMYK pixel's sRGB, opaque: what its inks and key leave of white, (255 - ink)(255 - key)/255,
+/// no profile. jpeg-decoder hands every CMYK JPEG's samples as inks, inverting them whether or
+/// not Adobe's marker says they are stored inverted, and converts YCCK to them: as Office reads
+/// them (observations/cmyk-jpeg.json, word/observations/cmyk-jpeg-word.json). Office draws them
+/// through a CMYK profile: the platform's default, or one embedded; this plain conversion stands
+/// in until Windows PowerPoint's default is measured (decision cmyk-jpeg-2026-12-05).
+pub(crate) fn inks_to_srgb(c: u8, m: u8, y: u8, k: u8) -> [u8; 4] {
+    let channel = |v: u8| u8::try_from(u16::from(255 - v) * u16::from(255 - k) / 255).unwrap_or(u8::MAX);
+    [channel(c), channel(m), channel(y), 255]
+}
+
 /// A JPEG decoded halved `k` times: jpeg-decoder's scaled IDCT for up to three halvings, box
 /// averages for the rest; `None` where it cannot be (its decoded planes held within
 /// `most_bytes`).
@@ -137,12 +148,14 @@ pub(crate) fn jpeg(data: &[u8], k: u8, most_bytes: usize) -> Option<DecodedImage
             jpeg_decoder::PixelFormat::RGB24 => {
                 blocks.row(row.as_chunks::<3>().0.iter().map(|&[r, g, b]| [r, g, b, 255]))
             }
-            jpeg_decoder::PixelFormat::CMYK32 => blocks.row(row.as_chunks::<4>().0.iter().map(|&[c, m, y, k]| {
-                // jpeg-decoder hands the inks themselves (Adobe's inverted storage undone): each
-                // channel is what its ink and the key leave of white
-                let channel = |v: u8| u8::try_from(u16::from(255 - v) * u16::from(255 - k) / 255).unwrap_or(u8::MAX);
-                [channel(c), channel(m), channel(y), 255]
-            })),
+            jpeg_decoder::PixelFormat::CMYK32 => {
+                blocks.row(
+                    row.as_chunks::<4>()
+                        .0
+                        .iter()
+                        .map(|&[c, m, y, k]| inks_to_srgb(c, m, y, k)),
+                );
+            }
         }
     }
     blocks.finish()
@@ -152,6 +165,48 @@ pub(crate) fn jpeg(data: &[u8], k: u8, most_bytes: usize) -> Option<DecodedImage
 mod tests {
     use super::*;
     use resvg::tiny_skia::Pixmap;
+
+    /// The probe's eight ink patches (powerpoint/probes/cmyk_pictures.py) as Adobe CMYK, YCCK and
+    /// CMYK without Adobe's marker, decoded whole: each patch as Office reads it (inverted
+    /// whatever the marker says), through the plain conversion.
+    #[test]
+    fn cmyk_and_ycck_jpegs_read_their_inks_as_office_does() {
+        const INKS: [[u8; 4]; 8] = [
+            [0, 0, 0, 0],
+            [255, 0, 0, 0],
+            [0, 255, 0, 0],
+            [0, 0, 255, 0],
+            [0, 0, 0, 128],
+            [243, 106, 15, 0],
+            [40, 80, 0, 30],
+            [100, 30, 180, 60],
+        ];
+        let files: [(&str, &[u8]); 3] = [
+            ("adobe", include_bytes!("../tests/data/cmyk-patches-adobe.jpg")),
+            ("ycck", include_bytes!("../tests/data/cmyk-patches-ycck.jpg")),
+            ("plain", include_bytes!("../tests/data/cmyk-patches-plain.jpg")),
+        ];
+        for (name, data) in files {
+            let image = jpeg(data, 0, usize::MAX).unwrap_or_else(|| panic!("{name}"));
+            assert_eq!((image.width(), image.height()), (256, 128), "{name}");
+            for (n, [c, m, y, k]) in INKS.into_iter().enumerate() {
+                let (x, row) = (n % 4 * 64 + 32, n / 4 * 64 + 32);
+                let at = (row * 256 + x) * 4;
+                let got = &image.data()[at..at + 4];
+                // a marker-less file's samples are the inks, read inverted: ink times key
+                let want = if name == "plain" {
+                    let dark = |v: u8| u8::try_from(u16::from(v) * u16::from(k) / 255).unwrap_or(u8::MAX);
+                    [dark(c), dark(m), dark(y), 255]
+                } else {
+                    inks_to_srgb(c, m, y, k)
+                };
+                assert!(
+                    got.iter().zip(want).all(|(g, w)| g.abs_diff(w) <= 2),
+                    "{name} patch {n}: {got:?} {want:?}"
+                );
+            }
+        }
+    }
 
     /// A CMYK JPEG (Adobe's, as Photoshop and Pillow write it) halved by its scaled IDCT is its
     /// colours: a blue ink block (C 243, M 106, Y 15, K 0) beside a white one, as Pillow reads them.

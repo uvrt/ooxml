@@ -55,14 +55,14 @@ pub(super) enum Side<'s, 'c> {
 }
 
 impl Side<'_, '_> {
-    fn columns(&self) -> &[String] {
+    pub(super) fn columns(&self) -> &[String] {
         match self {
             Side::Table { cells, .. } => &cells.region.columns,
             Side::Dataset { table, .. } => table.columns(),
         }
     }
 
-    fn count(&self) -> usize {
+    pub(super) fn count(&self) -> usize {
         match self {
             Side::Table { cells, .. } => cells.region.rows(),
             Side::Dataset { table, .. } => table.rows(),
@@ -78,7 +78,7 @@ impl Side<'_, '_> {
     }
 
     /// The position (from 0) of its column `name`, case aside.
-    fn index(&self, name: &str) -> Result<usize, ToolError> {
+    pub(super) fn index(&self, name: &str) -> Result<usize, ToolError> {
         match self {
             Side::Table { cells, .. } => cells.region.column_index(name).map_err(|e| self.refuse(e)),
             Side::Dataset { table, .. } => table.column_index(name).map_err(|e| self.refuse(e)),
@@ -104,7 +104,7 @@ impl Side<'_, '_> {
     }
 
     /// Every row and column, read.
-    fn read(&self) -> Result<RowsTable, ToolError> {
+    pub(super) fn read(&self) -> Result<RowsTable, ToolError> {
         match self {
             Side::Table { cells, call } => RowsTable::of_table(cells, call),
             Side::Dataset { table, .. } => Ok(RowsTable::of_dataset(table)),
@@ -465,6 +465,7 @@ mod tests {
             keys: 0,
             date1904: false,
             formats: vec![None, None],
+            marks: std::collections::HashMap::new(),
         }
     }
 
