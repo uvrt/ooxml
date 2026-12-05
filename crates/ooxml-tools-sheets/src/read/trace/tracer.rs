@@ -147,7 +147,14 @@ impl Tracer {
         own: Option<String>,
         sources: Vec<(String, Vec<String>)>,
     ) -> Trace {
-        let names = self.index.names_in(&values, own.as_deref());
+        // a dataset's list names nothing itself (0.1 held it as a tuple, which `names_in`
+        // passed by): its items are named by the source rows they came from
+        let texts: Map<String, Value> = values
+            .iter()
+            .filter(|(_, v)| !v.is_array())
+            .map(|(k, v)| (k.clone(), v.clone()))
+            .collect();
+        let names = self.index.names_in(&texts, own.as_deref());
         if !self.values.contains_key(address) {
             self.values.insert(address.to_owned(), Value::Object(values));
         }

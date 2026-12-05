@@ -103,6 +103,7 @@ fn read_value(value: &DatasetValue) -> ReadValue {
         formula_withheld: false,
         cleaned: false,
         unmatched: false,
+        whole: true,
     }
 }
 
