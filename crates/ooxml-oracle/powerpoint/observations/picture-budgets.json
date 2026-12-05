@@ -6,15 +6,17 @@
  "date": "2026-12-04",
  "answer": "PowerPoint for Mac draws a 1.09 Gpx PNG (33,000 x 33,000; peak 5.1 GB resident; its PDF export fails), a 96 Mpx JPEG, baseline and progressive, and a 72 Mpx WebP (peak 1.5 GB). It shows a placeholder for a PNG with a side over 65,535 px (70,000 x 100), for a header-only PNG of 65,535 x 65,535 whose body is cut off, for a 72 Mpx GIF and for a picture whose media part is absent. A 400 x 300 PNG whose body is cut off is drawn as far as it decodes (transparent: the white slide shows), with no placeholder. No deck failed to open or hung.",
  "looks": {
-  "placeholder": "The picture's outline as the slide gives it; inside the frame a white fill and a thin bevelled inner border (grey right and bottom, as on screen); a 14 x 16 pt icon (a red cross in a box) at the frame's left + 7 pt, top + 7 pt; one line of text in Segoe UI starting at the frame's left + 27 pt, its baseline at the frame's top + 18.4 pt, black. Measured from PowerPoint's PDF of png-side@en_US and absent@en_US (the same objects at the same places) and their screen captures.",
+  "placeholder": "The frame filled white, a 1 pt grey border inside it on all four sides (#6D6D6D on screen; the PDF strokes it black), a 14 x 16 pt icon at the frame's left + 7 pt, top + 7 pt, and one line of text in Segoe UI 10.5 pt, black, its origin at the frame's left + 27 pt and its baseline at the frame's top + 18.36 pt; the picture's outline over them. Measured from PowerPoint's PDF of png-side@en_US and absent@en_US (the same objects at the same places) and their screen captures (Display P3: sRGB red reads 235,50,35; greys read as they are).",
   "text": {
    "en-US": "The picture can't be displayed.",
    "nl": "De afbeelding kan niet worden weergegeven."
   },
-  "text_note": "en-US measured with PowerPoint started with -AppleLocale en_US -AppleLanguages (en-US) (Session.launch); nl from the machine's own Dutch PowerPoint. The apostrophe is U+0027 (from the PDF's text)."
+  "text_note": "en-US measured with PowerPoint started with -AppleLocale en_US -AppleLanguages (en-US) (Session.launch); nl from the machine's own Dutch PowerPoint. The apostrophe is U+0027 (from the PDF's text).",
+  "icon": "A 14 x 16 bitmap drawn at 1 pt a pixel (smoothed on screen), rows top to bottom, g #808080, s #C0C0C0, k #000000, w #FFFFFF, r #FF0000: gggggggggggggg, gwwwwwwwwwwwsk x4, gwwwrrwwrrwwsk, gwwwwrrrrwwwsk, gwwwwwrrwwwwsk, gwwwwrrrrwwwsk, gwwwrrwwrrwwsk, gwwwwwwwwwwwsk x4, gssssssssssssk, kkkkkkkkkkkkkk.",
+  "outline": "PowerPoint's PDF draws a picture's outline wholly outside its frame (the probe's 6 pt line centred 3 pt outside the frame), for a drawn picture (webp-72mpx) as for a placeholder; ooxml-render centres a picture's outline on its frame, as 0.3.10 did. Not changed here (reported)."
  },
  "limits_not_measured": "The GIF limit is not measured: a 72 Mpx GIF shows the placeholder, smaller ones were not tried. Whether a valid (not truncated) PNG of 65,535 x 65,535 draws is not measured: the header-only one shows the placeholder, which a 400 x 300 one cut off the same way does not.",
- "ooxml": "ooxml-raster (decision picture-budgets-2026-12-04, main's rulings 2026-12-04): a PNG within the 65,535 px side is streamed reduced however large (indexed included); a JPEG reduced by its scaled decode; an interlaced PNG or a WebP over 64 Mpx decoded whole within 128 Mpx (512 MiB) and halved, refused above it (a gap against PowerPoint for WebP from 128 Mpx to the format's 268 Mpx); a GIF over 64 Mpx refused (PowerPoint shows its placeholder too).",
+ "ooxml": "ooxml-raster (decision picture-budgets-2026-12-04, main's rulings 2026-12-04): a PNG within the 65,535 px side is streamed reduced however large (indexed included); a JPEG reduced by its scaled decode; an interlaced PNG or a WebP over 64 Mpx decoded whole within 128 Mpx (512 MiB) and halved, refused above it (a gap against PowerPoint for WebP from 128 Mpx to the format's 268 Mpx); a GIF over 64 Mpx refused (PowerPoint shows its placeholder too). A side over 65,535 px and a GIF over 64 Mpx draw the placeholder (decision picture-placeholder-2026-12-05).",
  "cases": {
   "jpeg-96mpx": {
    "media_bytes": 1500630,
@@ -406,5 +408,8 @@
     "other": 0.004
    }
   }
- }
+ },
+ "placeholder_decision": "picture-placeholder-2026-12-05",
+ "looks_not_measured": "A frame smaller than the text, a frame of another geometry, a flipped or rotated frame, and a picture's effects on the placeholder: ooxml draws the text unclipped, the border as the frame's rectangle, the placeholder unmirrored (its outline mirrored as the picture's) and no effects.",
+ "ooxml_placeholder": "ooxml-slides-render (decision picture-placeholder-2026-12-05): a picture whose part does not read, or whose header refuses it (a side over 65,535 px, a GIF over 64 Mpx: ooxml_raster::refused_by_header), is lowered to the placeholder in the SVG, and so in the PNG; its text in the caller's language (RenderOptions::language): en-US's, Dutch's for nl, en-US's for any other. A picture refused only when drawn (a body cut off, a WebP or interlaced PNG over 128 Mpx, a progressive JPEG over 512 MiB of coefficients) is left out of the PNG, its outline kept, with its note."
 }
