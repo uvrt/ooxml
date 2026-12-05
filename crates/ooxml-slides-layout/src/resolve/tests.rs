@@ -277,3 +277,65 @@ fn a_table_is_resolved_through_its_built_in_style() {
         "wholeTbl's 1 pt outline"
     );
 }
+
+/// pptx2svg's frozen SmartArt deck: slide 1 a title and a diagram (frame `3`) whose cached
+/// drawing is `ppt/diagrams/drawing1.xml`.
+const SMARTART: &[u8] = include_bytes!("../../../ooxml-oracle/frozen/pptx2svg/decks/corpus/powerpoint-smartart.pptx");
+
+#[test]
+fn a_diagram_shows_its_cached_drawing_resolved_as_the_slide_s_shapes() {
+    let deck = deck(SMARTART, None);
+    let entry = &deck.slides()[0];
+    let slide = resolve_slide(&deck, entry).unwrap().unwrap();
+    let frame = slide
+        .elements
+        .iter()
+        .find(|e| e.info.id.as_deref() == Some("3"))
+        .unwrap();
+    let Kind::Diagram(look) = &frame.kind else {
+        panic!("not drawn from its drawing: {:?}", frame.kind);
+    };
+    assert_eq!(look.part, "ppt/diagrams/drawing1.xml");
+    assert_eq!(look.children.len(), look.shapes.len(), "none hidden");
+    let first = &look.children[0];
+    assert_eq!(first.path, [frame.path[0], 0], "below the frame's path");
+    let Kind::Shape(shape) = &first.kind else {
+        panic!("a shape");
+    };
+    let Some(Resolved::Solid(fill)) = shape.fill.as_ref().map(|p| &p.fill) else {
+        panic!("a solid fill: {:?}", shape.fill);
+    };
+    assert_eq!(
+        fill.hex().to_lowercase(),
+        "#4472c4",
+        "accent1 through the slide's theme"
+    );
+    assert!(shape.text_transform.is_some(), "dsp:txXfrm places its text");
+    let run = first_run(first);
+    assert_eq!(
+        run.properties.colour.as_ref().map(|c| c.hex.to_lowercase()),
+        Some("#ffffff".into()),
+        "fontRef lt1"
+    );
+    // a drawing that does not read leaves the frame as it was
+    let broken = deck_with_rels(SMARTART);
+    let slide = resolve_slide(&broken, &broken.slides()[0]).unwrap().unwrap();
+    let frame = slide
+        .elements
+        .iter()
+        .find(|e| e.info.id.as_deref() == Some("3"))
+        .unwrap();
+    assert_eq!(frame.kind, Kind::Frame("diagram".into()));
+}
+
+/// [`SMARTART`] with its first diagram's data model relationship pointing nowhere.
+fn deck_with_rels(bytes: &[u8]) -> Deck {
+    deck(
+        bytes,
+        Some((
+            "ppt/slides/_rels/slide1.xml.rels",
+            "../diagrams/data1.xml",
+            "../diagrams/missing.xml",
+        )),
+    )
+}

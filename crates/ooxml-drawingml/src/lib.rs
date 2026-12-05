@@ -10,7 +10,8 @@
 //!   effects -- with a style reference's `phClr` -- to concrete colours ([`resolve`]);
 //! - the drawable elements a chart is lowered to ([`drawable`]);
 //! - a SmartArt diagram's data model as an editor shows it: its nodes and their summary
-//!   ([`diagram`]); and as an editor changes it: a node's text, a node added or removed, the
+//!   ([`diagram`]); its cached drawing found and read as a shape tree for the painters
+//!   ([`diagram::drawing`]); and as an editor changes it: a node's text, a node added or removed, the
 //!   cached drawing patched or dropped ([`diagram_edit`]; T6d);
 //! - an SVG picture as Office stores one: the blip's SVG extension, the SVG read as untrusted
 //!   data and its own size, restated in pixels for a rasteriser ([`svg_picture`]), and

@@ -30,7 +30,7 @@ fn waiting_edit<T>(_: &T, call: &DeckCall<'_>) -> ToolResult<Value> {
 /// Every deck tool, in the order pptx-agent offers them (the session's own -- `open_document`,
 /// `undo`, `batch`, `read_batch`... -- are the host's).
 pub fn register(r: &mut impl Registrar<Slides>) {
-    r.read::<SaveDocument>(waiting_read);
+    r.read::<SaveDocument>(crate::save_document::save_document);
     r.read::<FindText>(crate::read::find_text::find_text);
     r.edit::<ReplaceText>(crate::text::replace_text::replace_text);
     r.read::<Render>(waiting_read);

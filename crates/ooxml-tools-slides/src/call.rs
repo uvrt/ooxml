@@ -26,7 +26,7 @@ use std::sync::Arc;
 
 /// The tools a deck is served by today, besides the session's history (`undo`): what a
 /// not-supported refusal names as the way out.
-pub const SERVED: [&str; 23] = [
+pub const SERVED: [&str; 24] = [
     "open_document",
     "close_document",
     "read_blob",
@@ -34,6 +34,7 @@ pub const SERVED: [&str; 23] = [
     "find_text",
     "replace_text",
     "check",
+    "save_document",
     "describe",
     "ppt_read_slides",
     "ppt_design_facts",
@@ -98,6 +99,10 @@ pub struct DeckCall<'a> {
     pub sources: DeckSources<'a>,
     /// What a check reads beside the deck.
     pub checking: DeckChecking<'a>,
+    /// The deck as the session opened it, where the call saves it (`save_document` brings
+    /// `app.xml` up to date with what changed since); `None` for any other call, or outside a
+    /// session.
+    pub opened: Option<&'a Deck>,
 }
 
 /// What a check reads beside the deck: the application's minimum text sizes, and the

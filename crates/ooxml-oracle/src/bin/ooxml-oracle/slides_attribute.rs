@@ -2,10 +2,10 @@
 //! (`ooxml_oracle::slides_attribute`): `slides-attribute MODELS TEXTS DECKS --out FILE
 //! [--svgs SVGS]`, with MODELS and TEXTS the corpus's frozen models and text layouts
 //! (`<name>.json` for each `DECKS/<name>.pptx`) and SVGS its frozen drawings
-//! (`<name>/slide-NN.svg`), by which its tables are attributed. Writes FILE, kept with the corpus outside the repository, for the
+//! (`<name>/slide-NN.svg`), by which its tables and diagrams are attributed. Writes FILE, kept with the corpus outside the repository, for the
 //! differentials' `--known-local FILE`, and prints the entries counted by decision.
 
-use ooxml_oracle::slides_attribute::{attribute_deck, attribute_tables, LocalKnown};
+use ooxml_oracle::slides_attribute::{attribute_deck, attribute_drawn, LocalKnown};
 use ooxml_oracle::slides_model::Known;
 use ooxml_oracle::slides_svg::{fingerprinted, SvgKnown};
 use std::collections::BTreeMap;
@@ -96,7 +96,7 @@ pub fn main(args: Vec<String>) {
         if let Some(svgs) = &svgs {
             let python = frozen_svgs(&svgs.join(&name));
             if !python.is_empty() {
-                attribute_tables(&deck, &python, &painting, &mut found);
+                attribute_drawn(&deck, &python, &painting, &mut found);
             }
         }
         if !found.is_empty() {

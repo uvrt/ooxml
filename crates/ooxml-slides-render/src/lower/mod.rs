@@ -17,8 +17,14 @@
 //! - each fill, a picture fill's picture loaded (a type 0.3.10 cannot embed drawn as no fill),
 //!   and the background's fill.
 //!
-//! Must not: resolve (the slide arrives resolved), lay out or paint. Charts, diagrams and
-//! the other graphic frames but objects are R3c's: not lowered yet.
+//! - a SmartArt diagram's cached drawing as a group in its frame, in the drawing's child
+//!   space, each shape lowered as a slide's is, its relationships read in the drawing's part,
+//!   addressed as 0.3.10 addresses it (`data-pptx-id` the frame's id, the top shape's index
+//!   and the shape's own id: `267.4/2/0`); a diagram whose drawing does not read as the empty
+//!   frame 0.3.10 draws.
+//!
+//! Must not: resolve (the slide arrives resolved), lay out or paint. Charts and the other
+//! graphic frames but objects and diagrams are R3c's: not lowered yet.
 
 pub mod faces;
 pub mod media;
@@ -54,6 +60,21 @@ struct Sheets {
     slide: Option<Arc<SlidePart>>,
     layout: Option<Arc<LayoutPart>>,
     master: Option<Arc<MasterPart>>,
+}
+
+/// The shape tree a member's path leads into, with its part: its layer's sheet, or a
+/// diagram's drawing below its frame.
+#[derive(Clone, Copy)]
+struct Scope<'s> {
+    /// The tree.
+    shapes: &'s [Node],
+    /// Its part.
+    part: &'s str,
+    /// How many leading steps of a member's path lead to the tree (a diagram frame's path).
+    depth: usize,
+    /// A diagram's id prefix: the layer's and the frame's id (`267.4`, `dgm` where the frame
+    /// states none).
+    diagram: Option<&'s str>,
 }
 
 /// One slide's lowering.
@@ -96,7 +117,11 @@ pub fn lower_slide(
     };
     Ok(Lowered {
         background: slide.background.as_ref().and_then(|p| lowering.fill(p)),
-        elements: slide.elements.iter().filter_map(|e| lowering.element(e)).collect(),
+        elements: slide
+            .elements
+            .iter()
+            .filter_map(|e| lowering.element(e, lowering.sheet(e.layer)?))
+            .collect(),
     })
 }
 
@@ -115,29 +140,43 @@ fn node_at<'n>(shapes: &'n [Node], path: &[usize]) -> Option<&'n Node> {
 
 impl Lowering<'_> {
     /// The shape tree and part of `layer`.
-    fn sheet(&self, layer: Layer) -> Option<(&[Node], &str)> {
+    fn sheet(&self, layer: Layer) -> Option<Scope<'_>> {
         let s = &self.sheets;
+        let (shapes, part) = match layer {
+            Layer::Slide => (&s.slide.as_ref()?.sheet.shapes, self.entry.part.as_str()),
+            Layer::Layout => (&s.layout.as_ref()?.sheet.shapes, self.entry.layout.as_deref()?),
+            Layer::Master => (&s.master.as_ref()?.sheet.shapes, self.entry.master.as_deref()?),
+            Layer::Notes => return None,
+        };
+        Some(Scope {
+            shapes,
+            part,
+            depth: 0,
+            diagram: None,
+        })
+    }
+
+    /// The id prefix of `layer`'s members: `mst:`, `lay:`, the slide's id and a point.
+    fn layer_prefix(&self, layer: Layer) -> String {
         match layer {
-            Layer::Slide => Some((&s.slide.as_ref()?.sheet.shapes, &self.entry.part)),
-            Layer::Layout => Some((&s.layout.as_ref()?.sheet.shapes, self.entry.layout.as_deref()?)),
-            Layer::Master => Some((&s.master.as_ref()?.sheet.shapes, self.entry.master.as_deref()?)),
-            Layer::Notes => None,
+            Layer::Master => "mst:".to_owned(),
+            Layer::Layout => "lay:".to_owned(),
+            Layer::Slide | Layer::Notes => format!("{}.", self.entry.id),
         }
     }
 
     /// What addresses `element`: its id, its path, its alternative text, its hyperlink (`rel`,
-    /// read in its layer's part).
-    fn meta(&self, element: &Resolved, rel: Option<&str>) -> Meta {
-        let prefix = match element.layer {
-            Layer::Master => "mst:".to_owned(),
-            Layer::Layout => "lay:".to_owned(),
-            Layer::Slide | Layer::Notes => format!("{}.", self.entry.id),
+    /// read in its scope's part).
+    fn meta(&self, element: &Resolved, scope: Scope<'_>, rel: Option<&str>) -> Meta {
+        let prefix = match (scope.diagram, element.path.get(scope.depth)) {
+            (Some(diagram), Some(index)) => format!("{diagram}/{index}/"),
+            _ => self.layer_prefix(element.layer),
         };
         let info = &element.info;
         let path: Vec<String> = element.path.iter().map(ToString::to_string).collect();
         Meta {
             alt_text: info.alt_text.clone().or_else(|| info.name.clone()),
-            hyperlink: rel.and_then(|rel| self.hyperlink(element.layer, rel)),
+            hyperlink: rel.and_then(|rel| self.hyperlink(scope.part, rel)),
             element_id: info
                 .id
                 .as_deref()
@@ -148,8 +187,7 @@ impl Lowering<'_> {
     }
 
     /// A hyperlink relationship's target, as written.
-    fn hyperlink(&self, layer: Layer, rel: &str) -> Option<Hyperlink> {
-        let (_, part) = self.sheet(layer)?;
+    fn hyperlink(&self, part: &str, rel: &str) -> Option<Hyperlink> {
         let rels = self.deck.package().relationships(part).ok()?;
         rels.get(rel).map(|r| Hyperlink {
             url: r.target.clone(),
@@ -158,16 +196,15 @@ impl Lowering<'_> {
     }
 
     /// The source node `element` was resolved from.
-    fn node(&self, element: &Resolved) -> Option<&Node> {
-        let (shapes, _) = self.sheet(element.layer)?;
-        node_at(shapes, &element.path)
+    fn node<'s>(element: &Resolved, scope: Scope<'s>) -> Option<&'s Node> {
+        node_at(scope.shapes, element.path.get(scope.depth..)?)
     }
 
-    fn element(&self, element: &Resolved) -> Option<Element> {
+    fn element(&self, element: &Resolved, scope: Scope<'_>) -> Option<Element> {
         let effects = element.effects.as_ref().map(paint::effects);
         Some(match &element.kind {
             Kind::Shape(look) => {
-                let rel = match self.node(element) {
+                let rel = match Self::node(element, scope) {
                     Some(Node::Shape(s)) => s.hyperlink.as_deref(),
                     _ => None,
                 };
@@ -178,15 +215,14 @@ impl Lowering<'_> {
                     outline: look.outline.as_ref().map(paint::outline),
                     text: look.text.as_ref().map(|t| {
                         let mut body = self.fitting.drawable(t, element.layer);
-                        let part = self.sheet(element.layer).map(|(_, part)| part);
-                        self.pictures.picture_bullets(t, part, &mut body);
+                        self.pictures.picture_bullets(t, Some(scope.part), &mut body);
                         faces::name_east_asian_faces(&mut body);
                         body
                     }),
-                    text_transform: None,
+                    text_transform: look.text_transform,
                     text_rect: text_rect(look),
                     effects,
-                    meta: self.meta(element, rel),
+                    meta: self.meta(element, scope, rel),
                 }))
             }
             Kind::Connector { geometry, outline } => Element::Connector(Box::new(Connector {
@@ -194,25 +230,44 @@ impl Lowering<'_> {
                 geometry: paint::geometry(geometry),
                 outline: outline.as_ref().map(paint::outline),
                 effects,
-                meta: self.meta(element, None),
+                meta: self.meta(element, scope, None),
             })),
             Kind::Group { child, children } => Element::Group(Box::new(Group {
                 transform: element.transform,
                 child_transform: *child,
-                children: children.iter().filter_map(|c| self.element(c)).collect(),
-                meta: self.meta(element, None),
+                children: children.iter().filter_map(|c| self.element(c, scope)).collect(),
+                meta: self.meta(element, scope, None),
             })),
-            Kind::Picture { .. } => return self.picture(element),
-            Kind::Frame(what) if what == "ole" => return self.object(element),
-            Kind::Table(look) => Element::Table(Box::new(self.table(element, look))),
+            Kind::Diagram(look) => {
+                let own = element.info.id.as_deref().filter(|id| !id.is_empty()).unwrap_or("dgm");
+                let diagram = format!("{}{own}", self.layer_prefix(element.layer));
+                let inside = Scope {
+                    shapes: &look.shapes,
+                    part: &look.part,
+                    depth: element.path.len(),
+                    diagram: Some(&diagram),
+                };
+                Element::Group(Box::new(Group {
+                    transform: element.transform,
+                    child_transform: look.child,
+                    children: look.children.iter().filter_map(|c| self.element(c, inside)).collect(),
+                    meta: self.meta(element, scope, None),
+                }))
+            }
+            Kind::Picture { .. } => return self.picture(element, scope),
+            Kind::Frame(what) if what == "ole" => return self.object(element, scope),
+            Kind::Frame(what) if what == "diagram" => {
+                return Some(empty_frame(self.meta(element, scope, None), element))
+            }
+            Kind::Table(look) => Element::Table(Box::new(self.table(element, scope, look))),
             Kind::Frame(_) => return None,
         })
     }
 
     /// A table: its grid, each cell's text (laid out as a shape's is, its picture bullets
     /// loaded), fill and edges, and its style's background.
-    fn table(&self, element: &Resolved, look: &TableLook) -> Table {
-        let part = self.sheet(element.layer).map(|(_, part)| part);
+    fn table(&self, element: &Resolved, scope: Scope<'_>, look: &TableLook) -> Table {
+        let part = Some(scope.part);
         let cell = |c: &TableCellLook| TableCell {
             text: c.text.as_ref().map(|t| {
                 let mut body = self.fitting.drawable(t, element.layer);
@@ -245,7 +300,7 @@ impl Lowering<'_> {
             columns: look.columns.clone(),
             background: look.background.as_ref().and_then(|p| self.fill(p)),
             effects: look.effects.as_ref().map(paint::effects),
-            meta: self.meta(element, None),
+            meta: self.meta(element, scope, None),
         }
     }
 
@@ -273,7 +328,7 @@ impl Lowering<'_> {
 
     /// A picture: none where its picture does not read; a grey box for a metafile with
     /// nothing drawable.
-    fn picture(&self, element: &Resolved) -> Option<Element> {
+    fn picture(&self, element: &Resolved, scope: Scope<'_>) -> Option<Element> {
         let (
             Some(Node::Picture(p)),
             Kind::Picture {
@@ -281,11 +336,11 @@ impl Lowering<'_> {
                 outline,
                 blip_effects,
             },
-        ) = (self.node(element), &element.kind)
+        ) = (Self::node(element, scope), &element.kind)
         else {
             return None;
         };
-        let (_, part) = self.sheet(element.layer)?;
+        let part = scope.part;
         // a picture PowerPoint cannot display draws its placeholder in the frame (decision
         // picture-placeholder-2026-12-05): one it names whose part does not read, or whose
         // header refuses it (a side over 65,535 px, a GIF over the picture budget); a picture
@@ -306,7 +361,7 @@ impl Lowering<'_> {
                 geometry.as_ref().map(paint::geometry),
                 outline.as_ref().map(paint::outline),
                 self.fitting.language,
-                self.meta(element, p.hyperlink.as_deref()),
+                self.meta(element, scope, p.hyperlink.as_deref()),
             ));
         };
         let Some(media) = media.drawable() else {
@@ -322,7 +377,7 @@ impl Lowering<'_> {
                 text_transform: None,
                 text_rect: None,
                 effects: None,
-                meta: self.meta(element, None),
+                meta: self.meta(element, scope, None),
             })));
         };
         Some(Element::Image(Box::new(Image {
@@ -336,17 +391,17 @@ impl Lowering<'_> {
             tile: p.tile.as_ref().map(paint::tile),
             geometry: geometry.as_ref().map(paint::geometry),
             outline: outline.as_ref().map(paint::outline),
-            meta: self.meta(element, p.hyperlink.as_deref()),
+            meta: self.meta(element, scope, p.hyperlink.as_deref()),
         })))
     }
 
     /// An object (`p:oleObj`) drawn as its preview picture, else as an empty frame (0.3.10's
     /// `_empty_graphic_frame`).
-    fn object(&self, element: &Resolved) -> Option<Element> {
-        let Some(Node::Frame(frame)) = self.node(element) else {
+    fn object(&self, element: &Resolved, scope: Scope<'_>) -> Option<Element> {
+        let Some(Node::Frame(frame)) = Self::node(element, scope) else {
             return None;
         };
-        let (_, part) = self.sheet(element.layer)?;
+        let part = scope.part;
         let preview = frame
             .fallback
             .as_deref()
@@ -354,17 +409,7 @@ impl Lowering<'_> {
             .and_then(media::Media::drawable)
             .filter(|m| media::supported(&m.mime));
         let Some(media) = preview else {
-            return Some(Element::Shape(Box::new(Shape {
-                transform: element.transform,
-                geometry: drawable::Geometry::default(),
-                fill: None,
-                outline: None,
-                text: None,
-                text_transform: None,
-                text_rect: None,
-                effects: None,
-                meta: self.meta(element, None),
-            })));
+            return Some(empty_frame(self.meta(element, scope, None), element));
         };
         Some(Element::Image(Box::new(Image {
             transform: element.transform,
@@ -377,9 +422,25 @@ impl Lowering<'_> {
             tile: None,
             geometry: None,
             outline: None,
-            meta: self.meta(element, None),
+            meta: self.meta(element, scope, None),
         })))
     }
+}
+
+/// A frame drawn as nothing but its place (0.3.10's `_empty_graphic_frame`): an object with
+/// no preview, a diagram whose drawing does not read.
+fn empty_frame(meta: Meta, element: &Resolved) -> Element {
+    Element::Shape(Box::new(Shape {
+        transform: element.transform,
+        geometry: drawable::Geometry::default(),
+        fill: None,
+        outline: None,
+        text: None,
+        text_transform: None,
+        text_rect: None,
+        effects: None,
+        meta,
+    }))
 }
 
 /// A custom geometry's text rectangle, with the adjustments and guides it is evaluated with.
