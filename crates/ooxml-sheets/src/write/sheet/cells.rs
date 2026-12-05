@@ -175,6 +175,7 @@ impl SheetEdit {
                 }
             }
         }
+        let was_string = found.as_ref().is_some_and(|(_, _, n)| n.attribute(None, "t") == Some("s"));
         let (place, at, node) = match found {
             Some(found) => found,
             None => {
@@ -202,6 +203,8 @@ impl SheetEdit {
         let emptied = matches!(value, CellWrite::Blank)
             && written.attribute(None, "s").is_none()
             && written.child_elements().next().is_none();
+        let is_string = !emptied && written.attribute(None, "t") == Some("s");
+        self.string_cells += i64::from(is_string) - i64::from(was_string);
         if emptied {
             self.take_out(place, at)?;
         } else {

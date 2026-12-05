@@ -34,6 +34,66 @@ struct Edit {
     broken: bool,
 }
 
+/// Writes text into Stock!K1, as an edit writes it.
+struct Text(&'static str);
+
+impl BookEdit for Text {
+    fn prepare(&self, head: &Head<'_>) -> Result<Prepared, ToolError> {
+        let mut writer = WorkbookWriter::for_edit(head.package.clone()).unwrap();
+        writer
+            .write("Stock", Cell { row: 1, column: 11 }, &CellWrite::Text(self.0.into()), None)
+            .unwrap();
+        Ok(Prepared {
+            out: Value::Null,
+            package: writer.finish_package().unwrap(),
+            reads: Vec::new(),
+        })
+    }
+}
+
+fn has(package: &Package, part: &str, text: &str) -> bool {
+    let bytes = package.read(part).unwrap().unwrap();
+    String::from_utf8_lossy(&bytes).contains(text)
+}
+
+#[test]
+fn an_edit_keeps_the_text_it_replaced_until_the_save_compacts_the_strings() {
+    let store = store();
+    let caller = Caller::named("w");
+    let made = Mutex::new(None);
+    let settings = ReadSettings::default();
+    let editor = CallEditor {
+        commit: CallCommit {
+            store: &store,
+            caller: &caller,
+            txn: None,
+            made: &made,
+        },
+        settings: &settings,
+    };
+    editor.run(&Text("zq-first-text")).unwrap();
+    let before = store.snapshot();
+    editor.run(&Text("zq-second-text")).unwrap();
+    let after = store.snapshot();
+    let (then, now) = (before.doc().package(), after.doc().package());
+    // only the sheet written and the shared strings changed: no other sheet renumbered
+    let mut changed = now.changed_parts(then);
+    changed.sort();
+    assert_eq!(changed, ["xl/sharedStrings.xml", "xl/worksheets/sheet1.xml"]);
+    assert!(has(now, "xl/sharedStrings.xml", "zq-first-text"));
+    let saved = ooxml_sheets::write::compact_on_save(now).unwrap().unwrap();
+    assert!(!has(&saved, "xl/sharedStrings.xml", "zq-first-text"));
+    assert!(has(&saved, "xl/sharedStrings.xml", "zq-second-text"));
+}
+
+#[test]
+fn an_untouched_workbook_is_saved_as_it_was() {
+    let store = store();
+    assert!(ooxml_sheets::write::compact_on_save(store.snapshot().doc().package())
+        .unwrap()
+        .is_none());
+}
+
 impl BookEdit for Edit {
     fn prepare(&self, head: &Head<'_>) -> Result<Prepared, ToolError> {
         let package = if self.broken {

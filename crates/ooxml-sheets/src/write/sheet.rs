@@ -44,6 +44,8 @@ pub(crate) struct SheetEdit {
     pub(crate) changed: bool,
     /// Whether a formula was written, replaced or released (the calculation chain goes).
     pub(crate) formulas_changed: bool,
+    /// How many more cells hold a shared string than when the sheet was opened.
+    pub(crate) string_cells: i64,
 }
 
 impl SheetEdit {
@@ -63,6 +65,7 @@ impl SheetEdit {
             rows: Vec::new(),
             changed: false,
             formulas_changed: false,
+            string_cells: 0,
         };
         sheet.index()?;
         Ok(sheet)

@@ -72,6 +72,10 @@ pub struct WorkbookWriter {
     tables: BTreeMap<String, Arc<Element>>,
     /// Whether `calcPr fullCalcOnLoad` was asked for.
     full_calculation: bool,
+    /// Whether finishing compacts the shared strings as Excel saves them (a whole file
+    /// written: a chart's workbook), or only appends and recounts them (an edit in a
+    /// session, whose save compacts: [`compact_on_save`]).
+    compact: bool,
     /// Whether the calculation chain goes whatever was written ([`WorkbookWriter::invalidate_calculation`]).
     drop_chain: bool,
 }
@@ -113,6 +117,21 @@ impl WorkbookWriter {
             tables: BTreeMap::new(),
             full_calculation: false,
             drop_chain: false,
+            compact: true,
+        })
+    }
+
+    /// The workbook `package` holds, opened for an edit in a session: new strings appended
+    /// and the counts brought up to date, nothing dropped or renumbered, so only the sheets
+    /// written and the shared strings change (decision `sst-compact-on-save-2026-12-05`:
+    /// the session's save compacts, as Excel's does).
+    ///
+    /// # Errors
+    /// As [`WorkbookWriter::of`].
+    pub fn for_edit(package: Package) -> Result<WorkbookWriter, SheetsError> {
+        Ok(WorkbookWriter {
+            compact: false,
+            ..WorkbookWriter::of(package)?
         })
     }
 
@@ -412,9 +431,15 @@ impl WorkbookWriter {
             package = with_root(&package, &sheet.part, &sheet.root)?;
             changed = true;
         }
+        let string_cells: i64 = self.sheets.values().flatten().map(|s| s.string_cells).sum();
         if let Some(mut strings) = self.strings.take() {
-            if strings.changed || any_sheet {
-                package = self.shared_strings(package, &mut strings)?;
+            if self.compact {
+                if strings.changed || any_sheet {
+                    package = self.shared_strings(package, &mut strings)?;
+                }
+            } else if strings.changed || string_cells != 0 {
+                let stated = strings.stated_count().unwrap_or(0);
+                strings.recount(usize::try_from(stated.saturating_add(string_cells)).unwrap_or(0));
             }
             if strings.changed {
                 package = with_root(&package, &strings.part, &strings.root)?;
@@ -546,4 +571,27 @@ fn parallel<T: Send>(
 fn with_root(package: &Package, part: &str, root: &Arc<Element>) -> Result<Package, SheetsError> {
     let tree = package.tree(part)?.unwrap_or_else(|| Tree::from_root(Arc::clone(root)));
     Ok(package.with_tree(part, tree.with_root(Arc::clone(root)))?)
+}
+
+/// `package` with its shared strings as Excel saves them ([`WorkbookWriter::finish`]'s
+/// compaction: the items no cell uses dropped, the sheets renumbered, the counts brought up
+/// to date), where a session's edits changed them (its part no longer the archive's entry);
+/// `None` where nothing changes. What a session's save of an edited workbook runs, so no
+/// saved file carries a text an edit replaced (decision `sst-compact-on-save-2026-12-05`).
+///
+/// # Errors
+/// A part's XML error.
+pub fn compact_on_save(package: &Package) -> Result<Option<Package>, SheetsError> {
+    let writer = WorkbookWriter::of(package.clone())?;
+    let Some(mut strings) = writer.strings.clone() else {
+        return Ok(None);
+    };
+    if matches!(package.part(&strings.part), None | Some(ooxml_opc::PartVersion::Raw(_))) {
+        return Ok(None);
+    }
+    let mut out = writer.shared_strings(package.clone(), &mut strings)?;
+    if strings.changed {
+        out = with_root(&out, &strings.part, &strings.root)?;
+    }
+    Ok((!out.same_parts(package)).then_some(out))
 }

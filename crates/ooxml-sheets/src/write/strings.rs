@@ -15,7 +15,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 /// The shared strings of a workbook being written.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub(crate) struct Strings {
     /// The part.
     pub(crate) part: String,
@@ -144,6 +144,11 @@ impl Strings {
         self.root = Arc::new(self.root.with_children(children.into_iter().collect()));
         self.changed = true;
         Some(map)
+    }
+
+    /// The `count` the table states (the cells using a shared string), where it does.
+    pub(crate) fn stated_count(&self) -> Option<i64> {
+        self.root.attribute(None, "count").and_then(ooxml_xml::view::py_int)
     }
 
     /// `count` (the cells using a shared string, `uses`) and `uniqueCount` (the items) where

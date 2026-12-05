@@ -97,6 +97,10 @@ fn run(args: &XlsxSetCells, call: &BookCall<'_>) -> Result<ToolResult<Value>, To
         )
         .at("cells"));
     }
+    if !call.policies.is_empty() || !call.regions.declared().is_empty() {
+        // the host's write policy and declared tables' capacity rows: E5-1c
+        return Err(refusal("xlsx_set_cells under declared tables or a write policy on a workbook"));
+    }
     let raw = call.arguments.get("cells").and_then(Value::as_array);
     let mut items = Vec::with_capacity(args.cells.len());
     for (index, item) in args.cells.iter().enumerate() {
@@ -303,7 +307,7 @@ impl BookEdit for SetCells<'_> {
                 ));
             }
         }
-        let mut writer = WorkbookWriter::of(head.package.clone()).map_err(internal)?;
+        let mut writer = WorkbookWriter::for_edit(head.package.clone()).map_err(internal)?;
         let mut refusals = Refusals::default();
         let planned = self.plan(head, &mut writer, &mut refusals)?;
         if let Some(error) = refusals.error(|code, first| self.way_out(code, first)) {
