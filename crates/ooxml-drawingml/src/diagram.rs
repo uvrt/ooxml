@@ -6,10 +6,12 @@
 //! paragraphs, one per line); and the one-line summary docx-agent and pptx-agent write of it
 //! (`Goals [Faster edits, Fewer prompts], Risks`).
 //!
-//! The cached drawing (`dsp:drawing`), which the painters read, is not read here: the data
-//! model is what an application lays the diagram out from.
+//! The cached drawing (`dsp:drawing`), which the painters read, is read in [`drawing`]: the
+//! data model is what an application lays the diagram out from.
 //!
 //! Must not: lay a diagram out, or change one.
+
+pub mod drawing;
 
 use crate::read::text::paragraph_text;
 use ooxml_xml::view::{attr, child, children, py_flat as flat, py_int};
