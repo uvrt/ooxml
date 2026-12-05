@@ -13,11 +13,14 @@
 //! sources [`sources`]'s and a dataset's rows [`of_dataset`]'s. `where` alone keeps the rows
 //! that pass, every column ([`rows`]).
 //!
-//! Not yet (refused as not supported): `bins`, `pivot` and `pivot_values` (E3-3d2); `join`,
-//! `fill` and `split` (E3-4).
+//! `bins` group by ranges of a column ([`bins`]).
+//!
+//! Not yet (refused as not supported): `pivot` and `pivot_values` (E3-3d2b); `join`, `fill`
+//! and `split` (E3-4).
 //!
 //! Must not: change the workbook; name a cell's value in an error or a summary.
 
+mod bins;
 mod fields;
 mod finish;
 mod of_dataset;
@@ -102,8 +105,8 @@ fn waiting(args: &XlsxDerive) -> Option<&'static str> {
     if args.join.is_some() || args.fill.is_some() || args.split.is_some() {
         return Some("with join, fill or split");
     }
-    if args.bins.is_some() || args.pivot.is_some() || args.pivot_values.is_some() {
-        return Some("with bins or a pivot");
+    if args.pivot.is_some() || args.pivot_values.is_some() {
+        return Some("with a pivot");
     }
     None
 }
@@ -229,6 +232,10 @@ fn arguments<'a>(args: &'a XlsxDerive, where_: &'a [Map<String, Value>]) -> (Arg
         where_,
         group_by: args.group_by.as_deref(),
         measures,
+        bins: args
+            .bins
+            .as_ref()
+            .map(|b| (b.column.as_str(), b.edges.as_slice(), b.as_.as_deref())),
         coerce,
     };
     let order = Order {

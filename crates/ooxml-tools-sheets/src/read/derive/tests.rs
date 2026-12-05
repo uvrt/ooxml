@@ -133,6 +133,7 @@ struct Call<'a> {
     top: Option<i64>,
     round: Option<i64>,
     coerce: Vec<&'static str>,
+    bins: Option<(&'a str, Vec<String>)>,
 }
 
 fn call<'a>(group_by: &[&str], measures: &[MeasureArgs<'a>]) -> Call<'a> {
@@ -144,6 +145,7 @@ fn call<'a>(group_by: &[&str], measures: &[MeasureArgs<'a>]) -> Call<'a> {
         top: None,
         round: None,
         coerce: Vec::new(),
+        bins: None,
     }
 }
 
@@ -153,6 +155,7 @@ fn run(rows: &Made, c: &Call<'_>) -> Result<Derived, Stop> {
         where_: &c.where_,
         group_by: (!c.group_by.is_empty()).then_some(c.group_by.as_slice()),
         measures: (!c.measures.is_empty()).then(|| c.measures.clone()),
+        bins: c.bins.as_ref().map(|(column, edges)| (*column, edges.as_slice(), None)),
         coerce: c.coerce.clone(),
     };
     let order = Order {
@@ -423,6 +426,7 @@ fn kept(made: &Made, c: &Call<'_>) -> Result<Derived, Stop> {
         where_: &c.where_,
         group_by: None,
         measures: None,
+        bins: None,
         coerce: c.coerce.clone(),
     };
     let order = Order {
@@ -569,4 +573,74 @@ fn where_alone_keeps_a_list_as_its_items_one_per_line() {
     assert_eq!(dataset.rows()[0][1], ooxml_tools::sources::Cell::Text("a\nz".into()));
     let table = crate::dataset::DatasetTable::new("kept", &dataset);
     assert_eq!(table.value(1, 1, None).t, "list");
+}
+
+fn binned<'a>(group_by: &[&str], column: &'a str, edges: &[&str]) -> Call<'a> {
+    let mut c = call(group_by, &[]);
+    c.bins = Some((column, edges.iter().map(|e| (*e).to_owned()).collect()));
+    c
+}
+
+#[test]
+fn bins_list_every_bin_of_every_group_the_last_closed() {
+    let rows = sales();
+    let d = run(&rows, &binned(&["Region"], "Amount", &["0", "1", "4"])).unwrap();
+    assert_eq!(d.columns, ["Region", "Amount", "count"]);
+    assert_eq!(d.types, ["text", "text", "number"]);
+    assert_eq!(d.key_columns, 2);
+    let rows_of: Vec<(Value, Value, Value)> = d
+        .rows
+        .iter()
+        .map(|r| (r[0].clone(), r[1].clone(), r[2].clone()))
+        .collect();
+    assert_eq!(
+        rows_of,
+        [
+            (json!("North"), json!("[0, 1)"), json!(3)),
+            (json!("North"), json!("[1, 4]"), json!(0)),
+            (json!("South"), json!("[0, 1)"), json!(1)),
+            (json!("South"), json!("[1, 4]"), json!(2)),
+            (json!("East"), json!("[0, 1)"), json!(0)),
+            (json!("East"), json!("[1, 4]"), json!(3)),
+        ]
+    );
+    // an empty bin names no cells; -2.5 lies outside every bin and is left out, counted
+    assert!(d.sources[1][1].is_empty() && d.sources[1][0].is_empty());
+    assert_eq!(d.left_out[0].0, "Amount");
+    assert_eq!(d.left_out[0].1[0].0, "outside_bins");
+    assert_eq!((d.matched, d.used, d.groups), (10, 9, 6));
+}
+
+#[test]
+fn bins_without_rows_or_groups_are_listed_once_and_edges_written_as_excel_writes_them() {
+    let rows = made(&["Amount"], vec![vec![n(0.5)], vec![n(2.0)]]);
+    let d = run(&rows, &binned(&[], "Amount", &["0.0", "1e0", "2.50"])).unwrap();
+    assert_eq!(
+        d.rows,
+        [vec![json!("[0, 1)"), json!(1)], vec![json!("[1, 2.5]"), json!(1)]]
+    );
+    let mut c = binned(&[], "Amount", &["0", "1"]);
+    c.where_ = vec![test("Amount", "gte", Some("10"))];
+    let d = run(&rows, &c).unwrap();
+    assert_eq!(d.rows, [vec![json!("[0, 1]"), json!(0)]]);
+}
+
+#[test]
+fn bins_refuse_edges_that_do_not_increase_or_are_not_of_the_type() {
+    let rows = sales();
+    let (code, field, message) = refused(run(&rows, &binned(&[], "Amount", &["1", "1"])).unwrap_err());
+    assert_eq!(
+        (code, field, message.as_str()),
+        ("bad_bins", "bins", "bins' edges are to increase strictly")
+    );
+    let (code, _, message) = refused(run(&rows, &binned(&[], "Amount", &["1", "x"])).unwrap_err());
+    assert_eq!(code, "wrong_type");
+    assert!(message.starts_with("Amount is a number column: each edge"), "{message}");
+    let (code, _, message) = refused(run(&rows, &binned(&[], "Region", &["1", "2"])).unwrap_err());
+    assert_eq!(code, "wrong_type");
+    assert!(message.contains("bins take a number, percent, date"), "{message}");
+    let (code, _, _) = refused(run(&rows, &binned(&["Amount"], "Amount", &["1", "2"])).unwrap_err());
+    assert_eq!(code, "bad_bins");
+    let (code, _, _) = refused(run(&rows, &binned(&[], "Amount", &["1"])).unwrap_err());
+    assert_eq!(code, "bad_bins");
 }

@@ -9,7 +9,7 @@
 //! Must not: read a cell, or keep the result (the handler defines the dataset).
 
 use super::super::query::Count;
-use super::pass::{text_key, typed_key, Acc, Group, GroupKey, SortKey, State};
+use super::pass::{text_key, typed_key, Acc, Group, GroupKey, Part, SortKey, State, MAX_GROUPS};
 use super::plan::{fold, DeriveError, Measure, Plan, MOMENTS, NUMBERS, REASONS};
 use super::sources::{Runs, Sourcing};
 use crate::args::DeriveSort;
@@ -102,17 +102,19 @@ pub(super) fn finish(
     order: &Order<'_>,
 ) -> Result<Derived, DeriveError> {
     let names = sourcing.names();
-    let key_columns = plan.group.len();
+    let key_columns = plan.group.len() + usize::from(plan.bins.is_some());
     let columns: Vec<String> = plan
         .group
         .iter()
         .map(|(g, _)| g.clone())
+        .chain(plan.bins.iter().map(|b| b.name.clone()))
         .chain(plan.measures.iter().map(|m| m.name.clone()))
         .collect();
     let types: Vec<&'static str> = plan
         .group
         .iter()
         .map(|(_, o)| plan.type_of(*o))
+        .chain(plan.bins.iter().map(|_| "text"))
         .chain(plan.measures.iter().map(|m| output_type(m, plan)))
         .collect();
     let numeric: Vec<String> = plan
@@ -122,7 +124,7 @@ pub(super) fn finish(
         .map(|m| m.name.clone())
         .collect();
     let digits = super::plan::digits(order.round, &numeric)?;
-    let built = built(plan, state, sourcing);
+    let built = built(plan, state, sourcing)?;
     let groups = built.len();
     let read: Vec<(String, String)> = plan
         .measures
@@ -177,31 +179,80 @@ pub(super) fn finish(
 }
 
 /// One row per group in the order first met; one row without `group_by`, of no rows when
-/// none was used.
-fn built(plan: &Plan, state: &State, sourcing: &Sourcing<'_>) -> Vec<Built> {
-    let empty: (GroupKey, Group) = (
-        Vec::new(),
-        Group {
-            shown: Vec::new(),
-            runs: Runs::default(),
-            count: 0,
-            accs: Vec::new(),
-        },
-    );
-    let slots: Vec<&(GroupKey, Group)> = if plan.group.is_empty() {
-        vec![state.groups.first().unwrap_or(&empty)]
-    } else {
-        state.groups.iter().collect()
+/// none was used; with bins, every bin of every group (every bin once without `group_by`).
+///
+/// # Errors
+/// More groups with their bins than a result holds.
+fn built(plan: &Plan, state: &State, sourcing: &Sourcing<'_>) -> Result<Vec<Built>, DeriveError> {
+    let empty = Group {
+        shown: Vec::new(),
+        runs: Runs::default(),
+        count: 0,
+        accs: Vec::new(),
     };
-    slots
-        .into_iter()
-        .map(|(parts, group)| row_of(plan, state, sourcing, parts, group))
-        .collect()
+    let Some(bins) = &plan.bins else {
+        let slots: Vec<&(GroupKey, Group)> = if plan.group.is_empty() {
+            let none = (Vec::new(), empty);
+            let group = state.groups.first().map_or(&none.1, |(_, g)| g);
+            return Ok(vec![row_of(plan, state, sourcing, (&none.0, &group.shown), group)]);
+        } else {
+            state.groups.iter().collect()
+        };
+        return Ok(slots
+            .into_iter()
+            .map(|(parts, group)| row_of(plan, state, sourcing, (parts, &group.shown), group))
+            .collect());
+    };
+    // the groups' keys without their bins, in the order first met, each with its values shown
+    let width = plan.group.len();
+    let mut order: Vec<(GroupKey, &[Value])> = Vec::new();
+    for (key, group) in &state.groups {
+        let parts: GroupKey = key.iter().take(width).cloned().collect();
+        if !order.iter().any(|(k, _)| *k == parts) {
+            order.push((parts, &group.shown));
+        }
+    }
+    if plan.group.is_empty() && order.is_empty() {
+        order.push((Vec::new(), &[]));
+    }
+    let slots = order.len() * bins.labels.len();
+    if slots > MAX_GROUPS {
+        return Err(DeriveError::new(
+            "too_many_groups",
+            format!("more than {MAX_GROUPS} groups with their bins; give fewer edges or filter the rows (where)"),
+            "bins",
+        ));
+    }
+    let mut rows = Vec::with_capacity(slots);
+    for (parts, shown) in order {
+        for index in 0..bins.labels.len() {
+            let mut key = parts.clone();
+            key.push(("bin", Part::Bin(index)));
+            let group = state.group(&key).unwrap_or(&empty);
+            let mut row = row_of(plan, state, sourcing, (&key, shown), group);
+            let bin_at = plan.group.len();
+            #[allow(clippy::cast_precision_loss)] // a bin's place is well under 2^53
+            row.keys.insert(bin_at, Some(SortKey::Number(index as f64)));
+            row.values
+                .insert(bin_at, Value::from(bins.labels.get(index).cloned().unwrap_or_default()));
+            row.sources.insert(bin_at, sourcing.sources(bins.offset, &group.runs));
+            row.single
+                .insert(bin_at, group.runs.single(group.count).map(|r| (r, bins.offset)));
+            rows.push(row);
+        }
+    }
+    Ok(rows)
 }
 
 /// A group's row: its key values, then its measures' values, each with its sort key and
 /// sources.
-fn row_of(plan: &Plan, state: &State, sourcing: &Sourcing<'_>, parts: &GroupKey, group: &Group) -> Built {
+fn row_of(
+    plan: &Plan,
+    state: &State,
+    sourcing: &Sourcing<'_>,
+    (parts, shown): (&GroupKey, &[Value]),
+    group: &Group,
+) -> Built {
     let width = plan.group.len() + plan.measures.len();
     let mut row = Built {
         values: Vec::with_capacity(width),
@@ -210,7 +261,7 @@ fn row_of(plan: &Plan, state: &State, sourcing: &Sourcing<'_>, parts: &GroupKey,
         single: Vec::with_capacity(width),
     };
     for (k, (_, offset)) in plan.group.iter().enumerate() {
-        let shown = group.shown.get(k).cloned().unwrap_or(Value::Null);
+        let shown = shown.get(k).cloned().unwrap_or(Value::Null);
         let t = parts.get(k).map_or("blank", |(t, _)| *t);
         row.keys.push(typed_key(t, parts.get(k).map(|(_, p)| p), &shown));
         row.values.push(shown);
@@ -294,6 +345,9 @@ fn coerced(plan: &Plan, state: &State) -> Vec<(String, Count)> {
         if let Some((_, found)) = state.coerced.iter().find(|(x, _)| *x == o) {
             coerced.push((m.name.clone(), found.clone()));
         }
+    }
+    if let Some(bins) = plan.bins.as_ref().filter(|_| state.coerced_bins.count > 0) {
+        coerced.push((bins.name.clone(), state.coerced_bins.clone()));
     }
     for (column, o) in &plan.group {
         if let Some((_, found)) = state.coerced_groups.iter().find(|(x, _)| x == o) {
