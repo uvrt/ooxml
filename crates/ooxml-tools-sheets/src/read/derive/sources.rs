@@ -3,11 +3,12 @@
 //! addresses ([`Sourcing`]) -- by key when the table has a key column whose every data row
 //! has a key no other row shares (one key set per value, `t:Products/{SKU-0003,SKU-0007}/Price`,
 //! in row order), else as compact ranges, a run one range (`Stock!F3:F14`), each sheet's
-//! cells of a declared table read as one; derived from a dataset, the cells its values came
-//! from, merged (0.1's `DatasetTable.sources_of`).
+//! cells of a declared table read as one; derived from a dataset or a joined table, the cells
+//! its values came from, merged (0.1's `DatasetTable.sources_of`).
 //!
 //! Must not: read a cell: the keys are handed in.
 
+use super::rows::RowsTable;
 use crate::dataset::DatasetTable;
 use ooxml_sheets::address::{Column, Row};
 use ooxml_sheets::source::Region;
@@ -70,11 +71,12 @@ pub(super) struct Keyed {
     pub(super) column: String,
 }
 
-/// How a derive's values name their cells: a table's (its rows the table's own), or a
-/// dataset's (its rows positions, from 1).
+/// How a derive's values name their cells: a table's (its rows the table's own), a dataset's
+/// or a joined table's (its rows positions, from 1).
 pub(super) enum Sourcing<'r> {
     Table { region: &'r Region, keyed: Option<Keyed> },
     Dataset(&'r DatasetTable<'r>),
+    Rows(&'r RowsTable),
 }
 
 impl Sourcing<'_> {
@@ -83,6 +85,7 @@ impl Sourcing<'_> {
         match self {
             Sourcing::Table { region, .. } => region.whole_text(),
             Sourcing::Dataset(table) => format!("d:{}", table.id),
+            Sourcing::Rows(table) => table.address.clone(),
         }
     }
 
@@ -91,6 +94,7 @@ impl Sourcing<'_> {
         match self {
             Sourcing::Table { region, .. } => &region.columns,
             Sourcing::Dataset(table) => table.columns(),
+            Sourcing::Rows(table) => &table.columns,
         }
     }
 
@@ -98,7 +102,7 @@ impl Sourcing<'_> {
     pub(super) fn source_key(&self) -> Option<String> {
         match self {
             Sourcing::Table { keyed, .. } => keyed.as_ref().map(|k| k.column.clone()),
-            Sourcing::Dataset(_) => None,
+            Sourcing::Dataset(_) | Sourcing::Rows(_) => None,
         }
     }
 
@@ -107,6 +111,9 @@ impl Sourcing<'_> {
         let (region, keyed) = match self {
             Sourcing::Table { region, keyed } => (*region, keyed),
             Sourcing::Dataset(table) => {
+                return table.sources_of(offset, runs.rows().map(|r| usize::try_from(r).unwrap_or(usize::MAX)));
+            }
+            Sourcing::Rows(table) => {
                 return table.sources_of(offset, runs.rows().map(|r| usize::try_from(r).unwrap_or(usize::MAX)));
             }
         };

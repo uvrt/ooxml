@@ -8,20 +8,28 @@
 //! cell (a group of one row, a `first` of one), not a measure over several. From a table, the
 //! cells named are those that could have Markdown (the workbook has rich text, or the value
 //! has a line break or starts like a list item) and still hold the value's text, uncleaned;
-//! from a dataset, the places its source holds Markdown for. Nothing is worked out when the
-//! dataset is made: each value's Markdown is, when a tool asks for it, from the workbook's
-//! version the derive read (or the source dataset's).
+//! from a dataset, the places its source holds Markdown for; from joined rows, the cell each
+//! value names as its own (a left value's own cell, a joined value's first source), where
+//! that is a sheet's cell, uncleaned (a dataset's value names none). Nothing is worked out
+//! when the dataset is made: each value's Markdown is, when a tool asks for it, from the
+//! workbook's version the derive read (or the source dataset's); a joined value's cells are
+//! read then, once, in one pass per sheet.
 //!
 //! Must not: read cells when the dataset is made, beyond the ones the derive read.
 
 use super::finish::Derived;
+use super::rows::RowsTable;
+use crate::call::BookCall;
 use crate::markdown::{could_list, field_markdown};
-use ooxml_sheets::cells::{CellData, TypedCell, ValueType};
+use ooxml_sheets::address::{parse_address, Address};
+use ooxml_sheets::book::SheetEntry;
+use ooxml_sheets::cells::{read_area, CellData, ReadSettings, TypedCell, ValueType};
 use ooxml_sheets::source::TableCells;
-use ooxml_sheets::Workbook;
+use ooxml_sheets::{Area, Cell, Workbook};
 use ooxml_tools::datasets::{Dataset, LazyMarkdown, Markdown};
 use serde_json::Value;
-use std::sync::Arc;
+use std::collections::HashMap;
+use std::sync::{Arc, OnceLock};
 
 /// Where a value's Markdown comes from.
 enum Field {
@@ -29,6 +37,9 @@ enum Field {
     Cell(Box<TypedCell>),
     /// A place in the source dataset's Markdown, (row, column) from 0.
     Via(usize, usize),
+    /// A sheet's cell by its address (the index of its sheet in [`Fields::sheets`]), read
+    /// when first asked for, holding the value's text.
+    At(usize, Cell, String),
 }
 
 /// The Markdown of a derived dataset's values, worked out when asked for.
@@ -36,6 +47,63 @@ struct Fields {
     book: Option<Arc<Workbook>>,
     via: Option<Arc<Dataset>>,
     places: Vec<((usize, usize), Field)>,
+    /// The sheets [`Field::At`] cells are on, and the settings they are read with.
+    sheets: Vec<SheetEntry>,
+    settings: Option<ReadSettings>,
+    /// The [`Field::At`] cells, read once: by sheet and cell.
+    read: OnceLock<HashMap<(usize, Cell), TypedCell>>,
+}
+
+impl Fields {
+    /// Every [`Field::At`] cell, in one pass per sheet over the area they span (a read that
+    /// fails gives none of that sheet's: Markdown is an aid).
+    fn read_at(&self) -> HashMap<(usize, Cell), TypedCell> {
+        let mut out = HashMap::new();
+        let (Some(book), Some(settings)) = (self.book.as_ref(), self.settings.as_ref()) else {
+            return out;
+        };
+        for (index, sheet) in self.sheets.iter().enumerate() {
+            let cells: Vec<Cell> = self
+                .places
+                .iter()
+                .filter_map(|(_, f)| match f {
+                    Field::At(i, cell, _) if *i == index => Some(*cell),
+                    _ => None,
+                })
+                .collect();
+            let (Some(top), Some(left)) = (cells.iter().map(|c| c.row).min(), cells.iter().map(|c| c.column).min())
+            else {
+                continue;
+            };
+            let bottom = cells.iter().map(|c| c.row).max().unwrap_or(top);
+            let right = cells.iter().map(|c| c.column).max().unwrap_or(left);
+            let area = Area {
+                first: Cell { row: top, column: left },
+                last: Cell {
+                    row: bottom,
+                    column: right,
+                },
+            };
+            let Ok(read) = read_area(book, sheet, area, settings) else {
+                continue;
+            };
+            for (k, row) in read.rows.into_iter().enumerate() {
+                for (c, cell) in row.into_iter().enumerate() {
+                    let (Ok(k), Ok(c)) = (u32::try_from(k), u32::try_from(c)) else {
+                        continue;
+                    };
+                    let at = Cell {
+                        row: top + k,
+                        column: left + c,
+                    };
+                    if let Some(cell) = cell.filter(|_| cells.contains(&at)) {
+                        out.insert((index, at), cell);
+                    }
+                }
+            }
+        }
+        out
+    }
 }
 
 impl LazyMarkdown for Fields {
@@ -52,6 +120,14 @@ impl LazyMarkdown for Fields {
                 field_markdown(&runs)
             }
             Field::Via(r, c) => self.via.as_ref()?.markdown()?.get(*r, *c),
+            Field::At(sheet, at, text) => {
+                let cell = self.read.get_or_init(|| self.read_at()).get(&(*sheet, *at))?;
+                if cell.t != ValueType::Text || !matches!(&cell.v, CellData::Text(t) if t == text) {
+                    return None; // changed since: the value is written as its text
+                }
+                let runs = self.book.as_ref()?.text_runs(cell).ok()?;
+                field_markdown(&runs)
+            }
         }
     }
 }
@@ -124,6 +200,58 @@ fn from_cells(
         book: Some(Arc::clone(book)),
         via: None,
         places,
+        sheets: Vec::new(),
+        settings: None,
+        read: OnceLock::new(),
+    })
+}
+
+/// The Markdown of joined rows' values (0.1's `field_markdowns` of a joined table): each
+/// value's own cell, the address it is named by (`table`'s value's `a`), where that is a
+/// sheet's cell in `call`'s workbook and the value was read uncleaned; a value named by a
+/// dataset's address has none. `None` when no value may have any.
+pub(super) fn from_joined(derived: &Derived, table: &RowsTable, call: Option<&BookCall<'_>>) -> Option<Markdown> {
+    let call = call?;
+    let mut rich: Option<bool> = None;
+    let mut sheets: Vec<SheetEntry> = Vec::new();
+    let mut places = Vec::new();
+    for (place, text, (position, offset)) in candidates(derived) {
+        let Some(read) = usize::try_from(position)
+            .ok()
+            .and_then(|p| table.rows.get(p.checked_sub(1)?))
+            .and_then(|r| r.get(offset))
+        else {
+            continue;
+        };
+        let at = read.a();
+        if at.is_empty() || at.starts_with("d:") || read.cleaned {
+            continue;
+        }
+        let Ok(Address::Range(range)) = parse_address(at) else {
+            continue;
+        };
+        if !could_list(text) && !*rich.get_or_insert_with(|| call.book.maybe_rich().unwrap_or(false)) {
+            continue;
+        }
+        let Ok(sheet) = call.regions.cell_sheet(call.book, range.sheet()) else {
+            continue;
+        };
+        let index = match sheets.iter().position(|s| s == sheet) {
+            Some(index) => index,
+            None => {
+                sheets.push(sheet.clone());
+                sheets.len() - 1
+            }
+        };
+        places.push((place, Field::At(index, range.area().first, text.to_owned())));
+    }
+    made(Fields {
+        book: Some(Arc::clone(call.book)),
+        via: None,
+        places,
+        sheets,
+        settings: Some(call.settings.clone()),
+        read: OnceLock::new(),
     })
 }
 
@@ -141,6 +269,9 @@ pub(super) fn from_dataset(derived: &Derived, source: &Arc<Dataset>) -> Option<M
         book: None,
         via: Some(Arc::clone(source)),
         places,
+        sheets: Vec::new(),
+        settings: None,
+        read: OnceLock::new(),
     })
 }
 

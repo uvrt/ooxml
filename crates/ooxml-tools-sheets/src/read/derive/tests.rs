@@ -446,7 +446,13 @@ fn kept(made: &Made, c: &Call<'_>) -> Result<Derived, Stop> {
         settings: Cow::Owned(ReadSettings::default()),
         local: None,
     };
-    super::rows::filtered(made, &rows_of(made), (&given, &order), &reading)
+    super::rows::filtered(
+        made,
+        &rows_of(made),
+        (&given, &order),
+        &reading,
+        super::rows::Kept::Where,
+    )
 }
 
 fn test(column: &str, op: &str, value: Option<&str>) -> Map<String, Value> {
