@@ -53,6 +53,7 @@ mod dates;
 use ooxml_base::difflib::close as difflib;
 pub mod documents;
 mod error;
+pub mod fold;
 mod handlers;
 mod intent;
 pub mod keys;

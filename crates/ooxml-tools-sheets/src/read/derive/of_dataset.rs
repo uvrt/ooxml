@@ -14,6 +14,7 @@ use super::super::query::listed;
 use super::finish::Derived;
 use super::pass::{Read, Rows};
 use super::plan::{Columns, Plan};
+use super::rows::{filtered, RowsTable};
 use super::{arguments, dataset, derive, formats, result, Reading};
 use crate::args::XlsxDerive;
 use crate::call::Asked;
@@ -50,17 +51,23 @@ impl Rows for DatasetRows<'_, '_> {
     }
 
     fn value(&self, position: usize, offset: usize) -> Result<Read, ToolError> {
-        let value = self.table.measured(position, offset);
-        let mut json = value.json();
-        if let Some(issue) = value.issue {
-            json.insert("issue".into(), Value::from(issue));
-        }
-        Ok(Read {
-            json,
-            row: u32::try_from(position).unwrap_or(u32::MAX),
-            cleaned: false,
-            unmatched: false,
-        })
+        Ok(measured(self.table, position, offset))
+    }
+}
+
+/// The value of `table` at row `position` (from 1) and column `offset` as a derive reads it:
+/// measured (a derive's before rounding), with its issue, its row its position.
+pub(super) fn measured(table: &DatasetTable<'_>, position: usize, offset: usize) -> Read {
+    let value = table.measured(position, offset);
+    let mut json = value.json();
+    if let Some(issue) = value.issue {
+        json.insert("issue".into(), Value::from(issue));
+    }
+    Read {
+        json,
+        row: u32::try_from(position).unwrap_or(u32::MAX),
+        cleaned: false,
+        unmatched: false,
     }
 }
 
@@ -100,11 +107,21 @@ pub(crate) fn derive_dataset(
         local: None,
     };
     let rows = DatasetRows { table: &table, asked };
-    let (plan, derived) = derive(&rows, (&given, &order), &reading, |_| {
-        super::sources::Sourcing::Dataset(&table)
-    })
-    .map_err(|e| e.tool_error(asked))?;
-    let made = kept(&table, &plan, &derived, &named.entry.dataset)?;
+    let (derived, made) = if super::alone(args) {
+        let kept = RowsTable::of_dataset(&table).map_err(|e| e.tool_error(asked))?;
+        let derived = filtered(&rows, &kept, (&given, &order), &reading).map_err(|e| e.tool_error(asked))?;
+        // a value's own cell is a dataset's, which names no Markdown (0.1)
+        let made =
+            dataset(&derived, Some(kept.formats), None).map_err(|e| ToolError::internal(e.0, "tools-sheets derive"))?;
+        (derived, Arc::new(made))
+    } else {
+        let (plan, derived) = derive(&rows, (&given, &order), &reading, |_| {
+            super::sources::Sourcing::Dataset(&table)
+        })
+        .map_err(|e| e.tool_error(asked))?;
+        let made = kept(&table, &plan, &derived, &named.entry.dataset)?;
+        (derived, made)
+    };
     let definition = Definition {
         id: args.id.clone(),
         dataset: Arc::clone(&made),

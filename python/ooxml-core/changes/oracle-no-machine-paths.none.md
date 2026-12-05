@@ -1,0 +1,1 @@
+Oracles: an observation keeps no machine's paths or account name. A PowerPoint probe's recorded detail has repository paths relative to its root and other home-folder paths from ~ (shifted-zip's corrected), and the Word suite keeps a user field's result after Word's update (AUTHOR, USERNAME, USERINITIALS) as {KEYWORD}.

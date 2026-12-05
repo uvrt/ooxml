@@ -620,7 +620,7 @@ fn is_number_text(text: &str) -> bool {
 }
 
 /// A filter's value as a key of type `t`; `None` when it is not one (0.1's `_operand`).
-fn operand(raw: &Value, t: &str, date1904: bool) -> Option<Key> {
+pub(crate) fn operand(raw: &Value, t: &str, date1904: bool) -> Option<Key> {
     match t {
         "number" | "percent" => {
             let number = match raw {

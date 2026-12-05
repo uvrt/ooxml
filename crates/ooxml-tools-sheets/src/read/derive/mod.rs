@@ -10,18 +10,23 @@
 //! paged as a dataset's read is, the rest for `xlsx_read` of the dataset.
 //!
 //! The arguments are [`plan`]'s, the passes [`pass`]'s, the result [`finish`]'s, the
-//! sources [`sources`]'s and a dataset's rows [`of_dataset`]'s.
+//! sources [`sources`]'s and a dataset's rows [`of_dataset`]'s. `where` alone keeps the rows
+//! that pass, every column ([`rows`]).
 //!
-//! Not yet (refused as not supported): `where` alone, `bins`, `pivot` and `pivot_values`
-//! (E3-3d); `join`, `fill` and `split` (E3-4).
+//! `bins` group by ranges of a column ([`bins`]).
+//!
+//! Not yet (refused as not supported): `pivot` and `pivot_values` (E3-3d2b); `join`, `fill`
+//! and `split` (E3-4).
 //!
 //! Must not: change the workbook; name a cell's value in an error or a summary.
 
+mod bins;
 mod fields;
 mod finish;
 mod of_dataset;
 mod pass;
 mod plan;
+mod rows;
 mod sources;
 
 #[cfg(test)]
@@ -41,15 +46,17 @@ use ooxml_base::Cancel;
 use ooxml_sheets::address::{parse_address, Address, DATASET_PREFIX};
 use ooxml_sheets::cells::{ReadSettings, ValueType};
 use ooxml_sheets::clean::{unmatched_warning, UNMATCHED};
-use ooxml_sheets::source::{cut_sources, read_table, Region, TableCells};
+use ooxml_sheets::source::{cut_sources, read_table, Region, TableCells, LIST_JOIN};
 use ooxml_tools::datasets::{Dataset, DatasetAccess, DefinedFrom, Definition, Markdown};
 use ooxml_tools::sources::Cell as DataCell;
 use ooxml_tools::{ArgEnum, Done, ToolError};
 use pass::{second_pass, type_pass, Coercing, Read, Rows};
 use plan::{Arguments, Columns, DeriveError, MeasureArgs, Plan, Stop};
+use rows::{filtered, RowsTable};
 use serde_json::{json, Map, Value};
 use sources::{source_names, Keyed, Sourcing};
 use std::borrow::Cow;
+use std::collections::HashMap;
 use std::sync::Arc;
 
 /// The measures whose value is one of its cells': shown as that column shows it.
@@ -98,12 +105,21 @@ fn waiting(args: &XlsxDerive) -> Option<&'static str> {
     if args.join.is_some() || args.fill.is_some() || args.split.is_some() {
         return Some("with join, fill or split");
     }
-    if args.bins.is_some() || args.pivot.is_some() || args.pivot_values.is_some() {
-        return Some("with bins or a pivot");
+    if args.pivot.is_some() || args.pivot_values.is_some() {
+        return Some("with a pivot");
     }
-    let alone =
-        args.where_.as_ref().is_some_and(|w| !w.is_empty()) && args.group_by.is_none() && args.measures.is_none();
-    alone.then_some("with where alone")
+    None
+}
+
+/// Whether a derive is `where` alone, nothing grouped or measured (0.1's `_filter_only`): a
+/// filter, whose result is the rows it keeps ([`rows`]).
+fn alone(args: &XlsxDerive) -> bool {
+    args.where_.as_ref().is_some_and(|w| !w.is_empty())
+        && args.group_by.is_none()
+        && args.measures.is_none()
+        && args.bins.is_none()
+        && args.pivot.is_none()
+        && args.pivot_values.is_none()
 }
 
 /// `xlsx_derive`'s handler (see the module's notes).
@@ -154,13 +170,21 @@ pub(crate) fn xlsx_derive(args: &XlsxDerive, call: &BookCall<'_>, _: &dyn Cancel
         settings: Cow::Borrowed(call.settings),
         local: local_reading(call.settings),
     };
-    let (plan, derived) = derive(&rows, (&given, &order), &reading, |used| Sourcing::Table {
-        region,
-        keyed: if used { keyed(&cells) } else { None },
-    })
-    .map_err(|e| e.tool_error(asked))?;
-    let formats = formats(&plan, &derived, |offset| column_format(&cells, offset));
-    let markdown = fields::from_table(&derived, &cells, rows.top, call.book);
+    let (derived, formats, markdown) = if alone(args) {
+        let kept = RowsTable::of_table(&cells, call).map_err(|e| e.tool_error(asked))?;
+        let derived = filtered(&rows, &kept, (&given, &order), &reading).map_err(|e| e.tool_error(asked))?;
+        let markdown = fields::from_rows(&derived, &cells, call.book);
+        (derived, Some(kept.formats), markdown)
+    } else {
+        let (plan, derived) = derive(&rows, (&given, &order), &reading, |used| Sourcing::Table {
+            region,
+            keyed: if used { keyed(&cells) } else { None },
+        })
+        .map_err(|e| e.tool_error(asked))?;
+        let formats = formats(&plan, &derived, |offset| column_format(&cells, offset));
+        let markdown = fields::from_table(&derived, &cells, rows.top, call.book);
+        (derived, formats, markdown)
+    };
     let dataset = dataset(&derived, formats, markdown).map_err(|e| ToolError::internal(e.0, "tools-sheets derive"))?;
     let dataset = Arc::new(dataset);
     let definition = Definition {
@@ -208,6 +232,10 @@ fn arguments<'a>(args: &'a XlsxDerive, where_: &'a [Map<String, Value>]) -> (Arg
         where_,
         group_by: args.group_by.as_deref(),
         measures,
+        bins: args
+            .bins
+            .as_ref()
+            .map(|b| (b.column.as_str(), b.edges.as_slice(), b.as_.as_deref())),
         coerce,
     };
     let order = Order {
@@ -323,9 +351,11 @@ fn column_format(cells: &TableCells<'_>, offset: usize) -> Option<String> {
     }
 }
 
-/// A result's value as a dataset holds it.
+/// A result's value as a dataset holds it: a list (a declared column's) as its items, one per
+/// line (0.1's `_placed`), the items kept in the detail.
 fn data_cell(value: &Value) -> DataCell {
     match value {
+        Value::Array(items) => DataCell::Text(items.iter().map(item_line).collect::<Vec<_>>().join(LIST_JOIN)),
         Value::Null => DataCell::Blank,
         Value::Bool(b) => DataCell::Bool(*b),
         Value::String(s) => DataCell::Text(s.clone()),
@@ -344,6 +374,14 @@ fn dataset(
     markdown: Option<Markdown>,
 ) -> Result<Dataset, ooxml_tools::datasets::DatasetError> {
     let rows = derived.rows.iter().map(|r| r.iter().map(data_cell).collect()).collect();
+    let mut lists = HashMap::new();
+    for (i, row) in derived.rows.iter().enumerate() {
+        for (k, value) in row.iter().enumerate() {
+            if let Value::Array(items) = value {
+                lists.insert((i + 1, k), items.iter().map(data_cell).collect());
+            }
+        }
+    }
     let types = derived
         .types
         .iter()
@@ -356,6 +394,7 @@ fn dataset(
             .iter()
             .map(|r| r.iter().map(data_cell).collect())
             .collect(),
+        lists,
         ..DerivedDetail::default()
     };
     let mut dataset = Dataset::new(derived.columns.clone(), rows)?
@@ -371,6 +410,22 @@ fn dataset(
         dataset = dataset.with_markdown(markdown)?;
     }
     Ok(dataset)
+}
+
+/// A list's item as its line (0.1's `_placed`): text as it is, a number as Excel writes it
+/// (`3`, not `3.0`).
+fn item_line(item: &Value) -> String {
+    match item {
+        Value::String(s) => s.clone(),
+        Value::Number(n) => match n.as_f64() {
+            Some(x) if x.fract() == 0.0 && x.abs() < 1e15 => format!("{:.0}", x + 0.0),
+            Some(x) => ooxml_base::pyfmt::repr_float(x),
+            None => n.to_string(),
+        },
+        Value::Bool(true) => "True".into(),
+        Value::Bool(false) => "False".into(),
+        other => other.to_string(),
+    }
 }
 
 fn counts(found: &[(String, Count)]) -> Value {

@@ -1,0 +1,59 @@
+{
+ "probe": "table-insert",
+ "measured": "2026-12-04",
+ "powerpoint": "16.106",
+ "locale": "en_US",
+ "how": "made-up decks from sample.pptx; a table made through the object model and through Insert > Table...; rows given through the table Layout tab's Insert Below / Insert Above; the decks PowerPoint saved read back",
+ "decision": "table-style-def-2026-12-04",
+ "cases": {
+  "new_table_object_model_def": {
+   "outcome": "done",
+   "detail": "",
+   "tblPr": "<a:tblPr firstRow=\"1\" bandRow=\"1\">",
+   "tableStyleId": "{0E3FDE45-AF77-4B5C-9715-49D594BDF05E}",
+   "rows": 2,
+   "columns": 3,
+   "tableStyles_def": "{0E3FDE45-AF77-4B5C-9715-49D594BDF05E}",
+   "tableStyles_written": true
+  },
+  "new_table_insert_menu_def": {
+   "outcome": "rejected",
+   "detail": "the screen is locked: the user interface cannot be reached"
+  },
+  "new_table_object_model_none": {
+   "outcome": "done",
+   "detail": "",
+   "tblPr": "<a:tblPr firstRow=\"1\" bandRow=\"1\">",
+   "tableStyleId": "{5C22544A-7EE6-4342-B048-85BDC9FD1C3A}",
+   "rows": 2,
+   "columns": 3,
+   "tableStyles_def": "{5C22544A-7EE6-4342-B048-85BDC9FD1C3A}",
+   "tableStyles_written": true
+  },
+  "new_table_insert_menu_none": {
+   "outcome": "rejected",
+   "detail": "the screen is locked: the user interface cannot be reached"
+  },
+  "rows_before": {
+   "outcome": "given",
+   "rows": [
+    "<a:tr h=\"370840\"><a:tc><a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang=\"en-US\"/><a:t>r0c0</a:t></a:r></a:p></a:txBody><a:tcPr/></a:tc><a:tc><a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang=\"en-US\"/><a:t>r0c1</a:t></a:r></a:p></a:txBody><a:tcPr/></a:tc><a:tc><a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang=\"en-US\"/><a:t>r0c2</a:t></a:r></a:p></a:txBody><a:tcPr/></a:tc><a:extLst><a:ext uri=\"{0D108BD9-81ED-4DB2-BD59-A6C34878D82A}\"><a16:rowId xmlns:a16=\"http://schemas.microsoft.com/office/drawing/2014/main\" val=\"1001\"/></a:ext></a:extLst></a:tr>",
+    "<a:tr h=\"762000\"><a:tc><a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:pPr algn=\"ctr\"/><a:r><a:rPr lang=\"en-US\" sz=\"1400\" b=\"1\"><a:solidFill><a:srgbClr val=\"C00000\"/></a:solidFill></a:rPr><a:t>r1c0</a:t></a:r></a:p><a:p><a:pPr algn=\"ctr\"/><a:r><a:rPr lang=\"en-US\" sz=\"1400\" i=\"1\"/><a:t>more</a:t></a:r><a:endParaRPr lang=\"en-US\" sz=\"1400\" i=\"1\"/></a:p></a:txBody><a:tcPr marL=\"45720\" marR=\"45720\" anchor=\"ctr\"><a:lnB w=\"28575\"><a:solidFill><a:srgbClr val=\"00B050\"/></a:solidFill></a:lnB><a:solidFill><a:srgbClr val=\"FFF2CC\"/></a:solidFill></a:tcPr></a:tc><a:tc><a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:pPr algn=\"ctr\"/><a:r><a:rPr lang=\"en-US\" sz=\"1400\" b=\"1\"><a:solidFill><a:srgbClr val=\"C00000\"/></a:solidFill></a:rPr><a:t>r1c1</a:t></a:r></a:p><a:p><a:pPr algn=\"ctr\"/><a:r><a:rPr lang=\"en-US\" sz=\"1400\" i=\"1\"/><a:t>more</a:t></a:r><a:endParaRPr lang=\"en-US\" sz=\"1400\" i=\"1\"/></a:p></a:txBody><a:tcPr marL=\"45720\" marR=\"45720\" anchor=\"ctr\"><a:lnB w=\"28575\"><a:solidFill><a:srgbClr val=\"00B050\"/></a:solidFill></a:lnB><a:solidFill><a:srgbClr val=\"FFF2CC\"/></a:solidFill></a:tcPr></a:tc><a:tc rowSpan=\"2\"><a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:pPr algn=\"ctr\"/><a:r><a:rPr lang=\"en-US\" sz=\"1400\" b=\"1\"><a:solidFill><a:srgbClr val=\"C00000\"/></a:solidFill></a:rPr><a:t>r1c2</a:t></a:r></a:p><a:p><a:pPr algn=\"ctr\"/><a:r><a:rPr lang=\"en-US\" sz=\"1400\" i=\"1\"/><a:t>more</a:t></a:r><a:endParaRPr lang=\"en-US\" sz=\"1400\" i=\"1\"/></a:p></a:txBody><a:tcPr marL=\"45720\" marR=\"45720\" anchor=\"ctr\"><a:lnB w=\"28575\"><a:solidFill><a:srgbClr val=\"00B050\"/></a:solidFill></a:lnB><a:solidFill><a:srgbClr val=\"FFF2CC\"/></a:solidFill></a:tcPr></a:tc><a:extLst><a:ext uri=\"{0D108BD9-81ED-4DB2-BD59-A6C34878D82A}\"><a16:rowId xmlns:a16=\"http://schemas.microsoft.com/office/drawing/2014/main\" val=\"1002\"/></a:ext></a:extLst></a:tr>",
+    "<a:tr h=\"370840\"><a:tc><a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang=\"en-US\"/><a:t>r2c0</a:t></a:r></a:p></a:txBody><a:tcPr/></a:tc><a:tc><a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang=\"en-US\"/><a:t>r2c1</a:t></a:r></a:p></a:txBody><a:tcPr/></a:tc><a:tc vMerge=\"1\"><a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang=\"en-US\"/><a:t>r2c2</a:t></a:r></a:p></a:txBody><a:tcPr/></a:tc><a:extLst><a:ext uri=\"{0D108BD9-81ED-4DB2-BD59-A6C34878D82A}\"><a16:rowId xmlns:a16=\"http://schemas.microsoft.com/office/drawing/2014/main\" val=\"1003\"/></a:ext></a:extLst></a:tr>",
+    "<a:tr h=\"370840\"><a:tc><a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang=\"en-US\"/><a:t>r3c0</a:t></a:r></a:p></a:txBody><a:tcPr/></a:tc><a:tc><a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang=\"en-US\"/><a:t>r3c1</a:t></a:r></a:p></a:txBody><a:tcPr/></a:tc><a:tc><a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang=\"en-US\"/><a:t>r3c2</a:t></a:r></a:p></a:txBody><a:tcPr/></a:tc><a:extLst><a:ext uri=\"{0D108BD9-81ED-4DB2-BD59-A6C34878D82A}\"><a16:rowId xmlns:a16=\"http://schemas.microsoft.com/office/drawing/2014/main\" val=\"1004\"/></a:ext></a:extLst></a:tr>"
+   ]
+  },
+  "insert_below_row_1": {
+   "outcome": "rejected",
+   "detail": "the screen is locked: the user interface cannot be reached"
+  },
+  "insert_below_last_row": {
+   "outcome": "rejected",
+   "detail": "the screen is locked: the user interface cannot be reached"
+  },
+  "insert_above_row_0": {
+   "outcome": "rejected",
+   "detail": "the screen is locked: the user interface cannot be reached"
+  }
+ }
+}

@@ -436,6 +436,47 @@ impl Page {
     }
 }
 
+/// The first `most` values of the cells `text` names that are not blank, by address, as a
+/// read gives them (0.1's `Workbook.read` as a trace reads a source outside every table):
+/// none for an address that does not parse or that a read refuses.
+pub(super) fn first_values(call: &BookCall<'_>, text: &str, most: usize) -> Map<String, Value> {
+    let mut out = Map::new();
+    let Ok(address) = parse_address(text) else {
+        return out;
+    };
+    let args = XlsxRead {
+        target: text.to_owned(),
+        ..XlsxRead::default()
+    };
+    let Ok(found) = Found::of(call, &address, &args) else {
+        return out;
+    };
+    let mut first = 0;
+    while out.len() < most {
+        let Ok(page) = Page::read(call, &args, &found, first, READ_ROWS) else {
+            break;
+        };
+        for value in page.rows.iter().flatten() {
+            if out.len() >= most {
+                break;
+            }
+            let json = &value.json;
+            let blank = json.get("t").and_then(Value::as_str) == Some("blank");
+            match (json.get("a").and_then(Value::as_str), json.get("v")) {
+                (Some(a), Some(v)) if !blank && !v.is_null() => {
+                    out.insert(a.to_owned(), v.clone());
+                }
+                _ => {}
+            }
+        }
+        match page.next {
+            Some(next) => first += next,
+            None => break,
+        }
+    }
+    out
+}
+
 /// The areas of the rows given, each with one cell at least: from the page's first, one
 /// after another.
 fn covered(found: &Found<'_>, areas: &[Area], shown: usize) -> Vec<Area> {

@@ -92,7 +92,11 @@ mod reference {
 
     /// `arguments` run through the handler: the reply (or refusal) and slide 256's frame added.
     fn run(arguments: &Value) -> (Result<Value, ToolError>, Option<String>) {
-        let package = Package::open(Arc::from(PLAN), &Limits::default()).unwrap();
+        run_on(Package::open(Arc::from(PLAN), &Limits::default()).unwrap(), arguments)
+    }
+
+    /// `arguments` run through the handler on `package`, as [`run`].
+    fn run_on(package: Package, arguments: &Value) -> (Result<Value, ToolError>, Option<String>) {
         let deck = Deck::read(package.clone()).unwrap();
         let recorder = Recorder::new(package);
         let given = arguments.as_object().unwrap().clone();
@@ -178,5 +182,34 @@ mod reference {
                 assert_eq!(frame.as_deref(), Some(one_stamp_prefix(expected).as_str()), "{name}");
             }
         }
+    }
+
+    /// A new table takes the style the deck's `tableStyles.xml` names as its `def`, as
+    /// PowerPoint's own new table does (decision table-style-def-2026-12-04,
+    /// observations/table-insert.json); a deck with none gives PowerPoint's default, and no
+    /// `tableStyles.xml` is added (0.1 adds none either). 0.1 gave every new table
+    /// {5C22544A-...}.
+    #[test]
+    fn a_new_table_takes_the_decks_default_style() {
+        let plan = Package::open(Arc::from(PLAN), &Limits::default()).unwrap();
+        let styles = String::from_utf8(plan.read("ppt/tableStyles.xml").unwrap().unwrap().to_vec()).unwrap();
+        let light = styles.replace(
+            "{5C22544A-7EE6-4342-B048-85BDC9FD1C3A}",
+            "{0E3FDE45-AF77-4B5C-9715-49D594BDF05E}",
+        );
+        let arguments = json!({"doc": "d1", "slide": "s:256", "box": {"x": 40, "y": 160, "w": 400, "h": 90},
+                               "rows": 2, "columns": 2});
+        let deck = plan.with_bytes("ppt/tableStyles.xml", Arc::from(light.into_bytes()));
+        let (reply, frame) = run_on(deck, &arguments);
+        assert_eq!(reply.unwrap()["data"]["style"], json!("Light Style 1 - Accent 2"));
+        assert!(frame
+            .unwrap()
+            .contains("<a:tableStyleId>{0E3FDE45-AF77-4B5C-9715-49D594BDF05E}</a:tableStyleId>"));
+        // named, the style named
+        let mut named = arguments.clone();
+        named["style"] = json!("Medium Style 2 - Accent 1");
+        let deck = plan.with_bytes("ppt/tableStyles.xml", Arc::from(styles.clone().into_bytes()));
+        let (_, frame) = run_on(deck, &named);
+        assert!(frame.unwrap().contains("{5C22544A-7EE6-4342-B048-85BDC9FD1C3A}"));
     }
 }

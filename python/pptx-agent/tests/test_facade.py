@@ -99,7 +99,8 @@ def _call(tool: Any, doc: str) -> dict[str, Any]:
 #: The tools a deck is served by.
 SERVED = {"open_document", "close_document", "read_blob", "undo", "batch", "read_batch", "describe", "ppt_read_slides", "find_text",
           "replace_text", "ppt_design_facts", "ppt_set_text", "ppt_format_text", "ppt_add_shape",
-          "ppt_add_connector", "ppt_set_shape", "ppt_arrange", "ppt_add_picture", "ppt_add_table"}
+          "ppt_add_connector", "ppt_set_shape", "ppt_arrange", "ppt_add_picture", "ppt_add_table",
+          "ppt_edit_table"}
 
 
 @pytest.mark.parametrize("name", sorted(t.name for t in TOOLS if t.name not in SERVED | {"new_document"}))
@@ -118,7 +119,7 @@ def test_every_deck_tool_is_refused_not_supported_changing_nothing(toolbox, name
                                            "replace_text", "describe", "ppt_read_slides", "ppt_design_facts",
                                            "ppt_set_text", "ppt_format_text", "ppt_add_shape",
                                            "ppt_add_connector", "ppt_set_shape", "ppt_arrange",
-                                           "ppt_add_picture", "ppt_add_table"]
+                                           "ppt_add_picture", "ppt_add_table", "ppt_edit_table"]
     assert session.save(doc).data == before
 
 

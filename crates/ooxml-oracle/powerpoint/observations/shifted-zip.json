@@ -15,7 +15,7 @@
    "deck": "sample-shifted",
    "opened": false,
    "outcome": "error",
-   "detail": "509:547: execution error: no presentation matched /Users/evertkoks/ppt-oracle-shifted-zip-sample-shifted-6f6224658198b2ca-in.pptx (-2700)",
+   "detail": "509:547: execution error: no presentation matched ~/ppt-oracle-shifted-zip-sample-shifted-6f6224658198b2ca-in.pptx (-2700)",
    "seconds": 70.8
   }
  ],
