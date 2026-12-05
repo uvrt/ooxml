@@ -61,7 +61,7 @@ impl Command<Book> for Commit<'_> {
             sources: read.sources(),
             settings: self.settings,
             package: book.package(),
-            version: tx.base().seq().0,
+            version: tx.base().number(),
         };
         let prepared = self.edit.prepare(&head).map_err(CommitRefused::Tool)?;
         for part in prepared.reads {

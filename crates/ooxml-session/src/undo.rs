@@ -225,7 +225,9 @@ impl Asked<'_> {
         } else {
             ("", "")
         };
-        let message = format!("nothing{yours} to {} in {}{why}", self.verb(), self.doc);
+        // (ooxml-edit's `_undo`: the scope named after the caller's)
+        let scope = self.scope.map(|s| format!(" of {s}")).unwrap_or_default();
+        let message = format!("nothing{yours}{scope} to {} in {}{why}", self.verb(), self.doc);
         let (steps, left_out) = self.steps(numbers, owners, head);
         // (never empty: the oldest state kept, or the steps around the head, are always listed)
         let mut way_out = WayOut::options(steps).unwrap_or_else(|| WayOut::one(json!({"version": head})));

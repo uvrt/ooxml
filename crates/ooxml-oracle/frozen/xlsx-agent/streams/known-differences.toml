@@ -24,6 +24,22 @@ fields = ["result"]
 cause = "Phase 4 E2b-1 (#554): the detected region t:Stock!A9 is read, and its 15 formula cells' saved values are ones Excel recalculates on open (the workbook was last saved by another application: reason recalculated_on_open), so ppt_add_table refuses them (stale_saved_values, main's X1 ruling) where 0.1 placed them marked cached_unverified"
 
 [[difference]]
+decision = "stale-saved-values-refused-2026-12-02"
+stream = "tests/test_sources_deck"
+case = "test_sources_deck::test_a_deck_table_from_edited_formula_cells_is_placed_stale_with_its_caches#1"
+at = 6
+fields = ["result"]
+cause = "Phase 4 E5-1a-2: taken up behind xlsx_set_cells, ppt_add_table runs on a deck without the table 0.1 placed at 3 (refused here, stale_saved_values, the entry at 3): one version, shape and part fewer, so its version, parts, ids, address and checks differ"
+
+[[difference]]
+decision = "stale-saved-values-refused-2026-12-02"
+stream = "tests/test_sources_deck"
+case = "test_sources_deck::test_a_deck_table_from_edited_formula_cells_is_placed_stale_with_its_caches#1"
+at = 8
+fields = ["result"]
+cause = "Phase 4 E5-1a-2: taken up behind xlsx_set_cells, edit_chart runs on a deck without the table 0.1 placed at 3 (refused here, stale_saved_values, the entry at 3): one version, shape and part fewer, so its version, parts, ids, address and checks differ"
+
+[[difference]]
 decision = "workbook-tools-wait-for-e-lanes-2026-12-02"
 stream = "tests/test_record_values"
 case = "test_record_values::test_add_after_a_recorded_key_changed_in_the_workbook_is_refused_with_the_way_out#1"
