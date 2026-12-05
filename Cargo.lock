@@ -958,6 +958,7 @@ dependencies = [
  "ooxml-numfmt",
  "ooxml-opc",
  "ooxml-provenance",
+ "ooxml-schema",
  "ooxml-slides",
  "ooxml-slides-layout",
  "ooxml-tools",

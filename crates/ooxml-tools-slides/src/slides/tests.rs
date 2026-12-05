@@ -1,0 +1,265 @@
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
+
+use super::{add_slide, manage_slides};
+use crate::args::{AddSlide, ManageSlides};
+use crate::call::DeckCall;
+use crate::recorder::Recorder;
+use ooxml_opc::{Limits, Package};
+use ooxml_slides::Deck;
+use ooxml_tools::{Outcome, ToolArgs, ToolError, ToolResult};
+use serde_json::{json, Map, Value};
+use std::collections::BTreeSet;
+use std::sync::Arc;
+
+/// test_golden's pilot-retrospective.pptx: four slides, the fourth with notes.
+const DECK: &[u8] = include_bytes!(
+    "../../../ooxml-oracle/frozen/pptx-agent/streams/inputs/ea2c5453e264914b79f4286ed5bd13b1e8426687424b16ff42f75b438b19b03f.pptx"
+);
+/// 0.1.27's `ppt_add_slide` and `ppt_manage_slides` on the deck and variants of it
+/// (ph4-t2/t5a/ref/ref_slides.py): each case's steps and replies, and the parts its steps
+/// added, removed or changed -- each relationships part as (id, type, target), the content
+/// types' overrides added and removed, every other part as its sha256 and length.
+const REFERENCE: &str = include_str!("slides-0.1.json");
+
+const PRES: &str = "ppt/presentation.xml";
+const SECTIONS: &str = concat!(
+    r#"<p:extLst><p:ext uri="{521415D9-36F7-43E2-AB2F-B90AF26B5E84}">"#,
+    r#"<p14:sectionLst xmlns:p14="http://schemas.microsoft.com/office/powerpoint/2010/main">"#,
+    r#"<p14:section name="Intro" id="{11111111-1111-4111-8111-111111111111}"><p14:sldIdLst>"#,
+    r#"<p14:sldId id="256"/><p14:sldId id="257"/></p14:sldIdLst></p14:section>"#,
+    r#"<p14:section name="Body" id="{22222222-2222-4222-8222-222222222222}"><p14:sldIdLst>"#,
+    r#"<p14:sldId id="258"/><p14:sldId id="259"/></p14:sldIdLst></p14:section>"#,
+    r#"</p14:sectionLst></p:ext></p:extLst>"#
+);
+const CREATION: &str = concat!(
+    r#"<p:extLst><p:ext uri="{BB962C8B-B14F-4D97-AF65-F5344CB8AC3E}">"#,
+    r#"<p14:creationId xmlns:p14="http://schemas.microsoft.com/office/powerpoint/2010/main" val="1234567"/>"#,
+    r#"</p:ext></p:extLst></p:sld>"#
+);
+
+fn base() -> Package {
+    Package::open(Arc::from(DECK), &Limits::default()).unwrap()
+}
+
+/// `package` with `old` in `part` replaced by `new`, once.
+fn changed(package: &Package, part: &str, old: &str, new: &str) -> Package {
+    let text = String::from_utf8(package.read(part).unwrap().unwrap().to_vec()).unwrap();
+    assert!(text.contains(old), "{part}: {old}");
+    package.with_bytes(part, Arc::from(text.replacen(old, new, 1).into_bytes()))
+}
+
+/// The deck `name` of the reference script (`DECKS`).
+fn deck(name: &str) -> Package {
+    let deck = base();
+    let master = "ppt/slideMasters/slideMaster1.xml";
+    match name {
+        "deck" => deck,
+        "sections" => changed(
+            &deck,
+            PRES,
+            "</p:presentation>",
+            &format!("{SECTIONS}</p:presentation>"),
+        ),
+        "show" => changed(
+            &deck,
+            PRES,
+            "<p:defaultTextStyle>",
+            r#"<p:custShowLst><p:custShow name="Short" id="0"><p:sldLst><p:sld r:id="rId7"/><p:sld r:id="rId6"/></p:sldLst></p:custShow></p:custShowLst><p:defaultTextStyle>"#,
+        ),
+        "footers" => changed(&deck, master, "<p:txStyles>", r#"<p:hf hdr="0"/><p:txStyles>"#),
+        "footers_no_title" => {
+            let deck = changed(&deck, master, "<p:txStyles>", r#"<p:hf hdr="0" dt="0"/><p:txStyles>"#);
+            changed(
+                &deck,
+                PRES,
+                "<p:presentation ",
+                r#"<p:presentation showSpecialPlsOnTitleSld="0" "#,
+            )
+        }
+        "linked" => {
+            let deck = changed(
+                &deck,
+                "ppt/slides/_rels/slide1.xml.rels",
+                "</Relationships>",
+                r#"<Relationship Id="rId99" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide" Target="slide2.xml"/></Relationships>"#,
+            );
+            changed(
+                &deck,
+                "ppt/slides/slide1.xml",
+                r#"<a:rPr lang="en-US"/>"#,
+                r#"<a:rPr lang="en-US"><a:hlinkClick r:id="rId99" action="ppaction://hlinksldjump"/></a:rPr>"#,
+            )
+        }
+        "creation" => changed(&deck, "ppt/slides/slide1.xml", "</p:sld>", CREATION),
+        other => panic!("no deck {other}"),
+    }
+}
+
+/// One step on `package`: its reply's compared fields, and the package as the step left it.
+fn step(package: &Package, tool: &str, arguments: &Value) -> (Result<Value, ToolError>, Package) {
+    let deck = Deck::read(package.clone()).unwrap();
+    let recorder = Recorder::new(package.clone());
+    let given = arguments.as_object().unwrap().clone();
+    let limits = ooxml_tools::Limits::default();
+    let call = DeckCall {
+        deck: &deck,
+        doc: "d1",
+        tool,
+        arguments: &given,
+        baseline: &[],
+        language: "en-US",
+        limits: &limits,
+        date: "2026-01-05T09:00:00Z",
+        editor: Some(&recorder),
+        batch: false,
+        written: &[],
+        blobs: None,
+        pictures: ooxml_tools_pictures::PictureInputs {
+            assets: None,
+            kept: None,
+            fonts: None,
+        },
+        sources: crate::call::DeckSources::NONE,
+        checking: crate::call::DeckChecking::NONE,
+    };
+    // the warnings accepting the arguments gave come first, as the host gives them
+    let result: Result<(ToolResult<Value>, Vec<String>), ToolError> = match tool {
+        "ppt_add_slide" => AddSlide::accept(arguments.clone(), Some("pptx")).map(|(a, w)| (add_slide(&a, &call), w)),
+        _ => ManageSlides::accept(arguments.clone(), Some("pptx")).map(|(a, w)| (manage_slides(&a, &call), w)),
+    };
+    let reply = result.and_then(|(result, mut warnings)| match result.outcome {
+        Outcome::Done(done) => {
+            warnings.extend(result.warnings);
+            let refs: Map<String, Value> = done.refs.into_iter().map(|(k, v)| (k, Value::from(v))).collect();
+            Ok(
+                json!({"summary": done.summary, "data": done.data, "changed": done.changed,
+                      "created": done.created, "removed": done.removed, "refs": refs,
+                      "warnings": warnings}),
+            )
+        }
+        Outcome::Failed(error) => Err(error),
+    });
+    let mut after = package.clone();
+    if reply.is_ok() {
+        for (name, bytes) in recorder.parts() {
+            after = match bytes {
+                Some(bytes) => after.with_bytes(&name, Arc::from(bytes)),
+                None => after.without(&name).unwrap(),
+            };
+        }
+    }
+    (reply, after)
+}
+
+fn sha(bytes: &[u8]) -> Value {
+    let hex: String = ooxml_base::sha256::sha256(bytes)
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
+    json!({"sha256": hex, "len": bytes.len()})
+}
+
+#[test]
+fn slides_are_added_moved_deleted_duplicated_and_found_as_0_1_does() {
+    let cases: Vec<Value> = serde_json::from_str(REFERENCE).unwrap();
+    for case in cases {
+        let name = case["case"].as_str().unwrap();
+        let start = deck(case["deck"].as_str().unwrap());
+        let mut package = start.clone();
+        for (index, (given, expected)) in case["steps"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .zip(case["replies"].as_array().unwrap())
+            .enumerate()
+        {
+            let at = format!("{name} step {index}");
+            let (reply, after) = step(&package, given["tool"].as_str().unwrap(), &given["arguments"]);
+            package = after;
+            if expected["ok"] == json!(false) {
+                let error = reply.err().unwrap_or_else(|| panic!("{at}: not refused"));
+                let want = &expected["error"];
+                assert_eq!(error.message(), want["message"].as_str().unwrap(), "{at}");
+                assert_eq!(error.code().as_str(), want["code"].as_str().unwrap(), "{at}");
+                assert_eq!(error.field(), want["field"].as_str(), "{at}");
+                let options = error.way_out().map(|w| w.valid_options().to_vec()).unwrap_or_default();
+                let wanted = want["valid_options"].as_array().unwrap();
+                // where 0.1 offered none, the way out is the Rust host's (rule 2)
+                if !wanted.is_empty() {
+                    assert_eq!(&options, wanted, "{at}");
+                }
+                continue;
+            }
+            let reply = reply.unwrap_or_else(|e| panic!("{at}: {}", e.message()));
+            for key in ["summary", "data", "changed", "created", "removed", "warnings"] {
+                assert_eq!(reply[key], expected[key], "{at}: {key}");
+            }
+            let refs = expected.get("refs").cloned().unwrap_or_else(|| json!({}));
+            assert_eq!(reply["refs"], refs, "{at}: refs");
+        }
+        parts_as_0_1_left_them(name, &start, &package, &case["parts"]);
+    }
+}
+
+/// The parts a case added, removed and changed, as the reference lists them.
+fn parts_as_0_1_left_them(name: &str, start: &Package, package: &Package, parts: &Value) {
+    let before: BTreeSet<String> = start.part_names().into_iter().collect();
+    let now: BTreeSet<String> = package.part_names().into_iter().collect();
+    let added: Vec<&String> = now.difference(&before).collect();
+    let removed: Vec<&String> = before.difference(&now).collect();
+    assert_eq!(json!(added), parts["added"], "{name}: parts added");
+    assert_eq!(json!(removed), parts["removed"], "{name}: parts removed");
+    let mut changed: Vec<String> = now
+        .iter()
+        .filter(|p| !p.starts_with("docProps/"))
+        .filter(|p| start.read(p).ok().flatten() != package.read(p).ok().flatten())
+        .cloned()
+        .collect();
+    changed.sort();
+    let mut listed: Vec<String> = parts
+        .as_object()
+        .unwrap()
+        .keys()
+        .filter(|k| *k != "added" && *k != "removed")
+        .cloned()
+        .collect();
+    listed.sort();
+    assert_eq!(changed, listed, "{name}: parts changed");
+    for (part, want) in parts.as_object().unwrap() {
+        let at = format!("{name}: {part}");
+        match part.as_str() {
+            "added" | "removed" => {}
+            "[Content_Types].xml" => {
+                let overrides = |p: &Package| -> BTreeSet<(String, String)> {
+                    let text = String::from_utf8(p.read(part).unwrap().unwrap().to_vec()).unwrap();
+                    text.split("<Override PartName=\"")
+                        .skip(1)
+                        .map(|t| {
+                            let mut pieces = t.split('"');
+                            let name = pieces.next().unwrap_or_default().to_owned();
+                            let kind = pieces.nth(1).unwrap_or_default().to_owned();
+                            (name, kind)
+                        })
+                        .collect()
+                };
+                let (now, then) = (overrides(package), overrides(start));
+                let added: Vec<_> = now.difference(&then).map(|(a, b)| json!([a, b])).collect();
+                let removed: Vec<_> = then.difference(&now).map(|(a, b)| json!([a, b])).collect();
+                assert_eq!(json!({"added": added, "removed": removed}), *want, "{at}");
+            }
+            p if p.ends_with(".rels") => {
+                let source = p.replace("/_rels/", "/").trim_end_matches(".rels").to_owned();
+                let rels = package.relationships(&source).unwrap();
+                let mut listed: Vec<Value> = rels.iter().map(|r| json!([r.id, r.rel_type, r.target])).collect();
+                listed.sort_by_key(ToString::to_string);
+                assert_eq!(Value::from(listed), *want, "{at}");
+            }
+            p => {
+                let bytes = package.read(p).unwrap().unwrap();
+                if sha(&bytes) != *want {
+                    panic!("{at}: {}", String::from_utf8_lossy(&bytes));
+                }
+            }
+        }
+    }
+}
