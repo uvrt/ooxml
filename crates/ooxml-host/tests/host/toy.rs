@@ -114,7 +114,7 @@ pub struct ToyFill {
     /// Document id.
     pub doc: String,
     /// Rows, or one value.
-    #[arg(rename = "from", sources)]
+    #[arg(rename = "from", sources, rows_or_one)]
     pub source: Option<String>,
     /// A text.
     #[arg(facts)]

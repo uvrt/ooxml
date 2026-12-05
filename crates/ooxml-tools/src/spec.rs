@@ -85,6 +85,8 @@ pub enum Holding {
     Datasets,
     /// Sources.
     Sources,
+    /// Sources that may also name one value ([`crate::schema::Holds::rows_or_one`]).
+    RowsOrOne,
     /// Facts.
     Facts,
 }
@@ -414,6 +416,7 @@ fn holds(property: &Property, what: Holding) -> bool {
         Holding::Refs => holds.refs,
         Holding::Datasets => holds.datasets,
         Holding::Sources => holds.sources,
+        Holding::RowsOrOne => holds.sources && holds.rows_or_one,
         Holding::Facts => holds.facts,
     }
 }

@@ -1,6 +1,7 @@
 //! Owns: the chart actions that change how the chart part shows its data, as ooxml-edit's
 //! `Chart` makes them (`charts/chart.py`): the legend shown at a position or taken away
-//! (`set_legend`), the bar plots' gap width (`set_gap_width`), and a series' value labels
+//! (`set_legend`), how blank points draw (`set_blanks`), the bar plots' gap width
+//! (`set_gap_width`), and a series' value labels
 //! shown in Office's data-label style or hidden (`set_data_labels`, `_value_labels`).
 //!
 //! Must not: check the caller's arguments (the handler does, in ooxml-edit's words), or know
@@ -62,6 +63,24 @@ impl ChartTree {
                     }
                 }
             }
+        });
+        true
+    }
+
+    /// Draw blank points as `how` (`gap`, `zero` or `span`: `c:dispBlanksAs`, `set_blanks`,
+    /// past its checks); nothing where they draw so already. Whether the part changed.
+    pub fn set_blanks(&mut self, how: &str) -> bool {
+        let now = self
+            .chart()
+            .and_then(|c| child(c, "dispBlanksAs"))
+            .and_then(|e| attr(e, "val"));
+        if now == Some(how) {
+            return false;
+        }
+        self.change_root(|root| {
+            let Some(chart) = root.child("chart") else { return };
+            let c = std::sync::Arc::clone(chart.name());
+            chart.sub(&c, "dispBlanksAs", Some(schema::CHART)).set_attr("val", how);
         });
         true
     }

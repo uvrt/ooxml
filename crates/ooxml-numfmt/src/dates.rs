@@ -405,6 +405,15 @@ pub(crate) fn code_names(code: &str, locale: &Locale) -> DateNames {
     }
 }
 
+/// The `[$-LCID]` id a code written for `language` (a canonical tag) states (ooxml-edit's
+/// `dates.lcid_for`): its own tag's, else that of the tag whose names it shows (en-BE takes
+/// en-US's `409`); `None` for a language with no measured names.
+#[must_use]
+pub fn lcid_for(language: &str) -> Option<i64> {
+    let id = |tag: &str| LCIDS.iter().find(|(t, _)| *t == tag).map(|(_, id)| *id);
+    id(language).or_else(|| id(names_tag(language)?))
+}
+
 /// The measured names `language` (a canonical tag) shows (ooxml-common's `names_for`): its
 /// own tag's where the tables hold it, else its language's in any region (fr-BE shows
 /// fr-FR's); `None` for a language with none measured.

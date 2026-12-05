@@ -22,6 +22,7 @@ use ooxml_base::Cancel;
 use ooxml_chart::edit::create::WORD_LOOK;
 use ooxml_chart::edit::GraphicEdit;
 use ooxml_store::{Command, Txn};
+use ooxml_tools::sources::{SourceMerge, SourceRows};
 use ooxml_tools::{Refusal, ToolError, TryCall, WayOut};
 use ooxml_tools_chart::{
     ChartWords, FinishGraphic, Found, Graphic, GraphicHost, GraphicWriter, Inserted, NewGraphic, NoChart, Placed,
@@ -84,6 +85,22 @@ pub(super) struct WordGraphics<'a, 'e> {
     pub(super) editing: &'a Editing<'e>,
     /// The document as the call names it (in the refusals' way out).
     pub(super) doc: &'a str,
+}
+
+impl GraphicHost for WordGraphics<'_, '_> {
+    /// The chart on the head the call's editor holds.
+    fn find(&self, address: &str) -> Result<Found, ToolError> {
+        let head = self.editing.editor.current();
+        let docx = head
+            .doc()
+            .docx()
+            .map_err(|e| ToolError::internal(e.to_string(), "word:model"))?;
+        word_graphic(&docx, self.doc, address)
+    }
+
+    fn words(&self) -> ChartWords {
+        WORD_CHARTS
+    }
 }
 
 impl GraphicWriter for WordGraphics<'_, '_> {
@@ -164,8 +181,17 @@ impl GraphicWriter for WordGraphics<'_, '_> {
             .map_err(|e| ToolError::internal(e.to_string(), "word:model"))
     }
 
-    fn words(&self) -> ChartWords {
-        WORD_CHARTS
+    fn rows(&self, given: &str, retry: &TryCall) -> Result<&SourceRows, ToolError> {
+        crate::sources::rows_named(Some(given), self.editing, retry)?
+            .ok_or_else(|| ooxml_tools::sources::no_rows(given, "from", retry))
+    }
+
+    fn merge(&self) -> &dyn SourceMerge {
+        self.editing.others.merge()
+    }
+
+    fn locale(&self) -> ooxml_numfmt::Locale {
+        self.editing.locale.cloned().unwrap_or_default()
     }
 }
 

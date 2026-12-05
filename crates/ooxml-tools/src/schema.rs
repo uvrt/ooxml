@@ -182,6 +182,9 @@ pub struct Holds {
     pub datasets: bool,
     /// Rows to take: a dataset or an address in another open document.
     pub sources: bool,
+    /// A source that may also name one value (`t:checks/A1/note`): read as one value where
+    /// its rows are refused (docx-agent's `field_from`); otherwise the rows' refusal stands.
+    pub rows_or_one: bool,
     /// References to one value, `{{d:by_topic/door/mean}}`, in its text.
     pub facts: bool,
 }

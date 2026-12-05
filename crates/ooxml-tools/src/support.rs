@@ -286,6 +286,13 @@ impl Field {
         self
     }
 
+    /// The field's sources may also name one value, read so where their rows are refused.
+    #[must_use]
+    pub fn rows_or_one(mut self) -> Self {
+        self.property.intent.holds.rows_or_one = true;
+        self
+    }
+
     /// The field's text may hold references to one value.
     #[must_use]
     pub fn facts(mut self) -> Self {
@@ -295,7 +302,14 @@ impl Field {
 
     /// The property, and the problems of attributes that do not fit it.
     #[must_use]
-    pub fn build(self) -> (Property, Vec<String>) {
+    pub fn build(mut self) -> (Property, Vec<String>) {
+        let holds = self.property.intent.holds;
+        if holds.rows_or_one && !holds.sources {
+            self.problems.push(format!(
+                "{}: rows_or_one on a field that holds no sources",
+                self.property.name
+            ));
+        }
         (self.property, self.problems)
     }
 }

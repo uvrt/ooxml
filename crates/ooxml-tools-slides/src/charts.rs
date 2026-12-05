@@ -29,12 +29,15 @@ use ooxml_chart::edit::create::{
 };
 use ooxml_chart::edit::{GraphicEdit, PartWrite, RecordChange};
 use ooxml_drawingml::shape_props::Transform;
+use ooxml_numfmt::Locale;
 use ooxml_opc::write::{with_declared, with_override, with_relationship};
 use ooxml_opc::Package;
+use ooxml_slides::new_parts::default_language;
 use ooxml_slides::new_shapes::{chart_frame, default_name, with_shape_added, NewShape};
 use ooxml_slides::provenance::tags::{stored, PROVENANCE_TAG};
 use ooxml_slides::reshape;
 use ooxml_slides::{LedgerKey, ShapeIndex};
+use ooxml_tools::sources::{no_rows, SourceMerge, SourceRows};
 use ooxml_tools::{Done, Refusal, ToolError, ToolResult, TryCall, WayOut};
 use ooxml_tools_chart::{
     graphic_refusal, ChartWords, EditChart, FinishGraphic, Found, Graphic, GraphicHost, GraphicWriter, Inserted,
@@ -97,6 +100,18 @@ impl GraphicHost for DeckCharts<'_, '_> {
     }
 }
 
+impl DeckCharts<'_, '_> {
+    /// The language new chart text is written in: the deck's default, else the call's
+    /// locale's (as a new shape's or table's text takes it).
+    fn deck_language(&self) -> String {
+        default_language(
+            self.call.deck.package(),
+            self.call.deck.presentation(),
+            Some(self.call.language),
+        )
+    }
+}
+
 impl GraphicWriter for DeckCharts<'_, '_> {
     fn write<E: GraphicEdit<Out = Warnings>>(
         &self,
@@ -105,12 +120,13 @@ impl GraphicWriter for DeckCharts<'_, '_> {
         plan: &(dyn Fn(&Found, &str) -> Result<E, ToolError> + Sync),
     ) -> Result<Written, ToolError> {
         let shape = shape_at(self.call.deck, address, "target")?;
+        let language = self.deck_language();
         let edit = ChartEditing {
             shape: &shape,
             address,
             read,
             plan,
-            lang: self.call.language,
+            lang: &language,
             after: Mutex::new(None),
         };
         let edited = self.call.editor()?.run(&edit)?;
@@ -176,11 +192,23 @@ impl GraphicWriter for DeckCharts<'_, '_> {
     }
 
     fn language(&self) -> Result<String, ToolError> {
-        Ok(self.call.language.to_owned())
+        Ok(self.deck_language())
     }
 
-    fn words(&self) -> ChartWords {
-        DECK_CHARTS
+    fn rows(&self, given: &str, retry: &TryCall) -> Result<&SourceRows, ToolError> {
+        let sources = &self.call.sources;
+        if let Some(refused) = sources.refused(given) {
+            return Err(refused.refusal(retry));
+        }
+        sources.named(given).ok_or_else(|| no_rows(given, "from", retry))
+    }
+
+    fn merge(&self) -> &dyn SourceMerge {
+        self.call.sources.merge()
+    }
+
+    fn locale(&self) -> Locale {
+        self.call.sources.locale.cloned().unwrap_or_default()
     }
 }
 
@@ -297,7 +325,9 @@ fn applied<E: GraphicEdit<Out = Warnings>>(
     let package = working.package_now()?;
     let made = edit
         .edit(&package, chart)
-        .map_err(|error| graphic_refusal(error, read))?;
+        .map_err(|error| graphic_refusal(error, read))?
+        .without_unchanged(&package)
+        .map_err(|e| ToolError::internal(e.to_string(), WHERE))?;
     for read in &made.read {
         working.depends_on(read);
     }
@@ -392,9 +422,15 @@ fn chart_reference(frame: &Element) -> Option<&Element> {
     data.child_elements().map(AsRef::as_ref).find(|e| local(e) == "chart")
 }
 
+/// The chart part the graphic frame `frame` shows, through the relationships of `part` (the
+/// sheet holding it): the one home of a frame's chart part for the deck's tools and checks.
+pub(crate) fn frame_chart_part(package: &Package, part: &str, frame: &Element) -> Option<String> {
+    chart_part(package, part, chart_reference(frame)?)
+}
+
 /// The chart part a graphic frame's `c:chart` names, through the relationships of `part`
 /// (the sheet holding the frame).
-pub(crate) fn chart_part(package: &Package, part: &str, reference: &Element) -> Option<String> {
+fn chart_part(package: &Package, part: &str, reference: &Element) -> Option<String> {
     related(package, part, reference.attribute(Some(REL), "id"))
 }
 

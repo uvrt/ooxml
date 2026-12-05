@@ -10,8 +10,13 @@
 //! series' formulas pointing there, so the caches and the cells are equal from the start.
 //!
 //! Must not: know a document format (the frame around the chart, writing its parts, the
-//! workbook's bytes are the caller's), or take dates as categories (ooxml-edit's
-//! `DateCategory`: a later step).
+//! workbook's bytes are the caller's).
+//!
+//! Dates as categories ([`Labels::Dates`], ooxml-edit's `DateCategory`): each date's serial
+//! in the 1900 date system, as Office keeps a date cell, in a `c:numRef` whose cache's
+//! `c:formatCode` is the dates' number format code; the workbook's category cells hold the
+//! same serials in that format, and the category axis shows them through it (`c:numFmt`
+//! source-linked), staying a text axis (`c:auto` 0), so every category is one band.
 
 mod parts;
 mod placed;
@@ -118,11 +123,18 @@ impl NewKind {
     }
 }
 
-/// A new chart's categories: text labels, or a scatter or bubble chart's x values.
+/// A new chart's categories: text labels, dates, or a scatter or bubble chart's x values.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Labels {
     /// Text labels.
     Text(Vec<String>),
+    /// Dates: each one's serial in the 1900 date system, shown in the number format `code`.
+    Dates {
+        /// The serials.
+        serials: Vec<f64>,
+        /// The number format code they are shown in (`[$-413]d\\ mmmm\\ yyyy`).
+        code: String,
+    },
     /// X values.
     Numbers(Vec<f64>),
 }
@@ -131,7 +143,17 @@ impl Labels {
     fn len(&self) -> usize {
         match self {
             Labels::Text(labels) => labels.len(),
+            Labels::Dates { serials, .. } => serials.len(),
             Labels::Numbers(labels) => labels.len(),
+        }
+    }
+
+    /// The dates' number format code (`category_format`); `None` for labels that are no dates.
+    #[must_use]
+    pub fn date_code(&self) -> Option<&str> {
+        match self {
+            Labels::Dates { code, .. } => Some(code),
+            _ => None,
         }
     }
 }

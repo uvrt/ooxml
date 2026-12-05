@@ -114,7 +114,7 @@ fn updated(before: &Map<String, Value>, action: &DataAction, names: Option<&[Str
 }
 
 /// An entry's series name as Python's `str` gives it.
-fn entry_name(entry: &Map<String, Value>) -> String {
+pub(crate) fn entry_name(entry: &Map<String, Value>) -> String {
     match entry.get("name") {
         None | Some(Value::Null) => "None".to_owned(),
         Some(Value::String(text)) => text.clone(),

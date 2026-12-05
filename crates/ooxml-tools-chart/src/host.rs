@@ -2,7 +2,9 @@
 //! graphic a frame's address names on the version a read pins ([`GraphicHost`]); an edit of
 //! its parts planned and applied on the version the edit is applied to, a new graphic
 //! inserted and finished in one step, and the language new text is written in
-//! ([`GraphicWriter`]) -- and what they get back ([`Graphic`], [`Found`], [`Written`],
+//! ([`GraphicWriter`]), with the rows of the source the call names (`from`) as the host
+//! resolved them, how a run of their addresses is written and the locale the call reads
+//! under -- and what they get back ([`Graphic`], [`Found`], [`Written`],
 //! [`Inserted`]).
 //!
 //! Must not: know a format's frames, parts or store (each host does), or word a refusal the
@@ -11,7 +13,9 @@
 use crate::add::ChartEdit;
 use crate::{ChartWords, Placed, Warnings};
 use ooxml_chart::edit::{GraphicEdit, GraphicError};
+use ooxml_numfmt::Locale;
 use ooxml_opc::Package;
+use ooxml_tools::sources::{SourceMerge, SourceRows};
 use ooxml_tools::{ToolError, ToolResult, TryCall};
 use ooxml_xml::{Element, Tree};
 use serde_json::Value;
@@ -123,7 +127,8 @@ pub struct Inserted {
     pub result: ToolResult<Value>,
 }
 
-/// Where a change of a chart goes: the call's editor.
+/// Where a change of a chart goes: the call's editor, whose head it finds charts on (as a
+/// [`GraphicHost`]: values from a source are matched to a chart's categories as they stand).
 ///
 /// Word's writer applies the edit as one command of the call's step (Word tracks no chart
 /// data: tracked, it is applied untracked and says so), inserts a new chart inline in a
@@ -133,7 +138,7 @@ pub struct Inserted {
 /// through their own store commands, insert a slide's `p:graphicFrame` or a drawing
 /// part's `xdr:` anchor (no block made), the language theirs (the presentation's or
 /// workbook's default); nothing here changes.
-pub trait GraphicWriter {
+pub trait GraphicWriter: GraphicHost {
     /// `plan` made on the version the edit is applied to -- of the graphic `address` names
     /// there and the language new text is written in -- and applied as one edit; planned
     /// again where a commit meanwhile changed what it read.
@@ -169,6 +174,20 @@ pub trait GraphicWriter {
     /// The host's, where the version cannot be read.
     fn language(&self) -> Result<String, ToolError>;
 
-    /// The format's words for its charts.
-    fn words(&self) -> ChartWords;
+    /// The rows the host resolved the call's `from` (`given`, as the call gives it) to,
+    /// before the call: a dataset `d:`, a run of its rows, another open document's table
+    /// `t:` -- a workbook's saved values among them.
+    ///
+    /// # Errors
+    /// The host's refusal of the source (a workbook whose values Excel would recalculate,
+    /// an unknown dataset), in the format's words, with `retry` as its way out where it
+    /// offers none; no rows for it.
+    fn rows(&self, given: &str, retry: &TryCall) -> Result<&SourceRows, ToolError>;
+
+    /// How a run of the sources' addresses is written (each by its document's format).
+    fn merge(&self) -> &dyn SourceMerge;
+
+    /// The locale the call reads under (the call's, else the session's): how a value is
+    /// written as a category label, the names a date pattern writes.
+    fn locale(&self) -> Locale;
 }
