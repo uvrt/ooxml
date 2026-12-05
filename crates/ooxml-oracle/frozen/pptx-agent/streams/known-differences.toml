@@ -925,3 +925,65 @@ tool = "check"
 at = 2
 fields = ["result.data.near_wrap", "result.data.near_wrap_note"]
 cause = "Phase 4 CS1a (ooxml-tools-slides check), pending CS1c: no folder is given, and the face is missing: 0.1's fallback measured a line near its wrap; CS1c checks which face Windows PowerPoint falls back to"
+
+# saved-size-from-rust-zip-2026-12-05: a save's summary says the file's size, which is the Rust
+# zip writer's (ooxml-zip), not Python's zipfile's; the parts are compared by their hashes in
+# outputs. `masked` takes the size alone out of the comparison: the rest of the summary (the
+# unresolved counts) is still compared.
+[[difference]]
+decision = "saved-size-from-rust-zip-2026-12-05"
+tool = "save_document"
+fields = ["result.summary"]
+masked = '(?<=, )[0-9,]+(?= bytes\))'
+cause = "Phase 4 CS1b (ooxml-tools-slides save_document): the size in the summary is the Rust zip writer's container; the parts are equal (outputs' hashes)"
+
+# stamp-prefix-fixed-2026-12-04: a prefix means nothing to a reader; our stamps use the fixed pa
+# prefix, where 0.1's lxml numbered them (ns0, ns1, ...). Whole parts are compared only at a save,
+# so a part an edit stamped differs there by its prefixes alone (traced in CS1b: every other byte
+# equal).
+[[difference]]
+decision = "stamp-prefix-fixed-2026-12-04"
+stream = "tests/test_tools"
+case = "test_tools::test_save_lists_the_fit_and_collision_facts_left_as_facts_not_a_refusal#1"
+tool = "save_document"
+at = 3
+fields = ["outputs[0].parts.ppt/slides/slide2.xml"]
+cause = "Phase 4 CS1b: slide2.xml after ppt_set_text differs from 0.1's only in a stamp's prefix (pa where 0.1's lxml wrote ns0)"
+
+[[difference]]
+decision = "stamp-prefix-fixed-2026-12-04"
+stream = "tests/test_tools"
+case = "test_tools::test_save_lists_the_fit_and_collision_facts_left_as_facts_not_a_refusal#1"
+tool = "save_document"
+at = 6
+fields = ["outputs[0].parts.ppt/slides/slide2.xml"]
+cause = "Phase 4 CS1b: slide2.xml after ppt_set_text differs from 0.1's only in a stamp's prefix (pa where 0.1's lxml wrote ns0)"
+
+[[difference]]
+decision = "stamp-prefix-fixed-2026-12-04"
+stream = "tests/test_golden"
+case = "test_golden::test_a_golden_transcript_replays_to_a_passing_check[p5]#1"
+tool = "save_document"
+at = 8
+fields = ["outputs[0].parts.ppt/slides/slide1.xml", "outputs[0].parts.ppt/slides/slide2.xml", "outputs[0].parts.ppt/slides/slide3.xml", "outputs[0].parts.ppt/slides/slide4.xml"]
+cause = "Phase 4 CS1b: slides 1-4 differ from 0.1's only in their stamps' prefixes (pa where 0.1's lxml numbered them)"
+
+[[difference]]
+decision = "stamp-prefix-fixed-2026-12-04"
+stream = "tests/test_golden"
+case = "test_golden::test_a_golden_transcript_replays_to_a_passing_check[p16]#1"
+tool = "save_document"
+at = 12
+fields = ["outputs[0].parts.ppt/slides/slide2.xml"]
+cause = "Phase 4 CS1b: slide2.xml differs from 0.1's only in its stamps' prefixes (pa where 0.1's lxml numbered them ns0, ns1, ns4, ns5)"
+
+# png-encoder-bytes-equal-pixels-2026-12-05: PNG fallbacks rasterised from SVG are pixel-equal to
+# 0.1 (checked decoded: 267x267 RGBA, 0 pixels differ); only the encoder's bytes differ.
+[[difference]]
+decision = "png-encoder-bytes-equal-pixels-2026-12-05"
+stream = "tests/test_golden"
+case = "test_golden::test_a_golden_transcript_replays_to_a_passing_check[p16]#1"
+tool = "save_document"
+at = 12
+fields = ["outputs[0].parts.ppt/media/image1.png", "outputs[0].parts.ppt/media/image2.png", "outputs[0].parts.ppt/media/image3.png", "outputs[0].parts.ppt/media/image4.png"]
+cause = "Phase 4 CS1b: the four PNG fallbacks of the transcript's SVG pictures are pixel-equal to 0.1's; their encoder bytes differ"

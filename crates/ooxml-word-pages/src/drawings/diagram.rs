@@ -1,6 +1,6 @@
 //! Owns: SmartArt in a Word drawing (`dgm:relIds`), as docx2svg's `diagram.py` draws it:
-//! the drawing Word cached for the diagram (`dsp:drawing`, found from the data model the
-//! drawing names, [`drawing_part`]), read as a shape tree, each shape resolved as Word
+//! the drawing Word cached for the diagram (`dsp:drawing`, found and read as a shape tree by
+//! the shared reader, [`CachedDrawing`]), each shape resolved as Word
 //! resolves it -- colours through the document's theme and colour map, the theme style
 //! references (`dsp:style`) through its format scheme, text in the face the style's
 //! `a:fontRef` names (the theme's minor or major face), in the reference's colour, at the
@@ -15,110 +15,23 @@ use super::shapes::to_f64;
 use super::write::{Primitive, PxBox};
 use ooxml_base::Q;
 use ooxml_colour::SourceColour;
+use ooxml_drawingml::diagram::drawing::{CachedDrawing, DrawingGap};
 use ooxml_drawingml::drawable::{
     self, Bullet, Colour, Connector, Element as Drawable, Geometry, Group, Paragraph, ParagraphProperties, Shape,
     TextBody, TextRect, TextRun, Transform,
 };
-use ooxml_drawingml::read::geometry::group_xfrms;
-use ooxml_drawingml::read::tree::{shape_tree, Compatibility};
+use ooxml_drawingml::read::tree::Compatibility;
 use ooxml_drawingml::source::{self, GeometrySpec, StyleRef, Xfrm};
 use ooxml_drawingml::text::{self as text, Autofit};
 use ooxml_drawingml::tree::{self, Node};
 use ooxml_opc::Package;
 use ooxml_render::Painter;
-use ooxml_schema::a;
 use ooxml_word_model::theme::{FontScheme, ThemeFonts};
 use ooxml_xml::view::{attr, child, elements, local};
 use ooxml_xml::Element;
 
 /// DrawingML's run size where neither the run nor its paragraph states one, pt.
 const DEFAULT_TEXT_PT: f64 = 18.0;
-
-/// The relationship from a data model to its cached drawing, in Microsoft's and the
-/// transitional spelling.
-const DRAWING_TYPES: [&str; 2] = [
-    "http://schemas.microsoft.com/office/2007/relationships/diagramDrawing",
-    "http://purl.oclc.org/ooxml/officeDocument/relationships/diagramDrawing",
-];
-/// The relationship from the part a frame sits in to a diagram's data model.
-const DATA_TYPES: [&str; 2] = [
-    "http://schemas.openxmlformats.org/officeDocument/2006/relationships/diagramData",
-    "http://purl.oclc.org/ooxml/officeDocument/relationships/diagramData",
-];
-
-/// The target of `owner`'s relationship `id`.
-fn related(package: &Package, owner: &str, id: &str) -> Option<String> {
-    package.relationships(owner).ok()?.get(id)?.target_part.clone()
-}
-
-/// The targets of `owner`'s relationships of `kind`, in order.
-fn related_of_type(package: &Package, owner: &str, kind: &str) -> Vec<String> {
-    package
-        .relationships(owner)
-        .map(|rels| {
-            rels.iter()
-                .filter(|r| ooxml_word_model::parts::rel_type_is(&r.rel_type, kind))
-                .filter_map(|r| r.target_part.clone())
-                .collect()
-        })
-        .unwrap_or_default()
-}
-
-/// `dsp:dataModelExt@relId` in the data model part, where it states one.
-fn data_model_drawing_id(package: &Package, data_part: &str) -> Option<String> {
-    fn find(e: &Element) -> Option<String> {
-        if local(e) == "dataModelExt" {
-            if let Some(id) = attr(e, "relId").filter(|i| !i.is_empty()) {
-                return Some(id.to_owned());
-            }
-        }
-        elements(e).find_map(find)
-    }
-    let tree = package.tree(data_part).ok().flatten()?;
-    find(tree.root())
-}
-
-/// The cached drawing that belongs to the diagram whose data model is `data_part`, from
-/// the part the frame sits in (ooxml-common's `diagram_drawing_part`): the data model's
-/// `dsp:dataModelExt@relId` resolved against the owner, else the data model's own
-/// relationship, else the owner's one diagram drawing no other data model names.
-pub fn drawing_part(package: &Package, owner: &str, data_part: &str) -> Option<String> {
-    if let Some(id) = data_model_drawing_id(package, data_part) {
-        if let Some(target) = related(package, owner, &id).filter(|t| package.has_part(t)) {
-            return Some(target);
-        }
-    }
-    for kind in DRAWING_TYPES {
-        if let Some(target) = related_of_type(package, data_part, kind).into_iter().next() {
-            if package.has_part(&target) {
-                return Some(target);
-            }
-        }
-    }
-    let candidates: Vec<String> = DRAWING_TYPES
-        .iter()
-        .flat_map(|kind| related_of_type(package, owner, kind))
-        .filter(|t| package.has_part(t))
-        .collect();
-    let [only] = candidates.as_slice() else {
-        return None;
-    };
-    let mut claimed = Vec::new();
-    for kind in DATA_TYPES {
-        for other in related_of_type(package, owner, kind) {
-            if other == data_part || !package.has_part(&other) {
-                continue;
-            }
-            if let Some(target) = data_model_drawing_id(package, &other).and_then(|id| related(package, owner, &id)) {
-                claimed.push(target);
-            }
-            for drawing in DRAWING_TYPES {
-                claimed.extend(related_of_type(package, &other, drawing));
-            }
-        }
-    }
-    (!claimed.contains(only)).then(|| only.clone())
-}
 
 /// What drawing a diagram reads: the document's colours and theme faces.
 pub struct DiagramJob<'a> {
@@ -138,41 +51,36 @@ pub fn draw(
     painter: &mut Painter<'_>,
     said: &mut Said,
 ) -> Option<Vec<Primitive>> {
-    let data_part = relationship
-        .and_then(|r| related(package, owner, r))
-        .filter(|p| package.has_part(p));
-    let Some(data_part) = data_part else {
-        said.push("diagram-unreadable:no data model".into());
-        return None;
-    };
-    let Some(drawing) = drawing_part(package, owner, &data_part) else {
-        said.push("diagram-no-cached-drawing".into());
-        return None;
-    };
-    let tree = package.tree(&drawing).ok().flatten();
-    let Some(sp_tree) = tree.as_ref().and_then(|t| child(t.root(), "spTree")) else {
-        said.push("diagram-unreadable:no shape tree".into());
-        return None;
+    let drawing = match CachedDrawing::read(package, owner, relationship, &Compatibility::every_choice()) {
+        Ok(drawing) => drawing,
+        Err(gap) => {
+            said.push(
+                match gap {
+                    DrawingGap::NoDataModel => "diagram-unreadable:no data model",
+                    DrawingGap::NoCachedDrawing => "diagram-no-cached-drawing",
+                    DrawingGap::NoShapeTree => "diagram-unreadable:no shape tree",
+                }
+                .into(),
+            );
+            return None;
+        }
     };
     let emu = |v: ooxml_word_layout::px::Px| to_f64(v.value() * Q::from_integer(914_400) / Q::from_integer(300));
     let frame = Transform::of(0.0, 0.0, emu(at.width), emu(at.height));
     let mut fonts = Vec::new();
-    font_refs(sp_tree, &mut fonts);
+    font_refs(drawing.sp_tree(), &mut fonts);
     let mut reading = Reading {
         job,
         fonts: fonts.into_iter(),
         said,
     };
-    let children: Vec<Drawable> = shape_tree(Some(sp_tree), &Compatibility::every_choice())
-        .iter()
-        .filter_map(|node| reading.element(node))
-        .collect();
+    let children: Vec<Drawable> = drawing.shapes.iter().filter_map(|node| reading.element(node)).collect();
     if children.is_empty() {
         reading.said.push("diagram-no-cached-drawing".into());
         return None;
     }
     let group = Drawable::Group(Box::new(Group {
-        child_transform: child_transform(sp_tree, &frame),
+        child_transform: drawing.child_transform(&frame),
         transform: frame,
         children,
         ..Group::default()
@@ -191,20 +99,6 @@ fn font_refs(e: &Element, out: &mut Vec<Option<String>>) {
     }
     for c in elements(e) {
         font_refs(c, out);
-    }
-}
-
-/// The space the cached shapes were laid out in (`diagram_child_transform`): the tree's
-/// own `chOff`/`chExt`, else the frame's extent from the origin.
-fn child_transform(sp_tree: &Element, frame: &Transform) -> Transform {
-    let view = child(sp_tree, "grpSpPr")
-        .map(a::GroupProperties::new)
-        .and_then(a::GroupProperties::xfrm);
-    match group_xfrms(view).1 {
-        Some(inner) if inner.width != 0.0 && inner.height != 0.0 => {
-            Transform::of(inner.x, inner.y, inner.width, inner.height)
-        }
-        _ => Transform::of(0.0, 0.0, frame.extent_width, frame.extent_height),
     }
 }
 
