@@ -152,6 +152,7 @@ fn measured(arguments: &Value) -> Result<Value, ToolError> {
         blobs: None,
         pictures: ooxml_tools_pictures::PictureInputs::default(),
         sources: crate::call::DeckSources::NONE,
+        checking: crate::call::DeckChecking::NONE,
     };
     let (args, _) = AddShape::accept(arguments.clone(), Some("pptx")).unwrap();
     let done = measure(&args, &call, &Never)?;

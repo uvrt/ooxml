@@ -27,6 +27,7 @@ use ooxml_slides_layout::facts::{
     self, round_to, AlignLine, Colour, ColourUse, Empty, Facts, Family, Group, Kinds, Leaf, Legend, LineOverText,
     NearMiss, Outline, Panel, TextSize, Tolerances, Use, Vocabulary, ROUNDED,
 };
+use ooxml_slides_layout::fields::Clock;
 use ooxml_slides_layout::items::Rect;
 use ooxml_slides_layout::{
     measured_items, resolve_slide, Element as Resolution, FillSource, Fitting, ItemKind, Kind, SheetContext,
@@ -58,7 +59,7 @@ pub fn design_facts(args: &DesignFacts, call: &DeckCall<'_>, _: &dyn Cancel) -> 
             frame
         }
     };
-    let mut leaves = leaves(deck, entry, call).map_err(internal)?;
+    let mut leaves = leaves(deck, entry, call.clock()).map_err(internal)?;
     if args.region.is_some() {
         let (x0, y0, x1, y1) = area;
         leaves.retain(|l| {
@@ -77,6 +78,19 @@ pub fn design_facts(args: &DesignFacts, call: &DeckCall<'_>, _: &dyn Cancel) -> 
     let mut done = Done::new(summary);
     done.data = Some(reply(entry.id, area, within, found));
     Ok(done)
+}
+
+/// The slide's design facts as 0.1's `Slide.design_facts()` gives them, every kind over
+/// its content area, near-misses within 2 pt; and its leaves, which `check`'s problem facts
+/// read too.
+pub(crate) fn whole_slide(deck: &Deck, entry: &SlideEntry, clock: Clock) -> Result<(Vec<Leaf>, Value), SlidesError> {
+    let (x, y, w, h) = slide_content_area(deck, entry)?;
+    #[allow(clippy::cast_precision_loss, reason = "a deck's EMU are far below 2^52")]
+    let area = (x as f64, y as f64, (x + w) as f64, (y + h) as f64);
+    let leaves = leaves(deck, entry, clock)?;
+    let within = emu(2.0);
+    let found = facts::design_facts(&leaves, area, kinds(None), Tolerances::new(within));
+    Ok((leaves, reply(entry.id, area, within, found)))
 }
 
 /// Points as EMU, a whole number (0.1's `emu`).
@@ -98,12 +112,12 @@ fn kinds(include: Option<&[DesignFactsInclude]>) -> Kinds {
 }
 
 /// The slide's measured shapes, back to front, as leaves.
-fn leaves(deck: &Deck, entry: &SlideEntry, call: &DeckCall<'_>) -> Result<Vec<Leaf>, SlidesError> {
+fn leaves(deck: &Deck, entry: &SlideEntry, clock: Clock) -> Result<Vec<Leaf>, SlidesError> {
     let (Some(slide), Some(context)) = (resolve_slide(deck, entry)?, SheetContext::new(deck, &entry.part)?) else {
         return Ok(Vec::new());
     };
     let measure = deck_measure(deck);
-    let fitting = Fitting::new(deck, entry, call.clock(), &measure);
+    let fitting = Fitting::new(deck, entry, clock, &measure);
     let items = measured_items(&fitting, &slide, &context);
     let sheet = Sheet::of(deck, &entry.part)?;
     let mut shapes = HashMap::new();

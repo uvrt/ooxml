@@ -1,0 +1,327 @@
+#![allow(clippy::unwrap_used, clippy::indexing_slicing)]
+
+use super::*;
+use crate::call::{DeckChecking, DeckSources};
+use ooxml_opc::{Limits, Package};
+use ooxml_tools::ToolArgs;
+use serde_json::json;
+use std::sync::Mutex;
+
+/// pptx2svg's frozen sample: six slides on one master's layouts.
+const SAMPLE: &[u8] = include_bytes!("../../../ooxml-oracle/frozen/pptx2svg/decks/vrt/sample.pptx");
+
+const NS: &str = r#"xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships""#;
+
+struct Never;
+impl Cancel for Never {
+    fn is_cancelled(&self) -> bool {
+        false
+    }
+}
+
+/// The facts a check found, by what it asked.
+type Found = Vec<(String, Arc<Map<String, Value>>)>;
+
+/// A memo that keeps what it is handed.
+#[derive(Default)]
+struct Kept {
+    facts: Mutex<Found>,
+}
+
+impl crate::CheckMemo for Kept {
+    fn get(&self, key: &str) -> Option<Arc<Map<String, Value>>> {
+        let facts = self.facts.lock().unwrap();
+        facts.iter().find(|(k, _)| k == key).map(|(_, f)| Arc::clone(f))
+    }
+    fn put(&self, key: String, facts: Arc<Map<String, Value>>) {
+        self.facts.lock().unwrap().push((key, facts));
+    }
+}
+
+fn sample() -> Deck {
+    Deck::read(Package::open(Arc::from(SAMPLE), &Limits::default()).unwrap()).unwrap()
+}
+
+/// The sample with its first slide's shapes `shapes` (`p:sp`, `p:graphicFrame`...).
+fn with_first_slide(shapes: &str) -> Deck {
+    let xml = format!(
+        r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><p:sld {NS}><p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>{shapes}</p:spTree></p:cSld></p:sld>"#
+    );
+    let package = Package::open(Arc::from(SAMPLE), &Limits::default())
+        .unwrap()
+        .with_bytes("ppt/slides/slide1.xml", Arc::from(xml.into_bytes()));
+    Deck::read(package).unwrap()
+}
+
+fn text_box(id: u32, paragraphs: &[&str]) -> String {
+    let body: String = paragraphs
+        .iter()
+        .map(|p| {
+            if p.is_empty() {
+                "<a:p><a:endParaRPr lang=\"en-US\"/></a:p>".to_owned()
+            } else {
+                format!("<a:p><a:r><a:rPr lang=\"en-US\"/><a:t>{p}</a:t></a:r></a:p>")
+            }
+        })
+        .collect();
+    format!(
+        r#"<p:sp><p:nvSpPr><p:cNvPr id="{id}" name="Text {id}"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="914400" y="914400"/><a:ext cx="3657600" cy="2743200"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr><p:txBody><a:bodyPr/><a:lstStyle/>{body}</p:txBody></p:sp>"#
+    )
+}
+
+fn run(deck: &Deck, arguments: Value, memo: Option<&dyn crate::CheckMemo>, batch: bool) -> Value {
+    let map = arguments.as_object().unwrap().clone();
+    let limits = ooxml_tools::Limits::default();
+    let call = DeckCall {
+        deck,
+        doc: "d1",
+        tool: "check",
+        arguments: &map,
+        baseline: &[],
+        language: "en-US",
+        limits: &limits,
+        date: "2026-01-05T09:00:00Z",
+        editor: None,
+        batch,
+        written: &[],
+        blobs: None,
+        pictures: ooxml_tools_pictures::PictureInputs::default(),
+        sources: DeckSources::NONE,
+        checking: DeckChecking {
+            memo,
+            ..DeckChecking::NONE
+        },
+    };
+    let (args, _) = Check::accept(arguments, Some("pptx")).unwrap();
+    match check(&args, &call, &Never) {
+        Ok(done) => json!({"summary": done.summary, "data": done.data}),
+        Err(error) => error.to_json(),
+    }
+}
+
+fn check_of(deck: &Deck, arguments: Value) -> Value {
+    run(deck, arguments, None, false)
+}
+
+#[test]
+fn a_default_check_measures_every_slide_for_fit_collisions_and_validation() {
+    let reply = check_of(&sample(), json!({"doc": "d1"}));
+    let data = reply["data"].as_object().unwrap();
+    let mut keys: Vec<&str> = data.keys().map(String::as_str).collect();
+    keys.sort_unstable();
+    for key in ["collisions", "off_slide", "overflows", "slides", "validate"] {
+        assert!(keys.contains(&key), "{key} in {keys:?}");
+    }
+    assert_eq!(data["slides"].as_array().unwrap().len(), sample().slides().len());
+    let validate = data["validate"].as_object().unwrap();
+    let mut parts: Vec<&str> = validate.keys().map(String::as_str).collect();
+    parts.sort_unstable();
+    assert_eq!(parts, ["baseline", "fixed", "new", "problems"]);
+    let summary = reply["summary"].as_str().unwrap();
+    assert!(
+        summary.ends_with("fit/collision fact(s), 0 new validation problem(s)"),
+        "{summary}"
+    );
+}
+
+#[test]
+fn include_says_what_is_measured_and_a_documents_part_is_noted() {
+    let deck = sample();
+    let reply = check_of(
+        &deck,
+        json!({"doc": "d1", "slides": [1], "include": ["collisions", "reflow", "app"]}),
+    );
+    let data = reply["data"].as_object().unwrap();
+    let mut keys: Vec<&str> = data.keys().map(String::as_str).collect();
+    keys.sort_unstable();
+    assert_eq!(keys, ["collisions", "notes", "slides"]);
+    assert_eq!(
+        data["notes"],
+        json!([
+            "reflow: documents only",
+            "app: no critique pass is registered for decks"
+        ])
+    );
+}
+
+#[test]
+fn a_documents_arguments_are_refused_with_the_way_out() {
+    let deck = sample();
+    let refused = check_of(&deck, json!({"doc": "d1", "min_size": 9}));
+    assert_eq!(refused["code"], "invalid_arguments");
+    assert_eq!(refused["field"], "min_size");
+    assert_eq!(
+        refused["message"],
+        "min_size measures a document's layout (docx, include layout); leave it out here"
+    );
+    let pages = check_of(&deck, json!({"doc": "d1", "pages": [1]}));
+    assert_eq!(pages["message"], "pages is for documents; a deck takes slides");
+    assert_eq!(pages["valid_options"], json!(["slides"]));
+    let missing = check_of(&deck, json!({"doc": "d1", "slides": [9]}));
+    assert_eq!(missing["code"], "not_found");
+    let spacing = check_of(&deck, json!({"doc": "d1", "spacing": 6}));
+    assert_eq!(spacing["details"]["not_supported"], "check spacing on a deck");
+}
+
+#[test]
+fn empty_paragraphs_between_text_are_listed_with_their_fix() {
+    let deck = with_first_slide(&text_box(4, &["", "Apples", "", "Pears", "", "", "Plums", ""]));
+    let reply = check_of(&deck, json!({"doc": "d1", "slides": [1], "include": ["layout"]}));
+    let id = deck.slides()[0].id;
+    let at = format!("{id}.4");
+    assert_eq!(
+        reply["data"]["layout"]["empty_paragraphs"],
+        json!([{
+            "kind": "empty_paragraphs",
+            "at": at,
+            "paragraphs": [2, 4, 5],
+            "fix": {"tool": "ppt_set_text", "items": [{"target": at, "text": "\nApples\nPears\nPlums\n"}]},
+        }])
+    );
+    assert_eq!(
+        reply["summary"],
+        "0 fit/collision fact(s), 0 new validation problem(s), 1 text(s) with empty paragraphs"
+    );
+}
+
+#[test]
+fn a_table_cells_empty_paragraphs_are_its_own_and_a_merged_cell_is_passed_over() {
+    let cell = |text: &str| {
+        let body: String = text
+            .split('|')
+            .map(|p| {
+                if p.is_empty() {
+                    "<a:p/>".to_owned()
+                } else {
+                    format!("<a:p><a:r><a:t>{p}</a:t></a:r></a:p>")
+                }
+            })
+            .collect();
+        format!("<a:tc><a:txBody><a:bodyPr/><a:lstStyle/>{body}</a:txBody><a:tcPr/></a:tc>")
+    };
+    let merged = "<a:tc hMerge=\"1\"><a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:t>x</a:t></a:r></a:p><a:p/><a:p><a:r><a:t>y</a:t></a:r></a:p></a:txBody><a:tcPr/></a:tc>";
+    let table = format!(
+        r#"<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="5" name="Table 5"/><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x="914400" y="914400"/><a:ext cx="3657600" cy="741680"/></p:xfrm><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/table"><a:tbl><a:tblGrid><a:gridCol w="1828800"/><a:gridCol w="1828800"/></a:tblGrid><a:tr h="370840">{}{}</a:tr><a:tr h="370840">{}{merged}</a:tr></a:tbl></a:graphicData></a:graphic></p:graphicFrame>"#,
+        cell("Head"),
+        cell("Head"),
+        cell("Title||Body text").replacen("<a:tc>", "<a:tc gridSpan=\"2\">", 1),
+    );
+    let deck = with_first_slide(&table);
+    let reply = check_of(&deck, json!({"doc": "d1", "slides": [1], "include": ["layout"]}));
+    let at = format!("{}.5/cell1,0", deck.slides()[0].id);
+    assert_eq!(
+        reply["data"]["layout"]["empty_paragraphs"],
+        json!([{
+            "kind": "empty_paragraphs",
+            "at": at,
+            "paragraphs": [1],
+            "fix": {"tool": "ppt_set_text", "items": [{"target": at, "text": "Title\nBody text"}]},
+        }])
+    );
+}
+
+#[test]
+fn facts_carry_the_problem_facts_and_design_the_design_facts_in_brief() {
+    let deck = sample();
+    let facts = check_of(&deck, json!({"doc": "d1", "slides": [1], "include": ["facts"]}));
+    let entry = &facts["data"]["facts"][0];
+    let mut keys: Vec<&str> = entry.as_object().unwrap().keys().map(String::as_str).collect();
+    keys.sort_unstable();
+    assert_eq!(keys, ["design", "non_theme_colors", "slide", "wrap_margins"]);
+    let title = &entry["wrap_margins"][0];
+    assert_eq!(title["title"], true, "{entry}");
+    let mut design: Vec<&str> = entry["design"]
+        .as_object()
+        .unwrap()
+        .keys()
+        .map(String::as_str)
+        .collect();
+    design.sort_unstable();
+    assert_eq!(
+        design,
+        [
+            "empty",
+            "legends",
+            "lines_over_text",
+            "near_misses",
+            "palette",
+            "sets",
+            "text_sizes"
+        ]
+    );
+    let brief = check_of(&deck, json!({"doc": "d1", "slides": [1], "include": ["design"]}));
+    let mut keys: Vec<&str> = brief["data"]["facts"][0]
+        .as_object()
+        .unwrap()
+        .keys()
+        .map(String::as_str)
+        .collect();
+    keys.sort_unstable();
+    assert_eq!(keys, ["design", "slide"]);
+}
+
+#[test]
+fn a_colour_that_is_no_theme_colour_is_listed_once_per_use_with_its_shapes() {
+    let filled = |id: u32| {
+        format!(
+            r#"<p:sp><p:nvSpPr><p:cNvPr id="{id}" name="Box {id}"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="{x}" y="914400"/><a:ext cx="914400" cy="914400"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:solidFill><a:srgbClr val="1F4E79"/></a:solidFill></p:spPr></p:sp>"#,
+            x = 914_400 * id
+        )
+    };
+    let deck = with_first_slide(&format!("{}{}", filled(2), filled(3)));
+    let reply = check_of(&deck, json!({"doc": "d1", "slides": [1], "include": ["facts"]}));
+    let id = deck.slides()[0].id;
+    assert_eq!(
+        reply["data"]["facts"][0]["non_theme_colors"],
+        json!([{"color": "#1F4E79", "hex": "#1F4E79", "use": "fill", "shapes": [format!("{id}.2"), format!("{id}.3")]}])
+    );
+}
+
+#[test]
+fn a_check_asked_again_of_the_version_is_answered_from_its_memo_but_not_in_a_batch() {
+    let deck = sample();
+    let memo = Kept::default();
+    let asked = json!({"doc": "d1", "slides": [1]});
+    let first = run(&deck, asked.clone(), Some(&memo), false);
+    assert_eq!(memo.facts.lock().unwrap().len(), 1);
+    // what the memo holds is what is answered
+    {
+        let mut kept = memo.facts.lock().unwrap();
+        let mut doctored = Map::clone(&kept[0].1);
+        doctored.insert("overflows".into(), json!([{"shape": "kept"}]));
+        kept[0].1 = Arc::new(doctored);
+    }
+    let again = run(&deck, asked.clone(), Some(&memo), false);
+    assert_eq!(again["data"]["overflows"], json!([{"shape": "kept"}]));
+    // a batch's op measures the deck as its ops left it, and keeps nothing
+    let in_batch = run(&deck, asked, Some(&memo), true);
+    assert_eq!(in_batch["data"], first["data"]);
+    assert_eq!(memo.facts.lock().unwrap().len(), 1);
+    // another question is measured anew
+    run(
+        &deck,
+        json!({"doc": "d1", "slides": [1], "boxes": true}),
+        Some(&memo),
+        false,
+    );
+    assert_eq!(memo.facts.lock().unwrap().len(), 2);
+}
+
+#[test]
+fn a_deck_holding_slide_numbers_by_reference_waits_for_their_port() {
+    let tags = format!(
+        r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><p:tagLst {NS}><p:tag name="UVRT_TEXT_FACTS" val="{{&quot;v&quot;:1,&quot;facts&quot;:[{{&quot;source&quot;:&quot;slide:s:257&quot;,&quot;slide&quot;:257,&quot;text&quot;:&quot;2&quot;,&quot;p&quot;:0,&quot;at&quot;:0}}]}}"/></p:tagLst>"#
+    );
+    let package = Package::open(Arc::from(SAMPLE), &Limits::default())
+        .unwrap()
+        .with_bytes("ppt/tags/tag1.xml", Arc::from(tags.into_bytes()));
+    let deck = Deck::read(package).unwrap();
+    let refused = check_of(&deck, json!({"doc": "d1"}));
+    assert_eq!(
+        refused["details"]["not_supported"],
+        "check of a deck holding slide numbers written by reference"
+    );
+    // collisions alone list no missing slides: measured
+    let collisions = check_of(&deck, json!({"doc": "d1", "include": ["collisions"]}));
+    assert!(collisions["data"]["collisions"].is_array(), "{collisions}");
+}
