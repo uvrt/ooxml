@@ -12,6 +12,7 @@ use crate::book::{Book, Read};
 use crate::call::SheetsCall;
 use ooxml_opc::Package;
 use ooxml_session::problems::Problem;
+use ooxml_session::edit_seam::{CallCommit, Made};
 use ooxml_session::{
     AnyVersion, CallContext, DocKind, Finished, Format, FormatDoc, FormatRun, NewDocument, OpenEnv, Registry,
     SessionError, StoreClock, Stored, StoredDoc,
@@ -292,9 +293,19 @@ impl FormatDoc for SheetsDoc {
                 }),
             })
             .collect();
+        let editor = crate::editor::CallEditor {
+            commit: CallCommit {
+                store: self.stored.store(),
+                caller: &run.context.caller,
+                txn: run.txn,
+                made: run.made,
+            },
+            settings: &self.settings,
+        };
         let call = SheetsCall {
             book,
             read,
+            editor: Some(&editor),
             settings: &self.settings,
             limits: &run.context.limits,
             name: run.named,
@@ -316,8 +327,19 @@ impl FormatDoc for SheetsDoc {
         result
     }
 
-    fn finish(&self, _made: Box<dyn Any + Send>, _run: &FormatRun<'_>) -> Option<Finished> {
-        None
+    fn finish(&self, made: Box<dyn Any + Send>, _run: &FormatRun<'_>) -> Option<Finished> {
+        let made = *made.downcast::<Made<Book>>().ok()?;
+        Some(made.finished(Book::package))
+    }
+
+    /// What a call touched, as xlsx-agent 0.1.43 says it (`docformat.touched`): each sheet
+    /// whose part, or a part it draws from, changed, in the workbook's order; every other part
+    /// changed but the content types.
+    fn touched(&self, before: &AnyVersion, after: &AnyVersion, _made: Option<&(dyn Any + Send + Sync)>) -> Vec<Value> {
+        let Ok((_, read)) = Self::read(after) else {
+            return Vec::new();
+        };
+        crate::touched::touched(read.workbook(), before.package(), after.package())
     }
 
     fn baseline(&self) -> Vec<Problem> {

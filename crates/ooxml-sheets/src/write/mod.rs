@@ -72,6 +72,8 @@ pub struct WorkbookWriter {
     tables: BTreeMap<String, Arc<Element>>,
     /// Whether `calcPr fullCalcOnLoad` was asked for.
     full_calculation: bool,
+    /// Whether the calculation chain goes whatever was written ([`WorkbookWriter::invalidate_calculation`]).
+    drop_chain: bool,
 }
 
 impl WorkbookWriter {
@@ -110,6 +112,7 @@ impl WorkbookWriter {
             sheets: BTreeMap::new(),
             tables: BTreeMap::new(),
             full_calculation: false,
+            drop_chain: false,
         })
     }
 
@@ -292,6 +295,14 @@ impl WorkbookWriter {
         !asked
     }
 
+    /// Every formula's cached value may be stale now, as xlsx-agent's edits say after any
+    /// write (0.1's `Editor.write`): the calculation chain is dropped and the application asked
+    /// to recalculate on open, whatever was written.
+    pub fn invalidate_calculation(&mut self) {
+        self.request_full_calculation();
+        self.drop_chain = true;
+    }
+
     /// The sheet `name`, opened.
     fn opened(&mut self, name: &str) -> Result<&mut SheetEdit, SheetsError> {
         self.sheet(name)?.ok_or_else(|| SheetsError::NoSheet(name.to_owned()))
@@ -414,7 +425,7 @@ impl WorkbookWriter {
             package = with_root(&package, part, root)?;
             changed = true;
         }
-        if self.sheets.values().flatten().any(|s| s.formulas_changed) {
+        if self.drop_chain || self.sheets.values().flatten().any(|s| s.formulas_changed) {
             let dropped = calc::drop_calc_chain(&package, &self.main)?;
             changed |= !dropped.same_parts(&package);
             package = dropped;

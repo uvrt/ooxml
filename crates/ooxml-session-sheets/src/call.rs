@@ -20,6 +20,8 @@ pub struct SheetsCall<'a> {
     pub book: &'a Book,
     /// What that version reads from its package.
     pub read: &'a Read,
+    /// Where the call's edits are committed.
+    pub editor: Option<&'a dyn ooxml_tools_sheets::edit::BookEditor>,
     /// How its cells are read.
     pub settings: &'a ReadSettings,
     /// The host's limits on the reply.
@@ -63,6 +65,7 @@ impl FormatCall for SheetsCall<'_> {
             arguments,
             datasets: self.datasets,
             others: self.others,
+            editor: self.editor,
         };
         match run {
             Run::Read(read) => match read(&call, self.cancel) {
