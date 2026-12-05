@@ -242,14 +242,51 @@ impl Working {
     /// As [`Working::tree`].
     pub fn mutating(&mut self, part: &str, local: &str) -> Result<(), ToolError> {
         let tree = self.tree(part)?;
-        self.watched
-            .entry(normalize(part))
-            .or_default()
-            .extend(references(tree.root()));
+        self.watch(part, &tree);
         if let Some(root) = ooxml_slides::stamp::stamped(tree.root(), local) {
             self.put(part, tree.with_root(Arc::new(root)));
         }
         Ok(())
+    }
+
+    /// The shape `local` of `part` changed by `change`, run once, on the shape as it would be
+    /// written: stamped with its id where this is its first mutation (as [`Working::mutating`]
+    /// stamps it). `change` gives the shape as it makes it and its answer, or `None`. The
+    /// part is written -- the stamp and the change together -- only where `change` gives a
+    /// shape that differs from the one it was handed; else nothing is written, not even the
+    /// stamp. Its answer; `None` where the part has no such shape or `change` gave none.
+    ///
+    /// # Errors
+    /// As [`Working::tree`].
+    pub fn change_shape<R>(
+        &mut self,
+        part: &str,
+        local: &str,
+        change: impl FnOnce(&ooxml_xml::Element) -> Option<(ooxml_xml::Element, R)>,
+    ) -> Result<Option<R>, ToolError> {
+        let tree = self.tree(part)?;
+        let stamped = ooxml_slides::stamp::stamped(tree.root(), local);
+        let base = stamped.as_ref().unwrap_or_else(|| tree.root());
+        let mut answer = None;
+        let changed = ooxml_slides::reshape::with_shape(base, local, |shape| {
+            let (new, out) = change(shape)?;
+            answer = Some(out);
+            (new != *shape).then_some(new)
+        });
+        if let Some(root) = changed {
+            self.watch(part, &tree);
+            self.put(part, tree.with_root(Arc::new(root)));
+        }
+        Ok(answer)
+    }
+
+    /// The relationships `part` refers to as `tree` (before a change), kept for the edit's
+    /// end, where those it no longer refers to are released.
+    fn watch(&mut self, part: &str, tree: &Tree) {
+        self.watched
+            .entry(normalize(part))
+            .or_default()
+            .extend(references(tree.root()));
     }
 
     /// `count` new shape ids for `part` (whose ledger is `key`'s): the lowest from 2 that
