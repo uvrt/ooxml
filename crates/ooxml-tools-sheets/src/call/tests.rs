@@ -24,6 +24,7 @@ fn refuses_naming_the_tool_and_action_with_the_tools_served() {
         tool: "xlsx_manage_sheets",
         arguments: &arguments,
         datasets: None,
+        others: &[],
     };
     let json = not_supported(&call).to_json();
     assert_eq!(json["code"], "refused");
@@ -41,6 +42,7 @@ fn refuses_naming_the_tool_and_action_with_the_tools_served() {
         tool: "xlsx_read",
         arguments: &none,
         datasets: None,
+        others: &[],
         ..call
     };
     assert_eq!(

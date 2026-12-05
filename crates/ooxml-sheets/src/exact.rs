@@ -8,7 +8,10 @@
 //! - [`median`] of the values kept, and [`round_half_away`], `round` half away from zero on
 //!   the decimal Python's `repr` shows (`Decimal(repr(x))`), so 2.675 rounds to 2.68;
 //! - a double as that decimal, exactly ([`Ratio::of_repr`]), and whether a value is a base
-//!   plus a whole number of steps ([`on_step`], 0.1's schema `step`).
+//!   plus a whole number of steps ([`on_step`], 0.1's schema `step`);
+//! - a ratio ordered, rounded half to even at a number of places and written out in full
+//!   ([`Ratio::round_even`], [`Ratio::plain`]: `format(Decimal, "f")`), as a compare writes
+//!   how far a value moved.
 //!
 //! Must not: read a workbook or know a measure's name: callers decide what to sum and what
 //! to divide by.
@@ -321,6 +324,76 @@ impl Ratio {
         } else {
             magnitude
         }
+    }
+}
+
+impl Ratio {
+    /// Whether it is below 0.
+    #[must_use]
+    pub fn is_negative(&self) -> bool {
+        self.num.is_negative()
+    }
+
+    /// Its whole part, toward 0 (`int(x)`); `None` past an `i64`.
+    #[must_use]
+    pub fn trunc(&self) -> Option<i64> {
+        i64::try_from(&self.num / &self.den).ok()
+    }
+
+    /// Rounded to `places` decimal places, half to even (`round(Decimal, places)`).
+    #[must_use]
+    pub fn round_even(&self, places: u32) -> Ratio {
+        let scale = num_traits::pow(BigInt::from(10), usize::try_from(places).unwrap_or(0));
+        let scaled = &self.num * &scale;
+        let (mut q, r) = scaled.div_mod_floor(&self.den);
+        let twice = &r * 2;
+        if twice > self.den || (twice == self.den && q.is_odd()) {
+            q += 1;
+        }
+        Ratio::reduced(q, scale)
+    }
+
+    /// Written out in full as a decimal, without an exponent or trailing zeros (`-0.01`,
+    /// `3`): `format(Decimal, "f")` of the same value, trimmed; `None` for a ratio whose
+    /// decimal never ends.
+    #[must_use]
+    pub fn plain(&self) -> Option<String> {
+        let mut den = self.den.clone();
+        let (mut twos, mut fives) = (0_usize, 0_usize);
+        while (&den % 2_u32).is_zero() {
+            den /= 2_u32;
+            twos += 1;
+        }
+        while (&den % 5_u32).is_zero() {
+            den /= 5_u32;
+            fives += 1;
+        }
+        if !den.is_one() {
+            return None;
+        }
+        let places = twos.max(fives);
+        let scaled = &self.num.abs() * num_traits::pow(BigInt::from(10), places) / &self.den;
+        let digits = format!("{scaled:0>width$}", width = places + 1);
+        let (whole, fraction) = digits.split_at(digits.len() - places);
+        let fraction = fraction.trim_end_matches('0');
+        let sign = if self.num.is_negative() { "-" } else { "" };
+        Some(if fraction.is_empty() {
+            format!("{sign}{whole}")
+        } else {
+            format!("{sign}{whole}.{fraction}")
+        })
+    }
+}
+
+impl PartialOrd for Ratio {
+    fn partial_cmp(&self, other: &Ratio) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl Ord for Ratio {
+    fn cmp(&self, other: &Ratio) -> Ordering {
+        (&self.num * &other.den).cmp(&(&other.num * &self.den))
     }
 }
 

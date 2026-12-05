@@ -27,7 +27,7 @@ use ooxml_tools::{CallEnv, OpEffects, Refusal, Tool, ToolError, ToolResult, WayO
 use ooxml_tools_sheets::config::{
     redaction, ConfigError, Declared, FormatConfig, HiddenSheets, SessionConfig, TableSpec, WritePolicy,
 };
-use ooxml_tools_sheets::{refusal, SERVED};
+use ooxml_tools_sheets::{refusal, OtherBook, OtherDoc, SERVED};
 use serde_json::{Map, Value};
 use std::any::Any;
 use std::sync::Arc;
@@ -269,6 +269,22 @@ impl FormatDoc for SheetsDoc {
             Ok(book) => book,
             Err(error) => return ToolResult::failed(ToolError::internal(error.to_string(), WHERE)),
         };
+        let others: Vec<OtherDoc<'_>> = run
+            .others
+            .iter()
+            .map(|(doc, opened)| OtherDoc {
+                doc,
+                kind: opened.kind().as_str(),
+                book: Self::book(opened.any()).ok().map(|other| OtherBook {
+                    book: other.workbook(),
+                    regions: other.regions(),
+                    sources: other.sources(),
+                    noted: other.noted(),
+                    version: opened.number(),
+                    name: opened.name(),
+                }),
+            })
+            .collect();
         let call = SheetsCall {
             book,
             settings: &self.settings,
@@ -279,6 +295,7 @@ impl FormatDoc for SheetsDoc {
             policies: &self.policies,
             cancel: run.cancel,
             datasets: run.context.datasets.as_deref(),
+            others: &others,
         };
         let mut effects = OpEffects::default();
         let mut env = CallEnv {
