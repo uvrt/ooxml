@@ -786,11 +786,13 @@ impl<'p> Pass<'p> {
             self.state.leave(&bins.column, reason(value, t), value);
             return None;
         };
+        if value.t() != t {
+            // read as what it reads as: counted, inside the bins or not (0.1)
+            counted(&mut self.state.coerced_bins, value.a());
+        }
         let index = bins.index(&used);
         if index.is_none() {
             self.state.leave(&bins.column, "outside_bins", value);
-        } else if value.t() != t {
-            counted(&mut self.state.coerced_bins, value.a());
         }
         index
     }
