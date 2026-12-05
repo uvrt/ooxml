@@ -65,9 +65,69 @@ pub fn decode_xstring(text: &str) -> String {
     out
 }
 
+/// Whether `c` is a character an ST_Xstring writes as an escape: one XML 1.0 cannot carry,
+/// and the carriage return (0.1's `_UNCARRIED`; Rust strings hold no surrogate).
+fn uncarried(c: char) -> bool {
+    matches!(c, '\u{0}'..='\u{8}' | '\u{b}' | '\u{c}' | '\u{d}' | '\u{e}'..='\u{1f}' | '\u{fffe}' | '\u{ffff}')
+}
+
+/// Whether the `_` at byte `at` of `text` would be read as the start of an escape
+/// (`_x0041_` as text: 0.1's `_LOOKS_ESCAPED`).
+fn looks_escaped(text: &str, at: usize) -> bool {
+    let bytes = text.as_bytes();
+    bytes.get(at + 1) == Some(&b'x')
+        && bytes.get(at + 2..at + 6).is_some_and(|h| h.iter().all(u8::is_ascii_hexdigit))
+        && bytes.get(at + 6) == Some(&b'_')
+}
+
+/// Whether `text` is written otherwise than as it is ([`encode_xstring`]).
+#[must_use]
+pub fn needs_xstring(text: &str) -> bool {
+    text.chars().any(uncarried) || text.match_indices('_').any(|(at, _)| looks_escaped(text, at))
+}
+
+/// `text` as an ST_Xstring holds it, as Excel writes it (0.1's `encode_xstring`, measured
+/// in Excel for Mac 16.106): each character XML 1.0 cannot carry, and the carriage return,
+/// as `_xHHHH_` with upper-case hex; the underscore of text that would read as an escape as
+/// `_x005F_`. Tab and line feed are written as they are. [`decode_xstring`] gives `text`
+/// back.
+#[must_use]
+pub fn encode_xstring(text: &str) -> String {
+    if !needs_xstring(text) {
+        return text.to_owned();
+    }
+    let mut out = String::with_capacity(text.len() + 8);
+    for (at, c) in text.char_indices() {
+        if c == '_' && looks_escaped(text, at) {
+            out.push_str("_x005F_");
+        } else if uncarried(c) {
+            out.push_str(&format!("_x{:04X}_", u32::from(c)));
+        } else {
+            out.push(c);
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::decode_xstring;
+
+    #[test]
+    fn text_is_encoded_as_excel_writes_it_and_decoded_back() {
+        use super::{encode_xstring, needs_xstring};
+        for (text, written) in [
+            ("a\u{1}b", "a_x0001_b"),
+            ("e\rf", "e_x000D_f"),
+            ("_x0041_", "_x005F_x0041_"),
+            ("_xabcd_", "_x005F_xabcd_"),
+            ("_X0041_ _x00 a\tb\nc", "_X0041_ _x00 a\tb\nc"),
+        ] {
+            assert_eq!(encode_xstring(text), written);
+            assert_eq!(needs_xstring(text), text != written);
+            assert_eq!(decode_xstring(written), text);
+        }
+    }
 
     #[test]
     fn escapes_are_decoded() {

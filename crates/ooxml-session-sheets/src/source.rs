@@ -55,13 +55,14 @@ pub(crate) fn dataset(
             return Err(out);
         }
     };
+    let read = book.read().map_err(|e| ToolError::internal(e.to_string(), "session-sheets:source"))?;
     let rows = read_cached(
-        book.workbook(),
-        book.regions(),
+        read.workbook(),
+        read.regions(),
         &table,
         settings,
         max_cells,
-        book.sources(),
+        read.sources(),
     )
     .and_then(SourceRows::trusted)
     .map_err(source_error)?;

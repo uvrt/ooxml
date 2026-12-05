@@ -16,11 +16,20 @@ pub(crate) struct SheetScopes;
 
 impl UndoScopes<Book> for SheetScopes {
     fn keys(&self, at: &Book, scope: &str) -> Result<KeySet<String>, ToolError> {
-        Ok(KeySet::of(sheet_scope(at.workbook(), at.regions(), scope)?))
+        let read = at.read().map_err(|e| ToolError::internal(e.to_string(), "session-sheets:undo_scope"))?;
+        Ok(KeySet::of(sheet_scope(read.workbook(), read.regions(), scope)?))
     }
 
     fn shared(&self, at: &Book) -> KeySet<String> {
-        KeySet::of(shared_parts(at.workbook()))
+        match at.read() {
+            Ok(read) => KeySet::of(shared_parts(read.workbook())),
+            // a version that reads as no workbook shares everything: only a plain undo
+            Err(_) => {
+                let mut all = KeySet::new();
+                all.insert_everything();
+                all
+            }
+        }
     }
 
     fn name(&self, key: &String) -> Option<String> {

@@ -10,6 +10,13 @@
 //! the table and the worksheets may differ from ooxml-edit's where the Rust table was
 //! compacted: every item of it used by a cell, and every cell not written holding the same
 //! item by content (the footprint check).
+//!
+//! Decision sst-compact-on-save-2026-12-05 (main's ruling, E5-1a): in a session the
+//! compaction moves to the save. An edit (`WorkbookWriter::for_edit`) only appends its new
+//! items and recounts, so a step touches the sheets written and the shared strings, nothing
+//! renumbered; every session save compacts (`write::compact_on_save`) as Excel's does, so no
+//! saved file carries a text an edit replaced. A whole file written here (`finish`) still
+//! compacts at once, as above.
 
 use ooxml_base::sha256::sha256;
 use ooxml_sheets::write::outside_footprint;

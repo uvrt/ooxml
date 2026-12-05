@@ -4,7 +4,7 @@
 //!
 //! Must not: change the workbook but through the session's store.
 
-use crate::book::Book;
+use crate::book::{Book, Read};
 use ooxml_base::Cancel;
 use ooxml_sheets::cells::ReadSettings;
 use ooxml_sheets::config::WritePolicy;
@@ -18,6 +18,10 @@ use std::any::Any;
 pub struct SheetsCall<'a> {
     /// The workbook at the version the call reads.
     pub book: &'a Book,
+    /// What that version reads from its package.
+    pub read: &'a Read,
+    /// Where the call's edits are committed.
+    pub editor: Option<&'a dyn ooxml_tools_sheets::edit::BookEditor>,
     /// How its cells are read.
     pub settings: &'a ReadSettings,
     /// The host's limits on the reply.
@@ -47,9 +51,9 @@ impl FormatCall for SheetsCall<'_> {
             ));
         };
         let call = BookCall {
-            book: self.book.workbook(),
-            regions: self.book.regions(),
-            sources: self.book.sources(),
+            book: self.read.workbook(),
+            regions: self.read.regions(),
+            sources: self.read.sources(),
             settings: self.settings,
             limits: self.limits,
             noted: self.book.noted(),
@@ -61,6 +65,7 @@ impl FormatCall for SheetsCall<'_> {
             arguments,
             datasets: self.datasets,
             others: self.others,
+            editor: self.editor,
         };
         match run {
             Run::Read(read) => match read(&call, self.cancel) {

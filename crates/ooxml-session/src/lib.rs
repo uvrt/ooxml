@@ -34,6 +34,7 @@ mod context;
 pub mod datasets;
 mod dispatch;
 mod document;
+pub mod edit_seam;
 mod error;
 pub mod facts;
 mod feed;
