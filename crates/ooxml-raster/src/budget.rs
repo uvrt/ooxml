@@ -60,8 +60,9 @@ const MOST_HALVINGS: u8 = 16;
 pub(crate) enum Format {
     /// A PNG, and whether it is interlaced.
     Png { interlaced: bool },
-    /// A JPEG, and its coefficients' bytes where it is progressive.
-    Jpeg { coefficients: Option<u64> },
+    /// A JPEG: its coefficients' bytes where it is progressive, and whether it holds inks (four
+    /// components: CMYK or YCCK), which the raster decodes itself ([`crate::reduce::jpeg`]).
+    Jpeg { coefficients: Option<u64>, inks: bool },
     /// A WebP (decoded whole to be reduced).
     Webp,
     /// A GIF, or another kind (no reduced decode).
@@ -181,10 +182,11 @@ fn jpeg_header(data: &[u8]) -> Option<Header> {
             } else {
                 None
             };
+            let inks = *segment.get(5)? == 4;
             return Some(Header {
                 width,
                 height,
-                format: Format::Jpeg { coefficients },
+                format: Format::Jpeg { coefficients, inks },
             });
         }
         at += length;
@@ -275,6 +277,7 @@ pub(crate) fn judge(header: &Header, level: u8, used: u64, budgets: &Budgets) ->
     }
     if let Format::Jpeg {
         coefficients: Some(bytes),
+        ..
     } = header.format
     {
         if bytes > budgets.coefficient_bytes {
@@ -635,6 +638,18 @@ mod tests {
         );
     }
 
+    #[test]
+    fn a_four_component_jpeg_holds_inks() {
+        let cmyk =
+            Header::read(include_bytes!("../tests/data/cmyk-patches-adobe.jpg")).unwrap_or_else(|| panic!("cmyk"));
+        let ycck =
+            Header::read(include_bytes!("../tests/data/cmyk-patches-ycck.jpg")).unwrap_or_else(|| panic!("ycck"));
+        let rgb = Header::read(&jpeg(0xc0, 40, 24)).unwrap_or_else(|| panic!("rgb"));
+        assert!(matches!(cmyk.format, Format::Jpeg { inks: true, .. }));
+        assert!(matches!(ycck.format, Format::Jpeg { inks: true, .. }));
+        assert!(matches!(rgb.format, Format::Jpeg { inks: false, .. }));
+    }
+
     /// A progressive JPEG whose coefficients alone are over the cap is refused, though its
     /// pixels would be reduced; a baseline one of that size is reduced.
     #[test]
@@ -712,7 +727,10 @@ mod tests {
         let header = Header {
             width: 12_000,
             height: 8_000,
-            format: Format::Jpeg { coefficients: None },
+            format: Format::Jpeg {
+                coefficients: None,
+                inks: false,
+            },
         };
         ledger.charge(
             6_000 * 4_000,

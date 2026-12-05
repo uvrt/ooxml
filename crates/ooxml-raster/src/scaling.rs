@@ -133,7 +133,8 @@ fn header_size(data: &[u8]) -> Option<(u32, u32)> {
 }
 
 /// `data` decoded as resvg decodes it (`resvg::image`, 0.48.1): a PNG by tiny-skia, a JPEG by
-/// zune-jpeg as RGBA.
+/// zune-jpeg as RGBA; but a CMYK or YCCK JPEG, which zune-jpeg's RGBA leaves nearly
+/// transparent, by [`crate::reduce::jpeg`]'s conversion, its inks to sRGB.
 fn decode(data: &[u8]) -> Option<Pixmap> {
     if data.get(..4) == Some(b"RIFF") && data.get(8..12) == Some(b"WEBP") {
         return webp(data);
@@ -146,6 +147,12 @@ fn decode(data: &[u8]) -> Option<Pixmap> {
         let options = DecoderOptions::default().jpeg_set_out_colorspace(ColorSpace::RGBA);
         let mut decoder = zune_jpeg::JpegDecoder::new_with_options(std::io::Cursor::new(data), options);
         decoder.decode_headers().ok()?;
+        if matches!(decoder.input_colorspace()?, ColorSpace::CMYK | ColorSpace::YCCK) {
+            // opaque: its premultiplied pixels are its straight ones
+            let image = crate::reduce::jpeg(data, 0, usize::MAX)?;
+            let size = IntSize::from_wh(image.width(), image.height())?;
+            return Pixmap::from_vec(image.data().to_vec(), size);
+        }
         if decoder.output_colorspace()? != ColorSpace::RGBA {
             return None;
         }

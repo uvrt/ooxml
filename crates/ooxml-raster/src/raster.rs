@@ -280,7 +280,10 @@ fn admitted(
     let levels = levels.unwrap_or(&unheld);
     match ledger.judge(&header, level) {
         Verdict::Whole => {
-            if level > 0 {
+            // a CMYK or YCCK JPEG is decoded here at every level: resvg's own decode draws one
+            // nearly transparent (decision cmyk-jpeg-2026-12-05, observations/cmyk-jpeg.json)
+            let inks = matches!(header.format, Format::Jpeg { inks: true, .. });
+            if level > 0 || inks {
                 // a JPEG's level by its scaled IDCT, as close to PowerPoint as box halvings
                 // (decision jpeg-idct-levels-2026-12-05, observations/jpeg-scaling.json)
                 let made = if matches!(header.format, Format::Jpeg { .. }) {
@@ -540,6 +543,36 @@ mod tests {
     /// A JPEG drawn at a halving level is decoded at that level by its scaled IDCT (decision
     /// jpeg-idct-levels-2026-12-05), not decoded whole and halved; a PNG still halves its whole
     /// decode. A level is made one way whatever asks for it.
+    /// A CMYK JPEG drawn whole is decoded here, opaque in its inks' colours: resvg's own decode
+    /// left one nearly transparent (pptarena-005's logo).
+    #[test]
+    fn a_cmyk_jpeg_drawn_whole_is_decoded_here() {
+        const CMYK: &[u8] = include_bytes!("../tests/data/cmyk-patches-adobe.jpg");
+        let data = Arc::new(CMYK.to_vec());
+        let ledger = Ledger::from(Charges::default());
+        let made = admitted("image/jpeg", &data, CMYK, 0, Some(&Levels::default()), &ledger, || None);
+        let Some(usvg::ImageKind::Decoded(image)) = made else {
+            panic!("decoded here");
+        };
+        assert_eq!((image.width(), image.height()), (256, 128));
+        assert!(image.data().as_chunks::<4>().0.iter().all(|p| p[3] == 255), "opaque");
+        // the cyan patch (second in the top row)
+        let at = (32 * 256 + 96) * 4;
+        assert_eq!(&image.data()[at..at + 4], &[0, 255, 255, 255]);
+        // and an RGB JPEG drawn whole is still resvg's to decode
+        let rgb = Arc::new(BASELINE.to_vec());
+        let encoded = admitted(
+            "image/jpeg",
+            &rgb,
+            BASELINE,
+            0,
+            Some(&Levels::default()),
+            &ledger,
+            || None,
+        );
+        assert!(encoded.is_none());
+    }
+
     #[test]
     fn a_jpeg_level_is_its_scaled_decode() {
         let data = Arc::new(BASELINE.to_vec());
