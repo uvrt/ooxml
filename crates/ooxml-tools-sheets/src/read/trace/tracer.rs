@@ -1,11 +1,13 @@
-//! Owns: a table row traced to the rows it rests on (xlsx-agent 0.1.43's `trace.Tracer` and
-//! `trace._Links`): the rows its text names by key, `depth` steps deep (`names`), and the rows
-//! whose text names its key (`lists`), each once, at most [`MAX_LINKS`] listed and the rest
-//! counted, the search stopped past [`MAX_VISITS`] rows; and every row's values by address.
+//! Owns: a table or dataset row traced to the rows it rests on (xlsx-agent 0.1.43's
+//! `trace.Tracer` and `trace._Links`): a dataset row's source rows (`source`), the rows its
+//! text names by key, `depth` steps deep (`names`), and the rows whose text names its key
+//! (`lists`), each once, at most [`MAX_LINKS`] listed and the rest counted, the search stopped
+//! past [`MAX_VISITS`] rows; and every row's values by address.
 //!
-//! Must not: read the workbook (the index has read it), or page a reply.
+//! Must not: read the workbook (the index has read it, and [`super::dataset`] a dataset row's
+//! sources), or page a reply.
 
-use super::index::TraceIndex;
+use super::index::{IndexRow, TraceIndex};
 use serde_json::{Map, Value};
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -28,6 +30,8 @@ pub(super) struct Link {
     by: Option<String>,
     /// The column whose text holds the key.
     column: Option<String>,
+    /// The traced row's columns whose values came from it (`source`).
+    columns: Vec<String>,
     /// Its steps from the traced row (`names`).
     depth: usize,
 }
@@ -43,6 +47,12 @@ impl Link {
         }
         if let Some(column) = &self.column {
             out.insert("column".into(), Value::from(column.as_str()));
+        }
+        if !self.columns.is_empty() {
+            out.insert(
+                "columns".into(),
+                self.columns.iter().map(|c| Value::from(c.as_str())).collect(),
+            );
         }
         if self.why == "names" {
             out.insert("depth".into(), Value::from(self.depth));
@@ -70,6 +80,20 @@ struct Links {
 }
 
 impl Links {
+    /// The links of the row at `address`, none found yet.
+    fn of(address: &str) -> Links {
+        Links {
+            trace: Trace {
+                row: address.to_owned(),
+                links: Vec::new(),
+                more: 0,
+            },
+            visited: HashSet::from([address.to_owned()]),
+            seen: HashSet::new(),
+            found: 0,
+        }
+    }
+
     /// Add `link` (once); `false` once the trace has visited [`MAX_VISITS`] rows, to stop.
     fn add(&mut self, link: Link) -> bool {
         let key = (link.row.clone(), link.why, link.by.clone(), link.column.clone());
@@ -106,19 +130,56 @@ impl Tracer {
         };
         let (names, key) = (row.names.clone(), row.key.clone());
         self.keep(address);
-        let mut links = Links {
-            trace: Trace {
-                row: address.to_owned(),
-                links: Vec::new(),
-                more: 0,
-            },
-            visited: HashSet::from([address.to_owned()]),
-            seen: HashSet::new(),
-            found: 0,
-        };
+        let mut links = Links::of(address);
         self.names(&mut links, vec![(None, names)]);
         self.lists(&mut links, &[(None, key)]);
         links.trace
+    }
+
+    /// A dataset row's trace (0.1's `trace_dataset_row`): `values` its values (blanks left
+    /// out), `own` its key, `sources` the rows (or cells) its values came from, each with the
+    /// columns whose values came from it, in the order first met. Then the names and lists
+    /// of its text and of its source rows.
+    pub(super) fn trace_dataset_row(
+        &mut self,
+        address: &str,
+        values: Map<String, Value>,
+        own: Option<String>,
+        sources: Vec<(String, Vec<String>)>,
+    ) -> Trace {
+        let names = self.index.names_in(&values, own.as_deref());
+        if !self.values.contains_key(address) {
+            self.values.insert(address.to_owned(), Value::Object(values));
+        }
+        let mut links = Links::of(address);
+        for (found, columns) in &sources {
+            links.add(Link {
+                row: found.clone(),
+                why: "source",
+                by: None,
+                column: None,
+                columns: columns.clone(),
+                depth: 0,
+            });
+            links.visited.insert(found.clone());
+            self.keep(found);
+        }
+        let index = Arc::clone(&self.index);
+        let rows: Vec<&IndexRow> = sources.iter().filter_map(|(found, _)| index.row(found)).collect();
+        let mut starts: Vec<Named> = vec![(None, names)];
+        starts.extend(rows.iter().map(|r| (Some(r.address.clone()), r.names.clone())));
+        self.names(&mut links, starts);
+        let mut owners = vec![(None, own)];
+        owners.extend(rows.iter().map(|r| (Some(r.address.clone()), r.key.clone())));
+        self.lists(&mut links, &owners);
+        links.trace
+    }
+
+    /// The values of a source outside every table kept by its address, once.
+    pub(super) fn keep_cells(&mut self, address: &str, values: impl FnOnce() -> Map<String, Value>) {
+        if !self.values.contains_key(address) {
+            self.values.insert(address.to_owned(), Value::Object(values()));
+        }
     }
 
     /// The values of the row at `address` kept, once.
@@ -149,6 +210,7 @@ impl Tracer {
                             why: "names",
                             by: by.clone(),
                             column: Some(column.clone()),
+                            columns: Vec::new(),
                             depth,
                         };
                         if !links.add(link) {
@@ -187,6 +249,7 @@ impl Tracer {
                     why: "lists",
                     by: by.clone(),
                     column: Some(column),
+                    columns: Vec::new(),
                     depth: 0,
                 };
                 if links.add(link) {

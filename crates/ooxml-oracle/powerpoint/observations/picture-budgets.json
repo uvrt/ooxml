@@ -231,7 +231,7 @@
    "pdf": {
     "outcome": "error",
     "seconds": 63.8,
-    "detail": "/Users/evertkoks/Documents/ooxml-wt/wt-ph4-r3/crates/ooxml-oracle/powerpoint/scripts/powerpoint_export_pdf.applescript:5639:5651: execution error: Microsoft PowerPoint kreeg een fout: Ongeldige verbinding. (-609)"
+    "detail": "crates/ooxml-oracle/powerpoint/scripts/powerpoint_export_pdf.applescript:5639:5651: execution error: Microsoft PowerPoint kreeg een fout: Ongeldige verbinding. (-609)"
    },
    "seconds": 105.3,
    "peak_rss_mib": 5129,

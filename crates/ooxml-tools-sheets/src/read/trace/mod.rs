@@ -1,30 +1,35 @@
-//! Owns: `xlsx_trace`'s handler (xlsx-agent 0.1.43's `tools/trace.py`): table rows, each
-//! with the rows it rests on and why ([`tracer`]), every value in full, within a size budget
-//! per reply. Rows are traced in order while their links fit, then the values of the rows
+//! Owns: `xlsx_trace`'s handler (xlsx-agent 0.1.43's `tools/trace.py`): table or dataset
+//! rows, each with the rows it rests on and why ([`tracer`]), every value in full, within a
+//! size budget per reply. Rows are traced in order while their links fit, then the values of the rows
 //! they name while those fit; what did not fit is listed, never cut (`left_out`, `untraced`,
 //! `next`).
 //!
 //! What a row rests on is read from every table of the workbook ([`index`]); its keys are
-//! found in text by [`finder`].
-//!
-//! Not ported yet, refused as not supported: a dataset's rows (`d:`, with `xlsx_derive`,
-//! whose datasets they are).
+//! found in text by [`finder`]. A dataset row (`d:by_group/#2`, a row range, a key set, a row
+//! by key, the whole dataset) rests on the rows its values came from ([`dataset`]), so `doc`
+//! must be the workbook the dataset was derived from.
 //!
 //! Must not: change the workbook; give cell content in a summary or an error.
 
+mod dataset;
 mod finder;
 mod index;
 mod tracer;
 
+use super::dataset::Named;
 use super::size::size;
-use super::{describe, held, read_error, MIN_CHARS};
+use super::{describe, held, no_datasets, read_error, MIN_CHARS};
 use crate::args::XlsxTrace;
-use crate::call::{refusal, BookCall};
+use crate::call::BookCall;
+use crate::dataset::DatasetTable;
+use crate::refusals::source_error_or;
+use dataset::{trace_dataset_row, SourceRows};
 use index::TraceIndex;
 use ooxml_base::Cancel;
-use ooxml_sheets::address::{parse_address, Address, Row, Selection, Span, TableAddress};
+use ooxml_sheets::address::{parse_address, Address, DatasetAddress, Row, Selection, Span, TableAddress};
 use ooxml_sheets::source::read_table;
-use ooxml_tools::{Done, Refusal, ToolError};
+use ooxml_tools::datasets::NamedDataset;
+use ooxml_tools::{Done, Refusal, ToolError, TryCall, WayOut};
 use serde_json::{json, Map, Value};
 use std::collections::HashSet;
 use tracer::{Trace, Tracer};
@@ -43,8 +48,8 @@ const NEXT: &str = "left_out: read them with xlsx_read; untraced: pass them back
 ///
 /// # Errors
 /// `invalid_arguments` for an address that names no table rows (a column, cells outside
-/// every table's data rows, a table rows are not traced in); what resolving an address
-/// refuses; a dataset's rows refused as not supported yet.
+/// every table's data rows, a table rows are not traced in) or a dataset derived from
+/// another workbook than `doc`; what resolving an address or a dataset's rows refuses.
 pub(crate) fn xlsx_trace(args: &XlsxTrace, call: &BookCall<'_>, _: &dyn Cancel) -> Result<Done<Value>, ToolError> {
     let depth = args.depth.and_then(|d| usize::try_from(d).ok()).unwrap_or(DEPTH);
     let mut tracer = Tracer {
@@ -52,7 +57,11 @@ pub(crate) fn xlsx_trace(args: &XlsxTrace, call: &BookCall<'_>, _: &dyn Cancel) 
         index: TraceIndex::of(call)?,
         values: Map::new(),
     };
-    let wanted = wanted(call, &tracer.index, &args.rows)?;
+    let Wanted { rows: wanted, datasets } = wanted(call, &tracer.index, &args.rows)?;
+    let tables: Vec<DatasetTable<'_>> = datasets
+        .iter()
+        .map(|entry| DatasetTable::new(&entry.id, &entry.dataset))
+        .collect();
     let most = call.limits.result_chars;
     let chars = args
         .max_chars
@@ -69,10 +78,10 @@ pub(crate) fn xlsx_trace(args: &XlsxTrace, call: &BookCall<'_>, _: &dyn Cancel) 
         shown,
         left_out,
         stop,
-    } = fit(&mut tracer, &wanted, budget);
+    } = fit(call, (&mut tracer, &tables), &wanted, budget)?;
     let untraced: Vec<String> = stop
         .and_then(|s| wanted.get(s..))
-        .map(<[String]>::to_vec)
+        .map(|rest| rest.iter().map(|w| w.address.clone()).collect())
         .unwrap_or_default();
     let mut data = Map::new();
     let traced_count = traced.len();
@@ -130,8 +139,18 @@ struct Fitted {
 }
 
 /// The rows of `wanted` traced in order while their links and values fit `budget`, then the
-/// values of the rows they name while those fit (0.1's loop).
-fn fit(tracer: &mut Tracer, wanted: &[String], budget: usize) -> Fitted {
+/// values of the rows they name while those fit (0.1's loop); `tables` the datasets whose
+/// rows are asked for.
+///
+/// # Errors
+/// What tracing a dataset row refuses.
+fn fit(
+    call: &BookCall<'_>,
+    (tracer, tables): (&mut Tracer, &[DatasetTable<'_>]),
+    wanted: &[WantedRow],
+    budget: usize,
+) -> Result<Fitted, ToolError> {
+    let mut sources = SourceRows::default();
     let mut traced: Vec<Value> = Vec::new();
     let mut links = 0;
     let mut shown = Map::new();
@@ -139,12 +158,18 @@ fn fit(tracer: &mut Tracer, wanted: &[String], budget: usize) -> Fitted {
     let mut seen: HashSet<String> = HashSet::new();
     let mut used = 0;
     let mut stop = None;
-    for (index, address) in wanted.iter().enumerate() {
+    for (index, row) in wanted.iter().enumerate() {
         if index >= MAX_TRACED {
             stop = Some(index);
             break;
         }
-        let found: Trace = tracer.trace_row(address);
+        let found: Trace = match row.of {
+            Some((at, position)) => match tables.get(at) {
+                Some(table) => trace_dataset_row(call, tracer, &mut sources, table, position)?,
+                None => tracer.trace_row(&row.address),
+            },
+            None => tracer.trace_row(&row.address),
+        };
         let mut entry = Map::new();
         entry.insert("row".into(), Value::from(found.row.as_str()));
         entry.insert("links".into(), found.links.iter().map(tracer::Link::as_value).collect());
@@ -187,25 +212,103 @@ fn fit(tracer: &mut Tracer, wanted: &[String], budget: usize) -> Fitted {
         shown.insert(address, values);
         used += cost;
     }
-    Fitted {
+    Ok(Fitted {
         traced,
         links,
         shown,
         left_out,
         stop,
+    })
+}
+
+/// One row asked for: its address, and for a dataset's row, the dataset (its place among the
+/// call's) and its position (from 1).
+struct WantedRow {
+    address: String,
+    of: Option<(usize, usize)>,
+}
+
+/// The rows asked for, in order, and the datasets they name.
+struct Wanted {
+    rows: Vec<WantedRow>,
+    datasets: Vec<NamedDataset>,
+}
+
+/// Each row asked for, in order: a table row as the address of its row in the index, a
+/// dataset row by position.
+///
+/// # Errors
+/// What [`table_rows`] refuses; no such dataset; a dataset derived from another workbook
+/// than `doc`, or from none; what selecting its rows refuses.
+fn wanted(call: &BookCall<'_>, index: &TraceIndex, rows: &[String]) -> Result<Wanted, ToolError> {
+    let mut out = Wanted {
+        rows: Vec::new(),
+        datasets: Vec::new(),
+    };
+    for (n, given) in rows.iter().enumerate() {
+        if !given.starts_with(ooxml_tools::datasets::DATASET_PREFIX) {
+            out.rows.extend(
+                table_rows(call, index, given)?
+                    .into_iter()
+                    .map(|address| WantedRow { address, of: None }),
+            );
+            continue;
+        }
+        let access = call.datasets.ok_or_else(|| no_datasets(call.tool))?;
+        let named = Named::of(access, given, &format!("rows[{n}]"))?;
+        same_doc(call, &named.entry)?;
+        let table = named.table();
+        let selection = table
+            .select(&named.address, None)
+            .map_err(|e| source_error_or(e, || whole_trace(call, &named.entry)))?;
+        let at = out.datasets.len();
+        out.rows.extend(selection.order().into_iter().map(|position| WantedRow {
+            address: table.address(Some(Row::Position(as_row(position))), None),
+            of: Some((at, position)),
+        }));
+        out.datasets.push(named.entry);
+    }
+    Ok(out)
+}
+
+/// A dataset's rows are traced in the workbook it was derived from, whose rows its sources
+/// name: `doc` must be that one.
+fn same_doc(call: &BookCall<'_>, entry: &NamedDataset) -> Result<(), ToolError> {
+    match entry.doc.as_deref() {
+        Some(doc) if doc == call.doc => Ok(()),
+        Some(doc) => Err(ToolError::refusal(
+            Refusal::InvalidArguments,
+            format!(
+                "{} came from {doc}, whose rows its sources name: give doc {doc}",
+                entry.address()
+            ),
+            WayOut::one(Value::from(doc)),
+        )
+        .at("doc")),
+        None => Err(ToolError::refusal(
+            Refusal::InvalidArguments,
+            format!("{} came from no workbook: trace a table's rows", entry.address()),
+            describe(call),
+        )
+        .at("doc")),
     }
 }
 
-/// Each row asked for, in order, as the address of its row in the index.
-fn wanted(call: &BookCall<'_>, index: &TraceIndex, rows: &[String]) -> Result<Vec<String>, ToolError> {
-    let mut out = Vec::new();
-    for given in rows {
-        if given.starts_with("d:") {
-            return Err(refusal("xlsx_trace of a dataset"));
-        }
-        out.extend(table_rows(call, index, given)?);
-    }
-    Ok(out)
+/// The whole dataset traced: the way out where selecting its rows offered no options.
+fn whole_trace(call: &BookCall<'_>, entry: &NamedDataset) -> WayOut {
+    let mut arguments = Map::new();
+    arguments.insert("doc".into(), Value::from(call.doc));
+    arguments.insert("rows".into(), Value::Array(vec![Value::from(entry.address())]));
+    WayOut::call(TryCall {
+        tool: call.tool.to_owned(),
+        arguments,
+        fill: Vec::new(),
+    })
+}
+
+/// A position as a row of an address.
+fn as_row(position: usize) -> u32 {
+    u32::try_from(position).unwrap_or(u32::MAX)
 }
 
 /// A refusal of an address that names no rows.
@@ -319,12 +422,12 @@ fn key_sets(addresses: &[String]) -> Vec<String> {
         .collect()
 }
 
-/// Rows by position that run on as one row range (`t:Items/#3:#9`); any other address as
-/// it is.
+/// Rows by position that run on as one row range (`t:Items/#3:#9`, `d:by_owner/#51:#80`);
+/// any other address as it is.
 fn runs(addresses: &[String]) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
-    let mut run: Option<(TableAddress, u32, u32)> = None;
-    let flush = |run: &mut Option<(TableAddress, u32, u32)>, out: &mut Vec<String>| {
+    let mut run: Option<(Address, u32, u32)> = None;
+    let flush = |run: &mut Option<(Address, u32, u32)>, out: &mut Vec<String>| {
         let Some((whole, first, last)) = run.take() else { return };
         let row = if first == last {
             Row::Position(first)
@@ -334,26 +437,10 @@ fn runs(addresses: &[String]) -> Vec<String> {
                 last: Some(last),
             }
         };
-        let text = Selection::new(Some(row), None)
-            .and_then(|s| TableAddress::new(whole.base().clone(), s))
-            .map_or_else(|_| whole.to_string(), |a| a.to_string());
-        out.push(text);
+        out.push(with_row(&whole, row));
     };
     for text in addresses {
-        let position = match parse_address(text) {
-            Ok(Address::Table(address)) => match address.selection().row() {
-                Some(Row::Position(p)) => {
-                    let column = address.selection().column().cloned();
-                    Selection::new(None, column)
-                        .and_then(|s| TableAddress::new(address.base().clone(), s))
-                        .ok()
-                        .map(|whole| (whole, *p))
-                }
-                _ => None,
-            },
-            _ => None,
-        };
-        match position {
+        match by_position(text) {
             Some((whole, p)) => {
                 if let Some((w, _, last)) = run.as_mut() {
                     if *w == whole && *last + 1 == p {
@@ -372,6 +459,46 @@ fn runs(addresses: &[String]) -> Vec<String> {
     }
     flush(&mut run, &mut out);
     out
+}
+
+/// A table's or dataset's row by position: the address without its row, and the position.
+fn by_position(text: &str) -> Option<(Address, u32)> {
+    match parse_address(text).ok()? {
+        Address::Table(address) => match address.selection().row() {
+            Some(Row::Position(p)) => {
+                let column = address.selection().column().cloned();
+                let whole = Selection::new(None, column)
+                    .and_then(|s| TableAddress::new(address.base().clone(), s))
+                    .ok()?;
+                Some((Address::Table(whole), *p))
+            }
+            _ => None,
+        },
+        Address::Dataset(address) => match address.selection().row() {
+            Some(Row::Position(p)) => {
+                let column = address.selection().column().cloned();
+                let whole = Selection::new(None, column)
+                    .and_then(|s| DatasetAddress::new(address.id(), s))
+                    .ok()?;
+                Some((Address::Dataset(whole), *p))
+            }
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// `whole` (a table's or dataset's address without a row) with `row`.
+fn with_row(whole: &Address, row: Row) -> String {
+    match whole {
+        Address::Table(address) => Selection::new(Some(row), address.selection().column().cloned())
+            .and_then(|s| TableAddress::new(address.base().clone(), s))
+            .map_or_else(|_| whole.to_string(), |a| a.to_string()),
+        Address::Dataset(address) => Selection::new(Some(row), address.selection().column().cloned())
+            .and_then(|s| DatasetAddress::new(address.id(), s))
+            .map_or_else(|_| whole.to_string(), |a| a.to_string()),
+        other => other.to_string(),
+    }
 }
 
 #[cfg(test)]
@@ -402,5 +529,13 @@ mod tests {
     fn rows_by_position_that_run_on_are_one_range() {
         let given = texts(&["t:Items/#3", "t:Items/#4", "t:Items/#5", "t:Items/#7", "t:Other/#8"]);
         assert_eq!(runs(&given), texts(&["t:Items/#3:#5", "t:Items/#7", "t:Other/#8"]));
+        let given = texts(&[
+            "d:by_owner/#51",
+            "d:by_owner/#52",
+            "d:by_owner/#53",
+            "t:Items/#54",
+            "d:x/#1",
+        ]);
+        assert_eq!(runs(&given), texts(&["d:by_owner/#51:#53", "t:Items/#54", "d:x/#1"]));
     }
 }

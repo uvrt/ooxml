@@ -3,8 +3,10 @@
 //! text facts -- values written by reference, each an `ooxml_provenance` fact with its place
 //! (`p`, `at`) in the shape's or table cell's text (and the cell, `cell`), in one
 //! `{"v":1,"facts":[...],"labels":[...]}` record -- and how they follow a write of that text
-//! ([`facts_written`]); and how a table's source record follows a write of its cells without
-//! a source ([`after_cells`]).
+//! ([`facts_written`]) and a table's rows and columns put in or taken out
+//! ([`cells_moved`]); and how a table's source record follows a write of its cells without
+//! a source ([`after_cells`]) and a row or column put in or taken out ([`after_rows`],
+//! [`after_column_insert`], [`after_column_delete`]).
 //!
 //! Must not: read a shape's text (the edit gives the texts), or write a package but through
 //! [`tags`].
@@ -169,6 +171,137 @@ pub fn after_cells(found: Option<&Map<String, Value>>, cells: &[Cell]) -> Option
                 .is_some_and(|c| touched.contains(&c))
         })
         .collect();
+    with_columns(found, entries)
+}
+
+/// A table's source record after a row was put in at `index` (`step` 1) or row `index`
+/// taken out (`step` -1) (0.1's `after_row_insert`, `after_row_delete`): before the block (or,
+/// put in, at its top) the block moves with it; inside it the record is dropped (its rows are
+/// no longer one run); after it nothing changes.
+#[must_use]
+pub fn after_rows(found: Option<&Map<String, Value>>, index: usize, step: i64) -> Option<Map<String, Value>> {
+    let found = found?;
+    let (top, last) = block_rows(found)?;
+    let index = i64::try_from(index).ok()?;
+    if index > last {
+        return Some(found.clone());
+    }
+    if index < top || (step > 0 && index == top) {
+        let mut out = found.clone();
+        for key in ["header_row", "first_row"] {
+            if let Some(row) = out.get(key).and_then(Value::as_i64) {
+                out.insert(key.into(), Value::from(row + step));
+            }
+        }
+        return Some(out);
+    }
+    None
+}
+
+/// A table's source record after a column was put in at `index` (0.1's
+/// `after_column_insert`): the entries at or right of it move right one.
+#[must_use]
+pub fn after_column_insert(found: Option<&Map<String, Value>>, index: usize) -> Option<Map<String, Value>> {
+    let found = found?;
+    let index = i64::try_from(index).ok()?;
+    let entries = columns(found)
+        .into_iter()
+        .map(|entry| match entry.get("col").and_then(Value::as_i64) {
+            Some(col) if col >= index => with_key(&entry, "col", col + 1),
+            _ => entry,
+        })
+        .collect();
+    with_columns(found, entries)
+}
+
+/// A table's source record after column `index` was taken out (0.1's
+/// `after_column_delete`): its entry goes, the ones right of it move left one; no entry left,
+/// no record.
+#[must_use]
+pub fn after_column_delete(found: Option<&Map<String, Value>>, index: usize) -> Option<Map<String, Value>> {
+    let found = found?;
+    let index = i64::try_from(index).ok()?;
+    let entries = columns(found)
+        .into_iter()
+        .filter(|entry| entry.get("col").and_then(Value::as_i64) != Some(index))
+        .map(|entry| match entry.get("col").and_then(Value::as_i64) {
+            Some(col) if col > index => with_key(&entry, "col", col - 1),
+            _ => entry,
+        })
+        .collect();
+    with_columns(found, entries)
+}
+
+/// How a table's cells moved: a row or column put in at an index, or taken out.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Moved {
+    /// A row put in at the index: the rows at or after it move down one.
+    RowIn(usize),
+    /// The row at the index taken out: its cells go, the rows after it move up one.
+    RowOut(usize),
+    /// A column put in at the index.
+    ColumnIn(usize),
+    /// The column at the index taken out.
+    ColumnOut(usize),
+    /// Nothing moved.
+    None,
+}
+
+/// A table's facts record (`kept`) after its cells moved (`moved`) and the cells `gone` were
+/// written some other way (0.1's `cell_facts_after`): each fact and label of a cell moved
+/// with it, gone with it. `None` where nothing is to be stored; `Some(None)` drops the
+/// record.
+#[must_use]
+pub fn cells_moved(
+    kept: Option<&Map<String, Value>>,
+    moved: Moved,
+    gone: &[Cell],
+) -> Option<Option<Map<String, Value>>> {
+    let facts = listed(kept, "facts");
+    let labels = listed(kept, "labels");
+    if facts.is_empty() && labels.is_empty() {
+        return None;
+    }
+    let follow = |items: &[Value]| -> Vec<Value> { items.iter().filter_map(|f| cell_moved(f, moved, gone)).collect() };
+    let (out, out_labels) = (follow(&facts), follow(&labels));
+    if out == facts && out_labels == labels {
+        return None;
+    }
+    Some(facts_record(out, out_labels))
+}
+
+/// A fact or label after [`cells_moved`]: moved, as it was, or `None` -- gone with its cell
+/// (0.1's `_cell_moved`).
+fn cell_moved(fact: &Value, moved: Moved, gone: &[Cell]) -> Option<Value> {
+    let Some((mut row, mut column)) = cell_key(fact) else {
+        return Some(fact.clone());
+    };
+    if gone.contains(&(row, column)) {
+        return None;
+    }
+    match moved {
+        Moved::RowIn(index) if row >= index => row += 1,
+        Moved::RowOut(index) if row == index => return None,
+        Moved::RowOut(index) if row > index => row -= 1,
+        Moved::ColumnIn(index) if column >= index => column += 1,
+        Moved::ColumnOut(index) if column == index => return None,
+        Moved::ColumnOut(index) if column > index => column -= 1,
+        _ => {}
+    }
+    Some(with_cell(fact, (row, column)))
+}
+
+/// `entry` with its `key` set to `value`, in its place.
+fn with_key(entry: &Value, key: &str, value: i64) -> Value {
+    let mut out = entry.clone();
+    if let Some(object) = out.as_object_mut() {
+        object.insert(key.into(), Value::from(value));
+    }
+    out
+}
+
+/// `found` with its column entries `entries`; none left, no record (0.1's `_with_columns`).
+fn with_columns(found: &Map<String, Value>, entries: Vec<Value>) -> Option<Map<String, Value>> {
     if entries.is_empty() {
         return None;
     }

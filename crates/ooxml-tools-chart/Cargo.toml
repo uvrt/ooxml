@@ -16,7 +16,6 @@ ooxml-tools.workspace = true
 ooxml-chart.workspace = true
 ooxml-sheets.workspace = true
 serde_json.workspace = true
-unicode-normalization.workspace = true
 
 [lints]
 workspace = true
