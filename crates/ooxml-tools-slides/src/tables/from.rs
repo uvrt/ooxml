@@ -168,3 +168,107 @@ pub(super) fn too_few_rows(block: &Block, rows: usize, retry: &TryCall) -> ToolE
     let way_out = WayOut::names(fewer).unwrap_or_else(|| WayOut::call(retry.clone()));
     ToolError::refusal(Refusal::InvalidArguments, message, way_out).at("rows")
 }
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used, clippy::expect_used)]
+
+    use super::*;
+    use ooxml_tools::{ErrorCode, Refusal};
+    use serde_json::json;
+
+    /// A block of `rows` x `columns` (the header's row included where `header`) from `given`.
+    fn block_of(given: &str, (rows, columns): (usize, usize), header: bool) -> Block {
+        Block {
+            given: given.to_owned(),
+            address: given.to_owned(),
+            size: (rows, columns),
+            header,
+            body: rows - usize::from(header),
+            texts: Ok(Vec::new()),
+            said: Map::new(),
+            record: Map::new(),
+        }
+    }
+
+    fn retry() -> TryCall {
+        TryCall {
+            tool: "ppt_add_table".to_owned(),
+            arguments: json!({"doc": "d1", "from": "d:big"}).as_object().cloned().unwrap(),
+            fill: Vec::new(),
+        }
+    }
+
+    /// Rule 4: a source over a new table's limits is a limit failure saying the most and
+    /// what was given, at the argument to change; nothing is cut.
+    #[test]
+    fn a_source_over_a_tables_limits_is_a_limit_saying_the_most_and_the_given() {
+        let (most_rows, most_columns) = table_limits();
+        let tall = fits(
+            &block_of("d:big", (most_rows + 1, 2), true),
+            table_limits(),
+            None,
+            &retry(),
+        )
+        .unwrap_err();
+        assert_eq!(tall.code(), ErrorCode::Failure(Failure::Limit));
+        assert_eq!(tall.field(), Some("from"));
+        assert!(tall.message().contains("(nothing is cut)"), "{}", tall.message());
+        let json = tall.to_json();
+        assert_eq!(json["details"]["limit"], json!(most_rows), "{json}");
+        assert_eq!(json["details"]["given"], json!(most_rows + 1), "{json}");
+        let wide = fits(
+            &block_of("d:wide", (2, most_columns + 1), true),
+            table_limits(),
+            None,
+            &retry(),
+        )
+        .unwrap_err();
+        assert_eq!(wide.field(), Some("from_columns"));
+        assert!(fits(
+            &block_of("d:ok", (most_rows, most_columns), true),
+            table_limits(),
+            None,
+            &retry()
+        )
+        .is_ok());
+    }
+
+    /// Rule 2: a block too big for an existing table's room is refused carrying the call to
+    /// make again once the room is made.
+    #[test]
+    fn a_block_too_big_for_a_tables_room_is_refused_with_the_call_again() {
+        let error = fits(
+            &block_of("d:scores", (4, 2), true),
+            (3, 2),
+            Some("the table has 3 rows from row 0"),
+            &retry(),
+        )
+        .unwrap_err();
+        assert_eq!(error.code(), ErrorCode::Refusal(Refusal::Refused));
+        assert_eq!(
+            error.way_out().and_then(WayOut::try_call).map(|c| c.tool.as_str()),
+            Some("ppt_add_table")
+        );
+        assert!(
+            error.message().ends_with("or insert_row first (nothing is cut)"),
+            "{}",
+            error.message()
+        );
+    }
+
+    /// Rule 2: too few rows for a source offers its first rows that fit as a row range, and
+    /// the call again where the source takes none.
+    #[test]
+    fn too_few_rows_offers_the_sources_first_rows_that_fit() {
+        let error = too_few_rows(&block_of("d2/t:tasks", (31, 2), true), 10, &retry());
+        assert_eq!(error.field(), Some("rows"));
+        assert_eq!(
+            error.way_out().map(WayOut::valid_options),
+            Some(&[json!("d2/t:tasks/#1:#9")][..])
+        );
+        let ranged = too_few_rows(&block_of("d:x/#3", (2, 2), true), 1, &retry());
+        let way_out = ranged.way_out().unwrap();
+        assert!(way_out.valid_options().is_empty() && way_out.try_call().is_some());
+    }
+}

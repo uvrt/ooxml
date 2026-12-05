@@ -913,10 +913,6 @@ impl Replayer {
         let Ok(result) = session.call(tool, arguments.clone(), &CallAs::default()) else {
             return Outcome::Waiting(Waits::Settings, false);
         };
-        let refused = result.to_json();
-        if refused.get("error").and_then(|e| e.get("code")).and_then(Value::as_str) == Some("not_supported") {
-            return Outcome::Waiting(Waits::Port, false);
-        }
         // (its test as the case a known difference names)
         let mut case = case.clone();
         let test = case.get("test").cloned();
@@ -925,6 +921,10 @@ impl Replayer {
         }
         let case = &case;
         let replied = self.compare(stream, case, "result", &normalised(&result));
+        if result.not_supported_form().is_some() && !matches!(replied, Outcome::Equal | Outcome::Known(_)) {
+            // a form the Rust host has not ported yet, which the Python host answered
+            return Outcome::Waiting(Waits::Port, false);
+        }
         let after = DocId::parse(doc)
             .and_then(|id| session.save(&id).ok())
             .and_then(|saved| part_digests(&saved.data))
@@ -969,7 +969,17 @@ impl Replayer {
             .open_with(Arc::clone(&first), name, &how)
             .map_err(|e| e.to_string())?;
         let version = document.get("version").and_then(Value::as_u64).unwrap_or(0);
-        if !changed_parts(&first, &now).is_empty() && version > 0 {
+        let unchanged = changed_parts(&first, &now).is_empty();
+        let numbered = session.session().highest(&id).map_err(|e| e.to_string())? > 0;
+        if unchanged && version > 0 && !numbered {
+            // the version the call read, as the document's head, where its state gave no
+            // numbers (a deck's): its parts as first opened
+            session
+                .session()
+                .continue_numbers(&id, version, version)
+                .map_err(|e| e.to_string())?;
+        }
+        if !unchanged && version > 0 {
             // the recorded version, as another editor's version of the one opened
             let session = session.session();
             session

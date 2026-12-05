@@ -1,9 +1,9 @@
 //! A deck's table from a workbook open in the same host session (Phase 4 T4c through X1):
 //! `ppt_add_table` and `ppt_edit_table`'s `set_cells` with `from` naming the workbook's table
-//! place its saved values as Excel shows them, the frame keeping where they came from (the
-//! workbook's name and cells); and a workbook whose saved values Excel would recalculate on
-//! open is refused, with X1's way out, and changes nothing
-//! (`stale-saved-values-refused-2026-12-02`).
+//! place its saved values as the shared rule writes a value (as a Word table from it does),
+//! the reply saying where they came from (the workbook's cells, its caches); and a workbook
+//! whose saved values Excel would recalculate on open is refused, with X1's way out, and
+//! changes nothing (`stale-saved-values-refused-2026-12-02`).
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
 
@@ -144,7 +144,7 @@ fn add(s: &HostSession) -> Value {
 }
 
 #[test]
-fn a_decks_table_from_a_workbook_places_its_saved_values_as_excel_shows_them() {
+fn a_decks_table_from_a_workbook_places_its_saved_values() {
     let s = session(r#"<calcPr calcId="191029"/>"#);
     let reply = add(&s);
     assert_eq!(reply["ok"], json!(true), "{reply:#}");
@@ -153,13 +153,14 @@ fn a_decks_table_from_a_workbook_places_its_saved_values_as_excel_shows_them() {
         data["cells"],
         json!([
             ["Region", "Units", "Revenue"],
-            ["North", "120", "1,260.00"],
-            ["West", "15", "157.50"]
+            ["North", "120", "1260"],
+            ["West", "15", "157.5"]
         ]),
         "{data:#}"
     );
     let from = &data["from"];
     assert_eq!(from["source"], json!("d2/t:Sales"), "{from:#}");
+    assert_eq!(from["columns"][2]["sources"], json!(["Data!C2:C3"]), "{from:#}");
     assert_eq!((&from["header_row"], &from["first_row"]), (&json!(0), &json!(1)));
     assert!(
         reply["summary"].as_str().unwrap().contains(" from d2/t:Sales"),
@@ -175,7 +176,7 @@ fn a_decks_table_from_a_workbook_places_its_saved_values_as_excel_shows_them() {
                "from_columns": ["Region", "Revenue"], "header": [], "index": 1}),
     );
     assert_eq!(again["ok"], json!(true), "{again:#}");
-    assert_eq!(again["data"]["cells"][1], json!(["North", "1,260.00", "1,260.00"]));
+    assert_eq!(again["data"]["cells"][1], json!(["North", "1260", "1260"]));
     assert_eq!(again["data"]["from"]["header_row"], Value::Null);
     let warned = again["warnings"].to_string();
     assert!(warned.contains("the other cells keep their text"), "{again:#}");
@@ -186,7 +187,7 @@ fn a_workbook_excel_would_recalculate_is_refused_and_changes_nothing() {
     let s = session(r#"<calcPr calcId="191029" fullCalcOnLoad="1"/>"#);
     let reply = add(&s);
     assert_eq!(reply["ok"], json!(false), "{reply:#}");
-    assert_eq!(reply["error"]["field"], json!("from"), "{reply:#}");
+    assert_eq!(reply["error"]["details"]["code"], json!("stale_saved_values"), "{reply:#}");
     let message = reply["error"]["message"].as_str().unwrap();
     assert!(message.contains("open and save the workbook in Excel"), "{message}");
     assert_eq!(reply["version"], json!(0), "{reply:#}");
