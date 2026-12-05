@@ -6,7 +6,7 @@
 //! `cut` saying what a page left out (`problems`, `chars`, `tables`, and the problem cells past
 //! the problems kept, `cells_not_listed`), `next_cursor` the next page of the same check. A
 //! check is made once and kept for its next pages: the last [`KEPT`](super::query::KEPT)
-//! checks of a workbook version ([`Kept`], in the version's cache).
+//! checks of a workbook version ([`Kept`](super::kept::Kept), in the version's cache).
 //!
 //! Must not: change the workbook; give a cell's content in a problem, summary or error.
 
@@ -18,8 +18,8 @@ mod tests;
 
 use super::dataset::start_at;
 use super::found::{pass_value, pass_window};
+use super::kept::Kept;
 use super::page::MARGIN;
-use super::query::KEPT;
 use super::size::{cursor, dumps, size};
 use super::{describe, read_error};
 use crate::args::XlsxValidateData;
@@ -34,8 +34,8 @@ use report::{At, CheckedTable, Problems, Report};
 use schema::{BadSchema, ColumnSpec, Place, TableSpec};
 use serde_json::{Map, Value};
 use std::borrow::Cow;
-use std::collections::{HashMap, VecDeque};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::collections::HashMap;
+use std::sync::Arc;
 
 /// How many nearest names a missing sheet, table or column offers.
 const NEAREST: usize = 5;
@@ -57,7 +57,7 @@ pub(crate) fn xlsx_validate_data(
         &serde_json::json!(["validate", call.doc, call.version, schema]),
         &mut ident,
     );
-    let kept = call.sources.kept(|| Ok::<_, ToolError>(Kept::default()))?;
+    let kept = call.sources.kept(|| Ok::<_, ToolError>(Kept::<Report>::default()))?;
     let report = match kept.get(&ident) {
         Some(found) => found,
         None => {
@@ -172,30 +172,6 @@ fn summary(doc: &str, report: &Report, (first, last, total): (usize, usize, usiz
         text + "; more with next_cursor"
     } else {
         text
-    }
-}
-
-/// The checks of the last [`KEPT`] schemas of a workbook version, by check.
-#[derive(Debug, Default)]
-struct Kept(Mutex<VecDeque<(String, Arc<Report>)>>);
-
-impl Kept {
-    fn get(&self, key: &str) -> Option<Arc<Report>> {
-        let mut kept = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        let at = kept.iter().position(|(k, _)| k == key)?;
-        let entry = kept.remove(at)?;
-        let found = Arc::clone(&entry.1);
-        kept.push_back(entry);
-        Some(found)
-    }
-
-    fn keep(&self, key: String, found: Arc<Report>) {
-        let mut kept = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        kept.retain(|(k, _)| *k != key);
-        kept.push_back((key, found));
-        while kept.len() > KEPT {
-            kept.pop_front();
-        }
     }
 }
 

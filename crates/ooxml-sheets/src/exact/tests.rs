@@ -162,3 +162,27 @@ fn steps_are_counted_on_the_decimals_python_shows() {
     assert_eq!(Ratio::of_repr(1.5e16), Ratio::of(15_000_000_000_000_000, 1));
     assert_eq!(Ratio::of_repr(f64::NAN), None);
 }
+
+#[test]
+fn a_ratio_is_ordered_rounded_half_even_and_written_out_as_a_decimal() {
+    let d = |x: f64| Ratio::of_repr(x).unwrap();
+    // 0.09 - 0.08 is 0.01 on the decimals Python shows, not the doubles' difference
+    assert_eq!(d(0.09).sub(&d(0.08)).plain().as_deref(), Some("0.01"));
+    assert_eq!(d(0.25).sub(&d(0.3)).plain().as_deref(), Some("-0.05"));
+    assert_eq!(d(3.0).sub(&d(1.0)).plain().as_deref(), Some("2"));
+    assert_eq!(
+        d(2e22).sub(&d(1e22)).plain().as_deref(),
+        Some("10000000000000000000000")
+    );
+    assert_eq!(Ratio::of(1, 3).unwrap().plain(), None);
+    let third = Ratio::of(1, 3).unwrap().round_even(4);
+    assert_eq!(third.plain().as_deref(), Some("0.3333"));
+    assert_eq!(Ratio::of(1, 8).unwrap().round_even(2).plain().as_deref(), Some("0.12"));
+    assert_eq!(Ratio::of(3, 8).unwrap().round_even(2).plain().as_deref(), Some("0.38"));
+    assert_eq!(
+        Ratio::of(-3, 8).unwrap().round_even(2).plain().as_deref(),
+        Some("-0.38")
+    );
+    assert!(d(0.1) < d(0.2) && d(-1.0).is_negative() && !d(0.0).is_negative());
+    assert_eq!(Ratio::of(-7, 2).unwrap().trunc(), Some(-3));
+}
