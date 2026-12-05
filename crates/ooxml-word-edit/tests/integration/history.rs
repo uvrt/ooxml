@@ -432,3 +432,79 @@ fn sixty_seeds_of_eight_writers_with_undo() {
     let history_ops: usize = (200..260u64).map(|seed| writers_run(seed, 8, 6)).sum();
     println!("60 seeds, 8 writers x 6 ops: {history_ops} undos and redos committed");
 }
+
+/// Seed 226 of the eight-writer history test as one run committed it: (version, writer,
+/// `E` an edit made from that writer's rng state, `U` or `R` an undo or redo of the step
+/// that made the version given). Version 47 takes out step 31 under later steps, rewritten
+/// without it; version 52 takes out step 46, the newest of them, restoring its rewritten
+/// "before". The rewrite drew textIds again from the old ledger, and one repeated a textId
+/// the head held (the take-out rewrite of S-a2; the store now carries the head's ledger).
+const SEED_226: &[(u64, usize, u8, u64)] = &[
+    (1, 2, b'E', 8522852568787153746),
+    (2, 0, b'E', 2865389002396803433),
+    (3, 5, b'E', 17045705450823380481),
+    (4, 3, b'E', 11461556245043944522),
+    (5, 5, b'E', 2251955960738103632),
+    (6, 4, b'E', 14143716245393028479),
+    (7, 2, b'E', 6197200864661403887),
+    (8, 1, b'E', 5730778240762956407),
+    (9, 6, b'E', 1639567789505365764),
+    (10, 1, b'E', 15038747031491477101),
+    (11, 6, b'E', 1849278637966813989),
+    (12, 2, b'E', 11658299780451084977),
+    (13, 6, b'U', 11),
+    (14, 3, b'E', 2895464458718566688),
+    (15, 4, b'E', 1404343136057998315),
+    (16, 3, b'U', 14),
+    (17, 7, b'E', 4476368102601175088),
+    (18, 5, b'E', 10624722210768913302),
+    (19, 6, b'E', 10992571185794307321),
+    (20, 1, b'E', 3710599765942564382),
+    (21, 7, b'U', 17),
+    (24, 5, b'U', 18),
+    (26, 3, b'E', 1192238341858657029),
+    (27, 6, b'E', 1642662587104775460),
+    (28, 1, b'U', 20),
+    (30, 1, b'R', 20),
+    (31, 5, b'E', 9373119728814067381),
+    (32, 4, b'E', 6552658637139076741),
+    (33, 6, b'U', 27),
+    (36, 3, b'E', 14944536554435768865),
+    (37, 1, b'E', 15303159992739029346),
+    (38, 3, b'E', 1856601513441467391),
+    (39, 4, b'E', 8377737817765433642),
+    (40, 7, b'E', 4923897566056420052),
+    (41, 4, b'U', 39),
+    (42, 4, b'U', 32),
+    (46, 2, b'E', 6054366626832079639),
+    (47, 5, b'U', 31),
+    (52, 2, b'U', 46),
+    (53, 7, b'E', 11957856320339107182),
+    (54, 0, b'E', 1866846850506047831),
+    (55, 7, b'E', 11761718339450457499),
+    (56, 0, b'E', 16175770742085004421),
+    (57, 7, b'E', 8384081397534505539),
+    (58, 0, b'E', 6279888318983593260),
+    (59, 2, b'E', 6824494246816785122),
+    (60, 0, b'E', 7207567727196274752),
+];
+
+/// Seed 226 replayed serially (its interleaving is the one a run found): every version's
+/// textIds unique in each part, as the eight-writer test checks.
+#[test]
+fn a_take_out_restoring_a_rewritten_state_repeats_no_text_id() {
+    let serial = editor("samplelib/sample-long.docx");
+    let targets = targets(&serial);
+    for &(at, writer, kind, value) in SEED_226 {
+        let made = match kind {
+            b'E' => {
+                let command = edit(&mut Rng(value), &targets, writer);
+                serial.run(&Caller::anonymous(), &command).unwrap().version
+            }
+            b'U' => serial.store().undo_step(Seq(value), &KeySet::new()).unwrap().version,
+            _ => serial.store().redo_step(Seq(value)).unwrap().version,
+        };
+        assert_eq!(made.seq(), Seq(at), "commit order");
+        text_ids(&made);
+    }
+}
