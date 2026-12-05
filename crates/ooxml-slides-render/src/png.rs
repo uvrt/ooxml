@@ -17,11 +17,12 @@
 //! on every host.
 
 use crate::SlideSvg;
+use ooxml_opc::Package;
 use ooxml_raster::inline::Metafile;
 use ooxml_raster::srgb::srgb_picture;
 use ooxml_raster::{
-    Backdrops, Families, Fit, FontLoader, FontSet, Held, HeldPictures, PictureScaling, PixelSizedPictures, PngEncoding,
-    Prepared, RasterError, RasterOptions, SrgbPictures,
+    parts_of, Backdrops, Families, Fit, FontLoader, FontSet, Held, HeldPictures, PictureNote, PictureScaling,
+    PixelSizedPictures, PngEncoding, Prepared, Raster, RasterError, RasterOptions, SrgbPictures,
 };
 use std::borrow::Cow;
 use std::path::{Path, PathBuf};
@@ -147,8 +148,28 @@ impl SlideRaster {
         self.png_held(self.pictures.hold(&slide.svg, &slide.pictures, prepared), fit)
     }
 
+    /// A slide of the deck `package` holds drawn as PNG at `fit` ([`SlideRaster::png_slide`],
+    /// the same pixels), with a note for each picture its decode budgets reduced or left out
+    /// (`ooxml_raster::budget`), naming the picture's media parts.
+    ///
+    /// # Errors
+    /// As [`SlideRaster::png`].
+    pub fn drawn(&self, slide: &SlideSvg, package: &Package, fit: Fit) -> Result<SlidePng, RasterError> {
+        let raster = self.raster_held(self.pictures.hold(&slide.svg, &slide.pictures, prepared), fit)?;
+        let notes = named(raster.notes(), package);
+        Ok(SlidePng {
+            png: raster.png_as(PngEncoding::Fast)?,
+            notes,
+        })
+    }
+
     /// A slide with its pictures held drawn as PNG at `fit`.
-    fn png_held(&self, mut held: Held, fit: Fit) -> Result<Vec<u8>, RasterError> {
+    fn png_held(&self, held: Held, fit: Fit) -> Result<Vec<u8>, RasterError> {
+        self.raster_held(held, fit)?.png_as(PngEncoding::Fast)
+    }
+
+    /// A slide with its pictures held drawn at `fit`.
+    fn raster_held(&self, mut held: Held, fit: Fit) -> Result<Raster, RasterError> {
         // the pictures still written as `data:` URIs (a metafile's own) take the passes too
         if let Cow::Owned(svg) = self.srgb.convert(&held.svg) {
             held.svg = svg;
@@ -162,10 +183,53 @@ impl SlideRaster {
             pictures: self.scaling,
             ..RasterOptions::default()
         };
-        self.backdrops
-            .rasterise_held(&held, &self.fonts, &options)?
-            .png_as(PngEncoding::Fast)
+        self.backdrops.rasterise_held(&held, &self.fonts, &options)
     }
+}
+
+/// A slide drawn as PNG ([`SlideRaster::drawn`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SlidePng {
+    /// The PNG.
+    pub png: Vec<u8>,
+    /// The pictures its decode budgets reduced or left out, in the order the slide names them.
+    pub notes: Vec<SlidePictureNote>,
+}
+
+/// A picture a slide's decode budgets reduced or left out.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SlidePictureNote {
+    /// The media parts holding its bytes (several where equal pictures are; none where it was
+    /// made from another, a metafile's picture say).
+    pub parts: Vec<String>,
+    /// What happened to it, and why.
+    pub note: PictureNote,
+}
+
+/// `notes` with the media parts of `package` their pictures' bytes are (read only where there
+/// is a note).
+fn named(notes: &[PictureNote], package: &Package) -> Vec<SlidePictureNote> {
+    let parts = parts_of(notes, media(package));
+    notes
+        .iter()
+        .zip(parts)
+        .map(|(note, parts)| SlidePictureNote {
+            parts,
+            note: note.clone(),
+        })
+        .collect()
+}
+
+/// The media parts of `package` (`/media/` in their names) with their bytes, read lazily.
+pub(crate) fn media(package: &Package) -> impl Iterator<Item = (String, std::sync::Arc<[u8]>)> + '_ {
+    package
+        .part_names()
+        .into_iter()
+        .filter(|name| name.contains("/media/"))
+        .filter_map(|name| {
+            let data = package.read(&name).ok()??;
+            Some((name, data))
+        })
 }
 
 /// A picture of `mime` put through [`SlideRaster::png`]'s passes as its bytes: a PNG or

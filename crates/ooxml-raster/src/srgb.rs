@@ -40,10 +40,15 @@ impl SrgbPictures {
     }
 }
 
-/// `data` converted to sRGB as a PNG; `None` where there is nothing to convert or it cannot
-/// be converted here.
+/// `data` converted to sRGB as a PNG; `None` where there is nothing to convert, it cannot
+/// be converted here, or it is over its decode budget ([`crate::budget`]).
 #[must_use]
 pub fn srgb_picture(data: &[u8]) -> Option<Vec<u8>> {
+    // a picture over its decode budget is not decoded whole here: it is drawn reduced as it is
+    // ([`crate::budget`])
+    if !crate::budget::Header::read(data).is_some_and(|h| h.whole_within(&crate::budget::BUDGETS)) {
+        return None;
+    }
     let profile = RgbProfile::parse(&embedded_profile(data)?)?;
     if profile.is_srgb() {
         return None;

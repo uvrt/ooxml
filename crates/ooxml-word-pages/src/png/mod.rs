@@ -17,7 +17,9 @@ use ooxml_fonts::FontStore;
 pub use ooxml_raster::{Fit, Rgba};
 
 use faces::{RasterFaces, RasterFile};
-use ooxml_raster::{rasterise, Families, FontLoader, FontSet, PictureScaling, RasterError, RasterOptions, Withheld};
+use ooxml_raster::{
+    rasterise, Families, FontLoader, FontSet, PictureNote, PictureScaling, RasterError, RasterOptions, Withheld,
+};
 use std::path::Path;
 use std::sync::Arc;
 
@@ -37,6 +39,16 @@ pub fn drawing_plan(store: &dyn FontStore, svg: &str, (files, folders): (&[Strin
         return None;
     }
     FacePool::read(store, &handed)?.plan(&queries)
+}
+
+/// A page drawn as PNG ([`PageRaster::drawn`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PagePng {
+    /// The PNG.
+    pub png: Vec<u8>,
+    /// The pictures its decode budgets reduced or left out, in the order the page names them
+    /// (`ooxml_raster::parts_of` names their parts).
+    pub notes: Vec<PictureNote>,
 }
 
 /// The faces a document's pages are drawn with, read once.
@@ -133,6 +145,13 @@ impl PageRaster {
     /// the machine has cores); in order.
     #[must_use]
     pub fn png_all(&self, svgs: &[&str]) -> Vec<Result<Vec<u8>, String>> {
+        self.drawn_all(svgs).into_iter().map(|d| d.map(|d| d.png)).collect()
+    }
+
+    /// [`PageRaster::png_all`], each page with the notes its pictures' decode budgets left
+    /// ([`PageRaster::drawn`]).
+    #[must_use]
+    pub fn drawn_all(&self, svgs: &[&str]) -> Vec<Result<PagePng, String>> {
         let workers = std::thread::available_parallelism()
             .map_or(1, std::num::NonZeroUsize::get)
             .min(svgs.len())
@@ -144,7 +163,7 @@ impl PageRaster {
                 .map(|part| {
                     scope.spawn(move || {
                         part.iter()
-                            .map(|svg| self.png(svg, Fit::Original, None).map_err(|e| e.to_string()))
+                            .map(|svg| self.drawn(svg, Fit::Original, None).map_err(|e| e.to_string()))
                             .collect::<Vec<_>>()
                     })
                 })
@@ -164,6 +183,15 @@ impl PageRaster {
     /// # Errors
     /// The SVG cannot be read or drawn at that size.
     pub fn png(&self, svg: &str, fit: Fit, background: Option<Rgba>) -> Result<Vec<u8>, RasterError> {
+        Ok(self.drawn(svg, fit, background)?.png)
+    }
+
+    /// [`PageRaster::png`], with a note for each picture its decode budgets reduced or left out
+    /// (`ooxml_raster::budget`), in the order the page names them; the same pixels.
+    ///
+    /// # Errors
+    /// As [`PageRaster::png`].
+    pub fn drawn(&self, svg: &str, fit: Fit, background: Option<Rgba>) -> Result<PagePng, RasterError> {
         let svg = ooxml_raster::inline::inline_metafile_images(svg);
         let withheld = self.withheld(&svg);
         let options = RasterOptions {
@@ -172,7 +200,11 @@ impl PageRaster {
             withheld,
             pictures: PictureScaling::Direct,
         };
-        rasterise(&svg, &self.fonts, &options)?.png()
+        let raster = rasterise(&svg, &self.fonts, &options)?;
+        Ok(PagePng {
+            png: raster.png()?,
+            notes: raster.notes().to_vec(),
+        })
     }
 
     /// The files each text's face is chosen without (`drawing_plan`), where any.
@@ -208,4 +240,56 @@ fn families(sans_serif: Option<&str>) -> Families {
         face.clone_into(&mut families.sans_serif);
     }
     families
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn base64(bytes: &[u8]) -> String {
+        const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+        let mut out = String::new();
+        for chunk in bytes.chunks(3) {
+            let n = chunk
+                .iter()
+                .enumerate()
+                .fold(0u32, |n, (i, b)| n | u32::from(*b) << (16 - 8 * i));
+            for i in 0..4 {
+                if i <= chunk.len() {
+                    let at = usize::try_from(n >> (18 - 6 * i) & 63).unwrap_or(0);
+                    out.push(char::from(ALPHABET.get(at).copied().unwrap_or(b'A')));
+                } else {
+                    out.push('=');
+                }
+            }
+        }
+        out
+    }
+
+    /// A page's picture its decode budgets refuse (a header of 70,000 pixels across and no
+    /// pixels) is left out undecoded and noted; the page draws, and `png` draws it the same.
+    #[test]
+    fn a_page_notes_a_picture_over_its_budgets() {
+        let mut bomb = b"\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR".to_vec();
+        bomb.extend_from_slice(&70_000u32.to_be_bytes());
+        bomb.extend_from_slice(&10u32.to_be_bytes());
+        bomb.extend_from_slice(&[8, 6, 0, 0, 0, 0, 0, 0, 0]);
+        let svg = format!(
+            r#"<svg xmlns="http://www.w3.org/2000/svg" width="20" height="10"><rect width="20" height="10" fill="red"/><image width="20" height="10" href="data:image/png;base64,{}"/></svg>"#,
+            base64(&bomb)
+        );
+        let raster = PageRaster::new(&crate::DiskFonts, None, (&[], &[]), None);
+        let drawn = raster
+            .drawn(&svg, Fit::Original, None)
+            .unwrap_or_else(|e| panic!("{e}"));
+        let [note] = drawn.notes.as_slice() else {
+            panic!("{:?}", drawn.notes)
+        };
+        assert_eq!(
+            note.outcome,
+            ooxml_raster::Outcome::Refused(ooxml_raster::Refusal::Side)
+        );
+        assert_eq!(note.digest, ooxml_raster::picture_digest(&bomb));
+        assert_eq!(raster.png(&svg, Fit::Original, None).ok(), Some(drawn.png));
+    }
 }

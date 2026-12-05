@@ -7,7 +7,7 @@
 //!
 //! Must not: hold the engine's lock while rasterising, or keep anything but in the store.
 
-use super::store::{page_key, ImageKey};
+use super::store::{page_key, ImageKey, PictureNotes};
 use crate::{LayoutLimit, NotLaid, Owned, WordLayout};
 use ooxml_base::Cancel;
 use ooxml_tools::{Failure, Refusal, ToolError, TryCall, WayOut};
@@ -158,13 +158,17 @@ pub(super) fn draw(
         .images
         .raster(faces_key, || drawing.raster.for_faces(&DiskFonts, &faces));
     let mut out: Vec<Drawn> = Vec::with_capacity(pages.len());
+    let mut said: Vec<(usize, PictureNotes)> = Vec::new();
     for (&page, (svg, height)) in pages.iter().zip(&svgs) {
         let key = page_key(svg, width, faces_key);
-        let held = drawing.images.get(&key);
+        let held = drawing.images.get_noted(&key);
+        if let Some((_, page_notes)) = &held {
+            said.push((page, Arc::clone(page_notes)));
+        }
         out.push(Drawn {
             page,
             cached: held.is_some(),
-            png: held.unwrap_or_else(|| Arc::from(Vec::new())),
+            png: held.map_or_else(|| Arc::from(Vec::new()), |(png, _)| png),
             width,
             height: *height,
             key,
@@ -176,18 +180,71 @@ pub(super) fn draw(
         .filter(|(_, d)| !d.cached)
         .map(|((svg, _), _)| svg.as_str())
         .collect();
-    let mut drawn = raster.png_all(&wanted).into_iter();
+    let mut drawn = raster.drawn_all(&wanted).into_iter();
     for page in out.iter_mut().filter(|d| !d.cached) {
         let made = drawn
             .next()
-            .unwrap_or_else(|| Err("the rasteriser gave no image".to_owned()));
-        let png: Arc<[u8]> = Arc::from(made.map_err(|e| {
-            ToolError::internal(format!("page {} could not be drawn: {e}", page.page), "render.raster")
-        })?);
-        drawing.images.put(page.key, Arc::clone(&png));
+            .unwrap_or_else(|| Err("the rasteriser gave no image".to_owned()))
+            .map_err(|e| ToolError::internal(format!("page {} could not be drawn: {e}", page.page), "render.raster"))?;
+        let png: Arc<[u8]> = Arc::from(made.png);
+        let page_notes: PictureNotes = Arc::from(picture_notes(version, &made.notes));
+        drawing
+            .images
+            .put_noted(page.key, Arc::clone(&png), Arc::clone(&page_notes));
+        said.push((page.page, page_notes));
         page.png = png;
     }
+    said.sort_by_key(|(page, _)| *page);
+    for (page, page_notes) in said {
+        notes.extend(
+            page_notes
+                .iter()
+                .map(|(code, said)| format!("{code}: page {page}, {said}")),
+        );
+    }
     Ok(out)
+}
+
+/// The warnings `notes` (a page's pictures its decode budgets reduced or left out) say, each
+/// its code (`picture-reduced` or `picture-refused`) and the rest but the page: the picture's
+/// media parts in `version`'s package, and what happened and why.
+fn picture_notes(version: &LaidVersion, notes: &[ooxml_raster::PictureNote]) -> Vec<(String, String)> {
+    if notes.is_empty() {
+        return Vec::new();
+    }
+    let parts = version.pictures().map_or_else(
+        || vec![Vec::new(); notes.len()],
+        |pictures| {
+            let package = pictures.package();
+            let media = package
+                .part_names()
+                .into_iter()
+                .filter(|name| name.contains("/media/"))
+                .filter_map(|name| Some((name.clone(), package.read(&name).ok()??)));
+            ooxml_raster::parts_of(notes, media)
+        },
+    );
+    said(notes, parts)
+}
+
+/// `notes` as [`picture_notes`] says them, each picture named by its `parts`.
+fn said(notes: &[ooxml_raster::PictureNote], parts: Vec<Vec<String>>) -> Vec<(String, String)> {
+    notes
+        .iter()
+        .zip(parts)
+        .map(|(note, parts)| {
+            let code = match note.outcome {
+                ooxml_raster::Outcome::Reduced { .. } => "picture-reduced",
+                ooxml_raster::Outcome::Refused(_) => "picture-refused",
+            };
+            let named = if parts.is_empty() {
+                "a picture".to_owned()
+            } else {
+                parts.join(", ")
+            };
+            (code.to_owned(), format!("{named}: {}", note.message))
+        })
+        .collect()
 }
 
 /// Why `version` was laid out whole although the version before was laid out, in the tool's
@@ -209,4 +266,45 @@ pub(super) fn relaid(version: &LaidVersion) -> Option<Value> {
         out.insert("part".into(), Value::from(part.as_str()));
     }
     Some(Value::Object(out))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ooxml_raster::{Outcome, PictureNote, Refusal};
+
+    /// A picture its budgets reduced or refused is said with its code, its parts (or "a
+    /// picture" where none holds its bytes) and what happened.
+    #[test]
+    fn a_picture_note_is_said_with_its_code_and_parts() {
+        let note = |outcome| PictureNote {
+            mime: "image/png".to_owned(),
+            digest: 7,
+            width: 70_000,
+            height: 10,
+            outcome,
+            message: "why".to_owned(),
+        };
+        let notes = [
+            note(Outcome::Refused(Refusal::Side)),
+            note(Outcome::Reduced {
+                width: 35_000,
+                height: 5,
+            }),
+        ];
+        let parts = vec![
+            vec!["/word/media/image1.png".to_owned(), "/word/media/image2.png".to_owned()],
+            Vec::new(),
+        ];
+        assert_eq!(
+            said(&notes, parts),
+            [
+                (
+                    "picture-refused".to_owned(),
+                    "/word/media/image1.png, /word/media/image2.png: why".to_owned()
+                ),
+                ("picture-reduced".to_owned(), "a picture: why".to_owned()),
+            ]
+        );
+    }
 }

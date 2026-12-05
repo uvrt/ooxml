@@ -12,10 +12,14 @@
 //!
 //! Must not: write or change the SVG, or keep anything between drawings.
 
+use crate::budget::{Charges, Header, Ledger, Noted, Outcome, PictureNote, Refusal, Verdict, PIXEL_BYTES};
 use crate::fonts::FontSet;
-use crate::pictures::{Held, HeldImage};
+use crate::pictures::Held;
+use crate::scaling::Levels;
 use crate::RasterError;
 use resvg::tiny_skia::{IntSize, Pixmap, Transform};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
 use usvg::{roxmltree, ImageRendering, ShapeRendering, TextRendering};
 
 /// A colour with alpha, 8 bits a channel, not premultiplied.
@@ -123,10 +127,11 @@ impl Default for RasterOptions {
     }
 }
 
-/// A drawing's pixels.
+/// A drawing's pixels, and the notes its pictures left.
 #[derive(Debug, Clone)]
 pub struct Raster {
     pixmap: Pixmap,
+    notes: Vec<PictureNote>,
 }
 
 impl Raster {
@@ -200,6 +205,7 @@ fn usvg_options<'a>(
     fonts: &FontSet,
     options: &RasterOptions,
     held: Option<&'a Held>,
+    ledger: &'a Ledger,
 ) -> Result<usvg::Options<'a>, RasterError> {
     let fit = options.fit;
     let database = fonts.database();
@@ -217,25 +223,109 @@ fn usvg_options<'a>(
         text_rendering: TextRendering::OptimizeLegibility,
         image_rendering: ImageRendering::OptimizeQuality,
         default_size: fit.default_size()?,
-        image_href_resolver: held.map_or_else(usvg::ImageHrefResolver::default, resolver),
+        image_href_resolver: resolver(held, ledger),
         font_resolver,
         fontdb: database,
         style_sheet: Some(String::new()),
     })
 }
 
-/// usvg's resolver, a picture `held` names (`ooxml-picture:N`) read as the same bytes in a
-/// `data:` URI are.
-fn resolver(held: &Held) -> usvg::ImageHrefResolver<'_> {
+/// usvg's resolver: a picture `held` names (`ooxml-picture:N`) read as the same bytes in a
+/// `data:` URI are, each raster picture charged to `ledger` first ([`admitted`]).
+fn resolver<'a>(held: Option<&'a Held>, ledger: &'a Ledger) -> usvg::ImageHrefResolver<'a> {
     let data = usvg::ImageHrefResolver::default_data_resolver();
+    let held_data = usvg::ImageHrefResolver::default_data_resolver();
     let string = usvg::ImageHrefResolver::default_string_resolver();
     usvg::ImageHrefResolver {
-        resolve_data: usvg::ImageHrefResolver::default_data_resolver(),
-        resolve_string: Box::new(move |href, opts| match held.get(href) {
-            Some(HeldImage::Encoded(mime, bytes)) => data(&mime, bytes, opts),
-            Some(HeldImage::Decoded(pixels)) => Some(usvg::ImageKind::Decoded(pixels)),
+        resolve_data: Box::new(move |mime, bytes, opts| {
+            admitted(mime, &bytes, &bytes, 0, None, ledger, || {
+                data(mime, Arc::clone(&bytes), opts)
+            })
+        }),
+        resolve_string: Box::new(move |href, opts| match held.and_then(|h| h.get(href)) {
+            Some(image) => admitted(
+                &image.mime,
+                image.data,
+                image.source,
+                image.level,
+                Some(image.levels),
+                ledger,
+                || held_data(&image.mime, Arc::clone(image.data), opts),
+            ),
             None => string(href, opts),
         }),
+    }
+}
+
+/// What usvg is handed for the picture `data` of `mime` (held as `source`, which a note names
+/// it by) its drawing asks for halved `level` times (its `levels` where it is held), as its
+/// budgets allow ([`crate::budget`]): `encoded`
+/// (usvg reads the bytes and resvg decodes them, as always) or its level's pixels within
+/// them; its pixels decoded reduced where it is over them; nothing where it cannot be drawn
+/// within them. Each is charged to `ledger`, a note left for each reduced or not drawn.
+fn admitted(
+    mime: &str,
+    data: &Arc<Vec<u8>>,
+    source: &[u8],
+    level: u8,
+    levels: Option<&Levels>,
+    ledger: &Ledger,
+    encoded: impl FnOnce() -> Option<usvg::ImageKind>,
+) -> Option<usvg::ImageKind> {
+    let Some(header) = Header::read(data) else {
+        return encoded();
+    };
+    let pixels = |image: &usvg::DecodedImage| u64::from(image.width()) * u64::from(image.height());
+    let unheld = Levels::default();
+    let levels = levels.unwrap_or(&unheld);
+    match ledger.judge(&header, level) {
+        Verdict::Whole => {
+            if level > 0 {
+                if let Some(image) = levels.level(data, level) {
+                    ledger.charge(pixels(&image), None);
+                    return Some(usvg::ImageKind::Decoded(image));
+                }
+            }
+            ledger.charge(header.pixels(), None);
+            encoded()
+        }
+        Verdict::Reduced { halvings, first } => {
+            let most = usize::try_from(ledger.budgets().picture_pixels * PIXEL_BYTES).unwrap_or(usize::MAX);
+            let started = Instant::now();
+            let made = levels.reduced(data, halvings, first, most);
+            let noted = |outcome| Noted {
+                mime,
+                source,
+                header: &header,
+                outcome,
+                took: started.elapsed(),
+            };
+            match made {
+                Some(image) => {
+                    let outcome = Outcome::Reduced {
+                        width: image.width(),
+                        height: image.height(),
+                    };
+                    ledger.charge(pixels(&image), Some(noted(outcome)));
+                    Some(usvg::ImageKind::Decoded(image))
+                }
+                None => {
+                    ledger.charge(0, Some(noted(Outcome::Refused(Refusal::Unreadable))));
+                    None
+                }
+            }
+        }
+        Verdict::Refused(refusal) => {
+            let noted = Noted {
+                mime,
+                source,
+                header: &header,
+                outcome: Outcome::Refused(refusal),
+                took: Duration::ZERO,
+            };
+            ledger.charge(0, Some(noted));
+            None
+        }
     }
 }
 
@@ -255,10 +345,11 @@ pub(crate) fn rasterise_held(
     fonts: &FontSet,
     options: &RasterOptions,
 ) -> Result<Raster, RasterError> {
-    let tree = parse(svg, held, fonts, options)?;
+    let ledger = Ledger::default();
+    let tree = parse(svg, held, &ledger, fonts, options)?;
     let mut pixmap = canvas(&tree, options)?;
     draw(&tree, options, &mut pixmap);
-    Ok(Raster { pixmap })
+    Ok(Raster::of(pixmap, ledger.charges()))
 }
 
 /// `held` as `options` draw it: its pictures halved where they ask for that
@@ -271,10 +362,11 @@ pub(crate) fn prepared<'h>(held: &'h Held, options: &RasterOptions) -> std::borr
 }
 
 /// `svg` parsed as [`rasterise`] parses it, the pictures it names by reference read from
-/// `held`.
+/// `held`, each charged to `ledger`.
 pub(crate) fn parse(
     svg: &str,
     held: Option<&Held>,
+    ledger: &Ledger,
     fonts: &FontSet,
     options: &RasterOptions,
 ) -> Result<usvg::Tree, RasterError> {
@@ -284,7 +376,7 @@ pub(crate) fn parse(
     };
     let document =
         roxmltree::Document::parse_with_options(svg.trim(), parsing).map_err(|e| RasterError::Xml(e.to_string()))?;
-    usvg::Tree::from_xmltree(&document, &usvg_options(fonts, options, held)?)
+    usvg::Tree::from_xmltree(&document, &usvg_options(fonts, options, held, ledger)?)
         .map_err(|e| RasterError::Svg(e.to_string()))
 }
 
@@ -317,15 +409,155 @@ pub(crate) fn draw(tree: &usvg::Tree, options: &RasterOptions, pixmap: &mut Pixm
 }
 
 impl Raster {
-    /// The pixels of `pixmap`.
-    pub(crate) fn of(pixmap: Pixmap) -> Raster {
-        Raster { pixmap }
+    /// The pixels of `pixmap`, its pictures' notes from `charges`.
+    pub(crate) fn of(pixmap: Pixmap, charges: Charges) -> Raster {
+        Raster {
+            pixmap,
+            notes: charges.notes,
+        }
+    }
+
+    /// The pictures it reduced or did not draw, as their decode budgets ruled
+    /// ([`crate::budget`]), in the order its document names them.
+    pub fn notes(&self) -> &[PictureNote] {
+        &self.notes
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::budget::Budgets;
+
+    /// `svg` drawn with its pictures charged against `budgets`.
+    fn drawn_against(svg: &str, budgets: Budgets) -> Raster {
+        let ledger = Ledger::against(budgets);
+        let options = RasterOptions::default();
+        let tree = parse(svg, None, &ledger, &FontSet::empty(), &options).unwrap_or_else(|e| panic!("{e}"));
+        let mut pixmap = canvas(&tree, &options).unwrap_or_else(|e| panic!("{e}"));
+        draw(&tree, &options, &mut pixmap);
+        Raster::of(pixmap, ledger.charges())
+    }
+
+    /// An SVG drawing `pictures` (media type, bytes), each 8 x 8 px.
+    fn with_pictures(pictures: &[(&str, &[u8])]) -> String {
+        let images: String = pictures
+            .iter()
+            .enumerate()
+            .map(|(i, (mime, data))| {
+                format!(
+                    r#"<image x="{}" width="8" height="8" preserveAspectRatio="none" href="data:{mime};base64,{}"/>"#,
+                    i * 8,
+                    crate::data_uri::encode_base64(data)
+                )
+            })
+            .collect();
+        format!(
+            r#"<svg xmlns="http://www.w3.org/2000/svg" width="{}" height="8">{images}</svg>"#,
+            8 * pictures.len()
+        )
+    }
+
+    const BASELINE: &[u8] = include_bytes!("../tests/data/gradient-40x24.jpg");
+    const PROGRESSIVE: &[u8] = include_bytes!("../tests/data/gradient-40x24-progressive.jpg");
+
+    /// Within budget a picture draws as it always has, with no note; over the budget per
+    /// picture it is decoded reduced (a JPEG by its scaled IDCT) and noted; over what the
+    /// drawing has left, likewise; over the coefficient cap a progressive JPEG is not drawn.
+    #[test]
+    fn pictures_draw_within_their_budgets() {
+        let roomy = Budgets {
+            picture_pixels: 1 << 20,
+            drawing_pixels: 1 << 21,
+            ..crate::BUDGETS
+        };
+        let svg = with_pictures(&[("image/jpeg", BASELINE), ("image/jpeg", PROGRESSIVE)]);
+        let whole = drawn_against(&svg, roomy);
+        assert!(whole.notes().is_empty());
+        assert_eq!(
+            whole.premultiplied(),
+            rasterise(&svg, &FontSet::empty(), &RasterOptions::default())
+                .unwrap_or_else(|e| panic!("{e}"))
+                .premultiplied()
+        );
+
+        let tight = Budgets {
+            picture_pixels: 300,
+            ..roomy
+        };
+        let reduced = drawn_against(&svg, tight);
+        let notes = reduced.notes();
+        assert_eq!(notes.len(), 2);
+        assert_eq!(notes[0].outcome, Outcome::Reduced { width: 20, height: 12 });
+        assert_eq!(notes[0].digest, crate::picture_digest(BASELINE));
+        assert!(
+            notes[0].message.starts_with("a 40 x 24 picture"),
+            "{}",
+            notes[0].message
+        );
+        assert_ne!(reduced.premultiplied(), whole.premultiplied());
+        // its colour is the picture's, reduced: the top left block of the gradient is dark
+        assert!(reduced.premultiplied()[3] == 255 && reduced.premultiplied()[0] < 40);
+
+        let spent = Budgets {
+            drawing_pixels: 40 * 24 + 100,
+            ..roomy
+        };
+        let notes = drawn_against(&svg, spent).notes().to_vec();
+        assert_eq!(notes.len(), 1);
+        assert_eq!(notes[0].outcome, Outcome::Reduced { width: 10, height: 6 });
+        assert_eq!(notes[0].digest, crate::picture_digest(PROGRESSIVE));
+
+        let capped = Budgets {
+            coefficient_bytes: 1000,
+            ..roomy
+        };
+        let capped = drawn_against(&svg, capped);
+        assert_eq!(capped.notes().len(), 1);
+        assert!(matches!(
+            capped.notes()[0].outcome,
+            Outcome::Refused(Refusal::Coefficients(_))
+        ));
+        // the refused picture draws nothing
+        assert!(capped
+            .premultiplied()
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .skip(8)
+            .take(8)
+            .all(|p| *p == [0, 0, 0, 0]));
+    }
+
+    /// A WebP over its budget is decoded whole within the ceiling and halved (it has no
+    /// reduced decode); over the ceiling it is not drawn.
+    #[test]
+    fn a_webp_over_its_budget_is_halved_within_the_ceiling() {
+        let pixels: Vec<u8> = (0..40 * 24).flat_map(|i| [200, (i % 40 * 6) as u8, 40]).collect();
+        let mut webp = Vec::new();
+        image_webp::WebPEncoder::new(&mut webp)
+            .encode(&pixels, 40, 24, image_webp::ColorType::Rgb8)
+            .unwrap_or_else(|e| panic!("{e}"));
+        let svg = with_pictures(&[("image/webp", &webp)]);
+        let tight = Budgets {
+            picture_pixels: 300,
+            drawing_pixels: 1 << 21,
+            ..crate::BUDGETS
+        };
+        let reduced = drawn_against(&svg, tight);
+        assert_eq!(reduced.notes().len(), 1);
+        assert_eq!(reduced.notes()[0].outcome, Outcome::Reduced { width: 20, height: 12 });
+        // its colour is the picture's (resvg draws the 20 x 12 pixels at 8 x 8)
+        let first = reduced.premultiplied().get(..4).map(<[u8]>::to_vec);
+        assert!(matches!(first.as_deref(), Some([200, _, 40, 255])), "{first:?}");
+        let ceiling = Budgets {
+            whole_pixels: 500,
+            ..tight
+        };
+        let refused = drawn_against(&svg, ceiling);
+        assert_eq!(refused.notes()[0].outcome, Outcome::Refused(Refusal::OverWhole));
+        assert!(refused.notes()[0].message.contains("a WebP cannot be decoded reduced"));
+    }
 
     const SQUARE: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" width="4" height="2"><rect width="2" height="2" fill="#ff0000"/></svg>"##;
 

@@ -22,10 +22,16 @@ const KEY: DigestKey = DigestKey::new(0x6f6f_786d_6c2d_7069, 0x7865_6c73_2d52_44
 /// What an image is kept by.
 pub type ImageKey = Digest;
 
-/// One image kept.
+/// What a drawing noted of its pictures: each note's code and what it says but the page.
+pub type PictureNotes = Arc<[(String, String)]>;
+
+/// One image kept, with what its drawing noted of its pictures (each its code,
+/// `picture-reduced` or `picture-refused`, and what it says but the page), said again when it
+/// is reused.
 struct Kept {
     key: ImageKey,
     png: Arc<[u8]>,
+    notes: PictureNotes,
 }
 
 /// What a document keeps of its drawn pages.
@@ -64,17 +70,28 @@ impl PageImages {
     /// The image kept under `key`, made the most recently used.
     #[must_use]
     pub fn get(&self, key: &ImageKey) -> Option<Arc<[u8]>> {
+        self.get_noted(key).map(|(png, _)| png)
+    }
+
+    /// The image kept under `key` and its notes, made the most recently used.
+    #[must_use]
+    pub fn get_noted(&self, key: &ImageKey) -> Option<(Arc<[u8]>, PictureNotes)> {
         let mut images = self.images.lock().unwrap_or_else(PoisonError::into_inner);
         let at = images.iter().position(|k| k.key == *key)?;
         let kept = images.remove(at)?;
-        let png = Arc::clone(&kept.png);
+        let found = (Arc::clone(&kept.png), Arc::clone(&kept.notes));
         images.push_back(kept);
-        Some(png)
+        Some(found)
     }
 
     /// Keep `png` under `key`, letting the least recently used go to make room; kept not at
     /// all where the budget cannot give it room.
     pub fn put(&self, key: ImageKey, png: Arc<[u8]>) {
+        self.put_noted(key, png, Arc::from(Vec::new()));
+    }
+
+    /// [`PageImages::put`], with what its drawing noted of its pictures.
+    pub fn put_noted(&self, key: ImageKey, png: Arc<[u8]>, notes: PictureNotes) {
         let mut images = self.images.lock().unwrap_or_else(PoisonError::into_inner);
         if images.iter().any(|k| k.key == key) {
             return;
@@ -90,7 +107,7 @@ impl PageImages {
                 self.let_go(&mut images);
             }
         }
-        images.push_back(Kept { key, png });
+        images.push_back(Kept { key, png, notes });
     }
 
     fn let_go(&self, images: &mut VecDeque<Kept>) {
