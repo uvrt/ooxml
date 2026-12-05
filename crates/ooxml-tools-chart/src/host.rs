@@ -127,8 +127,7 @@ pub struct Inserted {
     pub result: ToolResult<Value>,
 }
 
-/// Where a change of a chart goes: the call's editor, whose head it finds charts on (as a
-/// [`GraphicHost`]: values from a source are matched to a chart's categories as they stand).
+/// Where a change of a chart goes: the call's editor.
 ///
 /// Word's writer applies the edit as one command of the call's step (Word tracks no chart
 /// data: tracked, it is applied untracked and says so), inserts a new chart inline in a
@@ -138,7 +137,7 @@ pub struct Inserted {
 /// through their own store commands, insert a slide's `p:graphicFrame` or a drawing
 /// part's `xdr:` anchor (no block made), the language theirs (the presentation's or
 /// workbook's default); nothing here changes.
-pub trait GraphicWriter: GraphicHost {
+pub trait GraphicWriter {
     /// `plan` made on the version the edit is applied to -- of the graphic `address` names
     /// there and the language new text is written in -- and applied as one edit; planned
     /// again where a commit meanwhile changed what it read.
@@ -174,6 +173,9 @@ pub trait GraphicWriter: GraphicHost {
     /// The host's, where the version cannot be read.
     fn language(&self) -> Result<String, ToolError>;
 
+    /// The format's words for its charts.
+    fn words(&self) -> ChartWords;
+
     /// The rows the host resolved the call's `from` (`given`, as the call gives it) to,
     /// before the call: a dataset `d:`, a run of its rows, another open document's table
     /// `t:` -- a workbook's saved values among them.
@@ -185,7 +187,7 @@ pub trait GraphicWriter: GraphicHost {
     fn rows(&self, given: &str, retry: &TryCall) -> Result<&SourceRows, ToolError>;
 
     /// How a run of the sources' addresses is written (each by its document's format).
-    fn merge(&self) -> &dyn SourceMerge;
+    fn merge(&self) -> &(dyn SourceMerge + Sync);
 
     /// The locale the call reads under (the call's, else the session's): how a value is
     /// written as a category label, the names a date pattern writes.

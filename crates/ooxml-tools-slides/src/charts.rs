@@ -203,7 +203,11 @@ impl GraphicWriter for DeckCharts<'_, '_> {
         sources.named(given).ok_or_else(|| no_rows(given, "from", retry))
     }
 
-    fn merge(&self) -> &dyn SourceMerge {
+    fn words(&self) -> ChartWords {
+        DECK_CHARTS
+    }
+
+    fn merge(&self) -> &(dyn SourceMerge + Sync) {
         self.call.sources.merge()
     }
 

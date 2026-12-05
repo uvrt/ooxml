@@ -87,22 +87,6 @@ pub(super) struct WordGraphics<'a, 'e> {
     pub(super) doc: &'a str,
 }
 
-impl GraphicHost for WordGraphics<'_, '_> {
-    /// The chart on the head the call's editor holds.
-    fn find(&self, address: &str) -> Result<Found, ToolError> {
-        let head = self.editing.editor.current();
-        let docx = head
-            .doc()
-            .docx()
-            .map_err(|e| ToolError::internal(e.to_string(), "word:model"))?;
-        word_graphic(&docx, self.doc, address)
-    }
-
-    fn words(&self) -> ChartWords {
-        WORD_CHARTS
-    }
-}
-
 impl GraphicWriter for WordGraphics<'_, '_> {
     fn write<E: GraphicEdit<Out = Warnings>>(
         &self,
@@ -181,12 +165,16 @@ impl GraphicWriter for WordGraphics<'_, '_> {
             .map_err(|e| ToolError::internal(e.to_string(), "word:model"))
     }
 
+    fn words(&self) -> ChartWords {
+        WORD_CHARTS
+    }
+
     fn rows(&self, given: &str, retry: &TryCall) -> Result<&SourceRows, ToolError> {
         crate::sources::rows_named(Some(given), self.editing, retry)?
             .ok_or_else(|| ooxml_tools::sources::no_rows(given, "from", retry))
     }
 
-    fn merge(&self) -> &dyn SourceMerge {
+    fn merge(&self) -> &(dyn SourceMerge + Sync) {
         self.editing.others.merge()
     }
 

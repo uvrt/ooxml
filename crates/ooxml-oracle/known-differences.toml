@@ -484,7 +484,7 @@ cause = "word_drawings: pictures without blobs, a chart in a group (deferred, ob
 
 [[not_supported]]
 form = "edit_chart*"
-cause = "edit_chart's forms not ported (chart chain leftovers, values from tables; deferred, objects O)"
+cause = "edit_chart on a chart the model cannot read (a chart chain leftover); from is served (Phase 4 T6c)"
 
 [[not_supported]]
 form = "* the layout cannot lay out"

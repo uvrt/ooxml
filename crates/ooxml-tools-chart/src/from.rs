@@ -17,6 +17,7 @@
 
 use crate::edit_chart::{planned, read_call, STYLE_ACTIONS};
 use crate::host::GraphicWriter;
+use crate::names::Stop;
 use crate::read::{blank_runs, categories};
 use crate::record::entry_name;
 use crate::{ChartAction, ChartType, EditChart, SeriesArg, Warnings};
@@ -33,7 +34,7 @@ use ooxml_tools::{ArgEnum, Refusal, ToolError, ToolResult, TryCall, WayOut};
 use ooxml_xml::{Element, Tree};
 use serde_json::{Map, Value};
 use std::collections::HashMap;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 
 /// The actions that take `from` (`FROM_ACTIONS`).
 const FROM_ACTIONS: [ChartAction; 3] = [ChartAction::Add, ChartAction::SetValues, ChartAction::AddSeries];
@@ -257,10 +258,14 @@ fn picked(
     Ok((at, fields))
 }
 
+/// What a data action from rows placed, on the version it was applied to: the record of the
+/// placement and the source's rows in the chart's category order.
+type Matched = (Map<String, Value>, Vec<usize>);
+
 /// `set_values` or `add_series` from the source's `category` and `value` columns (each with
 /// the argument it was named at): the rows matched to the chart's categories as a read
-/// gives them (0.1 reads the chart first), the series' values from them; an edit applied to
-/// a version whose categories differ is refused.
+/// gives them on the version the edit is applied to (0.1 reads the chart first, in the same
+/// step), the series' values from them.
 fn data_from(
     args: &EditChart,
     writer: &impl GraphicWriter,
@@ -269,7 +274,6 @@ fn data_from(
     blanks: Option<&'static str>,
 ) -> Result<ToolResult<Value>, ToolError> {
     let (rows, read) = (source.rows, source.read);
-    let action = args.action.as_str();
     let text = match args.action {
         ChartAction::AddSeries => Some(
             args.text
@@ -283,49 +287,37 @@ fn data_from(
     } else {
         args.series.clone().map_or(Value::Null, Value::from)
     };
-    let chart = match writer.find(&args.target)? {
-        Ok(graphic) => graphic,
-        Err(why) => return Err(crate::edit_chart::not_supported(args, &why.said(action))),
-    };
-    let Ok(data) = ooxml_chart::data::chart_data(&chart.root) else {
-        return Err(crate::edit_chart::not_supported(
-            args,
-            "edit_chart: a chart whose data the model cannot read",
-        ));
-    };
-    let wanted = categories(&data);
-    let wanted = wanted.as_array().cloned().unwrap_or_default();
-    let found = matched(source, category, &wanted, category_field)?;
-    let mut literal = args.clone();
-    literal.values = Some(numbers(source, value, &found, value_field, true)?);
-    literal.text.clone_from(&text);
     let series = [(series_name, value)];
-    let placed = placed(source, &found, &series, category, writer.merge());
-    let placing = Placing {
-        record: Some((placement_record(&placed, rows.name.as_deref()), args.action)),
-        blanks,
-    };
+    let merge = writer.merge();
     let words = writer.words();
+    // what the edit matched, on the version it was applied to, for the reply
+    let made: Mutex<Option<Matched>> = Mutex::new(None);
     let edit = |data: &ChartData, _: &Element, lang: &str| {
-        if categories(data).as_array().map(Vec::as_slice) != Some(wanted.as_slice()) {
-            let message = format!(
-                "{}: the chart's categories changed while {} were matched to them; make the call again",
-                args.target, rows.address
-            );
-            let again = ToolError::refusal(Refusal::Refused, message, WayOut::call(read.clone()));
-            return Err(crate::names::Stop::Refused(again));
-        }
+        let wanted = categories(data);
+        let wanted = wanted.as_array().cloned().unwrap_or_default();
+        let found = matched(source, category, &wanted, category_field).map_err(Stop::Refused)?;
+        let mut literal = args.clone();
+        literal.values = Some(numbers(source, value, &found, value_field, true).map_err(Stop::Refused)?);
+        literal.text.clone_from(&text);
+        let placed = placed(source, &found, &series, category, merge);
+        let placing = Placing {
+            record: Some((placement_record(&placed, rows.name.as_deref()), args.action)),
+            blanks,
+        };
+        *made.lock().unwrap_or_else(PoisonError::into_inner) = Some((placed, found));
         planned(&literal, data, read, lang, &words).map(|action| Then {
             edit: crate::data::ChartDataEdit {
                 address: args.target.clone(),
                 action,
                 words,
             },
-            placing: placing.clone(),
+            placing,
         })
     };
     let mut result = crate::edit_chart::changed(args, writer, false, &edit)?;
-    said(&mut result, placed, source, (&found, &series));
+    if let Some((placed, found)) = made.into_inner().unwrap_or_else(PoisonError::into_inner) {
+        said(&mut result, placed, source, (&found, &series));
+    }
     Ok(result)
 }
 

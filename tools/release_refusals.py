@@ -51,8 +51,7 @@ READER: dict[str, str | None] = {
     "a block of * without an id": None,
     "ranges sharing a paragraph with a range across paragraphs": None,
     "word_drawings *": None,  # served: a tinted SVG (lane word-tint); a chart in a group not reached yet
-    "edit_chart*":
-        "`edit_chart` with values from a dataset or table (`from`)",
+    "edit_chart*": None,  # served (T6c): `from` on a Word chart; a chart the model cannot read is refused
     "* the layout cannot lay out":
         "`render`, the live view, `check` with `reflow`, `layout`, or numbers or a scale on `pages`, and "
         "`word_inspect` with `layout` of a document "
