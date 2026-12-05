@@ -64,6 +64,30 @@ pub fn apply(sigma_x: f64, sigma_y: f64, src: ImageRefMut) {
     gaussian_channel(data, &d, 3, buf);
 }
 
+/// Applies an IIR blur to the alpha channel only, leaving the colour channels as they are: the
+/// same alpha as [`apply`] gives, for an image whose colour channels are all zero
+/// (`SourceAlpha`), or whose colour is not read after the blur (patched in for ooxml: see
+/// third_party/PATCHES.md).
+///
+/// # Allocations
+///
+/// This method will allocate a 2x `src` buffer.
+pub fn apply_alpha(sigma_x: f64, sigma_y: f64, src: ImageRefMut) {
+    let buf_size = (src.width * src.height) as usize;
+    let mut buf = vec![0.0; buf_size];
+
+    let d = BlurData {
+        width: src.width as usize,
+        height: src.height as usize,
+        sigma_x,
+        sigma_y,
+        steps: 4,
+    };
+
+    let data = bytemuck::cast_slice_mut(src.data);
+    gaussian_channel(data, &d, 3, &mut buf);
+}
+
 fn gaussian_channel(data: &mut [u8], d: &BlurData, channel: usize, buf: &mut [f64]) {
     for i in 0..data.len() / 4 {
         buf[i] = data[i * 4 + channel] as f64 / 255.0;
