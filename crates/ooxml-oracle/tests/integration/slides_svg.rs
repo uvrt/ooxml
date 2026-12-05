@@ -205,9 +205,10 @@ fn every_slide_painted_alike_draws_alike() {
     assert!(differ.is_empty(), "drawn otherwise than 0.3.10 drew them: {differ:?}");
 }
 
-/// A picture its decode budgets refuse (a PNG whose header says 70,000 pixels across, and no
-/// pixels behind it) is left out of the slide's drawing without being decoded, and the slide
-/// says so, naming every media part holding those bytes; the rest of the slide draws.
+/// A picture its decode budgets refuse when drawn (a PNG whose header says 65,535 pixels square,
+/// and no pixels behind it: it streams to nothing) is left out of the slide's drawing without
+/// being decoded whole, and the slide says so, naming every media part holding those bytes; the
+/// rest of the slide draws.
 #[test]
 fn a_picture_over_its_budgets_is_noted_by_its_parts() {
     use ooxml_slides_render::SlideRaster;
@@ -219,8 +220,8 @@ fn a_picture_over_its_budgets_is_noted_by_its_parts() {
         false,
     );
     let mut bomb = b"\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR".to_vec();
-    bomb.extend_from_slice(&70_000u32.to_be_bytes());
-    bomb.extend_from_slice(&10u32.to_be_bytes());
+    bomb.extend_from_slice(&65_535u32.to_be_bytes());
+    bomb.extend_from_slice(&65_535u32.to_be_bytes());
     bomb.extend_from_slice(&[8, 6, 0, 0, 0, 0, 0, 0, 0]);
     let options = ooxml_slides_render::RenderOptions {
         pictures_by_reference: true,
@@ -252,10 +253,9 @@ fn a_picture_over_its_budgets_is_noted_by_its_parts() {
             assert_eq!(said.parts, vec![first.clone()], "{}", path.display());
             assert_eq!(
                 said.note.outcome,
-                ooxml_raster::Outcome::Refused(ooxml_raster::Refusal::Side)
+                ooxml_raster::Outcome::Refused(ooxml_raster::Refusal::Unreadable)
             );
-            assert_eq!((said.note.width, said.note.height), (70_000, 10));
-            assert!(said.note.message.contains("70,000"), "{}", said.note.message);
+            assert_eq!((said.note.width, said.note.height), (65_535, 65_535));
             assert!(!drawn.png.is_empty());
             return;
         }
@@ -289,4 +289,77 @@ fn the_alternate_choice_eraser_erases_only_which_member() {
     let text =
         |label: &str| format!("<g role=\"img\" aria-label=\"{label}\"><image href=\"a\"></image><text>x</text></g>");
     assert!(!same(&text("A"), &text("B")), "a unit with text is not a picture");
+}
+
+/// A picture whose media part the package does not hold, or whose header says a side over
+/// 65,535 px, draws PowerPoint's placeholder in its frame (decision
+/// picture-placeholder-2026-12-05), in the SVG and so in the PNG: the frame white inside a grey
+/// border, the icon, and the text in the caller's language (en-US's for one not measured).
+#[test]
+fn a_picture_whose_part_is_absent_draws_the_placeholder() {
+    let oracle = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let frozen = oracle.join("frozen/pptx2svg");
+    let mut decks: Vec<_> = std::fs::read_dir(frozen.join("decks/vrt"))
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .collect();
+    decks.sort();
+    for path in decks {
+        let bytes = std::fs::read(&path).unwrap();
+        let package = ooxml_opc::Package::open(std::sync::Arc::from(bytes), &ooxml_opc::Limits::default()).unwrap();
+        let Some(first) = package
+            .part_names()
+            .into_iter()
+            .find(|n| n.contains("/media/") && n.ends_with(".png"))
+        else {
+            continue;
+        };
+        let mut wide = b"\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR".to_vec();
+        wide.extend_from_slice(&70_000u32.to_be_bytes());
+        wide.extend_from_slice(&10u32.to_be_bytes());
+        wide.extend_from_slice(&[8, 6, 0, 0, 0, 0, 0, 0, 0]);
+        let wide = package.with_bytes(&first, std::sync::Arc::from(wide));
+        for unshown in [package.without(&first).unwrap(), wide] {
+            let deck = ooxml_slides::Deck::read(unshown).unwrap();
+            let fonts = ooxml_slides_render::SlideFonts::of_deck(&deck);
+            for (language, text) in [
+                (None, "The picture can"),
+                (Some("nl-NL"), "De afbeelding kan niet worden weergegeven."),
+                (Some("de-DE"), "The picture can"),
+            ] {
+                let options = ooxml_slides_render::RenderOptions {
+                    language: language.map(str::to_owned),
+                    ..ooxml_slides_render::RenderOptions::at(ooxml_oracle::slides_text::CLOCK)
+                };
+                let shown: Vec<String> = deck
+                    .slides()
+                    .iter()
+                    .filter_map(|slide| ooxml_slides_render::render_slide(&deck, slide, &fonts, &options).unwrap())
+                    .map(|svg| svg.svg)
+                    .filter(|svg| svg.contains("#6d6d6d"))
+                    .collect();
+                if shown.is_empty() {
+                    break;
+                }
+                for svg in &shown {
+                    assert!(svg.contains(text), "{}: {svg}", path.display());
+                    assert!(svg.contains("Segoe UI"), "{}", path.display());
+                }
+                // the text's baseline at the frame's top + 18.36 pt, its origin at its left + 27 pt
+                let at = shown[0].find("The picture can").unwrap_or(0);
+                let before = &shown[0][..at];
+                let text = before.rfind("<g transform=\"translate(36, 0)\">");
+                let y = before
+                    .rsplit_once("<text x=\"0\" y=\"")
+                    .and_then(|(_, rest)| rest.split('"').next())
+                    .and_then(|v| v.parse::<f64>().ok());
+                if language.is_none() {
+                    assert!(text.is_some(), "{}", path.display());
+                    assert!(y.is_some_and(|y| (y - 18.36 * 4.0 / 3.0).abs() < 0.05), "{y:?}");
+                }
+            }
+        }
+        return;
+    }
+    panic!("no frozen deck holds a PNG picture");
 }

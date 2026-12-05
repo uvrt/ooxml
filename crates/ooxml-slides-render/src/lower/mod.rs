@@ -10,7 +10,8 @@
 //!   outline and effects; a group's frame, child space and members;
 //! - a picture's frame, picture (its SVG original preferred, a metafile drawn: [`media`]),
 //!   effects, picture effects, crop, stretch, tiling, geometry and outline, or the grey box
-//!   0.3.10 draws for a metafile with nothing drawable; an object's preview picture;
+//!   0.3.10 draws for a metafile with nothing drawable, or PowerPoint's placeholder for a
+//!   picture whose part does not read ([`placeholder`]); an object's preview picture;
 //! - a table's frame, grid, each cell's text, fill and edges, and its style's background and
 //!   effects;
 //! - each fill, a picture fill's picture loaded (a type 0.3.10 cannot embed drawn as no fill),
@@ -22,6 +23,7 @@
 pub mod faces;
 pub mod media;
 pub mod paint;
+pub mod placeholder;
 
 use ooxml_drawingml::drawable::{
     self, CellBorders, Colour, Connector, Element, Fill, Group, Hyperlink, Image, Meta, Shape, Table, TableCell,
@@ -284,9 +286,29 @@ impl Lowering<'_> {
             return None;
         };
         let (_, part) = self.sheet(element.layer)?;
+        // a picture PowerPoint cannot display draws its placeholder in the frame (decision
+        // picture-placeholder-2026-12-05): one it names whose part does not read, or whose
+        // header refuses it (a side over 65,535 px, a GIF over the picture budget); a picture
+        // that names none draws nothing
         let media = self
             .pictures
-            .preferring_vector(part, p.svg.as_deref(), p.blip.as_deref())?;
+            .preferring_vector(part, p.svg.as_deref(), p.blip.as_deref());
+        let shown = match media {
+            None => {
+                p.blip.as_ref()?;
+                None
+            }
+            Some(m) => ooxml_raster::refused_by_header(&m.data).is_none().then_some(m),
+        };
+        let Some(media) = shown else {
+            return Some(placeholder::placeholder(
+                &element.transform,
+                geometry.as_ref().map(paint::geometry),
+                outline.as_ref().map(paint::outline),
+                self.fitting.language,
+                self.meta(element, p.hyperlink.as_deref()),
+            ));
+        };
         let Some(media) = media.drawable() else {
             return Some(Element::Shape(Box::new(Shape {
                 transform: element.transform,

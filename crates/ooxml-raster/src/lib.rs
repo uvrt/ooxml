@@ -46,7 +46,7 @@ pub mod srgb;
 pub mod withheld;
 
 pub use backdrop::Backdrops;
-pub use budget::{parts_of, picture_digest, Outcome, PictureNote, Refusal, BUDGETS};
+pub use budget::{parts_of, picture_digest, refused_by_header, Outcome, PictureNote, Refusal, BUDGETS};
 pub use error::RasterError;
 pub use fonts::{Families, FontLoader, FontSet};
 pub use pictures::{Held, HeldPictures, Prepared};

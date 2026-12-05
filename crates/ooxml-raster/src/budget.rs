@@ -338,6 +338,18 @@ pub struct PictureNote {
     pub message: String,
 }
 
+/// The refusal `data` meets from its header alone, whatever else its drawing holds, where
+/// PowerPoint too shows its placeholder for it (`observations/picture-budgets.json`): a side
+/// over [`Budgets::side`], or a GIF over [`Budgets::picture_pixels`] (PowerPoint's own limit
+/// for a GIF is not measured). `None` for any other picture, and for bytes no header names.
+#[must_use]
+pub fn refused_by_header(data: &[u8]) -> Option<Refusal> {
+    match judge(&Header::read(data)?, 0, 0, &BUDGETS) {
+        Verdict::Refused(refusal @ (Refusal::Side | Refusal::NoReducedDecode)) => Some(refusal),
+        _ => None,
+    }
+}
+
 /// The digest a note names its picture's bytes by: 64-bit FNV-1a.
 #[must_use]
 pub fn picture_digest(data: &[u8]) -> u64 {
@@ -569,6 +581,30 @@ mod tests {
     /// within the side cap it is streamed reduced (never decoded whole, so nothing of its size
     /// is allocated), interlaced it is over the ceiling to decode whole, and a side over the cap
     /// is refused.
+    #[test]
+    fn a_header_refuses_where_powerpoint_shows_its_placeholder() {
+        let png = |w: u32, h: u32| {
+            let mut d = b"\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR".to_vec();
+            d.extend_from_slice(&w.to_be_bytes());
+            d.extend_from_slice(&h.to_be_bytes());
+            d.extend_from_slice(&[8, 6, 0, 0, 0, 0, 0, 0, 0]);
+            d
+        };
+        let gif = |w: u16, h: u16| {
+            let mut d = b"GIF89a".to_vec();
+            d.extend_from_slice(&w.to_le_bytes());
+            d.extend_from_slice(&h.to_le_bytes());
+            d.extend_from_slice(&[0, 0, 0]);
+            d
+        };
+        assert_eq!(refused_by_header(&png(70_000, 100)), Some(Refusal::Side));
+        // a PNG within its side is streamed and reduced, as PowerPoint draws it
+        assert_eq!(refused_by_header(&png(33_000, 33_000)), None);
+        assert_eq!(refused_by_header(&gif(12_000, 6_000)), Some(Refusal::NoReducedDecode));
+        assert_eq!(refused_by_header(&gif(400, 300)), None);
+        assert_eq!(refused_by_header(b"<svg/>"), None);
+    }
+
     #[test]
     fn a_header_only_bomb_is_never_decoded_whole() {
         let bomb = png(65_535, 65_535, 0);
