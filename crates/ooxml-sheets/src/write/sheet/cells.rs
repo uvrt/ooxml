@@ -175,7 +175,9 @@ impl SheetEdit {
                 }
             }
         }
-        let was_string = found.as_ref().is_some_and(|(_, _, n)| n.attribute(None, "t") == Some("s"));
+        let was_string = found
+            .as_ref()
+            .is_some_and(|(_, _, n)| n.attribute(None, "t") == Some("s"));
         let (place, at, node) = match found {
             Some(found) => found,
             None => {

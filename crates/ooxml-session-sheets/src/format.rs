@@ -11,8 +11,8 @@
 use crate::book::{Book, Read};
 use crate::call::SheetsCall;
 use ooxml_opc::Package;
-use ooxml_session::problems::Problem;
 use ooxml_session::edit_seam::{CallCommit, Made};
+use ooxml_session::problems::Problem;
 use ooxml_session::{
     AnyVersion, CallContext, DocKind, Finished, Format, FormatDoc, FormatRun, NewDocument, OpenEnv, Registry,
     SessionError, StoreClock, Stored, StoredDoc,
@@ -407,7 +407,13 @@ fn declare(book: &Book, declared: &[Declared], settings: &ReadSettings) -> Resul
             _ => None,
         })
         .collect();
-    declare_tables(book.read().map_err(SessionError::format)?.workbook(), &tables, &hidden, settings).map_err(|error| match error {
+    declare_tables(
+        book.read().map_err(SessionError::format)?.workbook(),
+        &tables,
+        &hidden,
+        settings,
+    )
+    .map_err(|error| match error {
         DeclareError::Refused(refused) => SessionError::Refused(config_refused(&refused)),
         DeclareError::Unreadable(message) => SessionError::Refused(ToolError::internal(message, WHERE)),
     })

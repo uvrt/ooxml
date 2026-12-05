@@ -76,7 +76,9 @@ fn uncarried(c: char) -> bool {
 fn looks_escaped(text: &str, at: usize) -> bool {
     let bytes = text.as_bytes();
     bytes.get(at + 1) == Some(&b'x')
-        && bytes.get(at + 2..at + 6).is_some_and(|h| h.iter().all(u8::is_ascii_hexdigit))
+        && bytes
+            .get(at + 2..at + 6)
+            .is_some_and(|h| h.iter().all(u8::is_ascii_hexdigit))
         && bytes.get(at + 6) == Some(&b'_')
 }
 

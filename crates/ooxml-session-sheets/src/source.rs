@@ -55,7 +55,9 @@ pub(crate) fn dataset(
             return Err(out);
         }
     };
-    let read = book.read().map_err(|e| ToolError::internal(e.to_string(), "session-sheets:source"))?;
+    let read = book
+        .read()
+        .map_err(|e| ToolError::internal(e.to_string(), "session-sheets:source"))?;
     let rows = read_cached(
         read.workbook(),
         read.regions(),

@@ -16,7 +16,9 @@ pub(crate) struct SheetScopes;
 
 impl UndoScopes<Book> for SheetScopes {
     fn keys(&self, at: &Book, scope: &str) -> Result<KeySet<String>, ToolError> {
-        let read = at.read().map_err(|e| ToolError::internal(e.to_string(), "session-sheets:undo_scope"))?;
+        let read = at
+            .read()
+            .map_err(|e| ToolError::internal(e.to_string(), "session-sheets:undo_scope"))?;
         Ok(KeySet::of(sheet_scope(read.workbook(), read.regions(), scope)?))
     }
 

@@ -123,8 +123,9 @@ impl Book {
     pub fn read(&self) -> Result<&Read, SheetsError> {
         self.read
             .get_or_init(|| {
-                let book =
-                    Arc::new(Workbook::from_package(self.doc.package().clone())?.with_redaction(self.redaction.clone()));
+                let book = Arc::new(
+                    Workbook::from_package(self.doc.package().clone())?.with_redaction(self.redaction.clone()),
+                );
                 let regions = Arc::new(self.regions_from.renewed(&book)?);
                 Ok(Read {
                     book,

@@ -146,7 +146,14 @@ where
                 *current = tx.version_here(&previous);
                 Ok((
                     out,
-                    Some(add(at.made, previous, Arc::clone(current), true, Duration::ZERO, Duration::ZERO)),
+                    Some(add(
+                        at.made,
+                        previous,
+                        Arc::clone(current),
+                        true,
+                        Duration::ZERO,
+                        Duration::ZERO,
+                    )),
                 ))
             })
             .unwrap_or_else(|| Err(CommitRefused::Store(Error::<D>::NotHeld)))

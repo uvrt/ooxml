@@ -250,7 +250,9 @@ impl WorkbookWriter {
     /// [`SheetsError::NoSheet`]; a cell that cannot be read.
     pub fn content(&mut self, name: &str, cell: Cell) -> Result<CellContent, SheetsError> {
         let strings = self.strings.take();
-        let found = self.opened(name).and_then(|sheet| sheet.content(cell, strings.as_ref()));
+        let found = self
+            .opened(name)
+            .and_then(|sheet| sheet.content(cell, strings.as_ref()));
         self.strings = strings;
         found
     }

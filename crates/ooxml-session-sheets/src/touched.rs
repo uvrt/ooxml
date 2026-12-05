@@ -86,7 +86,9 @@ fn owner_sheets<'a>(
 fn owners(package: &Package) -> BTreeMap<String, Vec<String>> {
     let mut out: BTreeMap<String, Vec<String>> = BTreeMap::new();
     for name in package.part_names() {
-        let Some(rels) = name.strip_suffix(".rels") else { continue };
+        let Some(rels) = name.strip_suffix(".rels") else {
+            continue;
+        };
         let source = match rels.rsplit_once('/') {
             Some((directory, file)) => {
                 let directory = directory.strip_suffix("_rels").unwrap_or(directory);
@@ -94,7 +96,9 @@ fn owners(package: &Package) -> BTreeMap<String, Vec<String>> {
             }
             None => continue,
         };
-        let Ok(found) = package.relationships(&source) else { continue };
+        let Ok(found) = package.relationships(&source) else {
+            continue;
+        };
         for rel in found.iter() {
             if let Some(target) = &rel.target_part {
                 out.entry(target.clone()).or_default().push(source.clone());

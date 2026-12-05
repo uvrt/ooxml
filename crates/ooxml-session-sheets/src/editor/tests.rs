@@ -26,7 +26,11 @@ impl Clock for Still {
 
 fn store() -> Store<Book> {
     let package = Package::open(Arc::from(BOOK), &Limits::default()).unwrap();
-    Store::new(Book::new(package, None).unwrap(), StoreConfig::default(), Arc::new(Still))
+    Store::new(
+        Book::new(package, None).unwrap(),
+        StoreConfig::default(),
+        Arc::new(Still),
+    )
 }
 
 /// Writes a number into Stock!K1, or (`broken`) leaves a package with no workbook part.
@@ -41,7 +45,12 @@ impl BookEdit for Text {
     fn prepare(&self, head: &Head<'_>) -> Result<Prepared, ToolError> {
         let mut writer = WorkbookWriter::for_edit(head.package.clone()).unwrap();
         writer
-            .write("Stock", Cell { row: 1, column: 11 }, &CellWrite::Text(self.0.into()), None)
+            .write(
+                "Stock",
+                Cell { row: 1, column: 11 },
+                &CellWrite::Text(self.0.into()),
+                None,
+            )
             .unwrap();
         Ok(Prepared {
             out: Value::Null,

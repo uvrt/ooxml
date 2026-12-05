@@ -52,7 +52,9 @@ impl Command<Book> for Commit<'_> {
 
     fn prepare(&self, tx: &mut Txn<'_, Book>) -> Result<Value, Self::Error> {
         let book = tx.doc().clone();
-        let read = book.read().map_err(|e| CommitRefused::Tool(ToolError::internal(e.to_string(), WHERE)))?;
+        let read = book
+            .read()
+            .map_err(|e| CommitRefused::Tool(ToolError::internal(e.to_string(), WHERE)))?;
         let head = Head {
             book: read.workbook(),
             regions: read.regions(),
