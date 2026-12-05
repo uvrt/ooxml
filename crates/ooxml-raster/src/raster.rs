@@ -189,7 +189,7 @@ impl Raster {
     /// is copied), else tiny-skia's demultiplied copy. The alpha decides, not what was drawn.
     fn straight(&self) -> Cow<'_, [u8]> {
         let data = self.pixmap.data();
-        if data.chunks_exact(4).all(|pixel| pixel[3] == u8::MAX) {
+        if data.as_chunks::<4>().0.iter().all(|&[.., alpha]| alpha == u8::MAX) {
             Cow::Borrowed(data)
         } else {
             Cow::Owned(self.pixmap.clone().take_demultiplied())
