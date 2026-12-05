@@ -126,9 +126,9 @@ pub(crate) fn change_properties(
 }
 
 /// The shape `local` of `part` changed by `change`, which is handed it opened and a name in
-/// DrawingML's namespace as the shape spells it: stamped first (0.1's `_before_change`) and
-/// written only where the change changes it. What `change` returned; `None` where it gave
-/// nothing (it is run once more, on the stamped shape, where it changes the shape).
+/// DrawingML's namespace as the shape spells it, once, as [`Working::change_shape`] runs it:
+/// on the shape stamped where this is its first mutation (0.1's `_before_change`), written
+/// only where the change changes it. What `change` returned; `None` where it gave nothing.
 ///
 /// # Errors
 /// As [`Working::tree`].
@@ -136,29 +136,14 @@ pub(crate) fn change_shape<R>(
     working: &mut Working,
     part: &str,
     local_id: &str,
-    mut change: impl FnMut(&mut Owned, &Name) -> Option<R>,
+    change: impl FnOnce(&mut Owned, &Name) -> Option<R>,
 ) -> Result<Option<R>, ToolError> {
-    let mut apply = |root: &ooxml_xml::Element, out: &mut Option<R>| {
-        with_shape(root, local_id, |shape| {
-            let a = glued::drawingml_like(shape);
-            let mut owned = Owned::open(shape);
-            *out = change(&mut owned, &a);
-            out.as_ref()?;
-            let new = owned.close();
-            (new != *shape).then_some(new)
-        })
-    };
-    let mut out = None;
-    let tree = working.tree(part)?;
-    if apply(tree.root(), &mut out).is_none() {
-        return Ok(out);
-    }
-    working.mutating(part, local_id)?;
-    let tree = working.tree(part)?;
-    if let Some(root) = apply(tree.root(), &mut out) {
-        working.put(part, tree.with_root(Arc::new(root)));
-    }
-    Ok(out)
+    working.change_shape(part, local_id, |shape| {
+        let a = glued::drawingml_like(shape);
+        let mut owned = Owned::open(shape);
+        let out = change(&mut owned, &a)?;
+        Some((owned.close(), out))
+    })
 }
 
 /// A name in DrawingML's namespace as `properties`' children spell it (`a:`), else `a`.

@@ -417,13 +417,11 @@ impl EditTableEdit<'_> {
     }
 
     /// The table changed by `change` (stamped first, written where it changes): its answer.
-    /// `change` may run twice, so it must not consume what it is given.
-    fn change_table<R>(&self, working: &mut Working, mut change: impl FnMut(&mut Owned) -> R) -> Result<R, ToolError> {
-        let mut answer = None;
-        // run on the frame as read, then again on it stamped: the last answer is the edit's
-        change_shape(working, &self.found.part, &self.found.local, |frame, _| {
-            with_table(frame, |table| answer = Some(change(table)));
-            Some(())
+    fn change_table<R>(&self, working: &mut Working, change: impl FnOnce(&mut Owned) -> R) -> Result<R, ToolError> {
+        let answer = change_shape(working, &self.found.part, &self.found.local, |frame, _| {
+            let mut out = None;
+            with_table(frame, |table| out = Some(change(table)));
+            out
         })?;
         answer.ok_or_else(|| ToolError::internal("the frame holds no table", WHERE))
     }
@@ -629,7 +627,7 @@ impl EditTableEdit<'_> {
     fn structure<R>(
         &self,
         working: &mut Working,
-        mut change: impl FnMut(&mut ooxml_xml::owned::Owned) -> Result<R, StructureError>,
+        change: impl FnOnce(&mut ooxml_xml::owned::Owned) -> Result<R, StructureError>,
     ) -> Result<R, ToolError> {
         let answer = change_shape(working, &self.found.part, &self.found.local, |frame, _| {
             let mut out = None;
