@@ -11,5 +11,6 @@ mod source;
 mod stored;
 mod workbook;
 mod write;
+mod write_formats;
 mod write_shape;
 mod write_strings;

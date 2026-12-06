@@ -77,17 +77,21 @@ impl SheetEdit {
     /// # Errors
     /// A cell that cannot be read.
     pub(crate) fn style(&self, cell: Cell, inherited: bool) -> Result<u32, SheetsError> {
+        // a cell that is there has its own format, or none (0): only a position holding no
+        // cell takes its row's or column's
         if let Some((_, _, node)) = self.find(cell)? {
-            if let Some(s) = node.attribute(None, "s") {
-                return Ok(number(s));
-            }
+            return Ok(node.attribute(None, "s").map_or(0, number));
         }
         if !inherited {
             return Ok(0);
         }
         if let Some(row) = self.row_place(i64::from(cell.row)).and_then(|place| self.row(place)) {
-            if matches!(row.attribute(None, "customFormat"), Some("1" | "true")) {
-                return Ok(row.attribute(None, "s").map_or(0, number));
+            let custom = row.attribute(None, "customFormat").map(|v| v.trim().to_lowercase());
+            let given = row
+                .attribute(None, "s")
+                .filter(|s| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit()));
+            if let (Some("1" | "true"), Some(given)) = (custom.as_deref(), given) {
+                return Ok(number(given));
             }
         }
         let column = i64::from(cell.column);
