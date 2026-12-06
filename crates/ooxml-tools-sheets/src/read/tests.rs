@@ -101,6 +101,7 @@ fn read(book: &Arc<Workbook>, given: &XlsxRead, arguments: Value) -> Result<Done
         datasets: None,
         others: &[],
         editor: None,
+        opened: None,
     };
     xlsx_read(given, &call, &Never)
 }

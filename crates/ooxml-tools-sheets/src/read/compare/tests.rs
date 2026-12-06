@@ -121,6 +121,7 @@ fn with_call<T>(
         datasets: None,
         others: &others,
         editor: None,
+        opened: None,
     };
     then(&call)
 }

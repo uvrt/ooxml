@@ -12,7 +12,9 @@ use ooxml_tools::datasets::DatasetAccess;
 use ooxml_tools::{FormatCall, Limits, Run, ToolError, ToolResult};
 use ooxml_tools_sheets::{BookCall, OtherDoc, Sheets};
 use serde_json::{Map, Value};
+use ooxml_sheets::Workbook;
 use std::any::Any;
+use std::sync::Arc;
 
 /// One call on a workbook.
 pub struct SheetsCall<'a> {
@@ -40,6 +42,8 @@ pub struct SheetsCall<'a> {
     pub datasets: Option<&'a dyn DatasetAccess>,
     /// The other documents the call names, at the versions it reads.
     pub others: &'a [OtherDoc<'a>],
+    /// The workbook as it was opened.
+    pub opened: &'a Arc<Workbook>,
 }
 
 impl FormatCall for SheetsCall<'_> {
@@ -66,6 +70,7 @@ impl FormatCall for SheetsCall<'_> {
             datasets: self.datasets,
             others: self.others,
             editor: self.editor,
+            opened: Some(self.opened),
         };
         match run {
             Run::Read(read) => match read(&call, self.cancel) {

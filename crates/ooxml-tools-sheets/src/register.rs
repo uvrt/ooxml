@@ -9,15 +9,9 @@ use crate::args::{
     XlsxSetCells, XlsxTrace, XlsxValidateData, XlsxWriteTable,
 };
 use crate::call::{not_supported, BookCall, Sheets};
-use ooxml_base::Cancel;
-use ooxml_tools::{Done, Registrar, ToolError, ToolResult};
+use ooxml_tools::{Registrar, ToolResult};
 use ooxml_tools_shared::{Describe, FindText, SaveDocument};
 use serde_json::Value;
-
-/// A reading tool not ported yet: refused, nothing read.
-fn waiting_read<T>(_: &T, call: &BookCall<'_>, _: &dyn Cancel) -> Result<Done<Value>, ToolError> {
-    Err(not_supported(call))
-}
 
 /// An editing tool not ported yet: refused, nothing changed.
 fn waiting_edit<T>(_: &T, call: &BookCall<'_>) -> ToolResult<Value> {
@@ -29,7 +23,7 @@ fn waiting_edit<T>(_: &T, call: &BookCall<'_>) -> ToolResult<Value> {
 pub fn register(r: &mut impl Registrar<Sheets>) {
     r.read::<Describe>(crate::read::describe_workbook);
     r.read::<FindText>(crate::read::find_text);
-    r.read::<SaveDocument>(waiting_read);
+    r.read::<SaveDocument>(crate::save::save_document);
     r.read::<XlsxRead>(crate::read::xlsx_read);
     r.read::<XlsxProfile>(crate::read::xlsx_profile);
     r.read::<XlsxQuery>(crate::read::xlsx_query);
