@@ -19,11 +19,11 @@ mod order;
 use super::shape_at;
 use crate::args::{Arrange, ArrangeAction};
 use crate::call::DeckCall;
+use crate::checks::Measuring;
 use crate::edit::{DeckEdit, Working};
 use crate::shapes::emu;
 use crate::text::Found;
 use ooxml_slides::{LedgerKey, Sheet};
-use ooxml_slides_layout::fields::Clock;
 use ooxml_tools::{Done, Refusal, ToolError, ToolResult, WayOut};
 use serde_json::{json, Value};
 
@@ -35,7 +35,7 @@ pub fn arrange(args: &Arrange, call: &DeckCall<'_>) -> ToolResult<Value> {
     };
     let edited = match editor.run(&ArrangeEdit {
         args,
-        clock: call.clock(),
+        measuring: call.measuring(),
     }) {
         Ok(edited) => edited,
         Err(error) => return ToolResult::failed(error),
@@ -66,8 +66,8 @@ pub fn arrange(args: &Arrange, call: &DeckCall<'_>) -> ToolResult<Value> {
 /// The edit: the targets found, the options checked, the action taken.
 struct ArrangeEdit<'a> {
     args: &'a Arrange,
-    /// The call's clock (a table's rows drawn with their text).
-    clock: Clock,
+    /// How the call measures (a table's rows drawn with their text).
+    measuring: Measuring<'a>,
 }
 
 impl DeckEdit for ArrangeEdit<'_> {
@@ -80,7 +80,9 @@ impl DeckEdit for ArrangeEdit<'_> {
             .map(|(i, target)| shape_at(working.deck(), target, &format!("targets[{i}]")))
             .collect::<Result<Vec<Found>, ToolError>>()?;
         owners_check(args)?;
-        let mover = boxes::Mover { clock: self.clock };
+        let mover = boxes::Mover {
+            measuring: self.measuring,
+        };
         let answer = match args.action {
             ArrangeAction::Front | ArrangeAction::Back | ArrangeAction::Forward | ArrangeAction::Backward => {
                 order::reorder(working, &shapes, args.action)?;

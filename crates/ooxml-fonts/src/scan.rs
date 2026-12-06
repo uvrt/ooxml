@@ -3,7 +3,8 @@
 //! the face's style and the family names Word finds it by (docx2svg's `_scanned_faces` and
 //! `_scanned_entries`), and what a rasteriser files it under ([`FaceSummary`]: the CSS
 //! keys and names [`crate::drawing`] and [`crate::plan`] match faces by), read from the
-//! same bytes as [`Face`](crate::Face) reads them from the whole file.
+//! same bytes as [`Face`](crate::Face) reads them from the whole file; and what PowerPoint
+//! finds it by ([`FoundBy`]: ooxml-common's `faces_in`), which [`crate::folders`] indexes.
 //!
 //! Must not: decide which face wins a name (that is [`crate::catalogue`]), or read a
 //! whole file.
@@ -13,6 +14,7 @@ use crate::drawing::{css_of, rasteriser_families_of};
 use crate::names::{name_records, NameRecord};
 use crate::sfnt::{families_of, Tag};
 use crate::store::FontFile;
+use crate::substitutes::family_key;
 use crate::FontError;
 use read_fonts::{FontData, FontRead, TableDirectory};
 use std::collections::BTreeSet;
@@ -26,6 +28,30 @@ pub struct ScannedFace {
     pub named: Option<(bool, bool, BTreeSet<String>)>,
     /// What a rasteriser files it under, or `None` where [`Face`](crate::Face) refuses it.
     pub summary: Option<FaceSummary>,
+    /// What PowerPoint finds it by, or `None` where it has no `name` table or no family name
+    /// (ooxml-common's `faces_in`).
+    pub found_by: Option<FoundBy>,
+}
+
+/// What PowerPoint finds a face by and chooses among a family's faces with (ooxml-common's
+/// `HostFace`, as `office.faces_in` reads it from the header tables).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FoundBy {
+    /// Where its table directory is in the file.
+    pub offset: u64,
+    /// Its family names (name ID 1, every language), as family keys.
+    pub families: BTreeSet<String>,
+    /// Its typographic family names (name ID 16, English records alone), as family keys, less
+    /// [`FoundBy::families`]: found by only after every face whose name ID 1 matches.
+    pub typographic: BTreeSet<String>,
+    /// Bold (`OS/2` fsSelection bit 5, or `head` macStyle bit 0).
+    pub bold: bool,
+    /// Italic (`OS/2` fsSelection bit 0, or `head` macStyle bit 1).
+    pub italic: bool,
+    /// `OS/2` usWeightClass (400 where `OS/2` is short).
+    pub weight: u16,
+    /// Whether it is a variable face (an `fvar` table).
+    pub variable: bool,
 }
 
 /// A face as a rasteriser files it, from its header tables: what
@@ -134,10 +160,58 @@ pub fn scan_face(file: &dyn FontFile, number: usize, offset: u64) -> Result<Scan
             .map(|r| r.text.to_lowercase())
             .collect(),
     });
+    let found_by = tables.iter().any(|(t, _, _)| t == b"name").then(|| {
+        let variable = tables.iter().any(|(t, _, _)| t == b"fvar");
+        found_by(offset, table(b"head"), table(b"OS/2"), &names, variable)
+    });
     Ok(ScannedFace {
         number,
         named: named(table(b"head"), table(b"OS/2"), &names),
         summary,
+        found_by: found_by.flatten(),
+    })
+}
+
+/// Whether a name record is an English one: Unicode's (no language), Macintosh English, or a
+/// Windows English locale (ooxml-common's `_english`).
+fn english(record: &NameRecord) -> bool {
+    record.platform == 0
+        || (record.platform == 1 && record.language == 0)
+        || (record.platform == 3 && record.language & 0x3FF == 0x09)
+}
+
+fn found_by(
+    offset: u64,
+    head: Option<&[u8]>,
+    os2: Option<&[u8]>,
+    names: &[NameRecord],
+    variable: bool,
+) -> Option<FoundBy> {
+    let named = |id: u16| {
+        names
+            .iter()
+            .filter(move |r| r.name_id == id && !r.text.trim().is_empty())
+    };
+    let families: BTreeSet<String> = named(1).map(|r| family_key(&r.text)).collect();
+    if families.is_empty() {
+        return None;
+    }
+    let typographic = named(16)
+        .filter(|r| english(r))
+        .map(|r| family_key(&r.text))
+        .filter(|key| !families.contains(key))
+        .collect();
+    let os2 = os2.filter(|t| t.len() >= 64);
+    let selection = os2.and_then(|t| u16_at(t, 62)).unwrap_or(0);
+    let mac_style = head.filter(|h| h.len() >= 46).and_then(|h| u16_at(h, 44)).unwrap_or(0);
+    Some(FoundBy {
+        offset,
+        families,
+        typographic,
+        bold: selection & 0x20 != 0 || mac_style & 1 != 0,
+        italic: selection & 0x01 != 0 || mac_style & 2 != 0,
+        weight: os2.and_then(|t| u16_at(t, 4)).unwrap_or(400),
+        variable,
     })
 }
 

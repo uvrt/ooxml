@@ -105,8 +105,8 @@ pub struct DeckCall<'a> {
     pub opened: Option<&'a Deck>,
 }
 
-/// What a check reads beside the deck: the application's minimum text sizes, and the
-/// deck's memo of the checks made of the version the call reads.
+/// What a check reads beside the deck: the application's minimum text sizes, the deck's memo
+/// of the checks made of the version the call reads, and the application's font folders.
 #[derive(Clone, Copy)]
 pub struct DeckChecking<'a> {
     /// The application's minimum text size by kind of text (`deck_format(min_text_size=...)`):
@@ -115,6 +115,9 @@ pub struct DeckChecking<'a> {
     /// The facts a check found of this version, kept by what it asked; `None`: none kept (a
     /// call made outside a session).
     pub memo: Option<&'a dyn CheckMemo>,
+    /// The application's font folders' tables (`font_dirs`, `OOXML_FONT_DIRS`), which every
+    /// measure of the deck's text reads ahead of the Office tables; `None`: no folder.
+    pub folders: Option<&'a ooxml_fonts::FolderTables>,
 }
 
 /// No minimum text size.
@@ -125,6 +128,7 @@ impl DeckChecking<'_> {
     pub const NONE: DeckChecking<'static> = DeckChecking {
         minimums: &NO_MINIMUMS,
         memo: None,
+        folders: None,
     };
 }
 
@@ -198,7 +202,7 @@ impl fmt::Debug for DeckCall<'_> {
     }
 }
 
-impl DeckCall<'_> {
+impl<'a> DeckCall<'a> {
     /// The deck's editor, which an editing handler runs its edits through.
     ///
     /// # Errors
@@ -213,6 +217,16 @@ impl DeckCall<'_> {
     #[must_use]
     pub fn clock(&self) -> Clock {
         clock_at(self.date)
+    }
+
+    /// How the call measures the deck's text: at its clock, with the application's font
+    /// folders.
+    #[must_use]
+    pub fn measuring(&self) -> crate::checks::Measuring<'a> {
+        crate::checks::Measuring {
+            clock: self.clock(),
+            folders: self.checking.folders,
+        }
     }
 }
 

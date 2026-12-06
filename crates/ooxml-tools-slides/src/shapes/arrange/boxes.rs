@@ -7,6 +7,7 @@
 //! Must not: decide where shapes go (the actions) or answer the call.
 
 use super::address;
+use crate::checks::Measuring;
 use crate::edit::Working;
 use crate::read::describe::{self, slide_content_area};
 use crate::read::sheet::Frame;
@@ -14,7 +15,6 @@ use crate::shapes::fit::inherited_frame;
 use crate::shapes::moving::{drawn_box, move_by, sized};
 use crate::text::Found;
 use ooxml_drawingml::table_grid::Axis;
-use ooxml_slides_layout::fields::Clock;
 use ooxml_tools::{Refusal, ToolError, WayOut};
 use serde_json::Value;
 
@@ -86,18 +86,18 @@ pub(super) fn library(message: impl Into<String>, option: &str) -> ToolError {
 }
 
 /// What moves shapes: the call's clock (a table's rows drawn with their text).
-pub(super) struct Mover {
-    /// The call's clock.
-    pub clock: Clock,
+pub(super) struct Mover<'a> {
+    /// How the call measures.
+    pub measuring: Measuring<'a>,
 }
 
-impl Mover {
+impl Mover<'_> {
     /// What `shape` draws, whole slide EMU (0.1's `drawn_box`).
     ///
     /// # Errors
     /// A shape with no position (`invalid_arguments`, as 0.1's library refuses it).
     pub fn drawn(&self, working: &Working, shape: &Found) -> Result<Frame, ToolError> {
-        drawn_box(working, shape, self.clock)?
+        drawn_box(working, shape, self.measuring)?
             .map(|(frame, _)| frame)
             .ok_or_else(|| library(format!("{} has no position to arrange", address(shape)), "targets"))
     }
@@ -114,7 +114,7 @@ impl Mover {
         left: Option<f64>,
         top: Option<f64>,
     ) -> Result<bool, ToolError> {
-        let Some(((x, y, _, _), placement)) = drawn_box(working, shape, self.clock)? else {
+        let Some(((x, y, _, _), placement)) = drawn_box(working, shape, self.measuring)? else {
             return Err(library(
                 format!("{} has no position to arrange", address(shape)),
                 "targets",
@@ -138,7 +138,7 @@ impl Mover {
     /// A connector (its ends set its size), a shape turned other than by quarters
     /// (`invalid_arguments`); as [`Mover::drawn`].
     pub fn resize(&self, working: &mut Working, shape: &Found, width: f64, height: f64) -> Result<(), ToolError> {
-        let Some((_, placement)) = drawn_box(working, shape, self.clock)? else {
+        let Some((_, placement)) = drawn_box(working, shape, self.measuring)? else {
             return Err(library(
                 format!("{} has no position to arrange", address(shape)),
                 "targets",

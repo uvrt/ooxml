@@ -38,7 +38,7 @@ pub const MEASURE: TableMeasurer = TableMeasurer::for_rules(&POWERPOINT);
 /// recorded symbol tables, in PowerPoint's order (the host's faces not in use, no folders
 /// named: `host_fonts=False`).
 pub fn deck_measure(deck: &Deck) -> TableMeasurer {
-    ooxml_slides_layout::faces::deck_measure(deck)
+    ooxml_slides_layout::faces::deck_measure(deck, None)
 }
 
 fn layer_name(layer: Layer) -> &'static str {

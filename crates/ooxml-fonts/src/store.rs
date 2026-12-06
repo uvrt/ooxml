@@ -39,4 +39,11 @@ pub trait FontStore: Send + Sync {
     fn read(&self, path: &str) -> Result<Arc<[u8]>, FontError>;
     /// `path`'s stamp, or `None` where it cannot be stated.
     fn stamp(&self, path: &str) -> Option<FileStamp>;
+    /// The folders directly in `folder` (paths), in any order, each with whether a walk
+    /// descends into it (`false` for a link to a folder, which is listed, not descended);
+    /// none where it is not a folder, or the store holds no folders within folders.
+    fn subfolders(&self, folder: &str) -> Vec<(String, bool)> {
+        let _ = folder;
+        Vec::new()
+    }
 }
