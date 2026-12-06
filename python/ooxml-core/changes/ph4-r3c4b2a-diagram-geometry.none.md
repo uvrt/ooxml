@@ -1,0 +1,1 @@
+SmartArt's constraints and rules are evaluated and the `composite`, `lin`, `tx` and `sp` algorithms lay a diagram's geometry out (`ooxml-drawingml` `diagram::layout::geometry`), with text measured as PowerPoint fits it (the face's `hhea` line box, new `DrawingMeasure::line_box`); nothing draws from it yet, so no output changes.
