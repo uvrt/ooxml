@@ -119,11 +119,11 @@ fn measure(
         boxes,
     };
     if asked.fit || asked.collisions {
-        data.extend(facts(deck, ids, call.clock(), call.checking.minimums, asked));
+        data.extend(facts(deck, ids, call.measuring(), call.checking.minimums, asked));
     }
     stopped(cancel, "check")?;
     if has(CheckInclude::Facts) || has(CheckInclude::Design) {
-        let found = slide_facts(deck, ids, call.clock(), has(CheckInclude::Facts))
+        let found = slide_facts(deck, ids, call.measuring(), has(CheckInclude::Facts))
             .map_err(|e| ToolError::internal(e.to_string(), "check"))?;
         data.insert("facts".into(), Value::from(found));
     }

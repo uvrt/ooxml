@@ -9,12 +9,12 @@ use std::io::{Read, Seek, SeekFrom};
 use std::path::Path;
 use std::sync::Arc;
 
-const FILES: &str = concat!(
+pub(crate) const FILES: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/../../python/pptx2svg/packages/pptx2svg-fonts/src/pptx2svg_fonts/files"
 );
 
-struct Disk;
+pub(crate) struct Disk;
 struct DiskFile(std::fs::File);
 
 impl FontFile for DiskFile {
@@ -44,6 +44,21 @@ impl FontStore for Disk {
         std::fs::read(path)
             .map(Arc::from)
             .map_err(|e| FontError::Store(e.to_string()))
+    }
+    fn subfolders(&self, folder: &str) -> Vec<(String, bool)> {
+        let Ok(listing) = std::fs::read_dir(folder) else {
+            return Vec::new();
+        };
+        listing
+            .filter_map(|e| {
+                let e = e.ok()?;
+                let link = e.file_type().ok()?.is_symlink();
+                std::fs::metadata(e.path())
+                    .ok()?
+                    .is_dir()
+                    .then(|| (e.path().to_string_lossy().into_owned(), !link))
+            })
+            .collect()
     }
     fn stamp(&self, path: &str) -> Option<FileStamp> {
         let meta = std::fs::metadata(path).ok()?;

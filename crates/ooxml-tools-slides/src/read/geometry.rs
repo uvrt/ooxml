@@ -12,6 +12,7 @@
 //!
 //! Must not: change the deck, or resolve a value itself (the resolver's).
 
+use crate::checks::Measuring;
 use crate::read::compact::Listed;
 use crate::read::outline::{related, ReadError, REL};
 use crate::read::sheet::{box_pt, pt, Frame, Member, Shape, Sheet};
@@ -21,8 +22,6 @@ use ooxml_drawingml::read::colour::colour_node;
 use ooxml_drawingml::resolve::Resolved;
 use ooxml_drawingml::source::Fill;
 use ooxml_slides::{Deck, SlidesError};
-use ooxml_slides_layout::faces::deck_measure;
-use ooxml_slides_layout::fields::Clock;
 use ooxml_slides_layout::text::ResolvedBody;
 use ooxml_slides_layout::{fit_tables, resolve_slide, Element as Resolution, FillSource, Fitting, Kind, SheetContext};
 use ooxml_xml::view::{attr, child, children, elements, local, py_int};
@@ -49,12 +48,17 @@ pub(crate) struct Placed {
 }
 
 /// One entry per shape of each of `sheets`, in order; with a placeholder's `idx` where
-/// `templates` (a read with a layout or master in it). A table's date and time fields show
-/// `clock`.
+/// `templates` (a read with a layout or master in it). A table's text is measured as
+/// `measuring` says, its date and time fields at its clock.
 ///
 /// # Errors
 /// The package's error for a part it cannot read.
-pub(crate) fn entries(deck: &Deck, sheets: &[Placed], templates: bool, clock: Clock) -> Result<Vec<Value>, ReadError> {
+pub(crate) fn entries(
+    deck: &Deck,
+    sheets: &[Placed],
+    templates: bool,
+    measuring: Measuring<'_>,
+) -> Result<Vec<Value>, ReadError> {
     let mut out = Vec::new();
     for placed in sheets {
         let part = placed.listed.part.as_str();
@@ -68,7 +72,7 @@ pub(crate) fn entries(deck: &Deck, sheets: &[Placed], templates: bool, clock: Cl
             .rev()
             .filter_map(|(s, _, _)| Some((raw_id(s)?, s.local.clone())))
             .collect();
-        let grids = grids(deck, part, &shapes, clock)?;
+        let grids = grids(deck, part, &shapes, measuring)?;
         for (z, (shape, members, group)) in shapes.iter().enumerate() {
             let resolved = context.as_ref().and_then(|c| c.shape(&shape.path));
             let at = At {
@@ -131,7 +135,7 @@ pub(crate) fn table_grid(
     deck: &Deck,
     part: &str,
     path: &[usize],
-    clock: Clock,
+    measuring: Measuring<'_>,
 ) -> Result<Option<(f64, f64)>, SlidesError> {
     let sheet = Sheet::of(deck, part)?;
     let mut shapes = Vec::new();
@@ -140,7 +144,7 @@ pub(crate) fn table_grid(
     if shapes.is_empty() {
         return Ok(None);
     }
-    Ok(grids(deck, part, &shapes, clock)?.remove(path))
+    Ok(grids(deck, part, &shapes, measuring)?.remove(path))
 }
 
 /// Each table's drawn grid on a sheet, by its path: its columns' widths and its rows'
@@ -149,7 +153,7 @@ fn grids(
     deck: &Deck,
     part: &str,
     shapes: &[Walked<'_>],
-    clock: Clock,
+    measuring: Measuring<'_>,
 ) -> Result<HashMap<Vec<usize>, (f64, f64)>, SlidesError> {
     let mut out = HashMap::new();
     let tables: Vec<(&Shape<'_>, &Element)> = shapes.iter().filter_map(|(s, _, _)| Some((s, table_of(s)?))).collect();
@@ -159,8 +163,8 @@ fn grids(
     let mut fitted: HashMap<Vec<usize>, f64> = HashMap::new();
     if let Some(entry) = deck.slides().iter().find(|e| e.part == part) {
         if let Some(slide) = resolve_slide(deck, entry)? {
-            let measure = deck_measure(deck);
-            let fitting = Fitting::new(deck, entry, clock, &measure);
+            let measure = measuring.measure(deck, &slide);
+            let fitting = Fitting::new(deck, entry, measuring.clock, &measure);
             for table in fit_tables(&fitting, &slide) {
                 fitted.insert(table.path.clone(), table.height());
             }

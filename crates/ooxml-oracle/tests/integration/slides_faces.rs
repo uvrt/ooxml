@@ -66,7 +66,7 @@ fn a_family_listed_without_its_data_measures_as_powerpoint_draws_it() {
             0,
             "{name}: an entry without a cut is not a face"
         );
-        let measure = ooxml_slides_layout::faces::deck_measure(&deck);
+        let measure = ooxml_slides_layout::faces::deck_measure(&deck, None);
         for (face, seen) in boxes {
             let powerpoint = seen["line_width_pt"].as_f64().unwrap();
             let faces = Faces {

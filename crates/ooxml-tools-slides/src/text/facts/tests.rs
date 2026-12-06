@@ -57,7 +57,7 @@ fn set(
     let edit = SetTextEdit {
         items: std::slice::from_ref(&item),
         fits: false,
-        clock: ooxml_slides_layout::fields::Clock::from_unix(0),
+        measuring: crate::checks::Measuring::at(ooxml_slides_layout::fields::Clock::from_unix(0)),
         language: "en-US",
     };
     let mut working = Working::new(Deck::read(package.clone()).unwrap(), SeenIds::opened(package.clone()));

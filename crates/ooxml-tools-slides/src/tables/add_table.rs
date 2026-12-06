@@ -18,6 +18,7 @@ use super::from::{again, block, fits, table_limits, too_few_rows};
 use super::{fit_rows, grow_frame_width, style_id, table_in, table_json, with_table, MAX_CELLS};
 use crate::args::AddTable;
 use crate::call::DeckCall;
+use crate::checks::Measuring;
 use crate::edit::{DeckEdit, Working};
 use crate::place::{host_at, Host};
 use crate::shapes::{change_shape, emu};
@@ -30,7 +31,6 @@ use ooxml_slides::new_shapes::{default_name, table, with_shape_added, NewShape, 
 use ooxml_slides::provenance::tags::PROVENANCE_TAG;
 use ooxml_slides::table::{self as model, table_of};
 use ooxml_slides::{Sheet, EMU_PER_POINT};
-use ooxml_slides_layout::fields::Clock;
 use ooxml_tools::sources::thousands;
 use ooxml_tools::written::Written;
 use ooxml_tools::{Done, Failure, Refusal, ToolError, ToolResult, TryCall, WayOut};
@@ -304,7 +304,7 @@ pub fn add_table(args: &AddTable, call: &DeckCall<'_>) -> ToolResult<Value> {
         fill: args.fill_box == Some(true),
         written: call.written,
         language: &language,
-        clock: call.clock(),
+        measuring: call.measuring(),
     };
     let edited = match editor.run(&edit) {
         Ok(edited) => edited,
@@ -349,7 +349,7 @@ struct AddTableEdit<'a> {
     fill: bool,
     written: &'a [Written],
     language: &'a str,
-    clock: Clock,
+    measuring: Measuring<'a>,
 }
 
 impl DeckEdit for AddTableEdit<'_> {
@@ -365,7 +365,7 @@ impl DeckEdit for AddTableEdit<'_> {
             &found.local,
             height,
             self.fill,
-            self.clock,
+            self.measuring,
         )?;
         if let Some(from) = &spec.from {
             Spot::of(&found, None).store(working, PROVENANCE_TAG, Some(&from.record))?;
