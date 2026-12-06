@@ -14,6 +14,7 @@
 
 mod contrast;
 mod empty_paragraphs;
+mod number_texts;
 mod slide_facts;
 mod spacing;
 
@@ -32,6 +33,7 @@ use serde_json::{Map, Value};
 use std::sync::Arc;
 
 pub use empty_paragraphs::empty_paragraphs;
+pub use number_texts::{number_texts, DeckNumberText};
 pub use slide_facts::slide_facts;
 
 /// What a deck's check reports when `include` is left out (0.1's `DECK_FACTS`).
