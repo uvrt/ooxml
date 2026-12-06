@@ -1,0 +1,235 @@
+{
+ "_about": "lane ph4-wf probe F1: text that does not fit its room, as Word's PDF and screen show it",
+ "cases": {
+  "exact_line": {
+   "outcome": "done",
+   "pdf": {
+    "page_width": 595.2,
+    "pages": 1,
+    "picture": {"ink_above_rows": 15, "ink_below_rows": 0, "ink_inside_last_pt": 9.7, "ink_inside_rows": 27, "ink_pt": [-5.4, 9.7], "outline_pt": [454.0, 12.2]},
+    "placed": {"HHHH": [74.02, 86.52, 740.11]}
+   },
+   "screen": {
+    "ink_above_rows": 11,
+    "ink_below_rows": 0,
+    "ink_inside_last_pt": 9.5,
+    "ink_inside_rows": 19,
+    "ink_pt": [-5.5, 9.5],
+    "outline_pt": [451.3, 11.5],
+    "pt_per_px": 0.4987
+   }
+  },
+  "exact_row": {
+   "outcome": "done",
+   "pdf": {
+    "page_width": 595.2,
+    "pages": 1,
+    "picture": {"ink_above_rows": 0, "ink_below_rows": 0, "ink_inside_last_pt": 38.2, "ink_inside_rows": 60, "ink_pt": [4.3, 38.2], "outline_pt": [150.8, 40.7]},
+    "placed": {
+     "Line 01": [78.93, 76.51, 758.4],
+     "Line 02": [78.93, 89.95, 744.96],
+     "Line 03": [78.93, 103.39, 731.52],
+     "Line 04": [78.93, 116.83, 718.08],
+     "Line 05": [78.93, 130.27, 704.64],
+     "Line 06": [78.93, 143.71, 691.2],
+     "Line 07": [78.93, 157.15, 677.76],
+     "Line 08": [78.93, 170.59, 664.32],
+     "Line 09": [78.93, 184.03, 650.88],
+     "Line 10": [78.93, 197.47, 637.44]
+    }
+   },
+   "screen": {
+    "ink_above_rows": 0,
+    "ink_below_rows": 0,
+    "ink_inside_last_pt": 37.4,
+    "ink_inside_rows": 42,
+    "ink_pt": [4.0, 37.4],
+    "outline_pt": [150.0, 40.4],
+    "pt_per_px": 0.4983
+   }
+  },
+  "frame": {
+   "outcome": "done",
+   "pdf": {
+    "page_width": 595.2,
+    "pages": 1,
+    "picture": {"ink_above_rows": 0, "ink_below_rows": 0, "ink_inside_last_pt": 38.2, "ink_inside_rows": 60, "ink_pt": [4.3, 38.2], "outline_pt": [154.8, 40.7]},
+    "placed": {
+     "Line 01": [72.93, 76.51, 758.4],
+     "Line 02": [72.93, 89.95, 744.96],
+     "Line 03": [72.93, 103.39, 731.52],
+     "Line 04": [72.93, 116.83, 718.08],
+     "Line 05": [72.93, 130.27, 704.64],
+     "Line 06": [72.93, 143.71, 691.2],
+     "Line 07": [72.93, 157.15, 677.76],
+     "Line 08": [72.93, 170.59, 664.32],
+     "Line 09": [72.93, 184.03, 650.88],
+     "Line 10": [72.93, 197.47, 637.44]
+    }
+   },
+   "screen": {
+    "ink_above_rows": 0,
+    "ink_below_rows": 0,
+    "ink_inside_last_pt": 36.6,
+    "ink_inside_rows": 42,
+    "ink_pt": [3.9, 36.6],
+    "outline_pt": [150.0, 38.6],
+    "pt_per_px": 0.4886
+   }
+  },
+  "negative_indent": {
+   "outcome": "done",
+   "pdf": {
+    "page_width": 595.2,
+    "pages": 1,
+    "picture": {"ink_pt": [0.0, 74.9, 101.5, 84.2], "ink_px": [0, 208, 282, 234]},
+    "placed": {"Indented": [-27.07, 75.55, 759.34]}
+   }
+  },
+  "single_line": {
+   "outcome": "done",
+   "pdf": {
+    "page_width": 595.2,
+    "pages": 1,
+    "picture": {"ink_above_rows": 0, "ink_below_rows": 0, "ink_inside_last_pt": 22.7, "ink_inside_rows": 42, "ink_pt": [7.9, 22.7], "outline_pt": [454.0, 29.5]},
+    "placed": {"HHHH": [74.02, 99.72, 726.91]}
+   },
+   "screen": {
+    "ink_above_rows": 0,
+    "ink_below_rows": 0,
+    "ink_inside_last_pt": 22.4,
+    "ink_inside_rows": 31,
+    "ink_pt": [7.5, 22.4],
+    "outline_pt": [451.3, 28.4],
+    "pt_per_px": 0.4987
+   }
+  },
+  "text_box": {
+   "outcome": "done",
+   "pdf": {
+    "page_width": 595.2,
+    "pages": 1,
+    "picture": {"ink_above_rows": 0, "ink_below_rows": 0, "ink_inside_last_pt": 43.2, "ink_inside_rows": 55, "ink_pt": [11.5, 43.2], "outline_pt": [120.6, 50.4]},
+    "placed": {
+     "Line 01": [80.61, 83.23, 751.68],
+     "Line 02": [80.61, 96.67, 738.24],
+     "Line 03": [80.61, 110.11, 724.8],
+     "Line 04": [80.61, 123.55, 711.36],
+     "Line 05": [80.61, 136.99, 697.92],
+     "Line 06": [80.61, 150.43, 684.48],
+     "Line 07": [80.61, 163.87, 671.04],
+     "Line 08": [80.61, 177.31, 657.6],
+     "Line 09": [80.61, 190.75, 644.16],
+     "Line 10": [80.61, 204.19, 630.72]
+    }
+   },
+   "screen": {
+    "ink_above_rows": 0,
+    "ink_below_rows": 0,
+    "ink_inside_last_pt": 41.8,
+    "ink_inside_rows": 36,
+    "ink_pt": [11.5, 41.8],
+    "outline_pt": [120.0, 50.3],
+    "pt_per_px": 0.4979
+   }
+  },
+  "text_box_autofit": {
+   "outcome": "done",
+   "pdf": {
+    "page_width": 595.2,
+    "pages": 1,
+    "picture": {"ink_above_rows": 0, "ink_below_rows": 0, "ink_inside_last_pt": 139.3, "ink_inside_rows": 200, "ink_pt": [11.5, 139.3], "outline_pt": [120.6, 150.1]},
+    "placed": {
+     "Line 01": [80.61, 83.23, 751.68],
+     "Line 02": [80.61, 96.67, 738.24],
+     "Line 03": [80.61, 110.11, 724.8],
+     "Line 04": [80.61, 123.55, 711.36],
+     "Line 05": [80.61, 136.99, 697.92],
+     "Line 06": [80.61, 150.43, 684.48],
+     "Line 07": [80.61, 163.87, 671.04],
+     "Line 08": [80.61, 177.31, 657.6],
+     "Line 09": [80.61, 190.75, 644.16],
+     "Line 10": [80.61, 204.19, 630.72]
+    }
+   },
+   "screen": {
+    "ink_above_rows": 0,
+    "ink_below_rows": 0,
+    "ink_inside_last_pt": 138.4,
+    "ink_inside_rows": 140,
+    "ink_pt": [11.5, 138.4],
+    "outline_pt": [120.0, 149.4],
+    "pt_per_px": 0.4979
+   }
+  },
+  "vml_box": {
+   "outcome": "done",
+   "pdf": {
+    "page_width": 595.2,
+    "pages": 1,
+    "picture": {"ink_above_rows": 0, "ink_below_rows": 0, "ink_inside_last_pt": 41.4, "ink_inside_rows": 60, "ink_pt": [7.6, 41.4], "outline_pt": [120.2, 50.4]},
+    "placed": {
+     "Line 01": [80.37, 79.39, 755.52],
+     "Line 02": [80.37, 92.83, 742.08],
+     "Line 03": [80.37, 106.27, 728.64],
+     "Line 04": [80.37, 119.71, 715.2],
+     "Line 05": [80.37, 133.15, 701.76],
+     "Line 06": [80.37, 146.59, 688.32],
+     "Line 07": [80.37, 160.03, 674.88],
+     "Line 08": [80.37, 173.47, 661.44],
+     "Line 09": [80.37, 186.91, 648.0],
+     "Line 10": [80.37, 200.35, 634.56]
+    }
+   },
+   "screen": {
+    "ink_above_rows": 0,
+    "ink_below_rows": 0,
+    "ink_inside_last_pt": 40.8,
+    "ink_inside_rows": 42,
+    "ink_pt": [7.5, 40.8],
+    "outline_pt": [120.0, 50.3],
+    "pt_per_px": 0.4979
+   }
+  },
+  "vml_box_fit": {
+   "outcome": "done",
+   "pdf": {
+    "page_width": 595.2,
+    "pages": 1,
+    "picture": {"ink_above_rows": 0, "ink_below_rows": 0, "ink_inside_last_pt": 41.4, "ink_inside_rows": 60, "ink_pt": [7.6, 41.4], "outline_pt": [120.2, 50.4]},
+    "placed": {
+     "Line 01": [80.37, 79.39, 755.52],
+     "Line 02": [80.37, 92.83, 742.08],
+     "Line 03": [80.37, 106.27, 728.64],
+     "Line 04": [80.37, 119.71, 715.2],
+     "Line 05": [80.37, 133.15, 701.76],
+     "Line 06": [80.37, 146.59, 688.32],
+     "Line 07": [80.37, 160.03, 674.88],
+     "Line 08": [80.37, 173.47, 661.44],
+     "Line 09": [80.37, 186.91, 648.0],
+     "Line 10": [80.37, 200.35, 634.56]
+    }
+   },
+   "screen": {
+    "ink_above_rows": 0,
+    "ink_below_rows": 0,
+    "ink_inside_last_pt": 40.8,
+    "ink_inside_rows": 42,
+    "ink_pt": [7.5, 40.8],
+    "outline_pt": [120.0, 50.3],
+    "pt_per_px": 0.4979
+   }
+  },
+  "wide_table": {
+   "outcome": "done",
+   "pdf": {
+    "page_width": 595.2,
+    "pages": 1,
+    "picture": {"ink_pt": [72.0, 72.0, 595.1, 86.0], "ink_px": [200, 200, 1653, 239]},
+    "placed": {"Cell 6": [678.28, 75.97, 758.8]}
+   }
+  }
+ },
+ "locale": "en_US",
+ "word": "16.106"
+}

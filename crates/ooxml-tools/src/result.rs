@@ -38,6 +38,10 @@ pub struct Done<T> {
     pub created: Vec<String>,
     /// Ids removed.
     pub removed: Vec<String>,
+    /// Sheets this call's checks cover though it did not change them (0.1's `call.touch` of
+    /// a sheet it looked at and kept): they only widen which sheets the after-call checks
+    /// measure, never what the call says it touched or changed, nor its version.
+    pub checked: Vec<String>,
     /// Ids renamed: `(old, new)`.
     pub renamed: Vec<(String, String)>,
     /// Refs this call defined: `(name, address)`.
@@ -86,6 +90,7 @@ impl<T> Done<T> {
             changed: Vec::new(),
             created: Vec::new(),
             removed: Vec::new(),
+            checked: Vec::new(),
             renamed: Vec::new(),
             refs: Vec::new(),
             datasets: Vec::new(),

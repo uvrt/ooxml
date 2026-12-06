@@ -1,8 +1,8 @@
 //! Owns: the slide tools pptx-agent 0.1 offers for decks (phase 4, T5; its `tools/slides.py`):
 //! `ppt_add_slide` ([`add_slide`]: a slide from a layout named as describe names it, at a
 //! position, with its title, its body's lines by level and its notes written, and the footers
-//! Header & Footer gives a new slide), and `ppt_manage_slides`' `duplicate`, `move`, `delete`
-//! and `find_by_title` ([`manage_slides`]), each with 0.1's reply (the slide, its position,
+//! Header & Footer gives a new slide), and `ppt_manage_slides`' `duplicate`, `move`, `delete`,
+//! `delete_empty_placeholders` (`empty_placeholders`) and `find_by_title` ([`manage_slides`]), each with 0.1's reply (the slide, its position,
 //! its placeholders and content area; the slide order) and its refusals (a position out of
 //! range that is a slide's id says which slide that is). The slide list itself changes
 //! through `ooxml_slides::slide_list`, and new slide ids come from the deck's ledger.
@@ -146,25 +146,7 @@ impl DeckEdit for AddSlideEdit<'_> {
     fn prepare(&self, working: &mut Working) -> Result<Value, ToolError> {
         let internal = |e: &dyn std::fmt::Display| ToolError::internal(e.to_string(), WHERE);
         let (layout_part, layout_name) = self.layout;
-        let layout = working.tree(layout_part)?;
-        let slide = new_slide::from_layout(layout.root(), self.language)
-            .ok_or_else(|| internal(&format!("{layout_part} has no shape tree")))?;
-        let package = working.package_now()?;
-        let part = ooxml_opc::write::unused_name(&package, "ppt/slides/slide{n}.xml");
-        let package = package.with_new_tree(&part, Tree::from_root(Arc::new(slide)));
-        let package = ooxml_opc::write::with_override(&package, &part, CT_SLIDE).map_err(|e| internal(&e))?;
-        let (package, _) =
-            ooxml_opc::write::with_relationship(&package, &part, REL_LAYOUT, layout_part).map_err(|e| internal(&e))?;
-        working.adopt(&package)?;
-        let id = working
-            .new_slide_id()?
-            .ok_or_else(|| internal(&"every slide id from 256 to 2147483647 is taken"))?;
-        let presentation = working.deck().presentation().to_owned();
-        let package = working.package_now()?;
-        let package =
-            slide_list::with_listed(&package, &presentation, &part, id, self.index).map_err(|e| internal(&e))?;
-        working.adopt(&package)?;
-        add_footers(working, &part, id, layout_part)?;
+        let (id, part) = new_slide_in(working, layout_part, self.index, self.language)?;
         let shapes = top_placeholders(&working.tree(&part)?);
         let found = |local: &str| Found {
             part: part.clone(),
@@ -210,6 +192,40 @@ impl DeckEdit for AddSlideEdit<'_> {
     }
 }
 
+/// A new slide on the layout `layout_part`, listed at the 0-based `index` (last: `None`), as
+/// 0.1's `deck.add_slide` makes one: the layout's placeholders empty, and the footers Header &
+/// Footer gives a new slide. Its id and part.
+///
+/// # Errors
+/// As [`Working::tree`]; a layout with no shape tree, or no slide id left, as internal errors.
+pub(crate) fn new_slide_in(
+    working: &mut Working,
+    layout_part: &str,
+    index: Option<usize>,
+    language: &str,
+) -> Result<(u32, String), ToolError> {
+    let internal = |e: &dyn std::fmt::Display| ToolError::internal(e.to_string(), WHERE);
+    let layout = working.tree(layout_part)?;
+    let slide = new_slide::from_layout(layout.root(), language)
+        .ok_or_else(|| internal(&format!("{layout_part} has no shape tree")))?;
+    let package = working.package_now()?;
+    let part = ooxml_opc::write::unused_name(&package, "ppt/slides/slide{n}.xml");
+    let package = package.with_new_tree(&part, Tree::from_root(Arc::new(slide)));
+    let package = ooxml_opc::write::with_override(&package, &part, CT_SLIDE).map_err(|e| internal(&e))?;
+    let (package, _) =
+        ooxml_opc::write::with_relationship(&package, &part, REL_LAYOUT, layout_part).map_err(|e| internal(&e))?;
+    working.adopt(&package)?;
+    let id = working
+        .new_slide_id()?
+        .ok_or_else(|| internal(&"every slide id from 256 to 2147483647 is taken"))?;
+    let presentation = working.deck().presentation().to_owned();
+    let package = working.package_now()?;
+    let package = slide_list::with_listed(&package, &presentation, &part, id, index).map_err(|e| internal(&e))?;
+    working.adopt(&package)?;
+    add_footers(working, &part, id, layout_part)?;
+    Ok((id, part))
+}
+
 /// 0.1's refusal of a title or body for a layout without that placeholder.
 fn no_placeholder(layout: &str, kind: &str) -> ToolError {
     ToolError::refusal(
@@ -222,7 +238,7 @@ fn no_placeholder(layout: &str, kind: &str) -> ToolError {
 
 /// The slide's top-level placeholders, in order: each shape's local id and its type (`None`
 /// where it states none).
-fn top_placeholders(tree: &Tree) -> Vec<(String, Option<String>)> {
+pub(crate) fn top_placeholders(tree: &Tree) -> Vec<(String, Option<String>)> {
     let Some(shapes) = child(tree.root(), "cSld").and_then(|c| child(c, "spTree")) else {
         return Vec::new();
     };
@@ -368,7 +384,8 @@ fn placeholders_json(deck: &Deck, entry: &SlideEntry) -> Result<Value, ToolError
     Ok(Value::Array(out))
 }
 
-/// `ppt_manage_slides`: `duplicate`, `move`, `delete` and `find_by_title`; the other actions
+/// `ppt_manage_slides`: `duplicate`, `move`, `delete`, `delete_empty_placeholders` and
+/// `find_by_title`; the other actions
 /// refused as not supported yet.
 #[must_use]
 pub fn manage_slides(args: &ManageSlides, call: &DeckCall<'_>) -> ToolResult<Value> {
@@ -386,7 +403,10 @@ fn managed(args: &ManageSlides, call: &DeckCall<'_>) -> Result<Done<Value>, Tool
     }
     if !matches!(
         action,
-        ManageSlidesAction::Duplicate | ManageSlidesAction::Move | ManageSlidesAction::Delete
+        ManageSlidesAction::Duplicate
+            | ManageSlidesAction::Move
+            | ManageSlidesAction::Delete
+            | ManageSlidesAction::DeleteEmptyPlaceholders
     ) {
         return Err(not_supported(call));
     }
@@ -405,6 +425,7 @@ fn managed(args: &ManageSlides, call: &DeckCall<'_>) -> Result<Done<Value>, Tool
     let at = deck.slides().iter().position(|s| s.id == target.id).unwrap_or_default();
     match action {
         ManageSlidesAction::Duplicate => duplicated(args, call, &target, &address, at),
+        ManageSlidesAction::DeleteEmptyPlaceholders => empty_placeholders::delete_empty_placeholders(call, &target),
         ManageSlidesAction::Move => {
             let Some(to) = args.to else {
                 return Err(ToolError::refusal(
@@ -503,7 +524,7 @@ fn find_by_title(args: &ManageSlides, deck: &Deck) -> Result<Done<Value>, ToolEr
 
 /// A slide's title (0.1's `Slide.title`): its first title placeholder's text as written;
 /// empty where it has none.
-fn slide_title(deck: &Deck, entry: &SlideEntry) -> String {
+pub(crate) fn slide_title(deck: &Deck, entry: &SlideEntry) -> String {
     let Ok(Some(tree)) = deck.package().tree(&entry.part) else {
         return String::new();
     };
@@ -596,6 +617,8 @@ impl DeckEdit for SlideListEdit<'_> {
         Ok(json!({"slide": made, "order": order(&deck)}))
     }
 }
+
+pub(crate) mod empty_placeholders;
 
 #[cfg(test)]
 mod tests;

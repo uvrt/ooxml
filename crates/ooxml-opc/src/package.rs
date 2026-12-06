@@ -169,6 +169,12 @@ pub struct Package {
 }
 
 impl Package {
+    /// The limits the package reads its parts within (what [`Package::tree`] parses with).
+    #[must_use]
+    pub fn limits(&self) -> &Limits {
+        &self.limits
+    }
+
     /// Open a package from its bytes within `limits`. No part is inflated or parsed.
     pub fn open(bytes: Arc<[u8]>, limits: &Limits) -> Result<Package, OpcError> {
         let archive = Arc::new(Archive::read(bytes, &limits.zip)?);

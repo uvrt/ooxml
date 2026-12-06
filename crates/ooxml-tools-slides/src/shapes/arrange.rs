@@ -9,7 +9,7 @@
 //! Must not: check the deck after the edit (the format's checks) or commit (its editor does).
 
 mod boxes;
-mod delete;
+pub(crate) mod delete;
 mod duplicate;
 mod grouping;
 mod layout;
@@ -210,7 +210,7 @@ fn address(found: &Found) -> String {
 }
 
 /// The ledger the new shape ids of `found`'s sheet are drawn from.
-fn ledger(found: &Found) -> LedgerKey {
+pub(crate) fn ledger(found: &Found) -> LedgerKey {
     match found.sheet {
         Sheet::Slide(id) => LedgerKey::Slide(id),
         _ => LedgerKey::Part(found.part.clone()),

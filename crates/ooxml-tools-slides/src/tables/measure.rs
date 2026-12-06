@@ -11,7 +11,7 @@
 //! Must not: change the deck (the scratch edit is dropped), or lay text out
 //! (ooxml-slides-layout's).
 
-use super::add_table::{build, given, on_a_template};
+use super::add_table::{build, given, on_a_template, Spec};
 use crate::args::AddTable;
 use crate::call::DeckCall;
 use crate::checks::table_text_heights;
@@ -34,7 +34,7 @@ const TOLERANCE: i64 = 1270;
 /// # Errors
 /// The call refused as 0.1 refuses it; a layout's or master's table as not supported yet.
 pub fn measure_table(args: &AddTable, call: &DeckCall<'_>, _: &dyn Cancel) -> Result<Done<Value>, ToolError> {
-    let mut spec = given(args, call)?;
+    let spec = given(args, call)?;
     if spec.widths.is_none() && args.box_.w <= 0.0 {
         return Err(ToolError::refusal(
             Refusal::InvalidArguments,
@@ -43,7 +43,7 @@ pub fn measure_table(args: &AddTable, call: &DeckCall<'_>, _: &dyn Cancel) -> Re
         )
         .at("box.w"));
     }
-    let Sheet::Slide(slide) = spec.host.sheet else {
+    let Sheet::Slide(_) = spec.host.sheet else {
         let kind = if matches!(spec.host.sheet, Sheet::Layout(_)) {
             "layout"
         } else {
@@ -59,6 +59,31 @@ pub fn measure_table(args: &AddTable, call: &DeckCall<'_>, _: &dyn Cancel) -> Re
         }
         return Err(on_a_template(&spec.host));
     };
+    let Measured {
+        heights, page_height, ..
+    } = measured_heights(&spec, call)?;
+    Ok(measured(
+        &heights,
+        page_height,
+        (spec.rows, spec.columns),
+        usize::from(spec.header()),
+    ))
+}
+
+/// The rows of the table `spec` (on a slide) as tall as their text needs, built on a scratch
+/// edit at the slide's corner, as wide as asked, its rows stored 0 tall; the page height (the
+/// box's, else the slide's content area's) and the rows split into pages under the header.
+///
+/// # Errors
+/// As [`build`]; a slide the deck does not have, as an internal error.
+pub(super) fn measured_heights(spec: &Spec, call: &DeckCall<'_>) -> Result<Measured, ToolError> {
+    let Sheet::Slide(slide) = spec.host.sheet else {
+        return Err(ToolError::internal(
+            "measured on a template",
+            "tools-slides:measure_table",
+        ));
+    };
+    let mut spec = spec.clone();
     let deck = call.deck;
     let page_height = if spec.frame.cy > 0 {
         spec.frame.cy
@@ -82,12 +107,22 @@ pub fn measure_table(args: &AddTable, call: &DeckCall<'_>, _: &dyn Cancel) -> Re
     let address = spec.host.address(&found.local);
     let heights =
         table_text_heights(&working.deck_now()?, &address, call.measuring()).unwrap_or_else(|| vec![0; spec.rows]);
-    Ok(measured(
-        &heights,
+    let pages = paginate(&heights, page_height, usize::from(spec.header()));
+    Ok(Measured {
+        heights,
         page_height,
-        (spec.rows, spec.columns),
-        usize::from(spec.header()),
-    ))
+        pages,
+    })
+}
+
+/// A table measured ([`measured_heights`]).
+pub(super) struct Measured {
+    /// Each row's height, EMU.
+    pub heights: Vec<i64>,
+    /// A page's height, EMU.
+    pub page_height: i64,
+    /// The rows below the header, page by page.
+    pub pages: Vec<Range<usize>>,
 }
 
 /// The reply of a table `rows` by `columns` whose rows are `heights` EMU tall, split into pages
@@ -117,10 +152,7 @@ fn measured(heights: &[i64], page_height: i64, (rows, columns): (usize, usize), 
             .map_or(Value::Null, |h| pt(*h)),
     );
     data.insert("pages".into(), Value::from(listed));
-    let too_tall: Vec<usize> = (header_rows..heights.len())
-        .filter(|row| heights.get(*row).is_some_and(|h| header + h > page_height + TOLERANCE))
-        .map(|row| row - first + 1)
-        .collect();
+    let too_tall = too_tall(heights, page_height, header_rows);
     if !too_tall.is_empty() {
         data.insert("too_tall".into(), json!(too_tall));
     }
@@ -150,6 +182,16 @@ fn measured(heights: &[i64], page_height: i64, (rows, columns): (usize, usize), 
     let mut done = Done::new(summary);
     done.data = Some(Value::Object(data));
     done
+}
+
+/// The rows below the header too tall for a page under it, numbered from 1 below the header
+/// (0.1's `too_tall`).
+pub(super) fn too_tall(heights: &[i64], page_height: i64, header_rows: usize) -> Vec<usize> {
+    let header: i64 = heights.iter().take(header_rows).sum();
+    (header_rows..heights.len())
+        .filter(|row| heights.get(*row).is_some_and(|h| header + h > page_height + TOLERANCE))
+        .map(|row| row - header_rows + 1)
+        .collect()
 }
 
 /// A table's rows split into pages of `page_height` EMU, the first `header_rows` repeated atop
