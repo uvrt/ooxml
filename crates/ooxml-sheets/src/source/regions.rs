@@ -715,7 +715,11 @@ fn grown(region: &Region, workbook: &Workbook) -> Result<Region, SheetsError> {
             && cells
                 .rows
                 .get(usize::try_from(row - room.first).unwrap_or(usize::MAX))
-                .is_some_and(|r| r.iter().flatten().any(|c| c.t != ValueType::Blank || c.formula.is_some()))
+                .is_some_and(|r| {
+                    r.iter()
+                        .flatten()
+                        .any(|c| c.t != ValueType::Blank || c.formula.is_some())
+                })
     };
     let mut last = room.last;
     while last < room.end && held(last + 1) {

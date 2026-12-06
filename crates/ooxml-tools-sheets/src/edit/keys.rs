@@ -164,7 +164,10 @@ impl<'h, 'a> Keys<'h, 'a> {
     /// detail.
     fn table(&mut self, address: &TableAddress, not_found: &str) -> Result<Result<String, String>, ToolError> {
         let head = self.head;
-        match head.regions.find(head.book, &address.whole(), head.sources, head.settings) {
+        match head
+            .regions
+            .find(head.book, &address.whole(), head.sources, head.settings)
+        {
             Ok(region) => {
                 let name = region.whole_text();
                 self.regions.entry(name.clone()).or_insert_with(|| region.into_owned());
@@ -180,8 +183,14 @@ impl<'h, 'a> Keys<'h, 'a> {
 
     /// `table`'s key column, read once; `None` noted as refused (`no_key_column`,
     /// `formula_key`).
-    fn key_column(&mut self, table: &str, refuse: &mut dyn FnMut(&'static str, String)) -> Result<Option<&KeyColumn>, ToolError> {
-        let Some(region) = self.regions.get(table) else { return Ok(None) };
+    fn key_column(
+        &mut self,
+        table: &str,
+        refuse: &mut dyn FnMut(&'static str, String),
+    ) -> Result<Option<&KeyColumn>, ToolError> {
+        let Some(region) = self.regions.get(table) else {
+            return Ok(None);
+        };
         let Some(key) = region.key.clone() else {
             refuse("no_key_column", format!("{table}: its owner declares one (key)"));
             return Ok(None);
@@ -190,7 +199,9 @@ impl<'h, 'a> Keys<'h, 'a> {
             let read = self.read_keys(region, &key)?;
             self.columns.insert(table.to_owned(), read);
         }
-        let Some(Some(found)) = self.columns.get(table) else { return Ok(None) };
+        let Some(Some(found)) = self.columns.get(table) else {
+            return Ok(None);
+        };
         if found.formulas > 0 {
             refuse(
                 "formula_key",
@@ -208,7 +219,9 @@ impl<'h, 'a> Keys<'h, 'a> {
 
     fn read_keys(&self, region: &Region, key: &str) -> Result<Option<KeyColumn>, ToolError> {
         let head = self.head;
-        let Ok(offset) = region.column_index(key) else { return Ok(None) };
+        let Ok(offset) = region.column_index(key) else {
+            return Ok(None);
+        };
         let cells = read_region(head.book, region, (head.settings, head.sources))
             .map_err(|e| ToolError::internal(e.message, WHERE))?;
         let mut out = KeyColumn {
@@ -265,7 +278,9 @@ impl<'h, 'a> Keys<'h, 'a> {
         };
         refusals.aim(shown, &table);
         let mut refuse = |code: &'static str, detail: Option<String>| refusals.add(code, shown, detail);
-        let Some(region) = self.region(&table) else { return Ok(None) };
+        let Some(region) = self.region(&table) else {
+            return Ok(None);
+        };
         let Ok(index) = region.column_index(&column) else {
             refuse("bad_address", Some("no such table or column".into()));
             return Ok(None);
@@ -290,16 +305,26 @@ impl<'h, 'a> Keys<'h, 'a> {
         }
         let Some(&position) = keys.first.get(&key) else {
             if allocated.contains(&(table.clone(), key.clone())) {
-                return Ok(Some(Resolved::New(NewCell { table, key, column: index })));
+                return Ok(Some(Resolved::New(NewCell {
+                    table,
+                    key,
+                    column: index,
+                })));
             }
             refuse(
                 "missing_key",
-                Some(format!("in {table}; a new row: give the item row, a free row of its capacity")),
+                Some(format!(
+                    "in {table}; a new row: give the item row, a free row of its capacity"
+                )),
             );
             return Ok(None);
         };
-        let Some(region) = self.region(&table) else { return Ok(None) };
-        let (Some(data), Ok(offset)) = (region.data(), u32::try_from(index)) else { return Ok(None) };
+        let Some(region) = self.region(&table) else {
+            return Ok(None);
+        };
+        let (Some(data), Ok(offset)) = (region.data(), u32::try_from(index)) else {
+            return Ok(None);
+        };
         let own = Cell {
             row: data.first.row + u32::try_from(position - 1).unwrap_or(0),
             column: region.area.first.column + offset,
@@ -312,7 +337,13 @@ impl<'h, 'a> Keys<'h, 'a> {
         let (sheet, cell) = match &region.span {
             None => (region.sheet.as_str(), cell),
             Some(span) => {
-                let (sheet, area) = span.located(Area { first: cell, last: cell }).into_iter().next()?;
+                let (sheet, area) = span
+                    .located(Area {
+                        first: cell,
+                        last: cell,
+                    })
+                    .into_iter()
+                    .next()?;
                 (sheet, area.first)
             }
         };
@@ -329,7 +360,11 @@ impl<'h, 'a> Keys<'h, 'a> {
 
     /// The rows the call allocates, read (0.1's `allocations`); each refused (`refusals`,
     /// named `allocate[n]`) left out.
-    pub(crate) fn allocations(&mut self, given: &[Allocate], refusals: &mut Refusals) -> Result<Vec<Allocation>, ToolError> {
+    pub(crate) fn allocations(
+        &mut self,
+        given: &[Allocate],
+        refusals: &mut Refusals,
+    ) -> Result<Vec<Allocation>, ToolError> {
         let mut out = Vec::new();
         for (n, item) in given.iter().enumerate() {
             let shown = format!("allocate[{n}]");
@@ -348,14 +383,17 @@ impl<'h, 'a> Keys<'h, 'a> {
                     continue;
                 }
             };
-            let Some(keys) = self.key_column(&table, &mut |code, detail| refusals.add(code, &shown, Some(detail)))? else {
+            let Some(keys) = self.key_column(&table, &mut |code, detail| refusals.add(code, &shown, Some(detail)))?
+            else {
                 continue;
             };
             if keys.first.contains_key(&item.key) || keys.duplicates.contains(&item.key) {
                 refusals.add(
                     "existing_key",
                     &shown,
-                    Some(format!("a row of {table} has the key: write its cells by key, without allocate")),
+                    Some(format!(
+                        "a row of {table} has the key: write its cells by key, without allocate"
+                    )),
                 );
                 continue;
             }
@@ -437,7 +475,11 @@ impl<'h, 'a> Keys<'h, 'a> {
                     .as_deref()
                     .and_then(|k| region.column_index(k).ok())
                     .unwrap_or(0);
-                let numbers = self.columns.get(name).and_then(Option::as_ref).is_some_and(|k| k.numbers);
+                let numbers = self
+                    .columns
+                    .get(name)
+                    .and_then(Option::as_ref)
+                    .is_some_and(|k| k.numbers);
                 rows.insert(
                     item.table_key(),
                     NewRow {

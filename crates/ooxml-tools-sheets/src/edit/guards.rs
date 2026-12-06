@@ -93,8 +93,8 @@ impl Guards {
         if !new_row
             && self
                 .free
-            .get(part)
-            .is_some_and(|a| a.iter().any(|area| area.contains(cell)))
+                .get(part)
+                .is_some_and(|a| a.iter().any(|area| area.contains(cell)))
         {
             refusals.add(
                 "capacity_row",

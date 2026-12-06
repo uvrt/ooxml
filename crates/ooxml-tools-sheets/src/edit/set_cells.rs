@@ -26,7 +26,9 @@
 use super::checked::{check, Bounds, Checked, Found};
 use super::dated::{self, Dated, Moment, DATE_TIME, SHORT_DATE, TIME_MINUTES, TIME_SECONDS};
 use super::guards::Guards;
-use super::keys::{is_keyed, row_address, value_by_key, Allocate, Allocation, Keys, NewCell, NewRow, Resolved, TableKey};
+use super::keys::{
+    is_keyed, row_address, value_by_key, Allocate, Allocation, Keys, NewCell, NewRow, Resolved, TableKey,
+};
 use super::{edit_error, read_again, BookEdit, Head, Prepared, Refusals};
 use crate::args::{SetCellsCells, SetCellsExpect, XlsxSetCells};
 use crate::call::BookCall;
@@ -530,7 +532,9 @@ impl SetCells<'_> {
         let mut guarded = Guards::new(head, self.policies, self.doc)?;
         // every address read first, as 0.1's plan reads them before it checks a cell
         for entry in self.targets(head, writer, refusals)? {
-            let Target { sheet, cell, new_row, .. } = entry;
+            let Target {
+                sheet, cell, new_row, ..
+            } = entry;
             let label = label_of(sheet, cell);
             let (Some(part), true) = (
                 sheet.part.clone(),
@@ -550,7 +554,13 @@ impl SetCells<'_> {
                 facts.insert(part.clone(), Facts::of(head, sheet)?);
             }
             let Some(fact) = facts.get(&part) else { continue };
-            if !guarded.allows(writer, (sheet, &part, fact.protected), (cell, new_row != NewRowCell::No), &label, refusals)? {
+            if !guarded.allows(
+                writer,
+                (sheet, &part, fact.protected),
+                (cell, new_row != NewRowCell::No),
+                &label,
+                refusals,
+            )? {
                 continue;
             }
             let content = writer.content(&name, cell).map_err(internal)?;
