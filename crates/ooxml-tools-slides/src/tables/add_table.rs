@@ -8,9 +8,9 @@
 //! values written by reference kept on their cells, the record of where a source's values
 //! came from kept on the frame (`UVRT_PROVENANCE`), and a summary of the height it takes.
 //!
-//! `continue` (which adds slides: T5's `ppt_add_slide`) waits for its port, refused as not
-//! supported with the call on one slide as its way out; so do a slide's number by reference in `data` (T5), and a
-//! table on a layout or master ([`on_a_template`]: measured on a slide built on it, T5).
+//! `continue` places the table over as many slides as it takes (`super::continued`). A table
+//! on a layout or master waits for its port ([`on_a_template`]: measured on a slide built on
+//! it, T5).
 //!
 //! Must not: check the deck after the edit (the format's checks) or commit (its editor does).
 
@@ -35,7 +35,6 @@ use ooxml_tools::sources::thousands;
 use ooxml_tools::written::Written;
 use ooxml_tools::{Done, Failure, Refusal, ToolError, ToolResult, TryCall, WayOut};
 use serde_json::{json, Map, Value};
-use std::collections::BTreeMap;
 use std::sync::Arc;
 
 /// Where this module's internal errors say they came from.
@@ -287,9 +286,10 @@ pub fn add_table(args: &AddTable, call: &DeckCall<'_>) -> ToolResult<Value> {
         Err(error) => return ToolResult::failed(error),
     };
     if args.continue_ == Some(true) {
-        let mut error = waiting_form("ppt_add_table", "with continue (which adds slides)");
-        error = error.with_way_out(WayOut::call(again_without(call, "continue")));
-        return ToolResult::failed(error);
+        return match super::continued::continued(args, call, &spec) {
+            Ok(done) => ToolResult::done(done),
+            Err(error) => ToolResult::failed(error),
+        };
     }
     if !matches!(spec.host.sheet, Sheet::Slide(_)) {
         return ToolResult::failed(on_a_template(&spec.host));
@@ -453,16 +453,7 @@ pub(super) fn build(working: &mut Working, spec: &Spec, language: &str) -> Resul
 /// # Errors
 /// As [`Spot::written`].
 fn keep_data_facts(working: &mut Working, found: &Found, written: &[Written]) -> Result<(), ToolError> {
-    let mut by_cell: BTreeMap<(usize, usize), Vec<(usize, &Written)>> = BTreeMap::new();
-    for fact in written {
-        if let Some(cell) = data_cell(&fact.field) {
-            by_cell.entry(cell).or_default().push((fact.start, fact));
-        }
-    }
-    for (cell, placed) in by_cell {
-        Spot::of(found, Some(cell)).written(working, Some(""), &placed)?;
-    }
-    Ok(())
+    super::continued::keep_page_facts(working, found, written, Some)
 }
 
 /// `data[R][C]` read: `(R, C)`.

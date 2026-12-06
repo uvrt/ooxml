@@ -208,8 +208,11 @@ impl Working {
         self.reads.parts.insert(part.clone());
         match self.written.iter().find(|(name, _)| *name == part) {
             Some((_, Content::Tree(tree))) => return Ok(tree.clone()),
-            Some((_, Content::Bytes(_))) => {
-                return Err(ToolError::internal(format!("{part} was written as bytes"), WHERE))
+            // a part copied as it was stored (a duplicated slide's notes page), read as the
+            // package reads it
+            Some((_, Content::Bytes(bytes))) => {
+                return ooxml_xml::parse(bytes, &self.deck.package().limits().xml)
+                    .map_err(|e| ToolError::internal(format!("{part}: {e}"), WHERE))
             }
             Some((_, Content::Removed)) => return Err(ToolError::internal(format!("the edit removed {part}"), WHERE)),
             None => {}

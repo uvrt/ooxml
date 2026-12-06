@@ -139,7 +139,19 @@ pub fn connection_sites(name: &str, width: f64, height: f64, given: &[(String, f
     let Some(preset) = preset(name).filter(|p| !p.sites.is_empty()) else {
         return Vec::new();
     };
-    let adjustments: Vec<(String, String)> = preset
+    let adjustments = adjusted(preset, given);
+    let variables = crate::guides::evaluate_guides(&[&adjustments, &preset.guides], width, height, true);
+    let value = |token: &str| crate::guides::resolve_value(token, &variables);
+    preset
+        .sites
+        .iter()
+        .map(|[angle, x, y]| (value(angle), value(x), value(y)))
+        .collect()
+}
+
+/// The adjustments of the preset `name`, those in `given` replaced, as guide formulas.
+fn adjusted(preset: &Preset, given: &[(String, f64)]) -> Vec<(String, String)> {
+    preset
         .adjustments
         .iter()
         .map(|(adjustment, default)| {
@@ -149,14 +161,20 @@ pub fn connection_sites(name: &str, width: f64, height: f64, given: &[(String, f
                 .map_or(*default, |(_, v)| *v);
             (adjustment.clone(), format!("val {value}"))
         })
-        .collect();
-    let variables = crate::guides::evaluate_guides(&[&adjustments, &preset.guides], width, height, true);
-    let value = |token: &str| crate::guides::resolve_value(token, &variables);
-    preset
-        .sites
-        .iter()
-        .map(|[angle, x, y]| (value(angle), value(x), value(y)))
         .collect()
+}
+
+/// The text rectangle (`a:rect`) of the preset `name` in a `width` x `height` box with the
+/// adjustments `given` (the rest at their defaults): `[l, t, r, b]` from the box's top-left
+/// corner. `None` for no preset of that name.
+#[must_use]
+pub fn text_rect(name: &str, width: f64, height: f64, given: &[(String, f64)]) -> Option<[f64; 4]> {
+    let preset = preset(name)?;
+    let adjustments = adjusted(preset, given);
+    let variables = crate::guides::evaluate_guides(&[&adjustments, &preset.guides], width, height, true);
+    let [l, t, r, b] = &preset.text_rect;
+    let value = |token: &str| crate::guides::resolve_value(token, &variables);
+    Some([value(l), value(t), value(r), value(b)])
 }
 
 /// Each connection site of a custom geometry in a `width` x `height` box (0.1's

@@ -264,3 +264,103 @@ fn parts_as_0_1_left_them(name: &str, start: &Package, package: &Package, parts:
         }
     }
 }
+
+#[test]
+fn a_duplicate_empties_notes_copied_as_they_were_stored() {
+    // the slide's notes page is read from the archive, never parsed: the copy holds it as
+    // stored bytes, which emptying its notes reads as the package does
+    let start = base();
+    let deck = Deck::read(start.clone()).unwrap();
+    let noted = deck.slides().iter().find(|s| s.notes.is_some()).unwrap().clone();
+    let (reply, after) = step(
+        &start,
+        "ppt_manage_slides",
+        &json!({"doc": "d1", "action": "duplicate", "slide": format!("s:{}", noted.id), "notes": ""}),
+    );
+    let reply = reply.unwrap();
+    let copy = reply["data"]["slide"]
+        .as_str()
+        .unwrap()
+        .trim_start_matches("s:")
+        .parse::<u32>()
+        .unwrap();
+    let deck = Deck::read(after).unwrap();
+    let copied = deck.slides().iter().find(|s| s.id == copy).unwrap().clone();
+    let notes = ooxml_slides::new_parts::notes::notes_part(deck.package(), &copied.part).unwrap();
+    let text = String::from_utf8(deck.package().read(&notes).unwrap().unwrap().to_vec()).unwrap();
+    // the notes body holds one empty paragraph; the slide number field stays
+    assert!(
+        text.contains(r#"<p:ph type="body" idx="1"/></p:nvPr></p:nvSpPr><p:spPr/><p:txBody><a:bodyPr/><a:lstStyle/><a:p/></p:txBody>"#),
+        "{text}"
+    );
+}
+
+/// A placeholder `id` of `ph` (its `p:ph` attributes), its `p:spPr` children `fill`, and its
+/// paragraphs `body`.
+fn placeholder(id: u32, ph: &str, fill: &str, body: &str) -> String {
+    format!(
+        r#"<p:sp><p:nvSpPr><p:cNvPr id="{id}" name="P {id}"/><p:cNvSpPr/><p:nvPr><p:ph {ph}/></p:nvPr></p:nvSpPr><p:spPr>{fill}</p:spPr><p:txBody><a:bodyPr/><a:lstStyle/>{body}</p:txBody></p:sp>"#
+    )
+}
+
+#[test]
+fn empty_placeholders_go_but_an_empty_title_and_a_drawn_box_stay_and_are_said() {
+    let start = base();
+    let deck = Deck::read(start.clone()).unwrap();
+    let first = deck.slides()[0].clone();
+    let shapes = [
+        placeholder(2, r#"type="title""#, "", "<a:p/>"),
+        placeholder(3, r#"idx="1""#, "", "<a:p/>"),
+        // whitespace only: a stray bullet, empty too
+        placeholder(4, r#"type="body" idx="2""#, "", "<a:p><a:r><a:t> </a:t></a:r></a:p>"),
+        placeholder(
+            5,
+            r#"idx="3""#,
+            r#"<a:solidFill><a:srgbClr val="FF0000"/></a:solidFill>"#,
+            "<a:p/>",
+        ),
+        placeholder(6, r#"idx="4""#, r#"<a:ln><a:noFill/></a:ln>"#, "<a:p/>"),
+        placeholder(7, r#"idx="5""#, "", "<a:p><a:r><a:t>Kept</a:t></a:r></a:p>"),
+        placeholder(8, r#"type="dt" idx="10""#, "", "<a:p/>"),
+    ]
+    .concat();
+    let xml = format!(
+        r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><p:sld xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"><p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>{shapes}</p:spTree></p:cSld></p:sld>"#
+    );
+    let start = start.with_bytes(&first.part, Arc::from(xml.into_bytes()));
+    let s = first.id;
+    let (reply, after) = step(
+        &start,
+        "ppt_manage_slides",
+        &json!({"doc": "d1", "action": "delete_empty_placeholders", "slide": format!("s:{s}")}),
+    );
+    let reply = reply.unwrap();
+    assert_eq!(
+        reply["data"],
+        json!({"slide": format!("s:{s}"), "deleted": [format!("{s}.3"), format!("{s}.4"), format!("{s}.6")],
+               "empty_title": [format!("{s}.2")], "kept_drawn": [format!("{s}.5")]}),
+        "{reply:#}"
+    );
+    assert_eq!(reply["removed"], reply["data"]["deleted"]);
+    assert_eq!(
+        reply["summary"],
+        format!(
+            "Deleted 3 empty placeholder(s) on s:{s}; kept the empty title {s}.2: fill it; kept {s}.5: its fill or \
+             outline is drawn; delete it with ppt_arrange if the box should go"
+        )
+    );
+    let text = String::from_utf8(after.read(&first.part).unwrap().unwrap().to_vec()).unwrap();
+    for gone in ["P 3", "P 4", "P 6"] {
+        assert!(!text.contains(&format!(r#"name="{gone}""#)), "{text}");
+    }
+    for kept in ["P 2", "P 5", "P 7", "P 8"] {
+        assert!(text.contains(&format!(r#"name="{kept}""#)), "{text}");
+    }
+    // nothing left to delete: a no-op, not an error (tool-design rule 3)
+    let (again, _) = step(
+        &after,
+        "ppt_manage_slides",
+        &json!({"doc": "d1", "action": "delete_empty_placeholders", "slide": format!("s:{s}")}),
+    );
+    assert_eq!(again.unwrap()["data"]["deleted"], json!([]));
+}

@@ -942,6 +942,15 @@ at = 12
 fields = ["outputs[0].parts.ppt/slides/slide2.xml"]
 cause = "Phase 4 CS1b: slide2.xml differs from 0.1's only in its stamps' prefixes (pa where 0.1's lxml numbered them ns0, ns1, ns4, ns5)"
 
+[[difference]]
+decision = "stamp-prefix-fixed-2026-12-04"
+stream = "tests/test_golden"
+case = "test_golden::test_a_golden_transcript_replays_to_a_passing_check[p14]#1"
+tool = "save_document"
+at = 12
+fields = ["outputs[0].parts.ppt/slides/slide5.xml", "outputs[0].parts.ppt/slides/slide6.xml"]
+cause = "Phase 4 T5c-1: the slides ppt_add_table continue added differ from 0.1's only in their id stamp's prefix (pa where 0.1's lxml wrote ns0; traced part by part on a continued table)"
+
 # png-encoder-bytes-equal-pixels-2026-12-05: PNG fallbacks rasterised from SVG are pixel-equal to
 # 0.1 (checked decoded: 267x267 RGBA, 0 pixels differ); only the encoder's bytes differ.
 [[difference]]
@@ -1079,3 +1088,97 @@ tool = "save_document"
 at = 7
 fields = ["outputs[0].parts.ppt/slides/slide10.xml", "outputs[0].parts.ppt/slides/slide2.xml", "outputs[0].parts.ppt/slides/slide8.xml"]
 cause = "Phase 4 T5a: slide10.xml (added), slide2.xml (edited) and slide8.xml (duplicated) differ from 0.1's only in their stamps' prefixes (pa where 0.1's lxml numbered them)"
+
+# deck-check-misaligned-2026-12-06: check says a shape a little off the line its neighbours share
+# (siblings under one parent and one container, side by side in a row or stacked in a column,
+# not both placeholders where their layout puts them; over 0.05 pt and at most 8 pt, the band a
+# reader misses on a render: the render-width study), at most 12 per slide, in "misaligned" with
+# a note, and ", N shape(s) nearly aligned" in the summary (not counted as a problem). 0.1 had no
+# such fact. One entry per check that finds one; the summary's clause alone, any check.
+[[difference]]
+decision = "deck-check-misaligned-2026-12-06"
+tool = "check"
+fields = ["result.summary"]
+masked = ', [0-9]+ shape\(s\) nearly aligned'
+cause = "Phase 4 CS2c: check's summary says the shapes nearly aligned (advisory, not a problem); 0.1 had no alignment fact"
+
+[[difference]]
+decision = "deck-check-misaligned-2026-12-06"
+stream = "tests/test_golden"
+case = "test_golden::test_a_golden_transcript_replays_to_a_passing_check[m1]#1"
+tool = "check"
+at = 5
+fields = ["result.data.misaligned", "result.data.misaligned_left_out", "result.data.misaligned_note"]
+cause = "Phase 4 CS2c: check lists the shapes a little off their neighbours' line (deck-check-misaligned-2026-12-06); 0.1 had no alignment fact"
+
+[[difference]]
+decision = "deck-check-misaligned-2026-12-06"
+stream = "tests/test_golden"
+case = "test_golden::test_a_golden_transcript_replays_to_a_passing_check[o1]#1"
+tool = "check"
+at = 5
+fields = ["result.data.misaligned", "result.data.misaligned_note"]
+cause = "Phase 4 CS2c: check lists the shapes a little off their neighbours' line (deck-check-misaligned-2026-12-06); 0.1 had no alignment fact"
+
+[[difference]]
+decision = "deck-check-misaligned-2026-12-06"
+stream = "tests/test_golden"
+case = "test_golden::test_a_golden_transcript_replays_to_a_passing_check[p10]#1"
+tool = "check"
+at = 7
+fields = ["result.data.misaligned", "result.data.misaligned_left_out", "result.data.misaligned_note"]
+cause = "Phase 4 CS2c: check lists the shapes a little off their neighbours' line (deck-check-misaligned-2026-12-06); 0.1 had no alignment fact"
+
+[[difference]]
+decision = "deck-check-misaligned-2026-12-06"
+stream = "tests/test_golden"
+case = "test_golden::test_a_golden_transcript_replays_to_a_passing_check[p4]#1"
+tool = "check"
+at = 6
+fields = ["result.data.misaligned", "result.data.misaligned_note"]
+cause = "Phase 4 CS2c: check lists the shapes a little off their neighbours' line (deck-check-misaligned-2026-12-06); 0.1 had no alignment fact"
+
+[[difference]]
+decision = "deck-check-misaligned-2026-12-06"
+stream = "tests/test_golden"
+case = "test_golden::test_a_golden_transcript_replays_to_a_passing_check[p8]#1"
+tool = "check"
+at = 5
+fields = ["result.data.misaligned", "result.data.misaligned_left_out", "result.data.misaligned_note"]
+cause = "Phase 4 CS2c: check lists the shapes a little off their neighbours' line (deck-check-misaligned-2026-12-06); 0.1 had no alignment fact"
+
+[[difference]]
+decision = "deck-check-misaligned-2026-12-06"
+stream = "tests/test_group"
+case = "test_group::test_what_is_measured_of_a_slide_is_measured_once_per_shape_grouped_or_not#1"
+tool = "check"
+at = 2
+fields = ["result.data.misaligned", "result.data.misaligned_note"]
+cause = "Phase 4 CS2c: check lists the shapes a little off their neighbours' line (deck-check-misaligned-2026-12-06); 0.1 had no alignment fact"
+
+[[difference]]
+decision = "deck-check-misaligned-2026-12-06"
+stream = "tests/test_group"
+case = "test_group::test_what_is_measured_of_a_slide_is_measured_once_per_shape_grouped_or_not#2"
+tool = "check"
+at = 2
+fields = ["result.data.misaligned", "result.data.misaligned_note"]
+cause = "Phase 4 CS2c: check lists the shapes a little off their neighbours' line (deck-check-misaligned-2026-12-06); 0.1 had no alignment fact"
+
+[[difference]]
+decision = "deck-check-misaligned-2026-12-06"
+stream = "tests/test_tools"
+case = "test_tools::test_check_with_boxes_reports_the_spikes_p8_a1_label_overlap#1"
+tool = "check"
+at = 2
+fields = ["result.data.misaligned", "result.data.misaligned_left_out", "result.data.misaligned_note"]
+cause = "Phase 4 CS2c: check lists the shapes a little off their neighbours' line (deck-check-misaligned-2026-12-06); 0.1 had no alignment fact"
+
+[[difference]]
+decision = "deck-check-misaligned-2026-12-06"
+stream = "tests/test_tools"
+case = "test_tools::test_check_with_boxes_reports_the_spikes_p8_a1_label_overlap#1"
+tool = "check"
+at = 3
+fields = ["result.data.misaligned", "result.data.misaligned_left_out", "result.data.misaligned_note"]
+cause = "Phase 4 CS2c: check lists the shapes a little off their neighbours' line (deck-check-misaligned-2026-12-06); 0.1 had no alignment fact"

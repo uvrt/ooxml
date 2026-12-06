@@ -311,6 +311,7 @@ impl<'h, 'a> Keys<'h, 'a> {
                     column: index,
                 })));
             }
+            // The item's `row`, not 0.1's Python `allocate` (`keyed-way-out-row-2026-12-06`).
             refuse(
                 "missing_key",
                 Some(format!(

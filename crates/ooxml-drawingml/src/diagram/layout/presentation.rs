@@ -21,6 +21,7 @@
 //!
 //! Must not: lay out geometry, or read a layout definition or the data tree's axes.
 
+use super::constraints::{Constraint, Rule};
 use super::definition::{Algorithm, Atom, ForEach, LayoutDef, LayoutNode, ShapeDef};
 use super::points::{DataModel, PointKind};
 use crate::diagram::MAX_DEPTH;
@@ -76,6 +77,10 @@ pub struct Resolved<'d, 'e> {
     pub algorithm: Option<&'d Algorithm>,
     /// Its shape.
     pub shape: Option<&'d ShapeDef>,
+    /// Its constraints, in order (every `constrLst` its body gave after `choose`).
+    pub constraints: Vec<&'d Constraint>,
+    /// Its rules, in order.
+    pub rules: Vec<&'d Rule>,
 }
 
 /// A presentation tree with each node's layout.
@@ -95,8 +100,8 @@ pub struct TooDeep;
 /// The default label of a layout node without one that presents a point of `kind` at
 /// `depth` (1 for a top-level node): `node1`, `node2` ... for a node, `parChTrans1D2` ... for
 /// the transition to a node, by the node's depth (hierarchy6's levels); `sibTrans2D1` for a
-/// sibling transition. Office's labels stop at 4: deeper points take the fourth's
-/// (unmeasured).
+/// sibling transition. Office's labels stop at 4: deeper points take the fourth's (measured:
+/// PowerPoint 16.106 labels hierarchy6's levels 4, 5 and 6 `node4` and `parChTrans1D4`).
 fn default_label(kind: PointKind, depth: usize) -> Option<String> {
     let depth = depth.min(4);
     match kind {
@@ -146,6 +151,8 @@ struct Interpreter<'d, 'e, 'm> {
 struct Gathered<'d> {
     algorithm: Option<&'d Algorithm>,
     shape: Option<&'d ShapeDef>,
+    constraints: Vec<&'d Constraint>,
+    rules: Vec<&'d Rule>,
     presents: Option<Vec<usize>>,
     /// Nested layout nodes: each with its data point and its `forEach` place.
     children: Vec<(&'d LayoutNode, usize, (usize, usize))>,
@@ -245,6 +252,8 @@ impl<'d, 'e> Interpreter<'d, 'e, '_> {
             saved,
             algorithm: gathered.algorithm,
             shape: gathered.shape,
+            constraints: std::mem::take(&mut gathered.constraints),
+            rules: std::mem::take(&mut gathered.rules),
         });
         for (child, child_point, child_place) in gathered.children {
             let c = self.instance(child, child_point, child_place, frames)?;
@@ -298,6 +307,8 @@ impl<'d, 'e> Interpreter<'d, 'e, '_> {
                 Atom::Shape(s) => {
                     out.shape.get_or_insert(s);
                 }
+                Atom::Constraints(list) => out.constraints.extend(list),
+                Atom::Rules(list) => out.rules.extend(list),
                 Atom::PresentationOf(iteration) => {
                     if out.presents.is_none() {
                         out.presents = Some(if iteration.steps.is_empty() {
