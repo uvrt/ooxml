@@ -17,7 +17,7 @@ mod empty_paragraphs;
 mod slide_facts;
 mod spacing;
 
-use crate::call::{DeckCall, SERVED};
+use crate::call::DeckCall;
 use crate::checks::{facts, Wanted};
 use crate::problems::validation;
 use crate::read::read_slides::slide_numbers;
@@ -269,12 +269,6 @@ pub(crate) fn without(call: &DeckCall<'_>, name: &str) -> TryCall {
         arguments,
         fill: Vec::new(),
     }
-}
-
-/// A form of `check` not ported yet: refused, the tools a deck is served by the way out.
-pub(crate) fn waiting(form: &str) -> ToolError {
-    let way_out = WayOut::names(SERVED).unwrap_or_else(|| WayOut::one(Value::from(SERVED[0])));
-    ToolError::not_supported(form, way_out)
 }
 
 /// `tool`'s refusal to go on where `cancel` asks it to stop.
