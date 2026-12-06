@@ -14,22 +14,29 @@
 //! the calculation chain dropped when a formula changed and `fullCalcOnLoad` set when asked
 //! (`calc`).
 //!
-//! Must not: evaluate a formula, write rich text, or change a part that nothing written
-//! touches.
+//! Lane ph4-e2, E5-1b: rich text (runs with the cell's font, [`RichRun`]) and the cell formats
+//! a write needs ([`WorkbookWriter::with_number_format`], [`WorkbookWriter::with_wrap_text`]:
+//! ooxml-edit's `Styles`, an identical format reused, else one appended).
+//!
+//! Must not: evaluate a formula, or change a part that nothing written touches.
 
 mod calc;
 mod footprint;
 mod new_book;
 mod nodes;
+mod rich;
 mod shared;
 mod sheet;
 mod strings;
+mod styles;
 mod table_shift;
 mod tables;
 
 pub use footprint::outside_footprint;
 pub use new_book::{NewBook, NewCell, NewValue};
+pub use rich::RichRun;
 pub use sheet::{Cached, CellContent, CellWrite, SharedGroup, MAX_TEXT};
+pub use styles::NumberFormatRef;
 pub use table_shift::{Axis, Shift};
 
 use crate::items::descendants;
@@ -41,11 +48,13 @@ use sheet::SheetEdit;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use strings::Strings;
+use styles::StyleSheet;
 
 const REL: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 const REL_OFFICE_DOCUMENT: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument";
 const REL_SHARED_STRINGS: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/sharedStrings";
 const REL_WORKSHEET: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet";
+const REL_STYLES: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles";
 const REL_TABLE: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/table";
 
 /// What a cell is given.
@@ -66,6 +75,8 @@ pub struct WorkbookWriter {
     main: String,
     main_root: Arc<Element>,
     strings: Option<Strings>,
+    /// The cell formats, read at their first use (`Some(None)`: the workbook has none).
+    styles: Option<Option<StyleSheet>>,
     /// The sheets opened, by name (`None`: no such sheet).
     sheets: BTreeMap<String, Option<SheetEdit>>,
     /// Tables whose columns were named again, by part.
@@ -113,6 +124,7 @@ impl WorkbookWriter {
             main,
             main_root,
             strings,
+            styles: None,
             sheets: BTreeMap::new(),
             tables: BTreeMap::new(),
             full_calculation: false,
@@ -236,12 +248,71 @@ impl WorkbookWriter {
         value: &CellWrite,
         style: Option<u32>,
     ) -> Result<bool, SheetsError> {
+        if matches!(value, CellWrite::Rich(_)) {
+            self.style_sheet()?;
+        }
         let mut strings = self.strings.take();
-        let written = self
-            .opened(name)
-            .and_then(|sheet| sheet.write(cell, value, style, &mut strings));
+        let styles = self.styles.take();
+        let written = self.opened(name).and_then(|sheet| {
+            sheet.write(
+                cell,
+                value,
+                style,
+                &mut strings,
+                styles.as_ref().and_then(Option::as_ref),
+            )
+        });
         self.strings = strings;
+        self.styles = styles;
         written
+    }
+
+    fn style_sheet(&mut self) -> Result<Option<&mut StyleSheet>, SheetsError> {
+        if self.styles.is_none() {
+            let part = self
+                .package
+                .relationships(&self.main)?
+                .targets_of_type(REL_STYLES)
+                .next()
+                .map(str::to_owned);
+            let found = match part {
+                Some(part) if self.package.has_part(&part) => self
+                    .package
+                    .tree(&part)?
+                    .map(|tree| StyleSheet::new(part, Arc::clone(tree.root()))),
+                _ => None,
+            };
+            self.styles = Some(found);
+        }
+        Ok(self.styles.as_mut().and_then(Option::as_mut))
+    }
+
+    /// How many cell formats the workbook has; `None` when it has no style part.
+    ///
+    /// # Errors
+    /// The style part's XML error.
+    pub fn style_count(&mut self) -> Result<Option<usize>, SheetsError> {
+        Ok(self.style_sheet()?.map(|s| s.count()))
+    }
+
+    /// The cell format that is `style` with the number format `format` and everything else
+    /// the same: `style` itself when it has it, an identical one, or one appended (a code to
+    /// the workbook's own formats when new).
+    ///
+    /// # Errors
+    /// A workbook without cell formats, or a format `style` that it does not have.
+    pub fn with_number_format(&mut self, style: u32, format: &NumberFormatRef) -> Result<u32, SheetsError> {
+        self.style_sheet()?
+            .ok_or_else(no_formats)?
+            .with_number_format(style, format)
+    }
+
+    /// The cell format that is `style` with its text wrapped, everything else the same.
+    ///
+    /// # Errors
+    /// As [`WorkbookWriter::with_number_format`].
+    pub fn with_wrap_text(&mut self, style: u32) -> Result<u32, SheetsError> {
+        self.style_sheet()?.ok_or_else(no_formats)?.with_wrap_text(style)
     }
 
     /// What `cell` of the sheet `name` holds now ([`CellContent`]).
@@ -448,6 +519,12 @@ impl WorkbookWriter {
                 changed = true;
             }
         }
+        if let Some(Some(styles)) = &self.styles {
+            if styles.changed {
+                package = with_root(&package, &styles.part, &styles.root)?;
+                changed = true;
+            }
+        }
         for (part, root) in &self.tables {
             package = with_root(&package, part, root)?;
             changed = true;
@@ -570,6 +647,10 @@ fn parallel<T: Send>(
 }
 
 /// `package` with `part`'s root replaced by `root` (its prolog kept).
+fn no_formats() -> SheetsError {
+    SheetsError::InvalidWrite("the workbook has no cell formats".to_owned())
+}
+
 fn with_root(package: &Package, part: &str, root: &Arc<Element>) -> Result<Package, SheetsError> {
     let tree = package.tree(part)?.unwrap_or_else(|| Tree::from_root(Arc::clone(root)));
     Ok(package.with_tree(part, tree.with_root(Arc::clone(root)))?)
