@@ -16,9 +16,48 @@
 //! not follow on from the one before is text. `None` for a cell with no marked run and no
 //! list line: its text is the field.
 //!
+//! **Writing** ([`cell_runs`], 0.1's `cell_runs`): Markdown as the runs a cell is written
+//! with -- its lines joined by line breaks, list markers as plain runs (`•` and a space, or
+//! the item's number and delimiter), [`INDENT`] spaces in per level, code spans as text.
+//!
 //! Must not: read a workbook (the runs come read).
 
-use ooxml_markdown::runs::{inline_markdown, merge, plain, to_markdown, Line, LineKind, Run};
+use ooxml_markdown::runs::{inline_markdown, merge, parse_lines, plain, to_markdown, Line, LineKind, Run};
+use std::collections::BTreeMap;
+
+/// How a bullet item shows in a cell: U+2022 BULLET and a space.
+const BULLET: &str = "\u{2022} ";
+
+/// The runs a cell is written with for `markdown` (0.1's `cell_runs`).
+pub(crate) fn cell_runs(markdown: &str) -> Vec<Run> {
+    let mut out: Vec<Run> = Vec::new();
+    // per depth, how far the last item's text is in
+    let mut widths: BTreeMap<usize, usize> = BTreeMap::new();
+    for (k, line) in parse_lines(markdown).into_iter().enumerate() {
+        if k > 0 {
+            out.push(Run::plain("\n"));
+        }
+        match line.kind {
+            LineKind::Bullet | LineKind::Number => {
+                let marker = match (line.kind, line.number, line.delimiter) {
+                    (LineKind::Number, Some(n), Some(d)) => format!("{n}{d} "),
+                    _ => BULLET.to_owned(),
+                };
+                let lead = format!("{}{marker}", " ".repeat(INDENT * line.depth));
+                widths.insert(line.depth, lead.chars().count());
+                widths.retain(|d, _| *d <= line.depth);
+                out.push(Run::plain(&lead));
+            }
+            LineKind::More => {
+                let width = widths.get(&line.depth).copied().unwrap_or(INDENT * line.depth);
+                out.push(Run::plain(&" ".repeat(width)));
+            }
+            LineKind::Text | LineKind::Blank => {}
+        }
+        out.extend(line.runs.into_iter().map(|run| Run { code: false, ..run }));
+    }
+    merge(out)
+}
 
 /// The spaces a nested item's line is indented by, per level.
 pub(crate) const INDENT: usize = 4;

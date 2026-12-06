@@ -161,8 +161,55 @@ fn a_documents_arguments_are_refused_with_the_way_out() {
     assert_eq!(pages["valid_options"], json!(["slides"]));
     let missing = check_of(&deck, json!({"doc": "d1", "slides": [9]}));
     assert_eq!(missing["code"], "not_found");
-    let spacing = check_of(&deck, json!({"doc": "d1", "spacing": 6}));
-    assert_eq!(spacing["details"]["not_supported"], "check spacing on a deck");
+}
+
+#[test]
+fn spacing_lists_each_slides_nearest_and_counts_the_rest() {
+    // a row of 16 boxes 2 pt apart: 15 gaps, 12 listed, 3 counted (tool rule 4)
+    let shapes: String = (0..16)
+        .map(|i| {
+            format!(
+                r#"<p:sp><p:nvSpPr><p:cNvPr id="{id}" name="B{id}"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="{x}" y="1270000"/><a:ext cx="254000" cy="254000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:solidFill><a:srgbClr val="336699"/></a:solidFill></p:spPr></p:sp>"#,
+                id = i + 2,
+                x = 254_000 + i * (254_000 + 25_400)
+            )
+        })
+        .collect();
+    let deck = with_first_slide(&shapes);
+    let found = check_of(&deck, json!({"doc": "d1", "slides": [1], "include": [], "spacing": 8}));
+    let data = &found["data"];
+    assert_eq!(data["spacing"].as_array().unwrap().len(), 12);
+    assert_eq!(data["spacing_left_out"], 3);
+    assert_eq!(data["spacing"][0]["gap"], 2.0);
+    assert!(data["spacing_note"].as_str().unwrap().starts_with("spacing: measured"));
+    assert!(found["summary"]
+        .as_str()
+        .unwrap()
+        .ends_with(", 15 spacing(s) below 8 pt"));
+}
+
+#[test]
+fn white_text_on_white_is_said_with_where_its_colour_comes_from() {
+    // what a person sees wrong in the render, check says (tool rule 7)
+    let shape = r#"<p:sp><p:nvSpPr><p:cNvPr id="2" name="T"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="914400" y="914400"/><a:ext cx="3657600" cy="914400"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr><p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang="en-US" sz="1200"><a:solidFill><a:srgbClr val="FFFFFF"/></a:solidFill></a:rPr><a:t>Pale words</a:t></a:r></a:p></p:txBody></p:sp>"#;
+    let deck = with_first_slide(shape);
+    let id = deck.slides()[0].id;
+    let found = check_of(
+        &deck,
+        json!({"doc": "d1", "slides": [1], "include": [], "contrast": 4.5}),
+    );
+    assert_eq!(
+        found["data"]["contrast"],
+        json!([{"shape": format!("{id}.2"), "text": "Pale words", "color": "#FFFFFF", "behind": "#FFFFFF",
+                "ratio": 1.0, "source": "run", "over": "background"}])
+    );
+    assert!(found["summary"]
+        .as_str()
+        .unwrap()
+        .ends_with(", 1 text(s) below 4.5:1 contrast"));
+    let none = check_of(&deck, json!({"doc": "d1", "slides": [1], "include": [], "contrast": 1}));
+    assert_eq!(none["data"]["contrast"], json!([]));
+    assert!(none["data"].get("contrast_note").is_none());
 }
 
 #[test]

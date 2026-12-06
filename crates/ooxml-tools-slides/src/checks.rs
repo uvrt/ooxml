@@ -262,16 +262,28 @@ fn measure(deck: &Deck, entry: &SlideEntry, asked: &Asked<'_>) -> Option<Measure
 /// draws it (0.1's `slide_report`'s fits); none where the slide cannot be resolved.
 #[must_use]
 pub fn slide_fits(deck: &Deck, entry: &SlideEntry, measuring: Measuring<'_>) -> Vec<(Vec<usize>, FitFacts)> {
-    let (Ok(Some(slide)), Ok(Some(context))) = (resolve_slide(deck, entry), SheetContext::new(deck, &entry.part))
-    else {
-        return Vec::new();
-    };
-    let measure = measuring.measure(deck, &slide);
-    let fitting = Fitting::new(deck, entry, measuring.clock, &measure);
     let (width, height) = deck.size();
     #[allow(clippy::cast_precision_loss, reason = "a deck's EMU are far below 2^52")]
     let size = (width as f64, height as f64);
-    slide_report_with(&fitting, &slide, &context, size, false).fits
+    measured_slide(deck, entry, measuring, |fitting, slide, context| {
+        slide_report_with(fitting, slide, context, size, false).fits
+    })
+    .unwrap_or_default()
+}
+
+/// What `measure` makes of the slide `entry` resolved and fitted as `measuring` measures;
+/// `None` where the slide cannot be resolved.
+pub(crate) fn measured_slide<T>(
+    deck: &Deck,
+    entry: &SlideEntry,
+    measuring: Measuring<'_>,
+    measure: impl FnOnce(&Fitting<'_>, &ResolvedSlide, &SheetContext<'_>) -> T,
+) -> Option<T> {
+    let slide = resolve_slide(deck, entry).ok()??;
+    let context = SheetContext::new(deck, &entry.part).ok()??;
+    let fonts = measuring.measure(deck, &slide);
+    let fitting = Fitting::new(deck, entry, measuring.clock, &fonts);
+    Some(measure(&fitting, &slide, &context))
 }
 
 /// The fit of the shape `address` names on a slide (`256.5`), as PowerPoint draws it,
