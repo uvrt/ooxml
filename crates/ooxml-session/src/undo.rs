@@ -8,7 +8,8 @@
 //! other way when that one would work. The session runs it itself: it moves
 //! the document's history, which no tool handler is handed.
 //!
-//! With `scope` (a deck's: the definition gives it for decks only), the latest changes to
+//! With `scope` (a deck's slide, a workbook's sheet: the definition gives it for the kinds
+//! whose formats undo by scope, [`ScopedUndo::spec_for`]), the latest changes to
 //! it alone ([`crate::Session::history_in`], ooxml-edit's `_scoped`), refused in today's words
 //! where the latest is entangled -- with parts every page shows, or with later changes
 //! outside it -- and as invalid where the document's format undoes document-wide only (a Word
@@ -18,8 +19,8 @@
 
 use crate::history::{Direction, NumberedStep, Numbers};
 use crate::owners::Owners;
-use crate::{CallContext, Session, SessionError, Undone};
-use ooxml_tools::{Accepted, Done, Failure, Refusal, ToolArgs, ToolError, ToolResult, TryCall, WayOut};
+use crate::{CallContext, DocKind, Session, SessionError, Undone};
+use ooxml_tools::{Accepted, Done, Failure, Refusal, ToolArgs, ToolError, ToolResult, ToolSpec, TryCall, WayOut};
 use serde_json::{json, Map, Value};
 
 /// `undo`'s arguments.
@@ -59,9 +60,34 @@ pub struct ScopedUndo {
     pub steps: Option<i64>,
     /// Redo instead. Default false.
     pub redo: Option<bool>,
-    /// A slide's (256) changes only. Default: the latest, anywhere.
-    #[arg(kinds("pptx"))]
+    /// A scope's changes only. Default: the latest, anywhere. (Its kinds and wording are the
+    /// formats' that undo by scope: [`ScopedUndo::spec_for`].)
     pub scope: Option<String>,
+}
+
+impl ScopedUndo {
+    /// The definition for the formats that undo by scope, each its kind and what one of its
+    /// scopes is (`slide's (256)`): `scope` applies to those kinds, described for each ("A
+    /// slide's (256) changes only. ..."), and for all of them together ("A slide's (256) or
+    /// sheet's (Sales) changes only. ..."), as ooxml-edit's shared `undo` gives it.
+    #[must_use]
+    pub fn spec_for(scopes: &[(DocKind, String)]) -> ToolSpec {
+        let mut spec = Self::spec();
+        let worded = |what: &str| format!("A {what} changes only. Default: the latest, anywhere.");
+        if let Some(scope) = spec.arguments.property_mut("scope") {
+            let all: Vec<&str> = scopes.iter().map(|(_, what)| what.as_str()).collect();
+            scope.schema.description = Some(worded(&all.join(" or ")));
+            scope.intent.kinds = scopes.iter().map(|(kind, _)| kind.as_str().to_owned()).collect();
+            // (one kind's description is the field's own: none listed, as a deck's export has it)
+            if scopes.len() > 1 {
+                scope.intent.kind_descriptions = scopes
+                    .iter()
+                    .map(|(kind, what)| (kind.as_str().to_owned(), worded(what)))
+                    .collect();
+            }
+        }
+        spec
+    }
 }
 
 /// The tool's name.
@@ -199,7 +225,9 @@ impl Asked<'_> {
         } else {
             ("", "")
         };
-        let message = format!("nothing{yours} to {} in {}{why}", self.verb(), self.doc);
+        // (ooxml-edit's `_undo`: the scope named after the caller's)
+        let scope = self.scope.map(|s| format!(" of {s}")).unwrap_or_default();
+        let message = format!("nothing{yours}{scope} to {} in {}{why}", self.verb(), self.doc);
         let (steps, left_out) = self.steps(numbers, owners, head);
         // (never empty: the oldest state kept, or the steps around the head, are always listed)
         let mut way_out = WayOut::options(steps).unwrap_or_else(|| WayOut::one(json!({"version": head})));
@@ -341,5 +369,55 @@ impl Asked<'_> {
         ToolError::failure(Failure::Entangled, message)
             .with_detail("version", json!(step))
             .with_detail("later", Value::Array(later))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used)]
+
+    use super::*;
+
+    fn scope(spec: &ToolSpec) -> &ooxml_tools::schema::Property {
+        spec.arguments.property("scope").unwrap()
+    }
+
+    #[test]
+    fn one_kind_keeps_its_own_wording_and_lists_no_kind_descriptions() {
+        let spec = ScopedUndo::spec_for(&[(DocKind::Pptx, "slide's (256)".into())]);
+        let scope = scope(&spec);
+        assert_eq!(
+            scope.schema.description.as_deref(),
+            Some("A slide's (256) changes only. Default: the latest, anywhere.")
+        );
+        assert_eq!(scope.intent.kinds, vec!["pptx".to_owned()]);
+        assert!(scope.intent.kind_descriptions.is_empty());
+    }
+
+    #[test]
+    fn decks_and_workbooks_are_worded_as_ooxml_edits_shared_undo() {
+        let spec = ScopedUndo::spec_for(&[
+            (DocKind::Pptx, "slide's (256)".into()),
+            (DocKind::Xlsx, "sheet's (Sales)".into()),
+        ]);
+        let scope = scope(&spec);
+        assert_eq!(
+            scope.schema.description.as_deref(),
+            Some("A slide's (256) or sheet's (Sales) changes only. Default: the latest, anywhere.")
+        );
+        assert_eq!(scope.intent.kinds, vec!["pptx".to_owned(), "xlsx".to_owned()]);
+        assert_eq!(
+            scope.intent.kind_descriptions,
+            vec![
+                (
+                    "pptx".to_owned(),
+                    "A slide's (256) changes only. Default: the latest, anywhere.".to_owned()
+                ),
+                (
+                    "xlsx".to_owned(),
+                    "A sheet's (Sales) changes only. Default: the latest, anywhere.".to_owned()
+                ),
+            ]
+        );
     }
 }

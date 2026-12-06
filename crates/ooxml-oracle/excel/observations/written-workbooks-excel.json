@@ -50,7 +50,8 @@
   ],
   "outcome": "repair",
   "detail": "Excel showed its repair prompt (an untitled window of a dialog's size, seen through the window server): the screen is locked, so it could not be read or answered, and Excel was quit",
-  "note": "the formulas written into D4 and E5 land inside an array formula's block (D2:E5): writing one cell of a block is a repair; ooxml-edit writes it the same, byte for byte, and xlsx-agent 0.1's set_cells refuses it (array_formula), the guard E5 ports"
+  "note": "re-measured 2026-12-06 (E5-1a-2): the repair is the write of Stock!A1, the header of the sheet's Excel table (its tableColumn keeps the old name); the input resaved unedited is ok, and the same edits through xlsx_set_cells, which refuses the header (table_header, 0.1's guard) and writes the rest, are ok; the writer's tableColumn rename on a header write is tracked for the first E5 PR that writes a header",
+  "through_set_cells": "ok"
  },
  "case 30": {
   "edits": [
@@ -84,7 +85,8 @@
   ],
   "outcome": "repair",
   "detail": "Excel showed its repair prompt (an untitled window of a dialog's size, seen through the window server): the screen is locked, so it could not be read or answered, and Excel was quit",
-  "note": "the workbook as given is already a repair in Excel (resaved unedited: repair)"
+  "note": "re-measured 2026-12-06 (E5-1a-2): the repair is the write of Stock!A1, the header of the sheet's Excel table (its tableColumn keeps the old name); the input resaved unedited is ok, and the same edits through xlsx_set_cells, which refuses the header (table_header, 0.1's guard) and writes the rest, are ok; the writer's tableColumn rename on a header write is tracked for the first E5 PR that writes a header",
+  "through_set_cells": "ok"
  },
  "case 100": {
   "edits": [

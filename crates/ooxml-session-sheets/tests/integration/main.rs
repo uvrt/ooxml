@@ -9,5 +9,6 @@
 mod book;
 mod common;
 mod datasets;
+mod edits;
 mod frozen;
 mod writers;

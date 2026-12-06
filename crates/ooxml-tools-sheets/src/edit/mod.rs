@@ -1,16 +1,28 @@
 //! Owns: a workbook's edits as the tools work them out ([`BookEdit`]: on the head version
-//! the session hands it, a new package or nothing), and what the session commits them
-//! through ([`BookEditor`]).
+//! the session hands it, a new package or nothing), what the session commits them through
+//! ([`BookEditor`]), and 0.1's edit refusals ([`Refusals`]: `xlsx_agent.edit.EditError`,
+//! every refusal of a call met before anything changes, the first code's cells listed).
 //!
-//! Must not: commit anything (the session's editor does).
+//! Must not: commit anything (the session's editor does), or name a value, a text or a
+//! formula in a refusal.
+
+mod checked;
+mod set_cells;
+
+pub use set_cells::xlsx_set_cells;
 
 use ooxml_opc::Package;
 use ooxml_sheets::cells::ReadSettings;
 use ooxml_sheets::source::{Regions, SourceCache};
 use ooxml_sheets::Workbook;
-use ooxml_tools::ToolError;
-use serde_json::Value;
+use ooxml_tools::{Refusal, ToolError, TryCall, WayOut};
+use serde_json::{Map, Value};
 use std::sync::Arc;
+
+/// The most cells one refusal's `addresses` lists (0.1's `EditError`).
+const MAX_ADDRESSES: usize = 20;
+/// The most refusals one error lists (0.1's `MAX_LISTED`).
+pub(crate) const MAX_LISTED: usize = 50;
 
 /// The version an edit is worked out on: the head as the session's store holds it.
 pub struct Head<'a> {
@@ -65,4 +77,139 @@ pub trait BookEditor {
     /// # Errors
     /// The edit's refusal, or the store's; nothing changed.
     fn run(&self, edit: &dyn BookEdit) -> Result<Edited, ToolError>;
+}
+
+/// 0.1's edit refusal codes and what each says (`xlsx_agent.edit.EDIT_CODES`).
+fn message_of(code: &str) -> &'static str {
+    match code {
+        "not_a_worksheet" => "the sheet holds no cells to write",
+        "bad_address" => "not a cell address with its sheet, as Stock!D10",
+        "duplicate_cell" => "a cell is named twice in one call",
+        "bad_value" => "not a value a cell is written with",
+        "bad_number" => "not a number a cell holds exactly",
+        "text_too_long" => "text longer than a cell holds (32,767 characters); it is never cut",
+        "bad_formula" => "not a formula that can be written",
+        "formula_cell" => "the cell holds a formula: pass replace_formulas to write over it",
+        "array_formula" => "the cell is part of an array formula or a data table, written as a whole in Excel",
+        "merged_cell" => "the cell is inside a merged area and not its first cell",
+        "table_header" => "the cell is a table's header, whose text is its column's name",
+        "shared_formula" => {
+            "the cell holds a shared formula whose references cannot be moved safely to the group's other cells"
+        }
+        "not_expected" => "the cell does not hold what the call expected",
+        "revision" => "the workbook is not at the version the call expected",
+        _ => "the edit was refused",
+    }
+}
+
+/// The refusals one call met, by code, in the order met (0.1's `_Refusals`).
+#[derive(Debug, Default)]
+pub(crate) struct Refusals {
+    found: Vec<(&'static str, String, Option<String>)>,
+    /// What each cell an expectation was not met at holds: its type, never its value.
+    held: Vec<(String, &'static str)>,
+}
+
+impl Refusals {
+    pub(crate) fn add(&mut self, code: &'static str, address: &str, detail: Option<String>) {
+        self.found.push((code, address.to_owned(), detail));
+    }
+
+    pub(crate) fn hold(&mut self, address: &str, kind: &'static str) {
+        self.held.push((address.to_owned(), kind));
+    }
+
+    /// The call's refusal, as 0.1's tool layer gave it (`refused`, its `details`: the
+    /// first code's cells, every refusal when there are several, what unexpected cells
+    /// hold), with `way_out`; `None` where nothing was refused.
+    pub(crate) fn error(&self, way_out: impl FnOnce(&str, &str) -> WayOut) -> Option<ToolError> {
+        let (code, first, detail) = self.found.first()?;
+        let same: Vec<&str> = self
+            .found
+            .iter()
+            .filter(|(c, _, _)| c == code)
+            .map(|(_, a, _)| a.as_str())
+            .collect();
+        let others = self.found.len() - same.len();
+        Some(edit_error(
+            code,
+            detail.clone(),
+            &same,
+            &self
+                .found
+                .iter()
+                .take(MAX_LISTED)
+                .map(|(c, a, _)| (*c, a.as_str()))
+                .collect::<Vec<_>>(),
+            others,
+            &self.held,
+            way_out(code, first),
+        ))
+    }
+}
+
+/// 0.1's `EditError` as its tool layer made it a `refused` error (`field` `cells`, or
+/// `revision` for its code).
+pub(crate) fn edit_error(
+    code: &str,
+    detail: Option<String>,
+    addresses: &[&str],
+    problems: &[(&str, &str)],
+    others: usize,
+    held: &[(String, &'static str)],
+    way_out: WayOut,
+) -> ToolError {
+    let mut detail = detail;
+    if others > 0 {
+        let more = format!("{others} other refusal(s)");
+        detail = Some(match detail {
+            Some(d) => format!("{d}; {more}"),
+            None => more,
+        });
+    }
+    let listed: Vec<&str> = addresses.iter().take(MAX_ADDRESSES).copied().collect();
+    let mut message = message_of(code).to_owned();
+    if let Some(detail) = detail {
+        message = format!("{message}: {detail}");
+    }
+    if !listed.is_empty() {
+        message = format!("{message} ({})", listed.join(", "));
+    }
+    let mut error = ToolError::refusal(Refusal::Refused, message, way_out)
+        .at(if code == "revision" { "revision" } else { "cells" })
+        .with_detail("code", Value::from(code))
+        .with_detail("addresses", Value::from(listed.clone()));
+    if problems.len() > 1 {
+        let listed: Vec<Value> = problems
+            .iter()
+            .map(|(c, a)| {
+                let mut one = Map::new();
+                one.insert("code".into(), Value::from(*c));
+                one.insert("a".into(), Value::from(*a));
+                Value::Object(one)
+            })
+            .collect();
+        error = error.with_detail("problems", Value::Array(listed));
+    }
+    if !held.is_empty() {
+        let map: Map<String, Value> = held
+            .iter()
+            .take(MAX_LISTED)
+            .map(|(a, k)| (a.clone(), Value::from(*k)))
+            .collect();
+        error = error.with_detail("held", Value::Object(map));
+    }
+    error
+}
+
+/// A refusal's way out: the call that reads what is there now (`xlsx_read` of `target`).
+pub(crate) fn read_again(doc: &str, target: &str) -> WayOut {
+    let mut arguments = Map::new();
+    arguments.insert("doc".into(), Value::from(doc));
+    arguments.insert("target".into(), Value::from(target));
+    WayOut::call(TryCall {
+        tool: "xlsx_read".into(),
+        arguments,
+        fill: Vec::new(),
+    })
 }

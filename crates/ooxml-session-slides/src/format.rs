@@ -58,7 +58,7 @@ impl Format for SlidesFormat {
 
     fn register(&self, tools: &mut Registry) {
         ooxml_tools_slides::register(&mut tools.registrar(self.kind()));
-        tools.undo_by_scope();
+        tools.undo_by_scope(self.kind(), "slide's (256)");
         let assets = self.assets;
         tools.respecify(self.kind(), "ppt_add_picture", |spec| {
             ooxml_tools_slides::picture_with_assets(spec, assets);
