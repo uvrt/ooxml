@@ -1,0 +1,87 @@
+{
+ "_about": "missing-face: pptx-agent 0.1.27's frozen test_font_dirs deck (Aptos theme; a 252 x 72 pt noAutofit box in 'Fontdirs Probe Mono', no such family, 18 pt). 'model': the object model's answer per shape (points; frame, auto size, first character's size, text bounds, per line its bounds, size and text). 'pdf_faces': the fonts PowerPoint's PDF export names; 'pdf_text': its text by line. Regenerate with crates/ooxml-oracle/powerpoint/probes/missing_face_probe.py.",
+ "decision": "missing-face-calibri-2026-12-02",
+ "powerpoint": "16.106",
+ "date": "2026-12-05",
+ "input": "a5862418645eda0a1b87f3a2eb93f59feb8b71ac9ba779c983853baafecb1b08.pptx",
+ "model": [
+  {
+   "name": "Title 1",
+   "left": 120.0,
+   "top": 88.375038146973,
+   "width": 720.0,
+   "height": 188.0,
+   "auto_size": "ppAutoSizemixed",
+   "size": "-",
+   "text_left": 479.997467041016,
+   "text_top": 207.555038452148,
+   "text_width": 11.625039100647,
+   "text_height": 65.220001220703,
+   "lines": []
+  },
+  {
+   "name": "Subtitle 2",
+   "left": 120.0,
+   "top": 283.625030517578,
+   "width": 720.0,
+   "height": 130.374954223633,
+   "auto_size": "ppAutoSizemixed",
+   "size": "-",
+   "text_left": 479.997467041016,
+   "text_top": 287.225036621094,
+   "text_width": 4.875039577484,
+   "text_height": 26.085039138794,
+   "lines": []
+  },
+  {
+   "name": "TextBox 3",
+   "left": 36.0,
+   "top": 36.0,
+   "width": 252.0,
+   "height": 72.0,
+   "auto_size": "ppAutoSizeNone",
+   "size": 18.0,
+   "text_left": 43.200000762939,
+   "text_top": 39.599998474121,
+   "text_width": 237.315032958984,
+   "text_height": 64.800003051758,
+   "lines": [
+    {
+     "index": 1.0,
+     "left": 43.200000762939,
+     "top": 39.599998474121,
+     "width": 237.315032958984,
+     "height": 21.60000038147,
+     "size": 18.0,
+     "text": "The quick brown fox jumps over "
+    },
+    {
+     "index": 2.0,
+     "left": 43.200000762939,
+     "top": 61.200000762939,
+     "width": 214.995040893555,
+     "height": 21.60000038147,
+     "size": 18.0,
+     "text": "the lazy dog, again and again "
+    },
+    {
+     "index": 3.0,
+     "left": 43.200000762939,
+     "top": 82.800003051758,
+     "width": 75.295036315918,
+     "height": 21.60000038147,
+     "size": 18.0,
+     "text": "and again."
+    }
+   ]
+  }
+ ],
+ "pdf_faces": [
+  "Calibri"
+ ],
+ "pdf_text": [
+  "The quick brown fox jumps over ",
+  "the lazy dog, again and again ",
+  "and again."
+ ]
+}

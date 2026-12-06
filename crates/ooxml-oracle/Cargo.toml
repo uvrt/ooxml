@@ -43,6 +43,7 @@ ooxml-slides-render.workspace = true
 tiny-skia.workspace = true
 serde_json = { workspace = true, features = ["float_roundtrip"] }
 regex.workspace = true
+fancy-regex.workspace = true
 flate2.workspace = true
 
 [dev-dependencies]

@@ -12,6 +12,7 @@
 use super::{change_properties, emu, fill_of, outline_of, says_nothing};
 use crate::args::{AddShape, AddShapeItem, AddShapePreset};
 use crate::call::DeckCall;
+use crate::checks::Measuring;
 use crate::edit::{DeckEdit, Working};
 use crate::place::{host_at, Host};
 use crate::read::sheet::pt;
@@ -25,7 +26,6 @@ use ooxml_drawingml::shape_props::{adjustment_values, is_preset, preset_names, s
 use ooxml_slides::new_parts::default_language;
 use ooxml_slides::new_shapes::{autoshape, default_name, shape_name, text_box, Autofit, NewShape, TEXT_BOX_NAME};
 use ooxml_slides::Sheet;
-use ooxml_slides_layout::fields::Clock;
 use ooxml_tools::written::Written;
 use ooxml_tools::{ArgEnum, Done, Refusal, ToolError, ToolResult, WayOut};
 use serde_json::{json, Map, Value};
@@ -61,7 +61,7 @@ pub fn add_shape(args: &AddShape, call: &DeckCall<'_>) -> ToolResult<Value> {
         items: &args.items,
         written: call.written,
         language: &language,
-        clock: call.clock(),
+        measuring: call.measuring(),
     };
     let edited = match editor.run(&edit) {
         Ok(edited) => edited,
@@ -100,8 +100,8 @@ struct AddShapeEdit<'a> {
     written: &'a [Written],
     /// The language new text takes.
     language: &'a str,
-    /// The moment a date field shows, which fitting a height measures with.
-    clock: Clock,
+    /// How fitting a height measures: the moment a date field shows, the font folders.
+    measuring: Measuring<'a>,
 }
 
 impl DeckEdit for AddShapeEdit<'_> {
@@ -195,7 +195,7 @@ impl AddShapeEdit<'_> {
             local: &local,
             address: &address,
             inherited: frame,
-            clock: self.clock,
+            measuring: self.measuring,
         };
         let height = converged_height(working, &shape, frame.cy)?;
         Ok((address, Some(height)))

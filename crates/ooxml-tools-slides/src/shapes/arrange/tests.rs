@@ -73,7 +73,7 @@ fn run(deck: &[u8], arguments: Value) -> Result<(Value, Vec<(String, Option<Stri
     let mut working = Working::new(opened, SeenIds::opened(package.clone()));
     let out = ArrangeEdit {
         args: &args,
-        clock: crate::call::clock_at("2026-10-07"),
+        measuring: crate::checks::Measuring::at(crate::call::clock_at("2026-10-07")),
     }
     .prepare(&mut working)?;
     let parts = working

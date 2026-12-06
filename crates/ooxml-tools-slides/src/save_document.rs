@@ -121,7 +121,7 @@ pub fn save_document(args: &SaveDocument, call: &DeckCall<'_>, cancel: &dyn Canc
 fn unresolved(call: &DeckCall<'_>) -> Map<String, Value> {
     let deck = call.deck;
     let ids: Vec<u32> = deck.slides().iter().map(|s| s.id).collect();
-    let found = facts(deck, &ids, call.clock(), call.checking.minimums, Wanted::CHECKS);
+    let found = facts(deck, &ids, call.measuring(), call.checking.minimums, Wanted::CHECKS);
     let mut left = Map::new();
     for kind in UNRESOLVED {
         let Some(entries) = found.get(kind).and_then(Value::as_array).filter(|e| !e.is_empty()) else {

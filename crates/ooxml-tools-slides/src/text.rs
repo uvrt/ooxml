@@ -17,6 +17,7 @@
 
 use crate::args::{Paragraph, SetText, SetTextItem};
 use crate::call::{DeckCall, SERVED};
+use crate::checks::Measuring;
 use crate::checks::{fit_json, shape_fit, slide_id_of};
 use crate::edit::{DeckEdit, Working};
 use crate::read::markdown::escape_warning;
@@ -93,7 +94,7 @@ pub fn set_text(args: &SetText, call: &DeckCall<'_>) -> ToolResult<Value> {
     let edit = SetTextEdit {
         items: &items,
         fits: items.len() <= MAX_ITEM_FITS && !call.batch,
-        clock: call.clock(),
+        measuring: call.measuring(),
         language: call.language,
     };
     let edited = match editor.run(&edit) {
@@ -609,7 +610,7 @@ fn near(line: &[char], at: usize) -> String {
 struct SetTextEdit<'a> {
     items: &'a [Item],
     fits: bool,
-    clock: ooxml_slides_layout::fields::Clock,
+    measuring: Measuring<'a>,
     /// The language new text takes where the deck states none.
     language: &'a str,
 }
@@ -661,7 +662,7 @@ impl DeckEdit for SetTextEdit<'_> {
                 if slide_id_of(&item.shape).is_none() {
                     continue;
                 }
-                if let Some(fit) = shape_fit(&deck, &item.shape, self.clock) {
+                if let Some(fit) = shape_fit(&deck, &item.shape, self.measuring) {
                     fits.insert(item.shape.clone(), fit_json(&fit));
                 }
             }

@@ -41,7 +41,7 @@ fn the_checks_measure_the_slides_touched_and_say_the_validation_delta() {
     let checks = deck_checks(
         &deck,
         &["256.2".into()],
-        Clock::from_unix(0),
+        Measuring::at(Clock::from_unix(0)),
         &crate::TextMinimums::new(),
         &Validation::default(),
     );
@@ -55,7 +55,7 @@ fn the_checks_measure_the_slides_touched_and_say_the_validation_delta() {
     let none = deck_checks(
         &deck,
         &[],
-        Clock::from_unix(0),
+        Measuring::at(Clock::from_unix(0)),
         &crate::TextMinimums::new(),
         &Validation::default(),
     );
@@ -69,7 +69,7 @@ fn a_layout_touched_affects_the_slides_built_on_it() {
     let checks = deck_checks(
         &deck,
         &["L1.2".into()],
-        Clock::from_unix(0),
+        Measuring::at(Clock::from_unix(0)),
         &crate::TextMinimums::new(),
         &Validation::default(),
     );
@@ -121,7 +121,7 @@ fn the_checks_list_small_text_and_size_overrides_with_where_the_size_comes_from(
     let checks = deck_checks(
         &deck,
         &["256.2".into()],
-        Clock::from_unix(0),
+        Measuring::at(Clock::from_unix(0)),
         &minimums,
         &Validation::default(),
     );
@@ -143,7 +143,7 @@ fn the_checks_list_small_text_and_size_overrides_with_where_the_size_comes_from(
     let none = deck_checks(
         &deck,
         &["256.2".into()],
-        Clock::from_unix(0),
+        Measuring::at(Clock::from_unix(0)),
         &crate::TextMinimums::new(),
         &Validation::default(),
     );
@@ -158,7 +158,13 @@ fn facts_of(deck: &[u8], minimums: &Value) -> Map<String, Value> {
     let deck = Deck::read(Package::open(Arc::from(deck), &Limits::default()).unwrap()).unwrap();
     let touched: Vec<String> = deck.slides().iter().map(|s| format!("s:{}", s.id)).collect();
     let minimums = crate::minimum::text_minimums(minimums).unwrap();
-    let checks = deck_checks(&deck, &touched, Clock::from_unix(0), &minimums, &Validation::default());
+    let checks = deck_checks(
+        &deck,
+        &touched,
+        Measuring::at(Clock::from_unix(0)),
+        &minimums,
+        &Validation::default(),
+    );
     checks
         .into_iter()
         .filter(|(k, _)| {

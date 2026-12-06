@@ -81,7 +81,7 @@ pub fn measure_table(args: &AddTable, call: &DeckCall<'_>, _: &dyn Cancel) -> Re
     let found = build(&mut working, &spec, &language)?;
     let address = spec.host.address(&found.local);
     let heights =
-        table_text_heights(&working.deck_now()?, &address, call.clock()).unwrap_or_else(|| vec![0; spec.rows]);
+        table_text_heights(&working.deck_now()?, &address, call.measuring()).unwrap_or_else(|| vec![0; spec.rows]);
     Ok(measured(
         &heights,
         page_height,

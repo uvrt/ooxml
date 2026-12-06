@@ -38,29 +38,32 @@ fn be32(data: &[u8], at: usize) -> Option<usize> {
     usize::try_from(u32::from_be_bytes(word)).ok()
 }
 
-/// A font file's tables by tag, as 0.3.10's `read_tables` reads them.
-fn tables(data: &[u8]) -> Result<HashMap<[u8; 4], &[u8]>, FontError> {
+/// A font file's tables by tag, as 0.3.10's `read_tables` reads them: those of the face whose
+/// table directory is at `at` (0 for a single font; a collection member's, whose tables'
+/// offsets count from the file's start, as ooxml-common's `face_bytes` gathers them).
+fn tables(data: &[u8], at: usize) -> Result<HashMap<[u8; 4], &[u8]>, FontError> {
     let bad = |m: &str| FontError::malformed("embedded", m);
-    if data.len() < 12 {
+    let face = data.get(at..).unwrap_or_default();
+    if face.len() < 12 {
         return Err(bad("font file is too short to hold an offset table"));
     }
-    let tag = data.get(..4).unwrap_or_default();
+    let tag = face.get(..4).unwrap_or_default();
     if !matches!(tag, b"\x00\x01\x00\x00" | b"OTTO" | b"true" | b"typ1") {
         return Err(bad("not a single TrueType or OpenType face"));
     }
-    let count = usize::from(be16(data, 4).unwrap_or(0));
-    if 12 + 16 * count > data.len() {
+    let count = usize::from(be16(face, 4).unwrap_or(0));
+    if 12 + 16 * count > face.len() {
         return Err(bad("font table directory runs past the end of the file"));
     }
     let mut out = HashMap::new();
     for i in 0..count {
         let entry = 12 + 16 * i;
-        let name: [u8; 4] = data
+        let name: [u8; 4] = face
             .get(entry..entry + 4)
             .and_then(|n| n.try_into().ok())
             .ok_or_else(|| bad("font table directory runs past the end of the file"))?;
-        let table = be32(data, entry + 8)
-            .zip(be32(data, entry + 12))
+        let table = be32(face, entry + 8)
+            .zip(be32(face, entry + 12))
             .and_then(|(offset, length)| data.get(offset..offset.checked_add(length)?))
             .ok_or_else(|| bad("a table runs past the end of the file"))?;
         out.insert(name, table);
@@ -82,9 +85,9 @@ struct Read {
     variable: bool,
 }
 
-fn read(data: &[u8]) -> Result<Read, FontError> {
+fn read(data: &[u8], at: usize) -> Result<Read, FontError> {
     let bad = |m: &str| FontError::malformed("embedded", m);
-    let t = tables(data)?;
+    let t = tables(data, at)?;
     let (Some(&head), Some(&hhea), Some(&maxp), Some(&hmtx)) =
         (t.get(b"head"), t.get(b"hhea"), t.get(b"maxp"), t.get(b"hmtx"))
     else {
@@ -143,7 +146,7 @@ fn read(data: &[u8]) -> Result<Read, FontError> {
 /// # Errors
 /// [`FontError`] where the face cannot be read.
 pub fn face_fs_type(data: &[u8]) -> Result<u16, FontError> {
-    read(data).map(|r| r.fs_type)
+    read(data, 0).map(|r| r.fs_type)
 }
 
 /// Every character the face maps, the mean lower-case advance and the East Asian one.
@@ -213,11 +216,21 @@ fn scaled<K: std::hash::Hash + Eq>(map: HashMap<K, i64>, scale: f64) -> HashMap<
 /// # Errors
 /// [`FontError`] where no slot is given or the upright or bold face cannot be read.
 pub fn metrics_from_faces(name: &str, faces: &[((bool, bool), &[u8])]) -> Result<OfficeFace, FontError> {
-    let slot = |order: &[(bool, bool)]| order.iter().find_map(|s| faces.iter().find(|(k, _)| k == s));
-    let (upright_slot, upright) = slot(&[(false, false), (false, true), (true, false), (true, true)])
+    let faces: Vec<((bool, bool), &[u8], usize)> = faces.iter().map(|(slot, data)| (*slot, *data, 0)).collect();
+    metrics_from_faces_at(name, &faces)
+}
+
+/// [`metrics_from_faces`] of faces each read from its file at its table directory's offset
+/// (`(slot, file, offset)`): a collection's members read in place.
+///
+/// # Errors
+/// [`FontError`] where no slot is given or the upright or bold face cannot be read.
+pub fn metrics_from_faces_at(name: &str, faces: &[((bool, bool), &[u8], usize)]) -> Result<OfficeFace, FontError> {
+    let slot = |order: &[(bool, bool)]| order.iter().find_map(|s| faces.iter().find(|(k, _, _)| k == s));
+    let (upright_slot, upright, upright_at) = slot(&[(false, false), (false, true), (true, false), (true, true)])
         .ok_or_else(|| FontError::malformed(name, "no face"))?;
-    let bold = slot(&[(true, false), (true, true)]).filter(|(k, _)| k != upright_slot);
-    let face = read(upright)?;
+    let bold = slot(&[(true, false), (true, true)]).filter(|(k, _, _)| k != upright_slot);
+    let face = read(upright, *upright_at)?;
     let (widths, default_width, cjk_width) = self::widths(&face);
     let mut out = OfficeFace {
         name: name.to_owned(),
@@ -232,8 +245,8 @@ pub fn metrics_from_faces(name: &str, faces: &[((bool, bool), &[u8])]) -> Result
     };
     let pairs = legacy_pairs(&face);
     let mut bold_pairs = HashMap::new();
-    if let Some((_, bytes)) = bold {
-        let bold_face = read(bytes)?;
+    if let Some((_, bytes, at)) = bold {
+        let bold_face = read(bytes, *at)?;
         let (bold_widths, bold_default, bold_cjk) = self::widths(&bold_face);
         let as_i64 = |m: HashMap<char, u32>| m.into_iter().map(|(k, v)| (k, i64::from(v))).collect();
         let mut w: HashMap<char, i64> = as_i64(bold_widths);

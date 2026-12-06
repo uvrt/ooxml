@@ -25,6 +25,7 @@ use super::{set_frame_extent, style_id, table_in, table_json, with_table};
 use crate::args::{EditTable, EditTableAction, EditTableCells, EditTableSide};
 use crate::call::DeckCall;
 use crate::checks::table_text_heights;
+use crate::checks::Measuring;
 use crate::edit::{DeckEdit, Working};
 use crate::read::compact::kind_word;
 use crate::read::sheet::pt;
@@ -40,7 +41,6 @@ use ooxml_slides::table::format::{self, Border, Side};
 use ooxml_slides::table::structure::{self, StructureError};
 use ooxml_slides::table::{self as model, table_of, Region};
 use ooxml_slides::Sheet;
-use ooxml_slides_layout::fields::Clock;
 use ooxml_tools::fold::loose;
 use ooxml_tools::written::Written;
 use ooxml_tools::{ArgEnum, Done, Failure, Refusal, ToolError, ToolResult, TryCall, WayOut};
@@ -80,7 +80,7 @@ pub fn edit_table(args: &EditTable, call: &DeckCall<'_>) -> ToolResult<Value> {
         args,
         written: call.written,
         found: &found,
-        clock: call.clock(),
+        measuring: call.measuring(),
         from: from.as_ref(),
         retry: again(call),
     };
@@ -219,7 +219,7 @@ struct EditTableEdit<'a> {
     /// The values the host wrote into the cells' text by reference.
     written: &'a [Written],
     found: &'a Found,
-    clock: Clock,
+    measuring: Measuring<'a>,
     /// The cells' text from a source (`set_cells` with `from`).
     from: Option<&'a Block>,
     /// The call made again: the way out of a block too big for the table.
@@ -541,7 +541,7 @@ impl EditTableEdit<'_> {
         before: &[i64],
     ) -> Result<(), ToolError> {
         let found = self.found;
-        let measured = table_text_heights(&working.deck_now()?, address, self.clock)
+        let measured = table_text_heights(&working.deck_now()?, address, self.measuring)
             .filter(|h| h.len() == before.len())
             .unwrap_or_else(|| vec![0; before.len()]);
         let drawn: i64 = measured
@@ -611,7 +611,14 @@ impl EditTableEdit<'_> {
         let extent_before = frame_height(&element);
         match &rows {
             None => {
-                super::fit_rows(working, (&found.part, address), &found.local, None, false, self.clock)?;
+                super::fit_rows(
+                    working,
+                    (&found.part, address),
+                    &found.local,
+                    None,
+                    false,
+                    self.measuring,
+                )?;
             }
             Some(chosen) => self.fit_named(working, address, chosen, &before)?,
         }
@@ -681,7 +688,7 @@ impl EditTableEdit<'_> {
     fn frame_to_rows(&self, working: &mut Working) -> Result<(), ToolError> {
         let found = self.found;
         let text = if matches!(found.sheet, Sheet::Slide(_)) {
-            table_text_heights(&working.deck_now()?, &address(found), self.clock)
+            table_text_heights(&working.deck_now()?, &address(found), self.measuring)
         } else {
             None
         };

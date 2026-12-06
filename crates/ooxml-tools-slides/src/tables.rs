@@ -17,13 +17,13 @@ pub use edit_table::edit_table;
 pub use measure::measure_table;
 
 use crate::checks::table_text_heights;
+use crate::checks::Measuring;
 use crate::edit::Working;
 use crate::read::sheet::pt;
 use crate::shapes::change_shape;
 use ooxml_slides::table::{self as model, table_of};
 use ooxml_slides::table_styles::{TableStyleMissing, BUILTIN_NAMES};
 use ooxml_slides::Deck;
-use ooxml_slides_layout::fields::Clock;
 use ooxml_tools::{Refusal, ToolError, WayOut};
 use ooxml_xml::owned::Owned;
 use ooxml_xml::view::py_int;
@@ -165,9 +165,9 @@ pub(crate) fn fit_rows(
     local: &str,
     height: Option<i64>,
     fill: bool,
-    clock: Clock,
+    measuring: Measuring<'_>,
 ) -> Result<Vec<i64>, ToolError> {
-    let measured = table_text_heights(&working.deck_now()?, address, clock);
+    let measured = table_text_heights(&working.deck_now()?, address, measuring);
     let frame = table_in(working, part, local)?;
     let count = table_of(&frame).map_or(0, |t| model::rows(t).count());
     let header = table_of(&frame).is_some_and(|t| model::flags(t).on("first_row")) && count > 1;

@@ -8,7 +8,8 @@
 //! PowerPoint's font lookup orders as data ([`lookup`]), Word's substitution grades
 //! ([`WordFonts`], [`Grade`]), embedded faces -- Word's obfuscated ones and PowerPoint's EOT
 //! containers ([`eot`], [`mtx`]) -- the measure table built at run time from a face or from
-//! recorded advances ([`measured`]), and the fonts epoch a cached measure is keyed by
+//! recorded advances ([`measured`]), the tables a set of font folders gives, built per
+//! family as asked ([`FolderTables`]), and the fonts epoch a cached measure is keyed by
 //! ([`WordFonts::epoch`]).
 //!
 //! Must not: know about paragraphs, runs or styles; do I/O itself (files are read through
@@ -27,6 +28,7 @@ pub mod embedded;
 pub mod eot;
 mod error;
 pub mod fallback;
+pub mod folders;
 mod gpos;
 pub mod ink;
 mod kern;
@@ -56,8 +58,9 @@ pub use fallback::{
     covers, fallback_cluster, fallback_script, script_advance, Fallback, FallbackOrder, FallbackScript, Probe,
     ScriptAdvance, Slot,
 };
+pub use folders::{has_own_table, with_subfolders, FolderTables, BUNDLED_FAMILIES};
 pub use lookup::{layered_tables, EmbeddedWhen, FaceSource, SourceTables, POWERPOINT_LOOKUP, WORD_LOOKUP};
-pub use measured::{face_fs_type, metrics_from_faces, recorded_symbol_metrics};
+pub use measured::{face_fs_type, metrics_from_faces, metrics_from_faces_at, recorded_symbol_metrics};
 pub use mtx::{decode_mtx, MtxError};
 pub use office::{
     english_family, office_cut, office_face, office_metrics_for, office_own_face, table_advance, CharPairs, KernTable,

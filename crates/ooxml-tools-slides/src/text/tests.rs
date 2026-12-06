@@ -58,7 +58,7 @@ fn run(items: &[Item], fits: bool) -> (Value, Vec<(String, ooxml_xml::Tree)>) {
     let edit = SetTextEdit {
         items,
         fits,
-        clock: ooxml_slides_layout::fields::Clock::from_unix(0),
+        measuring: crate::checks::Measuring::at(ooxml_slides_layout::fields::Clock::from_unix(0)),
         language: "en-US",
     };
     let out = edit.prepare(&mut working).unwrap();
@@ -101,7 +101,7 @@ fn a_cell_is_written_keeping_its_formatting_and_the_table_stamped() {
     let edit = SetTextEdit {
         items: std::slice::from_ref(&item),
         fits: true,
-        clock: ooxml_slides_layout::fields::Clock::from_unix(0),
+        measuring: crate::checks::Measuring::at(ooxml_slides_layout::fields::Clock::from_unix(0)),
         language: "en-US",
     };
     // a cell gets no fit of its own (0.1's `_fit_of` fits shapes only)
@@ -325,7 +325,7 @@ fn run_on(package: &Package, items: &[Item]) -> (Value, crate::edit::Writes) {
     let edit = SetTextEdit {
         items,
         fits: true,
-        clock: ooxml_slides_layout::fields::Clock::from_unix(0),
+        measuring: crate::checks::Measuring::at(ooxml_slides_layout::fields::Clock::from_unix(0)),
         language: "en-US",
     };
     let out = edit.prepare(&mut working).unwrap();

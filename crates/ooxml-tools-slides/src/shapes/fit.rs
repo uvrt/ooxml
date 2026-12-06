@@ -8,6 +8,7 @@
 
 use super::change_properties;
 use crate::checks::shape_lines;
+use crate::checks::Measuring;
 use crate::edit::Working;
 use crate::text::Found;
 use ooxml_drawingml::shape_props::Transform;
@@ -16,7 +17,6 @@ use ooxml_slides::reshape::shape_at;
 use ooxml_slides::{Deck, ShapeIndex, Sheet};
 use ooxml_slides_layout::checks::lines::LaidLines;
 use ooxml_slides_layout::checks::FitFacts;
-use ooxml_slides_layout::fields::Clock;
 use ooxml_slides_layout::SheetContext;
 use ooxml_tools::ToolError;
 use ooxml_tools::{Refusal, WayOut};
@@ -43,8 +43,8 @@ pub(crate) struct Fitted<'a> {
     pub address: &'a str,
     /// The frame it inherits.
     pub inherited: Transform,
-    /// The moment a date field shows.
-    pub clock: Clock,
+    /// How its text is measured: the moment a date field shows, the font folders.
+    pub measuring: Measuring<'a>,
 }
 
 /// The shape's text as the edit has left it, laid out: its fit and lines; `None` where it
@@ -53,7 +53,7 @@ pub(crate) struct Fitted<'a> {
 /// # Errors
 /// As [`Working::deck_now`].
 pub(crate) fn laid(working: &Working, shape: &Fitted<'_>) -> Result<Option<(FitFacts, LaidLines)>, ToolError> {
-    Ok(shape_lines(&working.deck_now()?, shape.address, shape.clock))
+    Ok(shape_lines(&working.deck_now()?, shape.address, shape.measuring))
 }
 
 /// The shape `local` of `part` made `width` EMU wide, its frame made from `inherited` where

@@ -868,63 +868,28 @@ at = 3
 fields = ["result.data.ops[4].error.try_call"]
 cause = "Phase 4 CS1a: the host's refusal of a change in a read_batch carries the call to make it (rule 2's way out; one acceptance, Rust's); 0.1 offered none. Compared once check, the op before it, was served"
 
-# deck-measure-font-dirs-pending-2026-12-05 (temporary): a deck's measuring does not read the
-# application's font folders yet (font_dirs, OOXML_FONT_DIRS), so the probe face in the test's own
-# folder is not measured, and a missing face falls back differently. A defect, pending lane ph4-cs's
-# CS1c, which fixes it and removes these entries.
+# missing-face-calibri-2026-12-02: PowerPoint draws a family it does not have in Calibri, under an
+# Aptos theme too (observations/missing-face.json, this deck: Calibri in the PDF, the same three
+# lines, the widest 0.29 pt short of the wrap). 0.1 measured the missing face with no table and
+# found a line 0.0 pt from its wrap; measured as Calibri, none is near it. Windows PowerPoint's
+# choice is not probed (no Windows case of a missing Latin face yet).
 [[difference]]
-decision = "deck-measure-font-dirs-pending-2026-12-05"
+decision = "missing-face-calibri-2026-12-02"
 stream = "tests/test_font_dirs"
 case = "test_font_dirs::test_the_toolbox_reaches_the_checks_and_the_worker#1"
 tool = "check"
 at = 2
 fields = ["result.data.near_wrap", "result.data.near_wrap_note"]
-cause = "Phase 4 CS1a (ooxml-tools-slides check), pending CS1c: no folder is given, and the face is missing: 0.1's fallback measured a line near its wrap; CS1c checks which face Windows PowerPoint falls back to"
+cause = "Phase 4 CS1c: no font folder, and the face is missing: PowerPoint draws it in Calibri (observations/missing-face.json), whose lines are not near their wrap; 0.1's measure without a table put one 0.0 pt from it"
 
 [[difference]]
-decision = "deck-measure-font-dirs-pending-2026-12-05"
-stream = "tests/test_font_dirs"
-case = "test_font_dirs::test_the_toolbox_reaches_the_checks_and_the_worker#2"
-tool = "check"
-at = 2
-fields = ["result.data.overflows", "result.summary"]
-cause = "Phase 4 CS1a (ooxml-tools-slides check), pending CS1c: the face is in the application's font folder, which a deck's measuring does not read yet: 0.1 measured it and the text overflows"
-
-[[difference]]
-decision = "deck-measure-font-dirs-pending-2026-12-05"
-stream = "tests/test_font_dirs"
-case = "test_font_dirs::test_in_process_rendering_sees_the_folder#1"
-tool = "check"
-at = 2
-fields = ["result.data.overflows", "result.summary"]
-cause = "Phase 4 CS1a (ooxml-tools-slides check), pending CS1c: the face is in the application's font folder, which a deck's measuring does not read yet: 0.1 measured it and the text overflows"
-
-[[difference]]
-decision = "deck-measure-font-dirs-pending-2026-12-05"
-stream = "tests/test_font_dirs"
-case = "test_font_dirs::test_the_worker_sees_the_folder_under[spawn]#1"
-tool = "check"
-at = 2
-fields = ["result.data.overflows", "result.summary"]
-cause = "Phase 4 CS1a (ooxml-tools-slides check), pending CS1c: the face is in the application's font folder, which a deck's measuring does not read yet: 0.1 measured it and the text overflows"
-
-[[difference]]
-decision = "deck-measure-font-dirs-pending-2026-12-05"
-stream = "tests/test_font_dirs"
-case = "test_font_dirs::test_the_worker_sees_the_folder_under[forkserver]#1"
-tool = "check"
-at = 2
-fields = ["result.data.overflows", "result.summary"]
-cause = "Phase 4 CS1a (ooxml-tools-slides check), pending CS1c: the face is in the application's font folder, which a deck's measuring does not read yet: 0.1 measured it and the text overflows"
-
-[[difference]]
-decision = "deck-measure-font-dirs-pending-2026-12-05"
+decision = "missing-face-calibri-2026-12-02"
 stream = "tests/test_font_dirs"
 case = "test_font_dirs::test_a_subprocess_worker_gets_the_folder_from_its_arguments#1"
 tool = "check"
 at = 2
 fields = ["result.data.near_wrap", "result.data.near_wrap_note"]
-cause = "Phase 4 CS1a (ooxml-tools-slides check), pending CS1c: no folder is given, and the face is missing: 0.1's fallback measured a line near its wrap; CS1c checks which face Windows PowerPoint falls back to"
+cause = "Phase 4 CS1c: no font folder, and the face is missing: PowerPoint draws it in Calibri (observations/missing-face.json), whose lines are not near their wrap; 0.1's measure without a table put one 0.0 pt from it"
 
 # saved-size-from-rust-zip-2026-12-05: a save's summary says the file's size, which is the Rust
 # zip writer's (ooxml-zip), not Python's zipfile's; the parts are compared by their hashes in

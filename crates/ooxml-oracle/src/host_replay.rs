@@ -90,6 +90,10 @@ pub struct Known {
     pub rule: Option<i64>,
     /// The user decision it is, where it is one (one of [`DECISIONS`]).
     pub decision: Option<String>,
+    /// A regular expression whose matches are taken out of a field's recorded and replayed
+    /// strings before they are compared: the entry admits that part of the field alone
+    /// (`host_goldens._equal_masked`). A value that is no string is not admitted.
+    pub masked: Option<String>,
     /// Why.
     pub cause: String,
 }
@@ -97,7 +101,7 @@ pub struct Known {
 /// The user decisions an entry may give instead of a rule: the same set as
 /// `python/host_goldens.py`'s `ALLOWED_DECISIONS` (a test holds them equal), each recorded with
 /// its reason there.
-pub const DECISIONS: [&str; 26] = [
+pub const DECISIONS: [&str; 25] = [
     "structured-problems-2026-11-25",
     "optimistic-batches-2026-11-25",
     "limits-in-details-2026-11-25",
@@ -120,7 +124,6 @@ pub const DECISIONS: [&str; 26] = [
     "alternate-content-requires-2026-12-03",
     "anchor-centre-2026-12-04",
     "touched-per-op-version-2026-12-05",
-    "deck-measure-font-dirs-pending-2026-12-05",
     "saved-size-from-rust-zip-2026-12-05",
     "stamp-prefix-fixed-2026-12-04",
     "png-encoder-bytes-equal-pixels-2026-12-05",
@@ -166,7 +169,13 @@ pub fn known_entries(text: &str) -> Result<Vec<Known>, String> {
         let entry = out
             .last_mut()
             .ok_or_else(|| format!("line {number}: outside [[difference]]"))?;
-        let value: Value = serde_json::from_str(value.trim()).map_err(|e| format!("line {number}: {e}"))?;
+        let value = value.trim();
+        // a literal string ('...'): its text as written, no escapes
+        let literal = value.strip_prefix('\'').and_then(|v| v.strip_suffix('\''));
+        let value: Value = match literal {
+            Some(text) => Value::from(text),
+            None => serde_json::from_str(value).map_err(|e| format!("line {number}: {e}"))?,
+        };
         let text = || value.as_str().map(str::to_owned);
         match key.trim() {
             "stream" => entry.stream = text(),
@@ -177,6 +186,11 @@ pub fn known_entries(text: &str) -> Result<Vec<Known>, String> {
             "rule" => entry.rule = value.as_i64(),
             "at" => entry.at = value.as_i64(),
             "decision" => entry.decision = text(),
+            "masked" => {
+                let pattern = text().ok_or_else(|| format!("line {number}: masked is a string"))?;
+                fancy_regex::Regex::new(&pattern).map_err(|e| format!("line {number}: masked: {e}"))?;
+                entry.masked = Some(pattern);
+            }
             // for the reader: what the entry waits for (the lane that removes it)
             "note" => {}
             "fields" => {
@@ -197,6 +211,16 @@ pub fn known_entries(text: &str) -> Result<Vec<Known>, String> {
         }
     }
     Ok(out)
+}
+
+/// Whether the strings `want` and `have` are equal with every match of `masked` taken out
+/// (`host_goldens._equal_masked`); `false` where either is no string, or `masked` does not
+/// compile.
+fn equal_masked(want: Option<&Value>, have: Option<&Value>, masked: &str) -> bool {
+    let (Some(Value::String(a)), Some(Value::String(b))) = (want, have) else {
+        return false;
+    };
+    fancy_regex::Regex::new(masked).is_ok_and(|re| re.replace_all(a, "") == re.replace_all(b, ""))
 }
 
 /// `text` matched against the glob `pattern` (`*` any run, `?` one character).
@@ -1271,6 +1295,7 @@ impl Replayer {
             .get("tool")
             .and_then(Value::as_str)
             .map(|t| t.rsplit('.').next().unwrap_or(t));
+        let (a, b) = (leaves(&want, field), leaves(have, field));
         let mut used = Vec::new();
         let mut left: Vec<String> = Vec::new();
         for path in paths {
@@ -1288,6 +1313,10 @@ impl Replayer {
                     && entry.tool.as_deref().is_none_or(|t| Some(t) == tool)
                     && entry.at.is_none_or(|n| Some(n) == at)
                     && entry.fields.iter().any(under)
+                    && entry
+                        .masked
+                        .as_deref()
+                        .is_none_or(|m| equal_masked(a.get(&path), b.get(&path), m))
             });
             match admitted {
                 Some(index) => used.push(index),
@@ -1299,7 +1328,6 @@ impl Replayer {
             used.dedup();
             return Outcome::Known(used);
         }
-        let (a, b) = (leaves(&want, field), leaves(have, field));
         let pick = |m: &BTreeMap<String, Value>| -> Value {
             Value::Object(
                 left.iter()
@@ -1483,4 +1511,27 @@ fn change_of(event: &Value, tool: Value, arguments: Value, result: Option<&Value
         .and_then(Value::as_i64)
         .unwrap_or(0);
     ((at(0), at(1), version, n), Value::Object(change))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::equal_masked;
+    use serde_json::Value;
+
+    #[test]
+    fn a_masked_field_is_admitted_for_the_masked_part_alone() {
+        let masked = r"(?<=, )[0-9,]+(?= bytes\))";
+        let say = |text: &str| Value::from(text);
+        let (want, size) = (
+            say("Saved d1 (pptx, 31,204 bytes)"),
+            say("Saved d1 (pptx, 30,977 bytes)"),
+        );
+        assert!(equal_masked(Some(&want), Some(&size), masked));
+        assert!(!equal_masked(
+            Some(&want),
+            Some(&say("Saved d2 (pptx, 30,977 bytes)")),
+            masked
+        ));
+        assert!(!equal_masked(Some(&want), Some(&Value::from(3)), masked));
+    }
 }
