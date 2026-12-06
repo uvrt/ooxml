@@ -942,6 +942,15 @@ at = 12
 fields = ["outputs[0].parts.ppt/slides/slide2.xml"]
 cause = "Phase 4 CS1b: slide2.xml differs from 0.1's only in its stamps' prefixes (pa where 0.1's lxml numbered them ns0, ns1, ns4, ns5)"
 
+[[difference]]
+decision = "stamp-prefix-fixed-2026-12-04"
+stream = "tests/test_golden"
+case = "test_golden::test_a_golden_transcript_replays_to_a_passing_check[p14]#1"
+tool = "save_document"
+at = 12
+fields = ["outputs[0].parts.ppt/slides/slide5.xml", "outputs[0].parts.ppt/slides/slide6.xml"]
+cause = "Phase 4 T5c-1: the slides ppt_add_table continue added differ from 0.1's only in their id stamp's prefix (pa where 0.1's lxml wrote ns0; traced part by part on a continued table)"
+
 # png-encoder-bytes-equal-pixels-2026-12-05: PNG fallbacks rasterised from SVG are pixel-equal to
 # 0.1 (checked decoded: 267x267 RGBA, 0 pixels differ); only the encoder's bytes differ.
 [[difference]]

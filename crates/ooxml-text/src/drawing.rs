@@ -54,6 +54,12 @@ pub trait DrawingMeasure: Send + Sync {
     fn em_box(&self, _faces: Faces<'_>) -> Option<(f64, f64)> {
         None
     }
+    /// The line box of the face that sets `text` (its first character of a script with a slot
+    /// of its own: the East Asian or complex-script face, else the Latin face): its `hhea`
+    /// ascender, descender and line gap, in ems, where it has a table.
+    fn line_box(&self, _text: &str, _faces: Faces<'_>) -> Option<f64> {
+        None
+    }
 }
 
 /// One run of a paragraph as the rule set reads it.

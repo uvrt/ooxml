@@ -23,19 +23,42 @@ pub struct Compared {
     pub difference: Option<String>,
 }
 
-fn frames<'e>(element: &'e Element, out: &mut Vec<&'e Element>) {
+/// One diagram of a deck: the part its frame sits in, its parts and its frame's size.
+#[derive(Debug, Clone)]
+pub struct DiagramParts {
+    /// The slide.
+    pub owner: String,
+    /// The data model.
+    pub data: String,
+    /// The layout definition.
+    pub layout: String,
+    /// The frame's extent, EMU.
+    pub size: (f64, f64),
+}
+
+/// Each `dgm:relIds` below `element`, with the extent of the frame it sits in.
+fn frames<'e>(element: &'e Element, size: (f64, f64), out: &mut Vec<(&'e Element, (f64, f64))>) {
     for e in elements(element) {
         if local(e) == "relIds" {
-            out.push(e);
-        } else {
-            frames(e, out);
+            out.push((e, size));
+            continue;
         }
+        let size = if local(e) == "graphicFrame" {
+            elements(e)
+                .find(|x| local(x) == "xfrm")
+                .and_then(|x| elements(x).find(|n| local(n) == "ext"))
+                .and_then(|ext| Some((attr(ext, "cx")?.parse().ok()?, attr(ext, "cy")?.parse().ok()?)))
+                .unwrap_or(size)
+        } else {
+            size
+        };
+        frames(e, size, out);
     }
 }
 
-/// Every diagram of `package`, each compared.
+/// Every diagram of `package`'s slides, in slide order.
 #[must_use]
-pub fn compare_package(package: &Package) -> Vec<Compared> {
+pub fn diagrams(package: &Package) -> Vec<DiagramParts> {
     let mut out = Vec::new();
     let mut owners: Vec<String> = package
         .part_names()
@@ -52,8 +75,8 @@ pub fn compare_package(package: &Package) -> Vec<Compared> {
         }
         let Ok(Some(tree)) = package.tree(&owner) else { continue };
         let mut found = Vec::new();
-        frames(tree.root(), &mut found);
-        for ids in found {
+        frames(tree.root(), (0.0, 0.0), &mut found);
+        for (ids, size) in found {
             let target = |name| {
                 attr(ids, name)
                     .and_then(|id| rels.get(id))
@@ -62,10 +85,24 @@ pub fn compare_package(package: &Package) -> Vec<Compared> {
             let (Some(data), Some(layout)) = (target("dm"), target("lo")) else {
                 continue;
             };
-            out.push(compare(package, &data, &layout));
+            out.push(DiagramParts {
+                owner: owner.clone(),
+                data,
+                layout,
+                size,
+            });
         }
     }
     out
+}
+
+/// Every diagram of `package`, each compared.
+#[must_use]
+pub fn compare_package(package: &Package) -> Vec<Compared> {
+    diagrams(package)
+        .iter()
+        .map(|d| compare(package, &d.data, &d.layout))
+        .collect()
 }
 
 fn compare(package: &Package, data: &str, layout: &str) -> Compared {
@@ -102,10 +139,9 @@ fn compare(package: &Package, data: &str, layout: &str) -> Compared {
     compared
 }
 
-/// Every `.pptx` below `folder`, sorted, each with its diagrams compared (a deck that does not
-/// open: none).
+/// Every `.pptx` below `folder`, sorted.
 #[must_use]
-pub fn compare_tree(folder: &Path) -> Vec<(PathBuf, Vec<Compared>)> {
+pub fn decks(folder: &Path) -> Vec<PathBuf> {
     let mut decks = Vec::new();
     let mut stack = vec![folder.to_path_buf()];
     while let Some(dir) = stack.pop() {
@@ -120,13 +156,23 @@ pub fn compare_tree(folder: &Path) -> Vec<(PathBuf, Vec<Compared>)> {
     }
     decks.sort();
     decks
+}
+
+/// The package of the deck at `path`, where it opens.
+#[must_use]
+pub fn open(path: &Path) -> Option<Package> {
+    let bytes = std::fs::read(path).ok()?;
+    Package::open(Arc::from(bytes), &Limits::default()).ok()
+}
+
+/// Every `.pptx` below `folder`, sorted, each with its diagrams compared (a deck that does not
+/// open: none).
+#[must_use]
+pub fn compare_tree(folder: &Path) -> Vec<(PathBuf, Vec<Compared>)> {
+    decks(folder)
         .into_iter()
         .map(|path| {
-            let diagrams = std::fs::read(&path)
-                .ok()
-                .and_then(|b| Package::open(Arc::from(b), &Limits::default()).ok())
-                .map(|p| compare_package(&p))
-                .unwrap_or_default();
+            let diagrams = open(&path).map(|p| compare_package(&p)).unwrap_or_default();
             (path, diagrams)
         })
         .filter(|(_, d)| !d.is_empty())

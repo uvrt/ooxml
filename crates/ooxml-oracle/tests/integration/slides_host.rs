@@ -1,0 +1,77 @@
+//! A host of decks for the integration tests that call deck tools through it, as an
+//! application does: no fonts, no part store, a still clock, no budget.
+
+#![allow(clippy::unwrap_used)]
+
+use ooxml_base::context::{FaceData, FaceRequest, Timestamp};
+use ooxml_base::{BaseError, CacheBudget, Cancel, Clock, Context, FontSource, Limits, Locale, PartStore};
+use ooxml_host::{CallAs, Host, HostSession, HostSettings, HostTools};
+use ooxml_session::{DocKind, Format, SessionConfig};
+use ooxml_session_slides::SlidesFormat;
+use serde_json::Value;
+use std::sync::Arc;
+use std::time::Duration;
+
+struct NoFonts;
+impl FontSource for NoFonts {
+    fn face(&self, _: &FaceRequest) -> Result<Option<FaceData>, BaseError> {
+        Ok(None)
+    }
+}
+struct NoParts;
+impl PartStore for NoParts {
+    fn load(&self, _: &str) -> Result<Option<Arc<[u8]>>, BaseError> {
+        Ok(None)
+    }
+    fn store(&self, _: &str, _: Arc<[u8]>) -> Result<(), BaseError> {
+        Ok(())
+    }
+}
+struct Still;
+impl Clock for Still {
+    fn now(&self) -> Timestamp {
+        Timestamp::default()
+    }
+    fn monotonic(&self) -> Duration {
+        Duration::ZERO
+    }
+}
+struct Unlimited;
+impl CacheBudget for Unlimited {
+    fn reserve(&self, _: usize) -> bool {
+        true
+    }
+    fn release(&self, _: usize) {}
+    fn used(&self) -> usize {
+        0
+    }
+}
+struct Never;
+impl Cancel for Never {
+    fn is_cancelled(&self) -> bool {
+        false
+    }
+}
+
+/// A host of decks with `deck` open as `d1` (slides_batch_refs, slides_checked).
+pub fn session(deck: &[u8]) -> HostSession {
+    let formats: Vec<Arc<dyn Format>> = vec![Arc::new(SlidesFormat::default())];
+    let host = Arc::new(Host::new(formats, HostSettings::default(), Arc::new(HostTools)));
+    let context = Context {
+        fonts: Arc::new(NoFonts),
+        parts: Arc::new(NoParts),
+        clock: Arc::new(Still),
+        budget: Arc::new(Unlimited),
+        cancel: Arc::new(Never),
+        limits: Limits::default(),
+        locale: Locale::default(),
+    };
+    let s = host.session(SessionConfig::default(), context);
+    s.open(Arc::from(deck), DocKind::Pptx, "deck.pptx").unwrap();
+    s
+}
+
+/// The reply to `name` with `arguments`, as JSON.
+pub fn call(s: &HostSession, name: &str, arguments: Value) -> Value {
+    Value::Object(s.call(name, arguments, &CallAs::default()).unwrap().to_json())
+}

@@ -1,0 +1,27 @@
+{
+ "_about": "What Excel for Mac (en_US) lets be written on a protected sheet (E5-1c): each run one cell written with text (AppleScript value, as typed) or cleared on a made-up sheet; the outcome and the cell after the save. Formats: 0 none; 1 unlocked, applyProtection; 2 unlocked, no applyProtection; 3 none, its cell style unlocked; 4 locked=1. A1 fmt 0 holds 1, B1 fmt 1 holds 2, C1 fmt 2, D1 fmt 3, G1 fmt 4; column E unlocked (E1 no cell, E2 a cell of fmt 0); row 10 customFormat s=1 (A10 no cell); row 11 s=1 without customFormat. Regenerate with python crates/ooxml-oracle/excel/probes/protection_probe.py.",
+ "excel": "16.106",
+ "locale": "en_US",
+ "runs": [
+  {"protection": "default", "cell": "A1", "step": "text x", "outcome": "ok", "after": {"protection_kept": true, "t": null, "v": "1", "f": null}},
+  {"protection": "default", "cell": "B1", "step": "text x", "outcome": "ok", "after": {"protection_kept": true, "t": "s", "v": "0", "f": null}},
+  {"protection": "default", "cell": "C1", "step": "text x", "outcome": "ok", "after": {"protection_kept": true, "t": "s", "v": "0", "f": null}},
+  {"protection": "default", "cell": "D1", "step": "text x", "outcome": "ok", "after": {"protection_kept": true, "t": null, "v": null, "f": null}},
+  {"protection": "default", "cell": "G1", "step": "text x", "outcome": "ok", "after": {"protection_kept": true, "cell": null}},
+  {"protection": "default", "cell": "E1", "step": "text x", "outcome": "ok", "after": {"protection_kept": true, "t": "s", "v": "0", "f": null}},
+  {"protection": "default", "cell": "E2", "step": "text x", "outcome": "ok", "after": {"protection_kept": true, "t": null, "v": null, "f": null}},
+  {"protection": "default", "cell": "A10", "step": "text x", "outcome": "ok", "after": {"protection_kept": true, "t": "s", "v": "0", "f": null}},
+  {"protection": "default", "cell": "A11", "step": "text x", "outcome": "ok", "after": {"protection_kept": true, "cell": null}},
+  {"protection": "default", "cell": "B1", "step": "text =1+1", "outcome": "ok", "after": {"protection_kept": true, "t": null, "v": "2", "f": "1+1"}},
+  {"protection": "default", "cell": "A1", "step": "clear", "outcome": "ok", "after": {"protection_kept": true, "t": null, "v": "1", "f": null}},
+  {"protection": "default", "cell": "B1", "step": "clear", "outcome": "ok", "after": {"protection_kept": true, "t": null, "v": null, "f": null}},
+  {"protection": "sheet=true", "cell": "A1", "step": "text x", "outcome": "ok", "after": {"protection_kept": true, "t": null, "v": "1", "f": null}},
+  {"protection": "sheet=true", "cell": "B1", "step": "text x", "outcome": "ok", "after": {"protection_kept": true, "t": "s", "v": "0", "f": null}},
+  {"protection": "sheet=0", "cell": "A1", "step": "text x", "outcome": "ok", "after": {"protection_kept": true, "t": "s", "v": "0", "f": null}},
+  {"protection": "sheet=0", "cell": "B1", "step": "text x", "outcome": "ok", "after": {"protection_kept": true, "t": "s", "v": "0", "f": null}},
+  {"protection": "no sheet attribute", "cell": "A1", "step": "text x", "outcome": "ok", "after": {"protection_kept": true, "t": "s", "v": "0", "f": null}},
+  {"protection": "no sheet attribute", "cell": "B1", "step": "text x", "outcome": "ok", "after": {"protection_kept": true, "t": "s", "v": "0", "f": null}},
+  {"protection": "every option allowed", "cell": "A1", "step": "text x", "outcome": "ok", "after": {"protection_kept": true, "t": null, "v": "1", "f": null}},
+  {"protection": "every option allowed", "cell": "B1", "step": "text x", "outcome": "ok", "after": {"protection_kept": true, "t": "s", "v": "0", "f": null}}
+ ]
+}

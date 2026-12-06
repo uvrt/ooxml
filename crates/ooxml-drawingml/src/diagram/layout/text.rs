@@ -1,0 +1,181 @@
+//! Owns: the text a `tx` layout node shows, as PowerPoint fits it while it lays a diagram
+//! out: its paragraphs (one per paragraph of each presented point), each point's level below
+//! the node's own point, the size and spacing the `tx` algorithm gives a level, and the
+//! height the paragraphs need wrapped to a width.
+//!
+//! Measured from PowerPoint 16.106's saves of made-up diagrams (R3c-4b-2's experiments, the
+//! `tx` heights of a one-node layout under a growing `h` rule):
+//! - a line takes the line spacing (90 %) of the line box of the face that sets it (its
+//!   `hhea` ascender, descender and line gap: Calibri and Aptos 1.2207, Arial 1.1499, Georgia
+//!   1.1362, Times New Roman 1.1074 of the size; Arabic text in its complex-script face);
+//! - the space after a paragraph is its percentage of that line box, and the last
+//!   paragraph's is not counted;
+//! - the text needs [`TEXT_EXTRA`] of its first paragraph's size more (decision
+//!   `smartart-text-extra`: Aptos fits 0.00575–0.0085 of the size, rectangles and rounded
+//!   rectangles alike; Calibri, Arial, Georgia and Times New Roman are consistent with it);
+//! - the node's own level gets the space after 35 % and no bullet; a level at or past
+//!   `stBulletLvl` gets a bullet, the space after `lnSpAfChP` (15 % where unstated) and the
+//!   secondary size (`secFontSz`, else 78 % of the primary size, rounded).
+//!
+//! Must not: choose a node's size or position ([`super::geometry`]), or draw.
+
+use crate::read::text::paragraph_text;
+use crate::units::PX_PER_PT;
+use ooxml_text::script::HangingMarks;
+use ooxml_text::{wrap, DrawRun, DrawingMeasure, Faces};
+use ooxml_xml::view::{attr, child, elements, local};
+use ooxml_xml::Element;
+
+/// What a text needs beyond its lines and spacing, of its first paragraph's size (measured).
+pub const TEXT_EXTRA: f64 = 0.007;
+/// Line spacing the `tx` algorithm gives every paragraph.
+const LINE_SPACING: f64 = 0.9;
+/// The space after a paragraph of the node's own level.
+const SPACE_AFTER_OWN: f64 = 0.35;
+/// The space after a bulleted paragraph where `lnSpAfChP` is not stated.
+const SPACE_AFTER_CHILD: f64 = 0.15;
+/// The secondary size where `secFontSz` is not stated, of the primary size.
+const SECONDARY_SIZE: f64 = 0.78;
+/// A bulleted paragraph's indent (`marL`), points: this of its size, plus [`BULLET_INDENT_PT`]
+/// (13.5 pt at 16 pt, 22.5 pt at 28 pt).
+const BULLET_INDENT: f64 = 0.75;
+/// See [`BULLET_INDENT`].
+const BULLET_INDENT_PT: f64 = 1.5;
+
+/// One paragraph of a `tx` node.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TextParagraph {
+    /// Its text (`\n`: a line break).
+    pub text: String,
+    /// Its level below the node's own point (0: the point itself).
+    pub level: usize,
+    /// The faces its first run states (`a:latin`, `a:ea`, `a:cs`; theme references left out).
+    pub faces: [Option<String>; 3],
+    /// Whether its first run is bold.
+    pub bold: bool,
+}
+
+/// A run property's face, where it names one (not a theme font, `+mn-lt`).
+fn stated_face(properties: Option<&Element>, name: &str) -> Option<String> {
+    child(properties?, name)
+        .and_then(|e| attr(e, "typeface"))
+        .filter(|t| !t.is_empty() && !t.starts_with('+'))
+        .map(str::to_owned)
+}
+
+/// The paragraphs of the points a `tx` node presents, each point at `level` below the node's
+/// own: the paragraphs of its `dgm:t`, empty ones left out.
+#[must_use]
+pub fn paragraphs<'e>(points: impl IntoIterator<Item = (&'e Element, usize)>) -> Vec<TextParagraph> {
+    let mut out = Vec::new();
+    for (point, level) in points {
+        let Some(body) = child(point, "t") else { continue };
+        for p in elements(body).filter(|e| local(e) == "p") {
+            let text = paragraph_text(p);
+            if text.trim().is_empty() {
+                continue;
+            }
+            let properties = elements(p).find(|r| local(r) == "r").and_then(|r| child(r, "rPr"));
+            out.push(TextParagraph {
+                text,
+                level,
+                faces: ["latin", "ea", "cs"].map(|n| stated_face(properties, n)),
+                bold: properties
+                    .and_then(|r| attr(r, "b"))
+                    .is_some_and(|b| b == "1" || b == "true"),
+            });
+        }
+    }
+    out
+}
+
+/// How a `tx` node's paragraphs are set: its parameters and font sizes.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct TextStyle {
+    /// The primary size, points.
+    pub primary: f64,
+    /// `secFontSz`, points, where stated.
+    pub secondary: Option<f64>,
+    /// `stBulletLvl`: the first level bulleted (`None`: none).
+    pub bullet_level: Option<usize>,
+    /// `lnSpAfChP`, percent, where stated.
+    pub space_after_child: Option<f64>,
+}
+
+impl TextStyle {
+    /// The size of a paragraph at `level`, points.
+    #[must_use]
+    pub fn size(&self, level: usize) -> f64 {
+        if self.bulleted(level) || level > 0 {
+            self.secondary
+                .unwrap_or_else(|| (self.primary * SECONDARY_SIZE).round())
+        } else {
+            self.primary
+        }
+    }
+
+    fn bulleted(&self, level: usize) -> bool {
+        self.bullet_level.is_some_and(|b| level >= b)
+    }
+
+    fn space_after(&self, level: usize) -> f64 {
+        if self.bulleted(level) {
+            self.space_after_child.map_or(SPACE_AFTER_CHILD, |p| p / 100.0)
+        } else {
+            SPACE_AFTER_OWN
+        }
+    }
+}
+
+/// What `paragraphs` need wrapped to `width` (points): their height and whether every line
+/// fits the width, points.
+#[must_use]
+pub fn needed(
+    paragraphs: &[TextParagraph],
+    style: &TextStyle,
+    width: f64,
+    faces: Faces<'_>,
+    m: &dyn DrawingMeasure,
+) -> (f64, bool) {
+    let mut height = 0.0;
+    let mut fits = true;
+    let count = paragraphs.len();
+    if let Some(first) = paragraphs.first() {
+        height += TEXT_EXTRA * style.size(first.level);
+    }
+    for (n, p) in paragraphs.iter().enumerate() {
+        let size = style.size(p.level);
+        let [latin, east_asian, complex] = &p.faces;
+        let faces = Faces {
+            latin: latin.as_deref().or(faces.latin),
+            east_asian: east_asian.as_deref().or(faces.east_asian),
+            complex: complex.as_deref().or(faces.complex),
+        };
+        let indent = if style.bulleted(p.level) {
+            size * BULLET_INDENT + BULLET_INDENT_PT
+        } else {
+            0.0
+        };
+        let available = ((width - indent) * PX_PER_PT).max(0.0);
+        let run = DrawRun {
+            text: &p.text,
+            size,
+            bold: p.bold,
+            faces,
+            hanging: HangingMarks::None,
+        };
+        let line = m.line_box(&p.text, faces).unwrap_or_else(|| m.line_height_ratio(faces)) * size;
+        let lines = wrap(&[run], available, m);
+        for segments in &lines {
+            let used: f64 = segments.iter().map(|s| m.width(&s.text, size, p.bold, faces)).sum();
+            if used > available * (1.0 + 1e-6) + 1e-6 {
+                fits = false;
+            }
+        }
+        height += lines.len().max(1) as f64 * line * LINE_SPACING;
+        if n + 1 < count {
+            height += style.space_after(p.level) * line;
+        }
+    }
+    (height, fits)
+}

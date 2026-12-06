@@ -56,6 +56,11 @@ impl StyleSheet {
             .unwrap_or_default()
     }
 
+    /// Whether each cell format locks its cells (on a protected sheet).
+    pub(crate) fn locked(&self) -> super::Locked {
+        super::Locked::of(self.xfs().into_iter().map(AsRef::as_ref))
+    }
+
     /// How many cell formats there are.
     pub(crate) fn count(&self) -> usize {
         self.xfs().len()

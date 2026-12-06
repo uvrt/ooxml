@@ -40,8 +40,8 @@ fn every_frozen_answer_of_a_decks_table_from_a_source_is_the_rust_hosts() {
     let counted = replay(&values.join("values.jsonl"), "frozen-pptx-values.json", |case| {
         replayer.frozen_of("frozen/pptx-agent/values", case)
     });
-    // ppt_add_table's continue (T5) and edit_chart (T6) wait for their ports
     assert!(counted.equal > 0);
+    assert_eq!(counted.waiting_forms, 0, "every deck table and chart form is ported");
 }
 
 /// What a replay of frozen answers counted.

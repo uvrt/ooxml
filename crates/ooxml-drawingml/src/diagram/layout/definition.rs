@@ -1,10 +1,11 @@
 //! Owns: a SmartArt layout definition (`dgm:layoutDef`, ppt/diagrams/layoutN.xml) read as data:
 //! its layout nodes with their variables, algorithms, shapes and `presOf`, and the `forEach`
-//! and `choose`/`if`/`else` that repeat and select them, in document order. Constraints and
-//! rules are read with their evaluation (R3c-4b-2).
+//! and `choose`/`if`/`else` that repeat and select them, in document order, with their
+//! constraints and rules ([`super::constraints`]).
 //!
 //! Must not: walk a data model, choose a branch or lay anything out ([`super::presentation`]).
 
+use super::constraints::{constraints, rules, Constraint, Rule};
 use ooxml_xml::view::{attr, attr_num, elements, local};
 use ooxml_xml::Element;
 use std::collections::HashMap;
@@ -46,6 +47,10 @@ pub enum Atom {
     ForEach(ForEach),
     /// `dgm:choose`.
     Choose(Choose),
+    /// `dgm:constrLst`.
+    Constraints(Vec<Constraint>),
+    /// `dgm:ruleLst`.
+    Rules(Vec<Rule>),
 }
 
 /// `dgm:alg`: the algorithm's type and its parameters, as written.
@@ -274,6 +279,8 @@ fn body(element: &Element) -> Vec<Atom> {
                         .collect(),
                 }),
                 "shape" => Atom::Shape(shape(e)),
+                "constrLst" => Atom::Constraints(constraints(e)),
+                "ruleLst" => Atom::Rules(rules(e)),
                 "presOf" => Atom::PresentationOf(iteration(e)),
                 "layoutNode" => Atom::Node(layout_node(e)),
                 "forEach" => Atom::ForEach(ForEach {

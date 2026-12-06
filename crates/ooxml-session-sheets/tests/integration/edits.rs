@@ -111,3 +111,85 @@ fn a_tables_header_is_refused_with_the_read_of_it_as_way_out_and_nothing_changes
     assert_eq!(shown(&s, &d, "Stock!A1"), before);
     assert_eq!(s.snapshot(&id).unwrap().number(), 0);
 }
+
+/// Stock (an Excel table, C5 a formula), Notes (protected, no cell unlocked) and Returns.
+const PROTECTED_BOOK: &[u8] = include_bytes!(
+    "../../../ooxml-oracle/frozen/xlsx-agent/streams/inputs/af8d00178e71aa7ca550852fb14aeb923fc1217c5440b44fd2c650fa0b6cc2a8.xlsx"
+);
+
+fn refused_code(done: &Value) -> &str {
+    assert_eq!(done["ok"], json!(false), "{done}");
+    done["error"]["details"]["code"].as_str().unwrap_or_default()
+}
+
+#[test]
+fn a_protected_sheets_locked_cells_are_refused_with_its_unlocked_cells_and_the_way_out() {
+    // measured: Excel leaves a locked cell of a protected sheet as it is (protection-excel.json)
+    let s = session();
+    let id = s.open(Arc::from(PROTECTED_BOOK), DocKind::Xlsx, "book.xlsx").unwrap();
+    let d = id.to_string();
+    let done = call(
+        &s,
+        "xlsx_set_cells",
+        json!({"doc": d, "cells": [{"address": "Returns!B3", "number": 1}, {"address": "Notes!C3", "number": 1}]}),
+    );
+    assert_eq!(refused_code(&done), "protected");
+    let message = done["error"]["message"].as_str().unwrap();
+    assert!(
+        message.contains("(sheet Notes's sheetProtection): only unlocked cells are written; it has no unlocked cells"),
+        "{message}"
+    );
+    assert!(message.ends_with("(Notes!C3)"), "{message}");
+    assert_eq!(
+        done["error"]["try_call"]["arguments"]["target"],
+        json!("Notes!C3"),
+        "{done}"
+    );
+    assert_eq!(s.snapshot(&id).unwrap().number(), 0);
+}
+
+#[test]
+fn the_hosts_write_policy_refuses_cells_and_formulas_outside_it() {
+    use ooxml_tools_sheets::config::{policy, SessionConfig};
+    let s = session();
+    let config = SessionConfig {
+        tables: None,
+        policies: vec![
+            policy(&json!({"cells": ["Stock!C2:C5", "Returns!"], "formulas": false})).unwrap(),
+            policy(&json!({"cells": ["Stock!C:C"], "replace_formulas": false})).unwrap(),
+        ],
+    };
+    s.format_settings().set(DocKind::Xlsx, Arc::new(config));
+    let id = s.open(Arc::from(PROTECTED_BOOK), DocKind::Xlsx, "book.xlsx").unwrap();
+    let d = id.to_string();
+    let set = |cell: Value| call(&s, "xlsx_set_cells", json!({"doc": d, "cells": [cell]}));
+    // narrowed: Returns is in the first policy only
+    assert_eq!(
+        refused_code(&set(json!({"address": "Returns!B3", "number": 1}))),
+        "not_writable"
+    );
+    assert_eq!(
+        refused_code(&set(json!({"address": "Stock!B3", "text": "x"}))),
+        "not_writable"
+    );
+    assert_eq!(
+        refused_code(&set(json!({"address": "Stock!C3", "formula": "=1+1"}))),
+        "formulas_not_allowed"
+    );
+    let over = call(
+        &s,
+        "xlsx_set_cells",
+        json!({"doc": d, "replace_formulas": true, "cells": [{"address": "Stock!C5", "number": 1}]}),
+    );
+    assert_eq!(refused_code(&over), "formulas_not_allowed");
+    assert!(
+        over["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("the policy writes over none"),
+        "{over}"
+    );
+    assert_eq!(s.snapshot(&id).unwrap().number(), 0);
+    write(&s, &d, "Stock!C3", 7);
+    assert_eq!(s.snapshot(&id).unwrap().number(), 1);
+}
