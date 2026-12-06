@@ -46,3 +46,11 @@ case = "test_record_values::test_add_after_a_recorded_key_changed_in_the_workboo
 at = 4
 fields = ["result"]
 cause = "Phase 4 E3-3c: xlsx_record_values with add is taken up after xlsx_set_cells (waiting for E5) in a new session holding the edited package but not d:grade, so it records a new dataset (with the add warning) where 0.1, adding to d:grade, refused add_stale; E5 restores the answer"
+
+[[difference]]
+decision = "set-cells-format-way-out-2026-12-06"
+stream = "tests/test_set_cells"
+case = "test_set_cells::test_xlsx_set_cells_refuses_with_every_problem_and_changes_nothing#1"
+at = 6
+fields = ["result.error.valid_options", "result.error.valid_options[0]"]
+cause = "Phase 4 E5-1a-2/E5-1b: format given without date is refused (invalid_arguments) with its way out, valid_options [\"date\"] (tool design rule 2), where 0.1 listed none"

@@ -53,7 +53,7 @@ impl Cancel for Never {
     }
 }
 
-/// A host of decks with `deck` open as `d1`.
+/// A host of decks with `deck` open as `d1` (slides_batch_refs, slides_checked).
 pub fn session(deck: &[u8]) -> HostSession {
     let formats: Vec<Arc<dyn Format>> = vec![Arc::new(SlidesFormat::default())];
     let host = Arc::new(Host::new(formats, HostSettings::default(), Arc::new(HostTools)));

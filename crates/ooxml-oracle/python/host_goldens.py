@@ -157,7 +157,12 @@ ALLOWED_RULES = frozenset({1})
 #: across the box as a block (observations/text-anchorctr-horizontal.json) -- main's ruling, 2026-12-04;
 #: a workbook's saved formula values Excel recalculates on open are refused, never served --
 #: main's X1 ruling, 2026-12-02, docs/architecture/README.md; touched is judged against each op's own
-#: version; 0.1 judged earlier ops against the batch's final package -- main's T6d ruling, 2026-12-05).
+#: version; 0.1 judged earlier ops against the batch's final package -- main's T6d ruling, 2026-12-05;
+#: xlsx_set_cells' format given without a date is refused with the call that gives one (rule 2) --
+#: main's E5-1b ruling, 2026-12-06; a written cell's identical cell format is reused, as Excel's own
+#: save converges on, where 0.1 appended a duplicate, so a scoped undo after a wrapped write that
+#: added no format does not list xl/styles.xml as entangled -- main's E5-1b ruling, 2026-12-06,
+#: the E5-1b differential's 16 cases (call 30 of the made-up books, 26 and 49 in the corpus)).
 #: src/host_replay.rs's DECISIONS
 #: is the same set (its test reads this one).
 ALLOWED_DECISIONS = frozenset({"structured-problems-2026-11-25", "optimistic-batches-2026-11-25",
@@ -170,6 +175,8 @@ ALLOWED_DECISIONS = frozenset({"structured-problems-2026-11-25", "optimistic-bat
                                "wordartvert-stacked-2026-12-02", "autonum-schemes-2026-12-02",
                                "embedded-not-on-host-2026-12-02", "missing-face-calibri-2026-12-02",
                                "stale-saved-values-refused-2026-12-02",
+                               "set-cells-format-way-out-2026-12-06",
+                               "xf-reuse-identical-2026-12-06",
                                "fallback-follows-windows-2026-12-03",
                                "alternate-content-requires-2026-12-03",
                                "anchor-centre-2026-12-04",
@@ -177,8 +184,7 @@ ALLOWED_DECISIONS = frozenset({"structured-problems-2026-11-25", "optimistic-bat
                                "saved-size-from-rust-zip-2026-12-05",
                                "stamp-prefix-fixed-2026-12-04",
                                "png-encoder-bytes-equal-pixels-2026-12-05",
-                               "deck-move-checks-moved-slide-2026-12-05",
-                               "deck-slide-refs-wait-for-t5b-2026-12-05"})
+                               "deck-move-checks-moved-slide-2026-12-05"})
 #: Repository folders whose files an input may name instead of a copy in host/inputs.
 REPOSITORY_INPUTS = (ORACLE / "fixtures", ORACLE / "corpus", ORACLE / "cases" / "inputs",
                      DOCX_AGENT / "tests" / "goldens")

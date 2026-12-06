@@ -101,7 +101,7 @@ pub struct Known {
 /// The user decisions an entry may give instead of a rule: the same set as
 /// `python/host_goldens.py`'s `ALLOWED_DECISIONS` (a test holds them equal), each recorded with
 /// its reason there.
-pub const DECISIONS: [&str; 27] = [
+pub const DECISIONS: [&str; 28] = [
     "structured-problems-2026-11-25",
     "optimistic-batches-2026-11-25",
     "limits-in-details-2026-11-25",
@@ -120,6 +120,8 @@ pub const DECISIONS: [&str; 27] = [
     "embedded-not-on-host-2026-12-02",
     "missing-face-calibri-2026-12-02",
     "stale-saved-values-refused-2026-12-02",
+    "set-cells-format-way-out-2026-12-06",
+    "xf-reuse-identical-2026-12-06",
     "fallback-follows-windows-2026-12-03",
     "alternate-content-requires-2026-12-03",
     "anchor-centre-2026-12-04",
@@ -128,7 +130,6 @@ pub const DECISIONS: [&str; 27] = [
     "stamp-prefix-fixed-2026-12-04",
     "png-encoder-bytes-equal-pixels-2026-12-05",
     "deck-move-checks-moved-slide-2026-12-05",
-    "deck-slide-refs-wait-for-t5b-2026-12-05",
 ];
 
 /// The known differences in `text` (the TOML subset the file uses: `[[difference]]` tables

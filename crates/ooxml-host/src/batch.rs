@@ -102,10 +102,8 @@ struct Attempt {
     /// op over the session's limit refused as it defines (`CallDatasets::define`), a failed
     /// op's taken back; kept once the batch is published.
     datasets_of: CallDatasets,
-    /// What the applied ops made, by document: the first op's `before`, the last's version.
-    made: BTreeMap<String, CallMade>,
     /// What each applied op that changed its document made, in op order: `(op, document,
-    /// versions)`, for the batch's `touched_by_op`.
+    /// versions)`, for the batch's `touched_by_op` and checks.
     op_made: Vec<(usize, String, CallMade)>,
     /// The first op the deadline stopped, and when.
     stopped: Option<(usize, f64)>,
@@ -238,7 +236,7 @@ impl HostSession {
         }
         let mut done = Done::new(String::new());
         if run.split > 0 && !published.is_empty() {
-            self.batch_checks(named, published, &context, &mut done);
+            self.batch_checks(named, published, &attempt.op_made, &context, &mut done);
         }
         let mut result = ToolResult::done(done);
         self.batch_touched(named, published, &attempt.op_made, &mut result);
@@ -562,12 +560,14 @@ impl HostSession {
         Ok(())
     }
 
-    /// The checks of each document the batch names, of the version it published: one
+    /// The checks of each document the batch names, of the version it published, with what
+    /// its ops made there merged in op order ([`ooxml_session::FormatDoc::merged_made`]): one
     /// document's as they are, several's by document.
     fn batch_checks(
         &self,
         named: &[String],
         published: &BTreeMap<String, Published>,
+        op_made: &[(usize, String, CallMade)],
         context: &CallContext,
         done: &mut Done<Value>,
     ) {
@@ -583,7 +583,12 @@ impl HostSession {
                 Some(p) => (p.previous.as_ref(), p.version.clone()),
                 None => (None, format.stored().head()),
             };
-            if let Some(checks) = format.batch_checks(before, &at, context, &cancel) {
+            let made = op_made
+                .iter()
+                .filter(|(_, of, _)| of == doc)
+                .filter_map(|(_, _, made)| made.format.clone())
+                .reduce(|earlier, later| format.merged_made(earlier, later));
+            if let Some(checks) = format.batch_checks(before, &at, made.as_deref(), context, &cancel) {
                 found.push((doc.clone(), checks));
             }
         }
@@ -1068,15 +1073,7 @@ impl Run<'_> {
                 attempt.deferred.push((index, inner.deferred));
             }
             if let Some(made) = inner.made {
-                attempt.op_made.push((index, doc.to_owned(), made.clone()));
-                attempt
-                    .made
-                    .entry(doc.to_owned())
-                    .and_modify(|m| {
-                        m.last = made.last.clone();
-                        m.format.clone_from(&made.format);
-                    })
-                    .or_insert(made);
+                attempt.op_made.push((index, doc.to_owned(), made));
             }
         }
         Ok(())

@@ -3,28 +3,28 @@
 //! measured for what `include` asks -- fit and collisions ([`crate::checks::facts`], `boxes`
 //! adding text boxes whose boxes overlap), each slide's problem and design facts (`facts`,
 //! `design`: [`slide_facts`]), its empty paragraphs between text (`layout`:
-//! [`empty_paragraphs`]) and the validation delta with the problems now (`validate`) -- the
-//! facts kept per version by what was asked ([`crate::CheckMemo`]) and the reply's summary
-//! counted as 0.1 counts it.
+//! [`empty_paragraphs`]) and the validation delta with the problems now (`validate`), and on
+//! request its tightest spacings (`spacing`: [`spacing`]) and its text in low contrast
+//! (`contrast`: [`contrast`]) -- the facts kept per version by what was asked
+//! ([`crate::CheckMemo`]) and the reply's summary counted as 0.1 counts it.
 //!
 //! The host does `include: ["numbers"]`, `scale` and the whole-deck `validation`.
 //!
-//! Must not: change the deck. `spacing` and `contrast` are refused as not supported yet
-//! (their port is lane ph4-cs's CS2).
+//! Must not: change the deck.
 
+mod contrast;
 mod empty_paragraphs;
 mod slide_facts;
+mod spacing;
 
-use crate::call::{DeckCall, SERVED};
+use crate::call::DeckCall;
 use crate::checks::{facts, Wanted};
 use crate::problems::validation;
 use crate::read::read_slides::slide_numbers;
+use ooxml_base::pyfmt::g;
 use ooxml_base::Cancel;
-use ooxml_slides::provenance::tags::FACTS_TAG;
-use ooxml_slides::Deck;
 use ooxml_tools::{ArgEnum, Done, Refusal, ToolError, TryCall, WayOut};
 use ooxml_tools_shared::{Check, CheckInclude};
-use ooxml_xml::view::{attr, elements, local};
 use serde_json::{Map, Value};
 use std::sync::Arc;
 
@@ -44,27 +44,13 @@ const COUNTED: [&str; 6] = [
     "missing_slides",
 ];
 
-/// The decision that keeps a save of a deck holding slide numbers written by reference
-/// waiting for T5b-2, which renumbers them as the save does.
-pub const SLIDE_REFS_WAIT: &str = "deck-slide-refs-wait-for-t5b-2026-12-05";
-
 /// `check` on a deck.
 ///
 /// # Errors
 /// 0.1's refusals of a document's arguments (`invalid_arguments` at the field), of a slide
-/// the deck does not have (`not_found`); `not_supported` for `spacing` and `contrast`;
-/// `timeout` when `cancel` asks to
-/// stop.
+/// the deck does not have (`not_found`); `timeout` when `cancel` asks to stop.
 pub fn check(args: &Check, call: &DeckCall<'_>, cancel: &dyn Cancel) -> Result<Done<Value>, ToolError> {
     refuse_document_arguments(args, call)?;
-    for (name, given) in [
-        ("spacing", args.spacing.is_some()),
-        ("contrast", args.contrast.is_some()),
-    ] {
-        if given {
-            return Err(waiting(&format!("check {name} on a deck")));
-        }
-    }
     let wanted: Vec<CheckInclude> = args.include.clone().unwrap_or_else(|| DECK_FACTS.to_vec());
     let mut notes = Vec::new();
     for part in &wanted {
@@ -84,12 +70,18 @@ pub fn check(args: &Check, call: &DeckCall<'_>, cancel: &dyn Cancel) -> Result<D
         .filter_map(|n| deck.slides().get(n - 1).map(|s| s.id))
         .collect();
     let boxes = args.boxes.unwrap_or(false);
-    let key = memo_key(&ids, &wanted, boxes, call.date);
+    let asked = Asked {
+        wanted: &wanted,
+        boxes,
+        below: args.spacing,
+        minimum: args.contrast,
+    };
+    let key = memo_key(&ids, &asked, call.date);
     let memo = call.checking.memo.filter(|_| !call.batch);
     let found = match memo.and_then(|m| m.get(&key)) {
         Some(found) => found,
         None => {
-            let found = Arc::new(measure(call, &ids, &wanted, boxes, cancel)?);
+            let found = Arc::new(measure(call, &ids, &asked, cancel)?);
             if let Some(memo) = memo {
                 memo.put(key, Arc::clone(&found));
             }
@@ -100,19 +92,28 @@ pub fn check(args: &Check, call: &DeckCall<'_>, cancel: &dyn Cancel) -> Result<D
     if !notes.is_empty() {
         data.insert("notes".into(), Value::from(notes));
     }
-    let mut done = Done::new(summary(&data));
+    let mut done = Done::new(summary(&data, &asked));
     done.data = Some(Value::Object(data));
     Ok(done)
 }
 
-/// The facts of slides `ids` that `wanted` asks for (0.1's `measure`).
+/// What a check asks: the parts `include` names, whether text boxes whose boxes overlap are
+/// collisions, the spacing threshold (pt) and the contrast threshold (`n`:1).
+struct Asked<'a> {
+    wanted: &'a [CheckInclude],
+    boxes: bool,
+    below: Option<f64>,
+    minimum: Option<f64>,
+}
+
+/// The facts of slides `ids` that `asked` asks for (0.1's `measure`).
 fn measure(
     call: &DeckCall<'_>,
     ids: &[u32],
-    wanted: &[CheckInclude],
-    boxes: bool,
+    asked: &Asked<'_>,
     cancel: &dyn Cancel,
 ) -> Result<Map<String, Value>, ToolError> {
+    let (wanted, boxes) = (asked.wanted, asked.boxes);
     let has = |part: CheckInclude| wanted.contains(&part);
     let deck = call.deck;
     let mut data = Map::new();
@@ -120,19 +121,27 @@ fn measure(
         "slides".into(),
         Value::from(ids.iter().map(|id| format!("s:{id}")).collect::<Vec<_>>()),
     );
-    let asked = Wanted {
+    let fits = Wanted {
         fit: has(CheckInclude::Fit),
         collisions: has(CheckInclude::Collisions),
         boxes,
     };
-    if asked.fit || asked.collisions {
-        data.extend(facts(deck, ids, call.measuring(), call.checking.minimums, asked));
+    if fits.fit || fits.collisions {
+        data.extend(facts(deck, ids, call.measuring(), call.checking.minimums, fits));
     }
     stopped(cancel, "check")?;
     if has(CheckInclude::Facts) || has(CheckInclude::Design) {
         let found = slide_facts(deck, ids, call.measuring(), has(CheckInclude::Facts))
             .map_err(|e| ToolError::internal(e.to_string(), "check"))?;
         data.insert("facts".into(), Value::from(found));
+    }
+    if let Some(below) = asked.below {
+        stopped(cancel, "check")?;
+        data.extend(spacing::spacing_json(deck, ids, call.measuring(), below));
+    }
+    if let Some(minimum) = asked.minimum {
+        stopped(cancel, "check")?;
+        data.extend(contrast::contrast_json(deck, ids, minimum));
     }
     if has(CheckInclude::Layout) {
         let mut found = Vec::new();
@@ -162,17 +171,25 @@ fn measure(
 }
 
 /// What a check's facts are kept by: the slides, what it asked (once each, in order), the
-/// boxes and the call's date (date fields are laid out at it).
-fn memo_key(ids: &[u32], wanted: &[CheckInclude], boxes: bool, date: &str) -> String {
-    let mut parts: Vec<&str> = wanted.iter().map(|p| p.as_str()).collect();
+/// boxes, the spacing and contrast thresholds and the call's date (date fields are laid out
+/// at it).
+fn memo_key(ids: &[u32], asked: &Asked<'_>, date: &str) -> String {
+    let mut parts: Vec<&str> = asked.wanted.iter().map(|p| p.as_str()).collect();
     parts.sort_unstable();
     parts.dedup();
-    format!("{ids:?}|{}|{boxes}|{date}", parts.join(","))
+    format!(
+        "{ids:?}|{}|{}|{:?}|{:?}|{date}",
+        parts.join(","),
+        asked.boxes,
+        asked.below,
+        asked.minimum
+    )
 }
 
-/// The summary: the fit and collision facts counted, the new validation problems, and how
-/// many texts hold empty paragraphs where `layout` was asked for (0.1's).
-fn summary(data: &Map<String, Value>) -> String {
+/// The summary: the fit and collision facts counted, the new validation problems, the
+/// spacings and the texts in low contrast found where asked for (listed and left out), and
+/// how many texts hold empty paragraphs where `layout` was asked for (0.1's).
+fn summary(data: &Map<String, Value>, asked: &Asked<'_>) -> String {
     let count: usize = COUNTED
         .iter()
         .filter_map(|k| data.get(*k).and_then(Value::as_array))
@@ -184,6 +201,18 @@ fn summary(data: &Map<String, Value>) -> String {
         .and_then(Value::as_array)
         .map_or(0, Vec::len);
     let mut said = format!("{count} fit/collision fact(s), {new} new validation problem(s)");
+    let found = |listed: &str, left_out: &str| {
+        data.get(listed).and_then(Value::as_array).map_or(0, Vec::len)
+            + data.get(left_out).and_then(Value::as_u64).map_or(0, |n| n as usize)
+    };
+    if let Some(below) = asked.below {
+        let n = found("spacing", "spacing_left_out");
+        said.push_str(&format!(", {n} spacing(s) below {} pt", g(below)));
+    }
+    if let Some(minimum) = asked.minimum {
+        let n = found("contrast", "contrast_left_out");
+        said.push_str(&format!(", {n} text(s) below {}:1 contrast", g(minimum)));
+    }
     if let Some(empty) = data
         .get("layout")
         .and_then(|l| l.get("empty_paragraphs"))
@@ -240,39 +269,6 @@ pub(crate) fn without(call: &DeckCall<'_>, name: &str) -> TryCall {
         arguments,
         fill: Vec::new(),
     }
-}
-
-/// A form of `check` not ported yet: refused, the tools a deck is served by the way out.
-pub(crate) fn waiting(form: &str) -> ToolError {
-    let way_out = WayOut::names(SERVED).unwrap_or_else(|| WayOut::one(Value::from(SERVED[0])));
-    ToolError::not_supported(form, way_out)
-}
-
-/// Whether a shape of the deck keeps a slide number written by reference: a text fact whose
-/// source is a slide (`{{slide:s:262}}`, 0.1's `slidenumbers`) in a tags part's `p:tag`. Decision
-/// [`SLIDE_REFS_WAIT`]: T5b ports their facts and removes this.
-pub(crate) fn holds_slide_references(deck: &Deck) -> bool {
-    let package = deck.package();
-    package
-        .part_names()
-        .iter()
-        .filter(|name| name.starts_with("ppt/tags/"))
-        .filter_map(|name| package.tree(name).ok().flatten())
-        .any(|tree| {
-            elements(tree.root())
-                .filter(|e| local(e) == "tag" && attr(e, "name") == Some(FACTS_TAG))
-                .filter_map(|e| attr(e, "val"))
-                .filter_map(|val| serde_json::from_str::<Value>(val).ok())
-                .any(|record| {
-                    record.get("facts").and_then(Value::as_array).is_some_and(|facts| {
-                        facts.iter().any(|f| {
-                            f.get("source")
-                                .and_then(Value::as_str)
-                                .is_some_and(|s| s.starts_with("slide:"))
-                        })
-                    })
-                })
-        })
 }
 
 /// `tool`'s refusal to go on where `cancel` asks it to stop.
