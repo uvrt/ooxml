@@ -8,6 +8,7 @@
 
 mod checked;
 mod dated;
+mod guards;
 mod set_cells;
 
 pub use set_cells::xlsx_set_cells;
@@ -100,6 +101,13 @@ fn message_of(code: &str) -> &'static str {
         "shared_formula" => {
             "the cell holds a shared formula whose references cannot be moved safely to the group's other cells"
         }
+        "protected" => {
+            "the sheet is protected: its locked cells, and what its protection does not allow, are not changed"
+        }
+        "not_writable" => "the host's write policy does not let this cell be written",
+        "formulas_not_allowed" => "the host's write policy writes no formula here",
+        "bad_policy" => "the host's write policy names what the workbook does not have",
+        "capacity_row" => "the cell is in a table's free capacity, where a row is started by key",
         "not_expected" => "the cell does not hold what the call expected",
         "revision" => "the workbook is not at the version the call expected",
         _ => "the edit was refused",

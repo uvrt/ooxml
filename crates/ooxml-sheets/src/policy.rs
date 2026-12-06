@@ -219,13 +219,13 @@ fn new_rows(
     out: &mut HashMap<String, Vec<Area>>,
 ) -> Result<(), PolicyError> {
     let at = format!("{path}.new_rows");
-    let Some(capacity) = region.capacity else {
+    if region.capacity.is_none() {
         return Err(refused(
             &at,
             format!("{name} has no capacity to take new rows: declare one (capacity)"),
             Vec::new(),
         ));
-    };
+    }
     let Some(key) = region.key.as_deref() else {
         return Err(refused(
             &at,
@@ -236,37 +236,27 @@ fn new_rows(
     let key = region
         .column_index(key)
         .map_err(|e| PolicyError::Unreadable(e.message))?;
-    // 0.1's `capacity_rows`: the first part's rows, from the first data row.
-    let (sheet, first, last, columns) = match &region.span {
-        Some(span) => {
-            let Some(part) = span.parts.first() else {
-                return Ok(());
-            };
-            (part.sheet.clone(), part.first, part.last, span.columns.clone())
-        }
-        None => {
-            let first = region.area.first.row + region.header_rows;
-            let last = region.data().map_or(first - 1, |d| d.last.row);
-            let columns = (region.area.first.column..=region.area.last.column).collect();
-            (region.sheet.clone(), first, last, columns)
-        }
+    let Some(room) = region.capacity_rows() else {
+        return Ok(());
     };
-    let end = first + capacity - 1;
-    if last >= end {
+    if room.last >= room.end {
         return Ok(());
     }
     let mut wanted: Vec<usize> = own.to_vec();
     wanted.push(key);
     wanted.sort_unstable();
     wanted.dedup();
-    let part = part_of(workbook, &sheet);
+    let part = part_of(workbook, &room.sheet);
     for index in wanted {
-        let Some(column) = columns.get(index).copied() else {
+        let Some(column) = room.columns.get(index).copied() else {
             continue;
         };
         out.entry(part.clone()).or_default().push(Area {
-            first: Cell { row: last + 1, column },
-            last: Cell { row: end, column },
+            first: Cell {
+                row: room.last + 1,
+                column,
+            },
+            last: Cell { row: room.end, column },
         });
     }
     Ok(())
