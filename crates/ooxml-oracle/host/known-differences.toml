@@ -1208,3 +1208,23 @@ case_glob = "*test_measure_table.py::test_measuring_refusals"
 tool = "ppt_add_table"
 fields = ["result.error.valid_options"]
 cause = "Phase 4 T4c (ooxml-tools-slides tables::measure): measuring with no width is refused in 0.1's words, offering a width (rule 2's way out; 0.1 offered none)"
+
+# ppt_add_table's continue form with from refuses a box with no width offering a width, as the
+# measure form does (T4c). Phase 4 T5c-1.
+[[difference]]
+rule = 1
+stream = "frozen/pptx-agent/values"
+case_glob = "*test_continue_table.py::test_continuing_refusals"
+tool = "ppt_add_table"
+fields = ["result.error.valid_options"]
+cause = "Phase 4 T5c-1 (ooxml-tools-slides tables::continued): continuing with no width is refused in 0.1's words, offering a width (rule 2's way out; 0.1 offered none)"
+
+# stamp-prefix-fixed-2026-12-04: a continued table's slides differ from 0.1's only in their id stamps'
+# prefixes (pa where 0.1's lxml wrote ns0 on the stamps it made), compared part by part.
+[[difference]]
+decision = "stamp-prefix-fixed-2026-12-04"
+stream = "frozen/pptx-agent/values"
+case_glob = "*test_continue_table.py::test_*"
+tool = "ppt_add_table"
+fields = ["after.ppt/slides/slide3.xml", "after.ppt/slides/slide4.xml", "after.ppt/slides/slide5.xml", "after.ppt/slides/slide6.xml", "after.ppt/slides/slide7.xml", "after.ppt/slides/slide8.xml", "after.ppt/slides/slide9.xml"]
+cause = "Phase 4 T5c-1: the slides ppt_add_table continue placed or added differ from 0.1's only in their id stamps' prefixes (each part compared with both prefixes made one)"
