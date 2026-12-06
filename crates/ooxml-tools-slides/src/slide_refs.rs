@@ -412,7 +412,11 @@ impl DeckEdit for Renumber {
     fn prepare(&self, working: &mut Working) -> Result<Value, ToolError> {
         let renumbered = keep_current(working, true)?;
         // (nothing written: no step, and the save writes the deck it was handed)
-        let deck = if renumbered.is_empty() { None } else { Some(working.deck_now()?) };
+        let deck = if renumbered.is_empty() {
+            None
+        } else {
+            Some(working.deck_now()?)
+        };
         *self.saved.lock().unwrap_or_else(PoisonError::into_inner) = deck;
         Ok(Value::from(renumbered))
     }

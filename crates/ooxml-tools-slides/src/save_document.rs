@@ -23,8 +23,8 @@ use crate::read::outline::outline;
 use crate::read::read_slides::read_error;
 use crate::slide_refs::kept_for_save;
 use ooxml_base::Cancel;
-use ooxml_slides::Deck;
 use ooxml_slides::saving::saved_as;
+use ooxml_slides::Deck;
 use ooxml_tools::{Done, File, Refusal, ToolError, WayOut};
 pub use ooxml_tools_shared::{SaveDocument, SaveFormat};
 use serde_json::{Map, Value};
@@ -107,7 +107,10 @@ pub fn save_document(args: &SaveDocument, call: &DeckCall<'_>, cancel: &dyn Canc
         data.insert("unresolved".into(), Value::Object(left));
     }
     if !renumbered.is_empty() {
-        data.insert("slide_numbers".into(), Value::from(renumbered.into_iter().take(LISTED).collect::<Vec<_>>()));
+        data.insert(
+            "slide_numbers".into(),
+            Value::from(renumbered.into_iter().take(LISTED).collect::<Vec<_>>()),
+        );
     }
     let mut done = Done::new(summary);
     done.data = Some(Value::Object(data));
