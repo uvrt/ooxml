@@ -193,3 +193,81 @@ fn the_hosts_write_policy_refuses_cells_and_formulas_outside_it() {
     write(&s, &d, "Stock!C3", 7);
     assert_eq!(s.snapshot(&id).unwrap().number(), 1);
 }
+
+/// Stock: Item and Qty, three rows (Kettle, Lamp, Mug), declared `stock` with room for ten
+/// data rows (rows 2 to 11).
+fn stock_session() -> (ooxml_session::Session, String) {
+    use ooxml_sheets::{NewBook, NewCell, NewValue};
+    use ooxml_tools_sheets::config::{declarations, SessionConfig};
+    let text = |column, t: &str| NewCell {
+        column,
+        value: NewValue::Text(t.into()),
+        style: 0,
+    };
+    let number = |column, n| NewCell {
+        column,
+        value: NewValue::Number(n),
+        style: 0,
+    };
+    let mut rows = vec![(1, vec![text(1, "Item"), text(2, "Qty")])];
+    for (row, item) in [(2, "Kettle"), (3, "Lamp"), (4, "Mug")] {
+        rows.push((row, vec![text(1, item), number(2, f64::from(row))]));
+    }
+    let bytes = NewBook {
+        sheet: "Stock".into(),
+        rows,
+        dimension: "A1:B4".into(),
+        formats: Vec::new(),
+    }
+    .write()
+    .unwrap();
+    let s = session();
+    let config = SessionConfig {
+        tables: Some(
+            declarations(&json!({"name": "stock", "sheets": "Stock", "header_row": 1, "key": "Item", "capacity": 10}))
+                .unwrap(),
+        ),
+        policies: Vec::new(),
+    };
+    s.format_settings().set(DocKind::Xlsx, Arc::new(config));
+    let d = s.open(Arc::from(bytes.as_slice()), DocKind::Xlsx, "stock.xlsx").unwrap().to_string();
+    (s, d)
+}
+
+#[test]
+fn values_by_key_find_their_row_and_new_keys_start_the_rows_the_call_names() {
+    let (s, d) = stock_session();
+    let set = |cells: Value| call(&s, "xlsx_set_cells", json!({"doc": d, "cells": cells}));
+    let done = set(json!([{"address": "t:stock/Lamp/Qty", "number": 9}]));
+    assert_eq!(done["data"]["cells"], json!([{"a": "Stock!B3", "old": "number"}]), "{done}");
+    // a key no row has starts the row the item names, its key cell first
+    let done = set(json!([{"address": "t:stock/Pan/Qty", "number": 5, "row": 5}]));
+    assert_eq!(done["data"]["new_rows"], json!(["Stock!A5"]), "{done}");
+    assert_eq!(done["data"]["written"], json!(2), "{done}");
+    let pan = shown(&s, &d, "Stock!A5");
+    assert!(pan.to_string().contains("Pan"), "{pan}");
+    // the next version holds the row: the key is found, the capacity's next free row is 6
+    let done = set(json!([{"address": "t:stock/Pan/Qty", "number": 6}]));
+    assert_eq!(done["data"]["cells"], json!([{"a": "Stock!B5", "old": "number"}]), "{done}");
+    let gap = set(json!([{"address": "t:stock/Cup/Qty", "number": 1, "row": 7}]));
+    assert_eq!(refused_code(&gap), "capacity_gap");
+    assert!(gap["error"]["message"].as_str().unwrap().contains("the next free row of t:stock is 6"), "{gap}");
+    assert_eq!(gap["error"]["details"]["addresses"], json!(["allocate[0]"]), "{gap}");
+    assert_eq!(refused_code(&set(json!([{"address": "t:stock/Cup/Qty", "number": 1, "row": 5}]))), "data_row");
+    assert_eq!(refused_code(&set(json!([{"address": "t:stock/Cup/Qty", "number": 1, "row": 30}]))), "not_capacity");
+    assert_eq!(refused_code(&set(json!([{"address": "t:stock/Mug/Qty", "number": 1, "row": 6}]))), "existing_key");
+    // a key is cell content: the refusal names the item by its place, and reads the table
+    let missing = set(json!([{"address": "Stock!B2", "number": 1}, {"address": "t:stock/Cup/Qty", "number": 1}]));
+    assert_eq!(refused_code(&missing), "missing_key");
+    assert_eq!(missing["error"]["details"]["addresses"], json!(["cells[1]"]), "{missing}");
+    assert_eq!(missing["error"]["try_call"]["arguments"]["target"], json!("t:stock"), "{missing}");
+    assert_eq!(refused_code(&set(json!([{"address": "t:stock/#2/Qty", "number": 1}]))), "positional");
+    assert_eq!(refused_code(&set(json!([{"address": "Stock!A7", "text": "x"}]))), "capacity_row");
+    let row = set(json!([{"address": "Stock!B2", "number": 1, "row": 5}]));
+    assert_eq!(row["error"]["field"], json!("cells[0].row"), "{row}");
+    // undone, the new row leaves the table: its key is missing again
+    for _ in 0..2 {
+        assert_eq!(call(&s, "undo", json!({"doc": d}))["ok"], json!(true));
+    }
+    assert_eq!(refused_code(&set(json!([{"address": "t:stock/Pan/Qty", "number": 1}]))), "missing_key");
+}

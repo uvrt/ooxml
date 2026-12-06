@@ -71,8 +71,9 @@ impl Guards {
     }
 
     /// Whether `cell` of `sheet` (stored as `name`, its part `part`) may be written, by
-    /// the sheet's protection (`protected`: whether it is on), the free capacity rows and
-    /// the policies (0.1's order); refused, the refusal noted, when not.
+    /// the sheet's protection (`protected`: whether it is on), the free capacity rows (but
+    /// for a cell of a new row the call starts, `new_row`) and the policies (0.1's order);
+    /// refused, the refusal noted, when not.
     ///
     /// # Errors
     /// The writer's, for a sheet or cell that cannot be read.
@@ -80,7 +81,7 @@ impl Guards {
         &mut self,
         writer: &mut WorkbookWriter,
         (sheet, part, protected): (&SheetEntry, &str, bool),
-        cell: Cell,
+        (cell, new_row): (Cell, bool),
         label: &str,
         refusals: &mut Refusals,
     ) -> Result<bool, ToolError> {
@@ -89,15 +90,16 @@ impl Guards {
             refusals.add("protected", label, hint);
             return Ok(false);
         }
-        if self
-            .free
+        if !new_row
+            && self
+                .free
             .get(part)
             .is_some_and(|a| a.iter().any(|area| area.contains(cell)))
         {
             refusals.add(
                 "capacity_row",
                 label,
-                Some("start the row by its key, with allocate".into()),
+                Some("start the row by its key: a value as t:<table>/<key>/<column> with this row as its row".into()),
             );
             return Ok(false);
         }
@@ -149,7 +151,8 @@ impl Guards {
 }
 
 /// A locked cell's refusal detail (0.1's `protection.refusal`): why, the sheet's unlocked
-/// cells, and the way out.
+/// cells, and the way out that exists (`protected-way-out-2026-12-06`: 0.1 named
+/// `wb.unprotect_sheet`, a Python call no tool gives).
 fn protected_detail(label: &str, shown: &[String], more: bool) -> String {
     let place = if shown.is_empty() {
         "; it has no unlocked cells".to_owned()
@@ -161,9 +164,9 @@ fn protected_detail(label: &str, shown: &[String], more: bool) -> String {
         )
     };
     format!(
-        "the cell is locked (sheet {label}'s sheetProtection): only unlocked cells are written{place}. To write \
-         a locked cell, unprotect the sheet (wb.unprotect_sheet), unlock the cells (wb.format(..., \
-         protection={{'locked': False}})) and protect it again"
+        "the cell is locked (sheet {label}'s sheetProtection): only unlocked cells are written{place}. Write \
+         the unlocked cells; a locked cell is written only once the workbook's owner unprotects the sheet or \
+         unlocks the cell: no tool here removes a sheet's protection"
     )
 }
 
