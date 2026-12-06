@@ -89,7 +89,7 @@ mod reference {
 
     /// The cases that wait for a later step: a table on a layout or master (T5 measures one
     /// on a slide built on it; 0.1 refuses the add by accident, measures with a slide).
-    const WAITING: [&str; 4] = ["on_layout", "on_master", "measure_layout", "fill_continue"];
+    const WAITING: [&str; 3] = ["on_layout", "on_master", "measure_layout"];
 
     /// `arguments` run through the handler: the reply (or refusal) and slide 256's frame added.
     fn run(arguments: &Value) -> (Result<Value, ToolError>, Option<String>) {
@@ -98,6 +98,21 @@ mod reference {
 
     /// `arguments` run through the handler on `package`, as [`run`].
     fn run_on(package: Package, arguments: &Value) -> (Result<Value, ToolError>, Option<String>) {
+        let (reply, recorder) = called(package, arguments);
+        let frame = recorder
+            .parts()
+            .into_iter()
+            .find(|(name, _)| name == SLIDE)
+            .and_then(|(_, bytes)| {
+                let text = String::from_utf8(bytes?).unwrap();
+                let from = text.find("<p:graphicFrame>")?;
+                Some(one_stamp_prefix(&text[from..text.find("</p:spTree>")?]))
+            });
+        (reply, frame)
+    }
+
+    /// `arguments` run through the handler on `package`: the reply and what was recorded.
+    fn called(package: Package, arguments: &Value) -> (Result<Value, ToolError>, Recorder) {
         let deck = Deck::read(package.clone()).unwrap();
         let recorder = Recorder::new(package);
         let given = arguments.as_object().unwrap().clone();
@@ -141,16 +156,7 @@ mod reference {
                 Outcome::Failed(error) => Err(error),
             }
         });
-        let frame = recorder
-            .parts()
-            .into_iter()
-            .find(|(name, _)| name == SLIDE)
-            .and_then(|(_, bytes)| {
-                let text = String::from_utf8(bytes?).unwrap();
-                let from = text.find("<p:graphicFrame>")?;
-                Some(one_stamp_prefix(&text[from..text.find("</p:spTree>")?]))
-            });
-        (reply, frame)
+        (reply, recorder)
     }
 
     #[test]
@@ -161,15 +167,11 @@ mod reference {
             let (reply, frame) = run(&case["arguments"]);
             if WAITING.contains(&name) {
                 let error = reply.unwrap_err();
-                if name != "fill_continue" {
-                    assert!(
-                        error.details().contains_key("not_supported"),
-                        "{name}: {}",
-                        error.message()
-                    );
-                    continue;
-                }
-                assert_eq!(error.message(), case["error"]["message"].as_str().unwrap(), "{name}");
+                assert!(
+                    error.details().contains_key("not_supported"),
+                    "{name}: {}",
+                    error.message()
+                );
                 continue;
             }
             if case["ok"] == json!(false) {
@@ -215,5 +217,80 @@ mod reference {
         let deck = plan.with_bytes("ppt/tableStyles.xml", Arc::from(styles.clone().into_bytes()));
         let (_, frame) = run_on(deck, &named);
         assert!(frame.unwrap().contains("{5C22544A-7EE6-4342-B048-85BDC9FD1C3A}"));
+    }
+
+    /// 0.1.27's `ppt_add_table` with `continue` on plan.pptx (ph4-t2/t5c/ref/ref_continue.py):
+    /// each case's reply (or refusal) and every slide's shapes after it (id, name, placeholder
+    /// type, text).
+    const CONTINUED: &str = include_str!("continue-0.1.json");
+
+    #[test]
+    fn a_table_continues_over_new_slides_as_0_1_continues_it() {
+        let cases: Vec<Value> = serde_json::from_str(CONTINUED).unwrap();
+        for case in cases {
+            let name = case["case"].as_str().unwrap();
+            let plan = Package::open(Arc::from(PLAN), &Limits::default()).unwrap();
+            let (reply, recorder) = called(plan.clone(), &case["arguments"]);
+            let expected = &case["reply"];
+            if expected["ok"] == json!(false) {
+                let error = reply.unwrap_err();
+                assert_eq!(
+                    error.message(),
+                    expected["error"]["message"].as_str().unwrap(),
+                    "{name}"
+                );
+                assert_eq!(error.field(), expected["error"]["field"].as_str(), "{name}");
+                continue;
+            }
+            let reply = reply.unwrap_or_else(|e| panic!("{name}: {}", e.message()));
+            for field in ["summary", "created", "data"] {
+                assert_eq!(reply[field], expected[field], "{name}: {field}");
+            }
+            let mut after = plan;
+            for (part, bytes) in recorder.parts() {
+                after = match bytes {
+                    Some(bytes) => after.with_bytes(&part, Arc::from(bytes)),
+                    None => after.without(&part).unwrap(),
+                };
+            }
+            let deck = Deck::read(after).unwrap();
+            let slides: Vec<Value> = deck.slides().iter().map(|entry| shapes_of(&deck, entry)).collect();
+            assert_eq!(Value::from(slides), case["slides"], "{name}");
+        }
+    }
+
+    /// A slide as the reference lists it: its address, its layout's name, and each shape's id,
+    /// name, placeholder type and text.
+    fn shapes_of(deck: &Deck, entry: &ooxml_slides::SlideEntry) -> Value {
+        let sheet = crate::read::sheet::Sheet::of(deck, &entry.part).unwrap();
+        let shapes: Vec<Value> = sheet
+            .shapes()
+            .iter()
+            .filter(|s| s.top)
+            .map(|s| {
+                let local = s.local.clone().unwrap_or_default();
+                let name = s
+                    .element
+                    .child_elements()
+                    .find(|e| ooxml_xml::view::local(e).starts_with("nv"))
+                    .and_then(|nv| ooxml_xml::view::child(nv, "cNvPr"))
+                    .and_then(|e| ooxml_xml::view::attr(e, "name"))
+                    .unwrap_or_default()
+                    .to_owned();
+                let ph = s
+                    .placeholder
+                    .and_then(|p| ooxml_xml::view::attr(p, "type"))
+                    .map(str::to_owned);
+                let text = crate::text::facts::body_text(ooxml_xml::view::child(s.element, "txBody"));
+                json!([format!("{}.{local}", entry.id), name, ph, text])
+            })
+            .collect();
+        let layout = deck
+            .layouts()
+            .unwrap_or_default()
+            .into_iter()
+            .find(|l| Some(&l.part) == entry.layout.as_ref())
+            .map(|l| l.name);
+        json!({"slide": format!("s:{}", entry.id), "layout": layout, "shapes": shapes})
     }
 }
