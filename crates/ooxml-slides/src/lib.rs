@@ -38,6 +38,7 @@ pub mod copies;
 mod deck;
 mod design;
 pub mod ids;
+pub mod layout_change;
 mod ledger;
 pub mod model;
 mod models;
