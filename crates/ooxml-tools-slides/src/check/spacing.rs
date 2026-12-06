@@ -194,7 +194,7 @@ fn rect_of(x: i64, y: i64, w: i64, h: i64) -> Rect {
 
 /// `item` as spacing measures it; `None` for a line, a connector, or a shape that draws
 /// nothing.
-fn boxed(item: &Item, address: &str, frame: Option<&'static str>, own_place: bool) -> Option<Boxed> {
+pub(crate) fn boxed(item: &Item, address: &str, frame: Option<&'static str>, own_place: bool) -> Option<Boxed> {
     if item.route.is_some() || item.kind == ItemKind::Connector {
         return None;
     }
@@ -254,7 +254,7 @@ fn area_of(rect: Rect) -> f64 {
 
 /// Each shape's innermost container (by index into `boxes`): a container behind it whose
 /// box holds what it draws, the smallest (the first of those tied).
-fn nest(boxes: &[&Boxed]) -> Vec<Option<usize>> {
+pub(crate) fn nest(boxes: &[&Boxed]) -> Vec<Option<usize>> {
     boxes
         .iter()
         .enumerate()
