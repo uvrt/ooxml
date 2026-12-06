@@ -16,6 +16,15 @@ const RELS: &str = r#"xmlns="http://schemas.openxmlformats.org/package/2006/rela
 const T: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 
 fn book() -> Vec<u8> {
+    book_of(
+        r#"<fonts count="1"><font><b val="0"/><sz val="11"/><color theme="1"/><name val="Calibri"/><family val="2"/><scheme val="minor"/></font></fonts><cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/><xf numFmtId="4" fontId="0" fillId="0" borderId="0" applyNumberFormat="1"/></cellXfs>"#,
+        r#"<sheetData><row r="1" s="1" customFormat="1"><c r="A1" t="s"><v>0</v></c></row></sheetData>"#,
+    )
+}
+
+/// A one-sheet workbook (sheet `S`) whose style sheet holds `styles` and whose worksheet
+/// holds `sheet`.
+pub(crate) fn book_of(styles: &str, sheet: &str) -> Vec<u8> {
     let parts = [
         (
             "_rels/.rels".to_owned(),
@@ -39,15 +48,11 @@ fn book() -> Vec<u8> {
         ),
         (
             "xl/styles.xml".to_owned(),
-            format!(
-                r#"<styleSheet {NS}><fonts count="1"><font><b val="0"/><sz val="11"/><color theme="1"/><name val="Calibri"/><family val="2"/><scheme val="minor"/></font></fonts><cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/><xf numFmtId="4" fontId="0" fillId="0" borderId="0" applyNumberFormat="1"/></cellXfs></styleSheet>"#
-            ),
+            format!(r#"<styleSheet {NS}>{styles}</styleSheet>"#),
         ),
         (
             "xl/worksheets/sheet1.xml".to_owned(),
-            format!(
-                r#"<worksheet {NS}><sheetData><row r="1" s="1" customFormat="1"><c r="A1" t="s"><v>0</v></c></row></sheetData></worksheet>"#
-            ),
+            format!(r#"<worksheet {NS}>{sheet}</worksheet>"#),
         ),
     ];
     let mut w = Writer::new();

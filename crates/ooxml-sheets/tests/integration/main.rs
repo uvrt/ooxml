@@ -12,5 +12,6 @@ mod stored;
 mod workbook;
 mod write;
 mod write_formats;
+mod write_locks;
 mod write_shape;
 mod write_strings;

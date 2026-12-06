@@ -13,13 +13,16 @@
 //! text with a line break given a format that wraps it, and a row of a fixed height listed
 //! (`fixed_height`: Excel keeps the height, measured).
 //!
-//! Waiting for E5-1c: values by row key, the host's write policy and protected sheets (each
-//! refused as not supported yet, nothing changed).
+//! Before its value, each cell meets the call's [`Guards`]: a protected sheet's locked cells,
+//! a declared table's free capacity rows and the host's write policies.
+//!
+//! Waiting for E5-1c-2: values by row key (refused as not supported yet, nothing changed).
 //!
 //! Must not: name a value, a text or a formula in a reply or a refusal.
 
 use super::checked::{check, Bounds, Checked, Found};
 use super::dated::{self, Dated, Moment, DATE_TIME, SHORT_DATE, TIME_MINUTES, TIME_SECONDS};
+use super::guards::Guards;
 use super::{edit_error, read_again, BookEdit, Head, Prepared, Refusals};
 use crate::args::{SetCellsCells, SetCellsExpect, XlsxSetCells};
 use crate::call::{refusal, BookCall};
@@ -29,6 +32,7 @@ use ooxml_opc::Package;
 use ooxml_sheets::address::{format_cell, parse_address, quote_sheet, Address, Kind};
 use ooxml_sheets::book::{decode_xstring, encode_xstring, format_language, needs_xstring, SheetEntry};
 use ooxml_sheets::cells::{day_serial, is_real_day};
+use ooxml_sheets::config::WritePolicy;
 use ooxml_sheets::formula::{shift, tokens, TokenKind};
 use ooxml_sheets::write::RichRun;
 use ooxml_sheets::write::{CellContent, CellWrite, NumberFormatRef, MAX_TEXT};
@@ -118,12 +122,6 @@ fn run(args: &XlsxSetCells, call: &BookCall<'_>) -> Result<ToolResult<Value>, To
         )
         .at("cells"));
     }
-    if !call.policies.is_empty() || !call.regions.declared().is_empty() {
-        // the host's write policy and declared tables' capacity rows: E5-1c
-        return Err(refusal(
-            "xlsx_set_cells under declared tables or a write policy on a workbook",
-        ));
-    }
     let raw = call.arguments.get("cells").and_then(Value::as_array);
     let mut items = Vec::with_capacity(args.cells.len());
     for (index, item) in args.cells.iter().enumerate() {
@@ -139,6 +137,7 @@ fn run(args: &XlsxSetCells, call: &BookCall<'_>) -> Result<ToolResult<Value>, To
         revision: args.revision,
         doc: call.doc,
         limit: call.limits.list_items,
+        policies: call.policies,
     };
     let edited = editor.run(&edit)?;
     let data = edited.out;
@@ -324,6 +323,8 @@ struct SetCells<'a> {
     revision: Option<i64>,
     doc: &'a str,
     limit: usize,
+    /// The host's write policies, each narrowing the ones before.
+    policies: &'a [WritePolicy],
 }
 
 impl BookEdit for SetCells<'_> {
@@ -493,10 +494,14 @@ impl SetCells<'_> {
         let mut seen: BTreeSet<(String, u32, u32)> = BTreeSet::new();
         let mut facts: HashMap<String, Facts> = HashMap::new();
         let mut masters: Vec<(usize, ooxml_sheets::write::SharedGroup)> = Vec::new();
-        for item in &self.items {
-            let Some((sheet, cell, label)) = target(head, &item.address, refusals) else {
-                continue;
-            };
+        let mut guarded = Guards::new(head, self.policies, self.doc)?;
+        // every address read first, as 0.1's plan reads them before it checks a cell
+        let targets: Vec<_> = self
+            .items
+            .iter()
+            .filter_map(|item| target(head, &item.address, refusals).map(|found| (item, found)))
+            .collect();
+        for (item, (sheet, cell, label)) in targets {
             let (Some(part), true) = (
                 sheet.part.clone(),
                 sheet.kind.as_deref().unwrap_or("worksheet") == "worksheet",
@@ -513,8 +518,8 @@ impl SetCells<'_> {
                 facts.insert(part.clone(), Facts::of(head, sheet)?);
             }
             let Some(fact) = facts.get(&part) else { continue };
-            if fact.protected {
-                return Err(refusal("xlsx_set_cells on a protected sheet of a workbook"));
+            if !guarded.allows(writer, (sheet, &part, fact.protected), cell, &label, refusals)? {
+                continue;
             }
             let content = writer.content(&name, cell).map_err(internal)?;
             let Some((value, wrap)) = value_of(&item.given, &label, refusals) else {
@@ -531,6 +536,10 @@ impl SetCells<'_> {
                     continue;
                 }
             }
+            let formula = matches!(value, Given::Formula(_));
+            if !guarded.formulas(formula, content.formula.is_some(), &label, refusals) {
+                continue;
+            }
             let mut write = Planned {
                 label,
                 sheet: name,
@@ -543,13 +552,7 @@ impl SetCells<'_> {
                 wrap,
                 release: false,
             };
-            if write.style.is_none() && write.format.is_none() && !matches!(write.value, Given::Blank) {
-                // a new cell takes its row's or column's format, as one typed there does
-                let inherited = writer.style(&write.sheet, cell, true).map_err(internal)?;
-                if inherited != writer.style(&write.sheet, cell, false).map_err(internal)? {
-                    write.style = Some(inherited);
-                }
-            }
+            inherit(writer, &mut write)?;
             if !guards(fact, &content, &mut write, refusals, self.replace_formulas) {
                 continue;
             }
@@ -569,6 +572,18 @@ impl SetCells<'_> {
         shifted_masters(&out, masters, refusals);
         Ok(out)
     }
+}
+
+/// A new cell given its row's or column's format, as one typed there takes it, where the
+/// write gives it none.
+fn inherit(writer: &mut WorkbookWriter, write: &mut Planned) -> Result<(), ToolError> {
+    if write.style.is_none() && write.format.is_none() && !matches!(write.value, Given::Blank) {
+        let inherited = writer.style(&write.sheet, write.cell, true).map_err(internal)?;
+        if inherited != writer.style(&write.sheet, write.cell, false).map_err(internal)? {
+            write.style = Some(inherited);
+        }
+    }
+    Ok(())
 }
 
 /// The sheet, cell and label `address` names; `None`, its refusal noted, where it names none.
