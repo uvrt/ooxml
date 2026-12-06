@@ -6,13 +6,18 @@
 //! out of it, its members' formulas kept ([`SheetEdit::shared_group`],
 //! [`SheetEdit::release_shared`]).
 //!
+//! Rich text (E5-1b): runs, each with the cell's font and its own marks ([`RichRun`], the
+//! item as `rich` builds it), a shared string of runs or an inline one.
+//!
 //! Must not: evaluate a formula, or move one's references itself (the caller's translator
 //! does, as ooxml-edit's caller's lexer does).
 
 use super::super::nodes::{
     append_child, element, insert_child, places, replace_child, text_element, text_nodes, with_attr, without_attr,
 };
+use super::super::rich::{rich_item, same_item, RichRun};
 use super::super::strings::Strings;
+use super::super::styles::StyleSheet;
 use super::{shared, SheetEdit};
 use crate::items::{child, leading_text};
 use crate::sheet::read_cell;
@@ -52,6 +57,8 @@ pub enum CellWrite {
         /// The saved value.
         cached: Option<Cached>,
     },
+    /// Rich text: runs, each with the cell's font and its own marks.
+    Rich(Vec<RichRun>),
 }
 
 impl From<&super::super::Write> for CellWrite {
@@ -111,6 +118,7 @@ fn checked(cell: Cell, value: &CellWrite) -> Result<(), SheetsError> {
         Ok(())
     };
     match value {
+        CellWrite::Rich(runs) => text(&runs.iter().map(|r| r.text.as_str()).collect::<String>()),
         CellWrite::Text(t)
         | CellWrite::Formula {
             cached: Some(Cached::Text(t)),
@@ -129,7 +137,7 @@ impl SheetEdit {
     /// Write `value` into `cell`, with the format `style` (`None` keeps the cell's); whether
     /// anything changed (ooxml-edit's `Worksheet.write`). Writing what the cell holds already
     /// changes nothing; a blank with no format given to a cell holding nothing else removes
-    /// it.
+    /// it. Rich text's runs take the font of the format the cell has once written (`styles`').
     ///
     /// # Errors
     /// A position off the grid, text over [`MAX_TEXT`] characters, a number that is not
@@ -141,6 +149,7 @@ impl SheetEdit {
         value: &CellWrite,
         style: Option<u32>,
         strings: &mut Option<Strings>,
+        styles: Option<&StyleSheet>,
     ) -> Result<bool, SheetsError> {
         checked(cell, value)?;
         let normalised;
@@ -162,11 +171,19 @@ impl SheetEdit {
             other => other,
         };
         let found = self.find(cell)?;
+        let built = match value {
+            CellWrite::Rich(runs) => {
+                let effective = style.unwrap_or_else(|| found.as_ref().map_or(0, |(_, _, n)| style_of(n)));
+                Some(self.rich(runs, effective, strings.as_ref(), styles))
+            }
+            _ => None,
+        };
+        let built = built.as_ref();
         match &found {
             None if matches!(value, CellWrite::Blank) && style.unwrap_or(0) == 0 => return Ok(false),
             None => {}
             Some((_, _, node)) => {
-                let same = self.is(node, value, strings.as_ref())?;
+                let same = self.is(node, value, strings.as_ref(), built)?;
                 if same && style.is_none_or(|s| style_of(node) == s) {
                     return Ok(false);
                 }
@@ -195,8 +212,8 @@ impl SheetEdit {
                 };
             }
         }
-        if !self.is(&written, value, strings.as_ref())? {
-            written = self.put(&written, value, strings);
+        if !self.is(&written, value, strings.as_ref(), built)? {
+            written = self.put(&written, value, strings, built);
         }
         let row = self
             .row(place)
@@ -216,10 +233,36 @@ impl SheetEdit {
         Ok(true)
     }
 
+    /// The string item rich text's `runs` are written as in a cell of format `style`.
+    fn rich(&self, runs: &[RichRun], style: u32, strings: Option<&Strings>, styles: Option<&StyleSheet>) -> Element {
+        let font = styles.and_then(|s| s.font(style));
+        let parent = strings.map_or(&self.root, |s| &s.root);
+        rich_item(parent, font.as_deref(), runs)
+    }
+
     /// Whether `node` holds exactly `value`, stored as the same kind (`_is`): a formula as
-    /// the same plain formula, with its saved value when one is given.
-    fn is(&self, node: &Element, value: &CellWrite, strings: Option<&Strings>) -> Result<bool, SheetsError> {
+    /// the same plain formula, with its saved value when one is given; rich text as the
+    /// same runs (`built`, its item).
+    fn is(
+        &self,
+        node: &Element,
+        value: &CellWrite,
+        strings: Option<&Strings>,
+        built: Option<&Element>,
+    ) -> Result<bool, SheetsError> {
         let formula = child(node, "f");
+        if let (CellWrite::Rich(_), Some(built)) = (value, built) {
+            let item = match node.attribute(None, "t") {
+                Some("s") => child(node, "v")
+                    .and_then(leading_text)
+                    .and_then(|t| ooxml_xml::view::py_int(&t))
+                    .and_then(|i| strings.and_then(|s| s.item(i)))
+                    .map(|e| (**e).clone()),
+                Some("inlineStr") => child(node, "is").cloned(),
+                _ => None,
+            };
+            return Ok(formula.is_none() && item.is_some_and(|item| same_item(&item, built)));
+        }
         if let CellWrite::Formula { text, cached } = value {
             let Some(formula) = formula else { return Ok(false) };
             if formula.attribute(None, "t").unwrap_or("normal") != "normal"
@@ -270,12 +313,18 @@ impl SheetEdit {
                 kind.unwrap_or("n") == "n"
                     && matches!(current, Some(Value::Number(v) | Value::Integer(v)) if v == *number)
             }
-            CellWrite::Formula { .. } => false,
+            CellWrite::Formula { .. } | CellWrite::Rich(_) => false,
         })
     }
 
     /// `node` holding `value` instead of what it holds -- formula, value, type (`_put`).
-    fn put(&mut self, node: &Element, value: &CellWrite, strings: &mut Option<Strings>) -> Element {
+    fn put(
+        &mut self,
+        node: &Element,
+        value: &CellWrite,
+        strings: &mut Option<Strings>,
+        built: Option<&Element>,
+    ) -> Element {
         let mut written = node.clone();
         if matches!(value, CellWrite::Formula { .. }) || child(&written, "f").is_some() {
             let found = places(&written, "f").next().map(|(at, _)| at);
@@ -312,6 +361,20 @@ impl SheetEdit {
         };
         let text = match &cached {
             CellWrite::Blank | CellWrite::Formula { .. } => return written,
+            CellWrite::Rich(_) => {
+                let Some(item) = built else { return written };
+                match strings.as_mut() {
+                    Some(table) => {
+                        written = with_attr(&written, "t", "s");
+                        table.add_rich(item.clone()).to_string()
+                    }
+                    None => {
+                        written = with_attr(&written, "t", "inlineStr");
+                        let inline = element(&written, "is", &[], item.children().iter().cloned().collect());
+                        return before_extensions(&written, inline);
+                    }
+                }
+            }
             CellWrite::Bool(b) => {
                 written = with_attr(&written, "t", "b");
                 if *b {
