@@ -18,6 +18,7 @@
 // Test code: a recording that is not as read, or a document the layout refuses, fails the test.
 #![allow(clippy::panic, clippy::indexing_slicing)]
 
+mod alignment;
 mod glyphs;
 mod lines;
 mod notes;
@@ -41,6 +42,13 @@ const CRATE: &str = env!("CARGO_MANIFEST_DIR");
 /// A recording of `word/observations/layout`.
 pub fn observations(file: &str) -> Value {
     let path = format!("{CRATE}/word/observations/layout/{file}");
+    let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{path}: {e}"));
+    serde_json::from_str(&text).unwrap_or_else(|e| panic!("{path}: {e}"))
+}
+
+/// A recording of `word/observations` (a probe's own, not the layout family's).
+pub fn observations_at(file: &str) -> Value {
+    let path = format!("{CRATE}/word/observations/{file}");
     let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{path}: {e}"));
     serde_json::from_str(&text).unwrap_or_else(|e| panic!("{path}: {e}"))
 }
