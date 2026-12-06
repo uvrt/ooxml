@@ -94,7 +94,7 @@ impl Shape<'_> {
     }
 
     /// Its own `a:xfrm` (a graphic frame's `p:xfrm`).
-    fn xfrm(&self) -> Option<&Element> {
+    pub fn xfrm(&self) -> Option<&Element> {
         match self.kind() {
             "graphicFrame" => child(self.element, "xfrm"),
             "grpSp" => child(self.element, "grpSpPr").and_then(|p| child(p, "xfrm")),

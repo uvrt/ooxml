@@ -10,7 +10,8 @@
 //!   ([`ColourContext`]);
 //! - the named and other-space colours ([`named`]) and Word's theme tint and shade
 //!   ([`word_theme_tint`]);
-//! - a colour specification as a tool gives it (`accent1 lumMod=75%`), read ([`spec`]).
+//! - a colour specification as a tool gives it (`accent1 lumMod=75%`), read ([`spec`]);
+//! - WCAG 2's luminance and contrast ratio ([`wcag`]).
 //!
 //! Must not: read XML (`ooxml-drawingml` reads colour choices, and maps and themes, into
 //! these values) or draw anything. Every value is immutable and `Send + Sync`; nothing here
@@ -23,6 +24,7 @@ mod rules;
 mod source;
 pub mod spec;
 pub mod transform;
+pub mod wcag;
 mod word;
 
 pub use context::{
