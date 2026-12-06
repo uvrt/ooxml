@@ -330,6 +330,19 @@ impl DrawingMeasure for TableMeasurer {
         Some((f64::from(f.ascender) / upm, f64::from(f.descender.unsigned_abs()) / upm))
     }
 
+    fn line_box(&self, text: &str, faces: Faces<'_>) -> Option<f64> {
+        let slot = clusters(text).find_map(|cluster| match fallback_cluster(cluster)? {
+            FallbackScript::Han | FallbackScript::Hangul => Some(faces.east_asian),
+            FallbackScript::Arabic | FallbackScript::Hebrew | FallbackScript::Thai | FallbackScript::Devanagari => {
+                Some(faces.complex)
+            }
+            _ => None,
+        });
+        let f = self.metrics(slot.flatten().or(faces.latin))?;
+        let units = f64::from(f.ascender) + f64::from(f.descender.unsigned_abs()) + f64::from(f.line_gap.unwrap_or(0));
+        Some(units / f64::from(f.units_per_em))
+    }
+
     fn ascender_ratio(&self, faces: Faces<'_>) -> f64 {
         match self.metrics(faces.latin).or_else(|| self.metrics(faces.east_asian)) {
             None => DEFAULT_ASCENDER_RATIO,
