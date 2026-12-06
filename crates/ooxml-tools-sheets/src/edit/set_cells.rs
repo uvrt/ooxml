@@ -287,6 +287,7 @@ fn allocated(args: &XlsxSetCells) -> Result<Vec<Allocate>, ToolError> {
             .ok()
             .and_then(|(address, key, _)| row_address(&address, &key).map(|a| (a, key)));
         let Some((address, key)) = found else {
+            // A way out where 0.1 gave none (`keyed-way-out-row-2026-12-06`).
             return Err(ToolError::refusal(
                 Refusal::InvalidArguments,
                 "row goes with a value by a new key, t:<table>/<key>/<column>",

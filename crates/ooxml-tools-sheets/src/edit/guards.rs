@@ -96,6 +96,7 @@ impl Guards {
                 .get(part)
                 .is_some_and(|a| a.iter().any(|area| area.contains(cell)))
         {
+            // The item's `row`, not 0.1's Python `allocate` (`keyed-way-out-row-2026-12-06`).
             refusals.add(
                 "capacity_row",
                 label,
