@@ -439,11 +439,13 @@ impl FormatDoc for SlidesDoc {
     }
 
     /// A batch's checks: what its ops touched read from what it changed (each slide, layout
-    /// and master whose drawing changed).
+    /// and master whose drawing changed), and the slide numbers by reference its ops kept
+    /// current, as their net (0.1 lists them at the outermost batch's end).
     fn batch_checks(
         &self,
         before: Option<&AnyVersion>,
         after: &AnyVersion,
+        made: Option<&(dyn Any + Send + Sync)>,
         context: &CallContext,
         _cancel: &ooxml_session::CallCancel<'_>,
     ) -> Option<Map<String, Value>> {
@@ -459,8 +461,26 @@ impl FormatDoc for SlidesDoc {
                 _ => None,
             })
             .collect();
-        // the slide numbers its ops kept current are not listed (their lists stay with each op)
-        Some(self.checks_of(&now, &[], &touched, context))
+        let renumbered = made
+            .and_then(|m| m.downcast_ref::<Renumbered>())
+            .map(|r| r.0.as_slice());
+        Some(self.checks_of(&now, renumbered.unwrap_or_default(), &touched, context))
+    }
+
+    /// Two ops' slide numbers by reference as one list: their net
+    /// (`ooxml_tools_slides::slide_refs::merged`).
+    fn merged_made(
+        &self,
+        earlier: Arc<dyn Any + Send + Sync>,
+        later: Arc<dyn Any + Send + Sync>,
+    ) -> Arc<dyn Any + Send + Sync> {
+        match (earlier.downcast_ref::<Renumbered>(), later.downcast_ref::<Renumbered>()) {
+            (Some(earlier), Some(now)) => Arc::new(Renumbered(ooxml_tools_slides::slide_refs::merged(
+                earlier.0.clone(),
+                now.0.clone(),
+            ))),
+            _ => later,
+        }
     }
 
     /// What a call touched in the deck's own addresses (0.1's `touched.py`).

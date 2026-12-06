@@ -7,20 +7,24 @@
 //! listed (`unresolved`: what `check` would report, at most [`LISTED`] of each kind). Facts,
 //! not a refusal: the save has happened.
 //!
-//! The host runs the save gate, keeps the output and says it (`doc`, `name`, `format`,
-//! `validate`). A deck holding slide numbers written by reference, which 0.1 renumbered as it
-//! saved, is refused as not supported until T5b ports them
-//! ([`crate::check::SLIDE_REFS_WAIT`]).
+//! Slide numbers written by reference are first written as the slides are now
+//! ([`crate::slide_refs::kept_for_save`], one step of the deck's history where any changed),
+//! and the reply lists the first [`LISTED`] it renumbered (`slide_numbers`).
 //!
-//! Must not: change the deck.
+//! The host runs the save gate, keeps the output and says it (`doc`, `name`, `format`,
+//! `validate`).
+//!
+//! Must not: change the deck but by its slide numbers by reference.
 
 use crate::call::DeckCall;
-use crate::check::{holds_slide_references, stopped, waiting, without};
+use crate::check::{stopped, without};
 use crate::checks::{facts, Wanted};
 use crate::read::outline::outline;
 use crate::read::read_slides::read_error;
+use crate::slide_refs::kept_for_save;
 use ooxml_base::Cancel;
 use ooxml_slides::saving::saved_as;
+use ooxml_slides::Deck;
 use ooxml_tools::{Done, File, Refusal, ToolError, WayOut};
 pub use ooxml_tools_shared::{SaveDocument, SaveFormat};
 use serde_json::{Map, Value};
@@ -46,7 +50,7 @@ pub const LISTED: usize = 20;
 ///
 /// # Errors
 /// 0.1's refusals (`invalid_arguments` at `format` for another kind's format, at `clean`);
-/// `not_supported` for a deck holding slide numbers by reference; `internal` where the
+/// the store's refusal of the renumbering step; `internal` where the
 /// package cannot be read or written; `timeout` when `cancel` asks to stop.
 pub fn save_document(args: &SaveDocument, call: &DeckCall<'_>, cancel: &dyn Cancel) -> Result<Done<Value>, ToolError> {
     let format = args.format.name();
@@ -67,12 +71,8 @@ pub fn save_document(args: &SaveDocument, call: &DeckCall<'_>, cancel: &dyn Canc
         )
         .at("clean"));
     }
-    let deck = call.deck;
-    if holds_slide_references(deck) {
-        return Err(waiting(
-            "save_document of a deck holding slide numbers written by reference",
-        ));
-    }
+    let (deck, renumbered) = kept_for_save(call)?;
+    let deck = deck.as_ref();
     let internal = |e: &dyn std::fmt::Display| ToolError::internal(e.to_string(), "save_document");
     let bytes = match args.format {
         SaveFormat::Outline => {
@@ -80,7 +80,7 @@ pub fn save_document(args: &SaveDocument, call: &DeckCall<'_>, cancel: &dyn Canc
             outline(deck, &slides).map_err(read_error)?.into_bytes()
         }
         _ => {
-            let opened = call.opened.unwrap_or(deck);
+            let opened = call.opened.unwrap_or(call.deck);
             let template = args.format == SaveFormat::Potx;
             saved_as(deck, opened, template)
                 .and_then(|package| package.save())
@@ -88,7 +88,7 @@ pub fn save_document(args: &SaveDocument, call: &DeckCall<'_>, cancel: &dyn Canc
         }
     };
     stopped(cancel, "save_document")?;
-    let left = unresolved(call);
+    let left = unresolved(call, deck);
     let mut summary = format!("Saved {} ({format}, {} bytes)", args.name, grouped(bytes.len()));
     let mut data = Map::new();
     if !left.is_empty() {
@@ -106,6 +106,12 @@ pub fn save_document(args: &SaveDocument, call: &DeckCall<'_>, cancel: &dyn Canc
         ));
         data.insert("unresolved".into(), Value::Object(left));
     }
+    if !renumbered.is_empty() {
+        data.insert(
+            "slide_numbers".into(),
+            Value::from(renumbered.into_iter().take(LISTED).collect::<Vec<_>>()),
+        );
+    }
     let mut done = Done::new(summary);
     done.data = Some(Value::Object(data));
     done.files.push(File {
@@ -117,9 +123,9 @@ pub fn save_document(args: &SaveDocument, call: &DeckCall<'_>, cancel: &dyn Canc
 }
 
 /// The facts still in the deck, every slide (0.1's `unresolved`): each kind's first
-/// [`LISTED`], its total beside it where there are more, and the chart title fonts' note.
-fn unresolved(call: &DeckCall<'_>) -> Map<String, Value> {
-    let deck = call.deck;
+/// [`LISTED`], its total beside it where there are more, and the chart title fonts' note,
+/// in `deck` (the call's, renumbered).
+fn unresolved(call: &DeckCall<'_>, deck: &Deck) -> Map<String, Value> {
     let ids: Vec<u32> = deck.slides().iter().map(|s| s.id).collect();
     let found = facts(deck, &ids, call.measuring(), call.checking.minimums, Wanted::CHECKS);
     let mut left = Map::new();
