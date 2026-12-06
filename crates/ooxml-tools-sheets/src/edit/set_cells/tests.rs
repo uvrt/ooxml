@@ -70,3 +70,30 @@ fn a_held_type_is_worded_with_its_article() {
     assert_eq!(article("error"), "an error");
     assert_eq!(article("number"), "a number");
 }
+
+#[test]
+fn markdown_is_rich_text_where_marked_and_plain_text_otherwise() {
+    let mut refusals = Refusals::default();
+    let (rich, wrap) = value_of(&Given::Markdown("**Total** due\n- *now*".into()), "S!A1", &mut refusals).unwrap();
+    assert!(wrap);
+    let Given::Rich(runs) = rich else {
+        panic!("rich text expected")
+    };
+    assert_eq!(plain(&runs), "Total due\n\u{2022} now");
+    let (text, wrap) = value_of(&Given::Markdown("1. one\n2. two".into()), "S!A1", &mut refusals).unwrap();
+    assert_eq!((text, wrap), (Given::Text("1. one\n2. two".into()), true));
+    assert_eq!(refused(&Given::Markdown("   ".into())).as_deref(), Some("bad_value"));
+}
+
+#[test]
+fn an_escape_spanning_two_runs_has_its_underscore_escaped() {
+    let run = |text: &str, bold| Run {
+        text: text.into(),
+        bold,
+        ..Run::default()
+    };
+    let stored = rich_stored(&[run("a_x00", true), run("41_", false)]);
+    assert_eq!(stored[0].text, "a_x005F_x00");
+    assert_eq!(stored[1].text, "41_");
+    assert_eq!(rich_stored(&[run("plain", true)])[0].text, "plain");
+}

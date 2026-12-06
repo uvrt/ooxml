@@ -714,6 +714,7 @@ version = "0.1.0"
 dependencies = [
  "fancy-regex",
  "ooxml-base",
+ "ooxml-colour",
  "ooxml-derive",
  "ooxml-numfmt",
  "ooxml-opc",

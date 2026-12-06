@@ -20,6 +20,11 @@ pub(crate) enum Checked<'a> {
     Text(&'a str),
     Number(f64),
     Bool(bool),
+    /// A date, a date and time or a time: its serial, and its ISO text.
+    Date {
+        serial: f64,
+        iso: &'a str,
+    },
 }
 
 /// What the check found.
@@ -67,8 +72,9 @@ pub(crate) fn check(
         };
         f64::from(u32::try_from(text.chars().count()).unwrap_or(u32::MAX))
     } else {
-        let Checked::Number(number) = value else {
-            return Some(Found::Invalid);
+        let number = match value {
+            Checked::Number(number) | Checked::Date { serial: number, .. } => number,
+            _ => return Some(Found::Invalid),
         };
         if kind == "whole" && number.fract() != 0.0 {
             return Some(Found::Invalid);
@@ -116,6 +122,7 @@ fn listed(value: &Checked<'_>, allowed: &[CellData]) -> bool {
         (Checked::Number(n), CellData::Integer(i)) => (*i as f64) == *n,
         (Checked::Number(n), CellData::Float(f)) => f == n,
         (Checked::Number(n), CellData::Text(t)) => py_float(t).is_some_and(|f| f == *n),
+        (Checked::Date { iso, .. }, CellData::Text(t)) => t.trim_matches(py_space) == *iso,
         _ => false,
     })
 }
