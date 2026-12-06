@@ -93,6 +93,39 @@ pub(super) fn block(
     })
 }
 
+/// What a page of the block `given` names keeps of where its cells came from, the source
+/// rows `rows` on it under the header row (0.1's `placed.provenance(0, rows)` for a table
+/// continued over slides): the reply's `from` and the record its frame keeps.
+///
+/// # Errors
+/// As [`block`].
+pub(super) fn page_from(
+    call: &DeckCall<'_>,
+    given: &str,
+    (from_columns, header, date_format): (Option<&[String]>, Option<&[String]>, Option<&str>),
+    rows: std::ops::Range<usize>,
+) -> Result<PageFrom, ToolError> {
+    let retry = again(call);
+    let Some(source) = call.sources.named(given) else {
+        return Err(no_rows(given, "from", &retry));
+    };
+    let locale = call.sources.locale.cloned().unwrap_or_default();
+    let placed = placed(source, from_columns, header, date_format, &locale, &retry)?;
+    let order: Vec<usize> = rows.collect();
+    let said = placed.provenance_of(0, &order, call.sources.merge());
+    let record = ooxml_provenance::placement_record(&said, source.name.as_deref());
+    Ok(PageFrom { said, record })
+}
+
+/// A page's `from` ([`page_from`]).
+#[derive(Debug, Clone)]
+pub(super) struct PageFrom {
+    /// The page's `data.from`.
+    pub said: Map<String, Value>,
+    /// The record its frame keeps.
+    pub record: Map<String, Value>,
+}
+
 /// Refuse a block bigger than `max_rows` x `max_columns`, saying by how much (0.1's `_fits`):
 /// a table's limits (`room` `None`: `limit`), or the room an existing table has (`refused`).
 ///

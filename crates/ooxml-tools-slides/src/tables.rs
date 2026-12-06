@@ -8,6 +8,7 @@
 //! or know a table's XML beyond `ooxml_slides::table` and `ooxml_slides::new_shapes`.
 
 mod add_table;
+mod continued;
 mod edit_table;
 mod from;
 mod measure;

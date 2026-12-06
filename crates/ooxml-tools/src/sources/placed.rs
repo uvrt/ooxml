@@ -85,6 +85,14 @@ impl Placed<'_> {
     /// column's sources written as `merge` writes a run of them.
     pub fn provenance(&self, top: usize, merge: &dyn SourceMerge) -> Map<String, Value> {
         let order: Vec<usize> = (0..self.rows.rows.len()).collect();
+        self.provenance_of(top, &order, merge)
+    }
+
+    /// `data.from` for the source rows `order` (indices into its rows, in the order written)
+    /// written with the block's first row at table row `top`: [`Placed::provenance`] of a part
+    /// of the block, as a table continued over slides keeps each page's (0.1's
+    /// `provenance(top, rows)`).
+    pub fn provenance_of(&self, top: usize, order: &[usize], merge: &dyn SourceMerge) -> Map<String, Value> {
         let mut out = self.rows.describe();
         out.insert(
             "header_row".into(),
@@ -102,7 +110,7 @@ impl Placed<'_> {
             .map(|(col, column)| {
                 let mut entry = Map::new();
                 entry.insert("col".into(), json!(col));
-                entry.extend(self.rows.provenance(*column, &order, merge));
+                entry.extend(self.rows.provenance(*column, order, merge));
                 Value::Object(entry)
             })
             .collect();
