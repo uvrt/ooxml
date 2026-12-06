@@ -101,6 +101,9 @@ pub struct Writes {
     pub drawn: Seen,
     /// What it read.
     pub reads: Reads,
+    /// The slide numbers by reference it kept current, as a reply lists them
+    /// ([`crate::slide_refs::keep_current`]).
+    pub renumbered: Vec<Value>,
 }
 
 impl Writes {
@@ -338,13 +341,23 @@ impl Working {
         }))
     }
 
-    /// What the edit made, its parts settled: the relationships a part it mutated referred
+    /// What the edit made, its parts settled: the slide numbers written by reference kept
+    /// current where it changed the slide order ([`crate::slide_refs::keep_current`]); the
+    /// relationships a part it mutated referred
     /// to before and no longer does released, and the parts only they led to removed (0.1's
     /// `_settle`, `OpcPackage.release`).
     ///
     /// # Errors
     /// An internal error where a part is not XML.
     pub fn finish(mut self) -> Result<Writes, ToolError> {
+        // slide numbers written by reference, kept current where the slide order or the first
+        // number changed: only an edit that wrote the presentation can have changed either
+        let presentation = normalize(self.deck.presentation());
+        let renumbered = if self.written.iter().any(|(part, _)| *part == presentation) {
+            crate::slide_refs::keep_current(&mut self, false)?
+        } else {
+            Vec::new()
+        };
         for (part, before) in std::mem::take(&mut self.watched) {
             let tree = self.tree(&part)?;
             let now = references(tree.root());
@@ -364,6 +377,7 @@ impl Working {
             parts: self.written,
             drawn: self.drawn,
             reads: self.reads,
+            renumbered,
         })
     }
 

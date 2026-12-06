@@ -18,9 +18,12 @@
 use crate::catalogue::Entry;
 use crate::session::HostSession;
 use ooxml_session::datasets::{CallDatasetAccess, CallDatasets, DatasetStore, DocMeta, OpenSource};
-use ooxml_session::facts::{expand_arguments, known_prefixes, one_value, qualify_text, walk_texts, FactEnv};
+use ooxml_session::facts::{
+    expand_arguments, known_prefixes, not_own, one_value, qualify_text, walk_texts, FactEnv, OwnValue,
+};
 use ooxml_session::sources::{offered, CallSources, FormatMerge, FormatOpen, FormatSources, SourceHost};
-use ooxml_session::{AnyVersion, CallContext, DocId, Format, FormatDoc};
+use ooxml_session::{AnyVersion, CallContext, CallRefs, DocId, Format, FormatDoc, RefTable};
+use ooxml_store::OpTxn;
 use ooxml_tools::datasets::{dataset_id, row_range, DATASET_PREFIX};
 use ooxml_tools::sources::qualify;
 use ooxml_tools::sources::{SourceRefused, SourceRows};
@@ -86,9 +89,20 @@ impl Refused {
     }
 }
 
+/// What a call's own references (`{{slide:$intro}}`: [`Format::own_prefixes`]) are read
+/// with: the call's refs, which resolve a `$ref` in a name, and, in a host's batch, the
+/// transaction whose version the op reads.
+#[derive(Clone, Copy)]
+pub(crate) struct OwnRefs<'a> {
+    /// The call's (or its batch's) refs.
+    pub(crate) refs: &'a CallRefs,
+    /// The batch's transaction of the call's document, where it runs in one.
+    pub(crate) txn: Option<&'a dyn OpTxn>,
+}
+
 impl HostSession {
     /// Steps 6 to 8 for a call of `entry` on `doc` (`None`: a call naming no document) with
-    /// `arguments` (refs resolved): its
+    /// `arguments` (refs resolved; `own`: what its own references are read with): its
     /// sources qualified, its datasets checked, its references written, what its format
     /// reads of its sources resolved; what it names noted in `datasets`.
     ///
@@ -101,6 +115,7 @@ impl HostSession {
         arguments: Map<String, Value>,
         retry: &TryCall,
         datasets: &mut CallDatasets,
+        own: Option<OwnRefs<'_>>,
     ) -> Result<WithValues, Refused> {
         let paths = Paths::of(&entry.spec);
         if paths.sources.is_empty() && paths.named.is_empty() && paths.facts.is_empty() {
@@ -118,9 +133,7 @@ impl HostSession {
         let heads = |d: &str| opens.iter().find(|o| o.handle == d).map(|o| o.at.number());
         let given = arguments.clone();
         let mut held: Vec<String> = Vec::new();
-        let row_prefixes = host_prefixes(&self.host.formats);
-        let rows: Vec<&str> = row_prefixes.iter().map(String::as_str).collect();
-        let known = known_prefixes(&rows, &[]);
+        let (known, own_prefixes) = host_known_prefixes(&self.host.formats);
         // 6. the sources, qualified (their documents held), and the datasets named
         let qualified = {
             let call = CallSources {
@@ -135,7 +148,7 @@ impl HostSession {
                 retry,
                 own: None,
             };
-            qualify_sources(&call, arguments, &paths, &known, &mut held).map_err(|error| Refused {
+            qualify_sources(&call, arguments, &paths, (&known, &own_prefixes), &mut held).map_err(|error| Refused {
                 error,
                 before: true,
                 held: Vec::new(),
@@ -143,6 +156,11 @@ impl HostSession {
         };
         // 7. the references, and 8. what the format reads of its sources
         let locale = self.session.config().locale.clone().unwrap_or_default();
+        let refs = doc.and_then(|d| self.stores().refs.get(d).cloned());
+        let (formats, table) = (&self.host.formats, refs.as_ref());
+        let own_fact = |prefix: &str, name: &str, field: &str| {
+            own_value(formats, &opens, (doc, own, table), (prefix, name, field), retry)
+        };
         let call = CallSources {
             host: &host,
             store: &store,
@@ -153,7 +171,7 @@ impl HostSession {
             primary: doc,
             held: &held,
             retry,
-            own: None,
+            own: Some(&own_fact),
         };
         let ids: Vec<String> = {
             let mut ids = call.datasets.borrow().ids();
@@ -163,7 +181,7 @@ impl HostSession {
         };
         let env = FactEnv {
             known: &known,
-            own: &[],
+            own: &own_prefixes,
             datasets: &ids,
             locale: &locale,
             retry,
@@ -376,13 +394,14 @@ impl Paths {
 }
 
 /// Step 6: `arguments` with every address of a declared source (and of a reference in a
-/// declared text) qualified with its document, each document noted in `held`; every
+/// declared text, but a document's own: `own`) qualified with its document, each document
+/// noted in `held`; every
 /// dataset a declared argument names checked.
 fn qualify_sources(
     call: &CallSources<'_>,
     arguments: Map<String, Value>,
     paths: &Paths,
-    known: &[String],
+    (known, own): (&[String], &[String]),
     held: &mut Vec<String>,
 ) -> Result<Value, ToolError> {
     let mut out = Value::Object(arguments);
@@ -414,7 +433,7 @@ fn qualify_sources(
             if !text.contains("{{") {
                 return Ok(text.to_owned());
             }
-            qualify_text(text, known, &[], |address| {
+            qualify_text(text, known, own, |address| {
                 match call.qualify(address, field, true)? {
                     Some((found, written)) => {
                         push(held, found);
@@ -503,6 +522,76 @@ fn sources_of<'a>(formats: &'a [Arc<dyn Format>], opens: &'a [Open], retry: &Try
         })
         .collect();
     FormatSources::new(formats, docs, retry)
+}
+
+/// The prefixes a call's references may begin with ([`known_prefixes`]) and, of them, those
+/// the formats resolve in their own documents.
+fn host_known_prefixes(formats: &[Arc<dyn Format>]) -> (Vec<String>, Vec<String>) {
+    let row_prefixes = host_prefixes(formats);
+    let rows: Vec<&str> = row_prefixes.iter().map(String::as_str).collect();
+    let own_prefixes = host_own_prefixes(formats);
+    let owns: Vec<&str> = own_prefixes.iter().map(String::as_str).collect();
+    (known_prefixes(&rows, &owns), own_prefixes)
+}
+
+/// The prefixes of the references the formats resolve in their own documents.
+fn host_own_prefixes(formats: &[Arc<dyn Format>]) -> Vec<String> {
+    let mut out: Vec<String> = formats.iter().flat_map(|f| f.own_prefixes()).collect();
+    out.sort_by(|a, b| b.chars().count().cmp(&a.chars().count()).then_with(|| a.cmp(b)));
+    out.dedup();
+    out
+}
+
+/// What the own reference `prefix` + `name` (`field`'s) writes in the call's document `doc`
+/// (the dispatcher's `_own_fact`): `name`'s `$ref` resolved with the call's refs (`table`:
+/// the document's), read by its format at the version the op reads; refused where its
+/// format resolves no such reference, naming the kinds whose documents do.
+fn own_value(
+    formats: &[Arc<dyn Format>],
+    opens: &[Open],
+    (doc, own, table): (Option<&str>, Option<OwnRefs<'_>>, Option<&RefTable>),
+    (prefix, name, field): (&str, &str, &str),
+    retry: &TryCall,
+) -> Result<OwnValue, ToolError> {
+    let open = doc.and_then(|d| opens.iter().find(|o| o.handle == d));
+    let refused = || {
+        let mut takers: Vec<String> = formats
+            .iter()
+            .filter(|f| f.own_prefixes().iter().any(|p| p == prefix))
+            .map(|f| f.kind().as_str().to_owned())
+            .collect();
+        takers.sort();
+        let takers: Vec<&str> = takers.iter().map(String::as_str).collect();
+        let kind = open.map(|o| o.format.kind().as_str().to_owned());
+        not_own(
+            &format!("{prefix}{name}"),
+            prefix,
+            kind.as_deref(),
+            &takers,
+            field,
+            None,
+            retry,
+        )
+    };
+    let Some(open) = open.filter(|o| o.format.own_prefixes().iter().any(|p| p == prefix)) else {
+        return Err(refused());
+    };
+    let name = match own.filter(|_| name.starts_with('$')) {
+        Some(own) => own.refs.resolve_ref(name, &open.handle, table, Some(field), retry)?.0,
+        None => name.to_owned(),
+    };
+    let at_field = |error: ToolError| {
+        if error.field().is_none() {
+            error.at(field)
+        } else {
+            error
+        }
+    };
+    match open.doc.own_fact(&open.at, own.and_then(|o| o.txn), prefix, &name) {
+        Some(Ok((text, fields))) => Ok(OwnValue { name, text, fields }),
+        Some(Err(error)) => Err(at_field(error)),
+        None => Err(refused()),
+    }
 }
 
 /// The address prefixes the formats resolve to rows.

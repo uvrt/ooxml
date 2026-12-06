@@ -220,18 +220,6 @@ fn forms(args: &AddTable, call: &DeckCall<'_>) -> Result<(), ToolError> {
         )
         .at("fill_box"));
     }
-    if args
-        .data
-        .iter()
-        .flatten()
-        .flatten()
-        .any(|text| text.contains("{{slide:"))
-    {
-        return Err(waiting_form(
-            "ppt_add_table",
-            "with a slide number by reference ({{slide:...}})",
-        ));
-    }
     Ok(())
 }
 

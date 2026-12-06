@@ -113,18 +113,6 @@ pub fn set_text(args: &SetText, call: &DeckCall<'_>) -> ToolResult<Value> {
     ToolResult::done(done)
 }
 
-/// Whether text to write holds a slide's number by reference (0.1's `{{slide:s:262}}`), which
-/// waits for its port: written as given, it would be the reference's own text.
-pub(crate) fn names_a_slide_number(text: Option<&str>, paragraphs: Option<&[Paragraph]>) -> bool {
-    const SLIDE_NUMBER: &str = "{{slide:";
-    text.is_some_and(|t| t.contains(SLIDE_NUMBER))
-        || paragraphs
-            .into_iter()
-            .flatten()
-            .flat_map(|p| &p.runs)
-            .any(|r| r.text.contains(SLIDE_NUMBER))
-}
-
 /// The refusal of a form of `ppt_set_text` not ported yet.
 fn waiting(form: &str) -> ToolError {
     waiting_form("ppt_set_text", form)
@@ -141,9 +129,6 @@ pub(crate) fn waiting_form(tool: &str, form: &str) -> ToolError {
 fn item(call: &DeckCall<'_>, given: &SetTextItem, index: usize, warnings: &mut Vec<String>) -> Result<Item, ToolError> {
     let field = &format!("items[{index}]");
     let (text, paragraphs) = given_text(given, field, warnings)?;
-    if names_a_slide_number(text.as_deref(), paragraphs.as_deref()) {
-        return Err(waiting("with a slide number by reference ({{slide:...}})"));
-    }
     let target = given.target.clone();
     let (head, steps) = target
         .split_once('/')
@@ -159,12 +144,14 @@ fn item(call: &DeckCall<'_>, given: &SetTextItem, index: usize, warnings: &mut V
         .into_iter()
         .map(|(at, w)| (at, w.clone()))
         .collect();
-    if steps == Some("notes") && head.chars().all(|c| c.is_ascii_digit()) && !head.is_empty() {
-        let slide = notes_slide(call.deck, head, &target, field)?;
+    // a slide's notes, by its id with or without `s:` (`$agenda/notes` with a ref to `s:258`)
+    let slide_head = head.strip_prefix("s:").unwrap_or(head);
+    if steps == Some("notes") && slide_head.chars().all(|c| c.is_ascii_digit()) && !slide_head.is_empty() {
+        let slide = notes_slide(call.deck, slide_head, &target, field)?;
         let spec = spec?;
         return Ok(Item {
             field: field.to_owned(),
-            shape: head.to_owned(),
+            shape: slide_head.to_owned(),
             cell: None,
             notes: Some(slide),
             text: text.unwrap_or_default(),

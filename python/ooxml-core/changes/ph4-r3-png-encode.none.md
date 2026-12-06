@@ -1,0 +1,1 @@
+A slide's PNG is written faster still: each row filtered by the row above and zlib level 1, and an opaque slide is written from its own pixels without a demultiplied copy. The same pixels; files about a third larger. Word's PNGs keep their bytes.

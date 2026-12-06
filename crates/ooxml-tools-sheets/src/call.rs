@@ -66,6 +66,8 @@ pub struct BookCall<'a> {
     pub datasets: Option<&'a dyn DatasetAccess>,
     /// The other documents the call names (`xlsx_compare`'s `b`), at the versions it reads.
     pub others: &'a [OtherDoc<'a>],
+    /// Where an editing call's edits are committed (the session's); `None` for a read.
+    pub editor: Option<&'a dyn crate::edit::BookEditor>,
 }
 
 /// Another document a call names besides its own, at the version the call reads.

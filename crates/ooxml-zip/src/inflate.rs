@@ -80,7 +80,7 @@ pub(crate) fn deflate(data: &[u8]) -> Result<Vec<u8>, ZipError> {
 }
 
 /// CRC-32 of `data`.
-pub(crate) fn crc32(data: &[u8]) -> u32 {
+pub fn crc32(data: &[u8]) -> u32 {
     let mut crc = Crc::new();
     crc.update(data);
     crc.sum()

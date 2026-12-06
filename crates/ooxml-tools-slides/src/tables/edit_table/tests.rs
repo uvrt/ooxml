@@ -1,6 +1,5 @@
 #![allow(clippy::unwrap_used)]
 
-use super::find_label;
 use crate::args::EditTable;
 use crate::call::DeckCall;
 use crate::recorder::Recorder;
@@ -180,13 +179,6 @@ fn tables_are_sized_formatted_and_styled_as_0_1_does_it() {
 }
 
 #[test]
-fn a_slide_number_by_reference_is_not_supported() {
-    let (reply, _) = run(&json!({"doc": "d1", "target": "256.3", "action": "set_cells",
-                                 "cells": [{"row": 0, "col": 0, "text": "{{slide:s:256}}"}]}));
-    assert!(reply.unwrap_err().details().contains_key("not_supported"));
-}
-
-#[test]
 fn a_refusal_carries_the_way_out() {
     let (reply, _) = run(&json!({"doc": "d1", "target": "256.3", "action": "delete_row", "index": 9}));
     let error = reply.unwrap_err();
@@ -221,4 +213,9 @@ fn labels_match_strictly_then_loosely() {
         error.message(),
         "t: 'Dup' names 2 rows (0, 1); give the position instead, or make the labels unique"
     );
+}
+
+/// The labels' finder as `ppt_edit_table` calls it.
+fn find_label(label: &str, texts: &[String], what: &str, place: &str) -> Result<usize, ooxml_tools::ToolError> {
+    crate::labels::find_label(label, texts, what, place, &|k| k.to_string(), "ppt_edit_table")
 }

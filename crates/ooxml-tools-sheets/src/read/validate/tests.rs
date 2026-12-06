@@ -93,6 +93,7 @@ fn check(book: &Arc<Workbook>, arguments: Value, limits: &Limits) -> Result<Done
         arguments: &arguments,
         datasets: None,
         others: &[],
+        editor: None,
     };
     xlsx_validate_data(&args, &call, &Never)
 }

@@ -51,8 +51,10 @@ fn is_one_of(rel_type: &str, kinds: &[&str]) -> bool {
         .any(|k| rel_type == *k || rel_type.strip_prefix(REL) == Some(*k))
 }
 
-/// Whether a copy shares the part `relationship` leads to.
-fn shared(relationship: &Relationship) -> bool {
+/// Whether a copy shares the part `relationship` leads to (0.1's `SHARED_ON_DUPLICATE`): a
+/// shape's copy and a slide's duplicate alike.
+#[must_use]
+pub fn shared_on_duplicate(relationship: &Relationship) -> bool {
     is_one_of(&relationship.rel_type, &SHARED)
 }
 
@@ -283,10 +285,10 @@ fn carry(
             "the shapes use {id}, which leads to no part"
         )));
     };
-    let (package, target) = if shared(relationship) {
+    let (package, target) = if shared_on_duplicate(relationship) {
         (package.clone(), target.to_owned())
     } else {
-        with_copy_sharing(package, target, &shared)?
+        with_copy_sharing(package, target, &shared_on_duplicate)?
     };
     Ok(with_relationship(&package, part, &relationship.rel_type, &target)?)
 }

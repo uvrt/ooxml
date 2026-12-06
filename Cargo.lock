@@ -506,6 +506,7 @@ version = "0.1.0"
 dependencies = [
  "ooxml-base",
  "ooxml-colour",
+ "ooxml-opc",
  "ooxml-schema",
  "ooxml-text",
  "ooxml-xml",
@@ -962,6 +963,7 @@ dependencies = [
  "ooxml-opc",
  "ooxml-provenance",
  "ooxml-render",
+ "ooxml-schema",
  "ooxml-slides",
  "ooxml-slides-layout",
  "ooxml-tools",

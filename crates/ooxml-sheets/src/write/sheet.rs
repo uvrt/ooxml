@@ -23,9 +23,11 @@ use ooxml_xml::{Atom, Element, Node};
 use std::sync::Arc;
 
 mod cells;
+mod content;
 mod moves;
 
 pub use cells::{Cached, CellWrite, SharedGroup, MAX_TEXT};
+pub use content::CellContent;
 
 /// A sheet being written: its root, its `sheetData`'s place, and its rows by number.
 #[derive(Debug)]
@@ -42,6 +44,8 @@ pub(crate) struct SheetEdit {
     pub(crate) changed: bool,
     /// Whether a formula was written, replaced or released (the calculation chain goes).
     pub(crate) formulas_changed: bool,
+    /// How many more cells hold a shared string than when the sheet was opened.
+    pub(crate) string_cells: i64,
 }
 
 impl SheetEdit {
@@ -61,6 +65,7 @@ impl SheetEdit {
             rows: Vec::new(),
             changed: false,
             formulas_changed: false,
+            string_cells: 0,
         };
         sheet.index()?;
         Ok(sheet)
@@ -89,16 +94,16 @@ impl SheetEdit {
     }
 
     /// The place of row `number` (the first of that number).
-    fn row_place(&self, number: i64) -> Option<usize> {
+    pub(super) fn row_place(&self, number: i64) -> Option<usize> {
         self.rows.iter().find(|(n, _)| *n == number).map(|(_, p)| *p)
     }
 
-    fn row(&self, place: usize) -> Option<&Arc<Element>> {
+    pub(super) fn row(&self, place: usize) -> Option<&Arc<Element>> {
         element_at(self.sheet_data(), place)
     }
 
     /// The place of `cell` in its row, and the cell; `None` where there is none.
-    fn find(&self, cell: Cell) -> Result<Option<(usize, usize, Arc<Element>)>, SheetsError> {
+    pub(super) fn find(&self, cell: Cell) -> Result<Option<(usize, usize, Arc<Element>)>, SheetsError> {
         let Some(place) = self.row_place(i64::from(cell.row)) else {
             return Ok(None);
         };
@@ -319,7 +324,7 @@ impl SheetEdit {
 }
 
 /// A shared string's text from `strings`.
-fn shared(strings: Option<&Strings>, index: i64) -> Result<String, SheetsError> {
+pub(super) fn shared(strings: Option<&Strings>, index: i64) -> Result<String, SheetsError> {
     strings
         .and_then(|s| s.text(index))
         .map(str::to_owned)

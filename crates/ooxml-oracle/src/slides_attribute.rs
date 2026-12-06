@@ -13,8 +13,8 @@
 //!   placeholder matches follows orphan-placeholder-text-2026-12-02, and so does its body;
 //! - what the repository's known differences already admit (line-default-width-2026-12-02
 //!   and the rest), under their own decisions;
-//! - a table, whose cells' text the text layout compares by row heights alone, by its
-//!   drawing ([`attribute_tables`]): the slide drawn again with the same rules undone, its
+//! - a table, whose cells' text the text layout compares by row heights alone, and a diagram,
+//!   whose text boxes it leaves out, by its drawing ([`attribute_drawn`]): the slide drawn again with the same rules undone, its
 //!   runs' fallback faces (the font stack after the first face, R2b's glyph fallback) set
 //!   aside where that is what remains.
 //!
@@ -25,7 +25,7 @@
 //! Must not: be used by any library, or write anything into the repository.
 
 use crate::slides_model::{compare_deck as compare_models, deck_json as model_json, Known};
-use crate::slides_svg::{fingerprinted, same_unit, table_keys, units, SvgKnown};
+use crate::slides_svg::{drawn_keys, fingerprinted, same_unit, units, SvgKnown};
 use crate::slides_text::{compare_deck as compare_texts, deck_json_with, deck_measure, CLOCK};
 use ooxml_render::{BoldWithoutCut, MissingFace, NamedCuts, TableMeasurer};
 use ooxml_slides::Deck;
@@ -190,13 +190,13 @@ fn attribute_texts(deck: &Deck, py: &J, known: &[Known], orphans: &BTreeSet<Stri
     }
 }
 
-/// The table units of `deck` whose drawing differs from 0.3.10's (`python`, each slide's SVG
+/// The table and diagram units of `deck` whose drawing differs from 0.3.10's (`python`, each slide's SVG
 /// fingerprinted) attributed into `out`, as `"slide N key"`: the smallest set of measuring
 /// rules whose undoing makes the unit equal, with R2b's glyph fallback where the units are
 /// equal only with each run's font stack cut to its first face. A unit nothing explains is
 /// left out.
-pub fn attribute_tables(deck: &Deck, python: &[String], painting: &[SvgKnown], out: &mut Attributed) {
-    let tables = table_keys(deck);
+pub fn attribute_drawn(deck: &Deck, python: &[String], painting: &[SvgKnown], out: &mut Attributed) {
+    let tables = drawn_keys(deck);
     let python: Vec<_> = python.iter().map(|svg| units(svg).unwrap_or_default()).collect();
     let base = SlideFonts::of_deck(deck);
     let drawn = |fonts: &SlideFonts| -> Vec<crate::slides_svg::Units> {

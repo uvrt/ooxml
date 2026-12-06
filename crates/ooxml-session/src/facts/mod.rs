@@ -102,7 +102,18 @@ pub trait FactSources: SourceMerge {
     ///
     /// # Errors
     /// The format's refusal, or [`not_own`].
-    fn own(&self, prefix: &str, name: &str, field: &str) -> Result<(String, Map<String, Value>), ToolError>;
+    fn own(&self, prefix: &str, name: &str, field: &str) -> Result<OwnValue, ToolError>;
+}
+
+/// What a document's own reference writes ([`FactSources::own`]).
+#[derive(Debug, Clone, PartialEq)]
+pub struct OwnValue {
+    /// The name it read, its `$ref` resolved (what the record's `source` keeps).
+    pub name: String,
+    /// The text written.
+    pub text: String,
+    /// The fields the format keeps in its record.
+    pub fields: Map<String, Value>,
 }
 
 /// What a reference is read with: the prefixes the formats loaded resolve, the session's
@@ -172,9 +183,9 @@ pub fn fact(
 ) -> Result<(String, Map<String, Value>), ToolError> {
     if let Some(prefix) = own_prefix(address, env.own) {
         let name = own_name(address, prefix, field, env.retry)?;
-        let (text, fields) = sources.own(prefix, &name, field)?;
-        let record = own_record(prefix, &name, &text, fields);
-        return Ok((text, record));
+        let own = sources.own(prefix, &name, field)?;
+        let record = own_record(prefix, &own.name, &own.text, own.fields);
+        return Ok((own.text, record));
     }
     fact_of(address, field, env, sources).map_err(|error| {
         let refused = matches!(

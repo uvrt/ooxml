@@ -120,6 +120,7 @@ fn with_call<T>(
         arguments: &arguments,
         datasets: None,
         others: &others,
+        editor: None,
     };
     then(&call)
 }

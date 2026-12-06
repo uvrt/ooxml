@@ -60,7 +60,23 @@ impl Token {
 
 /// A string, sheet name or bracket left open: the text cannot be read as tokens.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Unclosed;
+pub enum Unclosed {
+    /// A string literal or a quoted sheet name.
+    Quote,
+    /// A bracket.
+    Bracket,
+}
+
+impl Unclosed {
+    /// What is not closed, as 0.1's lexer says it (its `ShiftError`).
+    #[must_use]
+    pub fn message(self) -> &'static str {
+        match self {
+            Unclosed::Quote => "a string or sheet name is not closed",
+            Unclosed::Bracket => "a bracket is not closed",
+        }
+    }
+}
 
 /// The error literals of ECMA-376 Part 1, §18.17.2.8 and the ones later versions write.
 const ERRORS: [&str; 16] = [
@@ -291,7 +307,7 @@ impl Lexer<'_> {
                 j += 1;
             }
             if self.at(j).is_none() {
-                return Err(Unclosed);
+                return Err(Unclosed::Quote);
             }
             if self.at(j + 1) == Some(quote) {
                 j += 2;
@@ -322,7 +338,7 @@ impl Lexer<'_> {
             }
             j += 1;
         }
-        Err(Unclosed)
+        Err(Unclosed::Bracket)
     }
 
     /// `\$?([A-Za-z]{1,3})\$?([0-9]{1,7})` at `i` (`_CELL`): its end, its column and its
@@ -510,7 +526,7 @@ mod tests {
         assert_eq!(external[0].sheet, "[1]Prices!");
         assert_eq!(external[0].body(), "$B$2");
         assert_eq!(kinds("ABCD1"), vec![t(Name, "ABCD1")]);
-        assert_eq!(tokens("\"open"), Err(Unclosed));
-        assert_eq!(tokens("T[x"), Err(Unclosed));
+        assert_eq!(tokens("\"open"), Err(Unclosed::Quote));
+        assert_eq!(tokens("T[x"), Err(Unclosed::Bracket));
     }
 }

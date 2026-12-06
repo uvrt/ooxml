@@ -197,6 +197,12 @@ fn element_families(element: &Element, out: &mut BTreeSet<String>) {
                 element_families(child, out);
             }
         }
+        // 0.1 resolved a diagram's cached drawing as a group of its shapes
+        Kind::Diagram(look) => {
+            for child in &look.children {
+                element_families(child, out);
+            }
+        }
         Kind::Connector { .. } | Kind::Picture { .. } | Kind::Frame(_) => {}
     }
 }

@@ -14,7 +14,8 @@
 //! session's format commits; the editing tools ported ([`text`]: `ppt_set_text`, and the shared
 //! `replace_text`'s deck handler); the shape tools ported ([`shapes`]: `ppt_add_shape`,
 //! `ppt_add_picture`...); the table tools ported ([`tables`]: `ppt_add_table`); SmartArt's
-//! ([`smartart`]: `edit_smartart`); and the
+//! ([`smartart`]: `edit_smartart`); the slide tools ported ([`slides`]: `ppt_add_slide`,
+//! `ppt_manage_slides`); and the
 //! checks every changing deck call's reply carries ([`checks`]).
 //!
 //! Must not: lay out or draw, or change a deck but through the editor a call is handed (the
@@ -28,6 +29,7 @@ pub mod check;
 pub mod checks;
 pub mod edit;
 mod host_facts;
+mod labels;
 mod minimum;
 mod place;
 pub mod problems;
@@ -37,6 +39,8 @@ mod recorder;
 mod register;
 pub mod save_document;
 pub mod shapes;
+pub mod slide_refs;
+pub mod slides;
 pub mod smartart;
 pub mod tables;
 pub mod text;

@@ -17,7 +17,7 @@ use crate::catalogue::{Catalogue, Entry, Own};
 use crate::own::OwnCall;
 use crate::records::{digest, shape, CallRecord};
 use crate::session::{CallAs, HostSession};
-use crate::values::WithValues;
+use crate::values::{OwnRefs, WithValues};
 use ooxml_session::datasets::CallDatasets;
 use ooxml_session::{CallContext, CallRefs, DocId, RefOwner};
 use ooxml_store::Caller;
@@ -208,7 +208,7 @@ impl HostSession {
         retry: &TryCall,
     ) -> ToolResult<Value> {
         let mut datasets = CallDatasets::new();
-        let with = match self.with_values(entry, None, arguments, retry, &mut datasets) {
+        let with = match self.with_values(entry, None, arguments, retry, &mut datasets, None) {
             Ok(with) => with,
             Err(refused) => return ToolResult::failed(refused.error),
         };
@@ -282,11 +282,11 @@ impl HostSession {
         going.notes.append(&mut notes);
         // 6.-8. its sources, the datasets it names, its references
         let mut datasets = CallDatasets::new();
-        let (with, served) =
-            match self.values_of(entry, &doc, arguments, retry, &mut datasets, (served, named_by_format)) {
-                Ok(found) => found,
-                Err(refused) => return *refused,
-            };
+        let flags = (served, named_by_format);
+        let (with, served) = match self.values_of(entry, &doc, (arguments, &refs), retry, &mut datasets, flags) {
+            Ok(found) => found,
+            Err(refused) => return *refused,
+        };
         // a retry key's repeat
         let key = (changing && entry.spec.flags.retry_key)
             .then(|| with.arguments.get("key").and_then(Value::as_str).map(str::to_owned))
@@ -388,13 +388,14 @@ impl HostSession {
         &self,
         entry: &Entry,
         doc: &str,
-        arguments: Map<String, Value>,
+        (arguments, refs): (Map<String, Value>, &CallRefs),
         retry: &TryCall,
         datasets: &mut CallDatasets,
         (served, named_by_format): (bool, bool),
     ) -> Result<(WithValues, bool), Box<ToolResult<Value>>> {
         let other = |held: &[String]| held.iter().any(|h| h != doc);
-        match self.with_values(entry, Some(doc), arguments, retry, datasets) {
+        let own = OwnRefs { refs, txn: None };
+        match self.with_values(entry, Some(doc), arguments, retry, datasets, Some(own)) {
             Ok(found) => {
                 let served = served && !other(&found.held);
                 Ok((found, served))

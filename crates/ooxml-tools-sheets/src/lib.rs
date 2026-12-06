@@ -18,6 +18,7 @@ pub mod args;
 mod call;
 pub mod config;
 mod dataset;
+pub mod edit;
 mod hints;
 mod markdown;
 mod ranges;

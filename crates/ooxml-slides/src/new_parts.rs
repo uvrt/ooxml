@@ -7,6 +7,7 @@
 //! Must not: decide that a deck needs a part (the tool does), or stamp, measure or commit.
 
 pub mod notes;
+pub mod slide;
 
 use crate::SlidesError;
 use ooxml_opc::Package;

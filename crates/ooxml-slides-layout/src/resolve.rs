@@ -9,6 +9,8 @@
 //!   geometry, fill and outline (each the nearest stated, read in the part that states it),
 //!   its effects, and its text through [`crate::text`];
 //! - a table through its style ([`table`]);
+//! - a SmartArt diagram through its cached drawing, its shapes resolved as the sheet's own
+//!   ([`DiagramLook`]);
 //! - its theme references (`fillRef`, `lnRef` merged with the shape's own line attribute by
 //!   attribute, `effectRef`) with the reference's colour as `phClr`;
 //! - the background: the slide's, else its layout's, else its master's;
@@ -25,12 +27,14 @@ use crate::placeholder::{self, Chain};
 use crate::text::{self, Inherited, ResolvedBody, Resolving, StyleChain};
 use crate::text_chain::Holder;
 use ooxml_colour::{effective_colour_map, ColourContext, SourceColour, UnroundedColour, POWERPOINT};
+use ooxml_drawingml::diagram::drawing::CachedDrawing;
 use ooxml_drawingml::drawable::Transform;
 use ooxml_drawingml::read::theme::Theme;
+use ooxml_drawingml::read::tree::Compatibility;
 use ooxml_drawingml::resolve::{self, Resolved, ResolvedBlipEffects, ResolvedEffects, ResolvedOutline};
 use ooxml_drawingml::source::{EffectList, Fill, Geometry, Outline, ShapeStyle, StyleRef, Xfrm};
 use ooxml_drawingml::text::{ListStyle, TextBody};
-use ooxml_drawingml::tree::{Node, NodeInfo, Shape, TextRect};
+use ooxml_drawingml::tree::{Frame, Node, NodeInfo, Shape, TextRect};
 use ooxml_slides::model::{Background, LayoutPart, MasterPart, NotesPart, SlidePart};
 use ooxml_slides::{Deck, PartKind, SlideEntry, SlidesError};
 use std::sync::Arc;
@@ -97,6 +101,9 @@ pub struct ShapeLook {
     pub outline: Option<ResolvedOutline>,
     /// The text, where the shape has a body (an empty placeholder shows none).
     pub text: Option<ResolvedBody>,
+    /// Where its text box sits when it is not the shape's frame (`dsp:txXfrm`, a SmartArt
+    /// drawing's shape's own); `None` for every other shape.
+    pub text_transform: Option<Transform>,
 }
 
 /// What a shown member is.
@@ -130,8 +137,27 @@ pub enum Kind {
     },
     /// A table: its grid, its cells' text, fills and edges, and its style's background.
     Table(Box<TableLook>),
-    /// A graphic frame: a chart, a diagram, an object (`what` as the reader names it).
+    /// A SmartArt diagram drawn from its cached drawing ([`DiagramLook`]).
+    Diagram(Box<DiagramLook>),
+    /// A graphic frame: a chart, a diagram without a drawing that reads, an object (`what`
+    /// as the reader names it).
     Frame(String),
+}
+
+/// A SmartArt diagram as its cached drawing shows it (pptx2svg 0.3.10's `_resolve_diagram`):
+/// the drawing's shapes resolved as the sheet's own are, their relationships read in the
+/// drawing's part, each at its frame's index path followed by its own index.
+#[derive(Debug, Clone, PartialEq)]
+pub struct DiagramLook {
+    /// The drawing's part.
+    pub part: String,
+    /// The space the drawing's shapes were laid out in.
+    pub child: Transform,
+    /// The shapes shown.
+    pub children: Vec<Element>,
+    /// The drawing's shape tree as read, which the shapes' paths below the frame's index
+    /// into (where the painter finds a picture's or a hyperlink's relationship).
+    pub shapes: Vec<Node>,
 }
 
 /// One shown member, resolved.
@@ -496,7 +522,41 @@ impl<'d> SheetContext<'d> {
                 }
             }
             Node::Table(t) => plain(t.xfrm.as_ref(), Kind::Table(Box::new(self.table(t, part)))),
-            Node::Frame(f) => plain(f.xfrm.as_ref(), Kind::Frame(f.what.clone())),
+            Node::Frame(f) => plain(f.xfrm.as_ref(), self.frame(f, path, part, layer)),
+        })
+    }
+
+    /// What a graphic frame is: a diagram drawn from its cached drawing, else the frame.
+    fn frame(&self, frame: &Frame, path: &[usize], part: &str, layer: Layer) -> Kind {
+        match self.diagram(frame, path, part, layer) {
+            Some(look) => Kind::Diagram(Box::new(look)),
+            None => Kind::Frame(frame.what.clone()),
+        }
+    }
+
+    /// A diagram frame's cached drawing resolved; `None` for another frame, or where the
+    /// drawing does not read or shows nothing (0.3.10 draws the empty frame then).
+    fn diagram(&self, frame: &Frame, path: &[usize], part: &str, layer: Layer) -> Option<DiagramLook> {
+        if frame.what != "diagram" {
+            return None;
+        }
+        let package = self.deck.package();
+        let drawing =
+            CachedDrawing::read(package, part, frame.fallback.as_deref(), &Compatibility::powerpoint()).ok()?;
+        let mut children = Vec::new();
+        for (index, node) in drawing.shapes.iter().enumerate() {
+            let mut at = path.to_vec();
+            at.push(index);
+            children.extend(self.element(node, &at, &drawing.part, layer, &mut Vec::new()));
+        }
+        if children.is_empty() {
+            return None;
+        }
+        Some(DiagramLook {
+            child: drawing.child_transform(&transform_of(frame.xfrm.as_ref())),
+            part: drawing.part,
+            children,
+            shapes: drawing.shapes,
         })
     }
 
@@ -605,6 +665,7 @@ impl<'d> SheetContext<'d> {
                 fill_source,
                 outline,
                 text,
+                text_transform: shape.text_xfrm.as_ref().map(|x| transform_of(Some(x))),
             })),
         }
     }

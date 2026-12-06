@@ -14,6 +14,7 @@ ooxml-tools-pictures.workspace = true
 ooxml-tools-shared.workspace = true
 ooxml-tools-chart.workspace = true
 ooxml-slides.workspace = true
+ooxml-schema.workspace = true
 ooxml-provenance.workspace = true
 ooxml-slides-layout.workspace = true
 ooxml-fonts.workspace = true

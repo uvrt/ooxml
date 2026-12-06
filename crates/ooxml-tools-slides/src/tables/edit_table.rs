@@ -32,8 +32,8 @@ use crate::read::sheet::pt;
 use crate::shapes::{change_shape, emu, fill_of, shape_at};
 use crate::text::facts::{placed, Spot};
 use crate::text::spec::{colour_refusal, deck_colour};
-use crate::text::{names_a_slide_number, shape_options, waiting_form, write_cell_text, Found};
-use ooxml_base::pyfmt::{g, repr_str};
+use crate::text::{shape_options, waiting_form, write_cell_text, Found};
+use ooxml_base::pyfmt::g;
 use ooxml_drawingml::shape_props::{Outline, OutlineColour};
 use ooxml_slides::provenance::tags::{FACTS_TAG, PROVENANCE_TAG};
 use ooxml_slides::provenance::{after_cells, after_column_delete, after_column_insert, after_rows, cells_moved, Moved};
@@ -41,11 +41,10 @@ use ooxml_slides::table::format::{self, Border, Side};
 use ooxml_slides::table::structure::{self, StructureError};
 use ooxml_slides::table::{self as model, table_of, Region};
 use ooxml_slides::Sheet;
-use ooxml_tools::fold::loose;
 use ooxml_tools::written::Written;
-use ooxml_tools::{ArgEnum, Done, Failure, Refusal, ToolError, ToolResult, TryCall, WayOut};
+use ooxml_tools::{ArgEnum, Done, Refusal, ToolError, ToolResult, TryCall, WayOut};
 use ooxml_xml::owned::Owned;
-use ooxml_xml::view::{local, py_flat};
+use ooxml_xml::view::local;
 use serde_json::{json, Map, Value};
 
 /// Where this module's internal errors say they came from.
@@ -181,17 +180,6 @@ fn forms(args: &EditTable, call: &DeckCall<'_>) -> Result<(), ToolError> {
             )
             .at(name));
         }
-    }
-    if args
-        .cells
-        .iter()
-        .flatten()
-        .any(|c| names_a_slide_number(Some(&c.text), None))
-    {
-        return Err(waiting_form(
-            "ppt_edit_table",
-            "with a slide number by reference ({{slide:...}})",
-        ));
     }
     Ok(())
 }
@@ -841,21 +829,25 @@ fn cell_of(
     }
     let row = match (row, &cell.row_label) {
         (Some(row), _) => row,
-        (None, Some(label)) => find_label(
+        (None, Some(label)) => crate::labels::find_label(
             label,
             &model::row_labels(table, 0),
             "row",
             &format!("{address} (labels in column 0)"),
+            &|k| k.to_string(),
+            "ppt_edit_table",
         )?,
         (None, None) => 0,
     };
     let column = match (column, &cell.col_label) {
         (Some(column), _) => column,
-        (None, Some(label)) => find_label(
+        (None, Some(label)) => crate::labels::find_label(
             label,
             &model::column_labels(table, 0),
             "column",
             &format!("{address} (labels in row 0)"),
+            &|k| k.to_string(),
+            "ppt_edit_table",
         )?,
         (None, None) => 0,
     };
@@ -867,82 +859,6 @@ fn cell_of(
         ));
     }
     Ok((row, column))
-}
-
-/// The one of `texts` (by position) that reads `label` (0.1's `find_label`): matched with its
-/// white space collapsed, else -- where that finds none -- loosely (NFKC, case folded); either
-/// pass must find exactly one.
-///
-/// # Errors
-/// `label_not_found` in 0.1's words listing the labels; a text holding characters newer than
-/// Unicode 15.0 (where the loose pass could differ from 0.1's) as not supported.
-pub(crate) fn find_label(label: &str, texts: &[String], what: &str, place: &str) -> Result<usize, ToolError> {
-    let candidates: Vec<String> = texts.iter().filter(|t| !t.is_empty()).map(|t| py_flat(t)).collect();
-    let plural = format!("{what}s");
-    for folding in [false, true] {
-        let normalise = |text: &str| {
-            let flat = py_flat(text);
-            if folding {
-                loose(&flat)
-            } else {
-                Some(flat)
-            }
-        };
-        let Some(wanted) = normalise(label) else {
-            return Err(newer_characters());
-        };
-        let mut hits = Vec::new();
-        for (k, text) in texts.iter().enumerate() {
-            match normalise(text) {
-                Some(have) if have == wanted => hits.push(k),
-                Some(_) => {}
-                None => return Err(newer_characters()),
-            }
-        }
-        match hits.as_slice() {
-            [one] => return Ok(*one),
-            [] => {}
-            _ => {
-                let listed: Vec<String> = hits.iter().map(ToString::to_string).collect();
-                return Err(label_error(
-                    format!(
-                        "{place}: {} names {} {plural} ({}); give the position instead, or make the labels unique",
-                        repr_str(label),
-                        hits.len(),
-                        listed.join(", ")
-                    ),
-                    &candidates,
-                ));
-            }
-        }
-    }
-    let listed: Vec<String> = candidates.iter().map(|t| repr_str(t)).collect();
-    let listed = if listed.is_empty() {
-        "unlabelled".to_owned()
-    } else {
-        listed.join(", ")
-    };
-    Err(label_error(
-        format!("{place}: no {what} {}; the {plural} are {listed}", repr_str(label)),
-        &candidates,
-    ))
-}
-
-/// A label naming nothing, or more than one thing: `label_not_found` with the labels there
-/// are (0.1's `LabelError` as its tools map it).
-fn label_error(message: String, candidates: &[String]) -> ToolError {
-    let error = ToolError::failure(Failure::LabelNotFound, message);
-    match WayOut::names(candidates.iter().take(50).cloned()) {
-        Some(way_out) => error.with_way_out(way_out),
-        None => error,
-    }
-}
-
-fn newer_characters() -> ToolError {
-    waiting_form(
-        "ppt_edit_table",
-        "with a label holding characters newer than Unicode 15.0",
-    )
 }
 
 /// At most this many rows listed in a `fit_rows` reply; `rows_left_out` counts the rest.
