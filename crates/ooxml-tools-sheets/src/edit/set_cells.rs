@@ -536,19 +536,9 @@ impl SetCells<'_> {
                 sheet, cell, new_row, ..
             } = entry;
             let label = label_of(sheet, cell);
-            let (Some(part), true) = (
-                sheet.part.clone(),
-                sheet.kind.as_deref().unwrap_or("worksheet") == "worksheet",
-            ) else {
-                refusals.add("not_a_worksheet", &label, None);
+            let Some(part) = placed((sheet, cell, new_row), &label, &mut seen, refusals) else {
                 continue;
             };
-            if let Some(key_cell) = seen.insert((part.clone(), cell.row, cell.column), new_row == NewRowCell::Key) {
-                seen.insert((part.clone(), cell.row, cell.column), key_cell);
-                let detail = key_cell.then(|| "a new row's key cell is written from its address".to_owned());
-                refusals.add("duplicate_cell", &label, detail);
-                continue;
-            }
             let name = sheet.stored_name().to_owned();
             if !facts.contains_key(&part) {
                 facts.insert(part.clone(), Facts::of(head, sheet)?);
@@ -727,6 +717,31 @@ impl<'h> Target<'h> {
             new_row: NewRowCell::Key,
         }
     }
+}
+
+/// The part of `sheet`, where `cell` is a worksheet's cell not named before in the call
+/// (`seen`: each cell named, whether as a new row's key cell); `None`, refused, otherwise.
+fn placed(
+    (sheet, cell, new_row): (&SheetEntry, Cell, NewRowCell),
+    label: &str,
+    seen: &mut HashMap<(String, u32, u32), bool>,
+    refusals: &mut Refusals,
+) -> Option<String> {
+    let (Some(part), true) = (
+        sheet.part.clone(),
+        sheet.kind.as_deref().unwrap_or("worksheet") == "worksheet",
+    ) else {
+        refusals.add("not_a_worksheet", label, None);
+        return None;
+    };
+    let at = (part.clone(), cell.row, cell.column);
+    if let Some(&key_cell) = seen.get(&at) {
+        let detail = key_cell.then(|| "a new row's key cell is written from its address".to_owned());
+        refusals.add("duplicate_cell", label, detail);
+        return None;
+    }
+    seen.insert(at, new_row == NewRowCell::Key);
+    Some(part)
 }
 
 /// A cell's address as a reply names it: `Stock!D10`.
