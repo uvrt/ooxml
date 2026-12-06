@@ -1,5 +1,5 @@
 //! Owns: a diagram's geometry as PowerPoint lays it out from its presentation tree: each
-//! node's constraints evaluated, its algorithm (`composite`, `lin`, `tx`, `sp`) placing its
+//! node's constraints evaluated, its algorithm (`composite`, `lin`, `snake`, `tx`, `sp`) placing its
 //! children, and the rules relaxed until the text fits. Gives each presentation node its box,
 //! rotation, text box (`txXfrm`) and font size.
 //!
@@ -22,6 +22,7 @@
 mod composite;
 mod fit;
 mod lin;
+mod snake;
 
 use super::constraints::{Constraint, Op, Relation, Rule, Target};
 use super::definition::PointFilter;
@@ -391,6 +392,7 @@ impl<'d> Engine<'_, 'd, '_, '_> {
         match self.algorithm(node) {
             "lin" => self.lin(node, frame),
             "composite" => self.composite(node, frame),
+            "snake" => self.snake(node, frame),
             "tx" => self.check_text(node, frame),
             _ => {
                 for c in self.children(node).to_vec() {

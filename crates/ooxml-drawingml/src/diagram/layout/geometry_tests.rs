@@ -66,6 +66,11 @@ const NO_MARGINS: &str =
 
 /// The geometry of `layout` over `data` in a 100 mm x 100 mm frame.
 fn laid(layout: &str, data: &str) -> Geometry {
+    laid_in(layout, data, (3_600_000.0, 3_600_000.0))
+}
+
+/// The geometry of `layout` over `data` in a frame `size` (EMU).
+fn laid_in(layout: &str, data: &str, size: (f64, f64)) -> Geometry {
     let (def, data) = (parse(layout), parse(data));
     let def = LayoutDef::read(def.root()).unwrap();
     let data = DataModel::read(data.root()).unwrap();
@@ -74,7 +79,7 @@ fn laid(layout: &str, data: &str) -> Geometry {
         measure: &Even,
         faces: Faces::default(),
     };
-    geometry(&made, &data, (3_600_000.0, 3_600_000.0), m)
+    geometry(&made, &data, size, m)
 }
 
 /// The text nodes' boxes, EMU: `(y, height, font size)`.
@@ -166,4 +171,91 @@ fn a_stack_that_overruns_scales_by_a_multiple_of_a_4096th() {
             "{found:?}"
         );
     }
+}
+
+/// The `default` layout's shape: a snake of `tx` cells 0.6 as tall as wide, spaced a tenth of
+/// their width by the sibling transitions.
+fn snake(params: &str) -> String {
+    format!(
+        r#"<dgm:layoutDef {NS}><dgm:layoutNode name="diagram"><dgm:alg type="snake">{params}</dgm:alg><dgm:constrLst><dgm:constr type="w" for="ch" forName="node" refType="w"/><dgm:constr type="h" for="ch" forName="node" refType="w" refFor="ch" refForName="node" fact="0.6"/><dgm:constr type="w" for="ch" forName="sibTrans" refType="w" refFor="ch" refForName="node" fact="0.1"/><dgm:constr type="sp" refType="w" refFor="ch" refForName="sibTrans"/><dgm:constr type="primFontSz" for="ch" ptType="node" op="equ" val="65"/></dgm:constrLst><dgm:forEach axis="ch" ptType="node"><dgm:layoutNode name="node"><dgm:alg type="tx"/><dgm:shape type="rect"/><dgm:presOf axis="desOrSelf" ptType="node"/><dgm:constrLst>{NO_MARGINS}</dgm:constrLst><dgm:ruleLst><dgm:rule type="primFontSz" val="5"/></dgm:ruleLst></dgm:layoutNode><dgm:forEach axis="followSib" ptType="sibTrans" cnt="1"><dgm:layoutNode name="sibTrans"><dgm:alg type="sp"/></dgm:layoutNode></dgm:forEach></dgm:forEach></dgm:layoutNode></dgm:layoutDef>"#
+    )
+}
+
+/// The cells' (text nodes') boxes, EMU, rounded: `(x, y, w, h)`.
+fn cells(g: &Geometry) -> Vec<(i64, i64, i64, i64)> {
+    g.nodes
+        .iter()
+        .flatten()
+        .filter(|p| p.font_size.is_some())
+        .map(|p| {
+            let r = |v: f64| v.round() as i64;
+            (r(p.frame.x), r(p.frame.y), r(p.frame.width), r(p.frame.height))
+        })
+        .collect()
+}
+
+#[test]
+fn a_snake_scales_its_grid_by_4096ths_and_centres_a_short_line() {
+    // The fixture's frame (powerpoint-smartart.pptx): 3 nodes take two lines, scaled
+    // 1476/4096 (PowerPoint's saved drawing, to the EMU); 2 nodes one line, 1950/4096.
+    let frame = (7_315_200.0, 3_429_000.0);
+    let near = |found: Vec<(i64, i64, i64, i64)>, saved: &[(i64, i64, i64, i64)]| {
+        assert_eq!(found.len(), saved.len(), "{found:?}");
+        for (a, b) in found.iter().zip(saved) {
+            let off = [(a.0 - b.0), (a.1 - b.1), (a.2 - b.2), (a.3 - b.3)];
+            assert!(off.iter().all(|d| d.abs() <= 1), "{found:?} against {saved:?}");
+        }
+    };
+    let g = laid_in(&snake(""), &model(&[&["Plan"], &["Build"], &["Ship"]]), frame);
+    near(
+        cells(&g),
+        &[
+            (889_754, 1071, 2_636_043, 1_581_626),
+            (3_789_402, 1071, 2_636_043, 1_581_626),
+            (2_339_578, 1_846_302, 2_636_043, 1_581_626),
+        ],
+    );
+    let g = laid_in(&snake(""), &model(&[&["Plan"], &["Ship"]]), frame);
+    near(
+        cells(&g),
+        &[
+            (892, 669_726, 3_482_578, 2_089_546),
+            (3_831_728, 669_726, 3_482_578, 2_089_546),
+        ],
+    );
+}
+
+#[test]
+fn a_snake_starts_from_its_corner_and_turns_back() {
+    let params = r#"<dgm:param type="grDir" val="tR"/><dgm:param type="contDir" val="revDir"/><dgm:param type="off" val="off"/>"#;
+    let g = laid_in(
+        &snake(params),
+        &model(&[&["A"], &["B"], &["C"]]),
+        (7_315_200.0, 3_429_000.0),
+    );
+    let found = cells(&g);
+    let [a, b, c] = found.as_slice() else {
+        panic!("{found:?}")
+    };
+    // Right to left on the first line, then back left to right from the right edge's cell.
+    assert!(a.0 > b.0 && a.1 == b.1, "{found:?}");
+    assert!(c.1 > a.1 && c.0 == b.0, "{found:?}");
+}
+
+#[test]
+fn text_sized_by_hand_keeps_its_size_and_is_not_fitted() {
+    // Two nodes share a font size; the first, marked custT at 30 pt, overruns its 10 mm box
+    // and stays 30 pt; the second is fitted alone (10 pt, as in the font rule test).
+    let constraints = r#"<dgm:constr type="w" for="ch" forName="t" refType="w"/><dgm:constr type="h" for="ch" forName="t" val="10"/><dgm:constr type="primFontSz" for="ch" forName="t" op="equ" val="65"/>"#;
+    let own = format!(
+        r#"<dgm:constrLst>{NO_MARGINS}</dgm:constrLst><dgm:ruleLst><dgm:rule type="primFontSz" val="5"/></dgm:ruleLst>"#
+    );
+    let data = model(&[&["A long text sized by hand that does not fit"], &["One", "Two"]]).replacen(
+        r#"<dgm:pt modelId="n0"><dgm:t><a:bodyPr/><a:p><a:r>"#,
+        r#"<dgm:pt modelId="n0"><dgm:prSet custT="1"/><dgm:t><a:bodyPr/><a:p><a:r><a:rPr sz="3000"/>"#,
+        1,
+    );
+    let g = laid(&layout(constraints, &own), &data);
+    let sizes: Vec<f64> = texts(&g).iter().map(|t| t.2).collect();
+    assert_eq!(sizes, [30.0, 10.0]);
 }
