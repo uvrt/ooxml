@@ -369,3 +369,39 @@ fn a_deck_holding_slide_numbers_by_reference_is_measured() {
     // a tags part no shape relates to names no missing slide
     assert!(checked["data"].get("missing_slides").is_none(), "{checked}");
 }
+
+/// A filled card `id` at `x`, `y` points, 200 by 150 points.
+fn card(id: u32, x: i64, y: f64) -> String {
+    #[allow(clippy::cast_possible_truncation, reason = "a test's points")]
+    let y = (y * 12700.0) as i64;
+    format!(
+        r#"<p:sp><p:nvSpPr><p:cNvPr id="{id}" name="Card {id}"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="{x}" y="{y}"/><a:ext cx="2540000" cy="1905000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:solidFill><a:srgbClr val="548235"/></a:solidFill></p:spPr></p:sp>"#,
+        x = x * 12700
+    )
+}
+
+#[test]
+fn a_card_a_little_off_its_row_is_said_once_but_not_counted() {
+    // the render-width study's case: three cards in a row, one 6 pt low
+    let deck = with_first_slide(&(card(2, 40, 140.0) + &card(3, 260, 146.0) + &card(4, 480, 140.0)));
+    let id = deck.slides()[0].id;
+    let found = check_of(&deck, json!({"doc": "d1", "slides": [1]}));
+    assert_eq!(
+        found["data"]["misaligned"],
+        json!([{"shape": format!("{id}.3"), "edge": "top", "line": format!("{id}.2"), "off": 6.0}])
+    );
+    assert!(found["data"]["misaligned_note"].as_str().unwrap().contains("8 pt"));
+    let summary = found["summary"].as_str().unwrap();
+    assert!(summary.starts_with("0 fit/collision fact(s)"), "{summary}");
+    assert!(summary.ends_with(", 1 shape(s) nearly aligned"), "{summary}");
+}
+
+#[test]
+fn aligned_cards_and_a_wide_offset_say_nothing() {
+    for low in [140.0, 160.0] {
+        let deck = with_first_slide(&(card(2, 40, 140.0) + &card(3, 260, low) + &card(4, 480, 140.0)));
+        let found = check_of(&deck, json!({"doc": "d1", "slides": [1]}));
+        assert!(found["data"].get("misaligned").is_none(), "{found}");
+        assert!(!found["summary"].as_str().unwrap().contains("nearly aligned"));
+    }
+}
