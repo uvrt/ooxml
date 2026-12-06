@@ -671,6 +671,7 @@ impl FormatDoc for Word {
         &self,
         before: Option<&AnyVersion>,
         after: &AnyVersion,
+        _made: Option<&(dyn std::any::Any + Send + Sync)>,
         context: &ooxml_session::CallContext,
         cancel: &ooxml_session::CallCancel<'_>,
     ) -> Option<serde_json::Map<String, Value>> {

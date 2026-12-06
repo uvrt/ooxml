@@ -17,6 +17,7 @@ mod named_cuts;
 mod number_text;
 mod pull_parts;
 mod scene_goldens;
+mod slides_batch_refs;
 mod slides_faces;
 mod slides_from_workbook;
 mod slides_model;
