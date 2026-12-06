@@ -7,21 +7,31 @@
 //! formula's cached value invalidated (`fullCalcOnLoad`, the calculation chain dropped),
 //! and the reply: the cells with their old types, counts, data validations not met.
 //!
-//! Waiting for E5-1b and E5-1c: dates and Markdown, values by row key, the host's write
-//! policy and protected sheets (each refused as not supported yet, nothing changed).
+//! Dates, dates and times and times of day (`date`, with an optional `format`) are written as
+//! their serials, the cell given Excel's format for a typed one where Excel gives one
+//! ([`super::dated`]); Markdown as rich text runs, or plain text when nothing is marked, a
+//! text with a line break given a format that wraps it, and a row of a fixed height listed
+//! (`fixed_height`: Excel keeps the height, measured).
+//!
+//! Waiting for E5-1c: values by row key, the host's write policy and protected sheets (each
+//! refused as not supported yet, nothing changed).
 //!
 //! Must not: name a value, a text or a formula in a reply or a refusal.
 
 use super::checked::{check, Bounds, Checked, Found};
+use super::dated::{self, Dated, Moment, DATE_TIME, SHORT_DATE, TIME_MINUTES, TIME_SECONDS};
 use super::{edit_error, read_again, BookEdit, Head, Prepared, Refusals};
 use crate::args::{SetCellsCells, SetCellsExpect, XlsxSetCells};
 use crate::call::{refusal, BookCall};
+use crate::markdown::cell_runs;
+use ooxml_markdown::runs::{plain, Run};
 use ooxml_opc::Package;
 use ooxml_sheets::address::{format_cell, parse_address, quote_sheet, Address, Kind};
-use ooxml_sheets::book::{decode_xstring, encode_xstring, needs_xstring, SheetEntry};
+use ooxml_sheets::book::{decode_xstring, encode_xstring, format_language, needs_xstring, SheetEntry};
 use ooxml_sheets::cells::{day_serial, is_real_day};
 use ooxml_sheets::formula::{shift, tokens, TokenKind};
-use ooxml_sheets::write::{CellContent, CellWrite, MAX_TEXT};
+use ooxml_sheets::write::RichRun;
+use ooxml_sheets::write::{CellContent, CellWrite, NumberFormatRef, MAX_TEXT};
 use ooxml_sheets::{Area, Cell, SheetsError, Value as Held, WorkbookWriter};
 use ooxml_tools::{Done, Failure, Refusal, ToolError, ToolResult, WayOut};
 use ooxml_xml::view::py_space;
@@ -47,6 +57,13 @@ enum Given {
     Inexact,
     Bool(bool),
     Formula(String),
+    /// A date as given, with the format given for it.
+    Date(String, Option<String>),
+    Markdown(String),
+    /// A date read.
+    Moment(Moment),
+    /// Rich text's runs.
+    Rich(Vec<Run>),
 }
 
 /// One item's expectation: a type (`blank` for `empty`) and the value as shown.
@@ -74,6 +91,10 @@ struct Planned {
     value: Given,
     old: &'static str,
     style: Option<u32>,
+    /// A date's format to give the cell (Excel's for a typed one, or the call's).
+    format: Option<NumberFormatRef>,
+    /// Text with a line break: the cell is given a format that wraps it.
+    wrap: bool,
     release: bool,
 }
 
@@ -128,6 +149,13 @@ fn run(args: &XlsxSetCells, call: &BookCall<'_>) -> Result<ToolResult<Value>, To
         summary.push_str("; formula caches invalidated");
     }
     let mut done = Done::new(summary);
+    if let Some(fixed) = data.get("fixed_height").and_then(Value::as_array) {
+        done.warnings.push(format!(
+            "{} cell(s) with line breaks are in rows of a fixed height (fixed_height): Excel keeps the height, so \
+             lines past it are hidden until the row is fitted",
+            fixed.len()
+        ));
+    }
     if let Some(invalid) = data.get("invalid").and_then(Value::as_array) {
         done.warnings.push(format!(
             "{} cell(s) now hold a value their data validation does not allow (invalid): written as asked; \
@@ -222,8 +250,8 @@ fn item_of(item: &SetCellsCells, index: usize, raw: Option<&Value>) -> Result<It
                 Given::Number(number)
             }
         }
-        "date" => return Err(refusal("xlsx_set_cells date on a workbook")),
-        _ => return Err(refusal("xlsx_set_cells markdown on a workbook")),
+        "date" => Given::Date(item.date.clone().unwrap_or_default(), item.format.clone()),
+        _ => Given::Markdown(item.markdown.clone().unwrap_or_default()),
     };
     let expect = (item.expect.is_some() || item.expect_value.is_some()).then(|| Expect {
         kind: item.expect.map(|e| match e {
@@ -307,7 +335,7 @@ impl BookEdit for SetCells<'_> {
         if let Some(error) = refusals.error(|code, first| self.way_out(code, first)) {
             return Err(error);
         }
-        let (changed, released) = write_all(&mut writer, &planned)?;
+        let (changed, released, fixed) = write_all(&mut writer, &planned, head.book.date1904())?;
         let package = if changed > 0 {
             writer.finish_package().map_err(internal)?
         } else {
@@ -324,18 +352,30 @@ impl BookEdit for SetCells<'_> {
                 "cached_unverified"
             }
         };
-        let escaped: Vec<String> = planned
-            .iter()
-            .filter(|w| matches!(&w.value, Given::Text(t) | Given::Formula(t) if needs_xstring(t)))
-            .map(|w| w.label.clone())
-            .collect();
+        let listed = |wanted: &dyn Fn(&Planned) -> bool| -> Vec<String> {
+            planned.iter().filter(|w| wanted(w)).map(|w| w.label.clone()).collect()
+        };
+        let escaped = listed(&|w| match &w.value {
+            Given::Text(t) | Given::Formula(t) => needs_xstring(t),
+            Given::Rich(runs) => runs.iter().any(|r| needs_xstring(&r.text)),
+            _ => false,
+        });
+        let short_date = listed(&|w| w.format == Some(NumberFormatRef::Id(SHORT_DATE)));
+        let time_format = listed(
+            &|w| matches!(w.format, Some(NumberFormatRef::Id(id)) if [DATE_TIME, TIME_MINUTES, TIME_SECONDS].contains(&id)),
+        );
         let out = self.reply(
             &planned,
             changed,
             &released,
-            &invalid,
-            &unchecked,
-            &escaped,
+            &fixed,
+            &[
+                ("invalid", invalid.as_slice()),
+                ("unchecked", unchecked.as_slice()),
+                ("escaped", escaped.as_slice()),
+                ("short_date", short_date.as_slice()),
+                ("time_format", time_format.as_slice()),
+            ],
             calculation,
         );
         let mut reads: BTreeSet<String> = planned.iter().map(|w| w.part.clone()).collect();
@@ -348,11 +388,17 @@ impl BookEdit for SetCells<'_> {
     }
 }
 
-/// The planned writes made (shared formula groups whose master is written handed on first);
-/// how many changed a cell, and the masters released.
-fn write_all(writer: &mut WorkbookWriter, planned: &[Planned]) -> Result<(usize, Vec<String>), ToolError> {
+/// The planned writes made (shared formula groups whose master is written handed on first, a
+/// date's format and a line break's wrapping given); how many changed a cell, the masters
+/// released, and the cells of lines in a row of a fixed height.
+fn write_all(
+    writer: &mut WorkbookWriter,
+    planned: &[Planned],
+    date1904: bool,
+) -> Result<(usize, Vec<String>, Vec<String>), ToolError> {
     let mut changed = 0usize;
     let mut released = Vec::new();
+    let mut fixed = Vec::new();
     let mut written_by_sheet: BTreeMap<&str, Vec<Cell>> = BTreeMap::new();
     for write in planned {
         written_by_sheet.entry(&write.sheet).or_default().push(write.cell);
@@ -367,11 +413,17 @@ fn write_all(writer: &mut WorkbookWriter, planned: &[Planned]) -> Result<(usize,
                 released.push(write.label.clone());
             }
         }
+        let style = formatted(writer, write)?;
         if writer
-            .write(&write.sheet, write.cell, &stored(&write.value), write.style)
+            .write(&write.sheet, write.cell, &stored(&write.value, date1904), style)
             .map_err(internal)?
         {
             changed += 1;
+        }
+    }
+    for write in planned.iter().filter(|w| w.wrap) {
+        if writer.custom_height(&write.sheet, write.cell.row).map_err(internal)? {
+            fixed.push(write.label.clone());
         }
     }
     if changed > 0 {
@@ -380,7 +432,29 @@ fn write_all(writer: &mut WorkbookWriter, planned: &[Planned]) -> Result<(usize,
             writer.sync_tables(sheet).map_err(internal)?;
         }
     }
-    Ok((changed, released))
+    Ok((changed, released, fixed))
+}
+
+/// The format `write` gives its cell: a date's number format, then the wrapping a line break
+/// needs, each on the cell's format as a value typed there takes it (0.1's `set_cells`).
+fn formatted(writer: &mut WorkbookWriter, write: &Planned) -> Result<Option<u32>, ToolError> {
+    let mut style = write.style;
+    if let Some(format) = &write.format {
+        let base = writer.style(&write.sheet, write.cell, true).map_err(internal)?;
+        style = Some(writer.with_number_format(base, format).map_err(internal)?);
+    }
+    if write.wrap {
+        if let Some(count) = writer.style_count().map_err(internal)? {
+            let base = match style {
+                Some(style) => style,
+                None => writer.style(&write.sheet, write.cell, true).map_err(internal)?,
+            };
+            if (base as usize) < count {
+                style = Some(writer.with_wrap_text(base).map_err(internal)?);
+            }
+        }
+    }
+    Ok(style)
 }
 
 impl SetCells<'_> {
@@ -443,7 +517,10 @@ impl SetCells<'_> {
                 return Err(refusal("xlsx_set_cells on a protected sheet of a workbook"));
             }
             let content = writer.content(&name, cell).map_err(internal)?;
-            let Some(value) = value_of(&item.given, &label, refusals) else {
+            let Some((value, wrap)) = value_of(&item.given, &label, refusals) else {
+                continue;
+            };
+            let Some((value, style, format)) = self.dated(head, writer, &name, cell, value, &label, refusals)? else {
                 continue;
             };
             if let Some(expect) = &item.expect {
@@ -461,10 +538,12 @@ impl SetCells<'_> {
                 cell,
                 value,
                 old: content.held(),
-                style: None,
+                style,
+                format,
+                wrap,
                 release: false,
             };
-            if !matches!(write.value, Given::Blank) {
+            if write.style.is_none() && write.format.is_none() && !matches!(write.value, Given::Blank) {
                 // a new cell takes its row's or column's format, as one typed there does
                 let inherited = writer.style(&write.sheet, cell, true).map_err(internal)?;
                 if inherited != writer.style(&write.sheet, cell, false).map_err(internal)? {
@@ -563,15 +642,13 @@ impl SetCells<'_> {
     }
 
     /// The reply (0.1's `Written.as_dict`).
-    #[allow(clippy::too_many_arguments)]
     fn reply(
         &self,
         planned: &[Planned],
         changed: usize,
         released: &[String],
-        invalid: &[String],
-        unchecked: &[String],
-        escaped: &[String],
+        fixed: &[String],
+        lists: &[(&str, &[String])],
         calculation: &str,
     ) -> Value {
         let limit = self.limit.max(1);
@@ -595,7 +672,10 @@ impl SetCells<'_> {
         if !released.is_empty() {
             out.insert("released".into(), listed(released, limit));
         }
-        for (name, found) in [("invalid", invalid), ("unchecked", unchecked), ("escaped", escaped)] {
+        if !fixed.is_empty() {
+            out.insert("fixed_height".into(), listed(fixed, limit));
+        }
+        for &(name, found) in lists {
             if !found.is_empty() {
                 out.insert(name.into(), listed(found, limit));
                 if found.len() > limit {
@@ -656,9 +736,13 @@ impl Facts {
     }
 }
 
-/// The value to write, checked (0.1's `_value`); `None`, the refusal noted, when refused.
-fn value_of(given: &Given, label: &str, refusals: &mut Refusals) -> Option<Given> {
-    match given {
+/// The value to write, checked (0.1's `_value`), and whether its text needs wrapping; `None`,
+/// the refusal noted, when refused. A date is read in the plan, against its cell.
+fn value_of(given: &Given, label: &str, refusals: &mut Refusals) -> Option<(Given, bool)> {
+    if let Given::Markdown(text) = given {
+        return markdown(text, label, refusals);
+    }
+    let checked = match given {
         Given::Inexact => {
             refusals.add(
                 "bad_number",
@@ -710,6 +794,109 @@ fn value_of(given: &Given, label: &str, refusals: &mut Refusals) -> Option<Given
             Some(given.clone())
         }
         _ => Some(given.clone()),
+    };
+    checked.map(|g| (g, false))
+}
+
+/// `{"markdown": text}` as the value written (0.1's `_markdown`): rich text, or plain text when
+/// nothing in it is bold, italic or struck through; wrapped where it has a line break.
+fn markdown(text: &str, label: &str, refusals: &mut Refusals) -> Option<(Given, bool)> {
+    let length = text.chars().count();
+    if length > MAX_TEXT * 4 {
+        refusals.add(
+            "text_too_long",
+            label,
+            Some(format!("{} characters of Markdown", thousands(length))),
+        );
+        return None;
+    }
+    let runs = cell_runs(text);
+    let shown = plain(&runs);
+    if shown.is_empty() {
+        refusals.add(
+            "bad_value",
+            label,
+            Some("the Markdown holds no text: write None for a blank".into()),
+        );
+        return None;
+    }
+    let length = shown.chars().count();
+    if length > MAX_TEXT {
+        refusals.add(
+            "text_too_long",
+            label,
+            Some(format!("{} characters", thousands(length))),
+        );
+        return None;
+    }
+    let wrap = shown.contains('\n');
+    if runs.iter().any(Run::formatted) {
+        Some((Given::Rich(runs), wrap))
+    } else {
+        Some((Given::Text(shown), wrap))
+    }
+}
+
+/// A value with the style a kept format gives a new cell and the number format to give it.
+type DatedValue = (Given, Option<u32>, Option<NumberFormatRef>);
+
+impl SetCells<'_> {
+    /// A date read and its cell's format worked out (0.1's `_moment` and `_dated`): the value,
+    /// the style a kept format gives a new cell, and the number format to give the cell;
+    /// anything else as it was. `None`, the refusal noted, when refused.
+    #[allow(clippy::too_many_arguments)]
+    fn dated(
+        &self,
+        head: &Head<'_>,
+        writer: &mut WorkbookWriter,
+        sheet: &str,
+        cell: Cell,
+        value: Given,
+        label: &str,
+        refusals: &mut Refusals,
+    ) -> Result<Option<DatedValue>, ToolError> {
+        let Given::Date(text, format) = value else {
+            return Ok(Some((value, None, None)));
+        };
+        let date1904 = head.book.date1904();
+        let moment = match dated::moment(&text, &head.settings.locale.date_order) {
+            Ok(moment) => moment,
+            Err(detail) => {
+                refusals.add("bad_date", label, Some(detail));
+                return Ok(None);
+            }
+        };
+        if let Some(detail) = dated::before_first(moment, date1904) {
+            refusals.add("bad_date", label, Some(detail));
+            return Ok(None);
+        }
+        let count = writer.style_count().map_err(internal)?;
+        if let Some(code) = format {
+            let problem = dated::format_problem(&code, moment.kind()).or_else(|| {
+                count
+                    .is_none()
+                    .then(|| "the workbook has no cell formats to give it one: write the date as text".into())
+            });
+            if let Some(problem) = problem {
+                refusals.add("date_format", label, Some(problem));
+                return Ok(None);
+            }
+            return Ok(Some((Given::Moment(moment), None, Some(NumberFormatRef::Code(code)))));
+        }
+        let style = writer.style(sheet, cell, true).map_err(internal)?;
+        let own = writer.style(sheet, cell, false).map_err(internal)?;
+        let styles = head
+            .book
+            .styles(format_language(&head.settings.locale.language))
+            .map_err(internal)?;
+        Ok(match dated::shows(moment, style, count, &styles) {
+            Ok(Dated::Format(format)) => Some((Given::Moment(moment), None, Some(format))),
+            Ok(Dated::Keep) => Some((Given::Moment(moment), (style != own).then_some(style), None)),
+            Err(detail) => {
+                refusals.add("date_format", label, Some(detail));
+                None
+            }
+        })
     }
 }
 
@@ -835,11 +1022,13 @@ fn article(kind: &str) -> String {
     }
 }
 
-/// The value as the writer is given it (0.1's `stored`: text and a formula's text as
-/// ST_Xstrings).
-fn stored(value: &Given) -> CellWrite {
+/// The value as the writer is given it (0.1's `stored`: text, rich text's runs and a formula's
+/// text as ST_Xstrings; a date as its serial in the workbook's date system).
+fn stored(value: &Given, date1904: bool) -> CellWrite {
     match value {
-        Given::Blank | Given::Inexact => CellWrite::Blank,
+        Given::Blank | Given::Inexact | Given::Date(..) | Given::Markdown(_) => CellWrite::Blank,
+        Given::Moment(moment) => moment.serial(date1904).map_or(CellWrite::Blank, CellWrite::Number),
+        Given::Rich(runs) => CellWrite::Rich(rich_stored(runs)),
         Given::Text(text) => CellWrite::Text(encode_xstring(text)),
         Given::Number(n) => CellWrite::Number(*n),
         Given::Bool(b) => CellWrite::Bool(*b),
@@ -883,10 +1072,23 @@ fn validated(head: &Head<'_>, planned: &[Planned]) -> (Vec<String>, Vec<String>)
         let Some(rules) = rules.get(&write.part).filter(|r| !r.is_empty()) else {
             continue;
         };
+        let rich;
+        let iso;
         let value = match &write.value {
-            Given::Blank | Given::Inexact => Checked::Blank,
+            Given::Blank | Given::Inexact | Given::Date(..) | Given::Markdown(_) => Checked::Blank,
             Given::Formula(_) => Checked::Formula,
             Given::Text(t) => Checked::Text(t),
+            Given::Rich(runs) => {
+                rich = plain(runs);
+                Checked::Text(&rich)
+            }
+            Given::Moment(moment) => {
+                iso = moment.iso();
+                Checked::Date {
+                    serial: moment.serial(head.book.date1904()).unwrap_or(0.0),
+                    iso: &iso,
+                }
+            }
             Given::Number(n) => Checked::Number(*n),
             Given::Bool(b) => Checked::Bool(*b),
         };
@@ -905,6 +1107,43 @@ fn validated(head: &Head<'_>, planned: &[Planned]) -> (Vec<String>, Vec<String>)
         }
     }
     (invalid, unchecked)
+}
+
+/// Rich text's runs as ST_Xstrings (0.1's `stored` of `RichText`): where an escape-like text
+/// spans two runs (`_x00` | `41_`), the underscore a run ends with escaped.
+fn rich_stored(runs: &[Run]) -> Vec<RichRun> {
+    let one = |run: &Run, text: String| RichRun {
+        text,
+        bold: run.bold,
+        italic: run.italic,
+        strike: run.strike,
+    };
+    let text = plain(runs);
+    if !runs.iter().any(|r| needs_xstring(&r.text)) && !needs_xstring(&text) {
+        return runs.iter().map(|r| one(r, r.text.clone())).collect();
+    }
+    let mut out: Vec<RichRun> = runs.iter().map(|r| one(r, encode_xstring(&r.text))).collect();
+    let joined: String = out.iter().map(|r| r.text.as_str()).collect();
+    if decode_xstring(&joined) != text {
+        let last = out.len().saturating_sub(1);
+        for run in out.iter_mut().take(last) {
+            run.text = partial_escaped(&run.text);
+        }
+    }
+    out
+}
+
+/// `text` with the underscore of an escape-like end (`_x`, `_x0`, ... `_x0041`) written
+/// `_x005F_` (0.1's `_PARTIAL`).
+fn partial_escaped(text: &str) -> String {
+    let at = text.rfind("_x").filter(|at| {
+        let tail = &text[at + 2..];
+        tail.len() <= 4 && tail.bytes().all(|b| b.is_ascii_hexdigit())
+    });
+    match at {
+        Some(at) => format!("{}_x005F_{}", &text[..at], &text[at + 1..]),
+        None => text.to_owned(),
+    }
 }
 
 fn internal(error: SheetsError) -> ToolError {

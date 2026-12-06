@@ -7,6 +7,7 @@
 //! formula in a refusal.
 
 mod checked;
+mod dated;
 mod set_cells;
 
 pub use set_cells::xlsx_set_cells;
@@ -89,6 +90,9 @@ fn message_of(code: &str) -> &'static str {
         "bad_number" => "not a number a cell holds exactly",
         "text_too_long" => "text longer than a cell holds (32,767 characters); it is never cut",
         "bad_formula" => "not a formula that can be written",
+        "bad_date" => "not a date that can be written",
+        "date_time" => "a duration or a time zone, which a cell does not hold",
+        "date_format" => "the cell's number format does not show the date or time",
         "formula_cell" => "the cell holds a formula: pass replace_formulas to write over it",
         "array_formula" => "the cell is part of an array formula or a data table, written as a whole in Excel",
         "merged_cell" => "the cell is inside a merged area and not its first cell",
