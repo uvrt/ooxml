@@ -229,7 +229,7 @@ What each crate owns, the outline of its API, and what it must not do:
 - **`ooxml-colour`, `ooxml-numfmt`, `ooxml-markdown`**
   - Own: theme colours and transforms; number formats, dates and locales; the Markdown dialect with ids.
 - **`ooxml-drawingml`**
-  - Owns: shapes, generated presets, fills, lines, effects, text bodies (model, inheritance, resolution, and layout as data: `layout`, through `ooxml-text`'s DrawingML rule set; phase 4, R2); a SmartArt diagram's cached drawing found in a package and read as a shape tree, for every format's painter (`diagram::drawing`; R3c-4a).
+  - Owns: shapes, generated presets, fills, lines, effects, text bodies (model, inheritance, resolution, and layout as data: `layout`, through `ooxml-text`'s DrawingML rule set; phase 4, R2); a SmartArt diagram's cached drawing found in a package and read as a shape tree, for every format's painter (`diagram::drawing`; R3c-4a). A SmartArt diagram laid out from its data model and the layout definition it carries, for a diagram without a cached drawing (`diagram::layout`; R3c-4b): the definition read as data, the data model walked by the definition's axes, and the presentation tree PowerPoint saves.
   - Must not: write SVG.
 - **`ooxml-chart`**
   - Owns: the chart model and its layout to a scene. The 10.6k-line chart layout class splits into axis, legend, plot, label and 3-D modules.
@@ -1111,9 +1111,12 @@ The user's answers to §14's questions (2026-11-16):
     `font-embedded-vs-installed.json`). EOT and MicroType Express decoding and the measure tables built from a
     face at run time are in `ooxml-fonts` (`eot`, `mtx`, `measured`), each byte read bounds-checked, with a fuzz
     target each; the render measure only takes the tables the order gives. A deck's measuring (its checks' fit
-    facts) does not read the application's font folders yet (`font_dirs`, `OOXML_FONT_DIRS`): a defect, five frozen
-    `check` rows held as exact entries under `deck-measure-font-dirs-pending-2026-12-05`, which lane ph4-cs's CS1c
-    fixes and removes. A deck's save says its file's size as the Rust zip writer makes it, not Python's zipfile
+    facts, fitted heights, a table's rows) reads the application's font folders (`font_dirs`, `OOXML_FONT_DIRS`,
+    and the folders under them) as 0.1 did: `ooxml_fonts::FolderTables`, one scan of a set of folders (which Word's
+    `FontSetup` builds its catalogue and drawing index on too), its faces found as PowerPoint finds them and each
+    family's table built when first asked for, held by the host per folder set beside the deck raster and handed to
+    every measure (`tools-slides` `Measuring`) for the families the slide's text names. A family no table measures
+    is measured as Calibri, under an Aptos theme too (`observations/missing-face.json`). A deck's save says its file's size as the Rust zip writer makes it, not Python's zipfile
     (`saved-size-from-rust-zip-2026-12-05`: the frozen streams' entry masks the size alone, the parts compared by
     their hashes). Saves compare whole parts, and four differ from 0.1's harmlessly: a stamp's prefix, fixed `pa`
     where 0.1's lxml numbered them (`stamp-prefix-fixed-2026-12-04`), and PNG fallbacks rasterised from SVG,

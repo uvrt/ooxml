@@ -15,9 +15,9 @@ mod orphans;
 pub use app::AppStatistics;
 pub use cleaning::{clean, Cleaned};
 
-use crate::content_types::retyped;
 use crate::doc::ModelError;
 use crate::{EditError, Result};
+use ooxml_opc::write::with_retyped;
 use ooxml_opc::{Package, CONTENT_TYPES_PART};
 use ooxml_word_model::parts::{main_part, relationships};
 use std::sync::Arc;
@@ -131,9 +131,9 @@ pub fn serialise(package: &Package, kind: FileKind, app: Option<&AppStatistics>)
     let mut out = package.clone();
     if FileKind::of(package)? != Some(kind) {
         if let Some(main) = main_part(package).map_err(ModelError::from)? {
-            if let Some(retyped) = retyped(package, &main, &kind.content_type())? {
-                out = out.with_bytes(CONTENT_TYPES_PART, written(&retyped, CONTENT_TYPES_PART)?);
-            }
+            // its main part's type is not the kind's, so retyping changes the content types
+            let retyped = with_retyped(package, &main, &kind.content_type())?;
+            out = out.with_bytes(CONTENT_TYPES_PART, written(&retyped, CONTENT_TYPES_PART)?);
         }
     }
     if let Some(stats) = app {

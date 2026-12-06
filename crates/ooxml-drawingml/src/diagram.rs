@@ -9,9 +9,12 @@
 //! The cached drawing (`dsp:drawing`), which the painters read, is read in [`drawing`]: the
 //! data model is what an application lays the diagram out from.
 //!
+//! Laying a diagram out from its data model and layout definition is [`layout`]'s.
+//!
 //! Must not: lay a diagram out, or change one.
 
 pub mod drawing;
+pub mod layout;
 
 use crate::read::text::paragraph_text;
 use ooxml_xml::view::{attr, child, children, py_flat as flat, py_int};

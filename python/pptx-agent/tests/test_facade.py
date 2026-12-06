@@ -165,7 +165,8 @@ def test_a_check_of_numbers_on_a_deck_is_refused_not_supported(toolbox):
 
 def test_an_svg_fallback_is_drawn_with_the_folders_0_1_drew_it_with(monkeypatch, tmp_path):
     # 0.1's svg_to_png: the session's font_dirs, else OOXML_FONT_DIRS ([] reads neither), then
-    # the bundle where it is installed; the system's fonts only without one.
+    # the bundle where it is installed; the system's fonts only without one. 0.1 measured a
+    # deck's text with the session's folders alone, so the host is handed the two apart.
     from ooxml_common import fonts
 
     from pptx_agent.tools import hosting
@@ -174,13 +175,13 @@ def test_an_svg_fallback_is_drawn_with_the_folders_0_1_drew_it_with(monkeypatch,
     bundle.mkdir()
     monkeypatch.setenv("OOXML_FONT_DIRS", "/env/fonts")
     monkeypatch.setattr(fonts, "bundle_dir", lambda: bundle)
-    assert hosting.deck_fonts(None) == (["/env/fonts", str(bundle)], False)
-    assert hosting.deck_fonts(("/app/fonts",)) == (["/app/fonts", str(bundle)], False)
-    assert hosting.deck_fonts(()) == ([str(bundle)], False)
+    assert hosting.deck_fonts(None) == (["/env/fonts"], str(bundle))
+    assert hosting.deck_fonts(("/app/fonts",)) == (["/app/fonts"], str(bundle))
+    assert hosting.deck_fonts(()) == ([], str(bundle))
     monkeypatch.setattr(fonts, "bundle_dir", lambda: None)
-    assert hosting.deck_fonts(None) == (["/env/fonts"], True)
-    assert hosting.deck_fonts(("/app/fonts",)) == (["/app/fonts"], True)
-    assert hosting.deck_fonts(()) == ([], True)
+    assert hosting.deck_fonts(None) == (["/env/fonts"], None)
+    assert hosting.deck_fonts(("/app/fonts",)) == (["/app/fonts"], None)
+    assert hosting.deck_fonts(()) == ([], None)
 
 
 def test_a_sessions_font_folders_reach_an_svg_fallback(monkeypatch):

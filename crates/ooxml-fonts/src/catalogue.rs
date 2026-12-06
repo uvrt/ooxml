@@ -115,6 +115,17 @@ impl FontScan {
     fn face(&self, path: &str, number: usize) -> Option<&ScannedFace> {
         self.files.get(path)?.faces.iter().find(|f| f.number == number)
     }
+
+    /// Every scanned face of `folder`, with its file's path: the files in the folder's sorted
+    /// order, each file's faces in its order; none where it is not a folder or was not
+    /// scanned.
+    pub(crate) fn faces_in<'s>(&'s self, folder: &str) -> impl Iterator<Item = (&'s str, &'s ScannedFace)> + 's {
+        let paths = self.listings.get(folder).and_then(Option::as_ref);
+        paths.into_iter().flatten().flat_map(move |path| {
+            let faces = self.files.get(path).map_or(&[][..], |f| &f.faces[..]);
+            faces.iter().map(move |face| (path.as_str(), face))
+        })
+    }
 }
 
 /// Every installed face by `(family lowercased, bold, italic)`.

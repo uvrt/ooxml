@@ -12,6 +12,7 @@
 
 use super::frames::{parent_scale, transform_of, whole};
 use super::glued::{refit_groups, reroute};
+use crate::checks::Measuring;
 use crate::edit::Working;
 use crate::read::geometry::table_grid;
 use crate::read::sheet::Frame;
@@ -20,7 +21,6 @@ use ooxml_drawingml::shape_props::Transform;
 use ooxml_drawingml::table_grid::{rescale, Axis};
 use ooxml_drawingml::transform::{set_extent, set_offset};
 use ooxml_slides::Deck;
-use ooxml_slides_layout::fields::Clock;
 use ooxml_slides_layout::resolve::geometry::Placement;
 use ooxml_slides_layout::SheetContext;
 use ooxml_tools::ToolError;
@@ -56,7 +56,7 @@ pub(crate) fn path_of(working: &mut Working, found: &Found) -> Result<Vec<usize>
 pub(crate) fn drawn_box(
     working: &Working,
     found: &Found,
-    clock: Clock,
+    measuring: Measuring<'_>,
 ) -> Result<Option<(Frame, Placement)>, ToolError> {
     let deck = working.deck_now()?;
     let Some(placement) = placement(&deck, found) else {
@@ -69,7 +69,8 @@ pub(crate) fn drawn_box(
     else {
         return Ok(None);
     };
-    let grid = table_grid(&deck, &found.part, &path, clock).map_err(|e| ToolError::internal(e.to_string(), WHERE))?;
+    let grid =
+        table_grid(&deck, &found.part, &path, measuring).map_err(|e| ToolError::internal(e.to_string(), WHERE))?;
     Ok(placement
         .drawn_bounds(grid)
         .map(|(x, y, w, h)| ((whole(x), whole(y), whole(w), whole(h)), placement)))

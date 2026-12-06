@@ -5,6 +5,7 @@
 use std::process::ExitCode;
 
 mod chart_model;
+mod diagram_trees;
 mod drawing_svg;
 mod drawingml_model;
 mod faces_diff;
@@ -43,6 +44,7 @@ enum Entry {
 /// Every command, by the name it is called by.
 const COMMANDS: &[(&str, Entry)] = &[
     ("chart-model", Entry::Coded(chart_model::main)),
+    ("diagram-trees", Entry::Coded(diagram_trees::main)),
     ("drawing-svg", Entry::Coded(drawing_svg::main)),
     ("drawingml-model", Entry::Coded(drawingml_model::main)),
     ("faces-diff", Entry::Plain(faces_diff::main)),

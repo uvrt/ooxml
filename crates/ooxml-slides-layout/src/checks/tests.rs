@@ -17,7 +17,7 @@ fn deck() -> Deck {
 
 fn report(deck: &Deck, at: usize) -> (SlideReport, Vec<EmptyPlaceholder>) {
     let entry = &deck.slides()[at];
-    let measure = deck_measure(deck);
+    let measure = deck_measure(deck, None);
     let fitting = Fitting::new(deck, entry, Clock::from_unix(0), &measure);
     let slide = resolve_slide(deck, entry).unwrap().unwrap();
     let sheet = SheetContext::new(deck, &entry.part).unwrap().unwrap();

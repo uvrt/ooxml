@@ -166,3 +166,21 @@ fn the_rust_replayer_allows_the_decisions_the_python_one_does() {
     let ours: std::collections::BTreeSet<&str> = ooxml_oracle::host_replay::DECISIONS.into_iter().collect();
     assert_eq!(ours, listed);
 }
+
+#[test]
+fn every_known_differences_file_reads_under_the_rust_rules_masked_included() {
+    // one rule set: the Python replayer's keys, `masked` among them, read the same here
+    for file in [
+        "crates/ooxml-oracle/host/known-differences.toml",
+        "crates/ooxml-oracle/frozen/pptx-agent/streams/known-differences.toml",
+        "crates/ooxml-oracle/frozen/xlsx-agent/streams/known-differences.toml",
+    ] {
+        let text = std::fs::read_to_string(root().join(file)).unwrap();
+        ooxml_oracle::host_replay::known_entries(&text).unwrap_or_else(|e| panic!("{file}: {e}"));
+    }
+    let text = "[[difference]]\nrule = 1\ntool = \"save_document\"\nfields = [\"result.summary\"]\n\
+                masked = '(?<=, )[0-9,]+(?= bytes\\))'\ncause = \"c\"\n";
+    let entries = ooxml_oracle::host_replay::known_entries(text).unwrap();
+    assert_eq!(entries[0].masked.as_deref(), Some(r"(?<=, )[0-9,]+(?= bytes\))"));
+    assert!(ooxml_oracle::host_replay::known_entries(&text.replace("[0-9,]+", "[0-9")).is_err());
+}

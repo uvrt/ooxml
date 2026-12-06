@@ -578,6 +578,7 @@ dependencies = [
 name = "ooxml-oracle"
 version = "0.1.0"
 dependencies = [
+ "fancy-regex",
  "flate2",
  "ooxml-base",
  "ooxml-chart",
@@ -746,6 +747,7 @@ version = "0.1.0"
 dependencies = [
  "ooxml-base",
  "ooxml-derive",
+ "ooxml-fonts",
  "ooxml-opc",
  "ooxml-session",
  "ooxml-slides",
@@ -955,10 +957,12 @@ dependencies = [
  "ooxml-chart",
  "ooxml-colour",
  "ooxml-drawingml",
+ "ooxml-fonts",
  "ooxml-markdown",
  "ooxml-numfmt",
  "ooxml-opc",
  "ooxml-provenance",
+ "ooxml-render",
  "ooxml-schema",
  "ooxml-slides",
  "ooxml-slides-layout",

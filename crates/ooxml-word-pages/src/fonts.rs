@@ -1,6 +1,6 @@
 //! Owns: the fonts a document is laid out and drawn with -- the machine's folders scanned
-//! once ([`FontSetup`]: one scan, indexed as Word's catalogue for measuring and as the
-//! drawing index for naming faces in SVG, sharing the faces read), and per document its font table's classes and its embedded faces read from
+//! once ([`FontSetup`]: one scan, the folders' [`FolderTables`]', indexed as Word's catalogue
+//! for measuring and as the drawing index for naming faces in SVG, sharing the faces read), and per document its font table's classes and its embedded faces read from
 //! its package ([`DocumentFonts`]), as docx2svg's `InstalledFonts` and `drawing_name` find
 //! them.
 //!
@@ -11,7 +11,7 @@ use crate::drawings::vml::Inks;
 use ooxml_base::Digest;
 use ooxml_fonts::ink::TextInk;
 use ooxml_fonts::{
-    Catalogue, DrawingFonts, DrawingIndex, DrawingName, EmbeddedPart, Folder, FontScan, FontStore, FontTable,
+    Catalogue, DrawingFonts, DrawingIndex, DrawingName, EmbeddedPart, Folder, FolderTables, FontStore, FontTable,
     FontTableEntry, WordFontOptions, WordFonts,
 };
 use ooxml_opc::Package;
@@ -24,6 +24,7 @@ use std::sync::Arc;
 /// document laid out with them.
 pub struct FontSetup {
     store: Arc<dyn FontStore>,
+    tables: Arc<FolderTables>,
     catalogue: Catalogue,
     index: Arc<DrawingIndex>,
     options: WordFontOptions,
@@ -40,15 +41,23 @@ impl std::fmt::Debug for FontSetup {
 impl FontSetup {
     /// The faces of `folders` (Word's order) read through `store`, laid out with `options`.
     pub fn new(store: Arc<dyn FontStore>, folders: &[Folder], options: WordFontOptions) -> FontSetup {
-        let scan = Arc::new(FontScan::read(store.as_ref(), folders));
-        let catalogue = Catalogue::of(&scan, folders);
-        let index = Arc::new(DrawingIndex::with_scan(Arc::clone(&store), &scan, folders));
+        let tables = Arc::new(FolderTables::new(Arc::clone(&store), folders));
+        let catalogue = Catalogue::of(tables.scan(), folders);
+        let index = Arc::new(DrawingIndex::with_scan(Arc::clone(&store), tables.scan(), folders));
         FontSetup {
             store,
+            tables,
             catalogue,
             index,
             options,
         }
+    }
+
+    /// The folders' measure tables, over the same scan: a family's built from its faces when
+    /// first asked for (what Excel's AutoFit measures a column's text with).
+    #[must_use]
+    pub fn folder_tables(&self) -> &Arc<FolderTables> {
+        &self.tables
     }
 
     /// The file of the installed face Word lays `family` out with in a style (the style

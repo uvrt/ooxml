@@ -9,11 +9,11 @@
 //! `ppt_design_facts` and the checks measure them).
 
 use crate::checks::slide_fits;
+use crate::checks::Measuring;
 use crate::read::design_facts::whole_slide;
 use ooxml_base::pyfmt::round2;
 use ooxml_slides::{Deck, SlidesError, EMU_PER_POINT};
 use ooxml_slides_layout::facts::Leaf;
-use ooxml_slides_layout::fields::Clock;
 use serde_json::{Map, Value};
 
 /// The facts of slides `ids` (those the deck still has), in their order: each its problem
@@ -21,15 +21,20 @@ use serde_json::{Map, Value};
 ///
 /// # Errors
 /// Where a part cannot be read.
-pub fn slide_facts(deck: &Deck, ids: &[u32], clock: Clock, problems: bool) -> Result<Vec<Value>, SlidesError> {
+pub fn slide_facts(
+    deck: &Deck,
+    ids: &[u32],
+    measuring: Measuring<'_>,
+    problems: bool,
+) -> Result<Vec<Value>, SlidesError> {
     let mut out = Vec::new();
     for entry in ids.iter().filter_map(|id| deck.slide(*id)) {
-        let (leaves, design) = whole_slide(deck, entry, clock)?;
+        let (leaves, design) = whole_slide(deck, entry, measuring)?;
         let mut facts = Map::new();
         facts.insert("slide".into(), Value::from(format!("s:{}", entry.id)));
         if problems {
             facts.insert("non_theme_colors".into(), non_theme_colours(&leaves));
-            let fits = slide_fits(deck, entry, clock);
+            let fits = slide_fits(deck, entry, measuring);
             let wrap: Vec<Value> = leaves
                 .iter()
                 .filter_map(|leaf| {
