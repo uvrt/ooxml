@@ -16,7 +16,7 @@ mod contrast;
 mod empty_paragraphs;
 mod misaligned;
 mod slide_facts;
-mod spacing;
+pub(crate) mod spacing;
 
 use crate::call::{DeckCall, SERVED};
 use crate::checks::{facts, Wanted};

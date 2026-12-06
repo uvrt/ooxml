@@ -405,3 +405,12 @@ fn aligned_cards_and_a_wide_offset_say_nothing() {
         assert!(!found["summary"].as_str().unwrap().contains("nearly aligned"));
     }
 }
+
+#[test]
+fn a_chip_is_not_measured_against_the_card_that_holds_it() {
+    // the chip sits 2 pt below the card's top and 6 pt right of its centre: padding, not a near miss
+    let chip = r#"<p:sp><p:nvSpPr><p:cNvPr id="9" name="Chip"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="1219200" y="1803400"/><a:ext cx="1270000" cy="254000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:solidFill><a:srgbClr val="FFFFFF"/></a:solidFill></p:spPr></p:sp>"#;
+    let deck = with_first_slide(&(card(2, 40, 140.0) + chip));
+    let found = check_of(&deck, json!({"doc": "d1", "slides": [1]}));
+    assert!(found["data"].get("misaligned").is_none(), "{found}");
+}
