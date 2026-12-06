@@ -1,0 +1,447 @@
+{
+ "_about": "lane ph4-wf probe C1: automatic text and what is behind it, PDF characters and the screen",
+ "fine": {
+  "cell": {
+   "cases": [
+    {"fill": "303030", "luma": 48.0, "screen": {"behind": "303030", "text": "FFFFFF"}, "screen_agrees": true, "text": "FFFFFF"},
+    {"fill": "313131", "luma": 49.0, "screen": {"behind": "313131", "text": "FFFFFF"}, "screen_agrees": true, "text": "FFFFFF"},
+    {"fill": "323232", "luma": 50.0, "screen": {"behind": "323232", "text": "FFFFFF"}, "screen_agrees": true, "text": "FFFFFF"},
+    {"fill": "333333", "luma": 51.0, "screen": {"behind": "333333", "text": "FFFFFF"}, "screen_agrees": true, "text": "FFFFFF"},
+    {"fill": "343434", "luma": 52.0, "screen": {"behind": "343434", "text": "FFFFFF"}, "screen_agrees": true, "text": "FFFFFF"},
+    {"fill": "353535", "luma": 53.0, "screen": {"behind": "353535", "text": "FFFFFF"}, "screen_agrees": true, "text": "FFFFFF"},
+    {"fill": "363636", "luma": 54.0, "screen": {"behind": "363636", "text": "FFFFFF"}, "screen_agrees": true, "text": "FFFFFF"},
+    {"fill": "373737", "luma": 55.0, "screen": {"behind": "373737", "text": "FFFFFF"}, "screen_agrees": true, "text": "FFFFFF"},
+    {"fill": "383838", "luma": 56.0, "screen": {"behind": "383838", "text": "FFFFFF"}, "screen_agrees": true, "text": "FFFFFF"},
+    {"fill": "393939", "luma": 57.0, "screen": {"behind": "393939", "text": "FFFFFF"}, "screen_agrees": true, "text": "FFFFFF"},
+    {"fill": "3A3A3A", "luma": 58.0, "screen": {"behind": "3A3A3A", "text": "FFFFFF"}, "screen_agrees": true, "text": "FFFFFF"},
+    {"fill": "3B3B3B", "luma": 59.0, "screen": {"behind": "3B3B3B", "text": "FFFFFF"}, "screen_agrees": true, "text": "FFFFFF"},
+    {"fill": "3C3C3C", "luma": 60.0, "screen": {"behind": "3C3C3C", "text": "000000"}, "screen_agrees": true, "text": "000000"},
+    {"fill": "3D3D3D", "luma": 61.0, "screen": {"behind": "3D3D3D", "text": "000000"}, "screen_agrees": true, "text": "000000"},
+    {"fill": "3E3E3E", "luma": 62.0, "screen": {"behind": "3E3E3E", "text": "000000"}, "screen_agrees": true, "text": "000000"},
+    {"fill": "3F3F3F", "luma": 63.0, "screen": {"behind": "3F3F3F", "text": "000000"}, "screen_agrees": true, "text": "000000"},
+    {"fill": "404040", "luma": 64.0, "screen": {"behind": "404040", "text": "000000"}, "screen_agrees": true, "text": "000000"}
+   ],
+   "outcome": "done",
+   "screen_outcome": "done"
+  },
+  "paragraph": {
+   "cases": [
+    {"fill": "303030", "luma": 48.0, "screen": {"behind": "303030", "text": "FFFFFF"}, "screen_agrees": true, "text": "FFFFFF"},
+    {"fill": "313131", "luma": 49.0, "screen": {"behind": "424242", "text": "FFFFFF"}, "screen_agrees": true, "text": "FFFFFF"},
+    {"fill": "323232", "luma": 50.0, "screen": {"behind": "323232", "text": "FFFFFF"}, "screen_agrees": true, "text": "FFFFFF"},
+    {"fill": "333333", "luma": 51.0, "screen": {"behind": "5F5F5F", "text": "FFFFFF"}, "screen_agrees": true, "text": "FFFFFF"},
+    {"fill": "343434", "luma": 52.0, "screen": {"behind": "454545", "text": "FFFFFF"}, "screen_agrees": true, "text": "FFFFFF"},
+    {"fill": "353535", "luma": 53.0, "screen": {"behind": "616161", "text": "FFFFFF"}, "screen_agrees": true, "text": "FFFFFF"},
+    {"fill": "363636", "luma": 54.0, "screen": {"behind": "474747", "text": "FFFFFF"}, "screen_agrees": true, "text": "FFFFFF"},
+    {"fill": "373737", "luma": 55.0, "screen": {"behind": "626262", "text": "FFFFFF"}, "screen_agrees": true, "text": "FFFFFF"},
+    {"fill": "383838", "luma": 56.0, "screen": {"behind": "636363", "text": "FFFFFF"}, "screen_agrees": true, "text": "FFFFFF"},
+    {"fill": "393939", "luma": 57.0, "screen": {"behind": "666666", "text": "FFFFFF"}, "screen_agrees": true, "text": "FFFFFF"},
+    {"fill": "3A3A3A", "luma": 58.0, "screen": {"behind": "646464", "text": "FFFFFF"}, "screen_agrees": true, "text": "FFFFFF"},
+    {"fill": "3B3B3B", "luma": 59.0, "screen": {"behind": "4D4D4D", "text": "FFFFFF"}, "screen_agrees": true, "text": "FFFFFF"},
+    {"fill": "3C3C3C", "luma": 60.0, "screen": {"behind": "393939", "text": "000000"}, "screen_agrees": true, "text": "000000"},
+    {"fill": "3D3D3D", "luma": 61.0, "screen": {"behind": "3D3D3D", "text": "000000"}, "screen_agrees": true, "text": "000000"},
+    {"fill": "3E3E3E", "luma": 62.0, "screen": {"behind": "3C3C3C", "text": "000000"}, "screen_agrees": true, "text": "000000"},
+    {"fill": "3F3F3F", "luma": 63.0, "screen": {"behind": "3F3F3F", "text": "000000"}, "screen_agrees": true, "text": "000000"},
+    {"fill": "404040", "luma": 64.0, "screen": {"behind": "404040", "text": "000000"}, "screen_agrees": true, "text": "000000"}
+   ],
+   "outcome": "done",
+   "screen_outcome": "done"
+  },
+  "paragraph green": {
+   "cases": [
+    {"fill": "006000", "luma": 56.35, "screen": {"behind": "285E17", "text": "FFFFFF"}, "screen_agrees": true, "text": "FFFFFF"},
+    {"fill": "006100", "luma": 56.94, "screen": {"behind": "3A6C2A", "text": "FFFFFF"}, "screen_agrees": true, "text": "FFFFFF"},
+    {"fill": "006200", "luma": 57.53, "screen": {"behind": "296018", "text": "FFFFFF"}, "screen_agrees": true, "text": "FFFFFF"},
+    {"fill": "006300", "luma": 58.11, "screen": {"behind": "57834A", "text": "FFFFFF"}, "screen_agrees": true, "text": "FFFFFF"},
+    {"fill": "006400", "luma": 58.7, "screen": {"behind": "3C6F2B", "text": "FFFFFF"}, "screen_agrees": true, "text": "FFFFFF"},
+    {"fill": "006500", "luma": 59.29, "screen": {"behind": "58854B", "text": "FFFFFF"}, "screen_agrees": true, "text": "FFFFFF"},
+    {"fill": "006600", "luma": 59.87, "screen": {"behind": "2B6419", "text": "000000"}, "screen_agrees": true, "text": "000000"},
+    {"fill": "006700", "luma": 60.46, "screen": {"behind": "296118", "text": "000000"}, "screen_agrees": true, "text": "000000"},
+    {"fill": "006800", "luma": 61.05, "screen": {"behind": "2A6219", "text": "000000"}, "screen_agrees": true, "text": "000000"},
+    {"fill": "006900", "luma": 61.63, "screen": {"behind": "2B6419", "text": "000000"}, "screen_agrees": true, "text": "000000"},
+    {"fill": "006A00", "luma": 62.22, "screen": {"behind": "2B6419", "text": "000000"}, "screen_agrees": true, "text": "000000"},
+    {"fill": "006B00", "luma": 62.81, "screen": {"behind": "2D691B", "text": "000000"}, "screen_agrees": true, "text": "000000"},
+    {"fill": "006C00", "luma": 63.4, "screen": {"behind": "2B651A", "text": "000000"}, "screen_agrees": true, "text": "000000"},
+    {"fill": "006D00", "luma": 63.98, "screen": {"behind": "2E6B1B", "text": "000000"}, "screen_agrees": true, "text": "000000"},
+    {"fill": "006E00", "luma": 64.57, "screen": {"behind": "2C691B", "text": "000000"}, "screen_agrees": true, "text": "000000"},
+    {"fill": "006F00", "luma": 65.16, "screen": {"behind": "2F6D1C", "text": "000000"}, "screen_agrees": true, "text": "000000"},
+    {"fill": "007000", "luma": 65.74, "screen": {"behind": "2F6E1C", "text": "000000"}, "screen_agrees": true, "text": "000000"},
+    {"fill": "007100", "luma": 66.33, "screen": {"behind": "306E1D", "text": "000000"}, "screen_agrees": true, "text": "000000"},
+    {"fill": "007200", "luma": 66.92, "screen": {"behind": "306F1D", "text": "000000"}, "screen_agrees": true, "text": "000000"},
+    {"fill": "007300", "luma": 67.5, "screen": {"behind": "31701D", "text": "000000"}, "screen_agrees": true, "text": "000000"},
+    {"fill": "007400", "luma": 68.09, "screen": {"behind": "31711E", "text": "000000"}, "screen_agrees": true, "text": "000000"},
+    {"fill": "007500", "luma": 68.68, "screen": {"behind": "32721E", "text": "000000"}, "screen_agrees": true, "text": "000000"},
+    {"fill": "007600", "luma": 69.27, "screen": {"behind": "32731E", "text": "000000"}, "screen_agrees": true, "text": "000000"},
+    {"fill": "007700", "luma": 69.85, "text": "000000"},
+    {"fill": "007800", "luma": 70.44, "text": "000000"},
+    {"fill": "007900", "luma": 71.03, "text": "000000"},
+    {"fill": "007A00", "luma": 71.61, "text": "000000"},
+    {"fill": "007B00", "luma": 72.2, "text": "000000"},
+    {"fill": "007C00", "luma": 72.79, "text": "000000"},
+    {"fill": "007D00", "luma": 73.38, "text": "000000"},
+    {"fill": "007E00", "luma": 73.96, "text": "000000"},
+    {"fill": "007F00", "luma": 74.55, "text": "000000"},
+    {"fill": "008000", "luma": 75.14, "text": "000000"}
+   ],
+   "outcome": "done",
+   "screen_outcome": "done"
+  },
+  "paragraph red": {
+   "cases": [
+    {"fill": "C00000", "luma": 57.41, "screen": {"behind": "B12318", "text": "FFFFFF"}, "screen_agrees": true, "text": "FFFFFF"},
+    {"fill": "C10000", "luma": 57.71, "screen": {"behind": "B8362B", "text": "FFFFFF"}, "screen_agrees": true, "text": "FFFFFF"},
+    {"fill": "C20000", "luma": 58.01, "screen": {"behind": "B22418", "text": "FFFFFF"}, "screen_agrees": true, "text": "FFFFFF"},
+    {"fill": "C30000", "luma": 58.3, "screen": {"behind": "C3534A", "text": "FFFFFF"}, "screen_agrees": true, "text": "FFFFFF"},
+    {"fill": "C40000", "luma": 58.6, "screen": {"behind": "BA362C", "text": "FFFFFF"}, "screen_agrees": true, "text": "FFFFFF"},
+    {"fill": "C50000", "luma": 58.9, "screen": {"behind": "C5544B", "text": "FFFFFF"}, "screen_agrees": true, "text": "FFFFFF"},
+    {"fill": "C60000", "luma": 59.2, "screen": {"behind": "BC372C", "text": "FFFFFF"}, "screen_agrees": true, "text": "FFFFFF"},
+    {"fill": "C70000", "luma": 59.5, "screen": {"behind": "C7544B", "text": "FFFFFF"}, "screen_agrees": true, "text": "FFFFFF"},
+    {"fill": "C80000", "luma": 59.8, "screen": {"behind": "B02318", "text": "000000"}, "screen_agrees": true, "text": "000000"},
+    {"fill": "C90000", "luma": 60.1, "screen": {"behind": "B42518", "text": "000000"}, "screen_agrees": true, "text": "000000"},
+    {"fill": "CA0000", "luma": 60.4, "screen": {"behind": "B22419", "text": "000000"}, "screen_agrees": true, "text": "000000"},
+    {"fill": "CB0000", "luma": 60.7, "screen": {"behind": "BB261A", "text": "000000"}, "screen_agrees": true, "text": "000000"},
+    {"fill": "CC0000", "luma": 61.0, "screen": {"behind": "B42419", "text": "000000"}, "screen_agrees": true, "text": "000000"},
+    {"fill": "CD0000", "luma": 61.29, "screen": {"behind": "BD271A", "text": "000000"}, "screen_agrees": true, "text": "000000"},
+    {"fill": "CE0000", "luma": 61.59, "screen": {"behind": "B82519", "text": "000000"}, "screen_agrees": true, "text": "000000"},
+    {"fill": "CF0000", "luma": 61.89, "screen": {"behind": "BF271B", "text": "000000"}, "screen_agrees": true, "text": "000000"},
+    {"fill": "D00000", "luma": 62.19, "screen": {"behind": "BF271B", "text": "000000"}, "screen_agrees": true, "text": "000000"},
+    {"fill": "D10000", "luma": 62.49, "screen": {"behind": "C0281B", "text": "000000"}, "screen_agrees": true, "text": "000000"},
+    {"fill": "D20000", "luma": 62.79, "screen": {"behind": "C1281B", "text": "000000"}, "screen_agrees": true, "text": "000000"},
+    {"fill": "D30000", "luma": 63.09, "screen": {"behind": "C2281B", "text": "000000"}, "screen_agrees": true, "text": "000000"},
+    {"fill": "D40000", "luma": 63.39, "screen": {"behind": "C3281B", "text": "000000"}, "screen_agrees": true, "text": "000000"},
+    {"fill": "D50000", "luma": 63.69, "screen": {"behind": "C4281C", "text": "000000"}, "screen_agrees": true, "text": "000000"},
+    {"fill": "D60000", "luma": 63.99, "screen": {"behind": "C5291C", "text": "000000"}, "screen_agrees": true, "text": "000000"},
+    {"fill": "D70000", "luma": 64.28, "text": "000000"},
+    {"fill": "D80000", "luma": 64.58, "text": "000000"},
+    {"fill": "D90000", "luma": 64.88, "text": "000000"},
+    {"fill": "DA0000", "luma": 65.18, "text": "000000"},
+    {"fill": "DB0000", "luma": 65.48, "text": "000000"},
+    {"fill": "DC0000", "luma": 65.78, "text": "000000"},
+    {"fill": "DD0000", "luma": 66.08, "text": "000000"},
+    {"fill": "DE0000", "luma": 66.38, "text": "000000"},
+    {"fill": "DF0000", "luma": 66.68, "text": "000000"},
+    {"fill": "E00000", "luma": 66.98, "text": "000000"}
+   ],
+   "outcome": "done",
+   "screen_outcome": "done"
+  },
+  "run": {
+   "cases": [
+    {"fill": "303030", "luma": 48.0, "screen": {"behind": "303030", "text": "FFFFFF"}, "screen_agrees": true, "text": "FFFFFF"},
+    {"fill": "313131", "luma": 49.0, "screen": {"behind": "424242", "text": "FFFFFF"}, "screen_agrees": true, "text": "FFFFFF"},
+    {"fill": "323232", "luma": 50.0, "screen": {"behind": "323232", "text": "FFFFFF"}, "screen_agrees": true, "text": "FFFFFF"},
+    {"fill": "333333", "luma": 51.0, "screen": {"behind": "5F5F5F", "text": "FFFFFF"}, "screen_agrees": true, "text": "FFFFFF"},
+    {"fill": "343434", "luma": 52.0, "screen": {"behind": "454545", "text": "FFFFFF"}, "screen_agrees": true, "text": "FFFFFF"},
+    {"fill": "353535", "luma": 53.0, "screen": {"behind": "616161", "text": "FFFFFF"}, "screen_agrees": true, "text": "FFFFFF"},
+    {"fill": "363636", "luma": 54.0, "screen": {"behind": "474747", "text": "FFFFFF"}, "screen_agrees": true, "text": "FFFFFF"},
+    {"fill": "373737", "luma": 55.0, "screen": {"behind": "626262", "text": "FFFFFF"}, "screen_agrees": true, "text": "FFFFFF"},
+    {"fill": "383838", "luma": 56.0, "screen": {"behind": "636363", "text": "FFFFFF"}, "screen_agrees": true, "text": "FFFFFF"},
+    {"fill": "393939", "luma": 57.0, "screen": {"behind": "666666", "text": "FFFFFF"}, "screen_agrees": true, "text": "FFFFFF"},
+    {"fill": "3A3A3A", "luma": 58.0, "screen": {"behind": "646464", "text": "FFFFFF"}, "screen_agrees": true, "text": "FFFFFF"},
+    {"fill": "3B3B3B", "luma": 59.0, "screen": {"behind": "4D4D4D", "text": "FFFFFF"}, "screen_agrees": true, "text": "FFFFFF"},
+    {"fill": "3C3C3C", "luma": 60.0, "screen": {"behind": "393939", "text": "000000"}, "screen_agrees": true, "text": "000000"},
+    {"fill": "3D3D3D", "luma": 61.0, "screen": {"behind": "3D3D3D", "text": "000000"}, "screen_agrees": true, "text": "000000"},
+    {"fill": "3E3E3E", "luma": 62.0, "screen": {"behind": "3C3C3C", "text": "000000"}, "screen_agrees": true, "text": "000000"},
+    {"fill": "3F3F3F", "luma": 63.0, "screen": {"behind": "3F3F3F", "text": "000000"}, "screen_agrees": true, "text": "000000"},
+    {"fill": "404040", "luma": 64.0, "screen": {"behind": "404040", "text": "000000"}, "screen_agrees": true, "text": "000000"}
+   ],
+   "outcome": "done",
+   "screen_outcome": "done"
+  },
+  "text_box": {
+   "cases": [
+    {"fill": "303030", "luma": 48.0, "screen": {"behind": "303030", "text": "FFFFFF"}, "screen_agrees": true, "text": "FFFFFF"},
+    {"fill": "313131", "luma": 49.0, "screen": {"behind": "313131", "text": "FFFFFF"}, "screen_agrees": true, "text": "FFFFFF"},
+    {"fill": "323232", "luma": 50.0, "screen": {"behind": "323232", "text": "FFFFFF"}, "screen_agrees": true, "text": "FFFFFF"},
+    {"fill": "333333", "luma": 51.0, "screen": {"behind": "333333", "text": "FFFFFF"}, "screen_agrees": true, "text": "FFFFFF"},
+    {"fill": "343434", "luma": 52.0, "screen": {"behind": "454545", "text": "FFFFFF"}, "screen_agrees": true, "text": "FFFFFF"},
+    {"fill": "353535", "luma": 53.0, "screen": {"behind": "636363", "text": "FFFFFF"}, "screen_agrees": true, "text": "FFFFFF"},
+    {"fill": "363636", "luma": 54.0, "screen": {"behind": "646464", "text": "FFFFFF"}, "screen_agrees": true, "text": "FFFFFF"},
+    {"fill": "373737", "luma": 55.0, "screen": {"behind": "646464", "text": "FFFFFF"}, "screen_agrees": true, "text": "FFFFFF"},
+    {"fill": "383838", "luma": 56.0, "screen": {"behind": "656565", "text": "FFFFFF"}, "screen_agrees": true, "text": "FFFFFF"},
+    {"fill": "393939", "luma": 57.0, "screen": {"behind": "4C4C4C", "text": "FFFFFF"}, "screen_agrees": true, "text": "FFFFFF"},
+    {"fill": "3A3A3A", "luma": 58.0, "screen": {"behind": "4D4D4D", "text": "FFFFFF"}, "screen_agrees": true, "text": "FFFFFF"},
+    {"fill": "3B3B3B", "luma": 59.0, "screen": {"behind": "4D4D4D", "text": "FFFFFF"}, "screen_agrees": true, "text": "FFFFFF"},
+    {"fill": "3C3C3C", "luma": 60.0, "screen": {"behind": "3C3C3C", "text": "000000"}, "screen_agrees": true, "text": "000000"},
+    {"fill": "3D3D3D", "luma": 61.0, "text": "000000"},
+    {"fill": "3E3E3E", "luma": 62.0, "text": "000000"},
+    {"fill": "3F3F3F", "luma": 63.0, "text": "000000"},
+    {"fill": "404040", "luma": 64.0, "text": "000000"}
+   ],
+   "outcome": "done",
+   "screen_outcome": "done"
+  }
+ },
+ "highlight": {
+  "cases": [
+   {"fill": "black", "luma": null, "screen": {"behind": "000000", "text": "000000"}, "screen_agrees": true, "text": "000000"},
+   {"fill": "blue", "luma": null, "screen": {"behind": "0020F5", "text": "000000"}, "screen_agrees": true, "text": "000000"},
+   {"fill": "cyan", "luma": null, "screen": {"behind": "72FBFD", "text": "000000"}, "screen_agrees": true, "text": "000000"},
+   {"fill": "green", "luma": null, "screen": {"behind": "70EF49", "text": "000000"}, "screen_agrees": true, "text": "000000"},
+   {"fill": "magenta", "luma": null, "screen": {"behind": "EA3DF7", "text": "000000"}, "screen_agrees": true, "text": "000000"},
+   {"fill": "red", "luma": null, "screen": {"behind": "E13121", "text": "000000"}, "screen_agrees": true, "text": "000000"},
+   {"fill": "yellow", "luma": null, "screen": {"behind": "FFFD54", "text": "000000"}, "screen_agrees": true, "text": "000000"},
+   {"fill": "white", "luma": null, "screen": {"behind": "F4F4F4", "text": "000000"}, "screen_agrees": true, "text": "000000"},
+   {"fill": "darkBlue", "luma": null, "screen": {"behind": "000B7F", "text": "000000"}, "screen_agrees": true, "text": "000000"},
+   {"fill": "darkCyan", "luma": null, "screen": {"behind": "398586", "text": "000000"}, "screen_agrees": true, "text": "000000"},
+   {"fill": "darkGreen", "luma": null, "screen": {"behind": "285E17", "text": "000000"}, "screen_agrees": true, "text": "000000"},
+   {"fill": "darkMagenta", "luma": null, "screen": {"behind": "751A7C", "text": "000000"}, "screen_agrees": true, "text": "000000"},
+   {"fill": "darkRed", "luma": null, "screen": {"behind": "7A160D", "text": "000000"}, "screen_agrees": true, "text": "000000"},
+   {"fill": "darkYellow", "luma": null, "screen": {"behind": "817F26", "text": "000000"}, "screen_agrees": true, "text": "000000"},
+   {"fill": "darkGray", "luma": null, "screen": {"behind": "A4A4A4", "text": "000000"}, "screen_agrees": true, "text": "000000"},
+   {"fill": "lightGray", "luma": null, "screen": {"behind": "D3D3D3", "text": "000000"}, "screen_agrees": true, "text": "000000"}
+  ],
+  "outcome": "done",
+  "screen_outcome": "done"
+ },
+ "locale": "en_US",
+ "page_colour": [
+  {
+   "display_background_shape": true,
+   "fill": "1F1F1F",
+   "luma": 31.0,
+   "outcome": "done",
+   "pdf_page": "FFFFFF",
+   "screen": {"behind": "313131", "outcome": "done", "text": "FFFFFF"},
+   "text": "000000"
+  },
+  {
+   "display_background_shape": true,
+   "fill": "3B3B3B",
+   "luma": 59.0,
+   "outcome": "done",
+   "pdf_page": "FFFFFF",
+   "screen": {"behind": "4B4B4B", "outcome": "done", "text": "FFFFFF"},
+   "text": "000000"
+  },
+  {
+   "display_background_shape": true,
+   "fill": "3C3C3C",
+   "luma": 60.0,
+   "outcome": "done",
+   "pdf_page": "FFFFFF",
+   "screen": {"behind": "3C3C3C", "outcome": "done", "text": "000000"},
+   "text": "000000"
+  },
+  {
+   "display_background_shape": true,
+   "fill": "404040",
+   "luma": 64.0,
+   "outcome": "done",
+   "pdf_page": "FFFFFF",
+   "screen": {"behind": "404040", "outcome": "done", "text": "000000"},
+   "text": "000000"
+  },
+  {
+   "display_background_shape": true,
+   "fill": "606060",
+   "luma": 96.0,
+   "outcome": "done",
+   "pdf_page": "FFFFFF",
+   "screen": {"behind": "606060", "outcome": "done", "text": "000000"},
+   "text": "000000"
+  },
+  {
+   "display_background_shape": true,
+   "fill": "808080",
+   "luma": 128.0,
+   "outcome": "done",
+   "pdf_page": "FFFFFF",
+   "screen": {"behind": "808080", "outcome": "done", "text": "000000"},
+   "text": "000000"
+  },
+  {
+   "display_background_shape": true,
+   "fill": "C0C0C0",
+   "luma": 192.0,
+   "outcome": "done",
+   "pdf_page": "FFFFFF",
+   "screen": {"behind": "C0C0C0", "outcome": "done", "text": "000000"},
+   "text": "000000"
+  },
+  {
+   "display_background_shape": false,
+   "fill": "1F1F1F",
+   "luma": 31.0,
+   "outcome": "done",
+   "pdf_page": "FFFFFF",
+   "screen": {"behind": "1F1F1F", "outcome": "done", "text": "000000"},
+   "text": "000000"
+  },
+  {"display_background_shape": false, "fill": "3B3B3B", "luma": 59.0, "outcome": "done", "pdf_page": "FFFFFF", "text": "000000"},
+  {"display_background_shape": false, "fill": "3C3C3C", "luma": 60.0, "outcome": "done", "pdf_page": "FFFFFF", "text": "000000"},
+  {"display_background_shape": false, "fill": "404040", "luma": 64.0, "outcome": "done", "pdf_page": "FFFFFF", "text": "000000"},
+  {"display_background_shape": false, "fill": "606060", "luma": 96.0, "outcome": "done", "pdf_page": "FFFFFF", "text": "000000"},
+  {"display_background_shape": false, "fill": "808080", "luma": 128.0, "outcome": "done", "pdf_page": "FFFFFF", "text": "000000"},
+  {
+   "display_background_shape": false,
+   "fill": "C0C0C0",
+   "luma": 192.0,
+   "outcome": "done",
+   "pdf_page": "FFFFFF",
+   "screen": {"behind": "C0C0C0", "outcome": "done", "text": "000000"},
+   "text": "000000"
+  }
+ ],
+ "stacking": {
+  "cases": [
+   {"case": "00", "gap": "92D050", "layers": ["paragraph", "run"], "screen": {"gap": "A0CD63", "text": "000000"}, "text": "000000"},
+   {"case": "01", "gap": "FFFF00", "layers": ["paragraph", "highlight"], "screen": {"gap": "FFFD54", "text": "000000"}, "text": "000000"},
+   {"case": "02", "gap": "FFFF00", "layers": ["run", "highlight"], "screen": {"gap": "FFFD54", "text": "000000"}, "text": "000000"},
+   {"case": "03", "gap": "FFFF00", "layers": ["paragraph", "run", "highlight"], "screen": {"gap": "FFFD54", "text": "000000"}, "text": "000000"},
+   {"case": "04", "gap": "FFC000", "layers": ["cell", "paragraph"], "screen": {"gap": "F6C143", "text": "000000"}, "text": "000000"},
+   {"case": "05", "gap": "92D050", "layers": ["cell", "run"], "screen": {"gap": "A0CD63", "text": "000000"}, "text": "000000"},
+   {"case": "06", "gap": "FFFF00", "layers": ["cell", "highlight"], "screen": {"gap": "FFFD54", "text": "000000"}, "text": "000000"},
+   {"case": "07", "gap": "FFFF00", "layers": ["cell", "paragraph", "run", "highlight"], "screen": {"gap": "FFFD54", "text": "000000"}, "text": "000000"},
+   {"case": "08", "gap": "FFFF00", "layers": ["dark paragraph", "highlight"], "screen": {"gap": "FFFD54", "text": "FFFFFF"}, "text": "FFFFFF"},
+   {"case": "09", "gap": "92D050", "layers": ["dark paragraph", "run"], "screen": {"gap": "A0CD63", "text": "000000"}, "text": "000000"},
+   {"case": "10", "gap": "FFFF00", "layers": ["dark run", "highlight"], "screen": {"gap": "FFFD54", "text": "FFFFFF"}, "text": "FFFFFF"},
+   {"case": "11", "gap": "FFC000", "layers": ["dark cell", "paragraph"], "screen": {"gap": "F6C143", "text": "000000"}, "text": "000000"},
+   {"case": "12", "gap": "FFFF00", "layers": ["dark cell", "highlight"], "screen": {"gap": "FFFD54", "text": "FFFFFF"}, "text": "FFFFFF"},
+   {"case": "13", "gap": "202020", "layers": ["cell", "dark run"], "screen": {"gap": "202020", "text": "FFFFFF"}, "text": "FFFFFF"}
+  ],
+  "layers": {
+   "cell": "00B0F0",
+   "dark cell": "202020",
+   "dark paragraph": "202020",
+   "dark run": "202020",
+   "highlight": "FFFF00",
+   "paragraph": "FFC000",
+   "run": "92D050"
+  }
+ },
+ "text": "HHHH mmmm HHHH mmmm HHHH mmmm HHHH",
+ "threshold": {
+  "cell": {
+   "cases": [
+    {"fill": "000000", "luma": 0.0, "text": "FFFFFF"},
+    {"fill": "101010", "luma": 16.0, "text": "FFFFFF"},
+    {"fill": "202020", "luma": 32.0, "text": "FFFFFF"},
+    {"fill": "303030", "luma": 48.0, "text": "FFFFFF"},
+    {"fill": "404040", "luma": 64.0, "text": "000000"},
+    {"fill": "505050", "luma": 80.0, "text": "000000"},
+    {"fill": "606060", "luma": 96.0, "text": "000000"},
+    {"fill": "707070", "luma": 112.0, "text": "000000"},
+    {"fill": "808080", "luma": 128.0, "text": "000000"},
+    {"fill": "909090", "luma": 144.0, "text": "000000"},
+    {"fill": "A0A0A0", "luma": 160.0, "text": "000000"},
+    {"fill": "B0B0B0", "luma": 176.0, "text": "000000"},
+    {"fill": "C0C0C0", "luma": 192.0, "text": "000000"},
+    {"fill": "D0D0D0", "luma": 208.0, "text": "000000"},
+    {"fill": "E0E0E0", "luma": 224.0, "text": "000000"},
+    {"fill": "F0F0F0", "luma": 240.0, "text": "000000"},
+    {"fill": "FFFFFF", "luma": 255.0, "text": "000000"}
+   ],
+   "outcome": "done"
+  },
+  "paragraph": {
+   "cases": [
+    {"fill": "000000", "luma": 0.0, "text": "FFFFFF"},
+    {"fill": "101010", "luma": 16.0, "text": "FFFFFF"},
+    {"fill": "202020", "luma": 32.0, "text": "FFFFFF"},
+    {"fill": "303030", "luma": 48.0, "text": "FFFFFF"},
+    {"fill": "404040", "luma": 64.0, "text": "000000"},
+    {"fill": "505050", "luma": 80.0, "text": "000000"},
+    {"fill": "606060", "luma": 96.0, "text": "000000"},
+    {"fill": "707070", "luma": 112.0, "text": "000000"},
+    {"fill": "808080", "luma": 128.0, "text": "000000"},
+    {"fill": "909090", "luma": 144.0, "text": "000000"},
+    {"fill": "A0A0A0", "luma": 160.0, "text": "000000"},
+    {"fill": "B0B0B0", "luma": 176.0, "text": "000000"},
+    {"fill": "C0C0C0", "luma": 192.0, "text": "000000"},
+    {"fill": "D0D0D0", "luma": 208.0, "text": "000000"},
+    {"fill": "E0E0E0", "luma": 224.0, "text": "000000"},
+    {"fill": "F0F0F0", "luma": 240.0, "text": "000000"},
+    {"fill": "FFFFFF", "luma": 255.0, "text": "000000"}
+   ],
+   "outcome": "done"
+  },
+  "paragraph blue": {
+   "cases": [
+    {"fill": "000000", "luma": 0.0, "text": "FFFFFF"},
+    {"fill": "000020", "luma": 3.65, "text": "FFFFFF"},
+    {"fill": "000040", "luma": 7.3, "text": "FFFFFF"},
+    {"fill": "000060", "luma": 10.94, "text": "FFFFFF"},
+    {"fill": "000080", "luma": 14.59, "text": "FFFFFF"},
+    {"fill": "0000A0", "luma": 18.24, "text": "FFFFFF"},
+    {"fill": "0000C0", "luma": 21.89, "text": "FFFFFF"},
+    {"fill": "0000E0", "luma": 25.54, "text": "FFFFFF"},
+    {"fill": "0000FF", "luma": 29.07, "text": "FFFFFF"}
+   ],
+   "outcome": "done"
+  },
+  "paragraph green": {
+   "cases": [
+    {"fill": "000000", "luma": 0.0, "text": "FFFFFF"},
+    {"fill": "002000", "luma": 18.78, "text": "FFFFFF"},
+    {"fill": "004000", "luma": 37.57, "text": "FFFFFF"},
+    {"fill": "006000", "luma": 56.35, "text": "FFFFFF"},
+    {"fill": "008000", "luma": 75.14, "text": "000000"},
+    {"fill": "00A000", "luma": 93.92, "text": "000000"},
+    {"fill": "00C000", "luma": 112.7, "text": "000000"},
+    {"fill": "00E000", "luma": 131.49, "text": "000000"},
+    {"fill": "00FF00", "luma": 149.69, "text": "000000"}
+   ],
+   "outcome": "done"
+  },
+  "paragraph red": {
+   "cases": [
+    {"fill": "000000", "luma": 0.0, "text": "FFFFFF"},
+    {"fill": "200000", "luma": 9.57, "text": "FFFFFF"},
+    {"fill": "400000", "luma": 19.14, "text": "FFFFFF"},
+    {"fill": "600000", "luma": 28.7, "text": "FFFFFF"},
+    {"fill": "800000", "luma": 38.27, "text": "FFFFFF"},
+    {"fill": "A00000", "luma": 47.84, "text": "FFFFFF"},
+    {"fill": "C00000", "luma": 57.41, "text": "FFFFFF"},
+    {"fill": "E00000", "luma": 66.98, "text": "000000"},
+    {"fill": "FF0000", "luma": 76.24, "text": "000000"}
+   ],
+   "outcome": "done"
+  },
+  "run": {
+   "cases": [
+    {"fill": "000000", "luma": 0.0, "text": "FFFFFF"},
+    {"fill": "101010", "luma": 16.0, "text": "FFFFFF"},
+    {"fill": "202020", "luma": 32.0, "text": "FFFFFF"},
+    {"fill": "303030", "luma": 48.0, "text": "FFFFFF"},
+    {"fill": "404040", "luma": 64.0, "text": "000000"},
+    {"fill": "505050", "luma": 80.0, "text": "000000"},
+    {"fill": "606060", "luma": 96.0, "text": "000000"},
+    {"fill": "707070", "luma": 112.0, "text": "000000"},
+    {"fill": "808080", "luma": 128.0, "text": "000000"},
+    {"fill": "909090", "luma": 144.0, "text": "000000"},
+    {"fill": "A0A0A0", "luma": 160.0, "text": "000000"},
+    {"fill": "B0B0B0", "luma": 176.0, "text": "000000"},
+    {"fill": "C0C0C0", "luma": 192.0, "text": "000000"},
+    {"fill": "D0D0D0", "luma": 208.0, "text": "000000"},
+    {"fill": "E0E0E0", "luma": 224.0, "text": "000000"},
+    {"fill": "F0F0F0", "luma": 240.0, "text": "000000"},
+    {"fill": "FFFFFF", "luma": 255.0, "text": "000000"}
+   ],
+   "outcome": "done"
+  },
+  "text_box": {
+   "cases": [
+    {"fill": "000000", "luma": 0.0, "text": "FFFFFF"},
+    {"fill": "101010", "luma": 16.0, "text": "FFFFFF"},
+    {"fill": "202020", "luma": 32.0, "text": "FFFFFF"},
+    {"fill": "303030", "luma": 48.0, "text": "FFFFFF"},
+    {"fill": "404040", "luma": 64.0, "text": "000000"},
+    {"fill": "505050", "luma": 80.0, "text": "000000"},
+    {"fill": "606060", "luma": 96.0, "text": "000000"},
+    {"fill": "707070", "luma": 112.0, "text": "000000"},
+    {"fill": "808080", "luma": 128.0, "text": "000000"},
+    {"fill": "909090", "luma": 144.0, "text": "000000"},
+    {"fill": "A0A0A0", "luma": 160.0, "text": "000000"},
+    {"fill": "B0B0B0", "luma": 176.0, "text": "000000"},
+    {"fill": "C0C0C0", "luma": 192.0, "text": "000000"},
+    {"fill": "D0D0D0", "luma": 208.0, "text": "000000"},
+    {"fill": "E0E0E0", "luma": 224.0, "text": "000000"},
+    {"fill": "F0F0F0", "luma": 240.0, "text": "000000"},
+    {"fill": "FFFFFF", "luma": 255.0, "text": "000000"}
+   ],
+   "outcome": "done"
+  }
+ },
+ "word": "16.106"
+}

@@ -227,9 +227,11 @@ def _signals_end_the_session() -> Iterator[None]:
 
 
 @contextlib.contextmanager
-def session() -> Iterator["Session"]:
+def session(locale: str | None = None) -> Iterator["Session"]:
     """Hold the machine-wide lock for a run of Word work; :class:`WordBusy` if Word or the
-    lock is taken.  Word is left not running on exit."""
+    lock is taken.  Word is left not running on exit.  ``locale`` (``en_US``): every run
+    launches Word in that locale and its language (``-AppleLocale``, ``-AppleLanguages``),
+    whatever the machine's are."""
     if not available():
         raise WordBusy("Microsoft Word or the Word oracle's scripts are not available")
     GROUP_CONTAINER.mkdir(parents=True, exist_ok=True)
@@ -244,7 +246,7 @@ def session() -> Iterator["Session"]:
         ORACLE_DIR.mkdir(exist_ok=True)
         with _signals_end_the_session():
             evict()
-            current = Session()
+            current = Session(locale)
             try:
                 yield current
             finally:
@@ -275,13 +277,20 @@ class Outcome:
 class Session:
     """Word work under the lock.  Every method stages its input in :data:`ORACLE_DIR`."""
 
+    def __init__(self, locale: str | None = None) -> None:
+        #: The locale Word is launched in for every run, or ``None`` for the machine's.
+        self.locale = locale
+
+    def _digest(self, key: bytes) -> str:
+        """A cache key's digest: ``key`` and the locale Word runs in, when one is set."""
+        return hashlib.sha256(key + (f"\0{self.locale}".encode() if self.locale else b"")).hexdigest()[:16]
+
     def export_pdf(self, data: bytes, *, name: str = "doc", timeout: int = 150, suffix: str = ".docx") -> Outcome:
         """Word's PDF of ``data``, in its final view when the document has revisions or
         comments; cached by content.  ``suffix``: the extension the file is staged under
         (``.dotx``, ``.docm``...: Word holds a file's kind to its extension)."""
         final = _zip_has_markup(data)
-        digest = hashlib.sha256(data + suffix.encode()).hexdigest()[:16] if suffix != ".docx" \
-            else hashlib.sha256(data).hexdigest()[:16]
+        digest = self._digest(data + suffix.encode() if suffix != ".docx" else data)
         pdf = ORACLE_DIR / f"{name}-{digest}{'-final' if final else ''}.pdf"
         if pdf.exists():
             return Outcome(True, "done", _used(pdf))
@@ -290,7 +299,7 @@ class Session:
 
     def resave(self, data: bytes, *, name: str = "doc", timeout: int = 150) -> Outcome:
         """``data`` opened and saved again by Word as a .docx; cached by content."""
-        digest = hashlib.sha256(data).hexdigest()[:16]
+        digest = self._digest(data)
         saved = ORACLE_DIR / f"{name}-{digest}-saved.docx"
         if saved.exists():
             return Outcome(True, "done", _used(saved))
@@ -300,7 +309,7 @@ class Session:
                    args: list[str] = (), timeout: int = 150) -> Outcome:
         """Run an AppleScript given as text with ``(input .docx, output .docx, *args)``;
         with ``data`` ``None`` there is no input (the script makes its own document)."""
-        digest = hashlib.sha256((data or b"") + script.encode() + "\0".join(args).encode()).hexdigest()[:16]
+        digest = self._digest((data or b"") + script.encode() + "\0".join(args).encode())
         out = ORACLE_DIR / f"{name}-{digest}-{tag}.docx"
         if out.exists():
             return Outcome(True, "done", _used(out))
@@ -318,7 +327,7 @@ class Session:
         capture asked again is the kept PNG.  ``caffeinate -d -i -u`` runs for the whole of it."""
         tool = window_capture.tool(ORACLE_DIR)
         key = data + script.encode() + "\0".join(args).encode() + window_capture.SOURCE.read_bytes()
-        digest = hashlib.sha256(key).hexdigest()[:16]
+        digest = self._digest(key)
         kept = ORACLE_DIR / f"{name}-{digest}-window.png"
         if kept.exists():
             return Outcome(True, "done", _used(kept))
@@ -355,6 +364,8 @@ class Session:
             if not word_running():
                 break
             time.sleep(0.1)
+        if self.locale:
+            self._launch()
         start = time.monotonic()
         try:
             completed = subprocess.run(["osascript", *command, str(staged), str(out), *extra],
@@ -373,6 +384,29 @@ class Session:
         blocked = timed_out or "-1712" in detail
         out.unlink(missing_ok=True)
         return Outcome(False, "rejected" if blocked else "error", None, detail, seconds)
+
+    def _launch(self) -> None:
+        """Word started in :attr:`locale` and its language, ready for a script (the
+        script's ``activate`` then finds it running)."""
+        if word_running():
+            # Still running from the last run (in whatever locale): quit politely, never killed,
+            # so this launch's locale applies.
+            subprocess.run(["osascript", "-e", 'tell application "Microsoft Word" to quit saving no'],
+                           capture_output=True, timeout=60)
+            for _ in range(300):
+                if not word_running():
+                    break
+                time.sleep(0.1)
+            else:
+                raise WordBusy(f"Word did not quit, so it cannot be started in {self.locale}")
+        language = self.locale.replace("_", "-")
+        subprocess.run(["open", "-g", "-a", str(WORD_APP), "--args", "-AppleLocale", self.locale,
+                        "-AppleLanguages", f"({language})"], check=True)
+        for _ in range(300):
+            if word_running():
+                break
+            time.sleep(0.1)
+        time.sleep(8)  # Word answers Apple events only once it has finished starting
 
     def recover(self) -> None:
         """Quit the Word this session started, and remove the ``~$`` locks it left."""

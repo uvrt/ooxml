@@ -155,6 +155,19 @@ OBSERVATIONS: dict[str, dict] = {
         "readers": ["crates/ooxml-word-edit/tests/integration/foreign.rs",
                     "python/docx-agent/tests/test_icons_minsizes.py"],
     },
+    "contrast-word.json": {
+        "probe": "crates/ooxml-oracle/word/probes/word_contrast_probe.py",
+        "readers": ["crates/ooxml-oracle/word/tests/test_wf_recorded.py"],
+    },
+    "overflow-word.json": {
+        "probe": "crates/ooxml-oracle/word/probes/word_overflow_probe.py",
+        "readers": ["crates/ooxml-oracle/word/tests/test_wf_recorded.py"],
+    },
+    "alignment-word.json": {
+        "probe": "crates/ooxml-oracle/word/probes/word_alignment_probe.py",
+        "readers": ["crates/ooxml-oracle/word/tests/test_wf_recorded.py",
+                    "crates/ooxml-oracle/tests/integration/word_observed/alignment.rs"],
+    },
     "svg-tint-word.json": {
         "probe": "crates/ooxml-oracle/word/probes/svg_tint_probe.py",
         "readers": ["crates/ooxml-tools-word/tests/integration/picture_tint.rs"],
