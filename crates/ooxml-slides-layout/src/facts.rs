@@ -842,7 +842,11 @@ const EDGES: [(&str, Edge); 6] = [
     ("bottom", |b| b.3),
 ];
 
-fn alignment(leaves: &[Leaf], within: f64) -> (Vec<AlignLine>, Vec<NearMiss>) {
+/// The alignment lines of `leaves` (edges and centres at most 0.05 pt apart, two shapes or
+/// more) and their near misses (neighbouring lines more than 0.05 pt and at most `within`
+/// apart, the smaller off the larger), lines, titles and empty boxes left out (0.1's
+/// `design._alignment`): the design facts' and the check's one engine.
+pub fn alignment(leaves: &[Leaf], within: f64) -> (Vec<AlignLine>, Vec<NearMiss>) {
     let shapes: Vec<&Leaf> = leaves
         .iter()
         .filter(|l| !l.line() && !l.title && l.width() > 0.0 && l.height() > 0.0)
