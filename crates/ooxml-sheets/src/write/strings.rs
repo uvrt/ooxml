@@ -6,7 +6,10 @@
 //! ([`Strings::compact`]: the others kept as they are, rich text and phonetic runs with them,
 //! in their order; excel/observations/shared-strings-excel.json).
 //!
-//! Must not: write rich text, or drop an item a cell uses.
+//! Rich text (lane ph4-e2, E5-1b): an item of runs found among the table's rich items by its
+//! runs, or appended (ooxml-edit's `add_rich_string`).
+//!
+//! Must not: drop an item a cell uses.
 
 use super::nodes::{element, insert_child, places, text_element, with_attr};
 use crate::items::{child, item_text};
@@ -27,8 +30,15 @@ pub(crate) struct Strings {
     rich: Vec<bool>,
     /// The first index of each plain text.
     plain: HashMap<String, usize>,
+    /// Each rich item's first index by its runs, built at the first rich text added.
+    rich_index: Option<HashMap<Vec<u8>, usize>>,
     /// Whether an item was added.
     pub(crate) changed: bool,
+}
+
+/// A string item's runs as bytes: what tells two rich items apart.
+fn runs_key(item: &Element) -> Vec<u8> {
+    item.child_elements().flat_map(|c| c.write()).collect()
 }
 
 impl Strings {
@@ -52,8 +62,57 @@ impl Strings {
             texts,
             rich,
             plain,
+            rich_index: None,
             changed: false,
         }
+    }
+
+    /// Item `index` itself.
+    pub(crate) fn item(&self, index: i64) -> Option<&Arc<Element>> {
+        places(&self.root, "si")
+            .nth(usize::try_from(index).ok()?)
+            .map(|(_, e)| e)
+    }
+
+    /// The index of the rich item `item` (an `si` of runs): an identical one's, or `item`
+    /// appended.
+    pub(crate) fn add_rich(&mut self, item: Element) -> usize {
+        let key = runs_key(&item);
+        if self.rich_index.is_none() {
+            let mut index = HashMap::new();
+            for (i, (_, found)) in places(&self.root, "si").enumerate() {
+                if child(found, "r").is_some() {
+                    index.entry(runs_key(found)).or_insert(i);
+                }
+            }
+            self.rich_index = Some(index);
+        }
+        if let Some(&found) = self.rich_index.as_ref().and_then(|i| i.get(&key)) {
+            return found;
+        }
+        let text = item_text(&item);
+        let index = self.append(item, text, true);
+        if let Some(rich) = self.rich_index.as_mut() {
+            rich.insert(key, index);
+        }
+        index
+    }
+
+    /// `item` appended before the table's `extLst`; its index.
+    fn append(&mut self, item: Element, text: String, rich: bool) -> usize {
+        // before the table's extLst (the first one, as the table was indexed), else last
+        let at = places(&self.root, "extLst")
+            .next()
+            .map_or(self.root.children().len(), |(i, _)| i);
+        self.root = Arc::new(insert_child(&self.root, at, Node::Element(Arc::new(item))));
+        let index = self.texts.len();
+        if !rich {
+            self.plain.insert(text.clone(), index);
+        }
+        self.texts.push(text);
+        self.rich.push(rich);
+        self.changed = true;
+        index
     }
 
     /// Item `index`'s text.
@@ -80,17 +139,7 @@ impl Strings {
         }
         let t = Node::Element(Arc::new(text_element(&self.root, text)));
         let item = element(&self.root, "si", &[], vec![t]);
-        // before the table's extLst (the first one, as the table was indexed), else last
-        let at = places(&self.root, "extLst")
-            .next()
-            .map_or(self.root.children().len(), |(i, _)| i);
-        self.root = Arc::new(insert_child(&self.root, at, Node::Element(Arc::new(item))));
-        let index = self.texts.len();
-        self.texts.push(text.to_owned());
-        self.rich.push(false);
-        self.plain.insert(text.to_owned(), index);
-        self.changed = true;
-        index
+        self.append(item, text.to_owned(), false)
     }
 
     /// How many items the table holds.
@@ -136,6 +185,7 @@ impl Strings {
         self.texts = texts;
         self.rich = rich;
         self.plain = HashMap::new();
+        self.rich_index = None;
         for (i, (text, rich)) in self.texts.iter().zip(&self.rich).enumerate() {
             if !rich {
                 self.plain.entry(text.clone()).or_insert(i);
