@@ -21,7 +21,8 @@
 //! Must not: write a shape's text but as the text tools write it (`crate::text`), or keep a
 //! fact but through `ooxml_slides::provenance`.
 
-use crate::edit::Working;
+use crate::call::DeckCall;
+use crate::edit::{DeckEdit, Working};
 use crate::text::facts::{text_in, Spot};
 use crate::text::{write_cell_text, write_text, Found};
 
@@ -29,12 +30,14 @@ use ooxml_provenance::facts::{facts_found, offset, place};
 use ooxml_slides::provenance::tags::{value, FACTS_TAG};
 use ooxml_slides::provenance::{facts_written, listed, Cell};
 use ooxml_slides::reshape::shape_at;
-use ooxml_slides::{Deck, ShapeId, ShapeIndex, Sheet};
+use ooxml_slides::{Deck, SeenIds, ShapeId, ShapeIndex, Sheet};
 use ooxml_tools::{Refusal, ToolError, WayOut};
 use ooxml_xml::view::{attr, child};
 use ooxml_xml::Element;
 use serde_json::{Map, Value};
+use std::borrow::Cow;
 use std::collections::BTreeMap;
+use std::sync::{Mutex, PoisonError};
 
 /// The prefix of a slide-number reference, and of its fact's `source`.
 pub const PREFIX: &str = "slide:";
@@ -373,6 +376,50 @@ pub fn keep_current(working: &mut Working, always: bool) -> Result<Vec<Value>, T
         changes.extend(renumbered.changes);
     }
     Ok(changes)
+}
+
+/// The deck a save writes and what it renumbered (0.1's `save_document`:
+/// `deck.update_slide_numbers()`): every slide number by reference written as its slide's
+/// number now, whatever moved it since, committed as one edit through the call's editor (no
+/// step where nothing changes) and the head as it left it; outside a session, renumbered in
+/// memory.
+///
+/// # Errors
+/// As [`keep_current`]; the store's refusal of the edit.
+pub fn kept_for_save<'d>(call: &DeckCall<'d>) -> Result<(Cow<'d, Deck>, Vec<Value>), ToolError> {
+    let Some(editor) = call.editor else {
+        let mut working = Working::new(call.deck.clone(), SeenIds::opened(call.deck.package().clone()));
+        let renumbered = keep_current(&mut working, true)?;
+        if renumbered.is_empty() {
+            return Ok((Cow::Borrowed(call.deck), renumbered));
+        }
+        return Ok((Cow::Owned(working.deck_now()?), renumbered));
+    };
+    let edit = Renumber::default();
+    let edited = editor.run(&edit)?;
+    let deck = edit.saved.into_inner().unwrap_or_else(PoisonError::into_inner);
+    let renumbered = edited.out.as_array().cloned().unwrap_or_default();
+    Ok((deck.map_or(Cow::Borrowed(call.deck), Cow::Owned), renumbered))
+}
+
+/// A save's renumbering as an edit: what it renumbered, and the deck as it left it.
+#[derive(Default)]
+struct Renumber {
+    saved: Mutex<Option<Deck>>,
+}
+
+impl DeckEdit for Renumber {
+    fn prepare(&self, working: &mut Working) -> Result<Value, ToolError> {
+        let renumbered = keep_current(working, true)?;
+        // (nothing written: no step, and the save writes the deck it was handed)
+        let deck = if renumbered.is_empty() {
+            None
+        } else {
+            Some(working.deck_now()?)
+        };
+        *self.saved.lock().unwrap_or_else(PoisonError::into_inner) = deck;
+        Ok(Value::from(renumbered))
+    }
 }
 
 /// What a call's edits renumbered, `earlier` then `later` (each [`keep_current`]'s list),

@@ -50,7 +50,7 @@ pub use error::{SourceError, SourceErrorKind};
 pub use keys::{is_dotted_key, key_text, KeyIndex};
 pub use links::Link;
 pub use merge::{cut_sources, join_units, merge_sources, source_units, SourceUnit};
-pub use region::{shape, NamesRows, Region, RegionKind, Selected, Shape};
+pub use region::{shape, Capacity, NamesRows, Region, RegionKind, Selected, Shape};
 pub use regions::Regions;
 pub(crate) use regions::{covered, meet, named};
 pub use span::{Part, Run, Span};

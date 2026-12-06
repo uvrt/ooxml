@@ -1,7 +1,8 @@
 //! Owns: `ppt_arrange`'s delete (0.1's `Shape.delete`): a shape taken off its sheet, the text
 //! around it left where it was; refused for a layout's or master's placeholder something
 //! inherits from (0.1's `inherited_by`); every connector glued to a shape gone with it let go
-//! at that end (`_detach`), and the group around it fitted again. What only it used -- a
+//! at that end (`_detach`), and the group around it fitted again. Its id stays seen in the
+//! sheet's ledger, never drawn again. What only it used -- a
 //! picture's image, a link -- goes as the edit settles (`Working::finish`, 0.1's `_settle`).
 //!
 //! Must not: route a connector it lets go (its frame stays as drawn).
@@ -33,7 +34,7 @@ const NAMED: usize = 20;
 /// # Errors
 /// A placeholder something inherits from (`invalid_arguments`, naming what does); as
 /// [`Working::tree`].
-pub(super) fn delete(working: &mut Working, shape: &Found, i: usize) -> Result<(), ToolError> {
+pub(crate) fn delete(working: &mut Working, shape: &Found, i: usize) -> Result<(), ToolError> {
     let deck = working.deck_now()?;
     let dependants = inherited_by(&deck, shape);
     if !dependants.is_empty() {
@@ -50,6 +51,9 @@ pub(super) fn delete(working: &mut Working, shape: &Found, i: usize) -> Result<(
         )
         .at(format!("targets[{i}]")));
     }
+    // the sheet's ids as they are, the one going among them, seen: never drawn again (a
+    // shape of a slide this session made is in no opened part)
+    working.new_shape_ids(&super::ledger(shape), &shape.part, 0)?;
     working.mutating(&shape.part, &shape.local)?;
     let tree = working.tree(&shape.part)?;
     let Some(path) = ShapeIndex::of_part(tree.root())

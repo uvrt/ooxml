@@ -3,6 +3,7 @@
 use super::*;
 use crate::call::{DeckChecking, DeckSources};
 use ooxml_opc::{Limits, Package};
+use ooxml_slides::Deck;
 use ooxml_tools::ToolArgs;
 use serde_json::json;
 use std::sync::Mutex;

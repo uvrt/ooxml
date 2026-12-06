@@ -24,10 +24,12 @@ use std::sync::Arc;
 
 mod cells;
 mod content;
+mod locks;
 mod moves;
 
 pub use cells::{Cached, CellWrite, SharedGroup, MAX_TEXT};
 pub use content::CellContent;
+pub use locks::Locked;
 
 /// A sheet being written: its root, its `sheetData`'s place, and its rows by number.
 #[derive(Debug)]

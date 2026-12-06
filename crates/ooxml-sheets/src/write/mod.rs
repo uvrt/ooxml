@@ -35,7 +35,7 @@ mod tables;
 pub use footprint::outside_footprint;
 pub use new_book::{NewBook, NewCell, NewValue};
 pub use rich::RichRun;
-pub use sheet::{Cached, CellContent, CellWrite, SharedGroup, MAX_TEXT};
+pub use sheet::{Cached, CellContent, CellWrite, Locked, SharedGroup, MAX_TEXT};
 pub use styles::NumberFormatRef;
 pub use table_shift::{Axis, Shift};
 
@@ -313,6 +313,39 @@ impl WorkbookWriter {
     /// As [`WorkbookWriter::with_number_format`].
     pub fn with_wrap_text(&mut self, style: u32) -> Result<u32, SheetsError> {
         self.style_sheet()?.ok_or_else(no_formats)?.with_wrap_text(style)
+    }
+
+    /// Whether each cell format locks its cells on a protected sheet ([`Locked`]): every
+    /// one when the workbook has no cell formats.
+    ///
+    /// # Errors
+    /// The style part's XML error.
+    pub fn locks(&mut self) -> Result<Locked, SheetsError> {
+        Ok(self.style_sheet()?.map(|s| s.locked()).unwrap_or_default())
+    }
+
+    /// Whether `cell` of the sheet `name` is locked by its format, as one typed there takes
+    /// it ([`WorkbookWriter::style`], inherited), `locks` the workbook's.
+    ///
+    /// # Errors
+    /// As [`WorkbookWriter::style`].
+    pub fn locked(&mut self, name: &str, cell: Cell, locks: &Locked) -> Result<bool, SheetsError> {
+        Ok(locks.style(self.style(name, cell, true)?))
+    }
+
+    /// The unlocked cells of the sheet `name` as ranges of `label` (whole columns, whole rows,
+    /// then blocks), at most `limit`, and whether there are more.
+    ///
+    /// # Errors
+    /// [`SheetsError::NoSheet`].
+    pub fn unlocked(
+        &mut self,
+        name: &str,
+        locks: &Locked,
+        label: &str,
+        limit: usize,
+    ) -> Result<(Vec<String>, bool), SheetsError> {
+        Ok(self.opened(name)?.unlocked(locks, label, limit))
     }
 
     /// What `cell` of the sheet `name` holds now ([`CellContent`]).

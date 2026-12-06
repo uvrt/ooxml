@@ -121,6 +121,33 @@ pub struct Region {
     pub fills: Vec<Area>,
 }
 
+/// Where a declared table with a capacity grows ([`Region::capacity_rows`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Capacity {
+    /// Its sheet's name.
+    pub sheet: String,
+    /// Its first data row.
+    pub first: u32,
+    /// Its last data row now (`first - 1` without data rows).
+    pub last: u32,
+    /// The last row it may fill.
+    pub end: u32,
+    /// Its first sheet column (hidden ones too).
+    pub left: u32,
+    /// Its last sheet column.
+    pub right: u32,
+    /// The sheet column of each of its own columns, in order.
+    pub columns: Vec<u32>,
+}
+
+impl Capacity {
+    /// How many rows are left below the data rows.
+    #[must_use]
+    pub fn free(&self) -> u32 {
+        self.end.saturating_sub(self.last)
+    }
+}
+
 impl Region {
     /// The Excel table `table`, lying at `area` on the sheet whose id is `sheet_id`.
     pub(crate) fn of(table: &Table, area: Area, sheet_id: Option<i64>) -> Region {
@@ -251,6 +278,35 @@ impl Region {
         Selection::new(row, column)
             .and_then(|s| TableAddress::new(self.base(), s))
             .map_or_else(|_| format!("t:{}", self.name), |a| a.to_string())
+    }
+
+    /// Where a declared table with a `capacity` grows (0.1's `capacity_rows`); `None` for any
+    /// other region. Over several sheets, its first part's rows.
+    #[must_use]
+    pub fn capacity_rows(&self) -> Option<Capacity> {
+        let capacity = self.capacity?;
+        if let Some(span) = &self.span {
+            let part = span.parts.first()?;
+            return Some(Capacity {
+                sheet: part.sheet.clone(),
+                first: part.first,
+                last: part.last,
+                end: part.first + capacity - 1,
+                left: span.left,
+                right: span.right,
+                columns: span.columns.clone(),
+            });
+        }
+        let first = self.area.first.row + self.header_rows;
+        Some(Capacity {
+            sheet: self.sheet.clone(),
+            first,
+            last: self.data().map_or(first - 1, |d| d.last.row),
+            end: first + capacity - 1,
+            left: self.area.first.column,
+            right: self.area.last.column,
+            columns: (self.area.first.column..=self.area.last.column).collect(),
+        })
     }
 
     /// The data rows, between the header and totals rows; `None` when there are none.

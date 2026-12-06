@@ -134,3 +134,24 @@ fn a_shape_already_stamped_is_changed_without_a_second_stamp() {
     assert_eq!(stamped.matches(r#" val="2"/></a:ext>"#).count(), 1);
     assert!(changed.contains(r#"descr="said""#));
 }
+
+#[test]
+fn a_part_written_as_bytes_is_read_within_the_packages_limits() {
+    // a part copied as it was stored is parsed as the package parses it, limits and all
+    let mut limits = Limits::default();
+    limits.xml.max_depth = 8;
+    let package = Package::open(Arc::from(DECK), &limits).unwrap();
+    let deck = Deck::read(package.clone()).unwrap();
+    let mut working = Working::new(deck, SeenIds::opened(package));
+    let part = "ppt/notesSlides/notesSlide9.xml";
+    working.put_bytes(part, Arc::from(b"<a><b><c/></b></a>".as_slice()));
+    assert_eq!(working.tree(part).unwrap().root().child_elements().count(), 1);
+    // nested past the limit: refused, never parsed whole
+    let deep = format!("{}{}", "<a>".repeat(64), "</a>".repeat(64));
+    working.put_bytes(part, Arc::from(deep.into_bytes()));
+    let refused = working.tree(part).unwrap_err();
+    assert_eq!(refused.to_json()["code"], "internal", "{}", refused.to_json());
+    // not well-formed: refused too
+    working.put_bytes(part, Arc::from(b"<a><b></a>".as_slice()));
+    assert!(working.tree(part).is_err());
+}

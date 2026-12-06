@@ -476,7 +476,8 @@ pub trait FormatDoc: Send + Sync + 'static {
     }
 
     /// The checks a host's batch's reply carries for this document, which the batch took from
-    /// `before` to `after` (`None`: it changed nothing here): [`FormatDoc::checks`] of `after`,
+    /// `before` to `after` (`None`: it changed nothing here), its ops' [`Finished::format`]s
+    /// merged in op order (`made`, [`FormatDoc::merged_made`]): [`FormatDoc::checks`] of `after`,
     /// with what the batch reflowed, measured once after its last op where the format lays
     /// its documents out (`context`'s layout, within its limit on laying out); by default
     /// the checks alone.
@@ -484,11 +485,24 @@ pub trait FormatDoc: Send + Sync + 'static {
         &self,
         before: Option<&AnyVersion>,
         after: &AnyVersion,
+        made: Option<&(dyn Any + Send + Sync)>,
         context: &CallContext,
         cancel: &CallCancel<'_>,
     ) -> Option<Map<String, Value>> {
-        let _ = (before, cancel);
+        let _ = (before, made, cancel);
         self.checks(after, None, &[], context)
+    }
+
+    /// What two changing calls of a host's batch say beside ([`Finished::format`]), `earlier`
+    /// then `later`, as one (what [`FormatDoc::batch_checks`] is handed); by default the
+    /// later.
+    fn merged_made(
+        &self,
+        earlier: Arc<dyn Any + Send + Sync>,
+        later: Arc<dyn Any + Send + Sync>,
+    ) -> Arc<dyn Any + Send + Sync> {
+        let _ = earlier;
+        later
     }
 
     /// Whether a host's batch says what each of its ops touched (`touched_by_op`, each op's

@@ -636,12 +636,14 @@ impl HostSession {
         };
         let touched: Vec<String> = match &result.outcome {
             // what it removed was on a sheet it touched too (0.1's `call.touch` of a deleted
-            // shape's slide): a format reads what is still there
+            // shape's slide): a format reads what is still there; and the sheets it only
+            // looked at and kept (`checked`)
             Outcome::Done(done) => done
                 .changed
                 .iter()
                 .chain(&done.created)
                 .chain(&done.removed)
+                .chain(&done.checked)
                 .cloned()
                 .collect(),
             Outcome::Failed(_) => Vec::new(),
