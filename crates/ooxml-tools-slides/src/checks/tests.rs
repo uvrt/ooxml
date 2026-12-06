@@ -43,7 +43,7 @@ fn the_checks_measure_the_slides_touched_and_say_the_validation_delta() {
         &["256.2".into()],
         Clock::from_unix(0),
         &crate::TextMinimums::new(),
-        &Validation::default(),
+        (&Validation::default(), &[]),
     );
     assert_eq!(checks["slides"], json!(["s:256"]));
     assert_eq!(checks["overflows"], json!([]));
@@ -57,7 +57,7 @@ fn the_checks_measure_the_slides_touched_and_say_the_validation_delta() {
         &[],
         Clock::from_unix(0),
         &crate::TextMinimums::new(),
-        &Validation::default(),
+        (&Validation::default(), &[]),
     );
     assert_eq!(none["slides"], json!([]));
     assert_eq!(none["overflows"], json!([]));
@@ -71,7 +71,7 @@ fn a_layout_touched_affects_the_slides_built_on_it() {
         &["L1.2".into()],
         Clock::from_unix(0),
         &crate::TextMinimums::new(),
-        &Validation::default(),
+        (&Validation::default(), &[]),
     );
     let on: Vec<String> = deck
         .slides()
@@ -123,7 +123,7 @@ fn the_checks_list_small_text_and_size_overrides_with_where_the_size_comes_from(
         &["256.2".into()],
         Clock::from_unix(0),
         &minimums,
-        &Validation::default(),
+        (&Validation::default(), &[]),
     );
     // the title's paragraph sets 28 pt where the master's titleStyle gives 44; the subtitle
     // takes the master's bodyStyle (the sample's master has no name)
@@ -145,7 +145,7 @@ fn the_checks_list_small_text_and_size_overrides_with_where_the_size_comes_from(
         &["256.2".into()],
         Clock::from_unix(0),
         &crate::TextMinimums::new(),
-        &Validation::default(),
+        (&Validation::default(), &[]),
     );
     assert!(none.get("small_text").is_none());
     assert!(none.get("overrides").is_some());
@@ -158,7 +158,13 @@ fn facts_of(deck: &[u8], minimums: &Value) -> Map<String, Value> {
     let deck = Deck::read(Package::open(Arc::from(deck), &Limits::default()).unwrap()).unwrap();
     let touched: Vec<String> = deck.slides().iter().map(|s| format!("s:{}", s.id)).collect();
     let minimums = crate::minimum::text_minimums(minimums).unwrap();
-    let checks = deck_checks(&deck, &touched, Clock::from_unix(0), &minimums, &Validation::default());
+    let checks = deck_checks(
+        &deck,
+        &touched,
+        Clock::from_unix(0),
+        &minimums,
+        (&Validation::default(), &[]),
+    );
     checks
         .into_iter()
         .filter(|(k, _)| {

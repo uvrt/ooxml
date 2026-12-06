@@ -23,7 +23,7 @@ use ooxml_session::{
 use ooxml_slides::touched::{Entry, SheetKind};
 use ooxml_slides::{is_deck, Deck, PartModels, EMU_PER_POINT};
 use ooxml_slides_render::SlideRaster;
-use ooxml_store::{Caller, Store};
+use ooxml_store::{Caller, OpTxn, Store};
 use ooxml_tools::problems::Validation;
 use ooxml_tools::roles::HostFacts;
 use ooxml_tools::{CallEnv, OpEffects, Tool, ToolError, ToolResult, WayOut};
@@ -106,6 +106,11 @@ impl Format for SlidesFormat {
 
     fn detect(&self, bytes: &[u8], name: &str) -> bool {
         is_deck(bytes, name)
+    }
+
+    /// A slide's number by reference, `{{slide:s:262}}` (`ooxml_tools_slides::slide_refs`).
+    fn own_prefixes(&self) -> Vec<String> {
+        vec![ooxml_tools_slides::slide_refs::PREFIX.to_owned()]
     }
 
     /// A refused change names the deck at the version it read, as pptx-agent 0.1's replies do.
@@ -191,11 +196,23 @@ impl SlidesDoc {
     /// The checks of `deck` after a call that touched `touched` (one home for every deck
     /// tool: `ooxml_tools_slides::checks`), date fields laid out at the call's date (one for
     /// the whole call, #528; the epoch where the context names none, as a call's).
-    fn checks_of(&self, deck: &Deck, touched: &[String], context: &CallContext) -> Map<String, Value> {
+    /// `renumbered`: the slide numbers by reference the call kept current (`slide_numbers`).
+    fn checks_of(
+        &self,
+        deck: &Deck,
+        renumbered: &[Value],
+        touched: &[String],
+        context: &CallContext,
+    ) -> Map<String, Value> {
         let clock = clock_at(context.date.as_deref().unwrap_or_default());
-        ooxml_tools_slides::checks::deck_checks(deck, touched, clock, &self.min_text_size, &self.validation_of(deck))
+        let checked = (&self.validation_of(deck), renumbered);
+        ooxml_tools_slides::checks::deck_checks(deck, touched, clock, &self.min_text_size, checked)
     }
 }
+
+/// The slide numbers by reference a call kept current, handed to its checks
+/// ([`Finished::format`]).
+struct Renumbered(Vec<Value>);
 
 /// A touched entry as the application reads it.
 fn entry_json(entry: &Entry) -> Value {
@@ -357,7 +374,7 @@ impl FormatDoc for SlidesDoc {
             before: Stored::<DeckDoc>::any(made.before),
             last: Stored::<DeckDoc>::any(made.last),
             batch: made.batch,
-            format: None,
+            format: Some(Arc::new(Renumbered(made.renumbered))),
             lock: LockSpent {
                 held: made.held,
                 waited: made.waited,
@@ -369,6 +386,24 @@ impl FormatDoc for SlidesDoc {
         self.baseline.clone()
     }
 
+    /// A slide's number by reference (`{{slide:s:262}}`), read at the version the op reads.
+    fn own_fact(
+        &self,
+        at: &AnyVersion,
+        txn: Option<&dyn OpTxn>,
+        prefix: &str,
+        name: &str,
+    ) -> Option<ooxml_session::OwnFact> {
+        if prefix != ooxml_tools_slides::slide_refs::PREFIX {
+            return None;
+        }
+        let current = txn.and_then(|t| t.current::<DeckDoc>()).map(Stored::<DeckDoc>::any);
+        let deck = self
+            .deck(current.as_ref().unwrap_or(at))
+            .map_err(|e| ToolError::internal(e.to_string(), WHERE));
+        Some(deck.and_then(|deck| ooxml_tools_slides::slide_refs::slide_number(&deck, name)))
+    }
+
     fn validation(&self, at: &AnyVersion) -> Option<Validation> {
         Some(self.validation_of(&self.deck(at).ok()?))
     }
@@ -378,11 +413,14 @@ impl FormatDoc for SlidesDoc {
     fn checks(
         &self,
         at: &AnyVersion,
-        _made: Option<&(dyn Any + Send + Sync)>,
+        made: Option<&(dyn Any + Send + Sync)>,
         touched: &[String],
         context: &CallContext,
     ) -> Option<Map<String, Value>> {
-        Some(self.checks_of(&self.deck(at).ok()?, touched, context))
+        let renumbered = made
+            .and_then(|m| m.downcast_ref::<Renumbered>())
+            .map(|r| r.0.as_slice());
+        Some(self.checks_of(&self.deck(at).ok()?, renumbered.unwrap_or_default(), touched, context))
     }
 
     /// A batch's checks: what its ops touched read from what it changed (each slide, layout
@@ -397,7 +435,8 @@ impl FormatDoc for SlidesDoc {
         let now = self.deck(after).ok()?;
         let then = before.and_then(|b| self.deck(b).ok());
         let touched: Vec<String> = then
-            .map(|then| ooxml_slides::touched::touched(&then, &now))
+            .as_ref()
+            .map(|then| ooxml_slides::touched::touched(then, &now))
             .unwrap_or_default()
             .into_iter()
             .filter_map(|entry| match entry {
@@ -405,7 +444,8 @@ impl FormatDoc for SlidesDoc {
                 _ => None,
             })
             .collect();
-        Some(self.checks_of(&now, &touched, context))
+        // the slide numbers its ops kept current are not listed (their lists stay with each op)
+        Some(self.checks_of(&now, &[], &touched, context))
     }
 
     /// What a call touched in the deck's own addresses (0.1's `touched.py`).

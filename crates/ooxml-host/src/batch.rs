@@ -17,6 +17,7 @@ use crate::catalogue::Catalogue;
 use crate::pipeline::{caller_key, Going};
 use crate::read_batch::{passed, seconds};
 use crate::session::HostSession;
+use crate::values::OwnRefs;
 use ooxml_session::datasets::CallDatasets;
 use ooxml_session::{
     AnyVersion, BatchHold, BatchOps, BatchRefused, CallCancel, CallContext, CallMade, CallRefs, Deferred, DocId,
@@ -921,9 +922,14 @@ impl Run<'_> {
         let with = host
             .with_refs(entry, refs, doc, arguments, planned.changes, retry)
             .map_err(|error| Failed { error, own: false })?;
-        // 6.-8. its sources, the datasets it names, its references (as the call alone)
+        // 6.-8. its sources, the datasets it names, its references (as the call alone; its
+        // own references read at the version the op reads)
+        let own = OwnRefs {
+            refs,
+            txn: txn.filter(|_| self.batched.iter().any(|d| d == doc)),
+        };
         let valued = host
-            .with_values(entry, Some(doc), with.arguments, retry, datasets)
+            .with_values(entry, Some(doc), with.arguments, retry, datasets, Some(own))
             .map_err(|refused| Failed {
                 error: refused.error,
                 own: false,

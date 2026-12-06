@@ -57,7 +57,27 @@ fn cell_of(table: &Element, (row, column): Cell) -> Option<&Element> {
         .map(|tc| &**tc)
 }
 
+/// The text a fact's place counts in: `shape`'s, or its table's `cell`'s (0.1's `text_of`);
+/// `None` where there is none.
+pub(crate) fn text_in(shape: &Element, cell: Option<Cell>) -> Option<String> {
+    match cell {
+        Some(cell) => table_of(shape)
+            .and_then(|t| cell_of(t, cell))
+            .map(|tc| body_text(child(tc, "txBody"))),
+        None => Some(body_text(child(shape, "txBody"))),
+    }
+}
+
 impl Spot {
+    /// The text of the shape `local` of `part`, or of its table's `cell`.
+    pub(crate) fn at(part: &str, local: &str, cell: Option<Cell>) -> Spot {
+        Spot {
+            part: part.to_owned(),
+            local: local.to_owned(),
+            cell,
+        }
+    }
+
     /// The text of `found`, or of its table's `cell`.
     pub(crate) fn of(found: &Found, cell: Option<Cell>) -> Spot {
         Spot {
@@ -81,12 +101,7 @@ impl Spot {
         else {
             return Ok(None);
         };
-        Ok(match self.cell {
-            Some(cell) => table_of(shape)
-                .and_then(|t| cell_of(t, cell))
-                .map(|tc| body_text(child(tc, "txBody"))),
-            None => Some(body_text(child(shape, "txBody"))),
-        })
+        Ok(text_in(shape, self.cell))
     }
 
     /// The target's text was written (`before`, the whole text it had): the facts `placed`

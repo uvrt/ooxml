@@ -31,7 +31,7 @@ use crate::read::sheet::pt;
 use crate::shapes::{change_shape, emu, fill_of, shape_at};
 use crate::text::facts::{placed, Spot};
 use crate::text::spec::{colour_refusal, deck_colour};
-use crate::text::{names_a_slide_number, shape_options, waiting_form, write_cell_text, Found};
+use crate::text::{shape_options, waiting_form, write_cell_text, Found};
 use ooxml_base::pyfmt::g;
 use ooxml_drawingml::shape_props::{Outline, OutlineColour};
 use ooxml_slides::provenance::tags::{FACTS_TAG, PROVENANCE_TAG};
@@ -180,17 +180,6 @@ fn forms(args: &EditTable, call: &DeckCall<'_>) -> Result<(), ToolError> {
             )
             .at(name));
         }
-    }
-    if args
-        .cells
-        .iter()
-        .flatten()
-        .any(|c| names_a_slide_number(Some(&c.text), None))
-    {
-        return Err(waiting_form(
-            "ppt_edit_table",
-            "with a slide number by reference ({{slide:...}})",
-        ));
     }
     Ok(())
 }

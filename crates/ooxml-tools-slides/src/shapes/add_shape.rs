@@ -19,7 +19,7 @@ use crate::shapes::fit::{converged_height, not_a_slide, Fitted};
 use crate::text::facts::{placed, Spot};
 use crate::text::holder::Place;
 use crate::text::spec::{write_spec, Spec};
-use crate::text::{names_a_slide_number, one_text, waiting_form, write_text, Found};
+use crate::text::{one_text, write_text, Found};
 use ooxml_base::pyfmt::repr_str;
 use ooxml_drawingml::shape_props::{adjustment_values, is_preset, preset_names, set_fill, set_outline, Transform};
 use ooxml_slides::new_parts::default_language;
@@ -40,16 +40,6 @@ pub fn add_shape(args: &AddShape, call: &DeckCall<'_>) -> ToolResult<Value> {
     };
     if args.items.is_empty() {
         return ToolResult::nothing_given("added", "items");
-    }
-    if args
-        .items
-        .iter()
-        .any(|i| names_a_slide_number(i.text.as_deref(), i.paragraphs.as_deref()))
-    {
-        return ToolResult::failed(waiting_form(
-            "ppt_add_shape",
-            "with a slide number by reference ({{slide:...}})",
-        ));
     }
     let editor = match call.editor() {
         Ok(editor) => editor,

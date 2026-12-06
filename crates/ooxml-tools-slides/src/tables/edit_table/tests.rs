@@ -179,13 +179,6 @@ fn tables_are_sized_formatted_and_styled_as_0_1_does_it() {
 }
 
 #[test]
-fn a_slide_number_by_reference_is_not_supported() {
-    let (reply, _) = run(&json!({"doc": "d1", "target": "256.3", "action": "set_cells",
-                                 "cells": [{"row": 0, "col": 0, "text": "{{slide:s:256}}"}]}));
-    assert!(reply.unwrap_err().details().contains_key("not_supported"));
-}
-
-#[test]
 fn a_refusal_carries_the_way_out() {
     let (reply, _) = run(&json!({"doc": "d1", "target": "256.3", "action": "delete_row", "index": 9}));
     let error = reply.unwrap_err();

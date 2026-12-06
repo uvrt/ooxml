@@ -39,6 +39,7 @@ mod recorder;
 mod register;
 pub mod save_document;
 pub mod shapes;
+pub mod slide_refs;
 pub mod slides;
 pub mod smartart;
 pub mod tables;

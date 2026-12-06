@@ -712,7 +712,7 @@ pub struct CallSources<'a> {
     /// The call's document's own references (`{{n:7}}`): its text and fields
     /// ([`FactSources::own`]); `None`: it takes none.
     #[allow(clippy::type_complexity)]
-    pub own: Option<&'a dyn Fn(&str, &str, &str) -> Result<(String, Map<String, Value>), ToolError>>,
+    pub own: Option<&'a dyn Fn(&str, &str, &str) -> Result<crate::facts::OwnValue, ToolError>>,
 }
 
 impl CallSources<'_> {
@@ -864,7 +864,7 @@ impl FactSources for CallSources<'_> {
         self.source(source, field, true)
     }
 
-    fn own(&self, prefix: &str, name: &str, field: &str) -> Result<(String, Map<String, Value>), ToolError> {
+    fn own(&self, prefix: &str, name: &str, field: &str) -> Result<crate::facts::OwnValue, ToolError> {
         match self.own {
             Some(own) => own(prefix, name, field),
             None => Err(crate::facts::not_own(
