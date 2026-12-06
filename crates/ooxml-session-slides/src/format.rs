@@ -125,8 +125,8 @@ impl Format for SlidesFormat {
         true
     }
 
-    /// A deck's texts are a check of numbers' (as pptx-agent 0.1 read them): refused as not
-    /// supported until their port ([`SlidesDoc`]'s `number_texts`).
+    /// A deck's texts are a check of numbers' (as pptx-agent 0.1 read them: [`SlidesDoc`]'s
+    /// `number_texts`).
     fn gives_number_texts(&self) -> bool {
         true
     }
@@ -494,15 +494,41 @@ impl FormatDoc for SlidesDoc {
             .collect()
     }
 
-    /// The texts a check of numbers reads in a deck: not served until the deck's facts are
-    /// ported (R5), nothing read.
+    /// The texts a check of numbers reads in a deck (`ooxml_tools_slides::check::number_texts`):
+    /// each text's scope its slide (`{"slides": ["s:256"]}`), its place the slide.
     fn number_texts(
         &self,
-        _at: &AnyVersion,
-        _read: &ooxml_session::ValueRead<'_>,
+        at: &AnyVersion,
+        read: &ooxml_session::ValueRead<'_>,
     ) -> Option<Result<ooxml_session::ReadTexts, ToolError>> {
-        let way_out = WayOut::names(SERVED).unwrap_or_else(|| WayOut::one(Value::from(SERVED[0])));
-        Some(Err(ToolError::not_supported("check numbers on a deck", way_out)))
+        let deck = match self.deck(at) {
+            Ok(deck) => deck,
+            Err(e) => return Some(Err(ToolError::internal(e.to_string(), "number_texts"))),
+        };
+        let found = match ooxml_tools_slides::check::number_texts(&deck, read.scope) {
+            Ok(found) => found,
+            Err(e) => return Some(Err(e)),
+        };
+        let texts = found
+            .into_iter()
+            .map(|text| {
+                let mut scope = Map::new();
+                scope.insert("slides".into(), Value::from(vec![text.slide.clone()]));
+                let mut place = Map::new();
+                place.insert("slide".into(), Value::from(text.slide));
+                ooxml_session::numbers::NumberText {
+                    at: text.at,
+                    text: text.text,
+                    written: text.written,
+                    scope,
+                    place,
+                }
+            })
+            .collect();
+        Some(Ok(ooxml_session::ReadTexts {
+            texts,
+            warnings: Vec::new(),
+        }))
     }
 
     /// pptx-agent's summary of an opened deck: its slides, title, size in points, and what
