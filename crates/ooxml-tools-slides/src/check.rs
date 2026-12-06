@@ -18,17 +18,14 @@ mod misaligned;
 mod slide_facts;
 pub(crate) mod spacing;
 
-use crate::call::{DeckCall, SERVED};
+use crate::call::DeckCall;
 use crate::checks::{facts, Wanted};
 use crate::problems::validation;
 use crate::read::read_slides::slide_numbers;
 use ooxml_base::pyfmt::g;
 use ooxml_base::Cancel;
-use ooxml_slides::provenance::tags::FACTS_TAG;
-use ooxml_slides::Deck;
 use ooxml_tools::{ArgEnum, Done, Refusal, ToolError, TryCall, WayOut};
 use ooxml_tools_shared::{Check, CheckInclude};
-use ooxml_xml::view::{attr, elements, local};
 use serde_json::{Map, Value};
 use std::sync::Arc;
 
@@ -47,10 +44,6 @@ const COUNTED: [&str; 6] = [
     "chart_title_font",
     "missing_slides",
 ];
-
-/// The decision that keeps a save of a deck holding slide numbers written by reference
-/// waiting for T5b-2, which renumbers them as the save does.
-pub const SLIDE_REFS_WAIT: &str = "deck-slide-refs-wait-for-t5b-2026-12-05";
 
 /// `check` on a deck.
 ///
@@ -284,39 +277,6 @@ pub(crate) fn without(call: &DeckCall<'_>, name: &str) -> TryCall {
         arguments,
         fill: Vec::new(),
     }
-}
-
-/// A form of `check` not ported yet: refused, the tools a deck is served by the way out.
-pub(crate) fn waiting(form: &str) -> ToolError {
-    let way_out = WayOut::names(SERVED).unwrap_or_else(|| WayOut::one(Value::from(SERVED[0])));
-    ToolError::not_supported(form, way_out)
-}
-
-/// Whether a shape of the deck keeps a slide number written by reference: a text fact whose
-/// source is a slide (`{{slide:s:262}}`, 0.1's `slidenumbers`) in a tags part's `p:tag`. Decision
-/// [`SLIDE_REFS_WAIT`]: T5b ports their facts and removes this.
-pub(crate) fn holds_slide_references(deck: &Deck) -> bool {
-    let package = deck.package();
-    package
-        .part_names()
-        .iter()
-        .filter(|name| name.starts_with("ppt/tags/"))
-        .filter_map(|name| package.tree(name).ok().flatten())
-        .any(|tree| {
-            elements(tree.root())
-                .filter(|e| local(e) == "tag" && attr(e, "name") == Some(FACTS_TAG))
-                .filter_map(|e| attr(e, "val"))
-                .filter_map(|val| serde_json::from_str::<Value>(val).ok())
-                .any(|record| {
-                    record.get("facts").and_then(Value::as_array).is_some_and(|facts| {
-                        facts.iter().any(|f| {
-                            f.get("source")
-                                .and_then(Value::as_str)
-                                .is_some_and(|s| s.starts_with("slide:"))
-                        })
-                    })
-                })
-        })
 }
 
 /// `tool`'s refusal to go on where `cancel` asks it to stop.

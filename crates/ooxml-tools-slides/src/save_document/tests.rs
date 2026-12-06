@@ -157,23 +157,46 @@ fn another_kinds_format_and_clean_are_refused_with_the_way_out() {
     );
 }
 
-#[test]
-fn a_deck_holding_slide_numbers_by_reference_waits_for_their_port() {
+/// The sample with a text box on its first slide reading "See slide {written}", whose
+/// number is written by reference to the third slide (a tags part's fact, as 0.1 keeps it).
+fn with_reference(written: &str) -> (Deck, u32) {
+    let third = sample().slides()[2].id;
+    let shape = format!(
+        r#"<p:sp><p:nvSpPr><p:cNvPr id="2" name="Ref"/><p:cNvSpPr txBox="1"/><p:nvPr><p:custDataLst><p:tags r:id="rIdTags"/></p:custDataLst></p:nvPr></p:nvSpPr><p:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="3657600" cy="457200"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr><p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang="en-US"/><a:t>See slide {written}</a:t></a:r></a:p></p:txBody></p:sp>"#
+    );
     let tags = format!(
-        r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><p:tagLst {NS}><p:tag name="UVRT_TEXT_FACTS" val="{{&quot;v&quot;:1,&quot;facts&quot;:[{{&quot;source&quot;:&quot;slide:s:257&quot;,&quot;slide&quot;:257,&quot;text&quot;:&quot;2&quot;,&quot;p&quot;:0,&quot;at&quot;:0}}]}}"/></p:tagLst>"#
+        r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><p:tagLst {NS}><p:tag name="UVRT_TEXT_FACTS" val="{{&quot;v&quot;:1,&quot;facts&quot;:[{{&quot;source&quot;:&quot;slide:s:{third}&quot;,&quot;slide&quot;:{third},&quot;text&quot;:&quot;{written}&quot;,&quot;p&quot;:0,&quot;at&quot;:10}}]}}"/></p:tagLst>"#
     );
-    let package = Package::open(Arc::from(SAMPLE), &Limits::default())
-        .unwrap()
+    let package = with_first_slide(&shape).package().clone();
+    let rels = "ppt/slides/_rels/slide1.xml.rels";
+    let old = String::from_utf8(package.read(rels).unwrap().unwrap().to_vec()).unwrap();
+    let new = old.replacen(
+        "</Relationships>",
+        r#"<Relationship Id="rIdTags" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/tags" Target="../tags/tag1.xml"/></Relationships>"#,
+        1,
+    );
+    let package = package
+        .with_bytes(rels, Arc::from(new.into_bytes()))
         .with_bytes("ppt/tags/tag1.xml", Arc::from(tags.into_bytes()));
-    let (refused, file) = save(
-        &Deck::read(package).unwrap(),
-        json!({"doc": "d1", "name": "a.pptx", "format": "pptx"}),
-    );
+    (Deck::read(package).unwrap(), third)
+}
+
+#[test]
+fn a_save_writes_slide_numbers_by_reference_as_the_slides_are_now_and_lists_them() {
+    // written when the slide was the 9th, it is the 3rd now
+    let (deck, third) = with_reference("9");
+    let (reply, file) = save(&deck, json!({"doc": "d1", "name": "a.pptx", "format": "pptx"}));
     assert_eq!(
-        refused["details"]["not_supported"],
-        "save_document of a deck holding slide numbers written by reference"
+        reply["data"]["slide_numbers"],
+        json!([{"shape": format!("{}.2", sample().slides()[0].id), "slide": format!("s:{third}"), "text": "3", "was": "9"}])
     );
-    assert!(file.is_none());
+    let saved = Deck::read(Package::open(Arc::from(file.unwrap().bytes), &Limits::default()).unwrap()).unwrap();
+    let slide = String::from_utf8(saved.package().read("ppt/slides/slide1.xml").unwrap().unwrap().to_vec()).unwrap();
+    assert!(slide.contains("<a:t>See slide 3</a:t>"), "{slide}");
+    // already current: nothing renumbered, nothing listed (rule 3: a no-op is no error)
+    let (reply, file) = save(&saved, json!({"doc": "d1", "name": "a.pptx", "format": "pptx"}));
+    assert!(reply["data"].get("slide_numbers").is_none(), "{reply}");
+    assert!(file.is_some());
 }
 
 #[test]
