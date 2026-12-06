@@ -14,9 +14,10 @@
 
 mod contrast;
 mod empty_paragraphs;
+mod misaligned;
 mod number_texts;
 mod slide_facts;
-mod spacing;
+pub(crate) mod spacing;
 
 use crate::call::DeckCall;
 use crate::checks::{facts, Wanted};
@@ -131,6 +132,9 @@ fn measure(
     if fits.fit || fits.collisions {
         data.extend(facts(deck, ids, call.measuring(), call.checking.minimums, fits));
     }
+    if fits.fit {
+        data.extend(misaligned::misaligned_json(deck, ids, call.measuring()));
+    }
     stopped(cancel, "check")?;
     if has(CheckInclude::Facts) || has(CheckInclude::Design) {
         let found = slide_facts(deck, ids, call.measuring(), has(CheckInclude::Facts))
@@ -207,6 +211,10 @@ fn summary(data: &Map<String, Value>, asked: &Asked<'_>) -> String {
         data.get(listed).and_then(Value::as_array).map_or(0, Vec::len)
             + data.get(left_out).and_then(Value::as_u64).map_or(0, |n| n as usize)
     };
+    if data.contains_key("misaligned") {
+        let n = found("misaligned", "misaligned_left_out");
+        said.push_str(&format!(", {n} shape(s) nearly aligned"));
+    }
     if let Some(below) = asked.below {
         let n = found("spacing", "spacing_left_out");
         said.push_str(&format!(", {n} spacing(s) below {} pt", g(below)));
