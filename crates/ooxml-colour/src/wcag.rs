@@ -1,6 +1,7 @@
 //! Owns: WCAG 2's relative luminance of an `RRGGBB` colour ([`luminance`]) and the contrast
 //! ratio of two ([`ratio`]), ooxml-edit's `contrast` (round 36) ported exactly: the one
-//! measure a scale's text colour and a deck's text contrast are both judged by.
+//! measure a scale's text colour and a deck's or document's text contrast are judged by; and
+//! WCAG's large text ([`is_large`]), held to a lower threshold ([`held_to`]).
 //!
 //! Must not: read a document's colours or choose one.
 
@@ -32,9 +33,41 @@ pub fn ratio(first: &str, second: &str) -> f64 {
     (a.max(b) + 0.05) / (a.min(b) + 0.05)
 }
 
+/// Large text is held to this share of the threshold (WCAG's 3:1 of 4.5:1).
+pub const LARGE_SHARE: f64 = 2.0 / 3.0;
+/// WCAG's large text: 18 pt, or [`LARGE_BOLD_SIZE`] in bold.
+pub const LARGE_SIZE: f64 = 18.0;
+/// WCAG's large text in bold: 14 pt.
+pub const LARGE_BOLD_SIZE: f64 = 14.0;
+
+/// Whether text of `size_pt`, `bold` or not, is WCAG's large text.
+#[must_use]
+pub fn is_large(size_pt: f64, bold: bool) -> bool {
+    size_pt >= LARGE_SIZE || (size_pt >= LARGE_BOLD_SIZE && bold)
+}
+
+/// The ratio text of `size_pt`, `bold` or not, is held to under a `minimum`: two thirds of
+/// it for large text ([`is_large`]).
+#[must_use]
+pub fn held_to(minimum: f64, size_pt: f64, bold: bool) -> f64 {
+    if is_large(size_pt, bold) {
+        minimum * LARGE_SHARE
+    } else {
+        minimum
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{luminance, ratio};
+    use super::{held_to, is_large, luminance, ratio};
+
+    #[test]
+    fn large_text_is_held_to_two_thirds() {
+        assert!(is_large(18.0, false) && !is_large(17.99, false));
+        assert!(is_large(14.0, true) && !is_large(13.99, true) && !is_large(14.0, false));
+        assert!((held_to(4.5, 18.0, false) - 3.0).abs() < 1e-12);
+        assert!((held_to(4.5, 12.0, true) - 4.5).abs() < 1e-12);
+    }
 
     #[test]
     fn black_on_white_is_21_and_a_colour_on_itself_is_1() {

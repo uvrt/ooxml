@@ -89,7 +89,7 @@ fn like_boxes_of_four_hues_are_one_set_and_their_rgb_fills_hue_families() {
     assert_eq!(non_theme.len(), 4);
     let (lines, misses) = facts.alignment.unwrap();
     assert_eq!(lines[0].edge, "bottom");
-    assert_eq!(lines[0].shapes.len(), 4);
+    assert_eq!(lines[0].ids.len(), 4);
     assert!(misses.is_empty());
     assert_eq!(facts.vocabulary.unwrap().square, 4);
 }
@@ -104,7 +104,7 @@ fn an_edge_close_to_a_line_is_a_near_miss() {
     let (_, misses) = alignment(&leaves, 25_400.0);
     let left: Vec<&NearMiss> = misses.iter().filter(|m| m.edge == "left").collect();
     assert_eq!(left.len(), 1);
-    assert_eq!((left[0].shape.as_str(), left[0].other.as_str()), ("256.4", "256.2"));
+    assert_eq!((left[0].id.as_str(), left[0].other.as_str()), ("256.4", "256.2"));
     assert!((left[0].offset - 12_700.0).abs() < 1e-9);
 }
 
