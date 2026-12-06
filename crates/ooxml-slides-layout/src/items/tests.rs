@@ -21,7 +21,7 @@ fn a_line_is_as_wide_as_ooxml_common_measures_it() {
     // ooxml-common 0.38 `measure_shape_text` on the subtitle: 483.43750000000006 px
     let deck = deck();
     let entry = &deck.slides()[0];
-    let measure = deck_measure(&deck);
+    let measure = deck_measure(&deck, None);
     let fitting = Fitting::new(&deck, entry, Clock::from_unix(0), &measure);
     let slide = resolve_slide(&deck, entry).unwrap().unwrap();
     let fits = fit_slide(&fitting, &slide);
@@ -43,7 +43,7 @@ fn a_line_is_as_wide_as_ooxml_common_measures_it() {
 fn each_shape_is_measured_back_to_front_with_where_its_text_shows() {
     let deck = deck();
     let entry = &deck.slides()[0];
-    let measure = deck_measure(&deck);
+    let measure = deck_measure(&deck, None);
     let fitting = Fitting::new(&deck, entry, Clock::from_unix(0), &measure);
     let slide = resolve_slide(&deck, entry).unwrap().unwrap();
     let sheet = SheetContext::new(&deck, &entry.part).unwrap().unwrap();

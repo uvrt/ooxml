@@ -7,19 +7,24 @@
 //! that cannot be used is kept with why ([`Problem`]), for the caller to report.
 //!
 //! The measure a deck's text is laid out with in PowerPoint's order ([`deck_measure`]): its
-//! faces, then the recorded symbol tables, then the Office tables.
+//! faces, then the application's font folders' (`font_dirs`, `OOXML_FONT_DIRS`: the tables
+//! [`FolderTables`] gives the families a slide's text names, [`slide_families`]), then the
+//! recorded symbol tables, then the Office tables.
 //!
 //! Must not: measure a line, choose between the deck's face and another (the lookup order is
 //! `ooxml_fonts`'), or write a face anywhere.
 
+use crate::resolve::{Element, Kind, ResolvedSlide};
+use crate::text::ResolvedBody;
+use ooxml_drawingml::drawable::RunProperties;
 use ooxml_fonts::substitutes::family_key;
 use ooxml_fonts::{
-    decode_eot, embedding_refusal, face_fs_type, layered_tables, metrics_from_faces, EotError, OfficeFace,
-    SourceTables, POWERPOINT_LOOKUP,
+    decode_eot, embedding_refusal, face_fs_type, layered_tables, metrics_from_faces, EotError, FolderTables,
+    OfficeFace, SourceTables, POWERPOINT_LOOKUP,
 };
 use ooxml_render::{TableMeasurer, POWERPOINT};
 use ooxml_slides::Deck;
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::sync::Arc;
 
 /// A font relationship's type.
@@ -146,15 +151,77 @@ pub fn deck_faces(deck: &Deck, wanted: Option<&HashSet<String>>) -> DeckFaces {
     DeckFaces { families }
 }
 
-/// The measure `deck`'s text is laid out with: its embedded faces, then the recorded symbol
-/// tables, in PowerPoint's order (the host's faces not in use), a missing family as PowerPoint
-/// measures it (`POWERPOINT.missing_face`).
+/// The measure `deck`'s text is laid out with: its embedded faces, then the application's
+/// font folders' tables of the families `slide`'s text names (`folders`: the folders and the
+/// slide measured; `None`: no folder), then the recorded symbol tables, in PowerPoint's order
+/// (the host's faces not in use), a missing family as PowerPoint measures it
+/// (`POWERPOINT.missing_face`).
 #[must_use]
-pub fn deck_measure(deck: &Deck) -> TableMeasurer {
+pub fn deck_measure(deck: &Deck, folders: Option<(&FolderTables, &ResolvedSlide)>) -> TableMeasurer {
+    let user_folders = folders.map_or_else(BTreeMap::new, |(tables, slide)| {
+        tables.layout_tables(slide_families(slide).iter().map(String::as_str))
+    });
     let tables = SourceTables {
         embedded: deck_faces(deck, None).tables(),
+        user_folders,
         recorded_symbols: true,
         ..SourceTables::default()
     };
     TableMeasurer::for_rules(&POWERPOINT).with_tables(Arc::new(layered_tables(&POWERPOINT_LOOKUP, &tables)))
+}
+
+/// Every family `slide`'s text names once resolved, its theme's pointers expanded: each run's
+/// and each paragraph end's Latin, East Asian and complex script faces and each bullet's face,
+/// in shapes, tables and groups (pptx2svg 0.3.10's `resolved_families`, which names an East
+/// Asian face only for a run with East Asian text in it: a superset, measured the same, as a
+/// run's East Asian face measures only its East Asian characters).
+#[must_use]
+pub fn slide_families(slide: &ResolvedSlide) -> BTreeSet<String> {
+    let mut out = BTreeSet::new();
+    for element in &slide.elements {
+        element_families(element, &mut out);
+    }
+    out
+}
+
+fn element_families(element: &Element, out: &mut BTreeSet<String>) {
+    match &element.kind {
+        Kind::Shape(s) => body_families(s.text.as_ref(), out),
+        Kind::Table(t) => {
+            for cell in t.rows.iter().flat_map(|r| &r.cells) {
+                body_families(cell.text.as_ref(), out);
+            }
+        }
+        Kind::Group { children, .. } => {
+            for child in children {
+                element_families(child, out);
+            }
+        }
+        // 0.1 resolved a diagram's cached drawing as a group of its shapes
+        Kind::Diagram(look) => {
+            for child in &look.children {
+                element_families(child, out);
+            }
+        }
+        Kind::Connector { .. } | Kind::Picture { .. } | Kind::Frame(_) => {}
+    }
+}
+
+fn run_families(p: &RunProperties, out: &mut BTreeSet<String>) {
+    let faces = [&p.font_family, &p.font_family_ea, &p.font_family_cs];
+    out.extend(faces.into_iter().flatten().filter(|f| !f.is_empty()).cloned());
+}
+
+fn body_families(body: Option<&ResolvedBody>, out: &mut BTreeSet<String>) {
+    for paragraph in body.map_or(&[][..], |b| &b.paragraphs[..]) {
+        for run in &paragraph.runs {
+            run_families(&run.properties, out);
+        }
+        if let Some(end) = &paragraph.end {
+            run_families(end, out);
+        }
+        if let Some(face) = paragraph.properties.bullet_font.as_ref().filter(|f| !f.is_empty()) {
+            out.insert(face.clone());
+        }
+    }
 }

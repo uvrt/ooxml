@@ -15,6 +15,8 @@ use crate::read::sheet::Sheet;
 use crate::slide_refs::{missing_slides, LISTED_NUMBERS, MISSING_SLIDES_NOTE};
 use ooxml_base::pyfmt::g;
 use ooxml_base::pyfmt::round2;
+use ooxml_fonts::FolderTables;
+use ooxml_render::TableMeasurer;
 use ooxml_slides::{Deck, SlideEntry, EMU_PER_POINT};
 use ooxml_slides_layout::checks::lines::LaidLines;
 use ooxml_slides_layout::checks::row_slack::RowSlack;
@@ -127,6 +129,31 @@ pub fn fit_json(fit: &FitFacts) -> Value {
     Value::Object(out)
 }
 
+/// How a call measures a deck's text: the moment its date fields show, and the application's
+/// font folders (`font_dirs`, `OOXML_FONT_DIRS`), whose faces are measured ahead of the host's
+/// and the Office tables (0.1's `user_metrics`).
+#[derive(Debug, Clone, Copy)]
+pub struct Measuring<'a> {
+    /// The moment a date field shows.
+    pub clock: Clock,
+    /// The application's font folders' tables (`None`: no folder).
+    pub folders: Option<&'a FolderTables>,
+}
+
+impl Measuring<'_> {
+    /// At `clock`, with no font folder.
+    #[must_use]
+    pub fn at(clock: Clock) -> Measuring<'static> {
+        Measuring { clock, folders: None }
+    }
+
+    /// The measure `slide` of `deck` is laid out with (`ooxml_slides_layout::faces::deck_measure`).
+    #[must_use]
+    pub fn measure(&self, deck: &Deck, slide: &ResolvedSlide) -> TableMeasurer {
+        deck_measure(deck, self.folders.map(|folders| (folders, slide)))
+    }
+}
+
 /// One slide measured: its report, its empty placeholders, its shapes' ids by path, its
 /// text-size facts, and the layout facts about the shapes the call touched on it.
 struct Measured {
@@ -140,11 +167,11 @@ struct Measured {
     layout: Vec<LayoutFact>,
 }
 
-/// What the checks ask of each slide: the call's date, the application's minimum text
+/// What the checks ask of each slide: how the call measures, the application's minimum text
 /// sizes, the addresses the call touched, how many layout facts are still wanted, and
 /// whether text boxes whose boxes overlap are collisions too.
 struct Asked<'a> {
-    clock: Clock,
+    measuring: Measuring<'a>,
     minimums: &'a TextMinimums,
     touched: &'a [String],
     layout_limit: usize,
@@ -176,8 +203,8 @@ impl Wanted {
 fn measure(deck: &Deck, entry: &SlideEntry, asked: &Asked<'_>) -> Option<Measured> {
     let slide = resolve_slide(deck, entry).ok()??;
     let context = SheetContext::new(deck, &entry.part).ok()??;
-    let measure = deck_measure(deck);
-    let fitting = Fitting::new(deck, entry, asked.clock, &measure);
+    let measure = asked.measuring.measure(deck, &slide);
+    let fitting = Fitting::new(deck, entry, asked.measuring.clock, &measure);
     let (width, height) = deck.size();
     let mut report = slide_report_with(&fitting, &slide, &context, (width as f64, height as f64), asked.boxes);
     let slack = std::mem::take(&mut report.row_slack);
@@ -234,13 +261,13 @@ fn measure(deck: &Deck, entry: &SlideEntry, asked: &Asked<'_>) -> Option<Measure
 /// The fit of each shape holding text on the slide `entry`, by its index path, as PowerPoint
 /// draws it (0.1's `slide_report`'s fits); none where the slide cannot be resolved.
 #[must_use]
-pub fn slide_fits(deck: &Deck, entry: &SlideEntry, clock: Clock) -> Vec<(Vec<usize>, FitFacts)> {
+pub fn slide_fits(deck: &Deck, entry: &SlideEntry, measuring: Measuring<'_>) -> Vec<(Vec<usize>, FitFacts)> {
     let (Ok(Some(slide)), Ok(Some(context))) = (resolve_slide(deck, entry), SheetContext::new(deck, &entry.part))
     else {
         return Vec::new();
     };
-    let measure = deck_measure(deck);
-    let fitting = Fitting::new(deck, entry, clock, &measure);
+    let measure = measuring.measure(deck, &slide);
+    let fitting = Fitting::new(deck, entry, measuring.clock, &measure);
     let (width, height) = deck.size();
     #[allow(clippy::cast_precision_loss, reason = "a deck's EMU are far below 2^52")]
     let size = (width as f64, height as f64);
@@ -250,8 +277,8 @@ pub fn slide_fits(deck: &Deck, entry: &SlideEntry, clock: Clock) -> Vec<(Vec<usi
 /// The fit of the shape `address` names on a slide (`256.5`), as PowerPoint draws it,
 /// whether it holds text or not (0.1's `_fit_of`); `None` for anything else.
 #[must_use]
-pub fn shape_fit(deck: &Deck, address: &str, clock: Clock) -> Option<FitFacts> {
-    measured_shape(deck, address, clock, |fitting, slide, context, path| {
+pub fn shape_fit(deck: &Deck, address: &str, measuring: Measuring<'_>) -> Option<FitFacts> {
+    measured_shape(deck, address, measuring, |fitting, slide, context, path| {
         ooxml_slides_layout::checks::shape_fit(fitting, slide, context, path)
     })
 }
@@ -260,8 +287,8 @@ pub fn shape_fit(deck: &Deck, address: &str, clock: Clock) -> Option<FitFacts> {
 /// PowerPoint draws it (0.1's `_lay_out`); `None` for anything else, or a shape with no
 /// body laid out.
 #[must_use]
-pub fn shape_lines(deck: &Deck, address: &str, clock: Clock) -> Option<(FitFacts, LaidLines)> {
-    measured_shape(deck, address, clock, |fitting, slide, _, path| {
+pub fn shape_lines(deck: &Deck, address: &str, measuring: Measuring<'_>) -> Option<(FitFacts, LaidLines)> {
+    measured_shape(deck, address, measuring, |fitting, slide, _, path| {
         ooxml_slides_layout::checks::lines::shape_lines(fitting, slide, path)
     })
 }
@@ -270,8 +297,8 @@ pub fn shape_lines(deck: &Deck, address: &str, clock: Clock) -> Option<(FitFacts
 /// minimum) left out (0.1's `row_text_heights`: the rows laid out at height 0, each rounded
 /// half to even); `None` where it is no table on a slide.
 #[must_use]
-pub fn table_text_heights(deck: &Deck, address: &str, clock: Clock) -> Option<Vec<i64>> {
-    measured_shape(deck, address, clock, |fitting, slide, _, path| {
+pub fn table_text_heights(deck: &Deck, address: &str, measuring: Measuring<'_>) -> Option<Vec<i64>> {
+    measured_shape(deck, address, measuring, |fitting, slide, _, path| {
         let (_, tables) = ooxml_slides_layout::fit::fit_bodies_and_tables_with_text(fitting, slide);
         let fit = tables.into_iter().find(|t| t.path == path)?;
         #[allow(clippy::cast_possible_truncation, reason = "a row's EMU are far below 2^53")]
@@ -289,7 +316,7 @@ pub fn table_text_heights(deck: &Deck, address: &str, clock: Clock) -> Option<Ve
 fn measured_shape<T>(
     deck: &Deck,
     address: &str,
-    clock: Clock,
+    measuring: Measuring<'_>,
     measure: impl FnOnce(&Fitting<'_>, &ResolvedSlide, &SheetContext<'_>, &[usize]) -> Option<T>,
 ) -> Option<T> {
     let entry = deck.slide(slide_id_of(address)?)?;
@@ -309,8 +336,8 @@ fn measured_shape<T>(
         .path;
     let slide = resolve_slide(deck, entry).ok()??;
     let context = SheetContext::new(deck, &entry.part).ok()??;
-    let fonts = deck_measure(deck);
-    let fitting = Fitting::new(deck, entry, clock, &fonts);
+    let fonts = measuring.measure(deck, &slide);
+    let fitting = Fitting::new(deck, entry, measuring.clock, &fonts);
     measure(&fitting, &slide, &context, &path)
 }
 
@@ -322,7 +349,7 @@ fn measured_shape<T>(
 pub fn deck_checks(
     deck: &Deck,
     touched: &[String],
-    clock: Clock,
+    measuring: Measuring<'_>,
     minimums: &TextMinimums,
     (validate, renumbered): (&Validation, &[Value]),
 ) -> Map<String, Value> {
@@ -365,7 +392,7 @@ pub fn deck_checks(
     for entry in slides {
         let wanted = LAYOUT_LIMIT.saturating_sub(layout.iter().map(|(_, f)| f.len()).sum());
         let asked = Asked {
-            clock,
+            measuring,
             minimums,
             touched,
             layout_limit: wanted,
@@ -425,12 +452,18 @@ fn with_last(mut out: Map<String, Value>, validate: &Validation, renumbered: &[V
 }
 
 /// The fit and collision facts of the slides `ids` (those the deck still has), in their
-/// order, as `check` lists what `wanted` asks (0.1's `facts`); date fields laid out at
-/// `clock`, text below `minimums` listed.
+/// order, as `check` lists what `wanted` asks (0.1's `facts`); measured as `measuring` says
+/// (date fields at its clock, its font folders' faces), text below `minimums` listed.
 #[must_use]
-pub fn facts(deck: &Deck, ids: &[u32], clock: Clock, minimums: &TextMinimums, wanted: Wanted) -> Map<String, Value> {
+pub fn facts(
+    deck: &Deck,
+    ids: &[u32],
+    measuring: Measuring<'_>,
+    minimums: &TextMinimums,
+    wanted: Wanted,
+) -> Map<String, Value> {
     let asked = Asked {
-        clock,
+        measuring,
         minimums,
         touched: &[],
         layout_limit: 0,

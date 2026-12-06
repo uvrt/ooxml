@@ -107,7 +107,7 @@ fn measure_item(
         local: &found.local,
         address: &address,
         inherited,
-        clock: call.clock(),
+        measuring: call.measuring(),
     };
     let tall = stored_height(&mut working, &found)?.unwrap_or(shape.inherited.cy);
     let before = laid(&working, &shape)?;
