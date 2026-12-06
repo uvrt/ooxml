@@ -309,6 +309,23 @@ impl Region {
         })
     }
 
+    /// This declared table with a capacity, its data rows ending at sheet row `last` (0.1's
+    /// `with_last_row`).
+    #[must_use]
+    pub(crate) fn with_last_row(&self, last: u32) -> Region {
+        let mut out = self.clone();
+        match &mut out.span {
+            Some(span) => {
+                if let Some(part) = span.parts.first_mut() {
+                    part.last = last;
+                }
+                out.area = span.area();
+            }
+            None => out.area.last.row = last.max(self.area.first.row),
+        }
+        out
+    }
+
     /// The data rows, between the header and totals rows; `None` when there are none.
     #[must_use]
     pub fn data(&self) -> Option<Area> {
