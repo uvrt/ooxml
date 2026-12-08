@@ -15,7 +15,9 @@ const RELS: &str = r#"<Relationships xmlns="http://schemas.openxmlformats.org/pa
 const BOOK: &str = "xl/workbook.xml";
 
 fn book(workbook_extra: &str) -> Workbook {
-    let rel = |id: &str, kind: &str, target: &str| format!(r#"<Relationship Id="{id}" Type="{REL}/{kind}" Target="{target}"/>"#);
+    let rel = |id: &str, kind: &str, target: &str| {
+        format!(r#"<Relationship Id="{id}" Type="{REL}/{kind}" Target="{target}"/>"#)
+    };
     let parts: Vec<(String, String)> = vec![
         ("[Content_Types].xml".into(), r#"<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/></Types>"#.into()),
         ("_rels/.rels".into(), format!("{RELS}{}</Relationships>", rel("rId1", "officeDocument", "xl/workbook.xml"))),
@@ -64,8 +66,14 @@ fn a_name_is_checked_as_excel_checks_one() {
     let wb = book("");
     assert!(name_problems(&wb, "Rota", None).is_empty());
     assert_eq!(name_problems(&wb, "a/b", None), ["Excel refuses / in a sheet's name"]);
-    assert_eq!(name_problems(&wb, &"x".repeat(32), None), ["32 characters; a sheet's name has at most 31"]);
-    assert_eq!(name_problems(&wb, "'q", None), ["a sheet's name does not start or end with '"]);
+    assert_eq!(
+        name_problems(&wb, &"x".repeat(32), None),
+        ["32 characters; a sheet's name has at most 31"]
+    );
+    assert_eq!(
+        name_problems(&wb, "'q", None),
+        ["a sheet's name does not start or end with '"]
+    );
     assert_eq!(name_problems(&wb, "a\nb", None).len(), 1);
     assert_eq!(name_problems(&wb, "a_x0041_", None).len(), 1);
     assert_eq!(
@@ -82,7 +90,10 @@ fn a_sheet_is_added_as_excel_makes_one() {
     assert_eq!((added.change.id, added.change.sheet.as_str()), (Some(4), "Rota"));
     let out = added.package.unwrap();
     let workbook = text(&out, BOOK);
-    assert!(workbook.contains(r#"<sheets><sheet name="Rota" sheetId="4" r:id="rId3"/><sheet name="Stock""#), "{workbook}");
+    assert!(
+        workbook.contains(r#"<sheets><sheet name="Rota" sheetId="4" r:id="rId3"/><sheet name="Stock""#),
+        "{workbook}"
+    );
     assert!(workbook.contains(r#"<workbookView activeTab="2"/>"#));
     assert!(workbook.contains(r#"localSheetId="2""#));
     let sheet = text(&out, "xl/worksheets/sheet3.xml");
@@ -121,14 +132,22 @@ fn a_rename_rewrites_every_reference_but_hyperlinks() {
     let rewritten: Vec<(&str, &str)> = change.rewritten.iter().map(|r| (r.kind, r.address.as_str())).collect();
     assert_eq!(
         rewritten,
-        [("name", "Rates"), ("name", "'Tax rates'!Local"), ("formula", "Stock!A1"), ("validation", "Stock!C1:C9")]
+        [
+            ("name", "Rates"),
+            ("name", "'Tax rates'!Local"),
+            ("formula", "Stock!A1"),
+            ("validation", "Stock!C1:C9")
+        ]
     );
     assert_eq!(change.not_rewritten[0].address, "Stock!D2");
     let out = renamed.package.unwrap();
     assert!(text(&out, BOOK).contains(r#"<sheet name="Tax rates" sheetId="3""#));
     assert!(text(&out, BOOK).contains("'Tax rates'!$A$1:$A$3"));
     let sheet = text(&out, "xl/worksheets/sheet1.xml");
-    assert!(sheet.contains("SUM('Tax rates'!A1:A3)") && sheet.contains(r#""Lists!A1""#), "{sheet}");
+    assert!(
+        sheet.contains("SUM('Tax rates'!A1:A3)") && sheet.contains(r#""Lists!A1""#),
+        "{sheet}"
+    );
     assert!(sheet.contains(r#"location="Lists!A1""#));
     let same = done(rename_sheet(&wb, 1, "Lists", None));
     assert!(!same.change.changed && same.package.is_none());
@@ -142,8 +161,12 @@ fn hiding_the_active_sheet_moves_the_selection() {
     let out = hidden.package.unwrap();
     let workbook = text(&out, BOOK);
     assert!(workbook.contains(r#"<workbookView/>"#), "{workbook}");
-    assert!(workbook.contains(r#"<sheet name="Lists" sheetId="3" state="hidden" r:id="rId2"/>"#), "{workbook}");
-    assert!(text(&out, "xl/worksheets/sheet1.xml").contains(r#"<sheetViews><sheetView workbookViewId="0" tabSelected="1"/></sheetViews><sheetFormatPr"#));
+    assert!(
+        workbook.contains(r#"<sheet name="Lists" sheetId="3" state="hidden" r:id="rId2"/>"#),
+        "{workbook}"
+    );
+    assert!(text(&out, "xl/worksheets/sheet1.xml")
+        .contains(r#"<sheetViews><sheetView workbookViewId="0" tabSelected="1"/></sheetViews><sheetFormatPr"#));
     assert!(text(&out, "xl/worksheets/sheet2.xml").contains(r#"<sheetView workbookViewId="0"/>"#));
     let wb = Workbook::from_package(out).unwrap();
     assert_eq!(code(set_sheet_state(&wb, 0, "hidden", None)), "last_visible");

@@ -71,9 +71,7 @@ pub fn prefixed(found: &[Token]) -> impl Iterator<Item = (usize, &Token, Prefix)
     found.iter().enumerate().filter_map(|(index, token)| {
         let prefix = match token.kind {
             TokenKind::Ref if !token.sheet.is_empty() => read_prefix(&token.sheet),
-            TokenKind::Other if token.text.ends_with('!') && token.text.chars().count() > 1 => {
-                read_prefix(&token.text)
-            }
+            TokenKind::Other if token.text.ends_with('!') && token.text.chars().count() > 1 => read_prefix(&token.text),
             _ => None,
         }?;
         (!prefix.book).then_some((index, token, prefix))
@@ -101,11 +99,21 @@ pub fn rename(text: &str, old: &str, new: &str) -> Option<String> {
         }
         let spelled = spell_prefix(first, last);
         let is_ref = token.kind == TokenKind::Ref;
-        if spelled == if is_ref { token.sheet.as_str() } else { token.text.as_str() } {
+        if spelled
+            == if is_ref {
+                token.sheet.as_str()
+            } else {
+                token.text.as_str()
+            }
+        {
             continue;
         }
         if let Some(slot) = out.get_mut(index) {
-            *slot = if is_ref { format!("{spelled}{}", token.body()) } else { spelled };
+            *slot = if is_ref {
+                format!("{spelled}{}", token.body())
+            } else {
+                spelled
+            };
         }
         changed = true;
     }
@@ -119,7 +127,10 @@ mod tests {
     #[test]
     fn prefixes_are_read_as_written() {
         let p = read_prefix("'Stock:Tax rates'!").unwrap();
-        assert_eq!((p.first.as_str(), p.last.as_deref(), p.book), ("Stock", Some("Tax rates"), false));
+        assert_eq!(
+            (p.first.as_str(), p.last.as_deref(), p.book),
+            ("Stock", Some("Tax rates"), false)
+        );
         assert!(read_prefix("'[1]Prices'!").unwrap().book);
         assert!(read_prefix("[1]Prices!").unwrap().book);
         assert_eq!(read_prefix("Bob''s!").unwrap().first, "Bob''s");

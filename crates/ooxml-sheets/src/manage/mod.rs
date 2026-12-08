@@ -50,12 +50,45 @@ const VT: &str = "http://schemas.openxmlformats.org/officeDocument/2006/docProps
 
 /// CT_Worksheet's children in order (ECMA-376 Part 1, §18.3.1.99).
 pub const WORKSHEET_ORDER: [&str; 39] = [
-    "sheetPr", "dimension", "sheetViews", "sheetFormatPr", "cols", "sheetData", "sheetCalcPr", "sheetProtection",
-    "protectedRanges", "scenarios", "autoFilter", "sortState", "dataConsolidate", "customSheetViews", "mergeCells",
-    "phoneticPr", "conditionalFormatting", "dataValidations", "hyperlinks", "printOptions", "pageMargins",
-    "pageSetup", "headerFooter", "rowBreaks", "colBreaks", "customProperties", "cellWatches", "ignoredErrors",
-    "smartTags", "drawing", "legacyDrawing", "legacyDrawingHF", "drawingHF", "picture", "oleObjects", "controls",
-    "webPublishItems", "tableParts", "extLst",
+    "sheetPr",
+    "dimension",
+    "sheetViews",
+    "sheetFormatPr",
+    "cols",
+    "sheetData",
+    "sheetCalcPr",
+    "sheetProtection",
+    "protectedRanges",
+    "scenarios",
+    "autoFilter",
+    "sortState",
+    "dataConsolidate",
+    "customSheetViews",
+    "mergeCells",
+    "phoneticPr",
+    "conditionalFormatting",
+    "dataValidations",
+    "hyperlinks",
+    "printOptions",
+    "pageMargins",
+    "pageSetup",
+    "headerFooter",
+    "rowBreaks",
+    "colBreaks",
+    "customProperties",
+    "cellWatches",
+    "ignoredErrors",
+    "smartTags",
+    "drawing",
+    "legacyDrawing",
+    "legacyDrawingHF",
+    "drawingHF",
+    "picture",
+    "oleObjects",
+    "controls",
+    "webPublishItems",
+    "tableParts",
+    "extLst",
 ];
 
 /// A sheet's states (`ST_SheetState`, ECMA-376 Part 1, §18.18.68).
@@ -169,7 +202,10 @@ pub fn name_problems(book: &Workbook, name: &str, keep: Option<usize>) -> Vec<St
     if name.starts_with('\'') || name.ends_with('\'') {
         problems.push("a sheet's name does not start or end with '".to_owned());
     }
-    if name.chars().any(|c| u32::from(c) < 0x20 || c == '\u{fffe}' || c == '\u{ffff}') {
+    if name
+        .chars()
+        .any(|c| u32::from(c) < 0x20 || c == '\u{fffe}' || c == '\u{ffff}')
+    {
         problems.push("a sheet's name holds no control characters (line breaks, tabs)".to_owned());
     }
     if escape_like(name) {
@@ -316,7 +352,10 @@ pub fn add_sheet(book: &Workbook, name: &str, index: Option<usize>) -> Result<Ma
     let count = book.sheets().len();
     let index = index.unwrap_or(count);
     if index > count {
-        return Err(refused("bad_index", format!("a sheet's place is 0 to {count} (the end)")));
+        return Err(refused(
+            "bad_index",
+            format!("a sheet's place is 0 to {count} (the end)"),
+        ));
     }
     let package = book.package();
     let part = unused_name(package, "xl/worksheets/sheet{n}.xml");
@@ -325,13 +364,7 @@ pub fn add_sheet(book: &Workbook, name: &str, index: Option<usize>) -> Result<Ma
     let (made, rel_id) = with_relationship(&out, book.part(), REL_WORKSHEET, &part)?;
     out = made;
     let (tree, mut root) = opened(&out, book.part())?;
-    let sheet_id = book
-        .sheets()
-        .iter()
-        .map(|s| s.id.unwrap_or(0))
-        .max()
-        .unwrap_or(0)
-        + 1;
+    let sheet_id = book.sheets().iter().map(|s| s.id.unwrap_or(0)).max().unwrap_or(0) + 1;
     let r_prefix = tree
         .root()
         .namespaces()
@@ -458,7 +491,11 @@ pub fn rename_sheet(book: &Workbook, which: usize, name: &str, allowed: Option<&
     let mut out = rewritten(book.package(), &changes)?;
     let (tree, mut root) = opened(&out, book.part())?;
     if let Some(holder) = place_of(&root, "sheets").and_then(|p| root.at(p)) {
-        if let Some(node) = places_of(holder, "sheet").get(which).copied().and_then(|p| holder.at(p)) {
+        if let Some(node) = places_of(holder, "sheet")
+            .get(which)
+            .copied()
+            .and_then(|p| holder.at(p))
+        {
             node.set_attr("name", name);
         }
     }
@@ -568,16 +605,27 @@ fn collect_titles(element: &Element, path: &mut Vec<usize>, old: &str, new: &str
 /// # Errors
 /// `bad_state`, hiding the last visible sheet (`last_visible`), a locked structure, a strict
 /// workbook, a sheet `allowed` does not cover whole; a part that cannot be read.
-pub fn set_sheet_state(book: &Workbook, which: usize, state: &str, allowed: Option<&Allowed>) -> Result<Managed, Refused> {
+pub fn set_sheet_state(
+    book: &Workbook,
+    which: usize,
+    state: &str,
+    allowed: Option<&Allowed>,
+) -> Result<Managed, Refused> {
     if !STATES.contains(&state) {
-        return Err(refused("bad_state", format!("a sheet's state is one of {}", STATES.join(", "))));
+        return Err(refused(
+            "bad_state",
+            format!("a sheet's state is one of {}", STATES.join(", ")),
+        ));
     }
     let sheets = book.sheets();
     let sheet = sheets.get(which).ok_or(SheetsError::NotAWorkbook)?;
     if !listed(book.root(), which) {
         // 0.1 finds the sheet's node by the transitional namespace before its guards: a
         // strict workbook's is not found
-        return Err(refused("no_sheet", format!("no sheet {}", py_repr(sheet.stored_name()))));
+        return Err(refused(
+            "no_sheet",
+            format!("no sheet {}", py_repr(sheet.stored_name())),
+        ));
     }
     if sheet.state == state {
         return Ok(unchanged("state", sheet, &format!("the sheet is {state}")));
@@ -585,7 +633,9 @@ pub fn set_sheet_state(book: &Workbook, which: usize, state: &str, allowed: Opti
     guard(book, Some(sheet), allowed)?;
     let states: Vec<&str> = sheets.iter().map(|s| s.state.as_str()).collect();
     if state != "visible" {
-        let visible: Vec<usize> = (0..states.len()).filter(|i| states.get(*i) == Some(&"visible")).collect();
+        let visible: Vec<usize> = (0..states.len())
+            .filter(|i| states.get(*i) == Some(&"visible"))
+            .collect();
         if visible == [which] {
             return Err(refused(
                 "last_visible",
@@ -601,7 +651,11 @@ pub fn set_sheet_state(book: &Workbook, which: usize, state: &str, allowed: Opti
         selection = Some(moved_views(&mut root, &states, which));
     }
     if let Some(holder) = place_of(&root, "sheets").and_then(|p| root.at(p)) {
-        if let Some(node) = places_of(holder, "sheet").get(which).copied().and_then(|p| holder.at(p)) {
+        if let Some(node) = places_of(holder, "sheet")
+            .get(which)
+            .copied()
+            .and_then(|p| holder.at(p))
+        {
             if state == "visible" {
                 node.remove_attr("state");
             } else {
@@ -705,7 +759,10 @@ fn selected(book: &Workbook, mut package: Package, target: Option<usize>, exclud
         let views = root.at(views_at).ok_or(SheetsError::NotAWorkbook)?;
         let view = match place_of(views, "sheetView") {
             Some(at) => views.at(at).ok_or(SheetsError::NotAWorkbook)?,
-            None => views.put(usize::MAX, Owned::like(views.name(), "sheetView").with_attr("workbookViewId", "0")),
+            None => views.put(
+                usize::MAX,
+                Owned::like(views.name(), "sheetView").with_attr("workbookViewId", "0"),
+            ),
         };
         let changed = if is_target {
             let on = matches!(view.attr("tabSelected"), Some("1" | "true"));
@@ -732,11 +789,7 @@ fn ordered_place(root: &Owned, local: &str) -> usize {
     let rank = |name: &str| WORKSHEET_ORDER.iter().position(|n| *n == name);
     let own = rank(local).unwrap_or(usize::MAX);
     (0..root.len())
-        .find(|i| {
-            root.name_at(*i)
-                .and_then(|n| rank(n.local()))
-                .is_some_and(|r| r > own)
-        })
+        .find(|i| root.name_at(*i).and_then(|n| rank(n.local())).is_some_and(|r| r > own))
         .unwrap_or(root.len())
 }
 

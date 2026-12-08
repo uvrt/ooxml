@@ -64,7 +64,11 @@ fn run(args: &XlsxManageSheets, call: &BookCall<'_>) -> Result<ToolResult<Value>
         notes.push("sheet taken as the new sheet's name");
     }
     if matches!(action, ManageSheetsAction::Add | ManageSheetsAction::Rename) && name.is_none() {
-        return Err(invalid(call, format!("{verb} needs name: the sheet's new name"), "name"));
+        return Err(invalid(
+            call,
+            format!("{verb} needs name: the sheet's new name"),
+            "name",
+        ));
     }
     let target = match (action, sheet) {
         (ManageSheetsAction::Add, _) => None,
@@ -158,17 +162,24 @@ fn shown_sheets<'b>(book: &'b Workbook, regions: &'b Regions) -> impl Iterator<I
 fn reached(call: &BookCall<'_>, text: &str) -> Result<Target, ToolError> {
     let shown: Vec<&SheetEntry> = shown_sheets(call.book, call.regions).collect();
     let stripped = text.trim_matches(ooxml_xml::view::py_space);
-    let found: Vec<&SheetEntry> = match stripped.strip_prefix('#').filter(|d| !d.is_empty() && d.chars().all(|c| c.is_ascii_digit())) {
+    let found: Vec<&SheetEntry> = match stripped
+        .strip_prefix('#')
+        .filter(|d| !d.is_empty() && d.chars().all(|c| c.is_ascii_digit()))
+    {
         Some(digits) => {
             let id = digits.parse::<i64>().ok();
             shown.iter().copied().filter(|s| s.id.is_some() && s.id == id).collect()
         }
         None => {
             let names: Vec<&str> = shown.iter().map(|s| s.name.as_str()).collect();
-            let picked: Vec<&SheetEntry> = pick_sheet(&names, text).into_iter().filter_map(|i| shown.get(i).copied()).collect();
+            let picked: Vec<&SheetEntry> = pick_sheet(&names, text)
+                .into_iter()
+                .filter_map(|i| shown.get(i).copied())
+                .collect();
             if picked.len() > 1 {
                 let listed: Vec<String> = picked.iter().map(|s| repr_str(&s.name)).collect();
-                let options = WayOut::names(picked.iter().map(|s| s.name.clone())).unwrap_or_else(|| again(call, "sheet"));
+                let options =
+                    WayOut::names(picked.iter().map(|s| s.name.clone())).unwrap_or_else(|| again(call, "sheet"));
                 return Err(ToolError::refusal(
                     Refusal::NotFound,
                     format!(
@@ -202,8 +213,15 @@ fn again(call: &BookCall<'_>, field: &str) -> WayOut {
         arguments.remove("position");
     } else {
         fill.push(field.to_owned());
-        if !arguments.get(field).and_then(Value::as_str).is_some_and(|v| !v.is_empty()) {
-            arguments.insert(field.into(), Value::from(if field == "name" { "New sheet" } else { "Sheet1" }));
+        if !arguments
+            .get(field)
+            .and_then(Value::as_str)
+            .is_some_and(|v| !v.is_empty())
+        {
+            arguments.insert(
+                field.into(),
+                Value::from(if field == "name" { "New sheet" } else { "Sheet1" }),
+            );
         }
     }
     WayOut::call(TryCall {
@@ -236,8 +254,12 @@ impl BookEdit for ManageSheets<'_> {
                 })
                 .ok_or_else(|| {
                     let options = WayOut::names(shown(book, head.regions)).unwrap_or_else(|| again(call, "sheet"));
-                    ToolError::refusal(Refusal::NotFound, format!("no sheet {}", repr_str(&target.shown)), options)
-                        .at("sheet")
+                    ToolError::refusal(
+                        Refusal::NotFound,
+                        format!("no sheet {}", repr_str(&target.shown)),
+                        options,
+                    )
+                    .at("sheet")
                 })
         };
         let allowed = || allowed(head, call);
@@ -250,7 +272,11 @@ impl BookEdit for ManageSheets<'_> {
             Act::State(target, state) => {
                 let at = found(target)?;
                 let verb = if *state == "visible" { "Showed" } else { "Hid" };
-                (set_sheet_state(book, at, state, allowed()?.as_ref()), verb, Some(target.shown.clone()))
+                (
+                    set_sheet_state(book, at, state, allowed()?.as_ref()),
+                    verb,
+                    Some(target.shown.clone()),
+                )
             }
         };
         let managed = managed.map_err(|refused| refusal(call, head, refused))?;
@@ -373,11 +399,17 @@ fn reply(
     let limit = call.limits.list_items;
     let mut data = Map::new();
     data.insert("action".into(), Value::from(change.action));
-    data.insert("sheet".into(), Value::from(shown_target.unwrap_or_else(|| change.sheet.clone())));
+    data.insert(
+        "sheet".into(),
+        Value::from(shown_target.unwrap_or_else(|| change.sheet.clone())),
+    );
     data.insert("id".into(), change.id.map_or(Value::Null, Value::from));
     data.insert("changed".into(), Value::from(change.changed));
     data.insert("sheets".into(), Value::from(shown(after, head.regions)));
-    for (key, found) in [("rewritten", &change.rewritten), ("not_rewritten", &change.not_rewritten)] {
+    for (key, found) in [
+        ("rewritten", &change.rewritten),
+        ("not_rewritten", &change.not_rewritten),
+    ] {
         if found.is_empty() {
             continue;
         }
@@ -391,7 +423,10 @@ fn reply(
         }
     }
     if !change.removed.is_empty() {
-        data.insert("removed".into(), Value::from(change.removed.get(..limit).unwrap_or(&change.removed).to_vec()));
+        data.insert(
+            "removed".into(),
+            Value::from(change.removed.get(..limit).unwrap_or(&change.removed).to_vec()),
+        );
     }
     if let Some(note) = &change.note {
         data.insert("note".into(), Value::from(note.as_str()));

@@ -103,7 +103,11 @@ pub fn sites(book: &Workbook, words: &[&str]) -> Result<Vec<Site>, SheetsError> 
             }
         }
         for rel in package.relationships(part)?.iter() {
-            let Some(target) = rel.target_part.as_deref().filter(|t| !rel.external && package.has_part(t)) else {
+            let Some(target) = rel
+                .target_part
+                .as_deref()
+                .filter(|t| !rel.external && package.has_part(t))
+            else {
                 continue;
             };
             if rel.rel_type.ends_with("/table") && mentions(package.read(target)?.as_deref(), words) {
@@ -133,7 +137,14 @@ pub fn sites(book: &Workbook, words: &[&str]) -> Result<Vec<Site>, SheetsError> 
             walk(tree.root(), &mut Vec::new(), &mut Vec::new(), &mut |e, path, _| {
                 if is(e, "worksheetSource") {
                     if let Some(sheet) = e.attribute(None, "sheet") {
-                        out.push(site(SiteKind::PivotCache, part.clone(), &part, path, Some("sheet"), sheet.into()));
+                        out.push(site(
+                            SiteKind::PivotCache,
+                            part.clone(),
+                            &part,
+                            path,
+                            Some("sheet"),
+                            sheet.into(),
+                        ));
                     }
                 }
             });
@@ -253,13 +264,24 @@ fn names(book: &Workbook, out: &mut Vec<Site>) {
             if let Some(index) = local_sheet.as_deref() {
                 let index = py_int(index).unwrap_or(-1);
                 if let Some(sheet) = usize::try_from(index).ok().and_then(|i| order.get(i)) {
-                    let name = if sheet.stored_name().is_empty() { "?" } else { sheet.stored_name() };
+                    let name = if sheet.stored_name().is_empty() {
+                        "?"
+                    } else {
+                        sheet.stored_name()
+                    };
                     label = format!("{}!{label}", quote_sheet(name).unwrap_or_default());
                 }
             }
             out.push(Site {
                 local_sheet,
-                ..site(SiteKind::Name, label, book.part(), &[holder_at, at], None, text_of(node))
+                ..site(
+                    SiteKind::Name,
+                    label,
+                    book.part(),
+                    &[holder_at, at],
+                    None,
+                    text_of(node),
+                )
             });
         }
     }
@@ -277,7 +299,10 @@ fn sheet_sites(root: &Element, part: &str, label: &str, out: &mut Vec<Site>) {
                 return;
             }
             let shared = matches!(f.attribute(None, "t"), Some("shared" | "array"));
-            let cell = ancestors.last().and_then(|c| c.attribute(None, "r")).filter(|r| !r.is_empty());
+            let cell = ancestors
+                .last()
+                .and_then(|c| c.attribute(None, "r"))
+                .filter(|r| !r.is_empty());
             let at = match f.attribute(None, "ref").filter(|r| shared && !r.is_empty()) {
                 Some(range) => range,
                 None => cell.unwrap_or("?"),
@@ -289,7 +314,14 @@ fn sheet_sites(root: &Element, part: &str, label: &str, out: &mut Vec<Site>) {
         let place = format!("{label}!{}", first_of(rules.attribute(None, "sqref")));
         walk(rules, &mut vec![at], &mut Vec::new(), &mut |e, path, _| {
             if is(e, "formula") {
-                out.push(site(SiteKind::ConditionalFormat, place.clone(), part, path, None, text_of(e)));
+                out.push(site(
+                    SiteKind::ConditionalFormat,
+                    place.clone(),
+                    part,
+                    path,
+                    None,
+                    text_of(e),
+                ));
             }
         });
     }
@@ -309,9 +341,19 @@ fn sheet_sites(root: &Element, part: &str, label: &str, out: &mut Vec<Site>) {
         for (link_at, link) in links.children().iter().enumerate() {
             let Node::Element(link) = link else { continue };
             if let Some(location) = link.attribute(None, "location").filter(|l| !l.is_empty()) {
-                let place = format!("{label}!{}", link.attribute(None, "ref").filter(|r| !r.is_empty()).unwrap_or("?"));
+                let place = format!(
+                    "{label}!{}",
+                    link.attribute(None, "ref").filter(|r| !r.is_empty()).unwrap_or("?")
+                );
                 let path = [at, link_at];
-                out.push(site(SiteKind::Hyperlink, place, part, &path, Some("location"), location.into()));
+                out.push(site(
+                    SiteKind::Hyperlink,
+                    place,
+                    part,
+                    &path,
+                    Some("location"),
+                    location.into(),
+                ));
             }
         }
     }
@@ -378,7 +420,14 @@ fn table_sites(root: &Element, part: &str, out: &mut Vec<Site>) {
                 if !text.is_empty() {
                     let mut path = path.to_vec();
                     path.push(at);
-                    out.push(site(SiteKind::TableFormula, format!("t:{name}[{column_name}]"), part, &path, None, text));
+                    out.push(site(
+                        SiteKind::TableFormula,
+                        format!("t:{name}[{column_name}]"),
+                        part,
+                        &path,
+                        None,
+                        text,
+                    ));
                 }
             }
         }
@@ -389,9 +438,8 @@ fn table_sites(root: &Element, part: &str, out: &mut Vec<Site>) {
 fn chart_label(book: &Workbook, part: &str) -> String {
     let package = book.package();
     let by_part = |p: &str| book.sheets().iter().find(|s| s.part.as_deref() == Some(p));
-    let labelled = |sheet: &crate::book::SheetEntry| {
-        format!("{}!{part}", quote_sheet(sheet.stored_name()).unwrap_or_default())
-    };
+    let labelled =
+        |sheet: &crate::book::SheetEntry| format!("{}!{part}", quote_sheet(sheet.stored_name()).unwrap_or_default());
     for (source, _) in relationship_sources(package, part) {
         for (owner, _) in relationship_sources(package, &source) {
             if let Some(sheet) = by_part(&owner) {
