@@ -229,6 +229,21 @@ pub struct Frame {
     /// The relationship of what can be drawn for it: a chart's part, a diagram's data, an
     /// object's picture.
     pub fallback: Option<String>,
+    /// A diagram's other relationships (`dgm:relIds`): its layout definition, quick style
+    /// and colours.
+    pub diagram: Option<DiagramIds>,
+}
+
+/// The relationships of a diagram's layout definition (`r:lo`), quick style (`r:qs`) and
+/// colours definition (`r:cs`).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct DiagramIds {
+    /// `r:lo`.
+    pub layout: Option<String>,
+    /// `r:qs`.
+    pub quick_style: Option<String>,
+    /// `r:cs`.
+    pub colours: Option<String>,
 }
 
 /// One member of a shape tree.

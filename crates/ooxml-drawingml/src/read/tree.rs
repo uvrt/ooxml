@@ -11,7 +11,7 @@ use super::fill::{blip_effects, effects, fill, line, relative_rect, shape_style,
 use super::geometry::{geometry, geometry_spec, group_xfrms, text_rect, xfrm};
 use super::text::text_body;
 use super::{int_of, is_true, non_empty, or, owned, NS_R};
-use crate::tree::{
+use crate::tree::{DiagramIds, 
     Connector, Frame, Group, Node, NodeInfo, Picture, Placeholder, Shape, Table, TableCell, TableRegions, TableRow,
     TextRect,
 };
@@ -335,12 +335,21 @@ fn frame(frame: a::GraphicFrame<'_>) -> Node {
             None,
         ),
     };
+    let ids = data
+        .and_then(a::GraphicData::relationship_ids)
+        .map(a::RelationshipIds::element);
+    let diagram = ids.map(|ids| DiagramIds {
+        layout: embed(Some(ids), "lo"),
+        quick_style: embed(Some(ids), "qs"),
+        colours: embed(Some(ids), "cs"),
+    });
     Node::Frame(Box::new(Frame {
         what,
         info,
         placeholder: stated,
         xfrm: placed,
         fallback,
+        diagram,
     }))
 }
 

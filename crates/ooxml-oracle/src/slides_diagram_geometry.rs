@@ -8,6 +8,8 @@
 use crate::slides_diagrams::{diagrams, DiagramParts};
 use crate::slides_text::MEASURE;
 use ooxml_drawingml::diagram::drawing::drawing_part;
+use ooxml_drawingml::read::theme::theme as read_theme;
+use ooxml_slides_layout::diagram::diagram_faces;
 use ooxml_drawingml::diagram::layout::{geometry, presentation, DataModel, LayoutDef, Measuring, Placed, Rect};
 use ooxml_opc::Package;
 use ooxml_text::Faces;
@@ -155,42 +157,9 @@ fn largest_size(e: &Element) -> Option<f64> {
     best
 }
 
-/// The theme font script a language's text takes its East Asian or complex-script face from.
-fn script_of(lang: &str) -> Option<&'static str> {
-    let prefix = lang.split('-').next().unwrap_or_default();
-    Some(match (prefix, lang) {
-        ("ko", _) => "Hang",
-        ("ja", _) => "Jpan",
-        ("zh", "zh-TW" | "zh-HK" | "zh-MO") => "Hant",
-        ("zh", _) => "Hans",
-        ("ar" | "fa" | "ur", _) => "Arab",
-        ("he" | "yi", _) => "Hebr",
-        ("th", _) => "Thai",
-        _ => return None,
-    })
-}
-
-/// The first language of the data model's text that takes a script face of its own.
-fn text_script(root: &Element) -> Option<&'static str> {
-    let mut stack: Vec<&Element> = vec![root];
-    while let Some(n) = stack.pop() {
-        if local(n) == "rPr" {
-            if let Some(script) = attr(n, "lang").and_then(script_of) {
-                return Some(script);
-            }
-        }
-        stack.extend(elements(n));
-    }
-    None
-}
-
-/// The theme's minor font faces for `owner` (slide, its layout, its master, the theme): the
-/// East Asian and complex-script ones from the font for `script` where the slot is empty.
-fn minor_faces(
-    package: &Package,
-    owner: &str,
-    script: Option<&str>,
-) -> (Option<String>, Option<String>, Option<String>) {
+/// The faces `model`'s text is measured in under `owner`'s theme (slide, its layout, its
+/// master, the theme): `ooxml-slides-layout`'s, as a made drawing is measured.
+fn faces_of(package: &Package, owner: &str, model: &Element) -> [Option<String>; 3] {
     let follow = |from: &str, kind: &str| {
         package
             .relationships(from)
@@ -201,32 +170,9 @@ fn minor_faces(
     };
     let theme = follow(owner, "/slideLayout")
         .and_then(|l| follow(&l, "/slideMaster"))
-        .and_then(|m| follow(&m, "/theme"));
-    let Some(tree) = theme.and_then(|t| package.tree(&t).ok().flatten()) else {
-        return (None, None, None);
-    };
-    let mut stack: Vec<&Element> = vec![tree.root()];
-    while let Some(n) = stack.pop() {
-        if local(n) == "minorFont" {
-            let face = |name| {
-                child(n, name)
-                    .and_then(|e| attr(e, "typeface"))
-                    .filter(|t| !t.is_empty())
-                    .map(str::to_owned)
-            };
-            let scripted = script.and_then(|script| {
-                elements(n)
-                    .find(|e| local(e) == "font" && attr(e, "script") == Some(script))
-                    .and_then(|e| attr(e, "typeface"))
-                    .map(str::to_owned)
-            });
-            let east_asian = matches!(script, Some("Hang" | "Jpan" | "Hans" | "Hant"));
-            let (ea, cs) = if east_asian { (scripted, None) } else { (None, scripted) };
-            return (face("latin"), face("ea").or(ea), face("cs").or(cs));
-        }
-        stack.extend(elements(n));
-    }
-    (None, None, None)
+        .and_then(|m| follow(&m, "/theme"))
+        .and_then(|t| package.tree(&t).ok().flatten());
+    theme.map_or_else(Default::default, |t| diagram_faces(&read_theme(t.root()).fonts.minor, model))
 }
 
 /// Every diagram of `package` with a cached drawing, its geometry compared.
@@ -260,7 +206,7 @@ fn compare(package: &Package, parts: DiagramParts) -> GeometryCompared {
         out.missing = Some("the presentation tree does not build".to_owned());
         return out;
     };
-    let (latin, east_asian, complex) = minor_faces(package, &parts.owner, text_script(model.root()));
+    let [latin, east_asian, complex] = faces_of(package, &parts.owner, model.root());
     let measuring = Measuring {
         measure: &MEASURE,
         faces: Faces {
