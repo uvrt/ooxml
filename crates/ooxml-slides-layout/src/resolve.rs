@@ -427,24 +427,25 @@ impl<'d> SheetContext<'d> {
             );
             node = group.children.get(index)?;
         }
-        self.element(node, path, &self.part, self.layer, &mut groups)
+        self.element(node, path, (&self.part, Holder::Shape), self.layer, &mut groups)
     }
 
     /// A layout's or master's own shapes: its placeholders left out.
     fn template(&self, shapes: &[Node], part: &str, layer: Layer, out: &mut Vec<Element>) {
         for (index, node) in shapes.iter().enumerate() {
             if placeholder::of(node).is_none() {
-                out.extend(self.element(node, &[index], part, layer, &mut Vec::new()));
+                out.extend(self.element(node, &[index], (part, Holder::Shape), layer, &mut Vec::new()));
             }
         }
     }
 
-    /// One member resolved, `None` where it does not show (hidden on a slide).
+    /// One member resolved, `None` where it does not show (hidden on a slide); in `part`, its
+    /// text held as `holder` says where it is not a placeholder (a diagram's drawing's own).
     fn element(
         &self,
         node: &Node,
         path: &[usize],
-        part: &str,
+        (part, holder): (&str, Holder),
         layer: Layer,
         groups: &mut Vec<Resolved>,
     ) -> Option<Element> {
@@ -463,7 +464,7 @@ impl<'d> SheetContext<'d> {
             kind,
         };
         Some(match node {
-            Node::Shape(shape) => self.element_of_shape(shape, path, part, layer, groups),
+            Node::Shape(shape) => self.element_of_shape(shape, path, (part, holder), layer, groups),
             Node::Connector(c) => Element {
                 effects: self.shape_effects(c.effects.as_ref(), c.style.as_ref()),
                 ..plain(
@@ -512,7 +513,7 @@ impl<'d> SheetContext<'d> {
                 for (index, member) in g.children.iter().enumerate() {
                     let mut at = path.to_vec();
                     at.push(index);
-                    children.extend(self.element(member, &at, part, layer, groups));
+                    children.extend(self.element(member, &at, (part, holder), layer, groups));
                 }
                 if pushed {
                     groups.pop();
@@ -558,7 +559,7 @@ impl<'d> SheetContext<'d> {
         for (index, node) in drawing.shapes.iter().enumerate() {
             let mut at = path.to_vec();
             at.push(index);
-            children.extend(self.element(node, &at, &drawing.part, layer, &mut Vec::new()));
+            children.extend(self.element(node, &at, (&drawing.part, Holder::Diagram), layer, &mut Vec::new()));
         }
         if children.is_empty() {
             return None;
@@ -602,7 +603,7 @@ impl<'d> SheetContext<'d> {
         &self,
         shape: &Shape,
         path: &[usize],
-        part: &str,
+        (part, holder): (&str, Holder),
         layer: Layer,
         groups: &[Resolved],
     ) -> Element {
@@ -655,7 +656,7 @@ impl<'d> SheetContext<'d> {
                     .and_then(|s| s.text.as_ref())
                     .zip(master_part),
                 style,
-                part,
+                (part, holder),
             )
         });
         Element {
@@ -728,7 +729,7 @@ impl<'d> SheetContext<'d> {
         as_shape(placeholder::master_of(ph, master).and_then(|i| master.get(i)))
     }
 
-    /// A body's text through its chain.
+    /// A body's text through its chain: held by `shape` where it is not a placeholder's.
     fn text(
         &self,
         body: &TextBody,
@@ -736,7 +737,7 @@ impl<'d> SheetContext<'d> {
         layout: Option<(&TextBody, &str)>,
         master: Option<(&TextBody, &str)>,
         style: Option<&ShapeStyle>,
-        part: &str,
+        (part, shape): (&str, Holder),
     ) -> ResolvedBody {
         let holder = if kind.is_some() {
             if matches!(self.own, Own::Notes(_)) {
@@ -745,9 +746,9 @@ impl<'d> SheetContext<'d> {
                 Holder::Placeholder
             }
         } else {
-            Holder::Shape
+            shape
         };
-        let font_ref = (holder == Holder::Shape)
+        let font_ref = matches!(holder, Holder::Shape | Holder::Diagram)
             .then(|| text::font_ref_style(style.and_then(|s| s.font.as_ref())))
             .flatten();
         self.held_text(body, holder, kind, (layout, master), font_ref.as_ref(), part)
@@ -987,7 +988,7 @@ impl<'d> SlideContext<'d> {
                 Node::Shape(shape) if !shape.info.hidden && shape.placeholder.is_some() && is_empty(shape) => {
                     self.empty_placeholder(shape, &[index], part)
                 }
-                _ => sheet.element(node, &[index], part, Layer::Slide, &mut Vec::new()),
+                _ => sheet.element(node, &[index], (part, Holder::Shape), Layer::Slide, &mut Vec::new()),
             };
             elements.extend(found);
         }
@@ -1002,7 +1003,7 @@ impl<'d> SlideContext<'d> {
     /// An empty slide placeholder as PowerPoint shows it outside editing: its fill and
     /// outline (its own or inherited), no prompt text; nothing where it has neither.
     fn empty_placeholder(&self, shape: &Shape, path: &[usize], part: &str) -> Option<Element> {
-        let mut element = self.sheet.element_of_shape(shape, path, part, Layer::Slide, &[]);
+        let mut element = self.sheet.element_of_shape(shape, path, (part, Holder::Shape), Layer::Slide, &[]);
         let Kind::Shape(look) = &mut element.kind else {
             return None;
         };

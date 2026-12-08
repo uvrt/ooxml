@@ -447,6 +447,9 @@ impl Made<'_, '_, '_> {
         let mixed = points.iter().any(|&(_, by_hand)| by_hand);
         for (at, by_hand) in points {
             let Some(point) = self.data.point(at) else { continue };
+            // a `custT` point whose runs state no size is written at the unfitted size
+            // (decision `custT-unsized-run-2026-12-08`)
+            let by_hand = by_hand && child(point.element, "t").is_some_and(super::text::states_size);
             let level = self.data.depth(at).saturating_sub(own);
             let bulleted = style.bullet_level.is_some_and(|b| level >= b);
             let all: Vec<&Element> = child(point.element, "t")

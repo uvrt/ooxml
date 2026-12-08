@@ -18,8 +18,18 @@ Cases:
   children at 12 and 28, and at 28 and 12; one at 28 beside one not sized by hand; 12 alone; an empty child
   beside one at 28; one not sized by hand before one at 12.
 
+Cases ``unsized-*`` (R3c-4d, decision ``custT-unsized-run-2026-12-08``): which size PowerPoint
+sets a run of a ``custT`` point at where the run states no ``sz`` (the saved drawing writes
+none). PowerPoint's PDF of each deck gives each text show's size; the saved drawing's insets
+give the node's ``primFontSz``. Slide 1 (``wrap``, 25 mm and 60 mm tall boxes): an unsized
+first paragraph before 24 pt; an unsized run after 10 pt; after 24 then 10 pt; a point whose
+runs state no size; short unsized text before 8 pt; slide 2 (vList2): an unsized child run
+before 12 pt; ``unsized-styled``: the first three slide-1 nodes with the presentation's
+``defaultTextStyle`` at 20 pt and the master's ``otherStyle`` at 28 pt.
+
     python3 smartart_sized_probe.py make DIR      # the decks
     python3 smartart_sized_probe.py measure DIR   # PowerPoint, under its lock
+    python3 smartart_sized_probe.py unsized DIR   # the unsized-run cases, PDF and saves
 """
 
 from __future__ import annotations
@@ -38,6 +48,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from smartart_layout_probe import DECK, EMPTY, NS, compact, gid, wrap_layout  # noqa: E402
 
 OBSERVATION = "custT-sized-fields-2026-12-08"
+#: What the unsized-run cases show (R3c-4d).
+UNSIZED_ANSWER = (
+    "A custT run without sz beside runs that state one is drawn at 18 pt (PDF and screen), whatever "
+    "the runs before or after it, the box or the layout's size, and with defaultTextStyle at 20 pt a"
+    "nd otherStyle at 28 pt; it is saved without sz. A custT point whose runs state no size is set a"
+    "t 36 pt and saved with sz 3600, in 25 and 60 mm boxes alike. The node's insets follow 36 pt whe"
+    "re its first custT run has no sz."
+)
 WRAP = "urn:local/p1-wrap"
 VLIST2 = "urn:microsoft.com/office/officeart/2005/8/layout/vList2"
 
@@ -142,6 +160,86 @@ def cases() -> list[tuple[str, int, bytes]]:
     return out
 
 
+def unsized_cases() -> list[tuple[str, int, bytes]]:
+    frame = (7315200, 5486400)
+    nodes = [
+        [[("Plan", None)], [("ahead", 24)]],
+        [[("Plan ", 10), ("ahead", None)]],
+        [[("Plan ", 24), ("to ", 10), ("ahead", None)]],
+        [[("Plan ahead", None)]],
+        [[("Go", None)], [("ahead", 8)]],
+    ]
+    goals = [[("Goals", None)]]
+    return [
+        ("unsized-25", 1, deck(1, model(WRAP, [(p, True, []) for p in nodes]), wrap_layout(25.0), frame)),
+        ("unsized-60", 1, deck(1, model(WRAP, [(p, True, []) for p in nodes[:2]]), wrap_layout(60.0), frame)),
+        ("unsized-bullet", 2, deck(2, model(VLIST2, [(goals, False, [([[("Faster ", None), ("edits", 12)]], True)])]))),
+        ("unsized-styled", 1, styled(deck(1, model(WRAP, [(p, True, []) for p in nodes[:3]]), wrap_layout(25.0), frame))),
+    ]
+
+
+def styled(data: bytes) -> bytes:
+    """``data`` with the presentation's ``defaultTextStyle`` at 20 pt and the master's
+    ``otherStyle`` at 28 pt (level 1), to tell which an unsized run inherits."""
+    out = io.BytesIO()
+    with zipfile.ZipFile(io.BytesIO(data)) as zin, zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+        for name in zin.namelist():
+            b = zin.read(name)
+            if name == "ppt/presentation.xml":
+                b = b.replace(b'<a:defPPr><a:defRPr lang="en-US"/></a:defPPr>',
+                              b'<a:defPPr><a:defRPr lang="en-US"/></a:defPPr><a:lvl1pPr><a:defRPr sz="2000"/></a:lvl1pPr>')
+            elif name == "ppt/slideMasters/slideMaster1.xml":
+                b = b.replace(b"<p:otherStyle/>", b'<p:otherStyle><a:lvl1pPr><a:defRPr sz="2800"/></a:lvl1pPr></p:otherStyle>')
+            z.writestr(zipfile.ZipInfo(name, (1980, 1, 1, 0, 0, 0)), b, zipfile.ZIP_DEFLATED)
+    return out.getvalue()
+
+
+def pdf_shows(pdf: bytes) -> list[list[dict]]:
+    """Each page's text shows (content streams with text, in order): size and origin, points."""
+    import text_probe
+
+    pages = []
+    for match in re.finditer(rb"stream\r?\n(.*?)\r?\nendstream", pdf, re.S):
+        found = text_probe.shows(match.group(0))
+        if found:
+            pages.append(found)
+    return pages
+
+
+def unsized(folder: Path) -> int:
+    import oracle
+    from placeholder_probe import APP, OBSERVATIONS
+
+    import text_probe as tp
+
+    show = tp.SHOW.replace("number 1", "number ((item 3 of argv) as integer)")
+    # the 4b-4 rows whose unsized runs this answers, captured on screen too
+    earlier = [c for c in cases() if c[0] in ("inset-runs", "inset-unsized-first", "bullet-first-small")]
+    rows = []
+    with oracle.session() as ppt:
+        ppt.launch()
+        for name, slide, data_ in unsized_cases() + earlier:
+            (folder / f"{name}.pptx").write_bytes(data_)
+            saved = ppt.save_as(data_, name=f"sized-{name}")
+            pdf = ppt.export_pdf(data_, name=f"sized-{name}")
+            shot = ppt.capture_window(show, data_, name=f"sized-{name}", args=[str(slide)])
+            rows.append({"case": name, "slide": slide, "deck_sha256": hashlib.sha256(data_).hexdigest(),
+                         "saved": saved.path.name if saved else f"{saved.outcome}: {saved.detail}",
+                         "capture": shot.path.name if shot else f"{shot.outcome}: {shot.detail}",
+                         "shapes": shapes(saved.path.read_bytes(), slide) if saved else None,
+                         "pdf": pdf_shows(pdf.path.read_bytes())[slide - 1] if pdf else f"{pdf.outcome}: {pdf.detail}"})
+    version = __import__("plistlib").loads(APP.read_bytes()).get("CFBundleShortVersionString")
+    out = {"_about": "Which size PowerPoint sets a custT run without sz at (R3c-4d). Generated by "
+                     "probes/smartart_sized_probe.py unsized.",
+           "observation": "custT-unsized-run-2026-12-08", "answer": UNSIZED_ANSWER, "powerpoint": version, "platform": "macOS",
+           "locale": "en_US", "date": date.today().isoformat(),
+           "deck_sha256": hashlib.sha256(DECK.read_bytes()).hexdigest(),
+           "kept_in": "the oracle's folder (oracle.ORACLE_DIR)", "cases": rows}
+    (OBSERVATIONS / "smartart-unsized-runs.json").write_text(compact(out))
+    print(compact(out))
+    return 0 if all(r["shapes"] and isinstance(r["pdf"], list) for r in rows) else 1
+
+
 def make(folder: Path) -> int:
     folder.mkdir(parents=True, exist_ok=True)
     for name, _, b in cases():
@@ -212,6 +310,6 @@ def measure(folder: Path) -> int:
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 3 or sys.argv[1] not in ("make", "measure"):
+    if len(sys.argv) != 3 or sys.argv[1] not in ("make", "measure", "unsized"):
         raise SystemExit(__doc__)
-    raise SystemExit((make if sys.argv[1] == "make" else measure)(Path(sys.argv[2])))
+    raise SystemExit({"make": make, "measure": measure, "unsized": unsized}[sys.argv[1]](Path(sys.argv[2])))

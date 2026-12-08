@@ -45,7 +45,10 @@ const BULLET_INDENT_PT: f64 = 1.5;
 /// points, whatever the layout's size (65 or 51 there): probe `smartart_sized_probe.py`'s
 /// `bullet-mixed`, `bullet-late` and `bullet-empty` (a point not marked `custT`) and
 /// `inset-unsized-first` and `inset-runs` (a `custT` run without `sz`), decision
-/// `custT-sized-fields-2026-12-08`.
+/// `custT-sized-fields-2026-12-08`; and a `custT` point whose runs state no size, in 25 and
+/// 60 mm boxes alike (`unsized-25`, `unsized-60`; decision `custT-unsized-run-2026-12-08`).
+/// A `custT` run without `sz` beside runs that state one is drawn at 18 pt, whatever the
+/// deck's text styles say (the slides' diagram text chain).
 pub const UNFITTED_SIZE: f64 = 36.0;
 
 /// One paragraph of a `tx` node.
@@ -60,12 +63,14 @@ pub struct TextParagraph {
     /// Whether its first run is bold.
     pub bold: bool,
     /// The size it is set in by hand, points: its first run's `sz` where its point is marked
-    /// `custT` (`None`: the `tx` algorithm's size, fitted).
+    /// `custT`, [`UNFITTED_SIZE`] where none of that point's runs states one (`None`: the `tx`
+    /// algorithm's size, fitted).
     pub size: Option<f64>,
     /// Whether its point is marked `custT` (its text sized by hand).
     pub by_hand: bool,
-    /// The largest size its runs state where its point is marked `custT`, points (`None`:
-    /// none states one, or it is not sized by hand).
+    /// The largest size its runs are written with where its point is marked `custT`, points:
+    /// the largest they state, [`UNFITTED_SIZE`] where none of the point's runs states one
+    /// (`None`: this paragraph's state none, or it is not sized by hand).
     pub largest: Option<f64>,
 }
 
@@ -92,6 +97,10 @@ pub fn paragraphs<'e>(points: impl IntoIterator<Item = (&'e Element, usize)>) ->
         let by_hand = child(point, "prSet")
             .and_then(|s| attr(s, "custT"))
             .is_some_and(|v| v == "1" || v == "true");
+        // a point marked `custT` whose runs state no size is set at [`UNFITTED_SIZE`], which
+        // PowerPoint writes into its runs (probe `unsized-25`, decision
+        // `custT-unsized-run-2026-12-08`)
+        let no_size = by_hand && !states_size(body);
         let before = out.len();
         for p in elements(body).filter(|e| local(e) == "p") {
             let text = paragraph_text(p);
@@ -111,12 +120,14 @@ pub fn paragraphs<'e>(points: impl IntoIterator<Item = (&'e Element, usize)>) ->
                     .filter(|_| by_hand)
                     .and_then(|r| attr(r, "sz"))
                     .and_then(|v| v.parse::<f64>().ok())
-                    .map(|v| v / 100.0),
+                    .map(|v| v / 100.0)
+                    .or(no_size.then_some(UNFITTED_SIZE)),
                 largest: elements(p)
                     .filter(|r| by_hand && local(r) == "r")
                     .filter_map(|r| attr(child(r, "rPr")?, "sz")?.parse::<f64>().ok())
                     .map(|v| v / 100.0)
-                    .reduce(f64::max),
+                    .reduce(f64::max)
+                    .or(no_size.then_some(UNFITTED_SIZE)),
             });
         }
         if out.len() == before {
@@ -140,6 +151,16 @@ pub fn paragraphs<'e>(points: impl IntoIterator<Item = (&'e Element, usize)>) ->
         }
     }
     out
+}
+
+/// Whether a point's text `body` has a run that states its size (`sz`).
+#[must_use]
+pub fn states_size(body: &Element) -> bool {
+    elements(body)
+        .filter(|p| local(p) == "p")
+        .flat_map(elements)
+        .filter(|r| matches!(local(r), "r" | "fld"))
+        .any(|r| child(r, "rPr").and_then(|p| attr(p, "sz")).is_some())
 }
 
 /// How a `tx` node's paragraphs are set: its parameters and font sizes.
