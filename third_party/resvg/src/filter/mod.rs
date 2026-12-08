@@ -1051,7 +1051,9 @@ fn apply_diffuse_lighting(
 
     // patched in for ooxml: the device pixels a kernel unit spans.
     let (sx, sy) = ts.get_scale();
-    let unit = fe.kernel_unit_length().map_or((1.0, 1.0), |(x, y)| (x * sx, y * sy));
+    let unit = fe
+        .kernel_unit_length()
+        .map_or((1.0, 1.0), |(x, y)| (x * sx, y * sy));
     lighting::diffuse_lighting(
         fe,
         light_source,
@@ -1076,7 +1078,9 @@ fn apply_specular_lighting(
 
     // patched in for ooxml: the device pixels a kernel unit spans.
     let (sx, sy) = ts.get_scale();
-    let unit = fe.kernel_unit_length().map_or((1.0, 1.0), |(x, y)| (x * sx, y * sy));
+    let unit = fe
+        .kernel_unit_length()
+        .map_or((1.0, 1.0), |(x, y)| (x * sx, y * sy));
     lighting::specular_lighting(
         fe,
         light_source,
@@ -1292,7 +1296,11 @@ mod tests {
         let tree = usvg::Tree::from_str(&svg, &usvg::Options::default()).unwrap();
         let size = (40.0 * scale) as u32;
         let mut pixmap = tiny_skia::Pixmap::new(size, size / 2).unwrap();
-        crate::render(&tree, tiny_skia::Transform::from_scale(scale, scale), &mut pixmap.as_mut());
+        crate::render(
+            &tree,
+            tiny_skia::Transform::from_scale(scale, scale),
+            &mut pixmap.as_mut(),
+        );
         pixmap.pixel(size / 2, size / 4).unwrap().red()
     }
 
@@ -1301,8 +1309,15 @@ mod tests {
     #[test]
     fn a_kernel_unit_keeps_slopes_per_user_unit() {
         let unit = "kernelUnitLength=\"1\"";
-        let (one, two, four) = (lit_ramp(unit, 1.0), lit_ramp(unit, 2.0), lit_ramp(unit, 4.0));
-        assert!(one.abs_diff(two) <= 4 && one.abs_diff(four) <= 4, "{one} {two} {four}");
+        let (one, two, four) = (
+            lit_ramp(unit, 1.0),
+            lit_ramp(unit, 2.0),
+            lit_ramp(unit, 4.0),
+        );
+        assert!(
+            one.abs_diff(two) <= 4 && one.abs_diff(four) <= 4,
+            "{one} {two} {four}"
+        );
         assert!(lit_ramp("", 1.0).abs_diff(lit_ramp("", 4.0)) > 10);
     }
 }
