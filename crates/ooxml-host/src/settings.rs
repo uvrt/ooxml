@@ -31,6 +31,7 @@ pub const LIMIT_FIELDS: &[&str] = &[
     "image_budget",
     "image_budget_per_round",
     "image_cache_bytes",
+    "deck_cache_bytes",
     "max_batch_ops",
     "max_read_batch_chars",
     "max_datasets",
@@ -109,6 +110,7 @@ impl HostSettings {
             "image_budget" => self.image_budget = optional()?,
             "image_budget_per_round" => self.image_budget_per_round = optional()?,
             "image_cache_bytes" => self.image_cache_bytes = Some(bytes()?),
+            "deck_cache_bytes" => self.deck_cache_bytes = Some(bytes()?),
             "max_batch_ops" => self.max_batch_ops = count()?,
             "max_read_batch_chars" => self.read_batch_chars = count()?,
             "max_datasets" => self.datasets.max_datasets = count()?,
@@ -137,6 +139,9 @@ mod tests {
         assert_eq!(settings.image_budget, None);
         assert_eq!(settings.batch_timeout, Duration::from_millis(500));
         assert_eq!(settings.documents.max_documents, 2);
+        let decks = json!({"deck_cache_bytes": 1024});
+        assert!(settings.take_limits(decks.as_object().unwrap()).unwrap().is_empty());
+        assert_eq!(settings.deck_cache_bytes, Some(1024));
         for key in LIMIT_FIELDS {
             let mut settings = HostSettings::default();
             let one = Map::from_iter([((*key).to_owned(), json!(1))]);
