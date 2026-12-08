@@ -133,7 +133,7 @@ pub(crate) fn read_cell(
 ///
 /// # Errors
 /// A shared-string cell whose value is not an index, or `string`'s error for one.
-fn typed(
+pub(crate) fn typed(
     kind: &str,
     text: String,
     part: &str,

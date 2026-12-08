@@ -838,6 +838,7 @@ dependencies = [
  "ooxml-render",
  "ooxml-slides",
  "ooxml-text",
+ "ooxml-xml",
 ]
 
 [[package]]

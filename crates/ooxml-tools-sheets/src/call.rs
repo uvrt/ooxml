@@ -68,6 +68,9 @@ pub struct BookCall<'a> {
     pub others: &'a [OtherDoc<'a>],
     /// Where an editing call's edits are committed (the session's); `None` for a read.
     pub editor: Option<&'a dyn crate::edit::BookEditor>,
+    /// The workbook as it was opened (what a save reads back the session's changes
+    /// against); `None`: not known (another document a call names).
+    pub opened: Option<&'a Arc<Workbook>>,
 }
 
 /// Another document a call names besides its own, at the version the call reads.
@@ -122,6 +125,7 @@ impl<'a> BookCall<'a> {
                 policies: &[],
                 datasets: None,
                 others: &[],
+                opened: None,
                 ..*self
             }),
             None => Err(other.kind),

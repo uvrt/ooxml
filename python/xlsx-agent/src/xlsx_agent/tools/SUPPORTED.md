@@ -11,12 +11,13 @@ held by the Rust core; a tool runs there once it is served for workbooks.
 | Workbooks | `open_document`, `close_document`, `read_blob` | a workbook (`.xlsx`, `.xlsm`, `.xltx`, `.xltm`) opened from a blob, with its kind, sheets, hidden sheets and tables; a `.xls`, `.xlsb` or encrypted file refused saying what it is; closed; a text blob read a page at a time |
 | History | `undo` | the session's steps of the workbook |
 | Saving | the application's `session.save(doc)` | every part as the file stored it, byte for byte |
+| Saving | `save_document` | the workbook as xlsx, xlsm or xltx, its shared strings compacted; a VBA project refused for a kind without macros; the file reopened and every cell changed since the open read back |
 | Configuration | `format(...)`, `declare`, `policy`, `narrow` | checked for their form by the core, in 0.1's codes, paths and words |
 
 ## Refused, with nothing changed
 
 Every other workbook tool, `new_document` of a workbook, and the shared tools on a workbook
-(`describe`, `find_text`, `save_document`) answer `refused`: the error's
+(`describe`, `find_text`) answer `refused`: the error's
 `details.not_supported` names the tool and its action (`"xlsx_manage_sheets rename on a
 workbook"`; `"xlsx_read on a dataset"` for a dataset read alone), and `valid_options` lists the
 tools a workbook is served by. So is `open_document` of a workbook while declared tables or a

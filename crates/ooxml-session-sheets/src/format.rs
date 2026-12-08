@@ -22,6 +22,7 @@ use ooxml_sheets::cells::ReadSettings;
 use ooxml_sheets::declare::{declare_tables, DeclareError};
 use ooxml_sheets::policy::{Allowed, PolicyError};
 use ooxml_sheets::source::Regions;
+use ooxml_sheets::Workbook;
 use ooxml_store::Store;
 use ooxml_tools::datasets::Dataset;
 use ooxml_tools::{CallEnv, OpEffects, Tool, ToolError, ToolResult, WayOut};
@@ -151,7 +152,9 @@ impl Format for SheetsFormat {
             )?;
         }
         let clock = Arc::new(StoreClock(Arc::clone(&env.context.clock)));
+        let opened = Arc::clone(book.read().map_err(SessionError::format)?.workbook());
         Ok(Arc::new(SheetsDoc {
+            opened,
             stored: Stored::new(Store::new(book, env.store, clock)),
             settings,
             policies,
@@ -199,6 +202,8 @@ impl Format for SheetsFormat {
 
 /// One open workbook.
 pub struct SheetsDoc {
+    /// The workbook as it was opened: what a save reads the session's changes back against.
+    opened: Arc<Workbook>,
     /// Its versions and history.
     stored: Stored<Book>,
     /// How its cells are read for a source (the format's reader settings, en-US as 0.1
@@ -324,6 +329,7 @@ impl FormatDoc for SheetsDoc {
             cancel: run.cancel,
             datasets: run.context.datasets.as_deref(),
             others: &others,
+            opened: &self.opened,
         };
         let mut effects = OpEffects::default();
         let mut env = CallEnv {

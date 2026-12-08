@@ -9,7 +9,8 @@
 //!   geometry, fill and outline (each the nearest stated, read in the part that states it),
 //!   its effects, and its text through [`crate::text`];
 //! - a table through its style ([`table`]);
-//! - a SmartArt diagram through its cached drawing, its shapes resolved as the sheet's own
+//! - a SmartArt diagram through its cached drawing, else the drawing made from its data and
+//!   layout definition ([`crate::diagram`]), its shapes resolved as the sheet's own
 //!   ([`DiagramLook`]);
 //! - its theme references (`fillRef`, `lnRef` merged with the shape's own line attribute by
 //!   attribute, `effectRef`) with the reference's colour as `phClr`;
@@ -20,14 +21,14 @@
 //! Every colour is concrete; a picture fill or bullet stays a relationship with the part it
 //! is read in, for the painter to load.
 //!
-//! Must not: lay text out, measure, draw, load a picture, or hold a rule another module
+//! Must not: lay text out, measure (beyond a diagram's drawing made in [`crate::diagram`]), draw, load a picture, or hold a rule another module
 //! here owns (placeholders, the text chain).
 
 use crate::placeholder::{self, Chain};
 use crate::text::{self, Inherited, ResolvedBody, Resolving, StyleChain};
 use crate::text_chain::Holder;
 use ooxml_colour::{effective_colour_map, ColourContext, SourceColour, UnroundedColour, POWERPOINT};
-use ooxml_drawingml::diagram::drawing::CachedDrawing;
+use ooxml_drawingml::diagram::drawing::{CachedDrawing, DrawingGap};
 use ooxml_drawingml::drawable::Transform;
 use ooxml_drawingml::read::theme::Theme;
 use ooxml_drawingml::read::tree::Compatibility;
@@ -541,8 +542,17 @@ impl<'d> SheetContext<'d> {
             return None;
         }
         let package = self.deck.package();
-        let drawing =
-            CachedDrawing::read(package, part, frame.fallback.as_deref(), &Compatibility::powerpoint()).ok()?;
+        let drawing = match CachedDrawing::read(package, part, frame.fallback.as_deref(), &Compatibility::powerpoint())
+        {
+            Ok(drawing) => drawing,
+            Err(DrawingGap::NoCachedDrawing | DrawingGap::NoShapeTree) => {
+                let size = transform_of(frame.xfrm.as_ref());
+                let minor = self.theme.as_ref().map(|(t, _)| &t.fonts.minor);
+                let at = (size.extent_width, size.extent_height);
+                crate::diagram::made_drawing(package, part, frame, at, minor, &self.colours)?
+            }
+            Err(DrawingGap::NoDataModel) => return None,
+        };
         let mut children = Vec::new();
         for (index, node) in drawing.shapes.iter().enumerate() {
             let mut at = path.to_vec();
