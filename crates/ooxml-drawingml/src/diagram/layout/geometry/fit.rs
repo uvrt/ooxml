@@ -5,7 +5,7 @@
 //! Must not: place a node ([`super::lin`], [`super::composite`]).
 
 use super::super::text::{needed, TextStyle};
-use super::{Engine, Mm, DEFAULT_MARGIN, DOUBLINGS, HALVINGS, MM_PER_PT};
+use super::{Engine, Mm, DEFAULT_MARGIN, DOUBLINGS, HALVINGS, MARGINS, MM_PER_PT};
 use crate::presets::text_rect;
 
 impl<'d> Engine<'_, 'd, '_, '_> {
@@ -55,11 +55,33 @@ impl<'d> Engine<'_, 'd, '_, '_> {
         }
     }
 
-    /// The margins of a `tx` node, points `[l, t, r, b]`.
+    /// The margins of a `tx` node, points `[l, t, r, b]`. Those that follow its size (set
+    /// from its own `primFontSz`, or the default) follow its hand-set size where it has one
+    /// ([`Self::hand_size`]).
     pub(super) fn margins(&self, node: usize) -> [f64; 4] {
-        let style = self.style(node);
-        let default = style.primary * DEFAULT_MARGIN;
-        ["lMarg", "tMarg", "rMarg", "bMarg"].map(|k| self.value_set(node, k).unwrap_or(default))
+        let hand = self.hand_size(node);
+        let default = hand.unwrap_or_else(|| self.style(node).primary) * DEFAULT_MARGIN;
+        MARGINS.map(|k| match (hand, self.font_margins.get(&(node, k))) {
+            (Some(size), Some(factor)) => size * factor,
+            _ => self.value_set(node, k).unwrap_or(default),
+        })
+    }
+
+    /// The size a `tx` node's size-driven fields follow where its text is sized by hand: the
+    /// first paragraph of a `custT` point, its first run's `sz` (`None`: no `custT` point, or
+    /// that run states none, and the fitted `primFontSz` stands). Measured by the probe
+    /// `smartart_sized_probe.py` (decision `custT-sized-fields-2026-12-08`): runs of 10 then
+    /// 24 pt give 10 and 24 then 10 give 24; paragraphs of 12 then 28 give 12 and 28 then 12
+    /// give 28; text not sized by hand before a `custT` point at 12 gives 12; a first run
+    /// without `sz` gives the fitted size; 72 pt, past the rule's 65, gives 72.
+    pub(super) fn hand_size(&self, node: usize) -> Option<f64> {
+        self.texts
+            .get(node)?
+            .as_ref()?
+            .paragraphs
+            .iter()
+            .find(|p| p.by_hand)?
+            .size
     }
 
     /// The text room of `node` in a `w` x `h` box: the shape's text rectangle less the
