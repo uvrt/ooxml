@@ -391,10 +391,17 @@ fn a_workbook_that_relates_no_shared_strings_is_written_and_saved() {
     let rels = String::from_utf8(package.read("xl/_rels/workbook.xml.rels").unwrap().unwrap().to_vec()).unwrap();
     let strings = r#"<Relationship Id="rId5" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/sharedStrings" Target="sharedStrings.xml"/>"#;
     assert!(rels.contains(strings));
-    let package = package.with_bytes("xl/_rels/workbook.xml.rels", Arc::from(rels.replace(strings, "").into_bytes()));
+    let package = package.with_bytes(
+        "xl/_rels/workbook.xml.rels",
+        Arc::from(rels.replace(strings, "").into_bytes()),
+    );
     let s = session();
     let d = s
-        .open(Arc::from(package.save().unwrap().as_slice()), DocKind::Xlsx, "book.xlsx")
+        .open(
+            Arc::from(package.save().unwrap().as_slice()),
+            DocKind::Xlsx,
+            "book.xlsx",
+        )
         .unwrap()
         .to_string();
     let done = call(
@@ -407,7 +414,11 @@ fn a_workbook_that_relates_no_shared_strings_is_written_and_saved() {
         ]}),
     );
     assert_eq!(done["ok"], json!(true), "{done}");
-    let saved = call(&s, "save_document", json!({"doc": d, "name": "book.xlsx", "format": "xlsx"}));
+    let saved = call(
+        &s,
+        "save_document",
+        json!({"doc": d, "name": "book.xlsx", "format": "xlsx"}),
+    );
     assert_eq!(saved["ok"], json!(true), "{saved}");
     assert_eq!(saved["data"]["saved"]["verified"], json!(3), "{saved}");
 }

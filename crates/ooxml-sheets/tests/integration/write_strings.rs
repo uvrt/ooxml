@@ -273,7 +273,9 @@ fn unrelated_strings() -> Vec<u8> {
     zipped(&[
         (
             "_rels/.rels",
-            format!(r#"<Relationships {RELS}><Relationship Id="rId1" Type="{T}/officeDocument" Target="xl/workbook.xml"/></Relationships>"#),
+            format!(
+                r#"<Relationships {RELS}><Relationship Id="rId1" Type="{T}/officeDocument" Target="xl/workbook.xml"/></Relationships>"#
+            ),
         ),
         (
             "xl/workbook.xml",
@@ -281,11 +283,15 @@ fn unrelated_strings() -> Vec<u8> {
         ),
         (
             "xl/_rels/workbook.xml.rels",
-            format!(r#"<Relationships {RELS}><Relationship Id="rId1" Type="{T}/worksheet" Target="worksheets/sheet1.xml"/></Relationships>"#),
+            format!(
+                r#"<Relationships {RELS}><Relationship Id="rId1" Type="{T}/worksheet" Target="worksheets/sheet1.xml"/></Relationships>"#
+            ),
         ),
         (
             "xl/sharedStrings.xml",
-            format!(r#"<sst {NS} count="3" uniqueCount="3"><si><t>Item</t></si><si><t>Qty</t></si><si><t>Bolt</t></si></sst>"#),
+            format!(
+                r#"<sst {NS} count="3" uniqueCount="3"><si><t>Item</t></si><si><t>Qty</t></si><si><t>Bolt</t></si></sst>"#
+            ),
         ),
         (
             "xl/worksheets/sheet1.xml",
@@ -295,7 +301,9 @@ fn unrelated_strings() -> Vec<u8> {
         ),
         (
             "xl/worksheets/_rels/sheet1.xml.rels",
-            format!(r#"<Relationships {RELS}><Relationship Id="rId1" Type="{T}/table" Target="../tables/table1.xml"/></Relationships>"#),
+            format!(
+                r#"<Relationships {RELS}><Relationship Id="rId1" Type="{T}/table" Target="../tables/table1.xml"/></Relationships>"#
+            ),
         ),
         (
             "xl/tables/table1.xml",
@@ -314,21 +322,37 @@ fn shared_strings_the_workbook_does_not_relate_read_as_no_value_and_are_written_
     assert_eq!(book.value("One", at("A1")).unwrap(), None);
     assert!(book.is_empty("One", at("A2")).unwrap());
     assert_eq!(book.content("One", at("A2")).unwrap().held(), "blank");
-    assert!(book.write("One", at("C3"), &CellWrite::Text("new".into()), None).unwrap());
-    assert!(book.write("One", at("A1"), &CellWrite::Text("Name".into()), None).unwrap());
+    assert!(book
+        .write("One", at("C3"), &CellWrite::Text("new".into()), None)
+        .unwrap());
+    assert!(book
+        .write("One", at("A1"), &CellWrite::Text("Name".into()), None)
+        .unwrap());
     // cleared: the cell names no item any more (a change, though it read as no value)
     assert!(book.write("One", at("A2"), &CellWrite::Blank, None).unwrap());
     book.sync_tables("One").unwrap();
     let after = book.finish().unwrap().unwrap();
     let sheet = part(&after, "xl/worksheets/sheet1.xml");
-    assert!(sheet.contains(r#"<c r="A1" t="inlineStr"><is><t>Name</t></is></c><c r="B1" t="s"><v>1</v></c>"#), "{sheet}");
-    assert!(sheet.contains(r#"<c r="C3" t="inlineStr"><is><t>new</t></is></c>"#), "{sheet}");
+    assert!(
+        sheet.contains(r#"<c r="A1" t="inlineStr"><is><t>Name</t></is></c><c r="B1" t="s"><v>1</v></c>"#),
+        "{sheet}"
+    );
+    assert!(
+        sheet.contains(r#"<c r="C3" t="inlineStr"><is><t>new</t></is></c>"#),
+        "{sheet}"
+    );
     assert!(!sheet.contains(r#"r="A2" t="s""#), "{sheet}");
     // the header written names its column; the one still naming no item keeps the column's name
     let table = part(&after, "xl/tables/table1.xml");
-    assert!(table.contains(r#"<tableColumn id="1" name="Name"/><tableColumn id="2" name="Qty"/>"#), "{table}");
+    assert!(
+        table.contains(r#"<tableColumn id="1" name="Name"/><tableColumn id="2" name="Qty"/>"#),
+        "{table}"
+    );
     // still no table: the rest left as it was, B1 stored with no value (a save's read-back)
-    assert_eq!(part(&after, "xl/_rels/workbook.xml.rels"), part(&before, "xl/_rels/workbook.xml.rels"));
+    assert_eq!(
+        part(&after, "xl/_rels/workbook.xml.rels"),
+        part(&before, "xl/_rels/workbook.xml.rels")
+    );
     let stored = Workbook::open(Arc::from(after), &Limits::default())
         .unwrap()
         .stored_cells("xl/worksheets/sheet1.xml")

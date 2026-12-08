@@ -105,7 +105,12 @@ fn a_changed_sheet_that_cannot_be_read_is_a_new_problem_naming_it_never_a_check_
     let now = changed(&book, SHEET, "<sheetData>", "<sheetData><row");
     let error = validation(&book, &base, &now).unwrap_err();
     let found = unreadable(&book, &base, &error);
-    assert_eq!(words(&found.new), [format!("[unreadable_part] {SHEET}: it cannot be read, so it was not checked")]);
+    assert_eq!(
+        words(&found.new),
+        [format!(
+            "[unreadable_part] {SHEET}: it cannot be read, so it was not checked"
+        )]
+    );
     let problem = &found.new[0];
     assert_eq!(
         (problem.code.as_str(), problem.part.as_str(), problem.element.as_str()),

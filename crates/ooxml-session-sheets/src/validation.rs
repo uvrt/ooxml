@@ -16,9 +16,9 @@
 //!
 //! Must not: name a cell's text or a formula (an issue says a code, an address and a part).
 
+use ooxml_opc::OpcError;
 use ooxml_session::problems::{Problem, Severity, Validation};
 use ooxml_sheets::structure::{issues, Issue};
-use ooxml_opc::OpcError;
 use ooxml_sheets::{SheetsError, Workbook};
 use std::collections::HashSet;
 

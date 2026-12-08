@@ -82,7 +82,9 @@ impl Workbook {
         let value = match (node.kind(), node.edit_value()) {
             (_, None) => None,
             (Kind::Inline, Some(text)) => Some(Value::Text(text.to_owned())),
-            (_, Some(text)) => typed(kind, text.to_owned(), part, Missing::NoValue, &|index| self.shared_string(index))?,
+            (_, Some(text)) => typed(kind, text.to_owned(), part, Missing::NoValue, &|index| {
+                self.shared_string(index)
+            })?,
         };
         let formula = node.formula().map(|f| StoredFormula {
             kind: match f.kind() {
