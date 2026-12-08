@@ -15,6 +15,8 @@
 //!   evaluated ([`fields`]), and the facts read from it ([`fit`]);
 //! - a slide's shapes as measured: order, drawn box, opacity, where text shows, routes
 //!   ([`items`]);
+//! - what a chart on a slide resolves through: its colours, the theme's faces, its title's
+//!   text chain ([`chart`]);
 //! - a SmartArt diagram's drawing where its file has none, laid out from its data
 //!   ([`diagram`]);
 //! - a slide's checks after an edit: each text body's fit, overflows, collisions, shapes off
@@ -27,6 +29,7 @@
 //! track's R3), or change a deck (the slide commands').
 #![forbid(unsafe_code)]
 
+pub mod chart;
 pub mod checks;
 pub mod diagram;
 pub mod faces;

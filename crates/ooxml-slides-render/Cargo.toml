@@ -9,6 +9,10 @@ publish.workspace = true
 
 [dependencies]
 ooxml-opc.workspace = true
+ooxml-chart.workspace = true
+ooxml-colour.workspace = true
+ooxml-numfmt.workspace = true
+ooxml-xml.workspace = true
 ooxml-fonts.workspace = true
 ooxml-drawingml.workspace = true
 ooxml-render.workspace = true

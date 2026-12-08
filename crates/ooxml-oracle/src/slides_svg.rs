@@ -19,8 +19,7 @@
 //! Each unit is then equal; known, where the resolved model or text layout of its member (or
 //! one inside it) differs from 0.3.10's only as a registered decision admits
 //! (`slides_model`'s and `slides_text`'s comparisons), or where the drawing differs as a
-//! painting decision admits ([`SvgKnown`], `frozen/pptx2svg/svg-known.json`); waiting, where its member is of a kind
-//! the painter does not draw yet (a chart, another graphic frame); below, where its member's model or text layout already differs from 0.3.10's with
+//! painting decision admits ([`SvgKnown`], `frozen/pptx2svg/svg-known.json`); below, where its member's model or text layout already differs from 0.3.10's with
 //! no decision admitting it (R1's or R2's difference, not the painter's); or different.
 //!
 //! Must not: be used by any library; it is a test instrument.
@@ -167,7 +166,7 @@ pub struct SvgKnown {
 }
 
 /// The erasers [`SvgKnown`] may name.
-pub const ERASERS: &[&str] = &["east-asian-fallback", "alternate-choice"];
+pub const ERASERS: &[&str] = &["east-asian-fallback", "alternate-choice", "unstated-line-width"];
 
 impl SvgKnown {
     /// The entries of an `svg-known.json`.
@@ -220,6 +219,8 @@ struct Patterns {
     bold: regex::Regex,
     label: regex::Regex,
     href: regex::Regex,
+    /// A 1 pt stroke at 96 px an inch.
+    one_point: regex::Regex,
 }
 
 fn patterns() -> &'static Patterns {
@@ -235,6 +236,7 @@ fn patterns() -> &'static Patterns {
             bold: re(r#" (font-weight="bold"|stroke="[^"]*"|stroke-width="[^"]*")"#),
             label: re(r#"( aria-label=| data-pptx-id=)"[^"]*""#),
             href: re(r#"(<image href=)"[^"]*""#),
+            one_point: re(r#"stroke-width="1\.333""#),
         }
     })
 }
@@ -269,7 +271,13 @@ fn unplaced(element: &str) -> String {
 /// - `alternate-choice`: a unit that is one picture (a `g` holding one `image` and no text)
 ///   written without its label, its `data-pptx-id` and its picture's payload: which
 ///   `mc:AlternateContent` member is drawn is what the decision changes; the frame, size,
-///   geometry and the rest stay compared. Any other unit as it is.
+///   geometry and the rest stay compared.
+/// - `unstated-line-width`: each stroke 1 pt wide at 96 px an inch (`1.333`) written as 0.75 pt's
+///   (`1`): a chart's line that states no width, which 0.3.10 drew 1 pt (its model holds no
+///   outline for a chart frame to admit it by); strokes of other widths, and the geometry,
+///   stay compared.
+///
+/// Any other unit as it is.
 #[must_use]
 pub fn erase(name: &str, unit: &str) -> String {
     let p = patterns();
@@ -284,6 +292,7 @@ pub fn erase(name: &str, unit: &str) -> String {
             },
         ),
         "alternate-choice" => one_picture(unit),
+        "unstated-line-width" => p.one_point.replace_all(unit, r#"stroke-width="1""#).into_owned(),
         _ => unit.to_owned(),
     }
 }
@@ -519,35 +528,6 @@ fn unit_key(e: &Element) -> String {
     format!("{layer}/{}", path.join("-"))
 }
 
-/// Why a member is not drawn by the painter yet, by its key, for the slides of `deck`.
-fn waiting(deck: &Deck) -> Vec<BTreeMap<String, &'static str>> {
-    fn reason(e: &Element) -> Option<&'static str> {
-        match &e.kind {
-            Kind::Frame(what) => match what.as_str() {
-                "chart" | "chartex" => Some("chart"),
-                "diagram" | "ole" => None,
-                _ => Some("graphic frame"),
-            },
-            Kind::Group { children, .. } => children.iter().find_map(reason),
-            Kind::Picture { .. } | Kind::Shape(_) | Kind::Connector { .. } | Kind::Table(_) | Kind::Diagram(_) => None,
-        }
-    }
-    deck.slides()
-        .iter()
-        .map(|entry| {
-            let mut out = BTreeMap::new();
-            if let Ok(Some(slide)) = resolve_slide(deck, entry) {
-                for e in &slide.elements {
-                    if let Some(why) = reason(e) {
-                        out.insert(unit_key(e), why);
-                    }
-                }
-            }
-            out
-        })
-        .collect()
-}
-
 /// How a deck's slides compare.
 #[derive(Debug, Default, Clone)]
 pub struct Comparison {
@@ -559,8 +539,6 @@ pub struct Comparison {
     pub equal: usize,
     /// Units that differ only as a decision admits, by decision.
     pub known: BTreeMap<String, usize>,
-    /// Units the painter does not draw yet, by why.
-    pub waiting: BTreeMap<String, usize>,
     /// Units whose member's resolved model or text layout already differs from 0.3.10's with
     /// no decision admitting it (`model`, `text`), or whose spans start elsewhere only for the
     /// measurer's per-glyph advances (`glyph advances`): a difference below the painter.
@@ -570,14 +548,10 @@ pub struct Comparison {
 }
 
 impl Comparison {
-    /// Units compared: equal, known, waiting, below and different.
+    /// Units compared: equal, known, below and different.
     #[must_use]
     pub fn units(&self) -> usize {
-        self.equal
-            + self.known.values().sum::<usize>()
-            + self.waiting.values().sum::<usize>()
-            + self.below.values().sum::<usize>()
-            + self.differences.len()
+        self.equal + self.known.values().sum::<usize>() + self.below.values().sum::<usize>() + self.differences.len()
     }
 }
 
@@ -627,13 +601,7 @@ const BELOW: [&str; 2] = ["model", "text"];
 
 /// Slide `slides` of a deck (0.3.10's, fingerprinted) compared with Rust's.
 #[must_use]
-pub fn compare_slides(
-    python: &[String],
-    rust: &[String],
-    waiting: &[BTreeMap<String, &'static str>],
-    known: &KnownAt,
-    painting: &[SvgKnown],
-) -> Comparison {
+pub fn compare_slides(python: &[String], rust: &[String], known: &KnownAt, painting: &[SvgKnown]) -> Comparison {
     let mut out = Comparison::default();
     for (index, (py, rs)) in python.iter().zip(rust).enumerate() {
         let number = index + 1;
@@ -653,15 +621,11 @@ pub fn compare_slides(
         if *py == rs {
             out.slides_equal += 1;
         }
-        let none = BTreeMap::new();
-        let waits = waiting.get(index).unwrap_or(&none);
         let keys: BTreeSet<&String> = a.keys().chain(b.keys()).collect();
         for key in keys {
             let (p, r) = (a.get(key), b.get(key));
             if p.is_some() && p == r {
                 out.equal += 1;
-            } else if let Some(why) = waits.get(key.as_str()) {
-                *out.waiting.entry((*why).to_owned()).or_default() += 1;
             } else if let Some(decisions) = known_for(known, number, key) {
                 // a decision the repository's lists admit is not counted again from a local file
                 let names: Vec<&str> = decisions
@@ -821,18 +785,6 @@ impl Summary {
         }
         out
     }
-
-    /// Units waiting, by why, over all decks.
-    #[must_use]
-    pub fn waiting(&self) -> BTreeMap<String, usize> {
-        let mut out = BTreeMap::new();
-        for c in self.decks.values() {
-            for (k, n) in &c.waiting {
-                *out.entry(k.clone()).or_default() += n;
-            }
-        }
-        out
-    }
 }
 
 /// The folders below `root` that hold a deck's SVGs (`slide-NN.svg`) or 0.3.10's failure
@@ -935,7 +887,7 @@ pub fn compare_tree(
         );
         summary
             .decks
-            .insert(name, compare_slides(&python, &rust, &waiting(&deck), &known, painting));
+            .insert(name, compare_slides(&python, &rust, &known, painting));
     }
     summary
 }
