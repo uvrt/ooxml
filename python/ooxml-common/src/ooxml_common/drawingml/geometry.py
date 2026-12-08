@@ -592,7 +592,7 @@ def _spec_generator(name: str) -> Generator:
 
 #: The specification's definitions, inflated into the objects :func:`_spec_geometry`
 #: draws from.  The data itself is generated -- see :mod:`ooxml_common.drawingml.preset_specs`
-#: and ``tools/derive_preset_geometry.py`` -- so a shape that looks wrong is diffed
+#: and ``crates/ooxml-drawingml/tools/derive_preset_geometry.py`` -- so a shape that looks wrong is diffed
 #: against ECMA-376 rather than argued about.
 SPEC_PRESETS: dict[str, "_Spec"] = {
     name: _Spec(

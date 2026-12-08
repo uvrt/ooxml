@@ -41,6 +41,7 @@ mod design;
 pub mod ids;
 pub mod importing;
 pub mod layout_change;
+pub mod layout_list;
 mod ledger;
 pub mod model;
 mod models;
@@ -55,6 +56,7 @@ pub mod stamp;
 pub mod table;
 pub mod table_styles;
 mod templates;
+pub mod theme_change;
 pub mod touched;
 pub mod validate;
 

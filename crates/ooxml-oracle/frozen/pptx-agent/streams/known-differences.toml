@@ -1445,3 +1445,24 @@ tool = "render"
 at = 3
 fields = ["result.error.details.given", "result.error.details.limit"]
 cause = "Phase 4 CS3c: a sheet's limit refusal gives its limit and what was asked in details (limits-in-details-2026-11-25); 0.1 gave none"
+
+# deck-rename-layout-checks-it-2026-12-08 (lane ph4-t2, T5d-2, for main's review): the host checks
+# every address a call changed, so a renamed layout's checks list it under affects (with the slides
+# on it); 0.1's rename_layout touched nothing and its checks named no layout.
+[[difference]]
+decision = "deck-rename-layout-checks-it-2026-12-08"
+stream = "tests/test_masters"
+case = "test_masters::test_edit_master_tool_actions#1"
+tool = "ppt_edit_master"
+at = 5
+fields = ["result.checks.affects"]
+cause = "Phase 4 T5d-2: the host's checks cover every address a call changed (ooxml-host pipeline: changed, created, removed, checked); rename_layout changes the layout, so its checks list it under affects; 0.1 touched nothing on a rename"
+
+[[difference]]
+rule = 1
+stream = "tests/test_masters"
+case = "test_masters::test_edit_master_tool_actions#1"
+tool = "ppt_edit_master"
+at = 6
+fields = ["result.error.try_call"]
+cause = "Phase 4 T5d-2: delete_layout of a layout in use, which offered no options, carries the call made again with reassign_to set to another layout of its master (rule 2's way out; one acceptance, Rust's)"

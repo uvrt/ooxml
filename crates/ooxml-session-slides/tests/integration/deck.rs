@@ -65,6 +65,7 @@ fn every_tool_not_served_is_refused_not_supported_and_changes_nothing() {
                 | "ppt_draft_slides"
                 | "ppt_manage_slides"
                 | "ppt_edit_master"
+                | "ppt_set_theme"
         ) {
             continue;
         }
@@ -77,7 +78,7 @@ fn every_tool_not_served_is_refused_not_supported_and_changes_nothing() {
         );
         asked += 1;
     }
-    assert_eq!(asked, 6);
+    assert_eq!(asked, 5);
     assert_eq!(s.snapshot(&d).unwrap().number(), 0);
     let undone = call(&s, "undo", json!({"doc": d.to_string()}));
     assert_eq!(undone["ok"], json!(false), "{undone}");

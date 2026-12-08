@@ -4,7 +4,7 @@
 A preset's definition ends with an ``a:rect`` -- four guide names or literals, the
 rectangle its text is laid out in (a rounded rectangle's text keeps clear of its
 corners, an ellipse's sits in the inscribed rectangle).  pptx2svg's
-``tools/derive_preset_geometry.py`` compiles the adjustments, guides and paths into
+``crates/ooxml-drawingml/tools/derive_preset_geometry.py`` compiles the adjustments, guides and paths into
 :mod:`ooxml_common.drawingml.presets`; this script compiles the rectangles beside them into
 :mod:`ooxml_common.drawingml.preset_text_rects`, which
 :func:`ooxml_common.drawingml.geometry.text_rect` evaluates with those guides.

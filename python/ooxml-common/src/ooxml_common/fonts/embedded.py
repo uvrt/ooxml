@@ -335,7 +335,7 @@ def _read_font_part(package, part_path: str, rel_id: str) -> bytes | None:
     return package.read(relationship.target_part)
 
 
-#: The ideograph ``cjk_width`` stands for, matching ``tools/extract_font_metrics.py``.
+#: The ideograph ``cjk_width`` stands for, matching ``crates/ooxml-fonts/tools/extract_font_metrics.py``.
 #: A kanji rather than a kana on purpose: kana are enumerated individually there and
 #: ideographs are not, and in a proportional face the two disagree.
 _CJK_PROBE = 0x7DE8  # CJK UNIFIED IDEOGRAPH-7DE8
@@ -453,7 +453,7 @@ def _widths(face) -> tuple[dict[str, int], int, int]:
         if code_point <= 0x10FFFF
     }
     alphabet = [widths[c] for c in "abcdefghijklmnopqrstuvwxyz" if c in widths]
-    # The mean lower-case advance, as in tools/extract_font_metrics.py: it beats the
+    # The mean lower-case advance, as in crates/ooxml-fonts/tools/extract_font_metrics.py: it beats the
     # font's advanceWidthMax and the width of a space, both of which earlier tables used
     # and both of which are far from typical.
     default_width = round(sum(alphabet) / len(alphabet)) if alphabet else face.units_per_em // 2

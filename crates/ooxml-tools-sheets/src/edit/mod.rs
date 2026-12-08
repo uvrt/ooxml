@@ -10,8 +10,10 @@ mod checked;
 mod dated;
 mod guards;
 mod keys;
+mod manage_sheets;
 mod set_cells;
 
+pub use manage_sheets::xlsx_manage_sheets;
 pub use set_cells::xlsx_set_cells;
 
 use ooxml_opc::Package;
@@ -127,6 +129,16 @@ fn message_of(code: &str) -> &'static str {
             "the column is read from another column's cells by the table's own rules: write that column"
         }
         "not_expected" => "the cell does not hold what the call expected",
+        "strict" => "a strict (purl.oclc.org) workbook is not edited until Excel's behaviour on one is measured",
+        "no_sheet" => "the workbook has no such sheet",
+        "bad_sheet_name" => "not a name Excel gives a sheet",
+        "sheet_exists" => "another sheet has that name, as Excel compares names",
+        "bad_index" => "not a place among the sheets",
+        "bad_state" => "not a sheet's state",
+        "structure_locked" => "the workbook's structure is protected",
+        "referred" => "something refers to what the change would remove",
+        "last_sheet" => "the workbook's last sheet",
+        "last_visible" => "the workbook's last visible sheet",
         "revision" => "the workbook is not at the version the call expected",
         _ => "the edit was refused",
     }

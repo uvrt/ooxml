@@ -11,7 +11,7 @@
 //! **Where it comes from.** Our own PowerPoint measurements, not transcribed from any
 //! specification or third-party source. `data/table-styles.tsv` was written once
 //! (2026-12-04) from frozen pptx2svg 0.3.10's catalogue (ooxml-common's
-//! `drawingml/table_styles.py` at reference 2441c66d), whose numbers pptx2svg's
+//! `drawingml/table_styles.py` at reference 2441c66d), whose numbers
 //! `tools/derive_table_styles.py` measured from PowerPoint 16.x: one slide per candidate GUID
 //! with three tables exposing every region, exported over a white and a black background so
 //! a colour's alpha is solved for, the fills, line colours and widths, text colours and bold
@@ -22,7 +22,7 @@
 //! banded column -- were measured apart in PowerPoint 16 (production feedback round 3) and
 //! are in the file. "Themed Style 1" and "Themed Style 2" draw on the theme's format scheme,
 //! so the file keeps them as `a:tblStyle` definitions written from their own measurement
-//! (`derive_themed_table_styles.py`: five themes built to tell the indices and `phClr`
+//! (`crates/ooxml-drawingml/tools/derive_themed_table_styles.py`: five themes built to tell the indices and `phClr`
 //! apart), read like a deck's style. With 0.3.10 gone the file is the source of truth: a
 //! re-measurement edits it, and only it; the tests pin one style of each family to its
 //! measured values.

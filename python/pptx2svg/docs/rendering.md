@@ -49,7 +49,7 @@ that names one therefore renders banded and headed rather than as a bare grid. "
 Style 1" and "2" draw on the theme's format scheme instead -- the table on a theme fill
 style (a gradient in Office's themes) with an effect style's shadow, every line a theme
 line style -- so for them it is the index and the colour of each that were measured
-(`tools/derive_themed_table_styles.py`).
+(`crates/ooxml-drawingml/tools/derive_themed_table_styles.py`).
 
 **Charts** — `barChart`, `lineChart`, `areaChart`, `scatterChart`, `bubbleChart`,
 `pieChart`, `doughnutChart`, `ofPieChart`, `radarChart`, `stockChart` and `surfaceChart`,
