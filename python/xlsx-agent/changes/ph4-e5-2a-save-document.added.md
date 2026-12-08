@@ -1,0 +1,1 @@
+`save_document` saves a workbook as xlsx, xlsm or xltx, checked before it is handed over: a VBA project refused for a kind without macros, and every cell changed since the open read back from the saved file.

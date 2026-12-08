@@ -144,8 +144,9 @@ impl HostSession {
         let mut data = output.describe();
         if let Outcome::Done(done) = &mut result.outcome {
             if let Some(Value::Object(said)) = done.data.take() {
-                // a document's cleaning and layout coverage; a deck's facts left and slide numbers
-                for key in ["cleaned", "coverage", "unresolved", "slide_numbers"] {
+                // a document's cleaning and layout coverage; a deck's facts left and slide
+                // numbers; a workbook's cells read back and calculation
+                for key in ["cleaned", "coverage", "unresolved", "slide_numbers", "saved"] {
                     if let Some(value) = said.get(key) {
                         data.insert(key.into(), value.clone());
                     }

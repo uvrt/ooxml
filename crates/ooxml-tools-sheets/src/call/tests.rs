@@ -26,6 +26,7 @@ fn refuses_naming_the_tool_and_action_with_the_tools_served() {
         datasets: None,
         others: &[],
         editor: None,
+        opened: None,
     };
     let json = not_supported(&call).to_json();
     assert_eq!(json["code"], "refused");
@@ -45,6 +46,7 @@ fn refuses_naming_the_tool_and_action_with_the_tools_served() {
         datasets: None,
         others: &[],
         editor: None,
+        opened: None,
         ..call
     };
     assert_eq!(
