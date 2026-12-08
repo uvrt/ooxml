@@ -49,8 +49,8 @@ from test_tools_word import AGREEMENT, CLOCK_AT
 #: ``run_on``, numbered lists counting on from copy to copy as stated, ooxml-edit 0.94.0, +35)
 #: 2,998; round 45, R68 (word_comments' ``target`` names a table or row, +3) 3,001; round 56,
 #: R121 (word_changes' ``preview``, accept's, +2 from 2,999) 3,001; W-facts WF1 (check's
-#: ``contrast`` sent to documents, +26) 3,027.
-REVIEW_CORE_GUARD = 3027
+#: ``contrast`` sent to documents; review, resolve and accept) 3,035.
+REVIEW_CORE_GUARD = 3035
 #: Every definition a reviewer is sent, estimated.  Measured 6,820 (6,813 before); round 9,
 #: N1, 6,884; round 12, Q1, 6,919; round 15, T2, 6,955; round 16, F11, 6,997; F8, 7,064; F9
 #: (word_design_facts, a reading tool, deferred: +170) 7,234; round 17, P3
@@ -76,8 +76,8 @@ REVIEW_CORE_GUARD = 3027
 #: +12: 8,346 -> 8,358) 8,358; round 56, R121 (word_changes' ``preview``, +2) 8,360; round 58,
 #: R129 (word_styles' ``regions``, a reviewer's for its describe, +372; with resolve and accept 8,796) 8,796;
 #: round 59, R134 (word_inspect's description names cells' fill and drawn text colour, +13) 8,809;
-#: W-facts WF1 (check's ``contrast`` sent to documents, +26) 8,835.
-REVIEW_ALL_GUARD = 8835
+#: W-facts WF1 (check's ``contrast`` sent to documents, at most +34) 8,843.
+REVIEW_ALL_GUARD = 8843
 
 REVIEW_CORE = {"save_document", "describe", "find_text", "render", "check", "open_document",
                "batch", "read_batch", "word_read", "word_comments", "word_changes"}
