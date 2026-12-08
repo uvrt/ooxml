@@ -17,7 +17,7 @@ use ooxml_slides::importing::{with_imported, SlideImport};
 use ooxml_slides::new_parts::default_language;
 use ooxml_slides::{Deck, ShapeIndex, SlideEntry, Template};
 use ooxml_tools::{Done, Refusal, ToolError, WayOut};
-use serde_json::{json, Value};
+use serde_json::{json, Map, Value};
 
 /// At most this many layouts a refusal lists (0.1's `[:50]`).
 const LAYOUTS: usize = 50;
@@ -32,44 +32,7 @@ pub(super) fn import(
     notes: Option<&str>,
     ref_: Option<&str>,
 ) -> Result<Done<Value>, ToolError> {
-    match layout {
-        None => {}
-        Some("source") => return Err(not_supported(call)),
-        Some(_) => {
-            return Err(ToolError::refusal(
-                Refusal::InvalidArguments,
-                "import maps the layout by name; layout takes only \"source\": copy the source's layout in when \
-                 this deck has none of its name (set_layout after the import moves it to another)",
-                WayOut::names(["source".to_owned()]).unwrap_or_else(|| WayOut::one(Value::from("source"))),
-            )
-            .at("layout"))
-        }
-    }
-    let open_way_out = || WayOut::one(Value::from("open_document"));
-    let Some(source_doc) = source_doc.filter(|s| !s.is_empty()) else {
-        return Err(ToolError::refusal(
-            Refusal::InvalidArguments,
-            "import needs source_doc, the open deck to copy from",
-            open_way_out(),
-        )
-        .at("source_doc"));
-    };
-    if source_doc == call.doc {
-        return Err(ToolError::refusal(
-            Refusal::InvalidArguments,
-            "import copies from another open deck; within this one, duplicate the slide",
-            WayOut::one(Value::from("duplicate")),
-        )
-        .at("source_doc"));
-    }
-    let Some(source) = call.others.get(source_doc) else {
-        return Err(ToolError::refusal(
-            Refusal::InvalidArguments,
-            format!("{source_doc} is not an open deck"),
-            open_way_out(),
-        )
-        .at("source_doc"));
-    };
+    let (source_doc, source) = source_of(call, source_doc, layout)?;
     let entry = crate::place::slide_at(source, slide, "slide")?.clone();
     let deck = call.deck;
     let index = position(call, to, "to")?;
@@ -114,7 +77,10 @@ pub(super) fn import(
         .into_iter()
         .map(|local| (format!("{source_doc}/{}.{local}", entry.id), format!("{id}.{local}")))
         .collect();
-    let mut data = json!({"slide": address, "layout": layout.name, "order": edited.out.get("order").cloned()});
+    let mut data = Map::new();
+    data.insert("slide".into(), Value::from(address));
+    data.insert("layout".into(), Value::from(layout.name.clone()));
+    data.insert("order".into(), edited.out.get("order").cloned().unwrap_or_default());
     let dropped = edited
         .out
         .get("dropped_links")
@@ -122,11 +88,62 @@ pub(super) fn import(
         .cloned()
         .unwrap_or_default();
     if !dropped.is_empty() {
-        data["dropped_links"] = Value::from(dropped);
-        data["note"] = Value::from("links to other slides of the source deck were taken off");
+        data.insert("dropped_links".into(), Value::from(dropped));
+        data.insert(
+            "note".into(),
+            Value::from("links to other slides of the source deck were taken off"),
+        );
     }
-    done.data = Some(data);
+    done.data = Some(Value::Object(data));
     Ok(done)
+}
+
+/// The deck `source_doc` names, refused as 0.1 refuses it (no deck, this deck, not an open
+/// deck), and `layout` refused unless it is `source` or none.
+fn source_of<'c, 's>(
+    call: &DeckCall<'c>,
+    source_doc: Option<&'s str>,
+    layout: Option<&str>,
+) -> Result<(&'s str, &'c Deck), ToolError> {
+    match layout {
+        None => {}
+        Some("source") => return Err(not_supported(call)),
+        Some(_) => {
+            return Err(ToolError::refusal(
+                Refusal::InvalidArguments,
+                "import maps the layout by name; layout takes only \"source\": copy the source's layout in when \
+                 this deck has none of its name (set_layout after the import moves it to another)",
+                WayOut::names(["source".to_owned()]).unwrap_or_else(|| WayOut::one(Value::from("source"))),
+            )
+            .at("layout"))
+        }
+    }
+    let open_way_out = || WayOut::one(Value::from("open_document"));
+    let Some(source_doc) = source_doc.filter(|s| !s.is_empty()) else {
+        return Err(ToolError::refusal(
+            Refusal::InvalidArguments,
+            "import needs source_doc, the open deck to copy from",
+            open_way_out(),
+        )
+        .at("source_doc"));
+    };
+    if source_doc == call.doc {
+        return Err(ToolError::refusal(
+            Refusal::InvalidArguments,
+            "import copies from another open deck; within this one, duplicate the slide",
+            WayOut::one(Value::from("duplicate")),
+        )
+        .at("source_doc"));
+    }
+    let Some(source) = call.others.get(source_doc) else {
+        return Err(ToolError::refusal(
+            Refusal::InvalidArguments,
+            format!("{source_doc} is not an open deck"),
+            open_way_out(),
+        )
+        .at("source_doc"));
+    };
+    Ok((source_doc, source))
 }
 
 /// The name of `entry`'s layout and of its master (0.1's `source.layout.name`,
