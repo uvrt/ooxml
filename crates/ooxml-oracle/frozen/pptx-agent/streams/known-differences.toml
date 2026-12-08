@@ -1404,3 +1404,44 @@ tool = "save_document"
 at = 8
 fields = ["outputs[0].parts.ppt/slides/slide4.xml"]
 cause = "Phase 4 T5d-1: slide4.xml after ppt_set_text and ppt_add_picture on a slide made on a layout placeholder ppt_edit_master added differs from 0.1's only in its stamps' prefixes (pa where 0.1's lxml wrote ns0, ns1; traced with ph4-t2/t5d1/slide4.py)"
+
+# render-with-check-facts-2026-12-06: every deck render carries the check's facts of the slides it
+# drew (fit with misaligned, collisions, the validation's new problems, contrast at 4.5:1) in
+# data.check, and its summary ends "; check: ..." ("no issues" only when the check found none).
+# 0.1's render carried none: the summary is compared with that clause taken out.
+
+[[difference]]
+decision = "render-with-check-facts-2026-12-06"
+stream = "*"
+tool = "render"
+fields = ["result.data.check"]
+cause = "Phase 4 CS3c: the check's facts of the slides drawn ride on the image (render-with-check-facts-2026-12-06); 0.1 carried none"
+
+[[difference]]
+decision = "render-with-check-facts-2026-12-06"
+stream = "*"
+tool = "render"
+fields = ["result.summary"]
+masked = "; check: [^\\n]*$"
+cause = "Phase 4 CS3c: the summary ends with the check's clause (render-with-check-facts-2026-12-06); the rest compared"
+
+# limits-in-details-2026-11-25 on a sheet: a sheet's limit refusal carries its numbers in details
+# (ooxml_tools::tiles, as Word's sheet), compared since Phase 4 CS3c served the deck's sheet.
+
+[[difference]]
+decision = "limits-in-details-2026-11-25"
+stream = "tests/test_tools"
+case = "test_tools::test_render_sheet_refusals_name_the_bound_and_what_to_do#2"
+tool = "render"
+at = 2
+fields = ["result.error.details.given", "result.error.details.limit"]
+cause = "Phase 4 CS3c: a sheet's limit refusal gives its limit and what was asked in details (limits-in-details-2026-11-25); 0.1 gave none"
+
+[[difference]]
+decision = "limits-in-details-2026-11-25"
+stream = "tests/test_tools"
+case = "test_tools::test_render_sheet_refusals_name_the_bound_and_what_to_do#2"
+tool = "render"
+at = 3
+fields = ["result.error.details.given", "result.error.details.limit"]
+cause = "Phase 4 CS3c: a sheet's limit refusal gives its limit and what was asked in details (limits-in-details-2026-11-25); 0.1 gave none"

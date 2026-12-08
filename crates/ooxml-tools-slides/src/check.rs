@@ -79,18 +79,7 @@ pub fn check(args: &Check, call: &DeckCall<'_>, cancel: &dyn Cancel) -> Result<D
         below: args.spacing,
         minimum: args.contrast,
     };
-    let key = memo_key(&ids, &asked, call.date);
-    let memo = call.checking.memo.filter(|_| !call.batch);
-    let found = match memo.and_then(|m| m.get(&key)) {
-        Some(found) => found,
-        None => {
-            let found = Arc::new(measure(call, &ids, &asked, cancel)?);
-            if let Some(memo) = memo {
-                memo.put(key, Arc::clone(&found));
-            }
-            found
-        }
-    };
+    let found = remembered(call, &ids, &asked, cancel)?;
     let mut data = Map::clone(&found);
     if !notes.is_empty() {
         data.insert("notes".into(), Value::from(notes));
@@ -98,6 +87,80 @@ pub fn check(args: &Check, call: &DeckCall<'_>, cancel: &dyn Cancel) -> Result<D
     let mut done = Done::new(summary(&data, &asked));
     done.data = Some(Value::Object(data));
     Ok(done)
+}
+
+/// The facts of slides `ids` that `asked` asks for: those the check memo keeps for this
+/// version, else measured and kept.
+fn remembered(
+    call: &DeckCall<'_>,
+    ids: &[u32],
+    asked: &Asked<'_>,
+    cancel: &dyn Cancel,
+) -> Result<Arc<Map<String, Value>>, ToolError> {
+    let key = memo_key(ids, asked, call.date);
+    let memo = call.checking.memo.filter(|_| !call.batch);
+    if let Some(found) = memo.and_then(|m| m.get(&key)) {
+        return Ok(found);
+    }
+    let found = Arc::new(measure(call, ids, asked, cancel)?);
+    if let Some(memo) = memo {
+        memo.put(key, Arc::clone(&found));
+    }
+    Ok(found)
+}
+
+/// The contrast a render's facts weigh text against (main's ruling on decision
+/// render-with-check-facts-2026-12-06: WCAG's 4.5:1).
+const IMAGE_CONTRAST: f64 = 4.5;
+
+/// What `render` says of the slides `ids` it drew (decision render-with-check-facts-2026-12-06):
+/// the check's default facts -- fit (with misaligned), collisions, the validation's new
+/// problems -- and text below [`IMAGE_CONTRAST`], kept in the check memo as that check's; each
+/// fact found (none: `None`), and the summary's clause, `check: overflows 1, contrast 2`, or
+/// `check: no issues` only where the check ran and found none.
+pub(crate) fn image_facts(
+    call: &DeckCall<'_>,
+    ids: &[u32],
+    cancel: &dyn Cancel,
+) -> (Option<Map<String, Value>>, String) {
+    let asked = Asked {
+        wanted: &DECK_FACTS,
+        boxes: false,
+        below: None,
+        minimum: Some(IMAGE_CONTRAST),
+    };
+    let found = match remembered(call, ids, &asked, cancel) {
+        Ok(found) => found,
+        Err(error) => return (None, format!("check: not run ({})", error.message())),
+    };
+    let mut facts = Map::new();
+    for (name, value) in found.iter() {
+        let (name, value) = match name.as_str() {
+            "slides" => continue,
+            // the problems this session's edits brought, not the deck's own
+            "validate" => match value.get("new") {
+                Some(new) => ("new_problems", new),
+                None => continue,
+            },
+            name => (name, value),
+        };
+        if !(value.as_array().is_some_and(Vec::is_empty) || value.is_null()) {
+            facts.insert(name.to_owned(), value.clone());
+        }
+    }
+    if facts.is_empty() {
+        return (None, "check: no issues".to_owned());
+    }
+    let counted: Vec<String> = facts
+        .iter()
+        .filter_map(|(name, value)| Some(format!("{name} {}", value.as_array()?.len())))
+        .collect();
+    let said = if counted.is_empty() {
+        "check: notes in data.check".to_owned()
+    } else {
+        format!("check: {}", counted.join(", "))
+    };
+    (Some(facts), said)
 }
 
 /// What a check asks: the parts `include` names, whether text boxes whose boxes overlap are

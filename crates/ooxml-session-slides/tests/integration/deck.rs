@@ -261,7 +261,7 @@ fn each_call_undo_and_redo_names_the_version_it_published_in_commit_order() {
 }
 
 /// `render` draws a slide with the host's raster and keeps it: asked again of the same version,
-/// the store answers (`cached`); without a raster it is refused with the tools served.
+/// the store answers (`cached`); a sheet tiles the kept image and is kept whole; without a raster it is refused with the tools served.
 #[test]
 fn render_draws_with_the_host_raster_and_keeps_the_image() {
     let format = ooxml_session_slides::SlidesFormat {
@@ -273,10 +273,21 @@ fn render_draws_with_the_host_raster_and_keeps_the_image() {
     let ask = json!({"doc": d.to_string(), "slides": [1], "width": 320});
     let first = call(&s, "render", ask.clone());
     assert_eq!(first["ok"], json!(true), "{first}");
-    assert_eq!(first["summary"], json!("Rendered slide(s) 1"));
+    assert!(first["summary"]
+        .as_str()
+        .unwrap()
+        .starts_with("Rendered slide(s) 1; check: "));
     assert_eq!(first["data"]["cached"], json!([]));
     let again = call(&s, "render", ask.clone());
     assert_eq!(again["data"]["cached"], json!([1]), "{again}");
+    // a sheet of the same width: its tile is the one kept, the sheet drawn once and kept whole
+    let sheet = json!({"doc": d.to_string(), "slides": [1], "width": 320, "sheet": {}});
+    let tiled = call(&s, "render", sheet.clone());
+    assert_eq!(tiled["data"]["cached"], json!(false), "{tiled}");
+    assert_eq!(tiled["data"]["cached_tiles"], json!([1]));
+    assert_eq!(tiled["data"]["sheet"]["width"], json!(320));
+    let kept = call(&s, "render", sheet);
+    assert_eq!(kept["data"]["cached"], json!(true));
     let bare = session();
     let d = bare.open(Arc::from(DECK), DocKind::Pptx, "deck.pptx").unwrap();
     let refused = call(&bare, "render", json!({"doc": d.to_string(), "slides": [1]}));

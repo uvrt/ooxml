@@ -751,6 +751,7 @@ dependencies = [
  "ooxml-fonts",
  "ooxml-opc",
  "ooxml-raster",
+ "ooxml-scene",
  "ooxml-session",
  "ooxml-slides",
  "ooxml-slides-render",

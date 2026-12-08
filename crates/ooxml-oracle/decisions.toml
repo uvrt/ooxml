@@ -100,6 +100,10 @@ id = "render-width-smallest-text-2026-12-06"
 reason = "a deck render is as wide as its smallest text's 7 px capitals need, 0.8 to 1.333 px a point, an explicit width held to that ceiling; the user's decision (render-width study)"
 
 [[decision]]
+id = "render-with-check-facts-2026-12-06"
+reason = "a deck render carries the check's default facts of the slides drawn and contrast at 4.5:1, data.check and a summary clause, no issues said only when the check ran clean; the user's decision, main's rulings (brief-ph4-CS CS3 plan)"
+
+[[decision]]
 id = "saved-size-from-rust-zip-2026-12-05"
 reason = "a save's summary gives the Rust zip writer's file size, not Python zipfile's; parts are compared by hash; main's ruling"
 
@@ -153,6 +157,10 @@ id = "xf-reuse-identical-2026-12-06"
 reason = "a written cell's identical cell format is reused, as Excel's own save converges on, where 0.1 appended a duplicate; main's E5-1b ruling"
 
 [[decision]]
+id = "xlsx-missing-string-no-value-2026-12-08"
+reason = "a t=\"s\" cell naming no shared-string item reads as no value in an edit, as the reader reads it, so it is written over where 0.1 refused (not_found, no way out); Excel opens such a book only through its repair prompt (excel/observations/no-shared-strings-excel.json); agent 27, E5-2c"
+
+[[decision]]
 id = "xlsx-save-verify-net-2026-12-06"
 reason = "a workbook save reads back the net change since the open, not every write; main's ruling"
 
@@ -163,3 +171,7 @@ reason = "a workbook's structure issues in the one problem shape, `[code] addres
 [[decision]]
 id = "xlsx-validation-fixed-2026-12-08"
 reason = "a workbook's baseline issue still there is not listed as fixed once a sheet changed (0.1 listed it)"
+
+[[decision]]
+id = "xlsx-validation-unreadable-2026-12-08"
+reason = "a workbook part the save gate's structure check cannot read is a new problem `unreadable_part` naming it, never a check skipped (0.1's check raised, failing the save without a code); main's E5-2c brief"

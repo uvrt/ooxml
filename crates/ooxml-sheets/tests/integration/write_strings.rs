@@ -193,10 +193,15 @@ fn made_up(extra: &str) -> Vec<u8> {
             format!("\u{feff}<worksheet {NS}><sheetData><row r=\"1\"><c r=\"A1\" t=\"s\"><v>3</v></c></row></sheetData></worksheet>"),
         ),
     ];
+    zipped(&parts)
+}
+
+/// `parts` (name, XML) as a package.
+fn zipped(parts: &[(&str, String)]) -> Vec<u8> {
     let mut w = Writer::new();
     for (name, data) in parts {
         let entry = NewEntry {
-            name: name.to_owned(),
+            name: (*name).to_owned(),
             method: Method::Deflated,
             dos_time: 0,
             dos_date: 0x21,
@@ -259,4 +264,98 @@ fn rewrite(bytes: &[u8], name: &str, old: &str, new: &str) -> Vec<u8> {
     let package = Package::open(Arc::from(bytes.to_vec()), &Limits::default()).unwrap();
     let text = part(bytes, name).replace(old, new);
     package.with_bytes(name, Arc::from(text.into_bytes())).save().unwrap()
+}
+
+/// A workbook whose `t="s"` cells name no table: its `xl/sharedStrings.xml` is there but the
+/// workbook does not relate it (E5-2c; e52b/books/no_sst.xlsx made up again). Sheet One: A1
+/// and B1 the headers of a table over A1:B2, A2 one more such cell, B2 a number.
+fn unrelated_strings() -> Vec<u8> {
+    zipped(&[
+        (
+            "_rels/.rels",
+            format!(
+                r#"<Relationships {RELS}><Relationship Id="rId1" Type="{T}/officeDocument" Target="xl/workbook.xml"/></Relationships>"#
+            ),
+        ),
+        (
+            "xl/workbook.xml",
+            format!(r#"<workbook {NS}><sheets><sheet name="One" sheetId="1" r:id="rId1"/></sheets></workbook>"#),
+        ),
+        (
+            "xl/_rels/workbook.xml.rels",
+            format!(
+                r#"<Relationships {RELS}><Relationship Id="rId1" Type="{T}/worksheet" Target="worksheets/sheet1.xml"/></Relationships>"#
+            ),
+        ),
+        (
+            "xl/sharedStrings.xml",
+            format!(
+                r#"<sst {NS} count="3" uniqueCount="3"><si><t>Item</t></si><si><t>Qty</t></si><si><t>Bolt</t></si></sst>"#
+            ),
+        ),
+        (
+            "xl/worksheets/sheet1.xml",
+            format!(
+                r#"<worksheet {NS}><dimension ref="A1:B2"/><sheetData><row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c></row><row r="2"><c r="A2" t="s"><v>2</v></c><c r="B2"><v>5</v></c></row></sheetData><tableParts count="1"><tablePart r:id="rId1"/></tableParts></worksheet>"#
+            ),
+        ),
+        (
+            "xl/worksheets/_rels/sheet1.xml.rels",
+            format!(
+                r#"<Relationships {RELS}><Relationship Id="rId1" Type="{T}/table" Target="../tables/table1.xml"/></Relationships>"#
+            ),
+        ),
+        (
+            "xl/tables/table1.xml",
+            format!(
+                r#"<table {NS} id="1" name="Stock" displayName="Stock" ref="A1:B2"><tableColumns count="2"><tableColumn id="1" name="Item"/><tableColumn id="2" name="Qty"/></tableColumns></table>"#
+            ),
+        ),
+    ])
+}
+
+#[test]
+fn shared_strings_the_workbook_does_not_relate_read_as_no_value_and_are_written_over() {
+    let before = unrelated_strings();
+    let mut book = WorkbookWriter::open(Arc::from(before.clone()), &Limits::default()).unwrap();
+    // as the reader reads them (missing_string): no value, so not a header to name a column by
+    assert_eq!(book.value("One", at("A1")).unwrap(), None);
+    assert!(book.is_empty("One", at("A2")).unwrap());
+    assert_eq!(book.content("One", at("A2")).unwrap().held(), "blank");
+    assert!(book
+        .write("One", at("C3"), &CellWrite::Text("new".into()), None)
+        .unwrap());
+    assert!(book
+        .write("One", at("A1"), &CellWrite::Text("Name".into()), None)
+        .unwrap());
+    // cleared: the cell names no item any more (a change, though it read as no value)
+    assert!(book.write("One", at("A2"), &CellWrite::Blank, None).unwrap());
+    book.sync_tables("One").unwrap();
+    let after = book.finish().unwrap().unwrap();
+    let sheet = part(&after, "xl/worksheets/sheet1.xml");
+    assert!(
+        sheet.contains(r#"<c r="A1" t="inlineStr"><is><t>Name</t></is></c><c r="B1" t="s"><v>1</v></c>"#),
+        "{sheet}"
+    );
+    assert!(
+        sheet.contains(r#"<c r="C3" t="inlineStr"><is><t>new</t></is></c>"#),
+        "{sheet}"
+    );
+    assert!(!sheet.contains(r#"r="A2" t="s""#), "{sheet}");
+    // the header written names its column; the one still naming no item keeps the column's name
+    let table = part(&after, "xl/tables/table1.xml");
+    assert!(
+        table.contains(r#"<tableColumn id="1" name="Name"/><tableColumn id="2" name="Qty"/>"#),
+        "{table}"
+    );
+    // still no table: the rest left as it was, B1 stored with no value (a save's read-back)
+    assert_eq!(
+        part(&after, "xl/_rels/workbook.xml.rels"),
+        part(&before, "xl/_rels/workbook.xml.rels")
+    );
+    let stored = Workbook::open(Arc::from(after), &Limits::default())
+        .unwrap()
+        .stored_cells("xl/worksheets/sheet1.xml")
+        .unwrap();
+    assert_eq!(stored[&at("B1")].value, None);
 }
