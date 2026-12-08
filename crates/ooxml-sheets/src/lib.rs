@@ -15,6 +15,9 @@
 //! The rows a `t:` address names, as a document's or deck's `from` takes them, saved values
 //! only where Excel keeps them ([`source`]).
 //!
+//! What Excel would repair in how the parts hold together, by code and address
+//! ([`structure`]).
+//!
 //! Beside the reading, [`write`]: a workbook written cell by cell ([`WorkbookWriter`]), as
 //! ooxml-edit writes the cells a chart edit changes, and a new one-sheet workbook
 //! ([`NewBook`]), as ooxml-edit writes the one behind a new chart.
@@ -40,6 +43,7 @@ pub mod redact;
 mod sheet;
 pub mod source;
 mod store;
+pub mod structure;
 pub mod write;
 
 pub use address::{

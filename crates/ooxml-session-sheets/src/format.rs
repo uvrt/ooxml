@@ -12,7 +12,7 @@ use crate::book::{Book, Read};
 use crate::call::SheetsCall;
 use ooxml_opc::Package;
 use ooxml_session::edit_seam::{CallCommit, Made};
-use ooxml_session::problems::Problem;
+use ooxml_session::problems::{Problem, Validation};
 use ooxml_session::{
     AnyVersion, CallContext, DocKind, Finished, Format, FormatDoc, FormatRun, NewDocument, OpenEnv, Registry,
     SessionError, StoreClock, Stored, StoredDoc,
@@ -153,8 +153,10 @@ impl Format for SheetsFormat {
         }
         let clock = Arc::new(StoreClock(Arc::clone(&env.context.clock)));
         let opened = Arc::clone(book.read().map_err(SessionError::format)?.workbook());
+        let baseline = crate::validation::baseline(&opened).map_err(SessionError::format)?;
         Ok(Arc::new(SheetsDoc {
             opened,
+            baseline,
             stored: Stored::new(Store::new(book, env.store, clock)),
             settings,
             policies,
@@ -204,6 +206,8 @@ impl Format for SheetsFormat {
 pub struct SheetsDoc {
     /// The workbook as it was opened: what a save reads the session's changes back against.
     opened: Arc<Workbook>,
+    /// The structure issues it opened with: what the save gate holds a version's against.
+    baseline: Vec<Problem>,
     /// Its versions and history.
     stored: Stored<Book>,
     /// How its cells are read for a source (the format's reader settings, en-US as 0.1
@@ -358,7 +362,15 @@ impl FormatDoc for SheetsDoc {
     }
 
     fn baseline(&self) -> Vec<Problem> {
-        Vec::new()
+        self.baseline.clone()
+    }
+
+    /// The structure issues of the version `at` against those the workbook opened with
+    /// ([`crate::validation`]); `None` where a part cannot be read (the save's read-back
+    /// refuses such a file).
+    fn validation(&self, at: &AnyVersion) -> Option<Validation> {
+        let (_, read) = Self::read(at).ok()?;
+        crate::validation::validation(&self.opened, &self.baseline, read.workbook()).ok()
     }
 
     /// xlsx-agent's summary of an opened workbook: cheap facts, no cell read -- its kind,
