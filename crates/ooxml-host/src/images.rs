@@ -8,16 +8,7 @@
 
 use serde_json::{json, Value};
 
-/// A PNG's width and height, read from its header; `None` for bytes that are not a PNG.
-#[must_use]
-pub fn png_size(png: &[u8]) -> Option<(u32, u32)> {
-    let signature = [0x89, b'P', b'N', b'G', b'\r', b'\n', 0x1a, b'\n'];
-    if png.get(..8)? != signature || png.get(12..16)? != b"IHDR" {
-        return None;
-    }
-    let word = |at: usize| -> Option<u32> { Some(u32::from_be_bytes(png.get(at..at + 4)?.try_into().ok()?)) };
-    Some((word(16)?, word(20)?))
-}
+pub use ooxml_tools::tiles::png_size;
 
 fn ceil_div(a: u64, b: u64) -> u64 {
     a.div_ceil(b)
