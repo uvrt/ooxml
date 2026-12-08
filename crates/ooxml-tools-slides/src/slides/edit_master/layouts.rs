@@ -162,8 +162,10 @@ pub(super) fn delete_layout(args: &EditMaster, call: &DeckCall<'_>) -> Result<Do
     let mut data = Map::new();
     data.insert("layouts".into(), field(&out, "layouts"));
     if !using.is_empty() {
-        let moved = using.iter().map(|s| Value::from(format!("s:{}", s.id)));
-        data.insert("moved".into(), moved.collect());
+        let moved: Vec<String> = using.iter().map(|s| format!("s:{}", s.id)).collect();
+        // 0.1's `call.touch` of each slide moved: its checks measure them
+        done.checked.extend(moved.iter().cloned());
+        data.insert("moved".into(), Value::from(moved));
     }
     done.data = Some(Value::Object(data));
     Ok(done)

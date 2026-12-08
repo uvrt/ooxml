@@ -96,6 +96,8 @@ fn theme_set(args: &SetTheme, call: &DeckCall<'_>) -> Result<Done<Value>, ToolEr
     let out = call.editor()?.run(&edit)?.out;
     let mut done = Done::new("Set the theme");
     done.changed.push("theme".to_owned());
+    // 0.1's `call.touch` of every slide: its checks measure them all
+    done.checked = deck.slides().iter().map(|s| format!("s:{}", s.id)).collect();
     done.data = Some(out);
     Ok(done)
 }
