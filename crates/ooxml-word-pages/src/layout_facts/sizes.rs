@@ -145,9 +145,9 @@ impl Part<PageRead> for SizesPart {
 
 /// A line's paragraph: its id, element and place in its part, and the part.
 #[derive(Clone)]
-struct Owner<'a> {
-    id: String,
-    element: &'a Arc<Element>,
+pub(super) struct Owner<'a> {
+    pub(super) id: String,
+    pub(super) element: &'a Arc<Element>,
     place: Vec<u32>,
     story: &'a StoryPart,
 }
@@ -349,7 +349,7 @@ fn style_size(facts: &Facts<'_>, owner: &Owner<'_>) -> Option<f64> {
 
 /// The paragraph a line at `place` (of the story part `part`, a header's or footer's) is
 /// of, where its part's ids name it.
-fn owner<'a>(facts: &Facts<'a>, part: Option<&str>, place: &ItemPlace) -> Option<Owner<'a>> {
+pub(super) fn owner<'a>(facts: &Facts<'a>, part: Option<&str>, place: &ItemPlace) -> Option<Owner<'a>> {
     let (story, element, place) = facts.element_of(place, part)?;
     if !super::tree::is_w(element, "p") {
         return None;

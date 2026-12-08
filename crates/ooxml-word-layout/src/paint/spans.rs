@@ -6,7 +6,8 @@
 //!
 //! Must not: decide where the line is (the geometry has) or how its pieces are measured.
 
-use super::decorate::{decorate, separator_rule, white_text};
+use super::automatic::{colour_automatic, Under};
+use super::decorate::{decorate, separator_rule};
 use super::drawings::SlotName;
 use super::positions::{wrapped_positions, Positions, Setting};
 use super::{Drawn, PaintContext, PaintedLine, Rule, Span, SpanKind, TextEffects};
@@ -50,6 +51,8 @@ pub(super) struct LineJob<'a> {
     pub(super) extra: Option<&'a crate::rebreak::LineExtra>,
     /// The right edge a note separator's line is cut at.
     pub(super) clip: Option<Px>,
+    /// What a text box draws its automatic text in, where no shading decides.
+    pub(super) automatic: Option<&'a str>,
 }
 
 /// `w:highlight`'s names as colours.
@@ -273,6 +276,7 @@ impl LinePainter<'_, '_> {
             italic: key.italic,
             half_points: key.half_points,
             color: colour(props.get("color").and_then(Value::str)),
+            automatic: false,
             underline: string(props, "u").filter(|u| u != "none"),
             strike: flag(props, "strike"),
             double_strike: flag(props, "dstrike"),
@@ -537,9 +541,7 @@ pub(super) fn paint_line(cx: &PaintContext<'_>, job: &LineJob<'_>, out: &mut Pag
     }
     painter.leaders(left);
     let mut spans = kept(painter.spans);
-    if job.line.white_text && shading(pp.get("shd")).is_none() {
-        white_text(&mut spans);
-    }
+    automatic_colours(job, pp, &mut spans);
     decorate(cx, &spans, job.line.band, out);
     Some(PaintedLine {
         name: paragraph_item(job.paragraph, Sub::Whole),
@@ -554,6 +556,17 @@ pub(super) fn paint_line(cx: &PaintContext<'_>, job: &LineJob<'_>, out: &mut Pag
         spans,
         story: None,
     })
+}
+
+/// `spans`' automatic colour as Word draws it over what is under the line `job` paints.
+fn automatic_colours(job: &LineJob<'_>, pp: &Props, spans: &mut [Span]) {
+    let paragraph = shading(pp.get("shd"));
+    let under = Under {
+        paragraph: paragraph.as_deref(),
+        dark_cell: job.line.white_text,
+        text_box: job.automatic,
+    };
+    colour_automatic(spans, under);
 }
 
 /// A line's spans as a page's paint keeps them (within the paint budget): no room beyond
@@ -625,6 +638,7 @@ impl LinePainter<'_, '_> {
             italic: format.italic,
             half_points: format.half_points,
             color: colour(props.get("color").and_then(Value::str)),
+            automatic: false,
             underline: Some(underline),
             strike: false,
             double_strike: false,
@@ -766,6 +780,7 @@ impl LinePainter<'_, '_> {
             italic: format.italic,
             half_points: drawn,
             color: colour(props.get("color").and_then(Value::str)),
+            automatic: false,
             underline: None,
             strike: false,
             double_strike: false,

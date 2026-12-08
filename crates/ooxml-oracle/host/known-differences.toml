@@ -1228,3 +1228,13 @@ case_glob = "*test_continue_table.py::test_*"
 tool = "ppt_add_table"
 fields = ["after.ppt/slides/slide3.xml", "after.ppt/slides/slide4.xml", "after.ppt/slides/slide5.xml", "after.ppt/slides/slide6.xml", "after.ppt/slides/slide7.xml", "after.ppt/slides/slide8.xml", "after.ppt/slides/slide9.xml"]
 cause = "Phase 4 T5c-1: the slides ppt_add_table continue placed or added differ from 0.1's only in their id stamps' prefixes (each part compared with both prefixes made one)"
+
+# word-check-contrast-2026-12-06: a document's check takes contrast (W-facts WF1); 0.1 refused it as a deck's.
+[[difference]]
+decision = "word-check-contrast-2026-12-06"
+stream = "docx/tests/test_tools_word"
+case_glob = "*test_check_is_sent_without_a_decks_parameters_and_still_refuses_them*"
+tool = "check"
+at = 4
+fields = ["result"]
+cause = "Lane ph4-wf WF1 (ooxml-word-pages layout_facts::contrast): check on a document measures contrast (text below the ratio with the topmost fill behind it, under layout) where 0.1 refused it as a deck's argument; contrast asks for the layout's facts, so the reply is a full check (validate, reflow, fields, layout)"

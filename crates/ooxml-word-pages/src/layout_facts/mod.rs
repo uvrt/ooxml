@@ -23,6 +23,7 @@
 //! does), cap a list, or change the document.
 
 pub mod columns;
+pub mod contrast;
 pub mod keeps;
 pub mod margins;
 pub mod parted;

@@ -5,6 +5,7 @@
 //!
 //! Must not: read records itself (the Markdown reader makes them), or lay out.
 
+use ooxml_word_layout::paint::white_on;
 use ooxml_word_model::docx::cells::key_at;
 use ooxml_word_model::docx::formatting::{Cell, EffectiveParagraph, EffectiveRun};
 use ooxml_word_model::docx::Docx;
@@ -358,20 +359,18 @@ impl<'d> Writer<'d> {
         };
         let shd = props.get("shd");
         let fill = shading(shd);
-        let automatic = automatic_text(shd);
         let formatting = reader.shared().formatting();
-        let drawn = |resolved: &Props, shaded: bool| -> String {
+        // the topmost shading decides, a highlight never (probe C1)
+        let drawn = |resolved: &Props, paragraph: Option<&str>| -> String {
             if let Some(colour) = colour(resolved.get("color")) {
                 return colour.to_uppercase();
             }
-            let highlighted = resolved
-                .get("highlight")
-                .and_then(PropValue::str)
-                .is_some_and(|h| highlight(h).is_some());
-            match &automatic {
-                Some(white) if !shaded && !highlighted && shading(resolved.get("shd")).is_none() => white.clone(),
-                _ => "000000".to_owned(),
-            }
+            let run = shading(resolved.get("shd"));
+            let white = match run.as_deref().or(paragraph) {
+                Some(fill) => white_on(fill),
+                None => fill.as_deref().is_some_and(white_on),
+            };
+            if white { "FFFFFF" } else { "000000" }.to_owned()
         };
         let mut colours: Vec<String> = Vec::new();
         let mut first: Option<(&ParagraphRecord, Option<Cell>)> = None;
@@ -382,10 +381,10 @@ impl<'d> Writer<'d> {
             if first.is_none() {
                 first = Some((p, here.clone()));
             }
-            let shaded = shading(formatting.paragraph(&last.element, here.as_ref()).resolved.get("shd")).is_some();
+            let shaded = shading(formatting.paragraph(&last.element, here.as_ref()).resolved.get("shd"));
             for run in &p.detail.runs {
                 if !run.text.is_empty() && !run.effective.hidden {
-                    let value = drawn(&run.effective.resolved, shaded);
+                    let value = drawn(&run.effective.resolved, shaded.as_deref());
                     if !colours.contains(&value) {
                         colours.push(value);
                     }
@@ -395,10 +394,9 @@ impl<'d> Writer<'d> {
         if colours.is_empty() {
             if let Some((p, here)) = first {
                 if let Some(last) = p.elements.last() {
-                    let shaded =
-                        shading(formatting.paragraph(&last.element, here.as_ref()).resolved.get("shd")).is_some();
+                    let shaded = shading(formatting.paragraph(&last.element, here.as_ref()).resolved.get("shd"));
                     let base = formatting.run(&last.element, None, 'a', here.as_ref());
-                    colours.push(drawn(&base.resolved, shaded));
+                    colours.push(drawn(&base.resolved, shaded.as_deref()));
                 }
             }
         }
@@ -512,41 +510,6 @@ fn shading(value: Option<&PropValue>) -> Option<String> {
     }
     let fill = s.fill.as_deref()?;
     (fill != "auto" && fill.len() == 6 && fill.chars().all(|c| c.is_ascii_hexdigit())).then(|| fill.to_owned())
-}
-
-/// White where the fill is darker than Word's measured threshold (Rec. 601 luma below 60).
-fn automatic_text(shd: Option<&PropValue>) -> Option<String> {
-    let fill = shading(shd)?;
-    let byte = |k: usize| {
-        fill.get(k..k + 2)
-            .and_then(|h| u8::from_str_radix(h, 16).ok())
-            .map(f64::from)
-    };
-    let (r, g, b) = (byte(0)?, byte(2)?, byte(4)?);
-    (0.299 * r + 0.587 * g + 0.114 * b < 60.0).then(|| "FFFFFF".to_owned())
-}
-
-/// `w:highlight`'s colour names.
-fn highlight(name: &str) -> Option<&'static str> {
-    Some(match name {
-        "black" => "000000",
-        "blue" => "0000FF",
-        "cyan" => "00FFFF",
-        "green" => "00FF00",
-        "magenta" => "FF00FF",
-        "red" => "FF0000",
-        "yellow" => "FFFF00",
-        "white" => "FFFFFF",
-        "darkBlue" => "000080",
-        "darkCyan" => "008080",
-        "darkGreen" => "008000",
-        "darkMagenta" => "800080",
-        "darkRed" => "800000",
-        "darkYellow" => "808000",
-        "darkGray" => "808080",
-        "lightGray" => "C0C0C0",
-        _ => return None,
-    })
 }
 
 fn story_of(docx: &Docx, part: &str) -> String {

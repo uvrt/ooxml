@@ -246,7 +246,7 @@ def test_definitions_meet_each_providers_rules_with_batch_sent_non_strict(toolbo
 
 
 DECK_CHECK = ("slides", "include", "boxes", "spacing", "contrast", "scale")
-TEXT_CHECK = ("pages", "include", "min_size", "styles", "range", "copies", "scale")
+TEXT_CHECK = ("pages", "include", "contrast", "min_size", "styles", "range", "copies", "scale")
 #: check's scale (round 36, R31): its nested optional fields.
 SCALE_OPTIONAL = ("scale.steps[].min", "scale.steps[].max", "scale.steps[].value",
                   "scale.steps[].text", "scale.steps[].label", "scale.name", "scale.show")
@@ -298,7 +298,7 @@ def test_each_kinds_toolbox_is_sent_check_with_its_own_parameters_only():
         session = box.session(clock=CLOCK)
         session.open(synthetic.outer_package(), "text.docx")
         # an older prompt's deck parameter still reaches the handler and its refusal
-        for name, value in (("boxes", True), ("spacing", 8), ("contrast", 4.5), ("slides", ["1"])):
+        for name, value in (("boxes", True), ("spacing", 8), ("slides", ["1"])):
             refused = call(box, session, "check", doc="d1", **{name: value})
             assert refused.error.code == "invalid_arguments" and refused.error.field == name
             assert refused.error.message == f"{name} is not a docx parameter"
@@ -317,7 +317,7 @@ def test_each_kinds_toolbox_is_sent_check_with_its_own_parameters_only():
     assert set(shared.definition("check").canonical["properties"]) == {
         "doc", *DECK_CHECK, *TEXT_CHECK}
     assert set(text.schema["properties"]) == set(shared.SPECS["check"].schema["properties"])
-    assert text.foreign_fields() == ["slides", "boxes", "spacing", "contrast"]
+    assert text.foreign_fields() == ["slides", "boxes", "spacing"]
 
 
 def _sent(name, *kinds):
@@ -418,7 +418,7 @@ def test_another_kinds_parameter_at_its_default_is_ignored_with_a_warning():
             "pages ignored: it applies to docx, not to this pptx document",
             "styles ignored: it applies to docx, not to this pptx document"]
         # a value that asks for something is the handler's to refuse, as before
-        for name, value in (("boxes", True), ("slides", ["1"]), ("spacing", 0), ("contrast", 4.5)):
+        for name, value in (("boxes", True), ("slides", ["1"]), ("spacing", 0)):
             refused = call(box, session, "check", doc="d1", **{name: value})
             assert refused.error.field == name, name
         assert call(box, session, "check", doc="d2", styles=["Body"]).error.field == "styles"

@@ -2,8 +2,7 @@
 //! (docx2svg's `decoration_rects`, measured there): highlight and run shading across the
 //! line's text rows; single, words, double, thick, dotted and dash underlines from the
 //! face's `post` table; single and double strikethrough from its `OS/2` table -- and a note
-//! separator's line (`_separator`); a line's decorations (`_decorate`), and its automatic
-//! text drawn white on a dark cell.
+//! separator's line (`_separator`); a line's decorations (`_decorate`).
 //!
 //! Must not: decide what a span is or where its line is.
 
@@ -212,17 +211,6 @@ pub(super) fn separator_rule(
         (None, None) => (x + Px::points(Q::from_integer(144))).round_half_up(),
     };
     Some((whole(x0), whole(top), whole(x1 - x0), whole(thick)))
-}
-
-/// Automatic text on a dark cell fill drawn white, where the paragraph has no background:
-/// the spans with no colour, highlight or shading of their own.
-pub(super) fn white_text(spans: &mut [Span]) {
-    for span in spans
-        .iter_mut()
-        .filter(|s| s.color.is_none() && s.highlight.is_none() && s.shading.is_none())
-    {
-        span.color = Some("FFFFFF".to_owned());
-    }
 }
 
 /// The decorations of a line's spans (`_decorate`).

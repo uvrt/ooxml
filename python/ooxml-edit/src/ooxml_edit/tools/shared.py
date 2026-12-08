@@ -467,9 +467,8 @@ SPECS: dict[str, Spec] = {spec.name: spec for spec in [
                             "pt; 8 is usual.", minimum=0, maximum=200, optional=True),
           # T2 (round 15): text in low contrast with what is behind it, measured.  A number
           # (the ratio), not true | ratio: one type, strict-safe, as spacing.
-          "contrast": number("Decks: also text below this contrast ratio with what is "
-                             "behind it; 4.5 is WCAG's.", minimum=1, maximum=21,
-                             optional=True),
+          "contrast": number("Also text below this contrast ratio with what is behind it; "
+                             "4.5 is WCAG's.", minimum=1, maximum=21, optional=True),
           # F8 (round 16): a document's layout facts (include layout) measure text against
           # these two; either asks for them.  A kind whose handler takes neither refuses them
           # (_with_layout_options).
@@ -494,11 +493,10 @@ SPECS: dict[str, Spec] = {spec.name: spec for spec in [
                                         or scales.reads_values(arguments)),
          # Round 23, V3: each library's toolbox is sent only its kind's parameters; a call
          # that passes another's still gets that handler's refusal (kept, as before).
-         # contrast stays a deck's: Word text against shading or a page colour is not
-         # measured (docx-agent refuses it); add "docx" here when it is.
+         # contrast is both's since W-facts WF1 (the Rust core measures a document's).
          # (In the parameters' order: the Rust definition's, lane P5a.)
          kind_fields={"slides": _SLIDES, "pages": _PAGES, "boxes": ("pptx",),
-                      "spacing": ("pptx",), "contrast": ("pptx",), "min_size": ("docx",),
+                      "spacing": ("pptx",), "min_size": ("docx",),
                       "styles": ("docx",), "range": ("docx",), "copies": ("docx",),
                       "scale": ("pptx", "docx")},
          # The facts each kind reports: a document's handler refuses a deck's; a deck's
@@ -510,7 +508,9 @@ SPECS: dict[str, Spec] = {spec.name: spec for spec in [
                                   # (DocumentFormat.number_texts).
                                   "numbers": ("pptx", "docx")}},
          kind_descriptions={"include": {"pptx": "Default: fit, collisions, validate.",
-                                        "docx": "Default: validate, reflow, fields."}}),
+                                        "docx": "Default: validate, reflow, fields."},
+                            "contrast": {"pptx": "Decks: also text below this contrast ratio "
+                                                 "with what is behind it; 4.5 is WCAG's."}}),
     # S10, S11: edit_chart reads too
     Spec("edit_chart",
          "Add, read or change a chart. add: a new chart, styled as Office inserts one. read: "

@@ -183,7 +183,7 @@ fn validate_always_says_its_warnings_beside_its_problems() {
 fn a_decks_arguments_are_refused_naming_what_a_document_takes() {
     let (first, _) = versions();
     let last = LastCheck::default();
-    for (name, value) in [("boxes", json!(true)), ("spacing", json!(8)), ("contrast", json!(4.5))] {
+    for (name, value) in [("boxes", json!(true)), ("spacing", json!(8))] {
         let reply = checked(&first, 1, json!({"doc": "d1", name: value}), &last, None);
         assert_eq!(reply["error"]["code"], "invalid_arguments", "{reply}");
         assert_eq!(reply["error"]["field"], name);
