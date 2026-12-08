@@ -16,6 +16,7 @@
 //! a frame, or release a relationship (the edit settles its parts).
 
 use crate::new_parts::{a, p, A, R};
+use crate::new_shapes::adopt_placeholder;
 use crate::reshape::{replaced, shape_at, with_shape};
 use ooxml_drawingml::shape_props::{preset_geometry, xfrm, Transform};
 use ooxml_drawingml::svg_picture::{ASVG_NS, SVG_BLIP_EXT_URI, SVG_CONTENT_TYPE};
@@ -383,6 +384,21 @@ pub fn crop((width, height): (i64, i64), pixels: Option<(u32, u32)>) -> Option<[
     })
 }
 
+/// `pic` (a new picture) cropped by `crop`: an `a:srcRect` before its stretch (0.1's
+/// outline `_add_picture` and `insert_picture`); `None` where it has no blip fill.
+pub fn cropped(pic: &mut Owned, crop: &[(&'static str, String); 2]) -> Option<()> {
+    let fill = pic.child("blipFill")?;
+    let a_name = fill.read_child("blip").map(|b| b.name().clone())?;
+    let mut rect = Owned::like(&a_name, "srcRect");
+    for (side, value) in crop {
+        rect.set_attr(side, value);
+    }
+    if let Some(at) = fill.place("stretch") {
+        fill.insert(at, rect);
+    }
+    Some(())
+}
+
 /// `root` (a slide's part) with the empty picture placeholder at `path` (a `p:sp`) replaced
 /// by `pic` (0.1's `insert_picture`): `pic` cropped to its box by `crop` (an `a:srcRect`
 /// before its stretch), taking the placeholder's `p:ph` (its type and idx, first in its
@@ -402,39 +418,16 @@ pub fn filling(
         .and_then(|nv| child(nv, "ph"));
     let mut owned = Owned::open(pic);
     if let Some(crop) = crop {
-        let fill = owned.child("blipFill")?;
-        let a_name = fill.read_child("blip").map(|b| b.name().clone())?;
-        let mut rect = Owned::like(&a_name, "srcRect");
-        for (side, value) in crop {
-            rect.set_attr(side, value);
-        }
-        if let Some(at) = fill.place("stretch") {
-            fill.insert(at, rect);
-        }
+        cropped(&mut owned, crop)?;
     }
+    // 0.1 keeps an idx only where it is a number (`int(idx)`, written back as `str`)
+    let idx = ph
+        .and_then(|ph| ph.attribute(None, "idx"))
+        .filter(|i| !i.is_empty() && i.bytes().all(|b| b.is_ascii_digit()))
+        .and_then(|i| i.parse::<i64>().ok());
+    let kind = ph.and_then(|ph| ph.attribute(None, "type"));
+    adopt_placeholder(&mut owned, kind, idx)?;
     let non_visual = owned.child("nvPicPr")?;
-    let like = non_visual.name().clone();
-    let mut adopted = Owned::like(&like, "ph");
-    if let Some(ph) = ph {
-        if let Some(kind) = ph.attribute(None, "type") {
-            adopted.set_attr("type", kind);
-        }
-        // 0.1 keeps an idx only where it is a number (`int(idx)`, written back as `str`)
-        let idx = ph
-            .attribute(None, "idx")
-            .filter(|i| !i.is_empty() && i.bytes().all(|b| b.is_ascii_digit()))
-            .and_then(|i| i.parse::<u64>().ok());
-        if let Some(idx) = idx {
-            adopted.set_attr("idx", &idx.to_string());
-        }
-    }
-    non_visual.child("nvPr")?.insert(0, adopted);
-    if let Some(locks) = non_visual.child("cNvPicPr").and_then(|c| c.child("picLocks")) {
-        // 0.1 clears the locks first
-        *locks = Owned::like(&locks.name().clone(), "picLocks")
-            .with_attr("noGrp", "1")
-            .with_attr("noChangeAspect", "1");
-    }
     if let (Some(old), Some(properties)) = (old_properties, non_visual.child("cNvPr")) {
         for name in ["id", "name"] {
             if let Some(value) = old.attribute(None, name) {

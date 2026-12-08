@@ -70,8 +70,10 @@ pub fn add_picture(args: &AddPicture, call: &DeckCall<'_>) -> ToolResult<Value> 
     };
     let edit = PictureEdit {
         args,
-        image: &image,
-        pictures: call.pictures,
+        placing: Placing {
+            image: &image,
+            pictures: call.pictures,
+        },
     };
     let edited = match editor.run(&edit) {
         Ok(edited) => edited,
@@ -100,15 +102,21 @@ pub fn add_picture(args: &AddPicture, call: &DeckCall<'_>) -> ToolResult<Value> 
 }
 
 /// The bytes a call places, an SVG read as untrusted data.
-struct Image {
+pub(crate) struct Image {
     /// The bytes given.
-    data: Arc<[u8]>,
+    pub(crate) data: Arc<[u8]>,
     /// For an SVG, its own size in pixels at 96 dpi (`None`: it states none), or why it is
     /// not one 0.1 places; `None` for a bitmap.
     svg: Option<Result<Option<(f64, f64)>, String>>,
 }
 
 impl Image {
+    /// `data`, an SVG among them read as untrusted data.
+    pub(crate) fn read(data: Arc<[u8]>) -> Self {
+        let svg = looks_like_svg(&data).then(|| svg_picture::read(&data).map_err(|e| e.0));
+        Self { data, svg }
+    }
+
     /// Whether it is an SVG.
     fn is_svg(&self) -> bool {
         self.svg.is_some()
@@ -146,8 +154,7 @@ fn source(args: &AddPicture, call: &DeckCall<'_>, retry: &TryCall) -> Result<Ima
             image_blob(blobs, args.image.as_deref().unwrap_or_default(), retry)?
         }
     };
-    let svg = looks_like_svg(&data).then(|| svg_picture::read(&data).map_err(|e| e.0));
-    Ok(Image { data, svg })
+    Ok(Image::read(data))
 }
 
 /// A refusal of 0.1's library (`ArgumentError`, `invalid_arguments` with no field): its words,
@@ -159,14 +166,13 @@ fn library(message: impl Into<String>, option: &str) -> ToolError {
 /// The edit: the picture inserted, its image replaced or the placeholder filled.
 struct PictureEdit<'a> {
     args: &'a AddPicture,
-    image: &'a Image,
-    pictures: PictureInputs<'a>,
+    placing: Placing<'a>,
 }
 
-/// What a placed picture was made of: its id, its element, the bytes shown.
-struct Placed {
-    id: u64,
-    element: Element,
+/// What a placed picture was made of: its id and its element.
+pub(crate) struct Placed {
+    pub id: u64,
+    pub element: Element,
 }
 
 impl DeckEdit for PictureEdit<'_> {
@@ -192,7 +198,7 @@ impl PictureEdit<'_> {
                 ((left, top), None)
             }
         };
-        let placed = self.placed(working, &host, offset, size)?;
+        let placed = self.placing.placed(working, &host, offset, size)?;
         let tree = working.tree(&host.part)?;
         let root = with_shape_added(tree.root(), placed.element)
             .ok_or_else(|| ToolError::internal(format!("{} has no shape tree", host.part), WHERE))?;
@@ -230,10 +236,20 @@ impl PictureEdit<'_> {
             found,
         ))
     }
+}
 
+/// A picture placed as 0.1's `add_picture` places one: the image (an SVG with its drawn
+/// fallback) stored and related, its id drawn (`ppt_add_picture`, and `ppt_draft_slides`'s
+/// pictures).
+pub(crate) struct Placing<'a> {
+    pub image: &'a Image,
+    pub pictures: PictureInputs<'a>,
+}
+
+impl Placing<'_> {
     /// The picture 0.1's `add_picture` makes on `host` at `offset`, `size` EMU or its own
     /// size: an SVG's fallback drawn, the image and an SVG stored and related, its id drawn.
-    fn placed(
+    pub(crate) fn placed(
         &self,
         working: &mut Working,
         host: &Host,
@@ -329,7 +345,9 @@ impl PictureEdit<'_> {
         );
         fallback(&self.image.data, pixels, &self.pictures).map_err(|m| library(m, "image"))
     }
+}
 
+impl PictureEdit<'_> {
     /// The empty picture placeholder `found` (`element`) filled with the picture (0.1's
     /// `insert_picture`): on a slide only, empty, with a box to fill.
     fn fill(
@@ -367,8 +385,10 @@ impl PictureEdit<'_> {
             sheet: found.sheet.clone(),
             key: LedgerKey::Slide(slide),
         };
-        let placed = self.placed(working, &host, (frame.x, frame.y), Some((frame.cx, frame.cy)))?;
-        let cut = crop((frame.cx, frame.cy), image_pixel_size(&self.image.data));
+        let placed = self
+            .placing
+            .placed(working, &host, (frame.x, frame.y), Some((frame.cx, frame.cy)))?;
+        let cut = crop((frame.cx, frame.cy), image_pixel_size(&self.placing.image.data));
         let tree = working.tree(&found.part)?;
         let index = ShapeIndex::of_part(tree.root());
         let path = index
@@ -400,10 +420,10 @@ impl PictureEdit<'_> {
                 "target",
             ));
         }
-        let svg = self.image.svg_size()?;
+        let svg = self.placing.image.svg_size()?;
         let pixels: Option<(f64, f64)> = match svg {
             Some(native) => native,
-            None => image_pixel_size(&self.image.data).map(|(w, h)| (f64::from(w), f64::from(h))),
+            None => image_pixel_size(&self.placing.image.data).map(|(w, h)| (f64::from(w), f64::from(h))),
         };
         let bounds = resolved_frame(working.deck(), &found.part, &found.local);
         let keep = self.args.keep.unwrap_or(AddPictureKeep::Frame);
@@ -438,12 +458,12 @@ impl PictureEdit<'_> {
                         ))
                     }
                 };
-                self.drawn(size)?
+                self.placing.drawn(size)?
             }
-            None => Arc::clone(&self.image.data),
+            None => Arc::clone(&self.placing.image.data),
         };
         working.mutating(&found.part, &found.local)?;
-        let (embed, svg) = self.stored(working, &found.part, &png)?;
+        let (embed, svg) = self.placing.stored(working, &found.part, &png)?;
         let tree = working.tree(&found.part)?;
         if let Some(root) = with_shape(tree.root(), &found.local, |pic| reimaged(pic, &embed, svg.as_deref())) {
             working.put(&found.part, tree.with_root(Arc::new(root)));
