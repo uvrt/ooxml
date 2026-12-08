@@ -56,6 +56,20 @@ pub struct TextBoxFrame {
     pub edges: [Q; 4],
     /// What its text whose colour is automatic is drawn in (`RRGGBB`; `None`: black).
     pub colour: Option<String>,
+    /// What its text is drawn over.
+    pub fill: BoxFill,
+}
+
+/// What a text box's text is drawn over.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub enum BoxFill {
+    /// No fill: what is under the box.
+    #[default]
+    Clear,
+    /// One opaque colour (`RRGGBB`).
+    Solid(String),
+    /// A fill of more than one colour, a picture or a translucent colour: not told.
+    Other,
 }
 
 /// A text box laid out: its story placed on the page, and what docx2svg says of it.
@@ -65,6 +79,8 @@ pub struct TextBoxStory {
     pub story: Option<StoryPage>,
     /// What its automatic text is drawn in.
     pub colour: Option<String>,
+    /// What its text is drawn over.
+    pub fill: BoxFill,
     /// The width of its text column (the box less its left and right insets), px.
     pub width: Px,
     /// docx2svg's warnings of it, `(code, message)`, in the order said.
@@ -318,6 +334,7 @@ pub fn lay_out_text_box(story: &mut StoryJob<'_, '_>, job: &TextBoxJob<'_>, fram
     let mut out = TextBoxStory {
         story: None,
         colour: frame.colour.clone(),
+        fill: frame.fill.clone(),
         width: Px::ZERO,
         said: Vec::new(),
     };
@@ -493,6 +510,7 @@ mod tests {
             height,
             edges: [Q::from_integer(0); 4],
             colour: None,
+            fill: BoxFill::Clear,
         }
     }
 

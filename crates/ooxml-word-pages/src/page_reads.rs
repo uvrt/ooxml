@@ -138,6 +138,7 @@ impl Weigh for Kept {
                 + place(&l.place)
                 + l.story.as_ref().map_or(0, |(_, part)| part.len())
                 + l.sizes.len() * std::mem::size_of::<(i64, usize)>()
+                + l.inks.len() * (std::mem::size_of::<crate::ink::Ink>() + 16)
         };
         let read = self.read.read();
         let boxes = &read.boxes;

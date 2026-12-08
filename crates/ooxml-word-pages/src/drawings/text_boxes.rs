@@ -4,7 +4,8 @@
 //! coordinates); how far in from each side its text area starts -- its geometry's text
 //! rectangle less half the width its outline states, drawn or not (`make_text_box_probe.py`)
 //! -- and what its automatic text is drawn in: its style's `a:fontRef` colour, else white
-//! on a solid fill darker than [`AUTOMATIC_WHITE_BELOW`] (`make_dml_probe.py`).
+//! on a solid fill dark as Word measures it ([`ooxml_word_layout::paint::white_on`], probe
+//! C1).
 //!
 //! Must not: lay the text out (the layout does, from each [`TextBoxFrame`]), or paint.
 
@@ -17,14 +18,11 @@ use ooxml_drawingml::read::geometry as read_geometry;
 use ooxml_drawingml::source::GeometrySpec;
 use ooxml_render::geometry::{text_rect, TextGeometry};
 use ooxml_schema::a;
-use ooxml_word_layout::geometry::text_box::TextBoxFrame;
+use ooxml_word_layout::geometry::text_box::{BoxFill, TextBoxFrame};
+use ooxml_word_layout::paint::white_on;
 use ooxml_word_model::model::Graphic;
 use ooxml_xml::view::child;
 use std::sync::Arc;
-
-/// Automatic text on a fill darker than this is drawn white (the fill's Rec. 601 luma,
-/// 0-255; measured between 72 and 75.1).
-pub const AUTOMATIC_WHITE_BELOW: f64 = 74.0;
 
 /// EMU per device px.
 const EMU_PER_PX: i128 = 3048;
@@ -118,9 +116,25 @@ fn text_area_edges(graphic: &Graphic, paint: &Paint, colours: &WordColours<'_>, 
     ]
 }
 
+/// What a shape's text is drawn over: its fill as drawn, else its style's.
+fn box_fill(paint: &Paint, colours: &WordColours<'_>) -> BoxFill {
+    let mut said = Said::new();
+    let fill = match &paint.fill {
+        Some(f) => colours.fill(f, None, None, &mut said),
+        None => colours.style_fill(paint.style.as_ref().and_then(|s| s.fill.as_ref()), &mut said),
+    };
+    match fill {
+        None | Some(Fill::None) => BoxFill::Clear,
+        Some(Fill::Solid(colour)) if colour.alpha >= 1.0 => {
+            BoxFill::Solid(colour.hex.trim_start_matches('#').to_ascii_uppercase())
+        }
+        Some(_) => BoxFill::Other,
+    }
+}
+
 /// What a shape's text whose colour is automatic is drawn in, `RRGGBB` (`None`: black):
-/// its style's `a:fontRef` colour where it names one, else white on a solid fill darker
-/// than [`AUTOMATIC_WHITE_BELOW`] (`automatic_text_colour`).
+/// its style's `a:fontRef` colour where it names one, else white on a solid fill dark
+/// as Word measures it ([`white_on`]).
 fn automatic_colour(paint: &Paint, colours: &WordColours<'_>) -> Option<String> {
     let mut said = Said::new();
     let style = paint.style.as_ref();
@@ -136,14 +150,7 @@ fn automatic_colour(paint: &Paint, colours: &WordColours<'_>) -> Option<String> 
     let Some(Fill::Solid(colour)) = fill else {
         return None;
     };
-    let hex = colour.hex.trim_start_matches('#');
-    let channel = |k: usize| {
-        hex.get(k..k + 2)
-            .and_then(|c| u8::from_str_radix(c, 16).ok())
-            .map_or(0.0, f64::from)
-    };
-    let luma = 0.299 * channel(0) + 0.587 * channel(2) + 0.114 * channel(4);
-    (luma < AUTOMATIC_WHITE_BELOW).then(|| "FFFFFF".to_owned())
+    white_on(&colour.hex).then(|| "FFFFFF".to_owned())
 }
 
 /// A shape holding text in its box `at` (as the drawing is painted), as the layout lays
@@ -165,6 +172,7 @@ pub fn frame(graphic: &Arc<Graphic>, at: &PxBox, colours: &WordColours<'_>) -> T
         height: at.height,
         edges: text_area_edges(graphic, &paint, colours, size),
         colour: automatic_colour(&paint, colours),
+        fill: box_fill(&paint, colours),
     }
 }
 
@@ -196,8 +204,8 @@ mod tests {
             })),
             ..Paint::default()
         };
-        assert_eq!(automatic_colour(&solid("484848"), &colours).as_deref(), Some("FFFFFF"));
-        assert_eq!(automatic_colour(&solid("4C4C4C"), &colours), None);
+        assert_eq!(automatic_colour(&solid("3B3B3B"), &colours).as_deref(), Some("FFFFFF"));
+        assert_eq!(automatic_colour(&solid("3C3C3C"), &colours), None);
         assert_eq!(automatic_colour(&Paint::default(), &colours), None);
     }
 }

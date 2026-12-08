@@ -197,6 +197,8 @@ ALLOWED_DECISIONS = frozenset({"structured-problems-2026-11-25", "optimistic-bat
                                "render-width-smallest-text-2026-12-06",
                                # a workbook save reads back the net change since the open, not every write
                                "xlsx-save-verify-net-2026-12-06",
+                               "word-check-contrast-2026-12-06",
+                               "word-automatic-white-2026-12-08",
                                "deck-template-views-wait-2026-12-08",
                                "image-cache-bytes-wait-2026-12-08"})
 #: Repository folders whose files an input may name instead of a copy in host/inputs.
