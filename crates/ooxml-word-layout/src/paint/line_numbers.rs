@@ -216,6 +216,7 @@ pub fn number_span(
         italic: format.italic,
         half_points: format.half_points,
         color: super::spans::colour(props.get("color").and_then(Value::str)),
+        automatic: false,
         underline: None,
         strike: false,
         double_strike: false,

@@ -295,10 +295,12 @@ def test_check_takes_a_spacing_threshold_in_points():
 
 
 def test_check_takes_a_contrast_ratio():
-    """Round 15, T2: ``contrast`` asks a deck's check for text below that contrast ratio."""
+    """Round 15, T2: ``contrast`` asks a deck's check for text below that contrast ratio;
+    W-facts WF1: a document's too (a deck's toolbox keeps its "Decks:" description)."""
     tool = shared.definition("check")
     contrast = tool.canonical["properties"]["contrast"]
-    assert contrast["type"] == "number" and contrast["description"].startswith("Decks:")
+    assert contrast["type"] == "number" and contrast["description"].startswith("Also text below")
+    assert tool.kind_descriptions["contrast"]["pptx"].startswith("Decks:")
     assert validate_call(tool.schema, {"doc": "d1", "contrast": 4.5})["contrast"] == 4.5
     for wrong in (0.5, 22, True):
         with pytest.raises(CallError):

@@ -14,6 +14,7 @@
 //!
 //! Must not: paint (the engine does), or judge what it measures.
 
+use crate::ink::{inks, Ink, Under};
 use crate::layout_facts::{story_kind, In};
 use ooxml_word_layout::paint::{ItemName, PaintedLine, Span, SpanKind};
 use ooxml_word_layout::px::Px;
@@ -203,6 +204,8 @@ pub struct LineText {
     pub ink: Option<(Px, Px)>,
     /// Its longest run of characters without a space, device px (`_line_widths`).
     pub widest: Option<Px>,
+    /// What its text is drawn in and over, where the page's read asked ([`LineText::over`]).
+    pub inks: Vec<Ink>,
 }
 
 /// White space as Python's `str.isspace` says it (Rust's `White_Space` and the four
@@ -267,6 +270,14 @@ impl LineText {
             sizes,
             ink,
             widest: ink.and(widest.or(Some(Px::ZERO))),
+            inks: Vec::new(),
         }
+    }
+
+    /// With `line`'s inks over what is `under` it.
+    #[must_use]
+    pub fn over(mut self, line: &PaintedLine, under: &Under<'_>) -> LineText {
+        self.inks = inks(line, under);
+        self
     }
 }
