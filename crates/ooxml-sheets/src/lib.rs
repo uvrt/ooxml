@@ -37,6 +37,7 @@ mod error;
 pub mod exact;
 pub mod formula;
 mod items;
+pub mod manage;
 pub mod policy;
 mod read;
 pub mod redact;

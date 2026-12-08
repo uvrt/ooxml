@@ -203,8 +203,9 @@ fn free_rows(head: &Head<'_>) -> HashMap<String, Vec<Area>> {
     out
 }
 
-/// `bad_policy`'s way out: what the session may write (`describe`'s `writable`).
-fn describe(doc: &str) -> WayOut {
+/// `bad_policy`'s way out: what the session may write (`describe`'s `writable`); a sheet
+/// operation's where 0.1 offered none.
+pub(crate) fn describe(doc: &str) -> WayOut {
     let mut arguments = Map::new();
     arguments.insert("doc".into(), Value::from(doc));
     WayOut::call(TryCall {
