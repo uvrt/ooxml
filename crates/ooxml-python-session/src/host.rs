@@ -106,7 +106,9 @@ static FONT_BUNDLE: OnceLock<Option<PathBuf>> = OnceLock::new();
 /// module keeps as [`font_bundle`] and names `FONT_BUNDLE`. Called once, at import.
 pub(crate) fn find_font_bundle(py: Python<'_>) -> Option<PathBuf> {
     let found = (|| -> PyResult<PathBuf> {
-        let files = py.import("importlib.resources")?.call_method1("files", ("ooxml_fonts",))?;
+        let files = py
+            .import("importlib.resources")?
+            .call_method1("files", ("ooxml_fonts",))?;
         let folder = files.call_method1("joinpath", ("files",))?;
         py.import("os")?.call_method1("fspath", (folder,))?.extract()
     })();
@@ -305,7 +307,9 @@ impl PyHost {
             assets: offers(DocKind::Docx),
         };
         // (read only where the toolbox offers decks: another kind's host holds them as packages)
-        let decks = kinds.as_ref().is_none_or(|k| k.iter().any(|k| k == DocKind::Pptx.as_str()));
+        let decks = kinds
+            .as_ref()
+            .is_none_or(|k| k.iter().any(|k| k == DocKind::Pptx.as_str()));
         let fonts = decks.then(|| py.detach(|| deck_fonts((deck_font_dirs.unwrap_or_default(), font_bundle()))));
         let deck = deck_format(offers(DocKind::Pptx), deck_min_text_size, fonts)?;
         let book = workbook_format(workbook)?;
