@@ -34,10 +34,10 @@ mod minimum;
 mod place;
 pub mod problems;
 pub mod read;
-pub mod render;
 #[cfg(test)]
 mod recorder;
 mod register;
+pub mod render;
 pub mod save_document;
 pub mod shapes;
 pub mod slide_refs;

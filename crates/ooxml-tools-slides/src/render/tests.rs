@@ -55,7 +55,9 @@ fn with_runs(runs: &str) -> Deck {
 }
 
 fn run_of(size: u32, extra: &str, text: &str) -> String {
-    format!(r#"<a:r><a:rPr lang="en-US" sz="{size}"{extra}><a:latin typeface="Calibri"/></a:rPr><a:t>{text}</a:t></a:r>"#)
+    format!(
+        r#"<a:r><a:rPr lang="en-US" sz="{size}"{extra}><a:latin typeface="Calibri"/></a:rPr><a:t>{text}</a:t></a:r>"#
+    )
 }
 
 fn render_with(deck: &Deck, arguments: Value, drawing: Option<&dyn DeckDrawing>) -> Value {
@@ -84,7 +86,11 @@ fn page_pt(deck: &Deck) -> f64 {
 /// ceiling (decision render-width-smallest-text-2026-12-06).
 #[test]
 fn a_slide_is_drawn_as_wide_as_its_smallest_text_needs() {
-    let deck = with_runs(&format!("{}{}", run_of(2400, "", "Title"), run_of(1200, "", "small print")));
+    let deck = with_runs(&format!(
+        "{}{}",
+        run_of(2400, "", "Title"),
+        run_of(1200, "", "small print")
+    ));
     let drawing = Asked::default();
     let reply = render_with(&deck, json!({"doc": "d1", "slides": [1]}), Some(&drawing));
     assert_eq!(reply["summary"], "Rendered slide(s) 1");
@@ -117,14 +123,22 @@ fn an_explicit_width_wins_below_the_ceiling_and_cached_says_what_was_kept() {
     let deck = with_runs(&run_of(1200, "", "Text"));
     let drawing = Asked::default();
     let ceiling = render_width(page_pt(&deck), None, None);
-    let first = render_with(&deck, json!({"doc": "d1", "slides": [1, 2], "width": 2000}), Some(&drawing));
+    let first = render_with(
+        &deck,
+        json!({"doc": "d1", "slides": [1, 2], "width": 2000}),
+        Some(&drawing),
+    );
     assert_eq!(first["data"]["cached"], json!([]));
     let ids: Vec<u32> = deck.slides().iter().map(|s| s.id).collect();
     assert_eq!(
         first["labels"],
         json!([format!("slide 1 (s:{})", ids[0]), format!("slide 2 (s:{})", ids[1])])
     );
-    let again = render_with(&deck, json!({"doc": "d1", "slides": [2], "width": 2000}), Some(&drawing));
+    let again = render_with(
+        &deck,
+        json!({"doc": "d1", "slides": [2], "width": 2000}),
+        Some(&drawing),
+    );
     assert_eq!(again["data"]["cached"], json!([2]));
     render_with(&deck, json!({"doc": "d1", "slides": [1], "width": 640}), Some(&drawing));
     let widths: Vec<u32> = drawing.drawn.lock().unwrap().iter().map(|d| d.1).collect();
@@ -155,7 +169,10 @@ fn refusals_name_the_way_out_and_draw_nothing() {
     assert_eq!(over["code"], "limit");
     assert_eq!(over["details"]["budget"], "session");
     let layout = render_with(&deck, json!({"doc": "d1", "slides": ["L2"]}), Some(&drawing));
-    assert_eq!(layout["details"]["not_supported"], "render of a layout or master on a deck");
+    assert_eq!(
+        layout["details"]["not_supported"],
+        "render of a layout or master on a deck"
+    );
     let sheet = render_with(&deck, json!({"doc": "d1", "slides": [1], "sheet": {}}), Some(&drawing));
     assert_eq!(sheet["details"]["not_supported"], "render sheet on a deck");
     let missing = render_with(&deck, json!({"doc": "d1", "slides": [99]}), Some(&drawing));

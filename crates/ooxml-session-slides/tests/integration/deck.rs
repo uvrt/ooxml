@@ -278,5 +278,8 @@ fn render_draws_with_the_host_raster_and_keeps_the_image() {
     let bare = session();
     let d = bare.open(Arc::from(DECK), DocKind::Pptx, "deck.pptx").unwrap();
     let refused = call(&bare, "render", json!({"doc": d.to_string(), "slides": [1]}));
-    assert_eq!(refused["error"]["details"]["not_supported"], json!("render without a raster"));
+    assert_eq!(
+        refused["error"]["details"]["not_supported"],
+        json!("render without a raster")
+    );
 }
