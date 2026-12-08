@@ -228,7 +228,9 @@ impl<'s> Importer<'s> {
         let mut root = Owned::open(tree.root());
         for (at, _) in root.elements().into_iter().rev() {
             let Some(node) = root.at(at) else { continue };
-            let Some(id) = node.attr("Id").map(str::to_owned) else { continue };
+            let Some(id) = node.attr("Id").map(str::to_owned) else {
+                continue;
+            };
             // the last relationship of an id is the one read (a dictionary keyed by id)
             match changes.iter().rev().find(|(held, _)| *held == id) {
                 Some((_, Some(target))) => node.set_attr("Target", target),

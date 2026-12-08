@@ -27,8 +27,8 @@ use crate::text::facts::{text_in, Spot};
 use crate::text::{write_cell_text, write_text, Found};
 
 use ooxml_provenance::facts::{facts_found, offset, place};
-use ooxml_slides::provenance::tags::{value, FACTS_TAG};
-use ooxml_slides::provenance::{facts_written, listed, Cell};
+use ooxml_slides::provenance::tags::{stored, value, FACTS_TAG};
+use ooxml_slides::provenance::{facts_record, facts_written, listed, Cell};
 use ooxml_slides::reshape::shape_at;
 use ooxml_slides::{Deck, SeenIds, ShapeId, ShapeIndex, Sheet};
 use ooxml_tools::{Refusal, ToolError, WayOut};
@@ -129,6 +129,44 @@ pub fn slide_number(deck: &Deck, name: &str) -> Result<(String, Map<String, Valu
     let mut fields = Map::new();
     fields.insert("slide".into(), Value::from(id));
     Ok((number.to_string(), fields))
+}
+
+/// The slide numbers by reference taken off the shapes of the slide `part` (and their
+/// members): copied from another deck, the slides they name are that deck's (0.1's
+/// `slidenumbers.drop`). The text stays as written; the shapes' other facts and labels stay.
+///
+/// # Errors
+/// Where a part is not XML.
+pub(crate) fn drop_slide_facts(working: &mut Working, part: &str) -> Result<(), ToolError> {
+    let internal = |e: &dyn std::fmt::Display| ToolError::internal(e.to_string(), WHERE);
+    let package = working.package_now()?;
+    let Some(tree) = package.tree(part).map_err(|e| internal(&e))? else {
+        return Ok(());
+    };
+    for indexed in ShapeIndex::of_part(tree.root()).shapes() {
+        if !shape_at(tree.root(), &indexed.path).is_some_and(has_tags) {
+            continue;
+        }
+        let record = value(&package, part, &indexed.local, FACTS_TAG)
+            .map_err(|e| internal(&e))?
+            .and_then(|text| ooxml_provenance::record(&text));
+        let facts = listed(record.as_ref(), "facts");
+        if !facts.iter().any(is_slide_fact) {
+            continue;
+        }
+        let kept: Vec<Value> = facts.into_iter().filter(|f| !is_slide_fact(f)).collect();
+        let record = facts_record(kept, listed(record.as_ref(), "labels"));
+        let text = record.map(|r| ooxml_provenance::dumps(&Value::Object(r)));
+        // as any write of a shape's facts: the tags part it stops using is released at the end
+        working.mutating(part, &indexed.local)?;
+        let package = working.package_now()?;
+        if let Some(after) =
+            stored(&package, part, &indexed.local, FACTS_TAG, text.as_deref()).map_err(|e| internal(&e))?
+        {
+            working.adopt(&after)?;
+        }
+    }
+    Ok(())
 }
 
 /// Whether `fact` is a slide number by reference (0.1's `is_slide_fact`).

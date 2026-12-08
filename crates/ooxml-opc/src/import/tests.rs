@@ -106,7 +106,10 @@ fn parts_are_copied_once_media_shared_by_bytes_and_ids_kept() {
         ]
         .map(|(a, b)| (a.to_owned(), b.to_owned()))
     );
-    assert_eq!(targets(&out, "ppt/charts/chart2.xml"), [("rId1".to_owned(), "../media/image1.png".to_owned())]);
+    assert_eq!(
+        targets(&out, "ppt/charts/chart2.xml"),
+        [("rId1".to_owned(), "../media/image1.png".to_owned())]
+    );
     assert!(!out.has_part("ppt/media/image2.png"));
     let types = out.content_types().unwrap();
     assert_eq!(types.of("ppt/slides/slide2.xml"), Some("urn:slide+xml"));
@@ -125,7 +128,10 @@ fn media_not_held_is_copied_beside_the_rest() {
         shared_by_bytes: &media,
     };
     let out = imported(&source, &target, rules).unwrap();
-    assert_eq!(out.read("ppt/media/image1.png").unwrap().unwrap().as_ref(), b"\x89PNG red");
+    assert_eq!(
+        out.read("ppt/media/image1.png").unwrap().unwrap().as_ref(),
+        b"\x89PNG red"
+    );
 }
 
 #[test]
@@ -138,7 +144,9 @@ fn a_refused_kind_and_a_target_leaving_the_package_are_refused() {
         shared_by_bytes: &media,
     };
     let refused = imported(&source, &target, rules).unwrap_err();
-    assert!(matches!(&refused, OpcError::Refused(m) if m.contains("ppt/charts/chart1.xml relates to ppt/media/image7.png")));
+    assert!(
+        matches!(&refused, OpcError::Refused(m) if m.contains("ppt/charts/chart1.xml relates to ppt/media/image7.png"))
+    );
     let leaving = rels("<Relationship Id=\"rId1\" Type=\"urn:x\" Target=\"../../../etc/passwd\"/>");
     let (source, target) = decks(&leaving);
     let rules = Rules {
@@ -159,13 +167,18 @@ fn xml_is_parsed_and_sizes_held_under_the_target_s_limits() {
         refused: &none,
         shared_by_bytes: &media,
     };
-    assert!(matches!(imported(&broken, &target, rules), Err(OpcError::Xml { part, .. }) if part == "ppt/charts/chart1.xml"));
+    assert!(
+        matches!(imported(&broken, &target, rules), Err(OpcError::Xml { part, .. }) if part == "ppt/charts/chart1.xml")
+    );
     // a target that takes no part larger than its content types
     let types = format!("{HEAD}{TYPES}");
     let mut limits = Limits::default();
     limits.zip.max_entry_size = types.len() as u64;
     let small = Package::open(Arc::from(target.save().unwrap()), &limits).unwrap();
-    let big = format!("<c:chartSpace xmlns:c=\"urn:c\">{}</c:chartSpace>", "<c:x/>".repeat(200));
+    let big = format!(
+        "<c:chartSpace xmlns:c=\"urn:c\">{}</c:chartSpace>",
+        "<c:x/>".repeat(200)
+    );
     let large = source.with_bytes("ppt/charts/chart1.xml", Arc::from(big.into_bytes()));
     let rules = Rules {
         refused: &none,
@@ -173,6 +186,9 @@ fn xml_is_parsed_and_sizes_held_under_the_target_s_limits() {
     };
     assert!(matches!(
         imported(&large, &small, rules),
-        Err(OpcError::Zip(ZipError::Limit { what: "imported part size", .. }))
+        Err(OpcError::Zip(ZipError::Limit {
+            what: "imported part size",
+            ..
+        }))
     ));
 }

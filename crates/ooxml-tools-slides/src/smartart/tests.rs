@@ -90,6 +90,7 @@ fn step(package: &Package, arguments: &Value) -> (Result<Value, ToolError>, Pack
         sources: crate::call::DeckSources::NONE,
         checking: crate::call::DeckChecking::NONE,
         opened: None,
+        others: crate::call::DeckOthers::NONE,
     };
     let reply = EditSmartArt::accept(arguments.clone(), Some("pptx")).and_then(|(args, _)| {
         let result = edit_smartart(&args, &call);

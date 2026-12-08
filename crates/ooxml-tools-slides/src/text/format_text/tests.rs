@@ -40,6 +40,7 @@ fn call<'a>(deck: &'a Deck, arguments: &'a Map<String, Value>) -> DeckCall<'a> {
         sources: crate::call::DeckSources::NONE,
         checking: crate::call::DeckChecking::NONE,
         opened: None,
+        others: crate::call::DeckOthers::NONE,
     }
 }
 

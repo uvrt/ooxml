@@ -36,6 +36,7 @@ fn a_deck_is_described_as_0_1_describes_it() {
         sources: crate::call::DeckSources::NONE,
         checking: crate::call::DeckChecking::NONE,
         opened: None,
+        others: crate::call::DeckOthers::NONE,
     };
     let done = describe(&Describe { doc: "d1".into() }, &call, &Never).unwrap();
     assert_eq!(done.summary, "1 slide(s), 1 layout(s)");
