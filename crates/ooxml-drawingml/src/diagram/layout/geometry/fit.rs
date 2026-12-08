@@ -117,8 +117,18 @@ impl<'d> Engine<'_, 'd, '_, '_> {
         fits_w && needed_h * MM_PER_PT <= room_h + 1e-9
     }
 
+    /// Whether `node`'s own box, overrun, lowers a font rule: some of its text is not sized
+    /// by hand (`custT`; text sized by hand overruns its box: pptarena-009's lProcess2, P1's
+    /// `wrap-custom-14`).
+    pub(super) fn fitted(&self, node: usize) -> bool {
+        self.texts
+            .get(node)
+            .and_then(Option::as_ref)
+            .is_some_and(|t| t.paragraphs.iter().any(|p| p.size.is_none()))
+    }
+
     pub(super) fn check_text(&mut self, node: usize, frame: Mm) {
-        if !self.fits(node, frame.w, frame.h) {
+        if self.fitted(node) && !self.fits(node, frame.w, frame.h) {
             self.overflow.push(node);
         }
         for c in self.children(node).to_vec() {
@@ -132,7 +142,7 @@ impl<'d> Engine<'_, 'd, '_, '_> {
         self.texts
             .get(node)
             .and_then(Option::as_ref)
-            .and_then(|t| t.paragraphs.iter().map(|p| style.size(p.level)).reduce(f64::max))
+            .and_then(|t| t.paragraphs.iter().map(|p| style.size_of(p)).reduce(f64::max))
             .unwrap_or(style.primary)
     }
 }
