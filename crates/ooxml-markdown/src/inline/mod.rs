@@ -27,6 +27,9 @@ pub enum Dialect {
     /// `emphasis` enabled: the formatted runs of one line ([`crate::runs`], ooxml-edit's
     /// `markdown.parse_inline`, which xlsx-agent reads a cell's text with).
     Runs,
+    /// markdown-it's `commonmark` preset with GFM tables and strikethrough, no footnotes
+    /// (pptx-agent's outline: a slide has nowhere to put one, so `[^1]` stays text).
+    Outline,
 }
 
 /// markdown-it's recursion limit (`maxNesting` of the `zero` and `commonmark` presets).
@@ -181,6 +184,19 @@ fn rules(dialect: Dialect) -> &'static [Rule] {
             links::image,
             links::footnote_inline,
             links::footnote_ref,
+            links::autolink,
+            spans::html_inline,
+            spans::entity,
+        ],
+        Dialect::Outline => &[
+            rules::text,
+            rules::newline,
+            rules::escape,
+            spans::backticks,
+            spans::strikethrough,
+            rules::emphasis,
+            links::link,
+            links::image,
             links::autolink,
             spans::html_inline,
             spans::entity,

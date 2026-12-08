@@ -44,7 +44,7 @@ pub(crate) mod cells;
 pub(crate) mod facts;
 pub mod format_text;
 pub(crate) mod holder;
-mod links;
+pub(crate) mod links;
 pub mod replace_text;
 pub(crate) mod spec;
 mod steps;

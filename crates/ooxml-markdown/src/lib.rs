@@ -54,6 +54,19 @@ pub fn parse_inline(text: &str, dialect: Dialect) -> Vec<Token> {
 /// escapes joined into the text around them.
 #[must_use]
 pub fn parse(text: &str) -> (Vec<Token>, env::Env) {
+    parse_in(text, Dialect::Document)
+}
+
+/// The tokens of a Markdown document as markdown-it-py gives them for pptx-agent's outline
+/// ([`Dialect::Outline`]: CommonMark, GFM tables and strikethrough, no footnotes), each
+/// block's inline content read into its children, escapes joined into the text around them.
+#[must_use]
+pub fn parse_outline(text: &str) -> Vec<Token> {
+    parse_in(text, Dialect::Outline).0
+}
+
+/// [`parse`] in `dialect` (`Document` or `Outline`): footnotes read in `Document` only.
+fn parse_in(text: &str, dialect: Dialect) -> (Vec<Token>, env::Env) {
     let source: Vec<char> = core::normalize(text).chars().collect();
     let mut env = env::Env::default();
     if source.is_empty() {
@@ -61,13 +74,14 @@ pub fn parse(text: &str) -> (Vec<Token>, env::Env) {
     }
     let mut tokens = {
         let mut state = block::State::new(&source, &mut env, true);
+        state.footnotes = dialect == Dialect::Document;
         let end = state.line_max;
         block::tokenize(&mut state, 0, end);
         state.tokens
     };
     for token in tokens.iter_mut().filter(|t| t.kind == Kind::Inline) {
         let content: Vec<char> = token.content.chars().collect();
-        token.children = Some(inline::parse(&content, Dialect::Document, &mut env));
+        token.children = Some(inline::parse(&content, dialect, &mut env));
     }
     let mut tokens = core::footnote_tail(tokens, &mut env);
     core::join_inline(&mut tokens);

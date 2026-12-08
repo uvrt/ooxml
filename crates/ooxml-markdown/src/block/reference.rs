@@ -200,7 +200,7 @@ pub(super) fn reference(state: &mut State<'_, '_>, start: usize, _end: usize, si
 }
 
 pub(super) fn footnote_def(state: &mut State<'_, '_>, start: usize, end: usize, silent: bool) -> bool {
-    if state.is_code_block(start) {
+    if !state.footnotes || state.is_code_block(start) {
         return false;
     }
     let begin = state.first(start);

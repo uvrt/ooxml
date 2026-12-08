@@ -601,7 +601,7 @@ fn run_marks(properties: Option<&Element>, rels: Option<&ooxml_opc::Relationship
 }
 
 /// `^[A-Za-z][A-Za-z0-9+.-]*:`.
-fn has_scheme(target: &str) -> bool {
+pub(crate) fn has_scheme(target: &str) -> bool {
     let mut chars = target.chars();
     if !chars.next().is_some_and(|c| c.is_ascii_alphabetic()) {
         return false;

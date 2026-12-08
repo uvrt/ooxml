@@ -1,7 +1,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
 
 use super::{add_slide, manage_slides};
-use crate::args::{AddSlide, ManageSlides};
+use crate::args::{AddSlide, DraftSlides, ManageSlides};
 use crate::call::DeckCall;
 use crate::recorder::Recorder;
 use ooxml_opc::{Limits, Package};
@@ -118,6 +118,9 @@ fn step_with(
     // the warnings accepting the arguments gave come first, as the host gives them
     let result: Result<(ToolResult<Value>, Vec<String>), ToolError> = match tool {
         "ppt_add_slide" => AddSlide::accept(arguments.clone(), Some("pptx")).map(|(a, w)| (add_slide(&a, &call), w)),
+        "ppt_draft_slides" => {
+            DraftSlides::accept(arguments.clone(), Some("pptx")).map(|(a, w)| (super::draft_slides(&a, &call), w))
+        }
         _ => ManageSlides::accept(arguments.clone(), Some("pptx")).map(|(a, w)| (manage_slides(&a, &call), w)),
     };
     let reply = result.and_then(|(result, mut warnings)| match result.outcome {
@@ -542,4 +545,58 @@ fn an_open_document_that_is_not_a_deck_is_refused_as_a_source() {
         (error.message(), error.field()),
         ("d3 is not an open deck", Some("source_doc"))
     );
+}
+
+/// 0.1.27's `ppt_draft_slides` on made-up decks after its tests/test_outline.py and
+/// test_tools.py (ph4-t2/t5c3/ref/ref_draft.py): a new deck, one whose layouts have Dutch
+/// names, one with two slides and notes; each case's steps and replies, and the parts the
+/// steps changed. `waits` marks an outline with a table or a picture (T5c-3b).
+const DRAFT_REFERENCE: &str = include_str!("draft-0.1.json");
+/// The cases (a table or a picture) that wait for T5c-3b, which removes the refusal.
+const WAITS: &str = "deck-draft-tables-pictures-wait-for-t5c3b-2026-12-08";
+const DRAFT_DECKS: [(&str, &[u8]); 3] = [
+    ("new", include_bytes!("draft-new.pptx")),
+    ("dutch", include_bytes!("draft-dutch.pptx")),
+    ("noted", include_bytes!("draft-noted.pptx")),
+];
+
+fn draft_deck(name: &str) -> Package {
+    let bytes = DRAFT_DECKS.iter().find(|(k, _)| *k == name).unwrap().1;
+    Package::open(Arc::from(bytes), &Limits::default()).unwrap()
+}
+
+#[test]
+fn slides_are_drafted_from_an_outline_as_0_1_drafts_them() {
+    let cases: Vec<Value> = serde_json::from_str(DRAFT_REFERENCE).unwrap();
+    assert_eq!(cases.len(), 35);
+    for case in cases {
+        let name = case["case"].as_str().unwrap();
+        let start = draft_deck(case["deck"].as_str().unwrap());
+        if case["waits"] == json!(WAITS) {
+            let given = &case["steps"][0];
+            let (reply, _) = step(&start, "ppt_draft_slides", &given["arguments"]);
+            let error = reply.unwrap_err();
+            assert_eq!(error.not_supported_form(), Some("ppt_draft_slides on a deck"), "{name}");
+            continue;
+        }
+        let package = replayed(name, &start, &case);
+        parts_as_0_1_left_them(name, &start, &package, &case["parts"]);
+    }
+}
+
+#[test]
+fn an_outline_without_a_heading_first_is_refused_with_one_that_works() {
+    let (reply, _) = step(
+        &draft_deck("new"),
+        "ppt_draft_slides",
+        &json!({"doc": "d1", "markdown": "Text first\n\n# Then a slide\n"}),
+    );
+    let error = reply.unwrap_err();
+    assert_eq!(
+        error.message(),
+        "an outline starts with a '#' heading: each slide is one"
+    );
+    // rule 2: the way out is an outline that starts as one must
+    let options = error.way_out().map(|w| w.valid_options().to_vec()).unwrap_or_default();
+    assert_eq!(options, [json!("# Title\n\n- a point")]);
 }

@@ -63,6 +63,8 @@ pub(crate) struct State<'s, 'e> {
     pub(crate) level: i32,
     /// Whether HTML is read (`html` of the preset).
     pub(crate) html: bool,
+    /// Whether footnote definitions are read (the footnote plugin).
+    pub(crate) footnotes: bool,
 }
 
 impl<'s, 'e> State<'s, 'e> {
@@ -85,6 +87,7 @@ impl<'s, 'e> State<'s, 'e> {
             parent: Parent::Root,
             level: 0,
             html,
+            footnotes: true,
         };
         let length = src.len();
         let mut start = 0;
