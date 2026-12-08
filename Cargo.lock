@@ -933,6 +933,7 @@ dependencies = [
 name = "ooxml-tools-shared"
 version = "0.1.0"
 dependencies = [
+ "ooxml-base",
  "ooxml-tools",
 ]
 

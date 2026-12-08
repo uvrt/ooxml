@@ -7,7 +7,8 @@
 //! text is laid out with ([`measure`]), geometry ([`geometry`]) and as path data
 //! ([`paths`]), fills and outlines ([`fill`]), Word's drawn arrowheads ([`arrowhead`]),
 //! effects ([`effect`]), text bodies ([`text`]), shapes, connectors, pictures and tables
-//! ([`shape`]), and elements and groups ([`element`]).
+//! ([`shape`]), elements and groups ([`element`]), and how wide a page or slide is drawn
+//! ([`width`]).
 //!
 //! Must not: parse SVG, read a part, resolve a colour or a style (the model crates do), or
 //! hold state between passes. Every value is `Send + Sync`; nothing depends on an
@@ -28,6 +29,7 @@ pub mod rules;
 pub mod shape;
 pub mod text;
 pub mod units;
+pub mod width;
 
 pub use context::{table_measurer, Painter};
 pub use element::{render_element, render_group};

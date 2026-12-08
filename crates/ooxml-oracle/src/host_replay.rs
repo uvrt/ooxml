@@ -131,6 +131,7 @@ pub const DECISIONS: [&str; 29] = [
     "png-encoder-bytes-equal-pixels-2026-12-05",
     "deck-move-checks-moved-slide-2026-12-05",
     "deck-check-misaligned-2026-12-06",
+    "render-width-smallest-text-2026-12-06",
 ];
 
 /// The known differences in `text` (the TOML subset the file uses: `[[difference]]` tables

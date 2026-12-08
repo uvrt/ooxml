@@ -6,6 +6,8 @@
 //! Owns: the arguments' types, their descriptions (Markdown beside each), and which calls
 //! of a tool only read ([`ooxml_tools::ReadsWhen`]).
 //!
+//! Also owns the store of drawn images every format's `render` keeps ([`images`]).
+//!
 //! Must not: hold a handler, or know any format's model.
 #![forbid(unsafe_code)]
 
@@ -13,6 +15,7 @@ mod check;
 mod describe;
 mod edit_smartart;
 mod find_text;
+pub mod images;
 mod render;
 mod replace_text;
 mod save_document;

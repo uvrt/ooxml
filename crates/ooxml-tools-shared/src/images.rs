@@ -1,14 +1,14 @@
-//! Owns: what a session keeps of a document's drawn pages between `render` calls
-//! ([`PageImages`]): each image by what it draws -- the page's SVG (its `data-docx-*`
-//! attributes, which the rasteriser never reads, left out), its width and the faces it is
-//! drawn with -- so a page an edit left as it was is not drawn again; a sheet whole, by its
-//! tiles and tiling; and the rasters made for a document's faces (the last few). Least
-//! recently used go first, within [`MAX_IMAGES`] and the session's memory budget.
+//! Owns: what a session keeps of a document's or a deck's drawn pages and slides between
+//! `render` calls ([`ImageStore`], over the format's raster `R`): each image by what it draws
+//! -- the page's SVG (its data attributes, which the rasteriser never reads, left out), its
+//! width and the faces it is drawn with ([`page_key`]) -- so a page an edit left as it was is
+//! not drawn again; a sheet whole, by its tiles and tiling ([`sheet_key`]); and the rasters
+//! made for a document's faces (the last few). Least recently used go first, within
+//! [`MAX_IMAGES`] and the session's memory budget.
 //!
 //! Must not: draw, or hold anything but bytes and rasters (no document, no layout).
 
 use ooxml_base::{CacheBudget, Digest, DigestKey, Digester};
-use ooxml_word_pages::png::PageRaster;
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -35,32 +35,32 @@ struct Kept {
 }
 
 /// What a document keeps of its drawn pages.
-pub struct PageImages {
+pub struct ImageStore<R> {
     budget: Option<Arc<dyn CacheBudget>>,
     images: Mutex<VecDeque<Kept>>,
-    rasters: Mutex<VecDeque<(Digest, Arc<PageRaster>)>>,
+    rasters: Mutex<VecDeque<(Digest, Arc<R>)>>,
 }
 
-impl std::fmt::Debug for PageImages {
+impl<R> std::fmt::Debug for ImageStore<R> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let images = self.images.lock().unwrap_or_else(PoisonError::into_inner).len();
-        f.debug_struct("PageImages")
+        f.debug_struct("ImageStore")
             .field("images", &images)
             .finish_non_exhaustive()
     }
 }
 
-impl Default for PageImages {
-    fn default() -> PageImages {
-        PageImages::new(None)
+impl<R> Default for ImageStore<R> {
+    fn default() -> ImageStore<R> {
+        ImageStore::new(None)
     }
 }
 
-impl PageImages {
+impl<R> ImageStore<R> {
     /// A store whose images count against `budget` (`None`: within [`MAX_IMAGES`] only).
     #[must_use]
-    pub fn new(budget: Option<Arc<dyn CacheBudget>>) -> PageImages {
-        PageImages {
+    pub fn new(budget: Option<Arc<dyn CacheBudget>>) -> ImageStore<R> {
+        ImageStore {
             budget,
             images: Mutex::new(VecDeque::new()),
             rasters: Mutex::new(VecDeque::new()),
@@ -90,7 +90,7 @@ impl PageImages {
         self.put_noted(key, png, Arc::from(Vec::new()));
     }
 
-    /// [`PageImages::put`], with what its drawing noted of its pictures.
+    /// [`ImageStore::put`], with what its drawing noted of its pictures.
     pub fn put_noted(&self, key: ImageKey, png: Arc<[u8]>, notes: PictureNotes) {
         let mut images = self.images.lock().unwrap_or_else(PoisonError::into_inner);
         if images.iter().any(|k| k.key == key) {
@@ -119,7 +119,7 @@ impl PageImages {
     }
 
     /// The raster kept for faces `key`, or the one `make` makes, kept.
-    pub fn raster(&self, key: Digest, make: impl FnOnce() -> PageRaster) -> Arc<PageRaster> {
+    pub fn raster(&self, key: Digest, make: impl FnOnce() -> R) -> Arc<R> {
         {
             let rasters = self.rasters.lock().unwrap_or_else(PoisonError::into_inner);
             if let Some((_, raster)) = rasters.iter().find(|(k, _)| *k == key) {
@@ -141,7 +141,7 @@ impl PageImages {
     }
 }
 
-impl Drop for PageImages {
+impl<R> Drop for ImageStore<R> {
     fn drop(&mut self) {
         let images = self.images.get_mut().unwrap_or_else(PoisonError::into_inner);
         while !images.is_empty() {
@@ -154,14 +154,15 @@ impl Drop for PageImages {
     }
 }
 
-/// A page's key: its SVG without the `data-docx-*` attributes, drawn `width` pixels wide
-/// with the faces `faces` names.
+/// A page's key: its SVG without the attributes named `data` and a suffix (Word's
+/// ` data-docx-`: `data-docx-path="..."`), drawn `width` pixels wide with the faces `faces`
+/// names.
 #[must_use]
-pub fn page_key(svg: &str, width: i64, faces: Digest) -> ImageKey {
+pub fn page_key(svg: &str, data: &str, width: i64, faces: Digest) -> ImageKey {
     let mut digester = Digester::new(KEY);
     digester.update(b"page\0");
     let mut rest = svg;
-    while let Some(at) = rest.find(" data-docx-") {
+    while let Some(at) = rest.find(data) {
         digester.update(rest.get(..at).unwrap_or_default().as_bytes());
         let after = rest.get(at + 1..).unwrap_or_default();
         // ` data-docx-name="value"`: the attribute ends at its value's closing quote.
@@ -199,28 +200,47 @@ pub fn sheet_key(tiles: &[ImageKey], columns: i64, width: i64) -> ImageKey {
 mod tests {
     use super::*;
 
+    const WORD: &str = " data-docx-";
+    /// The key of `<g><text>A</text></g>` at 1000 px with no faces, as Word's store made it.
+    const PINNED: &str = "[80, 54, bb, ce, ed, 8a, dd, bd, 28, a5, 6f, f4, d2, 4b, b5, 29]";
+
     #[test]
     fn the_data_attributes_are_not_in_the_key() {
         let faces = Digest::default();
         let a = page_key(
             r#"<g data-docx-path="w:body/w:p[1]" data-docx-id="p:1"><text>A</text></g>"#,
+            WORD,
             1000,
             faces,
         );
         let b = page_key(
             r#"<g data-docx-path="w:body/w:p[2]" data-docx-id="p:2"><text>A</text></g>"#,
+            WORD,
             1000,
             faces,
         );
-        let c = page_key(r#"<g data-docx-path="w:body/w:p[2]"><text>B</text></g>"#, 1000, faces);
+        let c = page_key(
+            r#"<g data-docx-path="w:body/w:p[2]"><text>B</text></g>"#,
+            WORD,
+            1000,
+            faces,
+        );
         assert_eq!(a, b);
         assert_ne!(a, c);
-        assert_ne!(a, page_key(r#"<g><text>A</text></g>"#, 800, faces));
+        assert_ne!(a, page_key(r#"<g><text>A</text></g>"#, WORD, 800, faces));
+        // the key is the digest of what is drawn, as Word's store made it before it moved here
+        let mut digester = Digester::new(KEY);
+        digester.update(b"page\0");
+        digester.update(br#"<g><text>A</text></g>"#);
+        digester.update(&1000i64.to_le_bytes());
+        digester.update(&faces.0);
+        assert_eq!(a, digester.finish());
+        assert_eq!(format!("{:02x?}", a.0), PINNED);
     }
 
     #[test]
     fn the_least_recently_used_goes_first() {
-        let store = PageImages::default();
+        let store: ImageStore<()> = ImageStore::default();
         let key = |n: u8| Digest([n; 16]);
         for n in 0..=u8::try_from(MAX_IMAGES).unwrap() {
             store.put(key(n), Arc::from(vec![n]));
