@@ -23,9 +23,9 @@ name: Rust
 # - `loom`: ooxml-store's commit path model-checked (--cfg loom, its own target dir);
 # - `oracles`: tools/rust_oracles.py -- the XML writer and the package save against
 #   ooxml-edit's on every document of the repository;
-# - `models`: the DrawingML model and colours and the charts against ooxml-common's, and the
-#   preset table (the Word model against docx2svg's Python model was retired in lane
-#   svg-thin: the reads goldens hold the Word model);
+# - `presets`: ooxml-drawingml's preset table against ooxml-common's PRESETS (the DrawingML
+#   and chart differentials against ooxml-common were retired in Phase 4: Rust is the truth,
+#   the frozen gates hold the 0.1 comparison);
 # - `cargo-deny`: licences, duplicate versions, sources and advisories (deny.toml);
 # - `fuzz`: fuzz/'s twelve targets, 4 minutes each.  Not part of `required (rust)`: a find
 #   shows as a failed job with the crashing input uploaded, without blocking a merge.  On a
@@ -61,7 +61,7 @@ jobs:
       fuzz: ${{ steps.plan.outputs.rust_fuzz }}
       loom: ${{ steps.plan.outputs.rust_loom }}
       oracles: ${{ steps.plan.outputs.rust_oracles }}
-      models: ${{ steps.plan.outputs.rust_models }}
+      presets: ${{ steps.plan.outputs.rust_presets }}
       deny: ${{ steps.plan.outputs.rust_deny }}
     steps:
       - uses: actions/checkout@v4
@@ -345,42 +345,16 @@ jobs:
           target/release/examples/save_contract "$RUNNER_TEMP/saves"
           python tools/rust_oracles.py compare-saves "$RUNNER_TEMP/saves"
 
-  models:
-    name: DrawingML and charts (differential)
+  presets:
+    name: Preset table
     needs: plan
-    if: needs.plan.outputs.models == 'true'
+    if: needs.plan.outputs.presets == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      # pytest: the chart differential imports ooxml-common's test goldens.
-      - name: Install
-        run: |
-          python -m pip install --upgrade pip
-          python -m pip install pytest
-          cargo build --locked --release -p ooxml-oracle --bin ooxml-oracle
-      # DrawingML: the model and resolved colours against ooxml-common's (pptx2svg's sources
-      # importable), all presets and 20,000 generated colour cases; exits 1 on any difference.
-      - name: DrawingML differential
-        env:
-          PYTHONPATH: python/ooxml-common/src:python/pptx2svg/src
-        run: >-
-          python crates/ooxml-oracle/python/drawingml_diff.py --rust "target/release/ooxml-oracle drawingml-model"
-          --presets --swatches 20000 --tree python
-          python/ooxml-common/tests/fixtures/trees/*.xml python/ooxml-common/tests/fixtures/themes/*.xml
-      # Charts: the model and each chart laid out (both rule sets) against ooxml-common's, on
-      # every package and chart XML in the repository; Python and Rust on one machine agree to
-      # the bit.  Exits 1 on any difference.
-      - name: Chart differential
-        env:
-          PYTHONPATH: python/ooxml-common/src:python/pptx2svg/src
-        run: |
-          python crates/ooxml-oracle/python/chart_diff.py --rust "target/release/ooxml-oracle chart-model" --tree python
-          python crates/ooxml-oracle/python/chart_diff.py --rust "target/release/ooxml-oracle chart-model" --layout --tree python
       # The preset table in ooxml-drawingml equals ooxml-common's PRESETS.
       - name: Preset table is current
         env:
@@ -450,21 +424,21 @@ jobs:
 
   required-rust:
     name: required (rust)
-    needs: [plan, lint, test, replay, differential, rust-check, wheels, loom, oracles, models, cargo-deny]
+    needs: [plan, lint, test, replay, differential, rust-check, wheels, loom, oracles, presets, cargo-deny]
     if: always()
     runs-on: ubuntu-latest
     steps:
       - name: Every Rust job passed or was left out
         env:
-          RESULTS: ${{ needs.plan.result }} ${{ needs.lint.result }} ${{ needs.test.result }} ${{ needs.replay.result }} ${{ needs.differential.result }} ${{ needs.rust-check.result }} ${{ needs.wheels.result }} ${{ needs.loom.result }} ${{ needs.oracles.result }} ${{ needs.models.result }} ${{ needs.cargo-deny.result }}
+          RESULTS: ${{ needs.plan.result }} ${{ needs.lint.result }} ${{ needs.test.result }} ${{ needs.replay.result }} ${{ needs.differential.result }} ${{ needs.rust-check.result }} ${{ needs.wheels.result }} ${{ needs.loom.result }} ${{ needs.oracles.result }} ${{ needs.presets.result }} ${{ needs.cargo-deny.result }}
         run: |
-          echo "plan, lint, test, replay, differential, rust-check, wheels, loom, oracles, models, cargo-deny: $RESULTS"
+          echo "plan, lint, test, replay, differential, rust-check, wheels, loom, oracles, presets, cargo-deny: $RESULTS"
           for r in $RESULTS; do case "$r" in success|skipped) ;; *) exit 1 ;; esac; done
 
   # A failed nightly run opens an issue, or comments on the one still open (nightly-issue.yml).
   nightly-issue:
     name: nightly failure issue
-    needs: [plan, lint, test, replay, differential, rust-check, wheels, loom, oracles, models, cargo-deny, fuzz, required-rust]
+    needs: [plan, lint, test, replay, differential, rust-check, wheels, loom, oracles, presets, cargo-deny, fuzz, required-rust]
     if: always() && github.event_name == 'schedule' && contains(needs.*.result, 'failure')
     permissions:
       issues: write
