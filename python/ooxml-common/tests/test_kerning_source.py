@@ -117,7 +117,7 @@ def test_fonttools_measurer_follows_the_source():
 
     bundle = bundle_dir()
     if bundle is None:
-        pytest.skip("the pptx2svg-fonts bundle is not installed")
+        pytest.skip("the ooxml-fonts bundle is not installed")
     paths = {"Carlito": str(bundle / "Carlito-Regular.ttf")}
     feature = FontToolsTextMeasurer(paths).kern_between("T", "e", 20, False, "Carlito")
     legacy = FontToolsTextMeasurer(paths, kerning=kerning.POWERPOINT).kern_between("T", "e", 20, False, "Carlito")

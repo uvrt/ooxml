@@ -1,4 +1,4 @@
-//! The reader and the lookup over the open faces the repository ships (pptx2svg-fonts'
+//! The reader and the lookup over the open faces the repository ships (ooxml-fonts'
 //! files), against the values docx2svg's `fonts.Face` reads from the same files.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
 
@@ -11,7 +11,7 @@ use std::sync::Arc;
 
 pub(crate) const FILES: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
-    "/../../python/pptx2svg/packages/pptx2svg-fonts/src/pptx2svg_fonts/files"
+    "/../../python/ooxml-fonts/src/ooxml_fonts/files"
 );
 
 pub(crate) struct Disk;

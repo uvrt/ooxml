@@ -55,22 +55,25 @@ jobs:
       - name: Build
         run: |
           python -m pip install --upgrade pip build twine
-          for d in ooxml-common ooxml-edit docx2svg pptx2svg pptx2svg/packages/pptx2svg-fonts docx-agent pptx-agent xlsx-agent; do
+          for d in ooxml-common ooxml-edit docx2svg pptx2svg ooxml-fonts docx-agent pptx-agent xlsx-agent; do
             python -m build --outdir dist "python/$d"
           done
           python -m twine check dist/*
           ls -l dist
 
-      # Kept from pptx2svg's own release workflow: the wheel installs and works.
+      # Kept from pptx2svg's own release workflow: the wheel installs and works, with its font
+      # bundle (ooxml-fonts) from this build.
       - name: The pptx2svg wheel installs and works
         run: |
           python -m venv /tmp/verify
-          /tmp/verify/bin/pip install --find-links dist "pptx2svg[png]"
+          /tmp/verify/bin/pip install --find-links dist "pptx2svg[png,fonts]"
           cd /tmp
           /tmp/verify/bin/python -c "
           import pptx2svg
+          from ooxml_common.fonts import bundle_dir
           print('version', pptx2svg.__version__)
           print('backends', pptx2svg.available_backends())
+          assert bundle_dir() is not None, 'ooxml-fonts not found'
           "
           /tmp/verify/bin/pptx2svg --version
 

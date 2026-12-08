@@ -1,7 +1,7 @@
 """The shared Office font lookup: locations, each application's measured order, the face
 reader, and advance tables built from installed faces with their legacy kern pairs.
 
-Office is not needed: the OFL faces of the ``pptx2svg-fonts`` bundle stand in for an
+Office is not needed: the OFL faces of the ``ooxml-fonts`` bundle stand in for an
 application's bundle, macOS's folders and the cloud cache, linked into temporary folders
 (new links, read in place), and the tests that need them skip without the bundle.
 """
@@ -19,7 +19,7 @@ from ooxml_common.fonts.sfnt import read_sfnt, write_sfnt
 from ooxml_common.text import kerning
 
 BUNDLE = bundle_dir()
-needs_bundle = pytest.mark.skipif(BUNDLE is None, reason="the pptx2svg-fonts bundle is not installed")
+needs_bundle = pytest.mark.skipif(BUNDLE is None, reason="the ooxml-fonts bundle is not installed")
 
 
 def _link(link: Path, target: Path) -> None:

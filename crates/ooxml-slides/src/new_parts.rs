@@ -58,12 +58,14 @@ pub(crate) fn root(local: &str) -> Owned {
 }
 
 /// `p:<local>`.
-pub(crate) fn p(local: &str) -> Owned {
+#[must_use]
+pub fn p(local: &str) -> Owned {
     Owned::named(Some("p"), local, Some(P))
 }
 
 /// `a:<local>`.
-pub(crate) fn a(local: &str) -> Owned {
+#[must_use]
+pub fn a(local: &str) -> Owned {
     Owned::named(Some("a"), local, Some(A))
 }
 

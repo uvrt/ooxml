@@ -86,6 +86,13 @@ HOST_GOLDENS = "host goldens"
 HOST_GOLDENS_PREFIXES = ("crates/ooxml-oracle/host/", "crates/ooxml-oracle/python/host_goldens.py",
                          "crates/ooxml-oracle/python/host_features.py", "crates/ooxml-oracle/decisions.toml")
 
+#: The font bundle (python/ooxml-fonts, the distribution ooxml-fonts): ooxml-core's dependency, data only
+#: and no suite of its own.  Every leg that installs ooxml-core installs it from the checkout (a
+#: sibling: it is not on PyPI), and a change to it selects their suites and rust.yml's `rust` job,
+#: whose tests read its files.
+FONTS = "ooxml-fonts"
+FONTS_PREFIX = "python/ooxml-fonts/"
+
 #: The Excel oracle's driver (Phase 4 F0: moved out of xlsx-agent's tests; the E lanes measure with it):
 #: a change to it, or to what it shares with the other Office oracles, is xlsx-agent's.
 EXCEL_ORACLE_PREFIXES = ("crates/ooxml-oracle/excel/", "crates/ooxml-oracle/shared/")
@@ -108,11 +115,11 @@ FACADE_CRATES = {
 #: any event (_select).
 PACKAGES: dict[str, dict] = {
     "ooxml-common": {
-        # The font bundle is pptx2svg's sub-distribution, for tests/test_fonts.py.  (ooxml-edit,
-        # which needs ooxml-core since Phase 3 E2, is not installed: ooxml-edit's own
-        # tests/test_dates_common.py holds it to this package's tables.)
-        "uses": ["ooxml-common", "pptx2svg"],
-        "siblings": ["pptx2svg/packages/pptx2svg-fonts"],
+        # The font bundle (FONTS), for tests/test_fonts.py.  (ooxml-edit, which needs ooxml-core
+        # since Phase 3 E2, is not installed: ooxml-edit's own tests/test_dates_common.py holds
+        # it to this package's tables.)
+        "uses": ["ooxml-common", FONTS],
+        "siblings": [FONTS],
         # lxml for the tests that read with it (test_zipparts.py, test_xmlutil.py).
         "pip_extra": ["lxml>=4.9"],
         "extras": "dev",
@@ -133,10 +140,10 @@ PACKAGES: dict[str, dict] = {
     "ooxml-edit": {
         # ooxml-core (built here by maturin): the Rust host behind the Toolbox, a dependency
         # since Phase 3 E2 (ooxml_core internal, reached only through ooxml_edit.tools.hosted).
-        "uses": ["ooxml-common", "ooxml-core", "ooxml-edit"],
+        "uses": ["ooxml-common", "ooxml-core", FONTS, "ooxml-edit"],
         # On a pull request: the bindings, not the Rust core's other crates (main runs those).
         "pr_uses": ["ooxml-common", BINDINGS, "ooxml-edit"],
-        "siblings": ["ooxml-common", "ooxml-core"],
+        "siblings": ["ooxml-common", FONTS, "ooxml-core"],
         "extras": "dev",
         "min_python": "3.10",
         "pytest": [],
@@ -150,11 +157,11 @@ PACKAGES: dict[str, dict] = {
     },
     "docx2svg": {
         # A thin layer over the Rust core's layout and drawing (ooxml-core, built here by maturin).
-        "uses": ["ooxml-common", "ooxml-core", "docx2svg"],
+        "uses": ["ooxml-common", "ooxml-core", FONTS, "docx2svg"],
         # On a pull request: the bindings, not the Rust core's other crates (its tests hold the
         # layer to the core's own answers; a push to main runs them against every crate).
         "pr_uses": ["ooxml-common", BINDINGS, "docx2svg"],
-        "siblings": ["ooxml-common", "ooxml-core"],
+        "siblings": ["ooxml-common", FONTS, "ooxml-core"],
         "extras": "dev",
         "min_python": "3.10",
         "pytest": ["-n", "auto", "--durations=30"],
@@ -173,9 +180,9 @@ PACKAGES: dict[str, dict] = {
         "gil_imports": ["ooxml_core"],
     },
     "pptx2svg": {
-        "uses": ["ooxml-common", "pptx2svg"],
+        "uses": ["ooxml-common", FONTS, "pptx2svg"],
         "siblings": ["ooxml-common"],
-        "editable_siblings": ["pptx2svg/packages/pptx2svg-fonts"],
+        "editable_siblings": [FONTS],
         "extras": "dev",
         "min_python": "3.10",
         "pytest": [],
@@ -184,10 +191,10 @@ PACKAGES: dict[str, dict] = {
     },
     "docx-agent": {
         # ooxml-core (the Rust core, built here by maturin) serves its checks of ranges.
-        "uses": ["ooxml-common", "ooxml-edit", "docx2svg", "ooxml-core", "docx-agent", ORACLE_TESTS],
+        "uses": ["ooxml-common", "ooxml-edit", "docx2svg", "ooxml-core", FONTS, "docx-agent", ORACLE_TESTS],
         # The oracle's tests (ORACLE_TESTS), run after the suite on its first shard, GIL legs only.
         "also_tests": "crates/ooxml-oracle",
-        "siblings": ["ooxml-common", "ooxml-edit", "docx2svg", "ooxml-core"],
+        "siblings": ["ooxml-common", "ooxml-edit", "docx2svg", FONTS, "ooxml-core"],
         "extras": "dev,png",
         "min_python": "3.10",
         # A test past 5 minutes dumps every thread's stack (a hang is named, not a timeout).
@@ -209,10 +216,11 @@ PACKAGES: dict[str, dict] = {
     "pptx-agent": {
         # ooxml-core (the Rust core, built here by maturin) holds every deck; docx-agent (and
         # docx2svg) for tests/test_mixed.py, a toolbox of decks and Word documents.
-        "uses": ["ooxml-common", "ooxml-core", "ooxml-edit", "docx2svg", "docx-agent", "pptx-agent"],
-        # On a pull request: the bindings, not the Rust core's other crates (main runs those).
-        "pr_uses": ["ooxml-common", BINDINGS, "ooxml-edit", "pptx-agent"],
-        "siblings": ["ooxml-common", "ooxml-core", "ooxml-edit", "docx2svg", "docx-agent"],
+        "uses": ["ooxml-common", "ooxml-core", FONTS, "ooxml-edit", "docx2svg", "docx-agent", "pptx-agent"],
+        # On a pull request: the bindings and the font bundle its slides are drawn with, not the
+        # Rust core's other crates (main runs those).
+        "pr_uses": ["ooxml-common", BINDINGS, FONTS, "ooxml-edit", "pptx-agent"],
+        "siblings": ["ooxml-common", FONTS, "ooxml-core", "ooxml-edit", "docx2svg", "docx-agent"],
         "extras": "dev",
         "min_python": "3.10",
         "pytest": [],
@@ -226,14 +234,14 @@ PACKAGES: dict[str, dict] = {
     "xlsx-agent": {
         # HOST_GOLDENS: its suite replays the host goldens' mixed streams (a workbook beside a
         # Word document, tests/test_host_goldens_mixed.py).
-        "uses": ["ooxml-common", "ooxml-edit", "docx2svg", "ooxml-core", "docx-agent", "xlsx-agent", HOST_GOLDENS],
+        "uses": ["ooxml-common", "ooxml-edit", "docx2svg", "ooxml-core", FONTS, "docx-agent", "xlsx-agent", HOST_GOLDENS],
         # On a pull request: its dependencies and the Python bindings of ooxml-core, not the
         # Rust core's other crates nor the test-only siblings (main runs those).
         "pr_uses": ["ooxml-common", "ooxml-edit", BINDINGS, "xlsx-agent", HOST_GOLDENS],
         # ooxml-core (the Rust core, built here by maturin) holds every workbook; test only:
         # docx-agent (and docx2svg) for tests/test_mixed.py, a toolbox of workbooks and Word
         # documents.
-        "siblings": ["ooxml-common", "ooxml-edit", "docx2svg", "ooxml-core", "docx-agent"],
+        "siblings": ["ooxml-common", "ooxml-edit", "docx2svg", FONTS, "ooxml-core", "docx-agent"],
         "extras": "test",
         "min_python": "3.11",
         # pytest-xdist for CI only: the suite builds ooxml-core and runs serially otherwise,
@@ -285,7 +293,7 @@ BINDING_PREFIXES = ("python/ooxml-core/", "crates/python/", "crates/ooxml-python
 #: packages whose files the crates' tests read or the differential tests compare with
 #: (RUST_REFERENCE).  The lints, the dependency policy, the fuzz targets and xtask's code
 #: generation run rust.yml only.
-RUST_PREFIXES = RUST_WORKSPACE + ("crates/", "python/ooxml-core/", "rustfmt.toml", "clippy.toml", "deny.toml",
+RUST_PREFIXES = RUST_WORKSPACE + ("crates/", "python/ooxml-core/", FONTS_PREFIX, "rustfmt.toml", "clippy.toml", "deny.toml",
                                   "DEPENDENCIES.md", "fuzz/", "xtask/")
 RUST_REFERENCE = ("ooxml-common", "ooxml-edit", "docx2svg", "docx-agent")
 
@@ -304,6 +312,8 @@ def _units(path: str) -> set[str]:
         units.add(HOST_GOLDENS)
     if path.startswith(EXCEL_ORACLE_PREFIXES):
         units.add("xlsx-agent")
+    if path.startswith(FONTS_PREFIX) and not is_notes(path):
+        units.add(FONTS)
     parts = path.split("/")
     if len(parts) > 2 and parts[0] == "python" and parts[1] in PACKAGES and not is_notes(path):
         units.add(parts[1])

@@ -17,7 +17,8 @@
 //! Must not: hold logic beyond conversion (the session and the tools do the work), rely
 //! on the interpreter lock for safety (the module is declared free-threading safe: every
 //! handle is immutable or synchronised in Rust), call back into Python, or hold
-//! process-level state other than what Python's module object holds.
+//! process-level state other than what Python's module object holds and the font bundle's
+//! folder (`FONT_BUNDLE`, found once at import).
 //!
 //! The module object is `crates/python`'s (the `ooxml-python` crate, the extension module
 //! itself): [`register`] adds these names to it.
@@ -56,7 +57,9 @@ pub use version::PyVersion;
 /// `PageSetup`, `LaidPages`, `LayoutSummary`, `MemoryBudget` and `BudgetAccount`; `PageRaster`,
 /// `drawing_plan` and `element_path` (docx2svg's drawing and paths); `chunk_file` with
 /// `FileChunks`, `FileChunk` and `ChunkDelta`; the live view's `UnknownToken` and
-/// `ViewRefused`; and the refusals of an open, `StateRefused` and `NotWordPackage`.
+/// `ViewRefused`; the refusals of an open, `StateRefused` and `NotWordPackage`; and
+/// `FONT_BUNDLE`, the ooxml-fonts distribution's files folder the hosts draw decks with (`str`,
+/// `None` where it is not installed as files), found here, at import.
 ///
 /// # Errors
 /// Python's, adding a name.
@@ -86,5 +89,7 @@ pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add("ViewRefused", m.py().get_type::<view::ViewRefused>())?;
     m.add("StateRefused", m.py().get_type::<errors::StateRefused>())?;
     m.add("NotWordPackage", m.py().get_type::<errors::NotWordPackage>())?;
+    let bundle = host::find_font_bundle(m.py());
+    m.add("FONT_BUNDLE", bundle.map(|path| path.to_string_lossy().into_owned()))?;
     Ok(())
 }

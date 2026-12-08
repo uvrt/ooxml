@@ -100,7 +100,8 @@ def _call(tool: Any, doc: str) -> dict[str, Any]:
 SERVED = {"open_document", "close_document", "read_blob", "undo", "batch", "read_batch", "describe", "ppt_read_slides", "find_text",
           "replace_text", "render", "check", "save_document", "ppt_design_facts", "ppt_set_text", "ppt_format_text", "ppt_add_shape",
           "ppt_add_connector", "ppt_set_shape", "ppt_arrange", "ppt_add_picture", "ppt_add_table",
-          "ppt_edit_table", "edit_chart", "edit_smartart", "ppt_add_slide", "ppt_draft_slides", "ppt_manage_slides"}
+          "ppt_edit_table", "edit_chart", "edit_smartart", "ppt_add_slide", "ppt_draft_slides", "ppt_manage_slides",
+          "ppt_edit_master"}
 
 
 @pytest.mark.parametrize("name", sorted(t.name for t in TOOLS if t.name not in SERVED | {"new_document"}))
@@ -121,7 +122,7 @@ def test_every_deck_tool_is_refused_not_supported_changing_nothing(toolbox, name
                                            "ppt_add_connector", "ppt_set_shape", "ppt_arrange",
                                            "ppt_add_picture", "ppt_add_table", "ppt_edit_table",
                                            "edit_chart", "edit_smartart", "ppt_add_slide",
-                                           "ppt_draft_slides", "ppt_manage_slides"]
+                                           "ppt_draft_slides", "ppt_manage_slides", "ppt_edit_master"]
     assert session.save(doc).data == before
 
 
@@ -163,25 +164,17 @@ def test_a_check_of_numbers_on_a_deck_reads_its_texts(toolbox):
     assert "numbers" in result.data
 
 
-def test_an_svg_fallback_is_drawn_with_the_folders_0_1_drew_it_with(monkeypatch, tmp_path):
+def test_an_svg_fallback_is_drawn_with_the_folders_0_1_drew_it_with(monkeypatch):
     # 0.1's svg_to_png: the session's font_dirs, else OOXML_FONT_DIRS ([] reads neither), then
-    # the bundle where it is installed; the system's fonts only without one. 0.1 measured a
-    # deck's text with the session's folders alone, so the host is handed the two apart.
-    from ooxml_common import fonts
-
+    # the bundle (the host's own, ooxml-fonts: ooxml-core's tests/test_module.py); the system's
+    # fonts only without one. 0.1 measured a deck's text with the session's folders alone, so
+    # the host is handed those.
     from pptx_agent.tools import hosting
 
-    bundle = tmp_path / "bundle"
-    bundle.mkdir()
     monkeypatch.setenv("OOXML_FONT_DIRS", "/env/fonts")
-    monkeypatch.setattr(fonts, "bundle_dir", lambda: bundle)
-    assert hosting.deck_fonts(None) == (["/env/fonts"], str(bundle))
-    assert hosting.deck_fonts(("/app/fonts",)) == (["/app/fonts"], str(bundle))
-    assert hosting.deck_fonts(()) == ([], str(bundle))
-    monkeypatch.setattr(fonts, "bundle_dir", lambda: None)
-    assert hosting.deck_fonts(None) == (["/env/fonts"], None)
-    assert hosting.deck_fonts(("/app/fonts",)) == (["/app/fonts"], None)
-    assert hosting.deck_fonts(()) == ([], None)
+    assert hosting.deck_fonts(None) == ["/env/fonts"]
+    assert hosting.deck_fonts(("/app/fonts",)) == ["/app/fonts"]
+    assert hosting.deck_fonts(()) == []
 
 
 def test_a_sessions_font_folders_reach_an_svg_fallback(monkeypatch):

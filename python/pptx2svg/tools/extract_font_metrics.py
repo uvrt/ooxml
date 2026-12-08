@@ -5,7 +5,7 @@ The whole point of the metrics table is that layout is computed from the *same* 
 widths the rasteriser will draw with.  Keeping that true by hand does not work -- the
 table this replaces was copied out of pptx-glimpse, and by the time it was checked its
 Noto Sans JP column disagreed with the shipped Noto Sans JP for 186 of 191 characters.
-So the table is generated, from the exact font files the ``pptx2svg-fonts``
+So the table is generated, from the exact font files the ``ooxml-fonts``
 distribution ships, and a test re-runs this and fails if the checked-in file drifts.
 
 Aptos is the one entry with no font behind it.  Microsoft's new Office default is
@@ -66,8 +66,8 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 sys.path.insert(0, str(ROOT / "src"))
-# So a source checkout works without `pip install -e packages/pptx2svg-fonts`.
-sys.path.insert(0, str(ROOT / "packages" / "pptx2svg-fonts" / "src"))
+# So a source checkout works without `pip install -e ../ooxml-fonts`.
+sys.path.insert(0, str(ROOT.parent / "ooxml-fonts" / "src"))
 
 
 
@@ -553,9 +553,9 @@ def source_faces() -> dict[str, tuple[Path, Path, int | None]]:
     bundle = bundle_dir()
     if bundle is None:
         raise SystemExit(
-            "the pptx2svg-fonts distribution is not importable, so there are no font\n"
+            "the ooxml-fonts distribution is not importable, so there are no font\n"
             "files to measure.  Install it from this checkout with\n"
-            "    pip install -e packages/pptx2svg-fonts"
+            "    pip install -e ../ooxml-fonts"
         )
     return {
         "Carlito": (bundle / "Carlito-Regular.ttf", bundle / "Carlito-Bold.ttf", None),
@@ -1286,14 +1286,14 @@ def render_entry(key: str, face: dict, note: str) -> str:
 
 
 NOTES = {
-    "Carlito": "metric-compatible with Calibri; shipped in pptx2svg-fonts",
-    "Arimo": "metric-compatible with Arial and Helvetica; shipped in pptx2svg-fonts",
-    "Tinos": "metric-compatible with Times New Roman; shipped in pptx2svg-fonts",
-    "Cousine": "metric-compatible with Courier New; shipped in pptx2svg-fonts",
-    "Caladea": "the closest serif we ship to Cambria; shipped in pptx2svg-fonts",
-    "Noto Sans JP": "stands in for Japanese faces; shipped in pptx2svg-fonts",
-    "Lato": "itself; shipped in pptx2svg-fonts",
-    "Raleway": "itself; shipped in pptx2svg-fonts",
+    "Carlito": "metric-compatible with Calibri; shipped in ooxml-fonts",
+    "Arimo": "metric-compatible with Arial and Helvetica; shipped in ooxml-fonts",
+    "Tinos": "metric-compatible with Times New Roman; shipped in ooxml-fonts",
+    "Cousine": "metric-compatible with Courier New; shipped in ooxml-fonts",
+    "Caladea": "the closest serif we ship to Cambria; shipped in ooxml-fonts",
+    "Noto Sans JP": "stands in for Japanese faces; shipped in ooxml-fonts",
+    "Lato": "itself; shipped in ooxml-fonts",
+    "Raleway": "itself; shipped in ooxml-fonts",
     "Cambria": "MEASURED ONLY -- proprietary; Caladea is 4.5% narrower, so it is not it",
     "Aptos": "MEASURED ONLY -- proprietary, no clone exists, drawn with a substitute",
     "Aptos Display": "MEASURED ONLY -- Office cloud font, no clone exists",

@@ -30,7 +30,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
-sys.path[:0] = [str(ROOT / "src"), str(ROOT / "packages/pptx2svg-fonts/src"), str(ROOT / "tools")]
+sys.path[:0] = [str(ROOT / "src"), str(ROOT.parent / "ooxml-fonts/src"), str(ROOT / "tools")]
 
 #: Two origins on the same line never differ by more than this many points vertically.
 SAME_LINE_PT = 2.0

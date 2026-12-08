@@ -3,7 +3,7 @@
 The precedence both renderers follow: an explicit ``font_dirs`` (even an empty one), else
 the environment variable, else nothing -- and whichever applies is searched before the
 operating system's folders, added to them, never in their place.  The face is an OFL face
-of the ``pptx2svg-fonts`` bundle, copied to a temporary folder; the tests that need it skip
+of the ``ooxml-fonts`` bundle, copied to a temporary folder; the tests that need it skip
 without the bundle.
 """
 
@@ -19,7 +19,7 @@ from ooxml_common.fonts import bundle_dir, office
 from ooxml_common.fonts.check import check_families
 
 BUNDLE = bundle_dir()
-needs_bundle = pytest.mark.skipif(BUNDLE is None, reason="the pptx2svg-fonts bundle is not installed")
+needs_bundle = pytest.mark.skipif(BUNDLE is None, reason="the ooxml-fonts bundle is not installed")
 
 
 @pytest.fixture

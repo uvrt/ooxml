@@ -80,7 +80,8 @@ fn make_break(paragraph: &Element, properties: Option<&Element>) -> Element {
 
 /// `paragraph_like`: a new paragraph formatted like `template` (its `a:pPr`, its last run's
 /// properties, its end's).
-fn paragraph_like(template: &Element, value: &str) -> Element {
+#[must_use]
+pub fn paragraph_like(template: &Element, value: &str) -> Element {
     let mut children = Vec::new();
     if let Some(properties) = a_child(template, "pPr") {
         children.push(Node::Element(Arc::clone(properties)));

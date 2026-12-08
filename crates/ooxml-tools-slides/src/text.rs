@@ -55,7 +55,7 @@ pub const MAX_ITEM_FITS: usize = 3;
 /// PresentationML's namespace.
 const PML: &str = "http://schemas.openxmlformats.org/presentationml/2006/main";
 /// The placeholders whose text is content, never a prompt.
-const HEADER_FOOTER: [&str; 4] = ["dt", "ftr", "sldNum", "hdr"];
+pub(crate) const HEADER_FOOTER: [&str; 4] = ["dt", "ftr", "sldNum", "hdr"];
 
 /// One item as it is written: its target and its text.
 struct Item {
@@ -845,7 +845,7 @@ fn written(shape: &Element, value: &str, on_layout: bool) -> Option<Element> {
 
 /// `nodes` (a shape's children) with its placeholder's `hasCustomPrompt="1"` where it is a
 /// placeholder whose text is a prompt and does not say so yet; `None` otherwise.
-fn prompted(nodes: &[Node]) -> Option<Vec<Node>> {
+pub(crate) fn prompted(nodes: &[Node]) -> Option<Vec<Node>> {
     let at = nodes
         .iter()
         .position(|n| n.as_element().is_some_and(|e| local(e) == "nvSpPr"))?;

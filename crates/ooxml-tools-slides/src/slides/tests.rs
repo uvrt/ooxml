@@ -1,7 +1,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
 
 use super::{add_slide, manage_slides};
-use crate::args::{AddSlide, DraftSlides, ManageSlides};
+use crate::args::{AddSlide, DraftSlides, EditMaster, ManageSlides};
 use crate::call::DeckCall;
 use crate::recorder::Recorder;
 use ooxml_opc::{Limits, Package};
@@ -137,6 +137,9 @@ fn step_with(
         "ppt_add_slide" => AddSlide::accept(arguments.clone(), Some("pptx")).map(|(a, w)| (add_slide(&a, &call), w)),
         "ppt_draft_slides" => {
             DraftSlides::accept(arguments.clone(), Some("pptx")).map(|(a, w)| (super::draft_slides(&a, &call), w))
+        }
+        "ppt_edit_master" => {
+            EditMaster::accept(arguments.clone(), Some("pptx")).map(|(a, w)| (super::edit_master(&a, &call), w))
         }
         _ => ManageSlides::accept(arguments.clone(), Some("pptx")).map(|(a, w)| (manage_slides(&a, &call), w)),
     };
@@ -630,4 +633,55 @@ fn a_picture_naming_no_image_blob_is_refused_with_the_images_there_are() {
         ("ppt_draft_slides", ["markdown".to_owned()].as_slice())
     );
     assert!(after.part_names().iter().all(|n| !n.starts_with("ppt/slides/")));
+}
+
+/// 0.1.27's `ppt_edit_master` set_prompt, set_footer and add_placeholder on made-up decks after
+/// its tests' `template` (test_masters.py) and `run_deck` (test_layout_placeholders.py)
+/// (ph4-t2/t5d1/ref/ref_master.py), at the harness's call date.
+const MASTER_REFERENCE: &str = include_str!("master-0.1.json");
+const MASTER_DECKS: [(&str, &[u8]); 2] = [
+    ("template", include_bytes!("master-template.pptx")),
+    ("run", include_bytes!("master-run.pptx")),
+];
+
+#[test]
+fn prompts_footers_and_layout_placeholders_are_written_as_0_1_writes_them() {
+    let cases: Vec<Value> = serde_json::from_str(MASTER_REFERENCE).unwrap();
+    assert_eq!(cases.len(), 56);
+    for case in cases {
+        let name = case["case"].as_str().unwrap();
+        let bytes = MASTER_DECKS.iter().find(|(k, _)| *k == case["deck"]).unwrap().1;
+        let start = Package::open(Arc::from(bytes), &Limits::default()).unwrap();
+        let package = replayed(name, &start, &case);
+        parts_as_0_1_left_them(name, &start, &package, &case["parts"]);
+    }
+}
+
+#[test]
+fn a_prompt_on_a_slide_is_refused_with_a_layout_placeholder_to_take() {
+    // 0.1 failed here (an internal error: a slide has no `kind`); the refusal says what it is
+    let deck = Package::open(Arc::from(MASTER_DECKS[0].1), &Limits::default()).unwrap();
+    let (reply, _) = step(
+        &deck,
+        "ppt_edit_master",
+        &json!({"doc": "d1", "action": "set_prompt", "target": "257.2", "text": "x"}),
+    );
+    let error = reply.unwrap_err();
+    assert_eq!(
+        error.message(),
+        "257.2: a prompt belongs to a layout's placeholder; this is on a slide"
+    );
+    assert_eq!(error.code().as_str(), "invalid_arguments");
+    assert!(error.way_out().is_some());
+}
+
+#[test]
+fn layout_actions_wait_for_their_port() {
+    let deck = Package::open(Arc::from(MASTER_DECKS[0].1), &Limits::default()).unwrap();
+    let (reply, _) = step(
+        &deck,
+        "ppt_edit_master",
+        &json!({"doc": "d1", "action": "rename_layout", "target": "L2", "text": "x"}),
+    );
+    assert!(reply.unwrap_err().message().contains("is not supported yet"));
 }

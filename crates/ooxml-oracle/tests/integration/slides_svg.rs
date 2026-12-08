@@ -112,7 +112,7 @@ fn every_slide_painted_alike_is_marked_alike() {
     );
 }
 
-/// Drawn as PNG (the pptx2svg-fonts bundle read where it is, no system font), every slide
+/// Drawn as PNG (the ooxml-fonts bundle read where it is, no system font), every slide
 /// that paints byte for byte as 0.3.10 painted it draws pixel for pixel as 0.3.10 drew it
 /// (`frozen/pptx2svg/png/`), its pixels compared decoded (a slide's PNG is compressed
 /// otherwise than 0.3.10's); or, where it halves a picture drawn much smaller than its pixels
@@ -128,16 +128,10 @@ fn every_slide_painted_alike_draws_alike() {
 
     let oracle = Path::new(env!("CARGO_MANIFEST_DIR"));
     let frozen = oracle.join("frozen/pptx2svg");
-    let raster = SlideRaster::folders(
-        &[oracle.join("../../python/pptx2svg/packages/pptx2svg-fonts/src/pptx2svg_fonts/files")],
-        false,
-    );
+    let raster = SlideRaster::folders(&[oracle.join("../../python/ooxml-fonts/src/ooxml_fonts/files")], false);
     assert!(raster.fonts().len() >= 26, "the bundle's faces are there");
-    let direct = SlideRaster::folders(
-        &[oracle.join("../../python/pptx2svg/packages/pptx2svg-fonts/src/pptx2svg_fonts/files")],
-        false,
-    )
-    .sampling(ooxml_raster::PictureScaling::Direct);
+    let direct = SlideRaster::folders(&[oracle.join("../../python/ooxml-fonts/src/ooxml_fonts/files")], false)
+        .sampling(ooxml_raster::PictureScaling::Direct);
     let (mut alike, mut halved, mut differ) = (0, Vec::new(), Vec::new());
     for set in ["vrt", "corpus"] {
         let mut decks: Vec<_> = std::fs::read_dir(frozen.join("decks").join(set))
@@ -210,10 +204,7 @@ fn a_picture_over_its_budgets_is_noted_by_its_parts() {
 
     let oracle = Path::new(env!("CARGO_MANIFEST_DIR"));
     let frozen = oracle.join("frozen/pptx2svg");
-    let raster = SlideRaster::folders(
-        &[oracle.join("../../python/pptx2svg/packages/pptx2svg-fonts/src/pptx2svg_fonts/files")],
-        false,
-    );
+    let raster = SlideRaster::folders(&[oracle.join("../../python/ooxml-fonts/src/ooxml_fonts/files")], false);
     let mut bomb = b"\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR".to_vec();
     bomb.extend_from_slice(&65_535u32.to_be_bytes());
     bomb.extend_from_slice(&65_535u32.to_be_bytes());

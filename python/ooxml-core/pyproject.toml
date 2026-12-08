@@ -15,6 +15,10 @@ classifiers = [
 ]
 # The version is the crate's (crates/python/Cargo.toml).
 dynamic = ["version"]
+# The open fonts slides are drawn with (python/ooxml-fonts): the module finds their folder at
+# import, and every host draws decks with it.  Not on PyPI: install it with ooxml-core from a
+# release's page or the package index, or from the checkout.
+dependencies = ["ooxml-fonts>=0.1.0"]
 
 [project.optional-dependencies]
 dev = ["pytest>=7"]

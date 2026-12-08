@@ -16,7 +16,7 @@ use crate::editor::{CallEditor, Made};
 use crate::model::DeckDoc;
 use ooxml_base::pyfmt::round2;
 use ooxml_fonts::FolderTables;
-use ooxml_opc::Package;
+use ooxml_opc::{OpcError, Package};
 use ooxml_session::assets::AssetSearch;
 use ooxml_session::problems::Problem;
 use ooxml_session::{
@@ -24,7 +24,7 @@ use ooxml_session::{
     Registry, SessionError, StoreClock, Stored, StoredDoc,
 };
 use ooxml_slides::touched::{Entry, SheetKind};
-use ooxml_slides::{is_deck, Deck, PartModels, EMU_PER_POINT};
+use ooxml_slides::{is_deck, Deck, PartModels, SlidesError, EMU_PER_POINT};
 use ooxml_slides_render::SlideRaster;
 use ooxml_store::{Caller, OpTxn, Store};
 use ooxml_tools::problems::Validation;
@@ -105,6 +105,7 @@ impl Format for SlidesFormat {
             stored: Stored::new(Store::new(DeckDoc::opened(package.clone()), env.store, clock)),
             models,
             baseline,
+            presentation: deck.presentation().to_owned(),
             opened: package,
             min_text_size: self.min_text_size.clone(),
             raster: self.raster.clone(),
@@ -156,6 +157,9 @@ pub struct SlidesDoc {
     models: Arc<PartModels>,
     /// The problems it opened with (`ooxml_slides::validate`, 0.1's `validate.check()`).
     baseline: Vec<Problem>,
+    /// Its presentation part as it was opened: what an unreadable version's validation names
+    /// where the error names no part.
+    presentation: String,
     /// The package as it was opened: what a save brings `app.xml` up to date from
     /// (`ooxml_slides::app`).
     opened: Package,
@@ -202,13 +206,38 @@ impl SlidesDoc {
 
     /// `at` read as a deck.
     fn deck(&self, at: &AnyVersion) -> Result<Deck, SessionError> {
-        Deck::read_with(at.package().clone(), Arc::clone(&self.models)).map_err(SessionError::format)
+        self.read(at).map_err(SessionError::format)
+    }
+
+    /// `at` read as a deck, the deck's own error where it cannot be.
+    fn read(&self, at: &AnyVersion) -> Result<Deck, SlidesError> {
+        Deck::read_with(at.package().clone(), Arc::clone(&self.models))
     }
 
     /// `deck`'s problems against those it opened with (0.1's `validate_delta`: the save
     /// gate's comparison).
     fn validation_of(&self, deck: &Deck) -> Validation {
         ooxml_tools_slides::problems::validation(deck, &self.baseline).1
+    }
+
+    /// The validation of a version that cannot be read as a deck (`error`): one new problem,
+    /// `unreadable_part`, naming the part the error names (the presentation part as opened
+    /// where it names none).
+    fn unreadable(&self, error: &SlidesError) -> Validation {
+        let part = match error {
+            SlidesError::Package(OpcError::Xml { part, .. } | OpcError::NoPart(part)) => part,
+            _ => &self.presentation,
+        };
+        Validation::unreadable(part, self.baseline.len())
+    }
+
+    /// The checks of a version that cannot be read as a deck (`error`): no slide measured and
+    /// its validation [`Self::unreadable`], so that the reply says the check could not run
+    /// rather than carry no checks, which reads as nothing found.
+    fn unreadable_checks(&self, error: &SlidesError) -> Map<String, Value> {
+        let mut checks = Map::new();
+        checks.insert("validate".into(), self.unreadable(error).to_json());
+        checks
     }
 
     /// The checks of `deck` after a call that touched `touched` (one home for every deck
@@ -443,8 +472,15 @@ impl FormatDoc for SlidesDoc {
         Some(deck.and_then(|deck| ooxml_tools_slides::slide_refs::slide_number(&deck, name)))
     }
 
+    /// The save gate's comparison. A version that cannot be read as a deck is one new
+    /// problem, `unreadable_part`, naming the part it could not read (the presentation part as
+    /// opened where the error names none), so the gate refuses the save rather than skip the
+    /// check, as a workbook's.
     fn validation(&self, at: &AnyVersion) -> Option<Validation> {
-        Some(self.validation_of(&self.deck(at).ok()?))
+        Some(match self.read(at) {
+            Ok(deck) => self.validation_of(&deck),
+            Err(error) => self.unreadable(&error),
+        })
     }
 
     /// 0.1's checks after a changing call: the slides it touched (and those a layout or
@@ -459,7 +495,10 @@ impl FormatDoc for SlidesDoc {
         let renumbered = made
             .and_then(|m| m.downcast_ref::<Renumbered>())
             .map(|r| r.0.as_slice());
-        Some(self.checks_of(&self.deck(at).ok()?, renumbered.unwrap_or_default(), touched, context))
+        Some(match self.read(at) {
+            Ok(deck) => self.checks_of(&deck, renumbered.unwrap_or_default(), touched, context),
+            Err(error) => self.unreadable_checks(&error),
+        })
     }
 
     /// A batch's checks: what its ops touched read from what it changed (each slide, layout
@@ -473,7 +512,10 @@ impl FormatDoc for SlidesDoc {
         context: &CallContext,
         _cancel: &ooxml_session::CallCancel<'_>,
     ) -> Option<Map<String, Value>> {
-        let now = self.deck(after).ok()?;
+        let now = match self.read(after) {
+            Ok(now) => now,
+            Err(error) => return Some(self.unreadable_checks(&error)),
+        };
         let then = before.and_then(|b| self.deck(b).ok());
         let touched: Vec<String> = then
             .as_ref()
