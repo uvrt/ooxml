@@ -16,7 +16,7 @@
 //! letter), and so is the region detected at a header cell ([`super::detect`]): both read
 //! through [`Regions::find`], the region detected once per version.
 //!
-//! Must not: read a cell but through the version's [`SourceCache`].
+//! Must not: read a cell but through the version's [`SourceCache`] (a capacity's rows aside: [`grown`]).
 
 use super::detect::{lettered, Block, Detecting};
 use super::error::{SourceError, SourceErrorKind};
@@ -26,7 +26,7 @@ use crate::address::{
     is_address_name, nearest, quote_sheet, RangeAddress, SheetRef, Span as Extent, TableAddress, TableBase,
 };
 use crate::book::{pick_sheet, DefinedName, SheetEntry};
-use crate::cells::ReadSettings;
+use crate::cells::{read_area, ReadSettings, ValueType};
 use crate::{Area, Cell, SheetsError, Workbook, MAX_COLUMN, MAX_ROW};
 use ooxml_base::pyfmt::repr_str;
 use ooxml_base::pystr::casefold;
@@ -69,13 +69,19 @@ impl Regions {
     }
 
     /// These regions on another version of the workbook: its Excel tables read again, the
-    /// declared tables and withheld sheets kept (they are the application's).
+    /// declared tables and withheld sheets kept (they are the application's), each declared
+    /// table with a capacity holding the data rows its cells hold now ([`grown`]: a row
+    /// written by key joins it; undone, it leaves it).
     ///
     /// # Errors
     /// The workbook's parts unreadable.
     pub fn renewed(&self, workbook: &Workbook) -> Result<Regions, SheetsError> {
         Ok(Regions {
-            declared: self.declared.clone(),
+            declared: self
+                .declared
+                .iter()
+                .map(|region| grown(region, workbook))
+                .collect::<Result<_, _>>()?,
             withheld: self.withheld.clone(),
             ..Regions::of(workbook)?
         })
@@ -679,4 +685,52 @@ pub(crate) fn named(name: &str, scope: Option<&str>) -> String {
     };
     TableAddress::new(base, crate::address::Selection::default())
         .map_or_else(|_| format!("t:{name}"), |a| a.to_string())
+}
+
+/// `region` with the data rows its cells hold now, where it is a declared table with a
+/// capacity (0.1's `refresh_capacity` and `grown_to`): from its last data row down while
+/// the next row holds a value or a formula in any of its columns, within its capacity, then
+/// up while its last row is empty. Its capacity's rows are read on their own (a cell's being
+/// empty does not depend on how it reads), not through the version's [`SourceCache`].
+fn grown(region: &Region, workbook: &Workbook) -> Result<Region, SheetsError> {
+    let Some(room) = region.capacity_rows() else {
+        return Ok(region.clone());
+    };
+    let Some(sheet) = workbook.sheets().iter().find(|s| s.name == room.sheet) else {
+        return Ok(region.clone());
+    };
+    let area = Area {
+        first: Cell {
+            row: room.first,
+            column: room.left,
+        },
+        last: Cell {
+            row: room.end,
+            column: room.right,
+        },
+    };
+    let cells = read_area(workbook, sheet, area, &ReadSettings::default())?;
+    let held = |row: u32| {
+        row >= room.first
+            && cells
+                .rows
+                .get(usize::try_from(row - room.first).unwrap_or(usize::MAX))
+                .is_some_and(|r| {
+                    r.iter()
+                        .flatten()
+                        .any(|c| c.t != ValueType::Blank || c.formula.is_some())
+                })
+    };
+    let mut last = room.last;
+    while last < room.end && held(last + 1) {
+        last += 1;
+    }
+    while last >= room.first && !held(last) {
+        last -= 1;
+    }
+    Ok(if last == room.last {
+        region.clone()
+    } else {
+        region.with_last_row(last)
+    })
 }
