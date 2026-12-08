@@ -17,6 +17,7 @@ ooxml-tools-slides.workspace = true
 ooxml-tools-shared.workspace = true
 ooxml-raster.workspace = true
 ooxml-slides.workspace = true
+ooxml-slides-layout.workspace = true
 ooxml-slides-render.workspace = true
 ooxml-fonts.workspace = true
 ooxml-derive.workspace = true

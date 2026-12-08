@@ -9,9 +9,9 @@
 //!
 //! Must not: work an edit out (the tool's [`DeckEdit`] does), or outlive the call.
 
+use crate::deck_reads::DeckReads;
 use crate::model::{DeckChange, DeckDoc, DeckKey};
 use ooxml_session::{store_error, PartChange, PartContent};
-use ooxml_slides::{Deck, PartModels};
 use ooxml_store::{Caller, Command, Error, OpTxn, Snapshot, Store, Txn};
 use ooxml_tools::{Meanwhile, ToolError};
 use ooxml_tools_slides::edit::{Content, Working};
@@ -47,7 +47,8 @@ pub(crate) struct Made {
 /// A deck's editor for one call.
 pub(crate) struct CallEditor<'a> {
     pub(crate) store: &'a Store<DeckDoc>,
-    pub(crate) models: &'a Arc<PartModels>,
+    /// The deck's versions read as decks.
+    pub(crate) decks: &'a DeckReads,
     pub(crate) caller: &'a Caller,
     /// The host's batch's transaction the call's edits run in; `None`: each commits.
     pub(crate) txn: Option<&'a dyn OpTxn>,
@@ -59,7 +60,7 @@ impl DeckEditor for CallEditor<'_> {
     fn run(&self, edit: &dyn DeckEdit) -> Result<Edited, ToolError> {
         let commit = Commit {
             edit,
-            models: self.models,
+            decks: self.decks,
         };
         let (out, made) = match self.txn {
             Some(txn) => txn
@@ -138,7 +139,7 @@ impl CallEditor<'_> {
 /// A tool's edit as the deck's store runs it.
 struct Commit<'e> {
     edit: &'e dyn DeckEdit,
-    models: &'e Arc<PartModels>,
+    decks: &'e DeckReads,
 }
 
 /// Why a commit refused.
@@ -175,8 +176,13 @@ impl Command<DeckDoc> for Commit<'_> {
 
     fn prepare(&self, tx: &mut Txn<'_, DeckDoc>) -> Result<(Value, Vec<Value>), Refused> {
         let doc = tx.doc();
-        let deck = Deck::read_with(doc.package().clone(), Arc::clone(self.models))
-            .map_err(|e| Refused::Tool(ToolError::internal(e.to_string(), WHERE)))?;
+        // the version it starts from, as the call read it, until it changes anything
+        let deck = if tx.is_empty() {
+            self.decks.of(tx.base())
+        } else {
+            self.decks.read(doc.package())
+        }
+        .map_err(|e| Refused::Tool(ToolError::internal(e.to_string(), WHERE)))?;
         let mut working = Working::new(deck, doc.seen().clone());
         let out = match self.edit.prepare(&mut working) {
             Ok(out) => out,

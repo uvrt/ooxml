@@ -35,6 +35,10 @@ id = "deck-move-checks-moved-slide-2026-12-05"
 reason = "a slide move checks the moved slide, whose fit can change through slide-number fields; 0.1 did not; main's T5a ruling"
 
 [[decision]]
+id = "deck-read-cache-bytes-2026-12-08"
+reason = "an open deck keeps its versions read as decks within Limits.deck_cache_bytes (default 32 MiB, each read counted as Deck::weight), oldest let go first; main's ruling to lane ph4-perf"
+
+[[decision]]
 id = "deck-template-views-wait-2026-12-08"
 reason = "a deck render naming a layout or master waits, so the slides it names are not kept for a later render; main's CS3b ruling, removed by R3c-5"
 temporary = true

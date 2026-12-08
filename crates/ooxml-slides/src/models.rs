@@ -1,18 +1,20 @@
-//! Owns: [`PartModels`], the deck's parts read into the model ([`crate::model`]) and their
-//! shapes' local ids ([`crate::ShapeIndex`]), kept by each part's content ([`PartIdentity`])
-//! within a cache budget: the versions of a deck
-//! share it, so a version after an edit reads again only the parts the edit wrote.
+//! Owns: [`PartModels`], the deck's parts read into the model ([`crate::model`]), their
+//! shapes' local ids ([`crate::ShapeIndex`]) and their relationships, kept by each part's
+//! content ([`PartIdentity`]; relationships by their relationships part's) within a cache
+//! budget: the versions of a deck share it, so a version after an edit reads again only the
+//! parts the edit wrote.
 //!
-//! Must not: keep what a part's relationships say (that changes without its content: the
-//! deck's), or read a part another way than [`crate::model`] does.
+//! Must not: keep what a part's relationships say under the part's own content (they change
+//! without it), or read a part another way than [`crate::model`] does.
 
 use crate::ids::ShapeIndex;
-use crate::model::{self, LayoutPart, MasterPart, NotesPart, Read, SlidePart};
+use crate::model::{self, LayoutPart, MasterPart, NotesPart, PresentationProps, Read, SlidePart};
 use ooxml_derive::{CacheBudget, Memo, Weigh};
 use ooxml_drawingml::read::table_style;
 use ooxml_drawingml::read::theme::{self, Theme};
 use ooxml_drawingml::table_styles::TableStyles;
-use ooxml_opc::{OpcError, Package, PartIdentity};
+use ooxml_opc::name::{normalize, rels_for};
+use ooxml_opc::{OpcError, Package, PartIdentity, Relationships};
 use ooxml_xml::Element;
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -38,6 +40,7 @@ impl Weigh for Kept {
 enum Aspect {
     Model,
     Ids,
+    Rels,
 }
 
 /// The parts of a deck read into the model, by content, shared by its versions.
@@ -168,6 +171,23 @@ impl PartModels {
         )
     }
 
+    /// What presentation part `name` says beyond its slides.
+    pub(crate) fn presentation(
+        &self,
+        package: &Package,
+        name: &str,
+    ) -> Result<Option<Arc<PresentationProps>>, OpcError> {
+        self.get(
+            package,
+            name,
+            |root| Read::Presentation(Arc::new(model::presentation(root))),
+            |r| match r {
+                Read::Presentation(p) => Some(Arc::clone(p)),
+                _ => None,
+            },
+        )
+    }
+
     /// Theme `name`.
     pub(crate) fn theme(&self, package: &Package, name: &str) -> Result<Option<Arc<Theme>>, OpcError> {
         self.get(
@@ -206,6 +226,42 @@ impl PartModels {
                 _ => None,
             },
         )
+    }
+
+    /// The relationships of part `source` (`""`: the package's own), as
+    /// [`Package::relationships`] reads them, kept by the relationships part's content.
+    pub(crate) fn relationships(&self, package: &Package, source: &str) -> Result<Arc<Relationships>, OpcError> {
+        let source = if source.is_empty() {
+            String::new()
+        } else {
+            normalize(source)
+        };
+        let rels = rels_for(&source);
+        let Some(version) = package.part(&rels) else {
+            return Ok(Arc::default());
+        };
+        let identity = (version.identity(), Aspect::Rels);
+        let held = self.0.lock().unwrap_or_else(PoisonError::into_inner).get(&identity);
+        if let Some(Kept {
+            read: Read::Rels(found),
+            ..
+        }) = held
+        {
+            return Ok(found);
+        }
+        let found = Arc::new(package.relationships(&source)?);
+        let weight = package
+            .size(&rels)
+            .map_or(0, |s| usize::try_from(s).unwrap_or(usize::MAX));
+        let kept = Kept {
+            read: Read::Rels(Arc::clone(&found)),
+            weight,
+        };
+        self.0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(identity, kept);
+        Ok(found)
     }
 
     /// How many part reads are kept now.

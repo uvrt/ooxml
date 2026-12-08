@@ -11,6 +11,10 @@
 //! [`FolderTables`] gives the families a slide's text names, [`slide_families`]), then the
 //! recorded symbol tables, then the Office tables.
 //!
+//! A deck's faces' measure tables kept across its versions ([`FaceMemo`]): by the typefaces
+//! and cuts the deck lists and each cut's font part's content ([`PartIdentity`]), so that a
+//! version whose edit wrote no font part decodes none again.
+//!
 //! Must not: measure a line, choose between the deck's face and another (the lookup order is
 //! `ooxml_fonts`'), or write a face anywhere.
 
@@ -22,10 +26,11 @@ use ooxml_fonts::{
     decode_eot, embedding_refusal, face_fs_type, layered_tables, metrics_from_faces, EotError, FolderTables,
     OfficeFace, SourceTables, POWERPOINT_LOOKUP,
 };
+use ooxml_opc::PartIdentity;
 use ooxml_render::{TableMeasurer, POWERPOINT};
 use ooxml_slides::Deck;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 
 /// A font relationship's type.
 const REL_FONT: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/font";
@@ -94,16 +99,19 @@ impl DeckFaces {
     }
 }
 
-fn cut(deck: &Deck, rel: &str) -> Result<Arc<[u8]>, Problem> {
-    let package = deck.package();
-    let part = package
+/// The font part the presentation's relationship `rel` reaches, where it is a font's.
+fn cut_part(deck: &Deck, rel: &str) -> Option<String> {
+    deck.package()
         .relationships(deck.presentation())
         .ok()
         .and_then(|rels| rels.get(rel).cloned())
         .filter(|r| r.rel_type == REL_FONT)
         .and_then(|r| r.target_part)
-        .ok_or(Problem::Unreadable)?;
-    let payload = package.read(&part).ok().flatten().ok_or(Problem::Unreadable)?;
+}
+
+fn cut(deck: &Deck, rel: &str) -> Result<Arc<[u8]>, Problem> {
+    let part = cut_part(deck, rel).ok_or(Problem::Unreadable)?;
+    let payload = deck.package().read(&part).ok().flatten().ok_or(Problem::Unreadable)?;
     let font = decode_eot(&payload).map_err(|e| match e {
         EotError::Refused(why) => Problem::Restricted(why.to_owned()),
         other => Problem::Undecodable(other.to_string()),
@@ -151,6 +159,55 @@ pub fn deck_faces(deck: &Deck, wanted: Option<&HashSet<String>>) -> DeckFaces {
     DeckFaces { families }
 }
 
+/// The measure tables by family key of a deck's embedded faces ([`DeckFaces::tables`]).
+pub type FaceTables = BTreeMap<String, Arc<OfficeFace>>;
+
+/// What a deck's faces are made from: each family listed, its typeface and its cuts' styles
+/// and font parts' contents (`None`: the relationship reaches no font part).
+type FacesKey = Vec<(String, Vec<(bool, bool, Option<PartIdentity>)>)>;
+
+fn faces_key(deck: &Deck) -> FacesKey {
+    let package = deck.package();
+    deck.properties()
+        .embedded_fonts
+        .iter()
+        .map(|entry| {
+            let cuts = entry
+                .cuts
+                .iter()
+                .map(|(bold, italic, rel)| {
+                    let part = cut_part(deck, rel).and_then(|p| package.part(&p).map(|v| v.identity()));
+                    (*bold, *italic, part)
+                })
+                .collect();
+            (entry.typeface.clone(), cuts)
+        })
+        .collect()
+}
+
+/// A deck's embedded faces' measure tables, kept across its versions (an open deck's, which
+/// its session holds): the tables of the last version measured, by what they were made from
+/// ([`FacesKey`]). A version that lists other faces, or whose font parts are other contents,
+/// replaces them; one that changed neither (a text edit) reads them without decoding a face.
+#[derive(Debug, Default)]
+pub struct FaceMemo(Mutex<Option<(FacesKey, FaceTables)>>);
+
+impl FaceMemo {
+    /// `deck`'s embedded faces' measure tables ([`deck_faces`]`(deck, None).tables()`).
+    pub fn tables(&self, deck: &Deck) -> FaceTables {
+        let key = faces_key(deck);
+        if let Some((kept, tables)) = &*self.0.lock().unwrap_or_else(PoisonError::into_inner) {
+            if *kept == key {
+                return tables.clone();
+            }
+        }
+        // decoded outside the lock: another version's measure is not kept waiting
+        let tables = deck_faces(deck, None).tables();
+        *self.0.lock().unwrap_or_else(PoisonError::into_inner) = Some((key, tables.clone()));
+        tables
+    }
+}
+
 /// The measure `deck`'s text is laid out with: its embedded faces, then the application's
 /// font folders' tables of the families `slide`'s text names (`folders`: the folders and the
 /// slide measured; `None`: no folder), then the recorded symbol tables, in PowerPoint's order
@@ -158,11 +215,25 @@ pub fn deck_faces(deck: &Deck, wanted: Option<&HashSet<String>>) -> DeckFaces {
 /// (`POWERPOINT.missing_face`).
 #[must_use]
 pub fn deck_measure(deck: &Deck, folders: Option<(&FolderTables, &ResolvedSlide)>) -> TableMeasurer {
+    measure_with(deck_faces(deck, None).tables(), folders)
+}
+
+/// [`deck_measure`] with `deck`'s embedded faces' tables read from `faces`.
+#[must_use]
+pub fn deck_measure_kept(
+    deck: &Deck,
+    faces: &FaceMemo,
+    folders: Option<(&FolderTables, &ResolvedSlide)>,
+) -> TableMeasurer {
+    measure_with(faces.tables(deck), folders)
+}
+
+fn measure_with(embedded: FaceTables, folders: Option<(&FolderTables, &ResolvedSlide)>) -> TableMeasurer {
     let user_folders = folders.map_or_else(BTreeMap::new, |(tables, slide)| {
         tables.layout_tables(slide_families(slide).iter().map(String::as_str))
     });
     let tables = SourceTables {
-        embedded: deck_faces(deck, None).tables(),
+        embedded,
         user_folders,
         recorded_symbols: true,
         ..SourceTables::default()

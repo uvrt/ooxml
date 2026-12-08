@@ -9,6 +9,9 @@ use std::sync::Arc;
 /// `path` as a part name: backslashes as slashes, no leading slash, `.`, `..` and empty
 /// segments resolved as `posixpath.normpath` resolves them.
 pub fn normalize(path: &str) -> String {
+    if is_normal(path) {
+        return path.to_owned();
+    }
     let path = path.replace('\\', "/");
     let path = path.trim_start_matches('/');
     if path.is_empty() {
@@ -33,6 +36,12 @@ pub fn normalize(path: &str) -> String {
     } else {
         segments.join("/")
     }
+}
+
+/// Whether `path` is a part name already: no backslash, no leading slash, and no empty, `.`
+/// or `..` segment (what [`normalize`] gives back unchanged).
+fn is_normal(path: &str) -> bool {
+    !path.is_empty() && !path.contains('\\') && path.split('/').all(|s| !matches!(s, "" | "." | ".."))
 }
 
 /// The directory of a part name (`word` of `word/document.xml`; empty at the top).

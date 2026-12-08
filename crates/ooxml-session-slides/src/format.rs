@@ -11,6 +11,7 @@
 
 use crate::call::SlidesCall;
 use crate::check_memo::CheckMemos;
+use crate::deck_reads::DeckReads;
 use crate::drawing::{SlideDrawing, SlideImages};
 use crate::editor::{CallEditor, Made};
 use crate::model::DeckDoc;
@@ -24,7 +25,9 @@ use ooxml_session::{
     Registry, SessionError, StoreClock, Stored, StoredDoc,
 };
 use ooxml_slides::touched::{Entry, SheetKind};
+use ooxml_slides::validate::Validator;
 use ooxml_slides::{is_deck, Deck, PartModels, EMU_PER_POINT};
+use ooxml_slides_layout::faces::FaceMemo;
 use ooxml_slides_render::SlideRaster;
 use ooxml_store::{Caller, OpTxn, Store};
 use ooxml_tools::problems::Validation;
@@ -95,21 +98,31 @@ impl Format for SlidesFormat {
     fn open(&self, package: Package, env: &OpenEnv<'_>) -> Result<Arc<dyn FormatDoc>, SessionError> {
         let models = Arc::new(PartModels::new(Arc::new(Budget(Arc::clone(&env.context.budget)))));
         let checks = CheckMemos::new(Arc::new(Budget(Arc::clone(&env.context.budget))));
-        let deck = Deck::read_with(package.clone(), Arc::clone(&models)).map_err(SessionError::format)?;
-        let baseline = ooxml_slides::validate::check(&deck)
+        let budget = env
+            .context
+            .limits
+            .deck_cache_bytes
+            .unwrap_or(ooxml_base::DECK_CACHE_BYTES);
+        let decks = DeckReads::new(models, budget);
+        let deck = decks.read(&package).map_err(SessionError::format)?;
+        let validator = Validator::default();
+        let baseline = validator
+            .check(&deck)
             .iter()
             .map(ooxml_tools_slides::problems::problem)
             .collect();
         let clock = Arc::new(StoreClock(Arc::clone(&env.context.clock)));
         Ok(Arc::new(SlidesDoc {
             stored: Stored::new(Store::new(DeckDoc::opened(package.clone()), env.store, clock)),
-            models,
+            decks,
             baseline,
             opened: package,
             min_text_size: self.min_text_size.clone(),
             raster: self.raster.clone(),
             folders: self.folders.clone(),
             checks,
+            faces: FaceMemo::default(),
+            validator,
             images: SlideImages::new(
                 Some(Arc::clone(&env.context.budget)),
                 env.context.limits.image_cache_bytes,
@@ -151,9 +164,9 @@ impl Format for SlidesFormat {
 pub struct SlidesDoc {
     /// Its versions and history: packages, with the ids seen since it was opened.
     stored: Stored<DeckDoc>,
-    /// Its parts read into the deck model, shared by its versions within the session's
-    /// cache budget.
-    models: Arc<PartModels>,
+    /// Its versions read as decks, their parts read into the deck model shared by them
+    /// within the session's cache budget.
+    decks: DeckReads,
     /// The problems it opened with (`ooxml_slides::validate`, 0.1's `validate.check()`).
     baseline: Vec<Problem>,
     /// The package as it was opened: what a save brings `app.xml` up to date from
@@ -169,6 +182,12 @@ pub struct SlidesDoc {
     folders: Option<Arc<FolderTables>>,
     /// The facts `check` found of the newest version it was asked of.
     checks: CheckMemos,
+    /// Its embedded faces' measure tables, kept across its versions until an edit changes
+    /// the faces it lists or their font parts.
+    faces: FaceMemo,
+    /// What its versions' validation found, kept by what each problem was found from, so
+    /// that a version is validated again only where its edits wrote.
+    validator: Validator,
     /// Its slides drawn by `render`, kept by what they draw.
     images: SlideImages,
 }
@@ -184,7 +203,7 @@ impl SlidesDoc {
         let made = Mutex::new(None);
         let editor = CallEditor {
             store: self.stored.store(),
-            models: &self.models,
+            decks: &self.decks,
             caller,
             txn: None,
             made: &made,
@@ -202,13 +221,17 @@ impl SlidesDoc {
 
     /// `at` read as a deck.
     fn deck(&self, at: &AnyVersion) -> Result<Deck, SessionError> {
-        Deck::read_with(at.package().clone(), Arc::clone(&self.models)).map_err(SessionError::format)
+        match at.snapshot::<DeckDoc>() {
+            Some(version) => self.decks.of(version),
+            None => self.decks.read(at.package()),
+        }
+        .map_err(SessionError::format)
     }
 
     /// `deck`'s problems against those it opened with (0.1's `validate_delta`: the save
     /// gate's comparison).
     fn validation_of(&self, deck: &Deck) -> Validation {
-        ooxml_tools_slides::problems::validation(deck, &self.baseline).1
+        ooxml_tools_slides::problems::validation_by(&self.validator, deck, &self.baseline).1
     }
 
     /// The checks of `deck` after a call that touched `touched` (one home for every deck
@@ -226,6 +249,7 @@ impl SlidesDoc {
         let measuring = ooxml_tools_slides::checks::Measuring {
             clock,
             folders: self.folders.as_deref(),
+            faces: Some(&self.faces),
         };
         let checked = (&self.validation_of(deck), renumbered);
         ooxml_tools_slides::checks::deck_checks(deck, touched, measuring, &self.min_text_size, checked)
@@ -325,7 +349,7 @@ impl FormatDoc for SlidesDoc {
     /// since the deck was opened (0.1's `write_replacements`).
     fn save(&self, at: &AnyVersion, _checked: bool) -> Result<Vec<u8>, SessionError> {
         let deck = self.deck(at)?;
-        let opened = Deck::read_with(self.opened.clone(), Arc::clone(&self.models)).map_err(SessionError::format)?;
+        let opened = self.decks.read(&self.opened).map_err(SessionError::format)?;
         Ok(ooxml_slides::app::saved_with_app(&deck, &opened)?.save()?)
     }
 
@@ -337,7 +361,7 @@ impl FormatDoc for SlidesDoc {
         let memo = self.checks.at(run.doc.any().seq());
         // read again only for a save: the deck as opened is what app.xml is brought up to date from
         let opened = match tool.spec().name.as_str() {
-            "save_document" => match Deck::read_with(self.opened.clone(), Arc::clone(&self.models)) {
+            "save_document" => match self.decks.read(&self.opened) {
                 Ok(opened) => Some(opened),
                 Err(error) => return ToolResult::failed(ToolError::internal(error.to_string(), WHERE)),
             },
@@ -345,7 +369,7 @@ impl FormatDoc for SlidesDoc {
         };
         let editor = CallEditor {
             store: self.stored.store(),
-            models: &self.models,
+            decks: &self.decks,
             caller: &run.context.caller,
             txn: run.txn,
             made: run.made,
@@ -390,6 +414,7 @@ impl FormatDoc for SlidesDoc {
                 minimums: &self.min_text_size,
                 memo: Some(&memo),
                 folders: self.folders.as_deref(),
+                faces: Some(&self.faces),
             },
             opened: opened.as_ref(),
             others: ooxml_tools_slides::DeckOthers::new(&others),

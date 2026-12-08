@@ -7,7 +7,7 @@
 use super::*;
 use ooxml_opc::{Limits, Package};
 use ooxml_session::{OpRan, Stored, StoredDoc};
-use ooxml_slides::{LedgerKey, ShapeIndex};
+use ooxml_slides::{LedgerKey, PartModels, ShapeIndex};
 use ooxml_store::{Clock, StoreConfig, TxnOwner};
 use ooxml_tools_slides::Working;
 use serde_json::json;
@@ -56,22 +56,22 @@ fn touch(draw: usize) -> Touch {
 
 fn editor<'a>(
     stored: &'a Stored<DeckDoc>,
-    models: &'a Arc<PartModels>,
+    models: &'a DeckReads,
     caller: &'a Caller,
     made: &'a Mutex<Option<Box<dyn Any + Send>>>,
     txn: Option<&'a dyn OpTxn>,
 ) -> CallEditor<'a> {
     CallEditor {
         store: stored.store(),
-        models,
+        decks: models,
         caller,
         txn,
         made,
     }
 }
 
-fn models() -> Arc<PartModels> {
-    Arc::new(PartModels::standalone())
+fn models() -> DeckReads {
+    DeckReads::new(Arc::new(PartModels::standalone()), ooxml_base::DECK_CACHE_BYTES)
 }
 
 fn made_of(made: &Mutex<Option<Box<dyn Any + Send>>>) -> Option<Made> {
@@ -169,4 +169,26 @@ fn in_a_hosts_batch_the_edits_run_in_its_transaction_and_publish_once() {
     let (_, number) = stored.commit_group(owner, &caller).unwrap().unwrap();
     assert_eq!(number, 1, "one step");
     assert!(stamped(stored.head().doc()));
+}
+
+/// The decks read of a deck's versions are kept within their byte budget, the oldest let
+/// go first, and a version kept reads as the deck it is.
+#[test]
+fn deck_reads_keep_the_newest_versions_within_their_budget() {
+    let stored = stored();
+    let (models, caller, made) = (models(), Caller::named("w"), Mutex::new(None));
+    let opened = stored.head();
+    editor(&stored, &models, &caller, &made, None).run(&touch(1)).unwrap();
+    let edited = stored.head();
+    let one = models.of(&opened).unwrap().weight();
+    let reads = DeckReads::new(Arc::new(PartModels::standalone()), one as u64);
+    let first = reads.of(&opened).unwrap();
+    assert_eq!(reads.kept(), (1, one));
+    let again = reads.of(&opened).unwrap();
+    assert!(std::ptr::eq(first.slides().as_ptr(), again.slides().as_ptr()), "kept");
+    reads.of(&edited).unwrap();
+    assert_eq!(reads.kept().0, 1, "the opened version let go for the edited one");
+    let none = DeckReads::new(Arc::new(PartModels::standalone()), 0);
+    none.of(&opened).unwrap();
+    assert_eq!(none.kept(), (0, 0), "a read past the budget is not kept");
 }

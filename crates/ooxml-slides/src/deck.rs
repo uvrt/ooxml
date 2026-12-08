@@ -144,7 +144,7 @@ impl Deck {
         let presentation = presentation_part(&package)?;
         let root = package.tree(&presentation)?.ok_or(SlidesError::NoPresentation)?;
         let root = root.root();
-        let rels = package.relationships(&presentation)?;
+        let rels = models.relationships(&package, &presentation)?;
         let mut parts: Vec<(String, PartKind)> = vec![(presentation.clone(), PartKind::Presentation)];
         for kind in [PartKind::Master, PartKind::NotesMaster, PartKind::Theme] {
             for target in related(&rels, kind) {
@@ -158,11 +158,11 @@ impl Deck {
             let (Some(id), Some(part)) = (attr(entry, "id").and_then(py_int), part) else {
                 continue;
             };
-            let own = package.relationships(&part)?;
+            let own = models.relationships(&package, &part)?;
             let layout = related(&own, PartKind::Layout).into_iter().next();
             let notes = related(&own, PartKind::Notes).into_iter().next();
             let master = match &layout {
-                Some(layout) => related(&package.relationships(layout)?, PartKind::Master)
+                Some(layout) => related(models.relationships(&package, layout)?.as_ref(), PartKind::Master)
                     .into_iter()
                     .next(),
                 None => None,
@@ -180,13 +180,15 @@ impl Deck {
             });
         }
         let masters = of_kind(&parts, PartKind::Master);
-        let links = links(&package, &mut parts, &masters)?;
+        let links = links((&package, &models), &mut parts, &masters)?;
         let size = child(root, "sldSz").map_or(DEFAULT_SIZE, |node| {
             let read = |name: &str, default: i64| attr(node, name).and_then(py_int).map_or(default, i64::from);
             (read("cx", DEFAULT_SIZE.0), read("cy", DEFAULT_SIZE.1))
         });
         let title = core_title(&package)?;
-        let props = Arc::new(crate::model::presentation(root));
+        let props = models
+            .presentation(&package, &presentation)?
+            .ok_or(SlidesError::NoPresentation)?;
         Ok(Deck {
             package,
             presentation,
@@ -204,6 +206,36 @@ impl Deck {
     #[must_use]
     pub fn package(&self) -> &Package {
         &self.package
+    }
+
+    /// The relationships of part `source` (`""`: the package's own), as
+    /// [`Package::relationships`] reads them, kept for the deck's versions by the
+    /// relationships part's content.
+    ///
+    /// # Errors
+    /// The package's, for a relationships part it cannot read.
+    pub fn relationships(&self, source: &str) -> Result<Arc<ooxml_opc::Relationships>, ooxml_opc::OpcError> {
+        self.models.relationships(&self.package, source)
+    }
+
+    /// About the bytes this read holds of its own: its slide list, parts, links and title
+    /// (its package and its parts' models are shared, and counted where they are kept).
+    #[must_use]
+    pub fn weight(&self) -> usize {
+        /// What an entry costs beside its strings.
+        const ENTRY: usize = 64;
+        let slides: usize = self
+            .slides
+            .iter()
+            .map(|s| {
+                let linked = [&s.layout, &s.master, &s.notes];
+                ENTRY + s.part.len() + linked.iter().map(|l| l.as_ref().map_or(0, String::len)).sum::<usize>()
+            })
+            .sum();
+        let parts: usize = self.parts.iter().map(|(p, _)| ENTRY + p.len()).sum();
+        let links: usize = self.links.iter().map(|(a, b)| ENTRY + a.len() + b.len()).sum();
+        let title = self.title.as_ref().map_or(0, String::len);
+        std::mem::size_of::<Deck>() + self.presentation.len() + slides + parts + links + title
     }
 
     /// The presentation part's name.
@@ -386,14 +418,14 @@ fn of_kind(parts: &[(String, PartKind)], kind: PartKind) -> Vec<String> {
 /// master's theme and each layout's master (the first relationship of the kind), `(from,
 /// to)`.
 fn links(
-    package: &Package,
+    (package, models): (&Package, &PartModels),
     parts: &mut Vec<(String, PartKind)>,
     masters: &[String],
 ) -> Result<Vec<(String, String)>, SlidesError> {
     let mut links = Vec::new();
     let notes_masters = of_kind(parts, PartKind::NotesMaster);
     for master in masters.iter().chain(&notes_masters) {
-        let own = package.relationships(master)?;
+        let own = models.relationships(package, master)?;
         for kind in [PartKind::Layout, PartKind::Theme] {
             for target in related(&own, kind) {
                 note(parts, &target, kind);
@@ -404,7 +436,7 @@ fn links(
         }
     }
     for layout in of_kind(parts, PartKind::Layout) {
-        if let Some(master) = related(&package.relationships(&layout)?, PartKind::Master)
+        if let Some(master) = related(models.relationships(package, &layout)?.as_ref(), PartKind::Master)
             .into_iter()
             .next()
         {
@@ -412,7 +444,7 @@ fn links(
         }
     }
     for notes in of_kind(parts, PartKind::Notes) {
-        if let Some(master) = related(&package.relationships(&notes)?, PartKind::NotesMaster)
+        if let Some(master) = related(models.relationships(package, &notes)?.as_ref(), PartKind::NotesMaster)
             .into_iter()
             .next()
         {

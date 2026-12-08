@@ -63,3 +63,38 @@ fn each_problem_is_worded_as_0_1_words_it() {
         ]
     );
 }
+
+/// A validator kept across versions finds what a fresh check finds: a part's problems found
+/// again where it or its relationships changed, the package's where a relationships part did.
+#[test]
+fn a_kept_validator_finds_what_a_fresh_check_finds() {
+    let slide = "ppt/slides/slide1.xml";
+    let rels = "ppt/slides/_rels/slide1.xml.rels";
+    let sound = deck(&[]);
+    let edited = |package: &Package, part: &str, old: &str, new: &str| {
+        let text = String::from_utf8(package.read(part).unwrap().unwrap().to_vec()).unwrap();
+        assert!(text.contains(old), "{old}");
+        package.with_bytes(part, Arc::from(text.replacen(old, new, 1).into_bytes()))
+    };
+    let opened = sound.package().clone();
+    // the slide names a relationship it does not have
+    let named = edited(&opened, slide, "<p:bgPr>", r#"<p:bgPr r:id="rId99">"#);
+    // its relationships part gains it, to a part that is not there: the slide unchanged
+    let target = r#"<Relationship Id="rId99" Type="x/image" Target="../media/none.png"/></Relationships>"#;
+    let related = edited(&named, rels, "</Relationships>", target);
+    // and both back as they were
+    let back = related
+        .with_bytes(slide, opened.read(slide).unwrap().unwrap())
+        .with_bytes(rels, opened.read(rels).unwrap().unwrap());
+    let validator = Validator::default();
+    let mut found = Vec::new();
+    for (n, package) in [opened, named, related, back].into_iter().enumerate() {
+        let now = Deck::read(package).unwrap();
+        found.push(check(&now));
+        assert_eq!(validator.check(&now), found[n], "version {n}");
+    }
+    assert!(found[0].is_empty() && found[3].is_empty());
+    assert_eq!(found[1][0].code, "unknown-relationship-id");
+    assert_eq!(found[2][0].code, "dangling-relationship");
+    assert_eq!(validator.check(&sound), check(&sound), "the deck opened again");
+}
