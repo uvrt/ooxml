@@ -53,6 +53,9 @@ pub struct TextParagraph {
     pub faces: [Option<String>; 3],
     /// Whether its first run is bold.
     pub bold: bool,
+    /// The size it is set in by hand, points: its first run's `sz` where its point is marked
+    /// `custT` (`None`: the `tx` algorithm's size, fitted).
+    pub size: Option<f64>,
 }
 
 /// A run property's face, where it names one (not a theme font, `+mn-lt`).
@@ -64,12 +67,18 @@ fn stated_face(properties: Option<&Element>, name: &str) -> Option<String> {
 }
 
 /// The paragraphs of the points a `tx` node presents, each point at `level` below the node's
-/// own: the paragraphs of its `dgm:t`, empty ones left out.
+/// own: the paragraphs of its `dgm:t`, empty ones left out. A point marked `custT` (its text
+/// sized by hand) keeps its runs' size, which no font rule lowers; elsewhere a run's `sz`
+/// gives way to the fitted size (probe P1, `wrap-stated-*` and `wrap-custom-14`; pptarena-009's lProcess2,
+/// decision `diagram-calibri-wrap-2026-12-06`).
 #[must_use]
 pub fn paragraphs<'e>(points: impl IntoIterator<Item = (&'e Element, usize)>) -> Vec<TextParagraph> {
     let mut out = Vec::new();
     for (point, level) in points {
         let Some(body) = child(point, "t") else { continue };
+        let by_hand = child(point, "prSet")
+            .and_then(|s| attr(s, "custT"))
+            .is_some_and(|v| v == "1" || v == "true");
         for p in elements(body).filter(|e| local(e) == "p") {
             let text = paragraph_text(p);
             if text.trim().is_empty() {
@@ -83,6 +92,11 @@ pub fn paragraphs<'e>(points: impl IntoIterator<Item = (&'e Element, usize)>) ->
                 bold: properties
                     .and_then(|r| attr(r, "b"))
                     .is_some_and(|b| b == "1" || b == "true"),
+                size: properties
+                    .filter(|_| by_hand)
+                    .and_then(|r| attr(r, "sz"))
+                    .and_then(|v| v.parse::<f64>().ok())
+                    .map(|v| v / 100.0),
             });
         }
     }
@@ -103,6 +117,12 @@ pub struct TextStyle {
 }
 
 impl TextStyle {
+    /// The size `paragraph` is set in, points: its own where it is sized by hand.
+    #[must_use]
+    pub fn size_of(&self, paragraph: &TextParagraph) -> f64 {
+        paragraph.size.unwrap_or_else(|| self.size(paragraph.level))
+    }
+
     /// The size of a paragraph at `level`, points.
     #[must_use]
     pub fn size(&self, level: usize) -> f64 {
@@ -141,10 +161,10 @@ pub fn needed(
     let mut fits = true;
     let count = paragraphs.len();
     if let Some(first) = paragraphs.first() {
-        height += TEXT_EXTRA * style.size(first.level);
+        height += TEXT_EXTRA * style.size_of(first);
     }
     for (n, p) in paragraphs.iter().enumerate() {
-        let size = style.size(p.level);
+        let size = style.size_of(p);
         let [latin, east_asian, complex] = &p.faces;
         let faces = Faces {
             latin: latin.as_deref().or(faces.latin),

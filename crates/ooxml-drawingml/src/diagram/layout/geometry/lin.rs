@@ -159,7 +159,9 @@ impl<'d> Engine<'_, 'd, '_, '_> {
         })
     }
 
-    /// Every text node at or below `node` counts as not fitting.
+    /// Every text node at or below `node` counts as not fitting, text sized by hand too: a
+    /// stack's overrun lowers the size its rule names (pptarena-085's first vList2, its
+    /// `custT` parent text holding 28 pt while the child text is lowered to 27 pt).
     pub(super) fn overflow_below(&mut self, node: usize) {
         let mut stack = vec![node];
         while let Some(n) = stack.pop() {
