@@ -407,7 +407,14 @@ impl SheetContext<'_> {
     fn table_cell(&self, cell: &TableCell, style: &CellStyle<'_>, part: &str) -> TableCellLook {
         let extra = style.text.as_ref().map(text_layer);
         let text = cell.text.as_ref().map(|body| {
-            let mut text = self.held_text(body, Holder::TableCell, None, (None, None), extra.as_ref(), part);
+            let mut text = self.held_text(
+                &self.colours,
+                body,
+                (Holder::TableCell, None),
+                (None, None),
+                extra.as_ref(),
+                part,
+            );
             let p = &mut text.properties;
             // a cell's margins and anchor are its `a:tcPr`'s, not its body's
             for (value, slot) in [

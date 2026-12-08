@@ -306,16 +306,43 @@ impl ooxml_store::Clock for Still {
     }
 }
 
-/// The save gate's validation of `package`, a made-up deck no edit could leave (the editor
-/// refuses a version it cannot read), held by a store of its own, as `doc` sees it.
-fn validation_of(doc: &dyn ooxml_session::FormatDoc, package: Package) -> Value {
+impl ooxml_base::Clock for Still {
+    fn now(&self) -> ooxml_base::context::Timestamp {
+        ooxml_base::context::Timestamp { seconds: 0, nanos: 0 }
+    }
+
+    fn monotonic(&self) -> std::time::Duration {
+        std::time::Duration::ZERO
+    }
+}
+
+/// `package`, a made-up deck no edit could leave (the editor refuses a version it cannot
+/// read), as the head of a store of its own.
+fn head_of(package: Package) -> ooxml_session::AnyVersion {
     let stored = ooxml_session::Stored::new(ooxml_store::Store::new(
         ooxml_session_slides::DeckDoc::opened(package),
         ooxml_store::StoreConfig::default(),
         Arc::new(Still),
     ));
-    let head = ooxml_session::Stored::<ooxml_session_slides::DeckDoc>::any(stored.head());
-    doc.validation(&head).unwrap().to_json()
+    ooxml_session::Stored::<ooxml_session_slides::DeckDoc>::any(stored.head())
+}
+
+/// The save gate's validation of `package` ([`head_of`]), as `doc` sees it.
+fn validation_of(doc: &dyn ooxml_session::FormatDoc, package: Package) -> Value {
+    doc.validation(&head_of(package)).unwrap().to_json()
+}
+
+/// A changing call's checks and a batch's (from `before`) of `package` ([`head_of`]), as
+/// `doc` sees them.
+fn checks_of(doc: &dyn ooxml_session::FormatDoc, before: &Package, package: Package) -> (Value, Value) {
+    let context = ooxml_session::CallContext::default();
+    let (token, clock) = (ooxml_session::CancelToken::new(), Still);
+    let cancel = ooxml_session::CallCancel::new(&context, &token, &clock);
+    let (before, head) = (head_of(before.clone()), head_of(package));
+    let touched = ["s:256".to_owned()];
+    let call = doc.checks(&head, None, &touched, &context).unwrap();
+    let batch = doc.batch_checks(Some(&before), &head, None, &context, &cancel).unwrap();
+    (Value::Object(call), Value::Object(batch))
 }
 
 #[test]
@@ -337,4 +364,28 @@ fn a_version_that_cannot_be_read_as_a_deck_is_a_new_problem_naming_its_part_neve
     // gone: the error names none, so the presentation part as opened is named
     let gone = given.without(PRESENTATION).unwrap();
     assert_eq!(validation_of(doc.as_ref(), gone), unreadable);
+}
+
+#[test]
+fn checks_of_a_version_that_cannot_be_read_say_they_did_not_run_naming_its_part_never_nothing() {
+    const PRESENTATION: &str = "ppt/presentation.xml";
+    let s = session();
+    let d = s.open(Arc::from(DECK), DocKind::Pptx, "deck.pptx").unwrap();
+    let doc = s.format_doc(&d).unwrap();
+    let given = Package::open(Arc::from(DECK), &Limits::default()).unwrap();
+    let (call, batch) = checks_of(doc.as_ref(), &given, given.clone());
+    assert_eq!(call["validate"]["new"], json!([]));
+    assert!(call["slides"].is_array());
+    assert_eq!(batch["validate"]["new"], json!([]));
+    let unreadable = json!({"validate": {"new": [{"code": "unreadable_part", "part": PRESENTATION,
+        "element": PRESENTATION,
+        "message": "[unreadable_part] ppt/presentation.xml: it cannot be read, so it was not checked",
+        "severity": "problem"}], "fixed": [], "baseline": call["validate"]["baseline"]}});
+    let unreadable = (unreadable.clone(), unreadable);
+    // its XML cut short: the error names the part
+    let cut = given.with_bytes(PRESENTATION, Arc::from(&b"<p:presentation"[..]));
+    assert_eq!(checks_of(doc.as_ref(), &given, cut), unreadable);
+    // gone: the error names none, so the presentation part as opened is named
+    let gone = given.without(PRESENTATION).unwrap();
+    assert_eq!(checks_of(doc.as_ref(), &given, gone), unreadable);
 }

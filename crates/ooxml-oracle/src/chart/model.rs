@@ -1,5 +1,5 @@
-//! Owns: the chart model as JSON in the form `python/chart_diff.py` writes ooxml-common's
-//! `SourceChart` in (`drawingml_diff.py`'s dump: each dataclass led by its Python class name,
+//! Owns: the chart model as JSON in the form the retired `chart_diff.py` wrote ooxml-common's
+//! `SourceChart` in (`frozen_models.py`'s dump: each dataclass led by its Python class name,
 //! every field by its Python name, a dict as `{"{}": [[key, value]...]}`, a set as a sorted
 //! list).
 //!
@@ -241,7 +241,7 @@ fn legend(l: &Legend) -> J {
     )
 }
 
-/// A chart as `chart_diff.py` dumps ooxml-common's `SourceChart`.
+/// A chart as the retired `chart_diff.py` dumped ooxml-common's `SourceChart`.
 pub fn chart(c: &Chart) -> J {
     let map = c.color_map_override.as_ref().map(|m| {
         let pairs: Vec<J> = m.iter().map(|(k, v)| json!([k, v])).collect();

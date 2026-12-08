@@ -786,7 +786,7 @@ Every measured number here comes from the repository: the substitution table is
 [`src/pptx2svg/text/fontmap.py`](src/pptx2svg/text/fontmap.py), the grades are
 [`src/pptx2svg/fonts/check.py`](src/pptx2svg/fonts/check.py), the advance-width tables are
 [`src/pptx2svg/text/metrics.py`](src/pptx2svg/text/metrics.py) and are generated from the
-shipped font files by `tools/extract_font_metrics.py` (a test re-runs it and fails on
+shipped font files by `crates/ooxml-fonts/tools/extract_font_metrics.py` (a test re-runs it and fails on
 drift). The clone survey is
 [ROADMAP ▸ The clone landscape](ROADMAP.md#the-clone-landscape--survey-measured); the
 installer's tiers are documented in the header of

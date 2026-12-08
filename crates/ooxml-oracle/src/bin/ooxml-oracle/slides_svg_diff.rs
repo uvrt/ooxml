@@ -1,8 +1,7 @@
 //! The slide painter against pptx2svg 0.3.10 over any folder of decks (a corpus kept outside
 //! the repository): `slides-svg-diff SVGS DECKS [--models DIR] [--texts DIR] [--show N] [--write OUT] [--known-local FILE]`, with SVGS written by
 //! `python/frozen_renders.py svgs --decks DECKS --out SVGS`. Prints the totals, the units
-//! admitted as known differences and those waiting for a kind the painter does not draw yet,
-//! the decks not compared, and the first N differences. `--models` and `--texts` name the
+//! admitted as known differences and those below the painter, the decks not compared, and the first N differences. `--models` and `--texts` name the
 //! decks' frozen models and text layouts, whose known differences attribute a unit as known.
 //! `--write OUT` also writes Rust's documents below OUT.
 
@@ -60,9 +59,6 @@ pub fn main(args: Vec<String>) {
     }
     for (what, n) in summary.below() {
         println!("  {n:6} below ({what})");
-    }
-    for (why, n) in summary.waiting() {
-        println!("  {n:6} waiting: {why}");
     }
     for (name, why) in &summary.skipped {
         println!("  not compared: {name}: {why}");

@@ -118,8 +118,8 @@ fn every_tool_not_ported_is_refused_not_supported_and_changes_nothing() {
     for export in exports() {
         let name = export["name"].as_str().unwrap();
         // xlsx_read (E2b-2), xlsx_profile (E2b-4), describe (E2b-5), find_text (E2b-6),
-        // xlsx_trace (E2b-7), xlsx_query (E3-1), xlsx_derive (E3-3b), xlsx_record_values (E3-3c), xlsx_validate_data (E4a), xlsx_compare (E4b-1), xlsx_set_cells (E5-1a) and save_document (E5-2a) are ported:
-        // the frozen streams and the differentials prove it.
+        // xlsx_trace (E2b-7), xlsx_query (E3-1), xlsx_derive (E3-3b), xlsx_record_values (E3-3c), xlsx_validate_data (E4a), xlsx_compare (E4b-1), xlsx_set_cells (E5-1a), save_document (E5-2a) and xlsx_manage_sheets (E5-3a, but for clear
+        // and delete, below) are ported: the frozen streams and the differentials prove it.
         if matches!(
             name,
             "undo"
@@ -136,6 +136,7 @@ fn every_tool_not_ported_is_refused_not_supported_and_changes_nothing() {
                 | "xlsx_compare"
                 | "xlsx_set_cells"
                 | "save_document"
+                | "xlsx_manage_sheets"
         ) {
             continue;
         }
@@ -148,7 +149,21 @@ fn every_tool_not_ported_is_refused_not_supported_and_changes_nothing() {
         );
         asked += 1;
     }
-    assert_eq!(asked, 3);
+    assert_eq!(asked, 2);
+    let sheet = ooxml_sheets::Workbook::open(Arc::from(frozen.bytes.as_slice()), &Limits::default())
+        .unwrap()
+        .sheets()[0]
+        .name
+        .clone();
+    for action in ["clear", "delete"] {
+        let reply = call(
+            &s,
+            "xlsx_manage_sheets",
+            json!({"doc": d.to_string(), "action": action, "sheet": sheet}),
+        );
+        let form = reply["error"]["details"]["not_supported"].as_str().unwrap_or_default();
+        assert_eq!(form, format!("xlsx_manage_sheets {action} on a workbook"), "{reply}");
+    }
     assert_eq!(s.snapshot(&d).unwrap().number(), 0);
     let undone = call(&s, "undo", json!({"doc": d.to_string()}));
     assert_eq!(undone["ok"], json!(false), "{undone}");

@@ -1,6 +1,6 @@
 //! Owns: `drawingml-model`'s walk -- each XML part of a package (or a bare XML file) read
 //! as ooxml-common reads DrawingML, and resolved under the part's theme and colour maps, as
-//! one JSON record per part, in the form `python/drawingml_diff.py` writes for the same
+//! one JSON record per part, in the form the retired `drawingml_diff.py` wrote for the same
 //! files. The rules the two follow alike: parts in name order; a part's theme is the first
 //! `theme` relationship of it or of the layout or master it follows, else the package's
 //! first theme part; its colour maps are its master's, its layout's and its own.

@@ -13,7 +13,7 @@ python3 tools/fidelity.py --write-profile               # once, on a machine wit
 ```
 
 The profile records paths and hashes only; no licensed font is ever copied into the
-repository, and `tests/font-profile.local.json` is gitignored. Without it the harness
+repository, and `crates/ooxml-fonts/tools/font-profile.local.json` is gitignored. Without it the harness
 refuses to run, and a deck naming a face PowerPoint did not have either is skipped rather
 than scored against Microsoft's fallback.
 

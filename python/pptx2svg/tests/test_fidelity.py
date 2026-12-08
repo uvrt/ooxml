@@ -46,7 +46,7 @@ def _profile():
     profile = fidelity.load_profile()
     if profile is None:
         pytest.skip(
-            "no tests/font-profile.local.json; run `python3 tools/fidelity.py "
+            "no crates/ooxml-fonts/tools/font-profile.local.json; run `python3 tools/fidelity.py "
             "--write-profile` on a machine with Microsoft Office installed"
         )
     return profile
@@ -323,7 +323,7 @@ def test_the_metric_clones_carry_the_originals_kern_pairs():
     """
     pytest.importorskip("fontTools", reason="fontTools is not installed")
     profile = _profile()
-    sys.path.insert(0, str(ROOT / "tools"))
+    sys.path.insert(0, str(ROOT.parents[1] / "crates" / "ooxml-fonts" / "tools"))
     import extract_font_metrics as extractor
     from pptx2svg.fonts import bundle_dir
 

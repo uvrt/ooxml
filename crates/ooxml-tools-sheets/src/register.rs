@@ -32,7 +32,7 @@ pub fn register(r: &mut impl Registrar<Sheets>) {
     r.read::<XlsxValidateData>(crate::read::xlsx_validate_data);
     r.edit::<XlsxSetCells>(crate::edit::xlsx_set_cells);
     r.edit::<XlsxWriteTable>(waiting_edit);
-    r.edit::<XlsxManageSheets>(waiting_edit);
+    r.edit::<XlsxManageSheets>(crate::edit::xlsx_manage_sheets);
     r.edit::<XlsxFormat>(waiting_edit);
     r.read::<XlsxTrace>(crate::read::xlsx_trace);
     r.read::<XlsxRecordValues>(crate::read::xlsx_record_values);

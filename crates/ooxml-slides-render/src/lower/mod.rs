@@ -23,9 +23,13 @@
 //!   and the shape's own id: `267.4/2/0`); a diagram whose drawing does not read as the empty
 //!   frame 0.3.10 draws.
 //!
-//! Must not: resolve (the slide arrives resolved), lay out or paint. Charts and the other
-//! graphic frames but objects and diagrams are R3c's: not lowered yet.
+//! - a chart laid out in its frame as a group ([`chart`]); a chart that cannot be drawn, an
+//!   Office 2016 chart (`cx:chart`) and any other graphic frame as the empty frame 0.3.10
+//!   draws.
+//!
+//! Must not: resolve (the slide arrives resolved), lay out or paint.
 
+pub mod chart;
 pub mod faces;
 pub mod media;
 pub mod paint;
@@ -257,11 +261,13 @@ impl Lowering<'_> {
             }
             Kind::Picture { .. } => return self.picture(element, scope),
             Kind::Frame(what) if what == "ole" => return self.object(element, scope),
-            Kind::Frame(what) if what == "diagram" => {
-                return Some(empty_frame(self.meta(element, scope, None), element))
+            Kind::Frame(what) if what == "chart" => {
+                return self
+                    .chart(element, scope)
+                    .or_else(|| Some(empty_frame(self.meta(element, scope, None), element)))
             }
             Kind::Table(look) => Element::Table(Box::new(self.table(element, scope, look))),
-            Kind::Frame(_) => return None,
+            Kind::Frame(_) => return Some(empty_frame(self.meta(element, scope, None), element)),
         })
     }
 
@@ -432,7 +438,8 @@ impl Lowering<'_> {
 }
 
 /// A frame drawn as nothing but its place (0.3.10's `_empty_graphic_frame`): an object with
-/// no preview, a diagram whose drawing does not read.
+/// no preview, a diagram whose drawing does not read, a chart that cannot be drawn, any other
+/// graphic frame.
 fn empty_frame(meta: Meta, element: &Resolved) -> Element {
     Element::Shape(Box::new(Shape {
         transform: element.transform,

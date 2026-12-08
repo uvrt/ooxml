@@ -13,34 +13,13 @@ use crate::layout::consts::{
 use crate::layout::paths::cycle_shift;
 use crate::layout::scale::{apply_axis_limits, nice_axis_scale, py_max, py_min, NiceOptions, Scale};
 use crate::layout::sources::{default_run, text_size, text_typeface, text_typeface_ea};
-use crate::layout::text::{font_box, ChartFont};
+use crate::layout::text::{east_asian_family, font_box, ChartFont};
 use crate::model::{flat_chart_kind, Axis, DataLabels, Plot};
 use crate::pymath;
 use ooxml_drawingml::drawable::{Colour, Fill, Outline};
 use ooxml_drawingml::source;
 use ooxml_drawingml::text::TextBody;
-use ooxml_fonts::substitutes::substitution_for;
 use ooxml_numfmt::{format_number, shows_date};
-
-/// Whether a family can draw East Asian text (its substitution row says so).
-fn covers_east_asian(family: &str) -> bool {
-    substitution_for(family).is_some_and(|row| row.east_asian)
-}
-
-/// The face East Asian text is drawn in, from a cascade of names (`east_asian_family`).
-fn east_asian_family(candidates: &[Option<&str>]) -> Option<String> {
-    let named: Vec<&str> = candidates
-        .iter()
-        .flatten()
-        .copied()
-        .filter(|n| !crate::layout::text::py_strip(n).is_empty() && !n.starts_with('+'))
-        .collect();
-    named
-        .iter()
-        .find(|n| covers_east_asian(n))
-        .or(named.first())
-        .map(|n| (*n).to_owned())
-}
 
 /// Whether an outline is stated as `a:noFill`.
 pub(crate) fn no_fill_outline(outline: Option<&source::Outline>) -> bool {
