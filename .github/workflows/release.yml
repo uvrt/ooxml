@@ -104,6 +104,7 @@ jobs:
           cd /tmp
           /tmp/verify/bin/python - "$GITHUB_WORKSPACE/python/pptx-agent/tests/fixtures/sample.pptx" <<'PY'
           import json, sys
+          from importlib.metadata import version
           from pathlib import Path
           import ooxml_core, ooxml_fonts
           assert Path(ooxml_core.FONT_BUNDLE).resolve() == ooxml_fonts.FILES_DIR, "ooxml-core did not find ooxml-fonts"
@@ -114,7 +115,7 @@ jobs:
           assert reply.get("ok", True) and len(files) == 1, reply
           name, kind, png = files[0]
           assert png.startswith(b"\x89PNG\r\n\x1a\n"), (name, kind, png[:8])
-          print("ooxml-core", ooxml_core.__version__, "drew", name, len(png), "bytes")
+          print("ooxml-core", version("ooxml-core"), "drew", name, len(png), "bytes")
           PY
       # assets/: the files of the distributions this release raises, the ones it attaches.
       - name: Release notes, and the release's files
