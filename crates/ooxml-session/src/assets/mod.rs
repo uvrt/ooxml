@@ -18,12 +18,12 @@ mod kept;
 pub use folder::{casefold, words, FolderCatalogue};
 pub use kept::KeptStore;
 
-use crate::blobs::{check_image, BlobLimits};
+use crate::blobs::{check_image, BlobLimits, LimitError};
 use ooxml_base::pyfmt::repr_str;
 use ooxml_base::sha256::sha256;
 use ooxml_tools::assets::{Asset, Assets, Fetched};
 use ooxml_tools::blobs::Kept;
-use ooxml_tools::{Failure, Refusal, ToolArgs, ToolError, ToolSpec, TryCall, WayOut};
+use ooxml_tools::{Refusal, ToolArgs, ToolError, ToolSpec, TryCall, WayOut};
 use serde_json::{Map, Value};
 use std::sync::Arc;
 
@@ -147,11 +147,12 @@ impl Assets for SessionAssets {
                 data.len(),
                 self.limits.max_blob_bytes
             );
-            return Err(ToolError::failure(Failure::Limit, message).at(field));
+            let over = LimitError::over("max_blob_bytes", self.limits.max_blob_bytes, data.len() as u64, message);
+            return Err(over.to_tool_error().at(field));
         }
         if mime != "image/svg+xml" {
             if let Err(error) = check_image(&data, &self.limits, &format!("asset {named}")) {
-                return Err(ToolError::failure(Failure::Limit, error.0).at(field));
+                return Err(error.to_tool_error().at(field));
             }
         }
         let key = sha256(&data);

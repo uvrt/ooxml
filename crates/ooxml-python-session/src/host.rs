@@ -491,7 +491,7 @@ impl PyHostSession {
         let bytes: Arc<[u8]> = Arc::from(data);
         let session = &self.inner;
         py.detach(|| session.add_blob(bytes, name, mime))
-            .map_err(|e| PyValueError::new_err(e.0))
+            .map_err(|e| PyValueError::new_err(e.message))
     }
 
     /// A blob by its handle: `(name, mime, bytes)`, `None` where there is none.

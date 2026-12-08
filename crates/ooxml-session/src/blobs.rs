@@ -15,7 +15,7 @@ use ooxml_base::pyfmt::repr_str;
 use ooxml_base::ZipLimits;
 pub use ooxml_tools::blobs::Blob;
 use ooxml_tools::blobs::Blobs;
-use ooxml_tools::{Refusal, ToolError, TryCall, WayOut};
+use ooxml_tools::{Failure, Refusal, ToolError, TryCall, WayOut};
 use serde_json::Value;
 use std::sync::Arc;
 
@@ -52,7 +52,9 @@ impl Default for BlobLimits {
             max_image_bytes: 20 * MB,
             max_image_pixels: 40_000_000,
             max_markdown_chars: 200_000,
-            max_package_bytes: 50 * MB,
+            // user ruling 2026-12-08 (package-limit-200mb-2026-12-08): 0.1's 50 MB was never
+            // measured, and real decks pass it
+            max_package_bytes: 200 * MB,
             max_parts: 2000,
             max_uncompressed_bytes: 500 * MB,
             max_compression_ratio: 200,
@@ -61,13 +63,65 @@ impl Default for BlobLimits {
 }
 
 /// Bytes the application registered that break a limit or are not what they claim: raised
-/// to the application, which registered them.
+/// to the application, which registered them. A broken limit says its numbers ([`Bound`]);
+/// bytes that are not what they claim have none.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("{0}")]
-pub struct LimitError(pub String);
+#[error("{message}")]
+pub struct LimitError {
+    /// What was refused, in words.
+    pub message: String,
+    /// The limit broken, where one was.
+    pub bound: Option<Bound>,
+}
 
-fn limit<T>(message: String) -> Result<T, LimitError> {
-    Err(LimitError(message))
+/// A limit broken, as numbers an agent acts on: the setting that holds it, its bound and
+/// what was given.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Bound {
+    /// The limit's name, the `HostSettings` key that sets it (`max_package_bytes`).
+    pub setting: &'static str,
+    /// The most it allows.
+    pub limit: u64,
+    /// What was given.
+    pub given: u64,
+}
+
+impl LimitError {
+    /// Bytes refused for what they are, with no limit's numbers.
+    #[must_use]
+    pub fn new(message: impl Into<String>) -> Self {
+        Self {
+            message: message.into(),
+            bound: None,
+        }
+    }
+
+    /// `setting`'s limit, `limit`, broken by `given`.
+    #[must_use]
+    pub fn over(setting: &'static str, limit: u64, given: u64, message: impl Into<String>) -> Self {
+        Self {
+            message: message.into(),
+            bound: Some(Bound { setting, limit, given }),
+        }
+    }
+
+    /// The `limit` refusal a tool gives for it: the numbers in details (decision
+    /// limits-in-details-2026-11-25), `{"limit", "given", "setting"}`.
+    #[must_use]
+    pub fn to_tool_error(&self) -> ToolError {
+        let error = ToolError::failure(Failure::Limit, self.message.clone());
+        match self.bound {
+            Some(bound) => error
+                .with_detail("limit", Value::from(bound.limit))
+                .with_detail("given", Value::from(bound.given))
+                .with_detail("setting", Value::from(bound.setting)),
+            None => error,
+        }
+    }
+}
+
+fn over<T>(setting: &'static str, limit: u64, given: u64, message: String) -> Result<T, LimitError> {
+    Err(LimitError::over(setting, limit, given, message))
 }
 
 /// First bytes and the type they announce.
@@ -145,7 +199,9 @@ pub fn check_declared_type(data: &[u8], name: &str, declared: Option<&str>) -> R
         return Ok(declared.to_owned());
     }
     let label = if name.is_empty() { "the blob" } else { name };
-    limit(format!("{label} is declared {declared} but its bytes are {found}"))
+    Err(LimitError::new(format!(
+        "{label} is declared {declared} but its bytes are {found}"
+    )))
 }
 
 fn u16_at(data: &[u8], at: usize, big: bool) -> Option<u32> {
@@ -239,19 +295,25 @@ fn webp_size(data: &[u8]) -> Option<(u64, u64)> {
 pub fn check_image(data: &[u8], limits: &BlobLimits, name: &str) -> Result<Option<(u64, u64)>, LimitError> {
     let label = if name.is_empty() { "the image" } else { name };
     if data.len() as u64 > limits.max_image_bytes {
-        return limit(format!(
-            "{label} is {} bytes; at most {}",
-            data.len(),
-            limits.max_image_bytes
-        ));
+        return over(
+            "max_image_bytes",
+            limits.max_image_bytes,
+            data.len() as u64,
+            format!("{label} is {} bytes; at most {}", data.len(), limits.max_image_bytes),
+        );
     }
     let size = image_size(data);
     if let Some((width, height)) = size {
         if width * height > limits.max_image_pixels {
-            return limit(format!(
-                "{label} is {width}x{height} pixels; at most {} decoded",
-                limits.max_image_pixels
-            ));
+            return over(
+                "max_image_pixels",
+                limits.max_image_pixels,
+                width * height,
+                format!(
+                    "{label} is {width}x{height} pixels; at most {} decoded",
+                    limits.max_image_pixels
+                ),
+            );
         }
     }
     Ok(size)
@@ -275,11 +337,12 @@ fn unreadable(error: &ooxml_zip::ZipError) -> String {
 pub fn check_package(data: &Arc<[u8]>, limits: &BlobLimits, name: &str) -> Result<(), LimitError> {
     let label = if name.is_empty() { "the package" } else { name };
     if data.len() as u64 > limits.max_package_bytes {
-        return limit(format!(
-            "{label} is {} bytes; at most {}",
-            data.len(),
-            limits.max_package_bytes
-        ));
+        return over(
+            "max_package_bytes",
+            limits.max_package_bytes,
+            data.len() as u64,
+            format!("{label} is {} bytes; at most {}", data.len(), limits.max_package_bytes),
+        );
     }
     let open = ZipLimits {
         max_entries: usize::MAX,
@@ -289,29 +352,42 @@ pub fn check_package(data: &Arc<[u8]>, limits: &BlobLimits, name: &str) -> Resul
         ratio_floor: u64::MAX,
     };
     let archive = ooxml_zip::Archive::read(Arc::clone(data), &open)
-        .map_err(|e| LimitError(format!("{label} is not a readable ZIP package: {}", unreadable(&e))))?;
+        .map_err(|e| LimitError::new(format!("{label} is not a readable ZIP package: {}", unreadable(&e))))?;
     let entries = archive.entries();
     if entries.len() > limits.max_parts {
-        return limit(format!(
-            "{label} has {} parts; at most {}",
-            entries.len(),
-            limits.max_parts
-        ));
+        return over(
+            "max_parts",
+            limits.max_parts as u64,
+            entries.len() as u64,
+            format!("{label} has {} parts; at most {}", entries.len(), limits.max_parts),
+        );
     }
     let total: u64 = entries.iter().map(|e| e.meta().size).sum();
     if total > limits.max_uncompressed_bytes {
-        return limit(format!(
-            "{label} expands to {total} bytes; at most {}",
-            limits.max_uncompressed_bytes
-        ));
+        return over(
+            "max_uncompressed_bytes",
+            limits.max_uncompressed_bytes,
+            total,
+            format!(
+                "{label} expands to {total} bytes; at most {}",
+                limits.max_uncompressed_bytes
+            ),
+        );
     }
     for entry in entries {
         let meta = entry.meta();
-        if meta.size > MB && meta.size > limits.max_compression_ratio.saturating_mul(meta.compressed_size.max(1)) {
-            return limit(format!(
-                "{label}: {} expands {} bytes from {}; over the ratio limit",
-                meta.name, meta.size, meta.compressed_size
-            ));
+        let stored = meta.compressed_size.max(1);
+        if meta.size > MB && meta.size > limits.max_compression_ratio.saturating_mul(stored) {
+            let ratio = meta.size.div_ceil(stored);
+            return over(
+                "max_compression_ratio",
+                limits.max_compression_ratio,
+                ratio,
+                format!(
+                    "{label}: {} expands {} bytes from {}; over the ratio limit",
+                    meta.name, meta.size, meta.compressed_size
+                ),
+            );
         }
     }
     Ok(())
@@ -350,11 +426,12 @@ impl BlobStore {
         let mime = check_declared_type(&data, name, mime)?;
         let limits = self.limits;
         if data.len() as u64 > limits.max_blob_bytes {
-            return limit(format!(
-                "{name} is {} bytes; at most {}",
-                data.len(),
-                limits.max_blob_bytes
-            ));
+            return over(
+                "max_blob_bytes",
+                limits.max_blob_bytes,
+                data.len() as u64,
+                format!("{name} is {} bytes; at most {}", data.len(), limits.max_blob_bytes),
+            );
         }
         if mime.starts_with("image/") {
             check_image(&data, &limits, name)?;
@@ -362,18 +439,30 @@ impl BlobStore {
             check_package(&data, &limits, name)?;
         } else if mime.starts_with("text/") {
             let text = std::str::from_utf8(&data)
-                .map_err(|e| LimitError(format!("'utf-8' codec can't decode {name}: {e}")))?;
-            if text.chars().count() > limits.max_markdown_chars {
-                return limit(format!("{name} is over {} characters", limits.max_markdown_chars));
+                .map_err(|e| LimitError::new(format!("'utf-8' codec can't decode {name}: {e}")))?;
+            let chars = text.chars().count();
+            if chars > limits.max_markdown_chars {
+                let message = format!("{name} is over {} characters", limits.max_markdown_chars);
+                return over(
+                    "max_markdown_chars",
+                    limits.max_markdown_chars as u64,
+                    chars as u64,
+                    message,
+                );
             }
         }
         let used: u64 = self.blobs.iter().map(|b| b.data.len() as u64).sum();
         let after = used + data.len() as u64;
         if after > limits.max_total_blob_bytes {
-            return limit(format!(
-                "the session's blobs would be {after} bytes; at most {}",
-                limits.max_total_blob_bytes
-            ));
+            return over(
+                "max_total_blob_bytes",
+                limits.max_total_blob_bytes,
+                after,
+                format!(
+                    "the session's blobs would be {after} bytes; at most {}",
+                    limits.max_total_blob_bytes
+                ),
+            );
         }
         self.kept.blobs_hold(after);
         self.given += 1;
