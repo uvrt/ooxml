@@ -1,6 +1,7 @@
-//! Owns: the chart differential's Rust side -- every chart part of a package (or a bare
+//! Owns: the chart differential's Rust side (its live Python half, `chart_diff.py`, retired
+//! in Phase 4) -- every chart part of a package (or a bare
 //! chart XML file) read by `ooxml-chart`, written as JSON in the form
-//! `python/chart_diff.py` writes ooxml-common's for the same files ([`model`]); and each
+//! `chart_diff.py` wrote ooxml-common's for the same files ([`model`]); and each
 //! chart laid out in a frame under an application's rules ([`laid`]).
 //!
 //! Must not: be used by any library; it is a test instrument.
