@@ -12,7 +12,7 @@
 //! Must not: draw a page but through [`super::draw`].
 
 use super::{draw, sheet_key, Drawer, RenderSheet, FINAL_VIEW};
-use ooxml_tools::tiles::{check_size, fit, tiled_svg, tiling_of, Tile, TileAsk, TileOptions, MAX_TILES};
+use ooxml_tools::tiles::{check_size, fit, tiling_of, Tile, TileAsk, TileOptions, MAX_TILES};
 use ooxml_tools::{Done, File, ToolError};
 use ooxml_word_pages::LaidVersion;
 use serde_json::{json, Map, Value};
@@ -127,13 +127,7 @@ fn reply(
     };
     let mut data = Map::new();
     data.insert("pages".into(), json!(numbers));
-    let mut described = Map::new();
-    described.insert("columns".into(), Value::from(tiling.columns));
-    described.insert("width".into(), Value::from(tiling.width));
-    if let Some(shrunk) = tiling.shrunk() {
-        described.insert("shrunk".into(), shrunk);
-    }
-    data.insert("sheet".into(), Value::Object(described));
+    data.insert("sheet".into(), Value::Object(tiling.described()));
     data.insert("cached".into(), Value::from(cached));
     let tiles_cached: Vec<usize> = drawn.iter().filter(|d| d.cached).map(|d| d.page).collect();
     if !cached && !tiles_cached.is_empty() {
@@ -165,39 +159,25 @@ fn sheet_png(
     tiling: &ooxml_tools::tiles::Tiling,
     key: super::ImageKey,
 ) -> Result<(Arc<[u8]>, bool), ToolError> {
-    let held = call.drawing.images.get(&key);
-    let cached = held.is_some();
-    let png = match held {
-        Some(png) => png,
-        None => {
-            let labels: Vec<String> = numbers.iter().map(|p| format!("page {p}")).collect();
-            let tiles: Vec<Tile<'_>> = drawn
-                .iter()
-                .zip(&labels)
-                .map(|(d, label)| Tile {
-                    png: &d.png,
-                    width: d.width,
-                    height: d.height,
-                    label,
-                })
-                .collect();
-            let (svg, _, _) = tiled_svg(&tiles, tiling, base64);
-            let made = call.drawing.raster.png_all(&[svg.as_str()]);
-            let png: Arc<[u8]> = match made.into_iter().next() {
-                Some(Ok(png)) => Arc::from(png),
-                Some(Err(e)) => {
-                    return Err(ToolError::internal(
-                        format!("the sheet could not be drawn: {e}"),
-                        "render.sheet",
-                    ))
-                }
-                None => return Err(ToolError::internal("the sheet could not be drawn", "render.sheet")),
-            };
-            call.drawing.images.put(key, Arc::clone(&png));
-            png
-        }
+    let labels: Vec<String> = numbers.iter().map(|p| format!("page {p}")).collect();
+    let tiles: Vec<Tile<'_>> = drawn
+        .iter()
+        .zip(&labels)
+        .map(|(d, label)| Tile {
+            png: &d.png,
+            width: d.width,
+            height: d.height,
+            label,
+        })
+        .collect();
+    let draw = |svg: &str| {
+        let made = call.drawing.raster.png_all(&[svg]).into_iter().next();
+        made.unwrap_or_else(|| Err("the raster gave no image".to_owned()))
     };
-    Ok((png, cached))
+    call.drawing
+        .images
+        .sheet(key, (&tiles, tiling), base64, draw)
+        .map_err(|e| ToolError::internal(format!("the sheet could not be drawn: {e}"), "render.sheet"))
 }
 
 fn options(sheet: RenderSheet) -> TileOptions {

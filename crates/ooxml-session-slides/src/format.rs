@@ -17,7 +17,7 @@ use crate::editor::{CallEditor, Made};
 use crate::model::DeckDoc;
 use ooxml_base::pyfmt::round2;
 use ooxml_fonts::FolderTables;
-use ooxml_opc::Package;
+use ooxml_opc::{OpcError, Package};
 use ooxml_session::assets::AssetSearch;
 use ooxml_session::problems::Problem;
 use ooxml_session::{
@@ -26,7 +26,7 @@ use ooxml_session::{
 };
 use ooxml_slides::touched::{Entry, SheetKind};
 use ooxml_slides::validate::Validator;
-use ooxml_slides::{is_deck, Deck, PartModels, EMU_PER_POINT};
+use ooxml_slides::{is_deck, Deck, PartModels, SlidesError, EMU_PER_POINT};
 use ooxml_slides_layout::faces::FaceMemo;
 use ooxml_slides_render::SlideRaster;
 use ooxml_store::{Caller, OpTxn, Store};
@@ -116,6 +116,7 @@ impl Format for SlidesFormat {
             stored: Stored::new(Store::new(DeckDoc::opened(package.clone()), env.store, clock)),
             decks,
             baseline,
+            presentation: deck.presentation().to_owned(),
             opened: package,
             min_text_size: self.min_text_size.clone(),
             raster: self.raster.clone(),
@@ -169,6 +170,9 @@ pub struct SlidesDoc {
     decks: DeckReads,
     /// The problems it opened with (`ooxml_slides::validate`, 0.1's `validate.check()`).
     baseline: Vec<Problem>,
+    /// Its presentation part as it was opened: what an unreadable version's validation names
+    /// where the error names no part.
+    presentation: String,
     /// The package as it was opened: what a save brings `app.xml` up to date from
     /// (`ooxml_slides::app`).
     opened: Package,
@@ -221,11 +225,16 @@ impl SlidesDoc {
 
     /// `at` read as a deck.
     fn deck(&self, at: &AnyVersion) -> Result<Deck, SessionError> {
+        self.read(at).map_err(SessionError::format)
+    }
+
+    /// `at` read as a deck, the deck's own error where it cannot be (kept for the version,
+    /// [`DeckReads`]; a read that fails is never kept).
+    fn read(&self, at: &AnyVersion) -> Result<Deck, SlidesError> {
         match at.snapshot::<DeckDoc>() {
             Some(version) => self.decks.of(version),
             None => self.decks.read(at.package()),
         }
-        .map_err(SessionError::format)
     }
 
     /// `deck`'s problems against those it opened with (0.1's `validate_delta`: the save
@@ -468,8 +477,18 @@ impl FormatDoc for SlidesDoc {
         Some(deck.and_then(|deck| ooxml_tools_slides::slide_refs::slide_number(&deck, name)))
     }
 
+    /// The save gate's comparison. A version that cannot be read as a deck is one new
+    /// problem, `unreadable_part`, naming the part it could not read (the presentation part as
+    /// opened where the error names none), so the gate refuses the save rather than skip the
+    /// check, as a workbook's.
     fn validation(&self, at: &AnyVersion) -> Option<Validation> {
-        Some(self.validation_of(&self.deck(at).ok()?))
+        Some(match self.read(at) {
+            Ok(deck) => self.validation_of(&deck),
+            Err(SlidesError::Package(OpcError::Xml { part, .. } | OpcError::NoPart(part))) => {
+                Validation::unreadable(&part, self.baseline.len())
+            }
+            Err(_) => Validation::unreadable(&self.presentation, self.baseline.len()),
+        })
     }
 
     /// 0.1's checks after a changing call: the slides it touched (and those a layout or

@@ -4,12 +4,18 @@
 //! wins, held to the ceiling), labelled `slide 3 (s:258)`; the reply's `cached` (the slides
 //! the session's store held); refusals with their way out. The images travel as the call's
 //! files; the host turns each into an image of the reply with its token descriptor.
-//! What draws them is the session's ([`DeckDrawing`], the port `DeckCall::drawing`).
+//! What draws them is the session's ([`DeckDrawing`], the port `DeckCall::drawing`). With
+//! `sheet`, the slides are tiled into one labelled image ([`sheet`]).
 //!
-//! A layout's or master's view and the contact sheet wait for their ports (the render lane's
-//! template views, CS3c's sheet).
+//! Each reply carries the check's facts of the slides drawn (decision
+//! render-with-check-facts-2026-12-06, [`crate::check::image_facts`]): `data.check` and the
+//! summary's clause, `check: no issues` only where the check ran clean.
+//!
+//! A layout's or master's view waits for the render lane's template views.
 //!
 //! Must not: draw or keep images (the port does), or change the deck.
+
+mod sheet;
 
 use crate::call::{DeckCall, SERVED};
 use crate::checks::smallest_drawn;
@@ -18,16 +24,16 @@ use ooxml_base::Cancel;
 use ooxml_slides::{Deck, SlideEntry, EMU_PER_POINT};
 use ooxml_slides_layout::fields::Clock;
 use ooxml_slides_layout::resolve_slide;
+use ooxml_tools::tiles::{Tile, Tiling};
 use ooxml_tools::{Done, Failure, File, ImageBudget, Refusal, ToolError, WayOut};
-use ooxml_tools_shared::images::PictureNotes;
+use ooxml_tools_shared::images::{ImageKey, PictureNotes};
 use ooxml_tools_shared::Render;
-use serde_json::{json, Value};
+use serde_json::{json, Map, Value};
 use std::sync::Arc;
 
 /// The slides one render draws at most (0.1's `MAX_RENDER`); a sheet tiles more.
 pub const MAX_RENDER: usize = 4;
-/// The tiles a sheet holds at most (0.1's `tiles.MAX_TILES`), as the limit's message says it.
-const MAX_TILES: usize = 30;
+use ooxml_tools::tiles::MAX_TILES;
 
 /// What draws a deck's slides for `render`: the session's raster and its store of the deck's
 /// images, and the host's budgets of images.
@@ -41,6 +47,13 @@ pub trait DeckDrawing: Sync {
     /// # Errors
     /// Why the slide could not be drawn.
     fn slide(&self, deck: &Deck, entry: &SlideEntry, ask: &SlideAsk<'_>) -> Result<DrawnSlide, String>;
+
+    /// The sheet kept under `key`, else `tiles` tiled as `tiling` says, drawn and kept; and
+    /// whether it was kept.
+    ///
+    /// # Errors
+    /// Why the sheet could not be drawn.
+    fn sheet(&self, key: ImageKey, tiles: &[Tile<'_>], tiling: &Tiling) -> Result<(Arc<[u8]>, bool), String>;
 }
 
 /// How a slide is drawn.
@@ -63,15 +76,17 @@ pub struct DrawnSlide {
     pub cached: bool,
     /// What its drawing noted of its pictures (each its code and what it says).
     pub notes: PictureNotes,
+    /// What the store keeps it by.
+    pub key: ImageKey,
 }
 
 /// `render` of a deck.
 ///
 /// # Errors
 /// 0.1's refusals (`invalid_arguments` for pages or no slides, `limit` past
-/// [`MAX_RENDER`] or the image budgets, `not_found` for a slide the deck does not have), each
-/// with its way out; `not_supported` for a sheet, a layout's or master's view, or a call the
-/// host handed nothing to draw with; `timeout` when `cancel` asks to stop.
+/// [`MAX_RENDER`], a sheet's bounds or the image budgets, `not_found` for a slide the deck
+/// does not have), each with its way out; `not_supported` for a layout's or master's view, or
+/// a call the host handed nothing to draw with; `timeout` when `cancel` asks to stop.
 pub fn render(args: &Render, call: &DeckCall<'_>, cancel: &dyn Cancel) -> Result<Done<Value>, ToolError> {
     let deck = call.deck;
     if args.pages.is_some() {
@@ -86,8 +101,8 @@ pub fn render(args: &Render, call: &DeckCall<'_>, cancel: &dyn Cancel) -> Result
     let Some(items) = args.slides.as_ref().filter(|s| !s.is_empty()) else {
         return Err(no_slides(deck));
     };
-    if args.sheet.is_some() {
-        return Err(waiting("render sheet on a deck"));
+    if let Some(asked) = args.sheet {
+        return sheet::render_sheet(args, asked, call, cancel);
     }
     if items.len() > MAX_RENDER {
         return Err(ToolError::failure(
@@ -96,16 +111,8 @@ pub fn render(args: &Render, call: &DeckCall<'_>, cancel: &dyn Cancel) -> Result
         )
         .at("slides"));
     }
-    let mut numbers = Vec::new();
-    for target in targets(deck, items)? {
-        match target {
-            Target::Slide(n) => numbers.push(n),
-            Target::Template(_) => return Err(waiting("render of a layout or master on a deck")),
-        }
-    }
-    let Some(drawing) = call.drawing else {
-        return Err(waiting("render without a raster"));
-    };
+    let numbers = slides_of(deck, items)?;
+    let drawing = drawing_of(call)?;
     // before drawing: a refused call costs nothing
     call.limits.check_images(numbers.len(), drawing.budgets())?;
     let explicit = args.width.and_then(|w| u32::try_from(w).ok());
@@ -115,39 +122,112 @@ pub fn render(args: &Render, call: &DeckCall<'_>, cancel: &dyn Cancel) -> Result
         "Rendered slide(s) {}",
         numbers.iter().map(usize::to_string).collect::<Vec<_>>().join(", ")
     ));
-    let mut cached = Vec::new();
+    let (mut cached, mut fresh) = (Vec::new(), Vec::new());
     for &number in &numbers {
         crate::check::stopped(cancel, "render")?;
-        let entry = deck
-            .slides()
-            .get(number - 1)
-            .ok_or_else(|| ToolError::internal(format!("slide {number} is gone"), "render"))?;
-        let ask = SlideAsk {
-            width: slide_width(deck, entry, page_pt, explicit),
-            clock: call.clock(),
-            language: call.language,
-        };
+        let entry = entry_of(deck, number)?;
+        let width = slide_width(deck, entry, page_pt, explicit);
         let label = format!("slide {number} (s:{})", entry.id);
-        let drawn = drawing
-            .slide(deck, entry, &ask)
-            .map_err(|e| ToolError::internal(format!("{label} could not be drawn: {e}"), "render"))?;
+        let drawn = draw(call, drawing, (number, entry), width, (&mut done.warnings, &mut fresh))?;
         if drawn.cached {
             cached.push(number);
         }
-        done.warnings.extend(
-            drawn
-                .notes
-                .iter()
-                .map(|(code, said)| format!("{code}: slide {number}, {said}")),
-        );
         done.files.push(File {
             name: label,
             format: "png".to_owned(),
             bytes: drawn.png.to_vec(),
         });
     }
-    done.data = Some(json!({"cached": cached}));
+    let mut data = Map::new();
+    data.insert("cached".into(), json!(cached));
+    with_facts(call, &numbers, (&mut done, data), cancel);
     Ok(done)
+}
+
+/// The slide numbers `items` name.
+///
+/// # Errors
+/// `not_found` for a slide the deck does not have; `not_supported` for a layout or master.
+fn slides_of(deck: &Deck, items: &[ooxml_tools::IntOrStr<1>]) -> Result<Vec<usize>, ToolError> {
+    let mut numbers = Vec::new();
+    for target in targets(deck, items)? {
+        match target {
+            Target::Slide(n) => numbers.push(n),
+            Target::Template(_) => return Err(waiting("render of a layout or master on a deck")),
+        }
+    }
+    Ok(numbers)
+}
+
+/// What the call draws with.
+///
+/// # Errors
+/// `not_supported` where the host handed nothing to draw with.
+fn drawing_of<'a>(call: &DeckCall<'a>) -> Result<&'a dyn DeckDrawing, ToolError> {
+    call.drawing.ok_or_else(|| waiting("render without a raster"))
+}
+
+/// Slide `number` (1-based, one the deck has).
+fn entry_of(deck: &Deck, number: usize) -> Result<&SlideEntry, ToolError> {
+    deck.slides()
+        .get(number - 1)
+        .ok_or_else(|| ToolError::internal(format!("slide {number} is gone"), "render"))
+}
+
+/// Slide `number` drawn `width` px wide, what its drawing noted of its pictures warned as
+/// `picture-…: slide 3, …`. `fresh` holds the images this call drew: one the store gives back
+/// that this call drew (a slide like an earlier one) is not `cached`, as 0.1's drawing of
+/// them at once did not find it.
+fn draw(
+    call: &DeckCall<'_>,
+    drawing: &dyn DeckDrawing,
+    (number, entry): (usize, &SlideEntry),
+    width: u32,
+    (warnings, fresh): (&mut Vec<String>, &mut Vec<ImageKey>),
+) -> Result<DrawnSlide, ToolError> {
+    let ask = SlideAsk {
+        width,
+        clock: call.clock(),
+        language: call.language,
+    };
+    let mut drawn = drawing.slide(call.deck, entry, &ask).map_err(|e| {
+        ToolError::internal(
+            format!("slide {number} (s:{}) could not be drawn: {e}", entry.id),
+            "render",
+        )
+    })?;
+    if !drawn.cached {
+        fresh.push(drawn.key);
+    } else if fresh.contains(&drawn.key) {
+        drawn.cached = false;
+    }
+    warnings.extend(
+        drawn
+            .notes
+            .iter()
+            .map(|(code, said)| format!("{code}: slide {number}, {said}")),
+    );
+    Ok(drawn)
+}
+
+/// The reply made of `data` with the check's facts of slides `numbers` (decision
+/// render-with-check-facts-2026-12-06): `data.check` where any, and the summary's clause.
+fn with_facts(
+    call: &DeckCall<'_>,
+    numbers: &[usize],
+    (done, mut data): (&mut Done<Value>, Map<String, Value>),
+    cancel: &dyn Cancel,
+) {
+    let ids: Vec<u32> = numbers
+        .iter()
+        .filter_map(|n| call.deck.slides().get(n - 1).map(|s| s.id))
+        .collect();
+    let (facts, said) = crate::check::image_facts(call, &ids, cancel);
+    if let Some(facts) = facts {
+        data.insert("check".into(), Value::Object(facts));
+    }
+    done.summary = format!("{}; {said}", done.summary);
+    done.data = Some(Value::Object(data));
 }
 
 /// The width slide `entry` is drawn at: its smallest drawn text's (the face's cap-height

@@ -34,7 +34,7 @@ pub(super) fn set_layout(
     layout: Option<&str>,
 ) -> Result<Done<Value>, ToolError> {
     let deck = call.deck;
-    let (key, name, part) = chosen(deck, layout)?;
+    let (key, name, part) = chosen(deck, layout, "layout")?;
     let edit = Relayout {
         slide: target,
         layout: &part,
@@ -125,9 +125,9 @@ fn note(dropped: bool, orphans: bool) -> Option<String> {
 /// shape), its name or its part; its key, name and part.
 ///
 /// # Errors
-/// `invalid_arguments` where none is given, listing the masters and layouts; `not_found` for
-/// one the deck lacks, listing the layouts.
-fn chosen(deck: &Deck, address: Option<&str>) -> Result<(String, String, String), ToolError> {
+/// `invalid_arguments` at `field` where none is given, listing the masters and layouts;
+/// `not_found` for one the deck lacks, listing the layouts.
+pub(crate) fn chosen(deck: &Deck, address: Option<&str>, field: &str) -> Result<(String, String, String), ToolError> {
     let internal = |e: ooxml_slides::SlidesError| ToolError::internal(e.to_string(), WHERE);
     let layouts = deck.layouts().map_err(internal)?;
     let Some(address) = address.filter(|a| !a.is_empty()) else {
@@ -139,10 +139,10 @@ fn chosen(deck: &Deck, address: Option<&str>) -> Result<(String, String, String)
             .map(|t| Value::from(format!("{} ({})", t.key, t.name)));
         return Err(ToolError::refusal(
             Refusal::InvalidArguments,
-            "give layout: a layout, L2 or its name",
+            format!("give {field}: a layout, L2 or its name"),
             WayOut::options(options.collect()).unwrap_or_else(|| WayOut::one(Value::from("describe"))),
         )
-        .at("layout"));
+        .at(field));
     };
     let wanted = match template_key_of(address) {
         Some(_) => address.split('.').next().unwrap_or(address),
@@ -163,7 +163,7 @@ fn chosen(deck: &Deck, address: Option<&str>) -> Result<(String, String, String)
         format!("no layout {}", repr_str(address)),
         WayOut::options(options.collect()).unwrap_or_else(|| WayOut::one(Value::from("describe"))),
     )
-    .at("layout"))
+    .at(field))
 }
 
 /// The edit: the slide on the layout; what moved where, by shape id.
