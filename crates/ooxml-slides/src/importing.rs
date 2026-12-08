@@ -8,18 +8,24 @@
 //! given a `p14:creationId` of its own and none of its comments' traces. Shape names and ids
 //! stay as they are.
 //!
+//! Onto a layout the deck lacks, the source's layout comes in (`bring_layout`): onto the deck's
+//! master of the same name, else with the source's master and its theme, listing only that
+//! layout ([`Onto::Brought`]).
+//!
 //! Must not: choose the layout (the caller maps it by name), draw a slide id, change the
 //! source package, or write a slide's text or its facts.
 
+use crate::ids::TEMPLATE_ID_BASE;
 use crate::new_parts::notes::{ensure_master, CT_NOTES_SLIDE};
-use crate::new_parts::{R, REL};
+use crate::new_parts::{p, CT, R, REL};
 use crate::slide_list::{with_creation_id_renewed, with_listed, without_comments};
 use crate::{ShapeIndex, SlidesError};
 use ooxml_opc::import::{Importer, Route, Rules};
-use ooxml_opc::write::{unused_name, with_override};
+use ooxml_opc::write::{unused_name, with_override, with_relationship};
 use ooxml_opc::{Package, Relationship};
+use ooxml_schema::orders::local::PRESENTATION;
 use ooxml_xml::owned::Owned;
-use ooxml_xml::view::{attr_ns, local};
+use ooxml_xml::view::{attr, attr_ns, child, elements, local};
 use ooxml_xml::Element;
 use std::sync::Arc;
 
@@ -50,8 +56,8 @@ pub struct SlideImport<'a> {
     pub source: &'a Package,
     /// The source slide's part.
     pub slide: &'a str,
-    /// The deck's layout the copy goes on.
-    pub layout: &'a str,
+    /// The layout the copy goes on.
+    pub onto: Onto<'a>,
     /// The copy's slide id (from the deck's ledger).
     pub slide_id: u32,
     /// Its 0-based place in the list (`None`: last).
@@ -62,11 +68,34 @@ pub struct SlideImport<'a> {
     pub size: (i64, i64),
 }
 
+/// The layout an imported slide goes on.
+#[derive(Debug, Clone, Copy)]
+pub enum Onto<'a> {
+    /// The deck's layout (its part).
+    Layout(&'a str),
+    /// The source's layout (its part) copied in (0.1's `bring_layout`): onto the deck's
+    /// master `master` (its part), the master of the same name; `None`: the source's master
+    /// (`source_master`, its part) copied in too, its theme with it.
+    Brought {
+        /// The source's layout.
+        layout: &'a str,
+        /// The deck's master of the source layout's master's name.
+        master: Option<&'a str>,
+        /// The source layout's master.
+        source_master: &'a str,
+    },
+}
+
 /// What an import made.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Imported {
     /// The new slide part.
     pub part: String,
+    /// The layout it is on.
+    pub layout: String,
+    /// What came in with it besides the slide: `master` (the source's, its theme with it)
+    /// and `layout`, in that order; empty onto a layout the deck had.
+    pub brought: Vec<&'static str>,
     /// The local ids of the shapes whose link to another slide of the source deck was taken
     /// off, in document order.
     pub dropped_links: Vec<String>,
@@ -88,6 +117,26 @@ pub fn with_imported(package: &Package, import: &SlideImport<'_>) -> Result<(Pac
             shared_by_bytes: &media,
         },
     )?;
+    let mut brought = Vec::new();
+    let (package, layout) = match import.onto {
+        Onto::Layout(layout) => (package.clone(), layout.to_owned()),
+        Onto::Brought {
+            layout,
+            master,
+            source_master,
+        } => {
+            let (out, master) = match master {
+                Some(master) => (package.clone(), master.to_owned()),
+                None => {
+                    brought.push("master");
+                    brought_master(&mut importer, package, import.presentation, source_master)?
+                }
+            };
+            brought.push("layout");
+            brought_layout(&mut importer, &out, import.presentation, layout, &master)?
+        }
+    };
+    let package = &package;
     let part = unused_name(package, "ppt/slides/slide{n}.xml");
     let bytes = importer.bytes(package, import.slide)?;
     let out = with_override(&package.with_bytes(&part, bytes), &part, CT_SLIDE)?;
@@ -96,7 +145,7 @@ pub fn with_imported(package: &Package, import: &SlideImport<'_>) -> Result<(Pac
     let out = importer.relationships(out, import.slide, &part, &mut |importer, now, relationship| {
         let kind = relationship.rel_type.strip_prefix(REL).unwrap_or_default();
         match kind {
-            "slideLayout" => Ok((now.clone(), Route::To(import.layout.to_owned()))),
+            "slideLayout" => Ok((now.clone(), Route::To(layout.clone()))),
             "slide" => {
                 jumps.push(relationship.id.clone());
                 Ok((now.clone(), Route::Drop))
@@ -120,7 +169,148 @@ pub fn with_imported(package: &Package, import: &SlideImport<'_>) -> Result<(Pac
     let out = without_comments(&out, &part)?;
     let out = with_listed(&out, import.presentation, &part, import.slide_id, import.index)?;
     let out = with_creation_id_renewed(&out, &part, import.slide_id)?;
-    Ok((out, Imported { part, dropped_links }))
+    Ok((
+        out,
+        Imported {
+            part,
+            layout,
+            brought,
+            dropped_links,
+        },
+    ))
+}
+
+/// `package` with the source's layout `layout` copied onto its master `master` and listed
+/// last there (0.1's `_bring_layout` and `_list_layout`), and the copy's part.
+fn brought_layout(
+    importer: &mut Importer<'_>,
+    package: &Package,
+    presentation: &str,
+    layout: &str,
+    master: &str,
+) -> Result<(Package, String), SlidesError> {
+    let part = unused_name(package, "ppt/slideLayouts/slideLayout{n}.xml");
+    let bytes = importer.bytes(package, layout)?;
+    let out = with_override(
+        &package.with_bytes(&part, bytes),
+        &part,
+        &format!("{CT}presentationml.slideLayout+xml"),
+    )?;
+    let out = importer.relationships(out, layout, &part, &mut |importer, now, relationship| {
+        if relationship.rel_type == format!("{REL}slideMaster") {
+            return Ok((now.clone(), Route::To(master.to_owned())));
+        }
+        importer.followed(now, relationship)
+    })?;
+    let (out, rel_id) = with_relationship(&out, master, &format!("{REL}slideLayout"), &part)?;
+    let out = if out
+        .relationships(&part)?
+        .targets_of_type(&format!("{REL}slideMaster"))
+        .next()
+        .is_none()
+    {
+        with_relationship(&out, &part, &format!("{REL}slideMaster"), master)?.0
+    } else {
+        out
+    };
+    let entry = p("sldLayoutId")
+        .with_attr("id", &next_template_id(&out, presentation)?.to_string())
+        .with_ns_attr(("r", R), "id", &rel_id);
+    let tree = out
+        .tree(master)?
+        .ok_or_else(|| SlidesError::Unwritable(format!("{master} is not XML")))?;
+    let mut root = Owned::open(tree.root());
+    match root.place("sldLayoutIdLst") {
+        Some(at) => {
+            if let Some(list) = root.at(at) {
+                list.push(entry);
+            }
+        }
+        None => {
+            let at = root.place("clrMap").or_else(|| root.place("cSld")).map_or(0, |k| k + 1);
+            root.insert(at, p("sldLayoutIdLst").with(entry));
+        }
+    }
+    let out = out.with_tree(master, tree.with_root(Arc::new(root.close())))?;
+    Ok((out, part))
+}
+
+/// `package` with the source's master `master` copied in, its theme with it, listing none of
+/// its layouts yet, and listed last in the presentation (0.1's `_bring_master`); its part.
+fn brought_master(
+    importer: &mut Importer<'_>,
+    package: &Package,
+    presentation: &str,
+    master: &str,
+) -> Result<(Package, String), SlidesError> {
+    let part = unused_name(package, "ppt/slideMasters/slideMaster{n}.xml");
+    let bytes = importer.bytes(package, master)?;
+    let tree = ooxml_xml::parse(&bytes, &package.limits().xml).map_err(|error| ooxml_opc::OpcError::Xml {
+        part: master.to_owned(),
+        error,
+    })?;
+    let mut root = Owned::open(tree.root());
+    if let Some(at) = root.place("sldLayoutIdLst") {
+        if let Some(list) = root.at(at) {
+            for entry in list.places("sldLayoutId").into_iter().rev() {
+                list.remove(entry);
+            }
+        }
+    }
+    let out = package.with_new_tree(&part, tree.with_root(Arc::new(root.close())));
+    let out = with_override(&out, &part, &format!("{CT}presentationml.slideMaster+xml"))?;
+    let out = importer.relationships(out, master, &part, &mut |importer, now, relationship| {
+        if relationship.rel_type == format!("{REL}slideLayout") {
+            return Ok((now.clone(), Route::Drop));
+        }
+        importer.followed(now, relationship)
+    })?;
+    let (out, rel_id) = with_relationship(&out, presentation, &format!("{REL}slideMaster"), &part)?;
+    let entry = p("sldMasterId")
+        .with_attr("id", &next_template_id(&out, presentation)?.to_string())
+        .with_ns_attr(("r", R), "id", &rel_id);
+    let tree = out
+        .tree(presentation)?
+        .ok_or_else(|| SlidesError::Unwritable(format!("{presentation} is not XML")))?;
+    let mut root = Owned::open(tree.root());
+    let list = root.child_or_insert("sldMasterIdLst", Some(PRESENTATION), || p("sldMasterIdLst"));
+    list.push(entry);
+    let out = out.with_tree(presentation, tree.with_root(Arc::new(root.close())))?;
+    Ok((out, part))
+}
+
+/// One more than the largest `sldMasterId` or `sldLayoutId` of the deck: they share one id
+/// space (0.1's `_next_template_id`).
+fn next_template_id(package: &Package, presentation: &str) -> Result<u64, SlidesError> {
+    let whole = |e: &Element| {
+        attr(e, "id")
+            .filter(|v| v.chars().all(|c| c.is_ascii_digit()))
+            .and_then(|v| v.parse::<u64>().ok())
+    };
+    let mut used = vec![TEMPLATE_ID_BASE - 1];
+    let Some(tree) = package.tree(presentation)? else {
+        return Ok(TEMPLATE_ID_BASE);
+    };
+    let related = package.relationships(presentation)?;
+    for entry in child(tree.root(), "sldMasterIdLst")
+        .into_iter()
+        .flat_map(|l| elements(l).filter(|e| local(e) == "sldMasterId"))
+    {
+        used.extend(whole(entry));
+        let master = attr_ns(entry, R, "id")
+            .and_then(|id| related.get(id))
+            .and_then(|r| r.target_part.clone());
+        let Some(root) = master.map(|m| package.tree(&m)).transpose()?.flatten() else {
+            continue;
+        };
+        for layout in child(root.root(), "sldLayoutIdLst")
+            .into_iter()
+            .flat_map(|l| elements(l).filter(|e| local(e) == "sldLayoutId"))
+        {
+            used.extend(whole(layout));
+        }
+    }
+    Ok(used.into_iter().max().unwrap_or(TEMPLATE_ID_BASE - 1) + 1)
 }
 
 /// The source's notes page copied for the new slide `slide_part`, on the deck's notes

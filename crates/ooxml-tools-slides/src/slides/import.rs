@@ -1,19 +1,23 @@
 //! Owns: `ppt_manage_slides import` (0.1's `_import` and `Document.import_slide`): a slide of
 //! another open deck (`source_doc`) copied in at `to` (default last), on this deck's layout of
-//! the same name on the master of the same name (else the first layout of the name),
-//! through `ooxml_slides::importing`; its slide numbers by reference dropped (they name the
+//! the same name on the master of the same name (else the first layout of the name) --
+//! where it has none, `layout: "source"` brings the source's in (with its master and theme
+//! where this deck has no master of that name) -- through `ooxml_slides::importing`; its slide numbers by reference dropped (they name the
 //! source's slides; the text stays); `notes` replacing the copy's speaker notes as for a
-//! duplicate. The reply names the new slide, its layout and the slide order, says which
-//! shapes lost a link to another slide of the source deck, and maps every source shape's
+//! duplicate. The reply names the new slide, its layout and the slide order, what was
+//! brought, whether the slide now draws with another theme (`theme_differs`) and which theme
+//! colours it uses change (`theme_changes`), says which shapes lost a link to another slide
+//! of the source deck, and maps every source shape's
 //! address to its copy's (`renamed`).
 //!
 //! Must not: change the source deck, or change this one but through the call's editor.
 
 use super::{order, position, WHERE};
-use crate::call::{not_supported, DeckCall};
+use crate::call::DeckCall;
 use crate::edit::{DeckEdit, Working};
 use crate::text::write_notes;
-use ooxml_slides::importing::{with_imported, SlideImport};
+use ooxml_base::pyfmt::repr_str;
+use ooxml_slides::importing::{with_imported, Onto, SlideImport};
 use ooxml_slides::new_parts::default_language;
 use ooxml_slides::{Deck, ShapeIndex, SlideEntry, Template};
 use ooxml_tools::{Done, Refusal, ToolError, WayOut};
@@ -32,9 +36,9 @@ pub(super) fn import(
     notes: Option<&str>,
     ref_: Option<&str>,
 ) -> Result<Done<Value>, ToolError> {
-    match layout {
-        None => {}
-        Some("source") => return Err(not_supported(call)),
+    let bring = match layout {
+        None => false,
+        Some("source") => true,
         Some(_) => {
             return Err(ToolError::refusal(
                 Refusal::InvalidArguments,
@@ -44,7 +48,7 @@ pub(super) fn import(
             )
             .at("layout"))
         }
-    }
+    };
     let open_way_out = || WayOut::one(Value::from("open_document"));
     let Some(source_doc) = source_doc.filter(|s| !s.is_empty()) else {
         return Err(ToolError::refusal(
@@ -76,35 +80,44 @@ pub(super) fn import(
     let internal = |e: &dyn std::fmt::Display| ToolError::internal(e.to_string(), WHERE);
     let (wanted, master) = source_layout(source, &entry).map_err(|e| internal(&e))?;
     let layouts = deck.layouts().map_err(|e| internal(&e))?;
-    let Some(layout) = found_layout(deck, &layouts, &wanted, &master).map_err(|e| internal(&e))? else {
-        let names: Vec<String> = layouts.iter().take(LAYOUTS).map(|l| l.name.clone()).collect();
-        return Err(ToolError::refusal(
-            Refusal::NotFound,
-            format!(
-                "this deck has no layout {} (master {}): pass layout: \"source\" to copy it in, or pick one of these \
-                 with set_layout in the source deck first",
-                ooxml_base::pyfmt::repr_str(&wanted),
-                ooxml_base::pyfmt::repr_str(&master)
-            ),
-            WayOut::names(names).unwrap_or_else(|| WayOut::one(Value::from("describe"))),
-        )
-        .at("slide"));
+    let found = found_layout(deck, &layouts, &wanted, &master).map_err(|e| internal(&e))?;
+    let masters = deck.masters().map_err(|e| internal(&e))?;
+    let onto = match (found, bring) {
+        (Some(layout), _) => Onto::Layout(&layout.part),
+        (None, true) => Onto::Brought {
+            layout: entry.layout.as_deref().unwrap_or_default(),
+            master: masters.iter().find(|m| m.name == master).map(|m| m.part.as_str()),
+            source_master: entry.master.as_deref().unwrap_or_default(),
+        },
+        (None, false) => {
+            let names: Vec<String> = layouts.iter().take(LAYOUTS).map(|l| l.name.clone()).collect();
+            return Err(ToolError::refusal(
+                Refusal::NotFound,
+                format!(
+                    "this deck has no layout {} (master {}): pass layout: \"source\" to copy it in, or pick one of \
+                     these with set_layout in the source deck first",
+                    repr_str(&wanted),
+                    repr_str(&master)
+                ),
+                WayOut::names(names).unwrap_or_else(|| WayOut::one(Value::from("describe"))),
+            )
+            .at("slide"));
+        }
     };
     let edit = ImportEdit {
         source,
         slide: &entry,
-        layout: &layout.part,
+        onto,
         index,
         notes,
         language: &default_language(deck.package(), deck.presentation(), Some(call.language)),
     };
     let edited = call.editor()?.run(&edit)?;
-    let id = edited.out.get("slide").and_then(Value::as_u64).unwrap_or_default();
+    let out = &edited.out;
+    let id = out.get("slide").and_then(Value::as_u64).unwrap_or_default();
     let address = format!("s:{id}");
-    let mut done = Done::new(format!(
-        "Imported {source_doc} s:{} as {address} ({})",
-        entry.id, layout.name
-    ));
+    let name = out.get("layout").and_then(Value::as_str).unwrap_or_default().to_owned();
+    let mut done = Done::new(format!("Imported {source_doc} s:{} as {address} ({name})", entry.id));
     if let Some(name) = ref_.filter(|r| !r.is_empty()) {
         done.refs.push((name.to_owned(), address.clone()));
     }
@@ -114,19 +127,72 @@ pub(super) fn import(
         .into_iter()
         .map(|local| (format!("{source_doc}/{}.{local}", entry.id), format!("{id}.{local}")))
         .collect();
-    let mut data = json!({"slide": address, "layout": layout.name, "order": edited.out.get("order").cloned()});
-    let dropped = edited
-        .out
+    let mut data = json!({"slide": address, "layout": name, "order": out.get("order").cloned()});
+    let mut said: Vec<&str> = Vec::new();
+    if let Some(brought) = out.get("brought").and_then(Value::as_array).filter(|b| !b.is_empty()) {
+        let mut listed = vec![Value::from(format!(
+            "{} ({name})",
+            out.get("key").and_then(Value::as_str).unwrap_or_default()
+        ))];
+        if brought.iter().any(|b| b == "master") {
+            listed.push(Value::from(format!("master {}", repr_str(&master))));
+            said.push(
+                "this deck had no master of that name, so the source's came with the layout: a layout draws from \
+                 its master",
+            );
+        }
+        data["brought"] = Value::from(listed);
+    }
+    let theme = |deck: &Deck, entry: &SlideEntry| deck.slide_theme(entry).map_err(|e| internal(&e));
+    let now = out.get("theme").cloned().unwrap_or_default();
+    let before = theme(source, &entry)?;
+    let before = json!({"colours": before.colours, "fonts": [before.fonts.0, before.fonts.1]});
+    if before != now {
+        data["theme_differs"] = Value::Bool(true);
+        let changes = theme_changes(out.get("schemes"), &before, &now);
+        if !changes.is_empty() {
+            data["theme_changes"] = Value::from(changes);
+        }
+        said.push(
+            "the slide now takes this deck's theme colours and fonts: theme references are kept, nothing is converted",
+        );
+    }
+    let dropped = out
         .get("dropped_links")
         .and_then(Value::as_array)
         .cloned()
         .unwrap_or_default();
     if !dropped.is_empty() {
         data["dropped_links"] = Value::from(dropped);
-        data["note"] = Value::from("links to other slides of the source deck were taken off");
+        said.push("links to other slides of the source deck were taken off");
+    }
+    if !said.is_empty() {
+        data["note"] = Value::from(said.join("; "));
     }
     done.data = Some(data);
     Ok(done)
+}
+
+/// The theme colours the new slide uses (`schemes`, its `a:schemeClr` names) that this deck
+/// draws otherwise than the source did (0.1's `_theme_changes`): `{"color", "was", "now"}`.
+fn theme_changes(schemes: Option<&Value>, before: &Value, now: &Value) -> Vec<Value> {
+    let colour = |theme: &Value, name: &str| -> Option<String> {
+        theme["colours"]
+            .as_array()?
+            .iter()
+            .find(|pair| pair[0] == name)
+            .and_then(|pair| pair[1].as_str())
+            .map(str::to_owned)
+    };
+    let names = schemes.and_then(Value::as_array).cloned().unwrap_or_default();
+    names
+        .iter()
+        .filter_map(Value::as_str)
+        .filter_map(|name| {
+            let (was, now) = (colour(before, name)?, colour(now, name)?);
+            (was.to_uppercase() != now.to_uppercase()).then(|| json!({"color": name, "was": was, "now": now}))
+        })
+        .collect()
 }
 
 /// The name of `entry`'s layout and of its master (0.1's `source.layout.name`,
@@ -184,7 +250,7 @@ fn shape_locals(deck: &Deck, entry: &SlideEntry) -> Vec<String> {
 struct ImportEdit<'a> {
     source: &'a Deck,
     slide: &'a SlideEntry,
-    layout: &'a str,
+    onto: Onto<'a>,
     index: Option<usize>,
     notes: Option<&'a str>,
     language: &'a str,
@@ -202,7 +268,7 @@ impl DeckEdit for ImportEdit<'_> {
             presentation: deck.presentation(),
             source: self.source.package(),
             slide: &self.slide.part,
-            layout: self.layout,
+            onto: self.onto,
             slide_id: id,
             index: self.index,
             language: self.language,
@@ -224,6 +290,40 @@ impl DeckEdit for ImportEdit<'_> {
         }
         let dropped: Vec<String> = made.dropped_links.iter().map(|local| format!("{id}.{local}")).collect();
         let deck = working.deck_now()?;
-        Ok(json!({"slide": id, "order": order(&deck), "dropped_links": dropped}))
+        let layout = deck
+            .layouts()
+            .map_err(|e| internal(&e))?
+            .into_iter()
+            .find(|l| l.part == made.layout)
+            .ok_or_else(|| internal(&"the imported slide's layout is not listed"))?;
+        let entry = deck
+            .slides()
+            .iter()
+            .find(|s| s.id == id)
+            .ok_or_else(|| internal(&"the imported slide is not listed"))?;
+        let theme = deck.slide_theme(entry).map_err(|e| internal(&e))?;
+        let tree = deck.package().tree(&made.part).map_err(|e| internal(&e))?;
+        let mut schemes = std::collections::BTreeSet::new();
+        if let Some(tree) = &tree {
+            scheme_names(tree.root(), &mut schemes);
+        }
+        Ok(
+            json!({"slide": id, "order": order(&deck), "dropped_links": dropped, "layout": layout.name,
+                  "key": layout.key.to_string(), "brought": made.brought,
+                  "theme": {"colours": theme.colours, "fonts": [theme.fonts.0, theme.fonts.1]},
+                  "schemes": schemes}),
+        )
+    }
+}
+
+/// Every `a:schemeClr@val` under `element`.
+fn scheme_names(element: &ooxml_xml::Element, out: &mut std::collections::BTreeSet<String>) {
+    if ooxml_xml::view::local(element) == "schemeClr" {
+        if let Some(value) = ooxml_xml::view::attr(element, "val").filter(|v| !v.is_empty()) {
+            out.insert(value.to_owned());
+        }
+    }
+    for inner in element.child_elements() {
+        scheme_names(inner, out);
     }
 }
