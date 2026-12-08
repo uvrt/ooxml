@@ -97,6 +97,34 @@ pub fn footers(
     out
 }
 
+/// A slide's empty copy of the layout placeholder `source` (a `p:sp`) with the id `id`, as
+/// PowerPoint writes one when it applies a layout (0.1's `templates.empty_placeholder`, measured
+/// in 0.1's round 7, A6): the layout placeholder's name (`Placeholder <id - 1>` where it has
+/// none), `noGrp`, its type, orient and idx (no `type="obj"`, no `sz`), an empty `spPr` and --
+/// but for a picture or table placeholder -- a text body with one empty paragraph in
+/// `language`.
+#[must_use]
+pub fn applied(source: &Element, id: u64, language: &str) -> Element {
+    let name = source_name(source).map_or_else(|| format!("Placeholder {}", id.saturating_sub(1)), str::to_owned);
+    let mut ph = p("ph");
+    let found = placeholder_of(source);
+    for name in ["type", "orient", "idx"] {
+        if let Some(value) = found
+            .and_then(|f| attr(f, name))
+            .filter(|v| !(name == "type" && *v == "obj"))
+        {
+            ph = ph.with_attr(name, value);
+        }
+    }
+    let id = u32::try_from(id).unwrap_or(u32::MAX);
+    let mut sp = p("sp").with(non_visual(id, &name, ph)).with(p("spPr"));
+    if !matches!(found.and_then(|f| attr(f, "type")), Some("pic" | "tbl")) {
+        let paragraph = a("p").with(a("endParaRPr").with_attr("lang", language));
+        sp = sp.with(p("txBody").with(a("bodyPr")).with(a("lstStyle")).with(paragraph));
+    }
+    sp.close()
+}
+
 /// The slide's copy of the layout's footer placeholder `source` of `kind`.
 fn footer_copy(source: &Element, kind: &str, id: u64, number: usize) -> Element {
     let name = source_name(source).map_or_else(|| format!("{kind} placeholder"), str::to_owned);

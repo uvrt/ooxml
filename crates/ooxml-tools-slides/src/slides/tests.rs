@@ -166,40 +166,46 @@ fn slides_are_added_moved_deleted_duplicated_and_found_as_0_1_does() {
     for case in cases {
         let name = case["case"].as_str().unwrap();
         let start = deck(case["deck"].as_str().unwrap());
-        let mut package = start.clone();
-        for (index, (given, expected)) in case["steps"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .zip(case["replies"].as_array().unwrap())
-            .enumerate()
-        {
-            let at = format!("{name} step {index}");
-            let (reply, after) = step(&package, given["tool"].as_str().unwrap(), &given["arguments"]);
-            package = after;
-            if expected["ok"] == json!(false) {
-                let error = reply.err().unwrap_or_else(|| panic!("{at}: not refused"));
-                let want = &expected["error"];
-                assert_eq!(error.message(), want["message"].as_str().unwrap(), "{at}");
-                assert_eq!(error.code().as_str(), want["code"].as_str().unwrap(), "{at}");
-                assert_eq!(error.field(), want["field"].as_str(), "{at}");
-                let options = error.way_out().map(|w| w.valid_options().to_vec()).unwrap_or_default();
-                let wanted = want["valid_options"].as_array().unwrap();
-                // where 0.1 offered none, the way out is the Rust host's (rule 2)
-                if !wanted.is_empty() {
-                    assert_eq!(&options, wanted, "{at}");
-                }
-                continue;
-            }
-            let reply = reply.unwrap_or_else(|e| panic!("{at}: {}", e.message()));
-            for key in ["summary", "data", "changed", "created", "removed", "warnings"] {
-                assert_eq!(reply[key], expected[key], "{at}: {key}");
-            }
-            let refs = expected.get("refs").cloned().unwrap_or_else(|| json!({}));
-            assert_eq!(reply["refs"], refs, "{at}: refs");
-        }
+        let package = replayed(name, &start, &case);
         parts_as_0_1_left_them(name, &start, &package, &case["parts"]);
     }
+}
+
+/// `case`'s steps run from `start`, each reply compared with 0.1's; the package they left.
+fn replayed(name: &str, start: &Package, case: &Value) -> Package {
+    let mut package = start.clone();
+    for (index, (given, expected)) in case["steps"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .zip(case["replies"].as_array().unwrap())
+        .enumerate()
+    {
+        let at = format!("{name} step {index}");
+        let (reply, after) = step(&package, given["tool"].as_str().unwrap(), &given["arguments"]);
+        package = after;
+        if expected["ok"] == json!(false) {
+            let error = reply.err().unwrap_or_else(|| panic!("{at}: not refused"));
+            let want = &expected["error"];
+            assert_eq!(error.message(), want["message"].as_str().unwrap(), "{at}");
+            assert_eq!(error.code().as_str(), want["code"].as_str().unwrap(), "{at}");
+            assert_eq!(error.field(), want["field"].as_str(), "{at}");
+            let options = error.way_out().map(|w| w.valid_options().to_vec()).unwrap_or_default();
+            let wanted = want["valid_options"].as_array().unwrap();
+            // where 0.1 offered none, the way out is the Rust host's (rule 2)
+            if !wanted.is_empty() {
+                assert_eq!(&options, wanted, "{at}");
+            }
+            continue;
+        }
+        let reply = reply.unwrap_or_else(|e| panic!("{at}: {}", e.message()));
+        for key in ["summary", "data", "changed", "created", "removed", "warnings"] {
+            assert_eq!(reply[key], expected[key], "{at}: {key}");
+        }
+        let refs = expected.get("refs").cloned().unwrap_or_else(|| json!({}));
+        assert_eq!(reply["refs"], refs, "{at}: refs");
+    }
+    package
 }
 
 /// The parts a case added, removed and changed, as the reference lists them.
@@ -214,6 +220,9 @@ fn parts_as_0_1_left_them(name: &str, start: &Package, package: &Package, parts:
         .iter()
         .filter(|p| !p.starts_with("docProps/"))
         .filter(|p| start.read(p).ok().flatten() != package.read(p).ok().flatten())
+        .filter(|p| {
+            !(p.ends_with(".rels") && start.has_part(p) && relationships(start, p) == relationships(package, p))
+        })
         .cloned()
         .collect();
     changed.sort();
@@ -222,6 +231,9 @@ fn parts_as_0_1_left_them(name: &str, start: &Package, package: &Package, parts:
         .unwrap()
         .keys()
         .filter(|k| *k != "added" && *k != "removed")
+        // a relationships part written out again whose relationships stayed as they were is
+        // not changed (0.1's lxml and the Rust writer each rewrite one now and then)
+        .filter(|k| !(k.ends_with(".rels") && start.has_part(k) && relationships(start, k) == parts[k.as_str()]))
         .cloned()
         .collect();
     listed.sort();
@@ -248,13 +260,7 @@ fn parts_as_0_1_left_them(name: &str, start: &Package, package: &Package, parts:
                 let removed: Vec<_> = then.difference(&now).map(|(a, b)| json!([a, b])).collect();
                 assert_eq!(json!({"added": added, "removed": removed}), *want, "{at}");
             }
-            p if p.ends_with(".rels") => {
-                let source = p.replace("/_rels/", "/").trim_end_matches(".rels").to_owned();
-                let rels = package.relationships(&source).unwrap();
-                let mut listed: Vec<Value> = rels.iter().map(|r| json!([r.id, r.rel_type, r.target])).collect();
-                listed.sort_by_key(ToString::to_string);
-                assert_eq!(Value::from(listed), *want, "{at}");
-            }
+            p if p.ends_with(".rels") => assert_eq!(relationships(package, p), *want, "{at}"),
             p => {
                 let bytes = package.read(p).unwrap().unwrap();
                 if sha(&bytes) != *want {
@@ -263,6 +269,16 @@ fn parts_as_0_1_left_them(name: &str, start: &Package, package: &Package, parts:
             }
         }
     }
+}
+
+/// The relationships part `rels`' relationships as the reference lists them: (id, type,
+/// target), sorted.
+fn relationships(package: &Package, rels: &str) -> Value {
+    let source = rels.replace("/_rels/", "/").trim_end_matches(".rels").to_owned();
+    let held = package.relationships(&source).unwrap();
+    let mut listed: Vec<Value> = held.iter().map(|r| json!([r.id, r.rel_type, r.target])).collect();
+    listed.sort_by_key(ToString::to_string);
+    Value::from(listed)
 }
 
 #[test]
@@ -363,4 +379,77 @@ fn empty_placeholders_go_but_an_empty_title_and_a_drawn_box_stay_and_are_said() 
         &json!({"doc": "d1", "action": "delete_empty_placeholders", "slide": format!("s:{s}")}),
     );
     assert_eq!(again.unwrap()["data"]["deleted"], json!([]));
+}
+
+/// 0.1's `layout_decks.build` with one empty slide on its first layout: the round-7 layouts
+/// (`la`), and test_set_layout's FOLLOW layouts (`follow`).
+const LAYOUT_DECKS: [(&str, &[u8]); 2] = [
+    ("la", include_bytes!("layout-la.pptx")),
+    ("follow", include_bytes!("layout-follow.pptx")),
+];
+/// 0.1.27's `ppt_manage_slides set_layout` on the round-7 decks of its test_set_layout.py
+/// (ph4-t2/t5c1b/ref/ref_layout.py): each case's base deck and the parts it changed, its steps
+/// and replies, and the parts the steps changed.
+const LAYOUT_REFERENCE: &str = include_str!("layout-0.1.json");
+
+/// A PNG's header only, `width` by `height` pixels, with a `pHYs` of `dpi` where given: what
+/// the layout change reads of a picture (its CRCs are not read).
+fn png_header(width: u32, height: u32, dpi: Option<f64>) -> Vec<u8> {
+    let chunk = |tag: &[u8], data: &[u8]| -> Vec<u8> {
+        let mut out = u32::try_from(data.len()).unwrap().to_be_bytes().to_vec();
+        out.extend_from_slice(tag);
+        out.extend_from_slice(data);
+        out.extend_from_slice(&[0; 4]);
+        out
+    };
+    let mut out = b"\x89PNG\r\n\x1a\n".to_vec();
+    let mut header = width.to_be_bytes().to_vec();
+    header.extend_from_slice(&height.to_be_bytes());
+    header.extend_from_slice(&[8, 2, 0, 0, 0]);
+    out.extend(chunk(b"IHDR", &header));
+    if let Some(dpi) = dpi {
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        let per_metre = (dpi / 0.0254).round_ties_even() as u32;
+        let mut density = per_metre.to_be_bytes().to_vec();
+        density.extend_from_slice(&per_metre.to_be_bytes());
+        density.push(1);
+        out.extend(chunk(b"pHYs", &density));
+    }
+    out.extend(chunk(b"IEND", b""));
+    out
+}
+
+/// The reference case's input: its base deck with its parts.
+fn layout_case(case: &Value) -> Package {
+    let base = LAYOUT_DECKS.iter().find(|(k, _)| *k == case["base"]).unwrap().1;
+    let mut package = Package::open(Arc::from(base), &Limits::default()).unwrap();
+    for (part, content) in case["input"]["parts"].as_object().unwrap() {
+        let bytes = if let Some(text) = content["text"].as_str() {
+            text.as_bytes().to_vec()
+        } else if let Some(entries) = content["append"].as_str() {
+            let text = String::from_utf8(package.read(part).unwrap().unwrap().to_vec()).unwrap();
+            text.replacen("</Types>", &format!("{entries}</Types>"), 1).into_bytes()
+        } else {
+            let spec = content["png"].as_array().unwrap();
+            let number = |k: usize| u32::try_from(spec[k].as_u64().unwrap()).unwrap();
+            png_header(number(0), number(1), spec[2].as_f64())
+        };
+        package = package.with_bytes(part, Arc::from(bytes));
+    }
+    for part in case["input"]["removed"].as_array().unwrap() {
+        package = package.without(part.as_str().unwrap()).unwrap();
+    }
+    package
+}
+
+#[test]
+fn a_slide_is_put_on_another_layout_as_0_1_puts_it() {
+    let cases: Vec<Value> = serde_json::from_str(LAYOUT_REFERENCE).unwrap();
+    assert_eq!(cases.len(), 106);
+    for case in cases {
+        let name = case["case"].as_str().unwrap();
+        let start = layout_case(&case);
+        let package = replayed(name, &start, &case);
+        parts_as_0_1_left_them(name, &start, &package, &case["parts"]);
+    }
 }

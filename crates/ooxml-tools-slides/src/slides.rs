@@ -2,7 +2,7 @@
 //! `ppt_add_slide` ([`add_slide`]: a slide from a layout named as describe names it, at a
 //! position, with its title, its body's lines by level and its notes written, and the footers
 //! Header & Footer gives a new slide), and `ppt_manage_slides`' `duplicate`, `move`, `delete`,
-//! `delete_empty_placeholders` (`empty_placeholders`) and `find_by_title` ([`manage_slides`]), each with 0.1's reply (the slide, its position,
+//! `delete_empty_placeholders` (`empty_placeholders`), `set_layout` (`set_layout`) and `find_by_title` ([`manage_slides`]), each with 0.1's reply (the slide, its position,
 //! its placeholders and content area; the slide order) and its refusals (a position out of
 //! range that is a slide's id says which slide that is). The slide list itself changes
 //! through `ooxml_slides::slide_list`, and new slide ids come from the deck's ledger.
@@ -384,8 +384,8 @@ fn placeholders_json(deck: &Deck, entry: &SlideEntry) -> Result<Value, ToolError
     Ok(Value::Array(out))
 }
 
-/// `ppt_manage_slides`: `duplicate`, `move`, `delete`, `delete_empty_placeholders` and
-/// `find_by_title`; the other actions
+/// `ppt_manage_slides`: `duplicate`, `move`, `delete`, `delete_empty_placeholders`,
+/// `set_layout` and `find_by_title`; the other actions
 /// refused as not supported yet.
 #[must_use]
 pub fn manage_slides(args: &ManageSlides, call: &DeckCall<'_>) -> ToolResult<Value> {
@@ -407,6 +407,7 @@ fn managed(args: &ManageSlides, call: &DeckCall<'_>) -> Result<Done<Value>, Tool
             | ManageSlidesAction::Move
             | ManageSlidesAction::Delete
             | ManageSlidesAction::DeleteEmptyPlaceholders
+            | ManageSlidesAction::SetLayout
     ) {
         return Err(not_supported(call));
     }
@@ -426,6 +427,7 @@ fn managed(args: &ManageSlides, call: &DeckCall<'_>) -> Result<Done<Value>, Tool
     match action {
         ManageSlidesAction::Duplicate => duplicated(args, call, &target, &address, at),
         ManageSlidesAction::DeleteEmptyPlaceholders => empty_placeholders::delete_empty_placeholders(call, &target),
+        ManageSlidesAction::SetLayout => set_layout::set_layout(call, &target, args.layout.as_deref()),
         ManageSlidesAction::Move => {
             let Some(to) = args.to else {
                 return Err(ToolError::refusal(
@@ -619,6 +621,7 @@ impl DeckEdit for SlideListEdit<'_> {
 }
 
 pub(crate) mod empty_placeholders;
+mod set_layout;
 
 #[cfg(test)]
 mod tests;

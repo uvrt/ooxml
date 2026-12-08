@@ -3,7 +3,8 @@
 //! (R3c-4b's case C1), for every diagram of the repository's decks: the frozen pptx2svg decks
 //! and the pptx-agent stream inputs (powerpoint-smartart's `default` and vList2), and
 //! hierarchy6 with six levels as PowerPoint 16.106 saved it (labels past depth 4 stay at 4);
-//! and their geometry against the cached drawings PowerPoint saved (R3c-4b's case C2/C3).
+//! and their geometry against the cached drawings PowerPoint saved (R3c-4b's cases C2/C3, and
+//! probe P1's `default` decks, observation smartart-layouts-2026-12-06).
 
 #![allow(clippy::unwrap_used, clippy::panic)]
 
@@ -35,16 +36,23 @@ fn every_diagram_presents_as_powerpoint_saved_it() {
     assert!(differences.is_empty(), "{differences:#?}");
 }
 
-/// The layouts whose algorithms the interpreter has so far (R3c-4b-2a): their geometry is
-/// checked; the rest (`default`'s snake, R3c-4b-2b) are not yet.
-const LAID_OUT: [&str; 1] = ["urn:microsoft.com/office/officeart/2005/8/layout/vList2"];
+/// The layouts whose algorithms the interpreter has so far (R3c-4b-2): their geometry is
+/// checked; the rest (4c's) are not yet.
+const LAID_OUT: [&str; 2] = [
+    "urn:microsoft.com/office/officeart/2005/8/layout/vList2",
+    "urn:microsoft.com/office/officeart/2005/8/layout/default",
+];
 
 #[test]
-fn every_vlist2_lays_out_as_powerpoint_saved_it() {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("frozen");
+fn every_laid_out_diagram_lays_out_as_powerpoint_saved_it() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let mut checked = 0;
     let mut off = Vec::new();
-    for folder in ["pptx2svg/decks", "pptx-agent/streams/inputs"] {
+    for folder in [
+        "frozen/pptx2svg/decks",
+        "frozen/pptx-agent/streams/inputs",
+        "fixtures/smartart",
+    ] {
         for path in decks(&root.join(folder)) {
             let Some(package) = open(&path) else { continue };
             for c in compare_geometry(&package) {
@@ -64,7 +72,10 @@ fn every_vlist2_lays_out_as_powerpoint_saved_it() {
             }
         }
     }
-    eprintln!("diagram geometry: {checked} vList2 diagrams, {} off T1", off.len());
-    assert!(checked >= 2, "the repository's vList2 diagrams are there");
+    eprintln!(
+        "diagram geometry: {checked} vList2 and default diagrams, {} off T1",
+        off.len()
+    );
+    assert!(checked >= 6, "the repository's vList2 and default diagrams are there");
     assert!(off.is_empty(), "{off:#?}");
 }
