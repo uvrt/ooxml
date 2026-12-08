@@ -42,6 +42,8 @@ const MM_PER_PT: f64 = 25.4 / 72.0;
 /// A `tx` node's margin where no constraint sets it, of its primary size (list1's `bIns`,
 /// vList2's `rIns`).
 const DEFAULT_MARGIN: f64 = 0.56;
+/// A `tx` node's margins, in the order `[l, t, r, b]`.
+const MARGINS: [&str; 4] = ["lMarg", "tMarg", "rMarg", "bMarg"];
 /// The halvings that narrow a growing height.
 const HALVINGS: usize = 5;
 /// The most a growing height doubles.
@@ -146,6 +148,9 @@ struct Engine<'p, 'd, 'e, 'm> {
     driven: HashSet<(usize, &'d str)>,
     /// The values a plain constraint (`op` unstated) set.
     stated: HashSet<(usize, &'d str)>,
+    /// The margins a constraint set from the node's own `primFontSz`, by node and kind: their
+    /// factors.
+    font_margins: HashMap<(usize, &'d str), f64>,
 }
 
 /// The geometry of `p`, laid out in a frame `size` (EMU) as PowerPoint lays it out.
@@ -194,6 +199,7 @@ pub fn geometry(p: &Presentation<'_, '_>, data: &DataModel<'_>, size: (f64, f64)
         equal: Vec::new(),
         driven: HashSet::new(),
         stated: HashSet::new(),
+        font_margins: HashMap::new(),
     };
     let frame = Mm {
         x: 0.0,
@@ -218,6 +224,7 @@ impl<'d> Engine<'_, 'd, '_, '_> {
         self.overflow.clear();
         self.equal.clear();
         self.driven.clear();
+        self.font_margins.clear();
         self.stated.clear();
         if !self.p.tree.nodes.is_empty() {
             self.lay(0, frame);
@@ -328,13 +335,13 @@ impl<'d> Engine<'_, 'd, '_, '_> {
                 if done.get(n).copied().unwrap_or(true) {
                     continue;
                 }
-                let (value, driven) = match &c.reference {
-                    None => (Some(c.value), false),
+                let (value, driven, source) = match &c.reference {
+                    None => (Some(c.value), false, None),
                     Some((kind, from)) => {
                         let source = self.targets(owner, from).first().copied();
                         let value = source.and_then(|r| self.value(r, kind)).map(|v| v * c.factor);
                         let driven = is_font(kind) || source.is_some_and(|r| self.driven.contains(&(r, kind.as_str())));
-                        (value, driven)
+                        (value, driven, source.filter(|_| kind == "primFontSz"))
                     }
                 };
                 let Some(value) = value else { continue };
@@ -352,6 +359,13 @@ impl<'d> Engine<'_, 'd, '_, '_> {
                     self.set(t, &c.kind, value, c.op);
                     if driven {
                         self.driven.insert((t, c.kind.as_str()));
+                    }
+                    if MARGINS.contains(&c.kind.as_str()) {
+                        if source == Some(t) && c.op == Op::Set {
+                            self.font_margins.insert((t, c.kind.as_str()), c.factor);
+                        } else {
+                            self.font_margins.remove(&(t, c.kind.as_str()));
+                        }
                     }
                 }
                 if !self_only && c.op == Op::Equal && targets.len() > 1 {

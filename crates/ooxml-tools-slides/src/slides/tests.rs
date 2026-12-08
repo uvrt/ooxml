@@ -513,15 +513,18 @@ fn a_slide_is_put_on_another_layout_as_0_1_puts_it() {
     }
 }
 
-/// 0.1.27's `ppt_manage_slides import` onto a layout the deck has (ph4-t2/t5c2/ref/ref_import.py,
-/// after 0.1's test_import_slide.py): its made-up decks (a report deck, a deck of samples from
-/// the same template, a plain new deck), each case's steps and replies, and the parts the steps
+/// 0.1.27's `ppt_manage_slides import` (ph4-t2/t5c2/ref/ref_import.py, after 0.1's
+/// test_import_slide.py): its made-up decks (a report deck, a deck of samples from the same
+/// template, a plain new deck, one whose master has another name and colours, a report deck
+/// with another accent), each case's steps and replies, and the parts the steps
 /// changed in the target deck.
 const IMPORT_REFERENCE: &str = include_str!("import-0.1.json");
-const IMPORT_DECKS: [(&str, &[u8]); 3] = [
+const IMPORT_DECKS: [(&str, &[u8]); 5] = [
     ("report", include_bytes!("import-report.pptx")),
     ("samples", include_bytes!("import-samples.pptx")),
     ("plain", include_bytes!("import-plain.pptx")),
+    ("other", include_bytes!("import-other.pptx")),
+    ("themed", include_bytes!("import-themed.pptx")),
 ];
 
 fn import_deck(name: &str) -> Package {
@@ -532,7 +535,7 @@ fn import_deck(name: &str) -> Package {
 #[test]
 fn a_slide_of_another_deck_is_imported_as_0_1_imports_it() {
     let cases: Vec<Value> = serde_json::from_str(IMPORT_REFERENCE).unwrap();
-    assert_eq!(cases.len(), 18);
+    assert_eq!(cases.len(), 22);
     let samples = vec![("d2".to_owned(), Deck::read(import_deck("samples")).unwrap())];
     let source_before = import_deck("samples").save().unwrap();
     for case in cases {

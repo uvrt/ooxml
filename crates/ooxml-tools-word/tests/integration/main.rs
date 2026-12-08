@@ -5,6 +5,7 @@
 mod common;
 
 mod check;
+mod check_contrast;
 mod check_layout;
 mod check_warm;
 mod compare;

@@ -193,6 +193,8 @@ ALLOWED_DECISIONS = frozenset({"structured-problems-2026-11-25", "optimistic-bat
                                "render-width-smallest-text-2026-12-06",
                                # a workbook save reads back the net change since the open, not every write
                                "xlsx-save-verify-net-2026-12-06",
+                               "word-check-contrast-2026-12-06",
+                               "word-automatic-white-2026-12-08",
                                # a workbook's structure issues in the one problem shape, `[code] address` in words
                                "xlsx-structure-problem-words-2026-12-08",
                                # a workbook's baseline issue still there is not listed as fixed when a sheet changes

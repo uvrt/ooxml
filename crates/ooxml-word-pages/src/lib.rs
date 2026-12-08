@@ -46,6 +46,7 @@ mod drawn_parts;
 mod engine;
 mod error;
 mod fonts;
+pub mod ink;
 pub mod laid_entry;
 pub mod layout_facts;
 pub mod line_text;

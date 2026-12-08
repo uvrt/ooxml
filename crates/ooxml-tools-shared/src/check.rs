@@ -145,8 +145,15 @@ pub struct Check {
     /// Decks: also the gaps, padding and frame clearances below this, pt; 8 is usual.
     #[arg(kinds("pptx"), minimum = 0, maximum = 200)]
     pub spacing: Option<f64>,
-    /// Decks: also text below this contrast ratio with what is behind it; 4.5 is WCAG's.
-    #[arg(kinds("pptx"), minimum = 1, maximum = 21)]
+    /// Also text below this contrast ratio with what is behind it; 4.5 is WCAG's.
+    #[arg(
+        minimum = 1,
+        maximum = 21,
+        kind_description(
+            "pptx",
+            "Decks: also text below this contrast ratio with what is behind it; 4.5 is WCAG's."
+        )
+    )]
     pub contrast: Option<f64>,
     /// Documents: also text below this, pt.
     #[arg(kinds("docx"), minimum = 1, maximum = 400)]
