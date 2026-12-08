@@ -165,20 +165,15 @@ def test_a_check_of_numbers_on_a_deck_reads_its_texts(toolbox):
 
 def test_an_svg_fallback_is_drawn_with_the_folders_0_1_drew_it_with(monkeypatch):
     # 0.1's svg_to_png: the session's font_dirs, else OOXML_FONT_DIRS ([] reads neither), then
-    # the bundle (the host's own, ooxml-fonts); the system's fonts only without one. 0.1
-    # measured a deck's text with the session's folders alone, so the host is handed those.
-    import ooxml_core
-
+    # the bundle (the host's own, ooxml-fonts: ooxml-core's tests/test_module.py); the system's
+    # fonts only without one. 0.1 measured a deck's text with the session's folders alone, so
+    # the host is handed those.
     from pptx_agent.tools import hosting
 
     monkeypatch.setenv("OOXML_FONT_DIRS", "/env/fonts")
     assert hosting.deck_fonts(None) == ["/env/fonts"]
     assert hosting.deck_fonts(("/app/fonts",)) == ["/app/fonts"]
     assert hosting.deck_fonts(()) == []
-    # (ooxml-core depends on ooxml-fonts: its files are what the host draws with)
-    import ooxml_fonts
-
-    assert Path(ooxml_core.FONT_BUNDLE).resolve() == ooxml_fonts.FILES_DIR
 
 
 def test_a_sessions_font_folders_reach_an_svg_fallback(monkeypatch):
