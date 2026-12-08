@@ -16,7 +16,7 @@ The fix is to draw with fonts we ship, measured from the files we ship, so the i
     every family in :data:`pptx2svg.text.metrics.METRICS` is a family we can draw, and
     every family we draw has a metrics table generated from that exact file
 
-holds by construction.  ``tools/extract_font_metrics.py`` generates the table and
+holds by construction.  ``crates/ooxml-fonts/tools/extract_font_metrics.py`` generates the table and
 ``tests/test_fonts.py`` fails if the two drift apart.  (Aptos and Cambria are deliberate
 exceptions -- measured, not shipped; see :mod:`pptx2svg.text.fontmap`.)
 

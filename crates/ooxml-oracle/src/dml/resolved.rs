@@ -1,5 +1,5 @@
 //! Owns: resolved colours, fills, outlines and effects as JSON, in the form
-//! `python/drawingml_diff.py` writes the composition of ooxml-common's `resolve_color` and
+//! the retired `drawingml_diff.py` wrote the composition of ooxml-common's `resolve_color` and
 //! `apply_transforms` in: a colour `{"hex", "alpha"}`, a value that cannot resolve `null`, a
 //! stated hex value that is not one `{"error": "colour"}`.
 //!

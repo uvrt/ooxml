@@ -846,15 +846,19 @@ dependencies = [
 name = "ooxml-slides-render"
 version = "0.1.0"
 dependencies = [
+ "ooxml-chart",
+ "ooxml-colour",
  "ooxml-drawingml",
  "ooxml-fonts",
  "ooxml-metafile",
+ "ooxml-numfmt",
  "ooxml-opc",
  "ooxml-raster",
  "ooxml-render",
  "ooxml-scene",
  "ooxml-slides",
  "ooxml-slides-layout",
+ "ooxml-xml",
 ]
 
 [[package]]

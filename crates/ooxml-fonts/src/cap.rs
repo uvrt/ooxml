@@ -1,6 +1,6 @@
 //! Owns: a face's cap-height ratio ([`cap_ratio`]): its capitals' height over its em, from the
 //! measured cap heights `data/cap-heights.tsv` (each measured table's upright `OS/2`
-//! `sCapHeight` and units per em, written by pptx2svg's `tools/extract_font_metrics.py` from
+//! `sCapHeight` and units per em, written by `crates/ooxml-fonts/tools/extract_font_metrics.py` from
 //! the file its advances are read from) -- what the render width rule sizes an image by
 //! (decision render-width-smallest-text-2026-12-06, `ooxml_render::width`).
 //!

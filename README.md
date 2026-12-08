@@ -82,7 +82,9 @@ To keep the docs true without upkeep:
   and the plan in the architecture document.
 - **Each fact has one home, and other docs link to it.** Installing is here. CI is
   `tools/ci.py`. The release process is `tools/changelog.py`. Fonts for Word layout are in
-  docx2svg's README.
+  docx2svg's README. A generator of measured or compiled data lives in `tools/` of the
+  crate whose data it writes (`crates/ooxml-fonts/tools`, `crates/ooxml-drawingml/tools`),
+  and its docstring says how to run it.
 - **A package README says what the package is and what it is for, with an example.** What
   it supports in detail goes in its `SUPPORTED.md` or `docs/`, next to the tests that
   check it.

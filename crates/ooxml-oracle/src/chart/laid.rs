@@ -2,7 +2,7 @@
 //! the consumer ooxml-common's golden harness is (`tests/goldens.py`: colours through an
 //! unthemed colour context under the application's rules, fills and outlines as stated, a
 //! title's runs with their own size, weight and colour, `+` faces as Aptos), and its
-//! elements and data written as JSON in the form `python/chart_diff.py` dumps the Python
+//! elements and data written as JSON in the form the retired `chart_diff.py` dumped the Python
 //! scene in (every field of each dataclass, by its Python name).
 //!
 //! Must not: be used by any library; it is a test instrument.
@@ -529,7 +529,7 @@ pub struct Case<'c> {
     pub rules: &'c str,
     /// The locale.
     pub locale: Locale,
-    /// A style variant (`chart_diff.py`'s `VARIANTS`), if any.
+    /// A style variant (the retired `chart_diff.py`'s `VARIANTS`), if any.
     pub variant: Option<&'c str>,
 }
 
@@ -593,7 +593,7 @@ pub fn lay(case: &Case<'_>) -> Option<ooxml_chart::layout::Laid> {
     Some(lay_out(&input))
 }
 
-/// A case laid out, as `chart_diff.py` dumps the Python's: the notes, elements and data,
+/// A case laid out, as the retired `chart_diff.py` dumped the Python's: the notes, elements and data,
 /// or the notes alone where nothing is drawn.
 pub fn case(case: &Case<'_>) -> J {
     let Some(laid) = lay(case) else {

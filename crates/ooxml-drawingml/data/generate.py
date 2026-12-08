@@ -3,7 +3,7 @@
 source).
 
 ``presets.tsv``: every ECMA-376 preset geometry, as ``ooxml_common.drawingml.presets.PRESETS``
-holds it (compiled by pptx2svg's ``tools/derive_preset_geometry.py`` from the
+holds it (compiled by ``crates/ooxml-drawingml/tools/derive_preset_geometry.py`` from the
 specification's ``presetShapeDefinitions.xml``, SHA-256 pinned there), with its text
 rectangle from ``ooxml_common.drawingml.preset_text_rects.PRESET_TEXT_RECTS``. One record a
 line, tab separated, in the Python tables' order:
@@ -20,8 +20,7 @@ Run from the repository root with ``python/ooxml-common/src`` importable::
     PYTHONPATH=python/ooxml-common/src python crates/ooxml-drawingml/data/generate.py [--check]
 
 ``--check`` fails when the file differs from what the tables give. The crate reads the
-file with ``include_str!``; the differential (``crates/ooxml-oracle/python/drawingml_diff.py``)
-compares every preset with the Python tables too.
+file with ``include_str!``.
 """
 
 from __future__ import annotations

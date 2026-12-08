@@ -330,7 +330,7 @@ def test_a_clone_carries_the_office_faces_line_gap_and_not_its_own():
 
 
 #: The thirteen tables that cost the wheel nothing: ``(key, units_per_em, half, full)``.
-#: Measured from the faces Office installs; ``tools/extract_font_metrics.py`` re-derives
+#: Measured from the faces Office installs; ``crates/ooxml-fonts/tools/extract_font_metrics.py`` re-derives
 #: and re-verifies them, and this is the shape of the result.  The two Lucidas and
 #: Consolas are Latin-only, so their "full" column is the ``units_per_em`` non-answer the extractor
 #: writes for a face with no glyph for its probe kanji.
@@ -654,7 +654,7 @@ def test_a_latin_face_named_as_the_east_asian_one_loses_to_the_script_face():
     PowerPoint drew their Japanese in MS Gothic and MS Mincho -- not in Raleway, which has
     no kana at all.  Taking the name at face value measured every one of those glyphs at
     Raleway's `cjk_width`, and that number is 1.0 em only because
-    `tools/extract_font_metrics.py` writes `units_per_em` when the probe kanji is missing
+    `crates/ooxml-fonts/tools/extract_font_metrics.py` writes `units_per_em` when the probe kanji is missing
     from the face.  It is the absence of a measurement, dressed as one.
     """
     from ooxml_common.text.fontmap import covers_east_asian, east_asian_family
@@ -789,7 +789,7 @@ def test_the_bold_cut_has_its_own_kern_pairs():
 def test_the_fonttools_measurer_agrees_with_the_baked_table_on_kerning():
     """The opt-in measurer reads GPOS itself, so the two must answer alike.
 
-    Not a tautology: ``tools/extract_font_metrics.py`` bakes a *class matrix* re-derived
+    Not a tautology: ``crates/ooxml-fonts/tools/extract_font_metrics.py`` bakes a *class matrix* re-derived
     from the kern function while :class:`FontToolsTextMeasurer` evaluates the subtables
     directly, so agreement is evidence the compression is lossless.
     """

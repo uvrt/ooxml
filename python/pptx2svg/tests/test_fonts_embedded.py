@@ -769,7 +769,7 @@ def test_a_template_deck_renders_with_no_substitution_warning(name):
 def test_the_sfnt_reader_reproduces_a_table_generated_by_fonttools(basic_theme):
     """A cross-check that does not depend on fontTools being installed.
 
-    ``tools/extract_font_metrics.py`` built ``METRICS["Arimo"]`` with fontTools from the
+    ``crates/ooxml-fonts/tools/extract_font_metrics.py`` built ``METRICS["Arimo"]`` with fontTools from the
     variable Arimo the bundle ships.  One of the template decks embeds a static Arimo,
     and decoding it and measuring it here reproduces that table character for character --
     a different file, a different tool chain, the same numbers.  The Lato entry below is

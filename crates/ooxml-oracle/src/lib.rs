@@ -6,9 +6,9 @@
 //! engine's [`Glyphs`](ooxml_text::Glyphs) port ([`glyphs::WordGlyphs`]) and a fonts record
 //! read as Word's fonts ([`fonts_record`]); the Word model as JSON ([`export`]) and the
 //! model's open and reopen benchmark ([`bench`](mod@bench)); the Word layout's benchmark
-//! ([`layout_bench`]); the DrawingML differential's Rust side ([`dml`]:
-//! `python/drawingml_diff.py` compares it with ooxml-common); and the charts' ([`chart`]:
-//! `python/chart_diff.py`); the Word reads' ([`ids`]: block ids and the id ledger;
+//! ([`layout_bench`]); the DrawingML model as JSON ([`dml`]: the form the frozen models are
+//! in); and the charts' ([`chart`]: `tests/integration/chart_layout.rs` holds them to frozen
+//! answers); the Word reads' ([`ids`]: block ids and the id ledger;
 //! `python/word_reads_diff.py` compares them with docx-agent's); and the PNG differential's
 //! ([`raster`]: `python/raster_record.py`'s calls to resvg-py drawn again by
 //! `ooxml-raster`). The differentials against docx2svg's Python layout, text engine, model

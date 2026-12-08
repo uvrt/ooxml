@@ -81,6 +81,22 @@ impl Allowed {
         })
     }
 
+    /// Whether every policy lets the sheet part `part` be written whole (one of its areas is
+    /// the whole grid): what a sheet's deletion, rename, clear or hiding asks (0.1's `_whole`).
+    #[must_use]
+    pub fn covers(&self, part: &str) -> bool {
+        let every = Area {
+            first: Cell { row: 1, column: 1 },
+            last: Cell {
+                row: crate::MAX_ROW,
+                column: crate::MAX_COLUMN,
+            },
+        };
+        self.areas
+            .iter()
+            .all(|areas| areas.get(part).is_some_and(|a| a.contains(&every)))
+    }
+
     /// Whether every policy lets `cell` of the sheet part `part` be written.
     #[must_use]
     pub fn allows(&self, part: &str, cell: Cell) -> bool {

@@ -12,6 +12,7 @@ use super::consts::{
 };
 use ooxml_drawingml::drawable::Colour;
 use ooxml_fonts::office::{office_metrics_for, OfficeFace};
+use ooxml_fonts::substitutes::substitution_for;
 use ooxml_text::script::is_cjk;
 
 /// The measured table a family is measured with (`fontmap.metrics_for`).
@@ -297,4 +298,26 @@ pub fn wrap_to_width(text: &str, font: &ChartFont, cap: f64) -> Vec<String> {
     } else {
         lines
     }
+}
+
+/// Whether a family can draw East Asian text (its substitution row says so).
+fn covers_east_asian(family: &str) -> bool {
+    substitution_for(family).is_some_and(|row| row.east_asian)
+}
+
+/// The face East Asian text is drawn in, from a cascade of names in OOXML's order of
+/// precedence (`east_asian_family`): the first that covers East Asian text, else the first
+/// named (an empty or theme name is none).
+pub fn east_asian_family(candidates: &[Option<&str>]) -> Option<String> {
+    let named: Vec<&str> = candidates
+        .iter()
+        .flatten()
+        .copied()
+        .filter(|n| !py_strip(n).is_empty() && !n.starts_with('+'))
+        .collect();
+    named
+        .iter()
+        .find(|n| covers_east_asian(n))
+        .or(named.first())
+        .map(|n| (*n).to_owned())
 }

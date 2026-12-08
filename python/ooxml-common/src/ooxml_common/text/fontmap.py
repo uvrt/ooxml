@@ -224,7 +224,7 @@ def _entries() -> list[Substitution]:
     #    behind it.  Verified against the installed faces rather than assumed: every
     #    printable ASCII character comes back at exactly the half-width and every kana,
     #    ideograph and full-width form at exactly the full width, in all eleven.  See
-    #    ``tools/extract_font_metrics.py``'s ``verify_fixed_pitch``.
+    #    ``crates/ooxml-fonts/tools/extract_font_metrics.py``'s ``verify_fixed_pitch``.
     #
     #    **Every one of them grades `approximate`, and the reason is not the widths.**  The
     #    widths we now measure are exact; the outlines we draw are Noto Sans JP's, and Noto
@@ -607,7 +607,7 @@ def covers_east_asian(font_family: str | None) -> bool:
 
     **It cannot be derived from the metric tables, and finding that out is the useful
     part.**  ``FontMetrics.cjk_width`` is 1.0 em in every table, Latin ones included,
-    because ``tools/extract_font_metrics.py`` writes ``units_per_em`` when the face has
+    because ``crates/ooxml-fonts/tools/extract_font_metrics.py`` writes ``units_per_em`` when the face has
     no glyph for its probe kanji -- "one em" is what a face says whether it draws the
     character beautifully or not at all.  Nor do the per-character rows help: only the
     two *proportional* MS faces earn any, because a row is written only where the advance

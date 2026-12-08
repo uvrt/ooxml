@@ -16,17 +16,19 @@ use crate::call::{Call, WordHost};
 use crate::retired::{Made as RetiredMade, Retired};
 use crate::WordVersion;
 use ooxml_base::Context;
-use ooxml_opc::Package;
+use ooxml_opc::{OpcError, Package};
 use ooxml_session::{
     AnyVersion, BatchHold, Finished, Format, FormatDoc, FormatRun, Holds, LayoutCancel, OpenEnv, Registry,
     SessionError, StepBy, StoreClock, Stored, StoredDoc,
 };
 use ooxml_store::{Snapshot, Store};
+use ooxml_tools::problems::Validation;
 use ooxml_tools::{CallEnv, Outcome, Tool, ToolError, ToolResult};
 use ooxml_tools_word::{LayoutLimit, Made, MadeBy, RowsWritten, WordLayout};
 use ooxml_word_edit::validate::Delta;
-use ooxml_word_edit::{EarlierIds, Editor, WordDoc};
+use ooxml_word_edit::{EarlierIds, EditError, Editor, ModelError, WordDoc};
 use ooxml_word_model::ids::LoadedState;
+use ooxml_word_model::WordError;
 use ooxml_word_pages::layout_facts::sizes::Minimum;
 use serde_json::Value;
 use std::any::Any;
@@ -216,6 +218,9 @@ pub struct Word {
     pub(crate) stored: Stored<WordDoc, WordStore>,
     /// The version it was opened as.
     pub(crate) opened: Snapshot<WordDoc>,
+    /// Its main document part as it was opened: what an unreadable version's validation names
+    /// where the error names no part.
+    main: String,
     /// Who its edits are tracked as (`None`: untracked), as `word_set_tracking` left it: the
     /// session's alone (no host keeps a copy). Changed only by who holds [`Word::held`]
     /// alone.
@@ -360,11 +365,13 @@ impl Word {
         // lookups read (bookmarks, controls, revisions, frames), read once as the
         // document opens: each later version reads only the blocks it changed, and
         // no edit call pays for the first reading of a long part
-        for part in &opened.doc().docx().map_err(SessionError::format)?.parts {
+        let reading = opened.doc().docx().map_err(SessionError::format)?;
+        for part in &reading.parts {
             part.texts();
             part.facts();
         }
         Ok(Word {
+            main: reading.main.clone(),
             stored: Stored::new(WordStore {
                 editor,
                 retired: Retired::default(),
@@ -444,8 +451,44 @@ impl Word {
     /// `version`'s problems against those the document opened with: what the save gate
     /// compares.
     pub(crate) fn validation(&self, version: &Snapshot<WordDoc>) -> Result<Delta, SessionError> {
-        let now = ooxml_word_edit::validate::problems(version.doc()).map_err(SessionError::format)?;
+        self.delta(version).map_err(SessionError::format)
+    }
+
+    /// `version`'s problems against those the document opened with, the reading's own error
+    /// where it cannot be read.
+    fn delta(&self, version: &Snapshot<WordDoc>) -> Result<Delta, EditError> {
+        let now = ooxml_word_edit::validate::problems(version.doc())?;
         Ok(Delta::of(self.editor().baseline(), &now))
+    }
+
+    /// `version`'s validation in the session's shape, as the save gate and a reply's checks
+    /// say it: where it cannot be read, [`Self::unreadable`], so that the gate refuses the
+    /// save and the checks say they did not run rather than carry nothing, which reads as
+    /// nothing found.
+    fn validation_of(&self, version: &Snapshot<WordDoc>) -> Validation {
+        match self.delta(version) {
+            Ok(delta) => crate::problems::structured(&delta),
+            Err(error) => self.unreadable(&error),
+        }
+    }
+
+    /// The validation of a version that cannot be read as a Word document (`error`): one new
+    /// problem, `unreadable_part`, naming the part the error names (the main document part as
+    /// opened where it names none).
+    fn unreadable(&self, error: &EditError) -> Validation {
+        let opc = match error {
+            EditError::Package(opc)
+            | EditError::Word(WordError::Package(opc))
+            | EditError::Model(ModelError::Package(opc)) => Some(opc),
+            _ => None,
+        };
+        let part = match (error, opc) {
+            (_, Some(OpcError::Xml { part, .. } | OpcError::NoPart(part)))
+            | (EditError::Model(ModelError::NoPart(part)), _) => part.as_str(),
+            _ => self.main.as_str(),
+        };
+        let baseline = self.editor().baseline().iter().filter(|p| !p.is_warning()).count();
+        Validation::unreadable(part, baseline)
     }
 }
 
@@ -460,9 +503,12 @@ impl FormatDoc for Word {
 
     fn save(&self, at: &AnyVersion, checked: bool) -> Result<Vec<u8>, SessionError> {
         if let (true, Some(version)) = (checked, at.snapshot::<WordDoc>()) {
-            let delta = self.validation(version)?;
-            if !delta.new.is_empty() {
-                return Err(SessionError::NewProblems { new: delta.new });
+            let new = match self.delta(version) {
+                Ok(delta) => delta.new,
+                Err(error) => self.unreadable(&error).new.into_iter().map(|p| p.message).collect(),
+            };
+            if !new.is_empty() {
+                return Err(SessionError::NewProblems { new });
             }
         }
         Ok(at.package().save()?)
@@ -687,10 +733,9 @@ impl FormatDoc for Word {
         Some(checks)
     }
 
-    fn validation(&self, at: &AnyVersion) -> Option<ooxml_session::problems::Validation> {
-        let version = at.snapshot::<WordDoc>()?;
-        let delta = Word::validation(self, version).ok()?;
-        Some(crate::problems::structured(&delta))
+    /// The save gate's comparison; a version that cannot be read is [`Word::unreadable`].
+    fn validation(&self, at: &AnyVersion) -> Option<Validation> {
+        Some(self.validation_of(at.snapshot::<WordDoc>()?))
     }
 
     fn baseline(&self) -> Vec<ooxml_session::problems::Problem> {

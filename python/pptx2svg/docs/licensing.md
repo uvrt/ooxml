@@ -25,7 +25,7 @@ answer it.
 
 Neither is ECMA-376 itself. `pptx2svg/render/preset_specs.py` is *compiled* from the
 standard's `presetShapeDefinitions.xml`, but that source is not redistributed here --
-`tools/derive_preset_geometry.py` requires a copy you obtained yourself and verifies its
+`crates/ooxml-drawingml/tools/derive_preset_geometry.py` requires a copy you obtained yourself and verifies its
 SHA-256 before reading it.
 
 **The `.pptx` files in `tests/fixtures/` are not covered by the MIT grant above.** They are
