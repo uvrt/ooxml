@@ -323,6 +323,9 @@ class ReleaseNotesTest(unittest.TestCase):
         self.assertEqual(release_notes.removed_entries("v2026.11.24", [pkg]),
                          [("pkg", "Tool x is gone.\nInstead: y."), ("pkg", "Waiting z. Instead: q.")])
         self.assertEqual(release_notes.removed_entries("v2026.11.25", [pkg]), [("pkg", "Waiting z. Instead: q.")])
+        # A new package before its first release: no CHANGELOG.md, only its fragments.
+        (pkg / "CHANGELOG.md").unlink()
+        self.assertEqual(release_notes.removed_entries("v2026.11.24", [pkg]), [("pkg", "Waiting z. Instead: q.")])
 
     def test_spec_changes(self) -> None:
         def tree(*names: str) -> dict:
