@@ -4,9 +4,10 @@
 //! width and the faces it is drawn with ([`page_key`]) -- so a page an edit left as it was is
 //! not drawn again; a sheet whole, by its tiles and tiling ([`sheet_key`]); and the rasters
 //! made for a document's faces (the last few). Least recently used go first, within
-//! [`MAX_IMAGES`], the bytes of PNG the application bounds the store to
-//! (`Limits.image_cache_bytes`, as 0.1's toolbox store: an image larger than the whole bound
-//! is drawn and returned but not kept) and the session's memory budget.
+//! [`MAX_IMAGES`], the bytes the application bounds each document's store to
+//! (`Limits.image_cache_bytes`, per document, counted as 0.1's toolbox store counted them: an
+//! image's PNG and [`ENTRY_OVERHEAD`]; an image larger than the whole bound is drawn and
+//! returned but not kept) and the session's memory budget.
 //!
 //! Must not: draw, or hold anything but bytes and rasters (no document, no layout).
 
@@ -18,6 +19,9 @@ use std::sync::{Arc, Mutex, PoisonError};
 pub const MAX_IMAGES: usize = 96;
 /// Rasters a document keeps at most (each for one set of faces).
 const MAX_RASTERS: usize = 2;
+/// The bytes an image counts against `Limits.image_cache_bytes` beside its PNG (0.1's
+/// `ENTRY_OVERHEAD`).
+pub const ENTRY_OVERHEAD: u64 = 256;
 /// What image keys are digested with.
 const KEY: DigestKey = DigestKey::new(0x6f6f_786d_6c2d_7069, 0x7865_6c73_2d52_4431);
 
@@ -36,7 +40,7 @@ struct Kept {
     notes: PictureNotes,
 }
 
-/// The images kept, least recently used first, and their bytes of PNG.
+/// The images kept, least recently used first, and the bytes they count ([`cost`]).
 #[derive(Default)]
 struct Images {
     kept: VecDeque<Kept>,
@@ -67,8 +71,8 @@ impl<R> Default for ImageStore<R> {
 }
 
 impl<R> ImageStore<R> {
-    /// A store whose images count against `budget` and keep at most `max_bytes` of PNG
-    /// (`None` each: within [`MAX_IMAGES`] only).
+    /// A store whose images count against `budget` and keep at most `max_bytes`, each image its
+    /// PNG and [`ENTRY_OVERHEAD`] (`None` each: within [`MAX_IMAGES`] only).
     #[must_use]
     pub fn new(budget: Option<Arc<dyn CacheBudget>>, max_bytes: Option<u64>) -> ImageStore<R> {
         ImageStore {
@@ -104,7 +108,7 @@ impl<R> ImageStore<R> {
 
     /// [`ImageStore::put`], with what its drawing noted of its pictures.
     pub fn put_noted(&self, key: ImageKey, png: Arc<[u8]>, notes: PictureNotes) {
-        let size = png.len() as u64;
+        let size = cost(&png);
         if self.max_bytes.is_some_and(|max| size > max) {
             return;
         }
@@ -134,7 +138,7 @@ impl<R> ImageStore<R> {
 
     fn let_go(&self, images: &mut Images) {
         if let Some(gone) = images.kept.pop_front() {
-            images.bytes -= gone.png.len() as u64;
+            images.bytes -= cost(&gone.png);
             if let Some(budget) = &self.budget {
                 budget.release(gone.png.len());
             }
@@ -162,6 +166,11 @@ impl<R> ImageStore<R> {
         rasters.push_back((key, Arc::clone(&made)));
         made
     }
+}
+
+/// What an image counts against the bound in bytes: its PNG and [`ENTRY_OVERHEAD`].
+fn cost(png: &[u8]) -> u64 {
+    png.len() as u64 + ENTRY_OVERHEAD
 }
 
 impl<R> Drop for ImageStore<R> {
@@ -275,21 +284,23 @@ mod tests {
 
     #[test]
     fn the_bound_in_bytes_lets_the_least_recently_used_go() {
-        let store: ImageStore<()> = ImageStore::new(None, Some(6));
+        // each image counts its PNG and the overhead
+        let store: ImageStore<()> = ImageStore::new(None, Some(2 * ENTRY_OVERHEAD + 6));
         let key = |n: u8| Digest([n; 16]);
         store.put(key(1), Arc::from(vec![1; 3]));
         store.put(key(2), Arc::from(vec![2; 3]));
         assert!(store.get(&key(1)).is_some());
         store.put(key(3), Arc::from(vec![3; 2]));
-        // 2 went (least recently used), 1 and 3 fit in 6 bytes
+        // 2 went (least recently used), 1 and 3 fit
         assert!(store.get(&key(2)).is_none());
         assert!(store.get(&key(1)).is_some() && store.get(&key(3)).is_some());
         // larger than the whole bound: not kept, and nothing let go for it
-        store.put(key(4), Arc::from(vec![4; 7]));
+        store.put(key(4), Arc::from(vec![4; 6 + ENTRY_OVERHEAD as usize + 1]));
         assert!(store.get(&key(4)).is_none());
         assert!(store.get(&key(1)).is_some() && store.get(&key(3)).is_some());
-        let none: ImageStore<()> = ImageStore::new(None, Some(1));
-        none.put(key(1), Arc::from(vec![1; 2]));
+        // a 1-byte PNG costs 257 bytes: a bound of 256 keeps nothing
+        let none: ImageStore<()> = ImageStore::new(None, Some(ENTRY_OVERHEAD));
+        none.put(key(1), Arc::from(vec![1; 1]));
         assert!(none.get(&key(1)).is_none());
     }
 }

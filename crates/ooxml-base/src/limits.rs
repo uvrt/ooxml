@@ -125,7 +125,8 @@ pub struct Limits {
     pub zip: ZipLimits,
     /// Per metafile.
     pub metafile: MetafileLimits,
-    /// The bytes of PNG a document's store of drawn pages and slides keeps at most (the
-    /// application's `Limits.image_cache_bytes`); `None`: no bound in bytes.
+    /// The bytes a document's store of drawn pages and slides keeps at most, per document (the
+    /// application's `Limits.image_cache_bytes`; each image its PNG and 256 bytes, as 0.1
+    /// counted); `None`: no bound in bytes.
     pub image_cache_bytes: Option<u64>,
 }

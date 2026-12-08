@@ -51,9 +51,9 @@ pub struct HostSettings {
     pub image_budget: Option<usize>,
     /// The images a round may show.
     pub image_budget_per_round: Option<usize>,
-    /// The bytes of PNG each document's store of drawn images keeps at most
-    /// (`Limits.image_cache_bytes`), given to the sessions in their context's limits; `None`:
-    /// the context's own.
+    /// The bytes each document's store of drawn images keeps at most, per document, not one
+    /// budget for the host as in 0.1 (`Limits.image_cache_bytes`), given to the sessions in
+    /// their context's limits; `None`: the context's own.
     pub image_cache_bytes: Option<u64>,
     /// The ops a `batch` may hold (`Limits.max_batch_ops`).
     pub max_batch_ops: usize,
