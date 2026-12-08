@@ -110,7 +110,10 @@ impl Format for SlidesFormat {
             raster: self.raster.clone(),
             folders: self.folders.clone(),
             checks,
-            images: SlideImages::new(Some(Arc::clone(&env.context.budget))),
+            images: SlideImages::new(
+                Some(Arc::clone(&env.context.budget)),
+                env.context.limits.image_cache_bytes,
+            ),
         }))
     }
 

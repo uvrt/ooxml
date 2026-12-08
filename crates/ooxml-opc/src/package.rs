@@ -165,7 +165,8 @@ pub struct Package {
     archive: Arc<Archive>,
     slots: PartMap<Slot>,
     next_order: u64,
-    limits: Limits,
+    /// Shared, not copied: a package is cloned into every version and every change restoring one.
+    limits: Arc<Limits>,
 }
 
 impl Package {
@@ -205,7 +206,7 @@ impl Package {
             archive,
             slots,
             next_order,
-            limits: *limits,
+            limits: Arc::new(*limits),
         })
     }
 

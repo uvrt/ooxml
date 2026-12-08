@@ -375,7 +375,10 @@ impl Word {
             last_check: Arc::new(ooxml_tools_word::LastCheck::with_languages(
                 ooxml_word_edit::facts::Detections::new(Arc::new(Budget(Arc::clone(&context.budget)))),
             )),
-            images: ooxml_tools_word::PageImages::new(Some(Arc::clone(&context.budget))),
+            images: ooxml_tools_word::PageImages::new(
+                Some(Arc::clone(&context.budget)),
+                context.limits.image_cache_bytes,
+            ),
             rows_written: RowsWritten::default(),
             made_by: MadeBy::default(),
             pages: crate::pages::DocPages::default(),

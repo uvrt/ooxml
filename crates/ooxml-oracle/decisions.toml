@@ -52,9 +52,8 @@ id = "fallback-follows-windows-2026-12-03"
 reason = "font fallback follows Windows PowerPoint for every script (observations/windows/); the user's decision"
 
 [[decision]]
-id = "image-cache-bytes-wait-2026-12-08"
-reason = "the image store is not yet bounded by Limits.image_cache_bytes; main's CS3b ruling, removed by the next ph4-cs PR"
-temporary = true
+id = "image-cache-bytes-per-document-2026-12-08"
+reason = "Limits.image_cache_bytes bounds each document's image store, not one store for the whole host as 0.1's toolbox did, since sessions can live in separate worker processes; main's ruling"
 
 [[decision]]
 id = "keyed-way-out-row-2026-12-06"
