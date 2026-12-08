@@ -498,11 +498,11 @@ fn panel_json(p: &Panel) -> Value {
 }
 
 fn line_json(l: &AlignLine) -> Value {
-    json!({"edge": l.edge, "at": pt(l.at), "shapes": strings(&l.shapes, 16), "count": l.shapes.len()})
+    json!({"edge": l.edge, "at": pt(l.at), "shapes": strings(&l.ids, 16), "count": l.ids.len()})
 }
 
 fn miss_json(m: &NearMiss) -> Value {
-    json!({"edge": m.edge, "shape": m.shape, "other": m.other, "offset": pt(m.offset)})
+    json!({"edge": m.edge, "shape": m.id, "other": m.other, "offset": pt(m.offset)})
 }
 
 fn vocabulary_json(v: &Vocabulary) -> Value {
