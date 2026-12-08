@@ -713,7 +713,7 @@ impl Replayer {
     /// The known differences' file unreadable.
     pub fn new(root: &Path) -> Result<Replayer, String> {
         let host = root.join("crates/ooxml-oracle/host");
-        let faces = root.join("python/pptx2svg/packages/pptx2svg-fonts/src/pptx2svg_fonts/files");
+        let faces = root.join("python/ooxml-fonts/src/ooxml_fonts/files");
         let folder = Folder {
             location: Location::Folder,
             path: faces.to_string_lossy().into_owned(),

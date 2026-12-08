@@ -45,7 +45,7 @@ cairo = ["cairosvg>=2.7"]
 # and stdlib-only for the many callers who only want SVG (which embeds no fonts) or who
 # supply their own via `font_dirs`.  Without it, rendering falls back to system fonts and
 # says so through ConvertOptions.warnings -- see pptx2svg.fonts.
-fonts = ["pptx2svg-fonts>=0.1"]
+fonts = ["ooxml-fonts>=0.1"]
 # Measure with real installed fonts instead of the bundled metric tables
 # (FontToolsTextMeasurer), and regenerate the tables with tools/extract_font_metrics.py.
 # Renamed from `fonts`, which now means the font files themselves.
@@ -85,12 +85,12 @@ dev = [
   # The linter (CI's build job runs it, at the same pin; [tool.ruff] below).
   "ruff==0.17.2",
 ]
-# `pptx2svg-fonts` is deliberately NOT listed above.  It is a sibling distribution that
-# lives in this repository at packages/pptx2svg-fonts and is not published yet, so naming
+# `ooxml-fonts` is deliberately NOT listed above.  It is a sibling distribution that
+# lives in this repository at python/ooxml-fonts and is not on PyPI, so naming
 # it as a dependency makes `pip install -e '.[dev]'` fail outright against PyPI -- which
 # is exactly what it did to CI on every platform.  Install it from the checkout instead:
 #
-#     pip install -e packages/pptx2svg-fonts
+#     pip install -e ../ooxml-fonts
 #
 # The suite does not strictly require it: tests/conftest.py puts the bundle's src/ on
 # sys.path when the directory is present, so a source checkout exercises the bundled-font

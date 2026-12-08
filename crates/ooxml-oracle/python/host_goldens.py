@@ -57,7 +57,7 @@ applied when recording and again when replaying:
   -- is the same.  A session's own clock is recorded by its value; one whose value changes
   between calls is not recorded (``clock varies``).
 * *Faces.*  The layout finds faces in the repository's open faces alone (:data:`FACES`,
-  pptx2svg-fonts: Carlito, Caladea, Arimo, Tinos, Cousine...), never in the machine's folders
+  ooxml-fonts: Carlito, Caladea, Arimo, Tinos, Cousine...), never in the machine's folders
   (:func:`pin_faces`): page counts, reflow and field page numbers are the same on a Mac with
   Office and on a Linux runner.
 * *Pool.*  Replays run the work in-process (``workers=0``) whatever the recording used: the
@@ -129,7 +129,7 @@ KNOWN = HOST / "known-differences.toml"
 DOCX_AGENT = ROOT / "python" / "docx-agent"
 TRANSCRIPTS = DOCX_AGENT / "tests" / "goldens" / "transcripts"
 #: The faces every layout of a recording or replay finds, and no others (:func:`pin_faces`).
-FACES = ROOT / "python" / "pptx2svg" / "packages" / "pptx2svg-fonts" / "src" / "pptx2svg_fonts" / "files"
+FACES = ROOT / "python" / "ooxml-fonts" / "src" / "ooxml_fonts" / "files"
 #: The clock of a session made without one, while recording and replaying.
 FIXED_CLOCK = dt.datetime(2026, 1, 5, 9, 0, tzinfo=dt.timezone.utc)
 SOURCE = "Python host at {sha}"

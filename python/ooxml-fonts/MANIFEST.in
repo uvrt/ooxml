@@ -3,6 +3,6 @@
 # with them.  An sdist of just __init__.py would build a wheel that claims eight families
 # and supplies none, which is the silent-substitution failure this package exists to stop.
 include README.md
-recursive-include src/pptx2svg_fonts *.ttf *.txt
+recursive-include src/ooxml_fonts *.ttf *.txt
 
 global-exclude __pycache__ *.py[cod] .DS_Store

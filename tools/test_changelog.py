@@ -221,12 +221,13 @@ class ChangelogTest(unittest.TestCase):
     def test_shipped_files(self) -> None:
         self.assertEqual(changelog.shipped_by("python/docx2svg/src/docx2svg/layout.py"), "docx2svg")
         self.assertEqual(changelog.shipped_by("python/docx-agent/src/docx_agent/tools/SUPPORTED.md"), "docx-agent")
+        self.assertEqual(changelog.shipped_by("python/ooxml-fonts/src/ooxml_fonts/files/Lato-Regular.ttf"), "ooxml-fonts")
         for path in ("crates/ooxml-store/src/lib.rs", "Cargo.lock", "crates/ooxml-text/data/x.bin",
                      "python/ooxml-core/pyproject.toml"):
             self.assertEqual(changelog.shipped_by(path), "ooxml-core", path)
         for path in ("python/docx2svg/tests/test_x.py", "python/docx2svg/pyproject.toml",
                      "crates/ooxml-oracle/src/a.rs", "crates/ooxml-store/tests/loom.rs", "crates/ooxml-text/README.md", "tools/gates.py",
-                     "python/ooxml-core/changes/a.fixed.md", "python/pptx2svg/packages/pptx2svg-fonts/x.py"):
+                     "python/ooxml-core/changes/a.fixed.md", "python/ooxml-fonts/tests/x.py"):
             self.assertIsNone(changelog.shipped_by(path), path)
 
     def test_the_repository_agrees(self) -> None:

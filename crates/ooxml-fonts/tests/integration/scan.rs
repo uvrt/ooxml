@@ -9,7 +9,7 @@ use std::sync::Arc;
 
 const FILES: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
-    "/../../python/pptx2svg/packages/pptx2svg-fonts/src/pptx2svg_fonts/files"
+    "/../../python/ooxml-fonts/src/ooxml_fonts/files"
 );
 
 /// Files by path, with fixed stamps: an epoch that does not depend on the checkout.

@@ -98,10 +98,10 @@ DISTRIBUTIONS = [
     "python/ooxml-edit",
     "python/docx2svg",
     "python/pptx2svg",
-    "python/pptx2svg/packages/pptx2svg-fonts",
     "python/docx-agent",
     "python/pptx-agent",
     "python/xlsx-agent",
+    "python/ooxml-fonts",
     "python/ooxml-core",
 ]
 

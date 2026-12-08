@@ -59,6 +59,8 @@ jobs:
         shell: bash
         run: |
           ls -l dist
+          # (its dependency, the font bundle, from the checkout: dist has ooxml-core's files only)
+          python -m pip install ./python/ooxml-fonts
           python -m pip install --no-index --find-links dist ooxml-core
           python -c "import ooxml_core, sys; print(sys.version, sorted(n for n in dir(ooxml_core) if not n.startswith('_')))"
 
@@ -68,6 +70,7 @@ jobs:
         env:
           FT: ${{ steps.ft.outputs.python-path }}
         run: |
+          "$FT" -m pip install ./python/ooxml-fonts
           "$FT" -m pip install --no-index --find-links dist ooxml-core
           "$FT" -W error::RuntimeWarning -c "import sys, ooxml_core; print(sys.version); sys.exit('the GIL is enabled' if sys._is_gil_enabled() else 0)"
 

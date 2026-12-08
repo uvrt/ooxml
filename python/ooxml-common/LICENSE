@@ -9,7 +9,7 @@ also MIT licensed.
 
 The licence below covers this project's own source, tests and tooling. It does not
 cover font files: none is committed here, and the ones the optional `fonts` extra
-installs (the separate pptx2svg-fonts distribution) are licensed individually under the
+installs (the separate ooxml-fonts distribution) are licensed individually under the
 SIL Open Font License 1.1. The metric and kerning tables in ooxml_common.text are
 measurements of typeface designs, not font software, and no font file was copied into
 them.
