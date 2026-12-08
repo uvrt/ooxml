@@ -1,22 +1,20 @@
 //! Owns: `render` with `sheet` on a deck (pptx-agent 0.1's `_render_sheet`): the slides tiled
 //! into one image, in order, each labelled `3 · s:258` (` · hidden` after a hidden slide's)
 //! with `ooxml_tools::tiles`. `sheet.width` is each tile's, `width` standing in for it; given
-//! neither, a tile is as wide as the width rule gives the slide that needs least (decision
-//! render-width-smallest-text-2026-12-06: the fewest px a point over the slides), and a width
-//! given is held to the slide's ceiling, `sheet.shrunk` saying so. Tiles too wide or too tall
+//! neither, tiles are 0.1's 360 px (a sheet is an overview: the width rule is a single slide's,
+//! main's ruling), and a width given is held to the slide's ceiling (decision
+//! render-width-smallest-text-2026-12-06), `sheet.shrunk` saying so. Tiles too wide or too tall
 //! for the image's edge are drawn narrower, from the slides' shape, before anything is drawn.
 //! The tiles are the images single renders keep (`cached_tiles` lists those held); the sheet
 //! is kept whole, one entry ([`sheet_key`]).
 //!
 //! Must not: draw but through the port ([`super::DeckDrawing`]).
 
-use super::{draw, drawing_of, entry_of, slide_width, slides_of, with_facts};
+use super::{draw, drawing_of, entry_of, slides_of, with_facts};
 use crate::call::DeckCall;
 use ooxml_base::Cancel;
 use ooxml_slides::{Deck, SlideEntry, EMU_PER_POINT};
-use ooxml_tools::tiles::{
-    check_size, fit, png_size, tiling_of, Tile, TileAsk, TileOptions, Tiling, MAX_TILES, MAX_WIDTH, MIN_WIDTH,
-};
+use ooxml_tools::tiles::{check_size, fit, png_size, tiling_of, Tile, TileAsk, TileOptions, Tiling, MIN_WIDTH};
 use ooxml_tools::{Done, File, ToolError};
 use ooxml_tools_shared::images::sheet_key;
 use ooxml_tools_shared::{Render, RenderSheet};
@@ -37,7 +35,7 @@ pub(super) fn render_sheet(
         width: args.width,
         max_edge: call.limits.image_edge,
     };
-    let tiling = tiling(deck, &numbers, (args, sheet), ask)?;
+    let tiling = tiling(deck, numbers.len(), sheet, ask)?;
     let drawing = drawing_of(call)?;
     // before drawing: a refused call costs nothing
     call.limits.check_images(1, drawing.budgets())?;
@@ -105,45 +103,25 @@ pub(super) fn render_sheet(
     Ok(done)
 }
 
-/// The tiling of `numbers`: `sheet`'s, `args.width` standing in for its width, else the
-/// least width the slides need; held to the slide's ceiling and fitted to the edge by the
-/// slides' shape.
+/// The tiling of `count` slides: `sheet`'s, the call's `width` standing in for its width (in
+/// `ask`), else 0.1's 360 px; held to the slide's ceiling and fitted to the edge by the slides'
+/// shape.
 ///
 /// # Errors
 /// `tiles`' refusals: too many slides or columns, a width out of bounds, too tall even at the
 /// narrowest.
-fn tiling(
-    deck: &Deck,
-    numbers: &[usize],
-    (args, sheet): (&Render, RenderSheet),
-    ask: TileAsk<'_>,
-) -> Result<Tiling, ToolError> {
+fn tiling(deck: &Deck, count: usize, sheet: RenderSheet, ask: TileAsk<'_>) -> Result<Tiling, ToolError> {
     #[allow(clippy::cast_precision_loss)]
     let (page_pt, shape) = {
         let (cx, cy) = deck.size();
         (cx as f64 / EMU_PER_POINT, cy as f64 / cx.max(1) as f64)
     };
-    let given = sheet.width.is_some() || args.width.is_some_and(|w| w != 0);
     let options = TileOptions {
         columns: sheet.columns,
-        width: match sheet.width {
-            None if !given && numbers.len() <= MAX_TILES => Some(least_width(deck, numbers, page_pt)?),
-            width => width,
-        },
+        width: sheet.width,
     };
-    let tiling = held(tiling_of(options, numbers.len(), ask)?, page_pt);
-    fit(&tiling, &vec![shape; numbers.len()], ask)
-}
-
-/// A tile's width where the call gives none: the width rule's for the slide that needs the
-/// fewest px a point, within a tile's bounds.
-fn least_width(deck: &Deck, numbers: &[usize], page_pt: f64) -> Result<i64, ToolError> {
-    let mut least = MAX_WIDTH;
-    for &number in numbers {
-        let width = i64::from(slide_width(deck, entry_of(deck, number)?, page_pt, None));
-        least = least.min(width);
-    }
-    Ok(least.clamp(MIN_WIDTH, MAX_WIDTH))
+    let tiling = held(tiling_of(options, count, ask)?, page_pt);
+    fit(&tiling, &vec![shape; count], ask)
 }
 
 /// `tiling` with its tiles held to the slide's ceiling (the width rule's most px a point).

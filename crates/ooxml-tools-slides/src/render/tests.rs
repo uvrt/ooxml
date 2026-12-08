@@ -213,10 +213,10 @@ fn refusals_name_the_way_out_and_draw_nothing() {
     assert_eq!(unserved["details"]["not_supported"], "render without a raster");
 }
 
-/// A sheet tiles the slides at the width the slide needing least asks (one width rule), each
-/// tile labelled with its number and id; a repeat's tiles are the ones single renders keep.
+/// A sheet tiles the slides at 0.1's 360 px given no width (an overview, not the width rule),
+/// each tile labelled with its number and id; a repeat's tiles are the ones single renders keep.
 #[test]
-fn a_sheet_tiles_the_slides_at_the_least_width_they_need() {
+fn a_sheet_tiles_the_slides_at_360_px_given_no_width() {
     let deck = with_runs(&run_of(1200, "", "small"));
     let drawing = Asked::default();
     let reply = render_with(
@@ -225,11 +225,8 @@ fn a_sheet_tiles_the_slides_at_the_least_width_they_need() {
         Some(&drawing),
     );
     let widths: Vec<u32> = drawing.drawn.lock().unwrap().iter().map(|d| d.1).collect();
-    let least = i64::from(*widths.iter().min().unwrap());
-    assert!(widths.iter().all(|w| i64::from(*w) == least), "{widths:?}");
-    // slide 2's larger text needs fewer px a point than slide 1's 12 pt
-    let ratio = ooxml_fonts::cap_ratio("Calibri").unwrap();
-    assert!(least < i64::from(render_width(page_pt(&deck), Some((12.0, ratio)), None)));
+    assert_eq!(widths, [360, 360]);
+    let least = 360;
     let ids: Vec<u32> = deck.slides().iter().map(|s| s.id).collect();
     let (tiles, tiling) = drawing.sheets.lock().unwrap()[0].clone();
     assert_eq!(tiles[0].0, format!("1 · s:{}", ids[0]));

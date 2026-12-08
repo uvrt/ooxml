@@ -1378,38 +1378,6 @@ fields = ["result.summary"]
 masked = "; check: [^\\n]*$"
 cause = "Phase 4 CS3c: the summary ends with the check's clause (render-with-check-facts-2026-12-06); the rest compared"
 
-# render-width-smallest-text-2026-12-06 on a sheet: given no width, a tile is as wide as the width
-# rule gives the slide needing the fewest px a point (0.1 drew 360 px tiles), fitted to the edge as
-# 0.1 fits; the image's size, its tokens and the summary's width differ. One entry per sheet call
-# without a width.
-
-[[difference]]
-decision = "render-width-smallest-text-2026-12-06"
-stream = "tests/test_parallel_render"
-case = "test_parallel_render::test_a_render_over_the_budget_is_refused_before_anything_is_drawn#1"
-tool = "render"
-at = 3
-fields = ["result.data.sheet.width", "result.images[0].height", "result.images[0].tokens.anthropic", "result.images[0].tokens.openai", "result.images[0].width", "result.summary"]
-cause = "Phase 4 CS3c: the sheet's tiles are as wide as the slides' smallest text needs, the least over them (render-width-smallest-text-2026-12-06); 0.1 drew 360 px tiles"
-
-[[difference]]
-decision = "render-width-smallest-text-2026-12-06"
-stream = "tests/test_tools"
-case = "test_tools::test_render_sheet_tiles_many_slides_into_one_labelled_image#1"
-tool = "render"
-at = 4
-fields = ["result.data.sheet.width", "result.images[0].height", "result.images[0].tokens.anthropic", "result.images[0].tokens.openai", "result.images[0].width", "result.summary"]
-cause = "Phase 4 CS3c: the sheet's tiles are as wide as the slides' smallest text needs, the least over them (render-width-smallest-text-2026-12-06); 0.1 drew 360 px tiles"
-
-[[difference]]
-decision = "render-width-smallest-text-2026-12-06"
-stream = "tests/test_tools"
-case = "test_tools::test_render_sheet_narrows_tiles_that_do_not_fit_and_says_so#1"
-tool = "render"
-at = 4
-fields = ["result.data.sheet.width", "result.images[0].height", "result.images[0].tokens.anthropic", "result.images[0].tokens.openai", "result.images[0].width", "result.summary"]
-cause = "Phase 4 CS3c: the sheet's tiles are as wide as the slides' smallest text needs, the least over them (render-width-smallest-text-2026-12-06); 0.1 drew 360 px tiles"
-
 # limits-in-details-2026-11-25 on a sheet: a sheet's limit refusal carries its numbers in details
 # (ooxml_tools::tiles, as Word's sheet), compared since Phase 4 CS3c served the deck's sheet.
 
