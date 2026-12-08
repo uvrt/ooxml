@@ -16,16 +16,22 @@
 //! Before its value, each cell meets the call's [`Guards`]: a protected sheet's locked cells,
 //! a declared table's free capacity rows and the host's write policies.
 //!
-//! Waiting for E5-1c-2: values by row key (refused as not supported yet, nothing changed).
+//! A value by key (`t:stock/Kettle/Qty`) is written in the row whose key cell holds the key
+//! now; a key no row has starts a new row in its table's capacity, in the free row the item
+//! names (`row`), its key cell written with the key ([`super::keys`]). The reply lists the
+//! new rows' key cells (`new_rows`).
 //!
 //! Must not: name a value, a text or a formula in a reply or a refusal.
 
 use super::checked::{check, Bounds, Checked, Found};
 use super::dated::{self, Dated, Moment, DATE_TIME, SHORT_DATE, TIME_MINUTES, TIME_SECONDS};
 use super::guards::Guards;
+use super::keys::{
+    is_keyed, row_address, value_by_key, Allocate, Allocation, Keys, NewCell, NewRow, Resolved, TableKey,
+};
 use super::{edit_error, read_again, BookEdit, Head, Prepared, Refusals};
 use crate::args::{SetCellsCells, SetCellsExpect, XlsxSetCells};
-use crate::call::{refusal, BookCall};
+use crate::call::BookCall;
 use crate::markdown::cell_runs;
 use ooxml_markdown::runs::{plain, Run};
 use ooxml_opc::Package;
@@ -40,7 +46,7 @@ use ooxml_sheets::{Area, Cell, SheetsError, Value as Held, WorkbookWriter};
 use ooxml_tools::{Done, Failure, Refusal, ToolError, ToolResult, WayOut};
 use ooxml_xml::view::py_space;
 use serde_json::{Map, Value};
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 /// The most cells one call writes.
 pub const MAX_CELLS: usize = 5_000;
@@ -100,6 +106,8 @@ struct Planned {
     /// Text with a line break: the cell is given a format that wraps it.
     wrap: bool,
     release: bool,
+    /// A new row's key cell.
+    new_row: bool,
 }
 
 /// `xlsx_set_cells`'s handler.
@@ -128,11 +136,13 @@ fn run(args: &XlsxSetCells, call: &BookCall<'_>) -> Result<ToolResult<Value>, To
         items.push(item_of(item, index, raw.and_then(|r| r.get(index)))?);
     }
     withheld(call, &items)?;
+    let allocate = allocated(args)?;
     let Some(editor) = call.editor else {
         return Err(ToolError::internal("no editor for a workbook edit", WHERE));
     };
     let edit = SetCells {
         items,
+        allocate,
         replace_formulas: args.replace_formulas.unwrap_or(false),
         revision: args.revision,
         doc: call.doc,
@@ -230,9 +240,6 @@ fn item_of(item: &SetCellsCells, index: usize, raw: Option<&Value>) -> Result<It
         )
         .at(format!("cells[{index}].format")));
     }
-    if item.row.is_some() || item.address.trim_start().starts_with("t:") {
-        return Err(refusal("xlsx_set_cells by row key on a workbook"));
-    }
     let given = match *name {
         "blank" => Given::Blank,
         "text" => Given::Text(item.text.clone().unwrap_or_default()),
@@ -268,6 +275,31 @@ fn item_of(item: &SetCellsCells, index: usize, raw: Option<&Value>) -> Result<It
         given,
         expect,
     })
+}
+
+/// The rows the items allocate (`row`, 0.1's `_allocated`): each a value by a new key's
+/// row address with its sheet row, once.
+fn allocated(args: &XlsxSetCells) -> Result<Vec<Allocate>, ToolError> {
+    let mut out: Vec<Allocate> = Vec::new();
+    for (index, item) in args.cells.iter().enumerate() {
+        let Some(row) = item.row else { continue };
+        let found = value_by_key(&item.address)
+            .ok()
+            .and_then(|(address, key, _)| row_address(&address, &key).map(|a| (a, key)));
+        let Some((address, key)) = found else {
+            // A way out where 0.1 gave none (`keyed-way-out-row-2026-12-06`).
+            return Err(ToolError::refusal(
+                Refusal::InvalidArguments,
+                "row goes with a value by a new key, t:<table>/<key>/<column>",
+                WayOut::one(Value::from("t:<table>/<key>/<column>")),
+            )
+            .at(format!("cells[{index}].row")));
+        };
+        if !out.iter().any(|a| a.row == row && a.address == address) {
+            out.push(Allocate { address, key, row });
+        }
+    }
+    Ok(out)
 }
 
 /// Refuse a cell of a column the application withholds from the model (0.1's
@@ -319,6 +351,8 @@ fn cell_of<'w>(
 /// The call's writes, worked out on the head.
 struct SetCells<'a> {
     items: Vec<Item>,
+    /// The rows the items allocate to new keys.
+    allocate: Vec<Allocate>,
     replace_formulas: bool,
     revision: Option<i64>,
     doc: &'a str,
@@ -483,7 +517,9 @@ impl SetCells<'_> {
 }
 
 impl SetCells<'_> {
-    /// Every write checked (0.1's `plan` and `_Check.one`), refusals noted.
+    /// Every write checked (0.1's `plan` and `_Check.one`), refusals noted: values by key
+    /// found, new rows given out, then each cell in the call's order, a new row's key cell
+    /// before its other cells.
     fn plan(
         &self,
         head: &Head<'_>,
@@ -491,44 +527,41 @@ impl SetCells<'_> {
         refusals: &mut Refusals,
     ) -> Result<Vec<Planned>, ToolError> {
         let mut out = Vec::new();
-        let mut seen: BTreeSet<(String, u32, u32)> = BTreeSet::new();
+        let mut seen: HashMap<(String, u32, u32), bool> = HashMap::new();
         let mut facts: HashMap<String, Facts> = HashMap::new();
         let mut masters: Vec<(usize, ooxml_sheets::write::SharedGroup)> = Vec::new();
         let mut guarded = Guards::new(head, self.policies, self.doc)?;
         // every address read first, as 0.1's plan reads them before it checks a cell
-        let targets: Vec<_> = self
-            .items
-            .iter()
-            .filter_map(|item| target(head, &item.address, refusals).map(|found| (item, found)))
-            .collect();
-        for (item, (sheet, cell, label)) in targets {
-            let (Some(part), true) = (
-                sheet.part.clone(),
-                sheet.kind.as_deref().unwrap_or("worksheet") == "worksheet",
-            ) else {
-                refusals.add("not_a_worksheet", &label, None);
+        for entry in self.targets(head, writer, refusals)? {
+            let Target {
+                sheet, cell, new_row, ..
+            } = entry;
+            let label = label_of(sheet, cell);
+            let Some(part) = placed((sheet, cell, new_row), &label, &mut seen, refusals) else {
                 continue;
             };
-            if !seen.insert((part.clone(), cell.row, cell.column)) {
-                refusals.add("duplicate_cell", &label, None);
-                continue;
-            }
             let name = sheet.stored_name().to_owned();
             if !facts.contains_key(&part) {
                 facts.insert(part.clone(), Facts::of(head, sheet)?);
             }
             let Some(fact) = facts.get(&part) else { continue };
-            if !guarded.allows(writer, (sheet, &part, fact.protected), cell, &label, refusals)? {
+            if !guarded.allows(
+                writer,
+                (sheet, &part, fact.protected),
+                (cell, new_row != NewRowCell::No),
+                &label,
+                refusals,
+            )? {
                 continue;
             }
             let content = writer.content(&name, cell).map_err(internal)?;
-            let Some((value, wrap)) = value_of(&item.given, &label, refusals) else {
+            let Some((value, wrap)) = value_of(&entry.given, &label, refusals) else {
                 continue;
             };
             let Some((value, style, format)) = self.dated(head, writer, &name, cell, value, &label, refusals)? else {
                 continue;
             };
-            if let Some(expect) = &item.expect {
+            if let Some(expect) = &entry.expect {
                 if !meets(&content, expect, head.book.date1904()) {
                     let held = content.held();
                     refusals.add("not_expected", &label, Some(format!("it holds {}", article(held))));
@@ -551,6 +584,7 @@ impl SetCells<'_> {
                 format,
                 wrap,
                 release: false,
+                new_row: new_row == NewRowCell::Key,
             };
             inherit(writer, &mut write)?;
             if !guards(fact, &content, &mut write, refusals, self.replace_formulas) {
@@ -572,6 +606,152 @@ impl SetCells<'_> {
         shifted_masters(&out, masters, refusals);
         Ok(out)
     }
+
+    /// The cells the call names, in its order (0.1's `plan` before `_Check.one`): by address,
+    /// by key, and the cells of the new rows the call allocates, each new row's key cell
+    /// first; the refusals of what names none noted.
+    fn targets<'h>(
+        &'h self,
+        head: &Head<'h>,
+        writer: &mut WorkbookWriter,
+        refusals: &mut Refusals,
+    ) -> Result<Vec<Target<'h>>, ToolError> {
+        let mut keys = Keys::new(head);
+        let explicit = keys.allocations(&self.allocate, refusals)?;
+        let allocated: HashSet<TableKey> = explicit.iter().map(Allocation::table_key).collect();
+        let mut found = Vec::new();
+        let mut pending: Vec<(usize, NewCell, &Item)> = Vec::new();
+        for (order, item) in self.items.iter().enumerate() {
+            if is_keyed(&item.address) {
+                let shown = format!("cells[{order}]");
+                match keys.resolve((&item.address, &shown), &allocated, refusals)? {
+                    Some(Resolved::Found(cell)) => found.push(Target::of(order, (cell.sheet, cell.cell), item)),
+                    Some(Resolved::New(new)) => pending.push((order, new, item)),
+                    None => {}
+                }
+            } else if let Some((sheet, cell)) = target(head, &item.address, refusals) {
+                found.push(Target::of(order, (sheet, cell), item));
+            }
+        }
+        if pending.is_empty() && explicit.is_empty() {
+            return Ok(found);
+        }
+        let (rows, refused) = keys.assign(writer, &explicit)?;
+        for allocation in &explicit {
+            if let Some((code, detail)) = refused.get(&allocation.table_key()) {
+                refusals.add(code, &allocation.shown, Some(detail.clone()));
+            }
+        }
+        let mut keyed: HashSet<TableKey> = HashSet::new();
+        // a new key is always one the call allocates: refused once, as the allocation
+        for (order, new, item) in pending {
+            let key = (new.table.clone(), new.key.clone());
+            let Some(row) = rows.get(&key) else { continue };
+            if keyed.insert(key) {
+                found.push(Target::key(order, row, &new.key));
+            }
+            let column = row.columns.get(new.column).copied().unwrap_or(row.key_column);
+            found.push(Target {
+                new_row: NewRowCell::Row,
+                ..Target::of(order, (row.sheet, Cell { row: row.row, column }), item)
+            });
+        }
+        for (n, allocation) in explicit.iter().enumerate() {
+            let key = allocation.table_key();
+            if let Some(row) = rows.get(&key) {
+                if keyed.insert(key) {
+                    found.push(Target::key(self.items.len() + n, row, &allocation.key));
+                }
+            }
+        }
+        found.sort_by_key(|t| (t.order, t.sub));
+        Ok(found)
+    }
+}
+
+/// A cell the call names, before its checks: its place in the call (a new row's key cell
+/// before the row's other cells), its sheet and cell, the value and expectation, and
+/// whether it is a new row's.
+struct Target<'h> {
+    order: usize,
+    sub: u8,
+    sheet: &'h SheetEntry,
+    cell: Cell,
+    given: Given,
+    expect: Option<Expect>,
+    new_row: NewRowCell,
+}
+
+/// Whether a cell is a new row's: its key cell, another of its cells, or neither.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum NewRowCell {
+    No,
+    Key,
+    Row,
+}
+
+impl<'h> Target<'h> {
+    fn of(order: usize, (sheet, cell): (&'h SheetEntry, Cell), item: &Item) -> Target<'h> {
+        Target {
+            order,
+            sub: 1,
+            sheet,
+            cell,
+            given: item.given.clone(),
+            expect: item.expect.clone(),
+            new_row: NewRowCell::No,
+        }
+    }
+
+    /// A new row's key cell, written with its key (a number where 0.1 writes one).
+    fn key(order: usize, row: &NewRow<'h>, key: &str) -> Target<'h> {
+        Target {
+            order,
+            sub: 0,
+            sheet: row.sheet,
+            cell: Cell {
+                row: row.row,
+                column: row.key_column,
+            },
+            given: row.number.map_or_else(|| Given::Text(key.to_owned()), Given::Number),
+            expect: None,
+            new_row: NewRowCell::Key,
+        }
+    }
+}
+
+/// The part of `sheet`, where `cell` is a worksheet's cell not named before in the call
+/// (`seen`: each cell named, whether as a new row's key cell); `None`, refused, otherwise.
+fn placed(
+    (sheet, cell, new_row): (&SheetEntry, Cell, NewRowCell),
+    label: &str,
+    seen: &mut HashMap<(String, u32, u32), bool>,
+    refusals: &mut Refusals,
+) -> Option<String> {
+    let (Some(part), true) = (
+        sheet.part.clone(),
+        sheet.kind.as_deref().unwrap_or("worksheet") == "worksheet",
+    ) else {
+        refusals.add("not_a_worksheet", label, None);
+        return None;
+    };
+    let at = (part.clone(), cell.row, cell.column);
+    if let Some(&key_cell) = seen.get(&at) {
+        let detail = key_cell.then(|| "a new row's key cell is written from its address".to_owned());
+        refusals.add("duplicate_cell", label, detail);
+        return None;
+    }
+    seen.insert(at, new_row == NewRowCell::Key);
+    Some(part)
+}
+
+/// A cell's address as a reply names it: `Stock!D10`.
+fn label_of(sheet: &SheetEntry, cell: Cell) -> String {
+    format_cell(
+        &quote_sheet(&sheet.name).unwrap_or_else(|_| sheet.name.clone()),
+        cell.row,
+        cell.column,
+    )
 }
 
 /// A new cell given its row's or column's format, as one typed there takes it, where the
@@ -586,8 +766,8 @@ fn inherit(writer: &mut WorkbookWriter, write: &mut Planned) -> Result<(), ToolE
     Ok(())
 }
 
-/// The sheet, cell and label `address` names; `None`, its refusal noted, where it names none.
-fn target<'h>(head: &Head<'h>, address: &str, refusals: &mut Refusals) -> Option<(&'h SheetEntry, Cell, String)> {
+/// The sheet and cell `address` names; `None`, its refusal noted, where it names none.
+fn target<'h>(head: &Head<'h>, address: &str, refusals: &mut Refusals) -> Option<(&'h SheetEntry, Cell)> {
     let shown: String = address.trim_matches(py_space).chars().take(80).collect();
     let parsed = parse_address(address);
     let Ok(Address::Range(range)) = parsed else {
@@ -606,12 +786,7 @@ fn target<'h>(head: &Head<'h>, address: &str, refusals: &mut Refusals) -> Option
         refusals.add("bad_address", &shown, Some("no such sheet".into()));
         return None;
     };
-    let label = format_cell(
-        &quote_sheet(&sheet.name).unwrap_or_else(|_| sheet.name.clone()),
-        cell.row,
-        cell.column,
-    );
-    Some((sheet, cell, label))
+    Some((sheet, cell))
 }
 
 /// Each written master of a shared formula group whose formula cannot be moved to the
@@ -653,6 +828,10 @@ impl SetCells<'_> {
                 fill: vec!["cells".into()],
             });
         }
+        if first.starts_with("cells[") || first.starts_with("allocate[") {
+            // an item by key whose table was not found: what the workbook has
+            return read_again(self.doc, "describe");
+        }
         read_again(self.doc, first)
     }
 
@@ -689,6 +868,15 @@ impl SetCells<'_> {
         }
         if !fixed.is_empty() {
             out.insert("fixed_height".into(), listed(fixed, limit));
+        }
+        let mut new_rows: Vec<String> = Vec::new();
+        for write in planned.iter().filter(|w| w.new_row) {
+            if !new_rows.contains(&write.label) {
+                new_rows.push(write.label.clone());
+            }
+        }
+        if !new_rows.is_empty() {
+            out.insert("new_rows".into(), listed(&new_rows, limit));
         }
         for &(name, found) in lists {
             if !found.is_empty() {
