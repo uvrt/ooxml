@@ -101,7 +101,7 @@ pub struct Known {
 /// The user decisions an entry may give instead of a rule: the same set as
 /// `python/host_goldens.py`'s `ALLOWED_DECISIONS` (a test holds them equal), each recorded with
 /// its reason there.
-pub const DECISIONS: [&str; 36] = [
+pub const DECISIONS: [&str; 38] = [
     "structured-problems-2026-11-25",
     "optimistic-batches-2026-11-25",
     "limits-in-details-2026-11-25",
@@ -138,6 +138,8 @@ pub const DECISIONS: [&str; 36] = [
     "xlsx-save-verify-net-2026-12-06",
     "word-check-contrast-2026-12-06",
     "word-automatic-white-2026-12-08",
+    "deck-template-views-wait-2026-12-08",
+    "image-cache-bytes-wait-2026-12-08",
     // ppt_draft_slides of an outline with a table or a picture waits for T5c-3b
     "deck-draft-tables-pictures-wait-for-t5c3b-2026-12-08",
 ];

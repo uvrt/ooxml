@@ -15,6 +15,7 @@
 
 mod call;
 mod check_memo;
+mod drawing;
 mod editor;
 mod format;
 mod model;

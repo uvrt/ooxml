@@ -44,6 +44,8 @@ pub struct SlidesCall<'a> {
     pub opened: Option<&'a ooxml_slides::Deck>,
     /// The other decks the call names.
     pub others: ooxml_tools_slides::DeckOthers<'a>,
+    /// What draws the deck's slides, where the host has a raster.
+    pub drawing: Option<&'a dyn ooxml_tools_slides::DeckDrawing>,
 }
 
 impl FormatCall for SlidesCall<'_> {
@@ -72,6 +74,7 @@ impl FormatCall for SlidesCall<'_> {
             checking: self.checking,
             opened: self.opened,
             others: self.others,
+            drawing: self.drawing,
         };
         match run {
             Run::Read(read) => match read(&call, self.cancel) {

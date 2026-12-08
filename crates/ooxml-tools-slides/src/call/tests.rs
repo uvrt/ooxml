@@ -9,25 +9,7 @@ fn refuses_naming_the_tool_and_action_with_the_tools_served() {
     let deck = Deck::read(package).unwrap();
     let mut arguments = Map::new();
     arguments.insert("action".into(), Value::from("move"));
-    let call = DeckCall {
-        deck: &deck,
-        doc: "d1",
-        tool: "ppt_manage_slides",
-        arguments: &arguments,
-        baseline: &[],
-        language: "en-US",
-        limits: &ooxml_tools::Limits::default(),
-        date: "2026-01-05T09:00:00Z",
-        editor: None,
-        batch: false,
-        written: &[],
-        blobs: None,
-        pictures: ooxml_tools_pictures::PictureInputs::default(),
-        sources: crate::call::DeckSources::NONE,
-        checking: crate::call::DeckChecking::NONE,
-        opened: None,
-        others: crate::call::DeckOthers::NONE,
-    };
+    let call = DeckCall::bare(&deck, "ppt_manage_slides", &arguments);
     let json = not_supported(&call).to_json();
     assert_eq!(json["code"], "refused");
     assert_eq!(json["details"]["not_supported"], "ppt_manage_slides move on a deck");
