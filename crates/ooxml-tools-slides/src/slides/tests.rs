@@ -6,6 +6,7 @@ use crate::call::DeckCall;
 use crate::recorder::Recorder;
 use ooxml_opc::{Limits, Package};
 use ooxml_slides::Deck;
+use ooxml_tools::blobs::{Blob, BlobList};
 use ooxml_tools::{Outcome, ToolArgs, ToolError, ToolResult};
 use serde_json::{json, Map, Value};
 use std::collections::BTreeSet;
@@ -100,6 +101,20 @@ fn step(package: &Package, tool: &str, arguments: &Value) -> (Result<Value, Tool
     step_with(package, tool, arguments, crate::call::DeckOthers::NONE)
 }
 
+/// The session's blobs as 0.1's reference has them: b1 its tests' MARKER, b2 its ORANGE.
+fn test_blobs() -> BlobList {
+    let blob = |handle: &str, name: &str, data: &[u8]| Blob {
+        handle: handle.to_owned(),
+        name: name.to_owned(),
+        mime: "image/png".to_owned(),
+        data: Arc::from(data),
+    };
+    BlobList(vec![
+        blob("b1", "marker.png", include_bytes!("draft-marker.png")),
+        blob("b2", "orange.png", include_bytes!("draft-orange.png")),
+    ])
+}
+
 /// [`step`] with the other decks the call names.
 fn step_with(
     package: &Package,
@@ -110,8 +125,10 @@ fn step_with(
     let deck = Deck::read(package.clone()).unwrap();
     let recorder = Recorder::new(package.clone());
     let given = arguments.as_object().unwrap().clone();
+    let blobs = test_blobs();
     let call = DeckCall {
         editor: Some(&recorder),
+        blobs: Some(&blobs),
         others,
         ..DeckCall::bare(&deck, tool, &given)
     };
@@ -550,10 +567,8 @@ fn an_open_document_that_is_not_a_deck_is_refused_as_a_source() {
 /// 0.1.27's `ppt_draft_slides` on made-up decks after its tests/test_outline.py and
 /// test_tools.py (ph4-t2/t5c3/ref/ref_draft.py): a new deck, one whose layouts have Dutch
 /// names, one with two slides and notes; each case's steps and replies, and the parts the
-/// steps changed. `waits` marks an outline with a table or a picture (T5c-3b).
+/// steps changed; the session's blobs b1 and b2 ([`test_blobs`]).
 const DRAFT_REFERENCE: &str = include_str!("draft-0.1.json");
-/// The cases (a table or a picture) that wait for T5c-3b, which removes the refusal.
-const WAITS: &str = "deck-draft-tables-pictures-wait-for-t5c3b-2026-12-08";
 const DRAFT_DECKS: [(&str, &[u8]); 3] = [
     ("new", include_bytes!("draft-new.pptx")),
     ("dutch", include_bytes!("draft-dutch.pptx")),
@@ -572,13 +587,6 @@ fn slides_are_drafted_from_an_outline_as_0_1_drafts_them() {
     for case in cases {
         let name = case["case"].as_str().unwrap();
         let start = draft_deck(case["deck"].as_str().unwrap());
-        if case["waits"] == json!(WAITS) {
-            let given = &case["steps"][0];
-            let (reply, _) = step(&start, "ppt_draft_slides", &given["arguments"]);
-            let error = reply.unwrap_err();
-            assert_eq!(error.not_supported_form(), Some("ppt_draft_slides on a deck"), "{name}");
-            continue;
-        }
         let package = replayed(name, &start, &case);
         parts_as_0_1_left_them(name, &start, &package, &case["parts"]);
     }
@@ -599,4 +607,27 @@ fn an_outline_without_a_heading_first_is_refused_with_one_that_works() {
     // rule 2: the way out is an outline that starts as one must
     let options = error.way_out().map(|w| w.valid_options().to_vec()).unwrap_or_default();
     assert_eq!(options, [json!("# Title\n\n- a point")]);
+}
+
+#[test]
+fn a_picture_naming_no_image_blob_is_refused_with_the_images_there_are() {
+    let (reply, after) = step(
+        &draft_deck("new"),
+        "ppt_draft_slides",
+        &json!({"doc": "d1", "markdown": "# Picture\n\n![x](missing.png)\n"}),
+    );
+    let error = reply.unwrap_err();
+    assert!(error.message().starts_with("cannot read the image 'missing.png'"));
+    // rule 2: the image blobs there are, and the call to send again with one of them
+    let way_out = error.way_out().unwrap();
+    assert_eq!(
+        way_out.valid_options(),
+        [json!("b1 (marker.png)"), json!("b2 (orange.png)")]
+    );
+    let again = way_out.try_call().unwrap();
+    assert_eq!(
+        (again.tool.as_str(), again.fill.as_slice()),
+        ("ppt_draft_slides", ["markdown".to_owned()].as_slice())
+    );
+    assert!(after.part_names().iter().all(|n| !n.starts_with("ppt/slides/")));
 }

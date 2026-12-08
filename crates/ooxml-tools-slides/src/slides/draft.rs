@@ -1,27 +1,32 @@
 //! Owns: `ppt_draft_slides` ([`draft_slides`]), pptx-agent 0.1.27's tool over its
 //! `insert_outline`: slides drafted from a Markdown outline into the deck's own layouts, at
 //! `at` (default last), in one step; the reply lists each new slide with its position, title
-//! and layout; a chart or a SmartArt diagram in the outline is said and left out. An outline
-//! holding a table or a picture waits for T5c-3b (decision
-//! `deck-draft-tables-pictures-wait-for-t5c3b-2026-12-08`).
+//! and layout; a chart or a SmartArt diagram in the outline is said and left out. A picture's
+//! source names an image blob of the session (`![alt](b2)`), read before any layout is chosen.
 //!
 //! Must not: change the deck but through the call's editor.
 
 mod build;
 mod layouts;
+mod objects;
 mod outline;
 mod write;
 
 use super::{new_slide_in, position, WHERE};
 use crate::args::DraftSlides;
-use crate::call::{not_supported, DeckCall};
+use crate::call::DeckCall;
 use crate::edit::{DeckEdit, Working};
+use crate::read::markdown::Inline;
+use crate::shapes::add_picture::Image;
 use build::{Build, Sheets};
+use objects::Images;
+use ooxml_base::pyfmt::repr_str;
 use ooxml_slides::new_parts::default_language;
 use ooxml_slides::{Deck, Template};
 use ooxml_tools::sources::thousands;
-use ooxml_tools::{Done, Failure, Refusal, ToolError, ToolResult, WayOut};
-use outline::{read_outline, ItemKind, SlideDraft};
+use ooxml_tools::{Done, Failure, Refusal, ToolError, ToolResult, TryCall, WayOut};
+use ooxml_tools_pictures::PictureInputs;
+use outline::{read_outline, Block, ItemKind, SlideDraft};
 use serde_json::{Map, Value};
 
 /// At most so many characters of Markdown (0.1's `Limits.max_markdown_chars`).
@@ -60,10 +65,7 @@ fn drafted(args: &DraftSlides, call: &DeckCall<'_>) -> Result<Done<Value>, ToolE
             WayOut::one(Value::from("# Title\n\n- a point")),
         )
     })?;
-    if drafts.iter().flat_map(|d| &d.items).any(|i| i.kind != ItemKind::Text) {
-        // deck-draft-tables-pictures-wait-for-t5c3b-2026-12-08: T5c-3b removes this refusal
-        return Err(not_supported(call));
-    }
+    let images = images(&drafts, call)?;
     let start = index.unwrap_or(deck.slides().len());
     let all = deck.layouts().map_err(|e| internal(&e))?;
     let mut chosen = Vec::new();
@@ -79,6 +81,8 @@ fn drafted(args: &DraftSlides, call: &DeckCall<'_>) -> Result<Done<Value>, ToolE
     }
     let edit = DraftEdit {
         drafts: &drafts,
+        images: &images,
+        pictures: call.pictures,
         layouts: &chosen,
         start,
         language: &default_language(deck.package(), deck.presentation(), Some(call.language)),
@@ -105,9 +109,62 @@ fn drafted(args: &DraftSlides, call: &DeckCall<'_>) -> Result<Done<Value>, ToolE
     Ok(done)
 }
 
+/// The images the outline's pictures name, each an image blob of the session (0.1's
+/// `images`: the blobs of an `image/` type, by handle).
+///
+/// # Errors
+/// A source naming no such blob, with the image blobs there are and the call to send again.
+fn images(drafts: &[SlideDraft], call: &DeckCall<'_>) -> Result<Images, ToolError> {
+    let image = |handle: &str| {
+        call.blobs
+            .and_then(|b| b.blob(handle))
+            .filter(|b| b.mime.starts_with("image/") && !b.data.is_empty())
+    };
+    let mut found = Images::new();
+    for item in drafts
+        .iter()
+        .flat_map(|d| &d.items)
+        .filter(|i| i.kind == ItemKind::Picture)
+    {
+        let Some(Block::P(inline, _)) = item.blocks.first() else {
+            continue;
+        };
+        let Some(Inline::Img(_, src, _)) = inline.first() else {
+            continue;
+        };
+        match image(src) {
+            Some(blob) => {
+                found.insert(src.clone(), Image::read(blob.data));
+            }
+            None => {
+                let message = format!(
+                    "cannot read the image {}; pass images= a directory, a mapping, a callable or the deck it came from",
+                    repr_str(src)
+                );
+                let listed = call.blobs.map(|b| b.listed()).unwrap_or_default();
+                let handles = listed
+                    .into_iter()
+                    .filter(|(h, _)| image(h).is_some())
+                    .map(|(h, n)| format!("{h} ({n})"));
+                let again = TryCall {
+                    tool: call.tool.to_owned(),
+                    arguments: call.arguments.clone(),
+                    fill: vec!["markdown".to_owned()],
+                };
+                let way_out =
+                    WayOut::names(handles).map_or_else(|| WayOut::call(again.clone()), |n| n.and_call(again.clone()));
+                return Err(ToolError::refusal(Refusal::InvalidArguments, message, way_out));
+            }
+        }
+    }
+    Ok(found)
+}
+
 /// One `ppt_draft_slides` call's edit.
 struct DraftEdit<'a> {
     drafts: &'a [SlideDraft],
+    images: &'a Images,
+    pictures: PictureInputs<'a>,
     layouts: &'a [Template],
     /// Where the first new slide goes, 0-based.
     start: usize,
@@ -126,6 +183,8 @@ impl DeckEdit for DraftEdit<'_> {
                 part,
                 sheets,
                 language: self.language.to_owned(),
+                images: self.images,
+                pictures: self.pictures,
             }
             .build(draft)?;
             made.push(id);

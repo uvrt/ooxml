@@ -409,6 +409,34 @@ pub fn table(shape: &NewShape<'_>, rows: usize, columns: usize, style: &str) -> 
 /// The chart namespace (`c:`).
 const C: &str = "http://schemas.openxmlformats.org/drawingml/2006/chart";
 
+/// A new table or picture `shape` made a placeholder's content, as PowerPoint makes one
+/// inserted into it (0.1's `_adopt_placeholder`): a `p:ph` of `kind` and `idx` first in its
+/// `p:nvPr`; a picture's locks `noGrp` and `noChangeAspect` (0.1 clears the others). `None`
+/// where it has no non-visual properties.
+pub fn adopt_placeholder(shape: &mut Owned, kind: Option<&str>, idx: Option<i64>) -> Option<()> {
+    let tag = match shape.local() {
+        "pic" => "nvPicPr",
+        "graphicFrame" => "nvGraphicFramePr",
+        _ => "nvSpPr",
+    };
+    let non_visual = shape.child(tag)?;
+    let mut ph = p("ph");
+    if let Some(kind) = kind {
+        ph.set_attr("type", kind);
+    }
+    if let Some(idx) = idx {
+        ph.set_attr("idx", &idx.to_string());
+    }
+    non_visual.child("nvPr")?.insert(0, ph);
+    if let Some(locks) = non_visual.child("cNvPicPr").and_then(|c| c.child("picLocks")) {
+        // 0.1 clears the locks first
+        *locks = Owned::like(&locks.name().clone(), "picLocks")
+            .with_attr("noGrp", "1")
+            .with_attr("noChangeAspect", "1");
+    }
+    Some(())
+}
+
 /// A new chart's graphic frame (0.1's `authoring.chart_frame`, as PowerPoint writes a chart it
 /// inserts: no frame locks, an empty `p:nvPr`), its `c:chart` naming the chart part by the
 /// relationship `rid`; it declares the `c` prefix (`r` is the slide root's: PowerPoint
