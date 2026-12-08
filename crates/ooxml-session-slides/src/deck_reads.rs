@@ -1,6 +1,6 @@
 //! Owns: [`DeckReads`], an open deck's versions read as decks ([`Deck`]), their parts'
 //! models shared ([`PartModels`]), the versions read last kept by the version itself, within
-//! a byte budget (`Limits.deck_cache_bytes`, each read counted as [`Deck::weight`]) and at
+//! a byte budget (`Limits.version_cache_bytes`, each read counted as [`Deck::weight`]) and at
 //! most [`KEPT`] of them: one call reads the version it starts from, the version its edit
 //! made and the one before it several times over (the edit, its checks, what it touched),
 //! and each read walks every slide's relationships.
@@ -38,7 +38,7 @@ pub(crate) struct DeckReads {
 
 impl DeckReads {
     /// Reads whose parts' models are kept in `models`, at most `budget` bytes of them kept
-    /// (`Limits.deck_cache_bytes`).
+    /// (`Limits.version_cache_bytes`).
     pub(crate) fn new(models: Arc<PartModels>, budget: u64) -> DeckReads {
         DeckReads {
             models,

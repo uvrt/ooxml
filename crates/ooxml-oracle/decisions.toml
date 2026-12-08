@@ -36,7 +36,7 @@ reason = "a slide move checks the moved slide, whose fit can change through slid
 
 [[decision]]
 id = "deck-read-cache-bytes-2026-12-08"
-reason = "an open deck keeps its versions read as decks within Limits.deck_cache_bytes (default 32 MiB, each read counted as Deck::weight), oldest let go first; main's ruling to lane ph4-perf"
+reason = "an open deck keeps its versions read as decks within Limits.version_cache_bytes (default 32 MiB, each read counted as Deck::weight), oldest let go first; main's ruling to lane ph4-perf"
 
 [[decision]]
 id = "deck-template-views-wait-2026-12-08"

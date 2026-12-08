@@ -110,10 +110,10 @@ class Limits:
     #: and handed to each worker with its task, so none decodes them again (a template's
     #: eight faces are about 3 MB).
     font_cache_bytes: int = 32 * MB
-    #: Per open deck, in bytes: its versions read as decks (slide lists, parts and links) the
-    #: Rust host keeps, so one call does not read the same version again for its edit, its
-    #: checks and what it touched; the oldest let go first.
-    deck_cache_bytes: int = 32 * MB
+    #: Per open document, in bytes: its versions as the Rust host read them (their parts'
+    #: lists and links, the parsed parts aside), kept so one call does not read the same
+    #: version again for its edit, its checks and what it touched; the oldest let go first.
+    version_cache_bytes: int = 32 * MB
 
     def render_timeout_for(self, count: int) -> float:
         """The deadline of one task rendering ``count`` views: ``render_timeout``

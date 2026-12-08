@@ -101,8 +101,8 @@ impl Format for SlidesFormat {
         let budget = env
             .context
             .limits
-            .deck_cache_bytes
-            .unwrap_or(ooxml_base::DECK_CACHE_BYTES);
+            .version_cache_bytes
+            .unwrap_or(ooxml_base::VERSION_CACHE_BYTES);
         let decks = DeckReads::new(models, budget);
         let deck = decks.read(&package).map_err(SessionError::format)?;
         let validator = Validator::default();

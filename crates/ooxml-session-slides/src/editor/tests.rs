@@ -71,7 +71,7 @@ fn editor<'a>(
 }
 
 fn models() -> DeckReads {
-    DeckReads::new(Arc::new(PartModels::standalone()), ooxml_base::DECK_CACHE_BYTES)
+    DeckReads::new(Arc::new(PartModels::standalone()), ooxml_base::VERSION_CACHE_BYTES)
 }
 
 fn made_of(made: &Mutex<Option<Box<dyn Any + Send>>>) -> Option<Made> {

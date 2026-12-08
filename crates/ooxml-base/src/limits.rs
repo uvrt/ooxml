@@ -129,10 +129,11 @@ pub struct Limits {
     /// application's `Limits.image_cache_bytes`; each image its PNG and 256 bytes, as 0.1
     /// counted); `None`: no bound in bytes.
     pub image_cache_bytes: Option<u64>,
-    /// The bytes an open deck keeps at most of its versions read as decks (each read's slide
-    /// list, parts and links, [`DECK_CACHE_BYTES`] where `None`), oldest let go first.
-    pub deck_cache_bytes: Option<u64>,
+    /// The bytes an open document keeps at most of its versions as read (a deck's: each read's
+    /// slide list, parts and links), [`VERSION_CACHE_BYTES`] where `None`, oldest let go first
+    /// (the application's `Limits.version_cache_bytes`).
+    pub version_cache_bytes: Option<u64>,
 }
 
-/// The bytes an open deck keeps of its versions read as decks where the limits set none.
-pub const DECK_CACHE_BYTES: u64 = 32 << 20;
+/// The bytes an open document keeps of its versions as read where the limits set none.
+pub const VERSION_CACHE_BYTES: u64 = 32 << 20;
