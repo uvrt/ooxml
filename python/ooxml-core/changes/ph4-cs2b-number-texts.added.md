@@ -1,0 +1,1 @@
+- The Rust core reads a deck's texts for `check`'s `numbers` (`SlidesDoc::number_texts`), as 0.1 did.
