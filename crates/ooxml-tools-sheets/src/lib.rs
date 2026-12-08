@@ -25,6 +25,7 @@ mod ranges;
 mod read;
 mod refusals;
 mod register;
+mod save;
 pub mod undo_scope;
 
 pub use alone::without_workbook;

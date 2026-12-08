@@ -836,6 +836,7 @@ dependencies = [
  "ooxml-render",
  "ooxml-slides",
  "ooxml-text",
+ "ooxml-xml",
 ]
 
 [[package]]
@@ -933,6 +934,7 @@ dependencies = [
 name = "ooxml-tools-shared"
 version = "0.1.0"
 dependencies = [
+ "ooxml-base",
  "ooxml-tools",
 ]
 

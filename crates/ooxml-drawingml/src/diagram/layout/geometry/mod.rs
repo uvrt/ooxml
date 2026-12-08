@@ -28,7 +28,7 @@ use super::constraints::{Constraint, Op, Relation, Rule, Target};
 use super::definition::PointFilter;
 use super::points::{DataModel, PointKind};
 use super::presentation::Presentation;
-use super::text::{paragraphs, TextParagraph};
+use super::text::{paragraphs, TextParagraph, TextStyle};
 use fit::{quarter_turned, turn};
 use ooxml_text::{DrawingMeasure, Faces};
 use std::collections::{HashMap, HashSet};
@@ -51,6 +51,18 @@ const DOUBLINGS: usize = 24;
 const SCALE_STEPS: f64 = 4096.0;
 /// The most rounds of lowering font sizes.
 const ROUNDS: usize = 400;
+
+/// The algorithms this layout has (`sp` places nothing); a diagram with another (4c's
+/// `hierRoot`, `hierChild`, `conn`, `pyra`, `cycle` ...) is not laid out ([`lays_out`]).
+pub const ALGORITHMS: [&str; 5] = ["composite", "lin", "snake", "sp", "tx"];
+
+/// Whether every node of `p` takes an algorithm this layout has.
+#[must_use]
+pub fn lays_out(p: &Presentation<'_, '_>) -> bool {
+    p.resolved
+        .iter()
+        .all(|r| r.algorithm.is_none_or(|a| ALGORITHMS.contains(&a.kind.as_str())))
+}
 
 /// What the layout measures text with.
 #[derive(Clone, Copy)]
@@ -87,6 +99,8 @@ pub struct Placed {
     pub font_size: Option<f64>,
     /// Its margins `[l, t, r, b]`, EMU (a `tx` node's).
     pub margins: Option<[f64; 4]>,
+    /// How its paragraphs are set: the sizes fitted and the `tx` parameters (a `tx` node's).
+    pub style: Option<TextStyle>,
 }
 
 /// The geometry of every presentation node, by the tree's indexes: `None` for a node the
@@ -522,6 +536,7 @@ impl<'d> Engine<'_, 'd, '_, '_> {
                     text,
                     font_size: is_text.then(|| self.largest_size(n)),
                     margins: is_text.then(|| self.margins(n).map(|v| v * EMU_PER_PT)),
+                    style: is_text.then(|| self.style(n)),
                 })
             })
             .collect();

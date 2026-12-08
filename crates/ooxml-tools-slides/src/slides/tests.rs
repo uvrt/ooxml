@@ -97,6 +97,16 @@ fn deck(name: &str) -> Package {
 
 /// One step on `package`: its reply's compared fields, and the package as the step left it.
 fn step(package: &Package, tool: &str, arguments: &Value) -> (Result<Value, ToolError>, Package) {
+    step_with(package, tool, arguments, crate::call::DeckOthers::NONE)
+}
+
+/// [`step`] with the other decks the call names.
+fn step_with(
+    package: &Package,
+    tool: &str,
+    arguments: &Value,
+    others: crate::call::DeckOthers<'_>,
+) -> (Result<Value, ToolError>, Package) {
     let deck = Deck::read(package.clone()).unwrap();
     let recorder = Recorder::new(package.clone());
     let given = arguments.as_object().unwrap().clone();
@@ -122,6 +132,7 @@ fn step(package: &Package, tool: &str, arguments: &Value) -> (Result<Value, Tool
         sources: crate::call::DeckSources::NONE,
         checking: crate::call::DeckChecking::NONE,
         opened: None,
+        others,
     };
     // the warnings accepting the arguments gave come first, as the host gives them
     let result: Result<(ToolResult<Value>, Vec<String>), ToolError> = match tool {
@@ -132,10 +143,11 @@ fn step(package: &Package, tool: &str, arguments: &Value) -> (Result<Value, Tool
         Outcome::Done(done) => {
             warnings.extend(result.warnings);
             let refs: Map<String, Value> = done.refs.into_iter().map(|(k, v)| (k, Value::from(v))).collect();
+            let renamed: Map<String, Value> = done.renamed.into_iter().map(|(k, v)| (k, Value::from(v))).collect();
             Ok(
                 json!({"summary": done.summary, "data": done.data, "changed": done.changed,
                       "created": done.created, "removed": done.removed, "refs": refs,
-                      "warnings": warnings}),
+                      "renamed": renamed, "warnings": warnings}),
             )
         }
         Outcome::Failed(error) => Err(error),
@@ -173,6 +185,11 @@ fn slides_are_added_moved_deleted_duplicated_and_found_as_0_1_does() {
 
 /// `case`'s steps run from `start`, each reply compared with 0.1's; the package they left.
 fn replayed(name: &str, start: &Package, case: &Value) -> Package {
+    replayed_with(name, start, case, crate::call::DeckOthers::NONE)
+}
+
+/// [`replayed`] with the other decks the calls name.
+fn replayed_with(name: &str, start: &Package, case: &Value, others: crate::call::DeckOthers<'_>) -> Package {
     let mut package = start.clone();
     for (index, (given, expected)) in case["steps"]
         .as_array()
@@ -182,7 +199,7 @@ fn replayed(name: &str, start: &Package, case: &Value) -> Package {
         .enumerate()
     {
         let at = format!("{name} step {index}");
-        let (reply, after) = step(&package, given["tool"].as_str().unwrap(), &given["arguments"]);
+        let (reply, after) = step_with(&package, given["tool"].as_str().unwrap(), &given["arguments"], others);
         package = after;
         if expected["ok"] == json!(false) {
             let error = reply.err().unwrap_or_else(|| panic!("{at}: not refused"));
@@ -204,6 +221,8 @@ fn replayed(name: &str, start: &Package, case: &Value) -> Package {
         }
         let refs = expected.get("refs").cloned().unwrap_or_else(|| json!({}));
         assert_eq!(reply["refs"], refs, "{at}: refs");
+        let renamed = expected.get("renamed").cloned().unwrap_or_else(|| json!({}));
+        assert_eq!(reply["renamed"], renamed, "{at}: renamed");
     }
     package
 }
@@ -258,17 +277,57 @@ fn parts_as_0_1_left_them(name: &str, start: &Package, package: &Package, parts:
                 let (now, then) = (overrides(package), overrides(start));
                 let added: Vec<_> = now.difference(&then).map(|(a, b)| json!([a, b])).collect();
                 let removed: Vec<_> = then.difference(&now).map(|(a, b)| json!([a, b])).collect();
-                assert_eq!(json!({"added": added, "removed": removed}), *want, "{at}");
+                let mut got = json!({"added": added, "removed": removed});
+                // the `Default` elements added, as written, where the reference lists them
+                let defaults = |p: &Package| -> Vec<String> {
+                    let text = String::from_utf8(p.read(part).unwrap().unwrap().to_vec()).unwrap();
+                    text.split("<Default ")
+                        .skip(1)
+                        .map(|t| format!("<Default {}/>", t.split("/>").next().unwrap_or_default()))
+                        .collect()
+                };
+                let had = defaults(start);
+                let new: Vec<String> = defaults(package).into_iter().filter(|d| !had.contains(d)).collect();
+                if !new.is_empty() {
+                    got["defaults"] = json!(new);
+                }
+                assert_eq!(got, *want, "{at}");
             }
             p if p.ends_with(".rels") => assert_eq!(relationships(package, p), *want, "{at}"),
             p => {
-                let bytes = package.read(p).unwrap().unwrap();
+                let bytes = pa_stamps(&package.read(p).unwrap().unwrap());
                 if sha(&bytes) != *want {
                     panic!("{at}: {}", String::from_utf8_lossy(&bytes));
                 }
             }
         }
     }
+}
+
+/// `bytes` with each stamp's prefix spelled `pa`, as the references spell it (0.1's lxml
+/// writes `ns0` for a stamp it added to a part it did not parse with the prefix).
+fn pa_stamps(bytes: &[u8]) -> Vec<u8> {
+    const IDS: &str = "=\"https://github.com/uvrt/pptx-agent/2026/ids\"";
+    let Ok(text) = std::str::from_utf8(bytes) else {
+        return bytes.to_vec();
+    };
+    let mut out = String::new();
+    let mut rest = text;
+    while let Some(at) = rest.find("<ns") {
+        out.push_str(&rest[..at]);
+        let after = &rest[at + 3..];
+        let digits: String = after.chars().take_while(char::is_ascii_digit).collect();
+        let spelled = format!("<ns{digits}:id xmlns:ns{digits}{IDS}");
+        if !digits.is_empty() && rest[at..].starts_with(&spelled) {
+            out.push_str(&format!("<pa:id xmlns:pa{IDS}"));
+            rest = &rest[at + spelled.len()..];
+        } else {
+            out.push_str("<ns");
+            rest = after;
+        }
+    }
+    out.push_str(rest);
+    out.into_bytes()
 }
 
 /// The relationships part `rels`' relationships as the reference lists them: (id, type,
@@ -452,4 +511,51 @@ fn a_slide_is_put_on_another_layout_as_0_1_puts_it() {
         let package = replayed(name, &start, &case);
         parts_as_0_1_left_them(name, &start, &package, &case["parts"]);
     }
+}
+
+/// 0.1.27's `ppt_manage_slides import` onto a layout the deck has (ph4-t2/t5c2/ref/ref_import.py,
+/// after 0.1's test_import_slide.py): its made-up decks (a report deck, a deck of samples from
+/// the same template, a plain new deck), each case's steps and replies, and the parts the steps
+/// changed in the target deck.
+const IMPORT_REFERENCE: &str = include_str!("import-0.1.json");
+const IMPORT_DECKS: [(&str, &[u8]); 3] = [
+    ("report", include_bytes!("import-report.pptx")),
+    ("samples", include_bytes!("import-samples.pptx")),
+    ("plain", include_bytes!("import-plain.pptx")),
+];
+
+fn import_deck(name: &str) -> Package {
+    let bytes = IMPORT_DECKS.iter().find(|(k, _)| *k == name).unwrap().1;
+    Package::open(Arc::from(bytes), &Limits::default()).unwrap()
+}
+
+#[test]
+fn a_slide_of_another_deck_is_imported_as_0_1_imports_it() {
+    let cases: Vec<Value> = serde_json::from_str(IMPORT_REFERENCE).unwrap();
+    assert_eq!(cases.len(), 18);
+    let samples = vec![("d2".to_owned(), Deck::read(import_deck("samples")).unwrap())];
+    let source_before = import_deck("samples").save().unwrap();
+    for case in cases {
+        let name = case["case"].as_str().unwrap();
+        let start = import_deck(case["target"].as_str().unwrap());
+        let package = replayed_with(name, &start, &case, crate::call::DeckOthers::new(&samples));
+        parts_as_0_1_left_them(name, &start, &package, &case["parts"]);
+    }
+    // the source is only read
+    assert_eq!(samples[0].1.package().save().unwrap(), source_before);
+}
+
+#[test]
+fn an_open_document_that_is_not_a_deck_is_refused_as_a_source() {
+    let (reply, _) = step_with(
+        &import_deck("report"),
+        "ppt_manage_slides",
+        &json!({"doc": "d1", "action": "import", "source_doc": "d3", "slide": "s:256"}),
+        crate::call::DeckOthers::NONE,
+    );
+    let error = reply.unwrap_err();
+    assert_eq!(
+        (error.message(), error.field()),
+        ("d3 is not an open deck", Some("source_doc"))
+    );
 }

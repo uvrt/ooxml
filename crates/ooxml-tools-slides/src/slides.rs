@@ -2,7 +2,7 @@
 //! `ppt_add_slide` ([`add_slide`]: a slide from a layout named as describe names it, at a
 //! position, with its title, its body's lines by level and its notes written, and the footers
 //! Header & Footer gives a new slide), and `ppt_manage_slides`' `duplicate`, `move`, `delete`,
-//! `delete_empty_placeholders` (`empty_placeholders`), `set_layout` (`set_layout`) and `find_by_title` ([`manage_slides`]), each with 0.1's reply (the slide, its position,
+//! `delete_empty_placeholders` (`empty_placeholders`), `set_layout` (`set_layout`), `import` (`import`) and `find_by_title` ([`manage_slides`]), each with 0.1's reply (the slide, its position,
 //! its placeholders and content area; the slide order) and its refusals (a position out of
 //! range that is a slide's id says which slide that is). The slide list itself changes
 //! through `ooxml_slides::slide_list`, and new slide ids come from the deck's ledger.
@@ -385,7 +385,7 @@ fn placeholders_json(deck: &Deck, entry: &SlideEntry) -> Result<Value, ToolError
 }
 
 /// `ppt_manage_slides`: `duplicate`, `move`, `delete`, `delete_empty_placeholders`,
-/// `set_layout` and `find_by_title`; the other actions
+/// `set_layout`, `import` and `find_by_title`; the other actions
 /// refused as not supported yet.
 #[must_use]
 pub fn manage_slides(args: &ManageSlides, call: &DeckCall<'_>) -> ToolResult<Value> {
@@ -408,6 +408,7 @@ fn managed(args: &ManageSlides, call: &DeckCall<'_>) -> Result<Done<Value>, Tool
             | ManageSlidesAction::Delete
             | ManageSlidesAction::DeleteEmptyPlaceholders
             | ManageSlidesAction::SetLayout
+            | ManageSlidesAction::Import
     ) {
         return Err(not_supported(call));
     }
@@ -421,6 +422,17 @@ fn managed(args: &ManageSlides, call: &DeckCall<'_>) -> Result<Done<Value>, Tool
         )
         .at("slide"));
     };
+    if action == ManageSlidesAction::Import {
+        return import::import(
+            call,
+            slide,
+            args.to,
+            args.source_doc.as_deref(),
+            args.layout.as_deref(),
+            args.notes.as_deref(),
+            args.ref_.as_deref(),
+        );
+    }
     let target = crate::place::slide_at(deck, slide, "slide")?.clone();
     let address = format!("s:{}", target.id);
     let at = deck.slides().iter().position(|s| s.id == target.id).unwrap_or_default();
@@ -621,6 +633,7 @@ impl DeckEdit for SlideListEdit<'_> {
 }
 
 pub(crate) mod empty_placeholders;
+mod import;
 mod set_layout;
 
 #[cfg(test)]

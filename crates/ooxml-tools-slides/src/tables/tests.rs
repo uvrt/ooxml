@@ -138,6 +138,7 @@ mod reference {
             sources: crate::call::DeckSources::NONE,
             checking: crate::call::DeckChecking::NONE,
             opened: None,
+            others: crate::call::DeckOthers::NONE,
         };
         let reply = AddTable::accept(arguments.clone(), Some("pptx")).and_then(|(args, _)| {
             if args.measure == Some(true) {

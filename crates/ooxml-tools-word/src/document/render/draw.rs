@@ -7,10 +7,11 @@
 //!
 //! Must not: hold the engine's lock while rasterising, or keep anything but in the store.
 
-use super::store::{page_key, ImageKey, PictureNotes};
+use super::{page_key, ImageKey};
 use crate::{LayoutLimit, NotLaid, Owned, WordLayout};
 use ooxml_base::Cancel;
 use ooxml_tools::{Failure, Refusal, ToolError, TryCall, WayOut};
+use ooxml_tools_shared::images::PictureNotes;
 use ooxml_word_model::docx::Docx;
 use ooxml_word_pages::png::{sized::sized, PageRaster};
 use ooxml_word_pages::{DiskFonts, LaidVersion};
@@ -24,7 +25,7 @@ pub struct Drawing<'a> {
     /// The faces pages are drawn with beside each document's own.
     pub raster: &'a PageRaster,
     /// The document's images kept between calls.
-    pub images: &'a super::store::PageImages,
+    pub images: &'a super::PageImages,
     /// The host's budgets of images, as they stand when the call starts (empty: none).
     pub budgets: &'a [ooxml_tools::ImageBudget],
 }
