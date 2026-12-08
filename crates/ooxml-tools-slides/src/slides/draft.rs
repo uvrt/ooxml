@@ -61,6 +61,7 @@ fn drafted(args: &DraftSlides, call: &DeckCall<'_>) -> Result<Done<Value>, ToolE
         )
     })?;
     if drafts.iter().flat_map(|d| &d.items).any(|i| i.kind != ItemKind::Text) {
+        // deck-draft-tables-pictures-wait-for-t5c3b-2026-12-08: T5c-3b removes this refusal
         return Err(not_supported(call));
     }
     let start = index.unwrap_or(deck.slides().len());

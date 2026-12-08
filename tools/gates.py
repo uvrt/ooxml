@@ -161,7 +161,7 @@ GATE_FILES = ("tools/gates.py", ".github/workflows/gates.yml", ".github/actions/
 NOT_GATES = (".github/", "tools/", "docs/")
 #: The host goldens (crates/ooxml-oracle/python/host_goldens.py): no gate reads them.
 HOST_GOLDENS = ("crates/ooxml-oracle/host/", "crates/ooxml-oracle/python/host_goldens.py",
-                "crates/ooxml-oracle/python/host_features.py")
+                "crates/ooxml-oracle/python/host_features.py", "crates/ooxml-oracle/decisions.toml")
 #: A crate's folders not built into its library or binaries.
 CRATE_TEST_FOLDERS = ("tests", "benches", "examples")
 

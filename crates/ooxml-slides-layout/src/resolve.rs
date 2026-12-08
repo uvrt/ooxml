@@ -548,8 +548,9 @@ impl<'d> SheetContext<'d> {
             Err(DrawingGap::NoCachedDrawing | DrawingGap::NoShapeTree) => {
                 let size = transform_of(frame.xfrm.as_ref());
                 let minor = self.theme.as_ref().map(|(t, _)| &t.fonts.minor);
+                let theme = self.theme.as_ref().map(|(_, part)| part.as_str());
                 let at = (size.extent_width, size.extent_height);
-                crate::diagram::made_drawing(package, part, frame, at, minor, &self.colours)?
+                crate::diagram::made_drawing(package, part, frame, at, minor, theme, &self.colours)?
             }
             Err(DrawingGap::NoDataModel) => return None,
         };

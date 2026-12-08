@@ -158,7 +158,7 @@ pub type Units = BTreeMap<String, String>;
 /// decision's effect; the unit is admitted where the two erased forms are equal.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SvgKnown {
-    /// The decision (registered in `python/host_goldens.py`'s `ALLOWED_DECISIONS`).
+    /// The decision (registered in `decisions.toml`).
     pub decision: String,
     /// The observation file, from the repository's root.
     pub observation: String,

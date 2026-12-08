@@ -18,10 +18,7 @@ fn every_frozen_slide_paints_as_pptx2svg_painted_it() {
     let read = |name: &str| Known::read(&std::fs::read_to_string(frozen.join(name)).unwrap()).unwrap();
     let (models, texts) = (read("models-known.json"), read("text-known.json"));
     let painting = SvgKnown::read(&std::fs::read_to_string(frozen.join("svg-known.json")).unwrap()).unwrap();
-    let registry = std::fs::read_to_string(oracle.join("python/host_goldens.py")).unwrap();
     for k in &painting {
-        let registered = registry.contains(&format!("\"{}\"", k.decision));
-        assert!(registered, "{} is not a registered decision", k.decision);
         assert!(
             oracle.join("../..").join(&k.observation).is_file(),
             "{} is missing",

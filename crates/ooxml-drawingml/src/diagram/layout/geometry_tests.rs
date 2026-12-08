@@ -339,3 +339,63 @@ fn hand_set_sizes_drive_indents_and_an_empty_child_keeps_its_place() {
     );
     assert!(second.contains(r#"sz="1200""#), "{second}");
 }
+
+/// A tree: `d` → `n0` → (`n1`, `n2`), the transitions to them `p1`, `p2`.
+const TREE: &str = r#"<dgm:ptLst><dgm:pt modelId="d" type="doc"/><dgm:pt modelId="n0"><dgm:t><a:p><a:r><a:t>A</a:t></a:r></a:p></dgm:t></dgm:pt><dgm:pt modelId="n1"><dgm:t><a:p><a:r><a:t>B</a:t></a:r></a:p></dgm:t></dgm:pt><dgm:pt modelId="n2"><dgm:t><a:p><a:r><a:t>C</a:t></a:r></a:p></dgm:t></dgm:pt><dgm:pt modelId="p0" type="parTrans" cxnId="c0"/><dgm:pt modelId="s0" type="sibTrans" cxnId="c0"/><dgm:pt modelId="p1" type="parTrans" cxnId="c1"/><dgm:pt modelId="s1" type="sibTrans" cxnId="c1"/><dgm:pt modelId="p2" type="parTrans" cxnId="c2"/><dgm:pt modelId="s2" type="sibTrans" cxnId="c2"/></dgm:ptLst><dgm:cxnLst><dgm:cxn modelId="c0" srcId="d" destId="n0" srcOrd="0" destOrd="0" parTransId="p0" sibTransId="s0"/><dgm:cxn modelId="c1" srcId="n0" destId="n1" srcOrd="0" destOrd="0" parTransId="p1" sibTransId="s1"/><dgm:cxn modelId="c2" srcId="n0" destId="n2" srcOrd="1" destOrd="0" parTransId="p2" sibTransId="s2"/></dgm:cxnLst>"#;
+
+#[test]
+fn a_tree_centres_each_shape_over_its_children_and_bends_its_connectors() {
+    // shapes 20 x 10 mm, 5 mm down to the children, 4 mm between them
+    let layout = format!(
+        r#"<dgm:layoutDef {NS}><dgm:layoutNode name="flow"><dgm:alg type="lin"><dgm:param type="linDir" val="fromT"/><dgm:param type="vertAlign" val="t"/></dgm:alg><dgm:constrLst><dgm:constr type="w" for="des" forName="s" val="20"/><dgm:constr type="h" for="des" forName="s" val="10"/><dgm:constr type="sp" for="des" val="5"/><dgm:constr type="sibSp" for="des" val="4"/></dgm:constrLst><dgm:layoutNode name="top"><dgm:alg type="hierChild"/><dgm:forEach axis="ch" ptType="node"><dgm:layoutNode name="r"><dgm:alg type="hierRoot"/><dgm:layoutNode name="s"><dgm:alg type="tx"/><dgm:shape type="rect"/><dgm:presOf axis="self"/>{NO_MARGINS}</dgm:layoutNode><dgm:layoutNode name="c"><dgm:alg type="hierChild"/><dgm:forEach name="repeat" axis="ch"><dgm:forEach axis="self" ptType="parTrans"><dgm:layoutNode name="line"><dgm:alg type="conn"/><dgm:shape type="conn"/><dgm:presOf axis="self"/></dgm:layoutNode></dgm:forEach><dgm:forEach axis="self" ptType="node"><dgm:layoutNode name="r2"><dgm:alg type="hierRoot"/><dgm:layoutNode name="s"><dgm:alg type="tx"/><dgm:shape type="rect"/><dgm:presOf axis="self"/>{NO_MARGINS}</dgm:layoutNode><dgm:layoutNode name="c2"><dgm:alg type="hierChild"/><dgm:forEach ref="repeat"/></dgm:layoutNode></dgm:layoutNode></dgm:forEach></dgm:forEach></dgm:layoutNode></dgm:layoutNode></dgm:forEach></dgm:layoutNode></dgm:layoutNode></dgm:layoutDef>"#
+    );
+    let data = format!(r#"<dgm:dataModel {NS}>{TREE}</dgm:dataModel>"#);
+    let g = laid(&layout, &data);
+    let mm = 36_000.0;
+    let boxes: Vec<(f64, f64)> = texts(&g).iter().map(|t| (t.0 / mm, t.1 / mm)).collect();
+    let xs: Vec<f64> = g
+        .nodes
+        .iter()
+        .flatten()
+        .filter(|p| p.font_size.is_some())
+        .map(|p| (p.frame.x / mm * 1e6).round() / 1e6)
+        .collect();
+    // the root centred over the two children, 44 mm wide, centred in the 100 mm frame
+    assert_eq!(xs, [40.0, 28.0, 52.0]);
+    assert_eq!(boxes, [(0.0, 10.0), (15.0, 10.0), (15.0, 10.0)]);
+    let paths: Vec<_> = g
+        .nodes
+        .iter()
+        .flatten()
+        .filter_map(|p| Some((p.frame, p.path.clone()?)))
+        .collect();
+    let [(first, line), (_, second)] = paths.as_slice() else {
+        panic!("{paths:?}")
+    };
+    // from the root's bottom centre (50, 10) to B's top centre (38, 15), turning half way
+    assert_eq!(
+        (first.x / mm, first.y / mm, first.width / mm, first.height / mm),
+        (38.0, 10.0, 12.0, 5.0)
+    );
+    let e = |x: f64, y: f64| (x * mm, y * mm);
+    assert_eq!(line, &[e(12.0, 0.0), e(12.0, 2.5), e(0.0, 2.5), e(0.0, 5.0)]);
+    assert_eq!(second, &[e(0.0, 0.0), e(0.0, 2.5), e(12.0, 2.5), e(12.0, 5.0)]);
+}
+
+#[test]
+fn a_composite_keeps_its_aspect_and_centres_its_content() {
+    let layout = format!(
+        r#"<dgm:layoutDef {NS}><dgm:layoutNode name="root"><dgm:alg type="composite"><dgm:param type="ar" val="2"/></dgm:alg><dgm:constrLst><dgm:constr type="w" for="ch" forName="t" refType="w" fact="0.2"/><dgm:constr type="h" for="ch" forName="t" val="10"/><dgm:constr type="l" for="ch" forName="t"/><dgm:constr type="t" for="ch" forName="t"/></dgm:constrLst><dgm:forEach axis="ch" ptType="node"><dgm:layoutNode name="t"><dgm:alg type="tx"/><dgm:shape type="rect"/><dgm:presOf axis="self"/>{NO_MARGINS}</dgm:layoutNode></dgm:forEach></dgm:layoutNode></dgm:layoutDef>"#
+    );
+    let g = laid(&layout, &model(&[&["A"]]));
+    let mm = 36_000.0;
+    let [t] = texts(&g)[..] else { panic!("{g:?}") };
+    let x = g
+        .nodes
+        .iter()
+        .flatten()
+        .find(|p| p.font_size.is_some())
+        .map(|p| p.frame.x / mm);
+    // the box 100 x 50 mm, 25 mm down; its 20 x 10 mm content centred in it
+    assert_eq!((x, t.0 / mm, t.1 / mm), (Some(40.0), 45.0, 10.0));
+}

@@ -21,6 +21,7 @@
 
 mod composite;
 mod fit;
+mod hier;
 mod lin;
 mod snake;
 
@@ -54,9 +55,9 @@ const SCALE_STEPS: f64 = 4096.0;
 /// The most rounds of lowering font sizes.
 const ROUNDS: usize = 400;
 
-/// The algorithms this layout has (`sp` places nothing); a diagram with another (4c's
-/// `hierRoot`, `hierChild`, `conn`, `pyra`, `cycle` ...) is not laid out ([`lays_out`]).
-pub const ALGORITHMS: [&str; 5] = ["composite", "lin", "snake", "sp", "tx"];
+/// The algorithms this layout has (`sp` places nothing); a diagram with another (`pyra`,
+/// `cycle` ...) is not laid out ([`lays_out`]).
+pub const ALGORITHMS: [&str; 8] = ["composite", "conn", "hierChild", "hierRoot", "lin", "snake", "sp", "tx"];
 
 /// Whether every node of `p` takes an algorithm this layout has.
 #[must_use]
@@ -103,6 +104,8 @@ pub struct Placed {
     pub margins: Option<[f64; 4]>,
     /// How its paragraphs are set: the sizes fitted and the `tx` parameters (a `tx` node's).
     pub style: Option<TextStyle>,
+    /// Its line's points in its box, EMU (a connector's).
+    pub path: Option<Vec<(f64, f64)>>,
 }
 
 /// The geometry of every presentation node, by the tree's indexes: `None` for a node the
@@ -151,6 +154,10 @@ struct Engine<'p, 'd, 'e, 'm> {
     /// The margins a constraint set from the node's own `primFontSz`, by node and kind: their
     /// factors.
     font_margins: HashMap<(usize, &'d str), f64>,
+    /// The scale a stack gave a hierarchy node, by node.
+    scales: HashMap<usize, f64>,
+    /// Each connector's line, millimetres in its box.
+    paths: Vec<Option<Vec<(f64, f64)>>>,
 }
 
 /// The geometry of `p`, laid out in a frame `size` (EMU) as PowerPoint lays it out.
@@ -200,6 +207,8 @@ pub fn geometry(p: &Presentation<'_, '_>, data: &DataModel<'_>, size: (f64, f64)
         driven: HashSet::new(),
         stated: HashSet::new(),
         font_margins: HashMap::new(),
+        scales: HashMap::new(),
+        paths: vec![None; count],
     };
     let frame = Mm {
         x: 0.0,
@@ -226,6 +235,8 @@ impl<'d> Engine<'_, 'd, '_, '_> {
         self.driven.clear();
         self.font_margins.clear();
         self.stated.clear();
+        self.scales.clear();
+        self.paths.iter_mut().for_each(|p| *p = None);
         if !self.p.tree.nodes.is_empty() {
             self.lay(0, frame);
         }
@@ -282,12 +293,35 @@ impl<'d> Engine<'_, 'd, '_, '_> {
         if let Some(v) = self.values.get(node).and_then(|v| v.get(kind)) {
             return Some(*v);
         }
+        if let Some(v) = self.edge(node, kind) {
+            return Some(v);
+        }
         let b = self.boxes.get(node).copied().flatten()?;
         match kind {
             "w" => Some(b.w),
             "h" => Some(b.h),
             _ => None,
         }
+    }
+
+    /// An edge or centre of `node` (`l`, `r`, `ctrX`, `t`, `b`, `ctrY`) from those its
+    /// parent's constraints set (target1's `text2` at `text1`'s `b`, its `t` plus `h`).
+    fn edge(&self, node: usize, kind: &str) -> Option<f64> {
+        let (low, high, centre, size) = match kind {
+            "l" | "r" | "ctrX" => ("l", "r", "ctrX", "w"),
+            "t" | "b" | "ctrY" => ("t", "b", "ctrY", "h"),
+            _ => return None,
+        };
+        let v = |k| self.value_set(node, k);
+        let size = v(size).or_else(|| Some(v(high)? - v(low)?))?;
+        let start = v(low)
+            .or_else(|| Some(v(high)? - size))
+            .or_else(|| Some(v(centre)? - size / 2.0))?;
+        Some(match kind {
+            "l" | "t" => start,
+            "r" | "b" => start + size,
+            _ => start + size / 2.0,
+        })
     }
 
     fn set(&mut self, node: usize, kind: &'d str, value: f64, op: Op) {
@@ -356,6 +390,11 @@ impl<'d> Engine<'_, 'd, '_, '_> {
                     if bounds_only && self.stated.contains(&(t, c.kind.as_str())) {
                         continue;
                     }
+                    // A node's own constraint stating no value keeps the one an ancestor's
+                    // set (hierarchy6's `rectComp` `userA`, `spComp` `userB`).
+                    if c.bare && !matches!(c.kind.as_str(), "w" | "h") && self.value_set(t, &c.kind).is_some() {
+                        continue;
+                    }
                     self.set(t, &c.kind, value, c.op);
                     if driven {
                         self.driven.insert((t, c.kind.as_str()));
@@ -402,6 +441,11 @@ impl<'d> Engine<'_, 'd, '_, '_> {
     }
 
     fn lay(&mut self, node: usize, frame: Mm) {
+        let frame = if self.algorithm(node) == "composite" {
+            self.aspect(node, frame)
+        } else {
+            frame
+        };
         if let Some(b) = self.boxes.get_mut(node) {
             *b = Some(frame);
         }
@@ -421,11 +465,54 @@ impl<'d> Engine<'_, 'd, '_, '_> {
             "lin" => self.lin(node, frame),
             "composite" => self.composite(node, frame),
             "snake" => self.snake(node, frame),
+            "hierRoot" | "hierChild" => self.hier(node, frame),
             "tx" => self.check_text(node, frame),
             _ => {
                 for c in self.children(node).to_vec() {
                     self.lay(c, frame);
                 }
+            }
+        }
+    }
+
+    /// Values an `equ` constraint of `node` or its ancestors states from another node's,
+    /// stated again from that node's values now: after a stack scales a hierarchy, the
+    /// lengths stated equal to its shapes' follow them (hierarchy6's `sp`, `sibSp`, `userA`
+    /// and `userB`), as do those stated from these. Laid sizes stay.
+    pub(super) fn restate_equal(&mut self, node: usize) {
+        let mut owners = Vec::new();
+        let mut at = Some(node);
+        while let Some(n) = at {
+            owners.push(n);
+            at = self.parent.get(n).copied().flatten();
+        }
+        for _ in 0..owners.len() + 2 {
+            let mut changed = false;
+            for &owner in &owners {
+                let Some(resolved) = self.p.resolved.get(owner) else {
+                    continue;
+                };
+                for c in resolved.constraints.iter().copied() {
+                    let Some((kind, from)) = &c.reference else { continue };
+                    if c.op != Op::Equal || matches!(c.kind.as_str(), "w" | "h") || is_font(&c.kind) {
+                        continue;
+                    }
+                    let source = self.targets(owner, from).first().copied();
+                    let Some(value) = source.and_then(|r| self.value(r, kind)).map(|v| v * c.factor) else {
+                        continue;
+                    };
+                    for t in self.targets(owner, &c.target) {
+                        if self.value_set(t, &c.kind).is_none_or(|v| (v - value).abs() > 1e-9) {
+                            if let Some(values) = self.values.get_mut(t) {
+                                values.insert(&c.kind, value);
+                                changed = true;
+                            }
+                        }
+                    }
+                }
+            }
+            if !changed {
+                break;
             }
         }
     }
@@ -551,6 +638,12 @@ impl<'d> Engine<'_, 'd, '_, '_> {
                     font_size: is_text.then(|| self.largest_size(n)),
                     margins: is_text.then(|| self.margins(n).map(|v| v * EMU_PER_PT)),
                     style: is_text.then(|| self.style(n)),
+                    path: self
+                        .paths
+                        .get(n)
+                        .cloned()
+                        .flatten()
+                        .map(|p| p.into_iter().map(|(x, y)| (emu(x), emu(y))).collect()),
                 })
             })
             .collect();

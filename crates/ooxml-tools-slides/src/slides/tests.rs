@@ -552,6 +552,8 @@ fn an_open_document_that_is_not_a_deck_is_refused_as_a_source() {
 /// names, one with two slides and notes; each case's steps and replies, and the parts the
 /// steps changed. `waits` marks an outline with a table or a picture (T5c-3b).
 const DRAFT_REFERENCE: &str = include_str!("draft-0.1.json");
+/// The cases (a table or a picture) that wait for T5c-3b, which removes the refusal.
+const WAITS: &str = "deck-draft-tables-pictures-wait-for-t5c3b-2026-12-08";
 const DRAFT_DECKS: [(&str, &[u8]); 3] = [
     ("new", include_bytes!("draft-new.pptx")),
     ("dutch", include_bytes!("draft-dutch.pptx")),
@@ -570,8 +572,7 @@ fn slides_are_drafted_from_an_outline_as_0_1_drafts_them() {
     for case in cases {
         let name = case["case"].as_str().unwrap();
         let start = draft_deck(case["deck"].as_str().unwrap());
-        if case["waits"] == json!(true) {
-            // a table or a picture: deck-draft-tables-pictures-wait-for-t5c3b-2026-12-08
+        if case["waits"] == json!(WAITS) {
             let given = &case["steps"][0];
             let (reply, _) = step(&start, "ppt_draft_slides", &given["arguments"]);
             let error = reply.unwrap_err();

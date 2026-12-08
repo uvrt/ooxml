@@ -6,7 +6,8 @@
 //! and their geometry against the cached drawings PowerPoint saved (R3c-4b's cases C2/C3, and
 //! probe P1's `default` decks, observation smartart-layouts-2026-12-06); and the drawings
 //! made for them with every cached drawing dropped, against PowerPoint's (R3c-4b's case C3 at
-//! T0, decision smartart-drawing-2026-12-08), a layout 4c lays out left undrawn.
+//! T0, decision smartart-drawing-2026-12-08), hierarchy6, pyramid2 and target1 included
+//! (R3c-4c, observation smartart-layouts-4c-2026-12-08).
 
 #![allow(clippy::unwrap_used, clippy::panic)]
 
@@ -39,11 +40,16 @@ fn every_diagram_presents_as_powerpoint_saved_it() {
     assert!(differences.is_empty(), "{differences:#?}");
 }
 
-/// The layouts whose algorithms the interpreter has so far (R3c-4b-2): their geometry is
-/// checked; the rest (4c's) are not yet.
-const LAID_OUT: [&str; 2] = [
-    "urn:microsoft.com/office/officeart/2005/8/layout/vList2",
-    "urn:microsoft.com/office/officeart/2005/8/layout/default",
+/// The layouts whose geometry is checked: at T1, or (`false`) within T2, where PowerPoint's
+/// scale or rounding leaves a few thousand EMU (hierarchy6: a scale one to three 1/4096 steps
+/// below the largest that fits; target1: edges off by up to 92 EMU), decision
+/// `smartart-hierarchy-target-2026-12-08`.
+const LAID_OUT: [(&str, bool); 5] = [
+    ("urn:microsoft.com/office/officeart/2005/8/layout/vList2", true),
+    ("urn:microsoft.com/office/officeart/2005/8/layout/default", true),
+    ("urn:microsoft.com/office/officeart/2005/8/layout/pyramid2#1", true),
+    ("urn:microsoft.com/office/officeart/2005/8/layout/hierarchy6", false),
+    ("urn:microsoft.com/office/officeart/2005/8/layout/target1", false),
 ];
 
 #[test]
@@ -65,28 +71,25 @@ fn every_laid_out_diagram_lays_out_as_powerpoint_saved_it() {
                     .flatten()
                     .and_then(|t| ooxml_xml::view::attr(t.root(), "uniqueId").map(str::to_owned))
                     .unwrap_or_default();
-                if !LAID_OUT.contains(&layout.as_str()) {
+                let Some(&(_, exact)) = LAID_OUT.iter().find(|(l, _)| *l == layout) else {
                     continue;
-                }
+                };
                 checked += 1;
-                if c.verdict() != Verdict::T1 {
+                if c.verdict() != Verdict::T1 && (exact || c.verdict() != Verdict::T2) {
                     off.push(format!("{} {}: {:?}", path.display(), c.parts.data, c.verdict()));
                 }
             }
         }
     }
-    eprintln!(
-        "diagram geometry: {checked} vList2 and default diagrams, {} off T1",
-        off.len()
-    );
-    assert!(checked >= 6, "the repository's vList2 and default diagrams are there");
+    eprintln!("diagram geometry: {checked} diagrams, {} off T1", off.len());
+    assert!(checked >= 9, "the repository's laid-out diagrams are there");
     assert!(off.is_empty(), "{off:#?}");
 }
 
 #[test]
 fn every_laid_out_diagram_draws_as_powerpoint_saved_it() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let (mut drawn, mut undrawn) = (0, 0);
+    let mut drawn = 0;
     let mut off = Vec::new();
     for folder in [
         "frozen/pptx2svg/decks",
@@ -97,7 +100,7 @@ fn every_laid_out_diagram_draws_as_powerpoint_saved_it() {
             let Some(package) = open(&path) else { continue };
             for c in compare_drawings(&package).unwrap() {
                 if c.made.is_none() {
-                    undrawn += 1;
+                    off.push(format!("{} slide {}: not made", path.display(), c.slide));
                     continue;
                 }
                 drawn += 1;
@@ -120,11 +123,7 @@ fn every_laid_out_diagram_draws_as_powerpoint_saved_it() {
             }
         }
     }
-    eprintln!(
-        "diagram drawings: {drawn} made, {undrawn} left to 4c, {} off T0",
-        off.len()
-    );
-    assert!(drawn >= 17, "the repository's vList2 and default diagrams are drawn");
-    assert_eq!(undrawn, 1, "hierarchy6 waits for 4c");
+    eprintln!("diagram drawings: {drawn} made, {} off T0", off.len());
+    assert!(drawn >= 21, "the repository's diagrams are drawn");
     assert!(off.is_empty(), "{off:#?}");
 }

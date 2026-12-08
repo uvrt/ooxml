@@ -41,6 +41,12 @@ const SECONDARY_SIZE: f64 = 0.78;
 const BULLET_INDENT: f64 = 0.75;
 /// See [`BULLET_INDENT`].
 const BULLET_INDENT_PT: f64 = 1.5;
+/// The size of text not sized by hand in a node that also shows text sized by hand (`custT`),
+/// points, whatever the layout's size (65 or 51 there): probe `smartart_sized_probe.py`'s
+/// `bullet-mixed`, `bullet-late` and `bullet-empty` (a point not marked `custT`) and
+/// `inset-unsized-first` and `inset-runs` (a `custT` run without `sz`), decision
+/// `custT-sized-fields-2026-12-08`.
+pub const UNFITTED_SIZE: f64 = 36.0;
 
 /// One paragraph of a `tx` node.
 #[derive(Debug, Clone, PartialEq)]
@@ -58,6 +64,9 @@ pub struct TextParagraph {
     pub size: Option<f64>,
     /// Whether its point is marked `custT` (its text sized by hand).
     pub by_hand: bool,
+    /// The largest size its runs state where its point is marked `custT`, points (`None`:
+    /// none states one, or it is not sized by hand).
+    pub largest: Option<f64>,
 }
 
 /// A run property's face, where it names one (not a theme font, `+mn-lt`).
@@ -69,10 +78,12 @@ fn stated_face(properties: Option<&Element>, name: &str) -> Option<String> {
 }
 
 /// The paragraphs of the points a `tx` node presents, each point at `level` below the node's
-/// own: the paragraphs of its `dgm:t`, empty ones left out. A point marked `custT` (its text
-/// sized by hand) keeps its runs' size, which no font rule lowers; elsewhere a run's `sz`
-/// gives way to the fitted size (probe P1, `wrap-stated-*` and `wrap-custom-14`; pptarena-009's lProcess2,
-/// decision `diagram-calibri-wrap-2026-12-06`).
+/// own: the paragraphs of its `dgm:t`, empty ones left out, a point without text keeping one
+/// empty line where the node has text (its line adds height: probe `bullet-empty`). A point
+/// marked `custT` (its text sized by hand) keeps its runs' size, which no font rule lowers;
+/// elsewhere a run's `sz` gives way to the fitted size (probe P1, `wrap-stated-*` and
+/// `wrap-custom-14`; pptarena-009's lProcess2, decision `diagram-calibri-wrap-2026-12-06`);
+/// beside text sized by hand, text that is not is set at [`UNFITTED_SIZE`].
 #[must_use]
 pub fn paragraphs<'e>(points: impl IntoIterator<Item = (&'e Element, usize)>) -> Vec<TextParagraph> {
     let mut out = Vec::new();
@@ -81,6 +92,7 @@ pub fn paragraphs<'e>(points: impl IntoIterator<Item = (&'e Element, usize)>) ->
         let by_hand = child(point, "prSet")
             .and_then(|s| attr(s, "custT"))
             .is_some_and(|v| v == "1" || v == "true");
+        let before = out.len();
         for p in elements(body).filter(|e| local(e) == "p") {
             let text = paragraph_text(p);
             if text.trim().is_empty() {
@@ -100,7 +112,31 @@ pub fn paragraphs<'e>(points: impl IntoIterator<Item = (&'e Element, usize)>) ->
                     .and_then(|r| attr(r, "sz"))
                     .and_then(|v| v.parse::<f64>().ok())
                     .map(|v| v / 100.0),
+                largest: elements(p)
+                    .filter(|r| by_hand && local(r) == "r")
+                    .filter_map(|r| attr(child(r, "rPr")?, "sz")?.parse::<f64>().ok())
+                    .map(|v| v / 100.0)
+                    .reduce(f64::max),
             });
+        }
+        if out.len() == before {
+            out.push(TextParagraph {
+                text: String::new(),
+                level,
+                faces: [None, None, None],
+                bold: false,
+                size: None,
+                by_hand,
+                largest: None,
+            });
+        }
+    }
+    if out.iter().all(|p| p.text.trim().is_empty()) {
+        return Vec::new();
+    }
+    if out.iter().any(|p| p.by_hand) {
+        for p in out.iter_mut().filter(|p| p.size.is_none()) {
+            p.size = Some(UNFITTED_SIZE);
         }
     }
     out
