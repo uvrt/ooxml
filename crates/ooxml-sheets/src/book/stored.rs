@@ -7,7 +7,7 @@
 //! Must not: type a value (a reader's work), or keep what it read.
 
 use super::Workbook;
-use crate::sheet::typed;
+use crate::sheet::{typed, Missing};
 use crate::store::{CellRef, FormulaKind, Item, Kind};
 use crate::{Cell, SheetsError, Value};
 use std::collections::BTreeMap;
@@ -41,7 +41,8 @@ impl Workbook {
     /// a cell stored twice the later.
     ///
     /// # Errors
-    /// The part's XML error; a shared-string cell whose index is not one of the table's.
+    /// The part's XML error. A shared-string cell whose value names no item of the table
+    /// (or no table) stores no value, as the reader reads it (its `missing_string` issue).
     pub fn stored_cells(&self, part: &str) -> Result<BTreeMap<Cell, StoredCell>, SheetsError> {
         let mut out = BTreeMap::new();
         let Some(store) = self.store(part)? else {
@@ -81,7 +82,9 @@ impl Workbook {
         let value = match (node.kind(), node.edit_value()) {
             (_, None) => None,
             (Kind::Inline, Some(text)) => Some(Value::Text(text.to_owned())),
-            (_, Some(text)) => Some(typed(kind, text.to_owned(), part, &|index| self.shared_string(index))?),
+            (_, Some(text)) => typed(kind, text.to_owned(), part, Missing::NoValue, &|index| {
+                self.shared_string(index)
+            })?,
         };
         let formula = node.formula().map(|f| StoredFormula {
             kind: match f.kind() {

@@ -5,42 +5,42 @@
 //! below the title; the placeholders nothing went into removed; the shapes in the outline's
 //! order; a hidden slide's `show`; the speaker notes.
 //!
-//! Must not: choose a layout, or write a paragraph (`write`).
+//! Must not: choose a layout, write a paragraph (`write`), or make a table or a picture
+//! (`objects`).
 
 use super::layouts::{placeholder_of, text_type, title_type};
+use super::objects::Images;
 use super::outline::{plain, Block, ItemKind, SlideDraft};
 use super::write::{a, fill_body, master_kind, notes_chain, slide_chain, tree_shapes, Writer};
 use crate::edit::Working;
 use crate::slides::empty_placeholders::layout_placeholder;
 use crate::text::notes_made;
 use ooxml_drawingml::shape_props::Transform;
-use ooxml_slides::new_parts::notes;
-use ooxml_slides::new_shapes::{default_name, text_box, Autofit, NewShape, TEXT_BOX_NAME};
+use ooxml_slides::new_parts::{notes, p};
+use ooxml_slides::new_shapes::{
+    default_name, placeholder, text_box, Autofit, NewPlaceholder, NewShape, PlaceholderText, TEXT_BOX_NAME,
+};
 use ooxml_slides::LedgerKey;
 use ooxml_tools::ToolError;
+use ooxml_tools_pictures::PictureInputs;
 use ooxml_xml::owned::Owned;
 use ooxml_xml::view::{attr, child, local, py_int};
 use ooxml_xml::{Element, Tree};
 use std::sync::Arc;
 
 const WHERE: &str = "tools-slides:draft";
-const PML: &str = "http://schemas.openxmlformats.org/presentationml/2006/main";
 /// The smallest height a free text box is given (one line of 18 pt; 0.1's `_LINE`).
 const LINE: i64 = 369_332;
 /// 0.1 in.
 const TENTH_INCH: i64 = 91_440;
 
 /// A frame: left, top, width, height.
-type Frame = (i64, i64, i64, i64);
+pub(super) type Frame = (i64, i64, i64, i64);
 /// A placeholder's type and idx.
-type Ph = (Option<String>, Option<i64>);
+pub(super) type Ph = (Option<String>, Option<i64>);
 
-fn internal(message: &str) -> ToolError {
+pub(super) fn internal(message: &str) -> ToolError {
     ToolError::internal(message, WHERE)
-}
-
-fn p(tag: &str) -> Owned {
-    Owned::named(Some("p"), tag, Some(PML))
 }
 
 /// A shape's placeholder (0.1's `_ph`: its first `p:ph`).
@@ -160,11 +160,11 @@ fn grid(area: Frame, count: usize) -> Vec<Frame> {
 }
 
 /// A shape of the slide as the build leaves it: as it was, written, or new.
-struct Slot {
-    element: Element,
-    placeholder: Option<Ph>,
+pub(super) struct Slot {
+    pub element: Element,
+    pub placeholder: Option<Ph>,
     /// Text went into it, or the outline names it.
-    used: bool,
+    pub used: bool,
 }
 
 /// One drafted slide's build.
@@ -174,6 +174,10 @@ pub(crate) struct Build<'w> {
     pub part: String,
     pub sheets: Sheets,
     pub language: String,
+    /// The outline's images, by the source its pictures name.
+    pub images: &'w Images,
+    /// What a picture is placed with (an SVG's fallback drawn).
+    pub pictures: PictureInputs<'w>,
 }
 
 impl Build<'_> {
@@ -292,12 +296,26 @@ impl Build<'_> {
         let mut cells = grid(self.sheets.below(content, heading), free).into_iter();
         let mut order = Vec::new();
         for (item, target) in draft.items.iter().zip(placed) {
-            if let Some(target) = target {
+            let mut cell = || cells.next().ok_or_else(|| internal("a grid cell short"));
+            if item.kind != ItemKind::Text {
+                // a table or a picture takes its placeholder's frame, else the next cell
+                let adopted = target.and_then(|t| slots.get(t)).and_then(|s| s.placeholder.clone());
+                let frame = match &adopted {
+                    Some(ph) => self
+                        .sheets
+                        .inherited(ph)
+                        .ok_or_else(|| internal("a placeholder without a frame"))?,
+                    None => cell()?,
+                };
+                order.push(match item.kind {
+                    ItemKind::Table => self.new_table(slots, &item.blocks, frame, adopted)?,
+                    _ => self.new_picture(slots, &item.blocks, frame, adopted)?,
+                });
+            } else if let Some(target) = target {
                 self.write_into(slots, target, &item.blocks)?;
                 order.push(target);
             } else if !item.blocks.is_empty() {
-                let frame = cells.next().ok_or_else(|| internal("a grid cell short"))?;
-                let at = self.new_text_box(slots, frame)?;
+                let at = self.new_text_box(slots, cell()?)?;
                 self.write_into(slots, at, &item.blocks)?;
                 order.push(at);
             }
@@ -383,34 +401,23 @@ impl Build<'_> {
     /// `_new_placeholder`), as a slot.
     fn new_placeholder(&mut self, slots: &mut Vec<Slot>, wanted: &Ph) -> Result<usize, ToolError> {
         let id = self.new_id()?;
-        let mut ph = p("ph");
-        if let Some(kind) = &wanted.0 {
-            ph.set_attr("type", kind);
-        }
-        if let Some(idx) = wanted.1 {
-            ph.set_attr("idx", &idx.to_string());
-        }
-        let non_visual = p("nvSpPr")
-            .with(
-                p("cNvPr")
-                    .with_attr("id", &id.to_string())
-                    .with_attr("name", &format!("Placeholder {}", id.saturating_sub(1))),
-            )
-            .with(p("cNvSpPr").with(a("spLocks").with_attr("noGrp", "1")))
-            .with(p("nvPr").with(ph));
-        let body = p("txBody")
-            .with(a("bodyPr"))
-            .with(a("lstStyle"))
-            .with(a("p").with(a("endParaRPr").with_attr("lang", &self.language)));
+        let element = placeholder(&NewPlaceholder {
+            id,
+            name: &format!("Placeholder {}", id.saturating_sub(1)),
+            kind: wanted.0.as_deref(),
+            idx: wanted.1,
+            frame: None,
+            text: PlaceholderText::Empty(&self.language),
+        });
         slots.push(Slot {
-            element: p("sp").with(non_visual).with(p("spPr")).with(body).close(),
+            element,
             placeholder: Some(wanted.clone()),
             used: false,
         });
         Ok(slots.len() - 1)
     }
 
-    fn new_id(&mut self) -> Result<u64, ToolError> {
+    pub(super) fn new_id(&mut self) -> Result<u64, ToolError> {
         self.working
             .new_shape_ids(&LedgerKey::Slide(self.slide), &self.part, 1)?
             .first()

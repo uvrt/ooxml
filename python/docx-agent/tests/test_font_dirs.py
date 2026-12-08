@@ -5,7 +5,7 @@ facts) and the render, in the worker process too.
 Production: with Aptos only in an application's folder, docx2svg given
 ``font_dirs=[folder]`` laid a document out completely, and the ``render`` tool reported it
 incomplete, Aptos missing.  The face here is an open one -- Cousine from the
-``pptx2svg-fonts`` bundle, or Liberation Mono where CI installs it -- relabelled in a
+``ooxml-fonts`` bundle, or Liberation Mono where CI installs it -- relabelled in a
 temporary folder as a family nothing else answers to, so no system copy can stand in.
 """
 
@@ -54,7 +54,7 @@ def _no_environment(monkeypatch):
 def folder(tmp_path) -> Path:
     source = _open_face()
     if source is None:
-        pytest.skip("no open monospaced face here (pptx2svg-fonts, or fonts-liberation)")
+        pytest.skip("no open monospaced face here (ooxml-fonts, or fonts-liberation)")
     target = tmp_path / "app-fonts" / "probe"
     target.mkdir(parents=True)
     data = relabel(source.read_bytes(), FAMILY, bold=False, italic=False)

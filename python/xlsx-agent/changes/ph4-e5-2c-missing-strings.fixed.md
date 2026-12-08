@@ -1,0 +1,1 @@
+- `xlsx_set_cells` writes a workbook whose `t="s"` cells name no shared-string item (0.1 refused a write over such a cell), and `save_document` refuses a part its structure check cannot read as `unreadable_part`.

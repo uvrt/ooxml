@@ -98,10 +98,10 @@ DISTRIBUTIONS = [
     "python/ooxml-edit",
     "python/docx2svg",
     "python/pptx2svg",
-    "python/pptx2svg/packages/pptx2svg-fonts",
     "python/docx-agent",
     "python/pptx-agent",
     "python/xlsx-agent",
+    "python/ooxml-fonts",
     "python/ooxml-core",
 ]
 
@@ -193,9 +193,11 @@ def _git(*args: str) -> str | None:
 
 def tag_section(folder: Path, tag: str) -> dict[str, list[str]]:
     """The lines under each ``### <Kind>`` heading of the package's CHANGELOG.md section for
-    ``tag`` (``## <version> -- <tag>``), by kind in lower case; empty without that section."""
+    ``tag`` (``## <version> -- <tag>``), by kind in lower case; empty without that section (or
+    without a CHANGELOG.md: a new package before its first release writes it)."""
     heading = re.compile(r"^## \S+ -- " + re.escape(tag) + r"\s*$")
-    lines = (folder / "CHANGELOG.md").read_text(encoding="utf-8").splitlines()
+    path = folder / "CHANGELOG.md"
+    lines = path.read_text(encoding="utf-8").splitlines() if path.is_file() else []
     start = next((i for i, line in enumerate(lines) if heading.match(line)), None)
     if start is None:
         return {}

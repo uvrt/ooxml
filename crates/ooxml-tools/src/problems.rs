@@ -81,7 +81,29 @@ impl Validation {
         out.insert("baseline".into(), Value::from(self.baseline));
         Value::Object(out)
     }
+
+    /// The validation of a version whose check could not read `part`: one new problem,
+    /// [`UNREADABLE_PART`], naming it, so that the save gate refuses the version rather than
+    /// skip the check; nothing fixed, since nothing was checked. `baseline`: how many problems
+    /// the document opened with.
+    #[must_use]
+    pub fn unreadable(part: &str, baseline: usize) -> Validation {
+        Validation {
+            new: vec![Problem {
+                code: UNREADABLE_PART.to_owned(),
+                part: part.to_owned(),
+                element: part.to_owned(),
+                message: format!("[{UNREADABLE_PART}] {part}: it cannot be read, so it was not checked"),
+                severity: Severity::Problem,
+            }],
+            fixed: Vec::new(),
+            baseline,
+        }
+    }
 }
+
+/// The code of a part a version's check cannot read ([`Validation::unreadable`]).
+pub const UNREADABLE_PART: &str = "unreadable_part";
 
 #[cfg(test)]
 mod tests {
