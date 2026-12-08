@@ -64,6 +64,7 @@ fn every_tool_not_served_is_refused_not_supported_and_changes_nothing() {
                 | "ppt_add_slide"
                 | "ppt_draft_slides"
                 | "ppt_manage_slides"
+                | "ppt_edit_master"
         ) {
             continue;
         }
@@ -76,7 +77,7 @@ fn every_tool_not_served_is_refused_not_supported_and_changes_nothing() {
         );
         asked += 1;
     }
-    assert_eq!(asked, 7);
+    assert_eq!(asked, 6);
     assert_eq!(s.snapshot(&d).unwrap().number(), 0);
     let undone = call(&s, "undo", json!({"doc": d.to_string()}));
     assert_eq!(undone["ok"], json!(false), "{undone}");
@@ -260,7 +261,7 @@ fn each_call_undo_and_redo_names_the_version_it_published_in_commit_order() {
 }
 
 /// `render` draws a slide with the host's raster and keeps it: asked again of the same version,
-/// the store answers (`cached`); without a raster it is refused with the tools served.
+/// the store answers (`cached`); a sheet tiles the kept image and is kept whole; without a raster it is refused with the tools served.
 #[test]
 fn render_draws_with_the_host_raster_and_keeps_the_image() {
     let format = ooxml_session_slides::SlidesFormat {
@@ -272,10 +273,21 @@ fn render_draws_with_the_host_raster_and_keeps_the_image() {
     let ask = json!({"doc": d.to_string(), "slides": [1], "width": 320});
     let first = call(&s, "render", ask.clone());
     assert_eq!(first["ok"], json!(true), "{first}");
-    assert_eq!(first["summary"], json!("Rendered slide(s) 1"));
+    assert!(first["summary"]
+        .as_str()
+        .unwrap()
+        .starts_with("Rendered slide(s) 1; check: "));
     assert_eq!(first["data"]["cached"], json!([]));
     let again = call(&s, "render", ask.clone());
     assert_eq!(again["data"]["cached"], json!([1]), "{again}");
+    // a sheet of the same width: its tile is the one kept, the sheet drawn once and kept whole
+    let sheet = json!({"doc": d.to_string(), "slides": [1], "width": 320, "sheet": {}});
+    let tiled = call(&s, "render", sheet.clone());
+    assert_eq!(tiled["data"]["cached"], json!(false), "{tiled}");
+    assert_eq!(tiled["data"]["cached_tiles"], json!([1]));
+    assert_eq!(tiled["data"]["sheet"]["width"], json!(320));
+    let kept = call(&s, "render", sheet);
+    assert_eq!(kept["data"]["cached"], json!(true));
     let bare = session();
     let d = bare.open(Arc::from(DECK), DocKind::Pptx, "deck.pptx").unwrap();
     let refused = call(&bare, "render", json!({"doc": d.to_string(), "slides": [1]}));
@@ -283,4 +295,46 @@ fn render_draws_with_the_host_raster_and_keeps_the_image() {
         refused["error"]["details"]["not_supported"],
         json!("render without a raster")
     );
+}
+
+/// Still time for a made-up deck's store.
+struct Still;
+
+impl ooxml_store::Clock for Still {
+    fn monotonic(&self) -> std::time::Duration {
+        std::time::Duration::ZERO
+    }
+}
+
+/// The save gate's validation of `package`, a made-up deck no edit could leave (the editor
+/// refuses a version it cannot read), held by a store of its own, as `doc` sees it.
+fn validation_of(doc: &dyn ooxml_session::FormatDoc, package: Package) -> Value {
+    let stored = ooxml_session::Stored::new(ooxml_store::Store::new(
+        ooxml_session_slides::DeckDoc::opened(package),
+        ooxml_store::StoreConfig::default(),
+        Arc::new(Still),
+    ));
+    let head = ooxml_session::Stored::<ooxml_session_slides::DeckDoc>::any(stored.head());
+    doc.validation(&head).unwrap().to_json()
+}
+
+#[test]
+fn a_version_that_cannot_be_read_as_a_deck_is_a_new_problem_naming_its_part_never_a_check_skipped() {
+    const PRESENTATION: &str = "ppt/presentation.xml";
+    let s = session();
+    let d = s.open(Arc::from(DECK), DocKind::Pptx, "deck.pptx").unwrap();
+    let doc = s.format_doc(&d).unwrap();
+    let given = Package::open(Arc::from(DECK), &Limits::default()).unwrap();
+    let clean = validation_of(doc.as_ref(), given.clone());
+    assert_eq!(clean["new"], json!([]));
+    let unreadable = json!({"new": [{"code": "unreadable_part", "part": PRESENTATION,
+        "element": PRESENTATION,
+        "message": "[unreadable_part] ppt/presentation.xml: it cannot be read, so it was not checked",
+        "severity": "problem"}], "fixed": [], "baseline": clean["baseline"]});
+    // its XML cut short: the error names the part
+    let cut = given.with_bytes(PRESENTATION, Arc::from(&b"<p:presentation"[..]));
+    assert_eq!(validation_of(doc.as_ref(), cut), unreadable);
+    // gone: the error names none, so the presentation part as opened is named
+    let gone = given.without(PRESENTATION).unwrap();
+    assert_eq!(validation_of(doc.as_ref(), gone), unreadable);
 }

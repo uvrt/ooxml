@@ -15,7 +15,7 @@
 //! `replace_text`'s deck handler); the shape tools ported ([`shapes`]: `ppt_add_shape`,
 //! `ppt_add_picture`...); the table tools ported ([`tables`]: `ppt_add_table`); SmartArt's
 //! ([`smartart`]: `edit_smartart`); the slide tools ported ([`slides`]: `ppt_add_slide`,
-//! `ppt_manage_slides`); and the
+//! `ppt_manage_slides`, `ppt_edit_master`); and the
 //! checks every changing deck call's reply carries ([`checks`]).
 //!
 //! Must not: lay out or draw, or change a deck but through the editor a call is handed (the

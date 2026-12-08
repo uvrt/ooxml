@@ -16,8 +16,10 @@ use crate::edit::Working;
 use crate::slides::empty_placeholders::layout_placeholder;
 use crate::text::notes_made;
 use ooxml_drawingml::shape_props::Transform;
-use ooxml_slides::new_parts::notes;
-use ooxml_slides::new_shapes::{default_name, text_box, Autofit, NewShape, TEXT_BOX_NAME};
+use ooxml_slides::new_parts::{notes, p};
+use ooxml_slides::new_shapes::{
+    default_name, placeholder, text_box, Autofit, NewPlaceholder, NewShape, PlaceholderText, TEXT_BOX_NAME,
+};
 use ooxml_slides::LedgerKey;
 use ooxml_tools::ToolError;
 use ooxml_tools_pictures::PictureInputs;
@@ -27,7 +29,6 @@ use ooxml_xml::{Element, Tree};
 use std::sync::Arc;
 
 const WHERE: &str = "tools-slides:draft";
-const PML: &str = "http://schemas.openxmlformats.org/presentationml/2006/main";
 /// The smallest height a free text box is given (one line of 18 pt; 0.1's `_LINE`).
 const LINE: i64 = 369_332;
 /// 0.1 in.
@@ -40,10 +41,6 @@ pub(super) type Ph = (Option<String>, Option<i64>);
 
 pub(super) fn internal(message: &str) -> ToolError {
     ToolError::internal(message, WHERE)
-}
-
-fn p(tag: &str) -> Owned {
-    Owned::named(Some("p"), tag, Some(PML))
 }
 
 /// A shape's placeholder (0.1's `_ph`: its first `p:ph`).
@@ -404,27 +401,16 @@ impl Build<'_> {
     /// `_new_placeholder`), as a slot.
     fn new_placeholder(&mut self, slots: &mut Vec<Slot>, wanted: &Ph) -> Result<usize, ToolError> {
         let id = self.new_id()?;
-        let mut ph = p("ph");
-        if let Some(kind) = &wanted.0 {
-            ph.set_attr("type", kind);
-        }
-        if let Some(idx) = wanted.1 {
-            ph.set_attr("idx", &idx.to_string());
-        }
-        let non_visual = p("nvSpPr")
-            .with(
-                p("cNvPr")
-                    .with_attr("id", &id.to_string())
-                    .with_attr("name", &format!("Placeholder {}", id.saturating_sub(1))),
-            )
-            .with(p("cNvSpPr").with(a("spLocks").with_attr("noGrp", "1")))
-            .with(p("nvPr").with(ph));
-        let body = p("txBody")
-            .with(a("bodyPr"))
-            .with(a("lstStyle"))
-            .with(a("p").with(a("endParaRPr").with_attr("lang", &self.language)));
+        let element = placeholder(&NewPlaceholder {
+            id,
+            name: &format!("Placeholder {}", id.saturating_sub(1)),
+            kind: wanted.0.as_deref(),
+            idx: wanted.1,
+            frame: None,
+            text: PlaceholderText::Empty(&self.language),
+        });
         slots.push(Slot {
-            element: p("sp").with(non_visual).with(p("spPr")).with(body).close(),
+            element,
             placeholder: Some(wanted.clone()),
             used: false,
         });

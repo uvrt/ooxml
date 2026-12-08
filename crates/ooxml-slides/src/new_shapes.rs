@@ -406,6 +406,71 @@ pub fn table(shape: &NewShape<'_>, rows: usize, columns: usize, style: &str) -> 
         .close()
 }
 
+/// What a new placeholder's text body holds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PlaceholderText<'a> {
+    /// One empty paragraph, its end in the language (a slide's placeholder, to fill).
+    Empty(&'a str),
+    /// The placeholder's name as one run in the language (a layout's, as Slide Master view
+    /// shows it and Office's own layouts hold it).
+    Name(&'a str),
+}
+
+/// What a new placeholder is: its id and name, its `p:ph` type and idx, its own frame (none:
+/// it takes its layout's or master's place) and its text.
+#[derive(Debug, Clone, Copy)]
+pub struct NewPlaceholder<'a> {
+    /// Its `cNvPr@id`, from the ledger.
+    pub id: u64,
+    /// Its name.
+    pub name: &'a str,
+    /// Its `p:ph@type` (none: a content placeholder).
+    pub kind: Option<&'a str>,
+    /// Its `p:ph@idx`.
+    pub idx: Option<i64>,
+    /// Its own place and size.
+    pub frame: Option<Transform>,
+    /// Its text body.
+    pub text: PlaceholderText<'a>,
+}
+
+/// A new placeholder (0.1's `outline.draft._new_placeholder` on a slide and
+/// `templates.add_placeholder` on a layout): `noGrp`, its `p:ph`, its `spPr` (an `a:xfrm`
+/// where it has a frame of its own, else empty) and its text body. Not stamped: 0.1 stamps
+/// neither.
+#[must_use]
+pub fn placeholder(shape: &NewPlaceholder<'_>) -> Element {
+    let mut ph = p("ph");
+    if let Some(kind) = shape.kind {
+        ph.set_attr("type", kind);
+    }
+    if let Some(idx) = shape.idx {
+        ph.set_attr("idx", &idx.to_string());
+    }
+    let non_visual = p("nvSpPr")
+        .with(
+            p("cNvPr")
+                .with_attr("id", &shape.id.to_string())
+                .with_attr("name", shape.name),
+        )
+        .with(p("cNvSpPr").with(a("spLocks").with_attr("noGrp", "1")))
+        .with(p("nvPr").with(ph));
+    let mut properties = p("spPr");
+    if let Some(frame) = &shape.frame {
+        properties.push(xfrm(&a_name(), &a_name(), "xfrm", frame));
+    }
+    let paragraph = match shape.text {
+        PlaceholderText::Empty(language) => a("p").with(a("endParaRPr").with_attr("lang", language)),
+        PlaceholderText::Name(language) => a("p").with(
+            a("r")
+                .with(a("rPr").with_attr("lang", language))
+                .with(a("t").with_text(shape.name)),
+        ),
+    };
+    let body = p("txBody").with(a("bodyPr")).with(a("lstStyle")).with(paragraph);
+    p("sp").with(non_visual).with(properties).with(body).close()
+}
+
 /// The chart namespace (`c:`).
 const C: &str = "http://schemas.openxmlformats.org/drawingml/2006/chart";
 
