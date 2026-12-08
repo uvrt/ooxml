@@ -1,0 +1,470 @@
+//! Owns: `xlsx_manage_sheets` as xlsx-agent 0.1.43 serves it (`tools/sheets.py`): one
+//! action a call, the sheet named among those the model may see (`#id` or its name), the
+//! work done by [`ooxml_sheets::manage`] on the head as one step, and the reply: the sheets
+//! after, the referents rewritten and not (those on withheld sheets counted, not named), cut
+//! to the host's list limit and counted.
+//!
+//! Accepting intent (rule 1): an `add` given only `sheet` takes it as the new name. A no-op
+//! (a sheet hidden already, called its name already) is no error (rule 3): `changed: false`
+//! with a `note`. Every refusal carries its way out (rule 2): the sheets there are, the call
+//! again with what to fill in, or `describe`.
+//!
+//! Served: add, rename, hide, unhide. `clear` and `delete` find their sheet, then are refused
+//! as not supported yet (E5-3b).
+//!
+//! Must not: name a cell's value or a formula's text.
+
+use super::guards::describe;
+use super::{edit_error, BookEdit, Head, Prepared};
+use crate::args::{ManageSheetsAction, XlsxManageSheets};
+use crate::call::{not_supported, BookCall};
+use ooxml_base::pyfmt::repr_str;
+use ooxml_sheets::book::{pick_sheet, SheetEntry};
+use ooxml_sheets::manage::{add_sheet, rename_sheet, set_sheet_state, Managed, Referent, Refused, SheetError};
+use ooxml_sheets::policy::{Allowed, PolicyError};
+use ooxml_sheets::source::Regions;
+use ooxml_sheets::Workbook;
+use ooxml_tools::{Done, Refusal, ToolError, ToolResult, TryCall, WayOut};
+use serde_json::{Map, Value};
+
+/// Where this module's internal errors say they came from.
+const WHERE: &str = "tools-sheets:manage_sheets";
+
+/// `xlsx_manage_sheets`'s handler.
+pub fn xlsx_manage_sheets(args: &XlsxManageSheets, call: &BookCall<'_>) -> ToolResult<Value> {
+    match run(args, call) {
+        Ok(result) => result,
+        Err(error) => ToolResult::failed(error),
+    }
+}
+
+/// The sheet a call names, as the edit finds it again on the head.
+#[derive(Debug, Clone)]
+struct Target {
+    id: Option<i64>,
+    stored: String,
+    shown: String,
+}
+
+/// What one call does.
+enum Act {
+    Add { name: String, index: Option<usize> },
+    Rename(Target, String),
+    State(Target, &'static str),
+}
+
+fn run(args: &XlsxManageSheets, call: &BookCall<'_>) -> Result<ToolResult<Value>, ToolError> {
+    let action = args.action;
+    let verb = action_name(action);
+    let given = |v: &Option<String>| v.clone().filter(|s| !s.is_empty());
+    let (mut name, mut sheet) = (given(&args.name), given(&args.sheet));
+    let mut notes = Vec::new();
+    if action == ManageSheetsAction::Add && name.is_none() && sheet.is_some() {
+        (name, sheet) = (sheet, None);
+        notes.push("sheet taken as the new sheet's name");
+    }
+    if matches!(action, ManageSheetsAction::Add | ManageSheetsAction::Rename) && name.is_none() {
+        return Err(invalid(
+            call,
+            format!("{verb} needs name: the sheet's new name"),
+            "name",
+        ));
+    }
+    let target = match (action, sheet) {
+        (ManageSheetsAction::Add, _) => None,
+        (_, None) => {
+            let options = WayOut::names(shown(call.book, call.regions)).unwrap_or_else(|| again(call, "sheet"));
+            return Err(ToolError::refusal(
+                Refusal::InvalidArguments,
+                format!("{verb} needs sheet: its name or #id"),
+                options,
+            )
+            .at("sheet"));
+        }
+        (_, Some(text)) => Some(reached(call, &text)?),
+    };
+    let act = match (action, target) {
+        (ManageSheetsAction::Add, _) => Act::Add {
+            name: name.unwrap_or_default(),
+            index: index_of(args.position, call)?,
+        },
+        (ManageSheetsAction::Rename, Some(target)) => Act::Rename(target, name.unwrap_or_default()),
+        (ManageSheetsAction::Hide, Some(target)) => Act::State(target, "hidden"),
+        (ManageSheetsAction::Unhide, Some(target)) => Act::State(target, "visible"),
+        _ => return Err(not_supported(call)),
+    };
+    let Some(editor) = call.editor else {
+        return Err(ToolError::internal("no editor for a workbook edit", WHERE));
+    };
+    let edit = ManageSheets { act, call };
+    let edited = editor.run(&edit)?;
+    let mut data = edited.out;
+    let summary = data
+        .as_object_mut()
+        .and_then(|d| d.remove("summary"))
+        .and_then(|s| s.as_str().map(str::to_owned))
+        .unwrap_or_default();
+    let stale = data
+        .as_object_mut()
+        .and_then(|d| d.remove("stale"))
+        .and_then(|s| s.as_u64())
+        .unwrap_or(0);
+    if let (false, Some(map)) = (notes.is_empty(), data.as_object_mut()) {
+        map.insert("notes".into(), Value::from(notes));
+    }
+    let mut done = Done::new(summary);
+    if stale > 0 {
+        done.warnings.push(format!(
+            "{stale} hyperlink(s) or pivot cache(s) still name the old sheet (not_rewritten): Excel leaves them so too"
+        ));
+    }
+    if edited.changed {
+        done.changed.push(call.doc.to_owned());
+    }
+    done.data = Some(data);
+    Ok(ToolResult::done(done))
+}
+
+/// The tab `position` names (1 the first), as a place among the sheets (0.1 takes one past
+/// the end as the end).
+fn index_of(position: Option<i64>, call: &BookCall<'_>) -> Result<Option<usize>, ToolError> {
+    match position {
+        Some(position) if position < 1 => Err(invalid(call, "position is 1 for the first tab".into(), "position")),
+        Some(position) => Ok(Some(
+            usize::try_from(position - 1)
+                .unwrap_or(usize::MAX)
+                .min(call.book.sheets().len()),
+        )),
+        None => Ok(None),
+    }
+}
+
+fn action_name(action: ManageSheetsAction) -> &'static str {
+    match action {
+        ManageSheetsAction::Add => "add",
+        ManageSheetsAction::Rename => "rename",
+        ManageSheetsAction::Clear => "clear",
+        ManageSheetsAction::Delete => "delete",
+        ManageSheetsAction::Hide => "hide",
+        ManageSheetsAction::Unhide => "unhide",
+    }
+}
+
+/// The sheets the model may see, by the names it sees.
+fn shown(book: &Workbook, regions: &Regions) -> Vec<String> {
+    shown_sheets(book, regions).map(|s| s.name.clone()).collect()
+}
+
+fn shown_sheets<'b>(book: &'b Workbook, regions: &'b Regions) -> impl Iterator<Item = &'b SheetEntry> {
+    book.sheets().iter().filter(|s| !regions.sheet_withheld(&s.name))
+}
+
+/// The sheet `text` names among those the model may see (0.1's `_reached`).
+fn reached(call: &BookCall<'_>, text: &str) -> Result<Target, ToolError> {
+    let shown: Vec<&SheetEntry> = shown_sheets(call.book, call.regions).collect();
+    let stripped = text.trim_matches(ooxml_xml::view::py_space);
+    let found: Vec<&SheetEntry> = match stripped
+        .strip_prefix('#')
+        .filter(|d| !d.is_empty() && d.chars().all(|c| c.is_ascii_digit()))
+    {
+        Some(digits) => {
+            let id = digits.parse::<i64>().ok();
+            shown.iter().copied().filter(|s| s.id.is_some() && s.id == id).collect()
+        }
+        None => {
+            let names: Vec<&str> = shown.iter().map(|s| s.name.as_str()).collect();
+            let picked: Vec<&SheetEntry> = pick_sheet(&names, text)
+                .into_iter()
+                .filter_map(|i| shown.get(i).copied())
+                .collect();
+            if picked.len() > 1 {
+                let listed: Vec<String> = picked.iter().map(|s| repr_str(&s.name)).collect();
+                let options =
+                    WayOut::names(picked.iter().map(|s| s.name.clone())).unwrap_or_else(|| again(call, "sheet"));
+                return Err(ToolError::refusal(
+                    Refusal::NotFound,
+                    format!(
+                        "no sheet {}; {} differ from it only in their outer spaces: name one as stored",
+                        repr_str(text),
+                        listed.join(", ")
+                    ),
+                    options,
+                )
+                .at("sheet"));
+            }
+            picked
+        }
+    };
+    let Some(sheet) = found.first() else {
+        let options = WayOut::names(shown.iter().map(|s| s.name.clone())).unwrap_or_else(|| again(call, "sheet"));
+        return Err(ToolError::refusal(Refusal::NotFound, format!("no sheet {}", repr_str(text)), options).at("sheet"));
+    };
+    Ok(Target {
+        id: sheet.id,
+        stored: sheet.stored_name().to_owned(),
+        shown: sheet.name.clone(),
+    })
+}
+
+/// The call again, with `field` to fill in (or left out, for `position`).
+fn again(call: &BookCall<'_>, field: &str) -> WayOut {
+    let mut arguments = call.arguments.clone();
+    let mut fill = Vec::new();
+    if field == "position" {
+        arguments.remove("position");
+    } else {
+        fill.push(field.to_owned());
+        if !arguments
+            .get(field)
+            .and_then(Value::as_str)
+            .is_some_and(|v| !v.is_empty())
+        {
+            arguments.insert(
+                field.into(),
+                Value::from(if field == "name" { "New sheet" } else { "Sheet1" }),
+            );
+        }
+    }
+    WayOut::call(TryCall {
+        tool: call.tool.to_owned(),
+        arguments,
+        fill,
+    })
+}
+
+fn invalid(call: &BookCall<'_>, message: String, field: &str) -> ToolError {
+    ToolError::refusal(Refusal::InvalidArguments, message, again(call, field)).at(field)
+}
+
+/// A call's sheet operation, worked out on the head.
+struct ManageSheets<'c> {
+    act: Act,
+    call: &'c BookCall<'c>,
+}
+
+impl BookEdit for ManageSheets<'_> {
+    fn prepare(&self, head: &Head<'_>) -> Result<Prepared, ToolError> {
+        let call = self.call;
+        let book = head.book;
+        let found = |target: &Target| -> Result<usize, ToolError> {
+            book.sheets()
+                .iter()
+                .position(|s| match target.id {
+                    Some(id) => s.id == Some(id),
+                    None => s.stored_name() == target.stored,
+                })
+                .ok_or_else(|| {
+                    let options = WayOut::names(shown(book, head.regions)).unwrap_or_else(|| again(call, "sheet"));
+                    ToolError::refusal(
+                        Refusal::NotFound,
+                        format!("no sheet {}", repr_str(&target.shown)),
+                        options,
+                    )
+                    .at("sheet")
+                })
+        };
+        let allowed = || allowed(head, call);
+        let (managed, verb, shown_target) = match &self.act {
+            Act::Add { name, index } => (add_sheet(book, name, *index), "Added", None),
+            Act::Rename(target, name) => {
+                let at = found(target)?;
+                (rename_sheet(book, at, name, allowed()?.as_ref()), "Renamed to", None)
+            }
+            Act::State(target, state) => {
+                let at = found(target)?;
+                let verb = if *state == "visible" { "Showed" } else { "Hid" };
+                (
+                    set_sheet_state(book, at, state, allowed()?.as_ref()),
+                    verb,
+                    Some(target.shown.clone()),
+                )
+            }
+        };
+        let managed = managed.map_err(|refused| refusal(call, head, refused))?;
+        let after = match &managed.package {
+            Some(package) => Some(
+                Workbook::from_package(package.clone())
+                    .map_err(|e| ToolError::internal(e.to_string(), WHERE))?
+                    .with_redaction(book.redaction().cloned()),
+            ),
+            None => None,
+        };
+        let out = reply(call, head, &managed, after.as_ref().unwrap_or(book), verb, shown_target);
+        let reads = match &self.act {
+            Act::Rename(..) => head.package.part_names(),
+            _ => std::iter::once(book.part().to_owned())
+                .chain(book.sheets().iter().filter_map(|s| s.part.clone()))
+                .collect(),
+        };
+        Ok(Prepared {
+            out,
+            package: managed.package,
+            reads,
+        })
+    }
+}
+
+/// The host's policies resolved on the head (none: the session's role decides).
+fn allowed(head: &Head<'_>, call: &BookCall<'_>) -> Result<Option<Allowed>, ToolError> {
+    if call.policies.is_empty() {
+        return Ok(None);
+    }
+    match Allowed::resolve(head.book, (head.regions, head.sources, head.settings), call.policies) {
+        Ok(allowed) => Ok(Some(allowed)),
+        Err(PolicyError::Refused(refused)) => Err(edit_error(
+            "bad_policy",
+            Some(refused.message),
+            &[],
+            &[],
+            0,
+            &[],
+            describe(call.doc),
+        )
+        .at("sheet")),
+        Err(PolicyError::Unreadable(message)) => Err(ToolError::internal(message, WHERE)),
+    }
+}
+
+/// A refusal as 0.1's tool layer gave it (`_refused`; an `EditError`'s for `strict`).
+fn refusal(call: &BookCall<'_>, head: &Head<'_>, refused: Refused) -> ToolError {
+    let error: SheetError = match refused {
+        Refused::Sheet(error) => error,
+        Refused::Unreadable(error) => return ToolError::internal(error.to_string(), WHERE),
+    };
+    let mut message = super::message_of(error.code).to_owned();
+    if let Some(detail) = &error.detail {
+        message = format!("{message}: {detail}");
+    }
+    if !error.addresses.is_empty() {
+        message = format!("{message} ({})", error.addresses.join(", "));
+    }
+    if error.code == "sheet_exists" {
+        message = "another sheet has that name, as Excel compares names (case aside)".into();
+    }
+    if error.code == "no_sheet" {
+        let options = WayOut::names(shown(head.book, head.regions)).unwrap_or_else(|| again(call, "sheet"));
+        return ToolError::refusal(Refusal::NotFound, message, options)
+            .at("sheet")
+            .with_detail("code", Value::from(error.code));
+    }
+    let field = match error.code {
+        "bad_sheet_name" | "sheet_exists" => "name",
+        "bad_index" => "position",
+        _ => "sheet",
+    };
+    let way_out = match error.code {
+        "bad_sheet_name" | "sheet_exists" => again(call, "name"),
+        "bad_index" => again(call, "position"),
+        "last_visible" => {
+            let hidden: Vec<String> = shown_sheets(head.book, head.regions)
+                .filter(|s| !s.visible())
+                .map(|s| s.name.clone())
+                .collect();
+            match hidden.first() {
+                Some(name) => {
+                    let mut arguments = Map::new();
+                    arguments.insert("doc".into(), Value::from(call.doc));
+                    arguments.insert("action".into(), Value::from("unhide"));
+                    arguments.insert("sheet".into(), Value::from(name.as_str()));
+                    WayOut::call(TryCall {
+                        tool: call.tool.to_owned(),
+                        arguments,
+                        fill: Vec::new(),
+                    })
+                }
+                None => describe(call.doc),
+            }
+        }
+        _ => describe(call.doc),
+    };
+    let mut out = ToolError::refusal(Refusal::Refused, message, way_out)
+        .at(field)
+        .with_detail("code", Value::from(error.code));
+    if error.code == "strict" {
+        out = out.with_detail("addresses", Value::from(error.addresses));
+    }
+    out
+}
+
+/// The reply's data (0.1's `SheetChange.as_dict` and what its tool layer adds), with the
+/// summary and the count of stale referents for the handler.
+fn reply(
+    call: &BookCall<'_>,
+    head: &Head<'_>,
+    managed: &Managed,
+    after: &Workbook,
+    verb: &str,
+    shown_target: Option<String>,
+) -> Value {
+    let change = &managed.change;
+    let limit = call.limits.list_items;
+    let mut data = Map::new();
+    data.insert("action".into(), Value::from(change.action));
+    data.insert(
+        "sheet".into(),
+        Value::from(shown_target.unwrap_or_else(|| change.sheet.clone())),
+    );
+    data.insert("id".into(), change.id.map_or(Value::Null, Value::from));
+    data.insert("changed".into(), Value::from(change.changed));
+    data.insert("sheets".into(), Value::from(shown(after, head.regions)));
+    for (key, found) in [
+        ("rewritten", &change.rewritten),
+        ("not_rewritten", &change.not_rewritten),
+    ] {
+        if found.is_empty() {
+            continue;
+        }
+        let (listed, withheld) = visible(after, head.regions, found.get(..limit).unwrap_or(found));
+        data.insert(key.into(), Value::from(listed));
+        if found.len() > limit {
+            data.insert(format!("{key}_cut"), Value::from(found.len() - limit));
+        }
+        if withheld > 0 {
+            data.insert(format!("{key}_withheld"), Value::from(withheld));
+        }
+    }
+    if !change.removed.is_empty() {
+        data.insert(
+            "removed".into(),
+            Value::from(change.removed.get(..limit).unwrap_or(&change.removed).to_vec()),
+        );
+    }
+    if let Some(note) = &change.note {
+        data.insert("note".into(), Value::from(note.as_str()));
+    }
+    let summary = if change.changed {
+        let mut text = format!("{verb} {}", change.sheet);
+        if !change.rewritten.is_empty() {
+            text.push_str(&format!("; {} referent(s) rewritten", change.rewritten.len()));
+        }
+        text
+    } else {
+        format!("Nothing to do: {}", change.note.as_deref().unwrap_or_default())
+    };
+    data.insert("summary".into(), Value::from(summary));
+    data.insert("stale".into(), Value::from(change.not_rewritten.len()));
+    Value::Object(data)
+}
+
+/// The referents on sheets the model may see, redacted as it sees them; how many are on
+/// withheld ones (0.1's `_visible`).
+fn visible(book: &Workbook, regions: &Regions, listed: &[Referent]) -> (Vec<Value>, usize) {
+    let mut out = Vec::new();
+    let mut withheld = 0;
+    for referent in listed {
+        let address = referent.address.as_str();
+        let sheet = address
+            .rsplit_once('!')
+            .map(|(s, _)| s.trim_matches('\'').replace("''", "'"))
+            .unwrap_or_default();
+        if !sheet.is_empty() && regions.sheet_withheld(&sheet) {
+            withheld += 1;
+            continue;
+        }
+        let mut one = Map::new();
+        one.insert("kind".into(), Value::from(referent.kind));
+        one.insert("a".into(), Value::from(book.redacted(address).into_owned()));
+        out.push(Value::Object(one));
+    }
+    (out, withheld)
+}

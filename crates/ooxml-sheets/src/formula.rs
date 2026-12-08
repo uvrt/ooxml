@@ -9,6 +9,7 @@
 //! Must not: evaluate anything, or give a formula's text in a message.
 
 mod same;
+pub mod sheets;
 
 pub use same::{normalise, shift, ShiftError};
 
