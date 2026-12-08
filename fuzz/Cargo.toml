@@ -50,6 +50,13 @@ doc = false
 bench = false
 
 [[bin]]
+name = "opc_import"
+path = "fuzz_targets/opc_import.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
 name = "metafile_draw"
 path = "fuzz_targets/metafile_draw.rs"
 test = false

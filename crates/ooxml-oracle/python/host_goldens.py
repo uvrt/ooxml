@@ -162,7 +162,9 @@ ALLOWED_RULES = frozenset({1})
 #: main's E5-1b ruling, 2026-12-06; a written cell's identical cell format is reused, as Excel's own
 #: save converges on, where 0.1 appended a duplicate, so a scoped undo after a wrapped write that
 #: added no format does not list xl/styles.xml as entangled -- main's E5-1b ruling, 2026-12-06,
-#: the E5-1b differential's 16 cases (call 30 of the made-up books, 26 and 49 in the corpus)).
+#: the E5-1b differential's 16 cases (call 30 of the made-up books, 26 and 49 in the corpus); a deck
+#: render is drawn as wide as its smallest text's 7 px capitals need, 0.8 to 1.333 px per point, an
+#: explicit width held to that ceiling -- the user's decision, 2026-12-06 (render-width study)).
 #: src/host_replay.rs's DECISIONS
 #: is the same set (its test reads this one).
 ALLOWED_DECISIONS = frozenset({"structured-problems-2026-11-25", "optimistic-batches-2026-11-25",
@@ -187,7 +189,8 @@ ALLOWED_DECISIONS = frozenset({"structured-problems-2026-11-25", "optimistic-bat
                                "deck-move-checks-moved-slide-2026-12-05",
                                "deck-check-misaligned-2026-12-06",
                                "protected-way-out-2026-12-06",
-                               "keyed-way-out-row-2026-12-06"})
+                               "keyed-way-out-row-2026-12-06",
+                               "render-width-smallest-text-2026-12-06"})
 #: Repository folders whose files an input may name instead of a copy in host/inputs.
 REPOSITORY_INPUTS = (ORACLE / "fixtures", ORACLE / "corpus", ORACLE / "cases" / "inputs",
                      DOCX_AGENT / "tests" / "goldens")

@@ -342,6 +342,14 @@ impl FormatDoc for SlidesDoc {
             txn: run.txn,
             made: run.made,
         };
+        // the other decks the call names (import's source), read as decks; any other kind of
+        // document is not among them
+        let others: Vec<(String, Deck)> = run
+            .others
+            .iter()
+            .filter(|(_, opened)| opened.kind() == ooxml_session::DocKind::Pptx)
+            .filter_map(|(name, opened)| Some((name.clone(), Deck::read(opened.any().package().clone()).ok()?)))
+            .collect();
         let call = SlidesCall {
             deck: &deck,
             editor: &editor,
@@ -370,6 +378,7 @@ impl FormatDoc for SlidesDoc {
                 folders: self.folders.as_deref(),
             },
             opened: opened.as_ref(),
+            others: ooxml_tools_slides::DeckOthers::new(&others),
         };
         let mut effects = OpEffects::default();
         let mut env = CallEnv {

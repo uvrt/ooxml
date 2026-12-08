@@ -391,6 +391,18 @@ fn element(e: &Element, out: &mut Map<String, J>) {
     out.insert(key, J::Object(fields));
 }
 
+/// One shown member's fields in the frozen form (a group's members left out).
+pub(crate) fn element_json(e: &Element) -> J {
+    let mut out = Map::new();
+    element(e, &mut out);
+    let key = format!(
+        "{}/{}",
+        layer_name(e.layer),
+        e.path.iter().map(ToString::to_string).collect::<Vec<_>>().join("-")
+    );
+    out.remove(&key).unwrap_or(J::Null)
+}
+
 /// A resolved slide in `frozen_models.py`'s form (`number` is its 1-based position).
 #[must_use]
 pub fn slide_json(slide: &ResolvedSlide, number: usize) -> J {

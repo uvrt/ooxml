@@ -150,16 +150,31 @@ impl CachedDrawing {
         data_rel: Option<&str>,
         reading: &Compatibility,
     ) -> Result<CachedDrawing, DrawingGap> {
-        let data_part = data_rel
-            .and_then(|r| related(package, owner, r))
-            .filter(|p| package.has_part(p))
-            .ok_or(DrawingGap::NoDataModel)?;
+        let data_part = Self::data_part(package, owner, data_rel).ok_or(DrawingGap::NoDataModel)?;
         let part = drawing_part(package, owner, &data_part).ok_or(DrawingGap::NoCachedDrawing)?;
         let tree = package.tree(&part).ok().flatten().ok_or(DrawingGap::NoShapeTree)?;
         let root = tree.root();
         let sp_tree = child(root, "spTree").ok_or(DrawingGap::NoShapeTree)?;
         let shapes = shape_tree(Some(sp_tree), &reading.along([&**root]));
         Ok(CachedDrawing { part, shapes, tree })
+    }
+
+    /// A drawing made for a diagram that has none (`layout::drawing`'s), its shapes read with
+    /// `reading`; `part` is the data model's, where a picture its points hold is related from.
+    #[must_use]
+    pub fn made(part: String, tree: Tree, reading: &Compatibility) -> CachedDrawing {
+        let root = tree.root();
+        let shapes = shape_tree(child(root, "spTree"), &reading.along([&**root]));
+        CachedDrawing { part, shapes, tree }
+    }
+
+    /// The part of the data model `owner`'s relationship `data_rel` names, where the package
+    /// has it.
+    #[must_use]
+    pub fn data_part(package: &Package, owner: &str, data_rel: Option<&str>) -> Option<String> {
+        data_rel
+            .and_then(|r| related(package, owner, r))
+            .filter(|p| package.has_part(p))
     }
 
     /// The drawing's `dsp:spTree`.

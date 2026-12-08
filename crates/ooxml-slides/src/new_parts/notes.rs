@@ -233,7 +233,7 @@ pub fn add_notes(
 
 /// The deck's notes master, added (with a theme of its own) where it has none (0.1's
 /// `_ensure_master`).
-fn ensure_master(
+pub(crate) fn ensure_master(
     package: &Package,
     presentation: &str,
     language: &str,

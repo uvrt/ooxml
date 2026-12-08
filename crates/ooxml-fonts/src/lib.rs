@@ -3,9 +3,9 @@
 //!
 //! Owns: the one sfnt reader ([`Face`], on read-fonts), Office's measured face data (the
 //! recorded symbol faces and what a symbol face's codes stand for in Unicode ([`symbols`]),
-//! the substitution table, PowerPoint's measured tables
-//! ([`office`])), the `font-family` stack a drawing names a face with ([`css`]), Word's and
-//! PowerPoint's font lookup orders as data ([`lookup`]), Word's substitution grades
+//! the substitution table, PowerPoint's measured tables ([`office`]), each measured face's
+//! cap-height ratio ([`cap_ratio`])), the `font-family` stack a drawing names a face with
+//! ([`css`]), Word's and PowerPoint's font lookup orders as data ([`lookup`]), Word's substitution grades
 //! ([`WordFonts`], [`Grade`]), embedded faces -- Word's obfuscated ones and PowerPoint's EOT
 //! containers ([`eot`], [`mtx`]) -- the measure table built at run time from a face or from
 //! recorded advances ([`measured`]), the tables a set of font folders gives, built per
@@ -20,6 +20,7 @@
 #![forbid(unsafe_code)]
 
 mod be;
+mod cap;
 pub mod catalogue;
 mod cmap;
 pub mod css;
@@ -48,6 +49,7 @@ pub mod substitutes;
 pub mod symbols;
 pub mod word;
 
+pub use cap::cap_ratio;
 pub use catalogue::{Catalogue, FaceLoc, Folder, FontScan, Location, WORD_PREFER_BUNDLE};
 pub use css::{font_family_value, FontMapping};
 pub use drawing::{DrawingFonts, DrawingIndex, DrawingName};
