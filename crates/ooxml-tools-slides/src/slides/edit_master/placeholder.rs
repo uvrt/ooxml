@@ -236,6 +236,8 @@ fn reply(key: &str, kind: &str, existing: bool, out: Value) -> Done<Value> {
         done
     };
     done.data = Some(Value::Object(data));
+    // 0.1's `call.touch` of the layout: the checks cover every slide on it
+    done.checked.push(key.to_owned());
     done
 }
 

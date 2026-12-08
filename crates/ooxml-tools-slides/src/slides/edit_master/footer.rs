@@ -77,6 +77,11 @@ pub(super) fn set_footer(args: &EditMaster, call: &DeckCall<'_>) -> Result<Done<
         changed.len()
     ));
     done.data = Some(json!({"slides": changed}));
+    if every {
+        // 0.1's `call.touch` of each master: the checks cover every slide they show on
+        let masters = deck.masters().map_err(|e| internal(&e))?;
+        done.checked = masters.iter().map(|m| m.key.to_string()).collect();
+    }
     done.changed = changed;
     Ok(done)
 }

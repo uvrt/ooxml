@@ -1357,3 +1357,50 @@ tool = "ppt_manage_slides"
 at = 7
 fields = ["result.error.valid_options", "result.error.valid_options[0]"]
 cause = "Phase 4 T5c-2a (ooxml-tools-slides slides::import): an import without source_doc is refused with the call that opens the source deck, open_document (rule 2's way out; 0.1 offered none)"
+
+# ppt_edit_master add_placeholder's refusals that offered no way out carry one (rule 2, T5d-1): the
+# call made again with the box to fill, or describe where 0.1 named nothing to choose from.
+[[difference]]
+rule = 1
+stream = "tests/test_layout_placeholders"
+case = "test_layout_placeholders::test_add_placeholder_refusals#1"
+tool = "ppt_edit_master"
+at = 4
+fields = ["result.error.try_call"]
+cause = "Phase 4 T5d-1 (ooxml-tools-slides slides::edit_master): add_placeholder without a box is refused with the call made again with a box to fill (rule 2's way out; 0.1 offered none)"
+
+[[difference]]
+rule = 1
+stream = "tests/test_layout_placeholders"
+case = "test_layout_placeholders::test_add_placeholder_refusals#1"
+tool = "ppt_edit_master"
+at = 5
+fields = ["result.error.try_call"]
+cause = "Phase 4 T5d-1 (ooxml-tools-slides slides::edit_master): a box without width is refused with the call made again with a box to fill (rule 2's way out; 0.1 offered none)"
+
+[[difference]]
+rule = 1
+stream = "tests/test_layout_placeholders"
+case = "test_layout_placeholders::test_add_placeholder_refusals#1"
+tool = "ppt_edit_master"
+at = 7
+fields = ["result.error.valid_options", "result.error.valid_options[0]"]
+cause = "Phase 4 T5d-1 (ooxml-tools-slides slides::edit_master): a layout placeholder given without slides, on a layout no slide uses, is refused with describe as its way out (rule 2; 0.1 offered none)"
+
+[[difference]]
+rule = 1
+stream = "tests/test_layout_placeholders"
+case = "test_layout_placeholders::test_add_placeholder_to_slides_already_on_the_layout#1"
+tool = "ppt_edit_master"
+at = 4
+fields = ["result.error.valid_options", "result.error.valid_options[0]"]
+cause = "Phase 4 T5d-1 (ooxml-tools-slides slides::edit_master): a slide that has the placeholder already is refused with describe as its way out (rule 2; 0.1 offered none)"
+
+[[difference]]
+decision = "stamp-prefix-fixed-2026-12-04"
+stream = "tests/test_layout_placeholders"
+case = "test_layout_placeholders::test_add_placeholder_and_fill_it_on_a_new_slide#1"
+tool = "save_document"
+at = 8
+fields = ["outputs[0].parts.ppt/slides/slide4.xml"]
+cause = "Phase 4 T5d-1: slide4.xml after ppt_set_text and ppt_add_picture on a slide made on a layout placeholder ppt_edit_master added differs from 0.1's only in its stamps' prefixes (pa where 0.1's lxml wrote ns0, ns1; traced with ph4-t2/t5d1/slide4.py)"
