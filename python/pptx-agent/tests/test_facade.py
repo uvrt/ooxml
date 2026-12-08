@@ -154,13 +154,13 @@ def test_deck_format_takes_the_settings_and_a_catalogue_adds_its_tools(tmp_path)
         assert refused.error.field == "asset"
 
 
-def test_a_check_of_numbers_on_a_deck_is_refused_not_supported(toolbox):
-    # (a deck's texts are a check of numbers', as 0.1 read them: waiting for their port)
+def test_a_check_of_numbers_on_a_deck_reads_its_texts(toolbox):
+    # (a deck's texts are a check of numbers', as 0.1 read them)
     session = toolbox.session()
     doc = session.open(DECK.read_bytes(), DECK.name)
     result = toolbox.dispatch(session, "check", {"doc": doc, "include": ["numbers"]})
-    assert result.error.code == "refused", result.error
-    assert result.error.details["not_supported"] == "check numbers on a deck"
+    assert result.error is None, result.error
+    assert "numbers" in result.data
 
 
 def test_an_svg_fallback_is_drawn_with_the_folders_0_1_drew_it_with(monkeypatch, tmp_path):

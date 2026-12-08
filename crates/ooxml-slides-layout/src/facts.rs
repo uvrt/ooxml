@@ -13,6 +13,8 @@
 
 use crate::items::{Item, ItemKind, Rect};
 use crate::resolve::geometry::length_inside;
+use ooxml_render::align::{self, Boxed};
+pub use ooxml_render::align::{AlignLine, NearMiss};
 use std::cmp::Ordering;
 
 /// EMU per point.
@@ -273,30 +275,6 @@ pub struct Panel {
     pub lightness: Option<f64>,
     /// Its box within the area.
     pub rect: Rect,
-}
-
-/// Shapes sharing an edge.
-#[derive(Debug, Clone, PartialEq)]
-pub struct AlignLine {
-    /// `left`, `center`, `right`, `top`, `middle` or `bottom`.
-    pub edge: &'static str,
-    /// Where, EMU.
-    pub at: f64,
-    /// The shapes.
-    pub shapes: Vec<String>,
-}
-
-/// A shape whose edge is close to a line, but not on it.
-#[derive(Debug, Clone, PartialEq)]
-pub struct NearMiss {
-    /// The edge.
-    pub edge: &'static str,
-    /// The shape off the line.
-    pub shape: String,
-    /// The line's first shape.
-    pub other: String,
-    /// The shape's edge less the line's, EMU.
-    pub offset: f64,
 }
 
 /// The shape vocabulary.
@@ -829,84 +807,21 @@ fn largest_empty(obstacles: &[Rect], area: Rect) -> Option<Rect> {
     best
 }
 
-/// Where a box has an edge.
-type Edge = fn(Rect) -> f64;
-
-/// Each edge's name and where a box has it.
-const EDGES: [(&str, Edge); 6] = [
-    ("left", |b| b.0),
-    ("center", |b| (b.0 + b.2) / 2.0),
-    ("right", |b| b.2),
-    ("top", |b| b.1),
-    ("middle", |b| (b.1 + b.3) / 2.0),
-    ("bottom", |b| b.3),
-];
-
 /// The alignment lines of `leaves` (edges and centres at most 0.05 pt apart, two shapes or
 /// more) and their near misses (neighbouring lines more than 0.05 pt and at most `within`
 /// apart, the smaller off the larger), lines, titles and empty boxes left out (0.1's
-/// `design._alignment`): the design facts' and the check's one engine.
+/// `design._alignment`): the design facts' and the check's one engine, ooxml-render's
+/// [`ooxml_render::align::alignment`] over the shapes' boxes in EMU.
 pub fn alignment(leaves: &[Leaf], within: f64) -> (Vec<AlignLine>, Vec<NearMiss>) {
-    let shapes: Vec<&Leaf> = leaves
+    let boxes: Vec<Boxed<'_>> = leaves
         .iter()
         .filter(|l| !l.line() && !l.title && l.width() > 0.0 && l.height() > 0.0)
+        .map(|l| Boxed {
+            id: &l.id,
+            rect: l.item.bounds,
+        })
         .collect();
-    let mut lines = Vec::new();
-    let mut misses = Vec::new();
-    for (edge, value) in EDGES {
-        let mut points: Vec<(f64, &str)> = shapes.iter().map(|l| (value(l.item.bounds), l.id.as_str())).collect();
-        points.sort_by(|a, b| numeric(a.0, b.0).then_with(|| a.1.cmp(b.1)));
-        let mut clusters: Vec<Vec<(f64, &str)>> = Vec::new();
-        for point in points {
-            match clusters.last_mut() {
-                Some(last) if last.last().is_some_and(|p| point.0 - p.0 <= SAME) => last.push(point),
-                _ => clusters.push(vec![point]),
-            }
-        }
-        for cluster in clusters.iter().filter(|c| c.len() >= 2) {
-            lines.push(AlignLine {
-                edge,
-                at: cluster.first().map_or(0.0, |p| p.0),
-                shapes: cluster.iter().map(|(_, s)| (*s).to_owned()).collect(),
-            });
-        }
-        for pair in clusters.windows(2) {
-            let [first, second] = pair else {
-                continue;
-            };
-            let (Some(last), Some(next)) = (first.last(), second.first()) else {
-                continue;
-            };
-            let gap = next.0 - last.0;
-            if SAME < gap && gap <= within {
-                // the smaller cluster is the one off the line
-                let (off, line) = if second.len() <= first.len() {
-                    (second, first)
-                } else {
-                    (first, second)
-                };
-                let Some(&(at, other)) = line.first() else {
-                    continue;
-                };
-                for (point, shape) in off {
-                    misses.push(NearMiss {
-                        edge,
-                        shape: (*shape).to_owned(),
-                        other: other.to_owned(),
-                        offset: point - at,
-                    });
-                }
-            }
-        }
-    }
-    lines.sort_by(|a, b| {
-        b.shapes
-            .len()
-            .cmp(&a.shapes.len())
-            .then_with(|| a.edge.cmp(b.edge))
-            .then_with(|| numeric(a.at, b.at))
-    });
-    (lines, misses)
+    align::alignment(&boxes, SAME, within)
 }
 
 fn vocabulary(leaves: &[Leaf]) -> Vocabulary {

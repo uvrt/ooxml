@@ -22,7 +22,7 @@
 use crate::read::compact::{drawn_runs, Drawn};
 use crate::read::sheet::{Shape, Sheet};
 use ooxml_base::pyfmt::round2;
-use ooxml_colour::wcag::ratio;
+use ooxml_colour::wcag::{held_to, ratio};
 use ooxml_drawingml::resolve::Resolved;
 use ooxml_slides::{Deck, SlideEntry};
 use ooxml_slides_layout::resolve::{Element, Kind, Layer, ResolvedSlide};
@@ -39,11 +39,6 @@ const NOTE: &str = "contrast: measured, lowest first: WCAG 2 ratio of the text's
 background; a gradient's worst stop; alpha blended); large text (18 pt, 14 pt bold) held to 2/3 \
 of the threshold; behind unknown: a picture, table or chart there, not sampled";
 
-/// Large text is held to this share of the threshold (WCAG's 3:1 of 4.5:1).
-const LARGE_SHARE: f64 = 2.0 / 3.0;
-/// WCAG's large text: 18 pt, or 14 pt in bold.
-const LARGE_SIZE: f64 = 18.0;
-const LARGE_BOLD_SIZE: f64 = 14.0;
 /// Words of the shape's text an entry quotes.
 const WORDS: usize = 8;
 /// What is behind text nothing can be told about.
@@ -213,7 +208,8 @@ fn shape_contrast(
         let Some((colour, source)) = &run.colour else {
             continue;
         };
-        let large = is_large(run, body.properties.font_scale);
+        let size = drawn_size(run, body.properties.font_scale);
+        let large = ooxml_colour::wcag::is_large(size, run.bold);
         let (key, behind_text, value) = match &behind {
             None => ((0.0, 0), UNKNOWN.to_owned(), None),
             Some(colours) => {
@@ -221,7 +217,7 @@ fn shape_contrast(
                     .iter()
                     .map(|under| (ratio(colour, under), under))
                     .min_by(|a, b| a.0.total_cmp(&b.0).then_with(|| a.1.cmp(b.1)))?;
-                let threshold = if large { minimum * LARGE_SHARE } else { minimum };
+                let threshold = held_to(minimum, size, run.bold);
                 if value >= threshold {
                     continue;
                 }
@@ -250,11 +246,10 @@ fn shape_contrast(
     worst.map(|(_, found)| found)
 }
 
-/// WCAG's large text at the size drawn: the size stated along the chain (18 pt where none
-/// is) times the stored autofit scale, two decimals.
-fn is_large(run: &Drawn<'_>, scale: f64) -> bool {
-    let size = round2(run.size.unwrap_or(18.0) * scale);
-    size >= LARGE_SIZE || (size >= LARGE_BOLD_SIZE && run.bold)
+/// The size a run is drawn at, for WCAG's large text: the size stated along the chain (18 pt
+/// where none is) times the stored autofit scale, two decimals.
+fn drawn_size(run: &Drawn<'_>, scale: f64) -> f64 {
+    round2(run.size.unwrap_or(18.0) * scale)
 }
 
 /// What is behind text whose own fill gives `own` and whose box's centre is `centre`, over
