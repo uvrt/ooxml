@@ -96,6 +96,10 @@ id = "python-document-api-removed-2026-12-01"
 reason = "pptx-agent's Python Document API is gone, so 0.1's words naming Document.open or Document.new are not the tools'; the user's decision"
 
 [[decision]]
+id = "render-with-check-facts-2026-12-06"
+reason = "a deck render carries the check's default facts of the slides drawn and contrast at 4.5:1, data.check and a summary clause, \"no issues\" only when the check ran clean; the user's decision, main's rulings (brief-ph4-CS CS3 plan)"
+
+[[decision]]
 id = "render-width-smallest-text-2026-12-06"
 reason = "a deck render is as wide as its smallest text's 7 px capitals need, 0.8 to 1.333 px a point, an explicit width held to that ceiling; the user's decision (render-width study)"
 

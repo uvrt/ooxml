@@ -2,7 +2,8 @@
 //! `render` calls ([`ImageStore`], over the format's raster `R`): each image by what it draws
 //! -- the page's SVG (its data attributes, which the rasteriser never reads, left out), its
 //! width and the faces it is drawn with ([`page_key`]) -- so a page an edit left as it was is
-//! not drawn again; a sheet whole, by its tiles and tiling ([`sheet_key`]); and the rasters
+//! not drawn again; a sheet whole, by its tiles and tiling ([`sheet_key`], [`ImageStore::sheet`]
+//! tiling it where not kept); and the rasters
 //! made for a document's faces (the last few). Least recently used go first, within
 //! [`MAX_IMAGES`], the bytes the application bounds each document's store to
 //! (`Limits.image_cache_bytes`, per document, counted as 0.1's toolbox store counted them: an
@@ -12,6 +13,7 @@
 //! Must not: draw, or hold anything but bytes and rasters (no document, no layout).
 
 use ooxml_base::{CacheBudget, Digest, DigestKey, Digester};
+use ooxml_tools::tiles::{tiled_svg, Tile, Tiling};
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -143,6 +145,28 @@ impl<R> ImageStore<R> {
                 budget.release(gone.png.len());
             }
         }
+    }
+
+    /// The sheet kept under `key` (its [`sheet_key`]), else `tiles` tiled as `tiling` says
+    /// ([`tiled_svg`], `base64` writing each tile's PNG) and drawn by `draw`, and kept; and
+    /// whether it was kept.
+    ///
+    /// # Errors
+    /// What `draw` says of the sheet it could not draw.
+    pub fn sheet(
+        &self,
+        key: ImageKey,
+        (tiles, tiling): (&[Tile<'_>], &Tiling),
+        base64: fn(&[u8], &mut String),
+        draw: impl FnOnce(&str) -> Result<Vec<u8>, String>,
+    ) -> Result<(Arc<[u8]>, bool), String> {
+        if let Some(png) = self.get(&key) {
+            return Ok((png, true));
+        }
+        let (svg, _, _) = tiled_svg(tiles, tiling, base64);
+        let png: Arc<[u8]> = Arc::from(draw(&svg)?);
+        self.put(key, Arc::clone(&png));
+        Ok((png, false))
     }
 
     /// The raster kept for faces `key`, or the one `make` makes, kept.

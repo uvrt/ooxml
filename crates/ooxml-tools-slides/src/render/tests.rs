@@ -24,6 +24,20 @@ impl Cancel for Never {
 struct Asked {
     drawn: Mutex<Vec<(u32, u32)>>,
     budgets: Vec<ImageBudget>,
+    /// Each sheet asked: its tiles' labels and sizes, and its tiling.
+    sheets: Mutex<Vec<(Vec<TileSeen>, Tiling)>>,
+}
+
+/// A tile as a sheet was handed it: its label, width and height.
+type TileSeen = (String, i64, i64);
+
+/// A PNG's header alone, `width` x `height` (all `png_size` reads).
+fn png_of(width: u32, height: u32) -> Vec<u8> {
+    let mut png = vec![0x89, b'P', b'N', b'G', b'\r', b'\n', 0x1a, b'\n', 0, 0, 0, 13];
+    png.extend(b"IHDR");
+    png.extend(width.to_be_bytes());
+    png.extend(height.to_be_bytes());
+    png
 }
 
 impl DeckDrawing for Asked {
@@ -36,10 +50,17 @@ impl DeckDrawing for Asked {
         let cached = drawn.contains(&(entry.id, ask.width));
         drawn.push((entry.id, ask.width));
         Ok(DrawnSlide {
-            png: Arc::from(vec![1, 2, 3]),
+            png: Arc::from(png_of(ask.width, ask.width * 9 / 16)),
             cached,
             notes: Arc::from(Vec::new()),
+            key: ooxml_base::Digest::default(),
         })
+    }
+
+    fn sheet(&self, _: ImageKey, tiles: &[Tile<'_>], tiling: &Tiling) -> Result<(Arc<[u8]>, bool), String> {
+        let asked = tiles.iter().map(|t| (t.label.to_owned(), t.width, t.height)).collect();
+        self.sheets.lock().unwrap().push((asked, tiling.clone()));
+        Ok((Arc::from(png_of(1, 1)), false))
     }
 }
 
@@ -93,7 +114,8 @@ fn a_slide_is_drawn_as_wide_as_its_smallest_text_needs() {
     ));
     let drawing = Asked::default();
     let reply = render_with(&deck, json!({"doc": "d1", "slides": [1]}), Some(&drawing));
-    assert_eq!(reply["summary"], "Rendered slide(s) 1");
+    assert_eq!(reply["summary"], "Rendered slide(s) 1; check: no issues");
+    assert!(reply["data"].get("check").is_none(), "{reply}");
     let ratio = ooxml_fonts::cap_ratio("Calibri").unwrap();
     let want = render_width(page_pt(&deck), Some((12.0, ratio)), None);
     assert!(want > 768 && want < 1280, "{want}");
@@ -173,11 +195,114 @@ fn refusals_name_the_way_out_and_draw_nothing() {
         layout["details"]["not_supported"],
         "render of a layout or master on a deck"
     );
-    let sheet = render_with(&deck, json!({"doc": "d1", "slides": [1], "sheet": {}}), Some(&drawing));
-    assert_eq!(sheet["details"]["not_supported"], "render sheet on a deck");
+    let spent = Asked {
+        budgets: vec![ImageBudget {
+            span: BudgetSpan::Session,
+            limit: 1,
+            used: 1,
+        }],
+        ..Asked::default()
+    };
+    let tiles = render_with(&deck, json!({"doc": "d1", "slides": [1, 2], "sheet": {}}), Some(&spent));
+    assert_eq!(tiles["code"], "limit", "{tiles}");
+    assert!(spent.drawn.lock().unwrap().is_empty());
     let missing = render_with(&deck, json!({"doc": "d1", "slides": [99]}), Some(&drawing));
     assert_eq!(missing["code"], "not_found");
     assert!(drawing.drawn.lock().unwrap().is_empty());
     let unserved = render_with(&deck, json!({"doc": "d1", "slides": [1]}), None);
     assert_eq!(unserved["details"]["not_supported"], "render without a raster");
+}
+
+/// A sheet tiles the slides at the width the slide needing least asks (one width rule), each
+/// tile labelled with its number and id; a repeat's tiles are the ones single renders keep.
+#[test]
+fn a_sheet_tiles_the_slides_at_the_least_width_they_need() {
+    let deck = with_runs(&run_of(1200, "", "small"));
+    let drawing = Asked::default();
+    let reply = render_with(
+        &deck,
+        json!({"doc": "d1", "slides": [1, 2], "sheet": {}}),
+        Some(&drawing),
+    );
+    let widths: Vec<u32> = drawing.drawn.lock().unwrap().iter().map(|d| d.1).collect();
+    let least = i64::from(*widths.iter().min().unwrap());
+    assert!(widths.iter().all(|w| i64::from(*w) == least), "{widths:?}");
+    // slide 2's larger text needs fewer px a point than slide 1's 12 pt
+    let ratio = ooxml_fonts::cap_ratio("Calibri").unwrap();
+    assert!(least < i64::from(render_width(page_pt(&deck), Some((12.0, ratio)), None)));
+    let ids: Vec<u32> = deck.slides().iter().map(|s| s.id).collect();
+    let (tiles, tiling) = drawing.sheets.lock().unwrap()[0].clone();
+    assert_eq!(tiles[0].0, format!("1 · s:{}", ids[0]));
+    assert_eq!(tiles[1].0, format!("2 · s:{}", ids[1]));
+    assert_eq!((tiling.columns, tiling.width), (2, least));
+    assert_eq!(
+        reply["labels"],
+        json!([format!("sheet of 2: s:{}, s:{}", ids[0], ids[1])])
+    );
+    assert_eq!(
+        reply["data"]["sheet"]["slides"],
+        json!([format!("s:{}", ids[0]), format!("s:{}", ids[1])])
+    );
+    assert_eq!(reply["data"]["cached"], false);
+    assert!(reply["data"].get("cached_tiles").is_none());
+    let summary = reply["summary"].as_str().unwrap();
+    assert!(
+        summary.starts_with(&format!(
+            "Rendered 2 slide(s) as one sheet, 2 column(s) of {least} px, labelled with number and id; check: "
+        )),
+        "{summary}"
+    );
+    let again = render_with(
+        &deck,
+        json!({"doc": "d1", "slides": [1, 2], "sheet": {}}),
+        Some(&drawing),
+    );
+    assert_eq!(again["data"]["cached_tiles"], json!([1, 2]));
+}
+
+/// A width given is each tile's, held to the slide's ceiling, `shrunk` saying from what.
+#[test]
+fn a_sheet_width_is_held_to_the_slides_ceiling() {
+    let tiling = Tiling {
+        columns: 1,
+        width: 1280,
+        asked: None,
+        why: None,
+    };
+    // a 4:3 slide, 720 pt wide: 960 px at 4/3 px a point
+    let held = sheet::held(tiling.clone(), 720.0);
+    assert_eq!(held.width, 960);
+    assert_eq!(held.shrunk().unwrap()["from"], 1280);
+    assert_eq!(sheet::held(tiling, 960.0).width, 1280);
+    let deck = with_runs(&run_of(1200, "", "Text"));
+    let drawing = Asked::default();
+    let reply = render_with(
+        &deck,
+        json!({"doc": "d1", "slides": [1], "width": 2000, "sheet": {}}),
+        Some(&drawing),
+    );
+    assert_eq!(reply["data"]["sheet"]["width"], 1280);
+    assert_eq!(reply["data"]["sheet"]["shrunk"]["from"], 2000);
+}
+
+/// The check's facts ride on the image; "no issues" only where it found none.
+#[test]
+fn the_checks_facts_ride_on_the_image() {
+    let xml = format!(
+        r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><p:sld {NS}><p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/><p:sp><p:nvSpPr><p:cNvPr id="2" name="Text 2"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="18288000" y="914400"/><a:ext cx="3657600" cy="914400"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr><p:txBody><a:bodyPr/><a:lstStyle/><a:p>{}</a:p></p:txBody></p:sp></p:spTree></p:cSld></p:sld>"#,
+        run_of(1800, "", "Gone")
+    );
+    let package = Package::open(Arc::from(SAMPLE), &Limits::default())
+        .unwrap()
+        .with_bytes("ppt/slides/slide1.xml", Arc::from(xml.into_bytes()));
+    let deck = Deck::read(package).unwrap();
+    let drawing = Asked::default();
+    let reply = render_with(&deck, json!({"doc": "d1", "slides": [1]}), Some(&drawing));
+    let summary = reply["summary"].as_str().unwrap();
+    assert!(
+        summary.contains("; check: ") && summary.contains("off_slide 1"),
+        "{summary}"
+    );
+    assert!(!summary.contains("no issues"));
+    assert_eq!(reply["data"]["check"]["off_slide"].as_array().unwrap().len(), 1);
 }

@@ -3,16 +3,18 @@
 //! reference), its key in the deck's store of images ([`SlideImages`]: the SVG without its
 //! `data-pptx-*` attributes, the width and a digest of the pictures it names), and the PNG
 //! the host's raster draws of it (`SlideRaster::drawn`) where the store does not hold it,
-//! kept with what the drawing noted of its pictures.
+//! kept with what the drawing noted of its pictures; a sheet of them tiled and drawn by the
+//! same faces, kept whole (`ImageStore::sheet`).
 //!
 //! Must not: choose a width or what to draw (the tool does), or change the deck.
 
 use ooxml_base::{DigestKey, Digester};
-use ooxml_raster::Fit;
+use ooxml_raster::{rasterise, Fit, PngEncoding, RasterOptions};
 use ooxml_slides::{Deck, SlideEntry};
 use ooxml_slides_render::{render_slide, RenderOptions, SlideFonts, SlidePictureNote, SlideRaster};
+use ooxml_tools::tiles::{Tile, Tiling};
 use ooxml_tools::ImageBudget;
-use ooxml_tools_shared::images::{page_key, ImageStore, PictureNotes};
+use ooxml_tools_shared::images::{page_key, ImageKey, ImageStore, PictureNotes};
 use ooxml_tools_slides::{DeckDrawing, DrawnSlide, SlideAsk};
 use std::sync::{Arc, OnceLock};
 
@@ -66,6 +68,7 @@ impl DeckDrawing for SlideDrawing<'_> {
                 png,
                 cached: true,
                 notes,
+                key,
             });
         }
         let drawn = self
@@ -79,7 +82,19 @@ impl DeckDrawing for SlideDrawing<'_> {
             png,
             cached: false,
             notes,
+            key,
         })
+    }
+
+    fn sheet(&self, key: ImageKey, tiles: &[Tile<'_>], tiling: &Tiling) -> Result<(Arc<[u8]>, bool), String> {
+        // the tiles at their own pixels, the labels in the bundle's faces
+        let draw = |svg: &str| {
+            rasterise(svg, self.raster.fonts(), &RasterOptions::default())
+                .and_then(|raster| raster.png_as(PngEncoding::Fast))
+                .map_err(|e| e.to_string())
+        };
+        self.images
+            .sheet(key, (tiles, tiling), ooxml_scene::base64::encode_into, draw)
     }
 }
 
