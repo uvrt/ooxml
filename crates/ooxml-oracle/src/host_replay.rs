@@ -136,6 +136,8 @@ pub const DECISIONS: [&str; 33] = [
     "render-width-smallest-text-2026-12-06",
     // a workbook save reads back the net change since the open, not every write
     "xlsx-save-verify-net-2026-12-06",
+    // ppt_draft_slides of an outline with a table or a picture waits for T5c-3b
+    "deck-draft-tables-pictures-wait-for-t5c3b-2026-12-08",
 ];
 
 /// The known differences in `text` (the TOML subset the file uses: `[[difference]]` tables

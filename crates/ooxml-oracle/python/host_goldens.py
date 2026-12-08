@@ -192,7 +192,9 @@ ALLOWED_DECISIONS = frozenset({"structured-problems-2026-11-25", "optimistic-bat
                                "keyed-way-out-row-2026-12-06",
                                "render-width-smallest-text-2026-12-06",
                                # a workbook save reads back the net change since the open, not every write
-                               "xlsx-save-verify-net-2026-12-06"})
+                               "xlsx-save-verify-net-2026-12-06",
+                               # ppt_draft_slides of an outline with a table or a picture waits for T5c-3b
+                               "deck-draft-tables-pictures-wait-for-t5c3b-2026-12-08"})
 #: Repository folders whose files an input may name instead of a copy in host/inputs.
 REPOSITORY_INPUTS = (ORACLE / "fixtures", ORACLE / "corpus", ORACLE / "cases" / "inputs",
                      DOCX_AGENT / "tests" / "goldens")

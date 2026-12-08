@@ -539,12 +539,14 @@ fn find_by_title(args: &ManageSlides, deck: &Deck) -> Result<Done<Value>, ToolEr
 /// A slide's title (0.1's `Slide.title`): its first title placeholder's text as written;
 /// empty where it has none.
 pub(crate) fn slide_title(deck: &Deck, entry: &SlideEntry) -> String {
-    let Ok(Some(tree)) = deck.package().tree(&entry.part) else {
-        return String::new();
-    };
-    let Some(shapes) = child(tree.root(), "cSld").and_then(|c| child(c, "spTree")) else {
-        return String::new();
-    };
+    title_of(deck, entry).unwrap_or_default()
+}
+
+/// A slide's title (0.1's `Slide.title`): its first title placeholder's text as written;
+/// `None` where it has none.
+pub(crate) fn title_of(deck: &Deck, entry: &SlideEntry) -> Option<String> {
+    let tree = deck.package().tree(&entry.part).ok().flatten()?;
+    let shapes = child(tree.root(), "cSld").and_then(|c| child(c, "spTree"))?;
     let title = elements(shapes)
         .find(|shape| {
             elements(shape)
@@ -553,8 +555,7 @@ pub(crate) fn slide_title(deck: &Deck, entry: &SlideEntry) -> String {
                 .and_then(|n| child(n, "ph"))
                 .is_some_and(|ph| matches!(attr(ph, "type"), Some("title" | "ctrTitle")))
         })
-        .map(|shape| body_text(child(shape, "txBody")))
-        .unwrap_or_default();
+        .map(|shape| body_text(child(shape, "txBody")));
     title
 }
 
@@ -632,6 +633,8 @@ impl DeckEdit for SlideListEdit<'_> {
     }
 }
 
+mod draft;
+pub use draft::draft_slides;
 pub(crate) mod empty_placeholders;
 mod import;
 mod set_layout;

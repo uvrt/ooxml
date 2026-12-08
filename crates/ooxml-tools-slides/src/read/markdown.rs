@@ -284,7 +284,7 @@ fn reads_back(text: &str, items: &[Inline]) -> bool {
 }
 
 /// Inline tokens as items (0.1's `_inline`), normalised.
-fn read_inline(tokens: &[Token]) -> Vec<Inline> {
+pub(crate) fn read_inline(tokens: &[Token]) -> Vec<Inline> {
     let mut items = Vec::new();
     let mut marks: Vec<Mark> = Vec::new();
     let mut hrefs: Vec<Option<String>> = Vec::new();

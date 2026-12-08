@@ -159,7 +159,7 @@ fn layout_tree(deck: &ooxml_slides::Deck, slide: &SlideEntry) -> Option<ooxml_xm
 /// The layout shape a placeholder (`kind`, `idx`) inherits from (0.1's
 /// `_find_layout_placeholder`): the one of its idx, else the one of its type; none where
 /// either is ambiguous ("an ambiguous idx match is worse than none").
-fn layout_placeholder<'t>(root: &'t Element, kind: Option<&str>, idx: Option<i64>) -> Option<&'t Element> {
+pub(crate) fn layout_placeholder<'t>(root: &'t Element, kind: Option<&str>, idx: Option<i64>) -> Option<&'t Element> {
     let tree = child(root, "cSld").and_then(|c| child(c, "spTree"))?;
     let mut by_idx = Vec::new();
     let mut by_type = Vec::new();
