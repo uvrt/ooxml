@@ -7,6 +7,7 @@
 //!
 //! Must not: paint (the engine does), or judge what it reads.
 
+use crate::ink::Under;
 use crate::line_text::{table_row, ItemPlace, LineText, TableRow};
 use ooxml_word_layout::paint::names::PageNames;
 use ooxml_word_layout::paint::{ItemName, PagePaint};
@@ -84,13 +85,23 @@ impl PageRead {
             (in_body(host, &path)).then(|| ItemPlace::of(names, None, &path, host))
         };
         let host = |slot: usize| paint.drawings.get(slot).and_then(|d| d.name.anchor());
+        let under = Under::page(&paint.rules, &paint.drawings);
         PageRead {
-            texts: paint.lines.iter().map(|l| LineText::of(l, names, None)).collect(),
+            texts: paint
+                .lines
+                .iter()
+                .map(|l| LineText::of(l, names, None).over(l, &under))
+                .collect(),
             box_texts: paint
                 .text_boxes
                 .iter()
-                .flat_map(|b| b.lines.iter().map(move |l| (l, host(b.slot))))
-                .map(|(l, host)| LineText::of(l, names, host))
+                .flat_map(|b| {
+                    let under = Under::text_box(b);
+                    b.lines
+                        .iter()
+                        .map(move |l| LineText::of(l, names, host(b.slot)).over(l, &under))
+                        .collect::<Vec<_>>()
+                })
                 .collect(),
             boxes: PageBoxes {
                 rules: paint

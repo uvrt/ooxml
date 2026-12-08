@@ -8,6 +8,7 @@
 //! Must not: lay out but through the document's engine, or find a fact (the model and
 //! page crates do).
 
+use super::contrast::contrast_json;
 use super::laid_facts::{about, capped_values, page_facts_json, CAP};
 use super::placed::Placed;
 use super::{facts as worded, ranges_json, Trials, TRIALS, TRIAL_SECONDS};
@@ -27,7 +28,7 @@ use std::sync::{Arc, Mutex};
 
 /// The layout facts' keys in the order docx-agent writes them (each `<key>_left_out` right
 /// after its key).
-const ORDER: [&str; 23] = [
+const ORDER: [&str; 25] = [
     "error",
     "smallest_text",
     "small_text",
@@ -51,6 +52,8 @@ const ORDER: [&str; 23] = [
     "uncertain",
     "accept_loses_original",
     "row_text_format",
+    "contrast",
+    "contrast_note",
 ];
 
 /// The pages' text, painted by the engine that laid the version out.
@@ -83,6 +86,8 @@ pub(super) struct Asked<'a> {
     pub(super) minimum: Option<&'a Minimum>,
     /// The styles allowed (`styles`).
     pub(super) styles: Option<&'a [String]>,
+    /// The contrast ratio text is held to (`contrast`).
+    pub(super) contrast: Option<f64>,
 }
 
 /// `layout` of `facts` (laid out, scoped and on the pages asked for), with each range's
@@ -100,6 +105,9 @@ pub(super) fn laid(
     let mut settings = Map::new();
     page_facts_json(facts, asked.minimum, coverage, &mut parts, &mut settings);
     parts.insert("settings".into(), Value::Object(settings));
+    if let Some(minimum) = asked.contrast {
+        contrast_json(facts, minimum, &mut parts);
+    }
     let placed = Placed::of(facts);
     paragraph_facts(facts, &placed, (doc, owned.last_check), &mut parts)?;
     if let Some(allowed) = asked.styles {

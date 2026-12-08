@@ -25,6 +25,7 @@
 //! blocks read no page's facts, and say so. A range refused is refused here, as docx-agent
 //! words it ([`refused`]); a heading's range is read, and named, as the span it is.
 
+mod contrast;
 mod copies;
 mod decks;
 mod edit_reflow;
@@ -354,6 +355,7 @@ fn layout_facts(
     let asked = layout::Asked {
         minimum: c.minimum,
         styles: c.args.styles.as_deref(),
+        contrast: c.args.contrast,
     };
     layout::laid(&facts, c.owned, &asked, &coverage, (layout.engine(), stop))
 }
@@ -500,9 +502,9 @@ fn served(args: &Check, minimum: bool) -> Result<Vec<CheckInclude>, &'static str
             _ => return Err(CHECK_ARGUMENTS),
         }
     }
-    // What `min_size` (or the application's minimum), `styles` and a range measure: the
+    // What `min_size` (or the application's minimum), `styles`, `contrast` and a range measure: the
     // layout's facts (round 16, F8; round 17, P6b).
-    let measured = args.min_size.is_some() || minimum || args.styles.is_some() || ranged;
+    let measured = args.min_size.is_some() || minimum || args.styles.is_some() || args.contrast.is_some() || ranged;
     if measured && !wanted.contains(&CheckInclude::Layout) {
         wanted.push(CheckInclude::Layout);
     }

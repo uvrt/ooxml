@@ -13,6 +13,8 @@
 //! Must not: place lines (the geometry has), measure (the text engine has), or read a
 //! drawing's or picture's bytes.
 
+mod automatic;
+pub use automatic::white_on;
 mod body_keys;
 mod cell_floats;
 mod decorate;
@@ -107,8 +109,11 @@ pub struct Span {
     pub italic: bool,
     /// The size it is drawn at, half points.
     pub half_points: i64,
-    /// Its colour (`RRGGBB`), `None` automatic.
+    /// Its colour (`RRGGBB`), `None` automatic (black).
     pub color: Option<String>,
+    /// Whether its colour is automatic: what Word draws it in, `color` once painted
+    /// ([`automatic`]).
+    pub automatic: bool,
     /// `w:u`'s value, where underlined.
     pub underline: Option<String>,
     /// `w:strike`.
@@ -327,6 +332,8 @@ struct LineSet<'a> {
     frame: Option<&'a crate::geometry::PageFrame>,
     /// The right edge a note separator's line is cut at.
     clip: Option<Px>,
+    /// What a text box draws its automatic text in, where no shading decides.
+    automatic: Option<&'a str>,
     /// The page (0-based).
     page: usize,
     /// A walked story's paragraphs' tops for their drawings (`Walked::paragraph_tops`).
@@ -585,6 +592,7 @@ fn paint_set(
             line,
             extra,
             clip: set.clip,
+            automatic: set.automatic,
         };
         let from = to.out.drawings.len();
         if let Some(mut painted) = spans::paint_line(cx, &job, to.out) {
@@ -672,6 +680,7 @@ fn body_set<'a>(
         story: None,
         frame: Some(frame),
         clip: None,
+        automatic: None,
         page: geometry.page,
         paragraph_tops: &[],
         layout,
@@ -698,6 +707,7 @@ fn story_set<'a>(
         story: header_or_footer.then(|| (story.kind, story.part.clone())),
         frame: header_or_footer.then_some(frame),
         clip: story.clip,
+        automatic: None,
         page,
         paragraph_tops: &story.walked.paragraph_tops,
         layout,
