@@ -190,7 +190,7 @@ fn is_gone(fact: &Value) -> bool {
 }
 
 /// A fact's cell, where it names one.
-fn cell_of(fact: &Value) -> Option<Cell> {
+pub(crate) fn cell_of(fact: &Value) -> Option<Cell> {
     match fact.get("cell")?.as_array()?.as_slice() {
         [row, column] => Some((
             usize::try_from(row.as_u64()?).ok()?,
