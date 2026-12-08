@@ -207,7 +207,7 @@ jobs:
           python-version: "3.12"
 
       - name: Install
-        run: python -m pip install ./python/ooxml-core pytest
+        run: python -m pip install ./python/ooxml-fonts ./python/ooxml-core pytest
 
       - name: Differential tests
         working-directory: python/ooxml-core

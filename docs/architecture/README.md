@@ -253,7 +253,7 @@ What each crate owns, the outline of its API, and what it must not do:
 - **`ooxml-slides`, `ooxml-slides-layout`**
   - Own: the deck model, one master/layout/slide inheritance resolver used by both render and edit, slide commands, fit and overflow facts.
 - **`ooxml-slides-render`**
-  - Owns: a resolved slide lowered to drawable elements, painted by `ooxml-render` under PowerPoint's rules and written as one SVG document per slide (marked for an editor where asked, and by part -- each member's markup and resources -- for a cache); pictures, picture fills and object previews loaded from the package (a metafile drawn by `ooxml-metafile`, else its bitmap preview); the faces a render measures and draws with; a slide's PNG drawn by `ooxml-raster` with the pptx2svg-fonts bundle's faces, through its way-in passes (`SlideRaster`).
+  - Owns: a resolved slide lowered to drawable elements, painted by `ooxml-render` under PowerPoint's rules and written as one SVG document per slide (marked for an editor where asked, and by part -- each member's markup and resources -- for a cache); pictures, picture fills and object previews loaded from the package (a metafile drawn by `ooxml-metafile`, else its bitmap preview); the faces a render measures and draws with; a slide's PNG drawn by `ooxml-raster` with the ooxml-fonts bundle's faces, through its way-in passes (`SlideRaster`).
   - Must not: resolve inheritance, lay text out or paint (the crates below do), or rasterise but through `ooxml-raster`.
 - **`ooxml-sheets`**
   - Owns: the workbook model, a streaming pull reader, shared strings and styles, one A1 and formula tokenizer, regions, derive and query.

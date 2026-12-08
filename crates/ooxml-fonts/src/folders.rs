@@ -21,7 +21,7 @@ use crate::substitutes::{family_key, substitution_for};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
-/// The families the `pptx2svg-fonts` distribution supplies (ooxml-common's
+/// The families the `ooxml-fonts` distribution supplies (ooxml-common's
 /// `BUNDLED_FAMILIES`): measured from a folder's copy even where the Office tables measure
 /// the family as itself, the folder's release being the one drawn.
 pub const BUNDLED_FAMILIES: [&str; 8] = [

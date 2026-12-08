@@ -243,6 +243,26 @@ impl SlidesDoc {
         ooxml_tools_slides::problems::validation_by(&self.validator, deck, &self.baseline).1
     }
 
+    /// The validation of a version that cannot be read as a deck (`error`): one new problem,
+    /// `unreadable_part`, naming the part the error names (the presentation part as opened
+    /// where it names none).
+    fn unreadable(&self, error: &SlidesError) -> Validation {
+        let part = match error {
+            SlidesError::Package(OpcError::Xml { part, .. } | OpcError::NoPart(part)) => part,
+            _ => &self.presentation,
+        };
+        Validation::unreadable(part, self.baseline.len())
+    }
+
+    /// The checks of a version that cannot be read as a deck (`error`): no slide measured and
+    /// its validation [`Self::unreadable`], so that the reply says the check could not run
+    /// rather than carry no checks, which reads as nothing found.
+    fn unreadable_checks(&self, error: &SlidesError) -> Map<String, Value> {
+        let mut checks = Map::new();
+        checks.insert("validate".into(), self.unreadable(error).to_json());
+        checks
+    }
+
     /// The checks of `deck` after a call that touched `touched` (one home for every deck
     /// tool: `ooxml_tools_slides::checks`), date fields laid out at the call's date (one for
     /// the whole call, #528; the epoch where the context names none, as a call's).
@@ -484,10 +504,7 @@ impl FormatDoc for SlidesDoc {
     fn validation(&self, at: &AnyVersion) -> Option<Validation> {
         Some(match self.read(at) {
             Ok(deck) => self.validation_of(&deck),
-            Err(SlidesError::Package(OpcError::Xml { part, .. } | OpcError::NoPart(part))) => {
-                Validation::unreadable(&part, self.baseline.len())
-            }
-            Err(_) => Validation::unreadable(&self.presentation, self.baseline.len()),
+            Err(error) => self.unreadable(&error),
         })
     }
 
@@ -503,7 +520,10 @@ impl FormatDoc for SlidesDoc {
         let renumbered = made
             .and_then(|m| m.downcast_ref::<Renumbered>())
             .map(|r| r.0.as_slice());
-        Some(self.checks_of(&self.deck(at).ok()?, renumbered.unwrap_or_default(), touched, context))
+        Some(match self.read(at) {
+            Ok(deck) => self.checks_of(&deck, renumbered.unwrap_or_default(), touched, context),
+            Err(error) => self.unreadable_checks(&error),
+        })
     }
 
     /// A batch's checks: what its ops touched read from what it changed (each slide, layout
@@ -517,7 +537,10 @@ impl FormatDoc for SlidesDoc {
         context: &CallContext,
         _cancel: &ooxml_session::CallCancel<'_>,
     ) -> Option<Map<String, Value>> {
-        let now = self.deck(after).ok()?;
+        let now = match self.read(after) {
+            Ok(now) => now,
+            Err(error) => return Some(self.unreadable_checks(&error)),
+        };
         let then = before.and_then(|b| self.deck(b).ok());
         let touched: Vec<String> = then
             .as_ref()

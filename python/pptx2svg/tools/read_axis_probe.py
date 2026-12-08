@@ -43,7 +43,7 @@ import pypdfium2.raw as raw
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 sys.path.insert(
-    0, str(Path(__file__).resolve().parent.parent / "packages/pptx2svg-fonts/src")
+    0, str(Path(__file__).resolve().parents[2] / "ooxml-fonts/src")
 )
 from make_axis_probe import FRAME_OFF, probes_for  # noqa: E402
 

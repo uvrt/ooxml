@@ -39,13 +39,13 @@ impl ooxml_base::Cancel for Never {
 
 const W: &str = r#"xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main""#;
 
-/// The open faces the repository ships (pptx2svg-fonts), Calibri laid out with Carlito.
+/// The open faces the repository ships (ooxml-fonts), Calibri laid out with Carlito.
 fn engine() -> PageEngine {
     let folder = Folder {
         location: Location::Folder,
         path: concat!(
             env!("CARGO_MANIFEST_DIR"),
-            "/../../python/pptx2svg/packages/pptx2svg-fonts/src/pptx2svg_fonts/files"
+            "/../../python/ooxml-fonts/src/ooxml_fonts/files"
         )
         .to_owned(),
     };

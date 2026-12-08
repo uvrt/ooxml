@@ -101,7 +101,7 @@ pub fn page_families(recording: &str, document: &str) -> Vec<String> {
 fn engine() -> PageEngine {
     let folder = Folder {
         location: Location::Folder,
-        path: format!("{CRATE}/../../python/pptx2svg/packages/pptx2svg-fonts/src/pptx2svg_fonts/files"),
+        path: format!("{CRATE}/../../python/ooxml-fonts/src/ooxml_fonts/files"),
     };
     let setup = Arc::new(FontSetup::new(
         Arc::new(DiskFonts),
