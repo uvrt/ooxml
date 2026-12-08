@@ -2,8 +2,7 @@
 //! pptx VRT and corpus decks (`frozen/pptx2svg/svg/`), unit by unit: the document, the
 //! background and each member drawn. A unit differs only where the member's resolved model or
 //! text layout differs as a registered decision admits (`models-known.json`,
-//! `text-known.json`), where its drawing differs as one admits (`svg-known.json`), or where its
-//! kind is not drawn yet (counted as waiting).
+//! `text-known.json`), or where its drawing differs as one admits (`svg-known.json`).
 
 #![allow(clippy::unwrap_used, clippy::panic)]
 
@@ -43,10 +42,9 @@ fn every_frozen_slide_paints_as_pptx2svg_painted_it() {
     );
     let (slides, slides_equal, units, equal, different) = summary.totals();
     eprintln!(
-        "slide svg: {} decks, {slides} slides ({slides_equal} equal), {units} units, {equal} equal, {different} different; known {:?}; waiting {:?}",
+        "slide svg: {} decks, {slides} slides ({slides_equal} equal), {units} units, {equal} equal, {different} different; known {:?}",
         summary.decks.len(),
-        summary.known(),
-        summary.waiting()
+        summary.known()
     );
     assert!(
         summary.decks.len() >= 16 && slides >= 73,
