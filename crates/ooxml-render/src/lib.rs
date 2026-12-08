@@ -3,7 +3,7 @@
 //! ([`ooxml_scene::markup`]) under one application's drawing rules, equal to ooxml-common's
 //! `drawingml.elements.render_element` element for element.
 //!
-//! Owns: the painting pass ([`context`]), the rules as data ([`rules`]), the table measure
+//! Owns: the painting pass ([`context`]), the alignment engine over boxes ([`align`]), the rules as data ([`rules`]), the table measure
 //! text is laid out with ([`measure`]), geometry ([`geometry`]) and as path data
 //! ([`paths`]), fills and outlines ([`fill`]), Word's drawn arrowheads ([`arrowhead`]),
 //! effects ([`effect`]), text bodies ([`text`]), shapes, connectors, pictures and tables
@@ -14,6 +14,7 @@
 //! interpreter lock.
 #![forbid(unsafe_code)]
 
+pub mod align;
 pub mod arrowhead;
 pub mod context;
 pub mod effect;

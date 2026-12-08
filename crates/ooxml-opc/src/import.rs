@@ -33,6 +33,11 @@ pub enum Route {
     Drop,
 }
 
+/// Where each relationship of a part being placed goes ([`Importer::relationships`]): given
+/// the import and the package so far, the package then and the route.
+pub type RouteFn<'f, 's> =
+    dyn FnMut(&mut Importer<'s>, &Package, &Relationship) -> Result<(Package, Route), OpcError> + 'f;
+
 /// What a copied part may not carry, and what may be shared by its bytes.
 pub struct Rules<'r> {
     /// A relationship a copied part may not carry: the copy is refused.
@@ -192,7 +197,7 @@ impl<'s> Importer<'s> {
         target: Package,
         source_part: &str,
         new: &str,
-        route: &mut dyn FnMut(&mut Self, &Package, &Relationship) -> Result<(Package, Route), OpcError>,
+        route: &mut RouteFn<'_, 's>,
     ) -> Result<Package, OpcError> {
         let rels = rels_for(&normalize(source_part));
         if !self.source.has_part(&rels) {
