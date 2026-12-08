@@ -177,7 +177,12 @@ impl Made<'_, '_, '_> {
                 .iter()
                 .enumerate()
                 .map(|(place, &c)| {
-                    let offset = self.p.resolved.get(c).and_then(|r| r.shape).map_or(0, |s| s.z_order_offset);
+                    let offset = self
+                        .p
+                        .resolved
+                        .get(c)
+                        .and_then(|r| r.shape)
+                        .map_or(0, |s| s.z_order_offset);
                     // a moved node lands beside the sibling at its new place, on its side
                     let shift = match offset.signum() {
                         0 => 0.0,
@@ -198,9 +203,13 @@ impl Made<'_, '_, '_> {
     fn text_owners(&self, order: &[usize]) -> HashMap<usize, usize> {
         let mut owners = HashMap::new();
         for n in (0..self.p.tree.nodes.len()).filter(|&n| self.is_text(n) && !self.drawn(n)) {
-            let Some(assoc) = self.p.tree.nodes.get(n).map(|x| &x.assoc) else { continue };
+            let Some(assoc) = self.p.tree.nodes.get(n).map(|x| &x.assoc) else {
+                continue;
+            };
             let host = order.iter().copied().find(|&m| {
-                !self.is_text(m) && !owners.contains_key(&m) && self.p.tree.nodes.get(m).is_some_and(|x| &x.assoc == assoc)
+                !self.is_text(m)
+                    && !owners.contains_key(&m)
+                    && self.p.tree.nodes.get(m).is_some_and(|x| &x.assoc == assoc)
             });
             if let Some(m) = host {
                 owners.insert(m, n);
@@ -213,11 +222,16 @@ impl Made<'_, '_, '_> {
         let placed = self.placed(n)?;
         let resolved = self.p.resolved.get(n)?;
         let kind = resolved.shape.and_then(|s| s.kind.as_deref())?;
-        let saved = resolved.saved.and_then(|s| self.points.get(&std::ptr::from_ref(s))).copied();
+        let saved = resolved
+            .saved
+            .and_then(|s| self.points.get(&std::ptr::from_ref(s)))
+            .copied();
         let dsp = |name: &str| Owned::named(Some("dsp"), name, Some(NS_DSP));
         let mut sp = dsp("sp").with_attr(
             "modelId",
-            saved.and_then(|pt| attr(pt, "modelId")).unwrap_or(&self.p.tree.nodes.get(n)?.assoc),
+            saved
+                .and_then(|pt| attr(pt, "modelId"))
+                .unwrap_or(&self.p.tree.nodes.get(n)?.assoc),
         );
         sp.push(
             dsp("nvSpPr")
@@ -252,7 +266,11 @@ impl Made<'_, '_, '_> {
         let style = self.style(n);
         // a style naming no fill (or line) is written as none, as PowerPoint writes it
         let quick = self.quick_style(n);
-        let unstyled = |name: &str| quick.and_then(|q| child(q, name)).is_some_and(|r| attr(r, "idx") == Some("0"));
+        let unstyled = |name: &str| {
+            quick
+                .and_then(|q| child(q, name))
+                .is_some_and(|r| attr(r, "idx") == Some("0"))
+        };
         if unstyled("fillRef") && !by_hand.iter().any(|e| local(e).ends_with("Fill")) {
             properties.push(a("noFill"));
         }
@@ -315,7 +333,11 @@ impl Made<'_, '_, '_> {
         match attr(list, "meth").unwrap_or("span") {
             "repeat" | "cycle" => colours.get(index % colours.len()).map(|c| Owned::open(c)),
             _ => {
-                let t = if count > 1 { index as f64 / (count - 1) as f64 } else { 0.0 } * last as f64;
+                let t = if count > 1 {
+                    index as f64 / (count - 1) as f64
+                } else {
+                    0.0
+                } * last as f64;
                 let from = (t.floor() as usize).min(last);
                 let (first, next) = (colours.get(from)?, colours.get((from + 1).min(last))?);
                 let mut out = Owned::open(first);
@@ -355,14 +377,20 @@ impl Made<'_, '_, '_> {
         let mut empty = None;
         let mut all_bulleted = true;
         for (id, _) in node.into_iter().flat_map(|x| &x.presents) {
-            let Some(at) = self.data.points.iter().position(|pt| pt.id == id.as_str()) else { continue };
+            let Some(at) = self.data.points.iter().position(|pt| pt.id == id.as_str()) else {
+                continue;
+            };
             let Some(point) = self.data.point(at) else { continue };
             let level = self.data.depth(at).saturating_sub(own);
             let by_hand = child(point.element, "prSet")
                 .and_then(|s| attr(s, "custT"))
                 .is_some_and(|v| v == "1" || v == "true");
             let bulleted = style.bullet_level.is_some_and(|b| level >= b);
-            for p in child(point.element, "t").into_iter().flat_map(elements).filter(|e| local(e) == "p") {
+            for p in child(point.element, "t")
+                .into_iter()
+                .flat_map(elements)
+                .filter(|e| local(e) == "p")
+            {
                 if crate::read::text::paragraph_text(p).trim().is_empty() {
                     empty = empty.or_else(|| Some(paragraph(p, level, bulleted, by_hand, &style, &param)));
                     continue;
@@ -444,7 +472,9 @@ fn paragraph<'p>(
 ) -> Owned {
     let size = style.size(level);
     let stated = elements(p).find(|e| local(e) == "pPr");
-    let rtl = stated.and_then(|s| attr(s, "rtl")).is_some_and(|v| v == "1" || v == "true");
+    let rtl = stated
+        .and_then(|s| attr(s, "rtl"))
+        .is_some_and(|v| v == "1" || v == "true");
     let align = match (level > 0 || bulleted, rtl) {
         (false, false) => param("parTxLTRAlign").unwrap_or("ctr"),
         (false, true) => param("parTxRTLAlign").unwrap_or("ctr"),
@@ -510,7 +540,11 @@ fn xfrm(mut name: Owned, rect: &super::geometry::Rect, rotation: f64) -> Owned {
         name.set_attr("rot", &emu(rotation * 60_000.0));
     }
     name.with(a("off").with_attr("x", &emu(rect.x)).with_attr("y", &emu(rect.y)))
-        .with(a("ext").with_attr("cx", &emu(rect.width)).with_attr("cy", &emu(rect.height)))
+        .with(
+            a("ext")
+                .with_attr("cx", &emu(rect.width))
+                .with_attr("cy", &emu(rect.height)),
+        )
 }
 
 /// Hue, saturation and lightness (0–1) of red, green and blue (0–1).
@@ -521,7 +555,11 @@ fn hsl([r, g, b, _]: [f64; 4]) -> [f64; 3] {
     if d <= 0.0 {
         return [0.0, 0.0, l];
     }
-    let s = if l > 0.5 { d / (2.0 - max - min) } else { d / (max + min) };
+    let s = if l > 0.5 {
+        d / (2.0 - max - min)
+    } else {
+        d / (max + min)
+    };
     let h = if (max - r).abs() < f64::EPSILON {
         (g - b) / d + if g < b { 6.0 } else { 0.0 }
     } else if (max - g).abs() < f64::EPSILON {

@@ -8,10 +8,10 @@
 use crate::slides_diagrams::{diagrams, DiagramParts};
 use crate::slides_text::MEASURE;
 use ooxml_drawingml::diagram::drawing::drawing_part;
-use ooxml_drawingml::read::theme::theme as read_theme;
-use ooxml_slides_layout::diagram::diagram_faces;
 use ooxml_drawingml::diagram::layout::{geometry, presentation, DataModel, LayoutDef, Measuring, Placed, Rect};
+use ooxml_drawingml::read::theme::theme as read_theme;
 use ooxml_opc::Package;
+use ooxml_slides_layout::diagram::diagram_faces;
 use ooxml_text::Faces;
 use ooxml_xml::view::{attr, child, elements, local};
 use ooxml_xml::Element;
@@ -172,7 +172,9 @@ fn faces_of(package: &Package, owner: &str, model: &Element) -> [Option<String>;
         .and_then(|l| follow(&l, "/slideMaster"))
         .and_then(|m| follow(&m, "/theme"))
         .and_then(|t| package.tree(&t).ok().flatten());
-    theme.map_or_else(Default::default, |t| diagram_faces(&read_theme(t.root()).fonts.minor, model))
+    theme.map_or_else(Default::default, |t| {
+        diagram_faces(&read_theme(t.root()).fonts.minor, model)
+    })
 }
 
 /// Every diagram of `package` with a cached drawing, its geometry compared.

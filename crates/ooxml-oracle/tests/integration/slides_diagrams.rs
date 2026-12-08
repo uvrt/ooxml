@@ -107,7 +107,10 @@ fn every_laid_out_diagram_draws_as_powerpoint_saved_it() {
             }
         }
     }
-    eprintln!("diagram drawings: {drawn} made, {undrawn} left to 4c, {} off T0", off.len());
+    eprintln!(
+        "diagram drawings: {drawn} made, {undrawn} left to 4c, {} off T0",
+        off.len()
+    );
     assert!(drawn >= 13, "the repository's vList2 and default diagrams are drawn");
     assert_eq!(undrawn, 1, "hierarchy6 waits for 4c");
     assert!(off.is_empty(), "{off:#?}");

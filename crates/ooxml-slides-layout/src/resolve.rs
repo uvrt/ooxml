@@ -542,7 +542,8 @@ impl<'d> SheetContext<'d> {
             return None;
         }
         let package = self.deck.package();
-        let drawing = match CachedDrawing::read(package, part, frame.fallback.as_deref(), &Compatibility::powerpoint()) {
+        let drawing = match CachedDrawing::read(package, part, frame.fallback.as_deref(), &Compatibility::powerpoint())
+        {
             Ok(drawing) => drawing,
             Err(DrawingGap::NoCachedDrawing | DrawingGap::NoShapeTree) => {
                 let size = transform_of(frame.xfrm.as_ref());

@@ -77,7 +77,9 @@ pub fn main(args: Vec<String>) -> ExitCode {
         .unwrap_or(1280);
     let (mut diagrams, mut held, mut unmade) = (0, 0, 0);
     for (reference, input) in pairs {
-        let (Some(cached), Some(made)) = (open(&reference), open(&input)) else { continue };
+        let (Some(cached), Some(made)) = (open(&reference), open(&input)) else {
+            continue;
+        };
         let compared = match compare_made(&cached, &made) {
             Ok(c) => c,
             Err(e) => {
@@ -86,7 +88,10 @@ pub fn main(args: Vec<String>) -> ExitCode {
                 continue;
             }
         };
-        let stem = input.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+        let stem = input
+            .file_stem()
+            .map(|s| s.to_string_lossy().into_owned())
+            .unwrap_or_default();
         let mut drawn = Vec::new();
         for c in &compared {
             diagrams += 1;

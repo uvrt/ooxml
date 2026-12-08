@@ -11,9 +11,9 @@ use super::fill::{blip_effects, effects, fill, line, relative_rect, shape_style,
 use super::geometry::{geometry, geometry_spec, group_xfrms, text_rect, xfrm};
 use super::text::text_body;
 use super::{int_of, is_true, non_empty, or, owned, NS_R};
-use crate::tree::{DiagramIds, 
-    Connector, Frame, Group, Node, NodeInfo, Picture, Placeholder, Shape, Table, TableCell, TableRegions, TableRow,
-    TextRect,
+use crate::tree::{
+    Connector, DiagramIds, Frame, Group, Node, NodeInfo, Picture, Placeholder, Shape, Table, TableCell, TableRegions,
+    TableRow, TextRect,
 };
 use ooxml_schema::{a, mc};
 use ooxml_xml::view::{attr_ns, elements};

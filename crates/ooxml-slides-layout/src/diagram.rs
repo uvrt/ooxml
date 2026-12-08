@@ -13,7 +13,9 @@
 
 use ooxml_colour::ColourContext;
 use ooxml_drawingml::diagram::drawing::CachedDrawing;
-use ooxml_drawingml::diagram::layout::{drawing, geometry, lays_out, presentation, DataModel, LayoutDef, Looks, Measuring};
+use ooxml_drawingml::diagram::layout::{
+    drawing, geometry, lays_out, presentation, DataModel, LayoutDef, Looks, Measuring,
+};
 use ooxml_drawingml::read::colour::colour_node;
 use ooxml_drawingml::read::theme::{FontCollection, EAST_ASIAN_SCRIPTS};
 use ooxml_drawingml::read::tree::Compatibility;

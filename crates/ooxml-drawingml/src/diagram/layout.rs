@@ -24,7 +24,7 @@ mod geometry_tests;
 mod tests;
 
 pub use definition::{LayoutDef, NotALayout};
-pub use made::{drawing, ColourOf, Looks};
 pub use geometry::{geometry, lays_out, Geometry, Measuring, Placed, Rect};
+pub use made::{drawing, ColourOf, Looks};
 pub use points::{DataModel, ModelError};
 pub use presentation::{presentation, saved_tree, PresNode, PresTree, Presentation, Resolved, Style, TooDeep};

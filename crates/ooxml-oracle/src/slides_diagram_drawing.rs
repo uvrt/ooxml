@@ -125,7 +125,13 @@ pub fn compare_made(reference: &Package, input: &Package) -> Result<Vec<DrawingC
             };
             for (n, (a, b)) in shapes.iter().zip(ours.into_iter().flatten()).enumerate() {
                 let mut found = Vec::new();
-                walk(&element_json(a), &element_json(b), &mut Vec::new(), &n.to_string(), &mut found);
+                walk(
+                    &element_json(a),
+                    &element_json(b),
+                    &mut Vec::new(),
+                    &n.to_string(),
+                    &mut found,
+                );
                 for (field, at, x, y) in found {
                     let into = if SIZED.iter().any(|s| field.contains(s)) {
                         &mut compared.sized
