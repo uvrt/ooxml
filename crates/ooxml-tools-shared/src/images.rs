@@ -4,7 +4,9 @@
 //! width and the faces it is drawn with ([`page_key`]) -- so a page an edit left as it was is
 //! not drawn again; a sheet whole, by its tiles and tiling ([`sheet_key`]); and the rasters
 //! made for a document's faces (the last few). Least recently used go first, within
-//! [`MAX_IMAGES`] and the session's memory budget.
+//! [`MAX_IMAGES`], the bytes of PNG the application bounds the store to
+//! (`Limits.image_cache_bytes`, as 0.1's toolbox store: an image larger than the whole bound
+//! is drawn and returned but not kept) and the session's memory budget.
 //!
 //! Must not: draw, or hold anything but bytes and rasters (no document, no layout).
 
@@ -34,16 +36,24 @@ struct Kept {
     notes: PictureNotes,
 }
 
+/// The images kept, least recently used first, and their bytes of PNG.
+#[derive(Default)]
+struct Images {
+    kept: VecDeque<Kept>,
+    bytes: u64,
+}
+
 /// What a document keeps of its drawn pages.
 pub struct ImageStore<R> {
     budget: Option<Arc<dyn CacheBudget>>,
-    images: Mutex<VecDeque<Kept>>,
+    max_bytes: Option<u64>,
+    images: Mutex<Images>,
     rasters: Mutex<VecDeque<(Digest, Arc<R>)>>,
 }
 
 impl<R> std::fmt::Debug for ImageStore<R> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let images = self.images.lock().unwrap_or_else(PoisonError::into_inner).len();
+        let images = self.images.lock().unwrap_or_else(PoisonError::into_inner).kept.len();
         f.debug_struct("ImageStore")
             .field("images", &images)
             .finish_non_exhaustive()
@@ -52,17 +62,19 @@ impl<R> std::fmt::Debug for ImageStore<R> {
 
 impl<R> Default for ImageStore<R> {
     fn default() -> ImageStore<R> {
-        ImageStore::new(None)
+        ImageStore::new(None, None)
     }
 }
 
 impl<R> ImageStore<R> {
-    /// A store whose images count against `budget` (`None`: within [`MAX_IMAGES`] only).
+    /// A store whose images count against `budget` and keep at most `max_bytes` of PNG
+    /// (`None` each: within [`MAX_IMAGES`] only).
     #[must_use]
-    pub fn new(budget: Option<Arc<dyn CacheBudget>>) -> ImageStore<R> {
+    pub fn new(budget: Option<Arc<dyn CacheBudget>>, max_bytes: Option<u64>) -> ImageStore<R> {
         ImageStore {
             budget,
-            images: Mutex::new(VecDeque::new()),
+            max_bytes,
+            images: Mutex::new(Images::default()),
             rasters: Mutex::new(VecDeque::new()),
         }
     }
@@ -77,41 +89,52 @@ impl<R> ImageStore<R> {
     #[must_use]
     pub fn get_noted(&self, key: &ImageKey) -> Option<(Arc<[u8]>, PictureNotes)> {
         let mut images = self.images.lock().unwrap_or_else(PoisonError::into_inner);
-        let at = images.iter().position(|k| k.key == *key)?;
-        let kept = images.remove(at)?;
+        let at = images.kept.iter().position(|k| k.key == *key)?;
+        let kept = images.kept.remove(at)?;
         let found = (Arc::clone(&kept.png), Arc::clone(&kept.notes));
-        images.push_back(kept);
+        images.kept.push_back(kept);
         Some(found)
     }
 
     /// Keep `png` under `key`, letting the least recently used go to make room; kept not at
-    /// all where the budget cannot give it room.
+    /// all where it is larger than the bound in bytes or the budget cannot give it room.
     pub fn put(&self, key: ImageKey, png: Arc<[u8]>) {
         self.put_noted(key, png, Arc::from(Vec::new()));
     }
 
     /// [`ImageStore::put`], with what its drawing noted of its pictures.
     pub fn put_noted(&self, key: ImageKey, png: Arc<[u8]>, notes: PictureNotes) {
-        let mut images = self.images.lock().unwrap_or_else(PoisonError::into_inner);
-        if images.iter().any(|k| k.key == key) {
+        let size = png.len() as u64;
+        if self.max_bytes.is_some_and(|max| size > max) {
             return;
         }
-        while images.len() >= MAX_IMAGES {
+        let mut images = self.images.lock().unwrap_or_else(PoisonError::into_inner);
+        if images.kept.iter().any(|k| k.key == key) {
+            return;
+        }
+        while images.kept.len() >= MAX_IMAGES {
             self.let_go(&mut images);
+        }
+        if let Some(max) = self.max_bytes {
+            while images.bytes + size > max {
+                self.let_go(&mut images);
+            }
         }
         if let Some(budget) = &self.budget {
             while !budget.reserve(png.len()) {
-                if images.is_empty() {
+                if images.kept.is_empty() {
                     return;
                 }
                 self.let_go(&mut images);
             }
         }
-        images.push_back(Kept { key, png, notes });
+        images.bytes += size;
+        images.kept.push_back(Kept { key, png, notes });
     }
 
-    fn let_go(&self, images: &mut VecDeque<Kept>) {
-        if let Some(gone) = images.pop_front() {
+    fn let_go(&self, images: &mut Images) {
+        if let Some(gone) = images.kept.pop_front() {
+            images.bytes -= gone.png.len() as u64;
             if let Some(budget) = &self.budget {
                 budget.release(gone.png.len());
             }
@@ -144,11 +167,9 @@ impl<R> ImageStore<R> {
 impl<R> Drop for ImageStore<R> {
     fn drop(&mut self) {
         let images = self.images.get_mut().unwrap_or_else(PoisonError::into_inner);
-        while !images.is_empty() {
-            if let Some(gone) = images.pop_front() {
-                if let Some(budget) = &self.budget {
-                    budget.release(gone.png.len());
-                }
+        if let Some(budget) = &self.budget {
+            for gone in images.kept.drain(..) {
+                budget.release(gone.png.len());
             }
         }
     }
@@ -250,5 +271,25 @@ mod tests {
         }
         assert!(store.get(&key(0)).is_none());
         assert_eq!(store.get(&key(5)).as_deref(), Some(&[5][..]));
+    }
+
+    #[test]
+    fn the_bound_in_bytes_lets_the_least_recently_used_go() {
+        let store: ImageStore<()> = ImageStore::new(None, Some(6));
+        let key = |n: u8| Digest([n; 16]);
+        store.put(key(1), Arc::from(vec![1; 3]));
+        store.put(key(2), Arc::from(vec![2; 3]));
+        assert!(store.get(&key(1)).is_some());
+        store.put(key(3), Arc::from(vec![3; 2]));
+        // 2 went (least recently used), 1 and 3 fit in 6 bytes
+        assert!(store.get(&key(2)).is_none());
+        assert!(store.get(&key(1)).is_some() && store.get(&key(3)).is_some());
+        // larger than the whole bound: not kept, and nothing let go for it
+        store.put(key(4), Arc::from(vec![4; 7]));
+        assert!(store.get(&key(4)).is_none());
+        assert!(store.get(&key(1)).is_some() && store.get(&key(3)).is_some());
+        let none: ImageStore<()> = ImageStore::new(None, Some(1));
+        none.put(key(1), Arc::from(vec![1; 2]));
+        assert!(none.get(&key(1)).is_none());
     }
 }

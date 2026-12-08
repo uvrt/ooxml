@@ -1337,18 +1337,6 @@ at = 8
 fields = ["result.data.cached"]
 cause = "Phase 4 CS3b: the render at 2 named L2 and M0 and waits for template views (R3c-5), so slide 1 was not drawn and kept; 0.1 drew it there"
 
-# image-cache-bytes-wait-2026-12-08 (temporary, removed by the next ph4-cs PR): the host does not yet
-# take Limits.image_cache_bytes as the byte bound of the image store, so a store the toolbox bounded
-# to 1 byte still holds the slides drawn.
-
-[[difference]]
-decision = "image-cache-bytes-wait-2026-12-08"
-stream = "tests/test_parallel_render"
-case = "test_parallel_render::test_the_store_is_the_toolboxs_and_bounded_in_bytes#1"
-tool = "render"
-at = 3
-fields = ["result.data.cached"]
-cause = "Phase 4 CS3b: the session's image store is bounded by MAX_IMAGES and the cache budget, not yet by image_cache_bytes (1 here), so the repeat is cached; 0.1 kept nothing"
 # ppt_manage_slides import's refusals that offered no options name a way out (tool design rule 2;
 # one acceptance, Rust's): a slide of this deck itself, duplicate; no source_doc, open_document.
 # Compared since T5c-2b served layout: "source", an earlier call of the same case.

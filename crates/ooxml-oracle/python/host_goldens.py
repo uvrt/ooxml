@@ -166,9 +166,7 @@ ALLOWED_RULES = frozenset({1})
 #: render is drawn as wide as its smallest text's 7 px capitals need, 0.8 to 1.333 px per point, an
 #: explicit width held to that ceiling -- the user's decision, 2026-12-06 (render-width study);
 #: temporary, each removed by its port: a deck render naming a layout or master waits, so the slides
-#: it names are not kept for a later render -- main's CS3b ruling, 2026-12-08, removed by R3c-5;
-#: the image store is not yet bounded by Limits.image_cache_bytes -- main's CS3b ruling, 2026-12-08,
-#: removed by the next ph4-cs PR).
+#: it names are not kept for a later render -- main's CS3b ruling, 2026-12-08, removed by R3c-5).
 #: src/host_replay.rs's DECISIONS
 #: is the same set (its test reads this one).
 ALLOWED_DECISIONS = frozenset({"structured-problems-2026-11-25", "optimistic-batches-2026-11-25",
@@ -199,8 +197,7 @@ ALLOWED_DECISIONS = frozenset({"structured-problems-2026-11-25", "optimistic-bat
                                "xlsx-save-verify-net-2026-12-06",
                                "word-check-contrast-2026-12-06",
                                "word-automatic-white-2026-12-08",
-                               "deck-template-views-wait-2026-12-08",
-                               "image-cache-bytes-wait-2026-12-08"})
+                               "deck-template-views-wait-2026-12-08"})
 #: Repository folders whose files an input may name instead of a copy in host/inputs.
 REPOSITORY_INPUTS = (ORACLE / "fixtures", ORACLE / "corpus", ORACLE / "cases" / "inputs",
                      DOCX_AGENT / "tests" / "goldens")

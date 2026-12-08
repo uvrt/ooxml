@@ -51,6 +51,10 @@ pub struct HostSettings {
     pub image_budget: Option<usize>,
     /// The images a round may show.
     pub image_budget_per_round: Option<usize>,
+    /// The bytes of PNG each document's store of drawn images keeps at most
+    /// (`Limits.image_cache_bytes`), given to the sessions in their context's limits; `None`:
+    /// the context's own.
+    pub image_cache_bytes: Option<u64>,
     /// The ops a `batch` may hold (`Limits.max_batch_ops`).
     pub max_batch_ops: usize,
     /// How long a `batch` may run its ops (`Limits.batch_timeout`): the ops it has not
@@ -85,6 +89,7 @@ impl Default for HostSettings {
             allow_new_problems: false,
             image_budget: Some(40),
             image_budget_per_round: None,
+            image_cache_bytes: None,
             max_batch_ops: 200,
             batch_timeout: std::time::Duration::from_secs(120),
             layout_timeout: Some(Duration::from_secs(30)),
@@ -143,9 +148,13 @@ impl Host {
         &self.settings
     }
 
-    /// A new session with `context`'s ports and `config`.
+    /// A new session with `context`'s ports and `config`, its limits bounding the images
+    /// stored as the host's settings say ([`HostSettings::image_cache_bytes`]).
     #[must_use]
-    pub fn session(self: &Arc<Self>, config: SessionConfig, context: Context) -> HostSession {
+    pub fn session(self: &Arc<Self>, config: SessionConfig, mut context: Context) -> HostSession {
+        if let Some(bytes) = self.settings.image_cache_bytes {
+            context.limits.image_cache_bytes = Some(bytes);
+        }
         let registry = Registry::of(&self.formats);
         let session = Session::with_registry(config, context, self.formats.clone(), registry);
         let settings = &self.settings;
