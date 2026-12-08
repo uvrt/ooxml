@@ -19,25 +19,7 @@ impl Cancel for Never {
 fn a_deck_is_described_as_0_1_describes_it() {
     let deck = Deck::read(Package::open(Arc::from(DECK), &Limits::default()).unwrap()).unwrap();
     let arguments = Map::new();
-    let call = DeckCall {
-        deck: &deck,
-        doc: "d1",
-        tool: "describe",
-        arguments: &arguments,
-        baseline: &[],
-        language: "en-US",
-        limits: &ooxml_tools::Limits::default(),
-        date: "2026-01-05T09:00:00Z",
-        editor: None,
-        batch: false,
-        written: &[],
-        blobs: None,
-        pictures: ooxml_tools_pictures::PictureInputs::default(),
-        sources: crate::call::DeckSources::NONE,
-        checking: crate::call::DeckChecking::NONE,
-        opened: None,
-        others: crate::call::DeckOthers::NONE,
-    };
+    let call = DeckCall::bare(&deck, "describe", &arguments);
     let done = describe(&Describe { doc: "d1".into() }, &call, &Never).unwrap();
     assert_eq!(done.summary, "1 slide(s), 1 layout(s)");
     let data = done.data.unwrap();

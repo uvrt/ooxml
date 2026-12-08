@@ -207,6 +207,14 @@ fn drawn_size(stated: Option<f64>, scale: f64) -> f64 {
 /// The slide's own elements, groups looked into (0.1's `_flatten`), a group before its
 /// members.
 fn flattened(slide: &ResolvedSlide) -> Vec<&Element> {
+    let mut out = drawn_elements(slide);
+    out.retain(|e| e.layer == ooxml_slides_layout::resolve::Layer::Slide);
+    out
+}
+
+/// Every element the slide draws, its layout's and master's included, groups looked into, a
+/// group before its members.
+fn drawn_elements(slide: &ResolvedSlide) -> Vec<&Element> {
     fn walk<'s>(elements: &'s [Element], out: &mut Vec<&'s Element>) {
         for element in elements {
             out.push(element);
@@ -217,8 +225,35 @@ fn flattened(slide: &ResolvedSlide) -> Vec<&Element> {
     }
     let mut out = Vec::new();
     walk(&slide.elements, &mut out);
-    out.retain(|e| e.layer == ooxml_slides_layout::resolve::Layer::Slide);
     out
+}
+
+/// The smallest text the slide draws, its size in points (the stored autofit scale applied,
+/// as [`drawn_size`]) and its Latin face where resolved: shapes' and table cells' runs, those
+/// without ink (empty or blank), on a hidden shape, or raised or lowered (a baseline shift:
+/// drawn smaller than its size says, as Word's sizes leave them out) left out. `None`: no
+/// such text. What `render` sizes its image by (decision render-width-smallest-text-2026-12-06).
+#[must_use]
+pub fn smallest_drawn(slide: &ResolvedSlide) -> Option<(f64, Option<String>)> {
+    let mut smallest: Option<(f64, Option<String>)> = None;
+    for element in drawn_elements(slide).into_iter().filter(|e| !e.info.hidden) {
+        let bodies: Vec<&ResolvedBody> = match &element.kind {
+            Kind::Shape(look) => look.text.iter().collect(),
+            Kind::Table(look) => cells("", look).into_iter().map(|(_, body)| body).collect(),
+            _ => Vec::new(),
+        };
+        for body in bodies {
+            let scale = body.properties.font_scale;
+            let runs = body.paragraphs.iter().flat_map(|p| &p.runs);
+            for run in runs.filter(|r| !r.text.trim().is_empty() && r.properties.baseline == 0.0) {
+                let size = drawn_size(run.properties.font_size, scale);
+                if size > 0.0 && smallest.as_ref().is_none_or(|(s, _)| size < *s) {
+                    smallest = Some((size, run.properties.font_family.clone()));
+                }
+            }
+        }
+    }
+    smallest
 }
 
 /// The slide's shapes' text: each shape's address (by path), its chain, whether it is a

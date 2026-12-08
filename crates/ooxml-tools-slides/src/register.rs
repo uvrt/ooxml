@@ -33,7 +33,7 @@ pub fn register(r: &mut impl Registrar<Slides>) {
     r.read::<SaveDocument>(crate::save_document::save_document);
     r.read::<FindText>(crate::read::find_text::find_text);
     r.edit::<ReplaceText>(crate::text::replace_text::replace_text);
-    r.read::<Render>(waiting_read);
+    r.read::<Render>(crate::render::render);
     r.read::<Check>(crate::check::check);
     r.edit::<SetProperties>(waiting_edit);
     r.read::<Describe>(crate::read::describe::describe);

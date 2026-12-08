@@ -29,6 +29,7 @@ use ooxml_slides_layout::{resolve_slide, Fitting, ResolvedSlide, SheetContext};
 use ooxml_tools::problems::Validation;
 use serde_json::{Map, Value};
 use std::collections::HashMap;
+pub use text_facts::smallest_drawn;
 use text_facts::{
     size_overrides, size_overrides_json, small_text_json, text_below, Holder, Names, SizeOverride, SmallText,
 };

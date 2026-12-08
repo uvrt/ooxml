@@ -20,26 +20,7 @@ impl Cancel for Never {
 fn facts(arguments: Value) -> Value {
     let deck = Deck::read(Package::open(Arc::from(DECK), &Limits::default()).unwrap()).unwrap();
     let map = arguments.as_object().unwrap().clone();
-    let limits = ooxml_tools::Limits::default();
-    let call = DeckCall {
-        deck: &deck,
-        doc: "d1",
-        tool: "ppt_design_facts",
-        arguments: &map,
-        baseline: &[],
-        language: "en-US",
-        limits: &limits,
-        date: "2026-01-05T09:00:00Z",
-        editor: None,
-        batch: false,
-        written: &[],
-        blobs: None,
-        pictures: ooxml_tools_pictures::PictureInputs::default(),
-        sources: crate::call::DeckSources::NONE,
-        checking: crate::call::DeckChecking::NONE,
-        opened: None,
-        others: crate::call::DeckOthers::NONE,
-    };
+    let call = DeckCall::bare(&deck, "ppt_design_facts", &map);
     let (args, _) = DesignFacts::accept(arguments, Some("pptx")).unwrap();
     match design_facts(&args, &call, &Never) {
         Ok(done) => json!({"summary": done.summary, "data": done.data}),

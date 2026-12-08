@@ -1,7 +1,7 @@
 #![allow(clippy::unwrap_used, clippy::indexing_slicing)]
 
 use super::*;
-use crate::call::{DeckChecking, DeckSources};
+use crate::call::DeckChecking;
 use ooxml_opc::{Limits, Package};
 use ooxml_slides::Deck;
 use ooxml_tools::ToolArgs;
@@ -72,28 +72,13 @@ fn text_box(id: u32, paragraphs: &[&str]) -> String {
 
 fn run(deck: &Deck, arguments: Value, memo: Option<&dyn crate::CheckMemo>, batch: bool) -> Value {
     let map = arguments.as_object().unwrap().clone();
-    let limits = ooxml_tools::Limits::default();
     let call = DeckCall {
-        deck,
-        doc: "d1",
-        tool: "check",
-        arguments: &map,
-        baseline: &[],
-        language: "en-US",
-        limits: &limits,
-        date: "2026-01-05T09:00:00Z",
-        editor: None,
         batch,
-        written: &[],
-        blobs: None,
-        pictures: ooxml_tools_pictures::PictureInputs::default(),
-        sources: DeckSources::NONE,
         checking: DeckChecking {
             memo,
             ..DeckChecking::NONE
         },
-        opened: None,
-        others: crate::call::DeckOthers::NONE,
+        ..DeckCall::bare(deck, "check", &map)
     };
     let (args, _) = Check::accept(arguments, Some("pptx")).unwrap();
     match check(&args, &call, &Never) {

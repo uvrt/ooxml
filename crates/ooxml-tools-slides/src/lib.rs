@@ -37,6 +37,7 @@ pub mod read;
 #[cfg(test)]
 mod recorder;
 mod register;
+pub mod render;
 pub mod save_document;
 pub mod shapes;
 pub mod slide_refs;
@@ -51,3 +52,4 @@ pub use edit::{DeckEdit, DeckEditor, Edited, Working};
 pub use host_facts::{host_facts, picture_with_assets, FIND_ASSET, TOOL_HINTS};
 pub use minimum::{text_minimums, TextMinimums, TEXT_KINDS};
 pub use register::register;
+pub use render::{DeckDrawing, DrawnSlide, SlideAsk};

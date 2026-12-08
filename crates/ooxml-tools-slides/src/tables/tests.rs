@@ -116,29 +116,9 @@ mod reference {
         let deck = Deck::read(package.clone()).unwrap();
         let recorder = Recorder::new(package);
         let given = arguments.as_object().unwrap().clone();
-        let limits = ooxml_tools::Limits::default();
         let call = DeckCall {
-            deck: &deck,
-            doc: "d1",
-            tool: "ppt_add_table",
-            arguments: &given,
-            baseline: &[],
-            language: "en-US",
-            limits: &limits,
-            date: "2026-01-05T09:00:00Z",
             editor: Some(&recorder),
-            batch: false,
-            written: &[],
-            blobs: None,
-            pictures: ooxml_tools_pictures::PictureInputs {
-                assets: None,
-                kept: None,
-                fonts: None,
-            },
-            sources: crate::call::DeckSources::NONE,
-            checking: crate::call::DeckChecking::NONE,
-            opened: None,
-            others: crate::call::DeckOthers::NONE,
+            ..DeckCall::bare(&deck, "ppt_add_table", &given)
         };
         let reply = AddTable::accept(arguments.clone(), Some("pptx")).and_then(|(args, _)| {
             if args.measure == Some(true) {
