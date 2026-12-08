@@ -295,7 +295,8 @@ impl SheetEdit {
         let current = read_cell(node, &self.part, &|index| shared(strings, index))?;
         let kind = node.attribute(None, "t");
         Ok(match value {
-            CellWrite::Blank => current.is_none(),
+            // A shared string the table lacks reads as no value, but is not a blank cell.
+            CellWrite::Blank => current.is_none() && !(kind == Some("s") && child(node, "v").is_some()),
             CellWrite::Bool(b) => kind == Some("b") && current == Some(Value::Bool(*b)),
             CellWrite::Text(text) => {
                 let kinds: &[&str] = if cached { &["str"] } else { &["s", "inlineStr", "str"] };

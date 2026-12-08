@@ -366,11 +366,15 @@ impl FormatDoc for SheetsDoc {
     }
 
     /// The structure issues of the version `at` against those the workbook opened with
-    /// ([`crate::validation`]); `None` where a part cannot be read (the save's read-back
-    /// refuses such a file).
+    /// ([`crate::validation`]); a part that cannot be read is a new problem naming it
+    /// ([`crate::validation::unreadable`]), never a check skipped. `None` only for a version
+    /// that is not a workbook's.
     fn validation(&self, at: &AnyVersion) -> Option<Validation> {
-        let (_, read) = Self::read(at).ok()?;
-        crate::validation::validation(&self.opened, &self.baseline, read.workbook()).ok()
+        let book = Self::book(at).ok()?;
+        let checked = book
+            .read()
+            .and_then(|read| crate::validation::validation(&self.opened, &self.baseline, read.workbook()));
+        Some(checked.unwrap_or_else(|error| crate::validation::unreadable(&self.opened, &self.baseline, &error)))
     }
 
     /// xlsx-agent's summary of an opened workbook: cheap facts, no cell read -- its kind,

@@ -1,0 +1,13 @@
+{
+ "_about": "What Excel for Mac (en_US, -AppleLocale for the run) does with t=\"s\" cells (D!A1 index 0, D!A2 index 1) when the workbook relates no shared-string table (E5-2c): 'unrelated' has xl/sharedStrings.xml ('Item', 'Qty') and its override but no relationship; 'absent' has no such part. Each opened and saved as it is ('open': a repair prompt or not); when it opens, also: read (what A1:B2 show), C3 written with a text, A1 written with a text; each saved. Regenerate with caffeinate -d -i -u python3 crates/ooxml-oracle/excel/probes/no_shared_strings_probe.py.",
+ "excel": "16.106",
+ "locale": "en_US",
+ "unrelated_open": {
+  "outcome": "hang",
+  "detail": "Excel did not answer (AppleEvent time-out): no known cause in the file; the screen is locked, and System Events then sees no window of Excel's, so a repair prompt the window server did not show either cannot be told from a hang: unlock it and run again"
+ },
+ "absent_open": {
+  "outcome": "repair",
+  "detail": "Excel showed its repair prompt (an untitled window of a dialog's size, seen through the window server): the screen is locked, so it could not be read or answered, and Excel was quit"
+ }
+}
