@@ -16,3 +16,6 @@ venv/
 # Editors and systems
 .DS_Store
 ~$*
+
+# The local font profile (crates/ooxml-fonts/tools/font_profile.py): paths of one machine's licensed faces
+/crates/ooxml-fonts/tools/font-profile.local.json

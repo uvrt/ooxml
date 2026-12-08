@@ -449,7 +449,7 @@ class FontToolsTextMeasurer:
 
         Under the feature (the default) read straight out of GPOS, with the legacy
         ``kern`` table as the fallback for a face that has one and no feature -- the same
-        two sources ``tools/extract_font_metrics.py`` bakes the static tables from, so
+        two sources ``crates/ooxml-fonts/tools/extract_font_metrics.py`` bakes the static tables from, so
         this measurer and the default one answer alike for a face that appears in both.
         Under ``"legacy"`` the legacy table alone; a face is variable when it has an
         ``fvar`` table (:class:`~ooxml_common.text.kerning.KerningSource`).
@@ -491,7 +491,7 @@ def font_kern_units(font, first: str, second: str, source: KerningSource = FEATU
     """One pair's ``kern`` adjustment, in the file's own units, from the table ``source``
     names for the face.
 
-    The feature mirrors ``tools/extract_font_metrics.py``: within one lookup the first
+    The feature mirrors ``crates/ooxml-fonts/tools/extract_font_metrics.py``: within one lookup the first
     subtable that *covers* the pair wins and the rest of that lookup is skipped, while
     separate lookups each get a pass and their adjustments add.  A face with no GPOS
     ``kern`` feature but a legacy ``kern`` table falls back to that.
