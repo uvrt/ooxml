@@ -84,23 +84,10 @@ fn run(args: &XlsxManageSheets, call: &BookCall<'_>) -> Result<ToolResult<Value>
         (_, Some(text)) => Some(reached(call, &text)?),
     };
     let act = match (action, target) {
-        (ManageSheetsAction::Add, _) => {
-            let index = match args.position {
-                Some(position) if position < 1 => {
-                    return Err(invalid(call, "position is 1 for the first tab".into(), "position"));
-                }
-                Some(position) => Some(
-                    usize::try_from(position - 1)
-                        .unwrap_or(usize::MAX)
-                        .min(call.book.sheets().len()),
-                ),
-                None => None,
-            };
-            Act::Add {
-                name: name.unwrap_or_default(),
-                index,
-            }
-        }
+        (ManageSheetsAction::Add, _) => Act::Add {
+            name: name.unwrap_or_default(),
+            index: index_of(args.position, call)?,
+        },
         (ManageSheetsAction::Rename, Some(target)) => Act::Rename(target, name.unwrap_or_default()),
         (ManageSheetsAction::Hide, Some(target)) => Act::State(target, "hidden"),
         (ManageSheetsAction::Unhide, Some(target)) => Act::State(target, "visible"),
@@ -136,6 +123,20 @@ fn run(args: &XlsxManageSheets, call: &BookCall<'_>) -> Result<ToolResult<Value>
     }
     done.data = Some(data);
     Ok(ToolResult::done(done))
+}
+
+/// The tab `position` names (1 the first), as a place among the sheets (0.1 takes one past
+/// the end as the end).
+fn index_of(position: Option<i64>, call: &BookCall<'_>) -> Result<Option<usize>, ToolError> {
+    match position {
+        Some(position) if position < 1 => Err(invalid(call, "position is 1 for the first tab".into(), "position")),
+        Some(position) => Ok(Some(
+            usize::try_from(position - 1)
+                .unwrap_or(usize::MAX)
+                .min(call.book.sheets().len()),
+        )),
+        None => Ok(None),
+    }
 }
 
 fn action_name(action: ManageSheetsAction) -> &'static str {
