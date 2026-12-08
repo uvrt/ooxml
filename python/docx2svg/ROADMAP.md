@@ -6622,10 +6622,12 @@ suite, VRT snapshots and fidelity baselines byte-identical). **The rules:**
   overrides the line style's parts it states. **11 / 11** fills and outlines (0 before).
 * **A text box's automatic text** takes its style's `fontRef` colour where it names one,
   whatever the fill (`tx1` on navy stays black, `lt1` on cream is white); without one, it
-  is **white on a solid fill whose Rec. 601 luma is below 74** and black otherwise: grey
-  `48` (72) and darker, `E00000` (67), `C00000`, `404000` turn it white, grey `4C` (76),
-  `008000` (75.1), `7030A0`, `4472C4` leave it black -- the threshold lies between 72 and
-  75.1 (`drawing.automatic_text_colour`). **48 / 48** (27 before).
+  is **white on a solid fill where 30 R + 59 G + 11 B is below 6000** and black otherwise
+  (corrected 2026-12-08, lane ph4-wf WF1: this note first said Rec. 601 luma below 74,
+  grey `48`, `E00000` white; Word 16.106 on screen draws grey `34`, `38`, `A00000`, `0000C0`,
+  `404000`, `602060` white and grey `3C` to `50`, `D00000`, `E00000`, `008000` black --
+  dml-15's two rows captured alone, and probe C1's sweeps: grey `3B` / `3C`, red `C7` / `C8`,
+  green `65` / `66`). The Rust core's rule is `ooxml_word_layout::paint::white_on`.
 * **`a:grpFill`** is the group's fill spread over the group's box (a gradient runs across
   the whole group), passed down through a group that states none; with no group fill it
   draws nothing -- which is how a heading converted to letter outlines is filled.
