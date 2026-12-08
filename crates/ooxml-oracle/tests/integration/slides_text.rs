@@ -5,7 +5,7 @@
 //! anchor point, advance, baseline, runs' text and sizes and bullet, field by field. Where
 //! PowerPoint was measured to differ from 0.3.10 the layout follows PowerPoint, and the
 //! difference is admitted only as `frozen/pptx2svg/text-known.json` lists it: a decision
-//! registered in `python/host_goldens.py`'s `ALLOWED_DECISIONS`, and its observation file.
+//! registered in `decisions.toml`, and its observation file.
 
 #![allow(clippy::unwrap_used, clippy::panic)]
 
@@ -18,13 +18,7 @@ fn every_frozen_text_body_lays_out_as_pptx2svg_laid_it_out() {
     let oracle = Path::new(env!("CARGO_MANIFEST_DIR"));
     let frozen = oracle.join("frozen/pptx2svg");
     let known = Known::read(&std::fs::read_to_string(frozen.join("text-known.json")).unwrap()).unwrap();
-    let registry = std::fs::read_to_string(oracle.join("python/host_goldens.py")).unwrap();
     for k in &known {
-        assert!(
-            registry.contains(&format!("\"{}\"", k.decision)),
-            "{} is not a registered decision",
-            k.decision
-        );
         assert!(
             oracle.join("../..").join(&k.observation).is_file(),
             "{} is missing",

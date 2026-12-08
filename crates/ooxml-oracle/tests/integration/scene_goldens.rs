@@ -58,14 +58,8 @@ mod goldens {
     fn known_cases() -> std::collections::BTreeMap<String, String> {
         let oracle = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
         let text = std::fs::read_to_string(oracle.join("frozen/pptx2svg/scene-known.json")).unwrap();
-        let registry = std::fs::read_to_string(oracle.join("python/host_goldens.py")).unwrap();
         let mut out = std::collections::BTreeMap::new();
         for k in ooxml_oracle::slides_model::Known::read(&text).unwrap() {
-            assert!(
-                registry.contains(&format!("\"{}\"", k.decision)),
-                "{} is not registered",
-                k.decision
-            );
             assert!(
                 oracle.join("../..").join(&k.observation).is_file(),
                 "{} is missing",

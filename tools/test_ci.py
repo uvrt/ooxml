@@ -121,7 +121,8 @@ class PlanTest(unittest.TestCase):
         self.assertEqual(ci.affected(["crates/ooxml-oracle/known-differences.toml"]), [])
         # the host goldens: docx streams replayed there, mixed ones (a workbook) in xlsx-agent's
         for path in ("crates/ooxml-oracle/host/mixed/features/datasets.jsonl",
-                     "crates/ooxml-oracle/python/host_goldens.py", "crates/ooxml-oracle/python/host_features.py"):
+                     "crates/ooxml-oracle/python/host_goldens.py", "crates/ooxml-oracle/python/host_features.py",
+                     "crates/ooxml-oracle/decisions.toml"):
             self.assertEqual(ci.affected([path]), ["docx-agent", "xlsx-agent"], path)
         # what the Office oracles share: the window capture (PowerPoint, Word), the cleaning of
         # every oracle's detail (Excel's too)
