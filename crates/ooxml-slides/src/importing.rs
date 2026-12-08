@@ -15,7 +15,7 @@
 //! Must not: choose the layout (the caller maps it by name), draw a slide id, change the
 //! source package, or write a slide's text or its facts.
 
-use crate::ids::TEMPLATE_ID_BASE;
+use crate::layout_list::{listed, next_template_id};
 use crate::new_parts::notes::{ensure_master, CT_NOTES_SLIDE};
 use crate::new_parts::{p, CT, R, REL};
 use crate::slide_list::{with_creation_id_renewed, with_listed, without_comments};
@@ -25,7 +25,7 @@ use ooxml_opc::write::{unused_name, with_override, with_relationship};
 use ooxml_opc::{Package, Relationship};
 use ooxml_schema::orders::local::PRESENTATION;
 use ooxml_xml::owned::Owned;
-use ooxml_xml::view::{attr, attr_ns, child, elements, local};
+use ooxml_xml::view::{attr_ns, local};
 use ooxml_xml::Element;
 use std::sync::Arc;
 
@@ -202,36 +202,7 @@ fn brought_layout(
         }
         importer.followed(now, relationship)
     })?;
-    let (out, rel_id) = with_relationship(&out, master, &format!("{REL}slideLayout"), &part)?;
-    let out = if out
-        .relationships(&part)?
-        .targets_of_type(&format!("{REL}slideMaster"))
-        .next()
-        .is_none()
-    {
-        with_relationship(&out, &part, &format!("{REL}slideMaster"), master)?.0
-    } else {
-        out
-    };
-    let entry = p("sldLayoutId")
-        .with_attr("id", &next_template_id(&out, presentation)?.to_string())
-        .with_ns_attr(("r", R), "id", &rel_id);
-    let tree = out
-        .tree(master)?
-        .ok_or_else(|| SlidesError::Unwritable(format!("{master} is not XML")))?;
-    let mut root = Owned::open(tree.root());
-    match root.place("sldLayoutIdLst") {
-        Some(at) => {
-            if let Some(list) = root.at(at) {
-                list.push(entry);
-            }
-        }
-        None => {
-            let at = root.place("clrMap").or_else(|| root.place("cSld")).map_or(0, |k| k + 1);
-            root.insert(at, p("sldLayoutIdLst").with(entry));
-        }
-    }
-    let out = out.with_tree(master, tree.with_root(Arc::new(root.close())))?;
+    let (out, _) = listed(&out, presentation, master, &part, None)?;
     Ok((out, part))
 }
 
@@ -277,40 +248,6 @@ fn brought_master(
     list.push(entry);
     let out = out.with_tree(presentation, tree.with_root(Arc::new(root.close())))?;
     Ok((out, part))
-}
-
-/// One more than the largest `sldMasterId` or `sldLayoutId` of the deck: they share one id
-/// space (0.1's `_next_template_id`).
-fn next_template_id(package: &Package, presentation: &str) -> Result<u64, SlidesError> {
-    let whole = |e: &Element| {
-        attr(e, "id")
-            .filter(|v| v.chars().all(|c| c.is_ascii_digit()))
-            .and_then(|v| v.parse::<u64>().ok())
-    };
-    let mut used = vec![TEMPLATE_ID_BASE - 1];
-    let Some(tree) = package.tree(presentation)? else {
-        return Ok(TEMPLATE_ID_BASE);
-    };
-    let related = package.relationships(presentation)?;
-    for entry in child(tree.root(), "sldMasterIdLst")
-        .into_iter()
-        .flat_map(|l| elements(l).filter(|e| local(e) == "sldMasterId"))
-    {
-        used.extend(whole(entry));
-        let master = attr_ns(entry, R, "id")
-            .and_then(|id| related.get(id))
-            .and_then(|r| r.target_part.clone());
-        let Some(root) = master.map(|m| package.tree(&m)).transpose()?.flatten() else {
-            continue;
-        };
-        for layout in child(root.root(), "sldLayoutIdLst")
-            .into_iter()
-            .flat_map(|l| elements(l).filter(|e| local(e) == "sldLayoutId"))
-        {
-            used.extend(whole(layout));
-        }
-    }
-    Ok(used.into_iter().max().unwrap_or(TEMPLATE_ID_BASE - 1) + 1)
 }
 
 /// The source's notes page copied for the new slide `slide_part`, on the deck's notes

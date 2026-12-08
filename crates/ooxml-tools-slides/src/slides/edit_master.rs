@@ -1,20 +1,21 @@
 //! Owns: `ppt_edit_master` (pptx-agent 0.1.27's, its `tools/slides.py`): a layout
 //! placeholder's prompt (`set_prompt`, [`prompt`]), Insert > Header & Footer (`set_footer`,
 //! [`footer`]) and a layout's new placeholder or its copies on slides (`add_placeholder`,
-//! [`placeholder`]), each with 0.1's reply and refusals. The layout actions are refused as not
-//! supported yet (T5d-2).
+//! [`placeholder`]) and the layouts themselves (`add_layout`, `duplicate_layout`,
+//! `rename_layout`, `delete_layout`, [`layouts`]), each with 0.1's reply and refusals.
 //!
 //! Must not: write a new placeholder's XML (`ooxml_slides::new_shapes::placeholder`), or change
 //! the deck but through the call's editor.
 
 use crate::args::{EditMaster, EditMasterAction};
-use crate::call::{not_supported, DeckCall};
+use crate::call::DeckCall;
 use ooxml_tools::{Refusal, ToolError, ToolResult, TryCall, WayOut};
 use ooxml_xml::view::{child, elements, local};
 use ooxml_xml::Element;
 use serde_json::Value;
 
 mod footer;
+mod layouts;
 mod placeholder;
 mod prompt;
 
@@ -28,7 +29,10 @@ pub fn edit_master(args: &EditMaster, call: &DeckCall<'_>) -> ToolResult<Value> 
         EditMasterAction::SetPrompt => prompt::set_prompt(args, call),
         EditMasterAction::SetFooter => footer::set_footer(args, call),
         EditMasterAction::AddPlaceholder => placeholder::add_placeholder(args, call),
-        _ => Err(not_supported(call)),
+        EditMasterAction::AddLayout => layouts::add_layout(args, call),
+        EditMasterAction::DuplicateLayout => layouts::duplicate_layout(args, call),
+        EditMasterAction::RenameLayout => layouts::rename_layout(args, call),
+        EditMasterAction::DeleteLayout => layouts::delete_layout(args, call),
     };
     match result {
         Ok(done) => ToolResult::done(done),
@@ -48,7 +52,13 @@ fn internal(e: &dyn std::fmt::Display) -> ToolError {
 
 /// 0.1's `invalid_arguments` refusal `message` (at `field`, where 0.1 names one), its way out
 /// the call made again with `fill` set to `example` for the caller to replace (rule 2).
-fn refused(call: &DeckCall<'_>, message: String, field: Option<&str>, fill: &str, example: Value) -> ToolError {
+pub(super) fn refused(
+    call: &DeckCall<'_>,
+    message: String,
+    field: Option<&str>,
+    fill: &str,
+    example: Value,
+) -> ToolError {
     let mut arguments = call.arguments.clone();
     arguments.insert(fill.to_owned(), example);
     let retry = TryCall {

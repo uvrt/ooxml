@@ -1,7 +1,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
 
 use super::{add_slide, manage_slides};
-use crate::args::{AddSlide, DraftSlides, EditMaster, ManageSlides};
+use crate::args::{AddSlide, DraftSlides, EditMaster, ManageSlides, SetTheme};
 use crate::call::DeckCall;
 use crate::recorder::Recorder;
 use ooxml_opc::{Limits, Package};
@@ -140,6 +140,9 @@ fn step_with(
         }
         "ppt_edit_master" => {
             EditMaster::accept(arguments.clone(), Some("pptx")).map(|(a, w)| (super::edit_master(&a, &call), w))
+        }
+        "ppt_set_theme" => {
+            SetTheme::accept(arguments.clone(), Some("pptx")).map(|(a, w)| (super::set_theme(&a, &call), w))
         }
         _ => ManageSlides::accept(arguments.clone(), Some("pptx")).map(|(a, w)| (manage_slides(&a, &call), w)),
     };
@@ -635,7 +638,7 @@ fn a_picture_naming_no_image_blob_is_refused_with_the_images_there_are() {
     assert!(after.part_names().iter().all(|n| !n.starts_with("ppt/slides/")));
 }
 
-/// 0.1.27's `ppt_edit_master` set_prompt, set_footer and add_placeholder on made-up decks after
+/// 0.1.27's `ppt_edit_master` (every action) and `ppt_set_theme` on made-up decks after
 /// its tests' `template` (test_masters.py) and `run_deck` (test_layout_placeholders.py)
 /// (ph4-t2/t5d1/ref/ref_master.py), at the harness's call date.
 const MASTER_REFERENCE: &str = include_str!("master-0.1.json");
@@ -645,9 +648,9 @@ const MASTER_DECKS: [(&str, &[u8]); 2] = [
 ];
 
 #[test]
-fn prompts_footers_and_layout_placeholders_are_written_as_0_1_writes_them() {
+fn masters_layouts_and_the_theme_are_edited_as_0_1_edits_them() {
     let cases: Vec<Value> = serde_json::from_str(MASTER_REFERENCE).unwrap();
-    assert_eq!(cases.len(), 56);
+    assert_eq!(cases.len(), 112);
     for case in cases {
         let name = case["case"].as_str().unwrap();
         let bytes = MASTER_DECKS.iter().find(|(k, _)| *k == case["deck"]).unwrap().1;
@@ -675,13 +678,34 @@ fn a_prompt_on_a_slide_is_refused_with_a_layout_placeholder_to_take() {
     assert!(error.way_out().is_some());
 }
 
+/// The call a refusal's way out offers (rule 2).
+fn retry_of(error: &ToolError) -> Map<String, Value> {
+    error.way_out().and_then(|w| w.try_call()).unwrap().arguments.clone()
+}
+
 #[test]
-fn layout_actions_wait_for_their_port() {
+fn a_layout_in_use_or_a_taken_name_is_refused_with_a_call_that_works() {
     let deck = Package::open(Arc::from(MASTER_DECKS[0].1), &Limits::default()).unwrap();
-    let (reply, _) = step(
-        &deck,
-        "ppt_edit_master",
-        &json!({"doc": "d1", "action": "rename_layout", "target": "L2", "text": "x"}),
-    );
-    assert!(reply.unwrap_err().message().contains("is not supported yet"));
+    let delete = json!({"doc": "d1", "action": "delete_layout", "target": "L2"});
+    let error = step(&deck, "ppt_edit_master", &delete).0.unwrap_err();
+    let retry = retry_of(&error);
+    assert_eq!(retry["reassign_to"], json!("L1"));
+    let (moved, after) = step(&deck, "ppt_edit_master", &Value::Object(retry));
+    assert_eq!(moved.unwrap()["data"]["moved"], json!(["s:257", "s:258"]));
+    assert!(!after.has_part("ppt/slideLayouts/slideLayout2.xml"));
+
+    let taken = json!({"doc": "d1", "action": "duplicate_layout", "target": "L2", "text": "Blank"});
+    let retry = retry_of(&step(&deck, "ppt_edit_master", &taken).0.unwrap_err());
+    assert_eq!(retry["text"], json!("1_Blank"));
+    let (copy, _) = step(&deck, "ppt_edit_master", &Value::Object(retry));
+    assert_eq!(copy.unwrap()["summary"], json!("Duplicated L2 as L12 '1_Blank'"));
+}
+
+#[test]
+fn a_theme_colour_that_is_no_rgb_is_refused_with_one_that_is() {
+    let deck = Package::open(Arc::from(MASTER_DECKS[0].1), &Limits::default()).unwrap();
+    let given = json!({"doc": "d1", "colors": [{"slot": "tx2", "hex": "navy"}]});
+    let retry = retry_of(&step(&deck, "ppt_set_theme", &given).0.unwrap_err());
+    let (done, _) = step(&deck, "ppt_set_theme", &Value::Object(retry));
+    assert_eq!(done.unwrap()["data"]["colors"]["tx2"], json!("#1F4E79"));
 }
