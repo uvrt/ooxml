@@ -9,10 +9,16 @@
 //! gone now (decision `xlsx-validation-fixed-2026-12-08`: 0.1 also listed those of a changed
 //! sheet's workbook, still there, as fixed).
 //!
+//! A part the check cannot read is a new problem of its own (`unreadable_part`, naming the
+//! part), so the gate refuses the save rather than skip the check (decision
+//! `xlsx-validation-unreadable-2026-12-08`: 0.1's check raised, failing the save without a
+//! code).
+//!
 //! Must not: name a cell's text or a formula (an issue says a code, an address and a part).
 
 use ooxml_session::problems::{Problem, Severity, Validation};
 use ooxml_sheets::structure::{issues, Issue};
+use ooxml_opc::OpcError;
 use ooxml_sheets::{SheetsError, Workbook};
 use std::collections::HashSet;
 
@@ -56,6 +62,32 @@ pub(crate) fn validation(opened: &Workbook, baseline: &[Problem], now: &Workbook
         baseline: baseline.len(),
     })
 }
+
+/// The validation of a version whose check failed with `error`: one new problem,
+/// `unreadable_part`, naming the part it could not read (the workbook's main part where the
+/// error names none); nothing fixed, since nothing was checked.
+pub(crate) fn unreadable(opened: &Workbook, baseline: &[Problem], error: &SheetsError) -> Validation {
+    let part = match error {
+        SheetsError::Package(OpcError::Xml { part, .. } | OpcError::NoPart(part))
+        | SheetsError::RowNumber { part, .. }
+        | SheetsError::SharedStringIndex { part, .. } => part.as_str(),
+        _ => opened.part(),
+    };
+    Validation {
+        new: vec![Problem {
+            code: UNREADABLE.to_owned(),
+            part: part.to_owned(),
+            element: part.to_owned(),
+            message: format!("[{UNREADABLE}] {part}: it cannot be read, so it was not checked"),
+            severity: Severity::Problem,
+        }],
+        fixed: Vec::new(),
+        baseline: baseline.len(),
+    }
+}
+
+/// The code of a part the check cannot read ([`unreadable`]).
+const UNREADABLE: &str = "unreadable_part";
 
 /// What the gate compares two problems by (0.1's `problem_key`): the code and the address.
 fn key(problem: &Problem) -> (&str, &str) {

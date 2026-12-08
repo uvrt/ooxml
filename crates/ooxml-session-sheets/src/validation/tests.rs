@@ -2,7 +2,7 @@
 //! sheet, not new where the sheet had it as opened, fixed once gone (0.1's
 //! `test_save_document_refuses_a_new_structure_issue_only`, its gate's comparison).
 
-use super::{baseline, validation};
+use super::{baseline, unreadable, validation};
 use ooxml_base::Limits;
 use ooxml_sheets::{NewBook, NewCell, NewValue, Workbook};
 use std::sync::Arc;
@@ -96,4 +96,23 @@ fn a_workbook_wide_issue_is_in_the_baseline_and_fixed_once_gone() {
         words(&validation(&damaged, &base, &now).unwrap().fixed),
         ["[stray_override] xl/gone.xml"]
     );
+}
+
+#[test]
+fn a_changed_sheet_that_cannot_be_read_is_a_new_problem_naming_it_never_a_check_skipped() {
+    let book = opened();
+    let base = baseline(&book).unwrap();
+    let now = changed(&book, SHEET, "<sheetData>", "<sheetData><row");
+    let error = validation(&book, &base, &now).unwrap_err();
+    let found = unreadable(&book, &base, &error);
+    assert_eq!(words(&found.new), [format!("[unreadable_part] {SHEET}: it cannot be read, so it was not checked")]);
+    let problem = &found.new[0];
+    assert_eq!(
+        (problem.code.as_str(), problem.part.as_str(), problem.element.as_str()),
+        ("unreadable_part", SHEET, SHEET)
+    );
+    assert_eq!((found.fixed.len(), found.baseline), (0, 0));
+    // an error naming no part names the workbook's main part
+    let other = unreadable(&book, &base, &ooxml_sheets::SheetsError::NotAWorkbook);
+    assert_eq!(other.new[0].part, book.part());
 }

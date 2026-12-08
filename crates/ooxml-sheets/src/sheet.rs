@@ -102,18 +102,31 @@ impl<'w> Worksheet<'w> {
             Kind::Bool => "b",
             _ => "n",
         };
-        typed(kind, text.to_owned(), self.cells.part(), &|index| {
+        typed(kind, text.to_owned(), self.cells.part(), Missing::Refused, &|index| {
             self.workbook.shared_string(index)
         })
-        .map(Some)
     }
 }
 
+/// What a `t="s"` cell whose value names no item of the shared-string table (not an index,
+/// an index the table lacks, or no table at all) reads as.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Missing {
+    /// An error ([`SheetsError::SharedStringIndex`], or the lookup's
+    /// [`SheetsError::NoSharedString`]): ooxml-edit's `Worksheet._read`.
+    Refused,
+    /// No value, as the reader reads it (its `missing_string` issue): what an edit and a
+    /// save's readback read, so a workbook opened with such a cell is still written
+    /// (decision `xlsx-missing-string-no-value-2026-12-08`).
+    NoValue,
+}
+
 /// What the cell `node` of the sheet `part` holds, its shared strings looked up with
-/// `string` (ooxml-edit's `Worksheet._read`).
+/// `string`, as an edit reads it (ooxml-edit's `Worksheet._read`, a shared string the table
+/// lacks read as no value: [`Missing::NoValue`]).
 ///
 /// # Errors
-/// A shared-string cell whose value is not an index, or `string`'s error for one.
+/// `string`'s error other than [`SheetsError::NoSharedString`].
 pub(crate) fn read_cell(
     node: &Element,
     part: &str,
@@ -126,31 +139,42 @@ pub(crate) fn read_cell(
     let Some(text) = child(node, "v").and_then(leading_text) else {
         return Ok(None);
     };
-    typed(kind, text, part, string).map(Some)
+    typed(kind, text, part, Missing::NoValue, string)
 }
 
-/// What a cell of the kind `kind` (its `t`) whose value is written `text` holds.
+/// What a cell of the kind `kind` (its `t`) whose value is written `text` holds; `None` for
+/// a shared string the table lacks read as [`Missing::NoValue`].
 ///
 /// # Errors
-/// A shared-string cell whose value is not an index, or `string`'s error for one.
+/// With [`Missing::Refused`], a shared-string cell whose value is not an index, or
+/// `string`'s error for one; otherwise `string`'s error other than
+/// [`SheetsError::NoSharedString`].
 pub(crate) fn typed(
     kind: &str,
     text: String,
     part: &str,
+    missing: Missing,
     string: &dyn Fn(i64) -> Result<String, SheetsError>,
-) -> Result<Value, SheetsError> {
-    Ok(match kind {
-        "s" => {
-            let index = py_int(&text).ok_or_else(|| SheetsError::SharedStringIndex {
-                part: part.to_owned(),
-                text: text.clone(),
-            })?;
-            Value::Text(string(index)?)
-        }
+) -> Result<Option<Value>, SheetsError> {
+    Ok(Some(match kind {
+        "s" => match (py_int(&text), missing) {
+            (None, Missing::NoValue) => return Ok(None),
+            (None, Missing::Refused) => {
+                return Err(SheetsError::SharedStringIndex {
+                    part: part.to_owned(),
+                    text,
+                })
+            }
+            (Some(index), _) => match string(index) {
+                Ok(found) => Value::Text(found),
+                Err(SheetsError::NoSharedString(_)) if missing == Missing::NoValue => return Ok(None),
+                Err(error) => return Err(error),
+            },
+        },
         "str" | "e" => Value::Text(text),
         "b" => Value::Bool(matches!(text.trim_matches(py_space), "1" | "true")),
         _ => number(text),
-    })
+    }))
 }
 
 /// A numeric cell's value as Python's `float` reads it, whole when written without a point

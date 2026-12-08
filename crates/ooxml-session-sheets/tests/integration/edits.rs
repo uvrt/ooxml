@@ -381,3 +381,33 @@ fn a_workbook_with_a_vba_project_is_saved_only_as_one_that_carries_it() {
     );
     assert_eq!(saved["ok"], json!(true), "{saved}");
 }
+
+#[test]
+fn a_workbook_that_relates_no_shared_strings_is_written_and_saved() {
+    use ooxml_base::Limits;
+    use ooxml_opc::Package;
+    // its t="s" cells name no table: the part is there, the relationship to it gone (E5-2c)
+    let package = Package::open(Arc::from(BOOK), &Limits::default()).unwrap();
+    let rels = String::from_utf8(package.read("xl/_rels/workbook.xml.rels").unwrap().unwrap().to_vec()).unwrap();
+    let strings = r#"<Relationship Id="rId5" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/sharedStrings" Target="sharedStrings.xml"/>"#;
+    assert!(rels.contains(strings));
+    let package = package.with_bytes("xl/_rels/workbook.xml.rels", Arc::from(rels.replace(strings, "").into_bytes()));
+    let s = session();
+    let d = s
+        .open(Arc::from(package.save().unwrap().as_slice()), DocKind::Xlsx, "book.xlsx")
+        .unwrap()
+        .to_string();
+    let done = call(
+        &s,
+        "xlsx_set_cells",
+        json!({"doc": d, "cells": [
+            {"address": "Stock!K2", "text": "new"},
+            {"address": "Stock!A2", "text": "over a cell naming no item"},
+            {"address": "Stock!K3", "number": 3},
+        ]}),
+    );
+    assert_eq!(done["ok"], json!(true), "{done}");
+    let saved = call(&s, "save_document", json!({"doc": d, "name": "book.xlsx", "format": "xlsx"}));
+    assert_eq!(saved["ok"], json!(true), "{saved}");
+    assert_eq!(saved["data"]["saved"]["verified"], json!(3), "{saved}");
+}
