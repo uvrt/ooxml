@@ -19,7 +19,6 @@ use ooxml_xml::view::{attr, child, elements, local};
 use ooxml_xml::Element;
 use std::sync::Arc;
 
-const DRAWINGML: &str = "http://schemas.openxmlformats.org/drawingml/2006/main";
 const RELATIONSHIPS: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 /// The face code is written in (0.1's `CODE_FONT`).
 const CODE_FONT: &str = "Consolas";
@@ -29,9 +28,7 @@ const NUMBER: (i64, i64) = (514_350, -514_350);
 const LEVEL_STEP: i64 = 457_200;
 
 /// A new DrawingML element.
-pub(crate) fn a(tag: &str) -> Owned {
-    Owned::named(Some("a"), tag, Some(DRAWINGML))
-}
+pub(crate) use ooxml_slides::new_parts::a;
 
 /// The list styles a text body's paragraphs inherit from, nearest first (0.1's
 /// `style_chain`, `notes_chain`).
