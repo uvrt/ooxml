@@ -69,6 +69,12 @@ impl<'d> Engine<'_, 'd, '_, '_> {
             at += if vertical { h } else { w };
             self.lay(c, placed);
         }
+        if children
+            .iter()
+            .any(|&c| self.scales.contains_key(&c) && self.algorithm(c) != "composite")
+        {
+            self.restate_equal(node);
+        }
     }
 
     /// The stack's sizes fitted to its room `(along, across)`: where it overruns along the
@@ -88,8 +94,16 @@ impl<'d> Engine<'_, 'd, '_, '_> {
                 }
             }
         }
-        if total > main_room && total > 0.0 {
-            let scale = (main_room / total * SCALE_STEPS).floor() / SCALE_STEPS;
+        // A hierarchy wider than the stack scales whole to its width too, by the lesser scale
+        // (probe hier-5-wide: 660/4096; pptarena-019: 693/4096 by its height).
+        let too_wide = children.iter().zip(sizes.iter()).any(|(&c, s)| {
+            let cross = if vertical { s.0 } else { s.1 };
+            matches!(self.algorithm(c), "hierChild" | "hierRoot") && cross > cross_room
+        });
+        if (total > main_room || too_wide) && total > 0.0 {
+            let fit = (main_room / total).min(1.0);
+            let steps = |v: f64| (v * SCALE_STEPS).floor() / SCALE_STEPS;
+            let scale = steps(fit);
             let (along, across) = if vertical { ("h", "w") } else { ("w", "h") };
             for (s, &c) in sizes.iter_mut().zip(children) {
                 let (main, cross) = if vertical {
@@ -97,7 +111,20 @@ impl<'d> Engine<'_, 'd, '_, '_> {
                 } else {
                     (&mut s.0, &mut s.1)
                 };
+                // A hierarchy scales whole (hierarchy6: 693/4096 both ways).
+                if matches!(self.algorithm(c), "hierChild" | "hierRoot") {
+                    let wide = if *cross > cross_room { cross_room / *cross } else { 1.0 };
+                    let own = steps(fit.min(wide));
+                    *main *= own;
+                    *cross *= own;
+                    self.scales.insert(c, own);
+                    continue;
+                }
                 *main *= scale;
+                // A composite's content follows it ([`Self::composite`]).
+                if self.algorithm(c) == "composite" && scale < 1.0 {
+                    self.scales.insert(c, scale);
+                }
                 // A size the node states from the one scaled follows it (equation1's
                 // `h = w`).
                 if let Some(v) = self.follows(c, across, along, *main) {

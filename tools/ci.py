@@ -75,7 +75,8 @@ BINDINGS = "ooxml-core bindings"
 #: change to them or to what they read (ORACLE_TEST_PREFIXES) selects docx-agent's legs.
 ORACLE_TESTS = "ooxml-oracle tests"
 ORACLE_TEST_PREFIXES = ("crates/ooxml-oracle/python/", "crates/ooxml-oracle/word/", "crates/ooxml-oracle/pytest.ini",
-                        "crates/ooxml-oracle/reference.toml", "crates/ooxml-oracle/host/",
+                        "crates/ooxml-oracle/reference.toml", "crates/ooxml-oracle/decisions.toml",
+                        "crates/ooxml-oracle/host/",
                         "crates/ooxml-oracle/powerpoint/", "crates/ooxml-oracle/frozen/",
                         "crates/ooxml-oracle/shared/", "crates/ooxml-oracle/capture/")
 #: The host goldens (crates/ooxml-oracle/python/host_goldens.py): the oracle's tests replay their
@@ -83,7 +84,7 @@ ORACLE_TEST_PREFIXES = ("crates/ooxml-oracle/python/", "crates/ooxml-oracle/word
 #: them or to what records and replays them selects xlsx-agent's legs too.
 HOST_GOLDENS = "host goldens"
 HOST_GOLDENS_PREFIXES = ("crates/ooxml-oracle/host/", "crates/ooxml-oracle/python/host_goldens.py",
-                         "crates/ooxml-oracle/python/host_features.py")
+                         "crates/ooxml-oracle/python/host_features.py", "crates/ooxml-oracle/decisions.toml")
 
 #: The Excel oracle's driver (Phase 4 F0: moved out of xlsx-agent's tests; the E lanes measure with it):
 #: a change to it, or to what it shares with the other Office oracles, is xlsx-agent's.

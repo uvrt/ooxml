@@ -519,7 +519,7 @@ pub(crate) fn walk(py: &J, rs: &J, path: &mut Vec<String>, at: &str, out: &mut V
 /// of 0.3.10's (`case`).
 #[derive(Debug, Clone)]
 pub struct Known {
-    /// The decision id (registered in `python/host_goldens.py`'s `ALLOWED_DECISIONS`).
+    /// The decision id (registered in `decisions.toml`).
     pub decision: String,
     /// The observation file that measured it.
     pub observation: String,

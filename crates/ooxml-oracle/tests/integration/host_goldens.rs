@@ -158,13 +158,56 @@ fn a_known_differences_case_is_exact_and_its_glob_is_its_own_key() {
 }
 
 #[test]
-fn the_rust_replayer_allows_the_decisions_the_python_one_does() {
-    let python = std::fs::read_to_string(root().join("crates/ooxml-oracle/python/host_goldens.py")).unwrap();
-    let start = python.find("ALLOWED_DECISIONS = frozenset({").unwrap();
-    let end = start + python[start..].find("})").unwrap();
-    let listed: std::collections::BTreeSet<&str> = python[start..end].split('"').skip(1).step_by(2).collect();
-    let ours: std::collections::BTreeSet<&str> = ooxml_oracle::host_replay::DECISIONS.into_iter().collect();
-    assert_eq!(ours, listed);
+fn every_decision_used_is_registered_and_every_temporary_one_still_used() {
+    use ooxml_oracle::host_replay::{decisions, known_entries, DECISIONS_FILE};
+    let registered = decisions(DECISIONS_FILE).unwrap();
+    // the known differences of the host and frozen streams, and the frozen pptx2svg ones
+    let mut used: Vec<(String, String)> = Vec::new();
+    for file in [
+        "crates/ooxml-oracle/host/known-differences.toml",
+        "crates/ooxml-oracle/frozen/pptx-agent/streams/known-differences.toml",
+        "crates/ooxml-oracle/frozen/xlsx-agent/streams/known-differences.toml",
+    ] {
+        let text = std::fs::read_to_string(root().join(file)).unwrap();
+        let entries = known_entries(&text).unwrap_or_else(|e| panic!("{file}: {e}"));
+        used.extend(
+            entries
+                .into_iter()
+                .filter_map(|e| e.decision)
+                .map(|d| (d, file.to_owned())),
+        );
+    }
+    let frozen = root().join("crates/ooxml-oracle/frozen/pptx2svg");
+    for path in std::fs::read_dir(&frozen).unwrap().map(|e| e.unwrap().path()) {
+        let name = path.file_name().unwrap().to_string_lossy().into_owned();
+        if !name.ends_with("-known.json") {
+            continue;
+        }
+        let entries: Vec<Value> = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        used.extend(
+            entries
+                .iter()
+                .filter_map(|e| e["decision"].as_str())
+                .map(|d| (d.to_owned(), name.clone())),
+        );
+    }
+    for (id, file) in &used {
+        assert!(
+            registered.iter().any(|d| &d.id == id),
+            "{file}: decision {id} is not in decisions.toml"
+        );
+    }
+    for decision in registered.iter().filter(|d| d.temporary) {
+        assert!(
+            used.iter().any(|(id, _)| id == &decision.id),
+            "decisions.toml: the temporary decision {} is used nowhere: remove it",
+            decision.id
+        );
+    }
+    // the file's own rules: sorted, unique, each with a reason
+    let unsorted = DECISIONS_FILE.replacen("id = \"anchor-centre", "id = \"zz-anchor-centre", 1);
+    assert!(decisions(&unsorted).unwrap_err().contains("not sorted"));
+    assert!(decisions("[[decision]]\nid = \"a\"\n").is_err());
 }
 
 #[test]

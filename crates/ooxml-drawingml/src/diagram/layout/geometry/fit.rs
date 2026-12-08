@@ -19,6 +19,21 @@ impl<'d> Engine<'_, 'd, '_, '_> {
         if !h.is_finite() || h <= 0.0 && self.algorithm(node) == "lin" {
             h = self.natural_height(node, w);
         }
+        match self.algorithm(node) {
+            // a hierarchy takes the extent of its trees
+            "hierChild" | "hierRoot" => (w, h) = self.hier_extent(node),
+            // a composite takes its content's extent along the stack
+            "composite" => {
+                let (cw, ch) = self.content_size(node, w, h);
+                if grows.0 {
+                    w = cw;
+                }
+                if grows.1 {
+                    h = ch;
+                }
+            }
+            _ => {}
+        }
         if grows.0 && self.algorithm(node) == "tx" && self.grows(node, "w") {
             let height = h;
             let grown = grow(w, default.0.max(w), |w| self.fits(node, w, height));
@@ -158,13 +173,19 @@ impl<'d> Engine<'_, 'd, '_, '_> {
         }
     }
 
-    /// The largest size the text of a `tx` node is set in, points.
+    /// The largest size the text of a `tx` node is set in, points: of text sized by hand,
+    /// the largest size its runs state (a run stating none is written without one).
     pub(super) fn largest_size(&self, node: usize) -> f64 {
         let style = self.style(node);
         self.texts
             .get(node)
             .and_then(Option::as_ref)
-            .and_then(|t| t.paragraphs.iter().map(|p| style.size_of(p)).reduce(f64::max))
+            .and_then(|t| {
+                t.paragraphs
+                    .iter()
+                    .filter_map(|p| if p.by_hand { p.largest } else { Some(style.size_of(p)) })
+                    .reduce(f64::max)
+            })
             .unwrap_or(style.primary)
     }
 }

@@ -88,7 +88,7 @@ pub struct Known {
     pub fields: Vec<String>,
     /// The tool design rule that makes the new answer right (rule 1), where it is one.
     pub rule: Option<i64>,
-    /// The user decision it is, where it is one (one of [`DECISIONS`]).
+    /// The user decision it is, where it is one (an id in [`DECISIONS_FILE`]).
     pub decision: Option<String>,
     /// A regular expression whose matches are taken out of a field's recorded and replayed
     /// strings before they are compared: the entry admits that part of the field alone
@@ -98,49 +98,69 @@ pub struct Known {
     pub cause: String,
 }
 
-/// The user decisions an entry may give instead of a rule: the same set as
-/// `python/host_goldens.py`'s `ALLOWED_DECISIONS` (a test holds them equal), each recorded with
-/// its reason there.
-pub const DECISIONS: [&str; 37] = [
-    "structured-problems-2026-11-25",
-    "optimistic-batches-2026-11-25",
-    "limits-in-details-2026-11-25",
-    "stamp-on-open-2026-11-26",
-    "view-follows-word-2026-11-28",
-    "original-clean-grid-2026-11-28",
-    "drawing-compare-2026-11-28",
-    "python-document-api-removed-2026-12-01",
-    "workbook-tools-wait-for-e-lanes-2026-12-02",
-    "placeholder-first-idx-2026-12-02",
-    "line-default-width-2026-12-02",
-    "columns-spacing-2026-12-02",
-    "columns-balance-overflow-2026-12-02",
-    "wordartvert-stacked-2026-12-02",
-    "autonum-schemes-2026-12-02",
-    "embedded-not-on-host-2026-12-02",
-    "missing-face-calibri-2026-12-02",
-    "stale-saved-values-refused-2026-12-02",
-    "set-cells-format-way-out-2026-12-06",
-    "xf-reuse-identical-2026-12-06",
-    "fallback-follows-windows-2026-12-03",
-    "alternate-content-requires-2026-12-03",
-    "anchor-centre-2026-12-04",
-    "touched-per-op-version-2026-12-05",
-    "saved-size-from-rust-zip-2026-12-05",
-    "stamp-prefix-fixed-2026-12-04",
-    "png-encoder-bytes-equal-pixels-2026-12-05",
-    "deck-move-checks-moved-slide-2026-12-05",
-    "deck-check-misaligned-2026-12-06",
-    "protected-way-out-2026-12-06",
-    "keyed-way-out-row-2026-12-06",
-    "render-width-smallest-text-2026-12-06",
-    // a workbook save reads back the net change since the open, not every write
-    "xlsx-save-verify-net-2026-12-06",
-    "word-check-contrast-2026-12-06",
-    "word-automatic-white-2026-12-08",
-    "deck-template-views-wait-2026-12-08",
-    "image-cache-bytes-per-document-2026-12-08",
-];
+/// The decisions file: the user and main decisions an entry may give instead of a rule, each
+/// with its reason (`python/host_goldens.py` reads the same file).
+pub const DECISIONS_FILE: &str = include_str!("../decisions.toml");
+
+/// A registered decision (one `[[decision]]` block of [`DECISIONS_FILE`]).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Decision {
+    /// Its id, the `decision` a known difference gives.
+    pub id: String,
+    /// Why, in one line.
+    pub reason: String,
+    /// Whether its entries wait for a later lane (an id that must go once nothing uses it).
+    pub temporary: bool,
+}
+
+/// The decisions in `text` (the TOML subset the file uses: `[[decision]]` tables of `id`,
+/// `reason` and an optional `temporary = true`).
+///
+/// # Errors
+/// A line it cannot read, a block without an id or reason, or ids not sorted and unique.
+pub fn decisions(text: &str) -> Result<Vec<Decision>, String> {
+    let mut out: Vec<Decision> = Vec::new();
+    for (number, line) in text.lines().enumerate().map(|(n, l)| (n + 1, l.trim())) {
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        if line == "[[decision]]" {
+            out.push(Decision::default());
+            continue;
+        }
+        let (key, value) = line
+            .split_once('=')
+            .ok_or_else(|| format!("line {number}: not key = value"))?;
+        let entry = out
+            .last_mut()
+            .ok_or_else(|| format!("line {number}: outside [[decision]]"))?;
+        let value: Value = serde_json::from_str(value.trim()).map_err(|e| format!("line {number}: {e}"))?;
+        let text = || {
+            value
+                .as_str()
+                .map(str::to_owned)
+                .ok_or_else(|| format!("line {number}: not a string"))
+        };
+        match key.trim() {
+            "id" => entry.id = text()?,
+            "reason" => entry.reason = text()?,
+            "temporary" => {
+                entry.temporary = value.as_bool().ok_or_else(|| format!("line {number}: not a boolean"))?;
+            }
+            other => return Err(format!("line {number}: no key {other}")),
+        }
+    }
+    if let Some(entry) = out.iter().find(|e| e.id.is_empty() || e.reason.is_empty()) {
+        return Err(format!("a decision without an id or reason: {entry:?}"));
+    }
+    if let Some(pair) = out
+        .windows(2)
+        .find(|w| w.first().map(|a| &a.id) >= w.get(1).map(|b| &b.id))
+    {
+        return Err(format!("decisions not sorted by id, or an id twice: {pair:?}"));
+    }
+    Ok(out)
+}
 
 /// The known differences in `text` (the TOML subset the file uses: `[[difference]]` tables
 /// of strings, integers and lists of strings).
@@ -215,8 +235,13 @@ pub fn known_entries(text: &str) -> Result<Vec<Known>, String> {
             other => return Err(format!("line {number}: no key {other}")),
         }
     }
+    let registered = decisions(DECISIONS_FILE)?;
     for entry in &out {
-        let allowed = entry.rule == Some(1) || entry.decision.as_deref().is_some_and(|d| DECISIONS.contains(&d));
+        let allowed = entry.rule == Some(1)
+            || entry
+                .decision
+                .as_deref()
+                .is_some_and(|d| registered.iter().any(|r| r.id == d));
         if entry.cause.is_empty() || entry.fields.is_empty() || !allowed {
             return Err(format!(
                 "a known difference without a cause, fields, or rule 1 / a decision: {entry:?}"
