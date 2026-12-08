@@ -41,7 +41,7 @@ from ooxml_common.units import PX_PER_PT
 def _bundle() -> Path:
     directory = bundle_dir()
     if directory is None:
-        pytest.skip("pptx2svg-fonts is not importable; run `pip install 'pptx2svg[fonts]'`")
+        pytest.skip("ooxml-fonts is not importable; run `pip install 'pptx2svg[fonts]'`")
     return directory
 
 
@@ -150,7 +150,7 @@ def test_a_substitute_measures_the_same_by_its_own_name_as_by_the_office_name():
 def test_a_bundled_family_named_by_a_deck_reports_as_faithful():
     report = check_families(sorted(BUNDLED_FAMILIES))
     if report.mode != "bundled":
-        pytest.skip("pptx2svg-fonts is not importable")
+        pytest.skip("ooxml-fonts is not importable")
     assert report.faithful
     assert {face.verdict for face in report.faces} == {"exact"}
     # The old verdict said the opposite of the truth: "no substitute known" for a face
@@ -162,7 +162,7 @@ def test_a_bundled_family_named_by_a_deck_reports_as_faithful():
 def test_the_liberation_aliases_report_as_compatible_and_name_the_design():
     report = check_families(sorted(LIBERATION_ALIASES))
     if report.mode != "bundled":
-        pytest.skip("pptx2svg-fonts is not importable")
+        pytest.skip("ooxml-fonts is not importable")
     assert report.faithful
     for face in report.faces:
         assert face.verdict == "compatible"
@@ -422,7 +422,7 @@ def test_the_fixed_pitch_families_grade_approximate_and_say_why():
     names = ["SimSun", "MingLiU", "BatangChe", "GulimChe", "Lucida Console"]
     report = check_families(names)
     if report.mode != "bundled":
-        pytest.skip("pptx2svg-fonts is not importable")
+        pytest.skip("ooxml-fonts is not importable")
     assert {face.verdict for face in report.faces} == {"approximate"}
     assert not report.faithful
     by_name = {face.requested: face for face in report.faces}
@@ -516,7 +516,7 @@ def test_bold_is_measured_from_the_bold_cut_not_a_multiplier():
 def test_office_faces_report_as_compatible():
     report = check_families(["Calibri", "Arial", "Times New Roman", "Courier New"])
     if report.mode != "bundled":
-        pytest.skip("pptx2svg-fonts is not importable")
+        pytest.skip("ooxml-fonts is not importable")
     assert report.faithful
     assert {face.verdict for face in report.faces} == {"compatible"}
 
@@ -524,7 +524,7 @@ def test_office_faces_report_as_compatible():
 def test_aptos_reports_as_approximate_and_says_why():
     report = check_families(["Aptos"])
     if report.mode != "bundled":
-        pytest.skip("pptx2svg-fonts is not importable")
+        pytest.skip("ooxml-fonts is not importable")
     (face,) = report.faces
     assert face.verdict == "approximate"
     assert face.substitute == "Carlito"
@@ -561,7 +561,7 @@ def test_faithful_and_reproducible_are_different_questions():
     """A deck can be drawn faithfully and still not reproducibly."""
     report = check_families(["Calibri"], system_fonts=True)
     if report.mode != "bundled":
-        pytest.skip("pptx2svg-fonts is not importable")
+        pytest.skip("ooxml-fonts is not importable")
     assert report.faithful          # Carlito has Calibri's widths either way
     assert not report.reproducible  # ... but the host's fonts are in play too
 

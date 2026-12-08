@@ -22,7 +22,7 @@ Four outcomes, in decreasing order of trust:
     We will draw *something*, but its widths are not the ones we measured with -- Aptos
     drawn as Carlito, Japanese Mincho drawn as a Gothic.  Layout is close, not right.
 ``missing``
-    The face is one we know nothing about, or the ``pptx2svg-fonts`` distribution is not
+    The face is one we know nothing about, or the ``ooxml-fonts`` distribution is not
     installed so we can draw nothing at all.  In the first case the rasteriser falls back
     to the generic family -- a face of roughly the right size and definitely the wrong
     widths.  In the second, rendering falls back to the host's fonts entirely and the

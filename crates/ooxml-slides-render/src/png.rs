@@ -1,5 +1,5 @@
 //! Owns: a slide's PNG as pptx2svg 0.3.10 draws it with resvg ([`SlideRaster`]): the faces it
-//! is handed -- the pptx2svg-fonts bundle's files read where they are installed, in order of
+//! is handed -- the ooxml-fonts bundle's files read where they are installed, in order of
 //! file name, no system font, the generic families pointed at the bundle (ooxml-common's
 //! `GENERIC_FAMILY_DEFAULTS`) -- read once for a deck or a process; the passes its SVG takes on
 //! the way in, in 0.3.10's order: pictures converted to sRGB through the profile they carry
@@ -84,7 +84,7 @@ pub struct SlideRaster {
 
 impl SlideRaster {
     /// The faces of the font files under each of `folders`, in their order (each folder's
-    /// files in order of file name: the pptx2svg-fonts bundle's read where they are), and
+    /// files in order of file name: the ooxml-fonts bundle's read where they are), and
     /// nothing else unless `system`. pptx2svg 0.3.10's `svg_to_png` with a bundle: the
     /// generic families pointed at the bundle, no system font. Without one (`system`): the
     /// system's fonts loaded first, as resvg-py loads them, and resvg-py's own generic

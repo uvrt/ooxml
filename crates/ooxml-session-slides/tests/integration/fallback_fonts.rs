@@ -1,7 +1,7 @@
 //! An SVG picture with text: its PNG fallback drawn with the faces the host hands the deck
 //! format ([`SlidesFormat::raster`]), pixel for pixel as pptx-agent 0.1.27 drew it
 //! (ph4-t2/t3e1b/ref_fallback_fonts.py, PowerPoint's own faces off as on Linux): the
-//! pptx2svg-fonts bundle alone (0.1 with no `font_dirs` and no `OOXML_FONT_DIRS`, or with
+//! ooxml-fonts bundle alone (0.1 with no `font_dirs` and no `OOXML_FONT_DIRS`, or with
 //! `font_dirs=[]` whatever the variable says), and a folder of the application's ahead of the
 //! bundle (0.1 with `font_dirs=[folder]`, or `OOXML_FONT_DIRS=folder`). Which folders each
 //! case hands over is pptx-agent's `deck_fonts` (its tests); the encoders' bytes may differ,
@@ -31,9 +31,9 @@ fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
-/// The pptx2svg-fonts bundle's files, where the repository keeps them.
+/// The ooxml-fonts bundle's files, where the repository keeps them.
 fn bundle() -> PathBuf {
-    root().join("python/pptx2svg/packages/pptx2svg-fonts/src/pptx2svg_fonts/files")
+    root().join("python/ooxml-fonts/src/ooxml_fonts/files")
 }
 
 /// A folder holding only the made-up probe face (a frozen stream's input).

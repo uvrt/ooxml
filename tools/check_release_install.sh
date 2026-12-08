@@ -75,4 +75,8 @@ sys.exit(f"not the release's versions: {wrong}" if wrong else 0)
 PY
   mod=${agent//-/_}
   "$work/$agent/bin/python" -c "import $mod; print('  import $mod ok')"
+  # ooxml-core brought its font bundle (ooxml-fonts) from the page, and found its files
+  if [ "$agent" = ooxml-core ]; then
+    "$work/$agent/bin/python" -c "import ooxml_core; assert ooxml_core.FONT_BUNDLE, 'no font bundle'; print('  font bundle ok')"
+  fi
 done

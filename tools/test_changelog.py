@@ -115,6 +115,26 @@ class ChangelogTest(unittest.TestCase):
         self.assertEqual((good / "CHANGELOG.md").read_text(encoding="utf-8"), HEAD + "## 1.0.0\n")
         self.assertTrue((good / changelog.CHANGES / "lane.added.md").exists())
 
+    def test_a_new_package_is_first_released_at_its_version(self) -> None:
+        # A new package: no CHANGELOG.md (its pull request may not write one), a fragment.
+        new = make_package(self.py, "new", "0.1.0", "")
+        (new / "CHANGELOG.md").unlink()
+        (new / changelog.CHANGES).mkdir()
+        self.assertEqual(changelog.packages(self.py), [new])
+        self.assertEqual(changelog.problems(new), ["CHANGELOG.md has no version section and changes/ no fragment "
+                                                   "for 0.1.0"])
+        add(new, "lane.added.md", "The first version.\n")
+        self.assertEqual(changelog.problems(new), [])
+        # Not raised to 0.1.1: the first release keeps pyproject.toml's version (no base at the tag).
+        self.assertEqual(changelog.release_versions([new], {}), {new: ("0.1.0", "0.1.0")})
+        changelog.release("v2026.12.08", [new], {}, locks=[])
+        self.assertEqual((new / "CHANGELOG.md").read_text(encoding="utf-8"),
+                         "# Changelog\n\n## 0.1.0 -- v2026.12.08\n\n### Added\n\nThe first version.\n")
+        self.assertFalse((new / changelog.CHANGES / "lane.added.md").exists())
+        # From then on, an ordinary package.
+        add(new, "lane-2.fixed.md", "Fixed.\n")
+        self.assertEqual(changelog.release_versions([new], {"new": "0.1.0"}), {new: ("0.1.0", "0.1.1")})
+
     def test_next_version(self) -> None:
         self.assertEqual(changelog.next_version("0.1.140", {"fixed", "added", "changed"}), "0.1.141")
         self.assertEqual(changelog.next_version("0.1.140", {"fixed", "removed"}), "0.2.0")
@@ -221,12 +241,13 @@ class ChangelogTest(unittest.TestCase):
     def test_shipped_files(self) -> None:
         self.assertEqual(changelog.shipped_by("python/docx2svg/src/docx2svg/layout.py"), "docx2svg")
         self.assertEqual(changelog.shipped_by("python/docx-agent/src/docx_agent/tools/SUPPORTED.md"), "docx-agent")
+        self.assertEqual(changelog.shipped_by("python/ooxml-fonts/src/ooxml_fonts/files/Lato-Regular.ttf"), "ooxml-fonts")
         for path in ("crates/ooxml-store/src/lib.rs", "Cargo.lock", "crates/ooxml-text/data/x.bin",
                      "python/ooxml-core/pyproject.toml"):
             self.assertEqual(changelog.shipped_by(path), "ooxml-core", path)
         for path in ("python/docx2svg/tests/test_x.py", "python/docx2svg/pyproject.toml",
                      "crates/ooxml-oracle/src/a.rs", "crates/ooxml-store/tests/loom.rs", "crates/ooxml-text/README.md", "tools/gates.py",
-                     "python/ooxml-core/changes/a.fixed.md", "python/pptx2svg/packages/pptx2svg-fonts/x.py"):
+                     "python/ooxml-core/changes/a.fixed.md", "python/ooxml-fonts/tests/x.py"):
             self.assertIsNone(changelog.shipped_by(path), path)
 
     def test_the_repository_agrees(self) -> None:
@@ -302,6 +323,9 @@ class ReleaseNotesTest(unittest.TestCase):
         self.assertEqual(release_notes.removed_entries("v2026.11.24", [pkg]),
                          [("pkg", "Tool x is gone.\nInstead: y."), ("pkg", "Waiting z. Instead: q.")])
         self.assertEqual(release_notes.removed_entries("v2026.11.25", [pkg]), [("pkg", "Waiting z. Instead: q.")])
+        # A new package before its first release: no CHANGELOG.md, only its fragments.
+        (pkg / "CHANGELOG.md").unlink()
+        self.assertEqual(release_notes.removed_entries("v2026.11.24", [pkg]), [("pkg", "Waiting z. Instead: q.")])
 
     def test_spec_changes(self) -> None:
         def tree(*names: str) -> dict:

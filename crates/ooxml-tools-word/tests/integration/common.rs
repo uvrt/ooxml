@@ -64,7 +64,7 @@ pub fn engine_with(paint: Arc<dyn CacheBudget>) -> PageEngine {
         location: Location::Folder,
         path: concat!(
             env!("CARGO_MANIFEST_DIR"),
-            "/../../python/pptx2svg/packages/pptx2svg-fonts/src/pptx2svg_fonts/files"
+            "/../../python/ooxml-fonts/src/ooxml_fonts/files"
         )
         .to_owned(),
     };
