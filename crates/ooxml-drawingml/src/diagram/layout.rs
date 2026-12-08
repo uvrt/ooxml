@@ -4,13 +4,16 @@
 //! the definition's axes name ([`points`]), the presentation tree made from the two
 //! ([`presentation`]), checked against the tree PowerPoint saves in every data model, and its
 //! geometry: constraints and rules ([`constraints`]) evaluated, the algorithms placing each
-//! node ([`geometry`]), text fitted as PowerPoint fits it ([`text`]).
+//! node ([`geometry`]), text fitted as PowerPoint fits it ([`text`]); and the drawing made
+//! from it ([`made`]), shaped as the cached drawing PowerPoint writes.
 //!
-//! Must not: paint, or replace a cached drawing (an application's own layout keeps winning).
+//! Must not: paint, or replace a cached drawing (an application's own layout keeps winning:
+//! a made drawing is drawn only where the file has none).
 
 pub mod constraints;
 pub mod definition;
 pub mod geometry;
+pub mod made;
 pub mod points;
 pub mod presentation;
 pub mod text;
@@ -21,6 +24,7 @@ mod geometry_tests;
 mod tests;
 
 pub use definition::{LayoutDef, NotALayout};
-pub use geometry::{geometry, Geometry, Measuring, Placed, Rect};
+pub use geometry::{geometry, lays_out, Geometry, Measuring, Placed, Rect};
+pub use made::{drawing, ColourOf, Looks};
 pub use points::{DataModel, ModelError};
 pub use presentation::{presentation, saved_tree, PresNode, PresTree, Presentation, Resolved, Style, TooDeep};

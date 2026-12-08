@@ -12,8 +12,8 @@ use super::geometry::{geometry, geometry_spec, group_xfrms, text_rect, xfrm};
 use super::text::text_body;
 use super::{int_of, is_true, non_empty, or, owned, NS_R};
 use crate::tree::{
-    Connector, Frame, Group, Node, NodeInfo, Picture, Placeholder, Shape, Table, TableCell, TableRegions, TableRow,
-    TextRect,
+    Connector, DiagramIds, Frame, Group, Node, NodeInfo, Picture, Placeholder, Shape, Table, TableCell, TableRegions,
+    TableRow, TextRect,
 };
 use ooxml_schema::{a, mc};
 use ooxml_xml::view::{attr_ns, elements};
@@ -335,12 +335,21 @@ fn frame(frame: a::GraphicFrame<'_>) -> Node {
             None,
         ),
     };
+    let ids = data
+        .and_then(a::GraphicData::relationship_ids)
+        .map(a::RelationshipIds::element);
+    let diagram = ids.map(|ids| DiagramIds {
+        layout: embed(Some(ids), "lo"),
+        quick_style: embed(Some(ids), "qs"),
+        colours: embed(Some(ids), "cs"),
+    });
     Node::Frame(Box::new(Frame {
         what,
         info,
         placeholder: stated,
         xfrm: placed,
         fallback,
+        diagram,
     }))
 }
 

@@ -15,16 +15,20 @@
 //!   evaluated ([`fields`]), and the facts read from it ([`fit`]);
 //! - a slide's shapes as measured: order, drawn box, opacity, where text shows, routes
 //!   ([`items`]);
+//! - a SmartArt diagram's drawing where its file has none, laid out from its data
+//!   ([`diagram`]);
 //! - a slide's checks after an edit: each text body's fit, overflows, collisions, shapes off
 //!   the slide and empty placeholders ([`checks`]);
 //! - a slide's design facts over its measured shapes: palette, like shapes and legends, empty
 //!   regions, alignment, vocabulary, text sizes, lines over text ([`facts`]).
 //!
-//! Must not: measure (a caller hands in the measure), draw or load a picture (the render
+//! Must not: measure (a caller hands in the measure; a made diagram drawing is fitted with
+//! Office's measured tables, [`diagram`]), draw or load a picture (the render
 //! track's R3), or change a deck (the slide commands').
 #![forbid(unsafe_code)]
 
 pub mod checks;
+pub mod diagram;
 pub mod faces;
 pub mod facts;
 pub mod fields;

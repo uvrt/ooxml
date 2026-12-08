@@ -53,6 +53,7 @@ pub mod review_bench;
 pub mod review_tools;
 pub mod scene_data;
 pub mod slides_attribute;
+pub mod slides_diagram_drawing;
 pub mod slides_diagram_geometry;
 pub mod slides_diagrams;
 pub mod slides_faces;
