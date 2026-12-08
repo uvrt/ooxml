@@ -24,23 +24,8 @@ static DEFAULT_LIMITS: std::sync::LazyLock<ooxml_tools::Limits> =
 
 fn call<'a>(deck: &'a Deck, arguments: &'a Map<String, Value>) -> DeckCall<'a> {
     DeckCall {
-        deck,
-        doc: "d1",
-        tool: "ppt_format_text",
-        arguments,
-        baseline: &[],
-        language: "en-US",
         limits: &DEFAULT_LIMITS,
-        date: "2026-01-05T09:00:00Z",
-        editor: None,
-        batch: false,
-        written: &[],
-        blobs: None,
-        pictures: ooxml_tools_pictures::PictureInputs::default(),
-        sources: crate::call::DeckSources::NONE,
-        checking: crate::call::DeckChecking::NONE,
-        opened: None,
-        others: crate::call::DeckOthers::NONE,
+        ..DeckCall::bare(deck, "ppt_format_text", arguments)
     }
 }
 

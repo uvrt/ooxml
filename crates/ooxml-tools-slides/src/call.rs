@@ -5,7 +5,7 @@
 //! blobs and what a picture is placed with, and the rows of the sources it names
 //! ([`DeckSources`]), and what a check reads beside the deck ([`DeckChecking`]: the
 //! application's minimum text sizes, the deck's memo of checks), and the other decks it
-//! names ([`DeckOthers`])), the
+//! names ([`DeckOthers`]), and what draws its slides ([`crate::DeckDrawing`])), the
 //! format's types ([`Slides`]), and the refusal of a tool or form not ported yet
 //! ([`not_supported`], decision D1's shape).
 //!
@@ -27,13 +27,14 @@ use std::sync::Arc;
 
 /// The tools a deck is served by today, besides the session's history (`undo`): what a
 /// not-supported refusal names as the way out.
-pub const SERVED: [&str; 24] = [
+pub const SERVED: [&str; 25] = [
     "open_document",
     "close_document",
     "read_blob",
     "undo",
     "find_text",
     "replace_text",
+    "render",
     "check",
     "save_document",
     "describe",
@@ -106,6 +107,9 @@ pub struct DeckCall<'a> {
     pub opened: Option<&'a Deck>,
     /// The other decks the call names (`ppt_manage_slides import`'s `source_doc`).
     pub others: DeckOthers<'a>,
+    /// What draws the deck's slides (`render`): the session's raster and store of images;
+    /// `None` outside a session, or for a host without a raster.
+    pub drawing: Option<&'a dyn crate::render::DeckDrawing>,
 }
 
 /// The other decks a call names, by the names it gives them, each at the version the session
@@ -254,6 +258,35 @@ impl<'a> DeckCall<'a> {
         crate::checks::Measuring {
             clock: self.clock(),
             folders: self.checking.folders,
+        }
+    }
+}
+
+#[cfg(test)]
+impl<'a> DeckCall<'a> {
+    /// A reading call `tool` on `deck` with `arguments`, outside a session (tests): `d1` at the
+    /// replays' date, the default limits, nothing beside the deck. A test sets what it needs
+    /// over it (`DeckCall { editor, ..DeckCall::bare(..) }`).
+    pub(crate) fn bare(deck: &'a Deck, tool: &'a str, arguments: &'a Map<String, Value>) -> DeckCall<'a> {
+        DeckCall {
+            deck,
+            doc: "d1",
+            tool,
+            arguments,
+            baseline: &[],
+            language: "en-US",
+            limits: &ooxml_tools::Limits::DEFAULT,
+            date: "2026-01-05T09:00:00Z",
+            editor: None,
+            batch: false,
+            written: &[],
+            blobs: None,
+            pictures: ooxml_tools_pictures::PictureInputs::default(),
+            sources: DeckSources::NONE,
+            checking: DeckChecking::NONE,
+            opened: None,
+            others: DeckOthers::NONE,
+            drawing: None,
         }
     }
 }

@@ -35,6 +35,11 @@ id = "deck-move-checks-moved-slide-2026-12-05"
 reason = "a slide move checks the moved slide, whose fit can change through slide-number fields; 0.1 did not; main's T5a ruling"
 
 [[decision]]
+id = "deck-template-views-wait-2026-12-08"
+reason = "a deck render naming a layout or master waits, so the slides it names are not kept for a later render; main's CS3b ruling, removed by R3c-5"
+temporary = true
+
+[[decision]]
 id = "drawing-compare-2026-11-28"
 reason = "a check's reflow lists the pages whose drawing changed, charts and other parts included; defects are fixed when found, main's ruling"
 
@@ -45,6 +50,11 @@ reason = "a family a deck embeds and the host has installed is drawn from the ho
 [[decision]]
 id = "fallback-follows-windows-2026-12-03"
 reason = "font fallback follows Windows PowerPoint for every script (observations/windows/); the user's decision"
+
+[[decision]]
+id = "image-cache-bytes-wait-2026-12-08"
+reason = "the image store is not yet bounded by Limits.image_cache_bytes; main's CS3b ruling, removed by the next ph4-cs PR"
+temporary = true
 
 [[decision]]
 id = "keyed-way-out-row-2026-12-06"
