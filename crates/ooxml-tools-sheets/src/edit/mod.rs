@@ -9,6 +9,7 @@
 mod checked;
 mod dated;
 mod guards;
+mod keys;
 mod set_cells;
 
 pub use set_cells::xlsx_set_cells;
@@ -19,6 +20,7 @@ use ooxml_sheets::source::{Regions, SourceCache};
 use ooxml_sheets::Workbook;
 use ooxml_tools::{Refusal, ToolError, TryCall, WayOut};
 use serde_json::{Map, Value};
+use std::collections::HashMap;
 use std::sync::Arc;
 
 /// The most cells one refusal's `addresses` lists (0.1's `EditError`).
@@ -108,6 +110,22 @@ fn message_of(code: &str) -> &'static str {
         "formulas_not_allowed" => "the host's write policy writes no formula here",
         "bad_policy" => "the host's write policy names what the workbook does not have",
         "capacity_row" => "the cell is in a table's free capacity, where a row is started by key",
+        "positional" => "a table's row is written by its key, never by its place",
+        "no_key_column" => "the table has no key column declared to write by key",
+        "missing_key" => "no row has that key",
+        "duplicate_key" => "two rows share that key",
+        "no_capacity" => "the table has no capacity for new rows",
+        "capacity_full" => "the table's capacity for new rows is used up",
+        "formula_key" => "the table's key column holds formulas: keys are values the application supplies",
+        "not_capacity" => "the row allocated is outside the table's capacity",
+        "data_row" => "the row allocated is already one of the table's data rows",
+        "not_free" => "the row allocated is not empty",
+        "allocated_twice" => "a row or a key is allocated twice",
+        "existing_key" => "a row already has the key allocated a new row",
+        "capacity_gap" => "the rows allocated leave a blank row below the table's data rows",
+        "derived_column" => {
+            "the column is read from another column's cells by the table's own rules: write that column"
+        }
         "not_expected" => "the cell does not hold what the call expected",
         "revision" => "the workbook is not at the version the call expected",
         _ => "the edit was refused",
@@ -120,11 +138,18 @@ pub(crate) struct Refusals {
     found: Vec<(&'static str, String, Option<String>)>,
     /// What each cell an expectation was not met at holds: its type, never its value.
     held: Vec<(String, &'static str)>,
+    /// What reads the table an item named by its place in the call (`cells[3]`) is in.
+    aims: HashMap<String, String>,
 }
 
 impl Refusals {
     pub(crate) fn add(&mut self, code: &'static str, address: &str, detail: Option<String>) {
         self.found.push((code, address.to_owned(), detail));
+    }
+
+    /// `shown` (an item named by its place in the call) is in the table `target`.
+    pub(crate) fn aim(&mut self, shown: &str, target: &str) {
+        self.aims.insert(shown.to_owned(), target.to_owned());
     }
 
     pub(crate) fn hold(&mut self, address: &str, kind: &'static str) {
@@ -155,7 +180,7 @@ impl Refusals {
                 .collect::<Vec<_>>(),
             others,
             &self.held,
-            way_out(code, first),
+            way_out(code, self.aims.get(first).map_or(first.as_str(), String::as_str)),
         ))
     }
 }
