@@ -1,8 +1,8 @@
 //! `chart-model <file.pptx|.docx|.xlsx|.xml>...`: each file's chart parts read by
 //! `ooxml-chart`, one JSON line a file; `chart-model --layout < cases`: each case (a JSON line
-//! naming a chart and its frame) laid out, one JSON line a case (`python/chart_diff.py`
-//! compares both with ooxml-common); `chart-model --bench [ROOT]`: the frozen cases laid out,
-//! timed.
+//! naming a chart and its frame) laid out, one JSON line a case (the retired `chart_diff.py`
+//! compared both with ooxml-common); `chart-model --bench [ROOT]`: the frozen cases laid
+//! out, timed.
 
 use std::io::Read;
 use std::process::ExitCode;
