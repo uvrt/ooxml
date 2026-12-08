@@ -1182,3 +1182,24 @@ tool = "check"
 at = 3
 fields = ["result.data.misaligned", "result.data.misaligned_left_out", "result.data.misaligned_note"]
 cause = "Phase 4 CS2c: check lists the shapes a little off their neighbours' line (deck-check-misaligned-2026-12-06); 0.1 had no alignment fact"
+
+# ppt_manage_slides import's refusals that offered no options name a way out (tool design rule 2;
+# one acceptance, Rust's): a slide of this deck itself, duplicate; no source_doc, open_document.
+# Compared since T5c-2b served layout: "source", an earlier call of the same case.
+[[difference]]
+rule = 1
+stream = "tests/test_import_slide"
+case = "test_import_slide::test_the_tool_refuses_a_missing_layout_and_a_deck_copied_into_itself#1"
+tool = "ppt_manage_slides"
+at = 6
+fields = ["result.error.valid_options", "result.error.valid_options[0]"]
+cause = "Phase 4 T5c-2a (ooxml-tools-slides slides::import): importing from this deck itself is refused with the action that copies a slide within it, duplicate (rule 2's way out; 0.1 offered none)"
+
+[[difference]]
+rule = 1
+stream = "tests/test_import_slide"
+case = "test_import_slide::test_the_tool_refuses_a_missing_layout_and_a_deck_copied_into_itself#1"
+tool = "ppt_manage_slides"
+at = 7
+fields = ["result.error.valid_options", "result.error.valid_options[0]"]
+cause = "Phase 4 T5c-2a (ooxml-tools-slides slides::import): an import without source_doc is refused with the call that opens the source deck, open_document (rule 2's way out; 0.1 offered none)"

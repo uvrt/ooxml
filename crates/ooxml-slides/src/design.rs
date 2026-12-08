@@ -3,7 +3,8 @@
 //! master's colour map, the major and minor faces), the roles the master and its layouts give
 //! the theme's colours, each design colour's tints, and its table styles (its own and
 //! PowerPoint's built-in, by name, with its default); and its core author, default language
-//! and comment threads ([`Deck::comment_threads`]).
+//! and comment threads ([`Deck::comment_threads`]); and the theme one slide draws with
+//! ([`Deck::slide_theme`]: through its layout's and its own colour-map overrides).
 //!
 //! The roles (0.1's `ThemeRoles`): count every theme colour the master and its layouts use
 //! themselves (their background, shape tree and title style's first level), `tx2`/`bg2`...
@@ -48,6 +49,18 @@ const REL_LAYOUT: &str = "/slideLayout";
 const REL_TABLE_STYLES: &str = "/tableStyles";
 const REL_COMMENTS: &str = "http://schemas.microsoft.com/office/2018/10/relationships/comments";
 
+/// A theme's colours by name and its major and minor faces.
+type ThemeColours = (Vec<(&'static str, String)>, (Option<String>, Option<String>));
+
+/// The theme a slide draws with.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SlideTheme {
+    /// Each of [`COLOUR_NAMES`] and its colour, `#RRGGBB`.
+    pub colours: Vec<(&'static str, String)>,
+    /// The theme's major (headings) and minor (body) Latin faces.
+    pub fonts: (Option<String>, Option<String>),
+}
+
 /// A deck's design as `describe` gives it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Design {
@@ -78,22 +91,7 @@ impl Deck {
             None => None,
         };
         let map = effective_colour_map(&[master_part.as_ref().and_then(|m| m.colour_map.as_ref())]);
-        let theme = match master.as_deref().and_then(|m| self.theme_of(m)) {
-            Some(part) => self.theme(part)?,
-            None => None,
-        };
-        let context = ooxml_drawingml::resolve::colour_context(theme.as_deref(), map.clone(), POWERPOINT);
-        let colours: Vec<(&'static str, String)> = COLOUR_NAMES
-            .iter()
-            .map(|name| {
-                let scheme = SourceColour::Scheme {
-                    slot: (*name).to_owned(),
-                    transforms: Vec::new(),
-                };
-                let rgb = context.resolve(&scheme).ok().flatten().map_or([0; 3], |c| c.rgb);
-                (*name, format!("#{:02X}{:02X}{:02X}", rgb[0], rgb[1], rgb[2]))
-            })
-            .collect();
+        let (colours, fonts) = self.theme_under(master.as_deref(), map.clone())?;
         let usage = match &master {
             Some(part) => self.usage(part, &map)?,
             None => BTreeMap::new(),
@@ -105,10 +103,6 @@ impl Deck {
                 (*slot, tints(slot, luminance(hex)))
             })
             .collect();
-        let fonts = theme.as_ref().map_or((None, None), |t| {
-            let face = |f: &Option<String>| f.clone().filter(|f| !f.is_empty());
-            (face(&t.fonts.major.latin), face(&t.fonts.minor.latin))
-        });
         let (default_table_style, own_table_styles) = self.table_styles()?;
         Ok(Design {
             colours,
@@ -118,6 +112,62 @@ impl Deck {
             default_table_style,
             own_table_styles,
         })
+    }
+
+    /// The theme a slide draws with (0.1's `Slide.theme`): its master's, under the master's
+    /// colour map with its layout's and its own overrides.
+    ///
+    /// # Errors
+    /// The package's error for a part it cannot read.
+    pub fn slide_theme(&self, entry: &crate::SlideEntry) -> Result<SlideTheme, SlidesError> {
+        let master = match entry.master.as_deref() {
+            Some(part) => Some(part.to_owned()),
+            None => related(self.package(), self.presentation(), REL_MASTER)?
+                .into_iter()
+                .next(),
+        };
+        let master_part = match &master {
+            Some(part) => self.master(part)?,
+            None => None,
+        };
+        let layout = match entry.layout.as_deref() {
+            Some(part) => self.layout(part)?,
+            None => None,
+        };
+        let slide = self.slide_part(&entry.part)?;
+        let map = effective_colour_map(&[
+            master_part.as_ref().and_then(|m| m.colour_map.as_ref()),
+            layout.as_ref().and_then(|l| l.colour_override.as_ref()),
+            slide.as_ref().and_then(|s| s.colour_override.as_ref()),
+        ]);
+        let (colours, fonts) = self.theme_under(master.as_deref(), map)?;
+        Ok(SlideTheme { colours, fonts })
+    }
+
+    /// Each of [`COLOUR_NAMES`] as `#RRGGBB` under `map`, and the major and minor Latin faces,
+    /// of the theme of `master` (0.1's `read_theme`).
+    fn theme_under(&self, master: Option<&str>, map: ColourMap) -> Result<ThemeColours, SlidesError> {
+        let theme = match master.and_then(|m| self.theme_of(m)) {
+            Some(part) => self.theme(part)?,
+            None => None,
+        };
+        let context = ooxml_drawingml::resolve::colour_context(theme.as_deref(), map, POWERPOINT);
+        let colours: Vec<(&'static str, String)> = COLOUR_NAMES
+            .iter()
+            .map(|name| {
+                let scheme = SourceColour::Scheme {
+                    slot: (*name).to_owned(),
+                    transforms: Vec::new(),
+                };
+                let rgb = context.resolve(&scheme).ok().flatten().map_or([0; 3], |c| c.rgb);
+                (*name, format!("#{:02X}{:02X}{:02X}", rgb[0], rgb[1], rgb[2]))
+            })
+            .collect();
+        let fonts = theme.as_ref().map_or((None, None), |t| {
+            let face = |f: &Option<String>| f.clone().filter(|f| !f.is_empty());
+            (face(&t.fonts.major.latin), face(&t.fonts.minor.latin))
+        });
+        Ok((colours, fonts))
     }
 
     /// How often the master `master` and its layouts use each design slot.
