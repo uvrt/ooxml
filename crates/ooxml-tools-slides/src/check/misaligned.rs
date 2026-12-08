@@ -151,23 +151,23 @@ pub(crate) fn near_misses(leaves: &[Leaf], (width, height): (i64, i64), inherite
             .collect();
         let (_, misses) = alignment(&group, BAND_PT * EMU_PER_POINT);
         for miss in misses {
-            if inherited.contains(&miss.shape) && inherited.contains(&miss.other) {
+            if inherited.contains(&miss.id) && inherited.contains(&miss.other) {
                 continue; // the template's geometry
             }
             let bounds = |id: &str| group.iter().find(|l| l.id == id).map(|l| l.item.bounds);
-            let (Some(mine), Some(theirs)) = (bounds(&miss.shape), bounds(&miss.other)) else {
+            let (Some(mine), Some(theirs)) = (bounds(&miss.id), bounds(&miss.other)) else {
                 continue;
             };
             if !in_line(mine, theirs, axis_of(miss.edge)) {
                 continue; // not a row's or a column's neighbours: their edges meet by chance
             }
-            let key = (miss.shape.clone(), axis_of(miss.edge));
+            let key = (miss.id.clone(), axis_of(miss.edge));
             if said.contains(&key) {
                 continue;
             }
             said.push(key);
             let mut entry = Map::new();
-            entry.insert("shape".into(), Value::from(miss.shape));
+            entry.insert("shape".into(), Value::from(miss.id));
             entry.insert("edge".into(), Value::from(miss.edge));
             entry.insert("line".into(), Value::from(miss.other));
             entry.insert("off".into(), Value::from(pyfmt::round(miss.offset / EMU_PER_POINT, 1)));

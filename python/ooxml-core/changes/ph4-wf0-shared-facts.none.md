@@ -1,0 +1,1 @@
+WCAG's large-text rule (`ooxml_colour::wcag::is_large`, `held_to`) and the alignment engine (`ooxml_render::align`) move to shared crates so a document's check can use them too. A deck's contrast, `misaligned` and design facts are unchanged.
