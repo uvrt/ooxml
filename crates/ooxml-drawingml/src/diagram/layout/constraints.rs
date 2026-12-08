@@ -59,6 +59,8 @@ pub struct Constraint {
     pub value: f64,
     /// `fact`.
     pub factor: f64,
+    /// It states neither `val` nor `refType`.
+    pub bare: bool,
 }
 
 /// One `dgm:rule`.
@@ -122,6 +124,7 @@ pub fn constraints(list: &Element) -> Vec<Constraint> {
             },
             value: number(e, "val", 0.0),
             factor: number(e, "fact", 1.0),
+            bare: attr(e, "val").is_none() && attr(e, "refType").is_none_or(|r| r.is_empty() || r == "none"),
         })
         .collect()
 }

@@ -23,7 +23,7 @@ use ooxml_drawingml::tree::Frame;
 use ooxml_opc::Package;
 use ooxml_render::{TableMeasurer, POWERPOINT};
 use ooxml_text::Faces;
-use ooxml_xml::view::{attr, elements, local};
+use ooxml_xml::view::{attr, child, elements, local};
 use ooxml_xml::{Element, Tree};
 
 /// The measure a made drawing's text is fitted with.
@@ -79,7 +79,8 @@ fn related_tree(package: &Package, owner: &str, id: Option<&str>) -> Option<Tree
 }
 
 /// The drawing made for diagram `frame` in `owner` (its extent `size`, EMU), coloured by
-/// `colours` and measured in the theme's `minor` font; `None` where a part it needs is
+/// `colours`, its lines from the theme part `theme`, and measured in the theme's `minor`
+/// font; `None` where a part it needs is
 /// missing or does not read, or the layout takes an algorithm the interpreter has not.
 pub(crate) fn made_drawing(
     package: &Package,
@@ -87,6 +88,7 @@ pub(crate) fn made_drawing(
     frame: &Frame,
     size: (f64, f64),
     minor: Option<&FontCollection>,
+    theme: Option<&str>,
     colours: &ColourContext,
 ) -> Option<CachedDrawing> {
     let ids = frame.diagram.as_ref()?;
@@ -112,9 +114,16 @@ pub(crate) fn made_drawing(
         },
     };
     let laid = geometry(&p, &data, size, measuring);
+    let theme = theme.and_then(|part| package.tree(part).ok().flatten());
+    let line_styles = theme
+        .as_ref()
+        .and_then(|t| child(t.root(), "themeElements"))
+        .and_then(|e| child(e, "fmtScheme"))
+        .and_then(|f| child(f, "lnStyleLst"));
     let looks = Looks {
         quick_style: quick_style.as_ref().map(|t| &**t.root()),
         colours: colour_def.as_ref().map(|t| &**t.root()),
+        line_styles,
     };
     let colour_of = |e: &Element| {
         let c = colours.resolve_unrounded(&colour_node(e)?).ok().flatten()?;

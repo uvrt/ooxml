@@ -23,8 +23,8 @@
 //! - a node whose shape hides its geometry (`hideGeom`) is not drawn; its text is drawn in
 //!   the drawn shape of the same point that has no text of its own (lProcess2's `textNode`
 //!   on `aNode`);
-//! - siblings are drawn in order, each moved by its shape's `zOrderOff` (moved back, it goes
-//!   before the sibling it lands on: list1's `childText`, -2, before its `parentLin`);
+//! - shapes are drawn depth first, each moved by its shape's `zOrderOff` among all the
+//!   presentation nodes (list1's `childText`, -2; hierarchy6's background, -999, behind all);
 //! - text: the body's margins from the layout, anchored `ctr` (`txAnchorVert`) or, for text
 //!   that is all bulleted, `t` (`txAnchorVertCh`); every paragraph at 90 % line spacing; a
 //!   node's own level aligned by `parTxLTRAlign` (`ctr` where unstated) with 35 % after, a
@@ -40,7 +40,7 @@
 use super::geometry::{Geometry, Placed};
 use super::points::DataModel;
 use super::presentation::Presentation;
-use super::text::TextStyle;
+use super::text::{TextStyle, UNFITTED_SIZE};
 use ooxml_schema::a::NS_A;
 use ooxml_xml::owned::Owned;
 use ooxml_xml::view::{attr, child, elements, local};
@@ -75,6 +75,8 @@ pub struct Looks<'e> {
     pub quick_style: Option<&'e Element>,
     /// The colours definition's root.
     pub colours: Option<&'e Element>,
+    /// The theme's line styles (`a:lnStyleLst`).
+    pub line_styles: Option<&'e Element>,
 }
 
 /// What a colour element resolves to, red, green, blue and alpha 0–1 (the theme's, under the
@@ -142,6 +144,26 @@ fn a(name: &str) -> Owned {
     Owned::named(Some("a"), name, Some(NS_A))
 }
 
+/// A connector's line as PowerPoint writes it: a custom geometry of one open path, its text
+/// rectangle empty.
+fn custom_geometry(path: &[(f64, f64)]) -> Owned {
+    let mut line = a("path");
+    for (k, &(x, y)) in path.iter().enumerate() {
+        let point = a("pt").with_attr("x", &emu(x)).with_attr("y", &emu(y));
+        line.push(a(if k == 0 { "moveTo" } else { "lnTo" }).with(point));
+    }
+    let rect = ["l", "t", "r", "b"]
+        .iter()
+        .fold(a("rect"), |r, side| r.with_attr(side, "0"));
+    a("custGeom")
+        .with(a("avLst"))
+        .with(a("gdLst"))
+        .with(a("ahLst"))
+        .with(a("cxnLst"))
+        .with(rect)
+        .with(a("pathLst").with(line))
+}
+
 fn emu(v: f64) -> String {
     format!("{}", v.round() as i64)
 }
@@ -159,41 +181,46 @@ impl Made<'_, '_, '_> {
             .is_some_and(|a| a.kind == "tx")
     }
 
-    /// Whether `n` is drawn: it has a box and a shape that shows its geometry.
+    /// Whether `n` is drawn: it has a box and a shape that shows its geometry (a connector:
+    /// its line).
     fn drawn(&self, n: usize) -> bool {
         let shape = self.p.resolved.get(n).and_then(|r| r.shape);
-        self.placed(n).is_some()
-            && shape.is_some_and(|s| !s.hide_geometry && s.kind.as_deref().is_some_and(|k| k != "none" && k != "conn"))
+        self.placed(n).is_some_and(|p| {
+            shape.is_some_and(|s| {
+                !s.hide_geometry
+                    && s.kind
+                        .as_deref()
+                        .is_some_and(|k| k != "none" && (k != "conn" || p.path.is_some()))
+            })
+        })
     }
 
-    /// The nodes in drawing order: depth first, siblings moved by their `zOrderOff`.
+    /// The nodes in drawing order: the presentation nodes depth first, each in turn moved by
+    /// its shape's `zOrderOff` among them all, drawn or not (list1's `childText`, -2, before
+    /// its `parentLin`; hierarchy6's background rectangles, -999, behind everything one after
+    /// another, the last hindmost), then those drawn.
     fn order(&self) -> Vec<usize> {
         let mut out = Vec::new();
         let mut stack = vec![0];
         while let Some(n) = stack.pop() {
             out.push(n);
-            let Some(node) = self.p.tree.nodes.get(n) else { continue };
-            let mut children: Vec<(f64, usize)> = node
-                .children
-                .iter()
-                .enumerate()
-                .map(|(place, &c)| {
-                    let offset = self
-                        .p
-                        .resolved
-                        .get(c)
-                        .and_then(|r| r.shape)
-                        .map_or(0, |s| s.z_order_offset);
-                    // a moved node lands beside the sibling at its new place, on its side
-                    let shift = match offset.signum() {
-                        0 => 0.0,
-                        sign => offset as f64 + 0.5 * sign as f64,
-                    };
-                    (place as f64 + shift, c)
-                })
-                .collect();
-            children.sort_by(|x, y| x.0.total_cmp(&y.0));
-            stack.extend(children.into_iter().rev().map(|(_, c)| c));
+            if let Some(node) = self.p.tree.nodes.get(n) {
+                stack.extend(node.children.iter().rev());
+            }
+        }
+        for n in out.clone() {
+            let offset = self
+                .p
+                .resolved
+                .get(n)
+                .and_then(|r| r.shape)
+                .map_or(0, |s| s.z_order_offset);
+            let Some(at) = out.iter().position(|&m| m == n).filter(|_| offset != 0) else {
+                continue;
+            };
+            out.remove(at);
+            let to = (at as i64 + offset).clamp(0, out.len() as i64);
+            out.insert(usize::try_from(to).unwrap_or(0), n);
         }
         out.retain(|&n| self.drawn(n));
         out
@@ -249,7 +276,10 @@ impl Made<'_, '_, '_> {
                 adjusted.push(a("gd").with_attr("name", name).with_attr("fmla", &formula));
             }
         }
-        properties.push(a("prstGeom").with_attr("prst", kind).with(adjusted));
+        properties.push(match &placed.path {
+            Some(path) if kind == "conn" => custom_geometry(path),
+            _ => a("prstGeom").with_attr("prst", kind).with(adjusted),
+        });
         // a fill, line or effect set by hand: on the first data point the node presents, over
         // it on the presentation point
         let node = self.p.tree.nodes.get(n)?;
@@ -278,8 +308,12 @@ impl Made<'_, '_, '_> {
         for e in &by_hand {
             properties.push(Owned::open(e));
         }
-        if unstyled("lnRef") && !by_hand.iter().any(|e| local(e) == "ln") {
-            properties.push(a("ln").with(a("noFill")));
+        if !by_hand.iter().any(|e| local(e) == "ln") {
+            if unstyled("lnRef") {
+                properties.push(a("ln").with(a("noFill")));
+            } else if let Some(line) = self.theme_line(n) {
+                properties.push(line);
+            }
         }
         sp.push(properties);
         if let Some(style) = style {
@@ -299,6 +333,34 @@ impl Made<'_, '_, '_> {
     fn quick_style(&self, n: usize) -> Option<&Element> {
         let label = self.p.tree.nodes.get(n)?.style.as_ref()?;
         child(labelled(self.looks.quick_style, &label.label)?, "style")
+    }
+
+    /// The colour the colours definition's list `list` gives node `n` by its label.
+    fn label_colour(&self, n: usize, list: &str) -> Option<Owned> {
+        let label = self.p.tree.nodes.get(n)?.style.as_ref()?;
+        let colours = labelled(self.looks.colours, &label.label)?;
+        self.pick(child(colours, list)?, label.index, label.count)
+    }
+
+    /// The theme line style the node's `lnRef` names, written out as PowerPoint writes it:
+    /// a solid `phClr` line takes the label's line colour without the style's modifiers
+    /// (pptarena-019's pyramid2 and hierarchy6 under an Office 2007 theme, its line style 1
+    /// `phClr` shaded 95 % and saturated 105 %: saved as the plain colour).
+    fn theme_line(&self, n: usize) -> Option<Owned> {
+        let reference = child(self.quick_style(n)?, "lnRef")?;
+        let idx: usize = attr(reference, "idx")?.parse().ok()?;
+        let stated = elements(self.looks.line_styles?).nth(idx.checked_sub(1)?)?;
+        let fill = child(stated, "solidFill")?;
+        let placeholder = elements(fill).next().is_some_and(|c| attr(c, "val") == Some("phClr"));
+        if !placeholder {
+            return None;
+        }
+        let colour = self.label_colour(n, "linClrLst")?;
+        let mut line = Owned::open(stated);
+        let place = line.place("solidFill")?;
+        line.remove(place);
+        line.insert(place, a("solidFill").with(colour));
+        Some(line)
     }
 
     /// The node's `dsp:style`: its label's quick style, its colours put in.
@@ -371,15 +433,21 @@ impl Made<'_, '_, '_> {
             .map_or(0, |at| self.data.depth(at));
         let mut paragraphs = Vec::new();
         let (mut all_bulleted, mut has_text) = (true, false);
-        for (id, _) in node.into_iter().flat_map(|x| &x.presents) {
-            let Some(at) = self.data.points.iter().position(|pt| pt.id == id.as_str()) else {
-                continue;
-            };
+        let points: Vec<(usize, bool)> = node
+            .into_iter()
+            .flat_map(|x| &x.presents)
+            .filter_map(|(id, _)| self.data.points.iter().position(|pt| pt.id == id.as_str()))
+            .filter_map(|at| {
+                let by_hand = child(self.data.point(at)?.element, "prSet")
+                    .and_then(|s| attr(s, "custT"))
+                    .is_some_and(|v| v == "1" || v == "true");
+                Some((at, by_hand))
+            })
+            .collect();
+        let mixed = points.iter().any(|&(_, by_hand)| by_hand);
+        for (at, by_hand) in points {
             let Some(point) = self.data.point(at) else { continue };
             let level = self.data.depth(at).saturating_sub(own);
-            let by_hand = child(point.element, "prSet")
-                .and_then(|s| attr(s, "custT"))
-                .is_some_and(|v| v == "1" || v == "true");
             let bulleted = style.bullet_level.is_some_and(|b| level >= b);
             let all: Vec<&Element> = child(point.element, "t")
                 .into_iter()
@@ -401,7 +469,7 @@ impl Made<'_, '_, '_> {
             paragraphs.extend(
                 shown
                     .into_iter()
-                    .map(|p| paragraph(p, level, bulleted, by_hand, style, param)),
+                    .map(|p| paragraph(p, level, (bulleted, by_hand, mixed), style, param)),
             );
         }
         if !has_text {
@@ -488,6 +556,26 @@ fn labelled<'e>(root: Option<&'e Element>, label: &str) -> Option<&'e Element> {
         .find(|e| local(e) == "styleLbl" && attr(e, "name") == Some(label))
 }
 
+/// What a point's paragraph properties set by hand stand over the made ones: its alignment,
+/// indents and spacing (pptarena-019's hierarchy6, `algn` `l` and `spcAft` 0 pt).
+fn keep_stated(properties: &mut Owned, stated: &Element) {
+    for (name, value) in ["algn", "marL", "indent", "defTabSz"]
+        .iter()
+        .filter_map(|n| Some((*n, attr(stated, n)?)))
+    {
+        properties.set_attr(name, value);
+    }
+    for e in elements(stated) {
+        match properties.place(local(e)) {
+            Some(place) => {
+                properties.remove(place);
+                properties.insert(place, Owned::open(e));
+            }
+            None => properties.push(Owned::open(e)),
+        }
+    }
+}
+
 /// A paragraph of a data point set by the `tx` algorithm. Its indent and tab stops follow
 /// its size: a `custT` point's first run's `sz`, else the fitted size (decision
 /// `custT-sized-fields-2026-12-08`); a `custT` point's runs keep their `sz` as written, none
@@ -495,12 +583,12 @@ fn labelled<'e>(root: Option<&'e Element>, label: &str) -> Option<&'e Element> {
 fn paragraph<'p>(
     p: &Element,
     level: usize,
-    bulleted: bool,
-    by_hand: bool,
+    (bulleted, by_hand, mixed): (bool, bool, bool),
     style: &TextStyle,
     param: &dyn Fn(&str) -> Option<&'p str>,
 ) -> Owned {
-    let fitted = style.size(level);
+    // beside text sized by hand, text that is not is set at a fixed size
+    let fitted = if mixed { UNFITTED_SIZE } else { style.size(level) };
     let size = elements(p)
         .find(|e| local(e) == "r")
         .and_then(|r| child(r, "rPr"))
@@ -535,6 +623,7 @@ fn paragraph<'p>(
     if rtl {
         properties.set_attr("rtl", "1");
     }
+
     let after = if bulleted {
         style.space_after_child.unwrap_or(SPACE_AFTER_CHILD)
     } else {
@@ -549,6 +638,9 @@ fn paragraph<'p>(
     } else {
         a("buNone")
     });
+    if let Some(stated) = stated {
+        keep_stated(&mut properties, stated);
+    }
     let mut out = a("p").with(properties);
     for e in elements(p).filter(|e| local(e) != "pPr") {
         let mut e = Owned::open(e);
