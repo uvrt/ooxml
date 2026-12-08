@@ -28,6 +28,10 @@ pub enum OpcError {
     /// A part asked to be restored from a package opened from another archive.
     #[error("part {0:?}: restored from a package opened from another archive")]
     OtherPackage(String),
+    /// A part another package's import may not copy (a relationship it may not carry, a
+    /// target that leaves its package).
+    #[error("{0}")]
+    Refused(String),
     /// Two entries name one part (OPC part names are unique; equivalent names are refused).
     #[error("two entries name the part {0:?}")]
     DuplicatePart(String),
