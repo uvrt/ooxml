@@ -1003,7 +1003,9 @@ impl<'d> SlideContext<'d> {
     /// An empty slide placeholder as PowerPoint shows it outside editing: its fill and
     /// outline (its own or inherited), no prompt text; nothing where it has neither.
     fn empty_placeholder(&self, shape: &Shape, path: &[usize], part: &str) -> Option<Element> {
-        let mut element = self.sheet.element_of_shape(shape, path, (part, Holder::Shape), Layer::Slide, &[]);
+        let mut element = self
+            .sheet
+            .element_of_shape(shape, path, (part, Holder::Shape), Layer::Slide, &[]);
         let Kind::Shape(look) = &mut element.kind else {
             return None;
         };
