@@ -38,6 +38,7 @@ fn facts(arguments: Value) -> Value {
         sources: crate::call::DeckSources::NONE,
         checking: crate::call::DeckChecking::NONE,
         opened: None,
+        others: crate::call::DeckOthers::NONE,
     };
     let (args, _) = DesignFacts::accept(arguments, Some("pptx")).unwrap();
     match design_facts(&args, &call, &Never) {

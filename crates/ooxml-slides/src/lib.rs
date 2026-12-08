@@ -25,7 +25,8 @@
 //! ([`new_shapes`]: an autoshape, a text box), its pictures ([`pictures`]: an image stored
 //! once under `ppt/media`, an SVG beside its PNG, a picture's image replaced, an empty picture
 //! placeholder filled), and a shape copied within its deck ([`copies`]:
-//! fresh ids, the parts it uses carried); and the records it keeps of
+//! fresh ids, the parts it uses carried), and a slide of another deck copied in ([`importing`]);
+//! and the records it keeps of
 //! where its values came from, in its shapes' tags parts ([`provenance`]: text facts, a
 //! table's source record).
 //!
@@ -38,6 +39,7 @@ pub mod copies;
 mod deck;
 mod design;
 pub mod ids;
+pub mod importing;
 pub mod layout_change;
 mod ledger;
 pub mod model;

@@ -4,7 +4,8 @@
 //! parsed lazily and once -- with typed [`Relationships`] and [`ContentTypes`], and save:
 //! untouched entries raw, touched parts in the write contract's form; the problems a
 //! package has as a package ([`problems`]); parts added ([`write`]) and released
-//! ([`release`]) as ooxml-edit adds and releases them.
+//! ([`release`]) as ooxml-edit adds and releases them; parts of another package copied in
+//! ([`import`]).
 //!
 //! Must not: know a format's parts (Word, slides, sheets) or its XML vocabulary beyond
 //! OPC's own.
@@ -12,6 +13,7 @@
 
 mod content_types;
 mod error;
+pub mod import;
 mod map;
 pub mod name;
 mod package;

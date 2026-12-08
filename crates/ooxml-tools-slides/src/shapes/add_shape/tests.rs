@@ -154,6 +154,7 @@ fn measured(arguments: &Value) -> Result<Value, ToolError> {
         sources: crate::call::DeckSources::NONE,
         checking: crate::call::DeckChecking::NONE,
         opened: None,
+        others: crate::call::DeckOthers::NONE,
     };
     let (args, _) = AddShape::accept(arguments.clone(), Some("pptx")).unwrap();
     let done = measure(&args, &call, &Never)?;

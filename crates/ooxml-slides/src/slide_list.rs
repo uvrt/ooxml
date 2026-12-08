@@ -381,7 +381,7 @@ fn without_holders(element: &Element, id: &str, refused: &mut Option<String>) ->
 /// `package` with the slide `part`'s `p14:creationId` made its own where it carries one (0.1's
 /// `renew_creation_id`): the CRC-32 of `<part>:<salt>`, stepped past the values other
 /// slides use.
-fn with_creation_id_renewed(package: &Package, part: &str, salt: u32) -> Result<Package, SlidesError> {
+pub(crate) fn with_creation_id_renewed(package: &Package, part: &str, salt: u32) -> Result<Package, SlidesError> {
     let tree = xml(package, part)?;
     let Some(path) = creation_id_path(tree.root()) else {
         return Ok(package.clone());
@@ -458,7 +458,7 @@ fn slide_parts(package: &Package) -> Result<Vec<String>, SlidesError> {
 
 /// `package` with the slide `part`'s comments dropped (0.1's `drop_comments`): its comments
 /// `p:ext` (and an `p:extLst` left empty), and its comments relationship released.
-fn without_comments(package: &Package, part: &str) -> Result<Package, SlidesError> {
+pub(crate) fn without_comments(package: &Package, part: &str) -> Result<Package, SlidesError> {
     let tree = xml(package, part)?;
     let mut root = Owned::open(tree.root());
     let mut changed = false;

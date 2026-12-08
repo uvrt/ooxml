@@ -66,6 +66,7 @@ fn save(deck: &Deck, arguments: Value) -> (Value, Option<File>) {
         sources: DeckSources::NONE,
         checking: DeckChecking::NONE,
         opened: Some(deck),
+        others: crate::call::DeckOthers::NONE,
     };
     let (args, _) = SaveDocument::accept(arguments, Some("pptx")).unwrap();
     match save_document(&args, &call, &Never) {

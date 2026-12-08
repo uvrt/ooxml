@@ -4,7 +4,8 @@
 //! call the deck's editor its edits run through ([`DeckCall::editor`]), the session's
 //! blobs and what a picture is placed with, and the rows of the sources it names
 //! ([`DeckSources`]), and what a check reads beside the deck ([`DeckChecking`]: the
-//! application's minimum text sizes, the deck's memo of checks)), the
+//! application's minimum text sizes, the deck's memo of checks), and the other decks it
+//! names ([`DeckOthers`])), the
 //! format's types ([`Slides`]), and the refusal of a tool or form not ported yet
 //! ([`not_supported`], decision D1's shape).
 //!
@@ -103,6 +104,33 @@ pub struct DeckCall<'a> {
     /// `app.xml` up to date with what changed since); `None` for any other call, or outside a
     /// session.
     pub opened: Option<&'a Deck>,
+    /// The other decks the call names (`ppt_manage_slides import`'s `source_doc`).
+    pub others: DeckOthers<'a>,
+}
+
+/// The other decks a call names, by the names it gives them, each at the version the session
+/// pinned for the call (as Word's `Others` holds the other documents): a document the call
+/// names that is not a deck is not among them.
+#[derive(Clone, Copy, Default)]
+pub struct DeckOthers<'a> {
+    decks: &'a [(String, Deck)],
+}
+
+impl<'a> DeckOthers<'a> {
+    /// None: a call naming no other deck.
+    pub const NONE: DeckOthers<'static> = DeckOthers { decks: &[] };
+
+    /// The decks `decks` holds, by name.
+    #[must_use]
+    pub fn new(decks: &'a [(String, Deck)]) -> Self {
+        Self { decks }
+    }
+
+    /// The deck the call names `name`, where it names one.
+    #[must_use]
+    pub fn get(&self, name: &str) -> Option<&'a Deck> {
+        self.decks.iter().find(|(given, _)| given == name).map(|(_, deck)| deck)
+    }
 }
 
 /// What a check reads beside the deck: the application's minimum text sizes, the deck's memo
