@@ -16,7 +16,6 @@ and dependencies), `CHANGELOG.md` (what changed in each version) and tests.
 | xlsx-agent | `xlsx_agent` | tools for reading, querying and editing Excel workbooks, for a model |
 | ooxml-edit | `ooxml_edit` | the editing layer and the tool plumbing (`Toolbox`, sessions) the agents share |
 | docx2svg | `docx2svg` | Word documents to SVG and PNG, page by page |
-| pptx2svg | `pptx2svg` | PowerPoint slides to SVG and PNG |
 | ooxml-common | `ooxml_common` | shared OOXML reading, units, fonts and text metrics |
 | ooxml-core | `ooxml_core` | internal: the Rust core as a Python module. Reach it through ooxml-edit's `Toolbox` and docx2svg; never import it directly |
 | ooxml-fonts | `ooxml_fonts` | the open fonts (OFL) slides are drawn with, a dependency of ooxml-core |
