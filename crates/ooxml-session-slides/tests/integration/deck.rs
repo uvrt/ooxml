@@ -296,3 +296,45 @@ fn render_draws_with_the_host_raster_and_keeps_the_image() {
         json!("render without a raster")
     );
 }
+
+/// Still time for a made-up deck's store.
+struct Still;
+
+impl ooxml_store::Clock for Still {
+    fn monotonic(&self) -> std::time::Duration {
+        std::time::Duration::ZERO
+    }
+}
+
+/// The save gate's validation of `package`, a made-up deck no edit could leave (the editor
+/// refuses a version it cannot read), held by a store of its own, as `doc` sees it.
+fn validation_of(doc: &dyn ooxml_session::FormatDoc, package: Package) -> Value {
+    let stored = ooxml_session::Stored::new(ooxml_store::Store::new(
+        ooxml_session_slides::DeckDoc::opened(package),
+        ooxml_store::StoreConfig::default(),
+        Arc::new(Still),
+    ));
+    let head = ooxml_session::Stored::<ooxml_session_slides::DeckDoc>::any(stored.head());
+    doc.validation(&head).unwrap().to_json()
+}
+
+#[test]
+fn a_version_that_cannot_be_read_as_a_deck_is_a_new_problem_naming_its_part_never_a_check_skipped() {
+    const PRESENTATION: &str = "ppt/presentation.xml";
+    let s = session();
+    let d = s.open(Arc::from(DECK), DocKind::Pptx, "deck.pptx").unwrap();
+    let doc = s.format_doc(&d).unwrap();
+    let given = Package::open(Arc::from(DECK), &Limits::default()).unwrap();
+    let clean = validation_of(doc.as_ref(), given.clone());
+    assert_eq!(clean["new"], json!([]));
+    let unreadable = json!({"new": [{"code": "unreadable_part", "part": PRESENTATION,
+        "element": PRESENTATION,
+        "message": "[unreadable_part] ppt/presentation.xml: it cannot be read, so it was not checked",
+        "severity": "problem"}], "fixed": [], "baseline": clean["baseline"]});
+    // its XML cut short: the error names the part
+    let cut = given.with_bytes(PRESENTATION, Arc::from(&b"<p:presentation"[..]));
+    assert_eq!(validation_of(doc.as_ref(), cut), unreadable);
+    // gone: the error names none, so the presentation part as opened is named
+    let gone = given.without(PRESENTATION).unwrap();
+    assert_eq!(validation_of(doc.as_ref(), gone), unreadable);
+}

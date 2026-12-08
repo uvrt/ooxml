@@ -63,9 +63,8 @@ pub(crate) fn validation(opened: &Workbook, baseline: &[Problem], now: &Workbook
     })
 }
 
-/// The validation of a version whose check failed with `error`: one new problem,
-/// `unreadable_part`, naming the part it could not read (the workbook's main part where the
-/// error names none); nothing fixed, since nothing was checked.
+/// The validation of a version whose check failed with `error` ([`Validation::unreadable`]):
+/// the part it could not read named, the workbook's main part where the error names none.
 pub(crate) fn unreadable(opened: &Workbook, baseline: &[Problem], error: &SheetsError) -> Validation {
     let part = match error {
         SheetsError::Package(OpcError::Xml { part, .. } | OpcError::NoPart(part))
@@ -73,21 +72,8 @@ pub(crate) fn unreadable(opened: &Workbook, baseline: &[Problem], error: &Sheets
         | SheetsError::SharedStringIndex { part, .. } => part.as_str(),
         _ => opened.part(),
     };
-    Validation {
-        new: vec![Problem {
-            code: UNREADABLE.to_owned(),
-            part: part.to_owned(),
-            element: part.to_owned(),
-            message: format!("[{UNREADABLE}] {part}: it cannot be read, so it was not checked"),
-            severity: Severity::Problem,
-        }],
-        fixed: Vec::new(),
-        baseline: baseline.len(),
-    }
+    Validation::unreadable(part, baseline.len())
 }
-
-/// The code of a part the check cannot read ([`unreadable`]).
-const UNREADABLE: &str = "unreadable_part";
 
 /// What the gate compares two problems by (0.1's `problem_key`): the code and the address.
 fn key(problem: &Problem) -> (&str, &str) {
