@@ -101,7 +101,7 @@ pub struct Known {
 /// The user decisions an entry may give instead of a rule: the same set as
 /// `python/host_goldens.py`'s `ALLOWED_DECISIONS` (a test holds them equal), each recorded with
 /// its reason there.
-pub const DECISIONS: [&str; 29] = [
+pub const DECISIONS: [&str; 31] = [
     "structured-problems-2026-11-25",
     "optimistic-batches-2026-11-25",
     "limits-in-details-2026-11-25",
