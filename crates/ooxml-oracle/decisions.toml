@@ -1,0 +1,148 @@
+# The user and main decisions a known difference may give instead of a tool design rule: the one
+# list, read by src/host_replay.rs (include_str!) and python/host_goldens.py (tomllib).
+#
+# One [[decision]] block an id, sorted by id, a blank line between blocks (so parallel PRs adding
+# ids rarely touch the same lines). Each block: `id`, a one-line `reason` (who ruled, and where the
+# measurement is), and `temporary = true` where the entries wait for a later lane. A test holds
+# every id a known-differences file uses registered here, and every temporary id still used.
+
+[[decision]]
+id = "alternate-content-requires-2026-12-03"
+reason = "an mc:AlternateContent choice is taken only where PowerPoint understands what it requires (observations/alternate-content.json); main's R3b-1 ruling"
+
+[[decision]]
+id = "anchor-centre-2026-12-04"
+reason = "anchorCtr moves a body's lines across the box as a block (observations/text-anchorctr-horizontal.json); main's ruling"
+
+[[decision]]
+id = "autonum-schemes-2026-12-02"
+reason = "auto-numbers take PowerPoint's 19 measured schemes and its sequences; Word keeps 0.3.10's numbering; lane ph4-r1, main's ruling"
+
+[[decision]]
+id = "columns-balance-overflow-2026-12-02"
+reason = "a body that overflows its columns is shared out by lines, as PowerPoint does (observations/text-columns-overflow-mixed.json); lane ph4-r1, main's ruling"
+
+[[decision]]
+id = "columns-spacing-2026-12-02"
+reason = "PowerPoint's text columns stand spcCol apart; lane ph4-r1, main's ruling"
+
+[[decision]]
+id = "deck-check-misaligned-2026-12-06"
+reason = "a deck's check names a shape a little off the line its neighbours share; main's ruling"
+
+[[decision]]
+id = "deck-move-checks-moved-slide-2026-12-05"
+reason = "a slide move checks the moved slide, whose fit can change through slide-number fields; 0.1 did not; main's T5a ruling"
+
+[[decision]]
+id = "drawing-compare-2026-11-28"
+reason = "a check's reflow lists the pages whose drawing changed, charts and other parts included; defects are fixed when found, main's ruling"
+
+[[decision]]
+id = "embedded-not-on-host-2026-12-02"
+reason = "a family a deck embeds and the host has installed is drawn from the host (font-embedded-vs-installed.json); lane ph4-r1, main's ruling"
+
+[[decision]]
+id = "fallback-follows-windows-2026-12-03"
+reason = "font fallback follows Windows PowerPoint for every script (observations/windows/); the user's decision"
+
+[[decision]]
+id = "keyed-way-out-row-2026-12-06"
+reason = "a keyed write's way out names the item's row, not 0.1's Python allocate call; main's ruling"
+
+[[decision]]
+id = "limits-in-details-2026-11-25"
+reason = "a limit refusal's numbers are in its details (round 60, R142); the user's decision"
+
+[[decision]]
+id = "line-default-width-2026-12-02"
+reason = "a line that states no width is 0.75 pt, as PowerPoint draws it (powerpoint/observations/); lane ph4-r1, main's ruling"
+
+[[decision]]
+id = "missing-face-calibri-2026-12-02"
+reason = "PowerPoint draws a family it does not have in Calibri, under an Aptos theme too (observations/missing-face.json); lane ph4-r1, main's ruling"
+
+[[decision]]
+id = "optimistic-batches-2026-11-25"
+reason = "batches are optimistic; the user's decision"
+
+[[decision]]
+id = "original-clean-grid-2026-11-28"
+reason = "the original view of a cell with a pending tcPrChange shows its old properties, clean, with the grid rebuilt; the user's decision"
+
+[[decision]]
+id = "placeholder-first-idx-2026-12-02"
+reason = "a slide placeholder inherits from the first layout placeholder of its idx (powerpoint/observations/); lane ph4-r1, main's ruling"
+
+[[decision]]
+id = "png-encoder-bytes-equal-pixels-2026-12-05"
+reason = "PNG fallbacks rasterised from SVG are pixel-equal to 0.1; only the encoder's bytes differ; main's ruling"
+
+[[decision]]
+id = "protected-way-out-2026-12-06"
+reason = "a locked cell's refusal names a way out that exists; 0.1 named wb.unprotect_sheet, a Python call no tool gives; main's ruling"
+
+[[decision]]
+id = "python-document-api-removed-2026-12-01"
+reason = "pptx-agent's Python Document API is gone, so 0.1's words naming Document.open or Document.new are not the tools'; the user's decision"
+
+[[decision]]
+id = "render-width-smallest-text-2026-12-06"
+reason = "a deck render is as wide as its smallest text's 7 px capitals need, 0.8 to 1.333 px a point, an explicit width held to that ceiling; the user's decision (render-width study)"
+
+[[decision]]
+id = "saved-size-from-rust-zip-2026-12-05"
+reason = "a save's summary gives the Rust zip writer's file size, not Python zipfile's; parts are compared by hash; main's ruling"
+
+[[decision]]
+id = "set-cells-format-way-out-2026-12-06"
+reason = "xlsx_set_cells' format given without a date is refused with the call that gives one (rule 2); main's E5-1b ruling"
+
+[[decision]]
+id = "stale-saved-values-refused-2026-12-02"
+reason = "a workbook's saved formula values Excel recalculates on open are refused, never served (docs/architecture/README.md); main's X1 ruling"
+
+[[decision]]
+id = "stamp-on-open-2026-11-26"
+reason = "every block is stamped with an id when a document opens (phase3-stamp-on-open-design.md, lane ph3-st1); the user's decision"
+
+[[decision]]
+id = "stamp-prefix-fixed-2026-12-04"
+reason = "stamps use the fixed pa prefix where 0.1's lxml numbered them (ns0, ns1, ...); a prefix means nothing to a reader; main's ruling"
+
+[[decision]]
+id = "structured-problems-2026-11-25"
+reason = "one problems shape across the tools; the user's decision"
+
+[[decision]]
+id = "touched-per-op-version-2026-12-05"
+reason = "touched is judged against each op's own version; 0.1 judged earlier ops against the batch's final package; main's T6d ruling"
+
+[[decision]]
+id = "view-follows-word-2026-11-28"
+reason = "the final view follows Word's Accept All (Word is the oracle; render final = Accept All); main's RD1c ruling"
+
+[[decision]]
+id = "word-automatic-white-2026-12-08"
+reason = "automatic text is white where the topmost shading has 30R + 59G + 11B < 6000, as Word 16.106 draws it (probe C1); W-facts WF1"
+
+[[decision]]
+id = "word-check-contrast-2026-12-06"
+reason = "a document's check takes contrast (W-facts WF1); 0.1 refused it as a deck's"
+
+[[decision]]
+id = "wordartvert-stacked-2026-12-02"
+reason = "a wordArtVert body's characters stand upright, stacked (observations/text-wordartvert.json); lane ph4-r1, main's ruling"
+
+[[decision]]
+id = "workbook-tools-wait-for-e-lanes-2026-12-02"
+reason = "a workbook tool is refused until its E lane ports it; main's ruling"
+temporary = true
+
+[[decision]]
+id = "xf-reuse-identical-2026-12-06"
+reason = "a written cell's identical cell format is reused, as Excel's own save converges on, where 0.1 appended a duplicate; main's E5-1b ruling"
+
+[[decision]]
+id = "xlsx-save-verify-net-2026-12-06"
+reason = "a workbook save reads back the net change since the open, not every write; main's ruling"

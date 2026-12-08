@@ -139,62 +139,9 @@ TIMING_KEYS = frozenset({"timing"})
 ENCODING_FIELDS = {"save_document": frozenset({"size"})}
 #: The tool design rules a known difference may give (decision D4: rule 1, acceptance).
 ALLOWED_RULES = frozenset({1})
-#: The user decisions a known difference may give instead (one problems shape; optimistic
-#: batches; a limit refusal's numbers in its details -- round 60, R142 -- all 2026-11-25; stamp-on-open,
-#: 2026-11-26; the final view follows Word's Accept All -- the user's standing rule that Word is the
-#: oracle, render final = Accept All, applied by main's RD1c ruling -- 2026-11-28; the original
-#: view of a cell with a pending tcPrChange shows its old properties, clean, with the grid rebuilt --
-#: the user's decision, 2026-11-28; a check's reflow lists the pages whose drawing changed, charts
-#: and other parts included -- the user's standing rule that defects are fixed when found, main's
-#: ruling, 2026-11-28; pptx-agent's Python Document API is gone and the team uses the tools only, so
-#: 0.1's words naming Document.open or Document.new are not the tools' -- the user's decision,
-#: 2026-12-01; a workbook tool is refused until its E lane ports it -- main's ruling, 2026-12-02;
-#: PowerPoint is the oracle where pptx2svg 0.3.10 differs, measured by lane ph4-r1 and
-#: ruled by main, 2026-12-02 -- a slide placeholder inherits from the first layout placeholder of its
-#: idx, and a line that states no width is 0.75 pt: crates/ooxml-oracle/powerpoint/observations/;
-#: an mc:AlternateContent choice is taken only where PowerPoint understands what it requires
-#: (observations/alternate-content.json) -- main's R3b-1 ruling, 2026-12-04; anchorCtr moves the lines
-#: across the box as a block (observations/text-anchorctr-horizontal.json) -- main's ruling, 2026-12-04;
-#: a workbook's saved formula values Excel recalculates on open are refused, never served --
-#: main's X1 ruling, 2026-12-02, docs/architecture/README.md; touched is judged against each op's own
-#: version; 0.1 judged earlier ops against the batch's final package -- main's T6d ruling, 2026-12-05;
-#: xlsx_set_cells' format given without a date is refused with the call that gives one (rule 2) --
-#: main's E5-1b ruling, 2026-12-06; a written cell's identical cell format is reused, as Excel's own
-#: save converges on, where 0.1 appended a duplicate, so a scoped undo after a wrapped write that
-#: added no format does not list xl/styles.xml as entangled -- main's E5-1b ruling, 2026-12-06,
-#: the E5-1b differential's 16 cases (call 30 of the made-up books, 26 and 49 in the corpus); a deck
-#: render is drawn as wide as its smallest text's 7 px capitals need, 0.8 to 1.333 px per point, an
-#: explicit width held to that ceiling -- the user's decision, 2026-12-06 (render-width study)).
-#: src/host_replay.rs's DECISIONS
-#: is the same set (its test reads this one).
-ALLOWED_DECISIONS = frozenset({"structured-problems-2026-11-25", "optimistic-batches-2026-11-25",
-                               "limits-in-details-2026-11-25", "stamp-on-open-2026-11-26",
-                               "view-follows-word-2026-11-28", "original-clean-grid-2026-11-28",
-                               "drawing-compare-2026-11-28", "python-document-api-removed-2026-12-01",
-                               "workbook-tools-wait-for-e-lanes-2026-12-02",
-                               "placeholder-first-idx-2026-12-02", "line-default-width-2026-12-02",
-                               "columns-spacing-2026-12-02", "columns-balance-overflow-2026-12-02",
-                               "wordartvert-stacked-2026-12-02", "autonum-schemes-2026-12-02",
-                               "embedded-not-on-host-2026-12-02", "missing-face-calibri-2026-12-02",
-                               "stale-saved-values-refused-2026-12-02",
-                               "set-cells-format-way-out-2026-12-06",
-                               "xf-reuse-identical-2026-12-06",
-                               "fallback-follows-windows-2026-12-03",
-                               "alternate-content-requires-2026-12-03",
-                               "anchor-centre-2026-12-04",
-                               "touched-per-op-version-2026-12-05",
-                               "saved-size-from-rust-zip-2026-12-05",
-                               "stamp-prefix-fixed-2026-12-04",
-                               "png-encoder-bytes-equal-pixels-2026-12-05",
-                               "deck-move-checks-moved-slide-2026-12-05",
-                               "deck-check-misaligned-2026-12-06",
-                               "protected-way-out-2026-12-06",
-                               "keyed-way-out-row-2026-12-06",
-                               "render-width-smallest-text-2026-12-06",
-                               # a workbook save reads back the net change since the open, not every write
-                               "xlsx-save-verify-net-2026-12-06",
-                               "word-check-contrast-2026-12-06",
-                               "word-automatic-white-2026-12-08"})
+#: The user decisions a known difference may give instead, each with its reason: the one list,
+#: decisions.toml (src/host_replay.rs reads it too).
+DECISIONS = ORACLE / "decisions.toml"
 #: Repository folders whose files an input may name instead of a copy in host/inputs.
 REPOSITORY_INPUTS = (ORACLE / "fixtures", ORACLE / "corpus", ORACLE / "cases" / "inputs",
                      DOCX_AGENT / "tests" / "goldens")
@@ -1407,22 +1354,31 @@ def differences(recorded: list[dict], replayed: list[dict]) -> list[dict]:
 # -- known differences -----------------------------------------------------------------------
 
 
-def known_entries(path: Path = KNOWN) -> list[dict]:
-    """The known differences; an entry without a ``cause`` or an allowed ``rule`` is refused."""
-    if not path.exists():
-        return []
-    text = path.read_text(encoding="utf-8")
+def _toml(path: Path) -> dict:
     if sys.version_info >= (3, 11):
         import tomllib
     else:                                     # Python 3.10: the backport (docx-agent's dev extra)
         import tomli as tomllib
-    entries = tomllib.loads(text).get("difference", [])
+    return tomllib.loads(path.read_text(encoding="utf-8"))
+
+
+def allowed_decisions() -> frozenset[str]:
+    """The decision ids :data:`DECISIONS` registers."""
+    return frozenset(entry["id"] for entry in _toml(DECISIONS).get("decision", []))
+
+
+def known_entries(path: Path = KNOWN) -> list[dict]:
+    """The known differences; an entry without a ``cause`` or an allowed ``rule`` is refused."""
+    if not path.exists():
+        return []
+    entries = _toml(path).get("difference", [])
+    allowed = allowed_decisions()
     for entry in entries:
         if not entry.get("cause"):
             raise ValueError(f"a known difference without a cause: {entry}")
-        if entry.get("rule") not in ALLOWED_RULES and entry.get("decision") not in ALLOWED_DECISIONS:
+        if entry.get("rule") not in ALLOWED_RULES and entry.get("decision") not in allowed:
             raise ValueError(f"a known difference whose rule is not one of {sorted(ALLOWED_RULES)} and whose "
-                             f"decision is not one of {sorted(ALLOWED_DECISIONS)}: {entry}")
+                             f"decision is not one of {sorted(allowed)}: {entry}")
         if not entry.get("fields"):
             raise ValueError(f"a known difference that names no fields: {entry}")
         if "case" in entry and "case_glob" in entry:
