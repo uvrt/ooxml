@@ -640,6 +640,8 @@ pub use edit_master::edit_master;
 pub(crate) mod empty_placeholders;
 mod import;
 mod set_layout;
+mod set_theme;
+pub use set_theme::set_theme;
 
 #[cfg(test)]
 mod tests;
