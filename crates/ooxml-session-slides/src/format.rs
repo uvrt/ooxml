@@ -1,6 +1,7 @@
 //! Owns: [`SlidesFormat`] (the deck kind: its tools, hints and host facts; detection, opening
 //! and the refusal of a new deck until its port) and [`SlidesDoc`] (one open deck: its
 //! versions in the shared store as [`DeckDoc`]s, packages with their seen-id ledger, its lossless save, `open_document`'s summary,
+//! its slides' images `render` drew ([`crate::drawing`]),
 //! and its tool calls run on the deck at the version each reads, a changing call's edits
 //! committed through the store by its editor, `crate::editor`, and the versions they made
 //! finished as the session reads them).
@@ -10,6 +11,7 @@
 
 use crate::call::SlidesCall;
 use crate::check_memo::CheckMemos;
+use crate::drawing::{SlideDrawing, SlideImages};
 use crate::editor::{CallEditor, Made};
 use crate::model::DeckDoc;
 use ooxml_base::pyfmt::round2;
@@ -108,6 +110,7 @@ impl Format for SlidesFormat {
             raster: self.raster.clone(),
             folders: self.folders.clone(),
             checks,
+            images: SlideImages::new(Some(Arc::clone(&env.context.budget))),
         }))
     }
 
@@ -163,6 +166,8 @@ pub struct SlidesDoc {
     folders: Option<Arc<FolderTables>>,
     /// The facts `check` found of the newest version it was asked of.
     checks: CheckMemos,
+    /// Its slides drawn by `render`, kept by what they draw.
+    images: SlideImages,
 }
 
 impl SlidesDoc {
@@ -350,6 +355,12 @@ impl FormatDoc for SlidesDoc {
             .filter(|(_, opened)| opened.kind() == ooxml_session::DocKind::Pptx)
             .filter_map(|(name, opened)| Some((name.clone(), Deck::read(opened.any().package().clone()).ok()?)))
             .collect();
+        let drawing = self.raster.as_deref().map(|raster| SlideDrawing {
+            raster,
+            images: &self.images,
+            budgets: &run.context.image_budgets,
+            fonts: std::sync::OnceLock::new(),
+        });
         let call = SlidesCall {
             deck: &deck,
             editor: &editor,
@@ -379,6 +390,7 @@ impl FormatDoc for SlidesDoc {
             },
             opened: opened.as_ref(),
             others: ooxml_tools_slides::DeckOthers::new(&others),
+            drawing: drawing.as_ref().map(|d| d as &dyn ooxml_tools_slides::DeckDrawing),
         };
         let mut effects = OpEffects::default();
         let mut env = CallEnv {

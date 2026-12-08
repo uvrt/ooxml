@@ -1,4 +1,4 @@
-use crate::common::{call, minimal, session, DECK};
+use crate::common::{call, minimal, session, session_of, DECK};
 use ooxml_base::Limits;
 use ooxml_opc::Package;
 use ooxml_session::DocKind;
@@ -47,6 +47,7 @@ fn every_tool_not_served_is_refused_not_supported_and_changes_nothing() {
                 | "find_text"
                 | "replace_text"
                 | "check"
+                | "render"
                 | "save_document"
                 | "ppt_design_facts"
                 | "ppt_set_text"
@@ -74,7 +75,7 @@ fn every_tool_not_served_is_refused_not_supported_and_changes_nothing() {
         );
         asked += 1;
     }
-    assert_eq!(asked, 9);
+    assert_eq!(asked, 8);
     assert_eq!(s.snapshot(&d).unwrap().number(), 0);
     let undone = call(&s, "undo", json!({"doc": d.to_string()}));
     assert_eq!(undone["ok"], json!(false), "{undone}");
@@ -255,4 +256,27 @@ fn each_call_undo_and_redo_names_the_version_it_published_in_commit_order() {
         .as_object()
         .unwrap()
         .contains_key("commit"));
+}
+
+/// `render` draws a slide with the host's raster and keeps it: asked again of the same version,
+/// the store answers (`cached`); without a raster it is refused with the tools served.
+#[test]
+fn render_draws_with_the_host_raster_and_keeps_the_image() {
+    let format = ooxml_session_slides::SlidesFormat {
+        raster: Some(Arc::new(ooxml_slides_render::SlideRaster::folders(&[], false))),
+        ..ooxml_session_slides::SlidesFormat::default()
+    };
+    let s = session_of(format);
+    let d = s.open(Arc::from(DECK), DocKind::Pptx, "deck.pptx").unwrap();
+    let ask = json!({"doc": d.to_string(), "slides": [1], "width": 320});
+    let first = call(&s, "render", ask.clone());
+    assert_eq!(first["ok"], json!(true), "{first}");
+    assert_eq!(first["summary"], json!("Rendered slide(s) 1"));
+    assert_eq!(first["data"]["cached"], json!([]));
+    let again = call(&s, "render", ask.clone());
+    assert_eq!(again["data"]["cached"], json!([1]), "{again}");
+    let bare = session();
+    let d = bare.open(Arc::from(DECK), DocKind::Pptx, "deck.pptx").unwrap();
+    let refused = call(&bare, "render", json!({"doc": d.to_string(), "slides": [1]}));
+    assert_eq!(refused["error"]["details"]["not_supported"], json!("render without a raster"));
 }

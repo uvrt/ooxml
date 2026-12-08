@@ -34,6 +34,7 @@ mod minimum;
 mod place;
 pub mod problems;
 pub mod read;
+pub mod render;
 #[cfg(test)]
 mod recorder;
 mod register;
@@ -51,3 +52,4 @@ pub use edit::{DeckEdit, DeckEditor, Edited, Working};
 pub use host_facts::{host_facts, picture_with_assets, FIND_ASSET, TOOL_HINTS};
 pub use minimum::{text_minimums, TextMinimums, TEXT_KINDS};
 pub use register::register;
+pub use render::{DeckDrawing, DrawnSlide, SlideAsk};

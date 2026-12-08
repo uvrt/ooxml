@@ -101,7 +101,7 @@ pub struct Known {
 /// The user decisions an entry may give instead of a rule: the same set as
 /// `python/host_goldens.py`'s `ALLOWED_DECISIONS` (a test holds them equal), each recorded with
 /// its reason there.
-pub const DECISIONS: [&str; 32] = [
+pub const DECISIONS: [&str; 34] = [
     "structured-problems-2026-11-25",
     "optimistic-batches-2026-11-25",
     "limits-in-details-2026-11-25",
@@ -134,6 +134,8 @@ pub const DECISIONS: [&str; 32] = [
     "protected-way-out-2026-12-06",
     "keyed-way-out-row-2026-12-06",
     "render-width-smallest-text-2026-12-06",
+    "deck-template-views-wait-2026-12-08",
+    "image-cache-bytes-wait-2026-12-08",
 ];
 
 /// The known differences in `text` (the TOML subset the file uses: `[[difference]]` tables

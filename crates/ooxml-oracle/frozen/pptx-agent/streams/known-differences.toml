@@ -1182,3 +1182,170 @@ tool = "check"
 at = 3
 fields = ["result.data.misaligned", "result.data.misaligned_left_out", "result.data.misaligned_note"]
 cause = "Phase 4 CS2c: check lists the shapes a little off their neighbours' line (deck-check-misaligned-2026-12-06); 0.1 had no alignment fact"
+
+# render-width-smallest-text-2026-12-06: a deck's slide is drawn as wide as its smallest drawn text
+# needs (capitals at least 7 px tall: 7 / (the face's cap-height ratio x the size in pt) px per pt,
+# floored at 0.8 and capped at 4/3 px per pt, 768-1280 px on a 16:9 slide); an explicit width wins,
+# held to that ceiling. 0.1 drew 1280 px without a width, so a call without one draws narrower where
+# the slide's text is large enough: the image's width, height and token counts differ. One entry
+# per render call without a width.
+
+[[difference]]
+decision = "render-width-smallest-text-2026-12-06"
+stream = "tests/test_golden"
+case = "test_golden::test_a_golden_transcript_replays_to_a_passing_check[m1]#1"
+tool = "render"
+at = 4
+fields = ["result.images[0].height", "result.images[0].tokens.anthropic", "result.images[0].tokens.openai", "result.images[0].width"]
+cause = "Phase 4 CS3b: drawn 1221 px wide by its smallest text (render-width-smallest-text-2026-12-06); 0.1 drew 1280 px"
+
+[[difference]]
+decision = "render-width-smallest-text-2026-12-06"
+stream = "tests/test_golden"
+case = "test_golden::test_a_golden_transcript_replays_to_a_passing_check[o1]#1"
+tool = "render"
+at = 4
+fields = ["result.images[0].height", "result.images[0].tokens.anthropic", "result.images[0].tokens.openai", "result.images[0].width"]
+cause = "Phase 4 CS3b: drawn 1221 px wide by its smallest text (render-width-smallest-text-2026-12-06); 0.1 drew 1280 px"
+
+[[difference]]
+decision = "render-width-smallest-text-2026-12-06"
+stream = "tests/test_golden"
+case = "test_golden::test_a_golden_transcript_replays_to_a_passing_check[p12]#1"
+tool = "render"
+at = 4
+fields = ["result.images[0].height", "result.images[0].tokens.anthropic", "result.images[0].tokens.openai", "result.images[0].width", "result.images[1].height", "result.images[1].tokens.anthropic", "result.images[1].tokens.openai", "result.images[1].width"]
+cause = "Phase 4 CS3b: drawn 768 px wide by its smallest text (render-width-smallest-text-2026-12-06); 0.1 drew 1280 px"
+
+[[difference]]
+decision = "render-width-smallest-text-2026-12-06"
+stream = "tests/test_golden"
+case = "test_golden::test_a_golden_transcript_replays_to_a_passing_check[p13]#1"
+tool = "render"
+at = 7
+fields = ["result.images[0].height", "result.images[0].tokens.anthropic", "result.images[0].tokens.openai", "result.images[0].width"]
+cause = "Phase 4 CS3b: drawn 768 px wide by its smallest text (render-width-smallest-text-2026-12-06); 0.1 drew 1280 px"
+
+[[difference]]
+decision = "render-width-smallest-text-2026-12-06"
+stream = "tests/test_golden"
+case = "test_golden::test_a_golden_transcript_replays_to_a_passing_check[p17]#1"
+tool = "render"
+at = 7
+fields = ["result.images[0].height", "result.images[0].width"]
+cause = "Phase 4 CS3b: drawn 1278 px wide by its smallest text (render-width-smallest-text-2026-12-06); 0.1 drew 1280 px"
+
+[[difference]]
+decision = "render-width-smallest-text-2026-12-06"
+stream = "tests/test_golden"
+case = "test_golden::test_a_golden_transcript_replays_to_a_passing_check[p4]#1"
+tool = "render"
+at = 5
+fields = ["result.images[0].height", "result.images[0].tokens.anthropic", "result.images[0].tokens.openai", "result.images[0].width"]
+cause = "Phase 4 CS3b: drawn 852 px wide by its smallest text (render-width-smallest-text-2026-12-06); 0.1 drew 1280 px"
+
+[[difference]]
+decision = "render-width-smallest-text-2026-12-06"
+stream = "tests/test_golden"
+case = "test_golden::test_a_golden_transcript_replays_to_a_passing_check[p7]#1"
+tool = "render"
+at = 5
+fields = ["result.images[0].height", "result.images[0].tokens.anthropic", "result.images[0].tokens.openai", "result.images[0].width"]
+cause = "Phase 4 CS3b: drawn 1221 px wide by its smallest text (render-width-smallest-text-2026-12-06); 0.1 drew 1280 px"
+
+[[difference]]
+decision = "render-width-smallest-text-2026-12-06"
+stream = "tests/test_golden"
+case = "test_golden::test_a_golden_transcript_replays_to_a_passing_check[p8]#1"
+tool = "render"
+at = 4
+fields = ["result.images[0].height", "result.images[0].tokens.anthropic", "result.images[0].tokens.openai", "result.images[0].width"]
+cause = "Phase 4 CS3b: drawn 1221 px wide by its smallest text (render-width-smallest-text-2026-12-06); 0.1 drew 1280 px"
+
+[[difference]]
+decision = "render-width-smallest-text-2026-12-06"
+stream = "tests/test_golden"
+case = "test_golden::test_a_golden_transcript_replays_to_a_passing_check[p9]#1"
+tool = "render"
+at = 8
+fields = ["result.images[0].height", "result.images[0].tokens.anthropic", "result.images[0].tokens.openai", "result.images[0].width"]
+cause = "Phase 4 CS3b: drawn 768 px wide by its smallest text (render-width-smallest-text-2026-12-06); 0.1 drew 1280 px"
+
+# Compared since Phase 4 CS3b served render (the call before them was waiting): a part an edit
+# stamped differs at the save by its stamps' prefix alone (stamp-prefix-fixed-2026-12-04, traced in
+# CS3b: pa where 0.1's lxml wrote ns0, every other byte equal).
+
+[[difference]]
+decision = "stamp-prefix-fixed-2026-12-04"
+stream = "tests/test_golden"
+case = "test_golden::test_a_golden_transcript_replays_to_a_passing_check[p13]#1"
+tool = "save_document"
+at = 9
+fields = ["outputs[0].parts.ppt/slides/slide5.xml"]
+cause = "Phase 4 CS3b: slide5.xml (the chart's slide) differs from 0.1's only in its stamp's prefix (pa where 0.1's lxml wrote ns0); compared since render is served"
+
+[[difference]]
+decision = "stamp-prefix-fixed-2026-12-04"
+stream = "tests/test_golden"
+case = "test_golden::test_a_golden_transcript_replays_to_a_passing_check[p9]#1"
+tool = "save_document"
+at = 11
+fields = ["outputs[0].parts.ppt/slides/slide5.xml"]
+cause = "Phase 4 CS3b: slide5.xml (the chart's slide) differs from 0.1's only in its stamp's prefix (pa where 0.1's lxml wrote ns0); compared since render is served"
+
+# Refusals compared since Phase 4 CS3b served render (the call before them, or the call itself): one
+# that offered no options carries the call that would be made again (tool design rule 2's way out;
+# one acceptance, Rust's), as find_text's and format_text's above.
+
+[[difference]]
+rule = 1
+stream = "tests/test_tools"
+case = "test_tools::test_render_sheet_refusals_name_the_bound_and_what_to_do#1"
+tool = "render"
+at = 3
+fields = ["result.error.try_call"]
+cause = "Phase 3 D1 (ooxml-host, decision D4): a refusal that offered no options carries the call made again as its way out (rule 2); compared since Phase 4 CS3b served render"
+
+[[difference]]
+rule = 1
+stream = "tests/test_tools"
+case = "test_tools::test_render_and_check_take_slide_ids_refs_and_numbers#1"
+tool = "check"
+at = 10
+fields = ["result.error.try_call"]
+cause = "Phase 3 D1 (ooxml-host, decision D4): a refusal that offered no options carries the call made again as its way out (rule 2); compared since Phase 4 CS3b served render"
+
+[[difference]]
+rule = 1
+stream = "tests/test_tools"
+case = "test_tools::test_find_replace_and_render_are_sent_without_a_documents_parameters#1"
+tool = "save_document"
+at = 4
+fields = ["result.error.try_call"]
+cause = "Phase 3 D1 (ooxml-host, decision D4): a refusal that offered no options carries the call made again as its way out (rule 2); compared since Phase 4 CS3b served render"
+
+# deck-template-views-wait-2026-12-08 (temporary, removed by R3c-5, template views): a render that
+# names a layout or master (L2, M0) waits, so the slides it names are not drawn into the store and a
+# later render of one is not cached.
+
+[[difference]]
+decision = "deck-template-views-wait-2026-12-08"
+stream = "tests/test_tools"
+case = "test_tools::test_render_takes_layouts_and_masters#1"
+tool = "render"
+at = 8
+fields = ["result.data.cached"]
+cause = "Phase 4 CS3b: the render at 2 named L2 and M0 and waits for template views (R3c-5), so slide 1 was not drawn and kept; 0.1 drew it there"
+
+# image-cache-bytes-wait-2026-12-08 (temporary, removed by the next ph4-cs PR): the host does not yet
+# take Limits.image_cache_bytes as the byte bound of the image store, so a store the toolbox bounded
+# to 1 byte still holds the slides drawn.
+
+[[difference]]
+decision = "image-cache-bytes-wait-2026-12-08"
+stream = "tests/test_parallel_render"
+case = "test_parallel_render::test_the_store_is_the_toolboxs_and_bounded_in_bytes#1"
+tool = "render"
+at = 3
+fields = ["result.data.cached"]
+cause = "Phase 4 CS3b: the session's image store is bounded by MAX_IMAGES and the cache budget, not yet by image_cache_bytes (1 here), so the repeat is cached; 0.1 kept nothing"

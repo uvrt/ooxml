@@ -110,29 +110,10 @@ fn step_with(
     let deck = Deck::read(package.clone()).unwrap();
     let recorder = Recorder::new(package.clone());
     let given = arguments.as_object().unwrap().clone();
-    let limits = ooxml_tools::Limits::default();
     let call = DeckCall {
-        deck: &deck,
-        doc: "d1",
-        tool,
-        arguments: &given,
-        baseline: &[],
-        language: "en-US",
-        limits: &limits,
-        date: "2026-01-05T09:00:00Z",
         editor: Some(&recorder),
-        batch: false,
-        written: &[],
-        blobs: None,
-        pictures: ooxml_tools_pictures::PictureInputs {
-            assets: None,
-            kept: None,
-            fonts: None,
-        },
-        sources: crate::call::DeckSources::NONE,
-        checking: crate::call::DeckChecking::NONE,
-        opened: None,
         others,
+        ..DeckCall::bare(&deck, tool, &given)
     };
     // the warnings accepting the arguments gave come first, as the host gives them
     let result: Result<(ToolResult<Value>, Vec<String>), ToolError> = match tool {
