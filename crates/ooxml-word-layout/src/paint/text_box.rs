@@ -10,6 +10,7 @@
 use super::drawings::DrawingSlot;
 use super::{body_paragraphs, paint_set, LineSet, PaintContext, PaintOut, PaintedLine, Rule};
 use crate::engine::DocumentLayout;
+use crate::geometry::text_box::BoxFill;
 use crate::geometry::text_box::TextBoxStory;
 use crate::paint::Drawn;
 use ooxml_word_model::value::Text;
@@ -32,6 +33,8 @@ pub struct TextBoxPaint {
     pub drawings: Vec<DrawingSlot>,
     /// What is not drawn as docx2svg draws it.
     pub unpainted: Vec<String>,
+    /// What its text is drawn over.
+    pub fill: BoxFill,
 }
 
 /// Paint text box `story` of drawing `slot` on page `page`; `drawn_in`: the story a
@@ -51,6 +54,7 @@ pub fn paint_text_box(
         pictures: Vec::new(),
         drawings: Vec::new(),
         unpainted: Vec::new(),
+        fill: story.fill.clone(),
     };
     let Some(laid) = &story.story else {
         return out;
@@ -69,6 +73,7 @@ pub fn paint_text_box(
         story: drawn_in.cloned(),
         frame: None,
         clip: None,
+        automatic: story.colour.as_deref(),
         page,
         paragraph_tops: &laid.walked.paragraph_tops,
         layout,
@@ -85,13 +90,6 @@ pub fn paint_text_box(
             lines: &mut out.lines,
         },
     );
-    if let Some(colour) = &story.colour {
-        for span in out.lines.iter_mut().flat_map(|l| l.spans.iter_mut()) {
-            if span.color.is_none() {
-                span.color = Some(colour.clone());
-            }
-        }
-    }
     // A floating drawing in the box is not drawn (its mark was taken out as it was laid
     // out, and said so); its inline ones are.
     out.drawings = page_out

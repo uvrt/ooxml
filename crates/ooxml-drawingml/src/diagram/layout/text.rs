@@ -56,6 +56,8 @@ pub struct TextParagraph {
     /// The size it is set in by hand, points: its first run's `sz` where its point is marked
     /// `custT` (`None`: the `tx` algorithm's size, fitted).
     pub size: Option<f64>,
+    /// Whether its point is marked `custT` (its text sized by hand).
+    pub by_hand: bool,
 }
 
 /// A run property's face, where it names one (not a theme font, `+mn-lt`).
@@ -92,6 +94,7 @@ pub fn paragraphs<'e>(points: impl IntoIterator<Item = (&'e Element, usize)>) ->
                 bold: properties
                     .and_then(|r| attr(r, "b"))
                     .is_some_and(|b| b == "1" || b == "true"),
+                by_hand,
                 size: properties
                     .filter(|_| by_hand)
                     .and_then(|r| attr(r, "sz"))

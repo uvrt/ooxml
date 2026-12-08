@@ -32,7 +32,8 @@
 //!   its indent, 0.75 of its size plus 1.5 pt rounded down to sixteenths of an inch (16 and
 //!   17 pt: 13.5 pt; 25 and 27 pt: 18 pt; 28 pt: 22.5 pt), at most 22.5 pt (51 pt); right-to-left paragraphs by the `RTL` parameters (`r`); tab stops every 3.5
 //!   times the size; runs as the data point states them, at the fitted size (a `custT` point
-//!   keeps its own) with `kern` 1200.
+//!   keeps its own, and its indent and tab stops follow it: decision
+//!   `custT-sized-fields-2026-12-08`) with `kern` 1200.
 //!
 //! Must not: lay out ([`super::geometry`]), resolve a theme, or paint.
 
@@ -353,6 +354,62 @@ impl Made<'_, '_, '_> {
         }
     }
 
+    /// The paragraphs node `t` shows, set as the `tx` algorithm sets them, whether those with
+    /// text are all bulleted, and whether any has text: each presented point's paragraphs with
+    /// text, a point without text keeping its place with its first paragraph, empty (probe
+    /// `bullet-empty`, decision `custT-sized-fields-2026-12-08`); a node without text shows
+    /// its first point's.
+    fn paragraphs<'p>(
+        &self,
+        t: usize,
+        style: &TextStyle,
+        param: &dyn Fn(&str) -> Option<&'p str>,
+    ) -> (Vec<Owned>, bool, bool) {
+        let node = self.p.tree.nodes.get(t);
+        let own = node
+            .and_then(|x| self.data.points.iter().position(|pt| pt.id == x.assoc))
+            .map_or(0, |at| self.data.depth(at));
+        let mut paragraphs = Vec::new();
+        let (mut all_bulleted, mut has_text) = (true, false);
+        for (id, _) in node.into_iter().flat_map(|x| &x.presents) {
+            let Some(at) = self.data.points.iter().position(|pt| pt.id == id.as_str()) else {
+                continue;
+            };
+            let Some(point) = self.data.point(at) else { continue };
+            let level = self.data.depth(at).saturating_sub(own);
+            let by_hand = child(point.element, "prSet")
+                .and_then(|s| attr(s, "custT"))
+                .is_some_and(|v| v == "1" || v == "true");
+            let bulleted = style.bullet_level.is_some_and(|b| level >= b);
+            let all: Vec<&Element> = child(point.element, "t")
+                .into_iter()
+                .flat_map(elements)
+                .filter(|e| local(e) == "p")
+                .collect();
+            let text: Vec<&Element> = all
+                .iter()
+                .copied()
+                .filter(|p| !crate::read::text::paragraph_text(p).trim().is_empty())
+                .collect();
+            all_bulleted &= text.is_empty() || bulleted;
+            has_text |= !text.is_empty();
+            let shown = if text.is_empty() {
+                all.into_iter().take(1).collect()
+            } else {
+                text
+            };
+            paragraphs.extend(
+                shown
+                    .into_iter()
+                    .map(|p| paragraph(p, level, bulleted, by_hand, style, param)),
+            );
+        }
+        if !has_text {
+            paragraphs.truncate(1);
+        }
+        (paragraphs, all_bulleted, has_text)
+    }
+
     /// The `dsp:txBody` of text node `t`.
     fn body(&self, t: usize, at: &Placed) -> Owned {
         let style = at.style.unwrap_or(TextStyle {
@@ -369,37 +426,8 @@ impl Made<'_, '_, '_> {
                 .and_then(|a| a.params.iter().find(|(n, _)| n == name))
                 .map(|(_, v)| v.as_str())
         };
-        let node = self.p.tree.nodes.get(t);
-        let own = node
-            .and_then(|x| self.data.points.iter().position(|pt| pt.id == x.assoc))
-            .map_or(0, |at| self.data.depth(at));
-        let mut paragraphs = Vec::new();
-        let mut empty = None;
-        let mut all_bulleted = true;
-        for (id, _) in node.into_iter().flat_map(|x| &x.presents) {
-            let Some(at) = self.data.points.iter().position(|pt| pt.id == id.as_str()) else {
-                continue;
-            };
-            let Some(point) = self.data.point(at) else { continue };
-            let level = self.data.depth(at).saturating_sub(own);
-            let by_hand = child(point.element, "prSet")
-                .and_then(|s| attr(s, "custT"))
-                .is_some_and(|v| v == "1" || v == "true");
-            let bulleted = style.bullet_level.is_some_and(|b| level >= b);
-            for p in child(point.element, "t")
-                .into_iter()
-                .flat_map(elements)
-                .filter(|e| local(e) == "p")
-            {
-                if crate::read::text::paragraph_text(p).trim().is_empty() {
-                    empty = empty.or_else(|| Some(paragraph(p, level, bulleted, by_hand, &style, &param)));
-                    continue;
-                }
-                all_bulleted &= bulleted;
-                paragraphs.push(paragraph(p, level, bulleted, by_hand, &style, &param));
-            }
-        }
-        let anchor = if all_bulleted && !paragraphs.is_empty() {
+        let (paragraphs, all_bulleted, has_text) = self.paragraphs(t, &style, &param);
+        let anchor = if all_bulleted && has_text {
             param("txAnchorVertCh").unwrap_or("t")
         } else {
             param("txAnchorVert").unwrap_or("mid")
@@ -425,8 +453,7 @@ impl Made<'_, '_, '_> {
             .with(body.with(a("noAutofit")))
             .with(a("lstStyle"));
         if paragraphs.is_empty() {
-            // a node without text shows its first point's empty paragraph, set as text would be
-            paragraphs.push(empty.unwrap_or_else(|| a("p")));
+            out.push(a("p"));
         }
         for p in paragraphs {
             out.push(p);
@@ -461,7 +488,10 @@ fn labelled<'e>(root: Option<&'e Element>, label: &str) -> Option<&'e Element> {
         .find(|e| local(e) == "styleLbl" && attr(e, "name") == Some(label))
 }
 
-/// A paragraph of a data point set by the `tx` algorithm.
+/// A paragraph of a data point set by the `tx` algorithm. Its indent and tab stops follow
+/// its size: a `custT` point's first run's `sz`, else the fitted size (decision
+/// `custT-sized-fields-2026-12-08`); a `custT` point's runs keep their `sz` as written, none
+/// where they state none.
 fn paragraph<'p>(
     p: &Element,
     level: usize,
@@ -470,7 +500,14 @@ fn paragraph<'p>(
     style: &TextStyle,
     param: &dyn Fn(&str) -> Option<&'p str>,
 ) -> Owned {
-    let size = style.size(level);
+    let fitted = style.size(level);
+    let size = elements(p)
+        .find(|e| local(e) == "r")
+        .and_then(|r| child(r, "rPr"))
+        .and_then(|r| attr(r, "sz"))
+        .and_then(|v| v.parse::<f64>().ok())
+        .filter(|_| by_hand)
+        .map_or(fitted, |v| v / 100.0);
     let stated = elements(p).find(|e| local(e) == "pPr");
     let rtl = stated
         .and_then(|s| attr(s, "rtl"))
@@ -516,8 +553,8 @@ fn paragraph<'p>(
     for e in elements(p).filter(|e| local(e) != "pPr") {
         let mut e = Owned::open(e);
         let sized = |r: &mut Owned| {
-            if !(by_hand && r.attr("sz").is_some()) {
-                r.set_attr("sz", &emu(size * 100.0));
+            if !by_hand {
+                r.set_attr("sz", &emu(fitted * 100.0));
             }
             r.set_attr("kern", "1200");
         };

@@ -1,6 +1,6 @@
 //! Owns: a document's `check` given a deck's arguments, as docx-agent's `_check` reads them
 //! (round 23, V3): `slides` read as the document's `pages` (with a warning saying so; ignored
-//! beside `pages`), and `boxes`, `spacing`, `contrast` and a deck's facts in `include`
+//! beside `pages`), and `boxes`, `spacing` and a deck's facts in `include`
 //! refused as a deck's, naming what a document takes instead.
 //!
 //! Must not: check anything; the call's other arguments are [`super::check`]'s.
@@ -45,11 +45,7 @@ pub(super) fn read(args: &Check) -> Result<(Cow<'_, Check>, Option<&'static str>
             )
         }
     };
-    for (name, given) in [
-        ("boxes", args.boxes.is_some()),
-        ("spacing", args.spacing.is_some()),
-        ("contrast", args.contrast.is_some()),
-    ] {
+    for (name, given) in [("boxes", args.boxes.is_some()), ("spacing", args.spacing.is_some())] {
         if given {
             return Err(ToolError::refusal(
                 Refusal::InvalidArguments,

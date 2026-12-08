@@ -259,3 +259,83 @@ fn text_sized_by_hand_keeps_its_size_and_is_not_fitted() {
     let sizes: Vec<f64> = texts(&g).iter().map(|t| t.2).collect();
     assert_eq!(sizes, [30.0, 10.0]);
 }
+
+#[test]
+fn margins_follow_the_first_size_set_by_hand() {
+    // Margins from the node's own primFontSz follow the first custT paragraph's first run (10
+    // pt, not the 24 after it; probe `inset-runs`); `lMarg` from the width stays; the second
+    // node, not sized by hand, keeps the fitted size's margins.
+    let constraints = r#"<dgm:constr type="w" for="ch" forName="t" refType="w"/><dgm:constr type="h" for="ch" forName="t" val="40"/><dgm:constr type="primFontSz" for="ch" forName="t" val="20"/>"#;
+    let own = r#"<dgm:constrLst><dgm:constr type="tMarg" refType="primFontSz" fact="0.2"/><dgm:constr type="bMarg" refType="primFontSz" fact="0.2"/><dgm:constr type="lMarg" refType="w" fact="0.1"/></dgm:constrLst>"#;
+    let data = model(&[&["Plan"], &["Go"]]).replacen(
+        r#"<dgm:pt modelId="n0"><dgm:t><a:bodyPr/><a:p><a:r>"#,
+        r#"<dgm:pt modelId="n0"><dgm:prSet custT="1"/><dgm:t><a:bodyPr/><a:p><a:r><a:rPr sz="1000"/><a:t>Plan </a:t></a:r><a:r><a:rPr sz="2400"/>"#,
+        1,
+    );
+    let g = laid(&layout(constraints, own), &data);
+    let margins: Vec<[f64; 4]> = g.nodes.iter().flatten().filter_map(|p| p.margins).collect();
+    let pt = |v: f64| (v * 12_700.0).round();
+    let lmarg = (100.0 * 0.1 * 12_700.0_f64).round();
+    // the default margin, 0.56 of the size, on the right
+    assert_eq!(
+        margins.iter().map(|m| m.map(f64::round)).collect::<Vec<_>>(),
+        [[lmarg, pt(2.0), pt(5.6), pt(2.0)], [lmarg, pt(4.0), pt(11.2), pt(4.0)]]
+    );
+}
+
+#[test]
+fn hand_set_sizes_drive_indents_and_an_empty_child_keeps_its_place() {
+    // A bulleted node presenting its point's children: an empty child keeps its (empty)
+    // paragraph before the one with text, and a custT child at 12 pt is indented from 12 pt
+    // (9 pt: two sixteenths of an inch) with its own size kept (probe `bullet-empty`,
+    // `bullet-12`).
+    let def = format!(
+        r#"<dgm:layoutDef {NS}><dgm:layoutNode name="root"><dgm:alg type="lin"/><dgm:forEach axis="ch" ptType="node"><dgm:layoutNode name="c"><dgm:alg type="tx"><dgm:param type="stBulletLvl" val="1"/></dgm:alg><dgm:shape type="rect"/><dgm:presOf axis="des" ptType="node"/><dgm:constrLst><dgm:constr type="primFontSz" val="20"/></dgm:constrLst></dgm:layoutNode></dgm:forEach></dgm:layoutNode></dgm:layoutDef>"#
+    );
+    let mut points = String::from(r#"<dgm:pt modelId="d" type="doc"/>"#);
+    let mut cxns = String::new();
+    for (n, (id, from, extra, text)) in [
+        ("n", "d", "", "<a:r><a:t>Goals</a:t></a:r>"),
+        ("e", "n", "", r#"<a:endParaRPr lang="en-US"/>"#),
+        (
+            "h",
+            "n",
+            r#"<dgm:prSet custT="1"/>"#,
+            r#"<a:r><a:rPr sz="1200"/><a:t>Fewer</a:t></a:r>"#,
+        ),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        points += &format!(
+            r#"<dgm:pt modelId="{id}">{extra}<dgm:t><a:bodyPr/><a:p>{text}</a:p></dgm:t></dgm:pt><dgm:pt modelId="p{n}" type="parTrans" cxnId="x{n}"/><dgm:pt modelId="s{n}" type="sibTrans" cxnId="x{n}"/>"#
+        );
+        cxns += &format!(
+            r#"<dgm:cxn modelId="x{n}" srcId="{from}" destId="{id}" srcOrd="{n}" destOrd="0" parTransId="p{n}" sibTransId="s{n}"/>"#
+        );
+    }
+    let data = format!(
+        r#"<dgm:dataModel {NS}><dgm:ptLst>{points}</dgm:ptLst><dgm:cxnLst>{cxns}</dgm:cxnLst></dgm:dataModel>"#
+    );
+    let (def, data) = (parse(&def), parse(&data));
+    let layout = LayoutDef::read(def.root()).unwrap();
+    let model = DataModel::read(data.root()).unwrap();
+    let p = presentation(&layout, &model).unwrap();
+    let m = Measuring {
+        measure: &Even,
+        faces: Faces::default(),
+    };
+    let g = geometry(&p, &model, (3_600_000.0, 3_600_000.0), m);
+    let made = super::drawing(data.root(), &model, &p, &g, super::Looks::default(), &|_| None);
+    let xml = String::from_utf8(made.write()).unwrap();
+    let paragraphs: Vec<&str> = xml.split("<a:p>").skip(1).collect();
+    assert_eq!(paragraphs.len(), 2, "{xml}");
+    let first = paragraphs.first().unwrap();
+    let second = paragraphs.get(1).unwrap();
+    assert!(first.contains("<a:endParaRPr") && !first.contains("<a:t>"), "{first}");
+    assert!(
+        second.contains(r#"marL="114300""#) && second.contains(r#"defTabSz="533400""#),
+        "{second}"
+    );
+    assert!(second.contains(r#"sz="1200""#), "{second}");
+}
