@@ -6,7 +6,7 @@
 //! 16.106 on the oracle Mac, the faces from each one's PDF).
 //!
 //! Also owns the script data the fallback measures with (`data/faces-scripts.bin`, written by
-//! `python/pptx2svg/tools/extract_font_metrics.py`): what each face PowerPoint has covers of
+//! `crates/ooxml-fonts/tools/extract_font_metrics.py`): what each face PowerPoint has covers of
 //! the fallback's blocks ([`covers`]), and the fallback faces' advances over them
 //! ([`script_advance`]), each face decoded the first time it is asked for.
 //!

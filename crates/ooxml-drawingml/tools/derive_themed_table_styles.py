@@ -36,24 +36,19 @@ every region: ``A`` header, total row, first and last column, banded rows; ``D``
 with banded columns; ``E`` header, total row and banded rows; ``B`` banded columns; ``C``
 no flags; ``F`` first and last column and banded columns.
 
-Usage::
+Usage, from the repository root::
 
-    python3 tools/derive_themed_table_styles.py make DIR      # five decks into DIR
-    # export DIR/themed-<theme>.pptx to DIR/themed-<theme>.pdf with PowerPoint, e.g.
-    #   osascript tools/powerpoint_export_pdf.applescript IN.pptx OUT.pdf
-    python3 tools/derive_themed_table_styles.py read DIR      # observations, as text
-    python3 tools/derive_themed_table_styles.py check DIR     # pptx2svg against them
-    # (check renders into DIR/ours once; delete that folder to render again)
+    python3 crates/ooxml-drawingml/tools/derive_themed_table_styles.py make DIR   # five decks and their PDFs
+    python3 crates/ooxml-drawingml/tools/derive_themed_table_styles.py read DIR   # observations, as text
 
 ``read`` prints, per style and table, every cell's fill, text and four edges in the terms
 above (``L2`` is line style 2, ``F3`` fill style 3; a colour is its swatch name), the
 shadow (which effect style, in which colour), the background down the rows of the
-``gradient`` theme and how much the rim differs from the inside (a bevel).  ``check``
-renders the same decks with pptx2svg and reports every cell fill, edge, shadow and text
-colour, weight and face that differs from PowerPoint's.
+``gradient`` theme and how much the rim differs from the inside (a bevel).
 
 What it found, which ooxml-common's ``src/ooxml_common/drawingml/table_styles.py`` carries
-as ``THEMED_STYLE_XML``: see the comment there.  The background is one gradient down the
+as ``THEMED_STYLE_XML`` and ``crates/ooxml-drawingml/data/table-styles.tsv`` as its themed
+families: see the comment there.  The background is one gradient down the
 whole table, not one per cell; no bevel is drawn; all six accents of each family measure
 alike but for the accent.
 
@@ -73,10 +68,10 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
-from derive_table_styles import swatch_expressions  # noqa: E402
-from make_style_probe import write_deck  # noqa: E402
+from derive_table_styles import export_pdf, swatch_expressions  # noqa: E402
 
-SOURCE = HERE.parent / "tests/fixtures/real-financial-report.pptx"
+#: The deck whose master, layouts and theme the probes borrow (frozen pptx2svg's fixture).
+SOURCE = HERE.parents[2] / "crates/ooxml-oracle/frozen/pptx2svg/decks/vrt/real-financial-report.pptx"
 PT = 12700
 SCALE = 8  # pixels per point when reading an export
 
@@ -236,7 +231,8 @@ def make(out: Path) -> None:
         target = out / f"themed-{theme}.pptx"
         write_deck(target, SOURCE, slides)
         _retheme(target, theme)
-        print("wrote", target)
+        export_pdf(target, target.with_suffix(".pdf"))
+        print("wrote", target, "and its PowerPoint export")
 
 
 def _retheme(deck: Path, theme: str) -> None:
@@ -262,6 +258,107 @@ def _retheme(deck: Path, theme: str) -> None:
                 data = text.encode()
             out.writestr(item, data)
     deck.write_bytes(buffer.getvalue())
+
+
+# -- Writing a deck ------------------------------------------------------------------------
+
+SLIDE_TYPE = "application/vnd.openxmlformats-officedocument.presentationml.slide+xml"
+SLIDE_REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide"
+#: A fixed timestamp for every entry, so two runs write the same bytes.
+ZIP_TIMESTAMP = (2026, 1, 1, 0, 0, 0)
+EMPTY_TREE = (
+    '<p:spTree><p:nvGrpSpPr><p:cNvPr id="0" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr>'
+    '<p:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/>'
+    '<a:chOff x="0" y="0"/><a:chExt cx="0" cy="0"/></a:xfrm></p:grpSpPr></p:spTree>'
+)
+
+
+def _blank_template(xml: str) -> str:
+    """Empty a layout or master so nothing but each slide's own content is drawn."""
+    xml = re.sub(r"<p:spTree>.*?</p:spTree>", EMPTY_TREE, xml, flags=re.S)
+    return re.sub(r"<p:bg>.*?</p:bg>", "", xml, flags=re.S)
+
+
+def _write(out: zipfile.ZipFile, name: str, data: bytes) -> None:
+    info = zipfile.ZipInfo(name, date_time=ZIP_TIMESTAMP)
+    info.compress_type = zipfile.ZIP_DEFLATED
+    info.external_attr = 0o600 << 16
+    out.writestr(info, data)
+
+
+def write_deck(target: Path, source: Path, xml_slides: list[str]) -> int:
+    """Write ``xml_slides`` over ``source``'s master, layouts and theme, emptied (frozen
+    pptx2svg's ``tools/make_style_probe.py``, byte for byte the decks it wrote)."""
+    archive = zipfile.ZipFile(source)
+    presentation = archive.read("ppt/presentation.xml").decode()
+    pres_rels = archive.read("ppt/_rels/presentation.xml.rels").decode()
+    content_types = archive.read("[Content_Types].xml").decode()
+    numbers = range(1, len(xml_slides) + 1)
+
+    presentation = re.sub(
+        r"<p:sldIdLst>.*?</p:sldIdLst>",
+        "<p:sldIdLst>"
+        + "".join(f'<p:sldId id="{255 + n}" r:id="rIdS{n}"/>' for n in numbers)
+        + "</p:sldIdLst>",
+        presentation,
+        flags=re.S,
+    )
+    pres_rels = re.sub(r'<Relationship[^>]*Type="[^"]*/slide"[^>]*/>', "", pres_rels)
+    pres_rels = pres_rels.replace(
+        "</Relationships>",
+        "".join(
+            f'<Relationship Id="rIdS{n}" Type="{SLIDE_REL}" Target="slides/slide{n}.xml"/>'
+            for n in numbers
+        )
+        + "</Relationships>",
+    )
+    content_types = re.sub(
+        r'<Override PartName="/ppt/(slides/slide|charts/chart|notesSlides/notesSlide)\d+\.xml"'
+        r"[^>]*/>",
+        "",
+        content_types,
+    )
+    content_types = content_types.replace(
+        "</Types>",
+        "".join(
+            f'<Override PartName="/ppt/slides/slide{n}.xml" ContentType="{SLIDE_TYPE}"/>'
+            for n in numbers
+        )
+        + "</Types>",
+    )
+
+    dropped = ("ppt/slides/", "ppt/charts/", "ppt/embeddings/", "ppt/notesSlides/")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as out:
+        for item in archive.infolist():
+            name = item.filename
+            if name.startswith(dropped) or name.endswith("/"):
+                continue
+            data = archive.read(name)
+            if name == "ppt/presentation.xml":
+                data = presentation.encode()
+            elif name == "ppt/_rels/presentation.xml.rels":
+                data = pres_rels.encode()
+            elif name == "[Content_Types].xml":
+                data = content_types.encode()
+            elif re.search(r"slide(Layouts|Masters)/slide\w+\d+\.xml$", name):
+                data = _blank_template(data.decode()).encode()
+            _write(out, name, data)
+        for n, xml in zip(numbers, xml_slides):
+            _write(out, f"ppt/slides/slide{n}.xml", xml.encode())
+            _write(
+                out,
+                f"ppt/slides/_rels/slide{n}.xml.rels",
+                (
+                    "<?xml version='1.0' encoding='UTF-8' standalone='yes'?>"
+                    "<Relationships xmlns='http://schemas.openxmlformats.org/package/2006/"
+                    "relationships'><Relationship Id='rId1' Type='http://schemas."
+                    "openxmlformats.org/officeDocument/2006/relationships/slideLayout' "
+                    "Target='../slideLayouts/slideLayout1.xml'/></Relationships>"
+                ).encode(),
+            )
+    return len(xml_slides)
+
 
 
 # -- Reading an export ---------------------------------------------------------------------
@@ -311,13 +408,6 @@ def pdf_pages(pdf: Path) -> list[Page]:
                           "weight": raw.FPDFText_GetFontWeight(textpage, index)})
         pages.append(Page(image, chars))
     return pages
-
-
-def png_pages(folder: Path, stem: str) -> list[Page]:
-    from PIL import Image
-
-    files = sorted(folder.glob(f"{stem}-*.png"), key=lambda p: int(p.stem.rsplit("-", 1)[1]))
-    return [Page(Image.open(f).convert("RGB")) for f in files]
 
 
 class Namer:
@@ -404,13 +494,10 @@ def _bevel(page: Page, x0: float, y0: float) -> int:
     return _distance(rim, inner)
 
 
-def read(folder: Path, source: str = "pdf") -> dict:
-    """Observations for every style, from PowerPoint's PDFs (``source="pdf"``) or from
-    pptx2svg's PNGs of the same decks (``source="png"``, rendered at 8 px/pt)."""
+def read(folder: Path) -> dict:
+    """Observations for every style, from PowerPoint's PDFs."""
     centres = json.loads((folder / "swatches.json").read_text())
-    pages = {theme: (pdf_pages(folder / f"themed-{theme}.pdf") if source == "pdf"
-                     else png_pages(folder / "ours", f"themed-{theme}"))
-             for theme in THEMES}
+    pages = {theme: pdf_pages(folder / f"themed-{theme}.pdf") for theme in THEMES}
     namer = Namer(pages["phclr"][-1], centres)
     result = {}
     for page_no, (guid, name) in enumerate(STYLES):
@@ -506,95 +593,18 @@ def report(observations: dict) -> str:
     return "\n".join(lines)
 
 
-def check(folder: Path) -> int:
-    """Render the five decks with pptx2svg at the export's scale and compare."""
-    from pptx2svg.cli import main as cli
-
-    ours = folder / "ours"
-    for theme in THEMES:
-        if (ours / f"themed-{theme}-1.png").exists():
-            continue  # rendered by an earlier run; delete DIR/ours to render again
-        cli([str(folder / f"themed-{theme}.pptx"), "-o", str(ours), "-f", "png", "-q",
-             "--width", str(960 * SCALE)])
-
-    def colour_same(left, right) -> bool:
-        """Two colour names, or two unnamed colours (a blend over the background) within
-        three levels of each other -- the rasterisers' rounding."""
-        if left == right:
-            return True
-        if not (str(left).startswith("#") and str(right).startswith("#")):
-            return False
-        rgb = [tuple(int(v[i:i + 2], 16) for i in (1, 3, 5)) for v in (left, right)]
-        return _distance(*rgb) <= 3
-    theirs, mine = read(folder, "pdf"), read(folder, "png")
-    differences = 0
-    for name in theirs:
-        for t in theirs[name]["tables"]:
-            a, b = theirs[name]["tables"][t], mine[name]["tables"][t]
-            for kind in ("cells", "h", "v"):
-                for key in a[kind]:
-                    left, right = a[kind][key], b[kind][key]
-                    if kind == "cells":
-                        same = ((left["fill"], left["index"]) == (right["fill"], right["index"])
-                                and colour_same(left["phclr"], right["phclr"]))
-                    else:
-                        same = (left is None) == (right is None) and (left is None or (
-                            left["style"] == right["style"]
-                            and colour_same(left["phclr"], right["phclr"])
-                            and abs(left["width"] - right["width"]) <= 0.5))
-                    if not same:
-                        differences += 1
-                        print(f"{name} {t} {kind} {key}: PowerPoint {left} pptx2svg {right}")
-            for side in a["shadow"]:
-                if a["shadow"][side]["index"] != b["shadow"][side]["index"]:
-                    differences += 1
-                    print(f"{name} {t} shadow {side}: PowerPoint {a['shadow'][side]} "
-                          f"pptx2svg {b['shadow'][side]}")
-    differences += _check_text(folder, theirs)
-    print(f"{differences} differences")
-    return 1 if differences else 0
-
-
-def _check_text(folder: Path, theirs: dict) -> int:
-    """Each cell's text colour, weight and face in pptx2svg's model against the export."""
-    from pptx2svg import ConvertOptions, convert_pptx_to_model, model as m
-
-    centres = json.loads((folder / "swatches.json").read_text())
-    namer = Namer(pdf_pages(folder / "themed-phclr.pdf")[-1], centres)
-    model = convert_pptx_to_model(str(folder / "themed-index.pptx"), ConvertOptions())
-    differences = 0
-    for page_no, (_, name) in enumerate(STYLES):
-        tables = [e for e in model.slides[page_no].elements if isinstance(e, m.TableElement)]
-        for (t, *_), table in zip(TABLES, tables):
-            for r, row in enumerate(table.table.rows):
-                for c, cell in enumerate(row.cells):
-                    run = cell.text_body.paragraphs[0].runs[0].properties
-                    seen = theirs[name]["tables"][t]["text"][f"{r},{c}"]
-                    rgb = tuple(int(run.color.hex[i:i + 2], 16) for i in (1, 3, 5))
-                    bold = seen["weight"] >= 600 or "Bold" in seen["font"] or "-B" in seen["font"]
-                    face = seen["font"].split("PS")[0].split("-")[0]
-                    ours = (namer(rgb, 1), bool(run.bold), run.font_family.replace(" ", ""))
-                    if ours != (seen["colour"], bold, face):
-                        differences += 1
-                        print(f"{name} {t} text {r},{c}: PowerPoint {(seen['colour'], bold, face)} "
-                              f"pptx2svg {ours}")
-    return differences
-
-
 def main(argv: list[str]) -> int:
-    if len(argv) != 2 or argv[0] not in ("make", "read", "check"):
+    if len(argv) != 2 or argv[0] not in ("make", "read"):
         print(__doc__)
         return 2
     folder = Path(argv[1]).expanduser()
     if argv[0] == "make":
         make(folder)
         return 0
-    if argv[0] == "read":
-        observations = read(folder)
-        (folder / "observations.json").write_text(json.dumps(observations, indent=1))
-        print(report(observations))
-        return 0
-    return check(folder)
+    observations = read(folder)
+    (folder / "observations.json").write_text(json.dumps(observations, indent=1))
+    print(report(observations))
+    return 0
 
 
 if __name__ == "__main__":

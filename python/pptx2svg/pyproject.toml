@@ -47,7 +47,7 @@ cairo = ["cairosvg>=2.7"]
 # says so through ConvertOptions.warnings -- see pptx2svg.fonts.
 fonts = ["ooxml-fonts>=0.1"]
 # Measure with real installed fonts instead of the bundled metric tables
-# (FontToolsTextMeasurer), and regenerate the tables with tools/extract_font_metrics.py.
+# (FontToolsTextMeasurer), and regenerate the tables with crates/ooxml-fonts/tools/extract_font_metrics.py.
 # Renamed from `fonts`, which now means the font files themselves.
 measure = ["fonttools>=4.40"]
 # Render the PDF preview Office embeds inside an EMF. Extracting the preview and the DIB

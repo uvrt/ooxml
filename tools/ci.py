@@ -96,6 +96,10 @@ FONTS_PREFIX = "python/ooxml-fonts/"
 #: The Excel oracle's driver (Phase 4 F0: moved out of xlsx-agent's tests; the E lanes measure with it):
 #: a change to it, or to what it shares with the other Office oracles, is xlsx-agent's.
 EXCEL_ORACLE_PREFIXES = ("crates/ooxml-oracle/excel/", "crates/ooxml-oracle/shared/")
+#: The generators of ooxml-common's measured and compiled tables (crates/ooxml-fonts/tools,
+#: crates/ooxml-drawingml/tools) and the font crate's data they also write: ooxml-common's
+#: tests/test_generators.py re-runs them.
+GENERATOR_PREFIXES = ("crates/ooxml-fonts/tools/", "crates/ooxml-fonts/data/", "crates/ooxml-drawingml/tools/")
 
 #: The Rust core's crates behind a facade package's tools: a change to their code (a module
 #: input, not their own tests) selects that package's suite on a pull request, beside the
@@ -312,6 +316,8 @@ def _units(path: str) -> set[str]:
         units.add(HOST_GOLDENS)
     if path.startswith(EXCEL_ORACLE_PREFIXES):
         units.add("xlsx-agent")
+    if path.startswith(GENERATOR_PREFIXES):
+        units.add("ooxml-common")
     if path.startswith(FONTS_PREFIX) and not is_notes(path):
         units.add(FONTS)
     parts = path.split("/")
