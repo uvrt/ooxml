@@ -20,6 +20,7 @@ mod format;
 mod source;
 mod touched;
 mod undo_scope;
+mod validation;
 
 pub use book::{Book, BookError};
 pub use call::SheetsCall;

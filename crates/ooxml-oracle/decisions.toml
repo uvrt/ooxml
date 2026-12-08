@@ -156,3 +156,11 @@ reason = "a written cell's identical cell format is reused, as Excel's own save 
 [[decision]]
 id = "xlsx-save-verify-net-2026-12-06"
 reason = "a workbook save reads back the net change since the open, not every write; main's ruling"
+
+[[decision]]
+id = "xlsx-structure-problem-words-2026-12-08"
+reason = "a workbook's structure issues in the one problem shape, `[code] address` in words (0.1 said its Problem repr); main's ruling (B)"
+
+[[decision]]
+id = "xlsx-validation-fixed-2026-12-08"
+reason = "a workbook's baseline issue still there is not listed as fixed once a sheet changed (0.1 listed it)"
