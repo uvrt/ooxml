@@ -12,10 +12,23 @@
 
 mod draw;
 mod sheet;
-mod store;
 
 pub use draw::{laid_to_draw, Drawing};
-pub use store::{page_key, sheet_key, ImageKey, PageImages, MAX_IMAGES};
+pub use ooxml_tools_shared::images::{sheet_key, ImageKey, MAX_IMAGES};
+
+/// What a session keeps of a document's drawn pages (the shared store, over Word's raster).
+pub type PageImages = ooxml_tools_shared::images::ImageStore<ooxml_word_pages::png::PageRaster>;
+
+/// What a page's key leaves out of its SVG: the `data-docx-*` attributes the rasteriser never
+/// reads.
+const DATA_ATTRIBUTES: &str = " data-docx-";
+
+/// A page's key: its SVG without the `data-docx-*` attributes, drawn `width` pixels wide
+/// with the faces `faces` names.
+#[must_use]
+pub fn page_key(svg: &str, width: i64, faces: ooxml_base::Digest) -> ImageKey {
+    ooxml_tools_shared::images::page_key(svg, DATA_ATTRIBUTES, width, faces)
+}
 
 use crate::check::MAX_RANGES;
 use crate::version::Version;
