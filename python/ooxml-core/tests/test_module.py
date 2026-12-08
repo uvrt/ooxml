@@ -7,6 +7,7 @@ from __future__ import annotations
 import json
 import sys
 import sysconfig
+from pathlib import Path
 
 import ooxml_core
 import pytest
@@ -29,6 +30,16 @@ def test_tool_specs_are_the_exports():
     assert books[-1] == "read_batch" and len(set(books)) == len(books)
     with pytest.raises(ValueError):
         ooxml_core.tool_specs("doc")
+
+
+
+def test_the_font_bundle_is_found_at_import():
+    # ooxml-core depends on ooxml-fonts: the folder of its files, which every host draws decks with
+    import ooxml_fonts
+
+    assert ooxml_core.FONT_BUNDLE is not None
+    assert Path(ooxml_core.FONT_BUNDLE).resolve() == ooxml_fonts.FILES_DIR
+    assert any(Path(ooxml_core.FONT_BUNDLE).glob("Carlito-*.ttf"))
 
 
 def test_the_module_keeps_a_free_threaded_build_free():

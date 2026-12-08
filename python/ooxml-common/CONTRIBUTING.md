@@ -13,7 +13,7 @@ CI's build job runs `ruff check .` and `mypy` at the versions the `dev` extra pi
 read their settings from pyproject.toml. A finding is fixed, not silenced: a `# noqa` or a
 `# type: ignore[code]` only on its line and with the reason next to it.
 
-Tests that need the OFL font files (`pptx2svg-fonts`, from a pptx2svg checkout) or fonts
+Tests that need the OFL font files (`ooxml-fonts`, from python/ooxml-fonts) or fonts
 installed by Microsoft Office skip with a reason when they are absent; CI runs without
 them. The oracle measurements behind the tables (PowerPoint and Word output) are taken on
 a local machine with Office, in pptx2svg and docx2svg, never on CI.

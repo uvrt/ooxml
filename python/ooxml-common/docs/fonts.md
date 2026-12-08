@@ -2,14 +2,13 @@
 
 Back to the [README](../README.md).
 
-The `[fonts]` extra is the **`pptx2svg-fonts`** distribution: the OFL-licensed font
-files the metric tables were measured from. It keeps its name and its home in the
-pptx2svg repository (`packages/pptx2svg-fonts`) because renaming a distribution is
-disruptive and `ooxml_common.fonts` finds it by import name alone, so where it lives
-changes nothing here. It is not on PyPI either; install it from a pptx2svg checkout:
+The `[fonts]` extra is the **`ooxml-fonts`** distribution: the OFL-licensed font
+files the metric tables were measured from (`python/ooxml-fonts`), which ooxml-core depends
+on. `ooxml_common.fonts` finds it by import name alone. It is not on PyPI; install it from
+the checkout:
 
 ```sh
-pip install -e ../pptx2svg/packages/pptx2svg-fonts
+pip install -e ../ooxml-fonts
 ```
 
 The tests that need the files skip with a reason when it is absent.

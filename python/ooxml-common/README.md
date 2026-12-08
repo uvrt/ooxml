@@ -79,9 +79,8 @@ negative one's), each held to what Excel showed (`numfmt.MEASURED`).
 
 ## Font files
 
-The `[fonts]` extra is the **`pptx2svg-fonts`** distribution, the OFL-licensed font files
-the metric tables were measured from; it lives in the pptx2svg repository
-(`packages/pptx2svg-fonts`). The tests that need the files skip with a reason when it is
+The `[fonts]` extra is the **`ooxml-fonts`** distribution, the OFL-licensed font files
+the metric tables were measured from (`python/ooxml-fonts`). The tests that need the files skip with a reason when it is
 absent. No Microsoft font file enters this repository in any form. More:
 [docs/fonts.md](docs/fonts.md).
 

@@ -131,7 +131,7 @@ fn paragraphs(n: usize, edited: Option<usize>) -> String {
         .collect()
 }
 
-/// The open faces the repository ships (pptx2svg-fonts), Calibri laid out with Carlito.
+/// The open faces the repository ships (ooxml-fonts), Calibri laid out with Carlito.
 fn engine() -> PageEngine {
     engine_in(EngineBudgets {
         held: Arc::new(Unlimited),
@@ -149,7 +149,7 @@ fn engine_with(budgets: EngineBudgets, fallbacks: bool) -> PageEngine {
         location: Location::Folder,
         path: concat!(
             env!("CARGO_MANIFEST_DIR"),
-            "/../../python/pptx2svg/packages/pptx2svg-fonts/src/pptx2svg_fonts/files"
+            "/../../python/ooxml-fonts/src/ooxml_fonts/files"
         )
         .to_owned(),
     };

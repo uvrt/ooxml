@@ -55,7 +55,7 @@ import pypdfium2 as pdfium
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parent / "src"))
-sys.path.insert(0, str(HERE.parent / "packages/pptx2svg-fonts/src"))
+sys.path.insert(0, str(HERE.parent.parent / "ooxml-fonts/src"))
 
 from make_axis_probe import FRAME_OFF  # noqa: E402
 from make_view3d_probe import probes_for  # noqa: E402

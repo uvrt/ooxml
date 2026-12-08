@@ -173,7 +173,7 @@ def warn_if_slow(paths: Iterable, *, what: str = "font folder",
 
 def check_package(table: "Iterable[tuple[str, str, str]] | None" = None) -> list:
     """:func:`warn_if_slow` for where this library is installed and for the
-    ``pptx2svg-fonts`` bundle, once per process."""
+    ``ooxml-fonts`` bundle, once per process."""
     global _PACKAGE_CHECKED
     with _LOCK:
         if _PACKAGE_CHECKED and table is None:

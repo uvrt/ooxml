@@ -33,7 +33,7 @@ use pyo3::prelude::*;
 use pyo3::types::{PyBytes, PyDict};
 use serde_json::{Map, Value};
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 pyo3::create_exception!(
     ooxml_core,
@@ -91,10 +91,36 @@ fn deck_format(assets: bool, min_text_size: Option<&str>, fonts: Option<DeckFont
     })
 }
 
-/// The decks' font folders as the host is handed them (`deck_font_dirs`): the application's
-/// own (`font_dirs`, else `OOXML_FONT_DIRS`), and the pptx2svg-fonts bundle's folder where it
-/// is installed (`None`: none, and the system's fonts follow the application's).
+/// The decks' font folders: the application's own as the host is handed them (`deck_font_dirs`:
+/// `font_dirs`, else `OOXML_FONT_DIRS`), and the font bundle's ([`font_bundle`]; `None`: none,
+/// and the system's fonts follow the application's).
 type DeckFontDirs = (Vec<PathBuf>, Option<PathBuf>);
+
+/// The folder of the ooxml-fonts distribution's files (ooxml-core's dependency), found when
+/// the module is imported ([`find_font_bundle`]); `None` until then, or where it is not
+/// installed as files.
+static FONT_BUNDLE: OnceLock<Option<PathBuf>> = OnceLock::new();
+
+/// The ooxml-fonts distribution's files folder, as `importlib.resources` finds it (`None`: not
+/// installed, or not as files a rasteriser can open by name, as in a zipped install): what the
+/// module keeps as [`font_bundle`] and names `FONT_BUNDLE`. Called once, at import.
+pub(crate) fn find_font_bundle(py: Python<'_>) -> Option<PathBuf> {
+    let found = (|| -> PyResult<PathBuf> {
+        let files = py
+            .import("importlib.resources")?
+            .call_method1("files", ("ooxml_fonts",))?;
+        let folder = files.call_method1("joinpath", ("files",))?;
+        py.import("os")?.call_method1("fspath", (folder,))?.extract()
+    })();
+    let bundle = found.ok().filter(|path| path.is_dir());
+    FONT_BUNDLE.get_or_init(|| bundle).clone()
+}
+
+/// The font bundle's folder ([`find_font_bundle`]): what every host draws decks with after
+/// the application's folders.
+fn font_bundle() -> Option<PathBuf> {
+    FONT_BUNDLE.get().cloned().flatten()
+}
 
 /// What decks draw and measure with for one [`DeckFontDirs`].
 #[derive(Clone)]
@@ -189,7 +215,9 @@ impl PyHost {
     /// application's asset catalogue `assets` (`(folder, index)`: a folder and its index
     /// file, `None` for `index.json` or `index.csv` in it), read once here, offered by the
     /// formats of `asset_kinds` (`None`: every format); pptx-agent's `min_text_size` for decks
-    /// (`deck_min_text_size`, JSON text: points, or points by kind of deck text); xlsx-agent's
+    /// (`deck_min_text_size`, JSON text: points, or points by kind of deck text) and the
+    /// application's font folders, which a deck's text is measured with and its pictures drawn
+    /// with ahead of the font bundle (`deck_font_dirs`; `None`: none); xlsx-agent's
     /// `format(...)` settings for workbooks (`workbook`, JSON text: `grouping`, `local_dates`
     /// and `tables`, checked for their form: a refusal's `ValueError` arguments are its
     /// message, code, path and valid options). `kinds`: the
@@ -223,7 +251,7 @@ impl PyHost {
         assets: Option<(String, Option<String>)>,
         asset_kinds: Option<Vec<String>>,
         deck_min_text_size: Option<&str>,
-        deck_font_dirs: Option<DeckFontDirs>,
+        deck_font_dirs: Option<Vec<PathBuf>>,
         workbook: Option<&str>,
         kinds: Option<Vec<String>>,
     ) -> PyResult<Self> {
@@ -278,7 +306,11 @@ impl PyHost {
             as_given: !typography,
             assets: offers(DocKind::Docx),
         };
-        let fonts = deck_font_dirs.map(|dirs| py.detach(|| deck_fonts(dirs)));
+        // (read only where the toolbox offers decks: another kind's host holds them as packages)
+        let decks = kinds
+            .as_ref()
+            .is_none_or(|k| k.iter().any(|k| k == DocKind::Pptx.as_str()));
+        let fonts = decks.then(|| py.detach(|| deck_fonts((deck_font_dirs.unwrap_or_default(), font_bundle()))));
         let deck = deck_format(offers(DocKind::Pptx), deck_min_text_size, fonts)?;
         let book = workbook_format(workbook)?;
         let formats = host_formats(vec![Arc::new(word), Arc::new(deck), Arc::new(book)], kinds.as_deref());

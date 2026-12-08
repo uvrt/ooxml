@@ -23,12 +23,12 @@ exceptions -- measured, not shipped; see :mod:`pptx2svg.text.fontmap`.)
 Two modes, and you can always tell which one you are in
 -------------------------------------------------------
 
-The font files live in a **separate distribution**, ``pptx2svg-fonts``, so the base wheel
+The font files live in a **separate distribution**, ``ooxml-fonts``, so the base wheel
 stays small and standard-library-only.  That gives two possible states, and the whole
 point of this module is that they are never confused:
 
 ``bundled``
-    ``pptx2svg-fonts`` is installed.  Rendering uses its directory with
+    ``ooxml-fonts`` is installed.  Rendering uses its directory with
     ``skip_system_fonts=True``: the host's font inventory is ignored entirely, so the same
     deck rasterises to the same bytes on a laptop and on a build server.  This is what
     ``pip install 'pptx2svg[fonts]'`` gets you, and what the documentation recommends.
@@ -95,7 +95,7 @@ __all__ = [
     "missing_families",
 ]
 
-#: Families the ``pptx2svg-fonts`` distribution supplies, spelled exactly as the font
+#: Families the ``ooxml-fonts`` distribution supplies, spelled exactly as the font
 #: files name themselves -- that is what a rasteriser matches ``font-family`` against.
 BUNDLED_FAMILIES = frozenset(
     {"Arimo", "Caladea", "Carlito", "Cousine", "Lato", "Noto Sans JP", "Raleway", "Tinos"}
@@ -122,7 +122,7 @@ GENERIC_FAMILY_DEFAULTS = {
 
 
 def bundle_dir() -> Path | None:
-    """Font directory of the ``pptx2svg-fonts`` distribution, or ``None`` if absent.
+    """Font directory of the ``ooxml-fonts`` distribution, or ``None`` if absent.
 
     Looked up through :mod:`importlib.util` rather than by importing it, so the core
     library keeps no import-time dependency on the extra: it is data we hand to a
@@ -132,7 +132,7 @@ def bundle_dir() -> Path | None:
     that keeps the package zipped (zipimport, some PyInstaller modes) therefore has no
     usable bundle, and this returns ``None`` rather than a path that does not exist.
     """
-    spec = importlib.util.find_spec("pptx2svg_fonts")
+    spec = importlib.util.find_spec("ooxml_fonts")
     if spec is None or not spec.origin:
         return None
     directory = Path(spec.origin).resolve().parent / "files"

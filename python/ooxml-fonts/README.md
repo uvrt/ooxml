@@ -1,12 +1,13 @@
-# pptx2svg-fonts
+# ooxml-fonts
 
-Font data for [pptx2svg](https://github.com/uvrt/pptx2svg).  Install it with
+The open fonts the ooxml packages draw slides with. ooxml-core depends on it, so
 
 ```sh
-pip install 'pptx2svg[fonts]'
+pip install ooxml-core
 ```
 
-rather than by name — the extra pins a compatible version.
+installs it too; nothing imports it by hand. A deck's slides are drawn with these files and
+no system font, so the same deck gives the same pixels on every machine.
 
 ## What is in here
 
@@ -22,18 +23,13 @@ rather than by name — the extra pins a compatible version.
 | Raleway | itself | SIL OFL 1.1 |
 | Noto Sans Symbols 2 | Wingdings, Webdings, Symbol when absent: their pictures drawn as the Unicode characters they stand for | SIL OFL 1.1 |
 
-pptx2svg draws its PNGs from these files and nothing else when this package is installed,
-so the same deck gives the same pixels on every machine.  Without it the host's fonts are
-used, and text no host font can draw is left out of the image: pptx2svg warns
-(`glyphs-missing`) when that happens.  Which face stands in for which, and how well:
-[FONTS.md](../../FONTS.md).
+An application's own font folders (`font_dirs`, `OOXML_FONT_DIRS`) are read before these.
 
 ## Licences
 
-The Python module is MIT, like pptx2svg.  **The font files are not.**  Each family is
-licensed under the SIL Open Font License 1.1 and its full licence text ships alongside
-it in `src/pptx2svg_fonts/licenses/` (`<Family>-OFL.txt`), with its copyright line --
-among them:
+The Python module is MIT. **The font files are not.** Each family is licensed under the
+SIL Open Font License 1.1 and its full licence text ships alongside it in
+`src/ooxml_fonts/licenses/` (`<Family>-OFL.txt`), with its copyright line -- among them:
 
 * **Noto Sans JP** — Copyright 2014–2021 Adobe (<http://www.adobe.com/>), with Reserved
   Font Name 'Source'.
@@ -51,8 +47,20 @@ The files are redistributed byte-for-byte as published on
 [Google Fonts](https://github.com/google/fonts); none has been subsetted, renamed or
 otherwise modified, so the Reserved Font Name clauses are satisfied.
 
+### The licensing boundary
+
+**No Microsoft font is bundled or committed, ever.** Not in the wheel, not in the
+repository, not in a test fixture. What the ooxml packages do publish is *measurements*:
+advance widths, which are facts about a design -- the footing on which Carlito, Arimo and
+Liberation exist at all. No outline, table or file of a Microsoft font is here.
+
+**Everything this distribution ships is OFL.** It declares `MIT AND OFL-1.1`. A face is in
+it only if it can be redistributed inside a wheel.
+
 ## Debian
 
-The same faces are packaged as `fonts-noto-cjk`, `fonts-lato` and `fonts-raleway`.  Those
-work, but they are whatever version the distribution shipped; only this distribution pins
-the exact files, and only pinned files give byte-identical PNGs across machines.
+The same faces are packaged as `fonts-crosextra-carlito`, `fonts-crosextra-caladea`,
+`fonts-croscore`, `fonts-noto-cjk`, `fonts-lato` and `fonts-raleway`. Those work when named
+in `font_dirs`, but they are whatever version the distribution shipped; only this
+distribution pins the exact files, and only pinned files give byte-identical PNGs across
+machines.

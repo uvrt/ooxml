@@ -1,6 +1,6 @@
 """Text as outlines (``ooxml_common.outlines``): the paths resvg would draw.
 
-The bundle's faces (``pptx2svg-fonts``) are the fonts; the tests that need them skip
+The bundle's faces (``ooxml-fonts``) are the fonts; the tests that need them skip
 without it.  Where resvg-py is installed, an outlined SVG is rasterised against the
 same SVG with its text and the two PNGs must be the same bytes: resvg draws both, the
 one shaping and placing the glyphs itself, the other drawing the paths this package
@@ -21,7 +21,7 @@ from ooxml_common.outlines.fontdb import database, parse_families
 from ooxml_common.outlines.shaper import shape, shapeable
 
 BUNDLE = bundle_dir()
-needs_bundle = pytest.mark.skipif(BUNDLE is None, reason="pptx2svg-fonts is not installed")
+needs_bundle = pytest.mark.skipif(BUNDLE is None, reason="ooxml-fonts is not installed")
 GENERIC = {"sans_serif_family": "Carlito", "serif_family": "Tinos", "monospace_family": "Cousine"}
 
 

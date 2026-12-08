@@ -49,6 +49,10 @@ the last release with neither, and drops the markers without writing them anywhe
         Each release section is ``## <version> -- <TAG>``, the fragments by kind (KINDS'
         order, a ``### <Kind>`` heading each), then by name; a version whose section is
         already there gets them at that section's end.
+
+        A new package (a pyproject.toml and a changes/ folder, no CHANGELOG.md: its pull
+        request may not write one) has its first release at the version its pyproject.toml
+        gives it, not raised, and that release writes its CHANGELOG.md.
     python tools/changelog.py direct-edits FILE...
         The CHANGELOG.md files among these changed paths (tools/ci.py plan refuses them on a
         pull request whose branch is not a release branch, RELEASE_BRANCH).
@@ -164,8 +168,17 @@ def releasing(found: list[Fragment]) -> list[Fragment]:
 
 
 def packages(py: Path = PY) -> list[Path]:
-    """The folders of the packages that keep a CHANGELOG.md."""
-    return sorted(p.parent for p in py.glob("*/CHANGELOG.md"))
+    """The folders of the packages that keep a CHANGELOG.md, and of the new ones (a
+    pyproject.toml and a changes/ folder) whose first release will write it."""
+    return sorted({p.parent for p in py.glob("*/CHANGELOG.md")}
+                  | {p.parent for p in py.glob(f"*/{CHANGES}") if (p.parent / "pyproject.toml").is_file()})
+
+
+def released(folder: Path) -> tuple[str, int] | None:
+    """The package's newest release in its CHANGELOG.md (top_section), or None when it has none
+    yet: a new package, whose first release keeps the version pyproject.toml gives it."""
+    path = folder / "CHANGELOG.md"
+    return top_section(path.read_text(encoding="utf-8")) if path.is_file() else None
 
 
 def _key(version: str) -> tuple[int, ...]:
@@ -259,7 +272,7 @@ def problems(folder: Path) -> list[str]:
         return ["pyproject.toml has no [project] version (nor a maturin manifest-path)"]
     found, wrong = fragments(folder)
     pending = releasing(found)
-    top = top_section((folder / "CHANGELOG.md").read_text(encoding="utf-8"))
+    top = released(folder)
     if top is None:
         if not pending:
             wrong.append(f"CHANGELOG.md has no version section and {CHANGES}/ no fragment for {version}")
@@ -292,12 +305,16 @@ def next_version(base: str, kinds: set[str]) -> str:
 def release_versions(folders: list[Path], bases: dict[str, str] | None = None) -> dict[Path, tuple[str, str]]:
     """Each package with fragments waiting: its version now and the one its release sets.
     ``bases`` gives a package's version at the last release, by folder name (default: its
-    version now); a version raised by hand past next_version is kept."""
+    version now); a version raised by hand past next_version is kept.  A package's first release (released:
+    none yet) keeps its version now."""
     out = {}
     for folder in folders:
         found = releasing(fragments(folder)[0])
         now = project_version(folder)
         if not found or now is None:
+            continue
+        if released(folder) is None:
+            out[folder] = (now, now)
             continue
         new = next_version((bases or {}).get(folder.name, now), {f.kind for f in found})
         out[folder] = (now, max(now, new, key=_key))
@@ -384,7 +401,8 @@ def assemble(folder: Path, tag: str) -> list[Path]:
     if version is None:
         raise ValueError(f"{folder.name}: pyproject.toml has no version")
     path = folder / "CHANGELOG.md"
-    lines = path.read_text(encoding="utf-8").splitlines()
+    # A package's first release starts its CHANGELOG.md.
+    lines = path.read_text(encoding="utf-8").splitlines() if path.is_file() else ["# Changelog"]
     top = top_section("\n".join(lines))
     if top is not None and top[0] == version:
         # The version's section is there: the fragments go at its end, after its own text.
