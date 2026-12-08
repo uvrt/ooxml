@@ -107,15 +107,17 @@ fn every_laid_out_diagram_draws_as_powerpoint_saved_it() {
                 if !c.t0() {
                     off.push(format!("{} slide {}: {:?}", path.display(), c.slide, c.structure));
                 }
-                // text sized by hand: its insets and indents follow its size (probe
-                // smartart_sized_probe.py, decision custT-sized-fields-2026-12-08)
+                // text sized by hand: its insets and indents follow its size, and a point
+                // sized by hand whose runs state none is written at 36 pt (probe
+                // smartart_sized_probe.py, decisions custT-sized-fields-2026-12-08 and
+                // custT-unsized-run-2026-12-08)
                 let by_hand = path
                     .file_name()
                     .is_some_and(|n| n.to_string_lossy().contains("-custt-"));
                 let sized: Vec<_> = c
                     .sized
                     .keys()
-                    .filter(|k| k.contains("margin") || k.contains("indent"))
+                    .filter(|k| ["margin", "indent", "font_size"].iter().any(|f| k.contains(f)))
                     .collect();
                 if by_hand && !sized.is_empty() {
                     off.push(format!("{} slide {}: {sized:?}", path.display(), c.slide));

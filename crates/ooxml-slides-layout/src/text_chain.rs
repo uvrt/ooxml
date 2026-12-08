@@ -11,7 +11,12 @@
 //! - a table cell walks its own list style, its table style's `a:tcTxStyle`, the master's
 //!   `otherStyle` and `defaultTextStyle`;
 //! - a notes page's placeholder walks its own list style, the notes master's placeholder's
-//!   and the notes master's `notesStyle` (pptx-agent 0.1's `notes_chain`; unmeasured).
+//!   and the notes master's `notesStyle` (pptx-agent 0.1's `notes_chain`; unmeasured);
+//! - a shape of a SmartArt diagram's drawing walks its own list style and its `fontRef` only:
+//!   a run stating no size is drawn at [`DEFAULT_SIZE`] where the presentation's
+//!   `defaultTextStyle` says 20 pt and the master's `otherStyle` 28 pt, and beside runs of 10
+//!   and 24 pt ([`unstated_size`]; probe `smartart_sized_probe.py unsized`, decision
+//!   `custT-unsized-run-2026-12-08`).
 //!
 //! Every layer has a short source name a tool reports ("defaultTextStyle lvl1", "style
 //! fontRef", "master bodyStyle lvl2"): [`Layer::source_name`].
@@ -29,6 +34,8 @@ pub enum Holder {
     TableCell,
     /// A placeholder on a notes page.
     Notes,
+    /// A shape of a SmartArt diagram's drawing.
+    Diagram,
 }
 
 /// The master's text style a placeholder takes its levels from.
@@ -140,7 +147,16 @@ pub fn layers(holder: Holder, kind: Option<&str>) -> Vec<Layer> {
             Layer::DefaultTextStyle,
         ],
         Holder::Notes => vec![Layer::ListStyle, Layer::Master, Layer::MasterText(MasterStyle::Notes)],
+        Holder::Diagram => vec![Layer::ListStyle, Layer::FontRef],
     }
+}
+
+/// The size a run held by `holder` is drawn at where nothing on its way states one, points:
+/// [`DEFAULT_SIZE`] in a diagram's drawing (measured); `None` elsewhere, where the text
+/// layout takes the body's first stated size.
+#[must_use]
+pub fn unstated_size(holder: Holder) -> Option<f64> {
+    (holder == Holder::Diagram).then_some(DEFAULT_SIZE)
 }
 
 /// Where a resolved run property comes from: the run itself, its paragraph's `a:defRPr`, or
@@ -173,7 +189,7 @@ impl Source {
 /// table cells.
 #[must_use]
 pub fn default_paragraph_fallback(holder: Holder) -> bool {
-    holder != Holder::Shape
+    !matches!(holder, Holder::Shape | Holder::Diagram)
 }
 
 /// What a run is drawn in when nothing on the way states it: black, 18 pt.

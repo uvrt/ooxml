@@ -261,6 +261,29 @@ fn text_sized_by_hand_keeps_its_size_and_is_not_fitted() {
 }
 
 #[test]
+fn a_point_sized_by_hand_without_a_size_is_set_unfitted() {
+    // A custT point whose runs state no size is set at 36 pt, neither fitted nor shrunk,
+    // in a 10 mm box as in a 60 mm one (probe `unsized-25`, `unsized-60`; decision
+    // custT-unsized-run-2026-12-08); its runs are written at 36 pt.
+    let own = format!(
+        r#"<dgm:constrLst>{NO_MARGINS}</dgm:constrLst><dgm:ruleLst><dgm:rule type="primFontSz" val="5"/></dgm:ruleLst>"#
+    );
+    let data = model(&[&["Plan ahead"]]).replacen(
+        r#"<dgm:pt modelId="n0"><dgm:t>"#,
+        r#"<dgm:pt modelId="n0"><dgm:prSet custT="1"/><dgm:t>"#,
+        1,
+    );
+    for h in ["10", "60"] {
+        let constraints = format!(
+            r#"<dgm:constr type="w" for="ch" forName="t" refType="w"/><dgm:constr type="h" for="ch" forName="t" val="{h}"/><dgm:constr type="primFontSz" for="ch" forName="t" op="equ" val="65"/>"#
+        );
+        let g = laid(&layout(&constraints, &own), &data);
+        let sizes: Vec<f64> = texts(&g).iter().map(|t| t.2).collect();
+        assert_eq!(sizes, [36.0], "{h} mm");
+    }
+}
+
+#[test]
 fn margins_follow_the_first_size_set_by_hand() {
     // Margins from the node's own primFontSz follow the first custT paragraph's first run (10
     // pt, not the 24 after it; probe `inset-runs`); `lMarg` from the width stays; the second

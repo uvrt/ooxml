@@ -16,7 +16,7 @@
 //! (the face a run names is resolved; which installed face draws it is the layout's), or
 //! evaluate a field (a run keeps its field type and cached text: the text layout's).
 
-use crate::text_chain::{default_paragraph_fallback, layers, Holder, Layer, MasterStyle, Source};
+use crate::text_chain::{default_paragraph_fallback, layers, unstated_size, Holder, Layer, MasterStyle, Source};
 use ooxml_colour::{ColourContext, SourceColour};
 use ooxml_drawingml::drawable::{self, Colour, Hyperlink};
 use ooxml_drawingml::read::theme::FontScheme;
@@ -360,7 +360,8 @@ fn paragraph(p: &ooxml_drawingml::text::Paragraph, chain: &StyleChain<'_>, at: &
             .runs
             .iter()
             .map(|r| {
-                let (properties, sources) = run(r.properties.as_ref(), &defaults, at);
+                let (mut properties, sources) = run(r.properties.as_ref(), &defaults, at);
+                properties.font_size = properties.font_size.or(unstated_size(chain.holder));
                 ResolvedRun {
                     text: r.text.clone(),
                     field_type: r.field_type.clone(),

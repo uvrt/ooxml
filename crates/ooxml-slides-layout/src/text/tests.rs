@@ -195,3 +195,28 @@ fn a_run_takes_the_theme_face_of_its_language_script() {
         Some("Tahoma")
     );
 }
+
+#[test]
+fn diagram_text_skips_the_deck_styles_and_an_unstated_size_is_eighteen() {
+    // probe `smartart_sized_probe.py unsized`, `unsized-styled`: defaultTextStyle 20 pt,
+    // otherStyle 28 pt, an unsized custT run drawn at 18 (decision custT-unsized-run-2026-12-08)
+    let master_styles = TextStyles {
+        other: Some(style(&[(0, level(28.0, "FF0000"))], None)),
+        ..TextStyles::default()
+    };
+    let default_style = style(&[(0, level(20.0, "00FF00"))], None);
+    let inherited = Inherited {
+        master_styles: Some((&master_styles, "master")),
+        default_style: Some((&default_style, "presentation")),
+        ..Inherited::default()
+    };
+    assert_eq!(
+        resolve_one(Holder::Diagram, None, None, &inherited, 0).font_size,
+        Some(18.0)
+    );
+    let own = style(&[(0, level(9.0, "000000"))], None);
+    assert_eq!(
+        resolve_one(Holder::Diagram, None, Some(&own), &inherited, 0).font_size,
+        Some(9.0)
+    );
+}
