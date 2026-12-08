@@ -1,12 +1,12 @@
 //! The chart layout's differential, as a test: every case in `data/chart-layout.json.gz`
 //! (ooxml-common's layout of the repository's charts -- the golden fixtures under their
 //! rules, the committed packages' chart parts under PowerPoint's and Word's -- with its
-//! elements, chart data and notes; `python/chart_diff.py --freeze` writes it) is laid out
+//! elements, chart data and notes; the retired `chart_diff.py --freeze` wrote it) is laid out
 //! in Rust and must equal Python's, field by field, numbers as numbers.
 //!
 //! The answers were frozen on macOS. Pies and radars go through `sin` and `cos`, which the C
 //! library computes: Python and Rust on one machine call the same one and agree to the bit
-//! (the live differential, `python/chart_diff.py --layout`), but glibc's and Apple's differ
+//! (the live differential, retired in Phase 4), but glibc's and Apple's differ
 //! in the last place for some arguments. So the comparison is exact where the answers were
 //! frozen and within a few units in the last place elsewhere.
 

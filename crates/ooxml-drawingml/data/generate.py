@@ -20,8 +20,7 @@ Run from the repository root with ``python/ooxml-common/src`` importable::
     PYTHONPATH=python/ooxml-common/src python crates/ooxml-drawingml/data/generate.py [--check]
 
 ``--check`` fails when the file differs from what the tables give. The crate reads the
-file with ``include_str!``; the differential (``crates/ooxml-oracle/python/drawingml_diff.py``)
-compares every preset with the Python tables too.
+file with ``include_str!``.
 """
 
 from __future__ import annotations

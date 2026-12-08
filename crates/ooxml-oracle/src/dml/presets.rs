@@ -1,7 +1,7 @@
 //! Owns: `drawingml-model`'s two table checks -- every preset geometry with its guides
 //! evaluated at one size, precise and rounded (`--presets`), and colour swatches read from
 //! standard input and resolved under both applications' rules (`--swatches`) -- in the form
-//! `python/drawingml_diff.py` writes ooxml-common's answers in.
+//! the retired `drawingml_diff.py` wrote ooxml-common's answers in.
 //!
 //! Must not: be used by any library; it is a test instrument.
 

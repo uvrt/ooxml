@@ -1,4 +1,4 @@
-//! Owns: text bodies and shape trees as JSON, in the form `python/drawingml_diff.py` writes
+//! Owns: text bodies and shape trees as JSON, in the form `python/frozen_models.py` writes
 //! ooxml-common's (`crate::dml::model`'s conventions).
 //!
 //! Must not: be used by any library; it is a test instrument.

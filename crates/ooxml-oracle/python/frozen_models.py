@@ -17,7 +17,7 @@ slide's context, ``resolve_slide``) and written to ``frozen/pptx2svg/models/<set
   - a connector's geometry, outline and effects; a picture's chain, outline and effects; a
     group's child transform and effects (a table's or a frame's content is the painter's: R3).
 
-Each value is the model's dataclass as drawingml_diff.py writes one (``{"@": class, field...}``), with what the resolver
+Each value is the model's dataclass as the retired drawingml_diff.py wrote one (``{"@": class, field...}``), with what the resolver
 does not hold left out: a picture's bytes (``ImageFill``, ``BlipBullet``: their class only), the
 ``type`` tags of fills, geometries, spacings and bullets (the class says it), and the East Asian
 face of a run whose stated text (a field's cached text) has East Asian characters (which
@@ -54,7 +54,7 @@ TAGGED = {"SolidFill", "GradientFill", "ImageFill", "PatternFill", "NoFill", "Pr
 
 def dumped(value):
     """A dataclass as ``{"@": class, field: value...}``, a dict as ``{"{}": [[key, value]...]}``, a
-    list or tuple as a list, a non-finite float as ``{"float": repr}`` (drawingml_diff.py's form)."""
+    list or tuple as a list, a non-finite float as ``{"float": repr}`` (the retired drawingml_diff.py's form)."""
     if dataclasses.is_dataclass(value) and not isinstance(value, type):
         return {"@": type(value).__name__,
                 **{f.name: dumped(getattr(value, f.name)) for f in dataclasses.fields(value)}}

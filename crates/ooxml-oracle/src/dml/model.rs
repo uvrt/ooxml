@@ -1,4 +1,4 @@
-//! Owns: the DrawingML source model as JSON in the form `python/drawingml_diff.py` writes
+//! Owns: the DrawingML source model as JSON in the form `python/frozen_models.py` writes
 //! ooxml-common's dataclasses in -- each value a map led by its Python class name (`"@"`)
 //! with every field by its Python name, tuples and lists as arrays, a dict as
 //! `{"{}": [[key, value]...]}`, and a number that is not finite as `{"float": "nan"}`.

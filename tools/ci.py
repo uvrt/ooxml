@@ -357,14 +357,6 @@ def _crates(names: tuple[str, ...]) -> tuple[str, ...]:
 #: workspace crate that one depends on (tools/test_ci.py checks them against Cargo.toml).
 FUZZ_CRATES = ("ooxml-base", "ooxml-xml", "ooxml-zip", "ooxml-opc")
 LOOM_CRATES = ("ooxml-store",)
-MODEL_CRATES = ("ooxml-oracle", "ooxml-base", "ooxml-xml", "ooxml-zip", "ooxml-opc", "ooxml-derive",
-                     "ooxml-fonts", "ooxml-text", "ooxml-word-model", "ooxml-colour", "ooxml-schema",
-                     "ooxml-drawingml", "ooxml-scene", "ooxml-metafile", "ooxml-word-layout", "ooxml-numfmt",
-                     "ooxml-chart", "ooxml-render", "ooxml-tools", "ooxml-tools-derive", "ooxml-tools-chart", "ooxml-tools-shared", "ooxml-tools-word",
-                     "ooxml-tools-pictures",
-                      "ooxml-raster", "ooxml-style-names", "ooxml-provenance", "ooxml-word-pages", "ooxml-session", "ooxml-session-word", "ooxml-host", "ooxml-store",
-                      "ooxml-word-edit", "ooxml-markdown", "ooxml-sheets", "ooxml-slides", "ooxml-slides-layout", "ooxml-slides-render",
-                      "ooxml-tools-slides", "ooxml-session-slides", "ooxml-tools-sheets", "ooxml-session-sheets")
 
 
 #: rust.yml's jobs that run on a pull request only when it changes their own paths (or
@@ -374,8 +366,8 @@ MODEL_CRATES = ("ooxml-oracle", "ooxml-base", "ooxml-xml", "ooxml-zip", "ooxml-o
 #:   that changes its paths the `rust` job checks that the targets still build (fuzz_check).
 #: - loom: ooxml-store's commit path, model-checked.
 #: - oracles: tools/rust_oracles.py -- the XML writer and the package save against ooxml-edit.
-#: - models: the DrawingML model and colours and the charts against ooxml-common's
-#:   (crates/ooxml-oracle/python/drawingml_diff.py, chart_diff.py), and the preset table.
+#: - presets: ooxml-drawingml's preset table against ooxml-common's PRESETS
+#:   (crates/ooxml-drawingml/data/generate.py --check).
 #: - deny: cargo-deny (deny.toml) when a Cargo file or the dependency policy changes.
 FULL_EVENTS = ("push", "schedule", "workflow_dispatch")
 PR_EVENTS = ("pull_request", *FULL_EVENTS)
@@ -385,8 +377,7 @@ RUST_JOBS: dict[str, dict] = {
     "oracles": {"paths": ("python/ooxml-edit/", "python/ooxml-common/", "tools/rust_oracles.py",
                           *_crates(FUZZ_CRATES)),
                 "events": PR_EVENTS},
-    "models": {"paths": ("xtask/", "python/ooxml-common/", "python/pptx2svg/", *_crates(MODEL_CRATES)),
-               "events": PR_EVENTS},
+    "presets": {"paths": ("python/ooxml-common/", "crates/ooxml-drawingml/data/"), "events": PR_EVENTS},
     "deny": {"paths": ("deny.toml", "DEPENDENCIES.md"), "suffixes": ("Cargo.toml", "Cargo.lock"),
              "events": PR_EVENTS},
 }
