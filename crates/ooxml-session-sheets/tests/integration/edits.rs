@@ -328,13 +328,23 @@ fn a_save_reads_back_the_cells_the_session_changed_and_refuses_what_its_kind_can
     let saved = save("book.xlsx", "xlsx");
     assert_eq!(saved["data"]["saved"]["verified"], json!(2), "{saved}");
     assert_eq!(saved["data"]["saved"]["calculation"], json!("invalidated"), "{saved}");
-    assert!(saved["summary"].as_str().unwrap().starts_with("Saved book.xlsx (xlsx, "), "{saved}");
+    assert!(
+        saved["summary"]
+            .as_str()
+            .unwrap()
+            .starts_with("Saved book.xlsx (xlsx, "),
+        "{saved}"
+    );
     // an undone write changed nothing: the net change is read back
     assert_eq!(call(&s, "undo", json!({"doc": d}))["ok"], json!(true));
     assert_eq!(save("book.xltx", "xltx")["data"]["saved"]["verified"], json!(1));
     let named = save("book.xlsm", "xlsx");
     assert_eq!(named["error"]["field"], json!("name"), "{named}");
-    assert_eq!(named["error"]["try_call"]["arguments"]["name"], json!("book.xlsx"), "{named}");
+    assert_eq!(
+        named["error"]["try_call"]["arguments"]["name"],
+        json!("book.xlsx"),
+        "{named}"
+    );
     let deck = save("book.pptx", "pptx");
     assert_eq!(deck["error"]["field"], json!("format"), "{deck}");
 }
@@ -349,10 +359,25 @@ fn a_workbook_with_a_vba_project_is_saved_only_as_one_that_carries_it() {
     let package = with_retyped(&package, "xl/vbaProject.bin", "application/vnd.ms-office.vbaProject").unwrap();
     let bytes = package.save().unwrap();
     let s = session();
-    let d = s.open(Arc::from(bytes.as_slice()), DocKind::Xlsx, "book.xlsx").unwrap().to_string();
-    let refused = call(&s, "save_document", json!({"doc": d, "name": "book.xlsx", "format": "xlsx"}));
+    let d = s
+        .open(Arc::from(bytes.as_slice()), DocKind::Xlsx, "book.xlsx")
+        .unwrap()
+        .to_string();
+    let refused = call(
+        &s,
+        "save_document",
+        json!({"doc": d, "name": "book.xlsx", "format": "xlsx"}),
+    );
     assert_eq!(refused_code(&refused), "vba_project");
-    assert_eq!(refused["error"]["try_call"]["arguments"]["format"], json!("xlsm"), "{refused}");
-    let saved = call(&s, "save_document", json!({"doc": d, "name": "book.xlsm", "format": "xlsm"}));
+    assert_eq!(
+        refused["error"]["try_call"]["arguments"]["format"],
+        json!("xlsm"),
+        "{refused}"
+    );
+    let saved = call(
+        &s,
+        "save_document",
+        json!({"doc": d, "name": "book.xlsm", "format": "xlsm"}),
+    );
     assert_eq!(saved["ok"], json!(true), "{saved}");
 }

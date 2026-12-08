@@ -18,7 +18,6 @@ use ooxml_base::{Cancel, Limits};
 use ooxml_opc::write::with_retyped;
 use ooxml_opc::Package;
 use ooxml_sheets::address::{format_cell, quote_sheet};
-use ooxml_sheets::book::SheetEntry;
 use ooxml_sheets::write::compact_on_save;
 use ooxml_sheets::Workbook;
 use ooxml_tools::{Done, File, Refusal, ToolError, TryCall, WayOut};
@@ -173,26 +172,7 @@ fn verify(call: &BookCall<'_>, bytes: &[u8], format: &str, cancel: &dyn Cancel) 
         ));
     }
     let Some(opened) = call.opened else { return Ok(0) };
-    let sheets: Vec<&SheetEntry> = head.sheets().iter().chain(opened.sheets()).collect();
-    let changed: BTreeSet<String> = head.package().changed_parts(opened.package()).into_iter().collect();
-    let mut seen = BTreeSet::new();
-    let (mut verified, mut wrong) = (0usize, Vec::new());
-    for sheet in sheets {
-        let Some(part) = sheet.part.as_deref().filter(|p| changed.contains(*p) && seen.insert(p.to_owned())) else {
-            continue;
-        };
-        cancelled(cancel)?;
-        let stored = |book: &Workbook| book.stored_cells(part).map_err(|e| internal(&e));
-        let (before, now, back) = (stored(opened)?, stored(head)?, stored(&reopened)?);
-        let label = quote_sheet(&sheet.name).unwrap_or_else(|_| sheet.name.clone());
-        let cells: BTreeSet<_> = before.keys().chain(now.keys()).copied().collect();
-        for cell in cells.into_iter().filter(|c| before.get(c) != now.get(c)) {
-            verified += 1;
-            if back.get(&cell) != now.get(&cell) {
-                wrong.push(format_cell(&label, cell.row, cell.column));
-            }
-        }
-    }
+    let (verified, wrong) = net_change(opened, head, &reopened, cancel)?;
     if wrong.is_empty() {
         return Ok(verified);
     }
@@ -210,6 +190,41 @@ fn verify(call: &BookCall<'_>, bytes: &[u8], format: &str, cancel: &dyn Cancel) 
         error = error.with_detail("left_out", Value::from(left));
     }
     Err(error)
+}
+
+/// The cells of the sheets whose value, formula or format differs between `opened` and
+/// `head` -- added, changed or removed -- (how many), and those of them `reopened` does not
+/// store as `head` does (their addresses, in sheet then cell order).
+fn net_change(
+    opened: &Workbook,
+    head: &Workbook,
+    reopened: &Workbook,
+    cancel: &dyn Cancel,
+) -> Result<(usize, Vec<String>), ToolError> {
+    let changed: BTreeSet<String> = head.package().changed_parts(opened.package()).into_iter().collect();
+    let mut seen = BTreeSet::new();
+    let (mut verified, mut wrong) = (0usize, Vec::new());
+    for sheet in head.sheets().iter().chain(opened.sheets()) {
+        let Some(part) = sheet
+            .part
+            .as_deref()
+            .filter(|p| changed.contains(*p) && seen.insert(p.to_owned()))
+        else {
+            continue;
+        };
+        cancelled(cancel)?;
+        let stored = |book: &Workbook| book.stored_cells(part).map_err(|e| internal(&e));
+        let (before, now, back) = (stored(opened)?, stored(head)?, stored(reopened)?);
+        let label = quote_sheet(&sheet.name).unwrap_or_else(|_| sheet.name.clone());
+        let cells: BTreeSet<_> = before.keys().chain(now.keys()).copied().collect();
+        for cell in cells.into_iter().filter(|c| before.get(c) != now.get(c)) {
+            verified += 1;
+            if back.get(&cell) != now.get(&cell) {
+                wrong.push(format_cell(&label, cell.row, cell.column));
+            }
+        }
+    }
+    Ok((verified, wrong))
 }
 
 /// A save refused by `code`, `message` saying why (0.1's `EditError` as its
@@ -288,3 +303,6 @@ fn grouped(n: usize) -> String {
     }
     out
 }
+
+#[cfg(test)]
+mod tests;
