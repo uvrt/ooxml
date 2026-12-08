@@ -34,29 +34,9 @@ fn step(package: &Package, arguments: &Value) -> (Result<Value, ToolError>, Pack
     let deck = Deck::read(package.clone()).unwrap();
     let recorder = Recorder::new(package.clone());
     let given = arguments.as_object().unwrap().clone();
-    let limits = ooxml_tools::Limits::default();
     let call = DeckCall {
-        deck: &deck,
-        doc: "d1",
-        tool: "edit_chart",
-        arguments: &given,
-        baseline: &[],
-        language: "en-US",
-        limits: &limits,
-        date: "2026-01-05T09:00:00Z",
         editor: Some(&recorder),
-        batch: false,
-        written: &[],
-        blobs: None,
-        pictures: ooxml_tools_pictures::PictureInputs {
-            assets: None,
-            kept: None,
-            fonts: None,
-        },
-        sources: crate::call::DeckSources::NONE,
-        checking: crate::call::DeckChecking::NONE,
-        opened: None,
-        others: crate::call::DeckOthers::NONE,
+        ..DeckCall::bare(&deck, "edit_chart", &given)
     };
     let reply = EditChart::accept(arguments.clone(), Some("pptx")).and_then(|(args, _)| {
         if args.action == ChartAction::Read {

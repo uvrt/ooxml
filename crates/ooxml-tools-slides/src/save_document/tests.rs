@@ -1,7 +1,6 @@
 #![allow(clippy::unwrap_used, clippy::indexing_slicing)]
 
 use super::*;
-use crate::call::{DeckChecking, DeckSources};
 use ooxml_opc::{Limits, Package};
 use ooxml_slides::Deck;
 use ooxml_tools::ToolArgs;
@@ -48,25 +47,9 @@ fn text_box(id: u32, height: u32, lines: usize) -> String {
 /// The reply to `save_document` with `arguments` of `deck`, and the file it gave.
 fn save(deck: &Deck, arguments: Value) -> (Value, Option<File>) {
     let map = arguments.as_object().unwrap().clone();
-    let limits = ooxml_tools::Limits::default();
     let call = DeckCall {
-        deck,
-        doc: "d1",
-        tool: "save_document",
-        arguments: &map,
-        baseline: &[],
-        language: "en-US",
-        limits: &limits,
-        date: "2026-01-05T09:00:00Z",
-        editor: None,
-        batch: false,
-        written: &[],
-        blobs: None,
-        pictures: ooxml_tools_pictures::PictureInputs::default(),
-        sources: DeckSources::NONE,
-        checking: DeckChecking::NONE,
         opened: Some(deck),
-        others: crate::call::DeckOthers::NONE,
+        ..DeckCall::bare(deck, "save_document", &map)
     };
     let (args, _) = SaveDocument::accept(arguments, Some("pptx")).unwrap();
     match save_document(&args, &call, &Never) {

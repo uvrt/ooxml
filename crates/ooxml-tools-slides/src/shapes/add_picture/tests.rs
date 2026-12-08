@@ -98,29 +98,15 @@ fn run(case: &Value, images: &Map<String, Value>) -> (Result<Value, ToolError>, 
     let icons = Icons(images["ICONS"].as_object().unwrap().clone());
     let recorder = Recorder::new(package);
     let arguments = case["arguments"].as_object().unwrap().clone();
-    let limits = ooxml_tools::Limits::default();
     let call = DeckCall {
-        deck: &deck,
-        doc: "d1",
-        tool: "ppt_add_picture",
-        arguments: &arguments,
-        baseline: &[],
-        language: "en-US",
-        limits: &limits,
-        date: "2026-01-05T09:00:00Z",
         editor: Some(&recorder),
-        batch: false,
-        written: &[],
         blobs: Some(&blobs),
         pictures: PictureInputs {
             assets: Some(&icons),
             kept: None,
             fonts: None,
         },
-        sources: crate::call::DeckSources::NONE,
-        checking: crate::call::DeckChecking::NONE,
-        opened: None,
-        others: crate::call::DeckOthers::NONE,
+        ..DeckCall::bare(&deck, "ppt_add_picture", &arguments)
     };
     let reply = AddPicture::accept(case["arguments"].clone(), Some("pptx")).and_then(|(args, _)| {
         let result = add_picture(&args, &call);
