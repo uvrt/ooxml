@@ -178,6 +178,27 @@ view ColourChange clrChange a | `a:clrChange`: one colour replaced by another.
   child to Any clrTo
 view AlphaModFix alphaModFix a | `a:alphaModFix`: an opacity in 1/1000 percent.
   attr amount num amt
+view Scene3d scene3d a | `a:scene3d`: the camera and the light rig a shape is seen and lit by.
+  child camera Camera camera
+  child light_rig LightRig lightRig
+view Camera camera a | `a:camera`: a preset view.
+  attr preset str prst
+view LightRig lightRig a | `a:lightRig`: a preset rig, its direction and its turn.
+  attr rig str rig
+  attr direction str dir
+  child rotation Rotation rot
+view Rotation rot a | `a:rot`: latitude, longitude and revolution in 1/60000 degree.
+  attr revolution num rev
+view Shape3d sp3d a | `a:sp3d`: a shape's bevels, contour and material.
+  attr contour_width num contourW
+  attr material str prstMaterial
+  child bevel_top Bevel bevelT
+  child bevel_bottom Bevel bevelB
+  child contour_colour Any contourClr
+view Bevel * | `a:bevelT` / `a:bevelB`: width and height in EMU, a preset profile.
+  attr width num w
+  attr height num h
+  attr preset str prst
 
 # -- transforms and geometry ------------------------------------------------------------------
 
@@ -202,6 +223,8 @@ view ShapeProperties spPr | `spPr` in any host: transform, geometry, fill, line 
   child custom CustomGeometry custGeom
   child line Ln ln
   child effects EffectList effectLst
+  child scene Scene3d scene3d
+  child shape_3d Shape3d sp3d
   order = SHAPE_PROPERTIES
 view PresetGeometry prstGeom a | `a:prstGeom`: a preset's name and its adjustments.
   attr preset str prst
@@ -274,6 +297,8 @@ view EffectStyleList effectStyleLst a | `a:effectStyleLst`.
   children styles EffectStyle effectStyle
 view EffectStyle effectStyle a | `a:effectStyle`.
   child effects EffectList effectLst
+  child scene Scene3d scene3d
+  child shape_3d Shape3d sp3d
 view ColourMap * | `p:clrMap`, `a:overrideClrMapping`, `c:clrMapOvr`: colour-map slot -> theme colour.
   attr bg1 str bg1
   attr tx1 str tx1

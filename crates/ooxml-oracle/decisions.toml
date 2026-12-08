@@ -19,6 +19,10 @@ id = "autonum-schemes-2026-12-02"
 reason = "auto-numbers take PowerPoint's 19 measured schemes and its sequences; Word keeps 0.3.10's numbering; lane ph4-r1, main's ruling"
 
 [[decision]]
+id = "bevel-front-2026-12-08"
+reason = "a shape's top bevel seen from the front is lit by its rig and material, fitted to PowerPoint's screen captures (observations/bevel-front.json, probes/bevel_probe.py); 0.3.10 drew it flat; main's R3 brief"
+
+[[decision]]
 id = "columns-balance-overflow-2026-12-02"
 reason = "a body that overflows its columns is shared out by lines, as PowerPoint does (observations/text-columns-overflow-mixed.json); lane ph4-r1, main's ruling"
 

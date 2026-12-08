@@ -7,7 +7,7 @@
 //! run (the consumer's: a deck's text resolution, the Word model's layout).
 
 use super::colour::colour;
-use super::fill::{effects, fill_element, line};
+use super::fill::{effects, fill_element, line, three_d};
 use crate::source::FormatScheme;
 use ooxml_colour::{ColourMap, SourceColour, ThemeColours};
 use ooxml_schema::a;
@@ -161,6 +161,12 @@ pub fn format_scheme(scheme: Option<a::FormatScheme<'_>>) -> FormatScheme {
             .into_iter()
             .flat_map(a::EffectStyleList::styles)
             .map(|style| effects(style.effects()))
+            .collect(),
+        effect_3d: scheme
+            .effect_styles()
+            .into_iter()
+            .flat_map(a::EffectStyleList::styles)
+            .map(|style| three_d(style.scene(), style.shape_3d()))
             .collect(),
         background_fill_styles: bare_fills(scheme.background_fill_styles()),
     }

@@ -529,6 +529,23 @@ pub struct Effects {
     pub soft_edge: Option<f64>,
 }
 
+/// A shape's 3-D as a front view draws it: its top bevel lit by its scene.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ThreeD {
+    /// `a:camera@prst`.
+    pub camera: String,
+    /// `a:lightRig@rig`.
+    pub rig: String,
+    /// The rig's turn about the view, degrees.
+    pub revolution: f64,
+    /// `prstMaterial`.
+    pub material: String,
+    /// The top bevel: width and height in EMU, and its preset profile.
+    pub bevel: Option<(f64, f64, String)>,
+    /// The contour: its width in EMU and colour.
+    pub contour: Option<(f64, Colour)>,
+}
+
 /// A picture's colour effects (`a:blip`'s children).
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct BlipEffects {
@@ -612,6 +629,8 @@ pub struct Shape {
     pub text_rect: Option<TextRect>,
     /// Its effects.
     pub effects: Option<Effects>,
+    /// Its 3-D.
+    pub three_d: Option<ThreeD>,
     /// What addresses it.
     pub meta: Meta,
 }
@@ -644,6 +663,8 @@ pub struct Image {
     pub effects: Option<Effects>,
     /// Its colour effects.
     pub blip_effects: Option<BlipEffects>,
+    /// Its 3-D.
+    pub three_d: Option<ThreeD>,
     /// `a:srcRect`.
     pub src_rect: Option<Insets>,
     /// `a:stretch/a:fillRect`.

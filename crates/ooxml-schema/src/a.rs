@@ -1682,6 +1682,257 @@ impl<'a> AlphaModFix<'a> {
     }
 }
 
+/// `a:scene3d`: the camera and the light rig a shape is seen and lit by.
+#[derive(Debug, Clone, Copy)]
+pub struct Scene3d<'a>(&'a Element);
+
+impl<'a> Scene3d<'a> {
+    /// The local name this view reads.
+    pub const LOCAL: &'static str = "scene3d";
+
+    /// `element` as this view, if its local name is `scene3d`.
+    pub fn of(element: &'a Element) -> Option<Self> {
+        (element.name().local() == Self::LOCAL).then_some(Self(element))
+    }
+
+    /// `element` read as this view, whatever its name.
+    pub fn new(element: &'a Element) -> Self {
+        Self(element)
+    }
+
+    /// The element.
+    pub fn element(self) -> &'a Element {
+        self.0
+    }
+
+    /// The first `camera` child.
+    pub fn camera(self) -> Option<Camera<'a>> {
+        xmlread::child(self.0, "camera").map(Camera::new)
+    }
+
+    /// The first `lightRig` child.
+    pub fn light_rig(self) -> Option<LightRig<'a>> {
+        xmlread::child(self.0, "lightRig").map(LightRig::new)
+    }
+
+    /// The element this view reads, as written: `a:scene3d`.
+    pub const QUALIFIED: &'static str = "a:scene3d";
+
+    /// A new, empty `a:scene3d`.
+    pub fn create() -> Element {
+        Element::new(Arc::new(QName::new(Some("a"), "scene3d", Some(NS_A))), Vec::new(), Vec::new(), Vec::new())
+    }
+}
+
+/// `a:camera`: a preset view.
+#[derive(Debug, Clone, Copy)]
+pub struct Camera<'a>(&'a Element);
+
+impl<'a> Camera<'a> {
+    /// The local name this view reads.
+    pub const LOCAL: &'static str = "camera";
+
+    /// `element` as this view, if its local name is `camera`.
+    pub fn of(element: &'a Element) -> Option<Self> {
+        (element.name().local() == Self::LOCAL).then_some(Self(element))
+    }
+
+    /// `element` read as this view, whatever its name.
+    pub fn new(element: &'a Element) -> Self {
+        Self(element)
+    }
+
+    /// The element.
+    pub fn element(self) -> &'a Element {
+        self.0
+    }
+
+    /// `@prst` (str).
+    pub fn preset(self) -> Option<&'a str> {
+        xmlread::attr(self.0, "prst")
+    }
+
+    /// The element this view reads, as written: `a:camera`.
+    pub const QUALIFIED: &'static str = "a:camera";
+
+    /// A new, empty `a:camera`.
+    pub fn create() -> Element {
+        Element::new(Arc::new(QName::new(Some("a"), "camera", Some(NS_A))), Vec::new(), Vec::new(), Vec::new())
+    }
+}
+
+/// `a:lightRig`: a preset rig, its direction and its turn.
+#[derive(Debug, Clone, Copy)]
+pub struct LightRig<'a>(&'a Element);
+
+impl<'a> LightRig<'a> {
+    /// The local name this view reads.
+    pub const LOCAL: &'static str = "lightRig";
+
+    /// `element` as this view, if its local name is `lightRig`.
+    pub fn of(element: &'a Element) -> Option<Self> {
+        (element.name().local() == Self::LOCAL).then_some(Self(element))
+    }
+
+    /// `element` read as this view, whatever its name.
+    pub fn new(element: &'a Element) -> Self {
+        Self(element)
+    }
+
+    /// The element.
+    pub fn element(self) -> &'a Element {
+        self.0
+    }
+
+    /// `@rig` (str).
+    pub fn rig(self) -> Option<&'a str> {
+        xmlread::attr(self.0, "rig")
+    }
+
+    /// `@dir` (str).
+    pub fn direction(self) -> Option<&'a str> {
+        xmlread::attr(self.0, "dir")
+    }
+
+    /// The first `rot` child.
+    pub fn rotation(self) -> Option<Rotation<'a>> {
+        xmlread::child(self.0, "rot").map(Rotation::new)
+    }
+
+    /// The element this view reads, as written: `a:lightRig`.
+    pub const QUALIFIED: &'static str = "a:lightRig";
+
+    /// A new, empty `a:lightRig`.
+    pub fn create() -> Element {
+        Element::new(Arc::new(QName::new(Some("a"), "lightRig", Some(NS_A))), Vec::new(), Vec::new(), Vec::new())
+    }
+}
+
+/// `a:rot`: latitude, longitude and revolution in 1/60000 degree.
+#[derive(Debug, Clone, Copy)]
+pub struct Rotation<'a>(&'a Element);
+
+impl<'a> Rotation<'a> {
+    /// The local name this view reads.
+    pub const LOCAL: &'static str = "rot";
+
+    /// `element` as this view, if its local name is `rot`.
+    pub fn of(element: &'a Element) -> Option<Self> {
+        (element.name().local() == Self::LOCAL).then_some(Self(element))
+    }
+
+    /// `element` read as this view, whatever its name.
+    pub fn new(element: &'a Element) -> Self {
+        Self(element)
+    }
+
+    /// The element.
+    pub fn element(self) -> &'a Element {
+        self.0
+    }
+
+    /// `@rev` (num).
+    pub fn revolution(self) -> Option<f64> {
+        xmlread::attr_num(self.0, "rev")
+    }
+
+    /// The element this view reads, as written: `a:rot`.
+    pub const QUALIFIED: &'static str = "a:rot";
+
+    /// A new, empty `a:rot`.
+    pub fn create() -> Element {
+        Element::new(Arc::new(QName::new(Some("a"), "rot", Some(NS_A))), Vec::new(), Vec::new(), Vec::new())
+    }
+}
+
+/// `a:sp3d`: a shape's bevels, contour and material.
+#[derive(Debug, Clone, Copy)]
+pub struct Shape3d<'a>(&'a Element);
+
+impl<'a> Shape3d<'a> {
+    /// The local name this view reads.
+    pub const LOCAL: &'static str = "sp3d";
+
+    /// `element` as this view, if its local name is `sp3d`.
+    pub fn of(element: &'a Element) -> Option<Self> {
+        (element.name().local() == Self::LOCAL).then_some(Self(element))
+    }
+
+    /// `element` read as this view, whatever its name.
+    pub fn new(element: &'a Element) -> Self {
+        Self(element)
+    }
+
+    /// The element.
+    pub fn element(self) -> &'a Element {
+        self.0
+    }
+
+    /// `@contourW` (num).
+    pub fn contour_width(self) -> Option<f64> {
+        xmlread::attr_num(self.0, "contourW")
+    }
+
+    /// `@prstMaterial` (str).
+    pub fn material(self) -> Option<&'a str> {
+        xmlread::attr(self.0, "prstMaterial")
+    }
+
+    /// The first `bevelT` child.
+    pub fn bevel_top(self) -> Option<Bevel<'a>> {
+        xmlread::child(self.0, "bevelT").map(Bevel::new)
+    }
+
+    /// The first `bevelB` child.
+    pub fn bevel_bottom(self) -> Option<Bevel<'a>> {
+        xmlread::child(self.0, "bevelB").map(Bevel::new)
+    }
+
+    /// The first `contourClr` child.
+    pub fn contour_colour(self) -> Option<Any<'a>> {
+        xmlread::child(self.0, "contourClr").map(Any::new)
+    }
+
+    /// The element this view reads, as written: `a:sp3d`.
+    pub const QUALIFIED: &'static str = "a:sp3d";
+
+    /// A new, empty `a:sp3d`.
+    pub fn create() -> Element {
+        Element::new(Arc::new(QName::new(Some("a"), "sp3d", Some(NS_A))), Vec::new(), Vec::new(), Vec::new())
+    }
+}
+
+/// `a:bevelT` / `a:bevelB`: width and height in EMU, a preset profile.
+#[derive(Debug, Clone, Copy)]
+pub struct Bevel<'a>(&'a Element);
+
+impl<'a> Bevel<'a> {
+    /// `element` read as this view, whatever its name.
+    pub fn new(element: &'a Element) -> Self {
+        Self(element)
+    }
+
+    /// The element.
+    pub fn element(self) -> &'a Element {
+        self.0
+    }
+
+    /// `@w` (num).
+    pub fn width(self) -> Option<f64> {
+        xmlread::attr_num(self.0, "w")
+    }
+
+    /// `@h` (num).
+    pub fn height(self) -> Option<f64> {
+        xmlread::attr_num(self.0, "h")
+    }
+
+    /// `@prst` (str).
+    pub fn preset(self) -> Option<&'a str> {
+        xmlread::attr(self.0, "prst")
+    }
+}
+
 /// `a:xfrm` / `p:xfrm` / `dsp:txXfrm`: offset, extent, rotation and flips (a group's child space too).
 #[derive(Debug, Clone, Copy)]
 pub struct Xfrm<'a>(&'a Element);
@@ -1847,6 +2098,16 @@ impl<'a> ShapeProperties<'a> {
     /// The first `effectLst` child.
     pub fn effects(self) -> Option<EffectList<'a>> {
         xmlread::child(self.0, "effectLst").map(EffectList::new)
+    }
+
+    /// The first `scene3d` child.
+    pub fn scene(self) -> Option<Scene3d<'a>> {
+        xmlread::child(self.0, "scene3d").map(Scene3d::new)
+    }
+
+    /// The first `sp3d` child.
+    pub fn shape_3d(self) -> Option<Shape3d<'a>> {
+        xmlread::child(self.0, "sp3d").map(Shape3d::new)
     }
 
     /// The schema's sequence of children, by local name (a step lists a choice).
@@ -2636,6 +2897,16 @@ impl<'a> EffectStyle<'a> {
     /// The first `effectLst` child.
     pub fn effects(self) -> Option<EffectList<'a>> {
         xmlread::child(self.0, "effectLst").map(EffectList::new)
+    }
+
+    /// The first `scene3d` child.
+    pub fn scene(self) -> Option<Scene3d<'a>> {
+        xmlread::child(self.0, "scene3d").map(Scene3d::new)
+    }
+
+    /// The first `sp3d` child.
+    pub fn shape_3d(self) -> Option<Shape3d<'a>> {
+        xmlread::child(self.0, "sp3d").map(Shape3d::new)
     }
 
     /// The element this view reads, as written: `a:effectStyle`.
