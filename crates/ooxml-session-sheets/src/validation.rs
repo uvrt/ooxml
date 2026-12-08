@@ -48,7 +48,11 @@ pub(crate) fn validation(opened: &Workbook, baseline: &[Problem], now: &Workbook
     let now_keys: HashSet<(&str, &str)> = found.iter().map(key).collect();
     Ok(Validation {
         new: found.iter().filter(|p| !known.contains(&key(p))).cloned().collect(),
-        fixed: baseline.iter().filter(|p| !now_keys.contains(&key(p))).cloned().collect(),
+        fixed: baseline
+            .iter()
+            .filter(|p| !now_keys.contains(&key(p)))
+            .cloned()
+            .collect(),
         baseline: baseline.len(),
     })
 }

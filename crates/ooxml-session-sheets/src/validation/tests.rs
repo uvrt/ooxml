@@ -31,7 +31,9 @@ fn opened() -> Workbook {
 fn changed(book: &Workbook, part: &str, from: &str, to: &str) -> Workbook {
     let text = String::from_utf8(book.package().read(part).unwrap().unwrap().to_vec()).unwrap();
     assert!(text.contains(from), "{part}: {from}");
-    let package = book.package().with_bytes(part, Arc::from(text.replacen(from, to, 1).into_bytes()));
+    let package = book
+        .package()
+        .with_bytes(part, Arc::from(text.replacen(from, to, 1).into_bytes()));
     Workbook::from_package(package).unwrap()
 }
 
@@ -49,7 +51,10 @@ fn an_issue_a_changed_sheet_did_not_open_with_is_new() {
     let found = validation(&book, &base, &now).unwrap();
     assert_eq!(words(&found.new), ["[style] Stock!B1"]);
     let problem = &found.new[0];
-    assert_eq!((problem.code.as_str(), problem.part.as_str(), problem.element.as_str()), ("style", SHEET, "Stock!B1"));
+    assert_eq!(
+        (problem.code.as_str(), problem.part.as_str(), problem.element.as_str()),
+        ("style", SHEET, "Stock!B1")
+    );
 }
 
 #[test]
@@ -65,7 +70,10 @@ fn an_issue_the_sheet_opened_with_is_not_new_when_it_changes() {
     let after = changed(&now, SHEET, r#"r="A2""#, r#"r="A2" s="98""#);
     assert_eq!(validation(&damaged, &base, &after).unwrap().new, []);
     let before = changed(&now, SHEET, r#"r="A1""#, r#"r="A1" s="98""#);
-    assert_eq!(words(&validation(&damaged, &base, &before).unwrap().new), ["[style] Stock!A1 (2 times)"]);
+    assert_eq!(
+        words(&validation(&damaged, &base, &before).unwrap().new),
+        ["[style] Stock!A1 (2 times)"]
+    );
 }
 
 #[test]
@@ -78,6 +86,14 @@ fn a_workbook_wide_issue_is_in_the_baseline_and_fixed_once_gone() {
     let now = changed(&damaged, SHEET, "<v>3</v>", "<v>4</v>");
     let found = validation(&damaged, &base, &now).unwrap();
     assert_eq!((found.new.len(), found.fixed.len(), found.baseline), (0, 0, 1));
-    let now = changed(&now, TYPES, r#"<Override PartName="/xl/gone.xml" ContentType="application/xml"/>"#, "");
-    assert_eq!(words(&validation(&damaged, &base, &now).unwrap().fixed), ["[stray_override] xl/gone.xml"]);
+    let now = changed(
+        &now,
+        TYPES,
+        r#"<Override PartName="/xl/gone.xml" ContentType="application/xml"/>"#,
+        "",
+    );
+    assert_eq!(
+        words(&validation(&damaged, &base, &now).unwrap().fixed),
+        ["[stray_override] xl/gone.xml"]
+    );
 }

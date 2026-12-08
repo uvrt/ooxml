@@ -151,7 +151,10 @@ impl Walk<'_, '_> {
             Some(n) if (1..=u64::from(MAX_ROW)).contains(&n) => {
                 if n <= u64::from(self.row) {
                     let rows = Area {
-                        first: Cell { row: n as u32, column: 1 },
+                        first: Cell {
+                            row: n as u32,
+                            column: 1,
+                        },
                         last: Cell {
                             row: n as u32,
                             column: MAX_COLUMN,
@@ -180,7 +183,8 @@ impl Walk<'_, '_> {
             Some(reference) => self.reference(reference),
         };
         if column <= self.column {
-            self.found.add("cell_order", format_cell(label, row, column), part, label);
+            self.found
+                .add("cell_order", format_cell(label, row, column), part, label);
         } else {
             self.column = column;
         }
@@ -203,7 +207,9 @@ impl Walk<'_, '_> {
                 _ => None,
             };
             match (string, header) {
-                (None, _) => self.found.add("shared_string", format_cell(label, row, column), part, label),
+                (None, _) => self
+                    .found
+                    .add("shared_string", format_cell(label, row, column), part, label),
                 (Some(text), Some(name)) => self.header(text, name, row, column),
                 _ => {}
             }
@@ -233,7 +239,8 @@ impl Walk<'_, '_> {
             .map(|(letters, row)| (column_number(letters), row))
             .filter(|(column, row)| (1..=MAX_COLUMN).contains(column) && (1..=MAX_ROW).contains(row));
         let Some((column, row)) = place else {
-            self.found.add("bad_reference", format_cell(label, fallback.0, fallback.1), part, label);
+            self.found
+                .add("bad_reference", format_cell(label, fallback.0, fallback.1), part, label);
             return fallback;
         };
         if row != self.row {
@@ -245,7 +252,8 @@ impl Walk<'_, '_> {
     fn header(&mut self, text: &str, name: &str, row: u32, column: u32) {
         if text != name {
             let (label, part) = (self.context.label, self.context.part);
-            self.found.add("table_header", format_cell(label, row, column), part, label);
+            self.found
+                .add("table_header", format_cell(label, row, column), part, label);
         }
     }
 
@@ -262,7 +270,8 @@ impl Walk<'_, '_> {
         };
         if wrong {
             let (label, part) = (self.context.label, self.context.part);
-            self.found.add("dimension", format_range(label, None, Span::Sheet), part, label);
+            self.found
+                .add("dimension", format_range(label, None, Span::Sheet), part, label);
         }
     }
 }

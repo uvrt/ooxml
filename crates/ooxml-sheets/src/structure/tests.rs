@@ -16,7 +16,9 @@ const CT: &str = "[Content_Types].xml";
 const BOOK_RELS: &str = "xl/_rels/workbook.xml.rels";
 
 fn parts() -> Vec<(String, String)> {
-    let rel = |id: &str, kind: &str, target: &str| format!(r#"<Relationship Id="{id}" Type="{REL}/{kind}" Target="{target}"/>"#);
+    let rel = |id: &str, kind: &str, target: &str| {
+        format!(r#"<Relationship Id="{id}" Type="{REL}/{kind}" Target="{target}"/>"#)
+    };
     vec![
         (CT.into(), r#"<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/></Types>"#.into()),
         ("_rels/.rels".into(), format!("{RELS}{}</Relationships>", rel("rId1", "officeDocument", "xl/workbook.xml"))),
@@ -86,23 +88,51 @@ fn a_clean_workbook_has_no_issue() {
 fn rows_and_cells_out_of_order_or_misnamed() {
     expect(
         &[(S1, r#"<row r="3">"#, r#"<row r="2">"#)],
-        &[("row_order", "Stock!2:2", 1), ("cell_row", "Stock!A3", 3), ("calc_chain", "Stock!C3", 1)],
+        &[
+            ("row_order", "Stock!2:2", 1),
+            ("cell_row", "Stock!A3", 3),
+            ("calc_chain", "Stock!C3", 1),
+        ],
     );
-    expect(&[(S1, r#"<c r="B2" s="1">"#, r#"<c r="A2" s="1">"#)], &[("cell_order", "Stock!A2", 1)]);
-    expect(&[(S1, r#"<c r="B3">"#, r#"<c r="B4">"#)], &[("cell_row", "Stock!B4", 1)]);
-    expect(&[(S1, r#"<c r="B3">"#, r#"<c r="B03x">"#)], &[("bad_reference", "Stock!B3", 1)]);
-    expect(&[(S1, r#"<row r="3">"#, r#"<row r="0">"#)], &[("bad_reference", "Stock!0", 1)]);
+    expect(
+        &[(S1, r#"<c r="B2" s="1">"#, r#"<c r="A2" s="1">"#)],
+        &[("cell_order", "Stock!A2", 1)],
+    );
+    expect(
+        &[(S1, r#"<c r="B3">"#, r#"<c r="B4">"#)],
+        &[("cell_row", "Stock!B4", 1)],
+    );
+    expect(
+        &[(S1, r#"<c r="B3">"#, r#"<c r="B03x">"#)],
+        &[("bad_reference", "Stock!B3", 1)],
+    );
+    expect(
+        &[(S1, r#"<row r="3">"#, r#"<row r="0">"#)],
+        &[("bad_reference", "Stock!0", 1)],
+    );
 }
 
 #[test]
 fn shared_strings_and_styles() {
     let cell = r#"<c r="A2" t="s"><v>2</v></c>"#;
-    expect(&[(S1, cell, r#"<c r="A2" t="s"><v>9</v></c>"#)], &[("shared_string", "Stock!A2", 1)]);
-    expect(&[(S1, cell, r#"<c r="A2" t="s"/>"#)], &[("shared_string", "Stock!A2", 1)]);
+    expect(
+        &[(S1, cell, r#"<c r="A2" t="s"><v>9</v></c>"#)],
+        &[("shared_string", "Stock!A2", 1)],
+    );
+    expect(
+        &[(S1, cell, r#"<c r="A2" t="s"/>"#)],
+        &[("shared_string", "Stock!A2", 1)],
+    );
     expect(&[(S1, cell, r#"<c r="A2" t="s"><v> 2 </v></c>"#)], &[]);
     let sst = "xl/sharedStrings.xml";
-    expect(&[(sst, r#"uniqueCount="3""#, r#"uniqueCount="4""#)], &[("shared_string_count", sst, 1)]);
-    expect(&[(sst, r#"count="4""#, r#"count="5""#)], &[("shared_string_count", sst, 1)]);
+    expect(
+        &[(sst, r#"uniqueCount="3""#, r#"uniqueCount="4""#)],
+        &[("shared_string_count", sst, 1)],
+    );
+    expect(
+        &[(sst, r#"count="4""#, r#"count="5""#)],
+        &[("shared_string_count", sst, 1)],
+    );
     expect(&[(S1, r#"s="1""#, r#"s="2""#)], &[("style", "Stock!B2", 1)]);
     expect(&[(S1, r#"s="1""#, r#"s="x""#)], &[("style", "Stock!B2", 1)]);
     let formats = r#"<cellXfs count="2"><xf numFmtId="0"/><xf numFmtId="14"/></cellXfs>"#;
@@ -130,7 +160,9 @@ fn the_dimension_holds_every_cell() {
 #[test]
 fn tables() {
     let table2 = |more: &str| {
-        format!(r#"<table {NS} {more}><tableColumns count="2"><tableColumn id="1" name="A"/><tableColumn id="2" name="B"/></tableColumns></table>"#)
+        format!(
+            r#"<table {NS} {more}><tableColumns count="2"><tableColumn id="1" name="A"/><tableColumn id="2" name="B"/></tableColumns></table>"#
+        )
     };
     let rel = format!(r#"<Relationship Id="rId2" Type="{REL}/table" Target="../tables/table2.xml"/></Relationships>"#);
     let with = |table: String, want: &[(&str, &str, usize)]| {
@@ -143,16 +175,25 @@ fn tables() {
         );
     };
     let t2 = "xl/tables/table2.xml";
-    with(table2(r#"id="2" name="Other" ref="B2:C3""#), &[("table_overlap", t2, 1)]);
+    with(
+        table2(r#"id="2" name="Other" ref="B2:C3""#),
+        &[("table_overlap", t2, 1)],
+    );
     with(table2(r#"id="2" name="items" ref="E1:F3""#), &[("table_name", t2, 1)]);
     with(table2(r#"id="1" name="Other" ref="E1:F3""#), &[("table_name", t2, 1)]);
     expect(&[(T1, r#"ref="A1:B3""#, r#"ref="bad""#)], &[("table_ref", T1, 1)]);
     expect(&[(T1, r#"ref="A1:B3""#, r#"ref="A1:C3""#)], &[("table_columns", T1, 1)]);
     let header = r#"<c r="B1" t="s"><v>1</v></c>"#;
-    expect(&[(S1, header, r#"<c r="B1" t="s"><v>2</v></c>"#)], &[("table_header", "Stock!B1", 1)]);
+    expect(
+        &[(S1, header, r#"<c r="B1" t="s"><v>2</v></c>"#)],
+        &[("table_header", "Stock!B1", 1)],
+    );
     expect(
         &[(S1, header, r#"<c r="B1" t="inlineStr"><is><t>Qty </t></is></c>"#)],
-        &[("shared_string_count", "xl/sharedStrings.xml", 1), ("table_header", "Stock!B1", 1)],
+        &[
+            ("shared_string_count", "xl/sharedStrings.xml", 1),
+            ("table_header", "Stock!B1", 1),
+        ],
     );
     expect(
         &[(S1, header, r#"<c r="B1" t="str"><f>"Qty"</f><v>Qty</v></c>"#)],
@@ -168,15 +209,23 @@ fn names_and_the_package() {
     expect(&[(book, names, twice)], &[("name_duplicate", "TOTAL", 1)]);
     let scoped = r#"<definedName name="total" localSheetId="0">Stock!$A$1</definedName></definedNames>"#;
     expect(&[(book, names, scoped)], &[]);
-    expect(&[(book, r#"localSheetId="1""#, r#"localSheetId="7""#)], &[("name_scope", "Local", 1)]);
+    expect(
+        &[(book, r#"localSheetId="1""#, r#"localSheetId="7""#)],
+        &[("name_scope", "Local", 1)],
+    );
     let theme = format!(r#"<Relationship Id="rId9" Type="{REL}/theme" Target="theme/theme1.xml"/></Relationships>"#);
     expect(
         &[(BOOK_RELS, "</Relationships>", &theme)],
         &[("missing_part", "xl/_rels/workbook.xml.rels#rId9", 1)],
     );
-    let link = format!(r#"<Relationship Id="rId9" Type="{REL}/hyperlink" Target="http://x/y" TargetMode="External"/></Relationships>"#);
+    let link = format!(
+        r#"<Relationship Id="rId9" Type="{REL}/hyperlink" Target="http://x/y" TargetMode="External"/></Relationships>"#
+    );
     expect(&[(BOOK_RELS, "</Relationships>", &link)], &[]);
-    expect(&[("xl/media/image1.png", "", "x")], &[("no_content_type", "xl/media/image1.png", 1)]);
+    expect(
+        &[("xl/media/image1.png", "", "x")],
+        &[("no_content_type", "xl/media/image1.png", 1)],
+    );
     let stray = r#"<Override PartName="/a.xml" ContentType="x"/><Override PartName="/b.xml" ContentType="x"/></Types>"#;
     expect(&[(CT, "</Types>", stray)], &[("stray_override", "a.xml", 2)]);
 }
@@ -184,7 +233,11 @@ fn names_and_the_package() {
 #[test]
 fn the_calculation_chain_names_formulas() {
     expect(
-        &[("xl/calcChain.xml", r#"<c r="C3"/>"#, r#"<c r="C3"/><c r="B3"/><c r="A1" i="2"/>"#)],
+        &[(
+            "xl/calcChain.xml",
+            r#"<c r="C3"/>"#,
+            r#"<c r="C3"/><c r="B3"/><c r="A1" i="2"/>"#,
+        )],
         &[("calc_chain", "Stock!B3", 1), ("calc_chain", "'Q3 sales'!A1", 1)],
     );
 }
@@ -195,10 +248,18 @@ fn issues_are_counted_by_sheet_and_listed_by_code() {
         &[
             (S1, r#"s="1""#, r#"s="9""#),
             (S1, r#"<c r="B3">"#, r#"<c r="B3" s="8">"#),
-            ("xl/worksheets/sheet2.xml", r#"<c r="A1" t="s">"#, r#"<c r="A1" t="s" s="5">"#),
+            (
+                "xl/worksheets/sheet2.xml",
+                r#"<c r="A1" t="s">"#,
+                r#"<c r="A1" t="s" s="5">"#,
+            ),
             ("xl/workbook.xml", r#"localSheetId="1""#, r#"localSheetId="7""#),
         ],
-        &[("style", "Stock!B2", 2), ("style", "'Q3 sales'!A1", 1), ("name_scope", "Local", 1)],
+        &[
+            ("style", "Stock!B2", 2),
+            ("style", "'Q3 sales'!A1", 1),
+            ("name_scope", "Local", 1),
+        ],
     );
     assert_eq!(CODES.len(), 19);
 }
@@ -227,10 +288,18 @@ fn sheets_limit_the_cell_checks_and_the_string_count() {
 fn a_strict_workbook_is_checked_alike() {
     let strict = "http://purl.oclc.org/ooxml/spreadsheetml/main";
     let transitional = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
-    let mut changes: Vec<(&str, &str, &str)> = ["xl/workbook.xml", "xl/sharedStrings.xml", "xl/styles.xml", S1, "xl/worksheets/sheet2.xml", T1, "xl/calcChain.xml"]
-        .into_iter()
-        .map(|p| (p, transitional, strict))
-        .collect();
+    let mut changes: Vec<(&str, &str, &str)> = [
+        "xl/workbook.xml",
+        "xl/sharedStrings.xml",
+        "xl/styles.xml",
+        S1,
+        "xl/worksheets/sheet2.xml",
+        T1,
+        "xl/calcChain.xml",
+    ]
+    .into_iter()
+    .map(|p| (p, transitional, strict))
+    .collect();
     changes.push((S1, r#"s="1""#, r#"s="4""#));
     expect(&changes, &[("style", "Stock!B2", 1)]);
 }
