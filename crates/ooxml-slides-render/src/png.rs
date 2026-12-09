@@ -351,4 +351,22 @@ mod tests {
             assert!(got.abs_diff(want) <= 1, "{:?}", &pixels[..4]);
         }
     }
+
+    /// A red picture background at `a:alphaModFix` 50 % is drawn half over the white base:
+    /// FF8080, as PowerPoint shows it (slide-base-powerpoint-2026-12-09's picture-alpha-50,
+    /// F59891 on its screen after the profile shift); it was drawn opaque red.
+    #[test]
+    fn a_picture_background_at_half_alpha_is_drawn_half_over_white() {
+        let background = crate::document::tests::red_background(r#"<a:alphaModFix amt="50000"/>"#);
+        let slide =
+            crate::document::tests::sample_slide(&background, r#"<p:clrMap bg1="lt1" tx1="dk1" bg2="lt2" tx2="dk2""#);
+        let raster = SlideRaster::folders(&[], false);
+        let held = raster.pictures.hold(&slide.svg, &slide.pictures, prepared);
+        let drawn = raster.raster_held(held, Fit::Original).unwrap();
+        // the top-left pixel: clear of the sample slide's text
+        let pixel = &drawn.premultiplied()[..4];
+        for (got, want) in pixel.iter().zip([255u8, 128, 128, 255]) {
+            assert!(got.abs_diff(want) <= 1, "{pixel:?}");
+        }
+    }
 }

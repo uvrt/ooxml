@@ -325,3 +325,35 @@ fn a_shape_s_3d_reads_and_resolves_over_its_effect_style() {
     let flat = ooxml_drawingml::source::ThreeD { scene: None, ..three_d };
     assert!(resolve::three_d(&context, Some(&flat), None, None).is_none());
 }
+
+/// A picture fill reads its blip's effects as a picture does, and resolves their colours
+/// (PowerPoint draws them alike: powerpoint/observations/picture-effects-powerpoint.json).
+#[test]
+fn a_picture_fill_reads_and_resolves_its_blip_effects() {
+    let t = tree_of(&format!(
+        r#"<p:spPr {A}><a:blipFill><a:blip r:embed="rId9"><a:alphaModFix amt="40000"/><a:grayscl/><a:duotone><a:srgbClr val="000080"/><a:srgbClr val="FFC000"/></a:duotone></a:blip><a:stretch><a:fillRect/></a:stretch></a:blipFill></p:spPr>"#
+    ));
+    let Some(Fill::Image(image)) = fill::fill(Some(t.root())) else {
+        panic!("not a picture fill");
+    };
+    let effects = image.effects.clone().unwrap();
+    assert_eq!(effects.alpha, Some(0.4));
+    assert!(effects.grayscale);
+    let context = colour_context(None, effective_colour_map(&[]), POWERPOINT);
+    let Some(Resolved::Image(resolved)) = resolve::fill(&context, &Fill::Image(image), None, None).unwrap() else {
+        panic!("not resolved as a picture");
+    };
+    assert_eq!(resolved.stated.blip, "rId9");
+    let effects = resolved.effects.unwrap();
+    assert_eq!(effects.alpha, Some(0.4));
+    let (first, second) = effects.duotone.unwrap();
+    assert_eq!((first.rgb, second.rgb), ([0, 0, 0x80], [0xFF, 0xC0, 0]));
+    // none stated: none
+    let t = tree_of(&format!(
+        r#"<p:spPr {A}><a:blipFill><a:blip r:embed="rId9"/></a:blipFill></p:spPr>"#
+    ));
+    let Some(Fill::Image(image)) = fill::fill(Some(t.root())) else {
+        panic!("not a picture fill");
+    };
+    assert_eq!(image.effects, None);
+}

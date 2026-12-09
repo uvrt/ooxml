@@ -55,7 +55,7 @@ fn fill_json(f: &Resolved) -> J {
             background,
         } => json!({"@": "PatternFill", "preset": preset, "foreground_color": colour(foreground),
                     "background_color": colour(background)}),
-        Resolved::Image(i) => json!({"@": "ImageFill", "blip": i.blip}),
+        Resolved::Image(i) => json!({"@": "ImageFill", "blip": i.stated.blip}),
         Resolved::Gradient(g) => {
             let stops: Vec<J> = g
                 .stops
