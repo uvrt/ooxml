@@ -29,7 +29,7 @@ use super::guards::Guards;
 use super::keys::{
     is_keyed, row_address, value_by_key, Allocate, Allocation, Keys, NewCell, NewRow, Resolved, TableKey,
 };
-use super::{edit_error, read_again, BookEdit, Head, Prepared, Refusals};
+use super::{edit_error, read_again, write_error, BookEdit, Head, Prepared, Refusals};
 use crate::args::{SetCellsCells, SetCellsExpect, XlsxSetCells};
 use crate::call::BookCall;
 use crate::markdown::cell_runs;
@@ -383,13 +383,13 @@ impl Writes<'_> {
     /// index carried to it where that is still the index of `package`'s table.
     pub(super) fn writer(head: &Head<'_>, package: ooxml_opc::Package) -> Result<WorkbookWriter, ToolError> {
         Ok(WorkbookWriter::for_edit_carrying(package, head.sources.take_strings())
-            .map_err(internal)?
+            .map_err(sheets_error)?
             .with_layouts(head.sources.layouts()))
     }
 
     /// The cells `targets` names, checked against `head` and written by `writer` in one step:
     /// the reply's data (0.1's `Written.as_dict`), the package and the facts carried to it;
-    /// every refusal met before anything changes, with `way_out`.
+    /// every refusal met before anything changes, with `way_out` (a strict workbook first).
     pub(super) fn prepare<'t>(
         &self,
         head: &Head<'_>,
@@ -397,6 +397,18 @@ impl Writes<'_> {
         targets: impl FnOnce(&mut WorkbookWriter, &mut Refusals) -> Result<Vec<Target<'t>>, ToolError>,
         way_out: impl FnOnce(&str, &str) -> WayOut,
     ) -> Result<Prepared, ToolError> {
+        if head.book.strict() {
+            // 0.1's plan refuses a strict workbook before it reads a cell
+            return Err(edit_error(
+                "strict",
+                None,
+                &[],
+                &[],
+                0,
+                &[],
+                read_again(self.doc, "describe"),
+            ));
+        }
         let mut refusals = Refusals::default();
         let planned = self.plan(head, &mut writer, targets, &mut refusals)?;
         if let Some(error) = refusals.error(way_out) {
@@ -404,7 +416,7 @@ impl Writes<'_> {
         }
         let (changed, released, fixed) = write_all(&mut writer, &planned, head.book.date1904())?;
         let finished = if changed > 0 {
-            writer.finish_written().map_err(internal)?
+            writer.finish_written().map_err(sheets_error)?
         } else {
             None
         };
@@ -485,7 +497,7 @@ fn write_all(
             let cells = written_by_sheet.get(write.sheet.as_str()).cloned().unwrap_or_default();
             let moved = writer
                 .release_shared(&write.sheet, write.cell, &translate, &cells)
-                .map_err(internal)?;
+                .map_err(sheets_error)?;
             if !moved.is_empty() {
                 released.push(write.label.clone());
             }
@@ -493,21 +505,24 @@ fn write_all(
         let style = formatted(writer, write)?;
         if writer
             .write(&write.sheet, write.cell, &stored(&write.value, date1904), style)
-            .map_err(internal)?
+            .map_err(sheets_error)?
         {
             changed += 1;
         }
     }
     for write in planned.iter().filter(|w| w.wrap) {
-        if writer.custom_height(&write.sheet, write.cell.row).map_err(internal)? {
+        if writer
+            .custom_height(&write.sheet, write.cell.row)
+            .map_err(sheets_error)?
+        {
             fixed.push(write.label.clone());
         }
     }
     if changed > 0 {
+        // No table's columns are named again: 0.1 refuses a write to a header cell
+        // (`table_header`, a block over a table `table_overlap`), and a name already apart
+        // from its header is left as the file has it.
         writer.invalidate_calculation();
-        for sheet in written_by_sheet.keys() {
-            writer.sync_tables(sheet).map_err(internal)?;
-        }
     }
     Ok((changed, released, fixed))
 }
@@ -517,17 +532,17 @@ fn write_all(
 fn formatted(writer: &mut WorkbookWriter, write: &Planned) -> Result<Option<u32>, ToolError> {
     let mut style = write.style;
     if let Some(format) = &write.format {
-        let base = writer.style(&write.sheet, write.cell, true).map_err(internal)?;
-        style = Some(writer.with_number_format(base, format).map_err(internal)?);
+        let base = writer.style(&write.sheet, write.cell, true).map_err(sheets_error)?;
+        style = Some(writer.with_number_format(base, format).map_err(sheets_error)?);
     }
     if write.wrap {
-        if let Some(count) = writer.style_count().map_err(internal)? {
+        if let Some(count) = writer.style_count().map_err(sheets_error)? {
             let base = match style {
                 Some(style) => style,
-                None => writer.style(&write.sheet, write.cell, true).map_err(internal)?,
+                None => writer.style(&write.sheet, write.cell, true).map_err(sheets_error)?,
             };
             if (base as usize) < count {
-                style = Some(writer.with_wrap_text(base).map_err(internal)?);
+                style = Some(writer.with_wrap_text(base).map_err(sheets_error)?);
             }
         }
     }
@@ -598,7 +613,7 @@ impl Writes<'_> {
             )? {
                 continue;
             }
-            let content = writer.content(&name, cell).map_err(internal)?;
+            let content = writer.content(&name, cell).map_err(sheets_error)?;
             let Some((value, wrap)) = value_of(&entry.given, &label, refusals) else {
                 continue;
             };
@@ -635,7 +650,7 @@ impl Writes<'_> {
                 continue;
             }
             if write.release {
-                if let Some(group) = writer.shared_group(&write.sheet, cell).map_err(internal)? {
+                if let Some(group) = writer.shared_group(&write.sheet, cell).map_err(sheets_error)? {
                     if group.master == cell {
                         masters.push((out.len(), group));
                     } else {
@@ -830,8 +845,8 @@ impl Labels {
 /// write gives it none.
 fn inherit(writer: &mut WorkbookWriter, write: &mut Planned) -> Result<(), ToolError> {
     if write.style.is_none() && write.format.is_none() && !matches!(write.value, Given::Blank) {
-        let inherited = writer.style(&write.sheet, write.cell, true).map_err(internal)?;
-        if inherited != writer.style(&write.sheet, write.cell, false).map_err(internal)? {
+        let inherited = writer.style(&write.sheet, write.cell, true).map_err(sheets_error)?;
+        if inherited != writer.style(&write.sheet, write.cell, false).map_err(sheets_error)? {
             write.style = Some(inherited);
         }
     }
@@ -989,7 +1004,7 @@ impl Facts {
             .sources
             .facts(head.book, sheet, head.settings)
             .map_err(|e| ToolError::internal(e.message, WHERE))?;
-        let tables = head.book.tables().map_err(internal)?;
+        let tables = head.book.tables().map_err(sheets_error)?;
         let headers = tables
             .iter()
             .filter(|t| t.sheet == sheet.name && t.header_rows > 0)
@@ -1162,7 +1177,7 @@ impl Writes<'_> {
             refusals.add("bad_date", label, Some(detail));
             return Ok(None);
         }
-        let count = writer.style_count().map_err(internal)?;
+        let count = writer.style_count().map_err(sheets_error)?;
         if let Some(code) = format {
             let problem = dated::format_problem(&code, moment.kind()).or_else(|| {
                 count
@@ -1175,12 +1190,12 @@ impl Writes<'_> {
             }
             return Ok(Some((Given::Moment(moment), None, Some(NumberFormatRef::Code(code)))));
         }
-        let style = writer.style(sheet, cell, true).map_err(internal)?;
-        let own = writer.style(sheet, cell, false).map_err(internal)?;
+        let style = writer.style(sheet, cell, true).map_err(sheets_error)?;
+        let own = writer.style(sheet, cell, false).map_err(sheets_error)?;
         let styles = head
             .book
             .styles(format_language(&head.settings.locale.language))
-            .map_err(internal)?;
+            .map_err(sheets_error)?;
         Ok(match dated::shows(moment, style, count, &styles) {
             Ok(Dated::Format(format)) => Some((Given::Moment(moment), None, Some(format))),
             Ok(Dated::Keep) => Some((Given::Moment(moment), (style != own).then_some(style), None)),
@@ -1441,8 +1456,9 @@ fn partial_escaped(text: &str) -> String {
     }
 }
 
-fn internal(error: SheetsError) -> ToolError {
-    ToolError::internal(error.to_string(), WHERE)
+/// A library error as 0.1 answered it ([`write_error`]).
+fn sheets_error(error: SheetsError) -> ToolError {
+    write_error(error, WHERE)
 }
 
 #[cfg(test)]
