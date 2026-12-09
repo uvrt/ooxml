@@ -16,13 +16,14 @@ read their settings from pyproject.toml. A finding is fixed, not silenced: a `# 
 Tests that need the OFL font files (`ooxml-fonts`, from python/ooxml-fonts) or fonts
 installed by Microsoft Office skip with a reason when they are absent; CI runs without
 them. The oracle measurements behind the tables (PowerPoint and Word output) are taken on
-a local machine with Office, in pptx2svg and docx2svg, never on CI.
+a local machine with Office (the generators under `crates/*/tools`, docx2svg's probes),
+never on CI.
 
 ## The goldens
 
-`tests/test_goldens.py` holds what this package produces from the made-up inputs under
-`tests/fixtures/` -- chart layouts, shape trees, scenes, preset geometry, metafiles -- byte
-for byte, in `tests/golden/` (`tests/goldens.py` says how). A golden is a photograph of
+`tests/test_goldens.py` holds what the metafile players produce from made-up inputs
+(`tests/metafile_sweep.py`) byte for byte, in `tests/golden/metafiles/` (`tests/goldens.py`
+says how). A golden is a photograph of
 this package's own output, not a statement that it is right. After a change that is meant
 to change the output:
 
@@ -32,8 +33,14 @@ python -m pytest tests/test_goldens.py --update-goldens
 
 rewrites the files and skips rather than passes; read the diff before committing it, and
 say in the commit which change the new bytes are. A failed comparison writes the new output
-to `tests/golden-diffs/` (ignored). Every fixture names its source in its manifest
-(`tests/fixtures/*.json`); only made-up inputs go there.
+to `tests/golden-diffs/` (ignored).
+
+The chart, scene and preset goldens under `tests/fixtures/` and `tests/golden/` are the
+Rust goldens' data (`crates/ooxml-oracle/tests/integration/chart_goldens.rs` and
+`scene_goldens.rs` read them in place): the frozen 0.3.10 output, never rewritten. A scene
+case PowerPoint was measured to draw differently is drawn as the SVG
+`crates/ooxml-oracle/frozen/pptx2svg/scene-known.json` names for it, under a registered
+decision. Only made-up inputs go there.
 
 Coverage: `python -m coverage run -m pytest -q && python -m coverage report` (CI fails one
 leg under the floor in `.github/workflows/ci.yml`). Set `COVERAGE_CORE=sysmon` on Python
@@ -47,8 +54,8 @@ leg under the floor in `.github/workflows/ci.yml`). Set `COVERAGE_CORE=sysmon` o
 
 ## Changes
 
-Open a pull request against `main`; CI must pass. CI also runs pptx2svg's and docx2svg's
-suites, at their `main`, against the change (the `downstream` job). A change a renderer
+Open a pull request against `main`; CI must pass. CI also runs the sibling packages'
+suites against the change. A change a renderer
 must follow is red there until it is merged with the renderer's matching pull request
 right after it; say so on the pull request. Keep the package standard-library only at
 runtime and free of imports from its consumers (`tests/test_independence.py`).

@@ -15,8 +15,7 @@ import pytest
 
 from ooxml_common import zipparts
 from ooxml_common import zipparts as zparts
-from ooxml_common.opc import OpcPackage
-from ooxml_common.zipparts import PartError, PartReader, PartStore, ZipPart, read_parts
+from ooxml_common.zipparts import PartError, PartReader, ZipPart, read_parts
 
 
 def _zip(parts: dict, method=zipfile.ZIP_DEFLATED, directories=()) -> bytes:
@@ -304,23 +303,6 @@ def test_a_reader_is_a_binary_file_lxml_and_zipfile_take():
     xml = b'<?xml version="1.0"?><rows>' + b"<r/>" * 5000 + b"</rows>"
     root = ElementTree.parse(read_parts(_zip({"x.xml": xml}))[1].open("x.xml")).getroot()
     assert len(root) == 5000
-
-
-def test_a_package_keeps_its_parts_compressed():
-    xml = (b'<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/'
-           b'content-types"><Default Extension="xml" ContentType="application/xml"/></Types>')
-    data = _zip({"[Content_Types].xml": xml, "word/document.xml": _text(80_000)})
-    package = OpcPackage.open(data)
-    assert isinstance(package.parts, PartStore)
-    assert package.part_size("/word/document.xml") == 80_000
-    assert package.open_part("word/document.xml").read() == _text(80_000) == package.read(
-        "word/document.xml")
-    assert package.part_entry("word/document.xml").size == 80_000
-    assert package.open_part("nothing") is None and package.part_size("nothing") is None
-    assert package.part_entry("nothing") is None
-    made = OpcPackage.from_parts({"[Content_Types].xml": xml, "a.xml": b"<a/>"})
-    assert made.open_part("a.xml").read() == b"<a/>" and made.part_size("a.xml") == 4
-    assert made.part_entry("a.xml") is None and made.open_part("b.xml") is None
 
 
 def test_an_entry_as_it_was_read_is_kept_for_copying():

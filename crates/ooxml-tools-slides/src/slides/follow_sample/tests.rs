@@ -1,0 +1,253 @@
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
+
+//! `ppt_follow_sample`'s front end against pptx-agent 0.1.27 (ph4-t2/t5e2/ref/ref_follow.py,
+//! made-up decks): shape matching, the copies found, the slide forms, the refusals, the
+//! reply's budget and the fit report.
+
+use super::fit_report::{new_problems, slide_problems};
+use super::reply::reply;
+use super::{copies, find, follow_sample, found_json, nothing_tells, slide_of, Sample};
+use crate::args::FollowSample;
+use crate::call::{DeckCall, DeckOthers};
+use crate::checks::Measuring;
+use crate::like_shapes::top_shapes;
+use ooxml_opc::{Limits, Package};
+use ooxml_slides::matching::{match_shapes, SlideShape};
+use ooxml_slides::Deck;
+use ooxml_slides_layout::fields::Clock;
+use ooxml_tools::{IntOrStr, Outcome, ToolArgs};
+use serde_json::{json, Value};
+use std::sync::Arc;
+
+/// 0.1's answers: `match`, `find`, `forms`, `tool`, `reply`, `fit`.
+const REFERENCE: &str = include_str!("follow-0.1.json");
+
+fn reference() -> Value {
+    serde_json::from_str(REFERENCE).unwrap()
+}
+
+fn deck(name: &str) -> Deck {
+    let bytes: &[u8] = match name {
+        "defaults" => include_bytes!("follow-defaults.pptx"),
+        "far" => include_bytes!("follow-far.pptx"),
+        "lonely" => include_bytes!("follow-lonely.pptx"),
+        "mixed" => include_bytes!("follow-mixed.pptx"),
+        "moved" => include_bytes!("follow-moved.pptx"),
+        "placeholders" => include_bytes!("follow-placeholders.pptx"),
+        "renamed" => include_bytes!("follow-renamed.pptx"),
+        "report" => include_bytes!("follow-report.pptx"),
+        "run" => include_bytes!("follow-run.pptx"),
+        "samples" => include_bytes!("follow-samples.pptx"),
+        "squeeze-after" => include_bytes!("follow-squeeze-after.pptx"),
+        "squeeze-before" => include_bytes!("follow-squeeze-before.pptx"),
+        "valves" => include_bytes!("follow-valves.pptx"),
+        other => panic!("no deck {other}"),
+    };
+    Deck::read(Package::open(Arc::from(bytes), &Limits::default()).unwrap()).unwrap()
+}
+
+fn shapes_of(deck: &Deck, id: u64) -> Vec<SlideShape> {
+    let entry = deck.slides().iter().find(|s| u64::from(s.id) == id).unwrap();
+    top_shapes(deck, &entry.part).unwrap()
+}
+
+#[test]
+fn shapes_are_matched_as_0_1_matches_them() {
+    for case in reference()["match"].as_array().unwrap() {
+        let name = case["case"].as_str().unwrap();
+        let here = deck(case["deck"].as_str().unwrap());
+        let mut slides: Vec<(u64, u64, Vec<SlideShape>)> = Vec::new();
+        if let Some(other) = case["sample_deck"].as_str() {
+            let id = case["sample"].as_u64().unwrap();
+            slides.push((0, id, shapes_of(&deck(other), id)));
+        }
+        for id in case["slides"].as_array().unwrap().iter().map(|v| v.as_u64().unwrap()) {
+            slides.push((id, id, shapes_of(&here, id)));
+        }
+        let given: Vec<(u64, &[SlideShape])> = slides.iter().map(|(k, _, s)| (*k, s.as_slice())).collect();
+        let groups: Vec<Value> = match_shapes(&given)
+            .iter()
+            .map(|g| {
+                let shapes: Vec<Value> = g
+                    .shapes
+                    .iter()
+                    .map(|(key, z)| {
+                        let (_, id, shapes) = slides.iter().find(|(k, _, _)| k == key).unwrap();
+                        json!([key, format!("{id}.{}", shapes[*z].local.as_deref().unwrap())])
+                    })
+                    .collect();
+                json!({"by": g.by.name(), "kind": g.kind, "shapes": shapes})
+            })
+            .collect();
+        assert_eq!(Value::from(groups), case["groups"], "{name}");
+    }
+}
+
+/// The sample `id` of `deck`, or of `other` when given.
+fn sample<'d>(here: &'d Deck, other: Option<&'d Deck>, id: u64) -> Sample<'d> {
+    let deck = other.unwrap_or(here);
+    Sample {
+        deck,
+        entry: deck.slides().iter().find(|s| u64::from(s.id) == id).unwrap(),
+        here: other.is_none(),
+    }
+}
+
+#[test]
+fn copies_are_found_as_0_1_finds_them() {
+    for case in reference()["find"].as_array().unwrap() {
+        let name = case["case"].as_str().unwrap();
+        let here = deck(case["deck"].as_str().unwrap());
+        let other = case["sample_deck"].as_str().map(deck);
+        let sample = sample(&here, other.as_ref(), case["sample"].as_u64().unwrap());
+        match find(&sample, &here) {
+            Ok(found) => assert_eq!(found_json(&sample, &found), case["found"], "{name}"),
+            Err(_) => assert_eq!(nothing_tells(&sample), case["error"].as_str().unwrap(), "{name}"),
+        }
+    }
+}
+
+fn int_or_str(value: &Value) -> IntOrStr<1> {
+    match value {
+        Value::Number(n) => IntOrStr::Int(n.as_i64().unwrap()),
+        Value::String(s) => IntOrStr::Str(s.clone()),
+        other => panic!("not a slide: {other}"),
+    }
+}
+
+fn error_json(error: &ooxml_tools::ToolError) -> Value {
+    let options = error.way_out().map(|w| w.valid_options().to_vec()).unwrap_or_default();
+    json!({"code": error.code().as_str(), "message": error.message(), "field": error.field(),
+           "valid_options": options})
+}
+
+/// `error` as 0.1's `want`: where 0.1 offered no option, the way out is the Rust tool's.
+fn same_error(error: &ooxml_tools::ToolError, want: &Value, at: &str) {
+    let mut got = error_json(error);
+    if want["valid_options"] == json!([]) {
+        got["valid_options"] = json!([]);
+    }
+    assert_eq!(&got, want, "{at}");
+}
+
+#[test]
+fn a_sample_and_its_copies_are_named_in_the_forms_0_1_takes() {
+    let run = deck("run");
+    for (index, case) in reference()["forms"].as_array().unwrap().iter().enumerate() {
+        let at = format!("form {index}: {} {}", case["sample"], case["copies"]);
+        let mut warnings = Vec::new();
+        let given: Option<Vec<IntOrStr<1>>> = case["copies"].as_array().map(|c| c.iter().map(int_or_str).collect());
+        let answer = slide_of(&run, &int_or_str(&case["sample"]), "sample", &mut warnings).and_then(|entry| {
+            let sample = Sample {
+                deck: &run,
+                entry,
+                here: true,
+            };
+            let chosen = copies(&run, given.as_deref(), &sample, &mut warnings)?;
+            Ok((
+                entry.id,
+                chosen.map(|c| c.iter().map(|e| format!("s:{}", e.id)).collect::<Vec<_>>()),
+            ))
+        });
+        match answer {
+            Ok((id, chosen)) => assert_eq!(
+                json!({"sample": format!("s:{id}"), "copies": chosen, "warnings": warnings}),
+                case["out"],
+                "{at}"
+            ),
+            Err(error) => same_error(&error, &case["error"], &at),
+        }
+    }
+}
+
+#[test]
+fn the_tool_refuses_as_0_1_refuses() {
+    for case in reference()["tool"].as_array().unwrap() {
+        let name = case["case"].as_str().unwrap();
+        let here = deck(case["deck"].as_str().unwrap());
+        let others: Vec<(String, Deck)> = case["other"]
+            .as_str()
+            .map(|other| vec![("d2".to_owned(), deck(other))])
+            .unwrap_or_default();
+        let mut arguments = case["arguments"].clone();
+        arguments["doc"] = json!("d1");
+        let given = arguments.as_object().unwrap().clone();
+        let call = DeckCall {
+            others: DeckOthers::new(&others),
+            ..DeckCall::bare(&here, "ppt_follow_sample", &given)
+        };
+        let (args, _) = FollowSample::accept(arguments.clone(), Some("pptx")).unwrap();
+        let Outcome::Failed(error) = follow_sample(&args, &call).outcome else {
+            panic!("{name}: not refused");
+        };
+        same_error(&error, &case["error"], name);
+    }
+}
+
+#[test]
+fn a_sample_and_copies_settled_wait_for_following() {
+    let run = deck("run");
+    for arguments in [
+        json!({"doc": "d1", "sample": "256.3", "copies": [], "preview": true, "remove": ""}),
+        json!({"doc": "d1", "sample": 1, "copies": [2, "s:258", "s:256"]}),
+    ] {
+        let given = arguments.as_object().unwrap().clone();
+        let call = DeckCall::bare(&run, "ppt_follow_sample", &given);
+        let (args, _) = FollowSample::accept(arguments.clone(), Some("pptx")).unwrap();
+        let Outcome::Failed(error) = follow_sample(&args, &call).outcome else {
+            panic!("{arguments}: not refused");
+        };
+        assert_eq!(
+            error.not_supported_form(),
+            Some("ppt_follow_sample on a deck"),
+            "{arguments}"
+        );
+    }
+}
+
+#[test]
+fn the_reply_keeps_to_its_budget_as_0_1_does() {
+    for case in reference()["reply"].as_array().unwrap() {
+        let name = case["case"].as_str().unwrap();
+        let made = reply(
+            case["full"].clone(),
+            case["brief"].clone(),
+            usize::try_from(case["budget"].as_u64().unwrap()).unwrap(),
+            case["actionable"].as_bool().unwrap(),
+            case["preview"].as_bool().unwrap(),
+        );
+        assert_eq!(made.data, case["data"], "{name}: data");
+        assert_eq!(
+            made.notes,
+            serde_json::from_value::<Vec<String>>(case["notes"].clone()).unwrap(),
+            "{name}"
+        );
+        assert_eq!(made.summary, case["summary"].as_str().unwrap(), "{name}: summary");
+        // the data's keys in 0.1's order too
+        assert_eq!(
+            ooxml_tools::python_dumps(&made.data),
+            ooxml_tools::python_dumps(&case["data"]),
+            "{name}: order"
+        );
+    }
+}
+
+#[test]
+fn new_overflows_are_reported_as_0_1_reports_them() {
+    for case in reference()["fit"].as_array().unwrap() {
+        let name = case["case"].as_str().unwrap();
+        let before = deck(&format!("{name}-before"));
+        let after = deck(&format!("{name}-after"));
+        let measuring = Measuring::at(Clock::from_unix(0));
+        for id in case["slides"].as_array().unwrap().iter().map(|v| v.as_u64().unwrap()) {
+            let entry = |deck: &Deck| deck.slides().iter().find(|s| u64::from(s.id) == id).cloned().unwrap();
+            let old = slide_problems(&before, &entry(&before), measuring);
+            let new = slide_problems(&after, &entry(&after), measuring);
+            assert_eq!(
+                Value::from(new_problems(&old, &new)),
+                case["new"][id.to_string()],
+                "{name} s:{id}"
+            );
+        }
+    }
+}

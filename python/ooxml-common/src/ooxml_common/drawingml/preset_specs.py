@@ -2,7 +2,7 @@
 
 **Generated file -- do not edit.**  Regenerate with::
 
-    python3 tools/derive_preset_geometry.py --source presetShapeDefinitions.xml
+    python3 crates/ooxml-drawingml/tools/derive_preset_geometry.py --source presetShapeDefinitions.xml
 
 and see that script for where to obtain the source and why it is not vendored here.
 ``--check`` fails when this file has drifted from what the source compiles to.
@@ -27,7 +27,8 @@ Each entry is ``name -> (adjustments, guides, paths)``, holding the shape's ``a:
   ``("M", x, y)``, ``("L", x, y)``, ``("A", wR, hR, stAng, swAng)``, ``("Q", ...)``,
   ``("C", ...)``, ``("Z",)``.
 
-Nothing here is evaluated until :mod:`pptx2svg.render.geometry` draws it.
+Nothing here is evaluated: ``crates/ooxml-drawingml/data/generate.py`` writes it, through
+:data:`~ooxml_common.drawingml.presets.PRESETS`, into the Rust preset table.
 """
 
 # fmt: off

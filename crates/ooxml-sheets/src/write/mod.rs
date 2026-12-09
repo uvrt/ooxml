@@ -345,7 +345,7 @@ impl WorkbookWriter {
         label: &str,
         limit: usize,
     ) -> Result<(Vec<String>, bool), SheetsError> {
-        Ok(self.opened(name)?.unlocked(locks, label, limit))
+        self.opened(name)?.unlocked(locks, label, limit)
     }
 
     /// What `cell` of the sheet `name` holds now ([`CellContent`]).
@@ -533,8 +533,9 @@ impl WorkbookWriter {
         }
         let mut package = self.package.clone();
         let mut changed = false;
-        for sheet in self.sheets.values().flatten().filter(|s| s.changed) {
-            package = with_root(&package, &sheet.part, &sheet.root)?;
+        for sheet in self.sheets.values_mut().flatten().filter(|s| s.changed) {
+            let root = Arc::clone(sheet.root()?);
+            package = with_root(&package, &sheet.part, &root)?;
             changed = true;
         }
         let string_cells: i64 = self.sheets.values().flatten().map(|s| s.string_cells).sum();
@@ -548,7 +549,8 @@ impl WorkbookWriter {
                 strings.recount(usize::try_from(stated.saturating_add(string_cells)).unwrap_or(0));
             }
             if strings.changed {
-                package = with_root(&package, &strings.part, &strings.root)?;
+                let root = Arc::clone(strings.root());
+                package = with_root(&package, &strings.part, &root)?;
                 changed = true;
             }
         }
@@ -717,7 +719,8 @@ pub fn after_cells_removed(package: Package) -> Result<Package, SheetsError> {
             None => Ok(shared::Uses::default()),
         })?;
         strings.recount(scanned.iter().map(|u| u.cells).sum());
-        out = with_root(&out, &strings.part, &strings.root)?;
+        let root = Arc::clone(strings.root());
+        out = with_root(&out, &strings.part, &root)?;
     }
     Ok(out)
 }
@@ -740,7 +743,8 @@ pub fn compact_on_save(package: &Package) -> Result<Option<Package>, SheetsError
     }
     let mut out = writer.shared_strings(package.clone(), &mut strings)?;
     if strings.changed {
-        out = with_root(&out, &strings.part, &strings.root)?;
+        let root = Arc::clone(strings.root());
+        out = with_root(&out, &strings.part, &root)?;
     }
     Ok((!out.same_parts(package)).then_some(out))
 }

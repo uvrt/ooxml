@@ -124,7 +124,7 @@ PACKAGES: dict[str, dict] = {
         # it to this package's tables.)
         "uses": ["ooxml-common", FONTS],
         "siblings": [FONTS],
-        # lxml for the tests that read with it (test_zipparts.py, test_xmlutil.py).
+        # lxml for the tests that read with it (test_zipparts.py).
         "pip_extra": ["lxml>=4.9"],
         "extras": "dev",
         "min_python": "3.10",

@@ -324,6 +324,35 @@ def test_the_datasets_limit_is_the_rust_sessions(own_box):
     assert refused.value.code == "limit" and session.dataset_ids() == ["d:one"]
 
 
+def test_a_limit_reaches_the_application_with_the_numbers_the_tools_refusal_has(box):
+    # upload-limits-raised-2026-12-09: the LimitError raised to the application carries limit,
+    # given and setting, and details, as the tool's refusal does; its message is unchanged
+    import pickle
+    import struct
+
+    from ooxml_edit.tools import LimitError, Limits
+
+    session = box.session(limits=Limits(max_documents=1, max_image_pixels=100))
+    session.open(word_docs.blank(), "a.docx")
+    with pytest.raises(LimitError) as caught:
+        session.open(word_docs.blank(), "b.docx")
+    error = caught.value
+    assert str(error) == ("1 documents are open; at most 1: close_document one you are done with "
+                          "(save it first if it changed)")
+    assert (error.limit, error.given, error.setting) == (1, 2, "max_documents")
+    assert error.details == {"limit": 1, "given": 2, "setting": "max_documents"}
+    assert pickle.loads(pickle.dumps(error)).details == error.details
+    header = b"\x89PNG\r\n\x1a\n" + struct.pack(">I4sII", 13, b"IHDR", 20, 20) + b"\x08\x06\x00\x00\x00"
+    with pytest.raises(LimitError) as caught:
+        session.add_blob(header + b"\x00" * 4, "big.png")
+    assert str(caught.value) == "big.png is 20x20 pixels; at most 100 decoded"
+    assert caught.value.details == {"limit": 100, "given": 400, "setting": "max_image_pixels"}
+    with pytest.raises(LimitError) as caught:
+        session.add_blob(b"MZ\x90\x00", "logo.png", mime="image/png")
+    assert str(caught.value) == "logo.png is declared image/png but its bytes are application/octet-stream"
+    assert caught.value.details == {} and caught.value.setting is None
+
+
 def test_an_application_tools_images_count_against_the_rust_sessions_budget(own_box):
     session, _doc = opened(own_box)
     assert session.images_remaining() == 3

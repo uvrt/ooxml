@@ -3550,7 +3550,7 @@ class Toolbox:
                 valid = list(options(exc)) if options else []
                 return ToolError(code, _message(exc), valid_options=valid)
         if isinstance(exc, LimitError):
-            return ToolError("limit", _message(exc))
+            return ToolError("limit", _message(exc), details=exc.details)
         if isinstance(exc, TimeoutError):
             return ToolError("timeout", _message(exc))
         if isinstance(exc, (KeyError, IndexError)):

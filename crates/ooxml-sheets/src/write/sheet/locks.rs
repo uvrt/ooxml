@@ -14,7 +14,7 @@ use super::super::nodes::places;
 use super::SheetEdit;
 use crate::address::{column_letters, format_cell, format_range, Span};
 use crate::items::is;
-use crate::{Area, Cell};
+use crate::{Area, Cell, SheetsError};
 use ooxml_xml::Element;
 use std::collections::BTreeMap;
 
@@ -58,7 +58,16 @@ impl SheetEdit {
     /// The sheet's unlocked cells (0.1's `Locks.unlocked`), each as `label`'s range: whole
     /// columns a format unlocks, whole rows one does (`customFormat`), then blocks of
     /// unlocked cells of the other rows, at most `limit`, and whether there are more.
-    pub(crate) fn unlocked(&self, locked: &Locked, label: &str, limit: usize) -> (Vec<String>, bool) {
+    ///
+    /// # Errors
+    /// As [`SheetEdit::flush`]: every row is scanned, the staged ones put in first.
+    pub(crate) fn unlocked(
+        &mut self,
+        locked: &Locked,
+        label: &str,
+        limit: usize,
+    ) -> Result<(Vec<String>, bool), SheetsError> {
+        self.flush()?;
         let (mut found, open_columns) = self.unlocked_columns(locked, label);
         // runs of unlocked cells by row; runs alike in rows one below the other merged
         let mut open: BTreeMap<(u32, u32), (u32, u32)> = BTreeMap::new();
@@ -111,7 +120,7 @@ impl SheetEdit {
         }
         let more = found.len() > limit;
         found.truncate(limit);
-        (found, more)
+        Ok((found, more))
     }
 
     /// The column ranges a format unlocks (`cols`), as `label`'s ranges and as numbers.

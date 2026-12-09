@@ -8,7 +8,7 @@ over ``sample-cjk``'s fifteen lines, and 1.5% for a string of nothing but kerned
 early and then does it again on the next line.  ``text/wrap.py``'s
 ``WRAP_TOLERANCE_RATIO`` existed only to absorb it.
 
-Like :mod:`pptx2svg.text.metrics`, this is *generated* -- by ``crates/ooxml-fonts/tools/extract_font_metrics.py``
+Like :mod:`ooxml_common.text.metrics`, this is *generated* -- by ``crates/ooxml-fonts/tools/extract_font_metrics.py``
 from the same font files the rasteriser is handed -- and for the same reason: a hand-kept
 table drifts from the face silently.  **A kern value is a measurement, not font
 software**, which is the footing the Office faces' advance widths already stand on; no
@@ -19,7 +19,7 @@ Why a class matrix rather than a list of pairs
 
 A face carries thousands of kern pairs and this is source code a human reads, so the
 representation was measured before it was chosen.  Over the twenty face-and-weight tables
-below, restricted to the characters :mod:`pptx2svg.text.metrics` stores advances for:
+below, restricted to the characters :mod:`ooxml_common.text.metrics` stores advances for:
 
 =================================  =========================  ==========
 representation                     entries                    source
@@ -59,11 +59,10 @@ What is *not* here
   Cousine, the four MS Japanese faces, the eleven fixed-pitch CJK faces and the two
   Lucida monospaces.  Monospace and full-width designs do not kern, which is a fact
   about them rather than a gap here.
-* **Chart text.**  :func:`pptx2svg.resolve.chart.text_width` deliberately does not
-  consult this table: PowerPoint's chart engine lays its text out with plain advances
-  and draws it kerned, which is measured on its own export.  See that function.
+* **Chart text** does not consult this table: PowerPoint's chart engine lays its text
+  out with plain advances and draws it kerned, which is measured on its own export.
 * **Cross-face pairs.**  Kerning is a property of one face, so a pair that straddles the
-  Latin/East-Asian split in :func:`pptx2svg.text.measure.is_cjk` -- where the two
+  Latin/East-Asian split in :func:`ooxml_common.text.measure.is_cjk` -- where the two
   characters are measured from *different* tables -- gets none.  That is what a shaper
   does too: it breaks the run at the font boundary.
 
@@ -127,7 +126,7 @@ class KernTable:
     matrix: dict = field(default_factory=dict)
     #: Bold equivalents.  Empty for a face whose bold cut we do not measure, in which case
     #: :meth:`adjustment` falls back to the upright classes -- the same rule
-    #: :class:`~pptx2svg.text.metrics.FontMetrics` uses for advance widths.
+    #: :class:`~ooxml_common.text.metrics.FontMetrics` uses for advance widths.
     bold_left: tuple[str, ...] = ()
     bold_right: tuple[str, ...] = ()
     bold_matrix: dict = field(default_factory=dict)
@@ -152,7 +151,7 @@ class KernTable:
         Built lazily and cached on the instance: a deck touches two or three faces and
         the tables run to a few hundred classes each.  ``frozen=True``, so the cache goes
         in through ``__dict__`` the same way
-        :meth:`~pptx2svg.text.metrics.FontMetrics.bold_is_indistinguishable` does.
+        :meth:`~ooxml_common.text.metrics.FontMetrics.bold_is_indistinguishable` does.
         """
         slot = "_bold_index" if bold and self.bold_left else "_index_cache"
         cached = self.__dict__.get(slot)
@@ -220,15 +219,6 @@ class KerningSource:
 #: The OpenType feature for every face: what the tables were measured as until the
 #: applications were, and the shared default -- a measurer or rule that names no source.
 FEATURE = KerningSource("feature", "feature")
-#: PowerPoint's: a static face's legacy ``kern`` table, a variable face's ``GPOS``.
-POWERPOINT = KerningSource("legacy", "feature")
-#: Word's, where a run kerns at all (``w:kern``): the legacy table, and nothing for a
-#: variable face, which has none.
-WORD = KerningSource("legacy", "none")
-#: No kerning: Word's default, a run without ``w:kern``.
-NONE = KerningSource("none", "none")
-
-
 # --- BEGIN GENERATED KERNING (tools/extract_font_metrics.py) ---
 
 KERNING: dict[str, KernTable] = {

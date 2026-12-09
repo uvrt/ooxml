@@ -16,7 +16,6 @@ written, so a caller that passes no locale gets the output it got before.  Other
 are the caller's to build -- ``Locale(decimal_separator=",", thousands_separator=".",
 date_order="dmy", language="nl-NL", list_separator=";")`` -- since what Office does in
 each one is measured from Office, one locale at a time, and not copied from a table.
-:data:`KNOWN_LOCALES` and :func:`locale_for` are the place measured locales go.
 
 Standard library only; this module never reads the operating system's locale.
 """
@@ -25,10 +24,8 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from types import MappingProxyType
-from typing import Mapping
 
-__all__ = ["DATE_ORDERS", "EN_US", "KNOWN_LOCALES", "Locale", "canonical_language", "locale_for"]
+__all__ = ["DATE_ORDERS", "EN_US", "Locale", "canonical_language"]
 
 #: The orders of day, month and year :attr:`Locale.date_order` takes.
 DATE_ORDERS = ("dmy", "mdy", "ymd")
@@ -125,23 +122,3 @@ class Locale:
 #: (United States).  The default, not a measurement -- see the module's notes.
 EN_US = Locale()
 
-#: The locales known by their language tag, for :func:`locale_for`.  Only the default:
-#: what Office does in any other locale is measured before it is listed here.
-KNOWN_LOCALES: Mapping[str, Locale] = MappingProxyType({EN_US.language: EN_US})
-
-
-def locale_for(language: str, known: Mapping[str, Locale] | None = None) -> Locale:
-    """The locale listed for a language tag, compared in canonical case (``en-us`` is
-    ``en-US``): in ``known`` when given -- an application's own table, keyed by tag --
-    else in :data:`KNOWN_LOCALES`.  Raises :class:`LookupError` for a tag with no locale,
-    rather than guessing one from another region or from the machine."""
-    wanted = canonical_language(language)
-    table = KNOWN_LOCALES if known is None else known
-    for tag, locale in table.items():
-        if canonical_language(tag) == wanted:
-            return locale
-    raise LookupError(
-        f"no locale is listed for {wanted!r}; build one with "
-        "ooxml_common.locales.Locale(decimal_separator=..., thousands_separator=..., "
-        "date_order=..., language=..., list_separator=...)"
-    )

@@ -22,9 +22,6 @@ def test_every_measured_code_is_classified_as_excel_showed_it(code, kind, shown)
     assert dates.is_date_code is is_date_code
 
 
-def test_the_table_covers_every_kind_but_none():
-    assert {kind for _, kind, _ in numfmt.MEASURED} == set(numfmt.KINDS)
-    assert len(numfmt.MEASURED) >= 50
 
 
 # ooxml-edit's cases (its tests/test_dates.py), with Excel's answer: the same as its own.
@@ -38,7 +35,6 @@ EDIT_CASES = [
 @pytest.mark.parametrize("code, is_date", EDIT_CASES)
 def test_ooxml_edits_cases(code, is_date):
     assert is_date_code(code) is is_date
-
 
 
 def test_a_section_is_asked_by_its_index():

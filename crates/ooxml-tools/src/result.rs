@@ -377,20 +377,30 @@ pub fn compact(value: &Value) -> String {
 #[must_use]
 pub fn python_dumps(value: &Value) -> String {
     let mut out = String::new();
-    dump(value, &mut out);
+    dump(value, &mut out, true);
     out
 }
 
-fn dump(value: &Value, out: &mut String) {
+/// The length, in characters, of `json.dumps(value, ensure_ascii=False)`: what a reply's
+/// budget counts in 0.1.
+#[must_use]
+pub fn python_chars(value: &Value) -> usize {
+    let mut out = String::new();
+    dump(value, &mut out, false);
+    out.chars().count()
+}
+
+/// `value` as `json.dumps` writes it, non-ASCII escaped where `ascii`.
+fn dump(value: &Value, out: &mut String, ascii: bool) {
     match value {
-        Value::String(text) => dump_str(text, out),
+        Value::String(text) => dump_str(text, out, ascii),
         Value::Array(items) => {
             out.push('[');
             for (index, item) in items.iter().enumerate() {
                 if index > 0 {
                     out.push_str(", ");
                 }
-                dump(item, out);
+                dump(item, out, ascii);
             }
             out.push(']');
         }
@@ -400,9 +410,9 @@ fn dump(value: &Value, out: &mut String) {
                 if index > 0 {
                     out.push_str(", ");
                 }
-                dump_str(key, out);
+                dump_str(key, out, ascii);
                 out.push_str(": ");
-                dump(item, out);
+                dump(item, out, ascii);
             }
             out.push('}');
         }
@@ -411,7 +421,7 @@ fn dump(value: &Value, out: &mut String) {
     }
 }
 
-fn dump_str(text: &str, out: &mut String) {
+fn dump_str(text: &str, out: &mut String, ascii: bool) {
     out.push('"');
     for c in text.chars() {
         match c {
@@ -423,6 +433,7 @@ fn dump_str(text: &str, out: &mut String) {
             '\u{8}' => out.push_str("\\b"),
             '\u{c}' => out.push_str("\\f"),
             c if c.is_ascii() && !c.is_ascii_control() => out.push(c),
+            c if !ascii && u32::from(c) >= 0x20 => out.push(c),
             c => {
                 let mut units = [0u16; 2];
                 for unit in c.encode_utf16(&mut units) {

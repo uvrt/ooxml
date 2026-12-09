@@ -347,7 +347,7 @@ impl HostSession {
     ///
     /// # Errors
     /// A failure naming the document where none `doc` is open; `not_supported` naming the
-    /// format where it keeps no feed (pptx and xlsx until Phase 4); the format's refusal (a
+    /// format where it keeps no feed (xlsx); the format's refusal (a
     /// version it does not lay out yet) or failure (`timeout` past the limit on laying out).
     pub fn changes(&self, doc: &str, since: Option<&str>, pages: bool) -> Result<FeedAnswer, ToolError> {
         let id = DocId::parse(doc)
@@ -359,7 +359,7 @@ impl HostSession {
                 FeedError::Session(error) => error.to_tool_error().at("doc"),
                 FeedError::NoFeed(kind) => ToolError::not_supported(
                     &format!("the changes feed of a {kind} document"),
-                    WayOut::one(Value::from("docx")),
+                    WayOut::names(["docx", "pptx"]).unwrap_or_else(|| WayOut::one(Value::from("docx"))),
                 )
                 .at("doc"),
                 FeedError::Format(error) => error,

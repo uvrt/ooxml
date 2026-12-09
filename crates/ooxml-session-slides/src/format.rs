@@ -14,6 +14,7 @@ use crate::check_memo::CheckMemos;
 use crate::deck_reads::DeckReads;
 use crate::drawing::{SlideDrawing, SlideImages};
 use crate::editor::{CallEditor, Made};
+use crate::feed::DeckFeed;
 use crate::model::DeckDoc;
 use ooxml_base::pyfmt::round2;
 use ooxml_fonts::FolderTables;
@@ -103,7 +104,8 @@ impl Format for SlidesFormat {
             .limits
             .version_cache_bytes
             .unwrap_or(ooxml_base::VERSION_CACHE_BYTES);
-        let decks = DeckReads::new(models, budget);
+        let decks = Arc::new(DeckReads::new(models, budget));
+        let feed = DeckFeed::new(Arc::clone(&env.context.budget), Arc::clone(&decks));
         let deck = decks.read(&package).map_err(SessionError::format)?;
         let validator = Validator::default();
         let baseline = validator
@@ -128,6 +130,7 @@ impl Format for SlidesFormat {
                 Some(Arc::clone(&env.context.budget)),
                 env.context.limits.image_cache_bytes,
             ),
+            feed,
         }))
     }
 
@@ -166,7 +169,7 @@ pub struct SlidesDoc {
     stored: Stored<DeckDoc>,
     /// Its versions read as decks, their parts read into the deck model shared by them
     /// within the session's cache budget.
-    decks: DeckReads,
+    decks: Arc<DeckReads>,
     /// The problems it opened with (`ooxml_slides::validate`, 0.1's `validate.check()`).
     baseline: Vec<Problem>,
     /// Its presentation part as it was opened: what an unreadable version's validation names
@@ -193,6 +196,8 @@ pub struct SlidesDoc {
     validator: Validator,
     /// Its slides drawn by `render`, kept by what they draw.
     images: SlideImages,
+    /// Its changes feed (the live view's).
+    feed: DeckFeed,
 }
 
 impl SlidesDoc {
@@ -371,6 +376,11 @@ impl ooxml_derive::CacheBudget for Budget {
 impl FormatDoc for SlidesDoc {
     fn stored(&self) -> &dyn StoredDoc {
         &self.stored
+    }
+
+    /// The deck's changes feed: its slides as pages, each naming its slide.
+    fn changes(&self, ask: &ooxml_session::FeedAsk<'_>) -> Option<Result<ooxml_session::FeedAnswer, ToolError>> {
+        Some(self.feed.changes(ask, &|| self.stored.head()))
     }
 
     /// The version's package with `app.xml` brought up to date with the slides it changed
