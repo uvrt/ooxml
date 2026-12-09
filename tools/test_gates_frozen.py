@@ -87,9 +87,9 @@ class ReferencePackages(unittest.TestCase):
         before, env = list(sys.path), os.environ.get(reference_packages.ENV)
         try:
             os.environ[reference_packages.ENV] = sha
-            reference_packages.use_sources("docx-agent", "pptx2svg")
+            reference_packages.use_sources("docx-agent", "pptx-agent")
             added = [p for p in sys.path if p not in before]
-            self.assertEqual(added, [str(reference_packages.ROOT / "python" / "pptx2svg" / "src")])
+            self.assertEqual(added, [str(reference_packages.ROOT / "python" / "pptx-agent" / "src")])
             os.environ[reference_packages.ENV] = "0" * 40
             with self.assertRaises(SystemExit):
                 reference_packages.frozen_sha()

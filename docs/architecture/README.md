@@ -148,13 +148,13 @@ Targets at production size for the other formats:
 6. ooxml-edit's layered serialisation caches (`_serialized`, `_settled`, `_pieces`, `_changes`, `serializing(keep_settled)`) and byte `Pieces`. They exist only because versions were bytes of mutable trees.
 7. Undo that restores by re-parsing bytes; drafts and read copies rebuilt from committed bytes.
 8. Writing zipfile's private fields, and sniffing zlib-ng by test-compressing 4,000 rows.
-9. Regex byte scanners over XML: docx2svg's `relayout.scan_body`, xlsx's stream skimmer, lane K's `body.rs`, and pptx2svg's live-view and `raster.pass_svg` rewrites of SVG strings.
+9. Regex byte scanners over XML: docx2svg's `relayout.scan_body`, xlsx's stream skimmer, lane K's `body.rs`, and pptx2svg's live-view and `raster.pass_svg` rewrites of SVG strings (gone with pptx2svg, Phase 4).
 10. Workarounds for Python's process model:
     - four runner kinds with automatic fallbacks;
     - the `__main__` check and exit code 86;
     - pickled layouts passed between processes;
     - killing workers at the deadline.
-11. pptx2svg's 29 `sys.modules` alias modules and the `_SharedFonts` module-class swap.
+11. pptx2svg's 29 `sys.modules` alias modules and the `_SharedFonts` module-class swap (gone with pptx2svg, Phase 4).
 12. Reliance on private names: `Fraction._from_coprime_ints`, the `ContextVar` for theme colours, and cross-module private imports (`office._cmap_subtable` and others).
 13. resvg's text path re-implemented in Python only to predict resvg: `outlines/fontdb.py`, `shaper.py`, `svgtext.py`, `fonts/rasterdb.py`.
 14. God objects:
@@ -871,7 +871,7 @@ No parser contains unsafe code.
 - docx2svg's layout at the end of PL (L4), and its painting at the end of P3, with its API kept as `ooxml_core` render calls;
 - ooxml-edit's tool layer at P2, and its editing core deleted at P7;
 - ooxml-common at the end of P5;
-- pptx2svg and pptx-agent at P5;
+- pptx-agent at P5; pptx2svg deleted in Phase 4 (slides are drawn by ooxml-core);
 - xlsx-agent at P6.
 
 ---

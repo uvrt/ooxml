@@ -1,6 +1,7 @@
 //! The chart layout's differential, as a test: every case in `data/chart-layout.json.gz`
 //! (ooxml-common's layout of the repository's charts -- the golden fixtures under their
-//! rules, the committed packages' chart parts under PowerPoint's and Word's -- with its
+//! rules, the committed packages' chart parts under PowerPoint's and Word's; pptx2svg's decks read
+//! from their frozen copies, `frozen/pptx2svg/decks/vrt/`, the same bytes -- with its
 //! elements, chart data and notes; the retired `chart_diff.py --freeze` wrote it) is laid out
 //! in Rust and must equal Python's, field by field, numbers as numbers.
 //!

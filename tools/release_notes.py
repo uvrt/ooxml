@@ -5,9 +5,10 @@
 Prints Markdown, for the team that calls the tools:
 
 - **Removed, and what to call instead**: each package's ``### Removed`` entries in its
-  CHANGELOG.md section for TAG (``## <version> -- TAG``), and the ``*.removed.md`` fragments
-  still waiting (a preview); ``tools/changelog.py check`` holds every such fragment to an
-  ``Instead:`` line.
+  CHANGELOG.md section for TAG (``## <version> -- TAG``), the ``*.removed.md`` fragments
+  still waiting (a preview), and those of a retired package (``tools/changelog.py``: its
+  files deleted, no CHANGELOG.md) that the release deleted since REF (retired_removals);
+  ``tools/changelog.py check`` holds every such fragment to an ``Instead:`` line.
 - **Changed and fixed**: per package (TOOL_PACKAGES first), one line for each entry of
   its ``### Fixed``, ``### Added`` and ``### Changed`` sections for TAG and of its fragments
   still waiting (a preview), in that order, an entry that says "Nothing the package does
@@ -25,7 +26,7 @@ Prints Markdown, for the team that calls the tools:
   (release_refusals.READER, not the cause written for whoever ports it); the refusal itself
   names the call that works.
 - links to the support matrices (SUPPORTED);
-- a table of the distributions (the seven packages, the font bundle and ooxml-core), each
+- a table of the distributions (the six packages, the font bundle and ooxml-core), each
   with the version its pyproject.toml names, those the release does not raise marked as
   from an earlier release, then how to install.  A preview shows the versions
   ``tools/changelog.py release`` will set (from the newest release tag, or ``--since``), not
@@ -56,6 +57,7 @@ import re
 import subprocess
 import sys
 import tomllib
+from collections.abc import Callable
 from pathlib import Path
 
 import changelog
@@ -97,7 +99,6 @@ DISTRIBUTIONS = [
     "python/ooxml-common",
     "python/ooxml-edit",
     "python/docx2svg",
-    "python/pptx2svg",
     "python/docx-agent",
     "python/pptx-agent",
     "python/xlsx-agent",
@@ -213,10 +214,33 @@ def tag_section(folder: Path, tag: str) -> dict[str, list[str]]:
     return out
 
 
-def removed_entries(tag: str, folders: list[Path]) -> list[tuple[str, str]]:
-    """``(package, entry)`` for each ``### Removed`` text in a package's section for ``tag``
-    and each ``*.removed.md`` fragment still waiting."""
-    out = []
+def retired_removals(since: str, head: str,
+                     git: Callable[..., str | None] | None = None) -> list[tuple[str, str]]:
+    """``(package, entry)`` for each ``*.removed.md`` fragment of a retired package (no
+    pyproject.toml at ``head``) that a commit in ``since..head`` deleted, as it read before:
+    the release that says the package is gone wrote it into no CHANGELOG.md.  ``git``: runs
+    git with its arguments, stdout or None (default: _git)."""
+    git = git or _git
+    log = git("log", "--diff-filter=D", "--name-only", "--format=commit %H", f"{since}..{head}", "--",
+              f"python/*/{changelog.CHANGES}/*.removed.md") or ""
+    out, commit = [], None
+    for line in log.splitlines():
+        if line.startswith("commit "):
+            commit = line.split()[1]
+        elif line.strip() and commit is not None:
+            package = line.split("/")[1]
+            if git("cat-file", "-e", f"{head}:python/{package}/pyproject.toml") is None:
+                text = git("show", f"{commit}^:{line}")
+                if text is not None and text.strip():
+                    out.append((package, text.strip()))
+    return sorted(out)
+
+
+def removed_entries(tag: str, folders: list[Path],
+                    retired: list[tuple[str, str]] | None = None) -> list[tuple[str, str]]:
+    """``(package, entry)`` for each ``### Removed`` text in a package's section for ``tag``,
+    each ``*.removed.md`` fragment still waiting, and ``retired`` (retired_removals)."""
+    out = list(retired or [])
     for folder in folders:
         text = "\n".join(tag_section(folder, tag).get("removed", [])).strip()
         if text:
@@ -445,7 +469,7 @@ def changes(tag: str, since: str | None) -> str:
     head = tag if tagged else "HEAD"
     since = since or previous_tag(tag)
     parts = ["## Removed, and what to call instead", ""]
-    removed = removed_entries(tag, changelog.packages())
+    removed = removed_entries(tag, changelog.packages(), retired_removals(since, head) if since else [])
     # The package on a line of its own: an entry may start with a list or a heading-like lead.
     parts += [line for package, text in removed for line in (f"**{package}**", "", text, "")] or [
         "Nothing removed.", ""]
