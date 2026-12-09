@@ -1,9 +1,9 @@
 //! Drawing every slide of a deck (`ooxml-slides-render`), timed: for each deck given, cold --
 //! the package opened, read as a deck, its faces read and every slide drawn, from nothing --
 //! then warm -- every slide drawn again over the same deck and faces -- `--repeat N` times (5
-//! by default). With `--png BUNDLE` each slide is drawn as PNG too (`SlideRaster`, the font
-//! bundle's folder), from the slide drawn again with its pictures by reference (that drawing
-//! not timed): cold with the bundle's faces read from nothing; warm over the same faces, each
+//! by default). With `--png BUNDLE` each slide is drawn as PNG too (`SlideRaster`, the deck's
+//! embedded faces, then the font bundle's folder), from the slide drawn again with its
+//! pictures by reference (that drawing not timed): cold with the bundle's faces read from nothing; warm over the same faces, each
 //! slide drawn as one not seen before; and held, every slide drawn a third time, the
 //! backdrops the warm pass kept drawn over (a slide drawn again unchanged, or after a slide
 //! sharing its master and layout). PNGs are drawn at the slide's own size, or `--width N`
@@ -122,10 +122,12 @@ fn bench(
         let start = Instant::now();
         let package = Package::open(Arc::clone(bytes), &Limits::default()).map_err(|e| e.to_string())?;
         let deck = Deck::read(package).map_err(|e| e.to_string())?;
-        let fonts = SlideFonts::of_deck(&deck);
+        let faces = ooxml_slides_layout::faces::deck_faces(&deck, None);
+        let fonts = SlideFonts::of_tables(faces.tables());
         let opened = start.elapsed().as_secs_f64() * 1000.0;
         let start = Instant::now();
-        let raster = bundle.map(|folder| SlideRaster::folders(&[folder.to_path_buf()], false));
+        let raster =
+            bundle.map(|folder| SlideRaster::folders(&[folder.to_path_buf()], false).with_faces(&faces.drawn()));
         let faces = start.elapsed().as_secs_f64() * 1000.0;
         let cold = draw_all(
             &deck,

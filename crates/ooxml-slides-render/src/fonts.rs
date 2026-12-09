@@ -12,7 +12,7 @@ use ooxml_fonts::symbols::symbol_face;
 use ooxml_fonts::{layered_tables, SourceTables, POWERPOINT_LOOKUP};
 use ooxml_render::{TableMeasurer, POWERPOINT};
 use ooxml_slides::Deck;
-use ooxml_slides_layout::faces::deck_faces;
+use ooxml_slides_layout::faces::{deck_faces, FaceTables};
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
@@ -31,7 +31,13 @@ impl SlideFonts {
     /// frozen 0.3.10 renders were made).
     #[must_use]
     pub fn of_deck(deck: &Deck) -> SlideFonts {
-        let embedded = deck_faces(deck, None).tables();
+        SlideFonts::of_tables(deck_faces(deck, None).tables())
+    }
+
+    /// [`SlideFonts::of_deck`] from the deck's embedded faces' measure tables, read already
+    /// (`ooxml_slides_layout::faces::FaceMemo`).
+    #[must_use]
+    pub fn of_tables(embedded: FaceTables) -> SlideFonts {
         let families = embedded.keys().cloned().collect();
         let tables = SourceTables {
             embedded,

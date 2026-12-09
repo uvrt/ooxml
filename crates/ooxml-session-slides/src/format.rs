@@ -12,7 +12,7 @@
 use crate::call::SlidesCall;
 use crate::check_memo::CheckMemos;
 use crate::deck_reads::DeckReads;
-use crate::drawing::{SlideDrawing, SlideImages};
+use crate::drawing::{DeckRaster, SlideDrawing, SlideImages};
 use crate::editor::{CallEditor, Made};
 use crate::model::DeckDoc;
 use ooxml_base::pyfmt::round2;
@@ -123,6 +123,7 @@ impl Format for SlidesFormat {
             folders: self.folders.clone(),
             checks,
             faces: FaceMemo::default(),
+            drawn: DeckRaster::default(),
             validator,
             images: SlideImages::new(
                 Some(Arc::clone(&env.context.budget)),
@@ -188,6 +189,9 @@ pub struct SlidesDoc {
     /// Its embedded faces' measure tables, kept across its versions until an edit changes
     /// the faces it lists or their font parts.
     faces: FaceMemo,
+    /// What its slides are drawn with: the host's raster with its embedded faces, kept for
+    /// the faces of the last version drawn (one at a time, its cuts `faces`').
+    drawn: DeckRaster,
     /// What its versions' validation found, kept by what each problem was found from, so
     /// that a version is validated again only where its edits wrote.
     validator: Validator,
@@ -410,10 +414,12 @@ impl FormatDoc for SlidesDoc {
             .filter(|(_, opened)| opened.kind() == ooxml_session::DocKind::Pptx)
             .filter_map(|(name, opened)| Some((name.clone(), Deck::read(opened.any().package().clone()).ok()?)))
             .collect();
-        let drawing = self.raster.as_deref().map(|raster| SlideDrawing {
+        let drawing = self.raster.as_ref().map(|raster| SlideDrawing {
             raster,
             images: &self.images,
             budgets: &run.context.image_budgets,
+            faces: &self.faces,
+            drawn: &self.drawn,
             fonts: std::sync::OnceLock::new(),
         });
         let call = SlidesCall {

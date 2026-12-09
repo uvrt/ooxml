@@ -112,7 +112,8 @@ fn every_slide_painted_alike_is_marked_alike() {
     );
 }
 
-/// Drawn as PNG (the ooxml-fonts bundle read where it is, no system font), every slide
+/// Drawn as PNG (the deck's embedded faces, then the ooxml-fonts bundle read where it is, no
+/// system font, as 0.3.10 handed them to resvg), every slide
 /// that paints byte for byte as 0.3.10 painted it draws pixel for pixel as 0.3.10 drew it
 /// (`frozen/pptx2svg/png/`), its pixels compared decoded (a slide's PNG is compressed
 /// otherwise than 0.3.10's); or, where it halves a picture drawn much smaller than its pixels
@@ -144,6 +145,8 @@ fn every_slide_painted_alike_draws_alike() {
             let bytes = std::fs::read(&path).unwrap();
             let package = ooxml_opc::Package::open(std::sync::Arc::from(bytes), &ooxml_opc::Limits::default()).unwrap();
             let deck = ooxml_slides::Deck::read(package).unwrap();
+            let embedded = ooxml_slides_layout::faces::deck_faces(&deck, None).drawn();
+            let (raster, direct) = (raster.with_faces(&embedded), direct.with_faces(&embedded));
             for (n, svg) in deck_svgs(&deck).unwrap().iter().enumerate() {
                 let file = format!("{set}/{stem}/slide-{:02}", n + 1);
                 let frozen_svg = std::fs::read_to_string(frozen.join("svg").join(format!("{file}.svg"))).unwrap();

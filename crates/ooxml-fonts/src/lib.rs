@@ -42,6 +42,7 @@ pub mod outlines;
 mod pack;
 pub mod plan;
 pub mod recorded;
+pub mod relabel;
 pub mod scan;
 pub mod sfnt;
 pub mod store;
@@ -69,6 +70,7 @@ pub use office::{
     KerningSource, OfficeFace,
 };
 pub use recorded::{recorded_face, RecordedFace};
+pub use relabel::relabel;
 pub use sfnt::{face_offsets, Decorations, Face, FaceMetrics};
 pub use store::{FileStamp, FontFile, FontStore};
 pub use substitutes::{FaceClass, FontTable, FontTableEntry, SubstitutionKind};
