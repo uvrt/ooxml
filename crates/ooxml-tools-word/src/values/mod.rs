@@ -13,7 +13,6 @@
 mod number_texts;
 mod scale;
 mod scale_values;
-mod targets;
 
 pub use number_texts::{number_texts, NumberText, NumberTexts};
 pub use scale::{ReadScale, ReadStep};

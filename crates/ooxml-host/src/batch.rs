@@ -953,6 +953,10 @@ impl Run<'_> {
                 .and_then(|version| host.session.opened_at(id, version).ok());
             context.at.extend(at);
         }
+        if let Err(error) = host.style_values((entry.name(), doc), &arguments, &mut context, retry) {
+            HostSession::datasets_back(access, &mut context, datasets);
+            return Err(Failed { error, own: false });
+        }
         let edit = |arguments| match txn {
             Some(txn) => host.session.edit_in(entry.name(), arguments, &context, txn),
             None => {

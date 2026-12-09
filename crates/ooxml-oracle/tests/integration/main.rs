@@ -24,6 +24,7 @@ mod slides_faces;
 mod slides_from_workbook;
 mod slides_host;
 mod slides_model;
+mod slides_scales;
 mod slides_svg;
 mod slides_text;
 mod synthetic_bold;

@@ -17,7 +17,7 @@ fn refuses_naming_the_tool_and_action_with_the_tools_served() {
         json["message"],
         "ppt_manage_slides move on a deck is not supported yet; valid_options lists what is supported"
     );
-    assert_eq!(json["valid_options"], serde_json::json!(SERVED));
+    assert_eq!(json["valid_options"], serde_json::json!(SERVED.as_slice()));
     let none = Map::new();
     let plain = DeckCall {
         tool: "describe",
