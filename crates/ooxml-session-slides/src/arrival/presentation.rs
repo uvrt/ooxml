@@ -1,0 +1,308 @@
+//! Owns: the presentation part merged where another editor's version lands (co-authoring
+//! refresh, phase 4 CF-D1): three ways, from the version their save was made from (the base),
+//! theirs, and the part here. Each root attribute and each child is theirs where they changed
+//! it, else as it is here; the slide list (`p:sldIdLst`) is merged by slide -- theirs and ours
+//! both kept (theirs first where both added slides at one place), the order of whichever side
+//! did not reorder the base's slides, a `sldId` of ours that theirs gives another slide drawn
+//! anew. And what a version changed in the part
+//! ([`changed`]), by which a step of ours that changed what theirs changed is handed back.
+//!
+//! Must not: decide what is handed back (the arrival does), or read another part: the
+//! relationships the slide list names are merged by `ooxml_opc::merge`.
+
+use ooxml_xml::view::{attr, local};
+use ooxml_xml::{Attribute, Element, Node, Tree};
+use std::collections::BTreeSet;
+use std::sync::Arc;
+
+/// The slide list.
+const SLIDE_LIST: &str = "sldIdLst";
+/// The key [`changed`] names a change of the base's slides' order by.
+const ORDER: &str = "order";
+
+/// The part merged where it lands.
+#[derive(Debug)]
+pub(crate) struct Merged {
+    /// The part.
+    pub(crate) tree: Tree,
+    /// Each `sldId` of ours drawn anew, as (was, is).
+    pub(crate) renumbered: Vec<(u32, u32)>,
+}
+
+/// One slide list entry, by whose side it comes from.
+#[derive(Clone)]
+struct Entry {
+    id: Option<u32>,
+    element: Arc<Element>,
+    ours: bool,
+}
+
+/// `here`, the part where theirs lands, merged with `theirs` (made from `base`). `fresh`
+/// draws a `sldId` none of the ids it is given holds.
+pub(crate) fn merged(
+    here: &Tree,
+    base: Option<&Tree>,
+    theirs: &Tree,
+    fresh: &mut dyn FnMut(&BTreeSet<u32>) -> Option<u32>,
+) -> Merged {
+    let (h, t) = (here.root(), theirs.root());
+    let b = base.map(Tree::root);
+    let mut renumbered = Vec::new();
+    let mut head = (**t.head()).clone();
+    head.attributes = attributes(b.map(|b| b.attributes()), h.attributes(), t.attributes()).into();
+    let mut namespaces = t.namespaces().to_vec();
+    for declared in h.namespaces() {
+        if !namespaces.iter().any(|n| n.prefix == declared.prefix) {
+            namespaces.push(declared.clone());
+        }
+    }
+    head.namespaces = namespaces.into();
+    let mut kids: Vec<Arc<Element>> = Vec::new();
+    for theirs_child in t.child_elements() {
+        let name = local(theirs_child);
+        let here_child = named(h, name);
+        let base_child = b.and_then(|b| named(b, name));
+        if name == SLIDE_LIST {
+            let list = slide_list(
+                base_child,
+                here_child,
+                Some(theirs_child),
+                theirs_child,
+                fresh,
+                &mut renumbered,
+            );
+            kids.push(list);
+            continue;
+        }
+        if same(base_child, Some(theirs_child)) {
+            kids.extend(here_child.cloned());
+        } else {
+            kids.push(Arc::clone(theirs_child));
+        }
+    }
+    // the children ours added (neither the base nor theirs has one so named), each after the
+    // child before it here
+    let mut before: Option<&str> = None;
+    for here_child in h.child_elements() {
+        let name = local(here_child);
+        let added = named(t, name).is_none() && b.is_none_or(|b| named(b, name).is_none());
+        if added {
+            let made = if name == SLIDE_LIST {
+                slide_list(None, Some(here_child), None, here_child, fresh, &mut renumbered)
+            } else {
+                Arc::clone(here_child)
+            };
+            let at = before
+                .and_then(|p| kids.iter().position(|k| local(k) == p))
+                .map_or(0, |i| i + 1);
+            kids.insert(at, made);
+        }
+        before = Some(name);
+    }
+    if !renumbered.is_empty() {
+        kids = kids
+            .into_iter()
+            .map(|kid| {
+                let theirs_kid = t.child_elements().any(|e| Arc::ptr_eq(e, &kid));
+                if local(&kid) == "extLst" && !theirs_kid {
+                    Arc::new(renamed_ids(&kid, &renumbered))
+                } else {
+                    kid
+                }
+            })
+            .collect();
+    }
+    let children: Vec<Node> = kids.into_iter().map(Node::Element).collect();
+    let root = Element::from_head(Arc::new(head), children.into_iter().collect());
+    Merged {
+        tree: theirs.with_root(Arc::new(root)),
+        renumbered,
+    }
+}
+
+/// What a version changed in the part against `before`: each root attribute and child it
+/// changed (by name), and [`ORDER`] where it moved the slides both have.
+pub(crate) fn changed(before: Option<&Tree>, after: Option<&Tree>) -> BTreeSet<String> {
+    let mut out = BTreeSet::new();
+    let (b, a) = (before.map(Tree::root), after.map(Tree::root));
+    let attributes_of = |e: Option<&Arc<Element>>| e.map(|e| e.attributes().to_vec()).unwrap_or_default();
+    let (ab, aa) = (attributes_of(b), attributes_of(a));
+    for attribute in ab.iter().chain(&aa) {
+        let find = |list: &[Attribute]| list.iter().find(|x| x.name == attribute.name).map(|x| x.value.clone());
+        if find(&ab) != find(&aa) {
+            out.insert(format!("@{}", attribute.name.local()));
+        }
+    }
+    let names: BTreeSet<&str> = b
+        .into_iter()
+        .chain(a)
+        .flat_map(|e| e.child_elements().map(|c| local(c)))
+        .collect();
+    for name in names {
+        let (bc, ac) = (b.and_then(|e| named(e, name)), a.and_then(|e| named(e, name)));
+        if name == SLIDE_LIST {
+            if reordered(&ids(bc), &ids(ac)) {
+                out.insert(ORDER.to_owned());
+            }
+        } else if !same(bc, ac) {
+            out.insert(name.to_owned());
+        }
+    }
+    out
+}
+
+/// The attributes three ways: theirs where they changed one, else here's.
+fn attributes(base: Option<&[Attribute]>, here: &[Attribute], theirs: &[Attribute]) -> Vec<Attribute> {
+    let in_base = |a: &Attribute| base.and_then(|b| b.iter().find(|x| x.name == a.name));
+    let mut out = Vec::new();
+    for t in theirs {
+        let unchanged = in_base(t).is_some_and(|b| b.value == t.value);
+        if unchanged {
+            // ours as it is here (gone where ours removed it)
+            out.extend(here.iter().find(|h| h.name == t.name).cloned());
+        } else {
+            out.push(t.clone());
+        }
+    }
+    // ours added (theirs removing one the base had wins)
+    out.extend(
+        here.iter()
+            .filter(|h| in_base(h).is_none() && !theirs.iter().any(|t| t.name == h.name))
+            .cloned(),
+    );
+    out
+}
+
+/// The slide list merged by slide.
+fn slide_list(
+    base: Option<&Arc<Element>>,
+    here: Option<&Arc<Element>>,
+    theirs: Option<&Arc<Element>>,
+    shell: &Element,
+    fresh: &mut dyn FnMut(&BTreeSet<u32>) -> Option<u32>,
+    renumbered: &mut Vec<(u32, u32)>,
+) -> Arc<Element> {
+    let entries = |list: Option<&Arc<Element>>, ours: bool| -> Vec<Entry> {
+        list.into_iter()
+            .flat_map(|l| l.child_elements())
+            .map(|e| Entry {
+                id: number(e),
+                element: Arc::clone(e),
+                ours,
+            })
+            .collect()
+    };
+    let (b, h, t) = (entries(base, false), entries(here, true), entries(theirs, false));
+    let base_ids: BTreeSet<Option<u32>> = b.iter().map(|e| e.id).collect();
+    let in_base = |e: &Entry| base_ids.contains(&e.id);
+    let has = |list: &[Entry], id: Option<u32>| list.iter().any(|e| e.id == id);
+    // the side whose order of the base's slides is kept: ours where only ours reordered
+    let ours_order = !reordered(&ids(base), &ids(theirs)) && reordered(&ids(base), &ids(here));
+    let (skeleton, other) = if ours_order { (&h, &t) } else { (&t, &h) };
+    let mut out: Vec<Entry> = skeleton
+        .iter()
+        .filter(|e| !in_base(e) || has(other, e.id))
+        .map(|e| {
+            // a base slide both keep: theirs' entry
+            match t.iter().find(|x| in_base(e) && x.id == e.id) {
+                Some(x) => x.clone(),
+                None => e.clone(),
+            }
+        })
+        .collect();
+    // the other side's additions, each after the entry before it there
+    for (i, added) in other.iter().enumerate().filter(|(_, e)| !in_base(e)) {
+        let after = other.get(..i).unwrap_or_default().iter().rev().find_map(|p| {
+            out.iter()
+                .position(|o| o.id == p.id && (in_base(p) || o.ours == p.ours))
+        });
+        // where both added slides at one place, theirs come first
+        let mut at = after.map_or(0, |a| a + 1);
+        while added.ours && out.get(at).is_some_and(|o| !o.ours && !in_base(o)) {
+            at += 1;
+        }
+        out.insert(at, added.clone());
+    }
+    // a sldId of ours that theirs gives another slide: drawn anew
+    let theirs_ids: BTreeSet<u32> = t.iter().filter_map(|e| e.id).collect();
+    let mut taken: BTreeSet<u32> = out.iter().filter_map(|e| e.id).collect();
+    for entry in out.iter_mut().filter(|e| e.ours && !base_ids.contains(&e.id)) {
+        let Some(id) = entry.id.filter(|id| theirs_ids.contains(id)) else {
+            continue;
+        };
+        let Some(new) = fresh(&taken) else { continue };
+        taken.insert(new);
+        renumbered.push((id, new));
+        entry.element = Arc::new(with_id(&entry.element, new));
+    }
+    let children: Vec<Node> = out.into_iter().map(|e| Node::Element(e.element)).collect();
+    Arc::new(shell.with_children(children.into_iter().collect()))
+}
+
+/// Whether `after` moved the ids both lists have.
+fn reordered(before: &[u32], after: &[u32]) -> bool {
+    let common = |of: &[u32], other: &[u32]| -> Vec<u32> { of.iter().copied().filter(|i| other.contains(i)).collect() };
+    common(before, after) != common(after, before)
+}
+
+/// A slide list's ids, in order.
+fn ids(list: Option<&Arc<Element>>) -> Vec<u32> {
+    list.into_iter()
+        .flat_map(|l| l.child_elements())
+        .filter_map(|e| number(e))
+        .collect()
+}
+
+/// An entry's `sldId` (`@id`).
+fn number(e: &Element) -> Option<u32> {
+    attr(e, "id").and_then(|v| v.parse().ok())
+}
+
+/// The first child named `name`.
+fn named<'a>(e: &'a Element, name: &str) -> Option<&'a Arc<Element>> {
+    e.child_elements().find(|c| local(c) == name)
+}
+
+/// Whether two children are alike.
+fn same(a: Option<&Arc<Element>>, b: Option<&Arc<Element>>) -> bool {
+    match (a, b) {
+        (None, None) => true,
+        (Some(a), Some(b)) => Arc::ptr_eq(a, b) || **a == **b,
+        _ => false,
+    }
+}
+
+/// `e` with its `@id` (no namespace) `id`.
+fn with_id(e: &Element, id: u32) -> Element {
+    let mut head = (**e.head()).clone();
+    let mut attributes = head.attributes.to_vec();
+    if let Some(a) = attributes.iter_mut().find(|a| a.name.is(None, "id")) {
+        a.value = Arc::from(id.to_string().as_str());
+    }
+    head.attributes = attributes.into();
+    e.with_head(head)
+}
+
+/// `e` with every `sldId` element below it named by a renumbered id given its new one (a
+/// section's list).
+fn renamed_ids(e: &Element, renumbered: &[(u32, u32)]) -> Element {
+    let children: Vec<Node> = e
+        .children()
+        .iter()
+        .map(|node| match node {
+            Node::Element(c) => {
+                let renamed = renamed_ids(c, renumbered);
+                let renamed = match number(&renamed) {
+                    Some(id) if local(c) == "sldId" => match renumbered.iter().find(|(was, _)| *was == id) {
+                        Some((_, new)) => with_id(&renamed, *new),
+                        None => renamed,
+                    },
+                    _ => renamed,
+                };
+                Node::Element(Arc::new(renamed))
+            }
+            other => other.clone(),
+        })
+        .collect();
+    e.with_children(children.into_iter().collect())
+}

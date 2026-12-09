@@ -31,6 +31,7 @@ use ooxml_tools::problems::Validation;
 use serde_json::{Map, Value};
 use std::collections::HashMap;
 use std::sync::Arc;
+pub(crate) use text_facts::overrides_of;
 pub use text_facts::smallest_drawn;
 use text_facts::{
     size_overrides, size_overrides_json, small_text_json, text_below, Holder, Names, SizeOverride, SmallText,
@@ -369,14 +370,35 @@ pub fn table_text_heights(deck: &Deck, address: &str, measuring: Measuring<'_>) 
     measured_shape(deck, address, measuring, |fitting, slide, _, path| {
         let (_, tables) = ooxml_slides_layout::fit::fit_bodies_and_tables_with_text(fitting, slide);
         let fit = tables.into_iter().find(|t| t.path == path)?;
-        #[allow(clippy::cast_possible_truncation, reason = "a row's EMU are far below 2^53")]
-        Some(
-            fit.text_heights?
-                .iter()
-                .map(|h| (h.round_ties_even() as i64).max(0))
-                .collect(),
-        )
+        Some(whole_rows(&fit.text_heights?))
     })
+}
+
+/// Each table `entry` shows (its frame's index path) with each row's height its text needs,
+/// EMU, its stored height left out ([`table_text_heights`] for every table of the slide);
+/// empty where the slide does not resolve.
+#[must_use]
+pub fn slide_table_text_heights(
+    deck: &Deck,
+    entry: &SlideEntry,
+    measuring: Measuring<'_>,
+) -> Vec<(Vec<usize>, Vec<i64>)> {
+    let Some(slide) = resolve_slide(deck, entry).ok().flatten() else {
+        return Vec::new();
+    };
+    let fonts = measuring.measure(deck, &slide);
+    let fitting = measuring.fitting(deck, entry, &fonts);
+    let (_, tables) = ooxml_slides_layout::fit::fit_bodies_and_tables_with_text(&fitting, &slide);
+    tables
+        .into_iter()
+        .filter_map(|table| Some((table.path, whole_rows(&table.text_heights?))))
+        .collect()
+}
+
+/// Rows' heights as whole EMU, rounded half to even, none below 0.
+#[allow(clippy::cast_possible_truncation, reason = "a row's EMU are far below 2^53")]
+fn whole_rows(heights: &[f64]) -> Vec<i64> {
+    heights.iter().map(|h| (h.round_ties_even() as i64).max(0)).collect()
 }
 
 /// What `measure` makes of the shape `address` names on a slide: the slide resolved and

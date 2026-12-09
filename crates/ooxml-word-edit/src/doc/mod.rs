@@ -646,9 +646,16 @@ impl WordDoc {
                 theirs,
                 from,
                 ..
-            } => crate::merging::relinked(package, part, base.as_ref(), theirs, from),
-            super::Change::Typed { base, theirs } => crate::merging::typed(package, base.as_ref(), theirs),
-            super::Change::Moved { from, to, .. } => crate::merging::moved(package, from, to),
+            } => Ok(ooxml_opc::merge::relinked(
+                package,
+                part,
+                base.as_ref(),
+                theirs,
+                from,
+                ooxml_opc::merge::body_blocks,
+            )?),
+            super::Change::Typed { base, theirs } => Ok(ooxml_opc::merge::typed(package, base.as_ref(), theirs)?),
+            super::Change::Moved { from, to, .. } => Ok(ooxml_opc::merge::moved(package, from, to)?),
             super::Change::Declare { .. } | super::Change::RootHead { .. } => self.headed(change),
             _ => Ok(package.clone()),
         }

@@ -155,7 +155,8 @@ fn walk(element: &Element, visit: &mut impl FnMut(&Element)) {
 }
 
 /// The deck's `app.xml` part, where the package's relationships name one that is there.
-fn app_part(package: &Package) -> Option<String> {
+#[must_use]
+pub fn app_part(package: &Package) -> Option<String> {
     let rels = package.relationships("").ok()?;
     let found = rels
         .targets_of_type(REL_APP)

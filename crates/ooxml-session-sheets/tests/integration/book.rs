@@ -119,7 +119,7 @@ fn every_tool_not_ported_is_refused_not_supported_and_changes_nothing() {
         let name = export["name"].as_str().unwrap();
         // xlsx_read (E2b-2), xlsx_profile (E2b-4), describe (E2b-5), find_text (E2b-6),
         // xlsx_trace (E2b-7), xlsx_query (E3-1), xlsx_derive (E3-3b), xlsx_record_values (E3-3c), xlsx_validate_data (E4a), xlsx_compare (E4b-1), xlsx_set_cells (E5-1a), save_document (E5-2a), xlsx_manage_sheets (E5-3a,
-        // E5-3b) and xlsx_write_table (E5-4b) are ported: the frozen streams and the differentials prove it.
+        // E5-3b), xlsx_write_table (E5-4b) and xlsx_format's cells (ph4-xf PR1) are ported: the frozen streams and the differentials prove it.
         if matches!(
             name,
             "undo"
@@ -138,6 +138,7 @@ fn every_tool_not_ported_is_refused_not_supported_and_changes_nothing() {
                 | "save_document"
                 | "xlsx_manage_sheets"
                 | "xlsx_write_table"
+                | "xlsx_format"
         ) {
             continue;
         }
@@ -150,7 +151,16 @@ fn every_tool_not_ported_is_refused_not_supported_and_changes_nothing() {
         );
         asked += 1;
     }
-    assert_eq!(asked, 1);
+    assert_eq!(asked, 0);
+    // xlsx_format's widths, AutoFit, heights, panes and gridlines are not ported yet (ph4-xf PR2)
+    let reply = call(
+        &s,
+        "xlsx_format",
+        json!({"doc": d.to_string(), "target": ["Stock!A:A"], "width": 12}),
+    );
+    assert_eq!(reply["ok"], json!(false), "{reply}");
+    let form = reply["error"]["details"]["not_supported"].as_str().unwrap_or_default();
+    assert_eq!(form, "xlsx_format on a workbook", "{reply}");
     assert_eq!(s.snapshot(&d).unwrap().number(), 0);
     let undone = call(&s, "undo", json!({"doc": d.to_string()}));
     assert_eq!(undone["ok"], json!(false), "{undone}");
