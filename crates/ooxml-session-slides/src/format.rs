@@ -12,7 +12,7 @@
 use crate::call::SlidesCall;
 use crate::check_memo::CheckMemos;
 use crate::deck_reads::DeckReads;
-use crate::drawing::{SlideDrawing, SlideImages};
+use crate::drawing::{DeckRaster, SlideDrawing, SlideImages};
 use crate::editor::{CallEditor, Made};
 use crate::feed::DeckFeed;
 use crate::model::DeckDoc;
@@ -125,6 +125,7 @@ impl Format for SlidesFormat {
             folders: self.folders.clone(),
             checks,
             faces: FaceMemo::default(),
+            drawn: DeckRaster::new(Arc::clone(&env.context.budget)),
             layouts: LayoutMemo::new(Arc::new(Budget(Arc::clone(&env.context.budget)))),
             validator,
             images: SlideImages::new(
@@ -152,6 +153,10 @@ impl Format for SlidesFormat {
     /// A deck's texts are a check of numbers' (as pptx-agent 0.1 read them: [`SlidesDoc`]'s
     /// `number_texts`).
     fn gives_number_texts(&self) -> bool {
+        true
+    }
+
+    fn gives_scale_values(&self) -> bool {
         true
     }
 
@@ -189,6 +194,9 @@ pub struct SlidesDoc {
     /// Its embedded faces' measure tables, kept across its versions until an edit changes
     /// the faces it lists or their font parts.
     faces: FaceMemo,
+    /// What its slides are drawn with: the host's raster with the embedded faces a slide
+    /// names, kept for the last faces drawn while the cache budget holds their bytes.
+    drawn: DeckRaster,
     /// Its text bodies laid out, kept across its versions until an edit changes a body, its
     /// frame or what it is measured with: a text edit lays out the shape it wrote again, not
     /// every body on its slide.
@@ -427,10 +435,12 @@ impl FormatDoc for SlidesDoc {
             .filter(|(_, opened)| opened.kind() == ooxml_session::DocKind::Pptx)
             .filter_map(|(name, opened)| Some((name.clone(), Deck::read(opened.any().package().clone()).ok()?)))
             .collect();
-        let drawing = self.raster.as_deref().map(|raster| SlideDrawing {
+        let drawing = self.raster.as_ref().map(|raster| SlideDrawing {
             raster,
             images: &self.images,
             budgets: &run.context.image_budgets,
+            faces: &self.faces,
+            drawn: &self.drawn,
             fonts: std::sync::OnceLock::new(),
         });
         let call = SlidesCall {
@@ -444,6 +454,7 @@ impl FormatDoc for SlidesDoc {
             date: run.date,
             batch: run.txn.is_some(),
             written: &run.context.values.written,
+            styled: run.context.values.styled.as_ref(),
             blobs: run.context.blobs.as_deref(),
             pictures: ooxml_tools_pictures::PictureInputs {
                 assets: run.context.assets.as_deref(),
@@ -613,6 +624,27 @@ impl FormatDoc for SlidesDoc {
 
     /// The texts a check of numbers reads in a deck (`ooxml_tools_slides::check::number_texts`):
     /// each text's scope its slide (`{"slides": ["s:256"]}`), its place the slide.
+    fn scale_values(
+        &self,
+        at: &AnyVersion,
+        scale: &ooxml_session::scales::Scale,
+        read: &ooxml_session::ValueRead<'_>,
+    ) -> Option<Result<ooxml_session::ReadValues, ToolError>> {
+        let deck = match self.deck(at) {
+            Ok(deck) => deck,
+            Err(e) => return Some(Err(ToolError::internal(e.to_string(), "scale_values"))),
+        };
+        let steps: Vec<(String, String)> = scale.steps.iter().map(|s| (s.fill.clone(), s.text.clone())).collect();
+        Some(
+            ooxml_tools_slides::scales::scale_values(&deck, &scale.targets, &steps, read.scope).map(|values| {
+                ooxml_session::ReadValues {
+                    values,
+                    warnings: Vec::new(),
+                }
+            }),
+        )
+    }
+
     fn number_texts(
         &self,
         at: &AnyVersion,

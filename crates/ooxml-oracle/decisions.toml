@@ -23,8 +23,28 @@ id = "bevel-front-2026-12-08"
 reason = "a shape's top bevel seen from the front is lit by its rig and material, fitted to PowerPoint's screen captures (observations/bevel-front.json, probes/bevel_probe.py); 0.3.10 drew it flat; main's R3 brief"
 
 [[decision]]
+id = "chart-auto-title-2026-12-09"
+reason = "a chart's automatic title as PowerPoint shows it: none unless autoTitleDeleted=0 (a sole series' name) or an empty c:title ('Chart Title'), 10 pt bold without c14:style (powerpoint/observations/chart-rules-powerpoint.json); lane ph4-r3, measured"
+
+[[decision]]
+id = "chart-colour-map-override-2026-12-09"
+reason = "a chart's c:clrMapOvr read from its own attributes, as PowerPoint honours it (powerpoint/observations/chart-rules-powerpoint.json, colour-map-swapped); lane ph4-r3, measured"
+
+[[decision]]
 id = "chart-line-default-width-2026-12-08"
 reason = "a chart's line that states no width is 0.75 pt, as PowerPoint draws it (powerpoint/observations/chart-line-default-width.json); lane ph4-ch, measured"
+
+[[decision]]
+id = "chart-manual-layout-2026-12-09"
+reason = "a manual plot layout (inner, outer) places the plot as PowerPoint does (powerpoint/observations/chart-rules-powerpoint.json, layout-inner, layout-outer); lane ph4-r3, measured"
+
+[[decision]]
+id = "chart-negative-bar-labels-2026-12-09"
+reason = "a negative horizontal bar's outside-end label stands left of the bar, as PowerPoint draws it (powerpoint/observations/chart-rules-powerpoint.json, labels-bar-default); lane ph4-r3, measured"
+
+[[decision]]
+id = "chart-style-line-2026-12-09"
+reason = "axes and gridlines of a chart with c14:style are 898989, as PowerPoint draws them (powerpoint/observations/chart-rules-powerpoint.json, bare-c14-102); lane ph4-r3, measured"
 
 [[decision]]
 id = "columns-balance-overflow-2026-12-02"
@@ -39,6 +59,10 @@ id = "deck-check-misaligned-2026-12-06"
 reason = "a deck's check names a shape a little off the line its neighbours share; main's ruling"
 
 [[decision]]
+id = "deck-embedded-faces-drawn-2026-12-09"
+reason = "a deck's embedded faces draw its text, ahead of the host's folders, as 0.3.10 and PowerPoint draw them (ph4-wf/emb/shots, BetterOffice references); main's ruling"
+
+[[decision]]
 id = "deck-move-checks-moved-slide-2026-12-05"
 reason = "a slide move checks the moved slide, whose fit can change through slide-number fields; 0.1 did not; main's T5a ruling"
 
@@ -49,6 +73,10 @@ reason = "an open deck keeps its versions read as decks within Limits.version_ca
 [[decision]]
 id = "deck-rename-layout-checks-it-2026-12-08"
 reason = "a renamed layout is checked as every changed layout is (the host checks what a call changed); 0.1 touched none; lane ph4-t2 T5d-2, for main's review"
+
+[[decision]]
+id = "deck-scale-cell-of-no-table-2026-12-09"
+reason = "style_by_value or check's scale naming a cell of a shape that is no table (`256.2/cell0,0`) skips it as not a table, where 0.1 failed with an internal error; lane ph4-t7, T7d"
 
 [[decision]]
 id = "drawing-compare-2026-11-28"

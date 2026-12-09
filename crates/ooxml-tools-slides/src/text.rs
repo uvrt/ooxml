@@ -47,7 +47,7 @@ pub(crate) mod holder;
 pub(crate) mod links;
 pub mod replace_text;
 pub(crate) mod spec;
-mod steps;
+pub(crate) mod steps;
 
 /// Up to this many items, a call returns each target's own fit; beyond it (and in a batch)
 /// the checks' overflows say what does not fit.

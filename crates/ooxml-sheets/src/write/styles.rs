@@ -133,12 +133,12 @@ impl StyleSheet {
 
     fn base(&self, index: u32) -> Result<Element, SheetsError> {
         let xfs = self.xfs();
-        xfs.get(index as usize).map(|x| (***x).clone()).ok_or_else(|| {
-            SheetsError::InvalidWrite(format!(
-                "cell format {index} does not exist; the workbook has {}",
-                xfs.len()
-            ))
-        })
+        xfs.get(index as usize)
+            .map(|x| (***x).clone())
+            .ok_or(SheetsError::NoCellFormat {
+                index,
+                count: xfs.len(),
+            })
     }
 
     /// `wanted`'s index: an identical format's, or its own once appended to `cellXfs`.

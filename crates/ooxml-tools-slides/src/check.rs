@@ -15,7 +15,7 @@
 mod contrast;
 mod empty_paragraphs;
 mod misaligned;
-mod number_texts;
+pub(crate) mod number_texts;
 mod slide_facts;
 pub(crate) mod spacing;
 

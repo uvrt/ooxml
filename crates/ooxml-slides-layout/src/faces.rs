@@ -11,20 +11,22 @@
 //! [`FolderTables`] gives the families a slide's text names, [`slide_families`]), then the
 //! recorded symbol tables, then the Office tables.
 //!
-//! A deck's faces' measure tables kept across its versions ([`FaceMemo`]): by the typefaces
-//! and cuts the deck lists and each cut's font part's content ([`PartIdentity`]), so that a
-//! version whose edit wrote no font part decodes none again; and what a measure is made from
-//! ([`MeasureKey`]), what a text body laid out with it is kept by.
+//! A deck's embedded faces kept across its versions ([`FaceMemo`], [`KeptFaces`]: what they
+//! measure and which families they draw): by the typefaces and cuts the deck lists and each cut's
+//! font part's content ([`PartIdentity`]), so that a version whose edit wrote no font part
+//! decodes none again; and what a measure is made from ([`MeasureKey`]), what a text body
+//! laid out with it is kept by.
 //!
 //! Must not: measure a line, choose between the deck's face and another (the lookup order is
-//! `ooxml_fonts`'), or write a face anywhere.
+//! `ooxml_fonts`'), or write a face anywhere (a drawn cut is relabelled in memory).
 
 use crate::resolve::{Element, Kind, ResolvedSlide};
 use crate::text::ResolvedBody;
+use ooxml_base::{Digest, DigestKey, Digester};
 use ooxml_drawingml::drawable::RunProperties;
 use ooxml_fonts::substitutes::family_key;
 use ooxml_fonts::{
-    decode_eot, embedding_refusal, face_fs_type, layered_tables, metrics_from_faces, EotError, FolderTables,
+    decode_eot, embedding_refusal, face_fs_type, layered_tables, metrics_from_faces, relabel, EotError, FolderTables,
     OfficeFace, SourceTables, POWERPOINT_LOOKUP,
 };
 use ooxml_opc::PartIdentity;
@@ -98,6 +100,81 @@ impl DeckFaces {
         }
         out
     }
+
+    /// The TrueType files of every usable cut, in the deck's order, each relabelled as the
+    /// cut of the family the deck lists it under (`ooxml_fonts::relabel`; a cut that cannot
+    /// be relabelled as decoded): what its text is drawn with, ahead of the host's files and
+    /// folders, as pptx2svg 0.3.10 handed them to resvg.
+    pub fn drawn(&self) -> Vec<Arc<[u8]>> {
+        self.families
+            .iter()
+            .flat_map(|f| f.cuts.iter().map(move |c| (f.typeface.trim(), c)))
+            .filter_map(|(family, c)| {
+                let face = c.face.as_ref().ok()?;
+                Some(relabel(face, family, c.bold, c.italic).map_or_else(|_| Arc::clone(face), Arc::from))
+            })
+            .collect()
+    }
+}
+
+/// What the digest of a deck's drawn faces is made with.
+const DRAWN: DigestKey = DigestKey::new(0x6f6f_786d_6c2d_6661, 0x6365_732d_6472_6177);
+
+/// A deck's embedded faces as one version has them, kept by [`FaceMemo`]: their measure
+/// tables, the families they can draw and a digest of the cuts they draw with (what a drawn
+/// slide's key carries, so that a version drawing with other faces never reads another's
+/// picture). The cuts themselves are not kept: a raster that draws with them holds them,
+/// within the document's cache budget.
+#[derive(Debug, Default)]
+pub struct KeptFaces {
+    /// The measure tables by family key ([`DeckFaces::tables`]).
+    pub tables: FaceTables,
+    /// The families with a usable cut, by family key.
+    pub drawable: HashSet<String>,
+    /// A digest of [`DeckFaces::drawn`], each cut's bytes in order.
+    pub digest: Digest,
+}
+
+impl KeptFaces {
+    /// `faces`' tables, the families they can draw and the digest of their cuts.
+    #[must_use]
+    pub fn of(faces: &DeckFaces) -> KeptFaces {
+        let mut digester = Digester::new(DRAWN);
+        for cut in faces.drawn() {
+            digester.field(&cut);
+        }
+        let drawable = faces
+            .families
+            .iter()
+            .filter(|f| f.cuts.iter().any(|c| c.face.is_ok()))
+            .map(|f| family_key(&f.typeface))
+            .collect();
+        KeptFaces {
+            tables: faces.tables(),
+            drawable,
+            digest: digester.finish(),
+        }
+    }
+
+    /// Of the families a drawing names (`SlideSvg::families`), those these faces draw, by
+    /// family key: what a raster loads of the deck's faces for it, as pptx2svg 0.3.10 loaded
+    /// the embedded families the slides it drew asked for.
+    #[must_use]
+    pub fn wanted<'a>(&self, families: impl IntoIterator<Item = &'a String>) -> BTreeSet<String> {
+        families
+            .into_iter()
+            .map(|f| family_key(f))
+            .filter(|key| self.drawable.contains(key))
+            .collect()
+    }
+}
+
+/// The cuts of `deck`'s embedded families `wanted` names (by family key), decoded and
+/// relabelled ([`DeckFaces::drawn`]).
+#[must_use]
+pub fn drawn_faces(deck: &Deck, wanted: &BTreeSet<String>) -> Vec<Arc<[u8]>> {
+    let wanted: HashSet<String> = wanted.iter().cloned().collect();
+    deck_faces(deck, Some(&wanted)).drawn()
 }
 
 /// The font part the presentation's relationship `rel` reaches, where it is a font's.
@@ -186,26 +263,32 @@ fn faces_key(deck: &Deck) -> FacesKey {
         .collect()
 }
 
-/// A deck's embedded faces' measure tables, kept across its versions (an open deck's, which
-/// its session holds): the tables of the last version measured, by what they were made from
-/// ([`FacesKey`]). A version that lists other faces, or whose font parts are other contents,
-/// replaces them; one that changed neither (a text edit) reads them without decoding a face.
+/// A deck's embedded faces, kept across its versions (an open deck's, which its session
+/// holds): those of the last version read, by what they were made from ([`FacesKey`]). A
+/// version that lists other faces, or whose font parts are other contents, replaces them; one
+/// that changed neither (a text edit) reads them without decoding a face. One version's at a
+/// time, so what it holds is bounded by the deck's own font parts, decoded.
 #[derive(Debug, Default)]
-pub struct FaceMemo(Mutex<Option<(FacesKey, FaceTables)>>);
+pub struct FaceMemo(Mutex<Option<(FacesKey, Arc<KeptFaces>)>>);
 
 impl FaceMemo {
-    /// `deck`'s embedded faces' measure tables ([`deck_faces`]`(deck, None).tables()`).
-    pub fn tables(&self, deck: &Deck) -> FaceTables {
+    /// `deck`'s embedded faces ([`KeptFaces::of`] [`deck_faces`]`(deck, None)`).
+    pub fn kept(&self, deck: &Deck) -> Arc<KeptFaces> {
         let key = faces_key(deck);
-        if let Some((kept, tables)) = &*self.0.lock().unwrap_or_else(PoisonError::into_inner) {
+        if let Some((kept, faces)) = &*self.0.lock().unwrap_or_else(PoisonError::into_inner) {
             if *kept == key {
-                return tables.clone();
+                return Arc::clone(faces);
             }
         }
         // decoded outside the lock: another version's measure is not kept waiting
-        let tables = deck_faces(deck, None).tables();
-        *self.0.lock().unwrap_or_else(PoisonError::into_inner) = Some((key, tables.clone()));
-        tables
+        let faces = Arc::new(KeptFaces::of(&deck_faces(deck, None)));
+        *self.0.lock().unwrap_or_else(PoisonError::into_inner) = Some((key, Arc::clone(&faces)));
+        faces
+    }
+
+    /// `deck`'s embedded faces' measure tables ([`deck_faces`]`(deck, None).tables()`).
+    pub fn tables(&self, deck: &Deck) -> FaceTables {
+        self.kept(deck).tables.clone()
     }
 }
 

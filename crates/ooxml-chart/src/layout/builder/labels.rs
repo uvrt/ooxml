@@ -463,6 +463,8 @@ impl<'a> Builder<'a> {
                 "ctr" => (centre_x, centre_y, "centre"),
                 "inEnd" => (end, centre_y, "inside-x"),
                 "inBase" => (base, centre_y, "outside-x-flip"),
+                // past a negative bar's end, at its left (chart-negative-bar-labels-2026-12-09)
+                _ if value < 0.0 && self.rules.negative_bar_labels_left => (end, centre_y, "outside-x-left"),
                 _ => (end, centre_y, "outside-x"),
             });
         }

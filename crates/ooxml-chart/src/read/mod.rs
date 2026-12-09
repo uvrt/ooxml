@@ -13,8 +13,8 @@
 pub(crate) mod cache;
 
 use crate::model::{
-    Axis, Chart, ChartText, DataLabels, DataPoint, Legend, Lines, Marker, Plot, Series, UpDownBars, View3D,
-    AXIS_ELEMENTS, CHART_GROUP_ELEMENTS,
+    Axis, Chart, ChartText, DataLabels, DataPoint, Legend, Lines, ManualLayout, Marker, Plot, Series, UpDownBars,
+    View3D, AXIS_ELEMENTS, CHART_GROUP_ELEMENTS,
 };
 use ooxml_drawingml::read::fill::{fill, line};
 use ooxml_drawingml::read::text::text_body;
@@ -138,6 +138,30 @@ pub fn chart_space(root: &Element) -> Option<Chart> {
             .map(str::to_owned),
         date1904: flag(el(space.date1904()), false),
         title_text_properties: title.and_then(|t| body(t.text_properties())),
+        plot_layout: plot_area.and_then(|p| manual_layout(p.element())),
+        chart_style: crate::layout::has_chart_style(root),
+    })
+}
+
+/// `c:plotArea/c:layout/c:manualLayout` where it places the plot by its edges (`xMode` and
+/// `yMode` `edge`; a factor offsets the automatic layout, which is not read); `None` for an
+/// automatic layout, a factor, or edges that are not numbers.
+fn manual_layout(plot_area: &Element) -> Option<ManualLayout> {
+    let manual = child(child(plot_area, "layout")?, "manualLayout")?;
+    let value = |name: &str| child(manual, name).and_then(|n| attr(n, "val"));
+    let edge = |name: &str| value(name) == Some("edge");
+    let number = |name: &str| value(name)?.trim().parse::<f64>().ok().filter(|v| v.is_finite());
+    if !edge("xMode") || !edge("yMode") {
+        return None;
+    }
+    let (left, top) = (number("x")?, number("y")?);
+    let (width, height) = (number("w")?, number("h")?);
+    Some(ManualLayout {
+        inner: value("layoutTarget") == Some("inner"),
+        left,
+        top,
+        right: if edge("wMode") { width } else { left + width },
+        bottom: if edge("hMode") { height } else { top + height },
     })
 }
 
@@ -448,12 +472,13 @@ fn view_3d(node: c::View3D<'_>) -> View3D {
     }
 }
 
-/// `c:clrMapOvr`: `a:overrideClrMapping`'s attributes by local name, in order (a later one of
-/// the same name replaces the earlier in place); `None` for `a:masterClrMapping` or none.
+/// `c:clrMapOvr`: its own attributes by local name, in order (a later one of the same name
+/// replaces the earlier in place); `None` for none. It is an `a:CT_ColorMapping`, as
+/// PowerPoint reads it (chart-colour-map-override-2026-12-09); 0.3.10 looked for a slide's
+/// `a:overrideClrMapping` child, which a chart part does not hold.
 fn colour_map_override(node: &Element) -> Option<Vec<(String, String)>> {
-    let mapping = child(node, "overrideClrMapping")?;
     let mut out: Vec<(String, String)> = Vec::new();
-    for attribute in mapping.attributes() {
+    for attribute in node.attributes().iter().filter(|a| a.name.namespace().is_none()) {
         let key = attribute.name.local().to_owned();
         let value = attribute.value.to_string();
         if let Some(slot) = out.iter_mut().find(|(k, _)| *k == key) {

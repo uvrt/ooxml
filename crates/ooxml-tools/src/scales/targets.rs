@@ -6,10 +6,16 @@
 //!
 //! Must not: resolve a target in a document.
 
-use super::scale::py_strip;
+use crate::written::py_space;
+
+/// Python's `str.strip()`.
+fn py_strip(text: &str) -> &str {
+    text.trim_matches(py_space)
+}
 
 /// `(table, column)` for a table column target (`<table>/col2`), else `None`.
-pub(crate) fn column_target(target: &str) -> Option<(&str, usize)> {
+#[must_use]
+pub fn column_target(target: &str) -> Option<(&str, usize)> {
     let target = py_strip(target);
     let at = target.rfind("/col")?;
     let (table, digits) = (&target[..at], &target[at + 4..]);
@@ -20,7 +26,8 @@ pub(crate) fn column_target(target: &str) -> Option<(&str, usize)> {
 }
 
 /// The pattern of a `{{...}}` target (`d:scores/*/score`), else `None`.
-pub(crate) fn reference_target(target: &str) -> Option<&str> {
+#[must_use]
+pub fn reference_target(target: &str) -> Option<&str> {
     let inner = py_strip(target).strip_prefix("{{")?.strip_suffix("}}")?;
     if inner.contains(['{', '}']) {
         return None;
@@ -31,7 +38,8 @@ pub(crate) fn reference_target(target: &str) -> Option<&str> {
 /// Whether a value written from `source` is one `wanted` names: the same reference, a
 /// format after `:` aside, case aside; `*` stands for any one part between `/`, a `wanted`
 /// of `*` alone for every reference.
-pub(crate) fn reference_matches(wanted: &str, source: &str) -> bool {
+#[must_use]
+pub fn reference_matches(wanted: &str, source: &str) -> bool {
     let (wanted, source) = (bare(wanted), bare(source));
     if wanted == "*" || wanted.is_empty() {
         return true;
@@ -52,7 +60,7 @@ fn bare(reference: &str) -> String {
         }
         _ => text.to_owned(),
     };
-    ooxml_word_model::docx::casefold(&out)
+    ooxml_base::pystr::casefold(&out)
 }
 
 /// Python's `fnmatch.fnmatchcase(name, pattern)`: `*`, `?`, `[seq]` and `[!seq]`.
