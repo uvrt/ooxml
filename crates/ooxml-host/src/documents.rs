@@ -35,7 +35,8 @@ impl Default for DocumentLimits {
     fn default() -> Self {
         DocumentLimits {
             max_documents: 4,
-            max_total_document_bytes: 200 * MB,
+            // upload-limits-raised-2026-12-09: two packages at max_package_bytes
+            max_total_document_bytes: 400 * MB,
         }
     }
 }

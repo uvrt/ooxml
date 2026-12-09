@@ -1,5 +1,5 @@
-//! Owns: one slide's SVG document, as pptx2svg 0.3.10's `render/svg.py` writes it
-//! (`render_slide_to_svg`): the slide's size in pixels as its `viewBox`, its output size (one
+//! Owns: one slide's (or template view's, [`crate::template`]) SVG document, as pptx2svg
+//! 0.3.10's `render/svg.py` writes it (`render_slide_to_svg`): the slide's size in pixels as its `viewBox`, its output size (one
 //! of width and height given, the other follows the slide's proportions), the resources its
 //! elements reference in one `defs`, its background -- the stated fill over the whole slide (a
 //! picture stretched over it), else PowerPoint's implicit white -- and its elements, each painted by `ooxml-render` under
@@ -9,16 +9,17 @@
 //! Must not: lower or resolve (the lowering has), or rasterise.
 
 use crate::fonts::SlideFonts;
-use crate::lower::{lower_slide, Lowered};
+use crate::lower::{lower_sheet, Lowered};
 use ooxml_drawingml::drawable::{Element as DrawableElement, Fill, Meta};
 use ooxml_drawingml::units::emu_to_px;
 use ooxml_render::fill::fill_attrs;
 use ooxml_render::{render_element, Painter, POWERPOINT};
 use ooxml_scene::drawing_num;
+use ooxml_scene::feed::FeedPicture;
 use ooxml_scene::markup::{Attr, Child, Element, PictureRefs, Tag, Value};
-use ooxml_slides::{Deck, SlideEntry, SlidesError};
+use ooxml_slides::{Deck, Sheet, SlideEntry, SlidesError};
 use ooxml_slides_layout::fields::Clock;
-use ooxml_slides_layout::{resolve_slide, Fitting};
+use ooxml_slides_layout::{resolve_slide, Fitting, SheetParts};
 use std::collections::BTreeSet;
 
 /// What a render is asked for.
@@ -42,6 +43,10 @@ pub struct RenderOptions {
     /// URI: the document is for a rasteriser handed the pictures beside it
     /// ([`crate::SlideRaster::png_slide`]), never for anyone who reads SVG.
     pub pictures_by_reference: bool,
+    /// Write each picture by its content address (`picture:<hash>`) into its member's
+    /// [`Drawn::pictures`]: the members are for the changes feed, which sends the bytes
+    /// beside them. Ahead of [`RenderOptions::pictures_by_reference`].
+    pub pictures_by_address: bool,
 }
 
 impl RenderOptions {
@@ -56,6 +61,7 @@ impl RenderOptions {
             hyperlinks: true,
             edit_marks: false,
             pictures_by_reference: false,
+            pictures_by_address: false,
         }
     }
 }
@@ -96,6 +102,9 @@ pub struct Drawn {
     pub markup: String,
     /// The resources it references, each a `defs` child.
     pub defs: Vec<String>,
+    /// The pictures it draws by content address, where asked
+    /// ([`RenderOptions::pictures_by_address`]); else empty.
+    pub pictures: Vec<FeedPicture>,
 }
 
 /// The output size: the asked sizes, one following the slide's proportions where only the
@@ -154,8 +163,20 @@ pub fn render_slide(
     };
     let mut fitting = Fitting::new(deck, entry, options.now, &fonts.measure);
     fitting.language = options.language.as_deref();
-    let lowered = lower_slide(deck, entry, &slide, &fitting)?;
+    let parts = SheetParts::of_slide(entry);
+    let lowered = lower_sheet(deck, parts, Sheet::Slide(entry.id), &slide, &fitting)?;
+    Ok(Some(draw(deck, &lowered, fonts, options, "")))
+}
 
+/// `lowered`, a sheet of `deck` (a slide or a template view), drawn with `fonts`; `root_attrs`
+/// (each attribute followed by a space) written on the root before its size.
+pub(crate) fn draw(
+    deck: &Deck,
+    lowered: &Lowered,
+    fonts: &SlideFonts,
+    options: &RenderOptions,
+    root_attrs: &str,
+) -> SlideSvg {
     let (cx, cy) = deck.size();
     #[allow(clippy::cast_precision_loss)]
     let (view_width, view_height) = (emu_to_px(cx as f64), emu_to_px(cy as f64));
@@ -173,18 +194,13 @@ pub fn render_slide(
         painter.scope_ids("bg-");
     }
     let mut pictures = PictureRefs::default();
-    let by_reference = options.pictures_by_reference;
-    let mut write = |element: &Element| {
-        if by_reference {
-            element.to_svg_referencing(&mut pictures)
-        } else {
-            element.to_svg()
-        }
-    };
-    let drawn = background(&lowered, view_width, view_height, &mut painter);
+    let mut write = |markup: &Element, defs: &[Element]| written(markup, defs, options, &mut pictures);
+    let drawn = background(lowered, view_width, view_height, &mut painter);
+    let (markup, defs, addressed) = write(&drawn, &painter.defs);
     parts.background = Drawn {
-        markup: write(&drawn),
-        defs: painter.defs.iter().map(&mut write).collect(),
+        markup,
+        defs,
+        pictures: addressed,
         ..Drawn::default()
     };
     let mut scopes = BTreeSet::new();
@@ -199,17 +215,13 @@ pub fn render_slide(
         if marks {
             mark_sources(&mut markup);
         }
+        let (markup, defs, addressed) = write(&markup, painter.defs.get(before..).unwrap_or_default());
         parts.elements.push(Drawn {
             id: meta.element_id.clone(),
             path: meta.element_path.clone(),
-            markup: write(&markup),
-            defs: painter
-                .defs
-                .get(before..)
-                .unwrap_or_default()
-                .iter()
-                .map(&mut write)
-                .collect(),
+            markup,
+            defs,
+            pictures: addressed,
         });
     }
 
@@ -222,17 +234,40 @@ pub fn render_slide(
         String::new()
     };
     parts.root = format!(
-        "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" {size}viewBox=\"0 0 {} {}\" width=\"{}\" height=\"{}\">",
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" {root_attrs}{size}viewBox=\"0 0 {} {}\" width=\"{}\" height=\"{}\">",
         drawing_num(view_width),
         drawing_num(view_height),
         drawing_num(out_width),
         drawing_num(out_height)
     );
-    Ok(Some(SlideSvg {
+    SlideSvg {
         svg: parts.document(),
         parts,
         pictures,
-    }))
+    }
+}
+
+/// A member's markup and resources as `options` has pictures written (by address, into the
+/// list of references, or as `data:` URIs), and the pictures they draw by address.
+fn written(
+    markup: &Element,
+    defs: &[Element],
+    options: &RenderOptions,
+    pictures: &mut PictureRefs,
+) -> (String, Vec<String>, Vec<FeedPicture>) {
+    let mut addressed = Vec::new();
+    let mut one = |element: &Element| {
+        if options.pictures_by_address {
+            element.to_svg_addressed(&mut addressed)
+        } else if options.pictures_by_reference {
+            element.to_svg_referencing(pictures)
+        } else {
+            element.to_svg()
+        }
+    };
+    let markup = one(markup);
+    let defs = defs.iter().map(&mut one).collect();
+    (markup, defs, addressed)
 }
 
 impl SlideParts {

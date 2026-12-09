@@ -38,6 +38,7 @@ arguments.
 ## Documentation
 
 - [tools/README.md](src/pptx_agent/tools/README.md), [SUPPORTED.md](src/pptx_agent/tools/SUPPORTED.md), [GUIDANCE.md](src/pptx_agent/tools/GUIDANCE.md) -- the agent tools
+- [docs/liveview.md](docs/liveview.md) -- a deck's live view: the changes feed and its client
 - [ROADMAP.md](ROADMAP.md) -- what was planned and measured for decks
 - [CHANGELOG.md](CHANGELOG.md) -- what changed in each version
 - [CONTRIBUTING.md](CONTRIBUTING.md) -- running the tests

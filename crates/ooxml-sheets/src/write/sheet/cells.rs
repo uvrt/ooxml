@@ -152,24 +152,8 @@ impl SheetEdit {
         styles: Option<&StyleSheet>,
     ) -> Result<bool, SheetsError> {
         checked(cell, value)?;
-        let normalised;
-        let value = match value {
-            CellWrite::Formula { text, cached } => {
-                // ooxml-edit's `Formula`: one leading `=` taken off; a formula needs text
-                let text = text.strip_prefix('=').unwrap_or(text);
-                if text.trim_matches(ooxml_xml::view::py_space).is_empty() {
-                    return Err(SheetsError::InvalidWrite(
-                        "a formula needs text; write a blank for a blank cell".to_owned(),
-                    ));
-                }
-                normalised = CellWrite::Formula {
-                    text: text.to_owned(),
-                    cached: cached.clone(),
-                };
-                &normalised
-            }
-            other => other,
-        };
+        let normalised = normalised(value)?;
+        let value = normalised.as_ref();
         let found = self.find(cell)?;
         let built = match value {
             CellWrite::Rich(runs) => {
@@ -195,6 +179,7 @@ impl SheetEdit {
         let was_string = found
             .as_ref()
             .is_some_and(|(_, _, n)| n.attribute(None, "t") == Some("s"));
+        let created = found.is_none();
         let (place, at, node) = match found {
             Some(found) => found,
             None => {
@@ -222,6 +207,8 @@ impl SheetEdit {
         let emptied = matches!(value, CellWrite::Blank)
             && written.attribute(None, "s").is_none()
             && written.child_elements().next().is_none();
+        let filled = !matches!(value, CellWrite::Blank);
+        self.note_plain(cell, (filled, created, emptied), &written, &row, &node);
         let is_string = !emptied && written.attribute(None, "t") == Some("s");
         self.string_cells += i64::from(is_string) - i64::from(was_string);
         if emptied {
@@ -236,7 +223,7 @@ impl SheetEdit {
     /// The string item rich text's `runs` are written as in a cell of format `style`.
     fn rich(&self, runs: &[RichRun], style: u32, strings: Option<&Strings>, styles: Option<&StyleSheet>) -> Element {
         let font = styles.and_then(|s| s.font(style));
-        let parent = strings.map_or(&self.root, |s| &s.root);
+        let parent = strings.map_or(&*self.root, Strings::parent);
         rich_item(parent, font.as_deref(), runs)
     }
 
@@ -413,6 +400,7 @@ impl SheetEdit {
     /// # Errors
     /// A position off the grid, or a reference that cannot be read.
     pub(crate) fn set_style(&mut self, cell: Cell, style: u32) -> Result<bool, SheetsError> {
+        self.not_plain();
         checked(cell, &CellWrite::Blank)?;
         let (place, at, node) = match self.find(cell)? {
             None if style == 0 => return Ok(false),
@@ -448,7 +436,7 @@ impl SheetEdit {
     ///
     /// # Errors
     /// A reference that cannot be read.
-    pub(crate) fn shared_group(&self, cell: Cell) -> Result<Option<SharedGroup>, SheetsError> {
+    pub(crate) fn shared_group(&mut self, cell: Cell) -> Result<Option<SharedGroup>, SheetsError> {
         let Some((_, _, node)) = self.find(cell)? else {
             return Ok(None);
         };
@@ -459,6 +447,8 @@ impl SheetEdit {
         else {
             return Ok(None);
         };
+        // every row is scanned: the staged ones go into sheetData first
+        self.flush()?;
         let mut members = Vec::new();
         let mut master: Option<(Cell, Arc<Element>)> = None;
         for (number, place) in self.rows.clone() {
@@ -573,6 +563,7 @@ impl SheetEdit {
 
     /// `cell`'s formula replaced by `change` of it.
     fn rewrite_formula(&mut self, cell: Cell, change: impl Fn(&Element) -> Element) -> Result<(), SheetsError> {
+        self.not_plain();
         let Some((place, at, node)) = self.find(cell)? else {
             return Ok(());
         };
@@ -587,6 +578,26 @@ impl SheetEdit {
         self.put_row(place, replace_child(&row, at, Node::Element(Arc::new(written))));
         Ok(())
     }
+}
+
+/// `value` as written: a formula's one leading `=` taken off (ooxml-edit's `Formula`).
+///
+/// # Errors
+/// A formula without text.
+fn normalised(value: &CellWrite) -> Result<std::borrow::Cow<'_, CellWrite>, SheetsError> {
+    let CellWrite::Formula { text, cached } = value else {
+        return Ok(std::borrow::Cow::Borrowed(value));
+    };
+    let text = text.strip_prefix('=').unwrap_or(text);
+    if text.trim_matches(ooxml_xml::view::py_space).is_empty() {
+        return Err(SheetsError::InvalidWrite(
+            "a formula needs text; write a blank for a blank cell".to_owned(),
+        ));
+    }
+    Ok(std::borrow::Cow::Owned(CellWrite::Formula {
+        text: text.to_owned(),
+        cached: cached.clone(),
+    }))
 }
 
 /// A cell holding the master of a shared formula other cells use is refused

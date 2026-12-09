@@ -255,3 +255,129 @@ fn a_row_key_given_as_key_is_read_as_the_row_it_names() {
     assert_eq!(data["rows"][0][0]["a"], "Log!A3");
     assert!(!done.summary.contains("E-2"));
 }
+
+/// Every page of `target` read with `max_chars`, following the cursor: each page's rows.
+fn pages(book: &Arc<Workbook>, target: &str, max_chars: i64, formulas: bool) -> Vec<Value> {
+    let mut given = args(target);
+    given.max_chars = Some(max_chars);
+    given.formulas = formulas.then_some(true);
+    let mut out = Vec::new();
+    loop {
+        let mut arguments = json!({"doc": "d1", "target": target, "max_chars": max_chars});
+        if formulas {
+            arguments["formulas"] = json!(true);
+        }
+        if let Some(cursor) = &given.cursor {
+            arguments["cursor"] = json!(cursor);
+        }
+        let done = read(book, &given, arguments).unwrap();
+        out.push(done.data.unwrap());
+        match done.next_cursor {
+            Some(cursor) => given.cursor = Some(cursor),
+            None => return out,
+        }
+    }
+}
+
+/// The cells of `pages`, in the order given.
+fn cells_of(pages: &[Value]) -> Vec<Value> {
+    pages
+        .iter()
+        .flat_map(|page| page["rows"].as_array().unwrap().iter())
+        .flat_map(|row| row.as_array().unwrap().iter().cloned())
+        .collect()
+}
+
+#[test]
+fn a_page_cut_by_its_budget_at_a_row_end_or_inside_a_row_reads_on_without_a_cell_twice() {
+    // The page reads its rows only as far as the budget goes: at every budget, the pages
+    // give the one page's cells, each once and in order, the last row that fits exactly
+    // ending one page and a row too wide for what is left split.
+    let book = log(12, 40);
+    let whole = cells_of(&pages(&book, "Log!A1:C13", 100_000, false));
+    assert_eq!(whole.len(), 39);
+    let (mut at_row_end, mut inside_row) = (false, false);
+    for max_chars in 1000..1400 {
+        let pages = pages(&book, "Log!A1:C13", max_chars, false);
+        assert_eq!(cells_of(&pages), whole, "max_chars {max_chars}");
+        let first = &pages[0]["cut"];
+        match first.get("cells") {
+            Some(_) => inside_row = true,
+            None if first.get("chars") == Some(&Value::Bool(true)) => at_row_end = true,
+            None => {}
+        }
+    }
+    assert!(at_row_end && inside_row);
+}
+
+#[test]
+fn a_first_row_wider_than_the_budget_is_split_and_its_first_cell_cut_to_fit() {
+    let book = log(3, 1900);
+    let pages = pages(&book, "Log!A2:C4", 1000, false);
+    let first = &pages[0];
+    assert_eq!(first["rows"].as_array().unwrap().len(), 1);
+    assert_eq!(first["rows"][0].as_array().unwrap().len(), 2);
+    assert_eq!(first["cut"]["cells"], 1);
+    assert_eq!(first["cut"]["rows"], 3);
+    // The next page starts at the note, alone too big for the page: cut to fit.
+    let note = &pages[1]["rows"][0][0];
+    assert_eq!(note["a"], "Log!C2");
+    assert_eq!(note["length"], 1900);
+    assert!(note["v"].as_str().unwrap().len() < 1000);
+}
+
+/// A sheet whose B column is one shared formula anchored in B1 over `rows` rows, beside a
+/// key and a note.
+fn shared(rows: u32) -> Arc<Workbook> {
+    let mut body = String::new();
+    for n in 1..=rows {
+        let f = if n == 1 {
+            format!(r#"<f t="shared" si="0" ref="B1:B{rows}">A1*2</f>"#)
+        } else {
+            r#"<f t="shared" si="0"/>"#.to_owned()
+        };
+        let note = "n".repeat(60);
+        body.push_str(&format!(
+            r#"<row r="{n}"><c r="A{n}"><v>{n}</v></c><c r="B{n}">{f}<v>{}</v></c><c r="C{n}" t="inlineStr"><is><t>{note}</t></is></c></row>"#,
+            n * 2
+        ));
+    }
+    let xml = format!(
+        r#"<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><dimension ref="A1:C{rows}"/><sheetData>{body}</sheetData></worksheet>"#
+    );
+    let base = log(1, 1);
+    let package = base
+        .package()
+        .with_bytes("xl/worksheets/sheet1.xml", Arc::from(xml.into_bytes()));
+    Arc::new(Workbook::open(Arc::from(package.save().unwrap()), &ooxml_base::Limits::default()).unwrap())
+}
+
+#[test]
+fn a_page_stopped_early_gives_the_first_cells_of_the_whole_page_shared_formulas_too() {
+    // B1 anchors the group. A page reads as if its rows were all read: at every budget its
+    // cells are the first of the page a budget too big to stop gives, and a cell keeps its
+    // shared_from when the page holds the anchor, rows below it included.
+    let book = shared(30);
+    for target in ["Log!A1:C30", "Log!A5:C30"] {
+        let whole = cells_of(&pages(&book, target, 100_000, true)[..1]);
+        let mut stopped = 0;
+        for max_chars in (1000..6000).step_by(37) {
+            let first = cells_of(&pages(&book, target, max_chars, true)[..1]);
+            if first.len() > 1 {
+                stopped += usize::from(first.len() < whole.len());
+                assert_eq!(first[..], whole[..first.len()], "{target} at {max_chars}");
+            }
+        }
+        assert!(stopped > 10, "{target}: the budget stops the page early");
+    }
+    let page = &pages(&book, "Log!A1:C30", 2000, true)[0];
+    assert!(page["cut"]["rows"].as_u64().unwrap() > 20);
+    assert_eq!(page["rows"][3][1]["shared_from"], "Log!B1");
+    let below = &pages(&book, "Log!A5:C30", 2000, true)[0]["rows"][0][1];
+    assert_eq!(below["a"], "Log!B5");
+    assert_eq!(
+        below.get("shared_from"),
+        None,
+        "the anchor lies outside the page: {below}"
+    );
+}

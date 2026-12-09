@@ -159,6 +159,9 @@ pub struct DeckChecking<'a> {
     /// The deck's embedded faces' tables, kept across its versions by its session; `None`:
     /// decoded for each measure (a call made outside a session).
     pub faces: Option<&'a ooxml_slides_layout::faces::FaceMemo>,
+    /// The deck's text bodies laid out, kept across its versions by its session; `None`:
+    /// each laid out every time (a call made outside a session).
+    pub layouts: Option<&'a ooxml_slides_layout::laid::LayoutMemo>,
 }
 
 /// No minimum text size.
@@ -171,6 +174,7 @@ impl DeckChecking<'_> {
         memo: None,
         folders: None,
         faces: None,
+        layouts: None,
     };
 }
 
@@ -269,6 +273,7 @@ impl<'a> DeckCall<'a> {
             clock: self.clock(),
             folders: self.checking.folders,
             faces: self.checking.faces,
+            layouts: self.checking.layouts,
         }
     }
 }

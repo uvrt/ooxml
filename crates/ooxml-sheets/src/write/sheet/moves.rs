@@ -34,6 +34,7 @@ impl SheetEdit {
     /// [`SheetsError::Unsupported`] for a cell holding a formula; a reference that cannot be
     /// read.
     pub(crate) fn clear(&mut self, cell: Cell) -> Result<(), SheetsError> {
+        self.not_plain();
         if let Some((place, at, node)) = self.find(cell)? {
             if child(&node, "f").is_some() {
                 return Err(SheetsError::Unsupported(format!(
@@ -54,6 +55,7 @@ impl SheetEdit {
     /// # Errors
     /// A reference that cannot be read.
     pub(crate) fn move_cell(&mut self, from: Cell, to: Cell) -> Result<(), SheetsError> {
+        self.not_plain();
         if let Some((place, at, _)) = self.find(to)? {
             self.take_out(place, at)?;
         }
@@ -76,8 +78,7 @@ impl SheetEdit {
             .ok_or_else(|| SheetsError::NoSheetData(self.part.clone()))?;
         let row = remove_child(&row, at);
         if bare(&row) {
-            self.set_data(remove_child(self.sheet_data(), place));
-            self.index()?;
+            self.remove_row(place)?;
         } else {
             self.put_row(place, spans(&row)?);
         }
