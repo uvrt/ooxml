@@ -296,8 +296,9 @@ pub(crate) fn targets(deck: &Deck, items: &[IntOrStr<1>]) -> Result<Vec<Target>,
             IntOrStr::Str(raw) => Target::Slide(number(
                 deck,
                 position(deck, raw, "slides[0]").map_err(|e| e.at(&field))?,
+                "slides",
             )?),
-            IntOrStr::Int(n) => Target::Slide(number(deck, *n)?),
+            IntOrStr::Int(n) => Target::Slide(number(deck, *n, "slides")?),
         };
         if !out.contains(&found) {
             out.push(found);
@@ -314,8 +315,8 @@ pub(crate) fn slide_numbers(deck: &Deck, items: &[IntOrStr<1>]) -> Result<Vec<us
     let mut out = Vec::new();
     for (index, item) in items.iter().enumerate() {
         let found = match item {
-            IntOrStr::Str(raw) => number(deck, position(deck, raw, &format!("slides[{index}]"))?)?,
-            IntOrStr::Int(n) => number(deck, *n)?,
+            IntOrStr::Str(raw) => number(deck, position(deck, raw, &format!("slides[{index}]"))?, "slides")?,
+            IntOrStr::Int(n) => number(deck, *n, "slides")?,
         };
         if !out.contains(&found) {
             out.push(found);
@@ -386,8 +387,9 @@ fn position(deck: &Deck, item: &str, field: &str) -> Result<i64, ToolError> {
     }
 }
 
-/// A slide number, checked against the deck (0.1's `numbers` for one item).
-fn number(deck: &Deck, number: i64) -> Result<usize, ToolError> {
+/// A slide number, checked against the deck (0.1's `numbers` for one item); the refusal at
+/// `field`.
+pub(crate) fn number(deck: &Deck, number: i64, field: &str) -> Result<usize, ToolError> {
     let count = deck.slides().len();
     match usize::try_from(number) {
         Ok(n) if (1..=count).contains(&n) => Ok(n),
@@ -410,7 +412,7 @@ fn number(deck: &Deck, number: i64) -> Result<usize, ToolError> {
                 format!("no slide {number} (the deck has {count}){hint}"),
                 options,
             )
-            .at("slides"))
+            .at(field))
         }
     }
 }
