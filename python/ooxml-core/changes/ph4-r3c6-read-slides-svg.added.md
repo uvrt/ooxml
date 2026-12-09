@@ -1,0 +1,1 @@
+- `ppt_read_slides` with `detail: "svg"` gives each slide's agent view, as 0.1 did, in place of refusing as not supported: a compact SVG in points, each shape addressed by its id (`data-id`), colours with their theme names, text as plain runs, and pictures, charts, tables and SmartArt as placeholders. It is paged by slide within the reply's room.

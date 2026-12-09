@@ -103,7 +103,7 @@ fn describe_reads_the_deck_at_a_glance() {
 }
 
 #[test]
-fn ppt_read_slides_reads_the_outline_and_compact_and_refuses_svg() {
+fn ppt_read_slides_reads_the_outline_compact_and_svg() {
     let s = session();
     let d = s.open(Arc::from(DECK), DocKind::Pptx, "deck.pptx").unwrap();
     let reply = call(
@@ -121,11 +121,8 @@ fn ppt_read_slides_reads_the_outline_and_compact_and_refuses_svg() {
     );
     assert_eq!(compact["total"], json!(6), "{compact}");
     let svg = call(&s, "ppt_read_slides", json!({"doc": d.to_string(), "detail": "svg"}));
-    assert_eq!(
-        svg["error"]["details"]["not_supported"],
-        json!("ppt_read_slides svg on a deck"),
-        "{svg}"
-    );
+    assert_eq!(svg["ok"], json!(true), "{svg}");
+    assert_eq!(svg["summary"], json!("SVG view of slide(s) 1"), "{svg}");
 }
 
 /// The deck with one more text box on its slide: a short date field (`datetime1`) in a box

@@ -6,8 +6,9 @@ corpus the tool suites use (``python/pptx-agent/tests/fixtures``, its generated 
 is copied to ``frozen/pptx2svg/decks/<set>/`` and rendered by the frozen reference
 (frozen_reference.py) into ``frozen/pptx2svg/svg/<set>/<deck>/slide-NN.svg`` and, rasterised as
 pptx2svg rasterises (resvg, the pptx2svg-fonts bundle and no system face),
-``.../png/<set>/<deck>/slide-NN.png``, and marked for an editor (``edit_marks``) into
-``.../svg-marks/<set>/<deck>/slide-NN.svg``.  A
+``.../png/<set>/<deck>/slide-NN.png``, marked for an editor (``edit_marks``) into
+``.../svg-marks/<set>/<deck>/slide-NN.svg``, and as its agent view (``convert_pptx_to_agent_svg``,
+what ``ppt_read_slides`` ``svg`` gives) into ``.../agent/<set>/<deck>/slide-NN.svg``.  A
 deck in both sets is kept once, in the first (``vrt``).  ``frozen/pptx2svg/renders.json`` lists
 each deck's digest and slide count and the rasteriser's version.
 
@@ -17,8 +18,10 @@ so the renders are the same on this Mac and on a Linux runner.
 
     python frozen_renders.py write    # in the reference's environment, at the frozen commit
     python frozen_renders.py write-marks   # the marked SVGs alone (svg-marks/), the rest untouched
+    python frozen_renders.py write-agent   # the agent views alone (agent/), the rest untouched
     python frozen_renders.py check    # every render again, byte for byte (the gates' frozen job)
     python frozen_renders.py svgs --decks DIR --out OUT   # any decks' SVGs, pictures fingerprinted
+    python frozen_renders.py agents --decks DIR --out OUT # any decks' agent views
 """
 
 from __future__ import annotations
@@ -100,6 +103,50 @@ def render_marked(deck: Path) -> list[str]:
     return convert_pptx_to_svg(deck, ConvertOptions(now=CLOCK, host_fonts=False, edit_marks=True))
 
 
+def render_agent(deck: Path) -> list[str]:
+    """A deck's agent views (``convert_pptx_to_agent_svg``), pinned as :func:`render` pins
+    them: its clock; en-US."""
+    from pptx2svg import ConvertOptions, convert_pptx_to_agent_svg
+
+    return convert_pptx_to_agent_svg(deck, ConvertOptions(now=CLOCK))
+
+
+def write_agent() -> int:
+    """Every frozen deck's agent views (:func:`render_agent`) written into
+    ``frozen/pptx2svg/agent/<set>/<deck>/slide-NN.svg``, the other renders untouched."""
+    frozen_reference.check()
+    frozen_streams.pin_slide_faces()
+    shutil.rmtree(FROZEN / "agent", ignore_errors=True)
+    listing = json.loads((FROZEN / "renders.json").read_text(encoding="utf-8"))
+    for key in sorted(listing["decks"]):
+        name, file = key.split("/", 1)
+        views = render_agent(FROZEN / "decks" / name / file)
+        for number, view in enumerate(views, 1):
+            path = FROZEN / "agent" / name / Path(file).stem / f"slide-{number:02d}.svg"
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(view.encode("utf-8"))
+        print(f"{key}: {len(views)} agent view(s)")
+    return 0
+
+
+def agents(decks: Path, out: Path) -> int:
+    """The agent views of every ``.pptx`` below ``decks``, into ``out/<relative path without
+    .pptx>/slide-NN.svg`` (a deck the reference cannot read: its error in ``error.txt``)."""
+    frozen_reference.check()
+    frozen_streams.pin_slide_faces()
+    for deck in sorted(decks.rglob("*.pptx")):
+        folder = out / deck.relative_to(decks).with_suffix("")
+        folder.mkdir(parents=True, exist_ok=True)
+        try:
+            views = render_agent(deck)
+        except Exception as exc:  # noqa: BLE001 - recorded, as svgs records it
+            (folder / "error.txt").write_text(f"{type(exc).__name__}: {exc}\n", encoding="utf-8")
+            continue
+        for number, view in enumerate(views, 1):
+            (folder / f"slide-{number:02d}.svg").write_bytes(view.encode("utf-8"))
+    return 0
+
+
 def write_marks() -> int:
     """Every frozen deck's marked SVGs (:func:`render_marked`) written into
     ``frozen/pptx2svg/svg-marks/<set>/<deck>/slide-NN.svg``, the other renders untouched."""
@@ -148,7 +195,7 @@ def write() -> int:
     """Every deck copied and rendered into :data:`FROZEN` (what was there before replaced)."""
     frozen_reference.check()
     frozen_streams.pin_slide_faces()
-    for folder in ("decks", "svg", "png", "svg-marks"):
+    for folder in ("decks", "svg", "png", "svg-marks", "agent"):
         shutil.rmtree(FROZEN / folder, ignore_errors=True)
     listing: dict = {"rasteriser": _rasteriser(), "clock": CLOCK.isoformat(), "decks": {}}
     for name, decks in collect(FROZEN / "decks").items():
@@ -159,10 +206,11 @@ def write() -> int:
                     path = FROZEN / kind / name / deck.stem / f"slide-{number:02d}.{kind}"
                     path.parent.mkdir(parents=True, exist_ok=True)
                     path.write_bytes(data)
-            for number, svg in enumerate(render_marked(deck), 1):
-                path = FROZEN / "svg-marks" / name / deck.stem / f"slide-{number:02d}.svg"
-                path.parent.mkdir(parents=True, exist_ok=True)
-                path.write_bytes(svg.encode("utf-8"))
+            for kind, views in (("svg-marks", render_marked(deck)), ("agent", render_agent(deck))):
+                for number, svg in enumerate(views, 1):
+                    path = FROZEN / kind / name / deck.stem / f"slide-{number:02d}.svg"
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    path.write_bytes(svg.encode("utf-8"))
             listing["decks"][f"{name}/{deck.name}"] = {"sha256": _sha(deck.read_bytes()), "slides": len(svgs)}
             print(f"{name}/{deck.name}: {len(svgs)} slide(s)")
     (FROZEN / "renders.json").write_text(json.dumps(listing, indent=1, sort_keys=True) + "\n", encoding="utf-8")
@@ -261,14 +309,14 @@ def check(out: Path | None = None) -> int:
             print(f"{key}: {len(svgs)} slide(s), frozen {entry['slides']}")
             differ += 1
             continue
-        marked = render_marked(deck)
-        for number, (svg, png, mark) in enumerate(zip(svgs, pngs, marked, strict=True), 1):
+        marked, viewed = render_marked(deck), render_agent(deck)
+        for number, (svg, png, mark, view) in enumerate(zip(svgs, pngs, marked, viewed, strict=True), 1):
             slides += 1
             stem = Path(name) / Path(file).stem / f"slide-{number:02d}"
-            kinds = [("svg", svg.encode("utf-8")), ("svg-marks", mark.encode("utf-8"))] + \
-                ([("png", png)] if compare_png else [])
+            kinds = [("svg", svg.encode("utf-8")), ("svg-marks", mark.encode("utf-8")),
+                     ("agent", view.encode("utf-8"))] + ([("png", png)] if compare_png else [])
             for kind, data in kinds:
-                suffix = ".svg" if kind == "svg-marks" else f".{kind}"
+                suffix = ".png" if kind == "png" else ".svg"
                 frozen = (FROZEN / kind / stem).with_suffix(suffix).read_bytes()
                 if frozen != data:
                     pixels = pixel_difference(frozen, data) if kind == "png" else None
@@ -374,14 +422,16 @@ def svgs(decks: Path, out: Path) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("command", choices=("write", "write-marks", "check", "svgs"))
+    parser.add_argument("command", choices=("write", "write-marks", "write-agent", "check", "svgs", "agents"))
     parser.add_argument("--out", type=Path, help="check: write each render that differs here; svgs: where to write")
     parser.add_argument("--decks", type=Path, help="svgs: every .pptx below this folder")
     args = parser.parse_args(argv)
-    if args.command == "svgs":
+    if args.command in ("svgs", "agents"):
         if args.decks is None or args.out is None:
-            parser.error("svgs needs --decks and --out")
-        return svgs(args.decks, args.out)
+            parser.error(f"{args.command} needs --decks and --out")
+        return (svgs if args.command == "svgs" else agents)(args.decks, args.out)
+    if args.command == "write-agent":
+        return write_agent()
     if args.command == "write-marks":
         return write_marks()
     return write() if args.command == "write" else check(args.out)

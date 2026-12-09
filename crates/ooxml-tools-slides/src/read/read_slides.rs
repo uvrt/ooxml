@@ -2,18 +2,23 @@
 //! (and layouts and masters by their keys) it is asked for, checked and in order once each
 //! ([`targets`]); `outline` as Markdown paged by characters; `compact` as rows paged by
 //! shape (`crate::read::compact`); `geometry` as entries paged by shape
-//! (`crate::read::geometry`). `svg` waits for the agent view (R4): refused as not supported.
+//! (`crate::read::geometry`); `svg` as each slide's agent view (`ooxml_slides_render::agent`),
+//! addressed by the tools' shape ids (`data-id`), paged by slide ([`svg`]).
 //!
 //! Must not: change the deck.
 
 use crate::args::{ReadSlides, ReadSlidesDetail};
-use crate::call::{DeckCall, SERVED};
+use crate::call::DeckCall;
+use crate::checks::Measuring;
 use crate::read::compact::{self, Listed};
 use crate::read::geometry::{self, Placed};
 use crate::read::outline::{outline, ReadError};
 use ooxml_base::pyfmt::repr_str;
 use ooxml_base::Cancel;
 use ooxml_slides::{Deck, SlideEntry, SlidesError};
+use ooxml_slides_layout::resolve::Layer;
+use ooxml_slides_layout::resolve_slide;
+use ooxml_slides_render::{agent_slide, pptx2svg_address, AgentView};
 use ooxml_tools::paging::{page_list, page_text};
 use ooxml_tools::{Done, Failure, IntOrStr, Refusal, ToolError, TryCall, WayOut};
 use serde_json::{json, Map, Value};
@@ -71,12 +76,8 @@ pub fn read_slides(args: &ReadSlides, call: &DeckCall<'_>, _: &dyn Cancel) -> Re
     if args.detail == ReadSlidesDetail::Geometry {
         return geometry(args, call, &chosen, !templates.is_empty());
     }
-    if args.detail != ReadSlidesDetail::Outline {
-        let way_out = WayOut::names(SERVED).unwrap_or_else(|| WayOut::one(Value::from(SERVED[0])));
-        return Err(ToolError::not_supported(
-            &format!("ppt_read_slides {detail} on a deck"),
-            way_out,
-        ));
+    if args.detail == ReadSlidesDetail::Svg {
+        return svg(args, call, &chosen);
     }
     let entries: Vec<&SlideEntry> = chosen
         .iter()
@@ -219,6 +220,100 @@ fn geometry(
     done.total = u64::try_from(total).ok();
     done.next_cursor = next;
     Ok(done)
+}
+
+/// `svg`: each slide's agent view, whole slides a page within the reply's room, the first
+/// always (0.1's `_svg`). A cursor that names no page starts at the first.
+fn svg(args: &ReadSlides, call: &DeckCall<'_>, chosen: &[Target]) -> Result<Done<Value>, ToolError> {
+    let deck = call.deck;
+    let numbers: Vec<usize> = chosen
+        .iter()
+        .filter_map(|t| match t {
+            Target::Slide(n) => Some(*n),
+            Target::Template(_) => None,
+        })
+        .collect();
+    let budget = call.limits.result_chars.saturating_sub(MARGIN);
+    let cursor = args.cursor.as_deref();
+    let start = cursor
+        .and_then(|c| c.strip_prefix('c'))
+        .filter(|d| !d.is_empty() && d.chars().all(|c| c.is_ascii_digit()))
+        .and_then(|d| d.parse::<usize>().ok())
+        .unwrap_or(0);
+    if start >= numbers.len() && !numbers.is_empty() {
+        let first = TryCall {
+            tool: "ppt_read_slides".into(),
+            arguments: match json!({"doc": args.doc, "detail": "svg"}) {
+                Value::Object(map) => map,
+                _ => Map::new(),
+            },
+            fill: Vec::new(),
+        };
+        return Err(ToolError::refusal(
+            Refusal::InvalidArguments,
+            format!("cursor {} is past the end", repr_str(cursor.unwrap_or(""))),
+            WayOut::call(first),
+        )
+        .at("cursor"));
+    }
+    let measuring = call.measuring();
+    let mut pages = Vec::new();
+    let mut used = 0;
+    for &number in numbers.iter().skip(start) {
+        let entry = deck
+            .slides()
+            .get(number - 1)
+            .ok_or_else(|| ToolError::internal(format!("slide {number} is gone"), "ppt_read_slides"))?;
+        let view = agent_view(deck, entry, &measuring).map_err(|why| {
+            let way_out = WayOut::names(["outline", "geometry", "compact"])
+                .unwrap_or_else(|| WayOut::one(Value::from("outline")));
+            ToolError::refusal(
+                Refusal::Refused,
+                format!("the SVG view is not available: {why}"),
+                way_out,
+            )
+        })?;
+        let chars = view.chars().count();
+        if !pages.is_empty() && used + chars > budget {
+            break;
+        }
+        pages.push(json!({"slide": format!("s:{}", entry.id), "n": number, "chars": chars, "svg": view}));
+        used += chars;
+    }
+    let end = start + pages.len();
+    let shown: Vec<Target> = numbers
+        .iter()
+        .skip(start)
+        .take(pages.len())
+        .map(|n| Target::Slide(*n))
+        .collect();
+    let mut done = Done::new(format!("SVG view of slide(s) {}", span(&shown)));
+    done.data = Some(Value::Array(pages));
+    done.total = u64::try_from(numbers.len()).ok();
+    done.next_cursor = (end < numbers.len()).then(|| format!("c{end}"));
+    Ok(done)
+}
+
+/// Slide `entry`'s agent view, each shape addressed by its id as the tools take it
+/// (`256.4`; a layout's and master's own shapes `lay:`/`mst:` and their `cNvPr@id`, as 0.1
+/// left them).
+fn agent_view(deck: &Deck, entry: &SlideEntry, measuring: &Measuring<'_>) -> Result<String, String> {
+    let slide = resolve_slide(deck, entry)
+        .map_err(|e| e.to_string())?
+        .ok_or("its part reads as nothing")?;
+    let index = deck.shape_index(&entry.part).map_err(|e| e.to_string())?;
+    let measure = measuring.measure(deck, &slide);
+    let fitting = measuring.fitting(deck, entry, &measure);
+    let fallback = pptx2svg_address(entry.id);
+    let address = |layer: Layer, path: &[usize], id: &str| match (layer, index.local_at(path)) {
+        (Layer::Slide, Some(local)) => format!("{}.{local}", entry.id),
+        _ => fallback(layer, path, id),
+    };
+    let view = AgentView {
+        attribute: "data-id",
+        address: &address,
+    };
+    agent_slide(deck, entry, &slide, &fitting, &view).map_err(|e| e.to_string())
 }
 
 /// A read's error as the reply says it (`save_document`'s outline says it the same).

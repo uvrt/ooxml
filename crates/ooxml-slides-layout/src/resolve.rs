@@ -24,6 +24,7 @@
 //! Must not: lay text out, measure (beyond a diagram's drawing made in [`crate::diagram`]), draw, load a picture, or hold a rule another module
 //! here owns (placeholders, the text chain).
 
+use crate::naming;
 use crate::placeholder::{self, Chain};
 use crate::text::{self, Inherited, ResolvedBody, Resolving, StyleChain};
 use crate::text_chain::Holder;
@@ -35,7 +36,7 @@ use ooxml_drawingml::read::tree::Compatibility;
 use ooxml_drawingml::resolve::{self, Resolved, ResolvedBlipEffects, ResolvedEffects, ResolvedOutline, ResolvedThreeD};
 use ooxml_drawingml::source::{EffectList, Fill, Geometry, Outline, ShapeStyle, StyleRef, ThreeD, Xfrm};
 use ooxml_drawingml::text::{ListStyle, TextBody};
-use ooxml_drawingml::tree::{Frame, Node, NodeInfo, Shape, TextRect};
+use ooxml_drawingml::tree::{Connector, Frame, Node, NodeInfo, Shape, TextRect};
 use ooxml_slides::model::{Background, LayoutPart, MasterPart, NotesPart, Sheet, SlidePart};
 use ooxml_slides::{Deck, PartKind, SlideEntry, SlidesError};
 use std::sync::Arc;
@@ -60,6 +61,9 @@ pub struct Paint {
     pub fill: Resolved,
     /// The part its relationships are read in.
     pub part: String,
+    /// The theme name of the colour the agent view shows of it, where a theme slot chose it
+    /// ([`crate::naming`]).
+    pub name: Option<String>,
 }
 
 /// Where a shape's fill is chosen along its chain: the nearest `a:spPr` that states a fill,
@@ -100,6 +104,8 @@ pub struct ShapeLook {
     pub fill_source: Option<FillSource>,
     /// The outline.
     pub outline: Option<ResolvedOutline>,
+    /// The theme name of the outline's colour ([`crate::naming`]).
+    pub outline_name: Option<String>,
     /// The text, where the shape has a body (an empty placeholder shows none).
     pub text: Option<ResolvedBody>,
     /// Where its text box sits when it is not the shape's frame (`dsp:txXfrm`, a SmartArt
@@ -118,6 +124,8 @@ pub enum Kind {
         geometry: Geometry,
         /// The outline.
         outline: Option<ResolvedOutline>,
+        /// The theme name of the outline's colour ([`crate::naming`]).
+        outline_name: Option<String>,
     },
     /// A picture: its own geometry, outline and picture effects (the picture itself is the
     /// painter's).
@@ -425,8 +433,7 @@ impl<'d> SheetContext<'d> {
                 group
                     .fill
                     .as_ref()
-                    .and_then(|f| self.fill(f, None, groups.last(), &self.part))
-                    .map(|p| p.fill),
+                    .and_then(|f| self.fill(f, None, groups.last(), &self.part)),
             );
             node = group.children.get(index)?;
         }
@@ -462,7 +469,7 @@ impl<'d> SheetContext<'d> {
         path: &[usize],
         (part, holder): (&str, Holder),
         layer: Layer,
-        groups: &mut Vec<Resolved>,
+        groups: &mut Vec<Paint>,
     ) -> Option<Element> {
         let info = info_of(node);
         if !self.hidden_too && info.is_some_and(|i| i.hidden) {
@@ -483,13 +490,7 @@ impl<'d> SheetContext<'d> {
             Node::Shape(shape) => self.element_of_shape(shape, path, (part, holder), layer, groups),
             Node::Connector(c) => Element {
                 effects: self.shape_effects(c.effects.as_ref(), c.style.as_ref()),
-                ..plain(
-                    c.xfrm.as_ref(),
-                    Kind::Connector {
-                        geometry: c.geometry.clone().unwrap_or_else(rect),
-                        outline: self.shape_outline(c.outline.as_ref(), c.style.as_ref()),
-                    },
-                )
+                ..plain(c.xfrm.as_ref(), self.connector(c))
             },
             Node::Picture(p) => {
                 let (chain, layout, master) = self.chain(p.placeholder.as_ref());
@@ -519,11 +520,7 @@ impl<'d> SheetContext<'d> {
             Node::Group(g) => {
                 let transform = transform_of(g.xfrm.as_ref());
                 let child = g.child_xfrm.as_ref().map_or(transform, |x| transform_of(Some(x)));
-                let fill = g
-                    .fill
-                    .as_ref()
-                    .and_then(|f| self.fill(f, None, groups.last(), part))
-                    .map(|p| p.fill);
+                let fill = g.fill.as_ref().and_then(|f| self.fill(f, None, groups.last(), part));
                 let pushed = fill.is_some();
                 groups.extend(fill);
                 let mut children = Vec::new();
@@ -543,6 +540,16 @@ impl<'d> SheetContext<'d> {
             Node::Table(t) => plain(t.xfrm.as_ref(), Kind::Table(Box::new(self.table(t, part)))),
             Node::Frame(f) => plain(f.xfrm.as_ref(), self.frame(f, path, part, layer)),
         })
+    }
+
+    /// A connector's kind: its geometry (a rectangle where it states none) and its line.
+    fn connector(&self, c: &Connector) -> Kind {
+        let (outline, outline_name) = self.shape_outline(c.outline.as_ref(), c.style.as_ref());
+        Kind::Connector {
+            geometry: c.geometry.clone().unwrap_or_else(rect),
+            outline,
+            outline_name,
+        }
     }
 
     /// What a graphic frame is: a diagram drawn from its cached drawing, else the frame.
@@ -622,7 +629,7 @@ impl<'d> SheetContext<'d> {
         path: &[usize],
         (part, holder): (&str, Holder),
         layer: Layer,
-        groups: &[Resolved],
+        groups: &[Paint],
     ) -> Element {
         let (chain, layout_node, master_node) = self.chain(shape.placeholder.as_ref());
         let (layout_shape, master_shape) = (as_shape(layout_node), as_shape(master_node));
@@ -662,7 +669,7 @@ impl<'d> SheetContext<'d> {
         let outline = along
             .iter()
             .find_map(|(s, p)| s.and_then(|s| s.outline.as_ref()).map(|o| (o, *p)));
-        let outline = self.shape_outline(outline.map(|(o, _)| o), style);
+        let (outline, outline_name) = self.shape_outline(outline.map(|(o, _)| o), style);
         let kind = shape.placeholder.as_ref().map(|ph| placeholder::kind(ph).to_owned());
         let text = shape.text.as_ref().map(|body| {
             self.text(
@@ -694,6 +701,7 @@ impl<'d> SheetContext<'d> {
                 fill,
                 fill_source,
                 outline,
+                outline_name,
                 text,
                 text_transform: shape.text_xfrm.as_ref().map(|x| transform_of(Some(x))),
             })),
@@ -707,7 +715,7 @@ impl<'d> SheetContext<'d> {
         along: &[(Option<&Shape>, &str); 3],
         layers: [Layer; 3],
         styled: Option<(&ShapeStyle, Layer)>,
-        groups: &[Resolved],
+        groups: &[Paint],
     ) -> (Option<Paint>, Option<FillSource>) {
         let stated = along
             .iter()
@@ -832,22 +840,25 @@ impl<'d> SheetContext<'d> {
             .flatten()
     }
 
-    /// A stated fill, `phClr` as `reference`, read in `part`: as PowerPoint takes it (a
-    /// pattern missing a colour black on white, [`ooxml_render::POWERPOINT`]).
-    fn fill(
-        &self,
-        fill: &Fill,
-        reference: Option<UnroundedColour>,
-        group: Option<&Resolved>,
-        part: &str,
-    ) -> Option<Paint> {
-        let fill = fill.as_stated(ooxml_render::POWERPOINT.unstated_pattern_colours)?;
-        resolve::fill(&self.colours, &fill, reference, group)
+    /// The theme name of a style reference's colour ([`naming`]).
+    fn reference_name(reference: &StyleRef) -> Option<String> {
+        naming::colour_name(reference.colour.as_ref()?, None)
+    }
+
+    /// A stated fill, `phClr` as `reference`'s colour, inside a group filled as `group`, read
+    /// in `part`: as PowerPoint takes it (a pattern missing a colour black on white,
+    /// [`ooxml_render::POWERPOINT`]); named as [`naming`] names it.
+    fn fill(&self, stated: &Fill, reference: Option<&StyleRef>, group: Option<&Paint>, part: &str) -> Option<Paint> {
+        let fill = stated.as_stated(ooxml_render::POWERPOINT.unstated_pattern_colours)?;
+        let colour = reference.and_then(|r| self.reference_colour(r));
+        let reference_name = reference.and_then(Self::reference_name);
+        resolve::fill(&self.colours, &fill, colour, group.map(|g| &g.fill))
             .ok()
             .flatten()
             .map(|fill| Paint {
                 fill,
                 part: part.to_owned(),
+                name: naming::fill_name(stated, reference_name.as_deref(), group.and_then(|g| g.name.as_deref())),
             })
     }
 
@@ -856,7 +867,7 @@ impl<'d> SheetContext<'d> {
     fn fill_reference(&self, reference: &StyleRef) -> Option<Paint> {
         let stated = self.style_fill(reference.idx)?;
         let (_, part) = self.theme.as_ref()?;
-        self.fill(stated, self.reference_colour(reference), None, part)
+        self.fill(stated, Some(reference), None, part)
     }
 
     /// The theme fill an `a:fillRef` or `p:bgRef` of index `idx` names, as stated (`phClr`
@@ -886,20 +897,38 @@ impl<'d> SheetContext<'d> {
 
     /// A shape's own line over the theme line its `lnRef` names, attribute by attribute; an
     /// own `a:noFill` turns it off.
-    fn shape_outline(&self, own: Option<&Outline>, style: Option<&ShapeStyle>) -> Option<ResolvedOutline> {
-        let reference = style.and_then(|s| s.line.as_ref()).and_then(|r| self.line_reference(r));
+    /// With it, the theme name of its colour ([`naming`]): the own line's where it draws a
+    /// colour, else the theme line's, its `phClr` named by the reference's colour.
+    fn shape_outline(
+        &self,
+        own: Option<&Outline>,
+        style: Option<&ShapeStyle>,
+    ) -> (Option<ResolvedOutline>, Option<String>) {
+        let line_ref = style.and_then(|s| s.line.as_ref());
+        let reference = line_ref.and_then(|r| self.line_reference(r));
+        let reference_name = || {
+            let r = line_ref?;
+            let index = usize::try_from(r.idx.checked_sub(1)?).ok()?;
+            let stated = self.theme.as_ref()?.0.formats.line_styles.get(index)?;
+            naming::fill_name(stated.fill.as_ref()?, Self::reference_name(r).as_deref(), None)
+        };
+        let own_name = |own: &Outline| naming::fill_name(own.fill.as_ref()?, None, None);
         let Some(own) = own else {
-            return reference;
+            let name = reference.as_ref().and_then(|_| reference_name());
+            return (reference, name);
         };
         let resolved = self.outline(own, None);
         let Some(mut merged) = reference else {
-            return resolved;
+            let name = resolved.as_ref().and_then(|_| own_name(own));
+            return (resolved, name);
         };
         if own.fill == Some(Fill::None) {
-            return None;
+            return (None, None);
         }
+        let mut name = reference_name();
         if let Some(fill) = resolved.as_ref().and_then(|r| r.fill.clone()) {
             merged.fill = Some(fill);
+            name = own_name(own);
         }
         if let Some(width) = own.width {
             merged.width = width;
@@ -922,7 +951,7 @@ impl<'d> SheetContext<'d> {
         if own.tail.is_some() {
             merged.tail.clone_from(&own.tail);
         }
-        Some(merged)
+        (Some(merged), name)
     }
 
     /// `a:lnRef`: the theme's line style `idx` (1-based; 0 none).

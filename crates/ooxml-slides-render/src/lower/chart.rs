@@ -19,7 +19,7 @@ use super::{faces, Lowering, Scope};
 use ooxml_chart::layout::text::east_asian_family;
 use ooxml_chart::layout::{
     accent_colours, chart_text_body, drawable_plots, lay_out, office_2007, sources::default_font_size, ChartInput,
-    ChartStyle, Resolve,
+    ChartStyle, Laid, Resolve,
 };
 use ooxml_chart::model::Chart;
 use ooxml_chart::rules::POWERPOINT;
@@ -91,6 +91,24 @@ impl Lowering<'_> {
     /// The chart `element` shows, laid out in its frame; `None` where it does not read,
     /// holds nothing the layout draws, or has no area.
     pub(super) fn chart(&self, element: &Resolved, scope: Scope<'_>) -> Option<Element> {
+        let mut children = self.chart_laid(element, scope)?.elements;
+        name_east_asian_faces(&mut children);
+        let (width, height) = (element.transform.extent_width, element.transform.extent_height);
+        Some(Element::Group(Box::new(Group {
+            transform: element.transform,
+            child_transform: Transform::of(0.0, 0.0, width, height),
+            children,
+            meta: self.meta(element, scope, None),
+        })))
+    }
+
+    /// The chart `element` (a frame of the sheet's own tree) shows, laid out in its frame;
+    /// `None` where it does not read, holds nothing the layout draws, or has no area.
+    pub(crate) fn laid_chart(&self, element: &Resolved) -> Option<Laid> {
+        self.chart_laid(element, self.sheet(element.layer)?)
+    }
+
+    fn chart_laid(&self, element: &Resolved, scope: Scope<'_>) -> Option<Laid> {
         let Some(Node::Frame(frame)) = Self::node(element, scope) else {
             return None;
         };
@@ -127,14 +145,7 @@ impl Lowering<'_> {
             locale: &ooxml_numfmt::Locale::default(),
             default_title: Some(DEFAULT_TITLE.to_owned()),
         };
-        let mut children = lay_out(&input).elements;
-        name_east_asian_faces(&mut children);
-        Some(Element::Group(Box::new(Group {
-            transform: element.transform,
-            child_transform: Transform::of(0.0, 0.0, width, height),
-            children,
-            meta: self.meta(element, scope, None),
-        })))
+        Some(lay_out(&input))
     }
 }
 

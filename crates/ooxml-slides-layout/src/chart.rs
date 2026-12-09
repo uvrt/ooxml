@@ -65,12 +65,14 @@ impl ChartScope<'_> {
     #[must_use]
     pub fn fill(&self, fill: &Fill) -> Option<Paint> {
         let fill = fill.as_stated(ooxml_render::POWERPOINT.unstated_pattern_colours)?;
+        let name = crate::naming::fill_name(&fill, None, None);
         resolve::fill(self.colours(), &fill, None, None)
             .ok()
             .flatten()
             .map(|fill| Paint {
                 fill,
                 part: self.part.clone(),
+                name,
             })
     }
 

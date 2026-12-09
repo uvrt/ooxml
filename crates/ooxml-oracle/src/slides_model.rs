@@ -361,6 +361,7 @@ fn element(e: &Element, out: &mut Map<String, J>) {
         Kind::Connector {
             geometry: g,
             outline: o,
+            ..
         } => {
             fields.insert("geometry".into(), geometry(g));
             fields.insert("outline".into(), opt(o.as_ref(), outline));
