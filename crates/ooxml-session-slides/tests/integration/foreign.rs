@@ -212,3 +212,22 @@ fn the_feed_shows_their_version() {
     let changed = changes["pages"]["changed"].as_array().unwrap();
     assert!(changed.iter().any(|p| p["slide"] == json!(256)), "{changes:?}");
 }
+
+#[test]
+fn the_feeds_token_with_its_field_key_is_a_base() {
+    let s = session();
+    let d = open(&s, DECK);
+    let changes = s.feed(&d, None, true, &CallContext::default()).unwrap().changes;
+    let base = changes["token"].as_str().unwrap().to_owned();
+    assert!(base.contains('~'), "a deck's token names its field key: {base}");
+    let bytes = s.save(&d).unwrap();
+    let file = theirs(&bytes, |o, doc| set_text(o, doc, "256.2", "their words"));
+    let done = refresh(&s, &d, &base, file.clone()).unwrap();
+    assert!(done.changed);
+    // another session's token, field key and all, is no base here
+    let stranger = format!("0000000000000000-1~{}", base.rsplit_once('~').unwrap().1);
+    assert!(matches!(
+        refresh(&s, &d, &stranger, file),
+        Err(SessionError::RefreshBase(_))
+    ));
+}

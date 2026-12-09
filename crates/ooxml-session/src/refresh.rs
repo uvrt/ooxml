@@ -167,13 +167,13 @@ impl Session {
 
     /// The seq a refresh's `base` token names: this session's, at or below `head`.
     fn base_of(&self, base: &str, head: u64) -> Result<u64, SessionError> {
-        let stale = || SessionError::RefreshBase(format!("{base:?} is not a version this session gave"));
-        let (nonce, seq) = base.rsplit_once('-').ok_or_else(stale)?;
-        let seq: u64 = seq.parse().map_err(|_| stale())?;
-        if nonce != self.nonce || seq > head {
-            return Err(stale());
+        // the feed's own reading of its tokens (a deck's field key, `~<hash>`, set aside)
+        match crate::feed::since_seq(base, &self.nonce) {
+            Some(seq) if seq <= head => Ok(seq),
+            _ => Err(SessionError::RefreshBase(format!(
+                "{base:?} is not a version this session gave"
+            ))),
         }
-        Ok(seq)
     }
 }
 
