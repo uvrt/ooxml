@@ -19,6 +19,7 @@ mod drawing;
 mod editor;
 mod format;
 mod model;
+mod new_deck;
 mod undo_scope;
 
 pub use call::SlidesCall;

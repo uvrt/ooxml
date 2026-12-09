@@ -211,14 +211,21 @@ fn new_document(call: &OwnCall<'_>) -> Result<ToolResult<Value>, ToolError> {
             OpenRefused::Limit(message) => ToolError::failure(Failure::Limit, message),
             other => ToolError::internal(other.to_string(), "new_document:open"),
         })?;
-    let mut data = call.session.described(&id);
     let opened = session
         .snapshot(&id)
         .map_err(|e| ToolError::internal(e.to_string(), "new_document"))?;
-    if let Some(summary) = session.format_doc(&id).ok().and_then(|f| f.summary(opened.any())) {
-        data.insert("summary".into(), Value::Object(summary));
-    }
-    let mut done = Done::new(format!("Made {} as {id}", opened.name()));
+    let doc = session.format_doc(&id).ok();
+    let (summary, data) = match doc.as_ref().and_then(|f| f.made(opened.any(), &id.to_string())) {
+        Some(worded) => worded,
+        None => {
+            let mut data = call.session.described(&id);
+            if let Some(summary) = doc.as_ref().and_then(|f| f.summary(opened.any())) {
+                data.insert("summary".into(), Value::Object(summary));
+            }
+            (format!("Made {} as {id}", opened.name()), data)
+        }
+    };
+    let mut done = Done::new(summary);
     done.created.push(id.to_string());
     done.data = Some(Value::Object(data));
     Ok(of_document(call, &id, done))
