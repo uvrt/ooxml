@@ -43,6 +43,14 @@ pub trait DeckEditor {
     /// # Errors
     /// The edit's refusal, nothing changed; the store's, as a tool's error.
     fn run(&self, edit: &dyn DeckEdit) -> Result<Edited, ToolError>;
+
+    /// Run `edit` on the deck as it is now and keep none of what it wrote, only the ids it
+    /// drew, which the ledger keeps (0.1's preview: an id a preview handed out is not handed
+    /// out again); what it returned.
+    ///
+    /// # Errors
+    /// The edit's refusal; the store's, as a tool's error.
+    fn preview(&self, edit: &dyn DeckEdit) -> Result<Value, ToolError>;
 }
 
 /// What running an edit did.
