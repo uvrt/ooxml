@@ -15,3 +15,6 @@ ooxml-text.workspace = true
 
 [lints]
 workspace = true
+
+[dev-dependencies]
+usvg.workspace = true

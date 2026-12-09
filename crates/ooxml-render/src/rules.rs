@@ -7,7 +7,8 @@
 
 use crate::bevel::Bevels;
 use ooxml_drawingml::layout::{
-    AutoNumbers, Autofit, BlankParagraphs, ColumnFlow, FirstBaseline, FirstLine, LayoutRules, TabAdvance, WordArtVert,
+    AutoNumbers, Autofit, BlankParagraphs, ColumnFlow, FirstBaseline, FirstLine, Justify, LayoutRules, TabAdvance,
+    WordArtVert,
 };
 use ooxml_drawingml::source::UnstatedPatternColours;
 use ooxml_fonts::FallbackOrder;
@@ -120,6 +121,8 @@ pub struct DrawingRules {
     pub hanging_punctuation: bool,
     /// Whether `anchorCtr` centres the text across the box as a block.
     pub anchor_centre: bool,
+    /// Whether justified paragraphs are spread, and where a justified body stands.
+    pub justify: Justify,
     /// How a shape's 3-D is drawn from the front (`None`: drawn flat).
     pub bevels: Option<&'static Bevels>,
 }
@@ -201,6 +204,7 @@ impl DrawingRules {
             tabs: self.tabs,
             hanging_punctuation: self.hanging_punctuation,
             anchor_centre: self.anchor_centre,
+            justify: self.justify,
         }
     }
 }
@@ -266,6 +270,11 @@ pub const POWERPOINT: DrawingRules = DrawingRules {
     // the widest line to the middle of the inset box across the lines (along them for
     // vertical text: the box is turned); a stacked body's columns to its middle top to bottom.
     anchor_centre: true,
+    // Measured (justify-just-2026-12-09, justify-dist-2026-12-09, justify-anchor-2026-12-09;
+    // observations/text-justify.json): `just` spreads a line's spaces (else an East Asian
+    // line's gaps), `dist` its spaces up to half an em and then every gap, after the line's
+    // last tab; `bodyPr@anchor` `just` and `dist` stand at the bottom.
+    justify: Justify::Measured,
     // Measured (bevel-front-2026-12-08; powerpoint/observations/bevel-front.json): see
     // `crate::bevel::POWERPOINT`.
     bevels: Some(&crate::bevel::POWERPOINT),
@@ -311,6 +320,9 @@ pub const WORD: DrawingRules = DrawingRules {
     hanging_punctuation: false,
     // Unmeasured in Word: `anchorCtr` read but not honoured, as today (byte-equality).
     anchor_centre: false,
+    // Word's DrawingML text is kept ragged, as today (byte-equality); Word's body text is
+    // justified by ooxml-word-layout.
+    justify: Justify::Ragged,
     // Unmeasured in Word: its reader skips `a:scene3d` and `a:sp3d`; drawn flat, as today.
     bevels: None,
 };

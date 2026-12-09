@@ -79,6 +79,18 @@ id = "image-cache-bytes-per-document-2026-12-08"
 reason = "Limits.image_cache_bytes bounds each document's image store, not one store for the whole host as 0.1's toolbox did, since sessions can live in separate worker processes; main's ruling"
 
 [[decision]]
+id = "justify-anchor-2026-12-09"
+reason = "bodyPr anchor just and dist stand at the bottom, as b, on screen and in the PDF (powerpoint/observations/text-justify.json, anchor cases); lane ph4-jt, main's ruling"
+
+[[decision]]
+id = "justify-dist-2026-12-09"
+reason = "dist stretches every line, the last included: each space up to half an em less its advance, the rest over every gap between characters, after the line's last tab (powerpoint/observations/text-justify.json); lane ph4-jt, main's ruling"
+
+[[decision]]
+id = "justify-just-2026-12-09"
+reason = "just, justLow and thaiDist stretch every line but a paragraph's last over its spaces after its last tab, else an East Asian line's gaps (not justLow) (powerpoint/observations/text-justify.json); 0.3.10 drew them ragged; lane ph4-jt, main's ruling"
+
+[[decision]]
 id = "keyed-way-out-row-2026-12-06"
 reason = "a keyed write's way out names the item's row, not 0.1's Python allocate call; main's ruling"
 
