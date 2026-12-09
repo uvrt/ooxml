@@ -140,6 +140,8 @@ fn message_of(code: &str) -> &'static str {
         "not_expected" => "the cell does not hold what the call expected",
         "not_empty" => "the cell holds a value or a formula, which a block is not written over unless asked",
         "table_overlap" => "a table or an AutoFilter is there, which a block is never written over",
+        "bad_table_name" => "not a name Excel gives a table",
+        "bad_table_style" => "not a table style the workbook has",
         "totals_referenced" => {
             "something refers to the table's totals row by address, and the row would move down from under it"
         }

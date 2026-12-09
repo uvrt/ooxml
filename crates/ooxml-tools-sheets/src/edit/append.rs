@@ -41,15 +41,16 @@ const WRITTEN_KEYS: [&str; 5] = ["written", "changed", "invalid", "unchecked", "
 /// Where this module's internal errors say they came from.
 const WHERE: &str = "tools-sheets:append";
 
-/// `xlsx_write_table` at `t:<table>` (`at`, its spaces taken off): `rows` appended.
+/// `xlsx_write_table` at `t:<table>` (`at`, its spaces taken off): `rows` appended, the call's
+/// `headers` (a dataset's columns, with `from`) ignored; `notes` the call's so far.
 pub(super) fn append(
     args: &XlsxWriteTable,
     call: &BookCall<'_>,
     at: &str,
-    rows: Vec<Vec<Option<Given>>>,
+    (rows, headers): (Vec<Vec<Option<Given>>>, &[String]),
+    mut notes: Vec<String>,
 ) -> Result<ToolResult<Value>, ToolError> {
-    let mut notes = Vec::new();
-    if args.headers.as_ref().is_some_and(|h| !h.is_empty()) {
+    if !headers.is_empty() {
         notes.push("headers ignored: the table's columns name its cells".to_owned());
     }
     let given = |text: &Option<String>| text.as_ref().is_some_and(|t| !t.is_empty());
