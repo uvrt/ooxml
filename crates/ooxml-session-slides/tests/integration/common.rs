@@ -59,6 +59,11 @@ pub fn session() -> Session {
 
 /// A session of decks in `format`.
 pub fn session_of(format: SlidesFormat) -> Session {
+    session_configured(format, SessionConfig::default())
+}
+
+/// A session of decks in `format` configured as `config` says (its locale).
+pub fn session_configured(format: SlidesFormat, config: SessionConfig) -> Session {
     let context = Context {
         fonts: Arc::new(NoFonts),
         parts: Arc::new(NoParts),
@@ -69,7 +74,7 @@ pub fn session_of(format: SlidesFormat) -> Session {
         locale: Locale::default(),
     };
     let formats: Vec<Arc<dyn Format>> = vec![Arc::new(format)];
-    Session::new(SessionConfig::default(), context, formats)
+    Session::new(config, context, formats)
 }
 
 /// `name` called with `arguments` in `context`, its reply as JSON.
