@@ -15,21 +15,24 @@
 //!   them apart;
 //! - one slide's PNG ([`png`]): the font bundle's faces, the way-in passes (pictures converted
 //!   to sRGB, metafile pictures written inline, SVG pictures sized in pixels), drawn by
-//!   `ooxml-raster`.
+//!   `ooxml-raster`;
+//! - a layout's or master's template view ([`template`]): drawn as a slide is, with 0.3.10's
+//!   wireframe over its placeholders.
 //!
 //! Must not: resolve inheritance (`ooxml-slides-layout` does), lay text out
 //! (`ooxml_drawingml::layout`, through the painter), paint (`ooxml-render`), or keep anything
 //! between renders but the faces and converted pictures a caller holds ([`SlideRaster`]). Every value is `Send + Sync`; nothing depends on an interpreter lock.
 //!
-//! Charts are laid out by `ooxml-chart` under PowerPoint's rules ([`lower::chart`]). Not drawn
-//! yet: template views.
+//! Charts are laid out by `ooxml-chart` under PowerPoint's rules ([`lower::chart`]).
 #![forbid(unsafe_code)]
 
 pub mod document;
 pub mod fonts;
 pub mod lower;
 pub mod png;
+pub mod template;
 
 pub use document::{render_slide, Drawn, RenderOptions, SlideParts, SlideSvg};
 pub use fonts::SlideFonts;
 pub use png::{SlidePictureNote, SlidePng, SlideRaster};
+pub use template::render_template;

@@ -10,6 +10,7 @@ use ooxml_slides::matching::SlideShape;
 use ooxml_slides::Deck;
 use ooxml_slides_layout::SheetContext;
 use ooxml_tools::ToolError;
+use ooxml_xml::Element;
 
 const WHERE: &str = "tools-slides:like_shapes";
 
@@ -18,6 +19,14 @@ const WHERE: &str = "tools-slides:like_shapes";
 /// # Errors
 /// An internal error for a part the deck cannot read.
 pub(crate) fn top_shapes(deck: &Deck, part: &str) -> Result<Vec<SlideShape>, ToolError> {
+    Ok(top_elements(deck, part)?.into_iter().map(|(shape, _)| shape).collect())
+}
+
+/// [`top_shapes`], each with its element.
+///
+/// # Errors
+/// An internal error for a part the deck cannot read.
+pub(crate) fn top_elements(deck: &Deck, part: &str) -> Result<Vec<(SlideShape, Element)>, ToolError> {
     let internal = |e: ooxml_slides::SlidesError| ToolError::internal(e.to_string(), WHERE);
     let sheet = Sheet::of(deck, part).map_err(internal)?;
     let context = SheetContext::new(deck, part).map_err(internal)?;
@@ -31,7 +40,8 @@ pub(crate) fn top_shapes(deck: &Deck, part: &str) -> Result<Vec<SlideShape>, Too
                 .and(context.as_ref())
                 .and_then(|c| c.placement(&shape.path)?.frame)
                 .map(|f| -> Frame { (whole(f.x), whole(f.y), whole(f.width), whole(f.height)) });
-            SlideShape::read(shape.element, shape.local.clone(), shape.bounds(inherited))
+            let read = SlideShape::read(shape.element, shape.local.clone(), shape.bounds(inherited));
+            (read, shape.element.clone())
         })
         .collect())
 }
