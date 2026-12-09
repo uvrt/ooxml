@@ -1,7 +1,8 @@
 //! Owns: a slide's PNG as pptx2svg 0.3.10 draws it with resvg ([`SlideRaster`]): the faces it
 //! is handed -- the ooxml-fonts bundle's files read where they are installed, in order of
 //! file name, no system font, the generic families pointed at the bundle (ooxml-common's
-//! `GENERIC_FAMILY_DEFAULTS`) -- read once for a deck or a process; the passes its SVG takes on
+//! `GENERIC_FAMILY_DEFAULTS`) -- read once for a process, and a deck's embedded faces ahead
+//! of them ([`SlideRaster::with_faces`]); the passes its SVG takes on
 //! the way in, in 0.3.10's order: pictures converted to sRGB through the profile they carry
 //! (`ooxml_raster::SrgbPictures`), metafile pictures written inline (`ooxml_raster::inline`),
 //! SVG pictures sized in pixels (`ooxml_raster::PixelSizedPictures`); and the drawing itself
@@ -75,11 +76,38 @@ fn font_files(folder: &Path) -> Vec<PathBuf> {
 #[derive(Debug)]
 pub struct SlideRaster {
     fonts: FontSet,
-    srgb: SrgbPictures,
-    sized: PixelSizedPictures,
+    /// Where `fonts` came from, for a deck's own set ([`SlideRaster::with_faces`]).
+    sources: Arc<FontSources>,
+    srgb: Arc<SrgbPictures>,
+    sized: Arc<PixelSizedPictures>,
     backdrops: Backdrops,
-    pictures: HeldPictures,
+    pictures: Arc<HeldPictures>,
     scaling: PictureScaling,
+}
+
+/// The faces a host's [`SlideRaster`] was handed, by source: the system's (none with a
+/// bundle) and the files of its folders, each read once.
+#[derive(Debug)]
+struct FontSources {
+    system: Option<FontSet>,
+    folders: FontSet,
+    families: Families,
+}
+
+impl FontSources {
+    /// The set drawn with: the system's faces, then `faces` (a deck's own, as bytes), then
+    /// the folders' (resvg-py's order: the system's, the files handed over, the folders).
+    fn set(&self, faces: &[Arc<[u8]>]) -> FontSet {
+        let mut loader = match &self.system {
+            Some(system) => FontLoader::extending(system, self.families.clone()),
+            None => FontLoader::new(self.families.clone()),
+        };
+        for face in faces {
+            loader.bytes(Arc::clone(face));
+        }
+        loader.set(&self.folders);
+        loader.build()
+    }
 }
 
 impl SlideRaster {
@@ -91,24 +119,57 @@ impl SlideRaster {
     /// families.
     #[must_use]
     pub fn folders(folders: &[PathBuf], system: bool) -> SlideRaster {
-        let mut loader = if system {
-            let mut loader = FontLoader::new(Families::platform_default());
-            loader.system();
-            loader
+        let families = if system {
+            Families::platform_default()
         } else {
-            FontLoader::new(bundle_families())
+            bundle_families()
         };
+        let system = system.then(|| {
+            let mut loader = FontLoader::new(families.clone());
+            loader.system();
+            loader.build()
+        });
+        let mut loader = FontLoader::new(families.clone());
         for file in folders.iter().flat_map(|folder| font_files(folder)) {
             // a file that cannot be read is left out, as resvg-py leaves it out
             let _ = loader.file(&file);
         }
+        let sources = FontSources {
+            system,
+            folders: loader.build(),
+            families,
+        };
         SlideRaster {
-            fonts: loader.build(),
-            srgb: SrgbPictures::default(),
-            sized: PixelSizedPictures::default(),
+            fonts: sources.set(&[]),
+            sources: Arc::new(sources),
+            srgb: Arc::default(),
+            sized: Arc::default(),
             backdrops: Backdrops::default(),
-            pictures: HeldPictures::default(),
+            pictures: Arc::default(),
             scaling: PICTURES,
+        }
+    }
+
+    /// This raster for a deck that embeds `faces` (its usable cuts, decoded:
+    /// `ooxml_slides_layout::faces::DeckFaces::drawn`): the same faces with the deck's ahead
+    /// of the folders', as pptx2svg 0.3.10 handed a deck's embedded faces to resvg (the
+    /// system's faces still first, so a family the host installs draws from the host: decision
+    /// embedded-not-on-host-2026-12-02). Its pictures are held with this raster's; its
+    /// backdrops are its own, drawn with its faces. With no face, this raster's faces.
+    #[must_use]
+    pub fn with_faces(&self, faces: &[Arc<[u8]>]) -> SlideRaster {
+        SlideRaster {
+            fonts: if faces.is_empty() {
+                self.fonts.clone()
+            } else {
+                self.sources.set(faces)
+            },
+            sources: Arc::clone(&self.sources),
+            srgb: Arc::clone(&self.srgb),
+            sized: Arc::clone(&self.sized),
+            backdrops: Backdrops::default(),
+            pictures: Arc::clone(&self.pictures),
+            scaling: self.scaling,
         }
     }
 

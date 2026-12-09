@@ -39,6 +39,10 @@ id = "deck-check-misaligned-2026-12-06"
 reason = "a deck's check names a shape a little off the line its neighbours share; main's ruling"
 
 [[decision]]
+id = "deck-embedded-faces-drawn-2026-12-09"
+reason = "a deck's embedded faces draw its text, ahead of the host's folders, as 0.3.10 and PowerPoint draw them (ph4-wf/emb/shots, BetterOffice references); main's ruling"
+
+[[decision]]
 id = "deck-move-checks-moved-slide-2026-12-05"
 reason = "a slide move checks the moved slide, whose fit can change through slide-number fields; 0.1 did not; main's T5a ruling"
 
