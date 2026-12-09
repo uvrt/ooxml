@@ -999,22 +999,7 @@ impl Flow<'_> {
                     None
                 }
             };
-            let line = justify::Line {
-                segments: &segments,
-                first: line_index == 0,
-                last: line_index + 1 == count,
-                available: if line_index == 0 {
-                    place.widths.first
-                } else {
-                    place.widths.rest
-                },
-            };
-            let sizing = justify::Sizing {
-                default: sizes.default,
-                scale: sizes.scale,
-            };
-            let stops = tabs.as_ref().map(|t| t as &dyn TabStops);
-            let spread = justify::spread(paragraph, &line, self.rules.justify, stops, sizing, m);
+            let spread = self.spread(paragraph, place, &segments, (line_index, count), tabs.as_ref());
             self.push(
                 (index, paragraph),
                 (place, line_index == 0),
@@ -1022,6 +1007,34 @@ impl Flow<'_> {
                 (LineContent::Text { segments, bullet }, spread),
             );
         }
+    }
+
+    /// A wrapped line's justification (`justify::spread`): `at` is the line's index and the
+    /// paragraph's count of lines.
+    fn spread(
+        &self,
+        paragraph: &Paragraph,
+        place: &Place,
+        segments: &[DrawSegment],
+        (line_index, count): (usize, usize),
+        tabs: Option<&ParagraphTabs>,
+    ) -> Option<Spread> {
+        let line = justify::Line {
+            segments,
+            first: line_index == 0,
+            last: line_index + 1 == count,
+            available: if line_index == 0 {
+                place.widths.first
+            } else {
+                place.widths.rest
+            },
+        };
+        let sizing = justify::Sizing {
+            default: self.sizes.default,
+            scale: self.sizes.scale,
+        };
+        let stops = tabs.map(|t| t as &dyn TabStops);
+        justify::spread(paragraph, &line, self.rules.justify, stops, sizing, self.m)
     }
 
     fn picture(&mut self, paragraph: usize, x: f64, dy: Dy, size_pt: f64) {
