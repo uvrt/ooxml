@@ -45,6 +45,7 @@ mod sheet;
 pub mod source;
 mod store;
 pub mod structure;
+pub mod widths;
 pub mod write;
 
 pub use address::{

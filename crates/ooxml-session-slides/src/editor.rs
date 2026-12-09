@@ -12,11 +12,15 @@
 
 use crate::deck_reads::DeckReads;
 use crate::model::{DeckChange, DeckDoc, DeckKey};
+use crate::sheet_patch;
+use ooxml_opc::Package;
 use ooxml_session::{store_error, PartChange, PartContent};
 use ooxml_store::{Caller, Command, Error, OpTxn, Snapshot, Store, Txn};
 use ooxml_tools::{Meanwhile, ToolError};
+use ooxml_tools_slides::edit::Reads;
 use ooxml_tools_slides::edit::{Content, Working};
 use ooxml_tools_slides::{DeckEdit, DeckEditor, Edited};
+use ooxml_xml::Tree;
 use serde_json::Value;
 use std::any::Any;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -208,6 +212,8 @@ impl Command<DeckDoc> for Commit<'_> {
 
     fn prepare(&self, tx: &mut Txn<'_, DeckDoc>) -> Result<(Value, Vec<Value>), Refused> {
         let doc = tx.doc();
+        // the parts as the edit reads them, which its patches are made on
+        let on = doc.package().clone();
         // the version it starts from, as the call read it, until it changes anything
         let deck = if tx.is_empty() {
             self.decks.of(tx.base())
@@ -215,7 +221,7 @@ impl Command<DeckDoc> for Commit<'_> {
             self.decks.read(doc.package())
         }
         .map_err(|e| Refused::Tool(ToolError::internal(e.to_string(), WHERE)))?;
-        let mut working = Working::new(deck, doc.seen().clone());
+        let mut working = Working::new(deck, doc.seen().clone()).shapes_only(self.edit.reads_shapes_only());
         let out = match self.edit.prepare(&mut working) {
             Ok(out) => out,
             Err(error) => {
@@ -236,9 +242,7 @@ impl Command<DeckDoc> for Commit<'_> {
             return Err(Refused::Previewed(out));
         }
         let writes = working.finish().map_err(Refused::Tool)?;
-        for part in writes.reads.parts {
-            tx.read(DeckKey::Part(part));
-        }
+        read_keys(tx, &on, &writes.reads);
         for key in writes.reads.seen {
             tx.read(DeckKey::Seen(key));
         }
@@ -246,6 +250,19 @@ impl Command<DeckDoc> for Commit<'_> {
             tx.read(DeckKey::SlideIds);
         }
         for (part, content) in writes.parts {
+            if let Content::Tree(tree) = &content {
+                if let Some(patches) = sheet_patches(&on, &part, tree) {
+                    for (patch, keys) in patches {
+                        tx.write(DeckChange::Patched {
+                            part: part.clone(),
+                            patch,
+                            keys: keys.into(),
+                            restores: None,
+                        })?;
+                    }
+                    continue;
+                }
+            }
             let change = match content {
                 Content::Tree(tree) => PartChange::Put {
                     part,
@@ -265,6 +282,45 @@ impl Command<DeckDoc> for Commit<'_> {
         }
         Ok((out, writes.renumbered))
     }
+}
+
+/// What an edit read, as the keys its transaction reads (`on`: the version it read): a part
+/// read whole is its [`DeckKey::Part`] and its [`DeckKey::Content`]; a sheet part read by shape
+/// only its [`DeckKey::Part`], with each shape's [`DeckKey::Shape`] (that of the tree's member
+/// it is or is in; a shape without a durable member reads the part's content).
+fn read_keys(tx: &mut Txn<'_, DeckDoc>, on: &Package, reads: &Reads) {
+    for part in &reads.parts {
+        tx.read(DeckKey::Part(part.clone()));
+        tx.read(DeckKey::Content(part.clone()));
+    }
+    for part in reads.sheets.difference(&reads.parts) {
+        tx.read(DeckKey::Part(part.clone()));
+    }
+    for (part, local) in reads.shapes.iter().filter(|(part, _)| !reads.parts.contains(part)) {
+        let member = on
+            .tree(part)
+            .ok()
+            .flatten()
+            .and_then(|tree| sheet_patch::member_of(tree.root(), local));
+        tx.read(match member {
+            Some(local) => DeckKey::Shape {
+                part: part.clone(),
+                local,
+            },
+            None => DeckKey::Content(part.clone()),
+        });
+    }
+}
+
+/// `tree`, `part` as an edit wrote it, as patches keyed by shape against the part as `on`
+/// has it ([`sheet_patch::patched`]); `None` where it is written whole (a new part, not a
+/// sheet's, a change not of members, or no change).
+fn sheet_patches(on: &Package, part: &str, tree: &Tree) -> Option<Vec<sheet_patch::Keyed>> {
+    let old = on.tree(part).ok().flatten()?;
+    if !sheet_patch::is_sheet(old.root()) {
+        return None;
+    }
+    sheet_patch::patched(part, &old, tree).filter(|patches| !patches.is_empty())
 }
 
 #[cfg(test)]

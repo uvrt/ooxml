@@ -83,6 +83,10 @@ id = "deck-rename-layout-checks-it-2026-12-08"
 reason = "a renamed layout is checked as every changed layout is (the host checks what a call changed); 0.1 touched none; lane ph4-t2 T5d-2, for main's review"
 
 [[decision]]
+id = "deck-scale-cell-of-no-table-2026-12-09"
+reason = "style_by_value or check's scale naming a cell of a shape that is no table (`256.2/cell0,0`) skips it as not a table, where 0.1 failed with an internal error; lane ph4-t7, T7d"
+
+[[decision]]
 id = "drawing-compare-2026-11-28"
 reason = "a check's reflow lists the pages whose drawing changed, charts and other parts included; defects are fixed when found, main's ruling"
 
@@ -236,12 +240,20 @@ id = "xlsx-delete-local-name-kept-2026-12-09"
 reason = "a name local to a deleted sheet that a formula elsewhere names (Lists!Loc) is kept as the workbook's, #REF!, unless the workbook has a name so called, and the formula names [0]!Loc, as Excel for Mac 16.106 saves it (excel/observations/delete-sheet-excel.json); 0.1 dropped the name and wrote #REF!; agent 31, E5-3b"
 
 [[decision]]
+id = "xlsx-fit-no-cache-listed-2026-12-09"
+reason = "xlsx_format's fit lists a formula with no cached value as skipped no_cache; 0.1's check came after blanks were passed over, so it never listed one; main's D1, lane ph4-xf PR2"
+
+[[decision]]
+id = "xlsx-fit-shown-numfmt-2026-12-09"
+reason = "xlsx_format's fit takes a number's text from ooxml_numfmt's CellFormat::text inside 0.1's measured domain (the same text on 1400 cases made by the frozen 0.1, ooxml-sheets tests/data/fit-text-0.1.json), not a port of 0.1's shown_text; main's ruling, lane ph4-xf PR2"
+
+[[decision]]
 id = "xlsx-missing-string-no-value-2026-12-08"
 reason = "a t=\"s\" cell naming no shared-string item reads as no value in an edit, as the reader reads it, so it is written over where 0.1 refused (not_found, no way out); Excel opens such a book only through its repair prompt (excel/observations/no-shared-strings-excel.json); agent 27, E5-2c"
 
 [[decision]]
 id = "xlsx-numfmt-checked-2026-12-09"
-reason = "xlsx_format refuses (bad_format, on number_format) a format code Excel does not open: an unclosed quote or bracket, five sections, a \\, _ or * with nothing after it (Excel for Mac 16.106: an alert, excel/observations/format-excel.json); 0.1 wrote any code of at most 255 characters; lane ph4-xf PR1"
+reason = "xlsx_format refuses (bad_format, on number_format) a format code Excel does not open: an unclosed quote or bracket, five sections, a \\, _ or * with nothing after it (Excel for Mac 16.106: a repair prompt, the unclosed quote too when rerun unlocked, excel/observations/format-excel.json); 0.1 wrote any code of at most 255 characters; lane ph4-xf PR1"
 
 [[decision]]
 id = "xlsx-part-bytes-kept-2026-12-09"
@@ -254,6 +266,10 @@ reason = "a workbook save reads back the net change since the open, not every wr
 [[decision]]
 id = "xlsx-structure-problem-words-2026-12-08"
 reason = "a workbook's structure issues in the one problem shape, `[code] address` in words (0.1 said its Problem repr); main's ruling (B)"
+
+[[decision]]
+id = "xlsx-unfreeze-keeps-active-cell-2026-12-09"
+reason = "xlsx_format freeze none keeps the active pane's selection without its pane, as Excel for Mac 16.106 saves an unfrozen sheet (excel/observations/layout-excel.json); 0.1 dropped the selections; main's ruling, lane ph4-xf PR2"
 
 [[decision]]
 id = "xlsx-validation-fixed-2026-12-08"

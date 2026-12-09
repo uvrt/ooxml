@@ -142,6 +142,7 @@ pub(crate) fn table_json(deck: &Deck, address: &str, table: &Element) -> Result<
 /// # Errors
 /// As [`Working::tree`]; a frame that is gone or holds no table, as an internal error.
 pub(crate) fn table_in(working: &mut Working, part: &str, local: &str) -> Result<Element, ToolError> {
+    working.reads_shape(part, local);
     let tree = working.tree(part)?;
     let root = tree.root();
     ooxml_slides::ShapeIndex::of_part(root)
@@ -169,6 +170,7 @@ pub(crate) fn fit_rows(
     measuring: Measuring<'_>,
 ) -> Result<Vec<i64>, ToolError> {
     let measured = table_text_heights(&working.deck_now()?, address, measuring);
+    working.reads_design(part);
     let frame = table_in(working, part, local)?;
     let count = table_of(&frame).map_or(0, |t| model::rows(t).count());
     let header = table_of(&frame).is_some_and(|t| model::flags(t).on("first_row")) && count > 1;

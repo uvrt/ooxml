@@ -32,6 +32,8 @@ pub struct SlidesCall<'a> {
     pub batch: bool,
     /// The values the host wrote into its arguments for references.
     pub written: &'a [ooxml_tools::written::Written],
+    /// A `style_by_value` call's values, each with the step the host chose for it.
+    pub styled: Option<&'a ooxml_tools::scales::Styled>,
     /// The session's blobs, where the host hands them over.
     pub blobs: Option<&'a dyn ooxml_tools::blobs::Blobs>,
     /// What a call placing a picture reads beside the blobs.
@@ -68,6 +70,7 @@ impl FormatCall for SlidesCall<'_> {
             editor: Some(self.editor),
             batch: self.batch,
             written: self.written,
+            styled: self.styled,
             blobs: self.blobs,
             pictures: self.pictures,
             sources: self.sources,

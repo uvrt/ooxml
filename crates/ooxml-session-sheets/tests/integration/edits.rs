@@ -451,3 +451,81 @@ fn a_format_code_excel_does_not_open_and_a_protected_sheet_are_refused_together(
     assert_eq!(done["ok"], json!(true), "{done}");
     assert_eq!(done["data"]["changed"], json!(4), "{done}");
 }
+
+fn sheet_xml(s: &ooxml_session::Session, id: &ooxml_session::DocId, part: &str) -> String {
+    let bytes = s.snapshot(id).unwrap().package().read(part).unwrap().unwrap();
+    String::from_utf8(bytes.to_vec()).unwrap()
+}
+
+#[test]
+fn widths_heights_panes_and_gridlines_are_written_as_excel_writes_them_and_undone() {
+    // panes as Excel for Mac 16.106 writes them (layout-excel.json); C5 is a formula with no
+    // cached value: listed (decision xlsx-fit-no-cache-listed-2026-12-09)
+    let s = session();
+    let id = s.open(Arc::from(PROTECTED_BOOK), DocKind::Xlsx, "book.xlsx").unwrap();
+    let d = id.to_string();
+    let done = call(
+        &s,
+        "xlsx_format",
+        json!({"doc": d, "target": ["Stock!A1:C5"], "fit": true, "height": 20, "freeze": "B2", "gridlines": false}),
+    );
+    assert_eq!(done["ok"], json!(true), "{done}");
+    assert_eq!(done["data"]["skipped"], json!({"no_cache": ["Stock!C5"]}), "{done}");
+    assert_eq!(done["data"]["heights"]["Stock!5"], json!(20.0), "{done}");
+    let xml = sheet_xml(&s, &id, "xl/worksheets/sheet1.xml");
+    assert!(
+        xml.contains(
+            r#"<sheetViews><sheetView showGridLines="0" workbookViewId="0"><pane xSplit="1" ySplit="1" topLeftCell="B2" activePane="bottomRight" state="frozen"/><selection pane="topRight" activeCell="B1" sqref="B1"/><selection pane="bottomLeft" activeCell="A2" sqref="A2"/><selection pane="bottomRight" activeCell="B2" sqref="B2"/></sheetView></sheetViews>"#
+        ),
+        "{xml}"
+    );
+    assert!(xml.contains(r#"bestFit="1" customWidth="1"/>"#), "{xml}");
+    assert!(xml.contains(r#"<row r="5" ht="20" customHeight="1">"#), "{xml}");
+    let again = call(
+        &s,
+        "xlsx_format",
+        json!({"doc": d, "target": ["Stock!A1"], "freeze": "none"}),
+    );
+    assert_eq!(again["ok"], json!(true), "{again}");
+    let xml = sheet_xml(&s, &id, "xl/worksheets/sheet1.xml");
+    // decision xlsx-unfreeze-keeps-active-cell-2026-12-09: Excel keeps the active pane's cell
+    assert!(
+        xml.contains(
+            r#"<sheetView showGridLines="0" workbookViewId="0"><selection activeCell="B2" sqref="B2"/></sheetView>"#
+        ),
+        "{xml}"
+    );
+    for _ in 0..2 {
+        let undone = call(&s, "undo", json!({"doc": d}));
+        assert_eq!(undone["ok"], json!(true), "{undone}");
+    }
+    assert!(!sheet_xml(&s, &id, "xl/worksheets/sheet1.xml").contains("sheetView"));
+}
+
+#[test]
+fn a_width_on_a_sheet_and_freeze_without_one_are_refused_with_the_way_out() {
+    let s = session();
+    let id = s.open(Arc::from(PROTECTED_BOOK), DocKind::Xlsx, "book.xlsx").unwrap();
+    let d = id.to_string();
+    let done = call(
+        &s,
+        "xlsx_format",
+        json!({"doc": d, "target": ["Stock!A1"], "width": 300}),
+    );
+    assert_eq!(refused_code(&done), "bad_format", "{done}");
+    assert_eq!(done["error"]["try_call"]["fill"], json!(["width"]), "{done}");
+    let done = call(
+        &s,
+        "xlsx_format",
+        json!({"doc": d, "target": ["Stock!2:3"], "fit": true}),
+    );
+    assert_eq!(refused_code(&done), "bad_target", "{done}");
+    let done = call(
+        &s,
+        "xlsx_format",
+        json!({"doc": d, "target": ["Nowhere!A1"], "freeze": "A2"}),
+    );
+    assert_eq!(done["ok"], json!(false), "{done}");
+    assert_eq!(done["error"]["code"], json!("invalid_arguments"), "{done}");
+    assert_eq!(s.snapshot(&id).unwrap().number(), 0);
+}
