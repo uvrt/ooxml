@@ -1,0 +1,1 @@
+Repeated xlsx_set_cells calls on a large sheet no longer pass over every row of the sheet per call: what the next call needs (merged areas, array blocks, protection, the used area, the writer's row index and measured dimension) is carried from the version a call wrote, and read afresh after any other edit or an undo. The workbooks written are byte-for-byte the same.

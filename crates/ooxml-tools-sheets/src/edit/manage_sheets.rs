@@ -323,6 +323,7 @@ impl BookEdit for ManageSheets<'_> {
             out,
             package: managed.package,
             reads,
+            carried: None,
         })
     }
 }

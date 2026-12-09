@@ -35,7 +35,7 @@ mod tables;
 pub use footprint::outside_footprint;
 pub use new_book::{NewBook, NewCell, NewValue};
 pub use rich::RichRun;
-pub use sheet::{Cached, CellContent, CellWrite, Locked, SharedGroup, MAX_TEXT};
+pub use sheet::{Cached, CellContent, CellWrite, Locked, SharedGroup, SheetLayout, SheetWrites, MAX_TEXT};
 pub use styles::NumberFormatRef;
 pub use table_shift::{Axis, Shift};
 
@@ -89,6 +89,8 @@ pub struct WorkbookWriter {
     compact: bool,
     /// Whether the calculation chain goes whatever was written ([`WorkbookWriter::invalidate_calculation`]).
     drop_chain: bool,
+    /// The sheets' layouts carried to this package ([`WorkbookWriter::with_layouts`]).
+    layouts: Vec<Arc<SheetLayout>>,
 }
 
 impl WorkbookWriter {
@@ -130,6 +132,7 @@ impl WorkbookWriter {
             full_calculation: false,
             drop_chain: false,
             compact: true,
+            layouts: Vec::new(),
         })
     }
 
@@ -176,7 +179,10 @@ impl WorkbookWriter {
         };
         match self.package.tree(&part)? {
             None => Ok(None),
-            Some(tree) => SheetEdit::new(part, name, Arc::clone(tree.root())).map(Some),
+            Some(tree) => match self.layouts.iter().find(|l| l.is_for(&part, tree.root())) {
+                Some(layout) => Ok(Some(SheetEdit::from_layout(layout))),
+                None => SheetEdit::new(part, name, Arc::clone(tree.root())).map(Some),
+            },
         }
     }
 
@@ -521,11 +527,29 @@ impl WorkbookWriter {
         })
     }
 
+    /// This writer opening a sheet on one of `layouts` where it is that sheet's root's (the
+    /// layouts carried to its package: [`crate::source::SourceCache::layouts`]) rather than
+    /// passing over its rows.
+    #[must_use]
+    pub fn with_layouts(self, layouts: Vec<Arc<SheetLayout>>) -> WorkbookWriter {
+        WorkbookWriter { layouts, ..self }
+    }
+
     /// [`WorkbookWriter::finish`]'s package, not saved: `None` where nothing changed.
     ///
     /// # Errors
     /// A part's XML error.
-    pub fn finish_package(mut self) -> Result<Option<Package>, SheetsError> {
+    pub fn finish_package(self) -> Result<Option<Package>, SheetsError> {
+        Ok(self.finish_written()?.map(|(package, _)| package))
+    }
+
+    /// [`WorkbookWriter::finish_package`], with the plain writes made to each sheet written
+    /// and its layout as written ([`SheetWrites`]): what a reader carries the sheets' facts
+    /// and layouts to the package with ([`crate::source::SourceCache::carried`]).
+    ///
+    /// # Errors
+    /// A part's XML error.
+    pub fn finish_written(mut self) -> Result<Option<(Package, Vec<SheetWrites>)>, SheetsError> {
         let written: Vec<&mut SheetEdit> = self.sheets.values_mut().flatten().filter(|s| s.changed).collect();
         let any_sheet = !written.is_empty();
         for sheet in written {
@@ -575,7 +599,14 @@ impl WorkbookWriter {
                 changed = true;
             }
         }
-        Ok(changed.then_some(package))
+        let writes = self
+            .sheets
+            .values()
+            .flatten()
+            .filter(|s| s.changed)
+            .map(SheetEdit::writes)
+            .collect();
+        Ok(changed.then_some((package, writes)))
     }
 
     /// `package` (the written sheets in it) with the shared strings as Excel saves them

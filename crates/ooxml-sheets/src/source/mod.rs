@@ -28,6 +28,7 @@
 //! Must not: evaluate a formula, or change the workbook.
 
 mod allowed;
+mod carried;
 mod detect;
 mod error;
 mod external;
@@ -45,6 +46,7 @@ mod table;
 mod validations;
 
 pub use allowed::AllowedList;
+pub use carried::CarriedFacts;
 pub use detect::{Block, KEY_VALUE_COLUMNS};
 pub use error::{SourceError, SourceErrorKind};
 pub use keys::{is_dotted_key, key_text, KeyIndex};
@@ -236,6 +238,9 @@ pub struct SourceCache {
     reach: Mutex<HashMap<reaching::Judged, bool>>,
     /// What a reader built over the whole version, one of each type ([`SourceCache::kept`]).
     kept: Mutex<HashMap<TypeId, Arc<dyn Any + Send + Sync>>>,
+    /// The writer's layout of each sheet the edit that made this version wrote, carried to it
+    /// ([`CarriedFacts`]).
+    layouts: Mutex<HashMap<String, Arc<crate::write::SheetLayout>>>,
 }
 
 /// A region's cells by its sheet, data rows and filled merged areas.
