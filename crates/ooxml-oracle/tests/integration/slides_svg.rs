@@ -277,6 +277,72 @@ fn the_alternate_choice_eraser_erases_only_which_member() {
     assert!(!same(&text("A"), &text("B")), "a unit with text is not a picture");
 }
 
+/// The `unstated-chart-line-width` restater admits a chart line that states no width (0.3.10's
+/// 1 pt, `1.333`, where PowerPoint draws 0.75 pt, `1`) and nothing else in the same unit: in
+/// authoring-integration's chart, where the bars' line states no width, a gridline that states
+/// 0.75 pt, which 0.3.10 is made to draw 1 pt, is still a difference, though every stroke that
+/// parts is 1.333 against 1.
+#[test]
+fn the_unstated_chart_line_restater_admits_only_unstated_lines() {
+    use ooxml_oracle::slides_svg::{compare_slides, deck_svgs, fingerprinted, restated, units};
+    use ooxml_slides::Deck;
+    use std::collections::BTreeMap;
+
+    let frozen = Path::new(env!("CARGO_MANIFEST_DIR")).join("frozen/pptx2svg");
+    let painting = SvgKnown::read(&std::fs::read_to_string(frozen.join("svg-known.json")).unwrap()).unwrap();
+    let decision = "chart-line-default-width-2026-12-08";
+    let bytes = std::fs::read(frozen.join("decks/vrt/authoring-integration.pptx")).unwrap();
+    let package = ooxml_opc::Package::open(std::sync::Arc::from(bytes), &ooxml_opc::Limits::default()).unwrap();
+    let python =
+        fingerprinted(&std::fs::read_to_string(frozen.join("svg/vrt/authoring-integration/slide-01.svg")).unwrap());
+    let chart_key = units(&python)
+        .unwrap()
+        .into_iter()
+        .find(|(_, unit)| unit.contains("Chart contract"))
+        .unwrap()
+        .0;
+    let compare = |python: &str, package: &ooxml_opc::Package| {
+        let deck = Deck::read(package.clone()).unwrap();
+        let rust = deck_svgs(&deck).unwrap();
+        let restated = restated(&deck, &painting);
+        let c = compare_slides(&[python.to_owned()], &rust[..1], &BTreeMap::new(), &painting, &restated);
+        let rust = units(&fingerprinted(&rust[0])).unwrap().remove(&chart_key).unwrap();
+        (c, rust)
+    };
+    let differs = |c: &ooxml_oracle::slides_svg::Comparison| c.differences.iter().any(|(_, k, _)| *k == chart_key);
+
+    // as it is: the bars' unstated line is the chart's only difference, and it is admitted
+    let (c, rust) = compare(&python, &package);
+    assert_ne!(units(&python).unwrap()[&chart_key], rust, "the bars are drawn 0.75 pt");
+    assert!(!differs(&c), "{:#?}", c.differences);
+    assert!(c.known.get(decision).is_some_and(|n| *n >= 1), "{:?}", c.known);
+
+    // the gridlines state 0.75 pt; 0.3.10's drawing of them made 1 pt
+    let chart = "ppt/charts/chart1.xml";
+    let xml = String::from_utf8(package.read(chart).unwrap().unwrap().to_vec()).unwrap();
+    let stated = "<c:majorGridlines><c:spPr><a:ln w=\"9525\"><a:solidFill><a:srgbClr val=\"000000\"/>\
+                  </a:solidFill></a:ln></c:spPr></c:majorGridlines>";
+    assert!(xml.contains("<c:majorGridlines></c:majorGridlines>"));
+    let xml = xml.replace("<c:majorGridlines></c:majorGridlines>", stated);
+    let gridlines = package.with_bytes(chart, std::sync::Arc::from(xml.into_bytes()));
+    let gridline =
+        "<line stroke-width=\"0.667\" stroke=\"#000000\" fill=\"none\" x1=\"0\" y1=\"0\" x2=\"356.138\" y2=\"0\"/>";
+    assert!(python.matches(gridline).count() > 6, "six gridlines, then the axis");
+    let python = python.replacen(gridline, &gridline.replace("0.667", "1.333"), 6);
+    let (c, rust) = compare(&python, &gridlines);
+    let one_point = |unit: &str| unit.replace("stroke-width=\"1.333\"", "stroke-width=\"1\"");
+    assert_eq!(
+        one_point(&units(&python).unwrap()[&chart_key]),
+        one_point(&rust),
+        "every stroke that parts is 1.333 against 1"
+    );
+    assert!(
+        differs(&c),
+        "a stated line drawn 1 pt is not the decision's: {:?}",
+        c.known
+    );
+}
+
 /// A picture whose media part the package does not hold, or whose header says a side over
 /// 65,535 px, draws PowerPoint's placeholder in its frame (decision
 /// picture-placeholder-2026-12-05), in the SVG and so in the PNG: the frame white inside a grey
