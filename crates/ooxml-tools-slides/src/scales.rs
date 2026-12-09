@@ -345,6 +345,39 @@ fn hex_of(parent: Option<&Element>) -> Option<String> {
     }
 }
 
+/// What differs where `holder`'s runs with text are not all in step `now`'s text colour
+/// (`text colour FFFFFF, inherited`); `None` where they are.
+fn colours_differ(holder: &Element, steps: &StepColours, now: usize) -> Option<String> {
+    let mut colours: Vec<Option<String>> = Vec::new();
+    for paragraph in child(holder, "txBody")
+        .map(|b| b.child_elements().filter(|p| local(p) == "p").collect::<Vec<_>>())
+        .unwrap_or_default()
+    {
+        for run in paragraph.child_elements().filter(|r| matches!(local(r), "r" | "fld")) {
+            let said = child(run, "t").map(text_of).unwrap_or_default();
+            if said.trim_matches(py_space).is_empty() {
+                continue;
+            }
+            let run_colour = child(run, "rPr")
+                .and_then(|p| child(p, "solidFill"))
+                .and_then(|s| hex_of(Some(s)));
+            if !colours.contains(&run_colour) {
+                colours.push(run_colour);
+            }
+        }
+    }
+    let wanted = steps.get(now).map(|(_, text)| text.clone());
+    if colours == [wanted] {
+        return None;
+    }
+    let mut shown: Vec<String> = colours
+        .into_iter()
+        .map(|c| c.unwrap_or_else(|| "inherited".to_owned()))
+        .collect();
+    shown.sort();
+    Some(format!("text colour {}", shown.join(", ")))
+}
+
 fn read_value(
     deck: &Deck,
     steps: &StepColours,
@@ -385,37 +418,8 @@ fn read_value(
     let solid = properties.and_then(|p| child(p, "solidFill"));
     let filled = hex_of(solid);
     let now = filled.and_then(|hex| steps.iter().position(|(fill, _)| *fill == hex));
-    let (mut exact, mut differs) = (true, None);
-    if let Some(now) = now {
-        let mut colours: Vec<Option<String>> = Vec::new();
-        for paragraph in child(holder, "txBody")
-            .map(|b| b.child_elements().filter(|p| local(p) == "p").collect::<Vec<_>>())
-            .unwrap_or_default()
-        {
-            for run in paragraph.child_elements().filter(|r| matches!(local(r), "r" | "fld")) {
-                let said = child(run, "t").map(text_of).unwrap_or_default();
-                if said.trim_matches(py_space).is_empty() {
-                    continue;
-                }
-                let run_colour = child(run, "rPr")
-                    .and_then(|p| child(p, "solidFill"))
-                    .and_then(|s| hex_of(Some(s)));
-                if !colours.contains(&run_colour) {
-                    colours.push(run_colour);
-                }
-            }
-        }
-        let wanted = steps.get(now).map(|(_, text)| text.clone());
-        if colours != [wanted] {
-            exact = false;
-            let mut shown: Vec<String> = colours
-                .into_iter()
-                .map(|c| c.unwrap_or_else(|| "inherited".to_owned()))
-                .collect();
-            shown.sort();
-            differs = Some(format!("text colour {}", shown.join(", ")));
-        }
-    }
+    let differs = now.and_then(|now| colours_differ(holder, steps, now));
+    let exact = differs.is_none();
     let record = record_of(deck, found);
     let kept = labels_still(element, record.as_ref())
         .into_iter()
