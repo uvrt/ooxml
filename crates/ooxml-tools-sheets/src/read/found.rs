@@ -17,7 +17,7 @@ use ooxml_sheets::address::{
     format_range, quote_sheet, Address, Column, RangeAddress, Row, Selection, Span, TableAddress,
 };
 use ooxml_sheets::book::SheetEntry;
-use ooxml_sheets::cells::{read_area, SharedGroups, TypedCell, ValueType};
+use ooxml_sheets::cells::{read_area, read_area_rows, SharedGroups, TypedCell, ValueType};
 use ooxml_sheets::source::{read_table, Region, SourceError, SourceErrorKind, TableCells};
 use ooxml_sheets::{Area, Cell};
 use ooxml_tools::{Refusal, ToolError, TryCall, WayOut};
@@ -275,14 +275,54 @@ impl<'c> Found<'c> {
     }
 
     /// The cells of `page` (in the table's own rows and columns for a table), row by row, as
-    /// 0.1's pass over `page` alone gave them (see [`ReadValue::confined`]).
-    pub(super) fn read_area(
+    /// 0.1's pass over `page` alone gave them (see [`ReadValue::confined`]): each row handed
+    /// to `take` as soon as it is read, until `take` returns false. A sheet's rows after that
+    /// are not read.
+    ///
+    /// # Errors
+    /// The sheet's that cannot be read, and a cell's Markdown that cannot be given.
+    pub(super) fn read_area_rows(
         &self,
         call: &BookCall<'_>,
         page: Area,
         shown: Shown,
-    ) -> Result<Vec<Vec<ReadValue>>, ToolError> {
-        self.read_area_in(call, page, page, shown)
+        take: &mut dyn FnMut(Vec<ReadValue>) -> bool,
+    ) -> Result<(), ToolError> {
+        let Source::Sheet(sheet, _) = &self.source else {
+            for row in self.read_area_in(call, page, page, shown)? {
+                if !take(row) {
+                    break;
+                }
+            }
+            return Ok(());
+        };
+        let window: Vec<(String, Area)> = self.places(&[page]).into_iter().map(|(_, w, a)| (w, a)).collect();
+        let mut failed = None;
+        read_area_rows(call.book, sheet, page, call.settings, &mut |cells, groups| {
+            let row = cells
+                .iter()
+                .map(|cell| {
+                    let place = (own_sheet(&cell.address), cell.cell);
+                    let markdown = markdown_of(call, cell, shown)?;
+                    let value = ReadValue::of(cell, place, shown.formats, None, call.settings, markdown);
+                    Ok(value.confined(&window))
+                })
+                .collect::<Result<Vec<_>, ToolError>>();
+            match row {
+                Ok(mut row) => {
+                    if self.judging {
+                        judged(call, std::slice::from_mut(&mut row), groups);
+                    }
+                    take(row)
+                }
+                Err(error) => {
+                    failed = Some(error);
+                    false
+                }
+            }
+        })
+        .map_err(|e| read_error(call, SourceError::from(e)))?;
+        failed.map_or(Ok(()), Err)
     }
 
     /// [`Self::read_area`] in a pass over `window` (that holds `page`).

@@ -60,6 +60,7 @@ Each entry of `pages["changed"]` is one page:
 | key | what it is |
 |---|---|
 | `page` | the 1-based page |
+| `slide` | a deck's only: the slide's `sldId` |
 | `order` | the page's group ids in drawing order, where that changed |
 | `groups` | `{id: {"dy": n, "svg": markup}}`: the groups whose content changed or that came, each in its own coordinates |
 | `moved` | `{id: dy}`: the groups whose content is unchanged and only their offset moved |
@@ -85,6 +86,12 @@ down the page is sent as its new `dy` alone. Its resources' ids are its own
 (`grad-p_1A2B3C4D-1`), so a group's markup never depends on another's. Pictures are written
 `href="picture:<hash>"`, where the hash is the first 32 hex digits of the bytes' SHA-256 (the
 same address pptx2svg's live view uses). Their bytes arrive once, in an answer's `pictures`.
+
+## Decks
+
+A deck's feed answers in the same shape, a slide being a page. What differs for a deck, and
+its client (`pptx_agent.liveview.FeedClient`, which applies each answer by the slide's
+`sldId`), is in pptx-agent's [docs/liveview.md](../../pptx-agent/docs/liveview.md).
 
 ## Applying an answer
 

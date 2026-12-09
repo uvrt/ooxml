@@ -750,8 +750,10 @@ dependencies = [
 name = "ooxml-session-slides"
 version = "0.1.0"
 dependencies = [
+ "arc-swap",
  "ooxml-base",
  "ooxml-derive",
+ "ooxml-drawingml",
  "ooxml-fonts",
  "ooxml-numfmt",
  "ooxml-opc",
@@ -840,6 +842,7 @@ version = "0.1.0"
 dependencies = [
  "ooxml-base",
  "ooxml-colour",
+ "ooxml-derive",
  "ooxml-drawingml",
  "ooxml-fonts",
  "ooxml-opc",
