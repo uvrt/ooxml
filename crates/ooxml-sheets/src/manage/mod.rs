@@ -2,8 +2,9 @@
 //! each operation on one version giving the package it leaves ([`Managed`]) and what it did
 //! ([`SheetChange`]), refused before anything changes ([`SheetError`]): a sheet added
 //! ([`add_sheet`]), renamed with every reference to it rewritten ([`rename_sheet`]), hidden
-//! or shown ([`set_sheet_state`]); a name checked as Excel checks one ([`name_problems`]);
-//! the formulas that may name a sheet ([`sites`]).
+//! or shown ([`set_sheet_state`]), deleted ([`delete_sheet`]) or cleared ([`clear_sheet`]); a
+//! name checked as Excel checks one ([`name_problems`]); what refers to a sheet
+//! ([`referents`]); the formulas that may name a sheet ([`sites`]).
 //!
 //! What Excel does, measured by 0.1 (Excel for Mac 16.106, 2026-11-08):
 //! - *Add*: a worksheet part of a dimension `A1`, one sheet view, the first worksheet's sheet
@@ -17,6 +18,7 @@
 //! - *Hide*: `state="hidden"`; hiding the active sheet makes the next visible sheet to its
 //!   right active and selected, else the one to its left; the last visible sheet is never
 //!   hidden.
+//! - *Delete* and *Clear All*: see [`delete_sheet`]'s and [`clear_sheet`]'s modules.
 //! - *Names*: 1 to 31 characters, none of `: \ / ? * [ ]`, not starting or ending with `'`,
 //!   unique as Excel compares names; control characters and text reading as an `_xHHHH_`
 //!   escape refused.
@@ -26,7 +28,12 @@
 //!
 //! Must not: name a cell's value or a formula's text in a change or a refusal.
 
+mod clear;
+mod delete;
 pub mod sites;
+
+pub use clear::clear_sheet;
+pub use delete::{delete_sheet, referents, tables_on};
 
 use crate::address::quote_sheet;
 use crate::book::{fold_name, SheetEntry};
@@ -125,6 +132,8 @@ pub struct SheetChange {
     pub not_rewritten: Vec<Referent>,
     /// What went with it.
     pub removed: Vec<String>,
+    /// How many cells a clear removed.
+    pub cells: usize,
     /// What an operation found already done says.
     pub note: Option<String>,
 }
@@ -147,8 +156,10 @@ pub struct SheetError {
     pub code: &'static str,
     /// What 0.1 says after the code's words.
     pub detail: Option<String>,
-    /// The sheet concerned, as an address (`'Q3 sales'!`).
+    /// The sheet concerned, as an address (`'Q3 sales'!`); for `referred`, each referent's.
     pub addresses: Vec<String>,
+    /// What refers to the sheet (`referred`), every one.
+    pub referents: Vec<Referent>,
 }
 
 /// What a refusal or an unreadable part is.
@@ -177,6 +188,7 @@ fn refused(code: &'static str, detail: impl Into<Option<String>>) -> Refused {
         code,
         detail: detail.into(),
         addresses: Vec::new(),
+        referents: Vec::new(),
     })
 }
 
@@ -255,8 +267,14 @@ fn check_name(book: &Workbook, name: &str, keep: Option<usize>) -> Result<(), Re
 }
 
 /// The refusals every operation shares (0.1's `_guard`): a strict workbook, a locked
-/// structure, the host's policies (`allowed`) not covering the sheet whole.
-fn guard(book: &Workbook, sheet: Option<&SheetEntry>, allowed: Option<&Allowed>) -> Result<(), Refused> {
+/// structure (where `structure`: a clear changes none), the host's policies (`allowed`) not
+/// covering the sheet whole.
+fn guard(
+    book: &Workbook,
+    sheet: Option<&SheetEntry>,
+    allowed: Option<&Allowed>,
+    structure: bool,
+) -> Result<(), Refused> {
     let root = book.root();
     if root.name().namespace() == Some(SML_STRICT_NS) {
         return Err(refused("strict", None));
@@ -266,7 +284,7 @@ fn guard(book: &Workbook, sheet: Option<&SheetEntry>, allowed: Option<&Allowed>)
         .find(|e| is(e, "workbookProtection"))
         .and_then(|p| p.attribute(None, "lockStructure"))
         .is_some_and(|v| matches!(v.trim_matches(ooxml_xml::view::py_space), "1" | "true"));
-    if locked {
+    if structure && locked {
         return Err(refused(
             "structure_locked",
             "the workbook's structure is protected (workbookProtection lockStructure): its sheets are not added, \
@@ -284,6 +302,7 @@ fn guard(book: &Workbook, sheet: Option<&SheetEntry>, allowed: Option<&Allowed>)
                     py_repr(sheet.stored_name())
                 )),
                 addresses: vec![address],
+                referents: Vec::new(),
             }));
         }
     }
@@ -347,7 +366,7 @@ fn views(root: &mut Owned, mut each: impl FnMut(&mut Owned)) {
 /// `bad_sheet_name`, `sheet_exists`, `bad_index`, a locked structure, a strict workbook; a
 /// part that cannot be read.
 pub fn add_sheet(book: &Workbook, name: &str, index: Option<usize>) -> Result<Managed, Refused> {
-    guard(book, None, None)?;
+    guard(book, None, None, true)?;
     check_name(book, name, None)?;
     let count = book.sheets().len();
     let index = index.unwrap_or(count);
@@ -451,7 +470,7 @@ pub fn rename_sheet(book: &Workbook, which: usize, name: &str, allowed: Option<&
     if name == old {
         return Ok(unchanged("rename", sheet, "the sheet has that name"));
     }
-    guard(book, Some(sheet), allowed)?;
+    guard(book, Some(sheet), allowed, true)?;
     check_name(book, name, Some(which))?;
     let mut changes: Vec<(&Site, String)> = Vec::new();
     let mut done: Vec<Referent> = Vec::new();
@@ -630,7 +649,7 @@ pub fn set_sheet_state(
     if sheet.state == state {
         return Ok(unchanged("state", sheet, &format!("the sheet is {state}")));
     }
-    guard(book, Some(sheet), allowed)?;
+    guard(book, Some(sheet), allowed, true)?;
     let states: Vec<&str> = sheets.iter().map(|s| s.state.as_str()).collect();
     if state != "visible" {
         let visible: Vec<usize> = (0..states.len())
@@ -648,7 +667,7 @@ pub fn set_sheet_state(
     let r_prefix = r_id_prefix(tree.root(), which);
     let mut selection = None;
     if state != "visible" && sheet.state == "visible" {
-        selection = Some(moved_views(&mut root, &states, which));
+        selection = Some(moved_views(&mut root, &states, which, false));
     }
     if let Some(holder) = place_of(&root, "sheets").and_then(|p| root.at(p)) {
         if let Some(node) = places_of(holder, "sheet")
@@ -699,21 +718,35 @@ fn r_id_prefix(root: &Element, which: usize) -> Option<(String, String)> {
     Some((found.name.prefix().unwrap_or("r").to_owned(), found.value.to_string()))
 }
 
-/// The workbook views' active and first tab once the sheet at `index` is hidden, as Excel
-/// moves them (0.1's `_move_views` for a hide): the sheet now active, if one moved.
-fn moved_views(root: &mut Owned, states: &[&str], index: usize) -> Option<usize> {
+/// The workbook views' active and first tab once the sheet at `index` is hidden, or goes
+/// (`removing`), as Excel moves them (0.1's `_move_views`): the sheet now active, if one moved
+/// (its place before a removal).
+fn moved_views(root: &mut Owned, states: &[&str], index: usize, removing: bool) -> Option<usize> {
     let mut target = None;
     let index = i64::try_from(index).unwrap_or(i64::MAX);
     views(root, |view| {
-        if int_attr(view, "activeTab", 0) == index {
+        let active = int_attr(view, "activeTab", 0);
+        if active == index {
             target = next_visible(states, index);
-            match target.filter(|t| *t != 0) {
-                Some(new) => view.set_attr("activeTab", &new.to_string()),
-                None => view.remove_attr("activeTab"),
+            let mut new = target.and_then(|t| i64::try_from(t).ok()).unwrap_or(0);
+            if removing && new > index {
+                new -= 1;
             }
+            if new == 0 {
+                view.remove_attr("activeTab");
+            } else {
+                view.set_attr("activeTab", &new.to_string());
+            }
+        } else if removing && active > index {
+            view.set_attr("activeTab", &(active - 1).to_string());
         }
-        if view.attr("firstSheet").is_some() && int_attr(view, "firstSheet", 0) == index {
-            view.remove_attr("firstSheet");
+        if view.attr("firstSheet").is_some() {
+            let first = int_attr(view, "firstSheet", 0);
+            if removing && first > index {
+                view.set_attr("firstSheet", &(first - 1).to_string());
+            } else if first == index {
+                view.remove_attr("firstSheet");
+            }
         }
     });
     target

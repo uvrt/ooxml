@@ -124,6 +124,10 @@ id = "set-cells-format-way-out-2026-12-06"
 reason = "xlsx_set_cells' format given without a date is refused with the call that gives one (rule 2); main's E5-1b ruling"
 
 [[decision]]
+id = "sst-compact-on-save-2026-12-05"
+reason = "a session's save of a workbook whose shared strings an edit wrote compacts them as Excel's save does (unused items dropped, cells renumbered, counts brought up to date), where 0.1 kept every item; main's ruling (C), E5-1a"
+
+[[decision]]
 id = "stale-saved-values-refused-2026-12-02"
 reason = "a workbook's saved formula values Excel recalculates on open are refused, never served (docs/architecture/README.md); main's X1 ruling"
 
@@ -169,8 +173,16 @@ id = "xf-reuse-identical-2026-12-06"
 reason = "a written cell's identical cell format is reused, as Excel's own save converges on, where 0.1 appended a duplicate; main's E5-1b ruling"
 
 [[decision]]
+id = "xlsx-delete-local-name-kept-2026-12-09"
+reason = "a name local to a deleted sheet that a formula elsewhere names (Lists!Loc) is kept as the workbook's, #REF!, unless the workbook has a name so called, and the formula names [0]!Loc, as Excel for Mac 16.106 saves it (excel/observations/delete-sheet-excel.json); 0.1 dropped the name and wrote #REF!; agent 31, E5-3b"
+
+[[decision]]
 id = "xlsx-missing-string-no-value-2026-12-08"
 reason = "a t=\"s\" cell naming no shared-string item reads as no value in an edit, as the reader reads it, so it is written over where 0.1 refused (not_found, no way out); Excel opens such a book only through its repair prompt (excel/observations/no-shared-strings-excel.json); agent 27, E5-2c"
+
+[[decision]]
+id = "xlsx-part-bytes-kept-2026-12-09"
+reason = "a part a sheet operation leaves as it was (shared strings whose counts stand) keeps its bytes, where 0.1 marked it changed and lxml wrote it again (an XML declaration added, namespace declarations first); one corpus book, agent 31, E5-3b"
 
 [[decision]]
 id = "xlsx-save-verify-net-2026-12-06"

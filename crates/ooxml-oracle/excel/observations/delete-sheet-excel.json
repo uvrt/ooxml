@@ -1,0 +1,619 @@
+{
+ "_about": "What Excel for Mac (en_US, -AppleLocale for the run) writes into what refers to the sheet Lists when it is deleted (delete worksheet, alerts off) or cleared (clear range 1:1048576), E5-3b: Stock's formulas, the defined names, a validation, a conditional format and a hyperlink, each naming Lists (or its table Rates) in one form. 'input' is the made-up workbook's; 'delete' and 'clear' what Excel saved; 'delete_local_unused' the delete with Stock!A7 naming no name local to Lists (1+1); 'delete_local_clash' with a workbook-level name Loc (Totals!$A$1) too. Cross-sheet rules and validations Excel saves in the x14 extension (xm:f). Regenerate with caffeinate -d -i -u python3 crates/ooxml-oracle/excel/probes/delete_sheet_probe.py.",
+ "excel": "16.106",
+ "locale": "en_US",
+ "input": {
+  "parts": [
+   "[Content_Types].xml",
+   "_rels/.rels",
+   "xl/_rels/workbook.xml.rels",
+   "xl/styles.xml",
+   "xl/tables/table1.xml",
+   "xl/workbook.xml",
+   "xl/worksheets/_rels/sheet2.xml.rels",
+   "xl/worksheets/sheet1.xml",
+   "xl/worksheets/sheet2.xml",
+   "xl/worksheets/sheet3.xml",
+   "xl/worksheets/sheet4.xml"
+  ],
+  "sheets": [
+   "Stock",
+   "Lists",
+   "Totals",
+   "Orders"
+  ],
+  "names": [
+   [
+    "name=\"Rates2\"",
+    "Lists!$A$1:$A$3"
+   ],
+   [
+    "name=\"Both\"",
+    "Lists!$B$2+Totals!$A$1"
+   ],
+   [
+    "name=\"Loc\" localSheetId=\"1\"",
+    "Lists!$B$1"
+   ],
+   [
+    "name=\"Mine\" localSheetId=\"0\"",
+    "Lists!$C$1"
+   ]
+  ],
+  "Stock": {
+   "cells": [
+    [
+     "A1",
+     "Lists!A1"
+    ],
+    [
+     "A2",
+     "SUM(Lists!A1:A3)"
+    ],
+    [
+     "A3",
+     "VLOOKUP(C10,Lists!$A$2:$B$5,2,FALSE)"
+    ],
+    [
+     "A4",
+     "SUM(Stock:Lists!B2)"
+    ],
+    [
+     "A5",
+     "SUM(Lists:Totals!B2)"
+    ],
+    [
+     "A6",
+     "SUM(Stock:Totals!B2)"
+    ],
+    [
+     "A7",
+     "Lists!Loc+1"
+    ],
+    [
+     "A8",
+     "SUM(Rates[Tax])"
+    ],
+    [
+     "A9",
+     "COUNTA(Lists!A:A)"
+    ],
+    [
+     "A10",
+     "OFFSET(Lists!A1,1,1)"
+    ],
+    [
+     "A11",
+     "INDIRECT(&quot;Lists!A1&quot;)"
+    ],
+    [
+     "A12",
+     "SUM(Lists!2:3)"
+    ],
+    [
+     "A13",
+     "Rates2+Both"
+    ]
+   ],
+   "rules": [
+    [
+     "formula",
+     "Lists!$A$1&gt;0"
+    ],
+    [
+     "formula1",
+     "Lists!$A$1:$A$3"
+    ]
+   ],
+   "links": [
+    "Lists!A1"
+   ]
+  },
+  "Lists": {
+   "cells": [],
+   "rules": [],
+   "links": []
+  },
+  "Totals": {
+   "cells": [],
+   "rules": [],
+   "links": []
+  },
+  "Orders": {
+   "cells": [],
+   "rules": [],
+   "links": []
+  }
+ },
+ "delete": {
+  "outcome": "ok",
+  "detail": "",
+  "saved": {
+   "parts": [
+    "[Content_Types].xml",
+    "_rels/.rels",
+    "docProps/app.xml",
+    "docProps/core.xml",
+    "xl/_rels/workbook.xml.rels",
+    "xl/calcChain.xml",
+    "xl/styles.xml",
+    "xl/theme/theme1.xml",
+    "xl/workbook.xml",
+    "xl/worksheets/sheet1.xml",
+    "xl/worksheets/sheet2.xml",
+    "xl/worksheets/sheet3.xml"
+   ],
+   "sheets": [
+    "Stock",
+    "Totals",
+    "Orders"
+   ],
+   "names": [
+    [
+     "name=\"Both\"",
+     "#REF!+Totals!$A$1"
+    ],
+    [
+     "name=\"Loc\"",
+     "#REF!"
+    ],
+    [
+     "name=\"Mine\" localSheetId=\"0\"",
+     "#REF!"
+    ],
+    [
+     "name=\"Rates2\"",
+     "#REF!"
+    ]
+   ],
+   "Stock": {
+    "cells": [
+     [
+      "A1",
+      "#REF!"
+     ],
+     [
+      "A2",
+      "SUM(#REF!)"
+     ],
+     [
+      "A3",
+      "VLOOKUP(C10,#REF!,2,FALSE)"
+     ],
+     [
+      "A4",
+      "SUM(Stock!B2)"
+     ],
+     [
+      "A5",
+      "SUM(Totals!B2)"
+     ],
+     [
+      "A6",
+      "SUM(Stock:Totals!B2)"
+     ],
+     [
+      "A7",
+      "[0]!Loc+1"
+     ],
+     [
+      "A8",
+      "SUM(#REF!)"
+     ],
+     [
+      "A9",
+      "COUNTA(#REF!)"
+     ],
+     [
+      "A10",
+      "OFFSET(#REF!,1,1)"
+     ],
+     [
+      "A11",
+      "INDIRECT(\"Lists!A1\")"
+     ],
+     [
+      "A12",
+      "SUM(#REF!)"
+     ],
+     [
+      "A13",
+      "Rates2+Both"
+     ]
+    ],
+    "rules": [
+     [
+      "xm:f",
+      "#REF!&gt;0"
+     ],
+     [
+      "xm:f",
+      "#REF!"
+     ]
+    ],
+    "links": [
+     "Lists!A1"
+    ]
+   },
+   "Totals": {
+    "cells": [],
+    "rules": [],
+    "links": []
+   },
+   "Orders": {
+    "cells": [],
+    "rules": [],
+    "links": []
+   }
+  }
+ },
+ "delete_local_unused": {
+  "outcome": "ok",
+  "detail": "",
+  "saved": {
+   "parts": [
+    "[Content_Types].xml",
+    "_rels/.rels",
+    "docProps/app.xml",
+    "docProps/core.xml",
+    "xl/_rels/workbook.xml.rels",
+    "xl/calcChain.xml",
+    "xl/styles.xml",
+    "xl/theme/theme1.xml",
+    "xl/workbook.xml",
+    "xl/worksheets/sheet1.xml",
+    "xl/worksheets/sheet2.xml",
+    "xl/worksheets/sheet3.xml"
+   ],
+   "sheets": [
+    "Stock",
+    "Totals",
+    "Orders"
+   ],
+   "names": [
+    [
+     "name=\"Both\"",
+     "#REF!+Totals!$A$1"
+    ],
+    [
+     "name=\"Mine\" localSheetId=\"0\"",
+     "#REF!"
+    ],
+    [
+     "name=\"Rates2\"",
+     "#REF!"
+    ]
+   ],
+   "Stock": {
+    "cells": [
+     [
+      "A1",
+      "#REF!"
+     ],
+     [
+      "A2",
+      "SUM(#REF!)"
+     ],
+     [
+      "A3",
+      "VLOOKUP(C10,#REF!,2,FALSE)"
+     ],
+     [
+      "A4",
+      "SUM(Stock!B2)"
+     ],
+     [
+      "A5",
+      "SUM(Totals!B2)"
+     ],
+     [
+      "A6",
+      "SUM(Stock:Totals!B2)"
+     ],
+     [
+      "A7",
+      "1+1"
+     ],
+     [
+      "A8",
+      "SUM(#REF!)"
+     ],
+     [
+      "A9",
+      "COUNTA(#REF!)"
+     ],
+     [
+      "A10",
+      "OFFSET(#REF!,1,1)"
+     ],
+     [
+      "A11",
+      "INDIRECT(\"Lists!A1\")"
+     ],
+     [
+      "A12",
+      "SUM(#REF!)"
+     ],
+     [
+      "A13",
+      "Rates2+Both"
+     ]
+    ],
+    "rules": [
+     [
+      "xm:f",
+      "#REF!&gt;0"
+     ],
+     [
+      "xm:f",
+      "#REF!"
+     ]
+    ],
+    "links": [
+     "Lists!A1"
+    ]
+   },
+   "Totals": {
+    "cells": [],
+    "rules": [],
+    "links": []
+   },
+   "Orders": {
+    "cells": [],
+    "rules": [],
+    "links": []
+   }
+  }
+ },
+ "delete_local_clash": {
+  "outcome": "ok",
+  "detail": "",
+  "saved": {
+   "parts": [
+    "[Content_Types].xml",
+    "_rels/.rels",
+    "docProps/app.xml",
+    "docProps/core.xml",
+    "xl/_rels/workbook.xml.rels",
+    "xl/calcChain.xml",
+    "xl/styles.xml",
+    "xl/theme/theme1.xml",
+    "xl/workbook.xml",
+    "xl/worksheets/sheet1.xml",
+    "xl/worksheets/sheet2.xml",
+    "xl/worksheets/sheet3.xml"
+   ],
+   "sheets": [
+    "Stock",
+    "Totals",
+    "Orders"
+   ],
+   "names": [
+    [
+     "name=\"Both\"",
+     "#REF!+Totals!$A$1"
+    ],
+    [
+     "name=\"Loc\"",
+     "Totals!$A$1"
+    ],
+    [
+     "name=\"Mine\" localSheetId=\"0\"",
+     "#REF!"
+    ],
+    [
+     "name=\"Rates2\"",
+     "#REF!"
+    ]
+   ],
+   "Stock": {
+    "cells": [
+     [
+      "A1",
+      "#REF!"
+     ],
+     [
+      "A2",
+      "SUM(#REF!)"
+     ],
+     [
+      "A3",
+      "VLOOKUP(C10,#REF!,2,FALSE)"
+     ],
+     [
+      "A4",
+      "SUM(Stock!B2)"
+     ],
+     [
+      "A5",
+      "SUM(Totals!B2)"
+     ],
+     [
+      "A6",
+      "SUM(Stock:Totals!B2)"
+     ],
+     [
+      "A7",
+      "[0]!Loc+1"
+     ],
+     [
+      "A8",
+      "SUM(#REF!)"
+     ],
+     [
+      "A9",
+      "COUNTA(#REF!)"
+     ],
+     [
+      "A10",
+      "OFFSET(#REF!,1,1)"
+     ],
+     [
+      "A11",
+      "INDIRECT(\"Lists!A1\")"
+     ],
+     [
+      "A12",
+      "SUM(#REF!)"
+     ],
+     [
+      "A13",
+      "Rates2+Both"
+     ]
+    ],
+    "rules": [
+     [
+      "xm:f",
+      "#REF!&gt;0"
+     ],
+     [
+      "xm:f",
+      "#REF!"
+     ]
+    ],
+    "links": [
+     "Lists!A1"
+    ]
+   },
+   "Totals": {
+    "cells": [],
+    "rules": [],
+    "links": []
+   },
+   "Orders": {
+    "cells": [],
+    "rules": [],
+    "links": []
+   }
+  }
+ },
+ "clear": {
+  "outcome": "ok",
+  "detail": "",
+  "saved": {
+   "parts": [
+    "[Content_Types].xml",
+    "_rels/.rels",
+    "docProps/app.xml",
+    "docProps/core.xml",
+    "xl/_rels/workbook.xml.rels",
+    "xl/calcChain.xml",
+    "xl/styles.xml",
+    "xl/theme/theme1.xml",
+    "xl/workbook.xml",
+    "xl/worksheets/sheet1.xml",
+    "xl/worksheets/sheet2.xml",
+    "xl/worksheets/sheet3.xml",
+    "xl/worksheets/sheet4.xml"
+   ],
+   "sheets": [
+    "Stock",
+    "Lists",
+    "Totals",
+    "Orders"
+   ],
+   "names": [
+    [
+     "name=\"Both\"",
+     "Lists!$B$2+Totals!$A$1"
+    ],
+    [
+     "name=\"Loc\" localSheetId=\"1\"",
+     "Lists!$B$1"
+    ],
+    [
+     "name=\"Mine\" localSheetId=\"0\"",
+     "Lists!$C$1"
+    ],
+    [
+     "name=\"Rates2\"",
+     "Lists!$A$1:$A$3"
+    ]
+   ],
+   "Stock": {
+    "cells": [
+     [
+      "A1",
+      "Lists!A1"
+     ],
+     [
+      "A2",
+      "SUM(Lists!A1:A3)"
+     ],
+     [
+      "A3",
+      "VLOOKUP(C10,Lists!$A$2:$B$5,2,FALSE)"
+     ],
+     [
+      "A4",
+      "SUM(Stock:Lists!B2)"
+     ],
+     [
+      "A5",
+      "SUM(Lists:Totals!B2)"
+     ],
+     [
+      "A6",
+      "SUM(Stock:Totals!B2)"
+     ],
+     [
+      "A7",
+      "Lists!Loc+1"
+     ],
+     [
+      "A8",
+      "SUM(#REF!)"
+     ],
+     [
+      "A9",
+      "COUNTA(Lists!A:A)"
+     ],
+     [
+      "A10",
+      "OFFSET(Lists!A1,1,1)"
+     ],
+     [
+      "A11",
+      "INDIRECT(\"Lists!A1\")"
+     ],
+     [
+      "A12",
+      "SUM(Lists!2:3)"
+     ],
+     [
+      "A13",
+      "Rates2+Both"
+     ]
+    ],
+    "rules": [
+     [
+      "xm:f",
+      "Lists!$A$1&gt;0"
+     ],
+     [
+      "xm:f",
+      "Lists!$A$1:$A$3"
+     ]
+    ],
+    "links": [
+     "Lists!A1"
+    ]
+   },
+   "Lists": {
+    "cells": [],
+    "rules": [],
+    "links": []
+   },
+   "Totals": {
+    "cells": [],
+    "rules": [],
+    "links": []
+   },
+   "Orders": {
+    "cells": [],
+    "rules": [],
+    "links": []
+   }
+  }
+ }
+}
