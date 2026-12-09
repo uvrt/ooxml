@@ -470,6 +470,9 @@ impl Working {
             if dropped.is_empty() {
                 continue;
             }
+            // (that nothing in the part refers to them any more is a read of the whole part,
+            // also where the edit read it by shape: another writer's shape may refer to them)
+            self.reads.parts.insert(part.clone());
             self.reads.parts.insert(rels_for(&part));
             let package = self.package_now()?;
             let released = release(&package, &part, &dropped).map_err(|e| ToolError::internal(e.to_string(), WHERE))?;
