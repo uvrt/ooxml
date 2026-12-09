@@ -1,25 +1,27 @@
 //! Owns: what the changes feed knows of a document's versions without keeping any history
-//! (design section 2, "No history"): per part, per block and per page group the seq it last
-//! changed at, a removed block or group kept as a tombstone with the seq it went at, and
-//! the floor below which a `since` can no longer be answered exactly ([`DocRecords`],
-//! [`PageRecords`]); how a version's pages as the feed writes them advance the records
-//! ([`PageRecords::advanced`]: by each group's digest, so a group only moved keeps its
-//! content's seq), and what changed after a `since` ([`PageRecords::since`],
-//! [`DocRecords::since`]).
+//! (design section 2, "No history"), whatever its format: per part, per block and per page
+//! group the seq it last changed at, a removed block or group kept as a tombstone with the
+//! seq it went at, and the floor below which a `since` can no longer be answered exactly
+//! ([`DocRecords`], [`PageRecords`], each page by its format's key: Word's by its place, a
+//! deck's slide by its id); how a version's pages as the feed writes them advance the
+//! records ([`PageRecords::advanced`]: by each group's digest, so a group only moved keeps
+//! its content's seq), and what changed after a `since` ([`PageRecords::since`],
+//! [`DocRecords::parts_since`], [`DocRecords::blocks_since`]).
 //!
 //! Must not: lay out or paint, hold a group's SVG (the cache does), or answer below its
 //! floor.
 
 use ooxml_base::{Digest, DigestKey};
-use ooxml_word_layout::paint::feed::{FeedFrame, FeedGroup, FeedPage};
+use ooxml_scene::feed::{FeedFrame, FeedGroup, FeedPage};
 use std::collections::{BTreeMap, HashMap};
+use std::hash::Hash;
 use std::sync::Arc;
 
 /// What a group's content and resources are digested under.
 const KEY: DigestKey = DigestKey::new(0x6665_6564_6772_6f75, 0x7073_7667_6469_6765);
 
 /// The digest of a group's content and resources.
-pub(crate) fn digest(group: &FeedGroup) -> Digest {
+pub fn digest(group: &FeedGroup) -> Digest {
     let mut bytes = Vec::with_capacity(group.content.len() + group.defs.len() + 1);
     bytes.extend_from_slice(group.content.as_bytes());
     bytes.push(0);
@@ -29,32 +31,32 @@ pub(crate) fn digest(group: &FeedGroup) -> Digest {
 
 /// One group of a page as last written.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct GroupRecord {
+pub struct GroupRecord {
     /// Its id.
-    pub(crate) id: String,
+    pub id: String,
     /// Its offset.
-    pub(crate) dy: i64,
+    pub dy: i64,
     /// Its content's and resources' digest.
-    pub(crate) digest: Digest,
+    pub digest: Digest,
     /// The seq its content or resources last changed at (it came then, at the latest).
-    pub(crate) changed: u64,
+    pub changed: u64,
     /// The seq its offset last changed at.
-    pub(crate) moved: u64,
+    pub moved: u64,
 }
 
 /// One page as last written: its frame, its groups in order, the groups it lost.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct PageRecord {
+pub struct PageRecord {
     /// Its frame.
-    pub(crate) frame: FeedFrame,
+    pub frame: FeedFrame,
     /// Its groups, in drawing order.
-    pub(crate) groups: Vec<GroupRecord>,
+    pub groups: Vec<GroupRecord>,
     /// The seq its groups' order last changed at.
-    pub(crate) order: u64,
+    pub order: u64,
     /// The groups it lost, each with the seq it went at (none it holds again).
-    pub(crate) removed: Vec<(String, u64)>,
+    pub removed: Vec<(String, u64)>,
     /// The seq anything on it last changed at.
-    pub(crate) changed: u64,
+    pub changed: u64,
 }
 
 impl PageRecord {
@@ -159,65 +161,75 @@ impl PageRecord {
     }
 }
 
-/// The pages of the version the feed last wrote, as records.
+/// The pages of the version the feed last wrote, as records, each by its key `K`.
 #[derive(Debug, Clone)]
-pub(crate) struct PageRecords {
+pub struct PageRecords<K> {
     /// The seq they are of.
-    pub(crate) seq: u64,
+    pub seq: u64,
     /// Below this, a `since` is not answered exactly (its tombstones are gone).
-    pub(crate) floor: u64,
-    /// The seq the page list (its count or a frame) last changed at.
-    pub(crate) list: u64,
-    /// Each page's record.
-    pub(crate) pages: Vec<Arc<PageRecord>>,
+    pub floor: u64,
+    /// The seq the page list (its keys or a frame) last changed at.
+    pub list: u64,
+    /// Each page's key and record, in order.
+    pub pages: Vec<(K, Arc<PageRecord>)>,
 }
 
 /// What changed on one page after a `since`: the groups whose content changed (or came),
 /// those only moved, those removed, and its order where it changed.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub(crate) struct PageSince {
-    /// The page (0-based).
-    pub(crate) page: usize,
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PageSince<K> {
+    /// The page's place (0-based).
+    pub page: usize,
+    /// Its key.
+    pub key: K,
     /// The groups to send whole, by id.
-    pub(crate) groups: Vec<String>,
+    pub groups: Vec<String>,
     /// The groups only moved: id and offset.
-    pub(crate) moved: Vec<(String, i64)>,
+    pub moved: Vec<(String, i64)>,
     /// The groups removed.
-    pub(crate) removed: Vec<String>,
+    pub removed: Vec<String>,
     /// The page's order, where it changed.
-    pub(crate) order: Option<Vec<String>>,
+    pub order: Option<Vec<String>>,
 }
 
-impl PageRecords {
-    /// The pages `pages` first written at `seq`: the floor is `seq`.
-    pub(crate) fn first(pages: &[FeedPage], seq: u64) -> PageRecords {
+impl<K: Clone + Eq + Hash + Ord> PageRecords<K> {
+    /// The pages `pages` (key and page, in order) first written at `seq`: the floor is `seq`.
+    pub fn first<'p>(pages: impl IntoIterator<Item = (K, &'p FeedPage)>, seq: u64) -> PageRecords<K> {
         PageRecords {
             seq,
             floor: seq,
             list: seq,
-            pages: pages.iter().map(|p| Arc::new(PageRecord::new(p, seq))).collect(),
+            pages: pages
+                .into_iter()
+                .map(|(k, p)| (k, Arc::new(PageRecord::new(p, seq))))
+                .collect(),
         }
     }
 
-    /// These records advanced to `seq`, the version whose page count is `count`, its pages
-    /// `written` written again (by 0-based page): every other page is the same page as
-    /// before (a page past the last before is always written).
-    pub(crate) fn advanced(&self, seq: u64, count: usize, written: &BTreeMap<usize, FeedPage>) -> PageRecords {
+    /// These records advanced to `seq`, the version whose pages are `keys` in order, its
+    /// pages `written` written again (by key): every other page is the same page as before
+    /// (a page whose key is new is always written; one not written is left out).
+    pub fn advanced(&self, seq: u64, keys: &[K], written: &BTreeMap<K, FeedPage>) -> PageRecords<K> {
         let mut list = self.list;
-        if count != self.pages.len() {
+        if keys.len() != self.pages.len() || keys.iter().zip(&self.pages).any(|(k, (was, _))| k != was) {
             list = seq;
         }
-        let pages = (0..count)
-            .filter_map(|k| match (self.pages.get(k), written.get(&k)) {
-                (Some(was), Some(page)) => {
-                    if was.frame != page.frame {
-                        list = seq;
+        let before: HashMap<&K, &Arc<PageRecord>> = self.pages.iter().map(|(k, p)| (k, p)).collect();
+        let pages = keys
+            .iter()
+            .filter_map(|k| {
+                let record = match (before.get(k), written.get(k)) {
+                    (Some(was), Some(page)) => {
+                        if was.frame != page.frame {
+                            list = seq;
+                        }
+                        was.again(page, seq)
                     }
-                    Some(was.again(page, seq))
-                }
-                (Some(was), None) => Some(Arc::clone(was)),
-                (None, Some(page)) => Some(Arc::new(PageRecord::new(page, seq))),
-                (None, None) => None,
+                    (Some(was), None) => Arc::clone(was),
+                    (None, Some(page)) => Arc::new(PageRecord::new(page, seq)),
+                    (None, None) => return None,
+                };
+                Some((k.clone(), record))
             })
             .collect();
         PageRecords {
@@ -229,27 +241,31 @@ impl PageRecords {
     }
 
     /// Whether `since` is answered exactly: at or above the floor, at or below these.
-    pub(crate) fn answers(&self, since: u64) -> bool {
+    pub fn answers(&self, since: u64) -> bool {
         (self.floor..=self.seq).contains(&since)
     }
 
     /// Whether the page list changed after `since`.
-    pub(crate) fn list_since(&self, since: u64) -> bool {
+    pub fn list_since(&self, since: u64) -> bool {
         self.list > since
     }
 
     /// What changed on each page after `since` (every group of every page where `since` is
     /// `None`: a full answer).
-    pub(crate) fn since(&self, since: Option<u64>) -> Vec<PageSince> {
+    pub fn since(&self, since: Option<u64>) -> Vec<PageSince<K>> {
         let after = |at: u64| since.is_none_or(|s| at > s);
         self.pages
             .iter()
             .enumerate()
-            .filter(|(_, p)| after(p.changed))
-            .map(|(page, p)| {
+            .filter(|(_, (_, p))| after(p.changed))
+            .map(|(page, (key, p))| {
                 let mut out = PageSince {
                     page,
-                    ..PageSince::default()
+                    key: key.clone(),
+                    groups: Vec::new(),
+                    moved: Vec::new(),
+                    removed: Vec::new(),
+                    order: None,
                 };
                 for g in &p.groups {
                     if after(g.changed) {
@@ -276,23 +292,23 @@ impl PageRecords {
 
     /// What they hold, bytes (an estimate: what the budget counts). A page shared with the
     /// records before is counted in each.
-    pub(crate) fn weight(&self) -> usize {
-        std::mem::size_of::<PageRecords>() + self.pages.iter().map(|p| p.weight() + 16).sum::<usize>()
+    pub fn weight(&self) -> usize {
+        std::mem::size_of::<PageRecords<K>>() + self.pages.iter().map(|(_, p)| p.weight() + 16).sum::<usize>()
     }
 
     /// Their tombstones dropped: the floor raised to these records' seq; `None` where they
     /// hold none.
-    pub(crate) fn pruned(&self) -> Option<PageRecords> {
+    pub fn pruned(&self) -> Option<PageRecords<K>> {
         let mut any = false;
         let pages = self
             .pages
             .iter()
-            .map(|p| match p.pruned(self.seq) {
+            .map(|(k, p)| match p.pruned(self.seq) {
                 Some(made) => {
                     any = true;
-                    Arc::new(made)
+                    (k.clone(), Arc::new(made))
                 }
-                None => Arc::clone(p),
+                None => (k.clone(), Arc::clone(p)),
             })
             .collect();
         any.then_some(PageRecords {
@@ -306,25 +322,28 @@ impl PageRecords {
 
 /// When a block came, last changed and went, by seq.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct BlockSeqs {
-    pub(crate) came: Option<u64>,
-    pub(crate) changed: u64,
-    pub(crate) gone: Option<u64>,
+pub struct BlockSeqs {
+    /// When it came, where after the feed began.
+    pub came: Option<u64>,
+    /// When it last changed (came and went included).
+    pub changed: u64,
+    /// When it went, where it did.
+    pub gone: Option<u64>,
 }
 
 /// A version's parts and blocks as the feed last saw them change.
 #[derive(Debug, Clone)]
-pub(crate) struct DocRecords {
+pub struct DocRecords {
     /// The seq they are of.
-    pub(crate) seq: u64,
+    pub seq: u64,
     /// The state number of that version.
-    pub(crate) state: u64,
+    pub state: u64,
     /// Below this, a `since` is not answered exactly.
-    pub(crate) floor: u64,
+    pub floor: u64,
     /// Each part that changed since the feed began, with the seq it last changed at.
-    pub(crate) parts: HashMap<String, u64>,
+    pub parts: HashMap<String, u64>,
     /// Each block that changed since the feed began, by id.
-    pub(crate) blocks: HashMap<String, BlockSeqs>,
+    pub blocks: HashMap<String, BlockSeqs>,
 }
 
 /// What changed after a `since`: the parts, and the blocks changed, come and gone.
@@ -341,16 +360,20 @@ pub struct BlockChanges {
 /// One version's change against the one before, as the records take it: its parts, and its
 /// blocks by id.
 #[derive(Debug, Clone, Default)]
-pub(crate) struct DocStep {
-    pub(crate) parts: Vec<String>,
-    pub(crate) changed: Vec<String>,
-    pub(crate) came: Vec<String>,
-    pub(crate) gone: Vec<String>,
+pub struct DocStep {
+    /// The parts that differ.
+    pub parts: Vec<String>,
+    /// The blocks both hold whose content changed, by id.
+    pub changed: Vec<String>,
+    /// The blocks that came, by id.
+    pub came: Vec<String>,
+    /// The blocks that went, by the id they had.
+    pub gone: Vec<String>,
 }
 
 impl DocRecords {
     /// The records of a version first seen at `seq` (numbered `state`): the floor is `seq`.
-    pub(crate) fn first(seq: u64, state: u64) -> DocRecords {
+    pub fn first(seq: u64, state: u64) -> DocRecords {
         DocRecords {
             seq,
             state,
@@ -361,7 +384,7 @@ impl DocRecords {
     }
 
     /// These records advanced to `seq` (numbered `state`) by `step`.
-    pub(crate) fn advanced(&self, seq: u64, state: u64, step: &DocStep) -> DocRecords {
+    pub fn advanced(&self, seq: u64, state: u64, step: &DocStep) -> DocRecords {
         let mut out = self.clone();
         out.seq = seq;
         out.state = state;
@@ -405,12 +428,12 @@ impl DocRecords {
     }
 
     /// Whether `since` is answered exactly.
-    pub(crate) fn answers(&self, since: u64) -> bool {
+    pub fn answers(&self, since: u64) -> bool {
         (self.floor..=self.seq).contains(&since)
     }
 
     /// The parts changed after `since`, sorted.
-    pub(crate) fn parts_since(&self, since: u64) -> Vec<String> {
+    pub fn parts_since(&self, since: u64) -> Vec<String> {
         let mut out: Vec<String> = self
             .parts
             .iter()
@@ -423,7 +446,7 @@ impl DocRecords {
 
     /// The blocks changed, come and gone after `since`: a block that came after it and went
     /// is in none; one that came after it is in `came` only.
-    pub(crate) fn blocks_since(&self, since: u64) -> BlockChanges {
+    pub fn blocks_since(&self, since: u64) -> BlockChanges {
         let mut out = BlockChanges::default();
         for (id, b) in &self.blocks {
             if b.changed <= since {
@@ -444,7 +467,7 @@ impl DocRecords {
     }
 
     /// What they hold, bytes (an estimate).
-    pub(crate) fn weight(&self) -> usize {
+    pub fn weight(&self) -> usize {
         std::mem::size_of::<DocRecords>()
             + self.parts.keys().map(|p| p.len() + 40).sum::<usize>()
             + self.blocks.keys().map(|id| id.len() + 64).sum::<usize>()
@@ -481,10 +504,10 @@ mod tests {
 
     #[test]
     fn a_group_only_moved_is_moved_and_one_gone_is_removed() {
-        let first = PageRecords::first(&[page(vec![group("a", 0, "x"), group("b", 5, "y")])], 1);
+        let first = PageRecords::first([(0, &page(vec![group("a", 0, "x"), group("b", 5, "y")]))], 1);
         let mut written = BTreeMap::new();
         written.insert(0, page(vec![group("b", 9, "y"), group("c", 2, "z")]));
-        let now = first.advanced(2, 1, &written);
+        let now = first.advanced(2, &[0], &written);
         let since = now.since(Some(1));
         assert_eq!(since.len(), 1);
         assert_eq!(since[0].groups, vec!["c".to_owned()]);
@@ -498,11 +521,11 @@ mod tests {
 
     #[test]
     fn a_page_written_the_same_is_kept_as_it_was() {
-        let first = PageRecords::first(&[page(vec![group("a", 0, "x")])], 1);
+        let first = PageRecords::first([(0, &page(vec![group("a", 0, "x")]))], 1);
         let mut written = BTreeMap::new();
         written.insert(0, page(vec![group("a", 0, "x")]));
-        let now = first.advanced(2, 1, &written);
-        assert!(Arc::ptr_eq(&now.pages[0], &first.pages[0]));
+        let now = first.advanced(2, &[0], &written);
+        assert!(Arc::ptr_eq(&now.pages[0].1, &first.pages[0].1));
         assert!(now.since(Some(1)).is_empty());
     }
 
