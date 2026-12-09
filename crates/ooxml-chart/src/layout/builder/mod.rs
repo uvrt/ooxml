@@ -265,6 +265,19 @@ pub(crate) struct GroupState<'a> {
     pub axis_titles: Option<Vec<(String, AxisTitle<'a>)>>,
 }
 
+/// Where the legend and the axis titles stand, as the plot's layout worked it out where that is
+/// not beside the plot or in the frame.
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct Beside {
+    /// The edge a right legend stands off: the automatic plot's right edge, before the end
+    /// labels' overhang (chart-bar-axis-labels-2026-12-09) or a manual plot layout
+    /// (chart-manual-layout-2026-12-09) moved the plot's.
+    pub legend: Option<f64>,
+    /// Under a manual plot layout, the plot and its axis labels' bands, which the axis titles
+    /// stand off (chart-manual-layout-2026-12-09).
+    pub titles: Option<Rect>,
+}
+
 /// One plot of a combination chart, drawn by the shared builder in turn.
 pub(crate) struct Group<'a> {
     pub plot: &'a Plot,
@@ -283,6 +296,7 @@ pub(crate) struct Builder<'a> {
     pub locale: &'a Locale,
     pub default_title: Option<String>,
     pub group: GroupState<'a>,
+    pub beside: Beside,
     pub elements: Vec<Element>,
     pub axis_titles_not_drawn: Vec<String>,
 }
@@ -351,6 +365,7 @@ impl<'a> Builder<'a> {
             locale: input.locale,
             default_title: input.default_title.clone(),
             group: GroupState::default(),
+            beside: Beside::default(),
             elements: Vec::new(),
             axis_titles_not_drawn: Vec::new(),
         }

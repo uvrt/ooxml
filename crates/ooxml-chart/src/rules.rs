@@ -99,8 +99,19 @@ pub struct ChartRules {
     /// The axis, tick and gridline colour (`RRGGBB`) where the chart states Office's chart
     /// style (`c14:style`) and the line none.
     pub chart_style_line: &'static str,
-    /// Whether a manual plot layout (`c:plotArea/c:layout/c:manualLayout`) places the plot.
+    /// Whether a manual plot layout (`c:plotArea/c:layout/c:manualLayout`) places the plot,
+    /// its axis titles standing off the plot's own label bands and a side legend where the
+    /// automatic layout puts it.
     pub manual_plot_layout: bool,
+    /// Whether a legend's manual layout (`c:legend/c:layout/c:manualLayout`) places a legend
+    /// above or below the plot.
+    pub manual_legend_layout: bool,
+    /// Whether horizontal bars' category labels stand beside the category axis where it
+    /// crosses, taking a band left of the plot only where they stand at its left end.
+    pub bar_labels_at_axis: bool,
+    /// Whether a horizontal value axis' first and last labels each overhang the plot's end by
+    /// half their widths, beside a side legend too (else the widest label's half, at the right).
+    pub end_labels_overhang: bool,
     /// Whether a negative horizontal bar's label past its end stands at the bar's left.
     pub negative_bar_labels_left: bool,
     /// Whether axis titles are laid out and drawn.
@@ -114,8 +125,10 @@ pub struct ChartRules {
 /// PowerPoint, as pptx2svg reproduces it, with what PowerPoint was measured to draw otherwise
 /// (`powerpoint/observations/chart-rules-powerpoint.json`): the chart style's grey lines
 /// (chart-style-line-2026-12-09), the automatic title (chart-auto-title-2026-12-09), a
-/// manual plot layout (chart-manual-layout-2026-12-09) and a negative bar's label
-/// (chart-negative-bar-labels-2026-12-09).
+/// manual plot layout (chart-manual-layout-2026-12-09) and a legend's
+/// (chart-manual-legend-2026-12-09), a negative bar's label
+/// (chart-negative-bar-labels-2026-12-09), and horizontal bars' axis labels
+/// (chart-bar-axis-labels-2026-12-09, `chart-layout-powerpoint.json`).
 pub const POWERPOINT: ChartRules = ChartRules {
     name: "powerpoint",
     first_baseline: FirstBaseline::Box,
@@ -134,6 +147,9 @@ pub const POWERPOINT: ChartRules = ChartRules {
     auto_title: AutoTitleRule::PowerPoint,
     chart_style_line: "898989",
     manual_plot_layout: true,
+    manual_legend_layout: true,
+    bar_labels_at_axis: true,
+    end_labels_overhang: true,
     negative_bar_labels_left: true,
     axis_titles: true,
     short_plot: false,
@@ -159,6 +175,9 @@ pub const WORD: ChartRules = ChartRules {
     auto_title: AutoTitleRule::Word,
     chart_style_line: "898989",
     manual_plot_layout: false,
+    manual_legend_layout: false,
+    bar_labels_at_axis: false,
+    end_labels_overhang: false,
     negative_bar_labels_left: false,
     axis_titles: true,
     short_plot: true,

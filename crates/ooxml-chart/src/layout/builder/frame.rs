@@ -4,7 +4,7 @@
 //!
 //! Must not: draw marks, axes or the legend.
 
-use super::{Builder, Title};
+use super::{Beside, Builder, Title};
 use crate::layout::consts::{
     sin_45, CATEGORY_LABEL_GAP_ASCENT, CATEGORY_LABEL_GAP_EM, EDGE_INSET_PT, EMU_PER_POINT, FRAME_PADDING_PT,
     LABEL_ELLIPSIS, LEGEND_BAND_PAD_PT, MANUAL_OUTER_INSET_PT, RICH_TITLE_FALLBACK_FACE, ROTATED_LABEL_HEADROOM_PT,
@@ -133,7 +133,13 @@ impl<'a> Builder<'a> {
         height - self.three_d_reservation(scale)
     }
 
+    /// The width a horizontal value axis' intervals are counted over: a manual plot's own
+    /// (`chart-layout-powerpoint.json`, outer-bar; a vertical axis keeps the automatic
+    /// layout's height, outer-arial-14), else the frame less the side legend and axis title.
     fn axis_band_width(&mut self) -> f64 {
+        if let Some(manual) = self.manual_layout(false) {
+            return self.placed(manual).width();
+        }
         let mut width = self.frame.width();
         if matches!(self.legend_position(), Some("l" | "r")) && !self.legend_overlays() {
             let font = self.legend_font();
@@ -168,8 +174,8 @@ impl<'a> Builder<'a> {
 
     /// The plot rectangle: the frame less every band round it (and a 3-D scene's face).
     pub fn plot_rect(&mut self, input: &PlotRectInput<'_>) -> Rect {
-        let manual = self.chart.plot_layout.filter(|_| self.rules.manual_plot_layout);
-        if let Some(manual) = manual.filter(|_| input.flat || self.three_d_view().is_none()) {
+        self.beside = Beside::default();
+        if let Some(manual) = self.manual_layout(input.flat) {
             return self.manual_plot_rect(manual, input);
         }
         let mut edges = self.plot_sides(input);
@@ -183,6 +189,11 @@ impl<'a> Builder<'a> {
             edges.top += self.title_band(&title);
         }
         self.plot_legend_bands(input, &mut edges);
+        let overhang = self.legend_overhang(input);
+        if overhang > 0.0 {
+            self.beside.legend = Some(edges.right);
+            edges.right -= overhang;
+        }
         edges.left += self.axis_title_band("l");
         if edges.right - edges.left < 1.0 {
             edges.right = edges.left + 1.0;
@@ -202,39 +213,132 @@ impl<'a> Builder<'a> {
         }
     }
 
-    /// The plot a manual layout places (chart-manual-layout-2026-12-09, measured in
-    /// `chart-rules-powerpoint.json`): an inner rectangle as stated; inside an outer one, the
-    /// bands the automatic layout gives the axis labels, each [`MANUAL_OUTER_INSET_PT`] less,
-    /// and the rectangle's own right edge. The title, legend and axis titles stand outside it.
-    fn manual_plot_rect(&mut self, manual: ManualLayout, input: &PlotRectInput<'_>) -> Rect {
+    /// The plot's manual layout where it places the plot: PowerPoint's rule, on a flat plot
+    /// (or the flat region a 3-D scene stands in).
+    fn manual_layout(&self, flat: bool) -> Option<ManualLayout> {
+        self.chart
+            .plot_layout
+            .filter(|_| self.rules.manual_plot_layout && (flat || self.three_d_view().is_none()))
+    }
+
+    /// The rectangle a manual layout states, in the frame.
+    pub(super) fn placed(&self, manual: ManualLayout) -> Rect {
         let frame = self.frame;
         let (width, height) = (frame.width(), frame.height());
-        let placed = Rect::new(
+        Rect::new(
             frame.left + manual.left * width,
             frame.top + manual.top * height,
             frame.left + manual.right * width,
             frame.top + manual.bottom * height,
-        );
-        if manual.inner {
-            return placed;
-        }
-        self.frame = Rect::new(
-            placed.left - MANUAL_OUTER_INSET_PT,
-            placed.top - MANUAL_OUTER_INSET_PT,
-            placed.right,
-            placed.bottom + MANUAL_OUTER_INSET_PT,
-        );
-        let mut edges = self.plot_sides(input);
-        edges.top = self.frame.top
-            + if self.horizontal() {
-                EDGE_INSET_PT
+        )
+    }
+
+    /// The plot a manual layout places (chart-manual-layout-2026-12-09, measured in
+    /// `chart-rules-powerpoint.json` and `chart-layout-powerpoint.json`): an inner rectangle as
+    /// stated; inside an outer one, the bands the automatic layout gives the axis labels, each
+    /// [`MANUAL_OUTER_INSET_PT`] less, and at the other edges room for the end labels' boxes
+    /// only. A side legend stands where the automatic layout puts it, and the axis titles off
+    /// the plot's label bands; the title and legend take no room from it.
+    fn manual_plot_rect(&mut self, manual: ManualLayout, input: &PlotRectInput<'_>) -> Rect {
+        let frame = self.frame;
+        let mut automatic = self.plot_sides(input);
+        self.plot_legend_bands(input, &mut automatic);
+        self.beside.legend = Some(automatic.right);
+        let placed = self.placed(manual);
+        let plot = if manual.inner {
+            placed
+        } else {
+            self.frame = Rect::new(
+                placed.left - MANUAL_OUTER_INSET_PT,
+                placed.top,
+                placed.right,
+                placed.bottom + MANUAL_OUTER_INSET_PT,
+            );
+            let edges = self.plot_sides(input);
+            let horizontal = self.horizontal();
+            let (top, right) = if horizontal {
+                (placed.top, placed.right - self.last_label_box(input))
             } else {
-                self.top_inset(&input.value_font.box_)
+                (placed.top + input.value_font.box_.line_height() / 2.0, placed.right)
             };
-        edges.right = placed.right;
-        let bottom = self.plot_bottom(input, &edges);
-        self.frame = frame;
-        Rect::new(edges.left, edges.top, edges.right, bottom)
+            let band = self.bottom_band(input, right - edges.left);
+            self.frame = frame;
+            let bottom = py_max(placed.bottom + MANUAL_OUTER_INSET_PT - band, top + 1.0);
+            Rect::new(edges.left, top, right, bottom)
+        };
+        self.beside.titles = Some(self.title_frame(plot, input));
+        plot
+    }
+
+    /// A manual plot and the bands its axis labels take left of and under it, which its axis
+    /// titles stand off (`chart-layout-powerpoint.json`, inner-*, outer-titles).
+    fn title_frame(&mut self, plot: Rect, input: &PlotRectInput<'_>) -> Rect {
+        let sides = self.plot_sides(input);
+        let left_band = sides.left - self.frame.left;
+        let bottom_band = self.bottom_band(input, plot.width());
+        Rect::new(plot.left - left_band, plot.top, plot.right, plot.bottom + bottom_band)
+    }
+
+    /// Half of the first and of the last value label's width along a horizontal value axis,
+    /// where PowerPoint lets them overhang the plot's ends (chart-bar-axis-labels-2026-12-09);
+    /// 0 otherwise.
+    fn end_label_halves(&self, input: &PlotRectInput<'_>) -> (f64, f64) {
+        if !(self.rules.end_labels_overhang && self.horizontal() && labels_shown(self.value_axis()))
+            || self.is_three_d()
+        {
+            return (0.0, 0.0);
+        }
+        let width = |t: Option<&(f64, String)>| t.map_or(0.0, |(_, t)| input.value_font.width(t) / 2.0);
+        let (low, high) = (width(input.tick_texts.first()), width(input.tick_texts.last()));
+        if input.scale.reversed {
+            (high, low)
+        } else {
+            (low, high)
+        }
+    }
+
+    /// Half the last value label's box (the label and an em) a manual outer layout keeps
+    /// inside it at the right of a horizontal value axis (`chart-layout-powerpoint.json`,
+    /// outer-bar); 0 where the end labels do not overhang.
+    fn last_label_box(&self, input: &PlotRectInput<'_>) -> f64 {
+        let (_, last) = self.end_label_halves(input);
+        if last > 0.0 {
+            last + input.value_font.size() / 2.0
+        } else {
+            0.0
+        }
+    }
+
+    /// How far the last value label overhangs the plot's right end beside a side legend
+    /// (chart-bar-axis-labels-2026-12-09).
+    fn legend_overhang(&self, input: &PlotRectInput<'_>) -> f64 {
+        let side = matches!(self.legend_position(), Some("r")) && !self.legend_overlays();
+        if side {
+            self.end_label_halves(input).1
+        } else {
+            0.0
+        }
+    }
+
+    /// Whether horizontal bars' category labels stand at the plot's left end: `low`, or the
+    /// category axis crossing the value axis there (chart-bar-axis-labels-2026-12-09).
+    fn category_labels_at_left(&self, scale: Scale) -> bool {
+        let axis = self.category_axis();
+        if axis.is_some_and(|a| a.tick_label_position.as_deref() == Some("low")) {
+            return true;
+        }
+        let at_low_end = match axis.and_then(|a| a.crosses.as_deref()) {
+            Some("min") => true,
+            Some("max") => false,
+            _ => {
+                let value = axis
+                    .filter(|a| a.crosses.as_deref() == Some("val"))
+                    .and_then(|a| a.crosses_at)
+                    .unwrap_or(0.0);
+                value <= scale.minimum
+            }
+        };
+        at_low_end != scale.reversed
     }
 
     /// The plot's left and right edges before the legend: the value (or category) labels'
@@ -246,7 +350,9 @@ impl<'a> Builder<'a> {
         let tick_labels = texts(input.tick_texts);
         let categories: Vec<&str> = input.categories.iter().map(String::as_str).collect();
         let mut left = frame.left + EDGE_INSET_PT;
-        if (horizontal && show_categories) || (!horizontal && show_values) {
+        let category_band = show_categories
+            && (!self.rules.bar_labels_at_axis || self.is_three_d() || self.category_labels_at_left(input.scale));
+        if (horizontal && category_band) || (!horizontal && show_values) {
             let (labels, font) = if horizontal {
                 (&categories, input.category_font)
             } else {
@@ -265,7 +371,11 @@ impl<'a> Builder<'a> {
             _ => EDGE_INSET_PT,
         };
         let mut right = frame.right - second_band - overhang_right;
-        if horizontal && show_values {
+        let (first, last) = self.end_label_halves(input);
+        if first > 0.0 || last > 0.0 {
+            left = py_max(left, frame.left + EDGE_INSET_PT + first);
+            right -= last;
+        } else if horizontal && show_values {
             right -= widest(input.value_font, tick_labels.iter().copied()) / 2.0;
         }
         Edges {
@@ -317,6 +427,23 @@ impl<'a> Builder<'a> {
     /// legend's band and an axis title's; a short plot's shortfall shared (Word's).
     fn plot_bottom(&mut self, input: &PlotRectInput<'_>, edges: &Edges) -> f64 {
         let frame = self.frame;
+        let mut bottom = frame.bottom - edges.legend_bottom - self.bottom_band(input, edges.right - edges.left);
+        bottom -= self.axis_title_band("b");
+        let top = edges.top;
+        if self.rules.short_plot && !self.horizontal() && !self.is_three_d() {
+            let shortfall = WORD_SHORT_PLOT_EM * input.value_font.size() - (bottom - top);
+            if shortfall > 0.0 {
+                bottom = py_max(top + WORD_SHORT_PLOT_FLOOR_PT, bottom + shortfall / 2.0);
+            }
+        } else if bottom - top < 1.0 {
+            bottom = top + 1.0;
+        }
+        bottom
+    }
+
+    /// The band under a plot `width` wide: its category (or value) labels', else the top
+    /// inset.
+    fn bottom_band(&mut self, input: &PlotRectInput<'_>, width: f64) -> f64 {
         let horizontal = self.horizontal();
         let category_axis = self.category_axis();
         let show_bottom = if horizontal {
@@ -328,7 +455,7 @@ impl<'a> Builder<'a> {
             && (horizontal
                 || input.scale.minimum >= 0.0
                 || category_axis.is_some_and(|a| a.tick_label_position.as_deref() == Some("low")));
-        let mut bottom = if labels_under_plot {
+        if labels_under_plot {
             let banded: Vec<String> = if horizontal || self.points_on_ticks() {
                 Vec::new()
             } else {
@@ -339,21 +466,10 @@ impl<'a> Builder<'a> {
             } else {
                 input.category_font
             };
-            frame.bottom - edges.legend_bottom - self.bottom_label_band(font, &banded, edges.right - edges.left)
+            self.bottom_label_band(font, &banded, width)
         } else {
-            frame.bottom - edges.legend_bottom - self.top_inset(&input.value_font.box_)
-        };
-        bottom -= self.axis_title_band("b");
-        let top = edges.top;
-        if self.rules.short_plot && !horizontal && !self.is_three_d() {
-            let shortfall = WORD_SHORT_PLOT_EM * input.value_font.size() - (bottom - top);
-            if shortfall > 0.0 {
-                bottom = py_max(top + WORD_SHORT_PLOT_FLOOR_PT, bottom + shortfall / 2.0);
-            }
-        } else if bottom - top < 1.0 {
-            bottom = top + 1.0;
+            self.top_inset(&input.value_font.box_)
         }
-        bottom
     }
 
     /// Whether category labels turn to 45 degrees: a word wider than its band.
@@ -770,9 +886,13 @@ impl<'a> Builder<'a> {
         } else {
             self.legend_position()
         };
+        // Under a manual plot layout the titles stand off its label bands, the left one's
+        // baseline on the band's edge, and the legend takes no room from them.
+        let placed = self.beside.titles;
+        let bottom_band = self.axis_title_band("b");
         if let Some((_, (_, body, box_))) = titles.iter().find(|(s, _)| s == "b") {
-            let mut edge = self.frame.bottom;
-            if legend == Some("b") {
+            let mut edge = placed.map_or(self.frame.bottom, |p| p.bottom + bottom_band);
+            if legend == Some("b") && placed.is_none() {
                 let font = self.legend_font();
                 edge -= self.legend_band_height(&font, false);
             }
@@ -787,12 +907,16 @@ impl<'a> Builder<'a> {
             );
         }
         if let Some((_, (_, body, box_))) = titles.iter().find(|(s, _)| s == "l") {
-            let mut edge = self.frame.left;
-            if legend == Some("l") {
-                let font = self.legend_font();
-                edge += self.legend_side_width(&font, false) - EDGE_INSET_PT;
-            }
-            let baseline_x = edge + WORD_AXIS_TITLE_INSET_PT + box_.gap + box_.ascent;
+            let baseline_x = if let Some(placed) = placed {
+                placed.left
+            } else {
+                let mut edge = self.frame.left;
+                if legend == Some("l") {
+                    let font = self.legend_font();
+                    edge += self.legend_side_width(&font, false) - EDGE_INSET_PT;
+                }
+                edge + WORD_AXIS_TITLE_INSET_PT + box_.gap + box_.ascent
+            };
             let width = self.frame.height();
             let height = box_.line_height() * 1.5;
             let centre_x = baseline_x - (self.first_baseline(box_) - height / 2.0);

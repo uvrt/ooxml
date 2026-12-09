@@ -398,9 +398,12 @@ pub struct Legend {
     pub outline: Option<Outline>,
     /// `c:legendEntry` indices marked deleted, ascending.
     pub deleted_entries: Vec<i64>,
+    /// `c:layout/c:manualLayout`, where it places the legend by its edges (`inner` is false: a
+    /// legend's layout states no `layoutTarget`).
+    pub layout: Option<ManualLayout>,
 }
 
-/// A plot area placed by hand (`c:plotArea/c:layout/c:manualLayout` with `xMode` and `yMode`
+/// A plot area or legend placed by hand (`c:layout/c:manualLayout` with `xMode` and `yMode`
 /// `edge`): its edges as fractions of the chart's width and height from its top left.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ManualLayout {
