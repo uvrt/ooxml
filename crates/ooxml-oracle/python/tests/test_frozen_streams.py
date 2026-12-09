@@ -99,6 +99,23 @@ def test_a_format_a_library_made_with_settings_is_its_kind_with_those_settings()
     assert all(ref() is not None for ref, _settings in host_goldens._MADE.values())
 
 
+def test_a_toolbox_offering_new_workbooks_is_the_xlsx_kit_with_its_offer() -> None:
+    xlsx = pytest.importorskip("xlsx_agent.tools")
+    from ooxml_edit.tools import Toolbox
+
+    new_document = host_goldens.offered_tool("xlsx", "new_document")
+    with Toolbox([*xlsx.TOOLS, new_document], formats=[xlsx.FORMAT], groups=xlsx.GROUPS, workers=0) as box:
+        assert host_goldens.kit_of(box) == ("xlsx", ("new_document",))
+        config = host_goldens.toolbox_config(box)
+        assert config == {"kit": "xlsx", "offers": ["new_document"]}
+        with host_goldens.make_toolbox(config) as again:
+            assert list(again.tools) == list(box.tools)
+    with Toolbox(xlsx.TOOLS, formats=[xlsx.FORMAT], groups=xlsx.GROUPS, workers=0) as box:
+        assert host_goldens.toolbox_config(box) == {"kit": "xlsx"}         # as every stream holds it
+    with pytest.raises(ValueError):
+        host_goldens.kit_parts("pptx", ["new_document"])
+
+
 # -- the state store ---------------------------------------------------------------------------
 
 

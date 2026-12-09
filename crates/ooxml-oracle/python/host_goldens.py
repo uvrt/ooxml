@@ -31,7 +31,9 @@ defaults (``limits``, ``roles``, ``locale``, ``numbers``, ``block_edits``,
 ``allow_new_problems``, ``batch_defers``...) and the session's clock.  A ``kit`` other than
 ``docx`` names the libraries: ``docx+xlsx`` adds xlsx-agent's tools and format (a workbook beside
 a Word document, both on the Rust host since Phase 4 S3; those streams are under ``mixed/`` and
-xlsx-agent's suite replays them through the facade).  Settings the application changes between calls are a ``settings`` event.
+xlsx-agent's suite replays them through the facade).  ``offers`` names the tools a library offers
+beside its ``TOOLS`` that the toolbox added (xlsx-agent's ``new_document``: :data:`OFFERED`).
+Settings the application changes between calls are a ``settings`` event.
 
 **Concurrent cases.**  A session whose calls overlapped (threads) is recorded with
 ``concurrent: true``, each call's ``span`` (the recorder's ticks at its start and end) and a
@@ -368,21 +370,53 @@ KITS = ("docx", "docx+xlsx", "pptx", "xlsx", "pptx+xlsx", "xlsx+pptx")
 LIBRARIES = {"docx": "docx_agent.tools", "xlsx": "xlsx_agent.tools", "pptx": "pptx_agent.tools"}
 
 
-def kit_parts(kit: str) -> tuple[list, list, list]:
-    """``(tools, formats, groups)`` of ``kit``: its libraries', in the order it names them."""
+#: The tools a library offers beside its ``TOOLS``, by kind: an application adds one where it
+#: wants it (xlsx-agent 0.1: ``Toolbox([*TOOLS, NEW_DOCUMENT], ...)`` offers new workbooks; the
+#: Excel core was at its token budget).  A toolbox holding one is still its kit, the tools named
+#: in its config (``offers``); each is the library's attribute of the name in capitals.
+OFFERED = {"xlsx": ("new_document",)}
+
+
+def offered_tool(kind: str, name: str) -> Any:
+    """``kind``'s library's tool ``name`` offered beside its ``TOOLS`` (:data:`OFFERED`): its
+    ``tools`` module's, or (the frozen 0.1, which kept it there) its ``tools.shared``'s."""
+    import importlib
+
+    if name not in OFFERED.get(kind, ()):
+        raise ValueError(f"{kind} offers no {name!r} beside its tools")
+    library = importlib.import_module(LIBRARIES[kind])
+    found = getattr(library, name.upper(), None)
+    if found is None:
+        found = getattr(importlib.import_module(LIBRARIES[kind] + ".shared"), name.upper())
+    return found
+
+
+def kit_parts(kit: str, offers: Iterable[str] = ()) -> tuple[list, list, list]:
+    """``(tools, formats, groups)`` of ``kit``: its libraries', in the order it names them, each
+    library's tools followed by those of ``offers`` it offers (:data:`OFFERED`)."""
     import importlib
 
     if kit not in KITS:
         raise ValueError(f"no kit {kit!r}")
+    kinds = kit.split("+")
+    unknown = [name for name in offers if not any(name in OFFERED.get(kind, ()) for kind in kinds)]
+    if unknown:
+        raise ValueError(f"kit {kit!r} offers no {', '.join(unknown)}")
     tools: list = []
     formats: list = []
     groups: list = []
-    for kind in kit.split("+"):
+    for kind in kinds:
         library = importlib.import_module(LIBRARIES[kind])
         tools.extend(library.TOOLS)
+        tools.extend(offered_tool(kind, name) for name in OFFERED.get(kind, ()) if name in offers)
         formats.append(library.FORMAT)
         groups.extend(library.GROUPS)
     return tools, formats, groups
+
+
+def kit_offers(kit: str) -> tuple[str, ...]:
+    """Every tool ``kit``'s libraries offer beside their ``TOOLS``, in kit order."""
+    return tuple(name for kind in kit.split("+") for name in OFFERED.get(kind, ()))
 
 
 #: The libraries' functions that make their format with the application's settings, by kind:
@@ -450,25 +484,28 @@ def _same_format(fmt: Any, reference: Any) -> bool:
     return fmt is reference or (fmt.kind == reference.kind and format_settings(fmt) is not None)
 
 
-_REFERENCE: dict[str, Any] = {}
+_REFERENCE: dict[tuple[str, tuple[str, ...]], Any] = {}
 
 
-def reference_toolbox(kit: str = "docx") -> Any:
-    """``kit``'s toolbox with every default: what a recorded toolbox is compared with."""
-    if kit not in _REFERENCE:
+def reference_toolbox(kit: str = "docx", offers: tuple[str, ...] = ()) -> Any:
+    """``kit``'s toolbox with every default (and the tools ``offers`` names, :data:`OFFERED`):
+    what a recorded toolbox is compared with."""
+    key = (kit, tuple(offers))
+    if key not in _REFERENCE:
         from ooxml_edit.tools import Toolbox
 
-        tools, formats, groups = kit_parts(kit)
-        _REFERENCE[kit] = Toolbox(tools, formats=formats, groups=groups, workers=0)
-    return _REFERENCE[kit]
+        tools, formats, groups = kit_parts(kit, offers)
+        _REFERENCE[key] = Toolbox(tools, formats=formats, groups=groups, workers=0)
+    return _REFERENCE[key]
 
 
-def kit_of(box: Any) -> str:
-    """The kit ``box`` is; :class:`NotJson` (why) for none."""
+def kit_of(box: Any) -> tuple[str, tuple[str, ...]]:
+    """The kit ``box`` is, and the tools it offers beside the kit's ``TOOLS`` (:data:`OFFERED`);
+    :class:`NotJson` (why) for none."""
     why = "the application's own tools"
-    for kit in KITS:
+    for kit, offers in [(kit, offers) for kit in KITS for offers in dict.fromkeys(((), kit_offers(kit)))]:
         try:
-            ref = reference_toolbox(kit)
+            ref = reference_toolbox(kit, offers)
         except ImportError:
             continue
         if list(box.formats) != list(ref.formats):
@@ -489,8 +526,8 @@ def kit_of(box: Any) -> str:
         if list(box.groups) != list(ref.groups):
             why = "other tool groups"
             continue
-        return kit
-    if not any(set(box.formats) == set(reference_toolbox(k).formats) for k in KITS if k in _REFERENCE):
+        return kit, offers
+    if not any(set(box.formats) == set(reference_toolbox(k).formats) for k in KITS if (k, ()) in _REFERENCE):
         why = "the application's own formats" if why == "the application's own tools" else why
     raise NotJson(why)
 
@@ -604,11 +641,13 @@ def toolbox_config(box: Any) -> dict:
     """The settings a replay makes ``box`` again with (its ``kit`` when not ``docx``);
     :class:`NotJson` (why) for a toolbox the streams cannot hold: other tools, formats or
     groups, its own error map."""
-    kit = kit_of(box)
+    kit, offers = kit_of(box)
     ref = reference_toolbox(kit)
     if box._errors != ref._errors:
         raise NotJson("the application's own error map")
     out: dict = {} if kit == "docx" else {"kit": kit}
+    if offers:
+        out["offers"] = list(offers)
     if box.font_dirs:
         out["font_dirs"] = _folders(box.font_dirs)
     made = {kind: format_settings(fmt) for kind, fmt in box.formats.items() if format_settings(fmt) is not None}
@@ -686,11 +725,11 @@ def apply_settings(target: Any, config: dict | None, reference: Any, names: tupl
 def make_toolbox(config: dict) -> Any:
     from ooxml_edit.tools import Toolbox
 
-    tools, formats, groups = kit_parts(config.get("kit", "docx"))
+    tools, formats, groups = kit_parts(config.get("kit", "docx"), config.get("offers", ()))
     made = config.get("formats") or {}
     formats = [made_format(fmt.kind, made[fmt.kind]) if fmt.kind in made else fmt for fmt in formats]
     settings = {name: _built(name, value) for name, value in config.items()
-                if name not in ("batch_defers", "kit", "formats")}
+                if name not in ("batch_defers", "kit", "formats", "offers")}
     box = Toolbox(tools, formats=formats, groups=groups, workers=0, **settings)
     if "batch_defers" in config:
         box.batch_defers = config["batch_defers"]

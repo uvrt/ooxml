@@ -1,6 +1,6 @@
 //! Owns: [`SheetsFormat`] (the workbook kind: its tools, hints and the application's
 //! configuration; detection and the refusals before a file is unpacked, as xlsx-agent 0.1.43
-//! detects; opening, and the refusal of a new workbook until its port) and [`SheetsDoc`] (one
+//! detects; opening, and a new workbook made: [`crate::new_book`]) and [`SheetsDoc`] (one
 //! open workbook: its versions in the shared store, its lossless save, `open_document`'s
 //! summary, its tool calls run on the workbook at the version each reads, and the rows a
 //! source names, read for another document's call: [`crate::source`]).
@@ -25,11 +25,11 @@ use ooxml_sheets::source::Regions;
 use ooxml_sheets::Workbook;
 use ooxml_store::Store;
 use ooxml_tools::datasets::Dataset;
-use ooxml_tools::{CallEnv, OpEffects, Tool, ToolError, ToolResult, WayOut};
+use ooxml_tools::{CallEnv, OpEffects, Tool, ToolError, ToolResult};
 use ooxml_tools_sheets::config::{
     redaction, Declared, FormatConfig, HiddenSheets, SessionConfig, TableSpec, WritePolicy,
 };
-use ooxml_tools_sheets::{config_refused, refusal, OtherBook, OtherDoc, SERVED};
+use ooxml_tools_sheets::{config_refused, refusal, OtherBook, OtherDoc};
 use serde_json::{Map, Value};
 use std::any::Any;
 use std::sync::Arc;
@@ -180,9 +180,12 @@ impl Format for SheetsFormat {
         })
     }
 
-    fn new_document(&self, made: &NewDocument<'_>, _env: &OpenEnv<'_>) -> Result<Vec<u8>, ToolError> {
-        let way_out = WayOut::names(SERVED).unwrap_or_else(|| WayOut::call(made.retry.clone()));
-        Err(ToolError::not_supported("new_document of a workbook", way_out))
+    fn new_document(&self, made: &NewDocument<'_>, env: &OpenEnv<'_>) -> Result<Vec<u8>, ToolError> {
+        crate::new_book::new_book(made, env)
+    }
+
+    fn new_document_warnings(&self, made: &NewDocument<'_>) -> Vec<String> {
+        crate::new_book::warnings(made)
     }
 
     /// A workbook tool reading a dataset alone (`xlsx_read`, `xlsx_query` or `xlsx_derive` of `d:...`, no
@@ -399,6 +402,21 @@ impl FormatDoc for SheetsDoc {
         out.insert("tables".into(), Value::from(tables));
         out.insert("next".into(), Value::from("call describe"));
         Some(out)
+    }
+
+    /// 0.1's reply of a new workbook: the host's description with its sheets by name (none
+    /// withheld from the model).
+    fn made(&self, at: &AnyVersion, id: &str, described: &Map<String, Value>) -> Option<(String, Map<String, Value>)> {
+        let (_, held) = Self::read(at).ok()?;
+        let regions = held.regions();
+        let sheets = held
+            .workbook()
+            .sheets()
+            .iter()
+            .filter(|s| !regions.sheet_withheld(&s.name))
+            .map(|s| s.name.clone())
+            .collect();
+        Some(crate::new_book::made_reply(described, id, sheets))
     }
 
     fn state(&self, _at: &AnyVersion) -> Option<String> {

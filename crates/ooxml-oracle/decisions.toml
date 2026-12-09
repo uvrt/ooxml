@@ -288,6 +288,10 @@ id = "xlsx-structure-problem-words-2026-12-08"
 reason = "a workbook's structure issues in the one problem shape, `[code] address` in words (0.1 said its Problem repr); main's ruling (B)"
 
 [[decision]]
+id = "xlsx-template-ignores-properties-2026-12-09"
+reason = "new_document of a workbook from a template keeps the template's properties and ignores a title or author given, as 0.1 did, now with a warning naming them (main's ruling D4, lane ph4-xf PR3)"
+
+[[decision]]
 id = "xlsx-unfreeze-keeps-active-cell-2026-12-09"
 reason = "xlsx_format freeze none keeps the active pane's selection without its pane, as Excel for Mac 16.106 saves an unfrozen sheet (excel/observations/layout-excel.json); 0.1 dropped the selections; main's ruling, lane ph4-xf PR2"
 

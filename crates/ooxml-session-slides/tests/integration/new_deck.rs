@@ -67,7 +67,11 @@ fn new_document(s: &Session, arguments: &Value, case: &Value) -> Result<(DocId, 
     let name = text("name").unwrap_or("new.pptx");
     let id = s.open(Arc::from(bytes), DocKind::Pptx, name).unwrap();
     let opened = s.snapshot(&id).unwrap();
-    let (summary, data) = s.format_doc(&id).unwrap().made(opened.any(), &id.to_string()).unwrap();
+    let (summary, data) = s
+        .format_doc(&id)
+        .unwrap()
+        .made(opened.any(), &id.to_string(), &serde_json::Map::new())
+        .unwrap();
     Ok((id, json!({"ok": true, "summary": summary, "data": data})))
 }
 

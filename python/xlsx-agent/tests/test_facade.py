@@ -22,7 +22,7 @@ import pytest
 
 from ooxml_edit.tools import Toolbox
 
-from xlsx_agent.tools import FORMAT, GROUPS, TOOLS, ConfigurationError, format, narrow, policy
+from xlsx_agent.tools import FORMAT, GROUPS, NEW_DOCUMENT, TOOLS, ConfigurationError, format, narrow, policy
 
 ROOT = Path(__file__).resolve().parents[3]
 FROZEN = ROOT / "crates" / "ooxml-oracle" / "frozen" / "xlsx-agent" / "definitions"
@@ -136,11 +136,17 @@ def test_every_workbook_tool_is_refused_not_supported_changing_nothing(toolbox, 
     assert session.save(doc).data == before
 
 
-def test_a_new_workbook_is_refused_not_supported():
-    with Toolbox(TOOLS, formats=[FORMAT], groups=GROUPS, workers=0) as box:
+def test_a_new_workbook_is_made_where_the_application_offers_new_document():
+    with Toolbox([*TOOLS, NEW_DOCUMENT], formats=[FORMAT], groups=GROUPS, workers=0) as box:
         session = box.session()
-        result = box.dispatch(session, "new_document", {"kind": "xlsx"})
-        assert not result.ok
+        made = box.dispatch(session, "new_document", {"kind": "xlsx", "name": "stock.xlsx", "title": "Stock"})
+        assert made.ok, made.error
+        assert made.created == ["d1"] and made.summary == "Made stock.xlsx as d1"
+        assert made.data["sheets"] == ["Sheet1"]
+        blob = session.add_blob(session.save("d1").data, name="stock.xlsx")
+        again = box.dispatch(session, "new_document", {"kind": "xlsx", "template_blob": blob, "author": "Ann"})
+        assert again.ok and again.warnings == [
+            "author ignored: a workbook made from a template keeps the template's properties"]
 
 
 def test_the_configuration_is_checked_for_its_form_by_the_host():
