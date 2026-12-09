@@ -9,6 +9,7 @@ mod common;
 mod deck;
 mod embedded_faces;
 mod fallback_fonts;
+mod feed;
 mod links;
 mod markdown;
 mod new_deck;

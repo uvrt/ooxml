@@ -170,6 +170,47 @@ fn a_package_over_200_mb_is_refused_with_its_numbers_in_details() {
 }
 
 #[test]
+fn a_package_over_0_1_s_50_mb_sent_as_a_blob_opens_through_open_document() {
+    // upload-limits-raised-2026-12-09: a blob of 60 MB, made up here, is taken and opened
+    let s = empty_session(HostSettings::default());
+    assert_eq!(s.add_blob(package_of_size(60 * MB), "big.pptx", None).unwrap(), "b1");
+    let reply = call(&s, "open_document", json!({"blob": "b1"}));
+    assert_eq!(reply["created"], json!(["d1"]), "{reply}");
+}
+
+#[test]
+fn two_documents_of_150_mb_are_open_at_once_and_a_third_is_refused_with_its_numbers() {
+    // upload-limits-raised-2026-12-09: blobs and open documents each hold 400 MB; one
+    // package's bytes, shared, stand for all three
+    let s = empty_session(HostSettings::default());
+    let bytes = package_of_size(150 * MB);
+    let size = bytes.len() as u64;
+    for (blob, doc) in [("b1", "d1"), ("b2", "d2")] {
+        assert_eq!(s.add_blob(Arc::clone(&bytes), "big.pptx", None).unwrap(), blob);
+        let reply = call(&s, "open_document", json!({"blob": blob}));
+        assert_eq!(reply["created"], json!([doc]), "{reply}");
+    }
+    let total = 400 * MB as u64;
+    let blob = s.add_blob(Arc::clone(&bytes), "third.pptx", None).unwrap_err();
+    let message = format!("the session's blobs would be {} bytes; at most {total}", 3 * size);
+    assert_eq!(blob, LimitError::over("max_total_blob_bytes", total, 3 * size, message));
+    let refused = s.open_with(bytes, "third.pptx", &Opening::default()).unwrap_err();
+    let OpenRefused::Limit(error) = &refused else {
+        panic!("{refused:?}");
+    };
+    let json = error.to_tool_error().to_json();
+    assert_eq!(
+        json["message"],
+        format!("open documents would total {} bytes; at most {total}", 3 * size)
+    );
+    assert_eq!(
+        json["details"],
+        json!({"limit": total, "given": 3 * size, "setting": "max_total_document_bytes"}),
+        "{json}"
+    );
+}
+
+#[test]
 fn save_gives_bytes_and_state_of_one_version_and_open_takes_them_back() {
     let s = empty_session(HostSettings::default());
     s.open_with(package(), "deck.pptx", &Opening::default()).unwrap();

@@ -14,6 +14,7 @@ use crate::check_memo::CheckMemos;
 use crate::deck_reads::DeckReads;
 use crate::drawing::{DeckRaster, SlideDrawing, SlideImages};
 use crate::editor::{CallEditor, Made};
+use crate::feed::DeckFeed;
 use crate::model::DeckDoc;
 use ooxml_base::pyfmt::round2;
 use ooxml_fonts::FolderTables;
@@ -28,6 +29,7 @@ use ooxml_slides::touched::{Entry, SheetKind};
 use ooxml_slides::validate::Validator;
 use ooxml_slides::{is_deck, Deck, PartModels, SlidesError, EMU_PER_POINT};
 use ooxml_slides_layout::faces::FaceMemo;
+use ooxml_slides_layout::laid::LayoutMemo;
 use ooxml_slides_render::SlideRaster;
 use ooxml_store::{Caller, OpTxn, Store};
 use ooxml_tools::problems::Validation;
@@ -103,7 +105,8 @@ impl Format for SlidesFormat {
             .limits
             .version_cache_bytes
             .unwrap_or(ooxml_base::VERSION_CACHE_BYTES);
-        let decks = DeckReads::new(models, budget);
+        let decks = Arc::new(DeckReads::new(models, budget));
+        let feed = DeckFeed::new(Arc::clone(&env.context.budget), Arc::clone(&decks));
         let deck = decks.read(&package).map_err(SessionError::format)?;
         let validator = Validator::default();
         let baseline = validator
@@ -124,11 +127,13 @@ impl Format for SlidesFormat {
             checks,
             faces: FaceMemo::default(),
             drawn: DeckRaster::default(),
+            layouts: LayoutMemo::new(Arc::new(Budget(Arc::clone(&env.context.budget)))),
             validator,
             images: SlideImages::new(
                 Some(Arc::clone(&env.context.budget)),
                 env.context.limits.image_cache_bytes,
             ),
+            feed,
         }))
     }
 
@@ -167,7 +172,7 @@ pub struct SlidesDoc {
     stored: Stored<DeckDoc>,
     /// Its versions read as decks, their parts read into the deck model shared by them
     /// within the session's cache budget.
-    decks: DeckReads,
+    decks: Arc<DeckReads>,
     /// The problems it opened with (`ooxml_slides::validate`, 0.1's `validate.check()`).
     baseline: Vec<Problem>,
     /// Its presentation part as it was opened: what an unreadable version's validation names
@@ -192,11 +197,17 @@ pub struct SlidesDoc {
     /// What its slides are drawn with: the host's raster with its embedded faces, kept for
     /// the faces of the last version drawn (one at a time, its cuts `faces`').
     drawn: DeckRaster,
+    /// Its text bodies laid out, kept across its versions until an edit changes a body, its
+    /// frame or what it is measured with: a text edit lays out the shape it wrote again, not
+    /// every body on its slide.
+    layouts: LayoutMemo,
     /// What its versions' validation found, kept by what each problem was found from, so
     /// that a version is validated again only where its edits wrote.
     validator: Validator,
     /// Its slides drawn by `render`, kept by what they draw.
     images: SlideImages,
+    /// Its changes feed (the live view's).
+    feed: DeckFeed,
 }
 
 impl SlidesDoc {
@@ -282,6 +293,7 @@ impl SlidesDoc {
             clock,
             folders: self.folders.as_deref(),
             faces: Some(&self.faces),
+            layouts: Some(&self.layouts),
         };
         let checked = (&self.validation_of(deck), renumbered);
         ooxml_tools_slides::checks::deck_checks(deck, touched, measuring, &self.min_text_size, checked)
@@ -377,6 +389,11 @@ impl FormatDoc for SlidesDoc {
         &self.stored
     }
 
+    /// The deck's changes feed: its slides as pages, each naming its slide.
+    fn changes(&self, ask: &ooxml_session::FeedAsk<'_>) -> Option<Result<ooxml_session::FeedAnswer, ToolError>> {
+        Some(self.feed.changes(ask, &|| self.stored.head()))
+    }
+
     /// The version's package with `app.xml` brought up to date with the slides it changed
     /// since the deck was opened (0.1's `write_replacements`).
     fn save(&self, at: &AnyVersion, _checked: bool) -> Result<Vec<u8>, SessionError> {
@@ -449,6 +466,7 @@ impl FormatDoc for SlidesDoc {
                 memo: Some(&memo),
                 folders: self.folders.as_deref(),
                 faces: Some(&self.faces),
+                layouts: Some(&self.layouts),
             },
             opened: opened.as_ref(),
             others: ooxml_tools_slides::DeckOthers::new(&others),

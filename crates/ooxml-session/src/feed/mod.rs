@@ -2,17 +2,19 @@
 //! section 2), format-neutral: what a call asks ([`FeedAsk`]), what a format answers
 //! ([`FeedAnswer`]: the changes in their wire shape, and the pictures new since `since` by
 //! content address with their bytes), and [`Session::feed`], which asks the document's
-//! format and says where its format keeps no feed ([`FeedError::NoFeed`]: pptx and xlsx
-//! until Phase 4); and what each format's feed keeps, format-neutral: the records of the
-//! versions, without history ([`records`]: [`PageRecords`], [`DocRecords`]), and each page's
-//! SVG, latest only, in an evictable cache on the document's memory budget ([`SvgCache`]).
+//! format and says where its format keeps no feed ([`FeedError::NoFeed`]: xlsx); and what each format's feed keeps, format-neutral: the records of the
+//! versions, without history ([`records`]: [`PageRecords`], [`DocRecords`]), each page's
+//! SVG, latest only, in an evictable cache on the document's memory budget ([`SvgCache`]),
+//! and what a feed answers, in its wire shape too ([`Changes`], [`wire`]).
 //!
 //! Must not: lay out or paint (the format does), or know what a format's groups or blocks
 //! are.
 
+mod answer;
 mod cache;
 pub mod records;
 
+pub use answer::{page_change, since_seq, wire, Changes, GroupSvg, PageChange, PageChanges};
 pub use cache::SvgCache;
 pub use records::{BlockChanges, DocRecords, DocStep, PageRecords, PageSince};
 
@@ -37,6 +39,12 @@ pub struct FeedAsk<'a> {
     pub context: &'a Context,
     /// The call's context (its limit on laying out).
     pub call: &'a CallContext,
+    /// The moment the call is dated by, as a tool call is (the call's date, else the session's
+    /// clock): a deck's date fields show it.
+    pub date: &'a str,
+    /// The locale the call reads under, as a tool call does (the call's, else the session's;
+    /// `None`: neither set one): a deck's date fields are written in its language.
+    pub locale: Option<&'a ooxml_numfmt::Locale>,
 }
 
 /// A picture the feed draws by content address, with its bytes.
@@ -89,6 +97,7 @@ impl Session {
         call: &CallContext,
     ) -> Result<FeedAnswer, FeedError> {
         let document = self.document(id)?;
+        let date = call.date.clone().unwrap_or_else(|| self.date());
         let ask = FeedAsk {
             doc: id,
             since,
@@ -96,6 +105,8 @@ impl Session {
             nonce: self.nonce(),
             context: self.context(),
             call,
+            date: &date,
+            locale: call.locale.as_ref().or(self.config.locale.as_ref()),
         };
         match document.doc.changes(&ask) {
             Some(answer) => answer.map_err(FeedError::Format),

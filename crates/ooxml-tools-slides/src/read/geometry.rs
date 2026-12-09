@@ -23,7 +23,7 @@ use ooxml_drawingml::resolve::Resolved;
 use ooxml_drawingml::source::Fill;
 use ooxml_slides::{Deck, SlidesError};
 use ooxml_slides_layout::text::ResolvedBody;
-use ooxml_slides_layout::{fit_tables, resolve_slide, Element as Resolution, FillSource, Fitting, Kind, SheetContext};
+use ooxml_slides_layout::{fit_tables, resolve_slide, Element as Resolution, FillSource, Kind, SheetContext};
 use ooxml_xml::view::{attr, child, children, elements, local, py_int};
 use ooxml_xml::Element;
 use serde_json::{json, Map, Value};
@@ -164,7 +164,7 @@ fn grids(
     if let Some(entry) = deck.slides().iter().find(|e| e.part == part) {
         if let Some(slide) = resolve_slide(deck, entry)? {
             let measure = measuring.measure(deck, &slide);
-            let fitting = Fitting::new(deck, entry, measuring.clock, &measure);
+            let fitting = measuring.fitting(deck, entry, &measure);
             for table in fit_tables(&fitting, &slide) {
                 fitted.insert(table.path.clone(), table.height());
             }

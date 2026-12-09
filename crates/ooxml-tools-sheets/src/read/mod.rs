@@ -71,7 +71,7 @@ use ooxml_sheets::clean::{unmatched_warning, UNMATCHED};
 use ooxml_sheets::source::read_table;
 use ooxml_sheets::{Area, Cell};
 use ooxml_tools::{Done, Refusal, ToolError, TryCall, WayOut};
-use page::{counted, cut_room, fill, text_cut, Giving, Shown, MARGIN};
+use page::{counted, cut_room, text_cut, Filler, Giving, Shown, MARGIN};
 use serde_json::{Map, Value};
 use size::{cursor as cursor_of, parse_cursor, size, BadCursor};
 
@@ -185,7 +185,7 @@ fn read(
         done.warnings = notes;
         return Ok(done);
     }
-    let page = Page::read(call, args, found, at.0, rows_limit)?;
+    let page = Page::of(found, at.0, rows_limit);
     let arguments = given(call.asked());
     let mut room = data.clone();
     let merges = args.merges == Some(true);
@@ -203,9 +203,10 @@ fn read(
         formulas: args.formulas == Some(true),
         annotations: &annotations,
     };
-    let next = page.next;
-    let areas = page.areas.clone();
-    let filled = fill(page.rows, at, budget, &giving, cap);
+    let mut filler = Filler::new(at, budget, &giving, cap);
+    page.each_row(call, args, found, &mut |row| filler.push(&row))?;
+    let filled = filler.filled();
+    let (next, areas) = (page.next, page.areas);
     let stop = filled.stop.or(next.map(|n| (at.0 + n, 0)));
     data.insert(
         "rows".into(),
@@ -368,31 +369,32 @@ fn head(
     Ok((data, names_cut))
 }
 
-/// A page's rows as read, before they are fitted to its budget.
+/// A page of a target: which of its rows it reads, before they are read and fitted to its
+/// budget.
 struct Page {
     /// The areas read (the table's own): a key set's rows, or the area's rows.
     areas: Vec<Area>,
-    /// The rows, the columns asked for picked.
-    rows: Vec<Vec<page::ReadValue>>,
+    /// What the rows are read from.
+    rows: PageRows,
     /// The rows after the page's first that the next page starts at, when there are more.
     next: Option<usize>,
     /// Whether the target is one cell (its text cut only as far as the page needs).
     single: bool,
 }
 
+/// What a page's rows are read from.
+enum PageRows {
+    /// A key set's rows, by position.
+    Positions(Vec<usize>),
+    /// An area's rows.
+    Area(Area),
+    /// None.
+    Nothing,
+}
+
 impl Page {
     /// The page from row `first` of the target: `limit` rows at most.
-    fn read(
-        call: &BookCall<'_>,
-        args: &XlsxRead,
-        found: &Found<'_>,
-        first: usize,
-        limit: usize,
-    ) -> Result<Page, ToolError> {
-        let shown = Shown {
-            formats: args.formats == Some(true),
-            markdown: args.markdown == Some(true),
-        };
+    fn of(found: &Found<'_>, first: usize, limit: usize) -> Page {
         let (total, _) = found.extent();
         let mut page = match (&found.rows, found.area) {
             (Some(positions), _) => {
@@ -400,7 +402,7 @@ impl Page {
                 let chosen = positions.get(first..end).unwrap_or_default();
                 Page {
                     areas: chosen.iter().filter_map(|p| found.row_area(*p)).collect(),
-                    rows: found.read_positions(call, chosen, shown)?,
+                    rows: PageRows::Positions(chosen.to_vec()),
                     next: (end < total).then_some(chosen.len()),
                     single: false,
                 }
@@ -420,26 +422,68 @@ impl Page {
                 };
                 Page {
                     areas: vec![read],
-                    rows: found.read_area(call, read, shown)?,
+                    rows: PageRows::Area(read),
                     next: (bottom < area.last.row).then(|| as_usize(bottom - top + 1)),
                     single: area.first == area.last,
                 }
             }
             (None, None) => Page {
                 areas: Vec::new(),
-                rows: Vec::new(),
+                rows: PageRows::Nothing,
                 next: None,
                 single: false,
             },
         };
         if let Some(pick) = &found.pick {
-            page.rows = std::mem::take(&mut page.rows)
-                .into_iter()
-                .map(|row| pick.iter().filter_map(|p| row.get(*p).cloned()).collect())
-                .collect();
             page.single = pick.len() == 1 && total == 1;
         }
-        Ok(page)
+        page
+    }
+
+    /// The page's rows, the columns asked for picked, each handed to `take` as it is read
+    /// until `take` returns false: an area's rows after that are not read.
+    fn each_row(
+        &self,
+        call: &BookCall<'_>,
+        args: &XlsxRead,
+        found: &Found<'_>,
+        take: &mut dyn FnMut(Vec<page::ReadValue>) -> bool,
+    ) -> Result<(), ToolError> {
+        let shown = Shown {
+            formats: args.formats == Some(true),
+            markdown: args.markdown == Some(true),
+        };
+        let mut picked = |row: Vec<page::ReadValue>| match &found.pick {
+            Some(pick) => take(pick.iter().filter_map(|p| row.get(*p).cloned()).collect()),
+            None => take(row),
+        };
+        match &self.rows {
+            PageRows::Positions(chosen) => {
+                for row in found.read_positions(call, chosen, shown)? {
+                    if !picked(row) {
+                        break;
+                    }
+                }
+                Ok(())
+            }
+            PageRows::Area(area) => found.read_area_rows(call, *area, shown, &mut picked),
+            PageRows::Nothing => Ok(()),
+        }
+    }
+
+    /// The page's rows, every one read.
+    fn rows(
+        &self,
+        call: &BookCall<'_>,
+        args: &XlsxRead,
+        found: &Found<'_>,
+    ) -> Result<Vec<Vec<page::ReadValue>>, ToolError> {
+        let mut rows = Vec::new();
+        self.each_row(call, args, found, &mut |row| {
+            rows.push(row);
+            true
+        })?;
+        Ok(rows)
     }
 }
 
@@ -460,10 +504,11 @@ pub(super) fn first_values(call: &BookCall<'_>, text: &str, most: usize) -> Map<
     };
     let mut first = 0;
     while out.len() < most {
-        let Ok(page) = Page::read(call, &args, &found, first, READ_ROWS) else {
+        let page = Page::of(&found, first, READ_ROWS);
+        let Ok(rows) = page.rows(call, &args, &found) else {
             break;
         };
-        for value in page.rows.iter().flatten() {
+        for value in rows.iter().flatten() {
             if out.len() >= most {
                 break;
             }

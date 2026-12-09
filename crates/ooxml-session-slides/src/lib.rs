@@ -18,6 +18,7 @@ mod check_memo;
 mod deck_reads;
 mod drawing;
 mod editor;
+mod feed;
 mod format;
 mod model;
 mod new_deck;

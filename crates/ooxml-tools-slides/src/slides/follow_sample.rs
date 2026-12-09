@@ -1,0 +1,393 @@
+//! Owns: `ppt_follow_sample` at the tool boundary, as pptx-agent 0.1.27's: the sample slide
+//! in every form the other slide tools take (`s:300`, `300`, a position `#3` or `3`, a
+//! shape's address `300.4`: its slide, with a warning), in this deck or `sample_doc`'s; the
+//! copies named (positions, ids, refs; the sample skipped with a warning, `[]` read as every
+//! copy) or found ([`find`]: `ooxml_slides::copies_of`); each refusal with the slides the
+//! caller may mean ([`candidates`]); the reply's budget ([`reply`]) and its fit report
+//! ([`fit_report`]).
+//!
+//! Following itself is [`engine`]'s: a preview runs it on a draft of the deck and throws the
+//! draft away, a write commits it as one step.
+//!
+//! Must not: match shapes (`ooxml_slides::matching`) or change the deck but through the edit.
+
+mod canon;
+pub mod engine;
+pub mod fit_report;
+mod pair;
+pub mod reply;
+mod text;
+
+use crate::args::{FollowSample, FollowSampleRemove, FollowSampleReport};
+use crate::call::{not_supported, DeckCall};
+use crate::edit::{DeckEdit, Working};
+use crate::like_shapes::top_shapes;
+use crate::place::slide_at;
+use crate::read::read_slides::number;
+use engine::{following_json, Follow};
+use ooxml_slides::copies_of::{find_copies, Candidate, Found, NearWhy, NothingTells};
+use ooxml_slides::SeenIds;
+use ooxml_slides::{Deck, SlideEntry};
+use ooxml_tools::Done;
+use ooxml_tools::{IntOrStr, Refusal, ToolError, ToolResult, WayOut};
+use serde_json::{json, Value};
+use std::collections::HashMap;
+use std::sync::Mutex;
+
+/// `ppt_follow_sample`.
+#[must_use]
+pub fn follow_sample(args: &FollowSample, call: &DeckCall<'_>) -> ToolResult<Value> {
+    match settled(args, call).and_then(|settled| followed(args, call, settled)) {
+        Ok(done) => ToolResult::done(done),
+        Err(error) => ToolResult::failed(error),
+    }
+}
+
+/// What the call settled on: the sample, the copies by id, those found (where none were
+/// named), the warnings so far.
+struct Settled<'d> {
+    sample: Sample<'d>,
+    copies: Vec<u32>,
+    found: Option<Found>,
+    warnings: Vec<String>,
+}
+
+/// The copies made to follow the sample (or, previewing, a draft of the deck), and the reply.
+fn followed(args: &FollowSample, call: &DeckCall<'_>, settled: Settled<'_>) -> Result<Done<Value>, ToolError> {
+    let preview = args.preview.unwrap_or(false);
+    let edit = Follow {
+        sample: settled.sample.entry.id,
+        other: (!settled.sample.here).then_some(settled.sample.deck),
+        copies: settled.copies,
+        remove: args.remove.unwrap_or(FollowSampleRemove::Auto),
+        measuring: call.measuring(),
+        waits: not_supported(call),
+        reports: Mutex::new(Vec::new()),
+    };
+    if preview {
+        let mut draft = Working::new(call.deck.clone(), SeenIds::opened(call.deck.package().clone()));
+        edit.prepare(&mut draft)?;
+    } else {
+        call.editor()?.run(&edit)?;
+    }
+    let copies = edit.reports();
+    let mut sample = settled.sample.address();
+    if !settled.sample.here {
+        sample.push_str(" of the sample deck");
+    }
+    let near = settled.found.as_ref().map(|found| {
+        found_json(&settled.sample, found)
+            .get("near")
+            .cloned()
+            .unwrap_or_else(|| Value::Array(Vec::new()))
+    });
+    let full = following_json(&sample, &copies, preview, near.as_ref(), false);
+    let brief = following_json(&sample, &copies, preview, near.as_ref(), true);
+    let actionable = args.report == Some(FollowSampleReport::Actionable);
+    let made = reply::reply(
+        full,
+        brief,
+        reply::budget(call.limits.result_chars),
+        actionable,
+        preview,
+    );
+    let mut done = Done::new(made.summary);
+    if !preview {
+        done.changed = copies
+            .iter()
+            .filter(|c| c.is_changed())
+            .map(|c| c.slide.clone())
+            .collect();
+    }
+    done.data = Some(made.data);
+    done.warnings = settled.warnings;
+    done.warnings.extend(made.notes);
+    Ok(done)
+}
+
+/// The sample and the copies the call means, refused as 0.1 refuses them.
+fn settled<'d>(args: &FollowSample, call: &DeckCall<'d>) -> Result<Settled<'d>, ToolError> {
+    let mut warnings = Vec::new();
+    let named = args.sample_doc.as_deref().filter(|d| !d.is_empty() && *d != call.doc);
+    let sample_deck = match named {
+        None => call.deck,
+        Some(other) => call.others.get(other).ok_or_else(|| {
+            let way_out = WayOut::names([call.doc]).unwrap_or_else(|| WayOut::one(Value::from(call.doc)));
+            ToolError::refusal(
+                Refusal::InvalidArguments,
+                format!("{other} is not an open deck"),
+                way_out,
+            )
+            .at("sample_doc")
+        })?,
+    };
+    let sample = Sample {
+        deck: sample_deck,
+        entry: slide_of(sample_deck, &args.sample, "sample", &mut warnings)?,
+        here: named.is_none(),
+    };
+    let named = copies(call.deck, args.copies.as_deref(), &sample, &mut warnings)?;
+    let (copies, found) = match named {
+        Some(named) => (named.iter().map(|entry| entry.id).collect(), None),
+        None => {
+            let found = find(&sample, call.deck)
+                .map_err(|_| refused(Refusal::NotFound, nothing_tells(&sample), call.deck, &sample))?;
+            if found.copies.is_empty() {
+                return Err(refused(Refusal::NotFound, no_copy(&sample, &found), call.deck, &sample));
+            }
+            (found.copies.iter().map(|c| c.slide).collect(), Some(found))
+        }
+    };
+    Ok(Settled {
+        sample,
+        copies,
+        found,
+        warnings,
+    })
+}
+
+/// The sample slide, its deck, and whether that is the copies' deck.
+pub struct Sample<'d> {
+    /// The sample's deck.
+    pub deck: &'d Deck,
+    /// The sample.
+    pub entry: &'d SlideEntry,
+    /// Whether the sample is in the copies' deck.
+    pub here: bool,
+}
+
+impl Sample<'_> {
+    /// Its address: `s:300`.
+    #[must_use]
+    pub fn address(&self) -> String {
+        format!("s:{}", self.entry.id)
+    }
+
+    /// Whether `entry` of the copies' deck is the sample.
+    fn is(&self, entry: &SlideEntry) -> bool {
+        self.here && entry.id == self.entry.id
+    }
+}
+
+/// The slide `address` names as another slide tool takes it (0.1's `_slide_of`): a
+/// position (an integer, or `#3`), a shape's address on it (`300.4`, with a warning), else
+/// `s:300` or `300`.
+///
+/// # Errors
+/// `not_found` with the slides, at `field`.
+fn slide_of<'d>(
+    deck: &'d Deck,
+    address: &IntOrStr<1>,
+    field: &str,
+    warnings: &mut Vec<String>,
+) -> Result<&'d SlideEntry, ToolError> {
+    let at = |n: i64| -> Result<&'d SlideEntry, ToolError> {
+        let position = number(deck, n, field)?;
+        deck.slides()
+            .get(position - 1)
+            .ok_or_else(|| ToolError::internal("a checked position past the slides", "tools-slides:follow_sample"))
+    };
+    let text = match address {
+        IntOrStr::Int(n) => return at(*n),
+        IntOrStr::Str(text) => text.trim(),
+    };
+    if let Some(digits) = text
+        .strip_prefix('#')
+        .filter(|d| !d.is_empty() && d.bytes().all(|b| b.is_ascii_digit()))
+    {
+        return at(digits.parse().unwrap_or(i64::MAX));
+    }
+    let head = text.split('/').next().unwrap_or_default();
+    if head.contains('.') {
+        let found = slide_at(deck, head.split('.').next().unwrap_or_default(), field)?;
+        warnings.push(format!("{field}: {text} is a shape; its slide s:{} is meant", found.id));
+        return Ok(found);
+    }
+    slide_at(deck, text, field)
+}
+
+/// The copies named (0.1's `_copies`), the sample and repeats left out; `None` for every
+/// slide made from the sample (no copies named, or `[]`).
+///
+/// # Errors
+/// A slide refused as [`slide_of`] refuses it; `invalid_arguments` when only the sample is
+/// named.
+fn copies<'d>(
+    deck: &'d Deck,
+    copies: Option<&[IntOrStr<1>]>,
+    sample: &Sample<'_>,
+    warnings: &mut Vec<String>,
+) -> Result<Option<Vec<&'d SlideEntry>>, ToolError> {
+    let Some(copies) = copies else { return Ok(None) };
+    if copies.is_empty() {
+        warnings.push("copies: [] read as every slide made from the sample".to_owned());
+        return Ok(None);
+    }
+    let mut chosen: Vec<&SlideEntry> = Vec::new();
+    for (index, item) in copies.iter().enumerate() {
+        if matches!(item, IntOrStr::Str(text) if text.is_empty()) {
+            continue;
+        }
+        let field = format!("copies[{index}]");
+        let slide = slide_of(deck, item, &field, warnings)?;
+        if sample.is(slide) {
+            warnings.push(format!("{field}: {} is the sample; skipped", sample.address()));
+        } else if chosen.iter().all(|other| other.id != slide.id) {
+            chosen.push(slide);
+        }
+    }
+    if chosen.is_empty() {
+        let message = format!(
+            "no copy named but the sample {}: list its copies, e.g. [\"s:301\", \"s:302\"], or leave copies \
+             out to follow every slide made from it",
+            sample.address()
+        );
+        return Err(refused(Refusal::InvalidArguments, message, deck, sample));
+    }
+    Ok(Some(chosen))
+}
+
+/// The slides of `deck` made from the sample (`ooxml_slides::copies_of`), on its layout: the
+/// same one, or one of the same name when the sample is in another deck.
+///
+/// # Errors
+/// [`NothingTells`] for a sample of placeholders only; a slide that cannot be read is
+/// passed over.
+pub fn find(sample: &Sample<'_>, deck: &Deck) -> Result<Found, NothingTells> {
+    let shapes = top_shapes(sample.deck, &sample.entry.part).unwrap_or_default();
+    let names = layout_names(sample.deck);
+    let here = layout_names(deck);
+    let sample_layout = sample.entry.layout.as_deref();
+    let slides: Vec<(u32, bool, Vec<_>)> = deck
+        .slides()
+        .iter()
+        .filter(|entry| !sample.is(entry))
+        .map(|entry| {
+            let layout = entry.layout.as_deref();
+            let same = match (sample_layout, layout) {
+                (Some(a), Some(b)) if sample.here => a == b,
+                (Some(a), Some(b)) => names.get(a) == here.get(b),
+                (a, b) => a.is_none() && b.is_none(),
+            };
+            (entry.id, same, top_shapes(deck, &entry.part).unwrap_or_default())
+        })
+        .collect();
+    find_copies(
+        &shapes,
+        slides.iter().map(|(slide, same_layout, shapes)| Candidate {
+            slide: *slide,
+            same_layout: *same_layout,
+            shapes,
+        }),
+    )
+}
+
+/// Each layout's name by its part.
+fn layout_names(deck: &Deck) -> HashMap<String, String> {
+    deck.layouts()
+        .unwrap_or_default()
+        .into_iter()
+        .map(|layout| (layout.part, layout.name))
+        .collect()
+}
+
+/// What [`find`] found, as 0.1 lists it: `{sample, copies, near}`, each slide's answering
+/// shapes `2 of 3`.
+#[must_use]
+pub fn found_json(sample: &Sample<'_>, found: &Found) -> Value {
+    let copies: Vec<Value> = found
+        .copies
+        .iter()
+        .map(|c| json!({"slide": format!("s:{}", c.slide), "shapes": format!("{} of {}", c.answered, c.of)}))
+        .collect();
+    let mut data = json!({"sample": sample.address(), "copies": copies});
+    if !found.near.is_empty() {
+        if let Some(object) = data.as_object_mut() {
+            object.insert(
+                "near".into(),
+                Value::from(found.near.iter().map(near_json).collect::<Vec<_>>()),
+            );
+        }
+    }
+    data
+}
+
+fn near_json(near: &ooxml_slides::copies_of::Near) -> Value {
+    let why = match near.why {
+        NearWhy::OtherLayout => "on another layout".to_owned(),
+        NearWhy::FewerThanHalf => "fewer than half of the sample's shapes".to_owned(),
+        NearWhy::DefaultNames(count) => {
+            format!("{count} shape(s) with the sample's default names and ids, none in its places or sizes")
+        }
+    };
+    json!({"slide": format!("s:{}", near.slide.slide), "shapes": format!("{} of {}", near.slide.answered, near.slide.of), "why": why})
+}
+
+/// 0.1's words for a sample without a telling shape.
+fn nothing_tells(sample: &Sample<'_>) -> String {
+    format!(
+        "{} holds only placeholders, which every slide of its layout has too: nothing tells its copies from the \
+         others; name the copies",
+        sample.address()
+    )
+}
+
+/// 0.1's words when no slide is a copy, with the slides near.
+fn no_copy(sample: &Sample<'_>, found: &Found) -> String {
+    let near: Vec<String> = found
+        .near
+        .iter()
+        .take(20)
+        .map(|n| {
+            let entry = near_json(n);
+            let text = |key: &str| entry.get(key).and_then(Value::as_str).unwrap_or_default().to_owned();
+            format!("{} ({}, {})", text("slide"), text("shapes"), text("why"))
+        })
+        .collect();
+    let tail = if near.is_empty() {
+        "; name the copies".to_owned()
+    } else {
+        format!("; near: {} -- name them as copies", near.join(", "))
+    };
+    format!(
+        "no slide is a copy of {}: none is on its layout with at least half of its shapes by id and name{tail}",
+        sample.address()
+    )
+}
+
+/// A refusal at `copies` (or `sample`, for `invalid_arguments` of the sample) offering the
+/// slides the caller may mean.
+fn refused(code: Refusal, message: String, deck: &Deck, sample: &Sample<'_>) -> ToolError {
+    let options: Vec<Value> = candidates(deck, sample).into_iter().map(Value::from).collect();
+    let way_out = WayOut::options(options).unwrap_or_else(|| WayOut::one(Value::from("ppt_read_slides")));
+    ToolError::refusal(code, message, way_out).at("copies")
+}
+
+/// The slides a caller may mean as copies (0.1's `_candidates`): the copies found, those
+/// near, then the other slides on a layout of the sample's layout's name; at most 50.
+#[must_use]
+pub fn candidates(deck: &Deck, sample: &Sample<'_>) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    if let Ok(found) = find(sample, deck) {
+        out.extend(found.copies.iter().map(|c| format!("s:{}", c.slide)));
+        out.extend(found.near.iter().map(|n| format!("s:{}", n.slide.slide)));
+    }
+    let wanted = sample
+        .entry
+        .layout
+        .as_deref()
+        .and_then(|part| layout_names(sample.deck).get(part).cloned());
+    let names = layout_names(deck);
+    for entry in deck.slides() {
+        let address = format!("s:{}", entry.id);
+        let name = entry.layout.as_deref().and_then(|part| names.get(part));
+        if wanted.is_some() && name == wanted.as_ref() && !out.contains(&address) && !sample.is(entry) {
+            out.push(address);
+        }
+    }
+    out.truncate(50);
+    out
+}
+
+#[cfg(test)]
+mod tests;

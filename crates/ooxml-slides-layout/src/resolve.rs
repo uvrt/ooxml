@@ -41,7 +41,7 @@ use ooxml_slides::{Deck, PartKind, SlideEntry, SlidesError};
 use std::sync::Arc;
 
 /// Where a shown shape comes from.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Layer {
     /// The slide master's own shapes.
     Master,

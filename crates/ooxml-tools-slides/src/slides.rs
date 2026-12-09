@@ -2,7 +2,7 @@
 //! `ppt_add_slide` ([`add_slide`]: a slide from a layout named as describe names it, at a
 //! position, with its title, its body's lines by level and its notes written, and the footers
 //! Header & Footer gives a new slide), and `ppt_manage_slides`' `duplicate`, `move`, `delete`,
-//! `delete_empty_placeholders` (`empty_placeholders`), `set_layout` (`set_layout`), `import` (`import`) and `find_by_title` ([`manage_slides`]), and `ppt_edit_master`'s prompts, footers and layout placeholders ([`edit_master`]), each with 0.1's reply (the slide, its position,
+//! `delete_empty_placeholders` (`empty_placeholders`), `set_layout` (`set_layout`), `import` (`import`) and `find_by_title` ([`manage_slides`]), and `ppt_edit_master`'s prompts, footers and layout placeholders ([`edit_master`]), and `ppt_follow_sample`'s sample, copies and reply ([`follow_sample`]), each with 0.1's reply (the slide, its position,
 //! its placeholders and content area; the slide order) and its refusals (a position out of
 //! range that is a slide's id says which slide that is). The slide list itself changes
 //! through `ooxml_slides::slide_list`, and new slide ids come from the deck's ledger.
@@ -638,6 +638,7 @@ pub use draft::draft_slides;
 mod edit_master;
 pub use edit_master::edit_master;
 pub(crate) mod empty_placeholders;
+pub mod follow_sample;
 mod import;
 mod set_layout;
 mod set_theme;

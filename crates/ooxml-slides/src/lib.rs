@@ -26,6 +26,8 @@
 //! once under `ppt/media`, an SVG beside its PNG, a picture's image replaced, an empty picture
 //! placeholder filled), and a shape copied within its deck ([`copies`]:
 //! fresh ids, the parts it uses carried), and a slide of another deck copied in ([`importing`]);
+//! and which shapes of like slides correspond ([`matching`]) and which slides are copies of a
+//! sample ([`copies_of`]);
 //! and the records it keeps of
 //! where its values came from, in its shapes' tags parts ([`provenance`]: text facts, a
 //! table's source record).
@@ -36,6 +38,7 @@
 
 pub mod app;
 pub mod copies;
+pub mod copies_of;
 mod deck;
 mod design;
 pub mod ids;
@@ -43,6 +46,7 @@ pub mod importing;
 pub mod layout_change;
 pub mod layout_list;
 mod ledger;
+pub mod matching;
 pub mod model;
 mod models;
 pub mod new_deck;

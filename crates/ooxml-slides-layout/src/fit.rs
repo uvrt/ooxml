@@ -8,12 +8,14 @@
 //! read from it ([`TextFit`]): lines, the scale applied, the height the text takes against the
 //! height it has; and every table's rows' heights as drawn ([`TableFit`]: each row grown to
 //! its tallest single-row cell's text, `ooxml_drawingml::layout::table::row_heights`, the
-//! function the painter draws the table with).
+//! function the painter draws the table with). A fitting given a deck's kept bodies
+//! ([`crate::laid::LayoutMemo`]) lays out again only the bodies that changed.
 //!
 //! Must not: measure (the caller hands the measure in), paint, or lay out a graphic frame's
 //! content (the painter's).
 
 use crate::fields::{evaluate, Clock, FieldContext};
+use crate::laid::KeptLayouts;
 use crate::resolve::template::{ResolvedTemplate, TemplateKind};
 use crate::resolve::{Element, Kind, Layer, ResolvedSlide, ShapeLook, TableLook};
 use crate::text::{ResolvedBody, ResolvedParagraph};
@@ -56,6 +58,9 @@ pub struct Fitting<'a> {
     pub language: Option<&'a str>,
     /// The measure.
     pub measure: &'a dyn DrawingMeasure,
+    /// Where the bodies it lays out are kept across the deck's versions (`None`: each laid
+    /// out every time).
+    pub kept: Option<KeptLayouts<'a>>,
 }
 
 /// The part each layer of a sheet's shapes is in.
@@ -100,6 +105,11 @@ impl<'a> SheetParts<'a> {
         }
     }
 
+    /// The sheet's own part: the slide's, else the template's.
+    fn sheet(self) -> &'a str {
+        self.slide.or(self.layout).or(self.master).unwrap_or_default()
+    }
+
     /// The part of `layer`'s shapes.
     fn of(self, layer: Layer) -> Option<&'a str> {
         match layer {
@@ -123,6 +133,17 @@ impl<'a> Fitting<'a> {
             now,
             language: None,
             measure,
+            kept: None,
+        }
+    }
+
+    /// This fitting, its bodies kept in `kept` (each laid out again only where it, its frame
+    /// or its measure changed).
+    #[must_use]
+    pub fn keeping(self, kept: KeptLayouts<'a>) -> Self {
+        Fitting {
+            kept: Some(kept),
+            ..self
         }
     }
 
@@ -140,6 +161,7 @@ impl<'a> Fitting<'a> {
             now,
             language: None,
             measure,
+            kept: None,
         }
     }
 }
@@ -373,16 +395,26 @@ impl Walk<'_, '_> {
         let outline = look.outline.as_ref().map_or(0.0, |o| o.width);
         let (frame, area_offset) = text_frame_at(transform, scale, geometry, outline, &self.rules);
         let text = self.fitting.drawable(body, element.layer);
-        let laid = lay_out(&text, &frame, self.rules.layout(), self.fitting.measure);
-        if laid.columns.is_empty() && !self.empty_too {
+        let (rules, measure) = (self.rules.layout(), self.fitting.measure);
+        let lay = |text: &TextBody| {
+            let laid = lay_out(text, &frame, rules, measure);
+            TextLayout {
+                body: std::borrow::Cow::Owned(laid.body.into_owned()),
+                frame: laid.frame,
+                columns: laid.columns,
+                stacked: laid.stacked,
+            }
+        };
+        let layout = match self.fitting.kept {
+            Some(kept) => {
+                let at = (self.fitting.parts.sheet(), element.layer, element.path.as_slice());
+                kept.memo.laid(at, text, &frame, kept.measure, lay)
+            }
+            None => lay(&text),
+        };
+        if layout.columns.is_empty() && !self.empty_too {
             return;
         }
-        let layout = TextLayout {
-            body: std::borrow::Cow::Owned(laid.body.into_owned()),
-            frame: laid.frame,
-            columns: laid.columns,
-            stacked: laid.stacked,
-        };
         self.out.push(TextFit {
             layer: element.layer,
             path: element.path.clone(),

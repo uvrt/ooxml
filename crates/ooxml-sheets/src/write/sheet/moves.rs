@@ -76,8 +76,7 @@ impl SheetEdit {
             .ok_or_else(|| SheetsError::NoSheetData(self.part.clone()))?;
         let row = remove_child(&row, at);
         if bare(&row) {
-            self.set_data(remove_child(self.sheet_data(), place));
-            self.index()?;
+            self.remove_row(place)?;
         } else {
             self.put_row(place, spans(&row)?);
         }
