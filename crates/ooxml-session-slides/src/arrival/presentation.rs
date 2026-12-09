@@ -212,7 +212,7 @@ fn slide_list(
         .collect();
     // the other side's additions, each after the entry before it there
     for (i, added) in other.iter().enumerate().filter(|(_, e)| !in_base(e)) {
-        let after = other[..i].iter().rev().find_map(|p| {
+        let after = other.get(..i).unwrap_or_default().iter().rev().find_map(|p| {
             out.iter()
                 .position(|o| o.id == p.id && (in_base(p) || o.ours == p.ours))
         });

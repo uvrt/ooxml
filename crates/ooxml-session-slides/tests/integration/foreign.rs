@@ -171,7 +171,7 @@ fn plain_undo_takes_back_ours_never_theirs() {
     let base = token(&s, &d);
     let bytes = s.save(&d).unwrap();
     set_text(&s, &d.to_string(), "256.2", "our words");
-    let file = theirs(&bytes, |o, doc| add_slide(o, doc));
+    let file = theirs(&bytes, add_slide);
     let done = refresh(&s, &d, &base, file).unwrap();
     assert!(done.handed_back.is_empty(), "{:?}", done.handed_back);
     s.undo(&d, 1, &CallContext::default()).unwrap();
@@ -190,7 +190,7 @@ fn an_undo_of_ours_that_theirs_merged_over_is_refused() {
     let base = token(&s, &d);
     let bytes = s.save(&d).unwrap();
     add_slide(&s, &d.to_string());
-    let file = theirs(&bytes, |o, doc| add_slide(o, doc));
+    let file = theirs(&bytes, add_slide);
     let done = refresh(&s, &d, &base, file).unwrap();
     assert!(done.handed_back.is_empty(), "{:?}", done.handed_back);
     // our slide's step wrote the slide list theirs was merged into: taking it back alone

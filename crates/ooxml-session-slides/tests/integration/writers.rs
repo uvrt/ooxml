@@ -218,6 +218,24 @@ fn writers_run(seed: u64, writers: usize, per_writer: usize, foreign_versions: u
         records.extend(other.join().unwrap());
     });
     records.sort_by_key(|r| r.0);
+    replay_serially(seed, &records, &shared, &doc);
+    records.iter().fold(Counts::default(), |c, (_, made)| match made {
+        Made::Call(..) => Counts {
+            committed: c.committed + 1,
+            ..c
+        },
+        Made::Foreign { back, .. } => Counts {
+            foreign: c.foreign + 1,
+            back: c.back + back.len(),
+            ..c
+        },
+    })
+}
+
+/// `records`, in commit order, replayed on the deck as opened: each call and each of their
+/// versions committing the same version, handing back the same steps; every version's
+/// ledger the concurrent run's (`shared`'s `doc`).
+fn replay_serially(seed: u64, records: &[((u64, u64), Made)], shared: &Session, doc: &DocId) {
     let serial = session();
     let replayed = serial.open(Arc::from(DECK), DocKind::Pptx, "deck.pptx").unwrap();
     for (at, (made, what)) in records.iter().enumerate() {
@@ -254,7 +272,7 @@ fn writers_run(seed: u64, writers: usize, per_writer: usize, foreign_versions: u
         {
             continue;
         }
-        let Some(theirs) = shared.numbered(&doc, version).unwrap() else {
+        let Some(theirs) = shared.numbered(doc, version).unwrap() else {
             continue;
         };
         let mine = serial.snapshot(&replayed).unwrap();
@@ -265,19 +283,8 @@ fn writers_run(seed: u64, writers: usize, per_writer: usize, foreign_versions: u
         );
     }
     // the head of both is the same ledger, and a refused call left the deck as opened
-    let head = shared.snapshot(&doc).unwrap();
+    let head = shared.snapshot(doc).unwrap();
     assert_eq!(ledger(head.any()), ledger(serial.snapshot(&replayed).unwrap().any()));
-    records.iter().fold(Counts::default(), |c, (_, made)| match made {
-        Made::Call(..) => Counts {
-            committed: c.committed + 1,
-            ..c
-        },
-        Made::Foreign { back, .. } => Counts {
-            foreign: c.foreign + 1,
-            back: c.back + back.len(),
-            ..c
-        },
-    })
 }
 
 #[test]
