@@ -1,0 +1,125 @@
+//! Owns: the facts of the sheets an edit wrote, carried from the version it was worked out on
+//! to the package it made ([`CarriedFacts`]), so that the next version's reads (the next
+//! edit's plan among them) do not pass over every row of a sheet again for what the cells
+//! written could change; and, the same way, the writer's layout of each such sheet
+//! ([`SheetLayout`]: its rows by number, the area its cells take), so that the next edit's
+//! writer neither indexes nor measures every row.
+//!
+//! **The invariant.** A version's [`SourceCache`] holds facts of that version's package
+//! only, each equal to what a whole pass over it finds ([`SourceCache::facts`]). A carry
+//! keeps it: the facts are those the edit's version held (so equal to a pass over it), taken
+//! on by the plain writes the writer logged ([`crate::write::SheetWrites`],
+//! [`SheetFacts::after`]), and kept by the next version only when its package is the one
+//! the edit made, part for part ([`SourceCache::take_carried`]). A layout is the writer's own
+//! as it finished the sheet, for that sheet's root by identity, and it is given to a writer
+//! only for that root ([`crate::WorkbookWriter::with_layouts`]). Nothing else carries
+//! anything: a version made any other way (a sheet moved or deleted, a merge, an undo, a
+//! format) starts with an empty cache and reads what it is asked for.
+//!
+//! Must not: read a row, or keep facts for a package other than the one they were made for.
+
+use super::SourceCache;
+use crate::cells::SheetFacts;
+use crate::write::{SheetLayout, SheetWrites};
+use ooxml_opc::Package;
+use std::sync::{Arc, PoisonError};
+
+/// The facts of the sheets an edit wrote, by part, valid for the package it made only.
+#[derive(Debug, Clone)]
+pub struct CarriedFacts {
+    package: Package,
+    sheets: Vec<(String, Arc<SheetFacts>)>,
+    layouts: Vec<Arc<SheetLayout>>,
+}
+
+impl CarriedFacts {
+    /// The parts whose facts are carried.
+    pub fn parts(&self) -> impl Iterator<Item = &str> {
+        self.sheets.iter().map(|(part, _)| part.as_str())
+    }
+
+    /// The parts whose layouts are carried.
+    pub fn layout_parts(&self) -> impl Iterator<Item = &str> {
+        self.layouts.iter().map(|l| l.part())
+    }
+}
+
+impl SourceCache {
+    /// The facts this version holds of each sheet `writes` wrote, carried to `package`, the
+    /// package the writes made from this version's. A sheet whose facts this version does
+    /// not hold, or that only a whole pass can tell ([`SheetFacts::after`]), carries none.
+    #[must_use]
+    pub fn carried(&self, writes: &[SheetWrites], package: &Package) -> CarriedFacts {
+        let sheets = writes
+            .iter()
+            .filter_map(|written| {
+                let before = self.facts_held(&written.part)?;
+                let tree = package.tree(&written.part).ok()??;
+                let after = before.after(written, tree.root())?;
+                Some((written.part.clone(), Arc::new(after)))
+            })
+            .collect();
+        let layouts = writes
+            .iter()
+            .filter_map(|written| {
+                let layout = written.layout.as_ref()?;
+                let tree = package.tree(&written.part).ok()??;
+                layout.is_for(&written.part, tree.root()).then(|| Arc::clone(layout))
+            })
+            .collect();
+        CarriedFacts {
+            package: package.clone(),
+            sheets,
+            layouts,
+        }
+    }
+
+    /// Keep the facts `carried` holds, where they were made for `package` (this cache's
+    /// version's, part for part); whether they were kept.
+    pub fn take_carried(&self, package: &Package, carried: CarriedFacts) -> bool {
+        if !carried.package.same_parts(package) {
+            return false;
+        }
+        let mut held = self.sheets.lock().unwrap_or_else(PoisonError::into_inner);
+        for (part, facts) in carried.sheets {
+            held.entry(part).or_insert(facts);
+        }
+        let mut layouts = self.layouts.lock().unwrap_or_else(PoisonError::into_inner);
+        for layout in carried.layouts {
+            layouts.entry(layout.part().to_owned()).or_insert(layout);
+        }
+        true
+    }
+
+    /// The writer's layouts carried to this version, for its writer
+    /// ([`crate::WorkbookWriter::with_layouts`]).
+    #[must_use]
+    pub fn layouts(&self) -> Vec<Arc<SheetLayout>> {
+        self.layouts
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .values()
+            .cloned()
+            .collect()
+    }
+
+    /// The writer's layout of the sheet `part` carried to this version.
+    #[must_use]
+    pub fn layout(&self, part: &str) -> Option<Arc<SheetLayout>> {
+        self.layouts
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(part)
+            .cloned()
+    }
+
+    /// The facts of the sheet `part` this version holds, without reading them.
+    #[must_use]
+    pub fn facts_held(&self, part: &str) -> Option<Arc<SheetFacts>> {
+        self.sheets
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(part)
+            .cloned()
+    }
+}
