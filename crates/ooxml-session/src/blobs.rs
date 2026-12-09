@@ -111,11 +111,10 @@ impl LimitError {
     /// limits-in-details-2026-11-25), `{"limit", "given", "setting"}`.
     #[must_use]
     pub fn to_tool_error(&self) -> ToolError {
-        self.details()
-            .into_iter()
-            .fold(ToolError::failure(Failure::Limit, self.message.clone()), |error, (key, value)| {
-                error.with_detail(&key, value)
-            })
+        self.details().into_iter().fold(
+            ToolError::failure(Failure::Limit, self.message.clone()),
+            |error, (key, value)| error.with_detail(&key, value),
+        )
     }
 
     /// The limit's numbers, `{"limit", "given", "setting"}`; empty where no limit was broken.
