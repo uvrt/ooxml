@@ -11,7 +11,7 @@
 //!
 //! Must not: drop an item a cell uses.
 
-use super::nodes::{element, insert_child, places, text_element, with_attr};
+use super::nodes::{element, places, text_element, with_attr};
 use crate::items::{child, item_text};
 use ooxml_xml::{Element, Node};
 use std::collections::HashMap;
@@ -22,8 +22,11 @@ use std::sync::Arc;
 pub(crate) struct Strings {
     /// The part.
     pub(crate) part: String,
-    /// The table's root as written so far.
-    pub(crate) root: Arc<Element>,
+    /// The table's root as written so far, without the items in `appended`.
+    root: Arc<Element>,
+    /// Items added since the root was last brought up to date, in order: they go in before
+    /// the table's `extLst` at once ([`Strings::root`]), not one copy of the table each.
+    appended: Vec<Node>,
     /// Each item's text, in table order.
     texts: Vec<String>,
     /// Whether each item is rich text (has runs).
@@ -63,15 +66,38 @@ impl Strings {
             rich,
             plain,
             rich_index: None,
+            appended: Vec::new(),
             changed: false,
         }
     }
 
+    /// The table's root, every item added in it: the one point the added items go into the
+    /// tree, in a single splice before the first `extLst` (else last).
+    pub(crate) fn root(&mut self) -> &Arc<Element> {
+        if !self.appended.is_empty() {
+            let at = places(&self.root, "extLst")
+                .next()
+                .map_or(self.root.children().len(), |(i, _)| i);
+            let mut children: Vec<Node> = self.root.children().iter().cloned().collect();
+            children.splice(at..at, std::mem::take(&mut self.appended));
+            self.root = Arc::new(self.root.with_children(ooxml_xml::Children::from_vec(children)));
+        }
+        &self.root
+    }
+
+    /// The element new items and runs take their namespaces from (the root, its items aside).
+    pub(crate) fn parent(&self) -> &Element {
+        &self.root
+    }
+
     /// Item `index` itself.
     pub(crate) fn item(&self, index: i64) -> Option<&Arc<Element>> {
-        places(&self.root, "si")
-            .nth(usize::try_from(index).ok()?)
-            .map(|(_, e)| e)
+        let index = usize::try_from(index).ok()?;
+        let held = self.texts.len() - self.appended.len();
+        match index.checked_sub(held) {
+            Some(new) => self.appended.get(new).and_then(Node::as_element),
+            None => places(&self.root, "si").nth(index).map(|(_, e)| e),
+        }
     }
 
     /// The index of the rich item `item` (an `si` of runs): an identical one's, or `item`
@@ -80,7 +106,7 @@ impl Strings {
         let key = runs_key(&item);
         if self.rich_index.is_none() {
             let mut index = HashMap::new();
-            for (i, (_, found)) in places(&self.root, "si").enumerate() {
+            for (i, (_, found)) in places(self.root(), "si").enumerate() {
                 if child(found, "r").is_some() {
                     index.entry(runs_key(found)).or_insert(i);
                 }
@@ -98,13 +124,9 @@ impl Strings {
         index
     }
 
-    /// `item` appended before the table's `extLst`; its index.
+    /// `item` appended (before the table's `extLst`, [`Strings::root`]); its index.
     fn append(&mut self, item: Element, text: String, rich: bool) -> usize {
-        // before the table's extLst (the first one, as the table was indexed), else last
-        let at = places(&self.root, "extLst")
-            .next()
-            .map_or(self.root.children().len(), |(i, _)| i);
-        self.root = Arc::new(insert_child(&self.root, at, Node::Element(Arc::new(item))));
+        self.appended.push(Node::Element(Arc::new(item)));
         let index = self.texts.len();
         if !rich {
             self.plain.insert(text.clone(), index);
@@ -156,6 +178,7 @@ impl Strings {
         if (0..self.texts.len()).all(kept) {
             return None;
         }
+        self.root();
         let mut map = Vec::with_capacity(self.texts.len());
         let mut children = Vec::with_capacity(self.root.children().len());
         let (mut index, mut next) = (0usize, 0usize);
@@ -204,6 +227,7 @@ impl Strings {
     /// `count` (the cells using a shared string, `uses`) and `uniqueCount` (the items) where
     /// the table states them; whether either changed.
     pub(crate) fn recount(&mut self, uses: usize) -> bool {
+        self.root();
         let mut root = (*self.root).clone();
         let mut changed = false;
         for (name, wanted) in [("count", uses), ("uniqueCount", self.texts.len())] {
