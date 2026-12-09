@@ -1,0 +1,208 @@
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
+
+//! `ppt_compare_slides` against pptx-agent 0.1.27 (ph4-t7b/ref/ref_compare.py: 0.1's own
+//! compare tests and made-up extras, each comparison with the deck it was made on): the
+//! comparison as `to_json()` gives it, the refusals and the paging.
+
+use super::{compare_slides, comparison};
+use crate::args::CompareSlides;
+use crate::call::{DeckCall, DeckOthers};
+use ooxml_base::Cancel;
+use ooxml_opc::{Limits, Package};
+use ooxml_slides::{Deck, SlideEntry};
+use ooxml_tools::ToolArgs;
+use serde_json::{json, Value};
+use std::path::Path;
+use std::sync::Arc;
+
+const REFERENCE: &str = include_str!("compare-0.1.json");
+
+struct Never;
+impl Cancel for Never {
+    fn is_cancelled(&self) -> bool {
+        false
+    }
+}
+
+fn deck(name: &str) -> Deck {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("src/compare_slides")
+        .join(format!("{name}.pptx"));
+    let bytes: Arc<[u8]> = Arc::from(std::fs::read(&path).unwrap());
+    Deck::read(Package::open(bytes, &Limits::default()).unwrap()).unwrap()
+}
+
+fn entry(deck: &Deck, id: u64) -> &SlideEntry {
+    deck.slides().iter().find(|s| u64::from(s.id) == id).unwrap()
+}
+
+#[test]
+fn every_comparison_is_0_1_s() {
+    let cases: Vec<Value> = serde_json::from_str(REFERENCE).unwrap();
+    let mut wrong = Vec::new();
+    for (index, case) in cases.iter().enumerate() {
+        let at = format!("{index} {}", case["test"]);
+        let here = deck(case["deck"].as_str().unwrap());
+        let targets: Vec<&SlideEntry> = case["slides"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|id| entry(&here, id.as_u64().unwrap()))
+            .collect();
+        let other = case["reference"]["deck"].as_str().map(deck);
+        let reference = case["reference"]["slide"].as_u64().map(|id| {
+            let from = other.as_ref().unwrap_or(&here);
+            (from, entry(from, id), "")
+        });
+        let found = comparison(&here, &targets, reference, case["within"].as_f64().unwrap()).unwrap();
+        if case["tables"].as_bool().unwrap() {
+            assert_eq!(found, None, "{at}: a table waits for T7c");
+        } else if found.as_ref() != Some(&case["data"]) {
+            let mut paths = Vec::new();
+            differences("", found.as_ref().unwrap_or(&Value::Null), &case["data"], &mut paths);
+            wrong.push(format!("{at}: {}", paths.join("; ")));
+        }
+    }
+    assert!(
+        wrong.is_empty(),
+        "{} of {} differ:\n{}",
+        wrong.len(),
+        cases.len(),
+        wrong.join("\n")
+    );
+}
+
+/// Where `got` and `want` differ, as paths with both values (the first few).
+fn differences(at: &str, got: &Value, want: &Value, out: &mut Vec<String>) {
+    match (got, want) {
+        (Value::Object(g), Value::Object(w)) => {
+            for key in g.keys().chain(w.keys().filter(|k| !g.contains_key(*k))) {
+                let none = Value::Null;
+                differences(
+                    &format!("{at}.{key}"),
+                    g.get(key).unwrap_or(&none),
+                    w.get(key).unwrap_or(&none),
+                    out,
+                );
+            }
+        }
+        (Value::Array(g), Value::Array(w)) if g.len() == w.len() => {
+            for (index, (g, w)) in g.iter().zip(w).enumerate() {
+                differences(&format!("{at}[{index}]"), g, w, out);
+            }
+        }
+        _ if got != want && out.len() < 4 => out.push(format!("{at}: got {got} want {want}")),
+        _ => {}
+    }
+}
+
+fn call(
+    arguments: &Value,
+    others: &[(String, Deck)],
+    deck: &Deck,
+) -> Result<ooxml_tools::Done<Value>, ooxml_tools::ToolError> {
+    let given = arguments.as_object().unwrap().clone();
+    let call = DeckCall {
+        others: DeckOthers::new(others),
+        ..DeckCall::bare(deck, "ppt_compare_slides", &given)
+    };
+    let (args, _) = CompareSlides::accept(arguments.clone(), Some("pptx")).unwrap();
+    compare_slides(&args, &call, &Never)
+}
+
+/// The first case of 0.1's `test` whose comparison was made against a reference.
+fn case_of(test: &str) -> Value {
+    let cases: Vec<Value> = serde_json::from_str(REFERENCE).unwrap();
+    cases.into_iter().find(|c| c["test"].as_str() == Some(test)).unwrap()
+}
+
+#[test]
+fn a_reference_in_another_deck_is_written_with_its_deck_and_the_reference_alone_is_refused() {
+    let case = case_of("test_placeholders_against_a_reference_in_another_deck");
+    let report = deck(case["deck"].as_str().unwrap());
+    let samples = deck(case["reference"]["deck"].as_str().unwrap());
+    let others = vec![("d2".to_owned(), samples)];
+    let slides: Vec<String> = case["slides"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| format!("s:{s}"))
+        .collect();
+    let done = call(
+        &json!({"doc": "d1", "slides": slides, "reference": {"doc": "d2", "slide": "s:256"}}),
+        &others,
+        &report,
+    )
+    .unwrap();
+    let data = done.data.unwrap();
+    assert_eq!(data["reference"], "d2/s:256");
+    let entry = data["shapes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|e| e["name"] == "Badge")
+        .unwrap();
+    assert_eq!(
+        entry["reference_shape"].as_str().unwrap().split('.').next(),
+        Some("d2/256")
+    );
+    let first = slides[0].clone();
+    let alone = call(
+        &json!({"doc": "d1", "slides": [first.clone()], "reference": {"slide": first}}),
+        &[],
+        &report,
+    )
+    .unwrap_err();
+    assert_eq!(alone.field(), Some("slides"));
+    assert!(
+        alone.message().contains("is the reference and the only slide listed"),
+        "{}",
+        alone.message()
+    );
+    let closed = call(
+        &json!({"doc": "d1", "slides": slides, "reference": {"doc": "d9", "slide": "s:256"}}),
+        &[],
+        &report,
+    )
+    .unwrap_err();
+    assert_eq!(
+        (closed.field(), closed.message()),
+        (Some("reference.doc"), "d9 is not an open deck")
+    );
+}
+
+#[test]
+fn a_long_comparison_pages_by_shape_and_only_comes_with_the_first_page() {
+    let case = case_of("test_a_long_comparison_pages_by_shape");
+    let here = deck(case["deck"].as_str().unwrap());
+    let first = call(&json!({"doc": "d1", "slides": [1, 2, 3]}), &[], &here).unwrap();
+    assert_eq!(first.next_cursor.as_deref(), Some("c40"));
+    let data = first.data.unwrap();
+    assert_eq!(data["shapes"].as_array().unwrap().len(), 40);
+    assert!(data.get("only").is_some());
+    let rest = call(&json!({"doc": "d1", "slides": [1, 2, 3], "cursor": "c40"}), &[], &here).unwrap();
+    assert_eq!(rest.next_cursor, None);
+    assert!(rest.data.unwrap().get("only").is_none());
+    assert!(
+        first
+            .summary
+            .starts_with("Compared 3 slides: 50 shape(s) matched, 50 differ"),
+        "{}",
+        first.summary
+    );
+}
+
+#[test]
+fn a_slide_holding_a_table_waits_for_t7c() {
+    let cases: Vec<Value> = serde_json::from_str(REFERENCE).unwrap();
+    let case = cases.iter().find(|c| c["tables"] == json!(true)).unwrap();
+    let here = deck(case["deck"].as_str().unwrap());
+    let slides: Vec<String> = case["slides"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| format!("s:{s}"))
+        .collect();
+    let error = call(&json!({"doc": "d1", "slides": slides}), &[], &here).unwrap_err();
+    assert_eq!(error.not_supported_form(), Some("ppt_compare_slides on a deck"));
+}

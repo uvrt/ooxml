@@ -45,20 +45,19 @@ use ooxml_sheets::{Area, Cell, SheetsError, Value as Held, WorkbookWriter};
 use ooxml_tools::{Done, Failure, Refusal, ToolError, ToolResult, WayOut};
 use ooxml_xml::view::py_space;
 use serde_json::{Map, Value};
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 /// The most cells one call writes.
-pub const MAX_CELLS: usize = 5_000;
+pub(super) const MAX_CELLS: usize = 5_000;
 /// The value fields of a cell, exactly one of which an item gives.
 const VALUE_FIELDS: [&str; 7] = ["text", "number", "bool", "date", "formula", "blank", "markdown"];
-/// A whole number beyond this is not held exactly by a double.
-const MAX_EXACT: f64 = 9_007_199_254_740_992.0;
 /// Where this module's internal errors say they came from.
 const WHERE: &str = "tools-sheets:set_cells";
 
 /// One item's value, as the call gives it.
 #[derive(Debug, Clone, PartialEq)]
-enum Given {
+pub(super) enum Given {
     Blank,
     Text(String),
     Number(f64),
@@ -142,11 +141,14 @@ fn run(args: &XlsxSetCells, call: &BookCall<'_>) -> Result<ToolResult<Value>, To
     let edit = SetCells {
         items,
         allocate,
-        replace_formulas: args.replace_formulas.unwrap_or(false),
         revision: args.revision,
-        doc: call.doc,
-        limit: call.limits.list_items,
-        policies: call.policies,
+        writes: Writes {
+            replace_formulas: args.replace_formulas.unwrap_or(false),
+            typed: false,
+            doc: call.doc,
+            limit: call.limits.list_items,
+            policies: call.policies,
+        },
     };
     let edited = editor.run(&edit)?;
     let data = edited.out;
@@ -183,7 +185,7 @@ fn run(args: &XlsxSetCells, call: &BookCall<'_>) -> Result<ToolResult<Value>, To
 }
 
 /// `n` with thousands separators (Python's `{n:,}`).
-fn thousands(n: usize) -> String {
+pub(super) fn thousands(n: usize) -> String {
     let digits = n.to_string();
     let mut out = String::new();
     for (i, c) in digits.chars().enumerate() {
@@ -244,17 +246,10 @@ fn item_of(item: &SetCellsCells, index: usize, raw: Option<&Value>) -> Result<It
         "text" => Given::Text(item.text.clone().unwrap_or_default()),
         "bool" => Given::Bool(item.bool.unwrap_or(false)),
         "formula" => Given::Formula(item.formula.clone().unwrap_or_default()),
-        "number" => {
-            let number = item.number.unwrap_or(0.0);
-            let whole = raw
-                .and_then(|r| r.get("number"))
-                .is_some_and(|n| n.is_i64() || n.is_u64());
-            if whole && number.abs() > MAX_EXACT {
-                Given::Inexact
-            } else {
-                Given::Number(number)
-            }
-        }
+        "number" => match raw.and_then(|r| r.get("number")) {
+            Some(given) => number_of(given),
+            None => Given::Number(item.number.unwrap_or(0.0)),
+        },
         "date" => Given::Date(item.date.clone().unwrap_or_default(), item.format.clone()),
         _ => Given::Markdown(item.markdown.clone().unwrap_or_default()),
     };
@@ -352,23 +347,59 @@ struct SetCells<'a> {
     items: Vec<Item>,
     /// The rows the items allocate to new keys.
     allocate: Vec<Allocate>,
-    replace_formulas: bool,
     revision: Option<i64>,
-    doc: &'a str,
-    limit: usize,
+    writes: Writes<'a>,
+}
+
+/// How a call's cells are written (0.1's `set_cells` options), whatever names them: the
+/// items of `xlsx_set_cells`, or the cells of `xlsx_write_table`'s block.
+pub(super) struct Writes<'a> {
+    pub(super) replace_formulas: bool,
+    /// A date into a cell whose format would not show it is given Excel's format for it,
+    /// never refused (0.1's `typed`: `write_table`, `append_rows`).
+    pub(super) typed: bool,
+    pub(super) doc: &'a str,
+    pub(super) limit: usize,
     /// The host's write policies, each narrowing the ones before.
-    policies: &'a [WritePolicy],
+    pub(super) policies: &'a [WritePolicy],
 }
 
 impl BookEdit for SetCells<'_> {
     fn prepare(&self, head: &Head<'_>) -> Result<Prepared, ToolError> {
         self.check_revision(head)?;
-        let mut writer = WorkbookWriter::for_edit(head.package.clone())
+        let writer = Writes::writer(head, head.package.clone())?;
+        self.writes.prepare(
+            head,
+            writer,
+            |writer, refusals| self.targets(head, writer, refusals),
+            |code, first| self.way_out(code, first),
+        )
+    }
+}
+
+impl Writes<'_> {
+    /// The writer of an edit on `head`, over `package` (the head's, or one made from it),
+    /// opening the sheets on the layouts carried to the head, and the shared strings on the
+    /// index carried to it where that is still the index of `package`'s table.
+    pub(super) fn writer(head: &Head<'_>, package: ooxml_opc::Package) -> Result<WorkbookWriter, ToolError> {
+        Ok(WorkbookWriter::for_edit_carrying(package, head.sources.take_strings())
             .map_err(internal)?
-            .with_layouts(head.sources.layouts());
+            .with_layouts(head.sources.layouts()))
+    }
+
+    /// The cells `targets` names, checked against `head` and written by `writer` in one step:
+    /// the reply's data (0.1's `Written.as_dict`), the package and the facts carried to it;
+    /// every refusal met before anything changes, with `way_out`.
+    pub(super) fn prepare<'t>(
+        &self,
+        head: &Head<'_>,
+        mut writer: WorkbookWriter,
+        targets: impl FnOnce(&mut WorkbookWriter, &mut Refusals) -> Result<Vec<Target<'t>>, ToolError>,
+        way_out: impl FnOnce(&str, &str) -> WayOut,
+    ) -> Result<Prepared, ToolError> {
         let mut refusals = Refusals::default();
-        let planned = self.plan(head, &mut writer, &mut refusals)?;
-        if let Some(error) = refusals.error(|code, first| self.way_out(code, first)) {
+        let planned = self.plan(head, &mut writer, targets, &mut refusals)?;
+        if let Some(error) = refusals.error(way_out) {
             return Err(error);
         }
         let (changed, released, fixed) = write_all(&mut writer, &planned, head.book.date1904())?;
@@ -379,22 +410,13 @@ impl BookEdit for SetCells<'_> {
         };
         let (package, carried) = match finished.filter(|(p, _)| !p.same_parts(head.package)) {
             Some((package, writes)) => {
-                let carried = head.sources.carried(&writes, &package);
+                let carried = head.sources.carried(writes, &package);
                 (Some(package), Some(carried))
             }
             None => (None, None),
         };
         let (invalid, unchecked) = validated(head, &planned);
-        let calculation = if changed > 0 {
-            "invalidated"
-        } else {
-            let calc = head.book.calculation();
-            if calc.full_calc_on_load || calc.manual {
-                "invalidated"
-            } else {
-                "cached_unverified"
-            }
-        };
+        let calculation = calculation(head, changed);
         let listed = |wanted: &dyn Fn(&Planned) -> bool| -> Vec<String> {
             planned.iter().filter(|w| wanted(w)).map(|w| w.label.clone()).collect()
         };
@@ -429,6 +451,17 @@ impl BookEdit for SetCells<'_> {
             reads: reads.into_iter().collect(),
             carried,
         })
+    }
+}
+
+/// What a reply says of the workbook's formulas' cached values after `changed` cells changed:
+/// `invalidated` (Excel recalculates on open), else `cached_unverified`.
+pub(super) fn calculation(head: &Head<'_>, changed: usize) -> &'static str {
+    let calc = head.book.calculation();
+    if changed > 0 || calc.full_calc_on_load || calc.manual {
+        "invalidated"
+    } else {
+        "cached_unverified"
     }
 }
 
@@ -517,7 +550,7 @@ impl SetCells<'_> {
                     &[],
                     0,
                     &[],
-                    read_again(self.doc, "describe"),
+                    read_again(self.writes.doc, "describe"),
                 ));
             }
         }
@@ -525,14 +558,15 @@ impl SetCells<'_> {
     }
 }
 
-impl SetCells<'_> {
-    /// Every write checked (0.1's `plan` and `_Check.one`), refusals noted: values by key
-    /// found, new rows given out, then each cell in the call's order, a new row's key cell
-    /// before its other cells.
-    fn plan(
+impl Writes<'_> {
+    /// Every write checked (0.1's `plan` and `_Check.one`), refusals noted: the cells
+    /// `targets` names (by `xlsx_set_cells`: values by key found, new rows given out), each
+    /// in the call's order, a new row's key cell before its other cells.
+    fn plan<'t>(
         &self,
         head: &Head<'_>,
         writer: &mut WorkbookWriter,
+        targets: impl FnOnce(&mut WorkbookWriter, &mut Refusals) -> Result<Vec<Target<'t>>, ToolError>,
         refusals: &mut Refusals,
     ) -> Result<Vec<Planned>, ToolError> {
         let mut out = Vec::new();
@@ -540,12 +574,13 @@ impl SetCells<'_> {
         let mut facts: HashMap<String, Facts> = HashMap::new();
         let mut masters: Vec<(usize, ooxml_sheets::write::SharedGroup)> = Vec::new();
         let mut guarded = Guards::new(head, self.policies, self.doc)?;
+        let mut labels = Labels::default();
         // every address read first, as 0.1's plan reads them before it checks a cell
-        for entry in self.targets(head, writer, refusals)? {
+        for entry in targets(writer, refusals)? {
             let Target {
                 sheet, cell, new_row, ..
             } = entry;
-            let label = label_of(sheet, cell);
+            let label = labels.of(sheet, cell);
             let Some(part) = placed((sheet, cell, new_row), &label, &mut seen, refusals) else {
                 continue;
             };
@@ -570,7 +605,7 @@ impl SetCells<'_> {
             let Some((value, style, format)) = self.dated(head, writer, &name, cell, value, &label, refusals)? else {
                 continue;
             };
-            if let Some(expect) = &entry.expect {
+            if let Some(expect) = entry.expect {
                 if !meets(&content, expect, head.book.date1904()) {
                     let held = content.held();
                     refusals.add("not_expected", &label, Some(format!("it holds {}", article(held))));
@@ -615,7 +650,9 @@ impl SetCells<'_> {
         shifted_masters(&out, masters, refusals);
         Ok(out)
     }
+}
 
+impl SetCells<'_> {
     /// The cells the call names, in its order (0.1's `plan` before `_Check.one`): by address,
     /// by key, and the cells of the new rows the call allocates, each new row's key cell
     /// first; the refusals of what names none noted.
@@ -681,13 +718,13 @@ impl SetCells<'_> {
 /// A cell the call names, before its checks: its place in the call (a new row's key cell
 /// before the row's other cells), its sheet and cell, the value and expectation, and
 /// whether it is a new row's.
-struct Target<'h> {
+pub(super) struct Target<'h> {
     order: usize,
     sub: u8,
     sheet: &'h SheetEntry,
     cell: Cell,
-    given: Given,
-    expect: Option<Expect>,
+    given: Cow<'h, Given>,
+    expect: Option<&'h Expect>,
     new_row: NewRowCell,
 }
 
@@ -700,14 +737,27 @@ enum NewRowCell {
 }
 
 impl<'h> Target<'h> {
-    fn of(order: usize, (sheet, cell): (&'h SheetEntry, Cell), item: &Item) -> Target<'h> {
+    fn of(order: usize, (sheet, cell): (&'h SheetEntry, Cell), item: &'h Item) -> Target<'h> {
         Target {
             order,
             sub: 1,
             sheet,
             cell,
-            given: item.given.clone(),
-            expect: item.expect.clone(),
+            given: Cow::Borrowed(&item.given),
+            expect: item.expect.as_ref(),
+            new_row: NewRowCell::No,
+        }
+    }
+
+    /// A cell of a block, `given` its value (`xlsx_write_table`).
+    pub(super) fn block(order: usize, sheet: &'h SheetEntry, cell: Cell, given: &'h Given) -> Target<'h> {
+        Target {
+            order,
+            sub: 1,
+            sheet,
+            cell,
+            given: Cow::Borrowed(given),
+            expect: None,
             new_row: NewRowCell::No,
         }
     }
@@ -722,7 +772,7 @@ impl<'h> Target<'h> {
                 row: row.row,
                 column: row.key_column,
             },
-            given: row.number.map_or_else(|| Given::Text(key.to_owned()), Given::Number),
+            given: Cow::Owned(row.number.map_or_else(|| Given::Text(key.to_owned()), Given::Number)),
             expect: None,
             new_row: NewRowCell::Key,
         }
@@ -754,13 +804,26 @@ fn placed(
     Some(part)
 }
 
-/// A cell's address as a reply names it: `Stock!D10`.
-fn label_of(sheet: &SheetEntry, cell: Cell) -> String {
-    format_cell(
-        &quote_sheet(&sheet.name).unwrap_or_else(|_| sheet.name.clone()),
-        cell.row,
-        cell.column,
-    )
+/// A cell's address as a reply names it: `Stock!D10`, its sheet's name quoted once a sheet
+/// rather than once a cell (a block's cells are on one sheet).
+#[derive(Default)]
+struct Labels {
+    /// The last sheet's name and its name as an address gives it.
+    sheet: Option<(String, String)>,
+}
+
+impl Labels {
+    fn of(&mut self, sheet: &SheetEntry, cell: Cell) -> String {
+        if self.sheet.as_ref().is_none_or(|(name, _)| *name != sheet.name) {
+            let quoted = quote_sheet(&sheet.name).unwrap_or_else(|_| sheet.name.clone());
+            self.sheet = Some((sheet.name.clone(), quoted));
+        }
+        let quoted = self
+            .sheet
+            .as_ref()
+            .map_or(sheet.name.as_str(), |(_, quoted)| quoted.as_str());
+        format_cell(quoted, cell.row, cell.column)
+    }
 }
 
 /// A new cell given its row's or column's format, as one typed there takes it, where the
@@ -828,7 +891,7 @@ impl SetCells<'_> {
     fn way_out(&self, code: &str, first: &str) -> WayOut {
         if code == "formula_cell" {
             let mut arguments = Map::new();
-            arguments.insert("doc".into(), Value::from(self.doc));
+            arguments.insert("doc".into(), Value::from(self.writes.doc));
             arguments.insert("replace_formulas".into(), Value::Bool(true));
             arguments.insert("cells".into(), Value::Array(Vec::new()));
             return WayOut::call(ooxml_tools::TryCall {
@@ -839,11 +902,13 @@ impl SetCells<'_> {
         }
         if first.starts_with("cells[") || first.starts_with("allocate[") {
             // an item by key whose table was not found: what the workbook has
-            return read_again(self.doc, "describe");
+            return read_again(self.writes.doc, "describe");
         }
-        read_again(self.doc, first)
+        read_again(self.writes.doc, first)
     }
+}
 
+impl Writes<'_> {
     /// The reply (0.1's `Written.as_dict`).
     fn reply(
         &self,
@@ -945,6 +1010,20 @@ impl Facts {
             headers,
             protected: found.protected,
         })
+    }
+}
+
+/// A number as JSON gave it: a whole number past 2^53, which a double does not hold exactly,
+/// apart (0.1 compares the whole number itself, before it is a double).
+pub(super) fn number_of(given: &Value) -> Given {
+    const EXACT: u64 = 1 << 53;
+    let whole = given
+        .as_u64()
+        .or_else(|| given.as_i64().map(i64::unsigned_abs))
+        .map(|n| n > EXACT);
+    match whole {
+        Some(true) => Given::Inexact,
+        _ => Given::Number(given.as_f64().unwrap_or(0.0)),
     }
 }
 
@@ -1052,10 +1131,11 @@ fn markdown(text: &str, label: &str, refusals: &mut Refusals) -> Option<(Given, 
 /// A value with the style a kept format gives a new cell and the number format to give it.
 type DatedValue = (Given, Option<u32>, Option<NumberFormatRef>);
 
-impl SetCells<'_> {
+impl Writes<'_> {
     /// A date read and its cell's format worked out (0.1's `_moment` and `_dated`): the value,
     /// the style a kept format gives a new cell, and the number format to give the cell;
-    /// anything else as it was. `None`, the refusal noted, when refused.
+    /// anything else as it was. `None`, the refusal noted, when refused. With `typed`, a cell
+    /// whose format would not show it is given Excel's format for a typed value instead.
     #[allow(clippy::too_many_arguments)]
     fn dated(
         &self,
@@ -1104,6 +1184,9 @@ impl SetCells<'_> {
         Ok(match dated::shows(moment, style, count, &styles) {
             Ok(Dated::Format(format)) => Some((Given::Moment(moment), None, Some(format))),
             Ok(Dated::Keep) => Some((Given::Moment(moment), (style != own).then_some(style), None)),
+            Err(_) if self.typed && count.is_some() => {
+                Some((Given::Moment(moment), None, Some(NumberFormatRef::Id(moment.builtin()))))
+            }
             Err(detail) => {
                 refusals.add("date_format", label, Some(detail));
                 None

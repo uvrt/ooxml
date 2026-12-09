@@ -27,7 +27,7 @@ use std::sync::Arc;
 
 /// The tools a deck is served by today, besides the session's history (`undo`): what a
 /// not-supported refusal names as the way out.
-pub const SERVED: [&str; 30] = [
+pub const SERVED: [&str; 32] = [
     "open_document",
     "new_document",
     "close_document",
@@ -42,6 +42,7 @@ pub const SERVED: [&str; 30] = [
     "describe",
     "ppt_read_slides",
     "ppt_design_facts",
+    "ppt_compare_slides",
     "ppt_set_text",
     "ppt_format_text",
     "ppt_add_shape",
@@ -58,6 +59,7 @@ pub const SERVED: [&str; 30] = [
     "ppt_manage_slides",
     "ppt_set_theme",
     "ppt_edit_master",
+    "ppt_comments",
 ];
 
 /// The deck format's types: a tool reads, and edits through, one [`DeckCall`].

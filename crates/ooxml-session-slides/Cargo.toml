@@ -25,6 +25,7 @@ ooxml-fonts.workspace = true
 ooxml-derive.workspace = true
 ooxml-drawingml.workspace = true
 ooxml-session.workspace = true
+ooxml-xml.workspace = true
 serde_json.workspace = true
 
 [lints]
@@ -32,5 +33,4 @@ workspace = true
 
 [dev-dependencies]
 ooxml-numfmt.workspace = true
-ooxml-xml.workspace = true
 tiny-skia.workspace = true

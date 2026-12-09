@@ -142,7 +142,7 @@ impl Moment {
     }
 
     /// The built-in format Excel gives a typed value of this kind in a General cell.
-    fn builtin(self) -> u32 {
+    pub(crate) fn builtin(self) -> u32 {
         match self {
             Moment::Date(_) => SHORT_DATE,
             Moment::DateTime(..) => DATE_TIME,

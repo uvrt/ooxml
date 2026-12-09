@@ -5,7 +5,7 @@
 
 use crate::cells::{read_cells, ReadSettings, SheetFacts};
 use crate::source::SourceCache;
-use crate::write::{Cached, CellWrite, RichRun, SheetLayout};
+use crate::write::{Cached, CellWrite, RichRun, SharedStrings, SheetLayout};
 use crate::{Cell, Workbook, WorkbookWriter};
 use ooxml_base::Limits;
 use ooxml_opc::Package;
@@ -108,12 +108,13 @@ fn fresh(workbook: &Workbook) -> SheetFacts {
 
 /// `steps` versions of `start`, each written by a few random writes (and, now and then, a
 /// format alone, which carries nothing); after each, the facts carried, where any, equal a
-/// fresh read. How many versions carried their facts.
-fn run(start: Package, seed: u64, steps: usize, rows: u64) -> (usize, usize) {
+/// fresh read, and the shared-string index carried, where any, equals a fresh index. How many
+/// versions carried their facts, layouts and index.
+fn run(start: Package, seed: u64, steps: usize, rows: u64) -> (usize, usize, usize) {
     let mut state = seed;
     let mut workbook = Workbook::from_package(start).unwrap();
     let mut cache = SourceCache::default();
-    let (mut carried_versions, mut layouts) = (0, 0);
+    let (mut carried_versions, mut layouts, mut strings) = (0, 0, 0);
     for step in 0..steps {
         let settings = ReadSettings::default();
         cache.facts(&workbook, &workbook.sheets()[0], &settings).unwrap();
@@ -138,18 +139,18 @@ fn run(start: Package, seed: u64, steps: usize, rows: u64) -> (usize, usize) {
         };
         let plain = apply(WorkbookWriter::for_edit(workbook.package().clone()).unwrap());
         let finished = apply(
-            WorkbookWriter::for_edit(workbook.package().clone())
+            WorkbookWriter::for_edit_carrying(workbook.package().clone(), cache.take_strings())
                 .unwrap()
                 .with_layouts(cache.layouts()),
         );
-        let read = |p: &Package| p.read(PART).unwrap().unwrap();
+        let read = |p: &Package| (p.read(PART).unwrap(), p.read("xl/sharedStrings.xml").unwrap());
         assert_eq!(
             plain.as_ref().map(|(p, _)| read(p)),
             finished.as_ref().map(|(p, _)| read(p)),
-            "a writer on a carried layout writes what one opened afresh does (seed {seed}, step {step})"
+            "a writer on a carried layout and index writes what one opened afresh does (seed {seed}, step {step})"
         );
         let Some((package, writes)) = finished else { continue };
-        let carried = cache.carried(&writes, &package);
+        let carried = cache.carried(writes, &package);
         let next_book = Workbook::from_package(package).unwrap();
         let next_cache = SourceCache::default();
         assert!(next_cache.take_carried(next_book.package(), carried.clone()));
@@ -161,6 +162,11 @@ fn run(start: Package, seed: u64, steps: usize, rows: u64) -> (usize, usize) {
             assert_eq!(*facts, fresh(&next_book), "seed {seed}, step {step}");
             carried_versions += 1;
         }
+        if let Some(index) = next_cache.strings_held() {
+            let fresh = SharedStrings::fresh(next_book.package()).map(|s| s.view());
+            assert_eq!(Some(index.view()), fresh, "seed {seed}, step {step}");
+            strings += 1;
+        }
         if let Some(layout) = next_cache.layout(PART) {
             let again = SheetLayout::read(next_book.package(), PART).unwrap().unwrap();
             assert!(layout.agrees(&again), "seed {seed}, step {step}: {layout:?} {again:?}");
@@ -168,19 +174,21 @@ fn run(start: Package, seed: u64, steps: usize, rows: u64) -> (usize, usize) {
         }
         (workbook, cache) = (next_book, next_cache);
     }
-    (carried_versions, layouts)
+    (carried_versions, layouts, strings)
 }
 
 #[test]
 fn facts_carried_by_plain_writes_equal_a_fresh_read_after_every_step() {
-    let (mut carried, mut layouts, mut steps) = (0, 0, 0);
+    let (mut carried, mut layouts, mut indexed, mut steps) = (0, 0, 0, 0);
     for seed in 0..20 {
         for (sheet, strings, rows) in [(EXCEL, Some(1), 12), (EMPTY, Some(0), 30), (EMPTY, None, 6)] {
-            let (facts, known) = run(book(sheet, strings), seed, 25, rows);
-            (carried, layouts) = (carried + facts, layouts + known);
+            let (facts, known, index) = run(book(sheet, strings), seed, 25, rows);
+            (carried, layouts, indexed) = (carried + facts, layouts + known, indexed + index);
             steps += 25;
         }
     }
+    // the index carries whenever the workbook has a table: two books in three
+    assert!(indexed * 3 > steps, "{indexed} of {steps}");
     // most versions carry: an emptied cell on the used range's edge, a write in the array
     // block or a format alone is what does not
     assert!(
@@ -213,7 +221,7 @@ fn nothing_is_carried_where_a_write_could_move_or_retype_a_cell_it_did_not_write
         .write("T", Cell { row: 1, column: 4 }, &CellWrite::Number(1.0), None)
         .unwrap();
     let (written, writes) = writer.finish_written().unwrap().unwrap();
-    let carried = cache.carried(&writes, &written);
+    let carried = cache.carried(writes, &written);
     assert_eq!(carried.parts().collect::<Vec<_>>(), [PART]);
     assert_eq!(carried.layout_parts().collect::<Vec<_>>(), [PART]);
     let mut writer = WorkbookWriter::for_edit(package).unwrap();
@@ -221,5 +229,5 @@ fn nothing_is_carried_where_a_write_could_move_or_retype_a_cell_it_did_not_write
         .write("T", Cell { row: 2, column: 4 }, &CellWrite::Number(1.0), None)
         .unwrap();
     let (_, writes) = writer.finish_written().unwrap().unwrap();
-    assert!(writes[0].cells.is_none() && writes[0].layout.is_none());
+    assert!(writes.sheets[0].cells.is_none() && writes.sheets[0].layout.is_none());
 }

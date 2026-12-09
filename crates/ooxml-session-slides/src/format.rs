@@ -120,7 +120,6 @@ impl Format for SlidesFormat {
             decks,
             baseline,
             presentation: deck.presentation().to_owned(),
-            opened: package,
             min_text_size: self.min_text_size.clone(),
             raster: self.raster.clone(),
             folders: self.folders.clone(),
@@ -178,9 +177,6 @@ pub struct SlidesDoc {
     /// Its presentation part as it was opened: what an unreadable version's validation names
     /// where the error names no part.
     presentation: String,
-    /// The package as it was opened: what a save brings `app.xml` up to date from
-    /// (`ooxml_slides::app`).
-    opened: Package,
     /// The application's minimum text size by kind, as its format was made with: what the
     /// checks list `small_text` against.
     min_text_size: ooxml_tools_slides::TextMinimums,
@@ -398,8 +394,12 @@ impl FormatDoc for SlidesDoc {
     /// since the deck was opened (0.1's `write_replacements`).
     fn save(&self, at: &AnyVersion, _checked: bool) -> Result<Vec<u8>, SessionError> {
         let deck = self.deck(at)?;
-        let opened = self.decks.read(&self.opened).map_err(SessionError::format)?;
+        let opened = self.decks.read(&app_base(at)).map_err(SessionError::format)?;
         Ok(ooxml_slides::app::saved_with_app(&deck, &opened)?.save()?)
+    }
+
+    fn refresh(&self, asked: &ooxml_session::RefreshAsk<'_>) -> Result<ooxml_session::FormatRefreshed, SessionError> {
+        crate::refresh::refreshed(&self.stored, asked)
     }
 
     fn run(&self, tool: &dyn Tool, run: &FormatRun<'_>) -> ToolResult<Value> {
@@ -410,7 +410,7 @@ impl FormatDoc for SlidesDoc {
         let memo = self.checks.at(run.doc.any().seq());
         // read again only for a save: the deck as opened is what app.xml is brought up to date from
         let opened = match tool.spec().name.as_str() {
-            "save_document" => match self.decks.read(&self.opened) {
+            "save_document" => match self.decks.read(&app_base(run.doc.any())) {
                 Ok(opened) => Some(opened),
                 Err(error) => return ToolResult::failed(ToolError::internal(error.to_string(), WHERE)),
             },
@@ -571,7 +571,16 @@ impl FormatDoc for SlidesDoc {
             .unwrap_or_default()
             .into_iter()
             .filter_map(|entry| match entry {
-                Entry::Sheet { address, .. } => Some(address),
+                // review comments change no drawing: a sheet whose only change is its comments is
+                // not measured (0.1 reads a comment's address, `c:...`, as no slide)
+                Entry::Sheet {
+                    address,
+                    made,
+                    shapes,
+                    whole,
+                    notes,
+                    ..
+                } if made.is_some() || !shapes.is_empty() || whole || notes => Some(address),
                 _ => None,
             })
             .collect();
@@ -676,4 +685,12 @@ impl FormatDoc for SlidesDoc {
     fn as_any(&self) -> &dyn Any {
         self
     }
+}
+
+/// The package whose slides `at`'s `app.xml` describes, which a save brings it up to date
+/// from: as the deck was opened, or as another editor's version came in
+/// ([`DeckDoc::app_base`]).
+fn app_base(at: &AnyVersion) -> Package {
+    at.snapshot::<DeckDoc>()
+        .map_or_else(|| at.package().clone(), |version| version.doc().app_base().clone())
 }

@@ -1,0 +1,198 @@
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
+
+//! `ppt_comments` against pptx-agent 0.1.27 (ph4-t7/ref/ref_comments.py, made-up decks after
+//! 0.1's tests/test_comments.py): each case's replies and the parts its steps left; and the
+//! legacy comments PowerPoint shows, listed and refused (decision
+//! ppt-legacy-comments-listed-2026-12-09).
+
+use super::{comments, list};
+use crate::args::Comments;
+use crate::call::DeckCall;
+use crate::recorder::Recorder;
+use crate::slides::tests::parts_as_0_1_left_them;
+use ooxml_base::Cancel;
+use ooxml_opc::{Limits, Package};
+use ooxml_slides::Deck;
+use ooxml_tools::{Outcome, ToolArgs, ToolError, ToolResult};
+use serde_json::{json, Map, Value};
+use std::sync::Arc;
+
+struct Never;
+impl Cancel for Never {
+    fn is_cancelled(&self) -> bool {
+        false
+    }
+}
+
+/// 0.1's answers: each case's steps, replies and the parts it changed.
+const REFERENCE: &str = include_str!("comments-0.1.json");
+
+fn deck(name: &str) -> Package {
+    let bytes: &[u8] = match name {
+        "plain" => include_bytes!("comments-plain.pptx"),
+        "kinds" => include_bytes!("comments-kinds.pptx"),
+        "created" => include_bytes!("comments-created.pptx"),
+        "reviewed" => include_bytes!("comments-reviewed.pptx"),
+        "many" => include_bytes!("comments-many.pptx"),
+        "read" => include_bytes!("comments-read.pptx"),
+        "legacy" => include_bytes!("comments-legacy.pptx"),
+        other => panic!("no deck {other}"),
+    };
+    Package::open(Arc::from(bytes), &Limits::default()).unwrap()
+}
+
+/// One call on `package`: its reply (as 0.1's `to_json` gives the compared fields), and the
+/// package as it left it.
+fn step(package: &Package, arguments: &Value) -> (Result<Value, ToolError>, Package) {
+    let deck = Deck::read(package.clone()).unwrap();
+    let recorder = Recorder::new(package.clone());
+    let given = arguments.as_object().unwrap().clone();
+    let call = DeckCall {
+        editor: Some(&recorder),
+        ..DeckCall::bare(&deck, "ppt_comments", &given)
+    };
+    let result: Result<(ToolResult<Value>, Vec<String>), ToolError> = Comments::accept(arguments.clone(), Some("pptx"))
+        .map(|(args, warnings)| {
+            let result = if args.action == crate::args::CommentsAction::List {
+                match list(&args, &call, &Never) {
+                    Ok(done) => ToolResult::done(done),
+                    Err(error) => ToolResult::failed(error),
+                }
+            } else {
+                comments(&args, &call)
+            };
+            (result, warnings)
+        });
+    let reply = result.and_then(|(result, mut warnings)| match result.outcome {
+        Outcome::Done(done) => {
+            warnings.extend(result.warnings);
+            let refs: Map<String, Value> = done.refs.into_iter().map(|(k, v)| (k, Value::from(v))).collect();
+            Ok(
+                json!({"summary": done.summary, "data": done.data, "changed": done.changed,
+                      "created": done.created, "removed": done.removed, "refs": refs,
+                      "warnings": warnings, "total": done.total, "next_cursor": done.next_cursor}),
+            )
+        }
+        Outcome::Failed(error) => Err(error),
+    });
+    let mut after = package.clone();
+    if reply.is_ok() {
+        for (name, bytes) in recorder.parts() {
+            after = match bytes {
+                Some(bytes) => after.with_bytes(&name, Arc::from(bytes)),
+                None => after.without(&name).unwrap(),
+            };
+        }
+    }
+    (reply, after)
+}
+
+/// `value` with each `$name` the refs so far name replaced, as the host replaces them.
+fn with_refs(value: &Value, named: &Map<String, Value>) -> Value {
+    match value {
+        Value::String(text) => text
+            .strip_prefix('$')
+            .and_then(|name| named.get(name))
+            .cloned()
+            .unwrap_or_else(|| value.clone()),
+        Value::Array(items) => Value::Array(items.iter().map(|v| with_refs(v, named)).collect()),
+        Value::Object(map) => Value::Object(map.iter().map(|(k, v)| (k.clone(), with_refs(v, named))).collect()),
+        other => other.clone(),
+    }
+}
+
+#[test]
+fn comments_are_listed_added_and_changed_as_0_1_does() {
+    let cases: Vec<Value> = serde_json::from_str(REFERENCE).unwrap();
+    assert_eq!(cases.len(), 63);
+    for case in cases {
+        let name = case["case"].as_str().unwrap();
+        let start = deck(case["deck"].as_str().unwrap());
+        let mut package = start.clone();
+        let mut named = Map::new();
+        for (index, (given, expected)) in case["steps"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .zip(case["replies"].as_array().unwrap())
+            .enumerate()
+        {
+            let at = format!("{name} step {index}");
+            let (reply, after) = step(&package, &with_refs(&given["arguments"], &named));
+            package = after;
+            if let Ok(Value::Object(made)) = reply.as_ref().map(|r| r["refs"].clone()) {
+                named.extend(made);
+            }
+            if expected["ok"] == json!(false) {
+                let error = reply.err().unwrap_or_else(|| panic!("{at}: not refused"));
+                let want = &expected["error"];
+                assert_eq!(error.message(), want["message"].as_str().unwrap(), "{at}");
+                assert_eq!(error.code().as_str(), want["code"].as_str().unwrap(), "{at}");
+                assert_eq!(error.field(), want["field"].as_str(), "{at}");
+                let wanted = want["valid_options"].as_array().unwrap();
+                if !wanted.is_empty() {
+                    let options = error.way_out().map(|w| w.valid_options().to_vec()).unwrap_or_default();
+                    assert_eq!(&options, wanted, "{at}");
+                }
+                continue;
+            }
+            let reply = reply.unwrap_or_else(|e| panic!("{at}: {}", e.message()));
+            for key in [
+                "summary",
+                "data",
+                "changed",
+                "created",
+                "removed",
+                "warnings",
+                "next_cursor",
+            ] {
+                assert_eq!(reply[key], expected[key], "{at}: {key}");
+            }
+            assert_eq!(
+                reply["total"],
+                expected.get("total").cloned().unwrap_or(Value::Null),
+                "{at}: total"
+            );
+            let refs = expected.get("refs").cloned().unwrap_or_else(|| json!({}));
+            assert_eq!(reply["refs"], refs, "{at}: refs");
+        }
+        parts_as_0_1_left_them(name, &start, &package, &case["parts"]);
+    }
+}
+
+#[test]
+fn a_legacy_comment_is_listed_and_refused_with_a_thread_beside_it() {
+    let start = deck("legacy");
+    let (reply, after) = step(&start, &json!({"doc": "d1", "action": "list"}));
+    assert_eq!(
+        reply.unwrap()["data"],
+        json!([{"id": "c:L1.1", "on": "s:256", "author": "Dana Reviewer", "done": false,
+                "text": "A legacy comment on the first slide", "created": "2026-06-01T12:30:00Z",
+                "legacy": true}])
+    );
+    let (reply, _) = step(&after, &json!({"doc": "d1", "action": "list", "open_only": true}));
+    assert_eq!(reply.unwrap()["total"], json!(1));
+    for action in ["reply", "resolve", "reopen", "edit", "delete"] {
+        let arguments = json!({"doc": "d1", "action": action, "author": "Sam",
+                               "items": [{"comment": "c:l1.1", "text": "x"}]});
+        let error = step(&start, &arguments).0.unwrap_err();
+        assert_eq!(
+            error.message(),
+            "c:L1.1 is a legacy comment: PowerPoint shows it but ppt_comments changes modern comments only; add a thread beside it",
+            "{action}"
+        );
+        assert_eq!(error.field(), Some("items[0].comment"));
+        let retry = error.way_out().and_then(|w| w.try_call()).unwrap();
+        assert_eq!(retry.arguments["items"][0]["target"], json!("s:256"));
+    }
+    // a thread beside it: listed first, then the legacy one
+    let added = json!({"doc": "d1", "action": "add", "author": "Sam", "items": [{"target": "s:256", "text": "New"}]});
+    let (reply, after) = step(&start, &added);
+    reply.unwrap();
+    let (reply, _) = step(&after, &json!({"doc": "d1", "action": "list"}));
+    let data = reply.unwrap()["data"].clone();
+    assert_eq!(data[0]["text"], json!("New"));
+    assert_eq!(data[1]["id"], json!("c:L1.1"));
+    let deck = Deck::read(after).unwrap();
+    assert_eq!(deck.comment_threads().unwrap(), (2, 2));
+}

@@ -5,7 +5,7 @@
 //!
 //! Must not: match (`ooxml_slides::matching`) or change the deck.
 
-use crate::read::sheet::{Frame, Sheet};
+use crate::read::sheet::{Frame, Shape, Sheet};
 use ooxml_slides::matching::SlideShape;
 use ooxml_slides::Deck;
 use ooxml_slides_layout::SheetContext;
@@ -27,6 +27,19 @@ pub(crate) fn top_shapes(deck: &Deck, part: &str) -> Result<Vec<SlideShape>, Too
 /// # Errors
 /// An internal error for a part the deck cannot read.
 pub(crate) fn top_elements(deck: &Deck, part: &str) -> Result<Vec<(SlideShape, Element)>, ToolError> {
+    each_top_shape(deck, part, |shape, read, _| (read, shape.element.clone()))
+}
+
+/// `each` of the top-level shapes of `part`, back to front: the sheet's shape, as matching
+/// reads it, with the sheet's context (`None` where the part reads as no sheet).
+///
+/// # Errors
+/// An internal error for a part the deck cannot read.
+pub(crate) fn each_top_shape<T>(
+    deck: &Deck,
+    part: &str,
+    mut each: impl FnMut(&Shape<'_>, SlideShape, Option<&SheetContext<'_>>) -> T,
+) -> Result<Vec<T>, ToolError> {
     let internal = |e: ooxml_slides::SlidesError| ToolError::internal(e.to_string(), WHERE);
     let sheet = Sheet::of(deck, part).map_err(internal)?;
     let context = SheetContext::new(deck, part).map_err(internal)?;
@@ -41,7 +54,7 @@ pub(crate) fn top_elements(deck: &Deck, part: &str) -> Result<Vec<(SlideShape, E
                 .and_then(|c| c.placement(&shape.path)?.frame)
                 .map(|f| -> Frame { (whole(f.x), whole(f.y), whole(f.width), whole(f.height)) });
             let read = SlideShape::read(shape.element, shape.local.clone(), shape.bounds(inherited));
-            (read, shape.element.clone())
+            each(&shape, read, context.as_ref())
         })
         .collect())
 }

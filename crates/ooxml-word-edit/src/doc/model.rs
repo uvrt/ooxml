@@ -517,7 +517,7 @@ fn bookkeeping_parts(change: &Change) -> Vec<Arc<str>> {
     match change {
         Change::Relinked { part, .. } => {
             let mut parts = vec![Arc::clone(part)];
-            parts.extend(crate::merging::source_of(part).map(|s| Arc::from(s.as_str())));
+            parts.extend(ooxml_opc::merge::source_of(part).map(|s| Arc::from(s.as_str())));
             parts
         }
         Change::Typed { .. } => vec![Arc::from(ooxml_opc::CONTENT_TYPES_PART)],

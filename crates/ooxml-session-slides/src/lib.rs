@@ -13,6 +13,7 @@
 //! implement a tool's logic (`ooxml-tools-slides` does), or depend on `ooxml-host`.
 #![forbid(unsafe_code)]
 
+mod arrival;
 mod call;
 mod check_memo;
 mod deck_reads;
@@ -23,11 +24,12 @@ mod field_key;
 mod format;
 mod model;
 mod new_deck;
+mod refresh;
 mod undo_scope;
 
 pub use call::SlidesCall;
 pub use format::{SlidesDoc, SlidesFormat};
-pub use model::{DeckChange, DeckDoc, DeckKey};
+pub use model::{DeckChange, DeckDoc, DeckKey, Merge};
 
 use ooxml_session::{DocKind, Format, Registry};
 use std::sync::Arc;

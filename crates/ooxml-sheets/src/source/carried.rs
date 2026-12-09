@@ -12,15 +12,17 @@
 //! [`SheetFacts::after`]), and kept by the next version only when its package is the one
 //! the edit made, part for part ([`SourceCache::take_carried`]). A layout is the writer's own
 //! as it finished the sheet, for that sheet's root by identity, and it is given to a writer
-//! only for that root ([`crate::WorkbookWriter::with_layouts`]). Nothing else carries
-//! anything: a version made any other way (a sheet moved or deleted, a merge, an undo, a
+//! only for that root ([`crate::WorkbookWriter::with_layouts`]). The shared-string index
+//! the writer left ([`SharedStrings`]) is carried alike, for the table's root by identity,
+//! and taken by one writer only ([`SourceCache::take_strings`]: the writer adds to it), any
+//! other writer of the version indexing the table afresh. Nothing else carries anything: a version made any other way (a sheet moved or deleted, a merge, an undo, a
 //! format) starts with an empty cache and reads what it is asked for.
 //!
 //! Must not: read a row, or keep facts for a package other than the one they were made for.
 
 use super::SourceCache;
 use crate::cells::SheetFacts;
-use crate::write::{SheetLayout, SheetWrites};
+use crate::write::{BookWrites, SharedStrings, SheetLayout};
 use ooxml_opc::Package;
 use std::sync::{Arc, PoisonError};
 
@@ -30,6 +32,7 @@ pub struct CarriedFacts {
     package: Package,
     sheets: Vec<(String, Arc<SheetFacts>)>,
     layouts: Vec<Arc<SheetLayout>>,
+    strings: Option<SharedStrings>,
 }
 
 impl CarriedFacts {
@@ -42,6 +45,11 @@ impl CarriedFacts {
     pub fn layout_parts(&self) -> impl Iterator<Item = &str> {
         self.layouts.iter().map(|l| l.part())
     }
+
+    /// Whether the shared-string index is carried.
+    pub fn carries_strings(&self) -> bool {
+        self.strings.is_some()
+    }
 }
 
 impl SourceCache {
@@ -49,8 +57,9 @@ impl SourceCache {
     /// package the writes made from this version's. A sheet whose facts this version does
     /// not hold, or that only a whole pass can tell ([`SheetFacts::after`]), carries none.
     #[must_use]
-    pub fn carried(&self, writes: &[SheetWrites], package: &Package) -> CarriedFacts {
+    pub fn carried(&self, writes: BookWrites, package: &Package) -> CarriedFacts {
         let sheets = writes
+            .sheets
             .iter()
             .filter_map(|written| {
                 let before = self.facts_held(&written.part)?;
@@ -60,6 +69,7 @@ impl SourceCache {
             })
             .collect();
         let layouts = writes
+            .sheets
             .iter()
             .filter_map(|written| {
                 let layout = written.layout.as_ref()?;
@@ -71,6 +81,7 @@ impl SourceCache {
             package: package.clone(),
             sheets,
             layouts,
+            strings: writes.strings.filter(|s| s.is_for(package)),
         }
     }
 
@@ -88,7 +99,25 @@ impl SourceCache {
         for layout in carried.layouts {
             layouts.entry(layout.part().to_owned()).or_insert(layout);
         }
+        drop(layouts);
+        let mut strings = self.strings.lock().unwrap_or_else(PoisonError::into_inner);
+        if strings.is_none() {
+            *strings = carried.strings;
+        }
         true
+    }
+
+    /// The shared-string index carried to this version, left in place (tests).
+    #[cfg(test)]
+    pub(crate) fn strings_held(&self) -> Option<SharedStrings> {
+        self.strings.lock().unwrap_or_else(PoisonError::into_inner).clone()
+    }
+
+    /// The shared-string index carried to this version, taken: the writer that takes it adds
+    /// to it, so the next takes none and indexes the table afresh.
+    #[must_use]
+    pub fn take_strings(&self) -> Option<SharedStrings> {
+        self.strings.lock().unwrap_or_else(PoisonError::into_inner).take()
     }
 
     /// The writer's layouts carried to this version, for its writer
