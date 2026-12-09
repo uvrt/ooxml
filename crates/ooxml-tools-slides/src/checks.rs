@@ -21,14 +21,16 @@ use ooxml_slides::{Deck, SlideEntry, EMU_PER_POINT};
 use ooxml_slides_layout::checks::lines::LaidLines;
 use ooxml_slides_layout::checks::row_slack::RowSlack;
 use ooxml_slides_layout::checks::{empty_placeholders, slide_report_with, Autofit, FitFacts, Problem, SlideReport};
-use ooxml_slides_layout::faces::{deck_measure, deck_measure_kept, FaceMemo};
+use ooxml_slides_layout::faces::{deck_measure, deck_measure_kept, deck_measure_keyed, FaceMemo, MeasureKey};
 use ooxml_slides_layout::fields::Clock;
+use ooxml_slides_layout::laid::{KeptLayouts, LayoutMemo};
 use ooxml_slides_layout::layout_facts::{layout_facts, LayoutFact};
 use ooxml_slides_layout::measured_items;
 use ooxml_slides_layout::{resolve_slide, Fitting, ResolvedSlide, SheetContext};
 use ooxml_tools::problems::Validation;
 use serde_json::{Map, Value};
 use std::collections::HashMap;
+use std::sync::Arc;
 pub use text_facts::smallest_drawn;
 use text_facts::{
     size_overrides, size_overrides_json, small_text_json, text_below, Holder, Names, SizeOverride, SmallText,
@@ -143,9 +145,12 @@ pub struct Measuring<'a> {
     /// The deck's embedded faces' tables, kept across its versions (`None`: decoded for
     /// each measure, a deck no session holds).
     pub faces: Option<&'a FaceMemo>,
+    /// The deck's text bodies laid out, kept across its versions by its session with its
+    /// faces (`None`: each laid out every time, a deck no session holds).
+    pub layouts: Option<&'a LayoutMemo>,
 }
 
-impl Measuring<'_> {
+impl<'a> Measuring<'a> {
     /// At `clock`, with no font folder.
     #[must_use]
     pub fn at(clock: Clock) -> Measuring<'static> {
@@ -153,18 +158,56 @@ impl Measuring<'_> {
             clock,
             folders: None,
             faces: None,
+            layouts: None,
         }
     }
 
-    /// The measure `slide` of `deck` is laid out with (`ooxml_slides_layout::faces::deck_measure`).
+    /// The measure `slide` of `deck` is laid out with (`ooxml_slides_layout::faces::deck_measure`),
+    /// with what it is made from where the deck's bodies are kept.
     #[must_use]
-    pub fn measure(&self, deck: &Deck, slide: &ResolvedSlide) -> TableMeasurer {
+    pub fn measure(&self, deck: &Deck, slide: &ResolvedSlide) -> SlideMeasure {
         let folders = self.folders.map(|folders| (folders, slide));
-        match self.faces {
-            Some(faces) => deck_measure_kept(deck, faces, folders),
-            None => deck_measure(deck, folders),
+        match (self.faces, self.layouts) {
+            (Some(faces), Some(_)) => {
+                let (measure, key) = deck_measure_keyed(deck, faces, folders);
+                SlideMeasure {
+                    measure,
+                    key: Some(Arc::new(key)),
+                }
+            }
+            (Some(faces), None) => SlideMeasure {
+                measure: deck_measure_kept(deck, faces, folders),
+                key: None,
+            },
+            (None, _) => SlideMeasure {
+                measure: deck_measure(deck, folders),
+                key: None,
+            },
         }
     }
+
+    /// The fitting of slide `entry` of `deck` at this clock with `measure` (made by
+    /// [`Measuring::measure`]), its bodies kept in the deck's memo where it has one.
+    #[must_use]
+    pub fn fitting<'f>(&self, deck: &'f Deck, entry: &'f SlideEntry, measure: &'f SlideMeasure) -> Fitting<'f>
+    where
+        'a: 'f,
+    {
+        let fitting = Fitting::new(deck, entry, self.clock, &measure.measure);
+        match (self.layouts, &measure.key) {
+            (Some(memo), Some(key)) => fitting.keeping(KeptLayouts { memo, measure: key }),
+            _ => fitting,
+        }
+    }
+}
+
+/// The measure a slide's text is laid out with, and what it is made from where the deck's
+/// bodies are kept ([`Measuring::layouts`]).
+pub struct SlideMeasure {
+    /// The measure.
+    pub measure: TableMeasurer,
+    /// What it is made from (`None`: the bodies are not kept).
+    pub key: Option<Arc<MeasureKey>>,
 }
 
 /// One slide measured: its report, its empty placeholders, its shapes' ids by path, its
@@ -217,7 +260,7 @@ fn measure(deck: &Deck, entry: &SlideEntry, asked: &Asked<'_>) -> Option<Measure
     let slide = resolve_slide(deck, entry).ok()??;
     let context = SheetContext::new(deck, &entry.part).ok()??;
     let measure = asked.measuring.measure(deck, &slide);
-    let fitting = Fitting::new(deck, entry, asked.measuring.clock, &measure);
+    let fitting = asked.measuring.fitting(deck, entry, &measure);
     let (width, height) = deck.size();
     let mut report = slide_report_with(&fitting, &slide, &context, (width as f64, height as f64), asked.boxes);
     let slack = std::mem::take(&mut report.row_slack);
@@ -295,7 +338,7 @@ pub(crate) fn measured_slide<T>(
     let slide = resolve_slide(deck, entry).ok()??;
     let context = SheetContext::new(deck, &entry.part).ok()??;
     let fonts = measuring.measure(deck, &slide);
-    let fitting = Fitting::new(deck, entry, measuring.clock, &fonts);
+    let fitting = measuring.fitting(deck, entry, &fonts);
     Some(measure(&fitting, &slide, &context))
 }
 
@@ -362,7 +405,7 @@ fn measured_shape<T>(
     let slide = resolve_slide(deck, entry).ok()??;
     let context = SheetContext::new(deck, &entry.part).ok()??;
     let fonts = measuring.measure(deck, &slide);
-    let fitting = Fitting::new(deck, entry, measuring.clock, &fonts);
+    let fitting = measuring.fitting(deck, entry, &fonts);
     measure(&fitting, &slide, &context, &path)
 }
 
