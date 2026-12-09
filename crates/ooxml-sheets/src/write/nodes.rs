@@ -31,6 +31,18 @@ fn with_attr_ns(element: &Element, namespace: Option<(&str, &str)>, local: &str,
     with_attributes(element, attributes)
 }
 
+/// `element` with the unqualified attribute `local` set to `value` and written first (where
+/// Excel writes it first: `sheetView showGridLines`).
+pub(crate) fn with_attr_first(element: &Element, local: &str, value: &str) -> Element {
+    let rest = without_attr(element, local);
+    let mut attributes = vec![Attribute {
+        name: Arc::new(QName::new(None, local, None)),
+        value: Atom::from(value),
+    }];
+    attributes.extend(rest.attributes().iter().cloned());
+    with_attributes(&rest, attributes)
+}
+
 /// `element` without the unqualified attribute `local`.
 pub(crate) fn without_attr(element: &Element, local: &str) -> Element {
     without_attr_ns(element, None, local)

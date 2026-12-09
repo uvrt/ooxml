@@ -1,45 +1,51 @@
 //! Owns: `xlsx_format` as xlsx-agent 0.1.43 serves it (`tools/formatting.py`, and
-//! `Workbook.format` in `edit/format.py`): the flat options read as a cell format's parts, the
-//! targets (ranges with their sheet) found among the sheets the model may see, every problem
-//! of a call met before anything changes and refused together (0.1's `Problems`: the first
-//! code's places as `addresses`, each problem in `problems`), and the cells' formats derived
-//! by [`ooxml_sheets::write::CellFormats`] in one step.
+//! `Workbook.format`, `set_column_widths`, `set_row_heights`, `freeze_panes` and
+//! `set_gridlines` in `edit/format.py` and `edit/layout.py`), all in one step: the flat
+//! options read as a cell format's parts, the targets (ranges, whole columns and whole rows,
+//! with their sheet) found among the sheets the model may see, the cells' formats derived by
+//! [`ooxml_sheets::write::CellFormats`] (a whole column's `col style` and a whole row's
+//! `customFormat` too, and the cells they hold), then the columns' widths ([`layout`], fitted
+//! by [`fit`]), the rows' heights, and each target's sheet's panes and gridlines.
+//!
+//! Each part's problems are met before anything changes and refused together (0.1's
+//! `Problems`: the first code's places as `addresses`, each problem in `problems`); the first
+//! part refused refuses the call, nothing changed.
 //!
 //! Accepting intent (rule 1): `fill` `none` takes the fill away, `centre` and `middle` are
-//! read by the schema's enum as 0.1's. A no-op is no error (rule 3): `changed: 0`. Every
-//! refusal carries its way out (rule 2): the call again with the fields to put right.
-//!
-//! Not yet served (lane ph4-xf, PR2): whole columns and rows, column widths and AutoFit, row
-//! heights, frozen panes and gridlines: refused as not supported, nothing changed.
+//! read by the schema's enum as 0.1's, `freeze` `none` (or `A1`, or empty) unfreezes. A no-op
+//! is no error (rule 3): `changed: 0`, a width's note a warning. Every refusal carries its
+//! way out (rule 2): the call again with the fields to put right.
 //!
 //! Must not: carry a sheet's facts to the version it makes (a format is no plain cell write:
 //! #720's rule), or name a cell's value.
 
+mod fit;
+mod layout;
+
 use super::{BookEdit, Head, Prepared};
 use crate::args::{FormatBorder, FormatHorizontal, FormatVertical, XlsxFormat};
-use crate::call::{not_supported, BookCall};
+use crate::call::BookCall;
 use crate::ranges::{by_sheet, capped};
 use ooxml_base::pyfmt::{repr_float, repr_str};
 use ooxml_sheets::address::{format_address, format_sheet, parse_address, Address, Kind, Span};
 use ooxml_sheets::book::SheetEntry;
 use ooxml_sheets::policy::{Allowed, PolicyError};
 use ooxml_sheets::write::{BorderLine, BorderSides, CellFormats, Edges, FontSpec, FormatSpec};
-use ooxml_sheets::{Area, Cell, WorkbookWriter, SML_NS};
+use ooxml_sheets::{Area, Cell, WorkbookWriter, MAX_COLUMN, MAX_ROW, SML_NS};
 use ooxml_tools::{Done, Refusal, ToolError, ToolResult, TryCall, WayOut};
 use serde_json::{Map, Value};
 use std::collections::HashMap;
 
 /// Where this module's internal errors say they came from.
 const WHERE: &str = "tools-sheets:format";
-/// The most cells one call formats (0.1's `MAX_CELLS`).
+/// The most cells one call formats (0.1's `MAX_CELLS`; a whole column or row counts the
+/// cells it holds).
 const MAX_CELLS: u64 = 1_000_000;
 /// The most problems one refusal lists, and the most places as its `addresses`.
 const MAX_PROBLEMS: usize = 50;
 const MAX_ADDRESSES: usize = 20;
 /// What a colour is.
 const COLOUR: &str = r##""#RRGGBB", as "#1F3864""##;
-/// What a protected sheet must allow for cells to be formatted (0.1's `needs["cells"]`).
-const FORMAT_CELLS: &str = "formatCells";
 
 /// `xlsx_format`'s handler.
 pub fn xlsx_format(args: &XlsxFormat, call: &BookCall<'_>) -> ToolResult<Value> {
@@ -50,13 +56,13 @@ pub fn xlsx_format(args: &XlsxFormat, call: &BookCall<'_>) -> ToolResult<Value> 
 }
 
 fn run(args: &XlsxFormat, call: &BookCall<'_>) -> Result<ToolResult<Value>, ToolError> {
-    let cell_options = Options::of(args);
+    let options = Options::of(args);
     let layout = args.width.is_some()
         || args.fit.is_some()
         || args.height.is_some()
         || args.freeze.is_some()
         || args.gridlines.is_some();
-    if cell_options.is_empty() && !layout {
+    if options.is_empty() && !layout {
         return Err(invalid(
             call,
             "nothing to change: give a format, width, fit, height, freeze or gridlines",
@@ -67,35 +73,24 @@ fn run(args: &XlsxFormat, call: &BookCall<'_>) -> Result<ToolResult<Value>, Tool
     if args.width.is_some() && args.fit == Some(true) {
         return Err(invalid(call, "give width or fit, not both", "fit", &[]));
     }
-    let whole = args
-        .target
-        .iter()
-        .any(|t| matches!(parse_address(t), Ok(Address::Range(r)) if matches!(r.span(), Span::Columns | Span::Rows)));
-    if (layout && args.fit != Some(false)) || whole {
-        return Err(not_supported(call));
-    }
-    let mut done = Done::new(String::new());
-    let data = if cell_options.is_empty() {
-        let mut data = Map::new();
-        data.insert("changed".into(), Value::from(0));
-        Value::Object(data)
-    } else {
-        let Some(editor) = call.editor else {
-            return Err(ToolError::internal("no editor for a workbook edit", WHERE));
-        };
-        let edited = editor.run(&FormatCells {
-            call,
-            targets: &args.target,
-            options: cell_options,
-        })?;
-        if edited.changed {
-            done.changed.push(call.doc.to_owned());
-        }
-        edited.out
+    let Some(editor) = call.editor else {
+        return Err(ToolError::internal("no editor for a workbook edit", WHERE));
     };
+    let edited = editor.run(&FormatCall { call, args, options })?;
+    let mut data = match edited.out {
+        Value::Object(data) => data,
+        _ => Map::new(),
+    };
+    let notes = data.remove("notes");
     let changed = data.get("changed").and_then(Value::as_u64).unwrap_or(0);
-    done.summary = format!("Formatted {} ({changed} change(s))", args.target.join(", "));
-    done.data = Some(data);
+    let mut done = Done::new(format!("Formatted {} ({changed} change(s))", args.target.join(", ")));
+    if changed > 0 {
+        done.changed.push(call.doc.to_owned());
+    }
+    if let Some(Value::Array(notes)) = notes {
+        done.warnings = notes.iter().filter_map(Value::as_str).map(str::to_owned).collect();
+    }
+    done.data = Some(Value::Object(data));
     Ok(ToolResult::done(done))
 }
 
@@ -159,7 +154,7 @@ impl Options {
     }
 }
 
-/// The problems of one call, in the order met (0.1's `Problems`).
+/// The problems of one part of a call, in the order met (0.1's `Problems`).
 #[derive(Debug, Default)]
 struct Problems(Vec<(&'static str, String, String)>);
 
@@ -167,83 +162,98 @@ impl Problems {
     fn add(&mut self, code: &'static str, at: &str, detail: impl Into<String>) {
         self.0.push((code, at.to_owned(), detail.into()));
     }
+
+    /// The part refused where a problem was met (0.1's `raise_any`).
+    fn refuse_any(&self, call: &BookCall<'_>) -> Result<(), ToolError> {
+        match self.0.first() {
+            Some((code, _, _)) => Err(refused(call, code, None, self)),
+            None => Ok(()),
+        }
+    }
 }
 
-/// One range a call formats.
+/// One area of a call: its sheet, the area, whether it is whole columns or rows, its text.
 struct Target<'h> {
     sheet: &'h SheetEntry,
     area: Area,
+    span: Span,
     text: String,
 }
 
-/// A call's cell formatting, worked out on the head.
-struct FormatCells<'c> {
+/// A sheet's label, as an address writes it.
+fn label(sheet: &SheetEntry) -> String {
+    format_sheet(Some(&sheet.name), sheet.id.and_then(|i| u32::try_from(i).ok())).unwrap_or_else(|_| sheet.name.clone())
+}
+
+/// A whole call, worked out on the head as one step.
+struct FormatCall<'c> {
     call: &'c BookCall<'c>,
-    targets: &'c [String],
+    args: &'c XlsxFormat,
     options: Options,
 }
 
-impl BookEdit for FormatCells<'_> {
+/// What one part of a call did: its reply's fields, how many things it changed, its notes.
+#[derive(Default)]
+struct Part {
+    out: Map<String, Value>,
+    changed: u64,
+    notes: Vec<String>,
+}
+
+impl BookEdit for FormatCall<'_> {
     fn prepare(&self, head: &Head<'_>) -> Result<Prepared, ToolError> {
-        let call = self.call;
+        let (call, args) = (self.call, self.args);
         let main = head.package.tree(head.book.part()).map_err(|e| internal(e.into()))?;
         if main.is_some_and(|t| t.root().name().namespace() != Some(SML_NS)) {
             return Err(refused(call, "strict", None, &Problems::default()));
         }
-        let mut problems = Problems::default();
-        let found = self.targets(head, &mut problems);
+        let sheets = sheets_of(head, &args.target);
+        if sheets.is_empty() && (args.freeze.is_some() || args.gridlines.is_some()) {
+            let names: Vec<Value> = visible(head).take(20).map(|s| Value::from(s.name.as_str())).collect();
+            let way_out = WayOut::options(names).unwrap_or_else(|| again(call, &["target"]));
+            return Err(ToolError::refusal(
+                Refusal::InvalidArguments,
+                "freeze and gridlines need a target on a sheet, as Stock!A1",
+                way_out,
+            )
+            .at("target"));
+        }
         let mut writer = WorkbookWriter::for_edit(head.package.clone()).map_err(internal)?;
-        if writer.style_count().map_err(internal)?.is_none() {
-            let detail = "the workbook has no stylesheet to add formats to".to_owned();
-            return Err(refused(call, "bad_format", Some(detail), &Problems::default()));
+        let mut parts = Vec::new();
+        if !self.options.is_empty() {
+            parts.push(self.format_cells(head, &mut writer)?);
         }
-        let spec = self.spec(head, &mut writer, &mut problems)?;
-        if spec.is_empty() && problems.0.is_empty() {
-            problems.add(
-                "bad_format",
-                "options",
-                "nothing to change: give font, fill, border, alignment, number_format, protection, like or style",
-            );
+        if args.fit == Some(true) || args.width.is_some() {
+            parts.push(layout::widths(head, call, &mut writer, &args.target, args.width)?);
         }
-        for item in &found {
-            guard(head, call, item, &mut problems)?;
+        if let Some(height) = args.height {
+            parts.push(layout::heights(head, call, &mut writer, &args.target, height)?);
         }
-        let total: u64 = found
-            .iter()
-            .map(|t| u64::from(t.area.rows()) * u64::from(t.area.columns()))
-            .sum();
-        if total > MAX_CELLS {
-            let at = found.first().map_or("target", |t| t.text.as_str()).to_owned();
-            problems.add(
-                "too_many_cells",
-                &at,
-                format!(
-                    "{} cells; at most {} in one call: format whole columns (Stock!D:D) or rows instead",
-                    thousands(total),
-                    thousands(MAX_CELLS)
-                ),
-            );
+        for sheet in &sheets {
+            if let Some(at) = &args.freeze {
+                parts.push(layout::freeze(head, call, &mut writer, sheet, at)?);
+            }
+            if let Some(shown) = args.gridlines {
+                parts.push(layout::gridlines(head, call, &mut writer, sheet, shown)?);
+            }
         }
-        if let Some((code, _, _)) = problems.0.first() {
-            return Err(refused(call, code, None, &problems));
+        let mut out = Map::new();
+        let mut changed = 0;
+        let mut notes = Vec::new();
+        for part in parts {
+            changed += part.changed;
+            out.extend(part.out);
+            notes.extend(part.notes.into_iter().map(Value::from));
         }
-        let (formats, changed, cells) = apply(&mut writer, &found, &spec)?;
+        out.insert("changed".into(), Value::from(changed));
+        if !notes.is_empty() {
+            out.insert("notes".into(), Value::Array(notes));
+        }
         let package = writer
             .finish_package()
             .map_err(internal)?
             .filter(|p| !p.same_parts(head.package));
-        let grouped = by_sheet(cells.iter().map(|(s, r, c)| (s.as_str(), *r, *c)));
-        let (listed, _, _) = capped(&grouped);
-        let mut out = Map::new();
-        out.insert("changed".into(), Value::from(changed));
-        if !listed.is_empty() {
-            let map: Map<String, Value> = listed.into_iter().map(|(s, r)| (s, Value::from(r))).collect();
-            out.insert("cells".into(), Value::Object(map));
-        }
-        if formats.added() > 0 {
-            out.insert("formats_added".into(), Value::from(formats.added()));
-        }
-        let mut reads: Vec<String> = found.iter().filter_map(|t| t.sheet.part.clone()).collect();
+        let mut reads: Vec<String> = sheets.iter().filter_map(|s| s.part.clone()).collect();
         reads.extend(
             head.package
                 .part_names()
@@ -261,99 +271,85 @@ impl BookEdit for FormatCells<'_> {
     }
 }
 
-/// What [`apply`] did: the formats derived, the cells changed, each cell by its sheet's label.
-type Applied = (CellFormats, usize, Vec<(String, u32, u32)>);
-
-/// Each cell of `found` given its format with `spec` applied: the formats derived, how many
-/// cells changed, and each cell formatted by its sheet's label.
-fn apply(writer: &mut WorkbookWriter, found: &[Target<'_>], spec: &FormatSpec) -> Result<Applied, ToolError> {
-    let mut formats = CellFormats::default();
-    let mut memo: HashMap<(u32, Edges), u32> = HashMap::new();
-    let mut changed = 0usize;
-    let mut cells: Vec<(String, u32, u32)> = Vec::new();
-    for item in found {
-        let name = item.sheet.stored_name().to_owned();
-        let label = format_sheet(
-            Some(&item.sheet.name),
-            item.sheet.id.and_then(|i| u32::try_from(i).ok()),
-        )
-        .unwrap_or_else(|_| item.sheet.name.clone());
-        for cell in item.area.cells() {
-            let edges = if spec.outlines() {
-                edges_of(item.area, cell)
-            } else {
-                Edges::default()
-            };
-            let base = writer.style(&name, cell, true).map_err(internal)?;
-            let made = match memo.get(&(base, edges)) {
-                Some(made) => *made,
-                None => {
-                    let made = formats.derive(writer, base, spec, edges).map_err(internal)?;
-                    memo.insert((base, edges), made);
-                    made
-                }
-            };
-            if writer.set_style(&name, cell, made).map_err(internal)? {
-                changed += 1;
-            }
-            cells.push((label.clone(), cell.row, cell.column));
+/// The sheets the targets are on, each once (0.1's `_sheets`: for freeze and gridlines).
+fn sheets_of<'h>(head: &Head<'h>, targets: &[String]) -> Vec<&'h SheetEntry> {
+    let mut out: Vec<&SheetEntry> = Vec::new();
+    for text in targets {
+        let Ok(Address::Range(range)) = parse_address(text) else {
+            continue;
+        };
+        let Ok(sheet) = head.regions.sheet_of(head.book, range.sheet()) else {
+            continue;
+        };
+        if !out.iter().any(|s| s.name == sheet.name) {
+            out.push(sheet);
         }
     }
-    Ok((formats, changed, cells))
+    out
 }
 
-impl FormatCells<'_> {
-    /// The ranges the call names, each on a worksheet the model may see (0.1's `targets`).
-    fn targets<'h>(&self, head: &Head<'h>, problems: &mut Problems) -> Vec<Target<'h>> {
-        let mut out = Vec::new();
-        for text in self.targets {
-            let shown: String = text.chars().take(80).collect();
-            let range = match parse_address(text) {
-                Err(error) => {
-                    problems.add(
-                        "bad_target",
-                        &shown,
-                        error.to_string().chars().take(200).collect::<String>(),
-                    );
-                    continue;
-                }
-                Ok(Address::Range(range)) => range,
-                Ok(_) => {
-                    problems.add(
-                        "bad_target",
-                        &shown,
-                        "a range with its sheet, as Stock!A1:H1, Stock!D:D or Stock!3:3",
-                    );
-                    continue;
-                }
+/// The sheets the model may see.
+fn visible<'h>(head: &Head<'h>) -> impl Iterator<Item = &'h SheetEntry> + 'h {
+    let regions = head.regions;
+    head.book
+        .sheets()
+        .iter()
+        .filter(move |s| !regions.sheet_withheld(&s.name))
+}
+
+impl FormatCall<'_> {
+    /// The cells' formats (0.1's `Workbook.format`).
+    fn format_cells(&self, head: &Head<'_>, writer: &mut WorkbookWriter) -> Result<Part, ToolError> {
+        let call = self.call;
+        let mut problems = Problems::default();
+        let found = targets(
+            head,
+            &self.args.target,
+            &[Span::Cells, Span::Columns, Span::Rows],
+            &mut problems,
+        );
+        if writer.style_count().map_err(internal)?.is_none() {
+            let detail = "the workbook has no stylesheet to add formats to".to_owned();
+            return Err(refused(call, "bad_format", Some(detail), &Problems::default()));
+        }
+        let spec = self.spec(head, writer, &mut problems)?;
+        if spec.is_empty() && problems.0.is_empty() {
+            problems.add(
+                "bad_format",
+                "options",
+                "nothing to change: give font, fill, border, alignment, number_format, protection, like or style",
+            );
+        }
+        for item in &found {
+            let needs: &[&str] = match item.span {
+                Span::Columns => &["formatCells", "formatColumns"],
+                Span::Rows => &["formatCells", "formatRows"],
+                _ => &["formatCells"],
             };
-            if range.kind() == Kind::Sheet {
-                problems.add(
-                    "bad_target",
-                    &shown,
-                    "this takes cells, as Stock!A1:H1 or whole columns, as Stock!D:F or whole rows, as Stock!2:5",
-                );
-                continue;
-            }
-            let Ok(sheet) = head.regions.sheet_of(head.book, range.sheet()) else {
-                problems.add(
-                    "bad_target",
-                    &shown,
-                    format!("no such sheet; sheets: {}", sheet_names(head)),
-                );
-                continue;
-            };
-            if sheet.kind.as_deref() != Some("worksheet") || sheet.part.is_none() {
-                problems.add("not_a_worksheet", &shown, "a chart sheet holds no cells");
-                continue;
-            }
-            out.push(Target {
-                sheet,
-                area: range.area(),
-                text: format_address(&Address::Range(range)),
+            guard(head, call, item, Some(needs), false, &mut problems)?;
+        }
+        let mut plan: Vec<Vec<Cell>> = Vec::new();
+        for item in &found {
+            plan.push(match item.span {
+                Span::Cells => item.area.cells().collect(),
+                _ => writer.cells_in(item.sheet.stored_name(), item.area).map_err(internal)?,
             });
         }
-        out
+        let total: u64 = plan.iter().map(|c| c.len() as u64).sum();
+        if total > MAX_CELLS {
+            let at = found.first().map_or("target", |t| t.text.as_str()).to_owned();
+            problems.add(
+                "too_many_cells",
+                &at,
+                format!(
+                    "{} cells; at most {} in one call: format whole columns (Stock!D:D) or rows instead",
+                    thousands(total),
+                    thousands(MAX_CELLS)
+                ),
+            );
+        }
+        problems.refuse_any(call)?;
+        apply(writer, &found, plan, &spec)
     }
 
     /// The options checked (0.1's `read_spec`): every problem added to `problems`.
@@ -432,6 +428,158 @@ impl FormatCells<'_> {
         }
         Ok(spec)
     }
+}
+
+/// Each target's cells (and a whole column's or row's own format) given their format with
+/// `spec` applied: the reply's fields and how many cells changed.
+fn apply(
+    writer: &mut WorkbookWriter,
+    found: &[Target<'_>],
+    plan: Vec<Vec<Cell>>,
+    spec: &FormatSpec,
+) -> Result<Part, ToolError> {
+    let mut made = Made {
+        formats: CellFormats::default(),
+        memo: HashMap::new(),
+        spec,
+    };
+    let mut changed = 0u64;
+    let mut cells: Vec<(String, u32, u32)> = Vec::new();
+    let (mut columns, mut rows) = (Vec::new(), Vec::new());
+    for (item, positions) in found.iter().zip(plan) {
+        let name = item.sheet.stored_name().to_owned();
+        match item.span {
+            Span::Columns => {
+                columns.push(Value::from(item.text.as_str()));
+                layout::column_styles(writer, item, &mut made)?;
+            }
+            Span::Rows => {
+                rows.push(Value::from(item.text.as_str()));
+                for row in item.area.first.row..=item.area.last.row {
+                    let base = writer.row_style(&name, row).map_err(internal)?;
+                    let style = made.of(writer, base, Edges::default())?;
+                    writer.set_row_style(&name, row, style).map_err(internal)?;
+                }
+            }
+            _ => {}
+        }
+        let label = label(item.sheet);
+        for cell in positions {
+            let base = writer.style(&name, cell, true).map_err(internal)?;
+            let style = made.of(writer, base, edges_of(item.area, cell))?;
+            if writer.set_style(&name, cell, style).map_err(internal)? {
+                changed += 1;
+            }
+            cells.push((label.clone(), cell.row, cell.column));
+        }
+    }
+    let grouped = by_sheet(cells.iter().map(|(s, r, c)| (s.as_str(), *r, *c)));
+    let (listed, _, _) = capped(&grouped);
+    let mut out = Map::new();
+    out.insert("changed".into(), Value::from(changed));
+    if !listed.is_empty() {
+        let map: Map<String, Value> = listed.into_iter().map(|(s, r)| (s, Value::from(r))).collect();
+        out.insert("cells".into(), Value::Object(map));
+    }
+    if !columns.is_empty() {
+        out.insert("columns".into(), Value::Array(columns));
+    }
+    if !rows.is_empty() {
+        out.insert("rows".into(), Value::Array(rows));
+    }
+    if made.formats.added() > 0 {
+        out.insert("formats_added".into(), Value::from(made.formats.added()));
+    }
+    Ok(Part {
+        out,
+        changed,
+        notes: Vec::new(),
+    })
+}
+
+/// The formats one call derives, each base format and its edges once (0.1's `made`).
+struct Made<'s> {
+    formats: CellFormats,
+    memo: HashMap<(u32, Edges), u32>,
+    spec: &'s FormatSpec,
+}
+
+impl Made<'_> {
+    /// The format `base` becomes at `edges` (which count only for an outline).
+    fn of(&mut self, writer: &mut WorkbookWriter, base: u32, edges: Edges) -> Result<u32, ToolError> {
+        let edges = if self.spec.outlines() { edges } else { Edges::default() };
+        if let Some(made) = self.memo.get(&(base, edges)) {
+            return Ok(*made);
+        }
+        let made = self.formats.derive(writer, base, self.spec, edges).map_err(internal)?;
+        self.memo.insert((base, edges), made);
+        Ok(made)
+    }
+}
+
+/// The areas `given` names, each on a worksheet the model may see, of the `spans` the part
+/// takes (0.1's `targets`).
+fn targets<'h>(head: &Head<'h>, given: &[String], spans: &[Span], problems: &mut Problems) -> Vec<Target<'h>> {
+    let mut out = Vec::new();
+    for text in given {
+        let shown: String = text.chars().take(80).collect();
+        let range = match parse_address(text) {
+            Err(error) => {
+                problems.add(
+                    "bad_target",
+                    &shown,
+                    error.to_string().chars().take(200).collect::<String>(),
+                );
+                continue;
+            }
+            Ok(Address::Range(range)) => range,
+            Ok(_) => {
+                problems.add(
+                    "bad_target",
+                    &shown,
+                    "a range with its sheet, as Stock!A1:H1, Stock!D:D or Stock!3:3",
+                );
+                continue;
+            }
+        };
+        let span = if range.kind() == Kind::Sheet {
+            Span::Sheet
+        } else {
+            range.span()
+        };
+        if !spans.contains(&span) {
+            let forms: Vec<&str> = spans
+                .iter()
+                .filter_map(|s| match s {
+                    Span::Cells => Some("cells, as Stock!A1:H1"),
+                    Span::Columns => Some("whole columns, as Stock!D:F"),
+                    Span::Rows => Some("whole rows, as Stock!2:5"),
+                    Span::Sheet => None,
+                })
+                .collect();
+            problems.add("bad_target", &shown, format!("this takes {}", forms.join(" or ")));
+            continue;
+        }
+        let Ok(sheet) = head.regions.sheet_of(head.book, range.sheet()) else {
+            problems.add(
+                "bad_target",
+                &shown,
+                format!("no such sheet; sheets: {}", sheet_names(head)),
+            );
+            continue;
+        };
+        if sheet.kind.as_deref() != Some("worksheet") || sheet.part.is_none() {
+            problems.add("not_a_worksheet", &shown, "a chart sheet holds no cells");
+            continue;
+        }
+        out.push(Target {
+            sheet,
+            area: range.area(),
+            span,
+            text: format_address(&Address::Range(range)),
+        });
+    }
+    out
 }
 
 /// The font's options checked (0.1's `_font_spec`).
@@ -525,10 +673,7 @@ fn like_of(
 
 /// The sheets the model may see, as a refusal lists them (at most 20).
 fn sheet_names(head: &Head<'_>) -> String {
-    head.book
-        .sheets()
-        .iter()
-        .filter(|s| !head.regions.sheet_withheld(&s.name))
+    visible(head)
         .take(20)
         .map(|s| s.name.as_str())
         .collect::<Vec<_>>()
@@ -582,9 +727,18 @@ fn edges_of(area: Area, cell: Cell) -> Edges {
     }
 }
 
-/// A protected sheet that does not allow formatting cells, and the host's write policy
-/// (0.1's `guard`, with `formatCells` asked).
-fn guard(head: &Head<'_>, call: &BookCall<'_>, item: &Target<'_>, problems: &mut Problems) -> Result<(), ToolError> {
+/// A protected sheet that does not allow what the part does, and the host's write policy
+/// (0.1's `guard`): `protected` the actions a protected sheet must allow (`None`: refused on
+/// any protected sheet; `view`, a window's view, always allowed); `whole_sheet` for a
+/// sheet's settings, which the policy must cover the whole sheet for.
+fn guard(
+    head: &Head<'_>,
+    call: &BookCall<'_>,
+    item: &Target<'_>,
+    protected: Option<&[&str]>,
+    whole_sheet: bool,
+    problems: &mut Problems,
+) -> Result<(), ToolError> {
     let part = item.sheet.part.clone().unwrap_or_default();
     let allowed = if call.policies.is_empty() {
         None
@@ -598,38 +752,46 @@ fn guard(head: &Head<'_>, call: &BookCall<'_>, item: &Target<'_>, problems: &mut
             Err(PolicyError::Unreadable(message)) => return Err(ToolError::internal(message, WHERE)),
         }
     };
-    if !protection_allows(head, &part, FORMAT_CELLS)? {
+    if !protection_allows(head, &part, protected)? {
         // decision protected-way-out-2026-12-06: 0.1 named wb.unprotect_sheet, which no tool gives
+        let allowing = protected.map_or(String::new(), |a| {
+            format!(", or protects it allowing {}", a.join(" and "))
+        });
         problems.add(
             "protected",
             &item.text,
-            "the workbook's owner unprotects the sheet, or protects it allowing formatCells: no tool here \
-             removes a sheet's protection",
+            format!("the workbook's owner unprotects the sheet{allowing}: no tool here removes a sheet's protection"),
         );
         return Ok(());
     }
-    if allowed.is_some_and(|a| !a.allows_area(&part, item.area)) {
+    let area = if whole_sheet {
+        Area {
+            first: Cell { row: 1, column: 1 },
+            last: Cell {
+                row: MAX_ROW,
+                column: MAX_COLUMN,
+            },
+        }
+    } else {
+        item.area
+    };
+    if allowed.is_some_and(|a| !a.allows_area(&part, area)) {
+        let what = if whole_sheet { "the whole sheet" } else { "these cells" };
         problems.add(
             "not_writable",
             &item.text,
-            "the host's write policy does not cover these cells",
+            format!("the host's write policy does not cover {what}"),
         );
     }
     Ok(())
 }
 
-/// Whether the sheet `part`'s protection lets `action` be done: true for a sheet that is not
-/// protected (0.1's `protection_allows`; a left-out flag protects, ECMA-376 Part 1, 18.3.1.85).
-fn protection_allows(head: &Head<'_>, part: &str, action: &str) -> Result<bool, ToolError> {
+/// Whether the sheet `part`'s protection lets every action of `actions` be done: true for a
+/// sheet that is not protected, and for `view` (0.1's `protection_allows`; a left-out flag
+/// protects, ECMA-376 Part 1, 18.3.1.85).
+fn protection_allows(head: &Head<'_>, part: &str, actions: Option<&[&str]>) -> Result<bool, ToolError> {
     let Some(tree) = head.package.tree(part).map_err(|e| internal(e.into()))? else {
         return Ok(true);
-    };
-    let on = |v: Option<&str>, default: &str| {
-        let v = v
-            .unwrap_or(default)
-            .trim_matches(ooxml_xml::view::py_space)
-            .to_lowercase();
-        !matches!(v.as_str(), "0" | "false")
     };
     let Some(node) = tree.root().find(Some(SML_NS), "sheetProtection") else {
         return Ok(true);
@@ -640,12 +802,26 @@ fn protection_allows(head: &Head<'_>, part: &str, action: &str) -> Result<bool, 
             .as_deref(),
         Some("1" | "true")
     );
-    Ok(!protected || !on(node.attribute(None, action), "1"))
+    if !protected {
+        return Ok(true);
+    }
+    let Some(actions) = actions else {
+        return Ok(false);
+    };
+    Ok(actions.iter().all(|action| {
+        *action == "view" || {
+            let v = node
+                .attribute(None, action)
+                .unwrap_or("1")
+                .trim_matches(ooxml_xml::view::py_space)
+                .to_lowercase();
+            matches!(v.as_str(), "0" | "false")
+        }
+    }))
 }
 
-/// The edit refusal `code` of a call, as 0.1's tool made an `EditError` of `Workbook.format`
-/// a `refused` error (`field` `target`; `details` its code, the first code's places, and
-/// every problem).
+/// The edit refusal `code` of a call, as 0.1's tool made an `EditError` a `refused` error
+/// (`field` `target`; `details` its code, the first code's places, and every problem).
 fn refused(call: &BookCall<'_>, code: &str, detail: Option<String>, problems: &Problems) -> ToolError {
     let found = &problems.0;
     let mut detail = detail;
@@ -704,13 +880,15 @@ fn refused(call: &BookCall<'_>, code: &str, detail: Option<String>, problems: &P
     error
 }
 
-/// The call's field a problem's place is in (`font.color` is `color`; a range is `target`).
+/// The call's field a problem's place is in (`font.color` is `color`, a freeze's `at` is
+/// `freeze`; a range is `target`).
 fn field_of(at: &str) -> String {
     match at {
         "font.color" => "color".into(),
         "font.size" => "size".into(),
         "font.name" => "font".into(),
-        "fill" | "like" | "style" | "number_format" => at.into(),
+        "at" => "freeze".into(),
+        "fill" | "like" | "style" | "number_format" | "width" | "height" => at.into(),
         _ => "target".into(),
     }
 }
@@ -722,6 +900,7 @@ fn message_of(code: &str) -> &'static str {
         "bad_target" => "not cells, columns, rows or a sheet that can be formatted",
         "no_cell_style" => "the workbook has no cell style of that name",
         "too_many_cells" => "more cells than one formatting call takes",
+        "unmeasured_font" => "a cell's font has no measured widths to fit a column to",
         _ => super::message_of(code),
     }
 }

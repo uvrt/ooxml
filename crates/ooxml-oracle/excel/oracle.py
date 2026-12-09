@@ -93,6 +93,8 @@ VALUES_SCRIPT = SCRIPT.with_name("excel_values.applescript")
 WRITE_SCRIPT = SCRIPT.with_name("excel_write.applescript")
 #: The script that deletes and clears whole sheets before saving (Phase 4 E5-3b).
 SHEETS_SCRIPT = SCRIPT.with_name("excel_sheets.applescript")
+#: The script that freezes and unfreezes a sheet's panes before saving (Phase 4 ph4-xf).
+VIEW_SCRIPT = SCRIPT.with_name("excel_view.applescript")
 
 GROUP_CONTAINER = Path.home() / "Library" / "Group Containers" / "UBF8T346G9.Office"
 #: The machine-wide Excel lock.

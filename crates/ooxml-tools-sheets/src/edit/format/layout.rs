@@ -1,0 +1,301 @@
+//! Owns: `xlsx_format`'s layout parts, as xlsx-agent 0.1.43's `edit/layout.py` makes them:
+//! the columns' widths (characters as Excel stores them, or fitted: [`super::fit`]), the
+//! rows' heights (points, `customHeight`), a sheet's frozen panes and gridlines, and a whole
+//! column's format (`col style`, with the sheet's default width where it has none). On a
+//! protected sheet, as Excel allows (measured by 0.1): panes and gridlines always; widths
+//! only where `formatColumns` is `0`, heights only where `formatRows` is.
+//!
+//! Must not: change a cell's value.
+
+use super::{fit, guard, internal, label, targets, Made, Part, Problems, Target};
+use crate::call::BookCall;
+use crate::edit::Head;
+use ooxml_base::pyfmt::repr_str;
+use ooxml_sheets::address::{column_letters, Span};
+use ooxml_sheets::book::SheetEntry;
+use ooxml_sheets::widths::{
+    digit_known, digit_width, stored_width, Face, BASE_COLUMN_WIDTH, BASE_COLUMN_WIDTH_ABSENT, MAX_WIDTH,
+    MEASURED_FONTS,
+};
+use ooxml_sheets::write::{number_text, Edges};
+use ooxml_sheets::{Area, Cell, WorkbookWriter, MAX_COLUMN, MAX_ROW};
+use ooxml_tools::ToolError;
+use serde_json::{Map, Value};
+
+/// The most rows one call gives a height.
+const MAX_HEIGHT_ROWS: u64 = 100_000;
+/// The tallest a row is, in points.
+const MAX_HEIGHT: f64 = 409.0;
+
+/// The columns `given` names (whole columns, or a range's) given `width` characters, or
+/// with `None` fitted (0.1's `set_column_widths`).
+pub(super) fn widths(
+    head: &Head<'_>,
+    call: &BookCall<'_>,
+    writer: &mut WorkbookWriter,
+    given: &[String],
+    width: Option<f64>,
+) -> Result<Part, ToolError> {
+    let mut problems = Problems::default();
+    let found = targets(head, given, &[Span::Cells, Span::Columns], &mut problems);
+    if let Some(width) = width.filter(|w| !(w.is_finite() && (0.0..=MAX_WIDTH).contains(w))) {
+        problems.add(
+            "bad_format",
+            "width",
+            format!(
+                "characters, 0 to 255, \"fit\", or None (the sheet's default), not {}",
+                repr(width)
+            ),
+        );
+    }
+    for item in &found {
+        guard(head, call, item, Some(&["formatColumns"]), false, &mut problems)?;
+    }
+    let face = writer.default_face().map_err(internal)?;
+    let mut digit = 1;
+    match &face {
+        None => problems.add(
+            "bad_format",
+            "width",
+            "the workbook has no stylesheet: its default font, which widths are measured in, is not known",
+        ),
+        Some(face) if digit_known(face) => digit = digit_width(face),
+        Some(face) => problems.add(
+            "unmeasured_font",
+            "width",
+            format!(
+                "the workbook's default font, {}, has no measured widths: its widest digit, the unit a column's \
+                 width is counted in, is not known; fonts that are: {MEASURED_FONTS}",
+                face.name
+            ),
+        ),
+    }
+    let mut fitted = fit::Fitted::default();
+    if width.is_none() && problems.0.is_empty() {
+        fitted = fit::fit_columns(head, writer, &found, digit, &mut problems)?;
+    }
+    problems.refuse_any(call)?;
+    let mut widths = Map::new();
+    let mut changed = 0u64;
+    for item in &found {
+        let name = item.sheet.stored_name();
+        let mut columns = writer.columns(name).map_err(internal)?;
+        let part = item.sheet.part.clone().unwrap_or_default();
+        for number in item.area.first.column..=item.area.last.column {
+            let (value, done) = match width {
+                None => {
+                    let Some(value) = fitted.widths.get(&(part.clone(), number)).copied() else {
+                        continue;
+                    };
+                    let text = number_text(value);
+                    let set = [
+                        ("width", Some(text.as_str())),
+                        ("bestFit", Some("1")),
+                        ("customWidth", Some("1")),
+                    ];
+                    (value, columns.set(number, number, &set, None))
+                }
+                Some(width) => {
+                    let value = stored_width(width, digit);
+                    let text = number_text(value);
+                    let set = [
+                        ("width", Some(text.as_str())),
+                        ("customWidth", Some("1")),
+                        ("bestFit", None),
+                    ];
+                    (value, columns.set(number, number, &set, None))
+                }
+            };
+            changed += u64::from(done);
+            let letters = column_letters(number).map_err(|e| ToolError::internal(e.to_string(), super::WHERE))?;
+            widths.insert(format!("{}!{letters}", label(item.sheet)), Value::from(value));
+        }
+        writer.put_columns(name, &columns).map_err(internal)?;
+    }
+    let mut notes = Vec::new();
+    if width.is_none() && widths.is_empty() {
+        notes.push("no cell in these columns could be measured; their widths are as they were".to_owned());
+    }
+    if changed == 0 {
+        notes.push("the columns already have these widths".to_owned());
+    }
+    let mut out = Map::new();
+    out.insert("widths".into(), Value::Object(widths));
+    if !fitted.skipped.is_empty() {
+        out.insert("skipped".into(), Value::Object(fitted.skipped));
+    }
+    Ok(Part { out, changed, notes })
+}
+
+/// The rows `given` names (whole rows, or a range's) given `height` points (0.1's
+/// `set_row_heights`).
+pub(super) fn heights(
+    head: &Head<'_>,
+    call: &BookCall<'_>,
+    writer: &mut WorkbookWriter,
+    given: &[String],
+    height: f64,
+) -> Result<Part, ToolError> {
+    let mut problems = Problems::default();
+    let found = targets(head, given, &[Span::Cells, Span::Rows], &mut problems);
+    if !(height.is_finite() && (0.0..=MAX_HEIGHT).contains(&height)) {
+        problems.add(
+            "bad_format",
+            "height",
+            format!(
+                "points, 0 to 409, or None (the row fits its text), not {}",
+                repr(height)
+            ),
+        );
+    }
+    for item in &found {
+        guard(head, call, item, Some(&["formatRows"]), false, &mut problems)?;
+    }
+    let total: u64 = found.iter().map(|t| u64::from(t.area.rows())).sum();
+    if total > MAX_HEIGHT_ROWS {
+        let at = found.first().map_or("target", |t| t.text.as_str()).to_owned();
+        problems.add(
+            "too_many_cells",
+            &at,
+            format!("{} rows; at most 100,000 in one call", super::thousands(total)),
+        );
+    }
+    problems.refuse_any(call)?;
+    let mut heights = Map::new();
+    let mut changed = 0u64;
+    for item in &found {
+        for row in item.area.first.row..=item.area.last.row {
+            changed += u64::from(
+                writer
+                    .set_row_height(item.sheet.stored_name(), row, Some(height))
+                    .map_err(internal)?,
+            );
+            heights.insert(format!("{}!{row}", label(item.sheet)), Value::from(height));
+        }
+    }
+    let mut out = Map::new();
+    out.insert("heights".into(), Value::Object(heights));
+    Ok(Part {
+        out,
+        changed,
+        notes: Vec::new(),
+    })
+}
+
+/// The whole sheet `sheet`, as a sheet's settings are guarded.
+fn whole(sheet: &SheetEntry) -> Target<'_> {
+    Target {
+        sheet,
+        area: Area {
+            first: Cell { row: 1, column: 1 },
+            last: Cell {
+                row: MAX_ROW,
+                column: MAX_COLUMN,
+            },
+        },
+        span: Span::Sheet,
+        text: format!("{}!", label(sheet)),
+    }
+}
+
+/// `sheet`'s panes frozen above and left of the cell `at` names (`none`, `A1` or nothing:
+/// unfrozen; 0.1's `freeze_panes`).
+pub(super) fn freeze(
+    head: &Head<'_>,
+    call: &BookCall<'_>,
+    writer: &mut WorkbookWriter,
+    sheet: &SheetEntry,
+    at: &str,
+) -> Result<Part, ToolError> {
+    let mut problems = Problems::default();
+    let stripped = at.trim_matches(ooxml_xml::view::py_space);
+    let (mut rows, mut columns) = (0, 0);
+    if !matches!(stripped.to_lowercase().as_str(), "none" | "" | "a1") {
+        match Cell::parse(&stripped.replace('$', "").to_uppercase()) {
+            Ok(cell) => (rows, columns) = (cell.row - 1, cell.column - 1),
+            Err(_) => problems.add("bad_format", "at", format!("a cell, as B2, not {}", repr_str(stripped))),
+        }
+    }
+    guard(head, call, &whole(sheet), Some(&["view"]), true, &mut problems)?;
+    problems.refuse_any(call)?;
+    let changed = writer.freeze(sheet.stored_name(), rows, columns).map_err(internal)?;
+    Ok(Part {
+        changed: u64::from(changed),
+        ..Part::default()
+    })
+}
+
+/// `sheet`'s gridlines shown or hidden (0.1's `set_gridlines`).
+pub(super) fn gridlines(
+    head: &Head<'_>,
+    call: &BookCall<'_>,
+    writer: &mut WorkbookWriter,
+    sheet: &SheetEntry,
+    shown: bool,
+) -> Result<Part, ToolError> {
+    let mut problems = Problems::default();
+    guard(head, call, &whole(sheet), Some(&["view"]), true, &mut problems)?;
+    problems.refuse_any(call)?;
+    let changed = writer.set_gridlines(sheet.stored_name(), shown).map_err(internal)?;
+    Ok(Part {
+        changed: u64::from(changed),
+        ..Part::default()
+    })
+}
+
+/// A whole column's own format (`col style`) derived for each column of `item`, a column
+/// given one also given the sheet's default width where it has none (0.1's
+/// `_column_styles`).
+pub(super) fn column_styles(
+    writer: &mut WorkbookWriter,
+    item: &Target<'_>,
+    made: &mut Made<'_>,
+) -> Result<(), ToolError> {
+    let name = item.sheet.stored_name();
+    let default = default_width(writer, name)?;
+    let mut columns = writer.columns(name).map_err(internal)?;
+    for number in item.area.first.column..=item.area.last.column {
+        let base = columns
+            .get(number)
+            .into_iter()
+            .find(|(n, _)| n == "style")
+            .and_then(|(_, v)| v.parse::<u32>().ok().filter(|_| v.bytes().all(|b| b.is_ascii_digit())))
+            .unwrap_or(0);
+        let style = made.of(writer, base, Edges::default())?;
+        let text = style.to_string();
+        let set = [("style", (style != 0).then_some(text.as_str()))];
+        columns.set(number, number, &set, Some(&default));
+    }
+    writer.put_columns(name, &columns).map_err(internal)
+}
+
+/// The sheet's default column width as Excel stores it, written as a `col width`
+/// (`defaultColWidth`, else `baseColWidth` in the default font's widest digit).
+fn default_width(writer: &mut WorkbookWriter, name: &str) -> Result<String, ToolError> {
+    let (given, base, present) = writer.sheet_format(name).map_err(internal)?;
+    if let Some(width) = given.and_then(|w| w.trim().parse::<f64>().ok()) {
+        return Ok(number_text(width));
+    }
+    let mut characters = if present {
+        BASE_COLUMN_WIDTH
+    } else {
+        BASE_COLUMN_WIDTH_ABSENT
+    };
+    if let Some(base) = base.filter(|b| !b.is_empty() && b.bytes().all(|c| c.is_ascii_digit())) {
+        characters = base.parse().unwrap_or(characters);
+    }
+    let face = writer
+        .default_face()
+        .map_err(internal)?
+        .unwrap_or_else(|| Face::of(None));
+    Ok(number_text(stored_width(f64::from(characters), digit_width(&face))))
+}
+
+/// A number as Python's `repr` writes the value given (`12`, `12.5`).
+fn repr(value: f64) -> String {
+    if value.is_finite() && value.fract() == 0.0 && value.abs() < 1e15 {
+        format!("{value:.0}")
+    } else {
+        ooxml_base::pyfmt::repr_float(value)
+    }
+}

@@ -1,0 +1,7005 @@
+{
+"source": "xlsx-agent 0.1.43 shown_text, en-US",
+"cases": [
+{
+"number": 0,
+"code": "General",
+"shown": "0"
+},
+{
+"number": 1,
+"code": "General",
+"shown": "1"
+},
+{
+"number": 3,
+"code": "General",
+"shown": "3"
+},
+{
+"number": 7,
+"code": "General",
+"shown": "7"
+},
+{
+"number": 12,
+"code": "General",
+"shown": "12"
+},
+{
+"number": 12.5,
+"code": "General",
+"shown": "12.5"
+},
+{
+"number": 0.25,
+"code": "General",
+"shown": "0.25"
+},
+{
+"number": 0.5,
+"code": "General",
+"shown": "0.5"
+},
+{
+"number": 0.125,
+"code": "General",
+"shown": "0.125"
+},
+{
+"number": 0.001,
+"code": "General",
+"shown": "0.001"
+},
+{
+"number": 46027.5,
+"code": "General",
+"shown": "46027.5"
+},
+{
+"number": 1234.5,
+"code": "General",
+"shown": "1234.5"
+},
+{
+"number": 1234567.891,
+"code": "General",
+"shown": null
+},
+{
+"number": 99.995,
+"code": "General",
+"shown": "99.995"
+},
+{
+"number": 2.5,
+"code": "General",
+"shown": "2.5"
+},
+{
+"number": 3.5,
+"code": "General",
+"shown": "3.5"
+},
+{
+"number": 1000000000000000.0,
+"code": "General",
+"shown": null
+},
+{
+"number": 123456789012345678,
+"code": "General",
+"shown": null
+},
+{
+"number": 1e-07,
+"code": "General",
+"shown": null
+},
+{
+"number": 0.30000000000000004,
+"code": "General",
+"shown": null
+},
+{
+"number": -1,
+"code": "General",
+"shown": null
+},
+{
+"number": -12.5,
+"code": "General",
+"shown": null
+},
+{
+"number": 100,
+"code": "General",
+"shown": "100"
+},
+{
+"number": 999999.5,
+"code": "General",
+"shown": null
+},
+{
+"number": 12345678,
+"code": "General",
+"shown": null
+},
+{
+"number": 0,
+"code": "0",
+"shown": "0"
+},
+{
+"number": 1,
+"code": "0",
+"shown": "1"
+},
+{
+"number": 3,
+"code": "0",
+"shown": "3"
+},
+{
+"number": 7,
+"code": "0",
+"shown": "7"
+},
+{
+"number": 12,
+"code": "0",
+"shown": "12"
+},
+{
+"number": 12.5,
+"code": "0",
+"shown": null
+},
+{
+"number": 0.25,
+"code": "0",
+"shown": "0"
+},
+{
+"number": 0.5,
+"code": "0",
+"shown": null
+},
+{
+"number": 0.125,
+"code": "0",
+"shown": "0"
+},
+{
+"number": 0.001,
+"code": "0",
+"shown": "0"
+},
+{
+"number": 46027.5,
+"code": "0",
+"shown": "46028"
+},
+{
+"number": 1234.5,
+"code": "0",
+"shown": null
+},
+{
+"number": 1234567.891,
+"code": "0",
+"shown": "1234568"
+},
+{
+"number": 99.995,
+"code": "0",
+"shown": "100"
+},
+{
+"number": 2.5,
+"code": "0",
+"shown": null
+},
+{
+"number": 3.5,
+"code": "0",
+"shown": "4"
+},
+{
+"number": 1000000000000000.0,
+"code": "0",
+"shown": "1000000000000000"
+},
+{
+"number": 123456789012345678,
+"code": "0",
+"shown": null
+},
+{
+"number": 1e-07,
+"code": "0",
+"shown": "0"
+},
+{
+"number": 0.30000000000000004,
+"code": "0",
+"shown": "0"
+},
+{
+"number": -1,
+"code": "0",
+"shown": null
+},
+{
+"number": -12.5,
+"code": "0",
+"shown": null
+},
+{
+"number": 100,
+"code": "0",
+"shown": "100"
+},
+{
+"number": 999999.5,
+"code": "0",
+"shown": "1000000"
+},
+{
+"number": 12345678,
+"code": "0",
+"shown": "12345678"
+},
+{
+"number": 0,
+"code": "0.00",
+"shown": "0.00"
+},
+{
+"number": 1,
+"code": "0.00",
+"shown": "1.00"
+},
+{
+"number": 3,
+"code": "0.00",
+"shown": "3.00"
+},
+{
+"number": 7,
+"code": "0.00",
+"shown": "7.00"
+},
+{
+"number": 12,
+"code": "0.00",
+"shown": "12.00"
+},
+{
+"number": 12.5,
+"code": "0.00",
+"shown": "12.50"
+},
+{
+"number": 0.25,
+"code": "0.00",
+"shown": "0.25"
+},
+{
+"number": 0.5,
+"code": "0.00",
+"shown": "0.50"
+},
+{
+"number": 0.125,
+"code": "0.00",
+"shown": null
+},
+{
+"number": 0.001,
+"code": "0.00",
+"shown": "0.00"
+},
+{
+"number": 46027.5,
+"code": "0.00",
+"shown": "46027.50"
+},
+{
+"number": 1234.5,
+"code": "0.00",
+"shown": "1234.50"
+},
+{
+"number": 1234567.891,
+"code": "0.00",
+"shown": "1234567.89"
+},
+{
+"number": 99.995,
+"code": "0.00",
+"shown": "100.00"
+},
+{
+"number": 2.5,
+"code": "0.00",
+"shown": "2.50"
+},
+{
+"number": 3.5,
+"code": "0.00",
+"shown": "3.50"
+},
+{
+"number": 1000000000000000.0,
+"code": "0.00",
+"shown": "1000000000000000.00"
+},
+{
+"number": 123456789012345678,
+"code": "0.00",
+"shown": null
+},
+{
+"number": 1e-07,
+"code": "0.00",
+"shown": "0.00"
+},
+{
+"number": 0.30000000000000004,
+"code": "0.00",
+"shown": "0.30"
+},
+{
+"number": -1,
+"code": "0.00",
+"shown": null
+},
+{
+"number": -12.5,
+"code": "0.00",
+"shown": null
+},
+{
+"number": 100,
+"code": "0.00",
+"shown": "100.00"
+},
+{
+"number": 999999.5,
+"code": "0.00",
+"shown": "999999.50"
+},
+{
+"number": 12345678,
+"code": "0.00",
+"shown": "12345678.00"
+},
+{
+"number": 0,
+"code": "#,##0",
+"shown": "0"
+},
+{
+"number": 1,
+"code": "#,##0",
+"shown": "1"
+},
+{
+"number": 3,
+"code": "#,##0",
+"shown": "3"
+},
+{
+"number": 7,
+"code": "#,##0",
+"shown": "7"
+},
+{
+"number": 12,
+"code": "#,##0",
+"shown": "12"
+},
+{
+"number": 12.5,
+"code": "#,##0",
+"shown": null
+},
+{
+"number": 0.25,
+"code": "#,##0",
+"shown": "0"
+},
+{
+"number": 0.5,
+"code": "#,##0",
+"shown": null
+},
+{
+"number": 0.125,
+"code": "#,##0",
+"shown": "0"
+},
+{
+"number": 0.001,
+"code": "#,##0",
+"shown": "0"
+},
+{
+"number": 46027.5,
+"code": "#,##0",
+"shown": "46,028"
+},
+{
+"number": 1234.5,
+"code": "#,##0",
+"shown": null
+},
+{
+"number": 1234567.891,
+"code": "#,##0",
+"shown": "1,234,568"
+},
+{
+"number": 99.995,
+"code": "#,##0",
+"shown": "100"
+},
+{
+"number": 2.5,
+"code": "#,##0",
+"shown": null
+},
+{
+"number": 3.5,
+"code": "#,##0",
+"shown": "4"
+},
+{
+"number": 1000000000000000.0,
+"code": "#,##0",
+"shown": "1,000,000,000,000,000"
+},
+{
+"number": 123456789012345678,
+"code": "#,##0",
+"shown": null
+},
+{
+"number": 1e-07,
+"code": "#,##0",
+"shown": "0"
+},
+{
+"number": 0.30000000000000004,
+"code": "#,##0",
+"shown": "0"
+},
+{
+"number": -1,
+"code": "#,##0",
+"shown": null
+},
+{
+"number": -12.5,
+"code": "#,##0",
+"shown": null
+},
+{
+"number": 100,
+"code": "#,##0",
+"shown": "100"
+},
+{
+"number": 999999.5,
+"code": "#,##0",
+"shown": "1,000,000"
+},
+{
+"number": 12345678,
+"code": "#,##0",
+"shown": "12,345,678"
+},
+{
+"number": 0,
+"code": "#,##0.00",
+"shown": "0.00"
+},
+{
+"number": 1,
+"code": "#,##0.00",
+"shown": "1.00"
+},
+{
+"number": 3,
+"code": "#,##0.00",
+"shown": "3.00"
+},
+{
+"number": 7,
+"code": "#,##0.00",
+"shown": "7.00"
+},
+{
+"number": 12,
+"code": "#,##0.00",
+"shown": "12.00"
+},
+{
+"number": 12.5,
+"code": "#,##0.00",
+"shown": "12.50"
+},
+{
+"number": 0.25,
+"code": "#,##0.00",
+"shown": "0.25"
+},
+{
+"number": 0.5,
+"code": "#,##0.00",
+"shown": "0.50"
+},
+{
+"number": 0.125,
+"code": "#,##0.00",
+"shown": null
+},
+{
+"number": 0.001,
+"code": "#,##0.00",
+"shown": "0.00"
+},
+{
+"number": 46027.5,
+"code": "#,##0.00",
+"shown": "46,027.50"
+},
+{
+"number": 1234.5,
+"code": "#,##0.00",
+"shown": "1,234.50"
+},
+{
+"number": 1234567.891,
+"code": "#,##0.00",
+"shown": "1,234,567.89"
+},
+{
+"number": 99.995,
+"code": "#,##0.00",
+"shown": "100.00"
+},
+{
+"number": 2.5,
+"code": "#,##0.00",
+"shown": "2.50"
+},
+{
+"number": 3.5,
+"code": "#,##0.00",
+"shown": "3.50"
+},
+{
+"number": 1000000000000000.0,
+"code": "#,##0.00",
+"shown": "1,000,000,000,000,000.00"
+},
+{
+"number": 123456789012345678,
+"code": "#,##0.00",
+"shown": null
+},
+{
+"number": 1e-07,
+"code": "#,##0.00",
+"shown": "0.00"
+},
+{
+"number": 0.30000000000000004,
+"code": "#,##0.00",
+"shown": "0.30"
+},
+{
+"number": -1,
+"code": "#,##0.00",
+"shown": null
+},
+{
+"number": -12.5,
+"code": "#,##0.00",
+"shown": null
+},
+{
+"number": 100,
+"code": "#,##0.00",
+"shown": "100.00"
+},
+{
+"number": 999999.5,
+"code": "#,##0.00",
+"shown": "999,999.50"
+},
+{
+"number": 12345678,
+"code": "#,##0.00",
+"shown": "12,345,678.00"
+},
+{
+"number": 0,
+"code": "0%",
+"shown": "0%"
+},
+{
+"number": 1,
+"code": "0%",
+"shown": "100%"
+},
+{
+"number": 3,
+"code": "0%",
+"shown": "300%"
+},
+{
+"number": 7,
+"code": "0%",
+"shown": "700%"
+},
+{
+"number": 12,
+"code": "0%",
+"shown": "1200%"
+},
+{
+"number": 12.5,
+"code": "0%",
+"shown": "1250%"
+},
+{
+"number": 0.25,
+"code": "0%",
+"shown": "25%"
+},
+{
+"number": 0.5,
+"code": "0%",
+"shown": "50%"
+},
+{
+"number": 0.125,
+"code": "0%",
+"shown": null
+},
+{
+"number": 0.001,
+"code": "0%",
+"shown": "0%"
+},
+{
+"number": 46027.5,
+"code": "0%",
+"shown": "4602750%"
+},
+{
+"number": 1234.5,
+"code": "0%",
+"shown": "123450%"
+},
+{
+"number": 1234567.891,
+"code": "0%",
+"shown": "123456789%"
+},
+{
+"number": 99.995,
+"code": "0%",
+"shown": "10000%"
+},
+{
+"number": 2.5,
+"code": "0%",
+"shown": "250%"
+},
+{
+"number": 3.5,
+"code": "0%",
+"shown": "350%"
+},
+{
+"number": 1000000000000000.0,
+"code": "0%",
+"shown": "100000000000000000%"
+},
+{
+"number": 123456789012345678,
+"code": "0%",
+"shown": null
+},
+{
+"number": 1e-07,
+"code": "0%",
+"shown": "0%"
+},
+{
+"number": 0.30000000000000004,
+"code": "0%",
+"shown": "30%"
+},
+{
+"number": -1,
+"code": "0%",
+"shown": null
+},
+{
+"number": -12.5,
+"code": "0%",
+"shown": null
+},
+{
+"number": 100,
+"code": "0%",
+"shown": "10000%"
+},
+{
+"number": 999999.5,
+"code": "0%",
+"shown": "99999950%"
+},
+{
+"number": 12345678,
+"code": "0%",
+"shown": "1234567800%"
+},
+{
+"number": 0,
+"code": "0.0%",
+"shown": "0.0%"
+},
+{
+"number": 1,
+"code": "0.0%",
+"shown": "100.0%"
+},
+{
+"number": 3,
+"code": "0.0%",
+"shown": "300.0%"
+},
+{
+"number": 7,
+"code": "0.0%",
+"shown": "700.0%"
+},
+{
+"number": 12,
+"code": "0.0%",
+"shown": "1200.0%"
+},
+{
+"number": 12.5,
+"code": "0.0%",
+"shown": "1250.0%"
+},
+{
+"number": 0.25,
+"code": "0.0%",
+"shown": "25.0%"
+},
+{
+"number": 0.5,
+"code": "0.0%",
+"shown": "50.0%"
+},
+{
+"number": 0.125,
+"code": "0.0%",
+"shown": "12.5%"
+},
+{
+"number": 0.001,
+"code": "0.0%",
+"shown": "0.1%"
+},
+{
+"number": 46027.5,
+"code": "0.0%",
+"shown": "4602750.0%"
+},
+{
+"number": 1234.5,
+"code": "0.0%",
+"shown": "123450.0%"
+},
+{
+"number": 1234567.891,
+"code": "0.0%",
+"shown": "123456789.1%"
+},
+{
+"number": 99.995,
+"code": "0.0%",
+"shown": "9999.5%"
+},
+{
+"number": 2.5,
+"code": "0.0%",
+"shown": "250.0%"
+},
+{
+"number": 3.5,
+"code": "0.0%",
+"shown": "350.0%"
+},
+{
+"number": 1000000000000000.0,
+"code": "0.0%",
+"shown": "100000000000000000.0%"
+},
+{
+"number": 123456789012345678,
+"code": "0.0%",
+"shown": null
+},
+{
+"number": 1e-07,
+"code": "0.0%",
+"shown": "0.0%"
+},
+{
+"number": 0.30000000000000004,
+"code": "0.0%",
+"shown": "30.0%"
+},
+{
+"number": -1,
+"code": "0.0%",
+"shown": null
+},
+{
+"number": -12.5,
+"code": "0.0%",
+"shown": null
+},
+{
+"number": 100,
+"code": "0.0%",
+"shown": "10000.0%"
+},
+{
+"number": 999999.5,
+"code": "0.0%",
+"shown": "99999950.0%"
+},
+{
+"number": 12345678,
+"code": "0.0%",
+"shown": "1234567800.0%"
+},
+{
+"number": 0,
+"code": "0.00E+00",
+"shown": "0.00E+00"
+},
+{
+"number": 1,
+"code": "0.00E+00",
+"shown": "1.00E+00"
+},
+{
+"number": 3,
+"code": "0.00E+00",
+"shown": "3.00E+00"
+},
+{
+"number": 7,
+"code": "0.00E+00",
+"shown": "7.00E+00"
+},
+{
+"number": 12,
+"code": "0.00E+00",
+"shown": "1.20E+01"
+},
+{
+"number": 12.5,
+"code": "0.00E+00",
+"shown": "1.25E+01"
+},
+{
+"number": 0.25,
+"code": "0.00E+00",
+"shown": "2.50E-01"
+},
+{
+"number": 0.5,
+"code": "0.00E+00",
+"shown": "5.00E-01"
+},
+{
+"number": 0.125,
+"code": "0.00E+00",
+"shown": "1.25E-01"
+},
+{
+"number": 0.001,
+"code": "0.00E+00",
+"shown": "1.00E-03"
+},
+{
+"number": 46027.5,
+"code": "0.00E+00",
+"shown": "4.60E+04"
+},
+{
+"number": 1234.5,
+"code": "0.00E+00",
+"shown": "1.23E+03"
+},
+{
+"number": 1234567.891,
+"code": "0.00E+00",
+"shown": "1.23E+06"
+},
+{
+"number": 99.995,
+"code": "0.00E+00",
+"shown": "1.00E+02"
+},
+{
+"number": 2.5,
+"code": "0.00E+00",
+"shown": "2.50E+00"
+},
+{
+"number": 3.5,
+"code": "0.00E+00",
+"shown": "3.50E+00"
+},
+{
+"number": 1000000000000000.0,
+"code": "0.00E+00",
+"shown": "1.00E+15"
+},
+{
+"number": 123456789012345678,
+"code": "0.00E+00",
+"shown": "1.23E+17"
+},
+{
+"number": 1e-07,
+"code": "0.00E+00",
+"shown": "1.00E-07"
+},
+{
+"number": 0.30000000000000004,
+"code": "0.00E+00",
+"shown": "3.00E-01"
+},
+{
+"number": -1,
+"code": "0.00E+00",
+"shown": null
+},
+{
+"number": -12.5,
+"code": "0.00E+00",
+"shown": null
+},
+{
+"number": 100,
+"code": "0.00E+00",
+"shown": "1.00E+02"
+},
+{
+"number": 999999.5,
+"code": "0.00E+00",
+"shown": "1.00E+06"
+},
+{
+"number": 12345678,
+"code": "0.00E+00",
+"shown": "1.23E+07"
+},
+{
+"number": 0,
+"code": "#,##0,",
+"shown": "0"
+},
+{
+"number": 1,
+"code": "#,##0,",
+"shown": "0"
+},
+{
+"number": 3,
+"code": "#,##0,",
+"shown": "0"
+},
+{
+"number": 7,
+"code": "#,##0,",
+"shown": "0"
+},
+{
+"number": 12,
+"code": "#,##0,",
+"shown": "0"
+},
+{
+"number": 12.5,
+"code": "#,##0,",
+"shown": "0"
+},
+{
+"number": 0.25,
+"code": "#,##0,",
+"shown": "0"
+},
+{
+"number": 0.5,
+"code": "#,##0,",
+"shown": "0"
+},
+{
+"number": 0.125,
+"code": "#,##0,",
+"shown": "0"
+},
+{
+"number": 0.001,
+"code": "#,##0,",
+"shown": "0"
+},
+{
+"number": 46027.5,
+"code": "#,##0,",
+"shown": "46"
+},
+{
+"number": 1234.5,
+"code": "#,##0,",
+"shown": "1"
+},
+{
+"number": 1234567.891,
+"code": "#,##0,",
+"shown": "1,235"
+},
+{
+"number": 99.995,
+"code": "#,##0,",
+"shown": "0"
+},
+{
+"number": 2.5,
+"code": "#,##0,",
+"shown": "0"
+},
+{
+"number": 3.5,
+"code": "#,##0,",
+"shown": "0"
+},
+{
+"number": 1000000000000000.0,
+"code": "#,##0,",
+"shown": "1,000,000,000,000"
+},
+{
+"number": 123456789012345678,
+"code": "#,##0,",
+"shown": "123,456,789,012,346"
+},
+{
+"number": 1e-07,
+"code": "#,##0,",
+"shown": "0"
+},
+{
+"number": 0.30000000000000004,
+"code": "#,##0,",
+"shown": "0"
+},
+{
+"number": -1,
+"code": "#,##0,",
+"shown": null
+},
+{
+"number": -12.5,
+"code": "#,##0,",
+"shown": null
+},
+{
+"number": 100,
+"code": "#,##0,",
+"shown": "0"
+},
+{
+"number": 999999.5,
+"code": "#,##0,",
+"shown": "1,000"
+},
+{
+"number": 12345678,
+"code": "#,##0,",
+"shown": "12,346"
+},
+{
+"number": 0,
+"code": "#,##0,,\"M\"",
+"shown": "0M"
+},
+{
+"number": 1,
+"code": "#,##0,,\"M\"",
+"shown": "0M"
+},
+{
+"number": 3,
+"code": "#,##0,,\"M\"",
+"shown": "0M"
+},
+{
+"number": 7,
+"code": "#,##0,,\"M\"",
+"shown": "0M"
+},
+{
+"number": 12,
+"code": "#,##0,,\"M\"",
+"shown": "0M"
+},
+{
+"number": 12.5,
+"code": "#,##0,,\"M\"",
+"shown": "0M"
+},
+{
+"number": 0.25,
+"code": "#,##0,,\"M\"",
+"shown": "0M"
+},
+{
+"number": 0.5,
+"code": "#,##0,,\"M\"",
+"shown": "0M"
+},
+{
+"number": 0.125,
+"code": "#,##0,,\"M\"",
+"shown": "0M"
+},
+{
+"number": 0.001,
+"code": "#,##0,,\"M\"",
+"shown": "0M"
+},
+{
+"number": 46027.5,
+"code": "#,##0,,\"M\"",
+"shown": "0M"
+},
+{
+"number": 1234.5,
+"code": "#,##0,,\"M\"",
+"shown": "0M"
+},
+{
+"number": 1234567.891,
+"code": "#,##0,,\"M\"",
+"shown": "1M"
+},
+{
+"number": 99.995,
+"code": "#,##0,,\"M\"",
+"shown": "0M"
+},
+{
+"number": 2.5,
+"code": "#,##0,,\"M\"",
+"shown": "0M"
+},
+{
+"number": 3.5,
+"code": "#,##0,,\"M\"",
+"shown": "0M"
+},
+{
+"number": 1000000000000000.0,
+"code": "#,##0,,\"M\"",
+"shown": "1,000,000,000M"
+},
+{
+"number": 123456789012345678,
+"code": "#,##0,,\"M\"",
+"shown": "123,456,789,012M"
+},
+{
+"number": 1e-07,
+"code": "#,##0,,\"M\"",
+"shown": "0M"
+},
+{
+"number": 0.30000000000000004,
+"code": "#,##0,,\"M\"",
+"shown": "0M"
+},
+{
+"number": -1,
+"code": "#,##0,,\"M\"",
+"shown": null
+},
+{
+"number": -12.5,
+"code": "#,##0,,\"M\"",
+"shown": null
+},
+{
+"number": 100,
+"code": "#,##0,,\"M\"",
+"shown": "0M"
+},
+{
+"number": 999999.5,
+"code": "#,##0,,\"M\"",
+"shown": "1M"
+},
+{
+"number": 12345678,
+"code": "#,##0,,\"M\"",
+"shown": "12M"
+},
+{
+"number": 0,
+"code": "\"Total: \"0",
+"shown": "Total: 0"
+},
+{
+"number": 1,
+"code": "\"Total: \"0",
+"shown": "Total: 1"
+},
+{
+"number": 3,
+"code": "\"Total: \"0",
+"shown": "Total: 3"
+},
+{
+"number": 7,
+"code": "\"Total: \"0",
+"shown": "Total: 7"
+},
+{
+"number": 12,
+"code": "\"Total: \"0",
+"shown": "Total: 12"
+},
+{
+"number": 12.5,
+"code": "\"Total: \"0",
+"shown": null
+},
+{
+"number": 0.25,
+"code": "\"Total: \"0",
+"shown": "Total: 0"
+},
+{
+"number": 0.5,
+"code": "\"Total: \"0",
+"shown": null
+},
+{
+"number": 0.125,
+"code": "\"Total: \"0",
+"shown": "Total: 0"
+},
+{
+"number": 0.001,
+"code": "\"Total: \"0",
+"shown": "Total: 0"
+},
+{
+"number": 46027.5,
+"code": "\"Total: \"0",
+"shown": "Total: 46028"
+},
+{
+"number": 1234.5,
+"code": "\"Total: \"0",
+"shown": null
+},
+{
+"number": 1234567.891,
+"code": "\"Total: \"0",
+"shown": "Total: 1234568"
+},
+{
+"number": 99.995,
+"code": "\"Total: \"0",
+"shown": "Total: 100"
+},
+{
+"number": 2.5,
+"code": "\"Total: \"0",
+"shown": null
+},
+{
+"number": 3.5,
+"code": "\"Total: \"0",
+"shown": "Total: 4"
+},
+{
+"number": 1000000000000000.0,
+"code": "\"Total: \"0",
+"shown": "Total: 1000000000000000"
+},
+{
+"number": 123456789012345678,
+"code": "\"Total: \"0",
+"shown": null
+},
+{
+"number": 1e-07,
+"code": "\"Total: \"0",
+"shown": "Total: 0"
+},
+{
+"number": 0.30000000000000004,
+"code": "\"Total: \"0",
+"shown": "Total: 0"
+},
+{
+"number": -1,
+"code": "\"Total: \"0",
+"shown": null
+},
+{
+"number": -12.5,
+"code": "\"Total: \"0",
+"shown": null
+},
+{
+"number": 100,
+"code": "\"Total: \"0",
+"shown": "Total: 100"
+},
+{
+"number": 999999.5,
+"code": "\"Total: \"0",
+"shown": "Total: 1000000"
+},
+{
+"number": 12345678,
+"code": "\"Total: \"0",
+"shown": "Total: 12345678"
+},
+{
+"number": 0,
+"code": "0\\d",
+"shown": "0d"
+},
+{
+"number": 1,
+"code": "0\\d",
+"shown": "1d"
+},
+{
+"number": 3,
+"code": "0\\d",
+"shown": "3d"
+},
+{
+"number": 7,
+"code": "0\\d",
+"shown": "7d"
+},
+{
+"number": 12,
+"code": "0\\d",
+"shown": "12d"
+},
+{
+"number": 12.5,
+"code": "0\\d",
+"shown": null
+},
+{
+"number": 0.25,
+"code": "0\\d",
+"shown": "0d"
+},
+{
+"number": 0.5,
+"code": "0\\d",
+"shown": null
+},
+{
+"number": 0.125,
+"code": "0\\d",
+"shown": "0d"
+},
+{
+"number": 0.001,
+"code": "0\\d",
+"shown": "0d"
+},
+{
+"number": 46027.5,
+"code": "0\\d",
+"shown": "46028d"
+},
+{
+"number": 1234.5,
+"code": "0\\d",
+"shown": null
+},
+{
+"number": 1234567.891,
+"code": "0\\d",
+"shown": "1234568d"
+},
+{
+"number": 99.995,
+"code": "0\\d",
+"shown": "100d"
+},
+{
+"number": 2.5,
+"code": "0\\d",
+"shown": null
+},
+{
+"number": 3.5,
+"code": "0\\d",
+"shown": "4d"
+},
+{
+"number": 1000000000000000.0,
+"code": "0\\d",
+"shown": "1000000000000000d"
+},
+{
+"number": 123456789012345678,
+"code": "0\\d",
+"shown": null
+},
+{
+"number": 1e-07,
+"code": "0\\d",
+"shown": "0d"
+},
+{
+"number": 0.30000000000000004,
+"code": "0\\d",
+"shown": "0d"
+},
+{
+"number": -1,
+"code": "0\\d",
+"shown": null
+},
+{
+"number": -12.5,
+"code": "0\\d",
+"shown": null
+},
+{
+"number": 100,
+"code": "0\\d",
+"shown": "100d"
+},
+{
+"number": 999999.5,
+"code": "0\\d",
+"shown": "1000000d"
+},
+{
+"number": 12345678,
+"code": "0\\d",
+"shown": "12345678d"
+},
+{
+"number": 0,
+"code": "0_)",
+"shown": "0 "
+},
+{
+"number": 1,
+"code": "0_)",
+"shown": "1 "
+},
+{
+"number": 3,
+"code": "0_)",
+"shown": "3 "
+},
+{
+"number": 7,
+"code": "0_)",
+"shown": "7 "
+},
+{
+"number": 12,
+"code": "0_)",
+"shown": "12 "
+},
+{
+"number": 12.5,
+"code": "0_)",
+"shown": null
+},
+{
+"number": 0.25,
+"code": "0_)",
+"shown": "0 "
+},
+{
+"number": 0.5,
+"code": "0_)",
+"shown": null
+},
+{
+"number": 0.125,
+"code": "0_)",
+"shown": "0 "
+},
+{
+"number": 0.001,
+"code": "0_)",
+"shown": "0 "
+},
+{
+"number": 46027.5,
+"code": "0_)",
+"shown": "46028 "
+},
+{
+"number": 1234.5,
+"code": "0_)",
+"shown": null
+},
+{
+"number": 1234567.891,
+"code": "0_)",
+"shown": "1234568 "
+},
+{
+"number": 99.995,
+"code": "0_)",
+"shown": "100 "
+},
+{
+"number": 2.5,
+"code": "0_)",
+"shown": null
+},
+{
+"number": 3.5,
+"code": "0_)",
+"shown": "4 "
+},
+{
+"number": 1000000000000000.0,
+"code": "0_)",
+"shown": "1000000000000000 "
+},
+{
+"number": 123456789012345678,
+"code": "0_)",
+"shown": null
+},
+{
+"number": 1e-07,
+"code": "0_)",
+"shown": "0 "
+},
+{
+"number": 0.30000000000000004,
+"code": "0_)",
+"shown": "0 "
+},
+{
+"number": -1,
+"code": "0_)",
+"shown": null
+},
+{
+"number": -12.5,
+"code": "0_)",
+"shown": null
+},
+{
+"number": 100,
+"code": "0_)",
+"shown": "100 "
+},
+{
+"number": 999999.5,
+"code": "0_)",
+"shown": "1000000 "
+},
+{
+"number": 12345678,
+"code": "0_)",
+"shown": "12345678 "
+},
+{
+"number": 0,
+"code": "0\\;0",
+"shown": "0;0"
+},
+{
+"number": 1,
+"code": "0\\;0",
+"shown": "0;1"
+},
+{
+"number": 3,
+"code": "0\\;0",
+"shown": "0;3"
+},
+{
+"number": 7,
+"code": "0\\;0",
+"shown": "0;7"
+},
+{
+"number": 12,
+"code": "0\\;0",
+"shown": "1;2"
+},
+{
+"number": 12.5,
+"code": "0\\;0",
+"shown": null
+},
+{
+"number": 0.25,
+"code": "0\\;0",
+"shown": "0;0"
+},
+{
+"number": 0.5,
+"code": "0\\;0",
+"shown": null
+},
+{
+"number": 0.125,
+"code": "0\\;0",
+"shown": "0;0"
+},
+{
+"number": 0.001,
+"code": "0\\;0",
+"shown": "0;0"
+},
+{
+"number": 46027.5,
+"code": "0\\;0",
+"shown": "4602;8"
+},
+{
+"number": 1234.5,
+"code": "0\\;0",
+"shown": null
+},
+{
+"number": 1234567.891,
+"code": "0\\;0",
+"shown": "123456;8"
+},
+{
+"number": 99.995,
+"code": "0\\;0",
+"shown": "10;0"
+},
+{
+"number": 2.5,
+"code": "0\\;0",
+"shown": null
+},
+{
+"number": 3.5,
+"code": "0\\;0",
+"shown": "0;4"
+},
+{
+"number": 1000000000000000.0,
+"code": "0\\;0",
+"shown": "100000000000000;0"
+},
+{
+"number": 123456789012345678,
+"code": "0\\;0",
+"shown": null
+},
+{
+"number": 1e-07,
+"code": "0\\;0",
+"shown": "0;0"
+},
+{
+"number": 0.30000000000000004,
+"code": "0\\;0",
+"shown": "0;0"
+},
+{
+"number": -1,
+"code": "0\\;0",
+"shown": null
+},
+{
+"number": -12.5,
+"code": "0\\;0",
+"shown": null
+},
+{
+"number": 100,
+"code": "0\\;0",
+"shown": "10;0"
+},
+{
+"number": 999999.5,
+"code": "0\\;0",
+"shown": "100000;0"
+},
+{
+"number": 12345678,
+"code": "0\\;0",
+"shown": "1234567;8"
+},
+{
+"number": 0,
+"code": "[$€-407] #,##0.00",
+"shown": "€ 0.00"
+},
+{
+"number": 1,
+"code": "[$€-407] #,##0.00",
+"shown": "€ 1.00"
+},
+{
+"number": 3,
+"code": "[$€-407] #,##0.00",
+"shown": "€ 3.00"
+},
+{
+"number": 7,
+"code": "[$€-407] #,##0.00",
+"shown": "€ 7.00"
+},
+{
+"number": 12,
+"code": "[$€-407] #,##0.00",
+"shown": "€ 12.00"
+},
+{
+"number": 12.5,
+"code": "[$€-407] #,##0.00",
+"shown": "€ 12.50"
+},
+{
+"number": 0.25,
+"code": "[$€-407] #,##0.00",
+"shown": "€ 0.25"
+},
+{
+"number": 0.5,
+"code": "[$€-407] #,##0.00",
+"shown": "€ 0.50"
+},
+{
+"number": 0.125,
+"code": "[$€-407] #,##0.00",
+"shown": null
+},
+{
+"number": 0.001,
+"code": "[$€-407] #,##0.00",
+"shown": "€ 0.00"
+},
+{
+"number": 46027.5,
+"code": "[$€-407] #,##0.00",
+"shown": "€ 46,027.50"
+},
+{
+"number": 1234.5,
+"code": "[$€-407] #,##0.00",
+"shown": "€ 1,234.50"
+},
+{
+"number": 1234567.891,
+"code": "[$€-407] #,##0.00",
+"shown": "€ 1,234,567.89"
+},
+{
+"number": 99.995,
+"code": "[$€-407] #,##0.00",
+"shown": "€ 100.00"
+},
+{
+"number": 2.5,
+"code": "[$€-407] #,##0.00",
+"shown": "€ 2.50"
+},
+{
+"number": 3.5,
+"code": "[$€-407] #,##0.00",
+"shown": "€ 3.50"
+},
+{
+"number": 1000000000000000.0,
+"code": "[$€-407] #,##0.00",
+"shown": "€ 1,000,000,000,000,000.00"
+},
+{
+"number": 123456789012345678,
+"code": "[$€-407] #,##0.00",
+"shown": null
+},
+{
+"number": 1e-07,
+"code": "[$€-407] #,##0.00",
+"shown": "€ 0.00"
+},
+{
+"number": 0.30000000000000004,
+"code": "[$€-407] #,##0.00",
+"shown": "€ 0.30"
+},
+{
+"number": -1,
+"code": "[$€-407] #,##0.00",
+"shown": null
+},
+{
+"number": -12.5,
+"code": "[$€-407] #,##0.00",
+"shown": null
+},
+{
+"number": 100,
+"code": "[$€-407] #,##0.00",
+"shown": "€ 100.00"
+},
+{
+"number": 999999.5,
+"code": "[$€-407] #,##0.00",
+"shown": "€ 999,999.50"
+},
+{
+"number": 12345678,
+"code": "[$€-407] #,##0.00",
+"shown": "€ 12,345,678.00"
+},
+{
+"number": 0,
+"code": "[$-409]0.00",
+"shown": "0.00"
+},
+{
+"number": 1,
+"code": "[$-409]0.00",
+"shown": "1.00"
+},
+{
+"number": 3,
+"code": "[$-409]0.00",
+"shown": "3.00"
+},
+{
+"number": 7,
+"code": "[$-409]0.00",
+"shown": "7.00"
+},
+{
+"number": 12,
+"code": "[$-409]0.00",
+"shown": "12.00"
+},
+{
+"number": 12.5,
+"code": "[$-409]0.00",
+"shown": "12.50"
+},
+{
+"number": 0.25,
+"code": "[$-409]0.00",
+"shown": "0.25"
+},
+{
+"number": 0.5,
+"code": "[$-409]0.00",
+"shown": "0.50"
+},
+{
+"number": 0.125,
+"code": "[$-409]0.00",
+"shown": null
+},
+{
+"number": 0.001,
+"code": "[$-409]0.00",
+"shown": "0.00"
+},
+{
+"number": 46027.5,
+"code": "[$-409]0.00",
+"shown": "46027.50"
+},
+{
+"number": 1234.5,
+"code": "[$-409]0.00",
+"shown": "1234.50"
+},
+{
+"number": 1234567.891,
+"code": "[$-409]0.00",
+"shown": "1234567.89"
+},
+{
+"number": 99.995,
+"code": "[$-409]0.00",
+"shown": "100.00"
+},
+{
+"number": 2.5,
+"code": "[$-409]0.00",
+"shown": "2.50"
+},
+{
+"number": 3.5,
+"code": "[$-409]0.00",
+"shown": "3.50"
+},
+{
+"number": 1000000000000000.0,
+"code": "[$-409]0.00",
+"shown": "1000000000000000.00"
+},
+{
+"number": 123456789012345678,
+"code": "[$-409]0.00",
+"shown": null
+},
+{
+"number": 1e-07,
+"code": "[$-409]0.00",
+"shown": "0.00"
+},
+{
+"number": 0.30000000000000004,
+"code": "[$-409]0.00",
+"shown": "0.30"
+},
+{
+"number": -1,
+"code": "[$-409]0.00",
+"shown": null
+},
+{
+"number": -12.5,
+"code": "[$-409]0.00",
+"shown": null
+},
+{
+"number": 100,
+"code": "[$-409]0.00",
+"shown": "100.00"
+},
+{
+"number": 999999.5,
+"code": "[$-409]0.00",
+"shown": "999999.50"
+},
+{
+"number": 12345678,
+"code": "[$-409]0.00",
+"shown": "12345678.00"
+},
+{
+"number": 0,
+"code": "[Red]0.00",
+"shown": "0.00"
+},
+{
+"number": 1,
+"code": "[Red]0.00",
+"shown": "1.00"
+},
+{
+"number": 3,
+"code": "[Red]0.00",
+"shown": "3.00"
+},
+{
+"number": 7,
+"code": "[Red]0.00",
+"shown": "7.00"
+},
+{
+"number": 12,
+"code": "[Red]0.00",
+"shown": "12.00"
+},
+{
+"number": 12.5,
+"code": "[Red]0.00",
+"shown": "12.50"
+},
+{
+"number": 0.25,
+"code": "[Red]0.00",
+"shown": "0.25"
+},
+{
+"number": 0.5,
+"code": "[Red]0.00",
+"shown": "0.50"
+},
+{
+"number": 0.125,
+"code": "[Red]0.00",
+"shown": null
+},
+{
+"number": 0.001,
+"code": "[Red]0.00",
+"shown": "0.00"
+},
+{
+"number": 46027.5,
+"code": "[Red]0.00",
+"shown": "46027.50"
+},
+{
+"number": 1234.5,
+"code": "[Red]0.00",
+"shown": "1234.50"
+},
+{
+"number": 1234567.891,
+"code": "[Red]0.00",
+"shown": "1234567.89"
+},
+{
+"number": 99.995,
+"code": "[Red]0.00",
+"shown": "100.00"
+},
+{
+"number": 2.5,
+"code": "[Red]0.00",
+"shown": "2.50"
+},
+{
+"number": 3.5,
+"code": "[Red]0.00",
+"shown": "3.50"
+},
+{
+"number": 1000000000000000.0,
+"code": "[Red]0.00",
+"shown": "1000000000000000.00"
+},
+{
+"number": 123456789012345678,
+"code": "[Red]0.00",
+"shown": null
+},
+{
+"number": 1e-07,
+"code": "[Red]0.00",
+"shown": "0.00"
+},
+{
+"number": 0.30000000000000004,
+"code": "[Red]0.00",
+"shown": "0.30"
+},
+{
+"number": -1,
+"code": "[Red]0.00",
+"shown": null
+},
+{
+"number": -12.5,
+"code": "[Red]0.00",
+"shown": null
+},
+{
+"number": 100,
+"code": "[Red]0.00",
+"shown": "100.00"
+},
+{
+"number": 999999.5,
+"code": "[Red]0.00",
+"shown": "999999.50"
+},
+{
+"number": 12345678,
+"code": "[Red]0.00",
+"shown": "12345678.00"
+},
+{
+"number": 0,
+"code": "@",
+"shown": "0"
+},
+{
+"number": 1,
+"code": "@",
+"shown": "1"
+},
+{
+"number": 3,
+"code": "@",
+"shown": "3"
+},
+{
+"number": 7,
+"code": "@",
+"shown": "7"
+},
+{
+"number": 12,
+"code": "@",
+"shown": "12"
+},
+{
+"number": 12.5,
+"code": "@",
+"shown": "12.5"
+},
+{
+"number": 0.25,
+"code": "@",
+"shown": "0.25"
+},
+{
+"number": 0.5,
+"code": "@",
+"shown": "0.5"
+},
+{
+"number": 0.125,
+"code": "@",
+"shown": "0.125"
+},
+{
+"number": 0.001,
+"code": "@",
+"shown": "0.001"
+},
+{
+"number": 46027.5,
+"code": "@",
+"shown": "46027.5"
+},
+{
+"number": 1234.5,
+"code": "@",
+"shown": "1234.5"
+},
+{
+"number": 1234567.891,
+"code": "@",
+"shown": null
+},
+{
+"number": 99.995,
+"code": "@",
+"shown": "99.995"
+},
+{
+"number": 2.5,
+"code": "@",
+"shown": "2.5"
+},
+{
+"number": 3.5,
+"code": "@",
+"shown": "3.5"
+},
+{
+"number": 1000000000000000.0,
+"code": "@",
+"shown": null
+},
+{
+"number": 123456789012345678,
+"code": "@",
+"shown": null
+},
+{
+"number": 1e-07,
+"code": "@",
+"shown": null
+},
+{
+"number": 0.30000000000000004,
+"code": "@",
+"shown": null
+},
+{
+"number": -1,
+"code": "@",
+"shown": null
+},
+{
+"number": -12.5,
+"code": "@",
+"shown": null
+},
+{
+"number": 100,
+"code": "@",
+"shown": "100"
+},
+{
+"number": 999999.5,
+"code": "@",
+"shown": null
+},
+{
+"number": 12345678,
+"code": "@",
+"shown": null
+},
+{
+"number": 0,
+"code": "\"x\"@",
+"shown": "0"
+},
+{
+"number": 1,
+"code": "\"x\"@",
+"shown": "1"
+},
+{
+"number": 3,
+"code": "\"x\"@",
+"shown": "3"
+},
+{
+"number": 7,
+"code": "\"x\"@",
+"shown": "7"
+},
+{
+"number": 12,
+"code": "\"x\"@",
+"shown": "12"
+},
+{
+"number": 12.5,
+"code": "\"x\"@",
+"shown": "12.5"
+},
+{
+"number": 0.25,
+"code": "\"x\"@",
+"shown": "0.25"
+},
+{
+"number": 0.5,
+"code": "\"x\"@",
+"shown": "0.5"
+},
+{
+"number": 0.125,
+"code": "\"x\"@",
+"shown": "0.125"
+},
+{
+"number": 0.001,
+"code": "\"x\"@",
+"shown": "0.001"
+},
+{
+"number": 46027.5,
+"code": "\"x\"@",
+"shown": "46027.5"
+},
+{
+"number": 1234.5,
+"code": "\"x\"@",
+"shown": "1234.5"
+},
+{
+"number": 1234567.891,
+"code": "\"x\"@",
+"shown": null
+},
+{
+"number": 99.995,
+"code": "\"x\"@",
+"shown": "99.995"
+},
+{
+"number": 2.5,
+"code": "\"x\"@",
+"shown": "2.5"
+},
+{
+"number": 3.5,
+"code": "\"x\"@",
+"shown": "3.5"
+},
+{
+"number": 1000000000000000.0,
+"code": "\"x\"@",
+"shown": null
+},
+{
+"number": 123456789012345678,
+"code": "\"x\"@",
+"shown": null
+},
+{
+"number": 1e-07,
+"code": "\"x\"@",
+"shown": null
+},
+{
+"number": 0.30000000000000004,
+"code": "\"x\"@",
+"shown": null
+},
+{
+"number": -1,
+"code": "\"x\"@",
+"shown": null
+},
+{
+"number": -12.5,
+"code": "\"x\"@",
+"shown": null
+},
+{
+"number": 100,
+"code": "\"x\"@",
+"shown": "100"
+},
+{
+"number": 999999.5,
+"code": "\"x\"@",
+"shown": null
+},
+{
+"number": 12345678,
+"code": "\"x\"@",
+"shown": null
+},
+{
+"number": 0,
+"code": "General \"x\"",
+"shown": "0 x"
+},
+{
+"number": 1,
+"code": "General \"x\"",
+"shown": "1 x"
+},
+{
+"number": 3,
+"code": "General \"x\"",
+"shown": "3 x"
+},
+{
+"number": 7,
+"code": "General \"x\"",
+"shown": "7 x"
+},
+{
+"number": 12,
+"code": "General \"x\"",
+"shown": "12 x"
+},
+{
+"number": 12.5,
+"code": "General \"x\"",
+"shown": "12.5 x"
+},
+{
+"number": 0.25,
+"code": "General \"x\"",
+"shown": "0.25 x"
+},
+{
+"number": 0.5,
+"code": "General \"x\"",
+"shown": "0.5 x"
+},
+{
+"number": 0.125,
+"code": "General \"x\"",
+"shown": "0.125 x"
+},
+{
+"number": 0.001,
+"code": "General \"x\"",
+"shown": "0.001 x"
+},
+{
+"number": 46027.5,
+"code": "General \"x\"",
+"shown": "46027.5 x"
+},
+{
+"number": 1234.5,
+"code": "General \"x\"",
+"shown": "1234.5 x"
+},
+{
+"number": 1234567.891,
+"code": "General \"x\"",
+"shown": null
+},
+{
+"number": 99.995,
+"code": "General \"x\"",
+"shown": "99.995 x"
+},
+{
+"number": 2.5,
+"code": "General \"x\"",
+"shown": "2.5 x"
+},
+{
+"number": 3.5,
+"code": "General \"x\"",
+"shown": "3.5 x"
+},
+{
+"number": 1000000000000000.0,
+"code": "General \"x\"",
+"shown": null
+},
+{
+"number": 123456789012345678,
+"code": "General \"x\"",
+"shown": null
+},
+{
+"number": 1e-07,
+"code": "General \"x\"",
+"shown": null
+},
+{
+"number": 0.30000000000000004,
+"code": "General \"x\"",
+"shown": null
+},
+{
+"number": -1,
+"code": "General \"x\"",
+"shown": null
+},
+{
+"number": -12.5,
+"code": "General \"x\"",
+"shown": null
+},
+{
+"number": 100,
+"code": "General \"x\"",
+"shown": "100 x"
+},
+{
+"number": 999999.5,
+"code": "General \"x\"",
+"shown": null
+},
+{
+"number": 12345678,
+"code": "General \"x\"",
+"shown": null
+},
+{
+"number": 0,
+"code": "\"Dates\"",
+"shown": "Dates"
+},
+{
+"number": 1,
+"code": "\"Dates\"",
+"shown": "Dates"
+},
+{
+"number": 3,
+"code": "\"Dates\"",
+"shown": "Dates"
+},
+{
+"number": 7,
+"code": "\"Dates\"",
+"shown": "Dates"
+},
+{
+"number": 12,
+"code": "\"Dates\"",
+"shown": "Dates"
+},
+{
+"number": 12.5,
+"code": "\"Dates\"",
+"shown": "Dates"
+},
+{
+"number": 0.25,
+"code": "\"Dates\"",
+"shown": "Dates"
+},
+{
+"number": 0.5,
+"code": "\"Dates\"",
+"shown": "Dates"
+},
+{
+"number": 0.125,
+"code": "\"Dates\"",
+"shown": "Dates"
+},
+{
+"number": 0.001,
+"code": "\"Dates\"",
+"shown": "Dates"
+},
+{
+"number": 46027.5,
+"code": "\"Dates\"",
+"shown": "Dates"
+},
+{
+"number": 1234.5,
+"code": "\"Dates\"",
+"shown": "Dates"
+},
+{
+"number": 1234567.891,
+"code": "\"Dates\"",
+"shown": "Dates"
+},
+{
+"number": 99.995,
+"code": "\"Dates\"",
+"shown": "Dates"
+},
+{
+"number": 2.5,
+"code": "\"Dates\"",
+"shown": "Dates"
+},
+{
+"number": 3.5,
+"code": "\"Dates\"",
+"shown": "Dates"
+},
+{
+"number": 1000000000000000.0,
+"code": "\"Dates\"",
+"shown": "Dates"
+},
+{
+"number": 123456789012345678,
+"code": "\"Dates\"",
+"shown": "Dates"
+},
+{
+"number": 1e-07,
+"code": "\"Dates\"",
+"shown": "Dates"
+},
+{
+"number": 0.30000000000000004,
+"code": "\"Dates\"",
+"shown": "Dates"
+},
+{
+"number": -1,
+"code": "\"Dates\"",
+"shown": null
+},
+{
+"number": -12.5,
+"code": "\"Dates\"",
+"shown": null
+},
+{
+"number": 100,
+"code": "\"Dates\"",
+"shown": "Dates"
+},
+{
+"number": 999999.5,
+"code": "\"Dates\"",
+"shown": "Dates"
+},
+{
+"number": 12345678,
+"code": "\"Dates\"",
+"shown": "Dates"
+},
+{
+"number": 0,
+"code": ";;;",
+"shown": null
+},
+{
+"number": 1,
+"code": ";;;",
+"shown": ""
+},
+{
+"number": 3,
+"code": ";;;",
+"shown": ""
+},
+{
+"number": 7,
+"code": ";;;",
+"shown": ""
+},
+{
+"number": 12,
+"code": ";;;",
+"shown": ""
+},
+{
+"number": 12.5,
+"code": ";;;",
+"shown": ""
+},
+{
+"number": 0.25,
+"code": ";;;",
+"shown": ""
+},
+{
+"number": 0.5,
+"code": ";;;",
+"shown": ""
+},
+{
+"number": 0.125,
+"code": ";;;",
+"shown": ""
+},
+{
+"number": 0.001,
+"code": ";;;",
+"shown": ""
+},
+{
+"number": 46027.5,
+"code": ";;;",
+"shown": ""
+},
+{
+"number": 1234.5,
+"code": ";;;",
+"shown": ""
+},
+{
+"number": 1234567.891,
+"code": ";;;",
+"shown": ""
+},
+{
+"number": 99.995,
+"code": ";;;",
+"shown": ""
+},
+{
+"number": 2.5,
+"code": ";;;",
+"shown": ""
+},
+{
+"number": 3.5,
+"code": ";;;",
+"shown": ""
+},
+{
+"number": 1000000000000000.0,
+"code": ";;;",
+"shown": ""
+},
+{
+"number": 123456789012345678,
+"code": ";;;",
+"shown": ""
+},
+{
+"number": 1e-07,
+"code": ";;;",
+"shown": ""
+},
+{
+"number": 0.30000000000000004,
+"code": ";;;",
+"shown": ""
+},
+{
+"number": -1,
+"code": ";;;",
+"shown": null
+},
+{
+"number": -12.5,
+"code": ";;;",
+"shown": null
+},
+{
+"number": 100,
+"code": ";;;",
+"shown": ""
+},
+{
+"number": 999999.5,
+"code": ";;;",
+"shown": ""
+},
+{
+"number": 12345678,
+"code": ";;;",
+"shown": ""
+},
+{
+"number": 0,
+"code": "0;-0",
+"shown": "0"
+},
+{
+"number": 1,
+"code": "0;-0",
+"shown": "1"
+},
+{
+"number": 3,
+"code": "0;-0",
+"shown": "3"
+},
+{
+"number": 7,
+"code": "0;-0",
+"shown": "7"
+},
+{
+"number": 12,
+"code": "0;-0",
+"shown": "12"
+},
+{
+"number": 12.5,
+"code": "0;-0",
+"shown": null
+},
+{
+"number": 0.25,
+"code": "0;-0",
+"shown": "0"
+},
+{
+"number": 0.5,
+"code": "0;-0",
+"shown": null
+},
+{
+"number": 0.125,
+"code": "0;-0",
+"shown": "0"
+},
+{
+"number": 0.001,
+"code": "0;-0",
+"shown": "0"
+},
+{
+"number": 46027.5,
+"code": "0;-0",
+"shown": "46028"
+},
+{
+"number": 1234.5,
+"code": "0;-0",
+"shown": null
+},
+{
+"number": 1234567.891,
+"code": "0;-0",
+"shown": "1234568"
+},
+{
+"number": 99.995,
+"code": "0;-0",
+"shown": "100"
+},
+{
+"number": 2.5,
+"code": "0;-0",
+"shown": null
+},
+{
+"number": 3.5,
+"code": "0;-0",
+"shown": "4"
+},
+{
+"number": 1000000000000000.0,
+"code": "0;-0",
+"shown": "1000000000000000"
+},
+{
+"number": 123456789012345678,
+"code": "0;-0",
+"shown": null
+},
+{
+"number": 1e-07,
+"code": "0;-0",
+"shown": "0"
+},
+{
+"number": 0.30000000000000004,
+"code": "0;-0",
+"shown": "0"
+},
+{
+"number": -1,
+"code": "0;-0",
+"shown": null
+},
+{
+"number": -12.5,
+"code": "0;-0",
+"shown": null
+},
+{
+"number": 100,
+"code": "0;-0",
+"shown": "100"
+},
+{
+"number": 999999.5,
+"code": "0;-0",
+"shown": "1000000"
+},
+{
+"number": 12345678,
+"code": "0;-0",
+"shown": "12345678"
+},
+{
+"number": 0,
+"code": "0;-0;0",
+"shown": null
+},
+{
+"number": 1,
+"code": "0;-0;0",
+"shown": "1"
+},
+{
+"number": 3,
+"code": "0;-0;0",
+"shown": "3"
+},
+{
+"number": 7,
+"code": "0;-0;0",
+"shown": "7"
+},
+{
+"number": 12,
+"code": "0;-0;0",
+"shown": "12"
+},
+{
+"number": 12.5,
+"code": "0;-0;0",
+"shown": null
+},
+{
+"number": 0.25,
+"code": "0;-0;0",
+"shown": "0"
+},
+{
+"number": 0.5,
+"code": "0;-0;0",
+"shown": null
+},
+{
+"number": 0.125,
+"code": "0;-0;0",
+"shown": "0"
+},
+{
+"number": 0.001,
+"code": "0;-0;0",
+"shown": "0"
+},
+{
+"number": 46027.5,
+"code": "0;-0;0",
+"shown": "46028"
+},
+{
+"number": 1234.5,
+"code": "0;-0;0",
+"shown": null
+},
+{
+"number": 1234567.891,
+"code": "0;-0;0",
+"shown": "1234568"
+},
+{
+"number": 99.995,
+"code": "0;-0;0",
+"shown": "100"
+},
+{
+"number": 2.5,
+"code": "0;-0;0",
+"shown": null
+},
+{
+"number": 3.5,
+"code": "0;-0;0",
+"shown": "4"
+},
+{
+"number": 1000000000000000.0,
+"code": "0;-0;0",
+"shown": "1000000000000000"
+},
+{
+"number": 123456789012345678,
+"code": "0;-0;0",
+"shown": null
+},
+{
+"number": 1e-07,
+"code": "0;-0;0",
+"shown": "0"
+},
+{
+"number": 0.30000000000000004,
+"code": "0;-0;0",
+"shown": "0"
+},
+{
+"number": -1,
+"code": "0;-0;0",
+"shown": null
+},
+{
+"number": -12.5,
+"code": "0;-0;0",
+"shown": null
+},
+{
+"number": 100,
+"code": "0;-0;0",
+"shown": "100"
+},
+{
+"number": 999999.5,
+"code": "0;-0;0",
+"shown": "1000000"
+},
+{
+"number": 12345678,
+"code": "0;-0;0",
+"shown": "12345678"
+},
+{
+"number": 0,
+"code": "0;-0;\"zero\"",
+"shown": null
+},
+{
+"number": 1,
+"code": "0;-0;\"zero\"",
+"shown": "1"
+},
+{
+"number": 3,
+"code": "0;-0;\"zero\"",
+"shown": "3"
+},
+{
+"number": 7,
+"code": "0;-0;\"zero\"",
+"shown": "7"
+},
+{
+"number": 12,
+"code": "0;-0;\"zero\"",
+"shown": "12"
+},
+{
+"number": 12.5,
+"code": "0;-0;\"zero\"",
+"shown": null
+},
+{
+"number": 0.25,
+"code": "0;-0;\"zero\"",
+"shown": "0"
+},
+{
+"number": 0.5,
+"code": "0;-0;\"zero\"",
+"shown": null
+},
+{
+"number": 0.125,
+"code": "0;-0;\"zero\"",
+"shown": "0"
+},
+{
+"number": 0.001,
+"code": "0;-0;\"zero\"",
+"shown": "0"
+},
+{
+"number": 46027.5,
+"code": "0;-0;\"zero\"",
+"shown": "46028"
+},
+{
+"number": 1234.5,
+"code": "0;-0;\"zero\"",
+"shown": null
+},
+{
+"number": 1234567.891,
+"code": "0;-0;\"zero\"",
+"shown": "1234568"
+},
+{
+"number": 99.995,
+"code": "0;-0;\"zero\"",
+"shown": "100"
+},
+{
+"number": 2.5,
+"code": "0;-0;\"zero\"",
+"shown": null
+},
+{
+"number": 3.5,
+"code": "0;-0;\"zero\"",
+"shown": "4"
+},
+{
+"number": 1000000000000000.0,
+"code": "0;-0;\"zero\"",
+"shown": "1000000000000000"
+},
+{
+"number": 123456789012345678,
+"code": "0;-0;\"zero\"",
+"shown": null
+},
+{
+"number": 1e-07,
+"code": "0;-0;\"zero\"",
+"shown": "0"
+},
+{
+"number": 0.30000000000000004,
+"code": "0;-0;\"zero\"",
+"shown": "0"
+},
+{
+"number": -1,
+"code": "0;-0;\"zero\"",
+"shown": null
+},
+{
+"number": -12.5,
+"code": "0;-0;\"zero\"",
+"shown": null
+},
+{
+"number": 100,
+"code": "0;-0;\"zero\"",
+"shown": "100"
+},
+{
+"number": 999999.5,
+"code": "0;-0;\"zero\"",
+"shown": "1000000"
+},
+{
+"number": 12345678,
+"code": "0;-0;\"zero\"",
+"shown": "12345678"
+},
+{
+"number": 0,
+"code": "# ?/?",
+"shown": null
+},
+{
+"number": 1,
+"code": "# ?/?",
+"shown": null
+},
+{
+"number": 3,
+"code": "# ?/?",
+"shown": null
+},
+{
+"number": 7,
+"code": "# ?/?",
+"shown": null
+},
+{
+"number": 12,
+"code": "# ?/?",
+"shown": null
+},
+{
+"number": 12.5,
+"code": "# ?/?",
+"shown": null
+},
+{
+"number": 0.25,
+"code": "# ?/?",
+"shown": null
+},
+{
+"number": 0.5,
+"code": "# ?/?",
+"shown": null
+},
+{
+"number": 0.125,
+"code": "# ?/?",
+"shown": null
+},
+{
+"number": 0.001,
+"code": "# ?/?",
+"shown": null
+},
+{
+"number": 46027.5,
+"code": "# ?/?",
+"shown": null
+},
+{
+"number": 1234.5,
+"code": "# ?/?",
+"shown": null
+},
+{
+"number": 1234567.891,
+"code": "# ?/?",
+"shown": null
+},
+{
+"number": 99.995,
+"code": "# ?/?",
+"shown": null
+},
+{
+"number": 2.5,
+"code": "# ?/?",
+"shown": null
+},
+{
+"number": 3.5,
+"code": "# ?/?",
+"shown": null
+},
+{
+"number": 1000000000000000.0,
+"code": "# ?/?",
+"shown": null
+},
+{
+"number": 123456789012345678,
+"code": "# ?/?",
+"shown": null
+},
+{
+"number": 1e-07,
+"code": "# ?/?",
+"shown": null
+},
+{
+"number": 0.30000000000000004,
+"code": "# ?/?",
+"shown": null
+},
+{
+"number": -1,
+"code": "# ?/?",
+"shown": null
+},
+{
+"number": -12.5,
+"code": "# ?/?",
+"shown": null
+},
+{
+"number": 100,
+"code": "# ?/?",
+"shown": null
+},
+{
+"number": 999999.5,
+"code": "# ?/?",
+"shown": null
+},
+{
+"number": 12345678,
+"code": "# ?/?",
+"shown": null
+},
+{
+"number": 0,
+"code": "## ??/16",
+"shown": null
+},
+{
+"number": 1,
+"code": "## ??/16",
+"shown": null
+},
+{
+"number": 3,
+"code": "## ??/16",
+"shown": null
+},
+{
+"number": 7,
+"code": "## ??/16",
+"shown": null
+},
+{
+"number": 12,
+"code": "## ??/16",
+"shown": null
+},
+{
+"number": 12.5,
+"code": "## ??/16",
+"shown": null
+},
+{
+"number": 0.25,
+"code": "## ??/16",
+"shown": null
+},
+{
+"number": 0.5,
+"code": "## ??/16",
+"shown": null
+},
+{
+"number": 0.125,
+"code": "## ??/16",
+"shown": null
+},
+{
+"number": 0.001,
+"code": "## ??/16",
+"shown": null
+},
+{
+"number": 46027.5,
+"code": "## ??/16",
+"shown": null
+},
+{
+"number": 1234.5,
+"code": "## ??/16",
+"shown": null
+},
+{
+"number": 1234567.891,
+"code": "## ??/16",
+"shown": null
+},
+{
+"number": 99.995,
+"code": "## ??/16",
+"shown": null
+},
+{
+"number": 2.5,
+"code": "## ??/16",
+"shown": null
+},
+{
+"number": 3.5,
+"code": "## ??/16",
+"shown": null
+},
+{
+"number": 1000000000000000.0,
+"code": "## ??/16",
+"shown": null
+},
+{
+"number": 123456789012345678,
+"code": "## ??/16",
+"shown": null
+},
+{
+"number": 1e-07,
+"code": "## ??/16",
+"shown": null
+},
+{
+"number": 0.30000000000000004,
+"code": "## ??/16",
+"shown": null
+},
+{
+"number": -1,
+"code": "## ??/16",
+"shown": null
+},
+{
+"number": -12.5,
+"code": "## ??/16",
+"shown": null
+},
+{
+"number": 100,
+"code": "## ??/16",
+"shown": null
+},
+{
+"number": 999999.5,
+"code": "## ??/16",
+"shown": null
+},
+{
+"number": 12345678,
+"code": "## ??/16",
+"shown": null
+},
+{
+"number": 0,
+"code": "##0.0E+0",
+"shown": null
+},
+{
+"number": 1,
+"code": "##0.0E+0",
+"shown": null
+},
+{
+"number": 3,
+"code": "##0.0E+0",
+"shown": null
+},
+{
+"number": 7,
+"code": "##0.0E+0",
+"shown": null
+},
+{
+"number": 12,
+"code": "##0.0E+0",
+"shown": null
+},
+{
+"number": 12.5,
+"code": "##0.0E+0",
+"shown": null
+},
+{
+"number": 0.25,
+"code": "##0.0E+0",
+"shown": null
+},
+{
+"number": 0.5,
+"code": "##0.0E+0",
+"shown": null
+},
+{
+"number": 0.125,
+"code": "##0.0E+0",
+"shown": null
+},
+{
+"number": 0.001,
+"code": "##0.0E+0",
+"shown": null
+},
+{
+"number": 46027.5,
+"code": "##0.0E+0",
+"shown": null
+},
+{
+"number": 1234.5,
+"code": "##0.0E+0",
+"shown": null
+},
+{
+"number": 1234567.891,
+"code": "##0.0E+0",
+"shown": null
+},
+{
+"number": 99.995,
+"code": "##0.0E+0",
+"shown": null
+},
+{
+"number": 2.5,
+"code": "##0.0E+0",
+"shown": null
+},
+{
+"number": 3.5,
+"code": "##0.0E+0",
+"shown": null
+},
+{
+"number": 1000000000000000.0,
+"code": "##0.0E+0",
+"shown": null
+},
+{
+"number": 123456789012345678,
+"code": "##0.0E+0",
+"shown": null
+},
+{
+"number": 1e-07,
+"code": "##0.0E+0",
+"shown": null
+},
+{
+"number": 0.30000000000000004,
+"code": "##0.0E+0",
+"shown": null
+},
+{
+"number": -1,
+"code": "##0.0E+0",
+"shown": null
+},
+{
+"number": -12.5,
+"code": "##0.0E+0",
+"shown": null
+},
+{
+"number": 100,
+"code": "##0.0E+0",
+"shown": null
+},
+{
+"number": 999999.5,
+"code": "##0.0E+0",
+"shown": null
+},
+{
+"number": 12345678,
+"code": "##0.0E+0",
+"shown": null
+},
+{
+"number": 0,
+"code": "0*d",
+"shown": null
+},
+{
+"number": 1,
+"code": "0*d",
+"shown": null
+},
+{
+"number": 3,
+"code": "0*d",
+"shown": null
+},
+{
+"number": 7,
+"code": "0*d",
+"shown": null
+},
+{
+"number": 12,
+"code": "0*d",
+"shown": null
+},
+{
+"number": 12.5,
+"code": "0*d",
+"shown": null
+},
+{
+"number": 0.25,
+"code": "0*d",
+"shown": null
+},
+{
+"number": 0.5,
+"code": "0*d",
+"shown": null
+},
+{
+"number": 0.125,
+"code": "0*d",
+"shown": null
+},
+{
+"number": 0.001,
+"code": "0*d",
+"shown": null
+},
+{
+"number": 46027.5,
+"code": "0*d",
+"shown": null
+},
+{
+"number": 1234.5,
+"code": "0*d",
+"shown": null
+},
+{
+"number": 1234567.891,
+"code": "0*d",
+"shown": null
+},
+{
+"number": 99.995,
+"code": "0*d",
+"shown": null
+},
+{
+"number": 2.5,
+"code": "0*d",
+"shown": null
+},
+{
+"number": 3.5,
+"code": "0*d",
+"shown": null
+},
+{
+"number": 1000000000000000.0,
+"code": "0*d",
+"shown": null
+},
+{
+"number": 123456789012345678,
+"code": "0*d",
+"shown": null
+},
+{
+"number": 1e-07,
+"code": "0*d",
+"shown": null
+},
+{
+"number": 0.30000000000000004,
+"code": "0*d",
+"shown": null
+},
+{
+"number": -1,
+"code": "0*d",
+"shown": null
+},
+{
+"number": -12.5,
+"code": "0*d",
+"shown": null
+},
+{
+"number": 100,
+"code": "0*d",
+"shown": null
+},
+{
+"number": 999999.5,
+"code": "0*d",
+"shown": null
+},
+{
+"number": 12345678,
+"code": "0*d",
+"shown": null
+},
+{
+"number": 0,
+"code": "[<100]0;0.00",
+"shown": null
+},
+{
+"number": 1,
+"code": "[<100]0;0.00",
+"shown": null
+},
+{
+"number": 3,
+"code": "[<100]0;0.00",
+"shown": null
+},
+{
+"number": 7,
+"code": "[<100]0;0.00",
+"shown": null
+},
+{
+"number": 12,
+"code": "[<100]0;0.00",
+"shown": null
+},
+{
+"number": 12.5,
+"code": "[<100]0;0.00",
+"shown": null
+},
+{
+"number": 0.25,
+"code": "[<100]0;0.00",
+"shown": null
+},
+{
+"number": 0.5,
+"code": "[<100]0;0.00",
+"shown": null
+},
+{
+"number": 0.125,
+"code": "[<100]0;0.00",
+"shown": null
+},
+{
+"number": 0.001,
+"code": "[<100]0;0.00",
+"shown": null
+},
+{
+"number": 46027.5,
+"code": "[<100]0;0.00",
+"shown": null
+},
+{
+"number": 1234.5,
+"code": "[<100]0;0.00",
+"shown": null
+},
+{
+"number": 1234567.891,
+"code": "[<100]0;0.00",
+"shown": null
+},
+{
+"number": 99.995,
+"code": "[<100]0;0.00",
+"shown": null
+},
+{
+"number": 2.5,
+"code": "[<100]0;0.00",
+"shown": null
+},
+{
+"number": 3.5,
+"code": "[<100]0;0.00",
+"shown": null
+},
+{
+"number": 1000000000000000.0,
+"code": "[<100]0;0.00",
+"shown": null
+},
+{
+"number": 123456789012345678,
+"code": "[<100]0;0.00",
+"shown": null
+},
+{
+"number": 1e-07,
+"code": "[<100]0;0.00",
+"shown": null
+},
+{
+"number": 0.30000000000000004,
+"code": "[<100]0;0.00",
+"shown": null
+},
+{
+"number": -1,
+"code": "[<100]0;0.00",
+"shown": null
+},
+{
+"number": -12.5,
+"code": "[<100]0;0.00",
+"shown": null
+},
+{
+"number": 100,
+"code": "[<100]0;0.00",
+"shown": null
+},
+{
+"number": 999999.5,
+"code": "[<100]0;0.00",
+"shown": null
+},
+{
+"number": 12345678,
+"code": "[<100]0;0.00",
+"shown": null
+},
+{
+"number": 0,
+"code": "[Blue][<0]0;0",
+"shown": null
+},
+{
+"number": 1,
+"code": "[Blue][<0]0;0",
+"shown": null
+},
+{
+"number": 3,
+"code": "[Blue][<0]0;0",
+"shown": null
+},
+{
+"number": 7,
+"code": "[Blue][<0]0;0",
+"shown": null
+},
+{
+"number": 12,
+"code": "[Blue][<0]0;0",
+"shown": null
+},
+{
+"number": 12.5,
+"code": "[Blue][<0]0;0",
+"shown": null
+},
+{
+"number": 0.25,
+"code": "[Blue][<0]0;0",
+"shown": null
+},
+{
+"number": 0.5,
+"code": "[Blue][<0]0;0",
+"shown": null
+},
+{
+"number": 0.125,
+"code": "[Blue][<0]0;0",
+"shown": null
+},
+{
+"number": 0.001,
+"code": "[Blue][<0]0;0",
+"shown": null
+},
+{
+"number": 46027.5,
+"code": "[Blue][<0]0;0",
+"shown": null
+},
+{
+"number": 1234.5,
+"code": "[Blue][<0]0;0",
+"shown": null
+},
+{
+"number": 1234567.891,
+"code": "[Blue][<0]0;0",
+"shown": null
+},
+{
+"number": 99.995,
+"code": "[Blue][<0]0;0",
+"shown": null
+},
+{
+"number": 2.5,
+"code": "[Blue][<0]0;0",
+"shown": null
+},
+{
+"number": 3.5,
+"code": "[Blue][<0]0;0",
+"shown": null
+},
+{
+"number": 1000000000000000.0,
+"code": "[Blue][<0]0;0",
+"shown": null
+},
+{
+"number": 123456789012345678,
+"code": "[Blue][<0]0;0",
+"shown": null
+},
+{
+"number": 1e-07,
+"code": "[Blue][<0]0;0",
+"shown": null
+},
+{
+"number": 0.30000000000000004,
+"code": "[Blue][<0]0;0",
+"shown": null
+},
+{
+"number": -1,
+"code": "[Blue][<0]0;0",
+"shown": null
+},
+{
+"number": -12.5,
+"code": "[Blue][<0]0;0",
+"shown": null
+},
+{
+"number": 100,
+"code": "[Blue][<0]0;0",
+"shown": null
+},
+{
+"number": 999999.5,
+"code": "[Blue][<0]0;0",
+"shown": null
+},
+{
+"number": 12345678,
+"code": "[Blue][<0]0;0",
+"shown": null
+},
+{
+"number": 0,
+"code": "[DBNum1][$-804]General",
+"shown": null
+},
+{
+"number": 1,
+"code": "[DBNum1][$-804]General",
+"shown": null
+},
+{
+"number": 3,
+"code": "[DBNum1][$-804]General",
+"shown": null
+},
+{
+"number": 7,
+"code": "[DBNum1][$-804]General",
+"shown": null
+},
+{
+"number": 12,
+"code": "[DBNum1][$-804]General",
+"shown": null
+},
+{
+"number": 12.5,
+"code": "[DBNum1][$-804]General",
+"shown": null
+},
+{
+"number": 0.25,
+"code": "[DBNum1][$-804]General",
+"shown": null
+},
+{
+"number": 0.5,
+"code": "[DBNum1][$-804]General",
+"shown": null
+},
+{
+"number": 0.125,
+"code": "[DBNum1][$-804]General",
+"shown": null
+},
+{
+"number": 0.001,
+"code": "[DBNum1][$-804]General",
+"shown": null
+},
+{
+"number": 46027.5,
+"code": "[DBNum1][$-804]General",
+"shown": null
+},
+{
+"number": 1234.5,
+"code": "[DBNum1][$-804]General",
+"shown": null
+},
+{
+"number": 1234567.891,
+"code": "[DBNum1][$-804]General",
+"shown": null
+},
+{
+"number": 99.995,
+"code": "[DBNum1][$-804]General",
+"shown": null
+},
+{
+"number": 2.5,
+"code": "[DBNum1][$-804]General",
+"shown": null
+},
+{
+"number": 3.5,
+"code": "[DBNum1][$-804]General",
+"shown": null
+},
+{
+"number": 1000000000000000.0,
+"code": "[DBNum1][$-804]General",
+"shown": null
+},
+{
+"number": 123456789012345678,
+"code": "[DBNum1][$-804]General",
+"shown": null
+},
+{
+"number": 1e-07,
+"code": "[DBNum1][$-804]General",
+"shown": null
+},
+{
+"number": 0.30000000000000004,
+"code": "[DBNum1][$-804]General",
+"shown": null
+},
+{
+"number": -1,
+"code": "[DBNum1][$-804]General",
+"shown": null
+},
+{
+"number": -12.5,
+"code": "[DBNum1][$-804]General",
+"shown": null
+},
+{
+"number": 100,
+"code": "[DBNum1][$-804]General",
+"shown": null
+},
+{
+"number": 999999.5,
+"code": "[DBNum1][$-804]General",
+"shown": null
+},
+{
+"number": 12345678,
+"code": "[DBNum1][$-804]General",
+"shown": null
+},
+{
+"number": 0,
+"code": "0.00E-00",
+"shown": null
+},
+{
+"number": 1,
+"code": "0.00E-00",
+"shown": null
+},
+{
+"number": 3,
+"code": "0.00E-00",
+"shown": null
+},
+{
+"number": 7,
+"code": "0.00E-00",
+"shown": null
+},
+{
+"number": 12,
+"code": "0.00E-00",
+"shown": null
+},
+{
+"number": 12.5,
+"code": "0.00E-00",
+"shown": null
+},
+{
+"number": 0.25,
+"code": "0.00E-00",
+"shown": null
+},
+{
+"number": 0.5,
+"code": "0.00E-00",
+"shown": null
+},
+{
+"number": 0.125,
+"code": "0.00E-00",
+"shown": null
+},
+{
+"number": 0.001,
+"code": "0.00E-00",
+"shown": null
+},
+{
+"number": 46027.5,
+"code": "0.00E-00",
+"shown": null
+},
+{
+"number": 1234.5,
+"code": "0.00E-00",
+"shown": null
+},
+{
+"number": 1234567.891,
+"code": "0.00E-00",
+"shown": null
+},
+{
+"number": 99.995,
+"code": "0.00E-00",
+"shown": null
+},
+{
+"number": 2.5,
+"code": "0.00E-00",
+"shown": null
+},
+{
+"number": 3.5,
+"code": "0.00E-00",
+"shown": null
+},
+{
+"number": 1000000000000000.0,
+"code": "0.00E-00",
+"shown": null
+},
+{
+"number": 123456789012345678,
+"code": "0.00E-00",
+"shown": null
+},
+{
+"number": 1e-07,
+"code": "0.00E-00",
+"shown": null
+},
+{
+"number": 0.30000000000000004,
+"code": "0.00E-00",
+"shown": null
+},
+{
+"number": -1,
+"code": "0.00E-00",
+"shown": null
+},
+{
+"number": -12.5,
+"code": "0.00E-00",
+"shown": null
+},
+{
+"number": 100,
+"code": "0.00E-00",
+"shown": null
+},
+{
+"number": 999999.5,
+"code": "0.00E-00",
+"shown": null
+},
+{
+"number": 12345678,
+"code": "0.00E-00",
+"shown": null
+},
+{
+"number": 0,
+"code": "#.##",
+"shown": null
+},
+{
+"number": 1,
+"code": "#.##",
+"shown": null
+},
+{
+"number": 3,
+"code": "#.##",
+"shown": null
+},
+{
+"number": 7,
+"code": "#.##",
+"shown": null
+},
+{
+"number": 12,
+"code": "#.##",
+"shown": null
+},
+{
+"number": 12.5,
+"code": "#.##",
+"shown": "12.5"
+},
+{
+"number": 0.25,
+"code": "#.##",
+"shown": null
+},
+{
+"number": 0.5,
+"code": "#.##",
+"shown": null
+},
+{
+"number": 0.125,
+"code": "#.##",
+"shown": null
+},
+{
+"number": 0.001,
+"code": "#.##",
+"shown": null
+},
+{
+"number": 46027.5,
+"code": "#.##",
+"shown": "46027.5"
+},
+{
+"number": 1234.5,
+"code": "#.##",
+"shown": "1234.5"
+},
+{
+"number": 1234567.891,
+"code": "#.##",
+"shown": "1234567.89"
+},
+{
+"number": 99.995,
+"code": "#.##",
+"shown": null
+},
+{
+"number": 2.5,
+"code": "#.##",
+"shown": "2.5"
+},
+{
+"number": 3.5,
+"code": "#.##",
+"shown": "3.5"
+},
+{
+"number": 1000000000000000.0,
+"code": "#.##",
+"shown": null
+},
+{
+"number": 123456789012345678,
+"code": "#.##",
+"shown": null
+},
+{
+"number": 1e-07,
+"code": "#.##",
+"shown": null
+},
+{
+"number": 0.30000000000000004,
+"code": "#.##",
+"shown": null
+},
+{
+"number": -1,
+"code": "#.##",
+"shown": null
+},
+{
+"number": -12.5,
+"code": "#.##",
+"shown": null
+},
+{
+"number": 100,
+"code": "#.##",
+"shown": null
+},
+{
+"number": 999999.5,
+"code": "#.##",
+"shown": "999999.5"
+},
+{
+"number": 12345678,
+"code": "#.##",
+"shown": null
+},
+{
+"number": 0,
+"code": "#",
+"shown": null
+},
+{
+"number": 1,
+"code": "#",
+"shown": "1"
+},
+{
+"number": 3,
+"code": "#",
+"shown": "3"
+},
+{
+"number": 7,
+"code": "#",
+"shown": "7"
+},
+{
+"number": 12,
+"code": "#",
+"shown": "12"
+},
+{
+"number": 12.5,
+"code": "#",
+"shown": null
+},
+{
+"number": 0.25,
+"code": "#",
+"shown": null
+},
+{
+"number": 0.5,
+"code": "#",
+"shown": null
+},
+{
+"number": 0.125,
+"code": "#",
+"shown": null
+},
+{
+"number": 0.001,
+"code": "#",
+"shown": null
+},
+{
+"number": 46027.5,
+"code": "#",
+"shown": "46028"
+},
+{
+"number": 1234.5,
+"code": "#",
+"shown": null
+},
+{
+"number": 1234567.891,
+"code": "#",
+"shown": "1234568"
+},
+{
+"number": 99.995,
+"code": "#",
+"shown": "100"
+},
+{
+"number": 2.5,
+"code": "#",
+"shown": null
+},
+{
+"number": 3.5,
+"code": "#",
+"shown": "4"
+},
+{
+"number": 1000000000000000.0,
+"code": "#",
+"shown": "1000000000000000"
+},
+{
+"number": 123456789012345678,
+"code": "#",
+"shown": null
+},
+{
+"number": 1e-07,
+"code": "#",
+"shown": null
+},
+{
+"number": 0.30000000000000004,
+"code": "#",
+"shown": null
+},
+{
+"number": -1,
+"code": "#",
+"shown": null
+},
+{
+"number": -12.5,
+"code": "#",
+"shown": null
+},
+{
+"number": 100,
+"code": "#",
+"shown": "100"
+},
+{
+"number": 999999.5,
+"code": "#",
+"shown": "1000000"
+},
+{
+"number": 12345678,
+"code": "#",
+"shown": "12345678"
+},
+{
+"number": 0,
+"code": "#,###",
+"shown": null
+},
+{
+"number": 1,
+"code": "#,###",
+"shown": "1"
+},
+{
+"number": 3,
+"code": "#,###",
+"shown": "3"
+},
+{
+"number": 7,
+"code": "#,###",
+"shown": "7"
+},
+{
+"number": 12,
+"code": "#,###",
+"shown": "12"
+},
+{
+"number": 12.5,
+"code": "#,###",
+"shown": null
+},
+{
+"number": 0.25,
+"code": "#,###",
+"shown": null
+},
+{
+"number": 0.5,
+"code": "#,###",
+"shown": null
+},
+{
+"number": 0.125,
+"code": "#,###",
+"shown": null
+},
+{
+"number": 0.001,
+"code": "#,###",
+"shown": null
+},
+{
+"number": 46027.5,
+"code": "#,###",
+"shown": "46,028"
+},
+{
+"number": 1234.5,
+"code": "#,###",
+"shown": null
+},
+{
+"number": 1234567.891,
+"code": "#,###",
+"shown": "1,234,568"
+},
+{
+"number": 99.995,
+"code": "#,###",
+"shown": "100"
+},
+{
+"number": 2.5,
+"code": "#,###",
+"shown": null
+},
+{
+"number": 3.5,
+"code": "#,###",
+"shown": "4"
+},
+{
+"number": 1000000000000000.0,
+"code": "#,###",
+"shown": "1,000,000,000,000,000"
+},
+{
+"number": 123456789012345678,
+"code": "#,###",
+"shown": null
+},
+{
+"number": 1e-07,
+"code": "#,###",
+"shown": null
+},
+{
+"number": 0.30000000000000004,
+"code": "#,###",
+"shown": null
+},
+{
+"number": -1,
+"code": "#,###",
+"shown": null
+},
+{
+"number": -12.5,
+"code": "#,###",
+"shown": null
+},
+{
+"number": 100,
+"code": "#,###",
+"shown": "100"
+},
+{
+"number": 999999.5,
+"code": "#,###",
+"shown": "1,000,000"
+},
+{
+"number": 12345678,
+"code": "#,###",
+"shown": "12,345,678"
+},
+{
+"number": 0,
+"code": "0.0#",
+"shown": "0.0"
+},
+{
+"number": 1,
+"code": "0.0#",
+"shown": "1.0"
+},
+{
+"number": 3,
+"code": "0.0#",
+"shown": "3.0"
+},
+{
+"number": 7,
+"code": "0.0#",
+"shown": "7.0"
+},
+{
+"number": 12,
+"code": "0.0#",
+"shown": "12.0"
+},
+{
+"number": 12.5,
+"code": "0.0#",
+"shown": "12.5"
+},
+{
+"number": 0.25,
+"code": "0.0#",
+"shown": "0.25"
+},
+{
+"number": 0.5,
+"code": "0.0#",
+"shown": "0.5"
+},
+{
+"number": 0.125,
+"code": "0.0#",
+"shown": null
+},
+{
+"number": 0.001,
+"code": "0.0#",
+"shown": "0.0"
+},
+{
+"number": 46027.5,
+"code": "0.0#",
+"shown": "46027.5"
+},
+{
+"number": 1234.5,
+"code": "0.0#",
+"shown": "1234.5"
+},
+{
+"number": 1234567.891,
+"code": "0.0#",
+"shown": "1234567.89"
+},
+{
+"number": 99.995,
+"code": "0.0#",
+"shown": "100.0"
+},
+{
+"number": 2.5,
+"code": "0.0#",
+"shown": "2.5"
+},
+{
+"number": 3.5,
+"code": "0.0#",
+"shown": "3.5"
+},
+{
+"number": 1000000000000000.0,
+"code": "0.0#",
+"shown": "1000000000000000.0"
+},
+{
+"number": 123456789012345678,
+"code": "0.0#",
+"shown": null
+},
+{
+"number": 1e-07,
+"code": "0.0#",
+"shown": "0.0"
+},
+{
+"number": 0.30000000000000004,
+"code": "0.0#",
+"shown": "0.3"
+},
+{
+"number": -1,
+"code": "0.0#",
+"shown": null
+},
+{
+"number": -12.5,
+"code": "0.0#",
+"shown": null
+},
+{
+"number": 100,
+"code": "0.0#",
+"shown": "100.0"
+},
+{
+"number": 999999.5,
+"code": "0.0#",
+"shown": "999999.5"
+},
+{
+"number": 12345678,
+"code": "0.0#",
+"shown": "12345678.0"
+},
+{
+"number": 0,
+"code": "0.#0",
+"shown": null
+},
+{
+"number": 1,
+"code": "0.#0",
+"shown": null
+},
+{
+"number": 3,
+"code": "0.#0",
+"shown": null
+},
+{
+"number": 7,
+"code": "0.#0",
+"shown": null
+},
+{
+"number": 12,
+"code": "0.#0",
+"shown": null
+},
+{
+"number": 12.5,
+"code": "0.#0",
+"shown": null
+},
+{
+"number": 0.25,
+"code": "0.#0",
+"shown": null
+},
+{
+"number": 0.5,
+"code": "0.#0",
+"shown": null
+},
+{
+"number": 0.125,
+"code": "0.#0",
+"shown": null
+},
+{
+"number": 0.001,
+"code": "0.#0",
+"shown": null
+},
+{
+"number": 46027.5,
+"code": "0.#0",
+"shown": null
+},
+{
+"number": 1234.5,
+"code": "0.#0",
+"shown": null
+},
+{
+"number": 1234567.891,
+"code": "0.#0",
+"shown": null
+},
+{
+"number": 99.995,
+"code": "0.#0",
+"shown": null
+},
+{
+"number": 2.5,
+"code": "0.#0",
+"shown": null
+},
+{
+"number": 3.5,
+"code": "0.#0",
+"shown": null
+},
+{
+"number": 1000000000000000.0,
+"code": "0.#0",
+"shown": null
+},
+{
+"number": 123456789012345678,
+"code": "0.#0",
+"shown": null
+},
+{
+"number": 1e-07,
+"code": "0.#0",
+"shown": null
+},
+{
+"number": 0.30000000000000004,
+"code": "0.#0",
+"shown": null
+},
+{
+"number": -1,
+"code": "0.#0",
+"shown": null
+},
+{
+"number": -12.5,
+"code": "0.#0",
+"shown": null
+},
+{
+"number": 100,
+"code": "0.#0",
+"shown": null
+},
+{
+"number": 999999.5,
+"code": "0.#0",
+"shown": null
+},
+{
+"number": 12345678,
+"code": "0.#0",
+"shown": null
+},
+{
+"number": 0,
+"code": "000",
+"shown": "000"
+},
+{
+"number": 1,
+"code": "000",
+"shown": "001"
+},
+{
+"number": 3,
+"code": "000",
+"shown": "003"
+},
+{
+"number": 7,
+"code": "000",
+"shown": "007"
+},
+{
+"number": 12,
+"code": "000",
+"shown": "012"
+},
+{
+"number": 12.5,
+"code": "000",
+"shown": null
+},
+{
+"number": 0.25,
+"code": "000",
+"shown": "000"
+},
+{
+"number": 0.5,
+"code": "000",
+"shown": null
+},
+{
+"number": 0.125,
+"code": "000",
+"shown": "000"
+},
+{
+"number": 0.001,
+"code": "000",
+"shown": "000"
+},
+{
+"number": 46027.5,
+"code": "000",
+"shown": "46028"
+},
+{
+"number": 1234.5,
+"code": "000",
+"shown": null
+},
+{
+"number": 1234567.891,
+"code": "000",
+"shown": "1234568"
+},
+{
+"number": 99.995,
+"code": "000",
+"shown": "100"
+},
+{
+"number": 2.5,
+"code": "000",
+"shown": null
+},
+{
+"number": 3.5,
+"code": "000",
+"shown": "004"
+},
+{
+"number": 1000000000000000.0,
+"code": "000",
+"shown": "1000000000000000"
+},
+{
+"number": 123456789012345678,
+"code": "000",
+"shown": null
+},
+{
+"number": 1e-07,
+"code": "000",
+"shown": "000"
+},
+{
+"number": 0.30000000000000004,
+"code": "000",
+"shown": "000"
+},
+{
+"number": -1,
+"code": "000",
+"shown": null
+},
+{
+"number": -12.5,
+"code": "000",
+"shown": null
+},
+{
+"number": 100,
+"code": "000",
+"shown": "100"
+},
+{
+"number": 999999.5,
+"code": "000",
+"shown": "1000000"
+},
+{
+"number": 12345678,
+"code": "000",
+"shown": "12345678"
+},
+{
+"number": 0,
+"code": "00.000",
+"shown": "00.000"
+},
+{
+"number": 1,
+"code": "00.000",
+"shown": "01.000"
+},
+{
+"number": 3,
+"code": "00.000",
+"shown": "03.000"
+},
+{
+"number": 7,
+"code": "00.000",
+"shown": "07.000"
+},
+{
+"number": 12,
+"code": "00.000",
+"shown": "12.000"
+},
+{
+"number": 12.5,
+"code": "00.000",
+"shown": "12.500"
+},
+{
+"number": 0.25,
+"code": "00.000",
+"shown": "00.250"
+},
+{
+"number": 0.5,
+"code": "00.000",
+"shown": "00.500"
+},
+{
+"number": 0.125,
+"code": "00.000",
+"shown": "00.125"
+},
+{
+"number": 0.001,
+"code": "00.000",
+"shown": "00.001"
+},
+{
+"number": 46027.5,
+"code": "00.000",
+"shown": "46027.500"
+},
+{
+"number": 1234.5,
+"code": "00.000",
+"shown": "1234.500"
+},
+{
+"number": 1234567.891,
+"code": "00.000",
+"shown": "1234567.891"
+},
+{
+"number": 99.995,
+"code": "00.000",
+"shown": "99.995"
+},
+{
+"number": 2.5,
+"code": "00.000",
+"shown": "02.500"
+},
+{
+"number": 3.5,
+"code": "00.000",
+"shown": "03.500"
+},
+{
+"number": 1000000000000000.0,
+"code": "00.000",
+"shown": "1000000000000000.000"
+},
+{
+"number": 123456789012345678,
+"code": "00.000",
+"shown": null
+},
+{
+"number": 1e-07,
+"code": "00.000",
+"shown": "00.000"
+},
+{
+"number": 0.30000000000000004,
+"code": "00.000",
+"shown": "00.300"
+},
+{
+"number": -1,
+"code": "00.000",
+"shown": null
+},
+{
+"number": -12.5,
+"code": "00.000",
+"shown": null
+},
+{
+"number": 100,
+"code": "00.000",
+"shown": "100.000"
+},
+{
+"number": 999999.5,
+"code": "00.000",
+"shown": "999999.500"
+},
+{
+"number": 12345678,
+"code": "00.000",
+"shown": "12345678.000"
+},
+{
+"number": 0,
+"code": "$#,##0.00",
+"shown": "$0.00"
+},
+{
+"number": 1,
+"code": "$#,##0.00",
+"shown": "$1.00"
+},
+{
+"number": 3,
+"code": "$#,##0.00",
+"shown": "$3.00"
+},
+{
+"number": 7,
+"code": "$#,##0.00",
+"shown": "$7.00"
+},
+{
+"number": 12,
+"code": "$#,##0.00",
+"shown": "$12.00"
+},
+{
+"number": 12.5,
+"code": "$#,##0.00",
+"shown": "$12.50"
+},
+{
+"number": 0.25,
+"code": "$#,##0.00",
+"shown": "$0.25"
+},
+{
+"number": 0.5,
+"code": "$#,##0.00",
+"shown": "$0.50"
+},
+{
+"number": 0.125,
+"code": "$#,##0.00",
+"shown": null
+},
+{
+"number": 0.001,
+"code": "$#,##0.00",
+"shown": "$0.00"
+},
+{
+"number": 46027.5,
+"code": "$#,##0.00",
+"shown": "$46,027.50"
+},
+{
+"number": 1234.5,
+"code": "$#,##0.00",
+"shown": "$1,234.50"
+},
+{
+"number": 1234567.891,
+"code": "$#,##0.00",
+"shown": "$1,234,567.89"
+},
+{
+"number": 99.995,
+"code": "$#,##0.00",
+"shown": "$100.00"
+},
+{
+"number": 2.5,
+"code": "$#,##0.00",
+"shown": "$2.50"
+},
+{
+"number": 3.5,
+"code": "$#,##0.00",
+"shown": "$3.50"
+},
+{
+"number": 1000000000000000.0,
+"code": "$#,##0.00",
+"shown": "$1,000,000,000,000,000.00"
+},
+{
+"number": 123456789012345678,
+"code": "$#,##0.00",
+"shown": null
+},
+{
+"number": 1e-07,
+"code": "$#,##0.00",
+"shown": "$0.00"
+},
+{
+"number": 0.30000000000000004,
+"code": "$#,##0.00",
+"shown": "$0.30"
+},
+{
+"number": -1,
+"code": "$#,##0.00",
+"shown": null
+},
+{
+"number": -12.5,
+"code": "$#,##0.00",
+"shown": null
+},
+{
+"number": 100,
+"code": "$#,##0.00",
+"shown": "$100.00"
+},
+{
+"number": 999999.5,
+"code": "$#,##0.00",
+"shown": "$999,999.50"
+},
+{
+"number": 12345678,
+"code": "$#,##0.00",
+"shown": "$12,345,678.00"
+},
+{
+"number": 0,
+"code": "#,##0.00 \"kg\"",
+"shown": "0.00 kg"
+},
+{
+"number": 1,
+"code": "#,##0.00 \"kg\"",
+"shown": "1.00 kg"
+},
+{
+"number": 3,
+"code": "#,##0.00 \"kg\"",
+"shown": "3.00 kg"
+},
+{
+"number": 7,
+"code": "#,##0.00 \"kg\"",
+"shown": "7.00 kg"
+},
+{
+"number": 12,
+"code": "#,##0.00 \"kg\"",
+"shown": "12.00 kg"
+},
+{
+"number": 12.5,
+"code": "#,##0.00 \"kg\"",
+"shown": "12.50 kg"
+},
+{
+"number": 0.25,
+"code": "#,##0.00 \"kg\"",
+"shown": "0.25 kg"
+},
+{
+"number": 0.5,
+"code": "#,##0.00 \"kg\"",
+"shown": "0.50 kg"
+},
+{
+"number": 0.125,
+"code": "#,##0.00 \"kg\"",
+"shown": null
+},
+{
+"number": 0.001,
+"code": "#,##0.00 \"kg\"",
+"shown": "0.00 kg"
+},
+{
+"number": 46027.5,
+"code": "#,##0.00 \"kg\"",
+"shown": "46,027.50 kg"
+},
+{
+"number": 1234.5,
+"code": "#,##0.00 \"kg\"",
+"shown": "1,234.50 kg"
+},
+{
+"number": 1234567.891,
+"code": "#,##0.00 \"kg\"",
+"shown": "1,234,567.89 kg"
+},
+{
+"number": 99.995,
+"code": "#,##0.00 \"kg\"",
+"shown": "100.00 kg"
+},
+{
+"number": 2.5,
+"code": "#,##0.00 \"kg\"",
+"shown": "2.50 kg"
+},
+{
+"number": 3.5,
+"code": "#,##0.00 \"kg\"",
+"shown": "3.50 kg"
+},
+{
+"number": 1000000000000000.0,
+"code": "#,##0.00 \"kg\"",
+"shown": "1,000,000,000,000,000.00 kg"
+},
+{
+"number": 123456789012345678,
+"code": "#,##0.00 \"kg\"",
+"shown": null
+},
+{
+"number": 1e-07,
+"code": "#,##0.00 \"kg\"",
+"shown": "0.00 kg"
+},
+{
+"number": 0.30000000000000004,
+"code": "#,##0.00 \"kg\"",
+"shown": "0.30 kg"
+},
+{
+"number": -1,
+"code": "#,##0.00 \"kg\"",
+"shown": null
+},
+{
+"number": -12.5,
+"code": "#,##0.00 \"kg\"",
+"shown": null
+},
+{
+"number": 100,
+"code": "#,##0.00 \"kg\"",
+"shown": "100.00 kg"
+},
+{
+"number": 999999.5,
+"code": "#,##0.00 \"kg\"",
+"shown": "999,999.50 kg"
+},
+{
+"number": 12345678,
+"code": "#,##0.00 \"kg\"",
+"shown": "12,345,678.00 kg"
+},
+{
+"number": 0,
+"code": "yyyy-mm-dd",
+"shown": null
+},
+{
+"number": 1,
+"code": "yyyy-mm-dd",
+"shown": null
+},
+{
+"number": 3,
+"code": "yyyy-mm-dd",
+"shown": null
+},
+{
+"number": 7,
+"code": "yyyy-mm-dd",
+"shown": null
+},
+{
+"number": 12,
+"code": "yyyy-mm-dd",
+"shown": null
+},
+{
+"number": 12.5,
+"code": "yyyy-mm-dd",
+"shown": null
+},
+{
+"number": 0.25,
+"code": "yyyy-mm-dd",
+"shown": null
+},
+{
+"number": 0.5,
+"code": "yyyy-mm-dd",
+"shown": null
+},
+{
+"number": 0.125,
+"code": "yyyy-mm-dd",
+"shown": null
+},
+{
+"number": 0.001,
+"code": "yyyy-mm-dd",
+"shown": null
+},
+{
+"number": 46027.5,
+"code": "yyyy-mm-dd",
+"shown": null
+},
+{
+"number": 1234.5,
+"code": "yyyy-mm-dd",
+"shown": null
+},
+{
+"number": 1234567.891,
+"code": "yyyy-mm-dd",
+"shown": null
+},
+{
+"number": 99.995,
+"code": "yyyy-mm-dd",
+"shown": null
+},
+{
+"number": 2.5,
+"code": "yyyy-mm-dd",
+"shown": null
+},
+{
+"number": 3.5,
+"code": "yyyy-mm-dd",
+"shown": null
+},
+{
+"number": 1000000000000000.0,
+"code": "yyyy-mm-dd",
+"shown": null
+},
+{
+"number": 123456789012345678,
+"code": "yyyy-mm-dd",
+"shown": null
+},
+{
+"number": 1e-07,
+"code": "yyyy-mm-dd",
+"shown": null
+},
+{
+"number": 0.30000000000000004,
+"code": "yyyy-mm-dd",
+"shown": null
+},
+{
+"number": -1,
+"code": "yyyy-mm-dd",
+"shown": null
+},
+{
+"number": -12.5,
+"code": "yyyy-mm-dd",
+"shown": null
+},
+{
+"number": 100,
+"code": "yyyy-mm-dd",
+"shown": null
+},
+{
+"number": 999999.5,
+"code": "yyyy-mm-dd",
+"shown": null
+},
+{
+"number": 12345678,
+"code": "yyyy-mm-dd",
+"shown": null
+},
+{
+"number": 0,
+"code": "d/m/yyyy",
+"shown": null
+},
+{
+"number": 1,
+"code": "d/m/yyyy",
+"shown": null
+},
+{
+"number": 3,
+"code": "d/m/yyyy",
+"shown": null
+},
+{
+"number": 7,
+"code": "d/m/yyyy",
+"shown": null
+},
+{
+"number": 12,
+"code": "d/m/yyyy",
+"shown": null
+},
+{
+"number": 12.5,
+"code": "d/m/yyyy",
+"shown": null
+},
+{
+"number": 0.25,
+"code": "d/m/yyyy",
+"shown": null
+},
+{
+"number": 0.5,
+"code": "d/m/yyyy",
+"shown": null
+},
+{
+"number": 0.125,
+"code": "d/m/yyyy",
+"shown": null
+},
+{
+"number": 0.001,
+"code": "d/m/yyyy",
+"shown": null
+},
+{
+"number": 46027.5,
+"code": "d/m/yyyy",
+"shown": null
+},
+{
+"number": 1234.5,
+"code": "d/m/yyyy",
+"shown": null
+},
+{
+"number": 1234567.891,
+"code": "d/m/yyyy",
+"shown": null
+},
+{
+"number": 99.995,
+"code": "d/m/yyyy",
+"shown": null
+},
+{
+"number": 2.5,
+"code": "d/m/yyyy",
+"shown": null
+},
+{
+"number": 3.5,
+"code": "d/m/yyyy",
+"shown": null
+},
+{
+"number": 1000000000000000.0,
+"code": "d/m/yyyy",
+"shown": null
+},
+{
+"number": 123456789012345678,
+"code": "d/m/yyyy",
+"shown": null
+},
+{
+"number": 1e-07,
+"code": "d/m/yyyy",
+"shown": null
+},
+{
+"number": 0.30000000000000004,
+"code": "d/m/yyyy",
+"shown": null
+},
+{
+"number": -1,
+"code": "d/m/yyyy",
+"shown": null
+},
+{
+"number": -12.5,
+"code": "d/m/yyyy",
+"shown": null
+},
+{
+"number": 100,
+"code": "d/m/yyyy",
+"shown": null
+},
+{
+"number": 999999.5,
+"code": "d/m/yyyy",
+"shown": null
+},
+{
+"number": 12345678,
+"code": "d/m/yyyy",
+"shown": null
+},
+{
+"number": 0,
+"code": "h:mm",
+"shown": null
+},
+{
+"number": 1,
+"code": "h:mm",
+"shown": null
+},
+{
+"number": 3,
+"code": "h:mm",
+"shown": null
+},
+{
+"number": 7,
+"code": "h:mm",
+"shown": null
+},
+{
+"number": 12,
+"code": "h:mm",
+"shown": null
+},
+{
+"number": 12.5,
+"code": "h:mm",
+"shown": null
+},
+{
+"number": 0.25,
+"code": "h:mm",
+"shown": null
+},
+{
+"number": 0.5,
+"code": "h:mm",
+"shown": null
+},
+{
+"number": 0.125,
+"code": "h:mm",
+"shown": null
+},
+{
+"number": 0.001,
+"code": "h:mm",
+"shown": null
+},
+{
+"number": 46027.5,
+"code": "h:mm",
+"shown": null
+},
+{
+"number": 1234.5,
+"code": "h:mm",
+"shown": null
+},
+{
+"number": 1234567.891,
+"code": "h:mm",
+"shown": null
+},
+{
+"number": 99.995,
+"code": "h:mm",
+"shown": null
+},
+{
+"number": 2.5,
+"code": "h:mm",
+"shown": null
+},
+{
+"number": 3.5,
+"code": "h:mm",
+"shown": null
+},
+{
+"number": 1000000000000000.0,
+"code": "h:mm",
+"shown": null
+},
+{
+"number": 123456789012345678,
+"code": "h:mm",
+"shown": null
+},
+{
+"number": 1e-07,
+"code": "h:mm",
+"shown": null
+},
+{
+"number": 0.30000000000000004,
+"code": "h:mm",
+"shown": null
+},
+{
+"number": -1,
+"code": "h:mm",
+"shown": null
+},
+{
+"number": -12.5,
+"code": "h:mm",
+"shown": null
+},
+{
+"number": 100,
+"code": "h:mm",
+"shown": null
+},
+{
+"number": 999999.5,
+"code": "h:mm",
+"shown": null
+},
+{
+"number": 12345678,
+"code": "h:mm",
+"shown": null
+},
+{
+"number": 0,
+"code": "[h]:mm:ss",
+"shown": null
+},
+{
+"number": 1,
+"code": "[h]:mm:ss",
+"shown": null
+},
+{
+"number": 3,
+"code": "[h]:mm:ss",
+"shown": null
+},
+{
+"number": 7,
+"code": "[h]:mm:ss",
+"shown": null
+},
+{
+"number": 12,
+"code": "[h]:mm:ss",
+"shown": null
+},
+{
+"number": 12.5,
+"code": "[h]:mm:ss",
+"shown": null
+},
+{
+"number": 0.25,
+"code": "[h]:mm:ss",
+"shown": null
+},
+{
+"number": 0.5,
+"code": "[h]:mm:ss",
+"shown": null
+},
+{
+"number": 0.125,
+"code": "[h]:mm:ss",
+"shown": null
+},
+{
+"number": 0.001,
+"code": "[h]:mm:ss",
+"shown": null
+},
+{
+"number": 46027.5,
+"code": "[h]:mm:ss",
+"shown": null
+},
+{
+"number": 1234.5,
+"code": "[h]:mm:ss",
+"shown": null
+},
+{
+"number": 1234567.891,
+"code": "[h]:mm:ss",
+"shown": null
+},
+{
+"number": 99.995,
+"code": "[h]:mm:ss",
+"shown": null
+},
+{
+"number": 2.5,
+"code": "[h]:mm:ss",
+"shown": null
+},
+{
+"number": 3.5,
+"code": "[h]:mm:ss",
+"shown": null
+},
+{
+"number": 1000000000000000.0,
+"code": "[h]:mm:ss",
+"shown": null
+},
+{
+"number": 123456789012345678,
+"code": "[h]:mm:ss",
+"shown": null
+},
+{
+"number": 1e-07,
+"code": "[h]:mm:ss",
+"shown": null
+},
+{
+"number": 0.30000000000000004,
+"code": "[h]:mm:ss",
+"shown": null
+},
+{
+"number": -1,
+"code": "[h]:mm:ss",
+"shown": null
+},
+{
+"number": -12.5,
+"code": "[h]:mm:ss",
+"shown": null
+},
+{
+"number": 100,
+"code": "[h]:mm:ss",
+"shown": null
+},
+{
+"number": 999999.5,
+"code": "[h]:mm:ss",
+"shown": null
+},
+{
+"number": 12345678,
+"code": "[h]:mm:ss",
+"shown": null
+},
+{
+"number": 0,
+"code": "mmm d",
+"shown": null
+},
+{
+"number": 1,
+"code": "mmm d",
+"shown": null
+},
+{
+"number": 3,
+"code": "mmm d",
+"shown": null
+},
+{
+"number": 7,
+"code": "mmm d",
+"shown": null
+},
+{
+"number": 12,
+"code": "mmm d",
+"shown": null
+},
+{
+"number": 12.5,
+"code": "mmm d",
+"shown": null
+},
+{
+"number": 0.25,
+"code": "mmm d",
+"shown": null
+},
+{
+"number": 0.5,
+"code": "mmm d",
+"shown": null
+},
+{
+"number": 0.125,
+"code": "mmm d",
+"shown": null
+},
+{
+"number": 0.001,
+"code": "mmm d",
+"shown": null
+},
+{
+"number": 46027.5,
+"code": "mmm d",
+"shown": null
+},
+{
+"number": 1234.5,
+"code": "mmm d",
+"shown": null
+},
+{
+"number": 1234567.891,
+"code": "mmm d",
+"shown": null
+},
+{
+"number": 99.995,
+"code": "mmm d",
+"shown": null
+},
+{
+"number": 2.5,
+"code": "mmm d",
+"shown": null
+},
+{
+"number": 3.5,
+"code": "mmm d",
+"shown": null
+},
+{
+"number": 1000000000000000.0,
+"code": "mmm d",
+"shown": null
+},
+{
+"number": 123456789012345678,
+"code": "mmm d",
+"shown": null
+},
+{
+"number": 1e-07,
+"code": "mmm d",
+"shown": null
+},
+{
+"number": 0.30000000000000004,
+"code": "mmm d",
+"shown": null
+},
+{
+"number": -1,
+"code": "mmm d",
+"shown": null
+},
+{
+"number": -12.5,
+"code": "mmm d",
+"shown": null
+},
+{
+"number": 100,
+"code": "mmm d",
+"shown": null
+},
+{
+"number": 999999.5,
+"code": "mmm d",
+"shown": null
+},
+{
+"number": 12345678,
+"code": "mmm d",
+"shown": null
+},
+{
+"number": 0,
+"code": "0.0,",
+"shown": "0.0"
+},
+{
+"number": 1,
+"code": "0.0,",
+"shown": "0.0"
+},
+{
+"number": 3,
+"code": "0.0,",
+"shown": "0.0"
+},
+{
+"number": 7,
+"code": "0.0,",
+"shown": "0.0"
+},
+{
+"number": 12,
+"code": "0.0,",
+"shown": "0.0"
+},
+{
+"number": 12.5,
+"code": "0.0,",
+"shown": "0.0"
+},
+{
+"number": 0.25,
+"code": "0.0,",
+"shown": "0.0"
+},
+{
+"number": 0.5,
+"code": "0.0,",
+"shown": "0.0"
+},
+{
+"number": 0.125,
+"code": "0.0,",
+"shown": "0.0"
+},
+{
+"number": 0.001,
+"code": "0.0,",
+"shown": "0.0"
+},
+{
+"number": 46027.5,
+"code": "0.0,",
+"shown": "46.0"
+},
+{
+"number": 1234.5,
+"code": "0.0,",
+"shown": "1.2"
+},
+{
+"number": 1234567.891,
+"code": "0.0,",
+"shown": "1234.6"
+},
+{
+"number": 99.995,
+"code": "0.0,",
+"shown": "0.1"
+},
+{
+"number": 2.5,
+"code": "0.0,",
+"shown": "0.0"
+},
+{
+"number": 3.5,
+"code": "0.0,",
+"shown": "0.0"
+},
+{
+"number": 1000000000000000.0,
+"code": "0.0,",
+"shown": "1000000000000.0"
+},
+{
+"number": 123456789012345678,
+"code": "0.0,",
+"shown": null
+},
+{
+"number": 1e-07,
+"code": "0.0,",
+"shown": "0.0"
+},
+{
+"number": 0.30000000000000004,
+"code": "0.0,",
+"shown": "0.0"
+},
+{
+"number": -1,
+"code": "0.0,",
+"shown": null
+},
+{
+"number": -12.5,
+"code": "0.0,",
+"shown": null
+},
+{
+"number": 100,
+"code": "0.0,",
+"shown": "0.1"
+},
+{
+"number": 999999.5,
+"code": "0.0,",
+"shown": "1000.0"
+},
+{
+"number": 12345678,
+"code": "0.0,",
+"shown": "12345.7"
+},
+{
+"number": 0,
+"code": "#,##0.00_);(#,##0.00)",
+"shown": "0.00 "
+},
+{
+"number": 1,
+"code": "#,##0.00_);(#,##0.00)",
+"shown": "1.00 "
+},
+{
+"number": 3,
+"code": "#,##0.00_);(#,##0.00)",
+"shown": "3.00 "
+},
+{
+"number": 7,
+"code": "#,##0.00_);(#,##0.00)",
+"shown": "7.00 "
+},
+{
+"number": 12,
+"code": "#,##0.00_);(#,##0.00)",
+"shown": "12.00 "
+},
+{
+"number": 12.5,
+"code": "#,##0.00_);(#,##0.00)",
+"shown": "12.50 "
+},
+{
+"number": 0.25,
+"code": "#,##0.00_);(#,##0.00)",
+"shown": "0.25 "
+},
+{
+"number": 0.5,
+"code": "#,##0.00_);(#,##0.00)",
+"shown": "0.50 "
+},
+{
+"number": 0.125,
+"code": "#,##0.00_);(#,##0.00)",
+"shown": null
+},
+{
+"number": 0.001,
+"code": "#,##0.00_);(#,##0.00)",
+"shown": "0.00 "
+},
+{
+"number": 46027.5,
+"code": "#,##0.00_);(#,##0.00)",
+"shown": "46,027.50 "
+},
+{
+"number": 1234.5,
+"code": "#,##0.00_);(#,##0.00)",
+"shown": "1,234.50 "
+},
+{
+"number": 1234567.891,
+"code": "#,##0.00_);(#,##0.00)",
+"shown": "1,234,567.89 "
+},
+{
+"number": 99.995,
+"code": "#,##0.00_);(#,##0.00)",
+"shown": "100.00 "
+},
+{
+"number": 2.5,
+"code": "#,##0.00_);(#,##0.00)",
+"shown": "2.50 "
+},
+{
+"number": 3.5,
+"code": "#,##0.00_);(#,##0.00)",
+"shown": "3.50 "
+},
+{
+"number": 1000000000000000.0,
+"code": "#,##0.00_);(#,##0.00)",
+"shown": "1,000,000,000,000,000.00 "
+},
+{
+"number": 123456789012345678,
+"code": "#,##0.00_);(#,##0.00)",
+"shown": null
+},
+{
+"number": 1e-07,
+"code": "#,##0.00_);(#,##0.00)",
+"shown": "0.00 "
+},
+{
+"number": 0.30000000000000004,
+"code": "#,##0.00_);(#,##0.00)",
+"shown": "0.30 "
+},
+{
+"number": -1,
+"code": "#,##0.00_);(#,##0.00)",
+"shown": null
+},
+{
+"number": -12.5,
+"code": "#,##0.00_);(#,##0.00)",
+"shown": null
+},
+{
+"number": 100,
+"code": "#,##0.00_);(#,##0.00)",
+"shown": "100.00 "
+},
+{
+"number": 999999.5,
+"code": "#,##0.00_);(#,##0.00)",
+"shown": "999,999.50 "
+},
+{
+"number": 12345678,
+"code": "#,##0.00_);(#,##0.00)",
+"shown": "12,345,678.00 "
+},
+{
+"number": 0,
+"code": "0 \"pcs\"",
+"shown": "0 pcs"
+},
+{
+"number": 1,
+"code": "0 \"pcs\"",
+"shown": "1 pcs"
+},
+{
+"number": 3,
+"code": "0 \"pcs\"",
+"shown": "3 pcs"
+},
+{
+"number": 7,
+"code": "0 \"pcs\"",
+"shown": "7 pcs"
+},
+{
+"number": 12,
+"code": "0 \"pcs\"",
+"shown": "12 pcs"
+},
+{
+"number": 12.5,
+"code": "0 \"pcs\"",
+"shown": null
+},
+{
+"number": 0.25,
+"code": "0 \"pcs\"",
+"shown": "0 pcs"
+},
+{
+"number": 0.5,
+"code": "0 \"pcs\"",
+"shown": null
+},
+{
+"number": 0.125,
+"code": "0 \"pcs\"",
+"shown": "0 pcs"
+},
+{
+"number": 0.001,
+"code": "0 \"pcs\"",
+"shown": "0 pcs"
+},
+{
+"number": 46027.5,
+"code": "0 \"pcs\"",
+"shown": "46028 pcs"
+},
+{
+"number": 1234.5,
+"code": "0 \"pcs\"",
+"shown": null
+},
+{
+"number": 1234567.891,
+"code": "0 \"pcs\"",
+"shown": "1234568 pcs"
+},
+{
+"number": 99.995,
+"code": "0 \"pcs\"",
+"shown": "100 pcs"
+},
+{
+"number": 2.5,
+"code": "0 \"pcs\"",
+"shown": null
+},
+{
+"number": 3.5,
+"code": "0 \"pcs\"",
+"shown": "4 pcs"
+},
+{
+"number": 1000000000000000.0,
+"code": "0 \"pcs\"",
+"shown": "1000000000000000 pcs"
+},
+{
+"number": 123456789012345678,
+"code": "0 \"pcs\"",
+"shown": null
+},
+{
+"number": 1e-07,
+"code": "0 \"pcs\"",
+"shown": "0 pcs"
+},
+{
+"number": 0.30000000000000004,
+"code": "0 \"pcs\"",
+"shown": "0 pcs"
+},
+{
+"number": -1,
+"code": "0 \"pcs\"",
+"shown": null
+},
+{
+"number": -12.5,
+"code": "0 \"pcs\"",
+"shown": null
+},
+{
+"number": 100,
+"code": "0 \"pcs\"",
+"shown": "100 pcs"
+},
+{
+"number": 999999.5,
+"code": "0 \"pcs\"",
+"shown": "1000000 pcs"
+},
+{
+"number": 12345678,
+"code": "0 \"pcs\"",
+"shown": "12345678 pcs"
+},
+{
+"number": 0,
+"code": "\\$0",
+"shown": "$0"
+},
+{
+"number": 1,
+"code": "\\$0",
+"shown": "$1"
+},
+{
+"number": 3,
+"code": "\\$0",
+"shown": "$3"
+},
+{
+"number": 7,
+"code": "\\$0",
+"shown": "$7"
+},
+{
+"number": 12,
+"code": "\\$0",
+"shown": "$12"
+},
+{
+"number": 12.5,
+"code": "\\$0",
+"shown": null
+},
+{
+"number": 0.25,
+"code": "\\$0",
+"shown": "$0"
+},
+{
+"number": 0.5,
+"code": "\\$0",
+"shown": null
+},
+{
+"number": 0.125,
+"code": "\\$0",
+"shown": "$0"
+},
+{
+"number": 0.001,
+"code": "\\$0",
+"shown": "$0"
+},
+{
+"number": 46027.5,
+"code": "\\$0",
+"shown": "$46028"
+},
+{
+"number": 1234.5,
+"code": "\\$0",
+"shown": null
+},
+{
+"number": 1234567.891,
+"code": "\\$0",
+"shown": "$1234568"
+},
+{
+"number": 99.995,
+"code": "\\$0",
+"shown": "$100"
+},
+{
+"number": 2.5,
+"code": "\\$0",
+"shown": null
+},
+{
+"number": 3.5,
+"code": "\\$0",
+"shown": "$4"
+},
+{
+"number": 1000000000000000.0,
+"code": "\\$0",
+"shown": "$1000000000000000"
+},
+{
+"number": 123456789012345678,
+"code": "\\$0",
+"shown": null
+},
+{
+"number": 1e-07,
+"code": "\\$0",
+"shown": "$0"
+},
+{
+"number": 0.30000000000000004,
+"code": "\\$0",
+"shown": "$0"
+},
+{
+"number": -1,
+"code": "\\$0",
+"shown": null
+},
+{
+"number": -12.5,
+"code": "\\$0",
+"shown": null
+},
+{
+"number": 100,
+"code": "\\$0",
+"shown": "$100"
+},
+{
+"number": 999999.5,
+"code": "\\$0",
+"shown": "$1000000"
+},
+{
+"number": 12345678,
+"code": "\\$0",
+"shown": "$12345678"
+},
+{
+"number": 0,
+"code": "0.00;[Red]-0.00",
+"shown": "0.00"
+},
+{
+"number": 1,
+"code": "0.00;[Red]-0.00",
+"shown": "1.00"
+},
+{
+"number": 3,
+"code": "0.00;[Red]-0.00",
+"shown": "3.00"
+},
+{
+"number": 7,
+"code": "0.00;[Red]-0.00",
+"shown": "7.00"
+},
+{
+"number": 12,
+"code": "0.00;[Red]-0.00",
+"shown": "12.00"
+},
+{
+"number": 12.5,
+"code": "0.00;[Red]-0.00",
+"shown": "12.50"
+},
+{
+"number": 0.25,
+"code": "0.00;[Red]-0.00",
+"shown": "0.25"
+},
+{
+"number": 0.5,
+"code": "0.00;[Red]-0.00",
+"shown": "0.50"
+},
+{
+"number": 0.125,
+"code": "0.00;[Red]-0.00",
+"shown": null
+},
+{
+"number": 0.001,
+"code": "0.00;[Red]-0.00",
+"shown": "0.00"
+},
+{
+"number": 46027.5,
+"code": "0.00;[Red]-0.00",
+"shown": "46027.50"
+},
+{
+"number": 1234.5,
+"code": "0.00;[Red]-0.00",
+"shown": "1234.50"
+},
+{
+"number": 1234567.891,
+"code": "0.00;[Red]-0.00",
+"shown": "1234567.89"
+},
+{
+"number": 99.995,
+"code": "0.00;[Red]-0.00",
+"shown": "100.00"
+},
+{
+"number": 2.5,
+"code": "0.00;[Red]-0.00",
+"shown": "2.50"
+},
+{
+"number": 3.5,
+"code": "0.00;[Red]-0.00",
+"shown": "3.50"
+},
+{
+"number": 1000000000000000.0,
+"code": "0.00;[Red]-0.00",
+"shown": "1000000000000000.00"
+},
+{
+"number": 123456789012345678,
+"code": "0.00;[Red]-0.00",
+"shown": null
+},
+{
+"number": 1e-07,
+"code": "0.00;[Red]-0.00",
+"shown": "0.00"
+},
+{
+"number": 0.30000000000000004,
+"code": "0.00;[Red]-0.00",
+"shown": "0.30"
+},
+{
+"number": -1,
+"code": "0.00;[Red]-0.00",
+"shown": null
+},
+{
+"number": -12.5,
+"code": "0.00;[Red]-0.00",
+"shown": null
+},
+{
+"number": 100,
+"code": "0.00;[Red]-0.00",
+"shown": "100.00"
+},
+{
+"number": 999999.5,
+"code": "0.00;[Red]-0.00",
+"shown": "999999.50"
+},
+{
+"number": 12345678,
+"code": "0.00;[Red]-0.00",
+"shown": "12345678.00"
+},
+{
+"number": 0,
+"code": "0%;0%",
+"shown": "0%"
+},
+{
+"number": 1,
+"code": "0%;0%",
+"shown": "100%"
+},
+{
+"number": 3,
+"code": "0%;0%",
+"shown": "300%"
+},
+{
+"number": 7,
+"code": "0%;0%",
+"shown": "700%"
+},
+{
+"number": 12,
+"code": "0%;0%",
+"shown": "1200%"
+},
+{
+"number": 12.5,
+"code": "0%;0%",
+"shown": "1250%"
+},
+{
+"number": 0.25,
+"code": "0%;0%",
+"shown": "25%"
+},
+{
+"number": 0.5,
+"code": "0%;0%",
+"shown": "50%"
+},
+{
+"number": 0.125,
+"code": "0%;0%",
+"shown": null
+},
+{
+"number": 0.001,
+"code": "0%;0%",
+"shown": "0%"
+},
+{
+"number": 46027.5,
+"code": "0%;0%",
+"shown": "4602750%"
+},
+{
+"number": 1234.5,
+"code": "0%;0%",
+"shown": "123450%"
+},
+{
+"number": 1234567.891,
+"code": "0%;0%",
+"shown": "123456789%"
+},
+{
+"number": 99.995,
+"code": "0%;0%",
+"shown": "10000%"
+},
+{
+"number": 2.5,
+"code": "0%;0%",
+"shown": "250%"
+},
+{
+"number": 3.5,
+"code": "0%;0%",
+"shown": "350%"
+},
+{
+"number": 1000000000000000.0,
+"code": "0%;0%",
+"shown": "100000000000000000%"
+},
+{
+"number": 123456789012345678,
+"code": "0%;0%",
+"shown": null
+},
+{
+"number": 1e-07,
+"code": "0%;0%",
+"shown": "0%"
+},
+{
+"number": 0.30000000000000004,
+"code": "0%;0%",
+"shown": "30%"
+},
+{
+"number": -1,
+"code": "0%;0%",
+"shown": null
+},
+{
+"number": -12.5,
+"code": "0%;0%",
+"shown": null
+},
+{
+"number": 100,
+"code": "0%;0%",
+"shown": "10000%"
+},
+{
+"number": 999999.5,
+"code": "0%;0%",
+"shown": "99999950%"
+},
+{
+"number": 12345678,
+"code": "0%;0%",
+"shown": "1234567800%"
+},
+{
+"number": 0,
+"code": "?",
+"shown": null
+},
+{
+"number": 1,
+"code": "?",
+"shown": null
+},
+{
+"number": 3,
+"code": "?",
+"shown": null
+},
+{
+"number": 7,
+"code": "?",
+"shown": null
+},
+{
+"number": 12,
+"code": "?",
+"shown": null
+},
+{
+"number": 12.5,
+"code": "?",
+"shown": null
+},
+{
+"number": 0.25,
+"code": "?",
+"shown": null
+},
+{
+"number": 0.5,
+"code": "?",
+"shown": null
+},
+{
+"number": 0.125,
+"code": "?",
+"shown": null
+},
+{
+"number": 0.001,
+"code": "?",
+"shown": null
+},
+{
+"number": 46027.5,
+"code": "?",
+"shown": null
+},
+{
+"number": 1234.5,
+"code": "?",
+"shown": null
+},
+{
+"number": 1234567.891,
+"code": "?",
+"shown": null
+},
+{
+"number": 99.995,
+"code": "?",
+"shown": null
+},
+{
+"number": 2.5,
+"code": "?",
+"shown": null
+},
+{
+"number": 3.5,
+"code": "?",
+"shown": null
+},
+{
+"number": 1000000000000000.0,
+"code": "?",
+"shown": null
+},
+{
+"number": 123456789012345678,
+"code": "?",
+"shown": null
+},
+{
+"number": 1e-07,
+"code": "?",
+"shown": null
+},
+{
+"number": 0.30000000000000004,
+"code": "?",
+"shown": null
+},
+{
+"number": -1,
+"code": "?",
+"shown": null
+},
+{
+"number": -12.5,
+"code": "?",
+"shown": null
+},
+{
+"number": 100,
+"code": "?",
+"shown": null
+},
+{
+"number": 999999.5,
+"code": "?",
+"shown": null
+},
+{
+"number": 12345678,
+"code": "?",
+"shown": null
+},
+{
+"number": 0,
+"code": "0.0.0",
+"shown": null
+},
+{
+"number": 1,
+"code": "0.0.0",
+"shown": null
+},
+{
+"number": 3,
+"code": "0.0.0",
+"shown": null
+},
+{
+"number": 7,
+"code": "0.0.0",
+"shown": null
+},
+{
+"number": 12,
+"code": "0.0.0",
+"shown": null
+},
+{
+"number": 12.5,
+"code": "0.0.0",
+"shown": null
+},
+{
+"number": 0.25,
+"code": "0.0.0",
+"shown": null
+},
+{
+"number": 0.5,
+"code": "0.0.0",
+"shown": null
+},
+{
+"number": 0.125,
+"code": "0.0.0",
+"shown": null
+},
+{
+"number": 0.001,
+"code": "0.0.0",
+"shown": null
+},
+{
+"number": 46027.5,
+"code": "0.0.0",
+"shown": null
+},
+{
+"number": 1234.5,
+"code": "0.0.0",
+"shown": null
+},
+{
+"number": 1234567.891,
+"code": "0.0.0",
+"shown": null
+},
+{
+"number": 99.995,
+"code": "0.0.0",
+"shown": null
+},
+{
+"number": 2.5,
+"code": "0.0.0",
+"shown": null
+},
+{
+"number": 3.5,
+"code": "0.0.0",
+"shown": null
+},
+{
+"number": 1000000000000000.0,
+"code": "0.0.0",
+"shown": null
+},
+{
+"number": 123456789012345678,
+"code": "0.0.0",
+"shown": null
+},
+{
+"number": 1e-07,
+"code": "0.0.0",
+"shown": null
+},
+{
+"number": 0.30000000000000004,
+"code": "0.0.0",
+"shown": null
+},
+{
+"number": -1,
+"code": "0.0.0",
+"shown": null
+},
+{
+"number": -12.5,
+"code": "0.0.0",
+"shown": null
+},
+{
+"number": 100,
+"code": "0.0.0",
+"shown": null
+},
+{
+"number": 999999.5,
+"code": "0.0.0",
+"shown": null
+},
+{
+"number": 12345678,
+"code": "0.0.0",
+"shown": null
+},
+{
+"number": 0,
+"code": "qqq",
+"shown": null
+},
+{
+"number": 1,
+"code": "qqq",
+"shown": null
+},
+{
+"number": 3,
+"code": "qqq",
+"shown": null
+},
+{
+"number": 7,
+"code": "qqq",
+"shown": null
+},
+{
+"number": 12,
+"code": "qqq",
+"shown": null
+},
+{
+"number": 12.5,
+"code": "qqq",
+"shown": null
+},
+{
+"number": 0.25,
+"code": "qqq",
+"shown": null
+},
+{
+"number": 0.5,
+"code": "qqq",
+"shown": null
+},
+{
+"number": 0.125,
+"code": "qqq",
+"shown": null
+},
+{
+"number": 0.001,
+"code": "qqq",
+"shown": null
+},
+{
+"number": 46027.5,
+"code": "qqq",
+"shown": null
+},
+{
+"number": 1234.5,
+"code": "qqq",
+"shown": null
+},
+{
+"number": 1234567.891,
+"code": "qqq",
+"shown": null
+},
+{
+"number": 99.995,
+"code": "qqq",
+"shown": null
+},
+{
+"number": 2.5,
+"code": "qqq",
+"shown": null
+},
+{
+"number": 3.5,
+"code": "qqq",
+"shown": null
+},
+{
+"number": 1000000000000000.0,
+"code": "qqq",
+"shown": null
+},
+{
+"number": 123456789012345678,
+"code": "qqq",
+"shown": null
+},
+{
+"number": 1e-07,
+"code": "qqq",
+"shown": null
+},
+{
+"number": 0.30000000000000004,
+"code": "qqq",
+"shown": null
+},
+{
+"number": -1,
+"code": "qqq",
+"shown": null
+},
+{
+"number": -12.5,
+"code": "qqq",
+"shown": null
+},
+{
+"number": 100,
+"code": "qqq",
+"shown": null
+},
+{
+"number": 999999.5,
+"code": "qqq",
+"shown": null
+},
+{
+"number": 12345678,
+"code": "qqq",
+"shown": null
+}
+]
+}
