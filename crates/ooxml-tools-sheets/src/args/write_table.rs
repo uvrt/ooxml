@@ -2,7 +2,9 @@
 //!
 //! Must not: hold a handler.
 
-use ooxml_tools::ToolArgs;
+use ooxml_tools::schema::Schema;
+use ooxml_tools::serde_json::Value;
+use ooxml_tools::{ArgError, ArgType, ToolArgs};
 
 /// One item of `xlsx_write_table`'s `WriteTableRows`.
 #[allow(missing_docs)]
@@ -15,6 +17,29 @@ pub struct WriteTableRows {
     pub formula: Option<String>,
     pub markdown: Option<String>,
     pub blank: Option<bool>,
+}
+
+/// `rows`: rows of [`WriteTableRows`] as the definition gives them. The handler reads the
+/// cells straight from the call's arguments (one pass, no struct made per cell), so nothing
+/// is read here but that they are given.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Rows;
+
+impl ArgType for Rows {
+    fn schema() -> Schema {
+        <Vec<Vec<WriteTableRows>>>::schema()
+    }
+
+    fn definition_problems() -> Vec<String> {
+        <Vec<Vec<WriteTableRows>>>::definition_problems()
+    }
+
+    fn from_arg(value: &Value, at: &str) -> Result<Self, ArgError> {
+        value
+            .as_array()
+            .map(|_| Rows)
+            .ok_or_else(|| ArgError::new(at, "an array"))
+    }
 }
 
 /// `xlsx_write_table`'s arguments.
@@ -34,7 +59,7 @@ pub struct XlsxWriteTable {
     /// Column names: the first row.
     pub headers: Option<Vec<String>>,
     /// Cells as in xlsx_set_cells; {} blank.
-    pub rows: Option<Vec<Vec<WriteTableRows>>>,
+    pub rows: Option<Rows>,
     /// d:<id>: a dataset's columns and rows instead.
     #[arg(rename = "from")]
     pub from_: Option<String>,

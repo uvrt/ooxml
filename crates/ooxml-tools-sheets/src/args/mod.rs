@@ -30,4 +30,4 @@ pub use trace::XlsxTrace;
 pub use validate_data::{
     ValidateDataCase, ValidateDataColumns, ValidateDataSchema, ValidateDataTables, ValidateDataType, XlsxValidateData,
 };
-pub use write_table::{WriteTableRows, XlsxWriteTable};
+pub use write_table::{Rows, WriteTableRows, XlsxWriteTable};
