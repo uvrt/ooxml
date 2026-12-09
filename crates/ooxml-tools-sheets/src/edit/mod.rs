@@ -140,6 +140,9 @@ fn message_of(code: &str) -> &'static str {
         "not_expected" => "the cell does not hold what the call expected",
         "not_empty" => "the cell holds a value or a formula, which a block is not written over unless asked",
         "table_overlap" => "a table or an AutoFilter is there, which a block is never written over",
+        "totals_referenced" => {
+            "something refers to the table's totals row by address, and the row would move down from under it"
+        }
         "strict" => "a strict (purl.oclc.org) workbook is not edited until Excel's behaviour on one is measured",
         "no_sheet" => "the workbook has no such sheet",
         "bad_sheet_name" => "not a name Excel gives a sheet",

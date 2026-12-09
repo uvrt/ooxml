@@ -147,7 +147,6 @@ impl BookEdit for Append<'_> {
         let tables = head.book.tables().map_err(sheets_error)?;
         let table = self.table(&tables)?;
         let growth = self.growth(head, table)?;
-        let width = growth.area.columns() as usize;
         let text = self
             .rows
             .iter()
@@ -170,30 +169,7 @@ impl BookEdit for Append<'_> {
             .into_iter()
             .map(|(n, text)| (n, Given::ColumnFormula(text)))
             .collect();
-        let mut filled: Vec<&str> = Vec::new();
-        let mut targets = Vec::new();
-        for (r, values) in (0u32..).zip(&self.rows) {
-            for c in 0..width {
-                let cell = Cell {
-                    row: growth.first_new + r,
-                    column: growth.area.first.column + c as u32,
-                };
-                let given = match values.get(c).and_then(Option::as_ref) {
-                    Some(given) => given,
-                    None => match calculated.iter().find(|(n, _)| *n == c) {
-                        Some((_, formula)) => {
-                            let name = growth.table.columns.get(c).map_or("", String::as_str);
-                            if !filled.contains(&name) {
-                                filled.push(name);
-                            }
-                            formula
-                        }
-                        None => continue,
-                    },
-                };
-                targets.push(Target::block(targets.len(), growth.sheet, cell, given));
-            }
-        }
+        let (targets, filled) = self.targets(&growth, &calculated);
         let guarded = match guards {
             Some(guards) => guards,
             None => Guards::new(head, self.writes.policies, self.writes.doc)?,
@@ -218,16 +194,7 @@ impl BookEdit for Append<'_> {
                 error.at(field)
             })?;
         let out = self.reply(&growth, &filled, &prepared.out);
-        let mut reads = prepared.reads;
-        reads.extend(growth.sheet.part.iter().cloned());
-        reads.push(growth.table.part.clone());
-        if growth.totals.is_some() {
-            // what refers to the totals row was read on every worksheet
-            reads.extend(head.book.sheets().iter().filter_map(|s| s.part.clone()));
-        }
-        reads.push(head.book.part().to_owned());
-        reads.sort();
-        reads.dedup();
+        let reads = Self::reads(head, &growth, prepared.reads);
         Ok(Prepared {
             out,
             reads,
@@ -294,7 +261,7 @@ impl Append<'_> {
         };
         let totals_rows = u32::try_from(table.totals_rows.clamp(0, i64::from(area.rows()))).unwrap_or(0);
         let first_new = area.last.row - totals_rows + 1;
-        let totals = (totals_rows > 0).then(|| Area {
+        let totals = (totals_rows > 0).then_some(Area {
             first: Cell {
                 row: first_new,
                 column: area.first.column,
@@ -318,6 +285,52 @@ impl Append<'_> {
             totals,
             totals_rows,
         })
+    }
+
+    /// The cells the rows write, row by row (0.1's items): each value given, or in a
+    /// calculated column a row leaves blank its formula; and the calculated columns filled,
+    /// by name, each once.
+    fn targets<'t>(&'t self, growth: &Growth<'t>, calculated: &'t [(usize, Given)]) -> (Vec<Target<'t>>, Vec<&'t str>) {
+        let width = growth.area.columns() as usize;
+        let mut filled: Vec<&str> = Vec::new();
+        let mut targets = Vec::new();
+        for (r, values) in (0u32..).zip(&self.rows) {
+            for (c, column) in (0..width).zip(growth.area.first.column..) {
+                let cell = Cell {
+                    row: growth.first_new + r,
+                    column,
+                };
+                let given = match values.get(c).and_then(Option::as_ref) {
+                    Some(given) => given,
+                    None => match calculated.iter().find(|(n, _)| *n == c) {
+                        Some((_, formula)) => {
+                            let name = growth.table.columns.get(c).map_or("", String::as_str);
+                            if !filled.contains(&name) {
+                                filled.push(name);
+                            }
+                            formula
+                        }
+                        None => continue,
+                    },
+                };
+                targets.push(Target::block(targets.len(), growth.sheet, cell, given));
+            }
+        }
+        (targets, filled)
+    }
+
+    /// The parts an append's outcome rests on: the written's, the sheet's and the table's,
+    /// every worksheet's where a totals row's referrers were read, and the workbook's.
+    fn reads(head: &Head<'_>, growth: &Growth<'_>, mut reads: Vec<String>) -> Vec<String> {
+        reads.extend(growth.sheet.part.iter().cloned());
+        reads.push(growth.table.part.clone());
+        if growth.totals.is_some() {
+            reads.extend(head.book.sheets().iter().filter_map(|s| s.part.clone()));
+        }
+        reads.push(head.book.part().to_owned());
+        reads.sort();
+        reads.dedup();
+        reads
     }
 
     /// The rows below the table it grows into.

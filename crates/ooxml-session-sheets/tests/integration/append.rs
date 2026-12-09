@@ -98,6 +98,8 @@ fn what_lies_below_or_refers_to_the_totals_row_is_refused_with_nothing_changed()
     let (s, d) = opened(&[(SHEET, r#"<c r="F1"><f>SUM(Orders[Total])</f><v>146.5</v></c>"#, by_address)]);
     let done = append(&s, &d, json!({"at": "t:Orders", "rows": row}));
     assert_eq!(refused(&done), ("totals_referenced".into(), "rows".into(), json!(["Orders!F1"])));
+    let message = done["error"]["message"].as_str().unwrap();
+    assert!(message.starts_with("something refers to the table's totals row by address"), "{message}");
     assert_eq!(s.snapshot(&d).unwrap().number(), 0);
 
     let whole = r#"<c r="F1"><f>SUM(D:D)</f><v>1</v></c>"#;
