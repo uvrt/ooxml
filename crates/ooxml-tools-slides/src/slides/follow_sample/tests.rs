@@ -185,18 +185,23 @@ fn the_tool_refuses_as_0_1_refuses() {
 }
 
 #[test]
-fn a_sample_and_copies_settled_wait_for_following() {
+fn a_follow_with_tables_or_shapes_to_add_waits_for_t5e_3b() {
     let run = deck("run");
+    let recorder = crate::recorder::Recorder::new(run.package().clone());
     for arguments in [
         json!({"doc": "d1", "sample": "256.3", "copies": [], "preview": true, "remove": ""}),
         json!({"doc": "d1", "sample": 1, "copies": [2, "s:258", "s:256"]}),
     ] {
         let given = arguments.as_object().unwrap().clone();
-        let call = DeckCall::bare(&run, "ppt_follow_sample", &given);
+        let call = DeckCall {
+            editor: Some(&recorder),
+            ..DeckCall::bare(&run, "ppt_follow_sample", &given)
+        };
         let (args, _) = FollowSample::accept(arguments.clone(), Some("pptx")).unwrap();
         let Outcome::Failed(error) = follow_sample(&args, &call).outcome else {
             panic!("{arguments}: not refused");
         };
+        assert!(recorder.parts().is_empty(), "{arguments}: written");
         assert_eq!(
             error.not_supported_form(),
             Some("ppt_follow_sample on a deck"),
@@ -248,6 +253,122 @@ fn new_overflows_are_reported_as_0_1_reports_them() {
                 case["new"][id.to_string()],
                 "{name} s:{id}"
             );
+        }
+    }
+}
+
+/// A deck of `follow` cases (follow3-<name>.pptx).
+fn follow_deck(name: &str) -> Package {
+    let bytes: &[u8] = match name {
+        "adds" => include_bytes!("follow3-adds.pptx"),
+        "budget" => include_bytes!("follow3-budget.pptx"),
+        "chart-in-table" => include_bytes!("follow3-chart-in-table.pptx"),
+        "group" => include_bytes!("follow3-group.pptx"),
+        "imported" => include_bytes!("follow3-imported.pptx"),
+        "imported-sample" => include_bytes!("follow3-imported-sample.pptx"),
+        "levels" => include_bytes!("follow3-levels.pptx"),
+        "overflow" => include_bytes!("follow3-overflow.pptx"),
+        "own" => include_bytes!("follow3-own.pptx"),
+        "picture" => include_bytes!("follow3-picture.pptx"),
+        "picture-placeholder" => include_bytes!("follow3-picture-placeholder.pptx"),
+        "remove-all" => include_bytes!("follow3-remove-all.pptx"),
+        "removes" => include_bytes!("follow3-removes.pptx"),
+        "restack" => include_bytes!("follow3-restack.pptx"),
+        "run" => include_bytes!("follow3-run.pptx"),
+        "tables" => include_bytes!("follow3-tables.pptx"),
+        other => panic!("no deck {other}"),
+    };
+    Package::open(Arc::from(bytes), &Limits::default()).unwrap()
+}
+
+/// One call on `package` through a test editor: its result, and the parts it wrote that
+/// differ from `package`'s (`None`: removed).
+fn follow_step(
+    package: &Package,
+    arguments: &Value,
+    others: DeckOthers<'_>,
+    limits: &ooxml_tools::Limits,
+) -> (ooxml_tools::ToolResult<Value>, Vec<String>, crate::recorder::Parts) {
+    let deck = Deck::read(package.clone()).unwrap();
+    let recorder = crate::recorder::Recorder::new(package.clone());
+    let given = arguments.as_object().unwrap().clone();
+    let call = DeckCall {
+        editor: Some(&recorder),
+        others,
+        limits,
+        ..DeckCall::bare(&deck, "ppt_follow_sample", &given)
+    };
+    let (args, warnings) = FollowSample::accept(arguments.clone(), Some("pptx")).unwrap();
+    let result = follow_sample(&args, &call);
+    let parts = recorder
+        .parts()
+        .into_iter()
+        .filter(|(name, bytes)| package.read(name).ok().flatten().map(|b| b.to_vec()) != *bytes)
+        .collect();
+    (result, warnings, parts)
+}
+
+#[test]
+fn copies_follow_their_sample_as_0_1_makes_them() {
+    for case in reference()["follow"].as_array().unwrap() {
+        let name = case["case"].as_str().unwrap();
+        let mut package = follow_deck(name);
+        // 0.1's budget for the case, under the session's limit as the tool takes it
+        let limits = ooxml_tools::Limits {
+            result_chars: case["budget"]
+                .as_u64()
+                .map_or(ooxml_tools::Limits::DEFAULT.result_chars, |b| {
+                    usize::try_from(b).unwrap() + 2000
+                }),
+            ..ooxml_tools::Limits::DEFAULT
+        };
+        let other: Vec<(String, Deck)> = case["other"]
+            .as_str()
+            .map(|o| vec![("d2".to_owned(), Deck::read(follow_deck(o)).unwrap())])
+            .unwrap_or_default();
+        for (index, step) in case["steps"].as_array().unwrap().iter().enumerate() {
+            let at = format!("{name} step {index}");
+            let mut arguments = step["arguments"].clone();
+            arguments["doc"] = json!("d1");
+            let (result, mut warnings, parts) = follow_step(&package, &arguments, DeckOthers::new(&other), &limits);
+            if case["waits"].is_string() {
+                let Outcome::Failed(error) = result.outcome else {
+                    panic!("{at}: not refused")
+                };
+                assert_eq!(error.not_supported_form(), Some("ppt_follow_sample on a deck"), "{at}");
+                assert!(
+                    parts.is_empty(),
+                    "{at}: wrote {:?}",
+                    parts.iter().map(|p| &p.0).collect::<Vec<_>>()
+                );
+                continue;
+            }
+            let want = &step["reply"];
+            let done = match result.outcome {
+                Outcome::Done(done) => done,
+                Outcome::Failed(error) => panic!("{at}: {}", error.message()),
+            };
+            warnings.extend(result.warnings);
+            assert_eq!(done.summary, want["summary"].as_str().unwrap(), "{at}: summary");
+            assert_eq!(done.data.as_ref().unwrap(), &want["data"], "{at}: data");
+            assert_eq!(
+                ooxml_tools::python_dumps(done.data.as_ref().unwrap()),
+                ooxml_tools::python_dumps(&want["data"]),
+                "{at}: order"
+            );
+            assert_eq!(json!(warnings), want["warnings"], "{at}: warnings");
+            assert_eq!(json!(done.changed), want["changed"], "{at}: changed");
+            let wanted = step["parts"].as_object().unwrap();
+            let written: Vec<&String> = parts.iter().map(|(n, _)| n).collect();
+            assert_eq!(written, wanted.keys().collect::<Vec<_>>(), "{at}: parts");
+            for (part, bytes) in &parts {
+                let text = bytes.as_ref().map(|b| String::from_utf8(b.clone()).unwrap());
+                assert_eq!(json!(text), wanted[part.as_str()], "{at}: {part}");
+                package = match bytes {
+                    Some(bytes) => package.with_bytes(part, Arc::from(bytes.clone())),
+                    None => package.without(part).unwrap(),
+                };
+            }
         }
     }
 }
