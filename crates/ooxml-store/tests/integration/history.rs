@@ -109,6 +109,27 @@ fn a_guarded_undo_or_redo_takes_only_the_step_named_and_changes_nothing_else() {
 }
 
 #[test]
+fn a_take_out_under_later_steps_is_refused_once_the_step_is_the_newest() {
+    let store = fresh();
+    let first = put(&store, "a", &[(1, 1)]);
+    let second = put(&store, "b", &[(2, 2)]);
+    // the later step undone: a's is the newest, which plain undo takes (onto the redo stack)
+    store.undo_newest(second).unwrap();
+    assert!(matches!(
+        store.undo_step_under(first, &KeySet::new()),
+        Err(StoreError::NotNext { step }) if step == first
+    ));
+    assert_eq!(store.redoable().len(), 1, "nothing changed: b's redo kept");
+    store.redo_next(second).unwrap();
+    // under a later step: taken out, the later step kept
+    let undone = store.undo_step_under(first, &KeySet::new()).unwrap();
+    assert_eq!(undone.step, first);
+    assert_eq!(store.taken_out().len(), 1);
+    let head = store.snapshot();
+    assert_eq!((head.doc().0.get(&1), head.doc().0.get(&2)), (None, Some(&2)));
+}
+
+#[test]
 fn scoped_undo_takes_out_one_step_and_keeps_the_later_ones() {
     let store = fresh();
     put(&store, "a", &[(1, 1)]);

@@ -231,3 +231,62 @@ fn the_feeds_token_with_its_field_key_is_a_base() {
         Err(SessionError::RefreshBase(_))
     ));
 }
+
+/// A comment added (a new authors part, related from the presentation part) on one side and
+/// a slide added on the other (a duplicate there, a new slide here, which reads no slide their
+/// comment changed), since one base: both relationships come in, each id naming its own part,
+/// whichever side made which.
+#[test]
+fn a_comment_on_one_side_and_a_new_slide_on_the_other_keep_their_own_relationships() {
+    let comment = |s: &Session, doc: &str, author: &str| {
+        ok(&call(
+            s,
+            "ppt_comments",
+            json!({"doc": doc, "action": "add", "author": author, "items": [{"target": "256.2", "text": author}]}),
+        ));
+    };
+    for ours_comments in [true, false] {
+        let s = session();
+        let d = open(&s, DECK);
+        let base = token(&s, &d);
+        let bytes = s.save(&d).unwrap();
+        if ours_comments {
+            comment(&s, &d.to_string(), "us");
+        } else {
+            add_slide(&s, &d.to_string());
+        }
+        let file = theirs(&bytes, |o, doc| {
+            if ours_comments {
+                ok(&call(
+                    o,
+                    "ppt_manage_slides",
+                    json!({"doc": doc, "action": "duplicate", "slide": "s:256"}),
+                ));
+            } else {
+                comment(o, doc, "them");
+            }
+        });
+        let done = refresh(&s, &d, &base, file).unwrap();
+        assert!(
+            done.handed_back.is_empty(),
+            "ours comments: {ours_comments}: {:?}",
+            done.handed_back
+        );
+        let deck = saved(&s, &d);
+        assert_eq!(deck.slides().len(), 2, "ours comments: {ours_comments}");
+        for slide in deck.slides() {
+            assert!(
+                slide.part.starts_with("ppt/slides/slide"),
+                "ours comments: {ours_comments}: s:{} is {}",
+                slide.id,
+                slide.part
+            );
+        }
+        assert!(
+            deck.package().has_part("ppt/authors.xml"),
+            "ours comments: {ours_comments}"
+        );
+        // a new shape on the second slide lands on its slide
+        add_text(&s, &d.to_string(), deck.slides()[1].id, "on the new slide");
+    }
+}
