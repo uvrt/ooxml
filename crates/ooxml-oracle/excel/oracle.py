@@ -91,6 +91,8 @@ FILTER_SCRIPT = SCRIPT.with_name("excel_filter.applescript")
 VALUES_SCRIPT = SCRIPT.with_name("excel_values.applescript")
 #: The script that clears cells and writes text into them before saving (shared strings).
 WRITE_SCRIPT = SCRIPT.with_name("excel_write.applescript")
+#: The script that deletes and clears whole sheets before saving (Phase 4 E5-3b).
+SHEETS_SCRIPT = SCRIPT.with_name("excel_sheets.applescript")
 
 GROUP_CONTAINER = Path.home() / "Library" / "Group Containers" / "UBF8T346G9.Office"
 #: The machine-wide Excel lock.
@@ -596,13 +598,15 @@ class Session:
         return outcome
 
     def operate(self, data: bytes, steps: Sequence[str], *, name: str = "book",
-                script: Path | None = None) -> Outcome:
+                script: Path | None = None, sheets: list[str] | None = None) -> Outcome:
         """``data`` opened by Excel, ``steps`` done to it (each ``kind|sheet|range|
         destination``, as ``scripts/excel_structure.applescript`` takes them: Excel's own
         insert, delete and cut + insert-cut-cells of rows and columns) and saved as a
         .xlsx; cached by content and steps.  An alert Excel refuses a step with is
         answered with its only button: the outcome is ``refused``, its text the detail.
-        ``script`` another script taking the same arguments (:data:`FILTER_SCRIPT`)."""
+        ``script`` another script taking the same arguments (:data:`FILTER_SCRIPT`);
+        ``sheets`` the sheets the saved file must have, by name and in order, where the steps
+        change them (:data:`SHEETS_SCRIPT`); the input's otherwise."""
         script = script or STRUCTURE_SCRIPT
         causes = repair_causes(data)
         if causes:
@@ -621,8 +625,8 @@ class Session:
         staged.write_bytes(data)
         saved.unlink(missing_ok=True)
         try:
-            outcome = self._run(staged, saved, sheet_names(data), causes,
-                                script=script, extra=(joined,))
+            outcome = self._run(staged, saved, sheets if sheets is not None else sheet_names(data),
+                                causes, script=script, extra=(joined,))
         finally:
             staged.unlink(missing_ok=True)
             self._clear_locks()

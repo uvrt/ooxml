@@ -689,6 +689,39 @@ fn with_root(package: &Package, part: &str, root: &Arc<Element>) -> Result<Packa
     Ok(package.with_tree(part, tree.with_root(Arc::clone(root)))?)
 }
 
+/// `package` after cells went from it other than by a write (a sheet deleted or cleared), as
+/// 0.1's sheet operations leave it (`drop_calc_chain`, `request_full_calculation`, and the
+/// shared strings marked changed so the step's `finish` recounts them): the calculation
+/// chain dropped, a full recalculation asked for, and the shared strings' `count` (the cells
+/// of every worksheet holding one) and `uniqueCount` brought up to date where the table
+/// states them, the table written anew either way.
+///
+/// # Errors
+/// A part's XML error.
+pub fn after_cells_removed(package: Package) -> Result<Package, SheetsError> {
+    let mut writer = WorkbookWriter::for_edit(package.clone())?;
+    writer.invalidate_calculation();
+    let mut strings = writer.strings.take();
+    let main = writer.main.clone();
+    let mut out = writer.finish_package()?.unwrap_or(package);
+    if let Some(strings) = strings.as_mut() {
+        let rels = out.relationships(&main)?;
+        let parts: Vec<String> = rels
+            .targets_of_type(REL_WORKSHEET)
+            .filter(|part| out.has_part(part))
+            .map(str::to_owned)
+            .collect();
+        let items = strings.len();
+        let scanned = parallel(&parts, |part| match out.read(part)? {
+            Some(bytes) => shared::uses(part, &bytes, items),
+            None => Ok(shared::Uses::default()),
+        })?;
+        strings.recount(scanned.iter().map(|u| u.cells).sum());
+        out = with_root(&out, &strings.part, &strings.root)?;
+    }
+    Ok(out)
+}
+
 /// `package` with its shared strings as Excel saves them ([`WorkbookWriter::finish`]'s
 /// compaction: the items no cell uses dropped, the sheets renumbered, the counts brought up
 /// to date), where a session's edits changed them (its part no longer the archive's entry);
