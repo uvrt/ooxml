@@ -11,6 +11,8 @@
 //! - a slide resolved ([`resolve`]): which master and layout shapes show under it, each
 //!   shown shape's frame, geometry, fill, outline, effects and text along its chain, and
 //!   the background, every colour concrete under the slide's colour map;
+//! - a layout or master on its own, without a slide: its template view
+//!   ([`resolve::template`]), for `render` of one and the deck tools that show one;
 //! - fit and overflow (R2): each shown text body laid out in its frame with its fields
 //!   evaluated ([`fields`]), and the facts read from it ([`fit`]);
 //! - a slide's shapes as measured: order, drawn box, opacity, where text shows, routes
@@ -43,8 +45,9 @@ pub mod resolve;
 pub mod text;
 pub mod text_chain;
 
-pub use fit::{fit_bodies_and_tables, fit_slide, fit_slide_bodies, fit_tables, Fitting, TableFit, TextFit};
+pub use fit::{fit_bodies_and_tables, fit_slide, fit_slide_bodies, fit_tables, Fitting, SheetParts, TableFit, TextFit};
 pub use items::{measured_items, Item, ItemKind};
+pub use resolve::template::{resolve_template, ResolvedTemplate, TemplateKind};
 pub use resolve::{
     resolve_shape, resolve_slide, DiagramLook, Element, FillSource, Kind, Layer, Paint, ResolvedSlide, ShapeLook,
     SheetContext, SlideContext, TableBorderLook, TableCellLook, TableLook, TableRowLook,
