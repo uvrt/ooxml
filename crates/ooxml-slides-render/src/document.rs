@@ -2,7 +2,7 @@
 //! 0.3.10's `render/svg.py` writes it (`render_slide_to_svg`): the slide's size in pixels as its `viewBox`, its output size (one
 //! of width and height given, the other follows the slide's proportions), the resources its
 //! elements reference in one `defs`, its background -- the stated fill over the whole slide (a
-//! picture stretched over it), else PowerPoint's implicit white -- and its elements, each painted by `ooxml-render` under
+//! picture stretched over it, over the slide's white base where it is not opaque), else white -- and its elements, each painted by `ooxml-render` under
 //! PowerPoint's rules with a fresh painting pass per slide, so ids stay stable and resources
 //! scoped to their document. SVG 1.1 with presentation attributes only.
 //!
@@ -123,9 +123,46 @@ fn output_size(view: (f64, f64), width: Option<f64>, height: Option<f64>) -> (f6
     }
 }
 
-/// The background: the slide's fill over its whole size, else white; a picture stretched over
-/// it as an `<image>`, its tiling not read (0.3.10's `_render_background`).
+/// What a slide is drawn on, beneath a background that is not opaque: white, whatever the
+/// theme, the colour map or the application's appearance, as PowerPoint composites a slide
+/// (decision slide-base-white-2026-12-09, observation slide-base-powerpoint-2026-12-09).
+pub const SLIDE_BASE: &str = "#FFFFFF";
+
+/// The background, over the slide's white base ([`SLIDE_BASE`]) where it lets any of it show
+/// ([`opaque`]): both in one `g`, so a caller that redraws the background redraws its base.
 fn background(lowered: &Lowered, width: f64, height: f64, painter: &mut Painter<'_>) -> Element {
+    let drawn = stated_background(lowered, width, height, painter);
+    // no fill at all is drawn as the white itself
+    if lowered.background.as_ref().is_none_or(opaque) {
+        return drawn;
+    }
+    let base = Element::empty(Tag::Rect)
+        .num("width", width)
+        .num("height", height)
+        .word("fill", SLIDE_BASE);
+    Element::open(Tag::G).holding(vec![base, drawn])
+}
+
+/// Whether `fill` covers the slide with no pixel to see through: a solid, gradient or pattern
+/// of opaque colours, or a JPEG (which has no alpha); not a picture that may hold transparent
+/// pixels, nor no fill.
+fn opaque(fill: &Fill) -> bool {
+    match fill {
+        Fill::Solid(colour) => colour.alpha >= 1.0,
+        Fill::Gradient(gradient) => {
+            !gradient.stops.is_empty() && gradient.stops.iter().all(|stop| stop.colour.alpha >= 1.0)
+        }
+        Fill::Pattern {
+            foreground, background, ..
+        } => foreground.alpha >= 1.0 && background.alpha >= 1.0,
+        Fill::Image { mime, .. } => matches!(mime.as_str(), "image/jpeg" | "image/jpg"),
+        Fill::None => false,
+    }
+}
+
+/// The background as stated: the slide's fill over its whole size, else white; a picture
+/// stretched over it as an `<image>`, its tiling not read (0.3.10's `_render_background`).
+fn stated_background(lowered: &Lowered, width: f64, height: f64, painter: &mut Painter<'_>) -> Element {
     if let Some(Fill::Image { data, mime, .. }) = &lowered.background {
         return Element::empty(Tag::Image)
             .with(
@@ -356,7 +393,71 @@ fn mark_sources(element: &mut Element) {
 
 #[cfg(test)]
 mod tests {
-    use super::output_size;
+    #![allow(clippy::unwrap_used)]
+
+    use super::{output_size, render_slide, RenderOptions, SlideParts};
+    use crate::fonts::SlideFonts;
+    use ooxml_opc::{Limits, Package};
+    use ooxml_slides::Deck;
+    use ooxml_slides_layout::fields::Clock;
+    use std::sync::Arc;
+
+    const SAMPLE: &[u8] = include_bytes!("../../ooxml-oracle/frozen/pptx2svg/decks/vrt/sample.pptx");
+    const MASTER: &str = "ppt/slideMasters/slideMaster1.xml";
+    /// The sample master's own background: the theme's first background fill in `bg1`.
+    const STATED: &str = r#"<p:bg><p:bgRef idx="1001"><a:schemeClr val="bg1"/></p:bgRef></p:bg>"#;
+    const LIGHT_MAP: &str = r#"<p:clrMap bg1="lt1" tx1="dk1" bg2="lt2" tx2="dk2""#;
+    const DARK_MAP: &str = r#"<p:clrMap bg1="dk1" tx1="lt1" bg2="dk2" tx2="lt2""#;
+
+    /// The sample deck's slide 1 drawn, its master's background `background` (none where
+    /// empty) and its colour map `map`: the background's parts.
+    fn slide_ground(background: &str, map: &str) -> SlideParts {
+        let package = Package::open(Arc::from(SAMPLE), &Limits::default()).unwrap();
+        let master = String::from_utf8(package.read(MASTER).unwrap().unwrap().to_vec()).unwrap();
+        assert!(master.contains(STATED) && master.contains(LIGHT_MAP));
+        let master = master.replace(STATED, background).replace(LIGHT_MAP, map);
+        let deck = Deck::read(package.with_bytes(MASTER, Arc::from(master.into_bytes()))).unwrap();
+        let fonts = SlideFonts::of_deck(&deck);
+        let options = RenderOptions::at(Clock::from_unix(1_769_850_000));
+        let entry = &deck.slides()[0];
+        render_slide(&deck, entry, &fonts, &options).unwrap().unwrap().parts
+    }
+
+    /// An opaque background is one rect, drawn on nothing else.
+    #[test]
+    fn an_opaque_background_is_one_rect() {
+        let parts = slide_ground(STATED, LIGHT_MAP);
+        assert!(parts.background.markup.starts_with("<rect "), "{}", parts.background.markup);
+        assert_eq!(parts.background.markup.matches("<rect ").count(), 1);
+    }
+
+    /// A background PowerPoint lets show through (pptarena-033's master: alpha 0) is drawn over
+    /// the slide's white base, both in one `g`, even with a dark colour map (decision
+    /// slide-base-white-2026-12-09).
+    #[test]
+    fn a_background_that_is_not_opaque_is_drawn_over_white() {
+        let clear = r#"<p:bg><p:bgPr><a:solidFill><a:schemeClr val="bg1"><a:alpha val="0"/></a:schemeClr></a:solidFill><a:effectLst/></p:bgPr></p:bg>"#;
+        for map in [LIGHT_MAP, DARK_MAP] {
+            let markup = slide_ground(clear, map).background.markup;
+            assert!(
+                markup.starts_with(r##"<g><rect width="1280" height="720" fill="#FFFFFF"/><rect "##),
+                "{markup}"
+            );
+            assert!(markup.contains(r#"fill-opacity="0""#), "{markup}");
+        }
+    }
+
+    /// No background stated anywhere: the colour map's `bg1`, black with a dark map, as
+    /// PowerPoint shows it (decision slide-implicit-background-bg1-2026-12-09); white with the
+    /// usual map.
+    #[test]
+    fn no_stated_background_is_bg1() {
+        let dark = slide_ground("", DARK_MAP).background.markup;
+        assert!(dark.contains(r##"fill="#000000""##), "{dark}");
+        assert!(!dark.contains("<g>"), "{dark}");
+        let light = slide_ground("", LIGHT_MAP).background.markup;
+        assert!(light.to_ascii_uppercase().contains(r##"FILL="#FFFFFF""##), "{light}");
+    }
 
     /// One size given, the other follows the slide's proportions; neither, the slide's own.
     #[test]

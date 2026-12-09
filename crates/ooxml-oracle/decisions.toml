@@ -147,6 +147,14 @@ id = "set-cells-format-way-out-2026-12-06"
 reason = "xlsx_set_cells' format given without a date is refused with the call that gives one (rule 2); main's E5-1b ruling"
 
 [[decision]]
+id = "slide-base-white-2026-12-09"
+reason = "a slide is drawn over opaque white beneath a background that is not opaque, whatever the theme or colour map (powerpoint/observations/slide-base-powerpoint.json, probes/slide_base_probe.py); 0.3.10's PNG kept the transparency; main's ph4-wf 033 ruling"
+
+[[decision]]
+id = "slide-implicit-background-bg1-2026-12-09"
+reason = "a slide no part of which states a background is filled with the colour map's bg1, black under a dark map (powerpoint/observations/slide-base-powerpoint.json, case dark-map-no-background); 0.3.10 drew white; main's ph4-wf 033 ruling"
+
+[[decision]]
 id = "sst-compact-on-save-2026-12-05"
 reason = "a session's save of a workbook whose shared strings an edit wrote compacts them as Excel's save does (unused items dropped, cells renumbered, counts brought up to date), where 0.1 kept every item; main's ruling (C), E5-1a"
 
