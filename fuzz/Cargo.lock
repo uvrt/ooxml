@@ -559,6 +559,9 @@ dependencies = [
 [[package]]
 name = "ooxml-scene"
 version = "0.1.0"
+dependencies = [
+ "ooxml-base",
+]
 
 [[package]]
 name = "ooxml-schema"
