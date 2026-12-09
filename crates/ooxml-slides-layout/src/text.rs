@@ -171,6 +171,9 @@ pub struct ResolvedParagraph {
     /// that is a layout's or master's (`None` where the first is the presentation's or none
     /// states one; pptx-agent 0.1's `template_size`).
     pub template_size: Option<f64>,
+    /// Space before and after as stated along the chain, `None` where nothing states it (a
+    /// stated `0%` is a share of a line; pptx-agent 0.1's `paragraph_layout` tells them apart).
+    pub stated_spacing: (Option<Spacing>, Option<Spacing>),
     /// The size, points, unscaled, a run with nothing of its own is drawn at here (an empty
     /// paragraph's, with no `a:endParaRPr`): the first its own defaults and its level's
     /// (its list style, its layout's and master's placeholders, the master's text style)
@@ -191,6 +194,9 @@ pub struct ResolvedRun {
     pub lang: Option<String>,
     /// Its properties.
     pub properties: drawable::RunProperties,
+    /// Its colour as stated, unresolved: the nearest along the way (pptx-agent 0.1's
+    /// `color_source`, what a fix writes to give another run this colour).
+    pub stated_colour: Option<SourceColour>,
     /// Where each of its stated properties comes from.
     pub sources: RunSources,
 }
@@ -370,12 +376,21 @@ fn paragraph(p: &ooxml_drawingml::text::Paragraph, chain: &StyleChain<'_>, at: &
                         .as_ref()
                         .and_then(|p| p.lang.clone())
                         .or_else(|| defaults.iter().find_map(|(p, ..)| p.and_then(|p| p.lang.clone()))),
+                    stated_colour: r
+                        .properties
+                        .as_ref()
+                        .and_then(|p| p.colour.clone())
+                        .or_else(|| defaults.iter().find_map(|(p, ..)| p.and_then(|p| p.colour.clone()))),
                     properties,
                     sources,
                 }
             })
             .collect(),
         end: p.end.as_ref().map(|e| run(Some(e), &defaults, at).0),
+        stated_spacing: (
+            stated(own, &levels, |p| p.space_before),
+            stated(own, &levels, |p| p.space_after),
+        ),
         default_size: defaults
             .iter()
             .find_map(|(p, ..)| p.and_then(|p| p.size))
@@ -393,6 +408,16 @@ fn paragraph(p: &ooxml_drawingml::text::Paragraph, chain: &StyleChain<'_>, at: &
                 matches!(layer, Layer::Layout | Layer::Master | Layer::MasterText(_)).then_some(size)
             }),
     }
+}
+
+/// The first of the paragraph's own properties and its level's styles that states `get`.
+fn stated<T>(
+    own: Option<&ParagraphProperties>,
+    levels: &[(&StyleEntry<'_>, Option<&ParagraphProperties>)],
+    get: impl Fn(&ParagraphProperties) -> Option<T>,
+) -> Option<T> {
+    own.and_then(&get)
+        .or_else(|| levels.iter().find_map(|(_, p)| p.and_then(&get)))
 }
 
 /// A paragraph's properties: each the first stated along its own and its level's styles.

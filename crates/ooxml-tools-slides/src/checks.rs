@@ -31,6 +31,7 @@ use ooxml_tools::problems::Validation;
 use serde_json::{Map, Value};
 use std::collections::HashMap;
 use std::sync::Arc;
+pub(crate) use text_facts::overrides_of;
 pub use text_facts::smallest_drawn;
 use text_facts::{
     size_overrides, size_overrides_json, small_text_json, text_below, Holder, Names, SizeOverride, SmallText,

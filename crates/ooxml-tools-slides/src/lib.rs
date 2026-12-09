@@ -27,6 +27,7 @@ mod call;
 pub mod charts;
 pub mod check;
 pub mod checks;
+mod compare_slides;
 pub mod edit;
 mod host_facts;
 mod labels;

@@ -389,19 +389,7 @@ impl At<'_, '_> {
             }
         }
         let p = &body.properties;
-        let anchor = match p.anchor.as_str() {
-            "t" => "top",
-            "ctr" => "middle",
-            "b" => "bottom",
-            "just" => "justified",
-            "dist" => "distributed",
-            other => other,
-        };
-        let autofit = match p.auto_fit.as_str() {
-            "normAutofit" => "normal",
-            "spAutofit" => "shape",
-            _ => "none",
-        };
+        let (anchor, autofit) = (anchor_name(&p.anchor), autofit_name(&p.auto_fit));
         let inset = |v: f64| Value::from(round2(v / ooxml_slides::EMU_PER_POINT));
         data.insert(
             "frame".into(),
@@ -644,6 +632,27 @@ fn whole(value: f64) -> i64 {
     #[allow(clippy::cast_possible_truncation, reason = "a frame's EMU fit an i64")]
     let rounded = value.round_ties_even() as i64;
     rounded
+}
+
+/// A body's anchor as the tools name it (0.1's `TextFrame.anchor`): `top`, `middle`...
+pub(crate) fn anchor_name(anchor: &str) -> &str {
+    match anchor {
+        "t" => "top",
+        "ctr" => "middle",
+        "b" => "bottom",
+        "just" => "justified",
+        "dist" => "distributed",
+        other => other,
+    }
+}
+
+/// A body's autofit as the tools name it (0.1's `TextFrame.autofit`).
+pub(crate) fn autofit_name(autofit: &str) -> &'static str {
+    match autofit {
+        "normAutofit" => "normal",
+        "spAutofit" => "shape",
+        _ => "none",
+    }
 }
 
 pub(crate) fn body_of(resolved: &Resolution) -> Option<&ResolvedBody> {
