@@ -1,0 +1,130 @@
+{
+ "what": "xlsx_format's cell formats and unusual number format codes, opened and saved by Excel (ph4-xf, M1 and M4)",
+ "excel": "16.106",
+ "locale": "en_US",
+ "codes": {
+  "control": {
+   "code": "0.0",
+   "outcome": "ok",
+   "detail": "",
+   "shown": "1234.5",
+   "saved_code": "0.0"
+  },
+  "open_quote": {
+   "code": "\"abc",
+   "outcome": "hang",
+   "detail": "Excel did not answer (AppleEvent time-out): no known cause in the file; the screen is locked, and System Events then sees no window of Excel's, so a repair prompt the window server did not show either cannot be told from a hang: unlock it and run again"
+  },
+  "open_bracket": {
+   "code": "[Red",
+   "outcome": "refused",
+   "detail": "Excel showed an alert (seen through the window server; the screen is locked, so its text could not be read)"
+  },
+  "five_sections": {
+   "code": "0;0;0;0;0",
+   "outcome": "refused",
+   "detail": "Excel showed an alert (seen through the window server; the screen is locked, so its text could not be read)"
+  },
+  "letters": {
+   "code": "qqq",
+   "outcome": "ok",
+   "detail": "",
+   "shown": "qqq",
+   "saved_code": "\\q\\q\\q"
+  },
+  "trailing_backslash": {
+   "code": "0\\",
+   "outcome": "refused",
+   "detail": "Excel showed an alert (seen through the window server; the screen is locked, so its text could not be read)"
+  },
+  "trailing_underscore": {
+   "code": "0_",
+   "outcome": "refused",
+   "detail": "Excel showed an alert (seen through the window server; the screen is locked, so its text could not be read)"
+  },
+  "trailing_star": {
+   "code": "0*",
+   "outcome": "refused",
+   "detail": "Excel showed an alert (seen through the window server; the screen is locked, so its text could not be read)"
+  },
+  "two_points": {
+   "code": "0.0.0",
+   "outcome": "ok",
+   "detail": "",
+   "shown": "1234,5,0",
+   "saved_code": "0.0.0"
+  },
+  "bad_locale": {
+   "code": "[$-xyz]0",
+   "outcome": "ok",
+   "detail": "",
+   "shown": "1235",
+   "saved_code": "[$]0"
+  },
+  "bad_condition": {
+   "code": "[>=abc]0",
+   "outcome": "ok",
+   "detail": "",
+   "shown": "1235",
+   "saved_code": "[>=0]0;General"
+  }
+ },
+ "cells": {
+  "outcome": "ok",
+  "detail": "",
+  "given": {
+   "A1": "<xf numFmtId=\"0\" fontId=\"1\" fillId=\"2\" borderId=\"1\" xfId=\"0\" applyFont=\"1\" applyFill=\"1\" applyBorder=\"1\" applyAlignment=\"1\"><alignment horizontal=\"center\"/></xf>",
+   "B1": "<xf numFmtId=\"164\" fontId=\"2\" fillId=\"0\" borderId=\"2\" xfId=\"0\" applyNumberFormat=\"1\" applyFont=\"1\" applyBorder=\"1\"/>",
+   "C1": "<xf numFmtId=\"4\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\" applyNumberFormat=\"1\" applyAlignment=\"1\" applyProtection=\"1\"><alignment vertical=\"top\" wrapText=\"1\"/><protection locked=\"0\"/></xf>",
+   "D1": "<xf numFmtId=\"0\" fontId=\"3\" fillId=\"0\" borderId=\"1\" xfId=\"1\"/>",
+   "E1": "<xf numFmtId=\"0\" fontId=\"3\" fillId=\"2\" borderId=\"1\" xfId=\"1\" applyFill=\"1\"/>"
+  },
+  "saved": {
+   "A1": {
+    "xf": "<xf numFmtId=\"0\" fontId=\"1\" fillId=\"2\" borderId=\"1\" xfId=\"0\" applyFont=\"1\" applyFill=\"1\" applyBorder=\"1\" applyAlignment=\"1\"><alignment horizontal=\"center\" /></xf>",
+    "number_format": "builtin 0",
+    "font": "<font><b /><sz val=\"11\" /><color rgb=\"FF1F3864\" /><name val=\"Aptos Narrow\" /><family val=\"2\" /><scheme val=\"minor\" /></font>",
+    "fill": "<fill><patternFill patternType=\"solid\"><fgColor rgb=\"FFDDEBF7\" /><bgColor indexed=\"64\" /></patternFill></fill>",
+    "border": "<border><left /><right /><top /><bottom style=\"thin\"><color indexed=\"64\" /></bottom><diagonal /></border>",
+    "style": "Standaard",
+    "style_xf": "<xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\" />"
+   },
+   "B1": {
+    "xf": "<xf numFmtId=\"164\" fontId=\"2\" fillId=\"0\" borderId=\"2\" xfId=\"0\" applyNumberFormat=\"1\" applyFont=\"1\" applyBorder=\"1\" />",
+    "number_format": "0.000",
+    "font": "<font><i /><sz val=\"14\" /><color theme=\"1\" /><name val=\"Arial\" /><family val=\"2\" /></font>",
+    "fill": "<fill><patternFill patternType=\"none\" /></fill>",
+    "border": "<border><left style=\"thin\"><color indexed=\"64\" /></left><right style=\"thin\"><color indexed=\"64\" /></right><top style=\"thin\"><color indexed=\"64\" /></top><bottom style=\"thin\"><color indexed=\"64\" /></bottom><diagonal /></border>",
+    "style": "Standaard",
+    "style_xf": "<xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\" />"
+   },
+   "C1": {
+    "xf": "<xf numFmtId=\"4\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\" applyNumberFormat=\"1\" applyAlignment=\"1\" applyProtection=\"1\"><alignment vertical=\"top\" wrapText=\"1\" /><protection locked=\"0\" /></xf>",
+    "number_format": "builtin 4",
+    "font": "<font><sz val=\"11\" /><color theme=\"1\" /><name val=\"Aptos Narrow\" /><family val=\"2\" /><scheme val=\"minor\" /></font>",
+    "fill": "<fill><patternFill patternType=\"none\" /></fill>",
+    "border": "<border><left /><right /><top /><bottom /><diagonal /></border>",
+    "style": "Standaard",
+    "style_xf": "<xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\" />"
+   },
+   "D1": {
+    "xf": "<xf numFmtId=\"0\" fontId=\"3\" fillId=\"0\" borderId=\"1\" xfId=\"1\" />",
+    "number_format": "builtin 0",
+    "font": "<font><b /><sz val=\"13\" /><color theme=\"3\" /><name val=\"Aptos Narrow\" /><family val=\"2\" /><scheme val=\"minor\" /></font>",
+    "fill": "<fill><patternFill patternType=\"none\" /></fill>",
+    "border": "<border><left /><right /><top /><bottom style=\"thin\"><color indexed=\"64\" /></bottom><diagonal /></border>",
+    "style": "Kop 2",
+    "style_xf": "<xf numFmtId=\"0\" fontId=\"3\" fillId=\"0\" borderId=\"1\" applyNumberFormat=\"0\" applyFill=\"0\" applyAlignment=\"0\" applyProtection=\"0\" />"
+   },
+   "E1": {
+    "xf": "<xf numFmtId=\"0\" fontId=\"3\" fillId=\"2\" borderId=\"1\" xfId=\"1\" applyFill=\"1\" />",
+    "number_format": "builtin 0",
+    "font": "<font><b /><sz val=\"13\" /><color theme=\"3\" /><name val=\"Aptos Narrow\" /><family val=\"2\" /><scheme val=\"minor\" /></font>",
+    "fill": "<fill><patternFill patternType=\"solid\"><fgColor rgb=\"FFDDEBF7\" /><bgColor indexed=\"64\" /></patternFill></fill>",
+    "border": "<border><left /><right /><top /><bottom style=\"thin\"><color indexed=\"64\" /></bottom><diagonal /></border>",
+    "style": "Kop 2",
+    "style_xf": "<xf numFmtId=\"0\" fontId=\"3\" fillId=\"0\" borderId=\"1\" applyNumberFormat=\"0\" applyFill=\"0\" applyAlignment=\"0\" applyProtection=\"0\" />"
+   }
+  }
+ }
+}
