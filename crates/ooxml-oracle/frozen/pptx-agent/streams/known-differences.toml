@@ -1324,19 +1324,6 @@ at = 4
 fields = ["result.error.try_call"]
 cause = "Phase 3 D1 (ooxml-host, decision D4): a refusal that offered no options carries the call made again as its way out (rule 2); compared since Phase 4 CS3b served render"
 
-# deck-template-views-wait-2026-12-08 (temporary, removed by R3c-5, template views): a render that
-# names a layout or master (L2, M0) waits, so the slides it names are not drawn into the store and a
-# later render of one is not cached.
-
-[[difference]]
-decision = "deck-template-views-wait-2026-12-08"
-stream = "tests/test_tools"
-case = "test_tools::test_render_takes_layouts_and_masters#1"
-tool = "render"
-at = 8
-fields = ["result.data.cached"]
-cause = "Phase 4 CS3b: the render at 2 named L2 and M0 and waits for template views (R3c-5), so slide 1 was not drawn and kept; 0.1 drew it there"
-
 # ppt_manage_slides import's refusals that offered no options name a way out (tool design rule 2;
 # one acceptance, Rust's): a slide of this deck itself, duplicate; no source_doc, open_document.
 # Compared since T5c-2b served layout: "source", an earlier call of the same case.

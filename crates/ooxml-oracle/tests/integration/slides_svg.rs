@@ -415,3 +415,52 @@ fn a_picture_whose_part_is_absent_draws_the_placeholder() {
     }
     panic!("no frozen deck holds a PNG picture");
 }
+
+/// A few layouts' and masters' template views (`render_template`: what a slide on one starts
+/// as, its own placeholders a wireframe) paint byte for byte as 0.3.10 painted them
+/// (`frozen/pptx2svg/templates/<set>/<deck>/<part>.svg`, drawn with
+/// `ConvertOptions(slide_numbers=[], templates=[part])`, pictures fingerprinted).
+#[test]
+fn template_views_paint_as_pptx2svg_painted_them() {
+    use ooxml_oracle::slides_svg::fingerprinted;
+    use ooxml_oracle::slides_text::CLOCK;
+    use ooxml_slides_render::{render_template, RenderOptions, SlideFonts};
+
+    let frozen = Path::new(env!("CARGO_MANIFEST_DIR")).join("frozen/pptx2svg");
+    let mut compared = 0;
+    for set in ["vrt", "corpus"] {
+        for folder in std::fs::read_dir(frozen.join("templates").join(set)).unwrap() {
+            let folder = folder.unwrap().path();
+            let stem = folder.file_name().unwrap().to_string_lossy().into_owned();
+            let bytes = std::fs::read(frozen.join("decks").join(set).join(format!("{stem}.pptx"))).unwrap();
+            let package = ooxml_opc::Package::open(std::sync::Arc::from(bytes), &ooxml_opc::Limits::default()).unwrap();
+            let deck = ooxml_slides::Deck::read(package).unwrap();
+            let fonts = SlideFonts::of_deck(&deck);
+            let templates: Vec<_> = deck
+                .masters()
+                .unwrap()
+                .into_iter()
+                .chain(deck.layouts().unwrap())
+                .collect();
+            for view in std::fs::read_dir(&folder).unwrap() {
+                let view = view.unwrap().path();
+                let part = view.file_stem().unwrap().to_string_lossy().into_owned();
+                let template = templates
+                    .iter()
+                    .find(|t| t.part.ends_with(&format!("/{part}.xml")))
+                    .unwrap_or_else(|| panic!("{stem} has no {part}"));
+                let drawn = render_template(&deck, template, &fonts, &RenderOptions::at(CLOCK))
+                    .unwrap()
+                    .unwrap();
+                let wanted = std::fs::read_to_string(&view).unwrap();
+                assert!(
+                    fingerprinted(&drawn.svg) == wanted,
+                    "{set}/{stem} {part} ({}) is painted otherwise than 0.3.10 painted it",
+                    template.key
+                );
+                compared += 1;
+            }
+        }
+    }
+    assert!(compared >= 5, "the frozen template views are there");
+}

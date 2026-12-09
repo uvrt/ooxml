@@ -1,6 +1,6 @@
 //! Owns: `render` with `sheet` on a deck (pptx-agent 0.1's `_render_sheet`): the slides tiled
 //! into one image, in order, each labelled `3 · s:258` (` · hidden` after a hidden slide's)
-//! with `ooxml_tools::tiles`. `sheet.width` is each tile's, `width` standing in for it; given
+//! with `ooxml_tools::tiles`; a layout or master its template view, `L2 Title Only`. `sheet.width` is each tile's, `width` standing in for it; given
 //! neither, tiles are 0.1's 360 px (a sheet is an overview: the width rule is a single slide's,
 //! main's ruling), and a width given is held to the slide's ceiling (decision
 //! render-width-smallest-text-2026-12-06), `sheet.shrunk` saying so. Tiles too wide or too tall
@@ -10,10 +10,10 @@
 //!
 //! Must not: draw but through the port ([`super::DeckDrawing`]).
 
-use super::{draw, drawing_of, entry_of, slides_of, with_facts};
+use super::{draw, drawing_of, views_of, with_facts, View};
 use crate::call::DeckCall;
 use ooxml_base::Cancel;
-use ooxml_slides::{Deck, SlideEntry, EMU_PER_POINT};
+use ooxml_slides::{Deck, EMU_PER_POINT};
 use ooxml_tools::tiles::{check_size, fit, png_size, tiling_of, Tile, TileAsk, TileOptions, Tiling, MIN_WIDTH};
 use ooxml_tools::{Done, File, ToolError};
 use ooxml_tools_shared::images::sheet_key;
@@ -28,42 +28,41 @@ pub(super) fn render_sheet(
     cancel: &dyn Cancel,
 ) -> Result<Done<Value>, ToolError> {
     let deck = call.deck;
-    let numbers = slides_of(deck, args.slides.as_deref().unwrap_or_default())?;
+    let views = views_of(deck, args.slides.as_deref().unwrap_or_default())?;
     let ask = TileAsk {
         name: "sheet",
         what: "slides",
         width: args.width,
         max_edge: call.limits.image_edge,
     };
-    let tiling = tiling(deck, numbers.len(), sheet, ask)?;
+    let tiling = tiling(deck, views.len(), sheet, ask)?;
     let drawing = drawing_of(call)?;
     // before drawing: a refused call costs nothing
     call.limits.check_images(1, drawing.budgets())?;
     let mut done = Done::new(format!(
         "Rendered {} slide(s) as one sheet, {} column(s) of {} px{}, labelled with number and id",
-        numbers.len(),
+        views.len(),
         tiling.columns,
         tiling.width,
         tiling.narrowed_note()
     ));
     let width = u32::try_from(tiling.width).unwrap_or(u32::MAX);
-    let (mut views, mut labels, mut keys, mut cached_tiles) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+    let (mut drawn_tiles, mut labels, mut keys, mut cached_tiles) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
     let mut fresh = Vec::new();
-    for &number in &numbers {
+    for view in &views {
         crate::check::stopped(cancel, "render")?;
-        let entry = entry_of(deck, number)?;
-        let drawn = draw(call, drawing, (number, entry), width, (&mut done.warnings, &mut fresh))?;
+        let drawn = draw(call, drawing, view, width, (&mut done.warnings, &mut fresh))?;
         let (w, h) = png_size(&drawn.png).ok_or_else(|| ToolError::internal("a tile is not a PNG", "render.sheet"))?;
         if drawn.cached {
-            cached_tiles.push(number);
+            cached_tiles.push(view.listed());
         }
-        labels.push(label(deck, number, entry));
+        labels.push(label(deck, view));
         keys.push(drawn.key);
-        views.push((drawn.png, i64::from(w), i64::from(h)));
+        drawn_tiles.push((drawn.png, i64::from(w), i64::from(h)));
     }
-    let heights: Vec<i64> = views.iter().map(|(_, _, h)| *h).collect();
+    let heights: Vec<i64> = drawn_tiles.iter().map(|(_, _, h)| *h).collect();
     check_size(&tiling, &heights, ask)?;
-    let tiles: Vec<Tile<'_>> = views
+    let tiles: Vec<Tile<'_>> = drawn_tiles
         .iter()
         .zip(&labels)
         .map(|((png, width, height), label)| Tile {
@@ -77,10 +76,7 @@ pub(super) fn render_sheet(
     let (png, cached) = drawing
         .sheet(key, &tiles, &tiling)
         .map_err(|e| ToolError::internal(format!("the sheet could not be drawn: {e}"), "render.sheet"))?;
-    let shown: Vec<String> = numbers
-        .iter()
-        .filter_map(|n| deck.slides().get(n - 1).map(|s| format!("s:{}", s.id)))
-        .collect();
+    let shown: Vec<String> = views.iter().map(View::shown).collect();
     let more = if shown.len() > 3 { ", ..." } else { "" };
     done.files.push(File {
         name: format!(
@@ -99,7 +95,7 @@ pub(super) fn render_sheet(
     if !cached && !cached_tiles.is_empty() {
         data.insert("cached_tiles".into(), json!(cached_tiles));
     }
-    with_facts(call, &numbers, (&mut done, data), cancel);
+    with_facts(call, &views, (&mut done, data), cancel);
     Ok(done)
 }
 
@@ -134,8 +130,12 @@ pub(super) fn held(tiling: Tiling, page_pt: f64) -> Tiling {
     tiling.narrowed(ceiling, &why)
 }
 
-/// A tile's label: `3 · s:258`, ` · hidden` after a hidden slide's.
-fn label(deck: &Deck, number: usize, entry: &SlideEntry) -> String {
+/// A tile's label: `3 · s:258`, ` · hidden` after a hidden slide's; `L2 Title Only`.
+fn label(deck: &Deck, view: &View<'_>) -> String {
+    let (number, entry) = match view {
+        View::Slide(number, entry) => (number, entry),
+        View::Template(t) => return format!("{} {}", t.key, t.name),
+    };
     let hidden = deck
         .package()
         .tree(&entry.part)

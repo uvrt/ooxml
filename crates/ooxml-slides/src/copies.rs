@@ -6,13 +6,17 @@
 //! relationships the copy uses carried to its part ([`with_relationships_carried`], 0.1's
 //! `_carry_relationships` within one package): a picture, media, a hyperlink or a slide link
 //! shared, a chart, a diagram or a tags part copied for the copy (with what it relates to,
-//! the shared kinds shared), through `ooxml_opc::write`'s one part copier.
+//! the shared kinds shared), through `ooxml_opc::write`'s one part copier; or a piece of
+//! another part or deck brought to a part ([`with_relationships_from`], 0.1's
+//! `_carry_relationships` across parts and packages: another deck's parts imported through
+//! `ooxml_opc::import`).
 //!
 //! Must not: place the copy, draw its ids (the ledger's) or decide that a shape is copied.
 
 use crate::ids::{CREATION_ID_URI, STAMP_URI};
 use crate::new_parts::{R, REL};
 use crate::SlidesError;
+use ooxml_opc::import::{Importer, Rules};
 use ooxml_opc::write::{with_copy_sharing, with_external_relationship, with_relationship};
 use ooxml_opc::{Package, Relationship};
 use ooxml_xml::view::{attr, local};
@@ -184,6 +188,16 @@ fn rebuilt(
     own.with_children(Children::from_vec(nodes))
 }
 
+/// Where a shape copied to a part comes from: a part of the same package (the part itself,
+/// for a shape copied within its slide), or a part of another package.
+#[derive(Clone, Copy)]
+pub enum Origin<'a> {
+    /// A part of the package the copy goes to.
+    Here(&'a str),
+    /// A part of another package.
+    Other(&'a Package, &'a str),
+}
+
 /// `package` with the relationships `shape` (a copy for the part `part`) uses carried to
 /// `part`, and the copy re-pointed at them (0.1's `_carry_relationships` within one deck):
 /// each relationship id named by an `r:` attribute or a diagram's `dsp:dataModelExt@relId`,
@@ -192,14 +206,49 @@ fn rebuilt(
 /// part ([`with_copy_sharing`], the shared kinds shared).
 ///
 /// # Errors
-/// [`SlidesError::Unwritable`] for a relationship `part` does not define or a shape cannot
-/// carry (a layout's, a master's, a notes page's or a theme's); the package's.
+/// As [`with_relationships_from`].
 pub fn with_relationships_carried(
     package: &Package,
     part: &str,
     shape: &Element,
 ) -> Result<(Package, Element), SlidesError> {
-    let held = package.relationships(part)?;
+    with_relationships_from(package, part, shape, Origin::Here(part))
+}
+
+/// `package` with the relationships `shape` (a piece of the part `origin` names, copied for
+/// the part `part`) uses carried to `part`, and the copy re-pointed at them (0.1's
+/// `_carry_relationships`): from a part of the same package as [`with_relationships_carried`]
+/// carries them; from another package, an external one as one to the same address, any other
+/// as one to the part imported (`ooxml_opc::import`: media shared by their bytes, a part
+/// imported once per call).
+///
+/// # Errors
+/// [`SlidesError::Unwritable`] for a relationship the origin's part does not define, one a
+/// shape cannot carry (a layout's, a master's, a notes page's or a theme's), or a link to
+/// another slide carried into another deck; the package's.
+pub fn with_relationships_from(
+    package: &Package,
+    part: &str,
+    shape: &Element,
+    origin: Origin<'_>,
+) -> Result<(Package, Element), SlidesError> {
+    let (from, from_part) = match origin {
+        Origin::Here(from_part) => (package, from_part),
+        Origin::Other(from, from_part) => (from, from_part),
+    };
+    let held = from.relationships(from_part)?;
+    let refused = |r: &Relationship| is_one_of(&r.rel_type, &STRUCTURAL) || is_one_of(&r.rel_type, &["slide"]);
+    let media = |path: &str| path.starts_with("ppt/media/");
+    let mut importer = match origin {
+        Origin::Here(_) => None,
+        Origin::Other(from, _) => Some(Importer::new(
+            from,
+            Rules {
+                refused: &refused,
+                shared_by_bytes: &media,
+            },
+        )?),
+    };
     let mut out = package.clone();
     let mut carried: HashMap<String, String> = HashMap::new();
     let mut failed: Option<SlidesError> = None;
@@ -221,7 +270,7 @@ pub fn with_relationships_carried(
         for (namespace, name, id) in names {
             let new = match carried.get(&id) {
                 Some(new) => new.clone(),
-                None => match carry(&out, part, &held, &id) {
+                None => match carry(&out, part, (from_part, &held), &id, importer.as_mut()) {
                     Ok((with, new)) => {
                         out = with;
                         carried.insert(id.clone(), new.clone());
@@ -253,17 +302,19 @@ pub fn with_relationships_carried(
     }
 }
 
-/// The relationship `id` of `part` (as it was: `held`) made again from `part` for a copy
-/// (0.1's `_carry` within one package), and the new id.
+/// The relationship `id` of the part `from` (its relationships `held`) made again from `part`
+/// for a copy (0.1's `_carry`), and the new id: within one package where there is no
+/// `importer`, else imported from the importer's package.
 fn carry(
     package: &Package,
     part: &str,
-    held: &ooxml_opc::Relationships,
+    (from, held): (&str, &ooxml_opc::Relationships),
     id: &str,
+    importer: Option<&mut Importer<'_>>,
 ) -> Result<(Package, String), SlidesError> {
     let Some(relationship) = held.iter().find(|r| r.id == id) else {
         return Err(SlidesError::Unwritable(format!(
-            "the shapes use {id}, which {part} does not define"
+            "the shapes use {id}, which {from} does not define"
         )));
     };
     if relationship.external {
@@ -285,10 +336,15 @@ fn carry(
             "the shapes use {id}, which leads to no part"
         )));
     };
-    let (package, target) = if shared_on_duplicate(relationship) {
-        (package.clone(), target.to_owned())
-    } else {
-        with_copy_sharing(package, target, &shared_on_duplicate)?
+    let (package, target) = match importer {
+        Some(_) if is_one_of(&relationship.rel_type, &["slide"]) => {
+            return Err(SlidesError::Unwritable(
+                "a link to another slide cannot be copied into another deck; remove the link first".to_owned(),
+            ))
+        }
+        Some(importer) => importer.part(package, target)?,
+        None if shared_on_duplicate(relationship) => (package.clone(), target.to_owned()),
+        None => with_copy_sharing(package, target, &shared_on_duplicate)?,
     };
     Ok(with_relationship(&package, part, &relationship.rel_type, &target)?)
 }
