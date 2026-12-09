@@ -60,7 +60,11 @@ pub(super) fn row_map(sample_rows: usize, copy_rows: usize, first: bool, last: b
         return (0..copy_rows).collect();
     }
     let from = usize::from(first && sample_rows > 1);
-    let to = if last && sample_rows > 1 { sample_rows - 1 } else { sample_rows };
+    let to = if last && sample_rows > 1 {
+        sample_rows - 1
+    } else {
+        sample_rows
+    };
     let mut body: Vec<usize> = (from..to).collect();
     if body.is_empty() {
         body = (0..sample_rows).collect();
@@ -88,7 +92,9 @@ fn merges(row: &Element) -> Vec<[Option<&str>; 4]> {
 
 /// Whether a table option is on.
 fn on(properties: Option<&Element>, name: &str) -> bool {
-    properties.and_then(|p| attr(p, name)).is_some_and(|v| v == "1" || v == "true")
+    properties
+        .and_then(|p| attr(p, name))
+        .is_some_and(|v| v == "1" || v == "true")
 }
 
 /// The sample's table on the copy's frame `target`.
@@ -120,7 +126,9 @@ pub(super) fn follow_table(pair: &mut Pair<'_, '_>, sample: &Element, target: &m
 /// The table's columns: their widths the sample's (`column widths`) where it has as many as
 /// the sample's (`true`), else reported.
 fn columns(pair: &mut Pair<'_, '_>, theirs: &Element, mine: &mut Owned) -> bool {
-    let s_cols: Vec<&Element> = child(theirs, "tblGrid").map(|g| children(g, "gridCol").collect()).unwrap_or_default();
+    let s_cols: Vec<&Element> = child(theirs, "tblGrid")
+        .map(|g| children(g, "gridCol").collect())
+        .unwrap_or_default();
     let c_cols = mine.child("tblGrid").map(|g| g.places("gridCol")).unwrap_or_default();
     if s_cols.len() != c_cols.len() {
         pair.not_followed(
@@ -152,7 +160,12 @@ fn columns(pair: &mut Pair<'_, '_>, theirs: &Element, mine: &mut Owned) -> bool 
 /// The table's rows, each taking the design of the sample's row it maps to: its height, its
 /// cells' properties and text formatting (`row heights`, `cells`); rows merging cells unlike
 /// their sample row reported.
-fn rows(pair: &mut Pair<'_, '_>, theirs: &Element, mine: &mut Owned, properties: Option<&Element>) -> Result<(), Unbrought> {
+fn rows(
+    pair: &mut Pair<'_, '_>,
+    theirs: &Element,
+    mine: &mut Owned,
+    properties: Option<&Element>,
+) -> Result<(), Unbrought> {
     let sides = pair.sides;
     let s_rows: Vec<&Element> = children(theirs, "tr").collect();
     let c_rows = mine.places("tr");
@@ -166,7 +179,12 @@ fn rows(pair: &mut Pair<'_, '_>, theirs: &Element, mine: &mut Owned, properties:
             ),
         );
     }
-    let mapping = row_map(s_rows.len(), c_rows.len(), on(properties, "firstRow"), on(properties, "lastRow"));
+    let mapping = row_map(
+        s_rows.len(),
+        c_rows.len(),
+        on(properties, "firstRow"),
+        on(properties, "lastRow"),
+    );
     let (mut heights, mut cells) = (false, false);
     let mut unmerged = Vec::new();
     for (number, (at, source)) in c_rows.into_iter().zip(mapping).enumerate() {

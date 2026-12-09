@@ -207,13 +207,21 @@ pub(super) fn follow_pair(
 /// up with the sample's, each change named as the members' (`members' fill`).
 fn group(pair: &mut Pair<'_, '_>, sample: &Element, target: &mut Owned) -> Result<(), Unbrought> {
     shape_properties(pair, sample, target, ("grpSpPr", GROUP))?;
-    let theirs: Vec<&Element> = sample.child_elements().filter(|c| MEMBERS.contains(&local(c))).map(|c| &**c).collect();
+    let theirs: Vec<&Element> = sample
+        .child_elements()
+        .filter(|c| MEMBERS.contains(&local(c)))
+        .map(|c| &**c)
+        .collect();
     let mine: Vec<(usize, String)> = target
         .elements()
         .into_iter()
         .filter(|(_, name)| MEMBERS.contains(&name.as_str()))
         .collect();
-    if theirs.iter().map(|m| local(m)).ne(mine.iter().map(|(_, name)| name.as_str())) {
+    if theirs
+        .iter()
+        .map(|m| local(m))
+        .ne(mine.iter().map(|(_, name)| name.as_str()))
+    {
         pair.not_followed(
             STRUCTURE,
             format!(
@@ -228,7 +236,10 @@ fn group(pair: &mut Pair<'_, '_>, sample: &Element, target: &mut Owned) -> Resul
         let Some(member) = target.at(at) else { continue };
         let element = member.clone().close();
         let mut inner = Pair::new(pair.sides, pair.address);
-        let (s_read, c_read) = (SlideShape::read(s_member, None, None), SlideShape::read(&element, None, None));
+        let (s_read, c_read) = (
+            SlideShape::read(s_member, None, None),
+            SlideShape::read(&element, None, None),
+        );
         follow_pair(&mut inner, s_member, &s_read, member, &c_read)?;
         for what in &inner.what {
             if what.starts_with("members") {

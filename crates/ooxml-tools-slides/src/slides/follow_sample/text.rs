@@ -10,8 +10,8 @@
 //!
 //! Must not: read a deck, or decide which shapes follow.
 
-use super::canon::{canon, Canon, Targets};
 use super::bring::{Sides, Unbrought};
+use super::canon::{canon, Canon, Targets};
 use super::pair::{replace, Pair, STRUCTURE};
 use ooxml_schema::orders::local::{PARAGRAPH, RUN_PROPERTIES, TEXT_BODY};
 use ooxml_xml::owned::Owned;
@@ -306,13 +306,15 @@ fn with_own(
     // carried (main's ruling follow-no-stray-rels-2026-12-09; 0.1 carried them, then dropped
     // the links, leaving the relationships behind)
     let design = match design {
-        Some(d) => sides.bring(&d.with_children(Children::from_vec(
-            d.children()
-                .iter()
-                .filter(|n| !n.as_element().is_some_and(|e| OWN_CHILDREN.contains(&local(e))))
-                .cloned()
-                .collect(),
-        )))?,
+        Some(d) => sides.bring(
+            &d.with_children(Children::from_vec(
+                d.children()
+                    .iter()
+                    .filter(|n| !n.as_element().is_some_and(|e| OWN_CHILDREN.contains(&local(e))))
+                    .cloned()
+                    .collect(),
+            )),
+        )?,
         None => empty.clone(),
     };
     let name = renamed(design.name(), "rPr");

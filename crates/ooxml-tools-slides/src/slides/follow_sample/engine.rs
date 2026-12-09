@@ -263,10 +263,7 @@ impl Copy<'_> {
             ..CopyFollow::default()
         };
         // the matched pairs, in the matching's order: (sample place, copy place)
-        let matched: Vec<(usize, usize)> = groups
-            .iter()
-            .filter_map(|(t, m)| Some(((*t)?, (*m)?)))
-            .collect();
+        let matched: Vec<(usize, usize)> = groups.iter().filter_map(|(t, m)| Some(((*t)?, (*m)?))).collect();
         let moving: BTreeSet<usize> = moved(&matched)
             .into_iter()
             .filter_map(|i| matched.get(i).map(|(_, m)| *m))
@@ -290,7 +287,9 @@ impl Copy<'_> {
                 }
                 (None, Some((_, (shape, _)))) => {
                     if self.own(shape, &mut report) {
-                        report.removed.push(json!({"shape": self.address(self.id, shape), "name": shape.name}));
+                        report
+                            .removed
+                            .push(json!({"shape": self.address(self.id, shape), "name": shape.name}));
                         plan.removes.extend(shape.local.clone());
                     }
                 }

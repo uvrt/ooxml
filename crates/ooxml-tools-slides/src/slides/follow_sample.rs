@@ -260,7 +260,13 @@ pub fn find(sample: &Sample<'_>, deck: &Deck) -> Result<Found, NothingTells> {
         .slides()
         .iter()
         .filter(|entry| !sample.is(entry))
-        .map(|entry| (entry.id, layouts.of(entry), top_shapes(deck, &entry.part).unwrap_or_default()))
+        .map(|entry| {
+            (
+                entry.id,
+                layouts.of(entry),
+                top_shapes(deck, &entry.part).unwrap_or_default(),
+            )
+        })
         .collect();
     find_copies(
         &shapes,
@@ -287,7 +293,11 @@ impl SameLayout {
         SameLayout {
             sample: entry.layout.clone(),
             here,
-            names: if here { HashMap::new() } else { layout_names(sample_deck) },
+            names: if here {
+                HashMap::new()
+            } else {
+                layout_names(sample_deck)
+            },
             deck_names: if here { HashMap::new() } else { layout_names(deck) },
         }
     }

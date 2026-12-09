@@ -361,7 +361,14 @@ fn linked_run() -> Package {
         r#"<a:rPr lang="en-US" b="1"><a:hlinkClick r:id="rId9"/></a:rPr><a:t>Band label"#,
         1,
     );
-    let rels = String::from_utf8(package.read("ppt/slides/_rels/slide1.xml.rels").unwrap().unwrap().to_vec()).unwrap();
+    let rels = String::from_utf8(
+        package
+            .read("ppt/slides/_rels/slide1.xml.rels")
+            .unwrap()
+            .unwrap()
+            .to_vec(),
+    )
+    .unwrap();
     let rels = rels.replace(
         "</Relationships>",
         r#"<Relationship Id="rId9" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="https://example.com/" TargetMode="External"/></Relationships>"#,
@@ -377,7 +384,12 @@ fn a_sample_hyperlink_leaves_no_stray_relationship() {
     // dropped the link, leaving the relationship behind
     let package = linked_run();
     let limits = ooxml_tools::Limits::DEFAULT;
-    let (result, _, parts) = follow_step(&package, &json!({"doc": "d1", "sample": "s:256"}), DeckOthers::new(&Vec::<(String, Deck)>::new()), &limits);
+    let (result, _, parts) = follow_step(
+        &package,
+        &json!({"doc": "d1", "sample": "s:256"}),
+        DeckOthers::new(&Vec::<(String, Deck)>::new()),
+        &limits,
+    );
     assert!(matches!(result.outcome, Outcome::Done(_)));
     assert!(!parts.is_empty());
     for (part, bytes) in &parts {
@@ -393,14 +405,24 @@ fn an_unmoved_frame_in_a_placeholder_reports_no_box() {
     // the copy's chart's box; 0.1 compared a:xfrm with p:xfrm and reported (and wrote) a box
     let package = follow_deck("chart-in-table");
     let slide = String::from_utf8(package.read("ppt/slides/slide1.xml").unwrap().unwrap().to_vec()).unwrap();
-    let (from, to) = (slide.find("<p:graphicFrame>").unwrap(), slide.find("</p:graphicFrame>").unwrap());
+    let (from, to) = (
+        slide.find("<p:graphicFrame>").unwrap(),
+        slide.find("</p:graphicFrame>").unwrap(),
+    );
     let shape = r#"<p:sp><p:nvSpPr><p:cNvPr id="4" name="Data"/><p:cNvSpPr/><p:nvPr><p:ph idx="1"/></p:nvPr></p:nvSpPr><p:spPr><a:xfrm><a:off x="508000" y="1524000"/><a:ext cx="3810000" cy="2540000"/></a:xfrm></p:spPr></p:sp>"#;
     let slide = format!("{}{shape}{}", &slide[..from], &slide[to + "</p:graphicFrame>".len()..]);
     let package = package.with_bytes("ppt/slides/slide1.xml", Arc::from(slide.into_bytes()));
     let limits = ooxml_tools::Limits::DEFAULT;
     let arguments = json!({"doc": "d1", "sample": "s:256", "copies": ["s:257"]});
-    let (result, _, parts) = follow_step(&package, &arguments, DeckOthers::new(&Vec::<(String, Deck)>::new()), &limits);
-    let Outcome::Done(done) = result.outcome else { panic!("refused") };
+    let (result, _, parts) = follow_step(
+        &package,
+        &arguments,
+        DeckOthers::new(&Vec::<(String, Deck)>::new()),
+        &limits,
+    );
+    let Outcome::Done(done) = result.outcome else {
+        panic!("refused")
+    };
     let data = done.data.unwrap();
     assert_eq!(data["copies"][0]["changed"], json!(false), "{data}");
     assert_eq!(data["copies"][0]["not_followed"][0]["kind"], json!("own"), "{data}");
