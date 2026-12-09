@@ -296,8 +296,8 @@ impl Arrival {
     fn added(&self, tx: &mut Txn<'_, WordDoc>, name: Arc<str>) -> Result<Change, ArrivalError> {
         let ours = tx.doc().package().part(&name).is_some();
         if ours && !same_bytes(tx.doc().package(), &self.from, &name)? {
-            let to = crate::merging::fresh_name(tx.doc().package(), &self.from, &name);
-            let rels = crate::merging::targeting(tx.doc().package(), &name).map_err(EditError::from)?;
+            let to = ooxml_opc::merge::fresh_name(tx.doc().package(), &self.from, &name);
+            let rels = ooxml_opc::merge::targeting(tx.doc().package(), &name).map_err(EditError::from)?;
             tx.write(Change::Moved {
                 from: Arc::clone(&name),
                 to: Arc::from(to.as_str()),
@@ -321,7 +321,7 @@ impl Arrival {
         };
         let authors = crate::people::listed(tx.doc().package(), &ours).map_err(EditError::from)?;
         if *ours != *name {
-            let rels = crate::merging::targeting(tx.doc().package(), &ours).map_err(EditError::from)?;
+            let rels = ooxml_opc::merge::targeting(tx.doc().package(), &ours).map_err(EditError::from)?;
             tx.write(Change::Moved {
                 from: Arc::from(ours.as_str()),
                 to: Arc::clone(&name),
