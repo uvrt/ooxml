@@ -45,6 +45,15 @@ pub enum SheetsError {
     /// A file xlsx-agent 0.1 refuses to open as a workbook, and why.
     #[error("{}", .0.message())]
     Refused(crate::book::Refusal),
+    /// A cell format the workbook's `cellXfs` does not have (0.1's `IndexError`): `count`
+    /// formats there.
+    #[error("cell format {index} does not exist; the workbook has {count}")]
+    NoCellFormat {
+        /// The format asked for.
+        index: u32,
+        /// How many the workbook has.
+        count: usize,
+    },
     /// A value or position a cell cannot be written with (off the grid, text too long, a
     /// number that is not finite).
     #[error("{0}")]

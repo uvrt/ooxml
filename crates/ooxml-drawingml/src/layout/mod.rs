@@ -1305,6 +1305,10 @@ mod column_tests {
                 .collect()
         };
         assert_eq!(lines(None, false, RULES), [7.2, 7.2]);
+        for stated in ["just", "justLow", "dist", "thaiDist"] {
+            // Kept as stated by the reading, drawn from the left as `just` always was.
+            assert_eq!(lines(Some(stated), false, RULES), [7.2, 7.2], "{stated}");
+        }
         assert_eq!(lines(None, true, RULES), [41.5, 41.5]);
         assert_eq!(lines(Some("ctr"), true, RULES), lines(Some("ctr"), false, RULES));
         let unhonoured = LayoutRules {

@@ -18,6 +18,7 @@ use ooxml_scene::drawing_num;
 use ooxml_scene::feed::FeedPicture;
 use ooxml_scene::markup::{Attr, Child, Element, PictureRefs, Tag, Value};
 use ooxml_slides::{Deck, Sheet, SlideEntry, SlidesError};
+use ooxml_slides_layout::faces::slide_families;
 use ooxml_slides_layout::fields::Clock;
 use ooxml_slides_layout::{resolve_slide, Fitting, SheetParts};
 use std::collections::BTreeSet;
@@ -78,6 +79,9 @@ pub struct SlideSvg {
     /// The pictures the document names by reference, where it was asked to
     /// ([`RenderOptions::pictures_by_reference`]); else empty.
     pub pictures: PictureRefs,
+    /// The families its text and bullets name (`ooxml_slides_layout::faces::slide_families`):
+    /// which of the deck's embedded faces a raster needs to draw it.
+    pub families: BTreeSet<String>,
 }
 
 /// A slide document's parts ([`SlideSvg::parts`]).
@@ -165,7 +169,9 @@ pub fn render_slide(
     fitting.language = options.language.as_deref();
     let parts = SheetParts::of_slide(entry);
     let lowered = lower_sheet(deck, parts, Sheet::Slide(entry.id), &slide, &fitting)?;
-    Ok(Some(draw(deck, &lowered, fonts, options, "")))
+    let mut svg = draw(deck, &lowered, fonts, options, "");
+    svg.families = slide_families(&slide);
+    Ok(Some(svg))
 }
 
 /// `lowered`, a sheet of `deck` (a slide or a template view), drawn with `fonts`; `root_attrs`
@@ -244,6 +250,7 @@ pub(crate) fn draw(
         svg: parts.document(),
         parts,
         pictures,
+        families: BTreeSet::new(),
     }
 }
 

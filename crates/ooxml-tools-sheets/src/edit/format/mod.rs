@@ -918,6 +918,7 @@ fn invalid(call: &BookCall<'_>, message: &str, field: &str, fill: &[&str]) -> To
     ToolError::refusal(Refusal::InvalidArguments, message, again(call, fill)).at(field)
 }
 
+/// A library error as the workbook tools answer it (`edit::write_error`).
 fn internal(error: ooxml_sheets::SheetsError) -> ToolError {
-    ToolError::internal(error.to_string(), WHERE)
+    super::write_error(error, WHERE)
 }

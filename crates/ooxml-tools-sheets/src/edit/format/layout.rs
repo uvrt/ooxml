@@ -17,7 +17,7 @@ use ooxml_sheets::widths::{
     digit_known, digit_width, stored_width, Face, BASE_COLUMN_WIDTH, BASE_COLUMN_WIDTH_ABSENT, MAX_WIDTH,
     MEASURED_FONTS,
 };
-use ooxml_sheets::write::{number_text, Edges};
+use ooxml_sheets::write::{number_text, ColumnRuns, Edges};
 use ooxml_sheets::{Area, Cell, WorkbookWriter, MAX_COLUMN, MAX_ROW};
 use ooxml_tools::ToolError;
 use serde_json::{Map, Value};
@@ -82,29 +82,8 @@ pub(super) fn widths(
         let mut columns = writer.columns(name).map_err(internal)?;
         let part = item.sheet.part.clone().unwrap_or_default();
         for number in item.area.first.column..=item.area.last.column {
-            let (value, done) = match width {
-                None => {
-                    let Some(value) = fitted.widths.get(&(part.clone(), number)).copied() else {
-                        continue;
-                    };
-                    let text = number_text(value);
-                    let set = [
-                        ("width", Some(text.as_str())),
-                        ("bestFit", Some("1")),
-                        ("customWidth", Some("1")),
-                    ];
-                    (value, columns.set(number, number, &set, None))
-                }
-                Some(width) => {
-                    let value = stored_width(width, digit);
-                    let text = number_text(value);
-                    let set = [
-                        ("width", Some(text.as_str())),
-                        ("customWidth", Some("1")),
-                        ("bestFit", None),
-                    ];
-                    (value, columns.set(number, number, &set, None))
-                }
+            let Some((value, done)) = set_width(&mut columns, number, width, digit, &fitted, &part) else {
+                continue;
             };
             changed += u64::from(done);
             let letters = column_letters(number).map_err(|e| ToolError::internal(e.to_string(), super::WHERE))?;
@@ -125,6 +104,30 @@ pub(super) fn widths(
         out.insert("skipped".into(), Value::Object(fitted.skipped));
     }
     Ok(Part { out, changed, notes })
+}
+
+/// Column `number` given `width` characters (in the default widest `digit`), or with `None`
+/// its fitted width (`fitted`, by sheet `part`): the width written and whether it changed;
+/// `None` for a column no cell of which was measured.
+fn set_width(
+    columns: &mut ColumnRuns,
+    number: u32,
+    width: Option<f64>,
+    digit: u32,
+    fitted: &fit::Fitted,
+    part: &str,
+) -> Option<(f64, bool)> {
+    let (value, fit) = match width {
+        None => (fitted.widths.get(&(part.to_owned(), number)).copied()?, true),
+        Some(width) => (stored_width(width, digit), false),
+    };
+    let text = number_text(value);
+    let set = [
+        ("width", Some(text.as_str())),
+        ("customWidth", Some("1")),
+        ("bestFit", fit.then_some("1")),
+    ];
+    Some((value, columns.set(number, number, &set, None)))
 }
 
 /// The rows `given` names (whole rows, or a range's) given `height` points (0.1's

@@ -431,85 +431,11 @@ impl SheetEdit {
             .filter(|n| !n.as_element().is_some_and(|e| is(e, "pane") || is(e, "selection")))
             .cloned()
             .collect();
-        let mut front: Vec<Node> = Vec::new();
-        if rows > 0 || columns > 0 {
-            let top_left = Cell {
-                row: rows + 1,
-                column: columns + 1,
-            };
-            let reference = top_left.reference()?;
-            let (x, y) = (columns.to_string(), rows.to_string());
-            let active = match (rows > 0, columns > 0) {
-                (true, true) => "bottomRight",
-                (true, false) => "bottomLeft",
-                _ => "topRight",
-            };
-            let mut attributes: Vec<(&str, &str)> = Vec::new();
-            if columns > 0 {
-                attributes.push(("xSplit", &x));
-            }
-            if rows > 0 {
-                attributes.push(("ySplit", &y));
-            }
-            attributes.extend([
-                ("topLeftCell", reference.as_str()),
-                ("activePane", active),
-                ("state", "frozen"),
-            ]);
-            front.push(Node::Element(Arc::new(element(&view, "pane", &attributes, Vec::new()))));
-            let mut panes = Vec::new();
-            if columns > 0 {
-                panes.push((
-                    "topRight",
-                    Cell {
-                        row: 1,
-                        column: columns + 1,
-                    },
-                ));
-            }
-            if rows > 0 {
-                panes.push((
-                    "bottomLeft",
-                    Cell {
-                        row: rows + 1,
-                        column: 1,
-                    },
-                ));
-            }
-            if rows > 0 && columns > 0 {
-                panes.push(("bottomRight", top_left));
-            }
-            for (name, cell) in panes {
-                let at = cell.reference()?;
-                let attributes = [("pane", name), ("activeCell", at.as_str()), ("sqref", at.as_str())];
-                front.push(Node::Element(Arc::new(element(
-                    &view,
-                    "selection",
-                    &attributes,
-                    Vec::new(),
-                ))));
-            }
+        let mut front = if rows > 0 || columns > 0 {
+            frozen_panes(&view, rows, columns)?
         } else {
-            // decision xlsx-unfreeze-keeps-active-cell-2026-12-09: the active pane's selection
-            // stays as the sheet's own (Excel); else the first naming no pane (0.1)
-            let active = pane
-                .as_ref()
-                .map(|p| p.attribute(None, "activePane").unwrap_or("topLeft").to_owned());
-            let chosen = active
-                .and_then(|name| {
-                    selections
-                        .iter()
-                        .find(|s| s.attribute(None, "pane") == Some(name.as_str()))
-                })
-                .map(|s| without_attr(s, "pane"))
-                .or_else(|| {
-                    selections
-                        .iter()
-                        .find(|s| s.attribute(None, "pane").is_none())
-                        .map(|s| s.as_ref().clone())
-                });
-            front.extend(chosen.map(|s| Node::Element(Arc::new(s))));
-        }
+            unfrozen_selection(pane.as_deref(), &selections)
+        };
         front.append(&mut kept);
         let view = view.with_children(ooxml_xml::Children::from_vec(front));
         if before.as_deref() == Some(&view) || (before.is_none() && rows == 0 && columns == 0) {
@@ -546,4 +472,90 @@ impl SheetEdit {
         self.put_view(view);
         true
     }
+}
+
+/// The `pane` and `selection`s Excel's Freeze Panes writes for the top `rows` and left
+/// `columns` (at least one of them more than 0).
+fn frozen_panes(view: &Element, rows: u32, columns: u32) -> Result<Vec<Node>, SheetsError> {
+    let mut front: Vec<Node> = Vec::new();
+    let top_left = Cell {
+        row: rows + 1,
+        column: columns + 1,
+    };
+    let reference = top_left.reference()?;
+    let (x, y) = (columns.to_string(), rows.to_string());
+    let active = match (rows > 0, columns > 0) {
+        (true, true) => "bottomRight",
+        (true, false) => "bottomLeft",
+        _ => "topRight",
+    };
+    let mut attributes: Vec<(&str, &str)> = Vec::new();
+    if columns > 0 {
+        attributes.push(("xSplit", &x));
+    }
+    if rows > 0 {
+        attributes.push(("ySplit", &y));
+    }
+    attributes.extend([
+        ("topLeftCell", reference.as_str()),
+        ("activePane", active),
+        ("state", "frozen"),
+    ]);
+    front.push(Node::Element(Arc::new(element(view, "pane", &attributes, Vec::new()))));
+    let mut panes = Vec::new();
+    if columns > 0 {
+        panes.push((
+            "topRight",
+            Cell {
+                row: 1,
+                column: columns + 1,
+            },
+        ));
+    }
+    if rows > 0 {
+        panes.push((
+            "bottomLeft",
+            Cell {
+                row: rows + 1,
+                column: 1,
+            },
+        ));
+    }
+    if rows > 0 && columns > 0 {
+        panes.push(("bottomRight", top_left));
+    }
+    for (name, cell) in panes {
+        let at = cell.reference()?;
+        let attributes = [("pane", name), ("activeCell", at.as_str()), ("sqref", at.as_str())];
+        front.push(Node::Element(Arc::new(element(
+            view,
+            "selection",
+            &attributes,
+            Vec::new(),
+        ))));
+    }
+    Ok(front)
+}
+
+/// The selection an unfrozen sheet keeps.
+fn unfrozen_selection(pane: Option<&Element>, selections: &[Arc<Element>]) -> Vec<Node> {
+    // decision xlsx-unfreeze-keeps-active-cell-2026-12-09: the active pane's selection
+    // stays as the sheet's own (Excel); else the first naming no pane (0.1)
+    let active = pane
+        .as_ref()
+        .map(|p| p.attribute(None, "activePane").unwrap_or("topLeft").to_owned());
+    let chosen = active
+        .and_then(|name| {
+            selections
+                .iter()
+                .find(|s| s.attribute(None, "pane") == Some(name.as_str()))
+        })
+        .map(|s| without_attr(s, "pane"))
+        .or_else(|| {
+            selections
+                .iter()
+                .find(|s| s.attribute(None, "pane").is_none())
+                .map(|s| s.as_ref().clone())
+        });
+    chosen.map(|s| Node::Element(Arc::new(s))).into_iter().collect()
 }

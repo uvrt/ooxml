@@ -21,6 +21,7 @@ use ooxml_drawingml::drawable::{
 };
 use ooxml_scene::svg::escape;
 use ooxml_slides::{Deck, SlidesError, Template};
+use ooxml_slides_layout::faces::slide_families;
 use ooxml_slides_layout::resolve::{Element as Resolved, Kind};
 use ooxml_slides_layout::{resolve_template, Fitting, ResolvedTemplate, SheetParts, TemplateKind};
 
@@ -62,14 +63,12 @@ pub fn render_template(
     let (width, _) = deck.size();
     #[allow(clippy::cast_precision_loss)]
     let width = width as f64;
-    wireframe(&resolved, &mut lowered, width, &minor_latin(deck, &resolved)?);
-    Ok(Some(draw(
-        deck,
-        &lowered,
-        fonts,
-        options,
-        &root_attrs(deck, &resolved)?,
-    )))
+    let tag_family = minor_latin(deck, &resolved)?;
+    wireframe(&resolved, &mut lowered, width, &tag_family);
+    let mut svg = draw(deck, &lowered, fonts, options, &root_attrs(deck, &resolved)?);
+    svg.families = slide_families(&resolved.view);
+    svg.families.insert(tag_family);
+    Ok(Some(svg))
 }
 
 /// What a template view's root says about it: it is no slide (0.3.10's `data-template`,

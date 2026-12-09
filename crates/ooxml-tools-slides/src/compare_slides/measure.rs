@@ -4,8 +4,9 @@
 //! characters are drawn at, the autofit scale applied), colour and face (the most
 //! characters'), its text's layout (per level: alignment, line spacing, space before and
 //! after, bullet, each the level's first paragraph with text's or `mixed`; the frame's
-//! anchor, insets, autofit and direction), its fill and its outline's colour and width;
-//! with what a fix writes for each.
+//! anchor, insets, autofit and direction), its fill and its outline's colour and width; a
+//! table's rows, columns, cells' insets and borders ([`table_values`]); with what a fix
+//! writes for each.
 //!
 //! Must not: compare (`ooxml_slides::compare`) or change the deck.
 
@@ -17,24 +18,31 @@ use ooxml_base::pyfmt::{round, round2};
 use ooxml_colour::SourceColour;
 use ooxml_drawingml::drawable::Bullet;
 use ooxml_drawingml::read::colour::colour_node;
+use ooxml_drawingml::resolve::{Resolved, ResolvedOutline};
 use ooxml_drawingml::source::Fill;
 use ooxml_drawingml::text::Spacing;
-use ooxml_slides::compare::{number, Measure, Measured, Paragraph, Shape as Compared, PARAGRAPH, PROPERTIES};
+use ooxml_slides::compare::{
+    number, Measure, Measured, Paragraph, Shape as Compared, TableRows, PARAGRAPH, PROPERTIES,
+};
 use ooxml_slides::matching::SlideShape;
+use ooxml_slides::table::{cell, column_widths, flags, regions, row_heights, rows, table_of};
 use ooxml_slides::EMU_PER_POINT;
 use ooxml_slides_layout::text::{ResolvedBody, ResolvedParagraph};
 use ooxml_slides_layout::text_chain::{Layer, Source};
-use ooxml_slides_layout::{FillSource, Kind, SheetContext};
-use ooxml_xml::view::{attr, child, children};
+use ooxml_slides_layout::{FillSource, Kind, Paint, SheetContext, TableCellLook, TableLook};
+use ooxml_xml::view::{attr, child};
+use ooxml_xml::Element;
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 
-/// The values of `shape` (on the slide `slide`), read as `read`, in `context`.
+/// The values of `shape` (on the slide `slide`), read as `read`, in `context`; `text_heights`
+/// the height each row of the slide's tables needs for its text, by the table's path.
 pub(crate) fn measure(
     slide: u32,
     shape: &Shape<'_>,
     read: &SlideShape,
     context: Option<&SheetContext<'_>>,
+    text_heights: &dyn Fn() -> Vec<(Vec<usize>, Vec<i64>)>,
 ) -> Compared {
     let address = format!("{slide}.{}", read.local.as_deref().unwrap_or_default());
     let mut out = Compared {
@@ -43,6 +51,7 @@ pub(crate) fn measure(
         values: BTreeMap::new(),
         paragraphs: Vec::new(),
         overrides: Vec::new(),
+        table: None,
     };
     let placeholder = shape.placeholder.is_some();
     if let Some(bounds) = read.bounds {
@@ -65,6 +74,14 @@ pub(crate) fn measure(
         }
     }
     let resolved = context.and_then(|c| Some((c, c.shape(&shape.path)?)));
+    if let Some(table) = table_of(shape.element) {
+        let look = resolved.as_ref().and_then(|(_, r)| match &r.kind {
+            Kind::Table(look) => Some(&**look),
+            _ => None,
+        });
+        let needed = text_heights().into_iter().find(|(path, _)| *path == shape.path);
+        table_values(&mut out, table, look, needed.map(|(_, rows)| rows));
+    }
     if read.kind == "shape" {
         if let Some((context, resolved)) = &resolved {
             if let Some(body) = body_of(resolved) {
@@ -216,14 +233,14 @@ fn text_values(
         out.overrides = overrides_of(body).keys().map(|(level, _)| *level).collect();
     }
     if !sizes.is_empty() {
-        layout_values(out, shape, body);
+        layout_values(out, body);
     }
     if let Some(key) = dominant(&colours) {
         if let Some((_, fix, source)) = colour_fix.iter().find(|(k, ..)| k == key) {
             let value = Measured {
-                value: Measure::Text(key.clone()),
                 source: placeholder.then_some(*source),
                 fix: Some(Value::from(fix.as_str())),
+                ..Measured::of(Measure::Text(key.clone()))
             };
             set(out, "color", 0, value);
         }
@@ -239,22 +256,13 @@ fn has_text(paragraph: &ResolvedParagraph) -> bool {
 
 /// The text's layout as drawn: per level the first paragraph with text's, `mixed` where
 /// another of the level differs; and the frame's.
-///
-/// The chain reads an alignment or anchor PowerPoint draws as another (`dist` as `just`,
-/// `just` as `t`) as the one drawn; the shape's own value is reported as written.
-fn layout_values(out: &mut Compared, shape: &Shape<'_>, body: &ResolvedBody) {
-    let text_body = child(shape.element, "txBody");
-    let own: Vec<Option<&str>> = text_body
-        .into_iter()
-        .flat_map(|b| children(b, "p"))
-        .map(|p| child(p, "pPr").and_then(|p| attr(p, "algn")))
-        .collect();
+fn layout_values(out: &mut Compared, body: &ResolvedBody) {
     let mut levels: BTreeMap<i64, Vec<Layout>> = BTreeMap::new();
-    for (index, paragraph) in body.paragraphs.iter().enumerate().filter(|(_, p)| has_text(p)) {
+    for paragraph in body.paragraphs.iter().filter(|p| has_text(p)) {
         levels
             .entry(paragraph.properties.level.clamp(0, 8))
             .or_default()
-            .push(paragraph_layout(paragraph, own.get(index).copied().flatten()));
+            .push(paragraph_layout(paragraph));
     }
     for (level, seen) in &levels {
         for (index, name) in PARAGRAPH.iter().enumerate() {
@@ -274,10 +282,7 @@ fn layout_values(out: &mut Compared, shape: &Shape<'_>, body: &ResolvedBody) {
         }
     }
     let p = &body.properties;
-    let stated = text_body
-        .and_then(|b| child(b, "bodyPr"))
-        .and_then(|b| attr(b, "anchor"));
-    let anchor = anchor_name(stated.unwrap_or(&p.anchor));
+    let anchor = anchor_name(&p.anchor);
     let fix = matches!(anchor, "top" | "middle" | "bottom").then(|| json!({"anchor": anchor}));
     set(
         out,
@@ -313,11 +318,10 @@ fn measure_of(value: &Value) -> Measure {
 /// A paragraph's [`PARAGRAPH`] values, each with what a fix writes for it.
 type Layout = [(Value, Option<Value>); 5];
 
-/// A paragraph's [`PARAGRAPH`] values, each with the `ppt_format_text` keys that give it;
-/// `own_align` its own `a:pPr@algn` as written.
-fn paragraph_layout(paragraph: &ResolvedParagraph, own_align: Option<&str>) -> Layout {
+/// A paragraph's [`PARAGRAPH`] values, each with the `ppt_format_text` keys that give it.
+fn paragraph_layout(paragraph: &ResolvedParagraph) -> Layout {
     let p = &paragraph.properties;
-    let align = match own_align.or(p.alignment.as_deref()).unwrap_or("l") {
+    let align = match p.alignment.as_deref().unwrap_or("l") {
         "l" => "left",
         "ctr" => "center",
         "r" => "right",
@@ -404,4 +408,200 @@ fn fill(source: Option<&FillSource>, context: &SheetContext<'_>) -> Option<Measu
             Some(other) => kind(other),
         },
     }
+}
+
+/// A table's values (0.1's `_table_values`): with the Header Row flag on, its header row's
+/// drawn height, fill and text size; its body rows' height (the height most of them are
+/// drawn at, the least of those tied) with their count; its columns' widths; its cells'
+/// insets and borders (the most common of each). A row is drawn at its stored height, or at
+/// what its text needs (`needed`) where that is more.
+fn table_values(out: &mut Compared, table: &Element, look: Option<&TableLook>, needed: Option<Vec<i64>>) {
+    let stored = row_heights(table);
+    let heights: Vec<i64> = match needed {
+        Some(needed) if needed.len() == stored.len() => stored.iter().zip(needed).map(|(s, n)| (*s).max(n)).collect(),
+        _ => stored,
+    };
+    let header = flags(table).on("first_row") && heights.len() > 1;
+    out.table = Some(TableRows {
+        rows: rows(table).count(),
+        header,
+    });
+    if let (true, Some(first)) = (header, heights.first()) {
+        let height = Measured {
+            fix: Some(number(exact(emu(*first)))),
+            ..Measured::of(Measure::Number(points(emu(*first))))
+        };
+        set(out, "header_h", 0, height);
+        if let Some(fill) = look.and_then(header_fill) {
+            set(out, "header_fill", 0, text(&fill, Some(&fill)));
+        }
+        if let Some(size) = look.and_then(header_size) {
+            set(out, "header_size", 0, Measured::of(Measure::Number(size)));
+        }
+    }
+    let body: Vec<(f64, i64)> = heights
+        .iter()
+        .skip(usize::from(header))
+        .map(|h| (points(emu(*h)), *h))
+        .collect();
+    let mut counts: Weights<f64> = Vec::new();
+    for (at, _) in &body {
+        weigh(&mut counts, *at, 1);
+    }
+    let most = counts.iter().map(|(_, n)| *n).max();
+    let typical = counts
+        .iter()
+        .filter(|(_, n)| Some(*n) == most)
+        .map(|(v, _)| *v)
+        .min_by(f64::total_cmp);
+    if let Some((typical, height)) = typical.and_then(|t| body.iter().find(|(at, _)| *at == t)) {
+        let row = Measured {
+            fix: Some(number(exact(emu(*height)))),
+            rows: Some(body.len()),
+            ..Measured::of(Measure::Number(*typical))
+        };
+        set(out, "row_h", 0, row);
+    }
+    let widths = column_widths(table);
+    let value = Measure::Series(widths.iter().map(|w| points(emu(*w))).collect());
+    let fix = widths.iter().map(|w| number(exact(emu(*w)))).collect();
+    set(
+        out,
+        "widths",
+        0,
+        Measured {
+            fix: Some(fix),
+            ..Measured::of(value)
+        },
+    );
+    if let Some(sides) = cell_insets(table, widths.len()) {
+        set(out, "insets", 0, Measured::of(Measure::Series(sides)));
+    }
+    if let Some(borders) = look.and_then(borders) {
+        set(out, "borders", 0, Measured::of(Measure::Text(borders)));
+    }
+}
+
+/// EMU as a float.
+#[allow(clippy::cast_precision_loss, reason = "a table's EMU are far below 2^52")]
+fn emu(value: i64) -> f64 {
+    value as f64
+}
+
+/// The text size most of the header row's characters are drawn at (its cells' own, a
+/// merged-over cell left out).
+fn header_size(look: &TableLook) -> Option<f64> {
+    let mut sizes: Weights<f64> = Vec::new();
+    for cell in look.rows.first()?.cells.iter().filter(|c| !spanned(c)) {
+        for paragraph in cell.text.iter().flat_map(|t| &t.paragraphs) {
+            for run in &paragraph.runs {
+                let weight = run.text.trim().chars().count();
+                if weight > 0 {
+                    weigh(&mut sizes, run.properties.font_size.unwrap_or(18.0), weight);
+                }
+            }
+        }
+    }
+    dominant(&sizes).copied()
+}
+
+/// The insets (left, top, right, bottom, points) most of the table's cells have, a cell a
+/// merge covers left out: each its `a:tcPr` margins, else PowerPoint's defaults.
+fn cell_insets(table: &Element, columns: usize) -> Option<Vec<f64>> {
+    let mut insets: Weights<Vec<f64>> = Vec::new();
+    let merged = regions(table);
+    let grid = (0..rows(table).count()).flat_map(|row| (0..columns).map(move |column| (row, column)));
+    for (row, column) in grid {
+        let covered = merged
+            .iter()
+            .any(|r| r.contains(row, column) && (r.top, r.left) != (row, column));
+        if covered {
+            continue;
+        }
+        let properties = cell(table, row, column).and_then(|c| child(c, "tcPr"));
+        let side = |name: &str, default: i64| {
+            let stated = properties
+                .and_then(|p| attr(p, name))
+                .and_then(|v| v.parse::<i64>().ok());
+            points(emu(stated.unwrap_or(default)))
+        };
+        let sides = vec![
+            side("marL", 91_440),
+            side("marT", 45_720),
+            side("marR", 91_440),
+            side("marB", 45_720),
+        ];
+        weigh(&mut insets, sides, 1);
+    }
+    dominant(&insets).cloned()
+}
+
+/// EMU as points to four decimals: a fix's length, which gives back the EMU it came from.
+fn exact(emu: f64) -> f64 {
+    round(emu / EMU_PER_POINT, 4)
+}
+
+/// Whether a cell is covered by another's merge.
+fn spanned(cell: &TableCellLook) -> bool {
+    cell.h_merge || cell.v_merge
+}
+
+/// A resolved fill as compared: `#RRGGBB`, `none`, or its kind.
+fn paint(fill: Option<&Resolved>) -> String {
+    match fill {
+        None | Some(Resolved::None) => "none".into(),
+        Some(Resolved::Solid(colour)) => hex(colour.rgb),
+        Some(Resolved::Gradient(_)) => "gradient".into(),
+        Some(Resolved::Pattern { .. }) => "pattern".into(),
+        Some(Resolved::Image(_)) => "image".into(),
+    }
+}
+
+/// The fill most of the header row's cells are drawn with (their own, else the table
+/// style's).
+fn header_fill(look: &TableLook) -> Option<String> {
+    let mut fills: Weights<String> = Vec::new();
+    for cell in look.rows.first()?.cells.iter().filter(|c| !spanned(c)) {
+        weigh(&mut fills, paint(cell.fill.as_ref().map(|p: &Paint| &p.fill)), 1);
+    }
+    dominant(&fills).cloned()
+}
+
+/// The cells' borders as drawn, the most common line on each side: `1 #FFFFFF` (points and
+/// colour) where every side has the same, else `top 1 #FFFFFF; bottom none; ...`.
+fn borders(look: &TableLook) -> Option<String> {
+    let mut sides: [(&str, Weights<String>); 4] = [
+        ("top", Vec::new()),
+        ("bottom", Vec::new()),
+        ("left", Vec::new()),
+        ("right", Vec::new()),
+    ];
+    for cell in look.rows.iter().flat_map(|r| &r.cells).filter(|c| !spanned(c)) {
+        let b = &cell.borders;
+        for ((_, weights), line) in sides.iter_mut().zip([&b.top, &b.bottom, &b.left, &b.right]) {
+            weigh(weights, border(line.as_ref()), 1);
+        }
+    }
+    let common: Vec<(&str, &String)> = sides
+        .iter()
+        .filter_map(|(side, weights)| Some((*side, dominant(weights)?)))
+        .collect();
+    let (_, first) = common.first()?;
+    if common.iter().all(|(_, v)| v == first) {
+        return Some((*first).clone());
+    }
+    let each: Vec<String> = common.iter().map(|(side, v)| format!("{side} {v}")).collect();
+    Some(each.join("; "))
+}
+
+/// One side's line: `none`, or its width (points) and paint.
+fn border(line: Option<&ResolvedOutline>) -> String {
+    let Some(line) = line else {
+        return "none".into();
+    };
+    let drawn = paint(line.fill.as_ref());
+    if drawn == "none" || line.width == 0.0 {
+        return "none".into();
+    }
+    format!("{} {drawn}", number(points(line.width)))
 }

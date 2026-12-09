@@ -14,15 +14,16 @@
 //! Must not: name a value, a text or a formula in a reply or a refusal.
 
 use super::set_cells::{calculation, number_of, thousands, Given, Target, Writes, MAX_CELLS};
-use super::{edit_error, read_again, BookEdit, Head, Prepared};
+use super::{edit_error, read_again, write_error, BookEdit, Head, Prepared};
 use crate::args::XlsxWriteTable;
 use crate::call::{not_supported, BookCall};
 use ooxml_sheets::address::{
     column_letters, format_cell, format_range, format_sheet, parse_address, Address, Kind, Span,
 };
 use ooxml_sheets::book::SheetEntry;
+use ooxml_sheets::cells::{read_area, ValueType};
 use ooxml_sheets::write::with_shared_strings;
-use ooxml_sheets::{Area, Cell, WorkbookWriter, MAX_COLUMN, MAX_ROW};
+use ooxml_sheets::{Area, Cell, MAX_COLUMN, MAX_ROW};
 use ooxml_tools::{Done, ErrorCode, Failure, Refusal, ToolError, ToolResult, TryCall, WayOut};
 use ooxml_xml::view::py_space;
 use serde_json::{Map, Value};
@@ -224,14 +225,14 @@ impl BookEdit for WriteTable<'_> {
                 .flatten()
                 .any(|v| matches!(v, Some(Given::Text(_) | Given::Markdown(_))));
         let package = match text {
-            true => with_shared_strings(head.package).map_err(internal)?,
+            true => with_shared_strings(head.package).map_err(sheets_error)?,
             false => None,
         };
-        let mut writer = Writes::writer(head, package.unwrap_or_else(|| head.package.clone()))?;
-        let problems = self.block_problems(head, &mut writer, sheet, &label, area)?;
+        let problems = self.block_problems(head, sheet, &label, area)?;
         if !problems.is_empty() {
             return Err(self.refused(&problems));
         }
+        let writer = Writes::writer(head, package.unwrap_or_else(|| head.package.clone()))?;
         let header: Vec<Given> = headers.into_iter().map(Given::Text).collect();
         let blank = Given::Blank;
         let targets = self.targets(sheet, origin, width, &header, &blank);
@@ -262,7 +263,7 @@ impl BookEdit for WriteTable<'_> {
                 })?
         };
         prepared.out = self.reply(&label, area, origin, !header.is_empty(), &prepared.out);
-        let tables = head.book.tables().map_err(internal)?;
+        let tables = head.book.tables().map_err(sheets_error)?;
         prepared.reads.extend(sheet.part.iter().cloned());
         prepared
             .reads
@@ -427,13 +428,12 @@ impl WriteTable<'_> {
     fn block_problems(
         &self,
         head: &Head<'_>,
-        writer: &mut WorkbookWriter,
         sheet: &SheetEntry,
         label: &str,
         area: Area,
     ) -> Result<Vec<Problem>, ToolError> {
         let mut problems = Vec::new();
-        for table in head.book.tables().map_err(internal)?.iter() {
+        for table in head.book.tables().map_err(sheets_error)?.iter() {
             let Some(found) = table.area.filter(|a| table.sheet == sheet.name && meets(*a, area)) else {
                 continue;
             };
@@ -457,23 +457,24 @@ impl WriteTable<'_> {
         if self.overwrite {
             return Ok(problems);
         }
-        let name = sheet.stored_name();
-        let mut held = 0;
-        'rows: for row in area.first.row..=area.last.row {
-            for column in area.first.column..=area.last.column {
-                if writer.is_empty(name, Cell { row, column }).map_err(internal)? {
-                    continue;
-                }
-                problems.push((
-                    "not_empty",
-                    format_cell(label, row, column),
-                    Some("it holds a value or a formula: overwrite=True writes over it".into()),
-                ));
-                held += 1;
-                if held == MAX_LISTED {
-                    break 'rows;
-                }
-            }
+        // read as the streamed pass types the cells (0.1's `with_content`), only where the
+        // sheet holds any: a strict sheet's too, which the writer does not open
+        let Some(held) = facts.used.and_then(|used| overlap(used, area)) else {
+            return Ok(problems);
+        };
+        let cells = read_area(head.book, sheet, held, head.settings).map_err(sheets_error)?;
+        let holding = cells
+            .rows
+            .iter()
+            .flatten()
+            .flatten()
+            .filter(|c| c.t != ValueType::Blank || c.formula.is_some());
+        for found in holding.take(MAX_LISTED) {
+            problems.push((
+                "not_empty",
+                format_cell(label, found.cell.row, found.cell.column),
+                Some("it holds a value or a formula: overwrite=True writes over it".into()),
+            ));
         }
         Ok(problems)
     }
@@ -583,6 +584,20 @@ fn nothing_written(head: &Head<'_>) -> Value {
     Value::Object(out)
 }
 
+/// The cells areas `a` and `b` share; `None` where they share none.
+fn overlap(a: Area, b: Area) -> Option<Area> {
+    meets(a, b).then(|| Area {
+        first: Cell {
+            row: a.first.row.max(b.first.row),
+            column: a.first.column.max(b.first.column),
+        },
+        last: Cell {
+            row: a.last.row.min(b.last.row),
+            column: a.last.column.min(b.last.column),
+        },
+    })
+}
+
 /// Whether two areas share a cell.
 fn meets(a: Area, b: Area) -> bool {
     !(a.last.row < b.first.row
@@ -591,8 +606,9 @@ fn meets(a: Area, b: Area) -> bool {
         || b.last.column < a.first.column)
 }
 
-fn internal(error: ooxml_sheets::SheetsError) -> ToolError {
-    ToolError::internal(error.to_string(), WHERE)
+/// A library error as 0.1 answered it ([`write_error`]).
+fn sheets_error(error: ooxml_sheets::SheetsError) -> ToolError {
+    write_error(error, WHERE)
 }
 
 #[cfg(test)]

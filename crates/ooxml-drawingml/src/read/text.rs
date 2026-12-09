@@ -50,7 +50,10 @@ pub fn body_properties(body: Option<a::BodyProperties<'_>>) -> Option<BodyProper
     let anchor = match body.anchor().unwrap_or("") {
         "ctr" => Some("ctr"),
         "b" => Some("b"),
-        "t" | "just" | "dist" => Some("t"),
+        "t" => Some("t"),
+        // Stated as their own: PowerPoint draws them at the top (the layout's `_`).
+        "just" => Some("just"),
+        "dist" => Some("dist"),
         _ => None,
     };
     let properties = BodyProperties {
@@ -174,7 +177,11 @@ pub fn paragraph_properties(p: Option<a::ParagraphProperties<'_>>) -> Option<Par
         "l" => Some("l"),
         "ctr" => Some("ctr"),
         "r" => Some("r"),
-        "just" | "justLow" | "dist" => Some("just"),
+        // Stated as their own: drawn as PowerPoint draws them (the layout's `_`, at the left).
+        "just" => Some("just"),
+        "justLow" => Some("justLow"),
+        "dist" => Some("dist"),
+        "thaiDist" => Some("thaiDist"),
         _ => None,
     };
     let tabs: Vec<TabStop> = p

@@ -243,6 +243,16 @@ impl FontLoader {
         self
     }
 
+    /// Every face of `set`, after those loaded so far and in its order, their bytes shared with
+    /// `set`, not read again: a host's files and folders, read once, after a document's own
+    /// faces (resvg-py's order: the system's, the files handed over, then the folders).
+    pub fn set(&mut self, set: &FontSet) -> &mut FontLoader {
+        for face in set.database.faces() {
+            self.database.push_face_info(face.clone());
+        }
+        self
+    }
+
     /// Every face of the file `path` names in `store`, read through the port.
     ///
     /// # Errors
