@@ -119,6 +119,6 @@ def test_the_system_folders_are_resvgs_for_each_platform(platform, monkeypatch):
         assert found is None                    # fontconfig's
     elif platform == "darwin":
         assert found[:2] == ["/Library/Fonts", "/System/Library/Fonts"]
-        assert found[-1] == "/home/someone/Library/Fonts"
+        assert found[-1] == os.path.join("/home/someone", "Library/Fonts")
     else:
         assert found[0].endswith("Fonts") and len(found) == 3
