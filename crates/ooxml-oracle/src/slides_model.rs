@@ -513,10 +513,10 @@ pub(crate) fn walk(py: &J, rs: &J, path: &mut Vec<String>, at: &str, out: &mut V
 }
 
 /// A difference from 0.3.10 a decision admits (`frozen/pptx2svg/models-known.json`,
-/// `text-known.json`, `scene-known.json`): a field's value (`field`, `python`, `rust`), every
-/// field of an element whose layout placeholder Rust matched where 0.3.10 matched none
-/// (`chain`), or a scene golden drawn as the SVG `golden` (repository-relative) holds in place
-/// of 0.3.10's (`case`).
+/// `text-known.json`, `scene-known.json`, `chart-known.json`): a field's value (`field`,
+/// `python`, `rust`), every field of an element whose layout placeholder Rust matched where
+/// 0.3.10 matched none (`chain`), or a scene or chart golden drawn as the SVG `golden`
+/// (repository-relative) holds in place of 0.3.10's (`case`).
 #[derive(Debug, Clone)]
 pub struct Known {
     /// The decision id (registered in `decisions.toml`).
@@ -527,7 +527,7 @@ pub struct Known {
     pub value: Option<(String, J, J)>,
     /// Whether it admits an element whose chain only Rust matched.
     pub chain: bool,
-    /// The scene case (`<scene>-<rules>`) and the SVG it is drawn as in place of 0.3.10's.
+    /// The scene or chart case (`<name>-<rules>`) and the SVG it is drawn as in place of 0.3.10's.
     pub case: Option<(String, String)>,
 }
 
