@@ -115,6 +115,10 @@ id = "png-encoder-bytes-equal-pixels-2026-12-05"
 reason = "PNG fallbacks rasterised from SVG are pixel-equal to 0.1; only the encoder's bytes differ; main's ruling"
 
 [[decision]]
+id = "ppt-legacy-comments-listed-2026-12-09"
+reason = "ppt_comments list also reads the legacy comments PowerPoint 16.106 shows and keeps on a save (observations/comments.json), read only; main's T7a ruling"
+
+[[decision]]
 id = "protected-way-out-2026-12-06"
 reason = "a locked cell's refusal names a way out that exists; 0.1 named wb.unprotect_sheet, a Python call no tool gives; main's ruling"
 

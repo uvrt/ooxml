@@ -645,4 +645,4 @@ mod set_theme;
 pub use set_theme::set_theme;
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
