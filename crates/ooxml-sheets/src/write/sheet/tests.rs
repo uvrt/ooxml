@@ -33,7 +33,9 @@ fn sheet(staged: bool) -> SheetEdit {
 fn strings() -> Option<Strings> {
     Some(Strings::new(
         "xl/sharedStrings.xml".to_owned(),
-        tree(&format!("<sst {NS} count=\"1\" uniqueCount=\"1\"><si><t>a</t></si><extLst/></sst>")),
+        tree(&format!(
+            "<sst {NS} count=\"1\" uniqueCount=\"1\"><si><t>a</t></si><extLst/></sst>"
+        )),
     ))
 }
 
@@ -42,7 +44,9 @@ fn strings() -> Option<Strings> {
 fn writes(seed: u64) -> Vec<(Cell, Write)> {
     let mut state = seed;
     let mut next = move |n: u64| {
-        state = state.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
+        state = state
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
         (state >> 33) % n
     };
     (0..60)
@@ -70,7 +74,8 @@ fn written(staged: bool, seed: u64, flush_at: Option<usize>) -> (Vec<u8>, Vec<u8
             edit.flush().expect("flushed");
         }
         if n == 30 {
-            edit.move_cell(Cell { row: 5, column: 3 }, Cell { row: 11, column: 4 }).expect("moved");
+            edit.move_cell(Cell { row: 5, column: 3 }, Cell { row: 11, column: 4 })
+                .expect("moved");
         }
     }
     edit.measure().expect("measured");
@@ -85,7 +90,11 @@ fn staged_rows_give_the_sheet_rows_written_in_place_give() {
         let direct = written(false, seed, None);
         let text = |(a, b): (Vec<u8>, Vec<u8>)| (String::from_utf8(a), String::from_utf8(b));
         assert_eq!(text(written(true, seed, None)), text(direct.clone()), "seed {seed}");
-        assert_eq!(text(written(true, seed, Some(17))), text(direct), "seed {seed}, flushed between");
+        assert_eq!(
+            text(written(true, seed, Some(17))),
+            text(direct),
+            "seed {seed}, flushed between"
+        );
     }
 }
 
@@ -104,31 +113,40 @@ fn every_reader_of_the_rows_sees_the_staged_ones() {
     let new = Cell { row: 7, column: 2 };
     let mut edit = sheet(true);
     let mut table = strings();
-    edit.set_value(new, &Write::Number(8.0), None, &mut table).expect("written");
-    assert_eq!(edit.value(new, table.as_ref()).expect("read"), Some(Value::Integer(8.0)));
+    edit.set_value(new, &Write::Number(8.0), None, &mut table)
+        .expect("written");
+    assert_eq!(
+        edit.value(new, table.as_ref()).expect("read"),
+        Some(Value::Integer(8.0))
+    );
     assert!(!edit.staged.as_ref().is_some_and(super::Staged::is_empty));
     // the shared formula scan flushes (a cell holding one: row 3's)
     let xml = format!(
         "<worksheet {NS}><sheetData><row r=\"3\"><c r=\"A3\"><f t=\"shared\" ref=\"A3:A4\" si=\"0\">B3</f><v>1</v></c></row></sheetData></worksheet>"
     );
     let mut shared = SheetEdit::new("p".to_owned(), "S", tree(&xml)).expect("a sheet");
-    shared.set_value(new, &Write::Number(8.0), None, &mut table).expect("written");
+    shared
+        .set_value(new, &Write::Number(8.0), None, &mut table)
+        .expect("written");
     let master = Cell { row: 3, column: 1 };
     assert!(shared.shared_group(master).expect("scanned").is_some());
     assert!(shared.staged.as_ref().is_some_and(super::Staged::is_empty));
     // the locked-cell scan flushes
-    edit.set_value(Cell { row: 12, column: 1 }, &Write::Number(1.0), None, &mut table).expect("written");
+    edit.set_value(Cell { row: 12, column: 1 }, &Write::Number(1.0), None, &mut table)
+        .expect("written");
     let locks = super::Locked::of(std::iter::empty::<&ooxml_xml::Element>());
     edit.unlocked(&locks, "Sheet1", 10).expect("scanned");
     assert!(edit.staged.as_ref().is_some_and(super::Staged::is_empty));
     // the dimension and the root flush
-    edit.set_value(Cell { row: 14, column: 5 }, &Write::Number(1.0), None, &mut table).expect("written");
+    edit.set_value(Cell { row: 14, column: 5 }, &Write::Number(1.0), None, &mut table)
+        .expect("written");
     edit.measure().expect("measured");
     assert!(edit.staged.as_ref().is_some_and(super::Staged::is_empty));
     let text = String::from_utf8(edit.root().expect("flushed").write()).expect("utf-8");
     assert!(text.contains(r#"<dimension ref="A2:E14"/>"#), "{text}");
     assert!(text.contains(r#"<row r="14"><c r="E14"><v>1</v></c></row>"#), "{text}");
-    edit.set_value(Cell { row: 15, column: 1 }, &Write::Number(1.0), None, &mut table).expect("written");
+    edit.set_value(Cell { row: 15, column: 1 }, &Write::Number(1.0), None, &mut table)
+        .expect("written");
     let text = String::from_utf8(edit.root().expect("flushed").write()).expect("utf-8");
     assert!(text.contains(r#"<row r="15">"#), "{text}");
 }
@@ -142,5 +160,8 @@ fn added_strings_go_in_before_the_extension_list_at_once() {
     assert_eq!(table.add("b"), 1);
     assert_eq!(table.item(2).map(|e| crate::items::item_text(e)), Some("c".to_owned()));
     let text = String::from_utf8(table.root().write()).expect("utf-8");
-    assert!(text.ends_with("<si><t>a</t></si><si><t>b</t></si><si><t>c</t></si><extLst/></sst>"), "{text}");
+    assert!(
+        text.ends_with("<si><t>a</t></si><si><t>b</t></si><si><t>c</t></si><extLst/></sst>"),
+        "{text}"
+    );
 }
