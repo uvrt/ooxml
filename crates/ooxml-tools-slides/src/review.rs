@@ -142,7 +142,10 @@ pub fn comments(args: &Comments, call: &DeckCall<'_>) -> ToolResult<Value> {
         let error = ToolError::refusal(
             Refusal::InvalidArguments,
             format!("{action} needs items"),
-            WayOut::call(retry_with(call, "items[0].comment", Value::from("c:3F2A9C1B"))),
+            WayOut::call(match args.action {
+                CommentsAction::Add => retry_with(call, "items[0].target", Value::from("s:256")),
+                _ => retry_with(call, "items[0].comment", Value::from("c:3F2A9C1B")),
+            }),
         );
         return ToolResult::failed(error.at("items"));
     };
@@ -237,6 +240,44 @@ struct Doing<'a> {
 }
 
 impl Doing<'_> {
+    /// `package` with item `at`'s thread added (`add`).
+    fn add(
+        &self,
+        package: &ooxml_opc::Package,
+        args: &Comments,
+        item: &CommentsItem,
+        at: &str,
+        made: &mut Made,
+    ) -> Result<ooxml_opc::Package, ToolError> {
+        let target = need(self.call, item.target.as_deref(), &format!("{at}.target"), "s:256")?;
+        let text = need(
+            self.call,
+            item.text.as_deref(),
+            &format!("{at}.text"),
+            "Is this the Q3 figure?",
+        )?;
+        let (slide, shape) = self.target(target, &format!("{at}.target"))?;
+        let author = need(self.call, args.author.as_deref(), "author", "Dana Reviewer")?;
+        checked(self.call, text, "a comment needs text", &format!("{at}.text"))?;
+        checked(self.call, author, "a comment needs an author", "author")?;
+        let (after, id) = with_thread(
+            package,
+            self.presentation,
+            self.slides,
+            &slide,
+            shape.as_ref(),
+            text,
+            self.writing(author),
+        )
+        .map_err(|e| internal(&e))?;
+        let address = address_of(&id);
+        made.created.push(address.clone());
+        if let Some(name) = item.ref_.as_deref().filter(|r| !r.is_empty()) {
+            made.refs.push((name.to_owned(), address));
+        }
+        Ok(after)
+    }
+
     /// `package` with one item done.
     fn item(
         &self,
@@ -248,33 +289,7 @@ impl Doing<'_> {
     ) -> Result<ooxml_opc::Package, ToolError> {
         let at = format!("items[{index}]");
         if args.action == CommentsAction::Add {
-            let target = need(self.call, item.target.as_deref(), &format!("{at}.target"), "s:256")?;
-            let text = need(
-                self.call,
-                item.text.as_deref(),
-                &format!("{at}.text"),
-                "Is this the Q3 figure?",
-            )?;
-            let (slide, shape) = self.target(target, &format!("{at}.target"))?;
-            let author = need(self.call, args.author.as_deref(), "author", "Dana Reviewer")?;
-            checked(self.call, text, "a comment needs text", &format!("{at}.text"))?;
-            checked(self.call, author, "a comment needs an author", "author")?;
-            let (after, id) = with_thread(
-                package,
-                self.presentation,
-                self.slides,
-                &slide,
-                shape.as_ref(),
-                text,
-                self.writing(author),
-            )
-            .map_err(|e| internal(&e))?;
-            let address = address_of(&id);
-            made.created.push(address.clone());
-            if let Some(name) = item.ref_.as_deref().filter(|r| !r.is_empty()) {
-                made.refs.push((name.to_owned(), address));
-            }
-            return Ok(after);
+            return self.add(package, args, item, &at, made);
         }
         let identifier = need(
             self.call,

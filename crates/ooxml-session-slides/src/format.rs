@@ -547,7 +547,16 @@ impl FormatDoc for SlidesDoc {
             .unwrap_or_default()
             .into_iter()
             .filter_map(|entry| match entry {
-                Entry::Sheet { address, .. } => Some(address),
+                // review comments change no drawing: a sheet whose only change is its comments is
+                // not measured (0.1 reads a comment's address, `c:...`, as no slide)
+                Entry::Sheet {
+                    address,
+                    made,
+                    shapes,
+                    whole,
+                    notes,
+                    ..
+                } if made.is_some() || !shapes.is_empty() || whole || notes => Some(address),
                 _ => None,
             })
             .collect();
