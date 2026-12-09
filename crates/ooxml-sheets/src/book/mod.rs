@@ -485,6 +485,19 @@ impl Workbook {
         })
     }
 
+    /// The calculated columns of `table` (its part's `calculatedColumnFormula`s, ECMA-376
+    /// Part 1, §18.5.1.1, as 0.1's `edit/tables.py` `_facts` reads them): each column's place
+    /// among the `tableColumn`s and its formula's text, an array formula's left out.
+    ///
+    /// # Errors
+    /// The table part's XML error.
+    pub fn calculated_columns(&self, table: &Table) -> Result<Vec<(usize, String)>, SheetsError> {
+        Ok(match self.package.tree(&table.part)? {
+            Some(tree) => tables::calculated(tree.root()),
+            None => Vec::new(),
+        })
+    }
+
     /// Shared string `index`'s text, as ooxml-edit reads it (the chart tools').
     ///
     /// # Errors

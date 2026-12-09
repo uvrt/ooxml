@@ -6,6 +6,7 @@
 //! Must not: commit anything (the session's editor does), or name a value, a text or a
 //! formula in a refusal.
 
+mod append;
 mod checked;
 mod dated;
 mod format;

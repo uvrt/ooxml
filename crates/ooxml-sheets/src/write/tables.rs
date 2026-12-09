@@ -3,9 +3,13 @@
 //! number as Excel writes it), keeps its own name where the header is empty or not text, and
 //! is made unique, ignoring case, with a number after it.
 //!
-//! Must not: move or resize a table, or name a column of a table without a header row.
+//! Also a table grown over rows appended below it ([`grown`], xlsx-agent 0.1.43's
+//! `edit/tables.py` `_grow`): its `ref` set to the area, its AutoFilter's to the same less
+//! the totals rows.
+//!
+//! Must not: move a table, or name a column of a table without a header row.
 
-use super::nodes::{replace_child, with_attr};
+use super::nodes::{places, replace_child, with_attr};
 use super::sheet::{number_text, SheetEdit};
 use super::strings::Strings;
 use crate::{Area, Cell, SheetsError, Value};
@@ -92,4 +96,27 @@ pub(crate) fn synced(
         }
     }
     Ok(changed.then(|| replace_child(root, at, Node::Element(Arc::new(columns)))))
+}
+
+/// The table whose root is `root` grown to `area` (0.1's `_grow`): its `ref`, and its
+/// AutoFilter's `ref` the area less the last `totals` rows (a filter never holds a totals
+/// row), each set whatever it was.
+///
+/// # Errors
+/// [`SheetsError::Unsupported`] for an area off the grid.
+pub(crate) fn grown(root: &Element, area: Area, totals: u32) -> Result<Element, SheetsError> {
+    let mut table = with_attr(root, "ref", &area.reference()?);
+    let filter = places(&table, "autoFilter").next().map(|(at, f)| (at, Arc::clone(f)));
+    if let Some((at, filter)) = filter {
+        let rows = Area {
+            first: area.first,
+            last: Cell {
+                row: area.last.row.saturating_sub(totals),
+                column: area.last.column,
+            },
+        };
+        let filter = with_attr(&filter, "ref", &rows.reference()?);
+        table = replace_child(&table, at, Node::Element(Arc::new(filter)));
+    }
+    Ok(table)
 }
