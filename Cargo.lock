@@ -840,6 +840,7 @@ version = "0.1.0"
 dependencies = [
  "ooxml-base",
  "ooxml-colour",
+ "ooxml-derive",
  "ooxml-drawingml",
  "ooxml-fonts",
  "ooxml-opc",

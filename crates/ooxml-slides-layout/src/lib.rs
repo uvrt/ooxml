@@ -37,6 +37,7 @@ pub mod facts;
 pub mod fields;
 pub mod fit;
 pub mod items;
+pub mod laid;
 pub mod layout_facts;
 pub mod placeholder;
 pub mod resolve;

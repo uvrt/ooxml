@@ -28,6 +28,7 @@ use ooxml_slides::touched::{Entry, SheetKind};
 use ooxml_slides::validate::Validator;
 use ooxml_slides::{is_deck, Deck, PartModels, SlidesError, EMU_PER_POINT};
 use ooxml_slides_layout::faces::FaceMemo;
+use ooxml_slides_layout::laid::LayoutMemo;
 use ooxml_slides_render::SlideRaster;
 use ooxml_store::{Caller, OpTxn, Store};
 use ooxml_tools::problems::Validation;
@@ -123,6 +124,7 @@ impl Format for SlidesFormat {
             folders: self.folders.clone(),
             checks,
             faces: FaceMemo::default(),
+            layouts: LayoutMemo::new(Arc::new(Budget(Arc::clone(&env.context.budget)))),
             validator,
             images: SlideImages::new(
                 Some(Arc::clone(&env.context.budget)),
@@ -188,6 +190,10 @@ pub struct SlidesDoc {
     /// Its embedded faces' measure tables, kept across its versions until an edit changes
     /// the faces it lists or their font parts.
     faces: FaceMemo,
+    /// Its text bodies laid out, kept across its versions until an edit changes a body, its
+    /// frame or what it is measured with: a text edit lays out the shape it wrote again, not
+    /// every body on its slide.
+    layouts: LayoutMemo,
     /// What its versions' validation found, kept by what each problem was found from, so
     /// that a version is validated again only where its edits wrote.
     validator: Validator,
@@ -278,6 +284,7 @@ impl SlidesDoc {
             clock,
             folders: self.folders.as_deref(),
             faces: Some(&self.faces),
+            layouts: Some(&self.layouts),
         };
         let checked = (&self.validation_of(deck), renumbered);
         ooxml_tools_slides::checks::deck_checks(deck, touched, measuring, &self.min_text_size, checked)
@@ -443,6 +450,7 @@ impl FormatDoc for SlidesDoc {
                 memo: Some(&memo),
                 folders: self.folders.as_deref(),
                 faces: Some(&self.faces),
+                layouts: Some(&self.layouts),
             },
             opened: opened.as_ref(),
             others: ooxml_tools_slides::DeckOthers::new(&others),
