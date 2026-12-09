@@ -24,7 +24,9 @@ fn opened(edits: &[(&str, &str, &str)]) -> (Session, DocId) {
     }
     let bytes = package.save().unwrap();
     let s = session();
-    let id = s.open(Arc::from(bytes.as_slice()), DocKind::Xlsx, "orders.xlsx").unwrap();
+    let id = s
+        .open(Arc::from(bytes.as_slice()), DocKind::Xlsx, "orders.xlsx")
+        .unwrap();
     (s, id)
 }
 
@@ -44,7 +46,10 @@ fn refused(done: &Value) -> (String, String, Value) {
     assert_eq!(done["ok"], json!(false), "{done}");
     let e = &done["error"];
     (
-        e["details"]["code"].as_str().unwrap_or(e["code"].as_str().unwrap()).to_owned(),
+        e["details"]["code"]
+            .as_str()
+            .unwrap_or(e["code"].as_str().unwrap())
+            .to_owned(),
         e["field"].as_str().unwrap_or_default().to_owned(),
         e["details"]["addresses"].clone(),
     )
@@ -59,7 +64,13 @@ fn rows_appended_grow_the_table_fill_its_calculated_column_and_move_its_totals_r
     assert_eq!(done["ok"], json!(true), "{done}");
     let data = &done["data"];
     assert_eq!(
-        [&data["range"], &data["table"], &data["table_range"], &data["totals"], &data["filled"]],
+        [
+            &data["range"],
+            &data["table"],
+            &data["table_range"],
+            &data["totals"],
+            &data["filled"]
+        ],
         [
             &json!("Orders!A5:D6"),
             &json!("Orders"),
@@ -69,12 +80,24 @@ fn rows_appended_grow_the_table_fill_its_calculated_column_and_move_its_totals_r
         ]
     );
     assert_eq!(done["summary"], json!("Appended 2 row(s) to Orders: Orders!A5:D6"));
-    assert_eq!(done["warnings"], json!(["headers ignored: the table's columns name its cells"]));
+    assert_eq!(
+        done["warnings"],
+        json!(["headers ignored: the table's columns name its cells"])
+    );
     let table = part(&s, &d, TABLE);
-    assert!(table.contains(r#"ref="A1:D7""#) && table.contains(r#"<autoFilter ref="A1:D6"/>"#), "{table}");
+    assert!(
+        table.contains(r#"ref="A1:D7""#) && table.contains(r#"<autoFilter ref="A1:D6"/>"#),
+        "{table}"
+    );
     let sheet = part(&s, &d, SHEET);
-    assert!(sheet.contains(r#"<c r="D7"><f>SUBTOTAL(109,Orders[Total])</f>"#), "{sheet}");
-    assert!(sheet.contains(r#"<c r="A7" t="s">"#), "the totals label moved down: {sheet}");
+    assert!(
+        sheet.contains(r#"<c r="D7"><f>SUBTOTAL(109,Orders[Total])</f>"#),
+        "{sheet}"
+    );
+    assert!(
+        sheet.contains(r#"<c r="A7" t="s">"#),
+        "the totals label moved down: {sheet}"
+    );
     assert!(
         sheet.contains(r#"<c r="D5"><f>Orders[[#This Row],[Qty]]*Orders[[#This Row],[Price]]</f>"#),
         "{sheet}"
@@ -92,25 +115,49 @@ fn what_lies_below_or_refers_to_the_totals_row_is_refused_with_nothing_changed()
     let (s, d) = opened(&[(SHEET, "</sheetData>", note)]);
     let done = append(&s, &d, json!({"at": "t:Orders", "rows": two}));
     assert_eq!(refused(&done), ("not_empty".into(), "at".into(), json!(["Orders!B7"])));
-    assert_eq!(append(&s, &d, json!({"at": "t:Orders", "rows": row}))["ok"], json!(true));
+    assert_eq!(
+        append(&s, &d, json!({"at": "t:Orders", "rows": row}))["ok"],
+        json!(true)
+    );
 
     let by_address = r#"<c r="F1"><f>D5*2</f><v>1</v></c>"#;
-    let (s, d) = opened(&[(SHEET, r#"<c r="F1"><f>SUM(Orders[Total])</f><v>146.5</v></c>"#, by_address)]);
+    let (s, d) = opened(&[(
+        SHEET,
+        r#"<c r="F1"><f>SUM(Orders[Total])</f><v>146.5</v></c>"#,
+        by_address,
+    )]);
     let done = append(&s, &d, json!({"at": "t:Orders", "rows": row}));
-    assert_eq!(refused(&done), ("totals_referenced".into(), "rows".into(), json!(["Orders!F1"])));
+    assert_eq!(
+        refused(&done),
+        ("totals_referenced".into(), "rows".into(), json!(["Orders!F1"]))
+    );
     let message = done["error"]["message"].as_str().unwrap();
-    assert!(message.starts_with("something refers to the table's totals row by address"), "{message}");
+    assert!(
+        message.starts_with("something refers to the table's totals row by address"),
+        "{message}"
+    );
     assert_eq!(s.snapshot(&d).unwrap().number(), 0);
 
     let whole = r#"<c r="F1"><f>SUM(D:D)</f><v>1</v></c>"#;
     let (s, d) = opened(&[(SHEET, r#"<c r="F1"><f>SUM(Orders[Total])</f><v>146.5</v></c>"#, whole)]);
-    assert_eq!(append(&s, &d, json!({"at": "t:Orders", "rows": row}))["ok"], json!(true), "a whole column follows");
+    assert_eq!(
+        append(&s, &d, json!({"at": "t:Orders", "rows": row}))["ok"],
+        json!(true),
+        "a whole column follows"
+    );
 
     let protection = r#"</sheetData><sheetProtection sheet="1"/>"#;
     let (s, d) = opened(&[(SHEET, "</sheetData>", protection)]);
     let done = append(&s, &d, json!({"at": "t:Orders", "rows": row}));
-    assert_eq!(refused(&done), ("protected".into(), "rows".into(), json!(["Orders!A1:D5"])));
-    assert_eq!(done["error"]["try_call"]["arguments"]["at"], json!("Orders!A6"), "{done}");
+    assert_eq!(
+        refused(&done),
+        ("protected".into(), "rows".into(), json!(["Orders!A1:D5"]))
+    );
+    assert_eq!(
+        done["error"]["try_call"]["arguments"]["at"],
+        json!("Orders!A6"),
+        "{done}"
+    );
 }
 
 #[test]
@@ -119,7 +166,10 @@ fn a_target_or_rows_that_name_no_append_are_refused_in_01s_words() {
     let done = append(&s, &d, json!({"at": "t:Nope", "rows": [[{"text": "a"}]]}));
     assert_eq!(refused(&done), ("bad_address".into(), "at".into(), json!(["t:Nope"])));
     let message = done["error"]["message"].as_str().unwrap();
-    assert!(message.contains("no table 'Nope'; the tables are ['Orders']"), "{message}");
+    assert!(
+        message.contains("no table 'Nope'; the tables are ['Orders']"),
+        "{message}"
+    );
     let wide = json!([[{"text": "a"}, {"text": "b"}, {"text": "c"}, {"text": "d"}, {"text": "e"}]]);
     let done = append(&s, &d, json!({"at": "t:Orders", "rows": wide}));
     assert_eq!(refused(&done), ("bad_value".into(), "rows".into(), json!(["rows[0]"])));

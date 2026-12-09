@@ -72,7 +72,14 @@ pub(super) fn append(
         },
     };
     let edited = editor.run(&edit)?;
-    let text = |key: &str| edited.out.get(key).and_then(Value::as_str).unwrap_or_default().to_owned();
+    let text = |key: &str| {
+        edited
+            .out
+            .get(key)
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_owned()
+    };
     let count = edited.out.get("rows").and_then(Value::as_u64).unwrap_or_default();
     let mut done = Done::new(format!(
         "Appended {count} row(s) to {}: {}",
@@ -141,8 +148,16 @@ impl BookEdit for Append<'_> {
         }
         if head.book.strict() {
             // as set_cells' plan, before a cell is read
-            return Err(edit_error("strict", None, &[], &[], 0, &[], read_again(self.writes.doc, "describe"))
-                .at("rows"));
+            return Err(edit_error(
+                "strict",
+                None,
+                &[],
+                &[],
+                0,
+                &[],
+                read_again(self.writes.doc, "describe"),
+            )
+            .at("rows"));
         }
         let tables = head.book.tables().map_err(sheets_error)?;
         let table = self.table(&tables)?;
@@ -195,11 +210,7 @@ impl BookEdit for Append<'_> {
             })?;
         let out = self.reply(&growth, &filled, &prepared.out);
         let reads = Self::reads(head, &growth, prepared.reads);
-        Ok(Prepared {
-            out,
-            reads,
-            ..prepared
-        })
+        Ok(Prepared { out, reads, ..prepared })
     }
 }
 
@@ -215,7 +226,11 @@ impl Append<'_> {
             return Err(self.refused(&[(
                 "bad_address",
                 shown,
-                Some(format!("no table {}; the tables are [{}]", repr_str(given), names.join(", "))),
+                Some(format!(
+                    "no table {}; the tables are [{}]",
+                    repr_str(given),
+                    names.join(", ")
+                )),
             )]));
         };
         if table.area.is_none() || table.kind != "worksheet" {
@@ -234,7 +249,9 @@ impl Append<'_> {
     /// Where `table` grows (0.1's `_append_table` before its problems): each row no wider than
     /// the table, and the table not past the sheet's last row.
     fn growth<'h>(&self, head: &Head<'h>, table: &'h Table) -> Result<Growth<'h>, ToolError> {
-        let area = table.area.ok_or_else(|| ToolError::internal("a table without its area", WHERE))?;
+        let area = table
+            .area
+            .ok_or_else(|| ToolError::internal("a table without its area", WHERE))?;
         let sheet = head
             .book
             .sheets()
@@ -391,7 +408,10 @@ impl Append<'_> {
                 problems.push((
                     "totals_referenced",
                     at.clone(),
-                    Some("a totals cell's formula refers to cells by address, which would not take in the new rows".into()),
+                    Some(
+                        "a totals cell's formula refers to cells by address, which would not take in the new rows"
+                            .into(),
+                    ),
                 ));
             }
             let moved = Cell {
@@ -425,9 +445,7 @@ impl Append<'_> {
                         row: row + growth.count,
                         column,
                     };
-                    writer
-                        .move_cell(name, Cell { row, column }, to)
-                        .map_err(sheets_error)?;
+                    writer.move_cell(name, Cell { row, column }, to).map_err(sheets_error)?;
                 }
             }
             writer.invalidate_calculation();
@@ -524,7 +542,10 @@ impl Append<'_> {
             },
         };
         let mut out = Map::new();
-        out.insert("range".into(), Value::from(format_range(label, Some(rows), Span::Cells)));
+        out.insert(
+            "range".into(),
+            Value::from(format_range(label, Some(rows), Span::Cells)),
+        );
         out.insert("rows".into(), Value::from(self.rows.len()));
         out.insert("table".into(), Value::from(growth.table.name.as_str()));
         out.insert(
@@ -539,7 +560,10 @@ impl Append<'_> {
                 },
                 last: growth.grown.last,
             };
-            out.insert("totals".into(), Value::from(format_range(label, Some(moved), Span::Cells)));
+            out.insert(
+                "totals".into(),
+                Value::from(format_range(label, Some(moved), Span::Cells)),
+            );
         }
         if !filled.is_empty() {
             out.insert("filled".into(), Value::from(filled.to_vec()));

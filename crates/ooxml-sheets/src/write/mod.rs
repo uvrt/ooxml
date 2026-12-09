@@ -604,7 +604,9 @@ impl WorkbookWriter {
     /// # Errors
     /// [`SheetsError::InvalidWrite`] where there is no such table part; an area off the grid.
     pub fn grow_table(&mut self, part: &str, area: Area, totals: u32) -> Result<(), SheetsError> {
-        let root = self.table_root(part)?.ok_or_else(|| SheetsError::InvalidWrite(format!("no table part {part}")))?;
+        let root = self
+            .table_root(part)?
+            .ok_or_else(|| SheetsError::InvalidWrite(format!("no table part {part}")))?;
         let grown = tables::grown(&root, area, totals)?;
         self.tables.insert(part.to_owned(), Arc::new(grown));
         Ok(())

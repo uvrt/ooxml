@@ -49,7 +49,11 @@ pub fn referring(book: &Workbook, sheet: &SheetEntry, area: Area, limit: usize) 
                 continue; // a cell of the area's own: read on its own
             }
             if reaches(&text, own, &sheet.name, area, spread(formula)) {
-                out.push(if at.is_empty() { label.clone() } else { format!("{label}!{at}") });
+                out.push(if at.is_empty() {
+                    label.clone()
+                } else {
+                    format!("{label}!{at}")
+                });
                 if out.len() >= limit {
                     return Ok(out);
                 }
@@ -120,7 +124,10 @@ fn reaches(text: &str, own: bool, sheet: &str, area: Area, spread: (u32, u32)) -
 /// The lowest and highest line two ends of a reference reach (an end with none: from the
 /// first line, or to `top`).
 fn ends(a: Option<u32>, b: Option<u32>, top: u32) -> (u32, u32) {
-    (a.unwrap_or(1).min(b.unwrap_or(1)), a.unwrap_or(top).max(b.unwrap_or(top)))
+    (
+        a.unwrap_or(1).min(b.unwrap_or(1)),
+        a.unwrap_or(top).max(b.unwrap_or(top)),
+    )
 }
 
 /// Whether either end moves along rows (`rows`) or columns when the formula is filled.

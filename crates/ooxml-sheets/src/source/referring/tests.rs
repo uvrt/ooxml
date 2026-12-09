@@ -19,10 +19,19 @@ fn a_reference_reaches_the_area_on_its_sheet_only() {
     assert!(!reaches("D5*2", false, "Orders", totals, (0, 0)));
     assert!(reaches("orders!D5*2", false, "Orders", totals, (0, 0)));
     assert!(!reaches("Other!D5*2", true, "Orders", totals, (0, 0)));
-    assert!(!reaches("SUM(D:D)", true, "Orders", totals, (0, 0)), "a whole column follows");
+    assert!(
+        !reaches("SUM(D:D)", true, "Orders", totals, (0, 0)),
+        "a whole column follows"
+    );
     assert!(reaches("SUM(4:6)", true, "Orders", totals, (0, 0)), "whole rows do not");
     assert!(!reaches("D4", true, "Orders", totals, (0, 0)));
-    assert!(reaches("D4", true, "Orders", totals, (1, 0)), "a shared formula's group reaches on");
+    assert!(
+        reaches("D4", true, "Orders", totals, (1, 0)),
+        "a shared formula's group reaches on"
+    );
     assert!(!reaches("$D$4", true, "Orders", totals, (1, 0)));
-    assert!(reaches("A2#", true, "Orders", totals, (0, 0)), "a spill runs to the sheet's end");
+    assert!(
+        reaches("A2#", true, "Orders", totals, (0, 0)),
+        "a spill runs to the sheet's end"
+    );
 }

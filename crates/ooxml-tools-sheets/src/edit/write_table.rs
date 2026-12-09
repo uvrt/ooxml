@@ -522,7 +522,10 @@ pub(super) fn block_problems(
     let mut problems = Vec::new();
     for table in head.book.tables().map_err(sheets_error)?.iter() {
         let own = skip == Some(table.part.as_str());
-        let Some(found) = table.area.filter(|a| !own && table.sheet == sheet.name && meets(*a, area)) else {
+        let Some(found) = table
+            .area
+            .filter(|a| !own && table.sheet == sheet.name && meets(*a, area))
+        else {
             continue;
         };
         problems.push((
