@@ -340,8 +340,8 @@ impl HostSession {
     }
 
     /// Step 9: the handler, run by the document's format on the version the call reads, with
-    /// what the host does around it (check's numbers), the call's `datasets` handed to it
-    /// and back.
+    /// what the host does around it (check's numbers, `style_by_value`'s choice), the call's
+    /// `datasets` handed to it and back.
     fn handler(
         &self,
         entry: &Entry,
@@ -351,6 +351,9 @@ impl HostSession {
         datasets: &mut CallDatasets,
         retry: &TryCall,
     ) -> (ToolResult<Value>, Option<ooxml_session::CallMade>) {
+        if let Err(error) = self.style_values((entry.name(), doc), &arguments, context, retry) {
+            return (self.refused_at_read(error, doc, context), None);
+        }
         let access = self.hand_datasets(datasets, Some(doc), context, retry);
         let ran = self.run_handler(entry, doc, arguments, context, retry);
         Self::datasets_back(access, context, datasets);

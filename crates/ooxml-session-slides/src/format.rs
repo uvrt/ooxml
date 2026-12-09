@@ -156,6 +156,10 @@ impl Format for SlidesFormat {
         true
     }
 
+    fn gives_scale_values(&self) -> bool {
+        true
+    }
+
     fn new_document(&self, made: &NewDocument<'_>, env: &OpenEnv<'_>) -> Result<Vec<u8>, ToolError> {
         crate::new_deck::new_deck(made, env)
     }
@@ -450,6 +454,7 @@ impl FormatDoc for SlidesDoc {
             date: run.date,
             batch: run.txn.is_some(),
             written: &run.context.values.written,
+            styled: run.context.values.styled.as_ref(),
             blobs: run.context.blobs.as_deref(),
             pictures: ooxml_tools_pictures::PictureInputs {
                 assets: run.context.assets.as_deref(),
@@ -619,6 +624,27 @@ impl FormatDoc for SlidesDoc {
 
     /// The texts a check of numbers reads in a deck (`ooxml_tools_slides::check::number_texts`):
     /// each text's scope its slide (`{"slides": ["s:256"]}`), its place the slide.
+    fn scale_values(
+        &self,
+        at: &AnyVersion,
+        scale: &ooxml_session::scales::Scale,
+        read: &ooxml_session::ValueRead<'_>,
+    ) -> Option<Result<ooxml_session::ReadValues, ToolError>> {
+        let deck = match self.deck(at) {
+            Ok(deck) => deck,
+            Err(e) => return Some(Err(ToolError::internal(e.to_string(), "scale_values"))),
+        };
+        let steps: Vec<(String, String)> = scale.steps.iter().map(|s| (s.fill.clone(), s.text.clone())).collect();
+        Some(
+            ooxml_tools_slides::scales::scale_values(&deck, &scale.targets, &steps, read.scope).map(|values| {
+                ooxml_session::ReadValues {
+                    values,
+                    warnings: Vec::new(),
+                }
+            }),
+        )
+    }
+
     fn number_texts(
         &self,
         at: &AnyVersion,

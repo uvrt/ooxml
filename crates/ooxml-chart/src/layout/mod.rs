@@ -4,12 +4,17 @@
 //! ([`paths`]), what the layout reads off the chart's text and axes ([`sources`]), the data
 //! it reports ([`data`]), and the builder that does the laying out (its entry point, [`lay_out`]).
 //!
+//! What Word and PowerPoint both read off a chart part before laying it out is in [`office`].
+//!
 //! Must not: write SVG (a scene renderer draws the elements), or resolve a theme.
 
 mod builder;
 pub mod consts;
 pub mod data;
+pub mod office;
 pub mod paths;
+#[cfg(test)]
+mod powerpoint_tests;
 pub mod scale;
 pub mod sources;
 pub mod text;
@@ -17,6 +22,7 @@ pub mod three_d;
 
 pub use builder::{chart_text_body, chart_wrapped_text_body, ChartInput, ChartStyle, Laid, Resolve};
 pub use data::{AxisScale, ChartData, ChartSeries};
+pub use office::{has_chart_style, office_2007, stated_text_size, title_defaults};
 
 use crate::model::{flat_chart_kind, Chart, Plot};
 use consts::{ACCENT_KEYS, DRAWABLE_CHART_KINDS};

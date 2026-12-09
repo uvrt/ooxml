@@ -71,14 +71,11 @@ pub(crate) fn refreshed(stored: &Stored<DeckDoc>, asked: &RefreshAsk<'_>) -> Res
     })
 }
 
-/// The parts among `keys`: a deck's blocks, until shapes are (D2).
+/// The parts among `keys`: a deck's blocks, until shapes are (CF-D2, second part).
 fn parts(keys: &KeySet<DeckKey>) -> Vec<String> {
-    keys.keys().map_or_else(Vec::new, |keys| {
-        keys.iter()
-            .filter_map(|key| match key {
-                DeckKey::Part(part) => Some(part.clone()),
-                DeckKey::Seen(_) | DeckKey::SlideIds => None,
-            })
-            .collect()
-    })
+    let parts: std::collections::BTreeSet<&str> = keys
+        .keys()
+        .map(|keys| keys.iter().filter_map(DeckKey::part).collect())
+        .unwrap_or_default();
+    parts.into_iter().map(str::to_owned).collect()
 }

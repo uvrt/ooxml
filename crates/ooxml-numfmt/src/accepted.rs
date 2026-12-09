@@ -2,8 +2,8 @@
 //!
 //! Measured (Excel 16.106 Mac, en_US, 2026-12-09, crates/ooxml-oracle/excel/observations/
 //! format-excel.json): a workbook whose `numFmt formatCode` has an unclosed `[`, five sections,
-//! or a `\`, `_` or `*` with no character after it is not opened (Excel shows an alert), and
-//! one with an unclosed `"` does not open either (no answer while the screen was locked).
+//! an unclosed `"`, or a `\`, `_` or `*` with no character after it is not opened as it is:
+//! Excel finds unreadable content and offers to repair it (rerun with the screen unlocked).
 //! Codes Excel reads in its own way are opened: `qqq` (saved as `\q\q\q`), `0.0.0`,
 //! `[$-xyz]0`, `[>=abc]0`.
 //!

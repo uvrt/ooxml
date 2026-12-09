@@ -82,6 +82,11 @@ impl CellFormat {
             CellValue::Number(n) if !n.is_finite() => None,
             CellValue::Number(n) => {
                 let (section, signed) = section_of(n, all);
+                // A section stated empty among several shows nothing: `;;;` hides every
+                // number (Excel for Mac 16.106, 2026-10-25, xlsx-agent 0.1's measured table).
+                if section.is_empty() && all.len() > 1 && !all.iter().take(3).any(|s| condition(s).is_some()) {
+                    return Some(String::new());
+                }
                 number_through(n, section, signed, &self.names, &self.locale, date1904)
             }
         }
@@ -1021,6 +1026,16 @@ mod tests {
 
     fn shown(value: CellValue<'_>, code: &str) -> Option<String> {
         cell_text(value, Some(code), &EN_US, false)
+    }
+
+    #[test]
+    fn a_section_stated_empty_hides_the_number() {
+        for value in [12.5, -3.0, 0.0] {
+            assert_eq!(shown(CellValue::Number(value), ";;;").unwrap(), "");
+        }
+        assert_eq!(shown(CellValue::Number(-3.0), "0;;0").unwrap(), "");
+        assert_eq!(shown(CellValue::Text("x"), ";;;").unwrap(), "");
+        assert_eq!(shown(CellValue::Number(12.5), "").unwrap(), "12.5");
     }
 
     #[test]

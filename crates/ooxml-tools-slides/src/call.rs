@@ -27,7 +27,7 @@ use std::sync::Arc;
 
 /// The tools a deck is served by today, besides the session's history (`undo`): what a
 /// not-supported refusal names as the way out.
-pub const SERVED: [&str; 32] = [
+pub const SERVED: [&str; 33] = [
     "open_document",
     "new_document",
     "close_document",
@@ -60,6 +60,7 @@ pub const SERVED: [&str; 32] = [
     "ppt_set_theme",
     "ppt_edit_master",
     "ppt_comments",
+    "style_by_value",
 ];
 
 /// The deck format's types: a tool reads, and edits through, one [`DeckCall`].
@@ -99,6 +100,8 @@ pub struct DeckCall<'a> {
     pub batch: bool,
     /// The values the host wrote into its arguments for references (`{{d:...}}`).
     pub written: &'a [Written],
+    /// A `style_by_value` call's values, each with the step the host chose for it.
+    pub styled: Option<&'a ooxml_tools::scales::Styled>,
     /// The session's blobs, where the host hands them over (`ppt_add_picture`'s `image`).
     pub blobs: Option<&'a dyn ooxml_tools::blobs::Blobs>,
     /// What a call placing a picture reads beside the blobs: the application's asset
@@ -297,6 +300,7 @@ impl<'a> DeckCall<'a> {
             editor: None,
             batch: false,
             written: &[],
+            styled: None,
             blobs: None,
             pictures: ooxml_tools_pictures::PictureInputs::default(),
             sources: DeckSources::NONE,

@@ -23,6 +23,7 @@
 mod calc;
 mod cell_formats;
 mod footprint;
+mod layout;
 mod new_book;
 mod nodes;
 mod rich;
@@ -35,9 +36,13 @@ mod tables;
 
 pub use cell_formats::{BorderLine, BorderSides, CellFormats, Edges, FontSpec, FormatSpec};
 pub use footprint::outside_footprint;
+pub use layout::CellLook;
 pub use new_book::{NewBook, NewCell, NewValue};
 pub use rich::RichRun;
-pub use sheet::{Cached, CellContent, CellWrite, Locked, SharedGroup, SheetLayout, SheetWrites, MAX_TEXT};
+pub use sheet::{
+    number_text, Cached, CellContent, CellWrite, ColumnRun, ColumnRuns, Locked, SharedGroup, SheetLayout, SheetWrites,
+    MAX_TEXT,
+};
 
 /// A workbook's shared-string index as a writer left it, carried to the package it made
 /// ([`crate::source::SourceCache::take_strings`]) so that the next writer does not index

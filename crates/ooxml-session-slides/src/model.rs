@@ -1,7 +1,9 @@
 //! Owns: [`DeckDoc`], a deck as the session's store keeps it: its package (by part, as
 //! [`PackageDoc`] keeps one) and the ids it has seen since it was opened ([`SeenIds`], main's
-//! ruling 2026-12-02), each change a part's ([`DeckChange::Part`]) or an addition to the
-//! ledger ([`DeckChange::Seen`]); another editor's version as it lands (co-authoring refresh:
+//! ruling 2026-12-02), each change a part's ([`DeckChange::Part`]), a patch of a sheet part
+//! keyed by shape ([`DeckChange::Patched`], phase 4 CF-D2: two writers of two shapes of one
+//! slide commit without preparing again, the later one's patches moved past the earlier's)
+//! or an addition to the ledger ([`DeckChange::Seen`]); another editor's version as it lands (co-authoring refresh:
 //! [`DeckChange::Arrived`], [`DeckChange::Merged`], [`DeckChange::AppBase`]); and what a
 //! store's undo, redo and commits need of it.
 //!
@@ -14,21 +16,76 @@
 
 use crate::undo_scope::SlideScopes;
 use ooxml_opc::name::normalize;
+use ooxml_opc::OpcError;
 use ooxml_opc::Package;
 use ooxml_session::{Holds, ModelError, PackageDoc, PartChange, UndoScopes};
 use ooxml_slides::{LedgerKey, Seen, SeenIds};
-use ooxml_store::{DocModel, KeySet, Store};
-use ooxml_xml::Tree;
+use ooxml_store::{DocModel, First, KeySet, Store};
+use ooxml_xml::{Patch, PatchError, Tree};
+use std::sync::Arc;
 
 /// What a change writes and a transaction reads.
+///
+/// A part is read whole as its [`DeckKey::Part`] and its [`DeckKey::Content`]; a reader of
+/// some shapes of a sheet part only ([`ooxml_tools_slides::DeckEdit::reads_shapes_only`])
+/// reads its [`DeckKey::Part`] (the part not replaced whole) and each shape's
+/// [`DeckKey::Shape`].
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub enum DeckKey {
-    /// A part, by name.
+    /// A part, by name, as a whole: written where the part is put, removed, restored or
+    /// taken in whole.
     Part(String),
+    /// A member of a sheet part's shape tree, by its local id: written by a patch inside it,
+    /// or one adding, removing or moving it.
+    Shape {
+        /// The part.
+        part: String,
+        /// The member's local id.
+        local: String,
+    },
+    /// A sheet part outside its members' own content: which members its shape tree holds
+    /// and their order, and everything outside the tree.
+    Sheet(String),
+    /// Anything in a part: written by every change of it; derived
+    /// ([`DocModel::derived`]), so two writers of it neither conflict nor entangle, while a
+    /// reader of the whole part conflicts with each.
+    Content(String),
     /// The shape ids seen on a slide or part.
     Seen(LedgerKey),
     /// The slide ids seen.
     SlideIds,
+}
+
+impl DeckKey {
+    /// The part it is in; `None` for the ledger's.
+    #[must_use]
+    pub fn part(&self) -> Option<&str> {
+        match self {
+            DeckKey::Part(part) | DeckKey::Sheet(part) | DeckKey::Content(part) | DeckKey::Shape { part, .. } => {
+                Some(part)
+            }
+            DeckKey::Seen(_) | DeckKey::SlideIds => None,
+        }
+    }
+}
+
+/// Why a deck's change could not be applied, inverted or moved.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum DeckError {
+    /// The package refused it.
+    #[error(transparent)]
+    Package(#[from] OpcError),
+    /// A patch did not apply, or two could not be moved past each other.
+    #[error(transparent)]
+    Patch(#[from] PatchError),
+}
+
+impl From<ModelError> for DeckError {
+    fn from(error: ModelError) -> Self {
+        match error {
+            ModelError::Package(error) => DeckError::Package(error),
+        }
+    }
 }
 
 /// One change to a deck.
@@ -36,6 +93,21 @@ pub enum DeckKey {
 pub enum DeckChange {
     /// A part's.
     Part(PartChange),
+    /// A splice in a sheet part's tree, with the keys it writes beside the part's
+    /// [`DeckKey::Content`] ([`crate::sheet_patch`]).
+    Patched {
+        /// The part.
+        part: String,
+        /// The patch.
+        patch: Patch,
+        /// The keys it writes.
+        keys: Arc<[DeckKey]>,
+        /// Where it is the inverse of a patch made on this package: the part, where the
+        /// patch makes it alike again, is put back exactly as this package has it
+        /// ([`Package::restored`]: a part as opened still saves its own bytes after a step on
+        /// it and its undo). `None` once it has moved past another patch of the part.
+        restores: Option<Package>,
+    },
     /// Ids seen (drawn, or in a part as a draw found it).
     Seen(Seen),
     /// A part as another editor's version `from` (opened from its own bytes) has it: its
@@ -167,15 +239,32 @@ impl DeckDoc {
 impl DocModel for DeckDoc {
     type Key = DeckKey;
     type Change = DeckChange;
-    type Error = ModelError;
+    type Error = DeckError;
     type Setup = ();
     type Delta = ();
 
     fn delta(_: &Self, _: &Self) {}
 
-    fn apply(&mut self, change: &DeckChange) -> Result<(), ModelError> {
+    fn apply(&mut self, change: &DeckChange) -> Result<(), DeckError> {
         match change {
-            DeckChange::Part(change) => self.package.apply(change),
+            DeckChange::Part(change) => Ok(self.package.apply(change)?),
+            DeckChange::Patched {
+                part, patch, restores, ..
+            } => {
+                let tree = self
+                    .package()
+                    .tree(part)?
+                    .ok_or_else(|| OpcError::NoPart(part.clone()))?;
+                let made = patch.apply(&tree)?;
+                let next = match restores {
+                    Some(was) if was.tree(part)?.is_some_and(|before| before == made) => {
+                        self.package().restored(part, was)?
+                    }
+                    _ => self.package().with_new_tree(part, made),
+                };
+                self.package = PackageDoc::new(next);
+                Ok(())
+            }
             DeckChange::Seen(seen) => {
                 self.seen.add(seen);
                 Ok(())
@@ -201,9 +290,15 @@ impl DocModel for DeckDoc {
         }
     }
 
-    fn inverse(&self, change: &DeckChange) -> Result<DeckChange, ModelError> {
+    fn inverse(&self, change: &DeckChange) -> Result<DeckChange, DeckError> {
         Ok(match change {
             DeckChange::Part(change) => DeckChange::Part(self.package.inverse(change)?),
+            DeckChange::Patched { part, patch, keys, .. } => DeckChange::Patched {
+                part: part.clone(),
+                patch: patch.inverse(),
+                keys: Arc::clone(keys),
+                restores: Some(self.package().clone()),
+            },
             // nothing seen is taken back
             DeckChange::Seen(_) => DeckChange::Seen(Seen::default()),
             DeckChange::Arrived { part, .. } => DeckChange::Part(PartChange::Restore {
@@ -223,30 +318,49 @@ impl DocModel for DeckDoc {
     }
 
     fn agrees(&self, other: &Self, keys: &KeySet<DeckKey>) -> bool {
-        // the ledger is kept: it agrees whatever a step did; parts are compared as packages are
-        let parts = match keys.keys() {
-            Some(keys) => KeySet::of(keys.iter().filter_map(|key| match key {
-                DeckKey::Part(part) => Some(part.clone()),
-                DeckKey::Seen(_) | DeckKey::SlideIds => None,
-            })),
-            None => KeySet::Everything,
+        // the ledger is kept: it agrees whatever a step did; a shape is compared as its
+        // member, anything else of a part as the part (more than the key: never wrongly)
+        let Some(keys) = keys.keys() else {
+            return self.package.agrees(&other.package, &KeySet::Everything);
         };
-        self.package.agrees(&other.package, &parts)
+        let mut parts = Vec::new();
+        for key in keys {
+            match key {
+                DeckKey::Shape { part, local } => {
+                    if !same_member(self.package(), other.package(), part, local) {
+                        return false;
+                    }
+                }
+                DeckKey::Part(part) | DeckKey::Sheet(part) | DeckKey::Content(part) => parts.push(part.clone()),
+                DeckKey::Seen(_) | DeckKey::SlideIds => {}
+            }
+        }
+        self.package.agrees(&other.package, &KeySet::of(parts))
     }
 
     fn written(change: &DeckChange, into: &mut KeySet<DeckKey>) {
+        let whole = |part: String, into: &mut KeySet<DeckKey>| {
+            into.insert(DeckKey::Content(part.clone()));
+            into.insert(DeckKey::Part(part));
+        };
         match change {
-            DeckChange::Part(change) => into.insert(DeckKey::Part(change.part())),
+            DeckChange::Part(change) => whole(change.part(), into),
+            DeckChange::Patched { part, keys, .. } => {
+                into.insert(DeckKey::Content(normalize(part)));
+                for key in keys.iter() {
+                    into.insert(key.clone());
+                }
+            }
             DeckChange::Seen(seen) => seen_keys(seen, into),
-            DeckChange::Arrived { part, .. } => into.insert(DeckKey::Part(normalize(part))),
+            DeckChange::Arrived { part, .. } => whole(normalize(part), into),
             DeckChange::Merged(merge) => {
                 for part in merge.parts() {
-                    into.insert(DeckKey::Part(normalize(&part)));
+                    whole(normalize(&part), into);
                 }
             }
             DeckChange::Restore { parts, .. } => {
                 for part in parts {
-                    into.insert(DeckKey::Part(normalize(part)));
+                    whole(normalize(part), into);
                 }
             }
             DeckChange::AppBase(_) => {}
@@ -255,6 +369,41 @@ impl DocModel for DeckDoc {
 
     fn kept(key: &DeckKey) -> bool {
         matches!(key, DeckKey::Seen(_) | DeckKey::SlideIds)
+    }
+
+    fn derived(key: &DeckKey) -> bool {
+        matches!(key, DeckKey::Content(_))
+    }
+
+    fn rebase(change: &DeckChange, past: &DeckChange, first: First) -> Result<DeckChange, DeckError> {
+        let conflict = || DeckError::Patch(PatchError::Conflict(Vec::new()));
+        match (change, past) {
+            (
+                DeckChange::Patched { part, patch, keys, .. },
+                DeckChange::Patched {
+                    part: other,
+                    patch: earlier,
+                    ..
+                },
+            ) if part == other => Ok(DeckChange::Patched {
+                part: part.clone(),
+                // at one insertion point, the change published first keeps its place first
+                patch: match first {
+                    First::Past => patch.rebase(earlier)?,
+                    First::Change => patch.rebase_first(earlier)?,
+                },
+                keys: Arc::clone(keys),
+                // (made on another tree now: its result is no longer this package's)
+                restores: None,
+            }),
+            // a patch never moves past its part changed whole, nor that past a patch of it
+            (DeckChange::Patched { part, .. }, other) | (other, DeckChange::Patched { part, .. })
+                if whole_parts(other).iter().any(|p| p == part) =>
+            {
+                Err(conflict())
+            }
+            _ => Ok(change.clone()),
+        }
     }
 
     fn merged(change: &DeckChange, into: &mut KeySet<DeckKey>) {
@@ -273,7 +422,7 @@ impl DocModel for DeckDoc {
 
 impl DeckDoc {
     /// `merge` made on this version.
-    fn merge(&mut self, merge: &Merge) -> Result<(), ModelError> {
+    fn merge(&mut self, merge: &Merge) -> Result<(), DeckError> {
         let package = self.package();
         let next = match merge {
             Merge::Presentation { part, base, theirs } => {
@@ -317,6 +466,30 @@ impl DeckDoc {
         };
         self.package = PackageDoc::new(next);
         Ok(())
+    }
+}
+
+/// The parts `change` changes whole (a patch's part is not one).
+fn whole_parts(change: &DeckChange) -> Vec<String> {
+    match change {
+        DeckChange::Part(change) => vec![change.part()],
+        DeckChange::Arrived { part, .. } => vec![normalize(part)],
+        DeckChange::Merged(merge) => merge.parts().iter().map(|p| normalize(p)).collect(),
+        DeckChange::Restore { parts, .. } => parts.iter().map(|p| normalize(p)).collect(),
+        DeckChange::Patched { .. } | DeckChange::Seen(_) | DeckChange::AppBase(_) => Vec::new(),
+    }
+}
+
+/// Whether `a` and `b` hold the same member `local` in `part`'s shape tree (or neither has it).
+fn same_member(a: &Package, b: &Package, part: &str, local: &str) -> bool {
+    let member = |package: &Package| {
+        let tree = package.tree(part).ok().flatten()?;
+        crate::sheet_patch::member(tree.root(), local)
+    };
+    match (member(a), member(b)) {
+        (None, None) => true,
+        (Some(x), Some(y)) => Arc::ptr_eq(&x, &y) || x == y,
+        _ => false,
     }
 }
 

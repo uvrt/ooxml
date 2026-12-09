@@ -18,9 +18,11 @@
 use super::{faces, Lowering, Scope};
 use ooxml_chart::layout::text::east_asian_family;
 use ooxml_chart::layout::{
-    accent_colours, chart_text_body, drawable_plots, lay_out, sources::default_font_size, written_by_office_2007,
-    ChartInput, ChartStyle, Resolve,
+    accent_colours, chart_text_body, drawable_plots, lay_out, office_2007, sources::default_font_size, ChartInput,
+    ChartStyle, Resolve,
 };
+use ooxml_chart::model::Chart;
+use ooxml_chart::rules::POWERPOINT;
 use ooxml_colour::SourceColour;
 use ooxml_drawingml::drawable::{
     Colour, Element, Fill, Group, Outline, Paragraph, ParagraphProperties, RunProperties, TextBody, TextRun, Transform,
@@ -32,13 +34,12 @@ use ooxml_opc::Package;
 use ooxml_slides_layout::chart::ChartScope;
 use ooxml_slides_layout::resolve::{Element as Resolved, Layer, SheetContext};
 use ooxml_slides_layout::text;
-use ooxml_xml::view::{self, child};
 
 /// EMU a point.
 const EMU_PER_POINT: f64 = 12_700.0;
-/// The package relationship naming `docProps/app.xml`.
-const EXTENDED_PROPERTIES: &str =
-    "http://schemas.openxmlformats.org/officeDocument/2006/relationships/extended-properties";
+/// The automatic title of a `c:title` without text, in en-US (the words of
+/// chart-auto-title-2026-12-09's observation).
+const DEFAULT_TITLE: &str = "Chart Title";
 
 /// One chart's resolution as the layout asks for it.
 struct SlideChart<'a> {
@@ -120,11 +121,11 @@ impl Lowering<'_> {
             plots: plots.clone(),
             width_pt: width / EMU_PER_POINT,
             height_pt: height / EMU_PER_POINT,
-            style: chart_style(&resolution.scope, default_font_size(&chart), package),
+            style: chart_style(&resolution.scope, &chart, package),
             resolve: &resolution,
-            rules: &ooxml_chart::rules::POWERPOINT,
+            rules: &POWERPOINT,
             locale: &ooxml_numfmt::Locale::default(),
-            default_title: None,
+            default_title: Some(DEFAULT_TITLE.to_owned()),
         };
         let mut children = lay_out(&input).elements;
         name_east_asian_faces(&mut children);
@@ -140,8 +141,9 @@ impl Lowering<'_> {
 /// The chart's text and series defaults in PowerPoint (`_chart_style`), measured on
 /// `authoring-integration.pptx` and `real-financial-report.pptx`: the theme's minor Latin
 /// face at the chart's size, `tx1`, the accents, and the East Asian face of the theme's body
-/// collection before its heading's (its `a:ea`, then its Japanese face).
-fn chart_style(scope: &ChartScope<'_>, font_size: f64, package: &Package) -> ChartStyle {
+/// collection before its heading's (its `a:ea`, then its Japanese face); under Office's chart
+/// style (`c14:style`), its grey lines (chart-style-line-2026-12-09).
+fn chart_style(scope: &ChartScope<'_>, chart: &Chart, package: &Package) -> ChartStyle {
     let fonts = scope.fonts();
     let scheme = |slot: &str| {
         let slot = SourceColour::Scheme {
@@ -164,27 +166,13 @@ fn chart_style(scope: &ChartScope<'_>, font_size: f64, package: &Package) -> Cha
     });
     ChartStyle {
         font_family: fonts.and_then(|f| f.minor.latin.clone()).filter(|s| !s.is_empty()),
-        font_size,
+        font_size: default_font_size(chart),
         colour: scheme("tx1").unwrap_or_else(|| Colour::opaque("#000000")),
         accents: accent_colours(scheme),
         font_family_ea,
-        office_2007: written_by_office_2007(app_version(package).as_deref()),
-        line_colour: None,
+        office_2007: office_2007(package),
+        line_colour: chart.chart_style.then(|| format!("#{}", POWERPOINT.chart_style_line)),
     }
-}
-
-/// `AppVersion` from the deck's extended properties, found through the package's own
-/// relationship (`read_app_version`).
-fn app_version(package: &Package) -> Option<String> {
-    let rels = package.relationships("").ok()?;
-    let part = rels
-        .iter()
-        .find(|r| r.rel_type == EXTENDED_PROPERTIES)?
-        .target_part
-        .clone()?;
-    let tree = package.tree(&part).ok()??;
-    let node = child(tree.root(), "AppVersion")?;
-    Some(view::text(node).trim().to_owned()).filter(|t| !t.is_empty())
 }
 
 /// Each run of the chart's shapes with East Asian text naming the face that draws it, as the
