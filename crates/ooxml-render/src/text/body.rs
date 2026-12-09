@@ -187,6 +187,7 @@ fn render_stacked(layout: &TextLayout<'_>, stacked: &Stacked, painter: &Painter<
                 default_size: glyph.size,
                 scale: 1.0,
                 baseline: 0.0,
+                spread: None,
             };
             let segment = Segment {
                 text: glyph.text.clone(),
@@ -250,15 +251,16 @@ fn draw_line(layout: &TextLayout<'_>, column: &Column, line: &LaidLine, painter:
         default_size: column.default_size,
         scale: column.scale,
         baseline: line.baseline,
+        spread: line.spread,
     };
     let line_dy = if bullet.is_some() { None } else { Some(line.dy) };
     spans.extend(render_line(&segments, line_dy, &context, painter, obliques));
     highlights.extend(line_highlights(
         &segments,
-        line.x,
-        anchor,
+        (line.x, anchor),
         line.baseline,
         (column.default_size, column.scale),
+        line.spread,
         painter,
     ));
 }

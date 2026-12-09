@@ -3,13 +3,15 @@
 //! its insets; `normAutofit` stored ([`metrics::stored_autofit`]) or fitted; columns;
 //! each paragraph's lines wrapped by the text engine's DrawingML rule set, placed by
 //! alignment and indent, spaced, and its bullet (a character, an automatic number or a
-//! picture); the first baseline under the body's anchor; and `spAutoFit`'s height
-//! ([`sp_autofit_needed`]). Under the application's rules as data ([`LayoutRules`]).
+//! picture), and how a justified line is spread ([`justify`]); the first baseline under the
+//! body's anchor; and `spAutoFit`'s height ([`sp_autofit_needed`]). Under the application's
+//! rules as data ([`LayoutRules`]).
 //!
 //! Must not: draw (the painter draws a [`TextLayout`]), choose the face a run or bullet is
 //! drawn in, or measure a glyph (it measures through [`DrawingMeasure`]).
 
 pub mod bullet;
+pub mod justify;
 pub mod metrics;
 pub mod stacked;
 pub mod table;
@@ -18,13 +20,14 @@ use crate::drawable::{BodyProperties, Paragraph, RunProperties, TextBody, Transf
 use crate::units::{emu_to_px, px_to_emu, PX_PER_PT};
 pub use bullet::AutoNumbers;
 use bullet::{bullet_size_pt, bullet_text, is_picture, Counters};
+pub use justify::{Justify, Spread};
 use metrics::{
     default_ascender_ratio, default_font_size, default_line_ratio, estimate_height, faces, first_baseline_px,
     line_descent, line_font_size, line_height_px, line_natural_height, line_starts, paragraph_descent,
     paragraph_font_size, paragraph_natural_height, run_properties, shrink_to_fit, size_or, spacing_px, stored_autofit,
     wrap_paragraph, ParagraphTabs, Wrapping,
 };
-use ooxml_text::{DrawSegment, DrawingMeasure, LineWidths, WordBreaks};
+use ooxml_text::{DrawSegment, DrawingMeasure, LineWidths, TabStops, WordBreaks};
 use std::borrow::Cow;
 
 /// Where a text body's first baseline stands at or below single spacing.
@@ -124,6 +127,8 @@ pub struct LayoutRules {
     pub hanging_punctuation: bool,
     /// Whether `anchorCtr` centres the text across the box as a block.
     pub anchor_centre: bool,
+    /// Whether justified paragraphs are spread ([`justify`]).
+    pub justify: Justify,
 }
 
 /// A line's advance from the baseline before it, as written: `0` on the first line, else
@@ -289,6 +294,16 @@ pub struct LaidLine {
     /// The stop a tab on it advances to before any other, px from the box's left: the
     /// margin, on a first line that starts in the hang ([`metrics::ParagraphTabs`]).
     pub tab_hang: Option<f64>,
+    /// How a justified line's text after its last tab is spread ([`justify`]); `None` where
+    /// it is not.
+    pub spread: Option<Spread>,
+}
+
+impl LaidLine {
+    /// Its advance as drawn, px: [`width`](Self::width) and what its spread adds.
+    pub fn drawn_width(&self) -> f64 {
+        self.width + self.spread.map_or(0.0, |s| s.added)
+    }
 }
 
 /// A column of a body: its paragraphs' lines.
@@ -397,12 +412,13 @@ pub fn lay_out<'b>(
 /// within the block kept, the box itself unchanged ([`Column::offset`] says how far).
 fn centre_across(column: &mut Column) {
     let edges = column.lines.iter().filter(|l| l.width > 0.0).map(|l| {
+        let width = l.drawn_width();
         let left = match l.anchor {
             Anchor::Start => l.x,
-            Anchor::Middle => l.x - l.width / 2.0,
-            Anchor::End => l.x - l.width,
+            Anchor::Middle => l.x - width / 2.0,
+            Anchor::End => l.x - width,
         };
-        (left, left + l.width)
+        (left, left + width)
     });
     let (left, right) = edges.fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), (l, r)| {
         (a.min(l), b.max(r))
@@ -522,7 +538,7 @@ fn balanced(
     let place = Placing {
         whole: &whole,
         d,
-        anchor: &props.anchor,
+        anchor: justify::vertical_anchor(&props.anchor, rules.justify),
         pitch: width + gap,
         count: n,
     };
@@ -701,10 +717,10 @@ fn column(
     }
     let total = estimate_height(paragraphs, default, wraps, text_width, (reduction, scale), wrapping, m);
     let mut y_start = d.top;
-    if props.anchor == "ctr" {
-        y_start = (d.height - total) / 2.0;
-    } else if props.anchor == "b" {
-        y_start = d.height - total - d.bottom;
+    match justify::vertical_anchor(&props.anchor, rules.justify) {
+        "ctr" => y_start = (d.height - total) / 2.0,
+        "b" => y_start = d.height - total - d.bottom,
+        _ => {}
     }
     if let Some(first) = paragraphs.first() {
         let size = paragraph_font_size(first, default) * scale;
@@ -842,7 +858,7 @@ impl Flow<'_> {
         (index, paragraph): (usize, &Paragraph),
         (place, first): (&Place, bool),
         dy: Dy,
-        content: LineContent,
+        (content, spread): (LineContent, Option<Spread>),
     ) {
         self.baseline += dy.value();
         let width = match &content {
@@ -858,6 +874,7 @@ impl Flow<'_> {
             baseline: self.baseline,
             width,
             content,
+            spread,
         });
         self.first_line = false;
     }
@@ -912,7 +929,7 @@ impl Flow<'_> {
             let height = line_height_px(paragraph, natural, self.sizes.reduction);
             let descent = paragraph_descent(paragraph, self.sizes.default, self.sizes.scale, m);
             let dy = self.dy(height, descent, gap);
-            self.push((index, paragraph), (&place, true), dy, LineContent::Blank);
+            self.push((index, paragraph), (&place, true), dy, (LineContent::Blank, None));
         } else if self.wraps {
             self.wrapped(index, paragraph, &place, gap);
         } else {
@@ -942,6 +959,9 @@ impl Flow<'_> {
             }
         }
         let props = &paragraph.properties;
+        let tabs = (self.rules.tabs == TabAdvance::Stops)
+            .then(|| ParagraphTabs::new(paragraph, place.starts, self.default_tab));
+        let count = lines.len();
         for (line_index, segments) in lines.into_iter().enumerate() {
             let line_gap = if line_index == 0 { gap } else { 0.0 };
             if segments.is_empty() {
@@ -952,7 +972,12 @@ impl Flow<'_> {
                 );
                 let descent = paragraph_descent(paragraph, sizes.default, sizes.scale, m);
                 let dy = self.dy(height, descent, line_gap);
-                self.push((index, paragraph), (place, line_index == 0), dy, LineContent::Blank);
+                self.push(
+                    (index, paragraph),
+                    (place, line_index == 0),
+                    dy,
+                    (LineContent::Blank, None),
+                );
                 continue;
             }
             let natural = line_natural_height(segment_properties(paragraph, &segments), sizes.default, sizes.scale, m);
@@ -974,13 +999,42 @@ impl Flow<'_> {
                     None
                 }
             };
+            let spread = self.spread(paragraph, place, &segments, (line_index, count), tabs.as_ref());
             self.push(
                 (index, paragraph),
                 (place, line_index == 0),
                 dy,
-                LineContent::Text { segments, bullet },
+                (LineContent::Text { segments, bullet }, spread),
             );
         }
+    }
+
+    /// A wrapped line's justification (`justify::spread`): `at` is the line's index and the
+    /// paragraph's count of lines.
+    fn spread(
+        &self,
+        paragraph: &Paragraph,
+        place: &Place,
+        segments: &[DrawSegment],
+        (line_index, count): (usize, usize),
+        tabs: Option<&ParagraphTabs>,
+    ) -> Option<Spread> {
+        let line = justify::Line {
+            segments,
+            first: line_index == 0,
+            last: line_index + 1 == count,
+            available: if line_index == 0 {
+                place.widths.first
+            } else {
+                place.widths.rest
+            },
+        };
+        let sizing = justify::Sizing {
+            default: self.sizes.default,
+            scale: self.sizes.scale,
+        };
+        let stops = tabs.map(|t| t as &dyn TabStops);
+        justify::spread(paragraph, &line, self.rules.justify, stops, sizing, self.m)
     }
 
     fn picture(&mut self, paragraph: usize, x: f64, dy: Dy, size_pt: f64) {
@@ -1030,7 +1084,7 @@ impl Flow<'_> {
             (index, paragraph),
             (place, true),
             dy,
-            LineContent::Text { segments, bullet },
+            (LineContent::Text { segments, bullet }, None),
         );
     }
 }
@@ -1107,6 +1161,7 @@ mod column_tests {
         tabs: TabAdvance::Stops,
         hanging_punctuation: true,
         anchor_centre: true,
+        justify: Justify::Measured,
     };
 
     /// `items` one-line paragraphs in `columns` columns `gap` EMU apart, in a box four lines
@@ -1251,6 +1306,62 @@ mod column_tests {
         assert_eq!(counts(14, 3), [5, 5, 4]);
     }
 
+    /// text-justify.json `anchor*`: `bodyPr@anchor` `just` and `dist` stand at the bottom, as `b`
+    /// (not under ragged rules); the lines of a `just` paragraph but its last fill the width.
+    #[test]
+    fn justified_bodies_and_lines() {
+        let body = |anchor: &str, algn: &str| TextBody {
+            paragraphs: vec![Paragraph {
+                runs: vec![TextRun {
+                    text: "aaaa bbbb cccc dddd eeee".into(),
+                    properties: RunProperties {
+                        font_size: Some(18.0),
+                        ..RunProperties::default()
+                    },
+                }],
+                properties: crate::drawable::ParagraphProperties {
+                    alignment: Some(algn.into()),
+                    ..Default::default()
+                },
+                ..Paragraph::default()
+            }],
+            properties: BodyProperties {
+                anchor: anchor.into(),
+                margin_left: 0.0,
+                margin_right: 0.0,
+                auto_fit: "noAutofit".into(),
+                ..BodyProperties::default()
+            },
+        };
+        // 120 pt wide: "aaaa bbbb cccc" (126 pt) does not fit; lines of two words (81 pt)
+        let frame = Transform {
+            extent_width: 120.0 * 12700.0,
+            extent_height: 300.0 * 12700.0,
+            ..Transform::default()
+        };
+        let start =
+            |anchor: &str, rules: LayoutRules| lay_out(&body(anchor, "l"), &frame, rules, &Even).columns[0].y_start;
+        let ragged = LayoutRules {
+            justify: Justify::Ragged,
+            ..RULES
+        };
+        for anchor in ["just", "dist"] {
+            assert_eq!(start(anchor, RULES), start("b", RULES), "{anchor}");
+            assert_eq!(start(anchor, ragged), start("t", RULES), "{anchor}");
+        }
+        let just = body("t", "just");
+        let layout = lay_out(&just, &frame, RULES, &Even);
+        let widths: Vec<f64> = layout.columns[0]
+            .lines
+            .iter()
+            .map(|l| (l.drawn_width() * 0.75 * 100.0).round() / 100.0)
+            .collect();
+        assert_eq!(widths, [120.0, 120.0, 36.0]);
+        let just = body("t", "just");
+        let layout = lay_out(&just, &frame, ragged, &Even);
+        assert!(layout.columns[0].lines.iter().all(|l| l.spread.is_none()));
+    }
+
     /// `text-columns.json`: columns `(inner - (n - 1) spcCol) / n` wide, `spcCol` apart.
     #[test]
     fn columns_stand_spc_col_apart() {
@@ -1306,10 +1417,14 @@ mod column_tests {
         };
         assert_eq!(lines(None, false, RULES), [7.2, 7.2]);
         for stated in ["just", "justLow", "dist", "thaiDist"] {
-            // Kept as stated by the reading, drawn from the left as `just` always was.
+            // Each line starts at the left; a one-line paragraph's line is its last.
             assert_eq!(lines(Some(stated), false, RULES), [7.2, 7.2], "{stated}");
         }
         assert_eq!(lines(None, true, RULES), [41.5, 41.5]);
+        // just-anchorctr: the block is as wide as its stretched lines; `dist` stretches a last
+        // line across the box, so the block does not move.
+        assert_eq!(lines(Some("dist"), true, RULES), [7.2, 7.2]);
+        assert_eq!(lines(Some("just"), true, RULES), [41.5, 41.5]);
         assert_eq!(lines(Some("ctr"), true, RULES), lines(Some("ctr"), false, RULES));
         let unhonoured = LayoutRules {
             anchor_centre: false,
