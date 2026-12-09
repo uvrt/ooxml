@@ -7,9 +7,16 @@
 //! with no stamp keeps its address across another shape's edit on its slide.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
 
-use crate::common::{call, session, DECK};
+use crate::common::{call, session, session_configured, DECK};
+use ooxml_base::Limits;
+use ooxml_numfmt::Locale;
+use ooxml_opc::Package;
 use ooxml_scene::feed::{feed_svg, FeedFrame, FeedGroup};
+use ooxml_session::SessionConfig;
 use ooxml_session::{CallContext, DocId, DocKind, Session};
+use ooxml_session_slides::SlidesFormat;
+use ooxml_slides::Deck;
+use ooxml_slides_render::{render_slide, RenderOptions, SlideFonts};
 use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -340,4 +347,88 @@ fn readers_on_threads_during_writers_each_get_one_version() {
     for r in readers {
         assert_eq!(r.join().unwrap(), expected);
     }
+}
+
+/// The deck with a short date field (`datetime1`) on its slide in a run of no language, so
+/// the caller's language decides how it is written.
+fn deck_with_a_date_field() -> Vec<u8> {
+    let given = Package::open(Arc::from(DECK), &Limits::default()).unwrap();
+    let slide = String::from_utf8(given.read("ppt/slides/slide1.xml").unwrap().unwrap().to_vec()).unwrap();
+    let field = r#"<p:sp><p:nvSpPr><p:cNvPr id="9" name="Date box"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="6000000" y="400000"/><a:ext cx="2000000" cy="420000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr><p:txBody><a:bodyPr wrap="square" lIns="0" rIns="0" tIns="0" bIns="0"/><a:lstStyle/><a:p><a:fld id="{B2C3D4E5-0000-4000-8000-000000000001}" type="datetime4"><a:rPr sz="1800"/><a:t>1/1/70</a:t></a:fld></a:p></p:txBody></p:sp></p:spTree>"#;
+    let slide = slide.replacen("</p:spTree>", field, 1);
+    given
+        .with_bytes("ppt/slides/slide1.xml", Arc::from(slide.into_bytes()))
+        .save()
+        .unwrap()
+}
+
+/// The text `svg` draws: each `<text>`'s content, in order.
+fn texts(svg: &str) -> Vec<String> {
+    svg.split("<text")
+        .skip(1)
+        .filter_map(|t| {
+            let body = &t[t.find('>')? + 1..t.find("</text>")?];
+            let mut out = String::new();
+            let mut inside = false;
+            for c in body.chars() {
+                match c {
+                    '<' => inside = true,
+                    '>' => inside = false,
+                    c if !inside => out.push(c),
+                    _ => {}
+                }
+            }
+            Some(out)
+        })
+        .collect()
+}
+
+/// The ruling on CSL3: the feed paints a date field as `render` draws it -- at the call's
+/// date, in the call's language, else the session's -- so two views of one slide agree.
+#[test]
+fn the_feed_writes_a_date_field_as_render_draws_it_in_the_call_or_session_language() {
+    let date = "2026-03-04T09:00:00Z";
+    let german = Locale::new(',', '.', "dmy", "de-DE", ';').unwrap();
+    let french = Locale::new(',', ' ', "dmy", "fr-FR", ';').unwrap();
+    // (the session's locale, the call's, the language render draws in)
+    let cases = [
+        (Some(german.clone()), None, "de-DE"),
+        (Some(german), Some(french), "fr-FR"),
+        (None, None, "en-US"),
+    ];
+    let mut seen = Vec::new();
+    for (session_locale, call_locale, language) in cases {
+        let s = session_configured(
+            SlidesFormat::default(),
+            SessionConfig {
+                locale: session_locale,
+                ..SessionConfig::default()
+            },
+        );
+        let d = s
+            .open(Arc::from(deck_with_a_date_field()), DocKind::Pptx, "deck.pptx")
+            .unwrap();
+        let context = CallContext {
+            date: Some(date.to_owned()),
+            locale: call_locale,
+            ..CallContext::default()
+        };
+        let mut client = Client::default();
+        client.apply(&s.feed(&d, None, true, &context).unwrap().changes);
+        let fed = texts(&client.svgs()[0].1);
+        // render's drawing of the slide: the call's clock, in the call's language
+        let deck = Deck::read(Package::open(Arc::from(deck_with_a_date_field()), &Limits::default()).unwrap()).unwrap();
+        let options = RenderOptions {
+            language: Some(language.to_owned()),
+            ..RenderOptions::at(ooxml_tools_slides::clock_at(date))
+        };
+        let drawn = render_slide(&deck, &deck.slides()[0], &SlideFonts::of_deck(&deck), &options)
+            .unwrap()
+            .unwrap();
+        assert_eq!(fed, texts(&drawn.svg), "{language}");
+        seen.push(fed);
+    }
+    // the languages write the date differently: the test tells them apart
+    assert_ne!(seen[0], seen[1]);
+    assert_ne!(seen[0], seen[2]);
 }

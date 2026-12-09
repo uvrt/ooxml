@@ -29,7 +29,7 @@ use ooxml_slides_layout::facts::{
 };
 use ooxml_slides_layout::items::Rect;
 use ooxml_slides_layout::{
-    measured_items, resolve_slide, Element as Resolution, FillSource, Fitting, ItemKind, Kind, SheetContext,
+    measured_items, resolve_slide, Element as Resolution, FillSource, ItemKind, Kind, SheetContext,
 };
 use ooxml_tools::{Done, ToolError};
 use ooxml_xml::view::{attr, child, children, local};
@@ -120,7 +120,7 @@ pub(crate) fn leaves(deck: &Deck, entry: &SlideEntry, measuring: Measuring<'_>) 
         return Ok(Vec::new());
     };
     let measure = measuring.measure(deck, &slide);
-    let fitting = Fitting::new(deck, entry, measuring.clock, &measure);
+    let fitting = measuring.fitting(deck, entry, &measure);
     let items = measured_items(&fitting, &slide, &context);
     let sheet = Sheet::of(deck, &entry.part)?;
     let mut shapes = HashMap::new();

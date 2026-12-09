@@ -13,7 +13,8 @@
 //!
 //! A deck's faces' measure tables kept across its versions ([`FaceMemo`]): by the typefaces
 //! and cuts the deck lists and each cut's font part's content ([`PartIdentity`]), so that a
-//! version whose edit wrote no font part decodes none again.
+//! version whose edit wrote no font part decodes none again; and what a measure is made from
+//! ([`MeasureKey`]), what a text body laid out with it is kept by.
 //!
 //! Must not: measure a line, choose between the deck's face and another (the lookup order is
 //! `ooxml_fonts`'), or write a face anywhere.
@@ -228,13 +229,59 @@ pub fn deck_measure_kept(
     measure_with(faces.tables(deck), folders)
 }
 
+/// [`deck_measure_kept`] with what it is made from ([`MeasureKey`]): what a text body laid
+/// out with it is kept by ([`crate::laid::LayoutMemo`]).
+#[must_use]
+pub fn deck_measure_keyed(
+    deck: &Deck,
+    faces: &FaceMemo,
+    folders: Option<(&FolderTables, &ResolvedSlide)>,
+) -> (TableMeasurer, MeasureKey) {
+    let key = measure_key(faces.tables(deck), folders);
+    (measure_of(&key), key)
+}
+
+/// What a measure is made from: the deck's embedded faces' tables and the font folders'
+/// tables of the families the slide names (the recorded symbol tables, the Office tables and
+/// the lookup order are the same for every measure [`deck_measure`] makes). Two measures made
+/// from the same tables measure alike. Tables are compared by identity: a key holds the
+/// tables it names, so a table's address is never another's while the key is kept, and the
+/// tables a session keeps ([`FaceMemo`], [`FolderTables`]) are the same tables from one
+/// version to the next.
+#[derive(Debug, Clone)]
+pub struct MeasureKey {
+    embedded: FaceTables,
+    user_folders: FaceTables,
+}
+
+impl PartialEq for MeasureKey {
+    fn eq(&self, other: &MeasureKey) -> bool {
+        same_tables(&self.embedded, &other.embedded) && same_tables(&self.user_folders, &other.user_folders)
+    }
+}
+
+fn same_tables(a: &FaceTables, b: &FaceTables) -> bool {
+    a.len() == b.len()
+        && a.iter()
+            .zip(b)
+            .all(|((name_a, a), (name_b, b))| name_a == name_b && Arc::ptr_eq(a, b))
+}
+
 fn measure_with(embedded: FaceTables, folders: Option<(&FolderTables, &ResolvedSlide)>) -> TableMeasurer {
+    measure_of(&measure_key(embedded, folders))
+}
+
+fn measure_key(embedded: FaceTables, folders: Option<(&FolderTables, &ResolvedSlide)>) -> MeasureKey {
     let user_folders = folders.map_or_else(BTreeMap::new, |(tables, slide)| {
         tables.layout_tables(slide_families(slide).iter().map(String::as_str))
     });
+    MeasureKey { embedded, user_folders }
+}
+
+fn measure_of(key: &MeasureKey) -> TableMeasurer {
     let tables = SourceTables {
-        embedded,
-        user_folders,
+        embedded: key.embedded.clone(),
+        user_folders: key.user_folders.clone(),
         recorded_symbols: true,
         ..SourceTables::default()
     };
