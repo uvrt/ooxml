@@ -21,7 +21,8 @@
 //! (`slides_model`'s and `slides_text`'s comparisons), or where the drawing differs as a
 //! painting decision admits ([`SvgKnown`], `frozen/pptx2svg/svg-known.json`): its two forms
 //! equal once an eraser writes both without the decision's effect, or Rust's form of the deck
-//! restated as 0.3.10 took what it leaves unstated equal to 0.3.10's ([`restate`]); below,
+//! restated as 0.3.10 took what it leaves unstated equal to 0.3.10's ([`restate`]), or, in a
+//! template view, a unit the entry names for that view ([`view_differences`]); below,
 //! where its member's model or text layout already differs from 0.3.10's with
 //! no decision admitting it (R1's or R2's difference, not the painter's); or different.
 //!
@@ -178,6 +179,15 @@ pub enum Admission {
     /// 0.3.10's. Only the members the restatement reaches can be admitted so, and in them only
     /// what it states.
     Restate(String),
+    /// A template view's units (`"view"`, `"units"`): the view named as
+    /// `frozen/pptx2svg/templates` holds it (`<set>/<deck>/<part>`), and the keys ([`units`]) of
+    /// the units in it that may differ from 0.3.10's under the decision ([`view_differences`]).
+    View {
+        /// `<set>/<deck>/<part>`.
+        view: String,
+        /// The units' keys.
+        units: Vec<String>,
+    },
 }
 
 /// The erasers [`SvgKnown`] may name.
@@ -187,22 +197,27 @@ pub const ERASERS: &[&str] = &["east-asian-fallback", "alternate-choice"];
 pub const RESTATERS: &[&str] = &["unstated-chart-line-width"];
 
 impl SvgKnown {
-    /// The entries of an `svg-known.json`: each names an eraser (`"erase"`) or a restater
-    /// (`"restate"`).
+    /// The entries of an `svg-known.json`: each names an eraser (`"erase"`), a restater
+    /// (`"restate"`) or a template view and its units (`"view"`, `"units"`).
     ///
     /// # Errors
-    /// Text that is not such a list, or an entry naming neither, both, or one not in
-    /// [`ERASERS`] or [`RESTATERS`].
+    /// Text that is not such a list, or an entry naming none or more than one, an eraser or
+    /// restater not in [`ERASERS`] or [`RESTATERS`], or a view with no units.
     pub fn read(text: &str) -> Result<Vec<SvgKnown>, String> {
         let entries: Vec<J> = serde_json::from_str(text).map_err(|e| e.to_string())?;
         entries
             .iter()
             .map(|e| {
                 let field = |k: &str| e[k].as_str().map(str::to_owned).ok_or(format!("{k} missing in {e}"));
-                let admission = match (field("erase"), field("restate")) {
-                    (Ok(name), Err(_)) if ERASERS.contains(&name.as_str()) => Admission::Erase(name),
-                    (Err(_), Ok(name)) if RESTATERS.contains(&name.as_str()) => Admission::Restate(name),
-                    _ => return Err(format!("no single known eraser or restater: {e}")),
+                let units: Vec<String> = e["units"]
+                    .as_array()
+                    .map(|a| a.iter().filter_map(J::as_str).map(str::to_owned).collect())
+                    .unwrap_or_default();
+                let admission = match (field("erase"), field("restate"), field("view")) {
+                    (Ok(name), Err(_), Err(_)) if ERASERS.contains(&name.as_str()) => Admission::Erase(name),
+                    (Err(_), Ok(name), Err(_)) if RESTATERS.contains(&name.as_str()) => Admission::Restate(name),
+                    (Err(_), Err(_), Ok(view)) if !units.is_empty() => Admission::View { view, units },
+                    _ => return Err(format!("no single known eraser, restater or view with units: {e}")),
                 };
                 Ok(SvgKnown {
                     decision: field("decision")?,
@@ -662,8 +677,41 @@ fn parting(python: &str, rust: &str) -> String {
 fn erased_equal<'k>(painting: &'k [SvgKnown], python: &str, rust: &str) -> Option<&'k SvgKnown> {
     painting.iter().find(|k| match &k.admission {
         Admission::Erase(name) => erase(name, python) == erase(name, rust),
-        Admission::Restate(_) => false,
+        Admission::Restate(_) | Admission::View { .. } => false,
     })
+}
+
+/// A template view `view` (`<set>/<deck>/<part>`) as 0.3.10 painted it (`python`) and as Rust
+/// paints it (`rust`), both fingerprinted: the keys of the units that differ with no
+/// [`Admission::View`] entry of `painting` for `view` naming them, and the entries that admit
+/// a unit that differs (an entry for `view` not among them is stale).
+///
+/// # Errors
+/// A document that does not parse.
+pub fn view_differences<'k>(
+    painting: &'k [SvgKnown],
+    view: &str,
+    python: &str,
+    rust: &str,
+) -> Result<(Vec<String>, Vec<&'k SvgKnown>), String> {
+    let (python, rust) = (units(python)?, units(rust)?);
+    let keys: BTreeSet<&String> = python.keys().chain(rust.keys()).collect();
+    let mut different = Vec::new();
+    let mut used: Vec<&'k SvgKnown> = Vec::new();
+    for key in keys.into_iter().filter(|k| python.get(*k) != rust.get(*k)) {
+        let admitting = painting
+            .iter()
+            .find(|k| matches!(&k.admission, Admission::View { view: v, units } if v == view && units.contains(key)));
+        match admitting {
+            Some(known) => {
+                if !used.iter().any(|u| std::ptr::eq(*u, known)) {
+                    used.push(known);
+                }
+            }
+            None => different.push(key.clone()),
+        }
+    }
+    Ok((different, used))
 }
 
 /// A deck's slides drawn by Rust restated as a painting decision's restater states it

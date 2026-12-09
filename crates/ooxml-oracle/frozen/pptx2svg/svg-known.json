@@ -10,5 +10,10 @@
  {"decision": "chart-line-default-width-2026-12-08",
   "observation": "crates/ooxml-oracle/powerpoint/observations/chart-line-default-width.json",
   "restate": "unstated-chart-line-width",
-  "cause": "a chart's line that states no width: PowerPoint draws 0.75 pt, as a shape's (its window at 400 % equals the w=9525 variant's pixel for pixel and differs from the w=12700 one; its PDF strokes 9525 EMU); 0.3.10 drew 1 pt"}
+  "cause": "a chart's line that states no width: PowerPoint draws 0.75 pt, as a shape's (its window at 400 % equals the w=9525 variant's pixel for pixel and differs from the w=12700 one; its PDF strokes 9525 EMU); 0.3.10 drew 1 pt"},
+ {"decision": "slide-implicit-background-bg1-2026-12-09",
+  "observation": "crates/ooxml-oracle/powerpoint/observations/slide-base-powerpoint.json",
+  "view": "vrt/chart-gallery/slideMaster1",
+  "units": ["background"],
+  "cause": "a master that states no background: PowerPoint fills it with the colour map's bg1 (black under a dark map, case dark-map-no-background); here bg1 is the theme's lt1, white, written as the resolved colour (#ffffff) where 0.3.10 wrote its implicit white (#FFFFFF)"}
 ]

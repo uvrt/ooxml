@@ -424,14 +424,19 @@ fn a_picture_whose_part_is_absent_draws_the_placeholder() {
 /// A few layouts' and masters' template views (`render_template`: what a slide on one starts
 /// as, its own placeholders a wireframe) paint byte for byte as 0.3.10 painted them
 /// (`frozen/pptx2svg/templates/<set>/<deck>/<part>.svg`, drawn with
-/// `ConvertOptions(slide_numbers=[], templates=[part])`, pictures fingerprinted).
+/// `ConvertOptions(slide_numbers=[], templates=[part])`, pictures fingerprinted), but for the
+/// units a `"view"` entry of `svg-known.json` admits under its decision; every such entry
+/// admits a unit that differs (none is stale).
 #[test]
 fn template_views_paint_as_pptx2svg_painted_them() {
-    use ooxml_oracle::slides_svg::fingerprinted;
+    use ooxml_oracle::slides_svg::{fingerprinted, view_differences, Admission};
     use ooxml_oracle::slides_text::CLOCK;
     use ooxml_slides_render::{render_template, RenderOptions, SlideFonts};
 
-    let frozen = Path::new(env!("CARGO_MANIFEST_DIR")).join("frozen/pptx2svg");
+    let oracle = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let frozen = oracle.join("frozen/pptx2svg");
+    let painting = SvgKnown::read(&std::fs::read_to_string(frozen.join("svg-known.json")).unwrap()).unwrap();
+    let mut used = Vec::new();
     let mut compared = 0;
     for set in ["vrt", "corpus"] {
         for folder in std::fs::read_dir(frozen.join("templates").join(set)).unwrap() {
@@ -458,14 +463,34 @@ fn template_views_paint_as_pptx2svg_painted_them() {
                     .unwrap()
                     .unwrap();
                 let wanted = std::fs::read_to_string(&view).unwrap();
-                assert!(
-                    fingerprinted(&drawn.svg) == wanted,
-                    "{set}/{stem} {part} ({}) is painted otherwise than 0.3.10 painted it",
-                    template.key
-                );
+                let drawn = fingerprinted(&drawn.svg);
+                if drawn != wanted {
+                    let name = format!("{set}/{stem}/{part}");
+                    let (different, admitted) = view_differences(&painting, &name, &wanted, &drawn).unwrap();
+                    assert!(
+                        different.is_empty(),
+                        "{name} ({}) is painted otherwise than 0.3.10 painted it: {different:?}",
+                        template.key
+                    );
+                    used.extend(admitted.into_iter().map(|k| k.decision.clone() + " " + &name));
+                }
                 compared += 1;
             }
         }
     }
     assert!(compared >= 5, "the frozen template views are there");
+    for known in &painting {
+        if let Admission::View { view, .. } = &known.admission {
+            assert!(
+                oracle.join("../..").join(&known.observation).is_file(),
+                "{} is missing",
+                known.observation
+            );
+            let key = format!("{} {view}", known.decision);
+            assert!(
+                used.contains(&key),
+                "svg-known.json: {key} admits nothing that differs: remove it"
+            );
+        }
+    }
 }
