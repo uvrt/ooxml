@@ -6,7 +6,7 @@
 //! `dimension` brought up to date and the shared strings saved as Excel saves them (the items
 //! no cell uses dropped, every sheet's indices renumbered, the counts brought up to date), the
 //! package saved with only the parts that changed written again. And [`NewBook`]: a one-sheet workbook written
-//! from nothing (a new chart's).
+//! from nothing (a new chart's); and [`blank`]: a new workbook as `new_document` makes one.
 //!
 //! At the model level (lane ph4-e1, E1b), ooxml-edit's `Worksheet.write`: text, numbers,
 //! booleans, formulas with their saved values, blanks and formats ([`WorkbookWriter::write`],
@@ -20,6 +20,7 @@
 //!
 //! Must not: evaluate a formula, or change a part that nothing written touches.
 
+pub mod blank;
 mod calc;
 mod cell_formats;
 mod footprint;

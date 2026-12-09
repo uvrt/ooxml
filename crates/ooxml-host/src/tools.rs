@@ -198,6 +198,7 @@ fn new_document(call: &OwnCall<'_>) -> Result<ToolResult<Value>, ToolError> {
         retry: call.retry,
     };
     let bytes = format.new_document(&made, &session.open_env())?;
+    let warnings = format.new_document_warnings(&made);
     let name = text(call, "name").map_or_else(|| format!("new.{}", format.kind().as_str()), str::to_owned);
     let how = Opening {
         kind: Some(format.kind()),
@@ -215,17 +216,21 @@ fn new_document(call: &OwnCall<'_>) -> Result<ToolResult<Value>, ToolError> {
         .snapshot(&id)
         .map_err(|e| ToolError::internal(e.to_string(), "new_document"))?;
     let doc = session.format_doc(&id).ok();
-    let (summary, data) = match doc.as_ref().and_then(|f| f.made(opened.any(), &id.to_string())) {
+    let mut described = call.session.described(&id);
+    let (summary, data) = match doc
+        .as_ref()
+        .and_then(|f| f.made(opened.any(), &id.to_string(), &described))
+    {
         Some(worded) => worded,
         None => {
-            let mut data = call.session.described(&id);
             if let Some(summary) = doc.as_ref().and_then(|f| f.summary(opened.any())) {
-                data.insert("summary".into(), Value::Object(summary));
+                described.insert("summary".into(), Value::Object(summary));
             }
-            (format!("Made {} as {id}", opened.name()), data)
+            (format!("Made {} as {id}", opened.name()), described)
         }
     };
     let mut done = Done::new(summary);
+    done.warnings = warnings;
     done.created.push(id.to_string());
     done.data = Some(Value::Object(data));
     Ok(of_document(call, &id, done))

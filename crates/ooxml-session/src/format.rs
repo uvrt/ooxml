@@ -157,6 +157,13 @@ pub trait Format: Send + Sync + 'static {
     /// it makes no new documents.
     fn new_document(&self, made: &NewDocument<'_>, env: &OpenEnv<'_>) -> Result<Vec<u8>, ToolError>;
 
+    /// What `new_document` warns of in `made`: what of the call the new document does not
+    /// take (tool design rule 1: accepted, and said). None by default.
+    fn new_document_warnings(&self, made: &NewDocument<'_>) -> Vec<String> {
+        let _ = made;
+        Vec::new()
+    }
+
     /// The format's own type, for its code to read (a downcast).
     fn as_any(&self) -> &dyn Any;
 }
@@ -547,10 +554,11 @@ pub trait FormatDoc: Send + Sync + 'static {
 
     /// What `new_document` replies of the version `at` it just made as `id`, where the format
     /// words that reply itself: its summary and data (pptx-agent 0.1's deck: `Made d1: a new
-    /// deck` with its slides, size and layouts). `None` (by default): the host's reply, the
-    /// document described with its [`FormatDoc::summary`].
-    fn made(&self, at: &AnyVersion, id: &str) -> Option<(String, Map<String, Value>)> {
-        let _ = (at, id);
+    /// deck` with its slides, size and layouts; xlsx-agent 0.1's workbook: the host's
+    /// description of it, `described`, with its sheets). `None` (by default): the host's
+    /// reply, the document described with its [`FormatDoc::summary`].
+    fn made(&self, at: &AnyVersion, id: &str, described: &Map<String, Value>) -> Option<(String, Map<String, Value>)> {
+        let _ = (at, id, described);
         None
     }
 

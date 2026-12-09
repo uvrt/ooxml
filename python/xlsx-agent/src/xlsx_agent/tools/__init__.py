@@ -99,6 +99,19 @@ TOOLS = _tools()
 CORE_TOOLS = [t.name for t in TOOLS if t.group == CORE]
 
 
+def _new_document() -> Any:
+    from ooxml_edit.tools.hosted import on_host
+
+    return offered_by(KIND, [shared.handler("new_document", kind=KIND)(on_host)])[0]
+
+
+#: The shared ``new_document`` with its workbook handler, run on the host: a new workbook as
+#: Excel makes one, or from a template blob.  Not in :data:`TOOLS` (0.1's: the Excel core is at
+#: its token budget), so an application that offers new workbooks adds it:
+#: ``Toolbox([*TOOLS, NEW_DOCUMENT], ...)``.
+NEW_DOCUMENT = _new_document()
+
+
 class ConfigurationError(ValueError):
     """The application's configuration of workbooks refused by the host: ``code``
     (``bad_declaration``, ``bad_rows``, ``bad_policy``...), ``path`` where in it
@@ -243,5 +256,5 @@ def narrow(session: Any, config: Any) -> None:
     _configure(session, settings)
 
 
-__all__ = ["CORE_TOOLS", "FORMAT", "GROUPS", "KIND", "PROMPT", "STRICT_FIRST", "TOOLS", "TOOL_HINTS",
+__all__ = ["CORE_TOOLS", "FORMAT", "GROUPS", "KIND", "NEW_DOCUMENT", "PROMPT", "STRICT_FIRST", "TOOLS", "TOOL_HINTS",
            "ConfigurationError", "DeclarationError", "PolicyError", "declare", "detect", "format", "narrow", "policy"]
