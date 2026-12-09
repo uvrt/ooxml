@@ -34,7 +34,6 @@ use crate::args::{SetCellsCells, SetCellsExpect, XlsxSetCells};
 use crate::call::BookCall;
 use crate::markdown::cell_runs;
 use ooxml_markdown::runs::{plain, Run};
-use ooxml_opc::Package;
 use ooxml_sheets::address::{format_cell, parse_address, quote_sheet, Address, Kind};
 use ooxml_sheets::book::{decode_xstring, encode_xstring, format_language, needs_xstring, SheetEntry};
 use ooxml_sheets::cells::{day_serial, is_real_day};
@@ -364,17 +363,26 @@ struct SetCells<'a> {
 impl BookEdit for SetCells<'_> {
     fn prepare(&self, head: &Head<'_>) -> Result<Prepared, ToolError> {
         self.check_revision(head)?;
-        let mut writer = WorkbookWriter::for_edit(head.package.clone()).map_err(internal)?;
+        let mut writer = WorkbookWriter::for_edit(head.package.clone())
+            .map_err(internal)?
+            .with_layouts(head.sources.layouts());
         let mut refusals = Refusals::default();
         let planned = self.plan(head, &mut writer, &mut refusals)?;
         if let Some(error) = refusals.error(|code, first| self.way_out(code, first)) {
             return Err(error);
         }
         let (changed, released, fixed) = write_all(&mut writer, &planned, head.book.date1904())?;
-        let package = if changed > 0 {
-            writer.finish_package().map_err(internal)?
+        let finished = if changed > 0 {
+            writer.finish_written().map_err(internal)?
         } else {
             None
+        };
+        let (package, carried) = match finished.filter(|(p, _)| !p.same_parts(head.package)) {
+            Some((package, writes)) => {
+                let carried = head.sources.carried(&writes, &package);
+                (Some(package), Some(carried))
+            }
+            None => (None, None),
         };
         let (invalid, unchecked) = validated(head, &planned);
         let calculation = if changed > 0 {
@@ -417,8 +425,9 @@ impl BookEdit for SetCells<'_> {
         reads.insert(head.book.part().to_owned());
         Ok(Prepared {
             out,
-            package: package.filter(|p: &Package| !p.same_parts(head.package)),
+            package,
             reads: reads.into_iter().collect(),
+            carried,
         })
     }
 }

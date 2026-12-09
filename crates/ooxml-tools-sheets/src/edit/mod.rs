@@ -18,7 +18,7 @@ pub use set_cells::xlsx_set_cells;
 
 use ooxml_opc::Package;
 use ooxml_sheets::cells::ReadSettings;
-use ooxml_sheets::source::{Regions, SourceCache};
+use ooxml_sheets::source::{CarriedFacts, Regions, SourceCache};
 use ooxml_sheets::Workbook;
 use ooxml_tools::{Refusal, ToolError, TryCall, WayOut};
 use serde_json::{Map, Value};
@@ -56,6 +56,9 @@ pub struct Prepared {
     /// The parts it read, beside those it changed (a commit meanwhile that changes one
     /// makes the edit worked out again).
     pub reads: Vec<String>,
+    /// The facts of the sheets it wrote, carried to its package from the head's (plain cell
+    /// writes only, [`SourceCache::carried`]): what the version it makes starts with.
+    pub carried: Option<CarriedFacts>,
 }
 
 /// One edit, worked out on whatever head the session commits it on.

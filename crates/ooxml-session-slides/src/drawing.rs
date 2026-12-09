@@ -1,10 +1,10 @@
 //! Owns: what draws a deck's slides for `render` ([`SlideDrawing`], the session's side of
 //! `ooxml_tools_slides::DeckDrawing`): each slide's SVG (`render_slide`, its pictures by
-//! reference), its key in the deck's store of images ([`SlideImages`]: the SVG without its
-//! `data-pptx-*` attributes, the width and a digest of the pictures it names and of the
-//! deck's embedded faces), and the PNG the deck's raster draws of it (`SlideRaster::drawn`:
-//! the host's with the deck's embedded faces ahead of its folders, [`DeckRaster`]) where the
-//! store does not hold it,
+//! reference; a layout's or master's template view by `render_template`), its key in the
+//! deck's store of images ([`SlideImages`]: the SVG without its `data-pptx-*` attributes, the
+//! width and a digest of the pictures it names and of the deck's embedded faces), and the PNG
+//! the deck's raster draws of it (`SlideRaster::drawn`: the host's with the deck's embedded
+//! faces ahead of its folders, [`DeckRaster`]) where the store does not hold it,
 //! kept with what the drawing noted of its pictures; a sheet of them tiled and drawn by the
 //! same faces, kept whole (`ImageStore::sheet`).
 //!
@@ -12,9 +12,11 @@
 
 use ooxml_base::{Digest, DigestKey, Digester};
 use ooxml_raster::{rasterise, Fit, PngEncoding, RasterOptions};
-use ooxml_slides::{Deck, SlideEntry};
+use ooxml_slides::{Deck, SlideEntry, Template};
 use ooxml_slides_layout::faces::{FaceMemo, KeptFaces};
-use ooxml_slides_render::{render_slide, RenderOptions, SlideFonts, SlidePictureNote, SlideRaster};
+use ooxml_slides_render::{
+    render_slide, render_template, RenderOptions, SlideFonts, SlidePictureNote, SlideRaster, SlideSvg,
+};
 use ooxml_tools::tiles::{Tile, Tiling};
 use ooxml_tools::ImageBudget;
 use ooxml_tools_shared::images::{page_key, ImageKey, ImageStore, PictureNotes};
@@ -100,16 +102,45 @@ impl DeckDrawing for SlideDrawing<'_> {
     }
 
     fn slide(&self, deck: &Deck, entry: &SlideEntry, ask: &SlideAsk<'_>) -> Result<DrawnSlide, String> {
-        let DeckFonts { fonts, raster, faces } = self.deck_fonts(deck);
-        let options = RenderOptions {
-            width: Some(f64::from(ask.width)),
-            language: Some(ask.language.to_owned()),
-            pictures_by_reference: true,
-            ..RenderOptions::at(ask.clock)
+        let fonts = self.deck_fonts(deck);
+        let svg = render_slide(deck, entry, &fonts.fonts, &options(ask)).map_err(|e| e.to_string())?;
+        self.kept(deck, fonts, svg.ok_or("its part reads as nothing")?, ask)
+    }
+
+    fn template(&self, deck: &Deck, template: &Template, ask: &SlideAsk<'_>) -> Result<DrawnSlide, String> {
+        let fonts = self.deck_fonts(deck);
+        let svg = render_template(deck, template, &fonts.fonts, &options(ask)).map_err(|e| e.to_string())?;
+        self.kept(deck, fonts, svg.ok_or("its part reads as nothing")?, ask)
+    }
+
+    fn sheet(&self, key: ImageKey, tiles: &[Tile<'_>], tiling: &Tiling) -> Result<(Arc<[u8]>, bool), String> {
+        // the tiles at their own pixels, the labels in the bundle's faces
+        let draw = |svg: &str| {
+            rasterise(svg, self.raster.fonts(), &RasterOptions::default())
+                .and_then(|raster| raster.png_as(PngEncoding::Fast))
+                .map_err(|e| e.to_string())
         };
-        let svg = render_slide(deck, entry, fonts, &options)
-            .map_err(|e| e.to_string())?
-            .ok_or("its part reads as nothing")?;
+        self.images
+            .sheet(key, (tiles, tiling), ooxml_scene::base64::encode_into, draw)
+    }
+}
+
+/// How a view is drawn for `ask`: its width and language, its pictures by reference.
+fn options(ask: &SlideAsk<'_>) -> RenderOptions {
+    RenderOptions {
+        width: Some(f64::from(ask.width)),
+        language: Some(ask.language.to_owned()),
+        pictures_by_reference: true,
+        ..RenderOptions::at(ask.clock)
+    }
+}
+
+impl SlideDrawing<'_> {
+    /// The PNG of `svg`, a view of `deck` drawn as `ask` says: the store's where it holds the
+    /// same drawing (its SVG content, width, pictures and the deck's embedded faces), else
+    /// drawn by the deck's raster and kept.
+    fn kept(&self, deck: &Deck, fonts: &DeckFonts, svg: SlideSvg, ask: &SlideAsk<'_>) -> Result<DrawnSlide, String> {
+        let DeckFonts { raster, faces, .. } = fonts;
         let mut pictures = Digester::new(PICTURES);
         for (mime, bytes) in &svg.pictures.pictures {
             pictures.update(mime.as_bytes());
@@ -141,17 +172,6 @@ impl DeckDrawing for SlideDrawing<'_> {
             notes,
             key,
         })
-    }
-
-    fn sheet(&self, key: ImageKey, tiles: &[Tile<'_>], tiling: &Tiling) -> Result<(Arc<[u8]>, bool), String> {
-        // the tiles at their own pixels, the labels in the bundle's faces
-        let draw = |svg: &str| {
-            rasterise(svg, self.raster.fonts(), &RasterOptions::default())
-                .and_then(|raster| raster.png_as(PngEncoding::Fast))
-                .map_err(|e| e.to_string())
-        };
-        self.images
-            .sheet(key, (tiles, tiling), ooxml_scene::base64::encode_into, draw)
     }
 }
 

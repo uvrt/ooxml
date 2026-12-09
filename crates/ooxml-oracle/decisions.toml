@@ -55,11 +55,6 @@ id = "deck-rename-layout-checks-it-2026-12-08"
 reason = "a renamed layout is checked as every changed layout is (the host checks what a call changed); 0.1 touched none; lane ph4-t2 T5d-2, for main's review"
 
 [[decision]]
-id = "deck-template-views-wait-2026-12-08"
-reason = "a deck render naming a layout or master waits, so the slides it names are not kept for a later render; main's CS3b ruling, removed by R3c-5"
-temporary = true
-
-[[decision]]
 id = "drawing-compare-2026-11-28"
 reason = "a check's reflow lists the pages whose drawing changed, charts and other parts included; defects are fixed when found, main's ruling"
 

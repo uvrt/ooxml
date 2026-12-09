@@ -56,6 +56,7 @@ impl BookEdit for Text {
             out: Value::Null,
             package: writer.finish_package().unwrap(),
             reads: Vec::new(),
+            carried: None,
         })
     }
 }
@@ -118,6 +119,7 @@ impl BookEdit for Edit {
             out: Value::Null,
             package: Some(package),
             reads: Vec::new(),
+            carried: None,
         })
     }
 }
@@ -162,4 +164,133 @@ fn a_package_that_is_no_workbook_refuses_the_commit_and_changes_nothing() {
     let head = store.snapshot();
     assert_eq!(head.seq(), before.seq());
     assert!(head.doc().package().has_part("xl/workbook.xml"));
+}
+
+/// Writes random cells into Stock as set_cells does: the head's facts read first, then
+/// carried to the package made.
+struct Cells(Vec<(Cell, CellWrite)>);
+
+impl BookEdit for Cells {
+    fn prepare(&self, head: &Head<'_>) -> Result<Prepared, ToolError> {
+        let sheet = stock(head.book);
+        head.sources.facts(head.book, sheet, head.settings).unwrap();
+        let mut writer = WorkbookWriter::for_edit(head.package.clone())
+            .unwrap()
+            .with_layouts(head.sources.layouts());
+        for (cell, value) in &self.0 {
+            // a shared formula's master other cells use is refused, nothing written
+            let _ = writer.write("Stock", *cell, value, None);
+        }
+        let finished = writer.finish_written().unwrap();
+        let carried = finished.as_ref().map(|(p, writes)| head.sources.carried(writes, p));
+        let package = finished.map(|(p, _)| p);
+        Ok(Prepared {
+            out: Value::Null,
+            package,
+            reads: Vec::new(),
+            carried,
+        })
+    }
+}
+
+/// Moves a cell of Stock: an edit that is no plain write, carrying nothing.
+struct Moved(Cell, Cell);
+
+impl BookEdit for Moved {
+    fn prepare(&self, head: &Head<'_>) -> Result<Prepared, ToolError> {
+        let mut writer = WorkbookWriter::for_edit(head.package.clone()).unwrap();
+        writer.move_cell("Stock", self.0, self.1).unwrap();
+        Ok(Prepared {
+            out: Value::Null,
+            package: writer.finish_package().unwrap(),
+            reads: Vec::new(),
+            carried: None,
+        })
+    }
+}
+
+fn stock(book: &ooxml_sheets::Workbook) -> &ooxml_sheets::book::SheetEntry {
+    book.sheets().iter().find(|s| s.name == "Stock").unwrap()
+}
+
+fn next(state: &mut u64, n: u64) -> u64 {
+    *state = state
+        .wrapping_mul(6_364_136_223_846_793_005)
+        .wrapping_add(1_442_695_040_888_963_407);
+    (*state >> 33) % n
+}
+
+#[test]
+fn the_facts_a_version_holds_are_a_fresh_read_of_it_whatever_made_it() {
+    const PART: &str = "xl/worksheets/sheet1.xml";
+    let store = store();
+    let caller = Caller::named("w");
+    let made = Mutex::new(None);
+    let settings = ReadSettings::default();
+    let editor = CallEditor {
+        commit: CallCommit {
+            store: &store,
+            caller: &caller,
+            txn: None,
+            made: &made,
+        },
+        settings: &settings,
+    };
+    let (mut state, mut carried, mut fresh, mut layouts) = (7u64, 0, 0, 0);
+    for step in 0..120 {
+        let kind = next(&mut state, 10);
+        let cell = |state: &mut u64| Cell {
+            row: u32::try_from(next(state, 40) + 1).unwrap(),
+            column: u32::try_from(next(state, 12) + 1).unwrap(),
+        };
+        let carries = match kind {
+            0 => {
+                let (from, to) = (cell(&mut state), cell(&mut state));
+                editor.run(&Moved(from, to)).unwrap();
+                false
+            }
+            1 | 2 => {
+                let _ = store.undo();
+                false
+            }
+            _ => {
+                let writes = (0..=next(&mut state, 8))
+                    .map(|_| {
+                        let value = match next(&mut state, 4) {
+                            0 => CellWrite::Blank,
+                            1 => CellWrite::Text(format!("v{}", next(&mut state, 5))),
+                            _ => CellWrite::Number(f64::from(u32::try_from(next(&mut state, 99)).unwrap())),
+                        };
+                        (cell(&mut state), value)
+                    })
+                    .collect();
+                editor.run(&Cells(writes)).unwrap().changed
+            }
+        };
+        let head = store.snapshot();
+        let read = head.doc().read().unwrap();
+        match read.sources().facts_held(PART) {
+            // a version not made by a plain write may hold facts too: one an undo left as
+            // it was, read since -- equal to a fresh read all the same
+            Some(held) => {
+                let again =
+                    ooxml_sheets::cells::read_cells(read.workbook(), stock(read.workbook()), &settings, &mut |_| true)
+                        .unwrap();
+                assert_eq!(*held, again, "step {step}");
+                carried += usize::from(carries);
+            }
+            None => fresh += 1,
+        }
+        if let Some(layout) = read.sources().layout(PART) {
+            let again = ooxml_sheets::write::SheetLayout::read(head.doc().package(), PART)
+                .unwrap()
+                .unwrap();
+            assert!(layout.agrees(&again), "step {step}");
+            layouts += 1;
+        }
+    }
+    assert!(
+        carried > 40 && fresh > 5 && layouts > 40,
+        "{carried} carried, {fresh} fresh, {layouts} layouts"
+    );
 }
