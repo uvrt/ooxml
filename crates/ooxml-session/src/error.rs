@@ -50,6 +50,17 @@ pub enum SessionError {
         /// The state number the undone change made.
         step: u64,
     },
+    /// A caller's own undo of a change taken out from under later ones cannot be brought
+    /// back: what it read or wrote changed since the undo (ooxml-edit's `OwnUndoing.redo`).
+    #[error("the undone change that made state {step} cannot come back: {} changed since the undo", shared.join(", "))]
+    RedoEntangled {
+        /// The state number the undone change made.
+        step: u64,
+        /// The parts the change changed.
+        parts: Vec<String>,
+        /// The parts changed since the undo that are in the way.
+        shared: Vec<String>,
+    },
     /// Saving was refused: the document has validation problems it did not open with.
     #[error("{} new validation problem(s): {}", new.len(), new.join("; "))]
     NewProblems {

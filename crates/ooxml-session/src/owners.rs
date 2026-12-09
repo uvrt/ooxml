@@ -2,11 +2,17 @@
 //! document's owners): the tool and the caller's context -- its keys in the order the host
 //! gave them, as a reply names the caller (`agent=b`) -- by the state number the step made
 //! ([`crate::Opened::number`]), noted as a call, a bridged step or a step group's close is
-//! numbered; and each caller's own plain undos, newest last, which its own redo brings back
-//! ([`crate::history`]).
+//! numbered; and each caller's own undos, newest last, which its own redo brings back
+//! ([`crate::history`]). Both are noted after the store published them, each by its thread,
+//! so they are kept in the store's commit order (its sequence numbers), not the order they
+//! were noted in: a plain own undo published before a new step goes with it, however late
+//! either was noted.
 //!
-//! Must not: number a step (the store does), word a reply (`undo` does), or keep an own
-//! undo across a new step: a new step drops plain redo, so it drops them too.
+//! Must not: number a step (the store does), word a reply (`undo` does), or keep a plain own
+//! undo across a new step: a new step drops plain redo, so it drops them too. An own undo
+//! taken out from under later steps stays (ooxml-edit's session.py:960 drops plain ones
+//! only): its redo is the store's [`ooxml_store::Store::redo_step`], refused where what came
+//! since is in the way.
 
 use crate::CallContext;
 use serde_json::{Map, Value};
@@ -77,6 +83,9 @@ pub(crate) struct OwnUndo {
     pub(crate) caller: Arc<str>,
     pub(crate) number: u64,
     pub(crate) seq: u64,
+    /// The version the undo published (the store's sequence number): a step published after
+    /// it drops it where it is plain.
+    pub(crate) at: u64,
     /// Taken back past another editor's later steps (a scoped undo): its redo names it.
     pub(crate) scoped: bool,
 }
@@ -85,6 +94,9 @@ pub(crate) struct OwnUndo {
 struct Kept {
     by_number: BTreeMap<u64, StepOwner>,
     own_undos: Vec<OwnUndo>,
+    /// The newest step noted (its version's sequence number): a plain own undo published
+    /// before it is dropped as it is noted.
+    stepped: u64,
 }
 
 /// Who made each of a document's steps, and its callers' own undos.
@@ -100,12 +112,14 @@ impl Owners {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// A new step numbered `number`, made by `owner` (`None`: by no tool, a change from
-    /// outside the tools); `held`: the numbers the history still holds, which the record
-    /// is thinned to once it grows. Every own undo goes: the new step dropped plain redo.
-    pub(crate) fn stepped(&self, number: u64, owner: Option<StepOwner>, held: impl FnOnce() -> Vec<u64>) {
+    /// A new step, the version `seq` numbered `number`, made by `owner` (`None`: by no tool,
+    /// a change from outside the tools); `held`: the numbers the history still holds, which
+    /// the record is thinned to once it grows. Every plain own undo published before it goes:
+    /// the new step dropped plain redo.
+    pub(crate) fn stepped(&self, seq: u64, number: u64, owner: Option<StepOwner>, held: impl FnOnce() -> Vec<u64>) {
         let mut kept = self.kept();
-        kept.own_undos.clear();
+        kept.own_undos.retain(|undo| undo.scoped || undo.at > seq);
+        kept.stepped = kept.stepped.max(seq);
         match owner {
             Some(owner) => kept.by_number.insert(number, owner),
             None => kept.by_number.remove(&number),
@@ -138,9 +152,13 @@ impl Owners {
         self.kept().by_number.get(&number).cloned()
     }
 
-    /// `undo`: `caller` took back its own step, the latest of the document's.
+    /// `undo`: `caller` took back its own step; a plain one not where a step published after
+    /// the undo was noted first (it dropped it).
     pub(crate) fn undone(&self, undo: OwnUndo) {
-        self.kept().own_undos.push(undo);
+        let mut kept = self.kept();
+        if undo.scoped || undo.at > kept.stepped {
+            kept.own_undos.push(undo);
+        }
     }
 
     /// `caller`'s latest own undo (its redo's next), if any.
@@ -204,7 +222,7 @@ mod tests {
     #[test]
     fn a_renumbered_step_keeps_its_owner_under_its_new_number() {
         let owners = Owners::default();
-        owners.stepped(3, Some(StepOwner::of("t", &context(Some("a"), None))), Vec::new);
+        owners.stepped(3, 3, Some(StepOwner::of("t", &context(Some("a"), None))), Vec::new);
         let step = |was, now| ooxml_store::Renumbered {
             step: ooxml_store::Seq(was),
             was,
@@ -220,23 +238,58 @@ mod tests {
     fn a_new_step_drops_the_own_undos_and_the_record_keeps_what_the_history_holds() {
         let owners = Owners::default();
         let owner = || Some(StepOwner::of("t", &context(Some("a"), None)));
-        owners.stepped(1, owner(), Vec::new);
-        owners.undone(OwnUndo {
-            caller: Arc::from("a"),
-            number: 1,
-            seq: 1,
-            scoped: false,
-        });
+        owners.stepped(1, 1, owner(), Vec::new);
+        owners.undone(own_undo(1, 2, false));
         assert!(owners.latest_undo("a").is_some());
         assert!(owners.latest_undo("b").is_none());
-        owners.stepped(2, owner(), Vec::new);
+        owners.stepped(3, 2, owner(), Vec::new);
         assert!(owners.latest_undo("a").is_none());
         for number in 3..=(KEEP as u64 + 2) {
-            owners.stepped(number, owner(), || vec![2]);
+            owners.stepped(number + 1, number, owner(), || vec![2]);
         }
         assert!(owners.of(1).is_none());
         assert!(owners.of(2).is_some());
-        owners.stepped(2, None, Vec::new);
+        owners.stepped(KEEP as u64 + 4, 2, None, Vec::new);
         assert!(owners.of(2).is_none());
+    }
+
+    /// `caller` a's undo of the step `seq`, published as the version `at`.
+    fn own_undo(seq: u64, at: u64, scoped: bool) -> OwnUndo {
+        OwnUndo {
+            caller: Arc::from("a"),
+            number: seq,
+            seq,
+            at,
+            scoped,
+        }
+    }
+
+    #[test]
+    fn plain_own_undos_and_new_steps_are_kept_in_the_order_the_store_published_them() {
+        let owners = Owners::default();
+        let owner = || Some(StepOwner::of("t", &context(Some("b"), None)));
+        // the undo (version 5) published before a step (version 6), noted after it: dropped
+        owners.stepped(6, 4, owner(), Vec::new);
+        owners.undone(own_undo(2, 5, false));
+        assert!(owners.latest_undo("a").is_none());
+        // the undo (version 8) published after a step (version 7) noted after it: kept
+        owners.undone(own_undo(3, 8, false));
+        owners.stepped(7, 5, owner(), Vec::new);
+        assert_eq!(owners.latest_undo("a").map(|u| u.at), Some(8));
+        // a step published after it drops it
+        owners.stepped(9, 6, owner(), Vec::new);
+        assert!(owners.latest_undo("a").is_none());
+    }
+
+    #[test]
+    fn an_own_undo_taken_out_stays_across_new_steps() {
+        // (ooxml-edit's session.py:960 drops plain ones only: a taken-out step's redo is the
+        // store's, refused where a later step is in the way)
+        let owners = Owners::default();
+        let owner = || Some(StepOwner::of("t", &context(Some("b"), None)));
+        owners.stepped(6, 4, owner(), Vec::new);
+        owners.undone(own_undo(2, 5, true));
+        owners.stepped(7, 5, owner(), Vec::new);
+        assert_eq!(owners.latest_undo("a").map(|u| u.seq), Some(2));
     }
 }

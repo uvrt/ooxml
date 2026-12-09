@@ -8,8 +8,10 @@
 //! ([`Writes`]: a date given Excel's format where its cell's would not show it), in one
 //! step, the workbook given a shared-string table for its first text.
 //!
-//! Not yet (refused as not supported, nothing changed): a table made (`table`, `name`), rows
-//! appended (`t:<table>`), a dataset's rows (`from`).
+//! Rows appended to a table (`t:<table>`) are [`super::append`]'s.
+//!
+//! Not yet (refused as not supported, nothing changed): a table made (`table`, `name`), a
+//! dataset's rows (`from`).
 //!
 //! Must not: name a value, a text or a formula in a reply or a refusal.
 
@@ -57,7 +59,8 @@ pub fn xlsx_write_table(args: &XlsxWriteTable, call: &BookCall<'_>) -> ToolResul
 fn run(args: &XlsxWriteTable, call: &BookCall<'_>) -> Result<ToolResult<Value>, ToolError> {
     let at = args.at.trim_matches(py_space);
     let table = args.table == Some(true) || args.name.is_some();
-    if args.from_.as_deref().is_some_and(|f| !f.is_empty()) || table || at.starts_with("t:") {
+    let append = at.starts_with("t:");
+    if args.from_.as_deref().is_some_and(|f| !f.is_empty()) || (table && !append) {
         return Err(not_supported(call));
     }
     let rows = rows_of(call.arguments.get("rows"))?;
@@ -73,6 +76,9 @@ fn run(args: &XlsxWriteTable, call: &BookCall<'_>) -> Result<ToolResult<Value>, 
             ),
         )
         .at("rows"));
+    }
+    if append {
+        return super::append::append(args, call, at, rows);
     }
     let width = if headers.is_empty() {
         rows.iter().map(Vec::len).max().unwrap_or(0)
@@ -109,7 +115,7 @@ fn run(args: &XlsxWriteTable, call: &BookCall<'_>) -> Result<ToolResult<Value>, 
 
 /// The rows' cells as given (0.1's `_cell` and `_row`'s `""`): each one value, `None` a
 /// blank; read from the arguments as they are, one pass, no item made per cell.
-fn rows_of(given: Option<&Value>) -> Result<Vec<Vec<Option<Given>>>, ToolError> {
+pub(super) fn rows_of(given: Option<&Value>) -> Result<Vec<Vec<Option<Given>>>, ToolError> {
     let Some(rows) = given.and_then(Value::as_array) else {
         return Ok(Vec::new());
     };
@@ -209,7 +215,7 @@ struct WriteTable<'a> {
 
 /// A refusal of the block itself (0.1's `EditError` from `write_table`): its code, its
 /// detail, the cells or arguments it names.
-type Problem = (&'static str, String, Option<String>);
+pub(super) type Problem = (&'static str, String, Option<String>);
 
 impl BookEdit for WriteTable<'_> {
     fn prepare(&self, head: &Head<'_>) -> Result<Prepared, ToolError> {
@@ -228,7 +234,7 @@ impl BookEdit for WriteTable<'_> {
             true => with_shared_strings(head.package).map_err(sheets_error)?,
             false => None,
         };
-        let problems = self.block_problems(head, sheet, &label, area)?;
+        let problems = block_problems(head, (sheet, &label), area, (!self.overwrite, None))?;
         if !problems.is_empty() {
             return Err(self.refused(&problems));
         }
@@ -258,7 +264,7 @@ impl BookEdit for WriteTable<'_> {
                         return error;
                     }
                     let code = error.details().get("code").and_then(Value::as_str).unwrap_or_default();
-                    let field = if AT_CODES.contains(&code) { "at" } else { "rows" };
+                    let field = field_of(code);
                     error.at(field)
                 })?
         };
@@ -423,89 +429,9 @@ impl WriteTable<'_> {
         Ok(self.headers.clone())
     }
 
-    /// What the block meets (0.1's `_block_problems`): the tables of its sheet and the
-    /// merged areas it meets, and, unless `overwrite`, its cells holding a value or a formula.
-    fn block_problems(
-        &self,
-        head: &Head<'_>,
-        sheet: &SheetEntry,
-        label: &str,
-        area: Area,
-    ) -> Result<Vec<Problem>, ToolError> {
-        let mut problems = Vec::new();
-        for table in head.book.tables().map_err(sheets_error)?.iter() {
-            let Some(found) = table.area.filter(|a| table.sheet == sheet.name && meets(*a, area)) else {
-                continue;
-            };
-            problems.push((
-                "table_overlap",
-                format_range(label, Some(found), Span::Cells),
-                Some(format!("table {} is there", table.name)),
-            ));
-        }
-        let facts = head
-            .sources
-            .facts(head.book, sheet, head.settings)
-            .map_err(|e| ToolError::internal(e.message, WHERE))?;
-        for merged in facts.merges.iter().filter(|m| meets(**m, area)) {
-            problems.push((
-                "merged_cell",
-                format_range(label, Some(*merged), Span::Cells),
-                Some("a merged area is there: unmerge it first".into()),
-            ));
-        }
-        if self.overwrite {
-            return Ok(problems);
-        }
-        // read as the streamed pass types the cells (0.1's `with_content`), only where the
-        // sheet holds any: a strict sheet's too, which the writer does not open
-        let Some(held) = facts.used.and_then(|used| overlap(used, area)) else {
-            return Ok(problems);
-        };
-        let cells = read_area(head.book, sheet, held, head.settings).map_err(sheets_error)?;
-        let holding = cells
-            .rows
-            .iter()
-            .flatten()
-            .flatten()
-            .filter(|c| c.t != ValueType::Blank || c.formula.is_some());
-        for found in holding.take(MAX_LISTED) {
-            problems.push((
-                "not_empty",
-                format_cell(label, found.cell.row, found.cell.column),
-                Some("it holds a value or a formula: overwrite=True writes over it".into()),
-            ));
-        }
-        Ok(problems)
-    }
-
-    /// The refusal of `problems` (0.1's `_raise` and its tool layer): the first one's code,
-    /// detail and the cells of that code, every problem when there are several.
+    /// The refusal of `problems`, with this block's way out.
     fn refused(&self, problems: &[Problem]) -> ToolError {
-        let Some((code, first, detail)) = problems.first() else {
-            return ToolError::internal("a refusal without a problem", WHERE);
-        };
-        let same: Vec<&str> = problems
-            .iter()
-            .filter(|(c, a, _)| c == code && !a.is_empty())
-            .map(|(_, a, _)| a.as_str())
-            .collect();
-        let others = problems.iter().filter(|(c, _, _)| c != code).count();
-        let mut detail = detail.clone();
-        if others > 0 {
-            let more = format!("{others} other problem(s)");
-            detail = Some(match detail {
-                Some(d) => format!("{d}; {more}"),
-                None => more,
-            });
-        }
-        let listed: Vec<(&str, &str)> = problems
-            .iter()
-            .take(MAX_LISTED)
-            .map(|(c, a, _)| (*c, a.as_str()))
-            .collect();
-        let field = if AT_CODES.contains(code) { "at" } else { "rows" };
-        edit_error(code, detail, &same, &listed, 0, &[], self.way_out(code, first)).at(field)
+        refused(problems, |code, first| self.way_out(code, first))
     }
 
     /// A block past the grid's last row or column refused.
@@ -584,6 +510,104 @@ fn nothing_written(head: &Head<'_>) -> Value {
     Value::Object(out)
 }
 
+/// What a block over `area` of `sheet` (its label) meets (0.1's `_block_problems`): the tables
+/// of its sheet (but the one whose part is `skip`) and the merged areas it meets, and, when
+/// `empty`, its cells holding a value or a formula.
+pub(super) fn block_problems(
+    head: &Head<'_>,
+    (sheet, label): (&SheetEntry, &str),
+    area: Area,
+    (empty, skip): (bool, Option<&str>),
+) -> Result<Vec<Problem>, ToolError> {
+    let mut problems = Vec::new();
+    for table in head.book.tables().map_err(sheets_error)?.iter() {
+        let own = skip == Some(table.part.as_str());
+        let Some(found) = table
+            .area
+            .filter(|a| !own && table.sheet == sheet.name && meets(*a, area))
+        else {
+            continue;
+        };
+        problems.push((
+            "table_overlap",
+            format_range(label, Some(found), Span::Cells),
+            Some(format!("table {} is there", table.name)),
+        ));
+    }
+    let facts = head
+        .sources
+        .facts(head.book, sheet, head.settings)
+        .map_err(|e| ToolError::internal(e.message, WHERE))?;
+    for merged in facts.merges.iter().filter(|m| meets(**m, area)) {
+        problems.push((
+            "merged_cell",
+            format_range(label, Some(*merged), Span::Cells),
+            Some("a merged area is there: unmerge it first".into()),
+        ));
+    }
+    if !empty {
+        return Ok(problems);
+    }
+    // read as the streamed pass types the cells (0.1's `with_content`), only where the
+    // sheet holds any: a strict sheet's too, which the writer does not open
+    let Some(held) = facts.used.and_then(|used| overlap(used, area)) else {
+        return Ok(problems);
+    };
+    let cells = read_area(head.book, sheet, held, head.settings).map_err(sheets_error)?;
+    let holding = cells
+        .rows
+        .iter()
+        .flatten()
+        .flatten()
+        .filter(|c| c.t != ValueType::Blank || c.formula.is_some());
+    for found in holding.take(MAX_LISTED) {
+        problems.push((
+            "not_empty",
+            format_cell(label, found.cell.row, found.cell.column),
+            Some("it holds a value or a formula: overwrite=True writes over it".into()),
+        ));
+    }
+    Ok(problems)
+}
+
+/// The refusal of `problems` (0.1's `_raise` and its tool layer): the first one's code,
+/// detail and the cells of that code, every problem when there are several, with the
+/// `way_out` of the first.
+pub(super) fn refused(problems: &[Problem], way_out: impl FnOnce(&str, &str) -> WayOut) -> ToolError {
+    let Some((code, first, detail)) = problems.first() else {
+        return ToolError::internal("a refusal without a problem", WHERE);
+    };
+    let same: Vec<&str> = problems
+        .iter()
+        .filter(|(c, a, _)| c == code && !a.is_empty())
+        .map(|(_, a, _)| a.as_str())
+        .collect();
+    let others = problems.iter().filter(|(c, _, _)| c != code).count();
+    let mut detail = detail.clone();
+    if others > 0 {
+        let more = format!("{others} other problem(s)");
+        detail = Some(match detail {
+            Some(d) => format!("{d}; {more}"),
+            None => more,
+        });
+    }
+    let listed: Vec<(&str, &str)> = problems
+        .iter()
+        .take(MAX_LISTED)
+        .map(|(c, a, _)| (*c, a.as_str()))
+        .collect();
+    edit_error(code, detail, &same, &listed, 0, &[], way_out(code, first)).at(field_of(code))
+}
+
+/// The argument a refusal of `code` is about (0.1's tool layer): `at`, or `rows`.
+pub(super) fn field_of(code: &str) -> &'static str {
+    if AT_CODES.contains(&code) {
+        "at"
+    } else {
+        "rows"
+    }
+}
+
 /// The cells areas `a` and `b` share; `None` where they share none.
 fn overlap(a: Area, b: Area) -> Option<Area> {
     meets(a, b).then(|| Area {
@@ -607,7 +631,7 @@ fn meets(a: Area, b: Area) -> bool {
 }
 
 /// A library error as 0.1 answered it ([`write_error`]).
-fn sheets_error(error: ooxml_sheets::SheetsError) -> ToolError {
+pub(super) fn sheets_error(error: ooxml_sheets::SheetsError) -> ToolError {
     write_error(error, WHERE)
 }
 

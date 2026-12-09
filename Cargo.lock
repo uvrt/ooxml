@@ -695,6 +695,7 @@ dependencies = [
  "ooxml-fonts",
  "ooxml-scene",
  "ooxml-text",
+ "usvg",
 ]
 
 [[package]]

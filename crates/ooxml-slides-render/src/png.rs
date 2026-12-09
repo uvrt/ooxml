@@ -6,7 +6,7 @@
 //! the way in, in 0.3.10's order: pictures converted to sRGB through the profile they carry
 //! (`ooxml_raster::SrgbPictures`), metafile pictures written inline (`ooxml_raster::inline`),
 //! SVG pictures sized in pixels (`ooxml_raster::PixelSizedPictures`); and the drawing itself
-//! (`ooxml-raster`), the leading members slides share (their background picture, master and
+//! (`ooxml-raster`) on opaque white ([`BASE`]), the leading members slides share (their background picture, master and
 //! layout shapes) drawn once and drawn over (`ooxml_raster::Backdrops`). A slide's pictures
 //! are held across slides and renders (`ooxml_raster::HeldPictures`), each put through the
 //! same passes once, as its bytes, and handed to resvg as bytes: no base64 is read where the
@@ -23,7 +23,7 @@ use ooxml_raster::inline::Metafile;
 use ooxml_raster::srgb::srgb_picture;
 use ooxml_raster::{
     parts_of, Backdrops, Families, Fit, FontLoader, FontSet, Held, HeldPictures, PictureNote, PictureScaling,
-    PixelSizedPictures, PngEncoding, Prepared, Raster, RasterError, RasterOptions, SrgbPictures,
+    PixelSizedPictures, PngEncoding, Prepared, Raster, RasterError, RasterOptions, Rgba, SrgbPictures,
 };
 use std::borrow::Cow;
 use std::path::{Path, PathBuf};
@@ -35,6 +35,17 @@ use std::sync::Arc;
 /// `ooxml_render::POWERPOINT`, because the drawing rules cannot see the raster crate beside
 /// them. A picture drawn inside a pattern, mask, clip or filter stays drawn directly.
 pub const PICTURES: PictureScaling = PictureScaling::Halved;
+
+/// What a slide is drawn on: opaque white, as PowerPoint composites a slide (decision
+/// slide-base-white-2026-12-09; `crate::document::SLIDE_BASE`, which the SVG draws beneath a
+/// background that is not opaque). The PNG holds no transparent pixel, which a viewer would
+/// show black (pptarena-033's master background, alpha 0; 0.3.10 kept the transparency).
+pub const BASE: Rgba = Rgba {
+    red: 255,
+    green: 255,
+    blue: 255,
+    alpha: 255,
+};
 
 /// The faces the generic families name: ooxml-common's `GENERIC_FAMILY_DEFAULTS`, the
 /// bundle's own.
@@ -241,6 +252,7 @@ impl SlideRaster {
         }
         let options = RasterOptions {
             fit,
+            background: Some(BASE),
             pictures: self.scaling,
             ..RasterOptions::default()
         };
@@ -314,5 +326,29 @@ fn prepared(mime: &str, bytes: &[u8]) -> Prepared {
             )
         },
         _ => plain(mime, bytes.to_vec()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used)]
+
+    use super::*;
+
+    /// A slide whose drawing leaves every pixel transparent (a background of alpha 0, as
+    /// pptarena-033's master has) is drawn on opaque white, not kept transparent, which a PNG
+    /// viewer shows black (decision slide-base-white-2026-12-09).
+    #[test]
+    fn a_transparent_slide_is_drawn_on_white() {
+        let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" width="8" height="4"><rect width="8" height="4" fill="#D9D9D9" fill-opacity="0"/><rect width="4" height="4" fill="#336699" fill-opacity="0.5"/></svg>"##;
+        let raster = SlideRaster::folders(&[], false);
+        let held = raster.pictures.hold_written(svg, prepared);
+        let drawn = raster.raster_held(held, Fit::Original).unwrap();
+        let pixels = drawn.premultiplied();
+        // the right half: the base alone; the left: the blue at half over it
+        assert_eq!(&pixels[4 * 6..4 * 7], &[255, 255, 255, 255]);
+        for (got, want) in pixels[..4].iter().zip([153u8, 179, 204, 255]) {
+            assert!(got.abs_diff(want) <= 1, "{:?}", &pixels[..4]);
+        }
     }
 }

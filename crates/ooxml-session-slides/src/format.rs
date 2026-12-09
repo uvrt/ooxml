@@ -698,7 +698,7 @@ impl FormatDoc for SlidesDoc {
     }
 
     /// 0.1's reply of a new deck: its slides, size and layouts.
-    fn made(&self, at: &AnyVersion, id: &str) -> Option<(String, Map<String, Value>)> {
+    fn made(&self, at: &AnyVersion, id: &str, _described: &Map<String, Value>) -> Option<(String, Map<String, Value>)> {
         crate::new_deck::made_reply(&self.deck(at).ok()?, id)
     }
 

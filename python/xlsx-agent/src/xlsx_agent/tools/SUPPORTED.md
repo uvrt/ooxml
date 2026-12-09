@@ -9,6 +9,7 @@ held by the Rust core; a tool runs there once it is served for workbooks.
 | Area | Tools | Notes |
 |---|---|---|
 | Workbooks | `open_document`, `close_document`, `read_blob` | a workbook (`.xlsx`, `.xlsm`, `.xltx`, `.xltm`) opened from a blob, with its kind, sheets, hidden sheets and tables; a `.xls`, `.xlsb` or encrypted file refused saying what it is; closed; a text blob read a page at a time |
+| New workbooks | `NEW_DOCUMENT` (`new_document`, added by the application: `Toolbox([*TOOLS, NEW_DOCUMENT], ...)`) | a blank workbook as Excel makes one (`Sheet1`, the title and author given), or a template blob's content saved as a workbook (its properties the template's: a title or author given is ignored, with a warning); a size refused |
 | History | `undo` | the session's steps of the workbook |
 | Saving | the application's `session.save(doc)` | every part as the file stored it, byte for byte |
 | Saving | `save_document` | the workbook as xlsx, xlsm or xltx, its shared strings compacted; a VBA project refused for a kind without macros; the file reopened and every cell changed since the open read back |
@@ -16,7 +17,7 @@ held by the Rust core; a tool runs there once it is served for workbooks.
 
 ## Refused, with nothing changed
 
-Every other workbook tool, `new_document` of a workbook, and the shared tools on a workbook
+Every other workbook tool, and the shared tools on a workbook
 (`describe`, `find_text`) answer `refused`: the error's
 `details.not_supported` names the tool and its action (`"xlsx_manage_sheets rename on a
 workbook"`; `"xlsx_read on a dataset"` for a dataset read alone), and `valid_options` lists the

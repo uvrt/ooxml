@@ -440,7 +440,10 @@ impl<'d> SheetContext<'d> {
         self.element(node, path, (&self.part, Holder::Shape), self.layer, &mut groups)
     }
 
-    /// The background of the first of `owners` (each a sheet and its part) that states one.
+    /// The background of the first of `owners` (each a sheet and its part) that states one;
+    /// where none states one, the colour map's `bg1` solid, as PowerPoint shows it (a dark
+    /// map's black, not white: decision slide-implicit-background-bg1-2026-12-09, observation
+    /// slide-base-powerpoint-2026-12-09).
     fn first_background<'s>(&self, owners: impl IntoIterator<Item = Option<(&'s Sheet, &'s str)>>) -> Option<Paint> {
         for (owner, part) in owners.into_iter().flatten() {
             match &owner.background {
@@ -449,7 +452,11 @@ impl<'d> SheetContext<'d> {
                 None => {}
             }
         }
-        None
+        let implicit = Fill::Solid(SourceColour::Scheme {
+            slot: "bg1".to_owned(),
+            transforms: Vec::new(),
+        });
+        self.fill(&implicit, None, None, &self.part)
     }
 
     /// A layout's or master's own shapes: its placeholders left out.

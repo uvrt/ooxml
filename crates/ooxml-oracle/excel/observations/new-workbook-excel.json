@@ -1,0 +1,16 @@
+{
+ "_about": "Excel for Mac opening the workbooks new_document makes (blank, with properties, with a block written, from a .xltx template), saved by save_document, and saving them again (Session.resave): 'ok' is no repair prompt. Regenerate with python crates/ooxml-oracle/excel/probes/new_workbook_probe.py.",
+ "excel": "16.106",
+ "blank": {
+  "outcome": "ok"
+ },
+ "blank_properties": {
+  "outcome": "ok"
+ },
+ "blank_written": {
+  "outcome": "ok"
+ },
+ "from_template": {
+  "outcome": "ok"
+ }
+}
