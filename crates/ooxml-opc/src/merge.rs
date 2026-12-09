@@ -1,22 +1,20 @@
 //! Owns: the package's bookkeeping parts merged where another editor's version lands
-//! (co-authoring refresh, phase 3 CF2c-2): a relationships part as the union by id of theirs
+//! (co-authoring refresh, phase 3 CF2c-2; shared by every format since phase 4 CF-D1): a relationships part as the union by id of theirs
 //! and what was added here since their base, an id of ours that theirs gives another
 //! target renamed (and the references to it in our blocks of the source part with it); the
 //! content types as the union by part name and extension; a part both added since the
 //! base under one name, ours moved to a name of its own (its relationships' targets and its
 //! override with it). Theirs wins wherever both name the same entry.
 //!
-//! Must not: decide what arrives (`crate::arrival` does), or drop an entry of ours added
+//! Must not: decide what arrives (each format's arrival does), or drop an entry of ours added
 //! since the base: what cannot be kept under its own id is renamed, and one naming the link
 //! an entry of theirs names becomes that entry.
 
-use ooxml_opc::name::{directory, resolve_target};
-use ooxml_opc::{Package, CONTENT_TYPES_PART};
+use crate::name::{directory, resolve_target};
+use crate::{OpcError, Package, CONTENT_TYPES_PART};
 use ooxml_xml::{Attribute, Element, Head, Node, QName, Tree};
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::sync::Arc;
-
-use crate::doc::ModelError;
 
 /// Relationships.
 const R: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
@@ -24,7 +22,7 @@ const R: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relations
 /// The part a relationships part is of (`word/document.xml` of
 /// `word/_rels/document.xml.rels`); `None` for a name that is not one.
 #[must_use]
-pub(crate) fn source_of(rels: &str) -> Option<String> {
+pub fn source_of(rels: &str) -> Option<String> {
     let (dir, file) = rels.rsplit_once("_rels/")?;
     let name = file.strip_suffix(".rels")?;
     Some(format!("{dir}{name}"))
@@ -64,19 +62,20 @@ fn ids(tree: Option<&Tree>) -> BTreeSet<String> {
 /// The package with the relationships part `rels` the union of `theirs` and the entries the
 /// part here added since `base` (by id); an id of ours theirs holds for another entry
 /// renamed to the next free `rIdN`, and the references to it in our blocks of the source
-/// part (those `from`, their version, does not hold) with it. An entry of ours naming the
+/// part (those `from`, their version, does not hold, as `blocks` reads them) with it. An entry of ours naming the
 /// link one of theirs names (type, target and mode) is that entry: our references take its
 /// id.
 ///
 /// # Errors
 /// When a part is not XML.
-pub(crate) fn relinked(
+pub fn relinked(
     package: &Package,
     rels: &str,
     base: Option<&Tree>,
     theirs: &Tree,
     from: &Package,
-) -> Result<Package, ModelError> {
+    blocks: Blocks,
+) -> Result<Package, OpcError> {
     let ours = package.tree(rels)?;
     let base_ids = ids(base);
     let mut taken = ids(Some(theirs));
@@ -144,11 +143,28 @@ pub(crate) fn relinked(
     Ok(package)
 }
 
-/// The elements a part's blocks are: the children of its root's first child that has
-/// children (a body), or of the root.
-fn blocks(root: &Arc<Element>) -> Vec<Arc<Element>> {
+/// The elements of a part that are its blocks, as a format reads them: where one of theirs
+/// is shared from their version, the references in it are theirs and keep their ids.
+pub type Blocks = fn(&Arc<Element>) -> Vec<Arc<Element>>;
+
+/// A story part's blocks (Word's): the children of its root's first child that has children
+/// (a body), or of the root.
+#[must_use]
+pub fn body_blocks(root: &Arc<Element>) -> Vec<Arc<Element>> {
     let body = root.child_elements().find(|e| e.child_elements().next().is_some());
     body.unwrap_or(root).child_elements().cloned().collect()
+}
+
+/// Every element below a part's root: any subtree shared from their version is theirs.
+#[must_use]
+pub fn every_element(root: &Arc<Element>) -> Vec<Arc<Element>> {
+    let mut out = Vec::new();
+    let mut stack: Vec<&Arc<Element>> = root.child_elements().collect();
+    while let Some(e) = stack.pop() {
+        out.push(Arc::clone(e));
+        stack.extend(e.child_elements());
+    }
+    out
 }
 
 /// `e` with every relationship reference (an attribute in the relationships namespace)
@@ -204,7 +220,7 @@ fn type_key(e: &Element) -> Option<String> {
 ///
 /// # Errors
 /// When the content types are not XML.
-pub(crate) fn typed(package: &Package, base: Option<&Tree>, theirs: &Tree) -> Result<Package, ModelError> {
+pub fn typed(package: &Package, base: Option<&Tree>, theirs: &Tree) -> Result<Package, OpcError> {
     let keys = |t: &Tree| -> BTreeSet<String> { t.root().child_elements().filter_map(|e| type_key(e)).collect() };
     let base_keys = base.map(keys).unwrap_or_default();
     let theirs_keys = keys(theirs);
@@ -226,7 +242,7 @@ pub(crate) fn typed(package: &Package, base: Option<&Tree>, theirs: &Tree) -> Re
 ///
 /// # Errors
 /// When a part is not XML.
-pub(crate) fn moved(package: &Package, from: &str, to: &str) -> Result<Package, ModelError> {
+pub fn moved(package: &Package, from: &str, to: &str) -> Result<Package, OpcError> {
     let Some(bytes) = package.read(from)? else {
         return Ok(package.clone());
     };
@@ -246,7 +262,7 @@ pub(crate) fn moved(package: &Package, from: &str, to: &str) -> Result<Package, 
                         && attribute(e, "Target").is_some_and(|t| resolve_target(dir, t) == from) =>
                 {
                     changed = true;
-                    let target = crate::new_part::relative_to(to, dir);
+                    let target = crate::write::relative_to(to, dir);
                     Node::Element(Arc::new(with_attribute(e, "Target", &target)))
                 }
                 other => other.clone(),
@@ -291,7 +307,7 @@ fn put(package: &Package, part: &str, tree: Tree) -> Package {
 ///
 /// # Errors
 /// When a relationships part is not XML.
-pub(crate) fn targeting(package: &Package, target: &str) -> Result<Vec<String>, ModelError> {
+pub fn targeting(package: &Package, target: &str) -> Result<Vec<String>, OpcError> {
     let mut out = Vec::new();
     for rels in package.part_names().into_iter().filter(|n| n.ends_with(".rels")) {
         let Some(source) = source_of(&rels) else { continue };
@@ -311,7 +327,7 @@ pub(crate) fn targeting(package: &Package, target: &str) -> Result<Vec<String>, 
 /// A name for a part of ours that `name` another's part takes: `name` with the lowest number
 /// in place of its stem's trailing digits that neither `ours` nor `theirs` has.
 #[must_use]
-pub(crate) fn fresh_name(ours: &Package, theirs: &Package, name: &str) -> String {
+pub fn fresh_name(ours: &Package, theirs: &Package, name: &str) -> String {
     let (dir, file) = name.rsplit_once('/').map_or(("", name), |(d, f)| (d, f));
     let (stem, ext) = file.rsplit_once('.').map_or((file, ""), |(s, e)| (s, e));
     let stem = stem.trim_end_matches(|c: char| c.is_ascii_digit());

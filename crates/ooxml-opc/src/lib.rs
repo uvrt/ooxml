@@ -15,6 +15,7 @@ mod content_types;
 mod error;
 pub mod import;
 mod map;
+pub mod merge;
 pub mod name;
 mod package;
 pub mod problems;

@@ -8,7 +8,10 @@
 //! session has seen since the deck was opened (its `DeckDoc`'s ledger) -- must equal the
 //! serial replay's at the same version. The ported tools' calls commit (since T3a: ppt_add_shape
 //! with the smallest arguments it takes); the rest are refused, committing nothing, and the
-//! same harness compares each tool's commits as it is ported.
+//! same harness compares each tool's commits as it is ported. Another editor (phase 4 CF-D1)
+//! makes versions of its own beside them -- the head saved, one of the same calls run on it
+//! in a session of its own -- taken in by `Session::refresh`; the serial replay takes each in
+//! at its place and must hand back the same steps.
 
 use crate::common::{minimal, session, DECK};
 use ooxml_opc::Package;
@@ -36,6 +39,52 @@ impl Rng {
 /// What a writer did that committed a version: a tool call, by name with its arguments.
 #[derive(Debug, Clone)]
 struct Op(String, Value);
+
+/// What committed a version: a writer's call, or another editor's version made from the
+/// version `base` and taken in, handing back the steps `back` (state numbers).
+#[derive(Debug, Clone)]
+enum Made {
+    Call(String, Op),
+    Foreign { base: u64, file: Arc<[u8]>, back: Vec<u64> },
+}
+
+/// Another editor's version of the deck `doc` of `session` taken in: made from the head as
+/// it is (one call that changes something, run on it in a session of its own), with the
+/// version it made, where it made one.
+fn foreign(session: &Session, doc: &DocId, rng: &mut Rng) -> Option<((u64, u64), Made)> {
+    loop {
+        let head = session.snapshot(doc).unwrap();
+        let base = head.version();
+        let bytes: Arc<[u8]> = head.package().save().unwrap().into();
+        let file = their_file(&bytes, rng);
+        let token = format!("{}-{base}", session.nonce());
+        match session.refresh(doc, &token, Arc::clone(&file), "Ada", &CallContext::default()) {
+            // the head it was made from let go meanwhile: their next save, from the head now
+            Err(ooxml_session::SessionError::RefreshBase(_)) => {}
+            Err(error) => panic!("refresh on {base}: {error}"),
+            Ok(done) => {
+                let back: Vec<u64> = done.handed_back.iter().map(|h| h.step).collect();
+                let made = (done.changed || !back.is_empty()).then_some(((done.version, done.number), ()));
+                return made.map(|(at, ())| (at, Made::Foreign { base, file, back }));
+            }
+        }
+    }
+}
+
+/// Their file: `bytes` opened in a session of their own, one of the writers' calls that
+/// changes something run on it (the first of up to twenty drawn), saved.
+fn their_file(bytes: &Arc<[u8]>, rng: &mut Rng) -> Arc<[u8]> {
+    let other = session();
+    let doc = other.open(Arc::clone(bytes), DocKind::Pptx, "theirs.pptx").unwrap();
+    let calls: Vec<(String, Value)> = calls(&doc).into_iter().filter(|(name, _)| name != "undo").collect();
+    for _ in 0..20 {
+        let (tool, arguments) = &calls[rng.below(calls.len())];
+        if run(&other, "their writer", &Op(tool.clone(), arguments.clone())).is_some() {
+            break;
+        }
+    }
+    other.save(&doc).unwrap().into()
+}
 
 /// A deck's id ledger at one version: each slide's `sldId` in order with the shape ids of its
 /// part, and the ids seen since the deck was opened.
@@ -115,14 +164,36 @@ fn run(session: &Session, writer: &str, op: &Op) -> Option<(u64, u64)> {
     Some((commit?, reply["version"].as_u64()?))
 }
 
-/// `writers` writers of `per_writer` ops each on one deck at once; each committed version's
-/// ledger against the serial replay's. Returns how many ops committed.
-fn writers_run(seed: u64, writers: usize, per_writer: usize) -> usize {
+/// What one run did: the ops committed, another editor's versions taken in, the steps they
+/// handed back.
+#[derive(Debug, Default, Clone, Copy)]
+struct Counts {
+    committed: usize,
+    foreign: usize,
+    back: usize,
+}
+
+/// `writers` writers of `per_writer` ops each on one deck at once, and another editor's
+/// `foreign_versions` beside them; each committed version's ledger against the serial
+/// replay's.
+fn writers_run(seed: u64, writers: usize, per_writer: usize, foreign_versions: usize) -> Counts {
     let shared = session();
     let doc = shared.open(Arc::from(DECK), DocKind::Pptx, "deck.pptx").unwrap();
     let calls = calls(&doc);
-    let mut records: Vec<((u64, u64), String, Op)> = Vec::new();
+    let mut records: Vec<((u64, u64), Made)> = Vec::new();
     std::thread::scope(|scope| {
+        let other = {
+            let (shared, doc) = (&shared, &doc);
+            scope.spawn(move || {
+                let mut rng = Rng(seed ^ 0x00C0_FFEE);
+                (0..foreign_versions)
+                    .filter_map(|_| {
+                        std::thread::yield_now();
+                        foreign(shared, doc, &mut rng)
+                    })
+                    .collect::<Vec<_>>()
+            })
+        };
         let handles: Vec<_> = (0..writers)
             .map(|w| {
                 let (shared, calls) = (&shared, &calls);
@@ -134,7 +205,7 @@ fn writers_run(seed: u64, writers: usize, per_writer: usize) -> usize {
                         let (tool, arguments) = &calls[rng.below(calls.len())];
                         let op = Op(tool.clone(), arguments.clone());
                         if let Some(made) = run(shared, &name, &op) {
-                            out.push((made, name.clone(), op));
+                            out.push((made, Made::Call(name.clone(), op)));
                         }
                     }
                     out
@@ -144,16 +215,32 @@ fn writers_run(seed: u64, writers: usize, per_writer: usize) -> usize {
         for handle in handles {
             records.extend(handle.join().unwrap());
         }
+        records.extend(other.join().unwrap());
     });
     records.sort_by_key(|r| r.0);
     let serial = session();
     let replayed = serial.open(Arc::from(DECK), DocKind::Pptx, "deck.pptx").unwrap();
-    for (at, (made, writer, op)) in records.iter().enumerate() {
-        assert_eq!(
-            run(&serial, writer, op),
-            Some(*made),
-            "seed {seed}: commit order ({op:?})"
-        );
+    for (at, (made, what)) in records.iter().enumerate() {
+        match what {
+            Made::Call(writer, op) => assert_eq!(
+                run(&serial, writer, op),
+                Some(*made),
+                "seed {seed}: commit order ({op:?})"
+            ),
+            Made::Foreign { base, file, back } => {
+                let token = format!("{}-{base}", serial.nonce());
+                let done = serial
+                    .refresh(&replayed, &token, Arc::clone(file), "Ada", &CallContext::default())
+                    .unwrap();
+                let again: Vec<u64> = done.handed_back.iter().map(|h| h.step).collect();
+                assert_eq!(&again, back, "seed {seed}: the steps handed back at {made:?}");
+                assert_eq!(
+                    (done.version, done.number),
+                    *made,
+                    "seed {seed}: commit order (their version)"
+                );
+            }
+        }
         // the concurrent run's version of that number, where the history still numbers one so
         // (a later take-out renumbers the states after the step it takes) and no later call
         // published that number again (an undo's state carries the ids drawn since), against
@@ -180,7 +267,17 @@ fn writers_run(seed: u64, writers: usize, per_writer: usize) -> usize {
     // the head of both is the same ledger, and a refused call left the deck as opened
     let head = shared.snapshot(&doc).unwrap();
     assert_eq!(ledger(head.any()), ledger(serial.snapshot(&replayed).unwrap().any()));
-    records.len()
+    records.iter().fold(Counts::default(), |c, (_, made)| match made {
+        Made::Call(..) => Counts {
+            committed: c.committed + 1,
+            ..c
+        },
+        Made::Foreign { back, .. } => Counts {
+            foreign: c.foreign + 1,
+            back: c.back + back.len(),
+            ..c
+        },
+    })
 }
 
 #[test]
@@ -188,14 +285,47 @@ fn writers_on_one_deck_equal_their_serial_order() {
     for seed in [31u64, 32] {
         // (the ported tools' calls commit where a writer draws them; each commit's ledger is
         // compared with the serial replay's in the run)
-        writers_run(seed, 4, 8);
+        writers_run(seed, 4, 8, 0);
     }
+}
+
+#[test]
+fn another_editors_versions_beside_writers_equal_their_serial_order() {
+    let mut taken = 0;
+    for seed in [51u64, 52, 53] {
+        taken += writers_run(seed, 4, 6, 2).foreign;
+    }
+    assert!(taken > 0, "another editor's versions should come in");
 }
 
 /// Sixty seeds of eight writers (the gate's seeds job: `--ignored`, in release).
 #[test]
 #[ignore = "the end gate's long run: cargo test --release -- --ignored"]
 fn sixty_seeds_of_eight_writers() {
-    let committed: usize = (300..360u64).map(|seed| writers_run(seed, 8, 6)).sum();
+    let committed: usize = (300..360u64).map(|seed| writers_run(seed, 8, 6, 0).committed).sum();
     println!("60 seeds, 8 writers x 6 ops: {committed} ops committed");
+}
+
+/// Sixty seeds of eight writers and another editor's four versions (the gate's seeds job:
+/// `--ignored`, in release): per seed, the versions taken in and the steps handed back.
+#[test]
+#[ignore = "the end gate's long run: cargo test --release -- --ignored"]
+fn sixty_seeds_of_eight_writers_and_another_editor() {
+    let mut all = Counts::default();
+    for seed in 300..360u64 {
+        let c = writers_run(seed, 8, 6, 4);
+        println!(
+            "seed {seed}: another editor's {} versions, {} steps handed back, {} ops committed",
+            c.foreign, c.back, c.committed
+        );
+        all = Counts {
+            committed: all.committed + c.committed,
+            foreign: all.foreign + c.foreign,
+            back: all.back + c.back,
+        };
+    }
+    println!(
+        "60 seeds, 8 writers x 6 ops, another editor x 4: {} versions taken in, {} steps handed back, {} ops committed",
+        all.foreign, all.back, all.committed
+    );
 }
