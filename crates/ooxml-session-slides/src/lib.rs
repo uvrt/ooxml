@@ -15,6 +15,7 @@
 
 mod call;
 mod check_memo;
+mod deck_reads;
 mod drawing;
 mod editor;
 mod format;

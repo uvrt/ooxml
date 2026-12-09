@@ -7,7 +7,7 @@
 //!
 //! Must not: find problems (`ooxml_slides::validate` does).
 
-use ooxml_slides::validate::PackageProblem;
+use ooxml_slides::validate::{PackageProblem, Validator};
 use ooxml_slides::Deck;
 use ooxml_tools::problems::{Problem, Severity, Validation};
 use std::collections::HashSet;
@@ -29,7 +29,14 @@ pub fn problem(found: &PackageProblem) -> Problem {
 /// comparison).
 #[must_use]
 pub fn validation(deck: &Deck, baseline: &[Problem]) -> (Vec<Problem>, Validation) {
-    let now: Vec<Problem> = ooxml_slides::validate::check(deck).iter().map(problem).collect();
+    validation_by(&Validator::default(), deck, baseline)
+}
+
+/// [`validation`], the problems found by `validator`, which keeps what it found of the
+/// deck's versions before (an open deck's).
+#[must_use]
+pub fn validation_by(validator: &Validator, deck: &Deck, baseline: &[Problem]) -> (Vec<Problem>, Validation) {
+    let now: Vec<Problem> = validator.check(deck).iter().map(problem).collect();
     let before: HashSet<&Problem> = baseline.iter().collect();
     let after: HashSet<&Problem> = now.iter().collect();
     let delta = Validation {

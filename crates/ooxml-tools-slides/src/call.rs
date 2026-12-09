@@ -155,6 +155,9 @@ pub struct DeckChecking<'a> {
     /// The application's font folders' tables (`font_dirs`, `OOXML_FONT_DIRS`), which every
     /// measure of the deck's text reads ahead of the Office tables; `None`: no folder.
     pub folders: Option<&'a ooxml_fonts::FolderTables>,
+    /// The deck's embedded faces' tables, kept across its versions by its session; `None`:
+    /// decoded for each measure (a call made outside a session).
+    pub faces: Option<&'a ooxml_slides_layout::faces::FaceMemo>,
 }
 
 /// No minimum text size.
@@ -166,6 +169,7 @@ impl DeckChecking<'_> {
         minimums: &NO_MINIMUMS,
         memo: None,
         folders: None,
+        faces: None,
     };
 }
 
@@ -263,6 +267,7 @@ impl<'a> DeckCall<'a> {
         crate::checks::Measuring {
             clock: self.clock(),
             folders: self.checking.folders,
+            faces: self.checking.faces,
         }
     }
 }

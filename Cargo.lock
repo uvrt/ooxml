@@ -759,6 +759,7 @@ dependencies = [
  "ooxml-scene",
  "ooxml-session",
  "ooxml-slides",
+ "ooxml-slides-layout",
  "ooxml-slides-render",
  "ooxml-store",
  "ooxml-tools",
