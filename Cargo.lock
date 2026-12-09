@@ -753,6 +753,7 @@ dependencies = [
  "ooxml-base",
  "ooxml-derive",
  "ooxml-fonts",
+ "ooxml-numfmt",
  "ooxml-opc",
  "ooxml-raster",
  "ooxml-scene",

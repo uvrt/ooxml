@@ -148,6 +148,10 @@ id = "structured-problems-2026-11-25"
 reason = "one problems shape across the tools; the user's decision"
 
 [[decision]]
+id = "table-style-def-2026-12-04"
+reason = "a new table takes the deck's tableStyles def, as PowerPoint gives one (observations/table-insert.json); 0.1 always took Medium Style 2 - Accent 1; used by ooxml-tools-slides add_table since its measurement, registered with its first known difference (T5e-1)"
+
+[[decision]]
 id = "touched-per-op-version-2026-12-05"
 reason = "touched is judged against each op's own version; 0.1 judged earlier ops against the batch's final package; main's T6d ruling"
 
