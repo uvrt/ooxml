@@ -160,6 +160,10 @@ id = "touched-per-op-version-2026-12-05"
 reason = "touched is judged against each op's own version; 0.1 judged earlier ops against the batch's final package; main's T6d ruling"
 
 [[decision]]
+id = "upload-limits-raised-2026-12-09"
+reason = "one blob at most 200 MB, blobs and open documents each 400 MB in total: user ruling 2026-12-09, following package-limit-200mb-2026-12-08"
+
+[[decision]]
 id = "view-follows-word-2026-11-28"
 reason = "the final view follows Word's Accept All (Word is the oracle; render final = Accept All); main's RD1c ruling"
 
