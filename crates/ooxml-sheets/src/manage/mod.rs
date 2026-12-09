@@ -38,7 +38,7 @@ pub use delete::{delete_sheet, referents, tables_on};
 use crate::address::quote_sheet;
 use crate::book::{fold_name, SheetEntry};
 use crate::formula::sheets::{read_prefix, rename};
-use crate::items::{is, SML_STRICT_NS};
+use crate::items::is;
 use crate::policy::Allowed;
 use crate::{SheetsError, Workbook};
 use ooxml_opc::write::{unused_name, with_override, with_relationship};
@@ -275,11 +275,11 @@ fn guard(
     allowed: Option<&Allowed>,
     structure: bool,
 ) -> Result<(), Refused> {
-    let root = book.root();
-    if root.name().namespace() == Some(SML_STRICT_NS) {
+    if book.strict() {
         return Err(refused("strict", None));
     }
-    let locked = root
+    let locked = book
+        .root()
         .child_elements()
         .find(|e| is(e, "workbookProtection"))
         .and_then(|p| p.attribute(None, "lockStructure"))

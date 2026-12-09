@@ -18,10 +18,11 @@ pub use manage_sheets::xlsx_manage_sheets;
 pub use set_cells::xlsx_set_cells;
 pub use write_table::xlsx_write_table;
 
+use crate::refusals::RESAVE;
 use ooxml_opc::Package;
 use ooxml_sheets::cells::ReadSettings;
 use ooxml_sheets::source::{CarriedFacts, Regions, SourceCache};
-use ooxml_sheets::Workbook;
+use ooxml_sheets::{SheetsError, Workbook};
 use ooxml_tools::{Refusal, ToolError, TryCall, WayOut};
 use serde_json::{Map, Value};
 use std::collections::HashMap;
@@ -256,6 +257,20 @@ pub(crate) fn edit_error(
         error = error.with_detail("held", Value::Object(map));
     }
     error
+}
+
+/// A library error met while a write is worked out, as 0.1's dispatcher mapped the
+/// exception ooxml-edit raised (`map_exception`): a reference in the file that cannot be read
+/// is `invalid_arguments` (its `ArgumentError`), a cell format `cellXfs` lacks `not_found`
+/// (its `IndexError`); both are mended by Excel, the way out. Anything else is `internal`,
+/// traced to `trace`.
+pub(crate) fn write_error(error: SheetsError, trace: &str) -> ToolError {
+    let refusal = match error {
+        SheetsError::Address(_) => Refusal::InvalidArguments,
+        SheetsError::NoCellFormat { .. } => Refusal::NotFound,
+        _ => return ToolError::internal(error.to_string(), trace),
+    };
+    ToolError::refusal(refusal, error.to_string(), WayOut::one(Value::from(RESAVE)))
 }
 
 /// A refusal's way out: the call that reads what is there now (`xlsx_read` of `target`).
