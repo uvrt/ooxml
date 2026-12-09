@@ -2,41 +2,14 @@
 
 The precedence both renderers follow: an explicit ``font_dirs`` (even an empty one), else
 the environment variable, else nothing -- and whichever applies is searched before the
-operating system's folders, added to them, never in their place.  The face is an OFL face
-of the ``ooxml-fonts`` bundle, copied to a temporary folder; the tests that need it skip
-without the bundle.
+operating system's folders, added to them, never in their place.
 """
 
 from __future__ import annotations
 
 import os
-import shutil
-from pathlib import Path
 
-import pytest
-
-from ooxml_common.fonts import bundle_dir, office
-from ooxml_common.fonts.check import check_families
-
-BUNDLE = bundle_dir()
-needs_bundle = pytest.mark.skipif(BUNDLE is None, reason="the ooxml-fonts bundle is not installed")
-
-
-@pytest.fixture
-def places(monkeypatch, tmp_path):
-    """Empty system folders and cloud cache, no PowerPoint bundle, no environment variable."""
-    roots = {name: tmp_path / name for name in ("system", "cloud", "app")}
-    for root in roots.values():
-        root.mkdir()
-    monkeypatch.setattr(office, "OFFICE_CLOUD_FONTS", roots["cloud"])
-    monkeypatch.setattr(office, "system_font_dirs", lambda: (roots["system"],))
-    monkeypatch.delenv(office.FONT_DIRS_ENV, raising=False)
-    return roots
-
-
-def _app(bundle: Path) -> office.Application:
-    template = office.POWERPOINT
-    return office.Application(template.name, bundle, template.layout, template.drawing)
+from ooxml_common.fonts import office
 
 
 def test_the_environment_variable_is_a_path_list(monkeypatch, tmp_path):
@@ -63,39 +36,3 @@ def test_subfolders_are_read_as_a_rasteriser_reads_them(tmp_path):
     found = office.with_subfolders([tmp_path / "fonts", tmp_path / "absent", tmp_path / "fonts"])
     assert found == (tmp_path / "fonts", tmp_path / "fonts" / "licensed",
                      tmp_path / "fonts" / "licensed" / "deep")
-
-
-@needs_bundle
-def test_a_face_in_the_applications_folder_is_found_first(places, monkeypatch):
-    app = _app(places["system"] / "no-bundle")
-    shutil.copyfile(BUNDLE / "Cousine-Regular.ttf", places["app"] / "Cousine-Regular.ttf")
-    shutil.copyfile(BUNDLE / "Cousine-Bold.ttf", places["system"] / "Cousine-Bold.ttf")
-
-    # Not configured: only the system's copy.
-    assert {face.location for face in office.find("Cousine", app)} == {"system"}
-
-    # Given explicitly: the application's folder heads the search, and the system's
-    # folders stay in it (the bold is still found there).
-    dirs = office.search_dirs(app, font_dirs=[places["app"]])
-    assert dirs[0] == (office.USER, places["app"])
-    assert ("system", places["system"]) in dirs
-    faces = office.find("Cousine", app, dirs=dirs)
-    assert [face.location for face in faces] == [office.USER]
-    assert office.metrics("Cousine", app, dirs=office.user_search_dirs([places["app"]])) is not None
-
-    # From the environment, the same.
-    monkeypatch.setenv(office.FONT_DIRS_ENV, str(places["app"]))
-    assert office.search_dirs(app)[0] == (office.USER, places["app"])
-    assert [face.location for face in office.find("Cousine", app)] == [office.USER]
-    assert "cousine" in office.user_families()
-    assert office.user_families([]) == frozenset()
-
-
-@needs_bundle
-def test_a_supplied_face_reports_exact(places):
-    shutil.copyfile(BUNDLE / "Lato-Regular.ttf", places["app"] / "Lato-Regular.ttf")
-    supplied = office.user_families([places["app"]])
-    report = check_families(["Some Licensed Face", "Lato"], supplied=supplied | {"some licensed face"})
-    verdicts = {face.requested: (face.verdict, face.reason) for face in report.faces}
-    assert verdicts["Some Licensed Face"] == ("exact", "drawn with the face the application supplied (font_dirs)")
-    assert verdicts["Lato"][0] == "exact"

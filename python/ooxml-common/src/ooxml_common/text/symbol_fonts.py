@@ -20,8 +20,6 @@ application put it.
 
 from __future__ import annotations
 
-from .metrics import FontMetrics
-from .symbol_maps import MAPS
 
 #: The symbol faces, keyed without spaces or case (``"wingdings2"``), to the key of their
 #: table in :data:`~.symbol_maps.MAPS`.
@@ -56,96 +54,3 @@ PREFERRED: dict[str, dict[int, str]] = {
     },
 }
 
-#: Faces that draw what :func:`to_unicode` returns, best first: Windows', macOS' (Apple
-#: Symbols, and Zapf Dingbats for the Dingbats block), then the open families a server is
-#: likely to have.  Unicode 7.0's additions for these sets are in Segoe UI Symbol and
-#: Noto Sans Symbols 2.
-FALLBACK_FAMILIES = (
-    "Segoe UI Symbol",
-    "Apple Symbols",
-    "Zapf Dingbats",
-    "Noto Sans Symbols 2",
-    "Noto Sans Symbols",
-    "DejaVu Sans",
-    "Symbola",
-)
-
-
-def symbol_face(family: str | None) -> str | None:
-    """The :data:`~.symbol_maps.MAPS` key of ``family`` when it names a symbol face
-    (``"Wingdings 2"`` -> ``"wingdings 2"``), else ``None``."""
-    if not family:
-        return None
-    return SYMBOL_FACES.get("".join(family.split()).lower())
-
-
-def code_of(char: str) -> int | None:
-    """The face's code (0x20..0xFF) a character stands for: itself, or its private-use
-    alias U+F020..U+F0FF.  ``None`` for anything else."""
-    point = ord(char)
-    if 0xF020 <= point <= 0xF0FF:
-        point -= 0xF000
-    return point if 0x20 <= point <= 0xFF else None
-
-
-def to_unicode(face: str, char: str) -> str | None:
-    """What ``char`` in symbol face ``face`` (a :func:`symbol_face` key) is, as Unicode
-    text, or ``None`` when the glyph has no equivalent."""
-    code = code_of(char)
-    if code is None:
-        return None
-    preferred = PREFERRED.get(face, {}).get(code)
-    if preferred is not None:
-        return preferred
-    point = MAPS.get(face, {}).get(code)
-    return chr(point) if point is not None else None
-
-
-def translate(face: str, text: str) -> tuple[str, str]:
-    """``text`` in ``face`` as the Unicode it stands for, and the characters that have no
-    equivalent (left as they are).  Characters outside the face's codes -- a space typed
-    as U+00A0 aside, which is 0xA0 -- pass through."""
-    out: list[str] = []
-    unmapped: list[str] = []
-    for char in text:
-        if char in "\n\t":
-            out.append(char)
-            continue
-        mapped = to_unicode(face, char)
-        if mapped is None:
-            if code_of(char) is not None and char != " ":
-                unmapped.append(char)
-            out.append(char)
-        else:
-            out.append(mapped)
-    return "".join(out), "".join(unmapped)
-
-
-def recorded_font_metrics(face: str) -> FontMetrics | None:
-    """A measurer's table for an absent Symbol or Wingdings, from the advances recorded
-    from Word's copy (:mod:`.recorded_symbol_faces`): every code at its glyph's advance,
-    under both of its spellings.  ``None`` for a face nothing was recorded for."""
-    from . import recorded_symbol_faces as recorded
-
-    metrics = recorded.METRICS.get(face)
-    advances = recorded.ADVANCES.get(face)
-    if metrics is None or advances is None:
-        return None
-    units_per_em, ascent, descent = metrics[0], metrics[1], metrics[2]
-    widths: dict[str, int] = {}
-    for point, advance in advances.items():
-        code = code_of(chr(point))
-        if code is None:
-            continue
-        widths.setdefault(chr(code), advance)
-        widths.setdefault(chr(0xF000 + code), advance)
-    mean = round(sum(advances.values()) / len(advances)) if advances else units_per_em // 2
-    return FontMetrics(
-        units_per_em=units_per_em,
-        ascender=ascent,
-        descender=-descent,
-        default_width=mean,
-        cjk_width=units_per_em,
-        widths=widths,
-        line_gap=metrics[3],
-    )

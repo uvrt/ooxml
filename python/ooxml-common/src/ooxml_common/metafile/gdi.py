@@ -102,9 +102,6 @@ SRCCOPY, BLACKNESS, WHITENESS, PATCOPY = 0x00CC0020, 0x00000042, 0x00FF0062, 0x0
 #: background: drawn as a copy.  The rest are named in the warning.
 _COPY_LIKE = {SRCCOPY, 0x00EE0086, 0x00660046, 0x008800C6, 0x00C000CA}  # SRCPAINT, SRCINVERT, SRCAND, MERGECOPY
 
-_KAPPA = 0.5522847498307936
-
-
 def mul(first: Matrix, then: Matrix) -> Matrix:
     """The matrix that applies ``first`` and then ``then``."""
     a1, b1, c1, d1, e1, f1 = first

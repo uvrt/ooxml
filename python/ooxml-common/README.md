@@ -1,48 +1,37 @@
 # ooxml-common
 
-The format-neutral half of an Office Open XML renderer, shared by
-[pptx2svg](../pptx2svg) and the other packages here: the OPC container, units, embedded-font
-decoding, the measured text metrics, and DrawingML -- its value types, colour resolution,
-the complete preset geometry table, and fills, outlines, markers and effects drawn as SVG
--- and what is drawn with them: shapes, text bodies and groups, SmartArt's cached drawing,
-and charts, read, laid out and drawn.
+What Word's Python packages (docx2svg, docx-agent) and ooxml-edit share: the OPC names and
+a package's parts kept compressed, the regional settings and date and number formats,
+where Office for Mac finds a face, text as glyph outlines, the EMF and WMF players -- and
+the measured tables the Rust crates' data is generated from (text metrics, kerning,
+symbol faces, preset geometry, fill patterns, Word's style names). Rendering is the Rust
+core's (ooxml-core).
 
 Standard library only at runtime.
 
 ## Install
 
-See [Installing](../../README.md#installing) in the repository README. Extras:
-`[measure]` adds fontTools, to measure real font files, and `[dev]` adds pytest.
+See [Installing](../../README.md#installing) in the repository README. Extras: `[fonts]`
+adds the OFL font files (below), and `[dev]` adds pytest.
 
 ## Example
 
 ```python
-from ooxml_common.opc import OpcPackage
-from ooxml_common.kinds import kind_for
-from ooxml_common.units import emu_to_pt
-from ooxml_common.text.measure import DefaultTextMeasurer
+from ooxml_common.dates import format_serial
+from ooxml_common.locales import EN_US
+from ooxml_common.numfmt import classify
 
-package = OpcPackage.open("deck.pptx")           # parts, content types, relationships
-print(kind_for("report.dotm"))                   # "dotm"
-print(emu_to_pt(914400))                         # 72.0
-measurer = DefaultTextMeasurer()                 # measured advance widths and kerning
-print(measurer.measure_text_width("Hello, world", 18, font_family="Calibri"))  # CSS px
+print(format_serial(46027, r"[$-413]d\ mmmm\ yyyy", EN_US))   # "5 januari 2026"
+print(classify("0.0%").kind)                                  # "percent"
 ```
 
 ## What is in it, and what is not
 
-- **In:** OPC and package kinds, units, embedded-font decoding and Office's font lookup,
-  measured advance-width and kerning tables, clone substitution, DrawingML (reader, colour
-  resolution, every preset geometry, fills, outlines, effects, patterns), the shape tree
-  and text body readers and renderers, SmartArt's cached drawing, and charts read, laid
-  out and drawn. The full module table: [docs/modules.md](docs/modules.md).
-- **Where Word and PowerPoint differ**, measurably, the renderers take the application as
-  a parameter (`DrawingRules`, `ColorRules`, `ChartRules`) rather than choosing one rule
-  for both: [docs/word-and-powerpoint.md](docs/word-and-powerpoint.md).
-- **Not in it:** line breaking for a Word paragraph, anything that takes a document model
-  (inheritance through placeholders, masters, styles; drawing a whole slide or page), the
-  fidelity harnesses, and the metric generators, which stay in pptx2svg for now. Details
-  in [docs/modules.md](docs/modules.md#what-is-deliberately-not-in-it).
+- **In:** the modules the siblings import ([docs/used-by.md](docs/used-by.md)) and the
+  tables the generators read. The full module table: [docs/modules.md](docs/modules.md).
+- **Not in it:** rendering, and the metric generators, which live beside the crates whose
+  data they write. Details in
+  [docs/modules.md](docs/modules.md#what-is-deliberately-not-in-it).
 
 ## Locale
 
@@ -60,10 +49,8 @@ dutch = Locale(decimal_separator=",", thousands_separator=".", date_order="dmy",
 ```
 
 The default is `EN_US`, fixed: never the machine's own locale, so the same file renders
-the same on any server, and the application passes each user's. Only `en-US` is listed
-for `locale_for(tag)`; what Office does in another locale is measured before it is listed,
-and until then the caller builds it. Charts print their tick and data labels in it
-(`ChartBuilder(..., locale=dutch)`: `€12,4m`), and date categories in their format code
+the same on any server, and the application passes each user's; what Office does in
+another locale is measured, and the caller builds it. Dates print in their format code
 (`ooxml_common.dates`): `[$-413]d\ mmmm\ yyyy` is `5 januari 2026` in any locale, a code
 without a language prefix takes the locale's language for its month names -- the
 locale standing for the viewer's interface language, whose own names an unprefixed code
@@ -99,7 +86,7 @@ at runtime. `tests/test_public_api.py` holds the names the siblings import from 
 ## Changes and history
 
 What changed in each version: [CHANGELOG.md](CHANGELOG.md). Why the package exists and how
-it was extracted from pptx2svg with its history: [docs/history.md](docs/history.md).
+it was extracted from the retired pptx2svg with its history: [docs/history.md](docs/history.md).
 
 ## Licence
 

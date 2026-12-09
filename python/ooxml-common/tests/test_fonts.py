@@ -6,8 +6,7 @@ substitutes silently, so the output looked exactly like correct output.  Every t
 is really the same assertion from a different angle -- *we draw with what we measured
 with, and where we cannot, we say so out loud*.
 
-The tests that render a deck to see the invariant hold end to end stay in pptx2svg's
-copy of this file; the ones here need only the tables, the font map and the bundle.
+The ones here need only the tables, the font map and the bundle.
 """
 
 from __future__ import annotations
@@ -18,19 +17,13 @@ import pytest
 
 from ooxml_common.fonts import (
     BUNDLED_FAMILIES,
-    GENERIC_FAMILY_DEFAULTS,
-    available_families,
     bundle_dir,
-    bundle_mode,
-    font_dirs,
 )
-from ooxml_common.fonts.check import check_families
 from ooxml_common.text.fontmap import (
     SUBSTITUTIONS,
     font_family_value,
     generic_family,
     metrics_for,
-    own_metrics,
     substitution_for,
     typographic_family,
 )
@@ -38,16 +31,18 @@ from ooxml_common.text.measure import DefaultTextMeasurer
 from ooxml_common.text.metrics import METRICS
 from ooxml_common.units import PX_PER_PT
 
+
 def _bundle() -> Path:
     directory = bundle_dir()
     if directory is None:
-        pytest.skip("ooxml-fonts is not importable; run `pip install 'pptx2svg[fonts]'`")
+        pytest.skip("ooxml-fonts is not importable; run `pip install -e ../ooxml-fonts`")
     return directory
 
 
 # --------------------------------------------------------------------------------------
 # The invariant
 # --------------------------------------------------------------------------------------
+
 
 def test_a_metric_compatible_substitute_is_also_what_we_measure_with():
     """The whole point, in one assertion.
@@ -145,29 +140,6 @@ def test_a_substitute_measures_the_same_by_its_own_name_as_by_the_office_name():
     cambria = measurer.measure_text_width(PROBE, PROBE_SIZE_PT, False, "Cambria")
     caladea = measurer.measure_text_width(PROBE, PROBE_SIZE_PT, False, "Caladea")
     assert cambria != pytest.approx(caladea, abs=0.001)
-
-
-def test_a_bundled_family_named_by_a_deck_reports_as_faithful():
-    report = check_families(sorted(BUNDLED_FAMILIES))
-    if report.mode != "bundled":
-        pytest.skip("ooxml-fonts is not importable")
-    assert report.faithful
-    assert {face.verdict for face in report.faces} == {"exact"}
-    # The old verdict said the opposite of the truth: "no substitute known" for a face
-    # whose file is in the wheel and whose widths are in METRICS.
-    for face in report.faces:
-        assert "no substitute known" not in face.reason, face.requested
-
-
-def test_the_liberation_aliases_report_as_compatible_and_name_the_design():
-    report = check_families(sorted(LIBERATION_ALIASES))
-    if report.mode != "bundled":
-        pytest.skip("ooxml-fonts is not importable")
-    assert report.faithful
-    for face in report.faces:
-        assert face.verdict == "compatible"
-        assert face.substitute == LIBERATION_ALIASES[face.requested]
-        assert "same design" in face.reason
 
 
 def test_a_bundled_family_is_named_first_in_its_own_font_stack():
@@ -412,27 +384,6 @@ def test_the_lucidas_are_measured_at_their_own_pitch_and_drawn_at_cousines():
         assert measured / drawn == pytest.approx(1.0041, abs=1e-4), family
 
 
-def test_the_fixed_pitch_families_grade_approximate_and_say_why():
-    """Exact widths are not compatibility; the face we draw with decides that.
-
-    Korean is the sharpest case and its caveat has to say so: the bundle's Noto Sans JP
-    carries none of the 11,172 Hangul syllables, so a BatangChe deck is missing glyphs
-    rather than merely drawn in the wrong design.
-    """
-    names = ["SimSun", "MingLiU", "BatangChe", "GulimChe", "Lucida Console"]
-    report = check_families(names)
-    if report.mode != "bundled":
-        pytest.skip("ooxml-fonts is not importable")
-    assert {face.verdict for face in report.faces} == {"approximate"}
-    assert not report.faithful
-    by_name = {face.requested: face for face in report.faces}
-    assert by_name["SimSun"].metrics == "SimSun"
-    assert by_name["SimSun"].substitute == "Noto Sans JP"
-    assert "Hangul" in by_name["BatangChe"].reason
-    assert "0.41%" in by_name["Lucida Console"].reason
-    assert by_name["Lucida Console"].substitute == "Cousine"
-
-
 def test_the_localised_spellings_reach_the_same_tables():
     """A Chinese or Korean deck spells these in its own script, and a deck is what we index."""
     for latin, native in (
@@ -447,6 +398,7 @@ def test_the_localised_spellings_reach_the_same_tables():
 # --------------------------------------------------------------------------------------
 # The bundle on disk
 # --------------------------------------------------------------------------------------
+
 
 def test_every_declared_family_resolves_to_a_readable_file():
     """A wheel that declares eight families and ships none is the failure mode."""
@@ -472,26 +424,8 @@ def test_every_font_ships_its_licence():
         assert "SIL OPEN FONT LICENSE Version 1.1" in path.read_text(encoding="utf-8")
 
 
-def test_font_dirs_and_available_families_agree_with_the_mode():
-    if bundle_dir() is None:
-        assert bundle_mode() == "system"
-        assert font_dirs() == []
-        assert available_families() == frozenset()
-    else:
-        assert bundle_mode() == "bundled"
-        assert font_dirs() == [str(bundle_dir())]
-        assert available_families() == BUNDLED_FAMILIES
 
 
-def test_generic_families_resolve_into_the_bundle():
-    """With skip_system_fonts, an unresolvable family draws *nothing*.
-
-    Every font-family this library emits ends in a CSS generic keyword, and resvg maps
-    those to Arial / Times New Roman / Courier New by default -- none of which we ship.
-    Pointing them at the bundle is what stops an unknown face becoming a blank paragraph.
-    """
-    for family in GENERIC_FAMILY_DEFAULTS.values():
-        assert family in BUNDLED_FAMILIES
 
 
 # --------------------------------------------------------------------------------------
@@ -513,57 +447,16 @@ def test_bold_is_measured_from_the_bold_cut_not_a_multiplier():
 # The diagnostic
 # --------------------------------------------------------------------------------------
 
-def test_office_faces_report_as_compatible():
-    report = check_families(["Calibri", "Arial", "Times New Roman", "Courier New"])
-    if report.mode != "bundled":
-        pytest.skip("ooxml-fonts is not importable")
-    assert report.faithful
-    assert {face.verdict for face in report.faces} == {"compatible"}
 
 
-def test_aptos_reports_as_approximate_and_says_why():
-    report = check_families(["Aptos"])
-    if report.mode != "bundled":
-        pytest.skip("ooxml-fonts is not importable")
-    (face,) = report.faces
-    assert face.verdict == "approximate"
-    assert face.substitute == "Carlito"
-    assert face.metrics == "Aptos"
-    assert "no metric-compatible clone" in face.reason
-    assert not report.faithful
 
 
-def test_an_unknown_face_is_reported_rather_than_guessed_at():
-    report = check_families(["Wingdings 3"])
-    (face,) = report.faces
-    assert face.verdict == "missing"
-    assert face.substitute is None
-    assert not report.faithful
 
 
-def test_theme_pointers_are_not_reported_as_fonts():
-    """``+mn-cs`` survives resolution when a font scheme has no ``cs`` entry."""
-    report = check_families(["Calibri", "+mn-cs", "+mj-lt"])
-    assert [face.requested for face in report.faces] == ["Calibri"]
 
 
-def test_without_the_bundle_nothing_is_faithful_or_reproducible(monkeypatch):
-    monkeypatch.setattr("ooxml_common.fonts.bundle_dir", lambda: None)
-    report = check_families(["Calibri"])
-    assert report.mode == "system"
-    assert not report.reproducible
-    assert not report.faithful
-    (face,) = report.faces
-    assert "pptx2svg[fonts]" in face.reason
 
 
-def test_faithful_and_reproducible_are_different_questions():
-    """A deck can be drawn faithfully and still not reproducibly."""
-    report = check_families(["Calibri"], system_fonts=True)
-    if report.mode != "bundled":
-        pytest.skip("ooxml-fonts is not importable")
-    assert report.faithful          # Carlito has Calibri's widths either way
-    assert not report.reproducible  # ... but the host's fonts are in play too
 
 
 # --------------------------------------------------------------------------------------
@@ -632,62 +525,6 @@ def test_synthetic_bold_widens_a_cjk_face_with_no_bold_cut():
 # Latin, inside the same labels.
 
 
-def test_the_east_asian_cascade_takes_the_script_face_over_the_latin_one():
-    """An empty `<a:ea>` falls through to the theme's script list, not to `<a:latin>`."""
-    from ooxml_common.text.fontmap import east_asian_family
-
-    assert east_asian_family("", "游ゴシック", "Arial") == "游ゴシック"
-    assert east_asian_family(None, "游ゴシック", "Arial") == "游ゴシック"
-    # A run that names one of its own keeps it.
-    assert east_asian_family("ＭＳ Ｐ明朝", "游ゴシック", "Arial") == "ＭＳ Ｐ明朝"
-    # An unexpanded theme pointer is not a face name; `+` cannot start a CSS identifier
-    # either, so letting one through costs the whole `font-family` declaration.
-    assert east_asian_family("+mn-ea", None, None) is None
-    # Nothing East Asian anywhere: the first real name, so the stack is never empty.
-    assert east_asian_family(None, None, "Arial") == "Arial"
-    assert east_asian_family(None, None, None) is None
-
-
-def test_a_latin_face_named_as_the_east_asian_one_loses_to_the_script_face():
-    """`real-basic-theme.pptx` writes `<a:ea typeface="Raleway"/>` on nine of its runs.
-
-    PowerPoint drew their Japanese in MS Gothic and MS Mincho -- not in Raleway, which has
-    no kana at all.  Taking the name at face value measured every one of those glyphs at
-    Raleway's `cjk_width`, and that number is 1.0 em only because
-    `crates/ooxml-fonts/tools/extract_font_metrics.py` writes `units_per_em` when the probe kanji is missing
-    from the face.  It is the absence of a measurement, dressed as one.
-    """
-    from ooxml_common.text.fontmap import covers_east_asian, east_asian_family
-
-    assert not covers_east_asian("Raleway")
-    assert not covers_east_asian("Arial")
-    assert covers_east_asian("游ゴシック")
-    assert covers_east_asian("ＭＳ ゴシック")
-    assert east_asian_family("Raleway", "ＭＳ Ｐゴシック", "Raleway") == "ＭＳ Ｐゴシック"
-
-
-def test_covers_east_asian_cannot_be_read_off_the_metric_tables():
-    """The reason the flag lives on `Substitution` rather than being derived.
-
-    `cjk_width` is 1.0 em in every table, Latin ones included, and a per-character row is
-    written only where the advance *disagrees* with it -- so the two monospaced MS faces
-    carry no East Asian rows while Cambria carries four, its bracket forms.  Counting rows
-    would call Cambria Japanese and ＭＳ ゴシック not.
-    """
-    from ooxml_common.text.fontmap import covers_east_asian
-    from ooxml_common.text.measure import is_cjk
-
-    for table in METRICS.values():
-        assert table.cjk_width == table.units_per_em
-
-    rows = {
-        name: sum(1 for char in table.widths if is_cjk(ord(char)))
-        for name, table in METRICS.items()
-    }
-    assert rows["Cambria"] > 0 and not covers_east_asian("Cambria")
-    assert rows["ＭＳ ゴシック"] == 0 and covers_east_asian("ＭＳ ゴシック")
-
-
 def test_a_mixed_run_is_measured_face_by_face():
     """`DX投資額` is two faces in one label, and PowerPoint drew it that way.
 
@@ -708,6 +545,7 @@ def test_a_mixed_run_is_measured_face_by_face():
 # --------------------------------------------------------------------------------------
 # Kerning
 # --------------------------------------------------------------------------------------
+
 
 def test_the_kern_pairs_are_the_ones_the_font_file_carries():
     """The three Noto Sans JP pairs the defect was first measured on.
@@ -786,51 +624,7 @@ def test_the_bold_cut_has_its_own_kern_pairs():
     assert bold > upright
 
 
-def test_the_fonttools_measurer_agrees_with_the_baked_table_on_kerning():
-    """The opt-in measurer reads GPOS itself, so the two must answer alike.
-
-    Not a tautology: ``crates/ooxml-fonts/tools/extract_font_metrics.py`` bakes a *class matrix* re-derived
-    from the kern function while :class:`FontToolsTextMeasurer` evaluates the subtables
-    directly, so agreement is evidence the compression is lossless.
-    """
-    pytest.importorskip("fontTools", reason="fontTools is not installed")
-    from ooxml_common.text.measure import FontToolsTextMeasurer
-
-    bundle = _bundle()
-    measurer = FontToolsTextMeasurer(
-        {"Noto Sans JP": str(bundle / "NotoSansJP[wght].ttf"),
-         "Carlito": str(bundle / "Carlito-Regular.ttf")}
-    )
-    baked = DefaultTextMeasurer()
-    for text in ("キスキスキス",
-                 "プラットフォーム",
-                 "ト、ンプ"):
-        live = measurer.measure_text_width(text, 32.0, font_family_ea="Noto Sans JP")
-        table = baked.measure_text_width(text, 32.0, font_family_ea="Noto Sans JP")
-        assert live == pytest.approx(table, abs=1e-6), text
-    for text in ("AV Today, Yes", "Waterfall Chart", "Performance Overview"):
-        live = measurer.measure_text_width(text, 18.0, font_family="Carlito")
-        table = baked.measure_text_width(text, 18.0, font_family="Carlito")
-        assert live == pytest.approx(table, abs=1e-6), text
 
 
 
 
-def test_own_metrics_are_the_face_s_own_widths_or_none():
-    """A face's own table, or a Latin clone's with the same widths; never a near face's.
-    Aptos Narrow has its own table (measured from the face Office installs) while the
-    renderers keep measuring it with Aptos's, as they drew it before."""
-    assert own_metrics("Aptos Narrow") is METRICS["Aptos Narrow"]
-    assert own_metrics(" aptos narrow ") is METRICS["Aptos Narrow"]
-    assert metrics_for("Aptos Narrow") is METRICS["Aptos"]
-    narrow, aptos = METRICS["Aptos Narrow"], METRICS["Aptos"]
-    word = "Stock level by warehouse"
-    assert sum(narrow.widths[c] for c in word) < 0.95 * sum(aptos.widths[c] for c in word)
-    for family, key in (("Calibri", "Carlito"), ("Arial", "Arimo"), ("Helvetica", "Arimo"),
-                        ("Times New Roman", "Tinos"), ("Courier New", "Cousine"),
-                        ("Cambria", "Cambria"), ("Aptos", "Aptos"), ("Carlito", "Carlito"),
-                        ("Aptos Display", "Aptos Display")):
-        assert own_metrics(family) is METRICS[key], family
-    # Measured with another face's widths, or not at all: no answer.
-    for family in ("Aptos Light", "Calibri Light", "Rockwell", "Verdana", "MS Gothic", "", None):
-        assert own_metrics(family) is None, family

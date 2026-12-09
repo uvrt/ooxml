@@ -11,7 +11,7 @@ questions at once:
 
 * *What do we measure with?*  :func:`metrics_for` -> ``METRICS[sub.metrics]``.
 * *What do we draw with?*  :func:`substitute_for` -> ``sub.substitute``, a family
-  :mod:`pptx2svg.fonts` actually ships.
+  :mod:`ooxml_common.fonts` actually ships.
 
 For every face with a metric-compatible clone those are the same family, which is the
 point: the two cannot drift apart because they are one field apart in one table, and
@@ -21,7 +21,7 @@ point: the two cannot drift apart because they are one field apart in one table,
 Aptos is the exception, and it is deliberate.  Microsoft's Office default since 2023 is
 proprietary and has no open metric-compatible clone -- not Carlito, not Arimo, nothing.
 We cannot both draw it correctly and measure it correctly, so we choose: measure with
-*Aptos's own* advance widths (see :mod:`pptx2svg.text.metrics` for how those were
+*Aptos's own* advance widths (see :mod:`ooxml_common.text.metrics` for how those were
 obtained without redistributing anything), draw with Carlito, whose widths sit closest of
 anything we ship (-3.6% on a representative sentence, against Arimo's +5.2%).  Line
 breaks then match PowerPoint's and each drawn line is a few percent short, which scores
@@ -36,7 +36,7 @@ were not names we accepted.  ``metrics_for("Carlito")`` returned ``None`` and th
 was laid out from the 0.6 em per-character guess, measuring identically to a face that
 does not exist.  Decks name them: Carlito and Caladea are LibreOffice's Calibri and
 Cambria substitutes, and Arimo/Tinos/Cousine are the Chrome OS core fonts.  The identity
-rows in :func:`_entries` now come from :data:`pptx2svg.fonts.BUNDLED_FAMILIES` itself, so
+rows in :func:`_entries` now come from :data:`ooxml_common.fonts.BUNDLED_FAMILIES` itself, so
 the invariant is structural: *every family we can draw is a family we can be asked for,
 and it resolves to itself.*
 """
@@ -53,22 +53,13 @@ __all__ = [
     "DEFAULT_FONT_MAPPING",
     "SUBSTITUTIONS",
     "Substitution",
-    "covers_east_asian",
-    "create_font_mapping",
-    "east_asian_family",
     "family_key",
     "font_family_value",
     "generic_family",
-    "japanese_fallback",
-    "JAPANESE_GOTHIC",
-    "JAPANESE_MINCHO",
     "mapped_font",
-    "panose_is_sans",
     "metrics_fallback_font",
     "metrics_for",
-    "own_metrics",
     "substitution_for",
-    "theme_east_asian",
     "typographic_family",
 ]
 
@@ -79,9 +70,9 @@ class Substitution:
 
     #: Family the deck asks for, spelled as PowerPoint spells it.
     office: str
-    #: Family we hand the rasteriser.  Always one :mod:`pptx2svg.fonts` can supply.
+    #: Family we hand the rasteriser.  Always one :mod:`ooxml_common.fonts` can supply.
     substitute: str
-    #: Key into :data:`pptx2svg.text.metrics.METRICS`.  Equal to ``substitute`` unless
+    #: Key into :data:`ooxml_common.text.metrics.METRICS`.  Equal to ``substitute`` unless
     #: no clone exists and we knowingly measure one face while drawing another.
     metrics: str
     #: True when ``substitute`` was built to ``office``'s advance widths, so the
@@ -89,14 +80,14 @@ class Substitution:
     metric_compatible: bool = True
     #: False when neither the Office face nor ``substitute`` ships an italic design, so
     #: a rasteriser asked for one draws upright and PowerPoint's slant has to be
-    #: synthesised.  See :data:`pptx2svg.render.text.SYNTHETIC_OBLIQUE_SHEAR`.
+    #: synthesised.
     has_italic_cut: bool = True
     #: True when the face draws kana and ideographs, so a CJK run may resolve to it.
     #: See :func:`covers_east_asian` for why this is a field rather than something read
     #: off the metric table.
     east_asian: bool = False
-    #: Anything a caller should know that the flags above cannot say.  Surfaced verbatim
-    #: by ``pptx2svg fonts --check``, so it is written for a human reading a table.
+    #: Anything a caller should know that the flags above cannot say, written for a human
+    #: reading a table.
     caveat: str = ""
 
     @property
@@ -343,7 +334,7 @@ def _entries() -> list[Substitution]:
     #    families we ship, measure and draw with, which we did not recognise when a deck
     #    named one of them -- ``substitution_for("Carlito")`` returned ``None`` and the
     #    string fell through to the 0.6 em per-character guess in
-    #    :mod:`pptx2svg.text.measure`.  Measured at 18 pt on "Hamburgefonstiv 12345":
+    #    :mod:`ooxml_common.text.measure`.  Measured at 18 pt on "Hamburgefonstiv 12345":
     #    Carlito, Arimo, Tinos, Cousine and Caladea each came back 280.800 px -- the same
     #    280.800 px as "Nonexistent Face" -- against the 235.055, 254.824, 233.965,
     #    302.449 and 231.312 px their own tables hold.  Cousine is the one that shows how
@@ -357,7 +348,7 @@ def _entries() -> list[Substitution]:
     #    through LibreOffice names them directly; Arimo, Tinos and Cousine are the Chrome
     #    OS core fonts, packaged on Debian as ``fonts-croscore``.
     #
-    #    Derived from :data:`pptx2svg.fonts.BUNDLED_FAMILIES` rather than listed by hand,
+    #    Derived from :data:`ooxml_common.fonts.BUNDLED_FAMILIES` rather than listed by hand,
     #    so a ninth bundled family cannot ship without being reachable by its own name.
     #    The guard skips a family that already has a row, which is how Noto Sans JP keeps
     #    its ``has_italic_cut=False`` -- it is a weight-axis variable font with no slant
@@ -508,13 +499,6 @@ def substitution_for(font_family: str | None) -> Substitution | None:
             return found
 
 
-def create_font_mapping(user_mapping: dict[str, str] | None = None) -> dict[str, str]:
-    mapping = dict(DEFAULT_FONT_MAPPING)
-    if user_mapping:
-        mapping.update(user_mapping)
-    return mapping
-
-
 def mapped_font(font_family: str | None, mapping: dict[str, str]) -> str | None:
     """Replacement family for a PPTX font name under ``mapping``.
 
@@ -566,201 +550,6 @@ def metrics_for(font_family: str | None) -> FontMetrics | None:
     """Metrics table for a PPTX font name, or ``None`` when we have no data for it."""
     substitution = substitution_for(font_family)
     return METRICS.get(substitution.metrics) if substitution else None
-
-
-def own_metrics(font_family: str | None) -> FontMetrics | None:
-    """The advance widths of the very face ``font_family`` names, or ``None``.
-
-    A table of its own (Aptos, Aptos Narrow, Cambria, Carlito, ＭＳ ゴシック), or a Latin
-    clone's verified to the same widths with nothing to add (Calibri -> Carlito, Arial ->
-    Arimo; not Calibri Light, which Carlito runs 1.3% wide, and not an East Asian face
-    reached by another name).  :func:`metrics_for` answers what
-    the renderers *measure* a face with, which for a face with no table of its own is the
-    nearest one's ("Aptos Light" -> Aptos) -- and for Aptos Narrow stays Aptos's, see its
-    row.  This is for a caller that must know a face's own widths or say it cannot: a
-    spreadsheet's fitted column widths, where a near face is a wrong width.
-    """
-    if not font_family:
-        return None
-    key = family_key(_normalize_full_width(font_family))
-    table = _own_tables().get(key)
-    if table is not None:
-        return table
-    row = substitution_for(font_family)
-    if (row is not None and row.metric_compatible and not row.caveat and not row.east_asian
-            and family_key(row.office) == key):
-        return METRICS.get(row.metrics)
-    return None
-
-
-@functools.lru_cache(maxsize=1)
-def _own_tables() -> dict:
-    return {family_key(_normalize_full_width(name)): table for name, table in METRICS.items()}
-
-
-def covers_east_asian(font_family: str | None) -> bool:
-    """Whether this family can actually draw Japanese, Chinese or Korean text.
-
-    ``False`` for a face we know nothing about as well as for a Latin one, and the two
-    cases want the same treatment: the East Asian answer would be a guess rather than a
-    measurement, so the caller should try the next name in its cascade.
-
-    **It cannot be derived from the metric tables, and finding that out is the useful
-    part.**  ``FontMetrics.cjk_width`` is 1.0 em in every table, Latin ones included,
-    because ``crates/ooxml-fonts/tools/extract_font_metrics.py`` writes ``units_per_em`` when the face has
-    no glyph for its probe kanji -- "one em" is what a face says whether it draws the
-    character beautifully or not at all.  Nor do the per-character rows help: only the
-    two *proportional* MS faces earn any, because a row is written only where the advance
-    disagrees with ``cjk_width``, so ＭＳ ゴシック -- a genuine Japanese face -- carries
-    none while Cambria carries four (its four bracket forms).  Counting rows would have
-    called Cambria Japanese and MS Gothic not.
-
-    So it is a property of the *face*, recorded beside the other two in
-    :class:`Substitution` where the Japanese rows already sit together.
-    """
-    substitution = substitution_for(font_family)
-    return substitution is not None and substitution.east_asian
-
-
-def east_asian_family(*candidates: str | None) -> str | None:
-    """The face East Asian characters are actually drawn in, given a cascade of names.
-
-    Call it with the names in OOXML's own order of precedence -- the run's ``<a:ea>``,
-    then the theme font collection's ``<a:ea>``, then its ``<a:font script="Jpan"/>``,
-    then the Latin face -- and it answers with the one that will draw the glyphs.
-
-    **The precedence was read out of PowerPoint's own PDF export of
-    ``real-financial-report.pptx``.**  Its charts name ``<a:latin typeface="Arial"/>``
-    and nothing else, and its theme writes ``<a:ea typeface=""/>`` in both collections
-    with ``<a:font script="Jpan" typeface="游ゴシック"/>`` beside it.  PowerPoint drew
-    every Japanese category label in **YuGothic-Regular** and the Latin runs of the same
-    labels (``DX``, ``CO2``) in **ArialMT** -- so an empty ``<a:ea>`` falls through to the
-    script list, the script list beats the Latin face, and the two faces split *within*
-    one label rather than one of them winning the whole of it.
-
-    Two rules that are not obvious from the spec, and both are measured:
-
-    * **An empty ``typeface=""`` is not a name.**  Every theme in this corpus writes one,
-      and it means "this collection names no East Asian face", not "the empty face".
-    * **A name with no East Asian glyphs loses to one that has them.**
-      ``real-basic-theme.pptx`` writes ``<a:ea typeface="Raleway"/>`` -- a Latin face --
-      on 9 of its runs, and PowerPoint drew their Japanese in MS Gothic and MS Mincho
-      rather than in Raleway.  Taking the name at face value measures kana with Raleway's
-      1.0 em ``cjk_width``, which is a guess wearing a measurement's clothes.
-
-    The last resort is the first real name, whatever it is: a cascade that resolved to
-    nothing would leave the emitted ``font-family`` empty, and a named face we have no
-    table for still tells the rasteriser something.
-
-    **This is the chart engine's cascade, not the text engine's.**  Text in a shape or a
-    table cell does not fall through to the script list at all: its East Asian face is
-    the one ``+mn-ea`` names for its language (:func:`theme_east_asian`), and where that
-    cannot draw Japanese PowerPoint picks MS Gothic or MS Mincho (:func:`japanese_fallback`).
-    The same deck's table cells are drawn in MS-Gothic.
-    """
-    named = [
-        name for name in candidates if name and name.strip() and not name.startswith("+")
-    ]
-    for name in named:
-        if covers_east_asian(name):
-            return name
-    return named[0] if named else None
-
-
-#: The two faces PowerPoint for Mac draws a run's Japanese in when the run names no face
-#: it can draw Japanese with (:func:`japanese_fallback`).
-JAPANESE_GOTHIC = "MS Gothic"
-JAPANESE_MINCHO = "MS Mincho"
-
-
-def panose_is_sans(panose) -> bool:
-    """Whether a face's ``OS/2`` PANOSE says *sans serif*: Latin text (family kind 2), a
-    sans serif style (11--15) and not monospaced (proportion 9).  Windows' own reading of
-    PANOSE into a pitch-and-family makes the same three cuts (``FF_SWISS``)."""
-    panose = tuple(panose or ())
-    return len(panose) >= 4 and panose[0] == 2 and 11 <= panose[1] <= 15 and panose[3] != 9
-
-
-def japanese_fallback(panose) -> str:
-    """The face PowerPoint for Mac draws a run's Japanese in when the run names no face
-    that can: MS Gothic or MS Mincho, chosen by the PANOSE of the face it *does* name --
-    the run's East Asian face where it names one, else its Latin face -- and MS Gothic
-    where that face is not installed (``panose`` ``None``).
-
-    **Measured** (pptx2svg's ``tools/make_font_resolution_probe.py``; the observations are
-    ``tests/fixtures/font-resolution-probe.json`` there).  One line of kana and ideographs
-    per box, over ``sample.pptx``'s theme, whose ``<a:ea>`` is empty:
-
-    * the run's Latin face varied over 35 families and nothing else: MS Gothic for
-      Calibri, Calibri Light, Arial, Aptos, Aptos Display, Verdana, Tahoma, Segoe UI,
-      Century Gothic, Gill Sans MT, Franklin Gothic Book, Trebuchet MS, Futura, Avenir
-      Next, Lato and Impact; MS Mincho for Times New Roman, Georgia, Cambria, Garamond,
-      Palatino Linotype, Book Antiqua, Baskerville, Didot, Rockwell, American
-      Typewriter, Courier New, Consolas, Menlo, Comic Sans MS, Brush Script MT, Raleway
-      (PANOSE all zero), Helvetica Neue and Optima (serif style 0, "any").  PANOSE
-      separates the two lists exactly; ``OS/2.sFamilyClass`` does not (Aptos and Lato
-      2.015 are class 0 and draw Gothic, Consolas is class 8 and draws Mincho);
-    * a face that is not installed -- ``NoSuchLatinFace`` as the Latin face, or
-      ``NoSuchJapaneseFace`` as the East Asian one over Courier New -- MS Gothic;
-    * a Latin face named as the East Asian one decides instead of the Latin face:
-      Calibri over ``<a:ea typeface="Courier New"/>`` draws MS Mincho, Courier New over
-      Calibri MS Gothic.  So ``real-basic-theme.pptx``'s runs, which name Lato and Raleway
-      as their own ``<a:ea>``, draw MS Gothic and MS Mincho;
-    * bold, a table cell and a text box all follow the same rule;
-    * where the run names no East Asian face and its *Latin* face draws Japanese --
-      Noto Sans JP, ＭＳ Ｐゴシック, MS Mincho, 游ゴシック, Yu Mincho, Meiryo -- the
-      Latin face draws it, and this is not reached (a caller's test, as it needs to know
-      what is installed).
-    """
-    if panose is None:
-        return JAPANESE_GOTHIC
-    return JAPANESE_GOTHIC if panose_is_sans(panose) else JAPANESE_MINCHO
-
-
-def _primary(lang: str | None) -> str:
-    return (lang or "").lower().split("-")[0]
-
-
-def _is_japanese(lang: str | None, alt_lang: str | None = None) -> bool:
-    """A Japanese run: its ``lang``, or its ``altLang`` where ``lang`` names no East Asian
-    language (``en-US`` over ``altLang="ja-JP"`` is measured)."""
-    if _primary(lang) == "ja":
-        return True
-    return _primary(lang) not in ("zh", "ko") and _primary(alt_lang) == "ja"
-
-
-def theme_east_asian(slot: str | None, japanese: str | None, lang: str | None,
-                     alt_lang: str | None = None) -> str | None:
-    """What ``+mn-ea`` (or ``+mj-ea``) names, for a run in ``lang``: the collection's
-    ``<a:font script="Jpan"/>`` for a Japanese run where the theme writes one, else its
-    ``<a:ea>`` -- and nothing where that is empty, which is not a name.
-
-    **Measured** (the probe :func:`japanese_fallback` cites): over a theme with an empty
-    ``<a:ea>`` and ``Jpan`` 游ゴシック, a run with ``lang="en-US"`` draws its Japanese in MS
-    Gothic and one with ``lang="ja-JP"`` in YuGothic-Regular; over ``<a:ea>`` 游ゴシック
-    with ``Jpan`` ＭＳ Ｐゴシック, the first draws YuGothic-Regular and the second
-    MS-PGothic.  A run that names its own East Asian face draws it whatever its language.
-    ``lang="en-US" altLang="ja-JP"`` draws YuGothic-Regular too: ``altLang`` counts where
-    ``lang`` is not an East Asian language.
-    So the ``Jpan`` entry is not a fallback behind ``<a:ea>``: it *is* ``+mn-ea`` for
-    Japanese text, and is never consulted for anything else -- ``sample.pptx``'s
-    ``Jpan`` ＭＳ Ｐゴシック does not reach its runs, which carry no ``lang``.
-    """
-    if _is_japanese(lang, alt_lang) and japanese and japanese.strip():
-        return japanese
-    return slot if slot and slot.strip() else None
-
-
-def synthesises_italic(font_family: str | None) -> bool:
-    """Whether italic for this family has to be faked, because no cut of it exists.
-
-    PowerPoint slants such a face itself; resvg does not synthesise obliques at all, so
-    `font-style="italic"` on a family with no italic design is silently a no-op and the
-    run draws upright.  A family we know nothing about is assumed to have one, because
-    skewing a face that does ship an italic would be a double slant.
-    """
-    substitution = substitution_for(font_family)
-    return substitution is not None and not substitution.has_italic_cut
 
 
 def metrics_fallback_font(font_family: str | None) -> str | None:
@@ -883,9 +672,8 @@ def font_family_value(
     resolved to the *generic* on a machine that has Aptos installed, skipping every
     named face in the stack, and the title of ``table-test`` drew 10% wide.  The trailing generic keyword is not decoration: with
     ``skip_system_fonts`` set, resvg draws *nothing at all* for a family it cannot
-    resolve, and :data:`pptx2svg.fonts.GENERIC_FAMILY_DEFAULTS` points the generics at
-    the bundle so an unknown face degrades to visible text at roughly the right size
-    instead of a blank slide.
+    resolve, so the stack ends in a generic the rasteriser can draw, and an unknown face
+    degrades to visible text at roughly the right size instead of a blank slide.
     """
     mapping = mapping if mapping is not None else DEFAULT_FONT_MAPPING
     unique: list[str] = []

@@ -53,37 +53,11 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-__all__ = ["DATE_KINDS", "KINDS", "MEASURED", "TOKEN_KINDS", "Classification", "Token", "classify",
+__all__ = ["DATE_KINDS", "MEASURED", "Classification", "Token", "classify",
            "is_date_code", "sections", "tokens"]
-
-#: Every kind :func:`classify` answers.
-KINDS = ("general", "number", "percent", "date", "time", "datetime", "text")
 
 #: The kinds that show a number as a date, a time or both.
 DATE_KINDS = ("date", "time", "datetime")
-
-#: Every kind of :class:`Token`.
-TOKEN_KINDS = (
-    "date",       # a run of one date letter: d, m (a month), y, e, g, b, ว ด ป -- "mmmm"
-    "time",       # a run of one time letter: h, s, m (minutes), ช น ท -- "hh"
-    "elapsed",    # elapsed time in brackets, without them: "h", "mm", "ss", "ช"
-    "ampm",       # "AM/PM", "A/P" (any case) or "上午/下午"
-    "digit",      # one digit placeholder: 0, # or ?
-    "exponent",   # "E+" or "E-" (any case)
-    "percent",    # %
-    "general",    # "General" (any case)
-    "text",       # @, the text itself
-    "quoted",     # a quoted text, without its quotes
-    "escaped",    # the character after a backslash
-    "pad",        # the character after _, whose width is left blank
-    "fill",       # the character after *, repeated to fill the cell
-    "color",      # [Red], [Color10]: the bracket's inside
-    "condition",  # [<100], [>=0]: the bracket's inside
-    "locale",     # [$€-413], [$-409], [$-x-sysdate]: the inside after the $
-    "bracket",    # any other bracket ([DBNum1], [ ]): its inside
-    "letter",     # a letter that is no token
-    "literal",    # any other character, shown as it is
-)
 
 #: The colours a bracket names (18.8.31), besides ``[ColorN]``.
 _COLORS = frozenset({"black", "blue", "cyan", "green", "magenta", "red", "white", "yellow"})
