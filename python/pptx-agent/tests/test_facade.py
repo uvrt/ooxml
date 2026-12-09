@@ -97,14 +97,14 @@ def _call(tool: Any, doc: str) -> dict[str, Any]:
 
 
 #: The tools a deck is served by.
-SERVED = {"open_document", "close_document", "read_blob", "undo", "batch", "read_batch", "describe", "ppt_read_slides", "find_text",
-          "replace_text", "render", "check", "save_document", "ppt_design_facts", "ppt_set_text", "ppt_format_text", "ppt_add_shape",
+SERVED = {"open_document", "new_document", "close_document", "read_blob", "undo", "batch", "read_batch", "describe", "ppt_read_slides",
+          "find_text", "replace_text", "render", "check", "save_document", "set_properties", "ppt_design_facts", "ppt_set_text", "ppt_format_text", "ppt_add_shape",
           "ppt_add_connector", "ppt_set_shape", "ppt_arrange", "ppt_add_picture", "ppt_add_table",
           "ppt_edit_table", "edit_chart", "edit_smartart", "ppt_add_slide", "ppt_draft_slides", "ppt_manage_slides",
           "ppt_set_theme", "ppt_edit_master"}
 
 
-@pytest.mark.parametrize("name", sorted(t.name for t in TOOLS if t.name not in SERVED | {"new_document"}))
+@pytest.mark.parametrize("name", sorted(t.name for t in TOOLS if t.name not in SERVED))
 def test_every_deck_tool_is_refused_not_supported_changing_nothing(toolbox, name):
     tool = next(t for t in TOOLS if t.name == name)
     session = toolbox.session()
@@ -116,8 +116,8 @@ def test_every_deck_tool_is_refused_not_supported_changing_nothing(toolbox, name
     form = result.error.details["not_supported"]
     assert form.startswith(name) and form.endswith(" on a deck"), form
     assert "is not supported yet" in result.error.message
-    assert result.error.valid_options == ["open_document", "close_document", "read_blob", "undo", "find_text",
-                                           "replace_text", "render", "check", "save_document", "describe", "ppt_read_slides", "ppt_design_facts",
+    assert result.error.valid_options == ["open_document", "new_document", "close_document", "read_blob", "undo", "find_text",
+                                           "replace_text", "render", "check", "save_document", "set_properties", "describe", "ppt_read_slides", "ppt_design_facts",
                                            "ppt_set_text", "ppt_format_text", "ppt_add_shape",
                                            "ppt_add_connector", "ppt_set_shape", "ppt_arrange",
                                            "ppt_add_picture", "ppt_add_table", "ppt_edit_table",
@@ -126,11 +126,12 @@ def test_every_deck_tool_is_refused_not_supported_changing_nothing(toolbox, name
     assert session.save(doc).data == before
 
 
-def test_a_new_deck_is_refused_not_supported(toolbox):
+def test_a_new_deck_is_made_in_rust(toolbox):
     session = toolbox.session()
-    result = toolbox.dispatch(session, "new_document", {"kind": "pptx"})
-    assert result.error.code == "refused"
-    assert result.error.details["not_supported"] == "new_document of a deck"
+    result = toolbox.dispatch(session, "new_document", {"kind": "pptx", "size": "4:3"})
+    assert result.ok, result.error
+    assert result.summary == "Made d1: a new deck"
+    assert result.data["size"] == {"w": 720.0, "h": 540.0} and len(result.data["layouts"]) == 11
 
 
 def test_deck_format_takes_the_settings_and_a_catalogue_adds_its_tools(tmp_path):

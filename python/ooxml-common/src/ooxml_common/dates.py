@@ -26,7 +26,7 @@ measured: ``[$-411]``) -- is named in the caller's
 standing for the application's interface language: measured, Excel's unprefixed codes and
 PowerPoint's date axis took their month names from the interface language (Dutch ``mrt``)
 whatever the region.  A language with no measured names falls back to en-US's, as a date
-field with no table does in pptx2svg; :func:`names_language` says which was used.
+field with no table did in pptx2svg; :func:`names_language` says which was used.
 
 **An unprefixed code's own names** (:data:`INTERFACE_NAMES`).  Switching Office's interface
 language (PowerPoint and Excel for Mac, 2026-10-17, region Dutch (Belgium)) showed that an

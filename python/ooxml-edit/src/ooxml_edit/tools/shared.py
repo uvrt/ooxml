@@ -49,7 +49,7 @@ ignored with a warning instead (round 31, R5e: :meth:`~.registry.Tool.ignored_fo
 strict decoder writes every optional field.
 Lengths are points, as everywhere in the tool layer.
 
-The kinds (:data:`KINDS`) are ``ooxml_common.kinds``' main kind per application: ``pptx``,
+The kinds (:data:`KINDS`) are each application's main kind: ``pptx``,
 ``docx`` and ``xlsx``.  The enums that name them (``new_document``'s ``kind``,
 ``save_document``'s ``format``) are static, like the descriptions: one definition whichever
 libraries are loaded, so that two libraries' tools merge.  A toolbox without a kind's

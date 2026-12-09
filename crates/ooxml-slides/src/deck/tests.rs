@@ -121,11 +121,13 @@ fn leads_from_a_slide_to_its_parts_models() {
 #[test]
 fn versions_share_the_reads_of_the_parts_they_share() {
     let first = deck();
+    // what reading the deck kept: its presentation's properties and its parts' relationships
+    let read = first.models().kept();
     let entry = first.slides()[0].clone();
     let master = entry.master.clone().unwrap();
     let before = first.slide_part(&entry.part).unwrap().unwrap();
     let kept_master = first.master(&master).unwrap().unwrap();
-    assert_eq!(first.models().kept(), 2);
+    assert_eq!(first.models().kept(), read + 2);
     // asked again: the same read
     assert!(Arc::ptr_eq(&before, &first.slide_part(&entry.part).unwrap().unwrap()));
 
@@ -133,6 +135,7 @@ fn versions_share_the_reads_of_the_parts_they_share() {
     let tree = first.package().tree(&entry.part).unwrap().unwrap();
     let edited = first.package().with_tree(&entry.part, tree.clone()).unwrap();
     let next = Deck::read_with(edited, Arc::clone(first.models())).unwrap();
+    assert_eq!(next.models().kept(), read + 2, "its relationships read again from none");
     assert!(Arc::ptr_eq(&kept_master, &next.master(&master).unwrap().unwrap()));
     let after = next.slide_part(&entry.part).unwrap().unwrap();
     assert!(!Arc::ptr_eq(&before, &after));

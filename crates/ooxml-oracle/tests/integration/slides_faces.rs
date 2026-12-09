@@ -84,3 +84,34 @@ fn a_family_listed_without_its_data_measures_as_powerpoint_draws_it() {
         }
     }
 }
+
+/// A deck's faces kept across its versions (`FaceMemo`) are its faces' tables, decoded once:
+/// a version whose edit wrote no font part reads the same tables; one that wrote a font part
+/// (here the same bytes again) decodes them again.
+#[test]
+fn kept_faces_are_decoded_again_only_for_a_changed_font_part() {
+    use ooxml_slides_layout::faces::{deck_faces, FaceMemo};
+    use std::sync::Arc;
+
+    let bytes =
+        std::fs::read(Path::new(env!("CARGO_MANIFEST_DIR")).join("frozen/pptx2svg/decks/vrt/real-basic-theme.pptx"))
+            .unwrap();
+    let opened = ooxml_opc::Package::open(Arc::from(bytes), &ooxml_opc::Limits::default()).unwrap();
+    let deck = |package: &ooxml_opc::Package| ooxml_slides::Deck::read(package.clone()).unwrap();
+    let memo = FaceMemo::default();
+    let first = memo.tables(&deck(&opened));
+    assert!(first.len() >= 2, "the deck embeds Lato and Raleway");
+    assert_eq!(first, deck_faces(&deck(&opened), None).tables());
+    let slide = "ppt/slides/slide1.xml";
+    let text_edit = opened.with_bytes(slide, opened.read(slide).unwrap().unwrap().to_vec().into());
+    let kept = memo.tables(&deck(&text_edit));
+    assert!(
+        first.iter().zip(&kept).all(|((_, a), (_, b))| Arc::ptr_eq(a, b)),
+        "not decoded again"
+    );
+    let font = "ppt/fonts/Lato-regular.fntdata";
+    let font_edit = text_edit.with_bytes(font, opened.read(font).unwrap().unwrap().to_vec().into());
+    let again = memo.tables(&deck(&font_edit));
+    assert_eq!(again, first, "the same faces");
+    assert!(!Arc::ptr_eq(&again["lato"], &first["lato"]), "decoded again");
+}

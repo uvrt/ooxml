@@ -546,6 +546,15 @@ pub trait FormatDoc: Send + Sync + 'static {
     /// says nothing of a document.
     fn summary(&self, at: &AnyVersion) -> Option<Map<String, Value>>;
 
+    /// What `new_document` replies of the version `at` it just made as `id`, where the format
+    /// words that reply itself: its summary and data (pptx-agent 0.1's deck: `Made d1: a new
+    /// deck` with its slides, size and layouts). `None` (by default): the host's reply, the
+    /// document described with its [`FormatDoc::summary`].
+    fn made(&self, at: &AnyVersion, id: &str) -> Option<(String, Map<String, Value>)> {
+        let _ = (at, id);
+        None
+    }
+
     /// The state to keep beside the version `at`'s bytes, for [`Format::open_with_state`] to
     /// go on from (a Word document's ids); `None` where its format keeps none.
     fn state(&self, at: &AnyVersion) -> Option<String>;

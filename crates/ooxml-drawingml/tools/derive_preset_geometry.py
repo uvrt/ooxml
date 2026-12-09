@@ -10,8 +10,7 @@ evaluates for ``a:custGeom``.
 So the geometry does not have to be re-derived by hand.  This script transcribes the
 :data:`SPEC_DRIVEN` presets into ``ooxml_common.drawingml.preset_specs`` and **every other
 preset** into ``ooxml_common.drawingml.presets``, whose ``PRESETS`` is the whole table:
-docx2svg draws from it, so does ``ooxml_common.drawingml.geometry.preset_path_data``, and
-``crates/ooxml-drawingml/data/generate.py`` writes the crate's ``presets.tsv`` from it.
+and ``crates/ooxml-drawingml/data/generate.py`` writes the crate's ``presets.tsv`` from it.
 The split is frozen pptx2svg's: it drew the other presets with hand-written generators
 where an approximation was the better trade (a ``rect`` as ``<rect>``).
 
@@ -267,7 +266,7 @@ HEADER = '''"""Preset shape geometry, compiled from ECMA-376's ``presetShapeDefi
 
 **Generated file -- do not edit.**  Regenerate with::
 
-    python3 tools/derive_preset_geometry.py --source presetShapeDefinitions.xml
+    python3 crates/ooxml-drawingml/tools/derive_preset_geometry.py --source presetShapeDefinitions.xml
 
 and see that script for where to obtain the source and why it is not vendored here.
 ``--check`` fails when this file has drifted from what the source compiles to.
@@ -292,7 +291,8 @@ Each entry is ``name -> (adjustments, guides, paths)``, holding the shape's ``a:
   ``("M", x, y)``, ``("L", x, y)``, ``("A", wR, hR, stAng, swAng)``, ``("Q", ...)``,
   ``("C", ...)``, ``("Z",)``.
 
-Nothing here is evaluated until :mod:`pptx2svg.render.geometry` draws it.
+Nothing here is evaluated: ``crates/ooxml-drawingml/data/generate.py`` writes it, through
+:data:`~ooxml_common.drawingml.presets.PRESETS`, into the Rust preset table.
 """
 
 # fmt: off
@@ -301,11 +301,11 @@ PRESET_SPECS: dict = {{
 
 FOOTER = "}\n"
 
-REST_HEADER = '''"""Every ECMA-376 preset geometry: the ones pptx2svg draws by hand, and the whole table.
+REST_HEADER = '''"""Every ECMA-376 preset geometry, the whole table.
 
-**Generated file -- do not edit.**  Regenerate with pptx2svg's::
+**Generated file -- do not edit.**  Regenerate with::
 
-    python3 tools/derive_preset_geometry.py --source presetShapeDefinitions.xml
+    python3 crates/ooxml-drawingml/tools/derive_preset_geometry.py --source presetShapeDefinitions.xml
 
 which writes :mod:`~ooxml_common.drawingml.preset_specs` and this file together, and whose
 ``--check`` fails when either has drifted from what the source compiles to.
@@ -315,12 +315,11 @@ Source: ECMA-376 Part 1, 5th edition (December 2016), electronic addendum
 SHA-256 ``{sha}``, plus ``upArrow``, which that file does not define (it holds
 ``upDownArrow`` twice instead): ``SUPPLEMENTS`` in the tool says how it was written.
 
-:data:`~ooxml_common.drawingml.preset_specs.PRESET_SPECS` holds the presets pptx2svg
-draws *from the specification*; the others it draws with hand-written generators (a
-``rect`` as ``<rect>``), which is its renderer's choice and stays so.  A consumer that
-wants the specification's geometry for every name -- docx2svg, which had to write five
-of these itself -- reads :data:`PRESETS`: both tables, every name ``ST_ShapeType`` allows,
-in the same ``name -> (adjustments, guides, paths)`` form.
+:data:`~ooxml_common.drawingml.preset_specs.PRESET_SPECS` holds the presets the frozen
+pptx2svg drew *from the specification*, and ``OTHER_PRESET_SPECS`` the rest.
+:data:`PRESETS` is both tables, every name ``ST_ShapeType`` allows, in the same
+``name -> (adjustments, guides, paths)`` form: what ``crates/ooxml-drawingml/data/generate.py``
+writes into the Rust preset table.
 """
 
 from .preset_specs import PRESET_SPECS

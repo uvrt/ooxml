@@ -1,0 +1,1 @@
+Comments and generated header lines only: the face-names.tsv and cap-heights.tsv headers name crates/ooxml-fonts/tools (their data rows are byte-equal), and a test comment in ooxml-oracle. Nothing ooxml-core ships behaves differently.

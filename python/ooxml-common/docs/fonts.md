@@ -21,10 +21,10 @@ numbers and paths leave it.
 ## An application's own font folders
 
 An application that keeps licensed faces in a folder of its own -- not one the
-operating system searches -- names it to both renderers in one of two ways:
+operating system searches -- names it in one of two ways:
 
-- **explicitly**, `font_dirs=[...]` (pptx2svg's and docx2svg's `ConvertOptions`, their
-  PNG functions and `--font-dir`; `Toolbox(font_dirs=...)` in the agent tool layer);
+- **explicitly**, `font_dirs=[...]` (docx2svg's `ConvertOptions`, its PNG functions and
+  `--font-dir`; `Toolbox(font_dirs=...)` in the agent tool layer);
 - **in the environment**, `OOXML_FONT_DIRS`: folders separated by `os.pathsep` (`:` on
   macOS and Linux, `;` on Windows).
 
@@ -33,24 +33,19 @@ list means none: the variable is not read. Whichever applies is **added** to the
 operating system's folders and searched **before** them; nothing is taken away. Folders
 under a named folder are read too, as a rasteriser reads them.
 
-`ooxml_common.fonts.office` resolves it for both renderers: `user_font_dirs()` (the
-precedence), `with_subfolders()`, `user_search_dirs()` (filed as the `user` location,
-which `find()` searches before every other) and `user_families()`; `search_dirs()` and
-`find()` include the folders by default. `check_families(supplied=...)` grades a face
-from them `exact`. As with every installed face, the files are read where they are; none
-is copied.
+`ooxml_common.fonts.office` resolves it: `user_font_dirs()` (the precedence) and
+`with_subfolders()`. As with every installed face, the files are read where they are;
+none is copied.
 
 **Cached per process.** A folder and the folders under it are walked once; each later
 lookup checks the modification time of every folder the walk found -- one stat per
 folder, none per file, no listing -- and walks again only when one changed. Adding or
 removing a font at any depth changes that folder's time (not its parent's, which is why
 every folder is checked, not only the one named); a new subfolder changes its parent's.
-A changed folder also drops the face index, font bytes and advance tables read from it, so
-the next measurement sees the folder as it is. What a folder's time cannot show -- a font
+What a folder's time cannot show -- a font
 file rewritten in place under the same name, a change within one tick of a file system
 with coarse times (FAT's two seconds) -- `refresh_font_dirs()` picks up: it forgets every
-walk, listing and index, the operating system's folders included (on macOS these are
-indexed once per process). The cache is keyed by each folder as given, so callers with
+walk and listing. The cache is keyed by each folder as given, so callers with
 different folders -- two agent sessions -- never see each other's faces. Office's
 cloud-font cache is listed once and kept while its folder's time stands; the operating
 system's folders elsewhere than macOS are walked and checked as an application's are.
@@ -69,14 +64,10 @@ per folder).
 
 ## What the rasteriser is handed
 
-resvg-py builds a new font database on every call from every file it is handed, so both
-renderers hand it only the files an SVG can use: `ooxml_common.fonts.rasterdb`'s
-`needed_font_files()` -- the faces filed under any name a run can resolve to, and the
-faces that map a character some candidate face lacks, in resvg's load order. It draws
-the same pixels as handing everything over (the module docstring has the reasoning, from
-resvg's own matching and fallback), and answers `None` -- everything, as before -- where
-an SVG could name a face some other way (CSS, `<use>`, a picture by reference) or the
-system's fonts come from fontconfig. Nothing is copied: the files are named where they are.
+`ooxml_common.fonts.rasterdb`'s `load_order()` is every file resvg loads for the files and
+folders it is handed, in its order -- the files as named, then each folder walked -- and
+`file_stamps()` the same with each file's time and size, which a cache of rasterisations
+keys on. Nothing is copied: the files are named where they are.
 
 ## Text as outlines
 
@@ -126,8 +117,7 @@ base 62 digits of its path data's hash, one more where a shorter one is another 
 so it is the same on every page, in every render and whatever folder the face was read
 from; two definitions under one id are the same path, so pages inlined together cannot
 draw each other's glyphs wrongly. A page's `<defs data-outline-glyphs="">` lists them in
-the order of their first use; a viewer that splits a page by shape (pptx2svg's
-`slide_groups`) orders each shape's by its own first use, so that an edit elsewhere does
+the order of their first use; a viewer that splits a page by shape orders each shape's by its own first use, so that an edit elsewhere does
 not change it.
 
 **Selectable text.** `selectable=True` (`ConvertOptions(selectable_text=True)`) keeps
