@@ -71,6 +71,29 @@ impl Strings {
         }
     }
 
+    /// Whether this index is of the table `part` whose root is `root`, by identity: the
+    /// table it was built or carried for, so equal to a fresh [`Strings::new`] of it.
+    pub(crate) fn is_for(&self, part: &str, root: &Arc<Element>) -> bool {
+        self.appended.is_empty() && self.part == part && Arc::ptr_eq(&self.root, root)
+    }
+
+    /// This index as the next writer starts with it, once its root is the one the package
+    /// holds: every item in the root, nothing marked added.
+    pub(crate) fn carried(mut self) -> Strings {
+        self.root();
+        self.changed = false;
+        self
+    }
+
+    /// What a fresh index of the same table holds: each item's text, whether it is rich, and
+    /// each plain text's first index (tests compare a carried index with a fresh one).
+    #[cfg(test)]
+    pub(crate) fn view(&self) -> (Vec<String>, Vec<bool>, Vec<(String, usize)>) {
+        let mut plain: Vec<(String, usize)> = self.plain.iter().map(|(t, i)| (t.clone(), *i)).collect();
+        plain.sort();
+        (self.texts.clone(), self.rich.clone(), plain)
+    }
+
     /// The table's root, every item added in it: the one point the added items go into the
     /// tree, in a single splice before the first `extLst` (else last).
     pub(crate) fn root(&mut self) -> &Arc<Element> {
