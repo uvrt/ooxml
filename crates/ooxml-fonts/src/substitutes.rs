@@ -91,6 +91,9 @@ pub struct OfficeSubstitution {
     /// Whether an italic cut of it exists (the Office face's or the substitute's); where
     /// none does, PowerPoint slants the upright itself.
     pub has_italic_cut: bool,
+    /// Whether the row carries a caveat: its table's widths are near the face's, not its own
+    /// (Calibri Light measured with Carlito, the Liberation names).
+    pub caveat: bool,
 }
 
 impl OfficeSubstitution {
@@ -120,6 +123,7 @@ fn table() -> &'static Table {
                     metrics: fields.next()?.to_owned(),
                     east_asian: fields.next()? == "1",
                     has_italic_cut: fields.next()? == "1",
+                    caveat: fields.next()? == "1",
                 })
             })
             .collect();
