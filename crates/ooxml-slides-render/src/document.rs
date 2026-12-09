@@ -15,6 +15,7 @@ use ooxml_drawingml::units::emu_to_px;
 use ooxml_render::fill::fill_attrs;
 use ooxml_render::{render_element, Painter, POWERPOINT};
 use ooxml_scene::drawing_num;
+use ooxml_scene::feed::FeedPicture;
 use ooxml_scene::markup::{Attr, Child, Element, PictureRefs, Tag, Value};
 use ooxml_slides::{Deck, SlideEntry, SlidesError};
 use ooxml_slides_layout::fields::Clock;
@@ -42,6 +43,10 @@ pub struct RenderOptions {
     /// URI: the document is for a rasteriser handed the pictures beside it
     /// ([`crate::SlideRaster::png_slide`]), never for anyone who reads SVG.
     pub pictures_by_reference: bool,
+    /// Write each picture by its content address (`picture:<hash>`) into its member's
+    /// [`Drawn::pictures`]: the members are for the changes feed, which sends the bytes
+    /// beside them. Ahead of [`RenderOptions::pictures_by_reference`].
+    pub pictures_by_address: bool,
 }
 
 impl RenderOptions {
@@ -56,6 +61,7 @@ impl RenderOptions {
             hyperlinks: true,
             edit_marks: false,
             pictures_by_reference: false,
+            pictures_by_address: false,
         }
     }
 }
@@ -96,6 +102,9 @@ pub struct Drawn {
     pub markup: String,
     /// The resources it references, each a `defs` child.
     pub defs: Vec<String>,
+    /// The pictures it draws by content address, where asked
+    /// ([`RenderOptions::pictures_by_address`]); else empty.
+    pub pictures: Vec<FeedPicture>,
 }
 
 /// The output size: the asked sizes, one following the slide's proportions where only the
@@ -173,18 +182,13 @@ pub fn render_slide(
         painter.scope_ids("bg-");
     }
     let mut pictures = PictureRefs::default();
-    let by_reference = options.pictures_by_reference;
-    let mut write = |element: &Element| {
-        if by_reference {
-            element.to_svg_referencing(&mut pictures)
-        } else {
-            element.to_svg()
-        }
-    };
+    let mut write = |markup: &Element, defs: &[Element]| written(markup, defs, options, &mut pictures);
     let drawn = background(&lowered, view_width, view_height, &mut painter);
+    let (markup, defs, addressed) = write(&drawn, &painter.defs);
     parts.background = Drawn {
-        markup: write(&drawn),
-        defs: painter.defs.iter().map(&mut write).collect(),
+        markup,
+        defs,
+        pictures: addressed,
         ..Drawn::default()
     };
     let mut scopes = BTreeSet::new();
@@ -199,17 +203,13 @@ pub fn render_slide(
         if marks {
             mark_sources(&mut markup);
         }
+        let (markup, defs, addressed) = write(&markup, painter.defs.get(before..).unwrap_or_default());
         parts.elements.push(Drawn {
             id: meta.element_id.clone(),
             path: meta.element_path.clone(),
-            markup: write(&markup),
-            defs: painter
-                .defs
-                .get(before..)
-                .unwrap_or_default()
-                .iter()
-                .map(&mut write)
-                .collect(),
+            markup,
+            defs,
+            pictures: addressed,
         });
     }
 
@@ -233,6 +233,29 @@ pub fn render_slide(
         parts,
         pictures,
     }))
+}
+
+/// A member's markup and resources as `options` has pictures written (by address, into the
+/// list of references, or as `data:` URIs), and the pictures they draw by address.
+fn written(
+    markup: &Element,
+    defs: &[Element],
+    options: &RenderOptions,
+    pictures: &mut PictureRefs,
+) -> (String, Vec<String>, Vec<FeedPicture>) {
+    let mut addressed = Vec::new();
+    let mut one = |element: &Element| {
+        if options.pictures_by_address {
+            element.to_svg_addressed(&mut addressed)
+        } else if options.pictures_by_reference {
+            element.to_svg_referencing(pictures)
+        } else {
+            element.to_svg()
+        }
+    };
+    let markup = one(markup);
+    let defs = defs.iter().map(&mut one).collect();
+    (markup, defs, addressed)
 }
 
 impl SlideParts {

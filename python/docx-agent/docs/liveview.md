@@ -60,6 +60,7 @@ Each entry of `pages["changed"]` is one page:
 | key | what it is |
 |---|---|
 | `page` | the 1-based page |
+| `slide` | a deck's only: the slide's `sldId` |
 | `order` | the page's group ids in drawing order, where that changed |
 | `groups` | `{id: {"dy": n, "svg": markup}}`: the groups whose content changed or that came, each in its own coordinates |
 | `moved` | `{id: dy}`: the groups whose content is unchanged and only their offset moved |
@@ -85,6 +86,21 @@ down the page is sent as its new `dy` alone. Its resources' ids are its own
 (`grad-p_1A2B3C4D-1`), so a group's markup never depends on another's. Pictures are written
 `href="picture:<hash>"`, where the hash is the first 32 hex digits of the bytes' SHA-256 (the
 same address pptx2svg's live view uses). Their bytes arrive once, in an answer's `pictures`.
+
+## Decks
+
+A deck's feed (`HostedSession.changes` on a pptx document) answers in the same shape, a slide
+being a page:
+- `list` is the slides' frames in slide order, and each changed page names its `slide`
+  (`sldId`) beside its place;
+- a group is a top-level shape of the slide, its layout or its master, by its address:
+  `<sldId>.<local>`, `L<n>.<local>`, `M<n>.<local>` (a group shape is one group), and the
+  slide's background is `bg`;
+- a shape is never offset: every `dy` is 0 and `moved` is always `{}`;
+- `blocks` lists the shapes changed, came and gone by their addresses, and a slide, layout or
+  master that came or went by its own (`s:256`, `L2`);
+- a change to a layout or master sends every slide it shows on (only the groups that differ),
+  and so does a change to the deck itself that they show (order, size, text styles).
 
 ## Applying an answer
 

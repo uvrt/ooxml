@@ -13,6 +13,7 @@ use crate::call::SlidesCall;
 use crate::check_memo::CheckMemos;
 use crate::drawing::{SlideDrawing, SlideImages};
 use crate::editor::{CallEditor, Made};
+use crate::feed::DeckFeed;
 use crate::model::DeckDoc;
 use ooxml_base::pyfmt::round2;
 use ooxml_fonts::FolderTables;
@@ -95,6 +96,7 @@ impl Format for SlidesFormat {
     fn open(&self, package: Package, env: &OpenEnv<'_>) -> Result<Arc<dyn FormatDoc>, SessionError> {
         let models = Arc::new(PartModels::new(Arc::new(Budget(Arc::clone(&env.context.budget)))));
         let checks = CheckMemos::new(Arc::new(Budget(Arc::clone(&env.context.budget))));
+        let feed = DeckFeed::new(Arc::clone(&env.context.budget), Arc::clone(&models));
         let deck = Deck::read_with(package.clone(), Arc::clone(&models)).map_err(SessionError::format)?;
         let baseline = ooxml_slides::validate::check(&deck)
             .iter()
@@ -115,6 +117,7 @@ impl Format for SlidesFormat {
                 Some(Arc::clone(&env.context.budget)),
                 env.context.limits.image_cache_bytes,
             ),
+            feed,
         }))
     }
 
@@ -175,6 +178,8 @@ pub struct SlidesDoc {
     checks: CheckMemos,
     /// Its slides drawn by `render`, kept by what they draw.
     images: SlideImages,
+    /// Its changes feed (the live view's).
+    feed: DeckFeed,
 }
 
 impl SlidesDoc {
@@ -348,6 +353,11 @@ impl ooxml_derive::CacheBudget for Budget {
 impl FormatDoc for SlidesDoc {
     fn stored(&self) -> &dyn StoredDoc {
         &self.stored
+    }
+
+    /// The deck's changes feed: its slides as pages, each naming its slide.
+    fn changes(&self, ask: &ooxml_session::FeedAsk<'_>) -> Option<Result<ooxml_session::FeedAnswer, ToolError>> {
+        Some(self.feed.changes(ask, &|| self.stored.head()))
     }
 
     /// The version's package with `app.xml` brought up to date with the slides it changed

@@ -17,6 +17,7 @@ mod call;
 mod check_memo;
 mod drawing;
 mod editor;
+mod feed;
 mod format;
 mod model;
 mod undo_scope;
