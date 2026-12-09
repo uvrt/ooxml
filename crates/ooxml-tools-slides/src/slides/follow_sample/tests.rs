@@ -386,3 +386,23 @@ fn a_sample_hyperlink_leaves_no_stray_relationship() {
         assert!(!text.contains("hlinkClick"), "{part}: the sample's link brought");
     }
 }
+
+#[test]
+fn an_unmoved_frame_in_a_placeholder_reports_no_box() {
+    // main's ruling follow-frame-box-xfrm-2026-12-09: the sample's placeholder holds a shape at
+    // the copy's chart's box; 0.1 compared a:xfrm with p:xfrm and reported (and wrote) a box
+    let package = follow_deck("chart-in-table");
+    let slide = String::from_utf8(package.read("ppt/slides/slide1.xml").unwrap().unwrap().to_vec()).unwrap();
+    let (from, to) = (slide.find("<p:graphicFrame>").unwrap(), slide.find("</p:graphicFrame>").unwrap());
+    let shape = r#"<p:sp><p:nvSpPr><p:cNvPr id="4" name="Data"/><p:cNvSpPr/><p:nvPr><p:ph idx="1"/></p:nvPr></p:nvSpPr><p:spPr><a:xfrm><a:off x="508000" y="1524000"/><a:ext cx="3810000" cy="2540000"/></a:xfrm></p:spPr></p:sp>"#;
+    let slide = format!("{}{shape}{}", &slide[..from], &slide[to + "</p:graphicFrame>".len()..]);
+    let package = package.with_bytes("ppt/slides/slide1.xml", Arc::from(slide.into_bytes()));
+    let limits = ooxml_tools::Limits::DEFAULT;
+    let arguments = json!({"doc": "d1", "sample": "s:256", "copies": ["s:257"]});
+    let (result, _, parts) = follow_step(&package, &arguments, DeckOthers::new(&Vec::<(String, Deck)>::new()), &limits);
+    let Outcome::Done(done) = result.outcome else { panic!("refused") };
+    let data = done.data.unwrap();
+    assert_eq!(data["copies"][0]["changed"], json!(false), "{data}");
+    assert_eq!(data["copies"][0]["not_followed"][0]["kind"], json!("own"), "{data}");
+    assert!(parts.is_empty(), "{:?}", parts.iter().map(|p| &p.0).collect::<Vec<_>>());
+}
