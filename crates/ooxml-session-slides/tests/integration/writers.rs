@@ -3,10 +3,15 @@
 //! from under the others'); every call that commits is kept by the store's commit number
 //! (`app.commit`: an undo's state number may repeat an older one, or a take-out renumber the
 //! later ones), and made again by replaying the committed calls one at a time in that order,
-//! each answering the same version, and each version the history still numbers so has its
-//! id ledger -- the slides' `sldId`s and each slide's shape ids (`cNvPr/@id`), and the ids the
-//! session has seen since the deck was opened (its `DeckDoc`'s ledger) -- must equal the
-//! serial replay's at the same version. The ported tools' calls commit (since T3a: ppt_add_shape
+//! each answering the same version. As each commits, the concurrent run's version of that
+//! number (where its history still numbers one so) must hold the serial replay's ids in the
+//! file -- the slides' `sldId`s and each slide's shape ids (`cNvPr/@id`) -- and its content;
+//! at the end, every number both histories keep must name the same id ledger in each, the ids
+//! the session has seen since the deck was opened (its `DeckDoc`'s ledger) included. (The
+//! ids seen are compared at the end, not as each version is published: a take-out gives a
+//! state it rewrites, or an earlier one it puts back under a later step, the number of a
+//! state whose ids in the file and content it holds but whose ids seen differ, and the
+//! history keeps the head-most of the states so numbered.) The ported tools' calls commit (since T3a: ppt_add_shape
 //! with the smallest arguments it takes); the rest are refused, committing nothing, and the
 //! same harness compares each tool's commits as it is ported. Another editor (phase 4 CF-D1)
 //! makes versions of its own beside them -- the head saved, one of the same calls run on it
@@ -16,9 +21,8 @@
 //! Since CF-D2 the writers and the other editor call the tools on real targets, drawn from the
 //! deck as it is when each call is made ([`real_call`]: the slides, shapes and tables it has,
 //! with text, moves, cells, new shapes, restacks, deletions, duplicated slides, comments, undo
-//! and redo, less those [`EXCLUDED_UNTIL_CF_FIX`] leaves out for now), each call that answers
-//! `internal` failing the run, and each compared version must hold the serial replay's content too, part by
-//! part, not only its ledger: two writers of two shapes of one slide commit without preparing
+//! and redo), each call that answers `internal` failing the run, and each compared version
+//! must hold the serial replay's content too, part by part, not only its ids: two writers of two shapes of one slide commit without preparing
 //! again, the later one's patches moved past the earlier's, which must give the serial result.
 
 use crate::common::{session, DECK};
@@ -85,7 +89,7 @@ fn their_file(bytes: &Arc<[u8]>, rng: &mut Rng) -> Arc<[u8]> {
     let other = session();
     let doc = other.open(Arc::clone(bytes), DocKind::Pptx, "theirs.pptx").unwrap();
     for n in 0..20 {
-        let op = real_call(&other, &doc, rng, "their writer", n, true);
+        let op = real_call(&other, &doc, rng, "their writer", n);
         if op.0 != "undo" && run(&other, "their writer", &op).is_some() {
             break;
         }
@@ -129,33 +133,11 @@ fn shape_ids(element: &Element, out: &mut Vec<String>) {
     }
 }
 
-/// Where an op is left out of the mix ([`EXCLUDED_UNTIL_CF_FIX`]).
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Left {
-    /// In every run.
-    Always,
-    /// In a run with another editor.
-    WithAnotherEditor,
-}
-
-/// WORKAROUND, temporary: the ops left out of [`real_call`]'s mix until the follow-up to
-/// CF-D2 PR1 fixes the defects they find (on main before CF-D2 too), each drawn as a
-/// `ppt_set_text` of the same target instead:
-/// - (2) a writer's `redo` that commits in the concurrent run finds nothing to redo in the
-///   serial replay (commit order; seed 304);
-/// - (3) with another editor, the ids seen (the ledger's `Seen`) differ from the serial
-///   replay's at a version whose ids in the file are alike (a slide id drawn on one side
-///   only; seeds 300, 301, 306, 321).
-///
-/// The follow-up puts them back.
-const EXCLUDED_UNTIL_CF_FIX: &[(&str, Left)] =
-    &[("undo", Left::Always), ("ppt_manage_slides", Left::WithAnotherEditor)];
-
 /// A call on a real target of the deck `doc` of `session` as it is now: a shape's text, a
 /// table's cell, a shape moved, a text box added, a shape restacked or deleted, a slide
 /// duplicated, a comment added, the writer's undo or redo (`n`: the writer's op count, in its
-/// text); `another`: another editor makes versions beside the writers.
-fn real_call(session: &Session, doc: &DocId, rng: &mut Rng, writer: &str, n: usize, another: bool) -> Op {
+/// text).
+fn real_call(session: &Session, doc: &DocId, rng: &mut Rng, writer: &str, n: usize) -> Op {
     let head = session.snapshot(doc).unwrap();
     let package = head.package();
     let deck = Deck::read(package.clone()).unwrap();
@@ -224,15 +206,6 @@ fn real_call(session: &Session, doc: &DocId, rng: &mut Rng, writer: &str, n: usi
         85..93 => ("undo", serde_json::json!({"doc": d})),
         _ => ("undo", serde_json::json!({"doc": d, "redo": true})),
     };
-    let left = EXCLUDED_UNTIL_CF_FIX
-        .iter()
-        .any(|&(op, when)| op == name && (when == Left::Always || another));
-    if left {
-        return Op(
-            "ppt_set_text".into(),
-            serde_json::json!({"doc": d, "items": [{"target": target, "text": text}]}),
-        );
-    }
     Op(name.into(), arguments)
 }
 
@@ -341,7 +314,7 @@ fn writers_run(seed: u64, writers: usize, per_writer: usize, foreign_versions: u
                     let name = format!("writer {w}");
                     let mut out = Vec::new();
                     for n in 0..per_writer {
-                        let op = real_call(shared, doc, &mut rng, &name, n, foreign_versions > 0);
+                        let op = real_call(shared, doc, &mut rng, &name, n);
                         if let Some(made) = run(shared, &name, &op) {
                             out.push((made, Made::Call(name.clone(), op)));
                         }
@@ -405,8 +378,8 @@ fn replay_serially(seed: u64, records: &[((u64, u64), Made)], shared: &Session, 
         }
         // the concurrent run's version of that number, where the history still numbers one so
         // (a later take-out renumbers the states after the step it takes) and no later call
-        // published that number again (an undo's state carries the ids drawn since), against
-        // the serial replay's head
+        // published that number again, against the serial replay's head: its ids in the file
+        // and its content (its ids seen, at the end)
         let version = made.1;
         if records
             .get(at + 1..)
@@ -421,14 +394,35 @@ fn replay_serially(seed: u64, records: &[((u64, u64), Made)], shared: &Session, 
         };
         let mine = serial.snapshot(&replayed).unwrap();
         assert_eq!(
-            ledger(mine.any()),
-            ledger(theirs.any()),
+            file_ids(mine.package()),
+            file_ids(theirs.package()),
             "seed {seed}: version {version}"
         );
         assert!(
             same_content(mine.package(), theirs.package()),
             "seed {seed}: version {version}'s content: {:?}",
             mine.package().changed_parts(theirs.package())
+        );
+    }
+    // every version both histories still number, as each history keeps it at the end: the
+    // same ledger, ids seen included (a take-out keeps an earlier state's number for a state
+    // it rewrites, carrying the ids seen since: compared at the end, not as it was published)
+    let numbers: std::collections::BTreeSet<u64> = records.iter().map(|r| r.0 .1).collect();
+    for version in numbers {
+        let theirs = shared.numbered(doc, version).unwrap();
+        let mine = serial.numbered(&replayed, version).unwrap();
+        assert_eq!(theirs.is_some(), mine.is_some(), "seed {seed}: version {version} kept");
+        let (Some(theirs), Some(mine)) = (theirs, mine) else {
+            continue;
+        };
+        assert_eq!(
+            ledger(mine.any()),
+            ledger(theirs.any()),
+            "seed {seed}: version {version} as the history keeps it"
+        );
+        assert!(
+            same_content(mine.package(), theirs.package()),
+            "seed {seed}: version {version}'s content as the history keeps it"
         );
     }
     // the head of both is the same ledger, and a refused call left the deck as opened
@@ -439,6 +433,60 @@ fn replay_serially(seed: u64, records: &[((u64, u64), Made)], shared: &Session, 
         same_content(head.package(), mine.package()),
         "seed {seed}: the head's content"
     );
+}
+
+/// A writer's own undo taken out from under another writer's later step stays across a new
+/// step (ooxml-edit drops only plain own undos), and its redo is refused, entangled, in
+/// ooxml-edit's words where the later writer changed what it changed since.
+#[test]
+fn an_own_undo_taken_out_comes_back_unless_what_it_changed_changed_since() {
+    let shared = session();
+    let doc = shared.open(Arc::from(DECK), DocKind::Pptx, "deck.pptx").unwrap();
+    let d = doc.to_string();
+    let call = |writer: &str, name: &str, arguments: Value| {
+        Value::Object(shared.call(name, arguments, &context(writer)).to_json())
+    };
+    let text = |writer: &str, target: &str, words: &str| {
+        let reply = call(
+            writer,
+            "ppt_set_text",
+            serde_json::json!({"doc": d, "items": [{"target": target, "text": words}]}),
+        );
+        assert_eq!(reply["ok"], Value::Bool(true), "{reply}");
+    };
+    let undo = |writer: &str, redo: bool| call(writer, "undo", serde_json::json!({"doc": d, "redo": redo}));
+    let added = call(
+        "b",
+        "ppt_add_slide",
+        serde_json::json!({"doc": d, "layout": "Authoring Contract Layout"}),
+    );
+    assert_eq!(added["ok"], Value::Bool(true), "{added}");
+    let slide = added["created"][0].as_str().unwrap_or("s:257").to_owned();
+    let shape = |words: &str| {
+        let reply = call(
+            "b",
+            "ppt_add_shape",
+            serde_json::json!({"doc": d, "slide": slide, "items": [{"preset": "textbox", "text": words,
+                "box": {"x": 10, "y": 10, "w": 120, "h": 40}}]}),
+        );
+        assert_eq!(reply["ok"], Value::Bool(true), "{reply}");
+    };
+    // taken out from under b's step (on a slide of its own), kept across b's next one, and
+    // brought back
+    text("a", "256.2", "a 1");
+    shape("b 2");
+    assert_eq!(undo("a", false)["ok"], Value::Bool(true));
+    shape("b 3");
+    let redone = undo("a", true);
+    assert_eq!(redone["ok"], Value::Bool(true), "{redone}");
+    // b changed what a's undone step changed: refused, entangled, nothing changed
+    text("b", "256.1", "b 4");
+    assert_eq!(undo("a", false)["ok"], Value::Bool(true));
+    text("b", "256.2", "b 5");
+    let refused = undo("a", true);
+    assert_eq!(refused["error"]["code"], "entangled", "{refused}");
+    let message = refused["error"]["message"].as_str().unwrap_or_default();
+    assert!(message.contains("cannot come back"), "{message}");
 }
 
 #[test]

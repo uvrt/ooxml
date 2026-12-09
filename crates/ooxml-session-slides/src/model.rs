@@ -270,7 +270,12 @@ impl DocModel for DeckDoc {
                 Ok(())
             }
             DeckChange::Arrived { part, from } => {
-                let next = self.package().with_part_as_in(part, from, None)?;
+                // their tree itself, as their version holds it: a relationships part merged
+                // after it renames none of their references in it (`ooxml_opc::merge::relinked`
+                // tells theirs from ours by the elements their version shares), so the part
+                // and its relationships come in as a pair
+                let tree = from.tree(part).ok().flatten();
+                let next = self.package().with_part_as_in(part, from, tree)?;
                 self.package = PackageDoc::new(next);
                 Ok(())
             }

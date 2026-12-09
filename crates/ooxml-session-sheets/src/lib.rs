@@ -3,7 +3,8 @@
 //! Owns: [`SheetsFormat`], how a session opens workbooks and their tools -- detected and
 //! refused as xlsx-agent 0.1.43 detected and refused them, held through the shared store
 //! ([`Book`]: ids, versions, undo and redo), saved losslessly, summarised as xlsx-agent's
-//! `open_document` summarised them, with the application's configuration -- and one open
+//! `open_document` summarised them, made by `new_document` (blank or from a template), with
+//! the application's configuration -- and one open
 //! workbook as the session holds it ([`SheetsDoc`]), whose tool calls run their handlers on
 //! the workbook at the version the call reads ([`SheetsCall`]), and the rows its `t:`
 //! addresses name for another document's call (saved values only where Excel keeps them); and the definitions a session
@@ -17,6 +18,7 @@ mod book;
 mod call;
 mod editor;
 mod format;
+mod new_book;
 mod source;
 mod touched;
 mod undo_scope;

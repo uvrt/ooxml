@@ -256,29 +256,5 @@
   "case": "test_trace::test_find_text_on_a_workbook_ignores_a_documents_stories_at_its_default#1",
   "why": "the application's own tools",
   "calls": 2
- },
- {
-  "stream": "tests/test_write_table",
-  "case": "test_write_table::test_new_document_refuses_a_size_and_takes_a_template#1",
-  "why": "the application's own tools (new_document)",
-  "calls": 3
- },
- {
-  "stream": "tests/test_write_table",
-  "case": "test_write_table::test_the_tool_caps_cells#1",
-  "why": "the application's own tools (new_document)",
-  "calls": 2
- },
- {
-  "stream": "tests/test_write_table",
-  "case": "test_write_table::test_the_tool_writes_a_dataset#1",
-  "why": "the application's own tools (new_document)",
-  "calls": 3
- },
- {
-  "stream": "tests/test_write_table",
-  "case": "test_write_table::test_the_tool_writes_a_table_and_appends_to_it#1",
-  "why": "the application's own tools (new_document)",
-  "calls": 4
  }
 ]

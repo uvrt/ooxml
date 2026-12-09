@@ -314,6 +314,18 @@ impl Asked<'_> {
                     self.doc
                 ),
             ),
+            SessionError::RedoEntangled { step, parts, shared } => ToolError::failure(
+                Failure::Entangled,
+                format!(
+                    "your undone change to {} (version {step}) cannot come back: {} changed since the undo. Make \
+                     your change again instead",
+                    self.doc,
+                    shared.join(", ")
+                ),
+            )
+            .with_detail("version", json!(step))
+            .with_detail("parts", json!(parts))
+            .with_detail("shared", json!(shared)),
             SessionError::WholeDocument { .. } => {
                 let mut arguments = Map::new();
                 arguments.insert("doc".into(), Value::from(self.doc));

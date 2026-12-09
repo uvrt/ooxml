@@ -274,7 +274,8 @@ pub fn with_declared(package: &Package, part: &str, content_type: &str) -> Resul
 /// the content types (`declare_content_type(..., override=True)`): the part's first
 /// `Override` given the type (any second one removed), else a new `Override` at the end --
 /// never a `Default`, which other parts share. Unchanged where its first `Override` names
-/// the type already.
+/// the type already. A part retyped is written as `content_types_with` writes it, as Office
+/// writes that part: [`OFFICE_CONTENT_TYPES_DECLARATION`], then the root element.
 ///
 /// # Errors
 /// When the package has no `[Content_Types].xml`, or it is not XML.
@@ -302,7 +303,7 @@ pub fn with_retyped(package: &Package, part: &str, content_type: &str) -> Result
             CONTENT_TYPES_NS,
             &[("PartName", &format!("/{part}")), ("ContentType", content_type)],
         );
-        return package.with_tree(CONTENT_TYPES_PART, tree.with_root(Arc::new(appended(root, node))));
+        return Ok(with_office_types(package, &appended(root, node)));
     };
     let mut nodes: Vec<Node> = root.children().to_vec();
     if let Some(Node::Element(e)) = nodes.get(first) {
@@ -316,7 +317,20 @@ pub fn with_retyped(package: &Package, part: &str, content_type: &str) -> Result
         }
     }
     let root = removed(&root.with_children(ooxml_xml::Children::from_vec(nodes)), rest);
-    package.with_tree(CONTENT_TYPES_PART, tree.with_root(Arc::new(root)))
+    Ok(with_office_types(package, &root))
+}
+
+/// The declaration ooxml-edit's `content_types_with` writes before a retyped
+/// `[Content_Types].xml` (`CONTENT_TYPES_DECLARATION`), as Office writes that part.
+pub const OFFICE_CONTENT_TYPES_DECLARATION: &[u8] =
+    b"<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\r\n";
+
+/// `package` with `[Content_Types].xml` as `root` written by `content_types_with`: Office's
+/// declaration, then the element (lxml's `tostring(root, encoding="UTF-8")`).
+fn with_office_types(package: &Package, root: &Element) -> Package {
+    let mut bytes = OFFICE_CONTENT_TYPES_DECLARATION.to_vec();
+    bytes.extend_from_slice(&root.write());
+    package.with_bytes(CONTENT_TYPES_PART, Arc::from(bytes))
 }
 
 /// ooxml-edit's `find_part_with_bytes`: the first part below `folder` (archive order) holding
@@ -721,6 +735,24 @@ mod tests {
         // a part with no Override gets one at the end, though the Default would say the type
         let added = with_retyped(&deck, "y.xml", "application/xml").unwrap();
         assert!(types(&added).ends_with("<Override PartName=\"/y.xml\" ContentType=\"application/xml\"/>\n</Types>"));
+    }
+
+    #[test]
+    #[allow(clippy::unwrap_used)]
+    fn a_retyped_part_is_written_with_offices_declaration_as_content_types_with_writes_it() {
+        let deck = media(&format!(
+            "<?xml version='1.0' encoding='UTF-8' standalone='yes'?>\n<Types xmlns=\"{NS}\"><Override PartName=\"/x.xml\" ContentType=\"a/b\"/></Types>"
+        ));
+        let want = format!(
+            "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\r\n<Types xmlns=\"{NS}\"><Override PartName=\"/x.xml\" ContentType=\"c/d\"/></Types>"
+        );
+        let saved = |p: &Package| p.read(CONTENT_TYPES_PART).unwrap().unwrap().to_vec();
+        assert_eq!(saved(&with_retyped(&deck, "x.xml", "c/d").unwrap()), want.as_bytes());
+        // an Override added is written so too
+        let added = String::from_utf8(saved(&with_retyped(&deck, "y.xml", "e/f").unwrap())).unwrap();
+        assert!(added.starts_with("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\r\n<Types"));
+        // unchanged where the type is already the part's: the bytes as they were
+        assert_eq!(saved(&with_retyped(&deck, "x.xml", "a/b").unwrap()), saved(&deck));
     }
 
     #[test]
