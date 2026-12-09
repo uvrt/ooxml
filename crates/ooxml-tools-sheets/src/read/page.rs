@@ -356,36 +356,78 @@ pub(crate) struct Filled {
 
 /// The page's rows from `rows` (the first at `start_row`, from its `start_column`) within
 /// `budget` characters (0.1's `_page`): a first cell too big for the page cut to fit, a row
-/// too wide for what is left split.
+/// too wide for what is left split. No row after the one the budget ran out in is taken.
 pub(crate) fn fill(
     rows: impl IntoIterator<Item = Vec<ReadValue>>,
-    (start_row, start_column): (usize, usize),
+    start: (usize, usize),
     budget: isize,
     giving: &Giving<'_>,
     cap: Option<usize>,
 ) -> Filled {
-    let mut page = Filled::default();
-    let mut used: isize = 0;
-    let big = |n: usize| isize::try_from(n).unwrap_or(isize::MAX);
-    for (index, values) in rows.into_iter().enumerate() {
-        let row = start_row + index;
-        let first = if index == 0 { start_column } else { 0 };
+    let mut filler = Filler::new(start, budget, giving, cap);
+    for values in rows {
+        if !filler.push(&values) {
+            break;
+        }
+    }
+    filler.filled()
+}
+
+/// [`fill`] a row at a time, for a reader that reads no further than the page needs.
+pub(crate) struct Filler<'g> {
+    page: Filled,
+    used: isize,
+    budget: isize,
+    /// The next row's number, and the column the first row starts at.
+    row: usize,
+    start_column: usize,
+    index: usize,
+    giving: &'g Giving<'g>,
+    cap: Option<usize>,
+}
+
+impl<'g> Filler<'g> {
+    /// A page starting at `start_row` (from its `start_column`) within `budget` characters.
+    pub(crate) fn new(
+        (start_row, start_column): (usize, usize),
+        budget: isize,
+        giving: &'g Giving<'g>,
+        cap: Option<usize>,
+    ) -> Filler<'g> {
+        Filler {
+            page: Filled::default(),
+            used: 0,
+            budget,
+            row: start_row,
+            start_column,
+            index: 0,
+            giving,
+            cap,
+        }
+    }
+
+    /// The next row's cells given, as far as the budget goes; whether the page takes more
+    /// rows (false once the budget ran out).
+    pub(crate) fn push(&mut self, values: &[ReadValue]) -> bool {
+        let big = |n: usize| isize::try_from(n).unwrap_or(isize::MAX);
+        let (page, giving, cap) = (&mut self.page, self.giving, self.cap);
+        let first = if self.index == 0 { self.start_column } else { 0 };
         let mut out = Vec::new();
-        used += 2;
+        self.used += 2;
         for (offset, value) in values.iter().enumerate().skip(first) {
             let (mut cell, mut cut) = given(value, giving, cap);
             let mut cell_size = big(size(&Value::Object(cell.clone())) + 1);
-            if used + cell_size > budget {
+            if self.used + cell_size > self.budget {
                 if !page.shown.is_empty() || !out.is_empty() {
-                    page.stop = Some((row, offset));
+                    page.stop = Some((self.row, offset));
                     page.full = true;
                     break;
                 }
-                (cell, cut) = fit(value, giving, budget - used);
+                (cell, cut) = fit(value, giving, self.budget - self.used);
                 cell_size = big(size(&Value::Object(cell.clone())) + 1);
             }
             out.push(Value::Object(cell));
-            used += cell_size;
+            self.used += cell_size;
             if cut {
                 page.cut_text.push(value.a().to_owned());
             }
@@ -399,11 +441,15 @@ pub(crate) fn fill(
         if !out.is_empty() {
             page.shown.push(out);
         }
-        if page.stop.is_some() {
-            break;
-        }
+        self.row += 1;
+        self.index += 1;
+        page.stop.is_none()
     }
-    page
+
+    /// The page as filled.
+    pub(crate) fn filled(self) -> Filled {
+        self.page
+    }
 }
 
 /// How many, and the first [`FIRST`] addresses.
