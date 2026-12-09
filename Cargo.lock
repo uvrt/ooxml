@@ -807,6 +807,7 @@ dependencies = [
  "num-integer",
  "num-traits",
  "ooxml-base",
+ "ooxml-fonts",
  "ooxml-markdown",
  "ooxml-numfmt",
  "ooxml-opc",

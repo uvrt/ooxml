@@ -12,18 +12,18 @@
   },
   "open_quote": {
    "code": "\"abc",
-   "outcome": "hang",
-   "detail": "Excel did not answer (AppleEvent time-out): no known cause in the file; the screen is locked, and System Events then sees no window of Excel's, so a repair prompt the window server did not show either cannot be told from a hang: unlock it and run again"
+   "outcome": "repair",
+   "detail": ""
   },
   "open_bracket": {
    "code": "[Red",
-   "outcome": "refused",
-   "detail": "Excel showed an alert (seen through the window server; the screen is locked, so its text could not be read)"
+   "outcome": "repair",
+   "detail": ""
   },
   "five_sections": {
    "code": "0;0;0;0;0",
-   "outcome": "refused",
-   "detail": "Excel showed an alert (seen through the window server; the screen is locked, so its text could not be read)"
+   "outcome": "repair",
+   "detail": ""
   },
   "letters": {
    "code": "qqq",
@@ -34,18 +34,18 @@
   },
   "trailing_backslash": {
    "code": "0\\",
-   "outcome": "refused",
-   "detail": "Excel showed an alert (seen through the window server; the screen is locked, so its text could not be read)"
+   "outcome": "repair",
+   "detail": ""
   },
   "trailing_underscore": {
    "code": "0_",
-   "outcome": "refused",
-   "detail": "Excel showed an alert (seen through the window server; the screen is locked, so its text could not be read)"
+   "outcome": "repair",
+   "detail": ""
   },
   "trailing_star": {
    "code": "0*",
-   "outcome": "refused",
-   "detail": "Excel showed an alert (seen through the window server; the screen is locked, so its text could not be read)"
+   "outcome": "repair",
+   "detail": ""
   },
   "two_points": {
    "code": "0.0.0",
