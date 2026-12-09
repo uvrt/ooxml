@@ -88,7 +88,7 @@ fn ids_in(root: &Element) -> BTreeSet<String> {
 /// `element` with every connector glued to a shape whose `cNvPr@id` is in `gone` let go at
 /// that end (0.1's `_write_connections`: the ends written again, the one kept with its site
 /// as a whole number); `None` where none is.
-fn let_go(element: &Element, gone: &BTreeSet<String>) -> Option<Element> {
+pub(crate) fn let_go(element: &Element, gone: &BTreeSet<String>) -> Option<Element> {
     if gone.is_empty() {
         return None;
     }

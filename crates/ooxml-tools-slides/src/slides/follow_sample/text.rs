@@ -5,16 +5,18 @@
 //! same runs, breaks and fields), else that of the sample's first paragraph at its level (a
 //! level the sample lacks left as it is and reported), a run keeping what it states unlike
 //! the formatting most of the copy's text at that level has (a bold word); a run's language
-//! and hyperlinks always the copy's.
+//! and hyperlinks always the copy's, the sample's hyperlinks never brought (main's ruling
+//! `follow-no-stray-rels-2026-12-09`: 0.1 carried their relationships and left them stray).
 //!
 //! Must not: read a deck, or decide which shapes follow.
 
 use super::canon::{canon, Canon, Targets};
-use super::pair::{bring, replace, Pair, Unserved, STRUCTURE};
+use super::bring::{Sides, Unbrought};
+use super::pair::{replace, Pair, STRUCTURE};
 use ooxml_schema::orders::local::{PARAGRAPH, RUN_PROPERTIES, TEXT_BODY};
 use ooxml_xml::owned::Owned;
 use ooxml_xml::view::{child, children, local};
-use ooxml_xml::{Atom, Attribute, Element, Node, QName};
+use ooxml_xml::{Atom, Attribute, Children, Element, Node, QName};
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
@@ -28,23 +30,23 @@ const OWN_CHILDREN: [&str; 2] = ["hlinkClick", "hlinkMouseOver"];
 /// The sample's text body `theirs` on the copy's `mine`; `place` says where it is (`cell `).
 ///
 /// # Errors
-/// [`Unserved`] where the sample's formatting refers to a relationship.
+/// [`Unbrought`] where the sample's formatting uses a relationship that cannot be carried.
 pub(super) fn follow_body(
-    pair: &mut Pair<'_>,
+    pair: &mut Pair<'_, '_>,
     theirs: &Element,
     mine: &mut Owned,
     place: &str,
-) -> Result<(), Unserved> {
-    let targets = pair.targets;
-    let before = canon(&mine.clone().close(), &targets.copy);
+) -> Result<(), Unbrought> {
+    let sides = pair.sides;
+    let before = canon(&mine.clone().close(), &sides.copy());
     let old_frame = mine.read_child("bodyPr");
-    let frame_before = old_frame.as_deref().map(|f| canon(f, &targets.copy));
+    let frame_before = old_frame.as_deref().map(|f| canon(f, &sides.copy()));
     let scale: Vec<Attribute> = old_frame
         .as_deref()
         .and_then(|f| child(f, "normAutofit"))
         .map(|fit| fit.attributes().to_vec())
         .unwrap_or_default();
-    if replace(targets, mine, "bodyPr", child(theirs, "bodyPr"), TEXT_BODY)? {
+    if replace(sides, mine, "bodyPr", child(theirs, "bodyPr"), TEXT_BODY)? {
         // the autofit's scale is the copy's own: its text's
         if let Some(frame) = mine.child("bodyPr") {
             if let Some((at, fit)) = frame.place("normAutofit").and_then(|at| Some((at, frame.read(at)?))) {
@@ -59,10 +61,10 @@ pub(super) fn follow_body(
             }
         }
     }
-    if mine.read_child("bodyPr").map(|f| canon(&f, &targets.copy)) != frame_before {
+    if mine.read_child("bodyPr").map(|f| canon(&f, &sides.copy())) != frame_before {
         pair.changed(&format!("{place}text frame"));
     }
-    replace(targets, mine, "lstStyle", child(theirs, "lstStyle"), TEXT_BODY)?;
+    replace(sides, mine, "lstStyle", child(theirs, "lstStyle"), TEXT_BODY)?;
     let sample_paragraphs: Vec<&Element> = children(theirs, "p").collect();
     let places = mine.places("p");
     let copy_paragraphs: Vec<Arc<Element>> = places.iter().filter_map(|at| mine.read(*at)).collect();
@@ -75,20 +77,20 @@ pub(super) fn follow_body(
     if shape(&sample_paragraphs) == shape(&copies) {
         for (s_par, at) in sample_paragraphs.iter().zip(&places) {
             let Some(paragraph) = mine.at(*at) else { continue };
-            paragraph_properties(paragraph, child(s_par, "pPr"), None)?;
+            paragraph_properties(sides, paragraph, child(s_par, "pPr"), None)?;
             for (s_item, item) in items(s_par).iter().zip(item_places(paragraph)) {
                 let own = paragraph.read(item).and_then(|i| child(&i, "rPr").cloned());
-                let new = with_own(child(s_item, "rPr"), own.as_ref(), None)?;
+                let new = with_own(sides, child(s_item, "rPr"), own.as_ref(), None)?;
                 if let Some(item) = paragraph.at(item) {
                     set_run_properties(item, &new);
                 }
             }
-            end_properties(paragraph, child(s_par, "endParaRPr"))?;
+            end_properties(sides, paragraph, child(s_par, "endParaRPr"))?;
         }
     } else {
         by_level(pair, &sample_paragraphs, &copies, mine, &places, &before, place)?;
     }
-    if rest_changed(&before, &canon(&mine.clone().close(), &targets.copy)) {
+    if rest_changed(&before, &canon(&mine.clone().close(), &sides.copy())) {
         pair.changed(&format!("{place}text format"));
     }
     Ok(())
@@ -97,14 +99,14 @@ pub(super) fn follow_body(
 /// The copy's paragraphs, which do not line up with the sample's, each formatted as the
 /// sample's first paragraph at its level.
 fn by_level(
-    pair: &mut Pair<'_>,
+    pair: &mut Pair<'_, '_>,
     sample_paragraphs: &[&Element],
     copies: &[&Element],
     mine: &mut Owned,
     places: &[usize],
     before: &Canon,
     place: &str,
-) -> Result<(), Unserved> {
+) -> Result<(), Unbrought> {
     let mut chosen: Vec<(i64, &Element)> = Vec::new();
     for with_items in [true, false] {
         for s_par in sample_paragraphs {
@@ -138,17 +140,17 @@ fn by_level(
         let design = dominant(&items(s_par)).or_else(|| end.cloned());
         let base = usual.iter().find(|(l, _)| *l == level).and_then(|(_, b)| b.as_ref());
         let Some(paragraph) = mine.at(*at) else { continue };
-        paragraph_properties(paragraph, child(s_par, "pPr"), Some(level))?;
+        paragraph_properties(pair.sides, paragraph, child(s_par, "pPr"), Some(level))?;
         for item in item_places(paragraph) {
             let own = paragraph.read(item).and_then(|i| child(&i, "rPr").cloned());
-            let new = with_own(design.as_ref(), own.as_ref(), base)?;
+            let new = with_own(pair.sides, design.as_ref(), own.as_ref(), base)?;
             if let Some(item) = paragraph.at(item) {
                 set_run_properties(item, &new);
             }
         }
-        end_properties(paragraph, end.or(design.as_ref()))?;
+        end_properties(pair.sides, paragraph, end.or(design.as_ref()))?;
     }
-    if rest_changed(before, &canon(&mine.clone().close(), &pair.targets.copy)) {
+    if rest_changed(before, &canon(&mine.clone().close(), &pair.sides.copy())) {
         pair.note(
             None,
             format!(
@@ -226,8 +228,13 @@ fn dominant(items: &[&Element]) -> Option<Element> {
 
 /// The paragraph's properties made the sample's `design` (none where it has none), at
 /// `level` where given.
-fn paragraph_properties(paragraph: &mut Owned, design: Option<&Element>, level: Option<i64>) -> Result<(), Unserved> {
-    let new = design.map(bring).transpose()?;
+fn paragraph_properties(
+    sides: &Sides<'_>,
+    paragraph: &mut Owned,
+    design: Option<&Element>,
+    level: Option<i64>,
+) -> Result<(), Unbrought> {
+    let new = design.map(|d| sides.bring(d)).transpose()?;
     if let Some(at) = paragraph.place("pPr") {
         paragraph.remove(at);
     }
@@ -245,7 +252,7 @@ fn paragraph_properties(paragraph: &mut Owned, design: Option<&Element>, level: 
 }
 
 /// The paragraph's end properties made the sample's `design`, the copy's own kept.
-fn end_properties(paragraph: &mut Owned, design: Option<&Element>) -> Result<(), Unserved> {
+fn end_properties(sides: &Sides<'_>, paragraph: &mut Owned, design: Option<&Element>) -> Result<(), Unbrought> {
     let old = paragraph.read_child("endParaRPr");
     let Some(design) = design else {
         if let Some(at) = paragraph.place("endParaRPr") {
@@ -253,7 +260,7 @@ fn end_properties(paragraph: &mut Owned, design: Option<&Element>) -> Result<(),
         }
         return Ok(());
     };
-    let new = with_own(Some(design), old.as_deref(), None)?;
+    let new = with_own(sides, Some(design), old.as_deref(), None)?;
     if let Some(at) = paragraph.place("endParaRPr") {
         paragraph.remove(at);
     }
@@ -287,11 +294,25 @@ fn renamed(name: &QName, local: &str) -> Arc<QName> {
 /// `design` (a sample's run properties, or none) for a copy's run whose properties are
 /// `own`: the run's language and hyperlinks stay its own, and -- given the copy's `base`,
 /// its most used run properties -- whatever it states unlike that base (a bold word) too.
-fn with_own(design: Option<&Element>, own: Option<&Element>, base: Option<&Element>) -> Result<Element, Unserved> {
+fn with_own(
+    sides: &Sides<'_>,
+    design: Option<&Element>,
+    own: Option<&Element>,
+    base: Option<&Element>,
+) -> Result<Element, Unbrought> {
     let a = "http://schemas.openxmlformats.org/drawingml/2006/main";
     let empty = Element::new(Arc::new(QName::new(Some("a"), "rPr", Some(a))), vec![], vec![], vec![]);
+    // the sample's hyperlinks are dropped before it is brought: their relationships are not
+    // carried (main's ruling follow-no-stray-rels-2026-12-09; 0.1 carried them, then dropped
+    // the links, leaving the relationships behind)
     let design = match design {
-        Some(d) => bring(d)?,
+        Some(d) => sides.bring(&d.with_children(Children::from_vec(
+            d.children()
+                .iter()
+                .filter(|n| !n.as_element().is_some_and(|e| OWN_CHILDREN.contains(&local(e))))
+                .cloned()
+                .collect(),
+        )))?,
         None => empty.clone(),
     };
     let name = renamed(design.name(), "rPr");

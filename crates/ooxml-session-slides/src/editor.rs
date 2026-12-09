@@ -1,7 +1,8 @@
 //! Owns: a deck's edits as one call runs them ([`CallEditor`], the call's
 //! [`ooxml_tools_slides::DeckEditor`]): each edit worked out on the head and committed
 //! through the deck's store as one step ([`DeckChange`]s: the parts it wrote, and the ids it
-//! drew, which the ledger keeps, the edit or its batch refused too: `Txn::keep`), prepared
+//! drew, which the ledger keeps, the edit or its batch refused too: `Txn::keep`; a preview
+//! keeps only those ids), prepared
 //! again where another commit came first -- or, in a
 //! host's batch, run as one op of the batch's transaction on the version the ops before it
 //! left, published with the batch's one commit; and the versions the call made ([`Made`]),
@@ -58,15 +59,31 @@ pub(crate) struct CallEditor<'a> {
 
 impl DeckEditor for CallEditor<'_> {
     fn run(&self, edit: &dyn DeckEdit) -> Result<Edited, ToolError> {
-        let commit = Commit {
+        self.commit(&Commit {
             edit,
             decks: self.decks,
-        };
+            preview: false,
+        })
+    }
+
+    fn preview(&self, edit: &dyn DeckEdit) -> Result<Value, ToolError> {
+        let edited = self.commit(&Commit {
+            edit,
+            decks: self.decks,
+            preview: true,
+        })?;
+        Ok(edited.out)
+    }
+}
+
+impl CallEditor<'_> {
+    /// `commit` run: on its own, or as an op of the host's batch.
+    fn commit(&self, commit: &Commit<'_>) -> Result<Edited, ToolError> {
         let (out, made) = match self.txn {
             Some(txn) => txn
                 .with::<DeckDoc, _>(|tx, current| {
                     let before = tx.len();
-                    let (out, renumbered) = tx.run_op(&commit)?;
+                    let (out, renumbered) = tx.run_op(commit)?;
                     if tx.len() == before {
                         return Ok((out, None));
                     }
@@ -81,7 +98,7 @@ impl DeckEditor for CallEditor<'_> {
                 .unwrap_or_else(|| Err(Refused::Store(Error::<DeckDoc>::NotHeld)))
                 .map_err(Refused::into_tool)?,
             None => {
-                let done = self.store.run(self.caller, &commit).map_err(Refused::into_tool)?;
+                let done = self.store.run(self.caller, commit).map_err(Refused::into_tool)?;
                 let (out, renumbered) = done.out;
                 let made = done.previous.filter(|_| done.changed).map(|previous| {
                     let timing = (done.timing.held, done.timing.waited);
@@ -96,9 +113,7 @@ impl DeckEditor for CallEditor<'_> {
         }
         Ok(Edited { out, changed })
     }
-}
 
-impl CallEditor<'_> {
     /// The call's versions with the edit that went from `previous` to `version` added
     /// (`renumbered`: the slide numbers by reference it kept current).
     fn made(
@@ -140,6 +155,8 @@ impl CallEditor<'_> {
 struct Commit<'e> {
     edit: &'e dyn DeckEdit,
     decks: &'e DeckReads,
+    /// A preview: nothing it wrote is kept, only the ids it drew.
+    preview: bool,
 }
 
 /// Why a commit refused.
@@ -195,6 +212,14 @@ impl Command<DeckDoc> for Commit<'_> {
                 return Err(Refused::Tool(error));
             }
         };
+        if self.preview {
+            // what a preview drew is never drawn again; what it wrote goes
+            let drawn = working.into_drawn();
+            if !drawn.is_empty() {
+                tx.keep(DeckChange::Seen(drawn))?;
+            }
+            return Ok((out, Vec::new()));
+        }
         let writes = working.finish().map_err(Refused::Tool)?;
         for part in writes.reads.parts {
             tx.read(DeckKey::Part(part));
