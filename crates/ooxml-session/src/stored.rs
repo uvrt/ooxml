@@ -371,7 +371,9 @@ impl<D: DocModel, H: Holds<D>> Stored<D, H> {
             }
             let undone = if scoped {
                 let shared = scopes.map(|s| s.shared(store.snapshot().doc())).unwrap_or_default();
-                store.undo_step(step.step, &shared)
+                // (refused as not next where the later steps were undone meanwhile: plain
+                // undo takes it then, on the next look)
+                store.undo_step_under(step.step, &shared)
             } else {
                 store.undo_newest(step.step)
             };
@@ -381,21 +383,62 @@ impl<D: DocModel, H: Holds<D>> Stored<D, H> {
                         caller: Arc::from(caller),
                         number: step.number,
                         seq: step.step.0,
+                        at: outcome.version.seq().0,
                         scoped,
                     });
                     return Ok(Some((outcome, Some(step.clone()))));
                 }
-                // another commit came first: it is the later change now
-                Err(StoreError::NotNext { .. }) => {}
-                // a later step of this session's is tied to it
-                Err(StoreError::Entangled { .. }) if later.iter().any(|s| !s.foreign) => {
+                // another commit came first (it is the later change now), the later steps were
+                // undone (it is the newest now), or the step left the history meanwhile
+                // (another editor's version handed it back): look again
+                Err(StoreError::NotNext { .. } | StoreError::UnknownStep { .. }) => {}
+                // a later step is tied to it (one of this session's: another editor's in the
+                // way is refused as their change), the later steps as they are now (one may
+                // have come since they were read)
+                Err(StoreError::Entangled { .. }) => {
+                    let now = store.steps();
+                    let after = now
+                        .iter()
+                        .position(|s| s.step == step.step)
+                        .map_or(now.len(), |at| at + 1);
                     return Err(SessionError::Entangled {
                         step: step.number,
-                        later: later.iter().map(|s| s.number).collect(),
+                        later: now.get(after..).unwrap_or_default().iter().map(|s| s.number).collect(),
                     });
                 }
                 Err(error) => return Err(crate::store_error::<D>(error, Meanwhile::History)),
             }
+        }
+    }
+
+    /// `undo`'s step, taken out, cannot come back: `overlap` changed since (named by the
+    /// format's scopes, where it has them).
+    fn redo_entangled(&self, undo: &OwnUndo, overlap: &KeySet<D::Key>) -> SessionError {
+        let store = self.store();
+        let writes = store
+            .taken_out()
+            .into_iter()
+            .find(|s| s.step.0 == undo.seq)
+            .map(|s| s.writes)
+            .unwrap_or_default();
+        let names = |keys: &KeySet<D::Key>| {
+            let mut names: Vec<String> = match (self.held.undo_scopes(), keys.keys()) {
+                (Some(scopes), Some(keys)) => keys.iter().filter_map(|key| scopes.name(key)).collect(),
+                _ => Vec::new(),
+            };
+            names.sort();
+            names.dedup();
+            names
+        };
+        let parts = names(&writes);
+        let shared = match overlap {
+            KeySet::Everything => parts.clone(),
+            keys => names(keys),
+        };
+        SessionError::RedoEntangled {
+            step: undo.number,
+            parts,
+            shared,
         }
     }
 
@@ -427,6 +470,8 @@ impl<D: DocModel, H: Holds<D>> Stored<D, H> {
                         self.owners.forget(&undo);
                         continue;
                     }
+                    // what it read or wrote changed since: a refusal, as ooxml-edit's
+                    Err(StoreError::Entangled { overlap, .. }) => Err(self.redo_entangled(&undo, &overlap)),
                     Err(error) => Err(crate::store_error::<D>(error, Meanwhile::History)),
                 };
             }
@@ -652,7 +697,7 @@ impl<D: DocModel, H: Holds<D>> StoredDoc for Stored<D, H> {
 
     fn stepped(&self, seq: u64, number: u64, owner: Option<StepOwner>) {
         self.held.numbered(seq, number);
-        self.owners.stepped(number, owner, || self.held_numbers());
+        self.owners.stepped(seq, number, owner, || self.held_numbers());
     }
 
     fn arrived_step(&self, seq: u64, number: u64, owner: StepOwner) {

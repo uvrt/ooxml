@@ -1023,6 +1023,20 @@ impl<D: DocModel> Store<D> {
         self.history_op(|history, head, journal| history.plan_take_out(step, shared, head, journal))
     }
 
+    /// [`Store::undo_step`] of a step with later steps after it, as a caller's own undo past
+    /// them takes it: a check and the take-out in one, so no undo lands between them.
+    /// Refused as [`crate::StoreError::NotNext`], changing nothing, when the step is the
+    /// newest meanwhile (the later ones undone): plain undo takes it then
+    /// ([`Store::undo_newest`]), as it would have had it been the newest when asked.
+    pub fn undo_step_under(&self, step: Seq, shared: &KeySet<D::Key>) -> Result<HistoryOutcome<D>, Error<D>> {
+        self.history_op(|history, head, journal| {
+            history
+                .newest_is(step)
+                .map_or(Ok(()), |()| Err(StoreError::NotNext { step }))?;
+            history.plan_take_out(step, shared, head, journal)
+        })
+    }
+
     /// The steps scoped undo took back that [`Store::redo_step`] can bring back, oldest
     /// taken back first.
     pub fn taken_out(&self) -> Vec<StepInfo<D::Key>> {
