@@ -13,5 +13,6 @@ mod foreign;
 mod links;
 mod markdown;
 mod new_deck;
+mod shapes;
 mod steps;
 mod writers;

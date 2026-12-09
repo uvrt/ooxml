@@ -105,11 +105,8 @@ impl DeckEdit for ArrangeEdit<'_> {
             }
             ArrangeAction::Duplicate => {
                 let offset = (emu(args.dx.unwrap_or(0.0)), emu(args.dy.unwrap_or(0.0)));
-                let mut created = Vec::new();
-                for shape in &shapes {
-                    created.push(address(&duplicate::duplicate(working, shape, offset)?));
-                }
-                if args.ref_.as_ref().is_some_and(|r| !r.is_empty()) && created.len() != 1 {
+                // checked before any copy draws an id: a prepare that refuses draws nothing
+                if args.ref_.as_ref().is_some_and(|r| !r.is_empty()) && shapes.len() != 1 {
                     return Err(ToolError::refusal(
                         Refusal::InvalidArguments,
                         "a ref names one new shape; duplicate one target to name its copy",
@@ -117,6 +114,10 @@ impl DeckEdit for ArrangeEdit<'_> {
                             .unwrap_or_else(|| WayOut::one(Value::from("targets"))),
                     )
                     .at("ref"));
+                }
+                let mut created = Vec::new();
+                for shape in &shapes {
+                    created.push(address(&duplicate::duplicate(working, shape, offset)?));
                 }
                 Answer {
                     created,

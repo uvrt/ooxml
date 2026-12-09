@@ -435,9 +435,8 @@ fn managed(args: &ManageSlides, call: &DeckCall<'_>) -> Result<Done<Value>, Tool
     }
     let target = crate::place::slide_at(deck, slide, "slide")?.clone();
     let address = format!("s:{}", target.id);
-    let at = deck.slides().iter().position(|s| s.id == target.id).unwrap_or_default();
     match action {
-        ManageSlidesAction::Duplicate => duplicated(args, call, &target, &address, at),
+        ManageSlidesAction::Duplicate => duplicated(args, call, &target, &address),
         ManageSlidesAction::DeleteEmptyPlaceholders => empty_placeholders::delete_empty_placeholders(call, &target),
         ManageSlidesAction::SetLayout => set_layout::set_layout(call, &target, args.layout.as_deref()),
         ManageSlidesAction::Move => {
@@ -476,20 +475,19 @@ fn managed(args: &ManageSlides, call: &DeckCall<'_>) -> Result<Done<Value>, Tool
     }
 }
 
-/// `ppt_manage_slides duplicate`: a copy of `target` (at position `at`, from 0) after it, or
-/// at `to`, with its notes replaced where `notes` is given.
+/// `ppt_manage_slides duplicate`: a copy of `target` right after it, or at `to`, with its notes replaced where `notes` is given.
 fn duplicated(
     args: &ManageSlides,
     call: &DeckCall<'_>,
     target: &SlideEntry,
     address: &str,
-    at: usize,
 ) -> Result<Done<Value>, ToolError> {
     let deck = call.deck;
-    let index = position(call, args.to, "to")?.unwrap_or(at + 1);
+    // (no place given: right after the slide, wherever each prepare finds it)
+    let index = position(call, args.to, "to")?;
     let edit = SlideListEdit {
         change: Change::Duplicate {
-            part: &target.part,
+            id: target.id,
             index,
             notes: args.notes.as_deref(),
             language: &default_language(deck.package(), deck.presentation(), Some(call.language)),
@@ -559,11 +557,18 @@ pub(crate) fn title_of(deck: &Deck, entry: &SlideEntry) -> Option<String> {
     title
 }
 
+/// The slide `id` a call named is not in the version its prepare runs on (another writer
+/// took it out after the call read it): `not_found`, as where the call read it so.
+fn gone(working: &Working, id: u32) -> ToolError {
+    crate::text::missing_slide(working.deck(), &id.to_string(), &format!("s:{id}"), "slide")
+}
+
 /// A change of the slide list.
 enum Change<'a> {
     Duplicate {
-        part: &'a str,
-        index: usize,
+        id: u32,
+        /// Its place in the list; `None`: right after the slide.
+        index: Option<usize>,
         notes: Option<&'a str>,
         language: &'a str,
     },
@@ -588,16 +593,41 @@ impl DeckEdit for SlideListEdit<'_> {
         let mut made = None;
         match &self.change {
             Change::Duplicate {
-                part,
+                id: source,
                 index,
                 notes,
                 language,
             } => {
+                // checked first, drawn after: a prepare that refuses draws nothing (an id
+                // drawn stays drawn though the call is refused), and the slide is found on
+                // the version this prepare runs on, which a prepare again may find without it
+                let slides = working.deck().slides();
+                let Some(at) = slides.iter().position(|s| s.id == *source) else {
+                    return Err(gone(working, *source));
+                };
+                let part = slides.get(at).map(|s| s.part.clone()).unwrap_or_default();
+                let count = slides.len();
+                let index = index.unwrap_or(at + 1);
+                if index > count {
+                    // (a place the call read in a list another writer shortened since)
+                    return Err(ToolError::refusal(
+                        Refusal::InvalidArguments,
+                        format!("to {index} is past the end of the {count} slides"),
+                        WayOut::one(Value::from("describe")),
+                    )
+                    .at("to"));
+                }
+                let package = working.package_now()?;
+                // the copy is made of the slide, its relationships and its notes page as they are
+                working.depends_on(&part);
+                working.depends_on(&ooxml_opc::name::rels_for(&part));
+                if let Some(notes) = ooxml_slides::new_parts::notes::notes_part(&package, &part) {
+                    working.depends_on(&notes);
+                }
                 let id = working
                     .new_slide_id()?
                     .ok_or_else(|| internal(&"every slide id from 256 to 2147483647 is taken"))?;
-                let package = working.package_now()?;
-                let (package, copy) = slide_list::with_copied(&package, &presentation, part, id, Some(*index))
+                let (package, copy) = slide_list::with_copied(&package, &presentation, &part, id, Some(index))
                     .map_err(|e| internal(&e))?;
                 // empty notes empty the copy's notes page; they make none where it has none (0.1)
                 let has_notes = ooxml_slides::new_parts::notes::notes_part(&package, &copy).is_some();
@@ -608,11 +638,22 @@ impl DeckEdit for SlideListEdit<'_> {
                 made = Some(id);
             }
             Change::Move { id, index } => {
-                let at = working.deck().slides().iter().position(|s| s.id == *id);
+                // (found on the version this prepare runs on, as a duplicate's slide is)
+                let Some(at) = working.deck().slides().iter().position(|s| s.id == *id) else {
+                    return Err(gone(working, *id));
+                };
+                let at = Some(at);
                 if at != Some(*index) {
                     let package = working.package_now()?;
-                    let package =
-                        slide_list::with_moved(&package, &presentation, *id, *index).map_err(|e| internal(&e))?;
+                    // (a place past the end of the list as this prepare finds it is the call's)
+                    let package = slide_list::with_moved(&package, &presentation, *id, *index).map_err(|e| {
+                        ToolError::refusal(
+                            Refusal::InvalidArguments,
+                            e.to_string(),
+                            WayOut::one(Value::from("describe")),
+                        )
+                        .at("to")
+                    })?;
                     working.adopt(&package)?;
                 }
             }

@@ -25,11 +25,12 @@ mod format;
 mod model;
 mod new_deck;
 mod refresh;
+mod sheet_patch;
 mod undo_scope;
 
 pub use call::SlidesCall;
 pub use format::{SlidesDoc, SlidesFormat};
-pub use model::{DeckChange, DeckDoc, DeckKey, Merge};
+pub use model::{DeckChange, DeckDoc, DeckError, DeckKey, Merge};
 
 use ooxml_session::{DocKind, Format, Registry};
 use std::sync::Arc;

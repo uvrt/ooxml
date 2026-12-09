@@ -14,7 +14,7 @@
 use ooxml_opc::name::{normalize, rels_for};
 use ooxml_opc::release::{references, release};
 use ooxml_opc::{Package, PartVersion};
-use ooxml_slides::{slide_ids_in, Deck, LedgerKey, Seen, SeenIds, ShapeIndex};
+use ooxml_slides::{slide_ids_in, Deck, LedgerKey, PartKind, Seen, SeenIds, ShapeIndex};
 use ooxml_tools::ToolError;
 use ooxml_xml::Tree;
 use serde_json::Value;
@@ -32,6 +32,18 @@ pub trait DeckEdit: Sync {
     /// # Errors
     /// The edit's refusal: nothing it wrote is kept.
     fn prepare(&self, working: &mut Working) -> Result<Value, ToolError>;
+
+    /// Whether what it writes in a slide's, layout's or master's part depends only on the
+    /// shapes it names ([`Working::reads_shape`], [`Working::mutating`],
+    /// [`Working::change_shape`]) and on the part not being replaced whole: its commit then
+    /// conflicts only with another's change of those shapes, so writers of other shapes of
+    /// one slide commit beside it without its being prepared again (phase 4 CF-D2). An edit
+    /// says so only where nothing else of such a part that it reads -- through
+    /// [`Working::tree`], [`Working::deck`] or [`Working::deck_now`] -- decides what it
+    /// writes or returns. No by default: each part it reads is read whole.
+    fn reads_shapes_only(&self) -> bool {
+        false
+    }
 }
 
 /// How a deck tool's handler runs its edits: each one step of the deck's history, or, in a
@@ -74,6 +86,9 @@ pub struct Working {
     /// The relationship ids each part it mutates referred to before (0.1's `_watch`):
     /// those it no longer refers to are released when it finishes.
     watched: BTreeMap<String, BTreeSet<String>>,
+    /// Whether a slide's, layout's or master's part is read by shape only
+    /// ([`DeckEdit::reads_shapes_only`]).
+    shapes_only: bool,
 }
 
 /// What an edit read, which its commit depends on.
@@ -85,6 +100,12 @@ pub struct Reads {
     pub seen: BTreeSet<LedgerKey>,
     /// The ledger's slide ids.
     pub slide_ids: bool,
+    /// Slides', layouts' and masters' parts read only by shape (an edit that reads shapes
+    /// only, [`DeckEdit::reads_shapes_only`]): the commit depends on each not being replaced
+    /// whole, and on the shapes in [`Reads::shapes`].
+    pub sheets: BTreeSet<String>,
+    /// The shapes read, by part and local id (a group's member reads the group).
+    pub shapes: BTreeSet<(String, String)>,
 }
 
 /// A part as an edit wrote it.
@@ -142,6 +163,55 @@ impl Working {
             reads,
             drawn: Seen::default(),
             watched: BTreeMap::new(),
+            shapes_only: false,
+        }
+    }
+
+    /// This, reading slides', layouts' and masters' parts by shape only where `on` (the
+    /// edit's [`DeckEdit::reads_shapes_only`]).
+    #[must_use]
+    pub fn shapes_only(mut self, on: bool) -> Working {
+        self.shapes_only = on;
+        self
+    }
+
+    /// The edit read the shape `local` of `part` (and, by shape only, `part`): its commit
+    /// depends on it.
+    pub fn reads_shape(&mut self, part: &str, local: &str) {
+        let part = normalize(part);
+        self.read(&part);
+        self.reads.shapes.insert((part, local.to_owned()));
+    }
+
+    /// The edit measured a shape of the slide, layout or master `part` (its text laid out,
+    /// as it inherits from the parts above it): its commit depends on the layout, the master
+    /// and the theme it inherits from, each read whole.
+    pub fn reads_design(&mut self, part: &str) {
+        let part = normalize(part);
+        let deck = &self.deck;
+        let (layout, master) = match deck.slides().iter().find(|s| s.part == part) {
+            Some(slide) => (slide.layout.clone(), slide.master.clone()),
+            None if deck.kind_of(&part) == Some(PartKind::Layout) => (None, deck.master_of(&part).map(str::to_owned)),
+            None => (None, None),
+        };
+        let theme = master.as_deref().and_then(|m| deck.theme_of(m)).map(str::to_owned);
+        for read in [layout, master, theme].into_iter().flatten() {
+            self.reads.parts.insert(normalize(&read));
+        }
+    }
+
+    /// The edit read `part`: whole, or, reading by shape, only as not replaced whole where
+    /// it is a slide's, layout's or master's.
+    fn read(&mut self, part: &str) {
+        let by_shape = self.shapes_only
+            && matches!(
+                self.deck.kind_of(part),
+                Some(PartKind::Slide | PartKind::Layout | PartKind::Master)
+            );
+        if by_shape {
+            self.reads.sheets.insert(part.to_owned());
+        } else {
+            self.reads.parts.insert(part.to_owned());
         }
     }
 
@@ -213,7 +283,7 @@ impl Working {
     /// is one too (an edit names only parts the deck has).
     pub fn tree(&mut self, part: &str) -> Result<Tree, ToolError> {
         let part = normalize(part);
-        self.reads.parts.insert(part.clone());
+        self.read(&part);
         match self.written.iter().find(|(name, _)| *name == part) {
             Some((_, Content::Tree(tree))) => return Ok(tree.clone()),
             // a part copied as it was stored (a duplicated slide's notes page), read as the
@@ -251,7 +321,7 @@ impl Working {
     /// `part` holds `content` from now on.
     fn write(&mut self, part: &str, content: Content) {
         let part = normalize(part);
-        self.reads.parts.insert(part.clone());
+        self.read(&part);
         match self.written.iter_mut().find(|(name, _)| *name == part) {
             Some((_, held)) => *held = content,
             None => self.written.push((part, content)),
@@ -266,6 +336,7 @@ impl Working {
     /// # Errors
     /// As [`Working::tree`].
     pub fn mutating(&mut self, part: &str, local: &str) -> Result<(), ToolError> {
+        self.reads_shape(part, local);
         let tree = self.tree(part)?;
         self.watch(part, &tree);
         if let Some(root) = ooxml_slides::stamp::stamped(tree.root(), local) {
@@ -289,6 +360,7 @@ impl Working {
         local: &str,
         change: impl FnOnce(&ooxml_xml::Element) -> Option<(ooxml_xml::Element, R)>,
     ) -> Result<Option<R>, ToolError> {
+        self.reads_shape(part, local);
         let tree = self.tree(part)?;
         let stamped = ooxml_slides::stamp::stamped(tree.root(), local);
         let base = stamped.as_ref().unwrap_or_else(|| tree.root());
@@ -322,6 +394,8 @@ impl Working {
     /// As [`Working::tree`]; the ledger's, as an internal error.
     pub fn new_shape_ids(&mut self, key: &LedgerKey, part: &str, count: usize) -> Result<Vec<u64>, ToolError> {
         let tree = self.tree(part)?;
+        // (the ids in use are every shape's: the part read whole)
+        self.reads.parts.insert(normalize(part));
         let index = ShapeIndex::of_part(tree.root());
         self.reads.seen.insert(key.clone());
         let (ids, seen) = self

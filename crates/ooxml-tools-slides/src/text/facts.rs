@@ -14,8 +14,9 @@ use super::Found;
 use crate::args::Paragraph;
 use crate::edit::Working;
 use ooxml_drawingml::read::text::paragraph_text;
+use ooxml_opc::name::rels_for;
 use ooxml_provenance::facts::place;
-use ooxml_slides::provenance::tags::{stored, value, FACTS_TAG, PROVENANCE_TAG};
+use ooxml_slides::provenance::tags::{stored, tags_part, value, FACTS_TAG, PROVENANCE_TAG};
 use ooxml_slides::provenance::{after_cells, facts_written, Cell};
 use ooxml_slides::reshape::shape_at;
 use ooxml_slides::ShapeIndex;
@@ -93,6 +94,7 @@ impl Spot {
     /// # Errors
     /// As [`Working::tree`].
     pub(crate) fn text(&self, working: &mut Working) -> Result<Option<String>, ToolError> {
+        working.reads_shape(&self.part, &self.local);
         let tree = working.tree(&self.part)?;
         let root = tree.root();
         let Some(shape) = ShapeIndex::of_part(root)
@@ -139,8 +141,14 @@ impl Spot {
     /// The record the tag `name` of the shape holds; `None` where it holds none (or an
     /// unreadable one, which is skipped as 0.1 skips it).
     pub(crate) fn record(&self, working: &mut Working, name: &str) -> Result<Option<Map<String, Value>>, ToolError> {
+        working.reads_shape(&self.part, &self.local);
         working.tree(&self.part)?;
         let package = working.package_now()?;
+        // the shape's tags part, found through the part's relationships
+        working.depends_on(&rels_for(&self.part));
+        if let Ok(Some(tags)) = tags_part(&package, &self.part, &self.local) {
+            working.depends_on(&tags);
+        }
         let held =
             value(&package, &self.part, &self.local, name).map_err(|e| ToolError::internal(e.to_string(), WHERE))?;
         Ok(held.as_deref().and_then(ooxml_provenance::record))
@@ -227,6 +235,7 @@ pub(crate) fn forget_cells(working: &mut Working, written: &[(&Found, Cell)]) ->
         }
     }
     for (table, cells) in tables {
+        working.reads_shape(&table.part, &table.local);
         let tree = working.tree(&table.part)?;
         let frame = ShapeIndex::of_part(tree.root())
             .find(&table.local)

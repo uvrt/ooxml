@@ -172,7 +172,12 @@ fn an_id_a_refused_call_drew_stays_drawn_with_no_new_version() {
     let first = call(&s, "ppt_add_shape", shape("accent1", &d));
     let undone = call(&s, "undo", json!({"doc": d}));
     assert_eq!(undone["ok"], json!(true), "{undone}");
-    let refused = call(&s, "ppt_add_shape", shape("notacolour", &d));
+    // (an item is checked before its id is drawn: the first item draws one, the second,
+    // refused, none)
+    let mut both = shape("accent1", &d);
+    let bad = shape("notacolour", &d)["items"][0].clone();
+    both["items"].as_array_mut().unwrap().push(bad);
+    let refused = call(&s, "ppt_add_shape", both);
     assert_eq!(refused["ok"], json!(false), "{refused}");
     assert_eq!(refused["version"], json!(0), "{refused}");
     let again = call(&s, "ppt_add_shape", shape("accent1", &d));
@@ -181,7 +186,7 @@ fn an_id_a_refused_call_drew_stays_drawn_with_no_new_version() {
         let address = reply["created"][0].as_str().unwrap().to_owned();
         address.rsplit('.').next().unwrap().parse::<u64>().unwrap()
     };
-    // the undone shape's id and the refused call's both stay drawn
+    // the undone shape's id and the one the refused call drew both stay drawn
     assert_eq!(id(&again), id(&first) + 2, "{first} {again}");
 }
 
