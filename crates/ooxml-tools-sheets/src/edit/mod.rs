@@ -12,9 +12,11 @@ mod guards;
 mod keys;
 mod manage_sheets;
 mod set_cells;
+mod write_table;
 
 pub use manage_sheets::xlsx_manage_sheets;
 pub use set_cells::xlsx_set_cells;
+pub use write_table::xlsx_write_table;
 
 use ooxml_opc::Package;
 use ooxml_sheets::cells::ReadSettings;
@@ -132,6 +134,8 @@ fn message_of(code: &str) -> &'static str {
             "the column is read from another column's cells by the table's own rules: write that column"
         }
         "not_expected" => "the cell does not hold what the call expected",
+        "not_empty" => "the cell holds a value or a formula, which a block is not written over unless asked",
+        "table_overlap" => "a table or an AutoFilter is there, which a block is never written over",
         "strict" => "a strict (purl.oclc.org) workbook is not edited until Excel's behaviour on one is measured",
         "no_sheet" => "the workbook has no such sheet",
         "bad_sheet_name" => "not a name Excel gives a sheet",

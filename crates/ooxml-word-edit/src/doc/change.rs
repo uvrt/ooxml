@@ -118,7 +118,7 @@ pub enum Change {
     /// A relationships part as the union of another editor's (`theirs`) and the entries
     /// added here since their base (`base`, the part there), merged where the change lands;
     /// an id of ours theirs gives another entry renamed, with the references to it in our
-    /// blocks of the source part ([`crate::merging::relinked`]). `from` is their version.
+    /// blocks of the source part ([`ooxml_opc::merge::relinked`]). `from` is their version.
     Relinked {
         /// The relationships part.
         part: Arc<str>,
@@ -132,7 +132,7 @@ pub enum Change {
         keys: Arc<[Key]>,
     },
     /// The content types as the union of another editor's (`theirs`) and the entries added
-    /// here since their base, merged where the change lands ([`crate::merging::typed`]).
+    /// here since their base, merged where the change lands ([`ooxml_opc::merge::typed`]).
     Typed {
         /// At their base.
         base: Option<Tree>,
@@ -141,7 +141,7 @@ pub enum Change {
     },
     /// A part added here since another editor's base under a name their version gives a
     /// part of its own, moved to a name of its own with what targets it
-    /// ([`crate::merging::moved`]).
+    /// ([`ooxml_opc::merge::moved`]).
     Moved {
         /// The name both gave.
         from: Arc<str>,
