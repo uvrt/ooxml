@@ -4,17 +4,16 @@
 //! refused), each slide's top-level shapes measured ([`measure`]) and matched
 //! (`ooxml_slides::matching`), compared with a 2 pt tolerance (`ooxml_slides::compare`),
 //! and the comparison paged by shape: [`COMPARE_PAGE`] a page, a quarter of that where a
-//! page would pass the reply's budget; `only` comes with the first page.
-//!
-//! A slide holding a table waits for T7c (tables compared inside): the call is refused as
-//! not supported (temporary decision `compare-tables-wait-2026-12-09`).
+//! page would pass the reply's budget; `only` comes with the first page. A table is
+//! compared inside, its rows as PowerPoint draws them (`crate::checks::slide_table_text_heights`).
 //!
 //! Must not: change the deck.
 
 mod measure;
 
 use crate::args::{CompareSlides, CompareSlidesReference};
-use crate::call::{not_supported, DeckCall};
+use crate::call::DeckCall;
+use crate::checks::{slide_table_text_heights, Measuring};
 use crate::like_shapes::each_top_shape;
 use crate::place::slide_at;
 use crate::read::read_slides::slide_numbers;
@@ -35,8 +34,7 @@ const MARGIN: usize = 2000;
 ///
 /// # Errors
 /// `not_found` for a slide the deck does not have; `invalid_arguments` for fewer than two
-/// slides (one with a reference), the reference alone, or a reference deck not open;
-/// `not_supported` for a slide holding a table.
+/// slides (one with a reference), the reference alone, or a reference deck not open.
 pub(crate) fn compare_slides(
     args: &CompareSlides,
     call: &DeckCall<'_>,
@@ -58,9 +56,7 @@ pub(crate) fn compare_slides(
     let reference = expected
         .as_ref()
         .map(|(other, entry, prefix)| (*other, *entry, prefix.as_str()));
-    let Some(mut data) = comparison(deck, &targets, reference, WITHIN)? else {
-        return Err(not_supported(call));
-    };
+    let mut data = comparison(deck, &targets, reference, WITHIN, call.measuring())?;
     let Value::Object(map) = &mut data else {
         return Err(ToolError::internal(
             "a comparison that is no object",
@@ -179,8 +175,8 @@ fn reference_of<'d>(
 type Expected<'d> = (&'d Deck, &'d SlideEntry, String);
 
 /// The comparison of `targets` of `deck`, against `reference` (its deck, its slide and the
-/// prefix of its addresses) where given, near-misses `within` points (0.1's
-/// `compare_slides(...).to_json()`); `None` where a slide holds a table (T7c).
+/// prefix of its addresses) where given, near-misses `within` points, the text measured
+/// with `measuring` (0.1's `compare_slides(...).to_json()`).
 ///
 /// # Errors
 /// An internal error for a slide the deck cannot read.
@@ -189,19 +185,14 @@ pub(crate) fn comparison(
     targets: &[&SlideEntry],
     reference: Option<(&Deck, &SlideEntry, &str)>,
     within: f64,
-) -> Result<Option<Value>, ToolError> {
+    measuring: Measuring<'_>,
+) -> Result<Value, ToolError> {
     let mut slides: Vec<(u32, Vec<(SlideShape, Shape)>)> = Vec::new();
     if let Some((other, entry, _)) = reference {
-        slides.push((REFERENCE, measured(other, entry)?));
+        slides.push((REFERENCE, measured(other, entry, measuring)?));
     }
     for entry in targets {
-        slides.push((entry.id, measured(deck, entry)?));
-    }
-    if slides
-        .iter()
-        .any(|(_, shapes)| shapes.iter().any(|(read, _)| read.kind == "table"))
-    {
-        return Ok(None);
+        slides.push((entry.id, measured(deck, entry, measuring)?));
     }
     let reads: Vec<(u32, Vec<SlideShape>)> = slides
         .iter()
@@ -227,13 +218,20 @@ pub(crate) fn comparison(
         slide: entry.id,
         prefix,
     });
-    Ok(Some(comparison_json(&groups, &ids, within, reference)))
+    Ok(comparison_json(&groups, &ids, within, reference))
 }
 
-/// The top-level shapes of `entry`, each as matching reads it and measured.
-fn measured(deck: &Deck, entry: &SlideEntry) -> Result<Vec<(SlideShape, Shape)>, ToolError> {
+/// The top-level shapes of `entry`, each as matching reads it and measured: the slide's
+/// tables laid out once, where it has one.
+fn measured(deck: &Deck, entry: &SlideEntry, measuring: Measuring<'_>) -> Result<Vec<(SlideShape, Shape)>, ToolError> {
+    let heights = std::cell::OnceCell::new();
+    let text_heights = || {
+        heights
+            .get_or_init(|| slide_table_text_heights(deck, entry, measuring))
+            .clone()
+    };
     each_top_shape(deck, &entry.part, |shape, read, context| {
-        let values = measure::measure(entry.id, shape, &read, context);
+        let values = measure::measure(entry.id, shape, &read, context, &text_heights);
         (read, values)
     })
 }

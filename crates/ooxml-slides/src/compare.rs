@@ -13,6 +13,11 @@
 //! - Fixes: `ppt_set_shape` items for a box, fill or outline, `ppt_format_text` items for
 //!   text (`size: 0` where the majority's size is the layout's and the shape's layout gives
 //!   the same); every text-layout difference is fixed, not only a near-miss.
+//! - A table is compared inside: its header row's height, fill and text size, its body rows'
+//!   height (with their counts, `rows`, as context), column widths, cells' insets and
+//!   borders; every one that differs is fixed (`ppt_edit_table` calls, or `ppt_format_text`
+//!   items for the header's size and the insets) but widths across other column counts and
+//!   borders.
 //!
 //! Must not: read a deck or measure a shape (the caller's: `ooxml-tools-slides`).
 
@@ -121,6 +126,8 @@ pub struct Measured {
     /// text colour; the `ppt_format_text` keys for a text's layout; `None` where no tool
     /// writes it.
     pub fix: Option<Value>,
+    /// A table's body rows, the context of its row height (`row_h`).
+    pub rows: Option<usize>,
 }
 
 impl Measured {
@@ -131,6 +138,7 @@ impl Measured {
             value,
             source: None,
             fix: None,
+            rows: None,
         }
     }
 }
@@ -159,6 +167,24 @@ pub struct Shape {
     pub paragraphs: Vec<Paragraph>,
     /// The levels whose text the slide sizes other than its layout does.
     pub overrides: Vec<i64>,
+    /// A table's rows, as its fixes address them.
+    pub table: Option<TableRows>,
+}
+
+/// A table's rows as its fixes address them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TableRows {
+    /// Its rows.
+    pub rows: usize,
+    /// Whether its first row is a header (the Header Row flag on, more than one row).
+    pub header: bool,
+}
+
+impl TableRows {
+    /// Its body rows' indexes.
+    fn body(self) -> Vec<usize> {
+        (usize::from(self.header)..self.rows).collect()
+    }
 }
 
 impl Shape {
@@ -327,13 +353,20 @@ fn dominant<T: PartialEq + Clone>(items: impl Iterator<Item = (T, usize)>) -> Op
 }
 
 /// The values of one difference that are not the expected one: by (value, source), the
-/// addresses, in the order met.
-type Buckets = Vec<((Option<Measure>, Option<&'static str>), Vec<String>)>;
+/// addresses and a table's body row counts (`row_h`'s, against a majority), in the order met.
+type Buckets = Vec<((Option<Measure>, Option<&'static str>), Vec<String>, BTreeSet<usize>)>;
 
-fn add(bucket: &mut Buckets, key: (Option<Measure>, Option<&'static str>), address: &str) {
-    match bucket.iter_mut().find(|(k, _)| *k == key) {
-        Some((_, shapes)) => shapes.push(address.to_owned()),
-        None => bucket.push((key, vec![address.to_owned()])),
+fn add(bucket: &mut Buckets, key: (Option<Measure>, Option<&'static str>), address: &str, rows: Option<usize>) {
+    let at = match bucket.iter().position(|(k, ..)| *k == key) {
+        Some(at) => at,
+        None => {
+            bucket.push((key, Vec::new(), BTreeSet::new()));
+            bucket.len() - 1
+        }
+    };
+    if let Some((_, shapes, counts)) = bucket.get_mut(at) {
+        shapes.push(address.to_owned());
+        counts.extend(rows);
     }
 }
 
@@ -351,7 +384,7 @@ fn entry_head(name: &str, level: i64, value: &Measure, on: usize) -> Map<String,
 
 /// Whether any of the values that differ comes from elsewhere than `expected`.
 fn sources_differ(near: &Buckets, other: &Buckets, expected: Option<&'static str>) -> bool {
-    near.iter().chain(other).any(|((_, source), _)| *source != expected)
+    near.iter().chain(other).any(|((_, source), ..)| *source != expected)
 }
 
 /// `near` and `other` and the fix, into `entry`; `from` where `shown_from` (the sources
@@ -370,11 +403,14 @@ fn finish(
         if bucket.is_empty() {
             continue;
         }
-        let items = bucket.iter().map(|((value, source), shapes)| {
+        let items = bucket.iter().map(|((value, source), shapes, rows)| {
             let mut item = Map::new();
             item.insert("value".into(), value.as_ref().map_or(Value::Null, Measure::to_json));
             if let Some(source) = source.filter(|_| shown_from) {
                 item.insert("from".into(), Value::from(source));
+            }
+            if !rows.is_empty() {
+                item.insert("rows".into(), rows.iter().copied().collect());
             }
             item.insert(
                 "shapes".into(),
@@ -385,7 +421,9 @@ fn finish(
         entry.insert(label.into(), items.collect());
     }
     if let Some(items) = fixes.filter(|f| !f.is_empty() && fixed) {
-        entry.insert("fix".into(), json!({"tool": fix_tool(name), "items": items}));
+        let tool = fix_tool(name);
+        let key = if tool == "ppt_edit_table" { "calls" } else { "items" };
+        entry.insert("fix".into(), json!({"tool": tool, key: items}));
     }
 }
 
@@ -419,12 +457,17 @@ fn majority_differences(group: &Group<'_>, within: f64) -> Vec<Value> {
             continue;
         };
         let mut entry = entry_head(name, level, top, on);
+        if name == "row_h" {
+            let rows: BTreeSet<usize> = at_top.iter().filter_map(|v| v.rows).collect();
+            entry.insert("rows".into(), rows.into_iter().collect());
+        }
         let (mut near, mut other): (Buckets, Buckets) = (Vec::new(), Vec::new());
         let mut fixes = Some(Vec::new());
         for (shape, value) in holders.iter().filter(|(_, v)| v.value != *top) {
             let is_near = near_miss(name, &value.value, top, within);
             let bucket = if is_near { &mut near } else { &mut other };
-            add(bucket, (Some(value.value.clone()), value.source), &shape.address);
+            let rows = value.rows.filter(|_| name == "row_h");
+            add(bucket, (Some(value.value.clone()), value.source), &shape.address, rows);
             if is_near || (always_fixed(name) && same_length(name, &value.value, top)) {
                 gather(&mut fixes, fix_items(name, level, shape, value, majority));
             }
@@ -471,6 +514,7 @@ fn reference_differences(group: &Group<'_>, expected: &Shape, within: f64) -> Ve
                 bucket,
                 (value.map(|v| v.value.clone()), value.and_then(|v| v.source)),
                 &shape.address,
+                None,
             );
             let items = match (value, target) {
                 (Some(v), Some(t)) if same_length(name, &v.value, &t.value) => fix_items(name, level, shape, v, t),
@@ -490,6 +534,9 @@ fn reference_differences(group: &Group<'_>, expected: &Shape, within: f64) -> Ve
         entry.insert("value".into(), expected_value.clone());
         entry.insert("reference".into(), expected_value);
         entry.insert("on".into(), Value::from(on));
+        if let Some(rows) = target.filter(|_| name == "row_h").and_then(|t| t.rows) {
+            entry.insert("rows".into(), json!([rows]));
+        }
         let source = target.and_then(|t| t.source);
         let shown_from = source.is_some() && sources_differ(&near, &other, source);
         finish(&mut entry, (name, source, shown_from), (near, other), fixes, true);
@@ -572,10 +619,13 @@ fn channels(colour: &str) -> Option<[i64; 3]> {
     Some([channel(0)?, channel(2)?, channel(4)?])
 }
 
-/// Whether a value of `name` is fixed wherever it differs (a text's layout), not only as a
-/// near-miss.
+/// A table's values, each fixed wherever it differs (the insets a text's too).
+const TABLE_FIX: [&str; 6] = ["header_h", "row_h", "widths", "header_fill", "header_size", "insets"];
+
+/// Whether a value of `name` is fixed wherever it differs (a table's, a text's layout), not
+/// only as a near-miss.
 fn always_fixed(name: &str) -> bool {
-    name == "insets" || PARAGRAPH.contains(&name) || FRAME.contains(&name)
+    TABLE_FIX.contains(&name) || PARAGRAPH.contains(&name) || FRAME.contains(&name)
 }
 
 /// Whether two series compare element by element (a number or a word always does).
@@ -587,7 +637,12 @@ fn same_length(name: &str, a: &Measure, b: &Measure) -> bool {
 }
 
 fn fix_tool(name: &str) -> &'static str {
-    if matches!(name, "size" | "color" | "insets") || PARAGRAPH.contains(&name) || FRAME.contains(&name) {
+    if matches!(name, "header_h" | "row_h" | "widths" | "header_fill") {
+        "ppt_edit_table"
+    } else if matches!(name, "size" | "color" | "insets" | "header_size")
+        || PARAGRAPH.contains(&name)
+        || FRAME.contains(&name)
+    {
         "ppt_format_text"
     } else {
         "ppt_set_shape"
@@ -599,7 +654,25 @@ fn fix_tool(name: &str) -> &'static str {
 fn fix_items(name: &str, level: i64, shape: &Shape, value: &Measured, want: &Measured) -> Option<Vec<Value>> {
     let target = shape.address.as_str();
     let one = |key: &str, set: Value| Some(vec![json!({"target": target, key: set})]);
+    let heights = |rows: Vec<usize>| {
+        let size = want.fix.clone().unwrap_or_else(|| want.value.to_json());
+        let sizes = vec![size; rows.len()];
+        Some(vec![
+            json!({"target": target, "action": "set_heights", "rows": rows, "sizes": sizes}),
+        ])
+    };
     match name {
+        "header_h" => heights(vec![0]),
+        "row_h" => heights(shape.table?.body()),
+        "widths" => Some(vec![
+            json!({"target": target, "action": "set_widths", "sizes": want.fix.clone()?}),
+        ]),
+        "header_fill" => Some(vec![
+            json!({"target": target, "action": "format_cells", "rows": [0], "fill": want.fix.clone()?}),
+        ]),
+        "header_size" => Some(vec![
+            json!({"target": format!("{target}/row0"), "size": want.value.to_json()}),
+        ]),
         "insets" => {
             let Measure::Series(sides) = &want.value else {
                 return None;

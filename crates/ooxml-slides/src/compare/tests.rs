@@ -14,6 +14,7 @@ fn shape(address: &str, name: &str, y: f64, fill: &str) -> Shape {
             value: Measure::Text(fill.into()),
             source: None,
             fix: Some(Value::from(fill)),
+            rows: None,
         },
     );
     Shape {
@@ -22,6 +23,7 @@ fn shape(address: &str, name: &str, y: f64, fill: &str) -> Shape {
         values,
         paragraphs: Vec::new(),
         overrides: Vec::new(),
+        table: None,
     }
 }
 

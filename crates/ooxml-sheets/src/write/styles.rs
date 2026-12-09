@@ -46,11 +46,11 @@ impl StyleSheet {
         }
     }
 
-    fn container<'a>(&'a self, local: &'a str) -> Option<(usize, &'a Arc<Element>)> {
+    pub(super) fn container<'a>(&'a self, local: &'a str) -> Option<(usize, &'a Arc<Element>)> {
         places(&self.root, local).next()
     }
 
-    fn xfs(&self) -> Vec<&Arc<Element>> {
+    pub(super) fn xfs(&self) -> Vec<&Arc<Element>> {
         self.container("cellXfs")
             .map(|(_, c)| places(c, "xf").map(|(_, x)| x).collect())
             .unwrap_or_default()
@@ -133,16 +133,16 @@ impl StyleSheet {
 
     fn base(&self, index: u32) -> Result<Element, SheetsError> {
         let xfs = self.xfs();
-        xfs.get(index as usize).map(|x| (***x).clone()).ok_or_else(|| {
-            SheetsError::InvalidWrite(format!(
-                "cell format {index} does not exist; the workbook has {}",
-                xfs.len()
-            ))
-        })
+        xfs.get(index as usize)
+            .map(|x| (***x).clone())
+            .ok_or(SheetsError::NoCellFormat {
+                index,
+                count: xfs.len(),
+            })
     }
 
     /// `wanted`'s index: an identical format's, or its own once appended to `cellXfs`.
-    fn derived(&mut self, wanted: Element) -> u32 {
+    pub(super) fn derived(&mut self, wanted: Element) -> u32 {
         let wanted_key = key(&wanted);
         if self.index.is_none() {
             let mut index = HashMap::new();

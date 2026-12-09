@@ -5,6 +5,7 @@
 
 mod address;
 mod addresses;
+mod cell_formats;
 mod regions;
 mod scan_resume;
 mod source;

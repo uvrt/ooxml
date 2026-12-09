@@ -91,12 +91,12 @@ fn a_shape_reads_its_geometry_fill_and_text() {
     assert_eq!(g.angle, 5_400_000.0);
     let text = shape.text.as_ref().unwrap();
     let body = text.properties.as_ref().unwrap();
-    assert_eq!((body.anchor.as_deref(), body.columns), (Some("t"), Some(1)));
+    assert_eq!((body.anchor.as_deref(), body.columns), (Some("dist"), Some(1)));
     let paragraph = &text.paragraphs[0];
     let p = paragraph.properties.as_ref().unwrap();
     assert_eq!(
         (p.align.as_deref(), &p.bullet),
-        (Some("just"), &Some(Bullet::Char("\u{2022}".into())))
+        (Some("justLow"), &Some(Bullet::Char("\u{2022}".into())))
     );
     let run = paragraph.runs[0].properties.as_ref().unwrap();
     assert_eq!(

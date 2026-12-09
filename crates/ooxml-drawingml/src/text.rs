@@ -116,7 +116,7 @@ pub struct TextRun {
 /// `a:pPr` and the list style's levels (at least one property stated).
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct ParagraphProperties {
-    /// `l`, `ctr`, `r` or `just` (`justLow` and `dist` read as `just`).
+    /// `l`, `ctr`, `r`, `just`, `justLow`, `dist` or `thaiDist`, as stated.
     pub align: Option<String>,
     /// `lvl`.
     pub level: Option<i64>,
@@ -190,7 +190,7 @@ pub struct BodyProperties {
     pub inset_top: Option<f64>,
     /// `bIns`.
     pub inset_bottom: Option<f64>,
-    /// `t`, `ctr` or `b` (`just` and `dist` read as `t`).
+    /// `t`, `ctr`, `b`, `just` or `dist`, as stated.
     pub anchor: Option<String>,
     /// `anchorCtr`: the text centred across the box as a block.
     pub anchor_centre: Option<bool>,
