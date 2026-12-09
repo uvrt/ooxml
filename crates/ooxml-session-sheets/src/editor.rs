@@ -80,10 +80,15 @@ impl Command<Book> for Commit<'_> {
             })?;
         }
         // the version made, read as a workbook once, here: a package that is none refuses
-        // the commit, and the version published keeps what was read
-        tx.doc()
+        // the commit, and the version published keeps what was read -- and the facts carried
+        // to it from this head, where it is the package they were carried to
+        let made = tx
+            .doc()
             .read()
             .map_err(|e| CommitRefused::Tool(ToolError::internal(e.to_string(), WHERE)))?;
+        if let Some(carried) = prepared.carried {
+            made.sources().take_carried(made.workbook().package(), carried);
+        }
         Ok(prepared.out)
     }
 }

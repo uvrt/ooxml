@@ -12,6 +12,7 @@
 //! more than one row of the sheet.
 
 mod at;
+mod carry;
 mod looks;
 mod serial;
 mod stored;
@@ -238,6 +239,9 @@ pub struct SheetFacts {
     pub validations: Vec<Validation>,
     /// Its `sheetProtection` turns protection on (`sheet`).
     pub protected: bool,
+    /// A cell names a shared string the table lacks (it reads as no value, until a string
+    /// added to the table gives it one).
+    pub strings_missing: bool,
 }
 
 /// One data-validation rule as the sheet writes it (ECMA-376 Part 1, §18.3.1.32
@@ -406,6 +410,8 @@ struct Pass<'w> {
     redaction: Option<Arc<Redaction>>,
     /// The used range so far: top, left, bottom, right.
     bounds: Option<(u32, u32, u32, u32)>,
+    /// Whether a cell named a shared string the table lacks.
+    strings_missing: bool,
 }
 
 /// Every cell `sheet` stores, typed, in the order of the file (a cell with only a style
@@ -469,6 +475,7 @@ pub fn read_cells_hiding(
         Item::Row(row) => pass.row(row, visit),
     })?;
     facts.arrays = std::mem::take(&mut pass.arrays);
+    facts.strings_missing = pass.strings_missing;
     if let Some((top, left, bottom, right)) = pass.bounds {
         facts.used = Some(Area {
             first: Cell { row: top, column: left },
@@ -670,6 +677,7 @@ impl<'w> Pass<'w> {
             external: crate::source::External::of(workbook),
             arrays: Vec::new(),
             bounds: None,
+            strings_missing: false,
         })
     }
 }
@@ -751,57 +759,25 @@ impl Pass<'_> {
         }
     }
 
-    /// A child of the sheet's root other than `sheetData`: hidden columns, merges,
-    /// hyperlinks, data-validation rules, the dimension.
+    /// A child of the sheet's root other than `sheetData`: hidden columns, and what
+    /// [`note_fact`] notes.
     fn note(&mut self, element: &Element, facts: &mut SheetFacts) {
-        match local(element) {
-            "cols" => {
-                for col in element.child_elements().filter(|c| is_main(c, "col")) {
-                    if !on(col.attribute(None, "hidden")) {
-                        continue;
-                    }
-                    let first = col.attribute(None, "min").and_then(py_int);
-                    let end = col.attribute(None, "max").and_then(py_int);
-                    if let (Some(first), Some(end)) = (first, end) {
-                        if 1 <= first && first <= end {
-                            let clip = |n: i64| u32::try_from(n.min(i64::from(MAX_COLUMN))).unwrap_or(MAX_COLUMN);
-                            self.hidden_columns.push((clip(first), clip(end)));
-                        }
-                    }
+        if local(element) != "cols" {
+            note_fact(element, facts);
+            return;
+        }
+        for col in element.child_elements().filter(|c| is_main(c, "col")) {
+            if !on(col.attribute(None, "hidden")) {
+                continue;
+            }
+            let first = col.attribute(None, "min").and_then(py_int);
+            let end = col.attribute(None, "max").and_then(py_int);
+            if let (Some(first), Some(end)) = (first, end) {
+                if 1 <= first && first <= end {
+                    let clip = |n: i64| u32::try_from(n.min(i64::from(MAX_COLUMN))).unwrap_or(MAX_COLUMN);
+                    self.hidden_columns.push((clip(first), clip(end)));
                 }
             }
-            "mergeCells" => {
-                for merge in element.child_elements().filter(|c| is_main(c, "mergeCell")) {
-                    if let Some(area) = merge.attribute(None, "ref").and_then(area_of) {
-                        facts.merges.push(area);
-                    }
-                }
-            }
-            "hyperlinks" => {
-                for link in element.child_elements().filter(|c| is_main(c, "hyperlink")) {
-                    if let Some(area) = link.attribute(None, "ref").and_then(area_of) {
-                        let rel_id = NS_R
-                            .iter()
-                            .find_map(|ns| link.attribute(Some(ns), "id").filter(|id| !id.is_empty()));
-                        facts.hyperlinks.push(Hyperlink {
-                            area,
-                            rel_id: rel_id.map(str::to_owned),
-                            location: link
-                                .attribute(None, "location")
-                                .filter(|l| !l.is_empty())
-                                .map(str::to_owned),
-                        });
-                    }
-                }
-            }
-            "dimension" if is_main(element, "dimension") => {
-                facts.dimension = element.attribute(None, "ref").map(str::to_owned);
-            }
-            "dataValidations" | "extLst" => validations_in(element, &mut facts.validations),
-            "sheetProtection" if is_main(element, "sheetProtection") => {
-                facts.protected = on(element.attribute(None, "sheet"));
-            }
-            _ => {}
         }
     }
 
@@ -923,10 +899,11 @@ impl Pass<'_> {
         cell
     }
 
-    fn shared_string(&self, cell: &mut TypedCell, v_text: Option<&str>) {
+    fn shared_string(&mut self, cell: &mut TypedCell, v_text: Option<&str>) {
         let index = v_text.and_then(py_int).and_then(|i| usize::try_from(i).ok());
         let Some(text) = index.and_then(|i| self.strings.get(i)) else {
             cell.issue = Some(Issue::MissingString);
+            self.strings_missing = true;
             return;
         };
         cell.at_limit = text.chars().count() >= TEXT_LIMIT;
@@ -1068,6 +1045,45 @@ impl Pass<'_> {
             }
         }
         formula
+    }
+}
+
+/// A child of a sheet's root other than `sheetData`, as a pass notes it in the sheet's facts:
+/// merges, hyperlinks, data-validation rules, the dimension, the protection.
+fn note_fact(element: &Element, facts: &mut SheetFacts) {
+    match local(element) {
+        "mergeCells" => {
+            for merge in element.child_elements().filter(|c| is_main(c, "mergeCell")) {
+                if let Some(area) = merge.attribute(None, "ref").and_then(area_of) {
+                    facts.merges.push(area);
+                }
+            }
+        }
+        "hyperlinks" => {
+            for link in element.child_elements().filter(|c| is_main(c, "hyperlink")) {
+                if let Some(area) = link.attribute(None, "ref").and_then(area_of) {
+                    let rel_id = NS_R
+                        .iter()
+                        .find_map(|ns| link.attribute(Some(ns), "id").filter(|id| !id.is_empty()));
+                    facts.hyperlinks.push(Hyperlink {
+                        area,
+                        rel_id: rel_id.map(str::to_owned),
+                        location: link
+                            .attribute(None, "location")
+                            .filter(|l| !l.is_empty())
+                            .map(str::to_owned),
+                    });
+                }
+            }
+        }
+        "dimension" if is_main(element, "dimension") => {
+            facts.dimension = element.attribute(None, "ref").map(str::to_owned);
+        }
+        "dataValidations" | "extLst" => validations_in(element, &mut facts.validations),
+        "sheetProtection" if is_main(element, "sheetProtection") => {
+            facts.protected = on(element.attribute(None, "sheet"));
+        }
+        _ => {}
     }
 }
 
