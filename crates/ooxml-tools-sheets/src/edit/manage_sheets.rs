@@ -9,18 +9,21 @@
 //! with a `note`. Every refusal carries its way out (rule 2): the sheets there are, the call
 //! again with what to fill in, or `describe`.
 //!
-//! Served: add, rename, hide, unhide. `clear` and `delete` find their sheet, then are refused
-//! as not supported yet (E5-3b).
+//! Served: add, rename, clear, delete, hide, unhide. A delete or clear something refers to is
+//! refused with each referent listed (those on withheld sheets counted), and the call again
+//! with `force` as its way out.
 //!
 //! Must not: name a cell's value or a formula's text.
 
 use super::guards::describe;
 use super::{edit_error, BookEdit, Head, Prepared};
 use crate::args::{ManageSheetsAction, XlsxManageSheets};
-use crate::call::{not_supported, BookCall};
+use crate::call::BookCall;
 use ooxml_base::pyfmt::repr_str;
 use ooxml_sheets::book::{pick_sheet, SheetEntry};
-use ooxml_sheets::manage::{add_sheet, rename_sheet, set_sheet_state, Managed, Referent, Refused, SheetError};
+use ooxml_sheets::manage::{
+    add_sheet, clear_sheet, delete_sheet, rename_sheet, set_sheet_state, Managed, Referent, Refused, SheetError,
+};
 use ooxml_sheets::policy::{Allowed, PolicyError};
 use ooxml_sheets::source::Regions;
 use ooxml_sheets::Workbook;
@@ -51,6 +54,8 @@ enum Act {
     Add { name: String, index: Option<usize> },
     Rename(Target, String),
     State(Target, &'static str),
+    Clear(Target, bool),
+    Delete(Target, bool),
 }
 
 fn run(args: &XlsxManageSheets, call: &BookCall<'_>) -> Result<ToolResult<Value>, ToolError> {
@@ -91,7 +96,9 @@ fn run(args: &XlsxManageSheets, call: &BookCall<'_>) -> Result<ToolResult<Value>
         (ManageSheetsAction::Rename, Some(target)) => Act::Rename(target, name.unwrap_or_default()),
         (ManageSheetsAction::Hide, Some(target)) => Act::State(target, "hidden"),
         (ManageSheetsAction::Unhide, Some(target)) => Act::State(target, "visible"),
-        _ => return Err(not_supported(call)),
+        (ManageSheetsAction::Clear, Some(target)) => Act::Clear(target, args.force.unwrap_or(false)),
+        (ManageSheetsAction::Delete, Some(target)) => Act::Delete(target, args.force.unwrap_or(false)),
+        (_, None) => return Err(ToolError::internal("a sheet action without its sheet", WHERE)),
     };
     let Some(editor) = call.editor else {
         return Err(ToolError::internal("no editor for a workbook edit", WHERE));
@@ -279,6 +286,22 @@ impl BookEdit for ManageSheets<'_> {
                     Some(target.shown.clone()),
                 )
             }
+            Act::Clear(target, force) => {
+                let at = found(target)?;
+                (
+                    clear_sheet(book, at, *force, allowed()?.as_ref()),
+                    "Cleared",
+                    Some(target.shown.clone()),
+                )
+            }
+            Act::Delete(target, force) => {
+                let at = found(target)?;
+                (
+                    delete_sheet(book, at, *force, allowed()?.as_ref()),
+                    "Deleted",
+                    Some(target.shown.clone()),
+                )
+            }
         };
         let managed = managed.map_err(|refused| refusal(call, head, refused))?;
         let after = match &managed.package {
@@ -291,7 +314,7 @@ impl BookEdit for ManageSheets<'_> {
         };
         let out = reply(call, head, &managed, after.as_ref().unwrap_or(book), verb, shown_target);
         let reads = match &self.act {
-            Act::Rename(..) => head.package.part_names(),
+            Act::Rename(..) | Act::Clear(..) | Act::Delete(..) => head.package.part_names(),
             _ => std::iter::once(book.part().to_owned())
                 .chain(book.sheets().iter().filter_map(|s| s.part.clone()))
                 .collect(),
@@ -341,6 +364,13 @@ fn refusal(call: &BookCall<'_>, head: &Head<'_>, refused: Refused) -> ToolError 
     if error.code == "sheet_exists" {
         message = "another sheet has that name, as Excel compares names (case aside)".into();
     }
+    if error.code == "referred" {
+        message = format!(
+            "{} referent(s) refer to the sheet (details.referents). Regenerate it with action clear, then write it \
+             again; or repeat with force to write #REF! into each",
+            error.referents.len()
+        );
+    }
     if error.code == "no_sheet" {
         let options = WayOut::names(shown(head.book, head.regions)).unwrap_or_else(|| again(call, "sheet"));
         return ToolError::refusal(Refusal::NotFound, message, options)
@@ -352,7 +382,32 @@ fn refusal(call: &BookCall<'_>, head: &Head<'_>, refused: Refused) -> ToolError 
         "bad_index" => "position",
         _ => "sheet",
     };
-    let way_out = match error.code {
+    let way_out = way_out(call, head, error.code);
+    let mut out = ToolError::refusal(Refusal::Refused, message, way_out)
+        .at(field)
+        .with_detail("code", Value::from(error.code));
+    if error.code == "referred" {
+        let limit = call.limits.list_items.min(MAX_LISTED);
+        let listed = error.referents.get(..limit).unwrap_or(&error.referents);
+        let (shown, withheld) = visible(head.book, head.regions, listed);
+        out = out.with_detail("referents", Value::from(shown));
+        if withheld > 0 {
+            out = out.with_detail("referents_withheld", Value::from(withheld));
+        }
+        if error.referents.len() > listed.len() {
+            out = out.with_detail("referents_cut", Value::from(error.referents.len() - listed.len()));
+        }
+    }
+    if matches!(error.code, "strict" | "not_a_worksheet" | "protected") {
+        out = out.with_detail("addresses", Value::from(error.addresses));
+    }
+    out
+}
+
+/// What a refusal of `code` offers as the way out (rule 2): the call again with what to fill
+/// in or `force`, the sheet to show first, the sheet to add first, or `describe`.
+fn way_out(call: &BookCall<'_>, head: &Head<'_>, code: &str) -> WayOut {
+    match code {
         "bad_sheet_name" | "sheet_exists" => again(call, "name"),
         "bad_index" => again(call, "position"),
         "last_visible" => {
@@ -375,16 +430,32 @@ fn refusal(call: &BookCall<'_>, head: &Head<'_>, refused: Refused) -> ToolError 
                 None => describe(call.doc),
             }
         }
+        "referred" => {
+            let mut arguments = call.arguments.clone();
+            arguments.insert("force".into(), Value::from(true));
+            WayOut::call(TryCall {
+                tool: call.tool.to_owned(),
+                arguments,
+                fill: Vec::new(),
+            })
+        }
+        "last_sheet" => {
+            let mut arguments = Map::new();
+            arguments.insert("doc".into(), Value::from(call.doc));
+            arguments.insert("action".into(), Value::from("add"));
+            arguments.insert("name".into(), Value::from("New sheet"));
+            WayOut::call(TryCall {
+                tool: call.tool.to_owned(),
+                arguments,
+                fill: vec!["name".to_owned()],
+            })
+        }
         _ => describe(call.doc),
-    };
-    let mut out = ToolError::refusal(Refusal::Refused, message, way_out)
-        .at(field)
-        .with_detail("code", Value::from(error.code));
-    if error.code == "strict" {
-        out = out.with_detail("addresses", Value::from(error.addresses));
     }
-    out
 }
+
+/// Most referents 0.1 keeps in a refusal (its `MAX_LISTED`).
+const MAX_LISTED: usize = 50;
 
 /// The reply's data (0.1's `SheetChange.as_dict` and what its tool layer adds), with the
 /// summary and the count of stale referents for the handler.
@@ -428,6 +499,12 @@ fn reply(
             "removed".into(),
             Value::from(change.removed.get(..limit).unwrap_or(&change.removed).to_vec()),
         );
+        if change.removed.len() > limit {
+            data.insert("removed_cut".into(), Value::from(change.removed.len() - limit));
+        }
+    }
+    if change.cells > 0 {
+        data.insert("cells".into(), Value::from(change.cells));
     }
     if let Some(note) = &change.note {
         data.insert("note".into(), Value::from(note.as_str()));
@@ -436,6 +513,9 @@ fn reply(
         let mut text = format!("{verb} {}", change.sheet);
         if !change.rewritten.is_empty() {
             text.push_str(&format!("; {} referent(s) rewritten", change.rewritten.len()));
+        }
+        if change.cells > 0 {
+            text.push_str(&format!("; {} cell(s) removed", change.cells));
         }
         text
     } else {

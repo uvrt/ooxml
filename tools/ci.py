@@ -183,16 +183,6 @@ PACKAGES: dict[str, dict] = {
         "windows": False,
         "gil_imports": ["ooxml_core"],
     },
-    "pptx2svg": {
-        "uses": ["ooxml-common", FONTS, "pptx2svg"],
-        "siblings": ["ooxml-common"],
-        "editable_siblings": [FONTS],
-        "extras": "dev",
-        "min_python": "3.10",
-        "pytest": [],
-        "mypy": False,
-        "gil_imports": ["resvg_py", "pypdfium2", "fontTools.ttLib", "PIL.Image", "numpy"],
-    },
     "docx-agent": {
         # ooxml-core (the Rust core, built here by maturin) serves its checks of ranges.
         "uses": ["ooxml-common", "ooxml-edit", "docx2svg", "ooxml-core", FONTS, "docx-agent", ORACLE_TESTS],
@@ -273,8 +263,7 @@ IMPORT_NAMES = {name: name.replace("-", "_") for name in PACKAGES}
 #: job.  The tools (ruff, mypy, pytest) are not the packages' modules and are not listed.  A
 #: new extension dependency goes here.
 EXTENSION_DISTRIBUTIONS = {
-    "fonttools": "fontTools", "lxml": "lxml", "numpy": "numpy", "ooxml-core": "ooxml_core",
-    "pillow": "PIL", "pymupdf": "pymupdf", "pypdfium2": "pypdfium2", "resvg-py": "resvg_py",
+    "fonttools": "fontTools", "lxml": "lxml", "ooxml-core": "ooxml_core", "resvg-py": "resvg_py",
 }
 
 #: A change to one of these runs every job of the test workflows: those workflows and this
@@ -527,21 +516,26 @@ def changelog_refusal(event: str, changed: list[str] | None, head_ref: str | Non
     release branch (RELEASE_BRANCH) writes a package's CHANGELOG.md, and any other pull
     request that changes what a package ships adds a fragment for it,
     python/<package>/changes/<topic>.<kind>.md, or a marker <topic>.none.md saying why no
-    release is needed (missing_fragments)."""
+    release is needed (missing_fragments); a retired package it touches holds removed
+    fragments only, each saying what to use instead (changelog.problems)."""
     if event != "pull_request" or changed is None or changelog.is_release_branch(head_ref):
         return None
     reasons = []
-    edited = changelog.direct_edits(changed)
+    edited = changelog.direct_edits(changed, ROOT)
     if edited:
         reasons.append(f"{', '.join(edited)}: CHANGELOG.md is written at release time only (tools/changelog.py). "
                        f"Put the entry in python/<package>/{changelog.CHANGES}/<topic>.<kind>.md instead, "
                        f"kind one of {', '.join(changelog.KINDS)}.")
-    missing = changelog.missing_fragments(changed)
+    missing = changelog.missing_fragments(changed, ROOT)
     if missing:
         reasons.append(f"{', '.join(missing)}: this pull request changes what the package ships but adds no "
                        f"fragment. Add python/<package>/{changelog.CHANGES}/<topic>.<kind>.md saying what changed "
                        f"(kind one of {', '.join(changelog.KINDS)}), or <topic>.{changelog.NONE}.md saying why no "
                        f"release is needed (tools/changelog.py).")
+    touched = {parts[1] for parts in (path.split("/") for path in changed) if parts[0] == "python" and len(parts) > 2}
+    for name in sorted(touched):
+        if changelog.retired(PY / name):
+            reasons += [f"python/{name} (retired): {problem}" for problem in changelog.problems(PY / name)]
     return "\n".join(reasons) or None
 
 
@@ -565,8 +559,6 @@ def install(name: str, free_threading: bool) -> None:
         # now) does not, so it goes in first and the other installs find it there.
         _pip("--pre", "lxml>=7.0.0b1")
     args = [_req(s) for s in spec["siblings"]]
-    for s in spec.get("editable_siblings", []):
-        args += ["-e", _req(s)]
     args += ["-e", _req(f"{name}[{spec['extras']}]")]
     args += spec.get("pip_extra", [])
     # One resolve over all of them: every sibling requirement is met from this checkout.

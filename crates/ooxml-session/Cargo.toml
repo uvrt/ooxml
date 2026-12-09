@@ -14,6 +14,7 @@ ooxml-derive.workspace = true
 ooxml-xml.workspace = true
 ooxml-opc.workspace = true
 ooxml-store.workspace = true
+ooxml-scene.workspace = true
 ooxml-tools.workspace = true
 ooxml-numfmt.workspace = true
 ooxml-zip.workspace = true

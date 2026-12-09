@@ -32,8 +32,8 @@ use ooxml_drawingml::diagram::drawing::{CachedDrawing, DrawingGap};
 use ooxml_drawingml::drawable::Transform;
 use ooxml_drawingml::read::theme::Theme;
 use ooxml_drawingml::read::tree::Compatibility;
-use ooxml_drawingml::resolve::{self, Resolved, ResolvedBlipEffects, ResolvedEffects, ResolvedOutline};
-use ooxml_drawingml::source::{EffectList, Fill, Geometry, Outline, ShapeStyle, StyleRef, Xfrm};
+use ooxml_drawingml::resolve::{self, Resolved, ResolvedBlipEffects, ResolvedEffects, ResolvedOutline, ResolvedThreeD};
+use ooxml_drawingml::source::{EffectList, Fill, Geometry, Outline, ShapeStyle, StyleRef, ThreeD, Xfrm};
 use ooxml_drawingml::text::{ListStyle, TextBody};
 use ooxml_drawingml::tree::{Frame, Node, NodeInfo, Shape, TextRect};
 use ooxml_slides::model::{Background, LayoutPart, MasterPart, NotesPart, SlidePart};
@@ -174,6 +174,8 @@ pub struct Element {
     pub transform: Transform,
     /// Its effects.
     pub effects: Option<ResolvedEffects>,
+    /// Its 3-D (a shape's and a picture's).
+    pub three_d: Option<ResolvedThreeD>,
     /// Its placeholder's type (`obj` where unstated) and index.
     pub placeholder: Option<(String, Option<i64>)>,
     /// Its placeholder chain (a slide placeholder's).
@@ -459,6 +461,7 @@ impl<'d> SheetContext<'d> {
             info: info.cloned().unwrap_or_default(),
             transform: transform_of(transform),
             effects: None,
+            three_d: None,
             placeholder: None,
             chain: Chain::default(),
             kind,
@@ -484,6 +487,7 @@ impl<'d> SheetContext<'d> {
                     .or_else(|| master.and_then(xfrm_of));
                 Element {
                     effects: self.effects(p.effects.as_ref(), None),
+                    three_d: resolve::three_d(&self.colours, p.three_d.as_ref(), None, None),
                     placeholder: p
                         .placeholder
                         .as_ref()
@@ -665,6 +669,7 @@ impl<'d> SheetContext<'d> {
             info: shape.info.clone(),
             transform: transform_of(transform),
             effects: self.shape_effects(shape.effects.as_ref(), style),
+            three_d: self.shape_three_d(shape.three_d.as_ref(), style),
             placeholder: shape
                 .placeholder
                 .as_ref()
@@ -925,6 +930,22 @@ impl<'d> SheetContext<'d> {
             return self.effects(own, None);
         }
         self.effect_reference(style?.effect.as_ref()?)
+    }
+
+    /// A shape's own 3-D over that of the effect style its `effectRef` names.
+    fn shape_three_d(&self, own: Option<&ThreeD>, style: Option<&ShapeStyle>) -> Option<ResolvedThreeD> {
+        let reference = style.and_then(|s| s.effect.as_ref());
+        let styled = reference.and_then(|r| {
+            let (theme, _) = self.theme.as_ref()?;
+            let index = usize::try_from(r.idx.checked_sub(1)?).ok()?;
+            theme.formats.effect_3d.get(index)?.as_ref()
+        });
+        resolve::three_d(
+            &self.colours,
+            own,
+            styled,
+            reference.and_then(|r| self.reference_colour(r)),
+        )
     }
 
     /// `a:effectRef`: the theme's effect style `idx` (1-based; 0 none).

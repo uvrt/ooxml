@@ -7,8 +7,9 @@
 //! with ids), its geometry ([`geometry`]: matrices, figures of line and cubic segments), how
 //! a number is written ([`num`]), and the SVG writer ([`svg`]); the DrawingML painter's
 //! display list ([`markup`]: elements in SVG's vocabulary with typed attribute values in their
-//! producer's order) with the numbers it writes ([`drawing_num`]); and the Word layout's page
-//! display list with exact lengths and live-view ids, and its writer ([`exact`]).
+//! producer's order) with the numbers it writes ([`drawing_num`]); the Word layout's page
+//! display list with exact lengths and live-view ids, and its writer ([`exact`]); and a page or slide
+//! as the changes feed writes it ([`feed`]).
 //!
 //! Must not: know any OOXML or metafile record, parse SVG, or hold state between calls.
 #![forbid(unsafe_code)]
@@ -16,6 +17,7 @@
 pub mod base64;
 mod drawnum;
 pub mod exact;
+pub mod feed;
 pub mod geometry;
 pub mod markup;
 pub mod model;

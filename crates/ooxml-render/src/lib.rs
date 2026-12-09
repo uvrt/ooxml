@@ -6,7 +6,8 @@
 //! Owns: the painting pass ([`context`]), the alignment engine over boxes ([`align`]), the rules as data ([`rules`]), the table measure
 //! text is laid out with ([`measure`]), geometry ([`geometry`]) and as path data
 //! ([`paths`]), fills and outlines ([`fill`]), Word's drawn arrowheads ([`arrowhead`]),
-//! effects ([`effect`]), text bodies ([`text`]), shapes, connectors, pictures and tables
+//! effects ([`effect`]), a shape's 3-D from the front ([`bevel`]), text bodies ([`text`]),
+//! shapes, connectors, pictures and tables
 //! ([`shape`]), elements and groups ([`element`]), and how wide a page or slide is drawn
 //! ([`width`]).
 //!
@@ -17,6 +18,7 @@
 
 pub mod align;
 pub mod arrowhead;
+pub mod bevel;
 pub mod context;
 pub mod effect;
 pub mod element;

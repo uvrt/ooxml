@@ -1,0 +1,1 @@
+The slide painter's differential (`ooxml-oracle`, a test instrument) admits the chart line width decision only for chart lines that state no width, by drawing the deck with those lines stated as 0.3.10 took them; nothing shipped changes.

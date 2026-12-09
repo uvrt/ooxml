@@ -11,6 +11,8 @@
 //! bytes, the medians per slide in milliseconds, and with `--png` the megapixels a slide,
 //! the warm milliseconds a megapixel, the PNG bytes a slide and a digest of every slide's
 //! decoded pixels (one value to compare two builds' pixels by, whatever compressed them).
+//! `--out DIR` also writes each slide's SVG and PNG, from the first cold pass, to
+//! `DIR/<deck>-<slide>.svg` and `.png`.
 
 use ooxml_opc::{Limits, Package};
 use ooxml_oracle::pixels::{png_pixels, sha256_hex};
@@ -43,14 +45,19 @@ fn draw_all(
     options: &RenderOptions,
     raster: Option<&SlideRaster>,
     fit: Fit,
+    write: Option<(&Path, &str)>,
 ) -> Result<Drawing, String> {
     let mut out = Drawing::default();
-    for entry in deck.slides() {
+    for (number, entry) in (1..).zip(deck.slides()) {
+        let file = |ext: &str| write.map(|(dir, stem)| dir.join(format!("{stem}-{number}.{ext}")));
         let start = Instant::now();
         let drawn = render_slide(deck, entry, fonts, options).map_err(|e| e.to_string())?;
         out.svg_ms += start.elapsed().as_secs_f64() * 1000.0;
         if let Some(svg) = drawn {
             out.svg_bytes += svg.svg.len();
+            if let Some(path) = file("svg") {
+                std::fs::write(path, svg.svg.as_bytes()).map_err(|e| e.to_string())?;
+            }
             if let Some(raster) = raster {
                 let by_reference = RenderOptions {
                     pictures_by_reference: true,
@@ -63,6 +70,9 @@ fn draw_all(
                 let png = raster.png_slide(&slide, fit).map_err(|e| e.to_string())?;
                 out.png_ms += start.elapsed().as_secs_f64() * 1000.0;
                 out.png_bytes += png.len();
+                if let Some(path) = file("png") {
+                    std::fs::write(path, &png).map_err(|e| e.to_string())?;
+                }
                 let pixels = png_pixels(&png);
                 out.pixels += png_size(&pixels);
                 out.digests.push_str(&pixels);
@@ -97,12 +107,18 @@ struct Timing {
     digest: String,
 }
 
-fn bench(bytes: &Arc<[u8]>, repeat: usize, bundle: Option<&Path>, fit: Fit) -> Result<Timing, String> {
+fn bench(
+    bytes: &Arc<[u8]>,
+    repeat: usize,
+    bundle: Option<&Path>,
+    fit: Fit,
+    write: Option<(&Path, &str)>,
+) -> Result<Timing, String> {
     let options = RenderOptions::at(CLOCK);
     let mut times: [Vec<f64>; 5] = Default::default();
     let (mut slides, mut size, mut digest) = (0, 0, String::new());
     let (mut png_bytes, mut pixels) = (0, 0);
-    for _ in 0..repeat.max(1) {
+    for pass in 0..repeat.max(1) {
         let start = Instant::now();
         let package = Package::open(Arc::clone(bytes), &Limits::default()).map_err(|e| e.to_string())?;
         let deck = Deck::read(package).map_err(|e| e.to_string())?;
@@ -111,11 +127,18 @@ fn bench(bytes: &Arc<[u8]>, repeat: usize, bundle: Option<&Path>, fit: Fit) -> R
         let start = Instant::now();
         let raster = bundle.map(|folder| SlideRaster::folders(&[folder.to_path_buf()], false));
         let faces = start.elapsed().as_secs_f64() * 1000.0;
-        let cold = draw_all(&deck, &fonts, &options, raster.as_ref(), fit)?;
+        let cold = draw_all(
+            &deck,
+            &fonts,
+            &options,
+            raster.as_ref(),
+            fit,
+            write.filter(|_| pass == 0),
+        )?;
         size = cold.svg_bytes;
-        let warm = draw_all(&deck, &fonts, &options, raster.as_ref(), fit)?;
+        let warm = draw_all(&deck, &fonts, &options, raster.as_ref(), fit, None)?;
         let held = match raster.as_ref() {
-            Some(raster) => draw_all(&deck, &fonts, &options, Some(raster), fit)?,
+            Some(raster) => draw_all(&deck, &fonts, &options, Some(raster), fit, None)?,
             None => Drawing::default(),
         };
         if warm.digests != cold.digests || (raster.is_some() && held.digests != warm.digests) {
@@ -153,19 +176,24 @@ pub fn main(args: Vec<String>) {
     let value = |flag: &str| args.iter().position(|a| a == flag).and_then(|i| args.get(i + 1));
     let repeat: usize = value("--repeat").and_then(|n| n.parse().ok()).unwrap_or(5);
     let bundle = value("--png").map(PathBuf::from);
+    let out = value("--out").map(PathBuf::from);
     let fit = value("--width")
         .and_then(|n| n.parse().ok())
         .map_or(Fit::Original, Fit::Width);
     let mut after_flag = false;
     for path in &args {
         let skip = path.starts_with("--") || after_flag;
-        after_flag = path == "--repeat" || path == "--png" || path == "--width";
+        after_flag = matches!(path.as_str(), "--repeat" | "--png" | "--width" | "--out");
         if skip {
             continue;
         }
-        let result = std::fs::read(path)
-            .map_err(|e| e.to_string())
-            .and_then(|b| bench(&Arc::from(b), repeat, bundle.as_deref(), fit));
+        let result = std::fs::read(path).map_err(|e| e.to_string()).and_then(|b| {
+            let stem = Path::new(path)
+                .file_stem()
+                .map_or_else(String::new, |s| s.to_string_lossy().into_owned());
+            let write = out.as_deref().map(|dir| (dir, stem.as_str()));
+            bench(&Arc::from(b), repeat, bundle.as_deref(), fit, write)
+        });
         match result {
             Ok(t) => {
                 let png = t

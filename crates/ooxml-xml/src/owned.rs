@@ -381,6 +381,16 @@ impl Owned {
         self.children.remove(place).open
     }
 
+    /// Take out the element child at `place` with its tail, the text right after it (as
+    /// lxml removes one); `None` where there is none.
+    pub fn remove_with_tail(&mut self, place: usize) -> Option<Owned> {
+        self.children.get_mut(place)?.element()?;
+        while matches!(self.children.get(place + 1).and_then(Child::node), Some(Node::Text(_))) {
+            self.children.remove(place + 1);
+        }
+        self.children.remove(place).open
+    }
+
     /// Put `child` in before the child at `place`.
     pub fn insert(&mut self, place: usize, child: Owned) {
         self.put(place, child);

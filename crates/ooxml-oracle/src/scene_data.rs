@@ -521,6 +521,7 @@ pub fn element(v: &J) -> Option<Element> {
             text_transform: obj(v, "text_transform").map(|t| transform(Some(t))),
             text_rect: obj(v, "text_rect").and_then(text_rect),
             effects: obj(v, "effects").map(effects),
+            three_d: None,
             meta: meta(v),
         })),
         "ConnectorElement" => Element::Connector(Box::new(ooxml_drawingml::drawable::Connector {
@@ -536,6 +537,7 @@ pub fn element(v: &J) -> Option<Element> {
             mime: s(v, "mime_type", ""),
             effects: obj(v, "effects").map(effects),
             blip_effects: obj(v, "blip_effects").map(blip),
+            three_d: None,
             src_rect: obj(v, "src_rect").map(insets),
             stretch: obj(v, "stretch").map(insets),
             tile: obj(v, "tile").map(tile),

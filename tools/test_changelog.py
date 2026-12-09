@@ -33,7 +33,7 @@ def make_package(py: Path, name: str, version: str, changelog_text: str, module_
 
 
 def add(folder: Path, name: str, text: str) -> Path:
-    (folder / changelog.CHANGES).mkdir(exist_ok=True)
+    (folder / changelog.CHANGES).mkdir(parents=True, exist_ok=True)
     path = folder / changelog.CHANGES / name
     path.write_text(text, encoding="utf-8")
     return path
@@ -134,6 +134,39 @@ class ChangelogTest(unittest.TestCase):
         # From then on, an ordinary package.
         add(new, "lane-2.fixed.md", "Fixed.\n")
         self.assertEqual(changelog.release_versions([new], {"new": "0.1.0"}), {new: ("0.1.0", "0.1.1")})
+
+    def test_a_retired_package_is_released_with_nothing_to_write_or_build(self) -> None:
+        # A retired package: its files deleted, only changes/ kept, holding what replaces it.
+        gone = self.py / "gone"
+        add(gone, "lane.removed.md", "gone is deleted.\n\nInstead: `other`.\n")
+        other = make_package(self.py, "other", "1.0.0", HEAD + "## 1.0.0\n")
+        add(other, "lane.fixed.md", "Fixed.\n")
+        self.assertTrue(changelog.retired(gone))
+        self.assertFalse(changelog.retired(other))
+        self.assertEqual(changelog.packages(self.py), [gone, other])
+        self.assertEqual(changelog.problems(gone), [])
+        self.assertEqual(changelog.project_name(gone), "gone")
+        self.assertIsNone(changelog.project_version(gone))
+        # No version to set: only the package that ships is raised.
+        self.assertEqual(changelog.release_versions([gone, other], {}), {other: ("1.0.0", "1.0.1")})
+        # Only removed fragments, each saying what to use instead.
+        wrong = add(gone, "lane-2.fixed.md", "Fixed.\n")
+        self.assertIn("lane-2.fixed.md: a retired package's fragments are removed ones", changelog.problems(gone)[0])
+        with self.assertRaises(ValueError):
+            changelog.release("v2026.12.09", changelog.packages(self.py), {}, locks=[])
+        self.assertTrue((gone / changelog.CHANGES / "lane.removed.md").exists())
+        wrong.unlink()
+        # The release writes no CHANGELOG.md for it and deletes its fragment, and with it the folder.
+        done = changelog.release("v2026.12.09", changelog.packages(self.py), {"other": "1.0.0"}, locks=[],
+                                 changed=["python/gone/src/gone/x.py"])
+        self.assertIn(gone / changelog.CHANGES / "lane.removed.md", done)
+        self.assertFalse(gone.exists())
+        self.assertEqual(changelog.packages(self.py), [other])
+        self.assertIn("## 1.0.1 -- v2026.12.09", (other / "CHANGELOG.md").read_text(encoding="utf-8"))
+        # A retired package holds no marker: nothing would release it.
+        add(gone, "lane.none.md", "x\n")
+        self.assertEqual(changelog.problems(gone), ["changes/lane.none.md: a retired package's fragments are "
+                                                    "removed ones (<topic>.removed.md)"])
 
     def test_next_version(self) -> None:
         self.assertEqual(changelog.next_version("0.1.140", {"fixed", "added", "changed"}), "0.1.141")
@@ -289,6 +322,20 @@ class RefusalTest(unittest.TestCase):
         self.assertIsNone(ci.changelog_refusal("pull_request", ["python/xlsx-agent/tests/test_x.py",
                                                                 "crates/ooxml-oracle/src/lib.rs"], "lane-x"))
 
+    def test_retiring_a_package_deletes_its_changelog(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            gone = root / "python" / "gone"
+            add(gone, "lane.removed.md", "gone is deleted.\n\nInstead: `other`.\n")
+            retiring = ["python/gone/CHANGELOG.md", "python/gone/src/gone/x.py", "python/gone/changes/lane.removed.md"]
+            with mock.patch.object(ci, "ROOT", root), mock.patch.object(ci, "PY", root / "python"):
+                self.assertEqual(changelog.direct_edits(retiring, root), [])
+                self.assertIsNone(ci.changelog_refusal("pull_request", retiring, "lane-x"))
+                # Its fragments still say what to use instead.
+                add(gone, "lane-2.removed.md", "Also gone.\n")
+                refused = ci.changelog_refusal("pull_request", retiring, "lane-x")
+                self.assertIn("python/gone (retired): changes/lane-2.removed.md says what is removed", refused or "")
+
     def test_main_fails_the_plan(self) -> None:
         self.assertEqual(ci.main(["plan", "--event", "pull_request", "--changed", "python/pptx-agent/CHANGELOG.md",
                                   "--head-ref", "lane-x"]), 1)
@@ -326,6 +373,19 @@ class ReleaseNotesTest(unittest.TestCase):
         # A new package before its first release: no CHANGELOG.md, only its fragments.
         (pkg / "CHANGELOG.md").unlink()
         self.assertEqual(release_notes.removed_entries("v2026.11.24", [pkg]), [("pkg", "Waiting z. Instead: q.")])
+
+    def test_a_retired_package_s_removal_is_read_from_the_release(self) -> None:
+        # The release deleted the fragment (no CHANGELOG.md took it): read as it was before.
+        answers = {
+            ("log", "--diff-filter=D", "--name-only", "--format=commit %H", "v1..v2", "--",
+             "python/*/changes/*.removed.md"): "commit abc\n\npython/gone/changes/lane.removed.md\n"
+                                               "python/kept/changes/lane.removed.md\n",
+            ("cat-file", "-e", "v2:python/kept/pyproject.toml"): "",
+            ("show", "abc^:python/gone/changes/lane.removed.md"): "gone is deleted.\n\nInstead: `other`.\n",
+        }
+        found = release_notes.retired_removals("v1", "v2", lambda *args: answers.get(args))
+        self.assertEqual(found, [("gone", "gone is deleted.\n\nInstead: `other`.")])
+        self.assertEqual(release_notes.removed_entries("v2", [], found), found)
 
     def test_spec_changes(self) -> None:
         def tree(*names: str) -> dict:

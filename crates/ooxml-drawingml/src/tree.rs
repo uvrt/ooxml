@@ -6,7 +6,7 @@
 //! Must not: resolve a placeholder's inheritance (a slide's: `ooxml-slides`), a colour
 //! (`crate::resolve`) or a frame's content (a chart: `ooxml-chart`), or read XML.
 
-use crate::source::{BlipEffects, EffectList, Fill, Geometry, GeometrySpec, Outline, ShapeStyle, Tile, Xfrm};
+use crate::source::{BlipEffects, EffectList, Fill, Geometry, GeometrySpec, Outline, ShapeStyle, ThreeD, Tile, Xfrm};
 use crate::text::TextBody;
 
 /// What every node says of itself in its non-visual properties.
@@ -57,6 +57,8 @@ pub struct Shape {
     pub outline: Option<Outline>,
     /// `a:effectLst`.
     pub effects: Option<EffectList>,
+    /// `a:scene3d` and `a:sp3d`.
+    pub three_d: Option<ThreeD>,
     /// `p:style`.
     pub style: Option<ShapeStyle>,
     /// `p:txBody`.
@@ -105,6 +107,8 @@ pub struct Picture {
     pub outline: Option<Outline>,
     /// `a:effectLst`.
     pub effects: Option<EffectList>,
+    /// `a:scene3d` and `a:sp3d`.
+    pub three_d: Option<ThreeD>,
     /// The blip's effects.
     pub blip_effects: Option<BlipEffects>,
     /// `a:srcRect` as 0-1 insets.

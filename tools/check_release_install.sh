@@ -11,9 +11,10 @@
 # GitHub Pages serves it; the links point at the files, served next to it) and runs
 #   pip install --extra-index-url http://127.0.0.1:<port>/simple/ <package>
 # with no version: pip takes the newest the index lists.
-# Either way it does so for each agent (and the extras that pull in the renderers and the
-# font bundle), and checks that every package of this repository it pulled in came from
-# the page (the version the checkout names), with third-party dependencies from PyPI.
+# Either way it does so for each agent (and the extras that pull in the renderers) and for
+# ooxml-core (with its font bundle, ooxml-fonts), and checks that every package of this
+# repository it pulled in came from the page (the version the checkout names), with
+# third-party dependencies from PyPI.
 # The server and the environments are removed at the end, also on failure.
 set -euo pipefail
 mode=page
@@ -41,8 +42,8 @@ version_of() {  # name -> version from the checkout's pyproject.toml
   "$python" "$root/tools/release_notes.py" check-only | awk -F'|' -v n="$1" '{gsub(/ /,"",$2); gsub(/ /,"",$3)} $2==n {print $3}'
 }
 
-# Each agent, and the extras that pull in the renderers and the font bundle.
-items="docx-agent:png pptx-agent:png xlsx-agent: pptx2svg:fonts"
+# Each agent, and the extras that pull in the renderers.
+items="docx-agent:png pptx-agent: xlsx-agent:"
 # ooxml-core, when the page has its files (the Rust build's)
 if ls "$dist"/ooxml_core-* > /dev/null 2>&1; then items="$items ooxml-core:"; fi
 for item in $items; do

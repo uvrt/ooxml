@@ -83,6 +83,12 @@ pub enum Tag {
     FeBlend,
     /// `feImage`.
     FeImage,
+    /// `feDiffuseLighting`.
+    FeDiffuseLighting,
+    /// `feSpecularLighting`.
+    FeSpecularLighting,
+    /// `feDistantLight`.
+    FeDistantLight,
 }
 
 impl Tag {
@@ -121,6 +127,9 @@ impl Tag {
             Tag::FeMorphology => "feMorphology",
             Tag::FeBlend => "feBlend",
             Tag::FeImage => "feImage",
+            Tag::FeDiffuseLighting => "feDiffuseLighting",
+            Tag::FeSpecularLighting => "feSpecularLighting",
+            Tag::FeDistantLight => "feDistantLight",
         }
     }
 }

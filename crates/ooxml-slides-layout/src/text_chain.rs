@@ -34,7 +34,10 @@ pub enum Holder {
     TableCell,
     /// A placeholder on a notes page.
     Notes,
-    /// A shape of a SmartArt diagram's drawing.
+    /// A shape of a SmartArt diagram's drawing. Measured (diagram-text-styles-2026-12-08;
+    /// powerpoint/observations/diagram-text-styles.json): its text takes nothing from the
+    /// presentation's `defaultTextStyle` or the master's `otherStyle` -- not the face, colour,
+    /// bold, italic, `lnSpc` or `spcBef` -- where the slide's own text box takes them.
     Diagram,
 }
 

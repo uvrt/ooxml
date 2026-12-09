@@ -23,7 +23,6 @@ venv/
 # Licensed fonts, and anything that points at them.  The metric tables in
 # ooxml_common.text record measurements of Office faces; the files themselves are not
 # ours to redistribute and never enter this repository in any form.
-/tests/font-profile.local.json
 /tests/local-fonts/
 *.ttf
 *.ttc

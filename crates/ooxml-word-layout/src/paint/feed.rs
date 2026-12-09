@@ -6,8 +6,9 @@
 //! after its id -- each named by its block's id through the version's names, written in
 //! its own coordinates (moved up by its offset, drawn with one `translate(0,dy)`), with no
 //! paths, its resources' ids minted in its own scope and its pictures by content address
-//! ([`FeedPicture`]); and the page written whole from its groups ([`feed_svg`]), what a
-//! client that applies the feed rebuilds byte for byte.
+//! ([`FeedPicture`](ooxml_scene::feed::FeedPicture)). The page, its groups and the page
+//! written whole from them ([`feed_svg`], what a client that applies the feed rebuilds byte
+//! for byte) are the feed's shared types (`ooxml_scene::feed`), re-exported here.
 //!
 //! The groups are made from the paint's items, never from written SVG, and stand in the
 //! order the page's SVG draws their first item ([`super::svg::page_element`]'s layers).
@@ -18,84 +19,16 @@
 use super::drawings::{DrawingSlot, Layer, SlotName};
 use super::names::PageNames;
 use super::svg::{
-    float_content, line_element, paint_drawing, picture, rect, under_rank, FeedPicture, Ink, PageDefs, Painted,
-    SvgContext,
+    float_content, line_element, paint_drawing, picture, rect, under_rank, Ink, PageDefs, Painted, SvgContext,
 };
 use super::{Drawn, ItemName, PagePaint, PaintedLine, Rule};
 use crate::px::Px;
-use ooxml_scene::exact::{quote, write_lines, Element};
+use ooxml_scene::exact::{write_lines, Element};
+pub use ooxml_scene::feed::{feed_svg, FeedFrame, FeedGroup, FeedPage};
 use ooxml_word_model::docx::VersionNames;
 use ooxml_word_model::ids::{Anchor, BlockKey, Entry, StoryIx, Sub};
 use ooxml_word_model::value::Text;
 use std::collections::HashMap;
-
-/// A page's frame as the feed writes it: its size in points and device px.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct FeedFrame {
-    /// Its width, as the SVG writes it (`816pt`).
-    pub width: String,
-    /// Its height.
-    pub height: String,
-    /// Its width, device px.
-    pub width_px: i64,
-    /// Its height, device px.
-    pub height_px: i64,
-}
-
-/// One group of a page as the feed writes it.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct FeedGroup {
-    /// Its id: its block's, durable across versions.
-    pub id: String,
-    /// Its offset, device px: what its content is moved up by.
-    pub dy: i64,
-    /// Its content in its own coordinates: each element on a line of its own.
-    pub content: String,
-    /// Its resources (gradients, patterns, markers, filters), under ids of its own scope.
-    pub defs: String,
-    /// The pictures it draws, by content address.
-    pub pictures: Vec<FeedPicture>,
-}
-
-/// A page as the feed writes it: its frame, and its groups in drawing order.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct FeedPage {
-    /// Its frame.
-    pub frame: FeedFrame,
-    /// Its groups, in drawing order.
-    pub groups: Vec<FeedGroup>,
-}
-
-/// The page as one SVG document, from its frame and its groups in drawing order: what the
-/// feed's client writes from what it was sent.
-pub fn feed_svg<'g>(frame: &FeedFrame, groups: impl IntoIterator<Item = &'g FeedGroup>) -> String {
-    let mut out = format!(
-        "<svg xmlns=\"http://www.w3.org/2000/svg\" version=\"1.1\" width=\"{}\" height=\"{}\" viewBox=\"0 0 {} {}\">\n<rect width=\"{}\" height=\"{}\" fill=\"#FFFFFF\"/>",
-        frame.width, frame.height, frame.width_px, frame.height_px, frame.width_px, frame.height_px
-    );
-    for g in groups {
-        out.push_str("\n<g data-feed-group=");
-        out.push_str(&quote(&g.id));
-        out.push_str(&format!(" transform=\"translate(0,{})\">", g.dy));
-        if !g.defs.is_empty() {
-            out.push_str("\n<defs>");
-            out.push_str(&g.defs);
-            out.push_str("</defs>");
-        }
-        out.push_str(&g.content);
-        out.push_str("\n</g>");
-    }
-    out.push_str("\n</svg>\n");
-    out
-}
-
-impl FeedPage {
-    /// The page as one SVG document ([`feed_svg`]).
-    #[must_use]
-    pub fn svg(&self) -> String {
-        feed_svg(&self.frame, &self.groups)
-    }
-}
 
 /// What a group is of.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]

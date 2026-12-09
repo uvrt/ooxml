@@ -5,6 +5,7 @@
 //!
 //! Must not: draw, or hold any rule as code that branches on an application's name.
 
+use crate::bevel::Bevels;
 use ooxml_drawingml::layout::{
     AutoNumbers, Autofit, BlankParagraphs, ColumnFlow, FirstBaseline, FirstLine, LayoutRules, TabAdvance, WordArtVert,
 };
@@ -119,6 +120,8 @@ pub struct DrawingRules {
     pub hanging_punctuation: bool,
     /// Whether `anchorCtr` centres the text across the box as a block.
     pub anchor_centre: bool,
+    /// How a shape's 3-D is drawn from the front (`None`: drawn flat).
+    pub bevels: Option<&'static Bevels>,
 }
 
 /// How text in a family no source has a table for (not embedded, not on the host, not in
@@ -263,6 +266,9 @@ pub const POWERPOINT: DrawingRules = DrawingRules {
     // the widest line to the middle of the inset box across the lines (along them for
     // vertical text: the box is turned); a stacked body's columns to its middle top to bottom.
     anchor_centre: true,
+    // Measured (bevel-front-2026-12-08; powerpoint/observations/bevel-front.json): see
+    // `crate::bevel::POWERPOINT`.
+    bevels: Some(&crate::bevel::POWERPOINT),
 };
 
 /// Word, as docx2svg measured it.
@@ -305,4 +311,6 @@ pub const WORD: DrawingRules = DrawingRules {
     hanging_punctuation: false,
     // Unmeasured in Word: `anchorCtr` read but not honoured, as today (byte-equality).
     anchor_centre: false,
+    // Unmeasured in Word: its reader skips `a:scene3d` and `a:sp3d`; drawn flat, as today.
+    bevels: None,
 };

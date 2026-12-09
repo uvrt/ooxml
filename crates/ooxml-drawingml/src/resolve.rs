@@ -12,7 +12,7 @@
 //! states one (the caller passes it).
 
 use crate::read::theme::Theme;
-use crate::source::{BlipEffects, EffectList, Fill, GradientKind, ImageFill, LineEnd, Outline};
+use crate::source::{Bevel, BlipEffects, EffectList, Fill, GradientKind, ImageFill, LineEnd, Outline, ThreeD};
 use ooxml_colour::{ColourContext, ColourError, ColourMap, ColourRules, ResolvedColour, SourceColour, UnroundedColour};
 
 /// A line's width where it states none: 0.75 pt, in EMU.
@@ -258,6 +258,57 @@ pub fn effects(
     }
     out.soft_edge = stated.soft_edge;
     Ok((out != ResolvedEffects::default()).then_some(out))
+}
+
+/// A shape's 3-D as a view of it draws it: its scene, its top bevel and contour, the contour's
+/// colour resolved. (Its bottom bevel faces away from every front view.)
+#[derive(Debug, Clone, PartialEq)]
+pub struct ResolvedThreeD {
+    /// `a:camera@prst`.
+    pub camera: String,
+    /// `a:lightRig@rig`.
+    pub rig: String,
+    /// `a:lightRig/a:rot@rev`, degrees.
+    pub revolution: f64,
+    /// `prstMaterial`.
+    pub material: String,
+    /// `a:bevelT`.
+    pub top: Option<Bevel>,
+    /// `contourW` (EMU) and `a:contourClr`, where both are stated and the width is above 0.
+    pub contour: Option<(f64, ResolvedColour)>,
+}
+
+/// A shape's 3-D: its own `a:scene3d` and `a:sp3d` each over its style's (`styled`, the effect
+/// style its `effectRef` names, `reference` its colour); `None` without a scene (a shape with
+/// `a:sp3d` alone is drawn flat, measured: bevel-front-2026-12-08) or without a bevel or a
+/// contour (a bottom bevel alone is not seen from the front, but lights the face: `top` `None`).
+pub fn three_d(
+    context: &ColourContext,
+    own: Option<&ThreeD>,
+    styled: Option<&ThreeD>,
+    reference: Option<UnroundedColour>,
+) -> Option<ResolvedThreeD> {
+    let scene = own
+        .and_then(|t| t.scene.as_ref())
+        .or_else(|| styled.and_then(|t| t.scene.as_ref()))?;
+    let (shape, reference) = match own.and_then(|t| t.shape.as_ref()) {
+        Some(s) => (s, None),
+        None => (styled.and_then(|t| t.shape.as_ref())?, reference),
+    };
+    let contour = shape
+        .contour_colour
+        .as_ref()
+        .filter(|_| shape.contour_width > 0.0)
+        .and_then(|c| colour(context, c, reference).ok().flatten())
+        .map(|c| (shape.contour_width, c));
+    (shape.top.is_some() || shape.bottom.is_some() || contour.is_some()).then(|| ResolvedThreeD {
+        camera: scene.camera.clone(),
+        rig: scene.rig.clone(),
+        revolution: scene.revolution / 60000.0,
+        material: shape.material.clone(),
+        top: shape.top.clone(),
+        contour,
+    })
 }
 
 /// A picture's effects with their colours resolved: `a:blip`'s children.
