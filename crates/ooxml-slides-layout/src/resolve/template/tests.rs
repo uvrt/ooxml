@@ -87,7 +87,13 @@ fn a_layout_view_lists_every_placeholder_last_with_its_prompt() {
         .iter()
         .map(|&i| elements[i].placeholder.clone().unwrap())
         .collect();
-    let expected = [("title", None), ("obj", Some(1)), ("dt", Some(10)), ("ftr", Some(11)), ("sldNum", Some(12))];
+    let expected = [
+        ("title", None),
+        ("obj", Some(1)),
+        ("dt", Some(10)),
+        ("ftr", Some(11)),
+        ("sldNum", Some(12)),
+    ];
     assert_eq!(
         kinds,
         expected.map(|(t, i)| (t.to_owned(), i)).to_vec(),
@@ -96,7 +102,10 @@ fn a_layout_view_lists_every_placeholder_last_with_its_prompt() {
     assert!(elements.iter().all(|e| e.layer != Layer::Slide));
     assert!(view.placeholders.iter().all(|&i| elements[i].layer == Layer::Layout));
     // the prompts, in the text a slide's placeholder there inherits from
-    assert_eq!(text(&elements[view.placeholders[0]]), "Click to edit Master title style");
+    assert_eq!(
+        text(&elements[view.placeholders[0]]),
+        "Click to edit Master title style"
+    );
     assert!(text(&elements[view.placeholders[1]]).contains("Second level"));
 }
 
@@ -170,11 +179,7 @@ fn an_empty_placeholder_is_kept_and_a_hidden_shape_is_not() {
     let hidden_band = BAND.replace(r#"name="Band"/>"#, r#"name="Band" hidden="1"/>"#);
     let view = view(
         &deck(&[
-            (
-                CONTENT,
-                "<a:t>Click to edit Master title style</a:t>",
-                "<a:t></a:t>",
-            ),
+            (CONTENT, "<a:t>Click to edit Master title style</a:t>", "<a:t></a:t>"),
             (CONTENT, "</p:spTree>", &format!("{hidden_band}</p:spTree>")),
         ]),
         Sheet::Layout(2),
@@ -203,7 +208,12 @@ fn a_slide_number_field_shows_its_own_text_on_a_template() {
         panic!("not a shape");
     };
     let body = fitting.drawable(look.text.as_ref().unwrap(), Layer::Layout);
-    let shown: String = body.paragraphs.iter().flat_map(|p| &p.runs).map(|r| r.text.as_str()).collect();
+    let shown: String = body
+        .paragraphs
+        .iter()
+        .flat_map(|p| &p.runs)
+        .map(|r| r.text.as_str())
+        .collect();
     assert_eq!(shown, "\u{2039}#\u{203a}");
 
     // on a slide, its number
